@@ -10,7 +10,7 @@
   align-items: center;
   gap: 8px;
   min-height: 48px;
-  padding: 8px 12px 8px 14px;
+  padding: 8px 14px;
 }
 .train-title { margin: 0; font-size: 20px; font-weight: 500; letter-spacing: -0.01em; }
 .train-head-main { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; }
@@ -55,8 +55,10 @@
 .train-outlook-quiet { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
 /* Title on its own line; the outlook and the session's size share the one
    under it, so the row is two lines of text, not three. */
-.train-row[data-row="smart"] .train-row-text { flex-flow: row wrap; align-items: baseline; column-gap: 10px; }
+.train-row[data-row="smart"] { align-items: start; }
+
 .train-row[data-row="smart"] .train-row-title { flex: 1 0 100%; }
+.train-row[data-row="smart"] .train-row-meta::before { content: "·"; margin-right: 8px; color: var(--label); }
 
 /* A row is the app's card primitive, one tone step inside the panel: the
    panel is already --panel, so a --panel fill here could only be told apart by
@@ -128,6 +130,7 @@
   font-size: var(--fs);
   font-weight: 500;
   cursor: pointer;
+  transition: color var(--dur) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 .train-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .train-chip:hover:not(:disabled) { border-color: var(--accent); }
@@ -240,6 +243,7 @@
    under it as rows that narrow the queue to their repertoire. */
 .train-row[data-row="smart"] { grid-template-areas: "text go" "opts opts" "next next"; }
 .train-row[data-row="smart"] .train-outlook-lead b { font-family: var(--serif); font-size: 32px; font-weight: 400; line-height: 1; }
+.train-outlook.is-enter, .train-due-next.is-enter { animation: view-enter var(--dur) var(--ease-out) both; }
 .train-due-next { grid-area: next; display: flex; flex-direction: column; gap: 2px; margin: 4px -8px -4px; padding: 0; list-style: none; }
 .train-due-next[hidden] { display: none; }
 .train-due-line {
@@ -278,7 +282,7 @@
    one-line row had squeezed the name to "Sic…". */
 .train-home { container: train-home / inline-size; }
 .train-row[data-row="all_lines"] { grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; grid-template-areas: "text opts go"; padding: 10px 12px; }
-.train-row[data-row="all_lines"] .train-row-text { flex-flow: row wrap; align-items: baseline; column-gap: 8px; }
+.train-row:is([data-row="smart"], [data-row="all_lines"]) .train-row-text { flex-flow: row wrap; align-items: baseline; column-gap: 8px; }
 .train-row[data-row="all_lines"] .train-row-opts { justify-content: flex-end; }
 @container train-home (max-width: 440px) {
   .train-row[data-row="all_lines"] { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "text go" "opts opts"; padding: 12px; }
@@ -350,7 +354,7 @@
     font-size: var(--fs);
     font-weight: 500;
     cursor: pointer;
-    transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+    transition: color var(--dur) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
   }
   #view-train #train-bots .train-bot:hover:not(:disabled) { color: var(--text); }
   #view-train #train-bots .train-bot.is-on { color: var(--text); border-bottom-color: var(--accent); }

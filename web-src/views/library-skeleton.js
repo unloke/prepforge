@@ -32,6 +32,7 @@ export function paintDashboardSkeleton(doc) {
   const today = doc.getElementById("dashboard-today");
   if (session && today) {
     today.innerHTML = dashboardTodaySkeleton();
+    today.dataset.skeleton = "1";
     today.hidden = false;
   }
 }

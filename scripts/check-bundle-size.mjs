@@ -115,7 +115,13 @@ const LIMITS = [
   // Mobile Repertoire layout, scrollable engine PVs, and board annotations
   // move the production stylesheet to 182,681 B. Multi-candidate selected
   // arrow rim/shadow and 4-colour SVG circle brushes bring it to 182,820 B.
-  { prefix: "index-", suffix: ".css", maxBytes: 182_900, label: "main stylesheet" },
+  // 2026-11-28 laptop alignment pass: skeleton-to-content fade entrances
+  // (Train outlook/due-next, Build tree), train-chip label transitions and the
+  // Library single-row card head add intentional eager rules; trimming dead
+  // duplicates (.btn.block, the redundant .lib-grid/search-field restatements,
+  // the mobile toolbar gap the base now covers) offset most of it and the
+  // sheet measures 183,046 B. The cap moves to 183,100 B.
+  { prefix: "index-", suffix: ".css", maxBytes: 183_100, label: "main stylesheet" },
 ];
 
 let files;

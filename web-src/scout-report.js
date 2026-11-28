@@ -1,4 +1,5 @@
 import { html } from "./html.js";
+import { reveal } from "./list-enter.js";
 // Scout report rendering + delegated interaction handlers (testable without app.js).
 
 import { Chess } from "chess.js";
@@ -38,8 +39,7 @@ export async function consumeEcoCacheEntry(cached) {
 export function captureScoutExpanded(resultsEl) {
   if (!resultsEl) return { expandedKeys: new Set(), scrollTop: 0 };
   const expandedKeys = new Set();
-  const expanded =
-    resultsEl.querySelectorAll?.(".scout-line.is-expanded[data-line-key]") || [];
+  const expanded = resultsEl.querySelectorAll?.(".scout-line.is-expanded[data-line-key]") || [];
   // Only a row the user opened survives a rebuild. The default-open first row
   // re-defaults, so it follows the ranking as streamed games reorder it.
   for (const el of expanded) {
@@ -202,7 +202,7 @@ export function openScoutLine(lineEl, line, rowKind, ctx) {
     // "seen in 3 games" detail).
     sideEl.innerHTML = callbacks.scoutLineDetailHtml(line, idx, color, rowKind);
     Object.assign(sideEl.dataset, { lineKey: key, color, boardSide: color === "white" ? "black" : "white" });
-    sideEl.hidden = false;
+    reveal(sideEl);
   }
   const ecoCached = ctx.ecoCache?.get(key);
   const ecoEl = lineEl.querySelector?.(".scout-line-eco");

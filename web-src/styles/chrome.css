@@ -347,7 +347,7 @@
    and left on the canvas like the other pages' titles. */
 .settings {
   display: block;
-  max-width: 960px;
+  max-width: 1120px;
 }
 
 
@@ -361,11 +361,6 @@
 
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   .workspace:has(> .view.is-active#view-settings) { padding: 8px 8px calc(64px + env(safe-area-inset-bottom)); }
-}
-
-
-@media (min-width: 761px) {
-  html { scrollbar-gutter: stable; }
 }
 
 
@@ -410,6 +405,7 @@
   /* A container that gaps its children (the Library column) spaces the title
      itself; only a page that stacks its blocks in flow needs the margin. */
   .view > .page-head { margin: 0 0 var(--gap-group); }
+  html { scrollbar-gutter: stable; }
 }
 
 
@@ -436,7 +432,7 @@
 
 /* A view switch is a fade, never a layout change. */
 @keyframes view-enter {
-  from { opacity: 0; }
+  from { opacity: 0; animation-timing-function: ease-out; }
   to { opacity: 1; }
 }
 

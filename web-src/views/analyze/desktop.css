@@ -313,6 +313,10 @@
     grid-column: 1 / -1;
     width: 100%;
   }
+  #view-analyze #analysis-explain:has(> .an-move-head[hidden]) > .coach-review {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
   #view-analyze[data-review-blind] #analyze-main > #analyze-panes {
     display: none;
   }
@@ -384,9 +388,10 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    min-height: 24px;
+    min-height: 30px;
     flex: none;
   }
+  #view-analyze .engine-pane .an-pane-head { min-height: 30px; }
   #view-analyze .an-moves-head > b {
     font-size: 13px;
     font-weight: 600;

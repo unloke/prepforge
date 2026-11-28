@@ -1,4 +1,5 @@
 import { html } from "../html.js";
+import { enterOnce } from "../list-enter.js";
 import { countOf } from "../plural.js";
 import { animateView } from "../view-swap.js";
 import { closeTrainPicker, openTrainPicker, trainRepertoireItems } from "../train-picker.js";
@@ -362,9 +363,13 @@ export async function paintTrainHome() {
   }
   const resolved = preview.dataFor(url);
   paintDue(resolved?.next_session);
+  const outlookFromSkeleton = Boolean(outlook.querySelector?.(".skeleton-text"));
+  const nextEl = document.getElementById("train-due-next"), nextFromSkeleton = Boolean(nextEl?.querySelector?.(".skeleton-text"));
   paintDueNext(resolved?.next_session?.upcoming);
   outlook.innerHTML = outlookHtml(resolved?.outlook);
   outlook.hidden = !outlook.innerHTML;
+  if (outlookFromSkeleton && !outlook.hidden) enterOnce(outlook);
+  if (nextFromSkeleton && !nextEl.hidden) enterOnce(nextEl);
   if (resolved) rememberTrainPreviewShape(owner, scope, { outlook: outlookShape(resolved.outlook), upcoming: resolved.next_session?.upcoming?.length || 0 });
   trainState.trainHomeReady = true;
   paintTrainHomeLoading(false);

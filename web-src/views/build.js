@@ -1,5 +1,5 @@
 import { html } from "../html.js";
-import { reveal } from "../list-enter.js";
+import { enterOnce, reveal } from "../list-enter.js";
 import { countOf } from "../plural.js";
 import { encodeLine, moveTextHtml, plyOfFen } from "../move-text.js";
 import { getBuildTree } from "../build-tree.js";
@@ -433,6 +433,7 @@ export function createBuildView({
     if (revealSelection || selectedId !== paintedSelectionId) revealCurrentPath(children);
     const treeHtml = moveTreeRenderer.renderMoveTree(treeRoot, options);
     renderBuildOpening();
+    const fromSkeleton = Boolean(container.querySelector?.(".build-skeleton"));
     container.innerHTML = treeHtml;
     collaboration?.markMoves();
     // The arrival is over once the token has landed: drop the flag now so no
@@ -441,6 +442,7 @@ export function createBuildView({
     const el = buildState.buildJustAddedId ? container.querySelector(".mtree-move.is-added") : null;
     buildState.buildJustAddedId = null;
     if (el?.addEventListener) el.addEventListener("animationend", () => el.classList.remove("is-added"), { once: true });
+    if (fromSkeleton) enterOnce(container.firstElementChild);
     finishPreviewEntrance(container);
     paintedTree = buildState.build;
     paintedSelectionId = selectedId;

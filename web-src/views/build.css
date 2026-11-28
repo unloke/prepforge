@@ -85,6 +85,7 @@ body.is-guest .build-empty-member, body:not(.is-guest) .build-empty-guest { disp
    short rise and stagger; the selected move's fill eases. Transform and
    opacity only, and the global reduced-motion block turns all of it off. */
 #build-branchbar.is-enter { animation: fork-enter var(--dur) var(--ease-out) both; }
+#builder-tree > .mtree.is-enter { animation: view-enter var(--dur) var(--ease-out) both; }
 
 @keyframes fork-enter {
   from { opacity: 0; transform: translateY(-4px); }

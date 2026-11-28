@@ -1,4 +1,5 @@
 import { html } from "../html.js";
+import { paintSwap, reveal } from "../list-enter.js";
 // Scout UI (Replay tab card) — lazy-loaded from app.js.
 // Pure fetch/parse logic stays in ../scout.js; rendering helpers in ../scout-report.js.
 
@@ -493,7 +494,7 @@ export function createScoutView(deps) {
             ),
         },
       );
-      profileEl.hidden = false;
+      reveal(profileEl);
     }
     scoutState.sections = {};
     scoutState.maiaResults ||= new Map();
@@ -524,9 +525,9 @@ export function createScoutView(deps) {
       scoutStreamCapNoteHtml(scoutSession)}${scoutPrefilterFailedNoteHtml(scoutState.prefilterEnrichState === PREFILTER_FAILED)}`;
     if (results) {
       const shownBefore = planRowKeys(results);
-      results.innerHTML = sections.length
+      paintSwap(results, sections.length
         ? html`${progressHtml}${tabsHtml}${sections}`
-        : html`${progressHtml}<div class="empty-state">Not enough opening data in these games.</div>`;
+        : html`${progressHtml}<div class="empty-state">Not enough opening data in these games.</div>`);
       patchEngineProgressUI();
       if (sections.length) applyScoutColorTabs(results);
       markEnteringPlanRows(results, shownBefore);
@@ -1370,10 +1371,10 @@ export function createScoutView(deps) {
     const profileEl = getProfileEl();
     if (!results || !profileEl) throw new Error("Scout results or profile element missing");
     profileEl.innerHTML = renderScoutProfile(scoutState.profile, scoutState.username, scoutState.activeSpeed);
-    profileEl.hidden = false;
+    reveal(profileEl);
 
     const { html: markup, sectionData } = buildE2ePrepSection(scenarioId);
-    results.innerHTML = markup;
+    paintSwap(results, markup);
     scoutState.sections = { black: sectionData };
     const root = results.querySelector(".scout-section[data-scout-color='black']");
     if (root) root.dataset.e2eRefutation = scenarioId;
@@ -1503,8 +1504,7 @@ export function createScoutView(deps) {
     session.acceptedThisBatch += 1;
     // R-05: per-source counts feed the coverage chips.
     if (game.scoutUsername) {
-      session.acceptedByUser[game.scoutUsername] =
-        (session.acceptedByUser[game.scoutUsername] || 0) + 1;
+      session.acceptedByUser[game.scoutUsername] = (session.acceptedByUser[game.scoutUsername] || 0) + 1;
     }
     updateLiveCounter();
     scheduleRender();

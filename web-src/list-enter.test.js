@@ -95,6 +95,18 @@ describe("entrances", () => {
     expect(card.classList.contains(ENTER)).toBe(false);
   });
 
+  it("reveal enters a skeleton swap once, clears the mark, and never re-enters", () => {
+    const card = fakeEl();
+    card.dataset.skeleton = "1";
+    reveal(card);
+    expect(card.hidden).toBe(false);
+    expect(card.dataset.skeleton).toBeUndefined();
+    expect(card.classList.contains(ENTER)).toBe(true);
+    card.classList.remove(ENTER);
+    reveal(card);
+    expect(card.classList.contains(ENTER)).toBe(false);
+  });
+
   it("the marker comes off when the entrance ends or is cut short", () => {
     const handlers = {};
     settleEntrances({ addEventListener: (type, fn) => { handlers[type] = fn; } });

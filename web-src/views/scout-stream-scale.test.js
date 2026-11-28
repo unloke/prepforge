@@ -110,8 +110,8 @@ describe("scout group spacing", () => {
     // Head, readout band and plan sat 0-10px apart — one continuous slab.
     const plan = css.match(/\.plan \{[^}]*\}/)[0];
     expect(plan).toContain("gap: 10px");
-    expect(plan).toContain("padding: 16px 14px 14px");
-    expect(css).toMatch(/\.intel \{[^}]*padding: 12px 14px/);
+    expect(plan).toContain("padding: 14px 0 8px");
+    expect(css).toMatch(/\.intel \{[^}]*padding: 12px 16px/);
   });
 });
 

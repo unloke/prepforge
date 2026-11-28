@@ -18,17 +18,12 @@ function rule(selector) {
   return css.slice(open, css.indexOf("}", open));
 }
 
-// The desktop block that lays the Library out. The sheet has one desktop media
-// query per view, so take the one that holds the grid rule.
-const gridRule = css.indexOf(".lib-grid { align-items: start");
-const desktop = css.slice(css.lastIndexOf("@media (min-width: 1021px) {", gridRule));
-
 it("the Library grid sizes to its rows", () => {
   // No flex growth: the card is as tall as the table in it.
-  const grid = desktop.slice(desktop.indexOf(".lib-grid {"), desktop.indexOf(".lib-grid {") + 200);
+  const grid = rule(".lib-grid {");
   expect(grid).toMatch(/align-items:\s*start/);
   expect(grid).not.toMatch(/flex:\s*1 1 auto/);
-  expect(desktop).not.toMatch(/\.lib \{ min-height: 100% \}/);
+  expect(css).not.toMatch(/\.lib \{ min-height: 100% \}/);
 });
 
 it("the empty library's card is its invitation, not a floor", () => {

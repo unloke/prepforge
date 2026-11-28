@@ -61,17 +61,29 @@ export function enterOnce(el) {
   }
   // Restart even when the marker is still on from a previous arrival; only
   // then does the restart need the reflow between the two class changes.
-  if (el.classList.contains(ENTER)) {
+  if (el.classList.contains?.(ENTER)) {
     el.classList.remove(ENTER);
     void el.offsetWidth;
   }
   el.classList.add(ENTER);
 }
 
+// Paint markup into a container: when the swap takes it from empty (a skeleton
+// or a first paint) to content, that content is an arrival and enters once.
+export function paintSwap(el, markup) {
+  if (!el) return;
+  const wasEmpty = !el.children?.length;
+  el.innerHTML = markup;
+  if (wasEmpty && el.children?.length) enterOnce(el);
+}
+
 // Show a hidden element as an arrival; an element already showing is only
 // repainted in place.
 export function reveal(el) {
-  if (!el || !el.hidden) return;
+  if (!el) return;
+  const fromSkeleton = el.dataset?.skeleton === "1";
+  if (fromSkeleton) delete el.dataset.skeleton;
+  if (!el.hidden && !fromSkeleton) return;
   el.hidden = false;
   enterOnce(el);
 }

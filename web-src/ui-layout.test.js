@@ -541,7 +541,7 @@ describe("workspace chrome layout", () => {
     // two-column masonry listed Board third and drew it beside Engine, so the
     // section you picked and the card you landed on were in different columns.
     expect(css).not.toMatch(/\.settings-content\s*\{[^}]*column-count/);
-    expect(css).toMatch(/\.settings\s*\{[^}]*max-width:\s*960px/);
+    expect(css).toMatch(/\.settings\s*\{[^}]*max-width:\s*1120px/);
     expect(css).not.toMatch(/\.settings\s*\{[^}]*margin:\s*0 auto/);
     // The desktop page names itself through the shell's one page-head rule.
     expect(css).toMatch(/@media\s*\(min-width:\s*761px\)[\s\S]*\.workspace\s+\.page-head\s*\{[^}]*display:\s*flex/);
