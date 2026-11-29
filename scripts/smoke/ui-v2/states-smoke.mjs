@@ -212,7 +212,7 @@ async function clickTab(page, view) {
       if (view === "analyze") await page.locator("#analysis-next").click();
       await page.waitForFunction(view => {
         const el = document.getElementById(`view-${view}`);
-        if (!el?.classList.contains("is-active")) return false;
+        if (!el?.classList.contains("is-active") || el.classList.contains("is-arriving")) return false;
         if (!el.querySelector(".chessboard .square")) return false;
         return view !== "analyze" || el.hasAttribute("data-pane");
       }, view, { timeout: 10000 });
