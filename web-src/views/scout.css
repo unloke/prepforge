@@ -224,7 +224,6 @@
   gap: 10px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--line-soft);
-  background: color-mix(in srgb, var(--panel-soft) 60%, var(--panel));
 }
 .headline { min-height: 0; margin: 0; max-width: 66ch; font-size: 16px; font-weight: 500; line-height: 1.45; }
 .scout-repertoire-reads { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px 16px; }
@@ -259,7 +258,7 @@
 }
 .plan > .scout-refutation-gap-actions { display: none; }
 :is(.scout-section, .scout-skeleton):has(.scout-repertoire-reads) .intel > .headline,
-:is(.scout-section, .scout-skeleton):has(.scout-repertoire-reads) .scout-first-moves,
+.scout-skeleton:has(.scout-repertoire-reads) .scout-first-moves,
 .scout-skeleton .plan > div:has(> .btn.skeleton-text) { display: none; }
 .scout-section:has(.scout-first-moves) .scout-intel-charts,
 .scout-section:has(.scout-repertoire-reads) .scout-intel-charts {
@@ -332,6 +331,7 @@
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out);
 }
+.line-row[hidden] { display: none; }
 .scout-lines[data-ui] .line-row { border-bottom: 1px solid var(--line-soft); }
 .line-row:hover { background: var(--panel-soft); }
 .scout-lines[data-ui] .line-row.is-expanded {
@@ -751,3 +751,117 @@
 .scout-history-name { flex: 1; min-width: 0; font-size: var(--fs-s); overflow-wrap: anywhere; }
 .scout-history-name b { font-weight: 500; }
 .scout-history-name .muted { display: block; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+
+/* The visual opening bar: proportional first-move segments, hot/cold by score
+   against the section baseline. Hovering reads out the numbers, clicking
+   filters the game-plan rows to the lines that start with the move. */
+.scout-opening-bar { display: flex; flex-direction: column; gap: 6px; }
+.sob-head { display: flex; align-items: baseline; gap: 10px; }
+.scout-opening-readout {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.scout-filter-clear {
+  margin-left: auto;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.scout-filter-clear:hover { color: var(--text); border-color: var(--line-strong); }
+.sob-track {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+  min-height: 34px;
+}
+.sob-seg {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--surface-3);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.sob-seg > b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sob-seg > small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sob-seg.is-hot { background: color-mix(in srgb, var(--good) 16%, var(--surface-3)); }
+.sob-seg.is-hot > small { color: var(--good-text); }
+.sob-seg.is-cold { background: color-mix(in srgb, var(--danger) 12%, var(--surface-3)); }
+.sob-seg.is-cold > small { color: var(--danger-strong); }
+.sob-seg:hover { background: color-mix(in srgb, var(--accent) 14%, var(--surface-3)); }
+.sob-seg.is-active {
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel-soft));
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.sob-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Secondary charts stay one tap away without cluttering the report. */
+.scout-more-stats { border-top: 1px solid var(--line-soft); }
+.scout-more-stats > summary {
+  padding: 8px 16px;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  list-style-position: inside;
+}
+.scout-more-stats > summary:hover { color: var(--text); }
+.scout-more-stats[open] > summary { border-bottom: 1px solid var(--line-soft); }
+
+/* The board inspector: reply arrow, step bar, and the compact meta strip. */
+.scout-reply-arrow .t-good { fill: var(--good); }
+.scout-board-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.scout-board-nav > output {
+  min-width: 5ch;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.sbn-btn {
+  height: 22px;
+  min-width: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.sbn-btn:hover { color: var(--text); border-color: var(--line-strong); }
+.scout-side-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  padding-block: 2px;
+}
+.scout-side-meta > .note { margin: 0; }
+.scout-line-reply { white-space: nowrap; }

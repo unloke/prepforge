@@ -17,15 +17,16 @@ let moveTreeModule = null;
 let moveTreeRenderer = null;
 export let analyzeView = null;
 
-let loadAnalyzeSession, showAnalysisPly, selectAnalysisNode, revealAnalysisResults, analysisSelfSide = () => null, gradeReviewAttempt = () => {};
+let loadAnalyzeSession, showAnalysisPly, selectAnalysisNode, revealAnalysisResults, analysisSelfSide = () => null, gradeReviewAttempt = () => {}, savePrepLine = null;
 
-export function createAnalyzeView({ loadSession, showPly, selectNode, reveal, selfSide, gradeAttempt = () => {} }) {
+export function createAnalyzeView({ loadSession, showPly, selectNode, reveal, selfSide, gradeAttempt = () => {}, onSavePrepLine = null }) {
   loadAnalyzeSession = loadSession;
   showAnalysisPly = showPly;
   selectAnalysisNode = selectNode;
   revealAnalysisResults = reveal;
   analysisSelfSide = selfSide;
   gradeReviewAttempt = gradeAttempt;
+  savePrepLine = onSavePrepLine;
   return { preloadAnalyzeView, ensureAnalyzeView, ensureMoveTreeRenderer,
     renderAnalysisTree, renderAnalysisTreeEmptyState, bindEvalChart,
     get analyzeView() { return analyzeView; },
@@ -58,6 +59,7 @@ export async function ensureAnalyzeView() {
       selfSide: () => analysisSelfSide(),
       peek: (pos) => boards.analysis?.peek(pos),
       gradeAttempt: (fen, ctx) => gradeReviewAttempt(fen, ctx),
+      onSavePrepLine: (ply, repId) => savePrepLine?.(ply, repId),
       ensureBookLoaded,
       retryHooks: {
         renderBoard: ({ fen, legalMoves = [], lastMove = null, badge = null, cue, back = false }) => {

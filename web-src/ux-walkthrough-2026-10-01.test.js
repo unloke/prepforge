@@ -34,7 +34,7 @@ describe("repertoire color is a two-way choice (P0-4)", () => {
 
   it("no create/import dialog asks for the color as free text anymore", () => {
     expect(app).not.toMatch(/Your color \(white \/ black\)/);
-    expect(app.match(/repertoireColorField\(/g) || []).toHaveLength(3);
+    expect(app.match(/repertoireColorField\(/g) || []).toHaveLength(2);
   });
 });
 

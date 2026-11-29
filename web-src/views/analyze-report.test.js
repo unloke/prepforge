@@ -331,10 +331,31 @@ describe("the report", () => {
     const calls = [];
     const host = { dataset: {}, set innerHTML(v) { this._html = String(v); }, get innerHTML() { return this._html; } };
     renderReportBlock(host, { moves: MOVES, evalGraph: GRAPH, onJump: (ply) => calls.push(["jump", ply]), onGrade: (side, grade) => calls.push(["grade", side, grade]) });
-    const target = (attrs) => ({ closest: (sel) => (sel === ".move-ref" || sel === "[data-toggle-summary]" || sel === "[data-toggle-key]" ? null : sel === "[data-grade]" ? (attrs.grade ? { dataset: attrs } : null) : attrs.ply ? { dataset: attrs } : null) });
+    const target = (attrs) => ({ closest: (sel) => {
+      if (sel === ".move-ref" || sel === "[data-toggle-summary]" || sel === "[data-toggle-key]") return null;
+      if (sel === "[data-save-prep-ply]") return attrs.savePrepPly ? { dataset: attrs } : null;
+      if (sel === "[data-grade]") return attrs.grade ? { dataset: attrs } : null;
+      return attrs.ply ? { dataset: attrs } : null;
+    } });
     host.onclick({ target: target({ ply: "4" }) });
     host.onclick({ target: target({ side: "black", grade: "blunder" }) });
     expect(calls).toEqual([["jump", 4], ["grade", "black", "blunder"]]);
+  });
+
+  it("routes the prep row's save button to onSavePrepLine with ply and repertoire", () => {
+    const calls = [];
+    const host = { dataset: {}, set innerHTML(v) { this._html = String(v); }, get innerHTML() { return this._html; } };
+    const reps = [repertoire(FOUR)];
+    renderReportBlock(host, {
+      moves: MOVES, evalGraph: GRAPH, reps, selfSide: "white",
+      onSavePrepLine: (ply, repId) => calls.push([ply, repId]),
+    });
+    const html = String(reportHtml(buildGameReport({ moves: MOVES, evalGraph: GRAPH, reps, selfSide: "white" })));
+    expect(html).toContain('class="rp-prep-save"');
+    expect(html).toMatch(/data-save-prep-ply="\d+"/);
+    host.onclick({ target: { closest: (sel) => (sel === "[data-save-prep-ply]" ? { dataset: { savePrepPly: "5", savePrepRep: "r1" } } : null) } });
+    host.onclick({ target: { closest: (sel) => (sel === "[data-save-prep-ply]" ? { dataset: { savePrepPly: "5", savePrepRep: "" } } : null) } });
+    expect(calls).toEqual([[5, "r1"], [5, null]]);
   });
 
   it("heads each grade column with its symbol, named, and opens the names as a key", () => {

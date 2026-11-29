@@ -369,7 +369,8 @@
 .coach-review .cr-control:hover:not(:disabled, [aria-disabled="true"]) { background: var(--line); }
 .coach-review .cr-control:is(:disabled, [aria-disabled="true"]) { cursor: default; }
 .coach-review .cr-step:disabled,
-.coach-review .cr-preview[aria-disabled="true"] svg { color: var(--label); opacity: .65; }
+.coach-review .cr-retry:disabled,
+.coach-review .cr-preview[aria-disabled="true"] svg { color: var(--label); opacity: .5; }
 .coach-review > .cr-replay {
   flex: 1 1 auto;
   display: flex;
@@ -462,11 +463,14 @@
    and Stop take the head row's right end. */
 #analysis-eval-card > .analysis-job-dock:not(:empty) {
   grid-row: 1;
-  grid-column: 2;
-  justify-self: end;
+  grid-column: 1 / -1;
+  justify-self: stretch;
   align-self: center;
   z-index: 6;
 }
+/* While a Review runs, the head (title, caption, eval meter) never shows above
+   the chart: the job dock is the row's whole content. */
+#analysis-eval-card:has(> .analysis-job-dock:not(:empty)) .ev-head { display: none; }
 .board-area > #analysis-eval-card { margin-top: 2px; }
 
 #analyze-sidebar .panel-scroll > * { min-width: 0; }
@@ -758,8 +762,10 @@
 .analysis-job-dock:empty { display: none; }
 .analysis-job-dock > .notice {
   position: static;
+  display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 4px;
+  align-items: center;
+  column-gap: 10px;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -767,12 +773,13 @@
   animation: job-in var(--dur) var(--ease-out);
 }
 @keyframes job-in { from { opacity: 0; } }
-.analysis-job-dock :is(.notice-icon, .notice-track, .notice-close) { display: none; }
-.analysis-job-dock > .notice .notice-main { grid-column: 1; display: flex; align-items: baseline; gap: 6px; }
-.analysis-job-dock > .notice .notice-title { color: var(--muted); font-size: 12px; font-weight: 400; }
-.analysis-job-dock > .notice .notice-text { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.analysis-job-dock :is(.notice-icon, .notice-close) { display: none; }
+.analysis-job-dock > .notice .notice-main { grid-column: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.analysis-job-dock > .notice .notice-title { flex: none; color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.analysis-job-dock > .notice .notice-text { flex: none; color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.analysis-job-dock > .notice .notice-track { display: block; flex: 1 1 auto; min-width: 36px; height: 4px; margin: 0; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
 .analysis-job-dock > .notice .notice-actions { grid-column: 2; }
-.analysis-job-dock .notice-stop { height: 28px; padding: 0 8px; border: 0; color: var(--muted); }
+.analysis-job-dock .notice-stop { height: 22px; padding: 0 8px; border: 0; border-radius: var(--radius); color: var(--muted); }
 .analysis-job-dock .notice-stop:hover { background: var(--surface-3); color: var(--text); }
 .rb-head {
   display: flex;

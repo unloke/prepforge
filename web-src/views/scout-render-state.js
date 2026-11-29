@@ -28,33 +28,30 @@ function focusables(anchor) {
 // Same kind of control in the same place; a rebuilt row may hold other controls.
 const signature = (el) => `${el?.tagName || ""}|${el?.className || ""}`;
 
-/** The focused control inside `root` (if any) and each section's drilled first move. */
+/** The focused control inside `root` (if any) and each section's active opening filter. */
 export function captureScoutViewState(root, active = globalThis.document?.activeElement) {
   if (!root) return null;
-  const drills = [...(root.querySelectorAll?.("[data-dist-root][data-drill-uci]") || [])].map((col) => ({
-    color: col.closest?.("[data-scout-color]")?.dataset?.scoutColor, uci: col.dataset.drillUci,
-  }));
+  const filters = [...(root.querySelectorAll?.(".scout-section[data-scout-color]") || [])]
+    .map((sec) => ({ color: sec.dataset?.scoutColor, uci: sec.querySelector?.(".sob-seg.is-active")?.dataset?.firstFilter || null }))
+    .filter((entry) => entry.color && entry.uci);
   let focus = null;
   if (active && active !== root && root.contains?.(active)) {
     const anchor = anchorOf(active, root);
     focus = { key: anchorKey(anchor, root), index: focusables(anchor).indexOf(active), sig: signature(active) };
   }
   // The side panel is one line's detail: its focus only comes back to the same line.
-  return { focus, drills, lineKey: root.dataset?.lineKey };
+  return { focus, filters, lineKey: root.dataset?.lineKey };
 }
 
-/**
- * Puts back what captureScoutViewState saw, after `root` was rebuilt. `redrill(row,
- * sectionEl, color)` redraws one drill-down from its root move row.
- */
-export function restoreScoutViewState(root, captured, { redrill = null } = {}) {
+/** Puts back what captureScoutViewState saw, after `root` was rebuilt. */
+export function restoreScoutViewState(root, captured, { applyFilter = null } = {}) {
   if (!root || !captured) return;
-  for (const { color, uci } of captured.drills) {
-    const section = [...(root.querySelectorAll?.(".scout-section[data-scout-color]") || [])]
-      .find((el) => el.dataset.scoutColor === color);
-    const row = [...(section?.querySelectorAll?.("[data-dist-root] [data-first-uci]") || [])]
-      .find((el) => el.dataset.firstUci === uci);
-    if (row && redrill) redrill(row, section, color);
+  if (applyFilter && captured.filters?.length) {
+    for (const { color, uci } of captured.filters) {
+      const section = [...(root.querySelectorAll?.(".scout-section[data-scout-color]") || [])]
+        .find((el) => el.dataset?.scoutColor === color);
+      if (section) applyFilter(section, uci);
+    }
   }
   const { focus } = captured;
   if (!focus || focus.index < 0 || root.dataset?.lineKey !== captured.lineKey) return;

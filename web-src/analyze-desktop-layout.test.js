@@ -81,3 +81,31 @@ describe("Analyze desktop geometry", () => {
     expect(styles).toMatch(/@media \(min-width: 960px\) \{[^@]*?\.study \.board-area \{[^}]*align-self: start;/);
   });
 });
+
+describe("Analyze Review progress in the eval card", () => {
+  it("hides the eval head whenever a Review job is running, and gives the dock row 1 full width with a visible track", () => {
+    // A running Review job must never bring back the horizontal eval meter above the chart.
+    expect(css).toMatch(/#analysis-eval-card:has\(> \.analysis-job-dock:not\(:empty\)\) \.ev-head \{ display: none; \}/);
+    expect(css).toMatch(/#view-analyze:has\(#analysis-eval-rail:not\(\[hidden\]\)\) #analysis-eval-card \.ev-head/);
+    // The card stays transparent and single-row while idle; the dock adds its own 22px row.
+    expect(css).toMatch(/#view-analyze #analysis-eval-card \{[^}]*grid-template-rows: minmax\(0, 1fr\);[^}]*background: none;/);
+    expect(css).toMatch(/#analysis-eval-card:has\(> \.analysis-job-dock:not\(:empty\)\) \{[^}]*grid-template-rows: 22px minmax\(0, 1fr\);/);
+    expect(css).not.toMatch(/#analysis-eval-card[^}]*:not\(:has\(\.notice\[data-state="running"\]\)\)/);
+    // The dock spans the full width of row 1, flush with the chart.
+    expect(css).toMatch(/#analysis-eval-card > \.analysis-job-dock:not\(:empty\) \{[^}]*grid-row: 1;[^}]*grid-column: 1 \/ -1;[^}]*justify-self: stretch;/s);
+    // The progress track is shown inline inside the dock, not hidden.
+    expect(css).toMatch(/\.analysis-job-dock > \.notice \.notice-track \{[^}]*display: block;[^}]*flex: 1 1 auto;/);
+    const dockBlock = /\.analysis-job-dock :is\(\.notice-icon, \.notice-close\)[^}]*/.exec(css);
+    expect(dockBlock).not.toBeNull();
+    expect(dockBlock[0]).not.toContain("notice-track");
+    // Idle children fill the single row; the retry button stays clickable-guarded.
+    expect(css).toMatch(/#analysis-eval-card:not\(:has\(> \.analysis-job-dock:not\(:empty\)\)\) > :not\(\.ev-head\) \{[^}]*grid-row: 1 \/ -1;/s);
+    expect(css).toMatch(/\.coach-review \.cr-retry:disabled/);
+    // On the phone the track stays out of the narrow column.
+    expect(css).toMatch(/@media \(max-width: 760px\)[\s\S]*?\.analysis-job-dock [^{]*\.notice-track \{ display: none; \}/);
+  });
+
+  it("never stretches the coach review over an active replay", () => {
+    expect(css).toMatch(/#view-analyze #analysis-explain:has\(> \.an-move-head\[hidden\]\) > \.coach-review:not\(:has\(> \.cr-replay\)\) \{[^}]*grid-column: 1 \/ -1;/s);
+  });
+});

@@ -225,6 +225,7 @@ class SmartTrainingService:
         seed: Optional[int] = None,
         target_node_ids: Optional[List[str]] = None,
         only_target_nodes: bool = False,
+        branch_node_id: str | None = None,
     ) -> TrainingSession:
         """Resume this repertoire's unfinished, still-intact session, else
         build a new queue. Picked targets always build a fresh ``targets``
@@ -233,13 +234,14 @@ class SmartTrainingService:
         self.leading = []
         self._progress_cache.clear()
         repertoire = self._load_repertoire_or_raise(repertoire_id)
-        scope = SCOPE_TARGETS if target_node_ids or only_target_nodes else SCOPE_REPERTOIRE
+        targeted = target_node_ids or only_target_nodes or branch_node_id is not None
+        scope = SCOPE_TARGETS if targeted else SCOPE_REPERTOIRE
         existing = self._latest(repertoire_id, scope)
         if existing is not None and not fresh and scope == SCOPE_REPERTOIRE and self._resumable(existing, [repertoire]):
             self.resumed = True
             return self._lead_with_misses(existing, [repertoire])
         plan = self._plan_single(
-            repertoire, session_size, new_cap, target_node_ids, only_target_nodes
+            repertoire, session_size, new_cap, target_node_ids, only_target_nodes, branch_node_id
         )
         if not plan.cards:
             raise ValueError("repertoire has no trainable moves yet")
@@ -403,6 +405,7 @@ class SmartTrainingService:
         new_cap: Optional[int] = None,
         target_node_ids: Optional[List[str]] = None,
         only_target_nodes: bool = False,
+        branch_node_id: str | None = None,
     ) -> SessionPlan:
         return build_session_plan(
             repertoire.root_node,
@@ -412,6 +415,7 @@ class SmartTrainingService:
             new_cap=new_cap if new_cap is not None else DEFAULT_NEW_CAP,
             target_node_ids=target_node_ids,
             only_target_nodes=only_target_nodes,
+            branch_node_id=branch_node_id,
         )
 
     def _plan_mixed(

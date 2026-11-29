@@ -8,6 +8,7 @@ input validation, and multi-tenant isolation. The unauthenticated demo
 """
 from __future__ import annotations
 
+import chess.pgn
 import pytest
 from fastapi.testclient import TestClient
 
@@ -210,6 +211,46 @@ def test_missed_drill_includes_all_and_only_the_requested_targets(client):
     body = response.json()
     assert body["scope"] == "targets"
     assert {target["node_id"] for card in body["cards"] for target in card["targets"]} == selected
+
+
+def test_smart_branch_resolves_all_targets_from_the_requested_node(client):
+    _register(client, "branch@example.com")
+    game = chess.pgn.Game()
+    branch = game.add_variation(chess.Move.from_uci("d2d4"))
+    game.add_variation(chess.Move.from_uci("e2e4"))
+    for black_move in branch.board().legal_moves:
+        reply = branch.add_variation(black_move)
+        for white_move in reply.board().legal_moves:
+            reply.add_variation(white_move)
+    imported = client.post(
+        "/api/repertoires/import-pgn",
+        json={"name": "Large branch", "color": "white", "pgn": str(game)},
+        headers=csrf_headers(client),
+    )
+    assert imported.status_code == 200, imported.text
+    repertoire = imported.json()
+    roots = {node["id"] for node in repertoire["nodes"] if node["parent_id"] is None}
+    first_moves = {node["uci"]: node["id"] for node in repertoire["nodes"] if node["parent_id"] in roots}
+    branch_id, outside_id = first_moves["d2d4"], first_moves["e2e4"]
+    expected = {
+        node["id"] for node in repertoire["nodes"]
+        if node["move_side"] == "white" and node["id"] != outside_id
+    }
+    assert len(expected) > 200
+    options = {"repertoire_id": repertoire["repertoire_id"], "branch_node_id": branch_id}
+    response = client.post("/api/train/smart/start", json=options, headers=csrf_headers(client))
+    assert response.status_code == 200, response.text
+    started = response.json()
+    assert started["scope"] == "targets"
+    assert {target["node_id"] for card in started["cards"] for target in card["targets"]} == expected
+
+    for bad_options in (
+        {**options, "branch_node_id": "missing"},
+        {**options, "target_node_ids": [outside_id]},
+        {**options, "mixed": True},
+    ):
+        response = client.post("/api/train/smart/start", json=bad_options, headers=csrf_headers(client))
+        assert response.status_code == 400, response.text
 
 
 def _reviews():

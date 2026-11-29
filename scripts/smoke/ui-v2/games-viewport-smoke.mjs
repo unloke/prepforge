@@ -210,58 +210,38 @@ async function runViewport(vp) {
   const focusText = await page.locator("#replay-results .focus").textContent().catch(() => "");
   check(/expected/.test(focusText || "") && /e6/.test(focusText || "") && /d5/.test(focusText || ""), "focus detail should name the expected and actual moves");
   check((await page.locator("#replay-results .focus .legend").count()) === 0, "focus should not show a standing arrow legend");
-  // The open game unfolds right under its row: on a wide screen the board
-  // sits beside the description, on a phone above it.
-  const geom = await page.evaluate(() => {
-    const rect = (sel) => document.querySelector(sel)?.getBoundingClientRect();
-    const row = rect("#replay-results .lr.is-open");
-    const focus = rect("#replay-results .focus");
-    const boardEl = rect("#replay-results .focus-board");
+  const geometry = await page.evaluate(() => {
+    const rect = (selector) => document.querySelector(selector)?.getBoundingClientRect();
+    const ledger = rect("#replay-results .ledger");
+    const pane = rect("#replay-results .focus-pane");
+    const board = rect("#replay-results .focus-board");
     const info = rect("#replay-results .focus-info");
-    return row && focus && boardEl && info
-      ? { under: Math.abs(focus.top - row.bottom) <= 1, beside: info.left >= boardEl.right, below: info.top >= boardEl.bottom - 1 }
-      : null;
+    return ledger && pane && board && info && {
+      sideBySide: pane.left >= ledger.right,
+      stacked: pane.top >= ledger.bottom - 1,
+      infoBelowBoard: info.top >= board.bottom - 1,
+    };
   });
-  check(!!geom && geom.under, "the open game should unfold right under its row");
-  check(!!geom && (vp.width > 860 ? geom.beside : geom.below), "the description should sit beside the board (wide) or under it (narrow)");
+  check(geometry && (vp.width >= 960 ? geometry.sideBySide : geometry.stacked),
+    "selected detail should sit alongside the ledger on desktop and below it on mobile");
+  check(geometry?.infoBelowBoard, "game info should sit below the board in the detail pane");
 
-  if (vp.width <= 760) {
-    const ledgerFirst = await page.evaluate(() => {
-      const ledger = document.querySelector("#replay-results .ledger").getBoundingClientRect();
-      const focus = document.querySelector("#replay-results .focus").getBoundingClientRect();
-      return ledger.top < focus.top;
-    });
-    check(ledgerFirst, "phone: the ledger should come before the selected detail");
-  }
-
-  const layering = await page.evaluate((desktop) => {
-    const table = document.querySelector("#replay-results .ledger-table");
-    const board = table.querySelector(".scout-miniboard");
-    const arrows = board.querySelector(".replay-arrows");
-    const pieces = [...board.querySelectorAll(".piece")];
-    const overlaysPieces = getComputedStyle(board).isolation === "isolate" &&
+  const overlaysPieces = await page.evaluate(() => {
+    const board = document.querySelector("#replay-results .focus-pane .scout-miniboard");
+    const arrows = board?.querySelector(".replay-arrows");
+    const pieces = [...(board?.querySelectorAll(".piece") || [])];
+    return !!arrows && pieces.length > 0 && getComputedStyle(board).isolation === "isolate" &&
       pieces.every((piece) => Number(getComputedStyle(arrows).zIndex) > Number(getComputedStyle(piece).zIndex));
-    if (!desktop) return { overlaysPieces, headerCoversPiece: true };
+  });
+  check(overlaysPieces, "Games arrows should layer above the mini-board pieces");
 
-    const header = table.querySelector(".lr.head");
-    const piece = pieces[0];
-    const oldMaxHeight = table.style.maxHeight;
-    table.style.maxHeight = "150px";
-    const priorScroll = table.scrollTop;
-    const centerY = (element) => element.getBoundingClientRect().y + element.getBoundingClientRect().height / 2;
-    table.scrollTop += centerY(piece) - centerY(header);
-    piece.style.pointerEvents = "all";
-    const { x, width } = piece.getBoundingClientRect();
-    const hits = document.elementsFromPoint(x + width / 2, centerY(header));
-    const headerCoversPiece = Math.abs(centerY(piece) - centerY(header)) < 2 &&
-      header.contains(hits[0]) && hits.includes(piece);
-    piece.style.removeProperty("pointer-events");
-    table.style.maxHeight = oldMaxHeight;
-    table.scrollTop = priorScroll;
-    return { overlaysPieces, headerCoversPiece };
-  }, vp.width > 860);
-  check(layering.overlaysPieces, "Games arrows should layer above the mini-board pieces");
-  check(layering.headerCoversPiece, "the sticky column header should cover the scrolling pieces");
+  const focus = page.locator("#replay-results .focus");
+  await focus.locator('.ft-tick[data-ply="1"]').press("Enter");
+  check((await focus.locator(".focus-scrub-readout").textContent()) === "1. e4",
+    "timeline keyboard selection should lock the board to the chosen move");
+  check(await focus.locator(".replay-arrows").count() === 0, "earlier positions should hide departure arrows");
+  await focus.getByRole("button", { name: "Reset" }).press("Enter");
+  check(await focus.locator(".replay-arrows path").count() === 2, "Reset should restore both decision arrows");
   await shot("triage");
 
   const firstRow = page.locator('#replay-results .lr[data-index="0"]');

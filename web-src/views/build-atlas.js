@@ -17,7 +17,7 @@ export function subtreeNodes(root, children) {
 const MAX_GLYPH_NODES = 300;
 
 // One combined path per ink colour keeps even a large tree a small SVG DOM.
-export function routeGlyph(nodes, rootId, currentId, indexes = null) {
+export function routeGlyph(nodes, rootId, currentId, indexes = null, { interactive = false } = {}) {
   let byId = indexes?.byId;
   if (!byId) {
     byId = new Map();
@@ -71,7 +71,14 @@ export function routeGlyph(nodes, rootId, currentId, indexes = null) {
       (path.has(id) ? activeDots : ordinaryDots).push(`M${p.x - radius},${p.y}a${radius},${radius} 0 1,0 ${radius * 2},0a${radius},${radius} 0 1,0 -${radius * 2},0Z`);
     }
   }
-  return html`<svg class="route-glyph" viewBox="0 0 320 96" aria-hidden="true"><path d="${ordinary.join("")}"/><path class="route-active" d="${active.join("")}"/><path class="route-dots" d="${ordinaryDots.join("")}"/><path class="route-dots route-active" d="${activeDots.join("")}"/></svg>`;
+  const ink = html`<path d="${ordinary.join("")}"/><path class="route-active" d="${active.join("")}"/><path class="route-dots" d="${ordinaryDots.join("")}"/><path class="route-dots route-active" d="${activeDots.join("")}"/>`;
+  if (!interactive) return html`<svg class="route-glyph" viewBox="0 0 320 96" aria-hidden="true">${ink}</svg>`;
+  const hits = [...positions.keys()].map((id) => {
+    const n = byId.get(id), p = at(id);
+    const label = n.parent_id ? `${n.move_number}${n.move_side === "black" ? "…" : "."} ${n.san}` : "Start";
+    return html`<circle class="route-hit" data-node-id="${id}" cx="${p.x}" cy="${p.y}" r="7" tabindex="0" role="button" aria-label="${label}"><title>${label}</title></circle>`;
+  });
+  return html`<svg class="route-glyph" viewBox="0 0 320 96">${ink}${hits}</svg>`;
 }
 
 export function positionThumbnail(fen, orientation, renderers) {
@@ -127,7 +134,7 @@ export function atlasScoreText(result) {
   return result?.score == null ? "—" : percent(result.score);
 }
 
-export function openBuildAtlas({ appState, buildState }) {
+export function openBuildAtlas({ appState, buildState, selectBuildNode = null, onScanCoverage = null, onTrain = null }) {
   const build = buildState.build;
   if (!build) return;
   const root = build.nodes.find((node) => !node.parent_id);
@@ -136,18 +143,32 @@ export function openBuildAtlas({ appState, buildState }) {
   dialog.innerHTML = html`<header class="modal-header"><h2 class="modal-title">Repertoire atlas</h2><button type="button" class="btn icon" data-close aria-label="Close">×</button></header><div class="lineage-body"></div>`;
   let cancelCalculation = () => {};
   let stopImprint = () => {};
+  let scopeMode = "all";
   dialog.addEventListener("close", () => { cancelCalculation(); stopImprint(); }, { once: true });
   const close = openModal(dialog);
   dialog.querySelector("[data-close]").onclick = () => close();
   const body = dialog.querySelector(".lineage-body");
   const children = indexTree(build.nodes);
   const personal = !appState.sharedToken && !build.shared;
-  body.innerHTML = html`<div class="atlas-identity"><h3>${build.name}</h3><span class="atlas-side"><i class="${build.color === "black" ? "is-black" : ""}"></i>${build.color === "black" ? "Black" : "White"}</span></div>
+  const canScope = buildState.buildCurrentNodeId && buildState.buildCurrentNodeId !== root.id;
+  body.innerHTML = html`<div class="atlas-identity"><h3>${build.name}</h3><span class="atlas-side"><i class="${build.color === "black" ? "is-black" : ""}"></i>${build.color === "black" ? "Black" : "White"}</span>${canScope ? html`<div class="seg atlas-scope" role="group" aria-label="Atlas scope"><button type="button" class="seg-btn is-active" data-atlas-scope="all" aria-pressed="true">Whole repertoire</button><button type="button" class="seg-btn" data-atlas-scope="branch" aria-pressed="false">Current position</button></div>` : ""}</div>
     <div data-atlas-content></div>`;
+  (canScope ? body.querySelectorAll("[data-atlas-scope]") : []).forEach((button) => {
+    button.addEventListener("click", () => {
+      if (scopeMode === button.dataset.atlasScope) return;
+      scopeMode = button.dataset.atlasScope;
+      body.querySelectorAll("[data-atlas-scope]").forEach((other) => {
+        const active = other.dataset.atlasScope === scopeMode;
+        other.classList.toggle("is-active", active);
+        other.setAttribute("aria-pressed", String(active));
+      });
+      paint();
+    });
+  });
   const paint = () => {
     cancelCalculation();
-    const scope = root.id;
-    const start = root;
+    const scope = scopeMode === "branch" && canScope ? buildState.buildCurrentNodeId : root.id;
+    const start = scopeMode === "branch" && canScope ? buildState.buildNodeById.get(scope) || root : root;
     const scoped = subtreeNodes(start, children);
     const data = atlasAnalysis(scoped, build.color, (id) => masteryOf(buildState, id));
     // The imprint is read when painted, not when opened: the owner's colour is
@@ -162,8 +183,16 @@ export function openBuildAtlas({ appState, buildState }) {
       content.innerHTML = html`<div class="atlas-portrait"><section class="atlas-index" aria-label="Atlas preparation index" title="${error || "Calibrated estimate of supported opponent plans and opening handover, based on move-content review of 38 studies. Consistency and Ease describe learning load. Unrecorded moves and author intent remain unknown; this is not engine strength."}"><span class="atlas-kicker" role="status">${pending ? "Calculating…" : error ? "Unavailable" : "Preparation"}</span><div class="atlas-index-number"><strong>${atlasScoreText(profile)}</strong><span>/ 100</span></div><div class="atlas-index-rule"><i style="--value:${profile.score ?? 0}%"></i></div></section>
       <div class="atlas-seal">${profileGlyph(profile.facets.map((facet) => facet.value))}</div>
       <section class="atlas-facets" aria-label="Preparation profile">${profile.facets.map((facet, i) => html`<div class="atlas-facet" title="${facet.definition}"><span class="atlas-facet-id">${numerals[i]}</span><span>${facet.label}</span><b>${percent(facet.value)}</b><div class="atlas-facet-track"><i style="--value:${facet.value ?? 0}%;--delay:${i * 70}ms"></i></div></div>`)}</section></div>
-      <section class="atlas-map" aria-label="Repertoire routes"><div class="atlas-section-head"><h4>Lineage</h4><span>${String(data.leaves.length).padStart(2, "0")} ${data.leaves.length === 1 ? "route" : "routes"}</span></div>${routeGlyph(data.nodes, scope, buildState.buildCurrentNodeId)}</section>
-      <footer class="atlas-foot"><span><b>${moveCount}</b> moves</span><span><b>${data.forks}</b> forks</span><span><b>${data.deepest}</b> depth</span>${personal ? html`<span class="atlas-imprint" title="Personal training imprint"><span>Imprint</span><b>${imprint()}</b></span>` : ""}</footer>`;
+      <section class="atlas-map" aria-label="Repertoire routes"><div class="atlas-section-head"><h4>Lineage</h4><span>${String(data.leaves.length).padStart(2, "0")} ${data.leaves.length === 1 ? "route" : "routes"}</span></div>${routeGlyph(data.nodes, scope, buildState.buildCurrentNodeId, null, { interactive: Boolean(selectBuildNode) })}</section>
+      <footer class="atlas-foot"><span><b>${moveCount}</b> moves</span><span><b>${data.forks}</b> forks</span><span><b>${data.deepest}</b> depth</span>${personal ? html`<span class="atlas-imprint" title="Personal training imprint"><span>Imprint</span><b>${imprint()}</b></span>` : ""}<span class="atlas-actions">${onScanCoverage && !appState.sharedToken ? html`<button type="button" class="btn sm" data-atlas-coverage>Scan coverage</button>` : ""}${onTrain && data.trainable > 0 && !appState.sharedToken ? html`<button type="button" class="btn sm primary" data-atlas-train>Train</button>` : ""}</span></footer>`;
+      content.querySelector("[data-atlas-coverage]")?.addEventListener("click", () => {
+        close();
+        onScanCoverage({ scope: scopeMode === "branch" ? "branch" : "repertoire" });
+      });
+      content.querySelector("[data-atlas-train]")?.addEventListener("click", () => {
+        close();
+        onTrain({ branchNodeId: scopeMode === "branch" ? scope : null });
+      });
     };
     render(null);
     if (personal) {
@@ -178,5 +207,20 @@ export function openBuildAtlas({ appState, buildState }) {
       onError: (error) => { if (dialog.open) render(null, `${error.message}. Reopen Atlas to retry.`); },
     });
   };
+  if (selectBuildNode) {
+    const activate = (target) => {
+      const hit = target.closest?.(".route-hit[data-node-id]");
+      if (!hit || !dialog.contains(hit)) return;
+      close();
+      selectBuildNode(hit.dataset.nodeId);
+    };
+    body.addEventListener("click", (event) => activate(event.target));
+    body.addEventListener("keydown", (event) => {
+      if ((event.key === "Enter" || event.key === " ") && event.target.matches?.(".route-hit[data-node-id]")) {
+        event.preventDefault();
+        activate(event.target);
+      }
+    });
+  }
   paint();
 }

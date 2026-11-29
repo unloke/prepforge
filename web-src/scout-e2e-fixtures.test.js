@@ -47,9 +47,9 @@ describe("scout-e2e-fixtures", () => {
     expect(sectionData.prepTargets?.some((t) => t.refutation)).toBe(true);
   });
 
-  it("buildE2ePrepSection deepScanGap surfaces deep-scan CTA in prep column", () => {
+  it("buildE2ePrepSection deepScanGap keeps the deep-scan CTA in the profile header, not duplicated in the plan", () => {
     const { html } = buildE2ePrepSection("deepScanGap");
-    expect(String(html)).toContain("scout-refutation-gap-deep-scan");
+    expect(String(html)).not.toContain("scout-refutation-gap-deep-scan");
     expect(String(html)).not.toContain("scout-refutation-card");
   });
 });

@@ -1236,6 +1236,7 @@ async function startSmartTraining(options = {}) {
       fresh: fresh || !!targets.length,
       ...(repertoireId ? { repertoire_id: repertoireId } : {}),
       ...(targets.length ? { target_node_ids: targets } : {}),
+      ...(options.branchNodeId ? { branch_node_id: options.branchNodeId } : {}),
       ...(options.onlyTargetNodes ? { only_target_nodes: true } : {}),
     });
   } catch (error) {

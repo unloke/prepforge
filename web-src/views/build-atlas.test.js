@@ -92,6 +92,45 @@ describe("Repertoire atlas", () => {
     expect(black.indexOf("<b>R</b>")).toBeLessThan(black.indexOf("<b>r</b>"));
   });
 
+  it("paints clickable hit targets only when interactive, labelled per move", () => {
+    const plain = String(routeGlyph(nodes, "root", "nf3"));
+    expect(plain).not.toContain("route-hit");
+    const rich = [
+      { id: "root", parent_id: null },
+      { id: "e4", parent_id: "root", move_number: 1, move_side: "white", san: "e4" },
+      { id: "e5", parent_id: "e4", move_number: 1, move_side: "black", san: "e5" },
+    ];
+    const svg = String(routeGlyph(rich, "root", "e5", null, { interactive: true }));
+    expect((svg.match(/class="route-hit"/g) || [])).toHaveLength(3);
+    expect(svg).toContain('data-node-id="e4"');
+    expect(svg).toContain('aria-label="1. e4"');
+    expect(svg).toContain("aria-label=\"1… e5\"");
+    expect(svg).toContain('aria-label="Start"');
+    expect(svg).toContain('role="button"');
+    expect(svg).toContain('tabindex="0"');
+    expect(svg).not.toContain('aria-hidden="true"');
+    expect(svg).not.toMatch(/NaN|undefined/);
+  });
+
+  it("keeps the interactive Atlas wiring: scope toggle, hit delegation, actions", () => {
+    const atlas = readFileSync(new URL("./build-atlas.js", import.meta.url), "utf8");
+    expect(atlas).toContain('let scopeMode = "all"');
+    expect(atlas).toContain('data-atlas-scope="all"');
+    expect(atlas).toContain('data-atlas-scope="branch"');
+    expect(atlas).toContain("Whole repertoire");
+    expect(atlas).toContain("Current position");
+    expect(atlas).toContain('interactive: Boolean(selectBuildNode)');
+    expect(atlas).toMatch(/\.route-hit\[data-node-id\]/);
+    expect(atlas).toContain('data-atlas-coverage');
+    expect(atlas).toContain('data-atlas-train');
+    expect(atlas).toContain('onTrain({ branchNodeId: scopeMode === "branch" ? scope : null })');
+    const view = readFileSync(new URL("./build.js", import.meta.url), "utf8");
+    expect(view).toContain("openBuildAtlas(atlasOptions())");
+    expect(view).toContain('document.getElementById("build-tool-coverage")?.click()');
+    expect(view).toContain('document.getElementById("coverage-run")?.click()');
+    expect(view).toContain("onTrainBranch(branchNodeId)");
+  });
+
   it("caps routeGlyph SVG edges on large trees above 300 nodes while keeping active path", () => {
     const big = [{ id: "root", parent_id: null }];
     for (let i = 1; i <= 10; i += 1) {

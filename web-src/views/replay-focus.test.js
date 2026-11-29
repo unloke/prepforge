@@ -275,8 +275,11 @@ describe("replay focus internals", () => {
     expect(html).toContain("<b>opp_one</b> vs <b>You</b>");
     expect(html).not.toContain("me_user</b>");
     expect(html).not.toContain("<h2>opp_one");
-    // The detail follows its row inside the ledger.
-    expect(html).toMatch(/class="lr is-open"[^]*?<\/button><section class="focus"/);
+    // The detail is the pinned pane beside the ledger, never an inline
+    // accordion shifting the rows under it.
+    expect(html).toMatch(/<\/section><aside class="focus-pane card"[^>]*><section class="focus"/);
+    expect(html).toContain('class="triage has-focus"');
+    expect(html).not.toMatch(/<\/button><section class="focus"/);
   });
 
   it("renders the moveline as move-pair rows with the departure called out", () => {
@@ -366,7 +369,7 @@ describe("replay focus internals", () => {
     elements["replay-results"] = {
       get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); },
       querySelectorAll: (sel) => (sel === ".lr[data-index]" ? [row] : []),
-      querySelector: (sel) => (sel === ".focus" ? focusCard : sel.startsWith(".lr[") ? row : null),
+      querySelector: (sel) => (sel === ".focus-pane" ? focusCard : sel.startsWith(".lr[") ? row : null),
     };
     globalThis.window = { innerHeight: 614, matchMedia: () => ({ matches: true }) };
     let open = 0;
@@ -474,6 +477,7 @@ describe("replay focus internals", () => {
     }
   });
 });
+
 
 
 it("keeps partial-source failures visible with results and empty results", () => {

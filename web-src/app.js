@@ -932,8 +932,8 @@ async function ensureBuildView() {
       boards,
       getMoveTreeRenderer: () => analyzeLoader.moveTreeRenderer,
       ensureMoveTreeRenderer,
-      selectBuildNode,
-      openNodeContextMenu,
+      selectBuildNode, openNodeContextMenu,
+      onTrainBranch: (id) => buildLazy.current.handleNodeContextAction("train_branch", id),
       buildBranchContext,
       isReadOnly: isBuildReadOnly,
       onTreeRendered: syncViewHeads,
@@ -971,7 +971,7 @@ function paintBuildEmpty() {
 provideApp({
   shell: { switchView, syncWorkspaceUrl, syncViewHeads, openSettingsSection },
   persistence: { scheduleBuildFlush, hardFlushBuild, flushTrainSync, queueTrainAttempt, markTrainPositionDirty },
-  handoffs: { openAnalyzeGame, repertoiresChanged, defaultRepertoireNameFromPgn, importRepertoireFromPgnText },
+  handoffs: { openAnalyzeGame, repertoiresChanged, defaultRepertoireNameFromPgn, importRepertoireFromPgnText, openTrain: (...args) => openTrain(...args), editRepertoire: (...args) => editRepertoire(...args), createRepertoirePrompt: (...args) => createRepertoirePrompt(...args), selectBuildNode: (...args) => selectBuildNode(...args) },
 });
 
 
@@ -1465,7 +1465,8 @@ async function init() {
   analyzeLoader = createAnalyzeView({
     loadSession: loadAnalyzeSession, showPly: showAnalysisPly,
     selectNode: selectAnalysisNode, reveal: revealAnalysisResults, selfSide: analysisSelfSide,
-    gradeAttempt: viaAnalyzeSession("gradeReviewPosition"),
+    gradeAttempt: viaAnalyzeSession("gradeReviewPosition"), onSavePrepLine: (ply, repId) =>
+      viaAnalyzeSession("saveAnalysisLineToRepertoire")({ targetPly: ply, preferredRepId: repId }),
   });
   libraryEntry = createLibrary({
     switchView, hydrateBuild, syncViewHeads, openTrain, editRepertoire,

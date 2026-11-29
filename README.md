@@ -30,6 +30,7 @@ Click the route map beside the repertoire color to open Atlas. Choose the whole
 repertoire or current position to explore its branching route map, Preparation
 index and five-part radar: Replies, Reach, Depth, Consistency and Ease. Opening
 completion bounds the preparation score; personal training appears separately as Imprint.
+Start branch practice from Atlas or from a move's **Train this branch** action.
 
 ![Repertoire atlas with the current tree's branching routes](docs/assets/repertoire-atlas.png)
 
@@ -51,7 +52,8 @@ Click an empty square to cancel a premove and clear your board annotations.
 
 Games compares Lichess play with your repertoire and separates forgotten
 preparation, opponent novelties and positions you have not covered. Jump to the
-deviation, review the expected move or open the game in Analyze.
+deviation on the board timeline or open the game in Analyze. Hotspots groups
+repeated missed repertoire moves and opponent deviations across games.
 
 ### Analyze a position in context
 
@@ -64,11 +66,13 @@ to select it, or tap on a phone. Key moments browse normally. Retry starts at th
 mistake or missed preparation ahead, hides the answer, accepts your own repertoire
 moves and advances automatically. Move between Coach references or Engine moves to
 preview consecutive positions without returning to the game between them.
+Use **Add line to repertoire** to save the current variation into a repertoire.
 
 ### Prepare for an opponent
 
 Scout reads a player's Lichess games, filters by colour and time control, and
-surfaces opening lines to investigate. Inspect a line, analyze it or add it to a
+surfaces opening lines to investigate. Select a first move to filter the lines.
+Inspect a line on the board, analyze it or add it to a
 repertoire. Deep scan checks games for engine-detected mistakes and refutations.
 
 ### Share your preparation

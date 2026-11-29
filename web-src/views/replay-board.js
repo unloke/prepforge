@@ -1,0 +1,212 @@
+// Games focus board: the position, the arrows, the opening timeline and the
+// scrub interaction. Pure rendering helpers plus one binder — the view owns
+// selection state, this module owns everything position-shaped.
+
+import { Chess } from "chess.js";
+import { html } from "../html.js";
+import { buildArrowPath } from "../board-arrows.js";
+
+const MINI_FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
+
+// Move-number prefix for a half-move: ply 1 → "1.", ply 2 → "1…", ply 5 → "3.".
+export function moveNumberLabel(ply) {
+  const n = Number(ply) || 0;
+  if (n < 1) return "";
+  const moveNumber = Math.ceil(n / 2);
+  return n % 2 === 1 ? `${moveNumber}.` : `${moveNumber}…`;
+}
+
+// "1… c5": the move-number prefix plus the SAN played on that half-move.
+export function plyMoveLabel(ply, history) {
+  const label = moveNumberLabel(ply);
+  if (!label) return "";
+  const san = (history || [])[Number(ply) - 1];
+  return san ? `${label} ${san}` : label;
+}
+
+// The ply the decision happens on: the position BEFORE the departure move,
+// or the game end when it never left preparation.
+export function replayDecisionPly(game) {
+  const history = game?.move_san_history || [];
+  const departPly = Number(game?.departure_ply) || 0;
+  return departPly > 0 ? departPly - 1 : history.length;
+}
+
+function replayTo(game, ply) {
+  const history = game.move_san_history || [];
+  const chess = new Chess();
+  let lastUci = null;
+  try {
+    for (let i = 0; i < Math.min(ply, history.length); i += 1) {
+      const move = chess.move(history[i]);
+      lastUci = move.lan;
+    }
+  } catch {
+    return null;
+  }
+  return { chess, lastUci };
+}
+
+export function replayDecisionPositionKey(game) {
+  const ply = Number(game.departure_ply) - 1;
+  if (!(ply >= 0 && ply < (game.move_san_history?.length || 0))) return null;
+  const replayed = replayTo(game, ply);
+  return replayed ? replayed.chess.fen().split(" ").slice(0, 4).join(" ") : null;
+}
+
+function legalUci(chess, uci) {
+  if (!uci) return null;
+  try {
+    chess.move({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+      promotion: uci.length > 4 ? uci.slice(4) : undefined,
+    });
+    chess.undo();
+    return uci;
+  } catch {
+    return null;
+  }
+}
+
+// The position at any ply of the game, with the expected/played arrows when
+// the ply is the decision point. 0 <= ply <= history.length.
+export function replayPositionAtPly(game, ply) {
+  const history = game?.move_san_history || [];
+  if (!history.length) return null;
+  const at = Math.max(0, Math.min(Number(ply) || 0, history.length));
+  const replayed = replayTo(game, at);
+  if (!replayed) return null;
+  const { chess, lastUci } = replayed;
+  const arrows = [];
+  if (at === replayDecisionPly(game) && Number(game.departure_ply) > 0) {
+    const check = replayTo(game, at);
+    const expected = legalUci(check.chess, game.expected_move_uci);
+    if (expected) arrows.push({ from: expected.slice(0, 2), to: expected.slice(2, 4), tone: "good" });
+    const played = game.departure_move_uci || null;
+    if (played) arrows.push({ from: played.slice(0, 2), to: played.slice(2, 4), tone: "bad" });
+  }
+  return {
+    fen: chess.fen(),
+    lastUci,
+    orientation: game.user_color === "black" ? "black" : "white",
+    arrows,
+  };
+}
+
+// The decision-point position with the payload's expected/played UCIs lifted
+// onto it — the handoff object the Train/Build/Analyze actions carry.
+export function replayFocusPosition(game) {
+  const pos = replayPositionAtPly(game, replayDecisionPly(game));
+  if (!pos) return null;
+  const expected = pos.arrows.find((arrow) => arrow.tone === "good");
+  return {
+    fen: pos.fen,
+    expectedUci: expected ? `${expected.from}${expected.to}` : null,
+    playedUci: game.departure_move_uci || null,
+    orientation: pos.orientation,
+  };
+}
+
+// Mini board + arrow overlay. Same grid/piece contract as the Library preview;
+// arrows are square-to-square overlays keyed by square name.
+export function replayBoardHtml(pos, renderers) {
+  if (!pos || !renderers || !renderers.parseFenBoard || !renderers.pieceSvg) return "";
+  const pieces = renderers.parseFenBoard(pos.fen);
+  const ranks = pos.orientation === "black" ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
+  const files = pos.orientation === "black" ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+  const squares = [];
+  for (const rank of ranks) {
+    for (const fi of files) {
+      const sq = `${MINI_FILES[fi]}${rank}`;
+      const dark = (rank + fi) % 2 === 1;
+      const p = pieces[sq];
+      squares.push(html`<div class="scout-minisquare ${dark ? "dark" : "light"}" data-square="${sq}">${p ? renderers.pieceSvg(p) : ""}</div>`);
+    }
+  }
+  const coord = (square) => {
+    const fileIndex = MINI_FILES.indexOf(square[0]);
+    const rank = Number(square[1]);
+    const x = (pos.orientation === "black" ? 7 - fileIndex : fileIndex) * 12.5 + 6.25;
+    const y = (pos.orientation === "black" ? rank - 1 : 8 - rank) * 12.5 + 6.25;
+    return { x, y };
+  };
+  const arrows = pos.arrows
+    .slice()
+    .reverse()
+    .filter((a) => a.from !== a.to)
+    .map((a) => html`<path class="t-${a.tone}" d="${buildArrowPath(coord(a.from), coord(a.to))}" />`);
+  const svg = arrows.length
+    ? html`<svg class="replay-arrows" viewBox="0 0 100 100" aria-hidden="true">${arrows}</svg>`
+    : "";
+  return html`<div class="scout-miniboard" aria-hidden="true">${squares}${svg}</div>`;
+}
+
+export function replayFocusBoardHtml(game, renderers) {
+  const pos = replayPositionAtPly(game, replayDecisionPly(game));
+  const inner = replayBoardHtml(pos, renderers);
+  return inner ? html`<div class="focus-board" data-testid="replay-focus-board">${inner}</div>` : "";
+}
+
+// The opening timeline: one proportional tick per ply up to just past the
+// decision, green in preparation, a marked departure, neutral after.
+export function replayTimelineHtml(game, tone = "bad") {
+  const history = game.move_san_history || [];
+  if (!history.length) return "";
+  const departurePly = Number(game.departure_ply) || 0;
+  const matched = Number(game.matched_plies) || 0;
+  const upto = Math.min(history.length, Math.max(16, departurePly + 6));
+  const ticks = [];
+  for (let ply = 0; ply <= upto; ply += 1) {
+    const classes = ["ft-tick"];
+    if (ply === departurePly) classes.push("dep", `t-${tone}`);
+    else if (ply <= matched) classes.push("inprep");
+    const label = ply === 0 ? "Start" : plyMoveLabel(ply, history);
+    ticks.push(html`<button type="button" class="${classes.join(" ")}" data-ply="${ply}" title="${label}" aria-label="${label}"><i></i></button>`);
+  }
+  return html`<div class="focus-timeline" role="group" aria-label="Opening timeline"><div class="ft-track">${ticks}</div><output class="focus-scrub-readout"></output><button type="button" class="focus-reset" data-focus-reset title="Back to the decision">Reset</button></div>`;
+}
+
+function readoutText(game, ply, note) {
+  const history = game.move_san_history || [];
+  if (ply === 0) return "Start";
+  const label = plyMoveLabel(ply, history) || `Ply ${ply}`;
+  return ply === Number(game.departure_ply) && note ? `${label} · ${note}` : label;
+}
+
+// Hovering a timeline tick or a moveline move previews that position on the
+// board; clicking locks it; leaving restores the locked ply. Reset (or the
+// decision tick) snaps back to the decision point with both arrows.
+export function bindFocusScrub(focusEl, game, renderers, { note = "" } = {}) {
+  const board = focusEl.querySelector?.(".focus-board");
+  if (!board) return;
+  const decisionPly = replayDecisionPly(game);
+  let lockedPly = decisionPly;
+  const paint = (ply) => {
+    const pos = replayPositionAtPly(game, ply);
+    const inner = replayBoardHtml(pos, renderers);
+    if (inner) board.innerHTML = inner;
+    const readout = focusEl.querySelector?.(".focus-scrub-readout");
+    if (readout) readout.textContent = readoutText(game, Number(ply) || 0, note);
+  };
+  paint(lockedPly);
+  focusEl.addEventListener?.("pointerover", (event) => {
+    const tick = event.target?.closest?.("[data-ply]");
+    if (!tick?.closest?.(".focus-timeline, .moveline")) return;
+    paint(Number(tick.dataset.ply));
+  });
+  focusEl.addEventListener?.("click", (event) => {
+    if (event.target?.closest?.("[data-focus-reset]")) {
+      lockedPly = decisionPly;
+      paint(lockedPly);
+      return;
+    }
+    const tick = event.target?.closest?.("[data-ply]");
+    if (!tick?.closest?.(".focus-timeline, .moveline")) return;
+    lockedPly = Number(tick.dataset.ply);
+    paint(lockedPly);
+  });
+  focusEl.querySelectorAll?.(".focus-timeline, .moveline").forEach?.((zone) => {
+    zone.addEventListener?.("pointerleave", () => paint(lockedPly));
+  });
+}

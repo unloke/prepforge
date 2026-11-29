@@ -21,6 +21,7 @@
 等待 Saved 後返回 Library，再開啟一次，確認內容已儲存。
 刪除走法時，該步與後續分支會立即從畫面移除；底部的 Undo 可立即還原。
 點標題顏色旁的路線圖（或 More → Explore → Atlas），選擇 Whole repertoire 或 Current position，查看路線圖、Preparation index 與 Replies、Reach、Depth、Consistency、Ease 五項雷達圖；切換範圍會立即更新。Consistency、Ease 沒有可比較局面時顯示破折號。個人訓練熟悉度另列為 Imprint；未訓練時顯示破折號。
+若只想練目前分支，在 Atlas 選 Current position → Train，或從棋步選單選 Train this branch。
 註解或改名儲存失敗時，可在原對話框重試。
 
 ![棋盤、分支與 Explorer](assets/repertoire-desktop.png)
@@ -57,7 +58,8 @@ History 記錄此帳號在目前瀏覽器完成的 Due queue／Blitz 訓練；
 ## 3. 對照一局實戰
 
 在 Settings 連結 Lichess 帳號，再到 Games 新增自己的對局來源。
-選擇樣本數後按 Check，開啟一局查看 Preparation detail。
+選擇樣本數後按 Check，開啟一局查看 Preparation detail，用棋盤時間軸切換步數。
+選 Hotspots 可查看跨局重複出現的準備漏洞，再點開其中一局。
 
 | 結果 | 下一步 |
 | --- | --- |
@@ -77,6 +79,7 @@ History 記錄此帳號在目前瀏覽器完成的 Due queue／Blitz 訓練；
 Coach 的招法與 Engine 的變化也可用滑鼠連續預覽，手機輕點 Coach 招法可預覽，再點一次還原。
 展開 Move grades 查看完整分類統計。
 Past analyses 中，已識別執子方的對局用 +／−／= 表示勝／負／和。
+走到要儲存的變化後，在 Report 選 Add line to repertoire，再選目標棋譜。
 
 ## 4. 補上一個缺口
 
@@ -88,7 +91,7 @@ Past analyses 中，已識別執子方的對局用 +／−／= 表示勝／負�
 
 Scout 可以新增對手的 Lichess 來源，依顏色與棋速查看常走路線。
 With White／With Black 指對手的執子方；加入準備時，選相反顏色的棋譜。
-先檢查路線詳情，再用 Add to prep 選目標棋譜。
+點開局條的第一步可篩選路線，按 All 還原。用右側棋盤檢查選中的路線，再用 Add to prep 選目標棋譜。
 
 共享棋譜中，從 More → Collaborate 開啟 Activity，查看修改者、時間與受影響的棋步；未讀修改的棋步旁會有小點。
 按棋步跳到局面，確認後用 Mark read 清除標記。擁有者可按 Restore edit 還原近期樹狀編輯；

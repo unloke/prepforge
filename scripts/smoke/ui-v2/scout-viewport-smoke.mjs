@@ -280,6 +280,28 @@ async function runViewport(vp) {
     check(openRows === 1, `exactly one row should be open, got ${openRows}`);
   }
 
+  const whiteSection = page.locator('.scout-section[data-scout-color="white"]');
+  const openKey = await page.locator("#scout-side").getAttribute("data-line-key");
+  const differentOpening = await whiteSection.evaluate((section, key) => {
+    const keys = [...section.querySelectorAll(".scout-line[data-line-key]")]
+      .map((row) => row.dataset.lineKey.split(">")[0]);
+    return [...section.querySelectorAll(".sob-seg")].map((button) => button.dataset.firstFilter)
+      .find((uci) => uci !== key?.split(">")[0] && keys.includes(uci));
+  }, openKey);
+  check(Boolean(differentOpening), "fixture should offer a different opening with visible rows");
+  if (differentOpening) {
+    await whiteSection.locator(`.sob-seg[data-first-filter="${differentOpening}"]`).click();
+    const filtered = await whiteSection.evaluate((section) => ({
+      visible: [...section.querySelectorAll(".scout-line:not([hidden])")].map((row) => row.dataset.lineKey),
+      selected: section.querySelector(".scout-line.is-expanded")?.dataset.lineKey,
+    }));
+    const filteredSide = await page.locator("#scout-side").getAttribute("data-line-key");
+    check(filtered.visible.length > 0 && filtered.visible.every((key) => key.split(">")[0] === differentOpening),
+      "opening filter should hide other openings");
+    check(filteredSide === filtered.selected && filtered.visible.includes(filteredSide),
+      "opening filter should move the side board and actions to the selected visible line");
+    await whiteSection.getByRole("button", { name: "All", exact: true }).click();
+  }
   await shot("report-white");
   await page.evaluate(() => { const m = document.querySelector(".scout-main"); if (m && m.scrollHeight > m.clientHeight) m.scrollTop = m.scrollHeight; else window.scrollTo(0, document.body.scrollHeight); });
   await page.waitForTimeout(200);

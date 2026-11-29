@@ -87,19 +87,6 @@ describe("scout view state across a report rebuild", () => {
     expect(captureScoutViewState(report(), el("button")).focus).toBeNull();
   });
 
-  it("redraws a drilled first move after the rebuild", () => {
-    const kept = captureScoutViewState(report({ drilled: true }), null);
-    expect(kept.drills).toEqual([{ color: "white", uci: "e2e4" }]);
-    const after = report();
-    const redrill = vi.fn();
-    restoreScoutViewState(after, kept, { redrill });
-    expect(redrill).toHaveBeenCalledTimes(1);
-    const [row, section, color] = redrill.mock.calls[0];
-    expect(row.dataset.firstUci).toBe("e2e4");
-    expect(section.dataset.scoutColor).toBe("white");
-    expect(color).toBe("white");
-  });
-
   it("returns side-panel focus only to the same line's detail", () => {
     const side = (key) => el("aside", { id: "scout-side", "data-line-key": key }, [el("button", { class: "btn" })]);
     const before = side("e4 c5");
@@ -110,6 +97,23 @@ describe("scout view state across a report rebuild", () => {
     const same = side("e4 c5");
     restoreScoutViewState(same, kept);
     expect(same.children[0].focus).toHaveBeenCalled();
+  });
+
+  it("restores each section's active opening-bar filter after a rebuild", () => {
+    const activeSeg = { dataset: { firstFilter: "e2e4" } };
+    const beforeSection = {
+      dataset: { scoutColor: "white" },
+      querySelector: (sel) => (sel === ".sob-seg.is-active" ? activeSeg : null),
+    };
+    const before = { querySelectorAll: (sel) => (sel === ".scout-section[data-scout-color]" ? [beforeSection] : []) };
+    const kept = captureScoutViewState(before, null);
+    expect(kept.filters).toEqual([{ color: "white", uci: "e2e4" }]);
+
+    const afterSection = { dataset: { scoutColor: "white" } };
+    const after = { querySelectorAll: (sel) => (sel === ".scout-section[data-scout-color]" ? [afterSection] : []) };
+    const applyFilter = vi.fn();
+    restoreScoutViewState(after, kept, { applyFilter });
+    expect(applyFilter).toHaveBeenCalledWith(afterSection, "e2e4");
   });
 });
 

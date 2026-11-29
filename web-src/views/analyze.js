@@ -57,6 +57,8 @@ export function createAnalyzeView({
   peek = () => {},
   // Grade one ephemeral retry guess without making it an analysis variation.
   gradeAttempt = () => {}, retryHooks = {},
+  // The report's "+ Repertoire" save at the prep departure: ply and repertoire hint.
+  onSavePrepLine = null,
 }) {
   const { renderMoveTree, scrollIntoViewWithin, bindMoveTreeClicks, updateMoveTreeSelection } =
     createMoveTreeRenderer();
@@ -218,6 +220,7 @@ export function createAnalyzeView({
       onJump: jumpToPly,
       onGrade: jumpToGrade,
       onPeek: peek,
+      onSavePrepLine,
     });
     panes.syncReport?.();
     plates.paintPlates(headers);

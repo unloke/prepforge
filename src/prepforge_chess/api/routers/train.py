@@ -161,6 +161,7 @@ class SmartStartBody(BaseModel):
     seed: int | None = None  # deterministic queues for tests
     target_node_ids: list[str] = Field(default_factory=list, max_length=200)
     only_target_nodes: bool = False
+    branch_node_id: str | None = Field(default=None, min_length=1)
 
 
 class SmartMoveBody(BaseModel):
@@ -265,7 +266,7 @@ def smart_start(
     owned = True
     try:
         if body.mixed:
-            if body.target_node_ids or body.only_target_nodes:
+            if body.target_node_ids or body.only_target_nodes or body.branch_node_id is not None:
                 raise ValueError("practice targets require a single repertoire")
             session = service.start_or_resume_mixed(
                 owner,
@@ -285,6 +286,7 @@ def smart_start(
                 body.repertoire_id,
                 target_node_ids=body.target_node_ids,
                 only_target_nodes=body.only_target_nodes,
+                branch_node_id=body.branch_node_id,
                 fresh=body.fresh,
                 session_size=_clamp(body.session_size, 4, 30),
                 new_cap=_clamp(body.new_cap, 0, 10),

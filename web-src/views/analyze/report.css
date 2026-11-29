@@ -169,6 +169,9 @@ button.rp-n.g-mistake { color: var(--warn-text); }
 .rp-prep .move-ref { color: var(--text); font-weight: 500; }
 .rp-rep { color: var(--muted); }
 .rp-rep::before { content: "· "; }
+.rp-prep-save { border: 0; border-radius: 6px; background: none; padding: 1px 6px; color: var(--accent-text); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.rp-prep-save:hover { background: var(--surface-3); }
+.rp-prep-save:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
 .analysis-handoff {
   display: flex;

@@ -55,6 +55,21 @@ export function indexTree(nodes) {
   return children;
 }
 
+export function branchTrainableNodeIds(nodes, rootId, color) {
+  const children = indexTree(nodes);
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const ids = [];
+  const stack = [rootId];
+  while (stack.length) {
+    const id = stack.pop();
+    const node = byId.get(id);
+    if (!node || node.is_enabled === false) continue;
+    if (node.parent_id && node.move_side === color) ids.push(node.id);
+    for (const child of children.get(id) || []) stack.push(child.id);
+  }
+  return ids;
+}
+
 export function getBuildTree(build) {
   const { nodes, revision } = build;
   const cached = trees.get(build);

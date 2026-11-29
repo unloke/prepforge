@@ -24,13 +24,13 @@ import {
   renderScoutProfile,
   restoreScoutExpanded,
   ensureScoutLineSelection,
-  scoutDistRowHtml,
-  scoutDisplayDistribution,
   scoutLineDetailHtml,
 } from "../scout-report.js";
 import { createScoutInitGuard, scoutStateCarryover } from "../scout-init-guard.js";
 import { createScoutPrepWriter } from "./scout-prep-writer.js";
 import { loadScoutLookups } from "./scout-trees.js";
+import { applyOpeningFilter, bindOpeningBar } from "../scout-opening-bar.js";
+import { bindScoutBoardScrub } from "./scout-board.js";
 import { watchMaiaInit } from "../maia-init-notice.js";
 import { sameFetchSources } from "./shared/source-composer.js";
 
@@ -208,6 +208,7 @@ export function createScoutView(deps) {
       callbacks: {
         scoutLineDetailHtml: localScoutLineDetailHtml,
         enrichEcoForLine: enrichEcoForLineCached,
+        bindScoutBoardDetail,
       },
     };
   }
@@ -530,6 +531,8 @@ export function createScoutView(deps) {
         : html`${progressHtml}<div class="empty-state">Not enough opening data in these games.</div>`);
       patchEngineProgressUI();
       if (sections.length) applyScoutColorTabs(results);
+      results.querySelectorAll?.(".scout-section").forEach?.((section) => bindOpeningBar(section));
+      restoreScoutViewState(results, kept[0], { applyFilter: applyOpeningFilter });
       markEnteringPlanRows(results, shownBefore);
       if (captured) {
         restoreScoutExpanded(results, scoutState.sections, captured, scoutSelectionCtx());
@@ -539,7 +542,6 @@ export function createScoutView(deps) {
       } else {
         clearScoutSide();
       }
-      restoreScoutViewState(results, kept[0], { redrill: renderDistDrilldown });
       restoreScoutViewState(getSideEl(), kept[1]);
     }
     if (force) updateLiveCounter();
@@ -1131,7 +1133,12 @@ export function createScoutView(deps) {
       renderBoard: (fen, orientation, lastUci) =>
         renderScoutMiniBoardHtml(fen, orientation, { parseFenBoard, pieceSvg }, lastUci),
       baseline: scoutState?.sections?.[oppColor]?.baselineScorePct ?? null,
+      renderers: { parseFenBoard, pieceSvg },
     });
+  }
+
+  function bindScoutBoardDetail(sideEl, line, oppColor) {
+    bindScoutBoardScrub(sideEl, line, oppColor, { parseFenBoard, pieceSvg });
   }
 
   function applyEcoToLine(lineEl, opening) {
@@ -1294,46 +1301,6 @@ export function createScoutView(deps) {
     }
   }
 
-  function renderDistDrilldown(distRowEl, sectionEl, oppColor) {
-    const uci = distRowEl.dataset.firstUci;
-    if (!uci) return;
-    const sectionData = scoutState.sections[oppColor];
-    if (!sectionData) return;
-    const distCol = sectionEl.querySelector("[data-dist-root]");
-    if (!distCol) return;
-
-    let childNode = null;
-    for (const [key, node] of sectionData.trie.children) {
-      if (key.startsWith(`${uci}|`)) {
-        childNode = node;
-        break;
-      }
-    }
-    if (!childNode) return;
-
-    const subDist = scoutDisplayDistribution(childNode, scoutModule.moveDistribution, { limit: 6 });
-    const parentSan = distRowEl.querySelector(".scout-dist-san")?.textContent || uci;
-    const rows = subDist.map((m) => scoutDistRowHtml(m, { clickable: false }));
-
-    // The replies to their first move are their OPPONENTS' moves; the score is
-    // still theirs.
-    distCol.innerHTML = html`
-    <div class="scout-dist-drill-head muted" title="Opponent replies and player score">1.${parentSan}</div>
-    ${rows}
-    <button type="button" class="scout-btn btn ghost scout-dist-back">Back ↑</button>`;
-    distCol.dataset.drillUci = uci;
-  }
-
-  function restoreDistRoot(sectionEl, oppColor) {
-    const sectionData = scoutState.sections[oppColor];
-    if (!sectionData) return;
-    const dist = scoutDisplayDistribution(sectionData.trie, scoutModule.moveDistribution);
-    const distCol = sectionEl.querySelector("[data-dist-root]");
-    if (!distCol) return;
-    distCol.innerHTML = html`${dist.map((m) => scoutDistRowHtml(m))}`;
-    delete distCol.dataset.drillUci;
-  }
-
   // Only exposed when SCOUT_E2E_BUILD_ENABLED (see the returned API).
   async function mountE2eRefutationScenario(scenarioId) {
     const { SCOUT_E2E_REFUTATION_SCENARIOS, scoutE2eSeedGames, buildE2ePrepSection } = await import(
@@ -1413,8 +1380,6 @@ export function createScoutView(deps) {
       getState: () => scoutState,
       scoutModule,
       callbacks: {
-        restoreDistRoot,
-        renderDistDrilldown,
         scoutPrepareAll,
         scoutAddToPrep,
         scoutAnalyzeLine,
@@ -1423,6 +1388,7 @@ export function createScoutView(deps) {
         selectBuildNode,
         scoutLineDetailHtml: localScoutLineDetailHtml,
         enrichEcoForLine: enrichEcoForLineCached,
+        bindScoutBoardDetail,
         runDeepScan: scoutRunDeepScan,
         revealScoutDetail,
       },
@@ -1437,6 +1403,10 @@ export function createScoutView(deps) {
         // side panel follows to the new colour's open line.
         if (handleScoutColorTabClick(e, results)) {
           ensureScoutLineSelection(results, scoutState?.sections, scoutSelectionCtx());
+          return;
+        }
+        if (e.target.closest?.(".sob-seg, [data-opening-clear]")) {
+          ensureScoutLineSelection(results, scoutState?.sections, scoutSelectionCtx(), { keepOpen: true });
           return;
         }
         if (e.target.closest?.("[data-scout-load-older]")) return void handleScoutAction();

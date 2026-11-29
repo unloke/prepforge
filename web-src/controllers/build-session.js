@@ -27,6 +27,7 @@ import { buildRole } from "../share-roles.js";
 import { countOf } from "../plural.js";
 import { normalizeRepertoireColor, repertoireColorField } from "../repertoire-color.js";
 import { getBuildTree, indexBuildNodes } from "../build-tree.js";
+import { trainBranchFromNode, trainBranchMenuItem } from "./build-train-branch.js";
 import { createBuildMastery } from "../build-mastery.js";
 
 import { activeViewName, api, BROWSER_ENGINE_UNAVAILABLE, currentOwnerId, downloadText, engineLifecycleMark, OUTBOX_TAB_ID, postJson, setStatus, setStatusError } from "../core/api.js";
@@ -1589,16 +1590,13 @@ function openNodeContextMenu(event, nodeId) {
   // clipboard). On the starting position Delete would be refused after the
   // click, so it is not offered.
   const groups = [
-    [["generate", "Generate from here"]],
+    [...trainBranchMenuItem(buildState.build?.nodes, nodeId, buildState.build?.color), ["generate", "Generate from here"]],
     [
       ...(node.is_mainline || !node.parent_id ? [] : [["set_mainline", "Set as mainline"]]),
       node.is_enabled ? ["disable_branch", "Disable branch"] : ["enable_branch", "Re-enable branch"],
     ],
     [["add_comment", node.comment ? "Edit note…" : "Add note…"]],
-    [
-      ["copy_fen", "Copy FEN"],
-      ["copy_line_pgn", "Copy line PGN"],
-    ],
+    [["copy_fen", "Copy FEN"], ["copy_line_pgn", "Copy line PGN"]],
     ...(node.parent_id ? [[["delete", "Delete this move"]]] : []),
   ];
   const safeId = nodeId;
@@ -1658,6 +1656,7 @@ async function handleNodeContextAction(action, nodeId) {
   nodeId = resolveBuildId(nodeId);
   node = buildState.buildNodeById.get(nodeId) || node;
   try {
+    if (action === "train_branch") return trainBranchFromNode(nodeId);
     if (action === "generate") {
       // The flush above may have reconciled/removed this node. Never anchor Generate
       // on a node that no longer exists (it would open a modal that silently can't

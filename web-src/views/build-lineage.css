@@ -250,3 +250,7 @@
 }
 #build-job-dock > .notice .notice-text,
 #coverage-job-dock > .notice .notice-text { font-variant-numeric: tabular-nums; }
+.atlas-scope { margin-left: auto; }
+.route-hit { fill: transparent; stroke: transparent; cursor: pointer; outline: none; }
+.route-hit:hover, .route-hit:focus-visible { stroke: var(--accent); stroke-width: 1.4; }
+.atlas-actions { margin-left: auto; display: inline-flex; gap: 6px; }

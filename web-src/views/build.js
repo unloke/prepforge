@@ -4,6 +4,7 @@ import { countOf } from "../plural.js";
 import { encodeLine, moveTextHtml, plyOfFen } from "../move-text.js";
 import { getBuildTree } from "../build-tree.js";
 import { openBuildAtlas, positionThumbnail, routeGlyph } from "./build-atlas.js";
+import { handoffs } from "../core/app-context.js";
 import { masteryOf } from "../build-mastery.js";
 import { createBuildCollaboration } from "./build-collaboration.js";
 import "./build-lineage.css";
@@ -57,6 +58,7 @@ export function createBuildView({
   ensureMoveTreeRenderer,
   selectBuildNode,
   openNodeContextMenu,
+  onTrainBranch,
   buildBranchContext,
   isReadOnly = () => false,
   onTreeRendered = () => {},
@@ -72,10 +74,22 @@ export function createBuildView({
   const collaboration = collaborationApi ? createBuildCollaboration({
     appState, buildState, selectBuildNode, miniBoard, ...collaborationApi,
   }) : null;
+  const atlasOptions = () => ({
+    appState, buildState,
+    selectBuildNode,
+    onScanCoverage: ({ scope }) => {
+      document.getElementById("build-tool-coverage")?.click();
+      document.querySelector(`#coverage-scope [data-scope="${scope}"]`)?.click();
+      document.getElementById("coverage-run")?.click();
+    },
+    onTrain: ({ branchNodeId }) => branchNodeId
+      ? onTrainBranch(branchNodeId)
+      : handoffs.openTrain({ mode: "smart", repertoireId: buildState.build.repertoire_id }),
+  });
   const atlasButton = document.getElementById("build-atlas");
   if (atlasButton && !atlasButton.dataset.bound) {
     atlasButton.dataset.bound = "1";
-    atlasButton.addEventListener("click", () => openBuildAtlas({ appState, buildState }));
+    atlasButton.addEventListener("click", () => openBuildAtlas(atlasOptions()));
   }
 
   function focusLine(id) {
@@ -550,7 +564,7 @@ export function createBuildView({
   }
 
   return {
-    openAtlas: () => openBuildAtlas({ appState, buildState }),
+    openAtlas: () => openBuildAtlas(atlasOptions()),
     openActivity: () => collaboration?.openActivity(),
     openDiscussion: () => collaboration?.openDiscussion(),
     activityLabel: () => collaboration?.activityLabel() || "Activity",

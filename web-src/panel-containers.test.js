@@ -20,19 +20,18 @@ describe("panel containers", () => {
     expect(styles).toMatch(/\.scout-main \{[^}]*container: scout-main \/ inline-size;/);
     expect(styles).toMatch(/\.scout-side \{[^}]*container: scout-side \/ inline-size;/);
     expect(replay).toContain("#view-replay .ledger { container: ledger / inline-size; }");
-    expect(replay).toContain("#view-replay .focus { container: focus / inline-size; }");
     expect(unlock).toContain("[data-unlock-place] { container: unlock / inline-size; }");
   });
 
   it("switches row layouts on the panel's width, not the window's", () => {
     expect(scout).toMatch(/@container scout-main \(max-width: 800px\) \{\s*\.line-row \{ grid-template-columns: minmax\(0, 1fr\) 70px 72px 40px; \}/);
     expect(scout).not.toContain("@media (max-width: 1279px)");
-    expect(replay).toMatch(/@container ledger \(max-width: 700px\) \{\s*\.lr \{[^}]*\}\s*\.lr > :nth-child\(4\) \{ display: none; \}/);
+    // A narrow ledger reflows rows onto two lines on its own width.
+    expect(replay).toMatch(/@container ledger \(max-width: 700px\) \{[\s\S]*?\.lr:not\(\.lr-hotspot\) \{[^}]*grid-template-areas: "players res" "badge dep";/);
     // The badge column holds "Opponent left prep" at every width, so it never runs into the game column.
-    expect(replay).toMatch(/\.lr \{[^}]*grid-template-columns: 156px minmax\(160px, 260px\)/);
-    expect(replay).toContain(".lr { grid-template-columns: 156px minmax(110px, 1fr) 64px 80px; }");
-    // No page-level split: the open game unfolds inside the ledger.
-    expect(replay).not.toMatch(/\.triage \{[^}]*grid-template-columns/);
+    expect(replay).toMatch(/\.lr \{[^}]*grid-template-columns: 156px minmax\(160px, 1fr\)/);
+    // The desktop split: the ledger beside the pinned preparation detail.
+    expect(replay).toMatch(/\.triage\.has-focus \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(300px, 380px\)/);
     expect(unlock).toMatch(/@container unlock \(max-width: 440px\) \{\s*\.unlock:not\(\.is-inline\) \{ grid-template-columns/);
   });
 

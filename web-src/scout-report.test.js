@@ -636,9 +636,10 @@ describe("scout-report rendering", () => {
       { speedFilter: "all" },
     );
     expect(String(html)).toContain("Your game plan");
-    expect(String(html)).toContain("After <b");
+    expect(String(html)).toContain('<b class="scout-prep-them">');
+    expect(String(html)).not.toContain("After <b");
     expect(String(html)).not.toContain("When they play");
-    expect(String(html)).toContain("Their score");
+    expect(String(html)).toContain("scout-score-pct");
     expect(String(html)).toContain("scout-ranked-list");
     expect(String(html)).not.toContain("scout-lr-rank");
     expect(String(html)).toContain("scout-n");
@@ -785,8 +786,6 @@ describe("scout-report interactions", () => {
         callbacks: {
           scoutLineDetailHtml: () => '<div class="scout-miniboard"></div>',
           enrichEcoForLine: vi.fn(),
-          restoreDistRoot: vi.fn(),
-          renderDistDrilldown: vi.fn(),
           scoutPrepareAll: vi.fn(),
           scoutAnalyzeLine: vi.fn(),
           editRepertoire: vi.fn(),
@@ -819,8 +818,6 @@ describe("scout-report interactions", () => {
       scoutLineDetailHtml: () =>
         '<button class="scout-action-analyze" data-row-kind="prep" data-row-idx="0" data-color="white"></button><button class="scout-action-add-prep" data-row-kind="prep" data-row-idx="0" data-color="white"></button>',
       enrichEcoForLine: vi.fn(),
-      restoreDistRoot: vi.fn(),
-      renderDistDrilldown: vi.fn(),
       scoutPrepareAll: vi.fn(),
       scoutAddToPrep: vi.fn(async () => {}),
       scoutAnalyzeLine: vi.fn(),

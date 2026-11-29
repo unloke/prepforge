@@ -224,7 +224,9 @@ class _Candidate:
     family_id: str  # the path's first move — "which opening is this"
 
 
-def _collect_candidates(root: OpeningNode, color: Color) -> List[_Candidate]:
+def _collect_candidates(
+    root: OpeningNode, color: Color, branch_node_id: str | None = None,
+) -> List[_Candidate]:
     """Every trainable own-move node reachable through enabled children, in
     preorder. Each node appears exactly once no matter how many leaf lines
     share it — that is the whole point of card-based training.
@@ -235,11 +237,14 @@ def _collect_candidates(root: OpeningNode, color: Color) -> List[_Candidate]:
     out: List[_Candidate] = []
     counter = [0]
 
-    def visit(node: OpeningNode, prev_own_id: Optional[str], family_id: Optional[str]) -> None:
+    def visit(
+        node: OpeningNode, prev_own_id: Optional[str], family_id: Optional[str], in_branch: bool,
+    ) -> None:
         for child in effective_children(node):
             child_family = family_id or child.id
+            child_in_branch = in_branch or child.id == branch_node_id
             trainable = child.move is not None and child.move.side_to_move is color
-            if trainable:
+            if trainable and child_in_branch:
                 out.append(
                     _Candidate(
                         node=child,
@@ -250,9 +255,9 @@ def _collect_candidates(root: OpeningNode, color: Color) -> List[_Candidate]:
                     )
                 )
                 counter[0] += 1
-            visit(child, child.id if trainable else prev_own_id, child_family)
+            visit(child, child.id if trainable else prev_own_id, child_family, child_in_branch)
 
-    visit(root, None, None)
+    visit(root, None, None, branch_node_id is None or branch_node_id == root.id)
     return out
 
 
@@ -271,9 +276,17 @@ def build_session_plan(
     now: Optional[datetime] = None,
     target_node_ids: Optional[Sequence[str]] = None,
     only_target_nodes: bool = False,
+    branch_node_id: str | None = None,
 ) -> SessionPlan:
-    candidates = _collect_candidates(root, color)
+    candidates = _collect_candidates(root, color, branch_node_id)
     requested = set(target_node_ids or [])
+    if branch_node_id is not None:
+        if requested or only_target_nodes:
+            raise ValueError("practice targets cannot be combined with a branch")
+        if not candidates:
+            raise ValueError("branch has no trainable moves")
+        requested = {candidate.node.id for candidate in candidates}
+        only_target_nodes = True
     candidate_ids = {c.node.id for c in candidates}
     if requested - candidate_ids:
         raise ValueError("practice targets must be enabled own moves in this repertoire")

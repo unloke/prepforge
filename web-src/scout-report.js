@@ -22,6 +22,8 @@ import { START_FEN, moveLineHtml, moveTextHtml, moveTokenHtml } from "./move-tex
 import { applyMaiaToLines, medianOpponentRating, scoutLineWdlCounts, scoutMaiaRankedNote } from "./scout-maia.js";
 import { buildScoutSectionSummary, expectationText } from "./scout-summary.js";
 import { lineGap, prepGapText } from "./scout-prep-divergence.js";
+import { renderOpeningBarHtml } from "./scout-opening-bar.js";
+import { renderScoutBoardHtml, scoutBoardNavHtml, scoutPositionAtPly } from "./views/scout-board.js";
 
 export function scoutLineKey(ucis) {
   return (ucis || []).join(">");
@@ -163,7 +165,7 @@ export function restoreScoutExpanded(resultsEl, sections, captured, ctx) {
   // One line is open at a time (its detail lives in the side panel), so the
   // first captured key that still exists after the rebuild wins.
   for (const el of rows) {
-    if (!expandedKeys.has(el.dataset.lineKey)) continue;
+    if (el.hidden || !expandedKeys.has(el.dataset.lineKey)) continue;
     const match = findLineByKey(sections, el.dataset.color, el.dataset.lineKey);
     if (!match) continue;
     openScoutLine(el, match.line, match.rowKind, ctx);
@@ -202,6 +204,7 @@ export function openScoutLine(lineEl, line, rowKind, ctx) {
     // "seen in 3 games" detail).
     sideEl.innerHTML = callbacks.scoutLineDetailHtml(line, idx, color, rowKind);
     Object.assign(sideEl.dataset, { lineKey: key, color, boardSide: color === "white" ? "black" : "white" });
+    callbacks.bindScoutBoardDetail?.(sideEl, line, color);
     reveal(sideEl);
   }
   const ecoCached = ctx.ecoCache?.get(key);
@@ -223,20 +226,27 @@ export function openScoutLine(lineEl, line, rowKind, ctx) {
 
 // After a (re)render or a colour-tab switch: make sure the visible colour has
 // an open line (its first row by default) and the side panel shows it.
-export function ensureScoutLineSelection(resultsEl, sections, ctx) {
+export function ensureScoutLineSelection(resultsEl, sections, ctx, { keepOpen = false } = {}) {
   const { sideEl } = ctx;
   if (!resultsEl) return;
   const section = Array.from(resultsEl.querySelectorAll?.(".scout-section") || []).find(
     (el) => !el.hidden,
   );
   const open = section?.querySelector?.(".scout-line.is-expanded[data-line-key]");
-  const target = open || section?.querySelector?.(".scout-line[data-line-key]");
+  if (keepOpen && open && !open.hidden) return;
+  const target = open && !open.hidden ? open : [...(section?.querySelectorAll?.(".scout-line[data-line-key]") || [])]
+    .find((row) => !row.hidden);
   const match = target ? findLineByKey(sections, target.dataset.color, target.dataset.lineKey) : null;
   if (!match) {
+    if (open) {
+      delete open.dataset.userOpen;
+      open.classList.remove("is-expanded");
+      lineToggle(open).setAttribute("aria-expanded", "false");
+    }
     if (sideEl) {
       sideEl.hidden = true;
       sideEl.innerHTML = "";
-      delete sideEl.dataset.lineKey;
+      for (const key of ["lineKey", "color", "boardSide"]) delete sideEl.dataset[key];
     }
     return;
   }
@@ -942,29 +952,37 @@ export function scoutRouteReasonText(line, baselineArg) {
   return parts.join(" · ");
 }
 
-export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine, renderBoard, baseline = null }) {
+export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine, renderBoard, baseline = null, renderers = null }) {
   const fen = fenAfterLine(line.ucis);
   // The board sits on the preparing player's side (opposite the scouted colour).
   const viewColor = oppColor === "white" ? "black" : "white";
   const status = scoutPrepStatus(line);
-  const statusLine = status.text
-    ? html`<div class="scout-line-status line-status ${status.tone}">${status.text}</div>`
-    : "";
   const reason = rowKind === "prep" || rowKind === "weakness" ? scoutRouteReasonText(line, baseline ?? line.baselineScorePct) : "";
-  const reasonLine = reason
-    ? html`<p class="scout-line-reason note">${reason}</p>`
-    : "";
-  const replyNote = line.suggestedReply?.uci
-    ? html`<p class="scout-line-reply note good">Suggested reply: <strong>${moveTokenHtml(fen, [line.suggestedReply.uci], 0, formatReplyLabel(line.suggestedReply))}</strong> (${line.suggestedReply.source || "engine"})</p>`
-    : line.needsPrep
-      ? html`<p class="scout-line-reply note warn">No reply in your prep yet. Run Deep scan or extend the repertoire.</p>`
-      : "";
-  const engineNote =
-    line.enginePattern && line.hasEngineMistake
-      ? html`<p class="scout-engine-note note eng" title="Recurring mistake from deep scan">Often errs: ${moveTokenHtml(START_FEN, [...String(line.enginePattern.pathKey || "").split(">").filter(Boolean), line.enginePattern.playedUci], String(line.enginePattern.pathKey || "").split(">").filter(Boolean).length, `…${line.enginePattern.playedSan}`)} (−${(line.enginePattern.avgCpLoss / 100).toFixed(1)}) in ${countOf(line.enginePattern.occurrences, "game")}</p>`
-      : line.hasEngineMistake || line.refutation
-        ? html`<p class="scout-engine-note note eng">Engine refutation available</p>`
-        : "";
+  // With renderers the board is the interactive inspector: the suggested reply
+  // is already an arrow on it, and the step bar walks the line. Without them
+  // the static board fallback keeps the pre-inspector rendering.
+  const interactive = Boolean(renderers?.parseFenBoard && renderers?.pieceSvg);
+  const boardHtml = interactive
+    ? renderScoutBoardHtml(
+        scoutPositionAtPly(line.ucis || [], (line.ucis || []).length, { viewColor, suggestedReplyUci: line.suggestedReply?.uci || null }),
+        renderers,
+      )
+    : renderBoard(fen, viewColor, line.ucis?.at(-1) || null);
+  const navHtml = interactive && (line.ucis || []).length ? scoutBoardNavHtml(line.ucis.length) : "";
+  const meta = [];
+  if (status.text) meta.push(html`<span class="scout-line-status line-status ${status.tone}">${status.text}</span>`);
+  if (reason) meta.push(html`<span class="scout-line-reason note">${reason}</span>`);
+  if (line.suggestedReply?.uci) {
+    meta.push(html`<span class="scout-line-reply note good" title="Suggested reply · ${line.suggestedReply.source || "engine"}"><span class="scout-prep-arrow">→</span> <strong>${moveTokenHtml(fen, [line.suggestedReply.uci], 0, formatReplyLabel(line.suggestedReply))}</strong></span>`);
+  } else if (line.needsPrep) {
+    meta.push(html`<span class="scout-line-reply note warn">No reply in your prep yet</span>`);
+  }
+  if (line.enginePattern && line.hasEngineMistake) {
+    meta.push(html`<span class="scout-engine-note note eng" title="Recurring mistake from deep scan">Often errs: ${moveTokenHtml(START_FEN, [...String(line.enginePattern.pathKey || "").split(">").filter(Boolean), line.enginePattern.playedUci], String(line.enginePattern.pathKey || "").split(">").filter(Boolean).length, `…${line.enginePattern.playedSan}`)} (−${(line.enginePattern.avgCpLoss / 100).toFixed(1)}) in ${countOf(line.enginePattern.occurrences, "game")}</span>`);
+  } else if (line.hasEngineMistake || line.refutation) {
+    meta.push(html`<span class="scout-engine-note note eng">Engine refutation available</span>`);
+  }
+  const metaHtml = meta.length ? html`<div class="scout-side-meta">${meta}</div>` : "";
   const subLines =
     line.subLines && line.subLines.length
       ? html`<div class="subvars"><small class="scout-sublines-label faint">Sub-variations</small>
@@ -977,11 +995,9 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
       : "";
   return html`
       <h2 class="line-title"><span class="line-title-moves">${moveLineHtml(START_FEN, line.sans, line.ucis)}</span></h2>
-      <div class="scout-miniboard-wrap focus-board">${renderBoard(fen, viewColor, line.ucis?.at(-1) || null)}</div>
-      ${statusLine}
-      ${reasonLine}
-      ${replyNote}
-      ${engineNote}
+      <div class="scout-miniboard-wrap focus-board">${boardHtml}</div>
+      ${navHtml}
+      ${metaHtml}
       <div class="scout-line-action-row actions">
         <button type="button" class="scout-action-analyze btn" data-row-kind="${rowKind}" data-row-idx="${idx}" data-color="${oppColor}">Analyze</button>
         <button type="button" class="scout-action-add-prep btn primary" data-row-kind="${rowKind}" data-row-idx="${idx}" data-color="${oppColor}">Add to prep</button>
@@ -1072,13 +1088,13 @@ function scoutPrepFramingHtml(line) {
     ? html` <span class="scout-line-more faint">+${Math.ceil(hidden / 2)} more move${Math.ceil(hidden / 2) === 1 ? "" : "s"}</span>`
     : "";
   const reply = line.suggestedReply;
-  const when = html`<span class="when" title="${fullLine}">After <b class="scout-prep-them">${theirLine}</b>${more}</span>`;
+  const when = html`<span class="when" title="${fullLine}"><b class="scout-prep-them">${theirLine}</b>${more}</span>`;
   if (reply?.uci) {
     const replyLabel = moveTokenHtml(START_FEN, [...(line.ucis || []), reply.uci], line.ucis?.length || 0, formatReplyLabel(reply), { focusable: false });
-    return html`<span class="scout-prep-framing">${when}<span class="then"><span class="scout-prep-arrow">→</span> your move: <b class="scout-prep-you">${replyLabel}</b></span></span>`;
+    return html`<span class="scout-prep-framing">${when}<span class="then"><span class="scout-prep-arrow">→</span> <b class="scout-prep-you">${replyLabel}</b></span></span>`;
   }
   if (line.needsPrep) {
-    return html`<span class="scout-prep-framing">${when}<span class="then needs"><span class="scout-prep-arrow">→</span> <span class="scout-prep-needs">no answer in your prep</span></span></span>`;
+    return html`<span class="scout-prep-framing">${when}<span class="then needs"><span class="scout-prep-arrow">→</span> <span class="scout-prep-needs">gap</span></span></span>`;
   }
   return html`<span title="${fullLine}">${theirLine}</span>`;
 }
@@ -1377,10 +1393,7 @@ export function buildScoutSectionReport(
     ? html`<span class="scout-trending kchip k-due" title="Their recent games show a different opening">Recently changed</span>`
     : "";
 
-  const firstMoves = scoutDisplayDistribution(trie, scoutModule.moveDistribution)
-    .map((m) => scoutDistRowHtml(m));
-  const refutationGaps = collectActionableRefutationGapActions(refutations);
-  const gapActionsHtml = refutationGaps.length ? renderScoutRefutationGapActions(refutationGaps) : "";
+  const distMoves = scoutDisplayDistribution(trie, scoutModule.moveDistribution);
 
   const prepRows = prepTargets.map((t, i) => scoutWeaknessRowHtml(t, i, oppColor, baseline));
   const rankedNote = scoutMaiaRankedNote(prepTargets, maiaEnrichState, {
@@ -1393,11 +1406,8 @@ export function buildScoutSectionReport(
           </div>`;
   // With Black the distribution is White's (your) first moves, not theirs.
   const firstMovesLabel = oppColor === "white" ? `${who}'s first moves` : `First moves against ${who}`;
-  const firstMovesHtml = firstMoves.length
-    ? html`<div class="scout-first-moves">
-            <span class="scout-sub-label">${firstMovesLabel}</span>
-            <div class="scout-dist scout-dist-compact first-moves" data-dist-root="true">${firstMoves}</div>
-          </div>`
+  const firstMovesHtml = prepTargets.length && distMoves.length
+    ? renderOpeningBarHtml(distMoves, { label: firstMovesLabel, baseline })
     : "";
   const listHead = html`<div class="col-head scout-lines-head" aria-hidden="true"><span>Line</span><span>Last seen</span><span>Their result</span><span></span><span></span></div>`;
   const planBody = prepRows.length
@@ -1408,7 +1418,6 @@ export function buildScoutSectionReport(
   const prepPanel = html`<div class="scout-game-plan plan">
           ${planHead}
           ${firstMovesHtml}
-          ${gapActionsHtml}
           ${planBody}
         </div>`;
 
@@ -1435,7 +1444,7 @@ export function buildScoutSectionReport(
         <div class="scout-intel scout-intel-summary-only intel">${intelSummary}</div>
         ${prepPanel}
       </section>
-      <div class="scout-intel-charts-strip">${intelCharts}</div>
+      <details class="scout-more-stats"><summary>More stats</summary><div class="scout-intel-charts-strip">${intelCharts}</div></details>
     </div>
   `;
   return { html: markup, sectionData };
@@ -1521,22 +1530,6 @@ export async function handleScoutResultsClick(event, ctx) {
   if (!state) return;
 
   if (handleScoutRefutationGapClick(event, { callbacks })) return;
-
-  const backBtn = event.target.closest?.(".scout-dist-back");
-  if (backBtn) {
-    const sectionEl = backBtn.closest(".scout-section");
-    const oppColor = sectionEl?.dataset.scoutColor;
-    if (sectionEl && oppColor) callbacks.restoreDistRoot(sectionEl, oppColor);
-    return;
-  }
-
-  const distRow = event.target.closest?.(".scout-dist-row[data-first-uci]");
-  if (distRow) {
-    const sectionEl = distRow.closest(".scout-section");
-    const oppColor = sectionEl?.dataset.scoutColor;
-    if (sectionEl && oppColor) callbacks.renderDistDrilldown(distRow, sectionEl, oppColor);
-    return;
-  }
 
   const prepAllBtn = event.target.closest?.(".scout-prepare-all");
   if (prepAllBtn) {

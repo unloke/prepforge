@@ -27,6 +27,15 @@ export function retryPlan(moments = [], ply = 0, selfSide = null) {
   const ahead = retryExercises(moments, ply, selfSide);
   if (ahead.length) return { exercises: ahead, wrapped: false };
   const all = retryExercises(moments, 0, selfSide);
+  if (all.length) return { exercises: all, wrapped: true };
+  // A clean game of yours still holds their mistakes: when your side offers no
+  // exercise, drill the opponent's rather than nothing.
+  if (selfSide) {
+    const anyAhead = retryExercises(moments, ply, null);
+    if (anyAhead.length) return { exercises: anyAhead, wrapped: false };
+    const anyAll = retryExercises(moments, 0, null);
+    return { exercises: anyAll, wrapped: anyAll.length > 0 };
+  }
   return { exercises: all, wrapped: all.length > 0 };
 }
 

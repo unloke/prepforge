@@ -186,6 +186,41 @@ describe("standalone Analyze Retry engine", () => {
     });
   });
 
+  it("falls back to the opponent's exercises when the user's side played cleanly", () => {
+    // White is clean here; only Black's 4…Nc6 (blunder) and 8…Nf6 are graded errors.
+    const clean = movesOf(
+      ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6"],
+      ["best", "best", "best", "blunder", "best", "best", "best", "mistake"],
+      { 4: "b8c6x", 8: "g8f6x" },
+    );
+    // best_move_uci must differ from the played move for an engine exercise;
+    // use a real alternative square instead.
+    for (const move of clean) {
+      if (move.ply === 4) move.best_move_uci = "g8f6";
+      if (move.ply === 8) move.best_move_uci = "f8b4";
+    }
+    const moments = reviewMoments(clean, []);
+    expect(retryExercises(moments, 0, "white")).toEqual([]);
+    const plan = retryPlan(moments, 0, "white");
+    expect(plan.exercises.length).toBeGreaterThan(0);
+    expect(plan.exercises.every((m) => m.side === "black")).toBe(true);
+    expect(plan.exercises.map((m) => m.ply)).toEqual([4, 8]);
+  });
+
+  it("takes a missing best move from positionEvals (best_move_uci or pv) in reviewMoments", () => {
+    const game = movesOf(["e4", "e5", "Nf3"], ["best", "best", "blunder"]);
+    // The graded move carries no best_move_uci of its own.
+    game[2].best_move_uci = null;
+    const fen = game[2].fen_before;
+    const byBest = reviewMoments(game, [], [], null, { [fen]: { best_move_uci: "d2d4" } });
+    expect(byBest.find((m) => m.ply === 3)?.best?.uci).toBe("d2d4");
+    const byPv = reviewMoments(game, [], [], null, { [fen]: { pv: ["d2d4", "e5d4"] } });
+    expect(byPv.find((m) => m.ply === 3)?.best?.uci).toBe("d2d4");
+    // And it never offers the move actually played as the answer.
+    const same = reviewMoments(game, [], [], null, { [fen]: { best_move_uci: game[2].uci } });
+    expect(same.find((m) => m.ply === 3)?.best).toBeNull();
+  });
+
   it("shows spoiler-free game context, progressive piece hint, and PV continuation on solve/reveal", async () => {
     vi.useFakeTimers();
     const preFen = GAME[2].fen_before;

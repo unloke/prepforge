@@ -115,7 +115,8 @@ export function createAnalyzeRetry({
   async function launchSequence(sequence, { round = 1, initialSequence = sequence } = {}) {
     if (!sequence.length) return;
     const savedOrientation = replay?.savedOrientation ?? getOrientation();
-    const autoOrient = !getReport()?.selfSide;
+    const self = getReport()?.selfSide;
+    const autoOrient = !self || sequence.some((item) => item.side !== self);
     exit({ repaint: false, restore: false });
     if (isPhone()) selectPane?.("coach", { store: false });
     replay = {

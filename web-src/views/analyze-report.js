@@ -118,7 +118,7 @@ const REVIEW_GRADES = new Set(["brilliant", "great", "mistake", "blunder", "miss
  * when the user's side is unknown). The report's list and the review bar both
  * read this one function, so they name the same moves.
  */
-export function reviewMoments(moves = [], evalGraph = [], reps = [], selfSide = null) {
+export function reviewMoments(moves = [], evalGraph = [], reps = [], selfSide = null, positionEvals = {}) {
   const byPly = new Map(plies(evalGraph, moves).map((row) => [row.ply, row]));
   const departure = prepDeparture(moves, reps, selfSide);
   return moves
@@ -128,7 +128,8 @@ export function reviewMoments(moves = [], evalGraph = [], reps = [], selfSide = 
       const row = byPly.get(ply);
       const grade = reportGradeOf(move.classification);
       const marked = REVIEW_GRADES.has(grade) ? grade : null;
-      const bestUci = move.best_move_uci && move.best_move_uci !== move.uci ? move.best_move_uci : null;
+      const rawBest = move.best_move_uci || positionEvals?.[move.fen_before]?.best_move_uci || positionEvals?.[move.fen_before]?.pv?.[0] || null;
+      const bestUci = rawBest && rawBest !== move.uci ? rawBest : null;
       const bestSan = bestUci ? sanOf(move.fen_before, bestUci) : null;
       return {
         ply,
@@ -296,7 +297,7 @@ export function buildGameReport({ moves = [], evalGraph = [], positionEvals = {}
         counts: counts[side],
       }]),
     ),
-    moments: reviewMoments(moves, evalGraph, reps, selfSide),
+    moments: reviewMoments(moves, evalGraph, reps, selfSide, positionEvals),
     phases: phaseBreakdown(evalGraph, moves, positionEvals),
     opening: openingFromHeaders(headers),
     selfSide,
@@ -335,7 +336,7 @@ const LEFT_PREP = { you: "You left prep", opponent: "Opponent left prep" };
 
 function prepHtml(report) {
   const departure = report.moments.find((m) => m.departure);
-  return departure ? html`<p class="rp-sec rp-prep"><span>${LEFT_PREP[departure.by] || "Left prep"}</span><button type="button" class="rp-prep-jump" data-ply="${departure.ply}">${departure.label}</button><span class="rp-rep">${departure.repName}</span></p>` : "";
+  return departure ? html`<p class="rp-sec rp-prep"><span>${LEFT_PREP[departure.by] || "Left prep"}</span><button type="button" class="rp-prep-jump" data-ply="${departure.ply}">${departure.label}</button><span class="rp-rep">${departure.repName}</span><button type="button" class="rp-prep-save" data-save-prep-ply="${departure.ply}" data-save-prep-rep="${departure.repId || ""}" title="Add this line to a repertoire">+ Repertoire</button></p>` : "";
 }
 
 // Each side's accuracy by phase as a symmetrical Left (White) | Center (Phase) | Right (Black) table.
@@ -385,7 +386,7 @@ export function reportHtml(report, open = true, keyOpen = false) {
 // keeps that state across re-renders, and the report starts collapsed.
 // Returns the built report (null when nothing was analysed), so the caller can
 // read the same moments the block lists.
-export function renderReportBlock(host, { moves, evalGraph = [], positionEvals = {}, headers = {}, reps = [], names = {}, selfSide = null, onJump = () => {}, onGrade = () => {}, onPeek = () => {} } = {}) {
+export function renderReportBlock(host, { moves, evalGraph = [], positionEvals = {}, headers = {}, reps = [], names = {}, selfSide = null, onJump = () => {}, onGrade = () => {}, onPeek = () => {}, onSavePrepLine = null } = {}) {
   const report = buildGameReport({ moves: moves || [], evalGraph, positionEvals, headers, reps, names, selfSide });
   if (!host) return report;
   host.clearErrorPreview?.();
@@ -409,6 +410,11 @@ export function renderReportBlock(host, { moves, evalGraph = [], positionEvals =
       host.dataset.key = host.dataset.key === "true" ? "false" : "true";
       key.setAttribute("aria-expanded", host.dataset.key);
       host.querySelector("#rp-key")?.toggleAttribute("hidden", host.dataset.key !== "true");
+      return;
+    }
+    const savePrep = event.target.closest?.("[data-save-prep-ply]");
+    if (savePrep) {
+      onSavePrepLine?.(Number(savePrep.dataset.savePrepPly), savePrep.dataset.savePrepRep || null);
       return;
     }
     const grade = event.target.closest?.("[data-grade]");

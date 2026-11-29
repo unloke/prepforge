@@ -18,7 +18,7 @@
 const CONTRACTS = {
   shell: ["switchView", "syncWorkspaceUrl", "syncViewHeads", "openSettingsSection"],
   persistence: ["scheduleBuildFlush", "hardFlushBuild", "flushTrainSync", "queueTrainAttempt", "markTrainPositionDirty"],
-  handoffs: ["openAnalyzeGame", "repertoiresChanged", "defaultRepertoireNameFromPgn", "importRepertoireFromPgnText"],
+  handoffs: ["openAnalyzeGame", "repertoiresChanged", "defaultRepertoireNameFromPgn", "importRepertoireFromPgnText", "openTrain", "editRepertoire", "createRepertoirePrompt", "selectBuildNode"],
 };
 
 const registered = {};

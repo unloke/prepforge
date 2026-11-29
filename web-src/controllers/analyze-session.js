@@ -24,9 +24,6 @@ import { moveTextHtml, moveTokenHtml } from "../move-text.js";
 import { clearPeek } from "../line-preview.js";
 import { analysisTextContext } from "../move-links.js";
 import { classBadgeSymbol } from "../move-grades.js";
-import { normalizeRepertoireColor, repertoireColorField } from "../repertoire-color.js";
-import { repertoireLimitMessage } from "../repertoire-limit.js";
-import { cachedRepertoireList } from "../repertoire-listing.js";
 import { clearReturnState, saveReturnState } from "../handoff-context.js";
 import { createAnalysisSelection } from "./analyze-selection.js";
 
@@ -34,7 +31,7 @@ import { activeViewName, api, BROWSER_ENGINE_UNAVAILABLE, currentOwnerId, engine
   setStatus, setStatusError } from "../core/api.js";
 import { analysisStore, engineWidget, sanLineFromUci, savedPvSan, setEngineBestArrow,
   syncAnalysisEvalCard } from "../core/engine.js";
-import { appState, analysisState, boards, notices, START_FEN } from "../core/state.js";
+import { appState, analysisState, boards, buildState, notices, START_FEN } from "../core/state.js";
 import { boardAfterMove, boardInfo } from "../board/ui.js";
 import { effectiveMaiaRating, effectiveStockfishDepth, maiaAnalysisEnabled, pref } from "../core/prefs.js";
 import { analyzeView, ensureAnalyzeView, renderAnalysisTreeEmptyState } from "../views/analyze-loader.js";
@@ -45,8 +42,10 @@ import { savedRunReads } from "../analyze-saved-run.js";
 import { noteTriedGrade, noteUngraded } from "../analyze-tried-grade.js";
 import { hideAnalysisRetrySave, refreshAnalyzeRecovery, showAnalysisRetrySave } from "../analyze-recovery.js";
 import { accountService, analysisSelfSide, requireSignIn } from "../account-entry.js";
-import { handoffs, shell } from "../core/app-context.js";
-const { switchView, syncViewHeads, syncWorkspaceUrl } = shell, { defaultRepertoireNameFromPgn, importRepertoireFromPgnText } = handoffs;
+import { handoffs, persistence, shell } from "../core/app-context.js";
+import { extractAnalysisLine, saveAnalysisLineToRepertoire as writeAnalysisLine } from "../analyze-repertoire-handoff.js";
+import { buildProvisionalNode, queueBuildAdd, resolveBuildId } from "../build-entry.js";
+const { switchView, syncViewHeads, syncWorkspaceUrl } = shell, { defaultRepertoireNameFromPgn } = handoffs, { hardFlushBuild } = persistence;
 
 const switchBatchAnalysis = createBatchSwitcher({ analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource,
   sourceIsCurrent: (seq) => seq === analysisRecallSeq,
@@ -70,7 +69,7 @@ export function createAnalyzeSession() {
     }));
   return {
     analysisTreeNav, discardAnalyzeCheckpoint, hideAnalysisHandoff, loadPgnIntoAnalyze, onAnalysisBoardMove,
-    onCreateRepertoireFromGameClick, playHumanPick,
+    onCreateRepertoireFromGameClick, playHumanPick, saveAnalysisLineToRepertoire,
     positionCoach, gradeReviewPosition: (fen, ctx) => positionCoach.update(fen, ctx),
     rebuildAnalysisVariations, resetAnalysisVariations, retryAnalyzeSave, revealAnalysisResults, runAnalysis,
     selectAnalysisNode, selectAnalysisNodePath, selectedNodePath, showAnalysisPly,
@@ -1244,7 +1243,6 @@ async function runAnalysis(options = {}) {
     // The source has done its job — fold it away so the report gets the room.
     const pgnDrawer = document.getElementById("pgn-drawer");
     if (pgnDrawer) pgnDrawer.open = false;
-    await updateAnalysisHandoff();
   } catch (error) {
     const current = seq === analysisRecallSeq && analysisOwnerId === currentOwnerId();
     if (error && error.cancelled) {
@@ -1413,7 +1411,6 @@ async function retryAnalyzeSave() {
     setStatus("Analysis saved", { severity: "success" });
     analysisState.analysisSourcePgn = checkpoint.pgn || analysisState.analysisSourcePgn;
     revealAnalysisResults();
-    await updateAnalysisHandoff();
   } catch (error) {
     if (ownerId !== currentOwnerId()) return;
     if (checkpoint.serverSaved) { setStatusError(error.message); return; }
@@ -1435,48 +1432,50 @@ function hideAnalysisHandoff() {
   if (btn) btn.disabled = false;
 }
 
-// Unknown (the listing failed) counts as having one: no hint.
-async function userHasAnyRepertoire() {
-  const list = await cachedRepertoireList(appState, api, currentOwnerId()).catch(() => null);
-  return !list || list.some((item) => !appState.pendingRepDeletes.has(String(item.id)));
+// A move of the game — reviewed or only parsed — is a line that can be saved.
+function analysisHasMoves() {
+  if ((analysisState.analysis?.moves || []).length) return true;
+  const root = analysisState.analysisTree?.root || analysisState.analysisTree?.byId?.get("root");
+  return Boolean(root?.children?.length);
 }
 
-async function updateAnalysisHandoff() {
+function updateAnalysisHandoff() {
   const handoff = document.getElementById("analysis-handoff");
   if (!handoff) return;
-  const pgn = (analysisState.analysisSourcePgn || "").trim();
-  const show =
-    appState.signedIn && pgn.length > 0 && !(await userHasAnyRepertoire());
-  handoff.hidden = !show;
+  handoff.hidden = !(appState.signedIn && analysisHasMoves());
 }
 
-async function onCreateRepertoireFromGameClick() {
-  const pgn = (analysisState.analysisSourcePgn || "").trim();
-  if (!pgn || !appState.signedIn) return;
-  const full = repertoireLimitMessage();
-  const btn = document.getElementById("create-repertoire-from-game");
-  const meta = await showInputModal({
-    title: "Turn this game into a repertoire",
-    okLabel: "Create",
-    disabled: Boolean(full),
-    error: full || "",
-    fields: [
-      { name: "name", label: "Repertoire name", default: defaultRepertoireNameFromPgn(pgn) },
-      repertoireColorField("white"),
-    ],
+// The line at the position being looked at (or the mainline to `targetPly`)
+// written into a repertoire the reader picks — existing or new.
+async function saveAnalysisLineToRepertoire({ targetPly = null, preferredRepId = null } = {}) {
+  const line = extractAnalysisLine(analysisState, { targetPly });
+  if (!line) { setStatus("No line to add — only a game from the standard start can go into a repertoire"); return null; }
+  const pgn = analysisState.analysisSourcePgn || analysisState.analysis?.pgn || document.getElementById("pgn-input")?.value || "";
+  return writeAnalysisLine({
+    line, preferredRepId, selfSide: analysisSelfSide(), pgn,
+    deps: {
+      api, showInputModal,
+      createRepertoirePrompt: handoffs.createRepertoirePrompt,
+      editRepertoire: handoffs.editRepertoire,
+      defaultRepertoireNameFromPgn,
+      boardAfterMove, buildProvisionalNode, hardFlushBuild,
+      selectBuildNode: handoffs.selectBuildNode,
+      resolveBuildId, queueBuildAdd,
+      getBuildState: () => buildState.build,
+      switchView, setStatus, setStatusError,
+    },
   });
-  if (!meta) return;
-  const name = (meta.name || "").trim() || "Imported game";
-  const color = normalizeRepertoireColor(meta.color);
+}
+
+async function onCreateRepertoireFromGameClick(options = {}) {
+  if (!appState.signedIn) return;
+  const btn = document.getElementById("create-repertoire-from-game");
   if (btn) btn.disabled = true;
   try {
-    const payload = await importRepertoireFromPgnText(pgn, { name, color });
-    switchView("build");
-    setStatus(`Repertoire “${payload.name}” created. Edit it in Repertoire.`, { severity: "success" });
-    analysisState.analysisSourcePgn = null;
-    hideAnalysisHandoff();
+    await saveAnalysisLineToRepertoire(options);
   } catch (error) {
-    setStatusError(error.message || "Could not create repertoire. Try again.");
+    setStatusError(error.message || "Could not add the line. Try again.");
+  } finally {
     if (btn) btn.disabled = false;
   }
 }
@@ -1495,6 +1494,7 @@ function revealAnalysisResults() {
   const panel = document.getElementById("analysis-results");
   if (!panel) return;
   panel.hidden = false;
+  updateAnalysisHandoff();
   syncAnalysisEvalCard();
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
@@ -1627,6 +1627,7 @@ async function loadPgnIntoAnalyze(pgnText, { goToEnd = true, quiet = false, onIn
     renderAnalysisTreeEmptyState();
     view.renderEvalChart([]);
     view.renderReport([]);
+    hideAnalysisHandoff();
     await showAnalysisPly(0);
     return true;
   }
@@ -1640,7 +1641,6 @@ async function loadPgnIntoAnalyze(pgnText, { goToEnd = true, quiet = false, onIn
   view.renderAnalysisTree(moves);
   view.renderEvalChart([]);
   view.renderReport([]);
-  hideAnalysisHandoff();
   revealAnalysisResults();
   await showAnalysisPly(goToEnd ? moves.length : 0);
   return true;

@@ -154,7 +154,7 @@ function paintActions(screen, mode) {
 // Every way into Train lands here: nav, Library's Train, "Train this
 // repertoire", a picked move, the palette. The scope is set explicitly, so a
 // one-repertoire queue is never served from "all repertoires".
-export async function openTrain({ mode = "smart", repertoireId = null, targets = [], onlyTargetNodes = false, autostart = true, fresh = false, isCurrent = null } = {}) {
+export async function openTrain({ mode = "smart", repertoireId = null, targets = [], onlyTargetNodes = false, branchNodeId = null, autostart = true, fresh = false, isCurrent = null } = {}) {
   const state = appState, wasInTrain = state.currentView === "train", entryToken = {}, entrySeq = isCurrent ? trainState.trainEntryVersion : (trainState.trainEntryVersion = (trainState.trainEntryVersion || 0) + 1), current = isCurrent || (() => trainState.trainEntryVersion === entrySeq && (!wasInTrain || state.currentView === "train"));
   if (!current() || !(await confirmAbandonGame(trainState.play, showConfirmModal, "Leave this game?", "Leave game")) || !current()) return false;
   closeTrainPicker(); if (trainState.smart) await flushTrainSync(); if (!current()) return false;
@@ -171,7 +171,7 @@ export async function openTrain({ mode = "smart", repertoireId = null, targets =
   enter();
   syncWorkspaceUrl();
   if (!autostart) return true;
-  if (mode === "play") await session.startPlaySessionTracked(); else await session.startTraining(mode, { fresh: fresh || !!targets.length, repertoireId, targetNodeIds: targets, ...(onlyTargetNodes ? { onlyTargetNodes } : {}), entryToken, ...(isCurrent || wasInTrain ? { isCurrent: current } : {}) });
+  if (mode === "play") await session.startPlaySessionTracked(); else await session.startTraining(mode, { fresh: fresh || !!targets.length, repertoireId, targetNodeIds: targets, ...(branchNodeId ? { branchNodeId } : {}), ...(onlyTargetNodes ? { onlyTargetNodes } : {}), entryToken, ...(isCurrent || wasInTrain ? { isCurrent: current } : {}) });
   return true;
 }
 

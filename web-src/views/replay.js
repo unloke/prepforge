@@ -1,12 +1,21 @@
 import { html } from "../html.js";
 // Replay tab rendering (lazy-loaded from app.js).
 
-import { Chess } from "chess.js";
-import { buildArrowPath } from "../board-arrows.js";
 import { enterOnce, enterRows } from "../list-enter.js";
 import { nounOf } from "../plural.js";
 import { START_FEN, encodeLine, moveTokenHtml } from "../move-text.js";
+import { aggregateReplayHotspots } from "../replay-hotspots.js";
+import {
+  bindFocusScrub,
+  moveNumberLabel,
+  plyMoveLabel,
+  replayFocusBoardHtml,
+  replayFocusPosition,
+  replayTimelineHtml,
+} from "./replay-board.js";
 import "./replay.css";
+
+export { moveNumberLabel, plyMoveLabel } from "./replay-board.js";
 
 const MOVELINE_PHONE_MIN_PAIRS = 8;
 const MOVELINE_PHONE_TAIL_PAIRS = 3;
@@ -28,16 +37,11 @@ function replayKindMeta(kind, own) {
   return kind === "user-error" && !own ? { ...meta, badge: "Player left prep", label: "player left prep" } : meta;
 }
 
-const MINI_FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
+// One ledger, one header row: the loading rows and the result rows draw the
+// same columns, so the page keeps its shape whether or not a Check has run.
+const LEDGER_HEAD = html`<div class="lr head col-head" aria-hidden="true"><span>Preparation</span><span>Game</span><span>Result</span><span title="The move where the game left your repertoire">Departure</span></div>`;
 
-// One ledger, one header row: the loading rows, the result rows and every
-// empty state draw the same columns, so the page keeps its shape whether or
-// not a Check has run.
-const LEDGER_HEAD = html`<div class="lr head col-head" aria-hidden="true"><span>Preparation</span><span>Game</span><span>Result</span><span>First moves</span><span title="The move where the game left your repertoire">Departure</span></div>`;
-
-// The ledger with nothing in it: the card and one message in it. Its column
-// labels were dropped here: over a table with no rows they only spread five
-// words across the page.
+// The ledger with nothing in it: the card and one message in it.
 function replayEmptyLedger(body, { headHtml = "" } = {}) {
   return html`${headHtml}<div class="triage"><section class="ledger card" aria-label="Games to review"><header class="card-head"><h2>Games to review</h2></header><div class="ledger-table" data-ui><div class="ledger-empty empty-state big">${body}</div></div></section></div>`;
 }
@@ -73,96 +77,6 @@ function replayResultClass(game) {
   return "r-draw";
 }
 
-// The focus board is derived client-side from the real move list: replay the
-// SAN history with the already-bundled chess.js up to the decision point (the
-// ply before a departure, or the game end when it stayed in prep), then lift
-// the production payload's expected/departure UCIs onto that exact position —
-// both arrows share the position the user actually faced. No new API data —
-// the same fields the detail text already uses.
-function replayFocusPosition(game) {
-  const history = game.move_san_history || [];
-  if (!history.length) return null;
-  const departPly = Number(game.departure_ply) || 0;
-  const upto = departPly > 0 ? departPly - 1 : history.length;
-  const chess = new Chess();
-  try {
-    for (let i = 0; i < upto; i += 1) {
-      // chess.js 1.x move() only takes { strict }; the 0.x `sloppy` option was
-      // dropped from the API (the plain SAN call is the same behaviour).
-      chess.move(history[i]);
-    }
-  } catch {
-    return null;
-  }
-  const fen = chess.fen();
-  let expectedUci = game.expected_move_uci || null;
-  if (expectedUci) {
-    // Validate the payload move on the derived position; a stale/illegal
-    // expected move simply drops the arrow, it never fakes one.
-    try {
-      chess.move({
-        from: expectedUci.slice(0, 2),
-        to: expectedUci.slice(2, 4),
-        promotion: expectedUci.length > 4 ? expectedUci.slice(4) : undefined,
-      });
-    } catch {
-      expectedUci = null;
-    }
-  }
-  return {
-    fen,
-    expectedUci,
-    playedUci: game.departure_move_uci || null,
-    orientation: game.user_color === "black" ? "black" : "white",
-  };
-}
-
-function replayArrowsFor(pos) {
-  const arrows = [];
-  if (pos.expectedUci) arrows.push({ from: pos.expectedUci.slice(0, 2), to: pos.expectedUci.slice(2, 4), tone: "good" });
-  if (pos.playedUci) arrows.push({ from: pos.playedUci.slice(0, 2), to: pos.playedUci.slice(2, 4), tone: "bad" });
-  return arrows;
-}
-
-// Mini board + arrow overlay. Same grid/piece contract as the Library preview
-// (parseFenBoard/pieceSvg injected from app.js so the user's piece style is
-// honoured); arrows are square-to-square overlays keyed by square name.
-function replayFocusBoardHtml(game, renderers) {
-  const pos = replayFocusPosition(game);
-  if (!pos || !renderers || !renderers.parseFenBoard || !renderers.pieceSvg) return "";
-  const pieces = renderers.parseFenBoard(pos.fen);
-  const ranks = pos.orientation === "black" ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
-  const files = pos.orientation === "black" ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
-  const squares = [];
-  for (const rank of ranks) {
-    for (const fi of files) {
-      const sq = `${MINI_FILES[fi]}${rank}`;
-      const dark = (rank + fi) % 2 === 1;
-      const p = pieces[sq];
-      squares.push(html`<div class="scout-minisquare ${dark ? "dark" : "light"}" data-square="${sq}">${p ? renderers.pieceSvg(p) : ""}</div>`);
-    }
-  }
-  const coord = (square) => {
-    const fileIndex = MINI_FILES.indexOf(square[0]);
-    const rank = Number(square[1]);
-    const x = (pos.orientation === "black" ? 7 - fileIndex : fileIndex) * 12.5 + 6.25;
-    const y = (pos.orientation === "black" ? rank - 1 : 8 - rank) * 12.5 + 6.25;
-    return { x, y };
-  };
-  // The main board's arrow geometry (one closed outline, tail clear of the moving
-  // piece). The played move is drawn first so the expected move stays readable
-  // when both leave the same square.
-  const arrows = replayArrowsFor(pos)
-    .reverse()
-    .filter((a) => a.from !== a.to)
-    .map((a) => html`<path class="t-${a.tone}" d="${buildArrowPath(coord(a.from), coord(a.to))}" />`);
-  // Inside the mini board, so the overlay shares the squares' box (not its border).
-  const svg = arrows.length
-    ? html`<svg class="replay-arrows" viewBox="0 0 100 100" aria-hidden="true">${arrows}</svg>`
-    : "";
-  return html`<div class="focus-board" data-testid="replay-focus-board"><div class="scout-miniboard" aria-hidden="true">${squares}${svg}</div></div>`;
-}
-
 // Display-only result text: "1/2-1/2" wraps onto two lines in the narrow
 // Result column, the half glyph keeps a draw on one line.
 export function displayReplayResult(result) {
@@ -170,28 +84,11 @@ export function displayReplayResult(result) {
   return text === "1/2-1/2" ? "½–½" : text;
 }
 
-// Move-number prefix for a half-move: ply 1 → "1.", ply 2 → "1…", ply 5 → "3.".
-// "Ply 2" / "matched 2 plies" was engine jargon (UX walkthrough 2026-10-01 P2-9).
-export function moveNumberLabel(ply) {
-  const n = Number(ply) || 0;
-  if (n < 1) return "";
-  const moveNumber = Math.ceil(n / 2);
-  return n % 2 === 1 ? `${moveNumber}.` : `${moveNumber}…`;
-}
-
 // Half-move `ply` of the game as a move link (move-text.js): the game's own SAN
 // history is the line, so nothing is replayed until someone looks at it.
 function gamePlyHtml(game, ply, text) {
   const history = game.move_san_history || [];
   return Number(ply) >= 1 && Number(ply) <= history.length ? moveTokenHtml(START_FEN, history, Number(ply) - 1, text) : text;
-}
-
-// "1… c5": the move-number prefix plus the SAN played on that half-move.
-export function plyMoveLabel(ply, history) {
-  const label = moveNumberLabel(ply);
-  if (!label) return "";
-  const san = (history || [])[Number(ply) - 1];
-  return san ? `${label} ${san}` : label;
 }
 
 // Short local date for a game's ISO finish time ("Sep 28"; the year only when
@@ -206,8 +103,7 @@ export function formatReplayDate(iso, now = new Date()) {
 }
 
 // Bring an element into view when less than half of it (or of the viewport,
-// for tall elements) is on screen — e.g. the Games detail card that renders
-// below the ledger in the stacked layout. Honours prefers-reduced-motion.
+// for tall elements) is on screen. Honours prefers-reduced-motion.
 export function revealIfOffscreen(el, win = globalThis.window) {
   if (!el || typeof el.getBoundingClientRect !== "function" || typeof el.scrollIntoView !== "function") {
     return false;
@@ -244,7 +140,13 @@ export function createReplayView({
   // The last payload painted. A row click re-renders the same payload, so the
   // entrance runs once per Check result and never on selection.
   let lastPayload = null;
+  let hotspots = [];
   let lastFocusIndex = null;
+  // Ledger mode ("games" | "hotspots") and the selected hotspot persist across
+  // the re-renders a click causes; a fresh payload with no hotspots resets both.
+  let mode = "games";
+  let selectedHotspotKey = null;
+
   function renderReplaySummary(payload) {
     const el = document.getElementById("replay-summary");
     if (!el) return;
@@ -414,24 +316,37 @@ export function createReplayView({
       subParts.push(html`<i class="acct" title="${accountTitle(game.source_account)}">${game.source_account}</i>`);
     }
     const source = subParts.length ? html`<small>${subParts.map((part, i) => html`${i ? " · " : ""}${part}`)}</small>` : "";
-    // The row is the control; its moves only peek (hover), so they are not tab stops.
     const history = game.move_san_history || [];
-    const preview = history.slice(0, 6).map((san, i) => html`${i ? " " : ""}<span data-p="${i}">${san}</span>`);
     const departure = game.departure_ply
       ? html`<span data-p="${Number(game.departure_ply) - 1}">${plyMoveLabel(game.departure_ply, history)}</span>`
       : meta.departure || "–";
     const line = encodeLine(START_FEN, history);
     return (
-      html`<button type="button" class="lr${open ? " is-open" : ""}" data-index="${index}" aria-pressed="${open}"><span><i class="kind-badge t-${meta.tone}">${meta.badge}</i></span><span class="players"><span class="pl"><b>${playerName(game, "white")}</b> vs <b>${playerName(game, "black")}</b></span>${source}</span>${resultCellHtml(game)}<span class="open-prev" data-mt="${line}">${preview}${preview.length ? "…" : ""}</span><span class="num" data-mt="${line}">${departure}</span></button>`
+      html`<button type="button" class="lr${open ? " is-open" : ""}" data-index="${index}" aria-pressed="${open}"><span><i class="kind-badge t-${meta.tone}">${meta.badge}</i></span><span class="players"><span class="pl"><b>${playerName(game, "white")}</b> vs <b>${playerName(game, "black")}</b></span>${source}</span>${resultCellHtml(game)}<span class="num" data-mt="${line}">${departure}</span></button>`
     );
   }
 
-  function renderReplayFocus(game, index) {
-    const kind = replayGameKind(game);
-    const boardHtml = replayFocusBoardHtml(game, renderers);
-    const lichessLink = game.lichess_id
-      ? html`<a class="btn ghost" target="_blank" rel="noopener noreferrer" href="https://lichess.org/${game.lichess_id}" title="Open on Lichess">lichess ↗</a>`
+  // A hotspot row: the departure move and its prepared answer, the repertoire,
+  // the count and score, and a compact win/draw/loss bar.
+  function hotspotMoveLabel(hotspot) {
+    if (hotspot.kind === "user-error" && hotspot.expected_move_san) {
+      return `${moveNumberLabel(hotspot.departure_ply)} ${hotspot.expected_move_san}`;
+    }
+    return plyMoveLabel(hotspot.departure_ply, hotspot.sampleGame.move_san_history);
+  }
+
+  function renderHotspotRow(hotspot, selectedKey) {
+    const tone = hotspot.kind === "user-error" ? "bad" : "warn";
+    const open = hotspot.key === selectedKey;
+    const move = hotspotMoveLabel(hotspot) || "–";
+    const wdl = hotspot.count
+      ? html`<span class="wdl" title="${hotspot.wins}W · ${hotspot.draws}D · ${hotspot.losses}L"><i class="wdl-w" style="width:${(hotspot.wins / hotspot.count) * 100}%"></i><i class="wdl-d" style="width:${(hotspot.draws / hotspot.count) * 100}%"></i><i class="wdl-l" style="width:${(hotspot.losses / hotspot.count) * 100}%"></i></span>`
       : "";
+    return html`<button type="button" class="lr lr-hotspot${open ? " is-open" : ""}" data-hotspot-key="${hotspot.key}" aria-pressed="${open}"><span class="hs-move"><i class="hs-dot t-${tone}" aria-hidden="true"></i><span class="num">${move}</span></span><span class="hs-rep">${hotspot.repertoire_name || "No repertoire"}</span><span class="hs-count num">×${hotspot.count} · ${hotspot.scorePct}%</span>${wdl}</button>`;
+  }
+
+  function focusActionsHtml(game, index) {
+    const kind = replayGameKind(game);
     const actions = [];
     // Train drills the prepared move the user skipped. A game that left prep
     // where the repertoire has no move has nothing to drill, so the button
@@ -448,14 +363,43 @@ export function createReplayView({
     if ((game.move_san_history || []).length) {
       actions.push(html`<button class="btn" data-act="analyze" data-index="${index}">Analyze</button>`);
     }
+    return actions;
+  }
+
+  function lichessLinkHtml(game) {
+    return game.lichess_id
+      ? html`<a class="btn ghost" target="_blank" rel="noopener noreferrer" href="https://lichess.org/${game.lichess_id}" title="Open on Lichess">lichess ↗</a>`
+      : "";
+  }
+
+  function renderReplayFocus(game, index) {
+    const boardHtml = replayFocusBoardHtml(game, renderers);
+    const timeline = renderers ? replayTimelineHtml(game, gameMeta(game).tone) : "";
     return (
-      html`<section class="focus" aria-label="Preparation detail" data-tone="${gameMeta(game).tone}" data-board-side="${game.user_color === "black" ? "black" : "white"}"><div class="focus-top">${boardHtml}<div class="focus-info"><ul class="reasons">${renderReplayDetail(game)}</ul><div class="actions">${actions}${lichessLink}</div></div></div><div class="moveline" data-ui data-mt="${encodeLine(START_FEN, game.move_san_history || [])}">${renderReplayMoveLine(game)}</div></section>`
+      html`<section class="focus" aria-label="Preparation detail" data-tone="${gameMeta(game).tone}" data-board-side="${game.user_color === "black" ? "black" : "white"}"><div class="focus-top">${boardHtml}${timeline}<div class="focus-info"><ul class="reasons">${renderReplayDetail(game)}</ul><div class="actions">${focusActionsHtml(game, index)}${lichessLinkHtml(game)}</div></div></div><div class="moveline" data-ui data-mt="${encodeLine(START_FEN, game.move_san_history || [])}">${renderReplayMoveLine(game)}</div></section>`
     );
   }
 
+  // The hotspot focus: the shared decision point on the board, the count and
+  // score, the actions the latest game carries, and the games behind the count.
+  function renderHotspotFocus(hotspot) {
+    const game = hotspot.sampleGame;
+    const boardHtml = replayFocusBoardHtml(game, renderers);
+    const timeline = renderers ? replayTimelineHtml(game, hotspot.kind === "user-error" ? "bad" : "warn") : "";
+    const move = hotspotMoveLabel(hotspot);
+    const wdl = `${hotspot.wins}W · ${hotspot.draws}D · ${hotspot.losses}L`;
+    const entries = hotspot.entries.map(({ game: entry, index }) => {
+      const date = formatReplayDate(entry.finished_at);
+      const played = plyMoveLabel(entry.departure_ply, entry.move_san_history);
+      return html`<button type="button" class="hs-game" data-index="${index}"><span class="pl"><b>${playerName(entry, "white")}</b> vs <b>${playerName(entry, "black")}</b>${played ? html` · ${played}` : ""}</span><span class="res ${replayResultClass(entry)}">${displayReplayResult(entry.result)}</span>${date ? html`<time class="lr-date" datetime="${entry.finished_at}">${date}</time>` : ""}</button>`;
+    });
+    return html`<section class="focus" aria-label="Preparation detail" data-tone="${hotspot.kind === "user-error" ? "bad" : "warn"}" data-board-side="${hotspot.user_color}"><div class="focus-top">${boardHtml}${timeline}<div class="focus-info"><ul class="reasons"><li>Repertoire: <strong>${hotspot.repertoire_name || "No repertoire"}</strong></li><li><strong>${move}</strong> in ${hotspot.count} ${nounOf(hotspot.count, "game")} · ${wdl} (${hotspot.scorePct}%)</li></ul><div class="actions">${focusActionsHtml(game, hotspot.sampleIndex)}${lichessLinkHtml(game)}</div><div class="hs-games">${entries}</div></div></div><div class="moveline" data-ui data-mt="${encodeLine(START_FEN, game.move_san_history || [])}">${renderReplayMoveLine(game)}</div></section>`;
+  }
+
   // Ledger loading rows: the `.lr` row's own grid with the unknown values as
-  // bars, the same primitives as the Library and Teams skeletons. aria-hidden;
-  // the Check button carries the busy state.
+  // bars, plus the skeleton focus pane — the same two-column split the loaded
+  // results draw, so nothing jumps when they land. aria-hidden; the Check
+  // button carries the busy state.
   function replayLedgerSkeleton() {
     const summary = document.getElementById("replay-summary");
     if (summary) {
@@ -467,18 +411,14 @@ export function createReplayView({
         <span><i class="kind-badge skeleton-text">You left prep</i></span>
         <span class="players"><span class="pl skeleton-text">You vs Opponent</span><small class="skeleton-text">Nov 2</small></span>
         <span class="res skeleton-text"><i class="res-mark"></i>1-0</span>
-        <span class="open-prev skeleton-text">e4 e5 Nf3 Nc6</span>
         <span class="num skeleton-text">4. d3</span>
       </div>`);
-    // The first row opens, as the loaded list does, so the list does not jump
-    // when the first rows land.
-    const focus = html`<section class="focus is-skeleton" aria-hidden="true"><div class="focus-top"><div class="focus-board"><div class="scout-miniboard skeleton-board"></div></div><div class="focus-info"><ul class="reasons"><li><span class="skeleton-text">Opening repertoire · in prep through this move</span></li><li><span class="skeleton-text">Your departure and the prepared reply</span></li></ul><div class="actions"><span class="btn skeleton-text">Analyze</span><span class="btn skeleton-text">Open game</span></div></div></div><div class="moveline">${[1, 2, 3, 4].map(() => html`<div class="move-pair"><span class="move-no skeleton-text">0.</span><span class="ply skeleton-text">Nf3</span><span class="ply skeleton-text">Nc6</span></div>`)}</div></section>`;
-    return html`<div class="triage"><section class="ledger card" aria-label="Games to review"><header class="card-head"><h2>Games to review</h2></header><div class="ledger-table" data-ui>${LEDGER_HEAD}${rows[0]}${focus}${rows.slice(1)}</div></section></div>`;
+    const focus = html`<aside class="focus-pane card" aria-hidden="true"><section class="focus is-skeleton"><div class="focus-top"><div class="focus-board"><div class="scout-miniboard skeleton-board"></div></div><div class="focus-info"><ul class="reasons"><li><span class="skeleton-text">Opening repertoire · in prep through this move</span></li><li><span class="skeleton-text">Your departure and the prepared reply</span></li></ul><div class="actions"><span class="btn skeleton-text">Analyze</span><span class="btn skeleton-text">Open game</span></div></div></div><div class="moveline">${[1, 2, 3, 4].map(() => html`<div class="move-pair"><span class="move-no skeleton-text">0.</span><span class="ply skeleton-text">Nf3</span><span class="ply skeleton-text">Nc6</span></div>`)}</div></section></aside>`;
+    return html`<div class="triage has-focus"><section class="ledger card" aria-label="Games to review"><header class="card-head"><h2>Games to review</h2></header><div class="ledger-table" data-ui>${LEDGER_HEAD}${rows}</div></section>${focus}</div>`;
   }
 
   // The Check failed: the ledger could not be filled, so the page says what
-  // failed and offers the same action again. It used to fall back to the idle
-  // "No games checked yet" card, which reads as if nothing had been tried.
+  // failed and offers the same action again.
   function renderReplayError(message) {
     const container = document.getElementById("replay-results");
     if (!container) return;
@@ -534,18 +474,50 @@ export function createReplayView({
     const accountNote = singleAccount
       ? html` · <i class="acct" title="${accountTitle(singleAccount)}">${singleAccount}</i>`
       : "";
+    // Hotspots aggregate the unfiltered sample: a filter narrows the games
+    // list, never the leaks across it.
+    const fresh = payload !== lastPayload;
+    if (fresh) hotspots = aggregateReplayHotspots(payload.games);
+    if (fresh && !hotspots.length) {
+      mode = "games";
+      selectedHotspotKey = null;
+    }
+    if (mode === "hotspots" && !hotspots.length) mode = "games";
+    const hotspot = mode === "hotspots"
+      ? hotspots.find((spot) => spot.key === selectedHotspotKey) || hotspots[0] || null
+      : null;
+    if (hotspot) selectedHotspotKey = hotspot.key;
+    const selectedGame = selectedIndex !== null ? rows.find(({ index }) => index === selectedIndex)?.game || null : null;
+    const focusHtml = mode === "hotspots"
+      ? hotspot ? renderHotspotFocus(hotspot) : ""
+      : selectedGame ? renderReplayFocus(selectedGame, selectedIndex) : "";
+    const hasFocus = Boolean(focusHtml);
     // A row click re-renders the list: keep the ledger's scroll position and
     // the keyboard focus on the clicked row, then reveal the detail card.
     const revealIndex = pendingRevealIndex;
     pendingRevealIndex = null;
-    const entered = payload !== lastPayload;
+    const entered = fresh;
     lastPayload = payload;
     const ledgerScroll = revealIndex != null ? container.querySelector?.(".ledger-table")?.scrollTop || 0 : 0;
-    container.innerHTML = html`${warning}<div class="triage"><section class="ledger card" aria-label="Games to review"><header class="card-head"><h2>Games to review</h2><span class="faint">${rows.length} ${nounOf(rows.length, "game")}${filter ? ` · ${bucketMeta(filter, payload.games).label}` : ""}${accountNote}</span></header><div class="ledger-table${entered ? " list-enter" : ""}" data-ui>${LEDGER_HEAD}${rows.map(({ game, index }) => html`${renderReplayRow(game, index, selectedIndex, { showAccount })}${index === selectedIndex ? renderReplayFocus(game, index) : ""}`)}</div></section></div>`;
+    const seg = hotspots.length
+      ? html`<span class="seg replay-mode-seg" role="group" aria-label="Review mode"><button type="button" data-replay-mode="games" aria-pressed="${mode === "games"}">Games ${rows.length}</button><button type="button" data-replay-mode="hotspots" aria-pressed="${mode === "hotspots"}">Hotspots ${hotspots.length}</button></span>`
+      : "";
+    const head = html`<header class="card-head"><h2>Games to review</h2>${seg}<span class="faint">${rows.length} ${nounOf(rows.length, "game")}${filter ? ` · ${bucketMeta(filter, payload.games).label}` : ""}${accountNote}</span></header>`;
+    const rowsHtml = mode === "hotspots"
+      ? hotspots.map((spot) => renderHotspotRow(spot, selectedHotspotKey))
+      : html`${LEDGER_HEAD}${rows.map(({ game, index }) => renderReplayRow(game, index, selectedIndex, { showAccount }))}`;
+    const pane = hasFocus ? html`<aside class="focus-pane card" aria-label="Preparation detail">${focusHtml}</aside>` : "";
+    container.innerHTML = html`${warning}<div class="triage${hasFocus ? " has-focus" : ""}"><section class="ledger card" aria-label="Games to review">${head}<div class="ledger-table${entered ? " list-enter" : ""}" data-ui>${rowsHtml}</div></section>${pane}</div>`;
     // A fresh Check enters row by row; a row click only swaps the detail card.
     if (entered) enterRows(container.querySelector?.(".ledger-table"));
     else if (selectedIndex !== null && selectedIndex !== lastFocusIndex) enterOnce(container.querySelector?.(".focus"));
     lastFocusIndex = selectedIndex;
+    container.querySelectorAll("[data-replay-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        mode = btn.dataset.replayMode;
+        renderReplayResults(payload);
+      });
+    });
     container.querySelectorAll(".lr[data-index]").forEach((row) => {
       row.addEventListener("click", () => {
         const index = Number(row.dataset.index);
@@ -553,11 +525,26 @@ export function createReplayView({
         onToggleGame(index, index === selectedIndex);
       });
     });
+    container.querySelectorAll("[data-hotspot-key]").forEach((row) => {
+      row.addEventListener("click", () => {
+        selectedHotspotKey = row.dataset.hotspotKey;
+        renderReplayResults(payload);
+      });
+    });
+    container.querySelectorAll(".hs-game[data-index]").forEach((btn) => {
+      btn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const index = Number(btn.dataset.index);
+        mode = "games";
+        pendingRevealIndex = index;
+        onToggleGame(index, false);
+      });
+    });
     if (revealIndex != null) {
       const table = container.querySelector?.(".ledger-table");
       if (table && ledgerScroll) table.scrollTop = ledgerScroll;
       container.querySelector?.(`.lr[data-index="${revealIndex}"]`)?.focus?.({ preventScroll: true });
-      if (revealIndex === selectedIndex) revealIfOffscreen(container.querySelector?.(".focus"));
+      if (revealIndex === selectedIndex) revealIfOffscreen(container.querySelector?.(".focus-pane"));
     }
     container.querySelectorAll("[data-moveline-more]").forEach((btn) => {
       btn.addEventListener("click", (event) => {
@@ -577,6 +564,14 @@ export function createReplayView({
         const action = act === "train" ? onTrainMiss : act === "build" ? onBuildReply : onAnalyze;
         void Promise.resolve().then(() => action(game, focus)).catch(onError);
       });
+    });
+    // Live board scrubbing: the timeline ticks and the moveline moves repaint
+    // the focus board at the hovered ply, a click locks it, Reset returns to
+    // the decision point.
+    container.querySelectorAll(".focus").forEach((el) => {
+      const game = mode === "hotspots" && hotspot ? hotspot.sampleGame : selectedGame;
+      if (!game) return;
+      bindFocusScrub(el, game, renderers, { note: gameMeta(game).badge });
     });
   }
 

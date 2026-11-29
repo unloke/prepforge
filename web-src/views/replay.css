@@ -1,4 +1,5 @@
-/* Games triage — editorial dossier composition. Loaded with the lazy replay chunk. */
+/* Games triage — a clean two-column split: the ledger on the left, the pinned
+   preparation detail on the right. Loaded with the lazy replay chunk. */
 
 #view-replay { --fs-s: 13px; --fs-xs: 13px; }
 #view-replay :is(.lr, .players small, .acct, .kind-badge, .dep-note,
@@ -54,17 +55,33 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  gap: 14px;
 }
 .ledger,
-.focus { min-height: 0; padding: 0; }
+.focus-pane { min-height: 0; padding: 0; }
 #view-replay .ledger { container: ledger / inline-size; }
-#view-replay .focus { container: focus / inline-size; }
 #view-replay .ledger { border: 0; background: var(--panel); }
 .ledger { display: flex; flex-direction: column; overflow: hidden; }
 
+/* The desktop split: the scannable ledger left, the pinned detail right. */
+@media (min-width: 960px) {
+  .triage.has-focus {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+    gap: 14px;
+    align-items: stretch;
+  }
+  .triage.has-focus > .focus-pane {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+}
+.focus-pane { border: 0; background: var(--panel); }
+
 .ledger .card-head {
   justify-content: flex-start;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   margin: 0;
   padding: 14px 16px 12px;
@@ -75,8 +92,36 @@
   font: 400 18px/1.2 var(--serif);
   letter-spacing: -0.015em;
 }
-.ledger .card-head .faint { color: var(--muted); }
+.ledger .card-head .faint { color: var(--muted); margin-left: auto; }
 .ledger-table { flex: 1; overflow: auto; }
+
+.replay-mode-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-soft);
+}
+.replay-mode-seg > button {
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.replay-mode-seg > button:hover { color: var(--text); }
+.replay-mode-seg > button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(16, 14, 12, 0.10);
+}
 
 #view-replay .ledger:has(.ledger-empty) .ledger-table { overflow: visible; }
 #view-replay .ledger:has(.ledger-empty) > .card-head { border-bottom-color: var(--line-soft); }
@@ -94,7 +139,7 @@
 
 .lr {
   display: grid;
-  grid-template-columns: 156px minmax(160px, 260px) 64px minmax(120px, 1fr) 80px;
+  grid-template-columns: 156px minmax(160px, 1fr) 64px 80px;
   align-items: center;
   gap: 16px;
   width: 100%;
@@ -124,7 +169,6 @@
 .ledger-table[data-ui] .lr.is-open {
   background: color-mix(in srgb, var(--accent) 6%, var(--panel-soft));
   border-left: 3px solid var(--accent);
-  border-bottom-color: transparent;
   padding-left: 13px;
 }
 .lr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -134,7 +178,6 @@
 .pl b { color: var(--text); font-weight: 500; }
 .players small { color: var(--label); font-size: var(--fs-xs); }
 .acct { padding: 1px 6px; border-radius: var(--radius-chip); background: var(--surface-3); color: var(--muted); font-style: normal; }
-.open-prev { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 
 .res { font-weight: 500; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
 .lr:not(.head) > .res { display: inline-flex; align-items: center; justify-content: flex-start; gap: 7px; }
@@ -159,12 +202,34 @@
 .r-loss > .res-mark::before { content: "−"; }
 .lr-date { white-space: nowrap; }
 .lr.head > :nth-child(3) { text-align: left; }
-.lr.head > :nth-child(5) { text-align: right; }
+.lr.head > :nth-child(4) { text-align: right; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); font-weight: 500; }
 
+/* Hotspot rows: the departure and its prepared answer, then repertoire, count
+   and the win/draw/loss split — no column head, the cells read as one line. */
+.lr-hotspot { grid-template-columns: minmax(150px, 1.2fr) minmax(110px, 1fr) 96px 64px; }
+.hs-move { display: inline-flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+.hs-move .num { text-align: left; }
+.hs-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
+.hs-dot.t-bad { --dot: var(--danger); }
+.hs-dot.t-warn { --dot: var(--warn); }
+.hs-rep { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.hs-count { white-space: nowrap; }
+.wdl {
+  display: flex;
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-3);
+  align-self: center;
+}
+.wdl > i { display: block; height: 100%; }
+.wdl-w { background: var(--good); }
+.wdl-d { background: var(--none); }
+.wdl-l { background: var(--danger); }
+
 .lr.is-skeleton { cursor: default; pointer-events: none; }
-.lr.is-skeleton .pl,
-.lr.is-skeleton .open-prev { color: transparent; }
+.lr.is-skeleton .pl { color: transparent; }
 .skeleton-board {
   aspect-ratio: 1;
   border-radius: 6px;
@@ -179,20 +244,20 @@
 .kind-badge.t-warn { --dot: var(--warn); background: var(--warn-soft); color: var(--warn-text); }
 .kind-badge.t-none { --dot: var(--none); background: var(--none-soft); color: var(--none); }
 
+/* The pinned detail: decision board, scrubbing timeline, verdict, actions,
+   then the game's moves. One calm vertical inspector. */
 .focus {
   --focus-rule: var(--line-strong);
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: 14px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   padding: 16px;
-  border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--panel-soft) 80%, var(--panel));
 }
 .focus[data-tone="good"] { --focus-rule: var(--good); }
 .focus[data-tone="warn"] { --focus-rule: var(--warn); }
 .focus[data-tone="bad"] { --focus-rule: var(--danger); }
 .focus-top { display: contents; }
-.focus-board { position: relative; grid-row: 1 / span 2; width: 100%; align-self: start; aspect-ratio: 1; }
+.focus-board { position: relative; width: 100%; align-self: center; aspect-ratio: 1; }
 .focus-board .scout-miniboard {
   position: relative;
   isolation: isolate;
@@ -207,7 +272,70 @@
 :root[data-theme="dark"] .focus-board .scout-miniboard {
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.38);
 }
-.focus-info { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-width: 0; }
+.focus-info { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-width: 0; width: 100%; }
+
+/* The opening timeline: proportional ticks, green inside preparation, the
+   departure marked, neutral after. Hovering or clicking one scrubs the board. */
+.focus-timeline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.ft-track {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.ft-tick {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.ft-tick > i {
+  display: block;
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  transition: background-color var(--dur-fast) var(--ease-out), height var(--dur-fast) var(--ease-out);
+}
+.ft-tick.inprep > i { background: color-mix(in srgb, var(--good) 55%, var(--surface-3)); }
+.ft-tick.dep > i { height: 6px; background: var(--danger); }
+.ft-tick.dep.t-warn > i { background: var(--warn); }
+.ft-tick:hover > i,
+.ft-tick:focus-visible > i { background: var(--accent); height: 6px; }
+.ft-tick:focus-visible { outline: none; }
+.focus-scrub-readout {
+  flex: none;
+  min-width: 5ch;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+}
+.focus-reset {
+  flex: none;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.focus-reset:hover { color: var(--text); border-color: var(--line-strong); }
 
 #view-replay .reasons {
   display: flex;
@@ -218,7 +346,7 @@
   padding: 0;
   list-style: none;
   color: var(--text);
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.5;
 }
 #view-replay .reasons > li:first-child:not(:only-child) {
@@ -237,9 +365,35 @@
 #view-replay .focus.is-skeleton .reasons > li:last-child { border-left-color: transparent; padding-left: 0; }
 .reasons strong { color: var(--text); font-weight: 500; }
 
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* The games behind a hotspot: one compact line each. */
+.hs-games {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border-top: 1px solid var(--line-soft);
+}
+.hs-game {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.hs-game:hover { background: var(--panel-soft); }
+.hs-game .res { font-size: 12px; color: var(--muted); }
+.hs-game .lr-date { color: var(--label); font-size: 12px; }
+
 .moveline {
-  grid-column: 2;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 8px;
@@ -257,7 +411,8 @@
   border-radius: 4px;
 }
 .move-no { color: var(--label); text-align: right; font-variant-numeric: tabular-nums; }
-.ply { min-width: 0; padding: 1px 4px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ply { min-width: 0; padding: 1px 4px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.ply:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .ply.inprep { background: color-mix(in srgb, var(--good) 10%, transparent); color: var(--good-text); }
 .ply.dep { padding: 1px 7px; border-radius: 4px; color: #ffffff; font-weight: 600; justify-self: start; }
 .ply.dep.t-bad { background: var(--danger); }
@@ -278,16 +433,31 @@
 .replay-arrows .t-good { fill: var(--good); }
 .replay-arrows .t-bad { fill: var(--danger); }
 
+/* A narrow ledger (the split's left column, or a small window) reflows its
+   rows onto two lines on the panel's own width, not the window's. */
 @container ledger (max-width: 700px) {
-  .lr { grid-template-columns: 156px minmax(110px, 1fr) 64px 80px; }
-  .lr > :nth-child(4) { display: none; }
+  .lr.head { display: none; }
+  .lr:not(.lr-hotspot) {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "players res" "badge dep";
+    gap: 4px 10px;
+  }
+  .lr:not(.lr-hotspot) > :nth-child(1) { grid-area: badge; }
+  .lr:not(.lr-hotspot) > :nth-child(2) { grid-area: players; }
+  .lr:not(.lr-hotspot) > :nth-child(3) { grid-area: res; justify-self: end; }
+  .lr:not(.lr-hotspot) > :nth-child(4) { grid-area: dep; }
+  .lr-hotspot {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "move count" "rep wdl";
+  }
+  .lr-hotspot > :nth-child(1) { grid-area: move; }
+  .lr-hotspot > :nth-child(2) { grid-area: rep; }
+  .lr-hotspot > :nth-child(3) { grid-area: count; justify-self: end; }
+  .lr-hotspot > .wdl { grid-area: wdl; width: 64px; }
 }
 
 @media (max-width: 860px) {
   .ledger-table { overflow: visible; }
-  .focus { grid-template-columns: minmax(0, 1fr); padding: 16px; }
-  .focus-board { grid-row: auto; max-width: 360px; }
-  .moveline { grid-column: 1; }
 }
 
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
@@ -306,7 +476,15 @@
   .lr > :nth-child(2) { grid-area: players; }
   .lr > :nth-child(3) { grid-area: res; justify-self: end; }
   .lr .pl { font-size: 14px; }
-  .lr > :nth-child(5) { grid-area: dep; }
+  .lr > :nth-child(4) { grid-area: dep; }
+  .lr-hotspot {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "move count" "rep wdl";
+  }
+  .lr-hotspot > :nth-child(1) { grid-area: move; }
+  .lr-hotspot > :nth-child(2) { grid-area: rep; }
+  .lr-hotspot > :nth-child(3) { grid-area: count; justify-self: end; }
+  .lr-hotspot > .wdl { grid-area: wdl; width: 64px; }
 }
 
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {

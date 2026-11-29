@@ -229,7 +229,7 @@ export function createReviewBar({
       const btn = event.target.closest?.("[data-review]");
       if (btn && !btn.disabled && btn.getAttribute?.("aria-disabled") !== "true") {
         const idx = btn.dataset.index != null ? Number(btn.dataset.index) : null;
-        void reviewAction(btn.dataset.review, idx).catch(() => {});
+        void reviewAction(btn.dataset.review, idx).catch((err) => { console.error("[analyze-review]", err); });
       }
     });
   }
@@ -242,7 +242,7 @@ export function createReviewBar({
   function restoreExitedPosition(exited) {
     if (!exited || exited.analysis !== analysisState.analysis) return;
     if (currentNodeId() !== exited.preId) return;
-    void selectAnalysisNode(exited.preId).catch(() => {});
+    void selectAnalysisNode(exited.preId).catch((err) => { console.error("[analyze-review]", err); });
   }
 
   function reviewStep(kind) {
@@ -252,7 +252,7 @@ export function createReviewBar({
     const state = reviewState(moments, reviewPly());
     const target = kind === "next" ? nextMoment(moments, state) : state[kind];
     if (target) {
-      void showAnalysisPly(target.ply).catch(() => {});
+      void showAnalysisPly(target.ply).catch((err) => { console.error("[analyze-review]", err); });
     } else if (session) {
       paintReviewBar();
       restoreExitedPosition(session);
@@ -273,7 +273,7 @@ export function createReviewBar({
       }
       return false;
     }
-    void showAnalysisPly(target.ply).catch(() => {});
+    void showAnalysisPly(target.ply).catch((err) => { console.error("[analyze-review]", err); });
     return true;
   }
 

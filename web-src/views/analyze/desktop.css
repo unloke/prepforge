@@ -313,7 +313,7 @@
     grid-column: 1 / -1;
     width: 100%;
   }
-  #view-analyze #analysis-explain:has(> .an-move-head[hidden]) > .coach-review {
+  #view-analyze #analysis-explain:has(> .an-move-head[hidden]) > .coach-review:not(:has(> .cr-replay)) {
     grid-column: 1 / -1;
     justify-self: start;
   }
@@ -335,15 +335,20 @@
   /* Flush two-tone eval chart directly below prose (matches V8.1 mockup) */
   #view-analyze #analysis-eval-card {
     height: 88px;
-    grid-template-rows: 18px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     padding: 0;
-    row-gap: 2px;
-  }
-  #view-analyze:has(#analysis-eval-rail:not([hidden])) #analysis-eval-card:not(:has(.notice[data-state="running"])) {
+    row-gap: 4px;
     background: none;
   }
-  #view-analyze:has(#analysis-eval-rail:not([hidden])) #analysis-eval-card:not(:has(.notice[data-state="running"])) .ev-head {
+  #view-analyze #analysis-eval-card:has(> .analysis-job-dock:not(:empty)) {
+    grid-template-rows: 22px minmax(0, 1fr);
+  }
+  #view-analyze:has(#analysis-eval-rail:not([hidden])) #analysis-eval-card .ev-head,
+  #view-analyze #analysis-eval-card:has(> .analysis-job-dock:not(:empty)) .ev-head {
     display: none;
+  }
+  #view-analyze #analysis-eval-card:not(:has(> .analysis-job-dock:not(:empty))) > :not(.ev-head) {
+    grid-row: 1 / -1;
   }
   #view-analyze #analysis-eval-card .eval-chart {
     height: 100%;
