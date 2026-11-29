@@ -14,13 +14,15 @@ const SCENARIOS = [
     async assert(page) {
       const prepLine = page.locator("#scout-results .scout-line").first();
       await prepLine.waitFor({ timeout: TIMEOUT_MS });
-      const prepText = await prepLine.textContent();
-      // Same copy contract as scout_smoke.mjs: the framing is
-      // "After <their line> -> your move: X" / "no answer in your prep".
-      if (!prepText || !/After /i.test(prepText) || !/(your move|no answer in your prep)/i.test(prepText)) {
-        fail(`prep column missing framing (got: ${prepText?.trim().slice(0, 160) || "(empty)"})`);
+      const path = prepLine.locator(".scout-prep-them");
+      const reply = prepLine.locator(".scout-prep-you");
+      if (!(await path.isVisible()) || !/1\.\s*e4\s+c5/.test(await path.textContent())) {
+        fail("the prep row should show the e4 c5 position");
       }
-      const card = page.locator('[data-testid="scout-refutation-card"]').first();
+      if (!(await reply.isVisible()) || (await reply.textContent()).trim() !== "Nc3") {
+        fail("the prep row should show Nc3 as the reply");
+      }
+      const card = prepLine.getByTestId("scout-refutation-card");
       await card.waitFor({ timeout: TIMEOUT_MS });
       const cardText = await card.textContent();
       if (!cardText || !/You answer/i.test(cardText)) {

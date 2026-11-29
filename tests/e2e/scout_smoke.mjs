@@ -338,13 +338,12 @@ async function main() {
     const firstLine = page.locator("#scout-results .scout-line").first();
     await firstLine.waitFor({ timeout: TIMEOUT_MS });
     const prepText = (await firstLine.textContent()) || "";
-    // This fresh account has no repertoire, so a row is just the line: no
-    // "your move" reply and no "no answer in your prep" flag to compare against.
+    // A fresh account has no repertoire against which to flag a prep gap.
     if (!/1\.\s?[KQRBNa-h]/.test(prepText)) {
       fail(`prep row missing its line (got: ${prepText.trim().slice(0, 120) || "(empty)"})`);
     }
-    if (/no answer in your prep/i.test(prepText)) {
-      fail(`row flagged "no answer in your prep" without a repertoire (got: ${prepText.trim().slice(0, 120)})`);
+    if (await firstLine.locator(".scout-prep-needs").count()) {
+      fail(`row flagged a prep gap without a repertoire (got: ${prepText.trim().slice(0, 120)})`);
     }
     // Path guard (default on): once the engine pass settles every plan row carries its
     // verdict; only `risk` rows show a marker, and its explanation is the tooltip.

@@ -189,7 +189,7 @@ async function fixturePage(options) {
   return page;
 }
 
-async function checkAtlas(atlas, check, empty = false) {
+async function checkAtlas(atlas, check, { empty = false, shared = false } = {}) {
   const checkProfile = async () => {
     await atlas.locator('[data-atlas-content][aria-busy="false"]').waitFor();
     check((await atlas.locator(".atlas-kicker").textContent()).trim() === "Preparation",
@@ -230,10 +230,23 @@ async function checkAtlas(atlas, check, empty = false) {
       paths.reduce((sum, path) => sum + (path.getAttribute("d").match(/C/g) || []).length, 0));
     check(edges === moves, `tree SVG has ${moves} edges, got ${edges}`);
   };
-  check(await atlas.locator("button, select").count() === 1, "Atlas has only the close control");
   check(await atlas.locator("[data-assess], [data-depth]").count() === 0, "Atlas has no engine assessment or horizon controls");
   check(await atlas.getByRole("button", { name: "Close", exact: true }).isVisible(), "Atlas close is available");
+  check(await atlas.locator("[data-atlas-coverage]").count() === (shared ? 0 : 1),
+    "Atlas should offer coverage only in a signed-in workspace");
+  check(await atlas.locator("[data-atlas-train]").count() === (empty || shared ? 0 : 1),
+    "Atlas should offer training when the workspace has practice targets");
   await checkTree(empty ? 0 : 7, empty ? 0 : 2, empty ? 0 : 1, empty ? 0 : 3);
+  const branchScope = atlas.getByRole("button", { name: "Current position", exact: true });
+  if (empty) {
+    check(await branchScope.count() === 0, "Atlas at the root has no branch scope");
+  } else if (!shared) {
+    await branchScope.click();
+    await checkTree(2, 2, 1, 3);
+    check(await branchScope.getAttribute("aria-pressed") === "true", "Atlas marks the selected branch scope");
+    await atlas.getByRole("button", { name: "Whole repertoire", exact: true }).click();
+    await checkTree(7, 2, 1, 3);
+  }
 }
 
 async function runViewport(vp) {
@@ -539,7 +552,7 @@ async function runViewport(vp) {
   await rootAtlasEntry.click();
   const rootAtlas = rootOnly.locator(".atlas-modal[open]");
   await rootAtlas.waitFor();
-  await checkAtlas(rootAtlas, check, true);
+  await checkAtlas(rootAtlas, check, { empty: true });
   await rootOnly.keyboard.press("Escape");
   check(await rootAtlas.count() === 0, "Escape dismisses empty Atlas");
   check(await rootAtlasEntry.evaluate((el) => el === document.activeElement), "empty Atlas restores keyboard focus");
@@ -588,7 +601,7 @@ async function runViewport(vp) {
 
   await sharedPage.getByRole("button", { name: "Open repertoire atlas", exact: true }).click();
   sharedCheck(await sharedPage.locator(".atlas-imprint").count() === 0, "public Atlas hides personal imprint");
-  await checkAtlas(sharedPage.locator(".atlas-modal[open]"), sharedCheck);
+  await checkAtlas(sharedPage.locator(".atlas-modal[open]"), sharedCheck, { shared: true });
   await sharedPage.keyboard.press("Escape");
   sharedCheck(await sharedPage.locator(".atlas-modal[open]").count() === 0, "Escape dismisses public Atlas");
 
