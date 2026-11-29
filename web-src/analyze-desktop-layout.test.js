@@ -105,7 +105,8 @@ describe("Analyze Review progress in the eval card", () => {
     expect(css).toMatch(/@media \(max-width: 760px\)[\s\S]*?\.analysis-job-dock [^{]*\.notice-track \{ display: none; \}/);
   });
 
-  it("never stretches the coach review over an active replay", () => {
-    expect(css).toMatch(/#view-analyze #analysis-explain:has\(> \.an-move-head\[hidden\]\) > \.coach-review:not\(:has\(> \.cr-replay\)\) \{[^}]*grid-column: 1 \/ -1;/s);
+  it("keeps the coach review pinned to the right column even when the move head is hidden", () => {
+    expect(css).not.toMatch(/#analysis-explain:has\(> \.an-move-head\[hidden\]\) > \.coach-review/);
+    expect(css).toMatch(/#view-analyze #analysis-explain > \.coach-review \{[^}]*grid-area: 2 \/ 2;[^}]*justify-self: end;/s);
   });
 });

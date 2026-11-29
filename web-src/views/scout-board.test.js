@@ -78,12 +78,14 @@ describe("renderScoutBoardHtml", () => {
 });
 
 describe("scoutBoardNavHtml", () => {
-  it("draws prev/next, the ply indicator and a hidden End reset", () => {
+  it("draws timeline ticks, the ply indicator and a hidden Reset", () => {
     const html = String(scoutBoardNavHtml(4));
-    expect(html).toContain('data-board-step="-1"');
-    expect(html).toContain('data-board-step="1"');
+    expect(html).toContain('class="focus-timeline scout-board-nav"');
+    expect(html).toContain('data-ply="0"');
+    expect(html).toContain('data-ply="4"');
     expect(html).toContain(">4 / 4</output>");
     expect(html).toContain("data-board-end hidden");
+    expect(html).not.toContain("data-board-step");
   });
 });
 
@@ -150,12 +152,12 @@ describe("bindScoutBoardScrub", () => {
     expect(htmlOf(wrap)).not.toContain("scout-reply-arrow");
   });
 
-  it("steps one ply at a time and resets with End", () => {
+  it("scrubs to any timeline tick and resets with Reset", () => {
     const { listeners, wrap, endBtn } = harness();
-    const step = (n) => ({
-      closest: (sel) => (sel === "[data-board-step]" ? { dataset: { boardStep: String(n) } } : null),
+    const tick = (ply) => ({
+      closest: (sel) => (sel === ".focus-timeline [data-ply]" ? { dataset: { ply: String(ply) } } : null),
     });
-    listeners.click({ target: step(-1) });
+    listeners.click({ target: tick(3) });
     expect(endBtn.hidden).toBe(false);
     expect(htmlOf(wrap)).not.toContain("scout-reply-arrow");
     const endTarget = { closest: (sel) => (sel === "[data-board-end]" ? {} : null) };
@@ -165,7 +167,7 @@ describe("bindScoutBoardScrub", () => {
 
   it("rebinding the same side panel detaches the previous line's listeners", () => {
     // #scout-side is persistent: a second bind must replace the first line's
-    // listeners, never stack them, or steps repaint stale lines.
+    // listeners, never stack them, or ticks repaint stale lines.
     const listenerList = { pointerover: [], click: [] };
     const wrap = { innerHTML: "" };
     const stepper = { textContent: "" };
@@ -191,10 +193,10 @@ describe("bindScoutBoardScrub", () => {
     expect(listenerList.click.length).toBe(1);
     expect(listenerList.pointerover.length).toBe(1);
 
-    const stepBack = {
-      closest: (sel) => (sel === "[data-board-step]" ? { dataset: { boardStep: "-1" } } : null),
+    const tick2 = {
+      closest: (sel) => (sel === ".focus-timeline [data-ply]" ? { dataset: { ply: "2" } } : null),
     };
-    for (const fn of listenerList.click) fn({ target: stepBack });
+    for (const fn of listenerList.click) fn({ target: tick2 });
     // Only line B may paint: d4/d5 squares belong to B's Caro-free position,
     // while line A's c6 pawn structure must never reappear.
     expect(String(wrap.innerHTML)).toContain('data-square="d4"');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatLastSeenLabel } from "./scout-stats.js";
+import { formatLastSeenLabel } from "./scout-report-metrics.js";
 
 describe("formatLastSeenLabel", () => {
   it("adds the year to a month outside the current year", () => {

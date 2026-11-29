@@ -16,7 +16,8 @@ import {
   rankGamePlan,
   scoutLineText,
 } from "./scout.js";
-import { formatLastSeenLabel, lineLastSeen } from "./scout-stats.js";
+import { lineLastSeen } from "./scout-stats.js";
+import { formatLastSeenLabel, lineOpeningFrequency, scoutMetricsStripHtml, scoutScoreCell, scoutWdlBar, scoutWdlHtml } from "./scout-report-metrics.js";
 import { memoRankedOpeningBranches, memoScoutStats } from "./scout-section-memo.js";
 import { START_FEN, moveLineHtml, moveTextHtml, moveTokenHtml } from "./move-text.js";
 import { applyMaiaToLines, medianOpponentRating, scoutLineWdlCounts, scoutMaiaRankedNote } from "./scout-maia.js";
@@ -261,37 +262,6 @@ export function scoutCoverageTone(prepared, total) {
   if (pct >= 0.75) return "good";
   if (pct >= 0.25) return "warn";
   return "bad";
-}
-
-// Win/draw/loss as three small pills. Used in the roomy section header.
-export function scoutWdlHtml(w, d, l, { compact = false } = {}) {
-  const cls = compact ? "scout-wdl scout-wdl-compact" : "scout-wdl";
-  return html`<span class="${cls}" aria-label="${w} wins, ${d} draws, ${l} losses">
-    <span class="scout-wdl-pill scout-wdl-w" title="Wins">W${w}</span>
-    <span class="scout-wdl-pill scout-wdl-d" title="Draws">D${d}</span>
-    <span class="scout-wdl-pill scout-wdl-l" title="Losses">L${l}</span>
-  </span>`;
-}
-
-// Win/draw/loss as one compact proportional bar — fixed width, never wraps, so it
-// stays aligned inside a row. The pill version above is for the header where there's room.
-export function scoutWdlBar(w, d, l, { maiaEstimate = false, counts = true } = {}) {
-  const total = w + d + l || 1;
-  const pct = (n) => `${(n / total) * 100}%`;
-  const title = maiaEstimate
-    ? "Maia W/D/L estimate (not from their games)"
-    : `W${w} D${d} L${l}`;
-  const cls = maiaEstimate ? " scout-maia-estimate" : "";
-  // Counts under the bar: a one-game line is a single solid segment, which read
-  // as "a white bar" with no meaning until the numbers sat next to it.
-  const nums = maiaEstimate || !counts
-    ? ""
-    : html`<span class="scout-wdlbar-nums" aria-hidden="true"><span class="n-w">${w}W</span><span class="n-d">${d}D</span><span class="n-l">${l}L</span></span>`;
-  return html`<span class="scout-wdlbar-wrap"><span class="scout-wdlbar${cls}" title="${title}" aria-label="${title}">
-    <span class="scout-wdlbar-w" style="width:${pct(w)}"></span>
-    <span class="scout-wdlbar-d" style="width:${pct(d)}"></span>
-    <span class="scout-wdlbar-l" style="width:${pct(l)}"></span>
-  </span>${nums}</span>`;
 }
 
 export function scoutSparkline(
@@ -830,24 +800,8 @@ export function renderScoutIntelChartsStrip(
       </div>`;
 }
 
-// Stacked score cell: the opponent's score% on top, the sample size below, plus
-// (for game-plan rows) their usual score to compare against. Fixed width, no wrap.
-export function scoutScoreCell(scorePct, games, { baseline, showGap = false, maiaEstimate = false, showN = true } = {}) {
-  const gap =
-    showGap && baseline != null && baseline > scorePct
-      ? html`<span class="scout-gap" title="They usually score ${baseline}%">usually ${baseline}%</span>`
-      : "";
-  const estTitle = maiaEstimate ? html` title="Maia strength estimate"` : "";
-  const estCls = maiaEstimate ? " scout-maia-estimate" : "";
-  const n = games === 1 ? "1 game" : `${games} games`;
-  return html`<span class="scout-score-cell${estCls}"${estTitle}>
-      <span class="scout-score-pct">${scorePct}%</span>
-      ${showN ? html`<span class="scout-n">${n}</span>` : ''}${gap}
-    </span>`;
-}
-
 /** Patch score/WDL cells on a rendered game-plan row after Maia results arrive. */
-export { scoutLineWdlCounts };
+export { scoutLineWdlCounts, scoutScoreCell, scoutWdlBar, scoutWdlHtml };
 
 export function renderMiniBoardHtml(fen, orientation, { parseFenBoard, pieceSvg }, lastUci = null) {
   const pieces = parseFenBoard(fen);
@@ -942,9 +896,12 @@ export function scoutRouteReasonText(line, baselineArg) {
   } else if (line?.prepCategory === "weapon") {
     parts.push("a frequent line they score well on");
   }
-  const support = line?.routeSupportGames ?? line?.games ?? 0;
+  const freq = lineOpeningFrequency(line, line?.oppColor);
+  const support = freq.games;
   if (support === 1) parts.push("thin sample (1 game)");
-  else if (support > 1) parts.push(`seen in ${support} games`);
+  else if (support > 1) {
+    parts.push(freq.sharePct != null && freq.stemLabel ? `${support} games (${freq.sharePct}%) in ${freq.stemLabel}` : `seen in ${support} games`);
+  }
   if (line?.lastSeen) {
     const seen = formatLastSeenLabel(line.lastSeen);
     if (seen) parts.push(seen);
@@ -968,7 +925,7 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
         renderers,
       )
     : renderBoard(fen, viewColor, line.ucis?.at(-1) || null);
-  const navHtml = interactive && (line.ucis || []).length ? scoutBoardNavHtml(line.ucis.length) : "";
+  const navHtml = interactive && (line.ucis || []).length ? scoutBoardNavHtml(line) : "";
   const meta = [];
   if (status.text) meta.push(html`<span class="scout-line-status line-status ${status.tone}">${status.text}</span>`);
   if (reason) meta.push(html`<span class="scout-line-reason note">${reason}</span>`);
@@ -994,14 +951,14 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
            })}</div></div>`
       : "";
   return html`
-      <h2 class="line-title"><span class="line-title-moves">${moveLineHtml(START_FEN, line.sans, line.ucis)}</span></h2>
       <div class="scout-miniboard-wrap focus-board">${boardHtml}</div>
       ${navHtml}
       ${metaHtml}
       <div class="scout-line-action-row actions">
-        <button type="button" class="scout-action-analyze btn" data-row-kind="${rowKind}" data-row-idx="${idx}" data-color="${oppColor}">Analyze</button>
         <button type="button" class="scout-action-add-prep btn primary" data-row-kind="${rowKind}" data-row-idx="${idx}" data-color="${oppColor}">Add to prep</button>
+        <button type="button" class="scout-action-analyze btn" data-row-kind="${rowKind}" data-row-idx="${idx}" data-color="${oppColor}">Analyze</button>
       </div>
+      <div class="line-title"><span class="line-title-moves">${moveLineHtml(START_FEN, line.sans, line.ucis)}</span></div>
       ${subLines}`;
 }
 
@@ -1161,10 +1118,16 @@ function scoutLineRowHtml(
     // trivially 1 and <1%, so they add visual noise without information. One game
     // reads as its result ("Lost"), not as 0% over a one-segment bar; larger samples
     // show score + n with a label-free W/D/L bar (counts in its tooltip).
+    const freq = lineOpeningFrequency(line, oppColor);
+    const displayN = freq.games;
+    const subLabel = freq.sharePct != null ? `${displayN}g · ${freq.sharePct}%` : null;
+    const cellTitle = freq.stemLabel && freq.sharePct != null
+      ? `${displayScore}% (${rawCount}g at depth) · ${displayN} games (${freq.sharePct}%) in ${freq.stemLabel}`
+      : "";
     const oneGame = !maiaEstimate && rawCount === 1;
     const scoreHtml = oneGame
       ? html`<span class="scout-score-cell scout-one-game" title="Their result in the only game">${wdl.w ? "Won" : wdl.l ? "Lost" : "Drew"}</span>`
-      : scoutScoreCell(displayScore, rawCount, { baseline: line.weakSpotBaselinePct ?? baseline, showGap: line.belowBaseline > 0, maiaEstimate, showN: rawCount > 1 });
+      : scoutScoreCell(displayScore, displayN, { baseline: line.weakSpotBaselinePct ?? baseline, showGap: line.belowBaseline > 0, maiaEstimate, showN: displayN > 1, subLabel, title: cellTitle });
     const wdlHtml = oneGame ? "" : scoutWdlBar(wdl.w, wdl.d, wdl.l, { maiaEstimate, counts: false });
     return html`
       <div class="scout-line scout-line-row line-row ${status.cls} scout-weakness-row scout-ranked-row" data-line-key="${lineKey}" data-row-kind="${rowKind}" data-row-idx="${i}" data-color="${oppColor}"${pathAttr}${rowTitle}>
@@ -1405,10 +1368,33 @@ export function buildScoutSectionReport(
             <b class="scout-col-label">Your game plan as ${yourSide}</b>
           </div>`;
   // With Black the distribution is White's (your) first moves, not theirs.
-  const firstMovesLabel = oppColor === "white" ? `${who}'s first moves` : `First moves against ${who}`;
-  const firstMovesHtml = prepTargets.length && distMoves.length
-    ? renderOpeningBarHtml(distMoves, { label: firstMovesLabel, baseline })
+  // When one first move dominates (>= 85%), drill one ply deeper so the bar
+  // shows a real, player-specific breakdown (e.g. 1. e4 → c5 / c6 / e5 / e6).
+  let barMoves = distMoves;
+  let barLabel = oppColor === "white" ? `${who}'s first moves` : `First moves against ${who}`;
+  let barPrefixUci = null;
+  let barPrefixLabel = "";
+  if (distMoves.length && (distMoves[0].share || 0) >= 0.85 && trie?.children?.size) {
+    const dom = distMoves[0];
+    let childNode = null;
+    for (const [key, node] of trie.children) {
+      if (key.startsWith(`${dom.uci}|`)) {
+        childNode = node;
+        break;
+      }
+    }
+    const subMoves = childNode ? scoutDisplayDistribution(childNode, scoutModule.moveDistribution, { limit: 6 }) : [];
+    if (subMoves.length >= 2) {
+      barMoves = subMoves;
+      barLabel = `After 1. ${dom.san} (${Math.round(dom.share * 100)}%)`;
+      barPrefixUci = dom.uci;
+      barPrefixLabel = `1. ${dom.san}`;
+    }
+  }
+  const firstMovesHtml = prepTargets.length && barMoves.length
+    ? renderOpeningBarHtml(barMoves, { label: barLabel, baseline, prefixUci: barPrefixUci, prefixLabel: barPrefixLabel })
     : "";
+  const metricsHtml = scoutMetricsStripHtml(games, oppColor, speedFilter, { trie, moveDistribution: scoutModule.moveDistribution, distMoves });
   const listHead = html`<div class="col-head scout-lines-head" aria-hidden="true"><span>Line</span><span>Last seen</span><span>Their result</span><span></span><span></span></div>`;
   const planBody = prepRows.length
     ? html`${listHead}
@@ -1427,10 +1413,9 @@ export function buildScoutSectionReport(
       <h3 class="visually-hidden">${heading} · <span class="scout-games-count">${countOf(trie.gameCount, "game")}</span></h3>
       <section class="color-sec card">
         <div class="scout-section-head cs-head">
-          <span class="scout-section-who">${who}<span class="cs-with"> with ${oppColor === "white" ? "White" : "Black"}</span></span>
-          <span class="scout-section-wdl wdl-compact" title="${countOf(colorWdl.games, "game")}">${scoutWdlHtml(colorWdl.w, colorWdl.d, colorWdl.l, { compact: true })}</span>
-          <span class="scout-section-score faint" title="Wins plus half the draws">scores ${baseline}%</span>
-          ${trending}
+          <span class="scout-section-who"><span class="cs-with">${oppColor === "white" ? "White" : "Black"}</span></span>
+          <span class="scout-section-score" title="${countOf(colorWdl.games, "game")} · ${colorWdl.w}W ${colorWdl.d}D ${colorWdl.l}L"><b>${baseline}%</b></span>
+          ${metricsHtml}
           <span class="spacer"></span>
           <div class="scout-coverage-bar-row cov"${coverage.games ? "" : " hidden"}>
             ${myLookups.length ? html`<div class="scout-coverage-bar hbar">
@@ -1441,10 +1426,9 @@ export function buildScoutSectionReport(
           </div>
           ${prepareAll}
         </div>
-        <div class="scout-intel scout-intel-summary-only intel">${intelSummary}</div>
         ${prepPanel}
       </section>
-      <details class="scout-more-stats"><summary>More stats</summary><div class="scout-intel-charts-strip">${intelCharts}</div></details>
+      <details class="scout-more-stats"><summary>More stats</summary><div class="scout-intel scout-intel-summary-only intel">${intelSummary}</div><div class="scout-intel-charts-strip">${intelCharts}</div></details>
     </div>
   `;
   return { html: markup, sectionData };

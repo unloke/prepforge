@@ -12,19 +12,22 @@ function sharePctText(share) {
 }
 
 function readoutText(seg) {
-  return `1. ${seg.dataset.san} · ${seg.dataset.share} (${seg.dataset.games} games) · scores ${seg.dataset.score}%`;
+  const prefix = seg.dataset.prefix ? `${seg.dataset.prefix} ` : "1. ";
+  return `${prefix}${seg.dataset.san} · ${seg.dataset.share} (${seg.dataset.games} games) · scores ${seg.dataset.score}%`;
 }
 
-export function renderOpeningBarHtml(moves, { label = "", baseline = null, activeUci = null } = {}) {
+export function renderOpeningBarHtml(moves, { label = "", baseline = null, activeUci = null, prefixUci = null, prefixLabel = "" } = {}) {
   if (!moves?.length) return "";
   const hotAt = (baseline ?? 55) + 5;
   const coldAt = (baseline ?? 45) - 5;
   const segments = moves.map((m) => {
     const heat = m.scorePct >= hotAt ? " is-hot" : m.scorePct <= coldAt ? " is-cold" : "";
-    const active = activeUci === m.uci;
+    const filterKey = prefixUci ? `${prefixUci}>${m.uci}` : m.uci;
+    const active = activeUci === filterKey;
     const sharePct = sharePctText(m.share);
     const games = m.gameCount ?? m.count ?? 0;
-    return html`<button type="button" class="sob-seg${heat}${active ? " is-active" : ""}" style="flex-grow:${Math.max(8, Math.round(m.share * 100))}" data-first-filter="${m.uci}" data-san="${m.san}" data-share="${sharePct}" data-score="${m.scorePct}" data-games="${games}" aria-pressed="${active ? "true" : "false"}" title="1.${m.san} · ${sharePct} (${games} games) · scores ${m.scorePct}%"><b>${m.san}</b><small>${sharePct}</small></button>`;
+    const moveText = prefixLabel ? `${prefixLabel} ${m.san}` : `1.${m.san}`;
+    return html`<button type="button" class="sob-seg${heat}${active ? " is-active" : ""}" style="flex-grow:${Math.max(8, Math.round(m.share * 100))}" data-first-filter="${filterKey}" data-prefix="${prefixLabel}" data-san="${m.san}" data-share="${sharePct}" data-score="${m.scorePct}" data-games="${games}" aria-pressed="${active ? "true" : "false"}" title="${moveText} · ${sharePct} (${games} games) · scores ${m.scorePct}%"><b>${m.san}</b><small>${sharePct}</small></button>`;
   });
   return html`<div class="scout-first-moves">
     <div class="scout-opening-bar">

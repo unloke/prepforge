@@ -253,16 +253,19 @@ async function runViewport(vp) {
     moves.innerHTML = (original + " ").repeat(8);
     const style = getComputedStyle(moves);
     const board = card.querySelector(".scout-miniboard");
+    const timeline = card.querySelector(".focus-timeline");
     const result = {
-      twoLines: moves.scrollHeight > moves.clientHeight &&
-        Math.abs(moves.clientHeight - 2 * parseFloat(style.lineHeight)) < 1 &&
-        style.webkitLineClamp === "2",
-      boardBelow: heading.getBoundingClientRect().bottom < board.getBoundingClientRect().top,
+      threeLines: moves.scrollHeight > moves.clientHeight &&
+        Math.abs(moves.clientHeight - 3 * parseFloat(style.lineHeight)) < 1 &&
+        style.webkitLineClamp === "3",
+      timelineBelowBoard: !!timeline && board.getBoundingClientRect().bottom <= timeline.getBoundingClientRect().top,
+      movesBelowTimeline: !!timeline && timeline.getBoundingClientRect().bottom < heading.getBoundingClientRect().top,
     };
     moves.innerHTML = original;
     return result;
   });
-  check(longLine.twoLines && longLine.boardBelow, `long move titles should truncate above the board: ${JSON.stringify(longLine)}`);
+  check(longLine.threeLines && longLine.timelineBelowBoard && longLine.movesBelowTimeline,
+    `long move lists should use three lines below the board and timeline: ${JSON.stringify(longLine)}`);
   // The card paints inside the route's View Transition; give it the fade to land.
   await page.locator("#scout-side .scout-action-analyze").waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
   const sideActions = await page.locator("#scout-side .scout-action-analyze").boundingBox().catch(() => null);

@@ -102,7 +102,7 @@ describe("workspace chrome layout", () => {
     expect(blocks.some(([q, body]) => q === WIDE && body.includes("#view-train .train-sidebar { height: auto"))).toBe(true);
     // Games: the split workspace pins the detail pane beside the ledger on
     // desktop and stacks it below 960px.
-    expect(replayCss).toMatch(/min-width: 960px\)[\s\S]*?\.triage\.has-focus \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(300px, 380px\)/);
+    expect(replayCss).toMatch(/min-width: 960px\)[\s\S]*?\.triage\.has-focus \{[^}]*grid-template-columns: minmax\(0, 1fr\) clamp\(320px, 28vw, 376px\)/);
     expect(replayCss).toMatch(/\.triage\.has-focus > \.focus-pane \{[^}]*overflow: auto;/);
     expect(css).toMatch(/max-width:\s*860px\)\s*\{\s*\.review,\s*\.games-panel,\s*\.replay-results\s*\{\s*height:\s*auto/);
     // Nested lists hand the wheel back to their scrolling parent.

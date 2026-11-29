@@ -31,7 +31,7 @@ it("the queue is the loudest line in the strip", () => {
 it("the streak figure is a figure, not a sentence", () => {
   // A serif figure, tabular so two visits do not shift the strip; the word
   // beside it is the small size.
-  expect(rule(".today-count {")).toMatch(/font: 300 44px\/1 var\(--serif\)/);
+  expect(rule(".today-count {")).toMatch(/font: 300 34px\/1 var\(--serif\)/);
   expect(rule(".today-count {")).toMatch(/font-variant-numeric:\s*tabular-nums/);
   expect(rule(".today-unit {")).toMatch(/font-size:\s*var\(--fs-s\)/);
 });

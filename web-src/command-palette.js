@@ -11,10 +11,10 @@ import { nodeMenuHeading } from "./node-menu.js";
 export const PALETTE_VIEWS = [
   { id: "dashboard", label: "Library", keywords: ["library", "dashboard", "home", "repertoires"] },
   { id: "build", label: "Repertoire", keywords: ["repertoire", "build", "builder", "opening", "tree", "prep"] },
-  { id: "replay", section: "scout", label: "Scout", keywords: ["scout", "opponent", "prepare", "scouting"] },
+  { id: "analyze", label: "Analyze", keywords: ["analyze", "analyse", "analysis", "game", "pgn", "report", "engine"] },
   { id: "train", label: "Train", keywords: ["train", "practice", "review", "drill", "srs"] },
   { id: "replay", section: "games", label: "Games", keywords: ["games", "replay", "review", "my games"] },
-  { id: "analyze", label: "Analyze", keywords: ["analyze", "analyse", "analysis", "game", "pgn", "report", "engine"] },
+  { id: "replay", section: "scout", label: "Scout", keywords: ["scout", "opponent", "prepare", "scouting"] },
   { id: "teams", label: "Teams", keywords: ["teams", "team", "share", "sharing"] },
   { id: "settings", label: "Settings", keywords: ["settings", "preferences", "account", "profile"] },
 ];

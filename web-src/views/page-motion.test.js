@@ -26,7 +26,7 @@ it("a Library row answers the pointer", () => {
   expect(rule(css, ".lib-row:active {")).toMatch(/background:\s*var\(--surface-3\)/);
   expect(rule(css, ".lib-row:focus-visible {")).toMatch(/outline/);
   // The fill fades rather than snapping.
-  expect(rule(css, ".lib-row {\n  min-height: 54px;")).toMatch(/transition:\s*background-color/);
+  expect(rule(css, ".lib-row {\n  min-height: 44px;")).toMatch(/transition:\s*background-color/);
 });
 
 it("a Teams row answers the pointer", () => {

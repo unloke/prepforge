@@ -37,22 +37,22 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 46px;
+  min-height: 40px;
   margin: 0;
-  padding: 10px 16px;
+  padding: 8px 14px;
 }
 
 .teams .spacer { flex: 1; }
 .dir .search-field {
   width: auto;
-  margin: 10px 16px;
+  margin: 8px 14px;
 }
 .team-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 16px;
+  padding: 7px 14px;
 }
 #teams-list[data-ui] .team-row { border-top: 1px solid var(--line); }
 .team-row.is-skeleton { min-height: 54px; cursor: default; }

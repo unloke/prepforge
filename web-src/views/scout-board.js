@@ -6,6 +6,7 @@
 import { Chess } from "chess.js";
 import { html } from "../html.js";
 import { buildArrowPath } from "../board-arrows.js";
+import "./shared/board-timeline.css";
 
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 
@@ -78,9 +79,17 @@ export function renderScoutBoardHtml(pos, renderers) {
   return html`<div class="scout-miniboard" data-ui aria-hidden="true">${squares}${arrow}</div>`;
 }
 
-// Live scrubbing: hovering or clicking a move in the line title previews/locks
-// that ply on the board; the step bar walks one ply at a time; End returns to
-// the line's end with the reply arrow.
+function scoutPlyLabel(ply, sans = [], total = 0) {
+  if (ply <= 0) return sans.length ? "Start" : `0 / ${total}`;
+  const san = sans[ply - 1];
+  if (!san) return `${ply} / ${total}`;
+  const moveNo = Math.floor((ply - 1) / 2) + 1;
+  return ply % 2 === 1 ? `${moveNo}. ${san}` : `${moveNo}… ${san}`;
+}
+
+// Live scrubbing: hovering or clicking a timeline tick or a move in the move
+// list previews/locks that ply on the board; ‹/› step one ply at a time; Reset
+// returns to the line's end with the reply arrow. Matches Games' .focus-timeline.
 const cleanups = new WeakMap();
 
 export function bindScoutBoardScrub(sideEl, line, oppColor, renderers) {
@@ -88,54 +97,79 @@ export function bindScoutBoardScrub(sideEl, line, oppColor, renderers) {
   cleanups.delete(sideEl);
   const wrap = sideEl.querySelector?.(".scout-miniboard-wrap");
   if (!wrap || !line?.ucis?.length) return;
+  const total = line.ucis.length;
+  const sans = line.sans || [];
   const viewColor = oppColor === "white" ? "black" : "white";
   const suggestedReplyUci = line.suggestedReply?.uci || null;
-  let lockedPly = line.ucis.length;
+  let lockedPly = total;
   const paint = (ply) => {
-    const pos = scoutPositionAtPly(line.ucis, ply, { viewColor, suggestedReplyUci });
+    const at = Math.max(0, Math.min(Number(ply) || 0, total));
+    const pos = scoutPositionAtPly(line.ucis, at, { viewColor, suggestedReplyUci });
     const inner = renderScoutBoardHtml(pos, renderers);
     if (inner) wrap.innerHTML = inner;
-    const stepper = sideEl.querySelector?.(".scout-board-nav output");
-    if (stepper) stepper.textContent = `${Math.max(0, Math.min(Number(ply) || 0, line.ucis.length))} / ${line.ucis.length}`;
-    const endBtn = sideEl.querySelector?.("[data-board-end]");
-    if (endBtn) endBtn.hidden = Number(ply) >= line.ucis.length;
+    const readout = sideEl.querySelector?.(".focus-scrub-readout") || sideEl.querySelector?.(".scout-board-nav output");
+    if (readout) readout.textContent = scoutPlyLabel(at, sans, total);
+    const endBtn = sideEl.querySelector?.("[data-focus-reset], [data-board-end]") || sideEl.querySelector?.("[data-board-end]");
+    if (endBtn) endBtn.hidden = at >= total;
+    sideEl.querySelectorAll?.(".ft-tick[data-ply]").forEach?.((t) => {
+      t.classList?.toggle("is-current", Number(t.dataset?.ply) === at);
+    });
   };
   paint(lockedPly);
   const onOver = (event) => {
+    const tick = event.target?.closest?.(".focus-timeline [data-ply]");
+    if (tick) {
+      paint(Number(tick.dataset.ply));
+      return;
+    }
     const el = event.target?.closest?.(".line-title-moves [data-p]");
     if (!el) return;
     paint(Number(el.dataset.p) + 1);
   };
   const onClick = (event) => {
-    const nav = event.target?.closest?.("[data-board-step]");
-    if (nav) {
-      lockedPly = Math.max(0, Math.min(line.ucis.length, lockedPly + Number(nav.dataset.boardStep)));
+    if (event.target?.closest?.("[data-focus-reset]") || event.target?.closest?.("[data-board-end]")) {
+      lockedPly = total;
       paint(lockedPly);
       return;
     }
-    if (event.target?.closest?.("[data-board-end]")) {
-      lockedPly = line.ucis.length;
+    const tick = event.target?.closest?.(".focus-timeline [data-ply]");
+    if (tick) {
+      lockedPly = Math.max(0, Math.min(total, Number(tick.dataset.ply)));
       paint(lockedPly);
       return;
     }
     const el = event.target?.closest?.(".line-title-moves [data-p]");
     if (!el) return;
-    lockedPly = Math.min(line.ucis.length, Number(el.dataset.p) + 1);
+    lockedPly = Math.min(total, Number(el.dataset.p) + 1);
     paint(lockedPly);
   };
-  const title = sideEl.querySelector?.(".line-title-moves");
+  const zones = [sideEl.querySelector?.(".focus-timeline"), sideEl.querySelector?.(".line-title-moves")].filter(Boolean);
   const onLeave = () => paint(lockedPly);
   sideEl.addEventListener?.("pointerover", onOver);
   sideEl.addEventListener?.("click", onClick);
-  title?.addEventListener?.("pointerleave", onLeave);
+  for (const zone of zones) zone.addEventListener?.("pointerleave", onLeave);
   cleanups.set(sideEl, () => {
     sideEl.removeEventListener?.("pointerover", onOver);
     sideEl.removeEventListener?.("click", onClick);
-    title?.removeEventListener?.("pointerleave", onLeave);
+    for (const zone of zones) zone.removeEventListener?.("pointerleave", onLeave);
   });
 }
 
-// The compact step bar under the board.
-export function scoutBoardNavHtml(total) {
-  return html`<div class="scout-board-nav" role="group" aria-label="Step through the line"><button type="button" class="sbn-btn" data-board-step="-1" aria-label="Previous move">‹</button><output>${total} / ${total}</output><button type="button" class="sbn-btn" data-board-step="1" aria-label="Next move">›</button><button type="button" class="sbn-btn sbn-end" data-board-end hidden>End</button></div>`;
+// Unified timeline bar under the board (same grammar as Games' .focus-timeline).
+export function scoutBoardNavHtml(lineOrTotal) {
+  const isObj = lineOrTotal && typeof lineOrTotal === "object";
+  const total = isObj ? (lineOrTotal.ucis?.length || 0) : Number(lineOrTotal) || 0;
+  const sans = isObj ? (lineOrTotal.sans || []) : [];
+  const covered = isObj ? (Number(lineOrTotal.covered) || 0) : 0;
+  const tone = isObj && lineOrTotal.prepared ? "good" : "warn";
+  const ticks = [];
+  for (let ply = 0; ply <= total; ply += 1) {
+    const classes = ["ft-tick"];
+    if (ply === total) classes.push("dep", `t-${tone}`, "is-current");
+    else if (ply <= covered) classes.push("inprep");
+    const label = ply === 0 ? "Start" : scoutPlyLabel(ply, sans, total);
+    ticks.push(html`<button type="button" class="${classes.join(" ")}" data-ply="${ply}" title="${label}" aria-label="${label}"><i></i></button>`);
+  }
+  const initial = scoutPlyLabel(total, sans, total);
+  return html`<div class="focus-timeline scout-board-nav" role="group" aria-label="Step through the line"><div class="ft-track">${ticks}</div><output class="focus-scrub-readout">${initial}</output><button type="button" class="focus-reset" data-focus-reset title="Back to line end" data-board-end hidden>Reset</button></div>`;
 }

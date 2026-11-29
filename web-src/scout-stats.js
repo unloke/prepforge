@@ -864,18 +864,6 @@ export function lineLastSeen(games, pathUcis, { color = null, speedFilter = "all
   return { games: count, lastDatestamp: newest || null, daysAgo };
 }
 
-export function formatLastSeenLabel(lastSeen) {
-  if (!lastSeen?.lastDatestamp) return "no recent games";
-  const days = lastSeen.daysAgo;
-  if (days === 0) return "last played today";
-  if (days === 1) return "last played yesterday";
-  if (days != null && days < 14) return `last played ${days} days ago`;
-  const date = new Date(lastSeen.lastDatestamp);
-  // "not since October" for a game from 2014 read as this autumn.
-  const year = date.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
-  return `not since ${date.toLocaleString("en", { month: "long", year })}`;
-}
-
 // How concentrated vs experimental their first-decision mix is over chronological chunks.
 export function repertoireChangeTrend(
   games,

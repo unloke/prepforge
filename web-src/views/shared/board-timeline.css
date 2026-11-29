@@ -1,0 +1,70 @@
+/* Shared board timeline for Games (.focus) and Scout (.scout-side). */
+.focus-timeline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.ft-track {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.ft-tick {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.ft-tick > i {
+  display: block;
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  transition: background-color var(--dur-fast) var(--ease-out), height var(--dur-fast) var(--ease-out);
+}
+.ft-tick.inprep > i { background: color-mix(in srgb, var(--good) 55%, var(--surface-3)); }
+.ft-tick.dep > i { height: 6px; background: var(--danger); }
+.ft-tick.dep.t-warn > i { background: var(--warn); }
+.ft-tick.dep.t-good > i { background: var(--good); }
+.ft-tick.is-current > i { height: 7px; background: var(--accent); }
+.ft-tick:hover > i,
+.ft-tick:focus-visible > i { background: var(--accent); height: 6px; }
+.ft-tick:focus-visible { outline: none; }
+.focus-scrub-readout {
+  flex: none;
+  width: 8.5ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+}
+.focus-reset {
+  flex: none;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.focus-reset[hidden] {
+  display: inline-block;
+  visibility: hidden;
+  pointer-events: none;
+}
+.focus-reset:hover { color: var(--text); border-color: var(--line-strong); }

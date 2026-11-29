@@ -5,6 +5,7 @@
 import { Chess } from "chess.js";
 import { html } from "../html.js";
 import { buildArrowPath } from "../board-arrows.js";
+import "./shared/board-timeline.css";
 
 const MINI_FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 
@@ -113,6 +114,7 @@ export function replayFocusPosition(game) {
 export function replayBoardHtml(pos, renderers) {
   if (!pos || !renderers || !renderers.parseFenBoard || !renderers.pieceSvg) return "";
   const pieces = renderers.parseFenBoard(pos.fen);
+  const last = pos.lastUci ? new Set([pos.lastUci.slice(0, 2), pos.lastUci.slice(2, 4)]) : null;
   const ranks = pos.orientation === "black" ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
   const files = pos.orientation === "black" ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
   const squares = [];
@@ -121,7 +123,7 @@ export function replayBoardHtml(pos, renderers) {
       const sq = `${MINI_FILES[fi]}${rank}`;
       const dark = (rank + fi) % 2 === 1;
       const p = pieces[sq];
-      squares.push(html`<div class="scout-minisquare ${dark ? "dark" : "light"}" data-square="${sq}">${p ? renderers.pieceSvg(p) : ""}</div>`);
+      squares.push(html`<div class="scout-minisquare ${dark ? "dark" : "light"}${last?.has(sq) ? " last" : ""}" data-square="${sq}">${p ? renderers.pieceSvg(p) : ""}</div>`);
     }
   }
   const coord = (square) => {
@@ -164,7 +166,7 @@ export function replayTimelineHtml(game, tone = "bad") {
     const label = ply === 0 ? "Start" : plyMoveLabel(ply, history);
     ticks.push(html`<button type="button" class="${classes.join(" ")}" data-ply="${ply}" title="${label}" aria-label="${label}"><i></i></button>`);
   }
-  return html`<div class="focus-timeline" role="group" aria-label="Opening timeline"><div class="ft-track">${ticks}</div><output class="focus-scrub-readout"></output><button type="button" class="focus-reset" data-focus-reset title="Back to the decision">Reset</button></div>`;
+  return html`<div class="focus-timeline" role="group" aria-label="Opening timeline"><div class="ft-track">${ticks}</div><output class="focus-scrub-readout"></output><button type="button" class="focus-reset" data-focus-reset title="Back to the decision" hidden>Reset</button></div>`;
 }
 
 function readoutText(game, ply, note) {
@@ -175,19 +177,26 @@ function readoutText(game, ply, note) {
 }
 
 // Hovering a timeline tick or a moveline move previews that position on the
-// board; clicking locks it; leaving restores the locked ply. Reset (or the
-// decision tick) snaps back to the decision point with both arrows.
+// board; clicking locks it; leaving restores the locked ply. Reset snaps back
+// to the decision point with both arrows.
 export function bindFocusScrub(focusEl, game, renderers, { note = "" } = {}) {
   const board = focusEl.querySelector?.(".focus-board");
   if (!board) return;
+  const maxPly = (game?.move_san_history || []).length;
   const decisionPly = replayDecisionPly(game);
   let lockedPly = decisionPly;
   const paint = (ply) => {
-    const pos = replayPositionAtPly(game, ply);
+    const at = Math.max(0, Math.min(Number(ply) || 0, maxPly));
+    const pos = replayPositionAtPly(game, at);
     const inner = replayBoardHtml(pos, renderers);
     if (inner) board.innerHTML = inner;
     const readout = focusEl.querySelector?.(".focus-scrub-readout");
-    if (readout) readout.textContent = readoutText(game, Number(ply) || 0, note);
+    if (readout) readout.textContent = readoutText(game, at, note);
+    const reset = focusEl.querySelector?.("[data-focus-reset]");
+    if (reset) reset.hidden = at === decisionPly;
+    focusEl.querySelectorAll?.(".ft-tick[data-ply]").forEach?.((t) => {
+      t.classList?.toggle("is-current", Number(t.dataset?.ply) === at);
+    });
   };
   paint(lockedPly);
   focusEl.addEventListener?.("pointerover", (event) => {

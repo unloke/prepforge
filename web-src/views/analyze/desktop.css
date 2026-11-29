@@ -313,10 +313,6 @@
     grid-column: 1 / -1;
     width: 100%;
   }
-  #view-analyze #analysis-explain:has(> .an-move-head[hidden]) > .coach-review:not(:has(> .cr-replay)) {
-    grid-column: 1 / -1;
-    justify-self: start;
-  }
   #view-analyze[data-review-blind] #analyze-main > #analyze-panes {
     display: none;
   }

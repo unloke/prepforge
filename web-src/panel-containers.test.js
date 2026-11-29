@@ -30,8 +30,8 @@ describe("panel containers", () => {
     expect(replay).toMatch(/@container ledger \(max-width: 700px\) \{[\s\S]*?\.lr:not\(\.lr-hotspot\) \{[^}]*grid-template-areas: "players res" "badge dep";/);
     // The badge column holds "Opponent left prep" at every width, so it never runs into the game column.
     expect(replay).toMatch(/\.lr \{[^}]*grid-template-columns: 156px minmax\(160px, 1fr\)/);
-    // The desktop split: the ledger beside the pinned preparation detail.
-    expect(replay).toMatch(/\.triage\.has-focus \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(300px, 380px\)/);
+    // The desktop split: the ledger beside the pinned preparation detail (same width as Scout).
+    expect(replay).toMatch(/\.triage\.has-focus \{[^}]*grid-template-columns: minmax\(0, 1fr\) clamp\(320px, 28vw, 376px\)/);
     expect(unlock).toMatch(/@container unlock \(max-width: 440px\) \{\s*\.unlock:not\(\.is-inline\) \{ grid-template-columns/);
   });
 
