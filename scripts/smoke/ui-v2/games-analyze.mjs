@@ -71,8 +71,10 @@ export async function checkGamesAnalyze(page, games, check, shot) {
     `Games must restore the saved chart and classifications: ${JSON.stringify(loaded)}`);
   const reportTab = page.getByRole('tab', { name: 'Report' });
   if (await reportTab.isVisible()) await reportTab.click();
-  check(await page.locator('#create-repertoire-from-game').isVisible(),
-    'a recalled review must expose the action to save the current line');
+  check(await page.locator('#analysis-summary .rp-summary').isVisible(),
+    'a recalled review must restore the accuracy summary');
+  check(await page.getByRole('button', { name: 'Add line to repertoire', exact: true }).count() === 0,
+    'a recalled review must omit the standalone repertoire button');
   check(loaded.pgn.includes(`https://lichess.org/${games[0].lichess_id}`), 'the recalled PGN must retain its Lichess identity');
   check(fullAnalysisRequests === 0, 'opening a saved review must not rerun whole-game analysis');
   await shot('analyze-saved');

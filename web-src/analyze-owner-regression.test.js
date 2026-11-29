@@ -45,7 +45,7 @@ function attachFinish(deps) {
   deps.finishAnalyzeCheckpoint = new Function(...Object.keys(helpers), `return (${finish});`)(...Object.values(helpers));
 }
 const fnText = (marker) => { const start = source.indexOf(marker); return source.slice(start, source.indexOf("\n}\n", start) + 2); };
-const code = `${fnText("function classifyPositions(")}\n${source.slice(source.indexOf("async function retryAnalyzeSave()"), source.indexOf("\nfunction hideAnalysisHandoff("))}`;
+const code = `${fnText("function classifyPositions(")}\n${source.slice(source.indexOf("async function retryAnalyzeSave()"), source.indexOf("\nfunction hideAnalysisResults("))}`;
 
 it("Retry save cannot replay a previous owner's in-memory checkpoint", async () => {
   const deps = {

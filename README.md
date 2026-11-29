@@ -62,11 +62,12 @@ game. Run Review to review move classifications,
 the evaluation graph and turning points. Expand Game Report for player accuracy
 and phase statistics. Errors appear in move order on White and Black tracks,
 using chess annotations (?!, ?, ??). Hover to preview a position and its loss; click
-to select it, or tap on a phone. Key moments browse normally. Retry starts at the next
-mistake or missed preparation ahead, hides the answer, accepts your own repertoire
-moves and advances automatically. Move between Coach references or Engine moves to
-preview consecutive positions without returning to the game between them.
-Use **Add line to repertoire** to save the current variation into a repertoire.
+to select it, or tap on a phone. Nearby key moments and Retry positions replay the
+intervening moves at the same pace as Train. Retry starts at the next mistake or
+missed preparation ahead, hides the answer, accepts your own repertoire moves and
+advances automatically. Move between Coach references or Engine moves to preview
+consecutive positions without returning to the game between them. In Game Report,
+use **+ Repertoire** on the prep departure row to save the line up to that move.
 
 ### Prepare for an opponent
 

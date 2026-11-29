@@ -97,12 +97,34 @@ export function prevMoveInfo(analysis, ply) {
   return { label: `${num}${black ? "…" : "."}${prev.san}`, uci: prev.uci || null };
 }
 
+// The mainline plies between two positions of the saved game, so a jump can be
+// walked move by move instead of cutting. `targetPly` is where the walk ends;
+// `currentPly` where the board stands now. Returns the plies in travel order
+// (forward: increasing, backward: decreasing), or null when either end is off
+// the mainline or the walk is a no-op. Plies further apart than `max` are not
+// walked — a leap across the game stays a cut.
+export function mainlineWalkPlies(analysis, currentPly, targetPly, max = 16) {
+  const moves = Array.isArray(analysis?.moves) ? analysis.moves : [];
+  const length = moves.length;
+  if (!length) return null;
+  const from = Number(currentPly);
+  const to = Number(targetPly);
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from === to) return null;
+  if (from < 0 || to < 0 || from > length || to > length) return null;
+  const distance = Math.abs(to - from);
+  if (distance > max) return null;
+  const plies = [];
+  if (to > from) for (let ply = from + 1; ply <= to; ply += 1) plies.push(ply);
+  else for (let ply = from - 1; ply >= to; ply -= 1) plies.push(ply);
+  return plies;
+}
+
 export function promptSub(analysis, item) {
   const { label } = prevMoveInfo(analysis, item.ply);
   const after = label ? `After ${label} · ` : "";
-  if (item.kind === "prep") return `${after}played ${item.label}${item.repName ? ` · left ${item.repName}` : ""}`;
+  if (item.kind === "prep") return `${after}played ${item.move?.san || item.label}${item.repName ? ` · left ${item.repName}` : ""}`;
   const word = GRADE_WORD[item.grade] || "Mistake";
-  return `${after}played ${item.label} (${word}${item.loss ? `, −${item.loss}%` : ""})`;
+  return `${after}played ${item.move?.san || item.label} (${word}${item.loss ? `, −${item.loss}%` : ""})`;
 }
 
 export function wrongGradeDetail(san, grade) {

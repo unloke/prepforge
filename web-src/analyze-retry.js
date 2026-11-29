@@ -3,21 +3,22 @@
 // snapbacks, reveal arrows, follow-up PV playback, and red-vs-green recap
 // comparison arrows) — never hover-peek (`board.peek()`).
 import { localBoardAfterMove } from "./chess-local.js";
-import { positionKey } from "./board/move-motion.js";
+import { linePlaybackStepMs, positionKey, prefersReducedMotion } from "./board/move-motion.js";
 import { classBadgeSymbol } from "./move-grades.js";
 import { onTriedGrade, triedGrade, UNGRADED } from "./analyze-tried-grade.js";
 import {
   continuationSteps, describeRetryAnswer, describeRetryHint, GRADE_WORD,
-  legalMovesAt, prevMoveInfo, promptSub, RETRY_ERROR_GRADES, retryExercises,
+  legalMovesAt, mainlineWalkPlies, prevMoveInfo, promptSub, RETRY_ERROR_GRADES, retryExercises,
   retryPlan, retryStats, wrongGradeDetail,
 } from "./analyze-retry-plan.js";
 
 export {
   continuationSteps, describeRetryAnswer, describeRetryHint, GRADE_WORD,
-  RETRY_ERROR_GRADES, retryExercises, retryPlan, retryStats,
+  mainlineWalkPlies, RETRY_ERROR_GRADES, retryExercises, retryPlan, retryStats,
 };
 
-const FOUND_GRADES = new Set(["best", "great", "brilliant", "forced"]);
+const FOUND_GRADES = new Set(["best", "great", "brilliant", "forced", "good", "excellent"]);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const preIdFor = (ply) => (ply <= 1 ? "root" : `m${ply - 1}`);
 
 export function createAnalyzeRetry({
@@ -27,6 +28,7 @@ export function createAnalyzeRetry({
   selectHintSquare = () => {}, setHintArrow = () => {}, setComparisonArrows = () => {},
   getOrientation = () => null, setOrientation = () => {}, playCue = () => {},
   canTrainPrep = () => false, recordPrepMiss = null,
+  sleepWalk = sleep,
 }) {
   let replay = null;
   let actionSeq = 0;
@@ -95,9 +97,44 @@ export function createAnalyzeRetry({
     setBlind(true);
     onPaint();
     try {
-      const ok = await selectAnalysisNode(session.preId);
-      if (replay !== session || token < actionSeq) return;
-      if (ok === false) await showAnalysisPly(Math.max(0, session.item.ply - 1));
+      // Walk the mainline between where the board stands and this drill's
+      // pre-position move by move, so the travel plays out on the board instead
+      // of cutting. Anything off the mainline (a variation, another game) or a
+      // long leap falls back to one direct jump.
+      const targetPly = session.item.ply - 1;
+      const currentId = currentNodeId();
+      const onMainline = /^m\d+$/.test(currentId) || currentId === "root";
+      const currentPly = currentId === "root" ? 0 : onMainline ? Number(currentId.slice(1)) : -1;
+      const walk = onMainline ? mainlineWalkPlies(session.analysis, currentPly, targetPly) : null;
+      if (walk && !prefersReducedMotion()) {
+        const stepMs = linePlaybackStepMs(walk.length, { back: targetPly < currentPly });
+        // The board can show an off-mainline position here (the solved or
+        // revealed answer of the previous drill). Step it back onto the
+        // mainline first — a one-ply rewind that slides — so the whole walk
+        // animates instead of opening with a cut.
+        await showAnalysisPly(currentPly);
+        if (replay !== session || token < actionSeq) return;
+        if (session.analysis !== analysisState.analysis || currentNodeId() !== currentId) {
+          exit({ restore: false });
+          return;
+        }
+        for (const ply of walk) {
+          const expectedId = ply === 0 ? "root" : `m${ply}`;
+          await showAnalysisPly(ply);
+          if (replay !== session || token < actionSeq) return;
+          await sleepWalk(stepMs);
+          if (replay !== session || token < actionSeq) return;
+          // Manual navigation takes precedence over the automated walk.
+          if (session.analysis !== analysisState.analysis || currentNodeId() !== expectedId) {
+            exit({ restore: false });
+            return;
+          }
+        }
+      } else {
+        const ok = await selectAnalysisNode(session.preId);
+        if (replay !== session || token < actionSeq) return;
+        if (ok === false) await showAnalysisPly(targetPly);
+      }
     } catch {
       if (replay === session && token >= actionSeq) exit({ restore: false });
       return;

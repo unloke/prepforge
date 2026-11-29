@@ -2,7 +2,6 @@
 // token wiring, and the current-ply position state. DOM-free harness — a small
 // fake tree keeps this a fast unit test (the real browser flow is covered by
 // tests/e2e/eval_chart_smoke.mjs).
-import { readFileSync } from "node:fs";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -337,10 +336,7 @@ describe("coach note", () => {
 });
 
 describe("the panel's one filled action", () => {
-  it("keeps Analyze the accent; the report's handoff is a plain button", () => {
-    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-    const handoff = html.match(/<button[^>]*id="create-repertoire-from-game"/)[0];
-    expect(handoff).not.toMatch(/primary/);
+  it("keeps Analyze the accent", () => {
     expect(ALL_STYLES).not.toMatch(/#run-analysis \{[^}]*background:\s*transparent/);
   });
 });

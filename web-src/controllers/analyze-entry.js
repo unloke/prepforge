@@ -19,11 +19,11 @@ const { switchView, syncViewHeads } = shell;
 
 // The analysis session is lazy (it pulls chess.js, the coach and the engine), so
 // the shell hands its entry points in as wrappers that wait for it to load.
-let hideAnalysisHandoff, loadPgnIntoAnalyze, resetAnalysisVariations, revealAnalysisResults, runAnalysis,
+let loadPgnIntoAnalyze, resetAnalysisVariations, revealAnalysisResults, runAnalysis,
   showAnalysisPly;
 
 export function createAnalyzeEntry(session) {
-  ({ hideAnalysisHandoff, loadPgnIntoAnalyze, resetAnalysisVariations, revealAnalysisResults, runAnalysis,
+  ({ loadPgnIntoAnalyze, resetAnalysisVariations, revealAnalysisResults, runAnalysis,
     showAnalysisPly } = session);
   return {
     fetchMyLichessGame, importLatestGame, loadAnalysisHistory, refreshAnalysisHistoryIfOpen,
@@ -290,7 +290,6 @@ const analysisStudy = createAnalysisStudySaver({
 export async function recallAnalysis(gameId, listItem = null, { sourceSeq = invalidateAnalysisSource(), quiet = false, onMissing = null } = {}) {
   const seq = sourceSeq;
   analysisState.analysisSourcePgn = null;
-  hideAnalysisHandoff();
   const sidebar = document.getElementById("analyze-sidebar");
   sidebar?.setAttribute("aria-busy", "true");
   try {

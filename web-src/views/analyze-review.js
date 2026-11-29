@@ -1,7 +1,8 @@
+import { linePlaybackStepMs, prefersReducedMotion } from "../board/move-motion.js";
 import { html } from "../html.js";
 import { reviewState } from "./analyze-report.js";
 import { classBadgeSymbol } from "../move-grades.js";
-import { createAnalyzeRetry, GRADE_WORD, retryExercises, retryPlan } from "../analyze-retry.js";
+import { createAnalyzeRetry, GRADE_WORD, mainlineWalkPlies, retryExercises, retryPlan } from "../analyze-retry.js";
 import { retryPracticeControls } from "./analyze-retry-controls.js";
 
 export { retryExercises, retryPlan };
@@ -29,6 +30,7 @@ export function createReviewBar({
   previewPosition = () => {},
   gradeAttempt = () => {},
   retryHooks = {},
+  sleepWalk = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }) {
   let pgnDirty = false;
   let lastReport = null;
@@ -71,6 +73,35 @@ export function createReviewBar({
     return (Number(node.parent?.ply) || 0) + 1;
   }
 
+  // A jump between two mainline positions walks every move in between, so the
+  // travel plays out on the board instead of cutting. Only same-game mainline
+  // hops qualify; a variation or a long leap falls back to one direct jump.
+  // `navToken` invalidates a walk the user
+  // supersedes with newer input (anything that exits or re-enters review).
+  let navToken = 0;
+  async function playToPly(targetPly) {
+    const token = ++navToken;
+    const id = currentNodeId();
+    const fromPly = id === "root" ? 0 : /^m\d+$/.test(id) ? Number(id.slice(1)) : -1;
+    const analysis = analysisState.analysis;
+    const walk = mainlineWalkPlies(analysis, fromPly, targetPly);
+    if (!walk || prefersReducedMotion()) {
+      await showAnalysisPly(targetPly);
+      return;
+    }
+    const stepMs = linePlaybackStepMs(walk.length, { back: targetPly < fromPly });
+    let lastId = id;
+    for (const [index, ply] of walk.entries()) {
+      if (token !== navToken || analysisState.analysis !== analysis) return;
+      // The user navigating mid-walk (arrows, the move list) wins: stop the
+      // walk where they took over instead of dragging the board back.
+      if (currentNodeId() !== lastId) return;
+      await showAnalysisPly(ply);
+      lastId = ply === 0 ? "root" : `m${ply}`;
+      if (index < walk.length - 1) await sleepWalk(stepMs);
+    }
+  }
+
   const retry = createAnalyzeRetry({
     analysisState,
     getReport,
@@ -85,10 +116,12 @@ export function createReviewBar({
     setBlind,
     setBoardOverlay,
     onPaint: () => paintReviewBar(),
+    sleepWalk,
     ...retryHooks,
   });
 
   function endReview() {
+    navToken += 1;
     if (!retry.session) return;
     retry.exit({ restore: false });
   }
@@ -173,7 +206,7 @@ export function createReviewBar({
     return html`
       <button type="button" class="cr-control cr-step" data-review="prev" aria-label="Previous key move${state.prev ? `: ${describe(state.prev)}` : ""}"${state.prev ? "" : " disabled"}>${icon("prev")}</button>
       <button type="button" class="cr-control cr-preview g-${shown?.grade || "departure"}" data-review="next" aria-label="${nextLabel}" title="${nextLabel}${target ? " (Shift+→)" : ""}"${target ? "" : " disabled"}>
-        <span class="cr-notation">${shown?.label || "No key moves"}</span><span class="cr-grade" aria-hidden="true">${glyph(shown)}</span>${icon("next")}
+        <span class="cr-notation">${shown?.move?.san || shown?.label || "No key moves"}</span><span class="cr-grade" aria-hidden="true">${glyph(shown)}</span>${icon("next")}
       </button>
       <button type="button" class="cr-control cr-retry" data-review="retry" aria-label="${retryLabel}" title="${retryTitle}"${disabled}>${icon("retry")}<span>${retryWord}</span></button>`;
   }
@@ -236,6 +269,7 @@ export function createReviewBar({
 
   async function reviewAction(kind, idx = null) {
     if (kind === "prev" || kind === "next") return reviewStep(kind);
+    if (kind === "retry") navToken += 1;
     return retry.action(kind, idx);
   }
 
@@ -248,11 +282,12 @@ export function createReviewBar({
   function reviewStep(kind) {
     const session = retry.session;
     if (session) retry.exit({ repaint: false, restore: false });
+    navToken += 1; // a user-initiated step supersedes any walk still in flight
     const moments = getReport()?.moments || [];
     const state = reviewState(moments, reviewPly());
     const target = kind === "next" ? nextMoment(moments, state) : state[kind];
     if (target) {
-      void showAnalysisPly(target.ply).catch((err) => { console.error("[analyze-review]", err); });
+      void playToPly(target.ply).catch((err) => { console.error("[analyze-review]", err); });
     } else if (session) {
       paintReviewBar();
       restoreExitedPosition(session);
@@ -262,6 +297,7 @@ export function createReviewBar({
   function stepOrWrap() {
     const session = retry.session;
     if (session) retry.exit({ repaint: false, restore: false });
+    navToken += 1;
     const moments = getReport()?.moments || [];
     if (!moments.length) return false;
     const state = reviewState(moments, reviewPly());
@@ -273,7 +309,7 @@ export function createReviewBar({
       }
       return false;
     }
-    void showAnalysisPly(target.ply).catch((err) => { console.error("[analyze-review]", err); });
+    void playToPly(target.ply).catch((err) => { console.error("[analyze-review]", err); });
     return true;
   }
 

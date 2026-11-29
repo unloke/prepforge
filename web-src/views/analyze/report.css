@@ -173,15 +173,6 @@ button.rp-n.g-mistake { color: var(--warn-text); }
 .rp-prep-save:hover { background: var(--surface-3); }
 .rp-prep-save:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
-.analysis-handoff {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0;
-}
-.analysis-handoff[hidden] {
-  display: none;
-}
 
 /* F-03: saved-on-device notice + Retry save. F-04: batch import summary.
    A notice is a filled tint, not an outlined box. */

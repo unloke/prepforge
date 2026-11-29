@@ -68,8 +68,8 @@ export function createAnalyzeSession() {
       boardAfterMove, syncPgnFromTree, setStatusError, tryReviewMove: (uci, fen) => analyzeView?.tryReviewMove(uci, fen) ?? false,
     }));
   return {
-    analysisTreeNav, discardAnalyzeCheckpoint, hideAnalysisHandoff, loadPgnIntoAnalyze, onAnalysisBoardMove,
-    onCreateRepertoireFromGameClick, playHumanPick, saveAnalysisLineToRepertoire,
+    analysisTreeNav, discardAnalyzeCheckpoint, loadPgnIntoAnalyze, onAnalysisBoardMove,
+    playHumanPick, saveAnalysisLineToRepertoire,
     positionCoach, gradeReviewPosition: (fen, ctx) => positionCoach.update(fen, ctx),
     rebuildAnalysisVariations, resetAnalysisVariations, retryAnalyzeSave, revealAnalysisResults, runAnalysis,
     selectAnalysisNode, selectAnalysisNodePath, selectedNodePath, showAnalysisPly,
@@ -871,7 +871,6 @@ async function runAnalysis(options = {}) {
   // list instead of hiding it behind the "Play on the board" placeholder. Only a source
   // that won't parse here (e.g. a multi-game paste) falls back to hiding the old list.
   analysisState.analysisSourcePgn = null;
-  hideAnalysisHandoff();
   // A picker switch names a game inside a paste that is not one game: the selected
   // game's text arrives with `prepare`, and loading the paste first would only show
   // the other games' moves for the duration of the run.
@@ -1248,7 +1247,6 @@ async function runAnalysis(options = {}) {
     if (error && error.cancelled) {
       if (current) {
         analysisState.analysisSourcePgn = null;
-        hideAnalysisHandoff();
         // The coach must not go on reading a game that was stopped.
         setCoachProse("The analysis stopped.", "warn", "error");
       }
@@ -1425,26 +1423,6 @@ async function retryAnalyzeSave() {
   }
 }
 
-function hideAnalysisHandoff() {
-  const handoff = document.getElementById("analysis-handoff");
-  if (handoff) handoff.hidden = true;
-  const btn = document.getElementById("create-repertoire-from-game");
-  if (btn) btn.disabled = false;
-}
-
-// A move of the game — reviewed or only parsed — is a line that can be saved.
-function analysisHasMoves() {
-  if ((analysisState.analysis?.moves || []).length) return true;
-  const root = analysisState.analysisTree?.root || analysisState.analysisTree?.byId?.get("root");
-  return Boolean(root?.children?.length);
-}
-
-function updateAnalysisHandoff() {
-  const handoff = document.getElementById("analysis-handoff");
-  if (!handoff) return;
-  handoff.hidden = !(appState.signedIn && analysisHasMoves());
-}
-
 // The line at the position being looked at (or the mainline to `targetPly`)
 // written into a repertoire the reader picks — existing or new.
 async function saveAnalysisLineToRepertoire({ targetPly = null, preferredRepId = null } = {}) {
@@ -1467,26 +1445,12 @@ async function saveAnalysisLineToRepertoire({ targetPly = null, preferredRepId =
   });
 }
 
-async function onCreateRepertoireFromGameClick(options = {}) {
-  if (!appState.signedIn) return;
-  const btn = document.getElementById("create-repertoire-from-game");
-  if (btn) btn.disabled = true;
-  try {
-    await saveAnalysisLineToRepertoire(options);
-  } catch (error) {
-    setStatusError(error.message || "Could not add the line. Try again.");
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
-
 function hideAnalysisResults() {
   const panel = document.getElementById("analysis-results");
   if (!panel) return;
   panel.classList.remove("is-visible");
   panel.hidden = true;
   analysisState.analysisSourcePgn = null;
-  hideAnalysisHandoff();
   syncAnalysisEvalCard();
 }
 
@@ -1494,7 +1458,6 @@ function revealAnalysisResults() {
   const panel = document.getElementById("analysis-results");
   if (!panel) return;
   panel.hidden = false;
-  updateAnalysisHandoff();
   syncAnalysisEvalCard();
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
@@ -1627,7 +1590,6 @@ async function loadPgnIntoAnalyze(pgnText, { goToEnd = true, quiet = false, onIn
     renderAnalysisTreeEmptyState();
     view.renderEvalChart([]);
     view.renderReport([]);
-    hideAnalysisHandoff();
     await showAnalysisPly(0);
     return true;
   }

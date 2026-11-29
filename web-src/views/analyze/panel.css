@@ -605,7 +605,7 @@
 #analysis-find-great { align-self: start; margin-top: 10px; }
 
 /* Nothing to report yet (no game analysed): the fold is not offered. */
-.an-panes > .report-pane:has(#analysis-summary:empty):has(#analysis-handoff[hidden]) {
+.an-panes > .report-pane:has(#analysis-summary:empty) {
   display: none;
 }
 /* The engine pane: the live lines when the engine is on, the saved run's best
@@ -987,7 +987,6 @@
 /* Blind retry hides every answer-bearing surface while preserving the layout,
    so the board and coach card do not jump as asynchronous reads repaint. */
 #view-analyze[data-review-blind] :is(
-  #analysis-annotations,
   #analysis-engine-pane,
   #analysis-results,
   #analysis-report,
@@ -1213,9 +1212,6 @@
 
 #view-analyze[data-review-replay]:not([data-retry-badge]) .square-badge {
   display: none;
-}
-#view-analyze[data-review-blind][data-retry-arrow] #analysis-annotations {
-  visibility: visible;
 }
 @media (min-width: 861px) {
   #view-analyze[data-review-blind] #analysis-eval-card.eval-card {

@@ -219,7 +219,6 @@
   /* A phase head is read on a phone: 12px, not the 11px chrome size (the seven
      grade heads keep 11px, where "Brilliant" and "Blunder" still fit). */
   .rp-phase.rp-col { font-size: 12px; }
-  .analysis-handoff .btn { width: 100%; min-height: 48px; border-radius: 12px; font-size: 16px; }
   .analysis-retry-save:not([hidden]),
   .analysis-import-picker:not([hidden]) { margin: 6px var(--phone-gutter); padding: 8px 12px; border: 0; border-radius: 12px; background: var(--panel); }
 
@@ -700,7 +699,6 @@
   .rp-phase { min-height: 32px; }
   #view-analyze .rp-key-btn { height: 28px; padding: 0 8px; }
   #view-analyze #analysis-find-great:not([hidden]),
-  .analysis-handoff .btn { min-height: 36px; border-radius: var(--radius); font-size: 14px; }
 
   /* The thumb bar's pill keeps the bar's 32px (phone.css). */
   #view-analyze .board-bar { anchor-name: --analyze-controls; }

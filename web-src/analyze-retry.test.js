@@ -117,6 +117,8 @@ function harness(moments, { selfSide = "white", positionEvals = {}, canTrainPrep
     activeElement: null,
   };
   let orientation = "white";
+  const shownPlyLog = [];
+  const sleepWalk = vi.fn(() => Promise.resolve());
   const renderBoard = vi.fn();
   const selectHintSquare = vi.fn();
   const setHintArrow = vi.fn();
@@ -135,7 +137,9 @@ function harness(moments, { selfSide = "white", positionEvals = {}, canTrainPrep
     getReport: () => ({ moments, selfSide }),
     previewPosition,
     gradeAttempt: vi.fn(),
+    sleepWalk,
     showAnalysisPly: async (ply) => {
+      shownPlyLog.push(ply);
       appState.analysisCurrentNodeId = ply ? `m${ply}` : "root";
       appState.analysisPly = ply;
     },
@@ -158,14 +162,16 @@ function harness(moments, { selfSide = "white", positionEvals = {}, canTrainPrep
   });
   const click = async (kind, index = null) => {
     listeners[0]({ target: { closest: () => ({ dataset: { review: kind, ...(index != null ? { index: String(index) } : {}) }, disabled: false, getAttribute: () => null }) } });
-    await Promise.resolve();
-    await Promise.resolve();
+    // The walk into a drill position is a chain of awaited steps; drain enough
+    // microtask rounds for the longest one (a full walk plus the entry work).
+    for (let i = 0; i < 24; i += 1) await Promise.resolve();
   };
-  return { bar, view, appState, review, click, renderBoard, selectHintSquare, setHintArrow, setComparisonArrows, setOrientation, playCue, previewPosition };
+  return { bar, view, appState, review, click, renderBoard, selectHintSquare, setHintArrow, setComparisonArrows, setOrientation, playCue, previewPosition, shownPlyLog, sleepWalk };
 }
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   delete globalThis.document;
 });
 
@@ -235,8 +241,8 @@ describe("standalone Analyze Retry engine", () => {
     h.review.paint();
     await h.click("retry");
 
-    expect(h.bar.innerHTML).toContain("2.Nf3 · Blunder");
-    expect(h.bar.innerHTML).toContain("After 1…e5 · played 2.Nf3 (Blunder, −22%)");
+    expect(h.bar.innerHTML).toContain("Nf3 · Blunder");
+    expect(h.bar.innerHTML).toContain("After 1…e5 · played Nf3 (Blunder, −22%)");
     expect(h.bar.innerHTML).not.toContain("d4");
 
     await h.click("hint");
@@ -353,4 +359,27 @@ describe("standalone Analyze Retry engine", () => {
     const castleFen = "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4";
     expect(describeRetryHint(castleFen, "e1g1")).toBe("Hint · Get your king to safety");
   });
+
+  it("plays the moves into a drill within the same time budget as Train", async () => {
+    const h = harness([engineMoment(7, "mistake", "b5c6")], { selfSide: null });
+    h.review.paint();
+    await h.click("retry");
+    // The drill for ply 7 starts at ply 6; the walk visits every intermediate
+    // mainline ply (the leading 0 steps the board back onto the mainline root)
+    // rather than cutting straight to the pre-position.
+    expect(h.shownPlyLog).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(h.appState.analysisCurrentNodeId).toBe("m6");
+    expect(h.sleepWalk.mock.calls).toEqual(Array.from({ length: 6 }, () => [880 / 6]));
+  });
+
+  it("opens the drill directly under reduced motion", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const h = harness([engineMoment(7, "mistake", "b5c6")], { selfSide: null });
+    h.review.paint();
+    await h.click("retry");
+    expect(h.shownPlyLog).toEqual([]);
+    expect(h.sleepWalk).not.toHaveBeenCalled();
+    expect(h.appState.analysisCurrentNodeId).toBe("m6");
+  });
+
 });

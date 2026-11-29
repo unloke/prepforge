@@ -26,7 +26,8 @@ function scopeChipHtml(session) {
     return html`<span class="train-scope-chip">${item.repName || "Repertoire"}</span>`;
   }
   const word = GRADE_WORD[item.grade] || "Mistake";
-  return html`<span class="train-scope-chip cr-grade-chip g-${item.grade || "mistake"}">${item.label ? `${item.label} · ${word}` : word}</span>`;
+  const san = item.move?.san || item.label || "";
+  return html`<span class="train-scope-chip cr-grade-chip g-${item.grade || "mistake"}">${san ? `${san} · ${word}` : word}</span>`;
 }
 
 function prepActionHtml(session) {
@@ -69,7 +70,7 @@ function recapRowsHtml(session) {
     return html`
       <button type="button" class="cr-recap-row${selected}" data-review="inspect" data-index="${idx}" aria-pressed="${session.inspectIndex === idx ? "true" : "false"}" title="${OUTCOME_LABEL[outcome]} · inspect on board">
         <span class="cr-recap-mark" data-outcome="${outcome}" aria-hidden="true">${OUTCOME_GLYPH[outcome]}</span>
-        <span class="cr-recap-moves"><span class="cr-recap-played">${item.label}</span><span class="cr-recap-arrow" aria-hidden="true">→</span><b class="cr-recap-best">${bestSan}</b></span>
+        <span class="cr-recap-moves"><span class="cr-recap-played">${item.move?.san || item.label}</span><span class="cr-recap-arrow" aria-hidden="true">→</span><b class="cr-recap-best">${bestSan}</b></span>
         <span class="cr-recap-meta">${meta}</span>
       </button>`;
   });

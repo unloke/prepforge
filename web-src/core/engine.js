@@ -220,6 +220,11 @@ export function applyServerEngineGating() {
 // is showing the analysed position; clear it everywhere else.
 export function setEngineBestArrow(uciOrList) {
   const active = activeBoardController();
+  // A blind Retry drills the position: the engine's best move IS the answer,
+  // so the live engine arrow stays off the analysis board for the session.
+  // The drill's own hint arrow is written through setEngineArrow directly.
+  const reviewBlind = typeof document !== "undefined" &&
+    document.getElementById("view-analyze")?.hasAttribute("data-review-replay");
   let list = Array.isArray(uciOrList) ? uciOrList : null;
   if (!list && uciOrList && typeof uciOrList === "object" && Array.isArray(uciOrList.pvs)) {
     list = scaleMultiPvArrows(uciOrList.pvs, uciOrList.side || "w");
@@ -228,6 +233,9 @@ export function setEngineBestArrow(uciOrList) {
   const hasAny = list ? list.length > 0 : Boolean(single);
   Object.values(boards).forEach((b) => {
     if (!b || (!b.setEngineArrow && !b.setEngineArrows)) return;
+    // Leave the analysis board's arrow channel to the drill entirely: even the
+    // clear would wipe its hint arrow mid-session.
+    if (reviewBlind && b === boards.analysis) return;
     if (b === active && pref("bestArrow") && hasAny) {
       if (list && b.setEngineArrows) b.setEngineArrows(list);
       else if (b.setEngineArrow) b.setEngineArrow(list ? list[0].uci : single);

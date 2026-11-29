@@ -63,7 +63,7 @@ function makeTree() {
   return { byId, root };
 }
 
-function setup(moments = [firstEngine(), secondEngine()], { selfSide = "white", selectPane = null } = {}) {
+function setup(moments = [firstEngine(), secondEngine()], { selfSide = "white", selectPane = null, moves } = {}) {
   let markup = "";
   const listeners = [];
   const bar = {
@@ -86,8 +86,9 @@ function setup(moments = [firstEngine(), secondEngine()], { selfSide = "white", 
     getAttribute: (name) => runAttrs[name] ?? null,
   };
   globalThis.document = { getElementById: (id) => (id === "coach-review" ? bar : id === "view-analyze" ? view : id === "run-analysis" ? runButton : null), activeElement: null };
-  const appState = { analysisTree: makeTree(), analysisCurrentNodeId: "root", analysisPly: 0, analysis: { id: "game" } };
+  const appState = { analysisTree: makeTree(), analysisCurrentNodeId: "root", analysisPly: 0, analysis: { id: "game", moves } };
   const calls = { show: [], select: [] };
+  const sleepWalk = vi.fn(() => Promise.resolve());
   const previewPosition = vi.fn();
   const renderBoard = vi.fn();
   const setHintArrow = vi.fn();
@@ -98,6 +99,7 @@ function setup(moments = [firstEngine(), secondEngine()], { selfSide = "white", 
     getReport: () => ({ moments, selfSide }),
     previewPosition,
     gradeAttempt,
+    sleepWalk,
     selectPane,
     retryHooks: { renderBoard, setHintArrow, setComparisonArrows },
     showAnalysisPly: async (ply) => {
@@ -119,13 +121,14 @@ function setup(moments = [firstEngine(), secondEngine()], { selfSide = "white", 
   };
   const click = async (kind, index = null) => {
     listeners[0]({ target: { closest: () => ({ dataset: { review: kind, ...(index != null ? { index: String(index) } : {}) }, disabled: false, getAttribute: () => null }) } });
-    await Promise.resolve();
-    await Promise.resolve();
+    // The walk into a drill position is a chain of awaited steps; drain enough
+    // microtask rounds for the longest one (a full walk plus the entry work).
+    for (let i = 0; i < 24; i += 1) await Promise.resolve();
   };
-  return { bar, view, appState, calls, review, at, click, listeners, runButton, runLabel, previewPosition, renderBoard, setHintArrow, setComparisonArrows, gradeAttempt };
+  return { bar, view, appState, calls, sleepWalk, review, at, click, listeners, runButton, runLabel, previewPosition, renderBoard, setHintArrow, setComparisonArrows, gradeAttempt };
 }
 
-const tick = async () => { await Promise.resolve(); await Promise.resolve(); };
+const tick = async () => { for (let i = 0; i < 24; i += 1) await Promise.resolve(); };
 afterEach(() => {
   vi.useRealTimers();
   delete globalThis.document;
@@ -148,6 +151,20 @@ describe("retry exercise selection", () => {
 });
 
 describe("ordinary key navigation", () => {
+  it("plays key moves forward and rewinds them at Train's two speeds", async () => {
+    const h = setup([firstEngine(), secondEngine()], { moves: GAME });
+    h.at("m3", 3);
+    await h.click("next");
+    expect(h.calls.show).toEqual([4, 5, 6, 7]);
+    expect(h.sleepWalk.mock.calls).toEqual([[220], [220], [220]]);
+
+    h.sleepWalk.mockClear();
+    h.at("m7", 7);
+    await h.click("prev");
+    expect(h.calls.show.slice(4)).toEqual([6, 5, 4, 3]);
+    expect(h.sleepWalk.mock.calls).toEqual([[90], [90], [90]]);
+  });
+
   it("clicking or Shift-stepping to a retryable key is normal navigation, never concealment", async () => {
     const h = setup();
     h.at("root", 0);
@@ -155,7 +172,7 @@ describe("ordinary key navigation", () => {
     expect(h.calls.show).toEqual([3]);
     expect(h.view.dataset.reviewBlind).toBeUndefined();
     expect(h.bar.innerHTML).not.toContain("Show analysis");
-    expect(h.bar.innerHTML).toContain("2.Nf3");
+    expect(h.bar.innerHTML).toContain(">Nf3<");
   });
 
   it("keeps a single key reachable before and after it, but disables the dead control on it", async () => {
@@ -166,7 +183,7 @@ describe("ordinary key navigation", () => {
     expect(h.calls.show).toEqual([3]);
     h.review.paint();
     expect(h.bar.innerHTML).toContain("Only key move");
-    expect(h.bar.innerHTML).toContain("2.Nf3");
+    expect(h.bar.innerHTML).toContain(">Nf3<");
     expect(h.bar.innerHTML).toMatch(/class="cr-control cr-preview[^>]*disabled/);
     expect(h.review.stepOrWrap()).toBe(false);
     expect(h.runLabel.textContent).toBe("Only key");
@@ -282,13 +299,25 @@ describe("ahead-only retry sessions", () => {
     expect(h.renderBoard).toHaveBeenLastCalledWith(expect.objectContaining({ lastMove: "a2a3", badge: expect.objectContaining({ classification: "great" }) }));
   });
 
-  it("ordinary good is not equivalent, and an ungraded read ends without hanging", async () => {
+  it("ordinary good is accepted as equivalent, and an ungraded read ends without hanging", async () => {
     const h = setup([firstEngine()], { selfSide: null });
     h.at("root", 0);
     await h.click("retry");
     const preFen = GAME[2].fen_before;
     h.review.tryReviewMove("g2g3", preFen);
     noteTriedGrade(preFen, "g2g3", "good");
+    await tick();
+    expect(h.bar.innerHTML).toContain("As good as d4");
+    expect(h.bar.innerHTML).toContain('data-state="correct"');
+  });
+
+  it("an inaccuracy is still rejected, and an ungraded read ends without hanging", async () => {
+    const h = setup([firstEngine()], { selfSide: null });
+    h.at("root", 0);
+    await h.click("retry");
+    const preFen = GAME[2].fen_before;
+    h.review.tryReviewMove("c2c3", preFen);
+    noteTriedGrade(preFen, "c2c3", "inaccuracy");
     await tick();
     expect(h.bar.innerHTML).toContain("What else would you try?");
     h.review.tryReviewMove("b2b3", preFen);
@@ -358,7 +387,7 @@ describe("session progression and cancellation", () => {
     expect(h.bar.innerHTML).toContain('data-state="correct"');
     expect(h.bar.innerHTML).toContain('aria-valuenow="1"');
     expect(h.bar.innerHTML).not.toContain('aria-label="White to move"');
-    expect(h.bar.innerHTML).not.toContain("2.Nf3 · 1 / 2");
+    expect(h.bar.innerHTML).not.toContain("Nf3 · 1 / 2");
     await vi.advanceTimersByTimeAsync(700);
     await tick();
     expect(h.calls.select).toEqual(["m2", "m6"]);
@@ -460,7 +489,7 @@ describe("session progression and cancellation", () => {
     await tick();
     expect(h.view.dataset.reviewBlind).toBeUndefined();
     expect(h.bar.innerHTML).toContain("data-review=\"retry\"");
-    expect(h.bar.innerHTML).toContain("2.Nf3");
+    expect(h.bar.innerHTML).toContain(">Nf3<");
     expect(h.calls.select).toEqual(["m2", "m2"]);
   });
 

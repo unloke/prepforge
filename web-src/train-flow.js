@@ -1,4 +1,4 @@
-import { prefersReducedMotion } from "./board/move-motion.js";
+import { linePlaybackStepMs, prefersReducedMotion } from "./board/move-motion.js";
 
 // Keep the shared opening context when moving between sibling lines. Every
 // run-in position comes from the start bundle, so replay needs no API calls.
@@ -28,12 +28,6 @@ export function planTrainRunIn(prompt, currentFen, previousPath = []) {
   };
 }
 
-const RUN_IN_STEP_MS = 220;
-const RUN_IN_BUDGET_MS = 880;
-const REWIND_STEP_MS = 90;
-const REWIND_BUDGET_MS = 360;
-const stepMs = (count, step, budget) => (count ? Math.min(step, budget / count) : step);
-
 // Play a planned line transition. Rewinds are quiet and quicker than the
 // teaching replay; long lines compress their cadence so the whole transition
 // stays inside one budget instead of growing move by move.
@@ -51,8 +45,8 @@ export async function playTrainRunIn(board, plan, { active, sleep }) {
     return { stopped: false, cueUci };
   }
   const rewind = plan.rewind || [];
-  const rewindMs = stepMs(rewind.length, REWIND_STEP_MS, REWIND_BUDGET_MS);
-  const moveMs = stepMs(plan.moves.length, RUN_IN_STEP_MS, RUN_IN_BUDGET_MS);
+  const rewindMs = linePlaybackStepMs(rewind.length, { back: true });
+  const moveMs = linePlaybackStepMs(plan.moves.length);
   if (!rewind.length) board.setPosition({ fen: plan.startFen, legalMoves: [], lastMove: null });
   for (const mv of rewind) {
     if (!active()) return { stopped: true, cueUci };

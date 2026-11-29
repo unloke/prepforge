@@ -37,7 +37,7 @@ describe("Analyze's desktop panel", () => {
     // score sheet keeps its place.
     expect(css).toMatch(/\.an-panes > \.report-pane\[open\] \{[^}]*max-height: min\(45vh, 420px\);[^}]*overflow: auto;/);
     // Every part of the report lives inside the fold, not in a pane of its own.
-    for (const id of ["analysis-summary", "analysis-handoff"]) expect(panes).toContain(`id="${id}"`);
+    for (const id of ["analysis-summary"]) expect(panes).toContain(`id="${id}"`);
   });
 
   it("keeps the game's sources as the panel's last two folds", () => {

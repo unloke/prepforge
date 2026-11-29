@@ -15,6 +15,12 @@ export function prefersReducedMotion() {
   return Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 }
 
+// Keep short lines readable and long transitions within one playback budget.
+export function linePlaybackStepMs(count, { back = false } = {}) {
+  const [step, budget] = back ? [90, 360] : [220, 880];
+  return Math.min(step, budget / Math.max(1, count));
+}
+
 // The position a FEN names, without its clocks. The board's own moves are
 // computed locally (chess.js) and the confirmed position comes from the server
 // (python-chess), which disagree on the halfmove and en-passant fields; the same

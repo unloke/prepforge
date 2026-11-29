@@ -882,10 +882,8 @@ const viaAnalyzeSession = analyzeLazy.via;
 const analysisTreeNav = viaAnalyzeSession("analysisTreeNav");
 const reviewNav = viaAnalyzeSession("reviewNav");
 const discardAnalyzeCheckpoint = viaAnalyzeSession("discardAnalyzeCheckpoint");
-const hideAnalysisHandoff = viaAnalyzeSession("hideAnalysisHandoff");
 const loadPgnIntoAnalyze = viaAnalyzeSession("loadPgnIntoAnalyze");
 const onAnalysisBoardMove = viaAnalyzeSession("onAnalysisBoardMove");
-const onCreateRepertoireFromGameClick = viaAnalyzeSession("onCreateRepertoireFromGameClick");
 const playHumanPick = viaAnalyzeSession("playHumanPick");
 const resetAnalysisVariations = viaAnalyzeSession("resetAnalysisVariations");
 const retryAnalyzeSave = viaAnalyzeSession("retryAnalyzeSave");
@@ -1181,12 +1179,6 @@ function bindEvents() {
   // F-03: retry just the save from the on-device checkpoint (no re-analysis).
   document.getElementById("analysis-retry-save-btn")?.addEventListener("click", () => void retryAnalyzeSave());
   document.getElementById("analysis-retry-save-discard")?.addEventListener("click", discardAnalyzeCheckpoint);
-  const createRepFromGame = document.getElementById("create-repertoire-from-game");
-  if (createRepFromGame) {
-    createRepFromGame.addEventListener("click", () => {
-      onCreateRepertoireFromGameClick().catch(() => {});
-    });
-  }
   const fetchMyGameBtn = document.getElementById("fetch-my-game");
   if (fetchMyGameBtn) {
     // Keep the click: with no linked account it is what starts the connect flow.
@@ -1457,7 +1449,7 @@ async function init() {
   });
   accountEntry.initAccountController();
   analyzeEntry = createAnalyzeEntry({
-    hideAnalysisHandoff, loadPgnIntoAnalyze, resetAnalysisVariations, revealAnalysisResults, runAnalysis, showAnalysisPly,
+    loadPgnIntoAnalyze, resetAnalysisVariations, revealAnalysisResults, runAnalysis, showAnalysisPly,
   });
 
   accountEntry.bindAnalyzeEntry(analyzeEntry);
