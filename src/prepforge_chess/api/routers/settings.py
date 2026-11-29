@@ -80,12 +80,12 @@ def update_settings(
     repo: SettingsStore = Depends(get_repository),
 ) -> dict[str, Any]:
     """Persist this owner's analysis preferences and return the refreshed payload."""
-    if body.stockfish_depth is not None:
-        repo.set_user_setting(
-            owner, STOCKFISH_DEPTH_KEY, clamp_stockfish_depth(body.stockfish_depth)
-        )
-    if body.maia_rating == "auto":
-        repo.set_user_setting(owner, MAIA_RATING_KEY, None)
-    elif body.maia_rating is not None:
-        repo.set_user_setting(owner, MAIA_RATING_KEY, clamp_maia_rating(body.maia_rating))
+    with repo.engine.begin() as conn:
+        if body.stockfish_depth is not None:
+            repo.write_user_setting(
+                conn, owner, STOCKFISH_DEPTH_KEY, clamp_stockfish_depth(body.stockfish_depth)
+            )
+        if body.maia_rating is not None:
+            rating = None if body.maia_rating == "auto" else clamp_maia_rating(body.maia_rating)
+            repo.write_user_setting(conn, owner, MAIA_RATING_KEY, rating)
     return _settings_payload(repo, owner)

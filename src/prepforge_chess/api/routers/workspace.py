@@ -106,18 +106,24 @@ def dashboard(
     # Today and the recap describe what the Smart queue can schedule now: the
     # Library's buckets (effective-enabled own moves, weak before due before
     # mastered) over active repertoires.
-    counts = repo.due_windows_by_repertoire(owner, now=now, until=now + timedelta(hours=24))
+    counts = repo.due_windows_by_repertoire(
+        owner, repertoire_ids=active_ids, now=now, until=now + timedelta(hours=24),
+    )
+
     def total(bucket: str) -> int:
-        return sum(counts.get(rid, {}).get(bucket, 0) for rid in active_ids)
+        return sum(row[bucket] for row in counts.values())
     due_reviews = total("due")
     due_soon = total("due_until") - due_reviews
     mastered_now = total("mastered")
     weak_now = total("weak")
-    replaced = repo.get_user_setting(owner, PLAYED_SESSIONS_KEY)
+    settings = repo.get_user_settings(
+        owner, (PLAYED_SESSIONS_KEY, REVIEW_ARCHIVE_KEY, streak.STREAK_KEY, _RECAP_SNAPSHOT_KEY)
+    )
+    replaced = settings.get(PLAYED_SESSIONS_KEY)
     if isinstance(replaced, int) and replaced > 0:
         sessions += replaced
     # Reviews of moves deleted since then still count toward the week.
-    archived = repo.get_user_setting(owner, REVIEW_ARCHIVE_KEY)
+    archived = settings.get(REVIEW_ARCHIVE_KEY)
     if isinstance(archived, list):
         reviews_7d += len(prune_review_archive(archived, week_ago_iso))
     local_day = streak.resolve_day(local_date)
@@ -128,11 +134,11 @@ def dashboard(
         "due_reviews": due_reviews,
         "due_soon": due_soon,
         "streak": streak.as_view(
-            repo.get_user_setting(owner, streak.STREAK_KEY),
+            settings.get(streak.STREAK_KEY),
             local_day,
         ),
         "recap": _weekly_recap(
-            repo, owner, local_day,
+            repo, owner, local_day, settings.get(_RECAP_SNAPSHOT_KEY),
             reviews_7d=reviews_7d, mastered_now=mastered_now, weak_now=weak_now,
         ),
     }
@@ -148,6 +154,7 @@ def _weekly_recap(
     repo: SettingsStore,
     owner: str,
     local_day,
+    snap: Any,
     *,
     reviews_7d: int,
     mastered_now: int,
@@ -160,7 +167,6 @@ def _weekly_recap(
     # mutator returns the value unchanged). The atomic mutation is reserved for
     # the actual roll — first visit of a new week — where it still can't clobber
     # a streak advance racing on the same settings blob (lost update).
-    snap = repo.get_user_setting(owner, _RECAP_SNAPSHOT_KEY)
     if not (isinstance(snap, dict) and snap.get("week_start") == week_start):
 
         def _roll(current: Any) -> dict[str, Any]:

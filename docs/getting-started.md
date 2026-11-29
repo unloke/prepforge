@@ -48,7 +48,7 @@ Lichess Explorer 資料不足時由 Maia 接手，後續不再逐步查詢資料
 手機與桌面都可用 Drill／Practice 分頁切換。對手思考時可拖曳自己的棋子預走（premove），
 對手落子後會重新檢查合法性；不合法的預走會取消。點空格可取消預走並清除自畫箭頭與圈選。
 兵到達底線時，選擇后、車、象或馬完成升變；按 Escape 或點選單外可取消。
-History 記錄此帳號在目前瀏覽器完成的 Due queue／Blitz 訓練；
+History 記錄此帳號在目前瀏覽器完成的訓練；
 這份歷史紀錄不跨裝置同步，清除網站儲存空間會一併刪除。
 
 ![訓練首頁](assets/train-desktop.png)
@@ -60,6 +60,7 @@ History 記錄此帳號在目前瀏覽器完成的 Due queue／Blitz 訓練；
 在 Settings 連結 Lichess 帳號，再到 Games 新增自己的對局來源。
 選擇樣本數後按 Check，開啟一局查看 Preparation detail，用棋盤時間軸切換步數。
 選 Hotspots 可查看跨局重複出現的準備漏洞，再點開其中一局。
+若顯示 No repertoire，在棋盤時間軸選到要準備的局面，再按 Create repertoire。確認名稱和執子方後，會帶入選定局面之前的走法，並在棋譜中開啟該局面。
 
 | 結果 | 下一步 |
 | --- | --- |

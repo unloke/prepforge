@@ -530,8 +530,7 @@ def compare_recent_games(
     fetched = fetch_recent_pgns(username, count, timeout=timeout)
     core = chess_core or ChessCore()
     # Owner-scoped: only compare against this user's own repertoires, never everyone's.
-    all_repertoires = repository.list_repertoires(owner_user_id=owner_user_id)
-    matcher = RepertoireMatcher(rep for rep in all_repertoires if getattr(rep, "is_active", True))
+    matcher = RepertoireMatcher(repository.list_repertoires(owner_user_id=owner_user_id, active_only=True))
 
     summaries: List[GameMatchSummary] = []
     for entry in fetched:
@@ -602,9 +601,8 @@ def compare_many_identities(
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = [pool.submit(_one, name) for name in names]
         # The repertoire load runs while the fetches are in flight, not before.
-        all_repertoires = repository.list_repertoires(owner_user_id=owner_user_id)
         matcher = RepertoireMatcher(
-            rep for rep in all_repertoires if getattr(rep, "is_active", True)
+            repository.list_repertoires(owner_user_id=owner_user_id, active_only=True)
         )
         for future in futures:
             username, fetched, error = future.result()

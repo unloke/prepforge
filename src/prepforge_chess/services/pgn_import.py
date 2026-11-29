@@ -154,14 +154,19 @@ class PgnImportService:
                 continue
 
             try:
-                self.repository.save_game(game, owner_user_id=owner_user_id)
+                saved_id = self.repository.save_imported_game(
+                    game, owner_user_id, signature, options.skip_duplicate_lichess_games
+                )
             except Exception as exc:
                 label = game.lichess_id or game.id
                 result.errors.append("{0}: {1}".format(label, exc))
                 continue
 
-            signature_to_id[signature] = game.id
-            result.imported_game_ids.append(game.id)
+            if saved_id == game.id:
+                signature_to_id[signature] = saved_id
+                result.imported_game_ids.append(saved_id)
+            else:
+                result.skipped_game_ids.append(saved_id)
 
         return result
 

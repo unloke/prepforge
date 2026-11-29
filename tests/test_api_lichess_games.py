@@ -202,6 +202,15 @@ def test_compare_matches_against_owner_repertoire(client, monkeypatch):
     assert g["matched_plies"] >= 1
     assert g["repertoire_name"] == "King's Pawn"
 
+    disabled = client.post(
+        "/api/repertoires/set-active",
+        json={"repertoire_id": created["repertoire_id"], "active": False},
+        headers=csrf_headers(client),
+    )
+    assert disabled.status_code == 200
+    g = client.get("/api/lichess/compare").json()["games"][0]
+    assert g["departure_reason"] == "no_repertoire_for_color"
+
 
 def test_compare_reports_transposition_without_erasing_departure(client, monkeypatch):
     _register(client, "reentry@example.com")
@@ -1361,7 +1370,8 @@ def test_compare_many_identities_returns_newest_n_across_accounts(monkeypatch):
     monkeypatch.setattr(fetch_mod, "fetch_recent_pgns", _fake)
 
     class _Repo:
-        def list_repertoires(self, owner_user_id=None):
+        def list_repertoires(self, owner_user_id=None, *, active_only):
+            assert active_only
             return []
 
     pairs = fetch_mod.compare_many_identities(_Repo(), ["alpha", "beta"], 10)

@@ -16,11 +16,11 @@ import { readSourceStore, writeSourceStore } from "./shared/source-store.js";
 // helpers they share, once.
 
 let requireSignIn, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
-  orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, openSettingsSection, lichessAccounts;
+  orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, openSettingsSection, lichessAccounts, promptImportRepertoire;
 
 export function createGamesController(deps) {
   ({ requireSignIn, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
-    orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, openSettingsSection, lichessAccounts } = deps);
+    orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, openSettingsSection, lichessAccounts, promptImportRepertoire } = deps);
 
 async function runLichessCompare() {
   // Games are checked against your repertoires (owner-scoped /api/lichess/compare).
@@ -345,6 +345,17 @@ async function ensureReplayView() {
       onAnalyze: (game, focus) => {
         rememberHandoff(gameHandoff(game, focus, "review-in-analyze"));
         return replayToAnalyze(game);
+      },
+      onCreatePrep: (game, ply) => {
+        const history = game.move_san_history;
+        if (!Number.isInteger(ply) || ply < 1 || ply > history.length) return;
+        const moves = history.slice(0, ply).map((san, i) => i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san).join(" ");
+        return promptImportRepertoire(`${moves} *`, {
+          defaultName: `${game.white || "White"} vs ${game.black || "Black"}`.slice(0, 80),
+          defaultColor: game.user_color,
+          switchToBuild: true,
+          fromGame: true,
+        });
       },
       onRetry: () => void runLichessCompare(),
     });

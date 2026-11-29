@@ -126,6 +126,7 @@ export function createReplayView({
   onToggleGame,
   onTrainMiss,
   onBuildReply,
+  onCreatePrep,
   onAnalyze,
   onRetry,
   isOwnAccount = () => false,
@@ -360,6 +361,9 @@ export function createReplayView({
     if (kind === "left-prep" && game.repertoire_id) {
       actions.push(html`<button class="btn primary" data-act="build" data-index="${index}">Add reply</button>`);
     }
+    if (kind === "no-prep" && onCreatePrep && game.move_san_history?.length) {
+      actions.push(html`<button class="btn primary" data-act="create-prep" data-index="${index}">Create repertoire</button>`);
+    }
     if ((game.move_san_history || []).length) {
       actions.push(html`<button class="btn" data-act="analyze" data-index="${index}">Analyze</button>`);
     }
@@ -558,6 +562,13 @@ export function createReplayView({
         const game = payload.games[Number(btn.dataset.index)];
         if (!game) return;
         const act = btn.dataset.act;
+        if (act === "create-prep") {
+          const ply = Number(btn.closest(".focus")?.dataset.selectedPly);
+          btn.disabled = true;
+          void Promise.resolve().then(() => onCreatePrep(game, ply)).catch(onError)
+            .finally(() => { btn.disabled = btn.closest(".focus")?.dataset.selectedPly === "0"; });
+          return;
+        }
         // Hand the destination the decision position too (F-06): the app-side
         // handoff stores it as the anchor FEN.
         const focus = replayFocusPosition(game);

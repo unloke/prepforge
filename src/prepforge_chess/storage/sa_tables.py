@@ -174,7 +174,7 @@ games = Table(
     Column("updated_at", UTCDateTime(), nullable=False),
     Index("idx_games_owner_created", "owner_user_id", "created_at", "id"),
     Index("idx_games_owner_lichess", "owner_user_id", "lichess_id", unique=True),
-    Index("idx_games_owner_signature", "owner_user_id", "move_signature"),
+    Index("idx_games_owner_signature", "owner_user_id", "move_signature", unique=True),
 )
 
 positions = Table(

@@ -180,6 +180,7 @@ const ensureScoutView = viaScout("ensureScoutView");
 // Check button), so every one of them waits for the chunk.
 const gamesLazy = lazyModule(() => import("./views/games-controller.js").then((mod) => mod.createGamesController({
   requireSignIn, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
+  promptImportRepertoire: viaLibrary("promptImportRepertoireFromPgn"),
   orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, openSettingsSection, lichessAccounts,
 })));
 const viaGames = gamesLazy.via;

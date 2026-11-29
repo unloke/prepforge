@@ -6,6 +6,7 @@ from hashlib import sha256
 from typing import Any, Dict, Iterable, List, Optional
 from sqlalchemy import or_, and_, delete, func, select, update
 from sqlalchemy.engine import Connection
+from sqlalchemy.exc import IntegrityError
 from prepforge_chess.core.models import AnalysisResult, Game, GameResult, MoveRecord, MoveSource
 from prepforge_chess.storage import codec
 from prepforge_chess.storage import sa_tables as t
@@ -149,6 +150,23 @@ class GameRepository(EvaluationRepository):
                 coalesce_cols=("owner_user_id",),
             )
             self._save_moves_batched(conn, game, result)
+
+    def save_imported_game(
+        self, game: Game, owner_user_id: Optional[str], signature: str, check_lichess_id: bool,
+    ) -> str:
+        """Return the winning game ID if another import committed after the batch lookup."""
+        try:
+            self.save_game(game, owner_user_id=owner_user_id)
+        except IntegrityError:
+            if check_lichess_id and game.lichess_id:
+                existing = self.find_game_id_by_lichess_id(game.lichess_id, owner_user_id)
+                if existing is not None:
+                    return existing
+            existing = self.existing_move_signature_ids(owner_user_id, [signature]).get(signature)
+            if existing is None:
+                raise
+            return existing
+        return game.id
 
     def load_analysis_pgn(self, game_id: str, owner_user_id: str) -> Optional[str]:
         with self.engine.connect() as conn:

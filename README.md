@@ -54,6 +54,8 @@ Games compares Lichess play with your repertoire and separates forgotten
 preparation, opponent novelties and positions you have not covered. Jump to the
 deviation on the board timeline or open the game in Analyze. Hotspots groups
 repeated missed repertoire moves and opponent deviations across games.
+If no repertoire matches, select a position and use **Create repertoire** to
+open a new tree at that point.
 
 ### Analyze a position in context
 

@@ -79,10 +79,14 @@ def test_game_round_trip_persists_full_move_identity():
 
 def test_game_listing_batches_large_owner_and_retains_annotations():
     repo = _repository()
-    game = ChessCore().import_single_pgn('[Result "*"]\n\n1. e4 *')
-    game.moves[0].engine_eval_after = EngineEvaluation(engine="stockfish", score_cp=15)
-    game.moves[0].comment = "saved comment"
-    for i in range(201):
+    core = ChessCore()
+    white_moves = [file + rank for file in "abcdefgh" for rank in "34"]
+    black_moves = [file + rank for file in "abcdefgh" for rank in "65"]
+    openings = [(white, black) for white in white_moves for black in black_moves]
+    for i, (white, black) in enumerate(openings[:201]):
+        game = core.import_single_pgn(f"1. {white} {black} *")
+        game.moves[0].engine_eval_after = EngineEvaluation(engine="stockfish", score_cp=15)
+        game.moves[0].comment = "saved comment"
         game.id = f"game-{i:04}"
         repo.save_game(game, owner_user_id="owner")
     game.id = "other"

@@ -15,6 +15,7 @@ import { join, extname } from "node:path";
 import { routeLichessProfile } from "./lichess-profile-route.mjs";
 import { checkGamesAnalyze } from './games-analyze.mjs';
 import { checkSourcePicker } from "./source-picker.mjs";
+import { Chess } from "chess.js";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
@@ -337,6 +338,35 @@ async function runViewport(vp) {
   }
 
   await checkGamesAnalyze(page, GAMES, check, shot);
+
+  if (vp.width === 1440) {
+    const game = { ...GAMES[0], repertoire_id: null, repertoire_name: null, departure_ply: null,
+      departure_reason: "no_repertoire_for_color", in_repertoire: false, matched_plies: 0 };
+    await page.route("**/api/lichess/compare", route => route.fulfill({ json: { count: 1, games: [game] } }));
+    await page.locator('[data-testid="nav-replay"]').evaluate(el => el.click());
+    await page.locator("#lichess-compare-btn").click();
+    await page.locator('[data-act="create-prep"]').waitFor();
+    await page.locator('.focus-timeline [data-ply="1"]').click();
+    await page.locator('[data-act="create-prep"]').click();
+    const dialog = page.getByRole("dialog", { name: "Create repertoire from game" });
+    const chess = new Chess();
+    const startingFen = chess.fen();
+    chess.move("e4");
+    let request;
+    await page.route("**/api/repertoires/import-pgn", route => {
+      request = route.request().postDataJSON();
+      return route.fulfill({ json: {
+        repertoire_id: "new-1", name: request.name, color: request.color, selected_node_id: "root", revision: 1,
+        nodes: [
+          { id: "root", parent_id: null, fen: startingFen, depth: 0 },
+          { id: "reply", parent_id: "root", fen: chess.fen(), depth: 1, uci: "e2e4", san: "e4", move_number: 1, move_side: "white" },
+        ],
+      } });
+    });
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('#builder-tree [data-node-id="reply"].is-current'));
+    check(request?.color === "black" && request?.pgn === "1. e4 *", "create from game must import only the selected prefix for the player's side");
+  }
 
   // Overflow + console errors.
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
 from typing import Callable, Any, Dict, Iterable, List
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 from sqlalchemy.engine import Connection
 from prepforge_chess.storage import sa_tables as t
-from prepforge_chess.storage.repositories.common import _insert, _json_dump, _json_load, _setting_row
+from prepforge_chess.storage.repositories.common import _insert, _json_load, _setting_row
 from prepforge_chess.storage.repositories.base import Repository
 import logging
 
@@ -27,20 +26,24 @@ def prune_review_archive(stamps: Iterable[Any], since_iso: str) -> List[str]:
 
 class SettingsRepository(Repository):
     def get_user_setting(self, user_id: str, key: str, default: Any = None) -> Any:
+        return self.get_user_settings(user_id, (key,)).get(key, default)
+
+    def get_user_settings(self, user_id: str, keys: tuple[str, ...]) -> Dict[str, Any]:
+        settings = t.user_settings
         with self.engine.connect() as conn:
-            row = conn.execute(
-                select(t.user_settings.c.value_json).where(
-                    t.user_settings.c.user_id == user_id,
-                    t.user_settings.c.key == key,
+            rows = conn.execute(
+                select(settings.c.key, settings.c.value_json).where(
+                    settings.c.user_id == user_id,
+                    settings.c.key.in_(keys),
                 )
-            ).mappings().first()
-        if row is None:
-            return default
-        try:
-            return json.loads(row["value_json"])
-        except (json.JSONDecodeError, TypeError):
-            logger.warning("Invalid stored setting JSON user=%s key=%s", user_id, key)
-            return default
+            ).all()
+        values = {}
+        for key, value in rows:
+            try:
+                values[key] = json.loads(value)
+            except (json.JSONDecodeError, TypeError):
+                logger.warning("Invalid stored setting JSON user=%s key=%s", user_id, key)
+        return values
 
     def set_user_setting(self, user_id: str, key: str, value: Any) -> None:
         """Upsert one setting row. A ``None`` value deletes the key."""
@@ -126,41 +129,10 @@ class SettingsRepository(Repository):
         so concurrent mutators serialise. Unchanged values skip the write.
         """
         with self.engine.begin() as conn:
-            row = conn.execute(
-                select(t.user_settings.c.value_json)
-                .where(
-                    t.user_settings.c.user_id == user_id,
-                    t.user_settings.c.key == key,
-                )
-                .with_for_update()
-            ).mappings().first()
-            try:
-                current = json.loads(row["value_json"]) if row is not None else None
-            except (json.JSONDecodeError, TypeError):
-                current = None
+            current = self.lock_user_setting(conn, user_id, key)
             new_value = mutator(current)
-            if new_value == current and (new_value is not None or row is None):
-                return new_value
-            if row is None and new_value is None:
-                return None
-            if new_value is None:
-                conn.execute(
-                    delete(t.user_settings).where(
-                        t.user_settings.c.user_id == user_id,
-                        t.user_settings.c.key == key,
-                    )
-                )
-            elif row is None:
-                conn.execute(t.user_settings.insert().values(_setting_row(user_id, key, new_value)))
-            else:
-                conn.execute(
-                    update(t.user_settings)
-                    .where(
-                        t.user_settings.c.user_id == user_id,
-                        t.user_settings.c.key == key,
-                    )
-                    .values(value_json=_json_dump(new_value), updated_at=datetime.now(timezone.utc))
-                )
+            if new_value is None or new_value != current:
+                self.write_user_setting(conn, user_id, key, new_value)
         return new_value
 
     def list_owner_settings(self, owner_user_id: str) -> Dict[str, Any]:

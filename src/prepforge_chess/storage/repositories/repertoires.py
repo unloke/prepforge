@@ -455,7 +455,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
 
     def list_repertoires(
         self, owner_user_id: Optional[str] = None, *, repertoire_ids: Optional[List[str]] = None,
-        hydrate: bool = True,
+        active_only: bool = False, hydrate: bool = True,
     ) -> List[Repertoire]:
         """Full repertoires (optionally owner-scoped), newest first.
 
@@ -472,6 +472,8 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         stmt = select(t.repertoires).order_by(t.repertoires.c.updated_at.desc())
         if owner_user_id is not None:
             stmt = stmt.where(t.repertoires.c.owner_user_id == owner_user_id)
+        if active_only:
+            stmt = stmt.where(t.repertoires.c.is_active != 0)
         if repertoire_ids is not None:
             if not repertoire_ids:
                 return []

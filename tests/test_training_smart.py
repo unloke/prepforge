@@ -1265,7 +1265,9 @@ def test_due_windows_equal_two_mastery_queries_in_one_statement():
         statements.append(statement)
     event.listen(repository.engine, "before_cursor_execute", collect)
     try:
-        actual = repository.due_windows_by_repertoire("t-owner", now=NOW, until=until)
+        actual = repository.due_windows_by_repertoire(
+            "t-owner", repertoire_ids={repertoire.id}, now=NOW, until=until,
+        )
     finally:
         event.remove(repository.engine, "before_cursor_execute", collect)
     assert {rid: (counts["due"], counts["due_until"]) for rid, counts in actual.items()} == {

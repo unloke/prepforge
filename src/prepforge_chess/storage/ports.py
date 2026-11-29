@@ -57,9 +57,10 @@ class UnitOfWork(Protocol):
     engine: Engine
 
 
-class SettingsStore(Protocol):
+class SettingsStore(UnitOfWork, Protocol):
     """Per-user key/value settings (``user_settings``)."""
     def get_user_setting(self, user_id: str, key: str, default: Any = None) -> Any: ...
+    def get_user_settings(self, user_id: str, keys: tuple[str, ...]) -> Dict[str, Any]: ...
     def set_user_setting(self, user_id: str, key: str, value: Any) -> None: ...
     def mutate_user_setting(
         self, user_id: str, key: str, mutator: 'Callable[[Any], Any]',
@@ -78,6 +79,9 @@ class GameStore(Protocol):
         result: Optional[AnalysisResult] = None,
         owner_user_id: Optional[str] = None,
     ) -> None: ...
+    def save_imported_game(
+        self, game: Game, owner_user_id: Optional[str], signature: str, check_lichess_id: bool,
+    ) -> str: ...
     def load_game(
         self, game_id: str, owner_user_id: Optional[str] = None, *, render_pgn: bool = False,
     ) -> Optional[Game]: ...
@@ -123,6 +127,7 @@ class RepertoireReader(Protocol):
         owner_user_id: Optional[str] = None,
         *,
         repertoire_ids: Optional[List[str]] = None,
+        active_only: bool = False,
         hydrate: bool = True,
     ) -> List[Repertoire]: ...
     def list_repertoire_metas(
@@ -242,7 +247,7 @@ class TrainingProgressReader(Protocol):
         self, owner_user_id: str, *, now: Optional[datetime] = None,
     ) -> Dict[str, int]: ...
     def due_windows_by_repertoire(
-        self, owner_user_id: str, *, now: datetime, until: datetime,
+        self, owner_user_id: str, *, repertoire_ids: set[str], now: datetime, until: datetime,
     ) -> Dict[str, Dict[str, int]]: ...
     def list_training_progress(
         self, repertoire_id: str, *, owner_user_id: str,

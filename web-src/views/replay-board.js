@@ -30,6 +30,11 @@ export function plyMoveLabel(ply, history) {
 export function replayDecisionPly(game) {
   const history = game?.move_san_history || [];
   const departPly = Number(game?.departure_ply) || 0;
+  if (game?.departure_reason === "no_repertoire_for_color") {
+    const openingPly = Math.min(history.length, 8);
+    const parity = game.user_color === "black" ? 1 : 0;
+    return history.length ? Math.max(1, openingPly - Number(openingPly % 2 !== parity)) : 0;
+  }
   return departPly > 0 ? departPly - 1 : history.length;
 }
 
@@ -198,7 +203,13 @@ export function bindFocusScrub(focusEl, game, renderers, { note = "" } = {}) {
       t.classList?.toggle("is-current", Number(t.dataset?.ply) === at);
     });
   };
-  paint(lockedPly);
+  const select = () => {
+    focusEl.dataset.selectedPly = String(lockedPly);
+    const create = focusEl.querySelector?.('[data-act="create-prep"]');
+    if (create) create.disabled = lockedPly === 0;
+    paint(lockedPly);
+  };
+  select();
   focusEl.addEventListener?.("pointerover", (event) => {
     const tick = event.target?.closest?.("[data-ply]");
     if (!tick?.closest?.(".focus-timeline, .moveline")) return;
@@ -207,13 +218,13 @@ export function bindFocusScrub(focusEl, game, renderers, { note = "" } = {}) {
   focusEl.addEventListener?.("click", (event) => {
     if (event.target?.closest?.("[data-focus-reset]")) {
       lockedPly = decisionPly;
-      paint(lockedPly);
+      select();
       return;
     }
     const tick = event.target?.closest?.("[data-ply]");
     if (!tick?.closest?.(".focus-timeline, .moveline")) return;
     lockedPly = Number(tick.dataset.ply);
-    paint(lockedPly);
+    select();
   });
   focusEl.querySelectorAll?.(".focus-timeline, .moveline").forEach?.((zone) => {
     zone.addEventListener?.("pointerleave", () => paint(lockedPly));

@@ -26,8 +26,14 @@ class TrainingRepository(SettingsRepository):
         return {rep_id: counts["due"] for rep_id, counts in
                 self.mastery_counts_by_repertoire(owner_user_id, now=now).items()}
 
-    def due_windows_by_repertoire(self, owner_user_id: str, *, now: datetime, until: datetime) -> Dict[str, Dict[str, int]]:
-        return self._progress_counts_by_repertoire(owner_user_id, now=now, due_until=until)
+    def due_windows_by_repertoire(
+        self, owner_user_id: str, *, repertoire_ids: set[str], now: datetime, until: datetime,
+    ) -> Dict[str, Dict[str, int]]:
+        if not repertoire_ids:
+            return {}
+        return self._progress_counts_by_repertoire(
+            owner_user_id, now=now, due_until=until, repertoire_ids=repertoire_ids,
+        )
 
     def mastery_counts_by_repertoire(
         self, owner_user_id: str, *, now: Optional[datetime] = None,
@@ -38,6 +44,7 @@ class TrainingRepository(SettingsRepository):
     def _progress_counts_by_repertoire(
         self, owner_user_id: str, *, now: Optional[datetime] = None,
         conn: Optional[Connection] = None, due_until: Optional[datetime] = None,
+        repertoire_ids: Optional[set[str]] = None,
     ) -> Dict[str, Dict[str, int]]:
         """All exclusive mastery buckets in one owner-scoped statement/snapshot.
 
@@ -54,6 +61,8 @@ class TrainingRepository(SettingsRepository):
         owner_reps = select(t.repertoires.c.id).where(
             t.repertoires.c.owner_user_id == owner_user_id
         )
+        if repertoire_ids is not None:
+            owner_reps = owner_reps.where(t.repertoires.c.id.in_(repertoire_ids))
         # blocked = 1 once a DISABLED ancestor is on the path (the node's own
         # disabled flag is checked separately below, matching _is_trainable).
         blocked = (

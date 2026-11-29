@@ -108,25 +108,33 @@ export function defaultRepertoireNameFromPgn(pgnText) {
   return "Imported game";
 }
 
-export async function importRepertoireFromPgnText(pgnText, { name, color }) {
+export async function importRepertoireFromPgnText(pgnText, { name, color, selectEnd = false }) {
   const payload = await postJson("/api/repertoires/import-pgn", {
     pgn: pgnText,
     name,
     color,
   });
-  await hydrateBuild(payload, payload.selected_node_id);
+  const selected = selectEnd ? payload.nodes.find((node) => node.id === payload.selected_node_id) : null;
+  let end = selected;
+  if (end) {
+    const children = new Map(payload.nodes.filter((node) => node.parent_id != null).map((node) => [node.parent_id, node]));
+    while (children.has(end.id)) end = children.get(end.id);
+  }
+  await hydrateBuild(payload, end?.id || payload.selected_node_id, { revealSelection: selectEnd });
   trainState.trainingRepertoireId = payload.repertoire_id;
   await refreshDashboardRepertoires();
   return payload;
 }
 
-export async function promptImportRepertoireFromPgn(pgnText = "", { defaultName = "Imported game", switchToBuild = false } = {}) {
+export async function promptImportRepertoireFromPgn(pgnText = "", {
+  defaultName = "Imported game", defaultColor = "white", switchToBuild = false, fromGame = false,
+} = {}) {
   const initialPgn = String(pgnText || "");
   const full = repertoireLimitMessage();
   let customName = false;
   return showInputModal({
-    title: "Import PGN as repertoire",
-    okLabel: "Import",
+    title: fromGame ? "Create repertoire from game" : "Import PGN as repertoire",
+    okLabel: fromGame ? "Create" : "Import",
     disabled: Boolean(full),
     error: full || "",
     onSubmit: async (values, close) => {
@@ -134,7 +142,7 @@ export async function promptImportRepertoireFromPgn(pgnText = "", { defaultName 
       if (!rawPgn) throw new Error("Paste a PGN or choose a file to import.");
       const name = (values.name || "").trim() || "Imported game";
       const color = normalizeRepertoireColor(values.color);
-      const payload = await importRepertoireFromPgnText(rawPgn, { name, color });
+      const payload = await importRepertoireFromPgnText(rawPgn, { name, color, selectEnd: fromGame });
       close(payload);
       if (switchToBuild) switchView("build");
       setStatus(
@@ -145,7 +153,8 @@ export async function promptImportRepertoireFromPgn(pgnText = "", { defaultName 
     },
     fields: [
       { name: "name", label: "Name", default: defaultName },
-      repertoireColorField("white"),
+      repertoireColorField(defaultColor),
+      ...(fromGame ? [{ type: "note", name: "position", label: initialPgn.slice(0, -1).trim() || "Starting position" }] : []),
       ...(initialPgn ? [] : [{ name: "pgn", label: "PGN", type: "textarea", default: "" }]),
     ],
     onInput: initialPgn ? null : (values, overlay) => {

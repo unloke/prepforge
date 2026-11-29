@@ -118,6 +118,7 @@ describe("bindFocusScrub", () => {
     const board = { innerHTML: "" };
     const readout = { textContent: "" };
     const focusEl = {
+      dataset: {},
       querySelector: (sel) => (sel === ".focus-board" ? board : sel === ".focus-scrub-readout" ? readout : null),
       querySelectorAll: () => zones,
       addEventListener: (type, fn) => {
@@ -190,6 +191,13 @@ describe("bindFocusScrub", () => {
     expect(htmlOf(board)).toContain('class="replay-arrows"');
     expect(htmlOf(board)).toContain('class="t-good"');
   });
+});
+
+it("opens an uncovered game at an early position for the player's side", () => {
+  const uncovered = { ...game, departure_ply: null, departure_reason: "no_repertoire_for_color",
+    move_san_history: ["e4", "c6", "d4", "d5", "e5", "Bf5", "Nf3", "e6", "Be2", "c5"] };
+  expect(replayDecisionPly({ ...uncovered, user_color: "black" })).toBe(7);
+  expect(replayDecisionPly({ ...uncovered, user_color: "white" })).toBe(8);
 });
 
 describe("move labels", () => {

@@ -356,3 +356,68 @@ def test_sync_lost_response_retry_acknowledges_identical_state_without_rewriting
     assert service.sync_state_applied is True
     assert service.sync_state_version == stored.state_version
     assert repo.load_training_session(session.id) == stored
+
+
+def test_concurrent_pgn_import_returns_one_game(repo, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from prepforge_chess.services.pgn_import import PgnImportService
+
+    read = repo.existing_move_signature_ids
+    barrier = Barrier(2)
+
+    def synchronized_read(owner, signatures):
+        found = read(owner, signatures)
+        if not found:
+            barrier.wait(timeout=10)
+        return found
+
+    monkeypatch.setattr(repo, "existing_move_signature_ids", synchronized_read)
+
+    def import_game():
+        return PgnImportService(repo).import_text("1. e4 e5 *", owner_user_id="owner")
+
+    with ThreadPoolExecutor(2) as pool:
+        futures = [pool.submit(import_game) for _ in range(2)]
+        results = [future.result() for future in futures]
+    assert all(not result.errors for result in results)
+    added = [gid for result in results for gid in result.imported_game_ids]
+    skipped = [gid for result in results for gid in result.skipped_game_ids]
+    assert len(added) == 1
+    assert skipped == added
+
+
+def test_first_seen_from_concurrent_tabs_keeps_highest_revision(repo):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    barrier = Barrier(4)
+    key = "activity.seen.rep"
+
+    def mark_seen(revision):
+        barrier.wait(timeout=10)
+        return repo.mutate_user_setting("owner", key, lambda old: max(old or 0, revision))
+
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(mark_seen, range(1, 5)))
+    assert all(value >= revision for revision, value in enumerate(results, start=1))
+    assert repo.get_user_setting("owner", key) == 4
+
+
+def test_combined_preferences_roll_back_on_second_write(repo, monkeypatch):
+    from prepforge_chess.api.routers.settings import UpdateSettingsBody, update_settings
+    from prepforge_chess.services.app_settings import MAIA_RATING_KEY, STOCKFISH_DEPTH_KEY
+
+    repo.set_user_setting("owner", STOCKFISH_DEPTH_KEY, 12)
+    write = repo.write_user_setting
+
+    def fail_second(conn, user_id, key, value):
+        if key == MAIA_RATING_KEY:
+            raise RuntimeError("second write failed")
+        write(conn, user_id, key, value)
+
+    monkeypatch.setattr(repo, "write_user_setting", fail_second)
+    with pytest.raises(RuntimeError, match="second write failed"):
+        update_settings(UpdateSettingsBody(stockfish_depth=20, maia_rating=1800), "owner", repo)
+    assert repo.get_user_setting("owner", STOCKFISH_DEPTH_KEY) == 12
+    assert repo.get_user_setting("owner", MAIA_RATING_KEY) is None

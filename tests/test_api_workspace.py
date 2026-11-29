@@ -309,6 +309,7 @@ def test_dashboard_get_is_pure_read_once_week_snapshot_exists(client):
         event.remove(engine, "before_cursor_execute", collect)
 
     assert second.status_code == 200
+    assert sum("FROM user_settings" in statement for statement in statements) == 1
     writes = [
         s
         for s in statements

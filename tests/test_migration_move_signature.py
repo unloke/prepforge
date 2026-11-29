@@ -79,8 +79,8 @@ def test_upgrade_backfills_signatures_and_downgrade_drops_them(migrated):
     assert bytes(stored["g-custom"]) == codec.move_signature_digest(codec.move_signature(_CUSTOM, ["e2d2"]))
     assert bytes(stored["g-bad-fen"]) == codec.stored_move_signature("not a fen", "e2e4")
     assert bytes(stored["g-empty"]) == codec.stored_move_signature(codec.STARTING_FEN, "")
-    indexes = {index["name"] for index in sa.inspect(engine).get_indexes("games")}
-    assert "idx_games_owner_signature" in indexes
+    indexes = {index["name"]: index for index in sa.inspect(engine).get_indexes("games")}
+    assert indexes["idx_games_owner_signature"]["unique"]
 
     command.downgrade(cfg, _BEFORE)
     columns = {column["name"] for column in sa.inspect(engine).get_columns("games")}
