@@ -86,9 +86,11 @@ export function scoutScoreCell(scorePct, games, { baseline, showGap = false, mai
   const estTitle = titleText ? html` title="${titleText}"` : "";
   const estCls = maiaEstimate ? " scout-maia-estimate" : "";
   const n = subLabel || (games === 1 ? "1 game" : `${games} games`);
+  const nHtml = showN ? html`<span class="scout-n">${n}</span>` : "";
+  const sub = showN || gap ? html`<span class="scout-score-sub">${nHtml}${gap}</span>` : "";
   return html`<span class="scout-score-cell${estCls}"${estTitle}>
       <span class="scout-score-pct">${scorePct}%</span>
-      ${showN ? html`<span class="scout-n">${n}</span>` : ''}${gap}
+      ${sub}
     </span>`;
 }
 

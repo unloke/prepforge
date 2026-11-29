@@ -335,6 +335,18 @@
 :root[data-board="walnut"], .board-color-swatch[data-board="walnut"] { --square-light: #e6c9a0; --square-dark: #8a5a33; --coord-on-light: #5c3a1e; --coord-on-dark: #f8eedc; --board-frame: #6b4628; }
 
 
+:root[data-board="marble"], .board-color-swatch[data-board="marble"] { --square-light: #f1f0ec; --square-dark: #7d838a; --coord-on-light: #43474c; --coord-on-dark: #101214; --board-frame: #52575d; }
+
+
+:root[data-board="dusk"], .board-color-swatch[data-board="dusk"] { --square-light: #e4e6f2; --square-dark: #686e96; --coord-on-light: #3d4261; --coord-on-dark: #ffffff; --board-frame: #4c5173; }
+
+
+:root[data-board="rosewood"], .board-color-swatch[data-board="rosewood"] { --square-light: #f2e4dc; --square-dark: #91564a; --coord-on-light: #5c3128; --coord-on-dark: #fff7f3; --board-frame: #75453c; }
+
+
+:root[data-board="ocean"], .board-color-swatch[data-board="ocean"] { --square-light: #e2f0f2; --square-dark: #487580; --coord-on-light: #244952; --coord-on-dark: #f4fbfc; --board-frame: #3a646f; }
+
+
 /* ---- Accent presets ------------------------------------------------------
    The user picks the accent (product.md, "Accent is a user choice"). The
    choice is a `data-accent` attribute on <html>, set before first paint by
@@ -382,4 +394,221 @@
   --accent-strong: #f7b273;
   --accent-text: #f7b273;
   --accent-ink: #0d1020;
+}
+
+
+:root[data-accent="emerald"] {
+  --accent: #15803d;
+  --accent-soft: #e5f6ec;
+  --accent-line: #b6e2c7;
+  --accent-strong: #116631;
+  --accent-text: #116631;
+  --accent-ink: #ffffff;
+}
+
+
+:root[data-theme="dark"][data-accent="emerald"] {
+  --accent: #4ade80;
+  --accent-soft: #153120;
+  --accent-line: #235336;
+  --accent-strong: #86efac;
+  --accent-text: #86efac;
+  --accent-ink: #081c10;
+}
+
+
+:root[data-accent="rose"] {
+  --accent: #be123c;
+  --accent-soft: #fce8ee;
+  --accent-line: #f5bfd0;
+  --accent-strong: #9f1239;
+  --accent-text: #9f1239;
+  --accent-ink: #ffffff;
+}
+
+
+:root[data-theme="dark"][data-accent="rose"] {
+  --accent: #fb7185;
+  --accent-soft: #3a1922;
+  --accent-line: #612938;
+  --accent-strong: #fda4af;
+  --accent-text: #fda4af;
+  --accent-ink: #24070e;
+}
+
+
+:root[data-accent="violet"] {
+  --accent: #6d28d9;
+  --accent-soft: #f0ebfe;
+  --accent-line: #d4c4fc;
+  --accent-strong: #5b21b6;
+  --accent-text: #5b21b6;
+  --accent-ink: #ffffff;
+}
+
+
+:root[data-theme="dark"][data-accent="violet"] {
+  --accent: #a78bfa;
+  --accent-soft: #282040;
+  --accent-line: #43346b;
+  --accent-strong: #c4b5fd;
+  --accent-text: #c4b5fd;
+  --accent-ink: #170e2e;
+}
+
+
+:root[data-accent="teal"] {
+  --accent: #0f766e;
+  --accent-soft: #e3f5f3;
+  --accent-line: #b2dfd9;
+  --accent-strong: #115e59;
+  --accent-text: #115e59;
+  --accent-ink: #ffffff;
+}
+
+
+:root[data-theme="dark"][data-accent="teal"] {
+  --accent: #2dd4bf;
+  --accent-soft: #13312e;
+  --accent-line: #1f524d;
+  --accent-strong: #5eead4;
+  --accent-text: #5eead4;
+  --accent-ink: #071e1c;
+}
+
+
+/* ---- Surface tones ------------------------------------------------------- */
+:root[data-surface="pure"] {
+  --bg: #f6f6f7;
+  --panel: #ffffff;
+  --panel-soft: #fafafa;
+  --surface-3: #ededf0;
+  --float: #ffffff;
+  --line: #e2e2e6;
+  --line-soft: #efeff2;
+  --line-strong: #ccccd4;
+}
+:root[data-theme="dark"][data-surface="pure"] {
+  --bg: #09090a;
+  --panel: #111113;
+  --panel-soft: #17171a;
+  --surface-3: #202024;
+  --float: #1b1b1f;
+  --line: #25252b;
+  --line-soft: #1d1d22;
+  --line-strong: #36363f;
+}
+
+:root[data-surface="slate"] {
+  --bg: #eef2f6;
+  --panel: #ffffff;
+  --panel-soft: #f6f8fb;
+  --surface-3: #e4eaf1;
+  --float: #ffffff;
+  --line: #d8e0ea;
+  --line-soft: #e8edf4;
+  --line-strong: #bcc8d6;
+}
+:root[data-theme="dark"][data-surface="slate"] {
+  --bg: #0e1218;
+  --panel: #141a23;
+  --panel-soft: #19212c;
+  --surface-3: #222c3a;
+  --float: #1d2532;
+  --line: #273242;
+  --line-soft: #1f2836;
+  --line-strong: #38465a;
+}
+
+:root[data-surface="sepia"] {
+  --bg: #f3ede0;
+  --panel: #fbf8f1;
+  --panel-soft: #f6f1e6;
+  --surface-3: #e9e0ce;
+  --float: #fbf8f1;
+  --line: #dfd4be;
+  --line-soft: #ece4d4;
+  --line-strong: #c8ba9e;
+}
+:root[data-theme="dark"][data-surface="sepia"] {
+  --bg: #16130f;
+  --panel: #1d1914;
+  --panel-soft: #231e18;
+  --surface-3: #2d271f;
+  --float: #27211a;
+  --line: #332c23;
+  --line-soft: #2a241c;
+  --line-strong: #473e32;
+}
+
+:root[data-surface="forest"] {
+  --bg: #edf2ee;
+  --panel: #fbfdfb;
+  --panel-soft: #f3f7f4;
+  --surface-3: #e2ebe4;
+  --float: #fbfdfb;
+  --line: #d3e0d6;
+  --line-soft: #e4ede6;
+  --line-strong: #b4c8b9;
+}
+:root[data-theme="dark"][data-surface="forest"] {
+  --bg: #0e1410;
+  --panel: #141c16;
+  --panel-soft: #19231c;
+  --surface-3: #223026;
+  --float: #1d2820;
+  --line: #27372c;
+  --line-soft: #1f2c23;
+  --line-strong: #384d3e;
+}
+
+/* ---- High contrast ------------------------------------------------------- */
+:root[data-contrast="high"] {
+  --muted: #3f3b35;
+  --label: #4a463f;
+  --line: #cfc9be;
+  --line-soft: #ded9cf;
+  --line-strong: #9e978b;
+}
+:root[data-theme="dark"][data-contrast="high"] {
+  --text: #f7f5f0;
+  --muted: #c2bab0;
+  --label: #c2bab0;
+  --line: #3e3a35;
+  --line-soft: #312e2a;
+  --line-strong: #5c564f;
+}
+
+/* ---- Typography, density, corners & motion overrides --------------------- */
+:root[data-ui-font="system"] { --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+:root[data-ui-font="serif"] { --font: "Source Serif 4 Variable", Georgia, "Times New Roman", serif; }
+:root[data-ui-font="mono"] { --font: "JetBrains Mono", "Cascadia Mono", "SF Mono", Consolas, monospace; }
+:root[data-heading-font="sans"] { --serif: var(--font); }
+
+:root[data-font-scale="sm"] { --fs: 12px; --fs-s: 12px; --fs-xs: 11px; }
+:root[data-font-scale="lg"] { --fs: 14px; --fs-s: 14px; --fs-xs: 12px; }
+:root[data-font-scale="xl"] { --fs: 15px; --fs-s: 14.5px; --fs-xs: 12.5px; }
+
+:root[data-density="compact"] {
+  --control-h: 26px;
+  --menu-row-h: 26px;
+  --gap-card: 8px;
+  --gap-group: 14px;
+  --scout-row-h: 40px;
+}
+:root[data-density="comfortable"] {
+  --control-h: 34px;
+  --menu-row-h: 34px;
+  --gap-card: 16px;
+  --gap-group: 24px;
+  --scout-row-h: 52px;
+}
+
+:root[data-radius="sharp"] { --radius: 2px; --radius-card: 4px; --radius-chip: 2px; }
+:root[data-radius="rounded"] { --radius: 10px; --radius-card: 14px; --radius-chip: 999px; }
+
+:root[data-motion="reduce"] {
+  --dur-fast: 0ms;
+  --dur: 0ms;
+  --dur-slow: 0ms;
 }

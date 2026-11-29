@@ -268,15 +268,20 @@ const FADE_IN = [
 // for getAnimations() instead flushed the page's styles on every step.
 const sliding = new WeakMap();
 
-export function playMoveMotion({ slides, held, restored }, squareOf, enabled = true) {
-  const travel = enabled && !prefersReducedMotion();
+export const MOVE_ANIM_SPEED_MS = Object.freeze({ fast: 90, normal: MOVE_SLIDE_MS, slow: 280 });
+
+export function playMoveMotion({ slides, held, restored }, squareOf, enabled = true, durationMs = MOVE_SLIDE_MS) {
+  const motionPref = globalThis.document?.documentElement?.dataset?.motion;
+  const reduced = motionPref === "reduce" ? true : motionPref === "normal" ? false : prefersReducedMotion();
+  const travel = enabled && !reduced;
+  const dur = Number.isFinite(durationMs) ? durationMs : MOVE_SLIDE_MS;
   for (const { square, node } of held) {
     if (!travel) {
       node.remove();
       continue;
     }
     squareOf(square)?.appendChild(node);
-    const fade = node.animate(FADE_OUT, { duration: MOVE_SLIDE_MS, easing: EASE });
+    const fade = node.animate(FADE_OUT, { duration: dur, easing: EASE });
     fade.onfinish = () => node.remove();
   }
   if (!travel) return;
@@ -286,11 +291,11 @@ export function playMoveMotion({ slides, held, restored }, squareOf, enabled = t
     sliding.get(piece)?.cancel();
     sliding.set(piece, piece.animate(
       [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
-      { duration: MOVE_SLIDE_MS, easing: EASE },
+      { duration: dur, easing: EASE },
     ));
   }
   for (const square of restored) {
     const piece = squareOf(square)?.querySelector(".piece:not(.piece-caught)");
-    piece?.animate(FADE_IN, { duration: MOVE_SLIDE_MS, easing: EASE });
+    piece?.animate(FADE_IN, { duration: dur, easing: EASE });
   }
 }

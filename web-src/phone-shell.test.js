@@ -61,7 +61,7 @@ it("docks the page title as a nav bar on scroll and tightens the list rhythm", (
   expect(body).toMatch(/@keyframes page-title-dock \{ to \{ transform: scale\(0\.773\); \} \}/);
   expect(body).toMatch(/:is\(#view-dashboard, #view-replay, #view-teams, #view-settings\) \{ --phone-gap: 12px; \}/);
   // Settings docks its section strip instead; two docked bars would stack.
-  expect(body).toMatch(/#view-settings \.page-head \{ position: static; \}/);
+  expect(cssSource("views/settings.css")).toMatch(/#view-settings \.page-head \{ position: static; \}/);
 });
 
 it("draws the bottom bar as chrome: a tone step and a hairline, no shadow, ink selection", () => {

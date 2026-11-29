@@ -133,7 +133,7 @@ describe("board colour themes", () => {
 
   it("has a CSS pair for every named board", () => {
     const css = eagerCss;
-    for (const board of BOARD_MODES.filter((name) => name !== "slate")) {
+    for (const board of BOARD_MODES.filter((name) => name !== "slate" && name !== "custom")) {
       expect(css).toMatch(new RegExp(`:root\\[data-board="${board}"\\][^{]*\\{[^}]*--square-light`));
     }
   });
@@ -143,7 +143,8 @@ describe("accent presets", () => {
   it("keeps blue as the default and normalizes an unknown pick", () => {
     expect(ACCENT_MODES).toContain("blue");
     expect(normalizeAccent(undefined)).toBe("blue");
-    expect(normalizeAccent("violet")).toBe("blue");
+    expect(normalizeAccent("magenta")).toBe("blue");
+    expect(normalizeAccent("violet")).toBe("violet");
     expect(normalizeAccent("orange")).toBe("orange");
   });
 

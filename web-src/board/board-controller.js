@@ -2,6 +2,7 @@ import { html } from "../html.js";
 import { Chess } from "chess.js";
 import { typedSquare } from "../board-navigation.js";
 import {
+  MOVE_ANIM_SPEED_MS,
   boardTransition, moveMotion, playMoveMotion, positionKey,
 } from "./move-motion.js";
 import { classGroup } from "../move-grades.js";
@@ -82,8 +83,9 @@ class BoardController {
   }
 
   _renderArrows() {
+    const branches = pref("branchArrows") === false ? [] : this.branchArrows;
     renderAnnotations(this.overlay, this.arrows, this.orientation, this.engineArrow,
-      this.branchArrows, this.branchPick, this.betterArrow,
+      branches, this.branchPick, this.betterArrow,
       { circles: [...this.highlights], draft: this.annotationDraft, engineArrows: this.engineArrows });
   }
 
@@ -596,7 +598,7 @@ class BoardController {
       // replay the drop backwards. The mark covers one position change only.
       const dragged = Boolean(this._draggedMove && lastMove && lastMove.startsWith(this._draggedMove));
       this._draggedMove = null;
-      if (motion) playMoveMotion(motion, (sq) => this.squares.get(sq), pref("moveAnim") && !dragged);
+      if (motion) playMoveMotion(motion, (sq) => this.squares.get(sq), pref("moveAnim") && !dragged, MOVE_ANIM_SPEED_MS[pref("moveAnimSpeed")] || MOVE_ANIM_SPEED_MS.normal);
       // A step back is quiet: the undone move's cue played when it was made.
       if (positionChanged && transition && lastMove && !back) this._feedbackForMove(prevFen, fen, lastMove, cue);
     }
@@ -694,9 +696,7 @@ class BoardController {
   }
 
   _updateClasses() {
-    const legalTargets = new Set(
-      this.selected ? legalTargetsFrom(this.selected, this.legalMoves) : []
-    );
+    const legalTargets = new Set(pref("legalMoves") !== false && this.selected ? legalTargetsFrom(this.selected, this.legalMoves) : []);
     this.squares.forEach((square, squareName) => {
       square.classList.toggle("selected", this.selected === squareName);
       square.classList.toggle("legal", legalTargets.has(squareName));
@@ -708,9 +708,7 @@ class BoardController {
       square.setAttribute("aria-pressed", String(this.selected === squareName));
     });
     // Update last-move only on the squares that actually changed (prev vs next).
-    const next = this.lastMove
-      ? [this.lastMove.slice(0, 2), this.lastMove.slice(2, 4)]
-      : [];
+    const next = pref("lastMoveHighlight") !== false && this.lastMove ? [this.lastMove.slice(0, 2), this.lastMove.slice(2, 4)] : [];
     const prev = this._lastMoveSqs || [];
     const toUpdate = new Set([...prev, ...next]);
     const nextSet = new Set(next);
@@ -724,17 +722,19 @@ class BoardController {
 
   _syncMoveBadge() {
     // A preview owns its last-move tint, even while the real move is regraded.
-    const classification = this._peekReal ? this._peekClass : this.moveBadge?.classification;
+    const showBadges = pref("moveBadges") !== false;
+    const classification = showBadges ? (this._peekReal ? this._peekClass : this.moveBadge?.classification) : null;
     const group = classGroup(classification);
     if (group) this.board.dataset.moveClass = group;
     else delete this.board.dataset.moveClass;
     if (this._peekReal) return;
     // Selecting a piece re-syncs classes: an unchanged badge stays put rather than being
     // re-inserted, which would replay its entrance animation.
-    const key = this.moveBadge ? `${this.moveBadge.square}|${this.moveBadge.classification}|${this.moveBadge.label}` : "";
+    const activeBadge = showBadges ? this.moveBadge : null;
+    const key = activeBadge ? `${activeBadge.square}|${activeBadge.classification}|${activeBadge.label}` : "";
     if (
       key && key === this._badgeKey &&
-      this._badgeEl === this.squares.get(this.moveBadge.square) &&
+      this._badgeEl === this.squares.get(activeBadge.square) &&
       this._badgeEl.querySelector(".square-badge")
     ) return;
     this._badgeKey = key;
@@ -746,12 +746,12 @@ class BoardController {
     }
     // The last-move squares take the grade's colour (styles.css), so the tint and the
     // badge read as one mark.
-    if (!this.moveBadge) return;
-    const square = this.squares.get(this.moveBadge.square);
+    if (!activeBadge) return;
+    const square = this.squares.get(activeBadge.square);
     if (!square) return;
     this._badgeEl = square;
-    const cls = this.moveBadge.classification.replace(/[^a-z0-9_-]/g, "");
-    const label = this.moveBadge.label;
+    const cls = activeBadge.classification.replace(/[^a-z0-9_-]/g, "");
+    const label = activeBadge.label;
     square.insertAdjacentHTML(
       "beforeend",
       html`<span class="square-badge class-${cls}">${label}</span>`

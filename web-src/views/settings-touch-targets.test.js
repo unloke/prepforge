@@ -39,7 +39,8 @@ describe("Settings phone touch targets", () => {
   it("keeps row buttons and segmented choices at the shared control height on a phone", () => {
     // They come from the shared phone rule now; Settings sets only padding.
     expect(phoneCss).toMatch(/\.btn,\n  \.btn\.sm,\n  \.seg-btn,\n  \.sum-chip,[\s\S]*?\{ min-height: var\(--control-h\); height: var\(--control-h\); \}/);
-    const row = phoneCss.match(/#view-settings \.set :is\(\.btn, \.btn\.sm\) \{[^}]*\}/)[0];
+    const row = phoneRule(settingsCss, "#view-settings .set :is(.btn, .btn.sm)");
+    expect(row).toMatch(/padding:/);
     expect(row).not.toMatch(/height:/);
   });
 

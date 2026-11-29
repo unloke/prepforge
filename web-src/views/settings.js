@@ -46,7 +46,7 @@ export function createSettingsView({
     refreshAuthStatus,
   });
   const downloads = createSettingsDownloads({ showConfirmModal, setPref });
-  const appearanceSection = createAppearanceSection({ pref, setPref });
+  const appearanceSection = createAppearanceSection({ pref, setPref, setStatus });
   const router = createSettingsRouter({
     showArea: showSettingsArea,
     navEl: document.querySelector(".settings-nav"),
@@ -248,6 +248,8 @@ export function createSettingsView({
       /* signed-out: connections list stays at its static markup */
     }
     renderMaiaAnalysis();
+    paintSwitch(document.getElementById("settings-engine-build"), !!pref("engineBuild"));
+    paintSwitch(document.getElementById("settings-engine-analyze"), !!pref("engineAnalyze"));
     const account = Promise.resolve(accountSection.refresh()).catch(() => {});
     return Promise.all([connections, account]);
   }
@@ -463,6 +465,12 @@ export function createSettingsView({
     bindSwitch(maiaToggle, !!pref("maiaAnalysis"), (next) => {
       setPref("maiaAnalysis", next);
       renderMaiaAnalysis();
+    });
+    bindSwitch(document.getElementById("settings-engine-build"), !!pref("engineBuild"), (next) => {
+      setPref("engineBuild", next);
+    });
+    bindSwitch(document.getElementById("settings-engine-analyze"), !!pref("engineAnalyze"), (next) => {
+      setPref("engineAnalyze", next);
     });
 
     const depthSlider = document.getElementById("settings-depth");

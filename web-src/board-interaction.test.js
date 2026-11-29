@@ -125,7 +125,7 @@ function mount({ onMove }) {
   sounds = [];
   const BoardController = createBoardController({
     // The move animation is on; reduced motion is not (matchMedia is absent here).
-    pref: (name) => name === "moveAnim" || name === "lastMovePulse",
+    pref: (name) => ["moveAnim", "lastMovePulse", "moveBadges", "legalMoves", "lastMoveHighlight", "branchArrows"].includes(name),
     renderAnnotations: () => {},
     files: ["a", "b", "c", "d", "e", "f", "g", "h"],
     isPromotionMove: () => false,

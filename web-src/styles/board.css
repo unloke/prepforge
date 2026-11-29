@@ -123,6 +123,10 @@
   overflow: hidden;
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04);
 }
+:root[data-board-frame="none"] .board-stack { border-width: 0; }
+:root[data-board-frame="thick"] .board-stack { border-width: 3px; }
+:root[data-board-radius="square"] .board-stack { border-radius: 0; }
+:root[data-board-radius="rounded"] .board-stack { border-radius: 10px; }
 
 
 .chessboard {

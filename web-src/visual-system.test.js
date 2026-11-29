@@ -389,7 +389,7 @@ describe("semantic text colors meet WCAG AA", () => {
         expect(bg, `${themeName} --square-${square} must resolve to a hex token`).toBeTruthy();
         expect(contrast(fg, bg), `${themeName} coords on ${square} squares`).toBeGreaterThanOrEqual(4.5);
       }
-      for (const board of ["wood", "classic", "green", "walnut"]) {
+      for (const board of ["wood", "classic", "green", "walnut", "marble", "dusk", "rosewood", "ocean"]) {
         const bTokens = tokensOf(css.match(new RegExp(`:root\\[data-board="${board}"\\][^{]*\\{([^}]+)\\}`))?.[1] ?? "");
         const merged = { ...resolved, ...bTokens };
         for (const square of ["light", "dark"]) {
@@ -478,7 +478,7 @@ describe("accent presets meet WCAG AA in both themes", () => {
   const presets = [...css.matchAll(/:root(\[data-accent="([a-z]+)"\])/g)].map((m) => m[2]);
   // Blue is the default and declares no override: it is the light/dark base
   // tokens, checked by the guards above.
-  expect([...new Set(presets)]).toEqual(["amber", "orange"]);
+  expect([...new Set(presets)]).toEqual(["amber", "orange", "emerald", "rose", "violet", "teal"]);
 
   for (const name of [...new Set(presets)]) {
     for (const [theme, selector] of [

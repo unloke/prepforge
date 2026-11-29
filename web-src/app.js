@@ -57,7 +57,7 @@ import { retryTrainEntry, trainRouteMatches } from "./train-route-failure.js";
 import { START_FEN, files, appState, analysisState, buildState, replayState, teamsState, trainState, boards, notices } from "./core/state.js";
 import { provideApp } from "./core/app-context.js";
 import { activeBoardController, activeViewName, api, currentOwnerId, postJson, setStatus, setStatusError } from "./core/api.js";
-import { applyPref, loadPrefs, pref, syncThemeToggle, toggleTheme } from "./core/prefs.js";
+import { applyAllAppearancePrefs, loadPrefs, pref, syncThemeToggle, toggleTheme } from "./core/prefs.js";
 import { applyTheme } from "./theme.js";
 import { settleEntrances } from "./list-enter.js";
 import { showConfirmModal, showInputModal } from "./core/modals.js";
@@ -1495,11 +1495,9 @@ async function init() {
     ensureCoverageView: () => coverageEntry.ensureCoverageView(),
     syncViewHeads, updateBuildReadOnlyUi,
   };
-  // First paint reads the stored theme and accent; it never writes, so opening
-  // the app does not fabricate a pref blob.
-  applyPref("theme");
-  applyPref("accent");
-  applyPref("boardTheme");
+  // First paint reads the stored appearance preferences; it never writes, so
+  // opening the app does not fabricate a pref blob.
+  applyAllAppearancePrefs();
   try {
     const systemTheme = window.matchMedia?.("(prefers-color-scheme: dark)");
     systemTheme?.addEventListener?.("change", () => {

@@ -1019,14 +1019,12 @@ export function scoutDistRowHtml(m, { clickable = true } = {}) {
 // Rows used to print the whole game (19 moves of monospace). Show up to the
 // move where it leaves your prep (the deviation point; at least 4 moves, at
 // most 12), or the first 8 moves when there is no prep to compare. The full
-// line is the tooltip and the expanded detail's title. A row that names YOUR
-// reply keeps its whole line: the reply answers the final position.
+// line is the tooltip and the expanded detail's title.
 export const SCOUT_ROW_DEFAULT_PLIES = 16;
 export const SCOUT_ROW_MIN_PLIES = 8;
 export const SCOUT_ROW_MAX_PLIES = 24;
 export function scoutRowPlyLimit(line) {
   const total = line?.sans?.length || 0;
-  if (line?.suggestedReply?.uci) return total;
   const hasDeviation = !line?.prepared && Number.isFinite(line?.covered) && line.covered >= 0;
   const limit = hasDeviation
     ? Math.min(SCOUT_ROW_MAX_PLIES, Math.max(SCOUT_ROW_MIN_PLIES, line.covered + 1))
@@ -1034,26 +1032,12 @@ export function scoutRowPlyLimit(line) {
   return Math.min(total, limit);
 }
 
-function scoutPrepFramingHtml(line) {
-  // The line holds BOTH sides' moves, so it is "after", not "when they play".
+function scoutRowMovesHtml(line) {
   const fullLine = scoutLineText(line.sans);
   const shown = scoutRowPlyLimit(line);
-  const hidden = (line.sans?.length || 0) - shown;
+  const truncated = shown < line.sans.length;
   // The row is the control: its moves peek on hover and are not tab stops.
-  const theirLine = html`${moveLineHtml(START_FEN, line.sans.slice(0, shown), line.ucis, { focusable: false })}${hidden > 0 ? " …" : ""}`;
-  const more = hidden > 0
-    ? html` <span class="scout-line-more faint">+${Math.ceil(hidden / 2)} more move${Math.ceil(hidden / 2) === 1 ? "" : "s"}</span>`
-    : "";
-  const reply = line.suggestedReply;
-  const when = html`<span class="when" title="${fullLine}"><b class="scout-prep-them">${theirLine}</b>${more}</span>`;
-  if (reply?.uci) {
-    const replyLabel = moveTokenHtml(START_FEN, [...(line.ucis || []), reply.uci], line.ucis?.length || 0, formatReplyLabel(reply), { focusable: false });
-    return html`<span class="scout-prep-framing">${when}<span class="then"><span class="scout-prep-arrow">→</span> <b class="scout-prep-you">${replyLabel}</b></span></span>`;
-  }
-  if (line.needsPrep) {
-    return html`<span class="scout-prep-framing">${when}<span class="then needs"><span class="scout-prep-arrow">→</span> <span class="scout-prep-needs">gap</span></span></span>`;
-  }
-  return html`<span title="${fullLine}">${theirLine}</span>`;
+  return html`<span title="${fullLine}">${moveLineHtml(START_FEN, line.sans.slice(0, shown), line.ucis, { focusable: false })}${truncated ? " …" : ""}</span>`;
 }
 
 // A rare line (1 game in a big sample) is a real prep target, not noise — show "<1%"
@@ -1074,7 +1058,7 @@ function scoutPrepCategoryBadge(line) {
   return "";
 }
 
-// Prep rows: framing, last-seen badge, optional inline refutation card.
+// Prep rows: moves, last-seen badge, optional inline refutation card.
 function scoutLineRowHtml(
   line,
   i,
@@ -1084,7 +1068,7 @@ function scoutLineRowHtml(
 ) {
   const weakness = rowKind === "weakness" || rowKind === "prep";
   const status = scoutPrepStatus(line);
-  const framing = scoutPrepFramingHtml(line);
+  const moves = scoutRowMovesHtml(line);
   // Real integer game count for display — never the recency-weighted `count`, which
   // decays toward 0 for old lines and would render a true n=1 line as "n=0".
   const rawCount = line.routeSupportGames ?? line.gameCount ?? line.games ?? Math.round(line.count ?? 0);
@@ -1098,8 +1082,9 @@ function scoutLineRowHtml(
   const pathAttr = line.pathStatus ? html` data-path-status="${line.pathStatus}"` : "";
   const lineKey = scoutLineKey(line.ucis);
   const rowTitle = status.text ? html` title="${status.text}"` : "";
-  const lastSeenBadge = line.lastSeen
-    ? html`<span class="scout-last-seen seen">${formatLastSeenLabel(line.lastSeen)}</span>`
+  const lastSeenText = line.lastSeen ? formatLastSeenLabel(line.lastSeen) : "";
+  const lastSeenBadge = lastSeenText
+    ? html`<span class="scout-last-seen seen" title="${lastSeenText}">${lastSeenText}</span>`
     : "";
   const categoryBadge = weakness ? scoutPrepCategoryBadge(line) : "";
   const refCard =
@@ -1133,7 +1118,7 @@ function scoutLineRowHtml(
       <div class="scout-line scout-line-row line-row ${status.cls} scout-weakness-row scout-ranked-row" data-line-key="${lineKey}" data-row-kind="${rowKind}" data-row-idx="${i}" data-color="${oppColor}"${pathAttr}${rowTitle}>
         <div class="scout-lr-main lr-main">
           <span class="scout-line-eco"></span>
-          <span class="scout-line-moves scout-line-toggle" role="button" tabindex="0" aria-expanded="false">${framing}</span>
+          <span class="scout-line-moves scout-line-toggle" role="button" tabindex="0" aria-expanded="false">${moves}</span>
           ${refCard}
         </div>
         <span class="lr-meta">${categoryBadge}${lastSeenBadge}</span>
@@ -1148,7 +1133,7 @@ function scoutLineRowHtml(
         ${countCell}
         <div class="scout-lr-main">
           <span class="scout-line-eco"></span>
-          <span class="scout-line-moves scout-line-toggle" role="button" tabindex="0" aria-expanded="false">${framing}</span>
+          <span class="scout-line-moves scout-line-toggle" role="button" tabindex="0" aria-expanded="false">${moves}</span>
         </div>
         <span class="scout-lr-score">${scoutScoreCell(displayScore, rawCount, { baseline, maiaEstimate })}</span>
         <span class="scout-lr-wdl">${scoutWdlBar(wdl.w, wdl.d, wdl.l, { maiaEstimate })}</span>

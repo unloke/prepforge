@@ -17,7 +17,7 @@ const ALLOWED = new Set([
   "web-src/views/settings.css|.dl-bar.is-busy i", // inline width from settings-downloads.js
   "web-src/views/build.css|.dock.is-folded", // inline flex-basis / min-height from the dock fit and drag
   "web-src/views/build.css|.dock", // stacked layout, same inline flex-basis
-  "web-src/phone/pages.css|#view-settings .conn-menu", // inline top/left from account.js
+  "web-src/views/settings.css|#view-settings .conn-menu", // inline top/left from account.js
   "web-src/phone/study.css|.context-menu:not(.account-menu)", // inline top/left from menu openers
 ]);
 

@@ -585,13 +585,15 @@
    exactly as wide as its label, on the bottom edge (the app's one selection
    mark). The dot colours are the presets' own, light and dark. */
 .set .accent-swatches,
-.set .board-color-swatches {
+.set .board-color-swatches,
+.set .surface-swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 20px;
+  gap: 4px 18px;
 }
 .accent-swatch,
-.board-color-swatch {
+.board-color-swatch,
+.surface-swatch {
   appearance: none;
   position: relative;
   display: inline-flex;
@@ -608,13 +610,17 @@
   transition: color var(--dur-fast) var(--ease-out);
 }
 .accent-swatch:hover,
-.board-color-swatch:hover { color: var(--text); }
+.board-color-swatch:hover,
+.surface-swatch:hover { color: var(--text); }
 .accent-swatch:focus-visible,
-.board-color-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.board-color-swatch:focus-visible,
+.surface-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
 .accent-swatch[aria-pressed="true"],
-.board-color-swatch[aria-pressed="true"] { color: var(--text); }
+.board-color-swatch[aria-pressed="true"],
+.surface-swatch[aria-pressed="true"] { color: var(--text); }
 .accent-swatch[aria-pressed="true"]::after,
-.board-color-swatch[aria-pressed="true"]::after {
+.board-color-swatch[aria-pressed="true"]::after,
+.surface-swatch[aria-pressed="true"]::after {
   content: "";
   position: absolute;
   left: 0;
@@ -632,9 +638,85 @@
 .accent-swatch[data-accent="amber"] { --swatch: #d59636; }
 .accent-swatch[data-accent="blue"] { --swatch: #2859d9; }
 .accent-swatch[data-accent="orange"] { --swatch: #c2410c; }
+.accent-swatch[data-accent="emerald"] { --swatch: #15803d; }
+.accent-swatch[data-accent="rose"] { --swatch: #be123c; }
+.accent-swatch[data-accent="violet"] { --swatch: #6d28d9; }
+.accent-swatch[data-accent="teal"] { --swatch: #0f766e; }
+.accent-swatch[data-accent="custom"] .accent-dot {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
 :root[data-theme="dark"] .accent-swatch[data-accent="amber"] { --swatch: #d4a35c; }
 :root[data-theme="dark"] .accent-swatch[data-accent="blue"] { --swatch: #83aaff; }
 :root[data-theme="dark"] .accent-swatch[data-accent="orange"] { --swatch: #f0932b; }
+:root[data-theme="dark"] .accent-swatch[data-accent="emerald"] { --swatch: #4ade80; }
+:root[data-theme="dark"] .accent-swatch[data-accent="rose"] { --swatch: #fb7185; }
+:root[data-theme="dark"] .accent-swatch[data-accent="violet"] { --swatch: #a78bfa; }
+:root[data-theme="dark"] .accent-swatch[data-accent="teal"] { --swatch: #2dd4bf; }
+
+/* Surface tone swatches: split ground/card chip matching light or dark theme. */
+.surface-chip {
+  width: 18px;
+  height: 14px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, var(--surf-a) 50%, var(--surf-b) 50%);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.surface-swatch[data-surface="paper"] { --surf-a: #f4f2ee; --surf-b: #ffffff; }
+.surface-swatch[data-surface="pure"] { --surf-a: #f6f6f7; --surf-b: #ffffff; }
+.surface-swatch[data-surface="slate"] { --surf-a: #eef2f6; --surf-b: #ffffff; }
+.surface-swatch[data-surface="sepia"] { --surf-a: #f3ede0; --surf-b: #fbf8f1; }
+.surface-swatch[data-surface="forest"] { --surf-a: #edf2ee; --surf-b: #fbfdfb; }
+:root[data-theme="dark"] .surface-swatch[data-surface="paper"] { --surf-a: #121110; --surf-b: #1d1c19; }
+:root[data-theme="dark"] .surface-swatch[data-surface="pure"] { --surf-a: #09090a; --surf-b: #17171a; }
+:root[data-theme="dark"] .surface-swatch[data-surface="slate"] { --surf-a: #0e1218; --surf-b: #19212c; }
+:root[data-theme="dark"] .surface-swatch[data-surface="sepia"] { --surf-a: #16130f; --surf-b: #231e18; }
+:root[data-theme="dark"] .surface-swatch[data-surface="forest"] { --surf-a: #0e1410; --surf-b: #19231c; }
+
+.appearance-rule {
+  border: 0;
+  height: 1px;
+  background: var(--line-soft);
+  margin: 8px 0;
+}
+.appearance-swatch-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.appearance-custom-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.appearance-color-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--fs-s);
+}
+.appearance-color-field input[type="color"] {
+  width: 28px;
+  height: 24px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  cursor: pointer;
+}
+.appearance-hex {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.appearance-preset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 /* The board preview: a 2x2 board in the theme's own squares, named beside it. */
 .board-mini {
   display: grid;
@@ -647,9 +729,10 @@
    each draw their 2px selection underline at an identical 6px gap below their
    own visual content (instead of a shared 44px box producing uneven heights). */
 @media (min-width: 761px) {
-  #set-appearance .pf-row { padding: 12px 0; }
+  #set-appearance .pf-row { padding: 10px 0; }
   #set-appearance .accent-swatch,
   #set-appearance .board-color-swatch,
+  #set-appearance .surface-swatch,
   #view-settings #piece-style-picker .piece-style-option {
     position: relative;
     min-height: 0;
@@ -674,6 +757,7 @@
   }
   #set-appearance .accent-swatch[aria-pressed="true"],
   #set-appearance .board-color-swatch[aria-pressed="true"],
+  #set-appearance .surface-swatch[aria-pressed="true"],
   #view-settings #piece-style-picker .piece-style-option.is-active {
     background: transparent;
     color: var(--text);
@@ -684,6 +768,7 @@
   }
   #set-appearance .accent-swatch[aria-pressed="true"]::after,
   #set-appearance .board-color-swatch[aria-pressed="true"]::after,
+  #set-appearance .surface-swatch[aria-pressed="true"]::after,
   #view-settings #piece-style-picker .piece-style-option.is-active::after {
     content: "";
     position: absolute;
@@ -740,3 +825,262 @@
 .board-square { width: 14px; height: 14px; }
 .board-square.light { background: var(--square-light); }
 .board-square.dark { background: var(--square-dark); }
+
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
+  /* Settings: one grouped list per section, like the iOS Settings app. Every
+     row is 48px, actions are tinted text, sliders get the row's full width. */
+  #view-settings .settings { display: flex; flex-direction: column; gap: 0; align-items: stretch; }
+  /* The section strip stays on a phone: it is the only way to reach a section
+     there, and it holds while the cards scroll. Six sections do not fit one
+     row at 390px; wrapped into two rows they took 100px of a sticky strip on
+     every scroll. The strip is one row that scrolls sideways inside itself
+     (never the page); a cut-off word at the edge says there is more, and the
+     open section is scrolled into view whenever it changes (settings.js). */
+  #view-settings .settings-nav {
+    position: sticky;
+    top: 0;
+    /* Above the cards' positioned controls (segmented buttons carry a hit
+       area), which otherwise paint over the strip as they scroll under it. */
+    z-index: 1;
+    /* The strip is a flex row: without it the inline links wrapped "Engine"
+       onto a second 44px line. */
+    display: flex;
+    width: auto;
+    max-width: none;
+    flex-wrap: nowrap;
+    gap: 0;
+    margin: 0 calc(-1 * var(--phone-gutter)) 12px;
+    padding: 0 var(--phone-gutter);
+    border-radius: 0;
+    background: var(--bg);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--phone-gutter);
+    scrollbar-width: none;
+    /* Cards pass under the strip while the page scrolls; the hairline says
+       the strip ends there, and the open tab's bar sits on it. */
+    box-shadow: inset 0 -1px 0 var(--line);
+    /* Six sections do not fit one phone row, so the last tab is cut by the
+       edge and reads as a broken word ("Playin"). Fade the edge that still has
+       tabs behind it (settings.js sets data-edge); the cut label then reads as
+       "more this way", and the fade goes away at the end of the strip. */
+    --edge-fade: 28px;
+  }
+  #view-settings .settings-nav[data-edge="end"] {
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--edge-fade)), transparent);
+  }
+  #view-settings .settings-nav[data-edge="start"] {
+    mask-image: linear-gradient(to right, transparent, #000 var(--edge-fade));
+  }
+  #view-settings .settings-nav[data-edge="both"] {
+    mask-image: linear-gradient(to right, transparent, #000 var(--edge-fade), #000 calc(100% - var(--edge-fade)), transparent);
+  }
+  #view-settings .settings-nav::-webkit-scrollbar { display: none; }
+  /* A row of text tabs, like a native segmented header: the open one is ink
+     with a bar under it, the rest are muted words. Pills on pills read as six
+     buttons competing with the cards' own buttons. */
+  #view-settings .settings-nav-link {
+    position: relative;
+    flex: 1 0 auto;
+    justify-content: center;
+    min-height: 36px;
+    padding: 0 8px;
+    border-radius: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  #view-settings .settings-nav-link:hover { background: none; color: var(--text); }
+  #view-settings .settings-nav-link.is-active { background: none; color: var(--text); }
+  #view-settings .settings-nav-link::after {
+    content: "";
+    position: absolute;
+    right: 8px;
+    bottom: 0;
+    left: 8px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  #view-settings .settings-nav-link.is-active::after { opacity: 1; }
+  /* The desktop label column draws its line on the left edge; the strip has none. */
+  #view-settings .settings-content { display: flex; flex-direction: column; gap: var(--phone-gap); }
+  /* The section strip is the page's docked bar; the title scrolls away under
+     it rather than docking above it as a second bar. */
+  #view-settings .page-head { position: static; }
+  #view-settings .set { padding: 0 16px; }
+  /* A long section title plus its info and action buttons (Maia3: "Download",
+     "Reset cache") overflowed 320px; the buttons wrap under the title instead. */
+  #view-settings .set h2 { flex-wrap: wrap; gap: 4px 2px; }
+  /* The section title is a heading, not a stamped label: sentence case, ink,
+     and separated from the rows by space. */
+  #view-settings .set h2 {
+    min-height: 36px;
+    margin: 0;
+    padding: 14px 0 4px;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  #view-settings :is(.set-row, .pf-row, .acct-row, .conn-row) {
+    flex-wrap: nowrap;
+    min-height: 44px;
+    padding: 6px 0;
+    border: 0;
+    font-size: 15px;
+  }
+  #view-settings .pf-row-label { font-size: 15px; font-weight: 400; }
+  /* A label is never squeezed under its value: "Engine" ran into "Stockfish
+     19.0.0 lite (WASM)" with no gap. The value side wraps instead. */
+  #view-settings .set-row > span:first-child { flex: none; }
+  #view-settings .set-row-value { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; text-align: right; }
+  /* A slider's thumb gets a thumb-sized hit row; the 4px track stays drawn. */
+  #view-settings input[type="range"] { height: 36px; min-height: 36px; }
+  /* The linked username is a target on a phone. */
+  #view-settings .conn-user { min-width: 36px; min-height: 36px; }
+  /* Settings row buttons are the shared .btn at the shared phone height; only
+     the padding grows for a thumb. */
+  #view-settings .set :is(.btn, .btn.sm) { padding: 0 14px; font-size: 14px; }
+  #view-settings .set .seg-btn { padding: 0 12px; }
+  #view-settings .status-pill { font-size: 13px; }
+  #view-settings .set .faint,
+  #view-settings .set .note { margin: 8px 0; font-size: 13px; }
+  /* Sign out takes its own line under the identity, on the name's own edge
+     (avatar 48px + the block's 12px gap): beside the name it cut the name to
+     "onlyformu…", and 8px short of that edge it read as a stray button. */
+  /* The linked account's ⋯ is a thumb target, and its menu is an action sheet
+     at the thumb like every other phone menu, not a 132px popover over the
+     row under it. */
+  #view-settings .conn-menu-btn { min-width: 36px; height: 36px; font-size: 16px; }
+  /* !important: account.js positions the menu with inline top/left. */
+  #view-settings .conn-menu {
+    top: auto !important;
+    left: 8px !important;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    gap: 0;
+    min-width: 0;
+    padding: 6px 0;
+    border: 0;
+    border-radius: var(--radius-card);
+    box-shadow: none;
+    animation: phone-sheet-up var(--dur-fast) var(--ease-out);
+  }
+  #view-settings .conn-menu-item { min-height: 44px; padding: 0 18px; border-radius: 0; font-size: 15px; }
+  #view-settings .conn-menu-item + .conn-menu-item { border-top: 1px solid var(--line); /* taste-skill-ignore: a divider inside a menu */ }
+  #view-settings .acct-block { margin-top: 0; }
+  #view-settings .acct-block-head { color: var(--muted); font-size: 13px; font-weight: 500; }
+  #view-settings .acct-block > .btn { margin: 4px 0; }
+  #view-settings #settings-account-data { padding-top: 0; }
+  #view-settings .acct-danger-zone { margin: 0; }
+  /* Sliders: the label on its own line, the control under it full width. */
+  #view-settings .set-row:has(.slider) { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 0; }
+  #view-settings .slider { gap: 12px; }
+  #view-settings .slider input[type="range"] { flex: 1 1 auto; width: auto; min-width: 0; }
+  #view-settings #piece-style-picker { flex-wrap: nowrap; gap: 8px; padding: 0; border: 0; background: none; }
+  #view-settings #piece-style-picker .piece-style-option { flex: 1 1 0; flex-direction: column; justify-content: center; min-height: 36px; height: auto; padding: 6px 8px 6px 6px; border-radius: var(--radius); background: var(--surface-3); }
+
+  /* ---- Settings, round 2: grouped lists with trailing text actions --------
+     Every row is a label on the left and one quiet action or value on the
+     right (iOS Settings, the Chess.com settings screens): boxed buttons of
+     five widths down a card read as a form, and two blue Download blocks
+     out-shouted the page. Groups are split by a band of the page ground, so
+     one card reads as several inset lists without boxes inside boxes. */
+  #view-settings .set :is(.set-row, .acct-row, .dl-head) .btn:not(.primary, .pf-switch),
+  #view-settings .set .dl-head .btn.primary,
+  #view-settings .acct-edit {
+    min-width: 36px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--accent-strong);
+    font-size: 15px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  #view-settings .set .btn.danger { color: var(--danger-strong); }
+  #view-settings .acct-edit { height: 32px; min-height: 32px; font-size: 14px; }
+  #view-settings .acct-edit::after { content: ""; position: absolute; inset: -6px -4px; }
+  #view-settings .acct-edit { position: relative; }
+  /* A segmented control inside a white card: the chosen plate is the card's
+     own white, so it needs an edge to read as chosen, and the other options
+     step back to the muted ink. */
+  #view-settings .set .seg:not(#piece-style-picker) .seg-btn { color: var(--muted); font-weight: 500; }
+  #view-settings .set .seg:not(#piece-style-picker) .seg-btn.is-active { color: var(--text); font-weight: 500; outline: 1px solid var(--line-strong); outline-offset: -3px; }
+  /* Account: the identity heads the card, the rows follow, Sign out closes
+     the list as its own row (it hung under the email as an orphan button). */
+  #view-settings #settings-account-body { display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 12px; }
+  #view-settings #settings-account-body > :not(.acct-id) { grid-column: 1 / -1; }
+  #view-settings .acct-id { display: contents; }
+  #view-settings .acct-avatar { align-self: center; }
+  #view-settings .acct-id-text { padding: 14px 0; }
+  #view-settings .acct-id-name { gap: 4px; }
+  #view-settings .set .btn.acct-signout {
+    grid-column: 1 / -1;
+    margin: 0;
+    order: 9;
+    justify-content: flex-start;
+    width: 100%;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  #view-settings :is(#settings-account-body, #settings-account-data) > .acct-row { min-height: 36px; box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */ }
+  #view-settings .acct-row-text { min-width: 0; }
+  #view-settings #set-account .acct-block {
+    margin: 0 -16px;
+    padding: 0 16px;
+    border-top: 8px solid var(--bg); /* taste-skill-ignore: a band of the page ground splits two groups, not a line */
+  }
+  #view-settings .acct-block-head { display: flex; align-items: center; gap: 2px; min-height: 40px; padding: 8px 0 0; }
+  #view-settings #set-connections .hint { margin: 0 0 6px; color: var(--muted); font-size: 14px; line-height: 1.4; }
+  #view-settings .set .btn.conn-link {
+    justify-content: flex-start;
+    width: 100%;
+    height: 36px;
+    min-height: 36px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */
+    color: var(--accent-strong);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  #view-settings .acct-block > .btn.conn-link { margin: 0; }
+  #view-settings .acct-danger-zone { padding: 0; box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */ }
+  #view-settings .acct-danger-zone > summary { display: flex; align-items: center; min-height: 44px; color: var(--danger-strong); font-size: 15px; font-weight: 500; }
+  #view-settings .acct-danger { padding: 0 0 12px; }
+  /* Wide appearance controls sit below their labels on a phone. */
+  #set-appearance { grid-template-columns: minmax(0, 1fr); }
+  #set-appearance .pf-row:has(> :is(.seg, .surface-swatches, .appearance-swatch-stack, .appearance-preset-actions)) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 0;
+  }
+  #set-appearance .seg { flex-wrap: wrap; }
+  #view-settings #settings-board-colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); gap: 6px; }
+  #view-settings .board-color-swatch { flex-direction: column; justify-content: center; gap: 4px; min-height: 60px; padding: 6px 2px; border-radius: var(--radius); background: var(--surface-3); color: var(--text); font-size: 12px; }
+  #view-settings .board-color-swatch[aria-pressed="true"] { background: var(--accent-soft); font-weight: 500; }
+  #view-settings .board-color-swatch[aria-pressed="true"]::after { content: none; }
+  /* Engine: a long value takes its own line under a small label, its action
+     at the right ("Stockfish 19.0.0 lite (WASM)" wrapped beside "Engine" and
+     left Refresh alone under it). */
+  #view-settings .set-row:has(> .set-row-value) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 8px 0; }
+  #view-settings .set-row:has(> .set-row-value) > span:first-child { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+  #view-settings .set-row-value { display: contents; }
+  #view-settings .set-row-value > b { min-width: 0; font-size: 14px; font-weight: 500; text-align: left; text-wrap: balance; }
+}

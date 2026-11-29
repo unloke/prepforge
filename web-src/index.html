@@ -807,21 +807,159 @@
               </select>
               <div class="pf-row">
                 <span class="pf-row-text">
+                  <span class="pf-row-label" id="settings-surface-label">Surface tone</span>
+                </span>
+                <div class="surface-swatches" role="group" aria-labelledby="settings-surface-label" id="settings-surface-pickers"></div>
+              </div>
+              <div class="pf-row">
+                <span class="pf-row-text">
+                  <span class="pf-row-label" id="settings-contrast-label">Contrast</span>
+                </span>
+                <div class="seg" role="group" aria-labelledby="settings-contrast-label" id="settings-contrast-seg">
+                  <button type="button" class="seg-btn" data-pref-value="normal">Normal</button>
+                  <button type="button" class="seg-btn" data-pref-value="high">Higher</button>
+                </div>
+              </div>
+              <div class="pf-row">
+                <span class="pf-row-text">
                   <span class="pf-row-label" id="settings-accent-label">Accent color</span>
                 </span>
-                <div class="accent-swatches" role="group" aria-labelledby="settings-accent-label" id="settings-accent-pickers"></div>
+                <div class="appearance-swatch-stack">
+                  <div class="accent-swatches" role="group" aria-labelledby="settings-accent-label" id="settings-accent-pickers"></div>
+                  <div class="appearance-custom-row" id="settings-custom-accent-row" hidden>
+                    <label class="appearance-color-field">
+                      <input type="color" id="settings-custom-accent" value="#2859d9" aria-label="Custom accent color" />
+                      <span class="appearance-hex" id="settings-custom-accent-hex">#2859d9</span>
+                    </label>
+                  </div>
+                </div>
               </div>
+              <hr class="appearance-rule" />
               <div class="pf-row">
                 <span class="pf-row-text">
                   <span class="pf-row-label" id="settings-board-colors-label">Board colors</span>
                 </span>
-                <div class="board-color-swatches" role="group" aria-labelledby="settings-board-colors-label" id="settings-board-colors"></div>
+                <div class="appearance-swatch-stack">
+                  <div class="board-color-swatches" role="group" aria-labelledby="settings-board-colors-label" id="settings-board-colors"></div>
+                  <div class="appearance-custom-row" id="settings-custom-board-row" hidden>
+                    <label class="appearance-color-field">
+                      <span>Light</span>
+                      <input type="color" id="settings-custom-board-light" value="#e8e4dc" aria-label="Custom light square color" />
+                    </label>
+                    <label class="appearance-color-field">
+                      <span>Dark</span>
+                      <input type="color" id="settings-custom-board-dark" value="#7c8c9e" aria-label="Custom dark square color" />
+                    </label>
+                  </div>
+                </div>
               </div>
               <div class="pf-row">
                 <span class="pf-row-text">
                   <span class="pf-row-label" id="piece-style-label">Piece set</span>
                 </span>
                 <div class="seg" role="group" aria-labelledby="piece-style-label" id="piece-style-picker"></div>
+              </div>
+              <div class="pf-row">
+                <span class="pf-row-text">
+                  <span class="pf-row-label" id="settings-board-frame-label">Board frame</span>
+                </span>
+                <div class="seg" role="group" aria-labelledby="settings-board-frame-label" id="settings-board-frame-seg">
+                  <button type="button" class="seg-btn" data-pref-value="none">None</button>
+                  <button type="button" class="seg-btn" data-pref-value="thin">Thin</button>
+                  <button type="button" class="seg-btn" data-pref-value="thick">Framed</button>
+                </div>
+              </div>
+              <div class="pf-row">
+                <span class="pf-row-text">
+                  <span class="pf-row-label" id="settings-board-radius-label">Board corners</span>
+                </span>
+                <div class="seg" role="group" aria-labelledby="settings-board-radius-label" id="settings-board-radius-seg">
+                  <button type="button" class="seg-btn" data-pref-value="square">Square</button>
+                  <button type="button" class="seg-btn" data-pref-value="subtle">Subtle</button>
+                  <button type="button" class="seg-btn" data-pref-value="rounded">Rounded</button>
+                </div>
+              </div>
+              <div class="pf-row">
+                <span class="pf-row-text">
+                  <span class="pf-row-label" id="settings-arrow-opacity-label">Arrow opacity</span>
+                </span>
+                <div class="slider">
+                  <input type="range" id="settings-arrow-opacity" min="35" max="95" step="5" value="68" aria-labelledby="settings-arrow-opacity-label" />
+                  <b class="strength-readout" id="settings-arrow-opacity-readout">68%</b>
+                </div>
+              </div>
+              <hr class="appearance-rule" />
+              <div class="pf-row">
+                <span class="pf-row-text">
+                  <span class="pf-row-label" id="settings-ui-font-label">Interface font</span>
+                </span>
+                <div class="seg" role="group" aria-labelledby="settings-ui-font-label" id="settings-ui-font-seg">
+                  <button type="button" class="seg-btn" data-pref-value="geist">Geist</button>
+                  <button type="button" class="seg-btn" data-pref-value="system">System</button>
+                  <button type="button" class="seg-btn" data-pref-value="serif">Serif</button>
+                  <button type="button" class="seg-btn" data-pref-value="mono">Mono</button>
+                </div>
+              </div>
+              <div class="pf-row">
+                <span class="pf-row-text">
+                  <span class="pf-row-label" id="settings-heading-font-label">Headings</span>
+                </span>
+                <div class="seg" role="group" aria-labelledby="settings-heading-font-label" id="settings-heading-font-seg">
+                  <button type="button" class="seg-btn" data-pref-value="serif">Serif</button>
+                  <button type="button" class="seg-btn" data-pref-value="sans">Sans</button>
+                </div>
+              </div>
+              <div class="pf-row">
+                <span class="pf-row-text">
+                  <span class="pf-row-label" id="settings-font-scale-label">Text size</span>
+                </span>
+                <div class="seg" role="group" aria-labelledby="settings-font-scale-label" id="settings-font-scale-seg">
+                  <button type="button" class="seg-btn" data-pref-value="sm">Small</button>
+                  <button type="button" class="seg-btn" data-pref-value="md">Default</button>
+                  <button type="button" class="seg-btn" data-pref-value="lg">Large</button>
+                  <button type="button" class="seg-btn" data-pref-value="xl">XL</button>
+                </div>
+              </div>
+              <div class="pf-row">
+                <span class="pf-row-text">
+                  <span class="pf-row-label" id="settings-density-label">Density</span>
+                </span>
+                <div class="seg" role="group" aria-labelledby="settings-density-label" id="settings-density-seg">
+                  <button type="button" class="seg-btn" data-pref-value="compact">Compact</button>
+                  <button type="button" class="seg-btn" data-pref-value="default">Default</button>
+                  <button type="button" class="seg-btn" data-pref-value="comfortable">Comfortable</button>
+                </div>
+              </div>
+              <div class="pf-row">
+                <span class="pf-row-text">
+                  <span class="pf-row-label" id="settings-radius-label">Corner style</span>
+                </span>
+                <div class="seg" role="group" aria-labelledby="settings-radius-label" id="settings-radius-seg">
+                  <button type="button" class="seg-btn" data-pref-value="sharp">Sharp</button>
+                  <button type="button" class="seg-btn" data-pref-value="default">Default</button>
+                  <button type="button" class="seg-btn" data-pref-value="rounded">Rounded</button>
+                </div>
+              </div>
+              <div class="pf-row">
+                <span class="pf-row-text">
+                  <span class="pf-row-label" id="settings-motion-label">Motion</span>
+                </span>
+                <div class="seg" role="group" aria-labelledby="settings-motion-label" id="settings-motion-seg">
+                  <button type="button" class="seg-btn" data-pref-value="system">System</button>
+                  <button type="button" class="seg-btn" data-pref-value="normal">Full</button>
+                  <button type="button" class="seg-btn" data-pref-value="reduce">Reduced</button>
+                </div>
+              </div>
+              <hr class="appearance-rule" />
+              <div class="pf-row">
+                <span class="pf-row-text">
+                  <span class="pf-row-label">Preset</span>
+                </span>
+                <div class="appearance-preset-actions">
+                  <button type="button" class="btn sm" id="settings-appearance-copy" title="Copy current appearance settings as JSON">Copy</button>
+                  <button type="button" class="btn sm" id="settings-appearance-import" title="Paste appearance preset JSON">Import</button>
+                  <button type="button" class="btn sm" id="settings-appearance-reset" title="Restore default appearance">Reset</button>
+                </div>
               </div>
             </section>
             <section class="card set" id="set-board" data-area="board" hidden>
@@ -914,6 +1052,18 @@
               </div>
               <div class="pf-info-pop" id="maia-analysis-info-pop" hidden>
                 Adds the Maia3 human layer to analysis: classification, coach intuition, and brilliant signals. Stockfish always runs; this layer is skipped when off.
+              </div>
+              <div class="pf-row">
+                <span class="pf-row-text">
+                  <span class="pf-row-label" id="settings-engine-build-label">Live engine in Repertoire</span>
+                </span>
+                <button type="button" class="pf-switch" id="settings-engine-build" role="switch" aria-checked="false" aria-labelledby="settings-engine-build-label"><span class="pf-knob"></span></button>
+              </div>
+              <div class="pf-row">
+                <span class="pf-row-text">
+                  <span class="pf-row-label" id="settings-engine-analyze-label">Live engine in Analyze</span>
+                </span>
+                <button type="button" class="pf-switch" id="settings-engine-analyze" role="switch" aria-checked="false" aria-labelledby="settings-engine-analyze-label"><span class="pf-knob"></span></button>
               </div>
             </section>
           </div>

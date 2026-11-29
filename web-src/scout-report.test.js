@@ -636,7 +636,9 @@ describe("scout-report rendering", () => {
       { speedFilter: "all" },
     );
     expect(String(html)).toContain("Your game plan");
-    expect(String(html)).toContain('<b class="scout-prep-them">');
+    expect(String(html)).toMatch(/class="scout-line-moves scout-line-toggle"[^>]*><span title="[^"]+">/);
+    expect(String(html)).not.toContain("scout-prep-arrow");
+    expect(String(html)).not.toContain("No reply");
     expect(String(html)).not.toContain("After <b");
     expect(String(html)).not.toContain("When they play");
     expect(String(html)).toContain("scout-score-pct");

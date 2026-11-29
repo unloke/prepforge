@@ -14,13 +14,9 @@ const SCENARIOS = [
     async assert(page) {
       const prepLine = page.locator("#scout-results .scout-line").first();
       await prepLine.waitFor({ timeout: TIMEOUT_MS });
-      const path = prepLine.locator(".scout-prep-them");
-      const reply = prepLine.locator(".scout-prep-you");
-      if (!(await path.isVisible()) || !/1\.\s*e4\s+c5/.test(await path.textContent())) {
+      const path = prepLine.locator(".scout-line-moves");
+      if (!(await path.isVisible()) || !/^1\.\s*e4\s+c5$/.test((await path.textContent()).trim())) {
         fail("the prep row should show the e4 c5 position");
-      }
-      if (!(await reply.isVisible()) || (await reply.textContent()).trim() !== "Nc3") {
-        fail("the prep row should show Nc3 as the reply");
       }
       const card = prepLine.getByTestId("scout-refutation-card");
       await card.waitFor({ timeout: TIMEOUT_MS });

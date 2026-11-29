@@ -4,8 +4,8 @@ import { cssSource } from "../test-styles-source.js";
 // The identity block on a phone heads a grouped list: avatar and name on one
 // row, then Password and the plan as rows, and Sign out closes the list as a
 // row of its own. Hung under the email it read as a stray, orphaned button.
-const phoneCss = cssSource("phone.css");
-const phone = phoneCss.slice(phoneCss.indexOf("@media (max-width: 760px)"));
+const settingsCss = cssSource("views/settings.css");
+const phone = settingsCss.slice(settingsCss.indexOf("@media (max-width: 760px)"));
 
 function rule(css, selector) {
   const at = css.indexOf(selector + " {");

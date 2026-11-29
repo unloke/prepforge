@@ -32,10 +32,26 @@ export const PIECE_SETS = {
     q: html`<circle cx="12" cy="12" r="3.5"></circle><circle cx="22.5" cy="9" r="3.5"></circle><circle cx="33" cy="12" r="3.5"></circle><path d="M12 17l5 16h11l5-16-8 7-2.5-9-2.5 9z"></path><path d="M13 35h19v5H13z"></path>`,
     k: html`<path d="M21 7h3v7h6v3h-6v6h-3v-6h-6v-3h6z"></path><path d="M15 31c1-8 5-12 7.5-14C25 19 29 23 30 31z"></path><path d="M13 35h19v5H13z"></path>`,
   },
+  neo: {
+    p: html`<circle cx="22.5" cy="14" r="5.5"></circle><path d="M17.5 20.5h10l3 13.5h-16z"></path><rect x="11" y="34.5" width="23" height="5" rx="2.5"></rect>`,
+    n: html`<path d="M12 34.5c1.5-8 6-11.5 7.5-16.5l-5.5 2.5-3.5-4.5 6-8.5 6.5-1.5c7 1.5 11.5 7.5 11.5 15 0 4.5-1.5 9-3.5 13.5z"></path><rect x="10.5" y="34.5" width="24" height="5" rx="2.5"></rect><circle cx="22.5" cy="13.5" r="1.4" class="piece-cut"></circle>`,
+    b: html`<circle cx="22.5" cy="8.5" r="2.6"></circle><path d="M22.5 11.5c-5.5 4.2-8.5 9.5-7 16.5l2 6.5h10l2-6.5c1.5-7-1.5-12.3-7-16.5z"></path><path class="piece-line" d="M20 21h5M22.5 18.5v5"></path><rect x="11" y="34.5" width="23" height="5" rx="2.5"></rect>`,
+    r: html`<path d="M12 10h5v4h3.5v-4h4v4H28v-4h5v8.5l-3 3v13H15v-13l-3-3z"></path><rect x="10.5" y="34.5" width="24" height="5" rx="2.5"></rect>`,
+    q: html`<circle cx="9.5" cy="13.5" r="2.2"></circle><circle cx="16" cy="10.5" r="2.2"></circle><circle cx="22.5" cy="9" r="2.2"></circle><circle cx="29" cy="10.5" r="2.2"></circle><circle cx="35.5" cy="13.5" r="2.2"></circle><path d="M10.5 16.5 15 34.5h15l4.5-18-6 6-3-9-3 9-3-9-3 9z"></path><rect x="11" y="34.5" width="23" height="5" rx="2.5"></rect>`,
+    k: html`<path d="M20.8 5.5h3.4v4h4v3.2h-4v4.3h-3.4v-4.3h-4V9.5h4z"></path><path d="M22.5 17c-6 0-10.5 4.2-9.5 10.5l2 7h15l2-7C33 21.2 28.5 17 22.5 17z"></path><rect x="11" y="34.5" width="23" height="5" rx="2.5"></rect>`,
+  },
+  minimal: {
+    p: html`<circle cx="22.5" cy="15" r="5"></circle><path d="M15 38c1-9 4-15 7.5-15S29 29 30 38z"></path>`,
+    n: html`<path d="M13 38c1-11 6-14 8-21l-6 2-2-4 7-7h6c6 2 9 8 8 16l-2 14z"></path>`,
+    b: html`<path d="M22.5 8 31 23l-3 15H17l-3-15z"></path><circle cx="22.5" cy="21" r="2" class="piece-cut"></circle>`,
+    r: html`<path d="M13 11h19v7h-3v14h4v6H12v-6h4V18h-3z"></path>`,
+    q: html`<path d="M10 14l6 9 6.5-13L29 23l6-9-4 24H14z"></path>`,
+    k: html`<path d="M21 6h3v6h5v3h-5v4h8l-3 19H16l-3-19h8v-4h-5v-3h5z"></path>`,
+  },
 };
 
 export const PIECE_STYLE_KEY = "prepforge.piece_style";
-const PIECE_STYLE_LABELS = { berlin: "Staunton Pro", classic: "Classic" };
+const PIECE_STYLE_LABELS = { berlin: "Staunton Pro", classic: "Classic", neo: "Neo", minimal: "Minimal" };
 
 export function activePieceSet() {
   return PIECE_SETS[appState.pieceStyle] || PIECE_SETS.berlin;
@@ -123,8 +139,15 @@ export function renderPrefsToggles() {
       const volume = key === "sounds"
         ? html`<div class="pf-row pf-volume"${pref("sounds") ? "" : " hidden"}><span class="pf-row-text"><span class="pf-row-label" id="pf-volume-label">Volume</span></span><input type="range" id="pf-volume" min="0" max="100" step="5" value="${String(pref("soundVolume"))}" aria-labelledby="pf-volume-label" /></div>`
         : "";
+      const animSpeed = key === "moveAnim"
+        ? html`<div class="pf-row pf-anim-speed"${pref("moveAnim") ? "" : " hidden"}><span class="pf-row-text"><span class="pf-row-label" id="pf-anim-speed-label">Animation speed</span></span><div class="seg" role="group" aria-labelledby="pf-anim-speed-label" id="pf-anim-speed-seg">${["fast", "normal", "slow"].map((s) => {
+          const active = (pref("moveAnimSpeed") || "normal") === s;
+          const text = s === "fast" ? "Fast" : s === "slow" ? "Slow" : "Normal";
+          return html`<button type="button" class="seg-btn${active ? " is-active" : ""}" data-anim-speed="${s}" aria-pressed="${active}">${text}</button>`;
+        })}</div></div>`
+        : "";
       return (
-        html`<div class="pf-row"><span class="pf-row-text"><span class="pf-row-label">${label}</span></span><button type="button" class="pf-switch${on}" data-pref="${key}" role="switch" aria-checked="${pref(key)}" aria-label="${label}"><span class="pf-knob"></span></button></div>${volume}`
+        html`<div class="pf-row"><span class="pf-row-text"><span class="pf-row-label">${label}</span></span><button type="button" class="pf-switch${on}" data-pref="${key}" role="switch" aria-checked="${pref(key)}" aria-label="${label}"><span class="pf-knob"></span></button></div>${volume}${animSpeed}`
       );
     })}`;
   host.querySelectorAll(".pf-switch").forEach((btn) => {
@@ -134,6 +157,20 @@ export function renderPrefsToggles() {
       btn.classList.toggle("is-on", pref(key));
       btn.setAttribute("aria-checked", String(pref(key)));
       if (key === "sounds") host.querySelector(".pf-volume").hidden = !pref(key);
+      if (key === "moveAnim") {
+        const speedRow = host.querySelector(".pf-anim-speed");
+        if (speedRow) speedRow.hidden = !pref(key);
+      }
+    });
+  });
+  host.querySelectorAll("#pf-anim-speed-seg .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setPref("moveAnimSpeed", btn.dataset.animSpeed);
+      host.querySelectorAll("#pf-anim-speed-seg .seg-btn").forEach((other) => {
+        const active = other === btn;
+        other.classList.toggle("is-active", active);
+        other.setAttribute("aria-pressed", String(active));
+      });
     });
   });
   // Dragging previews the level with a move click; the value is stored on release.
@@ -250,6 +287,13 @@ export function resolveBoardMove({ from, to, moves, board, play }) {
     const move = legalMoveFor(from, to, moves);
     if (move) play(move);
     return;
+  }
+  if (pref("autoQueen")) {
+    const queen = `${from}${to}q`;
+    if (moves.includes(queen)) {
+      play(queen);
+      return;
+    }
   }
   const fen = board?.fen;
   const piece = board?.squares?.get(from)?.dataset.piece;

@@ -26,8 +26,8 @@ describe("scout lines table", () => {
     expect(scoutRowPlyLimit({ sans: sans38, covered: 30, prepared: false })).toBe(24);
   });
 
-  it("keeps the whole line when the row names your reply to its final position", () => {
-    expect(scoutRowPlyLimit({ sans: sans38, suggestedReply: { uci: "e7e5" } })).toBe(38);
+  it("keeps the row preview capped even when an end-position reply is available", () => {
+    expect(scoutRowPlyLimit({ sans: sans38, suggestedReply: { uci: "e7e5" } })).toBe(16);
   });
 
   it("W/D/L bar is three segments with the counts beside it", () => {

@@ -1,16 +1,78 @@
 import { appState, settingsState, boards } from "./state.js";
 import { hooks } from "./hooks.js";
-import { DEFAULT_ACCENT, DEFAULT_BOARD_THEME, PREFS_KEY, applyAccent, applyBoardTheme, applyTheme, readStoredAccent, readStoredPrefs, readStoredTheme, setAccent, storeTheme } from "../theme.js";
+import {
+  BOARD_FRAME_MODES,
+  BOARD_RADIUS_MODES,
+  CONTRAST_MODES,
+  DEFAULT_ACCENT,
+  DEFAULT_ARROW_OPACITY,
+  DEFAULT_BOARD_FRAME,
+  DEFAULT_BOARD_RADIUS,
+  DEFAULT_BOARD_THEME,
+  DEFAULT_CONTRAST,
+  DEFAULT_CUSTOM_ACCENT,
+  DEFAULT_CUSTOM_BOARD_DARK,
+  DEFAULT_CUSTOM_BOARD_LIGHT,
+  DEFAULT_DENSITY,
+  DEFAULT_FONT_SCALE,
+  DEFAULT_HEADING_FONT,
+  DEFAULT_MOTION,
+  DEFAULT_RADIUS,
+  DEFAULT_SURFACE,
+  DEFAULT_UI_FONT,
+  DENSITY_MODES,
+  FONT_SCALE_MODES,
+  HEADING_FONT_MODES,
+  MOTION_MODES,
+  PREFS_KEY,
+  RADIUS_MODES,
+  SURFACE_MODES,
+  UI_FONT_MODES,
+  applyAccent,
+  applyAppearanceAttr,
+  applyArrowOpacity,
+  applyBoardTheme,
+  applyTheme,
+  readStoredAccent,
+  readStoredPrefs,
+  readStoredTheme,
+  setAccent,
+  storeTheme,
+} from "../theme.js";
 import { fetchLichessProfile } from "../lichess-profile.js";
 
-const DEFAULT_PREFS = {
+export const APPEARANCE_DEFAULTS = Object.freeze({
   theme: "system",
+  surface: DEFAULT_SURFACE,
+  contrast: DEFAULT_CONTRAST,
   accent: DEFAULT_ACCENT,
+  customAccent: DEFAULT_CUSTOM_ACCENT,
   boardTheme: DEFAULT_BOARD_THEME,
+  customBoardLight: DEFAULT_CUSTOM_BOARD_LIGHT,
+  customBoardDark: DEFAULT_CUSTOM_BOARD_DARK,
+  boardFrame: DEFAULT_BOARD_FRAME,
+  boardRadius: DEFAULT_BOARD_RADIUS,
+  arrowOpacity: DEFAULT_ARROW_OPACITY,
+  uiFont: DEFAULT_UI_FONT,
+  headingFont: DEFAULT_HEADING_FONT,
+  fontScale: DEFAULT_FONT_SCALE,
+  density: DEFAULT_DENSITY,
+  radius: DEFAULT_RADIUS,
+  motion: DEFAULT_MOTION,
+});
+
+const DEFAULT_PREFS = {
+  ...APPEARANCE_DEFAULTS,
   coordinates: true,
+  legalMoves: true,
+  lastMoveHighlight: true,
   lastMovePulse: true,
+  moveBadges: true,
+  branchArrows: true,
+  autoQueen: false,
   flipAnim: true,
   moveAnim: true,
+  moveAnimSpeed: "normal",
   sounds: true,
   soundVolume: 80,
   bestArrow: true,
@@ -32,7 +94,12 @@ const DEFAULT_PREFS = {
 };
 export const PREF_LABELS = {
   coordinates: "Board coordinates",
+  legalMoves: "Legal move indicators",
+  lastMoveHighlight: "Highlight last move",
   lastMovePulse: "Last-move pulse",
+  moveBadges: "Move classification badges",
+  branchArrows: "Repertoire branch arrows",
+  autoQueen: "Always promote to queen",
   flipAnim: "Flip animation",
   moveAnim: "Move animation",
   sounds: "Sound effects",
@@ -84,21 +151,64 @@ export function setPref(name, value) {
   applyPref(name);
 }
 
+export function applyAllAppearancePrefs() {
+  for (const key of Object.keys(APPEARANCE_DEFAULTS)) {
+    applyPref(key);
+  }
+}
+
+export function resetAppearancePrefs() {
+  for (const [key, value] of Object.entries(APPEARANCE_DEFAULTS)) {
+    setPref(key, value);
+  }
+}
+
 export function applyPref(name) {
   if (name === "theme") {
     applyTheme(pref("theme"));
+    if (pref("accent") === "custom") {
+      applyAccent("custom", { customHex: pref("customAccent") });
+    }
     syncThemeToggle();
     // Settings owns the full System / Light / Dark control; it must show the
     // rail toggle's pick, whichever control made it.
     hooks.settingsPainted?.();
   }
-  if (name === "accent") {
-    applyAccent(pref("accent"));
+  if (name === "surface") applyAppearanceAttr("surface", pref("surface"), SURFACE_MODES, DEFAULT_SURFACE);
+  if (name === "contrast") applyAppearanceAttr("contrast", pref("contrast"), CONTRAST_MODES, DEFAULT_CONTRAST);
+  if (name === "accent" || name === "customAccent") {
+    applyAccent(pref("accent"), { customHex: pref("customAccent") });
     hooks.settingsPainted?.();
   }
-  if (name === "boardTheme") applyBoardTheme(pref("boardTheme"));
+  if (name === "boardTheme" || name === "customBoardLight" || name === "customBoardDark") {
+    applyBoardTheme(pref("boardTheme"), {
+      customLight: pref("customBoardLight"),
+      customDark: pref("customBoardDark"),
+    });
+  }
+  if (name === "arrowOpacity") {
+    applyArrowOpacity(pref("arrowOpacity"));
+    applyBoardTheme(pref("boardTheme"), {
+      customLight: pref("customBoardLight"),
+      customDark: pref("customBoardDark"),
+    });
+  }
+  if (name === "boardFrame") applyAppearanceAttr("boardFrame", pref("boardFrame"), BOARD_FRAME_MODES, DEFAULT_BOARD_FRAME);
+  if (name === "boardRadius") applyAppearanceAttr("boardRadius", pref("boardRadius"), BOARD_RADIUS_MODES, DEFAULT_BOARD_RADIUS);
+  if (name === "uiFont") applyAppearanceAttr("uiFont", pref("uiFont"), UI_FONT_MODES, DEFAULT_UI_FONT);
+  if (name === "headingFont") applyAppearanceAttr("headingFont", pref("headingFont"), HEADING_FONT_MODES, DEFAULT_HEADING_FONT);
+  if (name === "fontScale") applyAppearanceAttr("fontScale", pref("fontScale"), FONT_SCALE_MODES, DEFAULT_FONT_SCALE);
+  if (name === "density") applyAppearanceAttr("density", pref("density"), DENSITY_MODES, DEFAULT_DENSITY);
+  if (name === "radius") applyAppearanceAttr("radius", pref("radius"), RADIUS_MODES, DEFAULT_RADIUS);
+  if (name === "motion") applyAppearanceAttr("motion", pref("motion"), MOTION_MODES, DEFAULT_MOTION);
   if (name === "coordinates") {
     Object.values(boards).forEach((b) => b && b.applyCoordinates && b.applyCoordinates());
+  }
+  if (name === "legalMoves" || name === "lastMoveHighlight" || name === "moveBadges") {
+    Object.values(boards).forEach((b) => b && b._updateClasses && b._updateClasses());
+  }
+  if (name === "branchArrows") {
+    Object.values(boards).forEach((b) => b && b._renderArrows && b._renderArrows());
   }
   if (name === "bestArrow" && !pref("bestArrow")) {
     Object.values(boards).forEach((b) => {

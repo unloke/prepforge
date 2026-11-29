@@ -39,7 +39,7 @@ const boardRows = [...tokensCss.matchAll(/\.board-color-swatch\[data-board="(.*?
 
 describe("adaptive grade square tones", () => {
   it("fits every semantic grade to every production board, theme and parity without hue rotation", () => {
-    expect(boardRows.map((row) => row.name).sort()).toEqual([...BOARD_MODES].sort());
+    expect(boardRows.map((row) => row.name).sort()).toEqual(BOARD_MODES.filter((n) => n !== "custom").sort());
     for (const board of boardRows) for (const [theme, block] of [["light", lightBlock], ["dark", darkBlock]]) {
       for (const [group, tokenName] of Object.entries(groups)) {
         const ink = token(block, tokenName);
