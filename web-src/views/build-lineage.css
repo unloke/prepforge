@@ -238,7 +238,7 @@
 }
 .modal-group-label { letter-spacing: 0.05em; text-transform: uppercase; }
 .modal-field.is-num input { text-align: right; font-variant-numeric: tabular-nums; }
-.modal-stat[data-note="estimate"] {
+.modal-stat[data-note="budget"] {
   justify-content: space-between;
   border: 1px solid var(--border);
   padding: 10px 12px;

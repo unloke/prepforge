@@ -177,8 +177,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     const plan = await runBrowserBuildGenerate({
       build,
       rootNodeId: "anchor",
-      plyDepth: 1,
-      detailMode: "balanced",
+      budget: 1,
       maiaRating: 1500,
       createEngine: () => engine,
       createMaia: () => maia,
@@ -200,7 +199,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     await runBrowserBuildGenerate({
       build,
       rootNodeId: "anchor",
-      plyDepth: 1,
+      budget: 1,
       maiaRating: 1500,
       depth: 22, // a non-default Settings depth must reach the provider factory
       createEngine: (opts) => {
@@ -220,7 +219,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     await runBrowserBuildGenerate({
       build,
       rootNodeId: "anchor",
-      plyDepth: 1,
+      budget: 1,
       maiaRating: 1500,
       createEngine: (opts) => {
         engineOpts = opts;
@@ -247,7 +246,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     const plan = await runBrowserBuildGenerate({
       build,
       rootNodeId: "anchor",
-      plyDepth: 1,
+      budget: 1,
       maiaRating: 1500,
       createEngine: () => engine,
       // Borrowed provider is passed directly; createMaia must NOT be used for it.
@@ -266,7 +265,8 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     expect(handlerLog).toEqual(["set", "cleared"]); // attached for the run, detached after
   });
 
-  it("keeps the five prepared answers when the requested own width is one", async () => {
+  it("follows all prepared answers without replacing them", async () => {
+    const chess = createChessAdapter();
     const manualUcis = ["e2e4", "d2d4", "c2c4", "g1f3", "b1c3"];
     const buildWithManual = {
       color: "white",
@@ -274,12 +274,12 @@ describe("orchestrator runBrowserBuildGenerate", () => {
       nodes: [
         { id: "anchor", parent_id: null, depth: 0, fen: START_FEN, side_to_move: "white", uci: null, source: "manual", is_mainline: true, is_prepared: false },
         ...manualUcis.map((uci, i) => ({
-          id: `m${i}`, parent_id: "anchor", depth: 1, fen: `after-${uci}`, side_to_move: "black",
+          id: `m${i}`, parent_id: "anchor", depth: 1, fen: chess.applyUci(START_FEN, uci).fenAfter, side_to_move: "black",
           uci, source: "manual", is_mainline: i === 0, is_prepared: true,
         })),
       ],
     };
-    // engine offers the 5 manual moves plus a new e2e3.
+    // The saved moves should avoid a search at the anchor.
     const engine = fakeEngineProvider({
       [START_FEN]: [
         pv(1, ["e2e4"], 30), pv(2, ["d2d4"], 25), pv(3, ["c2c4"], 20),
@@ -290,14 +290,15 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     const plan = await runBrowserBuildGenerate({
       build: buildWithManual,
       rootNodeId: "anchor",
-      plyDepth: 1,
+      budget: 1,
       maiaRating: 1500,
       createEngine: () => engine,
       createMaia: () => maia,
       isEngineAvailable: () => true,
     });
 
-    expect(engine.calls.filter((call) => call.type !== "close")).toEqual([]);
+    expect(maia.calls.map(call => call.fen)).toEqual(buildWithManual.nodes.slice(1).map(node => node.fen));
+    expect(engine.calls.some(call => call.fen === START_FEN)).toBe(false);
     expect(plan.changes).toEqual([]);
   });
 
@@ -319,7 +320,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     });
     const maia = fakeMaiaProvider({ [d4]: [{ move_uci: "d7d5", probability: 0.9, rank: 1 }] });
     const plan = await runBrowserBuildGenerate({
-      build: { color: "white", nodes }, rootNodeId: "r", plyDepth: 3,
+      build: { color: "white", nodes }, rootNodeId: "r", budget: 1,
       createEngine: () => engine, createMaia: () => maia, isEngineAvailable: () => true,
     });
     expect(plan.changes).toEqual([expect.objectContaining({ parentRef: "reply", moveUci: "c2c4" })]);
@@ -330,7 +331,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
       runBrowserBuildGenerate({
         build,
         rootNodeId: "anchor",
-        plyDepth: 1,
+        budget: 1,
         maiaRating: 1500,
         isEngineAvailable: () => false,
       }),
@@ -351,7 +352,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     const runPromise = runBrowserBuildGenerate({
       build,
       rootNodeId: "anchor",
-      plyDepth: 1,
+      budget: 1,
       maiaRating: 1500,
       createEngine: () => engine,
       maiaProvider: warmingMaia,
@@ -373,7 +374,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
       runBrowserBuildGenerate({
         build,
         rootNodeId: "anchor",
-        plyDepth: 1,
+        budget: 1,
         maiaRating: 1500,
         createEngine: () => engine,
         createMaia: () => maia,

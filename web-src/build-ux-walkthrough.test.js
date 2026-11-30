@@ -10,7 +10,7 @@ import { appSource } from "./test-app-source.js";
 import { eagerCss as css } from "./test-styles-source.js";
 import { buildSkeleton } from "./views/build-skeleton.js";
 import { summarizeBuild } from "./build-tree.js";
-import { generateDialogFields, readGenerateOptions } from "./controllers/build-generate-dialog.js";
+import { generateBudget } from "./engine/build-generate-settings.js";
 import { asSlices } from "./state/as-slices.fixture.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -105,52 +105,19 @@ describe("Explorer bars", () => {
 });
 
 describe("Generate dialog", () => {
-  const helpers = { readGenerateOptions };
-
-  it("counts depth in full moves and always ends the tree on your answer", () => {
-    const values = { own_moves: "3", min_branch_reach: "5", maia_rating: "1500", engine_depth: "16" };
-    expect(helpers.readGenerateOptions(values, { userToMove: true }).plyDepth).toBe(5);
-    expect(helpers.readGenerateOptions(values, { userToMove: false }).plyDepth).toBe(6);
-    expect(helpers.readGenerateOptions({ ...values, own_moves: "10" }, { userToMove: false }).plyDepth).toBe(20);
-    expect(() => helpers.readGenerateOptions({ ...values, own_moves: "99" })).toThrow("Invalid Generate value");
-    expect(() => helpers.readGenerateOptions({})).toThrow("Invalid Generate value");
-  });
-
-  it("reads every coverage knob without silently clamping or defaulting invalid inputs", () => {
-    const values = { own_moves: "6", min_branch_reach: "0.7", maia_rating: "2377", engine_depth: "20" };
-    const opts = helpers.readGenerateOptions(values);
-    expect(opts.minBranchReach).toBeCloseTo(0.007);
-    expect(opts.maiaRating).toBe(2377);
-    expect(opts.engineDepth).toBe(20);
-    for (const [name, value] of Object.entries({ min_branch_reach: "0", maia_rating: "", engine_depth: "0" })) {
-      expect(() => helpers.readGenerateOptions({ ...values, [name]: value })).toThrow("Invalid Generate value");
+  it("maps preparation size to an increasing budget with the chosen default and endpoints", () => {
+    expect([0, 1, 2, 3, 4, 5, 6].map(generateBudget)).toEqual([4, 6, 8, 12, 16, 23, 32]);
+    for (const invalid of ["", -1, 3.5, 7, undefined]) {
+      expect(() => generateBudget(invalid)).toThrow("Invalid preparation size");
     }
-    expect(() => helpers.readGenerateOptions({ ...values, min_branch_reach: "0.15" })).toThrow("Invalid Generate value");
   });
 
-  it("has no presets, no own-side alternatives and nothing folded away", () => {
-    const fields = generateDialogFields(1800, 12);
-    expect(fields.map(f => f.name)).toEqual(["own_moves", "min_branch_reach", "maia_rating", "engine_depth", "estimate"]);
-    expect(fields.every(f => !f.advanced)).toBe(true);
-  });
-
-  it("groups the knobs and puts the estimate in a stat, at the bottom", () => {
-    const fields = generateDialogFields(1800, 12);
-    expect(fields.filter(f => f.group === "Coverage")).toHaveLength(2);
-    expect(fields.filter(f => f.group === "Engines").map(f => f.default)).toEqual([1800, 12]);
-    expect(fields.at(-1)).toMatchObject({ name: "estimate", type: "stat", unit: "estimated new moves" });
-  });
-
-  it("repaints only the range figure, and keeps the reuse caveat on it", () => {
+  it("uses engine settings and hands the selected budget to the browser runner", () => {
     const open = extractByMarker("async function generateFromCurrentNode() {");
-    expect(open).toContain("fields: generateDialogFields(effectiveMaiaRating(), effectiveStockfishDepth()),");
-    expect(open).toContain("createGenerateEstimator(generationBuild.nodes, nodeId)");
-    expect(open).toContain("generateEstimateText(estimateNewMoves(readGenerateOptions(current, { userToMove })))");
-    expect(open).toContain('\'[data-note="estimate"] b\'');
-    // The stat holds the unit as a span, so writing textContent must not target
-    // the whole row (it would drop "new moves").
-    expect(open).not.toContain("overlay.querySelector('[data-note=\"estimate\"]').textContent");
-    expect(open).toContain('"Approximate range based on your existing lines and typical opponent replies"');
+    expect(open).toContain("const budget = generateBudget(values.detail)");
+    expect(open).toContain("const maiaRating = effectiveMaiaRating()");
+    expect(open).toContain("depth: engineDepth");
+    expect(open).toContain("const engineDepth = effectiveStockfishDepth()");
   });
 });
 

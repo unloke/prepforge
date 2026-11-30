@@ -1,7 +1,6 @@
 import { html } from "../html.js";
 import { createGeneratePreview } from "./generate-preview.js";
-import { generateDialogFields, readGenerateOptions, showBuildGenerateDialog } from "./build-generate-dialog.js";
-import { createGenerateEstimator, generateEstimateText } from "./build-generate-estimate.js";
+import { showBuildGenerateDialog } from "./build-generate-dialog.js";
 import { openBuildOverflowMenu as openOverflowMenu } from "./build-overflow-menu.js";
 import { promptBuildPgnMerge } from "./build-pgn-merge-dialog.js";
 import { linePgn } from "../build-line-pgn.js";
@@ -36,6 +35,7 @@ import { boardAfterMove, boardInfo, optimisticBoardMove } from "../board/ui.js";
 import { buildDockFolded, buildDockTab, buildOpMatchesRepertoire, buildProvisionalNode, buildView, deleteBuildNodeLocal,
   explorerDb, explorerDrawerOpen, explorerEvalEngine, hasPendingBuildOpsFor, isBuildReadOnly, normalizeUci, queueBuildAdd,
   reapplyPendingBuildDeletes, reapplyPendingBuildNodes, renderBuilderTree, renderBuildSync, resolveBuildId, sameFenPosition, setBuildSync } from "../build-entry.js";
+import { generateBudget } from "../engine/build-generate-settings.js";
 import { effectiveMaiaRating, effectiveStockfishDepth } from "../core/prefs.js";
 import { engineWidget, EXPLORER_EVAL_MAX_LINES } from "../core/engine.js";
 import { announceRepertoireChanged } from "../repertoire-changes.js";
@@ -1214,8 +1214,7 @@ async function generateFromCurrentNode() {
   // True click origin for [engine-lifecycle] timing: recorded before any
   // toast/status/rAF so click → feedback-paint measures the real delay.
   const tGenerate = engineLifecycleMark("build-generate-click");
-  // Phase 3c: generation runs in the BROWSER. Stockfish (our turn) + Maia3
-  // (opponent) drive the recursion locally into a tree-mutation plan; the server
+  // Phase 3c: generation runs in the BROWSER. Stockfish and Maia3 rank continuations locally into a tree-mutation plan; the server
   // only re-validates + persists via /api/build/generate/apply-plan. No server
   // compute, no fallback.
   if (isBuildReadOnly()) {
@@ -1247,34 +1246,21 @@ async function generateFromCurrentNode() {
   }
   nodeId = resolveBuildId(nodeId);
   const generationBuild = buildState.build;
-  const ownColor = buildState.build.color === "black" ? "black" : "white";
   const anchor = buildState.buildNodeById.get(nodeId);
   if (anchor?.is_enabled === false) {
     setStatusError("Enable this branch before generating moves.");
     return;
   }
-  const anchorFen = anchor?.fen || "";
-  const userToMove = (anchorFen.split(" ")[1] === "b" ? "black" : "white") === ownColor;
-  const estimateNewMoves = createGenerateEstimator(generationBuild.nodes, nodeId);
-  const values = await showBuildGenerateDialog({
-    title: "Generate moves from this position",
-    okLabel: "Generate",
-    fields: generateDialogFields(effectiveMaiaRating(), effectiveStockfishDepth()),
-    onInput: (current, overlay) => {
-      const range = overlay.querySelector('[data-note="estimate"] b');
-      if (!range) return;
-      range.textContent = generateEstimateText(estimateNewMoves(readGenerateOptions(current, { userToMove })));
-      range.title = "Approximate range based on your existing lines and typical opponent replies";
-    },
-  });
+  const values = await showBuildGenerateDialog();
   if (!values || !isCurrent()) return;
-  const generateOptions = readGenerateOptions(values, { userToMove });
-  const { plyDepth, minBranchReach, maiaRating, engineDepth } = generateOptions;
+  const budget = generateBudget(values.detail);
+  const maiaRating = effectiveMaiaRating();
+  const engineDepth = effectiveStockfishDepth();
 
   const jobId = `browser-generate-${Date.now()}`;
   const generatedRepertoireId = buildState.build.repertoire_id;
   // Cancel model has two phases. GENERATION (local, before the POST) is
-  // cancellable: notices's Stop aborts the controller, the recursion checks the
+  // cancellable: notices's Stop aborts the controller, the planner checks the
   // signal, and an explicit re-check below bails before the POST — so Stop here
   // persists NOTHING. SAVING (the apply-plan POST) is NOT cancellable: an atomic
   // server apply can't be un-persisted by aborting the fetch, so we remove the
@@ -1294,7 +1280,7 @@ async function generateFromCurrentNode() {
   // so it can't fake completion. `lastInitAt` lets the Maia cold-download own the toast.
   const progress = {
     done: 0,
-    total: Math.max(4, estimateNewMoves(generateOptions).high),
+    total: budget * 2,
     plannedMoves: 0,
   };
   let lastInitAt = 0;
@@ -1352,11 +1338,8 @@ async function generateFromCurrentNode() {
     const plan = await runBrowserBuildGenerate({
       build: generationBuild,
       rootNodeId: nodeId,
-      ownColor,
-      plyDepth,
+      budget,
       maiaRating,
-      minBranchReach,
-      // Per-position Stockfish search depth (NOT the tree's ply depth).
       depth: engineDepth,
       signal: controller.signal,
       // Reuse ONE warm Maia worker/session across Generate runs (Stage 4b) — the first run

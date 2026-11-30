@@ -40,6 +40,15 @@ export function showInputModal({ title, fields, okLabel = "OK", onInput = null, 
             </label>
           `;
         }
+        if (field.type === "range") {
+          return html`
+            <label class="modal-field modal-range">
+              <span>${safeLabel}</span>
+              <input name="${safeName}" type="range" value="${safeValue}" min="${field.min}" max="${field.max}" step="1" data-field />
+            </label>
+            <div class="modal-range-ends" aria-hidden="true"><span>${field.startLabel}</span><span>${field.endLabel}</span></div>
+          `;
+        }
         const inputType = field.type === "number" ? "number" : "text";
         const numericAttrs =
           field.type === "number"

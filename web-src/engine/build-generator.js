@@ -1,7 +1,7 @@
 // Pure browser planner. The server revalidates the parentage, legality and flags
 // of every generated move before persisting the plan.
 import { MAINLINE_THRESHOLD } from "../generated/shared-constants.js";
-import { DEFAULT_MIN_BRANCH_REACH, reachesMinimum } from "./build-generate-settings.js";
+import { MAX_GENERATE_BUDGET } from "./build-generate-settings.js";
 
 // MoveSource string values mirror core/models.py MoveSource.
 export const SOURCE = Object.freeze({
@@ -30,8 +30,8 @@ function clampRating(rating) {
 }
 
 // Normalize a server/app subtree node (snake_case payload) into a mutable working node the
-// recursion grows. The anchor (root of the recursion) and every existing descendant come
-// in this shape so merge / manual-preservation / deeper re-expansion all match _expand.
+// planner grows. The anchor (root of the recursion) and every existing descendant come
+// in this shape so generation can extend existing paths without replacing authored moves.
 function toWorkingNode(node, chess) {
   return {
     id: node.id ?? null, // existing node id; null for planned nodes
@@ -96,13 +96,8 @@ export async function generateBuildPlan({
   rootNodeId = null,
   existingSubtree = null,
   repertoireColor,
-  ownColor = null,
-  plyDepth,
-  detailMode = "balanced",
+  budget,
   maiaRating,
-  ownSideCandidateCount = 1,
-  minBranchReach = DEFAULT_MIN_BRANCH_REACH,
-  preserveManualPreparedMoves = true,
   engine,
   maia,
   chess,
@@ -117,15 +112,12 @@ export async function generateBuildPlan({
   if (!engine || !maia || !chess) throw new Error("generateBuildPlan requires engine, maia, and chess adapters");
   if (!repertoireColor) throw new Error("generateBuildPlan requires repertoireColor");
 
-  // The recursion follows ownColor for "whose turn is the user's"; persisted
-  // is_user_prepared_move is keyed to repertoireColor (recomputed server-side).
-  const resolvedOwnColor = ownColor || repertoireColor;
-  const depthLimit = Math.max(1, Math.floor(Number(plyDepth) || 1));
-  const branchLimit = Math.max(1, Math.floor(Number(ownSideCandidateCount) || 1));
+  if (!Number.isInteger(budget) || budget < 1 || budget > MAX_GENERATE_BUDGET) {
+    throw new Error("Invalid Generate budget");
+  }
   const rating = clampRating(maiaRating);
-  const mode = String(detailMode || "balanced").toLowerCase();
 
-  // Anchor = root of the recursion. Use the supplied subtree when present (so existing
+  // Anchor = root of the selected subtree. Use the supplied subtree when present (so existing
   // children merge), else synthesize a childless anchor from rootFen.
   const anchorSource =
     existingSubtree ||
@@ -162,7 +154,7 @@ export async function generateBuildPlan({
 
   // _upsert_child (opening_builder.py:357-424). Returns the existing-or-new working node;
   // the caller recurses into it either way. Records the corresponding plan change.
-  const upsertChild = (parent, moveUci, source, evaluation, probability, intendedMainline) => {
+  const upsertChild = (parent, moveUci, source, evaluation, probability) => {
     const existing = childByUci(parent, moveUci);
     if (existing) {
       const changed = {};
@@ -174,7 +166,7 @@ export async function generateBuildPlan({
         existing.maiaProbability = probability;
         changed.maiaProbability = probability;
       }
-      if (!PROTECTED_SOURCES.has(existing.source) && existing.source !== source) {
+      if (!PROTECTED_SOURCES.has(existing.source) && source === SOURCE.GENERATED_STOCKFISH && existing.source !== source) {
         existing.source = source;
         changed.source = source;
       }
@@ -190,9 +182,9 @@ export async function generateBuildPlan({
     if (applied == null) {
       throw new Error(`illegal move ${moveUci} from ${parent.fen} (adapter returned no legal result)`);
     }
-    // is_mainline = intended AND no existing sibling already claims the mainline.
-    const isMainline = !!intendedMainline && !parent.children.some((c) => c.isMainline);
-    // is_user_prepared_move keyed to REPERTOIRE color (not ownColor) — recomputed by the
+    // First admitted move is the mainline when no saved sibling already claims it.
+    const isMainline = !parent.children.some(child => child.isMainline);
+    // is_user_prepared_move is recomputed by the
     // server; tracked here only so we don't drift, never sent as a final flag.
     const isUserPreparedMove = parent.sideToMove === repertoireColor;
     const tempId = `tmp-${++tempCounter}`;
@@ -219,7 +211,7 @@ export async function generateBuildPlan({
       parentRef: parent.id ?? parent.tempId,
       moveUci,
       source,
-      intendedMainline: !!intendedMainline, // INTENT only; server computes final is_mainline
+      intendedMainline: isMainline, // INTENT only; server computes final is_mainline
       engineEvaluation: evaluation ?? null,
       maiaProbability: probability ?? null,
     });
@@ -228,8 +220,12 @@ export async function generateBuildPlan({
     return child;
   };
 
-  // Show the selected continuation first, then expand queued alternatives by priority.
+  const maxPlies = 24;
+  const discount = 0.88;
+  const stockfishShare = 0.2;
+  let remaining = budget;
   const pending = [];
+
   function enqueue(priority, visit) {
     let low = 0;
     let high = pending.length;
@@ -241,84 +237,75 @@ export async function generateBuildPlan({
     pending.splice(low, 0, { priority, visit });
   }
 
-  async function expand(node, ply, reach) {
-    checkAbort();
-    if (ply >= depthLimit) return;
-    emit({ type: "expanded", relativePly: ply });
-    const ownTurn = node.sideToMove === resolvedOwnColor;
-    const disabled = new Set(node.children.filter(c => !c.enabled).map(c => c.moveUci));
-    const choices = new Map();
-    const existingMain = node.children.find(c => c.enabled && c.isMainline);
-    for (const child of node.children) {
-      if (!child.enabled) continue;
-      if (ownTurn && !preserveManualPreparedMoves) continue;
-      if (child === existingMain || (ownTurn ? child.isUserPreparedMove : PROTECTED_SOURCES.has(child.source))) {
-        choices.set(child.moveUci, { existing: child });
-      }
-    }
-    const needEngine = !ownTurn || choices.size < branchLimit;
-    const count = (ownTurn ? branchLimit : 1) + disabled.size;
-    if (needEngine) emit({ type: "search", engine: "stockfish", fen: node.fen });
-    if (!ownTurn) emit({ type: "search", engine: "maia", fen: node.fen });
-    const [candidates, raw] = await Promise.all([
-      needEngine ? Promise.resolve().then(() => engine.candidates(node.fen, count)) : [],
-      ownTurn ? [] : Promise.resolve().then(() => maia.predictions(node.fen, rating)),
+  async function search(node, opponentTurn) {
+    const disabled = new Set(node.children.filter(child => !child.enabled).map(child => child.moveUci));
+    emit({ type: "search", engine: "stockfish", fen: node.fen });
+    if (opponentTurn) emit({ type: "search", engine: "maia", fen: node.fen });
+    const [candidates, predictions] = await Promise.all([
+      Promise.resolve().then(() => engine.candidates(node.fen, 1 + disabled.size)),
+      opponentTurn ? Promise.resolve().then(() => maia.predictions(node.fen, rating)) : [],
     ]);
     checkAbort();
-    const predictions = (raw || []).filter(p => !disabled.has(p.move_uci)).sort((a, b) => b.probability - a.probability);
-    const probabilities = new Map(predictions.map(p => [p.move_uci, p.probability]));
-    for (const candidate of candidates || []) {
-      if (disabled.has(candidate.moveUci)) continue;
-      const existing = choices.get(candidate.moveUci)?.existing;
-      if (!existing || !PROTECTED_SOURCES.has(existing.source)) {
-        choices.set(candidate.moveUci, { source: SOURCE.GENERATED_STOCKFISH, evaluation: candidate.evaluation });
-      }
-      if (!ownTurn || choices.size >= branchLimit) break;
-    }
-    if (!ownTurn && !choices.size && predictions.length) {
-      const { move_uci } = predictions[0];
-      choices.set(move_uci, { source: SOURCE.GENERATED_MAIA3 });
-    }
-    // Existing mainline flags also cover engine moves explicitly promoted by the player.
-    const preferred = (ownTurn && !preserveManualPreparedMoves ? null : existingMain?.moveUci)
-      ?? choices.keys().next().value;
-    if (!ownTurn) {
-      for (const { move_uci, probability } of predictions) {
-        if (!reachesMinimum(reach * probability, minBranchReach)) break;
-        if (!choices.has(move_uci)) choices.set(move_uci, { source: SOURCE.GENERATED_MAIA3 });
-      }
-    }
-    let first;
-    for (const [uci, choice] of choices) {
-      const main = uci === preferred;
-      const saved = choice.existing ?? childByUci(node, uci);
-      const probability = probabilities.get(uci) ?? saved?.maiaProbability ?? null;
-      const mass = ownTurn ? reach : reach * (probability ?? 0);
-      const preserved = saved?.enabled && (saved.isMainline || (ownTurn
-        ? saved.isUserPreparedMove
-        : PROTECTED_SOURCES.has(saved.source)));
-      // Reach admits new forks. A line that is already admitted still gets
-      // its preferred continuation through the requested depth.
-      if (!ownTurn && !main && !preserved && !reachesMinimum(mass, minBranchReach)) continue;
-      const follow = ownTurn || main || mode !== "simple" || !!choice.existing;
-      const visit = async () => {
-        checkAbort();
-        const child = choice.existing ?? upsertChild(node, uci, choice.source, choice.evaluation ?? null, probability, main);
-        if (follow) await expand(child, ply + 1, mass);
-      };
-      if (main) first = visit;
-      // Queued authored continuations take precedence over new probability-ranked edges.
-      else enqueue(preserved ? 2 : mass, visit);
-    }
-    if (first) await first();
+    return {
+      best: candidates?.find(candidate => !disabled.has(candidate.moveUci)),
+      probabilities: new Map((predictions ?? []).filter(reply => !disabled.has(reply.move_uci))
+        .map(reply => [reply.move_uci, reply.probability])),
+    };
   }
 
+  async function prepareAnswer(node, ply) {
+    if (chess.isTerminal(node.fen)) return [];
+    const prepared = node.children.filter(child => child.enabled && (child.isUserPreparedMove || child.isMainline));
+    if (prepared.length) return prepared;
+    emit({ type: "expanded", relativePly: ply });
+    const { best } = await search(node, false);
+    if (!best) return [];
+    return [upsertChild(node, best.moveUci, SOURCE.GENERATED_STOCKFISH, best.evaluation, null)];
+  }
+
+  async function queueReplies(node, ply, importance) {
+    checkAbort();
+    // Leave room for both the opponent move and our answer.
+    if (remaining === 0 || ply + 2 > maxPlies || chess.isTerminal(node.fen)) return;
+    emit({ type: "expanded", relativePly: ply });
+    const { best, probabilities } = await search(node, true);
+    const savedReplies = new Map(node.children.filter(child => child.enabled).map(child => [child.moveUci, child]));
+    const moves = new Set([...probabilities.keys(), ...savedReplies.keys()]);
+    if (best) moves.add(best.moveUci);
+    for (const uci of moves) {
+      const saved = savedReplies.get(uci);
+      const isBest = uci === best?.moveUci;
+      const probability = probabilities.get(uci) ?? null;
+      // Priority uses the hybrid policy. Save the original Maia probability.
+      // Retain enabled saved branches even if Maia assigns them no probability.
+      const nextImportance = importance * ((1 - stockfishShare) * (probability ?? 0) + stockfishShare * Number(isBest));
+      if (!saved && nextImportance <= 0) continue;
+      enqueue(nextImportance * discount ** ply, async () => {
+        checkAbort();
+        const before = summary.addedCount;
+        const source = isBest ? SOURCE.GENERATED_STOCKFISH : (saved?.source ?? SOURCE.GENERATED_MAIA3);
+        const child = PROTECTED_SOURCES.has(saved?.source) ? saved
+          : upsertChild(node, uci, source, isBest ? best.evaluation : null, probability);
+        const answers = await prepareAnswer(child, ply + 1);
+        if (summary.addedCount > before) remaining--;
+        for (const answer of answers) await queueReplies(answer, ply + 2, nextImportance);
+      });
+    }
+  }
+
+  checkAbort();
   if (!anchor.enabled) throw new Error("Enable this branch before generating moves.");
-  await expand(anchor, 0, 1);
-  while (pending.length) await pending.pop().visit();
+  if (anchor.sideToMove === repertoireColor) {
+    const answers = await prepareAnswer(anchor, 0);
+    if (summary.addedCount) remaining--;
+    for (const answer of answers) await queueReplies(answer, 1, 1);
+  } else {
+    await queueReplies(anchor, 0, 1);
+  }
+  while (remaining > 0 && pending.length) await pending.pop().visit();
 
   return {
-    rootNodeId: anchor.id ?? rootNodeId ?? null,
+    rootNodeId: anchor.id,
     addedCount: summary.addedCount,
     updatedCount: summary.updatedCount,
     highProbabilityUnprepared: summary.highProbabilityUnprepared,

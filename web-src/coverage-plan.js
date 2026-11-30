@@ -16,8 +16,7 @@ export async function prepareCoverageReply({ build, gap, generate, signal, ratin
   const snapshot = { ...build, nodes: build.nodes.map((n) => ({ ...n })) };
   if (!opponent) snapshot.nodes.push(virtual);
   const anchor = opponent || virtual;
-  const generated = await generate({ build: snapshot, rootNodeId: anchor.id, ownColor: build.color,
-    plyDepth: 3, detailMode: "simple", ownSideCandidateCount: 1,
+  const generated = await generate({ build: snapshot, rootNodeId: anchor.id, budget: 2,
     maiaRating: rating, depth, signal });
   if (signal?.aborted) throw new DOMException("Reply preview stopped", "AbortError");
   const additions = generated.changes.filter((c) => c.action === "planned_add");

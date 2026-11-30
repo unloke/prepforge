@@ -1,107 +1,72 @@
 import { expect, it } from "vitest";
 import { generateBuildPlan, SOURCE } from "./build-generator.js";
 
-it("streams every change kind in exactly plan order", async () => {
-  const events = [];
-  const plan = await generateBuildPlan({
-    repertoireColor: "white", rootNodeId: "root", plyDepth: 1,
-    existingSubtree: { id: "root", fen: "black", children: [
-      { id: "old", fen: "white", move_uci: "a7a6", source: SOURCE.GENERATED_MAIA3,
-        is_mainline: true, children: [] },
-      { id: "best", fen: "white", move_uci: "e7e5", source: SOURCE.GENERATED_MAIA3,
-        is_mainline: false, children: [] },
-    ] },
-    chess: { sideToMove: (fen) => fen, applyUci: () => ({ fenAfter: "white" }) },
-    engine: { candidates: async () => [{ moveUci: "e7e5", evaluation: { score_cp: 0 } }] },
-    maia: { predictions: async () => [{ move_uci: "c7c5", probability: 0.4 }, { move_uci: "e7e5", probability: 0.3 }] },
-    onEvent: (event) => { if (event.type === "change") events.push(event.change); },
-  });
-  expect(events).toEqual(plan.changes);
-  expect(events.map((change) => change.action).sort()).toEqual(["planned_add", "updated"]);
-});
-
-const alternatingPositions = {
-  repertoireColor: "white",
-  rootNodeId: "anchor",
-  rootFen: "black",
-  chess: {
-    sideToMove: (fen) => fen,
-    applyUci: (fen) => ({ fenAfter: fen === "black" ? "white" : "black" }),
-  },
-  engine: { candidates: async (fen) => [{ moveUci: fen === "white" ? "answer" : "best" }] },
+const policies = {
+  root: [["popular", 0.65], ["best", 0.35]],
 };
 
-it("previews the main line first, then prioritizes the most reachable alternatives", async () => {
-  const paths = new Map([["anchor", ""]]);
-  let opponentSearches = 0;
-  await generateBuildPlan({
-    ...alternatingPositions,
-    plyDepth: 4,
-    maia: { predictions: async () => opponentSearches++ === 0
-      ? [{ move_uci: "alternative", probability: 0.65 }, { move_uci: "best", probability: 0.35 }]
-      : [{ move_uci: "other", probability: 0.8 }, { move_uci: "best", probability: 0.2 }] },
-    onEvent: (event) => {
-      if (event.type !== "change") return;
-      const { tempId, parentRef, moveUci } = event.change;
-      paths.set(tempId, paths.get(parentRef) + "/" + moveUci);
+function run(budget, overrides = {}) {
+  return generateBuildPlan({
+    budget,
+    repertoireColor: "white",
+    rootNodeId: "root",
+    rootFen: "black:root",
+    chess: {
+      isTerminal: () => false,
+      sideToMove: fen => fen.split(":")[0],
+      applyUci: (fen, move) => ({ fenAfter: `${fen.startsWith("black") ? "white" : "black"}:${move}` }),
     },
+    engine: { candidates: async fen => [{
+      moveUci: fen.startsWith("white") ? "answer" : "best",
+      evaluation: { score_cp: 0 },
+    }] },
+    maia: { predictions: async fen => (policies[fen.split(":")[1]] ?? [["other", 0.8], ["best", 0.2]])
+      .map(([move_uci, probability]) => ({ move_uci, probability })) },
+    ...overrides,
   });
-  expect([...paths.values()]).toEqual([
-    "", "/best", "/best/answer", "/best/answer/best", "/best/answer/best/answer",
-    "/alternative", "/alternative/answer", "/alternative/answer/best", "/alternative/answer/best/answer",
-    "/alternative/answer/other", "/alternative/answer/other/answer", "/best/answer/other", "/best/answer/other/answer",
-  ]);
+}
+
+it("ranks opponent replies using the hybrid policy and keeps original Maia probabilities", async () => {
+  const plan = await run(3);
+  expect(plan.changes.map(change => change.moveUci)).toEqual(["popular", "answer", "best", "answer", "other", "answer"]);
+  expect(plan.changes[2]).toMatchObject({ source: SOURCE.GENERATED_STOCKFISH, maiaProbability: 0.35 });
+  expect(plan.changes[4].parentRef).toBe(plan.changes[1].tempId);
 });
 
-it("streams every eligible move when the plan exceeds 2000 moves", async () => {
-  let additions = 0;
-  const plan = await generateBuildPlan({
-    ...alternatingPositions,
-    plyDepth: 12,
-    minBranchReach: 0.001,
-    maia: { predictions: async () => [
-      { move_uci: "best", probability: 0.34 },
-      { move_uci: "left", probability: 0.33 },
-      { move_uci: "right", probability: 0.33 },
+it("larger preparation sizes extend the same preview prefix with complete reply-answer pairs", async () => {
+  const events = [];
+  const small = await run(4, { onEvent: event => {
+    if (event.type === "change") events.push(event.change);
+  } });
+  const large = await run(32);
+  expect(events).toEqual(small.changes);
+  expect(small.changes).toEqual(large.changes.slice(0, 8));
+  expect(large.addedCount).toBe(64);
+  for (let index = 0; index < large.changes.length; index += 2) {
+    expect(large.changes[index + 1].parentRef).toBe(large.changes[index].tempId);
+  }
+});
+
+it("stops at 24 plies from the anchor when one line dominates", async () => {
+  const plan = await run(32, { maia: { predictions: async () => [{ move_uci: "best", probability: 1 }] } });
+  expect(plan.addedCount).toBe(24);
+});
+
+it("emits saved metadata changes in plan order without charging them to the budget", async () => {
+  const events = [];
+  const plan = await run(1, {
+    existingSubtree: { id: "root", fen: "black:root", children: [
+      { id: "saved", fen: "white:best", move_uci: "best", source: SOURCE.GENERATED_MAIA3, is_mainline: true, children: [
+        { id: "prepared", fen: "black:answer", move_uci: "answer", source: SOURCE.MANUAL, is_mainline: true },
+      ] },
     ] },
-    onEvent: (event) => { if (event.type === "change") additions++; },
+    maia: { predictions: async fen => fen === "black:root"
+      ? [{ move_uci: "best", probability: 0.8 }, { move_uci: "popular", probability: 0.2 }]
+      : [{ move_uci: "other", probability: 1 }] },
+    onEvent: event => { if (event.type === "change") events.push(event.change); },
   });
-  expect(plan.addedCount).toBe(2184); // Six opponent turns, with three replies each and one answer per reply.
-  expect(additions).toBe(plan.addedCount);
-});
-
-it("admits a common reply on a reachable sideline and drops a locally common reply on a rare mainline", async () => {
-  let opponentSearches = 0;
-  const maia = { predictions: async () => opponentSearches++ === 0
-    ? [{ move_uci: "alternative", probability: 0.5 }, { move_uci: "best", probability: 0.05 }]
-    : [{ move_uci: "reply", probability: 0.25 }, { move_uci: "best", probability: 0.12 }] };
-  const paths = new Map([["anchor", ""]]);
-  const plan = await generateBuildPlan({
-    ...alternatingPositions,
-    plyDepth: 4,
-    minBranchReach: 0.1,
-    maia,
-  });
-  for (const { tempId, parentRef, moveUci } of plan.changes) {
-    paths.set(tempId, paths.get(parentRef) + "/" + moveUci);
-  }
-  expect([...paths.values()]).toEqual([
-    "", "/best", "/best/answer", "/best/answer/best", "/best/answer/best/answer",
-    "/alternative", "/alternative/answer", "/alternative/answer/best", "/alternative/answer/best/answer",
-    "/alternative/answer/reply", "/alternative/answer/reply/answer",
-  ]);
-});
-
-it.each([6, 10])("extends an admitted sideline through %i own moves at the same reach cutoff", async (depth) => {
-  const plan = await generateBuildPlan({
-    ...alternatingPositions,
-    plyDepth: 2 * depth,
-    minBranchReach: 0.05,
-    maia: { predictions: async () => [{ move_uci: "best", probability: 0.5 }, { move_uci: "alternative", probability: 0.4 }] },
-  });
-  const paths = new Map([["anchor", ""]]);
-  for (const { tempId, parentRef, moveUci } of plan.changes) {
-    paths.set(tempId, paths.get(parentRef) + "/" + moveUci);
-  }
-  expect([...paths.values()]).toContain("/alternative/answer" + "/best/answer".repeat(depth - 1));
+  expect(events).toEqual(plan.changes);
+  expect(plan.changes[0]).toMatchObject({ action: "updated", nodeId: "saved", maiaProbability: 0.8 });
+  expect(plan.changes[1]).toMatchObject({ action: "planned_add", parentRef: "prepared" });
+  expect(plan.addedCount).toBe(2);
 });

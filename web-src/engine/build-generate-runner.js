@@ -1,9 +1,9 @@
 // Build-Generate browser orchestrator (docs/browser-engine-migration.md Phase 3c, Stage 2).
 //
-// Binds the pure recursion planner (build-generator.js) to the REAL browser engines:
-//   - Stockfish candidates on our turn  (stockfish-provider.js, MultiPV, depth 8)
+// Binds the ranked planner (build-generator.js) to the REAL browser engines:
+//   - Stockfish candidates on both turns (stockfish-provider.js)
 //   - Maia predictions on the opponent's turn (maia3-provider.js)
-// One provider/worker is reused across the whole recursion (NOT one per node). The server
+// One provider/worker is reused across the whole run (NOT one per node). The server
 // never computes — this produces a tree-mutation plan the server later re-validates.
 //
 // The adapters are exported separately so they unit-test against fake providers; the
@@ -103,6 +103,7 @@ export function createMaiaPredictionAdapter(provider, { signal = null } = {}) {
 // move (the planner then throws — fail fast, matching the server's apply_uci raising).
 export function createChessAdapter() {
   return {
+    isTerminal: isTerminalPosition,
     sideToMove(fen) {
       const turn = typeof fen === "string" ? fen.split(" ")[1] : "";
       if (turn === "w") return "white";
@@ -126,20 +127,15 @@ export function createChessAdapter() {
   };
 }
 
-// Resolve the browser engines and run the recursion from `rootNodeId` of a loaded build
+// Resolve the browser engines and generate from `rootNodeId` of a loaded build
 // payload (appState.build), returning a tree-mutation plan. NO server fallback: if the
 // browser engine is unavailable this throws an actionable error. Factories +
 // availability check are injectable so the wiring unit-tests without a browser.
 export async function runBrowserBuildGenerate({
   build,
   rootNodeId,
-  ownColor = null,
-  plyDepth,
-  detailMode = "balanced",
+  budget,
   maiaRating,
-  ownSideCandidateCount = 1,
-  minBranchReach,
-  preserveManualPreparedMoves = true,
   depth = DEFAULT_GEN_DEPTH,
   signal = null,
   onProgress = () => {},
@@ -186,13 +182,8 @@ export async function runBrowserBuildGenerate({
       existingSubtree,
       rootNodeId,
       repertoireColor,
-      ownColor,
-      plyDepth,
-      detailMode,
+      budget,
       maiaRating,
-      ownSideCandidateCount,
-      minBranchReach,
-      preserveManualPreparedMoves,
       engine: createEngineCandidateAdapter(engineProvider, { signal, maxMultipv: MULTIPV_CEILING }),
       maia: createMaiaPredictionAdapter(maiaProvider, { signal }),
       chess: createChessAdapter(),

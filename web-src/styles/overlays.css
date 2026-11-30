@@ -334,6 +334,27 @@
 }
 
 
+.modal-range input[type="range"] {
+  width: 100%;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.modal-range input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.modal-range-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -12px;
+  color: var(--muted);
+  font-size: var(--fs-s);
+}
+
 /* Group heading inside a dialog body, in the small caps of the Settings
    section heads. No rule: the spacing carries the grouping, and a divider
    here would fight the field outlines. */

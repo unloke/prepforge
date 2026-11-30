@@ -1,79 +1,26 @@
 export async function checkGenerateValidation(page, check) {
   const name = "Generate moves from this position";
-  const open = async () => {
-    // A Generate dialog closed by Cancel stays on screen while it fades out;
-    // open the next one once it has left the page, so only one carries the name.
-    await page.waitForFunction((title) => ![...document.querySelectorAll("dialog:not([open])")]
-      .some((el) => el.querySelector(".modal-title, h1, h2, h3")?.textContent.trim() === title), name, { timeout: 5000 });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.waitForFunction(title => ![...document.querySelectorAll("dialog:not([open])")]
+      .some(el => el.querySelector(".modal-title")?.textContent.trim() === title), name);
     await page.locator("#build-menu").click();
     await page.locator('#repertoire-context-menu [data-action="explore"]').click();
     await page.locator('#repertoire-context-menu [data-action="build-generate"]').click();
     const dialog = page.getByRole("dialog", { name, exact: true });
-    await dialog.waitFor();
-    await page.waitForTimeout(200);
-    return dialog;
-  };
-  await page.setViewportSize({ width: 1440, height: 900 });
-  let reopened = await open();
-  await reopened.locator('[name="own_moves"]').fill("0");
-  await reopened.locator('[name="own_moves"]').press("Enter");
-  await reopened.getByRole("button", { name: "Cancel", exact: true }).click();
-  reopened = await open();
-  const reopenedInput = reopened.locator('[name="own_moves"]');
-  await reopenedInput.fill("1.5");
-  await reopenedInput.press("Enter");
-  const currentDescription = await reopenedInput.evaluate((input) => {
-    const message = document.getElementById(input.getAttribute("aria-describedby"));
-    return !!message && input.closest("dialog").contains(message)
-      && message.checkVisibility() && message.textContent === "Use a whole number.";
-  });
-  check(currentDescription, "reopened Generate input must reference its own visible whole-number error");
-  console.log(`[build-generate-description] ${currentDescription ? "ok" : "FAIL"} — reopened input describes its current visible error`);
-  await reopened.getByRole("button", { name: "Cancel", exact: true }).click();
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    const dialog = await open();
-    const fields = dialog.locator('input[type="number"]');
-    const defaults = await fields.evaluateAll((inputs) => inputs.map((el) => el.value));
-    for (let index = 0; index < await fields.count(); index++) {
-      const input = fields.nth(index);
-      const { min, max, step, name } = await input.evaluate((el) => ({
-        min: Number(el.min), max: Number(el.max), step: Number(el.step), name: el.name,
-      }));
-      const invalid = [String(min - 1), String(max + 1), "", String(min + step / 2)];
-      for (const value of invalid) {
-        await input.fill(value);
-        await input.press("Enter");
-        await page.waitForTimeout(30);
-        const stayed = await dialog.evaluate((el) => el.open).catch(() => false);
-        check(stayed, `${width}: ${name}=${JSON.stringify(value)} must not start Generate`);
-        if (!stayed) {
-          console.log("[build-generate-validation] FAIL — invalid value started Generate");
-          return;
-        }
-        check(await input.getAttribute("aria-invalid") === "true", `${width}: ${name} must show an inline error`);
-        check(await input.locator("..").locator('[role="alert"]:visible').count() === 1, `${width}: ${name} error must be visible`);
-        await input.fill(defaults[index]);
-      }
+    const slider = dialog.getByRole("slider", { name: "Preparation size", exact: true });
+    const budget = dialog.locator('[data-note="budget"] b');
+    await slider.waitFor();
+    check(await dialog.locator("[data-field]").count() === 1, `${width}: Generate has one input`);
+    check(await budget.textContent() === "Up to 12", `${width}: default budget should be 12`);
+    for (const [key, size] of [["End", 32], ["Home", 4], ["ArrowRight", 6]]) {
+      await slider.press(key);
+      check(await budget.textContent() === `Up to ${size}`, `${width}: ${key} should update the shown budget`);
+      check(await slider.getAttribute("aria-valuetext") === `Up to ${size} moves for your side`,
+        `${width}: the accessible slider should report the matching budget`);
     }
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    if (width === 1440) await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    else await slider.press("Enter");
+    await dialog.waitFor({ state: "hidden" });
   }
-  const dialog = await open();
-  const ownMoves = dialog.locator('[name="own_moves"]');
-  const reach = dialog.locator('[name="min_branch_reach"]');
-  const defaultReach = await reach.inputValue();
-  await ownMoves.fill("10");
-  const estimate = dialog.locator('[data-note="estimate"]');
-  const estimateHigh = async () => Number((await estimate.locator("b").textContent()).split("–").at(-1));
-  const defaultHigh = await estimateHigh();
-  await reach.fill("0.1");
-  check(await estimate.isVisible() && await estimateHigh() > defaultHigh,
-    "Generate must update the estimate when a lower reach admits more branches");
-  await reach.fill(defaultReach);
-  await ownMoves.fill("1");
-  await dialog.locator('[name="engine_depth"]').fill("1");
-  await dialog.locator('[name="maia_rating"]').fill("2377");
-  await dialog.getByRole("button", { name: "Generate", exact: true }).click();
-  await dialog.waitFor({ state: "hidden" });
-  console.log("[build-generate-validation] ok — all numeric fields reject low/high/empty/fractional values on desktop + phone; valid submission starts");
 }
