@@ -241,7 +241,7 @@ export async function generateBuildPlan({
     pending.splice(low, 0, { priority, visit });
   }
 
-  async function expand(node, ply, mainPath, reach) {
+  async function expand(node, ply, reach) {
     checkAbort();
     if (ply >= depthLimit) return;
     emit({ type: "expanded", relativePly: ply });
@@ -297,14 +297,16 @@ export async function generateBuildPlan({
       const preserved = saved?.enabled && (saved.isMainline || (ownTurn
         ? saved.isUserPreparedMove
         : PROTECTED_SOURCES.has(saved.source)));
-      if (!ownTurn && !(mainPath && main) && !preserved && !reachesMinimum(mass, minBranchReach)) continue;
+      // Reach admits new forks. A line that is already admitted still gets
+      // its preferred continuation through the requested depth.
+      if (!ownTurn && !main && !preserved && !reachesMinimum(mass, minBranchReach)) continue;
       const follow = ownTurn || main || mode !== "simple" || !!choice.existing;
       const visit = async () => {
         checkAbort();
         const child = choice.existing ?? upsertChild(node, uci, choice.source, choice.evaluation ?? null, probability, main);
-        if (follow) await expand(child, ply + 1, mainPath && main, mass);
+        if (follow) await expand(child, ply + 1, mass);
       };
-      if (main && (mainPath || ownTurn)) first = visit;
+      if (main) first = visit;
       // Queued authored continuations take precedence over new probability-ranked edges.
       else enqueue(preserved ? 2 : mass, visit);
     }
@@ -312,7 +314,7 @@ export async function generateBuildPlan({
   }
 
   if (!anchor.enabled) throw new Error("Enable this branch before generating moves.");
-  await expand(anchor, 0, true, 1);
+  await expand(anchor, 0, 1);
   while (pending.length) await pending.pop().visit();
 
   return {

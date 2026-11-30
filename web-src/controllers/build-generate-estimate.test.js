@@ -14,6 +14,16 @@ describe("Generate new-move estimate", () => {
     expect(generateEstimateText(estimate({ ...options, plyDepth: 1 }))).toBe("0");
   });
 
+  it("counts the full continuation of each prepared line even at the highest cutoff", () => {
+    const nodes = [
+      { id: "d4", parent_id: "root", is_prepared: true, is_mainline: true },
+      { id: "c4", parent_id: "root", is_prepared: true },
+    ];
+    const estimate = createGenerateEstimator(nodes, "root");
+    expect(estimate({ ...options, minBranchReach: 1 })).toEqual({ low: 4, high: 4 });
+    expect(estimate({ ...options, plyDepth: 11, minBranchReach: 1 })).toEqual({ low: 20, high: 20 });
+  });
+
   it("leaves room for an unobserved reply even when neither profile predicts it", () => {
     const nodes = [
       { id: "nf6", parent_id: "root", is_mainline: true, maia_probability: 0.4 },

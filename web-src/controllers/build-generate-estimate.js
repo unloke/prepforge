@@ -21,16 +21,15 @@ export function createGenerateEstimator(nodes, rootId) {
   return ({ plyDepth, userToMove, minBranchReach }) => {
     let hasUncertainBranches = false;
     function count(profile) {
-      function visit(parent, remaining, ownTurn, mainPath, reach) {
+      function visit(parent, remaining, ownTurn, reach) {
         if (!remaining) return 0;
         const children = childrenByParent.get(parent) ?? [];
         const main = children.find((child) => child.is_mainline);
         if (ownTurn) {
           const prepared = children.filter((child) => child === main || child.is_prepared);
-          const preferred = main ?? prepared[0];
           return prepared.length
-            ? prepared.reduce((sum, child) => sum + visit(child.id, remaining - 1, false, mainPath && child === preferred, reach), 0)
-            : 1 + visit(undefined, remaining - 1, false, mainPath, reach);
+            ? prepared.reduce((sum, child) => sum + visit(child.id, remaining - 1, false, reach), 0)
+            : 1 + visit(undefined, remaining - 1, false, reach);
         }
 
         // Use saved probability estimates where available. The profile supplies
@@ -45,21 +44,20 @@ export function createGenerateEstimator(nodes, rootId) {
         for (const child of replies) {
           const share = child.maia_probability ?? (unknownShares.next().value ?? 0) * profileScale;
           const branchReach = reach * share;
-          const followsMain = mainPath && child === preferred;
-          if (followsMain || child === main || isAuthored(child) || reachesMinimum(branchReach, minBranchReach)) {
-            total += visit(child.id, remaining - 1, true, followsMain, branchReach);
+          if (child === preferred || isAuthored(child) || reachesMinimum(branchReach, minBranchReach)) {
+            total += visit(child.id, remaining - 1, true, branchReach);
           }
         }
-        let needsMain = mainPath && !preferred;
+        let needsMain = !preferred;
         for (const probability of unknownShares) {
           const branchReach = reach * probability * profileScale;
           if (!needsMain && !reachesMinimum(branchReach, minBranchReach)) break;
-          total += 1 + visit(undefined, remaining - 1, true, needsMain, branchReach);
+          total += 1 + visit(undefined, remaining - 1, true, branchReach);
           needsMain = false;
         }
         return total;
       }
-      return visit(rootId, plyDepth, userToMove, true, 1);
+      return visit(rootId, plyDepth, userToMove, 1);
     }
     const totals = REPLY_PROFILES.map(count);
     const low = Math.min(...totals);

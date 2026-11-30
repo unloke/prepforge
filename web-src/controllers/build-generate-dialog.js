@@ -13,7 +13,7 @@ export function generateDialogFields(rating, depth) {
       name: "own_moves",
       label: `Full moves deep (1-${GEN_MAX_OWN_MOVES})`,
       type: "number",
-      hint: "Maximum number of your moves from this position.",
+      hint: "Number of your moves to prepare along each included line, from this position.",
       default: GEN_DEFAULT_OWN_MOVES,
       min: 1,
       max: GEN_MAX_OWN_MOVES,
@@ -22,7 +22,7 @@ export function generateDialogFields(rating, depth) {
     {
       name: "min_branch_reach",
       label: "Minimum branch reach (%)",
-      hint: "Minimum estimated chance of reaching a new branch from this position.",
+      hint: "Minimum estimated chance of reaching a new fork from this position.",
       type: "number",
       default: DEFAULT_MIN_BRANCH_REACH * 100,
       min: 0.1,

@@ -48,8 +48,8 @@ it("previews the main line first, then prioritizes the most reachable alternativ
   });
   expect([...paths.values()]).toEqual([
     "", "/best", "/best/answer", "/best/answer/best", "/best/answer/best/answer",
-    "/alternative", "/alternative/answer", "/alternative/answer/other", "/alternative/answer/other/answer",
-    "/best/answer/other", "/best/answer/other/answer", "/alternative/answer/best", "/alternative/answer/best/answer",
+    "/alternative", "/alternative/answer", "/alternative/answer/best", "/alternative/answer/best/answer",
+    "/alternative/answer/other", "/alternative/answer/other/answer", "/best/answer/other", "/best/answer/other/answer",
   ]);
 });
 
@@ -87,6 +87,21 @@ it("admits a common reply on a reachable sideline and drops a locally common rep
   }
   expect([...paths.values()]).toEqual([
     "", "/best", "/best/answer", "/best/answer/best", "/best/answer/best/answer",
-    "/alternative", "/alternative/answer", "/alternative/answer/reply", "/alternative/answer/reply/answer",
+    "/alternative", "/alternative/answer", "/alternative/answer/best", "/alternative/answer/best/answer",
+    "/alternative/answer/reply", "/alternative/answer/reply/answer",
   ]);
+});
+
+it.each([6, 10])("extends an admitted sideline through %i own moves at the same reach cutoff", async (depth) => {
+  const plan = await generateBuildPlan({
+    ...alternatingPositions,
+    plyDepth: 2 * depth,
+    minBranchReach: 0.05,
+    maia: { predictions: async () => [{ move_uci: "best", probability: 0.5 }, { move_uci: "alternative", probability: 0.4 }] },
+  });
+  const paths = new Map([["anchor", ""]]);
+  for (const { tempId, parentRef, moveUci } of plan.changes) {
+    paths.set(tempId, paths.get(parentRef) + "/" + moveUci);
+  }
+  expect([...paths.values()]).toContain("/alternative/answer" + "/best/answer".repeat(depth - 1));
 });
