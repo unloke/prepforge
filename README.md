@@ -22,7 +22,7 @@ at a selected playing strength. Both run in the browser.
 
 Create lines on the board or import a PGN. Edit branches, choose a mainline and
 add comments and board annotations. Compare Masters and Players data in Explorer,
-or consult the engine. Choose a preparation size to set the maximum number of new moves for your side. Generate prioritizes likely opponent replies and strong engine moves, and extends existing prepared lines. Opponent rating and engine search depth come from Settings. Use Coverage
+or consult the engine. Choose a preparation size to set the maximum number of new moves across both sides, with a default limit of 88. Generate prioritizes likely opponent replies and strong engine moves, and extends existing prepared lines. Opponent rating and engine search depth come from Settings. Use Coverage
 to find missing replies, preview them and add the ones you want to prepare.
 Branch choices float over the move tree. Deleted moves disappear immediately;
 the compact Undo control restores the branch without shifting the workspace.

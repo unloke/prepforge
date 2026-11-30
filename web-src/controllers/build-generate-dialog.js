@@ -1,5 +1,5 @@
 import { showInputModal } from "../core/modals.js";
-import { DEFAULT_GENERATE_DETAIL, GENERATE_DETAIL_STEPS, generateBudget } from "../engine/build-generate-settings.js";
+import { DEFAULT_GENERATE_MOVES, GENERATE_MOVE_STEP, MAX_GENERATE_MOVES } from "../engine/build-generate-settings.js";
 
 export function showBuildGenerateDialog() {
   return showInputModal({
@@ -7,21 +7,22 @@ export function showBuildGenerateDialog() {
     okLabel: "Generate",
     fields: [
       {
-        name: "detail",
+        name: "move_limit",
         label: "Preparation size",
         type: "range",
-        default: DEFAULT_GENERATE_DETAIL,
-        min: 0,
-        max: GENERATE_DETAIL_STEPS,
+        default: DEFAULT_GENERATE_MOVES,
+        min: GENERATE_MOVE_STEP,
+        max: MAX_GENERATE_MOVES,
+        step: GENERATE_MOVE_STEP,
         startLabel: "Focused",
         endLabel: "Extended",
       },
-      { name: "budget", label: "", type: "stat", unit: "moves for your side" },
+      { name: "budget", label: "", type: "stat", unit: "new moves" },
     ],
-    onInput: ({ detail }, overlay) => {
-      const limit = `Up to ${generateBudget(detail)}`;
+    onInput: ({ move_limit }, overlay) => {
+      const limit = `Up to ${move_limit}`;
       overlay.querySelector('[data-note="budget"] b').textContent = limit;
-      overlay.querySelector('[name="detail"]').setAttribute("aria-valuetext", `${limit} moves for your side`);
+      overlay.querySelector('[name="move_limit"]').setAttribute("aria-valuetext", `${limit} new moves`);
     },
   });
 }

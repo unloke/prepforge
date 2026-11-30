@@ -10,7 +10,7 @@ import { appSource } from "./test-app-source.js";
 import { eagerCss as css } from "./test-styles-source.js";
 import { buildSkeleton } from "./views/build-skeleton.js";
 import { summarizeBuild } from "./build-tree.js";
-import { generateBudget } from "./engine/build-generate-settings.js";
+import { DEFAULT_GENERATE_MOVES, generateBudget } from "./engine/build-generate-settings.js";
 import { asSlices } from "./state/as-slices.fixture.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -105,16 +105,17 @@ describe("Explorer bars", () => {
 });
 
 describe("Generate dialog", () => {
-  it("maps preparation size to an increasing budget with the chosen default and endpoints", () => {
-    expect([0, 1, 2, 3, 4, 5, 6].map(generateBudget)).toEqual([4, 6, 8, 12, 16, 23, 32]);
-    for (const invalid of ["", -1, 3.5, 7, undefined]) {
+  it("turns the visible total-move limit into opponent-reply and answer units", () => {
+    expect(generateBudget(DEFAULT_GENERATE_MOVES)).toBe(44);
+    expect([8, 16, 80, 160].map(generateBudget)).toEqual([4, 8, 40, 80]);
+    for (const invalid of ["", -1, 7, 12, 161, undefined]) {
       expect(() => generateBudget(invalid)).toThrow("Invalid preparation size");
     }
   });
 
   it("uses engine settings and hands the selected budget to the browser runner", () => {
     const open = extractByMarker("async function generateFromCurrentNode() {");
-    expect(open).toContain("const budget = generateBudget(values.detail)");
+    expect(open).toContain("const budget = generateBudget(values.move_limit)");
     expect(open).toContain("const maiaRating = effectiveMaiaRating()");
     expect(open).toContain("depth: engineDepth");
     expect(open).toContain("const engineDepth = effectiveStockfishDepth()");

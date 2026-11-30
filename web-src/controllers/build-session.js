@@ -1253,7 +1253,7 @@ async function generateFromCurrentNode() {
   }
   const values = await showBuildGenerateDialog();
   if (!values || !isCurrent()) return;
-  const budget = generateBudget(values.detail);
+  const budget = generateBudget(values.move_limit);
   const maiaRating = effectiveMaiaRating();
   const engineDepth = effectiveStockfishDepth();
 

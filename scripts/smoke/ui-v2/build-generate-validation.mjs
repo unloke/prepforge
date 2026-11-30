@@ -12,11 +12,11 @@ export async function checkGenerateValidation(page, check) {
     const budget = dialog.locator('[data-note="budget"] b');
     await slider.waitFor();
     check(await dialog.locator("[data-field]").count() === 1, `${width}: Generate has one input`);
-    check(await budget.textContent() === "Up to 12", `${width}: default budget should be 12`);
-    for (const [key, size] of [["End", 32], ["Home", 4], ["ArrowRight", 6]]) {
+    check(await budget.textContent() === "Up to 88", `${width}: default move limit should be 88`);
+    for (const [key, size] of [["End", 160], ["Home", 8], ["ArrowRight", 16]]) {
       await slider.press(key);
       check(await budget.textContent() === `Up to ${size}`, `${width}: ${key} should update the shown budget`);
-      check(await slider.getAttribute("aria-valuetext") === `Up to ${size} moves for your side`,
+      check(await slider.getAttribute("aria-valuetext") === `Up to ${size} new moves`,
         `${width}: the accessible slider should report the matching budget`);
     }
     if (width === 1440) await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
