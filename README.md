@@ -22,7 +22,7 @@ at a selected playing strength. Both run in the browser.
 
 Create lines on the board or import a PGN. Edit branches, choose a mainline and
 add comments and board annotations. Compare Masters and Players data in Explorer,
-or consult the engine. Set a limit of 2–2,000 new moves across both sides. The default is 190 on your turn and 340 on the opponent’s turn. Generate prioritizes likely opponent replies and strong engine moves, and extends existing prepared lines. Opponent rating and engine search depth come from Settings. Use Coverage
+or consult the engine. Choose Focused, Standard or Deep, or use Fine-tune to set a limit of 2–2,000 new moves across both sides. Standard is 190 on your turn and 340 on the opponent’s turn. Generate prioritizes likely opponent replies and strong engine moves, and extends existing prepared lines. Opponent rating and engine search depth come from Settings. Use Coverage
 to find missing replies, preview them and add the ones you want to prepare.
 Branch choices float over the move tree. Deleted moves disappear immediately;
 the compact Undo control restores the branch without shifting the workspace.
