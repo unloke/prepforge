@@ -14,11 +14,11 @@ import { createEngineProvider, isBrowserEngineAvailable } from "./stockfish-prov
 import { createMaia3Provider } from "./maia3-provider.js";
 import { isTerminalPosition } from "./game-analyzer.js";
 import { waitForEngineSearch } from "./engine-search-wait.js";
-import { abortError, generateBuildPlan, buildExistingSubtreeFromFlatNodes, SOURCE } from "./build-generator.js";
+import { abortError, generateBuildPlan, buildExistingSubtreeFromFlatNodes } from "./build-generator.js";
 import { MAX_PLAN_CHANGES } from "../generated/shared-constants.js";
 
 const DEFAULT_GEN_DEPTH = 8; // match the server's GenerateConfig / EngineAnalysisConfig(depth=8)
-const DEFAULT_MAX_MULTIPV = 5; // standalone adapter default; the orchestrator sizes it precisely
+const DEFAULT_MAX_MULTIPV = 5; // Standalone adapter default.
 const MULTIPV_CEILING = 256; // Stockfish's hard MultiPV maximum
 const PER_POSITION_TIMEOUT_MS = 30000; // a stuck search must fail, not silently under-generate
 
@@ -27,12 +27,7 @@ function throwIfAborted(signal) {
 }
 
 // Stockfish candidate adapter. Reuses ONE provider/worker (open the first position, update
-// the rest) and runs each search to the provider's fixed depth. `maxMultipv` is the cap the
-// provider was created with: requesting MORE would silently under-serve and break the
-// server's manual-preserve parity (it asks for branchLimit + manualCount so it can skip
-// preserved manual moves and still find a new branch), so an over-cap request THROWS rather
-// than clamps. A search that exceeds `timeoutMs` also THROWS — a half-finished candidate set
-// must not be persisted into the repertoire.
+// the rest) and runs each search to its requested depth and candidate count.
 export function createEngineCandidateAdapter(
   provider,
   { signal = null, maxMultipv = DEFAULT_MAX_MULTIPV, pollMs = 90, timeoutMs = PER_POSITION_TIMEOUT_MS } = {},
@@ -47,8 +42,7 @@ export function createEngineCandidateAdapter(
       if (want > maxMultipv) {
         throw new Error(
           `Browser Stockfish supports at most ${maxMultipv} candidate lines at this position ` +
-            `but ${want} were requested (too many preserved manual moves / branch count for the ` +
-            `engine cap). Reduce preserved manual moves or the branch count.`,
+            `but ${want} were requested. Reduce the candidate count.`,
         );
       }
 
@@ -133,21 +127,6 @@ export function createChessAdapter() {
   };
 }
 
-// Largest number of MANUAL prepared children at any single node in the existing subtree.
-// New (generated) nodes are never manual-prepared, so this bounds the manual count the
-// recursion can ever encounter — used to size the engine's MultiPV cap precisely so no
-// node under-generates (server parity) and an over-cap request is a genuine error.
-function maxManualPreparedChildren(node) {
-  if (!node || !Array.isArray(node.children)) return 0;
-  let here = 0;
-  let deeper = 0;
-  for (const child of node.children) {
-    if (child.is_user_prepared_move && child.source === SOURCE.MANUAL) here += 1;
-    deeper = Math.max(deeper, maxManualPreparedChildren(child));
-  }
-  return Math.max(here, deeper);
-}
-
 // Resolve the browser engines and run the recursion from `rootNodeId` of a loaded build
 // payload (appState.build), returning a tree-mutation plan. NO server fallback: if the
 // browser engine is unavailable this throws an actionable error. Factories +
@@ -186,14 +165,7 @@ export async function runBrowserBuildGenerate({
   const repertoireColor = build.color === "black" ? "black" : "white";
   const existingSubtree = buildExistingSubtreeFromFlatNodes(build.nodes, rootNodeId);
 
-  // Size the engine's MultiPV cap to the worst-case request the recursion can make
-  // (branchLimit + the largest manual-prepared child count), so a node never under-generates
-  // by hitting an artificial cap — preserving server _expand parity.
-  const branchLimit = Math.max(1, Math.floor(Number(ownSideCandidateCount) || 1));
-  const maxManual = preserveManualPreparedMoves ? maxManualPreparedChildren(existingSubtree) : 0;
-  const engineMaxMultipv = Math.min(MULTIPV_CEILING, Math.max(1, branchLimit + maxManual));
-
-  const engineProvider = createEngine({ maxDepth: depth, maxMultipv: engineMaxMultipv });
+  const engineProvider = createEngine({ maxDepth: depth, maxMultipv: MULTIPV_CEILING });
   if (engineProvider && engineProvider.kind === "unavailable") {
     const msg =
       (engineProvider.snapshot && engineProvider.snapshot().error) || "Browser engine unavailable";
@@ -225,7 +197,7 @@ export async function runBrowserBuildGenerate({
       mainThreshold,
       branchThreshold,
       preserveManualPreparedMoves,
-      engine: createEngineCandidateAdapter(engineProvider, { signal, maxMultipv: engineMaxMultipv }),
+      engine: createEngineCandidateAdapter(engineProvider, { signal, maxMultipv: MULTIPV_CEILING }),
       maia: createMaiaPredictionAdapter(maiaProvider, { signal }),
       chess: createChessAdapter(),
       onProgress,

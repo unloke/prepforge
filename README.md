@@ -22,7 +22,7 @@ at a selected playing strength. Both run in the browser.
 
 Create lines on the board or import a PGN. Edit branches, choose a mainline and
 add comments and board annotations. Compare Masters and Players data in Explorer,
-or consult the engine. Generate continuations from a position and use Coverage
+or consult the engine. Generate from a position with a depth and change limit. Existing prepared lines guide the continuation. Use Coverage
 to find missing replies, preview them and add the ones you want to prepare.
 Branch choices float over the move tree. Deleted moves disappear immediately;
 the compact Undo control restores the branch without shifting the workspace.

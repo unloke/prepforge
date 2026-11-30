@@ -303,7 +303,7 @@ class OpeningBuilderService:
         nodes_by_id, depth_by_id = self._index_subtree(anchor)
         # Freshly planned nodes are addressed by a same-run tempId so a child
         # change can parent onto a sibling added earlier in the same plan; the
-        # plan is emitted in DFS order (parents first), so a single forward pass
+        # plan is emitted with parents first, so a single forward pass
         # resolves every reference. tempIds are validated unique + 'tmp-'-prefixed
         # so a forged/duplicate id can't silently rebind a later parentRef.
         temp_to_node: dict = {}
@@ -326,10 +326,6 @@ class OpeningBuilderService:
                 )
             elif action == "updated":
                 self._apply_plan_update(change, nodes_by_id, summary)
-            elif action == "set_mainline":
-                self._apply_plan_set_mainline(
-                    change, nodes_by_id, temp_to_node, summary
-                )
             else:
                 raise ValueError("unknown plan change action: {0!r}".format(action))
 
@@ -562,6 +558,8 @@ class OpeningBuilderService:
         parent = self._resolve_plan_parent(
             change.get("parentRef"), nodes_by_id, temp_to_node
         )
+        if not parent.is_enabled:
+            raise ValueError("Enable the branch before generating continuations")
         evaluation = _engine_eval_from_payload(change.get("engineEvaluation"))
         probability = _coerce_plan_probability(change.get("maiaProbability"))
 
@@ -572,6 +570,8 @@ class OpeningBuilderService:
         # later children parented on it resolve (and inherit its depth).
         existing = child_by_uci(parent, move_uci)
         if existing is not None:
+            if not existing.is_enabled:
+                raise ValueError("Generate cannot extend a disabled move")
             self._merge_plan_fields(existing, evaluation, probability, source, summary)
             temp_to_node[temp_id] = existing
             return
@@ -625,50 +625,13 @@ class OpeningBuilderService:
                     node_id
                 )
             )
+        if not node.is_enabled:
+            raise ValueError("Generate cannot update a disabled move")
         evaluation = _engine_eval_from_payload(change.get("engineEvaluation"))
         probability = _coerce_plan_probability(change.get("maiaProbability"))
         raw_source = change.get("source")
         source = _validate_plan_source(raw_source) if raw_source is not None else None
         self._merge_plan_fields(node, evaluation, probability, source, summary)
-
-    def _apply_plan_set_mainline(
-        self,
-        change: dict,
-        nodes_by_id: dict,
-        temp_to_node: dict,
-        summary: PlanSummary,
-    ) -> None:
-        # Promote a node to the mainline among its siblings (the browser emits this when the
-        # opponent's Stockfish best should take over from a generated mainline). Re-validated
-        # here: scoped to the anchor subtree, and a user-authored (MANUAL / IMPORTED_PGN)
-        # mainline sibling is NEVER demoted — never trust the client to clobber user intent.
-        ref = change.get("nodeRef")
-        if not ref or not isinstance(ref, str):
-            raise ValueError("set_mainline requires a nodeRef string")
-        node = temp_to_node.get(ref) or nodes_by_id.get(ref)
-        if node is None:
-            raise ValueError(
-                "set_mainline nodeRef {0!r} is not a node in this subtree".format(ref)
-            )
-        if node.parent_id is None:
-            return  # the anchor has no siblings to rebalance
-        parent = nodes_by_id.get(node.parent_id)
-        if parent is None:
-            return
-        if any(
-            sibling.is_mainline and sibling.source in _USER_SOURCES
-            for sibling in parent.children
-            if sibling is not node
-        ):
-            return  # preserve a user-authored mainline
-        changed = False
-        for sibling in parent.children:
-            target = sibling is node
-            if sibling.is_mainline != target:
-                sibling.is_mainline = target
-                changed = True
-        if changed:
-            summary.updated_nodes += 1
 
     def _merge_plan_fields(
         self,

@@ -41,17 +41,19 @@ describe("Generate new-move estimate", () => {
     expect(generateExistingPlies(nodes, "missing", 2, "white")).toEqual([]);
   });
 
-  it("does not discount manual prepared branches the planner skips", () => {
+  it("discounts the existing prepared line and skips disabled branches", () => {
     const nodes = [{ id: "root" },
       { id: "manual", parent_id: "root", source: "manual", is_prepared: true, move_side: "white" },
-      { id: "skipped", parent_id: "manual" },
+      { id: "reply1", parent_id: "manual" },
+      { id: "disabled", parent_id: "root", is_enabled: false },
       { id: "generated", parent_id: "root", source: "generated_stockfish", is_prepared: true, move_side: "white" },
       { id: "reply", parent_id: "generated" },
     ];
-    expect(generateExistingPlies(nodes, "root", 3, "white")).toEqual([1, 1]);
+    expect(generateExistingPlies(nodes, "root", 3)).toEqual([2, 2]);
   });
 
   it("discounts existing nodes at their own ply, not unrelated depth", () => {
+    expect(generateEstimateRange({ ...options, maxChanges: 2 }).high).toBe(2);
     expect(generateEstimateRange(options, [100]).high).toBeGreaterThan(0);
     expect(generateEstimateRange(options, [1, 3, 3])).toEqual({ low: 0, high: 0 });
     expect(generateEstimateText(options, [1, 3, 3])).toBe("0");

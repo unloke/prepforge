@@ -23,7 +23,7 @@ export function estimateBuildGenerateTotal(options) {
   return Math.min(MAX_PLAN_CHANGES, Math.max(4, Math.ceil(total * 1.2)));
 }
 
-export function generateExistingPlies(nodes, rootId, maxDepth, ownColor) {
+export function generateExistingPlies(nodes, rootId, maxDepth) {
   const children = new Map();
   for (const node of nodes || []) {
     if (!children.has(node.parent_id)) children.set(node.parent_id, []);
@@ -36,9 +36,7 @@ export function generateExistingPlies(nodes, rootId, maxDepth, ownColor) {
     for (const child of children.get(id) || []) {
       if (seen.has(child.id)) continue;
       seen.add(child.id);
-      // The planner preserves, but does not expand, manual prepared own moves.
-      if (child.source === "manual" && child.is_prepared
-        && child.move_side === ownColor) continue;
+      if (child.is_enabled === false) continue;
       counts[ply] = (counts[ply] || 0) + 1;
       visit(child.id, ply + 1);
     }
@@ -50,7 +48,7 @@ export function generateExistingPlies(nodes, rootId, maxDepth, ownColor) {
 export function generateEstimateRange(options, existingPlies = []) {
   const total = estimatedPlies(options).reduce((sum, count, ply) => sum + Math.max(0, count - (existingPlies[ply] || 0)), 0);
   const nice = (n) => (n >= 50 ? Math.round(n / 10) * 10 : n >= 20 ? Math.round(n / 5) * 5 : Math.round(n));
-  const high = Math.min(MAX_PLAN_CHANGES, nice(Math.ceil(total * 1.2)));
+  const high = Math.min(options.maxChanges ?? MAX_PLAN_CHANGES, nice(Math.ceil(total * 1.2)));
   return { low: Math.min(high, nice(total * 0.4)), high };
 }
 

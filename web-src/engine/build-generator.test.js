@@ -54,21 +54,16 @@ function assertNoFinalFlags(plan) {
   }
 }
 
-describe("user turn — manual prepared preservation (golden, mirrors _expand)", () => {
-  it("does NOT skip the node; preserves the manual move and adds a branch off the mainline", async () => {
+describe("user turn — prepared moves", () => {
+  it("extends the prepared move and applies the mainline threshold below it", async () => {
     const calls = [];
-    // White (user) candidates only; the opponent turn under d2d4 gets no Stockfish move, so
-    // the opponent mainline falls back to Maia — isolating the Maia branch-threshold logic.
     const engine = {
       candidates: async (fen, count) => {
         calls.push({ fen, count });
         return fen[0] === "w" ? [cand("e2e4", 1), cand("d2d4", 2)] : [];
       },
     };
-    // Under d2d4 (black to move = opponent, OFF the mainline path because a manual move owns
-    // the parent), Maia returns one move ≥0.30 and one in (0.10,0.30). The branch threshold
-    // (0.30) must drop the second → exactly one child; the mainline threshold (0.10) would
-    // have kept both.
+    // The 20% reply qualifies on the prepared main line.
     const maia = { predictions: async () => [pred("a7a6", 0.5), pred("b7b6", 0.2)] };
     const existingSubtree = {
       id: "anchor",
@@ -90,20 +85,10 @@ describe("user turn — manual prepared preservation (golden, mirrors _expand)",
 
     const plan = await run({ engine, maia, existingSubtree, plyDepth: 2 });
 
-    // requested count = branchLimit(1) + manualPrepared(1)
-    expect(calls[0].count).toBe(2);
-    // e2e4 (manual) is fully skipped — no change references it
-    expect(plan.changes.some((c) => c.moveUci === "e2e4")).toBe(false);
-    // d2d4 added as a non-mainline branch
-    const d4 = plannedAdds(plan).find((c) => c.moveUci === "d2d4");
-    expect(d4).toBeTruthy();
-    expect(d4.source).toBe(SOURCE.GENERATED_STOCKFISH);
-    expect(d4.intendedMainline).toBe(false);
-    expect(d4.parentRef).toBe("anchor");
-    // branch threshold under d2d4 → exactly one Maia child (a7a6), b7b6 dropped
-    const underD4 = plannedAdds(plan).filter((c) => c.parentRef === d4.tempId);
-    expect(underD4.map((c) => c.moveUci)).toEqual(["a7a6"]);
-    assertNoFinalFlags(plan);
+    expect(calls.map(c => c.fen)).toEqual(["b|root>e2e4"]);
+    expect(plannedAdds(plan).map(c => [c.parentRef, c.moveUci])).toEqual([
+      ["n-e4", "a7a6"], ["n-e4", "b7b6"],
+    ]);
   });
 });
 
@@ -225,10 +210,7 @@ describe("opponent turn — Stockfish mainline + Maia branches (merge)", () => {
     expect(adds[0].maiaProbability).toBe(0.05); // still supplemented from Maia
   });
 
-  // Regression (peer review P1): regenerating must REBALANCE the mainline. When Stockfish's
-  // best is an EXISTING generated branch, that branch becomes the mainline (the old generated
-  // mainline is demoted) — not just an eval/source merge that leaves is_mainline stale.
-  it("promotes an EXISTING generated branch to mainline when it becomes Stockfish's best", async () => {
+  it("keeps the existing mainline when Stockfish now prefers a generated sibling", async () => {
     const engine = { candidates: async () => [cand("g8f6")] }; // Stockfish now prefers the branch
     const maia = { predictions: async () => [pred("e7e5", 0.5), pred("g8f6", 0.3)] };
     const kid = (id, move_uci, is_mainline) => ({
@@ -252,11 +234,10 @@ describe("opponent turn — Stockfish mainline + Maia branches (merge)", () => {
 
     expect(plan.addedCount).toBe(0); // both moves already exist — nothing added
     const setMain = plan.changes.filter((c) => c.action === "set_mainline");
-    expect(setMain).toHaveLength(1);
-    expect(setMain[0].nodeRef).toBe("old-branch"); // the existing g8f6 node is promoted
+    expect(setMain).toHaveLength(0);
   });
 
-  it("promotes a NEW Stockfish best to mainline even when an old generated mainline exists", async () => {
+  it("adds a new opponent candidate alongside the existing mainline", async () => {
     const engine = { candidates: async () => [cand("a7a6")] }; // brand-new opponent best
     const maia = { predictions: async () => [pred("e7e5", 0.5)] };
     const existingSubtree = {
@@ -282,8 +263,7 @@ describe("opponent turn — Stockfish mainline + Maia branches (merge)", () => {
     const a6 = plannedAdds(plan).find((c) => c.moveUci === "a7a6");
     expect(a6).toBeTruthy();
     const setMain = plan.changes.filter((c) => c.action === "set_mainline");
-    expect(setMain).toHaveLength(1);
-    expect(setMain[0].nodeRef).toBe(a6.tempId); // the freshly-planned node is promoted
+    expect(setMain).toHaveLength(0);
   });
 
   it("never demotes a MANUAL mainline sibling (no set_mainline emitted)", async () => {
@@ -376,19 +356,18 @@ describe("upsert/merge into existing nodes (mirrors _upsert_child)", () => {
     const plan = await run({ rootFen: B_ROOT, maia, existingSubtree, plyDepth: 1 });
 
     expect(plan.addedCount).toBe(0);
-    expect(plan.updatedCount).toBe(3);
+    expect(plan.updatedCount).toBe(2);
     const byId = Object.fromEntries(updates(plan).map((u) => [u.nodeId, u]));
     expect(byId.a).toMatchObject({ maiaProbability: 0.5 });
     expect(byId.a).not.toHaveProperty("source");
-    expect(byId.b).toMatchObject({ maiaProbability: 0.4 });
-    expect(byId.b).not.toHaveProperty("source"); // MANUAL protected
+    expect(byId.b).toBeUndefined(); // Authored choices are reused verbatim.
     expect(byId.c).toBeUndefined(); // unchanged
     expect(byId.d).toMatchObject({ maiaProbability: 0.4, source: SOURCE.GENERATED_MAIA3 });
   });
 });
 
 describe("final flags are server-side; the plan carries intent only", () => {
-  it("emits intendedMainline (never a final flag) even with an existing mainline sibling", async () => {
+  it("emits intendedMainline (never a final flag) respecting an existing mainline sibling", async () => {
     const maia = { predictions: async () => [pred("m1", 0.5), pred("x", 0.4)] };
     const existingSubtree = {
       id: "anchor",
@@ -411,7 +390,7 @@ describe("final flags are server-side; the plan carries intent only", () => {
     const plan = await run({ rootFen: B_ROOT, maia, existingSubtree, plyDepth: 1 });
 
     const m1 = plannedAdds(plan).find((c) => c.moveUci === "m1");
-    expect(m1.intendedMainline).toBe(true); // intent stays true; server decides final is_mainline
+    expect(m1.intendedMainline).toBe(false);
     assertNoFinalFlags(plan);
   });
 });
@@ -538,7 +517,7 @@ describe("ownColor independent of repertoireColor", () => {
 });
 
 describe("own_side_candidate_count", () => {
-  it("requests branchLimit + manualCount candidates and adds up to branchLimit branches", async () => {
+  it("counts the existing prepared move toward the requested width", async () => {
     const calls = [];
     const engine = {
       candidates: async (fen, count) => {
@@ -565,9 +544,9 @@ describe("own_side_candidate_count", () => {
     };
     const plan = await run({ engine, existingSubtree, ownSideCandidateCount: 2, plyDepth: 1 });
 
-    expect(calls[0]).toBe(3); // 2 + 1 manual
+    expect(calls[0]).toBe(2);
     const adds = plannedAdds(plan).map((c) => c.moveUci);
-    expect(adds).toEqual(["d2d4", "c2c4"]); // e2e4 skipped (manual), g1f3 beyond branchLimit
+    expect(adds).toEqual(["d2d4"]);
     expect(plannedAdds(plan).every((c) => c.intendedMainline === false)).toBe(true); // manual present
   });
 });
@@ -665,10 +644,7 @@ describe("buildExistingSubtreeFromFlatNodes (real /api/build/load shape)", () =>
 
     const engine = { candidates: async () => [cand("e2e4"), cand("d2d4")] };
     const plan = await run({ existingSubtree: subtree, rootFen: W_ROOT, engine, plyDepth: 1 });
-    // manual e2e4 preserved (skipped), d2d4 added as non-mainline branch
-    expect(plan.changes.some((c) => c.moveUci === "e2e4")).toBe(false);
-    const d4 = plannedAdds(plan).find((c) => c.moveUci === "d2d4");
-    expect(d4).toMatchObject({ intendedMainline: false, parentRef: "anchor" });
+    expect(plan.changes).toEqual([]);
   });
 
   it("treats an existing engine_evaluation as present (no redundant update)", async () => {
@@ -862,4 +838,22 @@ describe("opponent coverage knobs (Generate dialog)", () => {
     const strict = await run({ rootFen: B_ROOT, maia, engine, mainThreshold: 0.2 });
     expect(rootReplies(strict)).toEqual(["e7e5", "c7c5"]);
   });
+});
+
+it("reserves the main line and spends the last pair on the most reachable unanswered branch", async () => {
+  const engine = { candidates: async fen => [cand(fen[0] === "w" ? "answer" : "best")] };
+  const maia = { predictions: async fen => fen === B_ROOT
+    ? [pred("alternative", 0.65), pred("best", 0.35)]
+    : [pred("other", 0.8), pred("best", 0.2)] };
+  for (const budget of [6, 7]) {
+    const plan = await run({ rootFen: B_ROOT, plyDepth: 4, maxChanges: budget, engine, maia });
+    const paths = new Map([["anchor", ""]]);
+    for (const change of plannedAdds(plan)) {
+      paths.set(change.tempId, paths.get(change.parentRef) + "/" + change.moveUci);
+    }
+    expect([...paths.values()]).toEqual([
+      "", "/best", "/best/answer", "/best/answer/best", "/best/answer/best/answer",
+      "/alternative", "/alternative/answer",
+    ]);
+  }
 });

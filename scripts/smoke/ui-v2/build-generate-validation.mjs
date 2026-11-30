@@ -58,9 +58,10 @@ export async function checkGenerateValidation(page, check) {
   }
   const dialog = await open();
   await dialog.locator('[name="own_moves"]').fill("1");
+  await dialog.locator('[name="max_changes"]').fill("2");
   await dialog.locator('[name="engine_depth"]').fill("1");
   await dialog.locator('[name="maia_rating"]').fill("2377");
   await dialog.getByRole("button", { name: "Generate", exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
-  console.log("[build-generate-validation] ok — all five fields reject low/high/empty/fractional values on desktop + phone; valid submission starts");
+  console.log("[build-generate-validation] ok — all numeric fields reject low/high/empty/fractional values on desktop + phone; valid submission starts");
 }

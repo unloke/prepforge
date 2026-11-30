@@ -1,5 +1,103 @@
 import { showInputModal } from "../core/modals.js";
 
+import { STOCKFISH_MIN_DEPTH, STOCKFISH_MAX_DEPTH } from "../core/prefs.js";
+import { MAX_PLAN_CHANGES } from "../generated/shared-constants.js";
+import { GEN_DEFAULT_MAIN_PCT, GEN_DEFAULT_BRANCH_PCT } from "./build-generate-estimate.js";
+
+export const GEN_MAX_PLY_DEPTH = 20;
+const GEN_MAX_OWN_MOVES = GEN_MAX_PLY_DEPTH / 2;
+const GEN_DEFAULT_OWN_MOVES = 6;
+
+export function generateDialogFields(rating, depth) {
+  return [
+    {
+      name: "own_moves",
+      label: `Full moves deep (1-${GEN_MAX_OWN_MOVES})`,
+      type: "number",
+      hint: "Number of your moves along the main line.",
+      default: GEN_DEFAULT_OWN_MOVES,
+      min: 1,
+      max: GEN_MAX_OWN_MOVES,
+      group: "Coverage",
+    },
+    {
+      name: "max_changes",
+      label: "Change limit",
+      hint: "Maximum additions and updates in this run.",
+      type: "number",
+      default: MAX_PLAN_CHANGES,
+      min: 1,
+      max: MAX_PLAN_CHANGES,
+      group: "Coverage",
+    },
+    {
+      name: "main_pct",
+      label: "Mainline replies, min %",
+      hint: "Minimum predicted share for additional opponent replies on your main line.",
+      type: "number",
+      default: GEN_DEFAULT_MAIN_PCT,
+      min: 1,
+      max: 50,
+      group: "Coverage",
+    },
+    {
+      name: "branch_pct",
+      label: "Branch replies, min %",
+      hint: "Minimum predicted share inside side branches.",
+      type: "number",
+      default: GEN_DEFAULT_BRANCH_PCT,
+      min: 1,
+      max: 50,
+      group: "Coverage",
+    },
+    // Defaults to the player's own strength (Settings → Playing strength), so the
+    // tree leans toward replies THEIR opponents actually play.
+    {
+      name: "maia_rating",
+      label: "Opponent rating (600-2600)",
+      type: "number",
+      default: rating,
+      min: 600,
+      max: 2600,
+      group: "Engines",
+    },
+    // Per-position Stockfish search depth for this run; Settings holds the default.
+    {
+      name: "engine_depth",
+      label: `Engine depth (${STOCKFISH_MIN_DEPTH}-${STOCKFISH_MAX_DEPTH})`,
+      type: "number",
+      default: depth,
+      min: STOCKFISH_MIN_DEPTH,
+      max: STOCKFISH_MAX_DEPTH,
+      group: "Engines",
+    },
+    // Last in the body, above the buttons: the estimate of what this run adds.
+    // The label is the range the knobs produce; `unit` names it.
+    { name: "estimate", label: "", type: "stat", unit: "new moves" },
+  ];
+}
+
+// `userToMove`: whose turn it is at the anchor. Your first move starts the tree
+// there, so N moves of yours take 2N-1 plies; otherwise the opponent's reply
+// comes first and they take 2N. Either way the tree ends on your answer.
+export function readGenerateOptions(values, { userToMove = true } = {}) {
+  const ownMoves = readGenerateInt(values.own_moves, 1, GEN_MAX_OWN_MOVES);
+  const plyDepth = Math.min(GEN_MAX_PLY_DEPTH, userToMove ? 2 * ownMoves - 1 : 2 * ownMoves);
+  return {
+    plyDepth,
+    userToMove,
+    maxChanges: readGenerateInt(values.max_changes, 1, MAX_PLAN_CHANGES),
+    mainThreshold: readGenerateInt(values.main_pct, 1, 50) / 100,
+    branchThreshold: readGenerateInt(values.branch_pct, 1, 50) / 100,
+    maiaRating: readGenerateInt(values.maia_rating, 600, 2600),
+    engineDepth: readGenerateInt(
+      values.engine_depth,
+      STOCKFISH_MIN_DEPTH,
+      STOCKFISH_MAX_DEPTH,
+    ),
+  };
+}
+
 let dialogSequence = 0;
 
 export function readGenerateInt(raw, min, max) {

@@ -1,13 +1,12 @@
 import { html } from "../html.js";
 import { createGeneratePreview } from "./generate-preview.js";
-import { readGenerateInt, showBuildGenerateDialog } from "./build-generate-dialog.js";
-import { estimateBuildGenerateTotal, generateExistingPlies, generateEstimateText, GEN_DEFAULT_MAIN_PCT, GEN_DEFAULT_BRANCH_PCT } from "./build-generate-estimate.js";
+import { generateDialogFields, readGenerateOptions, GEN_MAX_PLY_DEPTH, showBuildGenerateDialog } from "./build-generate-dialog.js";
+import { estimateBuildGenerateTotal, generateExistingPlies, generateEstimateText } from "./build-generate-estimate.js";
 import { openBuildOverflowMenu as openOverflowMenu } from "./build-overflow-menu.js";
 import { promptBuildPgnMerge } from "./build-pgn-merge-dialog.js";
 import { linePgn } from "../build-line-pgn.js";
 import { promptRenameRepertoire } from "../repertoire-rename.js";
 import { enterRows } from "../list-enter.js";
-import { MAX_PLAN_CHANGES } from "../generated/shared-constants.js";
 import { isPopoverOpen, menuKeys, openPopover } from "../core/dialog.js";
 import { paintDockOptions, toggleDockOptions } from "../dock-options.js";
 
@@ -37,7 +36,7 @@ import { boardAfterMove, boardInfo, optimisticBoardMove } from "../board/ui.js";
 import { buildDockFolded, buildDockTab, buildOpMatchesRepertoire, buildProvisionalNode, buildView, deleteBuildNodeLocal,
   explorerDb, explorerDrawerOpen, explorerEvalEngine, hasPendingBuildOpsFor, isBuildReadOnly, normalizeUci, queueBuildAdd,
   reapplyPendingBuildDeletes, reapplyPendingBuildNodes, renderBuilderTree, renderBuildSync, resolveBuildId, sameFenPosition, setBuildSync } from "../build-entry.js";
-import { effectiveMaiaRating, effectiveStockfishDepth, STOCKFISH_MAX_DEPTH, STOCKFISH_MIN_DEPTH } from "../core/prefs.js";
+import { effectiveMaiaRating, effectiveStockfishDepth } from "../core/prefs.js";
 import { engineWidget, EXPLORER_EVAL_MAX_LINES } from "../core/engine.js";
 import { announceRepertoireChanged } from "../repertoire-changes.js";
 import { showInputModal } from "../core/modals.js";
@@ -62,12 +61,6 @@ export function createBuildSession(view) {
   };
 }
 
-// Browser Build → Generate (Phase 3c) ceilings. Deliberately conservative: the
-// recursion runs on the USER's machine (deep × branches is slow) and a large tree
-// risks exceeding the server apply-plan caps (≤2000 changes / depth ≤64). The
-// modal enforces these; MAX_PLAN_CHANGES comes from the server limits
-// so we fail with an actionable message instead of a raw 400 after the work is done.
-const GEN_MAX_PLY_DEPTH = 20;
 const buildMastery = createBuildMastery({ api, appState, buildState, repaint: () => renderBuilderTree() });
 
 async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = false } = {}) {
@@ -1217,92 +1210,6 @@ function rollbackOptimisticRepertoire({ previous, previousView, previousNodeId, 
   }
 }
 
-// Generate dialog: every knob in plain view, no presets. Depth is counted in full
-// moves (one of yours plus their reply); the tree always ends on your answer.
-// Opponent coverage has two cut-offs: on the mainline path and inside side branches. Kept conservative: the recursion runs locally and a huge tree risks the
-// server apply-plan caps. See GEN_MAX_* / MAX_PLAN_CHANGES.
-const GEN_MAX_OWN_MOVES = GEN_MAX_PLY_DEPTH / 2;
-const GEN_DEFAULT_OWN_MOVES = 6;
-
-function generateDialogFields() {
-  return [
-    {
-      name: "own_moves",
-      label: `Full moves deep (1-${GEN_MAX_OWN_MOVES})`,
-      hint: "A full move is one of yours plus their reply.",
-      type: "number",
-      default: GEN_DEFAULT_OWN_MOVES,
-      min: 1,
-      max: GEN_MAX_OWN_MOVES,
-      group: "Coverage",
-    },
-    {
-      name: "main_pct",
-      label: "Mainline replies, min %",
-      hint: "Opponent moves below this share of human games are left out.",
-      type: "number",
-      default: GEN_DEFAULT_MAIN_PCT,
-      min: 1,
-      max: 50,
-      group: "Coverage",
-    },
-    {
-      name: "branch_pct",
-      label: "Branch replies, min %",
-      hint: "Same cut-off, applied inside side branches.",
-      type: "number",
-      default: GEN_DEFAULT_BRANCH_PCT,
-      min: 1,
-      max: 50,
-      group: "Coverage",
-    },
-    // Defaults to the player's own strength (Settings → Playing strength), so the
-    // tree leans toward replies THEIR opponents actually play.
-    {
-      name: "maia_rating",
-      label: "Opponent rating (600-2600)",
-      type: "number",
-      default: effectiveMaiaRating(),
-      min: 600,
-      max: 2600,
-      group: "Engines",
-    },
-    // Per-position Stockfish search depth for this run; Settings holds the default.
-    {
-      name: "engine_depth",
-      label: `Engine depth (${STOCKFISH_MIN_DEPTH}-${STOCKFISH_MAX_DEPTH})`,
-      type: "number",
-      default: effectiveStockfishDepth(),
-      min: STOCKFISH_MIN_DEPTH,
-      max: STOCKFISH_MAX_DEPTH,
-      group: "Engines",
-    },
-    // Last in the body, above the buttons: the estimate of what this run adds.
-    // The label is the range the knobs produce; `unit` names it.
-    { name: "estimate", label: "", type: "stat", unit: "new moves" },
-  ];
-}
-
-// `userToMove`: whose turn it is at the anchor. Your first move starts the tree
-// there, so N moves of yours take 2N-1 plies; otherwise the opponent's reply
-// comes first and they take 2N. Either way the tree ends on your answer.
-function readGenerateOptions(values, { userToMove = true } = {}) {
-  const ownMoves = readGenerateInt(values.own_moves, 1, GEN_MAX_OWN_MOVES);
-  const plyDepth = Math.min(GEN_MAX_PLY_DEPTH, userToMove ? 2 * ownMoves - 1 : 2 * ownMoves);
-  return {
-    plyDepth,
-    userToMove,
-    mainThreshold: readGenerateInt(values.main_pct, 1, 50) / 100,
-    branchThreshold: readGenerateInt(values.branch_pct, 1, 50) / 100,
-    maiaRating: readGenerateInt(values.maia_rating, 600, 2600),
-    engineDepth: readGenerateInt(
-      values.engine_depth,
-      STOCKFISH_MIN_DEPTH,
-      STOCKFISH_MAX_DEPTH,
-    ),
-  };
-}
-
 async function generateFromCurrentNode() {
   // True click origin for [engine-lifecycle] timing: recorded before any
   // toast/status/rAF so click → feedback-paint measures the real delay.
@@ -1341,13 +1248,18 @@ async function generateFromCurrentNode() {
   nodeId = resolveBuildId(nodeId);
   const generationBuild = buildState.build;
   const ownColor = buildState.build.color === "black" ? "black" : "white";
-  const anchorFen = buildState.buildNodeById.get(nodeId)?.fen || "";
+  const anchor = buildState.buildNodeById.get(nodeId);
+  if (anchor?.is_enabled === false) {
+    setStatusError("Enable this branch before generating moves.");
+    return;
+  }
+  const anchorFen = anchor?.fen || "";
   const userToMove = (anchorFen.split(" ")[1] === "b" ? "black" : "white") === ownColor;
-  const existingPlies = generateExistingPlies(generationBuild.nodes, nodeId, GEN_MAX_PLY_DEPTH, ownColor);
+  const existingPlies = generateExistingPlies(generationBuild.nodes, nodeId, GEN_MAX_PLY_DEPTH);
   const values = await showBuildGenerateDialog({
     title: "Generate moves from this position",
     okLabel: "Generate",
-    fields: generateDialogFields(),
+    fields: generateDialogFields(effectiveMaiaRating(), effectiveStockfishDepth()),
     onInput: (current, overlay) => {
       const range = overlay.querySelector('[data-note="estimate"] b');
       if (!range) return;
@@ -1439,7 +1351,8 @@ async function generateFromCurrentNode() {
     engineLifecycleMark("build-inference-start", tGenerate);
     const plan = await runBrowserBuildGenerate({
       build: generationBuild,
-        rootNodeId: nodeId,
+      rootNodeId: nodeId,
+      maxChanges: generateOptions.maxChanges,
       ownColor,
       plyDepth,
       maiaRating,
@@ -1521,13 +1434,8 @@ async function generateFromCurrentNode() {
     }
 
     const changeCount = (plan.changes && plan.changes.length) || 0;
-    if (changeCount > MAX_PLAN_CHANGES) {
-      // The server would reject this with a 400; fail with an actionable message
-      // before wasting the round trip.
-      throw new Error(
-        `That produced ${changeCount} changes, more than the server accepts ` +
-          `(${MAX_PLAN_CHANGES}). Lower the ply depth or branch count and try again.`,
-      );
+    if (changeCount > generateOptions.maxChanges) {
+      throw new Error(`Generate exceeded the requested limit of ${generateOptions.maxChanges} changes.`);
     }
 
     // Committing to the save now. Aborting the apply-plan fetch can't un-persist
@@ -1552,12 +1460,13 @@ async function generateFromCurrentNode() {
     );
     if (isCurrent()) await hydrateBuild(payload, nodeId);
     const summary = payload.summary || {};
+    const limitNote = changeCount === generateOptions.maxChanges ? " · change limit reached" : "";
     notices.completeJob({
       title: "Generation done",
-      message: `+${summary.added_nodes || 0} new moves`,
+      message: `+${summary.added_nodes || 0} new moves${limitNote}`,
       onClick: () => switchView("build"),
     });
-    setStatus(`Added ${countOf(summary.added_nodes || 0, "new move")}`, { severity: "success" });
+    setStatus(`Added ${countOf(summary.added_nodes || 0, "new move")}${limitNote}`, { severity: "success" });
   } catch (error) {
     if (error && (error.name === "AbortError" || error.cancelled)) {
       // Aborted before the POST: nothing persisted, existing tree still rendered.

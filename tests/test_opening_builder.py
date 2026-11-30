@@ -59,34 +59,34 @@ def test_create_repertoire_and_add_prepared_move_round_trip():
     assert loaded_child.tags == ["prepared"]
 
 
-def test_apply_plan_set_mainline_promotes_generated_sibling():
+def test_generate_cannot_override_a_selected_engine_mainline():
     repository, builder = _builder()
-    rep = builder.create_repertoire(CreateRepertoireRequest(name="SetMain", color=Color.WHITE))
+    rep = builder.create_repertoire(CreateRepertoireRequest(name="Main", color=Color.WHITE))
     root_id = rep.root_node.id
-    builder.add_move(rep.id, root_id, "e2e4", is_mainline=True, source=MoveSource.GENERATED_STOCKFISH)
-    b = builder.add_move(rep.id, root_id, "d2d4", is_mainline=False, source=MoveSource.GENERATED_STOCKFISH)
-
-    builder.apply_generation_plan(
-        rep.id, root_id, {"rootNodeId": root_id, "changes": [{"action": "set_mainline", "nodeRef": b.id}]}
-    )
+    a = builder.add_move(rep.id, root_id, "e2e4", source=MoveSource.GENERATED_STOCKFISH)
+    b = builder.add_move(rep.id, root_id, "d2d4", source=MoveSource.GENERATED_STOCKFISH)
+    builder.set_as_mainline(rep.id, b.id)
+    with pytest.raises(ValueError, match="unknown plan change"):
+        builder.apply_generation_plan(rep.id, root_id, {
+            "changes": [{"action": "set_mainline", "nodeRef": a.id}]
+        })
     loaded = repository.load_repertoire(rep.id)
-    flags = {c.move.uci: c.is_mainline for c in loaded.root_node.children}
-    assert flags == {"e2e4": False, "d2d4": True}  # generated mainline rebalanced
+    assert [child.id for child in loaded.root_node.children if child.is_mainline] == [b.id]
 
 
-def test_apply_plan_set_mainline_preserves_manual_mainline():
+def test_generate_rejects_a_branch_disabled_since_preview():
     repository, builder = _builder()
-    rep = builder.create_repertoire(CreateRepertoireRequest(name="SetMain2", color=Color.WHITE))
-    root_id = rep.root_node.id
-    builder.add_move(rep.id, root_id, "e2e4", is_mainline=True, source=MoveSource.MANUAL)
-    b = builder.add_move(rep.id, root_id, "d2d4", is_mainline=False, source=MoveSource.GENERATED_STOCKFISH)
-
-    builder.apply_generation_plan(
-        rep.id, root_id, {"rootNodeId": root_id, "changes": [{"action": "set_mainline", "nodeRef": b.id}]}
-    )
-    loaded = repository.load_repertoire(rep.id)
-    flags = {c.move.uci: c.is_mainline for c in loaded.root_node.children}
-    assert flags == {"e2e4": True, "d2d4": False}  # manual mainline never demoted
+    rep = builder.create_repertoire(CreateRepertoireRequest(name="Disabled", color=Color.WHITE))
+    root = rep.root_node.id
+    node = builder.add_move(rep.id, root, "e2e4")
+    builder.disable_branch(rep.id, node.id)
+    for parent, move in [(root, "e2e4"), (node.id, "e7e5")]:
+        with pytest.raises(ValueError, match="disabled|Enable the branch"):
+            builder.apply_generation_plan(rep.id, root, {"changes": [{
+                "action": "planned_add", "parentRef": parent, "moveUci": move,
+                "source": "generated_stockfish", "tempId": "tmp-1",
+            }]})
+    assert not repository.load_repertoire(rep.id).root_node.children[0].children
 
 
 def test_node_operations_update_tree_metadata():

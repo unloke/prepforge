@@ -267,11 +267,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     expect(handlerLog).toEqual(["set", "cleared"]); // attached for the run, detached after
   });
 
-  it("sizes the engine MultiPV cap to branchLimit + manual count so a >5-manual node still generates a new branch", async () => {
-    // Anchor (white, our turn) already has 5 MANUAL prepared children. The server would ask
-    // for 1 + 5 = 6 candidates, skip the 5 manual moves, and add the 6th as a new branch.
-    // With the old hard cap of 5 this silently produced 0 new branches (drift). Now the
-    // orchestrator sizes the provider to 6.
+  it("keeps the five prepared answers when the requested own width is one", async () => {
     const manualUcis = ["e2e4", "d2d4", "c2c4", "g1f3", "b1c3"];
     const buildWithManual = {
       color: "white",
@@ -302,9 +298,32 @@ describe("orchestrator runBrowserBuildGenerate", () => {
       isEngineAvailable: () => true,
     });
 
-    expect(engine.calls[0].multipv).toBe(6); // sized to branchLimit(1) + manual(5)
-    expect(plan.addedCount).toBe(1);
-    expect(plan.changes[0]).toMatchObject({ moveUci: "e2e3", source: SOURCE.GENERATED_STOCKFISH, intendedMainline: false });
+    expect(engine.calls.filter((call) => call.type !== "close")).toEqual([]);
+    expect(plan.changes).toEqual([]);
+  });
+
+  it("extends the imported choice through an authored reply and leaves a disabled variation alone", async () => {
+    const chess = createChessAdapter();
+    const fenAfter = (fen, uci) => chess.applyUci(fen, uci).fenAfter;
+    const d4 = fenAfter(START_FEN, "d2d4");
+    const nf6 = fenAfter(d4, "g8f6");
+    const nodes = [
+      { id: "r", fen: START_FEN },
+      { id: "mine", parent_id: "r", fen: d4, uci: "d2d4", source: "imported_pgn", is_prepared: true, is_mainline: true },
+      { id: "reply", parent_id: "mine", fen: nf6, uci: "g8f6", source: "manual", is_mainline: true },
+      { id: "off", parent_id: "mine", fen: fenAfter(d4, "d7d5"), uci: "d7d5", source: "manual", is_enabled: false },
+    ];
+    const engine = fakeEngineProvider({
+      [START_FEN]: [pv(1, ["e2e4"], 32)],
+      [d4]: [pv(1, ["d7d5"], 20)],
+      [nf6]: [pv(1, ["c2c4"], 25)],
+    });
+    const maia = fakeMaiaProvider({ [d4]: [{ move_uci: "d7d5", probability: 0.9, rank: 1 }] });
+    const plan = await runBrowserBuildGenerate({
+      build: { color: "white", nodes }, rootNodeId: "r", plyDepth: 3, maxChanges: 2,
+      createEngine: () => engine, createMaia: () => maia, isEngineAvailable: () => true,
+    });
+    expect(plan.changes).toEqual([expect.objectContaining({ parentRef: "reply", moveUci: "c2c4" })]);
   });
 
   it("throws an actionable error (no fallback) when the browser engine is unavailable", async () => {
@@ -381,7 +400,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
       maxChanges: 3,
       engine: {
         candidates: async (fen) => [
-          { moveUci: adapter.sideToMove(fen) === "white" ? "g1f3" : "e7e5", evaluation: null },
+          { moveUci: adapter.sideToMove(fen) === "white" ? "g1f3" : fen.includes("4p3") ? "b8c6" : "e7e5", evaluation: null },
         ],
       },
       maia: {

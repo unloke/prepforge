@@ -17,5 +17,5 @@ it("streams every change kind in exactly plan order", async () => {
     onEvent: (event) => { if (event.type === "change") events.push(event.change); },
   });
   expect(events).toEqual(plan.changes);
-  expect(events.map((change) => change.action)).toEqual(["updated", "set_mainline", "planned_add"]);
+  expect(events.map((change) => change.action).sort()).toEqual(["planned_add", "updated"]);
 });

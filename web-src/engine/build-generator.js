@@ -1,26 +1,5 @@
-// Build-Generate browser recursion (docs/browser-engine-migration.md Phase 3c).
-//
-// A PURE JavaScript port of the server's `OpeningBuilderService._expand` /
-// `_upsert_child` (src/prepforge_chess/services/opening_builder.py:228-424). The server
-// must never run engine compute in the public flow, so the generation recursion + node
-// creation move to the browser; this module builds an in-memory subtree and emits a
-// TREE-MUTATION PLAN that the server re-validates and persists (no compute).
-//
-// PARITY: this mirrors `_expand` and adds NO rules of its own. On the user's turn it uses
-// Stockfish best candidates; on the OPPONENT's turn it merges Stockfish (best move = the
-// mainline) with Maia (human branches over the 10%/30% threshold), de-duplicating a move
-// that is both. The oracle for the tests is `tests/test_opening_builder.py`.
-//
-// PURE: depends only on injected adapters — no DOM, no fetch/API, no ORT/Stockfish import —
-// so it unit-tests in node against fakes (like maia3-inference.js). Adapters:
-//   engine.candidates(fen, count) -> [{ moveUci, evaluation, rank }]            (async)
-//   maia.predictions(fen, rating) -> [{ move_uci, probability, rank }]          (async)
-//   chess.sideToMove(fen)         -> "white" | "black"
-//   chess.applyUci(fen, uci)      -> { uci, fenAfter } | null   (null = illegal → throw)
-//
-// The plan proposes INTENT only; the server recomputes the final `is_mainline` /
-// `is_user_prepared_move`. The browser never decides persisted flags.
-
+// Pure browser planner. The server revalidates the parentage, legality and flags
+// of every generated move before persisting the plan.
 import { MAINLINE_THRESHOLD } from "../generated/shared-constants.js";
 
 // MoveSource string values mirror core/models.py MoveSource.
@@ -61,6 +40,7 @@ function toWorkingNode(node, chess) {
     id: node.id ?? null, // existing node id; null for planned nodes
     tempId: null, // assigned when this is a freshly planned node
     fen: node.fen,
+    enabled: node.is_enabled !== false,
     sideToMove: node.side_to_move ?? chess.sideToMove(node.fen),
     moveUci: node.move_uci ?? node.uci ?? null,
     source: node.source ?? null,
@@ -77,18 +57,6 @@ function toWorkingNode(node, chess) {
 // child_by_uci (opening_generation.py:111-115).
 function childByUci(node, moveUci) {
   return node.children.find((child) => child.moveUci === moveUci) || null;
-}
-
-// _manual_prepared_child_ucis (opening_builder.py:615-622): children that are user-prepared
-// AND manually authored. These are the moves a generation pass must preserve verbatim.
-function manualPreparedChildUcis(node) {
-  const ucis = new Set();
-  for (const child of node.children) {
-    if (child.isUserPreparedMove && child.source === SOURCE.MANUAL && child.moveUci) {
-      ucis.add(child.moveUci);
-    }
-  }
-  return ucis;
 }
 
 // Convert the FLAT `/api/build/load` node list (each: id, parent_id, uci, fen,
@@ -113,6 +81,7 @@ export function buildExistingSubtreeFromFlatNodes(flatNodes, rootNodeId) {
   const build = (flat) => ({
     id: flat.id,
     fen: flat.fen,
+    is_enabled: flat.is_enabled !== false,
     side_to_move: flat.side_to_move,
     move_uci: flat.uci ?? flat.move_uci ?? null,
     source: flat.source ?? null,
@@ -247,6 +216,7 @@ export async function generateBuildPlan({
     const child = {
       id: null,
       tempId,
+      enabled: true,
       fen: applied.fenAfter,
       sideToMove: chess.sideToMove(applied.fenAfter),
       moveUci,
@@ -275,147 +245,88 @@ export async function generateBuildPlan({
     return child;
   };
 
-  // Make `child` the opponent mainline among its siblings when it isn't already and a
-  // *generated* sibling currently holds it (e.g. the previous run's Maia mainline, or a
-  // freshly-added Stockfish best that an old mainline blocked). A user-authored (MANUAL /
-  // IMPORTED_PGN) mainline is NEVER demoted. Rebalances the working tree and records the
-  // INTENT as a `set_mainline` change; the server re-validates and applies the same rule.
-  const promoteOpponentMainline = (parent, child) => {
-    if (child.isMainline) return;
-    const blocking = parent.children.filter((c) => c !== child && c.isMainline);
-    if (blocking.length === 0) return; // nothing claims mainline → upsertChild's rule suffices
-    if (blocking.some((c) => PROTECTED_SOURCES.has(c.source))) return; // preserve user's mainline
-    for (const c of parent.children) c.isMainline = c === child;
-    pushChange({ action: "set_mainline", nodeRef: child.id ?? child.tempId });
-  };
+  // Expand the selected continuation immediately. Store unvisited siblings as edges,
+  // so a queued move uses no change budget until it can actually be prepared.
+  const pending = [];
+  const remaining = () => (changeLimit ?? Infinity) - changes.length;
+  function enqueue(priority, visit) {
+    let low = 0;
+    let high = pending.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (pending[middle].priority < priority) low = middle + 1;
+      else high = middle;
+    }
+    pending.splice(low, 0, { priority, visit });
+  }
 
-  // _expand (opening_builder.py:228-355).
-  const expand = async (node, relativePly, onMainlinePath) => {
-    if (relativePly >= depthLimit) return;
-    if (changeLimit !== null && changes.length >= changeLimit) return;
+  async function expand(node, ply, mainPath, reach) {
     checkAbort();
-    emit({ type: "expanded", relativePly });
-
-    const userTurn = node.sideToMove === resolvedOwnColor;
-    if (userTurn) {
-      const manualPreparedUcis = preserveManualPreparedMoves
-        ? manualPreparedChildUcis(node)
-        : new Set();
-      const candidateCount = branchLimit + manualPreparedUcis.size;
-
-      checkAbort();
-      emit({ type: "search", engine: "stockfish", fen: node.fen });
-      const candidates = (await engine.candidates(node.fen, candidateCount)) || [];
-      checkAbort();
-      if (candidates.length === 0) return;
-
-      let generatedBranches = 0;
-      for (const candidate of candidates) {
-        if (manualPreparedUcis.has(candidate.moveUci)) continue; // preserve manual move verbatim
-        if (changeLimit !== null && changes.length >= changeLimit) break;
-        const child = upsertChild(
-          node,
-          candidate.moveUci,
-          SOURCE.GENERATED_STOCKFISH,
-          candidate.evaluation ?? null,
-          null,
-          manualPreparedUcis.size === 0, // intended mainline only when nothing manual is present
-        );
-        // off the mainline path once any manual-prepared move owns this node
-        if (changeLimit === null || changes.length + 2 <= changeLimit) {
-          await expand(child, relativePly + 1, onMainlinePath && manualPreparedUcis.size === 0);
-        }
-        generatedBranches += 1;
-        if (generatedBranches >= branchLimit) break;
+    if (ply >= depthLimit || !remaining()) return;
+    emit({ type: "expanded", relativePly: ply });
+    const ownTurn = node.sideToMove === resolvedOwnColor;
+    const disabled = new Set(node.children.filter(c => !c.enabled).map(c => c.moveUci));
+    const choices = new Map();
+    const existingMain = node.children.find(c => c.enabled && c.isMainline);
+    for (const child of node.children) {
+      if (!child.enabled) continue;
+      if (ownTurn && !preserveManualPreparedMoves) continue;
+      if (child === existingMain || (ownTurn ? child.isUserPreparedMove : PROTECTED_SOURCES.has(child.source))) {
+        choices.set(child.moveUci, { existing: child });
       }
-      return;
     }
-
-    if (changeLimit !== null && changes.length + 2 > changeLimit) return;
-
-    // Opponent's turn → the engine's best move is the MAINLINE; Maia supplies the human
-    // BRANCHES. Threshold is 10% on the mainline path else 30% (unchanged). The two sources
-    // are MERGED so a move that is both Stockfish's best AND a likely human reply lands as a
-    // single child (Stockfish source/eval, Maia probability supplemented) — never twice.
-    const threshold = onMainlinePath ? mainShare : branchShare;
+    if (!ownTurn && remaining() < 2 && ply + 1 < depthLimit && !node.children.some(c => c.enabled)) return;
+    const needEngine = !ownTurn || choices.size < branchLimit;
+    const count = (ownTurn ? branchLimit : 1) + disabled.size;
+    if (needEngine) emit({ type: "search", engine: "stockfish", fen: node.fen });
+    if (!ownTurn) emit({ type: "search", engine: "maia", fen: node.fen });
+    const [candidates, raw] = await Promise.all([
+      needEngine ? Promise.resolve().then(() => engine.candidates(node.fen, count)) : [],
+      ownTurn ? [] : Promise.resolve().then(() => maia.predictions(node.fen, rating)),
+    ]);
     checkAbort();
-    // Stockfish (the mainline best move) and Maia (the human branches) are INDEPENDENT
-    // reads of the same FEN backed by SEPARATE providers, so run them concurrently rather
-    // than one-after-the-other — this overlaps the two slowest per-node operations and is
-    // deterministic (we await both before using either, and neither result depends on the
-    // other's completion order).
-    emit({ type: "search", engine: "stockfish", fen: node.fen });
-    emit({ type: "search", engine: "maia", fen: node.fen });
-    // Run both reads concurrently but FAIL FAST: Promise.all rejects on the FIRST provider
-    // error, so a single failing read aborts the run immediately instead of waiting for the
-    // healthy-but-slow sibling to settle (the regression in a prior allSettled version). The
-    // no-op catches keep a sibling that rejects *after* the first failure — e.g. an abort that
-    // rejects BOTH — from surfacing as an unhandled rejection.
-    // Start each read inside a .then() so a SYNCHRONOUS throw from an adapter becomes a rejected
-    // promise too — both reads are still launched and observed, and the throw flows through the
-    // same fail-fast path as an async rejection (rather than escaping before maiaPromise exists).
-    const sfPromise = Promise.resolve().then(() => engine.candidates(node.fen, 1));
-    const maiaPromise = Promise.resolve().then(() => maia.predictions(node.fen, rating));
-    sfPromise.catch(() => {});
-    maiaPromise.catch(() => {});
-    const [sfValue, maiaValue] = await Promise.all([sfPromise, maiaPromise]);
-    checkAbort();
-    const sfCandidates = sfValue || [];
-    const raw = maiaValue || [];
-    if (sfCandidates.length === 0 && raw.length === 0) return;
-
-    const predictions = raw.slice().sort((a, b) => b.probability - a.probability);
-    const probByUci = new Map(predictions.map((p) => [p.move_uci, p.probability]));
-
-    // Mainline: Stockfish's best when the engine offers one (carrying its eval, plus the Maia
-    // probability when that move is also a human reply); only when Stockfish offers nothing
-    // (terminal / engine-less) do we fall back to the most human-likely move as the mainline.
-    let mainlineUci = null;
-    let mainChild = null;
-    if (sfCandidates.length > 0) {
-      const sfTop = sfCandidates[0];
-      mainlineUci = sfTop.moveUci;
-      mainChild = upsertChild(
-        node,
-        sfTop.moveUci,
-        SOURCE.GENERATED_STOCKFISH,
-        sfTop.evaluation ?? null,
-        probByUci.has(sfTop.moveUci) ? probByUci.get(sfTop.moveUci) : null,
-        true,
-      );
-    } else {
-      const top = predictions[0];
-      mainlineUci = top.move_uci;
-      mainChild = upsertChild(node, top.move_uci, SOURCE.GENERATED_MAIA3, null, top.probability, true);
+    const predictions = (raw || []).filter(p => !disabled.has(p.move_uci)).sort((a, b) => b.probability - a.probability);
+    const probabilities = new Map(predictions.map(p => [p.move_uci, p.probability]));
+    for (const candidate of candidates || []) {
+      if (disabled.has(candidate.moveUci)) continue;
+      const existing = choices.get(candidate.moveUci)?.existing;
+      if (!existing || !PROTECTED_SOURCES.has(existing.source)) {
+        choices.set(candidate.moveUci, { source: SOURCE.GENERATED_STOCKFISH, evaluation: candidate.evaluation });
+      }
+      if (!ownTurn || choices.size >= branchLimit) break;
     }
-    // An existing generated mainline (or any old mainline that blocked a fresh Stockfish best)
-    // must yield to the engine's choice; rebalance before recursing so the path stays honest.
-    promoteOpponentMainline(node, mainChild);
-    await expand(mainChild, relativePly + 1, onMainlinePath); // mainline path unchanged
-
-    // Maia branches: every human reply over threshold EXCEPT the mainline move (no duplicate
-    // child). If nothing clears the threshold, keep the single top move as a fallback branch —
-    // unless it's already the Stockfish mainline, in which case there's nothing to add.
-    let kept = predictions.filter((p) => p.probability >= threshold);
-    if (kept.length === 0 && predictions.length > 0) kept = [predictions[0]];
-
-    for (const branchPred of kept) {
-      if (branchPred.move_uci === mainlineUci) continue; // already the mainline child
-      if (changeLimit !== null && changes.length >= changeLimit) break;
-      const branchChild = upsertChild(
-        node,
-        branchPred.move_uci,
-        SOURCE.GENERATED_MAIA3,
-        null,
-        branchPred.probability,
-        false,
-      );
-      if (mode === "simple" || (changeLimit !== null && changes.length >= changeLimit)) continue; // create the branch node but don't recurse
-      await expand(branchChild, relativePly + 1, false); // now off the mainline path
+    if (!ownTurn) {
+      const threshold = mainPath ? mainShare : branchShare;
+      for (const p of predictions) {
+        if (p !== predictions[0] && p.probability < threshold) break;
+        if (!choices.has(p.move_uci)) choices.set(p.move_uci, { source: SOURCE.GENERATED_MAIA3 });
+      }
     }
-  };
+    // Existing mainline flags also cover engine moves explicitly promoted by the player.
+    const preferred = (ownTurn && !preserveManualPreparedMoves ? null : existingMain?.moveUci)
+      ?? choices.keys().next().value;
+    let first;
+    for (const [uci, choice] of choices) {
+      const main = uci === preferred;
+      const probability = probabilities.get(uci) ?? choice.existing?.maiaProbability ?? null;
+      const mass = ownTurn ? reach : reach * (probability ?? 0);
+      const follow = ownTurn || main || mode !== "simple" || !!choice.existing;
+      const visit = async () => {
+        if (!remaining()) return;
+        if (!ownTurn && follow && ply + 1 < depthLimit && remaining() < 2 && !childByUci(node, uci)) return;
+        const child = choice.existing ?? upsertChild(node, uci, choice.source, choice.evaluation ?? null, probability, main);
+        if (follow) await expand(child, ply + 1, mainPath && main, mass);
+      };
+      if (main && (mainPath || ownTurn)) first = visit;
+      // Queued authored continuations take precedence over new probability-ranked edges.
+      else enqueue(choice.existing ? 2 : mass, visit);
+    }
+    if (first) await first();
+  }
 
-  await expand(anchor, 0, true);
+  if (!anchor.enabled) throw new Error("Enable this branch before generating moves.");
+  await expand(anchor, 0, true, 1);
+  while (pending.length && remaining()) await pending.pop().visit();
 
   return {
     rootNodeId: anchor.id ?? rootNodeId ?? null,
