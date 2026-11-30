@@ -53,11 +53,16 @@ describe("Generate new-move estimate", () => {
   });
 
   it("discounts existing nodes at their own ply, not unrelated depth", () => {
-    expect(generateEstimateRange({ ...options, maxChanges: 2 }).high).toBe(2);
     expect(generateEstimateRange(options, [100]).high).toBeGreaterThan(0);
     expect(generateEstimateRange(options, [1, 3, 3])).toEqual({ low: 0, high: 0 });
     expect(generateEstimateText(options, [1, 3, 3])).toBe("0");
     expect(generateEstimateRange({ ...options, plyDepth: 5 }, [1, 3, 3]).high).toBeGreaterThan(0);
+  });
+
+  it("shows the full estimate for a deep run with broad coverage", () => {
+    const broad = { plyDepth: 20, userToMove: false, mainThreshold: 0.01, branchThreshold: 0.01 };
+    expect(generateEstimateRange(broad).high).toBeGreaterThan(2000);
+    expect(estimateBuildGenerateTotal(broad)).toBeGreaterThan(2000);
   });
 
   it("handles opponent anchors and leaves room for missing replies", () => {

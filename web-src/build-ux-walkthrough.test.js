@@ -109,7 +109,7 @@ describe("Generate dialog", () => {
   const helpers = { generateEstimateRange, generateEstimateText, readGenerateOptions };
 
   it("counts depth in full moves and always ends the tree on your answer", () => {
-    const values = { max_changes: "16", own_moves: "3", main_pct: "10", branch_pct: "30", maia_rating: "1500", engine_depth: "16" };
+    const values = { own_moves: "3", main_pct: "10", branch_pct: "30", maia_rating: "1500", engine_depth: "16" };
     expect(helpers.readGenerateOptions(values, { userToMove: true }).plyDepth).toBe(5);
     expect(helpers.readGenerateOptions(values, { userToMove: false }).plyDepth).toBe(6);
     expect(helpers.readGenerateOptions({ ...values, own_moves: "10" }, { userToMove: false }).plyDepth).toBe(20);
@@ -118,14 +118,13 @@ describe("Generate dialog", () => {
   });
 
   it("reads every coverage knob without silently clamping or defaulting invalid inputs", () => {
-    const values = { max_changes: "16", own_moves: "6", main_pct: "5", branch_pct: "50", maia_rating: "2377", engine_depth: "20" };
+    const values = { own_moves: "6", main_pct: "5", branch_pct: "50", maia_rating: "2377", engine_depth: "20" };
     const opts = helpers.readGenerateOptions(values);
     expect(opts.mainThreshold).toBeCloseTo(0.05);
     expect(opts.branchThreshold).toBeCloseTo(0.5);
     expect(opts.maiaRating).toBe(2377);
-    expect(opts.maxChanges).toBe(16);
     expect(opts.engineDepth).toBe(20);
-    for (const [name, value] of Object.entries({ max_changes: "2001", main_pct: "0", branch_pct: "99", maia_rating: "", engine_depth: "0" })) {
+    for (const [name, value] of Object.entries({ main_pct: "0", branch_pct: "99", maia_rating: "", engine_depth: "0" })) {
       expect(() => helpers.readGenerateOptions({ ...values, [name]: value })).toThrow("Invalid Generate value");
     }
   });
@@ -138,7 +137,7 @@ describe("Generate dialog", () => {
     expect(helpers.generateEstimateRange({ ...base, mainThreshold: 0.05 }).high).toBeGreaterThan(range.high);
     const deep = helpers.generateEstimateRange({ ...base, plyDepth: 11 }).high;
     expect(helpers.generateEstimateRange({ ...base, plyDepth: 11, branchThreshold: 0.5 }).high).toBeLessThan(deep);
-    // The range is the value; the field's own "new moves" unit names it, so the
+    // The range is the value; the field's own unit names it, so the
     // text is figures only (they carry tabular-nums in the dialog).
     expect(helpers.generateEstimateText(base)).toMatch(/^\d+–\d+$/);
   });
@@ -151,15 +150,15 @@ describe("Generate dialog", () => {
 
   it("has no presets, no own-side alternatives and nothing folded away", () => {
     const fields = generateDialogFields(1800, 12);
-    expect(fields.map(f => f.name)).toEqual(["own_moves", "max_changes", "main_pct", "branch_pct", "maia_rating", "engine_depth", "estimate"]);
+    expect(fields.map(f => f.name)).toEqual(["own_moves", "main_pct", "branch_pct", "maia_rating", "engine_depth", "estimate"]);
     expect(fields.every(f => !f.advanced)).toBe(true);
   });
 
   it("groups the knobs and puts the estimate in a stat, at the bottom", () => {
     const fields = generateDialogFields(1800, 12);
-    expect(fields.filter(f => f.group === "Coverage")).toHaveLength(4);
+    expect(fields.filter(f => f.group === "Coverage")).toHaveLength(3);
     expect(fields.filter(f => f.group === "Engines").map(f => f.default)).toEqual([1800, 12]);
-    expect(fields.at(-1)).toMatchObject({ name: "estimate", type: "stat", unit: "new moves" });
+    expect(fields.at(-1)).toMatchObject({ name: "estimate", type: "stat", unit: "estimated new moves" });
   });
 
   it("repaints only the range figure, and keeps the reuse caveat on it", () => {

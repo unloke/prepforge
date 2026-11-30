@@ -151,8 +151,7 @@ def _brilliant_analyzer_from_client(
         return None
     if not isinstance(maia_assessments, list):
         raise ValueError("maia_assessments must be a list")
-    # Cap to bound the untrusted payload (one assessment per ply; a long game is well
-    # under this — same spirit as the apply-plan change cap).
+    # Limit the payload to one assessment per ply of even a very long game.
     if len(maia_assessments) > 1000:
         raise ValueError("too many maia_assessments (max 1000)")
     cleaned: list[dict[str, Any]] = []

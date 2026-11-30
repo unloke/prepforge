@@ -15,7 +15,6 @@ import { createMaia3Provider } from "./maia3-provider.js";
 import { isTerminalPosition } from "./game-analyzer.js";
 import { waitForEngineSearch } from "./engine-search-wait.js";
 import { abortError, generateBuildPlan, buildExistingSubtreeFromFlatNodes } from "./build-generator.js";
-import { MAX_PLAN_CHANGES } from "../generated/shared-constants.js";
 
 const DEFAULT_GEN_DEPTH = 8; // match the server's GenerateConfig / EngineAnalysisConfig(depth=8)
 const DEFAULT_MAX_MULTIPV = 5; // Standalone adapter default.
@@ -143,7 +142,6 @@ export async function runBrowserBuildGenerate({
   branchThreshold = null,
   preserveManualPreparedMoves = true,
   depth = DEFAULT_GEN_DEPTH,
-  maxChanges = MAX_PLAN_CHANGES,
   signal = null,
   onProgress = () => {},
   onEvent = () => {},
@@ -202,7 +200,6 @@ export async function runBrowserBuildGenerate({
       chess: createChessAdapter(),
       onProgress,
       onEvent,
-      maxChanges,
       signal,
     });
   } finally {

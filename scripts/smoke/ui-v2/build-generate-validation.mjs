@@ -57,8 +57,20 @@ export async function checkGenerateValidation(page, check) {
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   }
   const dialog = await open();
-  await dialog.locator('[name="own_moves"]').fill("1");
-  await dialog.locator('[name="max_changes"]').fill("2");
+  const ownMoves = dialog.locator('[name="own_moves"]');
+  const mainShare = dialog.locator('[name="main_pct"]');
+  const branchShare = dialog.locator('[name="branch_pct"]');
+  const rateDefaults = [await mainShare.inputValue(), await branchShare.inputValue()];
+  await ownMoves.fill("10");
+  await mainShare.fill("1");
+  await branchShare.fill("1");
+  const estimate = dialog.locator('[data-note="estimate"]');
+  const range = await estimate.locator("b").textContent();
+  check(await estimate.isVisible() && Number(range.split("–").at(-1)) > 2000,
+    "Generate must show the full estimate for a large run before submission");
+  await mainShare.fill(rateDefaults[0]);
+  await branchShare.fill(rateDefaults[1]);
+  await ownMoves.fill("1");
   await dialog.locator('[name="engine_depth"]').fill("1");
   await dialog.locator('[name="maia_rating"]').fill("2377");
   await dialog.getByRole("button", { name: "Generate", exact: true }).click();

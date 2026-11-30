@@ -11,7 +11,6 @@ from prepforge_chess.core.limits import (
     MAX_EVAL_DEPTH,
     MAX_EVAL_MATE_IN,
     MAX_EVAL_SCORE_CP,
-    MAX_PLAN_CHANGES,
     MAX_PLAN_DEPTH,
     MAX_PLAN_PV_LENGTH,
     MAX_ADD_MOVES_BATCH,
@@ -285,12 +284,6 @@ class OpeningBuilderService:
         changes = plan.get("changes")
         if not isinstance(changes, list):
             raise ValueError("plan.changes must be a list")
-        if len(changes) > MAX_PLAN_CHANGES:
-            raise ValueError(
-                "plan has too many changes ({0} > {1})".format(
-                    len(changes), MAX_PLAN_CHANGES
-                )
-            )
 
         repertoire = self._load_repertoire_or_raise(repertoire_id)
         anchor = self._find_node_or_raise(repertoire.root_node, root_node_id)

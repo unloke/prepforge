@@ -1,7 +1,6 @@
 import { showInputModal } from "../core/modals.js";
 
 import { STOCKFISH_MIN_DEPTH, STOCKFISH_MAX_DEPTH } from "../core/prefs.js";
-import { MAX_PLAN_CHANGES } from "../generated/shared-constants.js";
 import { GEN_DEFAULT_MAIN_PCT, GEN_DEFAULT_BRANCH_PCT } from "./build-generate-estimate.js";
 
 export const GEN_MAX_PLY_DEPTH = 20;
@@ -18,16 +17,6 @@ export function generateDialogFields(rating, depth) {
       default: GEN_DEFAULT_OWN_MOVES,
       min: 1,
       max: GEN_MAX_OWN_MOVES,
-      group: "Coverage",
-    },
-    {
-      name: "max_changes",
-      label: "Change limit",
-      hint: "Maximum additions and updates in this run.",
-      type: "number",
-      default: MAX_PLAN_CHANGES,
-      min: 1,
-      max: MAX_PLAN_CHANGES,
       group: "Coverage",
     },
     {
@@ -73,7 +62,7 @@ export function generateDialogFields(rating, depth) {
     },
     // Last in the body, above the buttons: the estimate of what this run adds.
     // The label is the range the knobs produce; `unit` names it.
-    { name: "estimate", label: "", type: "stat", unit: "new moves" },
+    { name: "estimate", label: "", type: "stat", unit: "estimated new moves" },
   ];
 }
 
@@ -86,7 +75,6 @@ export function readGenerateOptions(values, { userToMove = true } = {}) {
   return {
     plyDepth,
     userToMove,
-    maxChanges: readGenerateInt(values.max_changes, 1, MAX_PLAN_CHANGES),
     mainThreshold: readGenerateInt(values.main_pct, 1, 50) / 100,
     branchThreshold: readGenerateInt(values.branch_pct, 1, 50) / 100,
     maiaRating: readGenerateInt(values.maia_rating, 600, 2600),

@@ -839,21 +839,3 @@ describe("opponent coverage knobs (Generate dialog)", () => {
     expect(rootReplies(strict)).toEqual(["e7e5", "c7c5"]);
   });
 });
-
-it("reserves the main line and spends the last pair on the most reachable unanswered branch", async () => {
-  const engine = { candidates: async fen => [cand(fen[0] === "w" ? "answer" : "best")] };
-  const maia = { predictions: async fen => fen === B_ROOT
-    ? [pred("alternative", 0.65), pred("best", 0.35)]
-    : [pred("other", 0.8), pred("best", 0.2)] };
-  for (const budget of [6, 7]) {
-    const plan = await run({ rootFen: B_ROOT, plyDepth: 4, maxChanges: budget, engine, maia });
-    const paths = new Map([["anchor", ""]]);
-    for (const change of plannedAdds(plan)) {
-      paths.set(change.tempId, paths.get(change.parentRef) + "/" + change.moveUci);
-    }
-    expect([...paths.values()]).toEqual([
-      "", "/best", "/best/answer", "/best/answer/best", "/best/answer/best/answer",
-      "/alternative", "/alternative/answer",
-    ]);
-  }
-});

@@ -1,5 +1,3 @@
-import { MAX_PLAN_CHANGES } from "../generated/shared-constants.js";
-
 export const GEN_DEFAULT_MAIN_PCT = 10;
 export const GEN_DEFAULT_BRANCH_PCT = 30;
 
@@ -20,7 +18,7 @@ function estimatedPlies({ plyDepth, mainThreshold, branchThreshold, userToMove =
 
 export function estimateBuildGenerateTotal(options) {
   const total = estimatedPlies(options).reduce((sum, count) => sum + count, 0);
-  return Math.min(MAX_PLAN_CHANGES, Math.max(4, Math.ceil(total * 1.2)));
+  return Math.max(4, Math.ceil(total * 1.2));
 }
 
 export function generateExistingPlies(nodes, rootId, maxDepth) {
@@ -48,7 +46,7 @@ export function generateExistingPlies(nodes, rootId, maxDepth) {
 export function generateEstimateRange(options, existingPlies = []) {
   const total = estimatedPlies(options).reduce((sum, count, ply) => sum + Math.max(0, count - (existingPlies[ply] || 0)), 0);
   const nice = (n) => (n >= 50 ? Math.round(n / 10) * 10 : n >= 20 ? Math.round(n / 5) * 5 : Math.round(n));
-  const high = Math.min(options.maxChanges ?? MAX_PLAN_CHANGES, nice(Math.ceil(total * 1.2)));
+  const high = nice(Math.ceil(total * 1.2));
   return { low: Math.min(high, nice(total * 0.4)), high };
 }
 

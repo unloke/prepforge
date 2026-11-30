@@ -1,3 +1,6 @@
+from itertools import islice
+
+import chess
 import pytest
 
 from prepforge_chess.core.chess_core import STARTING_FEN
@@ -7,7 +10,6 @@ from prepforge_chess.core.models import (
 )
 from prepforge_chess.core.limits import (
     MAX_ADD_MOVES_BATCH,
-    MAX_PLAN_CHANGES,
     MAX_PLAN_DEPTH,
     MAX_PLAN_PV_LENGTH,
 )
@@ -406,18 +408,28 @@ def test_apply_plan_rejects_root_id_mismatch():
     assert repository.load_repertoire(rep.id).root_node.children == []
 
 
-def test_apply_plan_rejects_too_many_changes_without_persisting():
+def test_apply_plan_persists_large_legal_tree():
     repository, builder = _builder()
     rep = _white_repertoire(builder)
     root_id = rep.root_node.id
-    # Oversized but otherwise well-formed: the count cap fires before any apply.
-    changes = [
-        _planned_add("tmp-{0}".format(i), root_id, "e2e4")
-        for i in range(MAX_PLAN_CHANGES + 1)
-    ]
-    with pytest.raises(ValueError):
-        builder.apply_generation_plan(rep.id, root_id, {"changes": changes})
-    assert repository.load_repertoire(rep.id).root_node.children == []
+    changes = []
+    board = chess.Board()
+
+    def add_branches(parent, depth):
+        if depth == 0:
+            return
+        for move in list(islice(board.legal_moves, 3)):
+            ref = f"tmp-{len(changes) + 1}"
+            changes.append(_planned_add(ref, parent, move.uci()))
+            board.push(move)
+            add_branches(ref, depth - 1)
+            board.pop()
+
+    add_branches(root_id, 7)
+    _, summary = builder.apply_generation_plan(rep.id, root_id, {"changes": changes})
+    assert summary.added_nodes == len(changes) > 2000
+    root = repository.load_repertoire(rep.id).root_node
+    assert len(builder._index_subtree(root)[0]) == len(changes) + 1
 
 
 def test_apply_plan_rejects_too_deep_temp_chain_without_persisting():

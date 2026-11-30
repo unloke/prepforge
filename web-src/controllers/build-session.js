@@ -1352,7 +1352,6 @@ async function generateFromCurrentNode() {
     const plan = await runBrowserBuildGenerate({
       build: generationBuild,
       rootNodeId: nodeId,
-      maxChanges: generateOptions.maxChanges,
       ownColor,
       plyDepth,
       maiaRating,
@@ -1433,11 +1432,6 @@ async function generateFromCurrentNode() {
       throw err;
     }
 
-    const changeCount = (plan.changes && plan.changes.length) || 0;
-    if (changeCount > generateOptions.maxChanges) {
-      throw new Error(`Generate exceeded the requested limit of ${generateOptions.maxChanges} changes.`);
-    }
-
     // Committing to the save now. Aborting the apply-plan fetch can't un-persist
     // an atomic server apply, so the saving phase is NOT cancellable: remove the
     // Stop button (synchronously, before the awaited POST, so no late click can
@@ -1460,13 +1454,12 @@ async function generateFromCurrentNode() {
     );
     if (isCurrent()) await hydrateBuild(payload, nodeId);
     const summary = payload.summary || {};
-    const limitNote = changeCount === generateOptions.maxChanges ? " · change limit reached" : "";
     notices.completeJob({
       title: "Generation done",
-      message: `+${summary.added_nodes || 0} new moves${limitNote}`,
+      message: `+${summary.added_nodes || 0} new moves`,
       onClick: () => switchView("build"),
     });
-    setStatus(`Added ${countOf(summary.added_nodes || 0, "new move")}${limitNote}`, { severity: "success" });
+    setStatus(`Added ${countOf(summary.added_nodes || 0, "new move")}`, { severity: "success" });
   } catch (error) {
     if (error && (error.name === "AbortError" || error.cancelled)) {
       // Aborted before the POST: nothing persisted, existing tree still rendered.

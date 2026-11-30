@@ -118,7 +118,6 @@ export async function generateBuildPlan({
   // { type: "expanded", relativePly } after a node finishes expanding. Purely
   // observational — it never affects the plan, so determinism is unchanged.
   onEvent = () => {},
-  maxChanges = null,
   signal = null,
 } = {}) {
   if (!engine || !maia || !chess) throw new Error("generateBuildPlan requires engine, maia, and chess adapters");
@@ -129,10 +128,6 @@ export async function generateBuildPlan({
   const resolvedOwnColor = ownColor || repertoireColor;
   const depthLimit = Math.max(1, Math.floor(Number(plyDepth) || 1));
   const branchLimit = Math.max(1, Math.floor(Number(ownSideCandidateCount) || 1));
-  const changeLimit =
-    maxChanges !== null && Number.isFinite(Number(maxChanges)) && Number(maxChanges) > 0
-      ? Math.floor(Number(maxChanges))
-      : null;
   const rating = clampRating(maiaRating);
   const mode = String(detailMode || "balanced").toLowerCase();
   const shareOr = (value, fallback) =>
@@ -245,10 +240,8 @@ export async function generateBuildPlan({
     return child;
   };
 
-  // Expand the selected continuation immediately. Store unvisited siblings as edges,
-  // so a queued move uses no change budget until it can actually be prepared.
+  // Show the selected continuation first, then expand queued alternatives by priority.
   const pending = [];
-  const remaining = () => (changeLimit ?? Infinity) - changes.length;
   function enqueue(priority, visit) {
     let low = 0;
     let high = pending.length;
@@ -262,7 +255,7 @@ export async function generateBuildPlan({
 
   async function expand(node, ply, mainPath, reach) {
     checkAbort();
-    if (ply >= depthLimit || !remaining()) return;
+    if (ply >= depthLimit) return;
     emit({ type: "expanded", relativePly: ply });
     const ownTurn = node.sideToMove === resolvedOwnColor;
     const disabled = new Set(node.children.filter(c => !c.enabled).map(c => c.moveUci));
@@ -275,7 +268,6 @@ export async function generateBuildPlan({
         choices.set(child.moveUci, { existing: child });
       }
     }
-    if (!ownTurn && remaining() < 2 && ply + 1 < depthLimit && !node.children.some(c => c.enabled)) return;
     const needEngine = !ownTurn || choices.size < branchLimit;
     const count = (ownTurn ? branchLimit : 1) + disabled.size;
     if (needEngine) emit({ type: "search", engine: "stockfish", fen: node.fen });
@@ -312,8 +304,7 @@ export async function generateBuildPlan({
       const mass = ownTurn ? reach : reach * (probability ?? 0);
       const follow = ownTurn || main || mode !== "simple" || !!choice.existing;
       const visit = async () => {
-        if (!remaining()) return;
-        if (!ownTurn && follow && ply + 1 < depthLimit && remaining() < 2 && !childByUci(node, uci)) return;
+        checkAbort();
         const child = choice.existing ?? upsertChild(node, uci, choice.source, choice.evaluation ?? null, probability, main);
         if (follow) await expand(child, ply + 1, mainPath && main, mass);
       };
@@ -326,7 +317,7 @@ export async function generateBuildPlan({
 
   if (!anchor.enabled) throw new Error("Enable this branch before generating moves.");
   await expand(anchor, 0, true, 1);
-  while (pending.length && remaining()) await pending.pop().visit();
+  while (pending.length) await pending.pop().visit();
 
   return {
     rootNodeId: anchor.id ?? rootNodeId ?? null,

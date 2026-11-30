@@ -17,7 +17,7 @@
 卡片右側的 × 可以收起選項，↑／↓ 會重新開啟。
 
 右側走法樹可以切換局面；Explorer 的 Masters／Players 提供對局統計。
-需要延伸時，從棋譜的 More → Explore 選 Generate moves。先在棋盤輸入要保留的路線或匯入 PGN，再回到要延伸的局面。Full moves deep 設定深度，Change limit 限制這次新增與更新的總筆數；也可調整對手棋力及主、旁線的應手門檻。
+需要延伸時，從棋譜的 More → Explore 選 Generate moves。先在棋盤輸入要保留的路線或匯入 PGN，再回到要延伸的局面。Full moves deep 設定深度，也可調整對手棋力及主、旁線的應手門檻。送出前可查看預估新增走法。
 等待 Saved 後返回 Library，再開啟一次，確認內容已儲存。
 刪除走法時，該步與後續分支會立即從畫面移除；底部的 Undo 可立即還原。
 點標題顏色旁的路線圖（或 More → Explore → Atlas），選擇 Whole repertoire 或 Current position，查看路線圖、Preparation index 與 Replies、Reach、Depth、Consistency、Ease 五項雷達圖；切換範圍會立即更新。Consistency、Ease 沒有可比較局面時顯示破折號。個人訓練熟悉度另列為 Imprint；未訓練時顯示破折號。
