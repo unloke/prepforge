@@ -17,7 +17,7 @@
 卡片右側的 × 可以收起選項，↑／↓ 會重新開啟。
 
 右側走法樹可以切換局面；Explorer 的 Masters／Players 提供對局統計。
-需要延伸時，從棋譜的 More → Explore 選 Generate moves。先在棋盤輸入要保留的路線或匯入 PGN，再回到要延伸的局面。選擇 Focused、Standard 或 Deep。Standard 在己方行棋時最多新增 190 棋步、對手行棋時最多新增 340 棋步。展開 Fine-tune 可在 2 到 2,000 之間調整上限，包含雙方走法。系統依對手走法出現的機率、Stockfish 首選和分支離目前局面的距離安排先後，並沿既有路線繼續補棋。對手棋力與引擎搜尋深度沿用 Settings。
+需要延伸時，從棋譜的 More → Explore 選 Generate moves。先在棋盤輸入要保留的路線或匯入 PGN，再回到要延伸的局面。拖曳滑桿可在 2 到 2,000 之間調整新增棋步的上限，包含雙方走法。己方行棋時預設為 190，對手行棋時預設為 340。系統依對手走法出現的機率、Stockfish 首選和分支離目前局面的距離安排先後，並沿既有路線繼續補棋。對手棋力與引擎搜尋深度沿用 Settings。
 等待 Saved 後返回 Library，再開啟一次，確認內容已儲存。
 刪除走法時，該步與後續分支會立即從畫面移除；底部的 Undo 可立即還原。
 點標題顏色旁的路線圖（或 More → Explore → Atlas），選擇 Whole repertoire 或 Current position，查看路線圖、Preparation index 與 Replies、Reach、Depth、Consistency、Ease 五項雷達圖；切換範圍會立即更新。Consistency、Ease 沒有可比較局面時顯示破折號。個人訓練熟悉度另列為 Imprint；未訓練時顯示破折號。
