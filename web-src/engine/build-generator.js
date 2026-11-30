@@ -1,6 +1,7 @@
 // Pure browser planner. The server revalidates the parentage, legality and flags
 // of every generated move before persisting the plan.
 import { MAINLINE_THRESHOLD } from "../generated/shared-constants.js";
+import { DEFAULT_MIN_BRANCH_REACH, reachesMinimum } from "./build-generate-settings.js";
 
 // MoveSource string values mirror core/models.py MoveSource.
 export const SOURCE = Object.freeze({
@@ -9,10 +10,6 @@ export const SOURCE = Object.freeze({
   GENERATED_STOCKFISH: "generated_stockfish",
   GENERATED_MAIA3: "generated_maia3",
 });
-
-// Maia share a human branch needs: MAINLINE_THRESHOLD (server-owned) on the mainline
-// path, BRANCH_THRESHOLD off it.
-const BRANCH_THRESHOLD = 0.3;
 
 // Sources a generation pass must never overwrite (user-authored), mirroring
 // _upsert_child's `existing.source not in {MANUAL, IMPORTED_PGN}` guard.
@@ -104,10 +101,7 @@ export async function generateBuildPlan({
   detailMode = "balanced",
   maiaRating,
   ownSideCandidateCount = 1,
-  // Optional coverage knobs from the Generate dialog: minimum human-reply share (0..1)
-  // on the mainline path and inside side branches. null = the 10% / 30% defaults.
-  mainThreshold = null,
-  branchThreshold = null,
+  minBranchReach = DEFAULT_MIN_BRANCH_REACH,
   preserveManualPreparedMoves = true,
   engine,
   maia,
@@ -130,12 +124,6 @@ export async function generateBuildPlan({
   const branchLimit = Math.max(1, Math.floor(Number(ownSideCandidateCount) || 1));
   const rating = clampRating(maiaRating);
   const mode = String(detailMode || "balanced").toLowerCase();
-  const shareOr = (value, fallback) =>
-    value !== null && Number.isFinite(Number(value)) && Number(value) > 0
-      ? Math.min(1, Number(value))
-      : fallback;
-  const mainShare = shareOr(mainThreshold, MAINLINE_THRESHOLD);
-  const branchShare = shareOr(branchThreshold, BRANCH_THRESHOLD);
 
   // Anchor = root of the recursion. Use the supplied subtree when present (so existing
   // children merge), else synthesize a childless anchor from rootFen.
@@ -287,21 +275,29 @@ export async function generateBuildPlan({
       }
       if (!ownTurn || choices.size >= branchLimit) break;
     }
-    if (!ownTurn) {
-      const threshold = mainPath ? mainShare : branchShare;
-      for (const p of predictions) {
-        if (p !== predictions[0] && p.probability < threshold) break;
-        if (!choices.has(p.move_uci)) choices.set(p.move_uci, { source: SOURCE.GENERATED_MAIA3 });
-      }
+    if (!ownTurn && !choices.size && predictions.length) {
+      const { move_uci } = predictions[0];
+      choices.set(move_uci, { source: SOURCE.GENERATED_MAIA3 });
     }
     // Existing mainline flags also cover engine moves explicitly promoted by the player.
     const preferred = (ownTurn && !preserveManualPreparedMoves ? null : existingMain?.moveUci)
       ?? choices.keys().next().value;
+    if (!ownTurn) {
+      for (const { move_uci, probability } of predictions) {
+        if (!reachesMinimum(reach * probability, minBranchReach)) break;
+        if (!choices.has(move_uci)) choices.set(move_uci, { source: SOURCE.GENERATED_MAIA3 });
+      }
+    }
     let first;
     for (const [uci, choice] of choices) {
       const main = uci === preferred;
-      const probability = probabilities.get(uci) ?? choice.existing?.maiaProbability ?? null;
+      const saved = choice.existing ?? childByUci(node, uci);
+      const probability = probabilities.get(uci) ?? saved?.maiaProbability ?? null;
       const mass = ownTurn ? reach : reach * (probability ?? 0);
+      const preserved = saved?.enabled && (saved.isMainline || (ownTurn
+        ? saved.isUserPreparedMove
+        : PROTECTED_SOURCES.has(saved.source)));
+      if (!ownTurn && !(mainPath && main) && !preserved && !reachesMinimum(mass, minBranchReach)) continue;
       const follow = ownTurn || main || mode !== "simple" || !!choice.existing;
       const visit = async () => {
         checkAbort();
@@ -310,7 +306,7 @@ export async function generateBuildPlan({
       };
       if (main && (mainPath || ownTurn)) first = visit;
       // Queued authored continuations take precedence over new probability-ranked edges.
-      else enqueue(choice.existing ? 2 : mass, visit);
+      else enqueue(preserved ? 2 : mass, visit);
     }
     if (first) await first();
   }

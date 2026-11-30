@@ -1,56 +1,77 @@
-export const GEN_DEFAULT_MAIN_PCT = 10;
-export const GEN_DEFAULT_BRANCH_PCT = 30;
+import { reachesMinimum } from "../engine/build-generate-settings.js";
 
-// Typical Maia reply counts; each own-side position generates one candidate.
-function estimatedPlies({ plyDepth, mainThreshold, branchThreshold, userToMove = true }) {
-  const repliesAt = (share) => Math.min(6, 1 + 0.2 / Math.max(0.01, Number(share) || 0.1));
-  const mainReplies = repliesAt(mainThreshold ?? GEN_DEFAULT_MAIN_PCT / 100);
-  const branchReplies = repliesAt(branchThreshold ?? GEN_DEFAULT_BRANCH_PCT / 100);
-  const plies = [];
-  let branchNodes = 0;
-  for (let ply = 1; ply <= Math.max(1, Number(plyDepth) || 1); ply++) {
-    const userPly = userToMove ? ply % 2 === 1 : ply % 2 === 0;
-    if (!userPly) branchNodes = branchNodes * branchReplies + (mainReplies - 1);
-    plies.push(1 + branchNodes);
-  }
-  return plies;
+// Two illustrative reply distributions for positions without a Maia search.
+const REPLY_PROFILES = [
+  [0.55, 0.25, 0.12, 0.05, 0.02, 0.01],
+  [0.35, 0.24, 0.16, 0.11, 0.07, 0.04, 0.02, 0.01],
+];
+
+function isAuthored(node) {
+  return node.source === "manual" || node.source === "imported_pgn";
 }
 
-export function estimateBuildGenerateTotal(options) {
-  const total = estimatedPlies(options).reduce((sum, count) => sum + count, 0);
-  return Math.max(4, Math.ceil(total * 1.2));
-}
-
-export function generateExistingPlies(nodes, rootId, maxDepth) {
-  const children = new Map();
-  for (const node of nodes || []) {
-    if (!children.has(node.parent_id)) children.set(node.parent_id, []);
-    children.get(node.parent_id).push(node);
+export function createGenerateEstimator(nodes, rootId) {
+  const childrenByParent = new Map();
+  for (const node of nodes) {
+    if (node.parent_id == null || node.is_enabled === false) continue;
+    if (!childrenByParent.has(node.parent_id)) childrenByParent.set(node.parent_id, []);
+    childrenByParent.get(node.parent_id).push(node);
   }
-  const counts = [];
-  const seen = new Set([rootId]);
-  const visit = (id, ply) => {
-    if (ply >= maxDepth) return;
-    for (const child of children.get(id) || []) {
-      if (seen.has(child.id)) continue;
-      seen.add(child.id);
-      if (child.is_enabled === false) continue;
-      counts[ply] = (counts[ply] || 0) + 1;
-      visit(child.id, ply + 1);
+
+  return ({ plyDepth, userToMove, minBranchReach }) => {
+    let hasUncertainBranches = false;
+    function count(profile) {
+      function visit(parent, remaining, ownTurn, mainPath, reach) {
+        if (!remaining) return 0;
+        const children = childrenByParent.get(parent) ?? [];
+        const main = children.find((child) => child.is_mainline);
+        if (ownTurn) {
+          const prepared = children.filter((child) => child === main || child.is_prepared);
+          const preferred = main ?? prepared[0];
+          return prepared.length
+            ? prepared.reduce((sum, child) => sum + visit(child.id, remaining - 1, false, mainPath && child === preferred, reach), 0)
+            : 1 + visit(undefined, remaining - 1, false, mainPath, reach);
+        }
+
+        // Use saved probability estimates where available. The profile supplies
+        // the unobserved replies, taking account of the space left in the distribution.
+        const replies = [...children].sort((a, b) => (b.maia_probability ?? -1) - (a.maia_probability ?? -1));
+        const preferred = main ?? children.find(isAuthored) ?? replies[0];
+        const assigned = replies.reduce((sum, child) => sum + (child.maia_probability ?? 0), 0);
+        const profileScale = Math.max(0, 1 - assigned);
+        if (minBranchReach < 1 && reach * profileScale > minBranchReach) hasUncertainBranches = true;
+        const unknownShares = profile.values();
+        let total = 0;
+        for (const child of replies) {
+          const share = child.maia_probability ?? (unknownShares.next().value ?? 0) * profileScale;
+          const branchReach = reach * share;
+          const followsMain = mainPath && child === preferred;
+          if (followsMain || child === main || isAuthored(child) || reachesMinimum(branchReach, minBranchReach)) {
+            total += visit(child.id, remaining - 1, true, followsMain, branchReach);
+          }
+        }
+        let needsMain = mainPath && !preferred;
+        for (const probability of unknownShares) {
+          const branchReach = reach * probability * profileScale;
+          if (!needsMain && !reachesMinimum(branchReach, minBranchReach)) break;
+          total += 1 + visit(undefined, remaining - 1, true, needsMain, branchReach);
+          needsMain = false;
+        }
+        return total;
+      }
+      return visit(rootId, plyDepth, userToMove, true, 1);
     }
+    const totals = REPLY_PROFILES.map(count);
+    const low = Math.min(...totals);
+    const high = Math.max(...totals);
+    // Reply distributions vary along a line, so widen the modeled range where
+    // there is enough unresolved probability to add another reply and answer.
+    return hasUncertainBranches
+      ? { low: Math.floor(low * 0.75), high: Math.max(2, high * 2) }
+      : { low, high };
   };
-  if (nodes?.some((node) => node.id === rootId)) visit(rootId, 0);
-  return counts;
 }
 
-export function generateEstimateRange(options, existingPlies = []) {
-  const total = estimatedPlies(options).reduce((sum, count, ply) => sum + Math.max(0, count - (existingPlies[ply] || 0)), 0);
-  const nice = (n) => (n >= 50 ? Math.round(n / 10) * 10 : n >= 20 ? Math.round(n / 5) * 5 : Math.round(n));
-  const high = nice(Math.ceil(total * 1.2));
-  return { low: Math.min(high, nice(total * 0.4)), high };
-}
-
-export function generateEstimateText(options, existingPlies = []) {
-  const { low, high } = generateEstimateRange(options, existingPlies);
-  return low === high ? `${high}` : `${low}–${high}`;
+export function generateEstimateText({ low, high }) {
+  return low === high ? String(high) : `${low}–${high}`;
 }

@@ -11,7 +11,6 @@ import { eagerCss as css } from "./test-styles-source.js";
 import { buildSkeleton } from "./views/build-skeleton.js";
 import { summarizeBuild } from "./build-tree.js";
 import { generateDialogFields, readGenerateOptions } from "./controllers/build-generate-dialog.js";
-import { generateEstimateRange, generateEstimateText } from "./controllers/build-generate-estimate.js";
 import { asSlices } from "./state/as-slices.fixture.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -106,10 +105,10 @@ describe("Explorer bars", () => {
 });
 
 describe("Generate dialog", () => {
-  const helpers = { generateEstimateRange, generateEstimateText, readGenerateOptions };
+  const helpers = { readGenerateOptions };
 
   it("counts depth in full moves and always ends the tree on your answer", () => {
-    const values = { own_moves: "3", main_pct: "10", branch_pct: "30", maia_rating: "1500", engine_depth: "16" };
+    const values = { own_moves: "3", min_branch_reach: "5", maia_rating: "1500", engine_depth: "16" };
     expect(helpers.readGenerateOptions(values, { userToMove: true }).plyDepth).toBe(5);
     expect(helpers.readGenerateOptions(values, { userToMove: false }).plyDepth).toBe(6);
     expect(helpers.readGenerateOptions({ ...values, own_moves: "10" }, { userToMove: false }).plyDepth).toBe(20);
@@ -118,45 +117,26 @@ describe("Generate dialog", () => {
   });
 
   it("reads every coverage knob without silently clamping or defaulting invalid inputs", () => {
-    const values = { own_moves: "6", main_pct: "5", branch_pct: "50", maia_rating: "2377", engine_depth: "20" };
+    const values = { own_moves: "6", min_branch_reach: "0.7", maia_rating: "2377", engine_depth: "20" };
     const opts = helpers.readGenerateOptions(values);
-    expect(opts.mainThreshold).toBeCloseTo(0.05);
-    expect(opts.branchThreshold).toBeCloseTo(0.5);
+    expect(opts.minBranchReach).toBeCloseTo(0.007);
     expect(opts.maiaRating).toBe(2377);
     expect(opts.engineDepth).toBe(20);
-    for (const [name, value] of Object.entries({ main_pct: "0", branch_pct: "99", maia_rating: "", engine_depth: "0" })) {
+    for (const [name, value] of Object.entries({ min_branch_reach: "0", maia_rating: "", engine_depth: "0" })) {
       expect(() => helpers.readGenerateOptions({ ...values, [name]: value })).toThrow("Invalid Generate value");
     }
-  });
-
-  it("estimates more moves for deeper or broader coverage", () => {
-    const base = { plyDepth: 5, mainThreshold: 0.1, branchThreshold: 0.3 };
-    const range = helpers.generateEstimateRange(base);
-    expect(range.low).toBeLessThan(range.high);
-    expect(helpers.generateEstimateRange({ ...base, plyDepth: 9 }).high).toBeGreaterThan(range.high);
-    expect(helpers.generateEstimateRange({ ...base, mainThreshold: 0.05 }).high).toBeGreaterThan(range.high);
-    const deep = helpers.generateEstimateRange({ ...base, plyDepth: 11 }).high;
-    expect(helpers.generateEstimateRange({ ...base, plyDepth: 11, branchThreshold: 0.5 }).high).toBeLessThan(deep);
-    // The range is the value; the field's own unit names it, so the
-    // text is figures only (they carry tabular-nums in the dialog).
-    expect(helpers.generateEstimateText(base)).toMatch(/^\d+–\d+$/);
-  });
-
-  it("excludes existing moves on a shallow Generate rerun", () => {
-    const options = { plyDepth: 1, userToMove: true, mainThreshold: 0.1, branchThreshold: 0.3 };
-    expect(helpers.generateEstimateRange(options, [1])).toEqual({ low: 0, high: 0 });
-    expect(helpers.generateEstimateText(options, [1])).toBe("0");
+    expect(() => helpers.readGenerateOptions({ ...values, min_branch_reach: "0.15" })).toThrow("Invalid Generate value");
   });
 
   it("has no presets, no own-side alternatives and nothing folded away", () => {
     const fields = generateDialogFields(1800, 12);
-    expect(fields.map(f => f.name)).toEqual(["own_moves", "main_pct", "branch_pct", "maia_rating", "engine_depth", "estimate"]);
+    expect(fields.map(f => f.name)).toEqual(["own_moves", "min_branch_reach", "maia_rating", "engine_depth", "estimate"]);
     expect(fields.every(f => !f.advanced)).toBe(true);
   });
 
   it("groups the knobs and puts the estimate in a stat, at the bottom", () => {
     const fields = generateDialogFields(1800, 12);
-    expect(fields.filter(f => f.group === "Coverage")).toHaveLength(3);
+    expect(fields.filter(f => f.group === "Coverage")).toHaveLength(2);
     expect(fields.filter(f => f.group === "Engines").map(f => f.default)).toEqual([1800, 12]);
     expect(fields.at(-1)).toMatchObject({ name: "estimate", type: "stat", unit: "estimated new moves" });
   });
@@ -164,13 +144,13 @@ describe("Generate dialog", () => {
   it("repaints only the range figure, and keeps the reuse caveat on it", () => {
     const open = extractByMarker("async function generateFromCurrentNode() {");
     expect(open).toContain("fields: generateDialogFields(effectiveMaiaRating(), effectiveStockfishDepth()),");
-    expect(open).toContain("generateExistingPlies(generationBuild.nodes, nodeId, GEN_MAX_PLY_DEPTH)");
-    expect(open).toContain("generateEstimateText(readGenerateOptions(current, { userToMove }), existingPlies)");
+    expect(open).toContain("createGenerateEstimator(generationBuild.nodes, nodeId)");
+    expect(open).toContain("generateEstimateText(estimateNewMoves(readGenerateOptions(current, { userToMove })))");
     expect(open).toContain('\'[data-note="estimate"] b\'');
     // The stat holds the unit as a span, so writing textContent must not target
     // the whole row (it would drop "new moves").
     expect(open).not.toContain("overlay.querySelector('[data-note=\"estimate\"]').textContent");
-    expect(open).toContain('"Fewer where your repertoire already has the moves"');
+    expect(open).toContain('"Approximate range based on your existing lines and typical opponent replies"');
   });
 });
 

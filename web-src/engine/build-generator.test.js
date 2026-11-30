@@ -96,9 +96,9 @@ describe("user turn — prepared moves", () => {
 // mainline falls back to the most human-likely Maia move and the rest are branches — the
 // pre-Stockfish-mainline behavior, still the path when Stockfish offers nothing.
 describe("opponent turn — Maia threshold selection (engine-less fallback)", () => {
-  it("keeps moves ≥0.10 on the mainline path; mainline = top, rest = branches", async () => {
+  it("keeps moves that meet the reach cutoff, using Maia's top reply as the mainline", async () => {
     const maia = { predictions: async () => [pred("e7e5", 0.5), pred("c7c5", 0.2), pred("g8f6", 0.05)] };
-    const plan = await run({ rootFen: B_ROOT, maia });
+    const plan = await run({ rootFen: B_ROOT, maia, minBranchReach: 0.1 });
 
     const adds = plannedAdds(plan);
     expect(adds.map((c) => c.moveUci)).toEqual(["e7e5", "c7c5"]); // g8f6 (0.05) dropped
@@ -123,13 +123,13 @@ describe("opponent turn — Stockfish mainline + Maia branches (merge)", () => {
   it("uses the engine's best move as the mainline even when Maia's top move differs", async () => {
     const engine = { candidates: async () => [cand("e7e5")] }; // Stockfish best
     const maia = { predictions: async () => [pred("c7c5", 0.5), pred("g8f6", 0.2)] }; // Maia top = c7c5
-    const plan = await run({ rootFen: B_ROOT, engine, maia, plyDepth: 1 });
+    const plan = await run({ rootFen: B_ROOT, engine, maia, plyDepth: 1, minBranchReach: 0.1 });
 
     const adds = plannedAdds(plan);
     const main = adds.find((c) => c.intendedMainline);
     expect(main.moveUci).toBe("e7e5");
     expect(main.source).toBe(SOURCE.GENERATED_STOCKFISH);
-    // Maia branches survive the 10% mainline-path threshold, distinct from the SF mainline.
+    // The additional Maia replies meet the minimum reach.
     const branches = adds.filter((c) => !c.intendedMainline);
     expect(branches.map((c) => c.moveUci)).toEqual(["c7c5", "g8f6"]);
     expect(branches.every((c) => c.source === SOURCE.GENERATED_MAIA3)).toBe(true);
@@ -142,7 +142,7 @@ describe("opponent turn — Stockfish mainline + Maia branches (merge)", () => {
     const maia = {
       predictions: async () => [pred("e7e5", 0.45), pred("c7c5", 0.22), pred("g8f6", 0.08)],
     };
-    const plan = await run({ rootFen: B_ROOT, engine, maia, plyDepth: 1 });
+    const plan = await run({ rootFen: B_ROOT, engine, maia, plyDepth: 1, minBranchReach: 0.1 });
 
     const adds = plannedAdds(plan);
     expect(adds.filter((c) => c.moveUci === "e7e5")).toHaveLength(1); // never two e7e5 children
@@ -151,7 +151,7 @@ describe("opponent turn — Stockfish mainline + Maia branches (merge)", () => {
     expect(main.source).toBe(SOURCE.GENERATED_STOCKFISH);
     expect(main.maiaProbability).toBe(0.45); // Maia probability supplemented onto the SF mainline
     expect(main.engineEvaluation).not.toBeNull();
-    // c7c5 kept as a branch; g8f6 (0.08) is below the 10% mainline threshold and dropped.
+    // c7c5 meets the minimum reach; g8f6 does not.
     const branches = adds.filter((c) => !c.intendedMainline);
     expect(branches.map((c) => c.moveUci)).toEqual(["c7c5"]);
   });
@@ -239,7 +239,7 @@ describe("opponent turn — Stockfish mainline + Maia branches (merge)", () => {
 
   it("adds a new opponent candidate alongside the existing mainline", async () => {
     const engine = { candidates: async () => [cand("a7a6")] }; // brand-new opponent best
-    const maia = { predictions: async () => [pred("e7e5", 0.5)] };
+    const maia = { predictions: async () => [pred("e7e5", 0.5), pred("a7a6", 0.1)] };
     const existingSubtree = {
       id: "anchor",
       fen: B_ROOT,
@@ -827,15 +827,13 @@ describe("opponent coverage knobs (Generate dialog)", () => {
   };
   const rootReplies = (plan) => plannedAdds(plan).filter((c) => c.parentRef === "anchor").map((c) => c.moveUci);
 
-  it("defaults to the 10% mainline-path threshold", async () => {
+  it("defaults to a 5% reach cutoff", async () => {
     const plan = await run({ rootFen: B_ROOT, maia, engine });
-    expect(rootReplies(plan)).toEqual(["e7e5", "c7c5", "e7e6"]);
+    expect(rootReplies(plan)).toEqual(["e7e5", "c7c5", "e7e6", "d7d6"]);
   });
 
-  it("mainThreshold sets the minimum share on the mainline path", async () => {
-    const plan = await run({ rootFen: B_ROOT, maia, engine, mainThreshold: 0.05 });
-    expect(rootReplies(plan)).toEqual(["e7e5", "c7c5", "e7e6", "d7d6"]);
-    const strict = await run({ rootFen: B_ROOT, maia, engine, mainThreshold: 0.2 });
+  it("raises the cutoff for additional replies without changing the mainline", async () => {
+    const strict = await run({ rootFen: B_ROOT, maia, engine, minBranchReach: 0.2 });
     expect(rootReplies(strict)).toEqual(["e7e5", "c7c5"]);
   });
 });

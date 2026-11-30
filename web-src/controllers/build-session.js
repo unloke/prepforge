@@ -1,7 +1,7 @@
 import { html } from "../html.js";
 import { createGeneratePreview } from "./generate-preview.js";
-import { generateDialogFields, readGenerateOptions, GEN_MAX_PLY_DEPTH, showBuildGenerateDialog } from "./build-generate-dialog.js";
-import { estimateBuildGenerateTotal, generateExistingPlies, generateEstimateText } from "./build-generate-estimate.js";
+import { generateDialogFields, readGenerateOptions, showBuildGenerateDialog } from "./build-generate-dialog.js";
+import { createGenerateEstimator, generateEstimateText } from "./build-generate-estimate.js";
 import { openBuildOverflowMenu as openOverflowMenu } from "./build-overflow-menu.js";
 import { promptBuildPgnMerge } from "./build-pgn-merge-dialog.js";
 import { linePgn } from "../build-line-pgn.js";
@@ -1255,7 +1255,7 @@ async function generateFromCurrentNode() {
   }
   const anchorFen = anchor?.fen || "";
   const userToMove = (anchorFen.split(" ")[1] === "b" ? "black" : "white") === ownColor;
-  const existingPlies = generateExistingPlies(generationBuild.nodes, nodeId, GEN_MAX_PLY_DEPTH);
+  const estimateNewMoves = createGenerateEstimator(generationBuild.nodes, nodeId);
   const values = await showBuildGenerateDialog({
     title: "Generate moves from this position",
     okLabel: "Generate",
@@ -1263,13 +1263,13 @@ async function generateFromCurrentNode() {
     onInput: (current, overlay) => {
       const range = overlay.querySelector('[data-note="estimate"] b');
       if (!range) return;
-      range.textContent = generateEstimateText(readGenerateOptions(current, { userToMove }), existingPlies);
-      range.title = "Fewer where your repertoire already has the moves";
+      range.textContent = generateEstimateText(estimateNewMoves(readGenerateOptions(current, { userToMove })));
+      range.title = "Approximate range based on your existing lines and typical opponent replies";
     },
   });
   if (!values || !isCurrent()) return;
   const generateOptions = readGenerateOptions(values, { userToMove });
-  const { plyDepth, mainThreshold, branchThreshold, maiaRating, engineDepth } = generateOptions;
+  const { plyDepth, minBranchReach, maiaRating, engineDepth } = generateOptions;
 
   const jobId = `browser-generate-${Date.now()}`;
   const generatedRepertoireId = buildState.build.repertoire_id;
@@ -1294,7 +1294,7 @@ async function generateFromCurrentNode() {
   // so it can't fake completion. `lastInitAt` lets the Maia cold-download own the toast.
   const progress = {
     done: 0,
-    total: estimateBuildGenerateTotal(generateOptions),
+    total: Math.max(4, estimateNewMoves(generateOptions).high),
     plannedMoves: 0,
   };
   let lastInitAt = 0;
@@ -1355,8 +1355,7 @@ async function generateFromCurrentNode() {
       ownColor,
       plyDepth,
       maiaRating,
-      mainThreshold,
-      branchThreshold,
+      minBranchReach,
       // Per-position Stockfish search depth (NOT the tree's ply depth).
       depth: engineDepth,
       signal: controller.signal,

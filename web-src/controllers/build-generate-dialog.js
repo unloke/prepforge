@@ -1,7 +1,7 @@
 import { showInputModal } from "../core/modals.js";
 
 import { STOCKFISH_MIN_DEPTH, STOCKFISH_MAX_DEPTH } from "../core/prefs.js";
-import { GEN_DEFAULT_MAIN_PCT, GEN_DEFAULT_BRANCH_PCT } from "./build-generate-estimate.js";
+import { DEFAULT_MIN_BRANCH_REACH } from "../engine/build-generate-settings.js";
 
 export const GEN_MAX_PLY_DEPTH = 20;
 const GEN_MAX_OWN_MOVES = GEN_MAX_PLY_DEPTH / 2;
@@ -13,30 +13,21 @@ export function generateDialogFields(rating, depth) {
       name: "own_moves",
       label: `Full moves deep (1-${GEN_MAX_OWN_MOVES})`,
       type: "number",
-      hint: "Number of your moves along the main line.",
+      hint: "Maximum number of your moves from this position.",
       default: GEN_DEFAULT_OWN_MOVES,
       min: 1,
       max: GEN_MAX_OWN_MOVES,
       group: "Coverage",
     },
     {
-      name: "main_pct",
-      label: "Mainline replies, min %",
-      hint: "Minimum predicted share for additional opponent replies on your main line.",
+      name: "min_branch_reach",
+      label: "Minimum branch reach (%)",
+      hint: "Minimum estimated chance of reaching a new branch from this position.",
       type: "number",
-      default: GEN_DEFAULT_MAIN_PCT,
-      min: 1,
-      max: 50,
-      group: "Coverage",
-    },
-    {
-      name: "branch_pct",
-      label: "Branch replies, min %",
-      hint: "Minimum predicted share inside side branches.",
-      type: "number",
-      default: GEN_DEFAULT_BRANCH_PCT,
-      min: 1,
-      max: 50,
+      default: DEFAULT_MIN_BRANCH_REACH * 100,
+      min: 0.1,
+      max: 100,
+      step: 0.1,
       group: "Coverage",
     },
     // Defaults to the player's own strength (Settings → Playing strength), so the
@@ -75,8 +66,7 @@ export function readGenerateOptions(values, { userToMove = true } = {}) {
   return {
     plyDepth,
     userToMove,
-    mainThreshold: readGenerateInt(values.main_pct, 1, 50) / 100,
-    branchThreshold: readGenerateInt(values.branch_pct, 1, 50) / 100,
+    minBranchReach: readBranchReach(values.min_branch_reach),
     maiaRating: readGenerateInt(values.maia_rating, 600, 2600),
     engineDepth: readGenerateInt(
       values.engine_depth,
@@ -84,6 +74,15 @@ export function readGenerateOptions(values, { userToMove = true } = {}) {
       STOCKFISH_MAX_DEPTH,
     ),
   };
+}
+
+function readBranchReach(raw) {
+  const percent = Number(raw);
+  if (!Number.isFinite(percent) || percent < 0.1 || percent > 100
+    || Math.abs(percent * 10 - Math.round(percent * 10)) > 1e-9) {
+    throw new Error("Invalid Generate value");
+  }
+  return percent / 100;
 }
 
 let dialogSequence = 0;

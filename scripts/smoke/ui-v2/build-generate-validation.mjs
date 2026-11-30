@@ -37,8 +37,10 @@ export async function checkGenerateValidation(page, check) {
     const defaults = await fields.evaluateAll((inputs) => inputs.map((el) => el.value));
     for (let index = 0; index < await fields.count(); index++) {
       const input = fields.nth(index);
-      const { min, max, name } = await input.evaluate((el) => ({ min: Number(el.min), max: Number(el.max), name: el.name }));
-      const invalid = [String(min - 1), String(max + 1), "", String(min + 0.5)];
+      const { min, max, step, name } = await input.evaluate((el) => ({
+        min: Number(el.min), max: Number(el.max), step: Number(el.step), name: el.name,
+      }));
+      const invalid = [String(min - 1), String(max + 1), "", String(min + step / 2)];
       for (const value of invalid) {
         await input.fill(value);
         await input.press("Enter");
@@ -58,18 +60,16 @@ export async function checkGenerateValidation(page, check) {
   }
   const dialog = await open();
   const ownMoves = dialog.locator('[name="own_moves"]');
-  const mainShare = dialog.locator('[name="main_pct"]');
-  const branchShare = dialog.locator('[name="branch_pct"]');
-  const rateDefaults = [await mainShare.inputValue(), await branchShare.inputValue()];
+  const reach = dialog.locator('[name="min_branch_reach"]');
+  const defaultReach = await reach.inputValue();
   await ownMoves.fill("10");
-  await mainShare.fill("1");
-  await branchShare.fill("1");
   const estimate = dialog.locator('[data-note="estimate"]');
-  const range = await estimate.locator("b").textContent();
-  check(await estimate.isVisible() && Number(range.split("–").at(-1)) > 2000,
-    "Generate must show the full estimate for a large run before submission");
-  await mainShare.fill(rateDefaults[0]);
-  await branchShare.fill(rateDefaults[1]);
+  const estimateHigh = async () => Number((await estimate.locator("b").textContent()).split("–").at(-1));
+  const defaultHigh = await estimateHigh();
+  await reach.fill("0.1");
+  check(await estimate.isVisible() && await estimateHigh() > defaultHigh,
+    "Generate must update the estimate when a lower reach admits more branches");
+  await reach.fill(defaultReach);
   await ownMoves.fill("1");
   await dialog.locator('[name="engine_depth"]').fill("1");
   await dialog.locator('[name="maia_rating"]').fill("2377");
