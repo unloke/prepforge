@@ -35,7 +35,6 @@ import { boardAfterMove, boardInfo, optimisticBoardMove } from "../board/ui.js";
 import { buildDockFolded, buildDockTab, buildOpMatchesRepertoire, buildProvisionalNode, buildView, deleteBuildNodeLocal,
   explorerDb, explorerDrawerOpen, explorerEvalEngine, hasPendingBuildOpsFor, isBuildReadOnly, normalizeUci, queueBuildAdd,
   reapplyPendingBuildDeletes, reapplyPendingBuildNodes, renderBuilderTree, renderBuildSync, resolveBuildId, sameFenPosition, setBuildSync } from "../build-entry.js";
-import { generateBudget } from "../engine/build-generate-settings.js";
 import { effectiveMaiaRating, effectiveStockfishDepth } from "../core/prefs.js";
 import { engineWidget, EXPLORER_EVAL_MAX_LINES } from "../core/engine.js";
 import { announceRepertoireChanged } from "../repertoire-changes.js";
@@ -1247,13 +1246,18 @@ async function generateFromCurrentNode() {
   nodeId = resolveBuildId(nodeId);
   const generationBuild = buildState.build;
   const anchor = buildState.buildNodeById.get(nodeId);
-  if (anchor?.is_enabled === false) {
+  if (!anchor) {
+    setStatusError("Select a position before generating moves.");
+    return;
+  }
+  if (anchor.is_enabled === false) {
     setStatusError("Enable this branch before generating moves.");
     return;
   }
-  const values = await showBuildGenerateDialog();
-  if (!values || !isCurrent()) return;
-  const budget = generateBudget(values.move_limit);
+  const turn = anchor.fen.split(" ")[1];
+  const userToMove = turn === (generationBuild.color === "black" ? "b" : "w");
+  const budget = await showBuildGenerateDialog(userToMove);
+  if (!budget || !isCurrent()) return;
   const maiaRating = effectiveMaiaRating();
   const engineDepth = effectiveStockfishDepth();
 

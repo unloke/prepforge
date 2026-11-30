@@ -38,10 +38,10 @@ it("larger preparation sizes extend the same preview prefix with complete reply-
   const small = await run(4, { onEvent: event => {
     if (event.type === "change") events.push(event.change);
   } });
-  const large = await run(32);
+  const large = await run(1000);
   expect(events).toEqual(small.changes);
   expect(small.changes).toEqual(large.changes.slice(0, 8));
-  expect(large.addedCount).toBe(64);
+  expect(large.addedCount).toBe(2000);
   for (let index = 0; index < large.changes.length; index += 2) {
     expect(large.changes[index + 1].parentRef).toBe(large.changes[index].tempId);
   }

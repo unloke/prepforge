@@ -10,7 +10,7 @@ import { appSource } from "./test-app-source.js";
 import { eagerCss as css } from "./test-styles-source.js";
 import { buildSkeleton } from "./views/build-skeleton.js";
 import { summarizeBuild } from "./build-tree.js";
-import { DEFAULT_GENERATE_MOVES, generateBudget } from "./engine/build-generate-settings.js";
+import { defaultGenerateMoves, generateBudget } from "./engine/build-generate-settings.js";
 import { asSlices } from "./state/as-slices.fixture.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -106,16 +106,16 @@ describe("Explorer bars", () => {
 
 describe("Generate dialog", () => {
   it("turns the visible total-move limit into opponent-reply and answer units", () => {
-    expect(generateBudget(DEFAULT_GENERATE_MOVES)).toBe(44);
-    expect([8, 16, 80, 160].map(generateBudget)).toEqual([4, 8, 40, 80]);
-    for (const invalid of ["", -1, 7, 12, 161, undefined]) {
-      expect(() => generateBudget(invalid)).toThrow("Invalid preparation size");
+    expect([true, false].map(turn => generateBudget(defaultGenerateMoves(turn)))).toEqual([95, 170]);
+    expect([2, 190, 340, 2000].map(generateBudget)).toEqual([1, 95, 170, 1000]);
+    for (const invalid of ["", -1, 7, 2.5, 2002, undefined]) {
+      expect(() => generateBudget(invalid)).toThrow("Enter an even number from 2 to 2,000.");
     }
   });
 
   it("uses engine settings and hands the selected budget to the browser runner", () => {
     const open = extractByMarker("async function generateFromCurrentNode() {");
-    expect(open).toContain("const budget = generateBudget(values.move_limit)");
+    expect(open).toContain("const budget = await showBuildGenerateDialog(userToMove)");
     expect(open).toContain("const maiaRating = effectiveMaiaRating()");
     expect(open).toContain("depth: engineDepth");
     expect(open).toContain("const engineDepth = effectiveStockfishDepth()");
