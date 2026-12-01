@@ -9,12 +9,12 @@ import { onTriedGrade, triedGrade, UNGRADED } from "./analyze-tried-grade.js";
 import {
   continuationSteps, describeRetryAnswer, describeRetryHint, GRADE_WORD,
   legalMovesAt, mainlineWalkPlies, prevMoveInfo, promptSub, RETRY_ERROR_GRADES, retryExercises,
-  retryPlan, retryStats, wrongGradeDetail,
+  retryPlan, retryStats, variationTrunkRoute, wrongGradeDetail,
 } from "./analyze-retry-plan.js";
 
 export {
   continuationSteps, describeRetryAnswer, describeRetryHint, GRADE_WORD,
-  mainlineWalkPlies, RETRY_ERROR_GRADES, retryExercises, retryPlan, retryStats,
+  mainlineWalkPlies, RETRY_ERROR_GRADES, retryExercises, retryPlan, retryStats, variationTrunkRoute,
 };
 
 const FOUND_GRADES = new Set(["best", "great", "brilliant", "forced", "good", "excellent"]);
@@ -103,31 +103,57 @@ export function createAnalyzeRetry({
       // long leap falls back to one direct jump.
       const targetPly = session.item.ply - 1;
       const currentId = currentNodeId();
-      const onMainline = /^m\d+$/.test(currentId) || currentId === "root";
-      const currentPly = currentId === "root" ? 0 : onMainline ? Number(currentId.slice(1)) : -1;
-      const walk = onMainline ? mainlineWalkPlies(session.analysis, currentPly, targetPly) : null;
-      if (walk && !prefersReducedMotion()) {
-        const stepMs = linePlaybackStepMs(walk.length, { back: targetPly < currentPly });
-        // The board can show an off-mainline position here (the solved or
-        // revealed answer of the previous drill). Step it back onto the
-        // mainline first — a one-ply rewind that slides — so the whole walk
-        // animates instead of opening with a cut.
-        await showAnalysisPly(currentPly);
-        if (replay !== session || token < actionSeq) return;
-        if (session.analysis !== analysisState.analysis || currentNodeId() !== currentId) {
-          exit({ restore: false });
-          return;
-        }
-        for (const ply of walk) {
-          const expectedId = ply === 0 ? "root" : `m${ply}`;
-          await showAnalysisPly(ply);
+      const route = variationTrunkRoute(analysisState.analysisTree, currentId);
+      const rewindIds = route?.rewindIds || [];
+      const currentPly = route ? route.trunkPly : -1;
+      const walk = route ? mainlineWalkPlies(session.analysis, currentPly, targetPly) : null;
+      if ((walk || rewindIds.length) && !prefersReducedMotion()) {
+        if (rewindIds.length) {
+          const rewindMs = linePlaybackStepMs(rewindIds.length, { back: true });
+          for (const [idx, stepId] of rewindIds.entries()) {
+            const isFinal = !walk?.length && idx === rewindIds.length - 1;
+            await selectAnalysisNode(stepId, { transient: !isFinal });
+            if (replay !== session || token < actionSeq) return;
+            await sleepWalk(rewindMs);
+            if (replay !== session || token < actionSeq) return;
+            if (session.analysis !== analysisState.analysis || currentNodeId() !== stepId) {
+              exit({ restore: false });
+              return;
+            }
+          }
+        } else {
+          // The board can show an off-mainline position here (the solved or
+          // revealed answer of the previous drill). Step it back onto the
+          // mainline first — a one-ply rewind that slides — so the whole walk
+          // animates instead of opening with a cut.
+          await showAnalysisPly(currentPly, { transient: Boolean(walk?.length) });
           if (replay !== session || token < actionSeq) return;
-          await sleepWalk(stepMs);
-          if (replay !== session || token < actionSeq) return;
-          // Manual navigation takes precedence over the automated walk.
-          if (session.analysis !== analysisState.analysis || currentNodeId() !== expectedId) {
+          if (session.analysis !== analysisState.analysis || currentNodeId() !== currentId) {
             exit({ restore: false });
             return;
+          }
+          if (session.advancing && walk?.length) {
+            await sleepWalk(linePlaybackStepMs(1, { back: true }));
+            if (replay !== session || token < actionSeq) return;
+            if (session.analysis !== analysisState.analysis || currentNodeId() !== currentId) {
+              exit({ restore: false });
+              return;
+            }
+          }
+        }
+        if (walk?.length) {
+          const stepMs = linePlaybackStepMs(walk.length, { back: targetPly < currentPly });
+          for (const [idx, ply] of walk.entries()) {
+            const expectedId = ply === 0 ? "root" : `m${ply}`;
+            await showAnalysisPly(ply, { transient: idx < walk.length - 1 });
+            if (replay !== session || token < actionSeq) return;
+            await sleepWalk(stepMs);
+            if (replay !== session || token < actionSeq) return;
+            // Manual navigation takes precedence over the automated walk.
+            if (session.analysis !== analysisState.analysis || currentNodeId() !== expectedId) {
+              exit({ restore: false });
+              return;
+            }
           }
         }
       } else {

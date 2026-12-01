@@ -194,7 +194,7 @@ export function createAnalyzeView({
   // The report's jumps: a move of the game, or the next move of one grade by one
   // side (wrapping to the first). The board, coach and graph all follow the ply.
   function jumpToPly(ply) {
-    if (Number.isFinite(ply) && ply >= 0) showAnalysisPly(ply);
+    if (Number.isFinite(ply) && ply >= 0) void review.playToPly(ply);
   }
 
   function jumpToGrade(side, grade) {

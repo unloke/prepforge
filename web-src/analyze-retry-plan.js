@@ -101,9 +101,8 @@ export function prevMoveInfo(analysis, ply) {
 // walked move by move instead of cutting. `targetPly` is where the walk ends;
 // `currentPly` where the board stands now. Returns the plies in travel order
 // (forward: increasing, backward: decreasing), or null when either end is off
-// the mainline or the walk is a no-op. Plies further apart than `max` are not
-// walked — a leap across the game stays a cut.
-export function mainlineWalkPlies(analysis, currentPly, targetPly, max = 16) {
+// the mainline or the walk is a no-op.
+export function mainlineWalkPlies(analysis, currentPly, targetPly, max = Infinity) {
   const moves = Array.isArray(analysis?.moves) ? analysis.moves : [];
   const length = moves.length;
   if (!length) return null;
@@ -117,6 +116,24 @@ export function mainlineWalkPlies(analysis, currentPly, targetPly, max = 16) {
   if (to > from) for (let ply = from + 1; ply <= to; ply += 1) plies.push(ply);
   else for (let ply = from - 1; ply >= to; ply -= 1) plies.push(ply);
   return plies;
+}
+
+// Route from any tree node (`root`, mainline `m<ply>`, or off-mainline `v<seq>`)
+// back onto its mainline trunk node so key-moment walks can rewind branches
+// before walking the mainline.
+export function variationTrunkRoute(tree, nodeId) {
+  if (!nodeId || nodeId === "root") return { trunkPly: 0, rewindIds: [] };
+  const mainlineMatch = /^m(\d+)$/.exec(nodeId);
+  if (mainlineMatch) return { trunkPly: Number(mainlineMatch[1]), rewindIds: [] };
+  let node = tree?.byId?.get(nodeId);
+  if (!node) return null;
+  const rewindIds = [];
+  while (node && !node.isMainline) {
+    node = node.parent;
+    if (node) rewindIds.push(node.id);
+  }
+  if (!node) return null;
+  return { trunkPly: Number(node.ply) || 0, rewindIds };
 }
 
 export function promptSub(analysis, item) {

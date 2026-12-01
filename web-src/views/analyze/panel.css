@@ -34,6 +34,7 @@
 }
 .pgn-action svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pgn-open { color: var(--accent-strong); font-weight: 500; }
+.pgn-review { display: none; }
 .pgn-action:hover { color: var(--text); }
 .pgn-action:hover span, .pgn-open:hover { text-decoration: underline; text-underline-offset: 3px; }
 
@@ -347,7 +348,8 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.coach-review > .cr-preview:not([aria-disabled="true"]) { background: var(--accent-soft); color: var(--text); }
+.coach-review > .cr-preview:not(:disabled, [aria-disabled="true"]) { background: var(--accent-soft); color: var(--text); }
+.coach-review > .cr-preview:is(:disabled, [aria-disabled="true"]) { color: var(--label); }
 .coach-review > .cr-preview svg { margin-left: auto; }
 .coach-review > .cr-retry {
   flex: 0 0 auto;
@@ -370,7 +372,7 @@
 .coach-review .cr-control:is(:disabled, [aria-disabled="true"]) { cursor: default; }
 .coach-review .cr-step:disabled,
 .coach-review .cr-retry:disabled,
-.coach-review .cr-preview[aria-disabled="true"] svg { color: var(--label); opacity: .5; }
+.coach-review .cr-preview:is(:disabled, [aria-disabled="true"]) svg { color: var(--label); opacity: .5; }
 .coach-review > .cr-replay {
   flex: 1 1 auto;
   display: flex;
@@ -1238,7 +1240,4 @@
   }
   .cr-practice-head .train-back { min-width: 44px; }
   .cr-practice-coach .train-coach-title { font-size: 20px; }
-  #view-analyze[data-review-blind] .coach-review .cr-retry span {
-    display: none;
-  }
 }

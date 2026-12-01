@@ -76,9 +76,10 @@ agent-tools/
 # Scout v12 harness working data (game dumps, bias fits, route audits) - local only
 tmp/
 
-# Local research and design work stays untracked.
+# Local research, design and playtest work stays untracked.
 /research/
 /designs/
+/docs/playtest/
 
 # Local-only: run outputs, worktree checkouts, other agents' tool installs
 /artifacts/

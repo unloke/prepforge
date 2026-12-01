@@ -123,12 +123,12 @@ function setup(moments = [firstEngine(), secondEngine()], { selfSide = "white", 
     listeners[0]({ target: { closest: () => ({ dataset: { review: kind, ...(index != null ? { index: String(index) } : {}) }, disabled: false, getAttribute: () => null }) } });
     // The walk into a drill position is a chain of awaited steps; drain enough
     // microtask rounds for the longest one (a full walk plus the entry work).
-    for (let i = 0; i < 24; i += 1) await Promise.resolve();
+    for (let i = 0; i < 64; i += 1) await Promise.resolve();
   };
   return { bar, view, appState, calls, sleepWalk, review, at, click, listeners, runButton, runLabel, previewPosition, renderBoard, setHintArrow, setComparisonArrows, gradeAttempt };
 }
 
-const tick = async () => { for (let i = 0; i < 24; i += 1) await Promise.resolve(); };
+const tick = async () => { for (let i = 0; i < 64; i += 1) await Promise.resolve(); };
 afterEach(() => {
   vi.useRealTimers();
   delete globalThis.document;
@@ -163,6 +163,21 @@ describe("ordinary key navigation", () => {
     await h.click("prev");
     expect(h.calls.show.slice(4)).toEqual([6, 5, 4, 3]);
     expect(h.sleepWalk.mock.calls).toEqual([[90], [90], [90]]);
+  });
+
+  it("advances to the following key move when clicked again mid-walk", async () => {
+    let release = null;
+    const h = setup([firstEngine(), secondEngine()], { moves: GAME });
+    h.sleepWalk.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+    h.at("root", 0);
+    h.review.step("next");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(h.calls.show).toEqual([1]);
+    h.review.step("next");
+    release?.();
+    await tick();
+    expect(h.calls.show).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 
   it("clicking or Shift-stepping to a retryable key is normal navigation, never concealment", async () => {

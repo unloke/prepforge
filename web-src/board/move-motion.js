@@ -10,8 +10,11 @@ const EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
 
 // Reduced motion keeps the state change and drops the travel: the piece appears
 // where it landed, and a captured piece is simply gone. Read per move, so
-// changing the OS setting needs no reload.
+// changing the OS or in-app setting needs no reload.
 export function prefersReducedMotion() {
+  const motionPref = globalThis.document?.documentElement?.dataset?.motion;
+  if (motionPref === "reduce") return true;
+  if (motionPref === "normal") return false;
   return Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 }
 
@@ -277,9 +280,7 @@ const sliding = new WeakMap();
 export const MOVE_ANIM_SPEED_MS = Object.freeze({ fast: 90, normal: MOVE_SLIDE_MS, slow: 280 });
 
 export function playMoveMotion({ slides, held, restored }, squareOf, enabled = true, durationMs = MOVE_SLIDE_MS) {
-  const motionPref = globalThis.document?.documentElement?.dataset?.motion;
-  const reduced = motionPref === "reduce" ? true : motionPref === "normal" ? false : prefersReducedMotion();
-  const travel = enabled && !reduced;
+  const travel = enabled && !prefersReducedMotion();
   const dur = Number.isFinite(durationMs) ? durationMs : MOVE_SLIDE_MS;
   for (const { square, node } of held) {
     if (!travel) {

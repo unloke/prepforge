@@ -135,43 +135,45 @@ async function runViewport(vp) {
   // the phase chip to their left and the card's height unchanged by the chip.
   const checkPanelHead = async (state) => {
     if (vp.width <= 760) {
-      // Phones: Analyze is the pill in the thumb bar; Last game is a row in the Games sheet.
-      // Measure the settled layout: a caption moving into the strip or a
-      // board transition still running reads a few px off on a slow runner.
+      // Phones: Review (#run-analysis) is hidden; once a game is loaded, #coach-review
+      // (key-move stepper + Retry) sits in the thumb bar's free middle.
       await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"), null, { timeout: 3000 }).catch(() => {});
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      const phone = await page.evaluate(() => {
+      const phone = await page.evaluate((currentState) => {
         const bar = document.querySelector("#view-analyze .board-bar").getBoundingClientRect();
-        const pill = document.getElementById("run-analysis").getBoundingClientRect();
-        // The pill floats in the bar's free middle; nothing may paint over a
-        // control, or the covered one can't be tapped.
-        const covered = ["analysis-prev", "analysis-next", "analysis-flip", "run-analysis"]
-          .filter((id) => {
-            const el = document.getElementById(id);
-            const r = el.getBoundingClientRect();
-            const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-            return !top || !(top === el || el.contains(top));
-          });
-        // Text is not a control, so the hit-test above misses a label painted
-        // under the pill: compare boxes instead.
-        const overText = [...document.querySelectorAll("#view-analyze .board-bar *")]
-          .filter((el) => el !== document.getElementById("run-analysis") &&
-            !el.contains(document.getElementById("run-analysis")) &&
-            !document.getElementById("run-analysis").contains(el) && el.textContent.trim())
-          .filter((el) => {
-            const r = el.getBoundingClientRect();
-            return r.width && r.height &&
-              Math.min(pill.right, r.right) - Math.max(pill.left, r.left) > 0.5 &&
-              Math.min(pill.bottom, r.bottom) - Math.max(pill.top, r.top) > 0.5;
-          })
-          .map((el) => el.id || el.className);
-        // The desktop caption is hidden on phones; the eval row names the position.
+        const runBtn = document.getElementById("run-analysis");
+        const runHidden = getComputedStyle(runBtn).display === "none";
+        const reviewEl = document.getElementById("coach-review");
+        const pill = reviewEl.getBoundingClientRect();
+        const expectReview = currentState !== "setup" && !reviewEl.hidden;
+        const hitIds = ["analysis-prev", "analysis-next", "analysis-flip"];
+        const covered = hitIds.filter((id) => {
+          const el = document.getElementById(id);
+          const r = el.getBoundingClientRect();
+          const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return !top || !(top === el || el.contains(top));
+        });
+        const reviewCovered = expectReview
+          ? [...reviewEl.querySelectorAll(".cr-control")].filter((el) => {
+              const r = el.getBoundingClientRect();
+              const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+              return !top || !(top === el || el.contains(top));
+            }).map((el) => el.dataset.review || el.className)
+          : [];
+        const overText = expectReview
+          ? [...document.querySelectorAll("#view-analyze .board-bar *")]
+              .filter((el) => el !== reviewEl && !el.contains(reviewEl) && !reviewEl.contains(el) && el.textContent.trim())
+              .filter((el) => {
+                const r = el.getBoundingClientRect();
+                return r.width && r.height &&
+                  Math.min(pill.right, r.right) - Math.max(pill.left, r.left) > 0.5 &&
+                  Math.min(pill.bottom, r.bottom) - Math.max(pill.top, r.top) > 0.5;
+              })
+              .map((el) => el.id || el.className)
+          : [];
         const caption = document.getElementById("analysis-board-caption");
         const captionVisible = !!caption && caption.getBoundingClientRect().width > 0 &&
           getComputedStyle(caption).display !== "none";
-        // Round 5: before a game has a graph, the game's name takes the 44px
-        // strip over the board that the eval and graph hold afterwards. It is
-        // one ellipsised line in that strip, never a second caption.
         const evalCard = document.getElementById("analysis-eval-card");
         const evalShown = !!evalCard && !evalCard.hidden && evalCard.getBoundingClientRect().height > 0;
         const boardTop = document.getElementById("analysis-board").getBoundingClientRect().top;
@@ -183,14 +185,16 @@ async function runViewport(vp) {
         const moveShown = !!moveRow && moveRow.getBoundingClientRect().width > 0 &&
           getComputedStyle(moveRow).display !== "none";
         const rows = [...document.querySelectorAll("#analyze-open .sheet-row")].map((el) => el.textContent.trim());
-        return { inBar: pill.width > 0 && pill.top >= bar.top - 1 && pill.bottom <= bar.bottom + 1 && pill.left >= bar.left && pill.right <= bar.right,
-          rows, covered, overText, captionVisible, captionInStrip, evalShown, moveShown,
+        const inBar = !expectReview
+          ? pill.width === 0
+          : pill.width > 0 && pill.top >= bar.top - 1 && pill.bottom <= bar.bottom + 1 && pill.left >= bar.left && pill.right <= bar.right;
+        return { runHidden, inBar, rows, covered, reviewCovered, overText, captionVisible, captionInStrip, evalShown, moveShown,
           moveText: (moveRow?.textContent || "").trim(), pill: pill.toJSON() };
-      });
+      }, state);
       const wantsRows = ["Last game", "Recent analyses"];
-      check(phone.inBar && wantsRows.every((label) => phone.rows.includes(label)) &&
-        phone.covered.length === 0 && phone.overText.length === 0 && (!phone.captionVisible || phone.captionInStrip),
-        `${state}: Analyze must sit in the thumb bar with no overlap, the caption hidden or one line in the strip over the board when there is no graph, and one sheet carrying Last game and Recent analyses: ${JSON.stringify(phone)}`);
+      check(phone.runHidden && phone.inBar && wantsRows.every((label) => phone.rows.includes(label)) &&
+        phone.covered.length === 0 && phone.reviewCovered.length === 0 && phone.overText.length === 0 && (!phone.captionVisible || phone.captionInStrip),
+        `${state}: Phone thumb bar must hide Review and hold Key Moves + Retry with no overlap: ${JSON.stringify(phone)}`);
       return phone.pill;
     }
     const layout = await page.evaluate(() => {
@@ -1004,12 +1008,12 @@ async function runViewport(vp) {
     });
     check(blockedSquares.length === 0, `every bottom-rank square must receive input, blocked: ${blockedSquares.join(", ")}`);
     await page.locator("#view-analyze [data-phone-nav]").scrollIntoViewIfNeeded();
-    const reviewInBar = await page.locator("#run-analysis").evaluate((el) => {
+    const reviewInBar = await page.locator("#coach-review").evaluate((el) => {
       const r = el.getBoundingClientRect();
       const bar = document.querySelector("#view-analyze .board-bar").getBoundingClientRect();
       return r.top >= bar.top && r.bottom <= bar.bottom && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
     });
-    check(reviewInBar, "Review must scroll with its bar and stay visible and clickable inside it");
+    check(reviewInBar, "Key-move review bar must scroll with its thumb bar and stay visible and clickable inside it");
     await page.locator("#view-analyze [data-phone-nav]").click();
     check(await page.evaluate(() => document.body.classList.contains("phone-nav-open")), "short-screen navigation stays reachable after scrolling");
     await page.keyboard.press("Escape");

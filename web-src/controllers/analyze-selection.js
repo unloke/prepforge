@@ -112,7 +112,7 @@ export function createAnalysisSelection(deps) {
     return false;
   }
 
-  async function applyAnalysisNode(node) {
+  async function applyAnalysisNode(node, { transient = false } = {}) {
     const analysis = analysisState.analysis;
     const moves = analysis && analysis.moves ? analysis.moves : [];
     const back = selectionMovesBack(analysisState.analysisCurrentNodeId || "root", node.id);
@@ -152,6 +152,7 @@ export function createAnalysisSelection(deps) {
         : "",
     );
     highlightCurrentMove();
+    if (transient) return;
     persistAnalysisSession();
     syncWorkspaceUrl();
     syncViewHeads();
@@ -169,18 +170,18 @@ export function createAnalysisSelection(deps) {
     if (engineWidget) engineWidget.onBoardChanged();
   }
 
-  async function showAnalysisPly(ply) {
-    await applyAnalysisNode(analysisNodeForPly(ply));
+  async function showAnalysisPly(ply, options) {
+    await applyAnalysisNode(analysisNodeForPly(ply), options);
   }
 
   // Any tree node (mainline `m<ply>`, a variation `v<seq>`, or `root`) goes through
   // the same application path as a ply step, so a branch jump and a mainline step
   // cannot disagree about which position the board, Coach and engine describe.
-  async function selectAnalysisNode(nodeId) {
+  async function selectAnalysisNode(nodeId, options) {
     const tree = analysisState.analysisTree;
     const node = tree ? tree.byId.get(nodeId) : null;
     if (!node) return false;
-    await applyAnalysisNode(node);
+    await applyAnalysisNode(node, options);
     return true;
   }
 

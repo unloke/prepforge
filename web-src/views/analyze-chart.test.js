@@ -327,9 +327,8 @@ describe("coach note", () => {
     expect(ALL_STYLES).toMatch(/\.coach-card > \.coach-prose \{ margin: var\(--coach-gap\) 0; \}/);
   });
 
-  it("puts the phone review bar on the coach's first row, so the verdict keeps its lines", () => {
-    // A row of its own under the Humans pills left the verdict 0px on a 660px phone.
-    expect(ALL_STYLES).toMatch(/#analysis-explain > \.coach-review \{\s*--key-arrow: 44px;\s*--key-retry: 44px;\s*--key-height: 44px;[^}]*order: -1;/);
+  it("docks the phone review bar into the bottom thumb bar so the coach verdict keeps its full pane", () => {
+    expect(ALL_STYLES).toMatch(/#view-analyze:not\(\[data-review-replay\]\) #analysis-explain > \.coach-review:not\(\[hidden\]\) \{[^}]*position-anchor: --analyze-controls;/s);
     expect(ALL_STYLES).toContain("#analysis-explain:has(> .coach-review:not([hidden])) .cc-head { display: contents; }");
     expect(ALL_STYLES).not.toContain("margin: 0 48px -50px 0");
   });

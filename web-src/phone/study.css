@@ -35,9 +35,10 @@
   :is(#analyze-sidebar, #build-sidebar, #view-train .train-sidebar),
   #analyze-actions { display: contents; }
   /* Analyze has no panel head to dissolve (the two actions ride the coach's
-     line); Build's and Train's keep theirs. Last game is a row in the Games
-     sheet here, and the pill in the thumb bar carries Analyze. */
+     line); Build's and Train's keep theirs. Last game and raw PGN analysis live
+     in the Games sheet here; the thumb bar's middle holds Key Moves + Retry. */
   #fetch-my-game { display: none; }
+  #run-analysis { display: none; }
   .study .engine-banner { order: 2; flex: none; }
   #view-analyze .study .engine-banner { order: 4; }
   #view-analyze .study:not(:has(.board-area > :is(.board-caption, #analysis-eval-card:not([hidden]))))::before {
@@ -92,7 +93,10 @@
   }
   .study .board-bar button { touch-action: none; }
   .mtree-move { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  #view-analyze .board-bar { grid-template-columns: 40px 40px 40px minmax(0, 1fr) 48px 48px; }
+  #view-analyze .board-bar { grid-template-columns: 36px 36px 36px minmax(0, 1fr) 42px 42px; column-gap: 2px; padding-inline: 6px; }
+  #view-analyze .board-bar .btn.icon { width: 36px; height: 44px; }
+  #view-analyze .board-bar :is(#analysis-prev, #analysis-next) { position: relative; width: 42px; height: 36px; }
+  #view-analyze .board-bar :is(#analysis-prev, #analysis-next)::after { content: ""; position: absolute; inset: -4px 0; }
   #view-analyze .board-bar .bb-views { grid-column: 1; grid-row: 1; }
   #view-analyze .board-bar .bb-sheet { grid-column: 2; grid-row: 1; }
   #view-analyze .board-bar #analysis-flip { grid-column: 3; grid-row: 1; }
@@ -172,30 +176,6 @@
   :is(.phone-back, #build-menu):active { background: var(--surface-3); }
   .study .board-bar :is(#analysis-prev, #analysis-next, #build-parent, #build-next):active { background: var(--line-strong); }
 
-  /* The main action, centred in the bar's free middle. */
-  #run-analysis {
-    position: absolute;
-    z-index: 6;
-    left: var(--pill-left);
-    right: 114px;
-    bottom: calc(env(safe-area-inset-bottom) + (var(--phone-bar-h) - 32px) / 2);
-    width: fit-content;
-    max-width: calc(100% - var(--pill-left) - 114px);
-    height: 32px;
-    min-height: 0;
-    margin: 0 auto;
-    padding: 0 16px;
-    border: 0;
-    border-radius: 8px;
-    background: var(--accent);
-    color: var(--accent-ink);
-    font-size: 14px;
-    font-weight: 500;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  #run-analysis { --pill-left: 142px; }
   /* Repertoire has its own way out (the header's back button), so its bar
      drops Views: Flip and the move arrows. */
   #view-build .board-bar .bb-views { display: none; }
@@ -206,31 +186,9 @@
   #view-build .board-bar :is(#build-parent, #build-next) { grid-row: 1; }
   #view-build .board-bar #build-parent { grid-column: 3; }
   #view-build .board-bar #build-next { grid-column: 4; }
-  /* Under 360px the icons and arrows leave the pill too little room for its
-     name (Analyze kept 44px): tighten the bar so the action stays readable. */
   @media (max-width: 359px) {
-    #view-analyze .board-bar { grid-template-columns: 40px 40px 40px minmax(0, 1fr) 44px 44px; }
-    #view-analyze .board-bar .btn.icon { width: 40px; }
-    .study .board-bar :is(#analysis-prev, #analysis-next, #build-parent, #build-next) { width: 44px; }
-    #run-analysis {
-      right: 106px;
-      max-width: calc(100% - var(--pill-left) - 106px);
-      padding: 0 10px;
-      font-size: 14px;
-    }
-    #run-analysis { --pill-left: 142px; }
+    .study .board-bar :is(#build-parent, #build-next) { width: 44px; }
   }
-  #run-analysis .bi { display: none; }
-  #run-analysis .bl { display: inline; }
-  #run-analysis:hover { background: var(--accent); filter: none; }
-  #run-analysis:active { filter: brightness(0.92); }
-  /* A disabled pill reads inert: the same grey the shared `.btn:disabled` uses
-     (--label, the token for quiet affordances), so it is the fill and the ink
-     that say "not now" rather than the accent. It used to name --faint, which is
-     not defined anywhere: the declaration was dropped at computed-value time and
-     the pill fell back to inherited ink (measured at 390: rgb(27,28,30) on
-     rgb(239,239,236), which read as a live button at 55% opacity). */
-  #run-analysis:disabled { background: var(--surface-3); color: var(--label); }
   /* The save chip is the header's (see #build-sync-head below): the board
      bar's copy would sit at the screen's bottom, far from the tree the edit
      happened in. */

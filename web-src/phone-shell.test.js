@@ -9,11 +9,12 @@ import { cssSource, eagerCss } from "./test-styles-source.js";
 const phone = cssSource("phone.css");
 const body = phone.slice(phone.indexOf("@media (max-width: 760px)"));
 
-it("keeps Analyze controls in flow rather than overlaying ranks on a short viewport", () => {
+it("keeps Analyze controls in flow and docks Key Moves + Retry in the bottom bar instead of Review", () => {
   expect(phone).toMatch(/#view-analyze \.board-bar \{ position: relative; bottom: auto; \}/);
+  expect(phone).toMatch(/#run-analysis \{ display: none; \}/);
   const analyze = cssSource("views/analyze-chart.css");
   expect(analyze).toMatch(/#view-analyze \.board-bar \{ anchor-name: --analyze-controls; \}/);
-  expect(analyze).toMatch(/#view-analyze #run-analysis \{ position-anchor: --analyze-controls;[^}]*bottom: calc\(anchor\(bottom\)/);
+  expect(analyze).toMatch(/#view-analyze:not\(\[data-review-replay\]\) #analysis-explain > \.coach-review:not\(\[hidden\]\) \{[^}]*position-anchor: --analyze-controls;[^}]*bottom: calc\(anchor\(bottom\)/s);
 });
 
 function rule(selector) {
@@ -97,7 +98,7 @@ it("stops a departing study navigation bar from covering the incoming controls",
 // disabled board pill named `--faint`, which exists nowhere: the declaration was
 // dropped at computed-value time, so the pill fell back to inherited ink and read
 // as a live button (measured at 390: rgb(27,28,30) on rgb(239,239,236)).
-it("reads only tokens the app defines, and marks a disabled pill inert", () => {
+it("reads only tokens the app defines, and keeps mobile Retry icon-only with a disabled state", () => {
   const tokens = new Set(
     [eagerCss, ...["views/settings.css", "views/analyze-chart.css", "views/teams.css", "views/scout.css", "views/replay.css"]
       .map(cssSource)]
@@ -116,8 +117,9 @@ it("reads only tokens the app defines, and marks a disabled pill inert", () => {
   )];
   expect(undefinedReads).toEqual([]);
 
-  const pill = rule("#run-analysis:disabled");
-  expect(pill).toMatch(/background: var\(--surface-3\)/);
-  expect(pill).toMatch(/color: var\(--label\)/);
-  expect(pill).not.toMatch(/--faint/);
+  const analyze = cssSource("views/analyze-chart.css");
+  expect(analyze).toMatch(/\.cr-retry \{[^}]*border: 0;[^}]*background: transparent;/s);
+  expect(analyze).toMatch(/\.cr-retry span \{\s*display: none;/);
+  expect(analyze).toMatch(/\.cr-retry:disabled \{\s*color: var\(--label\);/);
+  expect(analyze).not.toMatch(/--faint/);
 });

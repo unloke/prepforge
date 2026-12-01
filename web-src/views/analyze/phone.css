@@ -65,11 +65,11 @@
     background: var(--bg);
     overflow: hidden;
   }
-  /* Another pillar open: the coach steps aside, but its Analyze action stays in
-     the thumb bar (phone.css places it there). */
+  /* Another pillar open: the coach steps aside, while its key-move + retry
+     strip stays docked in the bottom thumb bar across every pane. */
   #view-analyze:not([data-pane="coach"]) #analysis-explain,
   #view-analyze:not([data-pane="coach"]) #analysis-explain .cc-head { display: contents; }
-  #view-analyze:not([data-pane="coach"]) #analysis-explain > :not(.cc-head),
+  #view-analyze:not([data-pane="coach"]) #analysis-explain > :not(.cc-head, .coach-review),
   #view-analyze:not([data-pane="coach"]) #analysis-explain .cc-head > :not(#analyze-actions) { display: none; }
   #analysis-explain > * { flex: none; margin: 0; }
   #analysis-explain .cc-head { gap: 6px; min-height: 0; }
@@ -193,10 +193,6 @@
   #view-analyze .engine-window-unlock .unlock:not(.is-inline) .unlock-x svg { width: 16px; height: 16px; }
   #view-analyze .engine-window-unlock .unlock:not(.is-inline) .unlock-text { display: grid; gap: 0; white-space: normal; line-height: 15px; }
   #view-analyze .engine-window-unlock .unlock:not(.is-inline) .unlock-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 14px; white-space: normal; }
-  /* Analyze's one action is the pill in the thumb bar (phone.css draws it at
-     40px, a pointer's height): it is the control a thumb is meant to land on,
-     so it takes the 44px floor. The bar is 56px, so 6px stays above and below. */
-  #view-analyze #run-analysis { height: 44px; bottom: calc(env(safe-area-inset-bottom) + (var(--phone-bar-h) - 44px) / 2); }
   /* The engine's head row is a thumb row: the depth, the line stepper and the
      Live switch all sit on it. */
   #analysis-engine-pane .an-pane-head { min-height: 44px; }
@@ -227,13 +223,7 @@
   /* No game: the Games sheet fills the screen, so its button leaves the bar;
      the empty track keeps the other controls where a loaded game puts them. */
   #view-analyze:not(:has(#analysis-results:not([hidden]))) .board-bar .bb-sheet { display: none; }
-  /* 360-374px: the 84px middle clipped the pill's padding; the arrows give 4px
-     each and the pill pads 14px, so "Analyze" sits whole. */
-  @media (min-width: 360px) and (max-width: 374px) {
-    #view-analyze .board-bar { grid-template-columns: 44px 44px 44px minmax(0, 1fr) 48px 48px; }
-    #view-analyze .board-bar :is(#analysis-prev, #analysis-next) { width: 48px; }
-    #view-analyze #run-analysis { right: 114px; max-width: calc(100% - var(--pill-left) - 114px); padding: 0 14px; }
-  }
+  #analyze-open .pgn-review { display: inline-flex; color: var(--accent-strong); font-weight: 600; }
   :is(#analyze-open) :is(#pgn-drawer, #history-drawer:not([hidden])) {
     margin: 0;
     padding: 10px 14px;
@@ -455,20 +445,11 @@
   #analysis-moves .mtree-var.is-on-path::before { top: 12px; bottom: 12px; background: var(--accent); }
   #analysis-moves .mtree-var .mtree-tok { display: flex; align-items: center; }
 
-  /* The coach's bubble (Chess.com): the moment and its key-moment steps on one
-     44px line, the verdict in a bubble under it, then the human picks. The
-     grading switch lives in the engine pane here (analyze-panes.js). */
+  /* The coach's bubble: the verdict and human picks get the whole pane; key
+     moves and Retry shrink into the bottom thumb bar below. */
   #view-analyze[data-pane="coach"] #analysis-explain { gap: 8px; padding: 6px var(--phone-gutter) 8px; }
   #analysis-explain:has(> .coach-review:not([hidden])) .cc-head { display: contents; }
   #analysis-explain:has(> .coach-review:not([hidden])) .cc-head > :not(#analyze-actions) { display: none; }
-  #analysis-explain > .coach-review {
-    --key-arrow: 44px;
-    --key-retry: 44px;
-    --key-height: 44px;
-    order: -1;
-    margin: 0;
-  }
-  #analysis-explain .cr-retry { margin-left: 0; }
   #analysis-explain .coach-prose {
     flex: 0 1 auto;
     padding: 10px 14px 10px 12px;
@@ -698,15 +679,180 @@
   .rp-n { height: 28px; line-height: 28px; }
   .rp-phase { min-height: 32px; }
   #view-analyze .rp-key-btn { height: 28px; padding: 0 8px; }
-  #view-analyze #analysis-find-great:not([hidden]),
 
-  /* The thumb bar's pill keeps the bar's 32px (phone.css). */
+  /* Key-move stepper + Retry docked in the bottom thumb bar's middle slot,
+     replacing the old Review pill across Coach, Engine and Report. */
   #view-analyze .board-bar { anchor-name: --analyze-controls; }
-  #view-analyze #run-analysis { position-anchor: --analyze-controls; height: 32px; bottom: calc(anchor(bottom) + env(safe-area-inset-bottom) + (var(--phone-bar-h) - 32px) / 2); }
-  @media (min-width: 360px) and (max-width: 374px) {
-    #view-analyze .board-bar { grid-template-columns: 40px 40px 40px minmax(0, 1fr) 44px 44px; }
-    #view-analyze .board-bar :is(#analysis-prev, #analysis-next) { width: 44px; }
-    #view-analyze #run-analysis { right: 104px; max-width: calc(100% - var(--pill-left) - 104px); }
+  #view-analyze #run-analysis { display: none; }
+  #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review:not([hidden]) {
+    position: absolute;
+    position-anchor: --analyze-controls;
+    z-index: 6;
+    left: 122px;
+    right: 98px;
+    bottom: calc(anchor(bottom) + env(safe-area-inset-bottom) + (var(--phone-bar-h) - 36px) / 2);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: auto;
+    height: 36px;
+    margin: 0;
+  }
+  #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review .cr-control {
+    position: relative;
+    height: 36px;
+    min-height: 0;
+  }
+  #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review .cr-control::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
+  #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-step {
+    flex: 0 0 26px;
+    border-right: 0;
+    border-radius: var(--radius) 2px 2px var(--radius);
+    background: var(--surface-3);
+  }
+  #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-preview {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 3px;
+    margin-left: -3px;
+    padding: 0 6px 0 8px;
+    border-radius: 2px var(--radius) var(--radius) 2px;
+    font-size: 12.5px;
+  }
+  #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-preview svg {
+    width: 15px;
+    height: 15px;
+  }
+  #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-retry {
+    flex: 0 0 34px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent-strong);
+  }
+  #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-retry svg {
+    width: 18px;
+    height: 18px;
+  }
+  #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-retry span {
+    display: none;
+  }
+  #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-retry:disabled {
+    color: var(--label);
+  }
+
+  /* Active Retry on a phone: conceal top eval spoilers without moving the board,
+     and fit the drill + thumb actions cleanly between the board and thumb bar. */
+  #view-analyze[data-review-blind] #analysis-eval-card > * {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  #view-analyze[data-review-replay] #analysis-explain.coach-card {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 6px var(--phone-gutter);
+    overflow-y: auto;
+  }
+  #view-analyze[data-review-replay] #analysis-explain > .coach-review {
+    flex: 1 1 0;
+    display: flex;
+    min-height: 0;
+  }
+  #view-analyze[data-review-replay] .coach-review > .cr-replay {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  #view-analyze[data-review-replay] .cr-practice-head {
+    flex: none;
+    min-height: 34px;
+    padding: 2px 8px 2px 4px;
+  }
+  #view-analyze[data-review-replay] .cr-practice-head .train-back {
+    min-height: 32px;
+  }
+  #view-analyze[data-review-replay] .cr-practice-prog {
+    flex: none;
+    height: 3px;
+    margin: 0 12px 4px;
+  }
+  #view-analyze[data-review-replay] .cr-practice-coach {
+    min-height: 48px;
+    padding: 6px 12px;
+  }
+  #view-analyze[data-review-replay] .cr-practice-coach .train-coach-title {
+    font-size: 16.5px;
+    line-height: 1.22;
+  }
+  #view-analyze[data-review-replay] .cr-practice-coach .train-coach-sub {
+    margin-top: 2px;
+    font-size: 12.5px;
+    line-height: 1.3;
+  }
+  #view-analyze[data-review-replay] .cr-practice-action {
+    flex: none;
+    margin-top: auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 4px 10px 8px;
+  }
+  #view-analyze[data-review-replay] .cr-practice-action .btn {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  #view-analyze[data-review-replay] .cr-practice-action .btn.ghost {
+    background: var(--panel);
+  }
+  #view-analyze[data-review-replay] .cr-practice-action .btn::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+  #view-analyze[data-review-replay] .cr-summary {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 5px;
+    padding: 4px 10px 0;
+  }
+  #view-analyze[data-review-replay] .cr-summary .cr-practice-action {
+    padding: 2px 0 8px;
+  }
+  #view-analyze[data-review-replay] .cr-summary-head {
+    flex: none;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 8px;
+  }
+  #view-analyze[data-review-replay] .cr-summary-head .train-summary-title {
+    margin: 0;
+    font-size: 15px;
+  }
+  #view-analyze[data-review-replay] .cr-summary-head .sum-line {
+    margin: 0;
+    font-size: 12.5px;
+  }
+  #view-analyze[data-review-replay] .cr-recap {
+    flex: 1 1 0;
+    min-height: 36px;
+    max-height: none;
+  }
+  #view-analyze[data-review-replay] .cr-recap-row {
+    min-height: 28px;
+    padding: 2px 8px;
+    font-size: 13px;
   }
 
   /* The Games sheet's rows. */

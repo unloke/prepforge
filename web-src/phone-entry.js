@@ -263,7 +263,9 @@ export function wirePhoneSheets() {
     const mirror = event.target.closest?.("[data-mirror]");
     if (mirror) {
       close();
-      document.querySelector(mirror.dataset.mirror)?.click();
+      const target = document.querySelector(mirror.dataset.mirror);
+      if (target && mirror.dataset.forceReview) target.dataset.forceReview = "1";
+      target?.click();
       return;
     }
     const reveal = event.target.closest?.("[data-reveal]");

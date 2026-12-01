@@ -118,6 +118,7 @@ function harness(moments, { selfSide = "white", positionEvals = {}, canTrainPrep
   };
   let orientation = "white";
   const shownPlyLog = [];
+  const selectedIdLog = [];
   const sleepWalk = vi.fn(() => Promise.resolve());
   const renderBoard = vi.fn();
   const selectHintSquare = vi.fn();
@@ -144,6 +145,7 @@ function harness(moments, { selfSide = "white", positionEvals = {}, canTrainPrep
       appState.analysisPly = ply;
     },
     selectAnalysisNode: async (id) => {
+      selectedIdLog.push(id);
       appState.analysisCurrentNodeId = id;
       appState.analysisPly = id.startsWith("m") ? Number(id.slice(1)) : 0;
       return true;
@@ -164,9 +166,9 @@ function harness(moments, { selfSide = "white", positionEvals = {}, canTrainPrep
     listeners[0]({ target: { closest: () => ({ dataset: { review: kind, ...(index != null ? { index: String(index) } : {}) }, disabled: false, getAttribute: () => null }) } });
     // The walk into a drill position is a chain of awaited steps; drain enough
     // microtask rounds for the longest one (a full walk plus the entry work).
-    for (let i = 0; i < 24; i += 1) await Promise.resolve();
+    for (let i = 0; i < 64; i += 1) await Promise.resolve();
   };
-  return { bar, view, appState, review, click, renderBoard, selectHintSquare, setHintArrow, setComparisonArrows, setOrientation, playCue, previewPosition, shownPlyLog, sleepWalk };
+  return { bar, view, appState, review, click, renderBoard, selectHintSquare, setHintArrow, setComparisonArrows, setOrientation, playCue, previewPosition, shownPlyLog, selectedIdLog, sleepWalk };
 }
 
 afterEach(() => {
@@ -370,6 +372,70 @@ describe("standalone Analyze Retry engine", () => {
     expect(h.shownPlyLog).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect(h.appState.analysisCurrentNodeId).toBe("m6");
     expect(h.sleepWalk.mock.calls).toEqual(Array.from({ length: 6 }, () => [880 / 6]));
+  });
+
+  it("walks into drills further than 16 plies away and rewinds off-mainline variations first", async () => {
+    const longGame = movesOf([
+      "e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6",
+      "O-O", "Be7", "Re1", "b5", "Bb3", "d6", "c3", "O-O",
+      "h3", "Nb8", "d4", "Nbd7", "Nbd2", "Bb7",
+    ]);
+    const lateMove = longGame[20];
+    const lateMoment = {
+      ply: 21, side: lateMove.side, label: labelOf(lateMove), grade: "blunder", loss: 20, move: lateMove,
+      best: { uci: "c3c4", san: "c4" }, departure: false, by: null, preparedMoves: [],
+    };
+    const h = harness([lateMoment], { selfSide: null });
+    h.appState.analysis = { id: "long", moves: longGame, position_evals: {} };
+    const m2 = h.appState.analysisTree.byId.get("m2");
+    const v1 = { id: "v1", ply: -1, isMainline: false, isVariation: true, parent: m2, children: [] };
+    m2.children.push(v1);
+    h.appState.analysisTree.byId.set("v1", v1);
+    h.appState.analysisCurrentNodeId = "v1";
+    h.appState.analysisPly = -1;
+
+    h.review.paint();
+    await h.click("retry");
+    expect(h.selectedIdLog).toEqual(["m2"]);
+    expect(h.shownPlyLog).toEqual(Array.from({ length: 18 }, (_, i) => i + 3));
+    expect(h.appState.analysisCurrentNodeId).toBe("m20");
+  });
+
+  it("walks key moments across >16 plies, rewinds variations, and honors dataset.motion='normal'", async () => {
+    const longGame = movesOf([
+      "e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6",
+      "O-O", "Be7", "Re1", "b5", "Bb3", "d6", "c3", "O-O",
+      "h3", "Nb8", "d4", "Nbd7", "Nbd2", "Bb7",
+    ]);
+    const lateMove = longGame[20];
+    const lateMoment = {
+      ply: 21, side: lateMove.side, label: labelOf(lateMove), grade: "blunder", loss: 20, move: lateMove,
+      best: { uci: "c3c4", san: "c4" }, departure: false, by: null, preparedMoves: [],
+    };
+    const h = harness([lateMoment], { selfSide: null });
+    h.appState.analysis = { id: "long", moves: longGame, position_evals: {} };
+    h.review.paint();
+    await h.click("next");
+    expect(h.shownPlyLog).toEqual(Array.from({ length: 21 }, (_, i) => i + 1));
+
+    // Rewind a 2-ply variation and walk to the key moment, even when OS reduced-motion is set
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    globalThis.document.documentElement = { dataset: { motion: "normal" } };
+    const m4 = h.appState.analysisTree.byId.get("m4");
+    const v1 = { id: "v1", ply: -1, isMainline: false, isVariation: true, parent: m4, children: [] };
+    const v2 = { id: "v2", ply: -1, isMainline: false, isVariation: true, parent: v1, children: [] };
+    m4.children.push(v1);
+    v1.children.push(v2);
+    h.appState.analysisTree.byId.set("v1", v1);
+    h.appState.analysisTree.byId.set("v2", v2);
+    h.shownPlyLog.length = 0;
+    h.selectedIdLog.length = 0;
+    h.appState.analysisCurrentNodeId = "v2";
+    h.appState.analysisPly = -1;
+    h.review.paint();
+    await h.click("next");
+    expect(h.selectedIdLog).toEqual(["v1", "m4"]);
+    expect(h.shownPlyLog).toEqual(Array.from({ length: 17 }, (_, i) => i + 5));
   });
 
   it("opens the drill directly under reduced motion", async () => {
