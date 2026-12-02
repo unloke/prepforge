@@ -211,6 +211,7 @@ body.is-guest .build-empty-member, body:not(.is-guest) .build-empty-guest { disp
 
 .fork-head {
   display: flex;
+  flex: 1 0 100%;
   align-items: center;
   gap: 8px;
   margin: 0;
@@ -271,6 +272,8 @@ body.is-guest .build-empty-member, body:not(.is-guest) .build-empty-guest { disp
   font-weight: 500;
   cursor: pointer;
 }
+
+.fork-more + .fork-close { margin-left: 0; }
 
 .fork-more:hover { text-decoration: underline; }
 

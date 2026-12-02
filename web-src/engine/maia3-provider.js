@@ -282,22 +282,24 @@ class Maia3Provider {
   // [] for a terminal position (checkmate/stalemate). historyFens accepted but ignored
   // (bare-FEN parity).
   async predictions({ fen, historyFens, rating } = {}) {
-    void historyFens;
     await this._ensureReady();
     const r = rating ?? this._defaultRating;
-    return this._cachedRead(`predictions|${r}|${fen}`, () =>
-      this._request("predictions", { fen, rating: r }),
+    const hist = Array.isArray(historyFens) && historyFens.length > 1 ? historyFens.slice(-8) : null;
+    const key = hist ? `predictions|${r}|${hist.join("~")}` : `predictions|${r}|${fen}`;
+    return this._cachedRead(key, () =>
+      this._request("predictions", hist ? { fen, historyFens: hist, rating: r } : { fen, rating: r }),
     );
   }
 
   // positionRead({ fen, historyFens?, rating }) → { predictions, wdl } from ONE forward
   // (policy + value). null for a malformed FEN. historyFens accepted but ignored.
   async positionRead({ fen, historyFens, rating } = {}) {
-    void historyFens;
     await this._ensureReady();
     const r = rating ?? this._defaultRating;
-    return this._cachedRead(`positionRead|${r}|${fen}`, () =>
-      this._request("positionRead", { fen, rating: r }),
+    const hist = Array.isArray(historyFens) && historyFens.length > 1 ? historyFens.slice(-8) : null;
+    const key = hist ? `positionRead|${r}|${hist.join("~")}` : `positionRead|${r}|${fen}`;
+    return this._cachedRead(key, () =>
+      this._request("positionRead", hist ? { fen, historyFens: hist, rating: r } : { fen, rating: r }),
     );
   }
 
