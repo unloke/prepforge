@@ -149,6 +149,23 @@ export function tokensFromFen(fen) {
   return tokensFromBoard(new Chess(fen));
 }
 
+export function tokensFromHistory(historyFens) {
+  if (!Array.isArray(historyFens) || historyFens.length === 0) {
+    throw new Error("tokensFromHistory requires a non-empty FEN array");
+  }
+  if (historyFens.length === 1) return tokensFromFen(historyFens[0]);
+  const recent = historyFens.slice(-HISTORY).map((fen) => tokenizeBoard(new Chess(fen)));
+  const pad = HISTORY - recent.length;
+  const out = new Float32Array(NUM_SQUARES * TOKEN_DIM);
+  for (let sq = 0; sq < NUM_SQUARES; sq++) {
+    for (let h = 0; h < HISTORY; h++) {
+      const planes = recent[h < pad ? 0 : h - pad];
+      out.set(planes.subarray(sq * PIECE_PLANES, (sq + 1) * PIECE_PLANES), sq * TOKEN_DIM + h * PIECE_PLANES);
+    }
+  }
+  return out;
+}
+
 // Flattened tokens for the position AFTER a legal move (uci) — feeds the value head
 // in moveAssessment (Maia3Adapter / score_moves candidate path). Returns null if the
 // move is illegal in `fen`.

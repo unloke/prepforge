@@ -208,7 +208,7 @@ export function createBuildView({
     bar.setAttribute("role", "group");
     bar.setAttribute("aria-label", "Fork — pick the next move");
     bar.innerHTML =
-      html`<div class="fork-head" title="↑/↓ pick · → play · ← back"><b>Next move</b><span class="count">${countOf(ctx.options.length, "option")}</span>${more}</div><div class="fork-chips${expanded ? " is-all" : ""}">${chips}</div><button class="fork-close" type="button" aria-label="Hide move choices" title="Hide · ↑/↓ to reopen">×</button>`;
+      html`<div class="fork-head" title="↑/↓ pick · → play · ← back"><b>Next move</b><span class="count">${countOf(ctx.options.length, "option")}</span>${more}<button class="fork-close" type="button" aria-label="Hide move choices" title="Hide · ↑/↓ to reopen">×</button></div><div class="fork-chips${expanded ? " is-all" : ""}">${chips}</div>`;
     bar.querySelector(".fork-close")?.addEventListener("click", () => {
       forkDismissedFor = buildState.buildCurrentNodeId;
       bar.hidden = true;

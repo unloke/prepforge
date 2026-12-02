@@ -13,6 +13,7 @@ import { Chess } from "chess.js";
 import { createEngineProvider, isBrowserEngineAvailable } from "./stockfish-provider.js";
 import { createMaia3Provider } from "./maia3-provider.js";
 import { isTerminalPosition } from "./game-analyzer.js";
+import { gamePhase } from "../coach/material.js";
 import { waitForEngineSearch } from "./engine-search-wait.js";
 import { abortError, generateBuildPlan, buildExistingSubtreeFromFlatNodes } from "./build-generator.js";
 
@@ -25,6 +26,12 @@ function throwIfAborted(signal) {
   if (signal && signal.aborted) throw abortError();
 }
 
+function fenKey(fen, fieldCount) {
+  if (typeof fen !== "string") return "";
+  const parts = fen.trim().split(/\s+/);
+  return parts.length >= fieldCount ? parts.slice(0, fieldCount).join(" ") : fen;
+}
+
 // Stockfish candidate adapter. Reuses ONE provider/worker (open the first position, update
 // the rest) and runs each search to its requested depth and candidate count.
 export function createEngineCandidateAdapter(
@@ -32,6 +39,7 @@ export function createEngineCandidateAdapter(
   { signal = null, maxMultipv = DEFAULT_MAX_MULTIPV, pollMs = 90, timeoutMs = PER_POSITION_TIMEOUT_MS } = {},
 ) {
   let opened = false;
+  const cache = new Map();
   return {
     async candidates(fen, count) {
       throwIfAborted(signal);
@@ -43,6 +51,12 @@ export function createEngineCandidateAdapter(
           `Browser Stockfish supports at most ${maxMultipv} candidate lines at this position ` +
             `but ${want} were requested. Reduce the candidate count.`,
         );
+      }
+
+      const key = fenKey(fen, 5); // The halfmove clock affects the fifty-move rule.
+      const cached = cache.get(key);
+      if (cached && cached.requested >= want) {
+        return cached.items.slice(0, want);
       }
 
       if (!opened) {
@@ -80,6 +94,7 @@ export function createEngineCandidateAdapter(
           rank: pv.rank,
         });
       }
+      cache.set(key, { requested: want, items: out });
       return out;
     },
   };
@@ -90,11 +105,27 @@ export function createEngineCandidateAdapter(
 // position is passed through (the planner's opponent turn returns with no children).
 export function createMaiaPredictionAdapter(provider, { signal = null } = {}) {
   return {
-    async predictions(fen, rating) {
+    async predictions(fen, rating, historyFens) {
       throwIfAborted(signal);
-      const preds = await provider.predictions({ fen, rating });
+      const recent = Array.isArray(historyFens) && historyFens.length > 1 ? historyFens.slice(-8) : null;
+      const req = recent ? { fen, historyFens: recent, rating } : { fen, rating };
+      const preds = await provider.predictions(req);
       throwIfAborted(signal);
       return preds || [];
+    },
+    async predictionsMulti(fen, ratings, historyFens) {
+      throwIfAborted(signal);
+      const list = Array.isArray(ratings) ? ratings : [];
+      if (!list.length) return [];
+      if (list.length === 1 || list.every((r) => r === list[0]) || typeof provider.batch !== "function") {
+        const single = await this.predictions(fen, list[0], historyFens);
+        return list.map(() => single);
+      }
+      const recent = Array.isArray(historyFens) && historyFens.length > 1 ? historyFens.slice(-8) : null;
+      const req = recent ? { fen, historyFens: recent, ratings: list } : { fen, ratings: list };
+      const batch = await provider.batch("predictionsRatings", req);
+      throwIfAborted(signal);
+      return (batch || []).map((rows) => rows || []);
     },
   };
 }
@@ -104,6 +135,8 @@ export function createMaiaPredictionAdapter(provider, { signal = null } = {}) {
 export function createChessAdapter() {
   return {
     isTerminal: isTerminalPosition,
+    positionKey: (fen) => fenKey(fen, 4),
+    searchPositionKey: (fen) => fenKey(fen, 5),
     sideToMove(fen) {
       const turn = typeof fen === "string" ? fen.split(" ")[1] : "";
       if (turn === "w") return "white";
@@ -113,18 +146,162 @@ export function createChessAdapter() {
     applyUci(fen, uci) {
       try {
         const game = new Chess(fen);
+        const inCheckBefore = game.isCheck();
         const move = game.move({
           from: uci.slice(0, 2),
           to: uci.slice(2, 4),
           promotion: uci.length > 4 ? uci[4] : undefined,
         });
         if (!move) return null;
-        return { uci, fenAfter: game.fen() };
-      } catch (_) {
+        const inCheckAfter = game.isCheck();
+        return {
+          uci,
+          fenAfter: game.fen(),
+          piece: move.piece,
+          capturedSquare: move.captured ? move.to : null,
+          isPawnBreak: move.piece === "p" && "cdef".includes(move.to[0]),
+          actionToken: move.piece + uci.slice(2),
+          isForcing: !!move.captured || inCheckAfter,
+          isQuiet: !move.captured && !move.promotion && !inCheckBefore && !inCheckAfter,
+          isCheckmate: inCheckAfter && game.isCheckmate(),
+        };
+      } catch {
         return null; // unparseable FEN / illegal move
       }
     },
+    inspectPosition(fen, ownColor) {
+      try {
+        const game = new Chess(fen);
+        const own = ownColor === "black" ? "b" : "w";
+        const home = own === "w" ? "1" : "8";
+        const ownPawns = [];
+        const material = [];
+        let ownKing = "";
+        let oppKing = "";
+        let developed = 0;
+        for (const row of game.board()) {
+          for (const piece of row) {
+            if (!piece) continue;
+            material.push(piece.color + piece.type);
+            if (piece.color === own) {
+              if (piece.type === "p") ownPawns.push(piece.square);
+              else if (piece.type === "k") ownKing = piece.square;
+              else if ((piece.type === "n" || piece.type === "b") && piece.square[1] !== home) developed += 1;
+            } else if (piece.type === "k") {
+              oppKing = piece.square;
+            }
+          }
+        }
+        ownPawns.sort();
+        material.sort();
+        let homeCleared = 0;
+        for (const file of "bcfg") {
+          const p = game.get(file + home);
+          if (!p || p.color !== own || (p.type !== "n" && p.type !== "b")) homeCleared += 1;
+        }
+        const kingHome = game.get("e" + home);
+        const castled = !kingHome || kingHome.color !== own || kingHome.type !== "k" ? 0.25 : 0;
+        const pawnStr = ownPawns.join("");
+        const castling = fen.split(" ")[2] || "-";
+        return {
+          phase: gamePhase(fen),
+          inCheck: game.isCheck(),
+          maturity: (homeCleared / 4) * 0.75 + castled,
+          easeKey: `${pawnStr}|${developed}|${ownKing}|${material.join("")}|${oppKing}|${castling}`,
+          schemaKey: `${pawnStr}|${developed}`,
+        };
+      } catch {
+        return { phase: "opening", inCheck: false, maturity: 0, easeKey: "", schemaKey: "" };
+      }
+    },
+    tacticalContext(fen, recaptureSquare = null) {
+      try {
+        const game = new Chess(fen);
+        const moves = game.moves({ verbose: true });
+        let recaptureCount = 0;
+        if (recaptureSquare) {
+          for (const m of moves) if (m.to === recaptureSquare) recaptureCount += 1;
+        }
+        return {
+          legalCount: moves.length,
+          inCheck: game.isCheck(),
+          recaptureCount,
+          onlyMoveUci: moves.length === 1 ? moves[0].from + moves[0].to + (moves[0].promotion || "") : null,
+        };
+      } catch {
+        return { legalCount: 2, inCheck: false, recaptureCount: 0, onlyMoveUci: null };
+      }
+    },
+    repetitionMoves(fen, repKeys) {
+      if (!repKeys || !repKeys.size) return [];
+      try {
+        const game = new Chess(fen);
+        const out = [];
+        for (const m of game.moves({ verbose: true })) {
+          game.move(m);
+          if (repKeys.has(fenKey(game.fen(), 4))) {
+            out.push(m.from + m.to + (m.promotion || ""));
+          }
+          game.undo();
+        }
+        return out;
+      } catch {
+        return [];
+      }
+    },
+    actionToken(fen, uci) {
+      try {
+        const piece = new Chess(fen).get(uci.slice(0, 2));
+        return (piece ? piece.type : "") + uci.slice(2);
+      } catch {
+        return uci;
+      }
+    },
   };
+}
+
+function buildRepertoireContext(flatNodes, rootNodeId, repertoireColor, chess) {
+  const byId = new Map();
+  for (const n of flatNodes || []) byId.set(n.id, n);
+  const rootHistoryFens = [];
+  let cur = byId.get(rootNodeId);
+  while (cur) {
+    if (typeof cur.fen === "string") rootHistoryFens.push(cur.fen);
+    cur = cur.parent_id != null ? byId.get(cur.parent_id) : null;
+  }
+  rootHistoryFens.reverse();
+
+  const disabledIds = new Set();
+  const isEnabled = (node) => {
+    if (!node) return false;
+    if (node.is_enabled === false || disabledIds.has(node.id)) {
+      disabledIds.add(node.id);
+      return false;
+    }
+    if (node.parent_id != null && !isEnabled(byId.get(node.parent_id))) {
+      disabledIds.add(node.id);
+      return false;
+    }
+    return true;
+  };
+
+  const knownPositions = new Set();
+  const existingOwnChoices = new Map();
+  const seedPlans = [];
+  for (const node of flatNodes || []) {
+    if (!isEnabled(node) || typeof node.fen !== "string") continue;
+    knownPositions.add(chess.positionKey(node.fen));
+    const uci = node.uci ?? node.move_uci ?? null;
+    const parent = node.parent_id != null ? byId.get(node.parent_id) : null;
+    if (!uci || !parent || !isEnabled(parent) || typeof parent.fen !== "string") continue;
+    const parentTurn = parent.side_to_move ?? chess.sideToMove(parent.fen);
+    if (parentTurn === repertoireColor && (node.is_user_prepared_move || node.is_prepared || node.is_mainline)) {
+      const pk = chess.positionKey(parent.fen);
+      if (!existingOwnChoices.has(pk) || node.is_mainline) existingOwnChoices.set(pk, uci);
+      seedPlans.push({ fen: parent.fen, moveUci: uci });
+    }
+  }
+  return { rootHistoryFens, knownPositions, existingOwnChoices, seedPlans };
 }
 
 // Resolve the browser engines and generate from `rootNodeId` of a loaded build
@@ -157,6 +334,8 @@ export async function runBrowserBuildGenerate({
 
   const repertoireColor = build.color === "black" ? "black" : "white";
   const existingSubtree = buildExistingSubtreeFromFlatNodes(build.nodes, rootNodeId);
+  const chessAdapter = createChessAdapter();
+  const repertoireContext = buildRepertoireContext(build.nodes, rootNodeId, repertoireColor, chessAdapter);
 
   const engineProvider = createEngine({ maxDepth: depth, maxMultipv: MULTIPV_CEILING });
   if (engineProvider && engineProvider.kind === "unavailable") {
@@ -184,9 +363,10 @@ export async function runBrowserBuildGenerate({
       repertoireColor,
       budget,
       maiaRating,
+      repertoireContext,
       engine: createEngineCandidateAdapter(engineProvider, { signal, maxMultipv: MULTIPV_CEILING }),
       maia: createMaiaPredictionAdapter(maiaProvider, { signal }),
-      chess: createChessAdapter(),
+      chess: chessAdapter,
       onProgress,
       onEvent,
       signal,

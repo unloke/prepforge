@@ -171,3 +171,51 @@ describe("moveAssessmentMany", () => {
     expect(state.runs).toEqual([]);
   });
 });
+
+describe("history-aware predictions and multi-rating batching", () => {
+  it("distinguishes bare-FEN predictions from multi-ply historyFens and batches multi-rating reads in one run", async () => {
+    state.runs.length = 0;
+    const bare = await HANDLERS.predictions({ fen: AFTER_E5, rating: 1500 });
+    const withHist = await HANDLERS.predictions({ fen: AFTER_E5, historyFens: [START, AFTER_E4, AFTER_E5], rating: 1500 });
+    expect(withHist).not.toEqual(bare);
+
+    state.runs.length = 0;
+    const multi = await HANDLERS.predictionsRatings({
+      fen: AFTER_E5,
+      historyFens: [START, AFTER_E4, AFTER_E5],
+      ratings: [1500, 2400],
+    });
+    expect(state.runs).toEqual([{ rows: 2 }]);
+    expect(multi).toHaveLength(2);
+    expect(multi[0]).toEqual(withHist);
+  });
+
+  it("provider forwards multi-ply historyFens and caches distinct move-order paths separately", async () => {
+    const { createMaia3Provider } = await import("./maia3-provider.js");
+    const posted = [];
+    const provider = createMaia3Provider({
+      manifest: MANIFEST,
+      assetBase: "/x/",
+      createWorker: () => ({
+        onmessage: null,
+        onerror: null,
+        onmessageerror: null,
+        terminate() {},
+        postMessage(msg) {
+          posted.push(msg);
+          Promise.resolve().then(() => {
+            this.onmessage?.({ data: { id: msg.id, ok: true, result: msg.type === "init" ? {} : [] } });
+          });
+        },
+      }),
+    });
+    await provider.predictions({ fen: "target", historyFens: ["start", "m1", "target"], rating: 1500 });
+    await provider.predictions({ fen: "target", historyFens: ["start", "m1", "target"], rating: 1500 });
+    await provider.predictions({ fen: "target", historyFens: ["start", "m2", "target"], rating: 1500 });
+    const preds = posted.filter((m) => m.type === "predictions");
+    expect(preds).toHaveLength(2);
+    expect(preds[0].historyFens).toEqual(["start", "m1", "target"]);
+    expect(preds[1].historyFens).toEqual(["start", "m2", "target"]);
+    provider.terminate();
+  });
+});

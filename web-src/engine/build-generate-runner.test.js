@@ -390,4 +390,166 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     expect(adapter.sideToMove(START_FEN)).toBe("white");
     expect(adapter.sideToMove("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")).toBe("black");
   });
+
+  it("ignores the fullmove number when caching Stockfish results and upgrades when multipv grows", async () => {
+    const fenMove1 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    const fenMove3 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 3";
+    const provider = fakeEngineProvider({
+      [fenMove1]: [pv(1, ["e7e5"], -25), pv(2, ["c7c5"], -28), pv(3, ["e7e6"], -22)],
+      [fenMove3]: [pv(1, ["e7e5"], -25), pv(2, ["c7c5"], -28), pv(3, ["e7e6"], -22)],
+    });
+    const adapter = createEngineCandidateAdapter(provider, { maxMultipv: 5 });
+    const first = await adapter.candidates(fenMove1, 2);
+    const transposed = await adapter.candidates(fenMove3, 1);
+    expect(first).toHaveLength(2);
+    expect(transposed).toHaveLength(1);
+    expect(provider.calls).toHaveLength(1); // Transposition served from canonical cache!
+
+    const wider = await adapter.candidates(fenMove3, 3);
+    expect(wider).toHaveLength(3);
+    expect(provider.calls).toHaveLength(2); // Upgraded cache when wider MultiPV requested!
+  });
+
+  it("searches separately when the halfmove clock changes the Stockfish result", async () => {
+    const fresh = "7k/8/8/8/8/8/8/KR6 w - - 0 60";
+    const nearDraw = "7k/8/8/8/8/8/8/KR6 w - - 99 60";
+    const provider = fakeEngineProvider({
+      [fresh]: [pv(1, ["b1b7", "h8g8"], 520)],
+      [nearDraw]: [pv(1, ["b1c1"], 0)],
+    });
+    const adapter = createEngineCandidateAdapter(provider);
+    await adapter.candidates(fresh, 1);
+    expect(await adapter.candidates(nearDraw, 1)).toMatchObject([
+      { moveUci: "b1c1", evaluation: { score_cp: 0 } },
+    ]);
+    expect(provider.calls).toHaveLength(2);
+  });
+
+  it("threads ancestor historyFens and cross-repertoire transposition context from build.nodes", async () => {
+    const chess = createChessAdapter();
+    const afterD4 = chess.applyUci(START_FEN, "d2d4").fenAfter;
+    const afterNf6 = chess.applyUci(afterD4, "g8f6").fenAfter;
+    const afterBf4 = chess.applyUci(afterNf6, "c1f4").fenAfter;
+    // Sibling branch 1.d4 d5 2.Bf4 Nf6 3.e3 already exists in the repertoire!
+    const altD5 = chess.applyUci(afterD4, "d7d5").fenAfter;
+    const altBf4 = chess.applyUci(altD5, "c1f4").fenAfter;
+    const altNf6 = chess.applyUci(altBf4, "g8f6").fenAfter;
+    const altE3 = chess.applyUci(altNf6, "e2e3").fenAfter;
+    // Target anchor is 1.d4 Nf6 2.Bf4 d5 (same 4-field position as altNf6, reached by different move order!)
+    const anchorFen = chess.applyUci(afterBf4, "d7d5").fenAfter;
+
+    const nodes = [
+      { id: "r", parent_id: null, fen: START_FEN, side_to_move: "white", is_mainline: true },
+      { id: "n1", parent_id: "r", fen: afterD4, uci: "d2d4", side_to_move: "black", source: "manual", is_prepared: true, is_mainline: true },
+      { id: "a1", parent_id: "n1", fen: altD5, uci: "d7d5", side_to_move: "white", source: "manual", is_mainline: true },
+      { id: "a2", parent_id: "a1", fen: altBf4, uci: "c1f4", side_to_move: "black", source: "manual", is_prepared: true, is_mainline: true },
+      { id: "a3", parent_id: "a2", fen: altNf6, uci: "g8f6", side_to_move: "white", source: "manual", is_mainline: true },
+      { id: "a4", parent_id: "a3", fen: altE3, uci: "e2e3", side_to_move: "black", source: "manual", is_prepared: true, is_mainline: true },
+      { id: "b1", parent_id: "n1", fen: afterNf6, uci: "g8f6", side_to_move: "white", source: "manual" },
+      { id: "b2", parent_id: "b1", fen: afterBf4, uci: "c1f4", side_to_move: "black", source: "manual", is_prepared: true },
+      { id: "target", parent_id: "b2", fen: anchorFen, uci: "d7d5", side_to_move: "white", source: "manual" },
+    ];
+    const engine = fakeEngineProvider({
+      // Engine slightly prefers Nf3 (+24) over e3 (+19), but e3 matches existing repertoire transposition!
+      [anchorFen]: [pv(1, ["g1f3"], 24), pv(2, ["e2e3"], 19)],
+    });
+    const maiaHistories = [];
+    const maia = {
+      terminated: false,
+      async predictions({ fen, historyFens }) {
+        maiaHistories.push({ fen, historyFens });
+        return [{ move_uci: "g1f3", probability: 0.55, rank: 1 }, { move_uci: "e2e3", probability: 0.45, rank: 2 }];
+      },
+      terminate() { this.terminated = true; },
+    };
+
+    const plan = await runBrowserBuildGenerate({
+      build: { color: "white", nodes },
+      rootNodeId: "target",
+      budget: 1,
+      maiaRating: 1500,
+      createEngine: () => engine,
+      createMaia: () => maia,
+      isEngineAvailable: () => true,
+    });
+    expect(plan.changes[0]).toMatchObject({ action: "planned_add", parentRef: "target", moveUci: "e2e3" });
+    expect(maiaHistories[0].historyFens).toEqual([START_FEN, afterD4, afterNf6, afterBf4, anchorFen]);
+  });
+
+  it("scores rescued Maia3 terminal draws (50-move rule / non-mate check) as 0cp instead of +9990 and never attaches another move's eval", async () => {
+    const fiftyFen = "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 99 50";
+    // White has winning pawn capture exd5 (+180cp, resets 50-move clock), while Maia3 wants Nf3 or Bb5+ (both hit halfmove 100 → 50-move draw!).
+    const winEngine = fakeEngineProvider({
+      [fiftyFen]: [pv(1, ["e4d5"], 180), pv(2, ["d2d4"], 120), pv(3, ["c2c4"], 110)],
+    });
+    const drawMaia = fakeMaiaProvider({
+      [fiftyFen]: [{ move_uci: "f1b5", probability: 0.52, rank: 1 }, { move_uci: "g1f3", probability: 0.38, rank: 2 }, { move_uci: "e4d5", probability: 0.05, rank: 3 }],
+    });
+    const winPlan = await runBrowserBuildGenerate({
+      build: { color: "white", nodes: [{ id: "anchor", parent_id: null, fen: fiftyFen, side_to_move: "white", is_mainline: true }] },
+      rootNodeId: "anchor", budget: 1, maiaRating: 1500,
+      createEngine: () => winEngine, createMaia: () => drawMaia, isEngineAvailable: () => true,
+    });
+    expect(winPlan.changes[0]).toMatchObject({ moveUci: "e4d5", engineEvaluation: { best_move_uci: "e4d5", score_cp: 180 } });
+
+    // When White is losing (-180cp), rescuing with Nf3 to claim the 50-move draw (0cp) attaches Nf3's own 0cp terminal eval, NOT e4's eval.
+    const startFiftyFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 99 50";
+    const loseEngine = fakeEngineProvider({
+      [startFiftyFen]: [pv(1, ["e2e4"], -180), pv(2, ["d2d4"], -190), pv(3, ["c2c4"], -200)],
+    });
+    const nf3Maia = fakeMaiaProvider({
+      [startFiftyFen]: [{ move_uci: "g1f3", probability: 0.75, rank: 1 }, { move_uci: "e2e4", probability: 0.10, rank: 2 }],
+    });
+    const savePlan = await runBrowserBuildGenerate({
+      build: { color: "white", nodes: [{ id: "anchor", parent_id: null, fen: startFiftyFen, side_to_move: "white", is_mainline: true }] },
+      rootNodeId: "anchor", budget: 1, maiaRating: 1500,
+      createEngine: () => loseEngine, createMaia: () => nf3Maia, isEngineAvailable: () => true,
+    });
+    expect(savePlan.changes[0]).toMatchObject({
+      moveUci: "g1f3",
+      engineEvaluation: { engine: "fake-sf", depth: 1, score_cp: 0, mate_in: null, best_move_uci: "g1f3", pv: ["g1f3"] },
+    });
+
+    // Actual checkmate in 1 rescued via Maia3 gets mate_in: 1 and its own PV, not another move's eval.
+    const scholarFen = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4";
+    const stubEngine = fakeEngineProvider({
+      [scholarFen]: [pv(1, ["d2d3"], 40), pv(2, ["g1f3"], 35), pv(3, ["b1c3"], 30)],
+    });
+    const mateMaia = fakeMaiaProvider({
+      [scholarFen]: [{ move_uci: "h5f7", probability: 0.82, rank: 1 }, { move_uci: "d2d3", probability: 0.08, rank: 2 }],
+    });
+    const matePlan = await runBrowserBuildGenerate({
+      build: { color: "white", nodes: [{ id: "anchor", parent_id: null, fen: scholarFen, side_to_move: "white", is_mainline: true }] },
+      rootNodeId: "anchor", budget: 1, maiaRating: 1500,
+      createEngine: () => stubEngine, createMaia: () => mateMaia, isEngineAvailable: () => true,
+    });
+    expect(matePlan.changes[0]).toMatchObject({
+      moveUci: "h5f7",
+      engineEvaluation: { engine: "fake-sf", depth: 1, score_cp: null, mate_in: 1, best_move_uci: "h5f7", pv: ["h5f7"] },
+    });
+  });
+
+  it("extracts capture features on saved opponent moves so natural recaptures fast-path without Maia", async () => {
+    const chess = createChessAdapter();
+    const step = (f, u) => chess.applyUci(f, u).fenAfter;
+    const f1 = step(START_FEN, "e2e4"), f2 = step(f1, "e7e5"), f3 = step(f2, "g1f3"), f4 = step(f3, "b8c6"), f5 = step(f4, "d2d4"), f6 = step(f5, "e5d4");
+    const nodes = [
+      { id: "n0", parent_id: null, fen: f5, side_to_move: "black", is_mainline: true },
+      { id: "saved-cap", parent_id: "n0", fen: f6, uci: "e5d4", side_to_move: "white", source: "manual", is_mainline: true },
+    ];
+    const engine = fakeEngineProvider({
+      [f5]: [pv(1, ["e5d4"], 20)],
+      [f6]: [pv(1, ["f3d4"], 30)],
+    });
+    const maia = fakeMaiaProvider({
+      [f5]: [{ move_uci: "e5d4", probability: 0.85, rank: 1 }],
+    });
+    const plan = await runBrowserBuildGenerate({
+      build: { color: "white", nodes }, rootNodeId: "n0", budget: 1, maiaRating: 1500,
+      createEngine: () => engine, createMaia: () => maia, isEngineAvailable: () => true,
+    });
+    expect(plan.changes).toContainEqual(expect.objectContaining({ action: "planned_add", parentRef: "saved-cap", moveUci: "f3d4" }));
+    // Because saved e5d4's capturedSquare ("d4") was extracted, White's natural recapture Nxd4 skipped Maia on f6!
+    expect(maia.calls.some((c) => c.fen === f6)).toBe(false);
+  });
 });

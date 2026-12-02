@@ -28,9 +28,9 @@ function run(budget, overrides = {}) {
 
 it("ranks opponent replies using the hybrid policy and keeps original Maia probabilities", async () => {
   const plan = await run(3);
-  expect(plan.changes.map(change => change.moveUci)).toEqual(["popular", "answer", "best", "answer", "other", "answer"]);
-  expect(plan.changes[2]).toMatchObject({ source: SOURCE.GENERATED_STOCKFISH, maiaProbability: 0.35 });
-  expect(plan.changes[4].parentRef).toBe(plan.changes[1].tempId);
+  expect(plan.changes.map(change => change.moveUci)).toEqual(["popular", "answer", "other", "answer", "best", "answer"]);
+  expect(plan.changes[4]).toMatchObject({ source: SOURCE.GENERATED_STOCKFISH, maiaProbability: 0.35 });
+  expect(plan.changes[2].parentRef).toBe(plan.changes[1].tempId);
 });
 
 it("larger preparation sizes extend the same preview prefix with complete reply-answer pairs", async () => {

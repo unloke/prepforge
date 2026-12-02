@@ -13,6 +13,7 @@ import {
   NUM_SQUARES,
   TOKEN_DIM,
   tokensFromFen,
+  tokensFromHistory,
   tokensAfterMove,
   assertManifestContract,
 } from "./maia3-tokenizer.js";
@@ -125,24 +126,45 @@ async function init({
   return { backend, file, bytes: entry.bytes, url, cached: fromCache, numThreads: appliedThreads };
 }
 
+function resolvePositionTokens(fen, historyFens) {
+  if (Array.isArray(historyFens) && historyFens.length > 1 && historyFens.every(isValidFen)) {
+    return tokensFromHistory(historyFens);
+  }
+  return tokensFromFen(fen);
+}
+
 // predictions(): policy-only forward → sorted human-move distribution. [] for a
 // terminal position; [] for a malformed FEN (nothing to predict — no forward).
-async function predictions({ fen, rating }) {
+async function predictions({ fen, historyFens, rating }) {
   if (!isValidFen(fen)) return [];
   const elo = rating || defaultRating;
-  const tokens = tokensFromFen(fen);
+  const tokens = resolvePositionTokens(fen, historyFens);
   const out = await session.run(feeds(tokens, 1, [elo], [elo]));
   return buildPredictions(out.logits_move.data, fen);
+}
+
+async function predictionsRatings({ fen, historyFens, ratings }) {
+  const list = Array.isArray(ratings) ? ratings : [];
+  if (!isValidFen(fen) || !list.length) return list.map(() => []);
+  const row = resolvePositionTokens(fen, historyFens);
+  const n = list.length;
+  const batch = new Float32Array(n * TOKENS_PER_POSITION);
+  const elos = list.map((r) => r || defaultRating);
+  for (let k = 0; k < n; k++) batch.set(row, k * TOKENS_PER_POSITION);
+  const out = await session.run(feeds(batch, n, elos, elos));
+  const moveData = out.logits_move.data;
+  const perMove = moveData.length / n;
+  return elos.map((_, k) => buildPredictions(moveData.subarray(k * perMove, (k + 1) * perMove), fen));
 }
 
 // positionRead(): one forward → BOTH the human-move distribution and the position's WDL
 // (side-to-move POV). The coach uses the policy for "obvious vs spread" and the WDL for
 // phase-relative sharpness; reading both off the SAME forward keeps it to one inference.
 // { predictions: [...], wdl: { win, draw, loss } } | null (malformed FEN).
-async function positionRead({ fen, rating }) {
+async function positionRead({ fen, historyFens, rating }) {
   if (!isValidFen(fen)) return null;
   const elo = rating || defaultRating;
-  const out = await session.run(feeds(tokensFromFen(fen), 1, [elo], [elo]));
+  const out = await session.run(feeds(resolvePositionTokens(fen, historyFens), 1, [elo], [elo]));
   return {
     predictions: buildPredictions(out.logits_move.data, fen),
     wdl: wdlCurrent(out.logits_value.data),
@@ -324,7 +346,7 @@ function tokenKey(tokens) {
   return key;
 }
 
-export const HANDLERS = { init, predictions, positionRead, positionReadBatch, wdlRead, moveAssessment, moveAssessmentBatch, moveAssessmentMany };
+export const HANDLERS = { init, predictions, predictionsRatings, positionRead, positionReadBatch, wdlRead, moveAssessment, moveAssessmentBatch, moveAssessmentMany };
 
 self.onmessage = async (ev) => {
   const { id, type } = ev.data || {};

@@ -494,6 +494,8 @@
     padding: 4px 0;
   }
   #view-build .forkbar:has(.fork-chips.is-all) { flex-wrap: wrap; }
+  #view-build .forkbar:not(:has(.fork-chips.is-all)) .fork-head { display: contents; }
+  #view-build .forkbar:not(:has(.fork-chips.is-all)) .fork-close { order: 1; }
   /* The chips are the count: the row keeps its width for them. */
   #view-build .fork-head .count { display: none; }
   #view-build .fork-chip {

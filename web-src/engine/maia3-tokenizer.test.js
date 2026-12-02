@@ -10,6 +10,7 @@ import {
   NUM_SQUARES,
   mirrorMove,
   tokensFromFen,
+  tokensFromHistory,
   tokensAfterMove,
   legalMoveIndices,
   moveFromIndex,
@@ -187,5 +188,33 @@ describe("assertManifestContract (fail-fast layout gate)", () => {
     expect(err.message).toMatch(/token_dim/);
     expect(err.message).toMatch(/include_time_info/);
     expect(err.message).toMatch(/logits_move_dim/);
+  });
+});
+
+describe("tokensFromHistory (8-board Chessformer history)", () => {
+  it("matches tokensFromFen byte-for-byte when given a single FEN and left-pads multi-ply paths", () => {
+    const start = fixture.cases[0].fen;
+    expect(Array.from(tokensFromHistory([start]))).toEqual(Array.from(tokensFromFen(start)));
+
+    const board = new Chess(start);
+    const fens = [board.fen()];
+    for (const san of ["e4", "c5", "Nf3"]) {
+      board.move(san);
+      fens.push(board.fen());
+    }
+    const histTokens = tokensFromHistory(fens);
+    const bareTokens = tokensFromFen(fens.at(-1));
+    expect(histTokens.length).toBe(NUM_SQUARES * TOKEN_DIM);
+    expect(Array.from(histTokens)).not.toEqual(Array.from(bareTokens));
+
+    const startTok = tokensFromFen(fens[0]);
+    const endTok = tokensFromFen(fens.at(-1));
+    // Slot 0 uses the left-padded earliest board; slot 7 uses the current board.
+    expect(Array.from(histTokens.slice(0, 12))).toEqual(Array.from(startTok.slice(0, 12)));
+    expect(Array.from(histTokens.slice(7 * 12, 8 * 12))).toEqual(Array.from(endTok.slice(0, 12)));
+  });
+
+  it("throws on empty history", () => {
+    expect(() => tokensFromHistory([])).toThrow(/non-empty/);
   });
 });
