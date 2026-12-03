@@ -218,8 +218,9 @@ async function checkAtlas(atlas, check, { empty = false, shared = false } = {}) 
     await checkProfile();
     const foot = atlas.locator(".atlas-foot");
     for (const [label, value] of Object.entries({ moves, forks, depth })) {
-      check(await foot.locator("span").filter({ hasText: new RegExp(`^${value} ${label}$`) }).count() === 1,
-        `Atlas shows ${value} ${label}`);
+      const word = value === 1 && label.endsWith("s") ? label.slice(0, -1) : label;
+      check(await foot.locator("span").filter({ hasText: new RegExp(`^${value} ${word}$`) }).count() === 1,
+        `Atlas shows ${value} ${word}`);
     }
     const routeLabel = (await atlas.locator(".atlas-section-head > span").textContent()).trim();
     check(routeLabel === `${String(routes).padStart(2, "0")} ${routes === 1 ? "route" : "routes"}`,

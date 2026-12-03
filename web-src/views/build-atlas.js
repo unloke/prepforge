@@ -3,6 +3,7 @@ import { modalDialog, openModal } from "../core/dialog.js";
 import { startAtlasPreparation } from "../atlas-preparation-client.js";
 import { indexTree } from "../build-tree.js";
 import { masteryOf, onMasteryLanded } from "../build-mastery.js";
+import { nounOf } from "../plural.js";
 
 export function subtreeNodes(root, children) {
   const result = [], stack = [root];
@@ -184,7 +185,7 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
       <div class="atlas-seal">${profileGlyph(profile.facets.map((facet) => facet.value))}</div>
       <section class="atlas-facets" aria-label="Preparation profile">${profile.facets.map((facet, i) => html`<div class="atlas-facet" title="${facet.definition}"><span class="atlas-facet-id">${numerals[i]}</span><span>${facet.label}</span><b>${percent(facet.value)}</b><div class="atlas-facet-track"><i style="--value:${facet.value ?? 0}%;--delay:${i * 70}ms"></i></div></div>`)}</section></div>
       <section class="atlas-map" aria-label="Repertoire routes"><div class="atlas-section-head"><h4>Lineage</h4><span>${String(data.leaves.length).padStart(2, "0")} ${data.leaves.length === 1 ? "route" : "routes"}</span></div>${routeGlyph(data.nodes, scope, buildState.buildCurrentNodeId, null, { interactive: Boolean(selectBuildNode) })}</section>
-      <footer class="atlas-foot"><span><b>${moveCount}</b> moves</span><span><b>${data.forks}</b> forks</span><span><b>${data.deepest}</b> depth</span>${personal ? html`<span class="atlas-imprint" title="Personal training imprint"><span>Imprint</span><b>${imprint()}</b></span>` : ""}<span class="atlas-actions">${onScanCoverage && !appState.sharedToken ? html`<button type="button" class="btn sm" data-atlas-coverage>Scan coverage</button>` : ""}${onTrain && data.trainable > 0 && !appState.sharedToken ? html`<button type="button" class="btn sm primary" data-atlas-train>Train</button>` : ""}</span></footer>`;
+      <footer class="atlas-foot"><span><b>${moveCount}</b> ${nounOf(moveCount, "move")}</span><span><b>${data.forks}</b> ${nounOf(data.forks, "fork")}</span><span><b>${data.deepest}</b> depth</span>${personal ? html`<span class="atlas-imprint" title="Personal training imprint"><span>Imprint</span><b>${imprint()}</b></span>` : ""}<span class="atlas-actions">${onScanCoverage && !appState.sharedToken ? html`<button type="button" class="btn sm" data-atlas-coverage>Scan coverage</button>` : ""}${onTrain && data.trainable > 0 && !appState.sharedToken ? html`<button type="button" class="btn sm primary" data-atlas-train>Train</button>` : ""}</span></footer>`;
       content.querySelector("[data-atlas-coverage]")?.addEventListener("click", () => {
         close();
         onScanCoverage({ scope: scopeMode === "branch" ? "branch" : "repertoire" });

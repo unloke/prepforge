@@ -69,6 +69,7 @@
    cards' labels start on one edge and their controls on the next, instead of
    238 / 244 and 452 / 476 / 690. */
 @media (min-width: 761px) {
+  .settings-content { padding-bottom: 40px; }
   .settings-content > .set { padding: 12px 16px; }
 }
 @media (min-width: 1200px) {
@@ -80,9 +81,9 @@
 }
 /* A section with a title is a row: the title in a label column, its rows in
    the panel beside it (app-screens 8.2). The title and the panel share the top
-   edge. A card with no title of its own (the view's h1 names it) stays full
-   width, and a phone stacks both. */
-@media (min-width: 761px) {
+   edge. Below 1024px (e.g. 768px tablets), stack the title above its rows so
+   Engine's setup and download controls never collide or overflow the viewport. */
+@media (min-width: 1024px) {
   .settings-content > .set:has(> h2) {
     display: grid;
     grid-template-columns: 200px minmax(0, 1fr);
@@ -120,8 +121,7 @@
   .set-row > span:first-child,
   .set .pf-row-text {
     max-width: 200px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 0;
   }
 }
 /* Mobile/narrow view keeps flex row layout. */
@@ -227,19 +227,24 @@
 .conn-name {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .conn-name .conn-user {
   order: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
   color: var(--text);
 }
 .conn-name .status-pill {
   order: 2;
+  flex: none;
   padding: 0;
   border: 0;
   background: transparent;
@@ -249,6 +254,7 @@
 }
 .conn-name .conn-primary {
   order: 3;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -282,14 +288,20 @@
   min-width: 132px;
   padding: 4px;
   border-radius: var(--radius-card);
-  background: var(--panel);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16); /* taste-skill-ignore: a floating menu is a real overlay */
+  background: var(--float);
+  box-shadow: var(--shadow-2); /* taste-skill-ignore: a floating menu is a real overlay */
   /* The menu opens where the eye already is: it settles under the button
      instead of appearing flat. @starting-style keeps the closed state hidden,
      so a browser without it shows the menu as it is. */
-  translate: 0 0;
-  transition: opacity var(--dur-fast) var(--ease-out), translate var(--dur-fast) var(--ease-out);
+  opacity: 0;
+  translate: 0 -4px;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    translate var(--dur-fast) var(--ease-out),
+    display var(--dur-fast) allow-discrete,
+    overlay var(--dur-fast) allow-discrete;
 }
+.conn-menu:popover-open { opacity: 1; translate: 0 0; }
 .conn-menu:not(:popover-open) { display: none; }
 @starting-style {
   .conn-menu:popover-open {
@@ -321,7 +333,7 @@
 @media (max-width: 1020px) {
   .settings-nav-link { flex: none; white-space: nowrap; }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   .slider input { width: 130px; }
   /* The nav links are anchors, not .btn: they keep their own thumb height. */
   .settings-nav-link { min-height: 36px; }
@@ -414,7 +426,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--muted);
+  color: var(--danger);
   font-size: var(--fs-s);
   cursor: pointer;
   list-style: none;
@@ -502,16 +514,46 @@
 @media (prefers-reduced-motion: reduce) {
   #set-engine .engine-manual-chev { transition: none; }
 }
-/* Detect keeps its place while the line changes between the phase and the result. */
-@media (min-width: 761px) {
-  #set-engine .engine-summary-text { min-width: 224px; }
+/* Detect keeps its place while the line changes between the phase and the result.
+   On desktop (>= 1200px), Stockfish, Maia 3, and Playing strength share one
+   compact 340px value column so Detect, Download, and slider readouts line up
+   on one clean vertical edge without pushing toggle switches far from labels. */
+@media (min-width: 1024px) and (max-width: 1199px) {
+  #set-engine .engine-summary-text { min-width: 180px; }
+}
+@media (min-width: 1200px) {
+  #set-engine .engine-summary-value,
+  :is(#set-engine, #set-maia) .dl-state,
+  #set-strength .slider {
+    width: 100%;
+    max-width: 340px;
+  }
+  #set-engine .engine-summary-value,
+  :is(#set-engine, #set-maia) .dl-state {
+    justify-content: space-between;
+  }
+  #set-engine .engine-summary-text { flex: 1 1 auto; min-width: 0; }
+  #set-engine #settings-detect,
+  :is(#set-engine, #set-maia) .dl-state .btn {
+    margin-left: auto;
+    min-width: 88px;
+    justify-content: center;
+  }
+  #set-strength .slider input[type="range"] {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 110px;
+  }
+}
+@media (min-width: 761px) and (max-width: 1023px) {
+  #set-engine .engine-summary > .engine-summary-value { justify-content: space-between; }
 }
 /* The bar sits under the value column, where the phase it measures is written. */
 @media (min-width: 1200px) {
   #set-engine .profile-progress { margin-left: 224px; }
 }
 /* A phone has no label column: the setup line takes the row and Detect trails it. */
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   #set-engine .engine-summary-label { display: none; }
   #set-engine .engine-summary > .engine-summary-value { flex: 1 1 auto; justify-content: space-between; }
   #set-engine .engine-summary-text b { font-size: 15px; }
@@ -546,6 +588,9 @@
 .dl-row { display: grid; gap: 6px; padding: 8px 0; }
 .dl-row:empty { display: none; }
 .dl-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; }
+@media (max-width: 1199px) {
+  .dl-head:not(:has(.status-pill:not(:empty))) { grid-template-columns: minmax(0, 1fr) auto; }
+}
 /* The state and its action are one group. Desktop puts the name in the label
    column and the group in the value column, the same grid as the rows above it;
    narrower widths lay the group's parts out directly in the row's grid. */
@@ -554,9 +599,9 @@
   .dl-head { grid-template-columns: 200px minmax(0, 1fr); column-gap: 24px; }
   .dl-state { display: flex; align-items: center; gap: 10px; min-width: 0; }
 }
-.dl-text { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.dl-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
 .dl-text b { font-weight: 500; }
-.dl-size { color: var(--muted); font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
+.dl-size { color: var(--muted); font-size: var(--fs-s); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dl-head .status-pill { font-variant-numeric: tabular-nums; }
 .dl-bar { display: block; height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
 .dl-bar i { display: block; height: 100%; background: var(--accent); transition: width var(--dur) var(--ease-out); }
@@ -566,19 +611,26 @@
 @media (prefers-reduced-motion: reduce) {
   .dl-bar.is-busy i { animation: none; width: 100% !important; opacity: 0.5; }
 }
-/* Narrow: the state goes under the name, so the action keeps the row's right
-   edge like every other Settings row instead of taking a line of its own. */
-@media (max-width: 760px) {
+@media (max-width: 1023px) {
+  #set-maia .dl-text b { display: none; }
+}
+/* Narrow: keep label + size + Download on one line; a live status pill
+   (Downloading / Ready / Error) drops cleanly underneath. */
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   .dl-head { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
+  .dl-text { flex-wrap: nowrap; white-space: nowrap; }
+  .dl-text b { overflow: hidden; text-overflow: ellipsis; }
   .dl-head .status-pill { grid-row: 2; justify-self: start; }
   .dl-head .btn { grid-column: 2; grid-row: 1 / span 2; }
+  .dl-head:not(:has(.status-pill:not(:empty))) { row-gap: 0; }
+  .dl-head:not(:has(.status-pill:not(:empty))) .btn { grid-row: 1; }
 }
 
 /* ---- Appearance area — accent presets and board colors ------------------ */
 .rule.full-width {
   border: 0;
   height: 1px;
-  background: var(--rule);
+  background: var(--line);
   margin: 16px -14px;
 }
 /* Accent presets: a name with its colour dot. The chosen one takes a 2px line
@@ -607,8 +659,11 @@
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
-  transition: color var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
+.accent-swatch:active,
+.board-color-swatch:active,
+.surface-swatch:active { transform: scale(0.97); }
 .accent-swatch:hover,
 .board-color-swatch:hover,
 .surface-swatch:hover { color: var(--text); }
@@ -779,6 +834,18 @@
     background: var(--accent);
   }
 }
+@media (min-width: 761px) and (max-width: 1199px) {
+  #set-account #settings-account-data {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-top: 10px;
+  }
+  #set-account #settings-account-data > .acct-block-head { grid-column: 1; grid-row: 1; padding: 0; }
+  #set-account #settings-account-data > .acct-row { grid-column: 2; grid-row: 1; padding: 4px 0; }
+  #set-account #settings-account-data > .acct-row > .acct-row-text { display: none; }
+  #set-account #settings-account-data > .acct-danger-zone { grid-column: 1 / -1; }
+}
 /* Account Desktop: align Password, Chess accounts, and Your data on one shared
    200px left-label axis, with Delete account separated in its own bottom zone. */
 @media (min-width: 1200px) {
@@ -838,7 +905,7 @@
      open section is scrolled into view whenever it changes (settings.js). */
   #view-settings .settings-nav {
     position: sticky;
-    top: 0;
+    top: env(safe-area-inset-top);
     /* Above the cards' positioned controls (segmented buttons carry a hit
        area), which otherwise paint over the strip as they scroll under it. */
     z-index: 1;
@@ -938,8 +1005,8 @@
   #view-settings .set-row-value { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; text-align: right; }
   /* A slider's thumb gets a thumb-sized hit row; the 4px track stays drawn. */
   #view-settings input[type="range"] { height: 36px; min-height: 36px; }
-  /* The linked username is a target on a phone. */
-  #view-settings .conn-user { min-width: 36px; min-height: 36px; }
+  /* The linked username stays on one single line beside its Primary dot and menu. */
+  #view-settings .conn-user { min-width: 0; min-height: 36px; }
   /* Settings row buttons are the shared .btn at the shared phone height; only
      the padding grows for a thumb. */
   #view-settings .set :is(.btn, .btn.sm) { padding: 0 14px; font-size: 14px; }
@@ -959,7 +1026,7 @@
     top: auto !important;
     left: 8px !important;
     right: 8px;
-    bottom: calc(8px + env(safe-area-inset-bottom));
+    bottom: calc(var(--viewport-bottom) + 8px + env(safe-area-inset-bottom));
     gap: 0;
     min-width: 0;
     padding: 6px 0;
@@ -968,19 +1035,19 @@
     box-shadow: none;
     animation: phone-sheet-up var(--dur-fast) var(--ease-out);
   }
+  #view-settings .conn-menu::backdrop { background: rgba(0, 0, 0, 0.45); }
   #view-settings .conn-menu-item { min-height: 44px; padding: 0 18px; border-radius: 0; font-size: 15px; }
   #view-settings .conn-menu-item + .conn-menu-item { border-top: 1px solid var(--line); /* taste-skill-ignore: a divider inside a menu */ }
   #view-settings .acct-block { margin-top: 0; }
   #view-settings .acct-block-head { color: var(--muted); font-size: 13px; font-weight: 500; }
   #view-settings .acct-block > .btn { margin: 4px 0; }
-  #view-settings #settings-account-data { padding-top: 0; }
   #view-settings .acct-danger-zone { margin: 0; }
   /* Sliders: the label on its own line, the control under it full width. */
   #view-settings .set-row:has(.slider) { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 0; }
   #view-settings .slider { gap: 12px; }
   #view-settings .slider input[type="range"] { flex: 1 1 auto; width: auto; min-width: 0; }
-  #view-settings #piece-style-picker { flex-wrap: nowrap; gap: 8px; padding: 0; border: 0; background: none; }
-  #view-settings #piece-style-picker .piece-style-option { flex: 1 1 0; flex-direction: column; justify-content: center; min-height: 36px; height: auto; padding: 6px 8px 6px 6px; border-radius: var(--radius); background: var(--surface-3); }
+  #view-settings #piece-style-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0; border: 0; background: none; }
+  #view-settings #piece-style-picker .piece-style-option { flex-direction: column; justify-content: center; gap: 5px; min-width: 0; min-height: 60px; height: auto; padding: 8px 6px; border-radius: var(--radius); background: var(--surface-3); font-size: 13px; }
 
   /* ---- Settings, round 2: grouped lists with trailing text actions --------
      Every row is a label on the left and one quiet action or value on the
@@ -1036,6 +1103,17 @@
     font-weight: 500;
   }
   #view-settings :is(#settings-account-body, #settings-account-data) > .acct-row { min-height: 36px; box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */ }
+  #view-settings #settings-account-data {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-top: 0;
+  }
+  #view-settings #settings-account-data > .acct-block-head { grid-column: 1; grid-row: 1; min-height: 44px; padding: 0; color: var(--text); font-size: 15px; font-weight: 400; }
+  #view-settings #settings-account-data > .acct-block-head b { font-weight: 400; }
+  #view-settings #settings-account-data > .acct-row { grid-column: 2; grid-row: 1; min-height: 44px; padding: 0; box-shadow: none; }
+  #view-settings #settings-account-data > .acct-row > .acct-row-text { display: none; }
+  #view-settings #settings-account-data > .acct-danger-zone { grid-column: 1 / -1; }
   #view-settings .acct-row-text { min-width: 0; }
   #view-settings #set-account .acct-block {
     margin: 0 -16px;
@@ -1071,7 +1149,8 @@
     gap: 8px;
     padding: 10px 0;
   }
-  #set-appearance .seg { flex-wrap: wrap; }
+  #set-appearance .seg:not(#piece-style-picker) { display: flex; flex-wrap: wrap; width: 100%; }
+  #set-appearance .seg:not(#piece-style-picker) .seg-btn { flex: 1 1 0; min-width: 0; padding: 0 8px; }
   #view-settings #settings-board-colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); gap: 6px; }
   #view-settings .board-color-swatch { flex-direction: column; justify-content: center; gap: 4px; min-height: 60px; padding: 6px 2px; border-radius: var(--radius); background: var(--surface-3); color: var(--text); font-size: 12px; }
   #view-settings .board-color-swatch[aria-pressed="true"] { background: var(--accent-soft); font-weight: 500; }

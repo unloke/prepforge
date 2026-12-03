@@ -250,30 +250,24 @@ export function showPromotionPicker({ from, to, moves, anchorBoard, color, onOpe
           )}
       </div>
     `;
+    const opener = document.activeElement;
     let choice = null;
     boardEl?.parentElement?.append(overlay);
     const close = openPopover(overlay, {
-      onClose: () => {
-        overlay.remove();
-        resolve(choice);
-      },
+      onClose: () => { overlay.remove(); if (!choice && opener?.isConnected) opener.focus?.({ preventScroll: true }); resolve(choice); },
     });
     onOpen?.(close);
-    overlay.addEventListener("click", (event) => {
-      if (event.target === overlay) close();
-    });
+    overlay.addEventListener("click", (event) => { if (event.target === overlay) close(); });
     const box = boardEl?.getBoundingClientRect();
-    if (box?.width) {
-      Object.assign(overlay.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
-    }
+    if (box?.width) Object.assign(overlay.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
     const buttons = [...overlay.querySelectorAll(".promotion-option")];
-    buttons.forEach((btn) => {
-      btn.addEventListener("click", (event) => {
-        event.preventDefault();
-        choice = btn.dataset.uci;
-        close();
-      });
+    overlay.addEventListener("keydown", (event) => {
+      const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+      if (!step || !buttons.length) return;
+      event.preventDefault();
+      buttons[(buttons.indexOf(document.activeElement) + step + buttons.length) % buttons.length]?.focus({ preventScroll: true });
     });
+    buttons.forEach((btn) => btn.addEventListener("click", (event) => { event.preventDefault(); choice = btn.dataset.uci; close(); }));
     buttons[0]?.focus({ preventScroll: true });
   });
 }

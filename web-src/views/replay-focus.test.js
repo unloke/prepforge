@@ -335,7 +335,7 @@ describe("replay focus internals", () => {
     expect(String(html)).not.toContain("1/2-1/2");
     // Both games come from "self": the account sits in the header, not per row.
     expect(String(html).match(/class="acct"/g)).toHaveLength(1);
-    expect(String(html)).toMatch(/2 games · <i class="acct"[^>]*>self<\/i>/);
+    expect(String(html)).toMatch(/2 games · (<\/span>)?<i class="acct"[^>]*>self<\/i>/);
     // The finish date is shown on the row.
     expect(String(html)).toContain('<time class="lr-date" datetime="2026-09-28T12:00:00Z">');
   });

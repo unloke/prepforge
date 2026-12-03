@@ -29,6 +29,8 @@
 }
 .train-scope-chip:empty { display: none; }
 .train-count { margin-left: auto; color: var(--muted); font-size: var(--fs); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.blitz-secs:not([hidden]) { margin-left: auto; }
+.blitz-secs:not([hidden]) + .train-count { margin-left: 0; }
 .train-count:empty { display: none; }
 .train-line-step { color: var(--text); font-size: var(--fs); font-weight: 500; font-variant-numeric: tabular-nums; }
 .train-history-btn { margin-left: auto; }
@@ -58,7 +60,6 @@
 .train-row[data-row="smart"] { align-items: start; }
 
 .train-row[data-row="smart"] .train-row-title { flex: 1 0 100%; }
-.train-row[data-row="smart"] .train-row-meta::before { content: "·"; margin-right: 8px; color: var(--label); }
 
 /* A row is the app's card primitive, one tone step inside the panel: the
    panel is already --panel, so a --panel fill here could only be told apart by
@@ -155,7 +156,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--panel);
-  box-shadow: var(--shadow-pop, 0 12px 32px rgb(0 0 0 / 0.16));
+  box-shadow: var(--shadow-2);
 }
 .train-picker:popover-open { display: flex; }
 .train-picker-head { padding: 6px 8px 4px; color: var(--label); font-size: var(--fs); font-weight: 500; }
@@ -316,11 +317,14 @@
   #view-train .train-due-next li + li { box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */ }
   #view-train .train-due-line { align-items: center; min-height: 46px; font-size: 15px; }
   #view-train .train-row[data-row="all_lines"] { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "text opts go"; padding: 6px 8px 6px 14px; }
-  #view-train [data-row="all_lines"] .train-row-opts { justify-content: flex-start; }
+  #view-train [data-row="all_lines"] .train-row-opts { justify-content: flex-start; min-width: 0; flex-wrap: nowrap; }
   #view-train [data-row="all_lines"] .train-row-go { min-width: 0; height: 32px; padding: 0 14px; }
   /* >= 44px touch targets via transparent pseudo-elements without altering layout. */
   #view-train :is(#train-due-scope, #train-rehearse-scope) { position: relative; }
   #view-train :is(#train-due-scope, #train-rehearse-scope)::before { content: ""; position: absolute; inset: -8px -4px; }
+  @media (max-width: 380px) {
+    #view-train [data-row="all_lines"] .train-row-meta { display: none; }
+  }
 }
 
 /* Desktop Practice: native SVG opponent tabs (zero subtitles) and primary Play CTA. */

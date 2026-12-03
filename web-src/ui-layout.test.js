@@ -362,7 +362,7 @@ describe("workspace chrome layout", () => {
     // Any drawer or panel band changing height refits the dock before the frame
     // paints (a ResizeObserver), so no paint path has to remember to ask; unfolding
     // refits too.
-    expect(session).toMatch(/new ResizeObserver\(\(\) => \{\s*fitBuildDock\(\);[\s\S]*if \(height < treeHeight\) requestAnimationFrame\(/);
+    expect(session).toMatch(/new ResizeObserver\(\(\) => \{\s*if \(dockRaf\) return;\s*dockRaf = requestAnimationFrame\(\(\) => \{[\s\S]*fitBuildDock\(\);/);
     // One observer reads the tree's shrink too (a second one looped); the scroll waits a frame.
     expect(session.match(/new ResizeObserver/g)).toHaveLength(1);
     expect(session).toMatch(/if \(!folded\) fitBuildDock\(\);/);

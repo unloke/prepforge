@@ -682,58 +682,45 @@ export function createAnalyzeView({
   let evalChartFocusIdx = -1;
   // A mouse hovering the graph shows the hovered ply on the board (a peek); a
   // finger scrubbing it moves the board itself, so it needs no peek.
-  let peekOnHover = false;
-  let tooltipMarkup = "";
+  let peekOnHover = false, tooltipMarkup = "", lastHoverIdx = -1, hoverRaf = 0, pendingHoverX = null;
 
-  // `cursorX` is the pointer's client x; the readout opens on the far side of
-  // it. A finger scrubbing has no pointer to avoid, so it uses the point.
   function showEvalChartTooltip(idx, cursorX = null) {
     const tooltip = document.getElementById("eval-chart-tooltip");
     const chart = document.getElementById("eval-chart");
     const points = analysisState.evalChartPoints || [];
     if (!tooltip || !chart) return;
-    if (idx < 0 || idx >= points.length) {
-      hideEvalChartTooltip();
-      return;
-    }
-    const point = points[idx];
-    const x = evalChartXOf(idx, points.length);
-    const rect = chart.getBoundingClientRect();
-    const move = (analysisState.analysis?.moves || []).find((m) => Number(m.ply) === Number(point.ply)) || null;
+    if (idx < 0 || idx >= points.length) { hideEvalChartTooltip(); return; }
+    const point = points[idx], x = evalChartXOf(idx, points.length), rect = chart.getBoundingClientRect();
+    const idxChanged = idx !== lastHoverIdx || tooltip.hidden;
     const markup = String(evalChartTooltipHtml(point, { isCurrent: point.ply === analysisState.analysisPly }));
-    // Same markup as the last move: keep the measured width instead of writing
-    // content and then reading its box back on every pointermove.
-    if (tooltip.hidden || tooltipMarkup !== markup) {
-      tooltipMarkup = markup;
-      tooltip.innerHTML = markup;
-    }
-    // Shown before measuring: a hidden box is 0 wide.
+    if (tooltip.hidden || tooltipMarkup !== markup) { tooltipMarkup = markup; tooltip.innerHTML = markup; }
     tooltip.hidden = false;
-    const plotW = rect.width || EVAL_CHART_W;
-    const plotH = rect.height || EVAL_CHART_H;
+    const plotW = rect.width || EVAL_CHART_W, plotH = rect.height || EVAL_CHART_H;
     const cursorPx = Number.isFinite(cursorX) ? cursorX - rect.left : (x / EVAL_CHART_W) * plotW;
     const pointY = (evalChartYOf(pointWinPct(point)) / EVAL_CHART_H) * plotH;
     const spot = placeEvalReadout(plotW, plotH, cursorPx, tooltip.offsetWidth || 0, tooltip.offsetHeight || 0, pointY);
-    // The readout is clipped to the chosen side's room rather than slid across
-    // the pointer (see placeEvalReadout).
     tooltip.style.maxWidth = `${spot.maxWidth}px`;
     tooltip.style.left = `${spot.left}px`;
     tooltip.style.top = `${spot.top}px`;
-    if (peekOnHover) peek(move?.fen_after ? { fen: move.fen_after, lastMove: move.uci, classification: move.classification } : null);
-    const hover = document.getElementById("eval-chart-hover");
-    if (hover) {
-      hover.setAttribute("x1", String(x));
-      hover.setAttribute("x2", String(x));
-      hover.setAttribute("visibility", "visible");
+    if (idxChanged) {
+      lastHoverIdx = idx;
+      if (peekOnHover) {
+        const move = (analysisState.analysis?.moves || []).find((m) => Number(m.ply) === Number(point.ply)) || null;
+        peek(move?.fen_after ? { fen: move.fen_after, lastMove: move.uci, classification: move.classification } : null);
+      }
+      const hover = document.getElementById("eval-chart-hover");
+      if (hover) { hover.setAttribute("x1", String(x)); hover.setAttribute("x2", String(x)); hover.setAttribute("visibility", "visible"); }
     }
   }
 
   function hideEvalChartTooltip() {
+    if (hoverRaf) { cancelAnimationFrame(hoverRaf); hoverRaf = 0; }
+    pendingHoverX = null;
+    lastHoverIdx = -1;
     const tooltip = document.getElementById("eval-chart-tooltip");
     if (tooltip && !tooltip.hidden) peek(null);
     if (tooltip) tooltip.hidden = true;
-    const hover = document.getElementById("eval-chart-hover");
-    if (hover) hover.setAttribute("visibility", "hidden");
+    document.getElementById("eval-chart-hover")?.setAttribute("visibility", "hidden");
   }
 
   function selectEvalChartIdx(idx) {
@@ -777,17 +764,21 @@ export function createAnalyzeView({
     chart.addEventListener("pointerdown", (event) => {
       if (event.pointerType === "touch") scrub(event);
     });
-    chart.addEventListener("pointermove", (event) => {
-      if (event.pointerType === "touch") {
-        scrub(event);
-        return;
-      }
-      const points = analysisState.evalChartPoints || [];
-      if (!points.length) return;
-      evalChartFocusIdx = evalChartNearestIndex(points, evalChartRatioAt(chart, event.clientX));
+    const applyHover = (clientX) => {
+      const pts = analysisState.evalChartPoints || [];
+      if (!pts.length) return;
+      evalChartFocusIdx = evalChartNearestIndex(pts, evalChartRatioAt(chart, clientX));
       peekOnHover = true;
-      showEvalChartTooltip(evalChartFocusIdx, event.clientX);
+      showEvalChartTooltip(evalChartFocusIdx, clientX);
       peekOnHover = false;
+    };
+    chart.addEventListener("pointermove", (event) => {
+      if (event.pointerType === "touch") { scrub(event); return; }
+      if (!(analysisState.evalChartPoints || []).length) return;
+      if (typeof requestAnimationFrame !== "function") { applyHover(event.clientX); return; }
+      pendingHoverX = event.clientX;
+      if (hoverRaf) return;
+      hoverRaf = requestAnimationFrame(() => { hoverRaf = 0; if (pendingHoverX != null) applyHover(pendingHoverX); });
     });
     chart.addEventListener("pointerup", endScrub);
     chart.addEventListener("pointercancel", endScrub);
@@ -926,6 +917,10 @@ export function createAnalyzeView({
 
   return {
     renderAnalysis,
+    syncOrientation: () => {
+      plates.paintPlates();
+      paintEvalHead();
+    },
     liveEvalChart,
     paintEvalHead,
     renderReport,

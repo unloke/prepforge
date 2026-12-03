@@ -9,12 +9,12 @@ import { classGroup } from "../move-grades.js";
 import { eventBrushCode, toggleArrowList, toggleCircleSet } from "../board-arrows.js";
 
 let pref, renderAnnotations, files, isPromotionMove, resolveBoardMove, legalMoveFor,
-  pieceSvg, parseFenBoard, playSound, moveCue, pieceLabel, legalTargetsFrom;
+  pieceSvg, parseFenBoard, playSound, pieceLabel, legalTargetsFrom;
 
 export function createBoardController(deps) {
   ({
     pref, renderAnnotations, files, isPromotionMove, resolveBoardMove, legalMoveFor,
-    pieceSvg, parseFenBoard, playSound, moveCue, pieceLabel, legalTargetsFrom,
+    pieceSvg, parseFenBoard, playSound, pieceLabel, legalTargetsFrom,
   } = deps);
   return BoardController;
 }
@@ -26,34 +26,22 @@ class BoardController {
     this.onMove = config.onMove;
     this.onAnnotate = config.onAnnotate || null;
     this.onCancel = config.onCancel || null;
-    this.premove = null;
-    this.fen = null;
+    this.onOrientationChange = config.onOrientationChange || null;
+    this.premove = this.fen = this.selected = this.lastMove = this.dragFrom = this.ghost = null;
     this.legalMoves = [];
-    this.selected = null;
-    this.lastMove = null;
-    this.dragFrom = null;
-    this.ghost = null;          // the piece following the pointer during a drag
-    this._peekReal = null;      // the real position while a peek shows another (peek)
-    this._peekClass = null;
-    this._draggedMove = null;   // the move a drag released, so it lands without a slide
-    this.engineArrow = null;
+    this._dragRect = this._dragOverSquare = this._dragPendingEvent = this._peekReal = this._peekClass = this._draggedMove = null;
+    this._dragRaf = 0;
+    this.engineArrow = this.betterArrow = this.branchPick = this.moveBadge = this.annotationDraft = null;
     this.engineArrows = [];
-    this.betterArrow = null;
     this.branchArrows = [];
-    this.branchPick = null;
-    this.moveBadge = null;
     this._hadPosition = false;
-    this.annotationDraft = null;
     this._isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
     this.highlights = new Set();
     this.arrows = [];
     this.squares = new Map();
-    this._badgeEl = null;       // tracks the one square holding a .square-badge
-    this._badgeKey = "";        // what that badge shows, so an unchanged one is left alone
-    this._lastMoveSqs = null;   // tracks the [from, to] squares of the current last-move
+    this._badgeEl = this._lastMoveSqs = this._rovingSquare = this._typedFile = null;
+    this._badgeKey = "";
     this.orientation = "white";
-    this._rovingSquare = null; // tabbable-square cursor for the roving tabindex
-    this._typedFile = null; // file letter typed toward a keyboard square jump ("e" of "e4")
     this._typedAt = 0;
     this._buildGrid();
     this._bindBoardEvents();
@@ -63,22 +51,20 @@ class BoardController {
     const next = orientation === "black" ? "black" : "white";
     if (this.orientation === next) return;
     this.orientation = next;
-    // Rebuilding the grid drops DOM focus (innerHTML wipe); restore it to the
-    // same square so a keyboard user isn't dumped out of the board on a flip.
     const focusedSquare = document.activeElement?.dataset?.square;
     this._buildGrid();
-    if (focusedSquare && this.squares.has(focusedSquare)) {
+    if (focusedSquare && this.squares.has(focusedSquare) && document.activeElement !== this.squares.get(focusedSquare)) {
       this.squares.get(focusedSquare).focus();
     }
-    if (this.fen) this._renderPieces();
     this._updateClasses();
     this._renderArrows();
+    this.onOrientationChange?.(this.orientation);
     if (pref("flipAnim")) {
       this.board.classList.remove("is-flipping");
-      // reflow so the class re-add restarts the animation
-      void this.board.offsetWidth;
-      this.board.classList.add("is-flipping");
-      window.setTimeout(() => this.board.classList.remove("is-flipping"), 420);
+      requestAnimationFrame(() => {
+        this.board.classList.add("is-flipping");
+        window.setTimeout(() => this.board.classList.remove("is-flipping"), 420);
+      });
     }
   }
 
@@ -164,36 +150,34 @@ class BoardController {
   }
 
   _buildGrid() {
-    this.board.innerHTML = "";
-    this.squares.clear();
-    const ranks = this.orientation === "white"
-      ? [8, 7, 6, 5, 4, 3, 2, 1]
-      : [1, 2, 3, 4, 5, 6, 7, 8];
-    const fileIndices = this.orientation === "white"
-      ? [0, 1, 2, 3, 4, 5, 6, 7]
-      : [7, 6, 5, 4, 3, 2, 1, 0];
-    const bottomRank = ranks[ranks.length - 1];
-    const leftFile = fileIndices[0];
+    const ranks = this.orientation === "white" ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
+    const fileIndices = this.orientation === "white" ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
+    const bottomRank = ranks[7], leftFile = fileIndices[0];
+    const reuse = this.squares.size === 64;
+    if (!reuse) { this.board.innerHTML = ""; this.squares.clear(); }
+    const target = typeof document.createDocumentFragment === "function" ? document.createDocumentFragment() : this.board;
     for (const rank of ranks) {
       for (const fileIndex of fileIndices) {
         const squareName = `${files[fileIndex]}${rank}`;
-        const square = document.createElement("button");
-        square.type = "button";
-        square.className = `square ${(rank + fileIndex) % 2 === 1 ? "dark" : "light"}`;
-        square.dataset.square = squareName;
-        square.setAttribute("aria-label", squareName);
-        square.setAttribute("aria-pressed", "false");
-        square.tabIndex = -1; // roving: exactly one square is tabbable; see _applyRovingTabindex
-        if (rank === bottomRank) {
-          square.insertAdjacentHTML("beforeend", html`<span class="coord coord-file" data-coord="${files[fileIndex]}"></span>`);
+        let square = reuse ? this.squares.get(squareName) : null;
+        if (!square) {
+          square = document.createElement("button");
+          square.type = "button";
+          square.className = `square ${(rank + fileIndex) % 2 === 1 ? "dark" : "light"}`;
+          square.dataset.square = squareName;
+          square.setAttribute("aria-label", squareName);
+          square.setAttribute("aria-pressed", "false");
+          square.tabIndex = -1;
+          this.squares.set(squareName, square);
+        } else {
+          square.querySelectorAll?.(".coord").forEach((c) => c.remove());
         }
-        if (fileIndex === leftFile) {
-          square.insertAdjacentHTML("beforeend", html`<span class="coord coord-rank" data-coord="${rank}"></span>`);
-        }
-        this.board.appendChild(square);
-        this.squares.set(squareName, square);
+        if (rank === bottomRank) square.insertAdjacentHTML("beforeend", html`<span class="coord coord-file" data-coord="${files[fileIndex]}"></span>`);
+        if (fileIndex === leftFile) square.insertAdjacentHTML("beforeend", html`<span class="coord coord-rank" data-coord="${rank}"></span>`);
+        target.appendChild(square);
       }
     }
+    if (target !== this.board) this.board.appendChild(target);
     this.applyCoordinates();
     this._applyRovingTabindex();
   }
@@ -376,19 +360,22 @@ class BoardController {
     const squareEl = this.squares.get(squareName);
     if (!squareEl || !squareEl.dataset.piece) return;
     this.dragFrom = squareName;
-    const size = this.board.getBoundingClientRect().width / 8;
+    const rect = this.board.getBoundingClientRect();
+    this._dragRect = rect.width > 0 && rect.height > 0 ? rect : null;
+    const size = rect.width / 8;
     const ghost = document.createElement("div");
     ghost.className = "drag-ghost";
-    ghost.style.width = `${size}px`;
-    ghost.style.height = `${size}px`;
+    ghost.style.width = ghost.style.height = `${size}px`;
     ghost.innerHTML = pieceSvg(squareEl.dataset.piece);
     document.body.appendChild(ghost);
     this.ghost = ghost;
     squareEl.classList.add("dragging");
     this._moveGhost(event);
+    const flushDrag = (e) => { if (!this.dragFrom) return; this._moveGhost(e); this._hoverTarget(e); };
     this._dragMove = (e) => {
-      this._moveGhost(e);
-      this._hoverTarget(e);
+      if (typeof requestAnimationFrame !== "function") { flushDrag(e); return; }
+      this._dragPendingEvent = e;
+      if (!this._dragRaf) this._dragRaf = requestAnimationFrame(() => { this._dragRaf = 0; const ev = this._dragPendingEvent; this._dragPendingEvent = null; if (ev) flushDrag(ev); });
     };
     this._dragUp = (e) => this._endDrag(e);
     this._dragCancel = () => this._cancelDrag();
@@ -400,11 +387,18 @@ class BoardController {
 
   _moveGhost(event) {
     if (!this.ghost) return;
-    this.ghost.style.left = `${event.clientX}px`;
-    this.ghost.style.top = `${event.clientY}px`;
+    const yOffset = event.pointerType === "touch" ? 40 : 0;
+    this.ghost.style.transform = `translate3d(${event.clientX}px, ${event.clientY - yOffset}px, 0) translate(-50%, -50%)`;
   }
 
   _squareAt(event) {
+    const rect = this._dragRect;
+    if (rect && rect.width > 0 && rect.height > 0) {
+      const col = Math.floor(((event.clientX - rect.left) / rect.width) * 8);
+      const row = Math.floor(((event.clientY - rect.top) / rect.height) * 8);
+      if (col < 0 || col > 7 || row < 0 || row > 7) return null;
+      return `${files[this.orientation === "white" ? col : 7 - col]}${this.orientation === "white" ? 8 - row : row + 1}`;
+    }
     const el = document.elementFromPoint(event.clientX, event.clientY);
     const square = el ? el.closest(".square") : null;
     return square && this.board.contains(square) ? square.dataset.square : null;
@@ -412,12 +406,11 @@ class BoardController {
 
   _hoverTarget(event) {
     const name = this._squareAt(event);
-    this.squares.forEach((square, squareName) => {
-      square.classList.toggle(
-        "drag-over",
-        Boolean(name) && squareName === name && squareName !== this.dragFrom
-      );
-    });
+    const next = name && name !== this.dragFrom ? name : null;
+    if (next === this._dragOverSquare) return;
+    if (this._dragOverSquare) this.squares.get(this._dragOverSquare)?.classList.remove("drag-over");
+    if (next) this.squares.get(next)?.classList.add("drag-over");
+    this._dragOverSquare = next;
   }
 
   _endDrag(event) {
@@ -458,21 +451,16 @@ class BoardController {
   }
 
   _cancelDrag() {
+    if (this._dragRaf) { cancelAnimationFrame(this._dragRaf); this._dragRaf = 0; }
+    this._dragPendingEvent = null;
     if (this._dragMove) window.removeEventListener("pointermove", this._dragMove);
     if (this._dragUp) window.removeEventListener("pointerup", this._dragUp);
-    if (this._dragCancel) {
-      window.removeEventListener("pointercancel", this._dragCancel);
-      window.removeEventListener("blur", this._dragCancel);
-    }
-    this._dragMove = null;
-    this._dragUp = null;
-    this._dragCancel = null;
-    this.dragFrom = null;
-    if (this.ghost) {
-      this.ghost.remove();
-      this.ghost = null;
-    }
-    this.squares.forEach((square) => square.classList.remove("dragging", "drag-over"));
+    if (this._dragCancel) { window.removeEventListener("pointercancel", this._dragCancel); window.removeEventListener("blur", this._dragCancel); }
+    this._dragMove = this._dragUp = this._dragCancel = null;
+    if (this.dragFrom) this.squares.get(this.dragFrom)?.classList.remove("dragging");
+    if (this._dragOverSquare) this.squares.get(this._dragOverSquare)?.classList.remove("drag-over");
+    this.dragFrom = this._dragRect = this._dragOverSquare = null;
+    if (this.ghost) { this.ghost.remove(); this.ghost = null; }
   }
 
   _beginAnnotation(squareName, event) {
@@ -628,15 +616,18 @@ class BoardController {
   // sound: a caller may render the same move twice (an optimistic landing, then
   // the confirmed position), and the second render of it stays quiet.
   _feedbackForMove(prevFen, fen, lastMove, cue) {
-    // Prove this exact forward move, including turn, castling and legal en
-    // passant. UCI alone is not an event identity: it can recur after a rewind
-    // or in a different position. Same-position confirmations never get here.
+    let mv = null, inCheck = false;
     try {
       const chess = new Chess(prevFen);
-      chess.move({ from: lastMove.slice(0, 2), to: lastMove.slice(2, 4), promotion: lastMove[4] });
-      if (positionKey(chess.fen()) !== positionKey(new Chess(fen).fen())) return;
+      mv = chess.move({ from: lastMove.slice(0, 2), to: lastMove.slice(2, 4), promotion: lastMove[4] });
+      if (!mv) return;
+      const movedKey = positionKey(chess.fen());
+      if (movedKey !== positionKey(fen) && movedKey !== positionKey(new Chess(fen).fen())) return;
+      inCheck = chess.isCheck();
     } catch { return; }
-    if (cue === undefined) cue = moveCue(prevFen, fen, lastMove);
+    if (cue === undefined) {
+      cue = inCheck ? "check" : mv.flags.includes("p") ? "promotion" : (mv.flags.includes("k") || mv.flags.includes("q")) ? "castle" : (mv.flags.includes("c") || mv.flags.includes("e")) ? "capture" : "move";
+    }
     if (cue) playSound(cue);
     if (pref("lastMovePulse")) this._pulseSquare(lastMove.slice(2, 4));
   }

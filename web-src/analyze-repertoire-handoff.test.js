@@ -134,6 +134,32 @@ describe("saveAnalysisLineToRepertoire", () => {
     const result = await saveAnalysisLineToRepertoire({ line: LINE, deps });
     expect(result).toBe(true);
     expect(calls.queued).toEqual(["c7c5", "g1f3"]);
+    expect(deps.showInputModal).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["appears after the picker opens", null],
+    ["changes after the first confirmation", "e7e6"],
+  ])("checks the loaded repertoire when the existing reply %s", async (_, oldReply) => {
+    const showInputModal = vi.fn()
+      .mockResolvedValueOnce({ repertoire: "r1" })
+      .mockResolvedValue(null);
+    if (oldReply) showInputModal.mockResolvedValueOnce({ confirmed: true });
+    const { deps, build, nodes, calls } = saveDeps({ showInputModal });
+    const reply = (uci) => ({ id: "n2", parent_id: "n1", depth: 2, uci, fen: "f", is_enabled: true });
+    if (oldReply) nodes.push(reply(oldReply));
+    deps.editRepertoire.mockImplementation(async () => {
+      build.nodes = [...nodes.slice(0, 2), reply("e7e5")];
+    });
+
+    expect(await saveAnalysisLineToRepertoire({ line: LINE, deps })).toBeNull();
+    expect(showInputModal).toHaveBeenCalledTimes(oldReply ? 3 : 2);
+    expect(showInputModal.mock.lastCall[0]).toMatchObject({
+      title: "Add as an alternative move?",
+      fields: [expect.objectContaining({ label: expect.stringContaining("e5") })],
+    });
+    expect(calls.queued).toEqual([]);
+    expect(deps.hardFlushBuild).not.toHaveBeenCalled();
   });
 
   it("creates a new repertoire when the picker says so", async () => {

@@ -115,7 +115,7 @@ async function runViewport(vp) {
     () => {
       const v = document.getElementById("settings-stockfish-version");
       const m = document.querySelector('[data-testid="settings-dl-status-maia"]');
-      return v && v.textContent !== "checking…" && m && m.textContent !== "Checking…";
+      return v && v.textContent !== "checking…" && m && m.dataset.state && m.dataset.state !== "checking";
     },
     null,
     { timeout: 10000 },
@@ -278,9 +278,9 @@ async function runViewport(vp) {
   const backAvailable = await page.locator("#settings-browser-engine-status").textContent();
   check(backAvailable === "available", `Refresh should see the engine available again, got "${backAvailable}"`);
 
-  // Maia3 card: a REAL download state (the manifest is served, so it settles past "Checking").
-  const maiaModel = (await page.locator('[data-testid="settings-dl-status-maia"]').textContent({ timeout: 5000 }).catch(() => ""))?.trim();
-  check(maiaModel.length > 0 && !/^checking/i.test(maiaModel), `Maia3 state should render, got "${maiaModel}"`);
+  // Maia3 card: a REAL download state (the manifest is served, so it settles past "checking").
+  const maiaState = await page.locator('[data-testid="settings-dl-status-maia"]').getAttribute("data-state", { timeout: 5000 }).catch(() => "");
+  check(Boolean(maiaState) && maiaState !== "checking", `Maia3 state should settle past checking, got "${maiaState}"`);
 
   // Switches: the Maia-analysis pf-switch toggles and keeps aria-checked in sync.
   const maiaSwitch = page.locator("#settings-maia-analysis");

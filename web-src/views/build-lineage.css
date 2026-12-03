@@ -90,10 +90,10 @@
   /* The scan's answer comes first; the Maia offer follows it. */
   #coverage-drawer:not([hidden]) { display: flex; flex-direction: column; }
   #coverage-drawer > [data-unlock-place] { order: 1; }
-  #view-build :is(#build-inspector, .build-tree-region) { animation: pane-in var(--dur) var(--ease-out); }
-  @keyframes pane-in { from { opacity: 0; transform: translateY(6px); } }
+  #view-build :is(#build-inspector, .build-tree-region) { animation: build-pane-in var(--dur) var(--ease-out); }
+  @keyframes build-pane-in { from { opacity: 0; transform: translateY(6px); } }
 }
-.rep-route-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; align-self: center; width: 64px; min-height: 32px; padding: 0 3px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.rep-route-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; align-self: center; width: 42px; min-height: 32px; padding: 0 2px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
 .route-glyph { display: block; width: 100%; height: auto; overflow: visible; }
 .route-glyph path { fill: none; stroke: var(--line); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
 .route-glyph .route-active { stroke: var(--accent); fill: none; }
@@ -157,7 +157,7 @@
 .atlas-modal .lineage-body { padding: 22px 24px; }
 .atlas-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
 .atlas-tools label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
-.atlas-tools select { max-width: 200px; min-height: 32px; color: var(--text); background: var(--float); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 6px; font: inherit; }
+.atlas-tools select { max-width: 200px; min-height: 32px; color: var(--text); background-color: var(--float); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 26px 4px 6px; font: inherit; }
 .atlas-identity { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .atlas-kicker { font-size: 12px; color: var(--muted); }
 .atlas-identity h3 { font: 400 30px/1.15 var(--serif); letter-spacing: -0.7px; margin: 0; overflow-wrap: anywhere; }
@@ -206,7 +206,7 @@
 @media (prefers-reduced-motion: reduce) {
   .atlas-modal .lineage-body *, .atlas-modal .atlas-map .route-glyph > path, .rep-route-mark { animation: none; transition: none; }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   .atlas-modal .lineage-body { padding: 18px 20px; }
   .atlas-modal .modal-header { padding: 8px 20px; }
   .atlas-identity h3 { font-size: 26px; }
@@ -223,24 +223,25 @@
   .atlas-map .route-glyph { height: 96px; }
   .atlas-foot { gap: 14px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   #view-build:is([data-pane="explorer"], [data-pane="coverage"]) #build-focus { display: none; }
   .lineage-modal { width: 100%; max-height: 90dvh; }
   .lineage-modal .modal-header { padding: 16px; }
   .atlas-modal .modal-header { padding: 8px 20px; }
   .lineage-body { padding: 16px; }
-  .rep-route-mark { width: 58px; min-height: 44px; }
+  .rep-route-mark { width: 38px; min-height: 44px; }
   .discussion-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .discussion-index { flex-direction: row; overflow-x: auto; }
   .discussion-link { flex: none; border-left: 0; border-bottom: 2px solid transparent; }
   .activity-entry { grid-template-columns: 24px minmax(0, 1fr); }
   .activity-revision { display: none; }
 }
-.modal-group-label { letter-spacing: 0.05em; text-transform: uppercase; }
+.atlas-modal .modal-group-label,
+.generate-modal .modal-group-label { letter-spacing: 0.05em; text-transform: uppercase; }
 .modal-field.is-num input { text-align: right; font-variant-numeric: tabular-nums; }
 #build-job-dock > .notice,
 #coverage-job-dock > .notice {
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
 }
 #build-job-dock > .notice .notice-text,

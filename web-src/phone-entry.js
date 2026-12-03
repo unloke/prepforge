@@ -95,6 +95,7 @@ export function wireMobileNav() {
   // The sheet belongs to the phone layout: a bar that is gone must not leave it
   // as a full-width bottom sheet over the desktop board.
   closeSheetOffPhone(() => closeSheet({ restoreFocus: false }));
+  window.addEventListener("hashchange", () => closeSheet({ restoreFocus: false }));
   sheet.querySelectorAll("[data-nav-mirror]").forEach((item) => {
     item.addEventListener("click", () => {
       const [view, section] = item.dataset.navMirror.split(":");

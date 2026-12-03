@@ -140,7 +140,6 @@ function mount({ onMove }) {
   });
   board = new BoardController({ boardId: "board", overlayId: "overlay", onMove });
   board.setPosition({ fen: START, legalMoves: MOVES });
-  return { board, document: document_, window: window_, els };
 }
 
 // The app's shape after a board move: land the move locally, then render it.
@@ -177,6 +176,7 @@ it.each([
   ["repeated UCI at another position", [[afterMoves("Nf3"), "g1f3"], [afterMoves("e4", "e5"), null, false], [afterMoves("e4", "e5", "Nf3"), "g1f3"]], ["move", "move"]],
   ["quiet confirmation", [[AFTER_E4, "e2e4", false], [AFTER_E4.replace("0 1", "0 2"), "e2e4"]], []],
   ["inferred rewind with last move", [[afterMoves("e4", "e5", "Nf3"), null, false], [afterMoves("e4", "e5"), "e7e5"]], []],
+  ["promotion without check", [["8/P7/7k/8/8/8/8/7K w - - 0 1"], ["Q7/8/7k/8/8/8/8/7K b - - 0 1", "a7a8q"]], ["promotion"]],
 ])("sound follows a forward transition: %s", (_name, steps, expected) => {
   mount({ onMove: () => {} });
   for (const [fen, lastMove = null, cue] of steps) board.setPosition({ fen, lastMove, cue });

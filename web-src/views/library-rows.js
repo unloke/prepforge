@@ -18,15 +18,16 @@ import { bindLongPress } from "../phone/sheet.js";
 // Repertoires others shared with the caller, beside the own ones, at the
 // caller's role; an editor opens one to edit it.
 function sharedRowHtml(item) {
+  const side = String(item.color) === "black" ? "Black" : "White";
   const from = item.owner_display_name ? ` · ${item.owner_display_name}` : "";
   return html`
     <div class="lib-row is-shared" role="listitem" tabindex="0" data-repertoire-id="${item.id}" data-shared="1" data-role="${item.role}">
       <span class="lib-opt">
         <span class="lib-cell-rep">
-          <span class="color-dot ${item.color}"></span>
+          <span class="color-dot ${item.color}" title="${side}" aria-label="${side}"></span>
           <span class="lib-name">
             <span class="lib-name-line"><b class="name">${item.name}</b><span class="lib-chip is-shared">shared</span></span>
-            <small class="rep-sub">${String(item.color) === "black" ? "Black" : "White"} · ${roleLabel(item.role)}${from}</small>
+            <small class="rep-sub">${roleLabel(item.role)}${from}</small>
           </span>
         </span>
         <span class="lib-cell-mastery"><span class="muted">—</span></span>
@@ -76,7 +77,7 @@ function ownRowHtml(item, { selected, repSubline }) {
     <div class="${cls}" role="listitem" tabindex="0" data-repertoire-id="${id}" data-active="${active ? "1" : "0"}"${selected ? html` aria-current="true"` : ""}>
       <span class="lib-opt">
         <span class="lib-cell-rep">
-          <span class="color-dot ${item.color}"></span>
+          <span class="color-dot ${item.color}" title="${String(item.color) === "black" ? "Black" : "White"}" aria-label="${String(item.color) === "black" ? "Black" : "White"}"></span>
           <span class="lib-name">
             <span class="lib-name-line"><b class="name">${item.name}</b>${chipsHtml}</span>
             <small class="rep-sub">${repSubline(item)}</small>

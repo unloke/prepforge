@@ -121,9 +121,10 @@ export function createAccountSection({
 
   async function rename() {
     const current = (appState.account && appState.account.displayName) || "";
+    const fallback = (appState.account?.email || "").split("@")[0] || "";
     const values = await formModal({
       title: "Display name",
-      fields: [{ name: "display_name", label: "Shown on shared repertoires and teams", value: current, maxLength: 120 }],
+      fields: [{ name: "display_name", label: "Shown on shared repertoires and teams", value: current, placeholder: fallback, maxLength: 120 }],
       okLabel: "Save",
     });
     if (!values) return;

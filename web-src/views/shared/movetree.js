@@ -36,7 +36,7 @@ export function createMoveTreeRenderer() {
     return [`${num} ${san}`, side === "black" ? "Black" : "White", decoration].filter(Boolean).join(", ");
   }
 
-  function pushMoveToken(chunks, node, opts, forceNumber, inVar) {
+  function pushMoveToken(chunks, node, opts, forceNumber, inVar, focusState) {
     const side = opts.sideOf ? opts.sideOf(node) : node.side;
     const moveNumber = opts.moveNumberOf ? opts.moveNumberOf(node) : node.moveNumber;
     const isWhite = side === "white";
@@ -56,8 +56,15 @@ export function createMoveTreeRenderer() {
       chunks.push(`<span class="mtree-num">${escapeHtml(moveNumber)}${isWhite ? "." : "…"}</span>`);
     }
     chunks.push(
-      `<button class="${escapeHtml(classes.join(" "))}" data-node-id="${escapeHtml(node.id)}" aria-label="${escapeHtml(label)}"`,
+      `<button class="${escapeHtml(classes.join(" "))}" data-node-id="${escapeHtml(node.id)}" aria-label="${escapeHtml(label)}" `,
     );
+    const tabIdx = chunks.length;
+    const tabbable = isCurrent && !deco.disabled;
+    chunks.push(`tabindex="${tabbable ? "0" : "-1"}"`);
+    if (focusState && !deco.disabled) {
+      if (focusState.firstIndex === -1) focusState.firstIndex = tabIdx;
+      if (tabbable) focusState.currentIndex = tabIdx;
+    }
     if (deco.title) chunks.push(` title="${escapeHtml(deco.title)}"`);
     if (deco.disabled) chunks.push(` disabled`);
     if (isCurrent) chunks.push(` aria-current="true"`);
@@ -76,15 +83,15 @@ export function createMoveTreeRenderer() {
   // siblings. A variation (pushMoveVariation) starts on the branch's own
   // first move: its next move continues just that branch, so it is never
   // interleaved with the parent line's other branches.
-  function pushMoveLine(chunks, startNode, opts, alts = [], inVar = false) {
+  function pushMoveLine(chunks, startNode, opts, alts = [], inVar = false, focusState = null) {
     let cur = startNode;
     let pending = alts;
     let forceNumber = true;
     while (cur) {
-      pushMoveToken(chunks, cur, opts, forceNumber, inVar);
+      pushMoveToken(chunks, cur, opts, forceNumber, inVar, focusState);
       forceNumber = false;
       for (const alt of pending) {
-        pushMoveVariation(chunks, alt, opts);
+        pushMoveVariation(chunks, alt, opts, focusState);
         forceNumber = true;
       }
       // The mainline is the continuation the repertoire marks as main
@@ -98,7 +105,7 @@ export function createMoveTreeRenderer() {
     }
   }
 
-  function pushMoveVariation(chunks, firstNode, opts) {
+  function pushMoveVariation(chunks, firstNode, opts, focusState = null) {
     const collapsed =
       opts.collapsible && opts.isCollapsed && opts.isCollapsed(firstNode);
     // The variation that leads to the shown move carries the accent rail. It is
@@ -122,7 +129,7 @@ export function createMoveTreeRenderer() {
       chunks.push(`</button>`);
     }
     if (!collapsed) {
-      pushMoveLine(chunks, firstNode, opts, [], true);
+      pushMoveLine(chunks, firstNode, opts, [], true, focusState);
     }
     chunks.push(`</div>`);
   }
@@ -152,8 +159,12 @@ export function createMoveTreeRenderer() {
       chunks.push(`<div class="empty-state">${escapeHtml(opts.emptyText || "No moves yet.")}</div></div>`);
     } else {
       const [main, ...alts] = kids;
+      const focusState = { firstIndex: -1, currentIndex: -1 };
       chunks.push(`<div class="mtree-line is-main">`);
-      pushMoveLine(chunks, main, opts, alts);
+      pushMoveLine(chunks, main, opts, alts, false, focusState);
+      if (focusState.currentIndex === -1 && focusState.firstIndex !== -1) {
+        chunks[focusState.firstIndex] = `tabindex="0"`;
+      }
       chunks.push(`</div></div>`);
     }
     // eslint-disable-next-line local/trusted-raw -- built from static markup and escapeHtml/SafeHtml values
@@ -241,7 +252,7 @@ export function createMoveTreeRenderer() {
         return;
       }
       onSelect(id);
-      button.blur();
+      if (event.detail !== 0) button.blur();
     });
 
     if (!onContext) return;
@@ -314,27 +325,35 @@ export function createMoveTreeRenderer() {
       }
     }
     if (!next && want !== null) return false;
-    if (previous === next && !pathIds) return true;
+    let firstEnabled = null;
+    for (const el of moves) {
+      if (!el.disabled) {
+        firstEnabled = el;
+        break;
+      }
+    }
+    const tabTarget = next && !next.disabled ? next : firstEnabled;
     if (previous && previous !== next) {
       previous.classList.remove("is-current");
       previous.removeAttribute("aria-current");
     }
-    if (next) {
+    if (next && previous !== next) {
       next.classList.add("is-current");
       next.setAttribute("aria-current", "true");
     }
-    // The trail is the new ancestor chain (Analyze); Build passes none and marks
-    // only the shown move. A variation's rail follows the rule the render uses:
-    // it is on while the variation's own first move is current or on the trail.
-    // `moves` is in document order, so the first move met inside a variation is
-    // that variation's first move — one pass, and nothing searched per variation.
+    // Enforce roving tabindex invariant (exactly one tabbable move whenever
+    // non-empty) alongside the path/rail update in one pass.
     const rails = new Map();
     for (const el of moves) {
-      const on = el !== next && !!pathIds && pathIds.has(el.dataset.nodeId);
-      if (on !== el.classList.contains("on-path")) el.classList.toggle("on-path", on);
-      const parent = el.parentElement;
-      if (parent && parent.classList.contains("mtree-var") && !rails.has(parent)) {
-        rails.set(parent, el.classList.contains("is-current") || el.classList.contains("on-path"));
+      const wantTab = el === tabTarget ? 0 : -1;
+      if (el.tabIndex !== wantTab) el.tabIndex = wantTab;
+      if (previous !== next || pathIds) {
+        const on = el !== next && !!pathIds && pathIds.has(el.dataset.nodeId);
+        if (on !== el.classList.contains("on-path")) el.classList.toggle("on-path", on);
+        const parent = el.parentElement;
+        if (parent && parent.classList.contains("mtree-var") && !rails.has(parent)) {
+          rails.set(parent, el.classList.contains("is-current") || el.classList.contains("on-path"));
+        }
       }
     }
     for (const [variation, leads] of rails) {

@@ -134,14 +134,12 @@ export function createDashboardView({
     setStatusError(message);
   }
 
-  // "Black · 142 moves to train" (+ disabled / shared-with in the preview) —
-  // only real listing fields (colour, health.trainable, shared). The
-  // listing has no line count or last-trained date, so neither is shown.
+  // The colour dot already shows White/Black on list rows, so the subline
+  // carries only the move count (detail previews keep the colour word).
   function repSubline(item, { detail = false } = {}) {
-    const bits = [String(item.color || "") === "black" ? "Black" : "White"];
+    const bits = detail ? [String(item.color || "") === "black" ? "Black" : "White"] : [];
     if (item.health && item.health.trainable) {
-      // Same wording as the Repertoire header's "· N to train".
-      bits.push(`${item.health.trainable} move${item.health.trainable === 1 ? "" : "s"} to train`);
+      bits.push(`${item.health.trainable} move${item.health.trainable === 1 ? "" : "s"}`);
     }
     if (!detail) return bits.join(" · ");
     if (item.is_active === false) bits.push("disabled");
@@ -320,7 +318,7 @@ export function createDashboardView({
     else if (unopened > 0) primary = `${unopened} repertoire${unopened === 1 ? "" : "s"} not opened yet`;
     else primary = "Reviews clear";
     const more = [];
-    if (newMoves > 0) more.push(`${newMoves} new move${newMoves === 1 ? "" : "s"} to learn`);
+    if (newMoves > 0) more.push(`${newMoves} new move${newMoves === 1 ? "" : "s"}`);
     if (soon > 0) more.push(`${soon} coming up in 24h`);
     if (!more.length && primary === "Reviews clear") primary = "Queue is clear";
     return { primary, more };
@@ -432,7 +430,7 @@ export function createDashboardView({
     </div>
     ${firstRun
       ? ""
-      : html`<button class="btn primary" id="dashboard-train-now" data-testid="dashboard-train-now">${learnNew ? "Learn new moves" : "Train"}</button>`}
+      : html`<button class="btn primary" id="dashboard-train-now" data-testid="dashboard-train-now"${learnNew ? html` aria-label="Learn new moves"` : ""}>${learnNew ? "Learn" : "Train"}</button>`}
   `);
     reveal(card);
     if (!written) return;
@@ -650,7 +648,7 @@ export function createDashboardView({
     // Every create / import / delete ends in this refresh: keep Get started
     // in step with it instead of the last /api/dashboard read.
     if (lastSetupPayload) renderSteps({ ...lastSetupPayload, repertoires: visible.length });
-    // The Today strip's "new moves to learn" depends on this listing.
+    // The Today strip's "new moves" depends on this listing.
     const today = document.getElementById("dashboard-today");
     if (lastTodayPayload && today && !today.hidden) renderDashboardToday(lastTodayPayload);
     // A first-run strip (no dashboard read yet) still learns it has none.

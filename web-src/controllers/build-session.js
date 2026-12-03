@@ -456,19 +456,23 @@ function initBuildDockLayout() {
     const tree = document.getElementById("builder-tree");
     const treeBox = tree?.closest(".tree-wrap") || tree;
     let treeHeight = 0;
+    let dockRaf = 0;
     const observer = new ResizeObserver(() => {
-      fitBuildDock();
-      const height = treeBox?.clientHeight || 0;
-      if (height < treeHeight) requestAnimationFrame(() => {
-        // Scroll the tree box only: scrollIntoView would also nudge the
-        // phone study sideways and slide the full-width board off its edge.
-        const cur = tree.querySelector(".mtree-move.is-current");
-        if (!cur || !treeBox) return;
-        const box = treeBox.getBoundingClientRect(), r = cur.getBoundingClientRect();
-        if (r.top < box.top) treeBox.scrollTop -= box.top - r.top;
-        else if (r.bottom > box.bottom) treeBox.scrollTop += r.bottom - box.bottom;
+      if (dockRaf) return;
+      dockRaf = requestAnimationFrame(() => {
+        dockRaf = 0;
+        fitBuildDock();
+        const height = treeBox?.clientHeight || 0;
+        if (height < treeHeight) {
+          const cur = tree.querySelector(".mtree-move.is-current");
+          if (cur && treeBox) {
+            const box = treeBox.getBoundingClientRect(), r = cur.getBoundingClientRect();
+            if (r.top < box.top) treeBox.scrollTop -= box.top - r.top;
+            else if (r.bottom > box.bottom) treeBox.scrollTop += r.bottom - box.bottom;
+          }
+        }
+        treeHeight = height;
       });
-      treeHeight = height;
     });
     for (const drawer of dock.querySelector(".dock-body")?.children || []) observer.observe(drawer);
     for (const band of dock.parentElement.children) {

@@ -315,7 +315,7 @@ export function createAccountController({
             <input id="auth-email" type="email" data-auth="email" autocomplete="email" value="${email}" /></label>`;
         if (currentMode !== "forgot") {
           fields = html`${fields}
-          <label class="modal-field" for="auth-password"><span>Password</span>
+          <label class="modal-field" for="auth-password"><span>${currentMode === "register" ? "Password (8+ characters)" : "Password"}</span>
             <input id="auth-password" type="password" data-auth="password"
               autocomplete="${currentMode === "register" ? "new-password" : "current-password"}" /></label>`;
         }

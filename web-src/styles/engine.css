@@ -88,8 +88,6 @@
   margin: 0 0 10px;
   display: grid;
   gap: 4px;
-  max-height: 72px;
-  overflow: auto;
 }
 .panel > .engine-banner {
   margin: 0;

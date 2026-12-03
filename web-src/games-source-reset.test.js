@@ -49,7 +49,7 @@ it("clearing the Games results drops the ledger, the filter and the selection", 
   expect(summary.hidden).toBe(true);
   expect(summary.innerHTML).toBe("");
   expect(results.innerHTML).toContain("No games checked yet");
-  expect(hint.textContent).toBe("Press Check games to compare your latest games with your repertoires.");
+  expect(hint.textContent).toBe("");
   expect(saved).toEqual([["replay", { filter: null, openIndex: null }]]);
   expect(paintGamesSource).toHaveBeenCalled();
 });

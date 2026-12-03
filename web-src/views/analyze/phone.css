@@ -617,24 +617,9 @@
      down, the tab row above the pane. A pane's top sits clear of those 6px. */
   #view-analyze .an-panes > .an-tabs { position: relative; z-index: 2; }
   #view-analyze .an-tab::after { content: ""; position: absolute; inset: -2px 0 -8px; }
-  #view-analyze .an-tab[aria-selected="true"] { color: var(--text); }
-  /* One underline slides to the open tab while its pane fades in. */
-  #view-analyze .an-panes > .an-tabs::before {
-    content: "";
-    position: absolute;
-    left: var(--phone-gutter);
-    bottom: 0;
-    width: calc((100% - 2 * var(--phone-gutter)) / 3);
-    height: 2px;
-    background: var(--text);
-    transform: translateX(calc(var(--tab, 0) * 100%));
-    transition: transform var(--dur) var(--ease-out);
-    pointer-events: none;
-  }
-  #view-analyze[data-pane="engine"] .an-tabs { --tab: 1; }
-  #view-analyze[data-pane="report"] .an-tabs { --tab: 2; }
-  #view-analyze :is(.an-pane, #coach-prose) { animation: pane-in var(--dur) var(--ease-out); }
-  @keyframes pane-in { from { opacity: 0; } }
+  #view-analyze .an-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
+  #view-analyze :is(.an-pane, #coach-prose) { animation: analyze-pane-in var(--dur) var(--ease-out); }
+  @keyframes analyze-pane-in { from { opacity: 0; } }
 
   /* The open pane takes what is left and scrolls inside it. */
   #view-analyze #analysis-explain,
@@ -685,18 +670,24 @@
   #view-analyze .board-bar { anchor-name: --analyze-controls; }
   #view-analyze #run-analysis { display: none; }
   #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review:not([hidden]) {
-    position: absolute;
-    position-anchor: --analyze-controls;
+    position: fixed;
     z-index: 6;
     left: 122px;
     right: 98px;
-    bottom: calc(anchor(bottom) + env(safe-area-inset-bottom) + (var(--phone-bar-h) - 36px) / 2);
+    bottom: calc(env(safe-area-inset-bottom) + (var(--phone-bar-h) - 36px) / 2);
     display: flex;
     align-items: center;
     gap: 5px;
     width: auto;
     height: 36px;
     margin: 0;
+  }
+  @supports (anchor-name: --a) {
+    #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review:not([hidden]) {
+      position: absolute;
+      position-anchor: --analyze-controls;
+      bottom: calc(anchor(bottom) + env(safe-area-inset-bottom) + (var(--phone-bar-h) - 36px) / 2);
+    }
   }
   #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review .cr-control {
     position: relative;
@@ -744,6 +735,24 @@
   }
   #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-retry:disabled {
     color: var(--label);
+  }
+  @media (max-width: 359px) {
+    #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review:not([hidden]) {
+      left: 102px;
+      right: 78px;
+      gap: 3px;
+    }
+    #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-step {
+      flex: 0 0 22px;
+    }
+    #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-preview {
+      margin-left: -2px;
+      padding: 0 4px 0 6px;
+      font-size: 12px;
+    }
+    #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-retry {
+      flex: 0 0 28px;
+    }
   }
 
   /* Active Retry on a phone: conceal top eval spoilers without moving the board,

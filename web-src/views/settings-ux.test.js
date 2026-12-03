@@ -144,9 +144,9 @@ describe("settings chess accounts loading state", () => {
 });
 
 describe("Maia analysis vs Maia3 Ready", () => {
-  it("reports Maia analysis as off without a standing explanation", () => {
+  it("hides Maia usage copy when Maia analysis is off", () => {
     const { view, elements } = setup({ pref: () => false });
     view.renderSettings(null);
-    expect(elements["settings-maia-usage"].textContent).toBe("Off in Analyze and Scout");
+    expect(elements["settings-maia-usage"].textContent).toBe("");
   });
 });

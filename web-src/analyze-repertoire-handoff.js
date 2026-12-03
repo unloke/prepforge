@@ -6,7 +6,7 @@
 // would put a second move of yours beside it, so that is asked before anything
 // is written — the same rule Scout's prep writer follows.
 
-import { ownMoveDivergence, bestCoveringRepertoireId, divergenceNote } from "./scout-prep-divergence.js";
+import { ownMoveDivergence, bestCoveringRepertoireId, divergenceNote, sameDivergence } from "./scout-prep-divergence.js";
 import { repertoireChildLookup, lineCoverage } from "./scout.js";
 
 const STANDARD_PLACEMENT = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
@@ -101,11 +101,12 @@ export async function saveAnalysisLineToRepertoire({ line, preferredRepId = null
   // The slim trees read is the same one Scout makes; without it there is simply
   // no pre-pick.
   let bestId = null;
+  let treeById = new Map();
   try {
     const trees = (await api("/api/scout/trees"))?.repertoires;
     if (Array.isArray(trees)) {
-      const byId = new Map(trees.map((tree) => [tree.id, tree]));
-      const lookups = reps.map((rep) => ({ rep, lookup: byId.has(rep.id) ? repertoireChildLookup(byId.get(rep.id).nodes || []) : null }))
+      treeById = new Map(trees.map((tree) => [String(tree.id), tree]));
+      const lookups = reps.map((rep) => ({ rep, lookup: treeById.has(String(rep.id)) ? repertoireChildLookup(treeById.get(String(rep.id)).nodes || []) : null }))
         .filter((entry) => entry.lookup);
       bestId = bestCoveringRepertoireId(reps, lookups, [line]);
     }
@@ -139,6 +140,23 @@ export async function saveAnalysisLineToRepertoire({ line, preferredRepId = null
     if (!repId) return null;
   }
 
+  const confirmAlternative = (divergence) => showInputModal({
+    title: "Add as an alternative move?",
+    okLabel: "Add as alternative",
+    fields: [{ type: "note", name: "divergence", label: `This line ${divergenceNote(divergence)} as an alternative move.` }],
+  });
+  let confirmedDivergence = null;
+  const preTree = treeById.get(String(repId));
+  if (preTree && Array.isArray(preTree.nodes)) {
+    const preRep = reps.find((entry) => String(entry.id) === String(repId));
+    const preSide = preTree.color || preRep?.color || "white";
+    const preDivergence = ownMoveDivergence(repertoireChildLookup(preTree.nodes), line.ucis, preSide);
+    if (preDivergence) {
+      if (!(await confirmAlternative(preDivergence))) return null;
+      confirmedDivergence = preDivergence;
+    }
+  }
+
   await editRepertoire(repId);
   const build = getBuildState();
   if (!build || String(build.repertoire_id) !== String(repId) || !Array.isArray(build.nodes)) return null;
@@ -146,14 +164,10 @@ export async function saveAnalysisLineToRepertoire({ line, preferredRepId = null
   const side = build.color || rep.color || "white";
 
   const lookup = repertoireChildLookup(build.nodes);
+  // The tree may have changed while the picker or earlier confirmation was open.
   const divergence = ownMoveDivergence(lookup, line.ucis, side);
-  if (divergence) {
-    const confirmed = await showInputModal({
-      title: "Add as an alternative move?",
-      okLabel: "Add as alternative",
-      fields: [{ type: "note", name: "divergence", label: `This line ${divergenceNote(divergence)} as an alternative move.` }],
-    });
-    if (!confirmed) return null;
+  if (divergence && !sameDivergence(divergence, confirmedDivergence)) {
+    if (!(await confirmAlternative(divergence))) return null;
   }
 
   const { covered, deepestNodeId } = lineCoverage(lookup, line.ucis);

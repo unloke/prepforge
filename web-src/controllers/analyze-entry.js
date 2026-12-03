@@ -204,6 +204,11 @@ export async function loadAnalysisHistory({ ifStale = false } = {}) {
       host.innerHTML = shown.length ? html`${shown.map((a) =>
         html`<div class="history-item" data-game-id="${a.game_id}"><button class="hi-open" type="button" aria-label="${spoken(a)}"><span class="hi-players">${label(a)}</span><span class="hi-meta">${meta(a)}</span></button><button class="btn icon sm hi-delete" type="button" data-history-delete="${a.game_id}" data-history-label="${label(a)}" title="Delete this analysis" aria-label="Delete analysis of ${label(a)}"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`
       )}` : html`<div class="muted hint">No saved analyses yet.</div>`;
+      const drawer = document.getElementById("history-drawer");
+      if (drawer?.dataset?.autoOpened === "1") {
+        delete drawer.dataset.autoOpened;
+        if (!shown.length) drawer.open = false;
+      }
       if (cursor) host.innerHTML += html`<button class="btn sm" data-history-more>Load more</button>`;
       host.scrollTop = scroll;
       host.querySelectorAll(".hi-open").forEach((open) => {

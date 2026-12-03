@@ -51,4 +51,50 @@ describe("move tree mainline order", () => {
     const { renderMoveTree } = createMoveTreeRenderer();
     expect(ids(renderMoveTree({ children: [main, alt] }, {}))).toEqual(["n6", "n7"]);
   });
+
+  it("keeps exactly one tabbable move on initial start position and after returning to start", () => {
+    const c6 = node("n2", "c6", { mainline: true });
+    const e4 = node("n1", "e4", { mainline: true, children: [c6] });
+    const { renderMoveTree, updateMoveTreeSelection } = createMoveTreeRenderer();
+
+    // Initial render at start position (currentId: null) must expose the first move to Tab.
+    const markup = String(renderMoveTree({ children: [e4] }, { currentId: null }));
+    expect(markup.match(/tabindex="0"/g)).toHaveLength(1);
+    expect(markup).toMatch(/data-node-id="n1"[^>]*tabindex="0"/);
+    expect(markup).toMatch(/data-node-id="n2"[^>]*tabindex="-1"/);
+
+    // Build a minimal DOM double to test transitions: start -> n2 -> start -> n2.
+    const makeMove = (id, tabIndex) => {
+      const classes = new Set(["mtree-move"]);
+      const attrs = new Map();
+      return {
+        dataset: { nodeId: id },
+        disabled: false,
+        tabIndex,
+        parentElement: null,
+        classList: {
+          add: (c) => classes.add(c),
+          remove: (c) => classes.delete(c),
+          contains: (c) => classes.has(c),
+          toggle: (c, force) => (force ? classes.add(c) : classes.delete(c)),
+        },
+        setAttribute: (k, v) => attrs.set(k, v),
+        removeAttribute: (k) => attrs.delete(k),
+      };
+    };
+    const m1 = makeMove("n1", 0);
+    const m2 = makeMove("n2", -1);
+    const moves = [m1, m2];
+    const container = {
+      querySelector: (sel) => (sel === ".mtree-move.is-current" ? moves.find((m) => m.classList.contains("is-current")) || null : null),
+      querySelectorAll: () => moves,
+    };
+
+    updateMoveTreeSelection(container, { currentId: "n2" });
+    expect(moves.map((m) => m.tabIndex)).toEqual([-1, 0]);
+    updateMoveTreeSelection(container, { currentId: null });
+    expect(moves.map((m) => m.tabIndex)).toEqual([0, -1]);
+    updateMoveTreeSelection(container, { currentId: "n2" });
+    expect(moves.map((m) => m.tabIndex)).toEqual([-1, 0]);
+  });
 });

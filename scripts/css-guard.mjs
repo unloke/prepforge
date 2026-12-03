@@ -13,6 +13,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ALLOWED = new Set([
   "web-src/styles/base.css|[hidden]",
   "web-src/styles/reduced-motion.css|*, *::before, *::after, *::backdrop",
+  "web-src/styles/reduced-motion.css|:root[data-motion=\"reduce\"] *, :root[data-motion=\"reduce\"] *::before, :root[data-motion=\"reduce\"] *::after, :root[data-motion=\"reduce\"] *::backdrop",
   "web-src/engine-unlock.css|.unlock-bar.is-busy i", // inline width from engine-unlock.js
   "web-src/views/settings.css|.dl-bar.is-busy i", // inline width from settings-downloads.js
   "web-src/views/build.css|.dock.is-folded", // inline flex-basis / min-height from the dock fit and drag
@@ -21,17 +22,21 @@ const ALLOWED = new Set([
   "web-src/phone/study.css|.context-menu:not(.account-menu)", // inline top/left from menu openers
 ]);
 
-function cssFiles(dir) {
+function filesWithExt(dir, ext) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const path = join(dir, e.name);
-    if (e.isDirectory()) return e.name === "node_modules" ? [] : cssFiles(path);
-    return e.name.endsWith(".css") ? [path] : [];
+    if (e.isDirectory()) return e.name === "node_modules" ? [] : filesWithExt(path, ext);
+    return e.name.endsWith(ext) ? [path] : [];
   });
+}
+
+function stripComments(css) {
+  return css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
 }
 
 // The selector of every declaration block holding an !important declaration.
 function importantRules(css) {
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
+  const text = stripComments(css);
   const found = [];
   const stack = [];
   let start = 0;
@@ -52,9 +57,28 @@ function importantRules(css) {
   return found;
 }
 
+const cssList = filesWithExt(join(root, "web-src"), ".css");
+const definedVars = new Set();
+for (const file of cssList) {
+  const text = stripComments(readFileSync(file, "utf8"));
+  for (const m of text.matchAll(/(?:^|[;{]\s*)(--[a-zA-Z0-9_-]+)\s*:/gm)) {
+    definedVars.add(m[1]);
+  }
+}
+for (const file of filesWithExt(join(root, "web-src"), ".js")) {
+  if (file.endsWith(".test.js")) continue;
+  const js = readFileSync(file, "utf8");
+  for (const m of js.matchAll(/--[a-zA-Z0-9_-]+/g)) {
+    definedVars.add(m[0]);
+  }
+}
+
+// Dynamic custom properties set via template literals in theme.js (`--arrow-${k}`, `--grade-${k}-${side}`).
+const DYNAMIC_VAR_RE = /^--(arrow|grade)-/;
+
 const errors = [];
 let kept = 0;
-for (const file of cssFiles(join(root, "web-src"))) {
+for (const file of cssList) {
   const rel = relative(root, file).split("\\").join("/");
   const css = readFileSync(file, "utf8");
   const lines = css.split("\n").length;
@@ -62,6 +86,13 @@ for (const file of cssFiles(join(root, "web-src"))) {
   for (const { selector, line } of importantRules(css)) {
     if (ALLOWED.has(`${rel}|${selector}`)) kept += 1;
     else errors.push(`${rel}:${line}: !important in "${selector}" is not allowlisted; raise the selector's specificity instead`);
+  }
+  const clean = stripComments(css);
+  for (const m of clean.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)) {
+    if (!definedVars.has(m[1]) && !DYNAMIC_VAR_RE.test(m[1])) {
+      const line = clean.slice(0, m.index).split("\n").length;
+      errors.push(`${rel}:${line}: undefined CSS custom property "${m[1]}"`);
+    }
   }
 }
 

@@ -1,3 +1,4 @@
+.scout-head-action { display: none; }
 /* Scout — editorial opponent dossier. Loaded only with the lazy scout chunk. */
 
 .scout-panel { --fs-s: 13px; --fs-xs: 12px; }
@@ -307,7 +308,7 @@
 .scout-sub-label small { margin-left: 6px; color: var(--label); font-weight: 500; }
 .scout-lines-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 136px 124px 52px 52px;
+  grid-template-columns: minmax(0, 1fr) 184px 124px 52px 52px;
   gap: 10px;
   padding: 0 14px 4px;
 }
@@ -342,7 +343,7 @@
 .lines { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .line-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 136px 124px 52px 52px;
+  grid-template-columns: minmax(0, 1fr) 184px 124px 52px 52px;
   align-items: center;
   gap: 10px;
   height: var(--scout-row-h, 46px);
@@ -758,7 +759,7 @@
   .line-row .lr-meta,
   .line-row .lr-flags { display: none; }
   .line-row .lr-score { text-align: right; }
-  .scout-lines-head > :nth-child(3) { grid-column: 3 / 5; text-align: right; white-space: nowrap; }
+  .scout-lines-head > :nth-child(3) { grid-column: auto; text-align: right; white-space: nowrap; }
 .scout-lines-head > :nth-child(4) { display: none; }
   .cs-head {
     display: grid;

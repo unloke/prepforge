@@ -70,19 +70,25 @@
 
 .blitz-bar i { display: block; height: 100%; width: 100%; background: var(--k-due); }
 
-/* The seconds left on the card, over the board's top edge beside the bar. */
+/* The seconds left on the card sit in the session header beside the count,
+   never overlaying board squares, with fixed tabular width so digits never shift. */
 .blitz-secs {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 4;
-  padding: 2px 8px;
-  border-radius: var(--radius);
-  background: var(--float);
+  flex: none;
+  min-width: 3ch;
+  padding: 2px 7px;
+  border-radius: var(--radius-chip);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: var(--fs);
   font-weight: 600;
-  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  line-height: 1.3;
 }
-.blitz-secs.is-low { color: var(--k-due); }
+.blitz-secs.is-low {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
 
 /* Coach banner: a strip under the mode control; data-state tints it. */
 .train-coach {
@@ -311,11 +317,11 @@
    text, so a short repertoire name does not open a hole in a fixed column. */
 .un-row .kchip { justify-self: start; }
 
-.un-what { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.un-what { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
 
-.un-rep { display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.un-rep { flex: 1 1 auto; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.un-line { color: var(--label); font: var(--fs) var(--mono); white-space: nowrap; }
+.un-line { flex: none; color: var(--label); font: var(--fs) var(--mono); white-space: nowrap; }
 
 /* The queue's kind chips are read at a glance mid-session, so they sit at the
    panel's body size rather than the app's smallest step. Only the type moves;

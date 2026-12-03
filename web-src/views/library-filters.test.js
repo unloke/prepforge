@@ -230,8 +230,10 @@ describe("library filter wiring", () => {
     });
     await view.loadDashboardRepertoires();
     expect(String(container.innerHTML)).toContain('data-shared="1"');
-    expect(String(container.innerHTML)).toContain("White · View only");
-    expect(String(container.innerHTML)).toContain("Black · Can edit");
+    expect(String(container.innerHTML)).toContain("View only");
+    expect(String(container.innerHTML)).toContain("Can edit");
+    expect(String(container.innerHTML)).not.toContain("White · View only");
+    expect(String(container.innerHTML)).not.toContain("Black · Can edit");
     expect(container.innerHTML.match(/class="lib-row[ "]/g) || []).toHaveLength(2);
 
     view.setLibraryFilter("shared");

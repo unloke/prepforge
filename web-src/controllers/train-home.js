@@ -264,7 +264,7 @@ function paintDueNext(upcoming) {
   const list = document.getElementById("train-due-next");
   const rows = upcoming || [];
   list.hidden = !rows.length;
-  list.innerHTML = rows.map((row) => html`<li><button type="button" class="train-due-line" data-repertoire-id="${row.repertoire_id}" title="Narrow the due queue to ${row.repertoire_name}"><span class="un-kind">${KIND_NAMES[row.kind] || row.kind}</span><span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span><span class="train-due-pos">${row.line ? lineTail(row.line) : ""}</span></button></li>`).join("");
+  list.innerHTML = rows.map((row) => html`<li><button type="button" class="train-due-line" data-repertoire-id="${row.repertoire_id}" title="Narrow the due queue to ${row.repertoire_name}"><span class="un-kind">${KIND_NAMES[row.kind] || row.kind}</span><span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span><span class="train-due-pos">${row.line ? lineTail(row.line) : row.line === "" ? "Move 1" : ""}</span></button></li>`).join("");
 }
 
 export async function paintTrainHome() {
@@ -275,7 +275,7 @@ export async function paintTrainHome() {
     delete rowErrors.all_lines;
   }
   const reps = allTrainable();
-  paintRecent(document.getElementById("train-recent-home"), signedIn ? recentRuns(currentOwnerId(), 3) : [], "No finished runs yet.");
+  paintRecent(document.getElementById("train-recent-home"), signedIn ? recentRuns(currentOwnerId(), 3) : []);
   const listingKnown = repertoireListingKnown(state);
   const optionsFailed = signedIn && !listingKnown && trainState.trainRepertoireOptionsError;
   if (signedIn && !listingKnown && !optionsFailed) {
@@ -398,11 +398,11 @@ export function playPickerColor() {
 
 export function setPlayPickerColor(color, { persist = true } = {}) {
   const want = color === "black" ? "black" : "white";
-  if (persist) {
-    try { localStorage.setItem(PLAY_COLOR_KEY, want); } catch { /* private mode */ }
-  }
+  if (persist) { try { localStorage.setItem(PLAY_COLOR_KEY, want); } catch { /* private mode */ } }
   document.querySelectorAll("#train-play-color .seg-btn").forEach((btn) => {
-    btn.classList.toggle("is-active", btn.dataset.color === want);
+    const on = btn.dataset.color === want;
+    btn.classList.toggle("is-active", on);
+    btn.setAttribute("aria-pressed", String(on));
   });
 }
 

@@ -367,7 +367,10 @@ function syncAnalysisHistoryDrawer({ entering = false } = {}) {
   // Opening it the first time on a desktop fires its toggle, which loads the list.
   const ship = entering && appState.signedIn && !drawer.dataset.shipped && !drawer.open && window.matchMedia?.("(min-width: 861px)").matches;
   if (entering && appState.signedIn) drawer.dataset.shipped = "1";
-  if (ship) drawer.open = true;
+  if (ship) {
+    drawer.dataset.autoOpened = "1";
+    drawer.open = true;
+  }
   else if (appState.signedIn && drawer.open && (entering || appState.currentView === "analyze")) loadAnalysisHistory();
 }
 
@@ -1512,6 +1515,7 @@ async function init() {
     boardId: "analysis-board",
     overlayId: "analysis-annotations",
     onMove: onAnalysisBoardMove,
+    onOrientationChange: () => hooks.analyze?.view?.syncOrientation?.(),
   });
   boards.build = new BoardController({
     boardId: "build-board",

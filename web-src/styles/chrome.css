@@ -406,6 +406,7 @@
      itself; only a page that stacks its blocks in flow needs the margin. */
   .view > .page-head { margin: 0 0 var(--gap-group); }
   html { scrollbar-gutter: stable; }
+  html:has(.view.is-active:is(#view-build, #view-train, #view-analyze)) { scrollbar-gutter: auto; }
 }
 
 

@@ -13,11 +13,11 @@ it("the decorate marks a leaf the opponent has just played as a gap", () => {
   expect(build).toMatch(/if \(gap\) classes\.push\("is-gap"\);/);
 });
 
-it("the gap mark is one '?' in the negative colour, scoped to Build's tree", () => {
+it("the gap mark is one '?' in the danger colour, scoped to Build's tree", () => {
   const rule = /#builder-tree \.mtree-move\.is-gap::after \{([^}]*)\}/.exec(css);
   expect(rule, "the gap rule").not.toBeNull();
   expect(rule[1]).toMatch(/content:\s*" \?"/);
-  expect(rule[1]).toMatch(/var\(--negative\)/);
+  expect(rule[1]).toMatch(/var\(--danger\)/);
 });
 
 it("side lines and the main line differ in weight under Build's tree", () => {

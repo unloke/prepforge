@@ -24,7 +24,7 @@ it("Home splits into Drill and Practice panes, one primary action each", () => {
   // The desktop rows keep their chips; the tabs, cards and labels are phone-only.
   const shell = readFileSync(new URL("../train-shell.css", import.meta.url), "utf8");
   // The due count heads the phone's Drill pane with Resume under it, the next
-  // cards after; Rehearse is one line: its title, the field and its Start.
+  // cards after; Rehearse, scope and Start share one line.
   expect(shell).toMatch(/\.train-row\[data-row="smart"\] \{[^}]*grid-template-areas: "text" "opts" "go" "next";/);
   expect(shell).toMatch(/\.train-row\[data-row="all_lines"\] \{[^}]*grid-template-areas: "text opts go";/);
   expect(shell).toContain("#view-train :is(.train-bots, .train-sec-label) { display: none; }");

@@ -113,7 +113,8 @@ export function revealIfOffscreen(el, win = globalThis.window) {
   const rect = el.getBoundingClientRect();
   const visible = Math.min(rect.bottom, viewH) - Math.max(rect.top, 0);
   if (visible >= Math.min(rect.height, viewH) * 0.5) return false;
-  const reduce = Boolean(win?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+  const motionPref = win?.document?.documentElement?.dataset?.motion;
+  const reduce = motionPref === "reduce" || (motionPref !== "normal" && Boolean(win?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches));
   el.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
   return true;
 }
@@ -475,9 +476,6 @@ export function createReplayView({
     const sourceCount = Number(payload.requested_sources) || accounts.size;
     const showAccount = accounts.size > 1 || sourceCount > 1;
     const singleAccount = !showAccount && accounts.size === 1 ? [...accounts][0] : "";
-    const accountNote = singleAccount
-      ? html` · <i class="acct" title="${accountTitle(singleAccount)}">${singleAccount}</i>`
-      : "";
     // Hotspots aggregate the unfiltered sample: a filter narrows the games
     // list, never the leaks across it.
     const fresh = payload !== lastPayload;
@@ -506,7 +504,11 @@ export function createReplayView({
     const seg = hotspots.length
       ? html`<span class="seg replay-mode-seg" role="group" aria-label="Review mode"><button type="button" data-replay-mode="games" aria-pressed="${mode === "games"}">Games ${rows.length}</button><button type="button" data-replay-mode="hotspots" aria-pressed="${mode === "hotspots"}">Hotspots ${hotspots.length}</button></span>`
       : "";
-    const head = html`<header class="card-head"><h2>Games to review</h2>${seg}<span class="faint">${rows.length} ${nounOf(rows.length, "game")}${filter ? ` · ${bucketMeta(filter, payload.games).label}` : ""}${accountNote}</span></header>`;
+    const countPrefix = html`<span class="ledger-count">${rows.length} ${nounOf(rows.length, "game")}${filter ? ` · ${bucketMeta(filter, payload.games).label}` : ""}${singleAccount ? " · " : ""}</span>`;
+    const accountChip = singleAccount
+      ? html`<i class="acct" title="${accountTitle(singleAccount)}">${singleAccount}</i>`
+      : "";
+    const head = html`<header class="card-head"><h2>Games to review</h2>${seg}<span class="faint">${countPrefix}${accountChip}</span></header>`;
     const rowsHtml = mode === "hotspots"
       ? hotspots.map((spot) => renderHotspotRow(spot, selectedHotspotKey))
       : html`${LEDGER_HEAD}${rows.map(({ game, index }) => renderReplayRow(game, index, selectedIndex, { showAccount }))}`;

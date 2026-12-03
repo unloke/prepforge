@@ -3,6 +3,8 @@
 import { sanOf } from "../chess-local.js";
 import { gamePhase } from "./material.js";
 
+export { gamePhase };
+
 const PHASE_LABELS = {
   opening: "Opening",
   middlegame: "Middlegame",
@@ -129,6 +131,7 @@ export function paintAnalysisCoach(input, context, paint) {
 
 export function buildPhaseCoach({
   fen,
+  phase: explicitPhase,
   predictions,
   expectedUci,
   expectedSan,
@@ -137,7 +140,7 @@ export function buildPhaseCoach({
   rating,
   reveal,
 } = {}) {
-  const phase = gamePhase(fen);
+  const phase = explicitPhase && PHASE_LABELS[explicitPhase] ? explicitPhase : gamePhase(fen);
   const phaseLabel = PHASE_LABELS[phase] || PHASE_LABELS.middlegame;
   const sorted = sortedPreds(predictions);
   const top = sorted[0] || null;

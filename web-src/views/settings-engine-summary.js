@@ -66,7 +66,7 @@ export function engineSummary({ profile, setup, measurements: m, crash, detectio
     return { line, detail: differs ? `Set by you · Detect picked ${step(d.net, d.workers)}` : "Set by you", title: "" };
   }
   // A probe step that closed the tab leaves the step below it, not a fresh device.
-  if (profile.source !== "detected" && !Number.isInteger(detection.ceiling)) return { line, detail: "Not measured yet", title: "" };
+  if (profile.source !== "detected" && !Number.isInteger(detection.ceiling)) return { line, detail: "", title: "" };
   const r = reason(profile, m, detection);
   return { line, detail: r.text, title: r.title };
 }

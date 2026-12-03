@@ -72,7 +72,9 @@
      gives a thumb the 44px it needs, so no view redraws it here. */
 
   /* ---- Pages ------------------------------------------------------------- */
-  .workspace { padding: 12px 12px calc(72px + env(safe-area-inset-bottom)); }
+  .workspace {
+    padding: 12px calc(12px + env(safe-area-inset-right)) calc(72px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  }
   /* Pages grow with their content so the document scrolls to the last row;
      a flex-shrunk workspace left its bottom padding a screen up, under the
      tab bar's last rows. */
@@ -80,7 +82,7 @@
     flex: none;
     min-height: 100dvh;
     max-width: none;
-    padding: 0 var(--phone-gutter) calc(80px + env(safe-area-inset-bottom));
+    padding: 0 calc(var(--phone-gutter) + env(safe-area-inset-right)) calc(80px + env(safe-area-inset-bottom)) calc(var(--phone-gutter) + env(safe-area-inset-left));
   }
   /* A phone browser keeps 100-180px of the screen for its own bars, so a page
      spends its height on rows, not on ground: blocks sit 12px apart (a card's
@@ -109,9 +111,18 @@
     background: var(--bg);
   }
   @supports (animation-timeline: scroll()) {
-    .page-head,
+    .page-head::after,
     .page-head h1 { animation-timing-function: linear; animation-fill-mode: both; animation-timeline: scroll(root); animation-range: 0 32px; }
-    .page-head { animation-name: page-head-dock; }
+    .page-head::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      height: 1px;
+      background: var(--line);
+      opacity: 0;
+      pointer-events: none;
+      animation-name: page-head-dock;
+    }
     .page-head h1 { animation-name: page-title-dock; transform-origin: left center; }
   }
   /* The header carries no margin of its own: a container that already gaps its
@@ -119,7 +130,7 @@
      which is what put ~50px of dead ground under the title. Only a page that
      stacks its blocks in normal flow gets the gap from here. */
   .view > .page-head { margin-bottom: var(--phone-gap); }
-  @keyframes page-head-dock { to { box-shadow: inset 0 -1px 0 var(--line); /* taste-skill-ignore: the nav bar's edge over scrolled rows */ } }
+  @keyframes page-head-dock { to { opacity: 1; } }
   @keyframes page-title-dock { to { transform: scale(0.773); } }
   .page-head h1 { margin: 0; font-family: var(--serif); font-size: 20px; font-weight: 400; }
   .page-head-btn {
@@ -151,7 +162,7 @@
     align-items: center;
     gap: 0;
     min-height: 56px;
-    padding: 8px 8px 8px 16px;
+    padding: 8px 8px 8px 14px;
     background: var(--panel);
   }
   #view-dashboard .today-streak {
@@ -179,7 +190,7 @@
   #view-dashboard .today > .btn { grid-area: train; margin-left: 12px; }
   #view-dashboard .today-queue { grid-area: queue; color: var(--text); font-size: 15px; font-weight: 500; line-height: 1.3; }
   #view-dashboard :is(.today-more, .today-warning) { grid-area: more; overflow: hidden; margin: 0; font-size: 13px; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
-  #view-dashboard .today .btn { min-height: 36px; height: 36px; padding: 0 16px; border-radius: 10px; font-size: 14px; }
+  #view-dashboard .today .btn { min-height: 36px; height: 36px; padding: 0 12px; border-radius: 10px; font-size: 13px; }
 
   #view-dashboard .lib-list.card { padding: 0; background: none; }
   /* The phone has no card head: the page title names the page, and its
@@ -236,10 +247,11 @@
   #view-dashboard .lib-list.is-empty:not(:has(.lib-no-match)) .seg { display: none; }
   #view-dashboard .lib-list .seg-btn {
     position: relative;
-    flex: 1 1 0;
+    flex: 1 1 auto;
+    min-width: 0;
     min-height: 36px;
     height: 36px;
-    padding: 0;
+    padding: 0 6px;
     border: 0;
     border-radius: 0;
     background: none;
@@ -262,43 +274,46 @@
   .search-field input { height: 36px; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; /* taste-skill-ignore: the field carries the ring, not the input */ }
   .lib-rep-list { border-radius: var(--radius-card); background: var(--panel); overflow: hidden; }
   /* A row is two lines: the name, then the side's dot, the subline and the
-     queue; mastery closes it on the right. The menu is a long-press. */
-  .lib-row { position: relative; display: block; min-height: 54px; margin: 0; padding: 8px 14px; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-touch-callout: none; user-select: none; }
+     queue; mastery and the inline ⋯ menu close it on the right. */
+  .lib-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 36px; align-items: center; gap: 4px; min-height: 54px; margin: 0; padding: 8px 6px 8px 14px; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-touch-callout: none; user-select: none; }
   .lib-row + .lib-row { box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */ }
   .lib-row.is-selected,
   .lib-row.is-selected:hover { background: none; }
   .lib-row.is-selected::before { content: none; }
   .lib-row .lib-opt {
+    grid-column: 1;
     display: grid;
-    grid-template-columns: 9px auto minmax(0, 1fr) auto;
+    grid-template-columns: 9px minmax(0, 1fr) auto auto;
     grid-template-areas: "name name name pct" "dot sub queue pct";
     align-items: center;
     gap: 2px 6px;
     min-width: 0;
   }
+  .lib-row.is-shared .lib-opt { grid-column: 1 / -1; }
   .lib-row :is(.lib-cell-rep, .lib-name) { display: contents; }
   .lib-row :is(.color-dot, .skeleton-dot) { grid-area: dot; width: 9px; height: 9px; margin: 0; border-width: 1px; }
   .lib-row .lib-name-line { grid-area: name; min-width: 0; }
   .lib-row .name { overflow: hidden; font-size: 15px; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
-  .lib-row .rep-sub { grid-area: sub; font-size: 13px; white-space: nowrap; }
-  .lib-row .lib-cell-queue { grid-area: queue; display: flex; overflow: hidden; gap: 0; }
+  .lib-row .rep-sub { grid-area: sub; overflow: hidden; font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
+  .lib-row .lib-cell-queue { grid-area: queue; display: flex; flex-wrap: nowrap; align-items: center; gap: 0; overflow: hidden; }
   .lib-cell-queue:not(:has(.kchip)) { display: none; }
   .lib-row:not(:has(.kchip)) .rep-sub { grid-column: sub / pct; }
-  @media (max-width: 375px) {
-    .lib-row .rep-sub { white-space: normal; overflow-wrap: anywhere; }
-    .lib-row .lib-opt { grid-template-columns: 9px minmax(0, 1fr) auto auto; }
-    .lib-row .lib-cell-queue { flex-flow: column; align-items: flex-start; }
-  }
   .lib-row .lib-cell-mastery { grid-area: pct; display: flex; padding-left: 8px; }
   .lib-row :is(.lib-mbar, .lib-mastery-word, .lib-mastery-none) { display: none; }
-  /* Long-press on touch; reveal the anchored button for keyboard navigation. */
-  .lib-row .row-menu-btn { position: absolute; top: 8px; right: 14px; width: 36px; height: 36px; clip-path: inset(50%); }
-  .lib-row .row-menu-btn:focus-visible { clip-path: none; }
-  .lib-row:has(.row-menu-btn:focus-visible) .lib-opt { padding-right: 44px; }
+  .lib-row .row-menu-btn { position: relative; grid-column: 2; grid-row: 1; width: 36px; height: 36px; color: var(--muted); opacity: 0.78; }
+  .lib-row .row-menu-btn:focus-visible { opacity: 1; color: var(--text); }
   .lib-row .lib-mastery b { color: var(--muted); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
   .lib-row.is-shared .lib-cell-mastery { display: none; }
   #view-dashboard .lib-row button.kchip { position: relative; min-height: 24px; margin-block: -3px; padding: 0 4px; font-size: 13px; white-space: nowrap; border-color: transparent; background: none; }
   .lib-row button.kchip::after { content: ""; position: absolute; inset: -6px -2px -8px; }
+  #view-dashboard .lib-row.is-disabled { background: color-mix(in srgb, var(--surface-3) 45%, transparent); }
+  #view-dashboard .lib-row.is-disabled button.kchip { color: var(--muted); opacity: 0.7; background: none; }
+  @media (max-width: 359px) {
+    #view-dashboard .lib-list .seg-btn { padding: 0 4px; font-size: 12.5px; }
+    .lib-row { padding: 8px 4px 8px 10px; }
+    .lib-row .lib-opt { gap: 2px 4px; }
+    .lib-row .lib-cell-mastery { padding-left: 4px; }
+  }
 
   #view-dashboard .steps.card { padding: 4px 0; background: var(--panel); }
   #view-dashboard .steps .card-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-height: 0; margin: 0; padding: 8px 6px 4px 14px; }
@@ -353,7 +368,7 @@
   #view-dashboard .empty-state.big .row .btn { flex: 1 1 0; min-width: 0; }
 
   /* Games and Scout: the same grouped card — where the games come from, one
-     choice row, then the action across the card. */
+     choice row, with the run action in the page header. */
   #view-replay :is(.games-panel, .scout-panel):not([hidden]) { display: flex; flex-direction: column; gap: var(--phone-gap); height: auto; }
   /* The ≤860px rule sets this title as a block; on a phone it is the pages'
      title row, its title centred in the 44px bar. */
@@ -404,6 +419,11 @@
     font-weight: 500;
   }
   #view-replay .toolbar > .src > .btn:active { background: var(--surface-3); }
+  #view-replay .scout-panel > .toolbar > .src { display: flex; gap: 6px; }
+  #view-replay .scout-panel .src > :is(.src-label, .src-chips) { flex: 1; }
+  #view-replay .scout-panel .src:has(.src-chips:not(:empty)) > .src-label { display: none; }
+  #view-replay .scout-panel .src > .src-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #view-replay .scout-panel .src > :is(#scout-source-add, .scout-history) { flex: none; margin: 0; }
   #view-replay .toolbar > .inline-field {
     display: flex;
     align-items: center;
@@ -412,34 +432,18 @@
     min-height: 44px;
     margin: 0;
     padding: 6px 0;
-    box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped card */
     color: var(--text);
     font-size: 15px;
   }
   #view-replay .toolbar > .inline-field select { width: auto; min-width: 120px; }
   #view-replay .toolbar > .spacer { display: none; }
-  #view-replay .toolbar > :is(#lichess-compare-btn, #scout-btn) {
-    justify-content: center;
-    width: 100%;
-    margin: 10px 0 14px;
+  #view-replay .toolbar > :is(#lichess-compare-btn, #scout-btn) { display: none; }
+  #view-replay .scout-panel .page-head > .scout-head-action {
+    display: inline-flex;
+    white-space: nowrap;
   }
-  /* Reset and the count share one row: Reset on the left, the count on the right,
-     so neither floats on its own line under the Start control. */
   #view-replay .toolbar > #scout-reset-btn:not([hidden]) { grid-column: 1; justify-self: start; min-height: 36px; margin: 0; border: 0; color: var(--text); }
   #view-replay .toolbar > .counter { grid-column: 2; justify-self: end; margin: 0; color: var(--muted); font-size: 13px; text-align: right; }
-  /* Once there is a report, Start leaves the docked bar and joins the toolbar's
-     last row: Reset, the count, Start. Before that the docked Start is the page's one action. */
-  #view-replay .scout-panel:is(.is-streaming, :has(#scout-results > .scout-section)) > .toolbar { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; }
-  #view-replay .scout-panel:is(.is-streaming, :has(#scout-results > .scout-section)) > .toolbar > :is(#scout-reset-btn, .counter, #scout-btn) { grid-row: 3; }
-  #view-replay.is-active .scout-panel:is(.is-streaming, :has(#scout-results > .scout-section)) > .toolbar > #scout-btn {
-    position: static;
-    grid-column: 3;
-    justify-self: end;
-    width: auto;
-    min-height: 36px;
-    margin: 0;
-    outline: 0;
-  }
   /* The outcome filters are one strip that scrolls sideways, as the Chess.com
      app sets its archive filters: four chips wrapped to two rows of boxes. */
   #view-replay .toolbar > .sum-chips:not([hidden]) {
@@ -478,57 +482,14 @@
   #view-replay .scout-grid { row-gap: var(--phone-gap); }
   #view-replay .scout-main > [data-unlock-place="scout"] { margin-bottom: 0; }
 
-  /* The page's one action docks above the tab bar, where the thumb rests:
-     Check on Games, Start on Scout. Up in the source card it sat in the top
-     third of the screen, the hardest place to reach one-handed. The page keeps
-     room under its last row for it. The 12px ground ring is a plate, not a
-     shadow: rows scrolling under the pill would otherwise peek past its
-     corners. */
   #view-replay .games-panel > .page-head { gap: 4px; }
-  #view-replay .games-panel > .page-head h1 { flex: 1 1 auto; }
-  #view-replay .games-panel:not(:has(.lr:not(.head))) .games-refresh-btn { display: none; }
-  #view-replay.is-active .games-panel:has(.lr:not(.head)) > .toolbar > #lichess-compare-btn { display: none; }
-  #view-replay.is-active :is(.games-panel, .scout-panel):not([hidden]) > .toolbar > :is(#lichess-compare-btn, #scout-btn) {
-    position: fixed;
-    z-index: 30;
-    left: var(--phone-gutter);
-    right: var(--phone-gutter);
-    bottom: calc(var(--phone-bar-h) + env(safe-area-inset-bottom) + 12px);
-    width: auto;
-    margin: 0;
-    font-size: 14px;
-    outline: 12px solid var(--bg);
-  }
-  /* The docked pill floats over rows that scroll under its plate: its hit
-     band would take taps meant for the row just above it (Scout's Black tab). */
-  #view-replay.is-active :is(.games-panel, .scout-panel):not([hidden]) > .toolbar > :is(#lichess-compare-btn, #scout-btn)::before { content: none; }
-  .workspace:has(> .view.is-active#view-replay) { padding-bottom: calc(var(--phone-bar-h) + env(safe-area-inset-bottom) + 90px); }
-  /* With no source there is nothing to check, so Check leaves the dock rather
-     than sitting in it disabled. The real next step takes the dock: Link
-     Lichess account (or Sign in for a guest), as the page's one filled action.
-     With sources linked but none picked, Add in the card is the step and the
-     dock stays empty. The card's row is then just "Games from" and Add. */
-  #view-replay .games-panel > .toolbar:has(#games-source-chips:empty, .src-chip-signin) > #lichess-compare-btn { display: none; }
+  #view-replay .games-refresh-btn { width: auto; padding-inline: 10px; white-space: nowrap; }
+  #view-replay .games-panel:has(#games-source-chips:empty, .src-chip-signin) .games-refresh-btn { display: none; }
   #view-replay .toolbar > .src:has(.src-chip-signin) > .src-label { grid-column: auto; }
   #view-replay .toolbar > .src:has(.src-chip-signin) > .src-chips { display: contents; }
-  #view-replay.is-active .games-panel:not([hidden]) .src-chip.src-chip-signin {
-    position: fixed;
-    z-index: 30;
-    left: var(--phone-gutter);
-    right: var(--phone-gutter);
-    bottom: calc(var(--phone-bar-h) + env(safe-area-inset-bottom) + 12px);
-    justify-content: center;
-    /* The same box and type as Scout's docked Start and every phone primary. */
-    height: 36px;
-    min-height: 0;
-    padding: 0 16px;
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
-    background: var(--accent);
-    color: var(--accent-ink);
-    font-size: 14px;
-    font-weight: 500;
-    line-height: normal;
-    outline: 12px solid var(--bg);
+  #view-replay .games-panel .src-chip.src-chip-signin {
+    justify-self: start;
+    height: var(--control-h);
+    padding-inline: 10px;
   }
 }

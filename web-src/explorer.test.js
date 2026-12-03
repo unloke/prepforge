@@ -206,6 +206,20 @@ describe("createExplorerClient", () => {
     expect(stats.totalGames).toBe(100);
   });
 
+  it("retries immediately after the user links their Lichess account", async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce({
+        status: 400,
+        json: async () => ({ detail: "link your Lichess account to use the opening explorer" }),
+      })
+      .mockResolvedValueOnce(okResponse(RAW));
+    const client = createExplorerClient({ fetchImpl, storage: memoryStorage(), now: () => 1_000 });
+
+    await expect(client.fetchStats("masters", FEN)).rejects.toThrow("link your Lichess account");
+    await expect(client.fetchStats("masters", FEN)).resolves.toMatchObject({ totalGames: 100 });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("evicts the oldest entries beyond the cap", async () => {
     const storage = memoryStorage();
     const fetchImpl = vi.fn(async () => okResponse(RAW));

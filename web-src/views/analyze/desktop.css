@@ -613,7 +613,7 @@
   #view-analyze #analysis-summary .rp-phases .rp-sym .rp-n {
     height: 23px;
     line-height: 23px;
-    font: 500 13px/23px var(--sans);
+    font: 500 13px/23px var(--font);
     color: var(--text);
   }
   #view-analyze #analysis-summary .rp-phases .rp-sym .rp-phase {

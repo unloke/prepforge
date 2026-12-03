@@ -344,7 +344,7 @@ async function runViewport(vp) {
       departure_reason: "no_repertoire_for_color", in_repertoire: false, matched_plies: 0 };
     await page.route("**/api/lichess/compare", route => route.fulfill({ json: { count: 1, games: [game] } }));
     await page.locator('[data-testid="nav-replay"]').evaluate(el => el.click());
-    await page.locator("#lichess-compare-btn").click();
+    await page.locator(vp.width <= 760 ? ".games-refresh-btn" : "#lichess-compare-btn").click();
     await page.locator('[data-act="create-prep"]').waitFor();
     await page.locator('.focus-timeline [data-ply="1"]').click();
     await page.locator('[data-act="create-prep"]').click();

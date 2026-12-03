@@ -163,6 +163,10 @@
 .coach-card:has(> .coach-review:not([hidden])) { --coach-review: calc(var(--control-h-sm) + var(--coach-gap)); }
 @media (min-width: 761px) and (max-width: 860px) {
   .coach-card { --coach-line: 22px; }
+  .coach-card .cc-head { gap: 5px; }
+  .coach-card .phase-chip { padding: 1px 6px; }
+  .coach-card #analyze-actions { gap: 4px; }
+  .coach-card #analyze-actions .btn.sm { padding-inline: 8px; }
 }
 /* The gap between rows is each row's own margin, not a grid gap: a grid gap is
    also charged after the prep row, and with the note hidden that 6px landed
@@ -1232,7 +1236,7 @@
     height: auto;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   .cr-practice-head,
   .cr-practice-head .train-back,
   .cr-practice-action .btn {

@@ -52,7 +52,7 @@ describe("Build tree notes, opening and move menu", () => {
     const { view, elements } = harness();
     view.renderBuilderTree();
     const tree = elements["builder-tree"].innerHTML;
-    expect(tree).toMatch(/<\/button><div class="mtree-comment" data-note-for="e4">Best by test\. /);
+    expect(tree).toMatch(/<\/button><div class="mtree-comment" data-note-for="e4"[^>]*>Best by test\. /);
     expect(tree).toContain('class="move-ref"');
     // The note is no longer a dot with a tooltip, nor a second copy under the trail.
     expect(tree).not.toContain("mtree-note");

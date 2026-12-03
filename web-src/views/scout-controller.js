@@ -113,15 +113,9 @@ function paintScoutSource() {
   // session is unread it says nothing: a guest/signed-in distinction is a guess.
   const hint = document.getElementById("scout-empty-hint");
   if (hint) {
-    hint.textContent = !appState.authKnown
-      ? ""
-      : !appState.signedIn
-        ? "Sign in, add a Lichess username, then Start."
-        : visible.length
-          ? "Press Start."
-          : linked.length
-            ? "Add a Lichess username or pick Self, then Start."
-            : "Add a Lichess username as a source, then Start.";
+    hint.textContent = !appState.authKnown ? ""
+      : !appState.signedIn ? "Sign in to scout."
+        : visible.length ? "" : "Add a Lichess username.";
   }
 }
 

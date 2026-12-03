@@ -138,11 +138,10 @@ describe("Move counts (P2-4)", () => {
     expect(summarizeBuild(build)).toEqual({ moves: 5, lines: 2, train: 2 });
   });
 
-  it("uses the same 'to train' wording on the Library row and the Repertoire header", () => {
-    expect(dashboard).toContain("to train`");
+  it("keeps Library row move counts concise without 'trainable move' jargon", () => {
+    expect(dashboard).toContain('move${item.health.trainable === 1 ? "" : "s"}`');
     expect(dashboard).not.toContain("trainable move");
-    // The Repertoire's count is a caption on the repertoire's name, and it
-    // says "to train" exactly as the Library row does.
+    // The Repertoire's full tooltip caption stays on the repertoire's name.
     expect(app).toContain('${train} to train.`');
   });
 });

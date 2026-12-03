@@ -55,19 +55,19 @@
 .undo-toast {
   position: absolute;
   z-index: 8;
-  top: 8px;
-  right: 10px;
+  bottom: 12px;
+  right: 12px;
   display: flex;
   align-items: center;
   gap: 8px;
   width: max-content;
-  max-width: calc(100% - 20px);
+  max-width: calc(100% - 24px);
   margin: 0;
   padding: 6px 8px 6px 14px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
   background: var(--float);
-  box-shadow: var(--shadow-pop, 0 8px 24px rgb(0 0 0 / 0.16));
+  box-shadow: var(--shadow-2);
   font-size: var(--fs-s);
   color: var(--text);
 }
@@ -82,7 +82,7 @@
 .undo-toast .btn { flex: none; color: var(--accent-strong); }
 
 
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   .undo-toast {
     position: fixed;
     z-index: 90;
@@ -639,7 +639,7 @@
 
 .notice[data-tone="error"] {
   --tone: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line));
 }
 
 
@@ -773,11 +773,15 @@
 .notice-action.is-primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: var(--on-accent);
+  color: var(--accent-ink);
 }
 
 
-.notice-action.is-primary:hover { background: var(--accent-strong); border-color: var(--accent-strong); }
+.notice-action.is-primary:hover {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--accent-strong-ink);
+}
 
 
 .notice-stop { color: var(--danger); }

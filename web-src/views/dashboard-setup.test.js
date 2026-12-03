@@ -264,7 +264,7 @@ describe("dashboard setup checklist", () => {
     );
     await view.loadDashboard();
     expect(String(todayCard.innerHTML)).toContain("Reviews clear");
-    expect(String(todayCard.innerHTML)).toContain("41 new moves to learn");
+    expect(String(todayCard.innerHTML)).toContain("41 new moves");
     expect(String(todayCard.innerHTML)).not.toContain("Queue is clear");
     expect(String(todayCard.innerHTML)).toContain("Learn new moves");
   });
@@ -278,7 +278,7 @@ describe("dashboard setup checklist", () => {
     expect(String(todayCard.innerHTML)).not.toContain("Reviews clear");
     expect(String(todayCard.innerHTML)).not.toContain("Queue is clear");
     expect(String(todayCard.innerHTML)).toContain('<p class="today-queue">1 weak spot to review</p>');
-    expect(String(todayCard.innerHTML)).toContain("33 new moves to learn");
+    expect(String(todayCard.innerHTML)).toContain("33 new moves");
     expect(String(todayCard.innerHTML)).not.toContain("Learn new moves");
   });
 
@@ -352,7 +352,7 @@ describe("dashboard setup checklist", () => {
     await view.loadDashboard();
     const today = String(todayCard.innerHTML);
     expect(today).toContain("1 repertoire not opened yet");
-    expect(today).toContain("7 new moves to learn");
+    expect(today).toContain("7 new moves");
     expect(today).not.toContain("Queue is clear");
   });
 
@@ -381,7 +381,7 @@ describe("dashboard setup checklist", () => {
     ]);
     await view.loadDashboard();
     expect(String(todayCard.innerHTML)).toContain('<p class="today-queue">3 due now</p>');
-    expect(String(todayCard.innerHTML)).toContain("5 new moves to learn");
+    expect(String(todayCard.innerHTML)).toContain("5 new moves");
     expect(String(todayCard.innerHTML)).toMatch(/data-testid="dashboard-train-now">Train</);
   });
 
@@ -448,7 +448,7 @@ describe("dashboard setup checklist", () => {
     expect(String(container.innerHTML)).toContain("Current repertoire");
     expect(String(container.innerHTML)).not.toContain("Old load failed");
     expect(String(todayCard.innerHTML)).toContain("1 weak spot to review");
-    expect(String(todayCard.innerHTML)).toContain("2 new moves to learn");
+    expect(String(todayCard.innerHTML)).toContain("2 new moves");
   });
 
   it("renders the already adopted listing when a superseded refresh is discarded", async () => {

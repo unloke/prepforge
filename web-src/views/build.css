@@ -88,7 +88,7 @@ body.is-guest .build-empty-member, body:not(.is-guest) .build-empty-guest { disp
 #builder-tree > .mtree.is-enter { animation: view-enter var(--dur) var(--ease-out) both; }
 
 @keyframes fork-enter {
-  from { opacity: 0; transform: translateY(-4px); }
+  from { opacity: 0; transform: translateY(6px); }
 }
 
 #explorer-rows > .is-enter,
@@ -166,22 +166,33 @@ body.is-guest .build-empty-member, body:not(.is-guest) .build-empty-guest { disp
 
 .build-tree-region > .tree-wrap { flex: 1 1 auto; min-height: 0; }
 
-/* The fork sits under the tree in its own space: floating over the tree, it
-   covered the first rows of the flowing lines. */
+/* The fork sits under the tree as one single compact row unless expanded. */
 .forkbar {
   order: 1;
   flex: none;
   margin: 6px 10px 8px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 7px 10px 7px 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
   background: var(--panel);
   min-width: 0;
 }
+
+.forkbar:has(.fork-chips.is-all) { flex-wrap: wrap; }
+
+.forkbar:not(:has(.fork-chips.is-all)) .fork-head { display: contents; }
+
+.forkbar:not(:has(.fork-chips.is-all)) .fork-close { order: 1; }
+
+.forkbar .fork-head .count { display: none; }
+
+.forkbar .fork-chips:not(.is-all) { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+
+.forkbar .fork-chips:not(.is-all)::-webkit-scrollbar { display: none; }
 
 .forkbar .fork-chips { flex-wrap: wrap; }
 
@@ -455,10 +466,19 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 
 .dock-opts-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* A narrow dock (the 1000px window) keeps the row by showing the button as its
-   icon; its name stays in the tooltip and the accessible name. */
+/* A narrow dock (the 1024px window) drops the sliders icon first so the active
+   database label ("Masters" / "Players") stays readable; only very tight docks
+   collapse to the icon alone. */
 @container dock (max-width: 470px) {
+  .dock-head { gap: 4px; padding-left: 10px; }
+  .dock-tabs { margin-left: -6px; }
+  .dock-tabs button { padding: 8px 6px; }
+  .dock-opts { max-width: 110px; padding: 0 7px; gap: 4px; }
+  .dock-opts .bi { display: none; }
+}
+@container dock (max-width: 320px) {
   .dock-opts { width: var(--control-h); padding: 0; justify-content: center; }
+  .dock-opts .bi { display: block; }
   .dock-opts-label { display: none; }
 }
 
@@ -978,7 +998,14 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 
 #build-rep-header .rep-name { font-size: 14px; font-weight: 500; flex: 0 1 auto; }
 
-#build-rep-header .rep-color-sub { font-size: 12px; font-weight: 400; }
+#build-rep-header .rep-color-sub {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 /* Explorer database toggle: the chosen database is a plate on the segment
    track with full-ink text. It used to add accent text, a 1px ring and an

@@ -154,7 +154,7 @@
     min-height: 36px;
   }
   #analysis-summary .rp-phases .rp-sym .rp-n {
-    font: 500 15px/36px var(--sans);
+    font: 500 15px/36px var(--font);
     height: 36px;
   }
   #analysis-summary .rp-detail > summary { display: none; }
@@ -212,7 +212,7 @@
 }
 #analysis-summary .rp-phases .rp-sym .rp-phase {
   min-height: 34px;
-  gap: 1px;
+  gap: 2px 6px;
   padding: 2px 6px;
 }
 #analysis-summary .rp-counts.rp-sym .rp-col {

@@ -89,12 +89,13 @@
    drawn at the 36px control height like every other phone control. */
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   .src-chip-x {
+    flex: none;
     width: 44px;
     height: 44px;
     margin: -12px -6px -12px -2px;
     font-size: 16px;
   }
-  .src-chip { height: auto; min-height: var(--control-h); padding-left: 11px; font-size: var(--fs-s); white-space: normal; overflow-wrap: anywhere; }
+  .src-chip { height: var(--control-h); min-height: var(--control-h); max-width: 100%; padding-left: 11px; font-size: var(--fs-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* Fit the full remove target inside a row's 6px padding, not outside its list. */
   .src-row.is-external .src-chip-x { margin-block: -6px; }
 }

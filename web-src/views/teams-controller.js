@@ -95,8 +95,6 @@ async function openTeamDetail(teamId) {
       button.onclick = null;
     }
   }
-  const inviteCta = document.getElementById("team-invite-cta");
-  if (inviteCta) { inviteCta.hidden = !canManageKnown; inviteCta.disabled = true; }
   syncTeamActions();
   const name = document.getElementById("team-detail-name");
   if (name) name.textContent = known?.name || "Team";
@@ -131,7 +129,7 @@ async function openTeamDetail(teamId) {
   }
   if (!isCurrent()) return;
   card.setAttribute?.("aria-busy", "false");
-  for (const id of ["team-add-member", "team-detail-invite", "team-share-rep", "team-detail-rename", "team-detail-delete", "team-invite-cta"]) {
+  for (const id of ["team-add-member", "team-detail-invite", "team-share-rep", "team-detail-rename", "team-detail-delete"]) {
     const button = document.getElementById(id);
     if (button) button.disabled = false;
   }
@@ -144,8 +142,6 @@ async function openTeamDetail(teamId) {
   if (addBtn) { addBtn.hidden = !canManage; addBtn.onclick = () => addTeamMember(teamId); }
   const inviteBtn = document.getElementById("team-detail-invite");
   if (inviteBtn) { inviteBtn.hidden = !canManage; inviteBtn.onclick = () => teamInvite(teamId); }
-  // A phone's bottom action: managers invite from the Members tab.
-  if (inviteCta) inviteCta.hidden = !canManage;
   const shareBtn = document.getElementById("team-share-rep");
   if (shareBtn) { shareBtn.hidden = false; shareBtn.onclick = () => shareRepertoireIntoTeam(teamId); }
   const renameBtn = document.getElementById("team-detail-rename");

@@ -33,3 +33,24 @@
   }
 }
 
+:root[data-motion="reduce"] *,
+:root[data-motion="reduce"] *::before,
+:root[data-motion="reduce"] *::after,
+:root[data-motion="reduce"] *::backdrop {
+  animation-duration: 0.001ms !important;
+  animation-delay: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+:root[data-motion="reduce"] .confetti-layer {
+  display: none;
+}
+
+:root[data-motion="reduce"] .btn:active,
+:root[data-motion="reduce"] .btn.icon:active,
+:root[data-motion="reduce"] .sheet-row:active {
+  transform: none;
+}
+

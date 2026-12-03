@@ -120,7 +120,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   /* A subline is never under 12px on a phone. */
   .modal.training-history { --th-meta: 12px; max-height: 82svh; }
   .th-head { padding: 6px 8px 6px 14px; }

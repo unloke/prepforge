@@ -306,6 +306,6 @@
 #builder-tree .mtree-move.is-gap::after {
   content: " ?";
   position: static;
-  color: var(--negative);
+  color: var(--danger);
   font-weight: 600;
 }

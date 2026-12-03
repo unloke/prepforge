@@ -3,6 +3,7 @@
   display: grid;
   gap: var(--gap-card);
   align-items: start;
+  max-width: 1640px;
 }
 
 /* Desktop: two panes of the same height, like a list beside a work surface. The
@@ -135,13 +136,21 @@
 .team-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .team-title h2 { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .teams:has(.team-detail:not([hidden])) .team-empty { display: none; }
+.team-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  background: var(--panel-soft);
+}
 .teams .tabs {
   display: flex;
   gap: 18px;
-  padding: 0 16px;
+  padding: 0;
   /* The strip carries its own fill, so it does not need a line under it. The
      active tab's accent underline is the only rule in the strip. */
-  background: var(--panel-soft);
+  background: none;
 }
 .teams .tabs button {
   display: inline-flex;
@@ -178,17 +187,18 @@
   }
 }
 
-/* The pane's action lives on its own line above the rows — the tab already
-   names the pane, so a second bold label under it was a repeat. */
+/* The active pane's action shares the tab strip on desktop/tablet so there is
+   no empty row between the tabs and the first member/repertoire row. */
 .sub-head {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 8px 16px;
+  padding: 4px 0;
 }
-/* A role without the pane's action has nothing to put on that line: an empty
-   strip there read as a gap between the tabs and the first row. */
+.team-detail:has(#team-panel-members[hidden]) #team-add-member,
+.team-detail:has(#team-panel-repertoires[hidden]) #team-share-rep { display: none; }
+/* A role without the pane's action has nothing to put on that line. */
 .sub-head:not(:has(> .btn:not([hidden]))) { display: none; }
 .mem-row {
   display: flex;
@@ -331,12 +341,9 @@ select.team-role-select {
 
 /* ---- Phone-only parts ---------------------------------------------------- */
 
-/* The open team's ⋯ (its sheet is index.html #team-actions), the bottom Invite
-   and the role in a row's second line belong to the phone layout below; a wide
-   screen shows the same actions in the head and the role as a badge. */
+/* The phone's ⋯ opens #team-actions. The share and member controls stay
+   in their panels on larger screens. */
 .team-more,
-.team-invite-cta,
-.team-invite-cta[hidden],
 .sub-role,
 .tab-short { display: none; }
 /* Name, then its second fact on the same line ("Mira Chen · mira_c"). */
@@ -459,16 +466,34 @@ select.team-role-select {
      name never takes a second line; the full name is in Rename. */
   #view-teams .team-detail > .card-head {
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-columns: 44px minmax(0, 1fr) auto auto;
     align-items: center;
     column-gap: 4px;
-    min-height: 60px;
-    padding: 4px 6px;
+    min-height: 56px;
+    padding: 4px 8px;
   }
-  #view-teams .team-detail > .card-head > :is(.spacer, #team-detail-invite, #team-detail-rename, #team-detail-delete) { display: none; }
-  #team-detail-close { grid-column: 1; grid-row: 1; width: 36px; height: 36px; border: 0; background: transparent; font-size: 0; color: var(--text); }
+  #view-teams .team-detail > .card-head > :is(.spacer, #team-detail-rename, #team-detail-delete) { display: none; }
+  #view-teams #team-detail-invite:not([hidden]) { grid-column: 3; grid-row: 1; width: 44px; height: 44px; padding: 0; justify-content: center; }
+  #view-teams #team-detail-invite .invite-word { display: none; }
+  #team-detail-close {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: center;
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: transparent;
+    font-size: 0;
+    color: var(--text);
+  }
   #team-detail-close::before {
     content: "";
+    position: static;
+    inset: auto;
     width: 10px;
     height: 10px;
     border: solid currentColor;
@@ -491,7 +516,7 @@ select.team-role-select {
     font-size: 13px;
     font-weight: 500;
   }
-  #view-teams .team-more { grid-column: 3; display: inline-flex; width: 36px; height: 36px; padding: 0; justify-content: center; }
+  #view-teams .team-more { grid-column: 4; grid-row: 1; justify-self: center; align-self: center; display: inline-flex; width: 44px; height: 44px; padding: 0; justify-content: center; }
   #view-teams .team-more[hidden] { display: none; }
   #view-teams .team-more svg { fill: currentColor; }
   #team-actions[open] { top: auto; width: auto; max-width: none; margin: 0; border: 0; color: inherit; }
@@ -504,42 +529,15 @@ select.team-role-select {
 
   /* Members | Shared repertoires split the strip in halves (a segmented
      choice, as in the Chess.com club screen), each a 44px thumb target. */
-  #view-teams .teams .tabs { gap: 0; padding: 0 8px; }
+  #view-teams .team-tabs-bar { padding: 0; }
+  #view-teams .teams .tabs { flex: 1 1 auto; gap: 0; padding: 0 8px; }
   /* Inside a team "Shared" goes without saying; the short label lets both
      halves hold their label at 360. */
   #view-teams .tab-long { display: none; }
   #view-teams .tab-short { display: inline; }
   #view-teams .teams .tabs button { flex: 1 1 0; justify-content: center; min-height: 36px; padding: 0 6px; font-size: 14px; white-space: nowrap; }
 
-  /* The pane's one action docks above the tab bar, where the thumb is
-     (Games' Check and Scout's Start sit there too): Invite people on Members
-     for a manager, Share a repertoire on Shared. Add by username moves to ⋯.
-     The 12px ground ring is a plate, so rows scrolling under it do not peek
-     past its corners. */
-  #view-teams .team-detail .sub-head {
-    position: fixed;
-    z-index: 30;
-    left: var(--phone-gutter);
-    right: var(--phone-gutter);
-    bottom: calc(var(--phone-bar-h) + env(safe-area-inset-bottom) + 12px);
-    padding: 0;
-    background: var(--bg);
-    outline: 12px solid var(--bg);
-  }
-  #view-teams .team-detail .sub-head > .spacer,
-  #view-teams #team-add-member { display: none; }
-  #view-teams #team-panel-members .sub-head:not(:has(.team-invite-cta:not([hidden]))) { display: none; }
-  #view-teams .sub-head > .btn:not([hidden]) {
-    display: inline-flex;
-    flex: 1 1 auto;
-    justify-content: center;
-    height: 48px;
-    font-size: 15px;
-  }
-  #view-teams #team-share-rep { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
-  .workspace:has(> #view-teams.is-active .team-detail:not([hidden]) [data-team-panel]:not([hidden]) .sub-head .btn:not([hidden])) {
-    padding-bottom: calc(var(--phone-bar-h) + env(safe-area-inset-bottom) + 84px);
-  }
+  #view-teams .team-detail .sub-head { display: none; }
   #view-teams .team-invite-foot,
   .invite-modal .invite-done { min-height: 36px; font-size: 15px; }
   .invite-modal .modal-footer .btn { min-width: 0; padding: 0 10px; }

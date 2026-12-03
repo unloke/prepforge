@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <meta name="supported-color-schemes" content="light dark" />
     <title>PrepForge Chess</title>
@@ -323,8 +323,8 @@
             <div class="board-bar">
               <div class="bb-nav">
                 <button class="btn icon" id="build-root" title="Go to start" aria-label="Go to start"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6v12M17 6l-6 6 6 6"/></svg></button>
-                <button class="btn icon" id="build-parent" title="Back one move" aria-label="Back one move"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-                <button class="btn icon" id="build-next" title="Forward one move" aria-label="Forward one move"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+                <button class="btn icon" id="build-parent" title="Previous move" aria-label="Previous move"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+                <button class="btn icon" id="build-next" title="Next move" aria-label="Next move"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
                 <button class="btn icon" id="build-end" title="To end of line" aria-label="Go to end of line"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 6v12M7 6l6 6-6 6"/></svg></button>
               </div>
               <span class="board-label" id="build-board-label"></span>
@@ -450,7 +450,6 @@
             <div class="blitz-bar" id="train-blitz" hidden aria-hidden="true">
               <i id="train-blitz-fill"></i>
             </div>
-            <span class="blitz-secs" id="train-blitz-secs" data-testid="train-blitz-secs" hidden></span>
             <div class="study-board-frame">
               <div class="board-stack">
                 <div class="chessboard" id="train-board" data-testid="train-board"></div>
@@ -481,6 +480,7 @@
                 <span class="train-head-mode" id="train-head-mode"></span>
                 <span class="train-scope-chip" id="train-scope-chip" data-testid="train-scope-chip"></span>
               </div>
+              <span class="blitz-secs" id="train-blitz-secs" data-testid="train-blitz-secs" hidden></span>
               <span class="train-count" id="train-line-label"></span>
               <button type="button" class="btn icon ghost train-history-btn" id="train-history-open" data-train-history aria-haspopup="dialog" title="History" aria-label="Training history"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.8"/></svg></button>
             </header>
@@ -587,7 +587,7 @@
       <section class="view research-view" id="view-replay" data-testid="view-replay">
         <div class="review">
           <section class="games-panel" data-replay-panel="games" role="tabpanel" aria-labelledby="nav-replay">
-            <header class="page-head"><h1>Games</h1><button type="button" class="page-head-btn games-refresh-btn" data-mirror="#lichess-compare-btn" aria-label="Check games" title="Check games"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button><button type="button" class="page-head-btn" id="games-setup" aria-expanded="false" aria-label="Games source and sample" title="Games source and sample"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></header>
+            <header class="page-head"><h1>Games</h1><button type="button" class="page-head-btn games-refresh-btn" data-mirror="#lichess-compare-btn" aria-label="Check games" title="Check games">Check</button><button type="button" class="page-head-btn" id="games-setup" aria-expanded="false" aria-label="Games source and sample" title="Games source and sample"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></header>
             <div class="toolbar" role="group" aria-label="Game review controls">
               <div class="src">
                 <span class="src-label">Games from</span>
@@ -610,7 +610,7 @@
             <div id="replay-results" class="replay-results"><div class="triage"><section class="ledger card" aria-label="Games to review"><header class="card-head"><h2>Games to review</h2></header><div class="ledger-table" data-ui><div class="ledger-empty empty-state big"><h3>No games checked yet</h3><p id="games-idle-hint"></p></div></div></section></div></div>
           </section>
           <section class="replay-card-scout scout-panel" data-replay-panel="scout" role="tabpanel" aria-labelledby="nav-scout" hidden>
-            <header class="page-head"><h1>Scout</h1></header>
+            <header class="page-head"><h1>Scout</h1><button type="button" class="btn primary scout-head-action" id="scout-head-action" data-mirror="#scout-btn" disabled>Start</button></header>
             <div class="toolbar" role="group" aria-label="Opponent scouting controls">
               <div class="src">
                 <span class="src-label">Opponent</span>
@@ -659,7 +659,7 @@
                     </section>
                   </div>
                 </div>
-                <div class="scout-empty empty-state big"><h3>Scout an opponent</h3><p id="scout-empty-hint">Add a Lichess username as a source, then Start.</p></div>
+                <div class="scout-empty empty-state big"><h3>Scout an opponent</h3><p id="scout-empty-hint"></p></div>
                 <div id="scout-profile" class="scout-profile profile card" hidden></div>
                 <div id="scout-results" class="scout-results"></div>
                 <div data-unlock-place="scout" hidden></div>
@@ -711,29 +711,27 @@
                 <button type="button" class="sheet-done" data-sheet-close autofocus>Done</button>
               </div>
               <div class="sheet-rows">
+                <button type="button" class="sheet-row" data-mirror="#team-share-rep" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Share a repertoire</span></button>
                 <button type="button" class="sheet-row" data-mirror="#team-add-member" data-for="add"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3.5"/><path d="M3.5 19a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></svg><span>Add by Lichess username</span></button>
                 <button type="button" class="sheet-row" data-mirror="#team-detail-rename" data-for="rename"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5l4 4L9 19H5v-4z"/></svg><span>Rename team</span></button>
                 <button type="button" class="sheet-row is-danger" data-mirror="#team-members .team-remove[data-self='1']" data-for="leave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg><span>Leave team</span></button>
                 <button type="button" class="sheet-row is-danger" data-mirror="#team-detail-delete" data-for="delete"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2l.9-12.5"/></svg><span>Delete team</span></button>
               </div>
             </dialog>
-            <div class="tabs" role="tablist" aria-label="Team workspace">
-              <button type="button" id="team-tab-members" class="is-active" data-team-pane="members" role="tab" aria-controls="team-panel-members" aria-selected="true">Members <span class="count" data-team-count="members" hidden></span></button>
-              <button type="button" id="team-tab-repertoires" data-team-pane="repertoires" role="tab" aria-controls="team-panel-repertoires" aria-selected="false" tabindex="-1"><span class="tab-long">Shared repertoires</span><span class="tab-short">Repertoires</span> <span class="count" data-team-count="repertoires" hidden></span></button>
+            <div class="team-tabs-bar">
+              <div class="tabs" role="tablist" aria-label="Team workspace">
+                <button type="button" id="team-tab-members" class="is-active" data-team-pane="members" role="tab" aria-controls="team-panel-members" aria-selected="true">Members <span class="count" data-team-count="members" hidden></span></button>
+                <button type="button" id="team-tab-repertoires" data-team-pane="repertoires" role="tab" aria-controls="team-panel-repertoires" aria-selected="false" tabindex="-1">Repertoires <span class="count" data-team-count="repertoires" hidden></span></button>
+              </div>
+              <div class="sub-head">
+                <button class="btn sm" id="team-add-member" data-testid="team-add-member" title="Add someone who already has a PrepForge account, by their linked Lichess username" hidden>Add member</button>
+                <button class="btn sm" id="team-share-rep" data-testid="team-share-rep" hidden>Share a repertoire</button>
+              </div>
             </div>
             <section id="team-panel-members" data-team-panel="members" role="tabpanel" aria-labelledby="team-tab-members">
-              <div class="sub-head">
-                <span class="spacer"></span>
-                <button type="button" class="btn primary team-invite-cta" id="team-invite-cta" data-mirror="#team-detail-invite">Invite people</button>
-                <button class="btn sm" id="team-add-member" data-testid="team-add-member" title="Add someone who already has a PrepForge account, by their linked Lichess username" hidden>Add member</button>
-              </div>
               <div id="team-members" data-testid="team-members" data-ui></div>
             </section>
             <section id="team-panel-repertoires" data-team-panel="repertoires" role="tabpanel" aria-labelledby="team-tab-repertoires" hidden>
-              <div class="sub-head">
-                <span class="spacer"></span>
-                <button class="btn sm" id="team-share-rep" data-testid="team-share-rep" hidden>Share a repertoire</button>
-              </div>
               <div id="team-shared-repertoires" data-testid="team-shared-repertoires" data-ui></div>
             </section>
             <footer class="team-invite-foot faint" id="team-invite-foot" hidden></footer>
@@ -875,7 +873,7 @@
                   <span class="pf-row-label" id="settings-arrow-opacity-label">Arrow opacity</span>
                 </span>
                 <div class="slider">
-                  <input type="range" id="settings-arrow-opacity" min="35" max="95" step="5" value="68" aria-labelledby="settings-arrow-opacity-label" />
+                  <input type="range" id="settings-arrow-opacity" min="35" max="95" step="1" value="68" aria-labelledby="settings-arrow-opacity-label" />
                   <b class="strength-readout" id="settings-arrow-opacity-readout">68%</b>
                 </div>
               </div>
@@ -1026,7 +1024,7 @@
                 </div>
               </div>
               <div class="set-row">
-                <span id="settings-maia-rating-label">Maia3 strength</span>
+                <span id="settings-maia-rating-label">Maia 3 strength</span>
                 <div class="slider">
                   <span id="settings-maia-auto-label">Auto</span>
                   <button type="button" class="pf-switch" id="settings-maia-auto" role="switch" aria-checked="true" aria-labelledby="settings-maia-auto-label" title="Match my Lichess rating"><span class="pf-knob"></span></button>

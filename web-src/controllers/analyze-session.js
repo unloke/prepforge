@@ -748,13 +748,35 @@ async function playMoveAt(nodeId, uci) {
   await onAnalysisBoardMove(uci, from.fenAfter);
 }
 
+function monotonicPhaseForCurrentNode(gamePhaseFn) {
+  const tree = analysisState.analysisTree;
+  const nodeId = analysisState.analysisCurrentNodeId;
+  if (!tree?.byId || !nodeId || typeof gamePhaseFn !== "function") return null;
+  const order = ["opening", "middlegame", "endgame"];
+  const chain = [];
+  let cur = tree.byId.get(nodeId);
+  while (cur) {
+    chain.push(cur);
+    cur = cur.parentId ? tree.byId.get(cur.parentId) : null;
+  }
+  let at = 0;
+  for (let i = chain.length - 1; i >= 0; i -= 1) {
+    const f = chain[i].fenAfter;
+    if (!f) continue;
+    const idx = order.indexOf(gamePhaseFn(f));
+    if (idx > at) at = idx;
+  }
+  return order[at];
+}
+
 function paintPhaseFromFen(fen) {
   if (!fen) return;
   const ctx = analysisState.explainContext;
   loadPhaseCoach()
     .then((m) => {
       if (analysisState.explainContext !== ctx || activeViewName() !== "analyze") return;
-      const model = m.buildPhaseCoach({ fen, predictions: [] });
+      const phase = monotonicPhaseForCurrentNode(m.gamePhase) || undefined;
+      const model = m.buildPhaseCoach({ fen, phase, predictions: [] });
       paintPhaseChip(model.phase, model.title);
     })
     .catch(() => {});
@@ -763,8 +785,12 @@ function paintPhaseFromFen(fen) {
 function paintMaiaCoachFromRead(fen, read, extra = {}) {
   loadPhaseCoach()
     .then((m) => {
+      const phase = typeof monotonicPhaseForCurrentNode === "function"
+        ? monotonicPhaseForCurrentNode(m.gamePhase) || undefined
+        : undefined;
       m.paintAnalysisCoach({
         fen,
+        phase,
         predictions: read?.predictions,
         rating: effectiveMaiaRating(),
         ...extra,

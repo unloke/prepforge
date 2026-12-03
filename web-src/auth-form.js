@@ -28,7 +28,7 @@ export function authRequestError(error, now = Date.now()) {
 }
 
 export function cycleAuthFocus(overlay, event) {
-  const controls = [...overlay.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex="0"]')]
+  const controls = [...overlay.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]')]
     .filter((el) => el.getClientRects().length);
   const index = controls.indexOf(document.activeElement);
   const next = event.shiftKey
@@ -52,9 +52,9 @@ export function authInputError(mode, { email = "", password = "", confirm = "" }
     return "";
   }
   if (!email || !password) return "Enter your email and password.";
-  if (mode === "register") {
-    if (!EMAIL_SHAPE.test(email)) return "Enter a valid email address.";
-    if (password.length < 8) return "Password must be at least 8 characters.";
+  if (!EMAIL_SHAPE.test(email)) return "Enter a valid email address.";
+  if (mode === "register" && password.length < 8) {
+    return "Password must be at least 8 characters.";
   }
   return "";
 }

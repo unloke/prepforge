@@ -108,7 +108,7 @@
 /* Grades and phases: a column each, a row per side named by its disc. Equal
    columns, so the two tables line up as one. */
 .rp-tr { display: flex; align-items: center; min-height: 24px; }
-.rp-tr + .rp-tr { border-top: 1px solid var(--rule, var(--line)); } /* taste-skill-ignore: rows of a real table (role=table) */
+.rp-tr + .rp-tr { border-top: 1px solid var(--line); } /* taste-skill-ignore: rows of a real table (role=table) */
 .rp-tr > * { flex: 1 1 0; min-width: 0; }
 .rp-tr > :first-child { flex: 0 0 24px; }
 .rp-side-h { display: inline-flex; align-items: center; padding-left: 8px; }
@@ -377,22 +377,26 @@ button.rp-n.g-mistake { color: var(--warn-text); }
   .coach-card { height: calc(var(--coach-head) + var(--coach-line) * 2 + 4px + var(--coach-foot) + var(--coach-gap) * 2 + var(--coach-review)); }
 }
 
-/* Stacked tablet: the panel under the board is two columns, the coach over
-   the evaluation and the engine on the left, the report and the moves behind
-   tabs on the right. One screen, no page scroll. */
+/* Stacked tablet: full-width evaluation chart across the top of the panel so
+   the win-chance curve has room to breathe and scrub, followed by two columns:
+   the coach and live engine on the left, report and moves behind tabs on the
+   right. Duplicate Next key and Maia download prompt step aside once a game is
+   loaded, matching desktop. */
 @media (min-width: 761px) and (max-width: 860px) and (orientation: portrait), (min-width: 761px) and (max-width: 860px) and (min-height: 521px), (min-width: 761px) and (max-width: 1100px) and (aspect-ratio < 5/6) {
   #analyze-sidebar .panel-scroll { overflow-y: auto; }
   .analyze-main {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-    grid-template-rows: 34px auto auto minmax(64px, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    grid-template-rows: auto 34px auto minmax(64px, 1fr) auto;
     gap: 10px 16px;
   }
-  .analyze-main > .coach-card { grid-column: 1; grid-row: 1 / 3; }
-  .analyze-main > .eval-card { grid-column: 1; grid-row: 3; }
+  .analyze-main > .eval-card { grid-column: 1 / -1; grid-row: 1; --an-eval-h: 82px; }
+  .analyze-main > .coach-card { grid-column: 1; grid-row: 2 / 4; }
   .analyze-main > :is(.analysis-retry-save, .analysis-import-picker) { grid-column: 1 / -1; grid-row: 5; }
+  #view-analyze:has(#analysis-results:not([hidden])) .coach-unlock { display: none; }
+  #view-analyze:has(#coach-review:not([hidden])) #run-analysis[data-action="next-key"]:not(:disabled) { display: none; }
   .an-panes { display: contents; }
-  .an-tabs { display: flex; grid-column: 2; grid-row: 1; }
+  .an-tabs { display: flex; grid-column: 2; grid-row: 2; }
   .an-tab[data-pane="engine"] { display: none; }
   /* One pane at a time on the right, and the engine's lines under the coach.
      The tab names the pane it opens, so the report shows its content without
@@ -405,7 +409,7 @@ button.rp-n.g-mistake { color: var(--warn-text); }
   .an-panes > .report-pane::details-content { content-visibility: visible; block-size: auto; }
   #view-analyze[data-pane="moves"] .an-panes > .moves-pane:not([hidden]) { display: flex; }
   #view-analyze .an-panes > .engine-pane { grid-column: 1; grid-row: 4; display: grid; }
-  .an-panes > :is(.report-pane, .moves-pane) { grid-column: 2; grid-row: 2 / 5; }
+  .an-panes > :is(.report-pane, .moves-pane) { grid-column: 2; grid-row: 3 / 5; }
   #view-analyze:not(:has(#analysis-results:not([hidden]))) #analyze-open { grid-column: 2; grid-row: 1 / 5; }
   #view-analyze .panel-scroll > #analyze-open { min-height: 0; }
   /* No game yet: the coach and engine on the left, both ways to open a game

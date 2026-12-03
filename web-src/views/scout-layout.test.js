@@ -39,11 +39,10 @@ it("on a phone the engine offer waits for the report and follows it", () => {
 
 // The identity is one line above the tabs, and the engine status takes no height
 // in that line: on the desktop it sits over the tabs' row, out of the flow.
-it("on a phone the docked Start gives way to the toolbar while running or showing a report", () => {
+it("on a phone Scout puts Start in its existing page header", () => {
   const phone = cssSource("phone.css");
-  // "A report" is the colour sections; an error block alone keeps the docked Start.
-  // :has() cannot nest, so the test is written as one level of :has.
-  expect(phone).toMatch(/\.scout-panel:is\(\.is-streaming, :has\(#scout-results > \.scout-section\)\) > \.toolbar > #scout-btn \{\s*position: static;/);
+  expect(phone).not.toMatch(/#scout-btn\)\s*\{[^}]*position:\s*fixed/);
+  expect(phone).toMatch(/\.scout-panel \.page-head > \.scout-head-action \{[^}]*display: inline-flex;/);
   // Games and Scout share the pages' 44px title row (it docks as the nav bar).
   expect(phone).not.toMatch(/\.scout-panel > \.page-head \{ min-height: 0; \}/);
   expect(phone).toMatch(/#view-replay \.review > section > \.page-head \{ display: flex; \}/);

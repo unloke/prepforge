@@ -133,8 +133,9 @@ export function createBuildView({
     }
     const { nodes, root, children } = getBuildTree(buildState.build);
     const glyph = routeGlyph(nodes, root?.id, buildState.buildCurrentNodeId, { byId: buildState.buildNodeById, children });
+    const colorLabel = buildState.build.color === "black" ? "Black repertoire" : "White repertoire";
     nameEl.innerHTML =
-      html`<span class="color-dot ${buildState.build.color}"></span><b>${buildState.build.name}</b><span class="rep-color-sub"> · ${buildState.build.color}</span>`;
+      html`<span class="color-dot ${buildState.build.color}" title="${colorLabel}" aria-hidden="true"></span><b>${buildState.build.name}</b><span class="rep-color-sub"> · ${buildState.build.color}</span>`;
     if (atlasButton) {
       atlasButton.innerHTML = glyph;
       atlasButton.hidden = !glyph;
@@ -328,7 +329,7 @@ export function createBuildView({
           title: [status, gap ? "No answer recorded here" : "", "Right-click for move options"].filter(Boolean).join(" · "),
           ...(status ? { label: status } : {}),
           after: b.comment
-            ? html`<div class="mtree-comment${open}" data-note-for="${String(b.id)}">${noteHtml(b)}</div>`
+            ? html`<div class="mtree-comment${open}" data-note-for="${String(b.id)}" role="button" tabindex="0" aria-expanded="${String(Boolean(open))}">${noteHtml(b)}</div>`
             : "",
         };
       },
@@ -351,13 +352,22 @@ export function createBuildView({
   function bindContainerEvents(container) {
     if (boundContainers.has(container) || typeof container.addEventListener !== "function") return;
     boundContainers.add(container);
+    container.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const note = event.target?.closest?.(".mtree-comment[data-note-for]");
+      if (!note || event.target.closest("[data-mt]")) return;
+      event.preventDefault();
+      note.click();
+    });
     container.addEventListener("click", (event) => {
       const note = event.target?.closest?.(".mtree-comment[data-note-for]");
       if (note && !event.target.closest("[data-mt]")) {
         const id = note.dataset.noteFor;
         if (openNotes.has(id)) openNotes.delete(id);
         else openNotes.add(id);
-        note.classList.toggle("is-open", openNotes.has(id));
+        const isOpen = openNotes.has(id);
+        note.classList.toggle("is-open", isOpen);
+        note.setAttribute("aria-expanded", String(isOpen));
         return;
       }
       const toggle = event.target?.closest?.(".mtree-collapse[data-collapse-id]");
@@ -473,10 +483,12 @@ export function createBuildView({
   }
 
   function finishPreviewEntrance(container) {
+    const motionPref = globalThis.document?.documentElement?.dataset?.motion;
+    const reduced = motionPref === "reduce" || (motionPref !== "normal" && Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches));
     for (const el of container.querySelectorAll(".is-preview-entering")) {
       const node = buildState.buildGenerationPreview?.node(el.dataset.nodeId);
       if (node) node.previewEntering = false;
-      if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      if (reduced) {
         el.classList.remove("is-preview-entering");
         continue;
       }

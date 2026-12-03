@@ -265,15 +265,13 @@ async function runViewport(vp) {
   check(await page.locator("#team-detail-invite:not([hidden])").count() === 1, "owner should see Invite");
   check(await page.locator("#team-add-member:not([hidden])").count() === 1, "owner should see Add member");
   if (vp.width <= 760) {
-    // The header is a nav bar (back, the name, ⋯): the name is the one thing a
-    // phone must not cut, so Invite leaves the head and is the Members pane's
-    // primary, "Invite people", a full 44px target on screen.
     const nameFits = await page.locator("#view-teams .team-detail .card-head h2").evaluate((h) => h.scrollWidth <= h.clientWidth + 1);
-    check(nameFits, "the open team's name must not be cut on a phone");
-    check(await page.locator("#team-detail-invite").isHidden(), "a phone's team head leaves Invite to the pane's primary");
-    const inviteBox = await page.locator("#team-invite-cta").boundingBox();
-    check(inviteBox && inviteBox.width >= 44 && inviteBox.height >= 44 && inviteBox.y + inviteBox.height <= vp.height,
-      `Invite people needs an on-screen 44px target on a phone, got ${JSON.stringify(inviteBox)}`);
+    check(nameFits, "the open team's name should fit in the phone test fixture");
+    const inviteBox = await page.locator("#team-detail-invite").boundingBox();
+    const headerBox = await page.locator("#team-detail-card > .card-head").boundingBox();
+    check(inviteBox && headerBox && inviteBox.width >= 44 && inviteBox.height >= 44
+      && inviteBox.y >= headerBox.y && inviteBox.y + inviteBox.height <= headerBox.y + headerBox.height,
+      `Invite needs a 44px target inside the phone header, got ${JSON.stringify(inviteBox)}`);
   }
 
   // Two tabs over ONE panel: Members visible, Shared hidden.
@@ -370,7 +368,7 @@ async function runViewport(vp) {
 
   // Exercise real DOM redraws: its accessible name must survive confirmation,
   // generation, copying and revocation. Opening/reopening must only read status.
-  const inviteOpener = vp.width <= 760 ? "#team-invite-cta" : "#team-detail-invite";
+  const inviteOpener = "#team-detail-invite";
   await page.locator(inviteOpener).click();
   const invite = page.getByRole("dialog", { name: "Team invite link", exact: true });
   await invite.waitFor();

@@ -408,10 +408,32 @@
 .lib-row.is-selected:hover { background: var(--panel-soft); }
 .lib-row.is-selected::before { display: none; }
 
-/* Keep full AA text contrast on disabled rows; quiet only non-text chrome. */
-.lib-row.is-disabled .name { color: var(--muted); }
+/* Disabled repertoires sink to the bottom of All and step back visually while
+   keeping AA text legibility across light/dark themes. */
+.lib-row.is-disabled {
+  background: color-mix(in srgb, var(--surface-3) 36%, transparent);
+}
+.lib-row.is-disabled:hover {
+  background: color-mix(in srgb, var(--surface-3) 64%, transparent);
+}
+.lib-row.is-disabled .name,
+.lib-row.is-disabled .lib-mastery b {
+  color: var(--muted);
+  font-weight: 400;
+}
 .lib-row.is-disabled .color-dot,
-.lib-row.is-disabled .lib-mbar { opacity: 0.5; }
+.lib-row.is-disabled .lib-mbar {
+  opacity: 0.45;
+  filter: saturate(0.2);
+}
+.lib-row.is-disabled .kchip {
+  background: var(--surface-3);
+  color: var(--muted);
+  opacity: 0.72;
+}
+.lib-row.is-disabled .kchip::before {
+  background: var(--label);
+}
 
 
 /* ARIA: the option role covers the info cells; the ⋯ button is its sibling. */
@@ -535,11 +557,6 @@
 .lib-row .kchip.k-weak,
 .lib-row .kchip.k-due,
 .lib-row .kchip.k-new { background: var(--surface-3); color: var(--text); }
-
-
-/* The open row is filled with the chips' own grey: there the chip steps up to
-   the card's white so it still reads as a pill. */
-.lib-row.is-selected .kchip:is(.k-weak, .k-due, .k-new) { background: var(--panel); }
 
 
 .lib-row .kchip.k-weak::before { background: var(--k-weak); }

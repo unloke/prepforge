@@ -45,12 +45,16 @@ export function closePalette() {
   close?.();
 }
 
-function paintPalette() {
-  const box = document.getElementById("palette-results");
-  if (!box) return;
-  box.innerHTML = renderPaletteItems(paletteItems, paletteActive);
+function syncPaletteSelection(box) {
+  const items = box.querySelectorAll("[role='option']");
+  let active = null;
+  items.forEach((el, i) => {
+    const isSel = i === paletteActive;
+    el.setAttribute("aria-selected", String(isSel));
+    el.classList.toggle("is-active", isSel);
+    if (isSel) active = el;
+  });
   const input = document.getElementById("palette-input");
-  const active = box.querySelector('[aria-selected="true"]');
   if (input) {
     if (active) input.setAttribute("aria-activedescendant", active.id);
     else input.removeAttribute("aria-activedescendant");
@@ -67,6 +71,17 @@ function paintPalette() {
       scrollTop: box.scrollTop,
     });
   }
+}
+
+function paintPalette({ selectionOnly = false } = {}) {
+  const box = document.getElementById("palette-results");
+  if (!box) return;
+  if (selectionOnly && box.querySelector("[role='option']")) {
+    syncPaletteSelection(box);
+    return;
+  }
+  box.innerHTML = renderPaletteItems(paletteItems, paletteActive);
+  syncPaletteSelection(box);
 }
 
 export function openPalette() {
@@ -197,11 +212,11 @@ export function bindCommandPalette() {
       if (event.key === "ArrowDown") {
         event.preventDefault();
         paletteActive = Math.min(paletteItems.length - 1, paletteActive + 1);
-        paintPalette();
+        paintPalette({ selectionOnly: true });
       } else if (event.key === "ArrowUp") {
         event.preventDefault();
         paletteActive = Math.max(0, paletteActive - 1);
-        paintPalette();
+        paintPalette({ selectionOnly: true });
       } else if (event.key === "Enter") {
         event.preventDefault();
         // The item may open a dialog with its own document keydown handler

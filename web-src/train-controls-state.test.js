@@ -146,11 +146,11 @@ describe("Home rows", () => {
     expect(String(list.innerHTML)).toContain("1...e5 2.Nf3");
   });
 
-  it("Home says where finished runs will be listed before there is one", async () => {
+  it("hides the Recent section on Home when there are no finished runs", async () => {
     const { deps } = setup({ signedIn: true });
     await createTrainHome(deps).paintTrainHome();
-    expect(doc.getElementById("train-recent-home").hidden).toBe(false);
-    expect(String(doc.getElementById("train-recent-home").innerHTML)).toContain("No finished runs yet");
+    expect(doc.getElementById("train-recent-home").hidden).toBe(true);
+    expect(String(doc.getElementById("train-recent-home").innerHTML)).toBe("");
   });
 
   it("a repertoire opponent with nothing picked cannot start a game", async () => {

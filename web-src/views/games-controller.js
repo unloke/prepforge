@@ -227,11 +227,10 @@ function paintGamesSource() {
 // It only shows before a check — a rendered result replaces the whole host.
 function gamesIdleHint() {
   const selection = gamesSourceSelection();
-  if (!appState.authKnown) return "";
-  if (!appState.signedIn) return "Sign in to check your games against your repertoires.";
+  if (!appState.authKnown || !appState.signedIn) return "";
   return lichessAccounts().length || selection.external.length
-    ? "Press Check games to compare your latest games with your repertoires."
-    : "Connect a Lichess account, then run a check.";
+    ? ""
+    : "Choose a source.";
 }
 
 function bindGamesSource() {

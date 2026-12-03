@@ -87,9 +87,12 @@
 }
 
 
-.pf-switch .pf-knob,
+.pf-switch .pf-knob {
+  background: var(--text);
+}
+
 .pf-switch.is-on .pf-knob {
-  background: #ffffff;
+  background: var(--accent-ink);
 }
 
 
@@ -735,10 +738,12 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 }
 
 
-.color-dot.white { background: var(--dot-white); }
+.color-dot.white { background: var(--dot-white); border-color: var(--muted); }
 
 
-.color-dot.black { background: var(--explorer-black); border-color: var(--muted); }
+.color-dot.black { background: var(--explorer-black); border-color: var(--explorer-black); }
+:root[data-theme="dark"] .color-dot.white { background: var(--dot-white); border-color: transparent; }
+:root[data-theme="dark"] .color-dot.black { background: var(--bg); border-color: var(--text); }
 .color-dot.skeleton-dot { margin-top: 0; }
 
 

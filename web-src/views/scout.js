@@ -323,10 +323,18 @@ export function createScoutView(deps) {
         : state === "running" ? "stop" : state === "paused" ? "resume" : "start";
       // A full batch pauses on its own; the same button pulls the next, older one.
       const older = action === "resume" && scoutSession?.batchFull;
+      const noSources = action === "start" && !scoutPickedUsernames().length;
       btn.textContent = { start: "Start", stop: "Stop", resume: older ? "Load older" : "Resume" }[action];
       if (action === "resume") btn.title = older ? `Fetch up to ${SCOUT_STREAM_BATCH} older games per account` : "";
+      else btn.title = noSources ? "Add a Lichess username to start scouting" : "";
       btn.dataset.scoutAction = action;
-      btn.disabled = initGuard.isInitializing;
+      btn.disabled = initGuard.isInitializing || noSources;
+      const headAction = document.getElementById("scout-head-action");
+      if (headAction) {
+        headAction.textContent = btn.textContent;
+        headAction.title = btn.title;
+        headAction.disabled = btn.disabled;
+      }
     }
     if (resetBtn) {
       resetBtn.hidden = state === "idle" || state === "running";
@@ -1665,6 +1673,7 @@ export function createScoutView(deps) {
       resetScout();
       if (!scoutPickedUsernames().length) setStatus("");
     }
+    updateScoutControls();
   }
 
   async function startScout() {

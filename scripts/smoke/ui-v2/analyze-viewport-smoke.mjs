@@ -217,7 +217,7 @@ async function runViewport(vp) {
       const openingTitle = head.querySelector(".an-oh-title");
       const anchorRight = Math.max(coachWord.right, shown(openingTitle) ? openingTitle.getBoundingClientRect().right : 0);
       const review = document.getElementById("run-analysis");
-      const duplicateReviewHidden = innerWidth >= 1180 && review?.dataset.action === "next-key" &&
+      const duplicateReviewHidden = innerWidth >= 761 && review?.dataset.action === "next-key" &&
         getComputedStyle(review).display === "none" && shown(document.querySelector("#coach-review .cr-preview"));
       const buttons = ["fetch-my-game", "run-analysis"].filter((id) => !(id === "run-analysis" && duplicateReviewHidden)).map((id) => {
         const button = document.getElementById(id);

@@ -96,6 +96,11 @@
   #view-analyze .board-bar { grid-template-columns: 36px 36px 36px minmax(0, 1fr) 42px 42px; column-gap: 2px; padding-inline: 6px; }
   #view-analyze .board-bar .btn.icon { width: 36px; height: 44px; }
   #view-analyze .board-bar :is(#analysis-prev, #analysis-next) { position: relative; width: 42px; height: 36px; }
+  @media (max-width: 359px) {
+    #view-analyze .board-bar { grid-template-columns: 32px 32px 32px minmax(0, 1fr) 36px 36px; column-gap: 1px; padding-inline: 4px; }
+    #view-analyze .board-bar .btn.icon { width: 32px; }
+    #view-analyze .board-bar :is(#analysis-prev, #analysis-next) { width: 36px; }
+  }
   #view-analyze .board-bar :is(#analysis-prev, #analysis-next)::after { content: ""; position: absolute; inset: -4px 0; }
   #view-analyze .board-bar .bb-views { grid-column: 1; grid-row: 1; }
   #view-analyze .board-bar .bb-sheet { grid-column: 2; grid-row: 1; }
@@ -481,10 +486,20 @@
   #build-engine-slot .engine-pv-eval { position: sticky; left: 0; z-index: 1; min-width: 44px; }
   #build-engine-slot .engine-pv-line { white-space: nowrap; overflow: visible; }
   #build-engine-slot :is(.engine-head-meta, .engine-window-unlock) { display: none; }
-  /* The fork is one row, as Lichess lays out its next-move choices: the label,
-     then the chips in a line that scrolls sideways. Chips are drawn 36px with
-     centred text and a 44px target round each. */
-  #view-build .forkbar { font-size: 13px; flex-wrap: nowrap; gap: 10px; padding: 4px var(--build-pad, 12px); }
+  /* The fork is one row, as Lichess lays out its next-move choices: sticky at
+     the bottom of the scrolling tree panel so it stays whole and tappable right
+     above the bottom board bar instead of clipping below the fold. */
+  #view-build .forkbar {
+    position: sticky;
+    bottom: 4px;
+    z-index: 4;
+    margin: 6px 0 0;
+    font-size: 13px;
+    flex-wrap: nowrap;
+    gap: 10px;
+    padding: 4px var(--build-pad, 12px);
+    box-shadow: var(--shadow-1); /* taste-skill-ignore: sticky chooser floating above the scrolling tree */
+  }
   #view-build .forkbar .fork-chips:not(.is-all) {
     flex: 1;
     min-width: 0;
@@ -577,7 +592,10 @@
      scope give their room to the progress, one tick per item when short. */
   #view-train[data-train-screen="session"] .train-head-main { display: none; }
   #view-train[data-train-screen="session"] .train-count { margin-left: auto; }
+  #view-train[data-train-screen="session"] .blitz-secs:not([hidden]) { margin-left: auto; }
+  #view-train[data-train-screen="session"] .blitz-secs:not([hidden]) + .train-count { margin-left: 0; }
   #view-train .train-head-prog { order: 0; position: relative; height: 3px; margin: calc(-1.5px - var(--phone-head-h) / 2) 64px calc(var(--phone-head-h) / 2 - 1.5px) 52px; }
+  #view-train:has(#train-blitz-secs:not([hidden])) .train-head-prog { margin-right: 108px; }
   #view-train .train-head-prog[data-ticks] {
     --ticks: var(--n, 1);
     background: linear-gradient(90deg, var(--text) calc(var(--done, 0) / var(--ticks) * 100%), var(--accent) 0 calc((var(--done, 0) + 1) / var(--ticks) * 100%), var(--line-strong) 0);

@@ -1,6 +1,4 @@
-// Games on a phone docks one action above the tab bar. With no source there is
-// nothing to check, so a disabled Check games must not hold the dock: the next
-// step (Link Lichess account, or Sign in) takes it instead.
+// The phone runs Check from the existing Games header.
 import { expect, it } from "vitest";
 import { cssSource } from "../test-styles-source.js";
 
@@ -13,14 +11,14 @@ function rule(selector) {
   return css.slice(open, css.indexOf("}", open));
 }
 
-it("Check games leaves the dock while there is no source", () => {
-  expect(rule("#view-replay .games-panel > .toolbar:has(#games-source-chips:empty, .src-chip-signin) > #lichess-compare-btn")).toMatch(/display:\s*none/);
+it("uses the header action when there is a source and hides the duplicate toolbar control", () => {
+  expect(rule("#view-replay .toolbar > :is(#lichess-compare-btn, #scout-btn)")).toMatch(/display:\s*none/);
+  expect(rule("#view-replay .games-panel:has(#games-source-chips:empty, .src-chip-signin) .games-refresh-btn")).toMatch(/display:\s*none/);
 });
 
-it("the source's next step docks as the page's filled action", () => {
-  const chip = rule("#view-replay.is-active .games-panel:not([hidden]) .src-chip.src-chip-signin {");
-  expect(chip).toMatch(/position:\s*fixed/);
-  expect(chip).toMatch(/bottom:\s*calc\(var\(--phone-bar-h\) \+ env\(safe-area-inset-bottom\) \+ 12px\)/);
-  expect(chip).toMatch(/height:\s*36px/); // round 5: the shared control height
-  expect(chip).toMatch(/background:\s*var\(--accent\)/);
+it("keeps the link or sign-in inside the source row", () => {
+  const chip = rule("#view-replay .games-panel .src-chip.src-chip-signin {");
+  expect(chip).not.toMatch(/position:\s*fixed/);
+  expect(chip).not.toMatch(/width:\s*100%/);
+  expect(chip).toMatch(/height:\s*var\(--control-h\)/);
 });

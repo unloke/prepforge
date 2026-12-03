@@ -17,11 +17,12 @@ const row = (s) => String(downloadRowHtml({ id: "maia", bytes: 46_417_576, versi
 // Settings shows each optional engine as one row: status, size, and the action
 // that moves it on.
 describe("settings download rows", () => {
-  it("not downloaded: size and Download", () => {
+  it("not downloaded: size and Download with no redundant pill", () => {
     const html = row({ phase: "absent" });
     expect(html).toContain("Maia 3");
     expect(html).toContain("46 MB");
-    expect(html).toContain("Not downloaded");
+    expect(html).toContain('data-state="absent"');
+    expect(html).not.toContain("Not downloaded");
     expect(html).toContain('data-dl="get">Download');
   });
 

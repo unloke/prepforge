@@ -78,9 +78,11 @@
 
   /* -- Semantic status -------------------------------------------------- */
   --danger: #c73a2c;
+  --danger-ink: #ffffff;
   --danger-soft: #fbe7e4;
   --danger-strong: #a32b1f;
   --warn: #b26a00;
+  --warn-ink: #ffffff;
   --warn-soft: #fbf0dc;
   --good: #1d8a4f;
   --good-soft: #e3f4ea;
@@ -261,9 +263,11 @@
 
   /* Semantic status */
   --danger: #ef6b5b;
+  --danger-ink: #1a1210;
   --danger-soft: #3a1c18;
   --danger-strong: #ff8a7a;
   --warn: #e0a23a;
+  --warn-ink: #1a1408;
   --warn-soft: #33270f;
   --good: #45b97a;
   --good-soft: #17301f;

@@ -270,7 +270,13 @@ class EngineWidget {
   // the next unrelated repaint. Every row paint asks for the fit, keyed on the shape.
   _paintPvs(markup) {
     if (!this.pvsEl) return;
-    if (markup !== undefined) this.pvsEl.innerHTML = markup;
+    if (markup !== undefined) {
+      const text = String(markup);
+      if (text !== this._lastPvsMarkup) {
+        this._lastPvsMarkup = text;
+        this.pvsEl.innerHTML = text;
+      }
+    }
     const key = `${this.pvsEl.children.length}/${this.unlockEl?.hidden === false && this.unlockEl.firstElementChild?.dataset.mode}`;
     if (key === this.pvsEl.dataset.rows || this.el?.hidden || activeViewName() !== "build") return;
     this.pvsEl.dataset.rows = key;

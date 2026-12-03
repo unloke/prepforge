@@ -14,8 +14,10 @@
   border-color: var(--line);
   background: var(--panel);
   color: var(--muted);
+  transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 #view-replay .sum-chip:hover { color: var(--text); border-color: var(--line-strong); }
+#view-replay .sum-chip:active { transform: scale(0.97); }
 #view-replay .sum-chip.is-on { color: var(--text); border-color: var(--line-strong); background: var(--panel); }
 #view-replay .sum-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--chip-dot, var(--none)); flex: none; }
 #view-replay .sum-chip.t-good { --chip-dot: var(--good); }
@@ -69,6 +71,7 @@
   .triage.has-focus {
     display: grid;
     grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 376px);
+    grid-template-rows: minmax(0, 1fr);
     gap: 14px;
     align-items: start;
   }
@@ -120,8 +123,10 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 .replay-mode-seg > button:hover { color: var(--text); }
+.replay-mode-seg > button:active { transform: scale(0.97); }
 .replay-mode-seg > button[aria-pressed="true"] {
   background: var(--panel);
   color: var(--text);
@@ -356,9 +361,9 @@
 .ply { min-width: 0; padding: 1px 4px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .ply:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .ply.inprep { background: color-mix(in srgb, var(--good) 10%, transparent); color: var(--good-text); }
-.ply.dep { padding: 1px 7px; border-radius: 4px; color: #ffffff; font-weight: 600; justify-self: start; }
-.ply.dep.t-bad { background: var(--danger); }
-.ply.dep.t-warn { background: var(--warn); color: var(--accent-ink); }
+.ply.dep { padding: 1px 7px; border-radius: 4px; color: var(--danger-ink); font-weight: 600; justify-self: start; }
+.ply.dep.t-bad { background: var(--danger); color: var(--danger-ink); }
+.ply.dep.t-warn { background: var(--warn); color: var(--warn-ink); }
 .moveline[data-ui] .move-pair.is-departure,
 .moveline[data-ui] .move-pair.is-departure.t-warn,
 .moveline[data-ui] .move-pair.is-departure.t-good { background: transparent; box-shadow: none; }
@@ -438,9 +443,16 @@
     margin-inline: 0;
     padding: 5px 0;
   }
-  #view-replay .ledger .card-head { flex-wrap: nowrap; min-width: 0; padding: 12px 14px; }
-  #view-replay .ledger .card-head h2 { flex: none; white-space: nowrap; font-size: 16px; }
-  #view-replay .ledger .card-head .faint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #view-replay .ledger .card-head { flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; padding: 8px 12px; }
+  #view-replay .ledger .card-head h2 { display: none; }
+  #view-replay .ledger .card-head .replay-mode-seg { flex: none; margin-left: 0; }
+  #view-replay .ledger .card-head:has(.replay-mode-seg) .ledger-count { display: none; }
+  #view-replay .ledger .card-head .faint { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  @media (max-width: 359px) {
+    #view-replay .ledger .card-head:has(.replay-mode-seg) .faint { display: none; }
+    #view-replay .ledger .card-head .replay-mode-seg { flex: 1 1 auto; display: flex; }
+    #view-replay .ledger .card-head .replay-mode-seg > button { flex: 1 1 0; min-width: 0; padding: 0 8px; }
+  }
   #view-replay .focus .actions { flex-wrap: nowrap; gap: 8px; width: 100%; }
   #view-replay .focus .actions > button.btn { flex: 1 1 0; min-width: 0; }
   #view-replay .focus .actions > a.btn.ghost { flex: none; }

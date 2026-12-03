@@ -585,9 +585,12 @@
 
 .drag-ghost {
   position: fixed;
+  top: 0;
+  left: 0;
   z-index: var(--z-menu);
   pointer-events: none;
   transform: translate(-50%, -50%);
+  will-change: transform;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -50,7 +50,7 @@ describe("Engine card summary", () => {
       measurements: scaling([400000, 760000]), detection: det("big", 2) });
     expect(s).toMatchObject({ line: "Lite · 1 worker · 400 kn/s", detail: "Set by you · Detect picked Full ×2" });
     expect(engineSummary({ profile: { net: "lite", workers: 1, source: "fallback" }, setup: idle, detection: { detected: null, ceiling: null, cap: 3 } }).detail)
-      .toBe("Not measured yet");
+      .toBe("");
   });
 
   it("formats speeds and greyed-out reasons", () => {

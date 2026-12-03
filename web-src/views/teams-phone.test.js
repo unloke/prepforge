@@ -4,7 +4,7 @@ import { inviteDialogBodyHtml, inviteDialogModel } from "./team-invite.js";
 
 // Teams on a phone (round 2): the open team is a pushed screen with a nav bar
 // (back · name · ⋯), its other actions in a sheet that mirrors the desktop
-// controls, and the pane's one primary docked above the tab bar. The invite
+// controls. Invite sits in the detail header. The invite
 // dialog keeps one row of link actions with Done in its title bar.
 
 vi.mock("../core/api.js", () => ({ api: vi.fn(), currentOwnerId: () => "u1", postJson: vi.fn(), setStatus: vi.fn(), setStatusError: vi.fn() }));
@@ -20,13 +20,12 @@ const phone = css.slice(css.indexOf("@media (max-width: 760px)"));
 describe("the open team's ⋯ sheet", () => {
   it("mirrors the desktop controls it replaces", () => {
     const sheet = view.slice(view.indexOf('<dialog class="phone-sheet"'), view.indexOf("</dialog>", view.indexOf('id="team-actions"')));
-    for (const target of ["#team-add-member", "#team-detail-rename", "#team-detail-delete", "#team-members .team-remove[data-self='1']"]) {
+    for (const target of ["#team-add-member", "#team-share-rep", "#team-detail-rename", "#team-detail-delete", "#team-members .team-remove[data-self='1']"]) {
       expect(sheet).toContain(`data-mirror="${target}"`);
     }
     expect(view).toContain('aria-haspopup="dialog" aria-controls="team-actions"');
-    // New team rides the page title, as New repertoire does on Library; Invite docks at the thumb.
     expect(view).toContain('class="page-head-btn" data-mirror="#teams-new"');
-    expect(view).toContain('class="btn primary team-invite-cta" id="team-invite-cta" data-mirror="#team-detail-invite"');
+    expect(view).not.toContain('id="team-invite-cta"');
   });
 
   it("shows only the rows whose control this role has, and drops ⋯ with none", () => {
@@ -49,9 +48,10 @@ describe("the open team's ⋯ sheet", () => {
 });
 
 describe("phone composition", () => {
-  it("docks the pane's one action above the tab bar and keeps the head one row", () => {
-    expect(phone).toMatch(/\.team-detail \.sub-head \{\s*position: fixed;[^}]*bottom: calc\(var\(--phone-bar-h\)/);
-    expect(phone).toMatch(/\.team-detail > \.card-head \{\s*display: grid;\s*grid-template-columns: 44px minmax\(0, 1fr\) 44px;/);
+  it("keeps Invite in the header and removes the phone sub-head", () => {
+    expect(phone).not.toMatch(/\.team-detail \.sub-head \{[^}]*position:\s*fixed/);
+    expect(phone).toMatch(/\.team-detail > \.card-head \{\s*display: grid;\s*grid-template-columns: 44px minmax\(0, 1fr\) auto auto;/);
+    expect(phone).toContain("#view-teams .team-detail .sub-head { display: none; }");
     expect(phone).toMatch(/\.team-title h2 \{[^}]*white-space: nowrap;/);
   });
 });
