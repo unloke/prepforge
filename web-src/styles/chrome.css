@@ -726,39 +726,3 @@
 @media (min-width: 761px) and (max-height: 560px) {
   .rail .nav-group-label { display: none; }
 }
-
-/* The lead: the one thing a report most wants you to do, said in the app's
-   voice, with the action that does it. Games and Scout open on one. */
-.lead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 20px;
-  margin: 0 0 14px;
-  padding: 4px 2px 16px;
-  border-bottom: 1px solid var(--line);
-  animation: lead-in var(--dur-slow) var(--ease-out);
-}
-@keyframes lead-in { from { opacity: 0; translate: 0 4px; } }
-@media (prefers-reduced-motion: reduce) { .lead { animation: none; } }
-.lead-text {
-  flex: 1 1 420px;
-  min-width: 0;
-  max-width: 62ch;
-  margin: 0;
-  color: var(--text);
-  font: 400 21px/1.4 var(--serif);
-  letter-spacing: -0.01em;
-  text-wrap: pretty;
-}
-.lead-text .lead-name { font-weight: 600; }
-.lead-text .lead-move { font: 600 0.86em/1 var(--font); font-variant-numeric: tabular-nums; }
-.lead[data-tone="bad"] .lead-move:not(.lead-mine) { color: var(--danger-strong); }
-.lead[data-tone="warn"] .lead-move { color: var(--warn-text); }
-.lead-text .lead-mine { color: var(--pen); }
-.lead-actions { display: flex; flex: none; gap: 8px; margin-left: auto; }
-@media (max-width: 760px) {
-  .lead { gap: 10px; padding-bottom: 14px; }
-  .lead-text { flex-basis: 100%; font-size: 18px; }
-  .lead-actions { margin-left: 0; }
-}

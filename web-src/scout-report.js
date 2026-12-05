@@ -24,7 +24,6 @@ import { applyMaiaToLines, medianOpponentRating, scoutLineWdlCounts, scoutMaiaRa
 import { buildScoutSectionSummary, expectationText } from "./scout-summary.js";
 import { lineGap, prepGapText } from "./scout-prep-divergence.js";
 import { renderOpeningBarHtml } from "./scout-opening-bar.js";
-import { scoutLeadHtml, scoutLeadLine } from "./scout-lead.js";
 import { renderScoutBoardHtml, scoutBoardNavHtml, scoutPositionAtPly } from "./views/scout-board.js";
 
 export function scoutLineKey(ucis) {
@@ -720,7 +719,6 @@ export function renderScoutIntelSummary(
   stats,
   { explorerReads = null } = {},
 ) {
-  // The headline leads the section (scout-lead.js); this keeps the reads.
   const repertoireReads = renderScoutRepertoireReads(stats);
   const explorerReadsHtml = renderScoutExplorerReads(explorerReads);
   return html`
@@ -1393,7 +1391,6 @@ export function buildScoutSectionReport(
   const markup = html`
     <div class="scout-section" id="scout-section-${oppColor}" data-scout-color="${oppColor}" data-board-side="${oppColor === "white" ? "black" : "white"}">
       <h3 class="visually-hidden">${heading} · <span class="scout-games-count">${countOf(trie.gameCount, "game")}</span></h3>
-      ${scoutLeadHtml(summary, prepTargets, oppColor)}
       <section class="color-sec card">
         <div class="scout-section-head cs-head">
           <span class="scout-section-who"><span class="cs-with">${oppColor === "white" ? "White" : "Black"}</span></span>
@@ -1532,7 +1529,7 @@ export async function handleScoutResultsClick(event, ctx) {
     return;
   }
 
-  const lineEl = scoutLeadLine(event.target) || event.target.closest?.(".scout-line");
+  const lineEl = event.target.closest?.(".scout-line");
   if (
     lineEl &&
     !event.target.closest?.(".scout-add-icon, .scout-action-add-prep, .scout-action-analyze")
