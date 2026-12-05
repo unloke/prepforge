@@ -138,7 +138,7 @@
   --arrow-r: #c92a2a;
   --arrow-b: #1d4ed8;
   --arrow-y: #d97706;
-  --last-move: color-mix(in srgb, var(--accent) 34%, transparent);
+  --last-move: rgba(236, 206, 74, 0.5); /* the canary, on the board: the current move's squares */
   --highlight: color-mix(in srgb, var(--accent) 40%, transparent);
   --mark-select: color-mix(in srgb, var(--accent) 34%, transparent);
   --mark-legal: rgba(22, 36, 58, 0.22);
