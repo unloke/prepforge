@@ -177,7 +177,7 @@
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
-  font: 400 24px/1.25 var(--serif);
+  font: 600 24px/1.25 var(--font);
 }
 
 .train-coach-sub {

@@ -56,7 +56,7 @@
   }
   #view-analyze .an-plate-acc {
     color: var(--text);
-    font-family: var(--serif);
+    font-family: var(--font);
     font-size: 18px;
     font-weight: 500;
     line-height: 1;
@@ -230,7 +230,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     color: var(--text);
-    font: 400 30px/1.05 var(--serif);
+    font: 600 30px/1.05 var(--font);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -539,7 +539,7 @@
     display: none;
   }
   #view-analyze #analysis-summary:is([data-open="true"], :not([data-open="true"])) > .rp-summary .rp-acc {
-    font: 400 22px/1 var(--serif);
+    font: 600 22px/1 var(--font);
     letter-spacing: -0.02em;
     color: var(--text);
     min-width: 0;
@@ -549,7 +549,7 @@
     grid-row: 1;
     display: block;
     text-align: center;
-    font: italic 400 12px/1 var(--serif);
+    font: 500 12px/1 var(--font);
     color: var(--muted);
   }
   #view-analyze #analysis-summary:is([data-open="true"], :not([data-open="true"])) > .rp-body {

@@ -90,8 +90,8 @@ describe("visual system tokens", () => {
   // its option), so the same control read as three different shapes.
   it("draws every control on the shared control radius", () => {
     expect(ruleBody(".btn")).toMatch(/border-radius:\s*var\(--radius\)/);
-    expect(ruleBody(".seg")).toMatch(/border-radius:\s*calc\(var\(--radius\) \+ 2px\)/);
-    expect(ruleBody(".seg-btn")).toMatch(/border-radius:\s*var\(--radius\)/);
+    expect(ruleBody(".seg")).toMatch(/border-radius:\s*var\(--radius\)/);
+    expect(ruleBody(".seg-btn")).toMatch(/border-radius:\s*0/);
     // One field rule gives every select, text input and textarea the app's box;
     // the select only adds its own chevron and cursor on top of it.
     const fieldRule = css.match(/(?:^|\n)select,\ninput:not\([^)]*\),\ntextarea \{([^}]+)\}/)?.[1] || "";
@@ -145,7 +145,7 @@ describe("visual system tokens", () => {
   it("answers a hover with a darker edge, and a ghost with none", () => {
     const hover = /\.btn:hover:not\(:disabled, \.is-coming-soon\) \{([^}]+)\}/.exec(css)?.[1] || "";
     expect(hover).toMatch(/border-color:\s*var\(--muted\)/);
-    expect(hover).toMatch(/background:\s*var\(--surface-3\)/);
+    expect(hover).toMatch(/background:\s*var\(--panel-soft\)/);
     const ghost = /\.btn\.ghost:hover:not\(:disabled, \.is-coming-soon\) \{([^}]+)\}/.exec(css)?.[1] || "";
     expect(ghost).toMatch(/border-color:\s*transparent/);
   });
@@ -363,7 +363,7 @@ describe("semantic text colors meet WCAG AA", () => {
     }
     return out;
   }
-  const slate = tokensOf(css.match(/:root,\s*\.board-color-swatch\[data-board="slate"\]\s*\{([^}]+)\}/)?.[1] ?? "");
+  const slate = tokensOf(css.match(/:root,\s*\.board-color-swatch\[data-board="sheet"\]\s*\{([^}]+)\}/)?.[1] ?? "");
   const light = { ...tokensOf(css.slice(0, darkStart)), ...slate };
   // Only the default board palette applies without a board preference.
   const dark = tokensOf(css.slice(darkStart, css.indexOf("/* ---- Board colour themes")));

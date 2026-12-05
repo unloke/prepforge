@@ -81,7 +81,10 @@ def test_datetime_upgrade(tmp_path, seeded):
         for name in values:
             columns = inspect(conn).get_columns(name)
             assert all(str(c["type"]) == "DATETIME" for c in columns if c["name"].endswith("_at"))
-            if seeded:
+            if seeded and name == "team_invites":
+                # c8f2a4b6d8e0 drops unencrypted legacy invite rows when adding encrypted_code.
+                assert conn.execute(select(t.metadata.tables[name])).all() == []
+            elif seeded:
                 row = conn.execute(select(t.metadata.tables[name])).mappings().one()
                 for column, value in row.items():
                     if column.endswith("_at"):

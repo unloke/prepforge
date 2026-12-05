@@ -15,14 +15,12 @@ import {
   DEFAULT_CUSTOM_BOARD_LIGHT,
   DEFAULT_DENSITY,
   DEFAULT_FONT_SCALE,
-  DEFAULT_HEADING_FONT,
   DEFAULT_MOTION,
   DEFAULT_RADIUS,
   DEFAULT_SURFACE,
   DEFAULT_UI_FONT,
   DENSITY_MODES,
   FONT_SCALE_MODES,
-  HEADING_FONT_MODES,
   MOTION_MODES,
   PREFS_KEY,
   RADIUS_MODES,
@@ -54,7 +52,6 @@ export const APPEARANCE_DEFAULTS = Object.freeze({
   boardRadius: DEFAULT_BOARD_RADIUS,
   arrowOpacity: DEFAULT_ARROW_OPACITY,
   uiFont: DEFAULT_UI_FONT,
-  headingFont: DEFAULT_HEADING_FONT,
   fontScale: DEFAULT_FONT_SCALE,
   density: DEFAULT_DENSITY,
   radius: DEFAULT_RADIUS,
@@ -196,7 +193,6 @@ export function applyPref(name) {
   if (name === "boardFrame") applyAppearanceAttr("boardFrame", pref("boardFrame"), BOARD_FRAME_MODES, DEFAULT_BOARD_FRAME);
   if (name === "boardRadius") applyAppearanceAttr("boardRadius", pref("boardRadius"), BOARD_RADIUS_MODES, DEFAULT_BOARD_RADIUS);
   if (name === "uiFont") applyAppearanceAttr("uiFont", pref("uiFont"), UI_FONT_MODES, DEFAULT_UI_FONT);
-  if (name === "headingFont") applyAppearanceAttr("headingFont", pref("headingFont"), HEADING_FONT_MODES, DEFAULT_HEADING_FONT);
   if (name === "fontScale") applyAppearanceAttr("fontScale", pref("fontScale"), FONT_SCALE_MODES, DEFAULT_FONT_SCALE);
   if (name === "density") applyAppearanceAttr("density", pref("density"), DENSITY_MODES, DEFAULT_DENSITY);
   if (name === "radius") applyAppearanceAttr("radius", pref("radius"), RADIUS_MODES, DEFAULT_RADIUS);

@@ -372,7 +372,7 @@
 .acct-id-name b {
   min-width: 0;
   overflow: hidden;
-  font: 400 18px/1.15 var(--serif);
+  font: 600 18px/1.15 var(--font);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -78,7 +78,7 @@
   .review > section > .toolbar { min-height: 40px; padding: 0; border: 0; background: none; }
   .review > section > :is(.replay-results, .scout-grid) { grid-column: 1 / -1; }
   #view-replay :is(.ledger-empty, .scout-empty).empty-state.big { gap: 6px; padding: 40px 24px; }
-  #view-replay :is(.ledger-empty, .scout-empty).empty-state.big h3 { font: 400 22px/1.2 var(--serif); }
+  #view-replay :is(.ledger-empty, .scout-empty).empty-state.big h3 { font: 600 22px/1.2 var(--font); }
   #view-replay :is(.ledger-empty, .scout-empty).empty-state.big p { font-size: 14px; color: var(--muted); }
   .scout-panel .scout-empty { border-radius: var(--radius-card); background: var(--panel); }
 }

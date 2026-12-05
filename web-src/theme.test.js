@@ -71,13 +71,13 @@ describe("board colour themes", () => {
   });
 
   it("keeps slate as the default and writes the attribute only for a named board", () => {
-    expect(BOARD_MODES).toContain("slate");
+    expect(BOARD_MODES).toContain("sheet");
     const root = { dataset: {}, style: { setProperty: vi.fn() } };
     expect(applyBoardTheme("wood", { root, readStyles })).toBe("wood");
     expect(root.dataset.board).toBe("wood");
     expect(root.style.setProperty).toHaveBeenCalledWith("--arrow-user", pickBoardArrowColors("#e6dac5", "#a98b6d").user);
     root.style.setProperty.mockClear();
-    expect(applyBoardTheme("slate", { root, readStyles })).toBe("slate");
+    expect(applyBoardTheme("sheet", { root, readStyles })).toBe("sheet");
     expect(root.dataset).not.toHaveProperty("board");
     expect(root.style.setProperty.mock.calls).toEqual(
       Object.entries(pickBoardArrowColors("#e2eaf4", "#8ea4c0")).map(([role, color]) => [`--arrow-${role}`, color]));
@@ -85,7 +85,7 @@ describe("board colour themes", () => {
 
   it("paints the default for an unknown name instead of leaving the board unstyled", () => {
     const root = { dataset: { board: "classic" }, style: { setProperty: vi.fn() } };
-    expect(applyBoardTheme("violet", { root, readStyles })).toBe("slate");
+    expect(applyBoardTheme("violet", { root, readStyles })).toBe("sheet");
     expect(root.dataset).not.toHaveProperty("board");
   });
 
@@ -133,7 +133,7 @@ describe("board colour themes", () => {
 
   it("has a CSS pair for every named board", () => {
     const css = eagerCss;
-    for (const board of BOARD_MODES.filter((name) => name !== "slate" && name !== "custom")) {
+    for (const board of BOARD_MODES.filter((name) => name !== "sheet" && name !== "custom")) {
       expect(css).toMatch(new RegExp(`:root\\[data-board="${board}"\\][^{]*\\{[^}]*--square-light`));
     }
   });

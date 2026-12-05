@@ -42,27 +42,34 @@
      ==================================================================== */
 
   /* -- Surfaces -------------------------------------------------------- */
-  --bg: #f4f2ee;         /* ground: the page */
-  --panel: #ffffff;      /* surface: cards and panels */
-  --panel-soft: #f9f8f5; /* quiet fill inside a card */
-  --surface-3: #efece6;  /* active step: hover, pressed, recessed track */
+  --bg: #f3f4f0;         /* ground: the sheet's paper */
+  --panel: #f9faf7;      /* surface: one step lighter, separated by form rules */
+  --panel-soft: #eef0eb; /* quiet fill inside a surface */
+  --surface-3: #e5e8e2;  /* active step: hover, pressed, recessed track */
   --float: #ffffff;      /* raised: anything that floats over the page */
 
   /* -- Text ------------------------------------------------------------ */
-  --text: #1d1b18;   /* body */
-  --muted: #5a554d;  /* secondary copy */
-  --label: #6b665d;  /* small-caps labels, quiet affordances */
+  --text: #1a1e21;   /* body: print black */
+  --muted: #535d64;  /* secondary copy: form print */
+  --label: #616b72;  /* labels, quiet affordances */
 
   /* -- Hairlines (tone steps, not decoration) -------------------------- */
-  --line: #e4e0d8;       /* between surfaces inside a card */
-  --line-soft: #efece6;  /* nested / secondary separation */
-  --line-strong: #d1ccc2; /* control outlines */
+  --line: #d9dedb;       /* printed form rule */
+  --line-soft: #e6e9e6;  /* nested / secondary rule */
+  --line-strong: #bcc4c2; /* control outlines */
+  /* The score sheet's two inks. --pen is the player's own hand: their moves,
+     repertoires, notes and the one action they take. Everything the system
+     prints (engine, opponents, labels, stats) stays in --text/--muted. The
+     canary is the yellow duplicate: the current row or move. */
+  --pen: var(--accent-text);
+  --canary: #f4e9b0;
+  --canary-ink: #3d3510;
 
   /* -- The one accent -------------------------------------------------- */
-  --accent: #2859d9;
-  --accent-soft: #e7efff;
-  --accent-line: #bfd2ff;
-  --accent-strong: #2044ae;
+  --accent: #2a3cc2;
+  --accent-soft: #e8eafa;
+  --accent-line: #c2c8f0;
+  --accent-strong: #1e2c98;
   --on-accent: #ffffff;
 
   /* Ink on an accent fill: white on the default blue in light. */
@@ -72,7 +79,7 @@
   --accent-strong-ink: #ffffff;
   /* Text-safe companion for --accent (AA on panel/panel-soft/bg and on
      --accent-soft; pinned by visual-system.test.js). */
-  --accent-text: #2044ae;
+  --accent-text: #2433ac;
   /* Derived from --accent, so an accent preset moves the focus ring with it. */
   --focus-ring: color-mix(in srgb, var(--accent) 35%, transparent);
 
@@ -166,8 +173,8 @@
   --fs-xs: 11px;
 
   /* -- Radii, elevation, control sizes ------------------------------------ */
-  --radius: 6px;      /* controls, small chips */
-  --radius-card: 10px; /* cards, popovers, dialogs */
+  --radius: 5px;      /* controls, small chips */
+  --radius-card: 8px; /* cards, popovers, dialogs */
   --radius-chip: 4px; /* status and kind pills: one step under a control */
   /* One control-size system. Every button, field and menu row takes its height
      from these three tokens; a phone (phone.css) and a touch screen (touch.css)
@@ -231,34 +238,36 @@
   color-scheme: dark;
 
   /* Surfaces: ground, then a step up for cards, then a step up for floats. */
-  --bg: #121110;
-  --panel: #181715;
-  --panel-soft: #1d1c19;
-  --surface-3: #24221e;
-  --float: #201e1b;
+  --bg: #0f1114;
+  --panel: #13161a;
+  --panel-soft: #181b20;
+  --surface-3: #1f2329;
+  --float: #1b1f25;
 
   /* Text */
-  --text: #ece8e1;
-  --muted: #a39b8f;
-  --label: #a39b8f;
+  --text: #e4e7e9;
+  --muted: #98a1a9;
+  --label: #8e98a0;
+  --canary: #3a3519;
+  --canary-ink: #f1e6ad;
 
   /* Hairlines */
-  --line: #2a2724;
-  --line-soft: #23211e;
-  --line-strong: #3a3631;
+  --line: #252a30;
+  --line-soft: #1d2126;
+  --line-strong: #363d45;
 
   /* The select chevron is an SVG data URL, so it cannot take a var(): it is
      redeclared with the dark --label grey. */
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.75 6 7.75l3-3' fill='none' stroke='%23a39b8f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.75 6 7.75l3-3' fill='none' stroke='%238e98a0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
   /* The accent */
-  --accent: #83aaff;
-  --accent-soft: #243759;
-  --accent-line: #38578d;
-  --accent-strong: #abc5ff;
-  --accent-text: #abc5ff;
+  --accent: #96a3ff;
+  --accent-soft: #1e2246;
+  --accent-line: #343c7c;
+  --accent-strong: #bcc3ff;
+  --accent-text: #aeb7ff;
   --on-accent: #ffffff;
-  --accent-ink: #111a2e;
+  --accent-ink: #0d1030;
   --accent-strong-ink: var(--accent-ink);
 
   /* Semantic status */
@@ -324,7 +333,7 @@
    before first paint by theme.js (applyBoardTheme). Slate is the default.
    Each Settings swatch carries its own pair, independent of the active board.
    theme.js derives annotation inks from the active square colors. */
-:root, .board-color-swatch[data-board="slate"] { --square-light: #e2eaf4; --square-dark: #8ea4c0; --coord-on-light: #465a74; --coord-on-dark: #1b2a40; --board-frame: #41546f; }
+:root, .board-color-swatch[data-board="sheet"] { --square-light: #e8ebe5; --square-dark: #91a4a3; --coord-on-light: #4a5c5d; --coord-on-dark: #182526; --board-frame: #586b6c; }
 
 
 :root[data-board="wood"], .board-color-swatch[data-board="wood"] { --square-light: #e6dac5; --square-dark: #a98b6d; --coord-on-light: #5e4a33; --coord-on-dark: #1f160d; --board-frame: #8a7056; }
@@ -587,7 +596,6 @@
 :root[data-ui-font="system"] { --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 :root[data-ui-font="serif"] { --font: "Source Serif 4 Variable", Georgia, "Times New Roman", serif; }
 :root[data-ui-font="mono"] { --font: "JetBrains Mono", "Cascadia Mono", "SF Mono", Consolas, monospace; }
-:root[data-heading-font="sans"] { --serif: var(--font); }
 
 :root[data-font-scale="sm"] { --fs: 12px; --fs-s: 12px; --fs-xs: 11px; }
 :root[data-font-scale="lg"] { --fs: 14px; --fs-s: 14px; --fs-xs: 12px; }

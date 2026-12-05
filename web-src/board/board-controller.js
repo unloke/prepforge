@@ -579,6 +579,10 @@ class BoardController {
       this.premove = null;
       this.arrows = [];
       this.highlights = new Set();
+      // Engine and better-move arrows describe the position they were computed
+      // on; the caller draws the new position's once it knows them.
+      this.engineArrow = this.betterArrow = null;
+      this.engineArrows = [];
     }
     if (fenChanged) {
       this._renderPieces();
@@ -586,7 +590,10 @@ class BoardController {
       // replay the drop backwards. The mark covers one position change only.
       const dragged = Boolean(this._draggedMove && lastMove && lastMove.startsWith(this._draggedMove));
       this._draggedMove = null;
-      if (motion) playMoveMotion(motion, (sq) => this.squares.get(sq), pref("moveAnim") && !dragged, MOVE_ANIM_SPEED_MS[pref("moveAnimSpeed")] || MOVE_ANIM_SPEED_MS.normal);
+      const slideMs = MOVE_ANIM_SPEED_MS[pref("moveAnimSpeed")] || MOVE_ANIM_SPEED_MS.normal;
+      const slides = Boolean(motion) && pref("moveAnim") && !dragged;
+      if (motion) playMoveMotion(motion, (sq) => this.squares.get(sq), slides, slideMs);
+      if (this.overlay) this.overlay.dataset.settleAt = String((globalThis.performance?.now?.() ?? 0) + (slides ? slideMs : 0));
       // A step back is quiet: the undone move's cue played when it was made.
       if (positionChanged && transition && lastMove && !back) this._feedbackForMove(prevFen, fen, lastMove, cue);
     }

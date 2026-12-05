@@ -1,89 +1,38 @@
 import { html } from "../html.js";
 import { modalDialog, openModal } from "../core/dialog.js";
-// Team invite-link dialog. Opening it must never rotate the link: the raw code is
-// hashed at rest (shown once, at mint time), so the dialog first reads the link's
-// *status* and only mints a new code when the manager explicitly asks — with a
-// confirmation when that would invalidate a link that is already live.
-//
-// A link minted in this browser session is remembered (in memory only) so the
-// manager can reopen the dialog and copy it again without rotating it.
 
-const sessionInviteUrls = new Map(); // teamId -> { url, createdAt }
-
-export function rememberInviteUrl(teamId, url, createdAt = null) {
-  sessionInviteUrls.set(teamId, { url, createdAt });
-}
-
-export function forgetInviteUrl(teamId) {
-  sessionInviteUrls.delete(teamId);
-}
-
-export function knownInviteUrl(teamId, status) {
-  if (!status || !status.exists) return null;
-  const entry = sessionInviteUrls.get(teamId);
-  if (!entry) return null;
-  // A link rotated elsewhere (another tab/manager) has a newer created_at; the
-  // remembered URL would be dead, so don't offer it.
-  if (entry.createdAt && status.created_at && entry.createdAt !== status.created_at) return null;
-  return entry.url;
-}
-
-// A link minted earlier in this browser session keeps its created_at: GET
-// status reports the row's own timestamp, which a fresh mint leaves unset.
-export function inviteCreatedAt(teamId, status) {
-  return status?.created_at || (teamId ? sessionInviteUrls.get(teamId)?.createdAt : null) || null;
-}
-
-// Dates read "Sep 30" in the English UI whatever the browser locale (Scout and
-// Games already pin "en"; a zh-TW browser showed "9月30日" here).
 export function formatDay(iso) {
   if (!iso) return "";
-  // SQLite hands back naive UTC timestamps; without a zone JS would read them as
-  // local time and show the wrong day near midnight.
   const s = String(iso);
   const d = new Date(/T.*(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : `${s}Z`);
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-// Pure view model for the dialog: what it says and which buttons it offers.
-// The dialog carries one line of live status and nothing else standing — what a
-// link is for belongs in the button/label; what it does ("the old one stops
-// working") belongs in the confirmation.
-//
-// Copy is the primary action whenever there is a link to copy; Revoke is
-// always a secondary (quiet danger) action.
-// When the link stops working is what a sender needs; its day of birth is the fallback.
-function inviteNote(teamId, status) {
+export function resolveInviteUrl(origin, status) {
+  if (!status || !status.exists || !status.url) return null;
+  const base = String(origin || "").replace(/\/$/, "");
+  return status.url.startsWith("http") ? status.url : `${base}${status.url}`;
+}
+
+function inviteNote(status) {
   const expires = formatDay(status?.expires_at);
   if (expires) return `Invite link active · expires ${expires}`;
-  const since = formatDay(inviteCreatedAt(teamId, status));
+  const since = formatDay(status?.created_at);
   return since ? `Invite link active · created ${since}` : "Invite link active";
 }
 
-export function inviteDialogModel({ status, url, teamId = null }) {
-  if (url) {
+export function inviteDialogModel({ status, url }) {
+  if (status?.exists && url) {
     return {
       state: "known",
-      note: inviteNote(teamId, status),
+      note: inviteNote(status),
       url,
       actions: [
         { id: "revoke", label: "Revoke link", kind: "danger-quiet" },
-        { id: "generate", label: "New link", kind: "ghost" },
+        { id: "generate", label: "Rotate link", kind: "ghost" },
         { id: "done", label: "Done", kind: "ghost" },
         { id: "copy", label: "Copy link", kind: "primary" },
-      ],
-    };
-  }
-  if (status && status.exists) {
-    return {
-      state: "hidden",
-      note: inviteNote(teamId, status),
-      url: null,
-      actions: [
-        { id: "revoke", label: "Revoke link", kind: "danger-quiet" },
-        { id: "done", label: "Close", kind: "ghost" },
-        { id: "generate", label: "New link", kind: "primary" },
       ],
     };
   }
@@ -107,8 +56,6 @@ export function inviteDialogBodyHtml(model) {
     : "";
   const buttons = model.actions
     .map((a) => html`<button class="btn ${a.kind}" data-action="${a.id}" type="button">${a.label}</button>`);
-  // A phone sheet closes from its title bar (the footer's Done/Close is
-  // hidden there), so the footer keeps one row of link actions.
   const done = model.actions.find((a) => a.id === "done");
   return html`
         <div class="modal-title">Team invite link${done ? html`<button class="invite-done" data-action="done" type="button">${done.label}</button>` : ""}</div>
@@ -119,8 +66,27 @@ export function inviteDialogBodyHtml(model) {
         <div class="modal-footer">${buttons}</div>`;
 }
 
-// Drives the dialog. `ui` abstracts the DOM so the flow is unit-testable:
-//   ui.render(model) -> void, ui.nextAction() -> Promise<actionId|null>, ui.close()
+export function paintTeamInviteFooter(foot, status, { origin = "", copyText = null, setStatus = () => {}, onManage = null } = {}) {
+  if (!foot) return;
+  if (!status || !status.exists) {
+    foot.hidden = true;
+    foot.innerHTML = "";
+    return;
+  }
+  const url = resolveInviteUrl(origin, status);
+  const expiresDay = formatDay(status.expires_at);
+  const when = expiresDay ? ` · expires ${expiresDay}` : "";
+  foot.innerHTML = url
+    ? html`<span class="tif-meta"><i class="tif-dot" aria-hidden="true"></i><span>Invite link active${when}</span><code class="tif-url">${url}</code></span><span class="tif-actions"><button type="button" class="btn sm" data-invite-foot-copy>Copy link</button>${onManage ? html`<button type="button" class="btn ghost sm" data-invite-foot-manage>Manage</button>` : ""}</span>`
+    : html`Invite link active${when}`;
+  foot.hidden = false;
+  foot.querySelector?.("[data-invite-foot-copy]")?.addEventListener("click", () => {
+    if (!url || !copyText) return;
+    void Promise.resolve(copyText(url)).then(() => setStatus("Invite link copied")).catch(() => {});
+  });
+  foot.querySelector?.("[data-invite-foot-manage]")?.addEventListener("click", () => onManage?.());
+}
+
 export async function runInviteDialog(teamId, {
   api,
   postJson,
@@ -140,7 +106,7 @@ export async function runInviteDialog(teamId, {
     setStatusError(error.message);
     return status;
   }
-  let url = knownInviteUrl(teamId, status);
+  let url = resolveInviteUrl(origin, status);
   const copy = async () => {
     if (!url) return false;
     try {
@@ -148,7 +114,7 @@ export async function runInviteDialog(teamId, {
       setStatus("Invite link copied");
       return true;
     } catch (_) {
-      return false; // clipboard blocked — the link stays visible to copy by hand
+      return false;
     }
   };
   const publish = () => ui.status?.(status);
@@ -164,9 +130,9 @@ export async function runInviteDialog(teamId, {
       if (action === "generate") {
         if (status.exists) {
           const ok = await confirm({
-            title: "Generate a new invite link?",
+            title: "Rotate invite link?",
             body: "The current link stops working immediately. Anyone you already sent it to will need the new one.",
-            okLabel: "Generate new link",
+            okLabel: "Rotate link",
             tone: "danger",
           });
           if (!ok) continue;
@@ -178,16 +144,21 @@ export async function runInviteDialog(teamId, {
           setStatusError(error.message);
           continue;
         }
-        url = `${origin}${payload.url}`;
-        // The mint instant is known; remember it so the dialog dates the link
-        // even if the status read below lands before the row's timestamp.
         const mintedAt = new Date().toISOString();
         try {
           status = await api(path);
         } catch (_) {
-          status = { exists: true, created_at: null, expires_at: payload.expires_at ?? null };
+          status = {
+            exists: true,
+            code: payload.code,
+            url: payload.url,
+            created_at: mintedAt,
+            expires_at: payload.expires_at ?? null,
+          };
         }
-        rememberInviteUrl(teamId, url, status.created_at || mintedAt);
+        if (!status.url && payload.url) status = { ...status, code: payload.code, url: payload.url };
+        if (!status.created_at) status = { ...status, created_at: mintedAt };
+        url = resolveInviteUrl(origin, status);
         publish();
         await copy();
         continue;
@@ -205,27 +176,21 @@ export async function runInviteDialog(teamId, {
           setStatus("Invite link revoked");
           status = { exists: false };
           url = null;
-          forgetInviteUrl(teamId);
           publish();
         } catch (error) {
           setStatusError(error.message);
         }
         continue;
       }
-      break; // done / dismissed
+      break;
     }
   } finally {
     ui.close();
   }
-  // The last KNOWN status, returned so the caller's line can follow a mint or
-  // revoke. A fresh read here could land before the server commits the change.
   return status;
 }
 
-// DOM implementation of `ui` for runInviteDialog.
 export function createInviteDialogUi({ onInviteStatus = () => {} } = {}) {
-  // The name lives on the persistent dialog: replacing its body after a
-  // generate/copy/revoke action cannot orphan an aria-labelledby reference.
   const dialog = modalDialog("invite-modal", { "aria-label": "Team invite link" });
   let pending = null;
   let close = null;
@@ -235,13 +200,10 @@ export function createInviteDialogUi({ onInviteStatus = () => {} } = {}) {
     fn?.(value);
   };
   return {
-    // The caller re-reads the team while this dialog is open; its fresh link
-    // status is the one the card's line must show.
     status(status) {
       onInviteStatus(status);
     },
     render(model) {
-      // Opened on first render, so a failed status fetch never flashes an empty modal.
       dialog.innerHTML = inviteDialogBodyHtml(model);
       dialog.querySelectorAll("[data-action]").forEach((btn) => {
         btn.addEventListener("click", () => resolveWith(btn.dataset.action));

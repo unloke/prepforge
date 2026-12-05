@@ -97,7 +97,7 @@
   #analysis-summary:not([data-open="true"]) > .rp-summary { grid-template-columns: minmax(0, 1fr) 8px; gap: 0 10px; padding: 4px 8px 8px; border-bottom: 0; }
   #analysis-summary:not([data-open="true"]) > .rp-summary .rp-side { display: flex; align-items: center; gap: 8px; grid-column: 1; padding: 0; border: 0; background: none; }
   #analysis-summary:not([data-open="true"]) > .rp-summary .rp-name { flex: 1; font-size: 13px; font-weight: 600; }
-  #analysis-summary:not([data-open="true"]) > .rp-summary .rp-acc { flex: none; min-width: 3.2ch; font: 400 22px/30px var(--serif); text-align: right; }
+  #analysis-summary:not([data-open="true"]) > .rp-summary .rp-acc { flex: none; min-width: 3.2ch; font: 600 22px/30px var(--font); text-align: right; }
   #analysis-summary:not([data-open="true"]) > .rp-summary .rp-errs { flex: none; font-size: 12px; }
   #analysis-summary:not([data-open="true"]) > .rp-summary .rp-error-word { display: none; }
   #analysis-summary:not([data-open="true"]) > .rp-summary .rp-error-total { display: inline; }
@@ -125,7 +125,7 @@
     grid-column: 1 / -1;
     grid-row: 2;
     text-align: left;
-    font: 400 26px/1.05 var(--serif);
+    font: 600 26px/1.05 var(--font);
     letter-spacing: -0.02em;
   }
   #analysis-summary > .rp-summary .rp-errs { display: none; }
@@ -134,7 +134,7 @@
     align-self: end;
     padding-bottom: 4px;
     text-align: center;
-    font: italic 400 12px/1 var(--serif);
+    font: 500 12px/1 var(--font);
     color: var(--muted);
   }
   #analysis-summary > .rp-summary .rp-side.rp-black {
@@ -206,7 +206,7 @@
 #analysis-summary .rp-phases .rp-sym .rp-n {
   height: 32px;
   line-height: 32px;
-  font-family: var(--serif);
+  font-family: var(--font);
   font-size: 16px;
   font-weight: 500;
 }

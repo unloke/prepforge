@@ -150,7 +150,7 @@
 
 
 .today-count {
-  font: 300 34px/1 var(--serif);
+  font: 600 34px/1 var(--font);
   font-variant-numeric: tabular-nums;
 }
 

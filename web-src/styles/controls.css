@@ -121,16 +121,16 @@
 }
 
 
-/* Segmented control: a track with the chosen option on a panel-coloured plate.
-   The plate takes the app's one control radius; the track is that radius plus
-   its own 2px of padding, so the two curves stay concentric. (The pair was 7/5,
-   a radius found nowhere else in the app.) */
+/* Segmented control: a row of form cells. One outline, a printed rule between
+   cells, and the chosen cell written in pen. */
 .seg {
   display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: calc(var(--radius) + 2px);
-  background: var(--surface-3);
+  gap: 0;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  overflow: hidden;
 }
 
 
@@ -138,27 +138,25 @@
   border: 0;
   border-radius: var(--radius);
   background: transparent;
-  color: var(--text);
   font-size: var(--fs-s);
   font-weight: 500;
   padding: 0 10px;
   /* The track (2px padding) stands at the control height: 30px on a desktop,
      40px on a touch tablet. The phone redraws the track (phone.css). */
-  min-height: calc(var(--control-h) - 4px);
+  min-height: calc(var(--control-h) - 2px);
+  border-radius: 0;
+  color: var(--muted);
   cursor: pointer;
   white-space: nowrap;
   transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 
 
-.seg-btn:hover {
-  background: var(--panel-soft);
-}
+.seg-btn + .seg-btn { box-shadow: inset 1px 0 var(--line); }
+.seg-btn:hover { background: var(--panel-soft); color: var(--text); }
 
 
-.seg-btn:active {
-  transform: scale(0.96);
-}
+.seg-btn:active { background: var(--surface-3); }
 
 
 .seg-btn:focus-visible {
@@ -172,7 +170,9 @@
    no ring. Text stays on --text in both states so contrast holds in light
    and dark. */
 .seg-btn.is-active {
-  background: var(--panel);
+  background: var(--accent-soft);
+  color: var(--pen);
+  font-weight: 600;
 }
 
 
@@ -304,9 +304,9 @@
   height: var(--control-h);
   min-height: var(--control-h);
   padding: 0 14px;
-  border: 1px solid var(--line-strong); /* taste-skill-ignore: a white button on a white card is told apart by its edge */
+  border: 1px solid var(--line-strong); /* taste-skill-ignore: a button on the sheet is told apart by its edge */
   border-radius: var(--radius);
-  background: var(--panel);
+  background: transparent;
   color: var(--text);
   font-weight: 500;
   white-space: nowrap;
@@ -324,7 +324,7 @@
    where a one-step fill alone was barely a difference. */
 .btn:hover:not(:disabled, .is-coming-soon) {
   border-color: var(--muted);
-  background: var(--surface-3);
+  background: var(--panel-soft);
 }
 
 
@@ -386,6 +386,7 @@
   background: transparent;
   border-color: transparent;
   color: var(--text);
+  padding-inline: 8px;
 }
 
 
@@ -755,9 +756,11 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 /* A card is a raised panel on the page: one tone step, no outline. The
    outline it used to carry drew a box around every block and fought the
    hairline rows inside it. */
+/* A card is a block of the form: the sheet's tone with one printed rule
+   around it. Never nested; inside, rows are divided by rules, not boxes. */
 .card {
   background: var(--panel);
-  border: 0;
+  border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: 14px;
 }
@@ -778,7 +781,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
   font-size: 13px;
   padding: 12px;
   border-radius: var(--radius);
-  background: var(--panel-soft);
+  background: transparent;
   text-align: center;
 }
 

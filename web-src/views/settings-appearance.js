@@ -31,7 +31,7 @@ const ACCENT_LABELS = {
 };
 
 const BOARD_LABELS = {
-  slate: "Slate",
+  sheet: "Sheet",
   wood: "Wood",
   classic: "Classic",
   green: "Green",
@@ -56,7 +56,6 @@ const SEG_BINDINGS = [
   ["settings-board-frame-seg", "boardFrame"],
   ["settings-board-radius-seg", "boardRadius"],
   ["settings-ui-font-seg", "uiFont"],
-  ["settings-heading-font-seg", "headingFont"],
   ["settings-font-scale-seg", "fontScale"],
   ["settings-density-seg", "density"],
   ["settings-radius-seg", "radius"],

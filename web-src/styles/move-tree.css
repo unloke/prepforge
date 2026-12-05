@@ -251,13 +251,17 @@
 #builder-tree .mtree-move { margin: 0; border-radius: 3px; }
 
 
-/* The current move: amber ink and an underline, not a filled pill. */
+/* A repertoire is written by its owner: every move you prepared is in pen,
+   the opponent's replies stay in print. The current move is the canary
+   duplicate: a yellow tint under the pen, the one mark in the tree. */
+#builder-tree .mtree-move:not(.is-opp),
+#builder-tree .mtree-line.is-main > .mtree-move:not(.is-opp) { color: var(--pen); }
 #builder-tree .mtree-move.is-current,
 #builder-tree .mtree-line.is-main > .mtree-move.is-current {
-  background: none;
-  box-shadow: inset 0 -1.5px 0 var(--accent);
-  border-radius: 0;
-  color: var(--accent-text);
+  background: var(--canary);
+  box-shadow: none;
+  border-radius: 3px;
+  color: var(--canary-ink);
 }
 
 
@@ -289,15 +293,15 @@
 #builder-tree .mtree-var .mtree-move { padding: 1px 3px; font-weight: 400; }
 
 
-/* A note under its move: italic serif, one line until it is opened. */
+/* A note under its move: the player's own hand, so it is in pen. */
 #builder-tree .mtree-comment {
   margin: 2px 0 6px 18px;
   padding: 0;
   border-left: 0;
   max-width: 34em;
-  font: italic 14.5px/1.5 var(--serif);
+  font: 400 13.5px/1.5 var(--font);
   word-spacing: 0;
-  color: var(--muted);
+  color: var(--pen);
 }
 
 

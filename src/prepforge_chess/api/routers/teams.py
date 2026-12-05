@@ -32,9 +32,10 @@ from sqlalchemy.orm import Session, aliased
 from prepforge_chess.api.db import get_db
 from prepforge_chess.api.deps import current_user, get_repository
 from prepforge_chess.api.models import LinkedAccount, Team, TeamInvite, TeamMember, User
-from prepforge_chess.storage.types import TeamRole
 from prepforge_chess.api.ratelimit import limiter
+from prepforge_chess.api.security import decrypt_token, encrypt_token
 from prepforge_chess.storage.ports import SharingStore
+from prepforge_chess.storage.types import TeamRole
 
 router = APIRouter(prefix="/api/teams", tags=["teams"])
 
@@ -444,14 +445,17 @@ def update_member_role(
 
 
 def _invite_status(db: Session, team_id: str) -> dict[str, object]:
-    """Whether the team has a live invite link (never the code -- it's hashed)."""
+    """Return the active invite link details for team managers without rotating it."""
     invite = db.execute(
         select(TeamInvite).where(TeamInvite.team_id == team_id)
     ).scalar_one_or_none()
     if invite is None:
         return {"exists": False}
+    code = decrypt_token(invite.encrypted_code)
     return {
         "exists": True,
+        "code": code,
+        "url": f"/?join={code}",
         "created_at": invite.created_at.isoformat() if invite.created_at else None,
         "expires_at": invite.expires_at.isoformat() if invite.expires_at else None,
     }
@@ -465,9 +469,7 @@ def invite_status(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, object]:
-    """Read the team's invite-link status without rotating it. Owner/admin only.
-    The raw code is never returned here (only its hash is stored); the client
-    shows the existing link's state and mints a new one only on explicit request."""
+    """Read the team's active invite link without rotating it. Owner/admin only."""
     _require_manager(db, team_id, user)
     return _invite_status(db, team_id)
 
@@ -480,11 +482,10 @@ def create_invite(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, object]:
-    """Mint (or rotate) the team's invite link. Owner/admin only. Returns the raw
-    code **once** -- only its hash is stored, so it can't be re-displayed; calling
-    this again rotates the code, invalidating the previous link."""
+    """Mint (or rotate) the team's invite link. Owner/admin only."""
     _require_manager(db, team_id, user)
     code = secrets.token_urlsafe(9)
+    encrypted = encrypt_token(code)
     invite = db.execute(
         select(TeamInvite).where(TeamInvite.team_id == team_id)
     ).scalar_one_or_none()
@@ -492,11 +493,13 @@ def create_invite(
         invite = TeamInvite(
             team_id=team_id,
             code_hash=_hash_invite_code(code),
+            encrypted_code=encrypted,
             created_by_user_id=user.id,
         )
         db.add(invite)
     else:
         invite.code_hash = _hash_invite_code(code)
+        invite.encrypted_code = encrypted
         invite.created_by_user_id = user.id
         invite.created_at = datetime.now(timezone.utc)
         invite.expires_at = None

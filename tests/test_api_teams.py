@@ -366,8 +366,13 @@ def test_invite_status_reads_without_rotating(client):
     body = status.json()
     assert body["exists"] is True
     assert body["created_at"]
-    # The raw code is never re-displayed, and reading does not rotate the link.
-    assert "code" not in body and "url" not in body
+    # Managers can view and copy the active invite link repeatedly without rotating it.
+    assert body["code"] == code
+    assert body["url"] == f"/?join={code}"
+    second_read = client.get(f"/api/teams/{team_id}/invite").json()
+    assert second_read["code"] == code and second_read["url"] == f"/?join={code}"
+    detail_invite = client.get(f"/api/teams/{team_id}").json()["invite"]
+    assert detail_invite["code"] == code and detail_invite["url"] == f"/?join={code}"
     joiner = _new_client()
     _register(joiner, "joiner@example.com")
     assert joiner.get(f"/api/teams/join/{code}").status_code == 200

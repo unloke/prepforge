@@ -4,11 +4,10 @@ import { gradeSquareTones } from "./board-grade-colors.js";
 export const THEME_MODES = Object.freeze(["system", "light", "dark"]);
 
 export const DEFAULT_ACCENT = "blue";
-export const DEFAULT_BOARD_THEME = "slate";
+export const DEFAULT_BOARD_THEME = "sheet";
 export const DEFAULT_SURFACE = "paper";
 export const DEFAULT_CONTRAST = "normal";
 export const DEFAULT_UI_FONT = "geist";
-export const DEFAULT_HEADING_FONT = "serif";
 export const DEFAULT_FONT_SCALE = "md";
 export const DEFAULT_DENSITY = "default";
 export const DEFAULT_RADIUS = "default";
@@ -33,7 +32,6 @@ export const BOARD_MODES = Object.freeze([DEFAULT_BOARD_THEME, "wood", "classic"
 export const SURFACE_MODES = Object.freeze([DEFAULT_SURFACE, "pure", "slate", "sepia", "forest"]);
 export const CONTRAST_MODES = Object.freeze([DEFAULT_CONTRAST, "high"]);
 export const UI_FONT_MODES = Object.freeze([DEFAULT_UI_FONT, "system", "serif", "mono"]);
-export const HEADING_FONT_MODES = Object.freeze([DEFAULT_HEADING_FONT, "sans"]);
 export const FONT_SCALE_MODES = Object.freeze(["sm", DEFAULT_FONT_SCALE, "lg", "xl"]);
 export const DENSITY_MODES = Object.freeze(["compact", DEFAULT_DENSITY, "comfortable"]);
 export const RADIUS_MODES = Object.freeze(["sharp", DEFAULT_RADIUS, "rounded"]);

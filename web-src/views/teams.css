@@ -589,4 +589,4 @@ select.team-role-select {
 .team-detail > .card-head { min-height: 50px; }
 #team-members > .mem-row { min-height: 47px; }
 /* D: the open team's name is the detail's title, in serif. */
-.teams .card-head .team-title h2 { font: 400 22px/1.2 var(--serif); }
+.teams .card-head .team-title h2 { font: 600 22px/1.2 var(--font); }

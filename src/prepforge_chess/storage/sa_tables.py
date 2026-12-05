@@ -97,6 +97,7 @@ team_invites = Table(
     Column('id', String(length=32), primary_key=True, default=_uuid),
     Column('team_id', String(length=32), ForeignKey('teams.id', ondelete='CASCADE'), nullable=False),
     Column('code_hash', String(length=64), nullable=False),
+    Column('encrypted_code', String(length=512), nullable=False),
     Column('created_by_user_id', String(length=32), ForeignKey('users.id', ondelete='SET NULL')),
     Column('expires_at', UTCDateTime()),
     Column('created_at', UTCDateTime(), nullable=False, default=_now),
