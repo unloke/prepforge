@@ -361,6 +361,29 @@
 .scout-lines[data-ui] .line-row.is-expanded { background: var(--here); }
 .scout-lines[data-ui] .line-row.is-expanded :is(.scout-line-moves, .scout-line-moves *, .lr-score b) { color: var(--here-ink); }
 .lr-main { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+
+/* ---- Weak spots as one tree (Track B): shared moves indent, your moves in pen ---- */
+.tilt-head,
+.line-row.tilt-row { grid-template-columns: 18px minmax(0, 1fr) 76px 48px 48px 28px; }
+.tilt-head { display: grid; gap: 10px; padding: 0 14px 4px; }
+.tilt-head > :nth-child(n + 3) { text-align: right; }
+.line-row.tilt-row { height: auto; min-height: 42px; }
+.tilt-rank { font: 400 16px/1 var(--serif); color: var(--label); text-align: center; font-variant-numeric: tabular-nums; }
+.tilt-moves {
+  min-width: 0;
+  padding-left: calc(var(--shared, 0) * 12px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tilt-moves .tm-num,
+.tm-shared { color: var(--label); margin-right: 2px; }
+.tm.own .move-inline { color: var(--pen); }
+.tm.habit .move-inline { padding-bottom: 1px; border-bottom: 2px solid var(--danger); font-weight: 600; }
+:is(.tilt-habit, .tilt-reach, .tilt-gain) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tilt-habit .faint { color: var(--label); }
+.tilt-gain { color: var(--good-text); font-weight: 600; }
+.scout-lines[data-ui] .line-row.tilt-row.is-expanded :is(.tilt-moves, .tilt-moves *, .tilt-rank) { color: var(--here-ink); }
 .scout-line-eco {
   color: var(--label);
   font-size: var(--fs-xs);
@@ -717,6 +740,9 @@
 
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   .color-sec { display: flex; flex-direction: column; }
+  .tilt-head,
+  .line-row.tilt-row { grid-template-columns: 14px minmax(0, 1fr) 40px 44px 28px; gap: 8px; }
+  :is(.tilt-reach, .tilt-head > :nth-child(4), .tilt-habit .faint) { display: none; }
   .cs-head { order: 0; }
   .plan { order: 1; }
   .intel { order: 2; }
