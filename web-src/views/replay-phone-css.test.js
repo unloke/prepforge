@@ -43,8 +43,8 @@ it("draws the outcome grey at a readable contrast", () => {
   expect(css).toMatch(/\.sum-chip\.t-none \{ color: var\(--muted\)/);
 });
 
-it("marks the open row with a bar and a fill, not a resting shadow", () => {
-  expect(css).toMatch(/\.lr\.is-open \{[^}]*border-left: 3px solid var\(--accent\)/);
+it("marks the open row with the current-row tint, not a resting shadow", () => {
+  expect(css).toMatch(/\.lr\.is-open \{ background: var\(--here\); \}/);
   expect(css).not.toMatch(/\.lr\.is-open \{[^}]*box-shadow/);
 });
 

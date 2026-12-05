@@ -9,16 +9,19 @@
 #view-replay .inline-field select { font-size: 13px; }
 #view-replay .queued { color: var(--muted); }
 #view-replay .kind-badge.t-none { color: var(--muted); }
+/* The outcome filters are keys: a tonal fill, the tone in a dot, the chosen
+   filter in the accent tint. */
 #view-replay .sum-chip {
   gap: 6px;
-  border-color: var(--line);
-  background: var(--panel);
-  color: var(--muted);
-  transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+  border-color: transparent;
+  background: var(--key);
+  color: var(--text);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
-#view-replay .sum-chip:hover { color: var(--text); border-color: var(--line-strong); }
-#view-replay .sum-chip:active { transform: scale(0.97); }
-#view-replay .sum-chip.is-on { color: var(--text); border-color: var(--line-strong); background: var(--panel); }
+#view-replay .sum-chip:hover { background: var(--key-hover); }
+#view-replay .sum-chip:active { transform: translateY(1px); }
+#view-replay .sum-chip.is-on { color: var(--text); border-color: transparent; background: var(--accent-soft); font-weight: 600; }
+
 #view-replay .sum-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--chip-dot, var(--none)); flex: none; }
 #view-replay .sum-chip.t-good { --chip-dot: var(--good); }
 #view-replay .sum-chip.t-bad { --chip-dot: var(--danger); }
@@ -35,9 +38,9 @@
 @media (min-width: 761px) {
   #view-replay .games-panel > .page-head h1 { font: 400 28px/1 var(--serif); letter-spacing: -0.025em; }
   #view-replay .games-panel .toolbar .src-chip:not(.src-chip-signin) {
-    border-color: var(--line-strong);
+    border-color: transparent;
     border-radius: var(--radius);
-    background: var(--panel);
+    background: var(--accent-soft);
     color: var(--text);
   }
   #view-replay .toolbar .sum-chip { height: var(--control-h); border-radius: var(--radius); padding: 0 8px; gap: 5px; }
@@ -75,8 +78,10 @@
     gap: 14px;
     align-items: start;
   }
+  /* The ledger hugs its rows; a short sample leaves ground, not an empty card. */
   .triage.has-focus > .ledger {
-    align-self: stretch;
+    align-self: start;
+    max-height: 100%;
   }
   .triage.has-focus > .focus-pane {
     display: flex;
@@ -176,11 +181,9 @@
 }
 .lr:not(.head):hover { background: var(--panel-soft); }
 .lr:not(.head):active { background: var(--surface-3); }
-.ledger-table[data-ui] .lr.is-open {
-  background: color-mix(in srgb, var(--accent) 6%, var(--panel-soft));
-  border-left: 3px solid var(--accent);
-  padding-left: 11px;
-}
+/* The open row is the current row: the same tint as the current move. */
+.ledger-table[data-ui] .lr.is-open { background: var(--here); }
+.ledger-table[data-ui] .lr.is-open :is(.pl, .pl b, .kind-badge, .num) { color: var(--here-ink); }
 .lr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .players { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -305,11 +308,7 @@
   font: 500 15px/1.25 var(--serif);
   color: var(--text);
 }
-#view-replay .reasons > li:last-child {
-  padding: 2px 0 2px 12px;
-  border-left: 2px solid var(--focus-rule);
-}
-#view-replay .focus.is-skeleton .reasons > li:last-child { border-left-color: transparent; padding-left: 0; }
+#view-replay .reasons > li:last-child { padding: 2px 0; color: var(--text); }
 .reasons strong { color: var(--text); font-weight: 500; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -94,12 +94,12 @@ describe("scout report type", () => {
 describe("scout accent budget", () => {
   const css = readFileSync(resolve(here, "./scout.css"), "utf8");
 
-  it("keeps the accent for actions and the open row's bar, not for status chips", () => {
+  it("keeps the accent for actions, not for status chips; the open row wears the current-row tint", () => {
     // Nine accent marks on one screen; the recommendation strip, the "main
     // line" chip and the engine note read as calls to action when they are data.
     expect(css).not.toMatch(/\.c-main \{[^}]*--accent/);
     expect(css).not.toMatch(/\.scout-color-rec \{[^}]*--accent-soft/);
-    expect(css).toMatch(/\.line-row\.is-expanded \{[^}]*inset 3px 0 0 var\(--accent\)/);
+    expect(css).toMatch(/\.line-row\.is-expanded \{ background: var\(--here\); \}/);
   });
 });
 
@@ -216,10 +216,9 @@ describe("scout stacked detail", () => {
 describe("scout report reading type", () => {
   const css = readFileSync(resolve(here, "./scout.css"), "utf8");
 
-  it("sets the summary sentence and the chart labels above the row meta", () => {
-    // The sentence that explains the section and the labels on the chart bars
-    // were set at the same size as the row meta; they are the reading layer.
-    expect(css).toMatch(/\.headline \{[^}]*font-size: 16px/);
+  it("sets the chart labels above the row meta", () => {
+    // The labels on the chart bars were set at the same size as the row meta;
+    // they are the reading layer.
     expect(css).toMatch(/\.scout-bar-label \{[^}]*font-size: 14px/);
     expect(css).toMatch(/\.scout-chart-title \{[^}]*font-size: 14px/);
   });

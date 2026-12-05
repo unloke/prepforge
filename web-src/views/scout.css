@@ -229,7 +229,6 @@
   padding: 12px 16px;
   border-bottom: 1px solid var(--line-soft);
 }
-.headline { min-height: 0; margin: 0; max-width: 66ch; font-size: 16px; font-weight: 500; line-height: 1.45; }
 .scout-repertoire-reads { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px 16px; }
 @media (min-width: 761px) {
   .scout-repertoire-reads > .scout-read-chip + .scout-read-chip {
@@ -261,7 +260,6 @@
   color: var(--text);
 }
 .plan > .scout-refutation-gap-actions { display: none; }
-:is(.scout-section, .scout-skeleton):has(.scout-repertoire-reads) .intel > .headline,
 .scout-skeleton:has(.scout-repertoire-reads) .scout-first-moves,
 .scout-skeleton .plan > div:has(> .btn.skeleton-text) { display: none; }
 .scout-section:has(.scout-first-moves) .scout-intel-charts,
@@ -360,10 +358,8 @@
 .line-row[hidden] { display: none; }
 .scout-lines[data-ui] .line-row { border-bottom: 1px solid var(--line-soft); }
 .line-row:hover { background: var(--panel-soft); }
-.scout-lines[data-ui] .line-row.is-expanded {
-  background: color-mix(in srgb, var(--accent) 6%, var(--panel-soft));
-  box-shadow: inset 3px 0 0 var(--accent);
-}
+.scout-lines[data-ui] .line-row.is-expanded { background: var(--here); }
+.scout-lines[data-ui] .line-row.is-expanded :is(.scout-line-moves, .scout-line-moves *, .lr-score b) { color: var(--here-ink); }
 .lr-main { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
 .scout-line-eco {
   color: var(--label);
@@ -725,7 +721,6 @@
   .plan { order: 1; }
   .intel { order: 2; }
   .color-sec > .intel { border-bottom: 0; }
-  .intel .headline { min-height: 0; }
   .scout-panel .prof-id,
   .scout-panel .scout-color-rec { display: none; }
   .scout-panel .scout-profile { flex-direction: column; align-items: stretch; text-align: left; gap: 10px; padding: 14px; }
@@ -761,22 +756,17 @@
   .line-row .lr-score { text-align: right; }
   .scout-lines-head > :nth-child(3) { grid-column: auto; text-align: right; white-space: nowrap; }
 .scout-lines-head > :nth-child(4) { display: none; }
-  .cs-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    align-items: center;
-    gap: 8px 10px;
-    padding: 12px 14px;
-  }
-  .cs-head .spacer, .cs-head .cs-with { display: none; }
-  .cs-head .scout-section-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
-  .cs-head .scout-trending { grid-column: 1 / -1; justify-self: start; }
-  .cs-head .cov { grid-column: 1; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 36px; }
-  .cs-head .cov:last-child { grid-column: 1 / -1; }
+  /* The colour tab above already names the side: the head is the score
+     line, then coverage beside its action. */
+  .cs-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 14px; }
+  .cs-head .spacer, .cs-head .scout-section-who { display: none; }
+  .cs-head .scout-metrics { flex: 1 1 auto; min-width: 0; }
+  .cs-head .scout-trending { flex-basis: 100%; justify-self: start; }
+  .cs-head .cov { flex: 1 1 55%; gap: 8px; min-width: 0; min-height: 36px; }
   .cs-head .scout-coverage-bar { flex: none; width: 28px; }
   .cs-head .scout-coverage-label { display: none; }
   .cs-head .scout-coverage-short { display: inline; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .cs-head .scout-prepare-all { grid-column: 2 / -1; justify-self: end; white-space: nowrap; }
+  .cs-head .scout-prepare-all { margin-left: auto; white-space: nowrap; }
   .scout-add-icon { width: 36px; height: 36px; font-size: 16px; }
   .scout-side .actions .btn { min-height: 36px; }
   .prof-row .btn { min-height: 40px; }

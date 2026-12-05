@@ -67,9 +67,9 @@ describe("Check games", () => {
 });
 
 describe("the Scout head on a phone", () => {
-  it("is two fixed grid lines with the name cut first", () => {
-    expect(scout).toMatch(/\.cs-head \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\) auto auto;/);
-    expect(scout).toMatch(/\.cs-head \.scout-section-who \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/);
+  it("drops the side name the colour tab already gives and wraps score, coverage and action", () => {
+    expect(scout).toMatch(/\.cs-head \{ display: flex; flex-wrap: wrap;/);
+    expect(scout).toMatch(/\.cs-head \.spacer, \.cs-head \.scout-section-who \{ display: none; \}/);
     expect(scout).toMatch(/\.cs-head \.scout-coverage-label \{ display: none; \}/);
   });
 });

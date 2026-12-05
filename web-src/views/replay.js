@@ -5,6 +5,7 @@ import { enterOnce, enterRows } from "../list-enter.js";
 import { nounOf } from "../plural.js";
 import { START_FEN, encodeLine, moveTokenHtml } from "../move-text.js";
 import { aggregateReplayHotspots } from "../replay-hotspots.js";
+import { gamesLeadHtml, pickGamesLead } from "./games-lead.js";
 import {
   bindFocusScrub,
   moveNumberLabel,
@@ -513,7 +514,9 @@ export function createReplayView({
       ? hotspots.map((spot) => renderHotspotRow(spot, selectedHotspotKey))
       : html`${LEDGER_HEAD}${rows.map(({ game, index }) => renderReplayRow(game, index, selectedIndex, { showAccount }))}`;
     const pane = hasFocus ? html`<aside class="focus-pane card" aria-label="Preparation detail">${focusHtml}</aside>` : "";
-    container.innerHTML = html`${warning}<div class="triage${hasFocus ? " has-focus" : ""}"><section class="ledger card" aria-label="Games to review">${head}<div class="ledger-table${entered ? " list-enter" : ""}" data-ui>${rowsHtml}</div></section>${pane}</div>`;
+    // The lead reads the whole sample, never the filtered rows.
+    const lead = gamesLeadHtml(pickGamesLead(payload.games, hotspots));
+    container.innerHTML = html`${warning}${lead}<div class="triage${hasFocus ? " has-focus" : ""}"><section class="ledger card" aria-label="Games to review">${head}<div class="ledger-table${entered ? " list-enter" : ""}" data-ui>${rowsHtml}</div></section>${pane}</div>`;
     // A fresh Check enters row by row; a row click only swaps the detail card.
     if (entered) enterRows(container.querySelector?.(".ledger-table"));
     else if (selectedIndex !== null && selectedIndex !== lastFocusIndex) enterOnce(container.querySelector?.(".focus"));
@@ -529,6 +532,13 @@ export function createReplayView({
         const index = Number(row.dataset.index);
         pendingRevealIndex = index;
         onToggleGame(index, index === selectedIndex);
+      });
+    });
+    container.querySelectorAll("[data-lead-hotspot]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        mode = "hotspots";
+        selectedHotspotKey = btn.dataset.leadHotspot;
+        renderReplayResults(payload);
       });
     });
     container.querySelectorAll("[data-hotspot-key]").forEach((row) => {
