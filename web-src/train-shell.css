@@ -12,7 +12,7 @@
   min-height: 48px;
   padding: 8px 14px;
 }
-.train-title { margin: 0; font-size: 20px; font-weight: 500; letter-spacing: -0.01em; }
+.train-title { margin: 0; font: 400 24px/1.15 var(--serif); letter-spacing: -0.015em; }
 .train-head-main { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; }
 .train-head-mode { font-weight: 500; white-space: nowrap; }
 .train-scope-chip {

@@ -636,7 +636,6 @@
   /* Home's head is the pages' title row: 44px, the 22px title (a 52px band
      with a 24px title sat 8px lower than every other page's). */
   #view-train[data-train-screen="home"] .train-head { min-height: 44px; padding: 0 var(--phone-gutter); }
-  #view-train .train-title { font-size: 24px; font-weight: 500; letter-spacing: -0.01em; }
   #view-train .train-home { gap: 12px; }
   /* The panes are navigation, not a setting: underline tabs on one rule, so
      they never read as a second copy of Practice's colour switch. */

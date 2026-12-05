@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { cssSource } from "../test-styles-source.js";
 import { renderPrefsToggles } from "../board/ui.js";
+import { PREF_LABELS } from "../core/prefs.js";
 
 // The Board card's switches were a two-column grid: each column's switch sat
 // on the right, so the first column's switch landed immediately beside the
@@ -50,6 +51,11 @@ describe("Settings → Board toggle rows", () => {
       renderPrefsToggles();
       expect(String(host.innerHTML)).toContain('id="pf-volume"');
       expect(String(host.innerHTML).match(/id="pf-volume"/g)).toHaveLength(1);
+      // Grouped under short heads, every switch still there exactly once.
+      expect(String(host.innerHTML).match(/class="set-group"/g)).toHaveLength(3);
+      for (const key of Object.keys(PREF_LABELS)) {
+        expect(String(host.innerHTML).match(new RegExp(`data-pref="${key}"`, "g")), key).toHaveLength(1);
+      }
     } finally {
       globalThis.document = prevDoc;
     }

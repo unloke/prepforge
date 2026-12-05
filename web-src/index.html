@@ -779,6 +779,7 @@
               <div class="acct-block" id="settings-account-data" data-testid="settings-account-data"></div>
             </section>
             <section class="card set sw-grid" id="set-appearance" data-area="appearance" hidden>
+              <h3 class="set-group">Colour</h3>
               <div class="pf-row">
                 <span class="pf-row-text">
                   <span class="pf-row-label" id="settings-theme-label">Color theme</span>
@@ -823,61 +824,7 @@
                   </div>
                 </div>
               </div>
-              <hr class="appearance-rule" />
-              <div class="pf-row">
-                <span class="pf-row-text">
-                  <span class="pf-row-label" id="settings-board-colors-label">Board colors</span>
-                </span>
-                <div class="appearance-swatch-stack">
-                  <div class="board-color-swatches" role="group" aria-labelledby="settings-board-colors-label" id="settings-board-colors"></div>
-                  <div class="appearance-custom-row" id="settings-custom-board-row" hidden>
-                    <label class="appearance-color-field">
-                      <span>Light</span>
-                      <input type="color" id="settings-custom-board-light" value="#e8e4dc" aria-label="Custom light square color" />
-                    </label>
-                    <label class="appearance-color-field">
-                      <span>Dark</span>
-                      <input type="color" id="settings-custom-board-dark" value="#7c8c9e" aria-label="Custom dark square color" />
-                    </label>
-                  </div>
-                </div>
-              </div>
-              <div class="pf-row">
-                <span class="pf-row-text">
-                  <span class="pf-row-label" id="piece-style-label">Piece set</span>
-                </span>
-                <div class="seg" role="group" aria-labelledby="piece-style-label" id="piece-style-picker"></div>
-              </div>
-              <div class="pf-row">
-                <span class="pf-row-text">
-                  <span class="pf-row-label" id="settings-board-frame-label">Board frame</span>
-                </span>
-                <div class="seg" role="group" aria-labelledby="settings-board-frame-label" id="settings-board-frame-seg">
-                  <button type="button" class="seg-btn" data-pref-value="none">None</button>
-                  <button type="button" class="seg-btn" data-pref-value="thin">Thin</button>
-                  <button type="button" class="seg-btn" data-pref-value="thick">Framed</button>
-                </div>
-              </div>
-              <div class="pf-row">
-                <span class="pf-row-text">
-                  <span class="pf-row-label" id="settings-board-radius-label">Board corners</span>
-                </span>
-                <div class="seg" role="group" aria-labelledby="settings-board-radius-label" id="settings-board-radius-seg">
-                  <button type="button" class="seg-btn" data-pref-value="square">Square</button>
-                  <button type="button" class="seg-btn" data-pref-value="subtle">Subtle</button>
-                  <button type="button" class="seg-btn" data-pref-value="rounded">Rounded</button>
-                </div>
-              </div>
-              <div class="pf-row">
-                <span class="pf-row-text">
-                  <span class="pf-row-label" id="settings-arrow-opacity-label">Arrow opacity</span>
-                </span>
-                <div class="slider">
-                  <input type="range" id="settings-arrow-opacity" min="35" max="95" step="1" value="68" aria-labelledby="settings-arrow-opacity-label" />
-                  <b class="strength-readout" id="settings-arrow-opacity-readout">68%</b>
-                </div>
-              </div>
-              <hr class="appearance-rule" />
+              <h3 class="set-group">Type and spacing</h3>
               <div class="pf-row">
                 <span class="pf-row-text">
                   <span class="pf-row-label" id="settings-ui-font-label">Interface font</span>
@@ -943,6 +890,62 @@
               </div>
             </section>
             <section class="card set" id="set-board" data-area="board" hidden>
+              <div class="sw-grid">
+                <h3 class="set-group">Look</h3>
+                <div class="pf-row">
+                  <span class="pf-row-text">
+                    <span class="pf-row-label" id="settings-board-colors-label">Board colors</span>
+                  </span>
+                  <div class="appearance-swatch-stack">
+                    <div class="board-color-swatches" role="group" aria-labelledby="settings-board-colors-label" id="settings-board-colors"></div>
+                    <div class="appearance-custom-row" id="settings-custom-board-row" hidden>
+                      <label class="appearance-color-field">
+                        <span>Light</span>
+                        <input type="color" id="settings-custom-board-light" value="#e8e4dc" aria-label="Custom light square color" />
+                      </label>
+                      <label class="appearance-color-field">
+                        <span>Dark</span>
+                        <input type="color" id="settings-custom-board-dark" value="#7c8c9e" aria-label="Custom dark square color" />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+                <div class="pf-row">
+                  <span class="pf-row-text">
+                    <span class="pf-row-label" id="piece-style-label">Piece set</span>
+                  </span>
+                  <div class="seg" role="group" aria-labelledby="piece-style-label" id="piece-style-picker"></div>
+                </div>
+                <div class="pf-row">
+                  <span class="pf-row-text">
+                    <span class="pf-row-label" id="settings-board-frame-label">Board frame</span>
+                  </span>
+                  <div class="seg" role="group" aria-labelledby="settings-board-frame-label" id="settings-board-frame-seg">
+                    <button type="button" class="seg-btn" data-pref-value="none">None</button>
+                    <button type="button" class="seg-btn" data-pref-value="thin">Thin</button>
+                    <button type="button" class="seg-btn" data-pref-value="thick">Framed</button>
+                  </div>
+                </div>
+                <div class="pf-row">
+                  <span class="pf-row-text">
+                    <span class="pf-row-label" id="settings-board-radius-label">Board corners</span>
+                  </span>
+                  <div class="seg" role="group" aria-labelledby="settings-board-radius-label" id="settings-board-radius-seg">
+                    <button type="button" class="seg-btn" data-pref-value="square">Square</button>
+                    <button type="button" class="seg-btn" data-pref-value="subtle">Subtle</button>
+                    <button type="button" class="seg-btn" data-pref-value="rounded">Rounded</button>
+                  </div>
+                </div>
+                <div class="pf-row">
+                  <span class="pf-row-text">
+                    <span class="pf-row-label" id="settings-arrow-opacity-label">Arrow opacity</span>
+                  </span>
+                  <div class="slider">
+                    <input type="range" id="settings-arrow-opacity" min="35" max="95" step="1" value="68" aria-labelledby="settings-arrow-opacity-label" />
+                    <b class="strength-readout" id="settings-arrow-opacity-readout">68%</b>
+                  </div>
+                </div>
+              </div>
               <div class="sw-grid" id="board-prefs"></div>
             </section>
             <section class="card set" id="set-engine" data-area="engine" hidden>

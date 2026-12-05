@@ -118,14 +118,15 @@
   font-weight: 600;
 }
 
+/* A role is data, not a status: plain small text, the owner's a shade firmer. */
 .team-role-badge {
   flex: none;
-  background: var(--surface-3);
-  color: var(--muted);
+  padding-inline: 0;
+  background: none;
+  color: var(--label);
   text-transform: capitalize;
 }
-.team-role-badge.r-owner { background: var(--warn-soft); color: var(--warn-text); }
-.team-role-badge.r-admin { background: var(--accent-soft); color: var(--accent-text); }
+.team-role-badge:is(.r-owner, .r-admin) { color: var(--text); }
 /* A repertoire role ("Can edit") is a sentence-case chip, not a team role. */
 .team-role-badge.share-role-badge { font-weight: 500; text-transform: none; }
 
@@ -273,13 +274,33 @@ select.team-role-select {
 .team-shared-rep-row:focus-visible,
 .shared-rep-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
-/* Invite footer — one muted line under the panel. It carries its own fill, so
-   it does not need a line above it either. */
+/* Invite footer: the live link as a read-only key you can copy. */
 .team-invite-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
   padding: 10px 16px;
   background: var(--panel-soft);
   font-size: var(--fs-s);
 }
+.tif-meta { display: flex; flex: 1 1 320px; align-items: center; gap: 8px 10px; min-width: 0; color: var(--muted); }
+.tif-meta > span { flex: none; white-space: nowrap; }
+.tif-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.tif-url {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 5px 10px;
+  border-radius: var(--radius);
+  background: var(--key);
+  color: var(--text);
+  font: 400 12px/1.3 var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+.tif-actions { display: flex; flex: none; gap: 6px; margin-left: auto; }
 .team-invite-foot[hidden] { display: none; }
 
 /* ---- Empty + incoming --------------------------------------------------- */
@@ -422,8 +443,7 @@ select.team-role-select {
     font-size: 14px;
     font-weight: 500;
   }
-  #view-teams .team-row .team-role-badge.r-owner,
-  #view-teams .mem-row .team-role-badge.r-owner { color: var(--warn-text); }
+  #view-teams :is(.team-row, .mem-row) .team-role-badge.r-owner { color: var(--text); }
   #view-teams .team-member-tail { gap: 0; }
   #view-teams .team-member-row .team-member-tail {
     display: grid;
@@ -473,7 +493,7 @@ select.team-role-select {
     padding: 4px 8px;
   }
   #view-teams .team-detail > .card-head > :is(.spacer, #team-detail-rename, #team-detail-delete) { display: none; }
-  #view-teams #team-detail-invite:not([hidden]) { grid-column: 3; grid-row: 1; width: 44px; height: 44px; padding: 0; justify-content: center; }
+  #view-teams #team-detail-invite:not([hidden]) { grid-column: 3; grid-row: 1; width: 44px; height: 44px; padding: 0; justify-content: center; background: none; }
   #view-teams #team-detail-invite .invite-word { display: none; }
   #team-detail-close {
     grid-column: 1;

@@ -152,6 +152,12 @@ async function runViewport(vp) {
   const storedTheme = await page.evaluate(() => JSON.parse(localStorage.getItem("prepforge.prefs") || "{}").theme);
   check(storedTheme === "dark", `Settings → Appearance must store the theme, got "${storedTheme}"`);
 
+  // Board look lives in Board, the interface accent in Appearance.
+  const area = async (name) => {
+    await page.locator(".settings-nav .settings-nav-link", { hasText: name }).click();
+    await page.waitForTimeout(200);
+  };
+  await area("Board");
   const blueAccent = page.getByRole("button", { name: "Blue", exact: true });
   const greenBoard = page.getByRole("button", { name: "Green", exact: true });
   const woodPreview = page.getByRole("button", { name: "Wood", exact: true }).locator(".board-square");
@@ -171,7 +177,9 @@ async function runViewport(vp) {
     return fills;
   });
   const slateArrows = await arrowFills();
+  await area("Appearance");
   await blueAccent.click();
+  await area("Board");
   await greenBoard.click();
   check(JSON.stringify(await woodColors()) === JSON.stringify(originalWood),
     "the Wood preview must keep its colors when Green is selected");
@@ -179,10 +187,12 @@ async function runViewport(vp) {
   check(greenArrows.some((fill, i) => fill !== slateArrows[i])
     && new Set(greenArrows).size === 4 && new Set(slateArrows).size === 4,
     "Slate and Green must distinguish all four arrow roles and adapt the palette to the board");
+  await area("Appearance");
   await page.getByRole("button", { name: "Orange", exact: true }).click();
   check(JSON.stringify(await arrowFills()) === JSON.stringify(greenArrows),
     "changing the interface accent must not recolor the board arrows");
   await blueAccent.click();
+  await area("Board");
 
   const classic = page.getByRole("group", { name: "Piece set" }).getByRole("button", { name: "Classic" });
   const staunton = page.getByRole("button", { name: "Staunton Pro" });
@@ -200,7 +210,10 @@ async function runViewport(vp) {
   await page.waitForTimeout(600);
   const reloadedPressed = await page.locator('#settings-theme-seg .seg-btn[data-theme-value="dark"]').getAttribute("aria-pressed");
   check(reloadedPressed === "true", "the Appearance control should show the stored pick after a reload");
-  check(await blueAccent.getAttribute("aria-pressed") === "true" && await greenBoard.getAttribute("aria-pressed") === "true",
+  await area("Appearance");
+  const bluePressed = await blueAccent.getAttribute("aria-pressed");
+  await area("Board");
+  check(bluePressed === "true" && await greenBoard.getAttribute("aria-pressed") === "true",
     "changing the board color after picking an accent must persist both choices");
   check(await classic.getAttribute("aria-pressed") === "true" && await background(classic) !== await background(staunton),
     "the saved piece set must stay highlighted after reload");
@@ -216,6 +229,7 @@ async function runViewport(vp) {
   check(afterToggle.stored === "light" && afterToggle.light === "true",
     `the rail toggle must move the Appearance control with it, got ${JSON.stringify(afterToggle)}`);
   // Back to system so later viewports start clean (localStorage persists).
+  await area("Appearance");
   await page.locator('#settings-theme-seg .seg-btn[data-theme-value="system"]').click();
 
   await page.locator(".settings-nav .settings-nav-link", { hasText: "Engine" }).click();

@@ -125,6 +125,12 @@ export function renderPieceStylePicker() {
   });
 }
 
+// The switches in three short groups; every PREF_LABELS key sits in one.
+const PREF_GROUPS = [
+  ["Marks", ["coordinates", "legalMoves", "lastMoveHighlight", "lastMovePulse", "moveBadges", "branchArrows", "bestArrow"]],
+  ["Moves", ["moveAnim", "flipAnim", "autoQueen"]], ["Sound", ["sounds"]],
+];
+
 export function renderPrefsToggles() {
   const host = document.getElementById("board-prefs");
   if (!host) return;
@@ -132,8 +138,7 @@ export function renderPrefsToggles() {
     host.innerHTML = "";
     return;
   }
-  host.innerHTML = html`${Object.keys(PREF_LABELS)
-    .map((key) => {
+  host.innerHTML = html`${PREF_GROUPS.map(([title, keys]) => html`<h3 class="set-group">${title}</h3>${keys.map((key) => {
       const on = pref(key) ? " is-on" : "";
       const label = PREF_LABELS[key] || key;
       // The volume rides under the sound switch, as Lichess sets its sound.
@@ -150,7 +155,7 @@ export function renderPrefsToggles() {
       return (
         html`<div class="pf-row"><span class="pf-row-text"><span class="pf-row-label">${label}</span></span><button type="button" class="pf-switch${on}" data-pref="${key}" role="switch" aria-checked="${pref(key)}" aria-label="${label}"><span class="pf-knob"></span></button></div>${volume}${animSpeed}`
       );
-    })}`;
+    })}`)}`;
   host.querySelectorAll(".pf-switch").forEach((btn) => {
     btn.addEventListener("click", () => {
       const key = btn.dataset.pref;
