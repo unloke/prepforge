@@ -107,9 +107,8 @@
    The path that leads to it is drawn by the variation rails, so no move on the
    way here carries a second accent fill. */
 .mtree-move.is-current {
-  background: var(--accent);
-  color: var(--accent-ink);
-  box-shadow: var(--shadow-1);
+  background: var(--canary);
+  color: var(--canary-ink);
 }
 
 
@@ -180,7 +179,7 @@
    label goes dark instead. */
 .mtree-move.is-current.is-opp,
 .mtree-move.is-current {
-  color: var(--accent-ink);
+  color: var(--canary-ink);
 }
 
 
@@ -189,7 +188,7 @@
 
 /* The mainline's ink would outrank both by specificity. */
 .mtree-line.is-main > .mtree-move.is-opp { color: var(--muted); }
-.mtree-line.is-main > .mtree-move.is-current { color: var(--accent-ink); }
+.mtree-line.is-main > .mtree-move.is-current { color: var(--canary-ink); }
 
 
 /* Per-variation collapse toggle. A collapsed branch keeps its first move as
@@ -256,6 +255,8 @@
    duplicate: a yellow tint under the pen, the one mark in the tree. */
 #builder-tree .mtree-move:not(.is-opp),
 #builder-tree .mtree-line.is-main > .mtree-move:not(.is-opp) { color: var(--pen); }
+#analysis-moves[data-self="white"] .mtree-move.is-w:not(.is-current),
+#analysis-moves[data-self="black"] .mtree-move.is-b:not(.is-current) { color: var(--pen); }
 #builder-tree .mtree-move.is-current,
 #builder-tree .mtree-line.is-main > .mtree-move.is-current {
   background: var(--canary);
@@ -275,7 +276,7 @@
   .moves-grid .mtree-line.is-main > :is(.mtree-num, .mtree-move), .train-play-trail > span { display: flex; align-items: center; justify-self: stretch; min-height: 28px; margin: 0; padding: 0 10px; border-radius: 0; font-size: 15px; font-weight: 500; text-align: left; }
   .moves-grid .mtree-line.is-main > .mtree-num, .train-play-trail > .pt-n { align-self: stretch; justify-content: center; padding: 0 4px; background: var(--surface-3); color: var(--label); font-size: 13px; }
   #view-train .train-play-trail:not([hidden], :empty) { display: grid; align-content: start; max-height: 50vh; padding: 0; overflow: auto; }
-  .train-play-trail > .pt-m.is-last { background: var(--accent); color: var(--accent-ink); }
+  .train-play-trail > .pt-m.is-last { background: var(--canary); color: var(--canary-ink); }
 }
 
 

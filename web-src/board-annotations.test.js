@@ -26,6 +26,8 @@ const renderAnnotations = (() => {
     "parseArrowToken",
     "parseCircleToken",
     "files",
+    "snapshotOverlay",
+    "settleOverlay",
     `${source.slice(start, end)}\n${source.slice(sqStart, sqEnd)}\nreturn renderAnnotations;`,
   )(
     document,
@@ -36,6 +38,8 @@ const renderAnnotations = (() => {
     parseArrowToken,
     parseCircleToken,
     ["a", "b", "c", "d", "e", "f", "g", "h"],
+    () => new Map(),
+    () => {},
   );
 })();
 

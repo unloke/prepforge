@@ -374,37 +374,25 @@ describe("eval chart theme colours", () => {
     view.renderEvalChart(POINTS);
     const line = allElements(chart).find((el) => (el.attrs.get("class") || "").includes("eval-line"));
     expect(line.getAttribute("class")).toBe("eval-line");
-    // The token exists in :root AND is retuned under [data-theme="dark"], so the
-    // chart follows the theme instead of a fixed hex.
-    expect(ALL_STYLES).toMatch(/\.eval-chart \.eval-line\s*\{[^}]*stroke: var\(--accent-strong\)/);
-    expect(ALL_STYLES).toMatch(/:root\[data-theme="dark"\][\s\S]*--accent-strong:/);
+    // The curve is printed ink (the text token, retuned for dark), the cursor is pen.
+    expect(ALL_STYLES).toMatch(/\.eval-chart \.eval-line\s*\{[^}]*stroke: color-mix\(in srgb, var\(--text\)/);
+    expect(ALL_STYLES).toMatch(/\.eval-chart \.eval-cursor\s*\{[^}]*stroke: var\(--pen\)/);
     expect(ALL_STYLES).toMatch(/\.eval-chart \.eval-m-blunder\s*\{ color: var\(--danger\)/);
     expect(ALL_STYLES).toMatch(/:root\[data-theme="dark"\][\s\S]*--danger:/);
   });
 
-  it("fills White's and Black's areas from the theme's own piece colours", () => {
-    // Hardcoded hexes made the dark theme draw a glaring white band; the
-    // tokens carry a dark-theme value for each side. White's wedge is the
-    // panel tone (the light one in the dark theme), so it stands clear of the
-    // field the way the dark wedge does.
+  it("fills White's and Black's areas from the board's own square tones", () => {
+    // The graph is drawn on the sheet in the board's two tones, so the chart
+    // follows the chosen board theme as well as light/dark.
     expect(ALL_STYLES).toMatch(/\.eval-chart \.eval-area-white\s*\{[^}]*fill: var\(--eval-area-white\)/);
-    expect(ALL_STYLES).toMatch(/\.eval-chart \.eval-area-black\s*\{[^}]*fill: var\(--eval-side-black\)/);
-    expect(ALL_STYLES).toMatch(/\.eval-chart \{[^}]*--eval-area-white: var\(--panel\)/);
-    // Round 5: a soft mix toward the card (Lichess's dark chart), still read
-    // from the theme's own white-side token.
-    expect(ALL_STYLES).toMatch(/:root\[data-theme="dark"\] \.eval-chart \{[^}]*--eval-area-white: color-mix\(in srgb, var\(--eval-side-white\) \d+%, var\(--panel\)\)/);
+    expect(ALL_STYLES).toMatch(/\.eval-chart \.eval-area-black\s*\{[^}]*fill: var\(--eval-area-black-fill\)/);
+    expect(ALL_STYLES).toMatch(/\.eval-chart \{[^}]*--eval-area-white: color-mix\(in srgb, var\(--square-light\)/);
+    expect(ALL_STYLES).toMatch(/:root\[data-theme="dark"\] \.eval-chart \{[^}]*--eval-area-black-fill: color-mix\(in srgb, var\(--square-dark\)/);
     expect(ALL_STYLES).not.toMatch(/\.eval-area-(white|black)\s*\{[^}]*fill: #/);
   });
 
-  it("keeps the field a quiet step off the card, not a tone of its own", () => {
-    // A mid-grey field outweighed both areas: the curve read at 2.2:1 against
-    // it while the wedges read at 3.4–3.9. Mixed mostly out of the card's own
-    // tone the field recedes, and the curve leads.
-    const field = ALL_STYLES.match(/\.eval-chart \{[^}]*--eval-field: ([^;]+);/)?.[1] || "";
-    expect(field).toContain("var(--panel) 84%");
-    const dark = ALL_STYLES.match(/:root\[data-theme="dark"\] \.eval-chart \{[^}]*--eval-field: ([^;]+);/)?.[1] || "";
-    expect(dark).toContain("var(--panel) 84%");
-    expect(dark).toContain("var(--eval-side-white)");
+  it("draws the chart on the sheet, not on a tone of its own", () => {
+    expect(ALL_STYLES).toMatch(/\.eval-chart \{[^}]*background: transparent/);
   });
 
   it("keeps the main-line stroke width constant when the SVG stretches", () => {

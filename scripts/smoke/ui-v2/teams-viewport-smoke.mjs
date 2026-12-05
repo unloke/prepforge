@@ -42,7 +42,7 @@ const TEAM_DETAIL = {
   shared_repertoires: [
     { id: "rep-9", name: "Sicilian Drain", color: "black", owner_user_id: "u2", role: "copy", owner_display_name: "Sam" },
   ],
-  invite: { exists: true, created_at: "2026-09-01T00:00:00Z", expires_at: null },
+  invite: { exists: true, url: "/?join=stored-invite", created_at: "2026-09-01T00:00:00Z", expires_at: null },
 };
 
 const api = (path) => {
@@ -110,7 +110,7 @@ async function runViewport(vp) {
     const method = route.request().method();
     if (method === "POST") {
       generated++;
-      inviteStatus = { exists: true, created_at: "2026-09-30T00:00:00Z", expires_at: null };
+      inviteStatus = { exists: true, url: "/?join=session-only-invite", created_at: "2026-09-30T00:00:00Z", expires_at: null };
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ url: "/?join=session-only-invite", expires_at: null }) });
       return;
     }
@@ -331,11 +331,9 @@ async function runViewport(vp) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
   }
 
-  // Invite footer from the real payload (owner sees it).
+  // Invite footer from the real payload (owner sees live link + Copy link).
   const foot = await page.locator("#team-invite-foot:not([hidden])").textContent().catch(() => "");
-  // A status line, not a how-to: the footer names the live link (and its
-  // expiry), never which control revokes it (a phone's opener is "Invite people").
-  check(/^Invite link active( · expires .+)?$/.test((foot || "").trim()), `invite footer should render its status alone, got "${foot}"`);
+  check(/Invite link active/.test(foot || "") && /Copy link/.test(foot || ""), `invite footer should render active status and Copy link, got "${foot}"`);
 
   // Switch to Shared repertoires: members panel hides, real shared rep appears.
   await page.locator("#team-tab-repertoires").click();

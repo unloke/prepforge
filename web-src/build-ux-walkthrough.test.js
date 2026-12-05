@@ -284,8 +284,8 @@ describe("Repertoire opens immediately with a loading state (P2-5)", () => {
 
 describe("Selected tree move keeps contrast (P3-10)", () => {
   it("overrides the opponent-move grey on the selected move", () => {
-    // Analyze's filled cell sets a light ink on the accent.
-    expect(css).toMatch(/\.mtree-move\.is-current\.is-opp,[\s\S]{0,80}\{\s*color: var\(--accent-ink\)/);
+    // The current move is the canary duplicate with its own ink.
+    expect(css).toMatch(/\.mtree-move\.is-current\.is-opp,[\s\S]{0,80}\{\s*color: var\(--canary-ink\)/);
     // Build uses the same filled pill: no view-scoped calmer variant.
     expect(css).not.toMatch(/#view-build \.mtree-move\.is-current \{/);
   });

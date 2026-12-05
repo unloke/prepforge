@@ -130,8 +130,9 @@
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: transparent;
-  overflow: hidden;
 }
+.seg-btn:first-child { border-top-left-radius: calc(var(--radius) - 1px); border-bottom-left-radius: calc(var(--radius) - 1px); }
+.seg-btn:last-child { border-top-right-radius: calc(var(--radius) - 1px); border-bottom-right-radius: calc(var(--radius) - 1px); }
 
 
 .seg-btn {

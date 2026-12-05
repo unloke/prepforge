@@ -4,7 +4,7 @@ import { api, currentOwnerId, postJson, setStatus, setStatusError } from "../cor
 import { showConfirmModal, showInputModal } from "../core/modals.js";
 import { memberRowsSkeleton, sharedRepRowsSkeleton } from "./team-skeleton.js";
 import { enterRows } from "../list-enter.js";
-import { createInviteDialogUi, formatDay, runInviteDialog } from "./team-invite.js";
+import { createInviteDialogUi, paintTeamInviteFooter, runInviteDialog } from "./team-invite.js";
 import { GRANT_ROLES, canCopy, roleAllows, roleLabel } from "../share-roles.js";
 import { loadTeamDirectory } from "../team-directory.js";
 import { clearTeamDetail } from "./teams-loading.js";
@@ -60,17 +60,13 @@ function renderTeamsList() {
 // no line — never an implied link). Fed by openTeamDetail, and by teamInvite
 // after the dialog, whose final status is the truth for that card.
 function renderTeamInviteFooter(status) {
-  const foot = document.getElementById("team-invite-foot");
-  if (!foot) return;
-  if (!status || !status.exists) {
-    foot.hidden = true;
-    foot.innerHTML = "";
-    return;
-  }
-  const expiresDay = formatDay(status.expires_at);
-  const when = expiresDay ? ` · expires ${expiresDay}` : "";
-  foot.innerHTML = html`Invite link active${when}`;
-  foot.hidden = false;
+  const teamId = teamsState.selectedTeamId;
+  paintTeamInviteFooter(document.getElementById("team-invite-foot"), status, {
+    origin: globalThis.window?.location?.origin || "",
+    copyText: (text) => navigator.clipboard.writeText(text),
+    setStatus,
+    onManage: teamId ? () => void teamInvite(teamId) : null,
+  });
 }
 
 function hideTeamDetail() {

@@ -233,25 +233,11 @@
   max-height: none;
   overflow-y: auto;
   margin: 0;
-  padding: 2px 0 2px 11px;
-  border-left: 3px solid var(--line);
+  padding: 0;
   font-size: 16px;
   line-height: 1.5;
   color: var(--text);
-  transition: border-color var(--dur-fast) var(--ease-out);
 }
-.coach-prose.is-good { border-left-color: var(--good); }
-.coach-prose.is-warn { border-left-color: var(--warn); }
-.coach-prose.is-danger { border-left-color: var(--danger); }
-.coach-prose.is-brilliant { border-left-color: var(--brilliant); }
-/* The move's grade, in the move list's palette, outranks the tone. */
-.coach-prose[data-quality="brilliant"] { border-left-color: var(--brilliant); }
-.coach-prose[data-quality="great"] { border-left-color: var(--great); }
-.coach-prose[data-quality="good"] { border-left-color: var(--good); }
-.coach-prose[data-quality="inaccuracy"] { border-left-color: var(--inaccuracy); }
-.coach-prose[data-quality="mistake"] { border-left-color: var(--warn); }
-.coach-prose[data-quality="blunder"] { border-left-color: var(--danger); }
-.coach-prose[data-quality="missed"] { border-left-color: var(--missed); }
 .coach-bookline {
   margin: 0;
   font-size: var(--fs-s);
@@ -331,18 +317,21 @@
   justify-content: center;
   min-width: 0;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--line-strong);
   border-radius: 0;
-  background: var(--surface-3);
+  background: transparent;
   color: var(--text);
   font: inherit;
   cursor: pointer;
 }
+/* The key-move stepper is one row of form cells: back, the key move (in its
+   canary duplicate while you are on it), forward. */
 .coach-review > .cr-step {
   flex: 0 0 var(--key-arrow);
   border-radius: var(--radius) 0 0 var(--radius);
-  border-right: 1px solid var(--line);
 }
+.coach-review > .cr-step + .cr-preview { border-left: 0; }
+.coach-review > .cr-preview + .cr-step { border-left: 0; border-radius: 0 var(--radius) var(--radius) 0; }
 .coach-review > .cr-preview {
   flex: 1 1 auto;
   gap: 5px;
@@ -352,7 +341,7 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.coach-review > .cr-preview:not(:disabled, [aria-disabled="true"]) { background: var(--accent-soft); color: var(--text); }
+.coach-review > .cr-preview:not(:disabled, [aria-disabled="true"]) { background: var(--canary); color: var(--canary-ink); }
 .coach-review > .cr-preview:is(:disabled, [aria-disabled="true"]) { color: var(--label); }
 .coach-review > .cr-preview svg { margin-left: auto; }
 .coach-review > .cr-retry {
@@ -360,6 +349,7 @@
   min-width: var(--key-retry);
   gap: 4px;
   padding: 0 8px;
+  border-color: transparent;
   border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
@@ -372,7 +362,8 @@
 .coach-review .g-blunder { --cr-tone: var(--danger-strong); }
 .coach-review .g-missed { --cr-tone: var(--missed); }
 .coach-review .cr-control svg { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.coach-review .cr-control:hover:not(:disabled, [aria-disabled="true"]) { background: var(--line); }
+.coach-review .cr-control:hover:not(:disabled, [aria-disabled="true"]) { background: var(--panel-soft); color: var(--text); }
+.coach-review > .cr-preview:hover:not(:disabled, [aria-disabled="true"]) { background: color-mix(in srgb, var(--canary) 80%, var(--text)); color: var(--canary-ink); }
 .coach-review .cr-control:is(:disabled, [aria-disabled="true"]) { cursor: default; }
 .coach-review .cr-step:disabled,
 .coach-review .cr-retry:disabled,
@@ -701,9 +692,9 @@
   gap: 6px;
   height: var(--control-h-sm);
   padding: 0 10px 0 9px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--panel-soft);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
   color: var(--muted);
   font: inherit;
   font-size: var(--fs-s);
@@ -717,12 +708,12 @@
   border-radius: 50%;
   background: var(--line-strong);
 }
-.ev-engine:hover { color: var(--text); background: var(--surface-3); }
+.ev-engine:hover { color: var(--text); background: var(--panel-soft); }
 .ev-engine:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ev-engine.is-active { color: var(--text); }
 /* The active engine says so with a bigger disc, not with a ring around it. */
 .ev-engine.is-active::before {
-  background: var(--accent);
+  background: var(--pen);
   width: 8px;
   height: 8px;
 }
@@ -810,23 +801,24 @@
   /* The plies run edge to edge: the first/last ply's ring and markers overhang
      the field instead of being clipped. */
   overflow: visible;
-  border-radius: 6px;
-  /* Neutral field split by the equilibrium midline. High-clarity two-tone fills
-     above (White) and below (Black) read who is ahead at a glance with no labels. */
-  --eval-field: color-mix(in srgb, var(--panel) 84%, var(--eval-side-black));
-  --eval-area-white: var(--panel);
-  background: var(--eval-field);
+  border-radius: 0;
+  /* Drawn straight on the sheet in the board's own two tones: White's lead is
+     the light square, Black's the dark square, so the graph and the board read
+     as one object. */
+  --eval-area-white: color-mix(in srgb, var(--square-light) 78%, transparent);
+  --eval-area-black-fill: color-mix(in srgb, var(--square-dark) 62%, transparent);
+  background: transparent;
 }
 :root[data-theme="dark"] .eval-chart {
-  --eval-field: color-mix(in srgb, var(--panel) 84%, var(--eval-side-white));
-  --eval-area-white: color-mix(in srgb, var(--eval-side-white) 84%, var(--panel));
+  --eval-area-white: color-mix(in srgb, var(--square-light) 30%, transparent);
+  --eval-area-black-fill: color-mix(in srgb, var(--square-dark) 22%, transparent);
 }
 .eval-chart .eval-axis { stroke: color-mix(in srgb, var(--text) 28%, transparent); stroke-width: 1; }
 .eval-chart .eval-area-white { fill: var(--eval-area-white); stroke: none; }
-.eval-chart .eval-area-black { fill: var(--eval-side-black); stroke: none; }
+.eval-chart .eval-area-black { fill: var(--eval-area-black-fill); stroke: none; }
 .eval-chart .eval-line {
   fill: none;
-  stroke: var(--accent-strong);
+  stroke: color-mix(in srgb, var(--text) 70%, transparent);
   stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -834,12 +826,12 @@
 .eval-chart .eval-cliff { stroke-width: 1.5; stroke-linecap: round; stroke: currentColor; }
 .eval-chart .eval-dot { fill: currentColor; stroke: none; }
 .eval-chart .eval-cursor {
-  stroke: color-mix(in srgb, var(--text) 58%, transparent);
+  stroke: var(--pen);
   stroke-width: 1;
   pointer-events: none;
 }
 .eval-chart .eval-cursor-dot {
-  fill: var(--text);
+  fill: var(--pen);
   stroke: var(--panel);
   stroke-width: 1.5;
   pointer-events: none;

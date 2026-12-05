@@ -393,6 +393,8 @@ export function createAnalyzeView({
     const moves = movesArg || (analysisState.analysis ? analysisState.analysis.moves : []);
     const tree = buildAnalysisTree(moves);
     analysisState.analysisTree = tree;
+    // The player's own moves are written in pen (styles/move-tree.css).
+    if (selfSide()) container.dataset.self = selfSide(); else delete container.dataset.self;
     const hasContent = (tree.root.children || []).length > 0;
     if (!hasContent) {
       container.innerHTML =

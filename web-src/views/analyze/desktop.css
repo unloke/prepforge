@@ -348,13 +348,9 @@
   }
   #view-analyze #analysis-eval-card .eval-chart {
     height: 100%;
-    border-radius: 6px;
-    box-shadow: inset 0 0 0 1px var(--line);
+    box-shadow: 0 1px 0 var(--line);
   }
-  #view-analyze #analysis-eval-card .eval-chart .eval-line {
-    stroke: color-mix(in srgb, var(--text) 72%, transparent);
-    stroke-width: 1.4;
-  }
+  #view-analyze #analysis-eval-card .eval-chart .eval-line { stroke-width: 1.4; }
   #view-analyze #analysis-eval-card .eval-chart .eval-axis {
     stroke: color-mix(in srgb, var(--text) 30%, transparent);
   }
