@@ -20,7 +20,11 @@
     flex-direction: column;
     flex: none;
   }
-  .eval-rail[hidden] { display: none; }
+  /* The rail keeps its column whether or not the engine runs, so the board
+     never moves; it fades with the engine instead of popping in late. */
+  .eval-rail { transition: opacity var(--dur-slow) var(--ease-out), visibility var(--dur-slow); }
+  .eval-rail[hidden] { display: flex; opacity: 0; visibility: hidden; }
+  .eval-rail[data-pending] .eval-rail-val { opacity: 0.45; }
   .eval-rail-val {
     position: absolute;
     inset-inline: 0;
@@ -71,7 +75,7 @@
     inset: 0;
     background: var(--eval-side-white);
     transform-origin: bottom center;
-    transform: scaleY(0.5);
+    transform: scaleY(var(--white-share, 0.5));
     transition: transform var(--dur-fast) var(--ease-out);
   }
   .eval-rail-bar[data-flipped="true"] .eval-rail-fill {

@@ -121,30 +121,30 @@
 }
 
 
-/* Segmented control: a row of form cells. One outline, a printed rule between
-   cells, and the chosen cell written in pen. */
+/* Segmented control: a row of keys, built like the key-move control. Each
+   choice is a tonal key, the keys meet on a hairline of ground, and the
+   chosen key takes the accent tint. No outline anywhere. */
 .seg {
   display: inline-flex;
-  gap: 0;
+  gap: 1px;
   padding: 0;
-  border: 1px solid var(--line-strong);
+  border: 0;
   border-radius: var(--radius);
   background: transparent;
 }
-.seg-btn:first-child { border-top-left-radius: calc(var(--radius) - 1px); border-bottom-left-radius: calc(var(--radius) - 1px); }
-.seg-btn:last-child { border-top-right-radius: calc(var(--radius) - 1px); border-bottom-right-radius: calc(var(--radius) - 1px); }
+.seg-btn:first-child { border-top-left-radius: var(--radius); border-bottom-left-radius: var(--radius); }
+.seg-btn:last-child { border-top-right-radius: var(--radius); border-bottom-right-radius: var(--radius); }
 
 
 .seg-btn {
   border: 0;
   border-radius: var(--radius);
-  background: transparent;
+  background: var(--key);
   font-size: var(--fs-s);
   font-weight: 500;
   padding: 0 10px;
-  /* The track (2px padding) stands at the control height: 30px on a desktop,
-     40px on a touch tablet. The phone redraws the track (phone.css). */
-  min-height: calc(var(--control-h) - 2px);
+  /* The control height: 30px on a desktop, 40px on a touch tablet. */
+  min-height: var(--control-h);
   border-radius: 0;
   color: var(--muted);
   cursor: pointer;
@@ -153,11 +153,10 @@
 }
 
 
-.seg-btn + .seg-btn { box-shadow: inset 1px 0 var(--line); }
-.seg-btn:hover { background: var(--panel-soft); color: var(--text); }
+.seg-btn:hover { background: var(--key-hover); color: var(--text); }
 
 
-.seg-btn:active { background: var(--surface-3); }
+.seg-btn:active { background: var(--key-hover); }
 
 
 .seg-btn:focus-visible {
@@ -166,13 +165,11 @@
 }
 
 
-/* Segmented control: the chosen tile is a panel-coloured plate on the
-   surface-3 track. One tone step carries the selection - no resting shadow,
-   no ring. Text stays on --text in both states so contrast holds in light
-   and dark. */
-.seg-btn.is-active {
+/* The chosen key: the accent tint and full ink, as the key-move preview. */
+.seg-btn.is-active,
+.seg-btn.is-active:hover {
   background: var(--accent-soft);
-  color: var(--pen);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -305,9 +302,9 @@
   height: var(--control-h);
   min-height: var(--control-h);
   padding: 0 14px;
-  border: 1px solid var(--line-strong); /* taste-skill-ignore: a button on the sheet is told apart by its edge */
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: transparent;
+  background: var(--key);
   color: var(--text);
   font-weight: 500;
   white-space: nowrap;
@@ -320,12 +317,9 @@
 }
 
 
-/* Hover raises contrast, not weight: the edge steps down to the muted ink and
-   the fill to the page tone, so a button answers the pointer on a white card
-   where a one-step fill alone was barely a difference. */
+/* A button is a key: a tonal fill with no edge, one step deeper on hover. */
 .btn:hover:not(:disabled, .is-coming-soon) {
-  border-color: var(--muted);
-  background: var(--panel-soft);
+  background: var(--key-hover);
 }
 
 
@@ -434,25 +428,19 @@
 .btn:disabled,
 .btn.is-coming-soon {
   cursor: not-allowed;
-  background: var(--surface-3);
-  border-color: var(--line);
-  color: var(--muted);
+  background: var(--panel-soft);
+  border-color: transparent;
+  color: var(--label);
 }
 
 
 /* Reachable but inert: the control still handles the click (that is the point
    it opens the connect flow), it just reads as unavailable. */
-.btn.is-unavailable {
-  cursor: not-allowed;
-  background: var(--surface-3);
-  border-color: var(--line-strong);
-  color: var(--muted);
-}
-
-
+.btn.is-unavailable,
 .btn.is-unavailable:hover {
-  border-color: var(--line-strong);
-  background: var(--surface-3);
+  cursor: not-allowed;
+  background: var(--panel-soft);
+  border-color: transparent;
   color: var(--muted);
 }
 

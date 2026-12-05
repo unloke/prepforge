@@ -143,7 +143,7 @@ export function createAnalyzePlates({ getReport, onFlip }) {
     return abs >= 10 ? String(Math.round(abs)) : abs.toFixed(1);
   }
 
-  function paintVerticalEval({ text, side, pct, show }) {
+  function paintVerticalEval({ text, side, pct, show, pending = false }) {
     const rail = typeof document !== "undefined" && document.getElementById("analysis-eval-rail");
     const vBar = typeof document !== "undefined" && document.getElementById("analysis-eval-v");
     const vVal = typeof document !== "undefined" && document.getElementById("analysis-eval-v-val");
@@ -152,6 +152,7 @@ export function createAnalyzePlates({ getReport, onFlip }) {
     const flipped = orientation === "black" ? "true" : "false";
     const lead = Number.isFinite(pct) ? (pct < 50 ? "black" : "white") : (side === "black" ? "black" : "white");
     rail.hidden = !show;
+    rail.toggleAttribute("data-pending", Boolean(show && pending));
     rail.dataset.flipped = flipped;
     rail.dataset.lead = lead;
     vBar.dataset.flipped = flipped;
@@ -159,7 +160,7 @@ export function createAnalyzePlates({ getReport, onFlip }) {
     const vFill = document.getElementById("analysis-eval-v-fill");
     if (vFill) {
       const share = Number.isFinite(pct) ? Math.max(0.05, Math.min(0.95, pct / 100)) : 0.5;
-      vFill.style.transform = `scaleY(${share.toFixed(4)})`;
+      vFill.style.setProperty("--white-share", share.toFixed(4));
     }
     if (vVal) {
       const compact = compactRailEval(text);

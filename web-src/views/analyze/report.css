@@ -317,7 +317,6 @@ button.rp-n.g-mistake { color: var(--warn-text); }
    lands. Feedback is under the hand, the entrances are the results
    arriving, and nothing that updates every second moves at all. */
 
-.ev-engine,
 .an-tab,
 .coach-bookaction,
 .history-item,
@@ -330,7 +329,6 @@ button.rp-n.g-mistake { color: var(--warn-text); }
 }
 
 /* Press: the control gives a little under the finger. */
-.ev-engine:active,
 .an-tab:active,
 .coach-bookaction:active,
 .history-item .hi-open:active,
@@ -349,7 +347,6 @@ button.rp-n.g-mistake { color: var(--warn-text); }
   .ev-meter > i {
     transition: none;
   }
-  .ev-engine,
   .an-tab,
   .coach-bookaction,
   .history-item,

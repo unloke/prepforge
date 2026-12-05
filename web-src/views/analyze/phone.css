@@ -15,37 +15,75 @@
   #analyze-sidebar .panel-scroll > *,
   .analyze-main > * { order: 2; flex: none; min-width: 0; }
 
-  /* The evaluation: the figure, then the game graph, one band. A finger on the
-     graph scrubs the game; the band never changes height. 64px, not 56: the
-     readout ("4. Ba4 · +0.22 · Best") is a whole line, and at 44px of graph it
-     sat on the curve it was reading. */
+  /* The evaluation zone over the board: the game graph edge to edge (a finger
+     on it scrubs the game), and under it the live engine's bar, whose slot is
+     kept while the engine is off, so neither the graph nor the board ever
+     moves. The position's number rides the bar. */
   #view-analyze #analysis-eval-card {
     order: 0;
-    grid-template-columns: 72px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
-    gap: 0 10px;
+    gap: 0;
     height: var(--phone-eval-h);
-    padding: 6px var(--phone-gutter);
+    padding: 6px var(--phone-gutter) calc(var(--phone-rail-h) + 4px);
     margin: 0;
     border-radius: 0;
     background: var(--bg);
   }
-  #analysis-eval-card > :not(.ev-head) { grid-row: 1; grid-column: 2; }
-  /* The word stays inside the figure's 72px column instead of running under the graph. */
-  #analysis-eval-card .ev-title { grid-area: 1 / 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-  #analysis-eval-card .eval-now { grid-area: 1 / 1; min-width: 0; color: var(--text); font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
-  #analysis-eval-card .ev-meter { display: none; }
-  #analysis-eval-card .eval-chart { border-radius: 6px; touch-action: pan-y; }
-  /* A run reads in the figure's place: its phase over its count, and Stop at
-     the graph's far end, still empty while the curve draws. */
+  #analysis-eval-card > :not(.ev-head) { grid-row: 1; grid-column: -2; }
+  #view-analyze #analysis-eval-card .ev-head { display: none; }
+  #analysis-eval-card .eval-chart { border-radius: 4px; touch-action: pan-y; }
+  /* A run takes a figure column at the band's start: its phase over its
+     count, and Stop at the graph's far end while the curve draws. */
+  #view-analyze #analysis-eval-card:has(> .analysis-job-dock:not(:empty)) { grid-template-columns: 72px minmax(0, 1fr); gap: 0 10px; }
   #analysis-eval-card > .analysis-job-dock:not(:empty) { grid-column: 1; justify-self: stretch; align-self: center; }
-  #analysis-eval-card:has(> .analysis-job-dock:not(:empty)) .ev-head { visibility: hidden; }
   #analysis-eval-card .analysis-job-dock > .notice .notice-main { flex-direction: column; align-items: flex-start; gap: 0; min-width: 0; }
   #analysis-eval-card .analysis-job-dock > .notice .notice-track { display: none; }
   #analysis-eval-card .analysis-job-dock > .notice .notice-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #analysis-eval-card .analysis-job-dock > .notice .notice-text { font-size: 20px; font-weight: 500; line-height: 1.2; }
+  #analysis-eval-card .analysis-job-dock > .notice .notice-text { font-size: 17px; font-weight: 600; line-height: 1.2; }
   #analysis-eval-card .analysis-job-dock .notice-actions { position: absolute; top: 50%; right: calc(var(--phone-gutter) - 8px); transform: translateY(-50%); }
   #analysis-eval-card .analysis-job-dock .notice-stop { height: 44px; padding: 0 8px; font-size: 14px; }
+
+  /* The live engine's bar: White's share filling from White's side, the
+     figure on the leading side. It sits in the zone's foot (a negative
+     margin: it takes no room of its own) and fades with the engine. */
+  #view-analyze .eval-rail {
+    position: relative;
+    order: 1;
+    display: block;
+    flex: none;
+    height: var(--phone-rail-h);
+    margin: calc(-4px - var(--phone-rail-h)) var(--phone-gutter) 4px;
+    border-radius: 3px;
+    overflow: hidden;
+    transition: opacity var(--dur-slow) var(--ease-out), translate var(--dur-slow) var(--ease-out), visibility var(--dur-slow);
+  }
+  #view-analyze .eval-rail[hidden] { display: block; opacity: 0; translate: 0 4px; visibility: hidden; }
+  #view-analyze .eval-rail-bar { position: absolute; inset: 0; background: var(--eval-side-black); }
+  #view-analyze .eval-rail-bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: var(--accent); opacity: 0.5; }
+  #view-analyze .eval-rail-fill {
+    position: absolute;
+    inset: 0;
+    background: var(--eval-side-white);
+    transform-origin: left center;
+    transform: scaleX(var(--white-share, 0.5));
+    transition: transform var(--dur-slow) var(--ease-out);
+  }
+  #view-analyze .eval-rail-bar[data-flipped="true"] .eval-rail-fill { transform-origin: right center; }
+  #view-analyze .eval-rail-val {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: 6px;
+    color: #1c1915;
+    font: 700 10.5px/var(--phone-rail-h) var(--font);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  #view-analyze .eval-rail:is([data-lead="black"]:not([data-flipped="true"]), [data-lead="white"][data-flipped="true"]) .eval-rail-val { left: auto; right: 6px; }
+  #view-analyze .eval-rail[data-lead="black"] .eval-rail-val { color: #f0ece4; }
+  #view-analyze .eval-rail[data-pending] .eval-rail-val { opacity: 0.45; }
 
   /* The coach, when its tab is open: the review switch, the verdict (it scrolls
      inside), the human picks, the prep note. The panel keeps its place; the
@@ -181,7 +219,7 @@
   #view-analyze[data-pane="moves"] .an-panes > .moves-pane:not([hidden]) { display: flex; }
   #view-analyze[data-pane="engine"] .an-panes > .engine-pane { display: grid; }
   .an-pane-head { min-height: 32px; }
-  .engine-pane .an-pane-head > b { display: none; }
+  .engine-pane .an-pane-head > b { font-size: 14px; font-weight: 600; }
   /* The engine card on a phone is a short band over the board. Its controls are
      a thumb's size (the shared row draws them at 22px for a pointer), and the
      gain is a sentence, not a number: beside a 141px button it clipped at
@@ -196,15 +234,11 @@
   /* The engine's head row is a thumb row: the depth, the line stepper and the
      Live switch all sit on it. */
   #analysis-engine-pane .an-pane-head { min-height: 44px; }
-  #analysis-engine-pane .ev-engine { height: 44px; padding: 0 16px 0 14px; font-size: 14px; }
-  /* Engine off: Live is the pane's only control, so it starts on the pane's
-     edge instead of floating at the far end of an empty head row. */
-  #analysis-engine-pane:not(:has(.engine-window:not([hidden]))) .ev-engine { grid-area: 1 / 1; }
   /* A line is a row a thumb picks: 44px tall, its text at the row's middle. */
   #analysis-engine-slot .engine-pv,
   #analysis-engine-slot .engine-pv.is-top { height: 44px; min-height: 44px; font-size: 14px; }
   #analysis-engine-slot .engine-pv-line { line-height: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #analysis-engine-slot .engine-lines-more { position: relative; z-index: 1; grid-area: 1 / 1; justify-self: start; height: 34px; padding: 0 10px; font-size: 13px; background: var(--surface-3); color: var(--text); }
+  #analysis-engine-slot .engine-lines-more { position: relative; z-index: 1; height: 34px; padding: 0 10px; font-size: 13px; background: var(--surface-3); color: var(--text); }
   #analysis-engine-slot .engine-lines-more::before { content: ""; position: absolute; inset: -6px -4px -9px; }
   .moves-pane > .moves-grid { max-height: none; font-size: 15px; }
   .moves-grid .mtree-line.is-main > :is(.mtree-move, .mtree-num) { min-height: 36px; display: flex; align-items: center; }
@@ -428,8 +462,8 @@
     background: transparent;
   }
   #view-analyze #analysis-moves .mtree-move:active::before { background: var(--surface-3); }
-  #view-analyze #analysis-moves .mtree-move.is-current { color: var(--canary-ink); }
-  #view-analyze #analysis-moves .mtree-move.is-current::before { background: var(--canary); }
+  #view-analyze #analysis-moves .mtree-move.is-current { color: var(--here-ink); }
+  #view-analyze #analysis-moves .mtree-move.is-current::before { background: var(--here); }
   #view-analyze #analysis-moves .mtree-move.on-path { background: none; color: var(--text); }
   #analysis-moves .mtree-glyph { font-size: 13px; }
   /* Only the variation being read shows, inline after its move. */
@@ -557,11 +591,8 @@
      move strip (32px, 14px moves), the tabs (36px underline tabs), the open
      pane, which scrolls, and the 48px thumb bar. Visuals are drawn at the
      competitors' sizes; small controls keep a 44px hit area through ::after. */
-  #view-analyze { --phone-eval-h: 44px; --phone-strip-h: 32px; --phone-tabs-h: 36px; }
+  #view-analyze { --phone-eval-h: 56px; --phone-rail-h: 14px; --phone-strip-h: 32px; --phone-tabs-h: 36px; }
   #view-analyze .study { height: 100%; }
-  #view-analyze #analysis-eval-card { grid-template-columns: 56px minmax(0, 1fr); gap: 0 8px; padding: 6px var(--phone-gutter); }
-  #analysis-eval-card .eval-now { font-size: 15px; font-weight: 600; }
-  #analysis-eval-card .eval-chart { border-radius: 4px; }
   /* The scrubber's target is the whole 44px strip: the 32px field plus the
      card's 6px padding above and below it (analyze.js scrubs on the band). */
   #view-analyze #analysis-eval-graph { touch-action: pan-y; }
@@ -576,7 +607,7 @@
     padding: 0 var(--phone-gutter);
     overflow: hidden;
     font-size: 14px;
-    line-height: var(--phone-eval-h);
+    line-height: calc(var(--phone-eval-h) - var(--phone-rail-h) - 4px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -623,9 +654,13 @@
   #view-analyze .an-panes > .an-pane:not(.moves-pane) { flex: 1 1 0; min-height: 72px; overflow-y: auto; }
   #view-analyze[data-pane="coach"] #analysis-explain { gap: 6px; padding: 11px var(--phone-gutter) 4px; }
 
-  /* Coach: one full-width 44px key-move rail, then the verdict in plain ink. */
-  #analysis-explain .coach-prose { flex: none; padding: 4px 0; color: var(--text); font-size: 15px; line-height: 1.48; overflow: visible; }
-  #analysis-explain .coach-prose .move-ref { color: var(--text); font-weight: 600; }
+  /* Coach: the move it is about, then what it says, in its own voice. */
+  #view-analyze[data-pane="coach"] #analysis-explain .an-move-head:not([hidden]) { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  #analysis-explain .an-mh-san { color: var(--text); font: 600 18px/1.2 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #analysis-explain .an-mh-number { color: var(--muted); font-weight: 500; }
+  #analysis-explain .an-mh-grade { font-size: 15px; font-weight: 700; }
+  #analysis-explain .coach-prose { flex: none; padding: 0; color: var(--text); font: 400 16px/1.45 var(--serif); overflow: visible; }
+  #analysis-explain .coach-prose .move-ref { color: var(--text); font-family: var(--font); font-weight: 600; }
   #analysis-explain .coach-maia { height: 28px; }
   #analysis-explain .hp { height: 26px; padding: 0 6px; border-radius: var(--radius-chip); font-size: 13px; }
   #analysis-explain .coach-unlock .unlock.is-inline { height: 32px; }
@@ -636,8 +671,6 @@
      Live and line count, one 28px row per line at 14px, grading switch below. */
   #analysis-engine-pane { padding-top: 14px; row-gap: 2px; }
   #analysis-engine-pane .an-pane-head { min-height: 36px; }
-  #analysis-engine-pane .ev-engine { position: relative; z-index: 1; height: 34px; padding: 0 11px; font-size: 13px; }
-  #analysis-engine-pane .ev-engine::after { content: ""; position: absolute; inset: -6px -4px -9px; }
   #analysis-engine-slot .engine-pv,
   #analysis-engine-slot .engine-pv.is-top { height: 28px; min-height: 0; font-size: 14px; }
   #analysis-engine-slot .engine-pv-line { line-height: 28px; }
@@ -666,8 +699,8 @@
   #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review:not([hidden]) {
     position: fixed;
     z-index: 6;
-    left: 122px;
-    right: 98px;
+    left: 124px;
+    right: 112px;
     bottom: calc(env(safe-area-inset-bottom) + (var(--phone-bar-h) - 36px) / 2);
     display: flex;
     align-items: center;
@@ -727,8 +760,8 @@
   }
   @media (max-width: 359px) {
     #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review:not([hidden]) {
-      left: 102px;
-      right: 78px;
+      left: 106px;
+      right: 92px;
       gap: 3px;
     }
     #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-step {
@@ -887,9 +920,6 @@
   #view-analyze .strip-end:first-child { box-shadow: inset -1px 0 0 var(--line); /* taste-skill-ignore: the strip's end divider */ }
   #view-analyze .strip-end:last-child { box-shadow: inset 1px 0 0 var(--line); /* taste-skill-ignore: the strip's end divider */ }
 
-  /* Missing value: a grey dash where the figure goes, never a cut-off label. */
-  #analysis-eval-card .ev-head:not(.has-eval) .ev-title { overflow: visible; font-size: 0; }
-  #analysis-eval-card .ev-head:not(.has-eval) .ev-title::before { content: "–"; color: var(--label); font-size: 15px; font-weight: 600; }
 
   /* The book line's action is a text link: no inline padding, so a link that
      wraps to its own line starts on the prose's edge. Its target grows round it. */
@@ -903,6 +933,6 @@
      Coach spacing while keeping the board full edge-to-edge 100vw. */
   @media (max-height: 720px) {
     #view-analyze[data-pane="coach"] #analysis-explain { gap: 4px; padding: 6px var(--phone-gutter) 4px; }
-    #analysis-explain .coach-prose { padding: 4px 0; font-size: 14.5px; line-height: 1.4; }
+    #analysis-explain .coach-prose { font-size: 15.5px; line-height: 1.42; }
   }
 }

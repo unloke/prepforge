@@ -1,5 +1,6 @@
 import { pickBoardArrowColors } from "./board-arrow-colors.js";
 import { gradeSquareTones } from "./board-grade-colors.js";
+import { applyTints } from "./ui-tints.js";
 
 export const THEME_MODES = Object.freeze(["system", "light", "dark"]);
 
@@ -113,6 +114,7 @@ function fallbackReadStyles(el) {
 // the active board and theme. No accent token participates in this calculation.
 export function applyGradeTones(root, readStyles = fallbackReadStyles) {
   const styles = readStyles(root);
+  applyTints(root, styles);
   const light = (styles.getPropertyValue("--square-light") || "").trim();
   const dark = (styles.getPropertyValue("--square-dark") || "").trim();
   const hex = (value) => /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value);

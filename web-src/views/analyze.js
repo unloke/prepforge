@@ -518,7 +518,8 @@ export function createAnalyzeView({
     if (fill) {
       // No number means no evaluation: the track stays empty. A half-width
       // fill with no figure beside it reads as a real 50/50 score.
-      const share = Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) / 100 : 0;
+      // The win meter is the engine's: with it off the graph carries the game.
+      const share = engineOn && Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) / 100 : 0;
       fill.style.transform = `scaleX(${share.toFixed(4)})`;
     }
     // The card is the game's: its graph, or a running job's graph, progress and
@@ -533,7 +534,10 @@ export function createAnalyzeView({
       text,
       side,
       pct,
-      show: Boolean(text) || (!graph?.hidden && (analysisState.evalChartPoints || []).length > 0),
+      // The bar is the live engine's: it shows while the engine runs (holding
+      // the last number while a new search warms up) and leaves with it.
+      show: Boolean(engineOn),
+      pending: chip.dataset.pending === "true" || !text,
     });
   }
 

@@ -33,7 +33,7 @@
   opacity: 1;
 }
 @media (min-width: 761px) {
-  #view-replay .games-panel > .page-head h1 { font: 600 28px/1 var(--font); letter-spacing: -0.025em; }
+  #view-replay .games-panel > .page-head h1 { font: 400 28px/1 var(--serif); letter-spacing: -0.025em; }
   #view-replay .games-panel .toolbar .src-chip:not(.src-chip-signin) {
     border-color: var(--line-strong);
     border-radius: var(--radius);
@@ -97,7 +97,7 @@
   background: var(--panel);
 }
 #view-replay .ledger .card-head h2 {
-  font: 600 18px/1.2 var(--font);
+  font: 400 18px/1.2 var(--serif);
   letter-spacing: -0.015em;
 }
 .ledger .card-head .faint { color: var(--muted); margin-left: auto; }
@@ -302,7 +302,7 @@
   line-height: 1.4;
 }
 #view-replay .reasons > li:first-child:not(:only-child) strong {
-  font: 600 15px/1.25 var(--font);
+  font: 500 15px/1.25 var(--serif);
   color: var(--text);
 }
 #view-replay .reasons > li:last-child {
@@ -462,7 +462,7 @@
   #games-setup[aria-expanded="true"] { background: var(--line-strong); }
   #view-replay .games-panel .ledger:has(.ledger-empty) > .card-head { display: none; }
   #view-replay .games-panel .ledger-empty.empty-state.big { padding: 28px 18px; }
-  #view-replay .games-panel .ledger-empty.empty-state.big h3 { font: 600 20px/1.2 var(--font); letter-spacing: -0.015em; }
+  #view-replay .games-panel .ledger-empty.empty-state.big h3 { font: 400 20px/1.2 var(--serif); letter-spacing: -0.015em; }
 }
 
 .moveline-more { display: none; }

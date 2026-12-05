@@ -107,8 +107,8 @@
    The path that leads to it is drawn by the variation rails, so no move on the
    way here carries a second accent fill. */
 .mtree-move.is-current {
-  background: var(--canary);
-  color: var(--canary-ink);
+  background: var(--here);
+  color: var(--here-ink);
 }
 
 
@@ -179,7 +179,7 @@
    label goes dark instead. */
 .mtree-move.is-current.is-opp,
 .mtree-move.is-current {
-  color: var(--canary-ink);
+  color: var(--here-ink);
 }
 
 
@@ -188,7 +188,7 @@
 
 /* The mainline's ink would outrank both by specificity. */
 .mtree-line.is-main > .mtree-move.is-opp { color: var(--muted); }
-.mtree-line.is-main > .mtree-move.is-current { color: var(--canary-ink); }
+.mtree-line.is-main > .mtree-move.is-current { color: var(--here-ink); }
 
 
 /* Per-variation collapse toggle. A collapsed branch keeps its first move as
@@ -259,10 +259,10 @@
 #analysis-moves[data-self="black"] .mtree-move.is-b:not(.is-current) { color: var(--pen); }
 #builder-tree .mtree-move.is-current,
 #builder-tree .mtree-line.is-main > .mtree-move.is-current {
-  background: var(--canary);
+  background: var(--here);
   box-shadow: none;
   border-radius: 3px;
-  color: var(--canary-ink);
+  color: var(--here-ink);
 }
 
 
@@ -276,7 +276,7 @@
   .moves-grid .mtree-line.is-main > :is(.mtree-num, .mtree-move), .train-play-trail > span { display: flex; align-items: center; justify-self: stretch; min-height: 28px; margin: 0; padding: 0 10px; border-radius: 0; font-size: 15px; font-weight: 500; text-align: left; }
   .moves-grid .mtree-line.is-main > .mtree-num, .train-play-trail > .pt-n { align-self: stretch; justify-content: center; padding: 0 4px; background: var(--surface-3); color: var(--label); font-size: 13px; }
   #view-train .train-play-trail:not([hidden], :empty) { display: grid; align-content: start; max-height: 50vh; padding: 0; overflow: auto; }
-  .train-play-trail > .pt-m.is-last { background: var(--canary); color: var(--canary-ink); }
+  .train-play-trail > .pt-m.is-last { background: var(--here); color: var(--here-ink); }
 }
 
 
@@ -300,7 +300,7 @@
   padding: 0;
   border-left: 0;
   max-width: 34em;
-  font: 400 13.5px/1.5 var(--font);
+  font: italic 14.5px/1.5 var(--serif);
   word-spacing: 0;
   color: var(--pen);
 }

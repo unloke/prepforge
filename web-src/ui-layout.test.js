@@ -711,12 +711,12 @@ describe("workspace chrome layout", () => {
     for (const selector of [".lr", ".res.r-win", ".res.r-loss", ".open-prev", ".moveline .inprep", ".kind-badge.t-bad"]) {
       expect(replayRule(selector), selector).not.toMatch(/color:\s*#[0-9a-fA-F]{3,6}/);
     }
-    // Segmented control: form cells; the chosen cell is written in pen.
+    // Segmented control: a row of keys; the chosen key takes the accent tint.
     const segBtn = ruleBody(".seg-btn");
     expect(segBtn).toMatch(/color:\s*var\(--muted\)/);
-    const segActive = css.match(/\.seg-btn\.is-active\s*\{([^}]+)\}/)?.[1] || "";
+    const segActive = css.match(/\.seg-btn\.is-active,\s*\.seg-btn\.is-active:hover\s*\{([^}]+)\}/)?.[1] || "";
     expect(segActive).toMatch(/background:\s*var\(--accent-soft\)/);
-    expect(segActive).toMatch(/color:\s*var\(--pen\)/);
+    expect(segActive).toMatch(/color:\s*var\(--text\)/);
     const segDisabled = css.match(/\.seg-btn:disabled\s*\{([^}]+)\}/)?.[1] || "";
     expect(segDisabled).toMatch(/color:\s*var\(--label\)/);
     // Shared switches use tokens for track + knob in both states.

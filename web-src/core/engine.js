@@ -156,8 +156,8 @@ export function syncEngineChrome() {
   }
   const analyzeBtn = document.getElementById("open-engine-widget");
   if (analyzeBtn) {
-    analyzeBtn.classList.toggle("is-active", analyzeOn);
-    analyzeBtn.setAttribute("aria-pressed", String(analyzeOn));
+    analyzeBtn.classList.toggle("is-on", analyzeOn);
+    analyzeBtn.setAttribute("aria-checked", String(analyzeOn));
   }
   const rows = document.getElementById("explorer-rows");
   if (rows) rows.classList.toggle("has-eval", buildOn);

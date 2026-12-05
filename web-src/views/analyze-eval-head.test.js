@@ -53,7 +53,7 @@ afterEach(() => {
 });
 
 describe("Evaluation head", () => {
-  it("shows the analysed game's eval as a chip in the winning side's colours, with the meter", () => {
+  it("shows the analysed game's eval as a chip in the winning side's colours, the meter left to the engine", () => {
     const { view, ids, head, fill, appState } = setup();
     appState.evalChartPoints = [{ ply: 1, score_cp: 250 }];
     appState.analysisPly = 1;
@@ -61,8 +61,8 @@ describe("Evaluation head", () => {
     expect(ids["analysis-chart-caption"].textContent).toBe("+2.50");
     expect(ids["analysis-chart-caption"].dataset.side).toBe("white");
     expect(head.classList.contains("has-eval")).toBe(true);
-    // The meter is a scaleX, so the number is a share rather than a pixel width.
-    expect(parseFloat(/scaleX\(([\d.]+)\)/.exec(fill.style.transform)[1])).toBeGreaterThan(0.7);
+    // The win meter is the live engine's: with the engine off it stays empty.
+    expect(fill.style.transform).toBe("scaleX(0.0000)");
   });
 
   it("is empty (no fabricated number) where nothing has been evaluated", () => {

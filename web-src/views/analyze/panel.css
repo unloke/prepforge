@@ -93,10 +93,10 @@
    colour) is shared chrome and stays as it is. */
 #view-analyze .square.last-move {
   background-image: none;
-  background-color: color-mix(in srgb, var(--square-light) 55%, var(--last-move));
+  background-color: var(--last-move-light);
 }
 #view-analyze .square.dark.last-move {
-  background-color: color-mix(in srgb, var(--square-dark) 55%, var(--last-move));
+  background-color: var(--last-move-dark);
 }
 
 /* Captions on this page are read, not decoration: the drawer titles, the
@@ -234,10 +234,13 @@
   overflow-y: auto;
   margin: 0;
   padding: 0;
+  font-family: var(--serif);
   font-size: 16px;
   line-height: 1.5;
   color: var(--text);
 }
+/* The coach speaks in the serif voice; the moves it names stay in figures. */
+.coach-prose .move-ref { font-family: var(--font); font-size: 0.92em; }
 .coach-bookline {
   margin: 0;
   font-size: var(--fs-s);
@@ -317,21 +320,18 @@
   justify-content: center;
   min-width: 0;
   padding: 0;
-  border: 1px solid var(--line-strong);
+  border: 0;
   border-radius: 0;
-  background: transparent;
+  background: var(--surface-3);
   color: var(--text);
   font: inherit;
   cursor: pointer;
 }
-/* The key-move stepper is one row of form cells: back, the key move (in its
-   canary duplicate while you are on it), forward. */
 .coach-review > .cr-step {
   flex: 0 0 var(--key-arrow);
   border-radius: var(--radius) 0 0 var(--radius);
+  border-right: 1px solid var(--line);
 }
-.coach-review > .cr-step + .cr-preview { border-left: 0; }
-.coach-review > .cr-preview + .cr-step { border-left: 0; border-radius: 0 var(--radius) var(--radius) 0; }
 .coach-review > .cr-preview {
   flex: 1 1 auto;
   gap: 5px;
@@ -341,7 +341,7 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.coach-review > .cr-preview:not(:disabled, [aria-disabled="true"]) { background: var(--canary); color: var(--canary-ink); }
+.coach-review > .cr-preview:not(:disabled, [aria-disabled="true"]) { background: var(--accent-soft); color: var(--text); }
 .coach-review > .cr-preview:is(:disabled, [aria-disabled="true"]) { color: var(--label); }
 .coach-review > .cr-preview svg { margin-left: auto; }
 .coach-review > .cr-retry {
@@ -349,7 +349,6 @@
   min-width: var(--key-retry);
   gap: 4px;
   padding: 0 8px;
-  border-color: transparent;
   border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
@@ -362,8 +361,7 @@
 .coach-review .g-blunder { --cr-tone: var(--danger-strong); }
 .coach-review .g-missed { --cr-tone: var(--missed); }
 .coach-review .cr-control svg { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.coach-review .cr-control:hover:not(:disabled, [aria-disabled="true"]) { background: var(--panel-soft); color: var(--text); }
-.coach-review > .cr-preview:hover:not(:disabled, [aria-disabled="true"]) { background: color-mix(in srgb, var(--canary) 80%, var(--text)); color: var(--canary-ink); }
+.coach-review .cr-control:hover:not(:disabled, [aria-disabled="true"]) { background: var(--line); }
 .coach-review .cr-control:is(:disabled, [aria-disabled="true"]) { cursor: default; }
 .coach-review .cr-step:disabled,
 .coach-review .cr-retry:disabled,
@@ -686,37 +684,8 @@
 /* min-width: max-content: the head row is a grid whose auto tracks shrink when
    it runs out of room; "depth 16" must not be cut under the line picker. */
 #analysis-engine-slot .engine-head-depth { min-width: max-content; }
-.ev-engine {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--control-h-sm);
-  padding: 0 10px 0 9px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--fs-s);
-  font-weight: 600;
-  cursor: pointer;
-}
-.ev-engine::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--line-strong);
-}
-.ev-engine:hover { color: var(--text); background: var(--panel-soft); }
-.ev-engine:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.ev-engine.is-active { color: var(--text); }
-/* The active engine says so with a bigger disc, not with a ring around it. */
-.ev-engine.is-active::before {
-  background: var(--pen);
-  width: 8px;
-  height: 8px;
-}
+/* The engine is a switch like Grade moves: one control for one on/off. */
+.engine-pane .ev-engine { justify-self: end; }
 /* Engine lines: one 28px row each, the eval chip then the line cut at the
    edge (a click unfolds it). */
 #analysis-engine-slot .engine-window-body { padding-top: 2px; }
@@ -928,14 +897,9 @@
 }
 .moves-grid .mtree-line.is-main > .mtree-move.is-white { grid-column: 2; }
 .moves-grid .mtree-line.is-main > .mtree-move.is-black { grid-column: 3; }
-/* The selected cell's ink. The shared tree paints the current move with
-   --accent-ink, but the mainline ink rule (4 classes) out-ranks it, so on this
-   grid the current move read --text on the accent fill: 2.9:1, and its grade
-   glyph came out in --text too. The cell is a filled pill, so its ink is the
-   accent's (`accent-ink`, white in light and near-black in dark) and the
-   glyph takes the cell's ink instead of its grade colour. Measured after:
-   5.9:1 at 1440x900. */
-.moves-grid .mtree-line.is-main > .mtree-move.is-current { color: var(--accent-ink); }
+/* The mainline ink rule out-ranks the shared tree's, so the current cell
+   restates its ink: --here-ink is fitted to 7:1 on --here (ui-tints.js). */
+.moves-grid .mtree-line.is-main > .mtree-move.is-current { color: var(--here-ink); }
 /* The mainline's trail is the sheet's own order: filling every move played so
    far turned the sheet into two blue columns. A variation keeps its trail. */
 .moves-grid .mtree-line.is-main > .mtree-move.on-path { background: none; color: inherit; }
@@ -974,6 +938,15 @@
    this same property: without it the glyph inherited the accent-blue ink from
    the cell while the glyph's own rule painted it dark, measured at 2.9:1. */
 .mtree-move.is-current .mtree-glyph { color: inherit; }
+
+.an-mh-grade { color: var(--muted); }
+.an-mh-grade.g-brilliant { color: var(--brilliant-text); }
+.an-mh-grade.g-great { color: var(--great-text); }
+.an-mh-grade:is(.g-best, .g-good) { color: var(--good-text); }
+.an-mh-grade.g-inaccuracy { color: var(--inaccuracy-text); }
+.an-mh-grade.g-mistake { color: var(--warn-text); }
+.an-mh-grade.g-blunder { color: var(--danger-strong); }
+.an-mh-grade.g-missed { color: var(--missed); }
 
 /* Inert below 1180px; desktop broadcast rules live in analyze/desktop.css. */
 .an-plate,
@@ -1180,8 +1153,8 @@
 .cr-recap-best { color: var(--text); font-weight: 600; }
 .cr-recap-meta { color: var(--muted); font-size: var(--fs-s); white-space: nowrap; }
 #view-analyze[data-review-blind] #analysis-board {
-  --move-light: var(--last-move);
-  --move-dark: var(--last-move);
+  --move-light: var(--last-move-light);
+  --move-dark: var(--last-move-dark);
 }
 #view-analyze[data-review-blind][data-retry-badge] #analysis-board[data-move-class="good"] {
   --move-light: var(--grade-good-light, var(--good));

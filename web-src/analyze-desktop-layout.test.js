@@ -86,7 +86,7 @@ describe("Analyze Review progress in the eval card", () => {
   it("hides the eval head whenever a Review job is running, and gives the dock row 1 full width with a visible track", () => {
     // A running Review job must never bring back the horizontal eval meter above the chart.
     expect(css).toMatch(/#analysis-eval-card:has\(> \.analysis-job-dock:not\(:empty\)\) \.ev-head \{ display: none; \}/);
-    expect(css).toMatch(/#view-analyze:has\(#analysis-eval-rail:not\(\[hidden\]\)\) #analysis-eval-card \.ev-head/);
+    expect(css).toMatch(/#view-analyze #analysis-eval-card \.ev-head,/);
     // The card stays transparent and single-row while idle; the dock adds its own 22px row.
     expect(css).toMatch(/#view-analyze #analysis-eval-card \{[^}]*grid-template-rows: minmax\(0, 1fr\);[^}]*background: none;/);
     expect(css).toMatch(/#analysis-eval-card:has\(> \.analysis-job-dock:not\(:empty\)\) \{[^}]*grid-template-rows: 22px minmax\(0, 1fr\);/);

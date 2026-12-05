@@ -46,6 +46,8 @@
   --panel: #f9faf7;      /* surface: one step lighter, separated by form rules */
   --panel-soft: #eef0eb; /* quiet fill inside a surface */
   --surface-3: #e5e8e2;  /* active step: hover, pressed, recessed track */
+  --key: var(--surface-3);  /* a button's resting fill: a key, never an outline */
+  --key-hover: var(--line);
   --float: #ffffff;      /* raised: anything that floats over the page */
 
   /* -- Text ------------------------------------------------------------ */
@@ -60,10 +62,12 @@
   /* The score sheet's two inks. --pen is the player's own hand: their moves,
      repertoires, notes and the one action they take. Everything the system
      prints (engine, opponents, labels, stats) stays in --text/--muted. The
-     canary is the yellow duplicate: the current row or move. */
+     here is the current row or move: the accent's hue one step off the
+     panel. ui-tints.js refits it (and the board's last-move wash) to the
+     picked accent, surface, theme and board; these are the first-paint values. */
   --pen: var(--accent-text);
-  --canary: #f4e9b0;
-  --canary-ink: #3d3510;
+  --here: #d1ddfe;
+  --here-ink: #283b9d;
 
   /* -- The one accent -------------------------------------------------- */
   --accent: #2a3cc2;
@@ -138,7 +142,9 @@
   --arrow-r: #c92a2a;
   --arrow-b: #1d4ed8;
   --arrow-y: #d97706;
-  --last-move: rgba(236, 206, 74, 0.5); /* the canary, on the board: the current move's squares */
+  --last-move: rgba(236, 206, 74, 0.5);
+  --last-move-light: oklab(0.8568 -0.0075 0.1366);
+  --last-move-dark: oklab(0.7383 -0.0075 0.1366);
   --highlight: color-mix(in srgb, var(--accent) 40%, transparent);
   --mark-select: color-mix(in srgb, var(--accent) 34%, transparent);
   --mark-legal: rgba(22, 36, 58, 0.22);
@@ -248,8 +254,8 @@
   --text: #e4e7e9;
   --muted: #98a1a9;
   --label: #8e98a0;
-  --canary: #3a3519;
-  --canary-ink: #f1e6ad;
+  --here: #2f3466;
+  --here-ink: #bcc6fe;
 
   /* Hairlines */
   --line: #252a30;

@@ -575,7 +575,7 @@ class EngineWidget {
     const vFill = document.getElementById("build-eval-v-fill");
     if (vFill && wc != null) {
       const share = Math.max(0.05, Math.min(0.95, wc));
-      vFill.style.transform = `scaleY(${share.toFixed(4)})`;
+      vFill.style.setProperty("--white-share", share.toFixed(4));
     }
     const vVal = document.getElementById("build-eval-v-val");
     if (vVal && text != null) {

@@ -537,7 +537,7 @@ describe("blind retry board tint", () => {
   it("neutralizes the previous move grade only while the drill is concealed", () => {
     const css = readFileSync(new URL("./analyze/panel.css", import.meta.url), "utf8");
     expect(css).toContain("#view-analyze[data-review-blind] #analysis-board");
-    expect(css).toContain("--move-light: var(--last-move)");
-    expect(css).toContain("--move-dark: var(--last-move)");
+    expect(css).toContain("--move-light: var(--last-move-light)");
+    expect(css).toContain("--move-dark: var(--last-move-dark)");
   });
 });

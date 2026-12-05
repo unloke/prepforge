@@ -47,7 +47,7 @@
   }
   #view-dashboard .today-flame { margin-right: 0; vertical-align: 0; }
   #view-dashboard .today-queue {
-    font: 600 28px/1.18 var(--font);
+    font: 400 28px/1.18 var(--serif);
     letter-spacing: -0.015em;
   }
   #view-dashboard:has(#dashboard-today:not([hidden]) #dashboard-train-now) #dashboard-new-rep.primary {
@@ -78,7 +78,7 @@
 }
 #view-dashboard .guest-title {
   margin: 0;
-  font: 600 34px/1.05 var(--font);
+  font: 300 34px/1.05 var(--serif);
   letter-spacing: -0.025em;
   color: var(--text);
   max-width: 12ch;

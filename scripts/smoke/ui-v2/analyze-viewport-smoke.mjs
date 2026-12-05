@@ -178,7 +178,7 @@ async function runViewport(vp) {
         const evalShown = !!evalCard && !evalCard.hidden && evalCard.getBoundingClientRect().height > 0;
         const boardTop = document.getElementById("analysis-board").getBoundingClientRect().top;
         const capRect = caption?.getBoundingClientRect();
-        const captionInStrip = captionVisible && !evalShown && capRect.height <= 44.5 &&
+        const captionInStrip = captionVisible && !evalShown && capRect.height <= 56.5 &&
           capRect.bottom <= boardTop + 1 && capRect.top >= 0 &&
           getComputedStyle(caption).whiteSpace === "nowrap" && caption.scrollHeight <= caption.clientHeight + 1;
         const moveRow = document.getElementById("analysis-ev-move");
@@ -618,7 +618,7 @@ async function runViewport(vp) {
   await checkAnalyzeStability(page, vp.width <= 760, check);
   await shot("engine");
   await page.locator("#open-engine-widget").click();
-  await page.waitForFunction(() => document.getElementById("open-engine-widget").getAttribute("aria-pressed") === "false", null, { timeout: 5000 }).catch(() => {});
+  await page.waitForFunction(() => document.getElementById("open-engine-widget").getAttribute("aria-checked") === "false", null, { timeout: 5000 }).catch(() => {});
   const reportColumnsAfterLiveOff = vp.width >= 1180 ? await reportColumns() : null;
   if (reportColumnsLive) checkReportColumns(reportColumnsLive, reportColumnsAfterLiveOff, "Live off");
   await page.evaluate(() => document.getElementById("analysis-start").click());

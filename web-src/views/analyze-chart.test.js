@@ -349,7 +349,7 @@ describe("score sheet ink", () => {
     const row = CHART_STYLES.match(
       /\.moves-grid \.mtree-line\.is-main > \.mtree-move\.is-current \{([^}]+)\}/,
     )?.[1] || "";
-    expect(row).toMatch(/color:\s*var\(--accent-ink\)/);
+    expect(row).toMatch(/color:\s*var\(--here-ink\)/);
     expect(CHART_STYLES).toMatch(
       /\.moves-grid \.mtree-line\.is-main > \.mtree-move\.is-current \.mtree-glyph \{ color: inherit; \}/,
     );

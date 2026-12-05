@@ -44,7 +44,7 @@
   #view-analyze .study:not(:has(.board-area > :is(.board-caption, #analysis-eval-card:not([hidden]))))::before {
     content: "";
     order: 0;
-    flex: 0 0 var(--phone-head-h);
+    flex: 0 0 var(--phone-eval-h, var(--phone-head-h));
   }
   /* A diagnostic does not get a fifth of the screen above the board. Same one
      line as the desktop panel: the cause and the fix are behind the action's
@@ -93,13 +93,16 @@
   }
   .study .board-bar button { touch-action: none; }
   .mtree-move { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  #view-analyze .board-bar { grid-template-columns: 36px 36px 36px minmax(0, 1fr) 42px 42px; column-gap: 2px; padding-inline: 6px; }
-  #view-analyze .board-bar .btn.icon { width: 36px; height: 44px; }
-  #view-analyze .board-bar :is(#analysis-prev, #analysis-next) { position: relative; width: 42px; height: 36px; }
+  /* Analyze: three quiet tools, the key-move control, then the two step keys,
+     the bar's only filled controls, under the thumb. */
+  #view-analyze .board-bar { grid-template-columns: 36px 36px 36px minmax(0, 1fr) 48px 48px; column-gap: 3px; padding-inline: 6px; }
+  #view-analyze .board-bar .btn.icon { width: 36px; height: 44px; background: none; color: var(--muted); }
+  #view-analyze .board-bar :is(#analysis-prev, #analysis-next) { position: relative; width: 48px; height: 40px; background: var(--key); color: var(--text); }
+  #view-analyze .board-bar :is(#analysis-prev, #analysis-next):active { background: var(--key-hover); }
   @media (max-width: 359px) {
-    #view-analyze .board-bar { grid-template-columns: 32px 32px 32px minmax(0, 1fr) 36px 36px; column-gap: 1px; padding-inline: 4px; }
+    #view-analyze .board-bar { grid-template-columns: 32px 32px 32px minmax(0, 1fr) 40px 40px; column-gap: 2px; padding-inline: 4px; }
     #view-analyze .board-bar .btn.icon { width: 32px; }
-    #view-analyze .board-bar :is(#analysis-prev, #analysis-next) { width: 36px; }
+    #view-analyze .board-bar :is(#analysis-prev, #analysis-next) { width: 40px; }
   }
   #view-analyze .board-bar :is(#analysis-prev, #analysis-next)::after { content: ""; position: absolute; inset: -4px 0; }
   #view-analyze .board-bar .bb-views { grid-column: 1; grid-row: 1; }

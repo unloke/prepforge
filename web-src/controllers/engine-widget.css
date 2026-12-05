@@ -238,4 +238,4 @@
 .engine-pv-line .pv-move-num { color: var(--muted); margin-right: 2px; }
 .engine-pv-line .pv-move { border-radius: 3px; padding: 0 1px; }
 .engine-pv[data-line] .pv-move:hover { background: var(--surface-3); }
-.engine-pv-line .pv-move.is-current { background: var(--canary); color: var(--canary-ink); }
+.engine-pv-line .pv-move.is-current { background: var(--here); color: var(--here-ink); }

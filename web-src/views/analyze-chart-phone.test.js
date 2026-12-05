@@ -18,11 +18,14 @@ describe("Analyze on a phone", () => {
     expect(phone).toMatch(/--phone-eval-h: 64px/);
   });
 
-  it("gives the eval figure the band's ink and its largest size", () => {
-    const rule = phone.match(/#analysis-eval-card \.eval-now \{[^}]*\}/);
-    expect(rule).not.toBeNull();
-    expect(rule[0]).toMatch(/font-size:\s*20px/);
-    expect(rule[0]).toMatch(/color:\s*var\(--text\)/);
+  // The position's number is the live engine's: it rides the bar over the
+  // board and leaves with the engine, so the band is the graph alone.
+  it("puts the eval figure on the engine bar, not in the band", () => {
+    expect(phone).toMatch(/#view-analyze #analysis-eval-card \.ev-head \{ display: none; \}/);
+    expect(phone).toMatch(/#view-analyze \.eval-rail-fill \{[^}]*transform: scaleX\(var\(--white-share, 0\.5\)\)/);
+    // The engine's slot is kept while it is off, so the board never moves.
+    expect(phone).toMatch(/#view-analyze \.eval-rail\[hidden\] \{[^}]*opacity: 0;/);
+    expect(phone).toMatch(/#view-analyze #analysis-eval-card \{[^}]*padding: 6px var\(--phone-gutter\) calc\(var\(--phone-rail-h\) \+ 4px\);/);
   });
 
   it("keeps the pillar tabs on the thumb bar at a 44px target, the coach among them", () => {
@@ -49,8 +52,8 @@ describe("Analyze on a phone", () => {
     expect(phone).toMatch(/#analysis-explain \.coach-maia \{[^}]*height: 32px/);
   });
 
-  // The graph beside the figure is the same win-chance series: no meter.
+  // The graph is the same win-chance series: the band carries no meter.
   it("does not repeat the graph's win share in the band", () => {
-    expect(phone).toMatch(/#analysis-eval-card \.ev-meter \{ display: none; \}/);
+    expect(phone).not.toMatch(/#analysis-eval-card \.ev-meter \{ display: block/);
   });
 });

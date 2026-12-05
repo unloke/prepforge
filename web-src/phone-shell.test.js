@@ -24,10 +24,10 @@ function rule(selector) {
   return body.slice(open, body.indexOf("}", open));
 }
 
-it("sets the phone page title at the app-title size, not a display size", () => {
+it("sets the phone page title in the serif voice at the app-title size, not a display size", () => {
   const title = rule(".page-head h1");
   expect(title).toMatch(/font-size:\s*20px/);
-  expect(title).toMatch(/font-family:\s*var\(--font\)/);
+  expect(title).toMatch(/font-family:\s*var\(--serif\)/);
 });
 
 it("draws the page header's action at 36px with a 44px hit area, in ink", () => {

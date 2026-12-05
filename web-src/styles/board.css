@@ -290,10 +290,10 @@
 }
 
 
-.square.last-move.light::before { background: var(--move-light, var(--last-move)); }
+.square.last-move.light::before { background: var(--move-light, var(--last-move-light)); }
 
 
-.square.last-move.dark::before { background: var(--move-dark, var(--last-move)); }
+.square.last-move.dark::before { background: var(--move-dark, var(--last-move-dark)); }
 
 
 /* An analysed move tints both of its squares with its grade colour (the badge's

@@ -27,6 +27,7 @@ import {
   SURFACE_MODES,
   UI_FONT_MODES,
   applyAccent,
+  applyGradeTones,
   applyAppearanceAttr,
   applyArrowOpacity,
   applyBoardTheme,
@@ -177,6 +178,8 @@ export function applyPref(name) {
     applyAccent(pref("accent"), { customHex: pref("customAccent") });
     hooks.settingsPainted?.();
   }
+  // The fitted highlights (theme.js / ui-tints.js) follow every colour pick.
+  if (["theme", "surface", "contrast", "accent", "customAccent"].includes(name)) applyGradeTones(document.documentElement);
   if (name === "boardTheme" || name === "customBoardLight" || name === "customBoardDark") {
     applyBoardTheme(pref("boardTheme"), {
       customLight: pref("customBoardLight"),

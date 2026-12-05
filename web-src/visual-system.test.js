@@ -139,13 +139,14 @@ describe("visual system tokens", () => {
     }
   });
 
-  // A button answers the pointer with contrast, not weight: the edge steps to
-  // the muted ink as the fill steps to the page tone. The ghost has no edge to
-  // darken, so it must keep its border transparent instead of growing one.
-  it("answers a hover with a darker edge, and a ghost with none", () => {
+  // A button is a key: a tonal fill with no edge that steps one tone deeper on
+  // hover. The ghost has no fill at rest and never grows an edge.
+  it("answers a hover with a deeper key, and a ghost with no edge", () => {
+    const base = /\n\.btn \{([^}]+)\}/.exec(css)?.[1] || "";
+    expect(base).toMatch(/background:\s*var\(--key\)/);
+    expect(base).toMatch(/border:\s*1px solid transparent/);
     const hover = /\.btn:hover:not\(:disabled, \.is-coming-soon\) \{([^}]+)\}/.exec(css)?.[1] || "";
-    expect(hover).toMatch(/border-color:\s*var\(--muted\)/);
-    expect(hover).toMatch(/background:\s*var\(--panel-soft\)/);
+    expect(hover).toMatch(/background:\s*var\(--key-hover\)/);
     const ghost = /\.btn\.ghost:hover:not\(:disabled, \.is-coming-soon\) \{([^}]+)\}/.exec(css)?.[1] || "";
     expect(ghost).toMatch(/border-color:\s*transparent/);
   });
