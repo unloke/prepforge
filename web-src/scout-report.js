@@ -24,7 +24,6 @@ import { applyMaiaToLines, medianOpponentRating, scoutLineWdlCounts, scoutMaiaRa
 import { buildScoutSectionSummary, expectationText } from "./scout-summary.js";
 import { lineGap, prepGapText } from "./scout-prep-divergence.js";
 import { renderOpeningBarHtml } from "./scout-opening-bar.js";
-import { tiltLines, tiltPlanHtml, tiltReasonText } from "./scout-tilt-plan.js";
 import { renderScoutBoardHtml, scoutBoardNavHtml, scoutPositionAtPly } from "./views/scout-board.js";
 
 export function scoutLineKey(ucis) {
@@ -910,8 +909,7 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
   // The board sits on the preparing player's side (opposite the scouted colour).
   const viewColor = oppColor === "white" ? "black" : "white";
   const status = scoutPrepStatus(line);
-  const reason = line.tilt ? tiltReasonText(line)
-    : rowKind === "prep" || rowKind === "weakness" ? scoutRouteReasonText(line, baseline ?? line.baselineScorePct) : "";
+  const reason = rowKind === "prep" || rowKind === "weakness" ? scoutRouteReasonText(line, baseline ?? line.baselineScorePct) : "";
   // With renderers the board is the interactive inspector: the suggested reply
   // is already an arrow on it, and the step bar walks the line. Without them
   // the static board fallback keeps the pre-inspector rendering.
@@ -1187,7 +1185,6 @@ export function buildScoutSectionReport(
     prefilteredLines = null,
     pathGuard = null,
     trie: prebuiltTrie = null,
-    tilt = null,
   },
 ) {
   // The streaming view keeps a persistent per-colour trie (inserted once per game) and
@@ -1250,8 +1247,6 @@ export function buildScoutSectionReport(
     lineLastSeen,
     pathGuard,
   });
-  const tiltReady = tilt?.state === "ready";
-  if (tiltReady) weaknessTargets = tiltLines(tilt.targets, oppColor);
   if (enginePatterns instanceof Map) {
     weaknessTargets = mergeEngineIntoTargets(weaknessTargets, enginePatterns);
     graded = mergeEngineIntoTargets(graded, enginePatterns);
@@ -1381,9 +1376,7 @@ export function buildScoutSectionReport(
     : "";
   const metricsHtml = scoutMetricsStripHtml(games, oppColor, speedFilter, { trie, moveDistribution: scoutModule.moveDistribution, distMoves });
   const listHead = html`<div class="col-head scout-lines-head" aria-hidden="true"><span>Line</span><span>Last seen</span><span>Their result</span><span></span><span></span></div>`;
-  const planBody = tiltReady
-    ? (prepTargets.length ? tiltPlanHtml(prepTargets, oppColor) : html`<div class="muted hint">No habits that give you more than a typical player would</div>`)
-    : prepRows.length
+  const planBody = prepRows.length
     ? html`${listHead}
           <div class="scout-lines scout-ranked-list lines" role="list" data-ui>${prepRows}</div>
           ${rankedNote}`

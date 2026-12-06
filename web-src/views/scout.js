@@ -28,7 +28,6 @@ import {
 } from "../scout-report.js";
 import { createScoutInitGuard, scoutStateCarryover } from "../scout-init-guard.js";
 import { createScoutPrepWriter } from "./scout-prep-writer.js";
-import { createTiltRun } from "./scout-tilt-run.js";
 import { loadScoutLookups } from "./scout-trees.js";
 import { applyOpeningFilter, bindOpeningBar } from "../scout-opening-bar.js";
 import { bindScoutBoardScrub } from "./scout-board.js";
@@ -146,14 +145,6 @@ export function createScoutView(deps) {
   const prefilterEnrich = createEnrichPipeline({ debounceMs: PREFILTER_ENRICH_DEBOUNCE_MS, run: enrichPrefilterReads });
   const maiaEnrich = createEnrichPipeline({ debounceMs: MAIA_ENRICH_DEBOUNCE_MS, run: enrichMaiaReads });
   const pathGuard = createEnrichPipeline({ debounceMs: PATH_GUARD_DEBOUNCE_MS, run: rerunPathGuard });
-  const tiltRun = createTiltRun({
-    getState: () => scoutState,
-    ready: () => maiaAnalysisEnabled() && !!scoutModule && !isStreaming(),
-    games: (color) => scoutModule.analyzedGames(scoutState.games, color, { speedFilter: scoutState.activeSpeed }),
-    rating: (color) => scoutState.maiaRatings?.[color],
-    onProgress: setEngineProgress,
-    render: () => renderScoutReport(),
-  });
   const engineAgg = createEnrichPipeline({ debounceMs: ENGINE_AGG_DEBOUNCE_MS, run: computeEngineAggregation });
   const explorerEnrich = createEnrichPipeline({ debounceMs: EXPLORER_ENRICH_DEBOUNCE_MS, run: enrichExplorerReads });
   const renderPipeline = createEnrichPipeline({
@@ -281,8 +272,7 @@ export function createScoutView(deps) {
   function enginePhaseActive() {
     return (
       scoutState?.prefilterEnrichState === PREFILTER_LOADING ||
-      scoutState?.maiaEnrichState === MAIA_ENRICH_LOADING ||
-      scoutState?.tilt?.state === "loading"
+      scoutState?.maiaEnrichState === MAIA_ENRICH_LOADING
     );
   }
 
@@ -484,7 +474,6 @@ export function createScoutView(deps) {
         prefilteredLines: scoutState.prefilteredLines?.[oppColor],
         pathGuard: pathGuardOption(oppColor),
         trie: liveTrieForColor(oppColor),
-        tilt: scoutState.tilt ? { state: scoutState.tilt.state, targets: scoutState.tilt.targets[oppColor] || [] } : null,
         ...overrides,
       },
     );
@@ -568,7 +557,6 @@ export function createScoutView(deps) {
     if (!isStreaming() && !isEnrichmentInFlight()) {
       prefilterEnrich.schedule();
     }
-    if (!isStreaming() && !tiltRun.inFlight) tiltRun.schedule();
   }
 
   function scheduleRender({ force = false } = {}) {
@@ -621,7 +609,6 @@ export function createScoutView(deps) {
     prefilterEnrich.cancel();
     maiaEnrich.cancel();
     pathGuard.cancel();
-    tiltRun.cancel();
   }
 
   // Everything the current report has in flight, deep scan included.
@@ -1805,7 +1792,7 @@ export function createScoutView(deps) {
     discardReport: resetScout,
     syncSources,
     // Maia analysis turned on: an open report takes its Maia reads now.
-    onMaiaGate() { if (scoutState?.games?.length) { maiaEnrich.schedule(); tiltRun.schedule(); } },
+    onMaiaGate() { if (scoutState?.games?.length) maiaEnrich.schedule(); },
     ...(SCOUT_E2E_BUILD_ENABLED ? { mountE2eRefutationScenario } : {}),
     preload: () => import("../scout.js"),
   };
