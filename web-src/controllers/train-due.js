@@ -46,7 +46,8 @@ export function outlookHtml(outlook, now = Date.now()) {
   const rest = [];
   if (Number(outlook.today) > Number(outlook.now)) rest.push(`${outlook.today} by tonight`);
   if (Number(outlook.week) > Number(outlook.today)) rest.push(`${outlook.week} this week`);
-  return html`<span class="train-outlook-lead"><b>${outlook.now}</b> due now</span>${rest.length
+  const figure = Number(outlook.now) ? html`<b>${outlook.now}</b>` : html`<b class="is-zero">0</b>`;
+  return html`<span class="train-outlook-lead">${figure} due now</span>${rest.length
     ? html`<span class="train-outlook-rest">${rest.join(" · ")}</span>`
     : ""}`;
 }

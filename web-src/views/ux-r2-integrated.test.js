@@ -67,9 +67,9 @@ describe("Check games", () => {
 });
 
 describe("the Scout head on a phone", () => {
-  it("drops the side name the colour tab already gives and wraps score, coverage and action", () => {
+  it("wraps score, coverage and action", () => {
     expect(scout).toMatch(/\.cs-head \{ display: flex; flex-wrap: wrap;/);
-    expect(scout).toMatch(/\.cs-head \.spacer, \.cs-head \.scout-section-who \{ display: none; \}/);
+    expect(scout).toMatch(/\.cs-head \.spacer \{ display: none; \}/);
     expect(scout).toMatch(/\.cs-head \.scout-coverage-label \{ display: none; \}/);
   });
 });

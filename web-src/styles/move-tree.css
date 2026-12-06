@@ -306,11 +306,22 @@
 }
 
 
-/* The mark rides inline after the move: the touch layouts' hit-area ::after
-   (absolute, inset) would otherwise lift the "?" onto the move's letters. */
+/* A gap is a small boxed "+": a reply to add, not a "?" that reads as a
+   mistake. It rides inline after the move: the touch layouts' hit-area ::after
+   (absolute, inset) would otherwise lift it onto the move's letters. */
 #builder-tree .mtree-move.is-gap::after {
-  content: " ?";
+  content: "+";
   position: static;
-  color: var(--danger);
-  font-weight: 600;
+  display: inline-grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  margin-left: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: 1px;
 }

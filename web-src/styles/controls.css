@@ -92,7 +92,7 @@
 }
 
 .pf-switch.is-on .pf-knob {
-  background: var(--accent-ink);
+  background: #fff;
 }
 
 

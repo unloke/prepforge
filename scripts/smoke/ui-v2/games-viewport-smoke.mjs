@@ -170,8 +170,7 @@ async function runViewport(vp) {
   check(/1 stayed in prep/.test(summaryText || ""), `summary should count 1 stayed in prep, got "${summaryText}"`);
   check(/1 you left prep/.test(summaryText || ""), `summary should count 1 you left prep`);
   check(/1 opponent left prep/.test(summaryText || ""), `summary should count 1 opponent departure`);
-  check(/\+1 move queued for training/.test(summaryText || ""), `summary should show the real queued count`);
-  check(/\+1 move queued/.test(summaryText || "") && !/\+1 queued/.test(summaryText || ""), `queued count should name what it counts, got "${summaryText}"`);
+  check(!/queued/.test(summaryText || ""), `queued moves belong to the notice and the game detail, not the filter strip: "${summaryText}"`);
 
   // The ledger header counts games, not a bare "3 shown".
   const ledgerHead = await page.locator("#replay-results .ledger .faint").textContent().catch(() => "");

@@ -65,6 +65,9 @@
 #scout-profile.is-enter, #scout-results.is-enter, #scout-side.is-enter { animation: view-enter var(--dur) var(--ease-out) both; }
 .scout-profile { padding: 8px 14px; display: flex; flex-direction: column; gap: 6px; }
 .scout-profile[hidden] { display: none; }
+/* Once the report is up, its "N games analyzed" says it: the toolbar's
+   running count is only for the fetch. */
+.scout-panel:not(.is-streaming):has(#scout-profile:not([hidden])) .toolbar > .counter { display: none; }
 .prof-row { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; min-width: 0; }
 .prof-row .spacer { flex: 1 1 0; min-width: 4px; }
 .prof-row > .btn { flex: none; white-space: nowrap; }
@@ -314,8 +317,6 @@
 .scout-lines-head > :nth-child(3) { grid-column: 3 / 5; text-align: right; white-space: nowrap; }
 .scout-lines-head > :nth-child(4) { display: none; }
 .fm .sc small { margin-right: 3px; color: var(--label); font-size: 12px; font-weight: 500; }
-.scout-section-who { font: 400 18px/1.2 var(--serif); letter-spacing: -0.015em; color: var(--text); }
-.cs-with { color: var(--muted); }
 .fm {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -415,7 +416,7 @@
   font-size: var(--fs-xs);
 }
 .scout-refutation-gap-actions { align-items: center; }
-.lr-wdl .scout-wdlbar { min-width: 0; height: 4px; }
+.lr-wdl .scout-wdlbar { min-width: 0; }
 .scout-one-game { color: var(--muted); font-size: var(--fs-s); font-weight: 500; white-space: nowrap; }
 .scout-score-cell {
   display: grid;
@@ -449,10 +450,13 @@
   width: 100%;
   min-width: 90px;
   height: 6px;
+  border: 1px solid var(--line-strong); /* the white share is paper on paper without it */
   border-radius: 999px;
   background: var(--surface-3);
   overflow: hidden;
 }
+/* "1. e4", as the app writes a line everywhere else. */
+.scout-panel :is(.move-ref-num, .move-inline-num) { margin-right: 0.2em; }
 .scout-wdlbar > span { display: block; height: 100%; }
 .scout-wdlbar-w { background: var(--explorer-white); }
 .scout-wdlbar-d { background: var(--explorer-draw); }
@@ -732,8 +736,10 @@
   #view-replay .scout-panel > .toolbar > .src > .scout-history:not([hidden]) { grid-column: 2; grid-row: 1; justify-self: end; margin-right: -8px; }
   #view-replay .scout-panel > .toolbar > .src > .scout-history > summary { border: 0; background: none; color: var(--muted); }
   #view-replay .scout-panel .scout-history-panel { left: auto; right: 0; }
-  .scout-panel .prof-row { display: grid; flex: 1 1 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 10px; }
-  .scout-panel .prof-row > .speed-chips { grid-column: 1 / -1; justify-self: start; max-width: 100%; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  /* Name on one line; the speed filter and the two actions share the next. */
+  .scout-panel .prof-row { display: grid; flex: 1 1 100%; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px 6px; }
+  .scout-panel .prof-row > .speed-chips { justify-self: start; max-width: 100%; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  .scout-panel .prof-row > .btn { padding: 0 10px; }
   .scout-panel .prof-row .spacer { display: none; }
   .scout-panel:has(.scout-color-tabs) .prof-id { display: flex; grid-column: 1 / -1; flex-direction: row; align-items: baseline; justify-content: space-between; gap: 6px 10px; min-width: 0; }
   .scout-panel:has(.scout-color-tabs) .prof-name { font-size: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -763,7 +769,7 @@
   /* The colour tab above already names the side: the head is the score
      line, then coverage beside its action. */
   .cs-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 14px; }
-  .cs-head .spacer, .cs-head .scout-section-who { display: none; }
+  .cs-head .spacer { display: none; }
   .cs-head .scout-metrics { flex: 1 1 auto; min-width: 0; }
   .cs-head .scout-trending { flex-basis: 100%; justify-self: start; }
   .cs-head .cov { flex: 1 1 55%; gap: 8px; min-width: 0; min-height: 36px; }

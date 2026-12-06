@@ -3,11 +3,10 @@
 
 #view-replay { --fs-s: 13px; --fs-xs: 13px; }
 #view-replay :is(.lr, .players small, .acct, .kind-badge, .dep-note,
-  .sum-chip, .queued, .src-label, .inline-field, .lr.head, .card-head h2, .faint) {
+  .sum-chip, .src-label, .inline-field, .lr.head, .card-head h2, .faint) {
   font-size: 13px;
 }
 #view-replay .inline-field select { font-size: 13px; }
-#view-replay .queued { color: var(--muted); }
 #view-replay .kind-badge.t-none { color: var(--muted); }
 /* The outcome filters are keys: a tonal fill, the tone in a dot, the chosen
    filter in the accent tint. */
@@ -49,7 +48,6 @@
   #view-replay .games-panel .toolbar .src-chip:not(.src-chip-signin) { padding-inline: 8px; }
   #view-replay .games-panel .toolbar #lichess-compare-btn { padding: 0 10px; }
   #view-replay .games-panel .toolbar .sum-chips { gap: 4px; }
-  #view-replay .queued { font-size: 12px; white-space: nowrap; }
 }
 @media (min-width: 861px) and (max-width: 1359px) {
   #view-replay .games-panel .src-label { display: none; }
@@ -359,10 +357,11 @@
 .move-no { color: var(--label); text-align: right; font-variant-numeric: tabular-nums; }
 .ply { min-width: 0; padding: 1px 4px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .ply:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.ply.inprep { background: color-mix(in srgb, var(--good) 10%, transparent); color: var(--good-text); }
-.ply.dep { padding: 1px 7px; border-radius: 4px; color: var(--danger-ink); font-weight: 600; justify-self: start; }
-.ply.dep.t-bad { background: var(--danger); color: var(--danger-ink); }
-.ply.dep.t-warn { background: var(--warn); color: var(--warn-ink); }
+/* The prepared moves are in pen ink; only the move that left prep is marked. */
+.ply.inprep { color: var(--pen); }
+.ply.dep { padding: 1px 7px; border-radius: 4px; font-weight: 600; justify-self: start; }
+.ply.dep.t-bad { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger-strong); }
+.ply.dep.t-warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn-text); }
 .moveline[data-ui] .move-pair.is-departure,
 .moveline[data-ui] .move-pair.is-departure.t-warn,
 .moveline[data-ui] .move-pair.is-departure.t-good { background: transparent; box-shadow: none; }

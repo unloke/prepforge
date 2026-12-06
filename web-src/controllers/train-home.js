@@ -264,7 +264,9 @@ function paintDueNext(upcoming) {
   const list = document.getElementById("train-due-next");
   const rows = upcoming || [];
   list.hidden = !rows.length;
-  list.innerHTML = rows.map((row) => html`<li><button type="button" class="train-due-line" data-repertoire-id="${row.repertoire_id}" title="Narrow the due queue to ${row.repertoire_name}"><span class="un-kind">${KIND_NAMES[row.kind] || row.kind}</span><span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span><span class="train-due-pos">${row.line ? lineTail(row.line) : row.line === "" ? "Move 1" : ""}</span></button></li>`).join("");
+  // One repertoire's name on every row says nothing; it shows only when the rows differ.
+  const mixed = new Set(rows.map((row) => row.repertoire_id)).size > 1;
+  list.innerHTML = rows.map((row) => html`<li><button type="button" class="train-due-line" data-repertoire-id="${row.repertoire_id}" title="Narrow the due queue to ${row.repertoire_name}"><span class="un-kind">${KIND_NAMES[row.kind] || row.kind}</span>${mixed ? html`<span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span>` : ""}<span class="train-due-pos">${row.line ? lineTail(row.line) : row.line === "" ? "Move 1" : ""}</span></button></li>`).join("");
 }
 
 export async function paintTrainHome() {

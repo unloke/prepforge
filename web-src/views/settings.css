@@ -708,24 +708,26 @@
 :root[data-theme="dark"] .accent-swatch[data-accent="violet"] { --swatch: #a78bfa; }
 :root[data-theme="dark"] .accent-swatch[data-accent="teal"] { --swatch: #2dd4bf; }
 
-/* Surface tone swatches: split ground/card chip matching light or dark theme. */
+/* Surface tone swatches: one solid chip of the tone's ground. The light
+   grounds sit a few points apart, so the chip shows each tone a step deeper
+   than the page will be, or Paper, Pure and Slate all read as white. */
 .surface-chip {
-  width: 18px;
+  width: 14px;
   height: 14px;
   border-radius: 3px;
-  background: linear-gradient(135deg, var(--surf-a) 50%, var(--surf-b) 50%);
+  background: var(--surf-a);
   box-shadow: 0 0 0 1px var(--line-strong);
 }
-.surface-swatch[data-surface="paper"] { --surf-a: #f4f2ee; --surf-b: #ffffff; }
-.surface-swatch[data-surface="pure"] { --surf-a: #f6f6f7; --surf-b: #ffffff; }
-.surface-swatch[data-surface="slate"] { --surf-a: #eef2f6; --surf-b: #ffffff; }
-.surface-swatch[data-surface="sepia"] { --surf-a: #f3ede0; --surf-b: #fbf8f1; }
-.surface-swatch[data-surface="forest"] { --surf-a: #edf2ee; --surf-b: #fbfdfb; }
-:root[data-theme="dark"] .surface-swatch[data-surface="paper"] { --surf-a: #121110; --surf-b: #1d1c19; }
-:root[data-theme="dark"] .surface-swatch[data-surface="pure"] { --surf-a: #09090a; --surf-b: #17171a; }
-:root[data-theme="dark"] .surface-swatch[data-surface="slate"] { --surf-a: #0e1218; --surf-b: #19212c; }
-:root[data-theme="dark"] .surface-swatch[data-surface="sepia"] { --surf-a: #16130f; --surf-b: #231e18; }
-:root[data-theme="dark"] .surface-swatch[data-surface="forest"] { --surf-a: #0e1410; --surf-b: #19231c; }
+.surface-swatch[data-surface="paper"] { --surf-a: #e6e1d6; }
+.surface-swatch[data-surface="pure"] { --surf-a: #ececee; }
+.surface-swatch[data-surface="slate"] { --surf-a: #d9e2ec; }
+.surface-swatch[data-surface="sepia"] { --surf-a: #e8dbc1; }
+.surface-swatch[data-surface="forest"] { --surf-a: #d6e4d9; }
+:root[data-theme="dark"] .surface-swatch[data-surface="paper"] { --surf-a: #1d1c19; }
+:root[data-theme="dark"] .surface-swatch[data-surface="pure"] { --surf-a: #17171a; }
+:root[data-theme="dark"] .surface-swatch[data-surface="slate"] { --surf-a: #19212c; }
+:root[data-theme="dark"] .surface-swatch[data-surface="sepia"] { --surf-a: #231e18; }
+:root[data-theme="dark"] .surface-swatch[data-surface="forest"] { --surf-a: #19231c; }
 
 .appearance-rule {
   border: 0;
@@ -1072,11 +1074,10 @@
   #view-settings .acct-edit { height: 32px; min-height: 32px; font-size: 14px; }
   #view-settings .acct-edit::after { content: ""; position: absolute; inset: -6px -4px; }
   #view-settings .acct-edit { position: relative; }
-  /* A segmented control inside a white card: the chosen plate is the card's
-     own white, so it needs an edge to read as chosen, and the other options
-     step back to the muted ink. */
+  /* The other options step back to the muted ink; the chosen key keeps the
+     desktop's tint, with no extra edge. */
   #view-settings .set .seg:not(#piece-style-picker) .seg-btn { color: var(--muted); font-weight: 500; }
-  #view-settings .set .seg:not(#piece-style-picker) .seg-btn.is-active { color: var(--text); font-weight: 500; outline: 1px solid var(--line-strong); outline-offset: -3px; }
+  #view-settings .set .seg:not(#piece-style-picker) .seg-btn.is-active { color: var(--text); font-weight: 500; }
   /* Account: the identity heads the card, the rows follow, Sign out closes
      the list as its own row (it hung under the email as an orphan button). */
   #view-settings #settings-account-body { display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 12px; }
@@ -1143,7 +1144,7 @@
   #view-settings .acct-danger { padding: 0 0 12px; }
   /* Wide appearance controls sit below their labels on a phone. */
   #set-appearance { grid-template-columns: minmax(0, 1fr); }
-  #set-appearance .pf-row:has(> :is(.seg, .surface-swatches, .appearance-swatch-stack, .appearance-preset-actions)) {
+  :is(#set-appearance, #set-board) .pf-row:has(> :is(.seg, .surface-swatches, .appearance-swatch-stack, .appearance-preset-actions)) {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
@@ -1151,7 +1152,7 @@
   }
   #set-appearance .seg:not(#piece-style-picker) { display: flex; flex-wrap: wrap; width: 100%; }
   #set-appearance .seg:not(#piece-style-picker) .seg-btn { flex: 1 1 0; min-width: 0; padding: 0 8px; }
-  #view-settings #settings-board-colors { display: grid; grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); gap: 6px; }
+  #view-settings #settings-board-colors { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
   #view-settings .board-color-swatch { flex-direction: column; justify-content: center; gap: 4px; min-height: 60px; padding: 6px 2px; border-radius: var(--radius); background: var(--surface-3); color: var(--text); font-size: 12px; }
   #view-settings .board-color-swatch[aria-pressed="true"] { background: var(--accent-soft); font-weight: 500; }
   #view-settings .board-color-swatch[aria-pressed="true"]::after { content: none; }
@@ -1169,9 +1170,9 @@
 .set-group {
   margin: 0;
   padding: 14px 0 4px;
-  color: var(--label);
-  font-size: 12.5px;
-  font-weight: 600;
+  color: var(--text);
+  font: 400 15.5px/1.25 var(--serif);
+  letter-spacing: -0.01em;
 }
 .set-group:first-child { padding-top: 2px; }
 .set > .sw-grid + .sw-grid > .set-group:first-child,

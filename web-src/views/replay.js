@@ -170,11 +170,8 @@ export function createReplayView({
         ([kind, meta]) =>
           html`<button type="button" class="sum-chip t-${meta.tone}${activeFilter === kind ? " is-on" : ""}" data-filter="${kind}" aria-pressed="${activeFilter === kind}"><i class="sum-dot" aria-hidden="true"></i>${counts[kind]} ${bucketMeta(kind, games).label}</button>`
       );
-    const queued = Number(payload.misses_recorded) || 0;
-    const queuedHtml = queued
-      ? html`<span class="queued" title="Recorded as recall misses">+${queued} ${nounOf(queued, "move")} queued for training</span>`
-      : "";
-    el.innerHTML = html`${chips}${queuedHtml}`;
+    // The queued misses are said once, by the Check's notice and each game's detail.
+    el.innerHTML = html`${chips}`;
     el.hidden = false;
     el.querySelectorAll("[data-filter]").forEach((btn) => {
       btn.addEventListener("click", () => onToggleFilter(btn.dataset.filter));
@@ -514,7 +511,7 @@ export function createReplayView({
     const rowsHtml = mode === "hotspots"
       ? hotspots.map((spot) => renderHotspotRow(spot, selectedHotspotKey))
       : html`${LEDGER_HEAD}${rows.map(({ game, index }) => renderReplayRow(game, index, selectedIndex, { showAccount }))}`;
-    const pane = hasFocus ? html`<aside class="focus-pane card detail-pane" aria-label="Preparation detail">${detailBarHtml(mode === "hotspots" ? "Hotspot" : "Game")}${focusHtml}</aside>` : "";
+    const pane = hasFocus ? html`<aside class="focus-pane card detail-pane" aria-label="Preparation detail">${detailBarHtml(mode === "hotspots" || !selectedGame ? "Hotspot" : `${playerName(selectedGame, "white")} vs ${playerName(selectedGame, "black")}`)}${focusHtml}</aside>` : "";
     container.innerHTML = html`${warning}<div class="triage${hasFocus ? " has-focus" : ""}"><section class="ledger card" aria-label="Games to review">${head}<div class="ledger-table${entered ? " list-enter" : ""}" data-ui>${rowsHtml}</div></section>${pane}</div>`;
     // A fresh Check enters row by row; a row click only swaps the detail card.
     if (entered) enterRows(container.querySelector?.(".ledger-table"));

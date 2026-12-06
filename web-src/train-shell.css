@@ -53,6 +53,7 @@
 .train-outlook[hidden] { display: none; }
 .train-outlook-lead { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
 .train-outlook-lead b { margin-right: 4px; color: var(--accent-text); font-size: 20px; font-weight: 500; line-height: 1.1; }
+.train-outlook-lead b.is-zero { color: var(--muted); }
 .train-outlook-rest { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
 .train-outlook-quiet { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
 /* Title on its own line; the outlook and the session's size share the one
@@ -267,7 +268,7 @@
 .train-due-line:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .train-due-rep { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .train-due-rep .color-dot { margin-right: 6px; vertical-align: 0; }
-.train-due-pos { flex: none; max-width: 40%; overflow: hidden; font-size: var(--fs); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.train-due-pos { flex: none; max-width: 40%; margin-left: auto; overflow: hidden; font-size: var(--fs); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .train-due-pos:empty { display: none; }
 /* Up next's repertoire is one run of text so its ellipsis can show: as a flex
    box beside its dot, a long name was cut mid-letter at the panel edge. */
@@ -293,7 +294,17 @@
 /* Practice's opponent cards and section labels are phone-only. The tabs
    switch Home's rows at every viewport width. */
 #view-train :is(.train-bots, .train-sec-label) { display: none; }
-#view-train #train-tabs { display: flex; width: 100%; }
+/* The panes are navigation, not a setting: underline tabs on one rule, so
+   they never read as a second copy of Practice's colour switch. */
+#view-train #train-tabs { display: flex; width: 100%; height: 37px; padding: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+#view-train .train-tabs .seg-btn { height: 36px; min-height: 0; margin-bottom: -1px; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 500; }
+#view-train .train-tabs .seg-btn.is-active { border-bottom-color: var(--accent); color: var(--text); }
+/* Desktop: the rows sit on the panel itself, split by a hairline, not as
+   tinted boxes inside the white panel. */
+@media (min-width: 761px) {
+  #view-train .train-row { padding-inline: 0; border-radius: 0; background: none; }
+  #view-train .train-row + .train-row { border-top: 1px solid var(--line-soft); }
+}
 #view-train:not([data-train-pane="play"]) .train-row[data-row="play"],
 #view-train[data-train-pane="play"] .train-row:not([data-row="play"]) { display: none; }
 

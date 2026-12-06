@@ -1395,7 +1395,6 @@ export function buildScoutSectionReport(
       <h3 class="visually-hidden">${heading} · <span class="scout-games-count">${countOf(trie.gameCount, "game")}</span></h3>
       <section class="color-sec card">
         <div class="scout-section-head cs-head">
-          <span class="scout-section-who"><span class="cs-with">${oppColor === "white" ? "White" : "Black"}</span></span>
           <span class="scout-section-score" title="${countOf(colorWdl.games, "game")} · ${colorWdl.w}W ${colorWdl.d}D ${colorWdl.l}L"><b>${baseline}%</b></span>
           ${metricsHtml}
           <span class="spacer"></span>

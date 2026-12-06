@@ -108,8 +108,8 @@
 #teams-shared .shared-skeleton .team-badge-skeleton,
 #teams-shared .shared-skeleton .team-copy-skeleton { display: none; }
 .team-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* D: the open team is a quiet fill, no accent bar. */
-.team-row.is-selected { background: var(--surface-3); }
+/* The open team takes the app's one "you are here" fill. */
+.team-row.is-selected { background: var(--here); }
 
 .team-row .name {
   overflow: hidden;
@@ -136,6 +136,10 @@
 /* The team's name and the caller's role, one unit in the head. */
 .team-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .team-title h2 { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Beside the serif name the role steps back, so it never reads as part of it. */
+.team-title .team-role-badge { color: var(--muted); font-weight: 400; }
+/* Delete stands apart from rename and close. */
+#team-detail-delete { margin-inline: 10px; }
 .teams:has(.team-detail:not([hidden])) .team-empty { display: none; }
 .team-tabs-bar {
   display: flex;

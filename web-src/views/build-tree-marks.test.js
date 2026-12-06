@@ -1,6 +1,6 @@
 // Build's tree shows its structure with Build-only classes: a position where
-// the opponent has just moved and nothing answers it is a gap, marked with one
-// "?" in the negative colour; side lines step back under their fork. The
+// the opponent has just moved and nothing answers it is a gap, marked with a
+// small boxed "+"; side lines step back under their fork. The
 // shared move-tree rules that Analyze uses are not changed for this.
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -13,11 +13,11 @@ it("the decorate marks a leaf the opponent has just played as a gap", () => {
   expect(build).toMatch(/if \(gap\) classes\.push\("is-gap"\);/);
 });
 
-it("the gap mark is one '?' in the danger colour, scoped to Build's tree", () => {
+it("the gap mark is a small boxed '+', scoped to Build's tree", () => {
   const rule = /#builder-tree \.mtree-move\.is-gap::after \{([^}]*)\}/.exec(css);
   expect(rule, "the gap rule").not.toBeNull();
-  expect(rule[1]).toMatch(/content:\s*" \?"/);
-  expect(rule[1]).toMatch(/var\(--danger\)/);
+  expect(rule[1]).toMatch(/content:\s*"\+"/);
+  expect(rule[1]).toMatch(/border:\s*1px solid/);
 });
 
 it("side lines and the main line differ in weight under Build's tree", () => {
