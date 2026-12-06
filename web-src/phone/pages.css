@@ -7,6 +7,7 @@
 .phone-back,
 .strip-end,
 .phone-sheet > :is(.sheet-bar, .sheet-rows) { display: none; }
+.detail-bar { display: none; }
 .phone-sheet:not(dialog) { display: contents; }
 
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
@@ -475,6 +476,12 @@
   /* The report's blocks keep the page's 12px step: the grid's 24px and the
      offer's own 12px margin put 36px between the offer and the empty card. */
   #view-replay .scout-grid { row-gap: var(--phone-gap); }
+  /* A row's detail waits off screen until its row is tapped (phone/detail-sheet.js). */
+  #view-replay :is(.games-panel, .scout-panel):not([data-detail-open]) .detail-pane { display: none; }
+  #view-replay .detail-pane { border: 0; }
+  #view-replay .detail-pane > .focus { padding: 0; }
+  /* The board gives way so the line's actions show without scrolling the sheet. */
+  #view-replay .detail-pane .focus-board { width: min(100%, calc(var(--viewport-height) * 0.46)); max-width: none; align-self: center; margin-inline: auto; }
   #view-replay .scout-main > [data-unlock-place="scout"] { margin-bottom: 0; }
 
   #view-replay .games-panel > .page-head { gap: 4px; }

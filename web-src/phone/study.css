@@ -219,8 +219,9 @@
     visibility: visible;
     transition: transform var(--dur) var(--ease-out);
   }
-  /* ---- Bottom sheet (Analyze's report) ----------------------------------- */
-  .phone-sheet:is(.is-open, [open]) {
+  /* ---- Bottom sheet (Analyze's report; Games' and Scout's row detail) ---- */
+  .phone-sheet:is(.is-open, [open]),
+  [data-detail-open] .detail-pane:not([hidden]) {
     position: fixed;
     z-index: 60;
     left: 0;
@@ -241,15 +242,16 @@
     overscroll-behavior: contain;
     animation: phone-sheet-up var(--dur) var(--ease-out);
   }
-  .phone-sheet.is-open::before {
+  .phone-sheet.is-open::before,
+  [data-detail-open] .detail-pane::before {
     content: "";
     position: fixed;
     inset: 0;
     z-index: -1;
   }
-  .phone-sheet:is(.is-open, [open]) > * { flex: none; }
+  :is(.phone-sheet:is(.is-open, [open]), [data-detail-open] .detail-pane) > * { flex: none; }
   @keyframes phone-sheet-up { from { transform: translateY(40%); opacity: 0.4; } }
-  .phone-sheet:is(.is-open, [open]) > .sheet-bar {
+  :is(.phone-sheet:is(.is-open, [open]), [data-detail-open] .detail-pane) > .sheet-bar {
     position: sticky;
     top: -6px;
     z-index: 1;

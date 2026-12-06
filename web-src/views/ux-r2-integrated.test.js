@@ -39,9 +39,9 @@ describe("the route swap's layer", () => {
 
 describe("the shared phone sheet", () => {
   it("dims with its own spread shadow, never a layer over its fill", () => {
-    const rule = phone.match(/\.phone-sheet:is\(\.is-open, \[open\]\) \{[^}]*\}/)[0];
+    const rule = phone.match(/\.phone-sheet:is\(\.is-open, \[open\]\),[^{]*\{[^}]*\}/)[0];
     expect(rule).toMatch(/box-shadow: 0 0 0 100vmax rgba\(0, 0, 0, 0\.45\)/);
-    const before = phone.match(/\.phone-sheet\.is-open::before \{[^}]*\}/)[0];
+    const before = phone.match(/\.phone-sheet\.is-open::before,[^{]*\{[^}]*\}/)[0];
     expect(before).not.toMatch(/background/);
   });
 

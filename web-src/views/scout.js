@@ -1,4 +1,5 @@
 import { html } from "../html.js";
+import { bindDetailSheet, onPhone, openDetailSheet } from "../phone/detail-sheet.js";
 import { paintSwap, reveal } from "../list-enter.js";
 // Scout UI (Replay tab card) — lazy-loaded from app.js.
 // Pure fetch/parse logic stays in ../scout.js; rendering helpers in ../scout-report.js.
@@ -191,12 +192,13 @@ export function createScoutView(deps) {
     for (const key of ["lineKey", "color", "boardSide"]) delete side.dataset[key];
   }
 
-  // Below 1020px the detail stacks under the plan; bring it into view on select.
-  // At 768-1020 it sat ~1,400px down and opening a row showed nothing.
+  // A phone raises the detail as a sheet. Up to 1020px it stacks under the
+  // plan, ~1,400px down, so bring it into view on select.
   function revealScoutDetail() {
     const side = getSideEl();
-    if (!side || side.hidden || !window.matchMedia?.("(max-width: 1020px)").matches) return;
-    side.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    if (!side || side.hidden) return;
+    if (onPhone()) return openDetailSheet(side.closest(".scout-panel"));
+    if (window.matchMedia?.("(max-width: 1020px)").matches) side.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   }
 
   function scoutSelectionCtx() {
@@ -1443,6 +1445,7 @@ export function createScoutView(deps) {
     if (side && !scoutBoundEventTargets.has(side)) {
       scoutBoundEventTargets.add(side);
       side.addEventListener("click", (e) => handleScoutResultsClick(e, scoutClickCtx()));
+      bindDetailSheet(side.closest(".scout-panel"), "#scout-side");
     }
   }
 

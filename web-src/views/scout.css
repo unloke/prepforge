@@ -306,7 +306,7 @@
 .scout-sub-label small { margin-left: 6px; color: var(--label); font-weight: 500; }
 .scout-lines-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 184px 124px 52px 52px;
+  grid-template-columns: minmax(0, 1fr) 104px 124px 52px 52px;
   gap: 10px;
   padding: 0 14px 4px;
 }
@@ -341,7 +341,7 @@
 .lines { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .line-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 184px 124px 52px 52px;
+  grid-template-columns: minmax(0, 1fr) 104px 124px 52px 52px;
   align-items: center;
   gap: 10px;
   height: var(--scout-row-h, 46px);
@@ -373,6 +373,10 @@
 .scout-line-eco:empty { display: none; }
 .scout-line-moves { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .scout-line-moves > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 18px; }
+/* Your moves in pen, theirs in ink: a line from the start runs number, White,
+   Black, so White's moves are the 3n+2 children and Black's the 3n. */
+.scout-line:not(.is-expanded)[data-color="black"] .scout-line-moves > span > .move-inline:nth-child(3n + 2),
+.scout-line:not(.is-expanded)[data-color="white"] .scout-line-moves > span > .move-inline:nth-child(3n) { color: var(--pen); }
 .lr-meta {
   display: grid;
   grid-template-rows: 18px 16px;

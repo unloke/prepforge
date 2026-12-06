@@ -244,6 +244,13 @@ async function runViewport(vp) {
   // line-detail card holding the first row's board; one open row at a time.
   const rows = await page.locator('#scout-results .scout-section[data-scout-color="white"] .line-row').count();
   check(rows >= 1, `game plan should list line rows, got ${rows}`);
+  // A phone shows the plan alone; tapping a row raises its detail as a sheet.
+  const phone = vp.width < 760;
+  if (phone) {
+    check(!(await page.locator("#scout-side").isVisible()), "phone line detail should wait for a tap");
+    await page.locator('#scout-results .scout-section[data-scout-color="white"] .line-row .scout-line-toggle').first().click();
+    check(await page.locator(".scout-panel[data-detail-open]").count() === 1, "a phone tap should raise the line sheet");
+  }
   const sideOpen = await page.locator("#scout-side").evaluate((el) => !el.hidden && !!el.querySelector(".line-title") && !!el.querySelector(".scout-miniboard"));
   check(sideOpen, "line-detail card should show the first plan row with a board");
   const longLine = await page.locator("#scout-side").evaluate((card) => {
@@ -283,6 +290,10 @@ async function runViewport(vp) {
     check(openRows === 1, `exactly one row should be open, got ${openRows}`);
   }
 
+  if (phone) {
+    await page.locator("#scout-side [data-detail-close]").click();
+    check(!(await page.locator("#scout-side").isVisible()), "Done should lower the line sheet");
+  }
   const whiteSection = page.locator('.scout-section[data-scout-color="white"]');
   const openKey = await page.locator("#scout-side").getAttribute("data-line-key");
   const differentOpening = await whiteSection.evaluate((section, key) => {
@@ -354,6 +365,7 @@ async function runViewport(vp) {
   // The report tabs name the opponent's color. Analyze uses the player's side.
   const oppColor = vp.width === 1180 ? "black" : "white";
   await page.locator(`#scout-results .scout-color-tab[data-scout-tab="${oppColor}"]`).click();
+  if (phone) await page.locator(`#scout-results .scout-section[data-scout-color="${oppColor}"] .line-row.is-expanded .scout-line-toggle`).click();
   await page.locator("#scout-side .scout-action-analyze").click();
   await page.waitForFunction(() => document.querySelector("#view-analyze.is-active #analysis-moves .mtree-move.is-current"));
   const firstSquare = await page.locator("#analysis-board button[data-square]").first().getAttribute("data-square");

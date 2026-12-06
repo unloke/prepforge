@@ -140,3 +140,16 @@ export function formatLastSeenLabel(lastSeen) {
   const year = date.getFullYear() === now.getFullYear() ? undefined : "numeric";
   return `not since ${date.toLocaleString("en", { month: "long", year })}`;
 }
+
+// The row's Last seen cell: the same date in a few characters ("5 days ago",
+// "Sep", "Oct 2024"); the sentence above stays the cell's tooltip.
+export function formatLastSeenShort(lastSeen) {
+  if (!lastSeen?.lastDatestamp) return "";
+  const days = lastSeen.daysAgo;
+  if (days === 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days != null && days < 14) return `${days} days ago`;
+  const date = new Date(lastSeen.lastDatestamp);
+  const year = date.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  return date.toLocaleString("en", { month: "short", year });
+}

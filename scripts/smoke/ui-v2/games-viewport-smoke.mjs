@@ -202,6 +202,13 @@ async function runViewport(vp) {
     `the opponent's early departure is badged by who left, got ${JSON.stringify(badges)}`);
   check(badges.includes("Stayed in prep"), `stayed-in-prep row badge, got ${JSON.stringify(badges)}`);
 
+  // A phone shows the ledger alone; tapping a row raises its detail as a sheet.
+  const phone = vp.width < 760;
+  if (phone) {
+    check(!(await page.locator("#replay-results .focus-pane").isVisible()), "phone detail should wait for a tap");
+    await page.locator('#replay-results .lr[aria-pressed="true"] .players').click();
+    check(await page.locator(".games-panel[data-detail-open]").count() === 1, "a phone tap should raise the detail sheet");
+  }
   // Focus detail: derived board + expected/played arrows for the user-error game.
   const board = await page.locator('[data-testid="replay-focus-board"] .scout-minisquare').count();
   check(board === 64, `focus board should render 64 squares, got ${board}`);
@@ -223,8 +230,8 @@ async function runViewport(vp) {
       infoBelowBoard: info.top >= board.bottom - 1,
     };
   });
-  check(geometry && (vp.width >= 960 ? geometry.sideBySide : geometry.stacked),
-    "selected detail should sit alongside the ledger on desktop and below it on mobile");
+  check(phone || (geometry && (vp.width >= 960 ? geometry.sideBySide : geometry.stacked)),
+    "selected detail should sit alongside the ledger on desktop and below it at tablet width");
   check(geometry?.infoBelowBoard, "game info should sit below the board in the detail pane");
 
   const overlaysPieces = await page.evaluate(() => {
@@ -246,13 +253,25 @@ async function runViewport(vp) {
   await shot("triage");
 
   const firstRow = page.locator('#replay-results .lr[data-index="0"]');
+  if (phone) {
+    await page.locator("#replay-results .focus-pane [data-detail-close]").click();
+    check(await page.locator(".games-panel[data-detail-open]").count() === 0, "Done should lower the detail sheet");
+    check(!(await page.locator("#replay-results .focus-pane").isVisible()), "a lowered sheet should leave the ledger alone");
+  }
   await firstRow.locator(".players").click();
-  await page.waitForFunction(() => !document.querySelector("#replay-results .focus"));
-  check(await firstRow.getAttribute("aria-pressed") === "false", "clicking an open row should close it");
-  check(await firstRow.evaluate((el) => el === document.activeElement), "the closed row should retain focus");
-  await firstRow.press("Enter");
-  await page.waitForSelector("#replay-results .focus");
-  check(await firstRow.getAttribute("aria-pressed") === "true", "Enter should reopen the same row");
+  if (phone) {
+    // A phone tap on the open row raises it again; it never clears the selection.
+    check(await firstRow.getAttribute("aria-pressed") === "true", "a phone tap should keep the row open");
+    await page.keyboard.press("Escape");
+    check(await page.locator(".games-panel[data-detail-open]").count() === 0, "Escape should lower the detail sheet");
+  } else {
+    await page.waitForFunction(() => !document.querySelector("#replay-results .focus"));
+    check(await firstRow.getAttribute("aria-pressed") === "false", "clicking an open row should close it");
+    check(await firstRow.evaluate((el) => el === document.activeElement), "the closed row should retain focus");
+    await firstRow.press("Enter");
+    await page.waitForSelector("#replay-results .focus");
+    check(await firstRow.getAttribute("aria-pressed") === "true", "Enter should reopen the same row");
+  }
 
   // The ledger header names the count and source; only moves added to training earn a toast.
   const sourceNotices = await page.locator(".notice").filter({ hasText: / for \S+$/ }).count();
@@ -314,6 +333,7 @@ async function runViewport(vp) {
   check((await page.locator("#replay-results .focus .legend").count()) === 0, "stayed-in-prep focus should not show a standing legend");
 
   // Outcome filter chip narrows the ledger to its kind.
+  if (phone) await page.keyboard.press("Escape");
   await page.locator("#replay-summary [data-filter=\"user-error\"]").click();
   await page.waitForTimeout(400);
   const filtered = await page.locator("#replay-results .lr[data-index]").count();

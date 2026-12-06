@@ -1,4 +1,5 @@
 import { html } from "../html.js";
+import { bindDetailSheet, detailBarHtml, onPhone, openDetailSheet } from "../phone/detail-sheet.js";
 // Replay tab rendering (lazy-loaded from app.js).
 
 import { enterOnce, enterRows } from "../list-enter.js";
@@ -139,6 +140,7 @@ export function createReplayView({
   const renderers = boardRenderers && boardRenderers.parseFenBoard && boardRenderers.pieceSvg ? boardRenderers : null;
   // Index of the row the user just clicked; the next render reveals its detail.
   let pendingRevealIndex = null;
+  if (typeof document !== "undefined") bindDetailSheet(document.querySelector?.(".games-panel"), ".focus-pane");
   // The last payload painted. A row click re-renders the same payload, so the
   // entrance runs once per Check result and never on selection.
   let lastPayload = null;
@@ -418,7 +420,7 @@ export function createReplayView({
         <span class="res skeleton-text"><i class="res-mark"></i>1-0</span>
         <span class="num skeleton-text">4. d3</span>
       </div>`);
-    const focus = html`<aside class="focus-pane card" aria-hidden="true"><section class="focus is-skeleton"><div class="focus-top"><div class="focus-board"><div class="scout-miniboard skeleton-board"></div></div><div class="focus-info"><ul class="reasons"><li><span class="skeleton-text">Opening repertoire · in prep through this move</span></li><li><span class="skeleton-text">Your departure and the prepared reply</span></li></ul><div class="actions"><span class="btn skeleton-text">Analyze</span><span class="btn skeleton-text">Open game</span></div></div></div><div class="moveline">${[1, 2, 3, 4].map(() => html`<div class="move-pair"><span class="move-no skeleton-text">0.</span><span class="ply skeleton-text">Nf3</span><span class="ply skeleton-text">Nc6</span></div>`)}</div></section></aside>`;
+    const focus = html`<aside class="focus-pane card detail-pane" aria-hidden="true"><section class="focus is-skeleton"><div class="focus-top"><div class="focus-board"><div class="scout-miniboard skeleton-board"></div></div><div class="focus-info"><ul class="reasons"><li><span class="skeleton-text">Opening repertoire · in prep through this move</span></li><li><span class="skeleton-text">Your departure and the prepared reply</span></li></ul><div class="actions"><span class="btn skeleton-text">Analyze</span><span class="btn skeleton-text">Open game</span></div></div></div><div class="moveline">${[1, 2, 3, 4].map(() => html`<div class="move-pair"><span class="move-no skeleton-text">0.</span><span class="ply skeleton-text">Nf3</span><span class="ply skeleton-text">Nc6</span></div>`)}</div></section></aside>`;
     return html`<div class="triage has-focus"><section class="ledger card" aria-label="Games to review"><header class="card-head"><h2>Games to review</h2></header><div class="ledger-table" data-ui>${LEDGER_HEAD}${rows}</div></section>${focus}</div>`;
   }
 
@@ -512,7 +514,7 @@ export function createReplayView({
     const rowsHtml = mode === "hotspots"
       ? hotspots.map((spot) => renderHotspotRow(spot, selectedHotspotKey))
       : html`${LEDGER_HEAD}${rows.map(({ game, index }) => renderReplayRow(game, index, selectedIndex, { showAccount }))}`;
-    const pane = hasFocus ? html`<aside class="focus-pane card" aria-label="Preparation detail">${focusHtml}</aside>` : "";
+    const pane = hasFocus ? html`<aside class="focus-pane card detail-pane" aria-label="Preparation detail">${detailBarHtml(mode === "hotspots" ? "Hotspot" : "Game")}${focusHtml}</aside>` : "";
     container.innerHTML = html`${warning}<div class="triage${hasFocus ? " has-focus" : ""}"><section class="ledger card" aria-label="Games to review">${head}<div class="ledger-table${entered ? " list-enter" : ""}" data-ui>${rowsHtml}</div></section>${pane}</div>`;
     // A fresh Check enters row by row; a row click only swaps the detail card.
     if (entered) enterRows(container.querySelector?.(".ledger-table"));
@@ -527,12 +529,16 @@ export function createReplayView({
     container.querySelectorAll(".lr[data-index]").forEach((row) => {
       row.addEventListener("click", () => {
         const index = Number(row.dataset.index);
+        // A phone tap opens the game in the sheet; it never clears the selection.
+        const phone = onPhone();
         pendingRevealIndex = index;
-        onToggleGame(index, index === selectedIndex);
+        if (phone) openDetailSheet(container.closest?.(".games-panel"));
+        onToggleGame(index, !phone && index === selectedIndex);
       });
     });
     container.querySelectorAll("[data-hotspot-key]").forEach((row) => {
       row.addEventListener("click", () => {
+        openDetailSheet(container.closest?.(".games-panel"));
         selectedHotspotKey = row.dataset.hotspotKey;
         renderReplayResults(payload);
       });

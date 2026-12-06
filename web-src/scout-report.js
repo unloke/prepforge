@@ -1,4 +1,5 @@
 import { html } from "./html.js";
+import { detailBarHtml } from "./phone/detail-sheet.js";
 import { reveal } from "./list-enter.js";
 // Scout report rendering + delegated interaction handlers (testable without app.js).
 
@@ -17,7 +18,7 @@ import {
   scoutLineText,
 } from "./scout.js";
 import { lineLastSeen } from "./scout-stats.js";
-import { formatLastSeenLabel, lineOpeningFrequency, scoutMetricsStripHtml, scoutScoreCell, scoutWdlBar, scoutWdlHtml } from "./scout-report-metrics.js";
+import { formatLastSeenLabel, formatLastSeenShort, lineOpeningFrequency, scoutMetricsStripHtml, scoutScoreCell, scoutWdlBar, scoutWdlHtml } from "./scout-report-metrics.js";
 import { memoRankedOpeningBranches, memoScoutStats } from "./scout-section-memo.js";
 import { START_FEN, moveLineHtml, moveTextHtml, moveTokenHtml } from "./move-text.js";
 import { applyMaiaToLines, medianOpponentRating, scoutLineWdlCounts, scoutMaiaRankedNote } from "./scout-maia.js";
@@ -946,6 +947,7 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
            })}</div></div>`
       : "";
   return html`
+      ${detailBarHtml("Line")}
       <div class="scout-miniboard-wrap focus-board">${boardHtml}</div>
       ${navHtml}
       ${metaHtml}
@@ -1079,7 +1081,7 @@ function scoutLineRowHtml(
   const rowTitle = status.text ? html` title="${status.text}"` : "";
   const lastSeenText = line.lastSeen ? formatLastSeenLabel(line.lastSeen) : "";
   const lastSeenBadge = lastSeenText
-    ? html`<span class="scout-last-seen seen" title="${lastSeenText}">${lastSeenText}</span>`
+    ? html`<span class="scout-last-seen seen" title="${lastSeenText}">${formatLastSeenShort(line.lastSeen)}</span>`
     : "";
   const categoryBadge = weakness ? scoutPrepCategoryBadge(line) : "";
   const refCard =

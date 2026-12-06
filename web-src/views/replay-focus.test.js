@@ -277,7 +277,7 @@ describe("replay focus internals", () => {
     expect(html).not.toContain("<h2>opp_one");
     // The detail is the pinned pane beside the ledger, never an inline
     // accordion shifting the rows under it.
-    expect(html).toMatch(/<\/section><aside class="focus-pane card"[^>]*><section class="focus"/);
+    expect(html).toMatch(/<\/section><aside class="focus-pane card detail-pane"[^>]*><div class="sheet-bar detail-bar">.*?<\/div><section class="focus"/);
     expect(html).toContain('class="triage has-focus"');
     expect(html).not.toMatch(/<\/button><section class="focus"/);
   });
