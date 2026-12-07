@@ -14,7 +14,7 @@ import { checkSourcePicker } from "./source-picker.mjs";
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
 const PORT = Number(process.env.SCOUT_SMOKE_PORT || 8802);
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml" };
 
 // Real-shaped PGN blocks: scouttarget as White (40 games) and as Black (32), across
 // a spread of openings and results so the report has a plan, first moves and coverage.
@@ -83,7 +83,12 @@ const server = createServer(async (req, res) => {
   if (path.startsWith("/static/")) path = path.slice("/static".length);
   try {
     const file = await readFile(join(STATIC_DIR, path));
-    res.writeHead(200, { "Content-Type": MIME[extname(path)] || "application/octet-stream" });
+    res.writeHead(200, {
+      "Content-Type": MIME[extname(path)] || "application/octet-stream",
+      // Cross-origin isolation so the plan's browser Stockfish can run.
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Embedder-Policy": "require-corp",
+    });
     res.end(file);
   } catch { res.writeHead(404); res.end("nope"); }
 });
@@ -242,7 +247,10 @@ async function runViewport(vp) {
 
   // Prototype composition: profile card → colour card (plan rows) with the
   // line-detail card holding the first row's board; one open row at a time.
-  const rows = await page.locator('#scout-results .scout-section[data-scout-color="white"] .line-row').count();
+  // The plan holds placeholder rows while the opponent model builds it.
+  await page.locator("#scout-results .scout-plan-pending").first().waitFor({ state: "detached", timeout: 180_000 });
+  check(await page.locator("#scout-results .scout-plan-blocked").count() === 0, "the opponent model should build a plan here");
+  const rows = await page.locator('#scout-results .scout-section[data-scout-color="white"] .line-row[data-line-key]').count();
   check(rows >= 1, `game plan should list line rows, got ${rows}`);
   // A phone shows the plan alone; tapping a row raises its detail as a sheet.
   const phone = vp.width < 760;

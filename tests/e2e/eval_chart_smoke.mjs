@@ -191,7 +191,7 @@ measured: ${JSON.stringify(chartBox)}`);
     const readColors = () =>
       page.evaluate(() => {
         const probe = document.createElement("span");
-        probe.style.color = "color-mix(in srgb, var(--text) 72%, transparent)";
+        probe.style.color = "color-mix(in srgb, var(--text) 70%, transparent)";
         document.body.appendChild(probe);
         const token = getComputedStyle(probe).color;
         const line = getComputedStyle(document.querySelector("#eval-chart .eval-line")).stroke;

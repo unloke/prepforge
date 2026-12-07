@@ -15,7 +15,7 @@ import { checkGenerateValidation } from "./build-generate-validation.mjs";
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = process.env.BUILD_SMOKE_STATIC_DIR || join(ROOT, "src", "prepforge_chess", "web", "static");
 const PORT = Number(process.env.BUILD_DOCK_OPTIONS_SMOKE_PORT || 8814);
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml" };
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";

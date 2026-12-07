@@ -20,7 +20,7 @@ import { Chess } from "chess.js";
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
 const PORT = Number(process.env.GAMES_SMOKE_PORT || 8801);
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml" };
 
 const GAMES = [
   {
@@ -243,12 +243,23 @@ async function runViewport(vp) {
   check(overlaysPieces, "Games arrows should layer above the mini-board pieces");
 
   const focus = page.locator("#replay-results .focus");
-  await focus.locator('.ft-tick[data-ply="1"]').press("Enter");
-  check((await focus.locator(".focus-scrub-readout").textContent()) === "1. e4",
-    "timeline keyboard selection should lock the board to the chosen move");
-  check(await focus.locator(".replay-arrows").count() === 0, "earlier positions should hide departure arrows");
-  await focus.getByRole("button", { name: "Reset" }).press("Enter");
-  check(await focus.locator(".replay-arrows path").count() === 2, "Reset should restore both decision arrows");
+  if (phone) {
+    // A phone swaps the ticks, readout and Reset for a strip of the moves themselves.
+    const decisionPly = await focus.evaluate((el) => el.dataset.selectedPly);
+    await focus.locator('.ft-move[data-ply="1"]').press("Enter");
+    check(await focus.locator('.ft-move.is-current[data-ply="1"]').count() === 1,
+      "tapping a move in the strip should lock the board to it");
+    check(await focus.locator(".replay-arrows").count() === 0, "earlier positions should hide departure arrows");
+    await focus.locator(`.ft-move[data-ply="${decisionPly}"]`).press("Enter");
+    check(await focus.locator(".replay-arrows path").count() === 2, "back at the decision both arrows return");
+  } else {
+    await focus.locator('.ft-tick[data-ply="1"]').press("Enter");
+    check((await focus.locator(".focus-scrub-readout").textContent()) === "1. e4",
+      "timeline keyboard selection should lock the board to the chosen move");
+    check(await focus.locator(".replay-arrows").count() === 0, "earlier positions should hide departure arrows");
+    await focus.getByRole("button", { name: "Reset" }).press("Enter");
+    check(await focus.locator(".replay-arrows path").count() === 2, "Reset should restore both decision arrows");
+  }
   await shot("triage");
 
   const firstRow = page.locator('#replay-results .lr[data-index="0"]');
@@ -365,7 +376,7 @@ async function runViewport(vp) {
     await page.locator('[data-testid="nav-replay"]').evaluate(el => el.click());
     await page.locator(vp.width <= 760 ? ".games-refresh-btn" : "#lichess-compare-btn").click();
     await page.locator('[data-act="create-prep"]').waitFor();
-    await page.locator('.focus-timeline [data-ply="1"]').click();
+    await page.locator('.focus-timeline .ft-tick[data-ply="1"]').click();
     await page.locator('[data-act="create-prep"]').click();
     const dialog = page.getByRole("dialog", { name: "Create repertoire from game" });
     const chess = new Chess();

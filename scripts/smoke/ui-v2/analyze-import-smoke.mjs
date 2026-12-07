@@ -37,7 +37,7 @@ const api = (path) => {
   return {};
 };
 const dir = fileURLToPath(new URL("../../../src/prepforge_chess/web/static/", import.meta.url));
-const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".svg": "image/svg+xml" };
+const mime = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".svg": "image/svg+xml" };
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, "http://x").pathname;
   if (path.startsWith("/api/")) {
