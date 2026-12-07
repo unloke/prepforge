@@ -14,18 +14,22 @@ import {
   fenAfterLine,
   mergeEngineIntoTargets,
   opponentColorStats,
-  rankGamePlan,
+  PLAN_ROWS,
   scoutLineText,
 } from "./scout.js";
 import { lineLastSeen } from "./scout-stats.js";
-import { formatLastSeenLabel, formatLastSeenShort, lineOpeningFrequency, scoutMetricsStripHtml, scoutScoreCell, scoutWdlBar, scoutWdlHtml } from "./scout-report-metrics.js";
+import { formatLastSeenLabel, formatLastSeenShort, scoutMetricsStripHtml, scoutScoreCell, scoutWdlBar, scoutWdlHtml } from "./scout-report-metrics.js";
 import { memoRankedOpeningBranches, memoScoutStats } from "./scout-section-memo.js";
 import { START_FEN, moveLineHtml, moveTextHtml, moveTokenHtml } from "./move-text.js";
-import { applyMaiaToLines, medianOpponentRating, scoutLineWdlCounts, scoutMaiaRankedNote } from "./scout-maia.js";
 import { buildScoutSectionSummary, expectationText } from "./scout-summary.js";
 import { lineGap, prepGapText } from "./scout-prep-divergence.js";
 import { renderOpeningBarHtml } from "./scout-opening-bar.js";
 import { renderScoutBoardHtml, scoutBoardNavHtml, scoutPositionAtPly } from "./views/scout-board.js";
+
+/** Empirical `{w,d,l}` of a line for its result bar. */
+function scoutLineWdlCounts(line) {
+  return line?.routeWdl ?? { w: line?.w || 0, d: line?.d || 0, l: line?.l || 0 };
+}
 
 export function scoutLineKey(ucis) {
   return (ucis || []).join(">");
@@ -796,8 +800,7 @@ export function renderScoutIntelChartsStrip(
       </div>`;
 }
 
-/** Patch score/WDL cells on a rendered game-plan row after Maia results arrive. */
-export { scoutLineWdlCounts, scoutScoreCell, scoutWdlBar, scoutWdlHtml };
+export { scoutScoreCell, scoutWdlBar, scoutWdlHtml };
 
 export function renderMiniBoardHtml(fen, orientation, { parseFenBoard, pieceSvg }, lastUci = null) {
   const pieces = parseFenBoard(fen);
@@ -829,7 +832,7 @@ export function scoutAnalyzedLabel(analyzed, skipped = 0, { streaming = false } 
   return `${countOf(a, "game")} analyzed${s ? `, ${s} skipped` : ""}`;
 }
 
-export function renderScoutProfile(profile, username, activeSpeed, { colorRecHtml = "", usernames = [], streaming = false } = {}) {
+export function renderScoutProfile(profile, username, activeSpeed, { colorRecHtml = "", usernames = [], streaming = false, twinMeta = null } = {}) {
   const speeds = ["bullet", "blitz", "rapid", "classical"];
   const chips = speeds
     .filter((s) => (profile.speedCounts[s] || 0) >= 5)
@@ -843,6 +846,9 @@ export function renderScoutProfile(profile, username, activeSpeed, { colorRecHtm
   // resignations dropped from the analysis entirely.
   const analyzed = activeSpeed === "all" ? profile.total : (profile.speedCounts[activeSpeed] || 0);
   const skipped = profile.total - analyzed + (profile.skipped || 0);
+  const practiceBtn = twinMeta && !streaming
+    ? html`<button type="button" class="btn sm primary" id="scout-practice-btn" title="Play against a model of ${username}">Practice</button>`
+    : "";
   return html`
     <div class="prof-row">
       <div class="prof-id scout-profile-main">
@@ -857,6 +863,7 @@ export function renderScoutProfile(profile, username, activeSpeed, { colorRecHtm
         ${chips}
       </div>
       <span class="spacer"></span>
+      ${practiceBtn}
       <button type="button" class="btn sm" id="scout-share-btn" title="Copy scout summary">Copy report</button>
       <button type="button" class="btn sm" id="scout-deep-scan-btn" title="${streaming ? "Deep scan starts once the games have loaded" : `Stockfish scan of their opening mistakes · last ${SCOUT_ENGINE_DEFAULT_GAMES} games per color`}"${streaming ? html` disabled` : ""}>Deep scan</button>
     </div>
@@ -878,31 +885,42 @@ function scoutPrepStatus(line) {
   return { cls: "is-new", tone: "bad", text: "Not in your prep" };
 }
 
-/** Short why-this-route copy from fields the selector already computed. */
-export function scoutRouteReasonText(line, baselineArg) {
-  // The weak-spot gap was decided against this route's own baseline; quote that one.
-  const baseline = line?.weakSpotBaselinePct ?? baselineArg;
-  const parts = [];
-  if (line?.maiaScorePct != null) {
-    parts.push(`Maia estimates they score ${line.maiaScorePct}% here`);
-  } else if (baseline != null && line?.belowBaseline > 0) {
-    parts.push(`they score ${Math.max(0, baseline - line.belowBaseline)}% here, usually ${baseline}%`);
-  } else if (line?.prepCategory === "attack") {
-    parts.push("they score below their usual result");
-  } else if (line?.prepCategory === "weapon") {
-    parts.push("a frequent line they score well on");
-  }
-  const freq = lineOpeningFrequency(line, line?.oppColor);
-  const support = freq.games;
-  if (support === 1) parts.push("thin sample (1 game)");
-  else if (support > 1) {
-    parts.push(freq.sharePct != null && freq.stemLabel ? `${support} games (${freq.sharePct}%) in ${freq.stemLabel}` : `seen in ${support} games`);
-  }
-  if (line?.lastSeen) {
-    const seen = formatLastSeenLabel(line.lastSeen);
-    if (seen) parts.push(seen);
-  }
-  return parts.join(" · ");
+/** "+0.4", "−1.2", "0.0", "Mate": your position in pawns, from your side. */
+export function formatYourEval(cp) {
+  if (cp == null) return "";
+  if (Math.abs(cp) >= 10000) return cp > 0 ? "Mate" : "Mated";
+  const p = Math.round(cp / 10) / 10;
+  return `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p).toFixed(1)}`;
+}
+
+function evalTone(cp) {
+  return cp >= 30 ? " is-up" : cp <= -30 ? " is-down" : "";
+}
+
+/** Their last move on a line: { idx, san }, or null. */
+function lastTheirMove(line, oppColor) {
+  const first = oppColor === "white" ? 0 : 1;
+  const sans = line.sans || [];
+  for (let i = sans.length - 1; i >= first; i--) if ((i - first) % 2 === 0) return { idx: i, san: sans[i] };
+  return null;
+}
+
+/**
+ * A plan row's numbers side by side: where you stand once you have answered, how
+ * likely their move is and whether they have played it.
+ */
+export function scoutPlanStatsHtml(line, oppColor) {
+  const pm = line?.personalModel;
+  if (!pm) return "";
+  const their = lastTheirMove(line, oppColor);
+  const moveNo = their ? Math.floor(their.idx / 2) + 1 : 0;
+  const theirLabel = their ? (their.idx % 2 === 0 ? `${moveNo}.${their.san}` : `${moveNo}…${their.san}`) : "";
+  const seen = line.lastSeen?.games ? countOf(line.lastSeen.games, "game") : "Never";
+  return html`<dl class="scout-plan-stats">
+    ${pm.endCp != null ? html`<div title="Engine evaluation after your answer"><dt>Your position</dt><dd class="scout-plan-eval${evalTone(pm.endCp)}">${formatYourEval(pm.endCp)}</dd></div>` : ""}
+    ${their && pm.replyProb != null ? html`<div><dt>They play ${theirLabel}</dt><dd>${pm.replyProb}%</dd></div>` : ""}
+    <div><dt>Seen</dt><dd>${seen}</dd></div>
+  </dl>`;
 }
 
 export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine, renderBoard, baseline = null, renderers = null }) {
@@ -910,7 +928,7 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
   // The board sits on the preparing player's side (opposite the scouted colour).
   const viewColor = oppColor === "white" ? "black" : "white";
   const status = scoutPrepStatus(line);
-  const reason = rowKind === "prep" || rowKind === "weakness" ? scoutRouteReasonText(line, baseline ?? line.baselineScorePct) : "";
+  const stats = rowKind === "prep" || rowKind === "weakness" ? scoutPlanStatsHtml(line, oppColor) : "";
   // With renderers the board is the interactive inspector: the suggested reply
   // is already an arrow on it, and the step bar walks the line. Without them
   // the static board fallback keeps the pre-inspector rendering.
@@ -924,7 +942,6 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
   const navHtml = interactive && (line.ucis || []).length ? scoutBoardNavHtml(line) : "";
   const meta = [];
   if (status.text) meta.push(html`<span class="scout-line-status line-status ${status.tone}">${status.text}</span>`);
-  if (reason) meta.push(html`<span class="scout-line-reason note">${reason}</span>`);
   if (line.suggestedReply?.uci) {
     meta.push(html`<span class="scout-line-reply note good" title="Suggested reply · ${line.suggestedReply.source || "engine"}"><span class="scout-prep-arrow">→</span> <strong>${moveTokenHtml(fen, [line.suggestedReply.uci], 0, formatReplyLabel(line.suggestedReply))}</strong></span>`);
   } else if (line.needsPrep) {
@@ -950,6 +967,7 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
       ${detailBarHtml("Line")}
       <div class="scout-miniboard-wrap focus-board">${boardHtml}</div>
       ${navHtml}
+      ${stats}
       ${metaHtml}
       <div class="scout-line-action-row actions">
         <button type="button" class="scout-action-add-prep btn primary" data-row-kind="${rowKind}" data-row-idx="${idx}" data-color="${oppColor}">Add to prep</button>
@@ -1046,11 +1064,14 @@ function formatSharePct(share) {
 }
 
 function scoutPrepCategoryBadge(line) {
-  if (line.prepCategory === "attack") {
-    return html`<span class="scout-prep-chip scout-prep-chip-attack cat c-attack" title="They score below their usual result here">weak spot</span>`;
+  if (line.prepCategory === "novelty") {
+    return html`<span class="scout-prep-chip scout-prep-chip-novelty cat c-novelty" title="A line they have never faced">novelty</span>`;
   }
-  if (line.prepCategory === "weapon") {
-    return html`<span class="scout-prep-chip scout-prep-chip-weapon cat c-main" title="A line they play often and score well in: have an answer ready">main line</span>`;
+  if (line.prepCategory === "habit") {
+    return html`<span class="scout-prep-chip scout-prep-chip-habit cat c-habit" title="Their usual reply here suits you">habit</span>`;
+  }
+  if (line.prepCategory === "main") {
+    return html`<span class="scout-prep-chip scout-prep-chip-weapon cat c-main" title="Their most likely line">main line</span>`;
   }
   return "";
 }
@@ -1072,11 +1093,6 @@ function scoutLineRowHtml(
   const engineFlag = line.hasEngineMistake || line.refutation
     ? html`<i class="scout-err-marker eng" title="Engine-backed refutation available"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.6 20h18.8L12 4Z"/><path d="M12 10v4.2"/><path d="M12 17.4v.01"/></svg></i>`
     : "";
-  // Path guard: a kept line whose earlier position fails the leaf gate.
-  const pathFlag = line.pathStatus === "risk"
-    ? html`<i class="scout-err-marker path-risk" title="Your side is worse than −0.75 at an earlier move of this line (depth 8)">!</i>`
-    : "";
-  const pathAttr = line.pathStatus ? html` data-path-status="${line.pathStatus}"` : "";
   const lineKey = scoutLineKey(line.ucis);
   const rowTitle = status.text ? html` title="${status.text}"` : "";
   const lastSeenText = line.lastSeen ? formatLastSeenLabel(line.lastSeen) : "";
@@ -1092,27 +1108,16 @@ function scoutLineRowHtml(
     ? `Add your reply ${formatReplyLabel(line.suggestedReply)} to prep`
     : "Add this line to a repertoire";
   const addBtn = html`<button type="button" class="scout-add-icon scout-action-add-prep add" title="${addTitle}" aria-label="Add to prep" data-row-kind="${rowKind}" data-row-idx="${i}" data-color="${oppColor}">+</button>`;
-  const maiaEstimate = line.maiaScorePct != null;
-  const displayScore = maiaEstimate ? line.maiaScorePct : (line.routeScorePct ?? line.scorePct);
+  const displayScore = line.routeScorePct ?? line.scorePct;
   const wdl = scoutLineWdlCounts(line);
   if (weakness) {
-    // Game-plan rows: no ×N count or share% — on n=1 deep lines these are always
-    // trivially 1 and <1%, so they add visual noise without information. One game
-    // reads as its result ("Lost"), not as 0% over a one-segment bar; larger samples
-    // show score + n with a label-free W/D/L bar (counts in its tooltip).
-    const freq = lineOpeningFrequency(line, oppColor);
-    const displayN = freq.games;
-    const subLabel = freq.sharePct != null ? `${displayN}g · ${freq.sharePct}%` : null;
-    const cellTitle = freq.stemLabel && freq.sharePct != null
-      ? `${displayScore}% (${rawCount}g at depth) · ${displayN} games (${freq.sharePct}%) in ${freq.stemLabel}`
-      : "";
-    const oneGame = !maiaEstimate && rawCount === 1;
-    const scoreHtml = oneGame
-      ? html`<span class="scout-score-cell scout-one-game" title="Their result in the only game">${wdl.w ? "Won" : wdl.l ? "Lost" : "Drew"}</span>`
-      : scoutScoreCell(displayScore, displayN, { baseline: line.weakSpotBaselinePct ?? baseline, showGap: line.belowBaseline > 0, maiaEstimate, showN: displayN > 1, subLabel, title: cellTitle });
-    const wdlHtml = oneGame ? "" : scoutWdlBar(wdl.w, wdl.d, wdl.l, { maiaEstimate, counts: false });
+    const pm = line.personalModel || {};
+    const scoreHtml = html`<span class="scout-score-cell scout-plan-score" title="Your position after your answer">
+        <span class="scout-score-pct${evalTone(pm.endCp)}">${formatYourEval(pm.endCp)}</span>
+        <span class="scout-score-sub"><span class="scout-n" title="How often this line comes up against them">${pm.reachPct}% of games</span></span>
+      </span>`;
     return html`
-      <div class="scout-line scout-line-row line-row ${status.cls} scout-weakness-row scout-ranked-row" data-line-key="${lineKey}" data-row-kind="${rowKind}" data-row-idx="${i}" data-color="${oppColor}"${pathAttr}${rowTitle}>
+      <div class="scout-line scout-line-row line-row ${status.cls} scout-weakness-row scout-ranked-row" data-line-key="${lineKey}" data-row-kind="${rowKind}" data-row-idx="${i}" data-color="${oppColor}"${rowTitle}>
         <div class="scout-lr-main lr-main">
           <span class="scout-line-eco"></span>
           <span class="scout-line-moves scout-line-toggle" role="button" tabindex="0" aria-expanded="false">${moves}</span>
@@ -1120,8 +1125,8 @@ function scoutLineRowHtml(
         </div>
         <span class="lr-meta">${categoryBadge}${lastSeenBadge}</span>
         <span class="scout-lr-score lr-score">${scoreHtml}</span>
-        <span class="scout-lr-wdl lr-wdl">${wdlHtml}</span>
-        <span class="scout-lr-action lr-flags">${pathFlag}${engineFlag}${addBtn}</span>
+        <span class="scout-lr-wdl lr-wdl"></span>
+        <span class="scout-lr-action lr-flags">${engineFlag}${addBtn}</span>
       </div>`;
   }
   const countCell = html`<span class="scout-lr-count" title="${rawCount} of their games">&times;${rawCount}</span>`;
@@ -1132,8 +1137,8 @@ function scoutLineRowHtml(
           <span class="scout-line-eco"></span>
           <span class="scout-line-moves scout-line-toggle" role="button" tabindex="0" aria-expanded="false">${moves}</span>
         </div>
-        <span class="scout-lr-score">${scoutScoreCell(displayScore, rawCount, { baseline, maiaEstimate })}</span>
-        <span class="scout-lr-wdl">${scoutWdlBar(wdl.w, wdl.d, wdl.l, { maiaEstimate })}</span>
+        <span class="scout-lr-score">${scoutScoreCell(displayScore, rawCount, { baseline })}</span>
+        <span class="scout-lr-wdl">${scoutWdlBar(wdl.w, wdl.d, wdl.l)}</span>
         <span class="scout-lr-action">${engineFlag}${addBtn}</span>
       </div>`;
 }
@@ -1180,12 +1185,8 @@ export function buildScoutSectionReport(
     explorerReads = null,
     engineAgg = null,
     engineScan = null,
-    maiaResults = null,
-    maiaRatings = null,
-    maiaEnrichState = "idle",
-    prefilterEnrichState = "idle",
-    prefilteredLines = null,
-    pathGuard = null,
+    personalizedPlan = null,
+    planState = "idle",
     trie: prebuiltTrie = null,
   },
 ) {
@@ -1217,38 +1218,17 @@ export function buildScoutSectionReport(
     return best || { ...line, covered: 0, prepared: false, repId: null, repName: null };
   });
 
-  const sectionRating = maiaRatings?.[oppColor] ?? medianOpponentRating(games, oppColor);
-  const { branches: allOpeningLines } = memoRankedOpeningBranches(
+  const { branches: openingLines } = memoRankedOpeningBranches(
     scoutModule, games,
     oppColor,
     { speedFilter, trie, baselineScorePct: baseline, limit: SCOUT_BRANCH_HARD_CEILING },
   );
-  let gamePlanSource = allOpeningLines;
-  if (Array.isArray(prefilteredLines) && (prefilteredLines.length || prefilterEnrichState === "ready")) {
-    const byKey = new Map(
-      allOpeningLines.map((line) => [scoutLineKey(line.ucis), line]),
-    );
-    gamePlanSource = prefilteredLines
-      .map((line) => ({ ...byKey.get(scoutLineKey(line.ucis)), ...line }))
-      .filter(Boolean);
-  }
-  if (maiaResults?.size) {
-    gamePlanSource = applyMaiaToLines(gamePlanSource, {
-      maiaResults,
-      rating: sectionRating,
-      oppColor,
-      baselineScorePct: baseline,
-      fenAfterLine: scoutModule.fenAfterLine,
-      enrichPrepTarget: scoutModule.enrichPrepTarget,
-    });
-  }
-  let weaknessTargets = rankGamePlan(gamePlanSource, baseline, {
-    oppColor,
-    games,
-    speedFilter,
-    lineLastSeen,
-    pathGuard,
-  });
+  let weaknessTargets = planState === "ready" && personalizedPlan?.lines?.length
+    ? personalizedPlan.lines.map((line) => myLookups.reduce((best, { rep, lookup }) => {
+      const g = scoutModule.gradeLines(lookup, [line])[0];
+      return !best || g.covered > best.covered ? { ...g, repId: rep.id, repName: rep.name, gap: lineGap(lookup, line.ucis, oppColor === "white" ? "black" : "white") } : best;
+    }, null) || { ...line, covered: 0, prepared: false, repId: null, repName: null })
+    : [];
   if (enginePatterns instanceof Map) {
     weaknessTargets = mergeEngineIntoTargets(weaknessTargets, enginePatterns);
     graded = mergeEngineIntoTargets(graded, enginePatterns);
@@ -1272,6 +1252,11 @@ export function buildScoutSectionReport(
     const seen = lineLastSeen(games, target.ucis, { color: oppColor, speedFilter });
     target.lastSeen = seen;
     lastSeenByLine.set(key, seen);
+    const pm = target.personalModel;
+    if (pm?.reachUcis && trie.gameCount) {
+      const reached = lineLastSeen(games, pm.reachUcis, { color: oppColor, speedFilter }).games;
+      pm.reachPct = Math.round((reached / trie.gameCount) * 100);
+    }
   }
   const prepTargets = attachPrepReplies(weaknessTargets, {
     lookups,
@@ -1302,8 +1287,8 @@ export function buildScoutSectionReport(
     // The section's own W/D/L, so anything quoting a colour (share text) reads the
     // same set as the header instead of the all-speed profile stats.
     colorWdl,
-    // The selector's input, kept so the path guard can run on exactly these lines.
-    gamePlanSource,
+    // Lines they have played, ranked: the plan reads them to tell played lines from novelties.
+    openingLines,
     gradedLines: graded,
     weaknessTargets: prepTargets,
     prepTargets,
@@ -1341,9 +1326,6 @@ export function buildScoutSectionReport(
   const distMoves = scoutDisplayDistribution(trie, scoutModule.moveDistribution);
 
   const prepRows = prepTargets.map((t, i) => scoutWeaknessRowHtml(t, i, oppColor, baseline));
-  const rankedNote = scoutMaiaRankedNote(prepTargets, maiaEnrichState, {
-    prefilterState: prefilterEnrichState,
-  });
   const who = username || "Opponent";
   const yourSide = oppColor === "white" ? "Black" : "White";
   const planHead = html`<div class="scout-game-plan-head plan-head">
@@ -1373,16 +1355,12 @@ export function buildScoutSectionReport(
       barPrefixLabel = `1. ${dom.san}`;
     }
   }
-  const firstMovesHtml = prepTargets.length && barMoves.length
+  const firstMovesHtml = barMoves.length
     ? renderOpeningBarHtml(barMoves, { label: barLabel, baseline, prefixUci: barPrefixUci, prefixLabel: barPrefixLabel })
     : "";
   const metricsHtml = scoutMetricsStripHtml(games, oppColor, speedFilter, { trie, moveDistribution: scoutModule.moveDistribution, distMoves });
-  const listHead = html`<div class="col-head scout-lines-head" aria-hidden="true"><span>Line</span><span>Last seen</span><span>Their result</span><span></span><span></span></div>`;
-  const planBody = prepRows.length
-    ? html`${listHead}
-          <div class="scout-lines scout-ranked-list lines" role="list" data-ui>${prepRows}</div>
-          ${rankedNote}`
-    : html`<div class="muted hint">No reachable weak spots in these games</div>`;
+  const listHead = html`<div class="col-head scout-lines-head" aria-hidden="true"><span>Line</span><span>Last seen</span><span>Eval</span><span></span><span></span></div>`;
+  const planBody = scoutPlanBodyHtml(planState, prepRows, listHead);
   const prepPanel = html`<div class="scout-game-plan plan">
           ${planHead}
           ${firstMovesHtml}
@@ -1413,6 +1391,21 @@ export function buildScoutSectionReport(
     </div>
   `;
   return { html: markup, sectionData };
+}
+
+// The plan has one shape from start to end: eight rows. Placeholders hold the space while it
+// is built; the device that cannot run the opponent model gets a blocking state instead.
+function scoutPlanBodyHtml(planState, prepRows, listHead) {
+  if (planState === "unavailable") {
+    return html`<div class="scout-plan-blocked muted hint" role="status">This device can't run the opponent model. Open Scout on a computer with a recent Chrome or Edge.</div>`;
+  }
+  if (planState === "ready") {
+    return prepRows.length
+      ? html`${listHead}<div class="scout-lines scout-ranked-list lines" role="list" data-ui>${prepRows}</div>`
+      : html`<div class="muted hint">Not enough of their games to build a plan</div>`;
+  }
+  const placeholders = Array.from({ length: PLAN_ROWS }, () => html`<div class="scout-line line-row scout-plan-placeholder" aria-hidden="true"><span class="scout-plan-bar"></span></div>`);
+  return html`${listHead}<div class="scout-lines lines scout-plan-pending" aria-busy="true">${placeholders}</div>`;
 }
 
 export function mergeEnginePatternsIntoSections(sections, engineByColor, { speedFilter = "all" } = {}) {
@@ -1446,7 +1439,8 @@ export function buildScoutShareText({ username, profile, sections, activeSpeed }
       for (const t of prep) {
         const their = scoutLineText(t.sans);
         const reply = t.suggestedReply?.uci ? ` → your move ${t.suggestedReply.uci}` : t.needsPrep ? " → no answer in your prep" : "";
-        let row = `- After ${their}${reply}: ${Math.round(t.share * 100)}% of their games, they score ${t.scorePct}% (${countOf(t.games, "game")})`;
+        const pm = t.personalModel || {};
+        let row = `- ${their}${reply}: your position ${formatYourEval(pm.endCp) || "?"}, comes up in ${pm.reachPct}% of games${t.prepCategory === "novelty" ? " (novelty)" : t.prepCategory === "habit" ? " (their habit)" : ""}`;
         if (t.enginePattern) {
           row += `; often …${t.enginePattern.playedSan}`;
         }
@@ -1459,6 +1453,11 @@ export function buildScoutShareText({ username, profile, sections, activeSpeed }
 }
 
 export function handleScoutProfileClick(event, { getState, onSpeedChange, callbacks }) {
+  const practiceBtn = event.target.closest?.("#scout-practice-btn");
+  if (practiceBtn) {
+    callbacks?.practiceVsOpponent?.();
+    return true;
+  }
   const shareBtn = event.target.closest?.("#scout-share-btn");
   if (shareBtn) {
     callbacks?.copyScoutReport?.();

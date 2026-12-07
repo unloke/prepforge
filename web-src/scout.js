@@ -10,8 +10,7 @@
 // Pure functions + an injected-deps fetcher, unit-testable without network/DOM.
 
 import { Chess } from "chess.js";
-import { preparationValue, routeKey, selectPreparationRoutes, opponentOnlyReach } from "./scout-preparation-value.js";
-import { replayGuardedRoutes } from "./scout-path-guard.js";
+import { preparationValue, routeKey, opponentOnlyReach } from "./scout-preparation-value.js";
 import { decisionShifted } from "./scout-decisions.js";
 
 import { gamePhase } from "./coach/material.js";
@@ -50,7 +49,9 @@ export const SCOUT_MIN_ROUTE_REACH = 0.1;
 import { opponentMoveProbability } from "./scout-probability.js";
 export const SCOUT_STOCKFISH_DEPTH = 8;
 export const SCOUT_MAIA_LIMIT = 12;
-export const SCOUT_SCORING_VERSION = 10;
+export const SCOUT_SCORING_VERSION = 11;
+/** Rows in a Scout game plan, from the placeholders to the finished plan. */
+export const PLAN_ROWS = 8;
 export const SCOUT_THINK_TIME_CLAMP_MIN = 0.7;
 export const SCOUT_THINK_TIME_CLAMP_MAX = 1.3;
 export const SCOUT_THINK_TIME_Z_SCALE = 0.1;
@@ -1001,97 +1002,6 @@ export function rankedOpeningBranches(
 }
 
 
-/** The selector's input: supported, opponent-terminal, reachable lines with terminal FENs. */
-export function gamePlanCandidates(lines, baselineScorePct, { minGames = GAME_PLAN_MIN_GAMES, oppColor = null } = {}) {
-  return lines
-    .filter((g) => (g.routeSupportGames ?? g.games) >= minGames)
-    .map((g) => {
-      if (!oppColor) return enrichPrepTarget(g, baselineScorePct);
-      const normalized = normalizeToOpponentTerminal(g.ucis, g.sans, oppColor);
-      if (!normalized) return null;
-      const enriched = enrichPrepTarget(
-        {
-          ...g,
-          ucis: normalized.ucis,
-          sans: normalized.sans,
-          terminalFen: normalized.ucis.length === g.ucis.length ? g.terminalFen : null,
-          line: branchPathKey(normalized.ucis),
-          maiaWdl: g.maiaWdl,
-          prefilterScore: g.prefilterScore,
-        },
-        baselineScorePct,
-        { maiaScorePct: g.maiaScorePct ?? null },
-      );
-      return enriched;
-    })
-    .filter((line) => line && (line.routeReach == null || line.routeReach >= SCOUT_MIN_ROUTE_REACH))
-    .map((line) => ({ ...line, terminalFen: line.terminalFen ?? fenAfterLine(line.ucis) }));
-}
-
-/** Position after each ply of a line (index 0 = start). */
-export function fensAlongLine(ucis) {
-  const chess = new Chess();
-  const fens = [chess.fen()];
-  for (const uci of ucis || []) {
-    try {
-      chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-    } catch {
-      break;
-    }
-    fens.push(chess.fen());
-  }
-  return fens;
-}
-
-// One final budgeted set selection, shared by live and fallback reports. With a recorded
-// path-guard run (`pathGuard`) the guarded selection is replayed instead.
-export function rankGamePlan(
-  lines,
-  baselineScorePct,
-  {
-    minGames = GAME_PLAN_MIN_GAMES,
-    oppColor = null,
-    limit = SCOUT_GAME_PLAN_LIMIT,
-    games = null,
-    speedFilter = "all",
-    lineLastSeen = null,
-    pathGuard = null,
-  } = {},
-) {
-  const eligible = gamePlanCandidates(lines, baselineScorePct, { minGames, oppColor });
-  let selected;
-  if (pathGuard && oppColor) {
-    const replay = replayGuardedRoutes(eligible, { baseline: baselineScorePct, limit },
-      { ...pathGuard, fensFor: fensAlongLine, oppColor });
-    selected = replay.picked;
-    pathGuard.onReplay?.(replay);
-  } else {
-    selected = selectPreparationRoutes(eligible, { baseline: baselineScorePct, limit });
-  }
-  // The badge reads the selection's own evidence: Maia's leaf score against the SAME
-  // baseline the selection measured it by (recency-weighted), with the honest gap.
-  // A route the selector valued by a sliver stays neutral: a weak spot needs at least
-  // SCOUT_ATTACK_MIN_MARGIN points, as enrichPrepTarget has always required.
-  for (const route of selected) Object.assign(route, weakSpotLabel(route));
-  if (oppColor && games && lineLastSeen) {
-    for (const route of selected) if (!route.lastSeen) {
-      route.lastSeen = lineLastSeen(games, route.ucis, { color: oppColor, speedFilter });
-    }
-  }
-  return selected;
-}
-
-/** Weak-spot / main-line badge from a selected route's preparationEvidence. */
-export function weakSpotLabel(route) {
-  const { value, maiaScore, baseline } = route.preparationEvidence;
-  const basePct = Math.round(baseline * 100);
-  const gap = maiaScore == null ? null : basePct - Math.round(maiaScore * 100);
-  const attack = value > 0 && gap >= SCOUT_ATTACK_MIN_MARGIN;
-  const prepCategory = attack ? "attack" : gap != null && gap <= -SCOUT_ATTACK_MIN_MARGIN ? "weapon" : "neutral";
-  return { prepCategory, belowBaseline: attack ? gap : 0, weakSpotBaselinePct: basePct };
-}
-
-/** Production Module B selector alias — keep rankGamePlan as the implementation. */
 /** Prefer an enabled mainline child; otherwise pick deterministically by UCI. */
 function pickRepertoireReplyUci(children) {
   const enabled = [...(children || [])]
@@ -1125,6 +1035,8 @@ export function attachPrepReplies(targets, { lookups = [], refutations = [], opp
         break;
       }
     }
+    // A plan row carries the engine answer it was checked with.
+    if (!suggestedReply && target.engineAnswer?.uci) suggestedReply = { ...target.engineAnswer, source: "engine" };
     if (!suggestedReply) {
       const ref = refByKey.get(pathKey);
       if (ref?.suggestedUci) {

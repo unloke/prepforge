@@ -1,53 +1,43 @@
 {
-  "package": "stockfish",
+  "package": "fast-web-stockfish",
+  "source": "https://github.com/unloke/fast-web-stockfish/tree/0f417ac12e580f02510426b7bf66881e2b8f32e9",
+  "commit": "0f417ac12e580f02510426b7bf66881e2b8f32e9",
+  "dir": "fcf4c4ca",
+  "variants": [
+    "st-relaxed",
+    "st-simd"
+  ],
   "engines": {
     "big": {
-      "packageVersion": "19.0.0",
-      "engineVersion": "19",
-      "nets": [
-        "nn-1a298aa575a0"
-      ],
-      "id": "sf19@19.0.0+e0ef9003/nn-1a298aa575a0",
-      "dir": "d0262ec6",
-      "initialHeapPages": 2048,
-      "maxHeapPages": 6144,
-      "bytes": 99065439,
-      "files": {
-        "script": {
-          "bundled": "d0262ec6/stockfish.js",
-          "source": "stockfish-19.js",
-          "sha256": "6cc89967e509bd85be96efca1bc120fc0ec94a09aadaf8723aad24383923f48a"
-        },
-        "wasm": {
-          "bundled": "d0262ec6/stockfish.wasm",
-          "source": "stockfish-19.wasm",
-          "sha256": "e0ef90031a310479e5b0c3692a9839118ed785535c306252e68ed3300a45b02d"
-        }
-      }
+      "id": "sf19-fast@0f417ac1/nn-1a298aa575a0",
+      "dir": "fcf4c4ca",
+      "net": "nn-1a298aa575a0.nnue",
+      "prefix": "sf19-",
+      "bytes": 98511183,
+      "heapPages": 2512
     },
     "lite": {
-      "packageVersion": "19.0.0",
-      "engineVersion": "19",
-      "nets": [
-        "nn-61e7af4bb97d"
-      ],
-      "id": "sf19@19.0.0+18727c9a/nn-61e7af4bb97d",
-      "dir": "eabf1134",
-      "initialHeapPages": 2048,
-      "maxHeapPages": 4096,
-      "bytes": 1636291,
-      "files": {
-        "script": {
-          "bundled": "eabf1134/stockfish.js",
-          "source": "stockfish-19-lite.js",
-          "sha256": "0be38c4ef44e995710225dd09f6b49b031341c342a9f8be25e291ce6b22c4e01"
-        },
-        "wasm": {
-          "bundled": "eabf1134/stockfish.wasm",
-          "source": "stockfish-19-lite.wasm",
-          "sha256": "18727c9ade11a8ca04391ab5a298232bc6fffebe2002e7cfffac82e7ad453447"
-        }
-      }
+      "id": "sf19-fast@0f417ac1/nn-61e7af4bb97d",
+      "dir": "fcf4c4ca",
+      "net": "nn-61e7af4bb97d.nnue",
+      "prefix": "sf19-lite-",
+      "bytes": 1166381,
+      "heapPages": 784
     }
+  },
+  "files": {
+    "st-worker.js": "56fc30e5aec497bf7a95b854b94f53f84c9b9f646a6c5f2101ab431ed7a4ba15",
+    "nn-1a298aa575a0.nnue": "1a298aa575a085434d29027978dc36867fe9c5bcea9376654b7a8eba1e52dfc2",
+    "nn-61e7af4bb97d.nnue": "61e7af4bb97d51eeeb25d322916f86513b5cd3a827ce189c98c6e31946f99e5b",
+    "sf19-st-relaxed.mjs": "17d7fe83b04bd1ee8769cc678f79474bcc653e4d6b23992c12e9eeedc5f03f88",
+    "sf19-st-relaxed.wasm": "6b3188e5aa0933a368416732584b26740519dba21fa12d3d606a23eb3c22a6cb",
+    "sf19-st-simd.mjs": "4b8dd82b31e629711e8197cd48b5f423fcce0151e2d9565154341d4c9ed987be",
+    "sf19-st-simd.wasm": "f1170814b22e0adfbb117147d8efddb75da0f750ea6451e34fbb090fad640b7d",
+    "sf19-lite-st-relaxed.mjs": "7d65056c53be07d7a5d2b5a015911362c61438d6808227eaeabf3a8cd4c4859b",
+    "sf19-lite-st-relaxed.wasm": "23e73088f9f3af2362b0082e72c967402cc5a0f18950c0a8654b204ff86e8b69",
+    "sf19-lite-st-simd.mjs": "d33fc1fffaf5791edb4d349a5793b435f505dc8f6f2841d15a879e50c793196f",
+    "sf19-lite-st-simd.wasm": "c7a320b259eb8c7e327f9196596a6594f374a48fe767e6f18d9d8aa92424db6d",
+    "LICENSE": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+    "SOURCE.txt": "96848bd4829849b73d8e57829a139bc89746169af50c565cac0eff52a4724f33"
   }
 }

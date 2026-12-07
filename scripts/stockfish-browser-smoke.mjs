@@ -6,13 +6,11 @@ import { chromium } from "playwright";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const staticDir = join(root, "src", "prepforge_chess", "web", "static");
-const installedPackage = JSON.parse(
-  await readFile(join(root, "node_modules", "stockfish", "package.json"), "utf8"),
-);
 const port = Number(process.env.STOCKFISH_SMOKE_PORT || 8792);
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".wasm": "application/wasm",
 };
@@ -68,28 +66,32 @@ try {
     const manifest = await fetch("/static/engine/stockfish.manifest.json").then((r) => r.json());
     const runs = [];
     for (const [net, build] of Object.entries(manifest.engines)) {
-    // The glue no longer fetches its wasm: the page compiles it once and hands it over.
-    const wasmModule = await WebAssembly.compileStreaming(fetch(`/static/engine/${build.files.wasm.bundled}`));
+    // The page speaks to the engine's own worker the way the app does: init, then UCI text.
+    const nnueBuffer = await fetch(`/static/engine/${build.dir}/${build.net}`).then((r) => r.arrayBuffer());
     const lines = await new Promise((resolve, reject) => {
       const output = [];
-      const worker = new Worker(`/static/engine/${build.files.script.bundled}`);
+      const worker = new Worker(`/static/engine/${build.dir}/st-worker.js`, { type: "module" });
+      const send = (cmd) => worker.postMessage({ type: "uci", cmd });
       const timer = setTimeout(() => {
         worker.terminate();
         reject(new Error(`UCI timeout; output: ${output.join(" | ")}`));
       }, 30_000);
-      worker.onerror = (event) => {
+      const fail = (message) => {
         clearTimeout(timer);
         worker.terminate();
-        reject(new Error(event.message || "Stockfish worker error"));
+        reject(new Error(message));
       };
-      worker.onmessage = (event) => {
-        const line = typeof event.data === "string" ? event.data : event.data?.data;
-        if (typeof line !== "string") return;
+      worker.onerror = (event) => fail(event.message || "Stockfish worker error");
+      worker.onmessage = ({ data }) => {
+        if (data.type === "error") return fail(data.message);
+        if (data.type === "ready") return send("uci");
+        if (data.type !== "out") return;
+        const line = data.line;
         output.push(line);
-        if (line === "uciok") worker.postMessage("isready");
+        if (line === "uciok") send("isready");
         if (line === "readyok") {
-          worker.postMessage("position startpos");
-          worker.postMessage("go depth 1");
+          send("position startpos");
+          send("go depth 1");
         }
         if (line.startsWith("bestmove ")) {
           clearTimeout(timer);
@@ -97,10 +99,7 @@ try {
           resolve(output);
         }
       };
-      worker.postMessage({ wasmModule, wasmMemory: new WebAssembly.Memory({
-        initial: build.initialHeapPages, maximum: build.maxHeapPages, shared: true,
-      }) });
-      worker.postMessage("uci");
+      worker.postMessage({ type: "init", moduleUrl: `/static/engine/${build.dir}/${build.prefix}st-simd.mjs`, nnueBuffer });
     });
     runs.push({ net, lines });
     }
@@ -108,17 +107,7 @@ try {
   });
   assert(result.isolated, "page is not cross-origin isolated");
   for (const { net, lines } of result.runs) {
-  const build = result.manifest.engines[net];
-  assert(
-    build.packageVersion === installedPackage.version,
-    "manifest does not match the installed Stockfish package",
-  );
-  assert(
-    lines.some((line) =>
-      line.startsWith(`id name Stockfish ${build.engineVersion}`),
-    ),
-    "UCI identity does not match the bundled manifest",
-  );
+  assert(lines.some((line) => line.startsWith("id name Stockfish")), `${net}: no UCI identity`);
   assert(lines.includes("uciok"), "UCI handshake did not complete");
   assert(lines.includes("readyok"), "isready handshake did not complete");
   assert(lines.some((line) => line.startsWith("bestmove ")), "depth-one search returned no bestmove");
@@ -145,12 +134,12 @@ try {
     );
     const displayedVersion = await page.locator("#settings-stockfish-version").textContent();
     assert(
-      displayedVersion?.trim() === `Stockfish ${installedPackage.version} lite (WASM)`,
+      displayedVersion?.trim() === "Stockfish 19 lite (WASM)",
       `Settings displayed an unexpected engine version: ${displayedVersion}`,
     );
   }
   console.log(
-    `[stockfish-browser-smoke] Stockfish ${result.manifest.engines.big.packageVersion} UCI and Settings metadata passed`,
+    `[stockfish-browser-smoke] fast-web-stockfish@${result.manifest.commit.slice(0, 8)} UCI and Settings metadata passed`,
   );
 } catch (error) {
   console.error(`[stockfish-browser-smoke] FAIL: ${error.message}`);

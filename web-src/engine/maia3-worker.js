@@ -204,10 +204,10 @@ async function positionReadBatch({ fens, rating }) {
 // the forward itself and the value head are perfectly valid, which would incorrectly
 // mark a position as failed and drop it from enrichment.
 // { wdl: { win, draw, loss } } | null (malformed FEN).
-async function wdlRead({ fen, rating }) {
+async function wdlRead({ fen, historyFens, rating }) {
   if (!isValidFen(fen)) return null;
   const elo = rating || defaultRating;
-  const out = await session.run(feeds(tokensFromFen(fen), 1, [elo], [elo]));
+  const out = await session.run(feeds(resolvePositionTokens(fen, historyFens), 1, [elo], [elo]));
   return { wdl: wdlCurrent(out.logits_value.data) };
 }
 

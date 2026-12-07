@@ -33,8 +33,11 @@
   "dependencies": {
     "@fontsource-variable/geist": "5.3.0",
     "@fontsource-variable/source-serif-4": "5.3.1",
+    "@tensorflow/tfjs-backend-webgl": "^4.22.0",
+    "@tensorflow/tfjs-backend-webgpu": "^4.22.0",
+    "@tensorflow/tfjs-core": "^4.22.0",
     "chess.js": "^1.4.0",
-    "onnxruntime-web": "^1.31.1",
-    "stockfish": "19.0.0"
+    "fast-web-stockfish": "github:unloke/fast-web-stockfish#0f417ac12e580f02510426b7bf66881e2b8f32e9",
+    "onnxruntime-web": "^1.31.1"
   }
 }

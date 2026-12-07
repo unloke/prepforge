@@ -315,11 +315,12 @@ class Maia3Provider {
   // Value head only — skips buildPredictions/legalMoveIndices. Use when only the WDL is
   // needed (e.g. Scout enrichment): policy post-processing can throw for edge-case positions
   // even when the forward itself and the value head are perfectly valid.
-  async wdlRead({ fen, rating } = {}) {
+  async wdlRead({ fen, historyFens, rating } = {}) {
     await this._ensureReady();
     const r = rating ?? this._defaultRating;
-    return this._cachedRead(`wdlRead|${r}|${fen}`, () =>
-      this._request("wdlRead", { fen, rating: r }),
+    const histKey = Array.isArray(historyFens) && historyFens.length > 1 ? `|h${historyFens.length}` : "";
+    return this._cachedRead(`wdlRead|${r}|${fen}${histKey}`, () =>
+      this._request("wdlRead", { fen, historyFens, rating: r }),
     );
   }
 

@@ -7,7 +7,7 @@ import { createComputeBudget } from "./compute-budget.js";
 import { fixture, STEPS, PROBE } from "./engine-profile.fixture.js";
 
 describe("device engine profile", () => {
-  it.each(["idle", "download", "compile", "error"])("uses lite x1 while the recommended full net is %s", phase => {
+  it.each(["idle", "download", "error"])("uses lite x1 while the recommended full net is %s", phase => {
     const f = fixture({ assetState: () => ({ phase }) });
     f.setEngineProfile({ net: "big", workers: 3 });
     expect(f.engineProfile()).toMatchObject({ net: "big", workers: 3 });
@@ -15,10 +15,10 @@ describe("device engine profile", () => {
   });
 
   it("waits for a cached full net before a run, never for a download", async () => {
-    for (const [phase, waits] of [["compile", true], ["download", false]]) {
+    for (const [phase, waits] of [["ready", true], ["download", false]]) {
       let finish;
       const f = fixture({ subscribeAsset: (net, fn) => { fn({ phase: "idle" }); queueMicrotask(() => fn({ phase })); return () => {}; },
-        loadModule: vi.fn(() => new Promise(resolve => { finish = resolve; })) });
+        loadNet: vi.fn(() => new Promise(resolve => { finish = resolve; })) });
       f.setEngineProfile({ net: "big", workers: 2 });
       let done = false;
       const wait = f.readyIfCached().then(() => { done = true; });
@@ -62,51 +62,51 @@ describe("device engine profile", () => {
     const f = fixture();
     expect(f.usableEngineProfile()).toMatchObject({ net: "lite", workers: 1, source: "fallback" });
     expect(f.engineDetection().running).toBe(false);
-    expect(f.loadModule).not.toHaveBeenCalled();
+    expect(f.loadNet).not.toHaveBeenCalled();
     expect(f.createEngine).not.toHaveBeenCalled();
     f.engineStarted(); f.engineStarted();
     await vi.waitFor(() => expect(f.engineProfile().source).toBe("detected"));
-    expect(f.loadModule.mock.calls).toEqual([["lite"], ["big"]]);
+    expect(f.loadNet.mock.calls).toEqual([["lite"], ["big"]]);
     const g = fixture();
     await g.detectEngineProfile();
-    g.loadModule.mockClear(); g.engineStarted();
-    await vi.waitFor(() => expect(g.loadModule).toHaveBeenCalledWith("big"));
-    expect(g.loadModule.mock.calls).toEqual([["big"]]);
+    g.loadNet.mockClear(); g.engineStarted();
+    await vi.waitFor(() => expect(g.loadNet).toHaveBeenCalledWith("big"));
+    expect(g.loadNet.mock.calls).toEqual([["big"]]);
     expect(f.engines).toHaveLength(4);
   });
   it("never fetches a net whose heap this device cannot reserve, and does not retry it", async () => {
     // Detect measures lite first; the 94 MB full net is never downloaded or cached.
-    const Memory = class { constructor(d) { if (d.maximum === globalThis.__STOCKFISH__.big.maxHeapPages) throw new RangeError("no address space"); } };
+    const Memory = class { constructor(d) { if (d.initial === globalThis.__STOCKFISH__.big.heapPages) throw new RangeError("no address space"); } };
     const f = fixture({ Memory });
     expect(await f.detectEngineProfile()).toMatchObject({ net: "lite", workers: 1 });
-    expect(f.loadModule.mock.calls).toEqual([["lite"]]);
+    expect(f.loadNet.mock.calls).toEqual([["lite"]]);
     // A device that could not reserve the full heap is never asked about it.
     expect(f.fullEngineChoice()).toBeNull();
-    const loadModule = vi.fn();
-    const next = createEngineProfileManager({ storage: () => f.storage, loadModule, device: () => ({ hardwareConcurrency: 4, deviceMemory: 8 }) });
+    const loadNet = vi.fn();
+    const next = createEngineProfileManager({ storage: () => f.storage, loadNet, device: () => ({ hardwareConcurrency: 4, deviceMemory: 8 }) });
     next.engineStarted();
     expect(next.engineProfile()).toMatchObject({ net: "lite", workers: 1 });
-    expect(loadModule).not.toHaveBeenCalled();
+    expect(loadNet).not.toHaveBeenCalled();
   });
 
   it("saveData skips automatic preparation but explicit Full and Detect still work", async () => {
     const f = fixture({ device: () => ({ connection: { saveData: true }, hardwareConcurrency: 1 }) });
     f.engineStarted(); await Promise.resolve();
-    expect(f.loadModule).not.toHaveBeenCalled();
+    expect(f.loadNet).not.toHaveBeenCalled();
     await f.prepareFullEngine();
-    expect(f.loadModule).toHaveBeenCalledWith("big");
+    expect(f.loadNet).toHaveBeenCalledWith("big");
     expect(await f.detectEngineProfile()).toMatchObject({ net: "big", workers: 1 });
   });
 
-  it("replays asset bytes and compilation to a subscriber joining background preparation", async () => {
+  it("replays asset bytes to a subscriber joining background preparation", async () => {
     let asset;
     const f = fixture({ subscribeAsset: (net, fn) => { if (net === "big") asset = fn; return () => {}; } });
     const first = vi.fn(); f.subscribeEngineSetup(first);
     asset({ phase: "download", loaded: 25, total: 100 });
     const late = vi.fn(), unsubscribe = f.subscribeEngineSetup(late);
     expect(late).toHaveBeenLastCalledWith(expect.objectContaining({ phase: "download", loaded: 25, total: 100, fraction: 0.25 }));
-    asset({ phase: "compile", loaded: 100, total: 100 });
-    expect(late).toHaveBeenLastCalledWith(expect.objectContaining({ phase: "compile", fraction: 1, label: "Compiling engine…" }));
+    asset({ phase: "download", loaded: 100, total: 100 });
+    expect(late).toHaveBeenLastCalledWith(expect.objectContaining({ phase: "download", fraction: 1 }));
     unsubscribe(); const calls = late.mock.calls.length;
     asset({ phase: "ready", loaded: 100, total: 100 });
     expect(late).toHaveBeenCalledTimes(calls);
@@ -162,8 +162,8 @@ describe("device engine profile", () => {
     const f = fixture({ throughput: (net, n) => net === "lite" ? 0.5 : [0, 1, 1.8, 2.1][n] });
     expect(await f.detectEngineProfile()).toMatchObject({ net: "big", workers: 2, source: "detected" });
     expect(f.createEngine.mock.calls.map(([o]) => o.net)).toEqual(["lite", "big", "big", "big"]);
-    expect(f.loadModule.mock.calls).toEqual([["lite"], ["big"]]);
-    for (const [opts] of f.createEngine.mock.calls) expect(opts.wasmModule).toBe(f.modules[opts.net]);
+    expect(f.loadNet.mock.calls).toEqual([["lite"], ["big"]]);
+    for (const [opts] of f.createEngine.mock.calls) expect(opts.nnue).toBe(f.nets[opts.net]);
     const N = PROBE_NODES;
     expect(f.engineMeasurements()).toMatchObject({ nodes: 1.8 * N, searchMs: 1000, nodesPerSecond: 1.8 * N,
       scaling: { lite: [0.5 * N], big: [N, 1.8 * N, 2.1 * N] } });
@@ -175,15 +175,14 @@ describe("device engine profile", () => {
     expect(f.resetEngineProfile()).toMatchObject({ net: "big", workers: 2, source: "detected" });
   });
 
-  it.each([false, true])("asset waits have no crash marker or reservation, including cancellation (%s)", async cancel => {
+  it.each([false, true])("asset waits have no crash marker, including cancellation (%s)", async cancel => {
     let resolveModule;
     const module = new Promise(resolve => { resolveModule = resolve; });
     const controller = new AbortController();
-    const f = fixture({ loadModule: () => module });
+    const f = fixture({ loadNet: () => module });
     const pending = f.detectEngineProfile({ signal: controller.signal }).catch(error => error);
     await Promise.resolve(); await Promise.resolve();
     expect(f.data.has(CRASH_KEY)).toBe(false);
-    expect(f.reserveMemory).not.toHaveBeenCalled();
     expect(f.createEngine).not.toHaveBeenCalled();
     if (cancel) controller.abort();
     resolveModule({});
@@ -197,7 +196,7 @@ describe("device engine profile", () => {
 
   it.each(["lite", "big"])("does not replace a user profile when the %s asset fails", async failedNet => {
     const error = new EngineAssetError(new Error("download aborted"));
-    const f = fixture({ loadModule: async net => {
+    const f = fixture({ loadNet: async net => {
       if (net === failedNet) throw error;
       return {};
     } });
@@ -206,7 +205,7 @@ describe("device engine profile", () => {
     expect(f.engineProfile()).toMatchObject({ net: "big", workers: 3, source: "user" });
     // The heap is reserved before the bytes are asked for, but a failed download
     // leaves no record: the next load re-probes instead of stepping down.
-    expect(f.reserveMemory).toHaveBeenCalled();
+    expect(f.reserveMemory).toHaveBeenCalledWith(failedNet);
     expect(f.data.has(CRASH_KEY)).toBe(false);
   });
 
@@ -255,29 +254,14 @@ describe("device engine profile", () => {
     }
   });
 
-  it.each([RangeError, Error])("a throwing %s reservation never loads the next worker", async ErrorType => {
-    for (let failed = 0; failed < STEPS.length; failed++) {
-      let allocations = 0;
-      const f = fixture({ Memory: class {
-        constructor(descriptor) {
-          const step = allocations++;
-          const [net, workers] = STEPS[step];
-          expect(JSON.parse(f.data.get(CRASH_KEY))).toMatchObject({ net, workers });
-          expect(descriptor).toEqual({ initial: globalThis.__STOCKFISH__[net].initialHeapPages,
-            maximum: globalThis.__STOCKFISH__[net].maxHeapPages, shared: true });
-          expect(f.engines.filter(e => !e.closed)).toHaveLength(workers - 1);
-          if (step === failed) throw new ErrorType("no address space");
-        }
-      } });
-      const previous = STEPS[Math.max(0, failed - 1)];
-      expect(await f.detectEngineProfile()).toMatchObject({ net: previous[0], workers: previous[1],
-        measurements: { error: "no address space" } });
-      expect(f.createEngine).toHaveBeenCalledTimes(failed);
-      for (const [index, [opts]] of f.createEngine.mock.calls.entries()) {
-        expect(opts.wasmMemory).toBe(f.reserveMemory.mock.results[index].value);
-      }
-      expect(f.data.has(CRASH_KEY)).toBe(false);
-    }
+  it("reserves one engine's heap for each net before loading its bytes", async () => {
+    const f = fixture({ Memory: class { constructor(descriptor) { this.descriptor = descriptor; } } });
+    await f.detectEngineProfile();
+    expect(f.reserveMemory.mock.calls).toEqual([["lite"], ["big"]]);
+    expect(f.reserveMemory.mock.results.map(r => r.value.descriptor)).toEqual(
+      ["lite", "big"].map(net => ({ initial: globalThis.__STOCKFISH__[net].heapPages })));
+    expect(f.reserveMemory.mock.invocationCallOrder[1]).toBeLessThan(
+      f.loadNet.mock.invocationCallOrder[f.loadNet.mock.calls.findIndex(([net]) => net === "big")]);
   });
 
   it.each([{ hardwareConcurrency: 1 }, { hardwareConcurrency: 8, deviceMemory: 2 },
@@ -395,15 +379,9 @@ describe("every device gets its own measured setup", () => {
   const NO_SIGNAL = { hardwareConcurrency: 6 };
   const IPHONE = { hardwareConcurrency: 6, maxTouchPoints: 5, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15" };
   const LADDER = [["lite", 1], ["big", 1], ["big", 2], ["big", 3]];
-  // A Memory whose constructor throws at one ladder step.
-  const memoryFailingAt = (failAt) => {
-    let allocated = 0;
-    return class {
-      constructor(descriptor) {
-        if (allocated++ === failAt) throw new RangeError("no address space");
-        this.descriptor = descriptor;
-      }
-    };
+  // An engine that cannot start at one ladder step.
+  const prepareFailingAt = (failAt) => (index) => {
+    if (index === failAt) throw new RangeError("no address space");
   };
 
   it("keeps the memory signal as a ceiling where the browser reports one", () => {
@@ -425,13 +403,13 @@ describe("every device gets its own measured setup", () => {
     expect(phone.engineWorkerChoices()).toEqual({ lite: 3, big: 3 });
   });
 
-  it("records the last step that held when a bigger reservation fails", async () => {
-    // big x2 cannot be reserved on this phone: Detect keeps big x1 and stops.
+  it("records the last step that held when a bigger step cannot start", async () => {
+    // big x2 cannot start on this phone: Detect keeps big x1 and stops.
     const phone = fixture({ device: () => NO_SIGNAL, throughput: (_net, n) => n,
-      Memory: memoryFailingAt(LADDER.findIndex(([n, w]) => n === "big" && w === 2)) });
+      prepare: prepareFailingAt(LADDER.findIndex(([n, w]) => n === "big" && w === 2)) });
     expect(await phone.detectEngineProfile()).toMatchObject({ net: "big", workers: 1, source: "detected",
       measurements: { error: "no address space" } });
-    expect(phone.createEngine).toHaveBeenCalledTimes(2);
+    expect(phone.createEngine).toHaveBeenCalledTimes(3);
     expect(phone.engineWorkerChoices()).toEqual({ lite: 1, big: 1 });
     expect(phone.data.has(CRASH_KEY)).toBe(false);
     // The next load starts where this one stopped.
@@ -474,7 +452,7 @@ describe("every device gets its own measured setup", () => {
     const f = fixture({ device: () => NO_SIGNAL, throughput: (_net, n) => n });
     f.data.set(CRASH_KEY, JSON.stringify({ net: "big", workers: 2, probe: true }));
     const reloaded = createEngineProfileManager({ storage: () => f.storage, device: () => NO_SIGNAL, probeId: PROBE,
-      createEngine: f.createEngine, reserveMemory: f.reserveMemory, loadModule: f.loadModule, removeAsset: f.removeAsset,
+      createEngine: f.createEngine, reserveMemory: f.reserveMemory, loadNet: f.loadNet, removeAsset: f.removeAsset,
       assetState: () => ({ phase: "ready" }), probeBudget: async () => () => {} });
     expect(reloaded.engineProfile()).toMatchObject({ net: "big", workers: 1 });
     f.createEngine.mockClear();
@@ -537,7 +515,7 @@ describe("every device gets its own measured setup", () => {
     const fresh = fixture({ device: () => NO_SIGNAL });
     expect(fresh.setEngineProfile({ net: "big", workers: 3 })).toMatchObject({ net: "big", workers: 3 });
     const measured = fixture({ device: () => NO_SIGNAL, throughput: (_net, n) => n,
-      Memory: memoryFailingAt(LADDER.findIndex(([n, w]) => n === "big" && w === 2)) });
+      prepare: prepareFailingAt(LADDER.findIndex(([n, w]) => n === "big" && w === 2)) });
     await measured.detectEngineProfile();
     expect(measured.setEngineProfile({ net: "big", workers: 3 })).toMatchObject({ net: "big", workers: 1 });
     expect(measured.setEngineProfile({ net: "lite", workers: 3 })).toMatchObject({ net: "lite", workers: 1 });

@@ -7,6 +7,23 @@ vi.mock("../scout.js", async (importOriginal) => {
   return { ...actual, createScoutClient: () => ({ streamGames }) };
 });
 
+// The plan comes from the opponent model in a worker; here it is the top lines they played.
+vi.mock("../scout-personalize.js", () => ({
+  runScoutPersonalization: async ({ scoutState, scopeKey }) => {
+    const plan = (c) => ({
+      oppColor: c,
+      tier: "HPOS_HYB",
+      lines: (scoutState.sections?.[c]?.openingLines || []).slice(0, 8).map((l) => ({
+        ucis: l.ucis, sans: l.sans, oppColor: c, prepCategory: "main",
+        personalModel: { endCp: 30, reachPct: 40, replyProb: 60, played: true },
+      })),
+    });
+    scoutState.personalizedPlan = { white: plan("white"), black: plan("black") };
+    scoutState.personalizeScopeKey = scopeKey;
+    scoutState.twinState = "ready";
+  },
+}));
+
 import { createScoutView } from "./scout.js";
 
 // Scout's row actions (Add to prep, Add all gaps, Analyze, keyboard) report
@@ -215,7 +232,7 @@ describe("Scout row actions", () => {
     });
     await view.runScout();
     const results = elements.get("scout-results");
-    expect(results.innerHTML).toContain('data-row-kind="prep" data-row-idx="0" data-color="white"');
+    await vi.waitFor(() => expect(results.innerHTML).toContain('data-row-kind="prep" data-row-idx="0" data-color="white"'));
     const target = {
       closest: (sel) => (sel === ".scout-action-analyze"
         ? { dataset: { color: "white", rowKind: "prep", rowIdx: "0" } }
@@ -230,6 +247,7 @@ describe("Scout row actions", () => {
   it("makes a line's moves its control, beside the Add to prep button", async () => {
     makeView();
     await view_runScout();
+    await vi.waitFor(() => expect(elements.get("scout-results").innerHTML).toContain("scout-ranked-list"));
     const html = elements.get("scout-results").innerHTML;
     const rows = html.match(/<div class="scout-line [^>]*>/g) || [];
     expect(rows.length).toBeGreaterThan(0);

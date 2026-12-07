@@ -146,6 +146,7 @@ export function pickOpponentReply({
   repertoireChildren = [],
   repertoireReplies = [],
   maiaPredictions = [],
+  twinPredictions = [],
   rng = Math.random,
 } = {}) {
   const maiaOrNone = (reason) => {
@@ -153,6 +154,12 @@ export function pickOpponentReply({
     if (uci) return { uci, source: "maia", reason: reason || null };
     return { uci: null, source: "none", reason: reason || "no-move" };
   };
+
+  if (book === "twin") {
+    const uci = pickMaiaReply(twinPredictions, legalUcis, rng);
+    if (uci) return { uci, source: "twin", reason: null };
+    return maiaOrNone(null);
+  }
 
   if (book === "repertoire") {
     const detail = pickRepertoireReplyDetail(

@@ -6,6 +6,7 @@ import { isBrowserEngineAvailable } from "../engine/stockfish-provider.js";
 import { html } from "../html.js";
 import { isPopoverOpen, menuKeys, openPopover } from "../core/dialog.js";
 import { createSettingsDownloads } from "./settings-downloads.js";
+import { createSettingsOpponentModels } from "./settings-opponent.js";
 import { subscribeDownloads } from "../engine/engine-downloads.js";
 // Settings tab rendering (lazy-loaded from app.js).
 
@@ -46,6 +47,7 @@ export function createSettingsView({
     refreshAuthStatus,
   });
   const downloads = createSettingsDownloads({ showConfirmModal, setPref });
+  const opponentModels = createSettingsOpponentModels({ showConfirmModal });
   const appearanceSection = createAppearanceSection({ pref, setPref, setStatus });
   const router = createSettingsRouter({
     showArea: showSettingsArea,
@@ -194,7 +196,7 @@ export function createSettingsView({
       bar.hidden = !busy;
       // One bar for the whole setup: getting the net fills the first half, measuring the second,
       // so it never runs backwards between them. A small floor keeps a fresh start visible.
-      const share = setup.phase === "download" || setup.phase === "compile" ? setup.fraction / 2
+      const share = setup.phase === "download" ? setup.fraction / 2
         : setup.phase === "probe" ? 0.5 + setup.fraction / 2 : 0.5;
       bar.firstElementChild.style.setProperty("--progress", String(Math.max(0.03, share)));
     }
@@ -209,11 +211,12 @@ export function createSettingsView({
         return response.json();
       });
       const net = engineProfile().net;
-      const manifest = (await stockfishManifest).engines[net];
-      if (!manifest.packageVersion || !manifest.id) {
-        throw new Error("invalid manifest");
-      }
-      versionEl.textContent = `Stockfish ${manifest.packageVersion} ${net === "big" ? "full" : "lite"} (WASM)`;
+      const manifest = await stockfishManifest;
+      if (!manifest.engines?.[net]?.id || !manifest.source) throw new Error("invalid manifest");
+      versionEl.textContent = `Stockfish 19 ${net === "big" ? "full" : "lite"} (WASM)`;
+      // Stockfish is GPL-3.0: the exact source of the files this page runs.
+      const source = document.getElementById("settings-stockfish-source");
+      if (source) [source.href, source.hidden] = [manifest.source, false];
     } catch {
       versionEl.textContent = "Stockfish version unavailable";
     }
@@ -374,6 +377,7 @@ export function createSettingsView({
     document.querySelectorAll("#view-settings .settings-content > .card").forEach((card) => {
       card.hidden = card.dataset.area !== area;
     });
+    if (area === "engine") void opponentModels.render();
     renderPrefsToggles();
   }
 
@@ -437,7 +441,7 @@ export function createSettingsView({
     document.getElementById("settings-workers-seg")?.querySelectorAll(".seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => setEngineProfile({ net: engineProfile().net, workers: Number(btn.dataset.workers) }));
     });
-    unsubscribers.push(downloads.bind(), subscribeDownloads(renderMaiaAnalysis));
+    unsubscribers.push(downloads.bind(), opponentModels.bind(), subscribeDownloads(renderMaiaAnalysis));
 
     const detectBtn = document.getElementById("settings-detect");
     detectBtn?.addEventListener("click", () => {
@@ -450,6 +454,7 @@ export function createSettingsView({
 
     toggleInfoPop("engine-info", "engine-info-pop");
     toggleInfoPop("maia-info", "maia-info-pop");
+    toggleInfoPop("opponent-info", "opponent-info-pop");
     toggleInfoPop("strength-info", "strength-info-pop");
     toggleInfoPop("maia-analysis-info", "maia-analysis-info-pop");
     toggleInfoPop("connections-info", "connections-info-pop");

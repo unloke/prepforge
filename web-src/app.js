@@ -167,6 +167,7 @@ const scoutLazy = lazyModule(() => import("./views/scout-controller.js").then((m
   requireSignIn, switchView, editRepertoire, createRepertoirePrompt, buildProvisionalNode,
   hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, loadPgnIntoAnalyze,
   startLichessOAuth, lichessAccounts,
+  openTrainPlayTwin: (opts) => loadTrainSession().then((train) => train.openPlayTwin(opts)),
 })));
 const viaScout = scoutLazy.via;
 const scoutSelection = viaScout("scoutSelection");
@@ -1850,11 +1851,9 @@ hooks.analyzeSession = () => analyzeLazy.current;
 hooks.prefApplied = (name) => {
   if (name !== "maiaAnalysis") return;
   if (buildDockTab === "coverage") setBuildInspector("coverage");
-  // The analysis layers that read the gate take Maia in place: the coach re-reads
-  // the position on the board, and an open Scout report adds its Maia reads.
+  // The coach re-reads the position on the board with Maia in place.
   const coach = analyzeLazy.current?.positionCoach;
   if (coach && activeViewName() === "analyze" && coach.fen) { coach.cancel(); coach.update(coach.fen, coach.ctx); }
-  scoutLazy.current?.onMaiaGate();
 };
 
 appReadyPromise = init()

@@ -6,12 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // speed chip pressed mid-stream, and Deep scan pressed mid-stream.
 
 const streamGames = vi.fn();
-const wdlReadMock = vi.fn(async () => ({ wdl: { win: 300, draw: 300, loss: 400 } }));
 const fetchExplorerReads = vi.fn(async () => ({ available: false }));
 
-vi.mock("../engine/maia3-provider.js", () => ({
-  getSharedMaia3Provider: () => ({ wdlRead: wdlReadMock, state: "ready" }),
-}));
 vi.mock("../scout-explorer.js", async (importOriginal) => ({
   ...(await importOriginal()),
   collectExplorerProbePositions: vi.fn(() => [{ fen: "x" }]),
@@ -22,16 +18,13 @@ vi.mock("../scout.js", async (importOriginal) => ({
   ...(await importOriginal()),
   createScoutClient: () => ({ streamGames }),
 }));
-vi.mock("../scout-prefilter.js", async (importOriginal) => ({
-  ...(await importOriginal()),
-  runStockfishPrefilter: vi.fn(),
-}));
+vi.mock("../scout-personalize.js", () => ({ runScoutPersonalization: vi.fn() }));
 
 globalThis.window = globalThis.window || {};
 globalThis.window.location = { search: "" };
 
 import { createScoutView } from "./scout.js";
-import { runStockfishPrefilter } from "../scout-prefilter.js";
+import { runScoutPersonalization } from "../scout-personalize.js";
 
 function makeEl(id, props = {}) {
   return {
@@ -66,12 +59,12 @@ describe("scout enrichment waits for the stream", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     streamGames.mockReset();
-    wdlReadMock.mockClear();
     fetchExplorerReads.mockClear();
-    runStockfishPrefilter.mockReset();
-    runStockfishPrefilter.mockImplementation(async (lines) => ({
-      ranked: lines.map((line) => ({ line, prefilterScore: 10 })), pool: lines, maiaLines: lines, cancelled: false,
-    }));
+    runScoutPersonalization.mockReset();
+    runScoutPersonalization.mockImplementation(async ({ scoutState, scopeKey }) => {
+      scoutState.personalizeScopeKey = scopeKey;
+      scoutState.twinState = "ready";
+    });
     elements = new Map();
     const card = { classList: { toggle: vi.fn() } };
     globalThis.document = {
@@ -113,48 +106,46 @@ describe("scout enrichment waits for the stream", () => {
     handler({ target });
   }
 
-  it("Load older cancels the paused report's Stockfish read and runs no Maia mid-stream", async () => {
+  it("Load older cancels the paused report's plan run", async () => {
     // First batch fills (500 received): the run pauses on "Load older".
     streamGames.mockImplementationOnce(async (_u, opts = {}) => {
       for (const g of games("a", 100_000)) opts.onGame?.(g);
       return { accepted: 12, received: 500, lastDatestamp: 99_000 };
     });
-    let cancelPrefilter;
-    let finishPrefilter;
-    runStockfishPrefilter.mockImplementationOnce((lines, opts) => new Promise((resolve) => {
-      cancelPrefilter = opts.shouldCancel;
-      finishPrefilter = () => resolve({ ranked: lines.map((line) => ({ line, prefilterScore: 10 })), pool: lines, maiaLines: lines });
+    let isCurrent;
+    let finishPlan;
+    runScoutPersonalization.mockImplementationOnce((opts) => new Promise((resolve) => {
+      isCurrent = opts.isCurrent;
+      finishPlan = resolve;
     }));
     await view.runScout();
     await vi.advanceTimersByTimeAsync(500);
-    expect(cancelPrefilter).toBeTypeOf("function");
-    expect(cancelPrefilter()).toBe(false);
+    expect(isCurrent).toBeTypeOf("function");
+    expect(isCurrent()).toBe(true);
 
     const finishStream = heldStream(games("b", 90_000));
     const resumed = view.runScout();
     await vi.advanceTimersByTimeAsync(0);
-    expect(cancelPrefilter()).toBe(true);
+    expect(isCurrent()).toBe(false);
 
-    finishPrefilter();
-    await vi.advanceTimersByTimeAsync(3000);
-    expect(wdlReadMock).not.toHaveBeenCalled();
+    finishPlan();
     finishStream();
     await resumed;
   });
 
-  it("a speed chip pressed mid-stream starts no Stockfish or explorer read until the stream ends", async () => {
+  it("a speed chip pressed mid-stream starts no plan or explorer read until the stream ends", async () => {
     const finishStream = heldStream(games("a", 100_000));
     const run = view.runScout();
     await vi.advanceTimersByTimeAsync(0);
     profileClick(".scout-speed-chip", { speed: "rapid" });
     await vi.advanceTimersByTimeAsync(3000);
-    expect(runStockfishPrefilter).not.toHaveBeenCalled();
+    expect(runScoutPersonalization).not.toHaveBeenCalled();
     expect(fetchExplorerReads).not.toHaveBeenCalled();
 
     finishStream();
     await run;
     await vi.advanceTimersByTimeAsync(3000);
-    expect(runStockfishPrefilter).toHaveBeenCalled();
+    expect(runScoutPersonalization).toHaveBeenCalled();
   });
 
   it("Deep scan waits for the stream: the button is disabled and a press starts no job", async () => {
@@ -170,28 +161,21 @@ describe("scout enrichment waits for the stream", () => {
     expect(elements.get("scout-profile").innerHTML).not.toMatch(/id="scout-deep-scan-btn"[^>]*disabled/);
   });
 
-  it("a failed Stockfish read is logged, stated in the report, and can be retried", async () => {
-    // Was: the catch swallowed the error and marked the scope settled, so the
-    // plan stayed on game results with no word and no way to read again.
+  it("a plan that cannot run is logged and states the blocking reason", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    runStockfishPrefilter.mockRejectedValueOnce(new Error("engine crashed"));
+    runScoutPersonalization.mockRejectedValueOnce(new Error("no WebGL"));
     streamGames.mockImplementationOnce(async (_u, opts = {}) => {
       for (const g of games("a", 100_000)) opts.onGame?.(g);
       return { accepted: 12, received: 12, lastDatestamp: 99_000 };
     });
     await view.runScout();
     await vi.advanceTimersByTimeAsync(3000);
-    expect(warn).toHaveBeenCalledWith("[scout-prefilter] failed:", "engine crashed");
-    const results = elements.get("scout-results");
-    expect(results.innerHTML).toContain("data-scout-retry-prefilter");
-    const calls = runStockfishPrefilter.mock.calls.length;
-
-    const click = results.addEventListener.mock.calls.find(([type]) => type === "click")[1];
-    const target = { closest: (sel) => (sel === "[data-scout-retry-prefilter]" ? target : null) };
-    await click({ target });
+    expect(warn).toHaveBeenCalledWith("[scout-plan]", "no WebGL");
+    expect(elements.get("scout-results").innerHTML).toContain("scout-plan-blocked");
+    // Settled for this scope: renders do not start the run again.
+    const calls = runScoutPersonalization.mock.calls.length;
     await vi.advanceTimersByTimeAsync(3000);
-    expect(runStockfishPrefilter.mock.calls.length).toBeGreaterThan(calls);
-    expect(results.innerHTML).not.toContain("data-scout-retry-prefilter");
+    expect(runScoutPersonalization.mock.calls.length).toBe(calls);
     warn.mockRestore();
   });
 

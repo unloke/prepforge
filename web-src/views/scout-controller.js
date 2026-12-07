@@ -2,7 +2,7 @@ import { html } from "../html.js";
 import { appState, buildState, notices } from "../core/state.js";
 import { api, currentOwnerId, setStatus } from "../core/api.js";
 import { showInputModal } from "../core/modals.js";
-import { effectiveMaiaRating, effectiveStockfishDepth, maiaAnalysisEnabled } from "../core/prefs.js";
+import { effectiveMaiaRating, effectiveStockfishDepth } from "../core/prefs.js";
 import { boardAfterMove, parseFenBoard, pieceSvg } from "../board/ui.js";
 import { rememberHandoff } from "../handoff-context.js";
 import { openSourceComposer, resolveFetchUsernames, sameFetchSources, selectionChips } from "./shared/source-composer.js";
@@ -24,12 +24,12 @@ import { createScoutHistoryUi } from "./scout-history-ui.js";
 
 let requireSignIn, switchView, editRepertoire, createRepertoirePrompt, buildProvisionalNode,
   hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, loadPgnIntoAnalyze,
-  startLichessOAuth, lichessAccounts;
+  startLichessOAuth, lichessAccounts, openTrainPlayTwin;
 
 export function createScoutController(deps) {
   ({ requireSignIn, switchView, editRepertoire, createRepertoirePrompt, buildProvisionalNode,
     hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, loadPgnIntoAnalyze,
-    startLichessOAuth, lichessAccounts } = deps);
+    startLichessOAuth, lichessAccounts, openTrainPlayTwin } = deps);
 
 const SCOUT_SOURCE_KEY = "prepforge.scout_source";
 // Scout is about the opponent, so an unset Scout selection starts empty: the
@@ -191,9 +191,9 @@ async function ensureScoutView() {
       queueBuildAdd,
       connectLichess: startLichessOAuth,
       loadPgnIntoAnalyze,
+      openTrainPlayTwin,
       rememberHandoff,
       effectiveMaiaRating,
-      maiaAnalysisEnabled: () => maiaAnalysisEnabled(),
       scoutPickedUsernames: () => scoutPickedUsernames(),
       requireSignIn,
       getLichessUsername: () => appState.lichessUsername,
@@ -267,6 +267,5 @@ function preloadScoutUi() {
     ensureScoutView, preloadScoutUi,
     // The linked-account list changed: the open report re-reads its sources.
     syncSources: () => scoutView?.syncSources(),
-    onMaiaGate: () => scoutView?.onMaiaGate(),
   };
 }

@@ -5,6 +5,7 @@
 
 import { Chess } from "chess.js";
 import { html } from "../html.js";
+import { ftMovesHtml, ftStepHtml, markFtCurrent } from "./replay-board.js";
 import { buildArrowPath } from "../board-arrows.js";
 import "./shared/board-timeline.css";
 
@@ -111,9 +112,7 @@ export function bindScoutBoardScrub(sideEl, line, oppColor, renderers) {
     if (readout) readout.textContent = scoutPlyLabel(at, sans, total);
     const endBtn = sideEl.querySelector?.("[data-focus-reset], [data-board-end]") || sideEl.querySelector?.("[data-board-end]");
     if (endBtn) endBtn.hidden = at >= total;
-    sideEl.querySelectorAll?.(".ft-tick[data-ply]").forEach?.((t) => {
-      t.classList?.toggle("is-current", Number(t.dataset?.ply) === at);
-    });
+    markFtCurrent(sideEl, at);
   };
   paint(lockedPly);
   const onOver = (event) => {
@@ -129,6 +128,12 @@ export function bindScoutBoardScrub(sideEl, line, oppColor, renderers) {
   const onClick = (event) => {
     if (event.target?.closest?.("[data-focus-reset]") || event.target?.closest?.("[data-board-end]")) {
       lockedPly = total;
+      paint(lockedPly);
+      return;
+    }
+    const step = event.target?.closest?.("[data-ft-step]");
+    if (step) {
+      lockedPly = Math.max(0, Math.min(total, lockedPly + Number(step.dataset.ftStep)));
       paint(lockedPly);
       return;
     }
@@ -171,5 +176,5 @@ export function scoutBoardNavHtml(lineOrTotal) {
     ticks.push(html`<button type="button" class="${classes.join(" ")}" data-ply="${ply}" title="${label}" aria-label="${label}"><i></i></button>`);
   }
   const initial = scoutPlyLabel(total, sans, total);
-  return html`<div class="focus-timeline scout-board-nav" role="group" aria-label="Step through the line"><div class="ft-track">${ticks}</div><output class="focus-scrub-readout">${initial}</output><button type="button" class="focus-reset" data-focus-reset title="Back to line end" data-board-end hidden>Reset</button></div>`;
+  return html`<div class="focus-timeline scout-board-nav" role="group" aria-label="Step through the line">${ftStepHtml(-1)}<div class="ft-track">${ticks}</div>${ftMovesHtml(sans, total, { covered, depPly: total, tone })}${ftStepHtml(1)}<output class="focus-scrub-readout">${initial}</output><button type="button" class="focus-reset" data-focus-reset title="Back to line end" data-board-end hidden>Reset</button></div>`;
 }

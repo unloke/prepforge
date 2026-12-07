@@ -46,7 +46,7 @@ where = ["src"]
 # explicitly or the wheel silently drops it:
 #   static/assets/*       hashed JS/CSS bundles (else index.html ships without its app)
 #   static/engine/*       stockfish.manifest.json
-#   static/engine/*/*     both Stockfish builds in their content-hashed folders
+#   static/engine/*/*     the Stockfish engine (fast-web-stockfish) in its content-hashed folder
 #   static/engine/ort/*/* the vendored onnxruntime-web runtime (.asyncify.{mjs,wasm})
 #                          in its content-hashed folder
 #   static/maia3/maia3.manifest.json(.br)  ONLY the manifest (and its brotli twin). Listed by EXACT filename,

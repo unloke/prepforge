@@ -171,7 +171,51 @@ export function replayTimelineHtml(game, tone = "bad") {
     const label = ply === 0 ? "Start" : plyMoveLabel(ply, history);
     ticks.push(html`<button type="button" class="${classes.join(" ")}" data-ply="${ply}" title="${label}" aria-label="${label}"><i></i></button>`);
   }
-  return html`<div class="focus-timeline" role="group" aria-label="Opening timeline"><div class="ft-track">${ticks}</div><output class="focus-scrub-readout"></output><button type="button" class="focus-reset" data-focus-reset title="Back to the decision" hidden>Reset</button></div>`;
+  return html`<div class="focus-timeline" role="group" aria-label="Opening timeline">${ftStepHtml(-1)}<div class="ft-track">${ticks}</div>${ftMovesHtml(history, upto, { covered: matched, depPly: departurePly, tone })}${ftStepHtml(1)}<output class="focus-scrub-readout"></output><button type="button" class="focus-reset" data-focus-reset title="Back to the decision" hidden>Reset</button></div>`;
+}
+
+// ‹ / › beside a timeline: one ply per tap, the way to walk a line on a phone,
+// where the ticks are too small to hit.
+export function ftStepHtml(dir) {
+  return dir < 0
+    ? html`<button type="button" class="ft-step" data-ft-step="-1" title="Previous move" aria-label="Previous move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>`
+    : html`<button type="button" class="ft-step" data-ft-step="1" title="Next move" aria-label="Next move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`;
+}
+
+// On a phone the ticks give way to the moves themselves, a strip that scrolls
+// sideways: tap one to go there. Moves still in your prep are green and the
+// departure carries its tone, as the ticks do.
+export function ftMovesHtml(sans, upto, { covered = 0, depPly = -1, tone = "warn" } = {}) {
+  const moves = [];
+  for (let ply = 1; ply <= Math.min(upto, sans.length); ply += 1) {
+    const cls = ply === depPly ? ` dep t-${tone}` : ply <= covered ? " inprep" : "";
+    const no = ply % 2 === 1 ? html`<span class="ft-no">${(ply + 1) / 2}.</span>` : "";
+    moves.push(html`${no}<button type="button" class="ft-move${cls}" data-ply="${ply}">${sans[ply - 1]}</button>`);
+  }
+  return html`<div class="ft-moves">${moves}</div>`;
+}
+
+// Marks the ply on the board in the ticks and the move strip, and scrolls the
+// strip so the current move stays in view.
+export function markFtCurrent(root, ply) {
+  root.querySelectorAll?.(".focus-timeline [data-ply]").forEach?.((t) => {
+    t.classList?.toggle("is-current", Number(t.dataset?.ply) === ply);
+  });
+  const strip = root.querySelector?.(".ft-moves");
+  if (!strip) return;
+  const scroll = () => {
+    const cur = strip.querySelector(`.ft-move[data-ply="${ply}"]`);
+    strip.scrollLeft = cur ? cur.offsetLeft - strip.offsetLeft - (strip.clientWidth - cur.offsetWidth) / 2 : 0;
+  };
+  if (strip.clientWidth) return scroll();
+  // A closed sheet has no width yet: scroll once it opens.
+  if (typeof ResizeObserver === "undefined") return;
+  const ro = new ResizeObserver(() => {
+    if (!strip.clientWidth) return;
+    ro.disconnect();
+    scroll();
+  });
+  ro.observe(strip);
 }
 
 function readoutText(game, ply, note) {
@@ -199,9 +243,7 @@ export function bindFocusScrub(focusEl, game, renderers, { note = "" } = {}) {
     if (readout) readout.textContent = readoutText(game, at, note);
     const reset = focusEl.querySelector?.("[data-focus-reset]");
     if (reset) reset.hidden = at === decisionPly;
-    focusEl.querySelectorAll?.(".ft-tick[data-ply]").forEach?.((t) => {
-      t.classList?.toggle("is-current", Number(t.dataset?.ply) === at);
-    });
+    markFtCurrent(focusEl, at);
   };
   const select = () => {
     focusEl.dataset.selectedPly = String(lockedPly);
@@ -218,6 +260,12 @@ export function bindFocusScrub(focusEl, game, renderers, { note = "" } = {}) {
   focusEl.addEventListener?.("click", (event) => {
     if (event.target?.closest?.("[data-focus-reset]")) {
       lockedPly = decisionPly;
+      select();
+      return;
+    }
+    const step = event.target?.closest?.("[data-ft-step]");
+    if (step) {
+      lockedPly = Math.max(0, Math.min(maxPly, lockedPly + Number(step.dataset.ftStep)));
       select();
       return;
     }

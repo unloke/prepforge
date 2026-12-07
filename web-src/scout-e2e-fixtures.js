@@ -202,6 +202,18 @@ export function scoutE2eWeaknessGames() {
 
 const E2E_PATH_UCIS = ["e2e4", "c7c5"];
 
+/** The plan row the opponent model would give for the fixture's Sicilian. */
+function e2ePlanLine() {
+  return {
+    ucis: E2E_PATH_UCIS,
+    sans: ["e4", "c5"],
+    oppColor: "black",
+    prepCategory: "habit",
+    isNovelty: false,
+    personalModel: { tier: "HPOS_HYB", endCp: 35, reachPct: 70, replyProb: 70, replyUci: "c7c5", played: true },
+  };
+}
+
 function e2eEngineScan() {
   return {
     speedFilter: "all",
@@ -224,6 +236,8 @@ export function buildE2ePrepSection(scenarioId) {
   const common = {
     speedFilter: "all",
     explorerReads: { available: false, reason: "auth" },
+    planState: "ready",
+    personalizedPlan: { oppColor: "black", tier: "HPOS_HYB", lines: [e2ePlanLine()] },
   };
 
   if (scenarioId === "deepScanGap") {

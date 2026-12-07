@@ -88,7 +88,7 @@ function trimDeployAssets() {
         return; // no maia3/ in output (e.g. weights weren't present locally)
       }
       for (const name of names) {
-        if (name.endsWith(".onnx") || name.endsWith(".onnx.data")) {
+        if (name.endsWith(".onnx") || name.endsWith(".onnx.data") || (name.startsWith("opponent-policy-") && name.endsWith(".bin"))) {
           rmSync(join(dir, name), { force: true });
           console.log(`[trim-deploy-assets] dropped ${name} from build output`);
         }

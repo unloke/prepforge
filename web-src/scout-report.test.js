@@ -19,24 +19,36 @@ import {
   scoutAnalyzedLabel,
   restoreScoutExpanded,
   scoutLineDetailHtml,
-  scoutRouteReasonText,
+  scoutPlanStatsHtml,
+  formatYourEval,
   scoutLineKey,
   scoutSparkline,
   scoutSvgBar,
   scoutScoreCell,
   scoutDisplayDistribution,
   scoutWdlBar,
-  scoutLineWdlCounts,
   buildScoutIntelligenceA11ySummary,
   scoutDistRowHtml,
   openScoutLine,
 } from "./scout-report.js";
-import {
-  MAIA_ENRICH_LOADING,
-  MAIA_ENRICH_READY,
-  rememberMaiaResult,
-} from "./scout-maia.js";
 import { GAMES, LOOKUPS, PLAN_GAMES, scoutGameRecord } from "./scout-report-fixtures.js";
+
+// A finished plan over the lines they played: the opponent model runs in a worker, so
+// report tests hand the section its result.
+function readyPlan(games, oppColor) {
+  const { branches } = scoutModule.rankedOpeningBranches(games, oppColor, { limit: 8 });
+  return {
+    planState: "ready",
+    personalizedPlan: {
+      oppColor,
+      tier: "HPOS_HYB",
+      lines: branches.slice(0, 8).map((b) => ({
+        ucis: b.ucis, sans: b.sans, oppColor, prepCategory: "main",
+        personalModel: { endCp: 30, reachPct: 40, replyProb: 60, played: true },
+      })),
+    },
+  };
+}
 
 function escapeHtml(value) {
   return String(value)
@@ -425,7 +437,7 @@ describe("scout-report rendering", () => {
       },
       "white",
       LOOKUPS.black,
-      { speedFilter: "all" },
+      { speedFilter: "all", ...readyPlan(PLAN_GAMES, "white") },
     );
     expect(String(html)).toContain('<span class="scout-games-count">15 games</span>');
     expect(String(html)).not.toContain("scout-lr-rank");
@@ -563,27 +575,32 @@ describe("scout-report rendering", () => {
     expect(sectionData.prepTargets).toEqual([]);
   });
 
+  it("shows your position in signed pawns", () => {
+    expect([formatYourEval(38), formatYourEval(-120), formatYourEval(4), formatYourEval(10000), formatYourEval(null)])
+      .toEqual(["+0.4", "−1.2", "0.0", "Mate", ""]);
+  });
+
   it("explains why a game-plan row was recommended from existing selector fields", () => {
-    const reason = scoutRouteReasonText(
-      {
-        maiaScorePct: 38,
-        games: 4,
-        belowBaseline: 12,
-        lastSeen: { lastDatestamp: Date.now(), daysAgo: 0 },
-      },
-      50,
-    );
-    expect(reason).toContain("Maia estimates they score 38%");
-    expect(reason).toContain("seen in 4 games");
-    expect(reason).toContain("last played today");
+    const pm = { endCp: 42, reachPct: 30, replyProb: 72, played: true };
+    const stats = String(scoutPlanStatsHtml({
+      sans: ["e4", "c5"],
+      personalModel: pm,
+      lastSeen: { games: 4, lastDatestamp: Date.now(), daysAgo: 0 },
+    }, "black")).replace(/\s+/g, " ");
+    // Where you stand after your answer, their move's odds, and whether they played it.
+    expect(stats).toContain("<dt>Your position</dt><dd class=\"scout-plan-eval is-up\">+0.4</dd>");
+    expect(stats).toContain("<dt>They play 1…c5</dt><dd>72%</dd>");
+    expect(stats).toContain("<dt>Seen</dt><dd>4 games</dd>");
+    const bare = String(scoutPlanStatsHtml({ sans: ["e4"], personalModel: { ...pm, endCp: null, replyProb: null } }, "black"));
+    expect(bare).not.toContain("Your position");
+    expect(bare).toContain("<dd>Never</dd>");
+    expect(bare).not.toContain("They play");
 
     const html = scoutLineDetailHtml(
       {
         sans: ["e4"],
         ucis: ["e2e4"],
-        maiaScorePct: 38,
-        games: 4,
-        belowBaseline: 12,
+        personalModel: pm,
       },
       0,
       "white",
@@ -594,8 +611,7 @@ describe("scout-report rendering", () => {
         baseline: 50,
       },
     );
-    expect(String(html)).toContain("scout-line-reason");
-    expect(String(html)).toContain("Maia estimates they score 38%");
+    expect(String(html)).toContain("scout-plan-stats");
   });
 
   it("uses profile colour baseline instead of weighted trie score", () => {
@@ -633,7 +649,7 @@ describe("scout-report rendering", () => {
       },
       "white",
       LOOKUPS.black,
-      { speedFilter: "all" },
+      { speedFilter: "all", ...readyPlan(PLAN_GAMES, "white") },
     );
     expect(String(html)).toContain("Your game plan");
     expect(String(html)).toMatch(/class="scout-line-moves scout-line-toggle"[^>]*><span title="[^"]+">/);
@@ -662,7 +678,7 @@ describe("scout-report rendering", () => {
       },
       "white",
       LOOKUPS.black,
-      { speedFilter: "all" },
+      { speedFilter: "all", ...readyPlan(PLAN_GAMES, "white") },
     );
     const rowStart = String(html).indexOf("scout-ranked-row");
     expect(rowStart).toBeGreaterThan(-1);
@@ -676,39 +692,6 @@ describe("scout-report rendering", () => {
     }
   });
 
-  it("a one-game row states their result instead of a 0%/100% score over a one-segment bar", () => {
-    const { html } = buildScoutSectionReport(
-      scoutModule,
-      {
-        games: PLAN_GAMES,
-        profile: {
-          recentlyChanged: { white: false, black: false },
-          colorStats: {
-            white: { games: 15, w: 7, d: 0, l: 8, scorePct: 47 },
-            black: { games: 0, w: 0, d: 0, l: 0, scorePct: 0 },
-          },
-        },
-      },
-      "white",
-      LOOKUPS.black,
-      { speedFilter: "all" },
-    );
-    const rows = String(html).split('class="scout-line scout-line-row').slice(1);
-    expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) {
-      // Label-free bars: the counts live in the bar's tooltip, never as "0W 0D 1L" text.
-      expect(row).not.toContain("scout-wdlbar-nums");
-      const score = /<span class="scout-lr-score[^"]*">([\s\S]*?)<\/span>\s*<span class="scout-lr-wdl/.exec(row)[1];
-      if (score.includes("scout-one-game")) {
-        expect(score).toMatch(/>(Won|Lost|Drew)</);
-        expect(row).not.toContain("scout-wdlbar-w");
-      } else {
-        expect(score).toMatch(/\d+%/);
-        expect(score).toMatch(/\d+ games/);
-      }
-    }
-    expect(String(html)).toContain("<span>Their result</span>");
-  });
 });
 
 describe("scout-report interactions", () => {
@@ -755,7 +738,7 @@ describe("scout-report interactions", () => {
       },
       "white",
       LOOKUPS.black,
-      { speedFilter: "all" },
+      { speedFilter: "all", ...readyPlan(PLAN_GAMES, "white") },
     );
     const state = {
       username: "rival",
@@ -810,7 +793,7 @@ describe("scout-report interactions", () => {
       },
       "white",
       LOOKUPS.black,
-      { speedFilter: "all" },
+      { speedFilter: "all", ...readyPlan(PLAN_GAMES, "white") },
     );
     const state = {
       username: "rival",
@@ -875,114 +858,6 @@ describe("scout-report interactions", () => {
   });
 });
 
-describe("Maia estimate rendering", () => {
-  it("scoutLineWdlCounts maps Maia win/draw/loss for full renderer path", () => {
-    const counts = scoutLineWdlCounts({
-      maiaWdl: { win: 150, draw: 250, loss: 600 },
-      w: 9,
-      d: 0,
-      l: 1,
-    });
-    expect(counts).toEqual({ w: 150, d: 250, l: 600 });
-    const bar = scoutWdlBar(counts.w, counts.d, counts.l, { maiaEstimate: true });
-    expect(String(bar)).toContain('style="width:15%"');
-    expect(String(bar)).toContain('style="width:60%"');
-  });
-
-  it("re-render keeps Maia WDL after section rebuild with maiaResults cache", () => {
-    const maiaResults = new Map();
-    const lineUcis = ["e2e4", "c7c5", "g1f3"];
-    const fen = scoutModule.fenAfterLine(lineUcis);
-    rememberMaiaResult(maiaResults, fen, 1800, {
-      maiaWdl: { win: 120, draw: 180, loss: 700 },
-      maiaScorePct: 27,
-    });
-    const londonUcis = ["d2d4", "d7d5", "c2c4"];
-    rememberMaiaResult(maiaResults, scoutModule.fenAfterLine(londonUcis), 1800, {
-      maiaWdl: { win: 200, draw: 200, loss: 600 },
-      maiaScorePct: 40,
-    });
-    const base = {
-      games: PLAN_GAMES,
-      username: "rival",
-      profile: { recentlyChanged: { white: false, black: false } },
-    };
-    const opts = {
-      speedFilter: "all",
-      maiaResults,
-      maiaRatings: { white: 1800, black: 1800 },
-      maiaEnrichState: MAIA_ENRICH_READY,
-    };
-    const first = buildScoutSectionReport(scoutModule, base, "white", LOOKUPS.black, opts);
-    const second = buildScoutSectionReport(scoutModule, base, "white", LOOKUPS.black, opts);
-    const sicilianKey = scoutLineKey(lineUcis);
-    const firstRow = first.sectionData.prepTargets.find((t) => scoutLineKey(t.ucis) === sicilianKey);
-    const secondRow = second.sectionData.prepTargets.find(
-      (t) => scoutLineKey(t.ucis) === sicilianKey,
-    );
-    expect(firstRow?.maiaScorePct).toBe(27);
-    expect(secondRow?.maiaScorePct).toBe(27);
-    expect(String(first.html)).toContain("scout-maia-estimate");
-    expect(String(second.html)).toContain('style="width:70%"');
-    expect(String(second.html)).toContain("scout-maia-estimate");
-  });
-
-  it("re-ranks prep rows when Maia scores change exploitability", () => {
-    const maiaResults = new Map();
-    const d4Fen = scoutModule.fenAfterLine(["d2d4", "d7d5"]);
-    const sicilianFen = scoutModule.fenAfterLine(["e2e4", "c7c5", "g1f3"]);
-    rememberMaiaResult(maiaResults, d4Fen, 1800, {
-      maiaWdl: { win: 800, draw: 100, loss: 100 },
-      maiaScorePct: 82,
-    });
-    rememberMaiaResult(maiaResults, sicilianFen, 1800, {
-      maiaWdl: { win: 100, draw: 100, loss: 800 },
-      maiaScorePct: 15,
-    });
-    const { sectionData } = buildScoutSectionReport(
-      scoutModule,
-      {
-        games: PLAN_GAMES,
-        username: "rival",
-        profile: { recentlyChanged: { white: false, black: false } },
-      },
-      "white",
-      LOOKUPS.black,
-      {
-        speedFilter: "all",
-        maiaResults,
-        maiaRatings: { white: 1800, black: 1800 },
-        maiaEnrichState: MAIA_ENRICH_READY,
-      },
-    );
-    expect(sectionData.prepTargets[0].ucis).toEqual(["e2e4", "c7c5", "g1f3"]);
-    expect(sectionData.prepTargets[0].maiaScorePct).toBe(15);
-  });
-
-  it("does not duplicate the shared loading state inside colour cards", () => {
-    const { html } = buildScoutSectionReport(
-      scoutModule,
-      {
-        games: PLAN_GAMES,
-        username: "rival",
-        profile: { recentlyChanged: { white: false, black: false } },
-      },
-      "white",
-      LOOKUPS.black,
-      { speedFilter: "all", maiaEnrichState: MAIA_ENRICH_LOADING },
-    );
-    expect(String(html)).not.toContain("Evaluating");
-    expect(String(html)).not.toContain("score/WDL are Maia estimates");
-  });
-
-  it("scoutScoreCell and scoutWdlBar tag Maia estimates", () => {
-    expect(String(scoutScoreCell(42, 5, { maiaEstimate: true }))).toContain("scout-maia-estimate");
-    expect(String(scoutScoreCell(42, 5, { maiaEstimate: true }))).toContain("Maia strength estimate");
-    expect(String(scoutWdlBar(300, 200, 500, { maiaEstimate: true }))).toContain("scout-maia-estimate");
-    expect(String(scoutWdlBar(300, 200, 500, { maiaEstimate: true }))).toContain("Maia W/D/L estimate");
-  });
-
-});
 
 describe("scout intelligence panel", () => {
   it("renders worst-performance panel and NL summary in section HTML", () => {
@@ -995,7 +870,7 @@ describe("scout intelligence panel", () => {
       },
       "white",
       LOOKUPS.black,
-      { speedFilter: "all" },
+      { speedFilter: "all", ...readyPlan(PLAN_GAMES, "white") },
     );
     expect(String(html)).toContain("scout-intel-summary-only");
     expect(String(html)).toContain("scout-intel-charts-strip");

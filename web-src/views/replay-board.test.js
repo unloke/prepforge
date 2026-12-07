@@ -94,7 +94,11 @@ describe("replayTimelineHtml", () => {
     expect(html).toContain("focus-scrub-readout");
     expect(html).toContain('title="2… d5"');
     // Game ends at ply 6: ticks run 0..6, capped by the horizon, never past it.
-    expect(html.match(/data-ply=/g)).toHaveLength(7);
+    expect(html.match(/class="ft-tick/g)).toHaveLength(7);
+    // The phone's move strip: one button per move, prep moves green, the departure toned.
+    expect(html.match(/class="ft-move[ "]/g)).toHaveLength(6);
+    expect(html).toContain('class="ft-move dep t-bad" data-ply="4"');
+    expect(html.match(/ft-move inprep/g)).toHaveLength(3);
   });
 
   it("extends the horizon past deep departures but not past the game", () => {

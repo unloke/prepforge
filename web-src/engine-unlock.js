@@ -13,7 +13,6 @@ export const UNLOCK_PLACES = {
   "engine-analyze": { engine: "stockfish", gain: "Deeper evaluations and sharper best lines" },
   "engine-build": { engine: "stockfish", gain: "Stronger evals beside every candidate move" },
   "analyze-coach": { engine: "maia", gain: "What players at your rating would play", enable: true },
-  scout: { engine: "maia", gain: "Rank their lines by where a player at their rating goes wrong", enable: true },
   "train-practice": { engine: "maia", gain: "A practice bot that plays like a human at your rating" },
   "build-coverage": { engine: "maia", gain: "Find the replies players at your rating actually choose" },
 };

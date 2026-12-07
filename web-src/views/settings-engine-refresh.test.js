@@ -47,6 +47,7 @@ function harness() {
     "settings-browser-engine-status": el({ textContent: "checking…" }),
     "settings-stockfish-status": el(),
     "settings-stockfish-version": el({ textContent: "checking…" }),
+    "settings-stockfish-source": el({ hidden: true }),
     "settings-profile-status": el(),
     "settings-engine-line": el(),
     "settings-profile-progress": el({ firstElementChild: { style: styleMock() } }),
@@ -91,7 +92,7 @@ describe("Settings → Engine Refresh", () => {
     shared.listeners.clear();
     selfDescriptor = Object.getOwnPropertyDescriptor(globalThis, "self");
     Object.defineProperty(globalThis, "self", { value: { crossOriginIsolated: false }, configurable: true, writable: true });
-    globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ engines: { lite: { packageVersion: "17.1", id: "sf" } } }) }));
+    globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ source: "https://example.test/src", engines: { lite: { id: "sf" } } }) }));
   });
   afterEach(() => {
     globalThis.fetch = realFetch;
@@ -108,11 +109,12 @@ describe("Settings → Engine Refresh", () => {
     // …and the browser row is re-derived, not left on its boot value.
     expect(elements["settings-browser-engine-status"].textContent).toBe("unavailable");
     await vi.waitFor(() => {
-      expect(elements["settings-stockfish-version"].textContent).toMatch(/^Stockfish 17\.1 lite/);
+      expect(elements["settings-stockfish-version"].textContent).toBe("Stockfish 19 lite (WASM)");
     });
+    expect(elements["settings-stockfish-source"]).toMatchObject({ href: "https://example.test/src", hidden: false });
   });
 
-  it("replays background progress and updates bytes and compilation without refetching the manifest", async () => {
+  it("replays background progress and updates bytes and measuring without refetching the manifest", async () => {
     shared.setup = { phase: "download", fraction: 0.25, loaded: 1048576, total: 4194304, label: "Downloading full engine…" };
     const { view, elements } = harness();
     const bar = elements["settings-profile-progress"];
@@ -126,10 +128,10 @@ describe("Settings → Engine Refresh", () => {
     shared.setup = { ...shared.setup, fraction: 0.75, loaded: 3145728 };
     for (const fn of shared.listeners) fn(shared.setup);
     expect(bar.firstElementChild.style.props["--progress"]).toBe("0.375");
-    shared.setup = { ...shared.setup, phase: "compile", fraction: 1, label: "Compiling engine…" };
+    shared.setup = { ...shared.setup, phase: "probe", fraction: 0.5, label: "Measuring Full…" };
     for (const fn of shared.listeners) fn(shared.setup);
     // The setup line names the phase; the detail under it carries the bytes while they move.
-    expect(elements["settings-engine-line"].textContent).toBe("Compiling engine…");
+    expect(elements["settings-engine-line"].textContent).toBe("Measuring Full…");
     expect(elements["settings-profile-status"].textContent).toBe("");
     expect(globalThis.fetch).toHaveBeenCalledTimes(fetches);
     view.dispose();

@@ -2,7 +2,7 @@
 // net and the Maia 3 model, and the one way to fetch or drop each. Settings, the
 // inline unlock rows and the welcome dialog all read this store, so a download
 // started in one place shows its progress in every other.
-import { engineAssetState, subscribeEngineAsset, isEngineAssetCached, loadEngineModule, removeEngineAsset } from "./engine-assets.js";
+import { engineAssetState, subscribeEngineAsset, isEngineAssetCached, loadEngineNet, removeEngineAsset } from "./engine-assets.js";
 import { fullEngineFits, chooseFullEngine, detectEngineProfile } from "./engine-profile.js";
 import { loadMaia3Manifest, peekSharedMaia3Provider, getSharedMaia3Provider, disposeSharedMaia3Provider, watchSharedMaia3Provider } from "./maia3-provider.js";
 import { hasCachedWeights, clearWeightCache } from "./maia3-weight-cache.js";
@@ -13,7 +13,7 @@ export function formatMB(bytes) {
   return `${Math.max(1, Math.round((bytes || 0) / 1e6))} MB`;
 }
 
-const build = () => globalThis.__STOCKFISH__?.big || { bytes: 0, packageVersion: "" };
+const build = () => globalThis.__STOCKFISH__?.big || { bytes: 0 };
 const MAIA_FALLBACK_BYTES = 46_417_576;
 const NOT_KEPT = "Loaded for this visit only: there was no room to keep it.";
 
@@ -24,7 +24,7 @@ export function createEngineDownloads({
   assetState = engineAssetState,
   subscribeAsset = subscribeEngineAsset,
   assetCached = isEngineAssetCached,
-  loadModule = loadEngineModule,
+  loadNet = loadEngineNet,
   removeAsset = removeEngineAsset,
   fits = fullEngineFits,
   chooseFull = chooseFullEngine,
@@ -55,9 +55,8 @@ export function createEngineDownloads({
   function stockfishState() {
     const f = facts.stockfish;
     const a = assetState("big");
-    const base = { id: "stockfish", bytes: build().bytes, version: `v${String(build().packageVersion || "").split(".")[0]}` };
+    const base = { id: "stockfish", bytes: build().bytes, version: "v19" };
     if (a.phase === "download") return { ...base, phase: "downloading", fraction: a.total ? Math.min(1, a.loaded / a.total) : null };
-    if (a.phase === "compile") return f.busy ? { ...base, phase: "downloading", fraction: 1 } : { ...base, phase: "ready", note: f.note };
     if (a.phase === "ready" || f.cached) return { ...base, phase: "ready", note: f.note };
     if (f.busy) return { ...base, phase: "downloading", fraction: null };
     if (f.error || a.phase === "error") return { ...base, phase: "error", error: f.error || errorText("stockfish", a.error) };
@@ -163,7 +162,7 @@ export function createEngineDownloads({
         if (fits() === null) await detect();
         if (fits() !== false) {
           await chooseFull(true);
-          await loadModule("big");
+          await loadNet("big");
           f.cached = true;
           checkKept(id);
         }

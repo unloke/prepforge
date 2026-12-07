@@ -62,9 +62,14 @@ export function restoreScoutViewState(root, captured, { applyFilter = null } = {
   if (target && signature(target) === focus.sig) target.focus?.({ preventScroll: true });
 }
 
-// The Stockfish read failed: the plan falls back to game results alone. The
-// report says so and offers the read again, like the Maia and explorer notes.
-export function scoutPrefilterFailedNoteHtml(failed) {
-  if (!failed) return "";
-  return html`<p class="scout-ranked-note muted hint" id="scout-prefilter-failed" role="status">Stockfish couldn't rank these lines, so the plan uses game results only. <button type="button" class="btn sm ghost" data-scout-retry-prefilter>Retry</button></p>`;
+export function scoutEngineProgressLabel(p) {
+  if (p?.phase === "model") return "Reading their habits…";
+  if (p?.phase === "twin") return p.total > 0 ? `Learning their moves ${Math.round((p.done / p.total) * 100)}%` : "Learning their moves…";
+  if (p?.phase === "prep-tree") return p.total > 0 ? `Building your plan ${Math.round((p.done / p.total) * 100)}%` : "Building your plan…";
+  return "Working…";
+}
+
+export function scoutEngineProgressPct(p) {
+  if (!p || !p.total) return 6;
+  return Math.max(4, Math.min(100, Math.round((p.done / p.total) * 100)));
 }

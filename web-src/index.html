@@ -662,7 +662,6 @@
                 <div class="scout-empty empty-state big"><h3>Scout an opponent</h3><p id="scout-empty-hint"></p></div>
                 <div id="scout-profile" class="scout-profile profile card" hidden></div>
                 <div id="scout-results" class="scout-results"></div>
-                <div data-unlock-place="scout" hidden></div>
               </div>
               <aside class="scout-side card detail-pane scout-loading-side" aria-hidden="true" inert><h2 class="line-title skeleton-text">1. e4 e5 2. Nf3 Nc6</h2><div class="scout-miniboard-wrap focus-board"><div class="scout-miniboard skeleton-board"></div></div><p class="scout-line-reason note skeleton-text">Seen in games · last played today</p><div class="actions"><span class="btn skeleton-text">Analyze</span><span class="btn skeleton-text">Add to prep</span></div></aside>
               <aside id="scout-side" class="scout-side card detail-pane" aria-label="Line detail" hidden></aside>
@@ -987,7 +986,7 @@
                   </div>
                 </div>
                 <div class="set-row" id="settings-engine-reset-row" hidden><span>Detected setup</span><button type="button" class="btn sm" id="settings-engine-reset" data-testid="settings-engine-reset">Use it</button></div>
-                <div class="set-row"><span>Version</span><span class="set-row-value"><b id="settings-stockfish-version">checking…</b><button type="button" class="btn sm" id="settings-refresh">Refresh</button></span></div>
+                <div class="set-row"><span>Version</span><span class="set-row-value"><b id="settings-stockfish-version">checking…</b><a class="btn sm" id="settings-stockfish-source" target="_blank" rel="noopener" title="Stockfish is GPL-3.0" hidden>Source</a><button type="button" class="btn sm" id="settings-refresh">Refresh</button></span></div>
                 <div class="set-row"><span>Browser engine</span><span class="status-pill" id="settings-browser-engine-status">checking…</span></div>
               </details>
             </section>
@@ -1001,6 +1000,16 @@
               </div>
               <div class="dl-row" id="settings-dl-maia" data-testid="settings-dl-maia"></div>
               <p class="faint small" id="settings-maia-usage" data-testid="settings-maia-usage"></p>
+            </section>
+            <section class="card set" id="set-opponent" data-area="engine" hidden>
+              <h2>
+                Opponent models
+                <button type="button" class="pf-info" id="opponent-info" aria-label="About opponent models" title="About opponent models" aria-expanded="false"><svg class="info-glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button>
+              </h2>
+              <div class="pf-info-pop" id="opponent-info-pop" hidden>
+                Kept only in this browser. Scout downloads the base model and builds one model per opponent; deleting one rebuilds it the next time you scout them.
+              </div>
+              <div id="settings-opponent-models" data-testid="settings-opponent-models"></div>
             </section>
             <section class="card set" id="set-strength" data-area="engine" hidden>
               <h2>

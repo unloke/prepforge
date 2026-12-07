@@ -523,18 +523,18 @@
 }
 @media (min-width: 1200px) {
   #set-engine .engine-summary-value,
-  :is(#set-engine, #set-maia) .dl-state,
+  :is(#set-engine, #set-maia, #set-opponent) .dl-state,
   #set-strength .slider {
     width: 100%;
     max-width: 340px;
   }
   #set-engine .engine-summary-value,
-  :is(#set-engine, #set-maia) .dl-state {
+  :is(#set-engine, #set-maia, #set-opponent) .dl-state {
     justify-content: space-between;
   }
   #set-engine .engine-summary-text { flex: 1 1 auto; min-width: 0; }
   #set-engine #settings-detect,
-  :is(#set-engine, #set-maia) .dl-state .btn {
+  :is(#set-engine, #set-maia, #set-opponent) .dl-state .btn {
     margin-left: auto;
     min-width: 88px;
     justify-content: center;

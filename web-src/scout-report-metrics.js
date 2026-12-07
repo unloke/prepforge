@@ -1,27 +1,6 @@
 import { html } from "./html.js";
 import { scoutLineText } from "./scout.js";
 
-// Opening-system game count for a line: avoids both extremes of the raw anchor
-// (collapsing every row to 3 games at the leaf threshold, or collapsing every
-// 1.e4 row to move 1 = 56 games). Uses the player's actual system ply (ply 3
-// for White, ply 4 for Black) falling back to ply 2, capped at ply 2.
-export function lineOpeningFrequency(line, oppColor) {
-  const path = line?.pathGames;
-  const fallback = line?.routeSupportGames ?? line?.gameCount ?? line?.games ?? Math.round(line?.count ?? 0);
-  if (!Array.isArray(path) || path.length < 2) {
-    return { games: fallback, sharePct: null, stemLabel: "" };
-  }
-  const ply2 = path[1] || 0;
-  const sysIdx = oppColor === "white" ? 2 : 3;
-  const sys = path[sysIdx] >= 2 ? path[sysIdx] : ply2;
-  const games = Math.max(1, Math.min(ply2 || fallback, sys || fallback));
-  const total = line?.evidenceGames || 0;
-  const sharePct = total >= 10 ? Math.max(1, Math.round((games / total) * 100)) : null;
-  const stemPlies = path[sysIdx] >= 2 ? sysIdx + 1 : 2;
-  const stemLabel = line?.sans?.length ? scoutLineText(line.sans.slice(0, stemPlies)) : "";
-  return { games, sharePct, stemLabel };
-}
-
 function topReplyFromTrie(trie, firstUci, moveDistribution) {
   if (!trie?.children?.size) return null;
   for (const [key, node] of trie.children) {
@@ -77,18 +56,16 @@ export function scoutMetricsStripHtml(games, oppColor, speedFilter, { trie, move
 
 // Stacked score cell: the opponent's score% on top, the sample size below, plus
 // (for game-plan rows) their usual score to compare against. Fixed width, no wrap.
-export function scoutScoreCell(scorePct, games, { baseline, showGap = false, maiaEstimate = false, showN = true, subLabel = null, title = "" } = {}) {
+export function scoutScoreCell(scorePct, games, { baseline, showGap = false, showN = true, subLabel = null, title = "" } = {}) {
   const gap =
     showGap && baseline != null && baseline > scorePct
       ? html`<span class="scout-gap" title="They usually score ${baseline}%">usually ${baseline}%</span>`
       : "";
-  const titleText = title || (maiaEstimate ? "Maia strength estimate" : "");
-  const estTitle = titleText ? html` title="${titleText}"` : "";
-  const estCls = maiaEstimate ? " scout-maia-estimate" : "";
+  const estTitle = title ? html` title="${title}"` : "";
   const n = subLabel || (games === 1 ? "1 game" : `${games} games`);
   const nHtml = showN ? html`<span class="scout-n">${n}</span>` : "";
   const sub = showN || gap ? html`<span class="scout-score-sub">${nHtml}${gap}</span>` : "";
-  return html`<span class="scout-score-cell${estCls}"${estTitle}>
+  return html`<span class="scout-score-cell"${estTitle}>
       <span class="scout-score-pct">${scorePct}%</span>
       ${sub}
     </span>`;
@@ -106,19 +83,16 @@ export function scoutWdlHtml(w, d, l, { compact = false } = {}) {
 
 // Win/draw/loss as one compact proportional bar — fixed width, never wraps, so it
 // stays aligned inside a row. The pill version above is for the header where there's room.
-export function scoutWdlBar(w, d, l, { maiaEstimate = false, counts = true } = {}) {
+export function scoutWdlBar(w, d, l, { counts = true } = {}) {
   const total = w + d + l || 1;
   const pct = (n) => `${(n / total) * 100}%`;
-  const title = maiaEstimate
-    ? "Maia W/D/L estimate (not from their games)"
-    : `W${w} D${d} L${l}`;
-  const cls = maiaEstimate ? " scout-maia-estimate" : "";
+  const title = `W${w} D${d} L${l}`;
   // Counts under the bar: a one-game line is a single solid segment, which read
   // as "a white bar" with no meaning until the numbers sat next to it.
-  const nums = maiaEstimate || !counts
+  const nums = !counts
     ? ""
     : html`<span class="scout-wdlbar-nums" aria-hidden="true"><span class="n-w">${w}W</span><span class="n-d">${d}D</span><span class="n-l">${l}L</span></span>`;
-  return html`<span class="scout-wdlbar-wrap"><span class="scout-wdlbar${cls}" title="${title}" aria-label="${title}">
+  return html`<span class="scout-wdlbar-wrap"><span class="scout-wdlbar" title="${title}" aria-label="${title}">
     <span class="scout-wdlbar-w" style="width:${pct(w)}"></span>
     <span class="scout-wdlbar-d" style="width:${pct(d)}"></span>
     <span class="scout-wdlbar-l" style="width:${pct(l)}"></span>

@@ -1,10 +1,13 @@
 import { stockfishBudget } from "./compute-budget.js";
-import { loadEngineModule, EngineAssetError } from "./engine-assets.js";
+import { loadEngineNet, EngineAssetError } from "./engine-assets.js";
 
-import { usableEngineProfile, subscribeUsableEngineProfile, engineStarted, guardEngineStartup, reserveEngineMemory, reportEngineFailure,
+import { usableEngineProfile, subscribeUsableEngineProfile, engineStarted, guardEngineStartup, reportEngineFailure,
   setProbeEngine } from "./engine-profile.js";
 
-// Both threaded builds are same-origin; pthread workers resolve WASM beside the script.
+// Stockfish is fast-web-stockfish (GPL-3.0), a separate program served from
+// /static/engine/<dir>/ (scripts/sync-stockfish.mjs). This module never imports its
+// code: it starts the program's own worker by URL and exchanges UCI text with it.
+// Its single-threaded builds run one engine per worker, so Threads is always 1.
 export const STOCKFISH = globalThis.__STOCKFISH__;
 const THREADS = 1;
 const HASH_MB = 16;
@@ -12,7 +15,20 @@ export function engineIdentity(net = usableEngineProfile().net) {
   return `${STOCKFISH[net].id} t${THREADS} h${HASH_MB}`;
 }
 export function engineScriptUrl(net = usableEngineProfile().net) {
-  return `/static/engine/${STOCKFISH[net].dir}/stockfish.js`;
+  return `/static/engine/${STOCKFISH[net].dir}/st-worker.js`;
+}
+// A minimal module using i32x4.relaxed_dot_i8x16_i7x16_add_s: the relaxed-SIMD build
+// where it validates, the SIMD128 build otherwise.
+const RELAXED_SIMD = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 8, 1, 96, 3, 123, 123, 123, 1, 123,
+  3, 2, 1, 0, 10, 13, 1, 11, 0, 32, 0, 32, 1, 32, 2, 253, 147, 2, 11]);
+let variant = null;
+function engineVariant() {
+  variant ??= globalThis.WebAssembly?.validate?.(RELAXED_SIMD) ? "st-relaxed" : "st-simd";
+  return variant;
+}
+export function engineModuleUrl(net = usableEngineProfile().net) {
+  const { dir, prefix } = STOCKFISH[net];
+  return `/static/engine/${dir}/${prefix}${engineVariant()}.mjs`;
 }
 export let ENGINE_ID = engineIdentity();
 subscribeUsableEngineProfile(() => { ENGINE_ID = engineIdentity(); });
@@ -34,19 +50,13 @@ export const ANALYSIS_MAX_NODES = 1500000;
 // (Phase 3c) needs `branchLimit + manualPreparedCount` candidates so it can skip preserved
 // manual moves and still find a new branch — so the cap is configurable per provider.
 const DEFAULT_MAX_MULTIPV = 5;
-const READY_TIMEOUT_MS = 60000; // Instantiation/handshake only; assets are already compiled.
-// Safety net for the stop-drain (see startSearch): how long to wait for a stopped search's
-// concluding `bestmove` before proceeding anyway. Stockfish answers `stop` with a `bestmove`
-// almost immediately, so this only fires for a wedged engine — without it a missing bestmove
-// would hang the whole analysis pool (the caller awaits the drain, never reaching the
-// per-position timeout in game-analyzer).
-const DRAIN_TIMEOUT_MS = 15000;
+const READY_TIMEOUT_MS = 60000; // Instantiation/handshake only; the net is already loaded.
 
 function uid() {
   return "sfw-" + Math.random().toString(36).slice(2, 10);
 }
 
-const defaultCreateWorker = url => new Worker(url);
+const defaultCreateWorker = url => new Worker(url, { type: "module" });
 // Detect's probe runs outside the profile and the compute budget it is measuring.
 setProbeEngine(opts => createStockfishWasmProvider({ ...opts, computeBudget: null, profileManaged: false }));
 
@@ -60,10 +70,9 @@ export function createStockfishWasmProvider({
   net = null,
   batch = false,
   profileManaged = true,
-  wasmMemory = null,
-  wasmModule = null,
-  loadModule = loadEngineModule,
-  reserveMemory = reserveEngineMemory,
+  // The net's bytes, when the caller already holds them (Detect's probe).
+  nnue = null,
+  loadNet = loadEngineNet,
   // Injectable for tests; the live flow always constructs the real Web Worker. A factory
   // (not a worker instance) so the provider still owns the worker lifecycle and can rebuild
   // it after a fatal error exactly as before.
@@ -90,25 +99,14 @@ export function createStockfishWasmProvider({
   let readyReject = null;
   let readyTimer = null;
   let newGameSent = false;
-  // Stop-drain state. When we switch FENs while a search is still in flight we must STOP the
-  // old search and wait for its concluding `bestmove` before starting the new one, so the old
-  // search's trailing `info`/`bestmove` can't pollute the new FEN's state (the bug: switching
-  // FENs reset state synchronously, then late UCI lines from the search we were abandoning were
-  // parsed as the NEW position's, and the old `bestmove` flipped the new search to done).
-  let draining = false;
-  let drainResolve = null;
-  let drainTimer = null;
-  // Serialize open/update so only ONE search-switch is ever in flight. The drain state above is
-  // a single set of globals; two overlapping update() calls (e.g. the Engine widget's
-  // onBoardChanged + a multipv change) would otherwise have the second drain overwrite the
-  // first's resolver, orphaning the first caller's promise forever. Chaining every op behind the
-  // previous one closes that race (and also prevents two startSearch posting `go` concurrently).
+  // Serialize open/update so only ONE search-switch is ever in flight: two overlapping update()
+  // calls (e.g. the Engine widget's onBoardChanged + a multipv change) would otherwise both
+  // replace the worker or both post `go`.
   let opChain = Promise.resolve();
   // Bumped by close(). Each open()/update() captures this at CALL time (before queueing behind
   // opChain) and re-checks it after every await: an op whose captured generation no longer matches
-  // was created before a close() and must NOT proceed. This is what stops both (a) the op resuming
-  // from a drain that close() released and (b) an op already QUEUED behind that drain from
-  // recreating a worker and launching a search on a torn-down provider (resurrecting a hidden
+  // was created before a close() and must NOT proceed. This is what stops an op already QUEUED
+  // behind a worker start from recreating a worker and launching a search on a torn-down provider (resurrecting a hidden
   // worker / making the widget re-poll a closed panel). A fresh open()/update() issued AFTER close
   // captures the new generation and revives cleanly — the widget reuses the same provider instance
   // on reopen (app.js _ensureEngine keeps `this.engine` after close). Note we must NOT reset this
@@ -145,8 +143,7 @@ export function createStockfishWasmProvider({
     state.error = message;
     state.running = false;
     // A worker error / startup timeout is a HARD failure of this worker. Bump the generation so an
-    // op awaiting (or queued behind) the drain we release below bails on its post-await generation
-    // check instead of silently recreating a worker and masking the error — that op then resolves
+    // op awaiting (or queued behind) this worker bails on its post-await generation check instead of silently recreating a worker and masking the error — that op then resolves
     // with the error snapshot, which the caller (waitForEval / the widget) surfaces. Also reset
     // newGameSent so a later rebuild re-sends `ucinewgame` to the fresh worker.
     generation += 1;
@@ -155,9 +152,6 @@ export function createStockfishWasmProvider({
       clearTimeout(readyTimer);
       readyTimer = null;
     }
-    // Release any in-flight drain so the awaiting startSearch() unblocks; the caller's
-    // waitForEval then sees snapshot.error and throws rather than hanging on a dead worker.
-    finishDrain();
     if (worker) {
       try {
         worker.terminate();
@@ -192,27 +186,11 @@ export function createStockfishWasmProvider({
     error: null,
   };
 
-  // End the current drain: the stopped search has concluded (its `bestmove` arrived) or the
-  // drain timed out / the worker died. Idempotent — safe to call when not draining.
-  function finishDrain() {
-    if (drainTimer) {
-      clearTimeout(drainTimer);
-      drainTimer = null;
-    }
-    draining = false;
-    state.running = false;
-    if (drainResolve) {
-      const resolve = drainResolve;
-      drainResolve = null;
-      resolve();
-    }
-  }
-
-  // Drop the current worker WITHOUT a permanent failure, so the next startSearch re-inits a
-  // fresh one via ensureWorker. Used when a drain times out: a wedged engine's late `info`/
-  // `bestmove` can't be told apart from the new search's on the same worker, so the only way to
-  // keep #6's no-pollution guarantee is to discard the worker entirely (terminate kills its
-  // output for good) and start clean.
+  // Drop the current worker WITHOUT a permanent failure, so the next search starts a fresh one
+  // via ensureWorker. This is how a search stops: a single-threaded engine searches inside
+  // the worker's one thread, so a `stop` message would wait in its queue until the search
+  // ended on its own. The stopped worker's late lines never reach the next search, because
+  // only the current worker's messages are read (see ensureWorker).
   function hardResetWorker() {
     if (worker) {
       try {
@@ -245,23 +223,12 @@ export function createStockfishWasmProvider({
       return;
     }
     if (line.startsWith("bestmove")) {
-      // While draining, THIS is the concluding bestmove of the search we asked to stop — it
-      // ends the drain and must NOT be attributed to the (not-yet-started) new search.
-      if (draining) {
-        finishDrain();
-        return;
-      }
       state.running = false;
       notifySearchWaiters();
       onChange?.();
       return;
     }
-    if (line.startsWith("info ") && line.includes(" pv ")) {
-      // `info` emitted by the search we're stopping is stale — dropping it keeps it out of the
-      // new FEN's pvs/current_depth.
-      if (draining) return;
-      parseInfo(line);
-    }
+    if (line.startsWith("info ") && line.includes(" pv ")) parseInfo(line);
   }
 
   function parseInfo(line) {
@@ -328,9 +295,9 @@ export function createStockfishWasmProvider({
     selectedProfile ||= { ...usableEngineProfile(), ...(net ? { net } : {}) };
     selectedNet = selectedProfile.net;
     state.engine = engineIdentity(selectedNet);
-    let module;
+    let bytes;
     try {
-      module = wasmModule || await loadModule(selectedNet);
+      bytes = nnue || await loadNet(selectedNet);
     } catch (cause) {
       if (gen !== generation) throw new Error("Browser engine closed");
       const error = cause instanceof EngineAssetError ? cause : new EngineAssetError(cause);
@@ -353,11 +320,9 @@ export function createStockfishWasmProvider({
     try {
       if (profileManaged && createWorker === defaultCreateWorker) startupGuard = guardEngineStartup(selectedProfile);
       attemptedProfile = startupGuard ? selectedProfile : null;
-      // Reserve on the caller thread so address-space exhaustion throws catchably.
-      const memory = wasmMemory || reserveMemory(selectedNet);
-      wasmMemory = null;
       worker = createWorker(engineScriptUrl(selectedNet));
-      worker.postMessage({ wasmModule: module, wasmMemory: memory });
+      // Posting copies the net: the page keeps its bytes for the next worker.
+      worker.postMessage({ type: "init", moduleUrl: engineModuleUrl(selectedNet), nnueBuffer: bytes });
     } catch (err) {
       worker?.terminate();
       worker = null;
@@ -380,23 +345,32 @@ export function createStockfishWasmProvider({
         );
       }, READY_TIMEOUT_MS);
     });
-    worker.onmessage = (event) => {
-      const line =
-        typeof event.data === "string" ? event.data : event.data && event.data.data;
-      if (typeof line === "string") {
-        if (/abort|out of memory|OOM/i.test(line)) failReady(line);
-        else handleLine(line);
+    // A stopped worker's queued lines are dropped: only the current worker is read.
+    const current = worker;
+    worker.onmessage = ({ data }) => {
+      if (worker !== current) return;
+      if (data?.type === "ready") {
+        send("uci");
+        send(`setoption name Hash value ${HASH_MB}`);
+        send("isready");
+      } else if (data?.type === "error") {
+        failReady(data.message || "engine worker failed to start");
+      } else if (data?.type === "out" || data?.type === "err") {
+        if (/abort|out of memory|OOM/i.test(data.line)) failReady(data.line);
+        else if (data.type === "out") handleLine(data.line);
       }
     };
     worker.onerror = (event) => {
-      failReady((event && event.message) || "engine worker failed to load");
+      if (worker === current) failReady((event && event.message) || "engine worker failed to load");
     };
-    worker.onmessageerror = () => failReady("engine worker could not receive the compiled module");
-    worker.postMessage("uci");
-    worker.postMessage(`setoption name Threads value ${THREADS}`);
-    worker.postMessage(`setoption name Hash value ${HASH_MB}`);
-    worker.postMessage("isready");
+    worker.onmessageerror = () => {
+      if (worker === current) failReady("engine worker could not receive the net");
+    };
     return readyPromise;
+  }
+
+  function send(cmd) {
+    worker.postMessage({ type: "uci", cmd });
   }
 
   // Run `task` only after every previously-queued open/update has fully settled, so search
@@ -412,52 +386,17 @@ export function createStockfishWasmProvider({
     return result;
   }
 
-  // Stop the in-flight search and resolve once its concluding `bestmove` arrives (or the
-  // safety timeout fires). Only called when state.running is true. Trailing `info` from the
-  // stopped search is dropped while draining; see handleLine.
-  function drainCurrentSearch() {
-    return new Promise((resolve) => {
-      draining = true;
-      drainResolve = resolve;
-      drainTimer = setTimeout(() => {
-        // The drain may have already ended via the concluding `bestmove` (or a close()) in the
-        // same tick this timer fired: clearTimeout can't cancel an already-queued callback, so
-        // bail if the drain is no longer live — otherwise we'd tear down a now-healthy worker
-        // (possibly mid-relaunch).
-        if (!drainResolve) return;
-        // The old search didn't conclude in time (wedged engine). We can't safely keep using
-        // this worker — its late output would pollute the next search and is indistinguishable
-        // from it — so tear the worker down; startSearch re-inits a fresh one before launching.
-        drainTimer = null;
-        draining = false;
-        state.running = false;
-        hardResetWorker();
-        if (drainResolve) {
-          const r = drainResolve;
-          drainResolve = null;
-          r();
-        }
-      }, DRAIN_TIMEOUT_MS);
-      worker.postMessage("stop");
-    });
-  }
-
-  // Start a fresh search for `fen`. If a previous search is still in flight, drain it first so
-  // its trailing UCI output can't pollute this one — only THEN reset state and launch, so the
-  // window where stale `info`/`bestmove` could land on the new FEN is closed.
+  // Start a fresh search for `fen`. A search still in flight is stopped by replacing its
+  // worker (see hardResetWorker), so none of its output can land on the new FEN.
   async function startSearch(fen, multipv, gen, searchmoves, depth, newGame = false) {
-    if (state.running) {
-      await drainCurrentSearch();
-    }
-    // close() may have fired while we were draining (it resolves the drain to unblock us). A
-    // generation bump means this op is now stale — do not recreate a worker or launch on a
+    if (state.running) hardResetWorker();
+    // A generation bump means this op is stale — do not recreate a worker or launch on a
     // torn-down provider (that resurrects a hidden worker and makes the widget re-poll a closed
     // panel).
     if (gen !== generation) {
       state.running = false;
       return;
     }
-    // A timed-out drain may have torn down the wedged worker; bring a fresh one up first.
     if (!worker) {
       await ensureWorker();
       // Re-check: close() can also land during the ready handshake above.
@@ -480,11 +419,11 @@ export function createStockfishWasmProvider({
     state.error = null;
     // `newGame` clears the hash so a caller can read one line at a time (Scout's path guard).
     if (!newGameSent || newGame) {
-      worker.postMessage("ucinewgame");
+      send("ucinewgame");
       newGameSent = true;
     }
-    worker.postMessage("setoption name MultiPV value " + state.multipv);
-    worker.postMessage("position fen " + fen);
+    send("setoption name MultiPV value " + state.multipv);
+    send("position fen " + fen);
     // Optional root-move restriction (UCI `searchmoves`): the Explorer eval worker scores
     // exactly the candidate rows on screen instead of whatever Stockfish ranks top-N.
     const restrict = Array.isArray(searchmoves)
@@ -492,7 +431,7 @@ export function createStockfishWasmProvider({
       : [];
     const nodeLimit =
       Number.isFinite(maxNodes) && maxNodes > 0 ? " nodes " + Math.floor(maxNodes) : "";
-    worker.postMessage(
+    send(
       "go depth " +
         state.max_depth +
         nodeLimit +
@@ -635,27 +574,25 @@ export function createStockfishWasmProvider({
         }
       });
     },
-    // Halt the in-flight search but KEEP the worker warm. For callers that park a
-    // search (e.g. the Explorer eval worker while its rows are mid-fetch) without
-    // losing the engine: `close()` would terminate the worker and force a full
-    // wasm re-init on the next search. Idempotent; safe to call when idle.
+    // Halt the in-flight search but keep the provider open, for callers that park a
+    // search (e.g. the Explorer eval worker while its rows are mid-fetch). The search's
+    // worker goes with it (see hardResetWorker); the next search starts a new one.
+    // Idempotent; safe to call when idle.
     stopSearch() {
       if (!worker || !state.running) return;
-      worker.postMessage("stop");
+      hardResetWorker();
+      state.running = false;
+      notifySearchWaiters();
+      onChange?.();
     },
     close() {
-      // Bump generation BEFORE releasing the drain: the awaited startSearch resumes synchronously
-      // off finishDrain()'s resolve, and must see the new generation so it bails instead of
-      // recreating a worker. Any op already queued behind the drain captured the old generation,
-      // so it bails too.
+      // Any op already queued captured the old generation, so it bails instead of recreating
+      // a worker.
       generation += 1;
       if (readyTimer) {
         clearTimeout(readyTimer);
         readyTimer = null;
       }
-      // Release any pending drain so a close() mid-switch can't leave startSearch awaiting
-      // forever (also clears its timer).
-      finishDrain();
       // Settle a pending ready handshake. If we close while a worker is still starting up, the op
       // awaiting ensureWorker()'s readyPromise would otherwise hang forever — and because every op
       // chains through opChain, that wedges ALL future open()/update() on this (reused) instance.
@@ -667,11 +604,6 @@ export function createStockfishWasmProvider({
         reject(new Error("Browser engine closed"));
       }
       if (worker) {
-        try {
-          worker.postMessage("quit");
-        } catch (_) {
-          /* ignore */
-        }
         worker.terminate();
         worker = null;
       }

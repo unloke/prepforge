@@ -4,7 +4,7 @@
 // to the settings API and never arrive from another device. Each device therefore
 // keeps its own setup: the store here, and the ladder that measured it. Depth and
 // Maia strength are user settings; those sync through /api/settings.
-import { loadEngineModule, removeEngineAsset, EngineAssetError, engineAssetState, subscribeEngineAsset } from "./engine-assets.js";
+import { loadEngineNet, removeEngineAsset, EngineAssetError, engineAssetState, subscribeEngineAsset } from "./engine-assets.js";
 import { stockfishBudget } from "./compute-budget.js";
 import { maiaWorkload, holdHeadroom, FEN } from "./detect-peak.js";
 import { createCrashMark } from "./crash-mark.js";
@@ -12,9 +12,10 @@ import { MAX_WORKERS, ENGINE_PHASE_KEY, stepDownProfile, ladderStep, heldBelow, 
 export const PROFILE_KEY = "prepforge.engine-profile";
 export const CRASH_KEY = "prepforge.engine-starting";
 export const PROBE_NODES = 200000;
+// The heap one engine on this net holds once its net is loaded. Detect reserves the full
+// net's to learn whether the device could hold it, before a byte is downloaded.
 export function reserveEngineMemory(net, Memory = WebAssembly.Memory) {
-  const { initialHeapPages: initial, maxHeapPages: maximum } = globalThis.__STOCKFISH__[net];
-  return new Memory({ initial, maximum, shared: true });
+  return new Memory({ initial: globalThis.__STOCKFISH__[net].heapPages });
 }
 const FALLBACK = { net: "lite", workers: 1, source: "fallback" };
 const valid = p => p && ["big", "lite"].includes(p.net) && Number.isInteger(p.workers) && p.workers >= 1 && p.workers <= MAX_WORKERS;
@@ -44,7 +45,7 @@ export function createEngineProfileManager({
   probeBudget = opts => stockfishBudget.acquireProbe(opts),
   beginSession = () => stockfishBudget.beginSession(),
   reserveMemory = reserveEngineMemory,
-  loadModule = loadEngineModule,
+  loadNet = loadEngineNet,
   removeAsset = removeEngineAsset,
   assetState = engineAssetState,
   subscribeAsset = subscribeEngineAsset,
@@ -92,11 +93,11 @@ export function createEngineProfileManager({
     if (watching) return;
     watching = true;
     for (const net of ["lite", "big"]) subscribeAsset(net, a => {
-      if (["download", "compile", "error"].includes(a.phase)) {
+      if (["download", "error"].includes(a.phase)) {
         setupState({ phase: a.phase, loaded: a.loaded, total: a.total,
           fraction: a.total ? Math.min(1, a.loaded / a.total) : 0,
           label: a.phase === "download" ? `Downloading ${net === "big" ? "full" : "lite"} engine…`
-            : a.phase === "compile" ? "Compiling engine…" : a.error.message });
+            : a.error.message });
       } else if (a.phase === "ready" && !probing) {
         setupState({ phase: "ready", fraction: 1, loaded: a.loaded, total: a.total, label: "Engine ready" });
       }
@@ -204,7 +205,7 @@ export function createEngineProfileManager({
   function fullNetChoice() {
     load();
     const phase = assetState("big").phase;
-    if (!bigFits || ["ready", "download", "compile"].includes(phase)) return null;
+    if (!bigFits || ["ready", "download"].includes(phase)) return null;
     return consent === null ? "ask" : "download";
   }
   // The selection itself. Choosing the full net is this device's yes: it is the
@@ -315,7 +316,7 @@ export function createEngineProfileManager({
           let yielded = false;
           try {
             return await probeOnce(controller.signal, () => { yielded = true; controller.abort(); },
-              loadModule, epoch);
+              loadNet, epoch);
           } catch (error) {
             if (!yielded || stopped.aborted) throw error;
             setupState({ phase: "waiting", label: "Waiting for engine…" });
@@ -332,7 +333,7 @@ export function createEngineProfileManager({
     });
     return probing;
   }
-  async function probeOnce(signal, onDemand, loadModule, epoch) {
+  async function probeOnce(signal, onDemand, loadNet, epoch) {
     const abort = () => { if (signal?.aborted) throw new DOMException("Detection stopped", "AbortError"); };
     abort();
     // Steps in ladder order: each one learns the net's module plus two timed rounds.
@@ -357,11 +358,11 @@ export function createEngineProfileManager({
     let resume;
     let mark;
     let candidate = { ...FALLBACK };
-    // Each net's module is loaded once per Detect, when a step first reaches it.
-    const modules = new Map();
-    const moduleFor = net => {
-      if (!modules.has(net)) modules.set(net, loadModule(net));
-      return modules.get(net);
+    // Each net's bytes are loaded once per Detect, when a step first reaches it.
+    const nets = new Map();
+    const netFor = net => {
+      if (!nets.has(net)) nets.set(net, loadNet(net));
+      return nets.get(net);
     };
     const hardware = device();
     const previous = measurements; // what a cancelled run leaves in place
@@ -409,28 +410,25 @@ export function createEngineProfileManager({
           await close(); // Never hold both nets, even during big's reservation.
           net = nextNet;
           abort();
+          // A device that cannot hold this net must not download and cache it — 94 MB
+          // for the full net — on the way to finding that out: one engine's heap is
+          // reserved first, and that is what fails. The mark below is not armed yet,
+          // so a refusal ends the ladder at the step before.
+          reserveMemory(net);
         }
         const scaling = measurements.scaling[net];
         abort();
         const attempt = { net, workers: n, source: "detected" };
-        // Armed before the heap is reserved: if this step kills the tab, the next
+        // Armed before the engines start: if this step kills the tab, the next
         // load starts below it instead of retrying what died.
         mark = guard(attempt, { sticky: true });
         const stage = n === 1 ? "speed" : "workers";
         const loadingAt = now();
-        // Reserve the heap BEFORE the net's bytes. A device that cannot hold this net
-        // must not download and cache it — 94 MB for the full net — on the way to
-        // finding that out; the reservation is what fails, and it fails first. A held
-        // reservation is address space, not resident memory.
-        // Keep the existing workers alive while reserving the next heap, then
-        // inject it: dropping a reservation would depend on GC before allocation.
         progress("loading", step, n, net);
-        let wasmMemory = reserveMemory(net);
-        const wasmModule = await moduleFor(net);
+        const nnue = await netFor(net);
         abort();
         progress(stage, step, n, net);
-        const engine = await createEngine({ net, wasmModule, wasmMemory, maxDepth: 60, maxNodes: PROBE_NODES });
-        wasmMemory = null;
+        const engine = await createEngine({ net, nnue, maxDepth: 60, maxNodes: PROBE_NODES });
         engines.push(engine);
         abort();
         await engine.prepare();
@@ -496,7 +494,7 @@ export function createEngineProfileManager({
   // allowFullEngine; the probe and Detect call this too).
   function prepareFull() {
     watchAssets();
-    return loadModule("big");
+    return loadNet("big");
   }
   // The device's answer on the 94 MB net, from Settings or the engine card. A
   // yes turns the full net on for this device and fetches it; a no keeps lite
@@ -511,8 +509,8 @@ export function createEngineProfileManager({
     if (was !== consent) emit();
     return current();
   }
-  // A return visit has the chosen net's bytes in Cache Storage: compiling them takes about a
-  // second, so a run waits for that instead of starting on lite. A download is never waited for.
+  // A return visit has the chosen net's bytes in Cache Storage: reading them is quick, so a
+  // run waits for that instead of starting on lite. A download is never waited for.
   async function readyIfCached() {
     load();
     const p = current();
@@ -524,7 +522,7 @@ export function createEngineProfileManager({
       ready.then(() => "ready", () => "error"),
     ]);
     off?.();
-    if (phase === "compile" || phase === "ready") await ready.catch(() => {});
+    if (phase === "ready") await ready.catch(() => {});
     else ready.catch(() => {});
   }
   return {

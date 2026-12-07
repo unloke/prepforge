@@ -17,7 +17,7 @@ const none = new Set();
 describe("unlock rows", () => {
   it("cover every place a local engine matters, each with what it adds there", () => {
     expect(Object.keys(UNLOCK_PLACES).sort()).toEqual(
-      ["analyze-coach", "build-coverage", "engine-analyze", "engine-build", "scout", "train-practice"]);
+      ["analyze-coach", "build-coverage", "engine-analyze", "engine-build", "train-practice"]);
     for (const { engine, gain } of Object.values(UNLOCK_PLACES)) {
       expect(["stockfish", "maia"]).toContain(engine);
       expect(gain.length).toBeGreaterThan(10);
@@ -47,8 +47,8 @@ describe("unlock rows", () => {
   });
 
   it("shows a failure in words with Retry", () => {
-    const view = unlockView("scout", { state: state("error", { error: "You're offline. Connect to the internet and retry." }), dismissed: none });
-    const markup = String(unlockHtml("scout", view));
+    const view = unlockView("analyze-coach", { state: state("error", { error: "You're offline. Connect to the internet and retry." }), dismissed: none });
+    const markup = String(unlockHtml("analyze-coach", view));
     expect(markup).toContain("offline");
     expect(markup).toContain("Retry");
     expect(markup).toContain('role="alert"');
@@ -59,7 +59,7 @@ describe("unlock rows", () => {
     const sf = () => ({ id: "stockfish", phase: "absent", bytes: 99e6 });
     expect(unlockView("engine-analyze", { state: sf, dismissed: away })).toBeNull();
     expect(unlockView("engine-build", { state: sf, dismissed: away })).toBeNull();
-    expect(unlockView("scout", { state: () => ({ id: "maia", phase: "absent", bytes: 46e6 }), dismissed: away }).mode).toBe("offer");
+    expect(unlockView("train-practice", { state: () => ({ id: "maia", phase: "absent", bytes: 46e6 }), dismissed: away }).mode).toBe("offer");
     expect(unlockView("engine-build", { state: () => ({ phase: "unsupported", bytes: 99e6 }), dismissed: none })).toBeNull();
     expect(unlockView("engine-build", { state: () => ({ phase: "checking", bytes: 99e6 }), dismissed: none })).toBeNull();
   });

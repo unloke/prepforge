@@ -1,0 +1,459 @@
+// Scout-ML v4 (v11) Personalization Pipeline for PrepForge Scout:
+//   - Stage 1 (instant, zero-GPU): HPOS_HYB + B4 Discounted Expectimax Prep Tree
+//   - Stage 2 (WebGPU twin):       TB_M2_FINAL (PGK4-q4 + X2_ord + i8mem + Bayes EMP)
+//                                  + B4 Expectimax Prep Tree + B2 Passive Personal Excess
+//
+// Shares the Stockfish eval cache across Stage 1 and Stage 2 so the neural upgrade
+// re-scores the prep tree in <1s once the twin finishes (or loads in ~0.35s from IndexedDB).
+
+import { Chess } from "chess.js";
+import { createEngineProvider } from "./engine/stockfish-provider.js";
+import { waitForEngineSearch } from "./engine/engine-search-wait.js";
+import {
+  PREP_REPLY_CAP,
+  PREP_REPLY_MASS,
+  buildScoutPrepTree,
+  keptReplyIndices,
+  normalizedSubsetProbs,
+  sfEvalToStmWinProb,
+  terminalStmWinProb,
+} from "./scout-prep-tree.js";
+import {
+  encodeBoardInt8,
+  packHistory8,
+  posKey,
+  pawnFileKey,
+  legalColsAndUcis,
+  applyUciMove,
+} from "./engine/opponent-model-encoding.js";
+import { getOpponentModelProvider } from "./engine/opponent-model-provider.js";
+import { PLAN_ROWS } from "./scout.js";
+
+const SF_TREE_DEPTH = 10;
+const SF_TREE_NODES = 40000;
+const SF_READ_TIMEOUT_MS = 20000;
+
+function isBlackToMove(fen) {
+  return String(fen || "").split(" ")[1] === "b";
+}
+
+/** Convert White-POV Stockfish PV entry to side-to-move POV { uci, cp, mate }. */
+function whitePvToStm(pv, blackToMove) {
+  if (!pv) return null;
+  const sign = blackToMove ? -1 : 1;
+  return {
+    uci: pv.pv_uci?.[0] || null,
+    cp: pv.score_cp != null ? pv.score_cp * sign : null,
+    mate: pv.mate_in != null ? pv.mate_in * sign : null,
+  };
+}
+
+/**
+ * Reusable browser Stockfish WASM client for B4 Prep Tree & B2 Excess scoring.
+ * Memoizes single & MultiPV evaluations by FEN across Stage 1 (HPOS) and Stage 2 (Track B).
+ */
+export function createPrepTreeSfClient({
+  createProvider = createEngineProvider,
+  maxDepth = SF_TREE_DEPTH,
+  maxNodes = SF_TREE_NODES,
+  shouldCancel = () => false,
+  singleCache = new Map(),
+  mpvCache = new Map(),
+} = {}) {
+  let provider = null;
+  let opened = false;
+
+  async function query(fen, multipv) {
+    if (shouldCancel()) throw new Error("cancelled");
+    provider ??= createProvider({ maxDepth, maxNodes, maxMultipv: 5, priority: "background" });
+    const req = { fen, multipv, depth: maxDepth, newGame: false };
+    if (opened) await provider.update(req);
+    else {
+      await provider.open(req);
+      opened = true;
+    }
+    return waitForEngineSearch(provider, {
+      targetDepth: maxDepth,
+      cancelled: shouldCancel,
+      timeoutMs: SF_READ_TIMEOUT_MS,
+      acceptShallowOnTimeout: true,
+      fen,
+    });
+  }
+
+  return {
+    singleCache,
+    mpvCache,
+    async evalSingle(fen) {
+      if (singleCache.has(fen)) return singleCache.get(fen);
+      const chess = new Chess(fen);
+      const term = terminalStmWinProb(chess);
+      if (term !== null) {
+        const res = { wp: term };
+        singleCache.set(fen, res);
+        return res;
+      }
+      const snap = await query(fen, 1);
+      const stm = whitePvToStm(snap?.pvs?.[0], isBlackToMove(fen)) || { cp: 0 };
+      singleCache.set(fen, stm);
+      return stm;
+    },
+    async evalMultiPv(fen, multipv = 5) {
+      const k = `${multipv}|${fen}`;
+      if (mpvCache.has(k)) return mpvCache.get(k);
+      const chess = new Chess(fen);
+      const legalCount = chess.moves().length;
+      if (!legalCount) {
+        mpvCache.set(k, []);
+        return [];
+      }
+      const nPv = Math.min(multipv, legalCount);
+      const snap = await query(fen, nPv);
+      const black = isBlackToMove(fen);
+      const out = (snap?.pvs || [])
+        .map((pv) => whitePvToStm(pv, black))
+        .filter((pv) => pv && pv.uci && (pv.cp != null || pv.mate != null));
+      mpvCache.set(k, out);
+      if (out.length && !singleCache.has(fen)) singleCache.set(fen, out[0]);
+      return out;
+    },
+    async close() {
+      if (provider) await Promise.resolve(provider.close()).catch(() => {});
+      provider = null;
+      opened = false;
+    },
+  };
+}
+
+/** Collect top frequent opponent-turn positions from observed opening lines for B2 Excess. */
+function collectObservedPassiveCandidates(observedLines, oppColor, limit = 16) {
+  const out = [];
+  const seen = new Set();
+  const oppTurn = oppColor === "white" ? "w" : "b";
+  for (const line of observedLines || []) {
+    if (out.length >= limit) break;
+    const ucis = line.ucis || [];
+    if (!ucis.length) continue;
+    const chess = new Chess();
+    const frames = [encodeBoardInt8(chess)];
+    let lastOppPos = null;
+    for (let ply = 0; ply < Math.min(ucis.length, 10); ply++) {
+      if (chess.turn() === oppTurn && ply >= 1) {
+        const key = posKey(chess);
+        lastOppPos = {
+          ucis: ucis.slice(0, ply),
+          fen: chess.fen(),
+          key,
+          boards: packHistory8(frames),
+          kpf: pawnFileKey(chess),
+          reach: line.conditionalReach ?? line.routeReach ?? (line.share || 0.1),
+          games: line.routeSupportGames ?? line.games ?? 1,
+          line,
+        };
+      }
+      if (!applyUciMove(chess, ucis[ply])) break;
+      frames.push(encodeBoardInt8(chess));
+    }
+    if (lastOppPos && !seen.has(lastOppPos.key)) {
+      seen.add(lastOppPos.key);
+      out.push(lastOppPos);
+    }
+  }
+  return out;
+}
+
+/**
+ * Run B4 Discounted Expectimax Prep Tree + B2 Passive Excess for one opponent colour.
+ * Works identically for Stage 1 (HPOS_HYB) and Stage 2 (TB_M2_FINAL / TB_M1_FINAL).
+ */
+export async function buildPersonalizedPlanForColor({
+  oppColor,
+  tier, // "HPOS_HYB" | "TB_M2_FINAL" | "TB_M1_FINAL"
+  provider,
+  hposModel,
+  medianElo = 1500,
+  observedLines = [],
+  sfClient,
+  maxPly = 6,
+  maxYouNodes = 16,
+  budget = 10,
+  shouldCancel = () => false,
+  onProgress = null,
+}) {
+  const policyBatchFn = tier === "HPOS_HYB"
+    ? (items) => provider.predictHPos(hposModel, items, { oppoElo: medianElo })
+    : (items) => provider.predictBatch(items, { oppoElo: medianElo });
+
+  const tree = await buildScoutPrepTree({
+    oppColor,
+    policyBatchFn,
+    sfMultiPvFn: (fen, mpv) => sfClient.evalMultiPv(fen, mpv),
+    sfSingleFn: (fen) => sfClient.evalSingle(fen),
+    maxPly,
+    maxYouNodes,
+    gamma: 0.5,
+    soundness: "sound",
+    budget,
+    shouldCancel,
+    onProgress,
+  });
+  if (!tree || shouldCancel()) return null;
+
+  // B2 Passive Excess on opponent's most frequently reached positions
+  const passiveCandidates = collectObservedPassiveCandidates(observedLines, oppColor, 12);
+  const passiveScored = passiveCandidates.length
+    ? await scorePassiveExcess({
+        candidates: passiveCandidates,
+        policyBatchFn,
+        sfSingleFn: (fen) => sfClient.evalSingle(fen),
+        shouldCancel,
+      })
+    : [];
+  if (shouldCancel()) return null;
+
+  // A prefix of a line they have actually played is not unseen, whatever the model's counts say.
+  const playedPrefixes = new Set();
+  for (const obs of observedLines || []) {
+    const u = obs.ucis || [];
+    for (let k = 1; k <= u.length; k++) playedPrefixes.add(u.slice(0, k).join(">"));
+  }
+
+  // Their own lines: the reply they would give at a position they reach often. A reply
+  // that suits you is a habit; the rest fill the plan as their main lines.
+  const observedRow = (p) => planRow({
+    ucis: [...p.ucis, p.topReplyUci], oppColor, tier, category: p.excessWp >= HABIT_EXCESS ? "habit" : "main",
+    reach: null, replyProb: p.topReplyProb, played: true, reachUcis: p.ucis,
+  });
+  const observed = passiveScored.filter((p) => p.topReplyUci);
+  const treeRows = tree.allLines.map((line) => {
+    const played = playedPrefixes.has(line.ucis.join(">"));
+    const gain = Math.max(line.gainVsSfWp, line.excessWp);
+    const category = line.isNovelty && !played ? "novelty" : gain >= 0.01 ? "habit" : "main";
+    return planRow({ ucis: line.ucis, oppColor, tier, category, reach: line.reach, replyProb: line.lastReplyProb, played });
+  });
+
+  // Their habits carry most of a plan's value, so they go first; every candidate must
+  // survive the user-move check, and the plan stops once it has enough that do.
+  const habits = observed.filter((p) => p.excessWp >= HABIT_EXCESS).map(observedRow);
+  const fills = observed.filter((p) => p.excessWp < HABIT_EXCESS).map(observedRow);
+  const lines = [];
+  const seen = new Set();
+  let habitRows = 0;
+  for (const row of [...habits, ...treeRows, ...fills]) {
+    if (lines.length >= PLAN_ROWS || shouldCancel()) break;
+    const key = row.ucis.join(">");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const isHabit = habits.includes(row);
+    if (isHabit && habitRows >= PLAN_HABIT_ROWS) continue;
+    const checked = await verifyPlanRow(row, { oppColor, sfClient });
+    if (!checked) continue;
+    if (isHabit) habitRows++;
+    lines.push(checked);
+  }
+  if (shouldCancel()) return null;
+  return { oppColor, tier, nNodes: tree.nNodes, lines };
+}
+
+const PLAN_HABIT_ROWS = 3;
+const HABIT_EXCESS = 0.015;
+// A row is dropped once any of your moves leaves you below this (your view). The browser's
+// lite Stockfish reads about 15 cp worse for you than full Stockfish 19 does, whose −75 cp
+// marks a bad opening position; −90 here lands on that line.
+export const PLAN_USER_FLOOR_CP = -90;
+const MATE_CP = 10000;
+
+/** Your score in centipawns after your move, from a side-to-move read of the opponent. */
+async function yourCpAfterYourMove(sfClient, chess) {
+  const read = await sfClient.evalSingle(chess.fen());
+  if (read?.wp != null) return read.wp === 0 ? MATE_CP : read.wp === 1 ? -MATE_CP : 0;
+  if (read?.mate != null && read.mate !== 0) return read.mate > 0 ? -MATE_CP : MATE_CP;
+  return -(read?.cp ?? 0);
+}
+
+/**
+ * Check every one of your moves on a plan row and add your engine answer when the row
+ * ends on their move. Returns null when a move of yours leaves you below the floor, so a
+ * row copied from someone else's game can't walk you into a bad position. The row's
+ * score is the position it ends in, never an average over other branches.
+ */
+export async function verifyPlanRow(row, { oppColor, sfClient }) {
+  const yourTurn = oppColor === "white" ? "b" : "w";
+  const chess = new Chess();
+  let endCp = null;
+  for (const uci of row.ucis) {
+    const mine = chess.turn() === yourTurn;
+    if (!applyUciMove(chess, uci)) return null;
+    if (!mine) continue;
+    endCp = await yourCpAfterYourMove(sfClient, chess);
+    if (endCp < PLAN_USER_FLOOR_CP) return null;
+  }
+  let engineAnswer = null;
+  if (chess.turn() === yourTurn) {
+    if (chess.isGameOver()) return null;
+    const uci = (await sfClient.evalSingle(chess.fen()))?.uci;
+    const mv = uci && applyUciMove(chess, uci);
+    if (!mv) return null;
+    endCp = await yourCpAfterYourMove(sfClient, chess);
+    if (endCp < PLAN_USER_FLOOR_CP) return null;
+    engineAnswer = { uci, san: mv.san };
+  }
+  return { ...row, engineAnswer, personalModel: { ...row.personalModel, endCp } };
+}
+// Below a few hundred of their moves a twin learns no style and predicts worse than the
+// base model (maia4all E30: the cold-start knee is 200-400 moves); HPOS_HYB serves them.
+export const TWIN_MIN_MOVES = 400;
+
+function planRow({ ucis, oppColor, tier, category, reach, replyProb, played, reachUcis = null }) {
+  return {
+    ucis,
+    sans: sansForUcis(ucis),
+    oppColor,
+    prepCategory: category,
+    isNovelty: category === "novelty",
+    personalModel: {
+      tier,
+      // Positions from their games take their real share of games in the report (reach null):
+      // how often they reach `reachUcis`, the position before the reply.
+      reachPct: reach == null ? null : Math.round(reach * 100),
+      reachUcis,
+      replyProb: replyProb == null ? null : Math.round(replyProb * 100),
+      replyUci: ucis.at(-1),
+      played,
+    },
+  };
+}
+
+function sansForUcis(ucis) {
+  const chess = new Chess();
+  const sans = [];
+  for (const u of ucis) {
+    const mv = applyUciMove(chess, u);
+    if (!mv) break;
+    sans.push(mv.san);
+  }
+  return sans;
+}
+
+/** B2 Passive Personal Excess: reach * (E_TB[V_SF(yourPov)] - E_BASE[V_SF(yourPov)]). */
+export async function scorePassiveExcess({ candidates, policyBatchFn, sfSingleFn, shouldCancel = () => false }) {
+  if (!candidates?.length) return [];
+  const items = [];
+  for (const c of candidates) {
+    const chess = new Chess(c.fen);
+    if (chess.isGameOver()) continue;
+    const { cols, ucis } = legalColsAndUcis(chess);
+    if (cols.length) items.push({ ...c, cols, legalUcis: ucis });
+  }
+  if (!items.length) return [];
+  const preds = await policyBatchFn(items);
+  if (shouldCancel()) return [];
+  const sfCache = new Map();
+  async function evalChildYourPov(parentFen, moveUci) {
+    const ch = new Chess(parentFen);
+    if (!applyUciMove(ch, moveUci)) return 0.5;
+    const cfen = ch.fen();
+    if (sfCache.has(cfen)) return sfCache.get(cfen);
+    const term = terminalStmWinProb(ch);
+    const stmWp = term !== null ? term : sfEvalToStmWinProb(await sfSingleFn(cfen));
+    sfCache.set(cfen, stmWp);
+    return stmWp;
+  }
+  const scored = [];
+  for (let i = 0; i < items.length; i++) {
+    if (shouldCancel()) return [];
+    const it = items[i], pred = preds[i];
+    if (!pred?.lpFinal) continue;
+    const lpPers = pred.lpFinal, lpBase = pred.lpBase || lpPers;
+    const kept = [...new Set([
+      ...keptReplyIndices(lpPers, { mass: PREP_REPLY_MASS, cap: PREP_REPLY_CAP }),
+      ...keptReplyIndices(lpBase, { mass: PREP_REPLY_MASS, cap: PREP_REPLY_CAP }),
+    ])];
+    const pPers = normalizedSubsetProbs(lpPers, kept);
+    const pBase = normalizedSubsetProbs(lpBase, kept);
+    let ePers = 0, eBase = 0, topReplyUci = it.legalUcis[kept[0]], topReplyProb = -1;
+    for (let j = 0; j < kept.length; j++) {
+      const uci = it.legalUcis[kept[j]];
+      const wpYou = await evalChildYourPov(it.fen, uci);
+      ePers += pPers[j] * wpYou;
+      eBase += pBase[j] * wpYou;
+      if (pPers[j] > topReplyProb) { topReplyProb = pPers[j]; topReplyUci = uci; }
+    }
+    const excessWp = ePers - eBase;
+    scored.push({
+      ...it, excessWp, passiveScore: (Number(it.reach) || 0) * excessWp,
+      topReplyUci, topReplyProb, nPos: pred.nPos || 0,
+    });
+  }
+  return scored.sort((a, b) => b.passiveScore - a.passiveScore || b.excessWp - a.excessWp);
+}
+
+/**
+ * Scout plan runner called by views/scout.js. One pass, one result: HPOS_HYB on the base model,
+ * upgraded to a Track B twin when the device trains on WebGPU. Throws OPPONENT_MODEL_UNAVAILABLE
+ * when the device can run neither, so Scout shows a blocking state instead of a guessed plan.
+ */
+export async function runScoutPersonalization({
+  scoutState,
+  scopeKey,
+  isCurrent,
+  setEngineProgress,
+}) {
+  scoutState.twinState = "loading";
+  scoutState.sfTreeCaches ||= { single: new Map(), mpv: new Map() };
+  const plans = { white: null, black: null };
+  let sfClient = null;
+  try {
+    const provider = getOpponentModelProvider();
+    setEngineProgress({ phase: "model", done: 0, total: 0 });
+    const built = await provider.buildHPos(scoutState.games, { speedFilter: scoutState.activeSpeed });
+    if (!isCurrent()) return;
+    let tier = "HPOS_HYB";
+    let twinMeta = null;
+    if (provider.canTrainTwin && built.dataset.n >= TWIN_MIN_MOVES) {
+      setEngineProgress({ phase: "twin", done: 0, total: 0 });
+      twinMeta = await provider.prepareTwin({
+        username: scoutState.username, speed: scoutState.activeSpeed,
+        games: scoutState.games, tier: "TB_M2_FINAL", preExtracted: built,
+        onProgress: (ev) => {
+          if (isCurrent() && ev.stage === "train" && ev.total > 0) setEngineProgress({ phase: "twin", done: ev.done, total: ev.total });
+        },
+      });
+      if (!isCurrent()) return;
+      tier = twinMeta.tier || "TB_M2_FINAL";
+    }
+    sfClient = createPrepTreeSfClient({
+      shouldCancel: () => !isCurrent(),
+      singleCache: scoutState.sfTreeCaches.single,
+      mpvCache: scoutState.sfTreeCaches.mpv,
+    });
+    const activeColors = ["white", "black"].filter((c) => (scoutState.sections?.[c]?.gameCount || 0) > 0);
+    for (const [ci, oppColor] of activeColors.entries()) {
+      const plan = await buildPersonalizedPlanForColor({
+        oppColor, tier, provider,
+        hposModel: oppColor === "white" ? built.hposWhite : built.hposBlack,
+        medianElo: built.medianElo,
+        observedLines: scoutState.sections?.[oppColor]?.openingLines || [],
+        sfClient, shouldCancel: () => !isCurrent(),
+        // One bar across both colours, so it never runs back to the start.
+        onProgress: (p) => {
+          if (isCurrent()) setEngineProgress({ ...p, done: ci * p.total + p.done, total: p.total * activeColors.length });
+        },
+      });
+      if (!isCurrent()) return;
+      plans[oppColor] = plan;
+    }
+    scoutState.personalizedPlan = plans;
+    scoutState.twinMeta = twinMeta;
+    scoutState.personalizeScopeKey = scopeKey;
+    scoutState.twinState = "ready";
+  } catch (err) {
+    if (!isCurrent()) return;
+    console.warn("[scout-personalize]", err?.message || err);
+    // Settle this scope so renders don't reschedule the same run forever.
+    scoutState.personalizeScopeKey = scopeKey;
+    scoutState.twinState = "unavailable";
+  } finally {
+    await sfClient?.close();
+  }
+}

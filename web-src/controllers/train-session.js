@@ -22,6 +22,7 @@ import { coachTipMayReplace, promptCueSan, teachWhy, trainTeachLine, wrongMoveBa
 import { createTrainRecovery } from "../train-recovery.js";
 import { pickOpponentReply, playPositionAfterReply, replyReasonNote, unavailableExplorer } from "../train-opponent.js";
 import { playBookName, playTrailRows, playSessionPgn, resolvePlayColor, takebackToUserMove } from "../train-play.js";
+import { fetchPlayTwinPredictions } from "../train-twin.js";
 import { beginLuckyDiscovery, finishLuckyDiscovery, luckyDiscoveryCurrent } from "../train-lucky-control.js";
 import { createPlayMoveHandler } from "../train-play-input.js";
 import { isNothingToTrainError } from "../train-start.js";
@@ -82,7 +83,7 @@ export function setBlitzEnabled(on) {
 // Binds Train's Home screen (once, when app.js first loads Train) and returns
 // the entry points the shell calls.
 export function createTrainSession() {
-  const entries = { clearBlitzTimer, onFeelingLucky, openPlayInAnalyze, resetTrainBoardIdle, resignPlaySession,
+  const entries = { clearBlitzTimer, onFeelingLucky, openPlayInAnalyze, openPlayTwin, resetTrainBoardIdle, resignPlaySession,
     setBlitzBarVisible, skipTrainingLine, startPlaySessionTracked, startTraining, takebackPlaySession, trainHint };
   const home = createTrainHome({ ...entries, blitzEnabled, setBlitzEnabled });
   return {
@@ -289,7 +290,7 @@ export async function startTraining(mode, options = {}) {
 
 function playBookLabel(play) {
   const session = play || trainState.play;
-  const book = playBookName(session && session.book);
+  const book = playBookName(session && session.book, session);
   const color = session && session.userColor === "black" ? "Black" : "White";
   const they = session && session.lastOppSan ? ` · they ${session.lastOppSan}` : "";
   const reps =
@@ -494,23 +495,14 @@ export function startPlaySessionTracked(options) {
   return pending;
 }
 
-async function startPlaySession({
-  fen,
-  reason,
-  phase,
-  gameId: luckyGameId,
-  white: luckyWhite,
-  black: luckyBlack,
-  sourceUrl: luckySourceUrl,
-} = {}) {
+async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white: luckyWhite, black: luckyBlack, sourceUrl: luckySourceUrl, twinKey = null, twinUsername = null, twinElo = null, userColor: requestedUserColor = null } = {}) {
   if (trainState.trainMode !== "play") return false;
   const startToken = trainState.playStartToken = (trainState.playStartToken || 0) + 1;
   const isCurrentStart = () => trainState.playStartToken === startToken && trainState.trainMode === "play";
-  trainState.smart = null;
-  trainState.training = null;
-  trainState.trainResult = null;
+  trainState.smart = null; trainState.training = null; trainState.trainResult = null;
   const startFen = fen || START_FEN;
-  const book = playBook();
+  const activeTwin = twinKey ? { key: twinKey, username: twinUsername, elo: twinElo } : trainState.playTwin;
+  const book = twinKey ? "twin" : playBook();
   let nodeId = null;
   let playRepertoires = [];
   let repertoireCursors = {};
@@ -549,13 +541,7 @@ async function startPlaySession({
     }
   }
   const selectedMeta = book === "repertoire" ? playRepertoireMeta(selectedTrainRepertoireIds()) : [];
-  const userColor = resolvePlayColor({
-    book,
-    pickerColor: playPickerColor(),
-    repertoireColor: selectedMeta[0] && selectedMeta[0].color,
-    repertoireColors: selectedMeta.map((rep) => rep.color),
-    luckyFen: reason ? startFen : null,
-  });
+  const userColor = requestedUserColor === "black" || requestedUserColor === "white" ? requestedUserColor : resolvePlayColor({ book, pickerColor: playPickerColor(), repertoireColor: selectedMeta[0]?.color, repertoireColors: selectedMeta.map((rep) => rep.color), luckyFen: reason ? startFen : null });
   if (book === "repertoire") {
     // A Lucky FEN may not be a node in the selected trees. Keep cursors empty
     // for those books so the normal Explorer → Maia fallback still works.
@@ -575,7 +561,10 @@ async function startPlaySession({
     fen: info.fen,
     startFen: info.fen,
     book,
-    rating: book === "repertoire" ? null : effectiveMaiaRating(),
+    twinKey: book === "twin" ? activeTwin?.key || null : null,
+    twinUsername: book === "twin" ? activeTwin?.username || null : null,
+    twinElo: book === "twin" ? activeTwin?.elo || null : null,
+    rating: book === "repertoire" ? null : book === "twin" ? (activeTwin?.elo || effectiveMaiaRating()) : effectiveMaiaRating(),
     userColor,
     nodeId,
     rootNodeId: nodeId,
@@ -626,9 +615,20 @@ async function startPlaySession({
 
 // Where the next reply comes from, shown while the opponent thinks.
 function playThinkingSub(play) {
+  if (play.book === "twin") return play.twinUsername || "Opponent model";
   if (play.book === "maia") return "Maia";
   const explorer = play.explorerOff ? "" : "Explorer → ";
   return play.book === "explorer" ? `${explorer}Maia` : `Repertoire → ${explorer}Maia`;
+}
+
+export async function openPlayTwin({ twinKey, username, elo, userColor = "white" } = {}) {
+  if (!twinKey) return false;
+  trainState.trainMode = "play";
+  trainState.playBook = "twin";
+  trainState.playTwin = { key: twinKey, username: username || "Opponent", elo: elo || 1500 };
+  setPlayPickerColor(userColor, { persist: false });
+  shell.switchView("train");
+  return startPlaySessionTracked({ twinKey, twinUsername: username, twinElo: elo, userColor });
 }
 
 async function playOpponentReply() {
@@ -670,17 +670,12 @@ async function playOpponentReply() {
       }
     }
   }
-  const pick = (maiaPredictions) => pickOpponentReply({
-    book: play.book,
-    legalUcis: info.legal_moves,
-    explorer,
-    repertoireReplies,
-    repertoireChildren: play.book === "repertoire" ? [] : playChildren(play.nodeId),
-    maiaPredictions,
-  });
+  const twinPredictions = play.book === "twin" ? await fetchPlayTwinPredictions(play, effectiveMaiaRating(), isCurrent) : [];
+  if (!isCurrent()) return;
+  const pick = (maiaPredictions) => pickOpponentReply({ book: play.book, legalUcis: info.legal_moves, explorer, repertoireReplies, repertoireChildren: play.book === "repertoire" ? [] : playChildren(play.nodeId), maiaPredictions, twinPredictions });
   let reply = pick([]);
   if (!reply.uci) {
-    if (play.book !== "maia" && !explorer.unavailable) play.explorerOff = "out-of-book";
+    if (play.book !== "maia" && play.book !== "twin" && !explorer.unavailable) play.explorerOff = "out-of-book";
     const maia = await fetchPlayMaia(fen, (text) => {
       if (isCurrent()) setTrainBanner("runin", "Opponent thinking…", text);
     });
@@ -722,14 +717,10 @@ async function playOpponentReply() {
     endPlayGame(ended.banner);
     return;
   }
-  const sourceLabel =
-    reply.source === "explorer"
-      ? "Explorer"
-      : reply.source === "repertoire"
-        ? reply.repertoireNames?.length
-          ? `Repertoire · ${reply.repertoireNames.length === 1 ? reply.repertoireNames[0] : `${reply.repertoireNames[0]} +${reply.repertoireNames.length - 1}`}`
-          : "Repertoire"
-        : "Maia";
+  const sourceLabel = reply.source === "twin" ? (play.twinUsername || "Opponent")
+    : reply.source === "explorer" ? "Explorer"
+    : reply.source === "repertoire" ? (reply.repertoireNames?.length ? `Repertoire · ${reply.repertoireNames.length === 1 ? reply.repertoireNames[0] : `${reply.repertoireNames[0]} +${reply.repertoireNames.length - 1}`}` : "Repertoire")
+    : "Maia";
   // Say once per game why the explorer is out; later Maia replies speak for themselves.
   let reason = replyReasonNote(reply);
   if (reply.reason === "explorer-unavailable") {

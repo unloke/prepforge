@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { analyzeGamePositions, AnalysisCancelled } from "./game-analyzer.js";
 import { createEngineProvider } from "./stockfish-provider.js";
-import { loadEngineModule, EngineAssetError } from "./engine-assets.js";
+import { loadEngineNet, EngineAssetError } from "./engine-assets.js";
 import { createEngineAnalysisRun, engineProfile, detectEngineProfile } from "./engine-profile.js";
 
 vi.mock("./engine-assets.js", async importOriginal => ({ ...await importOriginal(),
-  loadEngineModule: vi.fn(async () => ({})),
+  loadEngineNet: vi.fn(async () => new ArrayBuffer(8)),
 }));
 vi.mock("./engine-profile.js", () => ({
   engineProfile: vi.fn(() => ({ net: "lite", workers: 1 })),
@@ -32,7 +32,7 @@ it("starts analysis at the user's depth while detection remains pending", async 
   void detectEngineProfile(); // a background probe that never completes
   const result = await analyzeGamePositions({ positions: [fen], depth: 23 });
   expect(result.get(fen)).toMatchObject({ score_cp: 20 });
-  expect(loadEngineModule).toHaveBeenLastCalledWith("lite");
+  expect(loadEngineNet).toHaveBeenLastCalledWith("lite");
   expect(createEngineProvider).toHaveBeenCalledWith(expect.objectContaining({ net: "lite", maxDepth: 23 }));
   expect(detectEngineProfile).toHaveBeenCalledTimes(1);
   expect(f.run.done).toHaveBeenCalled();
@@ -42,7 +42,7 @@ it("starts analysis at the user's depth while detection remains pending", async 
 it.each([false, true])("analysis waits for assets before either startup deadline or the run guard (cancel=%s)", async cancel => {
   const f = setup();
   let resolveModule;
-  loadEngineModule.mockImplementationOnce(() => new Promise(resolve => { resolveModule = resolve; }));
+  loadEngineNet.mockImplementationOnce(() => new Promise(resolve => { resolveModule = resolve; }));
   let cancelled = false;
   const pending = analyzeGamePositions({ positions: [fen], depth: 12,
     shouldCancel: () => cancelled }).catch(error => error);
@@ -66,8 +66,8 @@ it.each([false, true])("analysis waits for assets before either startup deadline
 
 it("does not arm a crash guard or retry memory profiles when asset preparation fails", async () => {
   const f = setup();
-  const error = new EngineAssetError(new RangeError("compile aborted: out of memory"));
-  loadEngineModule.mockRejectedValueOnce(error);
+  const error = new EngineAssetError(new RangeError("Array buffer allocation failed"));
+  loadEngineNet.mockRejectedValueOnce(error);
   await expect(analyzeGamePositions({ positions: [fen], depth: 12 })).rejects.toBe(error);
   expect(f.run.start).not.toHaveBeenCalled();
   expect(f.run.retry).not.toHaveBeenCalled();

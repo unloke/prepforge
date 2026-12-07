@@ -34,7 +34,7 @@ import {
   parseScoutDatestamp,
   parseSpeedBucket,
   mergeEngineIntoTargets,
-  rankGamePlan,
+
   rankedOpeningBranches,
   normalizeToOpponentTerminal,
   terminalMoveIsOpponent,
@@ -671,7 +671,7 @@ describe("triePrefixStats + route plausibility", () => {
   });
 });
 
-describe("rankedOpeningBranches + rankGamePlan", () => {
+describe("rankedOpeningBranches", () => {
   it("collects one real opening branch per game", () => {
     const { branches: lines } = rankedOpeningBranches(GAMES, "white", { limit: 0 });
     expect(lines.some((g) => g.sans[0] === "e4")).toBe(true);
@@ -882,180 +882,10 @@ describe("rankedOpeningBranches + rankGamePlan", () => {
     expect(rankedOpeningBranches(games, "white").branches.length).toBeLessThanOrEqual(SCOUT_BRANCH_SCORE_CAP);
   });
 
-  it("ranks the lines Maia rates lowest first, the frequent strong line last", () => {
-    const weak = {
-      line: "e2e4>c7c5>g1f3",
-      sans: ["e4", "c5", "Nf3"],
-      ucis: ["e2e4", "c7c5", "g1f3"],
-      games: 12,
-      w: 2,
-      d: 1,
-      l: 9,
-      scorePct: 21,
-      share: 0.45,
-      count: 12,
-      maiaScorePct: 20,
-    };
-    const strong = {
-      line: "d2d4",
-      sans: ["d4"],
-      ucis: ["d2d4"],
-      games: 10,
-      w: 8,
-      d: 0,
-      l: 2,
-      scorePct: 80,
-      share: 0.35,
-      count: 10,
-      maiaScorePct: 80,
-    };
-    const nested = {
-      line: "e2e4",
-      sans: ["e4"],
-      ucis: ["e2e4"],
-      games: 12,
-      w: 2,
-      d: 1,
-      l: 9,
-      scorePct: 21,
-      share: 0.45,
-      count: 12,
-      maiaScorePct: 20,
-    };
-    const ranked = rankGamePlan([strong, nested, weak].map(r => ({ ...r, conditionalReach: 0.4 })), 50, { minGames: 7, oppColor: "white" });
-    expect(ranked.map((r) => r.ucis)).toEqual([["e2e4"], ["e2e4", "c7c5", "g1f3"], ["d2d4"]]);
-    expect(ranked.at(-1).preparationEvidence.value).toBe(0);
-    expect(terminalMoveIsOpponent(ranked[0].ucis, "white")).toBe(true);
-  });
 
-  it("personal relevance and bounded engine opportunity survive Maia disagreement", () => {
-    const stockfishFavorite = {
-      line: "e2e4>e7e5",
-      sans: ["e4", "e5"],
-      ucis: ["e2e4", "e7e5"],
-      games: 20,
-      w: 12,
-      d: 2,
-      l: 6,
-      scorePct: 65,
-      share: 0.4,
-      count: 20,
-      prefilterScore: 40,
-      ancestorFrequency: 0.12,
-      maiaScorePct: 58,
-      maiaWdl: { win: 58, draw: 12, loss: 30 },
-    };
-    const maiaAttack = {
-      line: "d2d4>d7d5",
-      sans: ["d4", "d5"],
-      ucis: ["d2d4", "d7d5"],
-      games: 10,
-      w: 3,
-      d: 1,
-      l: 6,
-      scorePct: 35,
-      share: 0.2,
-      count: 10,
-      prefilterScore: 20,
-      ancestorFrequency: 0.05,
-      maiaScorePct: 32,
-      maiaWdl: { win: 32, draw: 10, loss: 58 },
-    };
-    const ranked = rankGamePlan([stockfishFavorite, maiaAttack].map(r => ({ ...r, conditionalReach: 0.4 })), 50, { oppColor: "black" });
-    expect(ranked.filter((r) => r.preparationEvidence.value > 0)).toHaveLength(1);
-    expect(ranked[0].maiaScorePct).toBe(32);
-  });
 
-  it("the WEAK SPOT category follows Maia's read, not their whole-game results", () => {
-    const base = { games: 10, d: 0, share: 0.3, count: 10, prefilterScore: 0, conditionalReach: 0.4 };
-    // They win these games, but Maia says they play the position badly.
-    const strongMaiaLow = { ...base, line: "e2e4>e7e5", sans: ["e4", "e5"], ucis: ["e2e4", "e7e5"],
-      w: 9, l: 1, scorePct: 90, maiaScorePct: 0, maiaWdl: { win: 0, draw: 0, loss: 100 } };
-    // They lose these games, but Maia says they play the position well.
-    const weakMaiaHigh = { ...base, line: "d2d4>d7d5", sans: ["d4", "d5"], ucis: ["d2d4", "d7d5"],
-      w: 1, l: 9, scorePct: 10, maiaScorePct: 100, maiaWdl: { win: 100, draw: 0, loss: 0 } };
-    const ranked = rankGamePlan([strongMaiaLow, weakMaiaHigh], 50, { oppColor: "black" });
-    expect(ranked.map((r) => r.ucis)).toEqual([["e2e4", "e7e5"], ["d2d4", "d7d5"]]);
-    expect(ranked[0].prepCategory).toBe("attack");
-    expect(ranked[0].belowBaseline).toBe(50);
-    expect(ranked[1].prepCategory).toBe("weapon");
-    expect(ranked[1].preparationEvidence.value).toBe(0);
-  });
 
-  it("Maia availability does not give an ordering bonus", () => {
-    // Enrichment availability is not evidence of greater preparation value.
-    const attackNoMaia = {
-      line: "e2e4",
-      sans: ["e4"],
-      ucis: ["e2e4"],
-      games: 1, w: 0, d: 0, l: 1, scorePct: 0, share: 0.15, count: 1,
-    };
-    const weaponWithMaia = {
-      line: "d2d4",
-      sans: ["d4"],
-      ucis: ["d2d4"],
-      games: 1, w: 1, d: 0, l: 0, scorePct: 100, share: 0.1, count: 1,
-      maiaScorePct: 74, maiaWdl: { win: 74, draw: 13, loss: 13 },
-    };
-    const attackWithMaia = {
-      line: "c2c4",
-      sans: ["c4"],
-      ucis: ["c2c4"],
-      games: 1, w: 0, d: 0, l: 1, scorePct: 0, share: 0.1, count: 1,
-      maiaScorePct: 28, maiaWdl: { win: 28, draw: 10, loss: 62 },
-    };
-    const ranked = rankGamePlan([weaponWithMaia, attackNoMaia, attackWithMaia], 50, {
-      oppColor: "white",
-    });
-    expect(ranked).toEqual([]); // Maia cannot rescue singleton historical evidence.
-  });
 
-  it("returns all qualifying lines without an artificial cap", () => {
-    const lines = [
-      {
-        line: "e2e4",
-        sans: ["e4"],
-        ucis: ["e2e4"],
-        games: 8,
-        w: 2,
-        d: 0,
-        l: 6,
-        scorePct: 25,
-        share: 0.2,
-        count: 8,
-        maiaScorePct: 30,
-      },
-      {
-        line: "d2d4",
-        sans: ["d4"],
-        ucis: ["d2d4"],
-        games: 9,
-        w: 1,
-        d: 0,
-        l: 8,
-        scorePct: 11,
-        share: 0.18,
-        count: 9,
-        maiaScorePct: 45,
-      },
-      {
-        line: "g1f3",
-        sans: ["Nf3"],
-        ucis: ["g1f3"],
-        games: 7,
-        w: 3,
-        d: 0,
-        l: 4,
-        scorePct: 43,
-        share: 0.15,
-        count: 7,
-        maiaScorePct: 60,
-      },
-    ];
-    const ranked = rankGamePlan(lines.map(r => ({ ...r, conditionalReach: 0.4 })), 55, { minGames: 7, oppColor: "white" });
-    expect(ranked.length).toBe(3);
-    expect(ranked.filter((r) => r.preparationEvidence.value > 0)).toHaveLength(2);
-  });
 });
 
 describe("opponentProfile", () => {

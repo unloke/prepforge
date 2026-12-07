@@ -4,17 +4,14 @@
  * What a new Start may reuse from a previous same-username session.
  * Deep-scan and explorer rows are bound to the previous game set; a new Start
  * rebuilds games from newest, so those must not leak into the next report.
- * Maia / Stockfish leaf caches are FEN-keyed and safe to keep.
+ * The Stockfish prep-tree cache is FEN-keyed and safe to keep.
  */
 export function scoutStateCarryover(prevState, username) {
   const sameUser = prevState?.username === username;
   return {
     activeSpeed: sameUser ? prevState.activeSpeed : "all",
     ecoCache: sameUser ? prevState.ecoCache || new Map() : new Map(),
-    maiaResults: sameUser ? prevState.maiaResults || new Map() : new Map(),
-    maiaCache: sameUser ? prevState.maiaCache || new Map() : new Map(),
-    maiaEnrichState: sameUser ? prevState.maiaEnrichState : "idle",
-    prefilterCache: sameUser ? prevState.prefilterCache || new Map() : new Map(),
+    sfTreeCaches: sameUser && prevState.sfTreeCaches ? prevState.sfTreeCaches : { single: new Map(), mpv: new Map() },
     engineByColor: {},
     explorerByColor: {},
   };

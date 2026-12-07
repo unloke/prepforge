@@ -47,8 +47,4 @@ describe("Games and Scout normal-use regressions", () => {
     expect(html).not.toContain("Type · last seen");
   });
 
-  it("puts Scout's engine offer under the report, not above it", () => {
-    const main = html.slice(html.indexOf('<div class="scout-main">'), html.indexOf('id="scout-side"'));
-    expect(main.indexOf('data-unlock-place="scout"')).toBeGreaterThan(main.indexOf('id="scout-results"'));
-  });
 });

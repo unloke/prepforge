@@ -56,7 +56,7 @@ const realShapedProvider = (created) => (options) => createStockfishWasmProvider
   ...options,
   computeBudget: stockfishBudget,
   profileManaged: false,
-  loadModule: async () => ({}),
+  loadNet: async () => ({}),
   reserveMemory: () => ({}),
   createWorker: () => {
     const worker = new FakeEngineWorker();

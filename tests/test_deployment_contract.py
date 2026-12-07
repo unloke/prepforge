@@ -8,7 +8,7 @@ Pins the config/docs/code triples that silently drift apart:
 - ``Dockerfile`` must run uvicorn with the forwarded-header flags the rate
   limiter's correctness depends on (see api/ratelimit.py).
 - ``Dockerfile`` must build the SPA itself (its output is no longer committed) and
-  ship the built tree in the Python image; the engine manifest it fetches the wasm
+  ship the built tree in the Python image; the engine manifest it fetches the nets
   against must be a tracked source file.
 - ``pyproject.toml`` package-data must cover every file of the served static tree
   (bar the CDN-hosted Maia weights and source maps): the wheel drops anything else.
@@ -108,13 +108,13 @@ def test_dockerfile_builds_the_spa_and_serves_it() -> None:
     assert "COPY --from=spa /app/src/prepforge_chess/web/static" in python_stage, (
         "the Python stage must copy the SPA built in the Node stage"
     )
-    # The wasm still comes from the verified fetch, keyed on the manifest.
-    assert "fetch_stockfish_wasm.py" in python_stage
+    # The nets come from the verified fetch, keyed on the manifest.
+    assert "fetch_stockfish_net.py" in python_stage
     assert "web-src/public/engine/stockfish.manifest.json" in python_stage
 
 
 def test_engine_manifest_is_a_tracked_source_file() -> None:
-    # Docker fetches the wasm against this manifest and the packaging/browser
+    # Docker fetches the nets against this manifest and the packaging/browser
     # tests read it without running Node, so it must stay in git even though the
     # rest of web-src/public/engine is generated.
     tracked = subprocess.run(

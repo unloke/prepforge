@@ -39,9 +39,11 @@ web-src/public/engine/*
 # small manifest (hashes/versions/parity) IS tracked as the reproducibility record.
 web-src/public/maia3/*.onnx
 web-src/public/maia3/*.onnx.data
+web-src/public/maia3/opponent-policy-*.bin
 web-src/public/maia3/.stage-*/
 web-src/public/maia3/.maia3.publish.lock
 !web-src/public/maia3/maia3.manifest.json
+!web-src/public/maia3/opponent-model.manifest.json
 
 # Secrets / runtime config — never commit real credentials (Stripe keys,
 # SECRET_KEY, DATABASE_URL). Track .env.example as the documented template.

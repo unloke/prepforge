@@ -2,24 +2,17 @@ import { describe, it, expect, vi } from "vitest";
 
 import { createStockfishWasmProvider } from "./stockfish-provider.js";
 import { localSanLine, pvSan } from "../chess-local.js";
+import { FakeWorker } from "./fake-stockfish-worker.js";
 
 vi.mock("./engine-profile.js", async importOriginal => {
   const actual = await importOriginal();
-  return { ...actual, reserveEngineMemory: vi.fn(() => ({})), engineStarted: vi.fn() };
+  return { ...actual, engineStarted: vi.fn() };
 });
 vi.mock("./engine-assets.js", async importOriginal => ({
-  ...await importOriginal(), loadEngineModule: vi.fn(async () => ({})),
+  ...await importOriginal(), loadEngineNet: vi.fn(async () => new ArrayBuffer(8)),
 }));
 
 const FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
-// A stand-in for the Stockfish worker: records what was posted, replays UCI lines on demand.
-class FakeWorker {
-  constructor() { this.posted = []; this.terminated = false; }
-  postMessage(msg) { this.posted.push(msg); if (msg === "isready") this.emit("readyok"); }
-  terminate() { this.terminated = true; }
-  emit(line) { this.onmessage?.({ data: line }); }
-}
 
 function makeProvider() {
   const fake = new FakeWorker();
@@ -51,7 +44,6 @@ describe("SAN is converted when a line is shown or final, not as it arrives", ()
     await provider.open({ fen: FEN, multipv: 1 });
     fake.emit("info depth 9 score cp 18 pv e2e4 e7e5 g1f3");
     provider.stopSearch();
-    fake.emit("bestmove e2e4");
     const snap = await provider.waitForSearchComplete({ targetDepth: 9, timeoutMs: 1000 });
     expect(snap.running).toBe(false);
     expect(pvSan(snap.fen, snap.pvs[0])).toEqual(["e4", "e5", "Nf3"]);

@@ -66,7 +66,8 @@ export function takebackToUserMove(history) {
   };
 }
 
-export function playBookName(book) {
+export function playBookName(book, play = null) {
+  if (book === "twin") return play?.twinUsername || "Scouted opponent";
   return book === "repertoire" ? "My repertoire" : book === "maia" ? "Maia" : "Lichess explorer";
 }
 
@@ -75,7 +76,7 @@ export function playSessionPgn(play, playerName) {
   const startFen = session.startFen || START_FEN;
   const trail = formatMoveTrail(session.history, startFen);
   const youWhite = session.userColor !== "black";
-  const book = playBookName(session.book);
+  const book = playBookName(session.book, session);
   const opponent = session.rating ? `${book} ${session.rating}` : book;
   const escapeName = (name) => String(name).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]+/g, " ");
   const player = escapeName(String(playerName || "").trim() || "?");

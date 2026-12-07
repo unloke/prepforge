@@ -1,160 +1,118 @@
-// Bundle both installed threaded builds under content-hashed browser URLs.
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+// Vendor fast-web-stockfish (Stockfish 19, GPL-3.0) as a separate program. Its worker,
+// engine builds and nets are copied as static files into one content-hashed folder,
+// beside the GPL text and a note naming the exact source. The app never imports them:
+// it starts the worker by URL and speaks UCI text over postMessage.
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const packageRoot = join(repoRoot, "node_modules", "stockfish");
-const packageJsonPath = join(packageRoot, "package.json");
-const srcDir = join(packageRoot, "bin");
+const packageRoot = join(repoRoot, "node_modules", "fast-web-stockfish");
 const dstDir = join(repoRoot, "web-src", "public", "engine");
+export const REPOSITORY = "https://github.com/unloke/fast-web-stockfish";
+
+// Single-threaded builds: one engine per worker, which is how the app pools them,
+// and no SharedArrayBuffer. Relaxed SIMD where the browser has it, SIMD128 otherwise.
+export const VARIANTS = ["st-relaxed", "st-simd"];
+export const NETS = { big: "nn-1a298aa575a0.nnue", lite: "nn-61e7af4bb97d.nnue" };
+const PREFIX = { big: "sf19-", lite: "sf19-lite-" };
+// Heap one engine holds with its net loaded and Hash 16 (Chrome, 2026-12-07: big 157 MiB,
+// lite 49 MiB), in WASM pages. Detect reserves the big one to learn whether it fits.
+export const HEAP_PAGES = { big: 2512, lite: 784 };
 
 function fail(message) {
   throw new Error(`[sync-stockfish] ${message}`);
 }
 
-// The upstream script asks for a shared WASM heap with a 2 GB maximum. WebKit reserves a
-// shared memory's whole maximum up front, so on iOS three or four engines (analysis pool plus
-// the live board) exhaust the address space and abort with "OOM" on a phone with RAM to spare.
-// Lite: 128 MiB initial, 256 MiB maximum. Big: Node smoke (stockfish-heap-smoke.cjs)
-// on 2026-10-18, default Hash=16 / Threads=1, start/middlegame/rook endgame at
-// depth 16 with carried hash: peak memory.buffer.byteLength=340525056 (~325 MiB).
-// Repeated at 6144 pages (384 MiB), all passed; ~59 MiB (18%) growth headroom.
-export const MAX_HEAP_PAGES = { lite: 4096, big: 6144 };
-const UPSTREAM_MEMORY = "maximum:32768,shared:!0";
+const sha256 = data => createHash("sha256").update(data).digest("hex");
 
-export function capSharedHeap(script, net) {
-  if (!script.includes(UPSTREAM_MEMORY)) fail("shared WebAssembly.Memory declaration changed upstream");
-  return script.replace(UPSTREAM_MEMORY, `maximum:${MAX_HEAP_PAGES[net]},shared:!0`);
+// The commit npm installed, from the lockfile's resolved git URL.
+function installedCommit() {
+  const lock = JSON.parse(readFileSync(join(repoRoot, "package-lock.json"), "utf8"));
+  const commit = lock.packages?.["node_modules/fast-web-stockfish"]?.resolved?.match(/#([0-9a-f]{40})$/)?.[1];
+  if (!commit) fail("package-lock.json does not pin fast-web-stockfish to a commit");
+  return commit;
 }
 
-// Browser workers receive a compiled module and a separately reserved heap.
-// Keep the upstream pthread path, including its module forwarding, intact.
-export function injectSharedHeap(script) {
-  const anchors = [
-    ['function i(t){var r,a;function o(e,s){return fetch(e).then(function(e){var a,o,t,n,r,i=Date.now();if(e.ok)return a=l,o=0,t=e.body.getReader(),n=new ReadableStream({start:function(r){!function n(){t.read().then(function(e){var t=e.done,e=e.value;t?(s(i,a,a),r.close()):(o+=e.byteLength,s(i,o,a),r.enqueue(e),n())}).catch(function e(t){r.error(t),e(t)})}()}}),r=new Headers(e.headers),new Response(n,{status:e.status,statusText:e.statusText,headers:r});throw new Error("HTTP "+e.status+": "+e.statusText)})}function i(){return function(e,t,n){c&&(t=m(t,n,e),a=t,r=r||setTimeout(function(){r=null,c.postMessage(a),1<=a.percent&&(c.close(),c=null)},4))}}',
-      'function i(t){'],
-    ['f={locateFile:function(e){return-1<e.indexOf(".wasm")?-1<e.indexOf(".wasm.map")?u+".map":t||u:',
-      'f={wasmModule:f.wasmModule,wasmMemory:f.wasmMemory,locateFile:function(e){return-1<e.indexOf(".wasm")?-1<e.indexOf(".wasm.map")?u+".map":t||u:'],
-    ['i(),onmessage=onmessage||function(e){if(',
-      'onmessage=onmessage||function(e){if(e.data.wasmModule&&e.data.wasmMemory){f.wasmModule=e.data.wasmModule;f.wasmMemory=e.data.wasmMemory;i();return}if('],
-    ['instantiateWasm:function(t,n){var e=i();return o(u,e).then(function(e){return WebAssembly.instantiateStreaming(e,t)}).then(function(e){return n(e.instance,e.module),e.instance.exports}).catch(function(e){throw console.error("WASM streaming failed:",e),e})}',
-      'instantiateWasm:function(t,n){var e=new WebAssembly.Instance(f.wasmModule,t);return n(e,f.wasmModule),e.exports}'],
-  ];
-  for (const [anchor, replacement] of anchors) {
-    if (script.split(anchor).length !== 2) fail(`worker initialization anchor changed upstream: ${anchor}`);
-    script = script.replace(anchor, replacement);
+export function engineFileNames() {
+  const names = ["st-worker.js", ...Object.values(NETS)];
+  for (const net of Object.keys(NETS)) {
+    for (const variant of VARIANTS) names.push(`${PREFIX[net]}${variant}.mjs`, `${PREFIX[net]}${variant}.wasm`);
   }
-  return script;
+  return names;
 }
 
-function sha256(data) {
-  return createHash("sha256").update(data).digest("hex");
+function sourceNote(commit) {
+  return [
+    "Stockfish 19, built by fast-web-stockfish. Licensed under the GNU GPL v3; see LICENSE.",
+    "These files are a separate program. PrepForge runs them in a Web Worker and talks to",
+    "them only through UCI text messages.",
+    "",
+    `Source for exactly these files: ${REPOSITORY}/tree/${commit}`,
+    "Stockfish upstream: https://github.com/official-stockfish/Stockfish",
+    "",
+  ].join("\n");
 }
 
-export function discoverStockfishBuild({ packageJson, files, net }) {
-  const buildVersion = String(packageJson.buildVersion || "").trim();
-  if (!packageJson.version || !buildVersion) {
-    fail("installed package metadata must include version and buildVersion");
+// Every served file, its bytes, and the folder named by their joint hash.
+export function stockfishBuild() {
+  const dist = join(packageRoot, "dist");
+  if (!existsSync(dist)) fail("fast-web-stockfish is not installed; run `npm ci` first");
+  const commit = installedCommit();
+  const files = {};
+  for (const name of engineFileNames()) {
+    const path = join(dist, name);
+    if (!existsSync(path)) fail(`missing ${name} in fast-web-stockfish/dist`);
+    files[name] = readFileSync(path);
   }
-  const suffix = net === "big" ? "" : "-lite";
-  const candidates = files.filter((name) => new RegExp(`^stockfish-[^-]+${suffix}\\.js$`).test(name));
-  if (candidates.length !== 1) {
-    fail(`expected exactly one threaded ${net} JS build, found: ${candidates.join(", ") || "none"}`);
-  }
-  const sourceJs = candidates[0];
-  const sourceWasm = sourceJs.replace(/\.js$/, ".wasm");
-  if (!files.includes(sourceWasm)) fail(`missing WASM pair for ${sourceJs}`);
-  const filenameVersion = sourceJs.match(/^stockfish-([^-]+)(?:-lite)?\.js$/)?.[1];
-  if (filenameVersion !== buildVersion) {
-    fail(`package buildVersion ${buildVersion} does not match ${sourceJs}`);
-  }
-  return { sourceJs, sourceWasm, buildVersion };
+  files.LICENSE = readFileSync(join(packageRoot, "LICENSE"));
+  files["SOURCE.txt"] = Buffer.from(sourceNote(commit));
+  const hash = createHash("sha256");
+  for (const name of Object.keys(files).sort()) hash.update(name).update(files[name]);
+  return { commit, dir: hash.digest("hex").slice(0, 8), files };
 }
 
-// The browser's engine: the capped script and its wasm, and the engine's identity
-// "sf<build>@<package version>+<wasm sha8>/<net>". npm can ship a new build under the same
-// version, so the identity names the wasm itself and the net embedded in it.
-export function stockfishBuild(net) {
-  if (!existsSync(packageJsonPath) || !existsSync(srcDir)) {
-    fail("stockfish package is not installed; run `npm ci` first");
-  }
-  const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8"));
-  const { sourceJs, sourceWasm, buildVersion } = discoverStockfishBuild({
-    packageJson,
-    files: readdirSync(srcDir),
-    net,
-  });
-  const upstream = readFileSync(join(srcDir, sourceJs), "utf8");
-  const initialBytes = upstream.match(/p=c.INITIAL_MEMORY\|\|(\d+),d\)g=c.wasmMemory/);
-  if (!initialBytes) fail("initial heap declaration changed upstream");
-  const initialHeapPages = Number(initialBytes[1]) / 65536;
-  const script = injectSharedHeap(capSharedHeap(upstream, net));
-  const wasm = readFileSync(join(srcDir, sourceWasm));
-  const nets = [...new Set(wasm.toString("latin1").match(/nn-[0-9a-f]{12}/g) || [])];
-  if (!nets.length) fail("no embedded net identity found");
-  nets.sort();
-  return {
-    packageVersion: packageJson.version,
-    engineVersion: buildVersion,
-    nets,
-    initialHeapPages,
-    maxHeapPages: MAX_HEAP_PAGES[net],
-    bytes: wasm.byteLength,
-    id: `sf${buildVersion}@${packageJson.version}+${sha256(wasm).slice(0, 8)}/${nets.join("+")}`,
-    // Both files sit in a folder named by their joint hash: the wasm is cached as immutable,
-    // and Emscripten's pthread workers find it next to the script's own URL.
-    dir: createHash("sha256").update(script).update(wasm).digest("hex").slice(0, 8),
-    files: { script: { source: sourceJs, data: script }, wasm: { source: sourceWasm, data: wasm } },
-  };
+// What the browser bundle needs per net: the folder, the net's file and size, and the
+// engine identity "sf19-fast@<commit8>/<net>" that saved evals are matched against.
+function identityOf({ commit, dir, files }) {
+  return Object.fromEntries(Object.entries(NETS).map(([net, file]) => [net, {
+    id: `sf19-fast@${commit.slice(0, 8)}/${file.replace(/\.nnue$/, "")}`,
+    dir, net: file, prefix: PREFIX[net], bytes: files[file].byteLength, heapPages: HEAP_PAGES[net],
+  }]));
 }
 
-// Embed the same exact WASM byte count as the manifest; no runtime manifest fetch
-// or Content-Length header is needed for download progress.
 export function stockfishIdentity() {
-  return Object.fromEntries(["big", "lite"].map(net => {
-    const { packageVersion, id, dir, initialHeapPages, maxHeapPages, bytes } = stockfishBuild(net);
-    return [net, { packageVersion, id, dir, initialHeapPages, maxHeapPages, bytes }];
-  }));
+  return identityOf(stockfishBuild());
 }
 
 export function syncStockfish() {
-  const builds = Object.fromEntries(["big", "lite"].map(net => [net, stockfishBuild(net)]));
+  const build = stockfishBuild();
   mkdirSync(dstDir, { recursive: true });
-  const keep = new Set(Object.values(builds).map(b => b.dir));
   for (const name of readdirSync(dstDir)) {
-    if (/^[0-9a-f]{8}$/.test(name) && !keep.has(name)) rmSync(join(dstDir, name), { recursive: true });
+    if (/^[0-9a-f]{8}$/.test(name) && name !== build.dir) rmSync(join(dstDir, name), { recursive: true });
   }
-  const engines = {};
-  for (const [net, build] of Object.entries(builds)) {
-    const folder = join(dstDir, build.dir);
-    mkdirSync(folder, { recursive: true });
-    for (const name of readdirSync(folder)) {
-      if (!["stockfish.js", "stockfish.wasm"].includes(name)) rmSync(join(folder, name));
-    }
-    const files = {};
-    for (const [kind, { source, data }] of Object.entries(build.files)) {
-      const bundled = `${build.dir}/stockfish.${kind === "script" ? "js" : "wasm"}`;
-      const destination = join(dstDir, bundled);
-      writeFileSync(destination, data);
-      chmodSync(destination, 0o644);
-      files[kind] = { bundled, source, sha256: sha256(data) };
-    }
-    const { packageVersion, engineVersion, nets, id, dir, initialHeapPages, maxHeapPages, bytes } = build;
-    engines[net] = { packageVersion, engineVersion, nets, id, dir, initialHeapPages, maxHeapPages, bytes, files };
-    console.log(`[sync-stockfish] bundled ${net}: ${id} in engine/${dir}/`);
+  const folder = join(dstDir, build.dir);
+  mkdirSync(folder, { recursive: true });
+  for (const name of readdirSync(folder)) if (!(name in build.files)) rmSync(join(folder, name));
+  const files = {};
+  for (const [name, data] of Object.entries(build.files)) {
+    const destination = join(folder, name);
+    writeFileSync(destination, data);
+    chmodSync(destination, 0o644);
+    files[name] = sha256(data);
   }
-  const manifest = { package: "stockfish", engines };
+  const manifest = {
+    package: "fast-web-stockfish",
+    source: `${REPOSITORY}/tree/${build.commit}`,
+    commit: build.commit,
+    dir: build.dir,
+    variants: VARIANTS,
+    engines: identityOf(build),
+    files,
+  };
   writeFileSync(join(dstDir, "stockfish.manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  console.log(`[sync-stockfish] bundled fast-web-stockfish@${build.commit.slice(0, 8)} in engine/${build.dir}/`);
   return manifest;
 }
 

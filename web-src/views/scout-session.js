@@ -1,4 +1,3 @@
-import { PREFILTER_IDLE } from "../scout-prefilter.js";
 import { compactScoutGame, restoreScoutGame, scoutHistoryKey } from "../scout-history.js";
 import { scoutLabel } from "./scout-sources.js";
 
@@ -19,17 +18,11 @@ export function createScoutState({ usernames, color, lookups, carry }) {
     explorerByColor: carry.explorerByColor,
     sections: {},
     ecoCache: carry.ecoCache,
-    maiaResults: carry.maiaResults,
-    maiaCache: carry.maiaCache,
-    maiaEnrichState: carry.maiaEnrichState,
-    prefilterEnrichState: PREFILTER_IDLE,
-    prefilterScopeKey: null,
-    prefilterPools: { white: [], black: [] },
-    prefilterRanked: { white: [], black: [] },
-    prefilteredLines: { white: [], black: [] },
-    stockfishDisplayLines: { white: [], black: [] },
-    prefilterCache: carry.prefilterCache,
-    maiaAttemptsUsed: 0,
+    personalizedPlan: { white: null, black: null },
+    personalizeScopeKey: null,
+    twinState: "idle",
+    twinMeta: null,
+    sfTreeCaches: carry.sfTreeCaches,
     // Persistent per-colour opening tries, grown one game at a time as the stream
     // arrives (see insertIntoLiveTries) instead of rebuilt from every game each batch.
     // Anchored to session start (later than any past game) so incremental insertion

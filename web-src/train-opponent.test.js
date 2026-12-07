@@ -242,4 +242,27 @@ describe("playPositionAfterReply", () => {
     expect(out.active).toBe(true);
     expect(out.legalMoves).toEqual(["e2e4", "d2d4"]);
   });
+
+  it("picks from personalized opponent twin predictions when book is 'twin' and falls back to Maia", () => {
+    const reply = pickOpponentReply({
+      book: "twin",
+      legalUcis: LEGAL,
+      twinPredictions: [
+        { move_uci: "c7c5", probability: 0.9 },
+        { move_uci: "e7e5", probability: 0.1 },
+      ],
+      maiaPredictions: [{ move_uci: "e7e5", probability: 1.0 }],
+      rng: () => 0.1,
+    });
+    expect(reply).toEqual({ uci: "c7c5", source: "twin", reason: null });
+
+    const fallback = pickOpponentReply({
+      book: "twin",
+      legalUcis: LEGAL,
+      twinPredictions: [],
+      maiaPredictions: [{ move_uci: "e7e5", probability: 1.0 }],
+      rng: () => 0.1,
+    });
+    expect(fallback).toEqual({ uci: "e7e5", source: "maia", reason: null });
+  });
 });

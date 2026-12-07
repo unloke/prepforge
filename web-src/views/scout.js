@@ -32,7 +32,6 @@ import { createScoutPrepWriter } from "./scout-prep-writer.js";
 import { loadScoutLookups } from "./scout-trees.js";
 import { applyOpeningFilter, bindOpeningBar } from "../scout-opening-bar.js";
 import { bindScoutBoardScrub } from "./scout-board.js";
-import { watchMaiaInit } from "../maia-init-notice.js";
 import { sameFetchSources } from "./shared/source-composer.js";
 
 const SCOUT_E2E_BUILD_ENABLED = import.meta.env.VITE_ENABLE_SCOUT_E2E === "1";
@@ -40,49 +39,21 @@ import { colorRecommendation } from "../scout-stats.js";
 import { buildColorRecommendationBanner } from "../scout-summary.js";
 import { engineScanPatterns } from "../scout-engine.js";
 import {
-  MAIA_ENRICH_LOADING, MAIA_ENRICH_OFF, SCOUT_MAIA_SUCCESS_TARGET,
-  buildGamePlanDisplayLines,
-  classifyMaiaEnrichState,
-  computeMaiaScopeKey,
-  countGlobalMaiaOutcomes,
-  enrichGlobalMaiaPool,
-  globalMaiaPoolNeedsWork,
-  markUnattemptedMaiaFailures,
-  medianOpponentRating,
-  resetMaiaScopeCache,
-} from "../scout-maia.js";
-import {
-  PREFILTER_FAILED, PREFILTER_IDLE, PREFILTER_LOADING, PREFILTER_READY,
-  buildFallbackPrefilterData,
-  computePrefilterScopeKey,
-  mergeGlobalPrefilterRanked,
-  prefilterCacheKey,
-  runStockfishPrefilter,
-} from "../scout-prefilter.js";
-import {
   SCOUT_ERR_NO_GAMES,
-  SCOUT_GAME_PLAN_LIMIT,
-  fensAlongLine,
-  gamePlanCandidates,
-  opponentColorBaseline,
+  SCOUT_SCORING_VERSION,
+  hashGameIdsForScope,
   scoutFetchErrorMessage,
-  trimRankedBranches,
 } from "../scout.js";
-import { NODES_PER_GATE_READ, createPathGuard, selectGuardedRoutes } from "../scout-path-guard.js";
-import { routeKey } from "../scout-preparation-value.js";
-import { createPathGuardEngine } from "../scout-path-guard-engine.js";
 
 import {
   SCOUT_STREAM_BATCH, failedSources, recordStreamResults, renderSourceWarnings, scoutErrorHtml,
   scoutLabel, scoutSourceFailureMessage, scoutStreamCapNoteHtml, sourcesToStream, streamWindow,
 } from "./scout-sources.js";
 import { createScoutSession, createScoutState, noteRepeatedGame, restoreScoutRun, scoutRunSnapshot, settleRefresh } from "./scout-session.js";
-import { captureScoutViewState, restoreScoutViewState, scoutPrefilterFailedNoteHtml } from "./scout-render-state.js";
+import { captureScoutViewState, restoreScoutViewState, scoutEngineProgressLabel, scoutEngineProgressPct } from "./scout-render-state.js";
 
 const RENDER_DEBOUNCE_MS = 400;
 const RENDER_FORCE_EVERY_INITIAL = 25;
-
-const PREFILTER_ENRICH_DEBOUNCE_MS = 400;
 
 /** Games between forced full rerenders while streaming — grows with history size. */
 export function scoutRenderForceEvery(gameCount) {
@@ -107,12 +78,7 @@ export function scoutRenderDebounceMs(gameCount) {
 }
 const EXPLORER_ENRICH_DEBOUNCE_MS = 800;
 const ENGINE_AGG_DEBOUNCE_MS = 400;
-const MAIA_ENRICH_DEBOUNCE_MS = 600;
-const PATH_GUARD_DEBOUNCE_MS = 300;
-// A replay that no longer matches its recorded run re-runs the guard at most this often per scope.
-const PATH_GUARD_MAX_RERUNS = 3;
-
-const perColor = (make) => ({ white: make("white"), black: make("black") });
+const PLAN_DEBOUNCE_MS = 350;
 
 export function createScoutView(deps) {
   const {
@@ -125,7 +91,7 @@ export function createScoutView(deps) {
     parseFenBoard,
     pieceSvg,
     loadPgnIntoAnalyze,
-    maiaAnalysisEnabled = () => true,
+    openTrainPlayTwin = null,
     scoutPickedUsernames = () => [],
     // Unified sign-in gate (app.js): false + sign-in modal for a guest.
     requireSignIn = () => true,
@@ -143,9 +109,7 @@ export function createScoutView(deps) {
   let scoutSession = null;
   let scoutSourceNames = null;
   const scoutBoundEventTargets = new WeakSet();
-  const prefilterEnrich = createEnrichPipeline({ debounceMs: PREFILTER_ENRICH_DEBOUNCE_MS, run: enrichPrefilterReads });
-  const maiaEnrich = createEnrichPipeline({ debounceMs: MAIA_ENRICH_DEBOUNCE_MS, run: enrichMaiaReads });
-  const pathGuard = createEnrichPipeline({ debounceMs: PATH_GUARD_DEBOUNCE_MS, run: rerunPathGuard });
+  const planPipeline = createEnrichPipeline({ debounceMs: PLAN_DEBOUNCE_MS, run: runPlan });
   const engineAgg = createEnrichPipeline({ debounceMs: ENGINE_AGG_DEBOUNCE_MS, run: computeEngineAggregation });
   const explorerEnrich = createEnrichPipeline({ debounceMs: EXPLORER_ENRICH_DEBOUNCE_MS, run: enrichExplorerReads });
   const renderPipeline = createEnrichPipeline({
@@ -254,56 +218,22 @@ export function createScoutView(deps) {
     }
   }
 
-  function engineProgressLabel(p) {
-    if (p?.phase === "path") return "Checking lines…";
-    if (p?.phase === "maia") {
-      return p.total > 0
-        ? `Maia ${p.done}/${p.total}`
-        : "Maia…";
-    }
-    return p && p.total > 0
-      ? `Stockfish ${p.done}/${p.total}`
-      : "Stockfish…";
-  }
-
-  function engineProgressPct(p) {
-    if (!p || !p.total) return 6; // a visible sliver before the first position settles
-    return Math.max(4, Math.min(100, Math.round((p.done / p.total) * 100)));
-  }
-
   function enginePhaseActive() {
-    return (
-      scoutState?.prefilterEnrichState === PREFILTER_LOADING ||
-      scoutState?.maiaEnrichState === MAIA_ENRICH_LOADING
-    );
+    return scoutState?.twinState === "loading";
   }
 
-  // Patch the progress bar in place (no full re-render) so it animates smoothly while
-  // Stockfish/Maia churn through positions between the coarse report rerenders.
   function patchEngineProgressUI() {
     const el = document.getElementById("scout-engine-progress");
     if (!el) return;
-    if (!enginePhaseActive()) {
-      el.classList.add("is-idle");
-      el.innerHTML = "";
-      return;
-    }
+    if (!enginePhaseActive()) { el.classList.add("is-idle"); el.innerHTML = ""; return; }
     const p = scoutState?.engineProgress;
-    // Indeterminate until the first position settles (total unknown): show a sweeping bar
-    // instead of a frozen sliver so the user can tell it's working, not stuck.
     const indeterminate = !p || !p.total;
-    const pct = engineProgressPct(p);
+    const pct = scoutEngineProgressPct(p);
     el.classList.remove("is-idle");
     el.classList.toggle("is-indeterminate", indeterminate);
-    el.setAttribute("role", "progressbar");
-    el.setAttribute("aria-valuemin", "0");
-    el.setAttribute("aria-valuemax", "100");
-    if (indeterminate) {
-      el.removeAttribute("aria-valuenow");
-    } else {
-      el.setAttribute("aria-valuenow", String(pct));
-    }
-    el.innerHTML = html`<span class="scout-progress-label">${engineProgressLabel(p)}</span>
+    el.setAttribute("role", "progressbar"); el.setAttribute("aria-valuemin", "0"); el.setAttribute("aria-valuemax", "100");
+    if (indeterminate) el.removeAttribute("aria-valuenow"); else el.setAttribute("aria-valuenow", String(pct));
+    el.innerHTML = html`<span class="scout-progress-label">${scoutEngineProgressLabel(p)}</span>
       <progress max="100"${indeterminate ? "" : html` value="${pct}"`} aria-label="Scout evaluation"></progress>`;
   }
 
@@ -455,9 +385,8 @@ export function createScoutView(deps) {
     }
   }
 
-  // One colour's report from the current state; `overrides` lets the path guard build the
-  // selector input a render would use without drawing it.
-  function buildSectionReport(oppColor, overrides = {}) {
+  // One colour's report from the current state.
+  function buildSectionReport(oppColor) {
     return buildScoutSectionReport(
       scoutModule,
       scoutState,
@@ -469,14 +398,9 @@ export function createScoutView(deps) {
         explorerReads: scoutState.explorerByColor?.[oppColor] || null,
         engineAgg: engineAggForColor(oppColor),
         engineScan: engineScanForColor(oppColor),
-        maiaResults: scoutState.maiaResults,
-        maiaRatings: scoutState.maiaRatings,
-        maiaEnrichState: scoutState.maiaEnrichState || "idle",
-        prefilterEnrichState: scoutState.prefilterEnrichState || "idle",
-        prefilteredLines: scoutState.prefilteredLines?.[oppColor],
-        pathGuard: pathGuardOption(oppColor),
+        personalizedPlan: scoutState.personalizedPlan?.[oppColor] || null,
+        planState: isStreaming() ? "streaming" : scoutState.twinState,
         trie: liveTrieForColor(oppColor),
-        ...overrides,
       },
     );
   }
@@ -496,6 +420,7 @@ export function createScoutView(deps) {
         {
           usernames: scoutState.usernames,
           streaming: isStreaming(),
+          twinMeta: scoutState.twinMeta || null,
           colorRecHtml: scoutState.color === "white" || scoutState.color === "black" ? "" // one colour: nothing to compare
             : buildColorRecommendationBanner(
               colorRecommendation(
@@ -508,8 +433,6 @@ export function createScoutView(deps) {
       reveal(profileEl);
     }
     scoutState.sections = {};
-    scoutState.maiaResults ||= new Map();
-    if (scoutState.games?.length) scoutState.maiaRatings = perColor((c) => medianOpponentRating(scoutState.games, c));
     const whiteReport = buildSectionReport("white");
     if (whiteReport.sectionData) scoutState.sections.white = whiteReport.sectionData;
     const blackReport = buildSectionReport("black");
@@ -533,7 +456,7 @@ export function createScoutView(deps) {
     });
     const sections = [whiteReport.html, blackReport.html].filter(Boolean);
     const progressHtml = html`<div id="scout-engine-progress" class="scout-engine-progress is-idle"></div>${
-      scoutStreamCapNoteHtml(scoutSession)}${scoutPrefilterFailedNoteHtml(scoutState.prefilterEnrichState === PREFILTER_FAILED)}`;
+      scoutStreamCapNoteHtml(scoutSession)}`;
     if (results) {
       const shownBefore = planRowKeys(results);
       paintSwap(results, sections.length
@@ -556,9 +479,7 @@ export function createScoutView(deps) {
     }
     if (force) updateLiveCounter();
     patchEngineProgressUI();
-    if (!isStreaming() && !isEnrichmentInFlight()) {
-      prefilterEnrich.schedule();
-    }
+    if (!isStreaming() && !planPipeline.inFlight) planPipeline.schedule();
   }
 
   function scheduleRender({ force = false } = {}) {
@@ -600,17 +521,8 @@ export function createScoutView(deps) {
     }
   }
 
-  function isEnrichmentInFlight() {
-    return (
-      prefilterEnrich.inFlight ||
-      maiaEnrich.inFlight
-    );
-  }
-
   function cancelEnrichmentQueues() {
-    prefilterEnrich.cancel();
-    maiaEnrich.cancel();
-    pathGuard.cancel();
+    planPipeline.cancel();
   }
 
   // Everything the current report has in flight, deep scan included.
@@ -624,424 +536,49 @@ export function createScoutView(deps) {
 
 
 
-  // The recorded guard run for one colour, replayed by the report without engine reads.
-  function pathGuardOption(oppColor) {
-    const rec = scoutState?.pathGuard?.[oppColor];
-    if (!rec) return null;
-    return {
-      trace: rec.trace,
-      verdicts: rec.verdicts,
-      onReplay: (replay) => {
-        if (!replay.diverged || rec.diverged) return;
-        rec.diverged = true;
-        console.debug("[scout-path-guard] input changed; re-running", oppColor);
-        if (rec.reruns < PATH_GUARD_MAX_RERUNS) pathGuard.schedule();
-      },
-    };
+  function planScopeKey() {
+    const ids = scoutState.games?.length ? hashGameIdsForScope(scoutState.games) : "0";
+    return `${String(scoutState.username || "").toLowerCase()}|${scoutState.activeSpeed || "all"}|${ids}|${SCOUT_SCORING_VERSION}`;
   }
 
-  // Mean nodes of this colour's depth-8 leaf reads: the guard's cost estimate before its own reads.
-  function meanLeafNodes(candidates) {
-    let sum = 0;
-    let n = 0;
-    for (const line of candidates) {
-      const nodes = scoutState.prefilterCache?.get(prefilterCacheKey(line.terminalFen))?.nodes;
-      if (Number.isFinite(nodes) && nodes > 0) { sum += nodes; n += 1; }
-    }
-    return n ? sum / n : NODES_PER_GATE_READ;
-  }
-
-  /**
-   * Runs the guarded selection for one colour on the exact input a render would select
-   * from (`overrides` stand in for state not yet published) and records it. Returns false
-   * when superseded. Engine failure leaves no record, so the v10 rows show.
-   */
-  async function runPathGuardForColor(oppColor, engine, isCurrent, overrides = {}) {
-    const section = buildSectionReport(oppColor, { ...overrides, pathGuard: null }).sectionData;
-    if (!section?.gamePlanSource?.length) return true;
-    scoutState.pathGuard ||= { white: null, black: null };
-    scoutState.pathGuardVerdicts ||= { white: new Map(), black: new Map() };
-    const prev = scoutState.pathGuard[oppColor];
-    const baseline = section.baselineScorePct;
-    const candidates = gamePlanCandidates(section.gamePlanSource, baseline, { oppColor });
-    const verdicts = scoutState.pathGuardVerdicts[oppColor];
-    const guard = createPathGuard({ engine, fensFor: fensAlongLine, oppColor, leafMeanNodes: meanLeafNodes(candidates), verdicts });
-    const started = Date.now();
-    let result;
-    try {
-      result = await selectGuardedRoutes(candidates, { baseline, limit: SCOUT_GAME_PLAN_LIMIT }, guard);
-    } catch (err) {
-      if (!isCurrent()) return false;
-      console.warn("[scout-path-guard] skipped:", err?.message || err);
-      scoutState.pathGuard[oppColor] = null;
-      return true;
-    }
-    if (!isCurrent()) return false;
-    const flags = { safe: 0, unverified: 0, risk: 0 };
-    for (const row of result.picked) flags[row.pathStatus] = (flags[row.pathStatus] || 0) + 1;
-    const v10Keys = new Set(result.control.map(routeKey));
-    const stats = {
-      ...result.stats, ms: Date.now() - started, anchorRejections: result.anchorRejections, flags,
-      changedRows: result.picked.filter((row) => !v10Keys.has(routeKey(row))).length,
-      v10: result.control.map(routeKey), shown: result.picked.map((row) => [routeKey(row), row.pathStatus]),
-    };
-    scoutState.pathGuard[oppColor] = {
-      trace: guard.trace, verdicts, stats, diverged: false,
-      reruns: prev?.diverged ? prev.reruns + 1 : 0,
-    };
-    console.debug("[scout-path-guard]", oppColor, stats);
-    return true;
-  }
-
-  async function rerunPathGuard(gen) {
-    if (!scoutState?.games?.length || !scoutModule || isStreaming()) return;
-    if (gen !== pathGuard.generation || scoutState.prefilterEnrichState !== PREFILTER_READY) return;
-    const isCurrent = () => gen === pathGuard.generation && Boolean(scoutState);
-    const engine = createPathGuardEngine({ shouldCancel: () => !isCurrent() });
-    let changed = false;
-    try {
-      for (const oppColor of ["white", "black"]) {
-        const rec = scoutState.pathGuard?.[oppColor];
-        if (!rec?.diverged || rec.reruns >= PATH_GUARD_MAX_RERUNS) continue;
-        if (!(await runPathGuardForColor(oppColor, engine, isCurrent))) return;
-        changed = true;
-      }
-    } finally {
-      await engine.close();
-      if (changed && isCurrent()) renderScoutReport();
-    }
-  }
-
-
-  function allOpeningLinesForColor(section, oppColor) {
-    if (!scoutState?.games?.length || !scoutModule?.rankedOpeningBranches) {
-      return [];
-    }
-    // The trie + baseline rank observed routes by measured struggle and family evidence.
-    // Opponent-only conditional reach removes routes they are unlikely to enter before
-    // Stockfish runs; our own chosen moves do not lower that reach.
-    // Bound the engine queue using personal preparation value.
-    const { branches } =
-      scoutModule.rankedOpeningBranches(scoutState.games, oppColor, {
-        speedFilter: scoutState.activeSpeed,
-        trie: section?.trie || null,
-        baselineScorePct: baselineScorePctForColor(oppColor),
-        limit: 0,
-      }) || { branches: [] };
-    return trimRankedBranches(branches);
-  }
-
-  function currentPrefilterScopeKey() {
-    return computePrefilterScopeKey({
-      username: scoutState.username,
-      activeSpeed: scoutState.activeSpeed,
-      games: scoutState.games,
-    });
-  }
-
-  function invalidatePrefilterState() {
+  function invalidatePlanState() {
     if (!scoutState) return;
-    scoutState.prefilterEnrichState = PREFILTER_IDLE;
-    scoutState.prefilterScopeKey = null;
-    scoutState.prefilterPools = { white: [], black: [] };
-    scoutState.prefilterRanked = { white: [], black: [] };
-    scoutState.prefilteredLines = { white: [], black: [] };
-    scoutState.stockfishDisplayLines = { white: [], black: [] };
-    scoutState.pathGuard = { white: null, black: null };
+    scoutState.personalizedPlan = { white: null, black: null };
+    scoutState.personalizeScopeKey = null;
+    scoutState.twinState = "idle";
   }
 
-  function syncMaiaScope() {
-    if (!scoutState?.games?.length) return;
-    scoutState.maiaRatings = perColor((c) => medianOpponentRating(scoutState.games, c));
-    const scopeKey = computeMaiaScopeKey({
-      activeSpeed: scoutState.activeSpeed,
-      gameCount: scoutState.games.length,
-      games: scoutState.games,
-      ratings: scoutState.maiaRatings,
-    });
-    if (resetMaiaScopeCache(scoutState, scopeKey)) {
-      scoutState.maiaAttemptsUsed = 0;
-    }
-  }
-
-  function baselineScorePctForColor(oppColor) {
-    return (
-      scoutState.sections?.[oppColor]?.baselineScorePct ??
-      opponentColorBaseline(scoutState.games, oppColor, {
-        speedFilter: scoutState.activeSpeed,
-      })
-    );
-  }
-
-  function globalMaiaRankedPool() {
-    return mergeGlobalPrefilterRanked(scoutState?.prefilterRanked || {}, {
-      baselineByColor: perColor(baselineScorePctForColor),
-    });
-  }
-
-  function snapshotStockfishDisplayLine(oppColor, lines) {
-    scoutState.stockfishDisplayLines ||= { white: [], black: [] };
-    scoutState.stockfishDisplayLines[oppColor] = lines;
-  }
-
-  function applyPrefilterFallbackForColor(section, oppColor) {
-    const lines = allOpeningLinesForColor(section, oppColor);
-    if (!lines.length) return;
-    const fallback = buildFallbackPrefilterData(lines);
-    scoutState.prefilterPools[oppColor] = fallback.pool;
-    scoutState.prefilterRanked[oppColor] = fallback.ranked;
-    scoutState.prefilteredLines[oppColor] = fallback.ranked.map(entry => entry.line);
-    snapshotStockfishDisplayLine(oppColor, scoutState.prefilteredLines[oppColor]);
-  }
-
-  function refreshGamePlanDisplayLines() {
-    if (!scoutState?.games?.length || !scoutModule) return;
-    scoutState.stockfishDisplayLines ||= { white: [], black: [] };
-    scoutState.prefilteredLines ||= { white: [], black: [] };
-    for (const oppColor of ["white", "black"]) {
-      const stockfish = scoutState.stockfishDisplayLines[oppColor]?.length
-        ? scoutState.stockfishDisplayLines[oppColor]
-        : scoutState.prefilteredLines[oppColor];
-      scoutState.prefilteredLines[oppColor] = buildGamePlanDisplayLines({
-        rankedEntries: scoutState.prefilterRanked?.[oppColor] || [],
-        stockfishDisplayLines: stockfish,
-        maiaResults: scoutState.maiaResults,
-        rating: scoutState.maiaRatings?.[oppColor],
-        fenAfterLine: scoutModule.fenAfterLine,
-      });
-    }
-  }
-
-  function maiaPoolContext() {
-    return {
-      maiaResults: scoutState.maiaResults,
-      getRating: (oppColor) => scoutState.maiaRatings?.[oppColor],
-      fenAfterLine: scoutModule.fenAfterLine,
-    };
-  }
-
-  function prefilterSettled() {
-    return [PREFILTER_READY, PREFILTER_FAILED].includes(scoutState.prefilterEnrichState);
-  }
-
-  async function enrichPrefilterReads(gen) {
+  // The game plan: one run per scope (player, speed, game set), shown once it is done.
+  async function runPlan(gen) {
     if (!scoutState?.games?.length || !scoutModule || isStreaming()) return;
-    if (gen !== prefilterEnrich.generation) return;
-    const scopeKey = currentPrefilterScopeKey();
-    if (prefilterSettled() && scoutState.prefilterScopeKey === scopeKey) {
-      if (globalMaiaRankedPool().length) maiaEnrich.schedule();
-      return;
-    }
-
-    scoutState.prefilterEnrichState = PREFILTER_LOADING;
-    scoutState.engineProgress = { phase: "stockfish", done: 0, total: 0 };
-    scoutState.prefilterPools ||= { white: [], black: [] };
-    scoutState.prefilterRanked ||= { white: [], black: [] };
-    scoutState.prefilteredLines ||= { white: [], black: [] };
-    scoutState.prefilterCache ||= new Map();
-    renderScoutReport();
-
-    // Carry positions counted in earlier colours so the bar climbs monotonically across
-    // the white→black passes instead of snapping back to 0% when black starts.
-    let sfBaseDone = 0;
-    let sfBaseTotal = 0;
-    // The path guard reads each colour's lines before they are published, so the first
-    // engine-ranked plan on screen is already the guarded one.
-    const guardCurrent = () => gen === prefilterEnrich.generation && Boolean(scoutState);
-    const guardEngine = createPathGuardEngine({ shouldCancel: () => !guardCurrent() });
+    if (gen !== planPipeline.generation) return;
+    const scopeKey = planScopeKey();
+    if (scoutState.personalizeScopeKey === scopeKey && scoutState.twinState !== "loading") return;
+    const isCurrent = () => gen === planPipeline.generation && Boolean(scoutState) && !isStreaming();
     try {
-      for (const oppColor of ["white", "black"]) {
-        if (gen !== prefilterEnrich.generation) return;
-        const section = scoutState.sections?.[oppColor];
-        const lines = allOpeningLinesForColor(section, oppColor);
-        if (!lines.length) continue;
-        let lastColorProgress = { done: 0, total: 0 };
-        const result = await runStockfishPrefilter(lines, {
-          fenAfterLine: scoutModule.fenAfterLine,
-          oppColor,
-          baselineScorePct: baselineScorePctForColor(oppColor),
-          cache: scoutState.prefilterCache,
-          shouldCancel: () => gen !== prefilterEnrich.generation,
-          onProgress: (p) => {
-            if (gen !== prefilterEnrich.generation) return;
-            lastColorProgress = p;
-            setEngineProgress({
-              phase: "stockfish",
-              done: sfBaseDone + p.done,
-              total: sfBaseTotal + p.total,
-            });
-          },
-        });
-        sfBaseDone += lastColorProgress.done;
-        sfBaseTotal += lastColorProgress.total;
-        if (gen !== prefilterEnrich.generation) return;
-        scoutState.funnel ||= {};
-        scoutState.funnel[oppColor] = result.funnel;
-        if (!result.ranked?.length && (!result.funnel ||
-          result.funnel.scoreDrops?.noEval === result.funnel.totalLines)) {
-          applyPrefilterFallbackForColor(section, oppColor);
-        } else {
-          const rankedLines = result.ranked.map(entry => entry.line);
-          setEngineProgress({ phase: "path", done: 0, total: 0 });
-          const done = await runPathGuardForColor(oppColor, guardEngine, guardCurrent,
-            { prefilteredLines: rankedLines, prefilterEnrichState: PREFILTER_READY });
-          if (!done) return;
-          scoutState.prefilterPools[oppColor] = result.pool;
-          scoutState.prefilterRanked[oppColor] = result.ranked;
-          scoutState.prefilteredLines[oppColor] = rankedLines;
-          snapshotStockfishDisplayLine(oppColor, scoutState.prefilteredLines[oppColor]);
-        }
-      }
-      if (gen !== prefilterEnrich.generation) return;
-      scoutState.prefilterEnrichState = PREFILTER_READY;
-      scoutState.prefilterScopeKey = scopeKey;
-    } catch (error) {
-      if (gen === prefilterEnrich.generation && scoutState) {
-        console.warn("[scout-prefilter] failed:", error?.message || error);
-        for (const oppColor of ["white", "black"]) {
-          if (scoutState.prefilterPools?.[oppColor]?.length) continue;
-          const section = scoutState.sections?.[oppColor];
-          applyPrefilterFallbackForColor(section, oppColor);
-        }
-        // Settled for this scope, so renders don't re-run it in a loop; the
-        // report's Retry (retryPrefilter) clears the scope to read again.
-        scoutState.prefilterEnrichState = PREFILTER_FAILED;
-        scoutState.prefilterScopeKey = scopeKey;
-      }
+      const { runScoutPersonalization } = await import("../scout-personalize.js");
+      if (!isCurrent()) return;
+      patchEngineProgressUI();
+      await runScoutPersonalization({ scoutState, scopeKey, isCurrent, setEngineProgress });
+    } catch (err) {
+      if (!isCurrent()) return;
+      console.warn("[scout-plan]", err?.message || err);
+      scoutState.personalizeScopeKey = scopeKey;
+      scoutState.twinState = "unavailable";
     } finally {
-      await guardEngine.close();
-      prefilterEnrich.settled(gen);
-      if (gen === prefilterEnrich.generation && scoutState) {
-        renderScoutReport();
-        maiaEnrich.schedule();
-      }
+      planPipeline.settled(gen);
+      if (gen === planPipeline.generation && scoutState) renderScoutReport();
     }
   }
 
-  function retryPrefilter() {
-    if (!scoutState || isStreaming() || scoutState.prefilterEnrichState !== PREFILTER_FAILED) return;
-    scoutState.prefilterScopeKey = null;
-    scoutState.prefilterEnrichState = PREFILTER_IDLE;
-    renderScoutReport();
-    prefilterEnrich.schedule();
-  }
-
-  // Redraws the plan from the Maia reads so far, records the funnel, and returns the
-  // enrichment state those reads add up to.
-  function settledMaiaState() {
-    refreshGamePlanDisplayLines();
-    const outcomes = countGlobalMaiaOutcomes(globalMaiaRankedPool(), {
-      successTarget: SCOUT_MAIA_SUCCESS_TARGET,
-      ...maiaPoolContext(),
-    });
-    const { resolved, failed, missing, expected } = outcomes;
-    scoutState.funnel ||= {};
-    scoutState.funnel.maia = {
-      globalPool: globalMaiaRankedPool().length,
-      attempts: scoutState.maiaAttemptsUsed || 0,
-      resolved, failed, missing, expected,
-    };
-    return classifyMaiaEnrichState(outcomes);
-  }
-
-  function maiaWorkRemaining() {
-    return globalMaiaPoolNeedsWork(globalMaiaRankedPool(), {
-      successTarget: SCOUT_MAIA_SUCCESS_TARGET,
-      attemptsUsed: scoutState.maiaAttemptsUsed || 0,
-      ...maiaPoolContext(),
-    });
-  }
-
-  async function enrichMaiaReads(gen) {
-    // Scout's Maia enrichment is an explicitly Maia-powered read of the
-    // opponent's human-likeness. When analysis-layer Maia is OFF the report
-    // states the requirement instead of silently changing shape.
-    if (!maiaAnalysisEnabled()) {
-      if (scoutState && scoutState.maiaEnrichState !== MAIA_ENRICH_OFF) {
-        scoutState.maiaEnrichState = MAIA_ENRICH_OFF;
-        renderScoutReport();
-      }
-      return;
-    }
-    if (!scoutState?.games?.length || !scoutModule || isStreaming()) return;
-    if (gen !== maiaEnrich.generation) return;
-    if (prefilterEnrich.inFlight) return;
-    if (!prefilterSettled() || !globalMaiaRankedPool().length) return;
-
-    scoutState.maiaResults ||= new Map();
-    scoutState.maiaCache ||= new Map();
-    syncMaiaScope();
-
-    if (!maiaWorkRemaining()) {
-      const nextState = settledMaiaState();
-      if (scoutState.maiaEnrichState !== nextState) {
-        scoutState.maiaEnrichState = nextState;
-        renderScoutReport();
-      }
-      // No render when state is unchanged — avoids a ~1s render loop:
-      // renderScoutReport → schedulePrefilterEnrich → enrichPrefilterReads (settled)
-      // → scheduleMaiaEnrich → enrichMaiaReads (no work, same state) → renderScoutReport → …
-      return;
-    }
-
-    scoutState.maiaEnrichState = MAIA_ENRICH_LOADING;
-    scoutState.maiaAttemptsUsed ||= 0;
-    scoutState.engineProgress = { phase: "maia", done: 0, total: 0 };
-    renderScoutReport();
-
-    try {
-      const { getSharedMaia3Provider } = await import("../engine/maia3-provider.js");
-      if (gen !== maiaEnrich.generation) return;
-      const provider = getSharedMaia3Provider();
-      const maiaNotice = watchMaiaInit(provider, {
-        notices,
-        onRetry: () => maiaEnrich.schedule(),
-      });
-      try {
-        if (maiaWorkRemaining()) {
-          const { attempts } = await enrichGlobalMaiaPool(globalMaiaRankedPool(), {
-            successTarget: SCOUT_MAIA_SUCCESS_TARGET,
-            attemptsUsed: scoutState.maiaAttemptsUsed,
-            provider,
-            fenAfterLine: scoutModule.fenAfterLine,
-            getRating: (oppColor) => scoutState.maiaRatings[oppColor],
-            getBaselineScorePct: (oppColor) =>
-              scoutState.sections?.[oppColor]?.baselineScorePct ?? 0,
-            cache: scoutState.maiaCache,
-            maiaResults: scoutState.maiaResults,
-            shouldCancel: () => gen !== maiaEnrich.generation,
-            onProgress: (p) => {
-              if (gen === maiaEnrich.generation) setEngineProgress(p);
-            },
-          });
-          if (gen !== maiaEnrich.generation) return;
-          scoutState.maiaAttemptsUsed = attempts;
-        }
-        maiaNotice.succeed();
-      } catch (error) {
-        maiaNotice.fail(error);
-        throw error;
-      }
-
-      if (gen !== maiaEnrich.generation) return;
-      scoutState.maiaEnrichState = settledMaiaState();
-    } catch {
-      if (gen === maiaEnrich.generation && scoutState) {
-        for (const entry of globalMaiaRankedPool()) {
-          markUnattemptedMaiaFailures([entry.line], {
-            maiaResults: scoutState.maiaResults,
-            rating: scoutState.maiaRatings?.[entry.oppColor],
-            fenAfterLine: scoutModule.fenAfterLine,
-          });
-        }
-        scoutState.maiaEnrichState = settledMaiaState();
-      }
-    } finally {
-      maiaEnrich.settled(gen);
-      if (gen === maiaEnrich.generation && scoutState) {
-        renderScoutReport();
-      }
-    }
+  function practiceVsOpponent() {
+    const twin = scoutState?.twinMeta;
+    if (!twin?.key) return;
+    const oppColor = getResultsEl()?.querySelector(".scout-section[data-scout-color]:not([hidden])")?.dataset.scoutColor;
+    const userColor = oppColor === "white" ? "black" : "white";
+    if (typeof openTrainPlayTwin === "function") return void openTrainPlayTwin({ twinKey: twin.key, username: twin.username || scoutState.username, elo: twin.elo, userColor });
+    switchView("train");
+    setStatus(`Practice against ${twin.username || scoutState.username} ready in Train → Practice.`);
   }
 
 
@@ -1369,18 +906,17 @@ export function createScoutView(deps) {
             if (scoutState) {
               scoutState.explorerByColor = {};
               scoutState.engineAggByColor = {};
-              invalidatePrefilterState();
-              scoutState.maiaAttemptsUsed = 0;
+              invalidatePlanState();
             }
             cancelEnrichmentQueues();
             renderScoutReport({ force: true });
             explorerEnrich.schedule();
             engineAgg.schedule();
-            prefilterEnrich.schedule();
           },
           callbacks: {
             copyScoutReport,
             runDeepScan: scoutRunDeepScan,
+            practiceVsOpponent,
           },
         });
       });
@@ -1420,7 +956,6 @@ export function createScoutView(deps) {
           return;
         }
         if (e.target.closest?.("[data-scout-load-older]")) return void handleScoutAction();
-        if (e.target.closest?.("[data-scout-retry-prefilter]")) return retryPrefilter();
         await handleScoutResultsClick(e, scoutClickCtx());
       });
 
@@ -1501,7 +1036,7 @@ export function createScoutView(deps) {
     session.state = session.hasMore ? "paused" : "done";
     session.userStopped = false;
     if (accepted > 0) {
-      invalidatePrefilterState();
+      invalidatePlanState();
     }
     flushRender();
     saveToHistory(session);
@@ -1553,8 +1088,7 @@ export function createScoutView(deps) {
     explorerEnrich.cancel();
     engineAgg.cancel();
     document.getElementById("scout-cap-note")?.remove();
-    if (scoutState?.prefilterEnrichState === PREFILTER_LOADING) scoutState.prefilterEnrichState = PREFILTER_IDLE;
-    if (scoutState?.maiaEnrichState === MAIA_ENRICH_LOADING) scoutState.maiaEnrichState = "idle";
+    if (scoutState?.twinState === "loading") scoutState.twinState = "idle";
   }
 
   async function runStream({ session: sessionArg, only } = {}) {
@@ -1625,7 +1159,7 @@ export function createScoutView(deps) {
         // empirical-only scores, because enrichment is gated behind a non-streaming
         // render that this error path would otherwise never trigger.
         if (session.acceptedThisBatch > 0) {
-          invalidatePrefilterState();
+          invalidatePlanState();
         }
         flushRender();
         saveToHistory(session);
@@ -1794,8 +1328,6 @@ export function createScoutView(deps) {
     // Sources changed under a finished or running report (app.js).
     discardReport: resetScout,
     syncSources,
-    // Maia analysis turned on: an open report takes its Maia reads now.
-    onMaiaGate() { if (scoutState?.games?.length) maiaEnrich.schedule(); },
     ...(SCOUT_E2E_BUILD_ENABLED ? { mountE2eRefutationScenario } : {}),
     preload: () => import("../scout.js"),
   };

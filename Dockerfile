@@ -6,26 +6,27 @@
 #
 # The SPA is build output, not source: the `spa` stage below runs the same
 # `npm run build` a developer runs, and the Python image copies its static/ tree.
-# The Stockfish wasm is not copied from there: it is fetched below, from the npm
-# package the committed manifest names, because only the manifest is in git.
+# The Stockfish nets are not copied from there: they are fetched below, from the
+# commit the committed manifest names, because only the manifest is in git.
 
 # --- SPA build (keyed on the frontend sources and lockfile) --------------------
 FROM node:22-slim AS spa
 
 WORKDIR /app
-# Only what `npm run build` reads: the lockfile installs the pinned Vite/Stockfish/
-# ONNX packages, and the sync scripts vendor the engine files Vite's publicDir copies.
+# Only what `npm run build` reads: the lockfile installs the pinned Vite/ONNX packages
+# and fast-web-stockfish (a git commit), and the sync scripts vendor the engine files
+# Vite's publicDir copies.
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY vite.config.js ./
 COPY scripts/sync-stockfish.mjs scripts/sync-ort.mjs scripts/precompress.mjs ./scripts/
 COPY web-src ./web-src
-# sync-engine writes the Stockfish wasm from node_modules; stripping it here keeps
-# the ~99 MB big net out of the copy — the image gets it from the verified fetch
-# below instead, so it never travels twice. The build's brotli twins (*.br, from
-# scripts/precompress.mjs) stay: the fetched wasm is sha256-pinned to the same bytes.
+# sync-engine copies the Stockfish nets from node_modules; stripping them here keeps
+# the 94 MB full net out of the copy — the image gets them from the verified fetch
+# below instead, so they never travel twice. The fetched nets are sha256-pinned to
+# the same bytes.
 RUN npm run build \
-    && rm -f src/prepforge_chess/web/static/engine/*/stockfish.wasm
+    && rm -f src/prepforge_chess/web/static/engine/*/*.nnue
 
 FROM python:3.11-slim
 
@@ -45,17 +46,17 @@ RUN mkdir -p src/prepforge_chess \
     && python -m pip install --no-cache-dir --upgrade pip \
     && python -m pip install --no-cache-dir ".[server]"
 
-# --- Stockfish wasm (keyed on the engine manifest, so deploys reuse this layer) ---
-# The manifest is the committed record: it names the package version and the sha256
-# of each wasm, so an engine bump refetches here and an app change does not.
-COPY scripts/fetch_stockfish_wasm.py web-src/public/engine/stockfish.manifest.json /tmp/engine/
-RUN python /tmp/engine/fetch_stockfish_wasm.py /tmp/engine/stockfish.manifest.json /tmp/engine/out
+# --- Stockfish nets (keyed on the engine manifest, so deploys reuse this layer) ---
+# The manifest is the committed record: it names the engine's commit and the sha256
+# of each net, so an engine bump refetches here and an app change does not.
+COPY scripts/fetch_stockfish_net.py web-src/public/engine/stockfish.manifest.json /tmp/engine/
+RUN python /tmp/engine/fetch_stockfish_net.py /tmp/engine/stockfish.manifest.json /tmp/engine/out
 
 # --- Application layer (rebuilt only when src/ or migrations change) -----------
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY src ./src
-# The built SPA and the fetched wasm complete the static tree the package ships.
+# The built SPA and the fetched nets complete the static tree the package ships.
 COPY --from=spa /app/src/prepforge_chess/web/static ./src/prepforge_chess/web/static
 RUN cp -r /tmp/engine/out/. src/prepforge_chess/web/static/engine/ \
     && python -m pip install --no-cache-dir --no-deps --force-reinstall ".[server]"

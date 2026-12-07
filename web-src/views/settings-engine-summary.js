@@ -7,7 +7,7 @@ const NET = { big: "Full", lite: "Lite" };
 const ORDINAL = ["", "1st", "2nd", "3rd"];
 const workers = n => `${n} worker${n === 1 ? "" : "s"}`;
 const step = (net, n) => `${NET[net]} ×${n}`;
-export const BUSY = ["download", "compile", "waiting", "probe"];
+export const BUSY = ["download", "waiting", "probe"];
 
 export function speedLabel(nps) {
   if (!(nps > 0)) return "";

@@ -13,8 +13,8 @@ export function fixture({ throughput = (_net, n) => n, Memory = class { construc
   if (consent) data.set(PROFILE_KEY, JSON.stringify({ consent, probe: PROBE }));
   const storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
   const engines = [];
-  const modules = { lite: {}, big: {} };
-  const loadModule = vi.fn(async net => { if (net === "big") bigPhase.value = "ready"; return modules[net]; });
+  const nets = { lite: new ArrayBuffer(1), big: new ArrayBuffer(2) };
+  const loadNet = vi.fn(async net => { if (net === "big") bigPhase.value = "ready"; return nets[net]; });
   const reserveMemory = vi.fn(net => reserveEngineMemory(net, Memory));
   // The real manager hands this to Cache Storage; here it only empties the net,
   // which is the state the choice reads.
@@ -34,8 +34,8 @@ export function fixture({ throughput = (_net, n) => n, Memory = class { construc
     return engine;
   });
   let t = 0;
-  const manager = createEngineProfileManager({ storage: () => storage, createEngine, reserveMemory, loadModule, removeAsset,
+  const manager = createEngineProfileManager({ storage: () => storage, createEngine, reserveMemory, loadNet, removeAsset,
     assetState: () => ({ phase: bigPhase.value }), subscribeAsset: () => () => {}, beginSession: () => () => {},
     probeBudget: async () => () => {}, maiaLoad: async () => null, headroom: () => 0, device: () => ({ hardwareConcurrency: 4, deviceMemory: 8 }), now: () => (t += 1000), ...options });
-  return { ...manager, data, storage, engines, createEngine, reserveMemory, removeAsset, loadModule, modules };
+  return { ...manager, data, storage, engines, createEngine, reserveMemory, removeAsset, loadNet, nets };
 }

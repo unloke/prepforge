@@ -1,4 +1,4 @@
-// One compiled module per immutable URL per page; Cache Storage holds only bytes.
+// One copy of each net's bytes per page; Cache Storage keeps them between visits.
 const CACHE_NAME = "prepforge-stockfish";
 
 export class EngineAssetError extends Error {
@@ -12,10 +12,9 @@ export function createEngineAssetManager({
   builds = globalThis.__STOCKFISH__,
   fetchAsset = (...args) => fetch(...args),
   cacheStorage = () => globalThis.caches,
-  wasm = WebAssembly,
 } = {}) {
   const entries = new Map();
-  const urlFor = net => `/static/engine/${builds[net].dir}/stockfish.wasm`;
+  const urlFor = net => `/static/engine/${builds[net].dir}/${builds[net].net}`;
   const folders = new Set(Object.values(builds).map(b => b.dir));
   function entryFor(net) {
     const url = urlFor(net);
@@ -61,7 +60,7 @@ export function createEngineAssetManager({
       response = await cache?.match(url);
     } catch { /* denied, private mode or eviction: use the network */ }
     const cached = !!response;
-    emit(entry, { phase: cached ? "compile" : "download" });
+    if (!cached) emit(entry, { phase: "download" });
     if (!response) response = await fetchAsset(url);
     if (!response.ok) throw new Error(`HTTP ${response.status} loading ${url}`);
     if (!live()) throw new Error(`net ${entry.state.net} removed`);
@@ -73,7 +72,7 @@ export function createEngineAssetManager({
       const stream = new TransformStream();
       writer = stream.writable.getWriter();
       stored = Promise.resolve().then(() => cache.put(url, new Response(stream.readable, {
-        headers: { "Content-Type": "application/wasm" },
+        headers: { "Content-Type": "application/octet-stream" },
       }))).then(() => {
         void prune(cache).catch(() => {});
       }).catch(() => {
@@ -103,7 +102,6 @@ export function createEngineAssetManager({
               emit(entry, { loaded: bytes.byteLength });
             }
             if (writer) void writer.close().catch(() => {});
-            emit(entry, { phase: "compile" });
             controller.close();
           } else {
             emit(entry, { loaded: entry.state.loaded + chunk.value.byteLength });
@@ -123,18 +121,14 @@ export function createEngineAssetManager({
       },
     });
     entry.abort = () => { stopped = true; failStream?.(new Error(`net ${entry.state.net} removed`)); void counted.cancel().catch(() => {}); };
-    const input = new Response(counted, { headers: { "Content-Type": "application/wasm" } });
-    // MIME is normalized above, so an actual compile error is never retried as a
-    // second download. Older engines without streaming compile consume bytes once.
     try {
-      const module = reader && typeof wasm.compileStreaming === "function"
-        ? await wasm.compileStreaming(input)
-        : await wasm.compile(await input.arrayBuffer());
+      const bytes = await new Response(counted).arrayBuffer();
+      if (stopped || !live()) throw new Error(`net ${entry.state.net} removed`);
       emit(entry, { phase: "ready" });
-      return module;
+      return bytes;
     } catch (error) {
-      // A streaming compiler can reject before EOF. Stop both consumers then,
-      // rather than leaving a fetch or cache write waiting on abandoned pulls.
+      // Stop both consumers, rather than leaving a fetch or cache write waiting on
+      // abandoned pulls.
       stopped = true;
       if (writer) void writer.abort(error).catch(() => {});
       await reader?.cancel(error).catch(() => {});
@@ -143,7 +137,8 @@ export function createEngineAssetManager({
   }
   return {
     engineAssetState(net) { return { ...entryFor(net).state }; },
-    loadEngineModule(net) {
+    // The net's bytes as an ArrayBuffer; each engine worker gets its own copy.
+    loadEngineNet(net) {
       const entry = entryFor(net);
       const generation = entry.generation;
       entry.promise ||= Promise.resolve().then(() => load(entry, urlFor(net))).catch(cause => {
@@ -171,4 +166,4 @@ export function createEngineAssetManager({
   };
 }
 
-export const { loadEngineModule, removeEngineAsset, subscribeEngineAsset, engineAssetState, isEngineAssetCached } = createEngineAssetManager();
+export const { loadEngineNet, removeEngineAsset, subscribeEngineAsset, engineAssetState, isEngineAssetCached } = createEngineAssetManager();

@@ -5,7 +5,7 @@ import { fixture, PROBE } from "./engine-profile.fixture.js";
 // The full net is 94 MB. This device answers for it once (ask), the answer is
 // remembered, and a step down to lite takes the bytes off the disk again.
 const device = () => ({ hardwareConcurrency: 4, deviceMemory: 8 });
-const reload = (f, options = {}) => createEngineProfileManager({ storage: () => f.storage, loadModule: f.loadModule,
+const reload = (f, options = {}) => createEngineProfileManager({ storage: () => f.storage, loadNet: f.loadNet,
   assetState: () => ({ phase: "idle" }), device, ...options });
 
 describe("the full engine asks first", () => {
@@ -14,18 +14,18 @@ describe("the full engine asks first", () => {
     // A first visit sets the device up without a byte of the full net: Detect
     // reserves its heap, learns it fits, and the question is what comes next.
     expect(await f.detectEngineProfile()).toMatchObject({ net: "lite", workers: 1 });
-    expect(f.loadModule.mock.calls).toEqual([["lite"]]);
+    expect(f.loadNet.mock.calls).toEqual([["lite"]]);
     expect(f.fullEngineChoice()).toBe("ask");
     // "Keep lite": still nothing fetched, and the question is not asked again.
     expect(await f.chooseFullEngine(false)).toMatchObject({ net: "lite", workers: 1 });
-    expect(f.loadModule.mock.calls).toEqual([["lite"]]);
+    expect(f.loadNet.mock.calls).toEqual([["lite"]]);
     expect(f.fullEngineChoice()).toBe("download");
     // Another visit reads the answer from this device's record.
     const again = reload(f);
     expect(again.fullEngineChoice()).toBe("download");
     again.engineStarted();
     await Promise.resolve();
-    expect(f.loadModule.mock.calls).toEqual([["lite"]]);
+    expect(f.loadNet.mock.calls).toEqual([["lite"]]);
   });
 
   it("fetches the full net on a yes, and starts it on a later visit", async () => {
@@ -33,22 +33,22 @@ describe("the full engine asks first", () => {
     const f = fixture({ consent: null, bigPhase });
     f.detectEngineProfile();
     await Promise.resolve();
-    expect(f.loadModule).not.toHaveBeenCalledWith("big");
+    expect(f.loadNet).not.toHaveBeenCalledWith("big");
     expect(await f.chooseFullEngine(true)).toMatchObject({ net: "big", workers: 1, source: "user" });
-    expect(f.loadModule).toHaveBeenCalledWith("big");
+    expect(f.loadNet).toHaveBeenCalledWith("big");
     // Yes is this device's answer: no question, and the net is prepared again.
     const again = reload(f);
     expect(again.engineProfile()).toMatchObject({ net: "big", source: "user" });
     expect(again.fullEngineChoice()).toBeNull();
     again.engineStarted();
-    await vi.waitFor(() => expect(f.loadModule.mock.calls.filter(([net]) => net === "big")).toHaveLength(2));
+    await vi.waitFor(() => expect(f.loadNet.mock.calls.filter(([net]) => net === "big")).toHaveLength(2));
   });
 
   it("never asks a device that cannot reserve the full net's heap", async () => {
-    const Memory = class { constructor(d) { if (d.maximum === globalThis.__STOCKFISH__.big.maxHeapPages) throw new RangeError("no address space"); } };
+    const Memory = class { constructor(d) { if (d.initial === globalThis.__STOCKFISH__.big.heapPages) throw new RangeError("no address space"); } };
     const f = fixture({ Memory });
     expect(await f.detectEngineProfile()).toMatchObject({ net: "lite", workers: 1 });
-    expect(f.loadModule.mock.calls).toEqual([["lite"]]);
+    expect(f.loadNet.mock.calls).toEqual([["lite"]]);
     expect(f.fullEngineChoice()).toBeNull();
   });
 
@@ -88,10 +88,10 @@ describe("the full engine asks first", () => {
     f.setEngineProfile({ net: "lite", workers: 1 });
     expect(f.removeAsset).toHaveBeenCalledWith("big");
     expect(f.fullEngineChoice()).toBe("download");
-    f.loadModule.mockClear();
+    f.loadNet.mockClear();
     // Bringing it back is the same yes, and it fetches the bytes again.
     expect(await f.chooseFullEngine(true)).toMatchObject({ net: "big", source: "user" });
-    expect(f.loadModule).toHaveBeenCalledWith("big");
+    expect(f.loadNet).toHaveBeenCalledWith("big");
   });
 
   it("keeps the answer across a new engine build, and measures the net again", () => {

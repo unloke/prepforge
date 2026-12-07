@@ -3,7 +3,7 @@ import { pvSan } from "../chess-local.js";
 import { ANALYSIS_MAX_NODES, createEngineProvider } from "./stockfish-provider.js";
 import { waitForEngineSearch } from "./engine-search-wait.js";
 import { stockfishBudget } from "./compute-budget.js";
-import { loadEngineModule, EngineAssetError } from "./engine-assets.js";
+import { loadEngineNet, EngineAssetError } from "./engine-assets.js";
 import { usableEngineProfile, createEngineAnalysisRun } from "./engine-profile.js";
 
 // Whole-game analysis in the browser (Phase 2). Drives the browser Stockfish
@@ -158,7 +158,7 @@ export async function analyzeGamePositions(options) {
       // Both startup deadlines and the whole-run crash marker begin after assets.
       if (pooled) {
         const assetNet = run.profile().net;
-        await loadEngineModule(assetNet);
+        await loadEngineNet(assetNet);
         if (options.shouldCancel?.()) throw new AnalysisCancelled();
       }
       const attempt = run?.start();

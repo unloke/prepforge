@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { applyScoutColorTabs } from "../scout-report.js";
-import { captureScoutViewState, restoreScoutViewState, scoutPrefilterFailedNoteHtml } from "./scout-render-state.js";
+import { captureScoutViewState, restoreScoutViewState } from "./scout-render-state.js";
 
 // A small element tree: enough selector support (tag, .class, #id, [attr],
 // [attr="v"], descendant, comma lists) for what the Scout helpers query.
@@ -132,9 +132,3 @@ describe("scout colour tabs", () => {
   });
 });
 
-describe("scout prefilter failure note", () => {
-  it("offers a retry only when the read failed", () => {
-    expect(String(scoutPrefilterFailedNoteHtml(true))).toContain("data-scout-retry-prefilter");
-    expect(String(scoutPrefilterFailedNoteHtml(false))).toBe("");
-  });
-});

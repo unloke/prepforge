@@ -19,6 +19,7 @@ import { setTrainBanner } from "../train-banner.js";
 import { persistence, shell } from "../core/app-context.js";
 import { confirmAbandonGame } from "../train-play.js";
 import { cancelLuckyDiscovery, cancelLuckyPractice } from "../train-lucky-control.js";
+import { applyPlayBookPick, buildPlayBookPickerItems, refreshCachedOpponentTwins } from "../train-twin.js";
 
 const { switchView, syncWorkspaceUrl } = shell;
 const { flushTrainSync } = persistence;
@@ -37,7 +38,8 @@ let session = null;
 export const PLAY_COLOR_KEY = "prepforge.play_color";
 
 const MODE_NAMES = { smart: "Due queue", all_lines: "Rehearse", play: "Practice" };
-const BOOK_NAMES = { explorer: "Lichess explorer", maia: "Maia", repertoire: "my repertoires" };
+const BOOK_NAMES = { explorer: "Lichess explorer", maia: "Maia", repertoire: "my repertoires", twin: "scouted opponent" };
+let cachedOpponentTwins = [];
 const KIND_NAMES = { weak: "Weak spot", due: "Due review", new: "New move", polish: "Polish" };
 let preview;
 const ROW_ERROR_IDS = { smart: "train-due-error", all_lines: "train-rehearse-error", play: "train-play-error" };
@@ -121,7 +123,8 @@ export function trainScopeLabel(state = trainState) {
     if (play?.luckyReason) return luckyLabel(play);
     const book = play?.book || playBook();
     const color = (play?.userColor || playPickerColor()) === "black" ? "Black" : "White";
-    return `vs ${BOOK_NAMES[book]} · ${color}`;
+    const oppName = book === "twin" ? (play?.twinUsername || state.playTwin?.username || BOOK_NAMES.twin) : BOOK_NAMES[book];
+    return `vs ${oppName} · ${color}`;
   }
   if (mode === "all_lines") return state.training?.repertoire_name || repertoireName(state.trainingRepertoireId) || "";
   if (state.smart) return state.smart.scopeLabel;
@@ -318,7 +321,8 @@ export async function paintTrainHome() {
   rehearseBtn.hidden = signedIn && !rep;
   // Practice
   const book = playBook();
-  setChip("train-play-book", `vs ${BOOK_NAMES[book]}`);
+  setChip("train-play-book", `vs ${book === "twin" ? (trainState.playTwin?.username || BOOK_NAMES.twin) : BOOK_NAMES[book]}`);
+  void refreshCachedOpponentTwins().then((list) => { cachedOpponentTwins = list; });
   document.getElementById("train-bots").innerHTML = html`${trainBotsHtml({ usable: usableBooks(), selected: book, reasons: { explorer: "Link Lichess", repertoire: "Sign in" } })}`;
   const repsChip = document.getElementById("train-play-reps");
   repsChip.hidden = book !== "repertoire";
@@ -384,7 +388,7 @@ const PLAY_BOOKS = ["explorer", "maia", "repertoire"];
 function usableBooks() {
   const state = appState;
   const linked = state.signedIn && (!!state.lichessUsername || lichessAccounts().length > 0);
-  return { explorer: linked, repertoire: !!state.signedIn, maia: true };
+  return { explorer: linked, repertoire: !!state.signedIn, maia: true, twin: Boolean(trainState.playTwin?.key) };
 }
 
 // The opponent the next game uses: the picked one when it can play here, else Maia.
@@ -543,17 +547,9 @@ function bind() {
     selected: [trainState.trainingRepertoireId || ""],
     onChange: ([id]) => { trainState.trainingRepertoireId = id; void paintTrainHome(); },
   }));
-  $("train-play-book").addEventListener("click", (e) => {
-    const usable = usableBooks();
-    openTrainPicker(e.currentTarget, {
-      label: "Opponent",
-      items: PLAY_BOOKS.map((id) => ({
-        id, label: BOOK_NAMES[id][0].toUpperCase() + BOOK_NAMES[id].slice(1), disabled: !usable[id],
-        sub: usable[id] ? "" : id === "explorer" ? "Link Lichess in Settings" : "Sign in",
-      })),
-      selected: [playBook()],
-      onChange: ([id]) => { trainState.playBook = id; void paintTrainHome(); },
-    });
+  $("train-play-book").addEventListener("click", async (e) => {
+    const anchor = e.currentTarget; cachedOpponentTwins = await refreshCachedOpponentTwins();
+    openTrainPicker(anchor, { label: "Opponent", items: buildPlayBookPickerItems(PLAY_BOOKS, BOOK_NAMES, usableBooks(), cachedOpponentTwins), selected: [playBook() === "twin" && trainState.playTwin?.key ? `twin:${trainState.playTwin.key}` : playBook()], onChange: ([id]) => { applyPlayBookPick(id, cachedOpponentTwins, trainState); void paintTrainHome(); } });
   });
   // A Random-position discovery is the Practice pane's own work: leaving the
   // pane cancels it, so a late position cannot open its game over the Drill

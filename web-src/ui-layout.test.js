@@ -843,8 +843,6 @@ describe("workspace chrome layout", () => {
     const coverageScan = app.slice(app.indexOf("async function runCoverageScanUI()"), app.indexOf("async function previewCoverageReplies"));
     expect(coverageScan).toContain("ensureCoverageView()");
     expect(coverageScan).not.toContain("maiaAnalysisEnabled");
-    expect(scoutView).toContain("MAIA_ENRICH_OFF");
-    expect(scoutView).toContain("maiaAnalysisEnabled");
     // The download status Settings shows peeks instead of constructing the worker.
     expect(readFileSync(join(root, "engine", "engine-downloads.js"), "utf8")).toContain("peekMaia = peekSharedMaia3Provider");
     expect(settingsView).toContain("renderMaiaAnalysis");

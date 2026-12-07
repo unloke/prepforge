@@ -16,7 +16,7 @@ function harness({ fits = true, cachedBig = false, cachedMaia = false, online = 
     assetState: () => ({ ...asset }),
     subscribeAsset: (_net, fn) => { assetListeners.add(fn); return () => assetListeners.delete(fn); },
     assetCached: vi.fn(async () => cachedBig),
-    loadModule: vi.fn(async () => { setAsset({ phase: "download", loaded: 50_000_000 }); setAsset({ phase: "ready" }); return {}; }),
+    loadNet: vi.fn(async () => { setAsset({ phase: "download", loaded: 50_000_000 }); setAsset({ phase: "ready" }); return {}; }),
     removeAsset: vi.fn(async () => setAsset({ phase: "idle", loaded: 0 })),
     fits: () => fit,
     chooseFull: vi.fn(async () => {}),
@@ -74,7 +74,7 @@ describe("engine downloads", () => {
     await store.refreshDownloads();
     expect(store.downloadState("stockfish")).toMatchObject({ phase: "ready", version: "v19" });
     expect(store.downloadState("maia").phase).toBe("ready");
-    expect(deps.loadModule).not.toHaveBeenCalled();
+    expect(deps.loadNet).not.toHaveBeenCalled();
   });
 
   it("downloads the full net with progress, and only after the device's yes", async () => {
@@ -82,7 +82,7 @@ describe("engine downloads", () => {
     await store.refreshDownloads();
     const seen = [];
     store.subscribeDownloads(() => seen.push(store.downloadState("stockfish").phase));
-    deps.loadModule.mockImplementationOnce(async () => {
+    deps.loadNet.mockImplementationOnce(async () => {
       setAsset({ phase: "download", loaded: 49_532_720 });
       const mid = store.downloadState("stockfish");
       expect(mid.phase).toBe("downloading");
@@ -118,7 +118,7 @@ describe("engine downloads", () => {
     const b = await full.store.startDownload("stockfish");
     expect(b.phase).toBe("error");
     expect(b.error).toBe(`Not enough storage: it needs ${formatMB(globalThis.__STOCKFISH__.big.bytes)} and 20 MB is free.`);
-    expect(full.deps.loadModule).not.toHaveBeenCalled();
+    expect(full.deps.loadNet).not.toHaveBeenCalled();
   });
 
   it("follows a Maia load another caller started, and keeps a failure readable for Retry", async () => {

@@ -467,14 +467,7 @@
   #view-replay .ledger-empty.empty-state.big { padding: 16px; }
   #view-replay .ledger-empty.empty-state.big h3 { font-size: 15px; }
   #view-replay .empty-state.big p:empty { display: none; }
-  /* The engine offer (Maia's 46 MB download) waits under the report on a phone:
-     the first screen is the opponent's lines, and the offer's card follows them.
-     Only once there is a report: while games stream the page is short, and the
-     card would sit 500px below the stream with nothing between. */
-  #view-replay .scout-panel:not(:has(#scout-results:not(:empty))) .scout-main > [data-unlock-place="scout"] { display: none; }
-  #view-replay .scout-main > [data-unlock-place="scout"] { order: 2; }
-  /* The report's blocks keep the page's 12px step: the grid's 24px and the
-     offer's own 12px margin put 36px between the offer and the empty card. */
+  /* The report's blocks keep the page's 12px step. */
   #view-replay .scout-grid { row-gap: var(--phone-gap); }
   /* A row's detail waits off screen until its row is tapped (phone/detail-sheet.js). */
   #view-replay :is(.games-panel, .scout-panel):not([data-detail-open]) .detail-pane { display: none; }
@@ -482,7 +475,6 @@
   #view-replay .detail-pane > .focus { padding: 0; }
   /* The board gives way so the line's actions show without scrolling the sheet. */
   #view-replay .detail-pane .focus-board { width: min(100%, calc(var(--viewport-height) * 0.46)); max-width: none; align-self: center; margin-inline: auto; }
-  #view-replay .scout-main > [data-unlock-place="scout"] { margin-bottom: 0; }
 
   #view-replay .games-panel > .page-head { gap: 4px; }
   #view-replay .games-refresh-btn { width: auto; padding-inline: 10px; white-space: nowrap; }

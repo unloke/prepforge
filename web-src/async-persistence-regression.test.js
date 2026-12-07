@@ -252,7 +252,7 @@ it("the application wires Scout's handoff recorder", async () => {
   const deps = Object.fromEntries(["escapeHtml", "setStatus", "switchView", "api", "showInputModal",
     "createRepertoirePrompt", "editRepertoire", "boardAfterMove", "buildProvisionalNode", "hardFlushBuild",
     "selectBuildNode", "resolveBuildId", "setBuildSync", "notices", "parseFenBoard", "pieceSvg",
-    "startLichessOAuth", "loadPgnIntoAnalyze", "effectiveMaiaRating", "maiaAnalysisEnabled",
+    "startLichessOAuth", "loadPgnIntoAnalyze", "openTrainPlayTwin", "effectiveMaiaRating", "maiaAnalysisEnabled",
     "scoutPickedUsernames", "requireSignIn", "effectiveStockfishDepth", "queueBuildAdd"].map((key) => [key, noop]));
   const run = compile("async function ensureScoutView(", { ...deps, rememberHandoff,
     preloadScoutView: async () => ({ createScoutView }) }, "let scoutView = null");

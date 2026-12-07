@@ -97,8 +97,7 @@
 .scout-side { position: relative; align-self: start; max-height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow: auto; padding: 16px; container: scout-side / inline-size; }
 
 .scout-panel:not(:has(.scout-section)) .scout-grid { grid-template-columns: minmax(0, 1fr); }
-.scout-panel:not(:has(.scout-section)) .scout-side,
-.scout-panel:not(:has(#scout-results:not(:empty))) .scout-main > [data-unlock-place="scout"] { display: none; }
+.scout-panel:not(:has(.scout-section)) .scout-side { display: none; }
 
 .scout-stream { display: none; align-items: center; gap: 14px; padding: 14px 18px; }
 .scout-stream > div:last-child { flex: 1; display: flex; flex-direction: column; gap: 3px; }
@@ -149,7 +148,6 @@
   .scout-results,
   .scout-section:not([hidden]) { display: contents; }
   .scout-panel.is-streaming:has(#scout-results:empty) :is(.scout-skeleton, .scout-loading-results) { display: contents; }
-  .scout-panel.is-streaming .scout-main > [data-unlock-place="scout"] { order: 2; }
   .scout-side { order: 1; align-self: stretch; }
   .scout-intel-charts-strip { order: 2; }
 }

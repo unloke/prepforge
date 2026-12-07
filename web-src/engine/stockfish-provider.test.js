@@ -1,55 +1,26 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { createStockfishWasmProvider, engineIdentity, engineScriptUrl, STOCKFISH } from "./stockfish-provider.js";
+import { createStockfishWasmProvider, engineIdentity, engineScriptUrl, engineModuleUrl, STOCKFISH } from "./stockfish-provider.js";
 import { setEngineProfile, resetEngineProfile, reportEngineFailure, guardEngineStartup,
   createEngineProfileManager, usableEngineProfile } from "./engine-profile.js";
 import { EngineAssetError } from "./engine-assets.js";
 import { createComputeBudget } from "./compute-budget.js";
+import { FakeWorker } from "./fake-stockfish-worker.js";
 
 vi.mock("./engine-profile.js", async importOriginal => {
   const actual = await importOriginal();
-  return { ...actual, reserveEngineMemory: vi.fn(() => ({})),
+  return { ...actual,
     usableEngineProfile: vi.fn(actual.usableEngineProfile),
     guardEngineStartup: vi.fn(actual.guardEngineStartup),
     engineStarted: vi.fn(), reportEngineFailure: vi.fn(actual.reportEngineFailure) };
 });
 vi.mock("./engine-assets.js", async importOriginal => ({ ...await importOriginal(),
-  loadEngineModule: vi.fn(async () => ({})),
+  loadEngineNet: vi.fn(async () => new ArrayBuffer(8)),
 }));
 
 const FEN_A = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const FEN_B = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
 const FEN_C = "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1";
-
-// A controllable stand-in for the Stockfish Web Worker. It records everything posted to it
-// and lets the test deliver UCI lines back on demand (engine output is asynchronous in real
-// life, so the test drives the exact interleaving that triggers the stale-line bug). The
-// handshake (`isready` → `readyok`) is auto-answered so open()/update() can resolve.
-class FakeWorker {
-  // `autoReady = false` models a worker still starting up: it never answers `isready`, so the
-  // provider stays mid-handshake — the state needed to exercise close()-during-init.
-  constructor({ autoReady = true } = {}) {
-    this.posted = [];
-    this.onmessage = null;
-    this.onerror = null;
-    this.terminated = false;
-    this.autoReady = autoReady;
-  }
-  postMessage(msg) {
-    if (this.terminated) return;
-    this.posted.push(msg);
-    if (msg === "isready" && this.autoReady) this.emit("readyok");
-  }
-  // A terminated worker delivers no more messages — modelling the real Worker.terminate(), which
-  // is what stops a torn-down (wedged) engine's late output from reaching handleLine.
-  terminate() {
-    this.terminated = true;
-  }
-  emit(line) {
-    if (this.terminated) return;
-    if (this.onmessage) this.onmessage({ data: line });
-  }
-}
 
 function makeProvider() {
   const fake = new FakeWorker();
@@ -71,11 +42,11 @@ describe("per-net provider identity", () => {
     expect(manager.engineProfile()).toMatchObject({ net: "big", workers: 3 });
     const originalUsable = usableEngineProfile.getMockImplementation();
     usableEngineProfile.mockImplementation(manager.usableEngineProfile);
-    const worker = new FakeWorker(), loadModule = vi.fn(async () => ({}));
-    const provider = createStockfishWasmProvider({ maxDepth: 23, loadModule, createWorker: () => worker });
+    const worker = new FakeWorker(), loadNet = vi.fn(async () => new ArrayBuffer(8));
+    const provider = createStockfishWasmProvider({ maxDepth: 23, loadNet, createWorker: () => worker });
     try {
       await provider.open({ fen: FEN_A });
-      expect(loadModule).toHaveBeenCalledWith("lite");
+      expect(loadNet).toHaveBeenCalledWith("lite");
       expect(provider.snapshot().engine).toBe(engineIdentity("lite"));
       expect(worker.posted).toContain("go depth 23");
     } finally { await provider.close(); usableEngineProfile.mockImplementation(originalUsable); }
@@ -85,7 +56,9 @@ describe("per-net provider identity", () => {
     const factory = vi.fn(() => worker);
     const provider = createStockfishWasmProvider({ net, createWorker: factory });
     await provider.open({ fen: FEN_A });
-    expect(factory).toHaveBeenCalledWith(`/static/engine/${STOCKFISH[net].dir}/stockfish.js`);
+    expect(factory).toHaveBeenCalledWith(`/static/engine/${STOCKFISH[net].dir}/st-worker.js`);
+    expect(worker.init.moduleUrl).toBe(engineModuleUrl(net));
+    expect(engineModuleUrl(net)).toMatch(new RegExp(`^/static/engine/${STOCKFISH[net].dir}/${STOCKFISH[net].prefix}st-(relaxed|simd)\\.mjs$`));
     expect(provider.snapshot().engine).toBe(`${STOCKFISH[net].id} t1 h16`);
     expect(engineScriptUrl(net)).toContain(STOCKFISH[net].dir);
     expect(engineIdentity("big")).not.toBe(engineIdentity("lite"));
@@ -107,97 +80,89 @@ describe("per-net provider identity", () => {
 });
 
 describe("provider compute allocation lifecycle", () => {
-  it("reserves before creating a worker and posts the same Memory before UCI without a transfer list", async () => {
-    const memory = {}, wasmModule = {};
+  it("loads the net, then starts the worker with it before any UCI", async () => {
+    const bytes = new ArrayBuffer(8);
     const worker = new FakeWorker();
-    const post = vi.spyOn(worker, "postMessage");
     const events = [];
-    const reserveMemory = vi.fn(net => { events.push("reserve"); expect(net).toBe("big"); return memory; });
-    const loadModule = vi.fn(async () => { events.push("module"); return wasmModule; });
-    const provider = createStockfishWasmProvider({ net: "big", reserveMemory, loadModule,
+    const loadNet = vi.fn(async net => { events.push("net"); expect(net).toBe("big"); return bytes; });
+    const provider = createStockfishWasmProvider({ net: "big", loadNet,
       createWorker: () => { events.push("worker"); return worker; } });
     await provider.prepare();
-    expect(events).toEqual(["module", "reserve", "worker"]);
-    expect(post.mock.calls[0]).toEqual([{ wasmModule, wasmMemory: memory }]);
-    expect(worker.posted[1]).toBe("uci");
+    expect(events).toEqual(["net", "worker"]);
+    expect(worker.init).toEqual({ type: "init", moduleUrl: engineModuleUrl("big"), nnueBuffer: bytes });
+    expect(worker.posted.slice(0, 3)).toEqual(["uci", "setoption name Hash value 16", "isready"]);
     await provider.close();
   });
 
-  it("injects a probe reservation without allocating a second heap", async () => {
-    const memory = {}, wasmModule = {}, worker = new FakeWorker(), reserveMemory = vi.fn(), loadModule = vi.fn();
-    const provider = createStockfishWasmProvider({ wasmModule, wasmMemory: memory, loadModule, reserveMemory, createWorker: () => worker });
+  it("starts on the net it is handed without loading another", async () => {
+    const nnue = new ArrayBuffer(8), worker = new FakeWorker(), loadNet = vi.fn();
+    const provider = createStockfishWasmProvider({ nnue, loadNet, createWorker: () => worker });
     await provider.prepare();
-    expect(reserveMemory).not.toHaveBeenCalled();
-    expect(loadModule).not.toHaveBeenCalled();
-    expect(worker.posted[0].wasmModule).toBe(wasmModule);
-    expect(worker.posted[0].wasmMemory).toBe(memory);
+    expect(loadNet).not.toHaveBeenCalled();
+    expect(worker.init.nnueBuffer).toBe(nnue);
     await provider.close();
   });
 
-  it("waits beyond the startup deadline for assets with no heap, crash guard or timer", async () => {
+  it("fails startup on the worker's own error message", async () => {
+    const worker = new FakeWorker();
+    worker.postMessage = function (msg) {
+      if (msg.type === "init") queueMicrotask(() => this.send({ type: "error", message: "Invalid NNUE buffer" }));
+    };
+    const provider = createStockfishWasmProvider({ createWorker: () => worker, computeBudget: null });
+    await expect(provider.prepare()).rejects.toThrow("Invalid NNUE buffer");
+    expect(worker.terminated).toBe(true);
+    await provider.close();
+  });
+
+  it("waits beyond the startup deadline for the net with no worker, crash guard or timer", async () => {
     vi.useFakeTimers();
     const create = vi.fn();
     vi.stubGlobal("Worker", class extends FakeWorker { constructor() { super(); create(); } });
     guardEngineStartup.mockClear();
-    let resolveModule;
-    const pendingModule = new Promise(resolve => { resolveModule = resolve; });
-    const reserveMemory = vi.fn(() => ({}));
-    const provider = createStockfishWasmProvider({ computeBudget: null, reserveMemory, loadModule: () => pendingModule });
+    let resolveNet;
+    const pendingNet = new Promise(resolve => { resolveNet = resolve; });
+    const provider = createStockfishWasmProvider({ computeBudget: null, loadNet: () => pendingNet });
     try {
       const ready = provider.prepare();
       await vi.advanceTimersByTimeAsync(120000);
       expect(create).not.toHaveBeenCalled();
-      expect(reserveMemory).not.toHaveBeenCalled();
       expect(guardEngineStartup).not.toHaveBeenCalled();
       expect(vi.getTimerCount()).toBe(0);
-      resolveModule({});
+      resolveNet(new ArrayBuffer(8));
       await ready;
-      expect(reserveMemory).toHaveBeenCalledTimes(1);
+      expect(create).toHaveBeenCalledTimes(1);
       expect(guardEngineStartup).toHaveBeenCalledTimes(1);
     } finally { await provider.close(); vi.unstubAllGlobals(); vi.useRealTimers(); }
   });
 
-  it.each([new Error("download aborted"), new RangeError("compile out of memory")])(
+  it.each([new Error("download aborted"), new RangeError("Array buffer allocation failed")])(
     "does not step down the profile for asset failure: %s", async cause => {
       vi.stubGlobal("Worker", vi.fn());
       guardEngineStartup.mockClear(); reportEngineFailure.mockClear();
-      const reserveMemory = vi.fn();
-      const provider = createStockfishWasmProvider({ computeBudget: null, reserveMemory,
-        loadModule: async () => { throw cause; } });
+      const provider = createStockfishWasmProvider({ computeBudget: null,
+        loadNet: async () => { throw cause; } });
       try {
         await expect(provider.prepare()).rejects.toBeInstanceOf(EngineAssetError);
-        expect(reserveMemory).not.toHaveBeenCalled();
+        expect(Worker).not.toHaveBeenCalled();
         expect(guardEngineStartup).not.toHaveBeenCalled();
         expect(reportEngineFailure).not.toHaveBeenCalled();
         expect(provider.snapshot().error).toContain(cause.message);
       } finally { await provider.close(); vi.unstubAllGlobals(); }
     });
 
-  it("does not resurrect a closed provider when its shared module becomes ready", async () => {
-    let resolveModule;
-    const module = new Promise(resolve => { resolveModule = resolve; });
-    const createWorker = vi.fn(() => new FakeWorker()), reserveMemory = vi.fn(() => ({}));
-    const provider = createStockfishWasmProvider({ createWorker, reserveMemory, loadModule: () => module });
+  it("does not resurrect a closed provider when its net becomes ready", async () => {
+    let resolveNet;
+    const bytes = new Promise(resolve => { resolveNet = resolve; });
+    const createWorker = vi.fn(() => new FakeWorker());
+    const provider = createStockfishWasmProvider({ createWorker, loadNet: () => bytes });
     const pending = provider.prepare().catch(error => error);
     await tick();
     await provider.close();
-    resolveModule({});
+    resolveNet(new ArrayBuffer(8));
     expect((await pending).message).toMatch(/closed/);
     expect(createWorker).not.toHaveBeenCalled();
-    expect(reserveMemory).not.toHaveBeenCalled();
     await provider.prepare();
     expect(createWorker).toHaveBeenCalledTimes(1);
-    await provider.close();
-  });
-
-  it("surfaces reservation failure without creating a worker and releases the compute slot", async () => {
-    const budget = createComputeBudget({ limit: 1, backgroundLimit: 1 });
-    const createWorker = vi.fn();
-    const provider = createStockfishWasmProvider({ createWorker, computeBudget: budget,
-      reserveMemory: () => { throw new RangeError("address space gone"); } });
-    await expect(provider.prepare()).rejects.toThrow(/could not start: address space gone/);
-    expect(createWorker).not.toHaveBeenCalled();
-    expect(budget.snapshot().used).toBe(0);
     await provider.close();
   });
 
@@ -335,24 +300,20 @@ describe("createStockfishWasmProvider — search lifecycle", () => {
   });
 
   // The Explorer eval worker parks its search while the next position's rows load.
-  // That must actually HALT the in-flight search, but keep the worker warm — a
-  // close() here would force a full wasm re-init on every row refresh.
-  it("stopSearch halts a running search but keeps the worker alive", async () => {
-    const { provider, fake } = makeProvider();
+  // A single-threaded engine cannot hear `stop` mid-search, so the search's worker goes;
+  // the provider stays open and the next search starts a fresh one.
+  it("stopSearch halts a running search by replacing its worker", async () => {
+    const workers = [];
+    const provider = createStockfishWasmProvider({ createWorker: () => { const w = new FakeWorker(); workers.push(w); return w; } });
     await provider.open({ fen: FEN_A, multipv: 2, searchmoves: ["e2e4", "d2d4"] });
     expect(provider.snapshot().running).toBe(true);
     provider.stopSearch();
-    // A real engine concludes a stopped search with `bestmove`; the provider only
-    // clears `running` on that line (same contract the drain path relies on).
-    await tick();
-    expect(fake.posted).toContain("stop");
-    fake.emit("bestmove e2e4");
     expect(provider.snapshot().running).toBe(false);
-    expect(fake.terminated).toBe(false);
-    // Still usable: a later update reuses the same warm worker.
+    expect(workers[0].terminated).toBe(true);
+    expect(workers[0].posted).not.toContain("stop");
     await provider.update({ fen: FEN_B, multipv: 1 });
-    expect(fake.terminated).toBe(false);
-    expect(fake.posted[fake.posted.length - 1]).toBe("go depth 18");
+    expect(workers).toHaveLength(2);
+    expect(workers[1].posted.at(-1)).toBe("go depth 18");
   });
 
   it("stopSearch is a no-op when no search is running", async () => {
@@ -367,195 +328,75 @@ describe("createStockfishWasmProvider — search lifecycle", () => {
     expect(fake.terminated).toBe(false);
   });
 
-  it("drains the previous search so its late info/bestmove cannot pollute the next FEN (#6)", async () => {
-    const { provider, fake } = makeProvider();
-    await provider.open({ fen: FEN_A, multipv: 1 });
+  function trackedProvider(options = {}) {
+    const workers = [];
+    const provider = createStockfishWasmProvider({ ...options,
+      createWorker: () => { const w = new FakeWorker(options.worker?.(workers.length)); workers.push(w); return w; } });
+    return { provider, workers };
+  }
 
-    // Search A reaches the target depth but is still running (the engine has not yet emitted
-    // its bestmove) — exactly the state in which game-analyzer returns early via `reached`.
-    fake.emit("info depth 99 score cp 50 pv e2e4");
+  it("a switch mid-search replaces the worker, so the old search's late lines cannot pollute the next FEN (#6)", async () => {
+    const { provider, workers } = trackedProvider();
+    await provider.open({ fen: FEN_A, multipv: 1 });
+    workers[0].emit("info depth 99 score cp 50 pv e2e4");
     expect(provider.snapshot().running).toBe(true);
 
-    // Switch to FEN B while A is still in flight. update() must not resolve until A is drained.
-    let updated = false;
-    const updatePromise = provider.update({ fen: FEN_B, multipv: 1 }).then(() => {
-      updated = true;
-    });
-    await tick(); // let `await readyPromise` resolve so the drain posts its `stop`
+    await provider.update({ fen: FEN_B, multipv: 1 });
+    expect(workers).toHaveLength(2);
+    expect(workers[0].terminated).toBe(true);
+    expect(workers[1].posted).toContain("ucinewgame");
 
-    // A `stop` must have been posted to abort A.
-    expect(fake.posted).toContain("stop");
-
-    // A's trailing output now arrives DURING the drain — both must be ignored.
-    fake.emit("info depth 99 score cp 9999 pv a2a3a4"); // stale pv from the abandoned search
-    expect(updated).toBe(false); // still draining; update() has not resolved
-    expect(provider.snapshot().fen).toBe(FEN_A); // new state not applied until drain ends
-
-    // A's concluding bestmove ends the drain; only now does the new search launch.
-    fake.emit("bestmove e2e4");
-    await updatePromise;
-    expect(updated).toBe(true);
-
-    const snap = provider.snapshot();
+    // The old worker's output, had it got out before terminate, never reaches B's state.
+    workers[0].terminated = false;
+    workers[0].emit("info depth 99 score cp 9999 pv a2a3");
+    workers[0].emit("bestmove a2a3");
+    let snap = provider.snapshot();
     expect(snap.fen).toBe(FEN_B);
-    expect(snap.pvs).toEqual([]); // the stale cp 9999 line did NOT leak in
+    expect(snap.pvs).toEqual([]);
     expect(snap.current_depth).toBe(0);
-    expect(snap.running).toBe(true); // A's bestmove was the drain's, not B's → B still searching
-  });
-
-  it("a stale bestmove cannot flip the new search to done", async () => {
-    const { provider, fake } = makeProvider();
-    await provider.open({ fen: FEN_A, multipv: 1 });
-    fake.emit("info depth 99 score cp 50 pv e2e4"); // A running
-
-    const updatePromise = provider.update({ fen: FEN_B, multipv: 1 });
-    await tick(); // drain is now active (stop posted), awaiting A's bestmove
-    fake.emit("bestmove e2e4"); // A concludes → drain done, B launches
-    await updatePromise;
-
-    // B is searching; deliver its real info and confirm a clean, B-only snapshot.
-    fake.emit("info depth 30 score cp -10 pv d7d5");
-    const snap = provider.snapshot();
     expect(snap.running).toBe(true);
+
+    workers[1].emit("info depth 30 score cp -10 pv d7d5");
+    snap = provider.snapshot();
     expect(snap.current_depth).toBe(30);
     expect(snap.pvs[0].score_cp).toBe(10); // -10 from Black's POV → +10 White-POV
   });
 
   it("serializes overlapping update() calls so neither caller's promise is orphaned (P1)", async () => {
-    const { provider, fake } = makeProvider();
-    await provider.open({ fen: FEN_A, multipv: 1 });
-    fake.emit("info depth 99 score cp 10 pv e2e4"); // A running
-
-    // Fire two updates back-to-back WITHOUT awaiting between them — the exact race the Engine
-    // widget hits when a multipv change lands mid board-change drain.
-    let r1 = false;
-    let r2 = false;
-    const p1 = provider.update({ fen: FEN_B, multipv: 1 }).then(() => (r1 = true));
-    const p2 = provider.update({ fen: FEN_C, multipv: 1 }).then(() => (r2 = true));
-
-    await tick(); // update#1 runs, drains A (posts stop); update#2 is queued behind it
-    expect(r1).toBe(false);
-    expect(r2).toBe(false);
-
-    fake.emit("bestmove e2e4"); // A concludes → update#1 launches B and resolves
-    await tick();
-    expect(r1).toBe(true); // NOT orphaned (the pre-fix bug hung this one forever)
-    expect(provider.snapshot().fen).toBe(FEN_B);
-
-    fake.emit("bestmove d2d4"); // update#2 (now running) drains B → launches C
-    await Promise.all([p1, p2]);
-    expect(r2).toBe(true);
-    expect(provider.snapshot().fen).toBe(FEN_C);
-  });
-
-  it("tears down a wedged worker on drain timeout so its late output cannot pollute (P2)", async () => {
-    vi.useFakeTimers();
-    try {
-      const workers = [];
-      const provider = createStockfishWasmProvider({
-        createWorker: () => {
-          const w = new FakeWorker();
-          workers.push(w);
-          return w;
-        },
-      });
-      await provider.open({ fen: FEN_A, multipv: 1 });
-      workers[0].emit("info depth 99 score cp 10 pv e2e4"); // A running, but it will NEVER bestmove
-
-      const updatePromise = provider.update({ fen: FEN_B, multipv: 1 });
-      // Let the queued update reach drainCurrentSearch (arming the timeout), then fire it.
-      // advanceTimersByTimeAsync flushes the microtasks between, driving the re-open to completion.
-      await Promise.resolve();
-      await Promise.resolve();
-      await vi.advanceTimersByTimeAsync(15000); // drain timeout → worker torn down, B re-launched
-      await updatePromise;
-
-      expect(workers.length).toBe(2); // a fresh worker replaced the wedged one
-      expect(workers[0].terminated).toBe(true); // the wedged worker was actually torn down
-      expect(provider.snapshot().fen).toBe(FEN_B);
-
-      // The OLD worker now spews its late output — it must not touch the new state at all.
-      workers[0].emit("info depth 99 score cp 9999 pv a2a3a4");
-      workers[0].emit("bestmove a2a3");
-      const snap = provider.snapshot();
-      expect(snap.pvs).toEqual([]); // no stale pv leaked in
-      expect(snap.current_depth).toBe(0);
-      expect(snap.running).toBe(true); // the dead worker's bestmove did NOT end B
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("close() during a drain does not resurrect a worker or relaunch a search (P1)", async () => {
-    const workers = [];
-    const provider = createStockfishWasmProvider({
-      createWorker: () => {
-        const w = new FakeWorker();
-        workers.push(w);
-        return w;
-      },
-    });
+    const { provider, workers } = trackedProvider();
     await provider.open({ fen: FEN_A, multipv: 1 });
     workers[0].emit("info depth 99 score cp 10 pv e2e4"); // A running
 
-    // Switch FENs so update() enters the drain, then close the provider mid-drain — close()
-    // resolves the drain to unblock the awaiting startSearch, which must NOT then recreate a
-    // worker and `go` on a torn-down provider.
-    const updatePromise = provider.update({ fen: FEN_B, multipv: 1 });
-    await tick(); // update() drains A (posts stop), awaiting A's bestmove
-    expect(workers[0].posted).toContain("stop");
-
-    await provider.close();
-    await updatePromise; // the orphaned op must settle, not hang
-
-    expect(workers.length).toBe(1); // no fresh worker was spun up after close()
-    expect(workers[0].terminated).toBe(true); // the one worker was torn down by close()
-    expect(provider.snapshot().running).toBe(false); // no search left running on a closed provider
-
-    // The reused provider revives cleanly on the next open() (app.js keeps the instance).
-    await provider.open({ fen: FEN_C, multipv: 1 });
-    expect(workers.length).toBe(2);
-    expect(provider.snapshot().fen).toBe(FEN_C);
-    expect(provider.snapshot().running).toBe(true);
-  });
-
-  it("close() does not let an update queued behind the drain resurrect the provider (P1)", async () => {
-    const workers = [];
-    const provider = createStockfishWasmProvider({
-      createWorker: () => {
-        const w = new FakeWorker();
-        workers.push(w);
-        return w;
-      },
-    });
-    await provider.open({ fen: FEN_A, multipv: 1 });
-    workers[0].emit("info depth 99 score cp 10 pv e2e4"); // A running
-
-    // TWO updates queued: #1 drains A; #2 waits behind #1 on opChain. A per-op "revive" flag would
-    // let #2 flip the provider back open after close() — the generation token must stop that.
     const p1 = provider.update({ fen: FEN_B, multipv: 1 });
     const p2 = provider.update({ fen: FEN_C, multipv: 1 });
-    await tick(); // #1 enters the drain (posts stop); #2 is queued behind it
-    expect(workers[0].posted).toContain("stop");
+    const [b, c] = await Promise.all([p1, p2]);
+    expect(b.fen).toBe(FEN_B);
+    expect(c.fen).toBe(FEN_C);
+    expect(provider.snapshot().fen).toBe(FEN_C);
+    expect(workers).toHaveLength(3); // B replaced A's search, C replaced B's
+    expect(workers.slice(0, 2).every(w => w.terminated)).toBe(true);
+  });
 
-    await provider.close(); // both queued ops captured the pre-close generation → both must bail
+  it("close() while a replacement worker starts does not resurrect a search (P1)", async () => {
+    const { provider, workers } = trackedProvider({ worker: i => ({ autoReady: i === 0 }) });
+    await provider.open({ fen: FEN_A, multipv: 1 });
+    workers[0].emit("info depth 99 score cp 10 pv e2e4"); // A running
+
+    const p1 = provider.update({ fen: FEN_B, multipv: 1 });
+    const p2 = provider.update({ fen: FEN_C, multipv: 1 });
+    await tick(); // #1 is waiting on the replacement's handshake; #2 is queued behind it
+    expect(workers).toHaveLength(2);
+
+    await provider.close();
     await Promise.allSettled([p1, p2]);
-
-    expect(workers.length).toBe(1); // no fresh worker spun up by the queued #2 after close()
-    expect(workers[0].terminated).toBe(true);
+    expect(workers).toHaveLength(2); // the queued #2 did not start another worker
+    expect(workers.every(w => w.terminated)).toBe(true);
     expect(provider.snapshot().running).toBe(false);
   });
 
   it("close() during the init handshake settles the pending op and keeps opChain usable (P1)", async () => {
-    const workers = [];
     let autoReady = false; // first worker hangs in handshake; later workers answer normally
-    const provider = createStockfishWasmProvider({
-      createWorker: () => {
-        const w = new FakeWorker({ autoReady });
-        workers.push(w);
-        return w;
-      },
-    });
+    const { provider, workers } = trackedProvider({ worker: () => ({ autoReady }) });
 
     let firstSettled = null;
     const firstOpen = provider
@@ -567,7 +408,7 @@ describe("createStockfishWasmProvider — search lifecycle", () => {
 
     await provider.close(); // must settle the pending handshake, not leave it hanging
     await firstOpen;
-    expect(firstSettled).toBe("rejected"); // open() settled (rejected), did NOT hang forever
+    expect(firstSettled).toBe("rejected");
 
     // opChain must not be wedged: a fresh open() on the reused instance still works.
     autoReady = true;
@@ -577,35 +418,24 @@ describe("createStockfishWasmProvider — search lifecycle", () => {
     expect(provider.snapshot().running).toBe(true);
   });
 
-  it("a worker error during a drain surfaces the error instead of silently rebuilding (P2)", async () => {
-    const workers = [];
-    const provider = createStockfishWasmProvider({
-      createWorker: () => {
-        const w = new FakeWorker();
-        workers.push(w);
-        return w;
-      },
-    });
+  it("a replacement worker's error surfaces instead of silently rebuilding (P2)", async () => {
+    const { provider, workers } = trackedProvider({ worker: i => ({ autoReady: i !== 1 }) });
     await provider.open({ fen: FEN_A, multipv: 1 });
     workers[0].emit("info depth 99 score cp 10 pv e2e4"); // A running
 
     const updatePromise = provider.update({ fen: FEN_B, multipv: 1 });
-    await tick(); // update() drains A (posts stop), awaiting A's bestmove
-    expect(workers[0].posted).toContain("stop");
+    await tick(); // the replacement is mid-handshake
+    workers[1].onerror({ message: "worker crashed" });
+    await updatePromise.catch(() => {});
 
-    // The worker dies mid-drain instead of concluding. failReady() must bump the generation so the
-    // awaiting startSearch bails rather than quietly spinning up a fresh worker and masking the error.
-    workers[0].onerror({ message: "worker crashed" });
-    await updatePromise; // settles (does not hang), carrying the error
-
-    expect(workers.length).toBe(1); // no second worker silently created
-    expect(provider.snapshot().error).toBe("worker crashed"); // error surfaced, not swallowed
+    expect(workers.length).toBe(2); // no third worker silently created
+    expect(provider.snapshot().error).toBe("worker crashed");
     expect(provider.snapshot().running).toBe(false);
 
-    // A fresh open() recovers cleanly AND re-sends ucinewgame (newGameSent was reset on failure).
+    // A fresh open() recovers cleanly AND re-sends ucinewgame.
     await provider.open({ fen: FEN_C, multipv: 1 });
-    expect(workers.length).toBe(2);
-    expect(workers[1].posted).toContain("ucinewgame");
+    expect(workers.length).toBe(3);
+    expect(workers[2].posted).toContain("ucinewgame");
     expect(provider.snapshot().error).toBe(null);
     expect(provider.snapshot().fen).toBe(FEN_C);
   });
@@ -663,15 +493,15 @@ describe("createStockfishWasmProvider — search lifecycle", () => {
     expect(snap.running).toBe(true);
   });
 
-  it("does not drain when the previous search already finished (no hang)", async () => {
+  it("keeps the worker when the previous search already finished", async () => {
     const { provider, fake } = makeProvider();
     await provider.open({ fen: FEN_A, multipv: 1 });
     fake.emit("info depth 20 score cp 40 pv e2e4");
     fake.emit("bestmove e2e4"); // A done, running=false
     expect(provider.snapshot().running).toBe(false);
 
-    // No search in flight → update resolves without waiting for any bestmove.
     await provider.update({ fen: FEN_B, multipv: 1 });
+    expect(fake.terminated).toBe(false);
     expect(provider.snapshot().fen).toBe(FEN_B);
     expect(provider.snapshot().running).toBe(true);
   });

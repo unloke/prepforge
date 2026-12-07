@@ -20,10 +20,7 @@ vi.mock("../scout.js", async (importOriginal) => ({
   ...(await importOriginal()),
   createScoutClient: () => ({ streamGames }),
 }));
-vi.mock("../scout-prefilter.js", async (importOriginal) => ({
-  ...(await importOriginal()),
-  runStockfishPrefilter: vi.fn(async (lines) => ({ ranked: [], pool: lines, maiaLines: [], cancelled: false })),
-}));
+vi.mock("../scout-personalize.js", () => ({ runScoutPersonalization: vi.fn(async () => {}) }));
 
 globalThis.window = globalThis.window || {};
 globalThis.window.location = { search: "" };
