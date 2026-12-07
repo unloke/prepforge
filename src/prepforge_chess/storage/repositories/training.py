@@ -4,7 +4,7 @@ from __future__ import annotations
 from contextlib import nullcontext
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional
-from sqlalchemy import or_, and_, case, func, literal, select, update
+from sqlalchemy import or_, and_, case, func, select, update
 from sqlalchemy.engine import Connection
 from prepforge_chess.core.models import TrainingMode, TrainingProgress, TrainingSession
 from prepforge_chess.core.sr_config import SR_CONFIG, STATE_RELEARNING, STATE_REVIEW
@@ -63,28 +63,23 @@ class TrainingRepository(SettingsRepository):
         )
         if repertoire_ids is not None:
             owner_reps = owner_reps.where(t.repertoires.c.id.in_(repertoire_ids))
-        # blocked = 1 once a DISABLED ancestor is on the path (the node's own
+        # A node is blocked once a DISABLED ancestor is on its path (its own
         # disabled flag is checked separately below, matching _is_trainable).
+        # Walk down from the disabled nodes only, not from every root: disabled
+        # subtrees are few, so the recursion visits a handful of rows instead of
+        # the whole tree (the parent_id FK cascades, so every node hangs off its
+        # repertoire's root and needs no reachability walk of its own).
         blocked = (
-            select(nodes.c.id.label("id"), nodes.c.repertoire_id, literal(0).label("blocked"))
-            .where(nodes.c.parent_id.is_(None))
+            select(nodes.c.id.label("id"), nodes.c.repertoire_id)
+            .where(nodes.c.is_enabled == 0)
             .where(nodes.c.repertoire_id.in_(owner_reps))
-            .cte("effective_nodes", recursive=True)
+            .cte("blocked_nodes", recursive=True)
         )
         blocked = blocked.union_all(
-            select(
-                nodes.c.id,
-                nodes.c.repertoire_id,
-                case(
-                    (blocked.c.blocked > 0, literal(1)),
-                    (nodes.c.is_enabled == 0, literal(1)),
-                    else_=literal(0),
-                ),
-            )
+            select(nodes.c.id, nodes.c.repertoire_id)
             .where(nodes.c.parent_id == blocked.c.id)
             # Carry ownership down the tree and use both columns of the existing
-            # (repertoire_id, parent_id) index instead of scanning a repertoire
-            # for each parent in the recursive step.
+            # (repertoire_id, parent_id) index.
             .where(nodes.c.repertoire_id == blocked.c.repertoire_id)
         )
         # srs.is_weak / srs.is_mastered, in SQL.
@@ -111,11 +106,12 @@ class TrainingRepository(SettingsRepository):
             aggregates.append(func.sum(case((state_at(due_until) == "due", 1), else_=0)).label("due_until"))
         stmt = (
             select(nodes.c.repertoire_id, *aggregates)
-            .select_from(nodes.join(blocked, blocked.c.id == nodes.c.id).outerjoin(
+            .select_from(nodes.outerjoin(
                 tp, and_(tp.c.node_id == nodes.c.id, tp.c.repertoire_id == nodes.c.repertoire_id,
                          tp.c.owner_user_id == owner_user_id)
             ))
-            .where(blocked.c.blocked == 0)
+            .where(nodes.c.repertoire_id.in_(owner_reps))
+            .where(nodes.c.id.not_in(select(blocked.c.id)))
             .where(nodes.c.is_enabled == 1)
             .where(nodes.c.is_user_prepared_move == 1)
             .where(nodes.c.uci.is_not(None))

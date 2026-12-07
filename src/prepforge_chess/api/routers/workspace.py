@@ -11,7 +11,7 @@ from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Literal, TypeVar
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -23,6 +23,7 @@ from prepforge_chess.core.limits import (
     MAX_DELETE_NODES_BATCH,
     PGN_LIMITS,
 )
+from prepforge_chess.api.conditional import conditional_get
 from prepforge_chess.api.access import ACCESS_DENIED, editable_repertoire, owned_repertoire, require_access
 from prepforge_chess.api.config import Settings, get_settings
 from prepforge_chess.api.db import get_db
@@ -241,17 +242,23 @@ def list_repertoires(
     }
 
 
-@router.get("/build/load")
+@router.get("/build/load", response_model=dict[str, Any])
 def build_load(
+    request: Request,
+    response: Response,
     repertoire_id: str,
     owner: str = Depends(current_owner),
     repo: WorkspaceRoutes = Depends(get_repository),
-) -> dict[str, Any]:
+) -> Any:
     """The Build-view payload for a repertoire the caller can read, with their
     ``role``; ``writable`` for the owner and editors. Computes no chess and reads
     no training state — pure serialization of the stored tree. The owner's
-    per-node mastery is Train's read, ``/api/train/mastery``."""
-    return build_payload_for_viewer(repo, require_access(repo, repertoire_id, owner))
+    per-node mastery is Train's read, ``/api/train/mastery``. A 304 when the
+    browser already holds this revision of the tree."""
+    meta = require_access(repo, repertoire_id, owner)
+    return conditional_get(
+        request, response, "build", owner, meta["id"], meta["revision"], meta["role"]
+    ) or build_payload_for_viewer(repo, meta)
 
 
 @router.get("/build/changes")

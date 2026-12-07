@@ -165,7 +165,7 @@ def test_deleted_review_archive_and_nodes_commit_together(monkeypatch):
     assert ids["bb5"] in {n.id for n in repository.load_repertoire(repertoire.id).root_node.walk()}
 
 
-@pytest.mark.parametrize("excluded", ["disabled", "weak", "other-owner", "inactive"])
+@pytest.mark.parametrize("excluded", ["disabled", "disabled-ancestor", "weak", "other-owner", "inactive"])
 def test_dashboard_due_matches_trainable_personal_reviews(excluded):
     from prepforge_chess.api.routers.workspace import dashboard
 
@@ -180,6 +180,8 @@ def test_dashboard_due_matches_trainable_personal_reviews(excluded):
                    owner="other" if excluded == "other-owner" else "t-owner")
     if excluded == "disabled":
         repository.update_opening_nodes(repertoire.id, [{"id": ids["bb5"], "is_enabled": False}])
+    if excluded == "disabled-ancestor":
+        repository.update_opening_nodes(repertoire.id, [{"id": ids["nf3"], "is_enabled": False}])
     if excluded == "inactive":
         repository.set_repertoire_active(repertoire.id, False)
     else:

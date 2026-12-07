@@ -21,9 +21,12 @@ def test_mastery_recursion_uses_repertoire_and_parent_index_columns():
     sql, params = statements[0]
     with engine.connect() as conn:
         plan = list(conn.exec_driver_sql("EXPLAIN QUERY PLAN " + sql, params))
-    searches = [row[3] for row in plan if "idx_opening_nodes_repertoire_parent" in row[3]
-                and "repertoire_id=? AND parent_id=?" in row[3]]
-    assert len(searches) == 2, plan  # anchor and recursive step
+    details = [row[3] for row in plan]
+    # The recursion walks down from disabled nodes by (repertoire_id, parent_id)...
+    assert any("idx_opening_nodes_repertoire_parent (repertoire_id=? AND parent_id=?)" in d
+               for d in details), plan
+    # ...and nothing reads opening_nodes without the repertoire index.
+    assert not any(d.startswith("SCAN opening_nodes") for d in details), plan
 
 
 def test_account_lifecycle_indexes_support_filter_and_order():
