@@ -142,11 +142,13 @@ async function main() {
     await page
       .waitForSelector("#engine-window-pvs .engine-pv[data-line='0'] .pv-move[data-p='3']", { timeout: ENGINE_TIMEOUT_MS })
       .catch(() => fail("engine produced no line with four moves"));
-    const secondMove = await e2e(
-      () => document.querySelector("#engine-window-pvs .engine-pv[data-line='0'] .pv-move[data-p='1']").textContent,
-    );
     const slotHeight = await e2e(() => document.getElementById("engine-window-pvs").offsetHeight);
-    await page.click("#engine-window-pvs .engine-pv[data-line='0'] .pv-move[data-p='1']");
+    // Read and click in one step: the live search can rewrite the line between two calls.
+    const secondMove = await e2e(() => {
+      const move = document.querySelector("#engine-window-pvs .engine-pv[data-line='0'] .pv-move[data-p='1']");
+      move.click();
+      return move.textContent;
+    });
     await page
       .waitForFunction(() => document.querySelector("#analysis-moves .mtree-move.is-current.is-variation"), null, { timeout: 5_000 })
       .catch(() => fail("clicking a move in an engine line did not play it into the move list"));

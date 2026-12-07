@@ -105,7 +105,141 @@ if (!browser) { console.error("[scout-smoke] no browser"); server.close(); proce
 const base = `http://127.0.0.1:${PORT}`;
 const failures = [];
 
-async function runViewport(vp) {
+// Plan rows, the line-detail card and colour tabs at one width. The plan is built once
+// (the opponent model is slow on a CPU-only runner), so later widths resize the same page.
+async function checkPlan(page, vp, consoleErrors) {
+  const check = (ok, label) => { if (!ok) failures.push(`${vp.name}: ${label}`); };
+  const shot = async (state) => {
+    if (!process.env.UI_V2_SHOTS) return;
+    await page.mouse.move(vp.width - 4, vp.height - 4);
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: join(process.env.UI_V2_SHOTS, `scout-${state}-${process.env.UI_V2_TAG || "after"}-${vp.name}.png`) });
+  };
+  await page.locator('#scout-results .scout-color-tab[data-scout-tab="white"]').click();
+  await page.waitForTimeout(300);
+  const rows = await page.locator('#scout-results .scout-section[data-scout-color="white"] .line-row[data-line-key]').count();
+  check(rows >= 1, `game plan should list line rows, got ${rows}`);
+  // A phone shows the plan alone; tapping a row raises its detail as a sheet.
+  const phone = vp.width < 760;
+  if (phone) {
+    check(!(await page.locator("#scout-side").isVisible()), "phone line detail should wait for a tap");
+    await page.locator('#scout-results .scout-section[data-scout-color="white"] .line-row .scout-line-toggle').first().click();
+    check(await page.locator(".scout-panel[data-detail-open]").count() === 1, "a phone tap should raise the line sheet");
+  }
+  const sideOpen = await page.locator("#scout-side").evaluate((el) => !el.hidden && !!el.querySelector(".line-title") && !!el.querySelector(".scout-miniboard"));
+  check(sideOpen, "line-detail card should show the first plan row with a board");
+  const longLine = await page.locator("#scout-side").evaluate((card) => {
+    const heading = card.querySelector(".line-title");
+    const moves = heading.querySelector(".line-title-moves") || heading;
+    const original = moves.innerHTML;
+    moves.innerHTML = (original + " ").repeat(8);
+    const style = getComputedStyle(moves);
+    const board = card.querySelector(".scout-miniboard");
+    const timeline = card.querySelector(".focus-timeline");
+    const result = {
+      threeLines: moves.scrollHeight > moves.clientHeight &&
+        Math.abs(moves.clientHeight - 3 * parseFloat(style.lineHeight)) < 1 &&
+        style.webkitLineClamp === "3",
+      timelineBelowBoard: !!timeline && board.getBoundingClientRect().bottom <= timeline.getBoundingClientRect().top,
+      movesBelowTimeline: !!timeline && timeline.getBoundingClientRect().bottom < heading.getBoundingClientRect().top,
+    };
+    moves.innerHTML = original;
+    return result;
+  });
+  check(longLine.threeLines && longLine.timelineBelowBoard && longLine.movesBelowTimeline,
+    `long move lists should use three lines below the board and timeline: ${JSON.stringify(longLine)}`);
+  // The card paints inside the route's View Transition; give it the fade to land.
+  await page.locator("#scout-side .scout-action-analyze").waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
+  const sideActions = await page.locator("#scout-side .scout-action-analyze").boundingBox().catch(() => null);
+  check(!!sideActions && sideActions.height > 10, `line-detail card should show its Analyze action, got ${JSON.stringify(sideActions)} :: ${(await page.locator("#scout-side").innerHTML()).replace(/s+/g, " ").slice(0, 600)}`);
+  // The card spans the column: sized to its content, an inline-size container has no width.
+  const sideWidth = await page.locator("#scout-side").evaluate((el) => el.getBoundingClientRect().width / el.parentElement.getBoundingClientRect().width);
+  check(sideWidth > 0.9 || vp.width > 1020, `line-detail card should span the stacked column, got ${Math.round(sideWidth * 100)}%`);
+  if (rows >= 2) {
+    const titleBefore = await page.locator("#scout-side .line-title").textContent();
+    await page.locator('#scout-results .scout-section[data-scout-color="white"] .line-row').nth(1).evaluate((el) => el.click());
+    await page.waitForTimeout(200);
+    const titleAfter = await page.locator("#scout-side .line-title").textContent();
+    const openRows = await page.locator("#scout-results .scout-line.is-expanded").count();
+    check(titleAfter !== titleBefore, `selecting another row should swap the line-detail card (${titleBefore} -> ${titleAfter})`);
+    check(openRows === 1, `exactly one row should be open, got ${openRows}`);
+  }
+
+  if (phone) {
+    await page.locator("#scout-side [data-detail-close]").click();
+    check(!(await page.locator("#scout-side").isVisible()), "Done should lower the line sheet");
+  }
+  const whiteSection = page.locator('.scout-section[data-scout-color="white"]');
+  const openKey = await page.locator("#scout-side").getAttribute("data-line-key");
+  const differentOpening = await whiteSection.evaluate((section, key) => {
+    const keys = [...section.querySelectorAll(".scout-line[data-line-key]")]
+      .map((row) => row.dataset.lineKey.split(">")[0]);
+    return [...section.querySelectorAll(".sob-seg")].map((button) => button.dataset.firstFilter)
+      .find((uci) => uci !== key?.split(">")[0] && keys.includes(uci));
+  }, openKey);
+  check(Boolean(differentOpening), "fixture should offer a different opening with visible rows");
+  if (differentOpening) {
+    await whiteSection.locator(`.sob-seg[data-first-filter="${differentOpening}"]`).click();
+    const filtered = await whiteSection.evaluate((section) => ({
+      visible: [...section.querySelectorAll(".scout-line:not([hidden])")].map((row) => row.dataset.lineKey),
+      selected: section.querySelector(".scout-line.is-expanded")?.dataset.lineKey,
+    }));
+    const filteredSide = await page.locator("#scout-side").getAttribute("data-line-key");
+    check(filtered.visible.length > 0 && filtered.visible.every((key) => key.split(">")[0] === differentOpening),
+      "opening filter should hide other openings");
+    check(filteredSide === filtered.selected && filtered.visible.includes(filteredSide),
+      "opening filter should move the side board and actions to the selected visible line");
+    await whiteSection.getByRole("button", { name: "All", exact: true }).click();
+  }
+  await shot("report-white");
+  await page.evaluate(() => { const m = document.querySelector(".scout-main"); if (m && m.scrollHeight > m.clientHeight) m.scrollTop = m.scrollHeight; else window.scrollTo(0, document.body.scrollHeight); });
+  await page.waitForTimeout(200);
+  await shot("report-white-bottom");
+  await page.evaluate(() => { const m = document.querySelector(".scout-main"); if (m) m.scrollTop = 0; window.scrollTo(0, 0); });
+
+  // Switch to Black — visibility-only (no re-render, sections keep counts).
+  await page.locator('#scout-results .scout-color-tab[data-scout-tab="black"]').click();
+  await page.waitForTimeout(300);
+  const whiteAfter = await page.locator('#scout-results .scout-section[data-scout-color="white"]').evaluate((el) => !el.hidden);
+  const blackAfter = await page.locator('#scout-results .scout-section[data-scout-color="black"]').evaluate((el) => !el.hidden);
+  check(!whiteAfter && blackAfter, `black tab should swap visibility (white=${whiteAfter}, black=${blackAfter})`);
+  const blackHead = await page.locator('#scout-results .scout-section[data-scout-color="black"] > h3').textContent().catch(() => "");
+  check(/With Black/.test(blackHead || ""), `black section head should render, got "${blackHead.slice(0, 60)}"`);
+  const sideColor = await page.locator("#scout-side").evaluate((el) => el.dataset.color);
+  check(sideColor === "black", `switching tab should move the detail card to Black, got "${sideColor}"`);
+
+  await shot("report-black");
+
+  // Overflow + console errors.
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  if (overflow > 0) {
+    const sources = await page.evaluate(() => {
+      const html = document.documentElement;
+      const label = (el) => `${el.tagName.toLowerCase()}#${el.id}.${String(el.className).split(" ").slice(0, 2).join(".")}`;
+      const scrollers = [...document.querySelectorAll("body *")]
+        .filter((el) => el.scrollWidth > el.clientWidth + 1)
+        .slice(0, 6)
+        .map((el) => `${label(el)} scroll=${el.scrollWidth}/${el.clientWidth}`);
+      const wide = [...document.querySelectorAll("body *")]
+        .filter((el) => el.getBoundingClientRect().right > html.clientWidth + 0.5)
+        .slice(0, 6)
+        .map((el) => `${label(el)} right=${Math.round(el.getBoundingClientRect().right)}`);
+      const chips = [...document.querySelectorAll(".src-chip")].slice(0, 3).map((c) => {
+        const cs = getComputedStyle(c);
+        return { white: cs.whiteSpace, display: cs.display, maxWidth: cs.maxWidth, box: [c.clientWidth, c.scrollWidth],
+          kids: [...c.children].map((k) => `${k.tagName.toLowerCase()}.${String(k.className.baseVal ?? k.className)} w=${Math.round(k.getBoundingClientRect().width)} ws=${getComputedStyle(k).whiteSpace}`) };
+      });
+      return { inner: innerWidth, html: [html.scrollWidth, html.clientWidth], body: [document.body.scrollWidth, document.body.clientWidth], scrollers, wide, chips };
+    });
+    console.log(`[scout-smoke] overflow sources: ${JSON.stringify(sources)}`);
+  }
+  check(overflow <= 0, `horizontal overflow of ${overflow}px`);
+  const realErrors = consoleErrors.filter((t) => !/Failed to load resource|favicon/.test(t));
+  check(realErrors.length === 0, `console errors: ${realErrors.join(" | ")}`);
+
+}
+
+async function runViewport(vp, { plan = false } = {}) {
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
   const consoleErrors = [];
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
@@ -247,131 +381,28 @@ async function runViewport(vp) {
 
   // Prototype composition: profile card → colour card (plan rows) with the
   // line-detail card holding the first row's board; one open row at a time.
+  if (!plan) {
+    // Before the plan lands: no overflow and no console errors at this width either.
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    check(overflow <= 0, `horizontal overflow of ${overflow}px while the plan builds`);
+    const realErrors = consoleErrors.filter((t) => !/Failed to load resource|favicon/.test(t));
+    check(realErrors.length === 0, `console errors: ${realErrors.join(" | ")}`);
+    await page.close();
+    return;
+  }
   // The plan holds placeholder rows while the opponent model builds it.
   await page.locator("#scout-results .scout-plan-pending").first().waitFor({ state: "detached", timeout: 180_000 });
   check(await page.locator("#scout-results .scout-plan-blocked").count() === 0, "the opponent model should build a plan here");
-  const rows = await page.locator('#scout-results .scout-section[data-scout-color="white"] .line-row[data-line-key]').count();
-  check(rows >= 1, `game plan should list line rows, got ${rows}`);
-  // A phone shows the plan alone; tapping a row raises its detail as a sheet.
-  const phone = vp.width < 760;
-  if (phone) {
-    check(!(await page.locator("#scout-side").isVisible()), "phone line detail should wait for a tap");
-    await page.locator('#scout-results .scout-section[data-scout-color="white"] .line-row .scout-line-toggle').first().click();
-    check(await page.locator(".scout-panel[data-detail-open]").count() === 1, "a phone tap should raise the line sheet");
+  let last = vp;
+  for (const v of PLAN_VIEWPORTS) {
+    if (v !== vp) await page.setViewportSize({ width: v.width, height: v.height });
+    await checkPlan(page, v, consoleErrors);
+    last = v;
   }
-  const sideOpen = await page.locator("#scout-side").evaluate((el) => !el.hidden && !!el.querySelector(".line-title") && !!el.querySelector(".scout-miniboard"));
-  check(sideOpen, "line-detail card should show the first plan row with a board");
-  const longLine = await page.locator("#scout-side").evaluate((card) => {
-    const heading = card.querySelector(".line-title");
-    const moves = heading.querySelector(".line-title-moves") || heading;
-    const original = moves.innerHTML;
-    moves.innerHTML = (original + " ").repeat(8);
-    const style = getComputedStyle(moves);
-    const board = card.querySelector(".scout-miniboard");
-    const timeline = card.querySelector(".focus-timeline");
-    const result = {
-      threeLines: moves.scrollHeight > moves.clientHeight &&
-        Math.abs(moves.clientHeight - 3 * parseFloat(style.lineHeight)) < 1 &&
-        style.webkitLineClamp === "3",
-      timelineBelowBoard: !!timeline && board.getBoundingClientRect().bottom <= timeline.getBoundingClientRect().top,
-      movesBelowTimeline: !!timeline && timeline.getBoundingClientRect().bottom < heading.getBoundingClientRect().top,
-    };
-    moves.innerHTML = original;
-    return result;
-  });
-  check(longLine.threeLines && longLine.timelineBelowBoard && longLine.movesBelowTimeline,
-    `long move lists should use three lines below the board and timeline: ${JSON.stringify(longLine)}`);
-  // The card paints inside the route's View Transition; give it the fade to land.
-  await page.locator("#scout-side .scout-action-analyze").waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
-  const sideActions = await page.locator("#scout-side .scout-action-analyze").boundingBox().catch(() => null);
-  check(!!sideActions && sideActions.height > 10, `line-detail card should show its Analyze action, got ${JSON.stringify(sideActions)} :: ${(await page.locator("#scout-side").innerHTML()).replace(/s+/g, " ").slice(0, 600)}`);
-  // The card spans the column: sized to its content, an inline-size container has no width.
-  const sideWidth = await page.locator("#scout-side").evaluate((el) => el.getBoundingClientRect().width / el.parentElement.getBoundingClientRect().width);
-  check(sideWidth > 0.9 || vp.width > 1020, `line-detail card should span the stacked column, got ${Math.round(sideWidth * 100)}%`);
-  if (rows >= 2) {
-    const titleBefore = await page.locator("#scout-side .line-title").textContent();
-    await page.locator('#scout-results .scout-section[data-scout-color="white"] .line-row').nth(1).evaluate((el) => el.click());
-    await page.waitForTimeout(200);
-    const titleAfter = await page.locator("#scout-side .line-title").textContent();
-    const openRows = await page.locator("#scout-results .scout-line.is-expanded").count();
-    check(titleAfter !== titleBefore, `selecting another row should swap the line-detail card (${titleBefore} -> ${titleAfter})`);
-    check(openRows === 1, `exactly one row should be open, got ${openRows}`);
-  }
-
-  if (phone) {
-    await page.locator("#scout-side [data-detail-close]").click();
-    check(!(await page.locator("#scout-side").isVisible()), "Done should lower the line sheet");
-  }
-  const whiteSection = page.locator('.scout-section[data-scout-color="white"]');
-  const openKey = await page.locator("#scout-side").getAttribute("data-line-key");
-  const differentOpening = await whiteSection.evaluate((section, key) => {
-    const keys = [...section.querySelectorAll(".scout-line[data-line-key]")]
-      .map((row) => row.dataset.lineKey.split(">")[0]);
-    return [...section.querySelectorAll(".sob-seg")].map((button) => button.dataset.firstFilter)
-      .find((uci) => uci !== key?.split(">")[0] && keys.includes(uci));
-  }, openKey);
-  check(Boolean(differentOpening), "fixture should offer a different opening with visible rows");
-  if (differentOpening) {
-    await whiteSection.locator(`.sob-seg[data-first-filter="${differentOpening}"]`).click();
-    const filtered = await whiteSection.evaluate((section) => ({
-      visible: [...section.querySelectorAll(".scout-line:not([hidden])")].map((row) => row.dataset.lineKey),
-      selected: section.querySelector(".scout-line.is-expanded")?.dataset.lineKey,
-    }));
-    const filteredSide = await page.locator("#scout-side").getAttribute("data-line-key");
-    check(filtered.visible.length > 0 && filtered.visible.every((key) => key.split(">")[0] === differentOpening),
-      "opening filter should hide other openings");
-    check(filteredSide === filtered.selected && filtered.visible.includes(filteredSide),
-      "opening filter should move the side board and actions to the selected visible line");
-    await whiteSection.getByRole("button", { name: "All", exact: true }).click();
-  }
-  await shot("report-white");
-  await page.evaluate(() => { const m = document.querySelector(".scout-main"); if (m && m.scrollHeight > m.clientHeight) m.scrollTop = m.scrollHeight; else window.scrollTo(0, document.body.scrollHeight); });
-  await page.waitForTimeout(200);
-  await shot("report-white-bottom");
-  await page.evaluate(() => { const m = document.querySelector(".scout-main"); if (m) m.scrollTop = 0; window.scrollTo(0, 0); });
-
-  // Switch to Black — visibility-only (no re-render, sections keep counts).
-  await page.locator('#scout-results .scout-color-tab[data-scout-tab="black"]').click();
-  await page.waitForTimeout(300);
-  const whiteAfter = await page.locator('#scout-results .scout-section[data-scout-color="white"]').evaluate((el) => !el.hidden);
-  const blackAfter = await page.locator('#scout-results .scout-section[data-scout-color="black"]').evaluate((el) => !el.hidden);
-  check(!whiteAfter && blackAfter, `black tab should swap visibility (white=${whiteAfter}, black=${blackAfter})`);
-  const blackHead = await page.locator('#scout-results .scout-section[data-scout-color="black"] > h3').textContent().catch(() => "");
-  check(/With Black/.test(blackHead || ""), `black section head should render, got "${blackHead.slice(0, 60)}"`);
-  const sideColor = await page.locator("#scout-side").evaluate((el) => el.dataset.color);
-  check(sideColor === "black", `switching tab should move the detail card to Black, got "${sideColor}"`);
-
-  await shot("report-black");
-
-  // Overflow + console errors.
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  if (overflow > 0) {
-    const sources = await page.evaluate(() => {
-      const html = document.documentElement;
-      const label = (el) => `${el.tagName.toLowerCase()}#${el.id}.${String(el.className).split(" ").slice(0, 2).join(".")}`;
-      const scrollers = [...document.querySelectorAll("body *")]
-        .filter((el) => el.scrollWidth > el.clientWidth + 1)
-        .slice(0, 6)
-        .map((el) => `${label(el)} scroll=${el.scrollWidth}/${el.clientWidth}`);
-      const wide = [...document.querySelectorAll("body *")]
-        .filter((el) => el.getBoundingClientRect().right > html.clientWidth + 0.5)
-        .slice(0, 6)
-        .map((el) => `${label(el)} right=${Math.round(el.getBoundingClientRect().right)}`);
-      const chips = [...document.querySelectorAll(".src-chip")].slice(0, 3).map((c) => {
-        const cs = getComputedStyle(c);
-        return { white: cs.whiteSpace, display: cs.display, maxWidth: cs.maxWidth, box: [c.clientWidth, c.scrollWidth],
-          kids: [...c.children].map((k) => `${k.tagName.toLowerCase()}.${String(k.className.baseVal ?? k.className)} w=${Math.round(k.getBoundingClientRect().width)} ws=${getComputedStyle(k).whiteSpace}`) };
-      });
-      return { inner: innerWidth, html: [html.scrollWidth, html.clientWidth], body: [document.body.scrollWidth, document.body.clientWidth], scrollers, wide, chips };
-    });
-    console.log(`[scout-smoke] overflow sources: ${JSON.stringify(sources)}`);
-  }
-  check(overflow <= 0, `horizontal overflow of ${overflow}px`);
-  const realErrors = consoleErrors.filter((t) => !/Failed to load resource|favicon/.test(t));
-  check(realErrors.length === 0, `console errors: ${realErrors.join(" | ")}`);
+  const phone = last.width < 760;
 
   // The report tabs name the opponent's color. Analyze uses the player's side.
-  const oppColor = vp.width === 1180 ? "black" : "white";
+  const oppColor = last.width === 1180 ? "black" : "white";
   await page.locator(`#scout-results .scout-color-tab[data-scout-tab="${oppColor}"]`).click();
   if (phone) await page.locator(`#scout-results .scout-section[data-scout-color="${oppColor}"] .line-row.is-expanded .scout-line-toggle`).click();
   await page.locator("#scout-side .scout-action-analyze").click();
@@ -383,12 +414,13 @@ async function runViewport(vp) {
   await page.close();
 }
 
+const PHONE = { name: "mobile-390", width: 390, height: 844 };
+const PLAN_VIEWPORTS = [PHONE, { name: "desktop-1440", width: 1440, height: 900 }, { name: "laptop-1180", width: 1180, height: 900 }];
+
 try {
-  for (const vp of [
-    { name: "desktop-1440", width: 1440, height: 900 },
-    { name: "laptop-1180", width: 1180, height: 900 },
-    { name: "mobile-390", width: 390, height: 844 },
-  ]) await runViewport(vp);
+  // Navigation and Start at each width; the plan is built once, on the phone page.
+  for (const vp of PLAN_VIEWPORTS.slice(1)) await runViewport(vp);
+  await runViewport(PHONE, { plan: true });
 } finally {
   await browser.close();
   server.close();
