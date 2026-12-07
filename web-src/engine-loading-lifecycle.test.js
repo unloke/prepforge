@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 // Engine-loading lifecycle contract: heavy engines/models start only on an
 // explicit user intent (Generate click / Analyze click), never on passive tab
@@ -17,6 +17,8 @@ import {
   createMaia3Provider,
   getSharedMaia3Provider,
   disposeSharedMaia3Provider,
+  peekSharedMaia3Provider,
+  SHARED_MAIA_IDLE_MS,
 } from "./engine/maia3-provider.js";
 import { MOVE_VOCAB } from "./engine/maia3-tokenizer.js";
 
@@ -194,5 +196,57 @@ describe("shared singleton stays a singleton", () => {
     const c = getSharedMaia3Provider();
     expect(c).not.toBe(a);
     disposeSharedMaia3Provider();
+  });
+});
+
+describe("shared provider hands its memory back when idle", () => {
+  afterEach(() => {
+    disposeSharedMaia3Provider();
+    vi.useRealTimers();
+  });
+
+  function shared(behavior, options = {}) {
+    const workers = [];
+    const provider = getSharedMaia3Provider({
+      createWorker: () => {
+        const w = new FakeWorker(behavior);
+        workers.push(w);
+        return w;
+      },
+      manifest: validManifest(),
+      assetBase: "http://weights.test/",
+      ...options,
+    });
+    return { provider, workers };
+  }
+
+  it("disposes a warm provider that nothing has asked for, in any tab state", async () => {
+    vi.useFakeTimers();
+    const { provider, workers } = shared(ackInitElsePend);
+    await provider.warmup();
+    await vi.advanceTimersByTimeAsync(SHARED_MAIA_IDLE_MS - 1000);
+    expect(peekSharedMaia3Provider()).toBe(provider);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(peekSharedMaia3Provider()).toBe(null);
+    expect(workers[0].terminated).toBe(true);
+  });
+
+  it("keeps a provider whose work is still in flight, then releases it after the reply", async () => {
+    vi.useFakeTimers();
+    let held = null;
+    const { provider, workers } = shared((msg, worker) => {
+      ackInitElsePend(msg, worker);
+      if (msg.type === "predictions") held = () => worker.reply(msg.id, []);
+    }, { requestTimeoutMs: 0 }); // a long Generate run: no per-request deadline
+    await provider.warmup();
+    const read = provider.predictions({ fen: "8/8/8/8/8/8/8/K6k w - - 0 1", rating: 1500 });
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(SHARED_MAIA_IDLE_MS + 1000);
+    expect(peekSharedMaia3Provider()).toBe(provider);
+    expect(workers[0].terminated).toBe(false);
+    held();
+    await read;
+    await vi.advanceTimersByTimeAsync(SHARED_MAIA_IDLE_MS);
+    expect(peekSharedMaia3Provider()).toBe(null);
   });
 });

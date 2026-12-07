@@ -32,6 +32,12 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+# glibc gives every thread that allocates its own malloc arena and seldom hands freed
+# arena memory back. Sync routes run on a 40-thread pool, so a burst of Build loads
+# left the process far above idle for good. Two arenas keep that growth about a
+# quarter lower (8 clients loading a 4,500-move tree, mean of 3 runs: +114 MB ->
+# +84 MB over the 98 MB idle process).
+ENV MALLOC_ARENA_MAX=2
 
 WORKDIR /app
 

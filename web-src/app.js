@@ -22,7 +22,7 @@ import { announceRepertoireChanged } from "./repertoire-changes.js";
 import { createCoverage, runCoverageScanUI } from "./coverage-entry.js";
 import { createLibrary } from "./library-entry.js";
 import { installE2eHooks } from "./e2e-hooks.js";
-import { bindPhoneChrome, clearMaiaIdleTeardown, scheduleMaiaIdleTeardown } from "./phone-entry.js";
+import { bindPhoneChrome } from "./phone-entry.js";
 import { installMoveLinks } from "./move-links.js";
 import { createSharedViewer, forkReadableRepertoire, renderReadOnlyBanner } from "./shared-viewer.js";
 import { buildRole } from "./share-roles.js";
@@ -1139,15 +1139,10 @@ function bindEvents() {
   // when the tab is backgrounded (best-effort flush) and on unload (keepalive
   // fetch — sendBeacon can't carry the CSRF header the API needs). The next
   // load re-hydrates from server truth regardless, so all paths are best-effort.
-  // Backgrounding also arms the Maia idle-teardown timer (see above); returning to
-  // the foreground cancels it so an active session is never torn down under the user.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {
       hardFlushBuild().catch(() => {});
       flushTrainSync().catch(() => {});
-      scheduleMaiaIdleTeardown();
-    } else {
-      clearMaiaIdleTeardown();
     }
   });
   window.addEventListener("beforeunload", () => {

@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { createEngineAssetManager, EngineAssetError } from "./engine-assets.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createEngineAssetManager, EngineAssetError, NET_HOLD_MS } from "./engine-assets.js";
 
 const bytes = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
 const builds = { big: { dir: "1234abcd", net: "nn-big.nnue", bytes: bytes.length },
@@ -177,4 +177,41 @@ describe("shared engine assets", () => {
     gates[1]();
     same(await next);
   });
-});
+
+  // Each worker gets its own copy at start; the page's copy of the full net is 94 MB
+  // that only spares the next start a disk read, so it goes once nothing asks for it.
+  describe("the page's copy of a net", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("goes once no engine has asked for a while, and the next start reads it from disk", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const f = fixture(), phases = [];
+      const first = f.loadEngineNet("big");
+      same(await first);
+      await vi.advanceTimersByTimeAsync(0); // the cache write lands
+      await vi.advanceTimersByTimeAsync(NET_HOLD_MS - 1);
+      expect(f.loadEngineNet("big")).toBe(first); // still asked for: the hold starts over
+      await vi.advanceTimersByTimeAsync(NET_HOLD_MS - 1);
+      expect(f.loadEngineNet("big")).toBe(first);
+      await vi.advanceTimersByTimeAsync(NET_HOLD_MS);
+      f.subscribeEngineAsset("big", s => phases.push(s));
+      const second = f.loadEngineNet("big");
+      expect(second).not.toBe(first);
+      same(await second);
+      expect(f.fetchAsset).toHaveBeenCalledTimes(1);
+      expect(phases.map(s => s.phase)).not.toContain("download");
+      expect(f.engineAssetState("big")).toMatchObject({ phase: "ready", loaded: 8, total: 8 });
+    });
+
+    it("stays when Cache Storage could not keep it, so the net never downloads twice", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const f = fixture();
+      f.cache.put.mockRejectedValue(new Error("quota"));
+      const first = f.loadEngineNet("big");
+      same(await first);
+      await vi.advanceTimersByTimeAsync(NET_HOLD_MS * 2);
+      expect(f.loadEngineNet("big")).toBe(first);
+      expect(f.fetchAsset).toHaveBeenCalledTimes(1);
+    });
+  });
+});

@@ -4,13 +4,10 @@ import { analyzeView } from "./views/analyze-loader.js";
 import { openModal } from "./core/dialog.js";
 import { closeSheetOffPhone, trackVisualViewport } from "./phone-layout.js";
 import { wireLibraryPhoneHead } from "./library-phone.js";
-import { disposeSharedMaia3Provider, peekSharedMaia3Provider } from "./engine/maia3-provider.js";
 
-// Phone chrome and the Maia idle teardown: the More sheet, the thumb bar that
-// slides over the tab bar in the study views, the phone report sheets, the
-// hold-to-repeat board arrows, the mirrored Analyze label, and the timer that
-// hands Maia's memory back after a tab has been parked. Bound once from the
-// shell's bindEvents.
+// Phone chrome: the More sheet, the thumb bar that slides over the tab bar in
+// the study views, the phone report sheets, the hold-to-repeat board arrows and
+// the mirrored Analyze label. Bound once from the shell's bindEvents.
 
 let onAccountChipClick, toggleTheme;
 
@@ -19,46 +16,6 @@ export function bindPhoneChrome(deps) {
   trackVisualViewport();
   wireMobileNav();
   wireLibraryPhoneHead();
-}
-
-// Maia idle teardown. The browser Maia engine (onnxruntime-web session + WASM heap) is by
-// far the heaviest thing the page holds — tens-to-hundreds of MB of weights + activation
-// arena that ORT never voluntarily releases. Backgrounding a tab only throttles its CPU; it
-// does NOT free that worker/session, so a tab left in the background keeps the whole footprint
-// resident. After the tab has been hidden a while with no Maia work in flight, dispose the
-// shared provider to hand that memory back. It transparently re-inits on the next use, and the
-// IndexedDB weight cache means a re-init skips the ~46 MB download — only the session is rebuilt.
-//
-// The window is deliberately generous (10 min). A re-init still has to rebuild the ORT session
-// (graph-optimizing a 23M-param transformer — seconds, the genuinely slow part), so tearing down
-// after a SHORT hidden spell punished the common dev/study loop of tabbing to an editor and back:
-// every return rebuilt the session and the "loading model" toast read like a fresh download. Only
-// a tab parked in the background for a long stretch — where reclaiming ~1 GB clearly wins — should
-// pay that rebuild cost. (Returning to the foreground cancels the timer, so an active tab never
-// tears down.)
-const MAIA_IDLE_TEARDOWN_MS = 10 * 60 * 1000;
-let maiaIdleTimer = null;
-
-export function clearMaiaIdleTeardown() {
-  if (maiaIdleTimer !== null) {
-    clearTimeout(maiaIdleTimer);
-    maiaIdleTimer = null;
-  }
-}
-
-export function scheduleMaiaIdleTeardown() {
-  clearMaiaIdleTeardown();
-  maiaIdleTimer = setTimeout(() => {
-    maiaIdleTimer = null;
-    const provider = peekSharedMaia3Provider();
-    if (!provider) return; // nothing live to release
-    // Still working (e.g. a Generate run left in a hidden tab)? Don't abort it — check back later.
-    if (provider.busy) {
-      scheduleMaiaIdleTeardown();
-      return;
-    }
-    disposeSharedMaia3Provider();
-  }, MAIA_IDLE_TEARDOWN_MS);
 }
 
 // Mobile bottom bar: the More button opens a bottom sheet carrying the

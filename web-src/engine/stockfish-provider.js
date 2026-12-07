@@ -321,7 +321,7 @@ export function createStockfishWasmProvider({
       if (profileManaged && createWorker === defaultCreateWorker) startupGuard = guardEngineStartup(selectedProfile);
       attemptedProfile = startupGuard ? selectedProfile : null;
       worker = createWorker(engineScriptUrl(selectedNet));
-      // Posting copies the net: the page keeps its bytes for the next worker.
+      // Posting copies the net; the page keeps its own copy a minute for the next worker.
       worker.postMessage({ type: "init", moduleUrl: engineModuleUrl(selectedNet), nnueBuffer: bytes });
     } catch (err) {
       worker?.terminate();

@@ -1,5 +1,9 @@
-// One copy of each net's bytes per page; Cache Storage keeps them between visits.
+// At most one copy of each net's bytes per page; Cache Storage keeps them between visits.
 const CACHE_NAME = "prepforge-stockfish";
+// How long the page keeps a net's bytes after the last engine asked for them. Every
+// worker gets its own copy at start, so the page's copy only saves the next start a
+// disk read; holding the full net's 94 MB for the tab's whole life bought nothing more.
+export const NET_HOLD_MS = 60_000;
 
 export class EngineAssetError extends Error {
   constructor(cause) {
@@ -12,6 +16,7 @@ export function createEngineAssetManager({
   builds = globalThis.__STOCKFISH__,
   fetchAsset = (...args) => fetch(...args),
   cacheStorage = () => globalThis.caches,
+  holdMs = NET_HOLD_MS,
 } = {}) {
   const entries = new Map();
   const urlFor = net => `/static/engine/${builds[net].dir}/${builds[net].net}`;
@@ -20,7 +25,7 @@ export function createEngineAssetManager({
     const url = urlFor(net);
     if (!entries.has(url)) entries.set(url, {
       state: { net, phase: "idle", loaded: 0, total: builds[net].bytes, error: null },
-      listeners: new Set(), promise: null, generation: 0, abort: null,
+      listeners: new Set(), promise: null, generation: 0, abort: null, onDisk: false, release: null,
     });
     return entries.get(url);
   }
@@ -45,6 +50,9 @@ export function createEngineAssetManager({
     entry.abort?.();
     entry.abort = null;
     entry.promise = null;
+    entry.onDisk = false;
+    clearTimeout(entry.release);
+    entry.release = null;
     emit(entry, { phase: "idle", loaded: 0, error: null });
     try {
       const cache = await cacheStorage()?.open(CACHE_NAME);
@@ -60,7 +68,8 @@ export function createEngineAssetManager({
       response = await cache?.match(url);
     } catch { /* denied, private mode or eviction: use the network */ }
     const cached = !!response;
-    if (!cached) emit(entry, { phase: "download" });
+    if (cached) entry.onDisk = true;
+    else emit(entry, { phase: "download" });
     if (!response) response = await fetchAsset(url);
     if (!response.ok) throw new Error(`HTTP ${response.status} loading ${url}`);
     if (!live()) throw new Error(`net ${entry.state.net} removed`);
@@ -74,6 +83,7 @@ export function createEngineAssetManager({
       stored = Promise.resolve().then(() => cache.put(url, new Response(stream.readable, {
         headers: { "Content-Type": "application/octet-stream" },
       }))).then(() => {
+        if (live()) entry.onDisk = true;
         void prune(cache).catch(() => {});
       }).catch(() => {
         const failed = writer;
@@ -86,6 +96,7 @@ export function createEngineAssetManager({
     // remove() fails the stream a consumer is reading: the read that is waiting
     // rejects at once, so the load ends here instead of after the whole net.
     let failStream = null;
+    let loaded = 0;
     const counted = new ReadableStream({
       async pull(controller) {
         failStream = (reason) => { stopped = true; try { controller.error(reason); } catch { /* already closed */ } };
@@ -99,12 +110,12 @@ export function createEngineAssetManager({
               if (writer) await Promise.race([writer.write(bytes), stored]).catch(() => {});
               if (stopped || !live()) return;
               controller.enqueue(bytes);
-              emit(entry, { loaded: bytes.byteLength });
+              emit(entry, { loaded: loaded = bytes.byteLength });
             }
             if (writer) void writer.close().catch(() => {});
             controller.close();
           } else {
-            emit(entry, { loaded: entry.state.loaded + chunk.value.byteLength });
+            emit(entry, { loaded: loaded += chunk.value.byteLength });
             if (writer) await Promise.race([writer.write(chunk.value), stored]).catch(() => {});
             if (stopped || !live()) return;
             controller.enqueue(chunk.value);
@@ -135,6 +146,16 @@ export function createEngineAssetManager({
       throw error;
     }
   }
+  // Let go of the page's copy once no engine has asked for it in `holdMs`, but only
+  // when Cache Storage holds the same bytes: the next start reads them from disk.
+  // Bytes that could not be stored stay, so no start ever downloads the net twice.
+  function hold(entry, promise) {
+    clearTimeout(entry.release);
+    entry.release = setTimeout(() => {
+      entry.release = null;
+      if (entry.promise === promise && entry.onDisk) entry.promise = null;
+    }, holdMs);
+  }
   return {
     engineAssetState(net) { return { ...entryFor(net).state }; },
     // The net's bytes as an ArrayBuffer; each engine worker gets its own copy.
@@ -148,7 +169,9 @@ export function createEngineAssetManager({
         if (entry.generation === generation) emit(entry, { phase: "error", error });
         throw error;
       });
-      return entry.promise;
+      const promise = entry.promise;
+      promise.then(() => { if (entry.promise === promise) hold(entry, promise); }, () => {});
+      return promise;
     },
     removeEngineAsset: remove,
     // Whether this net's bytes are on disk: a later visit runs it without a download.

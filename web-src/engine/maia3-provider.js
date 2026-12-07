@@ -135,10 +135,29 @@ export function watchSharedMaia3Provider(fn) {
   return () => sharedWatchers.delete(fn);
 }
 
+// The ORT session and its WASM heap are the heaviest thing the page holds, and ORT never
+// hands that heap back. The shared provider goes once nothing has asked it anything for
+// this long, in a visible tab as much as a hidden one: a page that used Maia once and moved
+// on to Library or Settings no longer keeps it. The next use re-inits from the IndexedDB
+// weight cache, so only the session is rebuilt (seconds). Work in flight is never cut: a
+// busy provider is checked again later.
+export const SHARED_MAIA_IDLE_MS = 10 * 60 * 1000;
+let sharedIdleTimer = null;
+function armSharedIdle() {
+  clearTimeout(sharedIdleTimer);
+  sharedIdleTimer = setTimeout(() => {
+    sharedIdleTimer = null;
+    if (!sharedProvider) return;
+    if (sharedProvider.busy) armSharedIdle();
+    else disposeSharedMaia3Provider();
+  }, SHARED_MAIA_IDLE_MS);
+}
+
 export function getSharedMaia3Provider(options = {}) {
   if (!sharedProvider) {
     sharedProvider = new Maia3Provider(options);
     sharedProvider._onState = tellShared;
+    sharedProvider._onActivity = armSharedIdle;
     tellShared();
   }
   return sharedProvider;
@@ -152,8 +171,11 @@ export function peekSharedMaia3Provider() {
 }
 
 export function disposeSharedMaia3Provider() {
+  clearTimeout(sharedIdleTimer);
+  sharedIdleTimer = null;
   if (sharedProvider) {
     sharedProvider._onState = null;
+    sharedProvider._onActivity = null;
     sharedProvider.terminate();
     sharedProvider = null;
     tellShared();
@@ -199,6 +221,7 @@ class Maia3Provider {
     this._nextId = 1;
     this._state = "idle"; // idle | initializing | ready | unavailable
     this._onState = null;
+    this._onActivity = null; // told when a request starts or settles (the shared idle timer)
     this._assetBase = null; // resolved weight base (main-thread) — observable for the seam check
     this._info = null; // last successful worker init result ({ backend, file, bytes, url, cached })
     // The most recent failure that made the provider unavailable. Settings surfaces this so
@@ -251,9 +274,9 @@ class Maia3Provider {
     }
   }
 
-  // True while at least one request is awaiting the worker. The idle-teardown path checks
-  // this so a backgrounded-but-still-working provider (e.g. a Build Generate run left in a
-  // hidden tab) is never disposed mid-inference, which would reject the in-flight work.
+  // True while at least one request is awaiting the worker. The idle teardown checks this
+  // so a still-working provider (e.g. a long Build Generate run) is never disposed
+  // mid-inference, which would reject the in-flight work.
   get busy() {
     return this._pending.size > 0;
   }
@@ -483,6 +506,7 @@ class Maia3Provider {
         reject(new Error(`Maia3 ${type} timed out after ${this._requestTimeoutMs}ms`));
       }, this._requestTimeoutMs) : null;
       this._pending.set(id, { resolve, reject, timer });
+      this._onActivity?.();
       try {
         this._worker.postMessage({ id, type, ...payload });
       } catch (err) {
@@ -513,6 +537,7 @@ class Maia3Provider {
     if (!entry) return; // unknown / already-settled id
     this._pending.delete(msg.id);
     clearTimeout(entry.timer);
+    this._onActivity?.();
     if (msg.ok) entry.resolve(msg.result);
     else entry.reject(new Error(msg.error || "Maia3 worker request failed"));
   }
