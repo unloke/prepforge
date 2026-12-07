@@ -70,17 +70,13 @@ class TrainingRepository(SettingsRepository):
         # the whole tree (the parent_id FK cascades, so every node hangs off its
         # repertoire's root and needs no reachability walk of its own).
         blocked = (
-            select(nodes.c.id.label("id"), nodes.c.repertoire_id)
+            select(nodes.c.id.label("id"))
             .where(nodes.c.is_enabled == 0)
             .where(nodes.c.repertoire_id.in_(owner_reps))
             .cte("blocked_nodes", recursive=True)
         )
         blocked = blocked.union_all(
-            select(nodes.c.id, nodes.c.repertoire_id)
-            .where(nodes.c.parent_id == blocked.c.id)
-            # Carry ownership down the tree and use both columns of the existing
-            # (repertoire_id, parent_id) index.
-            .where(nodes.c.repertoire_id == blocked.c.repertoire_id)
+            select(nodes.c.id).where(nodes.c.parent_id == blocked.c.id)
         )
         # srs.is_weak / srs.is_mastered, in SQL.
         stability = func.coalesce(tp.c.stability, 0.0)

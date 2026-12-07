@@ -3,7 +3,7 @@ from sqlalchemy import text
 from prepforge_chess.storage.database import apply_schema, connect_database
 
 
-def test_mastery_recursion_uses_repertoire_and_parent_index_columns():
+def test_mastery_recursion_seeks_the_parent_index():
     from sqlalchemy import event
     from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 
@@ -22,9 +22,8 @@ def test_mastery_recursion_uses_repertoire_and_parent_index_columns():
     with engine.connect() as conn:
         plan = list(conn.exec_driver_sql("EXPLAIN QUERY PLAN " + sql, params))
     details = [row[3] for row in plan]
-    # The recursion walks down from disabled nodes by (repertoire_id, parent_id)...
-    assert any("idx_opening_nodes_repertoire_parent (repertoire_id=? AND parent_id=?)" in d
-               for d in details), plan
+    # The recursion walks down from disabled nodes by parent_id...
+    assert any("idx_opening_nodes_parent (parent_id=?)" in d for d in details), plan
     # ...and nothing reads opening_nodes without the repertoire index.
     assert not any(d.startswith("SCAN opening_nodes") for d in details), plan
 

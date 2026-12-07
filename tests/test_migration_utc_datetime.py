@@ -100,13 +100,6 @@ def test_datetime_upgrade(tmp_path, seeded):
                     # timestamps), so only assert what still exists at head.
                     if not column.endswith("_at") and column in row:
                         assert row[column] == value
-        indexes = {index["name"] for index in inspect(conn).get_indexes("training_progress")}
-        assert "idx_training_progress_due" in indexes
-        plan = str(conn.exec_driver_sql(
-            "EXPLAIN QUERY PLAN SELECT node_id FROM training_progress WHERE due_at <= ?",
-            ("2026-01-02 00:00:00.000000",),
-        ).all())
-        assert "idx_training_progress_due (due_at<?)" in plan
         if seeded:
             # e9c1d3f5a7b9: an existing session is its repertoire owner's.
             assert conn.scalar(select(t.training_sessions.c.owner_user_id)) == "owner"

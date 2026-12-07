@@ -345,10 +345,12 @@ opening_nodes = Table(
     Column("strategic_idea", Text),
     Column("typical_plan", Text),
     Column("source", Text, nullable=False),
-    # The recursive walk (repertoire_id, parent_id) and the cascade lookup by
-    # id; a bare parent_id index is a prefix duplicate of nothing either query
-    # needs, so it is not here.
-    Index("idx_opening_nodes_repertoire_parent", "repertoire_id", "parent_id"),
+    # The ON DELETE CASCADE lookup (and the recursive walk) asks for parent_id
+    # alone, which a (repertoire_id, parent_id) key can't seek on Postgres; the
+    # tree reads ask for repertoire_id, whose index deduplicates to almost
+    # nothing. Two single-column indexes are smaller than that composite.
+    Index("idx_opening_nodes_parent", "parent_id"),
+    Index("idx_opening_nodes_repertoire", "repertoire_id"),
 )
 
 # Position identity omits move counters and normalizes legal en-passant. No
@@ -431,8 +433,9 @@ training_progress = Table(
     # The node leads so deleting a node (a cascade lookup by ``node_id``, see
     # d4e6f8a0b2c3) seeks the primary key instead of scanning the table.
     PrimaryKeyConstraint("node_id", "owner_user_id"),
-    # Dashboard due-review range scan and scheduler sort.
-    Index("idx_training_progress_due", "due_at"),
+    # No due_at index: no query seeks on it (due counts reach these rows through
+    # the node key), and as every review moves due_at, one would keep each
+    # progress update from being heap-only and rewrite every index here.
     # Account export streams every row of one owner.
     Index("idx_training_progress_owner", "owner_user_id"),
 )
