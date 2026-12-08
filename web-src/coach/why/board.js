@@ -1,6 +1,7 @@
-// The board queries the reason path needs, with python-chess's meaning (the research code it was frozen from:
-// research/coach-relations): squares 0..63 from a1, colours true (White) / false, square lists in ascending order,
-// attacks and attackers pseudo-legal (pinned men attack), legal moves in python-chess's order.
+// The board queries the reason path needs, written for this project. They keep the conventions of the research
+// code the selector was frozen from (research/coach-relations), so its outputs stay the same: squares 0..63 from a1,
+// colours true (White) / false, square lists in ascending order, attacks and attackers pseudo-legal (pinned men
+// attack), and legal moves in that code's order.
 
 export const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 export const PIECE = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
@@ -94,7 +95,7 @@ export class Board {
 
   map() {
     const out = [];
-    for (let s = 63; s >= 0; s--) if (this.sq[s]) out.push([s, this.sq[s]]);  // python-chess's piece_map order
+    for (let s = 63; s >= 0; s--) if (this.sq[s]) out.push([s, this.sq[s]]);  // highest square first, as the research code listed them
     return out;
   }
 
@@ -183,7 +184,7 @@ export class Board {
     return b;
   }
 
-  /** Pseudo-legal moves in python-chess's order: pieces, castling, pawn captures, pushes, double pushes, en passant. */
+  /** Pseudo-legal moves in the research code's order: pieces, castling, pawn captures, pushes, double pushes, en passant. */
   pseudo() {
     const c = this.turn, out = [], up = c ? 8 : -8;
     const add = (from, to) => {
@@ -216,7 +217,7 @@ export class Board {
     return out;
   }
 
-  /** Legal moves, in python-chess's order (in check: king moves first). */
+  /** Legal moves, in the research code's order (in check: king moves first). */
   legal() {
     if (!this._legal) {
       const c = this.turn;
@@ -270,7 +271,8 @@ export class Board {
   isStalemate() { return !this.isCheck() && !this.legal().length; }
   isGameOver() { return !this.legal().length || this.half >= 150 || (this.insufficient(true) && this.insufficient(false)); }
 
-  /** python-chess's has_insufficient_material(color). */
+  /** Whether `c` lacks mating material: a bare king, a lone knight against only a king and queens, or bishops all on one
+   *  colour with no pawns or knights anywhere. */
   insufficient(c) {
     const mine = this.occupied(c).map((s) => this.sq[s].type);
     if (mine.some((t) => "prq".includes(t))) return false;
@@ -284,7 +286,7 @@ export class Board {
 
   hasCastlingRights(color) { return (color ? /[KQ]/ : /[kq]/).test(this.castling); }
 
-  /** A copy with the other side to move, as python-chess's `b.turn = c` (the en passant square is dropped). */
+  /** A copy with `color` to move (the en passant square is dropped). */
   withTurn(color) {
     const b = this.copy();
     b.turn = color;
