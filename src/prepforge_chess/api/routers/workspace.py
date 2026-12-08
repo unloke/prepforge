@@ -473,8 +473,8 @@ def _reassign_ids(repertoire: Repertoire) -> None:
     user importing the same package would upsert onto the first user's row (a
     cross-tenant overwrite). Re-iding makes every import an independent repertoire the
     importer owns. Parent links are remapped through the old→new id table."""
-    new_rep_id = uuid.uuid4().hex
-    id_map = {node.id: uuid.uuid4().hex for node in repertoire.root_node.walk()}
+    new_rep_id = str(uuid.uuid4())
+    id_map = {node.id: str(uuid.uuid4()) for node in repertoire.root_node.walk()}
     for node in repertoire.root_node.walk():
         node.id = id_map[node.id]
         node.repertoire_id = new_rep_id

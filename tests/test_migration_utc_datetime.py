@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import DateTime, MetaData, Table, create_engine, inspect, select
 
 from prepforge_chess.storage import sa_tables as t
+from ids import tid
 
 
 def _upgrade(path, revision):
@@ -26,33 +27,33 @@ def test_datetime_upgrade(tmp_path, seeded):
     expected = datetime(2026, 1, 1, 20, 30, 0, 123456, tzinfo=timezone.utc)
     offset_stamp = expected.astimezone(timezone(timedelta(hours=5, minutes=30))).isoformat()
     values = {
-        "users": {"id": "owner", "email": "owner@example.com", "plan": "free"},
-        "linked_accounts": {"id": "link", "user_id": "owner", "provider": "lichess",
+        "users": {"id": tid("owner"), "email": "owner@example.com", "plan": "free"},
+        "linked_accounts": {"id": tid("link"), "user_id": tid("owner"), "provider": "lichess",
                             "provider_user_id": "player", "is_primary": True},
-        "teams": {"id": "team", "name": "Team", "owner_user_id": "owner", "kind": "team"},
-        "team_members": {"id": "member", "team_id": "team", "user_id": "owner", "role": "member"},
-        "team_invites": {"id": "invite", "team_id": "team", "code_hash": "code",
-                         "created_by_user_id": "owner"},
-        "password_reset_tokens": {"id": "reset", "user_id": "owner", "token_hash": "reset-token"},
+        "teams": {"id": tid("team"), "name": "Team", "owner_user_id": tid("owner"), "kind": "team"},
+        "team_members": {"id": tid("member"), "team_id": tid("team"), "user_id": tid("owner"), "role": "member"},
+        "team_invites": {"id": tid("invite"), "team_id": tid("team"), "code_hash": "code",
+                         "created_by_user_id": tid("owner")},
+        "password_reset_tokens": {"id": tid("reset"), "user_id": tid("owner"), "token_hash": "reset-token"},
         "stripe_events": {"id": "event", "type": "customer.updated"},
-        "auth_sessions": {"token_hash": "token", "user_id": "owner"},
-        "games": {"id": "game", "source": "manual", "initial_fen": "fen", "uci_blob": "",
-                  "result": "*", "tags_json": "{}", "owner_user_id": "owner"},
-        "analysis_results": {"id": "analysis", "game_id": "game", "engine": "engine",
+        "auth_sessions": {"token_hash": "token", "user_id": tid("owner")},
+        "games": {"id": tid("game"), "source": "manual", "initial_fen": "fen", "uci_blob": "",
+                  "result": "*", "tags_json": "{}", "owner_user_id": tid("owner")},
+        "analysis_results": {"id": "analysis", "game_id": tid("game"), "engine": "engine",
                              "summary_json": "{}", "critical_ply": ""},
-        "repertoires": {"id": "rep", "owner_user_id": "owner", "name": "Rep", "color": "white",
-                        "root_fen": "fen", "root_node_id": "node", "tags_json": "[]", "is_active": 1},
-        "opening_nodes": {"id": "node", "repertoire_id": "rep", "is_mainline": 1,
+        "repertoires": {"id": tid("rep"), "owner_user_id": tid("owner"), "name": "Rep", "color": "white",
+                        "root_fen": "fen", "root_node_id": tid("node"), "tags_json": "[]", "is_active": 1},
+        "opening_nodes": {"id": tid("node"), "repertoire_id": tid("rep"), "is_mainline": 1,
                           "is_user_prepared_move": 1, "is_enabled": 1, "priority": 1.0, "source": "manual"},
-        "training_sessions": {"id": "session", "repertoire_id": "rep", "mode": "smart",
-                              "line_order_json": "[]", "current_index": 0, "current_node_id": "node",
+        "training_sessions": {"id": tid("session"), "repertoire_id": tid("rep"), "mode": "smart",
+                              "line_order_json": "[]", "current_index": 0, "current_node_id": tid("node"),
                               "mistakes_json": "{}", "mastered_nodes_json": "[]"},
-        "training_progress": {"id": "progress", "owner_user_id": "owner", "repertoire_id": "rep",
-                              "node_id": "node", "attempts": 1, "correct_attempts": 1,
+        "training_progress": {"id": "progress", "owner_user_id": tid("owner"), "repertoire_id": tid("rep"),
+                              "node_id": tid("node"), "attempts": 1, "correct_attempts": 1,
                               "spaced_repetition_score": 1.0, "is_mastered": 0},
-        "user_settings": {"user_id": "owner", "key": "setting", "value_json": "{}"},
-        "train_attempt_receipts": {"session_id": "session", "attempt_uuid": "attempt",
-                                   "node_id": "node", "correct": True},
+        "user_settings": {"user_id": tid("owner"), "key": "setting", "value_json": "{}"},
+        "train_attempt_receipts": {"session_id": tid("session"), "attempt_uuid": "attempt",
+                                   "node_id": tid("node"), "correct": True},
     }
     if seeded:
         _upgrade(path, "b82d4f9031ac")
@@ -102,6 +103,6 @@ def test_datetime_upgrade(tmp_path, seeded):
                         assert row[column] == value
         if seeded:
             # e9c1d3f5a7b9: an existing session is its repertoire owner's.
-            assert conn.scalar(select(t.training_sessions.c.owner_user_id)) == "owner"
-            assert conn.scalars(select(t.training_progress.c.node_id).where(t.training_progress.c.due_at <= expected)).all() == ["node"]
+            assert conn.scalar(select(t.training_sessions.c.owner_user_id)) == tid("owner")
+            assert conn.scalars(select(t.training_progress.c.node_id).where(t.training_progress.c.due_at <= expected)).all() == [tid("node")]
     engine.dispose()

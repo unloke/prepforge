@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api_helpers import csrf_headers
+from ids import tid
 
 
 def _register(client: TestClient, email: str) -> str:
@@ -784,7 +785,7 @@ def test_smart_sync_skips_unknown_nodes_and_spares_the_streak(client):
     body = _smart_sync(
         client,
         session_id,
-        attempts=[{"node_id": "edited-away", "correct": True, "attempt_uuid": "u-edited"}],
+        attempts=[{"node_id": tid("edited-away"), "correct": True, "attempt_uuid": "u-edited"}],
     ).json()
     assert body["synced"] == 0
     assert body["day_streak"] is None

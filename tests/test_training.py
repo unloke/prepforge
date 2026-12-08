@@ -9,6 +9,7 @@ from prepforge_chess.services.training import (
 )
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
+from ids import tid
 
 
 def _training_repository():
@@ -114,7 +115,7 @@ def test_wrong_attempt_adds_mistake_and_due_soon():
 def test_training_service_starts_and_resumes_saved_line_order():
     repository = _training_repository()
     repertoire = _training_repertoire(repository)
-    service = TrainingService(repository, "t-owner")
+    service = TrainingService(repository, tid("t-owner"))
 
     first = service.start_or_resume_session(
         repertoire.id,
@@ -136,7 +137,7 @@ def test_training_service_starts_and_resumes_saved_line_order():
 def test_training_service_wrong_then_correct_attempt_updates_queue_and_prompt():
     repository = _training_repository()
     repertoire = _training_repertoire(repository)
-    service = TrainingService(repository, "t-owner")
+    service = TrainingService(repository, tid("t-owner"))
     session = service.start_or_resume_session(repertoire.id, seed=1)
     prompt = service.current_prompt(session.id)
     assert prompt is not None
@@ -175,14 +176,14 @@ def test_rehearsal_grades_only_the_first_attempt_at_a_prompt():
     rep = builder.create_repertoire(CreateRepertoireRequest(name="R", color=Color.WHITE))
     e4 = builder.add_move(rep.id, rep.root_node.id, "e2e4", is_user_prepared_move=True)
     builder.add_move(rep.id, e4.id, "e7e5")
-    service = TrainingService(repository, "owner")
+    service = TrainingService(repository, tid("owner"))
     session = service.start_or_resume_session(rep.id)
     assert service.submit_move(session.id, "d2d4", attempt=1).progress.attempts == 1
     retry = service.submit_move(session.id, "d2d4", attempt=2)
     assert retry.progress is None and retry.correct is False
     done = service.submit_move(session.id, "e2e4", attempt=3)
     assert done.correct and done.progress is None
-    stored = repository.load_training_progress(rep.id, e4.id, owner_user_id="owner")
+    stored = repository.load_training_progress(rep.id, e4.id, owner_user_id=tid("owner"))
     assert (stored.attempts, stored.correct_attempts) == (1, 0)
 
 
@@ -191,7 +192,7 @@ def test_rehearsal_accepts_another_repertoire_move_without_grading():
     a miss. Nothing is graded, the prompt stays, and the next try still grades."""
     repository = _training_repository()
     repertoire = _training_repertoire(repository)
-    service = TrainingService(repository, "t-owner")
+    service = TrainingService(repository, tid("t-owner"))
     session = service.start_or_resume_session(repertoire.id, seed=1)
     prompt = service.current_prompt(session.id)
     other = "d2d4" if prompt.expected_move_uci == "e2e4" else "e2e4"
@@ -204,7 +205,7 @@ def test_rehearsal_accepts_another_repertoire_move_without_grading():
     assert result.played_san in {"d4", "e4"}
     assert result.next_prompt.expected_node_id == prompt.expected_node_id
     assert repository.load_training_progress(
-        repertoire.id, prompt.expected_node_id, owner_user_id="t-owner"
+        repertoire.id, prompt.expected_node_id, owner_user_id=tid("t-owner")
     ) is None
     graded = service.submit_move(session.id, prompt.expected_move_uci, attempt=1)
     assert graded.correct and graded.progress.attempts == 1
@@ -238,7 +239,7 @@ def test_rehearsal_asks_each_own_move_once():
     # 1.e4 sits on every line; it used to be asked once per line.
     repository = _training_repository()
     repertoire = _branching_repertoire(repository)
-    service = TrainingService(repository, "t-owner")
+    service = TrainingService(repository, tid("t-owner"))
     session = service.start_or_resume_session(repertoire.id, seed=3)
     asked = _rehearse(service, session.id)
     own = [n.id for n in repertoire.root_node.walk() if n.move and n.move.side_to_move is Color.WHITE]
@@ -251,7 +252,7 @@ def test_rehearsal_asks_each_own_move_once():
 def test_rehearsal_prompt_plays_the_known_moves_first():
     repository = _training_repository()
     repertoire = _branching_repertoire(repository)
-    service = TrainingService(repository, "t-owner")
+    service = TrainingService(repository, tid("t-owner"))
     session = service.start_or_resume_session(repertoire.id, seed=3)
     first = service.current_prompt(session.id)
     assert first.target_index == 0 and first.run_in == ()
@@ -270,7 +271,7 @@ def test_rehearsal_prompt_plays_the_known_moves_first():
 def test_rehearsal_loads_the_tree_unhydrated(monkeypatch):
     repository = _training_repository()
     repertoire = _branching_repertoire(repository)
-    service = TrainingService(repository, "t-owner")
+    service = TrainingService(repository, tid("t-owner"))
     session = service.start_or_resume_session(repertoire.id, seed=3)
     calls = []
     load = repository.load_repertoire

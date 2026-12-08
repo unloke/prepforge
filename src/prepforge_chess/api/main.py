@@ -18,6 +18,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from sqlalchemy.exc import StatementError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from prepforge_chess.api.config import get_settings
@@ -43,6 +44,7 @@ from prepforge_chess.api.routers import (
 )
 from prepforge_chess.api.routers import settings as settings_router
 from prepforge_chess.api.static import GZIP_SKIP_EXT, register_static
+from prepforge_chess.storage.id_type import UnknownId
 from prepforge_chess.storage.repositories.repertoires import NodeGone, RepertoireQuotaExceeded, RevisionConflict
 
 
@@ -107,6 +109,13 @@ def create_app() -> FastAPI:
         # Writes kept racing this one past every server-side rebase: retry soon.
         return JSONResponse(status_code=503, headers={"Retry-After": "1"}, content={
             "detail": "This repertoire is busy with other edits. Retrying."})
+
+    @app.exception_handler(StatementError)
+    async def unknown_id(request: Request, exc: StatementError):
+        # An id that is not a UUID names no row (ids are native uuid columns).
+        if isinstance(exc.orig, UnknownId):
+            return JSONResponse(status_code=404, content={"detail": "Not found."})
+        raise exc
 
     @app.exception_handler(NodeGone)
     async def node_gone(request: Request, exc: NodeGone):

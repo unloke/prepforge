@@ -1,6 +1,7 @@
 from sqlalchemy import text
 
 from prepforge_chess.storage.database import apply_schema, connect_database
+from ids import tid
 
 
 def test_mastery_recursion_seeks_the_parent_index():
@@ -14,7 +15,7 @@ def test_mastery_recursion_seeks_the_parent_index():
         statements.append((sql, params))
     event.listen(engine, "before_cursor_execute", collect)
     try:
-        WorkspaceRepository(engine).due_counts_by_repertoire("owner")
+        WorkspaceRepository(engine).due_counts_by_repertoire(tid("owner"))
     finally:
         event.remove(engine, "before_cursor_execute", collect)
     assert len(statements) == 1

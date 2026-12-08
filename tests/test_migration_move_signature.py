@@ -3,6 +3,7 @@ import uuid
 
 import pytest
 import sqlalchemy as sa
+from ids import tid
 from alembic import command
 from alembic.config import Config
 
@@ -45,11 +46,11 @@ def migrated(request, tmp_path, monkeypatch):
                 conn.exec_driver_sql(f'DROP SCHEMA "{schema}" CASCADE')
 
 
-def _insert_game(conn, game_id, fen, blob):
+def _insert_game(conn, game_id, fen, blob, owner="u1"):
     conn.execute(sa.text(
         "INSERT INTO games (id, source, initial_fen, uci_blob, result, tags_json, owner_user_id, created_at, updated_at)"
-        " VALUES (:id, 'manual', :fen, :blob, '*', '{}', 'u1', :stamp, :stamp)"
-    ), {"id": game_id, "fen": fen, "blob": blob, "stamp": _STAMP})
+        " VALUES (:id, 'manual', :fen, :blob, '*', '{}', :owner, :stamp, :stamp)"
+    ), {"id": game_id, "fen": fen, "blob": blob, "stamp": _STAMP, "owner": owner})
 
 
 def test_upgrade_backfills_signatures_and_downgrade_drops_them(migrated):
@@ -68,7 +69,7 @@ def test_upgrade_backfills_signatures_and_downgrade_drops_them(migrated):
             " VALUES ('g-start', 1, 'book', 'manual')"
         ))
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "80b63a7c1d4e")
     with engine.connect() as conn:
         stored = dict(conn.execute(sa.text("SELECT id, move_signature FROM games")).all())
         moves = conn.execute(sa.text("SELECT count(*) FROM moves")).scalar_one()
@@ -95,15 +96,15 @@ def test_signature_from_migration_matches_import_dedupe(migrated):
     with engine.begin() as conn:
         conn.execute(sa.text(
             "INSERT INTO users (id, email, plan, created_at, updated_at)"
-            " VALUES ('u1', 'u1@x.test', 'free', :stamp, :stamp)"
-        ), {"stamp": _STAMP})
-        _insert_game(conn, "g-old", codec.STARTING_FEN, "e2e4 e7e5 g1f3")
+            " VALUES (:user, 'u1@x.test', 'free', :stamp, :stamp)"
+        ), {"stamp": _STAMP, "user": tid("u1").replace("-", "")})  # users.id was VARCHAR(32) hex
+        _insert_game(conn, tid("g-old"), codec.STARTING_FEN, "e2e4 e7e5 g1f3", owner=tid("u1").replace("-", ""))
     command.upgrade(cfg, "head")
 
     from prepforge_chess.services.pgn_import import PgnImportService
     from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 
     service = PgnImportService(WorkspaceRepository(engine))
-    again = service.import_text('[Result "*"]\n\n1. e4 e5 2. Nf3 *', owner_user_id="u1")
+    again = service.import_text('[Result "*"]\n\n1. e4 e5 2. Nf3 *', owner_user_id=tid("u1"))
     assert again.imported_count == 0
-    assert again.skipped_game_ids == ["g-old"]
+    assert again.skipped_game_ids == [tid("g-old")]

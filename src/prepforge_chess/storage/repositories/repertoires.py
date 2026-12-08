@@ -52,7 +52,6 @@ _OP_NODE_DEFAULTS: Dict[str, Any] = {
     "is_mainline": 0,
     "is_user_prepared_move": 0,
     "is_enabled": 1,
-    "priority": 0.0,
     "comment": None,
     "tags_json": None,
     "arrows_json": None,
@@ -395,7 +394,6 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 is_mainline=_int_to_bool(row["is_mainline"]),
                 is_user_prepared_move=_int_to_bool(row["is_user_prepared_move"]),
                 is_enabled=_int_to_bool(row["is_enabled"]),
-                priority=row["priority"],
                 comment=row["comment"],
                 tags=_json_load(row["tags_json"], []),
                 arrows=_json_load(row["arrows_json"], []),
@@ -769,7 +767,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                                    .values(role=role)).rowcount
             if not changed:
                 conn.execute(acc.insert().values(
-                    id=uuid.uuid4().hex, repertoire_id=repertoire_id, team_id=team_id,
+                    id=str(uuid.uuid4()), repertoire_id=repertoire_id, team_id=team_id,
                     user_id=user_id, role=role, created_by=created_by,
                     created_at=datetime.now(timezone.utc),
                 ))
@@ -890,7 +888,6 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             "is_mainline": _bool_to_int(node.is_mainline),
             "is_user_prepared_move": _bool_to_int(node.is_user_prepared_move),
             "is_enabled": _bool_to_int(node.is_enabled),
-            "priority": node.priority,
             "comment": node.comment,
             "tags_json": _json_dump(node.tags) if node.tags else None,
             "arrows_json": _json_dump(node.arrows) if node.arrows else None,

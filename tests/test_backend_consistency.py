@@ -18,6 +18,7 @@ from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 from prepforge_chess.storage import sa_tables as t
 from api_helpers import insert_users
 from test_training_smart import _build, _mastered, _seed_progress
+from ids import tid
 
 
 @pytest.fixture(params=["sqlite", "postgres"])
@@ -28,7 +29,7 @@ def repo(request, tmp_path):
         # Real users: apply_schema turns foreign keys off only on its own
         # connection, and the concurrency tests' threads open fresh ones that
         # enforce them (so the run used to depend on which connection a thread got).
-        insert_users(engine, "owner", "t-owner")
+        insert_users(engine, tid("owner"), tid("t-owner"))
         try:
             yield WorkspaceRepository(engine)
         finally:
@@ -45,7 +46,7 @@ def repo(request, tmp_path):
     engine = create_engine(url, connect_args={"options": "-c search_path=" + schema})
     try:
         t.metadata.create_all(engine)
-        insert_users(engine, "owner", "t-owner")
+        insert_users(engine, tid("owner"), tid("t-owner"))
         yield WorkspaceRepository(engine)
     finally:
         engine.dispose()
@@ -66,11 +67,11 @@ def test_analysis_late_old_save_keeps_latest_summary_and_moves_together(repo, ba
                              old.moves, {"blunder": 1})
     for saved_game, result in [(game, latest), (old, earlier)]:
         if batched:
-            repo.save_game(saved_game, result, owner_user_id="owner")
+            repo.save_game(saved_game, result, owner_user_id=tid("owner"))
         else:
-            repo.save_game(saved_game, owner_user_id="owner")
+            repo.save_game(saved_game, owner_user_id=tid("owner"))
             repo.save_analysis_result(result)
-    loaded = repo.load_latest_analysis_result(game.id, owner_user_id="owner")
+    loaded = repo.load_latest_analysis_result(game.id, owner_user_id=tid("owner"))
     assert loaded.summary == {"best": 1}
     assert loaded.move_results[0].classification is MoveClassification.BEST
 
@@ -92,8 +93,8 @@ def test_health_cache_rejects_stale_revision_and_older_computation(repo):
 def test_maximum_batch_receipt_round_trips_beyond_4000_characters(repo):
     mapping = {"tmp-" + str(i) + "-" + "a" * 32: uuid.uuid4().hex for i in range(500)}
     value = {"id_map": mapping}
-    repo.set_user_setting("owner", "build-receipt:boundary", value)
-    assert repo.get_user_setting("owner", "build-receipt:boundary") == value
+    repo.set_user_setting(tid("owner"), "build-receipt:boundary", value)
+    assert repo.get_user_setting(tid("owner"), "build-receipt:boundary") == value
 
 
 def test_real_maximum_move_batch_commits_full_receipt(repo):
@@ -117,9 +118,9 @@ def test_real_maximum_move_batch_commits_full_receipt(repo):
                 break
     key = "build-receipt:max-batch-real"
     _, _, mapping = OpeningBuilderService(repo).add_moves_batch(
-        rep.id, changes, receipt_target=("owner", key))
+        rep.id, changes, receipt_target=(tid("owner"), key))
     assert len(mapping) == MAX_ADD_MOVES_BATCH
-    receipt = repo.get_user_setting("owner", key)
+    receipt = repo.get_user_setting(tid("owner"), key)
     assert len(json.dumps(receipt)) > 4000
     assert receipt["id_map"] == mapping
     loaded = repo.load_repertoire(rep.id)
@@ -144,8 +145,8 @@ def test_concurrent_primary_changes_keep_one_account(repo):
     from prepforge_chess.api.routers.lichess import SetPrimaryBody, set_primary
 
     metadata.create_all(repo.engine)
-    owner = uuid.uuid4().hex
-    account_ids = [uuid.uuid4().hex for _ in range(2)]
+    owner = str(uuid.uuid4())
+    account_ids = [str(uuid.uuid4()) for _ in range(2)]
     with Session(repo.engine) as db:
         db.add(User(id=owner, email=owner + "@example.test"))
         db.flush()
@@ -173,20 +174,20 @@ def test_concurrent_primary_changes_keep_one_account(repo):
 
 def test_sync_replayed_old_state_does_not_regress_position_or_queue(repo):
     rep, ids = _build(repo)
-    service = SmartTrainingService(repo, "t-owner")
+    service = SmartTrainingService(repo, tid("t-owner"))
     session = service.start_or_resume(rep.id, seed=5)
     first = [{"node_id": ids["e4"], "correct": True, "attempt_uuid": "first"}]
     second = [{"node_id": ids["d4"], "correct": True, "attempt_uuid": "second"}]
     assert service.sync_progress(session.id, first, card_index=1,
                                  state_version=session.state_version,
-                                 owner_user_id="t-owner") == 1
+                                 owner_user_id=tid("t-owner")) == 1
     queue = session.line_order + [session.line_order[0]]
     assert service.sync_progress(session.id, second, card_index=2, queue=queue,
                                  state_version=repo.load_training_session(session.id).state_version,
-                                 owner_user_id="t-owner") == 1
+                                 owner_user_id=tid("t-owner")) == 1
     assert service.sync_progress(session.id, first, card_index=1,
                                  state_version=session.state_version,
-                                 queue=session.line_order, owner_user_id="t-owner") == 0
+                                 queue=session.line_order, owner_user_id=tid("t-owner")) == 0
     stored = repo.load_training_session(session.id)
     assert stored.current_index == 2
     assert stored.line_order == queue
@@ -196,7 +197,7 @@ def test_sync_replayed_old_state_does_not_regress_position_or_queue(repo):
 @pytest.mark.parametrize("target", ["write_training_session", "write_training_progress"])
 def test_move_failure_rolls_back_progress_and_session(repo, monkeypatch, smart, target):
     rep, _ = _build(repo)
-    service = SmartTrainingService(repo, "t-owner") if smart else TrainingService(repo, "t-owner")
+    service = SmartTrainingService(repo, tid("t-owner")) if smart else TrainingService(repo, tid("t-owner"))
     session = (service.start_or_resume(rep.id, seed=5) if smart
                else service.start_or_resume_session(rep.id, seed=5))
     prompt = service.current_prompt(session.id)
@@ -210,17 +211,17 @@ def test_move_failure_rolls_back_progress_and_session(repo, monkeypatch, smart, 
         patch.setattr(repo, target, fail)
         with pytest.raises(RuntimeError, match="injected"):
             service.submit_move(session.id, prompt.expected_move_uci)
-    progress = repo.load_training_progress(rep.id, prompt.expected_node_id, owner_user_id="t-owner")
+    progress = repo.load_training_progress(rep.id, prompt.expected_node_id, owner_user_id=tid("t-owner"))
     assert progress is None or progress.attempts == 0
     assert repo.load_training_session(session.id) == before
     service.submit_move(session.id, prompt.expected_move_uci)
     assert repo.load_training_progress(rep.id, prompt.expected_node_id,
-                                       owner_user_id="t-owner").attempts == 1
+                                       owner_user_id=tid("t-owner")).attempts == 1
 
 
 def test_expired_mastery_listing_recomputes_all_categories(repo):
     rep, ids = _build(repo)
-    repo.claim_repertoire(rep.id, "t-owner")
+    repo.claim_repertoire(rep.id, tid("t-owner"))
     progress = _mastered(ids["e4"])
     _seed_progress(repo, rep.id, [progress])
     cached = compute_health(rep.root_node, rep.color, {progress.node_id: progress})
@@ -229,7 +230,7 @@ def test_expired_mastery_listing_recomputes_all_categories(repo):
     progress.due_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     _seed_progress(repo, rep.id, [progress])
     live = compute_health(rep.root_node, rep.color, {progress.node_id: progress}).to_dict()
-    listed = repo.list_owner_repertoire_listings("t-owner")[0]["health"]
+    listed = repo.list_owner_repertoire_listings(tid("t-owner"))[0]["health"]
     assert sum(listed[k] for k in ["mastered", "learning", "due", "weak", "untrained"]) == 5
     assert listed["mastery_pct"] == live["mastery_pct"] == 0
     for key in live:
@@ -238,14 +239,14 @@ def test_expired_mastery_listing_recomputes_all_categories(repo):
 
 def test_stale_sync_merges_new_attempts_without_overwriting_state(repo):
     rep, ids = _build(repo)
-    service = SmartTrainingService(repo, "t-owner")
+    service = SmartTrainingService(repo, tid("t-owner"))
     session = service.start_or_resume(rep.id, seed=5)
     service.sync_progress(session.id, [], card_index=2, state_version=session.state_version)
     before = repo.load_training_session(session.id)
     assert service.sync_progress(session.id, [{"node_id": ids["e4"], "correct": False,
                                                "attempt_uuid": "delayed"}], card_index=0,
                                  queue=[], state_version=session.state_version,
-                                 owner_user_id="t-owner") == 1
+                                 owner_user_id=tid("t-owner")) == 1
     stored = repo.load_training_session(session.id)
     assert stored.current_index == before.current_index
     assert stored.line_order == before.line_order
@@ -255,7 +256,7 @@ def test_stale_sync_merges_new_attempts_without_overwriting_state(repo):
 
 def test_unversioned_sync_cannot_overwrite_state(repo):
     rep, _ = _build(repo)
-    service = SmartTrainingService(repo, "t-owner")
+    service = SmartTrainingService(repo, tid("t-owner"))
     session = service.start_or_resume(rep.id, seed=5)
     service.sync_progress(session.id, [], card_index=1, queue=[])
     assert repo.load_training_session(session.id) == session
@@ -269,7 +270,7 @@ def test_concurrent_move_attempts_keep_every_score(repo, smart):
 
     rep, _ = _build(repo)
     cls = SmartTrainingService if smart else TrainingService
-    service = cls(repo, "t-owner")
+    service = cls(repo, tid("t-owner"))
     session = (service.start_or_resume(rep.id, seed=5) if smart
                else service.start_or_resume_session(rep.id, seed=5))
     prompt = service.current_prompt(session.id)
@@ -277,13 +278,13 @@ def test_concurrent_move_attempts_keep_every_score(repo, smart):
 
     def submit():
         barrier.wait(timeout=10)
-        cls(WorkspaceRepository(repo.engine), "t-owner").submit_move(session.id, "a1a2")
+        cls(WorkspaceRepository(repo.engine), tid("t-owner")).submit_move(session.id, "a1a2")
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures = [pool.submit(submit) for _ in range(4)]
         for future in futures:
             future.result(timeout=30)
-    progress = repo.load_training_progress(rep.id, prompt.expected_node_id, owner_user_id="t-owner")
+    progress = repo.load_training_progress(rep.id, prompt.expected_node_id, owner_user_id=tid("t-owner"))
     assert progress.attempts == 4
     assert progress.correct_attempts == 0
     assert prompt.expected_node_id in repo.load_training_session(session.id).mistakes
@@ -294,17 +295,17 @@ def test_concurrent_sync_accepts_only_one_state_version(repo):
     from threading import Barrier
 
     rep, ids = _build(repo)
-    service = SmartTrainingService(repo, "t-owner")
+    service = SmartTrainingService(repo, tid("t-owner"))
     session = service.start_or_resume(rep.id, seed=5)
     barrier = Barrier(2)
 
     def sync(index):
-        local = SmartTrainingService(WorkspaceRepository(repo.engine), "t-owner")
+        local = SmartTrainingService(WorkspaceRepository(repo.engine), tid("t-owner"))
         barrier.wait(timeout=10)
         written = local.sync_progress(session.id, [{"node_id": ids["e4"], "correct": True,
                                                   "attempt_uuid": f"racer-{index}"}],
                                       card_index=index, state_version=session.state_version,
-                                      owner_user_id="t-owner")
+                                      owner_user_id=tid("t-owner"))
         return index, written, local.sync_state_applied
 
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -314,7 +315,7 @@ def test_concurrent_sync_accepts_only_one_state_version(repo):
     assert len(accepted) == 1
     assert repo.load_training_session(session.id).current_index == accepted[0]
     assert all(written == 1 for _, written, _ in results)
-    assert repo.load_training_progress(rep.id, ids["e4"], owner_user_id="t-owner").attempts == 2
+    assert repo.load_training_progress(rep.id, ids["e4"], owner_user_id=tid("t-owner")).attempts == 2
 
 
 def test_legacy_analysis_does_not_borrow_shared_annotations(repo):
@@ -345,10 +346,10 @@ def test_unreadable_snapshot_reads_as_missing(repo):
 
 def test_sync_lost_response_retry_acknowledges_identical_state_without_rewriting(repo):
     rep, ids = _build(repo)
-    service = SmartTrainingService(repo, "t-owner")
+    service = SmartTrainingService(repo, tid("t-owner"))
     session = service.start_or_resume(rep.id, seed=5)
     args = dict(card_index=1, queue=session.line_order, state_version=session.state_version,
-                owner_user_id="t-owner")
+                owner_user_id=tid("t-owner"))
     attempts = [{"node_id": ids["e4"], "correct": True, "attempt_uuid": "lost-response"}]
     assert service.sync_progress(session.id, attempts, **args) == 1
     stored = repo.load_training_session(session.id)
@@ -375,7 +376,7 @@ def test_concurrent_pgn_import_returns_one_game(repo, monkeypatch):
     monkeypatch.setattr(repo, "existing_move_signature_ids", synchronized_read)
 
     def import_game():
-        return PgnImportService(repo).import_text("1. e4 e5 *", owner_user_id="owner")
+        return PgnImportService(repo).import_text("1. e4 e5 *", owner_user_id=tid("owner"))
 
     with ThreadPoolExecutor(2) as pool:
         futures = [pool.submit(import_game) for _ in range(2)]
@@ -396,19 +397,19 @@ def test_first_seen_from_concurrent_tabs_keeps_highest_revision(repo):
 
     def mark_seen(revision):
         barrier.wait(timeout=10)
-        return repo.mutate_user_setting("owner", key, lambda old: max(old or 0, revision))
+        return repo.mutate_user_setting(tid("owner"), key, lambda old: max(old or 0, revision))
 
     with ThreadPoolExecutor(4) as pool:
         results = list(pool.map(mark_seen, range(1, 5)))
     assert all(value >= revision for revision, value in enumerate(results, start=1))
-    assert repo.get_user_setting("owner", key) == 4
+    assert repo.get_user_setting(tid("owner"), key) == 4
 
 
 def test_combined_preferences_roll_back_on_second_write(repo, monkeypatch):
     from prepforge_chess.api.routers.settings import UpdateSettingsBody, update_settings
     from prepforge_chess.services.app_settings import MAIA_RATING_KEY, STOCKFISH_DEPTH_KEY
 
-    repo.set_user_setting("owner", STOCKFISH_DEPTH_KEY, 12)
+    repo.set_user_setting(tid("owner"), STOCKFISH_DEPTH_KEY, 12)
     write = repo.write_user_setting
 
     def fail_second(conn, user_id, key, value):
@@ -418,6 +419,6 @@ def test_combined_preferences_roll_back_on_second_write(repo, monkeypatch):
 
     monkeypatch.setattr(repo, "write_user_setting", fail_second)
     with pytest.raises(RuntimeError, match="second write failed"):
-        update_settings(UpdateSettingsBody(stockfish_depth=20, maia_rating=1800), "owner", repo)
-    assert repo.get_user_setting("owner", STOCKFISH_DEPTH_KEY) == 12
-    assert repo.get_user_setting("owner", MAIA_RATING_KEY) is None
+        update_settings(UpdateSettingsBody(stockfish_depth=20, maia_rating=1800), tid("owner"), repo)
+    assert repo.get_user_setting(tid("owner"), STOCKFISH_DEPTH_KEY) == 12
+    assert repo.get_user_setting(tid("owner"), MAIA_RATING_KEY) is None

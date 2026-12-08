@@ -25,6 +25,7 @@ from prepforge_chess.storage import sa_tables
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 from api_helpers import insert_users
+from ids import tid
 
 
 def _repository():
@@ -71,7 +72,7 @@ def _summary(lichess_id, repertoire_id, node_id, reason="user_left_preparation")
 def test_record_game_departure_as_training_miss_counts_each_game_exactly_once():
     repository = _repository()
     repertoire, node_id = _repertoire_with_target(repository)
-    owner = "miss-owner"
+    owner = tid("miss-owner")
     summaries = [
         _summary("gameA", repertoire.id, node_id),
         _summary("gameB", repertoire.id, node_id),
@@ -125,13 +126,13 @@ def test_batch_writes_each_target_once_and_deduplicates_games():
             writes.append(statement)
     event.listen(repository.engine, "before_cursor_execute", collect)
     try:
-        assert record_game_departure_as_training_miss(repository, summaries, owner_user_id="batch-owner",
+        assert record_game_departure_as_training_miss(repository, summaries, owner_user_id=tid("batch-owner"),
                                       verified_usernames=frozenset({"Alice"})) == 3
     finally:
         event.remove(repository.engine, "before_cursor_execute", collect)
     assert len(writes) == 2
-    assert repository.load_training_progress(repertoire.id, first, owner_user_id="batch-owner").attempts == 2
-    assert repository.load_training_progress(repertoire.id, second, owner_user_id="batch-owner").attempts == 1
+    assert repository.load_training_progress(repertoire.id, first, owner_user_id=tid("batch-owner")).attempts == 2
+    assert repository.load_training_progress(repertoire.id, second, owner_user_id=tid("batch-owner")).attempts == 1
 
 
 def test_record_game_departure_as_training_miss_failure_rolls_back_and_retry_counts_once():
@@ -140,7 +141,7 @@ def test_record_game_departure_as_training_miss_failure_rolls_back_and_retry_cou
     (the old write-then-ledger order deducted the same game twice)."""
     repository = _repository()
     repertoire, node_id = _repertoire_with_target(repository)
-    owner = "miss-retry-owner"
+    owner = tid("miss-retry-owner")
 
     def boom(self, conn, user_id, key, value):
         raise RuntimeError("simulated crash before the ledger write")
@@ -181,7 +182,7 @@ def test_record_game_departure_as_training_miss_failure_rolls_back_and_retry_cou
 def test_record_game_departure_as_training_miss_ignores_opponent_novelties_and_unmatched():
     repository = _repository()
     repertoire, node_id = _repertoire_with_target(repository)
-    owner = "miss-skip-owner"
+    owner = tid("miss-skip-owner")
     summaries = [
         # Opponent left prep: nothing to recall — never a miss.
         _summary("opp1", repertoire.id, node_id, reason="opponent_unprepared_branch"),
@@ -228,7 +229,7 @@ def test_interleaved_compare_batches_never_double_count(tmp_path):
     snapshot-then-write flow deducted them a second time."""
     engine = connect_database(tmp_path / "interleave.sqlite3")
     apply_schema(engine)
-    owner = "miss-interleave-owner"
+    owner = tid("miss-interleave-owner")
     insert_users(engine, owner)  # FK enforced on this file DB
     repository = WorkspaceRepository(engine)
     repertoire, node_id = _repertoire_with_target(repository)
@@ -322,7 +323,7 @@ def test_postgres_concurrent_record_game_departure_as_training_miss_count_once()
         sa_tables.metadata.create_all(engine)
         repo = WorkspaceRepository(engine)
         repertoire, node_id = _repertoire_with_target(repo)
-        owner = "postgres-miss-owner"
+        owner = tid("postgres-miss-owner")
         insert_users(engine, owner)
         racers = 8
         barrier = Barrier(racers)
@@ -380,7 +381,7 @@ def test_unverified_or_wrong_perspective_fails_before_any_db_write(source, verif
 def test_mixed_failure_retry_only_ingests_verified_game():
     repository = _repository()
     repertoire, node_id = _repertoire_with_target(repository)
-    owner = "mixed-retry-owner"
+    owner = tid("mixed-retry-owner")
     own = _summary("self", repertoire.id, node_id)
     external = _summary("external", repertoire.id, node_id)
     external.source_account = "Bob"

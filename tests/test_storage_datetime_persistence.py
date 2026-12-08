@@ -9,6 +9,7 @@ from prepforge_chess.core.models import Color, TrainingProgress
 from prepforge_chess.storage.database import initialize_database, connect_database
 from prepforge_chess.storage.datetime_type import UTCDateTime
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
+from ids import tid
 
 
 def test_training_progress_round_trips_aware_datetimes():
@@ -33,12 +34,12 @@ def test_training_progress_round_trips_aware_datetimes():
         ),
     )
     rep.root_node.repertoire_id = rep.id
-    builder_repo.save_repertoire(rep, owner_user_id="user-dt")
+    builder_repo.save_repertoire(rep, owner_user_id=tid("user-dt"))
 
     reviewed = datetime(2026, 6, 11, 9, 30, 0, tzinfo=timezone.utc)
     due = reviewed + timedelta(days=3)
     progress = TrainingProgress(
-        node_id="node-dt",
+        node_id=tid("node-dt"),
         attempts=2,
         correct_attempts=2,
         last_reviewed_at=reviewed,
@@ -47,10 +48,10 @@ def test_training_progress_round_trips_aware_datetimes():
         difficulty=5.0,
         due_at=due,
     )
-    repo.save_training_progress(rep.id, progress, owner_user_id="user-dt")
+    repo.save_training_progress(rep.id, progress, owner_user_id=tid("user-dt"))
 
     loaded = repo.load_training_progress(
-        rep.id, "node-dt", owner_user_id="user-dt"
+        rep.id, tid("node-dt"), owner_user_id=tid("user-dt")
     )
     assert loaded is not None
     assert loaded.last_reviewed_at == reviewed
