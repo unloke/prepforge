@@ -162,3 +162,4 @@ It uses [Stockfish](https://github.com/official-stockfish/Stockfish),
 [chess.js](https://github.com/jhlywa/chess.js),
 [cozy-chess](https://github.com/analog-hors/cozy-chess) and
 [FSRS](https://github.com/open-spaced-repetition/py-fsrs).
+See [third-party notices](THIRD_PARTY_NOTICES.md) for the code it adapts and the licenses it bundles.

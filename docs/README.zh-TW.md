@@ -138,3 +138,4 @@ PrepForge Chess 採用 [AGPL-3.0-or-later](../LICENSE)。
 [chess.js](https://github.com/jhlywa/chess.js)、
 [cozy-chess](https://github.com/analog-hors/cozy-chess) 與
 [FSRS](https://github.com/open-spaced-repetition/py-fsrs)。
+改寫的程式碼與隨附套件的授權見[第三方聲明](../THIRD_PARTY_NOTICES.md)。

@@ -70,7 +70,7 @@ export function extractLocalFeatures(fen, ply = 0) {
 export const PHASES = ["opening", "middlegame", "endgame"];
 
 // Game-phase division ported from lichess-org/scalachess Divider.scala
-// (core/src/main/scala/Divider.scala). Lichess computes this per GAME from the
+// (core/src/main/scala/Divider.scala; MIT, see THIRD_PARTY_NOTICES.md). Lichess computes this per GAME from the
 // board sequence — not per position — and uses it for the Opening/Middlegame/
 // Endgame accuracy split in computer analysis:
 //

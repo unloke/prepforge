@@ -305,7 +305,7 @@ export function walkLine(fenStart, uciMoves, cap = 12) {
   };
 }
 
-// Game phase, ported from lichess/scalachess `Divider` so it matches the phase labels our
+// Game phase, ported from lichess/scalachess `Divider` (MIT, see THIRD_PARTY_NOTICES.md) so it matches the phase labels our
 // sharpness thresholds were calibrated against (scripts/maia3_sharpness_probe.py). The
 // move number is NOT used — phase is read purely from the board, which is what makes a
 // transposition or an early queen trade land in the right phase. Drives tone (opening:
