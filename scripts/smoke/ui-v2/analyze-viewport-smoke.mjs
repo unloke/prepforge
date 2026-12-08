@@ -483,6 +483,51 @@ async function runViewport(vp) {
   await page.waitForFunction(() => document.querySelector("#engine-window-pvs .engine-pv:not(.is-pending)"), null, { timeout: 20000 });
   const reportColumnsLive = vp.width >= 1180 ? await reportColumns() : null;
   if (reportColumnsBeforeLive) checkReportColumns(reportColumnsBeforeLive, reportColumnsLive, "Live on");
+  // A phone's live eval bar: a horizontal bar in the foot of the evaluation band,
+  // over the board, showing the engine's number and White's share.
+  if (vp.width <= 760) {
+    await page.waitForFunction(() => /\d/.test(document.getElementById("analysis-eval-v-val")?.textContent || ""), null, { timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    const bar = await page.evaluate(() => {
+      const rail = document.getElementById("analysis-eval-rail");
+      const fill = document.getElementById("analysis-eval-v-fill");
+      const box = (el) => el?.getBoundingClientRect().toJSON() ?? null;
+      const r = rail.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width * 0.25, r.top + r.height / 2);
+      const cs = getComputedStyle(rail);
+      return {
+        hidden: rail.hidden,
+        display: cs.display,
+        opacity: cs.opacity,
+        visibility: cs.visibility,
+        rail: box(rail),
+        bar: box(document.getElementById("analysis-eval-v")),
+        fill: box(fill),
+        fillTransform: getComputedStyle(fill).transform,
+        share: fill.style.getPropertyValue("--white-share"),
+        value: document.getElementById("analysis-eval-v-val").textContent,
+        head: document.getElementById("engine-head-eval")?.textContent,
+        headBar: document.getElementById("engine-eval-bar-white")?.style.transform,
+        card: box(document.getElementById("analysis-eval-card")),
+        cardHidden: document.getElementById("analysis-eval-card")?.hidden,
+        caption: box(document.querySelector(".board-area > .board-caption")),
+        board: box(document.getElementById("analysis-board")),
+        hit: hit ? `${hit.id}.${hit.className}` : null,
+        hitInRail: !!hit && rail.contains(hit),
+        vars: ["--phone-rail-h", "--phone-eval-h", "--phone-gutter"].map((v) => getComputedStyle(rail).getPropertyValue(v)),
+        zIndex: cs.zIndex,
+      };
+    });
+    console.log(`[analyze-smoke] ${vp.name} phone eval bar: ${JSON.stringify(bar)}`);
+    check(!bar.hidden && bar.opacity === "1" && bar.visibility === "visible", `the phone eval bar must show while the engine runs: ${JSON.stringify(bar)}`);
+    check(bar.rail.height >= 10 && bar.rail.width >= vp.width * 0.8, `the phone eval bar must span the band: ${JSON.stringify(bar)}`);
+    check(bar.rail.bottom <= bar.board.top + 1, `the phone eval bar must sit over the board: ${JSON.stringify(bar)}`);
+    check(bar.hitInRail, `the phone eval bar must not be covered: ${JSON.stringify(bar)}`);
+    // The band after it is positioned and opaque; WebKit paints positioned flex
+    // items in DOM order, so only the bar's own layer keeps it on top there.
+    check(bar.zIndex !== "auto" && Number(bar.zIndex) > 0, `the phone eval bar must paint on its own layer over the band: ${JSON.stringify(bar)}`);
+    check(/\d/.test(bar.value), `the phone eval bar must carry the engine's number: ${JSON.stringify(bar)}`);
+  }
   if (vp.name === "laptop-1280") {
     const report = page.locator("#analysis-report");
     const readScroll = () => page.evaluate(() => ({
