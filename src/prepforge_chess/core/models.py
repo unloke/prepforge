@@ -163,7 +163,6 @@ class OpeningNode:
     is_mainline: bool = False
     is_user_prepared_move: bool = False
     is_enabled: bool = True
-    priority: float = 0.0
     comment: Optional[str] = None
     tags: List[str] = field(default_factory=list)
     # Board annotations drawn by the user. Arrows are "<from><to>" square pairs

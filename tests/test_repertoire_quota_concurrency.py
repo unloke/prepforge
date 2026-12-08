@@ -16,6 +16,7 @@ from prepforge_chess.storage.repositories.repertoires import RepertoireQuotaExce
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 from prepforge_chess.storage.sa_tables import metadata
 from prepforge_chess.storage.types import Plan
+from ids import tid
 
 
 @pytest.fixture(params=["sqlite", "postgresql"])
@@ -35,7 +36,7 @@ def engine(tmp_path, request):
         engine = create_engine(f"sqlite:///{(tmp_path / 'quota.sqlite').as_posix()}")
     metadata.create_all(engine)
     with Session(engine) as db:
-        db.add(User(id="owner", email="owner@example.test", password_hash="unused", plan=Plan.free))
+        db.add(User(id=tid("owner"), email="owner@example.test", password_hash="unused", plan=Plan.free))
         db.commit()
     yield engine
     engine.dispose()
@@ -50,7 +51,7 @@ def _create(engine, name, gate=None):
         gate.wait(timeout=5)
     try:
         OpeningBuilderService(WorkspaceRepository(engine)).create_repertoire(
-            CreateRepertoireRequest(name=name, color=Color.WHITE), "owner", max_owned=5,
+            CreateRepertoireRequest(name=name, color=Color.WHITE), tid("owner"), max_owned=5,
         )
         return True
     except RepertoireQuotaExceeded:
@@ -64,7 +65,7 @@ def test_concurrent_creates_at_the_cap_admit_exactly_one(engine):
     with ThreadPoolExecutor(2) as pool:
         results = list(pool.map(lambda name: _create(engine, name, gate), ["a", "b"]))
     assert sorted(results) == [False, True]
-    assert len(WorkspaceRepository(engine).list_repertoire_metas(owner_user_id="owner")) == 5
+    assert len(WorkspaceRepository(engine).list_repertoire_metas(owner_user_id=tid("owner"))) == 5
     # A refused create leaves no partial tree behind.
     with engine.connect() as conn:
         orphans = conn.execute(text(

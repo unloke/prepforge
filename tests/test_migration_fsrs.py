@@ -9,6 +9,7 @@ from alembic.config import Config
 from prepforge_chess.api.config import get_settings
 
 BEFORE = "e9c1d3f5a7b9"
+AFTER = "528e704717a9"
 REVIEWED = datetime(2026, 9, 1, 12, 0, tzinfo=timezone.utc)
 
 
@@ -71,7 +72,7 @@ def test_upgrade_backfills_fsrs_state_and_downgrade_restores_scores(migrated):
     _seed(engine)
     before = _progress(engine)
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, AFTER)
     rows = _progress(engine)
     assert "spaced_repetition_score" not in rows["solid"] and "is_mastered" not in rows["solid"]
     solid, missed, fresh = rows["solid"], rows["missed"], rows["fresh"]
@@ -95,5 +96,5 @@ def test_upgrade_backfills_fsrs_state_and_downgrade_restores_scores(migrated):
     assert rows["fresh"]["spaced_repetition_score"] == 0.0
     assert [rows[n]["attempts"] for n in ("solid", "missed", "fresh")] == [6, 4, 0]
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, AFTER)
     assert _progress(engine)["solid"]["stability"] == 6.0

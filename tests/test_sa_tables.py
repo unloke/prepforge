@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from sqlalchemy import create_engine, inspect
 
 from prepforge_chess.storage import sa_tables
+from ids import tid
 
 
 def _expected_tables() -> set[str]:
@@ -125,23 +126,23 @@ def test_sa_games_round_trip():
         conn.execute(
             sa_tables.games.insert(),
             {
-                "id": "g1",
+                "id": tid("g1"),
                 "source": "manual",
                 "initial_fen": "startpos",
                 "uci_blob": "e2e4 e7e5",
                 "move_signature": b"\x00" * 32,
                 "result": "*",
                 "tags_json": "{}",
-                "owner_user_id": "u1",
+                "owner_user_id": tid("u1"),
                 "created_at": datetime(2026, 1, 1, tzinfo=timezone.utc),
                 "updated_at": datetime(2026, 1, 1, tzinfo=timezone.utc),
             },
         )
     with engine.connect() as conn:
         row = conn.execute(
-            sa_tables.games.select().where(sa_tables.games.c.id == "g1")
+            sa_tables.games.select().where(sa_tables.games.c.id == tid("g1"))
         ).mappings().one()
-    assert row["owner_user_id"] == "u1"
+    assert row["owner_user_id"] == tid("u1")
     assert row["source"] == "manual"
     assert row["uci_blob"] == "e2e4 e7e5"
     assert row["pgn"] is None

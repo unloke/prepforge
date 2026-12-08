@@ -6,6 +6,7 @@ from prepforge_chess.services.scheduler import decode_card, own_move_nodes_on, p
 from test_training_smart import _build, _build_black, _claim, _due, _repository, _seed_progress
 from test_api_analyze import _register, _prepare, _classify_save
 import pytest
+from ids import tid
 
 
 def test_terminal_mate_zero_uses_signed_white_score():
@@ -28,21 +29,21 @@ def _targets(repository, cards):
 def test_mixed_budget_caps_targets_and_new_moves_globally():
     repository = _repository()
     reps = [_build(repository)[0] for _ in range(7)]
-    _claim(repository, "budget-owner", *reps)
-    service = SmartTrainingService(repository, "budget-owner")
+    _claim(repository, tid("budget-owner"), *reps)
+    service = SmartTrainingService(repository, tid("budget-owner"))
     def targets(session):
         return _targets(repository, [decode_card(raw) for raw in session.line_order])
     session = service.start_or_resume_mixed(
-        "budget-owner", fresh=True, session_size=12, new_cap=12, seed=5
+        tid("budget-owner"), fresh=True, session_size=12, new_cap=12, seed=5
     )
     assert targets(session) <= 12
     assert service.counts(session)["new"] <= 12
     for rep in reps:
         _seed_progress(repository, rep.id,
                        [_due(n.id) for n in rep.root_node.walk()
-                        if n.is_user_prepared_move], owner="budget-owner")
+                        if n.is_user_prepared_move], owner=tid("budget-owner"))
     session = service.start_or_resume_mixed(
-        "budget-owner", fresh=True, session_size=3, new_cap=0, seed=5
+        tid("budget-owner"), fresh=True, session_size=3, new_cap=0, seed=5
     )
     assert targets(session) <= 3
     assert service.counts(session)["new"] == 0
@@ -54,8 +55,8 @@ def test_mixed_budget_left_by_a_small_repertoire_goes_to_the_others():
     repository = _repository()
     white = _build(repository)[0]
     black = _build_black(repository)
-    _claim(repository, "fill-owner", white, black)
-    service = SmartTrainingService(repository, "fill-owner")
+    _claim(repository, tid("fill-owner"), white, black)
+    service = SmartTrainingService(repository, tid("fill-owner"))
     for reps in ([white, black], [black, white]):
         plan = service._plan_mixed(reps, session_size=7, new_cap=7)
         assert _targets(repository, plan.cards) == 7
@@ -64,16 +65,16 @@ def test_mixed_budget_left_by_a_small_repertoire_goes_to_the_others():
 def test_sync_oversized_queue_is_rejected_before_any_attempt_is_written():
     repository = _repository()
     rep, ids = _build(repository)
-    service = SmartTrainingService(repository, "queue-owner")
+    service = SmartTrainingService(repository, tid("queue-owner"))
     session = service.start_or_resume(rep.id, seed=1)
     with pytest.raises(ValueError, match="queue too long"):
         service.sync_progress(
             session.id,
             [{"node_id": ids["e4"], "correct": True, "attempt_uuid": "oversized"}],
             queue=[session.line_order[0]] * (MAX_SYNC_QUEUE + 1),
-            owner_user_id="queue-owner",
+            owner_user_id=tid("queue-owner"),
         )
-    assert repository.list_training_progress(rep.id, owner_user_id="queue-owner") == []
+    assert repository.list_training_progress(rep.id, owner_user_id=tid("queue-owner")) == []
     assert repository.get_attempt_receipt(session.id, "oversized") is None
 
 
