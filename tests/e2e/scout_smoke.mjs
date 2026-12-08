@@ -13,6 +13,7 @@ const SCOUT_FIXTURE_USER = "E2E-Opponent";
 const SCOUT_USER =
   process.env.E2E_SCOUT_USER || (USE_LIVE_UPSTREAM ? "DrNykterstein" : SCOUT_FIXTURE_USER);
 const TIMEOUT_MS = Number(process.env.E2E_SCOUT_TIMEOUT_MS || 90_000);
+const PLAN_TIMEOUT_MS = Number(process.env.E2E_SCOUT_TIMEOUT_MS || 180_000);
 
 const SCOUT_FIXTURE_BLOCKS = [
   `[Event "E2E Scout"]
@@ -336,8 +337,17 @@ async function main() {
       fail(`counter regressed after Resume (${countAfterResume} < ${countAfterStop})`);
     }
 
-    const firstLine = page.locator("#scout-results .scout-line[data-line-key]").first();
-    await firstLine.waitFor({ timeout: TIMEOUT_MS });
+    const visibleReport = page.locator("#scout-results .scout-section:not([hidden])");
+    const firstLine = visibleReport.locator(".scout-line[data-line-key]").first();
+    const blockedPlan = visibleReport.locator(".scout-plan-blocked");
+    // Match the viewport smoke budget for Stockfish and the opponent model on CPU-only CI.
+    try {
+      await firstLine.or(blockedPlan).first().waitFor({ timeout: PLAN_TIMEOUT_MS });
+    } catch (error) {
+      const progress = await page.locator("#scout-engine-progress").textContent();
+      fail(`Scout plan did not finish: ${progress?.trim() || "no engine progress"} (${error.message})`);
+    }
+    if (await blockedPlan.isVisible()) fail((await blockedPlan.textContent()).trim());
     const prepText = (await firstLine.textContent()) || "";
     // A fresh account has no repertoire against which to flag a prep gap.
     if (!/1\.\s?[KQRBNa-h]/.test(prepText)) {
