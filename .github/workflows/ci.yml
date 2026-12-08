@@ -252,14 +252,22 @@ jobs:
         # proves the Node stage produces the tree the Python image serves.
         run: docker build -t prepforge-chess:ci .
       - name: Served shell, hashed bundle and fetched wasm are in the image
+        # The app serves the static tree of the INSTALLED package (site-packages),
+        # so that is the copy checked. The source tree, setuptools' build dir and the
+        # fetched-net scratch dir must not ride along in the image: each was a second
+        # full copy of the 100+ MB static tree that nothing served.
         run: |
           docker run --rm --entrypoint sh prepforge-chess:ci -c '
             set -eu
-            cd /app/src/prepforge_chess/web/static
+            test ! -e /app/src
+            test ! -e /app/build
+            test ! -e /tmp/engine
+            cd "$(python -c "import prepforge_chess.api.static as s; print(s.STATIC_DIR)")"
             test -f index.html
             grep -q "/static/assets/index-" index.html
             for f in assets/index-*.js assets/index-*.css; do test -f "$f"; done
             test -f maia3/maia3.manifest.json
             test -n "$(find engine -name "sf19-*.wasm" -size +1k)"
             test -n "$(find engine/ort -mindepth 2 -name ort-wasm-simd-threaded.asyncify.wasm -size +1k)"
+            test -n "$(find engine -mindepth 2 -name "nn-*.nnue" -size +1k)"
           '
