@@ -1,8 +1,8 @@
 from itertools import islice
 
-import chess
 import pytest
 
+from prepforge_chess.core.board import Board
 from prepforge_chess.core.chess_core import STARTING_FEN
 from prepforge_chess.core.models import (
     Color,
@@ -413,14 +413,14 @@ def test_apply_plan_persists_large_legal_tree():
     rep = _white_repertoire(builder)
     root_id = rep.root_node.id
     changes = []
-    board = chess.Board()
+    board = Board()
 
     def add_branches(parent, depth):
         if depth == 0:
             return
-        for move in list(islice(board.legal_moves, 3)):
+        for move in list(islice(board.legal_moves(), 3)):
             ref = f"tmp-{len(changes) + 1}"
-            changes.append(_planned_add(ref, parent, move.uci()))
+            changes.append(_planned_add(ref, parent, move))
             board.push(move)
             add_branches(ref, depth - 1)
             board.pop()

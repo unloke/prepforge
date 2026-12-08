@@ -32,7 +32,7 @@ from prepforge_chess.core.limits import (
 )
 from prepforge_chess.api.deps import current_owner, get_repository
 from prepforge_chess.api.ratelimit import limiter
-from prepforge_chess.core.pgn import import_single_pgn
+from prepforge_chess.core.chess_core import ChessCore
 from prepforge_chess.services.analysis_view import analysis_result_to_payload
 from prepforge_chess.services.app_settings import owner_maia_rating, owner_stockfish_depth
 from prepforge_chess.services.brilliant import BrilliantAnalyzer, BrilliantConfig
@@ -515,7 +515,7 @@ def save_analysis_study(
         raise HTTPException(status_code=404, detail="no saved analysis for that game")
     initial_fen, game_ucis = mainline
     try:
-        study = import_single_pgn(body.pgn)
+        study = ChessCore().import_single_pgn(body.pgn)
         if (study.initial_fen != initial_fen or
                 [m.uci for m in study.moves[:len(game_ucis)]] != game_ucis):
             raise ValueError("Study PGN must keep the analyzed game's mainline")

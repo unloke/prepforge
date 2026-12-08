@@ -4,7 +4,8 @@ import json
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from prepforge_chess.core.chess_core import STARTING_FEN
+from prepforge_chess.core import pgn as pgn_format
+from prepforge_chess.core.board import STARTING_FEN, Board
 from prepforge_chess.services.scheduler import path_to_node
 from prepforge_chess.core.models import (
     Color,
@@ -234,10 +235,7 @@ class RepertoireExportService:
 
     def export_tree_pgn(self, repertoire: Repertoire) -> str:
         """Export the whole repertoire as PGN with variations (RAVs)."""
-        import chess
-        import chess.pgn
-
-        game = chess.pgn.Game()
+        game = pgn_format.Game()
         game.headers["Event"] = "PrepForge Repertoire"
         game.headers["Site"] = "PrepForge"
         game.headers["White"] = repertoire.name if repertoire.color is Color.WHITE else "Opponent"
@@ -247,9 +245,9 @@ class RepertoireExportService:
         game.headers["PrepForgeId"] = repertoire.id
 
         try:
-            board = chess.Board(repertoire.root_fen or STARTING_FEN)
-        except Exception:
-            board = chess.Board()
+            board = Board(repertoire.root_fen or STARTING_FEN)
+        except ValueError:
+            board = Board()
         game.setup(board)
 
         def annotation(node):
@@ -274,20 +272,15 @@ class RepertoireExportService:
                 key=lambda c: (not c.is_mainline, not c.is_enabled),
             )
             for index, child in enumerate(children):
-                try:
-                    move = chess.Move.from_uci(child.move.uci)
-                except Exception:
-                    continue
                 if index == 0:
-                    new_node = parent_pgn_node.add_main_variation(move)
+                    new_node = parent_pgn_node.add_main_variation(child.move.uci)
                 else:
-                    new_node = parent_pgn_node.add_variation(move)
+                    new_node = parent_pgn_node.add_variation(child.move.uci)
                 new_node.comment = annotation(child)
                 add_subtree(new_node, child)
 
         add_subtree(game, repertoire.root_node)
-        exporter = chess.pgn.StringExporter(headers=True, variations=True, comments=True)
-        return game.accept(exporter)
+        return str(game)
 
     def import_tree_pgn(
         self,
@@ -297,24 +290,16 @@ class RepertoireExportService:
         color: Color,
     ) -> Repertoire:
         """Build a Repertoire from a PGN with variations."""
-        import io
         import uuid
-        import chess
-        import chess.pgn
 
         if not pgn_text or not pgn_text.strip():
             raise ValueError("PGN text is empty")
 
-        parsed = chess.pgn.read_game(io.StringIO(pgn_text))
+        parsed = pgn_format.read_game(pgn_text)
         if parsed is None:
             raise ValueError("could not parse PGN")
         if parsed.errors:
-            first = parsed.errors[0]
-            raise ValueError(
-                "PGN has parse errors: {0}".format(
-                    getattr(first, "args", [None])[0] or str(first)
-                )
-            )
+            raise ValueError("PGN has parse errors: {0}".format(parsed.errors[0]))
 
         if not parsed.variations:
             raise ValueError("PGN must contain at least one legal move.")
@@ -352,13 +337,11 @@ class RepertoireExportService:
             source=MoveSource.IMPORTED_PGN,
         )
 
-        def attach(pgn_node, parent_node):
-            board = pgn_node.board()
-            children = list(pgn_node.variations)
-            for index, variation in enumerate(children):
+        def attach(pgn_node, parent_node, board):
+            for index, variation in enumerate(pgn_node.variations):
                 move = variation.move
                 san = board.san(move)
-                new_board = board.copy(stack=False)
+                new_board = board.copy()
                 new_board.push(move)
                 node_id = str(uuid.uuid4())
                 # Keep the introduction local to this branch, ahead of its move note.
@@ -374,7 +357,7 @@ class RepertoireExportService:
                     repertoire_id=repertoire_id,
                     parent_id=parent_node.id,
                     move=MoveRecord(
-                        uci=move.uci(),
+                        uci=move,
                         san=san,
                         fen_before=board.fen(),
                         fen_after=new_board.fen(),
@@ -398,9 +381,9 @@ class RepertoireExportService:
                     source=MoveSource.IMPORTED_PGN,
                 )
                 parent_node.children.append(node)
-                attach(variation, node)
+                attach(variation, node, new_board)
 
-        attach(parsed, root)
+        attach(parsed, root, parsed.board())
 
         return Repertoire(
             id=repertoire_id,

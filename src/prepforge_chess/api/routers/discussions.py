@@ -4,12 +4,12 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-import chess
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 from prepforge_chess.api.deps import current_owner, get_repository, member_name
 from prepforge_chess.api.access import require_access
+from prepforge_chess.core.board import Board
 from prepforge_chess.storage.ports import CollaborationStore, DiscussionRoutes, RepertoireReader
 
 router = APIRouter(prefix="/api/build/discussions", tags=["discussions"])
@@ -17,16 +17,13 @@ router = APIRouter(prefix="/api/build/discussions", tags=["discussions"])
 
 def position_key(fen: str) -> str:
     try:
-        board = chess.Board(fen)
-        if not board.is_valid():
-            raise ValueError("invalid position")
-        return " ".join(board.fen(en_passant="legal").split()[:4])
+        return " ".join(Board(fen).fen().split()[:4])
     except ValueError as exc:
         raise HTTPException(422, detail="Choose a valid board position.") from exc
 
 
 def _stored_key(fen: str) -> str:
-    # A tree FEN comes from python-chess, which names an en-passant square only
+    # A tree FEN comes from ``core.board``, which names an en-passant square only
     # when a capture is legal, so its first four fields already are its key. Only
     # the few with an en-passant square are parsed again.
     parts = fen.split()

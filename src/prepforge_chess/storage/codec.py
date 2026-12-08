@@ -13,16 +13,21 @@ readable dicts; raw DB rows are not required to be pretty.
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import struct
 import zlib
 from dataclasses import asdict, fields
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-import chess
-import chess.pgn
-
+from prepforge_chess.core import pgn as pgn_format
+from prepforge_chess.core.board import (
+    FILES,
+    PIECE_SYMBOLS,
+    SQUARE_NAMES,
+    STARTING_FEN,
+    Board,
+    parse_square,
+)
 from prepforge_chess.core.models import (
     Color,
     EngineEvaluation,
@@ -35,13 +40,9 @@ from prepforge_chess.core.models import (
 )
 
 
-# Full starting FEN, including clocks. Identity never drops clocks, castling, or EP.
-STARTING_FEN = chess.STARTING_FEN
-
-
 def canonicalize_fen(fen: str) -> str:
-    """Normalize a FEN through python-chess without dropping any of the 6 fields."""
-    return chess.Board(fen).fen()
+    """Normalize a FEN without dropping any of the 6 fields."""
+    return Board(fen).fen()
 
 
 def position_key(fen: str) -> str:
@@ -65,7 +66,7 @@ def encode_pv(pv: Optional[Sequence[str]]) -> str:
     return " ".join(unpack_pv(pack_pv(pv)))
 
 
-_PROMOTION_SUFFIX = ("",) + tuple(chess.PIECE_SYMBOLS[1:]) + ("",)
+_PROMOTION_SUFFIX = PIECE_SYMBOLS + ("",)
 
 
 def pack_pv(pv: Optional[Sequence[str]]) -> bytes:
@@ -85,9 +86,9 @@ def pack_pv(pv: Optional[Sequence[str]]) -> bytes:
             try:
                 if len(uci) not in (4, 5):
                     raise ValueError(uci)
-                word = chess.parse_square(uci[:2]) | chess.parse_square(uci[2:4]) << 6
+                word = parse_square(uci[:2]) | parse_square(uci[2:4]) << 6
                 if len(uci) == 5:
-                    word |= chess.PIECE_SYMBOLS.index(uci[4]) << 12
+                    word |= PIECE_SYMBOLS.index(uci[4]) << 12
             except ValueError:
                 break
         out += word.to_bytes(2, "little")
@@ -97,7 +98,7 @@ def pack_pv(pv: Optional[Sequence[str]]) -> bytes:
 def unpack_pv(blob: Optional[bytes]) -> List[str]:
     if not blob:
         return []
-    names = chess.SQUARE_NAMES
+    names = SQUARE_NAMES
     return [
         names[word & 63] + names[word >> 6 & 63] + _PROMOTION_SUFFIX[word >> 12] if word else "0000"
         for word in struct.unpack("<{0}H".format(len(blob) // 2), blob)
@@ -134,17 +135,14 @@ def pack_position(fen: str) -> bytes:
     1 and 8 (2) | one nibble per occupied square, ascending (piece type, +8 for
     black) | halfmove and fullmove varints. About half the canonical FEN text.
     """
-    board = chess.Board(fen)
-    ep = board.ep_square if board.has_legal_en_passant() else None
-    rights = board.clean_castling_rights()
+    board = Board(fen)
+    ep = board.ep_square()
+    rights = board.castling_rooks()
     out = bytearray(board.occupied.to_bytes(8, "little"))
-    out.append((0 if board.turn == chess.WHITE else 1) | (0 if ep is None else chess.square_file(ep) + 1) << 1)
+    out.append((0 if board.turn else 1) | (0 if ep is None else (ep & 7) + 1) << 1)
     out.append(rights & 0xFF)
     out.append(rights >> 56 & 0xFF)
-    nibbles = []
-    for square in chess.scan_forward(board.occupied):
-        piece = board.piece_at(square)
-        nibbles.append(piece.piece_type | (0 if piece.color == chess.WHITE else 8))
+    nibbles = [kind | (0 if white else 8) for _, kind, white in sorted(board.piece_map())]
     if len(nibbles) % 2:
         nibbles.append(0)
     out += bytes(nibbles[i] | nibbles[i + 1] << 4 for i in range(0, len(nibbles), 2))
@@ -152,25 +150,47 @@ def pack_position(fen: str) -> bytes:
     return bytes(out)
 
 
+_CASTLING_BITS = ((7, "K"), (0, "Q"), (63, "k"), (56, "q"))
+
+
 def unpack_position(key: bytes) -> str:
     """Inverse of :func:`pack_position`: the canonical six-field FEN."""
     occupied = int.from_bytes(key[:8], "little")
     flags = key[8]
-    board = chess.Board(None)
-    squares = list(chess.scan_forward(occupied))
+    grid = ["1"] * 64
     offset = 11
-    for index, square in enumerate(squares):
-        nibble = key[offset + index // 2] >> (4 * (index % 2)) & 0x0F
-        board.set_piece_at(square, chess.Piece(nibble & 7, chess.BLACK if nibble & 8 else chess.WHITE))
-    offset += (len(squares) + 1) // 2
-    board.turn = chess.BLACK if flags & 1 else chess.WHITE
-    board.castling_rights = key[9] | key[10] << 56
+    index = 0
+    for square in range(64):
+        if occupied >> square & 1:
+            nibble = key[offset + index // 2] >> (4 * (index % 2)) & 0x0F
+            symbol = PIECE_SYMBOLS[nibble & 7]
+            grid[square] = symbol if nibble & 8 else symbol.upper()
+            index += 1
+    offset += (index + 1) // 2
+    halfmove, offset = _read_varint(key, offset)
+    fullmove, offset = _read_varint(key, offset)
+    rights = key[9] | key[10] << 56
+    white = not flags & 1
     ep_file = flags >> 1
-    if ep_file:
-        board.ep_square = chess.square(ep_file - 1, 5 if board.turn == chess.WHITE else 2)
-    board.halfmove_clock, offset = _read_varint(key, offset)
-    board.fullmove_number, offset = _read_varint(key, offset)
-    return board.fen()
+    return "{0} {1} {2} {3} {4} {5}".format(
+        _placement(grid),
+        "w" if white else "b",
+        "".join(symbol for bit, symbol in _CASTLING_BITS if rights >> bit & 1) or "-",
+        FILES[ep_file - 1] + ("6" if white else "3") if ep_file else "-",
+        halfmove,
+        fullmove,
+    )
+
+
+_EMPTY_RUNS = tuple(("1" * n, str(n)) for n in range(8, 1, -1))
+
+
+def _placement(grid: List[str]) -> str:
+    """FEN piece placement from 64 one-character cells (a1 first, "1" = empty)."""
+    placement = "/".join("".join(grid[rank:rank + 8]) for rank in range(56, -1, -8))
+    for run, digits in _EMPTY_RUNS:
+        placement = placement.replace(run, digits)
+    return placement
 
 
 def encode_wdl(wdl: Optional[Mapping[str, float]]) -> Optional[Tuple[int, int, int]]:
@@ -278,75 +298,12 @@ def fingerprint_bytes(digest: str) -> bytes:
     return bytes.fromhex(digest)
 
 
-_PIECE_BITBOARDS = (
-    ("pawns", "P", "p"),
-    ("knights", "N", "n"),
-    ("bishops", "B", "b"),
-    ("rooks", "R", "r"),
-    ("queens", "Q", "q"),
-    ("kings", "K", "k"),
-)
-_EMPTY_RUNS = tuple(("1" * n, str(n)) for n in range(8, 1, -1))
-
-
-_STANDARD_CASTLING = (
-    (chess.BB_H1, "K"),
-    (chess.BB_A1, "Q"),
-    (chess.BB_H8, "k"),
-    (chess.BB_A8, "q"),
-)
-
-
-def _castling_field(board: chess.Board) -> str:
-    if not board.castling_rights:
-        return "-"
-    if board.chess960:
-        return board.castling_xfen()
-    rights = board.clean_castling_rights()
-    return "".join(symbol for mask, symbol in _STANDARD_CASTLING if rights & mask) or "-"
-
-
-def board_fen(board: chess.Board) -> str:
-    """``board.fen()`` from the bitboards, without 64 ``piece_at`` lookups.
-
-    Serializing the position is the dominant cost of hydrating an opening tree
-    (one FEN per node), and python-chess builds the placement square by square.
-    Variant boards (Crazyhouse pockets, Three-check counters) add FEN fields of
-    their own, so they keep python-chess's serializer.
-    """
-    if type(board) is not chess.Board:
-        return board.fen()
-    grid = ["1"] * 64
-    white = board.occupied_co[chess.WHITE]
-    black = board.occupied_co[chess.BLACK]
-    for attr, upper, lower in _PIECE_BITBOARDS:
-        pieces = getattr(board, attr)
-        for square in chess.scan_forward(pieces & white):
-            grid[square] = upper
-        for square in chess.scan_forward(pieces & black):
-            grid[square] = lower
-    placement = "/".join("".join(grid[rank:rank + 8]) for rank in range(56, -1, -8))
-    for run, digits in _EMPTY_RUNS:
-        placement = placement.replace(run, digits)
-    castling = _castling_field(board)
-    ep = board.ep_square
-    ep_name = chess.SQUARE_NAMES[ep] if ep is not None and board.has_legal_en_passant() else "-"
-    return "{0} {1} {2} {3} {4} {5}".format(
-        placement,
-        "w" if board.turn == chess.WHITE else "b",
-        castling,
-        ep_name,
-        board.halfmove_clock,
-        board.fullmove_number,
-    )
-
-
-def _color_from_board(board: chess.Board) -> Color:
-    return Color.WHITE if board.turn == chess.WHITE else Color.BLACK
+def _color_from_board(board: Board) -> Color:
+    return Color.WHITE if board.turn else Color.BLACK
 
 
 def _replay_on_board(
-    board: chess.Board,
+    board: Board,
     uci: str,
     *,
     source: MoveSource = MoveSource.MANUAL,
@@ -360,27 +317,19 @@ def _replay_on_board(
     ``fen_after``) pass it as ``fen_before`` to skip re-serializing the same
     position.
     """
-    try:
-        move = chess.Move.from_uci(uci)
-    except ValueError as exc:
-        raise ValueError("invalid UCI move: {0}".format(uci)) from exc
-    if move not in board.legal_moves:
+    if not board.is_legal(uci):
         raise ValueError("illegal move {0} for FEN {1}".format(uci, board.fen()))
     if fen_before is None:
-        fen_before = board_fen(board)
+        fen_before = board.fen()
     side = _color_from_board(board)
     move_number = board.fullmove_number
-    record_ply = ply if ply is not None else (board.fullmove_number - 1) * 2 + (
-        1 if board.turn == chess.WHITE else 2
-    )
-    # SAN generation already pushes to detect check/mate; keep that push rather
-    # than popping it and replaying the same move a second time.
-    san = board.san_and_push(move)
+    record_ply = ply if ply is not None else board.ply() + 1
+    san = board.san_and_push(uci)
     return MoveRecord(
-        uci=move.uci(),
+        uci=uci,
         san=san,
         fen_before=fen_before,
-        fen_after=board_fen(board),
+        fen_after=board.fen(),
         move_number=move_number,
         ply=record_ply,
         side_to_move=side,
@@ -396,7 +345,7 @@ def replay_uci(
     ply: Optional[int] = None,
 ) -> MoveRecord:
     """Apply one UCI from ``fen`` and return a fully hydrated MoveRecord."""
-    return _replay_on_board(chess.Board(fen), uci, source=source, ply=ply)
+    return _replay_on_board(Board(fen), uci, source=source, ply=ply)
 
 
 def rebuild_moves(
@@ -406,8 +355,8 @@ def rebuild_moves(
 ) -> List[MoveRecord]:
     """Replay a UCI sequence and overlay persisted per-ply annotations."""
     notes = annotations or {}
-    fen = canonicalize_fen(initial_fen)
-    board = chess.Board(fen)
+    board = Board(initial_fen)
+    fen = board.fen()
     out: List[MoveRecord] = []
     for index, uci in enumerate(uci_list, start=1):
         note = notes.get(index) or notes.get(str(index)) or {}
@@ -559,12 +508,11 @@ def move_needs_row(move: MoveRecord) -> bool:
 
 def export_pgn(game: Game) -> str:
     """Keep the imported tree, overlaying authoritative mainline annotations."""
-    board = chess.Board(game.initial_fen)
-    pgn_game = chess.pgn.read_game(io.StringIO(game.pgn)) if game.pgn else None
+    board = Board(game.initial_fen)
+    pgn_game = pgn_format.read_game(game.pgn) if game.pgn else None
     if (pgn_game is None or pgn_game.board().fen() != board.fen() or
-            [move.uci() for move in pgn_game.mainline_moves()][:len(game.moves)] !=
-            [record.uci for record in game.moves]):
-        pgn_game = chess.pgn.Game()
+            pgn_game.mainline_moves()[:len(game.moves)] != [record.uci for record in game.moves]):
+        pgn_game = pgn_format.Game()
     if game.initial_fen != STARTING_FEN:
         pgn_game.setup(board)
     headers = dict(game.tags or {})
@@ -583,24 +531,23 @@ def export_pgn(game: Game) -> str:
         if value is None:
             continue
         pgn_game.headers[str(key)] = str(value)
-    node: chess.pgn.GameNode = pgn_game
+    node: pgn_format.GameNode = pgn_game
     for record in game.moves:
-        move = chess.Move.from_uci(record.uci)
-        node = node.variations[0] if node.variations else node.add_variation(move)
+        node = node.variations[0] if node.variations else node.add_variation(record.uci)
         # Export original + current generated explanation (display merge), so a
         # PGN always carries what the UI shows.
         display = "\n".join(
             part for part in (record.comment, record.generated_comment) if part
         )
         node.comment = display
-    return pgn_game.accept(chess.pgn.StringExporter(headers=True, variations=True, comments=True))
+    return str(pgn_game)
 
 
 def _link_root(
     root_fen: str,
     nodes: Dict[str, OpeningNode],
     arriving_uci: Mapping[str, Optional[str]],
-) -> Tuple[Optional[OpeningNode], Dict[Optional[str], List[OpeningNode]], Optional[chess.Board]]:
+) -> Tuple[Optional[OpeningNode], Dict[Optional[str], List[OpeningNode]], Optional[Board]]:
     """The root (with its position, side and synthetic arriving move), the
     parent -> children index, and a board parked at the root position.
 
@@ -621,7 +568,7 @@ def _link_root(
     root = next((n for n in nodes.values() if n.parent_id is None), None)
     if root is None:
         return None, children, None
-    board = chess.Board(canonicalize_fen(root_fen))
+    board = Board(root_fen)
     root.fen = board.fen()
     root.side_to_move = _color_from_board(board)
     root_uci = arriving_uci.get(root.id)
@@ -723,7 +670,7 @@ def hydrate_opening_paths(root: OpeningNode, node_ids: Iterable[str]) -> None:
     if not keep:
         return
 
-    board = chess.Board(root.fen)
+    board = Board(root.fen)
 
     def walk(node: OpeningNode, fen: str) -> None:
         # ``board`` is parked at ``fen`` on entry, exactly as in hydrate_opening_tree.
@@ -734,7 +681,7 @@ def hydrate_opening_paths(root: OpeningNode, node_ids: Iterable[str]) -> None:
             if move is None or not move.uci:
                 raise ValueError("opening node {0} is missing arriving UCI".format(child.id))
             if move.fen_after:
-                board.push(chess.Move.from_uci(move.uci))
+                board.push(move.uci)
             else:
                 record = _replay_on_board(board, move.uci, source=child.source, fen_before=fen)
                 if child.engine_evaluation is not None:

@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import io
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
-import chess.pgn
-
+from prepforge_chess.core import pgn as pgn_format
 from prepforge_chess.core.chess_core import ChessCore
 from prepforge_chess.core.models import Game, MoveSource
 from prepforge_chess.storage import codec
@@ -32,7 +30,7 @@ class ParsedGame:
     black: Optional[str] = None
     error: Optional[str] = None
     # The parsed game itself, so importing it never parses ``text`` again.
-    game: Optional[chess.pgn.Game] = field(default=None, repr=False, compare=False)
+    game: Optional[pgn_format.Game] = field(default=None, repr=False, compare=False)
 
 
 @dataclass
@@ -98,7 +96,7 @@ class PgnImportService:
         current as games are saved) instead of rescanning per game."""
         try:
             games = self.chess_core.import_pgn_games(pgn_text, source=options.source)
-        except Exception as exc:  # python-chess raises several parse/illegal move exceptions.
+        except ValueError as exc:
             return PgnImportResult(errors=[str(exc)])
         return self._import_games(games, options, owner_user_id, signature_to_id)
 
@@ -124,7 +122,7 @@ class PgnImportService:
             signature_to_id = self._stored_signatures(games, owner_user_id)
 
         for index, game in enumerate(games):
-            # python-chess happily returns a Game for non-PGN junk or a header
+            # The reader happily returns a Game for non-PGN junk or a header
             # block with no movetext — it just has zero moves. Catch that here so
             # a pasted-garbage import reports a clear error instead of silently
             # claiming success with an empty game.
@@ -188,25 +186,13 @@ class PgnImportService:
         anything, isolating parse errors per game. This is the "validate before
         you store" phase: single-game callers can reject a multi-game paste
         before any game lands."""
-        stream = io.StringIO(pgn_text or "")
         out: List[ParsedGame] = []
-        index = 0
-        # Read one game at a time so a parse error in game 2 can't void
+        # Each game keeps its own errors, so a parse error in game 2 can't void
         # game 1 (import_pgn_games raises for the whole text).
-        while True:
-            try:
-                game = chess.pgn.read_game(stream)
-            except Exception as exc:  # python-chess parse errors vary by version
-                out.append(ParsedGame(index=index, error=str(exc)))
-                index += 1
-                continue
-            if game is None:
-                break
+        for index, game in enumerate(pgn_format.read_games(pgn_text)):
             if game.errors:
-                first = game.errors[0]
-                message = getattr(first, "args", [None])[0] or str(first)
                 out.append(
-                    ParsedGame(index=index, error="parse error: {0}".format(message))
+                    ParsedGame(index=index, error="parse error: {0}".format(game.errors[0]))
                 )
             else:
                 out.append(
@@ -218,7 +204,6 @@ class PgnImportService:
                         game=game,
                     )
                 )
-            index += 1
         return out
 
     def import_parsed(
@@ -237,11 +222,11 @@ class PgnImportService:
                 batch.append((parsed, None, None))
                 continue
             try:
-                game = self.chess_core.game_from_python_chess(
+                game = self.chess_core.game_from_pgn(
                     parsed.game, source=options.source, pgn=parsed.text
                 )
                 batch.append((parsed, [game], None))
-            except Exception as exc:  # python-chess raises several parse/illegal move exceptions.
+            except ValueError as exc:
                 batch.append((parsed, None, str(exc)))
         signature_to_id = self._stored_signatures(
             [game for _, games, _ in batch for game in games or ()], owner_user_id

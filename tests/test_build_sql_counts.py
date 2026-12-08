@@ -146,7 +146,7 @@ def test_list_repertoires_statement_count_postgres():
 
 
 def test_apply_generation_plan_batches_evaluations_into_bounded_sql():
-    import chess
+    from prepforge_chess.core.board import legal_moves
 
     engine = connect_database()
     apply_schema(engine)
@@ -156,13 +156,12 @@ def test_apply_generation_plan_batches_evaluations_into_bounded_sql():
 
     # Build a 25-move legal fan under e4 (with unique engineEvaluation per node)
     e4 = builder.add_move(rep.id, rep.root_node.id, "e2e4")
-    board = chess.Board(e4.fen)
     changes = [
         {
             "action": "planned_add",
             "tempId": f"tmp-{i}",
             "parentRef": e4.id,
-            "moveUci": move.uci(),
+            "moveUci": move,
             "source": "generated_stockfish",
             "intendedMainline": i == 0,
             "maiaProbability": round(0.02 * (i + 1), 3),
@@ -172,10 +171,10 @@ def test_apply_generation_plan_batches_evaluations_into_bounded_sql():
                 "score_cp": 15 - i,
                 "mate_in": None,
                 "best_move_uci": "g1f3",
-                "pv": [move.uci()],
+                "pv": [move],
             },
         }
-        for i, move in enumerate(list(board.legal_moves)[:20])
+        for i, move in enumerate(legal_moves(e4.fen)[:20])
     ]
     count, (_, summary) = count_statements(
         engine,

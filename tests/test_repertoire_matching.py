@@ -142,7 +142,7 @@ def test_reentry_still_validates_candidate_positions_and_en_passant():
     candidate = rep.root_node.children[0]
     candidate.fen = moves[0].fen_after.replace(" b KQkq", " x KQkq")
     assert match_game_to_repertoire(moves, rep, Color.WHITE).reentry_ply is None
-    # An uncapturable EP square canonicalizes away, as in python-chess FEN.
+    # An uncapturable EP square canonicalizes away, as in the server FEN.
     candidate.fen = moves[0].fen_after.replace(" - 0 1", " b3 0 1")
     assert match_game_to_repertoire(moves, rep, Color.WHITE).reentry_node_ids == (candidate.id,)
 

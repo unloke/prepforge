@@ -3,8 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-import chess
-
+from prepforge_chess.core.board import BISHOP, KING, KNIGHT, PAWN, QUEEN, ROOK, Board
 from prepforge_chess.core.models import Color, EngineEvaluation, MoveClassification
 from prepforge_chess.services.classification import win_chance_for_side
 from prepforge_chess.services.replay_maia import ReplayMaia
@@ -102,20 +101,20 @@ class BrilliantResult:
 
 
 _PIECE_POINTS = {
-    chess.PAWN: 1,
-    chess.KNIGHT: 3,
-    chess.BISHOP: 3,
-    chess.ROOK: 5,
-    chess.QUEEN: 9,
-    chess.KING: 0,
+    PAWN: 1,
+    KNIGHT: 3,
+    BISHOP: 3,
+    ROOK: 5,
+    QUEEN: 9,
+    KING: 0,
 }
 
 
-def _material_for(board: chess.Board, color: chess.Color) -> int:
+def _material_for(board: Board, white: bool) -> int:
     total = 0
-    for piece in board.piece_map().values():
-        value = _PIECE_POINTS[piece.piece_type]
-        total += value if piece.color == color else -value
+    for _, kind, piece_white in board.piece_map():
+        value = _PIECE_POINTS[kind]
+        total += value if piece_white == white else -value
     return total
 
 
@@ -124,13 +123,13 @@ def material_invested(fen_before: str, played_move_uci: str, reply_uci: Optional
     relative to before it: Qxh7+ Kxh7 invests 8, an exchange sac 2, a trade 0.
     0 when the move or reply can't be played (no reply line → nothing proven)."""
     try:
-        board = chess.Board(fen_before)
+        board = Board(fen_before)
         mover = board.turn
         before = _material_for(board, mover)
-        board.push(chess.Move.from_uci(played_move_uci))
+        board.push(played_move_uci)
         if not reply_uci:
             return 0
-        board.push(chess.Move.from_uci(reply_uci))
+        board.push(reply_uci)
     except Exception:
         return 0
     return max(0, before - _material_for(board, mover))
@@ -155,20 +154,18 @@ def sanity_exclusion(
     closed on their own.
     """
     try:
-        board = chess.Board(fen_before)
-        move = chess.Move.from_uci(played_move_uci)
-    except Exception:
+        board = Board(fen_before)
+    except ValueError:
         return None
-    if board.legal_moves.count() == 1:
+    if len(board.legal_moves()) == 1:
         return "forced"
-    if not (previous_fen_before and previous_move_uci) or not board.is_capture(move):
+    if not (previous_fen_before and previous_move_uci) or not board.is_capture(played_move_uci):
         return None
     try:
-        prev_board = chess.Board(previous_fen_before)
-        prev_move = chess.Move.from_uci(previous_move_uci)
-    except Exception:
+        prev_board = Board(previous_fen_before)
+    except ValueError:
         return None
-    if prev_board.is_capture(prev_move) and prev_move.to_square == move.to_square:
+    if prev_board.is_capture(previous_move_uci) and previous_move_uci[2:4] == played_move_uci[2:4]:
         return "recapture"
     return None
 

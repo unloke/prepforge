@@ -1,6 +1,6 @@
 """Smart + rehearsal Train endpoints — the spaced-repetition trainer.
 
-``TrainingService`` walks the stored repertoire tree with python-chess (move legality
+``TrainingService`` walks the stored repertoire tree with ``core.board`` (move legality
 only); no Stockfish/Maia runs server-side. Anyone who can read a repertoire (its
 owner, or a team or person it is shared with at any role) trains it with their own
 progress and sessions: ``_trainable_repertoire`` gates the starts, and the
@@ -40,7 +40,7 @@ from prepforge_chess.storage.ports import AccessStore, SettingsStore, SmartTrain
 
 router = APIRouter(prefix="/api/train", tags=["train"])
 
-# ChessCore wraps python-chess and holds no per-request state, so one shared instance
+# ChessCore wraps the chess rules and holds no per-request state, so one shared instance
 # serves the prompts' legal-move lists.
 _CHESS = ChessCore()
 
