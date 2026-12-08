@@ -28,6 +28,13 @@ describe("Analyze on a phone", () => {
     expect(phone).toMatch(/#view-analyze #analysis-eval-card \{[^}]*padding: 6px var\(--phone-gutter\) calc\(var\(--phone-rail-h\) \+ 4px\);/);
   });
 
+  // The band is positioned, opaque and later in the DOM than the bar; WebKit
+  // paints positioned flex items in DOM order, so the bar needs its own layer
+  // or the band hides it on an iPhone.
+  it("paints the engine bar above the evaluation band", () => {
+    expect(phone).toMatch(/#view-analyze \.eval-rail \{[^}]*position: relative;[^}]*z-index: 1;/);
+  });
+
   it("keeps the pillar tabs on the thumb bar at a 44px target, the coach among them", () => {
     expect(phone).toMatch(/--phone-tabs-h: 44px/);
     expect(phone).toMatch(/\.an-panes > \.an-tabs \{[^}]*order: 2;[^}]*height: var\(--phone-tabs-h\)/);

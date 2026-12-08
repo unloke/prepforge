@@ -46,9 +46,14 @@
 
   /* The live engine's bar: White's share filling from White's side, the
      figure on the leading side. It sits in the zone's foot (a negative
-     margin: it takes no room of its own) and fades with the engine. */
+     margin: it takes no room of its own) and fades with the engine. The band
+     comes after it in the DOM and is positioned with an opaque ground, and
+     WebKit paints positioned flex items in DOM order, not `order`: without
+     its own layer the band covered the bar on iPhones and only the figure
+     (z-index 2) showed through. */
   #view-analyze .eval-rail {
     position: relative;
+    z-index: 1;
     order: 1;
     display: block;
     flex: none;
