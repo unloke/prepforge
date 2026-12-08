@@ -114,6 +114,26 @@ def _legal_masked_probs(logits_row, legal_indices):
     return ex / ex.sum()
 
 
+def _dump_fixture(obj, level: int = 0) -> str:
+    """JSON with two-space nesting but each list of numbers on one line.
+
+    The token tensors and logits are long flat number lists; one value per line
+    (plain ``indent=2``) tripled the file's size for no gain in readability.
+    """
+    pad = "  " * (level + 1)
+    end = "  " * level
+    if isinstance(obj, dict):
+        if not obj:
+            return "{}"
+        items = (f"{pad}{json.dumps(k)}: {_dump_fixture(v, level + 1)}" for k, v in obj.items())
+        return "{\n" + ",\n".join(items) + "\n" + end + "}"
+    if isinstance(obj, list):
+        if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in obj):
+            return json.dumps(obj, separators=(",", ":"))
+        return "[\n" + ",\n".join(pad + _dump_fixture(v, level + 1) for v in obj) + "\n" + end + "]"
+    return json.dumps(obj)
+
+
 def main() -> int:
     import numpy as np
     import onnxruntime as ort
@@ -260,7 +280,7 @@ def main() -> int:
     # Atomic write: render to a temp file and replace, so an interrupted or
     # erroring run can never leave a half-written fixture in place.
     tmp = FIXTURE.with_name(FIXTURE.name + ".tmp")
-    tmp.write_text(json.dumps(fixture, indent=2), encoding="utf-8")
+    tmp.write_text(_dump_fixture(fixture) + "\n", encoding="utf-8")
     tmp.replace(FIXTURE)
     print(f"Wrote {FIXTURE} ({FIXTURE.stat().st_size} bytes) with references: {list(references)}")
     return 0
