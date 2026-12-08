@@ -150,7 +150,7 @@ const SCOUT_FIXTURE_BLOCKS = [
 ];
 // Keep the handoff checks on a supported historical weak spot under scoring v10.
 const supportedLosses = Array.from({ length: 4 }, (_, i) => SCOUT_FIXTURE_BLOCKS[0]
-  .replace('e2e0001', `e2e-supported-${i}`)
+  .replace('e2e0001', `e2e100${i}`)
   .replaceAll('1-0', '0-1'));
 const SCOUT_FIXTURE_PGN = [...SCOUT_FIXTURE_BLOCKS, ...supportedLosses].join("\n\n");
 
@@ -326,7 +326,8 @@ async function main() {
       .locator('[data-testid="scout-btn"]')
       .filter({ hasText: /^(Stop|Resume)$/ })
       .waitFor({ timeout: TIMEOUT_MS });
-    await sleep(1500);
+    if (USE_LIVE_UPSTREAM) await sleep(1500);
+    else await waitForCounterAtLeast(page, SCOUT_FIXTURE_BLOCKS.length + supportedLosses.length, TIMEOUT_MS);
     const countAfterResume = Number.parseInt(
       (await page.locator('[data-testid="scout-live-count"]').textContent()) || "0",
       10,
