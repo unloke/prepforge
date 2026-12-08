@@ -1069,7 +1069,74 @@ async function runViewport(vp) {
   await page.close();
 }
 
+// A phone with no game: the live engine alone on Analyze's board, as a phone
+// opens it. The bar shows, carries the number, and follows the board.
+async function probePhoneLiveBoard(vp) {
+  const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+  await page.route("https://lichess.org/api/user/**", (route) => route.fulfill({
+    status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+    body: JSON.stringify({ id: "me_user", username: "me_user", perfs: {} }),
+  }));
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const check = (ok, label) => { if (!ok) failures.push(`${vp.name} live board: ${label}`); };
+  await page.goto(base, { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(1200);
+  await page.locator('[data-testid="bottom-analyze"]').click();
+  await page.waitForTimeout(700);
+  await showPane(page, "engine", "#open-engine-widget");
+  await page.locator("#open-engine-widget").click();
+  await page.waitForFunction(() => document.querySelector("#engine-window-pvs .engine-pv:not(.is-pending)"), null, { timeout: 20000 }).catch(() => {});
+  const measure = () => page.evaluate(() => {
+    const rail = document.getElementById("analysis-eval-rail");
+    const fill = document.getElementById("analysis-eval-v-fill");
+    const r = rail.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width * 0.25, r.top + r.height / 2);
+    const cs = getComputedStyle(rail);
+    const box = (el) => el ? (({ top, bottom, left, right, height }) => ({ top, bottom, left, right, height }))(el.getBoundingClientRect()) : null;
+    return {
+      hidden: rail.hidden, display: cs.display, opacity: cs.opacity, visibility: cs.visibility,
+      rail: box(rail), board: box(document.getElementById("analysis-board")),
+      card: box(document.getElementById("analysis-eval-card")), cardHidden: document.getElementById("analysis-eval-card").hidden,
+      caption: box(document.getElementById("analysis-board-caption")),
+      captionDisplay: getComputedStyle(document.getElementById("analysis-board-caption")).display,
+      fillTransform: getComputedStyle(fill).transform, share: fill.style.getPropertyValue("--white-share"),
+      value: document.getElementById("analysis-eval-v-val").textContent,
+      head: document.getElementById("engine-head-eval")?.textContent,
+      lead: rail.dataset.lead, flipped: rail.dataset.flipped, pending: rail.hasAttribute("data-pending"),
+      hit: hit ? `${hit.id}.${hit.className}` : null, hitInRail: !!hit && rail.contains(hit),
+      fen: document.querySelector("#engine-window-pvs .engine-pv[data-mt]")?.dataset.mt?.slice(0, 60),
+    };
+  });
+  await page.waitForTimeout(800);
+  const start = await measure();
+  console.log(`[analyze-smoke] ${vp.name} live board, start: ${JSON.stringify(start)}`);
+  // Play the engine's first line move into the board, then measure again.
+  await page.locator("#engine-window-pvs .engine-pv[data-line='0']").click({ timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(2500);
+  const moved = await measure();
+  console.log(`[analyze-smoke] ${vp.name} live board, after a move: ${JSON.stringify(moved)}`);
+  await page.locator("#analysis-flip").click({ timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  const flipped = await measure();
+  console.log(`[analyze-smoke] ${vp.name} live board, flipped: ${JSON.stringify(flipped)}`);
+  for (const [label, m] of [["start", start], ["after a move", moved], ["flipped", flipped]]) {
+    check(!m.hidden && m.opacity === "1" && m.visibility === "visible" && m.rail.height >= 10, `${label}: the eval bar must show: ${JSON.stringify(m)}`);
+    check(m.rail.bottom <= m.board.top + 1 && m.rail.top >= 0, `${label}: the eval bar must sit over the board: ${JSON.stringify(m)}`);
+    check(m.hitInRail, `${label}: the eval bar must not be covered: ${JSON.stringify(m)}`);
+    check(/\d/.test(m.value), `${label}: the eval bar must carry the engine's number: ${JSON.stringify(m)}`);
+  }
+  check(errors.length === 0, `page errors: ${errors.join(" | ")}`);
+  await page.close();
+}
+
 try {
+  for (const vp of [
+    { name: "phone-360", width: 360, height: 640 },
+    { name: "phone-375", width: 375, height: 667 },
+    { name: "phone-412", width: 412, height: 915 },
+    { name: "phone-430", width: 430, height: 932 },
+  ]) await probePhoneLiveBoard(vp);
   for (const vp of [
     { name: "desktop-1440", width: 1440, height: 900 },
     { name: "laptop-1180", width: 1180, height: 900 },
