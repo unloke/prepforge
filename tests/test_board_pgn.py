@@ -45,6 +45,21 @@ def test_pgn_round_trips_variations_comments_and_nags():
     assert game.variations[1].starting_comment == "side"
 
 
+@pytest.mark.parametrize(
+    ("text", "result"),
+    [
+        ("1. e4 1-0", "1-0"),
+        ('[Result "*"]\n\n1. e4 0-1', "0-1"),
+        ('[Result "1-0"]\n\n1. e4 0-1', "1-0"),
+        ("1. e4 e5 1/2-1/2", "1/2-1/2"),
+    ],
+)
+def test_read_game_uses_movetext_result_when_header_is_undecided(text, result):
+    game = pgn.read_game(text)
+    assert game.headers["Result"] == result
+    assert str(game).endswith(" " + result)
+
+
 def test_read_games_keeps_each_games_errors_to_itself():
     games = list(pgn.read_games("1. e4 e5 2. Ke3 *\n\n1. d4 d5 *\n\nnot a game"))
     assert [bool(game.errors) for game in games] == [True, False, False]

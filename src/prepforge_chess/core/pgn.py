@@ -208,6 +208,8 @@ def read_games(text: str) -> Iterator[Game]:
             reader.close()
         elif kind == "result":
             if not reader.stack:
+                if reader.game.headers["Result"] == "*":
+                    reader.game.headers["Result"] = token
                 yield reader.game
                 reader = None
         elif kind == "word" and _MOVE.match(token):
