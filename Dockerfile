@@ -28,6 +28,28 @@ COPY web-src ./web-src
 RUN npm run build \
     && rm -f src/prepforge_chess/web/static/engine/*/*.nnue
 
+# --- Stockfish nets (keyed on the engine manifest, so deploys reuse this layer) ---
+# The manifest is the committed record: it names the engine's commit and the sha256
+# of each net, so an engine bump refetches here and an app change does not.
+FROM python:3.11-slim AS nets
+COPY scripts/fetch_stockfish_net.py web-src/public/engine/stockfish.manifest.json /tmp/engine/
+RUN python /tmp/engine/fetch_stockfish_net.py /tmp/engine/stockfish.manifest.json /out
+
+# --- The installed package, built apart from the runtime image ---------------
+# The package (code + built SPA + nets) is installed into /pkg here and only that
+# tree is copied into the runtime image. Installing it in the runtime image itself
+# left three extra copies behind in its layers: the source tree under /app/src,
+# setuptools' /app/build, and the fetched nets in /tmp, about 370 MB that nothing
+# served (the app serves the static tree from site-packages).
+FROM python:3.11-slim AS pkg
+WORKDIR /build
+COPY pyproject.toml README.md ./
+COPY src ./src
+# The built SPA and the fetched nets complete the static tree the package ships.
+COPY --from=spa /app/src/prepforge_chess/web/static ./src/prepforge_chess/web/static
+COPY --from=nets /out/ ./src/prepforge_chess/web/static/engine/
+RUN python -m pip install --no-cache-dir --no-deps --target /pkg .
+
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
@@ -39,27 +61,19 @@ WORKDIR /app
 # Install the heavy third-party deps against a STUB package so this slow layer is
 # keyed on pyproject.toml alone. Without the stub, "COPY src" — which holds the
 # frequently-rebuilt SPA under web/static — would invalidate this layer and force a
-# full reinstall of fastapi/sqlalchemy/psycopg/cryptography on every deploy.
+# full reinstall of fastapi/sqlalchemy/psycopg/cryptography on every deploy. The
+# stub itself and its build leftovers are removed in the same layer.
 COPY pyproject.toml README.md ./
 RUN mkdir -p src/prepforge_chess \
     && touch src/prepforge_chess/__init__.py \
-    && python -m pip install --no-cache-dir --upgrade pip \
-    && python -m pip install --no-cache-dir ".[server]"
-
-# --- Stockfish nets (keyed on the engine manifest, so deploys reuse this layer) ---
-# The manifest is the committed record: it names the engine's commit and the sha256
-# of each net, so an engine bump refetches here and an app change does not.
-COPY scripts/fetch_stockfish_net.py web-src/public/engine/stockfish.manifest.json /tmp/engine/
-RUN python /tmp/engine/fetch_stockfish_net.py /tmp/engine/stockfish.manifest.json /tmp/engine/out
+    && python -m pip install --no-cache-dir ".[server]" \
+    && python -m pip uninstall --yes prepforge-chess \
+    && rm -rf src build
 
 # --- Application layer (rebuilt only when src/ or migrations change) -----------
 COPY alembic.ini ./
 COPY migrations ./migrations
-COPY src ./src
-# The built SPA and the fetched nets complete the static tree the package ships.
-COPY --from=spa /app/src/prepforge_chess/web/static ./src/prepforge_chess/web/static
-RUN cp -r /tmp/engine/out/. src/prepforge_chess/web/static/engine/ \
-    && python -m pip install --no-cache-dir --no-deps --force-reinstall ".[server]"
+COPY --from=pkg /pkg/ /usr/local/lib/python3.11/site-packages/
 
 EXPOSE 8000
 
