@@ -12,6 +12,7 @@ from prepforge_chess.services.progress import (
 )
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
+from ids import tid
 
 
 def _repo():
@@ -78,16 +79,16 @@ def test_compute_health_counts_each_state():
     repository.save_training_progress(repertoire.id, TrainingProgress(
         node_id=ids["e4"], attempts=5, correct_attempts=5,
         state=2, stability=30.0, difficulty=5.0,
-    ), owner_user_id="t-owner")
+    ), owner_user_id=tid("t-owner"))
     repository.save_training_progress(repertoire.id, TrainingProgress(
         node_id=ids["d4"], attempts=4, correct_attempts=1,
-    ), owner_user_id="t-owner")
+    ), owner_user_id=tid("t-owner"))
     repository.save_training_progress(repertoire.id, TrainingProgress(
         node_id=ids["nf3"], attempts=2, correct_attempts=2,
         due_at=past, state=2, stability=2.0, difficulty=5.0,
-    ), owner_user_id="t-owner")
+    ), owner_user_id=tid("t-owner"))
 
-    progress = {p.node_id: p for p in repository.list_training_progress(repertoire.id, owner_user_id="t-owner")}
+    progress = {p.node_id: p for p in repository.list_training_progress(repertoire.id, owner_user_id=tid("t-owner"))}
     health = compute_health(repertoire.root_node, repertoire.color, progress)
 
     assert health.trainable == 4  # e4, Nf3, d4, c4 (white own-moves)

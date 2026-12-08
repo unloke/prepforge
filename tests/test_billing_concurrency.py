@@ -19,6 +19,7 @@ from prepforge_chess.storage.sa_tables import metadata
 from prepforge_chess.api.models import StripeEvent, User
 from prepforge_chess.storage.types import Plan
 from prepforge_chess.api.routers import billing
+from ids import tid
 
 
 @pytest.fixture(params=["sqlite", "postgresql"])
@@ -48,7 +49,7 @@ def webhook(tmp_path, monkeypatch, request):
 
     factory = sessionmaker(engine, class_=RacingSession)
     with factory() as db:
-        db.add(User(id="owner", email="owner@example.test", password_hash="unused",
+        db.add(User(id=tid("owner"), email="owner@example.test", password_hash="unused",
                     stripe_customer_id="cus_owner", plan=Plan.free))
         db.commit()
     app = FastAPI()
@@ -61,7 +62,7 @@ def webhook(tmp_path, monkeypatch, request):
     app.dependency_overrides[get_db] = session
     app.dependency_overrides[billing.get_settings] = lambda: Settings(stripe_webhook_secret="secret")
     event = {"id": "evt_shared", "type": "checkout.session.completed",
-             "data": {"object": {"customer": "cus_owner", "client_reference_id": "owner"}}}
+             "data": {"object": {"customer": "cus_owner", "client_reference_id": tid("owner")}}}
     monkeypatch.setattr(stripe.Webhook, "construct_event", lambda *a: event)
     yield TestClient(app, raise_server_exceptions=False), factory, event
     engine.dispose()
@@ -88,7 +89,7 @@ def test_parallel_deliveries_claim_event_before_applying(webhook, monkeypatch):
     assert [r.status_code for r in responses] == [200, 200]
     assert calls == ["evt_shared"]
     with factory() as db:
-        assert db.get(User, "owner").plan == Plan.pro
+        assert db.get(User, tid("owner")).plan == Plan.pro
         assert len(db.scalars(select(StripeEvent)).all()) == 1
 
 
@@ -97,8 +98,8 @@ def test_customer_is_authoritative_over_reference_metadata(webhook):
     event["data"]["object"]["customer"] = "cus_unbound"
     assert client.post(billing.WEBHOOK_PATH, content=b"{}").status_code == 200
     with factory() as db:
-        assert db.get(User, "owner").plan == Plan.free
-        assert db.get(User, "owner").stripe_customer_id == "cus_owner"
+        assert db.get(User, tid("owner")).plan == Plan.free
+        assert db.get(User, tid("owner")).stripe_customer_id == "cus_owner"
 
 
 def test_failed_effect_rolls_back_claim_for_retry(webhook, monkeypatch):
@@ -112,7 +113,7 @@ def test_failed_effect_rolls_back_claim_for_retry(webhook, monkeypatch):
     monkeypatch.setattr(billing, "_apply_event", fail)
     assert client.post(billing.WEBHOOK_PATH, content=b"{}").status_code == 500
     with factory() as db:
-        assert db.get(User, "owner").plan == Plan.free
+        assert db.get(User, tid("owner")).plan == Plan.free
         assert db.scalar(select(StripeEvent)) is None
     monkeypatch.setattr(billing, "_apply_event", original)
     assert client.post(billing.WEBHOOK_PATH, content=b"{}").status_code == 200
@@ -123,7 +124,7 @@ def test_customer_reference_mismatch_is_ignored(webhook):
     event["data"]["object"]["metadata"] = {"user_id": "another_user"}
     assert client.post(billing.WEBHOOK_PATH, content=b"{}").status_code == 200
     with factory() as db:
-        assert db.get(User, "owner").plan == Plan.free
+        assert db.get(User, tid("owner")).plan == Plan.free
 
 
 def test_missing_event_id_cannot_mutate_plan(webhook):
@@ -131,4 +132,4 @@ def test_missing_event_id_cannot_mutate_plan(webhook):
     del event["id"]
     assert client.post(billing.WEBHOOK_PATH, content=b"{}").status_code == 400
     with factory() as db:
-        assert db.get(User, "owner").plan == Plan.free
+        assert db.get(User, tid("owner")).plan == Plan.free

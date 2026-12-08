@@ -32,12 +32,13 @@ import uuid
 from sqlalchemy import Boolean, String, Enum as SAEnum, MetaData
 from prepforge_chess.storage.types import Plan, TeamRole
 from prepforge_chess.storage.datetime_type import UTCDateTime
+from prepforge_chess.storage.id_type import Id
 
 metadata = MetaData()
 
 
 def _uuid():
-    return uuid.uuid4().hex
+    return str(uuid.uuid4())
 
 
 def _now():
@@ -46,7 +47,7 @@ def _now():
 
 users = Table(
     'users', metadata,
-    Column('id', String(length=32), primary_key=True, default=_uuid),
+    Column('id', Id(), primary_key=True, default=_uuid),
     Column('email', String(length=320), nullable=False),
     Column('password_hash', String(length=255)),
     Column('plan', SAEnum(Plan, native_enum=False, length=16), nullable=False, default=Plan.free),
@@ -60,8 +61,8 @@ users = Table(
 
 linked_accounts = Table(
     'linked_accounts', metadata,
-    Column('id', String(length=32), primary_key=True, default=_uuid),
-    Column('user_id', String(length=32), ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
+    Column('id', Id(), primary_key=True, default=_uuid),
+    Column('user_id', Id(), ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
     Column('provider', String(length=32), nullable=False),
     Column('provider_user_id', String(length=120), nullable=False),
     Column('encrypted_token', String(length=2048)),
@@ -73,9 +74,9 @@ linked_accounts = Table(
 
 teams = Table(
     'teams', metadata,
-    Column('id', String(length=32), primary_key=True, default=_uuid),
+    Column('id', Id(), primary_key=True, default=_uuid),
     Column('name', String(length=120), nullable=False),
-    Column('owner_user_id', String(length=32), ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
+    Column('owner_user_id', Id(), ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
     Column('kind', String(length=16), nullable=False, default='team'),
     Column('created_at', UTCDateTime(), nullable=False, default=_now),
     Index('ix_teams_owner_user_id', 'owner_user_id'),
@@ -83,9 +84,9 @@ teams = Table(
 
 team_members = Table(
     'team_members', metadata,
-    Column('id', String(length=32), primary_key=True, default=_uuid),
-    Column('team_id', String(length=32), ForeignKey('teams.id', ondelete='CASCADE'), nullable=False),
-    Column('user_id', String(length=32), ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
+    Column('id', Id(), primary_key=True, default=_uuid),
+    Column('team_id', Id(), ForeignKey('teams.id', ondelete='CASCADE'), nullable=False),
+    Column('user_id', Id(), ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
     Column('role', SAEnum(TeamRole, native_enum=False, length=16), nullable=False, default=TeamRole.member),
     Column('created_at', UTCDateTime(), nullable=False, default=_now),
     UniqueConstraint('team_id', 'user_id', name='uq_team_member'),
@@ -94,11 +95,11 @@ team_members = Table(
 
 team_invites = Table(
     'team_invites', metadata,
-    Column('id', String(length=32), primary_key=True, default=_uuid),
-    Column('team_id', String(length=32), ForeignKey('teams.id', ondelete='CASCADE'), nullable=False),
+    Column('id', Id(), primary_key=True, default=_uuid),
+    Column('team_id', Id(), ForeignKey('teams.id', ondelete='CASCADE'), nullable=False),
     Column('code_hash', String(length=64), nullable=False),
     Column('encrypted_code', String(length=512), nullable=False),
-    Column('created_by_user_id', String(length=32), ForeignKey('users.id', ondelete='SET NULL')),
+    Column('created_by_user_id', Id(), ForeignKey('users.id', ondelete='SET NULL')),
     Column('expires_at', UTCDateTime()),
     Column('created_at', UTCDateTime(), nullable=False, default=_now),
     Index('ix_team_invites_code_hash', 'code_hash', unique=True),
@@ -107,7 +108,7 @@ team_invites = Table(
 
 user_settings = Table(
     'user_settings', metadata,
-    Column('user_id', String(length=32), ForeignKey('users.id', ondelete='CASCADE', name='fk_user_settings_user_id'), primary_key=True),
+    Column('user_id', Id(), ForeignKey('users.id', ondelete='CASCADE', name='fk_user_settings_user_id'), primary_key=True),
     Column('key', String(length=120), primary_key=True),
     Column('value_json', Text(), nullable=False, default='null'),
     Column('updated_at', UTCDateTime(), nullable=False, default=_now),
@@ -115,9 +116,9 @@ user_settings = Table(
 
 train_attempt_receipts = Table(
     'train_attempt_receipts', metadata,
-    Column('session_id', String(length=64), primary_key=True),
+    Column('session_id', Id(), primary_key=True),
     Column('attempt_uuid', String(length=64), primary_key=True),
-    Column('node_id', String(length=64), nullable=False),
+    Column('node_id', Id(), nullable=False),
     Column('correct', Boolean(), nullable=False),
     Column('created_at', UTCDateTime(), nullable=False, default=_now),
     Index('ix_train_attempt_receipts_created_at', 'created_at'),
@@ -125,8 +126,8 @@ train_attempt_receipts = Table(
 
 password_reset_tokens = Table(
     'password_reset_tokens', metadata,
-    Column('id', String(length=32), primary_key=True, default=_uuid),
-    Column('user_id', String(length=32), ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
+    Column('id', Id(), primary_key=True, default=_uuid),
+    Column('user_id', Id(), ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
     Column('token_hash', String(length=64), nullable=False),
     Column('created_at', UTCDateTime(), nullable=False, default=_now),
     Column('expires_at', UTCDateTime(), nullable=False),
@@ -145,7 +146,7 @@ stripe_events = Table(
 auth_sessions = Table(
     'auth_sessions', metadata,
     Column('token_hash', String(length=64), primary_key=True),
-    Column('user_id', String(length=32), ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
+    Column('user_id', Id(), ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
     Column('created_at', UTCDateTime(), nullable=False, default=_now),
     Column('last_seen_at', UTCDateTime(), nullable=False, default=_now),
     Index('ix_auth_sessions_user_id', 'user_id'),
@@ -154,7 +155,7 @@ auth_sessions = Table(
 games = Table(
     "games",
     metadata,
-    Column("id", Text, primary_key=True),
+    Column("id", Id(), primary_key=True),
     Column("source", Text, nullable=False),
     Column("initial_fen", Text, nullable=False),
     Column("uci_blob", Text, nullable=False),
@@ -170,7 +171,7 @@ games = Table(
     Column("played_at", UTCDateTime()),
     Column("lichess_id", Text),
     Column("tags_json", Text, nullable=False),
-    Column("owner_user_id", Text, ForeignKey("users.id", ondelete="CASCADE", name="fk_games_owner_user_id")),
+    Column("owner_user_id", Id(), ForeignKey("users.id", ondelete="CASCADE", name="fk_games_owner_user_id")),
     Column("created_at", UTCDateTime(), nullable=False),
     Column("updated_at", UTCDateTime(), nullable=False),
     Index("idx_games_owner_created", "owner_user_id", "created_at", "id"),
@@ -211,7 +212,7 @@ engine_evaluations = Table(
 moves = Table(
     "moves",
     metadata,
-    Column("game_id", Text, ForeignKey("games.id", ondelete="CASCADE"), primary_key=True),
+    Column("game_id", Id(), ForeignKey("games.id", ondelete="CASCADE"), primary_key=True),
     Column("ply", Integer, primary_key=True),
     # The arriving move is games.uci_blob[ply-1]; only what cannot be rebuilt
     # from it is here.
@@ -234,7 +235,7 @@ analysis_results = Table(
     Column("id", Text, primary_key=True),
     Column(
         "game_id",
-        Text,
+        Id(),
         ForeignKey("games.id", ondelete="CASCADE"),
         nullable=False,
     ),
@@ -255,12 +256,12 @@ Index("idx_analysis_results_game_latest", analysis_results.c.game_id,
 repertoires = Table(
     "repertoires",
     metadata,
-    Column("id", Text, primary_key=True),
-    Column("owner_user_id", Text, ForeignKey("users.id", ondelete="CASCADE", name="fk_repertoires_owner_user_id")),
+    Column("id", Id(), primary_key=True),
+    Column("owner_user_id", Id(), ForeignKey("users.id", ondelete="CASCADE", name="fk_repertoires_owner_user_id")),
     Column("name", Text, nullable=False),
     Column("color", Text, nullable=False),
     Column("root_fen", Text, nullable=False),
-    Column("root_node_id", Text),
+    Column("root_node_id", Id()),
     Column("notes", Text),
     Column("tags_json", Text, nullable=False),
     Column("is_active", Integer, nullable=False),
@@ -287,12 +288,12 @@ repertoires = Table(
 repertoire_access = Table(
     "repertoire_access",
     metadata,
-    Column("id", String(length=32), primary_key=True, default=_uuid),
-    Column("repertoire_id", Text, ForeignKey("repertoires.id", ondelete="CASCADE"), nullable=False),
-    Column("team_id", String(length=32), ForeignKey("teams.id", ondelete="CASCADE")),
-    Column("user_id", String(length=32), ForeignKey("users.id", ondelete="CASCADE")),
+    Column("id", Id(), primary_key=True, default=_uuid),
+    Column("repertoire_id", Id(), ForeignKey("repertoires.id", ondelete="CASCADE"), nullable=False),
+    Column("team_id", Id(), ForeignKey("teams.id", ondelete="CASCADE")),
+    Column("user_id", Id(), ForeignKey("users.id", ondelete="CASCADE")),
     Column("role", String(length=8), nullable=False),
-    Column("created_by", String(length=32), ForeignKey("users.id", ondelete="SET NULL")),
+    Column("created_by", Id(), ForeignKey("users.id", ondelete="SET NULL")),
     Column("created_at", UTCDateTime(), nullable=False, default=_now),
     CheckConstraint("(team_id IS NULL) <> (user_id IS NULL)", name="ck_repertoire_access_one_target"),
     CheckConstraint("role IN ('view', 'copy', 'edit')", name="ck_repertoire_access_role"),
@@ -309,9 +310,9 @@ repertoire_access = Table(
 repertoire_ops = Table(
     "repertoire_ops",
     metadata,
-    Column("repertoire_id", Text, ForeignKey("repertoires.id", ondelete="CASCADE"), primary_key=True),
+    Column("repertoire_id", Id(), ForeignKey("repertoires.id", ondelete="CASCADE"), primary_key=True),
     Column("revision", Integer, primary_key=True),
-    Column("actor_user_id", Text, ForeignKey("users.id", ondelete="SET NULL", name="fk_repertoire_ops_actor_user_id")),
+    Column("actor_user_id", Id(), ForeignKey("users.id", ondelete="SET NULL", name="fk_repertoire_ops_actor_user_id")),
     Column("client_id", Text),
     Column("kind", Text, nullable=False),
     # {"nodes": [ids upserted], "removed": [ids deleted], "meta": bool, "reset": bool}
@@ -322,21 +323,20 @@ repertoire_ops = Table(
 opening_nodes = Table(
     "opening_nodes",
     metadata,
-    Column("id", Text, primary_key=True),
+    Column("id", Id(), primary_key=True),
     Column(
         "repertoire_id",
-        Text,
+        Id(),
         ForeignKey("repertoires.id", ondelete="CASCADE"),
         nullable=False,
     ),
-    Column("parent_id", Text, ForeignKey("opening_nodes.id", ondelete="CASCADE")),
+    Column("parent_id", Id(), ForeignKey("opening_nodes.id", ondelete="CASCADE")),
     Column("uci", Text),
     Column("engine_evaluation_id", Integer, ForeignKey("engine_evaluations.id")),
     Column("maia_probability", Float),
     Column("is_mainline", Integer, nullable=False),
     Column("is_user_prepared_move", Integer, nullable=False),
     Column("is_enabled", Integer, nullable=False),
-    Column("priority", Float, nullable=False),
     Column("comment", Text),
     Column("tags_json", Text),
     Column("arrows_json", Text),
@@ -345,21 +345,23 @@ opening_nodes = Table(
     Column("strategic_idea", Text),
     Column("typical_plan", Text),
     Column("source", Text, nullable=False),
-    # The recursive walk (repertoire_id, parent_id) and the cascade lookup by
-    # id; a bare parent_id index is a prefix duplicate of nothing either query
-    # needs, so it is not here.
-    Index("idx_opening_nodes_repertoire_parent", "repertoire_id", "parent_id"),
+    # The ON DELETE CASCADE lookup (and the recursive walk) asks for parent_id
+    # alone, which a (repertoire_id, parent_id) key can't seek on Postgres; the
+    # tree reads ask for repertoire_id, whose index deduplicates to almost
+    # nothing. Two single-column indexes are smaller than that composite.
+    Index("idx_opening_nodes_parent", "parent_id"),
+    Index("idx_opening_nodes_repertoire", "repertoire_id"),
 )
 
 # Position identity omits move counters and normalizes legal en-passant. No
 # node FK: a conversation survives deletion or rearrangement of its move path.
 position_threads = Table(
     "position_threads", metadata,
-    Column("id", Text, primary_key=True),
-    Column("repertoire_id", Text, ForeignKey("repertoires.id", ondelete="CASCADE"), nullable=False),
+    Column("id", Id(), primary_key=True),
+    Column("repertoire_id", Id(), ForeignKey("repertoires.id", ondelete="CASCADE"), nullable=False),
     Column("position_key", Text, nullable=False),
     Column("fen", Text, nullable=False),
-    Column("created_by", Text, ForeignKey("users.id", ondelete="SET NULL")),
+    Column("created_by", Id(), ForeignKey("users.id", ondelete="SET NULL")),
     Column("resolved", Integer, nullable=False, server_default="0"),
     Column("created_at", UTCDateTime(), nullable=False),
     UniqueConstraint("repertoire_id", "position_key", name="uq_position_threads_position"),
@@ -367,9 +369,9 @@ position_threads = Table(
 
 position_messages = Table(
     "position_messages", metadata,
-    Column("id", Text, primary_key=True),
-    Column("thread_id", Text, ForeignKey("position_threads.id", ondelete="CASCADE"), nullable=False),
-    Column("author_id", Text, ForeignKey("users.id", ondelete="SET NULL")),
+    Column("id", Id(), primary_key=True),
+    Column("thread_id", Id(), ForeignKey("position_threads.id", ondelete="CASCADE"), nullable=False),
+    Column("author_id", Id(), ForeignKey("users.id", ondelete="SET NULL")),
     Column("body", Text, nullable=False),
     Column("created_at", UTCDateTime(), nullable=False),
     Index("ix_position_messages_thread_id", "thread_id"),
@@ -378,21 +380,21 @@ position_messages = Table(
 training_sessions = Table(
     "training_sessions",
     metadata,
-    Column("id", Text, primary_key=True),
+    Column("id", Id(), primary_key=True),
     Column(
         "repertoire_id",
-        Text,
+        Id(),
         ForeignKey("repertoires.id", ondelete="CASCADE"),
         nullable=False,
     ),
     # Whose session: anyone with access to a repertoire trains it on their own.
-    Column("owner_user_id", Text, ForeignKey("users.id", ondelete="CASCADE", name="fk_training_sessions_owner_user_id"), nullable=False),
+    Column("owner_user_id", Id(), ForeignKey("users.id", ondelete="CASCADE", name="fk_training_sessions_owner_user_id"), nullable=False),
     Column("mode", Text, nullable=False),
     # Smart queue scope: "all" repertoires, one "repertoire", or picked "targets".
     Column("scope", Text, nullable=False, server_default="repertoire"),
     Column("line_order_json", Text, nullable=False),
     Column("current_index", Integer, nullable=False),
-    Column("current_node_id", Text, ForeignKey("opening_nodes.id")),
+    Column("current_node_id", Id(), ForeignKey("opening_nodes.id")),
     Column("mistakes_json", Text, nullable=False),
     Column("mastered_nodes_json", Text, nullable=False),
     Column("seed", Integer),
@@ -412,12 +414,12 @@ training_sessions = Table(
 training_progress = Table(
     "training_progress",
     metadata,
-    Column("owner_user_id", Text, ForeignKey("users.id", ondelete="CASCADE", name="fk_training_progress_owner_user_id"), nullable=False),
+    Column("owner_user_id", Id(), ForeignKey("users.id", ondelete="CASCADE", name="fk_training_progress_owner_user_id"), nullable=False),
     # Progress is identified by what it is progress on: one row per owner per
     # node. ``repertoire_id`` follows from the node but is kept because the
     # scoping reads filter on it.
-    Column("repertoire_id", Text, ForeignKey("repertoires.id", ondelete="CASCADE"), nullable=False),
-    Column("node_id", Text, ForeignKey("opening_nodes.id", ondelete="CASCADE"), nullable=False),
+    Column("repertoire_id", Id(), ForeignKey("repertoires.id", ondelete="CASCADE"), nullable=False),
+    Column("node_id", Id(), ForeignKey("opening_nodes.id", ondelete="CASCADE"), nullable=False),
     Column("attempts", Integer, nullable=False),
     Column("correct_attempts", Integer, nullable=False),
     Column("last_reviewed_at", UTCDateTime()),
@@ -431,8 +433,9 @@ training_progress = Table(
     # The node leads so deleting a node (a cascade lookup by ``node_id``, see
     # d4e6f8a0b2c3) seeks the primary key instead of scanning the table.
     PrimaryKeyConstraint("node_id", "owner_user_id"),
-    # Dashboard due-review range scan and scheduler sort.
-    Index("idx_training_progress_due", "due_at"),
+    # No due_at index: no query seeks on it (due counts reach these rows through
+    # the node key), and as every review moves due_at, one would keep each
+    # progress update from being heap-only and rewrite every index here.
     # Account export streams every row of one owner.
     Index("idx_training_progress_owner", "owner_user_id"),
 )
@@ -442,8 +445,8 @@ train_reviews = Table(
     "train_reviews",
     metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
-    Column("owner_user_id", Text, ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
-    Column("node_id", Text, ForeignKey("opening_nodes.id", ondelete="CASCADE"), nullable=False),
+    Column("owner_user_id", Id(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+    Column("node_id", Id(), ForeignKey("opening_nodes.id", ondelete="CASCADE"), nullable=False),
     Column("rating", Integer, nullable=False),  # FSRS: 1 again, 2 hard, 3 good, 4 easy
     Column("reviewed_at", UTCDateTime(), nullable=False),
     Index("idx_train_reviews_node", "node_id"),
