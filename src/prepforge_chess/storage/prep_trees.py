@@ -37,6 +37,20 @@ def _slim_nodes(rows: list[Any]) -> list[dict[str, Any]]:
     return out
 
 
+def active_prep_trees_version(engine: Engine, owner_user_id: str) -> list[tuple[Any, ...]]:
+    """What ``active_prep_trees`` depends on, in one small read: the active
+    repertoires' ids in its order with their ``revision`` (bumped by every tree
+    and metadata write) and ``updated_at`` (which also moves when one is switched
+    on or off). Equal versions mean equal books."""
+    reps = t.repertoires
+    with engine.connect() as conn:
+        return [tuple(row) for row in conn.execute(
+            select(reps.c.id, reps.c.revision, reps.c.updated_at)
+            .where(reps.c.owner_user_id == owner_user_id, reps.c.is_active == 1)
+            .order_by(reps.c.updated_at.desc())
+        )]
+
+
 def active_prep_trees(engine: Engine, owner_user_id: str) -> list[dict[str, Any]]:
     """Every active repertoire ``owner_user_id`` owns, newest edit first, as
     ``{id, name, color, root_fen, nodes}`` with ``{id, parent_id, uci, depth, is_enabled,

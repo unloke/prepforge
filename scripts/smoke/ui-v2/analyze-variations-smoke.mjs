@@ -155,7 +155,7 @@ await page.route("**/api/analyze/prepare", async (route) => {
   const posted = String(body.pgn || "");
   const mode = body.mode === "multi" ? "multi" : "single";
   const selectIndex = Number(body.select_index) || 0;
-  // Split the POSTED text the way python-chess does: a game starts at a header
+  // Split the POSTED text the way the server PGN reader does: a game starts at a header
   // block that follows a blank line (or the start of the text). A second block
   // glued straight onto the first is therefore ONE game — the merged box this
   // smoke exists to catch is one game on the server, which is why

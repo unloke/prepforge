@@ -74,35 +74,35 @@ def test_training_progress_is_keyed_by_node_and_owner(migrated):
     ]
     assert inspector.get_unique_constraints("training_progress") == []
     assert {index["name"] for index in inspector.get_indexes("training_progress")} == {
-        "idx_training_progress_due", "idx_training_progress_owner",
+        "idx_training_progress_owner",
     }
 
 
-def test_opening_nodes_carry_no_timestamps_and_no_duplicate_parent_index(migrated):
+def test_opening_nodes_carry_no_timestamps_and_one_index_per_lookup(migrated):
     engine, _cfg = migrated
     inspector = sa.inspect(engine)
     columns = _columns(inspector, "opening_nodes")
     assert "created_at" not in columns and "updated_at" not in columns
     assert {index["name"] for index in inspector.get_indexes("opening_nodes")} == {
-        "idx_opening_nodes_repertoire_parent",
+        "idx_opening_nodes_parent", "idx_opening_nodes_repertoire",
     }
 
 
 def test_node_delete_still_seeks_an_index(migrated):
     """d4e6f8a0b2c3 indexed the child side of cascades so deleting a node stayed
     linear. The final key shape must keep both lookups seekable: the cascade's
-    ``node_id`` on training_progress, and the tree walk's parent."""
+    ``node_id`` on training_progress, and the cascade's ``parent_id`` alone on
+    opening_nodes (which a (repertoire_id, parent_id) key can't seek)."""
     engine, _cfg = migrated
     with engine.connect() as conn:
         progress_plan = [row[3] for row in conn.exec_driver_sql(
             "EXPLAIN QUERY PLAN SELECT node_id FROM training_progress WHERE node_id = 'n1'"
         )]
         nodes_plan = [row[3] for row in conn.exec_driver_sql(
-            "EXPLAIN QUERY PLAN SELECT id FROM opening_nodes "
-            "WHERE repertoire_id = 'r1' AND parent_id = 'n1'"
+            "EXPLAIN QUERY PLAN SELECT id FROM opening_nodes WHERE parent_id = 'n1'"
         )]
     assert any("(node_id=?)" in step for step in progress_plan), progress_plan
-    assert any("idx_opening_nodes_repertoire_parent" in step for step in nodes_plan), nodes_plan
+    assert any("idx_opening_nodes_parent (parent_id=?)" in step for step in nodes_plan), nodes_plan
 
 
 def test_no_index_repeats_a_prefix_of_a_key_or_another_index():
@@ -117,29 +117,3 @@ def test_no_index_repeats_a_prefix_of_a_key_or_another_index():
             cols = tuple(index.columns.keys())
             covering = [k for k in keys if k != cols and k[:len(cols)] == cols]
             assert not covering and keys.count(cols) == 1, (table.name, index.name)
-
-
-def test_board_fen_matches_python_chess_fen():
-    import random
-
-    import chess
-
-    from prepforge_chess.storage.codec import board_fen
-
-    for fen in (
-        "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1",
-        "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3",
-        "rnbqkbnr/pppp1ppp/8/8/3Pp3/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 2",
-        "8/P6k/8/8/8/8/6Kp/8 w - - 0 60",
-    ):
-        board = chess.Board(fen)
-        assert board_fen(board) == board.fen()
-    rng = random.Random(3)
-    for _ in range(200):
-        board = chess.Board()
-        for _ in range(rng.randint(1, 120)):
-            moves = list(board.legal_moves)
-            if not moves:
-                break
-            board.push(rng.choice(moves))
-            assert board_fen(board) == board.fen()

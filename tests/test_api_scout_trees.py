@@ -74,3 +74,41 @@ def test_scout_trees_is_owner_scoped(client):
     other = TestClient(main.app)
     _register(other, "b@example.com")
     assert other.get("/api/scout/trees").json() == {"repertoires": []}
+
+
+def test_tree_reads_answer_304_until_the_tree_changes(client):
+    _register(client, "a@example.com")
+    rep = _create(client, "KP", "white")
+    rid, root = rep["repertoire_id"], rep["selected_node_id"]
+    urls = ["/api/scout/trees", "/api/analyze/book", f"/api/build/load?repertoire_id={rid}"]
+    tags = {}
+    for url in urls:
+        first = client.get(url)
+        assert first.status_code == 200
+        assert first.headers["cache-control"] == "private, no-cache"
+        tags[url] = first.headers["etag"]
+        again = client.get(url, headers={"If-None-Match": tags[url]})
+        assert again.status_code == 304 and again.content == b""
+        assert again.headers["etag"] == tags[url]
+
+    _add(client, rid, root, "e2e4")  # a tree write bumps the revision
+    for url in urls:
+        fresh = client.get(url, headers={"If-None-Match": tags[url]})
+        assert fresh.status_code == 200
+        assert fresh.headers["etag"] != tags[url]
+        tags[url] = fresh.headers["etag"]
+
+    # Switching a repertoire off changes the book but not its own Build tree.
+    assert client.post(
+        "/api/repertoires/set-active", json={"repertoire_id": rid, "active": False},
+        headers=csrf_headers(client),
+    ).status_code == 200
+    for url in urls[:2]:
+        assert client.get(url, headers={"If-None-Match": tags[url]}).json() == {"repertoires": []}
+
+    # Another account never matches this one's tag.
+    from prepforge_chess.api import main
+
+    other = TestClient(main.app)
+    _register(other, "b@example.com")
+    assert other.get(urls[0], headers={"If-None-Match": tags[urls[0]]}).status_code == 200

@@ -18,6 +18,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from sqlalchemy.exc import StatementError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from prepforge_chess.api.config import get_settings
@@ -43,28 +44,26 @@ from prepforge_chess.api.routers import (
 )
 from prepforge_chess.api.routers import settings as settings_router
 from prepforge_chess.api.static import GZIP_SKIP_EXT, register_static
+from prepforge_chess.storage.id_type import UnknownId
 from prepforge_chess.storage.repositories.repertoires import NodeGone, RepertoireQuotaExceeded, RevisionConflict
 
 
 class _TextGZipMiddleware(GZipMiddleware):
     """GZip that leaves engine/model binaries alone: compressing the 99 MB Stockfish
     wasm on every request took 11.8 s (0.2 s plain) and serialized parallel engine loads.
-    Their build-time brotli twins (api/static.py) are the compressed form instead."""
+    Their build-time brotli twins (api/static.py) are the compressed form instead.
+
+    Level 6 (zlib's default), not Starlette's 9: on the 1.6 MB Scout/Analyze book
+    level 9 took 75 ms against 28 ms for a body 1.6% larger, and the trees and
+    the Build load are what the app's big reads are made of."""
 
     def __init__(self, app: ASGIApp, minimum_size: int) -> None:
-        super().__init__(app, minimum_size=minimum_size)
-        # Build sends the full tree at once; maximum compression delays the first byte.
-        self._build_load = GZipMiddleware(app, minimum_size=minimum_size, compresslevel=7)
+        super().__init__(app, minimum_size=minimum_size, compresslevel=6)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http":
-            path = scope["path"]
-            if path.endswith(GZIP_SKIP_EXT):
-                await self.app(scope, receive, send)
-                return
-            if path == "/api/build/load":
-                await self._build_load(scope, receive, send)
-                return
+        if scope["type"] == "http" and scope["path"].endswith(GZIP_SKIP_EXT):
+            await self.app(scope, receive, send)
+            return
         await super().__call__(scope, receive, send)
 
 
@@ -110,6 +109,13 @@ def create_app() -> FastAPI:
         # Writes kept racing this one past every server-side rebase: retry soon.
         return JSONResponse(status_code=503, headers={"Retry-After": "1"}, content={
             "detail": "This repertoire is busy with other edits. Retrying."})
+
+    @app.exception_handler(StatementError)
+    async def unknown_id(request: Request, exc: StatementError):
+        # An id that is not a UUID names no row (ids are native uuid columns).
+        if isinstance(exc.orig, UnknownId):
+            return JSONResponse(status_code=404, content={"detail": "Not found."})
+        raise exc
 
     @app.exception_handler(NodeGone)
     async def node_gone(request: Request, exc: NodeGone):

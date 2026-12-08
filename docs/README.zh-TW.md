@@ -136,5 +136,5 @@ PrepForge Chess 採用 [AGPL-3.0-or-later](../LICENSE)。
 使用了 [Stockfish](https://github.com/official-stockfish/Stockfish)、
 [Maia](https://www.maiachess.com/)、[Lichess](https://lichess.org/)、
 [chess.js](https://github.com/jhlywa/chess.js)、
-[python-chess](https://github.com/niklasf/python-chess) 與
+[cozy-chess](https://github.com/analog-hors/cozy-chess) 與
 [FSRS](https://github.com/open-spaced-repetition/py-fsrs)。

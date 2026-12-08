@@ -3,7 +3,7 @@ import os
 import uuid
 
 import pytest
-from sqlalchemy import create_engine, text, update, event
+from sqlalchemy import create_engine, event, select, text, update
 
 from prepforge_chess.core.chess_core import STARTING_FEN, ChessCore
 from prepforge_chess.core.models import (
@@ -24,6 +24,7 @@ from prepforge_chess.storage import codec, sa_tables
 from api_helpers import insert_users
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
+from ids import tid
 
 
 def _repository() -> WorkspaceRepository:
@@ -87,10 +88,10 @@ def test_game_listing_batches_large_owner_and_retains_annotations():
         game = core.import_single_pgn(f"1. {white} {black} *")
         game.moves[0].engine_eval_after = EngineEvaluation(engine="stockfish", score_cp=15)
         game.moves[0].comment = "saved comment"
-        game.id = f"game-{i:04}"
-        repo.save_game(game, owner_user_id="owner")
-    game.id = "other"
-    repo.save_game(game, owner_user_id="someone-else")
+        game.id = tid(f"game-{i:04}")
+        repo.save_game(game, owner_user_id=tid("owner"))
+    game.id = tid("other")
+    repo.save_game(game, owner_user_id=tid("someone-else"))
     statements = []
 
     def collect(*args):
@@ -98,7 +99,7 @@ def test_game_listing_batches_large_owner_and_retains_annotations():
 
     event.listen(repo.engine, "before_cursor_execute", collect)
     try:
-        games = repo.list_games("owner")
+        games = repo.list_games(tid("owner"))
     finally:
         event.remove(repo.engine, "before_cursor_execute", collect)
     assert len(games) == 201
@@ -110,10 +111,10 @@ def test_game_listing_batches_large_owner_and_retains_annotations():
 
 def test_corrupt_setting_is_visible_without_logging_value(caplog):
     repo = _repository()
-    repo.set_user_setting("owner", "theme", "dark")
+    repo.set_user_setting(tid("owner"), "theme", "dark")
     with repo.engine.begin() as conn:
         conn.execute(update(sa_tables.user_settings).values(value_json="secret-corrupt-payload"))
-    assert repo.get_user_setting("owner", "theme", "default") == "default"
+    assert repo.get_user_setting(tid("owner"), "theme", "default") == "default"
     assert "Invalid stored setting JSON" in caplog.text
     assert "theme" in caplog.text
     assert "secret-corrupt-payload" not in caplog.text
@@ -131,8 +132,8 @@ def test_repertoire_tree_round_trip_rebuilds_children_and_metadata():
     repo = _repository()
 
     root = OpeningNode(
-        id="root",
-        repertoire_id="rep-1",
+        id=tid("root"),
+        repertoire_id=tid("rep-1"),
         fen=STARTING_FEN,
         side_to_move=Color.WHITE,
         is_mainline=True,
@@ -140,15 +141,14 @@ def test_repertoire_tree_round_trip_rebuilds_children_and_metadata():
     )
     d4 = core.apply_uci(STARTING_FEN, "d2d4", source=MoveSource.MANUAL)
     child = OpeningNode(
-        id="node-d4",
-        repertoire_id="rep-1",
+        id=tid("node-d4"),
+        repertoire_id=tid("rep-1"),
         parent_id=root.id,
         move=d4,
         fen=d4.fen_after,
         side_to_move=Color.BLACK,
         is_mainline=True,
         is_user_prepared_move=True,
-        priority=8.5,
         comment="Main repertoire move",
         tags=["prepared", "mainline"],
         engine_evaluation=EngineEvaluation(
@@ -160,7 +160,7 @@ def test_repertoire_tree_round_trip_rebuilds_children_and_metadata():
     )
     root.children.append(child)
     repertoire = Repertoire(
-        id="rep-1",
+        id=tid("rep-1"),
         name="Queen's Gambit as White",
         color=Color.WHITE,
         root_fen=STARTING_FEN,
@@ -169,16 +169,16 @@ def test_repertoire_tree_round_trip_rebuilds_children_and_metadata():
     )
 
     repo.save_repertoire(repertoire)
-    loaded = repo.load_repertoire("rep-1")
+    loaded = repo.load_repertoire(tid("rep-1"))
 
     assert loaded is not None
     assert loaded.name == "Queen's Gambit as White"
-    assert loaded.root_node.id == "root"
+    assert loaded.root_node.id == tid("root")
     assert loaded.root_node.children
 
     loaded_child = loaded.root_node.children[0]
-    assert loaded_child.id == "node-d4"
-    assert loaded_child.parent_id == "root"
+    assert loaded_child.id == tid("node-d4")
+    assert loaded_child.parent_id == tid("root")
     assert loaded_child.move is not None
     assert loaded_child.move.uci == "d2d4"
     assert loaded_child.is_user_prepared_move
@@ -190,13 +190,13 @@ def test_repertoire_tree_round_trip_rebuilds_children_and_metadata():
 def test_delete_repertoire_cascades_opening_nodes():
     repo = _repository()
     root = OpeningNode(
-        id="delete-root",
-        repertoire_id="delete-rep",
+        id=tid("delete-root"),
+        repertoire_id=tid("delete-rep"),
         fen=STARTING_FEN,
         side_to_move=Color.WHITE,
     )
     repertoire = Repertoire(
-        id="delete-rep",
+        id=tid("delete-rep"),
         name="Delete Me",
         color=Color.WHITE,
         root_fen=STARTING_FEN,
@@ -204,24 +204,24 @@ def test_delete_repertoire_cascades_opening_nodes():
     )
 
     repo.save_repertoire(repertoire)
-    delete_repertoire_and_archive_training(repo, "delete-rep")
+    delete_repertoire_and_archive_training(repo, tid("delete-rep"))
 
-    assert repo.load_repertoire("delete-rep") is None
+    assert repo.load_repertoire(tid("delete-rep")) is None
 
 
 def test_training_session_and_progress_round_trip():
     core = ChessCore()
     repo = _repository()
     root = OpeningNode(
-        id="train-root",
-        repertoire_id="train-rep",
+        id=tid("train-root"),
+        repertoire_id=tid("train-rep"),
         fen=STARTING_FEN,
         side_to_move=Color.WHITE,
     )
     move = core.apply_uci(STARTING_FEN, "e2e4", source=MoveSource.MANUAL)
     child = OpeningNode(
-        id="train-e4",
-        repertoire_id="train-rep",
+        id=tid("train-e4"),
+        repertoire_id=tid("train-rep"),
         parent_id=root.id,
         move=move,
         fen=move.fen_after,
@@ -230,7 +230,7 @@ def test_training_session_and_progress_round_trip():
     root.children.append(child)
     repo.save_repertoire(
         Repertoire(
-            id="train-rep",
+            id=tid("train-rep"),
             name="Training Rep",
             color=Color.WHITE,
             root_fen=STARTING_FEN,
@@ -239,19 +239,19 @@ def test_training_session_and_progress_round_trip():
     )
 
     session = TrainingSession(
-        id="session-1",
-        repertoire_id="train-rep",
-        owner_user_id="u1",
+        id=tid("session-1"),
+        repertoire_id=tid("train-rep"),
+        owner_user_id=tid("u1"),
         mode=TrainingMode.ALL_LINES,
-        line_order=["train-e4", "train-root"],
+        line_order=["train-e4", tid("train-root")],
         current_index=1,
-        current_node_id="train-e4",
+        current_node_id=tid("train-e4"),
         mistakes=["train-e4"],
         mastered_nodes=["train-root"],
         seed=99,
     )
     progress = TrainingProgress(
-        node_id="train-e4",
+        node_id=tid("train-e4"),
         attempts=4,
         correct_attempts=2,
         state=3,
@@ -262,26 +262,26 @@ def test_training_session_and_progress_round_trip():
     )
 
     repo.save_training_session(session)
-    repo.save_training_progress("train-rep", progress, owner_user_id="u1")
+    repo.save_training_progress(tid("train-rep"), progress, owner_user_id=tid("u1"))
 
-    loaded_session = repo.load_training_session("session-1")
-    latest_session = repo.load_latest_training_session("train-rep", "u1", TrainingMode.ALL_LINES)
+    loaded_session = repo.load_training_session(tid("session-1"))
+    latest_session = repo.load_latest_training_session(tid("train-rep"), tid("u1"), TrainingMode.ALL_LINES)
     loaded_progress = repo.load_training_progress(
-        "train-rep", "train-e4", owner_user_id="u1"
+        tid("train-rep"), tid("train-e4"), owner_user_id=tid("u1")
     )
 
     assert loaded_session is not None
-    assert loaded_session.line_order == ["train-e4", "train-root"]
+    assert loaded_session.line_order == ["train-e4", tid("train-root")]
     assert loaded_session.current_index == 1
-    assert loaded_session.current_node_id == "train-e4"
+    assert loaded_session.current_node_id == tid("train-e4")
     assert loaded_session.mistakes == ["train-e4"]
     assert loaded_session.mastered_nodes == ["train-root"]
     assert loaded_session.seed == 99
     assert latest_session is not None
-    assert latest_session.id == "session-1"
+    assert latest_session.id == tid("session-1")
 
     assert loaded_progress is not None
-    assert loaded_progress.node_id == "train-e4"
+    assert loaded_progress.node_id == tid("train-e4")
     assert loaded_progress.attempts == 4
     assert loaded_progress.correct_attempts == 2
     assert (loaded_progress.state, loaded_progress.step, loaded_progress.stability,
@@ -296,7 +296,7 @@ def test_training_session_and_progress_round_trip():
 
 def test_mutate_user_setting_folds_over_current_value():
     repo = _repository()
-    uid = "u-settings-1"
+    uid = tid("u-settings-1")
 
     def bump(current):
         return {"n": (current or {}).get("n", 0) + 1}
@@ -308,7 +308,7 @@ def test_mutate_user_setting_folds_over_current_value():
 
 def test_mutate_does_not_clobber_a_sibling_key():
     repo = _repository()
-    uid = "u-settings-2"
+    uid = tid("u-settings-2")
     repo.set_user_setting(uid, "streak", {"current": 4})
     repo.set_user_setting(uid, "recap", {"week": "w24"})  # other key, other writer
 
@@ -327,7 +327,7 @@ def test_mutate_does_not_clobber_a_sibling_key():
 
 def test_mutate_user_setting_deletes_on_none():
     repo = _repository()
-    uid = "u-settings-3"
+    uid = tid("u-settings-3")
     repo.set_user_setting(uid, "token", "abc")
 
     assert repo.mutate_user_setting(uid, "token", lambda _c: None) is None
@@ -338,17 +338,17 @@ def test_attempt_receipt_round_trip():
     import uuid as _uuid
 
     repo = _repository()
-    session_id = _uuid.uuid4().hex
+    session_id = str(_uuid.uuid4())
     assert repo.get_attempt_receipt(session_id, "a1") is None
     with repo.engine.begin() as conn:
         repo.record_attempt_receipt(
-            conn, session_id=session_id, attempt_uuid="a1", node_id="n1", correct=True
+            conn, session_id=session_id, attempt_uuid="a1", node_id=tid("n1"), correct=True
         )
     receipt = repo.get_attempt_receipt(session_id, "a1")
     assert receipt == {
         "session_id": session_id,
         "attempt_uuid": "a1",
-        "node_id": "n1",
+        "node_id": tid("n1"),
         "correct": True,
     }
 
@@ -368,9 +368,9 @@ def test_game_persist_keeps_compact_moves_and_imported_pgn():
     )
     repo.save_game(game)
     with repo.engine.connect() as conn:
+        games = sa_tables.games
         row = conn.execute(
-            text("SELECT uci_blob, pgn FROM games WHERE id = :id"),
-            {"id": game.id},
+            select(games.c.uci_blob, games.c.pgn).where(games.c.id == game.id)
         ).mappings().one()
         cols = conn.execute(text("PRAGMA table_info(games)")).fetchall()
     names = {c[1] for c in cols}
@@ -399,10 +399,10 @@ def test_engine_eval_dedup_and_position_uniqueness():
         wdl={"win": 0.3, "draw": 0.5, "loss": 0.2},
     )
     g1 = core.import_single_pgn("1. e4 e5 *")
-    g1.id = "g-eval-1"
+    g1.id = tid("g-eval-1")
     g1.moves[0].engine_eval_before = ev
     g2 = core.import_single_pgn("1. e4 c5 *")
-    g2.id = "g-eval-2"
+    g2.id = tid("g-eval-2")
     g2.moves[0].engine_eval_before = EngineEvaluation(
         engine="stockfish",
         depth=16,
@@ -416,7 +416,7 @@ def test_engine_eval_dedup_and_position_uniqueness():
     # A third game re-submits g1's evaluation byte-for-byte: identical content
     # must dedupe onto the existing row, not add one.
     g3 = core.import_single_pgn("1. d4 d5 *")
-    g3.id = "g-eval-3"
+    g3.id = tid("g-eval-3")
     g3.moves[0].engine_eval_before = EngineEvaluation(
         engine="stockfish",
         depth=16,
@@ -440,13 +440,13 @@ def test_engine_eval_dedup_and_position_uniqueness():
     # (g3 == g1) still dedupes onto one cache row.
     assert n_pos == 1
     assert n_eval == 2
-    assert repo.load_game("g-eval-1").moves[0].engine_eval_before.score_cp == 12
-    assert repo.load_game("g-eval-3").moves[0].engine_eval_before.score_cp == 12
-    loaded = repo.load_game("g-eval-2")
+    assert repo.load_game(tid("g-eval-1")).moves[0].engine_eval_before.score_cp == 12
+    assert repo.load_game(tid("g-eval-3")).moves[0].engine_eval_before.score_cp == 12
+    loaded = repo.load_game(tid("g-eval-2"))
     assert loaded.moves[0].engine_eval_before.score_cp == 99
     assert loaded.moves[0].engine_eval_before.wdl["draw"] == 0.5
     # g1's snapshot keeps its own PV — g2's shorter line never replaced it.
-    assert repo.load_game("g-eval-1").moves[0].engine_eval_before.pv == ["e2e4", "e7e5"]
+    assert repo.load_game(tid("g-eval-1")).moves[0].engine_eval_before.pv == ["e2e4", "e7e5"]
 
 
 def test_default_config_eval_null_limits_are_distinct_snapshots():
@@ -463,13 +463,13 @@ def test_default_config_eval_null_limits_are_distinct_snapshots():
     first = EngineEvaluation(engine="stockfish", depth=10, nodes=None, time_ms=None, score_cp=5)
     latest = EngineEvaluation(engine="stockfish", depth=10, nodes=None, time_ms=None, score_cp=42)
     g1 = core.import_single_pgn("1. e4 e5 *")
-    g1.id = "g-null-1"
+    g1.id = tid("g-null-1")
     g1.moves[0].engine_eval_before = first
     g2 = core.import_single_pgn("1. e4 c5 *")
-    g2.id = "g-null-2"
+    g2.id = tid("g-null-2")
     g2.moves[0].engine_eval_before = latest
     g3 = core.import_single_pgn("1. d4 d5 *")
-    g3.id = "g-null-3"
+    g3.id = tid("g-null-3")
     g3.moves[0].engine_eval_before = EngineEvaluation(
         engine="stockfish", depth=10, nodes=None, time_ms=None, score_cp=5
     )
@@ -488,15 +488,15 @@ def test_default_config_eval_null_limits_are_distinct_snapshots():
     assert n_eval == 2
     assert [(r["depth"], r["nodes"], r["time_ms"]) for r in stored] == [(10, -1, -1)] * 2
     assert [r["score_cp"] for r in stored] == [5, 42]
-    loaded = repo.load_game("g-null-2")
+    loaded = repo.load_game(tid("g-null-2"))
     assert loaded.moves[0].engine_eval_before is not None
     assert loaded.moves[0].engine_eval_before.score_cp == 42
     assert loaded.moves[0].engine_eval_before.nodes is None
     assert loaded.moves[0].engine_eval_before.time_ms is None
     assert loaded.moves[0].engine_eval_before.depth == 10
-    older = repo.load_game("g-null-1")
+    older = repo.load_game(tid("g-null-1"))
     assert older.moves[0].engine_eval_before.score_cp == 5
-    assert repo.load_game("g-null-3").moves[0].engine_eval_before.score_cp == 5
+    assert repo.load_game(tid("g-null-3")).moves[0].engine_eval_before.score_cp == 5
 
 
 def test_distinct_castling_and_ep_get_distinct_position_rows():
@@ -516,7 +516,7 @@ def test_distinct_castling_and_ep_get_distinct_position_rows():
 
         repo.save_game(
             Game(
-                id=f"id-{i}",
+                id=tid(f"id-{i}"),
                 source=MoveSource.MANUAL,
                 initial_fen=fen,
                 moves=[rec],
@@ -536,7 +536,7 @@ def _tree_repertoire(rep_id: str, name: str, ucs: list, tag: str, owner: str) ->
     """A root plus a prepared mainline chain (``ucs``) with an eval on the leaf."""
     core = ChessCore()
     root = OpeningNode(
-        id=f"{rep_id}-root",
+        id=tid(f"{rep_id}-root"),
         repertoire_id=rep_id,
         fen=STARTING_FEN,
         side_to_move=Color.WHITE,
@@ -547,7 +547,7 @@ def _tree_repertoire(rep_id: str, name: str, ucs: list, tag: str, owner: str) ->
     for index, uci in enumerate(ucs):
         record = core.apply_uci(fen, uci, source=MoveSource.MANUAL)
         child = OpeningNode(
-            id=f"{rep_id}-n{index}",
+            id=tid(f"{rep_id}-n{index}"),
             repertoire_id=rep_id,
             parent_id=parent.id,
             move=record,
@@ -622,17 +622,20 @@ def _exercise_list_repertoires(repo, owner: str) -> None:
     Every assertion is owner-scoped so the exercise stays hermetic when it runs
     on a shared PostgreSQL database (TEST_POSTGRES_URL CI job).
     """
+    def rid(name: str) -> str:  # owner-scoped ids: the PG test DB is shared
+        return tid(f"{owner}/{name}")
+
     # Empty: no repertoires for this owner.
     assert repo.list_repertoires(owner_user_id=owner) == []
 
     # Single: a small tree round-trips exactly like load_repertoire.
     repo.save_repertoire(
-        _tree_repertoire("rep-a", "Alpha", ["e2e4"], "kp", owner),
+        _tree_repertoire(rid("rep-a"), "Alpha", ["e2e4"], "kp", owner),
         owner_user_id=owner,
     )
     listed = repo.list_repertoires(owner_user_id=owner)
-    assert [rep.id for rep in listed] == ["rep-a"]
-    assert _same_repertoire(listed[0], repo.load_repertoire("rep-a"))
+    assert [rep.id for rep in listed] == [rid("rep-a")]
+    assert _same_repertoire(listed[0], repo.load_repertoire(rid("rep-a")))
     leaf = listed[0].root_node.children[0]
     assert leaf.move.uci == "e2e4"
     assert leaf.tags == ["kp"]
@@ -641,21 +644,21 @@ def _exercise_list_repertoires(repo, owner: str) -> None:
 
     # Multi: several repertoires, several nodes each; owner-scoped listing.
     repo.save_repertoire(
-        _tree_repertoire("rep-b", "Beta", ["d2d4", "d7d5"], "qg", owner),
+        _tree_repertoire(rid("rep-b"), "Beta", ["d2d4", "d7d5"], "qg", owner),
         owner_user_id=owner,
     )
     repo.save_repertoire(
-        _tree_repertoire("rep-c", "Gamma", ["c2c4", "c7c5", "b1c3"], "eng", owner),
+        _tree_repertoire(rid("rep-c"), "Gamma", ["c2c4", "c7c5", "b1c3"], "eng", owner),
         owner_user_id=owner,
     )
     repo.save_repertoire(
-        _tree_repertoire("rep-foreign", "Foreign", ["g1f3"], "other", "someone-else"),
-        owner_user_id="someone-else",
+        _tree_repertoire(rid("rep-foreign"), "Foreign", ["g1f3"], tid("other"), tid("someone-else")),
+        owner_user_id=tid("someone-else"),
     )
     scoped = repo.list_repertoires(owner_user_id=owner)
-    assert sorted(rep.id for rep in scoped) == ["rep-a", "rep-b", "rep-c"]
+    assert sorted(rep.id for rep in scoped) == sorted([rid("rep-a"), rid("rep-b"), rid("rep-c")])
     assert [len(rep.root_node.children) for rep in scoped] == [1, 1, 1]
-    deep = next(rep for rep in scoped if rep.id == "rep-c")
+    deep = next(rep for rep in scoped if rep.id == rid("rep-c"))
     chain = [deep.root_node]
     while chain[-1].children:
         chain.append(chain[-1].children[0])
@@ -666,9 +669,9 @@ def _exercise_list_repertoires(repo, owner: str) -> None:
 
     # Ordering: newest first, pinned timestamps so the assertion is deterministic.
     stamps = {
-        "rep-a": "2026-01-01T00:00:00+00:00",
-        "rep-b": "2026-02-01T00:00:00+00:00",
-        "rep-c": "2026-03-01T00:00:00+00:00",
+        rid("rep-a"): "2026-01-01T00:00:00+00:00",
+        rid("rep-b"): "2026-02-01T00:00:00+00:00",
+        rid("rep-c"): "2026-03-01T00:00:00+00:00",
     }
     with repo.engine.begin() as conn:
         for rep_id, iso in stamps.items():
@@ -678,13 +681,13 @@ def _exercise_list_repertoires(repo, owner: str) -> None:
                 .values(updated_at=datetime.fromisoformat(iso))
             )
     ordered = repo.list_repertoires(owner_user_id=owner)
-    assert [rep.id for rep in ordered] == ["rep-c", "rep-b", "rep-a"]
+    assert [rep.id for rep in ordered] == [rid("rep-c"), rid("rep-b"), rid("rep-a")]
     # …and the documented invariant holds: same set and order as
     # list_repertoire_metas.
     assert [row["id"] for row in repo.list_repertoire_metas(owner_user_id=owner)] == [
-        "rep-c",
-        "rep-b",
-        "rep-a",
+        rid("rep-c"),
+        rid("rep-b"),
+        rid("rep-a"),
     ]
 
 
@@ -692,7 +695,7 @@ def test_list_repertoires_sqlite():
     """SQLite twin of the postgres variant below — same behavioural exercise,
     same assertions, against the in-memory backend."""
     repo = _repository()
-    _exercise_list_repertoires(repo, owner="u-list-" + uuid.uuid4().hex[:8])
+    _exercise_list_repertoires(repo, owner=str(uuid.uuid4()))
 
 
 def _psycopg3_url(raw: str) -> str:
@@ -715,8 +718,8 @@ def test_list_repertoires_postgres(monkeypatch):
         pytest.skip("TEST_POSTGRES_URL is not configured")
     engine = create_engine(_psycopg3_url(url), future=True)
     sa_tables.metadata.create_all(engine)
-    owner = "u-list-" + uuid.uuid4().hex[:8]
-    insert_users(engine, owner, "someone-else")
+    owner = str(uuid.uuid4())
+    insert_users(engine, owner, tid("someone-else"))
     _exercise_list_repertoires(WorkspaceRepository(engine), owner=owner)
 
 def test_load_game_renders_pgn_only_when_requested(monkeypatch):
@@ -741,7 +744,7 @@ def test_build_receipt_pruning_and_export_exclusion():
     from prepforge_chess.storage.repositories.settings import BUILD_RECEIPTS_KEPT
 
     repo = _repository()
-    uid = "u-receipt-" + uuid.uuid4().hex[:8]
+    uid = str(uuid.uuid4())
     insert_users(repo.engine, uid)
     repo.set_user_setting(uid, "ui.theme", "dark")
     for i in range(BUILD_RECEIPTS_KEPT + 10):

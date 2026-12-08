@@ -37,7 +37,7 @@ def _seed_repertoire(owner_user_id: str, name: str) -> str:
     from prepforge_chess.core.models import Color, OpeningNode, Repertoire
     from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 
-    rep_id = uuid.uuid4().hex
+    rep_id = str(uuid.uuid4())
     start_fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
     rep = Repertoire(
         id=rep_id,
@@ -45,7 +45,7 @@ def _seed_repertoire(owner_user_id: str, name: str) -> str:
         color=Color.WHITE,
         root_fen=start_fen,
         root_node=OpeningNode(
-            id=uuid.uuid4().hex,
+            id=str(uuid.uuid4()),
             repertoire_id=rep_id,
             fen=start_fen,
             side_to_move=Color.WHITE,

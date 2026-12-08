@@ -7,12 +7,10 @@ the workspace tests: FastAPI user -> ``current_owner`` bridge -> SQLAlchemy repo
 """
 from __future__ import annotations
 
-import io
-
-import chess.pgn
 from fastapi.testclient import TestClient
 
 from api_helpers import csrf_headers
+from prepforge_chess.core import pgn as pgn_format
 
 
 def test_analyze_prepare_rejects_oversized_pgn(client):
@@ -186,16 +184,16 @@ def test_account_export_keeps_saved_analysis_continuations_and_variations(client
     exported = client.get("/api/account/export")
     assert exported.status_code == 200, exported.text
     saved = next(game for game in exported.json()["games"] if game["id"] == prepared["game_id"])
-    tree = chess.pgn.read_game(io.StringIO(saved["pgn"]))
-    assert [move.uci() for move in tree.mainline_moves()] == [
+    tree = pgn_format.read_game(saved["pgn"])
+    assert tree.mainline_moves() == [
         "e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6",
     ]
     assert tree.variations[0].variations[1].comment == "Sicilian"
     nodes = list(tree.mainline())
-    assert nodes[2].variations[1].san() == "d6"
-    assert nodes[3].variations[1].san() == "Bc4"
+    assert nodes[2].board().san(nodes[2].variations[1].move) == "d6"
+    assert nodes[3].board().san(nodes[3].variations[1].move) == "Bc4"
     assert nodes[4].comment == "Continuation"
-    assert nodes[4].nags == {1}
+    assert nodes[4].nags == [1]
     assert len(client.get(url).json()["moves"]) == 4
 
 

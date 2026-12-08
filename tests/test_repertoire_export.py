@@ -1,8 +1,6 @@
-import io
-
-import chess.pgn
 import pytest
 
+from prepforge_chess.core import pgn as pgn_format
 from prepforge_chess.core.models import Color, MoveSource
 from prepforge_chess.services.opening_builder import CreateRepertoireRequest, OpeningBuilderService
 from prepforge_chess.services.repertoire_export import (
@@ -130,9 +128,7 @@ def test_export_tree_writes_root_annotations_before_moves():
     root.arrows = ["Gc1f4", "Rd8d4"]
     root.circles = ["Yd4", "Be5"]
 
-    parsed = chess.pgn.read_game(io.StringIO(
-        RepertoireExportService().export_tree_pgn(repertoire)
-    ))
+    parsed = pgn_format.read_game(RepertoireExportService().export_tree_pgn(repertoire))
 
     assert parsed is not None
     assert not parsed.errors

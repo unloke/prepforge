@@ -9,6 +9,7 @@ from prepforge_chess.core.models import Color, TrainingProgress
 from prepforge_chess.storage.database import initialize_database, connect_database
 from prepforge_chess.storage.datetime_type import UTCDateTime
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
+from ids import tid
 
 
 def test_training_progress_round_trips_aware_datetimes():
@@ -33,12 +34,12 @@ def test_training_progress_round_trips_aware_datetimes():
         ),
     )
     rep.root_node.repertoire_id = rep.id
-    builder_repo.save_repertoire(rep, owner_user_id="user-dt")
+    builder_repo.save_repertoire(rep, owner_user_id=tid("user-dt"))
 
     reviewed = datetime(2026, 6, 11, 9, 30, 0, tzinfo=timezone.utc)
     due = reviewed + timedelta(days=3)
     progress = TrainingProgress(
-        node_id="node-dt",
+        node_id=tid("node-dt"),
         attempts=2,
         correct_attempts=2,
         last_reviewed_at=reviewed,
@@ -47,10 +48,10 @@ def test_training_progress_round_trips_aware_datetimes():
         difficulty=5.0,
         due_at=due,
     )
-    repo.save_training_progress(rep.id, progress, owner_user_id="user-dt")
+    repo.save_training_progress(rep.id, progress, owner_user_id=tid("user-dt"))
 
     loaded = repo.load_training_progress(
-        rep.id, "node-dt", owner_user_id="user-dt"
+        rep.id, tid("node-dt"), owner_user_id=tid("user-dt")
     )
     assert loaded is not None
     assert loaded.last_reviewed_at == reviewed
@@ -88,15 +89,4 @@ def test_type_rejects_non_aware_inputs(value):
     table.metadata.create_all(engine)
     with engine.begin() as conn, pytest.raises(StatementError):
         conn.execute(table.insert().values(instant=value))
-    engine.dispose()
-
-
-def test_due_range_uses_due_index():
-    from prepforge_chess.storage import sa_tables as t
-    engine = initialize_database(":memory:")
-    query = select(t.training_progress.c.node_id).where(t.training_progress.c.due_at <= datetime.now(timezone.utc))
-    sql = str(query.compile(engine, compile_kwargs={"literal_binds": True}))
-    with engine.connect() as conn:
-        plan = " ".join(str(row) for row in conn.exec_driver_sql("EXPLAIN QUERY PLAN " + sql))
-    assert "SEARCH training_progress USING INDEX idx_training_progress_due (due_at<?)" in plan
     engine.dispose()

@@ -19,6 +19,7 @@ from prepforge_chess.services.workflows import delete_repertoire_subtree_and_arc
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 from api_helpers import insert_users
+from ids import tid
 
 
 # start_or_resume schedules against the real clock, so due/mastered fixtures
@@ -80,7 +81,7 @@ def _mastered(node_id):
     )
 
 
-def _seed_progress(repository, repertoire_id, rows, owner="t-owner"):
+def _seed_progress(repository, repertoire_id, rows, owner=tid("t-owner")):
     for row in rows:
         repository.save_training_progress(repertoire_id, row, owner_user_id=owner)
 
@@ -91,7 +92,7 @@ def _seed_progress(repository, repertoire_id, rows, owner="t-owner"):
 def test_start_builds_card_session():
     repository = _repository()
     repertoire, _ = _build(repository)
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     session = service.start_or_resume(repertoire.id, seed=5)
     assert session.mode is TrainingMode.SMART
     assert session.line_order
@@ -103,7 +104,7 @@ def test_start_builds_card_session():
 def test_start_resumes_unfinished_session():
     repository = _repository()
     repertoire, _ = _build(repository)
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     first = service.start_or_resume(repertoire.id, seed=5)
     again = service.start_or_resume(repertoire.id, seed=99)
     assert again.id == first.id
@@ -113,7 +114,7 @@ def test_start_resumes_unfinished_session():
 def test_fresh_rebuilds_queue():
     repository = _repository()
     repertoire, _ = _build(repository)
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     first = service.start_or_resume(repertoire.id, seed=5)
     prompt = service.current_prompt(first.id)
     service.submit_move(first.id, prompt.expected_move_uci)  # make some progress
@@ -128,20 +129,20 @@ def test_restart_counts_a_partially_played_first_card():
     repertoire, ids = _build(repository)
     _seed_progress(repository, repertoire.id, [_due(ids["e4"]), _due(ids["nf3"])]
                    + [_mastered(ids[k]) for k in ("bb5", "d4", "c4")])
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     first = service.start_or_resume(repertoire.id, seed=5, session_size=2)
     prompt = service.current_prompt(first.id)
     service.submit_move(first.id, prompt.expected_move_uci)
     played = repository.load_training_session(first.id)
     assert played.current_index == 0 and played.current_node_id
     service.start_or_resume(repertoire.id, fresh=True, seed=6)
-    assert repository.get_user_setting("t-owner", "recap.replaced_sessions") == 1
+    assert repository.get_user_setting(tid("t-owner"), "recap.replaced_sessions") == 1
 
 
 def test_restart_count_rolls_back_when_session_write_fails(monkeypatch):
     repository = _repository()
     repertoire, _ = _build(repository)
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     first = service.start_or_resume(repertoire.id, seed=5)
     service.submit_move(first.id, "a2a3")
     def fail(*args, **kwargs):
@@ -149,7 +150,7 @@ def test_restart_count_rolls_back_when_session_write_fails(monkeypatch):
     monkeypatch.setattr(repository, "write_training_session", fail)
     with pytest.raises(RuntimeError, match="session write failed"):
         service.start_or_resume(repertoire.id, fresh=True)
-    assert repository.get_user_setting("t-owner", "recap.replaced_sessions", 0) == 0
+    assert repository.get_user_setting(tid("t-owner"), "recap.replaced_sessions", 0) == 0
 
 
 def test_deleted_review_archive_and_nodes_commit_together(monkeypatch):
@@ -165,26 +166,28 @@ def test_deleted_review_archive_and_nodes_commit_together(monkeypatch):
     assert ids["bb5"] in {n.id for n in repository.load_repertoire(repertoire.id).root_node.walk()}
 
 
-@pytest.mark.parametrize("excluded", ["disabled", "weak", "other-owner", "inactive"])
+@pytest.mark.parametrize("excluded", ["disabled", "disabled-ancestor", "weak", "other-owner", "inactive"])
 def test_dashboard_due_matches_trainable_personal_reviews(excluded):
     from prepforge_chess.api.routers.workspace import dashboard
 
     repository = _repository()
     repertoire, ids = _build(repository)
-    repository.save_repertoire(repertoire, owner_user_id="t-owner")
+    repository.save_repertoire(repertoire, owner_user_id=tid("t-owner"))
     progress = _due(ids["bb5"])
     if excluded == "weak":
         progress.correct_attempts = 0
         progress.stability = 0.5
     _seed_progress(repository, repertoire.id, [progress],
-                   owner="other" if excluded == "other-owner" else "t-owner")
+                   owner=tid("other") if excluded == "other-owner" else tid("t-owner"))
     if excluded == "disabled":
         repository.update_opening_nodes(repertoire.id, [{"id": ids["bb5"], "is_enabled": False}])
+    if excluded == "disabled-ancestor":
+        repository.update_opening_nodes(repertoire.id, [{"id": ids["nf3"], "is_enabled": False}])
     if excluded == "inactive":
         repository.set_repertoire_active(repertoire.id, False)
     else:
-        assert repository.due_counts_by_repertoire("t-owner").get(repertoire.id, 0) == 0
-    assert dashboard(owner="t-owner", repo=repository)["due_reviews"] == 0
+        assert repository.due_counts_by_repertoire(tid("t-owner")).get(repertoire.id, 0) == 0
+    assert dashboard(owner=tid("t-owner"), repo=repository)["due_reviews"] == 0
 
 
 def test_dashboard_due_and_soon_partition_valid_review_times():
@@ -192,14 +195,14 @@ def test_dashboard_due_and_soon_partition_valid_review_times():
 
     repository = _repository()
     repertoire, ids = _build(repository)
-    repository.save_repertoire(repertoire, owner_user_id="t-owner")
+    repository.save_repertoire(repertoire, owner_user_id=tid("t-owner"))
     now = _due(ids["e4"])
     soon = _due(ids["nf3"])
     later = _due(ids["bb5"])
     soon.due_at = datetime.now(timezone.utc) + timedelta(hours=12)
     later.due_at = datetime.now(timezone.utc) + timedelta(days=2)
     _seed_progress(repository, repertoire.id, [now, soon, later])
-    data = dashboard(owner="t-owner", repo=repository)
+    data = dashboard(owner=tid("t-owner"), repo=repository)
     assert data["due_reviews"] == 1
     assert data["due_soon"] == 1
 
@@ -210,7 +213,7 @@ def test_start_raises_when_nothing_trainable():
     repertoire = builder.create_repertoire(
         CreateRepertoireRequest(name="Empty", color=Color.WHITE)
     )
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     try:
         service.start_or_resume(repertoire.id, seed=1)
         assert False, "expected ValueError"
@@ -233,7 +236,7 @@ def test_deep_card_prompt_carries_run_in_context():
         [_due(ids["bb5"])]
         + [_mastered(ids[k]) for k in ("e4", "nf3", "d4", "c4")],
     )
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     # session_size=1 keeps polish fill out so the queue is exactly the due card.
     session = service.start_or_resume(repertoire.id, seed=5, session_size=1)
     assert len(session.line_order) == 1
@@ -262,7 +265,7 @@ def test_prompt_flags_author_annotation():
 
     _mark(repertoire.root_node)
     repository.save_repertoire(repertoire)
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     session = service.start_or_resume(repertoire.id, seed=5, session_size=1)
     prompt = service.current_prompt(session.id)
     assert prompt.expected_move_uci == "e2e4"
@@ -278,7 +281,7 @@ def test_first_move_card_has_no_run_in():
         repertoire.id,
         [_due(ids["e4"])] + [_mastered(ids[k]) for k in ("nf3", "bb5", "d4", "c4")],
     )
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     session = service.start_or_resume(repertoire.id, seed=5)
     prompt = service.current_prompt(session.id)
     assert prompt.expected_move_uci == "e2e4"
@@ -292,7 +295,7 @@ def test_first_move_card_has_no_run_in():
 def test_correct_first_attempt_writes_progress_and_advances():
     repository = _repository()
     repertoire, _ = _build(repository)
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     session = service.start_or_resume(repertoire.id, seed=5, session_size=1)
     prompt = service.current_prompt(session.id)
     result = service.submit_move(session.id, prompt.expected_move_uci, attempt=1)
@@ -310,7 +313,7 @@ def test_correct_first_attempt_writes_progress_and_advances():
 def test_wrong_first_attempt_records_mistake_and_stays():
     repository = _repository()
     repertoire, _ = _build(repository)
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     session = service.start_or_resume(repertoire.id, seed=5)
     prompt = service.current_prompt(session.id)
     wrong = "a2a3" if prompt.expected_move_uci != "a2a3" else "h2h3"
@@ -327,7 +330,7 @@ def test_wrong_first_attempt_records_mistake_and_stays():
 def test_second_wrong_attempt_requeues_without_grading():
     repository = _repository()
     repertoire, _ = _build(repository)
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     session = service.start_or_resume(repertoire.id, seed=5)
     before = len(session.line_order)
     prompt = service.current_prompt(session.id)
@@ -349,7 +352,7 @@ def test_second_wrong_attempt_requeues_without_grading():
 def test_play_after_reveal_advances_without_sr_write():
     repository = _repository()
     repertoire, _ = _build(repository)
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     session = service.start_or_resume(repertoire.id, seed=5, session_size=1)
     prompt = service.current_prompt(session.id)
     wrong = "a2a3" if prompt.expected_move_uci != "a2a3" else "h2h3"
@@ -361,7 +364,7 @@ def test_play_after_reveal_advances_without_sr_write():
     assert result.progress is None
     assert result.session.current_index == session.current_index + 1
     # Only the graded first attempt reached the progress table.
-    stored = repository.load_training_progress(repertoire.id, prompt.expected_node_id, owner_user_id="t-owner")
+    stored = repository.load_training_progress(repertoire.id, prompt.expected_node_id, owner_user_id=tid("t-owner"))
     assert stored.attempts == 1
     assert stored.correct_attempts == 0
 
@@ -378,7 +381,7 @@ def test_merged_card_walks_both_targets():
         [_due(ids["e4"]), _due(ids["nf3"])]
         + [_mastered(ids[k]) for k in ("bb5", "d4", "c4")],
     )
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     # session_size=2 selects exactly the two due targets (no polish fill); they
     # are consecutive own moves on one path, so they merge into one card.
     session = service.start_or_resume(repertoire.id, seed=5, session_size=2)
@@ -408,7 +411,7 @@ def test_stale_card_is_skipped():
         [_due(ids["bb5"]), _due(ids["c4"])]
         + [_mastered(ids[k]) for k in ("e4", "nf3", "d4")],
     )
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     # session_size=2 -> exactly the two due targets, one card each (they sit
     # on different paths, so no merge and no polish fill).
     session = service.start_or_resume(repertoire.id, seed=5, session_size=2)
@@ -420,7 +423,7 @@ def test_stale_card_is_skipped():
     # production, each with its own service (a service caches the repertoire tree
     # for one request's lifetime). A fresh service reads the post-edit tree and
     # skips the now-missing card.
-    prompt = SmartTrainingService(repository, "t-owner").current_prompt(session.id)
+    prompt = SmartTrainingService(repository, tid("t-owner")).current_prompt(session.id)
     second_card = decode_card(session.line_order[1])
     assert prompt is not None
     assert prompt.expected_node_id == second_card.last_target_id
@@ -434,7 +437,7 @@ def test_session_completes_after_last_card():
         repertoire.id,
         [_due(ids["e4"])] + [_mastered(ids[k]) for k in ("nf3", "bb5", "d4", "c4")],
     )
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     session = service.start_or_resume(repertoire.id, seed=5, session_size=1)
     assert len(session.line_order) == 1
     result = service.submit_move(session.id, "e2e4", attempt=1)
@@ -470,7 +473,7 @@ def test_mixed_session_keeps_each_repertoire_together():
     repository = _repository()
     white, _ = _build(repository)
     black = _build_black(repository)
-    owner = "owner-1"
+    owner = tid("owner-1")
     _claim(repository, owner, white, black)
     service = SmartTrainingService(repository, owner)
     session = service.start_or_resume_mixed(owner, seed=5)
@@ -491,7 +494,7 @@ def test_mixed_session_new_cap_counts_moves_not_cards():
     # let three repertoires introduce six moves under a cap of four.
     repository = _repository()
     reps = [_build_black(repository) for _ in range(3)]
-    owner = "owner-cap"
+    owner = tid("owner-cap")
     _claim(repository, owner, *reps)
     session = SmartTrainingService(repository, owner).start_or_resume_mixed(owner, seed=5, new_cap=4)
     cards = [decode_card(raw) for raw in session.line_order]
@@ -504,7 +507,7 @@ def test_all_repertoires_never_resumes_a_one_repertoire_session():
     repository = _repository()
     white, _ = _build(repository)
     black = _build_black(repository)
-    owner = "owner-scope"
+    owner = tid("owner-scope")
     _claim(repository, owner, white, black)
     anchor = min((white, black), key=lambda rep: rep.id)
     service = SmartTrainingService(repository, owner)
@@ -522,7 +525,7 @@ def test_all_repertoires_never_resumes_a_one_repertoire_session():
 def test_picked_targets_never_take_over_the_repertoire_session():
     repository = _repository()
     repertoire, ids = _build(repository)
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     plain = service.start_or_resume(repertoire.id, seed=5)
     picked = service.start_or_resume(repertoire.id, target_node_ids=[ids["c4"]])
     assert picked.scope == "targets" and picked.id != plain.id
@@ -534,7 +537,7 @@ def test_mixed_bundle_names_each_repertoire():
     repository = _repository()
     white, _ = _build(repository)
     black = _build_black(repository)
-    owner = "owner-2"
+    owner = tid("owner-2")
     _claim(repository, owner, white, black)
     service = SmartTrainingService(repository, owner)
     session = service.start_or_resume_mixed(owner, seed=5)
@@ -552,7 +555,7 @@ def test_mixed_bundle_names_each_repertoire():
 def test_mixed_with_one_active_repertoire_is_still_an_all_scope():
     repository = _repository()
     white, _ = _build(repository)
-    owner = "owner-3"
+    owner = tid("owner-3")
     _claim(repository, owner, white)
     service = SmartTrainingService(repository, owner)
     session = service.start_or_resume_mixed(owner, seed=5)
@@ -565,7 +568,7 @@ def test_preview_counts_match_the_queue_start_serves_per_scope():
     repository = _repository()
     white, _ = _build(repository)
     black = _build_black(repository)
-    owner = "owner-preview"
+    owner = tid("owner-preview")
     _claim(repository, owner, white, black)
     service = SmartTrainingService(repository, owner)
     preview = service.preview(owner)
@@ -592,7 +595,7 @@ def test_bundle_targets_carry_the_numbered_line_to_their_position():
         repertoire.id,
         [_due(ids["bb5"])] + [_mastered(ids[k]) for k in ("e4", "nf3", "d4", "c4")],
     )
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     session = service.start_or_resume(repertoire.id, seed=5, session_size=1)
     [card] = service.session_card_bundle(session, repertoire)
     assert card["targets"][0]["line"] == "1.e4 e5 2.Nf3 Nc6"
@@ -602,7 +605,7 @@ def test_mixed_sync_routes_progress_to_each_repertoire():
     repository = _repository()
     white, _ = _build(repository)
     black = _build_black(repository)
-    owner = "owner-4"
+    owner = tid("owner-4")
     _claim(repository, owner, white, black)
     service = SmartTrainingService(repository, owner)
     session = service.start_or_resume_mixed(owner, seed=5)
@@ -642,7 +645,7 @@ def test_mixed_sync_routes_progress_to_each_repertoire():
 def test_mixed_sync_rejects_uuid_collision():
     repository = _repository()
     white, _ = _build(repository)
-    owner = "owner-4b"
+    owner = tid("owner-4b")
     _claim(repository, owner, white)
     service = SmartTrainingService(repository, owner)
     session = service.start_or_resume(white.id, seed=5)
@@ -670,7 +673,7 @@ def test_sync_requires_uuid():
 
     repository = _repository()
     white, _ = _build(repository)
-    owner = "owner-4c"
+    owner = tid("owner-4c")
     _claim(repository, owner, white)
     service = SmartTrainingService(repository, owner)
     session = service.start_or_resume(white.id, seed=5)
@@ -689,10 +692,10 @@ def test_mixed_ignores_foreign_repertoire_cards():
     repository = _repository()
     white, _ = _build(repository)
     black = _build_black(repository)
-    _claim(repository, "owner-5", white)
-    _claim(repository, "owner-6", black)  # belongs to someone else
-    service = SmartTrainingService(repository, "owner-5")
-    session = service.start_or_resume_mixed("owner-5", seed=5)
+    _claim(repository, tid("owner-5"), white)
+    _claim(repository, tid("owner-6"), black)  # belongs to someone else
+    service = SmartTrainingService(repository, tid("owner-5"))
+    session = service.start_or_resume_mixed(tid("owner-5"), seed=5)
     # Tamper: splice a card pointing into the other owner's repertoire.
     foreign_node = black.root_node.children[0].children[0]  # ...e5 (own move)
     from dataclasses import replace as dc_replace
@@ -710,11 +713,11 @@ def test_mixed_ignores_foreign_repertoire_cards():
     written = service.sync_progress(
         session.id,
         [{"node_id": foreign_node.id, "correct": True, "attempt_uuid": "foreign-1"}],
-        owner_user_id="owner-5",
+        owner_user_id=tid("owner-5"),
     )
     assert written == 0
     assert (
-        repository.load_training_progress(black.id, foreign_node.id, owner_user_id="owner-6")
+        repository.load_training_progress(black.id, foreign_node.id, owner_user_id=tid("owner-6"))
         is None
     )
 
@@ -746,7 +749,7 @@ def test_postgres_concurrent_attempt_receipt():
         sa_tables.metadata.create_all(engine)
         repo = WorkspaceRepository(engine)
         repertoire, node_ids = _build(repo)
-        owner = "postgres-concurrent-owner"
+        owner = tid("postgres-concurrent-owner")
         insert_users(engine, owner)
         _claim(repo, owner, repertoire)
         service = SmartTrainingService(repo, owner)
@@ -795,7 +798,7 @@ def test_sync_read_modify_write_happens_inside_the_transaction(monkeypatch):
     test pins the transactional read-modify-write shape deterministically."""
     repository = _repository()
     white, _ = _build(repository)
-    owner = "owner-lost-update"
+    owner = tid("owner-lost-update")
     _claim(repository, owner, white)
     service = SmartTrainingService(repository, owner)
     session = service.start_or_resume(white.id, seed=5)
@@ -865,7 +868,7 @@ def test_postgres_interleaved_attempts_never_lose_an_update():
         sa_tables.metadata.create_all(engine)
         repo = WorkspaceRepository(engine)
         repertoire, node_ids = _build(repo)
-        owner = "postgres-interleave-owner"
+        owner = tid("postgres-interleave-owner")
         insert_users(engine, owner)
         _claim(repo, owner, repertoire)
         service = SmartTrainingService(repo, owner)
@@ -962,7 +965,7 @@ def test_postgres_concurrent_sync_different_uuids_do_not_lose_updates():
         sa_tables.metadata.create_all(engine)
         repo = WorkspaceRepository(engine)
         repertoire, node_ids = _build(repo)
-        owner = "postgres-lost-update-owner"
+        owner = tid("postgres-lost-update-owner")
         insert_users(engine, owner)
         _claim(repo, owner, repertoire)
         service = SmartTrainingService(repo, owner)
@@ -1016,7 +1019,7 @@ def test_sync_persists_the_session_without_a_blind_row_save(monkeypatch):
     shape deterministically on SQLite."""
     repository = _repository()
     white, ids = _build(repository)
-    owner = "owner-session-clobber"
+    owner = tid("owner-session-clobber")
     _claim(repository, owner, white)
     service = SmartTrainingService(repository, owner)
     session = service.start_or_resume(white.id, seed=5)
@@ -1083,7 +1086,7 @@ def test_postgres_interleaved_session_updates_never_lose_one():
         sa_tables.metadata.create_all(engine)
         repo = WorkspaceRepository(engine)
         repertoire, node_ids = _build(repo)
-        owner = "postgres-session-ileave-owner"
+        owner = tid("postgres-session-ileave-owner")
         insert_users(engine, owner)
         _claim(repo, owner, repertoire)
         service = SmartTrainingService(repo, owner)
@@ -1177,7 +1180,7 @@ def test_postgres_concurrent_sync_session_state_keeps_every_update():
         sa_tables.metadata.create_all(engine)
         repo = WorkspaceRepository(engine)
         repertoire, node_ids = _build(repo)
-        owner = "postgres-session-race-owner"
+        owner = tid("postgres-session-race-owner")
         insert_users(engine, owner)
         _claim(repo, owner, repertoire)
         service = SmartTrainingService(repo, owner)
@@ -1219,15 +1222,15 @@ def test_postgres_concurrent_sync_session_state_keeps_every_update():
 def test_sync_batch_rolls_back_on_later_uuid_collision():
     repo = _repository()
     rep, ids = _build(repo)
-    service = SmartTrainingService(repo, "t-owner")
+    service = SmartTrainingService(repo, tid("t-owner"))
     session = service.start_or_resume(rep.id)
-    service.sync_progress(session.id, [{"node_id": ids["e4"], "correct": True, "attempt_uuid": "taken"}], owner_user_id="t-owner")
+    service.sync_progress(session.id, [{"node_id": ids["e4"], "correct": True, "attempt_uuid": "taken"}], owner_user_id=tid("t-owner"))
     before = repo.load_training_session(session.id)
     with pytest.raises(ValueError, match="different payload"):
         service.sync_progress(session.id, [
             {"node_id": ids["d4"], "correct": False, "attempt_uuid": "new"},
             {"node_id": ids["e4"], "correct": False, "attempt_uuid": "taken"},
-        ], owner_user_id="t-owner")
+        ], owner_user_id=tid("t-owner"))
     assert repo.get_attempt_receipt(session.id, "new") is None
     assert repo.load_training_session(session.id) == before
 
@@ -1235,13 +1238,13 @@ def test_sync_batch_rolls_back_on_later_uuid_collision():
 def test_sync_old_generation_cannot_mutate_rebuilt_session():
     repo = _repository()
     rep, ids = _build(repo)
-    service = SmartTrainingService(repo, "t-owner")
+    service = SmartTrainingService(repo, tid("t-owner"))
     old = service.start_or_resume(rep.id)
     rebuilt = service.start_or_resume(rep.id, fresh=True)
     assert old.id == rebuilt.id
     with pytest.raises(ValueError, match="generation"):
         service.sync_progress(old.id, [{"node_id": ids["e4"], "correct": False, "attempt_uuid": "late"}],
-            card_index=999, queue=[], session_generation=old.created_at.isoformat(), owner_user_id="t-owner")
+            card_index=999, queue=[], session_generation=old.created_at.isoformat(), owner_user_id=tid("t-owner"))
     assert repo.get_attempt_receipt(old.id, "late") is None
     assert repo.load_training_session(old.id) == rebuilt
 
@@ -1249,7 +1252,7 @@ def test_due_windows_equal_two_mastery_queries_in_one_statement():
     from sqlalchemy import event
     repository = _repository()
     repertoire, ids = _build(repository)
-    repository.save_repertoire(repertoire, owner_user_id="t-owner")
+    repository.save_repertoire(repertoire, owner_user_id=tid("t-owner"))
     rows = [_due(ids[key]) for key in ["e4", "nf3", "bb5", "d4", "c4"]]
     rows[1].due_at = NOW + timedelta(hours=12)
     rows[2].due_at = NOW + timedelta(hours=30)
@@ -1257,16 +1260,16 @@ def test_due_windows_equal_two_mastery_queries_in_one_statement():
     rows[3].stability = 0.5
     _seed_progress(repository, repertoire.id, rows)
     repository.update_opening_nodes(repertoire.id, [{"id": ids["d5"], "is_enabled": False}])
-    expected_now = repository.due_counts_by_repertoire("t-owner", now=NOW)
+    expected_now = repository.due_counts_by_repertoire(tid("t-owner"), now=NOW)
     until = NOW + timedelta(hours=24)
-    expected_until = repository.due_counts_by_repertoire("t-owner", now=until)
+    expected_until = repository.due_counts_by_repertoire(tid("t-owner"), now=until)
     statements = []
     def collect(_conn, _cursor, statement, _parameters, _context, _executemany):
         statements.append(statement)
     event.listen(repository.engine, "before_cursor_execute", collect)
     try:
         actual = repository.due_windows_by_repertoire(
-            "t-owner", repertoire_ids={repertoire.id}, now=NOW, until=until,
+            tid("t-owner"), repertoire_ids={repertoire.id}, now=NOW, until=until,
         )
     finally:
         event.remove(repository.engine, "before_cursor_execute", collect)
@@ -1287,7 +1290,7 @@ def test_line_card_autoplays_known_moves_and_grades_only_its_targets():
         repertoire.id,
         [_due(ids["e4"]), _due(ids["bb5"])] + [_mastered(ids[k]) for k in ("nf3", "d4", "c4")],
     )
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     session = service.start_or_resume(repertoire.id, seed=5, session_size=2)
     [card] = service.session_card_bundle(session, repertoire)
     first, second = card["targets"]
@@ -1302,7 +1305,7 @@ def test_line_card_autoplays_known_moves_and_grades_only_its_targets():
     service.submit_move(session.id, "f1b5")
     graded = {ids[k] for k in ("e4", "nf3", "bb5")}
     attempts = {
-        node_id: repository.load_training_progress(repertoire.id, node_id, owner_user_id="t-owner").attempts
+        node_id: repository.load_training_progress(repertoire.id, node_id, owner_user_id=tid("t-owner")).attempts
         for node_id in graded
     }
     assert attempts == {ids["e4"]: 4, ids["nf3"]: 5, ids["bb5"]: 4}
@@ -1314,7 +1317,7 @@ def test_another_repertoire_move_is_not_a_miss_and_bundle_lists_it():
     local session answers the same way."""
     repository = _repository()
     repertoire, ids = _build(repository)
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     session = service.start_or_resume(repertoire.id, seed=5)
     prompt = service.current_prompt(session.id)
     first = {ids["e4"]: "d2d4", ids["d4"]: "e2e4"}
@@ -1368,7 +1371,7 @@ def test_smart_queue_hydrates_only_the_paths_it_serves(monkeypatch):
         return real_replay(*args, **kwargs)
 
     monkeypatch.setattr(codec, "_replay_on_board", counting_replay)
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     session = service.start_or_resume(repertoire.id, seed=5, session_size=4, new_cap=1)
     assert service.current_prompt(session.id) is not None
     assert service.session_card_bundle(session, service.repertoire(repertoire.id))
@@ -1381,19 +1384,19 @@ def test_smart_queue_hydrates_only_the_paths_it_serves(monkeypatch):
 def test_a_synced_retry_card_stays_an_ungraded_retry_after_resume():
     repository = _repository()
     repertoire, ids = _build(repository)
-    service = SmartTrainingService(repository, "t-owner")
+    service = SmartTrainingService(repository, tid("t-owner"))
     session = service.start_or_resume(repertoire.id, seed=5)
     retry = f"due:{repertoire.id}:{ids['e4']}:retry"
     service.sync_progress(session.id, [], card_index=0, queue=[retry, *session.line_order],
                           state_version=session.state_version)
-    resumed = SmartTrainingService(repository, "t-owner")
+    resumed = SmartTrainingService(repository, tid("t-owner"))
     again = resumed.start_or_resume(repertoire.id)
     assert resumed.resumed and again.line_order[0] == retry
     assert resumed.session_card_bundle(again, repertoire)[0]["retry"] is True
     # Answered on the server too, a retry re-tests without an FSRS write.
     result = resumed.submit_move(again.id, "e2e4", attempt=1)
     assert result.correct and not result.sr_written
-    assert repository.load_training_progress(repertoire.id, ids["e4"], owner_user_id="t-owner") is None
+    assert repository.load_training_progress(repertoire.id, ids["e4"], owner_user_id=tid("t-owner")) is None
 
 
 def test_a_miss_recorded_mid_session_comes_next_on_resume():
@@ -1401,23 +1404,23 @@ def test_a_miss_recorded_mid_session_comes_next_on_resume():
 
     repository = _repository()
     repertoire, ids = _build(repository)
-    session = SmartTrainingService(repository, "t-owner").start_or_resume(
+    session = SmartTrainingService(repository, tid("t-owner")).start_or_resume(
         repertoire.id, seed=5, session_size=2, new_cap=2)
     queued = {t for raw in session.line_order for t in decode_card(raw).target_ids}
     assert ids["c4"] not in queued
-    record_forgotten_move_as_training_miss(repository, repertoire.id, ids["c4"], "t-owner")
-    service = SmartTrainingService(repository, "t-owner")
+    record_forgotten_move_as_training_miss(repository, repertoire.id, ids["c4"], tid("t-owner"))
+    service = SmartTrainingService(repository, tid("t-owner"))
     resumed = service.start_or_resume(repertoire.id)
     assert service.resumed and resumed.id == session.id
     assert decode_card(resumed.line_order[resumed.current_index]).target_ids == (ids["c4"],)
-    assert service.preview("t-owner", repertoire.id)["left"] == len(resumed.line_order)
+    assert service.preview(tid("t-owner"), repertoire.id)["left"] == len(resumed.line_order)
 
 
 def test_a_recorded_miss_in_the_last_repertoire_still_leads_a_mixed_session():
     from prepforge_chess.services.workflows import record_forgotten_move_as_training_miss
 
     repository = _repository()
-    owner = "owner-reserve"
+    owner = tid("owner-reserve")
     reps = [_build_black(repository) for _ in range(5)]
     _claim(repository, owner, *reps)
     last = SmartTrainingService(repository, owner).active_repertoires(owner)[-1]
@@ -1432,11 +1435,11 @@ def test_a_recorded_miss_queued_further_on_moves_to_the_next_card_on_resume():
 
     repository = _repository()
     repertoire, ids = _build(repository)
-    session = SmartTrainingService(repository, "t-owner").start_or_resume(repertoire.id, seed=5)
+    session = SmartTrainingService(repository, tid("t-owner")).start_or_resume(repertoire.id, seed=5)
     last = decode_card(session.line_order[-1])
     assert len(session.line_order) > 1
-    record_forgotten_move_as_training_miss(repository, repertoire.id, last.target_ids[-1], "t-owner")
-    service = SmartTrainingService(repository, "t-owner")
+    record_forgotten_move_as_training_miss(repository, repertoire.id, last.target_ids[-1], tid("t-owner"))
+    service = SmartTrainingService(repository, tid("t-owner"))
     resumed = service.start_or_resume(repertoire.id)
     assert resumed.line_order == [session.line_order[-1], *session.line_order[:-1]]
     assert service.leading == [session.line_order[-1]]
@@ -1449,11 +1452,11 @@ def test_a_repeated_resume_still_names_the_misses_it_already_moved_up():
 
     repository = _repository()
     repertoire, ids = _build(repository)
-    session = SmartTrainingService(repository, "t-owner").start_or_resume(repertoire.id, seed=5)
+    session = SmartTrainingService(repository, tid("t-owner")).start_or_resume(repertoire.id, seed=5)
     record_forgotten_move_as_training_miss(
-        repository, repertoire.id, decode_card(session.line_order[-1]).target_ids[-1], "t-owner")
-    first = SmartTrainingService(repository, "t-owner")
+        repository, repertoire.id, decode_card(session.line_order[-1]).target_ids[-1], tid("t-owner"))
+    first = SmartTrainingService(repository, tid("t-owner"))
     moved = first.start_or_resume(repertoire.id)
-    again = SmartTrainingService(repository, "t-owner")
+    again = SmartTrainingService(repository, tid("t-owner"))
     assert again.start_or_resume(repertoire.id).line_order == moved.line_order
     assert again.leading == first.leading == [session.line_order[-1]]

@@ -5,7 +5,6 @@ from prepforge_chess.storage import sa_tables
 import os
 import uuid
 
-import chess
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event
@@ -46,10 +45,10 @@ def _seed_tree(engine, repertoire_id, size=100):
     count = 1
     while queue and count < size:
         parent = queue.pop(0)
-        for move in list(chess.Board(parent.fen).legal_moves)[:4]:
+        for move in core.legal_moves(parent.fen)[:4]:
             if count >= size:
                 break
-            record = core.apply_uci(parent.fen, move.uci(), source=MoveSource.MANUAL)
+            record = core.apply_uci(parent.fen, move, source=MoveSource.MANUAL)
             child = OpeningNode(
                 id=str(uuid.uuid4()), repertoire_id=repertoire_id, parent_id=parent.id,
                 move=record, fen=record.fen_after,

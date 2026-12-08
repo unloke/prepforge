@@ -23,16 +23,17 @@ import time
 from uuid import UUID, uuid4
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
 from prepforge_chess.core.limits import (
     MAX_ANALYSIS_POSITIONS,
     PGN_LIMITS,
 )
+from prepforge_chess.api.conditional import conditional_get
 from prepforge_chess.api.deps import current_owner, get_repository
 from prepforge_chess.api.ratelimit import limiter
-from prepforge_chess.core.pgn import import_single_pgn
+from prepforge_chess.core.chess_core import ChessCore
 from prepforge_chess.services.analysis_view import analysis_result_to_payload
 from prepforge_chess.services.app_settings import owner_maia_rating, owner_stockfish_depth
 from prepforge_chess.services.brilliant import BrilliantAnalyzer, BrilliantConfig
@@ -45,7 +46,7 @@ from prepforge_chess.services.pgn_import import PgnImportOptions, PgnImportServi
 from prepforge_chess.services.browser_compute import MissingEvaluationError
 from prepforge_chess.services.replay_maia import ReplayMaia
 from prepforge_chess.storage.ports import AnalyzeRoutes, GameStore, UnitOfWork
-from prepforge_chess.storage.prep_trees import active_prep_trees
+from prepforge_chess.storage.prep_trees import active_prep_trees, active_prep_trees_version
 
 router = APIRouter(prefix="/api", tags=["analyze"])
 
@@ -194,16 +195,21 @@ def _brilliant_analyzer_from_client(
 # ---- Browser-compute flow --------------------------------------------------
 
 
-@router.get("/analyze/book")
+@router.get("/analyze/book", response_model=dict[str, Any])
 def analyze_book(
+    request: Request,
+    response: Response,
     owner: str = Depends(current_owner),
     repo: UnitOfWork = Depends(get_repository),
-) -> dict[str, Any]:
+) -> Any:
     """The book Analyze walks a game against: every active repertoire the caller
     owns, as ``{id, parent_id, uci, depth, is_enabled, is_mainline}`` nodes. No
     SAN, FEN, evaluations or training state: the coach names a book move from the
-    position it already holds."""
-    return {"repertoires": active_prep_trees(repo.engine, owner)}
+    position it already holds. A 304 when the browser already holds this book."""
+    version = active_prep_trees_version(repo.engine, owner)
+    return conditional_get(request, response, "book", owner, version) or {
+        "repertoires": active_prep_trees(repo.engine, owner)
+    }
 
 
 class PreparePayload(BaseModel):
@@ -515,7 +521,7 @@ def save_analysis_study(
         raise HTTPException(status_code=404, detail="no saved analysis for that game")
     initial_fen, game_ucis = mainline
     try:
-        study = import_single_pgn(body.pgn)
+        study = ChessCore().import_single_pgn(body.pgn)
         if (study.initial_fen != initial_fen or
                 [m.uci for m in study.moves[:len(game_ucis)]] != game_ucis):
             raise ValueError("Study PGN must keep the analyzed game's mainline")

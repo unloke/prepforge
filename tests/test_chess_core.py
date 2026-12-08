@@ -1,6 +1,3 @@
-import io
-
-import chess.pgn
 import pytest
 
 from prepforge_chess.core.chess_core import STARTING_FEN, ChessCore
@@ -87,20 +84,17 @@ def test_import_single_pgn_normalizes_moves():
     assert game.moves[-1].source is MoveSource.IMPORTED_PGN
 
 
-@pytest.mark.parametrize(
-    ("variant", "moves"),
-    [
-        # Three-check: the FEN carries the remaining checks ("2+3").
-        ("Three-check", "1. e4 e5 2. Bc4 Nc6 3. Bxf7+"),
-        # Crazyhouse: the FEN carries the pockets ("[Pp]").
-        ("Crazyhouse", "1. e4 d5 2. exd5 Qxd5"),
-    ],
-)
-def test_pgn_import_keeps_variant_fen_fields(variant, moves):
-    pgn = f'[Variant "{variant}"]\n\n{moves} *\n'
-    game = ChessCore().import_pgn_games(pgn)[0]
-    board = chess.pgn.read_game(io.StringIO(pgn)).board()
-    for move in game.moves:
-        assert move.fen_before == board.fen()
-        board.push_uci(move.uci)
-        assert move.fen_after == board.fen()
+@pytest.mark.parametrize("variant", ["Three-check", "Crazyhouse", "Atomic"])
+def test_pgn_import_rejects_other_variants(variant):
+    with pytest.raises(ValueError, match="unsupported variant"):
+        ChessCore().import_pgn_games(f'[Variant "{variant}"]\n\n1. e4 e5 *\n')
+
+
+def test_pgn_import_plays_chess960_castling():
+    fen = "nrnkbrqb/pppppppp/8/8/8/8/PPPPPPPP/NRNKBRQB w KQkq - 0 1"
+    pgn = f'[Variant "Chess960"]\n[FEN "{fen}"]\n\n1. e3 g5 2. Nd3 Nd6 3. O-O-O O-O-O *\n'
+    game = ChessCore().import_single_pgn(pgn)
+    assert game.initial_fen == fen
+    assert [move.uci for move in game.moves][-2:] == ["d1b1", "d8b8"]
+    assert [move.san for move in game.moves][-2:] == ["O-O-O", "O-O-O"]
+    assert game.moves[-1].fen_after == "n1krbrqb/pppppp1p/3n4/6p1/8/3NP3/PPPP1PPP/N1KRBRQB w - - 4 4"

@@ -1,9 +1,10 @@
 from sqlalchemy import text
 
 from prepforge_chess.storage.database import apply_schema, connect_database
+from ids import tid
 
 
-def test_mastery_recursion_uses_repertoire_and_parent_index_columns():
+def test_mastery_recursion_seeks_the_parent_index():
     from sqlalchemy import event
     from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 
@@ -14,16 +15,18 @@ def test_mastery_recursion_uses_repertoire_and_parent_index_columns():
         statements.append((sql, params))
     event.listen(engine, "before_cursor_execute", collect)
     try:
-        WorkspaceRepository(engine).due_counts_by_repertoire("owner")
+        WorkspaceRepository(engine).due_counts_by_repertoire(tid("owner"))
     finally:
         event.remove(engine, "before_cursor_execute", collect)
     assert len(statements) == 1
     sql, params = statements[0]
     with engine.connect() as conn:
         plan = list(conn.exec_driver_sql("EXPLAIN QUERY PLAN " + sql, params))
-    searches = [row[3] for row in plan if "idx_opening_nodes_repertoire_parent" in row[3]
-                and "repertoire_id=? AND parent_id=?" in row[3]]
-    assert len(searches) == 2, plan  # anchor and recursive step
+    details = [row[3] for row in plan]
+    # The recursion walks down from disabled nodes by parent_id...
+    assert any("idx_opening_nodes_parent (parent_id=?)" in d for d in details), plan
+    # ...and nothing reads opening_nodes without the repertoire index.
+    assert not any(d.startswith("SCAN opening_nodes") for d in details), plan
 
 
 def test_account_lifecycle_indexes_support_filter_and_order():

@@ -2,6 +2,7 @@ from prepforge_chess.services.pgn_import import PgnImportService
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 from prepforge_chess.storage import codec
+from ids import tid
 
 
 def _service() -> PgnImportService:
@@ -194,23 +195,23 @@ def test_batch_import_loads_existing_signatures_once():
     load = service.repository.existing_move_signature_ids
     service.repository.existing_move_signature_ids = lambda owner=None, **kw: calls.append(owner) or load(owner, **kw)
     pgn = '[Event "x"]\n\n1. e4 e5 2. Nf3 *\n\n' * 20
-    statuses = service.import_parsed(service.parse_text(pgn), owner_user_id="batch-owner")
+    statuses = service.import_parsed(service.parse_text(pgn), owner_user_id=tid("batch-owner"))
     assert [s.status for s in statuses].count("imported") == 1
     assert len(statuses) == 20
-    assert calls == ["batch-owner"]
+    assert calls == [tid("batch-owner")]
 
 
 def test_signature_read_covers_only_matching_move_sequences():
     service = _service()
-    first = service.import_text('[Event "a"]\n\n1. e4 e5 *\n', owner_user_id="sig-owner")
-    service.import_text('[Event "b"]\n\n1. d4 d5 *\n', owner_user_id="sig-owner")
+    first = service.import_text('[Event "a"]\n\n1. e4 e5 *\n', owner_user_id=tid("sig-owner"))
+    service.import_text('[Event "b"]\n\n1. d4 d5 *\n', owner_user_id=tid("sig-owner"))
     repo = service.repository
     e4 = codec.move_signature(None, ["e2e4", "e7e5"])
-    assert repo.existing_move_signature_ids("sig-owner", [e4, codec.move_signature(None, ["c2c4"])]) == {
+    assert repo.existing_move_signature_ids(tid("sig-owner"), [e4, codec.move_signature(None, ["c2c4"])]) == {
         e4: first.imported_game_ids[0]
     }
-    assert repo.existing_move_signature_ids("someone-else", [e4]) == {}
-    assert repo.existing_move_signature_ids("sig-owner", []) == {}
+    assert repo.existing_move_signature_ids(tid("someone-else"), [e4]) == {}
+    assert repo.existing_move_signature_ids(tid("sig-owner"), []) == {}
     # Re-pasting a stored game still resolves to the stored id.
-    again = service.import_text('[Event "a"]\n\n1. e4 e5 *\n', owner_user_id="sig-owner")
+    again = service.import_text('[Event "a"]\n\n1. e4 e5 *\n', owner_user_id=tid("sig-owner"))
     assert again.imported_count == 0 and again.skipped_count == 1

@@ -1,39 +1,18 @@
 from __future__ import annotations
 
-import io
 import uuid
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Dict, Iterable, List, Optional
 
-import chess
-import chess.pgn
-
-from prepforge_chess.storage.codec import board_fen
+from prepforge_chess.core import pgn as pgn_format
+from prepforge_chess.core.board import STARTING_FEN, Board
 from prepforge_chess.core.models import (
     Color,
     Game,
     GameResult,
     MoveRecord,
     MoveSource,
-    Position,
 )
-
-
-STARTING_FEN = chess.STARTING_FEN
-
-
-@dataclass(frozen=True)
-class PositionStatus:
-    is_check: bool
-    is_checkmate: bool
-    is_stalemate: bool
-    is_insufficient_material: bool
-    legal_move_count: int
-
-
-def color_from_python_chess(turn: bool) -> Color:
-    return Color.WHITE if turn == chess.WHITE else Color.BLACK
 
 
 def game_result_from_header(value: str) -> GameResult:
@@ -44,45 +23,20 @@ def game_result_from_header(value: str) -> GameResult:
 
 
 class ChessCore:
-    """Shared chess rules, PGN, FEN, UCI, and SAN adapter.
+    """Shared chess rules, PGN, FEN, UCI, and SAN adapter over ``core.board`` and
+    ``core.pgn``. Moves cross this boundary as UCI strings."""
 
-    UI and services should call this wrapper instead of using `python-chess`
-    directly. That keeps the rest of the app stable if the underlying rules
-    implementation changes later.
-    """
-
-    def board(self, fen: str = STARTING_FEN) -> chess.Board:
-        return chess.Board(fen)
+    def board(self, fen: str = STARTING_FEN) -> Board:
+        return Board(fen)
 
     def normalize_fen(self, fen: str) -> str:
-        return self.board(fen).fen()
+        return Board(fen).fen()
 
     def side_to_move(self, fen: str) -> Color:
-        return color_from_python_chess(self.board(fen).turn)
+        return Color.WHITE if Board(fen).turn else Color.BLACK
 
     def legal_moves(self, fen: str) -> List[str]:
-        return [move.uci() for move in self.board(fen).legal_moves]
-
-    def position_from_fen(self, fen: str) -> Position:
-        board = self.board(fen)
-        return Position(
-            fen=board.fen(),
-            side_to_move=color_from_python_chess(board.turn),
-            move_number=board.fullmove_number,
-            halfmove_clock=board.halfmove_clock,
-            fullmove_number=board.fullmove_number,
-            legal_moves=[move.uci() for move in board.legal_moves],
-        )
-
-    def status(self, fen: str) -> PositionStatus:
-        board = self.board(fen)
-        return PositionStatus(
-            is_check=board.is_check(),
-            is_checkmate=board.is_checkmate(),
-            is_stalemate=board.is_stalemate(),
-            is_insufficient_material=board.is_insufficient_material(),
-            legal_move_count=board.legal_moves.count(),
-        )
+        return Board(fen).legal_moves()
 
     def apply_uci(
         self,
@@ -94,15 +48,8 @@ class ChessCore:
         comment: Optional[str] = None,
         tags: Optional[List[str]] = None,
     ) -> MoveRecord:
-        board = self.board(fen)
-        move = self._parse_legal_uci(board, move_uci)
         return self._record_and_push(
-            board=board,
-            move=move,
-            source=source,
-            ply=ply,
-            comment=comment,
-            tags=tags,
+            board=Board(fen), move=move_uci, source=source, ply=ply, comment=comment, tags=tags,
         )
 
     def apply_uci_sequence(
@@ -112,18 +59,10 @@ class ChessCore:
         *,
         source: MoveSource = MoveSource.MANUAL,
     ) -> List[MoveRecord]:
-        board = self.board(fen)
+        board = Board(fen)
         records: List[MoveRecord] = []
         for index, move_uci in enumerate(moves_uci, start=1):
-            move = self._parse_legal_uci(board, move_uci)
-            records.append(
-                self._record_and_push(
-                    board=board,
-                    move=move,
-                    source=source,
-                    ply=index,
-                )
-            )
+            records.append(self._record_and_push(board=board, move=move_uci, source=source, ply=index))
         return records
 
     def import_pgn_games(
@@ -132,23 +71,13 @@ class ChessCore:
         *,
         source: MoveSource = MoveSource.IMPORTED_PGN,
     ) -> List[Game]:
-        stream = io.StringIO(pgn_text)
         games: List[Game] = []
-        index = 0
-
-        while True:
-            parsed = chess.pgn.read_game(stream)
-            if parsed is None:
-                break
+        for index, parsed in enumerate(pgn_format.read_games(pgn_text)):
             if parsed.errors:
-                first = parsed.errors[0]
-                message = getattr(first, "args", [None])[0] or str(first)
                 raise ValueError(
-                    "PGN game {0} has parse errors: {1}".format(index + 1, message)
+                    "PGN game {0} has parse errors: {1}".format(index + 1, parsed.errors[0])
                 )
-            games.append(self.game_from_python_chess(parsed, source=source))
-            index += 1
-
+            games.append(self.game_from_pgn(parsed, source=source))
         return games
 
     def import_single_pgn(
@@ -162,10 +91,10 @@ class ChessCore:
             raise ValueError(f"expected exactly one PGN game, found {len(games)}")
         return games[0]
 
-    def game_from_python_chess(
-        self, parsed: chess.pgn.Game, *, source: MoveSource, pgn: Optional[str] = None
+    def game_from_pgn(
+        self, parsed: pgn_format.Game, *, source: MoveSource, pgn: Optional[str] = None
     ) -> Game:
-        """A ``Game`` from an already parsed, error-free python-chess game.
+        """A ``Game`` from an already parsed, error-free PGN game.
 
         ``pgn`` is ``str(parsed)`` when the caller already exported it; the
         export walks the whole game again, so it is not worth doing twice."""
@@ -211,8 +140,8 @@ class ChessCore:
     def _record_and_push(
         self,
         *,
-        board: chess.Board,
-        move: chess.Move,
+        board: Board,
+        move: str,
         source: MoveSource,
         ply: Optional[int],
         comment: Optional[str] = None,
@@ -222,23 +151,19 @@ class ChessCore:
         """Record ``move`` and leave it pushed. A caller that already holds the
         current position's FEN (the previous move's ``fen_after``) passes it as
         ``fen_before`` to skip serializing the same position twice."""
-        if move not in board.legal_moves:
-            raise ValueError(f"illegal move {move.uci()} for FEN {board.fen()}")
-
+        if not board.is_legal(move):
+            raise ValueError(f"illegal move {move} for FEN {board.fen()}")
         if fen_before is None:
-            fen_before = board_fen(board)
-        side = color_from_python_chess(board.turn)
+            fen_before = board.fen()
+        side = Color.WHITE if board.turn else Color.BLACK
         move_number = board.fullmove_number
-        record_ply = ply if ply is not None else self._ply_from_board(board)
-        # SAN generation pushes the move to detect check and mate; keep that
-        # push rather than popping it and pushing the same move again.
+        record_ply = ply if ply is not None else board.ply() + 1
         san = board.san_and_push(move)
-
         return MoveRecord(
-            uci=move.uci(),
+            uci=move,
             san=san,
             fen_before=fen_before,
-            fen_after=board_fen(board),
+            fen_after=board.fen(),
             move_number=move_number,
             ply=record_ply,
             side_to_move=side,
@@ -246,18 +171,6 @@ class ChessCore:
             comment=comment,
             tags=tags or [],
         )
-
-    def _parse_legal_uci(self, board: chess.Board, move_uci: str) -> chess.Move:
-        try:
-            move = chess.Move.from_uci(move_uci)
-        except ValueError as exc:
-            raise ValueError(f"invalid UCI move: {move_uci}") from exc
-        if move not in board.legal_moves:
-            raise ValueError(f"illegal move {move_uci} for FEN {board.fen()}")
-        return move
-
-    def _ply_from_board(self, board: chess.Board) -> int:
-        return (board.fullmove_number - 1) * 2 + (1 if board.turn == chess.WHITE else 2)
 
     def _parse_pgn_date(self, value: Optional[str]) -> Optional[datetime]:
         if not value or "?" in value:
