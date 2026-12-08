@@ -117,29 +117,3 @@ def test_no_index_repeats_a_prefix_of_a_key_or_another_index():
             cols = tuple(index.columns.keys())
             covering = [k for k in keys if k != cols and k[:len(cols)] == cols]
             assert not covering and keys.count(cols) == 1, (table.name, index.name)
-
-
-def test_board_fen_matches_python_chess_fen():
-    import random
-
-    import chess
-
-    from prepforge_chess.storage.codec import board_fen
-
-    for fen in (
-        "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1",
-        "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3",
-        "rnbqkbnr/pppp1ppp/8/8/3Pp3/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 2",
-        "8/P6k/8/8/8/8/6Kp/8 w - - 0 60",
-    ):
-        board = chess.Board(fen)
-        assert board_fen(board) == board.fen()
-    rng = random.Random(3)
-    for _ in range(200):
-        board = chess.Board()
-        for _ in range(rng.randint(1, 120)):
-            moves = list(board.legal_moves)
-            if not moves:
-                break
-            board.push(rng.choice(moves))
-            assert board_fen(board) == board.fen()

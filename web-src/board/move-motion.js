@@ -26,7 +26,7 @@ export function linePlaybackStepMs(count, { back = false } = {}) {
 
 // The position a FEN names, without its clocks. The board's own moves are
 // computed locally (chess.js) and the confirmed position comes from the server
-// (python-chess), which disagree on the halfmove and en-passant fields; the same
+// (the server board), which disagree on the halfmove and en-passant fields; the same
 // position then arrives twice with two different strings. Everything that asks
 // "did the position change?" (the drawn marks, one move's one sound) asks this.
 export function positionKey(fen) {
@@ -47,7 +47,7 @@ function gap(from, to) {
 }
 
 // How many half-moves the FEN says have been played, from the two clock fields
-// chess.js and python-chess write the same way: the side to move and the
+// chess.js and the server write the same way: the side to move and the
 // fullmove number. (They differ on the halfmove clock and the en-passant square,
 // so those are not read.) A FEN without usable clocks answers null.
 function pliesPlayed(fen) {

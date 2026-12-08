@@ -1,6 +1,6 @@
 """Phase 2b-2d-v: ported Train endpoints (spaced-repetition trainer).
 
-``TrainingService`` walks the stored repertoire tree with python-chess only (no
+``TrainingService`` walks the stored repertoire tree with the server board only (no
 Stockfish/Maia), so the Train surface is a straight port onto the ``current_owner``
 bridge. These tests cover gating (auth/CSRF), the start->move->hint->skip round-trip,
 input validation, and multi-tenant isolation. The unauthenticated demo
@@ -8,12 +8,12 @@ input validation, and multi-tenant isolation. The unauthenticated demo
 """
 from __future__ import annotations
 
-import chess.pgn
 import pytest
 from fastapi.testclient import TestClient
 
 from api_helpers import csrf_headers
 from ids import tid
+from prepforge_chess.core import pgn as pgn_format
 
 
 def _register(client: TestClient, email: str) -> str:
@@ -216,12 +216,12 @@ def test_missed_drill_includes_all_and_only_the_requested_targets(client):
 
 def test_smart_branch_resolves_all_targets_from_the_requested_node(client):
     _register(client, "branch@example.com")
-    game = chess.pgn.Game()
-    branch = game.add_variation(chess.Move.from_uci("d2d4"))
-    game.add_variation(chess.Move.from_uci("e2e4"))
-    for black_move in branch.board().legal_moves:
+    game = pgn_format.Game()
+    branch = game.add_variation("d2d4")
+    game.add_variation("e2e4")
+    for black_move in branch.board().legal_moves():
         reply = branch.add_variation(black_move)
-        for white_move in reply.board().legal_moves:
+        for white_move in reply.board().legal_moves():
             reply.add_variation(white_move)
     imported = client.post(
         "/api/repertoires/import-pgn",

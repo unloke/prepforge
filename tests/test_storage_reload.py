@@ -147,8 +147,7 @@ def test_reload_from_new_process_twice(tmp_path):
 
 
 def test_reload_preserves_pgn_tree_and_current_annotations(tmp_path):
-    import io
-    import chess.pgn
+    from prepforge_chess.core import pgn as pgn_format
 
     engine = initialize_database(tmp_path / "pgn.sqlite")
     repo = WorkspaceRepository(engine)
@@ -159,15 +158,15 @@ def test_reload_preserves_pgn_tree_and_current_annotations(tmp_path):
     for save in (repo.save_game, repo.save_game):
         save(game)
         loaded = repo.load_game(game.id, render_pgn=True)
-        tree = chess.pgn.read_game(io.StringIO(loaded.pgn))
+        tree = pgn_format.read_game(loaded.pgn)
         assert tree.comment == "Before the game"
-        assert tree.variations[0].nags == {1}
+        assert tree.variations[0].nags == [1]
         assert tree.variations[1].comment == "Branch"
-        assert tree.variations[1].variations[1].nags == {2}
+        assert tree.variations[1].variations[1].nags == [2]
         loaded.moves[0].generated_comment = "Engine explanation"
         save(loaded)
         loaded = repo.load_game(game.id, render_pgn=True)
-        tree = chess.pgn.read_game(io.StringIO(loaded.pgn))
+        tree = pgn_format.read_game(loaded.pgn)
         assert tree.variations[0].comment == "Original\nEngine explanation"
         assert len(tree.variations) == 2
         game = loaded

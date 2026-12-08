@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Iterable, List, Optional
 
-import chess
+from prepforge_chess.core.board import Board
 
 from prepforge_chess.core.models import Color, MoveRecord, OpeningNode, Repertoire
 
@@ -130,10 +130,8 @@ def _match_game_path(
 
 def _position_key(fen: str) -> Optional[str]:
     try:
-        board = chess.Board(fen)
+        board = Board(fen)
     except ValueError:
-        return None
-    if not board.is_valid():
         return None
     # Ignore move clocks but retain side, castling and legal en-passant rights.
     return " ".join(board.fen().split()[:4])

@@ -1,12 +1,11 @@
 """Round-trip and identity tests for the shipped storage codec."""
 from __future__ import annotations
 
-import chess
-import chess.pgn
 import gc
-import io
 import weakref
 
+from prepforge_chess.core import pgn as pgn_format
+from prepforge_chess.core.board import KNIGHT, PAWN, QUEEN, Board, parse_square
 from prepforge_chess.core.chess_core import STARTING_FEN, ChessCore
 from prepforge_chess.core.models import (
     Color,
@@ -38,16 +37,16 @@ def test_hydration_does_not_retain_the_tree_in_its_recursive_closure():
 
 
 def test_long_game_round_trip():
-    board = chess.Board()
+    board = Board()
     ucis = []
     rng = 99
     for _ in range(180):
-        legal = list(board.legal_moves)
+        legal = board.legal_moves()
         if not legal:
             break
         rng = (rng * 1103515245 + 12345) & 0x7FFFFFFF
         move = legal[rng % len(legal)]
-        ucis.append(move.uci())
+        ucis.append(move)
         board.push(move)
     rebuilt = codec.rebuild_moves(STARTING_FEN, ucis)
     assert [m.uci for m in rebuilt] == ucis
@@ -100,9 +99,7 @@ def test_castling_promotion_ep_round_trip():
     castle_fen = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"
     castle = codec.replay_uci(castle_fen, "e1g1")
     assert castle.san == "O-O"
-    board = chess.Board(castle.fen_after)
-    assert not board.has_kingside_castling_rights(chess.WHITE)
-    assert board.has_kingside_castling_rights(chess.BLACK)
+    assert castle.fen_after.split()[2] == "kq"
 
     # Promotion and underpromotion
     promo_fen = "8/P7/8/8/8/8/8/4k2K w - - 0 1"
@@ -110,14 +107,14 @@ def test_castling_promotion_ep_round_trip():
     knight = codec.replay_uci(promo_fen, "a7a8n")
     assert queen.san.endswith("=Q")
     assert knight.san.endswith("=N")
-    assert chess.Board(queen.fen_after).piece_at(chess.A8).symbol() == "Q"
-    assert chess.Board(knight.fen_after).piece_at(chess.A8).symbol() == "N"
+    assert Board(queen.fen_after).piece_at(parse_square("a8")) == (QUEEN, True)
+    assert Board(knight.fen_after).piece_at(parse_square("a8")) == (KNIGHT, True)
 
     # En passant
     ep_before = "rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3"
     ep = codec.replay_uci(ep_before, "e5d6")
-    assert chess.Board(ep.fen_after).piece_at(chess.D5) is None
-    assert chess.Board(ep.fen_after).piece_at(chess.D6).symbol() == "P"
+    assert Board(ep.fen_after).piece_at(parse_square("d5")) is None
+    assert Board(ep.fen_after).piece_at(parse_square("d6")) == (PAWN, True)
 
 
 def test_position_identity_distinguishes_castling_ep_and_side():
@@ -173,7 +170,7 @@ def test_evaluation_fingerprint_commits_to_identity_and_result():
     # …and so is a different search identity / artifact / position.
     for change in (
         {"engine": "stockfish"},
-        {"position_fen": codec.position_key("8/8/8/8/8/8/8/8 w - - 0 1")},
+        {"position_fen": codec.position_key("4k3/8/8/8/8/8/8/4K3 w - - 0 1")},
         {"depth": 8},
         {"nodes": 123},
         {"time_ms": 5},
@@ -236,13 +233,10 @@ def test_transposition_keeps_clocks_in_identity():
 
 
 def test_export_pgn_discards_tree_for_a_different_mainline():
-    import io
-    import chess.pgn
-
     game = ChessCore().import_single_pgn('1. e4 $1 (1. d4) e5 *')
     game.moves = codec.rebuild_moves(STARTING_FEN, ["d2d4", "d7d5"])
-    tree = chess.pgn.read_game(io.StringIO(codec.export_pgn(game)))
-    assert [move.uci() for move in tree.mainline_moves()] == ["d2d4", "d7d5"]
+    tree = pgn_format.read_game(codec.export_pgn(game))
+    assert tree.mainline_moves() == ["d2d4", "d7d5"]
     assert not tree.variations[0].nags
     assert len(tree.variations) == 1
 
@@ -258,13 +252,15 @@ def test_export_pgn_keeps_study_tree_past_authoritative_mainline():
     game = ChessCore().import_single_pgn('1. e4 {Imported} e5 2. Nf3 Nc6 *')
     game.moves[0].generated_comment = "Reviewed"
     game.pgn = '1. e4 e5 (1... c5 {Sicilian}) 2. Nf3 Nc6 3. Bb5 $1 {Continue} (3. Bc4) a6 *'
-    tree = chess.pgn.read_game(io.StringIO(codec.export_pgn(game)))
+    tree = pgn_format.read_game(codec.export_pgn(game))
     nodes = list(tree.mainline())
-    assert [node.san() for node in nodes] == ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6"]
+    assert [move.san for move in codec.rebuild_moves(STARTING_FEN, tree.mainline_moves())] == [
+        "e4", "e5", "Nf3", "Nc6", "Bb5", "a6",
+    ]
     assert nodes[0].comment == "Imported\nReviewed"
     assert nodes[0].variations[1].comment == "Sicilian"
-    assert nodes[3].variations[1].san() == "Bc4"
-    assert nodes[4].nags == {1}
+    assert nodes[3].board().san(nodes[3].variations[1].move) == "Bc4"
+    assert nodes[4].nags == [1]
     assert nodes[4].comment == "Continue"
 def test_rebuild_uses_one_board_and_preserves_all_records(monkeypatch):
     from unittest.mock import Mock
@@ -276,11 +272,11 @@ def test_rebuild_uses_one_board_and_preserves_all_records(monkeypatch):
         record = codec.replay_uci(fen, uci, source=MoveSource.IMPORTED_PGN, ply=ply)
         expected.append(record)
         fen = record.fen_after
-    make_board = Mock(wraps=chess.Board)
-    monkeypatch.setattr(codec.chess, "Board", make_board)
+    make_board = Mock(wraps=Board)
+    monkeypatch.setattr(codec, "Board", make_board)
     assert [asdict(m) for m in codec.rebuild_moves(STARTING_FEN, ucis)] == [asdict(m) for m in expected]
-    # Canonicalization parses once; replay uses one additional board for every ply.
-    assert make_board.call_count == 2
+    # One board parses the start position and replays every ply.
+    assert make_board.call_count == 1
 
 
 def test_compressed_snapshot_round_trip_and_independence():

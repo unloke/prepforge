@@ -2,7 +2,7 @@
 
 Mirrors ``workspace_view.py`` / ``analysis_view.py``: pure data shaping for the
 trainer's JSON payloads, with no engine dependency. ``TrainingService`` itself only
-walks the stored repertoire tree (python-chess move legality, no Stockfish/Maia), so
+walks the stored repertoire tree (move legality, no Stockfish/Maia), so
 the whole Train surface already fits the "server never computes chess" model.
 """
 from __future__ import annotations

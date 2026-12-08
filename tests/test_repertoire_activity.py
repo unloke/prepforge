@@ -79,28 +79,28 @@ def test_reverting_large_plan_archives_reviews_before_cascading_delete(world, mo
     from types import SimpleNamespace
     from uuid import UUID
 
-    import chess
     from sqlalchemy import select
 
     from prepforge_chess.api import db
+    from prepforge_chess.core.board import Board
     from prepforge_chess.services import opening_builder
     from prepforge_chess.storage import sa_tables as t
     from prepforge_chess.storage.repositories.settings import REVIEW_ARCHIVE_KEY
 
     w = world
-    board = chess.Board()
-    board.push_uci("e2e4")
+    board = Board()
+    board.push("e2e4")
     positions = [(w["e4"], board)]
     changes = []
     for parent_ref, position in positions:
-        for index, move in enumerate(position.legal_moves):
+        for index, move in enumerate(position.legal_moves()):
             temp_id = f"tmp-{len(changes) + 1}"
             changes.append({
                 "action": "planned_add", "tempId": temp_id, "parentRef": parent_ref,
-                "moveUci": move.uci(), "source": "generated_stockfish",
+                "moveUci": move, "source": "generated_stockfish",
                 "intendedMainline": index == 0,
             })
-            child = position.copy(stack=False)
+            child = position.copy()
             child.push(move)
             positions.append((temp_id, child))
             if len(changes) == 401:
