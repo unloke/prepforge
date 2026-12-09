@@ -14,13 +14,6 @@ import {
   GREAT_MAX_WIN_BEFORE,
 } from "../generated/shared-constants.js";
 
-// Stockfish concurrency for the trap-line batch. This pass runs WHILE the ~1 GB Maia session is
-// still resident (it needs Maia's policy to pick each human-natural move), so an extra 6-worker
-// Stockfish pool on top is what pushed peak memory to ~1.2 GB. It only ever evaluates a handful
-// of de-duplicated candidate positions, so a small pool barely costs wall-clock while meaningfully
-// trimming that peak — capped here (game-analyzer still clamps to the position count).
-const TRAP_STOCKFISH_CONCURRENCY = 2;
-
 // Deep confirmation. Every move that could still earn Brilliant or Great gets one MultiPV-3
 // search of its position this much deeper than the analysis; its gaps are read from that
 // search, and a move that falls out of the top three there, or whose own score moves more
@@ -413,9 +406,6 @@ export async function attachClientTrapGaps({ candidates, screens = [], evals, de
       positions: [...fens],
       depth: searchDepth,
       multipv: 1,
-      // Keep the trap pool small: it runs alongside the resident Maia session, so a big
-      // Stockfish fan-out here is the main avoidable contributor to the memory peak.
-      concurrency: TRAP_STOCKFISH_CONCURRENCY,
       // Surface the trap-line batch as its own progress (the toast's "traps" phase), so a
       // game with candidates doesn't look frozen while it runs.
       onProgress,
@@ -472,7 +462,6 @@ export async function attachAlternativeGaps({ candidates, critical = [], evals, 
     positions: [...groups.keys()],
     depth: (Number(depth) || 0) + CONFIRM_DEPTH_GAIN,
     multipv: 3,
-    concurrency: TRAP_STOCKFISH_CONCURRENCY,
     shouldCancel,
   });
   for (const [fen, cands] of groups) {
