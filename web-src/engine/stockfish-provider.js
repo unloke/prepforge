@@ -7,7 +7,9 @@ import { usableEngineProfile, subscribeUsableEngineProfile, engineStarted, guard
 // Stockfish is fast-web-stockfish (GPL-3.0), a separate program served from
 // /static/engine/<dir>/ (scripts/sync-stockfish.mjs). This module never imports its
 // code: it starts the program's own worker by URL and exchanges UCI text with it.
-// Its single-threaded builds run one engine per worker, so Threads is always 1.
+// Its single-threaded builds run one engine per worker, so Threads is always 1. A search
+// is stopped through a shared 4-byte flag the engine polls (the worker's one thread is busy
+// searching, so a queued `stop` message would never be read in time).
 export const STOCKFISH = globalThis.__STOCKFISH__;
 const THREADS = 1;
 const HASH_MB = 16;
@@ -99,6 +101,11 @@ export function createStockfishWasmProvider({
   let readyReject = null;
   let readyTimer = null;
   let newGameSent = false;
+  // Per worker: the stop flag shared with the engine, the generation of the last `go`, and
+  // how many stopped searches still owe their `bestmove` (their lines are dropped).
+  let stopFlag = null;
+  let searchGen = 0;
+  let staleSearches = 0;
   // Serialize open/update so only ONE search-switch is ever in flight: two overlapping update()
   // calls (e.g. the Engine widget's onBoardChanged + a multipv change) would otherwise both
   // replace the worker or both post `go`.
@@ -187,10 +194,7 @@ export function createStockfishWasmProvider({
   };
 
   // Drop the current worker WITHOUT a permanent failure, so the next search starts a fresh one
-  // via ensureWorker. This is how a search stops: a single-threaded engine searches inside
-  // the worker's one thread, so a `stop` message would wait in its queue until the search
-  // ended on its own. The stopped worker's late lines never reach the next search, because
-  // only the current worker's messages are read (see ensureWorker).
+  // via ensureWorker.
   function hardResetWorker() {
     if (worker) {
       try {
@@ -207,7 +211,20 @@ export function createStockfishWasmProvider({
     newGameSent = false;
   }
 
+  // Stop the running search and keep the worker (and its hash). The engine answers with a
+  // `bestmove`; everything up to it belongs to the stopped search and is dropped.
+  function stopRunning() {
+    if (!worker || !state.running) return;
+    Atomics.store(stopFlag, 0, searchGen);
+    staleSearches += 1;
+    state.running = false;
+  }
+
   function handleLine(line) {
+    if (staleSearches) {
+      if (line.startsWith("bestmove")) staleSearches -= 1;
+      return;
+    }
     if (line === "readyok") {
       if (readyTimer) {
         clearTimeout(readyTimer);
@@ -321,8 +338,12 @@ export function createStockfishWasmProvider({
       if (profileManaged && createWorker === defaultCreateWorker) startupGuard = guardEngineStartup(selectedProfile);
       attemptedProfile = startupGuard ? selectedProfile : null;
       worker = createWorker(engineScriptUrl(selectedNet));
+      const stopBuffer = new SharedArrayBuffer(4);
+      stopFlag = new Int32Array(stopBuffer);
+      searchGen = 0;
+      staleSearches = 0;
       // Posting copies the net: the page keeps its bytes for the next worker.
-      worker.postMessage({ type: "init", moduleUrl: engineModuleUrl(selectedNet), nnueBuffer: bytes });
+      worker.postMessage({ type: "init", moduleUrl: engineModuleUrl(selectedNet), nnueBuffer: bytes, stopBuffer });
     } catch (err) {
       worker?.terminate();
       worker = null;
@@ -386,10 +407,10 @@ export function createStockfishWasmProvider({
     return result;
   }
 
-  // Start a fresh search for `fen`. A search still in flight is stopped by replacing its
-  // worker (see hardResetWorker), so none of its output can land on the new FEN.
+  // Start a fresh search for `fen`. A search still in flight is stopped first (see
+  // stopRunning), so none of its output can land on the new FEN.
   async function startSearch(fen, multipv, gen, searchmoves, depth, newGame = false) {
-    if (state.running) hardResetWorker();
+    stopRunning();
     // A generation bump means this op is stale — do not recreate a worker or launch on a
     // torn-down provider (that resurrects a hidden worker and makes the widget re-poll a closed
     // panel).
@@ -431,12 +452,12 @@ export function createStockfishWasmProvider({
       : [];
     const nodeLimit =
       Number.isFinite(maxNodes) && maxNodes > 0 ? " nodes " + Math.floor(maxNodes) : "";
-    send(
-      "go depth " +
-        state.max_depth +
-        nodeLimit +
-        (restrict.length ? " searchmoves " + restrict.join(" ") : ""),
-    );
+    searchGen += 1;
+    worker.postMessage({
+      type: "uci",
+      cmd: "go depth " + state.max_depth + nodeLimit + (restrict.length ? " searchmoves " + restrict.join(" ") : ""),
+      gen: searchGen,
+    });
   }
 
   const provider = {
@@ -575,13 +596,11 @@ export function createStockfishWasmProvider({
       });
     },
     // Halt the in-flight search but keep the provider open, for callers that park a
-    // search (e.g. the Explorer eval worker while its rows are mid-fetch). The search's
-    // worker goes with it (see hardResetWorker); the next search starts a new one.
+    // search (e.g. the Explorer eval worker while its rows are mid-fetch).
     // Idempotent; safe to call when idle.
     stopSearch() {
       if (!worker || !state.running) return;
-      hardResetWorker();
-      state.running = false;
+      stopRunning();
       notifySearchWaiters();
       onChange?.();
     },

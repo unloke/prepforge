@@ -89,7 +89,8 @@ describe("provider compute allocation lifecycle", () => {
       createWorker: () => { events.push("worker"); return worker; } });
     await provider.prepare();
     expect(events).toEqual(["net", "worker"]);
-    expect(worker.init).toEqual({ type: "init", moduleUrl: engineModuleUrl("big"), nnueBuffer: bytes });
+    expect(worker.init).toEqual({ type: "init", moduleUrl: engineModuleUrl("big"), nnueBuffer: bytes,
+      stopBuffer: expect.any(SharedArrayBuffer) });
     expect(worker.posted.slice(0, 3)).toEqual(["uci", "setoption name Hash value 16", "isready"]);
     await provider.close();
   });
@@ -300,20 +301,23 @@ describe("createStockfishWasmProvider — search lifecycle", () => {
   });
 
   // The Explorer eval worker parks its search while the next position's rows load.
-  // A single-threaded engine cannot hear `stop` mid-search, so the search's worker goes;
-  // the provider stays open and the next search starts a fresh one.
-  it("stopSearch halts a running search by replacing its worker", async () => {
-    const workers = [];
-    const provider = createStockfishWasmProvider({ createWorker: () => { const w = new FakeWorker(); workers.push(w); return w; } });
+  // The engine's one thread is busy searching, so the stop goes through the shared flag
+  // and the worker (with its hash) stays for the next search.
+  it("stopSearch halts a running search through the stop flag and keeps the worker", async () => {
+    const { provider, fake } = makeProvider();
     await provider.open({ fen: FEN_A, multipv: 2, searchmoves: ["e2e4", "d2d4"] });
     expect(provider.snapshot().running).toBe(true);
+    expect(fake.stopRequested()).toBe(false);
     provider.stopSearch();
     expect(provider.snapshot().running).toBe(false);
-    expect(workers[0].terminated).toBe(true);
-    expect(workers[0].posted).not.toContain("stop");
+    expect(fake.stopRequested()).toBe(true);
+    expect(fake.terminated).toBe(false);
+    expect(fake.posted).not.toContain("stop");
+    fake.emit("bestmove e2e4");
     await provider.update({ fen: FEN_B, multipv: 1 });
-    expect(workers).toHaveLength(2);
-    expect(workers[1].posted.at(-1)).toBe("go depth 18");
+    expect(fake.posted.at(-1)).toBe("go depth 18");
+    expect(fake.stopRequested()).toBe(false);
+    expect(provider.snapshot().running).toBe(true);
   });
 
   it("stopSearch is a no-op when no search is running", async () => {
@@ -335,19 +339,19 @@ describe("createStockfishWasmProvider — search lifecycle", () => {
     return { provider, workers };
   }
 
-  it("a switch mid-search replaces the worker, so the old search's late lines cannot pollute the next FEN (#6)", async () => {
+  it("a switch mid-search stops the old search in the same worker, and its late lines cannot pollute the next FEN (#6)", async () => {
     const { provider, workers } = trackedProvider();
     await provider.open({ fen: FEN_A, multipv: 1 });
     workers[0].emit("info depth 99 score cp 50 pv e2e4");
     expect(provider.snapshot().running).toBe(true);
 
     await provider.update({ fen: FEN_B, multipv: 1 });
-    expect(workers).toHaveLength(2);
-    expect(workers[0].terminated).toBe(true);
-    expect(workers[1].posted).toContain("ucinewgame");
+    expect(workers).toHaveLength(1);
+    expect(workers[0].terminated).toBe(false);
+    expect(workers[0].posted.filter(c => c === "ucinewgame")).toHaveLength(1); // hash kept
+    expect(workers[0].posted.at(-2)).toBe("position fen " + FEN_B);
 
-    // The old worker's output, had it got out before terminate, never reaches B's state.
-    workers[0].terminated = false;
+    // The stopped search's output up to its bestmove never reaches B's state.
     workers[0].emit("info depth 99 score cp 9999 pv a2a3");
     workers[0].emit("bestmove a2a3");
     let snap = provider.snapshot();
@@ -356,7 +360,7 @@ describe("createStockfishWasmProvider — search lifecycle", () => {
     expect(snap.current_depth).toBe(0);
     expect(snap.running).toBe(true);
 
-    workers[1].emit("info depth 30 score cp -10 pv d7d5");
+    workers[0].emit("info depth 30 score cp -10 pv d7d5");
     snap = provider.snapshot();
     expect(snap.current_depth).toBe(30);
     expect(snap.pvs[0].score_cp).toBe(10); // -10 from Black's POV → +10 White-POV
@@ -373,25 +377,16 @@ describe("createStockfishWasmProvider — search lifecycle", () => {
     expect(b.fen).toBe(FEN_B);
     expect(c.fen).toBe(FEN_C);
     expect(provider.snapshot().fen).toBe(FEN_C);
-    expect(workers).toHaveLength(3); // B replaced A's search, C replaced B's
-    expect(workers.slice(0, 2).every(w => w.terminated)).toBe(true);
-  });
-
-  it("close() while a replacement worker starts does not resurrect a search (P1)", async () => {
-    const { provider, workers } = trackedProvider({ worker: i => ({ autoReady: i === 0 }) });
-    await provider.open({ fen: FEN_A, multipv: 1 });
-    workers[0].emit("info depth 99 score cp 10 pv e2e4"); // A running
-
-    const p1 = provider.update({ fen: FEN_B, multipv: 1 });
-    const p2 = provider.update({ fen: FEN_C, multipv: 1 });
-    await tick(); // #1 is waiting on the replacement's handshake; #2 is queued behind it
-    expect(workers).toHaveLength(2);
-
-    await provider.close();
-    await Promise.allSettled([p1, p2]);
-    expect(workers).toHaveLength(2); // the queued #2 did not start another worker
-    expect(workers.every(w => w.terminated)).toBe(true);
-    expect(provider.snapshot().running).toBe(false);
+    expect(workers).toHaveLength(1);
+    expect(workers[0].posted.filter(cmd => cmd.startsWith("go "))).toHaveLength(3);
+    // A's and B's searches each end with a bestmove that belongs to neither C nor the caller.
+    workers[0].emit("bestmove e2e4");
+    workers[0].emit("info depth 5 score cp 1 pv a2a3");
+    workers[0].emit("bestmove a2a3");
+    expect(provider.snapshot().running).toBe(true);
+    expect(provider.snapshot().pvs).toEqual([]);
+    workers[0].emit("info depth 7 score cp -20 pv d7d5");
+    expect(provider.snapshot().pvs[0].pv_uci).toEqual(["d7d5"]);
   });
 
   it("close() during the init handshake settles the pending op and keeps opChain usable (P1)", async () => {
@@ -418,24 +413,20 @@ describe("createStockfishWasmProvider — search lifecycle", () => {
     expect(provider.snapshot().running).toBe(true);
   });
 
-  it("a replacement worker's error surfaces instead of silently rebuilding (P2)", async () => {
-    const { provider, workers } = trackedProvider({ worker: i => ({ autoReady: i !== 1 }) });
+  it("a worker's error surfaces instead of silently rebuilding (P2)", async () => {
+    const { provider, workers } = trackedProvider();
     await provider.open({ fen: FEN_A, multipv: 1 });
     workers[0].emit("info depth 99 score cp 10 pv e2e4"); // A running
 
-    const updatePromise = provider.update({ fen: FEN_B, multipv: 1 });
-    await tick(); // the replacement is mid-handshake
-    workers[1].onerror({ message: "worker crashed" });
-    await updatePromise.catch(() => {});
-
-    expect(workers.length).toBe(2); // no third worker silently created
+    workers[0].onerror({ message: "worker crashed" });
+    expect(workers.length).toBe(1); // no second worker silently created
     expect(provider.snapshot().error).toBe("worker crashed");
     expect(provider.snapshot().running).toBe(false);
 
     // A fresh open() recovers cleanly AND re-sends ucinewgame.
     await provider.open({ fen: FEN_C, multipv: 1 });
-    expect(workers.length).toBe(3);
-    expect(workers[2].posted).toContain("ucinewgame");
+    expect(workers.length).toBe(2);
+    expect(workers[1].posted).toContain("ucinewgame");
     expect(provider.snapshot().error).toBe(null);
     expect(provider.snapshot().fen).toBe(FEN_C);
   });

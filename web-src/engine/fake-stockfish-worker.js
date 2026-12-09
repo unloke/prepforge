@@ -16,11 +16,17 @@ export class FakeWorker {
     if (this.terminated) return;
     if (msg.type === "init") {
       this.init = msg;
+      this.stopFlag = new Int32Array(msg.stopBuffer);
       queueMicrotask(() => this.send({ type: "ready" }));
       return;
     }
+    if (typeof msg.gen === "number") this.gen = msg.gen;
     this.posted.push(msg.cmd);
     if (msg.cmd === "isready" && this.autoReady) this.emit("readyok");
+  }
+  // The engine's view of the shared stop flag: has the latest `go` been told to stop?
+  stopRequested() {
+    return Atomics.load(this.stopFlag, 0) >= this.gen;
   }
   // A terminated worker delivers no more messages, like the real Worker.terminate().
   terminate() {

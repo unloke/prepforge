@@ -617,6 +617,9 @@
   align-items: center;
   align-content: start;
   gap: 4px 10px;
+  /* The Live switch's tap area reaches past the pane's edge; it must not make
+     the pane scroll sideways (the lines are cut at the edge, never scrolled). */
+  overflow-x: hidden;
 }
 .engine-pane > .an-pane-head,
 #analysis-engine-slot,

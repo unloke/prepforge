@@ -37,7 +37,7 @@
     "@tensorflow/tfjs-backend-webgpu": "^4.22.0",
     "@tensorflow/tfjs-core": "^4.22.0",
     "chess.js": "^1.4.0",
-    "fast-web-stockfish": "github:unloke/fast-web-stockfish#0f417ac12e580f02510426b7bf66881e2b8f32e9",
+    "fast-web-stockfish": "github:unloke/fast-web-stockfish#291d7ce81f724993f9e0d56d2e7e9468dc33cbde",
     "onnxruntime-web": "^1.31.1"
   }
 }
