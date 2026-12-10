@@ -69,11 +69,11 @@ function rehearsalHarness({ move } = {}) {
     trainBusy: false,
     trainHintLevel: 0,
     accountUserId: "alice",
-    training: { prompt: { session_id: "sess-1", fen_before: FEN_BEFORE, legal_moves: ["e2e4"] } },
+    training: { prompt: { session_id: "sess-1", fen_before: FEN_BEFORE, legal_moves: ["e2e4"], answer: { node_id: "n-e2e4", uci: "e2e4", san: "e4", fen_after: "after-e4", annotation: "", reply: null, alternatives: [] } } },
     trainStats: { correct: 0, mistakes: 0, skipped: 0, streak: 0, best: 0, history: [], lastStreak: 0 },
     trainReview: { queue: [], index: 0, active: false, savedStreak: 0, recovered: 0 },
   };
-  const board = { fen: "moved", setPosition: vi.fn((next) => { board.fen = next.fen; }) };
+  const board = { fen: "moved", setPosition: vi.fn((next) => { board.fen = next.fen; }), setEngineArrow: vi.fn() };
   const pending = deferred();
   const deps = {
     ...asSlices(appState), 
@@ -124,8 +124,9 @@ describe("a failed rehearsal answer keeps the same card answerable", () => {
     h.trainState.training = { prompt: { session_id: "sess-2", fen_before: FEN_BEFORE, legal_moves: [] } };
     h.pending.reject(Object.assign(new Error("Failed to fetch"), { status: 400 }));
     await attempt;
-    expect(h.board.setPosition).not.toHaveBeenCalled();
-    expect(h.deps.setTrainBanner).not.toHaveBeenCalled();
+    // The verdict played at once; the failure repaints nothing over the new card.
+    expect(h.board.setPosition).not.toHaveBeenCalledWith(expect.objectContaining({ fen: FEN_BEFORE }));
+    expect(h.deps.setTrainBanner).not.toHaveBeenCalledWith("move", "Your move", expect.anything());
     expect(h.deps.setStatusError).not.toHaveBeenCalled();
   });
 
@@ -138,8 +139,8 @@ describe("a failed rehearsal answer keeps the same card answerable", () => {
       else h.appState.accountUserId = "bob";
       h.pending.reject(Object.assign(new Error("Failed to fetch"), { status: 400 }));
       await attempt;
-      expect(h.board.setPosition).not.toHaveBeenCalled();
-      expect(h.deps.setTrainBanner).not.toHaveBeenCalled();
+      expect(h.board.setPosition).not.toHaveBeenCalledWith(expect.objectContaining({ fen: FEN_BEFORE }));
+      expect(h.deps.setTrainBanner).not.toHaveBeenCalledWith("move", "Your move", expect.anything());
     }
   });
 });

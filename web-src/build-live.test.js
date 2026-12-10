@@ -84,9 +84,11 @@ function harness({ changes = { revision: 5 }, open = true, defaultOpen = false }
     notify: vi.fn(),
     tabId: "me",
     now: () => 0,
+    othersWrite: () => true,
   };
   if (defaultOpen) {
     delete deps.isOpen;
+    delete deps.othersWrite;
     deps.activeView = () => "build";
     appState.signedIn = true;
   }
@@ -208,6 +210,21 @@ describe("createBuildLive", () => {
     await live.tick();
     expect(h.pending.at(-1).ms).toBe(LIVE_POLL_MS);
     live.stop();
+  });
+
+  it("a tree only its owner writes is checked on return, never on the timer", async () => {
+    const h = harness({ defaultOpen: true });
+    h.appState.repertoireList = [{ id: "r", shared: false }];
+    await h.live.tick();
+    expect(h.deps.api).not.toHaveBeenCalled();
+    h.live.poke();
+    await h.live.tick();
+    expect(h.deps.api).toHaveBeenCalledTimes(1);
+    await h.live.tick();
+    expect(h.deps.api).toHaveBeenCalledTimes(1);
+    h.appState.repertoireList = [{ id: "r", shared: true }];
+    await h.live.tick();
+    expect(h.deps.api).toHaveBeenCalledTimes(2);
   });
 
   it("checks at once when another tab of this browser announces a write to the open tree", () => {

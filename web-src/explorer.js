@@ -130,7 +130,12 @@ export function formatGames(n) {
   return String(n);
 }
 
-export function createExplorerClient({ fetchImpl, storage, now, events = globalThis } = {}) {
+// Storage writes wait for an idle moment and coalesce: a burst of new positions
+// (stepping through a line) re-serialises the cache once, not once per position.
+const idle = (fn) => (globalThis.requestIdleCallback ? globalThis.requestIdleCallback(fn) : setTimeout(fn, 0));
+const pendingWrites = new WeakSet();
+
+export function createExplorerClient({ fetchImpl, storage, now, events = globalThis, deferWrite = idle } = {}) {
   const doFetch = fetchImpl || ((...args) => fetch(...args));
   const clock = now || (() => Date.now());
   const store =
@@ -162,17 +167,27 @@ export function createExplorerClient({ fetchImpl, storage, now, events = globalT
   }
 
   function writeCache(cache) {
+    trimCache(cache);
+    if (pendingWrites.has(store)) return;
+    pendingWrites.add(store);
+    deferWrite(() => {
+      pendingWrites.delete(store);
+      try {
+        // The cache as it is now: another tab's write may have replaced it.
+        store.setItem(CACHE_KEY, JSON.stringify(readCache()));
+      } catch {
+        /* storage full — caching is best-effort */
+      }
+    });
+  }
+
+  function trimCache(cache) {
     const keys = Object.keys(cache.entries);
     if (keys.length > CACHE_CAP) {
       keys
         .sort((a, b) => cache.entries[a].at - cache.entries[b].at)
         .slice(0, keys.length - CACHE_CAP)
         .forEach((k) => delete cache.entries[k]);
-    }
-    try {
-      store.setItem(CACHE_KEY, JSON.stringify(cache));
-    } catch (_) {
-      /* storage full — caching is best-effort */
     }
   }
 

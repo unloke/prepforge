@@ -232,7 +232,7 @@ describe("createExplorerClient", () => {
     const storage = memoryStorage();
     const fetchImpl = vi.fn(async () => okResponse(RAW));
     let t = 0;
-    const client = createExplorerClient({ fetchImpl, storage, now: () => t });
+    const client = createExplorerClient({ fetchImpl, storage, now: () => t, deferWrite: (fn) => fn() });
     for (let i = 0; i < 160; i += 1) {
       t += 1;
       await client.fetchStats("masters", `${FEN}-${i}`);
@@ -265,11 +265,23 @@ it("memory hits do not reread disk and storage events invalidate them", async ()
 it("two clients in one tab share memory without overwriting each other's entries", async () => {
   const storage = memoryStorage(), events = {};
   const fetchImpl = vi.fn(async () => okResponse(RAW));
-  const a = createExplorerClient({ storage, events, fetchImpl });
-  const b = createExplorerClient({ storage, events, fetchImpl });
+  const a = createExplorerClient({ storage, events, fetchImpl, deferWrite: (fn) => fn() });
+  const b = createExplorerClient({ storage, events, fetchImpl, deferWrite: (fn) => fn() });
   await a.fetchStats("masters", FEN);
   await b.fetchStats("lichess", FEN);
   await a.fetchStats("lichess", FEN);
   expect(fetchImpl).toHaveBeenCalledTimes(2);
   expect(Object.keys(JSON.parse(storage.getItem("prepforge.explorer.cache.v1")).entries)).toHaveLength(2);
+});
+
+it("a burst of new positions writes storage once, after it", async () => {
+  const storage = memoryStorage();
+  const set = vi.spyOn(storage, "setItem");
+  const deferred = [];
+  const client = createExplorerClient({ storage, events: {}, fetchImpl: async () => okResponse(RAW), deferWrite: (fn) => deferred.push(fn) });
+  for (let i = 0; i < 5; i += 1) await client.fetchStats("masters", `${FEN}-${i}`);
+  expect(set).not.toHaveBeenCalled();
+  expect(deferred).toHaveLength(1);
+  deferred[0]();
+  expect(Object.keys(JSON.parse(storage.getItem("prepforge.explorer.cache.v1")).entries)).toHaveLength(5);
 });

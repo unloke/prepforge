@@ -4,7 +4,7 @@ import { formatWorkspaceHash, parseWorkspaceHash, workspaceLocationFromState } f
 import { appSource } from "./test-app-source.js";
 import { asSlices } from "./state/as-slices.fixture.js";
 
-const training = { repertoire_id: "r", session_id: "s", line_order: ["line-a", "line-b"], prompt: { current_index: 1, total_lines: 2 } };
+const training = { repertoire_id: "r", session_id: "s", line_order: ["line-a", "line-b"], prompt: { current_index: 1, total_lines: 2, answer: { node_id: "n-e2e4", uci: "e2e4", san: "e4", fen_after: "after-e4", annotation: "", reply: null, alternatives: [] } } };
 const stats = { correct: 0, mistakes: 0, skipped: 1, history: [] };
 beforeEach(() => {
   const data = new Map();

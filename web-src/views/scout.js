@@ -509,16 +509,18 @@ export function createScoutView(deps) {
     return scoutState === state && state != null && scoutOpGen === opGen;
   }
 
-  function flushRender() {
+  // `settled`: the stream just ended, so the games are final and there is
+  // nothing left to coalesce — the plan and enrichment start now, not after
+  // their debounce.
+  function flushRender({ settled = false } = {}) {
     if (!scoutState?.games?.length) return;
     scoutState.profile = scoutModule.opponentProfile(scoutState.games);
     scoutState.explorerByColor = {};
     scoutState.engineAggByColor = {};
     renderScoutReport();
-    if (!isStreaming()) {
-      explorerEnrich.schedule();
-      engineAgg.schedule();
-    }
+    if (isStreaming()) return;
+    for (const pipeline of [explorerEnrich, engineAgg]) pipeline[settled ? "flush" : "schedule"]();
+    if (settled && !planPipeline.inFlight) planPipeline.flush();
   }
 
   function cancelEnrichmentQueues() {
@@ -1038,7 +1040,7 @@ export function createScoutView(deps) {
     if (accepted > 0) {
       invalidatePlanState();
     }
-    flushRender();
+    flushRender({ settled: true });
     saveToHistory(session);
     updateScoutControls();
     updateLiveCounter();
@@ -1161,7 +1163,7 @@ export function createScoutView(deps) {
         if (session.acceptedThisBatch > 0) {
           invalidatePlanState();
         }
-        flushRender();
+        flushRender({ settled: true });
         saveToHistory(session);
       } else {
         showScoutEmptyState(session, scoutSourceFailureMessage(session) || message);

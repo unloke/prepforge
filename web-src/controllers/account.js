@@ -9,6 +9,8 @@ import {
   markAuthReturn,
   savePendingAction,
 } from "../auth-gate.js";
+import { LICHESS_LINK_CHANNEL } from "../lichess-link.js";
+import { OAUTH_ERROR_MESSAGES } from "../oauth-errors.js";
 
 const LICHESS_KEY = "prepforge.lichess_username";
 // After the guest dismisses the sign-in modal, a burst of 401s from the same
@@ -822,8 +824,22 @@ export function createAccountController({
     }
   }
 
-  // Open Lichess sign-in in a popup; the callback page postMessages back, and
-  // polling remains as a fallback if the message is blocked.
+  // The linked accounts, read after a link lands: the primary becomes the name.
+  async function finishLichessLink() {
+    const status = await api("/api/lichess");
+    if (!status.linked) return;
+    const accounts = Array.isArray(status.accounts) ? status.accounts : [];
+    appState.lichessAccounts = accounts;
+    const primary = accounts.find((account) => account.is_primary) || accounts[0];
+    setLichessUsername(primary ? primary.username : status.username || "");
+    void refreshAuthStatus();
+    onLichessConnected();
+    setStatus(`Lichess: ${status.username}`);
+  }
+
+  // Open Lichess sign-in in a popup; its landing page reports back on a
+  // BroadcastChannel (see lichess-link.js) the moment the link is saved.
+  let linkChannel = null;
   function startLichessOAuth() {
     // Linking attaches the Lichess identity to a PrepForge account: the server
     // answers a guest with a 401, which used to open a popup of raw JSON.
@@ -832,47 +848,24 @@ export function createAccountController({
     const h = 660;
     const left = window.screenX + Math.max(0, (window.outerWidth - w) / 2);
     const top = window.screenY + Math.max(0, (window.outerHeight - h) / 2);
-    const popup = window.open(
+    linkChannel?.close();
+    const channel = new BroadcastChannel(LICHESS_LINK_CHANNEL);
+    linkChannel = channel;
+    channel.onmessage = (event) => {
+      channel.close();
+      if (linkChannel === channel) linkChannel = null;
+      if (event.data?.ok) {
+        finishLichessLink().catch((error) => setStatus(error.message, { severity: "error" }));
+      } else {
+        setStatus(OAUTH_ERROR_MESSAGES[event.data?.code] || "Lichess connection failed. Try again.", { severity: "error" });
+      }
+    };
+    window.open(
       "/api/lichess/login",
       "lichess-oauth",
       `width=${w},height=${h},left=${left},top=${top}`,
     );
     setStatus("Opening Lichess sign-in...");
-    const onMessage = (event) => {
-      if (!event.data || event.data.type !== "lichess-oauth") return;
-      window.removeEventListener("message", onMessage);
-      if (event.data.ok) {
-        void refreshLichessStatus();
-        // Refresh the linked-account state after the OAuth callback.
-        void refreshAuthStatus();
-        setStatus(`Lichess: ${event.data.detail}`);
-      } else {
-        setStatus(`Lichess sign-in failed: ${event.data.detail}`, { severity: "error" });
-      }
-    };
-    window.addEventListener("message", onMessage);
-    let tries = 0;
-    const poll = window.setInterval(async () => {
-      tries += 1;
-      try {
-        const status = await api("/api/lichess");
-        if (status.linked) {
-          window.clearInterval(poll);
-          window.removeEventListener("message", onMessage);
-          const accounts = Array.isArray(status.accounts) ? status.accounts : [];
-          appState.lichessAccounts = accounts;
-          const primary = accounts.find((account) => account.is_primary) || accounts[0];
-          setLichessUsername(primary ? primary.username : status.username || "");
-          void refreshAuthStatus();
-          onLichessConnected();
-          setStatus(`Lichess: ${status.username}`);
-          return;
-        }
-      } catch (_) {
-        /* ignore */
-      }
-      if (tries > 120 || (popup && popup.closed)) window.clearInterval(poll);
-    }, 1500);
   }
 
   return {

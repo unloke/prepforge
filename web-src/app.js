@@ -16,6 +16,7 @@ import { prefetchViews } from "./view-prefetch.js";
 import { paintPhoneTabs } from "./phone-tabs.js";
 import { maybeWelcome } from "./welcome-entry.js";
 import { oauthErrorFromUrl } from "./oauth-errors.js";
+import { reportLichessLink } from "./lichess-link.js";
 import { countOf } from "./plural.js";
 import { createBook, ensureBookLoaded, updateBookline } from "./analyze-book-state.js";
 import { announceRepertoireChanged } from "./repertoire-changes.js";
@@ -1856,7 +1857,9 @@ hooks.prefApplied = (name) => {
   if (coach && activeViewName() === "analyze" && coach.fen) { coach.cancel(); coach.update(coach.fen, coach.ctx); }
 };
 
-appReadyPromise = init()
+// The Lichess link popup's landing reports to the tab that opened it and closes
+// instead of booting a second app.
+appReadyPromise = (reportLichessLink() ? Promise.resolve() : init())
   .then(() => {
     document.documentElement.dataset.appReady = "true";
   })

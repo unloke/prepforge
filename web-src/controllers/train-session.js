@@ -931,53 +931,56 @@ async function submitTrainingMove(playedUci) {
   // attempt at a prompt is graded (the shared wrong-move rule).
   const hinted = trainState.trainHintLevel > 0;
   const attempt = trainState.trainAttempt || 1;
-  let result;
-  try {
-    result = await api("/api/train/move", {
-      method: "POST",
-      body: JSON.stringify({
-        session_id: prompt.session_id,
-        played_uci: playedUci,
-        hinted,
-        attempt,
-        local_date: localDateString(),
-      }),
-    });
-  } catch (error) {
-    // A rejected answer (the server answered 4xx) provably did not grade, so the
-    // same card comes back. A lost response may already be saved: the server's
-    // current prompt is fetched before the board reopens, because replaying the
-    // old answer would grade the next card wrong and record a false miss.
-    await trainRecovery.recoverAnswer(error, prompt, superseded);
-    return;
-  }
-  if (result.day_streak) appState.dayStreak = result.day_streak;
-  if (result.alternative) {
+  // The prompt carries its answer, so the verdict and the reply play at once;
+  // the server records the answer meanwhile, and its reply (the next card) is
+  // awaited only where the flow needs it.
+  const answer = prompt.answer;
+  const sent = api("/api/train/move", {
+    method: "POST",
+    body: JSON.stringify({
+      session_id: prompt.session_id,
+      played_uci: playedUci,
+      hinted,
+      attempt,
+      local_date: localDateString(),
+    }),
+  }).then((result) => ({ result }), (error) => ({ error }));
+  const confirmed = async () => {
+    const { result, error } = await sent;
+    if (error) {
+      // A rejected answer (the server answered 4xx) provably did not grade, so the
+      // same card comes back. A lost response may already be saved: the server's
+      // current prompt is fetched before the board reopens, because replaying the
+      // old answer would grade the next card wrong and record a false miss.
+      await trainRecovery.recoverAnswer(error, prompt, superseded);
+      return null;
+    }
+    if (result.day_streak) appState.dayStreak = result.day_streak;
+    return superseded() ? null : result;
+  };
+  const alternative = playedUci !== answer.uci && answer.alternatives.find((alt) => alt.uci === playedUci);
+  if (alternative) {
+    // Rare, and it reopens the same card: wait for the record first so a lost
+    // answer is recovered before the card comes back.
+    const result = await confirmed();
+    if (!result) return;
     const hintLevel = trainState.trainHintLevel;
     return answerAlternative({
-      fen: prompt.fen_before, playedUci, san: result.played_san || playedUci, still: () => !superseded(),
+      fen: prompt.fen_before, playedUci, san: alternative.san, still: () => !superseded(),
       reopen: async () => {
         await renderTraining(result.prompt || prompt, { keepBanner: true });
         trainState.trainHintLevel = hintLevel;
-        if (attempt >= 3) boards.train.setEngineArrow(prompt.expected_uci);
+        if (attempt >= 3) boards.train.setEngineArrow(answer.uci);
       },
     });
   }
   const stats = trainState.trainStats || (trainStatsReset(), trainState.trainStats);
 
-  if (!result.correct) {
-    if (attempt === 1) {
-      recordSessionMiss(training, result.missed_node_id, {
-        san: result.expected_san,
-        uci: result.expected_uci,
-        fenBefore: prompt.fen_before,
-        repertoireName: training?.repertoire_name || "",
-      });
-      tallyAnswer(stats, false);
-      await renderTrainStats();
-    }
+  // The tally waits for the record: an answer the server lost is played again,
+  // and must not count twice.
+  if (playedUci !== answer.uci) {
     trainState.trainBusy = true;
-    let playedSan = result.played_san || "";
+    let playedSan = "";
     try {
       const after = await boardAfterMove(prompt.fen_before, playedUci);
       playedSan = after.move?.san || playedSan;
@@ -986,58 +989,71 @@ async function submitTrainingMove(playedUci) {
       // Keep SAN-only feedback even if the preview move cannot be rendered.
     }
     playSound("wrong");
-    const annotation = result.annotation || "";
+    const annotation = answer.annotation || "";
     const tip = attempt >= 2 ? teachWhy({
       fen_before: prompt.fen_before,
-      expected_uci: result.expected_uci,
-      expected_san: result.expected_san,
+      expected_uci: answer.uci,
+      expected_san: answer.san,
       hint: { strategy: annotation, annotated: Boolean(annotation) },
     }, "") : annotation;
-    const banner = wrongMoveBanner({ attempt, playedSan, expectedSan: result.expected_san, tip });
+    const banner = wrongMoveBanner({ attempt, playedSan, expectedSan: answer.san, tip });
     setTrainBanner(banner.state, banner.title, banner.sub);
-    if (trainState.training) trainState.training.prompt = result.prompt;
     await sleep(950);
-    if (superseded()) return;
+    const result = await confirmed();
+    if (!result) return;
+    if (attempt === 1) {
+      recordSessionMiss(training, answer.node_id, {
+        san: answer.san,
+        uci: answer.uci,
+        fenBefore: prompt.fen_before,
+        repertoireName: training?.repertoire_name || "",
+      });
+      tallyAnswer(stats, false);
+      await renderTrainStats();
+    }
+    if (trainState.training) trainState.training.prompt = result.prompt;
     trainState.trainBusy = false;
     trainState.trainAttempt = attempt + 1;
     if (result.prompt) await renderTraining(result.prompt, { keepBanner: true });
-    if (attempt >= 2) boards.train.setEngineArrow(result.expected_uci);
+    if (attempt >= 2) boards.train.setEngineArrow(answer.uci);
     return;
   }
-  trainState.trainAttempt = 1;
-  // An answer played after a miss or the reveal moves on and scores nothing.
-  if (attempt === 1) tallyAnswer(stats, !hinted);
-  await renderTrainStats();
-  if (trainState.training) trainState.training.prompt = result.prompt;
   trainState.trainBusy = true;
   boards.train.setEngineArrow(null);
 
   // 1) Land the player's own move on the board (board animates), then the
   // answer's cue.
   boards.train.setPosition({
-    fen: result.fen_after_player || prompt.fen_before,
+    fen: answer.fen_after || prompt.fen_before,
     legalMoves: [],
-    lastMove: result.played_uci,
+    lastMove: playedUci,
     cue: false,
   });
   playSound("right");
-  setTrainBanner("correct", hinted ? "Correct, with a hint" : "Correct", result.played_san ? `You played ${result.played_san}` : "");
+  setTrainBanner("correct", hinted ? "Correct, with a hint" : "Correct", `You played ${answer.san}`);
 
   // 2) After a beat, let the opponent reply as its own animated step.
-  if (result.reply_uci && result.fen_after_reply) {
+  const reply = answer.reply;
+  if (reply) {
     await sleep(520);
     if (superseded()) return;
     boards.train.setPosition({
-      fen: result.fen_after_reply,
+      fen: reply.fen_after,
       legalMoves: [],
-      lastMove: result.reply_uci,
+      lastMove: reply.uci,
     });
-    setTrainBanner("move", "Opponent replies", result.reply_san || "");
+    setTrainBanner("move", "Opponent replies", reply.san || "");
     await sleep(440);
   } else {
     await sleep(480);
   }
-  if (superseded()) return;
+  const result = await confirmed();
+  if (!result) return;
+  trainState.trainAttempt = 1;
+  // An answer played after a miss or the reveal moves on and scores nothing.
+  if (attempt === 1) tallyAnswer(stats, !hinted);
+  await renderTrainStats();
+  if (trainState.training) trainState.training.prompt = result.prompt;
 
   trainState.trainBusy = false;
   if (result.prompt) {

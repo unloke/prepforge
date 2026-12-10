@@ -152,6 +152,54 @@ def test_correct_move_grades_and_completes_line(client):
     assert body["progress"]["attempts"] == 1
 
 
+def test_prompt_carries_what_the_client_grades_with(client):
+    """The rehearsal prompt ships its answer, the line's reply and the other
+    repertoire moves at the position, matching what /move then records."""
+    _register(client, "a@example.com")
+    created = client.post(
+        "/api/repertoires/create",
+        json={"name": "Two Firsts", "color": "white"},
+        headers=csrf_headers(client),
+    ).json()
+    rep, root = created["repertoire_id"], created["selected_node_id"]
+    parent = root
+    for uci in ("e2e4", "e7e5", "g1f3"):
+        parent = client.post(
+            "/api/build/add-move",
+            json={"repertoire_id": rep, "parent_node_id": parent, "move_uci": uci},
+            headers=csrf_headers(client),
+        ).json()["selected_node_id"]
+    client.post(
+        "/api/build/add-move",
+        json={"repertoire_id": rep, "parent_node_id": root, "move_uci": "d2d4"},
+        headers=csrf_headers(client),
+    )
+    body = _start(client, rep).json()
+    answer = body["prompt"]["answer"]
+    first = answer["uci"]
+    other = "d2d4" if first == "e2e4" else "e2e4"
+    assert [alt["uci"] for alt in answer["alternatives"]] == [other]
+    assert answer["alternatives"][0]["san"] in ("d4", "e4")
+    if first == "e2e4":
+        assert answer["san"] == "e4"
+        assert answer["reply"]["uci"] == "e7e5"
+        assert answer["reply"]["fen_after"]
+    moved = client.post(
+        "/api/train/move",
+        json={"session_id": body["session_id"], "played_uci": other},
+        headers=csrf_headers(client),
+    ).json()
+    assert moved["alternative"] is True
+    played = client.post(
+        "/api/train/move",
+        json={"session_id": body["session_id"], "played_uci": first},
+        headers=csrf_headers(client),
+    ).json()
+    assert played["correct"] is True
+    assert played["fen_after_player"] == answer["fen_after"]
+    assert played["reply_uci"] == (answer["reply"] or {}).get("uci")
+
+
 def test_wrong_move_is_marked_incorrect(client):
     _register(client, "a@example.com")
     rep = _white_repertoire_with_e4(client)

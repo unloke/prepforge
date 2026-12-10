@@ -29,8 +29,9 @@ function deferred() {
 
 const FEN_E4 = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const FEN_NF3 = "rnbqkbnr/pppp1ppp/8/4p3/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 2";
-const CARD_E4 = { session_id: "sess-1", fen_before: FEN_E4, legal_moves: ["e2e4", "d2d4"] };
-const CARD_NF3 = { session_id: "sess-1", fen_before: FEN_NF3, legal_moves: ["g1f3"], current_index: 0 };
+const CARD_E4 = { session_id: "sess-1", fen_before: FEN_E4, legal_moves: ["e2e4", "d2d4"],
+  answer: { node_id: "n-e2e4", uci: "e2e4", san: "e4", fen_after: "after-player", annotation: "", reply: { uci: "e7e5", san: "e5", fen_after: "after-reply" }, alternatives: [] } };
+const CARD_NF3 = { session_id: "sess-1", fen_before: FEN_NF3, legal_moves: ["g1f3"], current_index: 0, answer: { node_id: "n-g1f3", uci: "g1f3", san: "Nf3", fen_after: "after-nf3", annotation: "", reply: null, alternatives: [] } };
 
 function harness({ move, read } = {}) {
   const appState = {
@@ -149,7 +150,7 @@ describe("reconciling an unconfirmed answer", () => {
     const [, options] = h.notices.show.mock.calls[0];
     expect(options.tone).toBe("error");
     expect(options.actions[0].label).toBe("Retry sync");
-    expect(h.board.setPosition).not.toHaveBeenCalled();
+    expect(h.board.setPosition).not.toHaveBeenCalledWith(expect.objectContaining({ fen: FEN_E4 }));
   });
 
   it("Retry sync adopts the server's prompt once the read succeeds", async () => {
@@ -187,7 +188,7 @@ describe("reconciling an unconfirmed answer", () => {
       await attempt;
       expect(h.deps.renderTraining, change).not.toHaveBeenCalled();
       expect(h.deps.finishTrainingSession, change).not.toHaveBeenCalled();
-      expect(h.board.setPosition, change).not.toHaveBeenCalled();
+      expect(h.board.setPosition, change).not.toHaveBeenCalledWith(expect.objectContaining({ fen: FEN_NF3 }));
       // The abandoned reconciliation owns no lock: the new card stays playable.
       expect(h.trainState.trainBusy, change).toBe(false);
     }
@@ -220,6 +221,19 @@ describe("reconciling an unconfirmed answer", () => {
     await attempt;
     expect(h.notices.show).not.toHaveBeenCalled();
     expect(h.trainState.trainBusy).toBe(false);
+  });
+
+  it("the verdict and the reply play before the server answers; the tally waits for it", async () => {
+    const h = harness();
+    const attempt = h.submit("e2e4");
+    await vi.waitFor(() => expect(h.board.setPosition).toHaveBeenCalledWith(expect.objectContaining({ fen: "after-reply", lastMove: "e7e5" })));
+    expect(h.board.setPosition).toHaveBeenCalledWith(expect.objectContaining({ fen: "after-player", lastMove: "e2e4" }));
+    expect(h.deps.setTrainBanner).toHaveBeenCalledWith("correct", "Correct", "You played e4");
+    expect(h.trainState.trainStats.correct).toBe(0);
+    h.pending.resolve({ correct: true, prompt: CARD_NF3 });
+    await attempt;
+    expect(h.trainState.trainStats.correct).toBe(1);
+    expect(h.deps.renderTraining).toHaveBeenCalledWith(CARD_NF3);
   });
 
   it("a normal correct answer still advances without a reconciliation read", async () => {

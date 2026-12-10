@@ -119,6 +119,7 @@ export function createTrainRecovery(deps) {
       legalMoves: prompt.legal_moves || [],
       lastMove: null,
     });
+    trainState.trainBusy = false;
     setTrainBanner("move", "Your move", "That answer didn't save. Play it again.");
     setStatusError(error.message);
     syncTrainSessionControls();

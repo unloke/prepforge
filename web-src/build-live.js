@@ -6,10 +6,13 @@
 // state of every node written since then, the ids deleted since then, the name
 // and one entry per write. Applying it is idempotent, so a delta that also holds
 // this tab's own writes is harmless. Delivery is a conditional poll (an
-// unchanged repertoire costs one indexed read): every few seconds while the
-// Build view is open and visible, slower once nothing has changed for a minute,
-// paused while hidden, and immediately on focus, on return to the tab, or when
-// another tab of this browser announces a write over BroadcastChannel.
+// unchanged repertoire costs one indexed read). It runs on a timer only while
+// someone else can write the tree (it is shared with others, or it is theirs):
+// every few seconds while the Build view is open and visible, slower once
+// nothing has changed for a minute, paused while hidden. Every tree is checked
+// at once on focus, on return to the tab, or when another tab of this browser
+// announces a write over BroadcastChannel — which is all a tree only its owner
+// writes ever needs (their other device catches up when they turn to it).
 
 import { buildRole } from "./share-roles.js";
 
@@ -92,6 +95,10 @@ export function createBuildLive(deps) {
   // Polled only while Build shows a saved repertoire this account can read.
   const isOpen = deps.isOpen || (() => !!(appState.signedIn && !appState.sharedToken
     && buildState.build?.repertoire_id && !buildState.build.optimistic && deps.activeView() === "build"));
+  // Someone besides this account may write it: a tree shared with others, or
+  // one shared to this account.
+  const othersWrite = deps.othersWrite || (() => buildRole(buildState.build) !== "owner"
+    || Boolean((appState.repertoireList || []).find((rep) => rep.id === buildState.build?.repertoire_id)?.shared));
   const now = deps.now || (() => Date.now());
   const timers = deps.timers || globalThis;
   const doc = deps.doc || (typeof document === "undefined" ? null : document);
@@ -99,6 +106,7 @@ export function createBuildLive(deps) {
   let pulling = null;
   let lastChange = now();
   let stopped = false;
+  let checkNow = false;
 
   const busy = () => !!(buildState.buildFlushing || buildState.buildMutationSaving
     || buildState.buildAnnotationsSaving || buildState.buildLoading);
@@ -111,7 +119,9 @@ export function createBuildLive(deps) {
   async function tick() {
     timer = null;
     if (!isOpen() || doc?.hidden) return schedule(LIVE_POLL_MS);
+    if (!checkNow && !othersWrite()) return schedule(LIVE_POLL_MS);
     if (busy() || pulling) return schedule(LIVE_BUSY_RETRY_MS);
+    checkNow = false;
     pulling = pull().catch(() => {}).finally(() => { pulling = null; });
     await pulling;
     schedule(now() - lastChange < LIVE_IDLE_AFTER_MS ? LIVE_POLL_MS : LIVE_IDLE_POLL_MS);
@@ -148,6 +158,7 @@ export function createBuildLive(deps) {
 
   function poke() {
     lastChange = now();
+    checkNow = true;
     if (!pulling) schedule(0);
   }
 

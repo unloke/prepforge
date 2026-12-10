@@ -98,7 +98,6 @@ class ExplorerEvalEngine {
     this.engineDepth = null;
     this.key = null; // fen + candidate moves of the running search
     this.snapshot = null;
-    this.pollTimer = null;
   }
 
   wanted() {
@@ -145,10 +144,10 @@ class ExplorerEvalEngine {
       // No rows belong to a live position (mid-fetch, empty, or failed). The search
       // on the old position must actually STOP, not just be forgotten — otherwise it
       // burns a core at full depth on an off-screen position with nothing left to
-      // poll it. Park it (worker stays warm; `_ensureEngine` rebuilds if it is gone).
+      // read it. Park it (worker stays warm; `_ensureEngine` rebuilds if it is gone).
       this.key = null;
       this.snapshot = null;
-      this._stopPolling();
+      this._stopFollowing();
       if (this.engine) {
         try {
           this.engine.stopSearch();
@@ -164,7 +163,7 @@ class ExplorerEvalEngine {
     if (key === this.key) return;
     this.key = key;
     this.snapshot = null;
-    this._stopPolling();
+    this._stopFollowing();
     this.repaint();
     const engine = this.engine;
     try {
@@ -175,7 +174,7 @@ class ExplorerEvalEngine {
       });
       if (engine !== this.engine || key !== this.key) return;
       this._accept(snapshot);
-      if (snapshot.running !== false) this._poll();
+      if (snapshot.running !== false) this._follow();
     } catch (error) {
       if (engine !== this.engine || key !== this.key) return;
       this.snapshot = { error: error.message };
@@ -186,31 +185,26 @@ class ExplorerEvalEngine {
   _accept(snapshot) {
     this.snapshot = snapshot;
     this.repaint();
-    if (snapshot && snapshot.running === false) this._stopPolling();
+    if (snapshot && snapshot.running === false) this._stopFollowing();
   }
 
-  _poll() {
-    this._stopPolling();
+  // The provider reports every parsed depth and its bestmove: paint on that,
+  // not on a timer that lags the search and keeps reading after it ends.
+  _follow() {
     const engine = this.engine;
     const key = this.key;
-    this.pollTimer = setInterval(() => {
-      if (engine !== this.engine || key !== this.key) {
-        this._stopPolling();
-        return;
-      }
+    engine.watch?.(() => {
+      if (engine !== this.engine || key !== this.key) return;
       this._accept(engine.snapshot());
-    }, 450);
+    });
   }
 
-  _stopPolling() {
-    if (this.pollTimer) {
-      clearInterval(this.pollTimer);
-      this.pollTimer = null;
-    }
+  _stopFollowing() {
+    this.engine?.watch?.(null);
   }
 
   stop() {
-    this._stopPolling();
+    this._stopFollowing();
     this.key = null;
     this.snapshot = null;
     if (this.engine) {

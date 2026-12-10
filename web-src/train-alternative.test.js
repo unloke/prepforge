@@ -55,7 +55,7 @@ describe("another repertoire move", () => {
 
   it("in Rehearse reopens the prompt the server kept, without counting a miss", async () => {
     const { deps } = shared();
-    const prompt = { session_id: "s", fen_before: FEN, expected_move_uci: "g8f6" };
+    const prompt = { session_id: "s", fen_before: FEN, answer: { node_id: "n-g8f6", uci: "g8f6", san: "Nf6", fen_after: "after-nf6", annotation: "", reply: null, alternatives: [{ uci: "d7d5", san: "d5", fen_after: "after-d5" }] } };
     deps.trainState.training = { prompt };
     deps.trainState.trainMode = "all_lines";
     deps.trainState.trainStats = { mistakes: 0, correct: 0, streak: 3, history: [] };

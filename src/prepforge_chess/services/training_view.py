@@ -35,7 +35,21 @@ def prompt_to_json(
             for node in prompt.run_in
             if node.move is not None
         ],
+        # Graded at once on the client; POST /api/train/move records it.
+        "answer": {
+            "node_id": prompt.expected_node_id,
+            "uci": prompt.expected_move_uci,
+            "san": prompt.expected_move_san,
+            "fen_after": prompt.expected_fen_after,
+            "annotation": prompt.annotation,
+            "reply": _move_json(prompt.reply) if prompt.reply else None,
+            "alternatives": [_move_json(move) for move in prompt.alternatives],
+        },
     }
+
+
+def _move_json(move) -> dict[str, Any]:
+    return {"uci": move.uci, "san": move.san, "fen_after": move.fen_after}
 
 
 def smart_prompt_to_json(

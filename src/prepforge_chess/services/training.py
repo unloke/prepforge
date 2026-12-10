@@ -45,6 +45,12 @@ class TrainingPrompt:
     start_fen: str = ""
     run_in: Tuple[OpeningNode, ...] = ()
     annotation: str = ""
+    # What the client needs to grade an answer at once (the server still
+    # records it): the expected move's position after, the opponent's reply on
+    # this line, and the repertoire's other moves at this position.
+    expected_fen_after: str = ""
+    reply: Optional[MoveRecord] = None
+    alternatives: Tuple[MoveRecord, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -357,12 +363,17 @@ class _RehearsalTree:
         expected_nodes = self.asked(session, path)
         if not expected_nodes:
             return None
-        hydrate_opening_paths(self.repertoire.root_node, [line_node_id])
         by_id = {node.id: node for node in expected_nodes}
         expected = by_id.get(session.current_node_id or "") or expected_nodes[0]
+        siblings = sibling_moves(self.repertoire.root_node, path, expected)
+        hydrate_opening_paths(
+            self.repertoire.root_node, [line_node_id, *(node.id for node in siblings)]
+        )
         target_index = expected_nodes.index(expected)
         run_in = target_run_in(path, expected_nodes, target_index)
         move = _move_or_raise(expected)
+        position = path.index(expected)
+        reply = path[position + 1].move if position + 1 < len(path) else None
         return TrainingPrompt(
             session_id=session.id,
             repertoire_id=session.repertoire_id,
@@ -378,6 +389,9 @@ class _RehearsalTree:
             start_fen=run_in[0].move.fen_before if run_in else move.fen_before,
             run_in=tuple(run_in),
             annotation=node_annotation(expected),
+            expected_fen_after=move.fen_after,
+            reply=reply,
+            alternatives=tuple(node.move for node in siblings if node.move is not None),
         )
 
     def alternative(
