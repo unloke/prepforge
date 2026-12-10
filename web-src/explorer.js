@@ -178,11 +178,15 @@ export function createExplorerClient({ fetchImpl, storage, now, events = globalT
 
   // fetchStats(db, fen, {rating, topGames}) → normalized stats (see
   // normalizeExplorer). topGames is masters-only and capped at 4 upstream.
+  function cached(db, fen, { rating, topGames } = {}) {
+    const hit = readCache().entries[explorerUrl(db, fen, { rating, topGames })];
+    return hit && clock() - hit.at < CACHE_TTL_MS ? hit.data : null;
+  }
+
   async function fetchStats(db, fen, { rating, topGames } = {}) {
+    const hit = cached(db, fen, { rating, topGames });
+    if (hit) return hit;
     const url = explorerUrl(db, fen, { rating, topGames });
-    const cache = readCache();
-    const hit = cache.entries[url];
-    if (hit && clock() - hit.at < CACHE_TTL_MS) return hit.data;
 
     const wait = cooldownUntil - clock();
     if (wait > 0) throw new ExplorerRateLimited(wait);
@@ -215,5 +219,5 @@ export function createExplorerClient({ fetchImpl, storage, now, events = globalT
     return request;
   }
 
-  return { fetchStats, dispose: () => events.removeEventListener?.("storage", invalidate) };
+  return { cached, fetchStats, dispose: () => events.removeEventListener?.("storage", invalidate) };
 }

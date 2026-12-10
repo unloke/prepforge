@@ -26,7 +26,7 @@ export function createAnalyzeEntry(session) {
   ({ loadPgnIntoAnalyze, resetAnalysisVariations, revealAnalysisResults, runAnalysis,
     showAnalysisPly } = session);
   return {
-    fetchMyLichessGame, importLatestGame, loadAnalysisHistory, refreshAnalysisHistoryIfOpen,
+    fetchMyLichessGame, fetchLatestGame, importLatestGame, loadAnalysisHistory, refreshAnalysisHistoryIfOpen,
     invalidateAnalysisSource, recallAnalysis, deleteSavedAnalysis, syncPgnFromTree, openAnalyzeGame,
     bindAnalyzePgnInput, invalidateHistory: () => { analysisHistorySeq++; },
   };
@@ -75,6 +75,12 @@ export async function fetchMyLichessGame(accountId = null) {
       syncFetchMyGameButton();
     }
   }
+}
+
+// The full latest game (with PGN), or null when Lichess does not answer: the
+// import then fetches it itself.
+function fetchLatestGame() {
+  return api("/api/lichess/latest").catch(() => null);
 }
 
 // Both entry points import the same full response. A light hint can become

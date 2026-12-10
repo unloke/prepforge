@@ -237,21 +237,29 @@ export function startLichessOAuth() {
 //      lastMoveAt) is within LICHESS_RECENT_WINDOW_MS, so a stale baseline can
 //      never surface an hours-old game. Strict: a game with no usable timestamp
 //      is never auto-popped — it gets a non-intrusive status hint instead.
-//   3. Adaptive cadence: short polling right after activity (focus, tab visible,
-//      navigation) or on Analyze; back off to a low idle frequency otherwise —
-//      instead of a fixed 90s timer that runs even on a hidden tab.
+//   3. Cheap watch: while the tab is visible the browser itself asks Lichess's
+//      public /api/users/status (unlimited on Lichess's side, from the user's own
+//      IP) every 10s whether the linked players are in a game. Only a finish (in a
+//      game → not) costs a game probe. Focus, view switches and app start probe
+//      at once; a hidden tab does nothing until it comes back.
 //   4. One probe at a time: focus + visibility fire together when the user comes
 //      back to the tab, and the poll timer can land in the same instant, so a
 //      burst shares one request instead of spending the /latest rate limit. The
 //      response is applied only while it still belongs to the owner that asked.
 const LICHESS_RECENT_WINDOW_MS = 6 * 60 * 60 * 1000; // 6h: "recently finished"
-const LICHESS_POLL_ACTIVE_MS = 25 * 1000; // short cadence while active / on Analyze
-const LICHESS_POLL_IDLE_MS = 3 * 60 * 1000; // idle back-off
-const LICHESS_ACTIVE_WINDOW_MS = 3 * 60 * 1000; // how long activity keeps us "active"
+const LICHESS_STATUS_POLL_MS = 10 * 1000;
+// Lichess's guidance after a 429: wait a full minute.
+const LICHESS_STATUS_BACKOFF_MS = 60 * 1000;
 // focus + visibilitychange fire together, and a user alt-tabbing in and out
 // raises them again and again. One probe per burst is enough for a game that
 // finished seconds ago; the poll timer still runs at its own cadence.
 const LICHESS_FOCUS_MIN_GAP_MS = 2000;
+// Moving between views probes too, at most this often: the user is back at the
+// app, so a game they just finished is what they want next.
+const LICHESS_NAV_MIN_GAP_MS = 10 * 1000;
+// Opening the app right after a game is the usual way to arrive: an unreviewed
+// game that finished this recently is offered on the first sighting.
+const LICHESS_JUST_FINISHED_MS = 20 * 60 * 1000;
 
 // The visible "you just finished a game" card, and the games this session has
 // already handled (loading one through Last game counts). The baseline covers
@@ -263,6 +271,9 @@ let latestProbe = null;
 let newGameNudgeHold = null;
 let newGameNudgeVersion = 0;
 let watchWasAway = false, foregroundRefreshPending = false;
+// Whether a linked player was in a game at the last status read, and the watch
+// generation that read belongs to (a stop or restart drops a read in flight).
+let lichessWasPlaying = false, statusGeneration = 0;
 // The seen writes are ordered: dismissing the card for an older game and then
 // loading a newer one must leave the NEWER id as the server's last-seen, or a
 // reload would offer the game the user already reviewed.
@@ -276,8 +287,6 @@ export function startLichessGameWatch() {
   const sameIdentity = appState.lichessWatchIdentity === identity;
   stopLichessGameWatch();
   appState.lichessWatchIdentity = identity;
-  appState.lichessWatchStartedAt = Date.now();
-  appState.lichessLastActivity = Date.now();
   if (!sameIdentity) {
     appState.lichessBaselineId = null;
     latestProbe = null;
@@ -292,7 +301,6 @@ export function startLichessGameWatch() {
     if (document.visibilityState === 'hidden') return;
     const returned = watchWasAway;
     watchWasAway = false;
-    noteLichessActivity();
     if (returned && latestProbe) { foregroundRefreshPending = true; return; }
     if (!returned && Date.now() - (appState.lichessLastProbeAt || 0) < LICHESS_FOCUS_MIN_GAP_MS) return;
     void checkLatestLichessGame();
@@ -300,7 +308,11 @@ export function startLichessGameWatch() {
   appState.lichessOnBlur = () => { watchWasAway = true; };
   appState.lichessOnVisible = () => {
     if (document.visibilityState === "visible") appState.lichessOnFocus();
-    else watchWasAway = true;
+    else {
+      // A game that ends while hidden is the return probe's to find.
+      watchWasAway = true;
+      lichessWasPlaying = false;
+    }
   };
   window.addEventListener("focus", appState.lichessOnFocus);
   window.addEventListener('blur', appState.lichessOnBlur);
@@ -315,6 +327,8 @@ export function startLichessGameWatch() {
 }
 
 function stopLichessGameWatch() {
+  statusGeneration += 1;
+  lichessWasPlaying = false;
   if (appState.lichessPollTimer) {
     window.clearTimeout(appState.lichessPollTimer);
     appState.lichessPollTimer = null;
@@ -355,25 +369,48 @@ function watchIdentity() {
   return ids || appState.lichessUsername || "";
 }
 
-// Record user activity so the poll cadence stays short for a short window after.
+// A view switch: the user is here now, so check for a finished game at once
+// rather than waiting for a status change.
 export function noteLichessActivity() {
-  appState.lichessLastActivity = Date.now();
+  if (!appState.lichessOnFocus || document.visibilityState === "hidden") return; // watch not running
+  if (Date.now() - (appState.lichessLastProbeAt || 0) < LICHESS_NAV_MIN_GAP_MS) return;
+  void checkLatestLichessGame();
 }
 
-// Self-rescheduling poll: short cadence while recently active or on Analyze (where
-// a just-finished game is most relevant), otherwise a low idle frequency. Skips the
-// work entirely while the tab is hidden (the focus/visibility handlers catch up).
-function scheduleLichessPoll() {
+function watchUsernames() {
+  const names = lichessAccounts().map((account) => account.username).filter(Boolean);
+  return names.length ? names : [appState.lichessUsername].filter(Boolean);
+}
+
+function scheduleLichessPoll(delay = LICHESS_STATUS_POLL_MS) {
   if (appState.lichessPollTimer) window.clearTimeout(appState.lichessPollTimer);
+  appState.lichessPollTimer = null;
   if (!appState.lichessUsername) return;
-  const recentlyActive =
-    Date.now() - (appState.lichessLastActivity || 0) < LICHESS_ACTIVE_WINDOW_MS;
-  const active = recentlyActive || appState.currentView === "analyze";
-  const delay = active ? LICHESS_POLL_ACTIVE_MS : LICHESS_POLL_IDLE_MS;
+  const generation = statusGeneration;
   appState.lichessPollTimer = window.setTimeout(async () => {
-    if (document.visibilityState !== "hidden") await checkLatestLichessGame();
-    scheduleLichessPoll();
+    const next = document.visibilityState === "hidden" ? LICHESS_STATUS_POLL_MS : await readLichessStatus();
+    if (generation === statusGeneration) scheduleLichessPoll(next);
   }, delay);
+}
+
+// One status read; returns the delay until the next. A finish probes the game.
+async function readLichessStatus() {
+  const generation = statusGeneration;
+  const ids = watchUsernames().map(encodeURIComponent).join(",");
+  if (!ids) return LICHESS_STATUS_POLL_MS;
+  try {
+    const resp = await fetch(`https://lichess.org/api/users/status?ids=${ids}`);
+    if (resp.status === 429) return LICHESS_STATUS_BACKOFF_MS;
+    if (!resp.ok) return LICHESS_STATUS_POLL_MS;
+    const playing = (await resp.json()).some((user) => user.playing);
+    if (generation !== statusGeneration) return LICHESS_STATUS_POLL_MS;
+    const finished = lichessWasPlaying && !playing;
+    lichessWasPlaying = playing;
+    if (finished) void checkLatestLichessGame();
+  } catch {
+    // Offline or blocked: the next read tries again.
+  }
+  return LICHESS_STATUS_POLL_MS;
 }
 
 // Tri-state recency: true = finished within the window, false = finished but stale,
@@ -424,8 +461,11 @@ async function probeLatestLichessGame() {
   if (foregroundRefreshPending && appState.lichessBaselineId !== null) return;
   if (!latest || !latest.has_game) return;
   if (appState.lichessBaselineId === null) {
-    // First sighting this session: adopt as baseline, never pop.
+    // First sighting this session: the baseline. Only a game that finished
+    // minutes ago and was never reviewed is offered; anything older stays silent.
     appState.lichessBaselineId = latest.lichess_id;
+    const age = Date.now() - Date.parse(latest.finished_at || "");
+    if (latest.is_new && age <= LICHESS_JUST_FINISHED_MS) showNewGameWidget(latest);
     return;
   }
   const isNewerThanBaseline = latest.lichess_id !== appState.lichessBaselineId;
@@ -459,6 +499,9 @@ function showNewGameWidget(game) {
   const sub =
     `${game.white || "?"} vs ${game.black || "?"}` +
     `${game.result ? " · " + game.result : ""}`;
+  // The probe skipped the move text: fetch it while the card is up, so Analyze
+  // opens on the game at once instead of waiting on Lichess after the click.
+  const full = analyzeEntry?.fetchLatestGame();
   // Auto-dismiss after ~45s of being ignored; hover keeps it alive. Closing it
   // any way marks the game seen so the watcher doesn't re-surface it.
   const card = notices.show(sub, {
@@ -479,9 +522,8 @@ function showNewGameWidget(game) {
         onClick: async () => {
           switchView("analyze");
           // The same import Analyze's "Last game" runs: one path, so the board is
-          // oriented for this game and the game is acknowledged the same way. The
-          // probe skipped the move text, so the importer fetches the full game.
-          await analyzeEntry?.importLatestGame(game);
+          // oriented for this game and the game is acknowledged the same way.
+          await analyzeEntry?.importLatestGame((await full) || game);
         },
       },
     ],

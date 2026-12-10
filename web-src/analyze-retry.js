@@ -114,7 +114,7 @@ export function createAnalyzeRetry({
             const isFinal = !walk?.length && idx === rewindIds.length - 1;
             await selectAnalysisNode(stepId, { transient: !isFinal });
             if (replay !== session || token < actionSeq) return;
-            await sleepWalk(rewindMs);
+            if (!isFinal) await sleepWalk(rewindMs);
             if (replay !== session || token < actionSeq) return;
             if (session.analysis !== analysisState.analysis || currentNodeId() !== stepId) {
               exit({ restore: false });
@@ -147,7 +147,9 @@ export function createAnalyzeRetry({
             const expectedId = ply === 0 ? "root" : `m${ply}`;
             await showAnalysisPly(ply, { transient: idx < walk.length - 1 });
             if (replay !== session || token < actionSeq) return;
-            await sleepWalk(stepMs);
+            // The last step lands on the drill's position: open it at once
+            // rather than a dead beat after the slide starts.
+            if (idx < walk.length - 1) await sleepWalk(stepMs);
             if (replay !== session || token < actionSeq) return;
             // Manual navigation takes precedence over the automated walk.
             if (session.analysis !== analysisState.analysis || currentNodeId() !== expectedId) {

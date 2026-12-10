@@ -194,7 +194,7 @@ describe("standalone Analyze Retry engine", () => {
     });
   });
 
-  it("falls back to the opponent's exercises when the user's side played cleanly", () => {
+  it("offers no exercises when the user's side played cleanly", () => {
     // White is clean here; only Black's 4…Nc6 (blunder) and 8…Nf6 are graded errors.
     const clean = movesOf(
       ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6"],
@@ -209,10 +209,8 @@ describe("standalone Analyze Retry engine", () => {
     }
     const moments = reviewMoments(clean, []);
     expect(retryExercises(moments, 0, "white")).toEqual([]);
-    const plan = retryPlan(moments, 0, "white");
-    expect(plan.exercises.length).toBeGreaterThan(0);
-    expect(plan.exercises.every((m) => m.side === "black")).toBe(true);
-    expect(plan.exercises.map((m) => m.ply)).toEqual([4, 8]);
+    expect(retryPlan(moments, 0, "white")).toEqual({ exercises: [], wrapped: false });
+    expect(retryPlan(moments, 5, "white")).toEqual({ exercises: [], wrapped: false });
   });
 
   it("takes a missing best move from positionEvals (best_move_uci or pv) in reviewMoments", () => {
@@ -371,7 +369,8 @@ describe("standalone Analyze Retry engine", () => {
     // rather than cutting straight to the pre-position.
     expect(h.shownPlyLog).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect(h.appState.analysisCurrentNodeId).toBe("m6");
-    expect(h.sleepWalk.mock.calls).toEqual(Array.from({ length: 6 }, () => [880 / 6]));
+    // No beat after the last step: the drill opens as the final slide starts.
+    expect(h.sleepWalk.mock.calls).toEqual(Array.from({ length: 5 }, () => [880 / 6]));
   });
 
   it("walks into drills further than 16 plies away and rewinds off-mainline variations first", async () => {

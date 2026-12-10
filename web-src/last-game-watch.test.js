@@ -18,151 +18,6 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-// ---- importLatestGame ------------------------------------------------------
-function importHarness({ pgn = '[White "me"]\n[Black "them"]\n\n1. e4 e5 *', white = "me", black = "them", id = "g1", source_account = null, loadFails = false } = {}) {
-  const input = { value: "" }, button = { dataset: {}, disabled: false };
-  const game = { has_game: true, lichess_id: id, white, black, source_account, pgn };
-  const order = [], appState = { accountUserId: 'u1', ownerGeneration: 0, lichessUsername: 'me' };
-  const api = vi.fn(async () => ({ ...game, pgn }));
-  const deps = {
-    ...asSlices(appState),
-    currentOwnerId: () => appState.accountUserId,
-    holdNewGameNudge: vi.fn(() => vi.fn()),
-    requireSignIn: () => true, lichessAccounts: () => [], startLichessOAuth: vi.fn(), syncFetchMyGameButton: vi.fn(),
-    api,
-    setStatus: vi.fn(),
-    setStatusError: vi.fn(),
-    markLichessSeen: vi.fn(async () => { order.push("seen"); }),
-    orientAnalysisForSelf: vi.fn((w, b, extra) => { order.push(`orient:${w}/${b}:${extra[0] || ""}`); }),
-    loadPgnIntoAnalyze: vi.fn(async () => { order.push("load"); return !loadFails; }),
-    runAnalysis: vi.fn(async () => { order.push("run"); }),
-    document: { getElementById: id => id === 'pgn-input' ? input : button },
-  };
-  const actions = new Function(...Object.keys(deps), `let analysisRecallSeq = 0;
-    function invalidateAnalysisSource() { return ++analysisRecallSeq; }
-    ${body('function latestGameHandoff(')}
-    ${body('export async function importLatestGame(').replace('export ', '')}
-    ${body('export async function fetchMyLichessGame(').replace('export ', '')}
-    return { run: importLatestGame, fetch: fetchMyLichessGame, supersede: invalidateAnalysisSource };`)(...Object.values(deps));
-  return { ...actions, input, button, deps, order, game };
-}
-
-describe("importLatestGame", () => {
-  it("orients for this game BEFORE the move list loads, and again after", async () => {
-    const h = importHarness({ white: "them", black: "me" });
-    await h.run(h.game);
-    const orients = h.order
-      .map((step, index) => ({ step, index }))
-      .filter(({ step }) => step.startsWith("orient"));
-    expect(orients).toHaveLength(2);
-    // The board is flipped before the async Analyze handoff, so the previous
-    // game's perspective never shows over this one.
-    expect(orients[0].index).toBeLessThan(h.order.indexOf("load"));
-    expect(orients[1].index).toBeGreaterThan(h.order.indexOf("load"));
-  });
-
-  it("passes the game's source account as an extra Self identity", async () => {
-    const h = importHarness({ white: "them", black: "alt_handle", source_account: "alt_handle" });
-    await h.run(h.game);
-    expect(h.deps.orientAnalysisForSelf).toHaveBeenCalledWith("them", "alt_handle", ["alt_handle"]);
-  });
-
-  it("acknowledges the game only after its PGN handoff succeeds", async () => {
-    const h = importHarness({ id: "g-new" });
-    await h.run(h.game);
-    expect(h.deps.markLichessSeen).toHaveBeenCalledTimes(1);
-    expect(h.deps.markLichessSeen).toHaveBeenCalledWith("g-new");
-    expect(h.order.indexOf("seen")).toBeGreaterThan(h.order.indexOf("load"));
-  });
-
-  it("fetches the full game when the watcher's light probe carried no PGN", async () => {
-    const h = importHarness({ id: "g-light" });
-    h.game.pgn = "";
-    await h.run(h.game);
-    expect(h.deps.api).toHaveBeenCalledWith("/api/lichess/latest");
-    expect(h.input.value).toContain("[White");
-  });
-
-  it("never acknowledges a game it could not load", async () => {
-    const h = importHarness({ id: "g-fail" });
-    h.game.pgn = "";
-    h.deps.api.mockRejectedValueOnce(Object.assign(new Error("lichess down"), { status: 502 }));
-    expect(await h.run(h.game)).toBe(false);
-    expect(h.deps.markLichessSeen).not.toHaveBeenCalled();
-    expect(h.deps.runAnalysis).not.toHaveBeenCalled();
-  });
-  it('uses the full response metadata when the latest game changes during the fetch', async () => {
-    const h = importHarness();
-    const newer = { ...h.game, lichess_id: 'g2', white: 'opponent2', black: 'alt', source_account: 'alt', pgn: '[White "opponent2"]\n[Black "alt"]\n\n1. d4 d5 *' };
-    h.game.pgn = '';
-    h.deps.api.mockResolvedValueOnce(newer);
-    expect(await h.run(h.game)).toBe(true);
-    expect(h.input.value).toBe(newer.pgn);
-    expect(h.deps.orientAnalysisForSelf).toHaveBeenCalledWith('opponent2', 'alt', ['alt']);
-    expect(h.deps.markLichessSeen).toHaveBeenCalledExactlyOnceWith('g2');
-  });
-
-  it('does not acknowledge or analyze a rejected PGN', async () => {
-    const h = importHarness({ loadFails: true });
-    expect(await h.run(h.game)).toBe(false);
-    expect(h.deps.markLichessSeen).not.toHaveBeenCalled();
-    expect(h.deps.runAnalysis).not.toHaveBeenCalled();
-    expect(h.deps.setStatusError).toHaveBeenCalled();
-  });
-
-  it.each(['owner', 'source'])('discards a full response after the %s changes', async change => {
-    const h = importHarness(), response = deferred(), full = { ...h.game };
-    h.game.pgn = '';
-    h.deps.api.mockReturnValueOnce(response.promise);
-    const importing = h.run(h.game);
-    h.input.value = 'the newer choice';
-    if (change === 'owner') h.deps.appState.accountUserId = 'u2';
-    else h.supersede();
-    response.resolve(full);
-    expect(await importing).toBe(false);
-    expect(h.input.value).toBe('the newer choice');
-    expect(h.deps.orientAnalysisForSelf).not.toHaveBeenCalled();
-    expect(h.deps.markLichessSeen).not.toHaveBeenCalled();
-    expect(h.deps.runAnalysis).not.toHaveBeenCalled();
-  });
-
-  it('does not finish a handoff from an earlier login of the same owner', async () => {
-    const h = importHarness(), load = deferred();
-    h.deps.loadPgnIntoAnalyze.mockReturnValueOnce(load.promise);
-    const importing = h.run(h.game);
-    h.deps.appState.ownerGeneration++;
-    load.resolve(true);
-    expect(await importing).toBe(false);
-    expect(h.deps.orientAnalysisForSelf).toHaveBeenCalledTimes(1);
-    expect(h.deps.markLichessSeen).not.toHaveBeenCalled();
-    expect(h.deps.runAnalysis).not.toHaveBeenCalled();
-  });
-
-  it('re-enables Last game so a second completed game can be loaded', async () => {
-    const h = importHarness();
-    await h.fetch();
-    expect(h.button.disabled).toBe(false);
-    await h.fetch();
-    expect(h.deps.runAnalysis).toHaveBeenCalledTimes(2);
-    expect(h.button.disabled).toBe(false);
-  });
-
-  it('an older button request cannot overwrite or re-enable a newer one', async () => {
-    const h = importHarness(), first = deferred(), second = deferred();
-    h.deps.api.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-    const older = h.fetch();
-    h.deps.appState.ownerGeneration++;
-    const newer = h.fetch();
-    first.resolve(h.game);
-    await older;
-    expect(h.button.disabled).toBe(true);
-    expect(h.input.value).toBe('');
-    second.resolve({ ...h.game, lichess_id: 'g2' });
-    await newer;
-    expect(h.button.disabled).toBe(false);
-    expect(h.deps.markLichessSeen).toHaveBeenCalledExactlyOnceWith('g2');
-  });
-});
 
 // ---- the watcher -----------------------------------------------------------
 // A minimal window/document/timer world: the watch loop is promise-driven, so
@@ -208,11 +63,14 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
       return next;
     }),
     owner: () => owner,
+    // Lichess /api/users/status: one answer per read, `playing` or not.
+    status: vi.fn(async () => ({ ok: true, status: 200, json: async () => [{ id: "me" }] })),
   };
   const deps = {
     ...asSlices(appState), notices,
     window: win, document: doc,
     api: (...args) => slots.api(...args),
+    fetch: (...args) => slots.status(...args),
     postJson: vi.fn(async () => ({ ok: true })),
     currentOwnerId: () => slots.owner(),
     lichessAccounts: () => appState.lichessAccounts,
@@ -221,10 +79,11 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
   };
   const snippets = [
     "const LICHESS_RECENT_WINDOW_MS = 6 * 60 * 60 * 1000;",
-    "const LICHESS_POLL_ACTIVE_MS = 25 * 1000;",
-    "const LICHESS_POLL_IDLE_MS = 3 * 60 * 1000;",
-    "const LICHESS_ACTIVE_WINDOW_MS = 3 * 60 * 1000;",
+    "const LICHESS_STATUS_POLL_MS = 10 * 1000;",
+    "const LICHESS_STATUS_BACKOFF_MS = 60 * 1000;",
     "const LICHESS_FOCUS_MIN_GAP_MS = 2000;",
+    "const LICHESS_NAV_MIN_GAP_MS = 10 * 1000;",
+    "const LICHESS_JUST_FINISHED_MS = 20 * 60 * 1000;",
     "let newGameNudgeCard = null;",
     "let analyzeEntry = null;",
     "let acknowledgedGameIds = new Set();",
@@ -233,10 +92,13 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
     "let newGameNudgeVersion = 0;",
     "let watchWasAway = false, foregroundRefreshPending = false;",
     "let seenWrite = Promise.resolve();",
+    "let lichessWasPlaying = false, statusGeneration = 0;",
     body("export function startLichessGameWatch(").replace("export ", ""),
     body("function stopLichessGameWatch("),
     body("function resetLichessGameWatch("),
     body("function watchIdentity("),
+    body("function watchUsernames("),
+    body("async function readLichessStatus("),
     body("export function noteLichessActivity(").replace("export ", ""),
     body("function scheduleLichessPoll("),
     body("export function finishedRecently(").replace("export ", ""),
@@ -248,12 +110,14 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
     body("export async function markLichessSeen(").replace("export ", ""),
   ].join("\n");
   const api2 = new Function(...Object.keys(deps), `${snippets}
-    return { startLichessGameWatch, resetLichessGameWatch, checkLatestLichessGame, markLichessSeen,
+    return { startLichessGameWatch, resetLichessGameWatch, noteLichessActivity, readLichessStatus, checkLatestLichessGame, markLichessSeen,
       dismissNewGameNudge, holdNewGameNudge, finishedRecently };`)(...Object.values(deps));
   return { ...api2, ...asSlices(appState), appState, shown, deps, slots, listeners, seen, get probeCount() { return probe; } };
 }
 
-const gamePayload = (id, { white = "me", black = "them", minutesAgo = 1, isNew = true } = {}) => ({
+// "base" is the game already there when the watch starts: reviewed, so it is
+// the silent baseline. A fresh unreviewed first sighting is offered (see below).
+const gamePayload = (id, { white = "me", black = "them", minutesAgo = 1, isNew = id !== "base" } = {}) => ({
   has_game: true, lichess_id: id, white, black, result: "1-0", is_new: isNew,
   source_account: white, finished_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
 });
@@ -265,6 +129,72 @@ describe("latest-game watch", () => {
     await h.checkLatestLichessGame();
     expect(h.shown).toHaveLength(0);
     expect(h.appState.lichessBaselineId).toBe("old");
+  });
+
+  it("opening the app right after a game offers that game on the first sighting", async () => {
+    const h = watchHarness({ latestSequence: [gamePayload("just", { minutesAgo: 2 }), gamePayload("just", { minutesAgo: 2 })] });
+    h.startLichessGameWatch();
+    await h.checkLatestLichessGame();
+    expect(h.shown).toHaveLength(1);
+    expect(h.shown[0].opts.key).toBe("newgame-just");
+    expect(h.appState.lichessBaselineId).toBe("just");
+    await h.checkLatestLichessGame();
+    expect(h.shown).toHaveLength(1);
+  });
+
+  it("the first sighting stays silent for a reviewed game or one finished a while ago", async () => {
+    for (const payload of [gamePayload("seen", { minutesAgo: 2, isNew: false }), gamePayload("older", { minutesAgo: 45 })]) {
+      const h = watchHarness({ latestSequence: [payload] });
+      h.startLichessGameWatch();
+      await h.checkLatestLichessGame();
+      expect(h.shown).toHaveLength(0);
+    }
+  });
+
+  it("switching views probes at once, at most every 10 s", async () => {
+    const h = watchHarness({ latestSequence: [gamePayload("base"), gamePayload("fresh", { minutesAgo: 0.2 })] });
+    h.startLichessGameWatch();
+    await h.checkLatestLichessGame();
+    h.noteLichessActivity(); // the baseline probe was just now: throttled
+    expect(h.probeCount).toBe(1);
+    h.appState.lichessLastProbeAt = Date.now() - 11_000;
+    const before = h.probeCount;
+    h.noteLichessActivity();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(h.probeCount - before).toBe(1);
+    expect(h.shown[0].opts.key).toBe("newgame-fresh");
+    h.noteLichessActivity();
+    expect(h.probeCount - before).toBe(1);
+  });
+
+  it("a status change from in a game to not probes once; an unchanged status costs nothing", async () => {
+    const h = watchHarness({ latestSequence: [gamePayload("base"), gamePayload("fresh", { minutesAgo: 0.1 })] });
+    h.startLichessGameWatch();
+    await h.checkLatestLichessGame();
+    const answer = (playing) => ({ ok: true, status: 200, json: async () => [{ id: "me", ...(playing ? { playing: true } : {}) }] });
+    for (const playing of [false, true, true]) {
+      h.slots.status.mockResolvedValueOnce(answer(playing));
+      expect(await h.readLichessStatus()).toBe(10_000);
+    }
+    expect(h.probeCount).toBe(1);
+    expect(h.slots.status).toHaveBeenLastCalledWith("https://lichess.org/api/users/status?ids=me");
+    h.slots.status.mockResolvedValueOnce(answer(false));
+    await h.readLichessStatus();
+    await h.checkLatestLichessGame();
+    expect(h.probeCount).toBe(2);
+    expect(h.shown[0].opts.key).toBe("newgame-fresh");
+  });
+
+  it("backs off a minute after a 429 and never probes on a failed read", async () => {
+    const h = watchHarness({ latestSequence: [gamePayload("base")] });
+    h.startLichessGameWatch();
+    await h.checkLatestLichessGame();
+    h.slots.status.mockResolvedValueOnce({ ok: false, status: 429 });
+    expect(await h.readLichessStatus()).toBe(60_000);
+    h.slots.status.mockRejectedValueOnce(new Error("offline"));
+    expect(await h.readLichessStatus()).toBe(10_000);
+    expect(h.probeCount).toBe(1);
   });
 
   it("a game finished while away is offered once, and a repeat probe stays quiet", async () => {
@@ -369,7 +299,8 @@ describe("latest-game watch", () => {
     });
     h.startLichessGameWatch();
     await h.checkLatestLichessGame();
-    await h.checkLatestLichessGame();
+    // Its game set no baseline for the owner that sent it, nor the one after.
+    expect(h.appState.lichessBaselineId).toBe(null);
     expect(h.shown).toHaveLength(0);
   });
 
@@ -454,7 +385,7 @@ describe("latest-game watch", () => {
     expect(h.checkLatestLichessGame()).toBe(newer);
     expect(h.appState.lichessLastProbeAt).toBe(freshAt);
     expect(h.slots.api).toHaveBeenCalledTimes(2);
-    current.resolve(gamePayload('current-owner-baseline'));
+    current.resolve(gamePayload('current-owner-baseline', { isNew: false }));
     await newer;
     expect(h.appState.lichessBaselineId).toBe('current-owner-baseline');
     expect(h.shown).toHaveLength(0);

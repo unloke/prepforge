@@ -148,6 +148,14 @@ describe("createExplorerClient", () => {
     expect(second).toEqual(first);
   });
 
+  it("answers cached() synchronously, null before the first fetch", async () => {
+    const client = createExplorerClient({ fetchImpl: async () => okResponse(RAW), storage: memoryStorage() });
+    expect(client.cached("masters", FEN)).toBeNull();
+    const stats = await client.fetchStats("masters", FEN);
+    expect(client.cached("masters", FEN)).toEqual(stats);
+    expect(client.cached("lichess", FEN)).toBeNull();
+  });
+
   it("expires cache entries after the TTL", async () => {
     const fetchImpl = vi.fn(async () => okResponse(RAW));
     let t = 1_000;

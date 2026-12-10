@@ -598,12 +598,16 @@ function openDockOptions() {
   toggleDockOptions();
 }
 
-// Arrow-keying through a line fires selectBuildNode per ply; one trailing fetch
-// 350ms after the player settles is plenty (and most settles hit the cache).
+// Arrow-keying through a line fires selectBuildNode per ply; a network fetch
+// waits until the player settles 350ms. A cached position costs nothing, so it
+// paints at once.
 function scheduleExplorerRefresh() {
   if (!explorerDrawerOpen()) return;
   window.clearTimeout(explorerTimer);
-  explorerTimer = window.setTimeout(refreshExplorerPanel, 350);
+  const node = buildState.buildCurrentNodeId && buildState.buildNodeById.get(buildState.buildCurrentNodeId);
+  const hit = node?.fen && explorerClient?.cached?.(explorerDb, node.fen, { rating: effectiveMaiaRating() });
+  if (hit) void refreshExplorerPanel();
+  else explorerTimer = window.setTimeout(refreshExplorerPanel, 350);
 }
 
 // A one-line message in place of the rows; it belongs to no position.
