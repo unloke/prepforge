@@ -260,7 +260,7 @@ async function shot(page, name) {
 // ===========================================================================
 async function scenarioButtonOrientation() {
   const { page, state, errors } = await openPage();
-  state.latest = game("g-w", "me_user", "opp_a", "me_user");
+  state.latest = game("g-w", "me_user", "opp_a", "me_user", 60);
   await goAnalyze(page);
   await waitForBaseline(state);
   // First game: Self is White.
@@ -298,7 +298,7 @@ async function scenarioButtonOrientation() {
 // ===========================================================================
 async function scenarioNudgeOrientation() {
   const { page, state, errors } = await openPage();
-  state.latest = game("b-w", "me_user", "opp_a", "me_user");
+  state.latest = game("b-w", "me_user", "opp_a", "me_user", 60);
   await goAnalyze(page);
   await waitForBaseline(state);
   await clickLastGame(page);
@@ -478,31 +478,37 @@ async function scenarioErrorRecovery() {
 
 async function scenarioCanonicalFullGame() {
   const { page, state, errors } = await openPage();
-  state.latest = game('ffbase01', 'me_user', 'old_opponent', 'me_user');
+  // Finished an hour ago: the silent baseline, not a just-finished game.
+  state.latest = game('ffbase01', 'me_user', 'old_opponent', 'me_user', 60);
   await goAnalyze(page);
   await waitForBaseline(state);
   state.latest = game('ffhint01', 'me_user', 'hint_opponent', 'me_user');
   await returnToTab(page);
   await page.locator('#notices .notice', { hasText: 'You just finished a game!' }).waitFor();
+  // The card fetched its game's moves when it appeared: a newer game finishing
+  // before the click does not swap what the card opens.
   state.latest = game('ffnew002', 'new_opponent', 'alt_handle', 'alt_handle');
-  await clickNudgeAnalyze(page, 'ffnew002');
-  check('F1 light G1 → full G2 uses G2 PGN', (await page.locator('#pgn-input').inputValue()).includes('ffnew002'));
-  check('F2 light G1 → full G2 uses G2 Black orientation', await orientation(page) === ORIENT_FIRST.black, await orientation(page));
-  check('F3 light G1 → full G2 acknowledges G2 exactly once', JSON.stringify(state.seenPosts) === JSON.stringify(['ffnew002']), state.seenPosts);
+  await clickNudgeAnalyze(page, 'ffhint01');
+  check('F1 the card opens the game it names', (await page.locator('#pgn-input').inputValue()).includes('ffhint01'));
+  check('F2 that game is oriented for White', await orientation(page) === ORIENT_FIRST.white, await orientation(page));
+  check('F3 the card acknowledges its game exactly once', JSON.stringify(state.seenPosts) === JSON.stringify(['ffhint01']), state.seenPosts);
+  check('F5 the card made one full fetch, before the click', state.fullCalls === 1, state.fullCalls);
   check('F4 no console errors', errors.length === 0, errors.slice(0, 3));
   await page.close();
 }
 
 async function scenarioFailedNudgeImport() {
   const { page, state, errors } = await openPage();
-  state.latest = game('ggbase01', 'me_user', 'old_opponent', 'me_user');
+  // Finished an hour ago: the silent baseline, not a just-finished game.
+  state.latest = game('ggbase01', 'me_user', 'old_opponent', 'me_user', 60);
   await goAnalyze(page);
   await waitForBaseline(state);
   state.latest = game('ggfail01', 'opponent', 'me_user', 'me_user');
+  // Lichess fails the card's prefetch and the click's own fetch alike.
+  state.fullStatus = 502;
   await returnToTab(page);
   const nudge = page.locator('#notices .notice', { hasText: 'You just finished a game!' });
   await nudge.waitFor();
-  state.fullStatus = 502;
   await nudge.locator('button.notice-action', { hasText: 'Analyze' }).click();
   await page.getByText('Lichess unavailable', { exact: false }).first().waitFor();
   check('G1 failed nudge fetch sends no seen mutation', state.seenPosts.length === 0, state.seenPosts);
@@ -515,9 +521,25 @@ async function scenarioFailedNudgeImport() {
   await page.close();
 }
 
+// Opening the app right after a game: an unreviewed game that finished minutes
+// ago is offered on the first probe; an hour-old one stays the silent baseline.
+async function scenarioColdStartOffer() {
+  for (const [minutes, offered] of [[3, true], [60, false]]) {
+    const { page, state, errors } = await openPage();
+    state.latest = game(`cold${minutes}`, 'me_user', 'opponent', 'me_user', minutes);
+    await goAnalyze(page);
+    await waitForBaseline(state);
+    await page.waitForTimeout(800);
+    const shown = (await nudgeText(page)).includes('You just finished a game!');
+    check(`I${offered ? 1 : 2} a game finished ${minutes} min ago is ${offered ? '' : 'not '}offered at start`, shown === offered, await nudgeText(page));
+    check(`I${offered ? 3 : 4} no console errors`, errors.length === 0, errors.slice(0, 3));
+    await page.close();
+  }
+}
+
 async function scenarioInvalidPgn() {
   const { page, state, errors } = await openPage();
-  state.latest = game('hhbad001', 'me_user', 'opponent', 'me_user');
+  state.latest = game('hhbad001', 'me_user', 'opponent', 'me_user', 60);
   state.latest.pgn = state.latest.pgn.replace('Nf3', 'Qa9');
   await goAnalyze(page);
   await clickLastGame(page);
@@ -528,7 +550,7 @@ async function scenarioInvalidPgn() {
   await page.close();
 }
 
-const scenarios = [scenarioButtonOrientation, scenarioNudgeOrientation, scenarioNudgeDismissal, scenarioFocusReturn, scenarioErrorRecovery, scenarioCanonicalFullGame, scenarioFailedNudgeImport, scenarioInvalidPgn];
+const scenarios = [scenarioButtonOrientation, scenarioNudgeOrientation, scenarioNudgeDismissal, scenarioFocusReturn, scenarioErrorRecovery, scenarioCanonicalFullGame, scenarioFailedNudgeImport, scenarioColdStartOffer, scenarioInvalidPgn];
 for (const run of scenarios) {
   console.log(`[last-game-smoke] ${run.name}`);
   try { await run(); }

@@ -127,6 +127,9 @@ describe("Scout row actions", () => {
   });
 
   afterEach(() => {
+    // A finished stream starts the plan at once; drop it with the view so it
+    // never paints after this test's document is gone.
+    try { lastView?.discardReport(); } catch { /* the stub DOM may lack a part */ }
     delete globalThis.document;
   });
 
