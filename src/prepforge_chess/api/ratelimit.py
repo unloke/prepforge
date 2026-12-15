@@ -30,14 +30,29 @@ def client_ip(request: Request) -> str:
 
 limiter = Limiter(key_func=client_ip, storage_uri="memory://")
 
-# Failed sign-ins per account, from any number of addresses.
+# Failed sign-ins per account from one address, and per account from every
+# address together. The first stops a guesser; the second bounds one spread over
+# many addresses, high enough that locking the owner out takes hours of steady
+# requests instead of ten.
 LOGIN_FAILURES = parse("10/15minutes")
+ACCOUNT_LOGIN_FAILURES = parse("200/day")
 
 
-def login_blocked(email: str) -> bool:
-    return limiter.enabled and not limiter.limiter.test(LOGIN_FAILURES, "login-failures", email)
+def login_blocked(email: str, address: str) -> bool:
+    return limiter.enabled and not (
+        limiter.limiter.test(LOGIN_FAILURES, "login-failures", email, address)
+        and limiter.limiter.test(ACCOUNT_LOGIN_FAILURES, "account-login-failures", email)
+    )
 
 
-def record_login_failure(email: str) -> None:
+def record_login_failure(email: str, address: str) -> None:
     if limiter.enabled:
-        limiter.limiter.hit(LOGIN_FAILURES, "login-failures", email)
+        limiter.limiter.hit(LOGIN_FAILURES, "login-failures", email, address)
+        limiter.limiter.hit(ACCOUNT_LOGIN_FAILURES, "account-login-failures", email)
+
+
+def clear_account_login_failures(email: str) -> None:
+    """A completed password reset proves the owner: guesses against the old
+    password stop counting against the account."""
+    if limiter.enabled:
+        limiter.limiter.clear(ACCOUNT_LOGIN_FAILURES, "account-login-failures", email)

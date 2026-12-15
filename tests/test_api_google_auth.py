@@ -40,7 +40,7 @@ def _mock_google(monkeypatch):
     )
     monkeypatch.setattr(
         "prepforge_chess.api.routers.google_auth.fetch_userinfo",
-        lambda token, **kw: {"email": "Player@Gmail.com", "name": "Player One"},
+        lambda token, **kw: {"email": "Player@Gmail.com", "email_verified": True, "name": "Player One"},
     )
 
 
@@ -150,3 +150,42 @@ def test_callback_binds_to_existing_email_account(google_client, monkeypatch):
     with db.make_engine().connect() as conn:
         count = conn.exec_driver_sql("SELECT COUNT(*) FROM users").fetchone()[0]
     assert count == 1
+
+
+def test_binding_a_password_account_ends_its_password_and_sessions(google_client):
+    """Sign-up never proves the address: whoever registered this email with a
+    password must not keep a way in once its Google owner signs in."""
+    from api_helpers import csrf_headers
+    from prepforge_chess.api import main
+
+    squatter = TestClient(main.app)
+    r = squatter.post(
+        "/api/auth/register",
+        json={"email": "player@gmail.com", "password": "squatterpw1"},
+        headers=csrf_headers(squatter),
+    )
+    assert r.status_code == 201
+    assert squatter.get("/api/auth/me").status_code == 200
+
+    assert _run_login_flow(google_client).headers["location"] == "/?signed_in=1"
+    me = google_client.get("/api/auth/me").json()
+    assert me["has_password"] is False
+    assert me["display_name"] == "Player One"
+
+    assert squatter.get("/api/auth/me").status_code == 401
+    r = squatter.post(
+        "/api/auth/login",
+        json={"email": "player@gmail.com", "password": "squatterpw1"},
+        headers=csrf_headers(squatter),
+    )
+    assert r.status_code == 401
+
+
+def test_unverified_google_email_is_refused(google_client, monkeypatch):
+    monkeypatch.setattr(
+        "prepforge_chess.api.routers.google_auth.fetch_userinfo",
+        lambda token, **kw: {"email": "player@gmail.com", "email_verified": False},
+    )
+    r = _run_login_flow(google_client)
+    assert r.headers["location"] == "/?oauth_error=google_email_unverified"
+    assert google_client.get("/api/auth/me").status_code == 401

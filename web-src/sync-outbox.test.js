@@ -5,8 +5,8 @@ import { buildAddId, buildDeleteId, buildOutbox } from "./build-outbox.js";
 import { trainAttemptId, trainOutbox } from "./train-outbox.js";
 import { acquireFlushLock, createSyncQueue, refreshFlushLock, releaseFlushLock } from "./sync-queue.js";
 
-// Outbox merge rules (R-03/R-04): rejected training attempts are kept, rejected
-// Build edits are reported once and dropped, settled ops never return, and a cross-tab lock stops two
+// Outbox merge rules (R-03/R-04): refused training attempts and Build edits are
+// reported once and dropped, settled ops never return, and a cross-tab lock stops two
 // tabs from double-sending the same queue. Each feature merges its own slice
 // (build-outbox.js, train-outbox.js); storage itself is outbox-db.js.
 
@@ -32,7 +32,7 @@ const buildEntry = { tempId: "t1", parentRef: "root", uci: "e2e4" };
 const mergeOutboxState = composeOutboxMerge([buildOutbox, trainOutbox]);
 const hasWork = (state) => !!(state.build.pending.length || state.build.pendingDeletes.length
   || state.train.pending.length);
-const isQuiescent = (state) => !hasWork(state) && !state.train.rejected.length;
+const isQuiescent = (state) => !hasWork(state);
 
 // The merge applied by every durable write, without the IndexedDB transport.
 function memoryOutbox() {
@@ -44,14 +44,14 @@ function memoryOutbox() {
 }
 
 describe("outbox state", () => {
-  it("round-trips the queue and keeps rejected training attempts", () => {
+  it("round-trips the queue", () => {
     const state = {
       build: {
         pending: [buildEntry],
         pendingDeletes: [{ tempId: "d1" }],
         idMap: { t1: 11 },
       },
-      train: { pending: [{ attempt: "u1" }], rejected: [{ sessionId: "s", attempts: [], status: 422 }] },
+      train: { pending: [{ attempt: "u1" }] },
     };
     const box = memoryOutbox();
     box.save(state);
@@ -137,7 +137,7 @@ describe("cross-tab flush lock", () => {
 describe("outbox settling", () => {
   const empty = {
     build: { pending: [], pendingDeletes: [], idMap: {} },
-    train: { pending: [], rejected: [] },
+    train: { pending: [] },
   };
 
   let box;
@@ -149,10 +149,10 @@ describe("outbox settling", () => {
     box.save({
       ...empty,
       build: { ...empty.build, pending: [buildEntry] },
-      train: { pending: [{ attempt_uuid: "u1" }], rejected: [] },
+      train: { pending: [{ attempt_uuid: "u1" }] },
     });
     // Build's queue empties and is confirmed: only Build's op is tombstoned.
-    box.save({ ...empty, train: { pending: [{ attempt_uuid: "u1" }], rejected: [] } },
+    box.save({ ...empty, train: { pending: [{ attempt_uuid: "u1" }] } },
       { build: { adds: [buildAddId(buildEntry)] } },
     );
     let stored = box.load();
@@ -164,13 +164,6 @@ describe("outbox settling", () => {
     box.save(empty, { train: ["u1"] });
     stored = box.load();
     expect(isQuiescent(stored)).toBe(true);
-  });
-
-  it("never reports quiescent while rejected ops are kept for review", () => {
-    box.save({ ...empty, train: { ...empty.train, rejected: [{ sessionId: "s", attempts: [], status: 422 }] } });
-    const stored = box.load();
-    expect(hasWork(stored)).toBe(false);
-    expect(isQuiescent(stored)).toBe(false);
   });
 
   it("merges a stale tab's write instead of overwriting newer ops (R-04)", () => {
@@ -194,7 +187,7 @@ describe("outbox settling", () => {
     const state = {
       ...empty,
       build: { ...empty.build, pendingDeletes: [{ id: "n1" }, { id: "n2" }] },
-      train: { pending: [{ attempt_uuid: "u1" }, { attempt_uuid: "u2" }], rejected: [] },
+      train: { pending: [{ attempt_uuid: "u1" }, { attempt_uuid: "u2" }] },
     };
     box.save(state);
     box.save(empty, { build: { deletes: ["n1"] }, train: ["u1"] });

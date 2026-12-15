@@ -1235,18 +1235,52 @@ def test_sync_batch_rolls_back_on_later_uuid_collision():
     assert repo.load_training_session(session.id) == before
 
 
-def test_sync_old_generation_cannot_mutate_rebuilt_session():
+def test_sync_old_generation_grades_answers_but_keeps_rebuilt_session():
+    """Another device rebuilt the queue while this one trained offline: the
+    old answers still grade (exactly once), the rebuilt session is untouched
+    and the old position is not applied."""
     repo = _repository()
     rep, ids = _build(repo)
-    service = SmartTrainingService(repo, tid("t-owner"))
+    owner = tid("t-owner")
+    service = SmartTrainingService(repo, owner)
     old = service.start_or_resume(rep.id)
     rebuilt = service.start_or_resume(rep.id, fresh=True)
     assert old.id == rebuilt.id
-    with pytest.raises(ValueError, match="generation"):
-        service.sync_progress(old.id, [{"node_id": ids["e4"], "correct": False, "attempt_uuid": "late"}],
-            card_index=999, queue=[], session_generation=old.created_at.isoformat(), owner_user_id=tid("t-owner"))
-    assert repo.get_attempt_receipt(old.id, "late") is None
+    late = [{"node_id": ids["e4"], "correct": False, "attempt_uuid": "late"}]
+    for _ in range(2):  # a lost response retries the same attempt
+        service.sync_progress(old.id, late, card_index=999, queue=[], state_version=old.state_version,
+            session_generation=old.created_at.isoformat(), owner_user_id=owner)
+        assert service.sync_state_applied is False
+    assert repo.get_attempt_receipt(old.id, "late") is not None
+    progress = repo.load_training_progress(rep.id, ids["e4"], owner_user_id=owner)
+    assert (progress.attempts, progress.correct_attempts) == (1, 0)
     assert repo.load_training_session(old.id) == rebuilt
+
+
+def test_sync_grades_answers_from_a_repertoire_the_rebuilt_queue_left_out():
+    """A mixed queue rebuilt elsewhere may hold none of the old queue's
+    repertoires; answers on any repertoire the owner can train still count."""
+    repo = _repository()
+    white, ids = _build(repo)
+    black = _build_black(repo)
+    owner = tid("t-owner")
+    insert_users(repo.engine, owner)
+    _claim(repo, owner, white, black)
+    service = SmartTrainingService(repo, owner)
+    session = service.start_or_resume(black.id)
+    rebuilt = service.start_or_resume(black.id, fresh=True)
+    service.sync_progress(session.id, [{"node_id": ids["d4"], "correct": True, "attempt_uuid": "w1"}],
+        session_generation=session.created_at.isoformat(), owner_user_id=owner)
+    assert repo.load_training_progress(white.id, ids["d4"], owner_user_id=owner).attempts == 1
+    assert repo.load_training_session(session.id) == rebuilt
+    stranger = SmartTrainingService(repo, tid("t-stranger"))
+    stranger_rep = _build_black(repo)
+    _claim(repo, tid("t-stranger"), stranger_rep)
+    theirs = stranger.start_or_resume(stranger_rep.id)
+    stranger.sync_progress(theirs.id, [{"node_id": ids["e4"], "correct": True, "attempt_uuid": "x"}],
+        owner_user_id=tid("t-stranger"))
+    assert repo.load_training_progress(white.id, ids["e4"], owner_user_id=tid("t-stranger")) is None
+
 
 def test_due_windows_equal_two_mastery_queries_in_one_statement():
     from sqlalchemy import event

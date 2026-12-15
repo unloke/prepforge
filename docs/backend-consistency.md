@@ -20,6 +20,11 @@ independent new attempts still commit exactly once. The response includes
 a lost response is acknowledged without rewriting it. A conflicting browser
 keeps its original version and reports that the session must be resumed.
 
+A Start on another device rebuilds the same session row with a new generation.
+Answers synced under the old generation still grade, exactly once, against any
+repertoire the owner can train, even one the rebuilt queue left out; they never
+change the rebuilt session, and the response reports `state_applied: false`.
+
 Smart and ordinary per-move answers lock/read session and progress, compute the
 answer, and write both through one connection and transaction. PostgreSQL uses
 row locks; SQLite takes its writer lock before reading session state. Failure of

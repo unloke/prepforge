@@ -161,10 +161,6 @@ def _hint(node: OpeningNode) -> Tuple[str, str, bool]:
     )
 
 
-class StaleSession(ValueError):
-    """The client's session generation was replaced by a newer Start."""
-
-
 class AttemptConflict(ValueError):
     """An attempt UUID already landed with a different payload."""
 
@@ -821,25 +817,27 @@ class SmartTrainingService:
             raise ValueError("queue too long ({0} > {1})".format(len(queue), MAX_SYNC_QUEUE))
         session = self._load_session_or_raise(session_id)
         session_owner = owner_user_id
-        repertoire_ids = {session.repertoire_id}
-        for raw in session.line_order:
-            card = decode_card(raw)
-            if card is None or card.repertoire_id in repertoire_ids:
-                continue
-            if self.repository.access_role(card.repertoire_id, session.owner_user_id)[1] is not None:
-                repertoire_ids.add(card.repertoire_id)
+        node_ids = [item.get("node_id") for item in attempts]
+        # An answer counts for its node's repertoire whenever the owner may still
+        # train it, whatever queue the session row holds now: a queue rebuilt on
+        # another device must not drop answers played offline on the old one.
+        trainable: set = set()
+        if attempts:
+            with self.repository.engine.connect() as conn:
+                found = set(self.repository.node_repertoire_ids(conn, None, node_ids).values())
+            trainable = {rep_id for rep_id in found if rep_id == session.repertoire_id
+                         or self.repository.access_role(rep_id, session.owner_user_id)[1] is not None}
 
         with self.repository.engine.begin() as conn:
             session = self.repository.lock_training_session(conn, session_id=session_id) or session
-            if session_generation is not None and session_generation != session.created_at.isoformat():
-                raise StaleSession("stale session generation")
+            # A Start elsewhere rebuilt this row: its answers still grade, but
+            # the old queue's position and session marks never touch the new one.
+            current = session_generation is None or session_generation == session.created_at.isoformat()
             # Receipts merge independently; an obsolete client must never
             # replace the current queue/position, even with new attempt UUIDs.
-            state_applied = state_version is not None and state_version == session.state_version
+            state_applied = current and state_version is not None and state_version == session.state_version
             # Sync needs live node identities, not hydrated chess trees/evaluations.
-            rep_of_node = self.repository.node_repertoire_ids(
-                conn, repertoire_ids, [item.get("node_id") for item in attempts],
-            ) if attempts else {}
+            rep_of_node = self.repository.node_repertoire_ids(conn, trainable, node_ids) if attempts else {}
             receipts = self.repository.attempt_receipts(
                 conn, session_id, [item["attempt_uuid"] for item in attempts],
             ) if attempts else {}
@@ -863,10 +861,12 @@ class SmartTrainingService:
                 receipts[attempt_uuid] = (node_id, correct)
                 # The session lock is held for this entire batch. Fold every
                 # attempt into that locked snapshot, then write it once.
-                session, _ = grade_attempt(
+                graded, _ = grade_attempt(
                     self.repository, conn, session, rep_id, node_id,
                     correct=correct, hinted=bool(item.get("hinted")), owner_user_id=session_owner,
                 )
+                if current:
+                    session = graded
                 written += 1
 
             # Only well-formed encoded cards land; a malformed entry is dropped
@@ -880,7 +880,7 @@ class SmartTrainingService:
                     clamped = max(0, min(int(card_index), len(session.line_order)))
                     session = replace(session, current_index=clamped, current_node_id=None)
                 session = replace(session, updated_at=_utc_now())
-            if written or state_applied and moves_position:
+            if current and written or state_applied and moves_position:
                 self.repository.write_training_session(conn, session)
             self.sync_state_version = session.state_version
             # A lost response may retry an already committed state. Acknowledge
@@ -893,7 +893,7 @@ class SmartTrainingService:
                 and (cleaned is None or cleaned == session.line_order)
                 and (card_index is None or int(card_index) == session.current_index)
             )
-            self.sync_state_applied = state_applied or state_matches
+            self.sync_state_applied = current and (state_applied or state_matches)
         return written
 
     # ------------------------------------------------------------------- move

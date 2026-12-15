@@ -28,7 +28,7 @@ export function createSyncController(build) {
   });
   async function restoreOutbox() {
     const restored = await outbox.restore();
-    return restored && { build: restored.build, train: restored.train.pending, rejected: restored.train.rejected };
+    return restored && { build: restored.build, train: restored.train.pending };
   }
   return { scheduleBuildFlush, settleBuildOutbox, hardFlushBuild, beaconFlushBuild, discardBuildOps,
     queueTrainAttempt, markTrainPositionDirty, scheduleTrainSync, beaconFlushTrain,

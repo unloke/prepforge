@@ -61,8 +61,9 @@ In production the limiter keys on `CF-Connecting-IP`, which Cloudflare sets
 itself (`api/ratelimit.py`). Behind a different edge, change `client_ip` to the
 header that edge guarantees.
 
-Sign-in also caps failed attempts per account (10 per 15 minutes), whatever
-address they come from.
+Sign-in also caps failed attempts per account: 10 per 15 minutes from one
+address, and 200 a day from all addresses together, so a single address cannot
+lock the owner out. A completed password reset clears the daily count.
 
 ### Breaking schema (compact storage)
 

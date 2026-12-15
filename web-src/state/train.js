@@ -33,6 +33,5 @@ export const trainState = {
   },
   // R-03: ops the server permanently refused. Kept for inspection/export —
   // restored on reload, never silently dropped, never auto-retried.
-  trainRejected: [],
   trainSyncState: "saved", // saved | dirty | syncing | error (Train save chip)
 };

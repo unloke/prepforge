@@ -21,16 +21,15 @@ export const trainSync = {
   hasWork: () => trainState.trainSync.pending.length || trainState.trainSync.dirty,
   pendingCount: () => trainState.trainSync.pending.length,
   flush: flushTrainSync,
-  snapshot: () => ({ pending: trainState.trainSync.pending, rejected: trainState.trainRejected || [] }),
+  snapshot: () => ({ pending: trainState.trainSync.pending }),
   restore(stored) {
-    trainState.trainRejected = stored.rejected.concat(trainState.trainRejected || []);
     trainState.trainSync.pending = stored.pending.concat(trainState.trainSync.pending);
     if (trainState.trainSync.pending.length) {
       trainState.trainSync.dirty = true;
       setTrainSyncState("dirty");
       scheduleTrainSync();
     }
-    return { pending: trainState.trainSync.pending.length, rejected: stored.rejected.length };
+    return { pending: trainState.trainSync.pending.length };
   },
   attach({ queue, persist }) {
     trainQueue = queue;
@@ -102,7 +101,7 @@ function flushTrainSync(durableCheckpoint, isCurrent) {
       }
       });
     if (!isCurrent()) return false;
-    // Preserve every rejection and tombstone all explicit server outcomes.
+    // Tombstone every explicit server outcome: a refused attempt can never land.
     const rejectedCount = (outcome.rejectedGroups || []).reduce(
       (n, group) => n + (group.attempts ? group.attempts.length : 0),
       0,
@@ -113,9 +112,6 @@ function flushTrainSync(durableCheckpoint, isCurrent) {
     const settledAttempts = batch
       .map((attempt) => trainAttemptId(attempt))
       .filter((id) => !unsettled.has(id));
-    if (rejectedCount) {
-      trainState.trainRejected = (trainState.trainRejected || []).concat(outcome.rejectedGroups);
-    }
     if (settledAttempts.length) await persistTrainOutbox(settledAttempts);
     if (!isCurrent()) return false;
     const info = lastError ? classifySyncError(lastError) : null;
@@ -144,7 +140,7 @@ function flushTrainSync(durableCheckpoint, isCurrent) {
     }
     if (rejectedCount) {
       setStatus(
-        `${rejectedCount} training attempt${rejectedCount === 1 ? "" : "s"} kept for review; ` +
+        `${rejectedCount} training attempt${rejectedCount === 1 ? "" : "s"} could not be saved; ` +
           `${failedCount} will retry`,
         { severity: "error" },
       );

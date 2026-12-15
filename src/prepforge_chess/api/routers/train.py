@@ -33,7 +33,6 @@ from prepforge_chess.services.training_smart import (
     REQUEUE_GAP,
     AttemptConflict,
     SmartTrainingService,
-    StaleSession,
 )
 from prepforge_chess.services.training_hints import heuristic_strategy, piece_name_at
 from prepforge_chess.services.training_view import (
@@ -471,8 +470,6 @@ def smart_sync(
             session_generation=body.session_generation,
             state_version=body.state_version,
         )
-    except StaleSession as exc:
-        raise HTTPException(status_code=status.HTTP_410_GONE, detail=str(exc)) from exc
     except AttemptConflict as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ValueError as exc:

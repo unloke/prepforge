@@ -1091,16 +1091,24 @@ def test_analyze_train_it_merges_a_competing_progress_update(client, monkeypatch
     assert read(repo, rep, node, owner_user_id=owner).attempts == 2
 
 
-def test_smart_sync_generation_is_required_and_old_rebuild_is_gone(client):
+def test_smart_sync_generation_is_required_and_old_one_grades_without_moving_rebuild(client):
     _register(client, "generation@example.com")
     rep = _white_repertoire_with_e4(client)
     old = _smart_start(client, rep).json()
     rebuilt = _smart_start(client, rep, fresh=True).json()
     assert old["session_id"] == rebuilt["session_id"]
-    body = {"session_id": old["session_id"], "card_index": 999, "queue": []}
+    node = old["cards"][0]["targets"][0]["node_id"]
+    body = {"session_id": old["session_id"], "card_index": 999, "queue": [],
+            "state_version": old["state_version"],
+            "attempts": [{"node_id": node, "correct": True, "attempt_uuid": "offline-1"}]}
     assert client.post("/api/train/smart/sync", json=body, headers=csrf_headers(client)).status_code == 410
     body["session_generation"] = old["session_generation"]
-    assert client.post("/api/train/smart/sync", json=body, headers=csrf_headers(client)).status_code == 410
+    synced = client.post("/api/train/smart/sync", json=body, headers=csrf_headers(client))
+    assert synced.status_code == 200, synced.text
+    assert synced.json()["synced"] == 1
+    assert synced.json()["state_applied"] is False
+    assert client.get(f"/api/train/smart/summary?repertoire_id={rep}").json()["health"]["untrained"] == 0
     resumed = _smart_start(client, rep).json()
     assert resumed["session_generation"] == rebuilt["session_generation"]
     assert resumed["total_cards"] == rebuilt["total_cards"]
+    assert resumed["card_index"] == 0

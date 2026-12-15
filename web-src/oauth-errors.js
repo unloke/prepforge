@@ -4,6 +4,7 @@ export const OAUTH_ERROR_MESSAGES = Object.freeze({
   google_state_mismatch: "Google sign-in could not be verified. Try again.",
   google_provider_error: "Google sign-in failed. Try again.",
   google_not_configured: "Google sign-in is not available.",
+  google_email_unverified: "Verify your Google account's email address, then try again.",
   lichess_flow_expired: "Lichess connection expired. Try again.",
   lichess_flow_invalid: "Lichess connection could not be verified. Try again.",
   lichess_state_mismatch: "Lichess connection could not be verified. Try again.",

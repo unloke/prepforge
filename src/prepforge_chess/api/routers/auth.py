@@ -27,7 +27,13 @@ from prepforge_chess.api.middleware import CSRF_COOKIE
 from prepforge_chess.api.models import AuthSession, PasswordResetToken, User
 from prepforge_chess.api.session_cookie import set_session_cookie
 from prepforge_chess.storage import sa_tables as t
-from prepforge_chess.api.ratelimit import limiter, login_blocked, record_login_failure
+from prepforge_chess.api.ratelimit import (
+    clear_account_login_failures,
+    client_ip,
+    limiter,
+    login_blocked,
+    record_login_failure,
+)
 from prepforge_chess.api.security import (
     hash_password,
     hash_session_token,
@@ -145,7 +151,7 @@ def _open_session(
 
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-@limiter.limit("10/hour")
+@limiter.limit("30/hour")
 def register(
     request: Request,
     body: RegisterRequest,
@@ -174,7 +180,7 @@ def register(
 
 
 @router.post("/login", response_model=UserOut)
-@limiter.limit("10/minute")
+@limiter.limit("30/minute")
 def login(
     request: Request,
     body: LoginRequest,
@@ -183,10 +189,11 @@ def login(
     settings: Settings = Depends(get_settings),
 ) -> User:
     email = body.email.lower()
-    if login_blocked(email):
+    address = client_ip(request)
+    if login_blocked(email, address):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="too many failed sign-ins for this account; try again in 15 minutes",
+            detail="too many failed sign-ins for this account; try again later",
         )
     user = db.scalar(select(User).where(User.email == email))
     # One bcrypt verify on every path (unknown user and OAuth-only NULL hash go
@@ -194,7 +201,7 @@ def login(
     # which half failed.
     valid = verify_password(body.password, user.password_hash if user else None)
     if user is None or not valid:
-        record_login_failure(email)
+        record_login_failure(email, address)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid email or password"
         )
@@ -497,5 +504,6 @@ def reset_password(
     ).values(used_at=now).execution_options(synchronize_session=False))
     db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
     db.commit()
+    clear_account_login_failures(user.email)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response

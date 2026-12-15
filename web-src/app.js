@@ -1788,18 +1788,11 @@ async function loadSignedInWorkspace() {
   // R-03/R-04: this OWNER's durable outbox comes back after a reload or an
   // earlier sign-out, and any flush paused waiting for sign-in re-arms.
   appState.syncPausedForAuth = false;
-  const restored = await restoreOutbox();
+  await restoreOutbox();
   if (!isCurrent()) return;
   if (buildState.buildPending.length || buildState.buildPendingDeletes.length) {
     setBuildSync("dirty");
     scheduleBuildFlush();
-  }
-  if (restored && restored.rejected) {
-    setBuildSync("rejected");
-    setStatus(
-      `${restored.rejected} training attempt${restored.rejected === 1 ? "" : "s"} couldn't be saved earlier and ${restored.rejected === 1 ? "is" : "are"} kept for review.`,
-      { severity: "warning" },
-    );
   }
   // The recovery check, like the settings read above, lands in the background:
   // neither holds the route.

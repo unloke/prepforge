@@ -865,13 +865,15 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         self.bump_revision(conn, repertoire_id, removed=node_ids, before=before)
 
     def node_repertoire_ids(
-        self, conn: Connection, repertoire_ids: Iterable[str], node_ids: Iterable[Optional[str]]
+        self, conn: Connection, repertoire_ids: Optional[Iterable[str]], node_ids: Iterable[Optional[str]]
     ) -> Dict[str, str]:
-        """Which of ``repertoire_ids`` each live node belongs to (node id -> repertoire id)."""
-        return dict(conn.execute(select(
-            t.opening_nodes.c.id, t.opening_nodes.c.repertoire_id,
-        ).where(t.opening_nodes.c.repertoire_id.in_(repertoire_ids),
-                t.opening_nodes.c.id.in_(list(node_ids)))).all())
+        """Which repertoire each live node belongs to (node id -> repertoire id),
+        limited to ``repertoire_ids`` unless that is None."""
+        stmt = select(t.opening_nodes.c.id, t.opening_nodes.c.repertoire_id).where(
+            t.opening_nodes.c.id.in_(list(node_ids)))
+        if repertoire_ids is not None:
+            stmt = stmt.where(t.opening_nodes.c.repertoire_id.in_(list(repertoire_ids)))
+        return dict(conn.execute(stmt).all())
 
     @staticmethod
     def _opening_node_row(

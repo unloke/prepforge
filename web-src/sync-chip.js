@@ -20,6 +20,7 @@ const TRAINING_TEXT = {
   saved: "Progress saved",
   dirty: "",
   syncing: "Saving progress…",
+  rejected: "Some answers couldn't be saved",
   blocked: "Waiting for sign-in — progress kept",
 };
 

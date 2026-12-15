@@ -209,7 +209,7 @@ def join_preview(
 
 
 @router.post("/join/{code}")
-@limiter.limit("20/minute")
+@limiter.limit("60/minute")
 def join_team(
     request: Request,
     code: str,

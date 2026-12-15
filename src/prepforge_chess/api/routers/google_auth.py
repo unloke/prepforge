@@ -12,12 +12,12 @@ import json
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from prepforge_chess.api.config import Settings, get_settings
 from prepforge_chess.api.db import get_db
-from prepforge_chess.api.models import User
+from prepforge_chess.api.models import AuthSession, PasswordResetToken, User
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.routers.auth import _open_session
 from prepforge_chess.api.security import decrypt_token, encrypt_token
@@ -48,7 +48,7 @@ def _oauth_failure(error: str) -> RedirectResponse:
 
 
 @router.get("/login", name="google_login")
-@limiter.limit("20/minute")
+@limiter.limit("60/minute")
 def login(
     request: Request,
     settings: Settings = Depends(get_settings),
@@ -78,7 +78,7 @@ def login(
 
 
 @router.get("/callback", name="google_callback")
-@limiter.limit("20/minute")
+@limiter.limit("60/minute")
 def callback(
     request: Request,
     code: str = "",
@@ -110,11 +110,21 @@ def callback(
     except GoogleOAuthError:
         return _oauth_failure("google_provider_error")
 
+    if info.get("email_verified") is not True:
+        return _oauth_failure("google_email_unverified")
     email = str(info["email"]).lower()
-    # Find-or-create on the verified email. Google verifies email ownership, so a
-    # pre-existing (password) account with the same email is the same person — bind
-    # to it rather than erroring on the unique-email constraint.
+    # Find-or-create on the verified email. Google proves the address; sign-up
+    # never did. A password account with this email may have been registered by
+    # someone else, so binding ends its password, sessions and reset links: from
+    # here on the account signs in with Google only.
     user = db.scalar(select(User).where(User.email == email))
+    if user is not None and user.password_hash is not None:
+        user.password_hash = None
+        if not user.display_name and info.get("name"):
+            user.display_name = info["name"]
+        db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+        db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user.id))
+        db.commit()
     if user is None:
         user = User(
             email=email,

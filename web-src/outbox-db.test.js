@@ -16,7 +16,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const sample = () => ({ build: { pending: [{ tempId: "tmp-a", repertoireId: "r", uci: "e2e4" }],
   pendingDeletes: [{ id: "n", repertoireId: "r" }], idMap: { "tmp-old": "real-old" },
   rejected: [{ tempId: "bad", error: "invalid" }] },
-  train: { pending: [{ attempt_uuid: "attempt", session_id: "s", node_id: "n" }], rejected: [] },
+  train: { pending: [{ attempt_uuid: "attempt", session_id: "s", node_id: "n" }] },
 });
 
 it("keeps each owner's work separate", async () => {
@@ -71,19 +71,18 @@ it("settlements outlive many later edits in a suspended tab", async () => {
   expect((await loadDurableOutbox("a")).build.pending).toEqual([]);
 });
 
-it("rejected training attempts stay reviewable but never return to pending", async () => {
+it("refused training attempts settle and never return to pending", async () => {
   const attempts = [{ session_id: "s", node_id: "n", correct: true, attempt_uuid: "u" }];
   await saveDurableOutbox("a", { train: { pending: attempts } });
   const outcome = await flushGroups(groupAttempts(attempts), async () => {
     throw Object.assign(new Error("gone"), { status: 404 });
   });
-  await saveDurableOutbox("a", {
-    train: { pending: ungroupAttempts(outcome.failedGroups), rejected: outcome.rejectedGroups },
-  });
+  expect(outcome.rejectedGroups).toHaveLength(1);
+  await saveDurableOutbox("a", { train: { pending: ungroupAttempts(outcome.failedGroups) } }, { train: ["u"] });
   await saveDurableOutbox("a", { train: { pending: attempts } });
   const stored = await loadDurableOutbox("a");
   expect(stored.train.pending).toEqual([]);
-  expect(stored.train.rejected).toHaveLength(1);
+  expect(stored.train.rejected).toBeUndefined();
 });
 
 it("queued writes snapshot mutable queues before awaiting database initialization", async () => {

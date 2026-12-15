@@ -85,7 +85,7 @@ def test_login_rate_limited(client):
         )
         creds = {"email": "rl@example.com", "password": "longpassword1"}
         statuses = [
-            client.post("/api/auth/login", json=creds, headers=h).status_code for _ in range(12)
+            client.post("/api/auth/login", json=creds, headers=h).status_code for _ in range(32)
         ]
         assert 429 in statuses, statuses
     finally:
@@ -112,8 +112,8 @@ def test_production_rate_limit_keys_on_cloudflare_address(monkeypatch):
     assert ratelimit.client_ip(request(spoofed)) == "10.0.0.1"
 
 
-def test_login_failures_capped_per_account(client):
-    from prepforge_chess.api.ratelimit import limiter
+def test_login_failures_capped_per_address_and_per_account(client):
+    from prepforge_chess.api.ratelimit import ACCOUNT_LOGIN_FAILURES, limiter
 
     h = csrf_headers(client)
     client.post(
@@ -124,15 +124,45 @@ def test_login_failures_capped_per_account(client):
     limiter.enabled = True
     limiter.reset()
     try:
-        wrong = {"email": "Cap@example.com", "password": "wrong-password"}
-        assert client.post("/api/auth/login", json=wrong, headers=h).status_code == 401
-        # Nine more failures from other addresses: the per-address limit never
-        # trips, the per-account cap does.
-        for _ in range(9):
-            record_login_failure("cap@example.com")
         right = {"email": "cap@example.com", "password": "longpassword1"}
+        # Another address's failures never lock this one out...
+        for _ in range(10):
+            record_login_failure("cap@example.com", "198.51.100.1")
+        assert login_blocked("cap@example.com", "198.51.100.1")
+        assert client.post("/api/auth/login", json=right, headers=h).status_code == 200
+        # ...but this address's own failures do.
+        for _ in range(10):
+            record_login_failure("cap@example.com", "testclient")
         assert client.post("/api/auth/login", json=right, headers=h).status_code == 429
-        assert not login_blocked("other@example.com")
+        assert not login_blocked("other@example.com", "testclient")
+        # Many addresses together hit the daily account cap everywhere.
+        limiter.reset()
+        for i in range(ACCOUNT_LOGIN_FAILURES.amount):
+            record_login_failure("cap@example.com", f"203.0.113.{i % 250}.{i}")
+        assert login_blocked("cap@example.com", "192.0.2.9")
+    finally:
+        limiter.enabled = False
+
+
+def test_password_reset_clears_the_account_failure_count(client, monkeypatch):
+    from prepforge_chess.api.config import get_settings
+    from prepforge_chess.api.ratelimit import ACCOUNT_LOGIN_FAILURES, limiter
+
+    monkeypatch.setattr(get_settings(), "password_reset_dev_link", True)
+
+    h = csrf_headers(client)
+    client.post("/api/auth/register", json={"email": "reset@example.com", "password": "longpassword1"}, headers=h)
+    limiter.enabled = True
+    limiter.reset()
+    try:
+        for i in range(ACCOUNT_LOGIN_FAILURES.amount):
+            record_login_failure("reset@example.com", f"addr-{i}")
+        assert login_blocked("reset@example.com", "192.0.2.9")
+        token = client.post("/api/auth/password/forgot", json={"email": "reset@example.com"},
+                            headers=h).json()["dev_reset_token"]
+        assert client.post("/api/auth/password/reset", json={"token": token, "password": "newpassword1"},
+                           headers=h).status_code == 204
+        assert not login_blocked("reset@example.com", "192.0.2.9")
     finally:
         limiter.enabled = False
 

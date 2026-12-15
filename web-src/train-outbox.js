@@ -1,7 +1,7 @@
 // Train's slice of the durable outbox: queued attempts (identified by the
-// server-side dedupe UUID each carries), rejected attempt groups kept for the
-// user to review, and tombstones for settled attempts. Settling is a list of
-// attempt ids. An attempt in a rejected group never returns to pending.
+// server-side dedupe UUID each carries) and tombstones for settled attempts.
+// Settling is a list of attempt ids; a refused attempt settles too, since the
+// server will never take it.
 
 import { asArray, mergeById, tombstones } from "./outbox-state.js";
 import { classifySyncError } from "./sync-errors.js";
@@ -10,28 +10,13 @@ export function trainAttemptId(entry) {
   return String(entry?.attempt_uuid || "");
 }
 
-function rejectedId(entry) {
-  try {
-    return JSON.stringify(entry);
-  } catch (_) {
-    return "";
-  }
-}
-
 function mergeTrainOutbox(stored, incoming, settled) {
   const base = stored || {};
   const next = incoming || {};
   const done = tombstones(base.settled, settled);
-  for (const group of [...asArray(base.rejected), ...asArray(next.rejected)]) {
-    for (const attempt of asArray(group.attempts)) {
-      done.add(trainAttemptId({ ...attempt, session_id: group.sessionId }));
-    }
-  }
   const keep = (entry) => !done.has(trainAttemptId(entry));
   return {
     pending: mergeById(asArray(base.pending).filter(keep), asArray(next.pending).filter(keep), trainAttemptId),
-    // Rejected operations remain available until the user resolves them.
-    rejected: mergeById(asArray(base.rejected), asArray(next.rejected), rejectedId),
     settled: [...done],
   };
 }
