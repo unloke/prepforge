@@ -1,5 +1,9 @@
 """Security baseline: headers, CSRF double-submit, rate limiting."""
 from __future__ import annotations
+
+from types import SimpleNamespace
+
+from prepforge_chess.api.ratelimit import login_blocked, record_login_failure
 from prepforge_chess.storage import sa_tables
 
 from fastapi.testclient import TestClient
@@ -84,6 +88,51 @@ def test_login_rate_limited(client):
             client.post("/api/auth/login", json=creds, headers=h).status_code for _ in range(12)
         ]
         assert 429 in statuses, statuses
+    finally:
+        limiter.enabled = False
+
+
+def test_production_rate_limit_keys_on_cloudflare_address(monkeypatch):
+    from starlette.requests import Request
+
+    from prepforge_chess.api import ratelimit
+
+    def request(headers):
+        return Request({
+            "type": "http",
+            "headers": [(k.encode(), v.encode()) for k, v in headers.items()],
+            "client": ("10.0.0.1", 1234),
+        })
+
+    spoofed = {"x-forwarded-for": "1.2.3.4", "cf-connecting-ip": "203.0.113.9"}
+    monkeypatch.setattr(ratelimit, "get_settings", lambda: SimpleNamespace(is_production=True))
+    assert ratelimit.client_ip(request(spoofed)) == "203.0.113.9"
+    assert ratelimit.client_ip(request({})) == "10.0.0.1"
+    monkeypatch.setattr(ratelimit, "get_settings", lambda: SimpleNamespace(is_production=False))
+    assert ratelimit.client_ip(request(spoofed)) == "10.0.0.1"
+
+
+def test_login_failures_capped_per_account(client):
+    from prepforge_chess.api.ratelimit import limiter
+
+    h = csrf_headers(client)
+    client.post(
+        "/api/auth/register",
+        json={"email": "cap@example.com", "password": "longpassword1"},
+        headers=h,
+    )
+    limiter.enabled = True
+    limiter.reset()
+    try:
+        wrong = {"email": "Cap@example.com", "password": "wrong-password"}
+        assert client.post("/api/auth/login", json=wrong, headers=h).status_code == 401
+        # Nine more failures from other addresses: the per-address limit never
+        # trips, the per-account cap does.
+        for _ in range(9):
+            record_login_failure("cap@example.com")
+        right = {"email": "cap@example.com", "password": "longpassword1"}
+        assert client.post("/api/auth/login", json=right, headers=h).status_code == 429
+        assert not login_blocked("other@example.com")
     finally:
         limiter.enabled = False
 

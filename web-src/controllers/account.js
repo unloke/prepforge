@@ -34,7 +34,7 @@ export function createAccountController({
   onLichessConnected = () => {},
   onLichessAccountsChanged = () => {},
   onOpenSettings = () => {},
-  // Settings → Account (profile, password, plan, export, delete).
+  // Settings → Account (profile, password, export, delete).
   onOpenAccount = () => onOpenSettings(),
   onReload = () => window.location.reload(),
   // R-03: sign-out must coordinate the local outbox first. The app owns the
@@ -697,7 +697,7 @@ export function createAccountController({
     const id = me.id || null;
     Object.assign(appState, { signedIn: !!id, accountUserId: id, accountUsername: me.display_name || me.email || null });
     appState.account = id ? {
-      email: me.email || "", displayName: me.display_name || "", plan: me.plan || "free", hasPassword: !!me.has_password,
+      email: me.email || "", displayName: me.display_name || "", hasPassword: !!me.has_password,
       repertoireLimit: me.repertoire_limit ?? null, repertoireCount: me.repertoire_count ?? null,
     } : null;
   }

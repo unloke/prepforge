@@ -161,9 +161,17 @@ def _hint(node: OpeningNode) -> Tuple[str, str, bool]:
     )
 
 
+class StaleSession(ValueError):
+    """The client's session generation was replaced by a newer Start."""
+
+
+class AttemptConflict(ValueError):
+    """An attempt UUID already landed with a different payload."""
+
+
 def _check_receipt(stored: Tuple[str, object], node_id: str, correct: bool, attempt_uuid: str) -> None:
     if stored[0] != node_id or bool(stored[1]) != correct:
-        raise ValueError(
+        raise AttemptConflict(
             "attempt_uuid {0} already recorded with different payload".format(attempt_uuid)
         )
 
@@ -824,7 +832,7 @@ class SmartTrainingService:
         with self.repository.engine.begin() as conn:
             session = self.repository.lock_training_session(conn, session_id=session_id) or session
             if session_generation is not None and session_generation != session.created_at.isoformat():
-                raise ValueError("stale session generation")
+                raise StaleSession("stale session generation")
             # Receipts merge independently; an obsolete client must never
             # replace the current queue/position, even with new attempt UUIDs.
             state_applied = state_version is not None and state_version == session.state_version

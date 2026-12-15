@@ -305,8 +305,8 @@ describe("which cue a move plays", () => {
   it("is a castle when the king moves two files", async () => {
     const { sound } = await soundWith();
     const move = position(["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "O-O"]);
-    expect(move.lastMove).toBe("e1g1");
     expect(sound.moveCue(move.prevFen, move.fen, move.lastMove)).toBe("castle");
+    expect(sound.moveCue("r3k3/8/8/8/8/8/8/4K3 b q - 0 1", "2kr4/8/8/8/8/8/8/4K3 w - - 1 2", "e8c8")).toBe("castle");
   });
 
   it("keeps two-file knight, bishop and rook moves separate from castling", async () => {

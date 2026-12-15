@@ -1597,11 +1597,9 @@ async function init() {
   await sharedViewer.maybeOpenSharedView();
   // A join URL (/?join=<code>) redeems a team invite (requires sign-in).
   await sharedViewer.maybeHandleJoinLink();
-  // A password-reset link (/?reset_password=<token>) opens the reset form, and a
-  // Stripe return (/?billing=success|cancelled) reports the outcome once.
+  // A password-reset link (/?reset_password=<token>) opens the reset form.
   accountService().openResetFromUrl();
   handleOAuthErrorFromUrl();
-  handleBillingReturn();
   syncWorkspaceUrl();
   await resumeAfterSignIn(signInReturn);
   // A guest's Lichess name (the welcome's level) stays on this device.
@@ -1758,35 +1756,6 @@ function noteKeptGuestSources() {
     duration: 20000,
     actions: [{ label: "OK", primary: true }],
   });
-}
-
-function handleBillingReturn() {
-  let url;
-  try {
-    url = new URL(window.location.href);
-  } catch (_) {
-    return;
-  }
-  const outcome = url.searchParams.get("billing");
-  if (!outcome) return;
-  url.searchParams.delete("billing");
-  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-  if (outcome === "success") {
-    // The webhook is the source of truth for the plan, not this redirect (the
-    // param is user-editable, and the webhook may not have landed yet). Re-fetch
-    // and only claim Pro if the server actually reports Pro.
-    void refreshAuthStatus().then(() => {
-      if (appState.account && appState.account.plan === "pro") {
-        setStatus("Thanks — your Pro plan is active.");
-      } else {
-        setStatus(
-          "Payment received — your Pro plan is being activated. It can take a moment to show.",
-        );
-      }
-    });
-  } else if (outcome === "cancelled") {
-    setStatus("Checkout cancelled — nothing was charged.", { severity: "warning" });
-  }
 }
 
 // Everything that needs an authenticated session. Called from init only when

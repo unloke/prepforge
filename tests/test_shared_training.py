@@ -88,7 +88,6 @@ def test_sessions_are_per_user(world):
     # Neither may drive the other's session.
     assert _sync_correct(c["edit"], owner).status_code == 404
     assert _sync_correct(c["owner"], trainee).status_code == 404
-    assert _post(c["edit"], "/api/train/smart/skip", {"session_id": owner["session_id"]}).status_code == 404
 
 
 def test_revoking_the_share_ends_training(world):

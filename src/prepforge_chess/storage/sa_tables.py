@@ -30,7 +30,7 @@ from sqlalchemy import (
 from datetime import datetime, timezone
 import uuid
 from sqlalchemy import Boolean, String, Enum as SAEnum, MetaData
-from prepforge_chess.storage.types import Plan, TeamRole
+from prepforge_chess.storage.types import TeamRole
 from prepforge_chess.storage.datetime_type import UTCDateTime
 from prepforge_chess.storage.id_type import Id
 
@@ -50,13 +50,10 @@ users = Table(
     Column('id', Id(), primary_key=True, default=_uuid),
     Column('email', String(length=320), nullable=False),
     Column('password_hash', String(length=255)),
-    Column('plan', SAEnum(Plan, native_enum=False, length=16), nullable=False, default=Plan.free),
     Column('display_name', String(length=120)),
-    Column('stripe_customer_id', String(length=64)),
     Column('created_at', UTCDateTime(), nullable=False, default=_now),
     Column('updated_at', UTCDateTime(), nullable=False, default=_now, onupdate=_now),
     Index('ix_users_email', 'email', unique=True),
-    Index('ix_users_stripe_customer_id', 'stripe_customer_id'),
 )
 
 linked_accounts = Table(
@@ -134,13 +131,6 @@ password_reset_tokens = Table(
     Column('used_at', UTCDateTime()),
     Index('ix_password_reset_tokens_token_hash', 'token_hash', unique=True),
     Index('ix_password_reset_tokens_user_id', 'user_id'),
-)
-
-stripe_events = Table(
-    'stripe_events', metadata,
-    Column('id', String(length=64), primary_key=True),
-    Column('type', String(length=120), nullable=False),
-    Column('processed_at', UTCDateTime(), nullable=False, default=_now),
 )
 
 auth_sessions = Table(

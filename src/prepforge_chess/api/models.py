@@ -47,11 +47,6 @@ class PasswordResetToken:
 
 
 @mapper_registry.mapped
-class StripeEvent:
-    __table__ = t.stripe_events
-
-
-@mapper_registry.mapped
 class AuthSession:
     __table__ = t.auth_sessions
     user = relationship('User', back_populates='sessions')

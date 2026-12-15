@@ -79,7 +79,8 @@ def test_datetime_upgrade(tmp_path, seeded):
     engine = create_engine(f"sqlite:///{path.as_posix()}")
     with engine.connect() as conn:
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
-        for name in values:
+        # a2c4e6f8b0d1 drops stripe_events: only tables still at head are checked.
+        for name in (name for name in values if name in t.metadata.tables):
             columns = inspect(conn).get_columns(name)
             assert all(str(c["type"]) == "DATETIME" for c in columns if c["name"].endswith("_at"))
             if seeded and name == "team_invites":

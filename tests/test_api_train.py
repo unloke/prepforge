@@ -8,6 +8,8 @@ input validation, and multi-tenant isolation. The unauthenticated demo
 """
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -615,49 +617,6 @@ def test_smart_start_on_empty_repertoire_is_400(client):
     assert _smart_start(client, created["repertoire_id"]).status_code == 400
 
 
-def test_smart_correct_move_completes_card(client):
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    session_id = _smart_start(client, rep, seed=5).json()["session_id"]
-    body = client.post(
-        "/api/train/smart/move",
-        json={"session_id": session_id, "played_uci": "e2e4"},
-        headers=csrf_headers(client),
-    ).json()
-    assert body["correct"] is True
-    assert body["sr_written"] is True
-    assert body["card_completed"] is True
-    assert body["session_completed"] is True
-    assert body["prompt"] is None
-    assert body["progress"]["attempts"] == 1
-
-
-def test_smart_retry_attempt_is_not_graded(client):
-    """attempt >= 2 never writes spaced-repetition progress; a second wrong
-    attempt re-queues the card within the session."""
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    session_id = _smart_start(client, rep, seed=5).json()["session_id"]
-
-    def move(uci, attempt):
-        return client.post(
-            "/api/train/smart/move",
-            json={"session_id": session_id, "played_uci": uci, "attempt": attempt},
-            headers=csrf_headers(client),
-        ).json()
-
-    first = move("d2d4", 1)
-    assert first["correct"] is False and first["sr_written"] is True
-    second = move("d2d4", 2)
-    assert second["sr_written"] is False
-    assert second["progress"] is None
-    assert second["requeued"] is True
-    assert second["total_cards"] == 2
-    # Play-after-reveal advances but stays ungraded.
-    third = move("e2e4", 3)
-    assert third["correct"] is True and third["sr_written"] is False
-
-
 def test_smart_start_ships_health_snapshot(client):
     """The start payload carries the pre-session health + tomorrow forecast so
     the client can diff them against /smart/summary at the end."""
@@ -674,12 +633,7 @@ def test_smart_summary_reflects_graded_session(client):
     new move's first Good two days out, past the tomorrow forecast."""
     _register(client, "a@example.com")
     rep = _white_repertoire_with_e4(client)
-    session_id = _smart_start(client, rep, seed=5).json()["session_id"]
-    client.post(
-        "/api/train/smart/move",
-        json={"session_id": session_id, "played_uci": "e2e4"},
-        headers=csrf_headers(client),
-    )
+    _smart_answer(client, _smart_start(client, rep, seed=5).json())
     r = client.get(f"/api/train/smart/summary?repertoire_id={rep}")
     assert r.status_code == 200, r.text
     body = r.json()
@@ -695,18 +649,6 @@ def test_smart_summary_requires_auth(client):
 def test_smart_summary_foreign_repertoire_is_404(client):
     _register(client, "a@example.com")
     assert client.get("/api/train/smart/summary?repertoire_id=nope").status_code == 404
-
-
-def test_smart_skip_advances_past_the_card(client):
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    session_id = _smart_start(client, rep, seed=5).json()["session_id"]
-    body = client.post(
-        "/api/train/smart/skip",
-        json={"session_id": session_id},
-        headers=csrf_headers(client),
-    ).json()
-    assert body["prompt"] is None  # only card skipped -> session over
 
 
 # ---- smart card bundle + sync (local-first Train) ----------------------------
@@ -772,8 +714,8 @@ def test_smart_start_fresh_rebuilds_from_current_tree(client):
 
 
 def test_smart_sync_replays_graded_attempts(client):
-    """A synced correct attempt writes the same spaced-repetition progress a
-    per-move /smart/move would have: the node leaves untrained, two days out
+    """A synced correct attempt writes spaced-repetition progress: the node
+    leaves untrained, two days out
     (FSRS first Good). The batch also touches the day streak exactly once."""
     _register(client, "a@example.com")
     rep = _white_repertoire_with_e4(client)
@@ -988,10 +930,14 @@ def test_smart_sync_reconnect_mixed_session(client):
 # ---- daily streak (Train v2 Phase 3) ----------------------------------------
 
 
-def _smart_move(client: TestClient, session_id: str, uci: str, **extra):
+def _smart_answer(client: TestClient, start: dict, *, correct: bool = True, **extra):
+    """One graded answer to the session's first card, flushed as the client does."""
+    target = start["cards"][0]["targets"][0]
+    attempt = {"node_id": target["node_id"], "correct": correct, "attempt_uuid": uuid.uuid4().hex}
     return client.post(
-        "/api/train/smart/move",
-        json={"session_id": session_id, "played_uci": uci, **extra},
+        "/api/train/smart/sync",
+        json={"session_id": start["session_id"], "session_generation": start["session_generation"],
+              "attempts": [attempt], **extra},
         headers=csrf_headers(client),
     ).json()
 
@@ -999,8 +945,7 @@ def _smart_move(client: TestClient, session_id: str, uci: str, **extra):
 def test_first_move_of_the_day_starts_the_streak(client):
     _register(client, "a@example.com")
     rep = _white_repertoire_with_e4(client)
-    session_id = _smart_start(client, rep, seed=5).json()["session_id"]
-    body = _smart_move(client, session_id, "e2e4")
+    body = _smart_answer(client, _smart_start(client, rep, seed=5).json())
     assert body["day_streak"] == {"current": 1, "best": 1, "trained_today": True}
 
 
@@ -1015,14 +960,12 @@ def test_streak_is_idempotent_within_a_day_and_extends_next_day(client):
 
     _register(client, "a@example.com")
     rep = _white_repertoire_with_e4(client)
-    session_id = _smart_start(client, rep, seed=5).json()["session_id"]
-    first = _smart_move(client, session_id, "d2d4", local_date=yesterday)
+    start = _smart_start(client, rep, seed=5).json()
+    first = _smart_answer(client, start, correct=False, local_date=yesterday)
     assert first["day_streak"]["current"] == 1
-    again = _smart_move(client, session_id, "c2c4", attempt=2, local_date=yesterday)
+    again = _smart_answer(client, start, correct=False, local_date=yesterday)
     assert again["day_streak"]["current"] == 1  # same day: no double count
-    next_day = _smart_move(
-        client, session_id, "e2e4", attempt=3, local_date=today.isoformat()
-    )
+    next_day = _smart_answer(client, start, local_date=today.isoformat())
     assert next_day["day_streak"] == {
         "current": 2,
         "best": 2,
@@ -1033,8 +976,7 @@ def test_streak_is_idempotent_within_a_day_and_extends_next_day(client):
 def test_streak_falls_back_to_utc_on_garbage_local_date(client):
     _register(client, "a@example.com")
     rep = _white_repertoire_with_e4(client)
-    session_id = _smart_start(client, rep, seed=5).json()["session_id"]
-    body = _smart_move(client, session_id, "e2e4", local_date="3000-01-01")
+    body = _smart_answer(client, _smart_start(client, rep, seed=5).json(), local_date="3000-01-01")
     assert body["day_streak"]["trained_today"] is True
 
 
@@ -1053,8 +995,7 @@ def test_legacy_rehearsal_move_also_counts_for_the_streak(client):
 def test_streak_is_per_user(client):
     _register(client, "a@example.com")
     rep = _white_repertoire_with_e4(client)
-    session_id = _smart_start(client, rep, seed=5).json()["session_id"]
-    _smart_move(client, session_id, "e2e4")
+    _smart_answer(client, _smart_start(client, rep, seed=5).json())
 
     from prepforge_chess.api import main
 
@@ -1069,8 +1010,7 @@ def test_dashboard_reports_streak_and_due_soon(client):
     that lands within 24h (FSRS learning step, 10 minutes) as due_soon."""
     _register(client, "a@example.com")
     rep = _white_repertoire_with_e4(client)
-    session_id = _smart_start(client, rep, seed=5).json()["session_id"]
-    _smart_move(client, session_id, "d2d4")
+    _smart_answer(client, _smart_start(client, rep, seed=5).json(), correct=False)
     dash = client.get("/api/dashboard").json()
     assert dash["streak"] == {"current": 1, "best": 1, "trained_today": True}
     assert dash["due_reviews"] == 0
@@ -1094,8 +1034,6 @@ def test_session_is_not_reachable_by_another_owner(client):
         ("/api/train/move", {"played_uci": "e2e4"}),
         ("/api/train/hint", {}),
         ("/api/train/skip", {}),
-        ("/api/train/smart/move", {"played_uci": "e2e4"}),
-        ("/api/train/smart/skip", {}),
     ):
         r = other.post(
             path, json={"session_id": session_id, **extra}, headers=csrf_headers(other)

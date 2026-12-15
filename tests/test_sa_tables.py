@@ -24,7 +24,6 @@ def _expected_tables() -> set[str]:
         "teams",
         "team_members",
         "team_invites",
-        "stripe_events",
         "user_settings",
         "train_attempt_receipts",
         "train_reviews",

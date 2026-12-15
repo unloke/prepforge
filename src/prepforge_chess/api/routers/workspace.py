@@ -29,7 +29,6 @@ from prepforge_chess.api.config import Settings, get_settings
 from prepforge_chess.api.db import get_db
 from prepforge_chess.api.deps import current_owner, current_user, get_repository
 from prepforge_chess.api.models import LinkedAccount, User
-from prepforge_chess.storage.types import Plan
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.routers.teams import user_team_ids
 from prepforge_chess.core.models import Color, MoveSource, Repertoire
@@ -55,11 +54,6 @@ router = APIRouter(prefix="/api", tags=["workspace"])
 T = TypeVar("T")
 
 
-def _repertoire_cap(user: User, settings: Settings) -> int | None:
-    """The Free-plan cap every repertoire-producing route passes to the save,
-    which enforces it in the write transaction (402 via the app handler)."""
-    return None if user.plan == Plan.pro else settings.free_repertoire_limit
-
 
 def _rebased(repo: RepertoireWriter, meta: dict[str, Any], apply: Callable[[], T]) -> T:
     """Apply against the current tree while holding its database write lock.
@@ -83,10 +77,10 @@ def _load(repo: RepertoireReader, repertoire_id: str) -> Repertoire:
 
 
 def _save_new(
-    repo: RepertoireWriter, repertoire: Repertoire, owner: str, user: User, settings: Settings
+    repo: RepertoireWriter, repertoire: Repertoire, owner: str, settings: Settings
 ) -> None:
-    """Store a freshly made repertoire as the caller's, under their plan's cap."""
-    repo.save_repertoire(repertoire, owner_user_id=owner, max_owned=_repertoire_cap(user, settings))
+    """Store a freshly made repertoire as the caller's, under the repertoire limit."""
+    repo.save_repertoire(repertoire, owner_user_id=owner, max_owned=settings.repertoire_limit)
 
 
 @router.get("/dashboard")
@@ -500,20 +494,19 @@ class CreateRepertoireBody(BaseModel):
 @router.post("/repertoires/create")
 def create_repertoire(
     body: CreateRepertoireBody,
-    user: User = Depends(current_user),
     owner: str = Depends(current_owner),
     repo: WorkspaceRoutes = Depends(get_repository),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Create a new repertoire owned by the caller and return its Build payload.
 
-    Free-plan users are capped at ``settings.free_repertoire_limit`` repertoires;
-    exceeding it returns 402 naming the limit and what clears it."""
+    Owners are capped at ``settings.repertoire_limit`` repertoires; exceeding it
+    returns 402 naming the limit and what clears it."""
     name = body.name.strip() or "Untitled repertoire"
     builder = OpeningBuilderService(repo)
     repertoire = builder.create_repertoire(
         CreateRepertoireRequest(name=name, color=Color(body.color)),
-        owner, max_owned=_repertoire_cap(user, settings),
+        owner, max_owned=settings.repertoire_limit,
     )
     return _new_repertoire_payload(repo, repertoire, owner)
 
@@ -682,29 +675,28 @@ def shared_repertoire(
     return payload
 
 
-def _fork(repo: RepertoireWriter, repertoire_id: str, owner: str, user: User, settings: Settings) -> dict[str, Any]:
+def _fork(repo: RepertoireWriter, repertoire_id: str, owner: str, settings: Settings) -> dict[str, Any]:
     repertoire = _load(repo, repertoire_id)
     _reassign_ids(repertoire)  # fresh ids -> caller's own copy, no cross-tenant clobber
-    _save_new(repo, repertoire, owner, user, settings)
+    _save_new(repo, repertoire, owner, settings)
     return {"repertoire_id": repertoire.id, "name": repertoire.name}
 
 
 @router.post("/shared/{token}/fork")
 def fork_shared_repertoire(
     token: str,
-    user: User = Depends(current_user),
     owner: str = Depends(current_owner),
     repo: RepertoireWriter = Depends(get_repository),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Copy a shared repertoire into the caller's account (fresh ids, caller-owned)
-    when the link allows copies (403 otherwise). Same free-plan cap as creating one
+    when the link allows copies (403 otherwise). Same repertoire limit as creating one
     from scratch. Revoked / rotated / expired links are 404 (F-01) — an already-made
     copy is independent and cannot be recalled by revoking the link."""
     meta = _resolve_share_link(repo, token, settings.secret_key)
     if meta["role"] != "copy":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_DENIED["copy"])
-    return _fork(repo, meta["id"], owner, user, settings)
+    return _fork(repo, meta["id"], owner, settings)
 
 
 class ForkRepertoireBody(BaseModel):
@@ -714,7 +706,6 @@ class ForkRepertoireBody(BaseModel):
 @router.post("/repertoires/fork")
 def fork_repertoire(
     body: ForkRepertoireBody,
-    user: User = Depends(current_user),
     owner: str = Depends(current_owner),
     repo: WorkspaceRoutes = Depends(get_repository),
     settings: Settings = Depends(get_settings),
@@ -727,7 +718,7 @@ def fork_repertoire(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="repertoire is already yours",
         )
-    return _fork(repo, body.repertoire_id, owner, user, settings)
+    return _fork(repo, body.repertoire_id, owner, settings)
 
 
 class RenameRepertoireBody(BaseModel):
@@ -1128,7 +1119,6 @@ class ImportPackageBody(BaseModel):
 def import_repertoire(
     request: Request,
     body: ImportPackageBody,
-    user: User = Depends(current_user),
     owner: str = Depends(current_owner),
     repo: WorkspaceRoutes = Depends(get_repository),
     settings: Settings = Depends(get_settings),
@@ -1141,7 +1131,7 @@ def import_repertoire(
     except (ValueError, KeyError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     _reassign_ids(repertoire)  # fresh ids → importer's own copy, no cross-tenant clobber
-    _save_new(repo, repertoire, owner, user, settings)
+    _save_new(repo, repertoire, owner, settings)
     return _new_repertoire_payload(
         repo, repertoire, owner,
         summary=asdict(PlanSummary(added_nodes=sum(1 for _ in repertoire.root_node.walk()))),
@@ -1159,7 +1149,6 @@ class ImportPgnBody(BaseModel):
 def import_repertoire_pgn(
     request: Request,
     body: ImportPgnBody,
-    user: User = Depends(current_user),
     owner: str = Depends(current_owner),
     repo: WorkspaceRoutes = Depends(get_repository),
     settings: Settings = Depends(get_settings),
@@ -1171,5 +1160,5 @@ def import_repertoire_pgn(
         )
     except (ValueError, KeyError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    _save_new(repo, repertoire, owner, user, settings)
+    _save_new(repo, repertoire, owner, settings)
     return _new_repertoire_payload(repo, repertoire, owner)

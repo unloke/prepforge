@@ -1,13 +1,12 @@
 """Deleting a whole repertoire must not lower the dashboard's session or weekly
 review counts: its rows are archived into the owner's counters first."""
 from api_helpers import csrf_headers
-from test_api_train import _register, _smart_move, _smart_start, _white_repertoire_with_e4
+from test_api_train import _register, _smart_answer, _smart_start, _white_repertoire_with_e4
 
 
 def _played_repertoire(client):
     rep = _white_repertoire_with_e4(client)
-    sid = _smart_start(client, rep, seed=5).json()["session_id"]
-    _smart_move(client, sid, "e2e4")
+    _smart_answer(client, _smart_start(client, rep, seed=5).json())
     return rep
 
 

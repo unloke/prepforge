@@ -29,7 +29,7 @@ from fastapi import APIRouter, Depends, Request, Response
 
 from prepforge_chess.api.deps import current_user_optional
 from prepforge_chess.api.models import User
-from prepforge_chess.api.ratelimit import limiter
+from prepforge_chess.api.ratelimit import client_ip, limiter
 
 router = APIRouter(tags=["ops"])
 
@@ -89,7 +89,7 @@ async def client_log(
         json.dumps(
             {
                 "user_id": user.id if user else None,
-                "ip": request.client.host if request.client else None,
+                "ip": client_ip(request),
                 **record,
             },
             ensure_ascii=False,

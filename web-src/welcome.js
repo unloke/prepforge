@@ -21,7 +21,7 @@ export function shouldWelcome({ storage = globalThis.localStorage, location = gl
   }
   // An automated browser (the smokes) starts where it asked to.
   if (navigator?.webdriver) return false;
-  // A link that came with work (share, join, reset, billing, OAuth) or a route of
+  // A link that came with work (share, join, reset, OAuth) or a route of
   // its own lands there instead.
   if (location.search) return false;
   return /^#?\/?(dashboard)?$/.test(location.hash || "");

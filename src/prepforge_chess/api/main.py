@@ -1,10 +1,5 @@
-"""FastAPI application factory for the PrepForge SaaS API.
-
-This is the new production entrypoint that will, phase by phase, take over from
-``prepforge_chess.web.server``. Today it provides identity (email/password +
-sessions), Lichess account linking, a health endpoint, and the security
-middleware (headers, CSRF, rate limiting) a public deployment needs. Run locally
-with::
+"""FastAPI application factory for the PrepForge API: every route, the security
+middleware (headers, CSRF, rate limiting) and the built SPA. Run locally with::
 
     uvicorn prepforge_chess.api.main:app --reload
 """
@@ -30,7 +25,6 @@ from prepforge_chess.api.routers import (
     account,
     analyze,
     auth,
-    billing,
     clientlog,
     google_auth,
     legal,
@@ -127,8 +121,7 @@ def create_app() -> FastAPI:
     @app.exception_handler(RepertoireQuotaExceeded)
     async def repertoire_quota(request: Request, exc: RepertoireQuotaExceeded):
         return JSONResponse(status_code=402, content={"detail": (
-            # There is no Pro plan: this is a real storage limit, so say what it is
-            # and what clears it.
+            # A storage limit: say what it is and what clears it.
             "You can keep up to {0} repertoires. Delete one to add another.".format(exc.limit)
         )})
 
@@ -146,14 +139,10 @@ def create_app() -> FastAPI:
     # session the user has abandoned.
     app.add_middleware(SlidingSessionMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
-    # The Stripe webhook authenticates by signature, not the session cookie, so it
-    # bypasses CSRF. The client-error beacon can't set a CSRF header (sendBeacon)
-    # and only writes a log line, so it is exempt too. Inject exempt paths here
-    # rather than mutating a global.
-    app.add_middleware(
-        CSRFMiddleware,
-        exempt_paths={billing.WEBHOOK_PATH, clientlog.CLIENTLOG_PATH},
-    )
+    # The client-error beacon can't set a CSRF header (sendBeacon) and only
+    # writes a log line, so it is exempt. Inject exempt paths here rather than
+    # mutating a global.
+    app.add_middleware(CSRFMiddleware, exempt_paths={clientlog.CLIENTLOG_PATH})
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.origins,
@@ -173,7 +162,6 @@ def create_app() -> FastAPI:
     app.include_router(analyze.router)
     app.include_router(train.router)
     app.include_router(settings_router.router)
-    app.include_router(billing.router)
     app.include_router(teams.router)
     app.include_router(legal.router)
     app.include_router(clientlog.router)

@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAccountSection } from "./settings-account.js";
 
-function setup({ appState, billing = null, api } = {}) {
+function setup({ appState, api } = {}) {
   const body = { get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); }, addEventListener: vi.fn() };
   globalThis.document = {
     getElementById: (id) => (id === "settings-account-body" ? body : null),
   };
   const download = vi.fn();
-  const navigate = vi.fn();
   const calls = [];
   const section = createAccountSection({
     appState,
@@ -15,20 +14,18 @@ function setup({ appState, billing = null, api } = {}) {
       api ||
       (async (path) => {
         calls.push(path);
-        if (path === "/api/billing/status") return billing;
         if (path === "/api/account/export") return new Blob(['{"account":{"id":"u1"}}'], {type:"application/json"});
         return {};
       }),
     postJson: async (path) => {
       calls.push(path);
-      return { url: "https://billing.example/session" };
+      return {};
     },
     setStatus: vi.fn(),
     showConfirmModal: vi.fn(),
     download,
-    navigate,
   });
-  return { section, body, download, navigate, calls };
+  return { section, body, download, calls };
 }
 
 afterEach(() => {
@@ -48,7 +45,7 @@ function nodeStub() {
   };
 }
 describe("Settings → Account", () => {
-  it("offers sign-in to a guest and never asks the server for billing", async () => {
+  it("offers sign-in to a guest and asks the server nothing", async () => {
     const { section, body, calls } = setup({ appState: { signedIn: false } });
     await section.refresh();
     expect(String(body.innerHTML)).toContain('data-acct="signin"');
@@ -59,59 +56,42 @@ describe("Settings → Account", () => {
     expect(calls).toEqual([]);
   });
 
-  it("shows profile, plan, export and delete for a password account", async () => {
+  it("shows profile, export and delete for a password account", async () => {
     const { section, body } = setup({
       appState: {
         signedIn: true,
-        account: { email: "a@b.com", displayName: "", plan: "free", hasPassword: true },
+        account: { email: "a@b.com", displayName: "", hasPassword: true },
       },
-      billing: { plan: "free", billing_enabled: true, price_configured: true },
     });
     await section.refresh();
     expect(String(body.innerHTML)).toContain("a@b.com");
-    // The sign-in method and the plan are the same kind of label as every other
-    // Settings chip, so they share the one pill (measured: 18px, 4px radius).
+    // The sign-in method is the same kind of label as every other Settings
+    // chip, so it shares the one pill (measured: 18px, 4px radius).
     expect(String(body.innerHTML)).toContain('<span class="status-pill">Email sign-in</span>');
-    expect(String(body.innerHTML)).toContain('<span class="status-pill ">Free plan</span>');
+    expect(String(body.innerHTML)).not.toContain("plan");
     expect(String(body.innerHTML)).not.toContain("acct-tag");
     expect(String(body.innerHTML)).toContain('data-acct="password"');
-    expect(String(body.innerHTML)).toContain('data-acct="upgrade"');
-    expect(String(body.innerHTML)).not.toContain('data-acct="portal"');
     expect(String(body.innerHTML)).toContain('data-acct="export"');
     expect(String(body.innerHTML)).toContain('data-acct="delete"');
   });
 
-  it("hides Change password for a Google-only account and billing buttons when billing is off", async () => {
+  it("hides Change password for a Google-only account", async () => {
     const { section, body } = setup({
       appState: {
         signedIn: true,
-        account: { email: "g@b.com", displayName: "G", plan: "free", hasPassword: false },
+        account: { email: "g@b.com", displayName: "G", hasPassword: false },
       },
-      billing: { plan: "free", billing_enabled: false, price_configured: false },
     });
     await section.refresh();
     expect(String(body.innerHTML)).toContain("Google");
     expect(String(body.innerHTML)).not.toContain('data-acct="password"');
-    expect(String(body.innerHTML)).not.toContain('data-acct="upgrade"');
-  });
-
-  it("offers Manage subscription to a Pro account and opens the portal", async () => {
-    const { section, body, navigate, calls } = setup({
-      appState: { signedIn: true, account: { email: "p@b.com", plan: "pro", hasPassword: true } },
-      billing: { plan: "pro", billing_enabled: true, price_configured: true },
-    });
-    await section.refresh();
-    expect(String(body.innerHTML)).toContain('data-acct="portal"');
-    await section.actions.portal();
-    expect(calls).toContain("/api/billing/portal");
-    expect(navigate).toHaveBeenCalledWith("https://billing.example/session");
   });
 
   it("escapes the email and display name", async () => {
     const { section, body } = setup({
       appState: {
         signedIn: true,
-        account: { email: "<x>@b.com", displayName: "<img>", plan: "free", hasPassword: true },
+        account: { email: "<x>@b.com", displayName: "<img>", hasPassword: true },
       },
     });
     await section.refresh();

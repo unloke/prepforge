@@ -1,7 +1,7 @@
 """Teams: share repertoires with a group.
 
 A *team* is a feature, not a pricing tier: creating one is **open to every signed-in
-user** (no Pro requirement, no per-seat billing). Membership has roles
+user**. Membership has roles
 (owner/admin/member); owners and admins ("managers") handle membership, member
 roles, and the team's invite link.
 

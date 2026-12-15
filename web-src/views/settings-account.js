@@ -1,9 +1,9 @@
 import { html } from "../html.js";
 import { modalDialog, openModal } from "../core/dialog.js";
 // Settings → Account: the self-service side of the account backend — profile,
-// password, plan/billing, data export and account deletion. The card reads top
-// to bottom as "who you are → the chess accounts that are you → your data":
-//   #settings-account-body  identity header (+ password / plan rows when they apply)
+// password, data export and account deletion. The card reads top to bottom as
+// "who you are → the chess accounts that are you → your data":
+//   #settings-account-body  identity header (+ the password row when there is one)
 //   #set-connections        linked Lichess accounts (static markup, settings.js)
 //   #settings-account-data  export, then a folded danger zone
 // Every action goes through the same api()/postJson() helpers (CSRF, error
@@ -25,9 +25,7 @@ export function createAccountSection({
   refreshAuthStatus = async () => {},
   onReload = () => window.location.reload(),
   download = downloadBlob,
-  navigate = (url) => window.location.assign(url),
 }) {
-  let billing = null; // { plan, billing_enabled, price_configured } once fetched
   let bound = false;
 
   function body() {
@@ -69,32 +67,14 @@ export function createAccountSection({
       ? displayName
       : rawEmail.split("@")[0] || "Your account";
     const method = account.hasPassword ? "Email sign-in" : "Google sign-in";
-    const plan = (billing && billing.plan) || account.plan || "free";
-    const planTag = html`<span class="status-pill ${plan === "pro" ? "ok" : ""}">${plan === "pro" ? "Pro" : "Free"} plan</span>`;
-    let planRow = "";
-    if (billing && billing.billing_enabled) {
-      if (plan === "pro") {
-        planRow = row(
-          "PrepForge Pro",
-          html`<button type="button" class="btn sm" data-acct="portal">Manage subscription</button>`,
-          "Invoices, payment method and cancellation are handled on the billing page.",
-        );
-      } else if (billing.price_configured) {
-        planRow = row(
-          "PrepForge Pro",
-          html`<button type="button" class="btn sm primary" data-acct="upgrade">Upgrade</button>`,
-          "You're on the free plan.",
-        );
-      }
-    }
     el.innerHTML =
-      html`<div class="acct-id"><span class="acct-avatar" aria-hidden="true">${initialOf(displayName || rawEmail)}</span><div class="acct-id-text"><div class="acct-id-name"><b data-acct-name${displayName ? "" : html` class="is-placeholder" title="No display name set: this part of your email is shown"`}>${shownName}</b><button type="button" class="btn sm ghost acct-edit" data-acct="rename" aria-label="Edit display name">Edit</button></div><div class="acct-id-email">${email}</div><div class="acct-id-meta"><span class="status-pill">${method}</span>${planTag}</div></div><button type="button" class="btn sm acct-signout" data-acct="signout">Sign out</button></div>${account.hasPassword
+      html`<div class="acct-id"><span class="acct-avatar" aria-hidden="true">${initialOf(displayName || rawEmail)}</span><div class="acct-id-text"><div class="acct-id-name"><b data-acct-name${displayName ? "" : html` class="is-placeholder" title="No display name set: this part of your email is shown"`}>${shownName}</b><button type="button" class="btn sm ghost acct-edit" data-acct="rename" aria-label="Edit display name">Edit</button></div><div class="acct-id-email">${email}</div><div class="acct-id-meta"><span class="status-pill">${method}</span></div></div><button type="button" class="btn sm acct-signout" data-acct="signout">Sign out</button></div>${account.hasPassword
         ? row(
           "Password",
           html`<button type="button" class="btn sm" data-acct="password">Change password</button>`,
           "Changing it signs out your other devices.",
         )
-        : ""}${planRow}`;
+        : ""}`;
     const dataHtml =
       html`<div class="acct-block-head"><b>Your data</b></div>${row(
         "Download a copy",
@@ -107,13 +87,6 @@ export function createAccountSection({
   }
 
   async function refresh() {
-    render();
-    if (!appState.signedIn || typeof api !== "function") return;
-    try {
-      billing = await api("/api/billing/status");
-    } catch (_) {
-      billing = null;
-    }
     render();
   }
 
@@ -173,12 +146,6 @@ export function createAccountSection({
     setStatus("Export downloaded");
   }
 
-  async function openBilling(kind) {
-    const path = kind === "portal" ? "/api/billing/portal" : "/api/billing/checkout";
-    const result = await postJson(path, {});
-    if (result && result.url) navigate(result.url);
-  }
-
   async function deleteAccount() {
     const first = await showConfirmModal({
       title: "Delete your account?",
@@ -210,8 +177,6 @@ export function createAccountSection({
     rename,
     password: changePassword,
     export: exportData,
-    upgrade: () => openBilling("checkout"),
-    portal: () => openBilling("portal"),
     signout: () => signOut(),
     delete: deleteAccount,
   };

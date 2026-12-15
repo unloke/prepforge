@@ -23,8 +23,7 @@ a{{color:#1a5fb4}}</style></head>
 <p><a href="/">&larr; PrepForge Chess</a></p>
 <h1>{title}</h1>
 <p class="notice"><strong>Template — not yet legal advice.</strong> This is placeholder
-text wired in for launch plumbing. Replace it with a version reviewed by counsel before
-onboarding paying users.</p>
+text. Replace it with a version reviewed by counsel.</p>
 {body}
 <p><a href="/terms">Terms of Service</a> · <a href="/privacy">Privacy Policy</a></p>
 </body></html>
@@ -34,16 +33,15 @@ _TERMS = """
 <p>By using PrepForge Chess you agree to use the service lawfully and not to abuse,
 disrupt, or attempt to gain unauthorized access to other users' data.</p>
 <p>The software is open source under AGPL-3.0-or-later; the hosted service is provided
-"as is", without warranty. Paid plans are billed via Stripe; you may cancel at any time
-through the customer portal.</p>
+"as is", without warranty.</p>
 """
 
 _PRIVACY = """
 <p>We store the data you create (account email, repertoires, analyses, training
 progress) to provide the service. Passwords are stored hashed; linked third-party
 tokens (e.g. Lichess) are encrypted at rest.</p>
-<p>Payment processing is handled by Stripe; we do not store card details. You may request
-export or deletion of your account data. We do not sell personal data.</p>
+<p>You may export or delete your account data at any time from Settings. We do not sell
+personal data.</p>
 """
 
 

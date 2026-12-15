@@ -1,4 +1,4 @@
-"""The Free-plan cap holds when creates race on independent connections."""
+"""The repertoire limit holds when creates race on independent connections."""
 from concurrent.futures import ThreadPoolExecutor
 import os
 from threading import Barrier
@@ -15,7 +15,6 @@ from prepforge_chess.services.opening_builder import CreateRepertoireRequest, Op
 from prepforge_chess.storage.repositories.repertoires import RepertoireQuotaExceeded
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 from prepforge_chess.storage.sa_tables import metadata
-from prepforge_chess.storage.types import Plan
 from ids import tid
 
 
@@ -36,7 +35,7 @@ def engine(tmp_path, request):
         engine = create_engine(f"sqlite:///{(tmp_path / 'quota.sqlite').as_posix()}")
     metadata.create_all(engine)
     with Session(engine) as db:
-        db.add(User(id=tid("owner"), email="owner@example.test", password_hash="unused", plan=Plan.free))
+        db.add(User(id=tid("owner"), email="owner@example.test", password_hash="unused"))
         db.commit()
     yield engine
     engine.dispose()

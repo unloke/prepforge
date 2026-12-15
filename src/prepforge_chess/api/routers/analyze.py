@@ -243,8 +243,6 @@ def analyze_prepare(
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    # The freshly-imported game is unowned; claim it for the caller.
-    repo.claim_or_verify_game(game_id, owner)
     game = repo.load_game(game_id)
     if game is None:
         raise HTTPException(

@@ -34,9 +34,6 @@ The live deploy runs on Render's **free tier**.
    | `DATABASE_URL` | **Yes** | Postgres **Internal Database URL**. `config.py` rewrites `postgres://` → `postgresql+psycopg://`. |
    | `PREPFORGE_ALLOWED_ORIGINS` | **Yes** | Service's own URL for CORS/CSRF, e.g. `https://prepforge-w0c5.onrender.com`. |
    | `PREPFORGE_MAIA3_ASSET_BASE` | Recommended | Base URL for ~45 MB Maia3 ONNX weights (Hugging Face). Without it, Brilliant detection and human-like Build branches are unavailable; Analyze/Train core still work. |
-   | `PREPFORGE_STRIPE_SECRET_KEY` | For billing | Stripe secret key. |
-   | `PREPFORGE_STRIPE_WEBHOOK_SECRET` | For billing | Stripe webhook signing secret. |
-   | `PREPFORGE_STRIPE_PRICE_PRO` | For billing | Stripe Price ID for Pro plan. |
    | `GOOGLE_CLIENT_ID` | Optional | Google OAuth sign-in. |
    | `GOOGLE_CLIENT_SECRET` | Optional | Google OAuth sign-in. |
    | `PREPFORGE_SENTRY_DSN` | Optional | Error reporting (dark-by-default). |
@@ -56,14 +53,16 @@ The live deploy runs on Render's **free tier**.
 
 ### Reverse proxy / rate limiting
 
-uvicorn runs with `--proxy-headers --forwarded-allow-ips "*"` (Dockerfile CMD).
-Both flags matter behind Render's proxy: `--proxy-headers` alone only trusts
-`X-Forwarded-For` from `127.0.0.1,::1`, so the rate limiter would key every
-visitor off the proxy's IP and the whole site would share one bucket. With
-`--forwarded-allow-ips "*"` the client IP from Render's single trusted hop is
-used, giving per-visitor rate-limit buckets. If you deploy behind a proxy that
-is **not** the only ingress (clients can reach uvicorn directly), replace `*`
-with the proxy's IP list so `X-Forwarded-For` cannot be spoofed.
+uvicorn runs with `--proxy-headers --forwarded-allow-ips "*"` (Dockerfile CMD), so
+the request scheme and host follow Render's proxy. The rate limiter does not use
+the address uvicorn derives from `X-Forwarded-For`: Render's edge is Cloudflare,
+which appends to that header and keeps whatever the client wrote in front of it.
+In production the limiter keys on `CF-Connecting-IP`, which Cloudflare sets
+itself (`api/ratelimit.py`). Behind a different edge, change `client_ip` to the
+header that edge guarantees.
+
+Sign-in also caps failed attempts per account (10 per 15 minutes), whatever
+address they come from.
 
 ### Breaking schema (compact storage)
 
@@ -73,7 +72,7 @@ sparse `moves` / `opening_nodes`). There is **no legacy-data migration**.
 
 The old schema is not supported. This deploy currently has no real user data —
 `alembic upgrade head` (Dockerfile `CMD`) should initialize the **current**
-schema. Identity/auth/billing tables are not part of that rebuild. If a previous
+schema. Identity/auth tables are not part of that rebuild. If a previous
 environment still has the old domain tables, the upgrade drops and recreates
 them; do not expect old games/repertoires to survive.
 
@@ -301,8 +300,8 @@ Maia3 weights).
 ## About GitHub Pages
 
 GitHub Pages can host a marketing/demo or redirect page, but it cannot run this app's
-`/api/...` endpoints — accounts, repertoires, Stockfish/Maia3 asset hosting, OAuth, and
-billing all depend on the FastAPI server. A Pages-only deployment isn't possible
+`/api/...` endpoints — accounts, repertoires, Stockfish/Maia3 asset hosting and OAuth
+all depend on the FastAPI server. A Pages-only deployment isn't possible
 without removing those features.
 
 Configuration names: `DATABASE_URL` for the database; `PREPFORGE_<SETTING>` for every other API setting.

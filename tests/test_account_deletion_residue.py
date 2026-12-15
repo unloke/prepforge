@@ -5,14 +5,13 @@ from sqlalchemy import func, select
 
 from prepforge_chess.storage import sa_tables as t
 from api_helpers import csrf_headers
-from test_api_train import _register, _smart_move, _smart_start, _white_repertoire_with_e4
+from test_api_train import _register, _smart_answer, _smart_start, _white_repertoire_with_e4
 
 
 def test_account_delete_leaves_no_owner_rows(client):
     user_id = _register(client, "residue@example.com")
     rep = _white_repertoire_with_e4(client)
-    sid = _smart_start(client, rep, seed=5).json()["session_id"]
-    _smart_move(client, sid, "e2e4")
+    _smart_answer(client, _smart_start(client, rep, seed=5).json())
     client.get("/api/dashboard")  # writes the recap snapshot setting
 
     deleted = client.request(

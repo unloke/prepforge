@@ -1,8 +1,9 @@
 # PrepForge Chess — SaaS production image (FastAPI + uvicorn).
 #
-# The server stores data and enforces ownership; it never computes chess. Engines
-# run in the browser (WASM). So this image carries NO Stockfish/Maia binaries and
-# installs the ".[server]" extra (FastAPI, SQLAlchemy, Alembic, psycopg) only.
+# The server stores data, enforces ownership, parses PGN and classifies moves from
+# the evaluations the browser sends; it runs no engine. Stockfish and Maia run in
+# the browser (WASM), so the image installs only the ".[server]" extra (FastAPI,
+# SQLAlchemy, Alembic, psycopg) and ships the engine files as static assets.
 #
 # The SPA is build output, not source: the `spa` stage below runs the same
 # `npm run build` a developer runs, and the Python image copies its static/ tree.
@@ -80,9 +81,8 @@ EXPOSE 8000
 # Run migrations then start the server. Baked into CMD because Render's
 # preDeployCommand is a paid feature; this gives the same fail-fast behaviour
 # (migration error aborts startup before serving traffic).
-# --forwarded-allow-ips "*": behind Render's proxy the client IP arrives in
-# X-Forwarded-For, but --proxy-headers alone only trusts localhost sources, so
-# request.client.host would stay the proxy IP and every visitor would share one
-# rate-limit bucket (api/ratelimit.py). Render's proxy is the only ingress, so
-# trusting its X-Forwarded-For is safe here; see docs/DEPLOYMENT.md.
+# --proxy-headers --forwarded-allow-ips "*": scheme and host follow Render's proxy,
+# its only ingress. The client address derived from X-Forwarded-For is client-
+# controlled, so the rate limiter keys on Cloudflare's CF-Connecting-IP instead
+# (api/ratelimit.py, docs/DEPLOYMENT.md).
 CMD ["sh", "-c", "alembic upgrade head && uvicorn prepforge_chess.api.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips '*'"]

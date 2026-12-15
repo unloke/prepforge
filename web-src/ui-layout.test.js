@@ -287,17 +287,6 @@ describe("workspace chrome layout", () => {
     expect(park.slice(0, 600)).toContain("stopSearch");
   });
 
-  it("never claims a Pro plan from a client-supplied URL param alone", () => {
-    // ?billing=success is user-editable, and the Stripe webhook (not the redirect)
-    // is the source of truth for `users.plan`. The success copy must therefore be
-    // gated on the re-fetched plan actually being pro.
-    const fn = app.slice(app.indexOf("function handleBillingReturn()"));
-    const success = fn.slice(0, fn.indexOf("checkout cancelled"));
-    expect(success).toContain("refreshAuthStatus()");
-    expect(success).toContain("plan === \"pro\"");
-    expect(success).not.toContain("your Pro plan is active (it can take a moment to show)");
-  });
-
   it("keeps the dock chrome to one row above the panel", () => {
     // Tabs, options button and the tab's action on one row; settings + scope line in the popover.
     expect(html).toMatch(/id="build-dock-tools"[^>]*\spopover/);

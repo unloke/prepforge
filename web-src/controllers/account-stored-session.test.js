@@ -33,12 +33,12 @@ const make = (api) => {
 };
 
 it("remembers a confirmed session and opens on it before the server answers", async () => {
-  const first = make(vi.fn().mockResolvedValue({ id: "u1", display_name: "Ann", plan: "pro" }));
+  const first = make(vi.fn().mockResolvedValue({ id: "u1", display_name: "Ann", has_password: true }));
   await first.controller.refreshAuthStatus();
   const next = make(vi.fn());
   expect(next.controller.useStoredSession()).toBe(true);
   expect(next.appState).toMatchObject({ authKnown: true, signedIn: true, accountUserId: "u1", accountUsername: "Ann" });
-  expect(next.appState.account.plan).toBe("pro");
+  expect(next.appState.account.hasPassword).toBe(true);
 });
 
 it("without a remembered session the boot waits for the server", () => {

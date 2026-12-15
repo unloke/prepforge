@@ -2,7 +2,6 @@
 // bus, and the sounding bus is faded out when a newer cue starts, so stepping
 // quickly through a move list reads as taps instead of a pile-up.
 import { pref } from "./prefs.js";
-import { Chess } from "chess.js";
 import { fenInCheck } from "../chess-local.js";
 
 // A repeat of the same cue closer than this is a fast step through the moves,
@@ -25,6 +24,13 @@ function pieceCount(fen) {
 
 const BOARD_FILES = "abcdefgh";
 
+// The piece letter on a square, read off a FEN's placement field ("" if empty).
+function pieceOn(fen, square) {
+  const rank = String(fen || "").split(" ")[0].split("/")[8 - Number(square[1])] || "";
+  const squares = rank.replace(/\d/g, (n) => " ".repeat(Number(n)));
+  return (squares[BOARD_FILES.indexOf(square[0])] || "").trim();
+}
+
 // The cue a position change deserves. Check outranks everything else — the alert
 // is what the player has to notice — then a pawn arriving on the last rank, then
 // castling (only a king moves two files), then a capture.
@@ -32,11 +38,8 @@ export function moveCue(prevFen, fen, lastMove) {
   if (!lastMove || lastMove.length < 4) return "move";
   if (fenInCheck(fen)) return "check";
   if (lastMove.length > 4) return "promotion";
-  if (lastMove[1] === lastMove[3] && Math.abs(BOARD_FILES.indexOf(lastMove[0]) - BOARD_FILES.indexOf(lastMove[2])) === 2) {
-    try {
-      if (new Chess(prevFen).get(lastMove.slice(0, 2))?.type === "k") return "castle";
-    } catch { /* an unreadable position is not evidence of castling */ }
-  }
+  if (lastMove[1] === lastMove[3] && Math.abs(BOARD_FILES.indexOf(lastMove[0]) - BOARD_FILES.indexOf(lastMove[2])) === 2
+    && /^k$/i.test(pieceOn(prevFen, lastMove.slice(0, 2)))) return "castle";
   return pieceCount(prevFen) > pieceCount(fen) ? "capture" : "move";
 }
 

@@ -96,22 +96,13 @@ class Settings(BaseSettings):
     google_client_id: str = Field(default="", validation_alias="GOOGLE_CLIENT_ID")
     google_client_secret: str = Field(default="", validation_alias="GOOGLE_CLIENT_SECRET")
 
-    # Stripe (billing phase). Empty until configured; billing routes guard on this.
-    stripe_secret_key: str = Field(default="")
-    stripe_webhook_secret: str = Field(default="")
-    stripe_price_pro: str = Field(default="")
 
     # A real storage limit: max repertoires a user may own. There is no paid tier.
-    free_repertoire_limit: int = Field(default=5)
+    repertoire_limit: int = Field(default=5)
 
     # Observability. Sentry stays dark until a DSN is set (no-op otherwise).
     sentry_dsn: str = Field(default="")
     log_level: str = Field(default="INFO")
-
-    @property
-    def billing_enabled(self) -> bool:
-        """True once a Stripe secret key is configured (Checkout/portal need it)."""
-        return bool(self.stripe_secret_key)
 
     @property
     def google_oauth_enabled(self) -> bool:

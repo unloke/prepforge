@@ -22,6 +22,21 @@ def _register(client: TestClient, email: str, *, display_name: str | None = None
     return r.json()["id"]
 
 
+def _sync_correct(client: TestClient, start: dict) -> None:
+    """A correct graded answer to the first card, flushed as the client does."""
+    import uuid
+
+    target = start["cards"][0]["targets"][0]
+    r = client.post("/api/train/smart/sync", json={
+        "session_id": start["session_id"],
+        "session_generation": start["session_generation"],
+        "attempts": [{"node_id": target["node_id"], "correct": True, "attempt_uuid": uuid.uuid4().hex}],
+        "card_index": 1,
+        "state_version": start["state_version"],
+    }, headers=csrf_headers(client))
+    assert r.status_code == 200, r.text
+
+
 def _client() -> TestClient:
     from prepforge_chess.api import main
 
@@ -139,11 +154,7 @@ def test_dashboard_recap_counts_this_weeks_reviews(client):
         json={"repertoire_id": created["repertoire_id"], "seed": 5},
         headers=csrf_headers(client),
     ).json()
-    client.post(
-        "/api/train/smart/move",
-        json={"session_id": start["session_id"], "played_uci": "e2e4", "attempt": 1},
-        headers=csrf_headers(client),
-    )
+    _sync_correct(client, start)
 
     recap = client.get("/api/dashboard").json()["recap"]
     assert recap["moves_reviewed_7d"] == 1
@@ -181,11 +192,7 @@ def test_dashboard_recap_uses_library_mastery_buckets(client):
         json={"repertoire_id": created["repertoire_id"], "seed": 5},
         headers=csrf_headers(client),
     ).json()
-    client.post(
-        "/api/train/smart/move",
-        json={"session_id": start["session_id"], "played_uci": "e2e4", "attempt": 1},
-        headers=csrf_headers(client),
-    )
+    _sync_correct(client, start)
     repo = WorkspaceRepository(get_engine())
     rep_id = created["repertoire_id"]
     (progress,) = repo.list_training_progress(rep_id, owner_user_id=owner)
@@ -228,11 +235,7 @@ def test_dashboard_recap_keeps_reviews_of_deleted_moves(client):
         json={"repertoire_id": created["repertoire_id"], "seed": 5},
         headers=csrf_headers(client),
     ).json()
-    client.post(
-        "/api/train/smart/move",
-        json={"session_id": start["session_id"], "played_uci": "e2e4", "attempt": 1},
-        headers=csrf_headers(client),
-    )
+    _sync_correct(client, start)
     assert client.get("/api/dashboard").json()["recap"]["moves_reviewed_7d"] == 1
 
     deleted = client.post(
@@ -272,11 +275,7 @@ def test_dashboard_session_count_grows_when_a_played_session_is_restarted(client
         ).json()
 
     first = start()
-    client.post(
-        "/api/train/smart/move",
-        json={"session_id": first["session_id"], "played_uci": "e2e4", "attempt": 1},
-        headers=csrf_headers(client),
-    )
+    _sync_correct(client, first)
     assert client.get("/api/dashboard").json()["training_sessions"] == 1
     start()
     assert client.get("/api/dashboard").json()["training_sessions"] == 2

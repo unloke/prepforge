@@ -75,7 +75,7 @@ const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const REP_ID = "rep-1";
 const ROOT_NODE = "node-root";
 const HEALTH = { trainable: 0, mastered: 0, weak: 0, due: 0, learning: 0, untrained: 0, mastery_pct: 0, shallow_lines: 0 };
-const ME = { id: "u1", email: "dialogs@x.test", plan: "free", display_name: null, has_password: true };
+const ME = { id: "u1", email: "dialogs@x.test", display_name: null, has_password: true };
 const FIXTURES = {
   "/api/build/activity": { revision: 1, entries: [], unread_nodes: [], truncated: false },
   "/api/build/discussions": { threads: [] },
@@ -83,7 +83,6 @@ const FIXTURES = {
   "/api/auth/providers": { google: false, password: true },
   "/api/csrf": { csrf_token: "x" },
   "/api/settings": { stockfish_depth: 16, stockfish_depth_range: { min: 1, max: 30, default: 16 }, maia_rating: null, maia_rating_range: { min: 600, max: 2600 }, compute: "browser" },
-  "/api/billing/status": { plan: "free", billing_enabled: false, price_configured: false },
   "/api/teams": { teams: [{ id: "team-1", name: "Club", role: "owner", member_count: 1 }] },
   "/api/lichess": { linked: false, username: null, accounts: [] },
   "/api/dashboard": {

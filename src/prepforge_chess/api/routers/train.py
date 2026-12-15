@@ -29,8 +29,12 @@ from prepforge_chess.services.progress import compute_health, due_forecast, due_
 from prepforge_chess.services.training import TrainingService
 from prepforge_chess.services.training_colour import repertoire_mastery
 from prepforge_chess.services.scheduler import CARD_KINDS
-from prepforge_chess.services.training_smart import REQUEUE_GAP
-from prepforge_chess.services.training_smart import SmartTrainingService
+from prepforge_chess.services.training_smart import (
+    REQUEUE_GAP,
+    AttemptConflict,
+    SmartTrainingService,
+    StaleSession,
+)
 from prepforge_chess.services.training_hints import heuristic_strategy, piece_name_at
 from prepforge_chess.services.training_view import (
     prompt_to_json,
@@ -162,18 +166,6 @@ class SmartStartBody(BaseModel):
     target_node_ids: list[str] = Field(default_factory=list, max_length=200)
     only_target_nodes: bool = False
     branch_node_id: str | None = Field(default=None, min_length=1)
-
-
-class SmartMoveBody(BaseModel):
-    session_id: str
-    played_uci: str
-    # 1 = first (graded) answer; 2+ = retry / play-after-reveal, never graded.
-    attempt: int = 1
-    # A hint was shown before the graded answer: a correct one grades Hard.
-    hinted: bool = False
-    # The player's local calendar date (YYYY-MM-DD) for the daily streak; the
-    # server clamps it and falls back to UTC today (see services/streak.py).
-    local_date: str | None = None
 
 
 def _progress_json(progress: TrainingProgress | None) -> dict[str, Any] | None:
@@ -431,47 +423,6 @@ def training_mastery(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="repertoire not found") from exc
 
 
-@router.post("/smart/move")
-def smart_move(
-    body: SmartMoveBody,
-    owner: str = Depends(current_owner),
-    repo: TrainRoutes = Depends(get_repository),
-) -> dict[str, Any]:
-    """Grade the player's move against the current card. Only ``attempt`` 1
-    writes spaced-repetition progress; a second wrong attempt re-queues the
-    card later in the same session."""
-    _owned_session(repo, body.session_id, owner)
-    try:
-        result = SmartTrainingService(repo, owner).submit_move(
-            body.session_id, body.played_uci, attempt=max(1, body.attempt), hinted=body.hinted
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    return {
-        "correct": result.correct,
-        "attempt": result.attempt,
-        "sr_written": result.sr_written,
-        "day_streak": _touch_streak(repo, owner, body.local_date),
-        "played_uci": result.played_uci,
-        "expected_uci": result.expected_uci,
-        "expected_san": result.expected_san,
-        "card_completed": result.card_completed,
-        "session_completed": result.session_completed,
-        "requeued": result.requeued,
-        "total_cards": len(result.session.line_order),
-        "card_index": result.session.current_index,
-        "mistakes": result.session.mistakes,
-        "progress": _progress_json(result.progress),
-        "prompt": smart_prompt_to_json(result.next_prompt, _CHESS),
-        "played_san": result.played_san,
-        "fen_after_player": result.fen_after_player,
-        "reply_uci": result.reply_uci,
-        "reply_san": result.reply_san,
-        "fen_after_reply": result.fen_after_reply,
-        "alternative": result.alternative,
-    }
-
-
 class SmartSyncAttempt(BaseModel):
     node_id: str
     correct: bool
@@ -501,7 +452,7 @@ def smart_sync(
     repo: TrainRoutes = Depends(get_repository),
 ) -> dict[str, Any]:
     """Persist a batch of locally graded attempts plus the session position —
-    the local-first Train flush (replaces per-move ``/smart/move`` calls).
+    the local-first Train flush.
     Exactly-once per ``(session_id, attempt_uuid)``: retries reuse the UUID,
     identical redeliveries no-op, and UUID collisions with different payloads
     are rejected. Touches the daily streak once per batch that graded
@@ -520,29 +471,18 @@ def smart_sync(
             session_generation=body.session_generation,
             state_version=body.state_version,
         )
+    except StaleSession as exc:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=str(exc)) from exc
+    except AttemptConflict as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ValueError as exc:
-        detail = str(exc)
-        code = (status.HTTP_410_GONE if "session generation" in detail else
-                status.HTTP_409_CONFLICT if "different payload" in detail else status.HTTP_400_BAD_REQUEST)
-        raise HTTPException(status_code=code, detail=detail) from exc
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return {
         "synced": written,
         "state_version": service.sync_state_version,
         "state_applied": service.sync_state_applied,
         "day_streak": _touch_streak(repo, owner, body.local_date) if written else None,
     }
-
-
-@router.post("/smart/skip")
-def smart_skip(
-    body: SessionBody,
-    owner: str = Depends(current_owner),
-    repo: SmartTrainerStore = Depends(get_repository),
-) -> dict[str, Any]:
-    """Skip the current card; return the next prompt (or ``None`` at the end)."""
-    _owned_session(repo, body.session_id, owner)
-    prompt = SmartTrainingService(repo, owner).skip_card(body.session_id)
-    return {"prompt": smart_prompt_to_json(prompt, _CHESS)}
 
 
 @router.post("/skip")
@@ -612,7 +552,8 @@ class MoveBody(BaseModel):
     hinted: bool = False
     # 1 = first (graded) answer; retries and the play-after-reveal move are not.
     attempt: int = 1
-    # Same daily-streak day hint as SmartMoveBody — rehearsal counts as training.
+    # The player's local calendar date for the daily streak (services/streak.py);
+    # rehearsal counts as training.
     local_date: str | None = None
 
 

@@ -27,8 +27,7 @@ from prepforge_chess.api.middleware import CSRF_COOKIE
 from prepforge_chess.api.models import AuthSession, PasswordResetToken, User
 from prepforge_chess.api.session_cookie import set_session_cookie
 from prepforge_chess.storage import sa_tables as t
-from prepforge_chess.storage.types import Plan
-from prepforge_chess.api.ratelimit import limiter
+from prepforge_chess.api.ratelimit import limiter, login_blocked, record_login_failure
 from prepforge_chess.api.security import (
     hash_password,
     hash_session_token,
@@ -53,7 +52,6 @@ class LoginRequest(BaseModel):
 class UserOut(BaseModel):
     id: str
     email: str
-    plan: Plan
     display_name: str | None
     # Whether the account has a password (email sign-up) or signs in with an
     # OAuth provider only. The Account settings offer "Change password" only
@@ -69,7 +67,6 @@ class UserOut(BaseModel):
             return {
                 "id": data.id,
                 "email": data.email,
-                "plan": data.plan,
                 "display_name": data.display_name,
                 "has_password": data.password_hash is not None,
             }
@@ -163,7 +160,6 @@ def register(
         email=email,
         password_hash=hash_password(body.password),
         display_name=body.display_name,
-        plan=Plan.free,
     )
     db.add(user)
     try:
@@ -186,12 +182,19 @@ def login(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> User:
-    user = db.scalar(select(User).where(User.email == body.email.lower()))
+    email = body.email.lower()
+    if login_blocked(email):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="too many failed sign-ins for this account; try again in 15 minutes",
+        )
+    user = db.scalar(select(User).where(User.email == email))
     # One bcrypt verify on every path (unknown user and OAuth-only NULL hash go
     # through the dummy hash inside verify_password); the message never leaks
     # which half failed.
     valid = verify_password(body.password, user.password_hash if user else None)
     if user is None or not valid:
+        record_login_failure(email)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid email or password"
         )
@@ -227,9 +230,9 @@ def logout(
 
 
 class MeOut(UserOut):
-    # How many repertoires the account may keep (None: no limit), and how many it
-    # currently holds, so the app can say so before a create instead of after it.
-    repertoire_limit: int | None = None
+    # How many repertoires the account may keep, and how many it currently
+    # holds, so the app can say so before a create instead of after it.
+    repertoire_limit: int
     repertoire_count: int = 0
 
 
@@ -239,13 +242,12 @@ def me(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> dict:
-    limit = None if user.plan == Plan.pro else settings.free_repertoire_limit
     count = db.scalar(
         select(func.count()).select_from(t.repertoires).where(t.repertoires.c.owner_user_id == user.id)
     ) or 0
     return {
         **UserOut.model_validate(user).model_dump(),
-        "repertoire_limit": limit,
+        "repertoire_limit": settings.repertoire_limit,
         "repertoire_count": count,
     }
 

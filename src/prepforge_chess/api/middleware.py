@@ -122,7 +122,7 @@ def set_cookie_header(message: Message, set_cookie) -> None:
 
 class CSRFMiddleware:
     """Stateless double-submit CSRF. Exempt paths (machine-to-machine, verified
-    by their own signature — e.g. the Stripe webhook) are injected at
+    by their own means — e.g. the client-error beacon) are injected at
     ``create_app()`` time rather than mutated on a module-level global."""
 
     def __init__(self, app: ASGIApp, exempt_paths: Iterable[str] | None = None) -> None:

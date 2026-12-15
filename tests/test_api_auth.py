@@ -72,7 +72,6 @@ def test_register_me_logout_login(client):
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["email"] == "coach@example.com"  # normalised to lower-case
-    assert body["plan"] == "free"
 
     r = client.get("/api/auth/me")
     assert r.status_code == 200
