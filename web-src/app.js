@@ -49,7 +49,6 @@ import { BUILD_DOCK_TABS, buildDockFolded, buildDockTab, buildProvisionalNode,
   reloadOpenBuildTree, renderBuilderTree, renderBuildSync, resolveBuildId, setBuildInspector, setBuildSync,
   setBuildView, setExplorerDb, startBuildLive, buildView } from "./build-entry.js";
 import { isPendingActionId, restoredAuthHref, stripSignedInParam, takeAuthReturn, takePendingAction } from "./auth-gate.js";
-import { normalizeSelection } from "./views/shared/source-composer.js";
 import { paintDashboardSkeleton } from "./views/library-skeleton.js";
 import { clearTeamDetail, loadTeamsWithShell } from "./views/teams-loading.js";
 import { acceptRepertoireListing, finishRepertoireDelete, refreshRepertoireListing } from "./repertoire-listing.js";
@@ -74,7 +73,7 @@ import { engineWidget, setEngineOn, syncEngineForView, engineWantedIn, applyServ
 import { preloadCoach } from "./coach/coach-loader.js";
 import { createAccountEntry } from "./account-entry.js";
 import { bindEvalChart, createAnalyzeView, ensureAnalyzeView, ensureMoveTreeRenderer, preloadAnalyzeView,
-  renderAnalysisTree, analyzeView } from "./views/analyze-loader.js";
+  renderAnalysisTree, analyzeView, refreshReportFromBook } from "./views/analyze-loader.js";
 import { createAnalyzeEntry, analysisRecallSeq } from "./controllers/analyze-entry.js";
 
 // A controller chunk loaded on first use. `via(name)` calls straight through once it
@@ -171,7 +170,6 @@ const scoutLazy = lazyModule(() => import("./views/scout-controller.js").then((m
   openTrainPlayTwin: (opts) => loadTrainSession().then((train) => train.openPlayTwin(opts)),
 })));
 const viaScout = scoutLazy.via;
-const scoutSelection = viaScout("scoutSelection");
 const paintScoutSource = viaScout("paintScoutSource");
 const bindScoutSource = viaScout("bindScoutSource");
 const preloadScoutUi = viaScout("preloadScoutUi");
@@ -187,8 +185,8 @@ const gamesLazy = lazyModule(() => import("./views/games-controller.js").then((m
 })));
 const viaGames = gamesLazy.via;
 const runLichessCompare = viaGames("runLichessCompare");
-const gamesSourceSelection = viaGames("gamesSourceSelection");
 const paintGamesSource = viaGames("paintGamesSource");
+const restoreGamesCheck = viaGames("restoreGamesCheck");
 const bindGamesSource = viaGames("bindGamesSource");
 const preloadReplayView = viaGames("ensureReplayView");
 
@@ -533,7 +531,8 @@ function switchView(name, { fromUrl = false } = {}) {
     preloadAnalyzeView().catch(() => {});
   }
   if (name === "build") {
-    preloadBuildView().catch(() => {});
+    // The address may name a repertoire nothing loaded yet (Train's, carried into Build's link): open it, as a reload would.
+    preloadBuildView().catch(() => {}); const urlRep = parseWorkspaceLocation(window.location.href).repertoireId; if (urlRep && appState.signedIn && !shownOrLoadingRepertoireId()) void editRepertoire(urlRep, null, { fromUrl: true });
   }
   if (name === "train") {
     preloadTrainView().catch(() => {});
@@ -555,7 +554,7 @@ function switchView(name, { fromUrl = false } = {}) {
   if (name === "analyze") syncAnalysisHistoryDrawer({ entering: true });
   if (name === "analyze" && appState.signedIn) {
     ensureBookLoaded()
-      .then(() => updateBookline())
+      .then(() => { updateBookline(); refreshReportFromBook(); })
       .catch(() => { /* best-effort */ });
   }
   // Entering dashboard loads the chunk; signed-in users refresh counters, except a
@@ -1645,7 +1644,7 @@ function prepareSignInReturn() {
   } catch (_) {
     /* cosmetic */
   }
-  if (!appState.signedIn) return { pending: null, returned: false };
+  if (!appState.signedIn) return { pending: null };
   const authReturn = takeAuthReturn();
   const pending = takePendingAction();
   try {
@@ -1657,7 +1656,7 @@ function prepareSignInReturn() {
   } catch (_) {
     /* cosmetic */
   }
-  return { pending, returned: !!authReturn };
+  return { pending };
 }
 
 // Resume handlers for the allowlisted pending actions (auth-gate.js). Each
@@ -1722,11 +1721,9 @@ const PENDING_ACTION_HANDLERS = {
   },
 };
 
-// Phase 2: the workspace is loaded — run the interrupted action and say
-// what came along from the guest session.
-async function resumeAfterSignIn({ pending, returned } = {}) {
+// Phase 2: the workspace is loaded — run the interrupted action.
+async function resumeAfterSignIn({ pending } = {}) {
   if (!appState.signedIn) return;
-  if (returned) noteKeptGuestSources();
   if (!pending || !isPendingActionId(pending.id)) return;
   const handler = Object.prototype.hasOwnProperty.call(PENDING_ACTION_HANDLERS, pending.id)
     ? PENDING_ACTION_HANDLERS[pending.id]
@@ -1739,34 +1736,18 @@ async function resumeAfterSignIn({ pending, returned } = {}) {
   }
 }
 
-// Lichess usernames added as Games/Scout sources live in this browser, not
-// the account, so they carry over a sign-in. Say so once instead of letting
-// them appear unannounced in the account's Games and Scout.
-function noteKeptGuestSources() {
-  const names = new Set([
-    ...normalizeSelection(gamesSourceSelection()).external,
-    ...normalizeSelection(scoutSelection()).external,
-  ]);
-  if (!names.size) return;
-  const list = [...names].slice(0, 3).join(", ") + (names.size > 3 ? ` +${names.size - 3}` : "");
-  // Its own card, not the status line: the resumed action may own that.
-  notices.show(`${list} — added before you signed in. Remove them from the source chips if you don't need them.`, {
-    key: "kept-guest-sources",
-    title: "Kept your Games/Scout sources",
-    duration: 20000,
-    actions: [{ label: "OK", primary: true }],
-  });
-}
-
 // Everything that needs an authenticated session. Called from init only when
 // signed in, and after a successful sign-in.
 async function loadSignedInWorkspace() {
   const owner = currentOwnerId();
   const generation = appState.ownerGeneration;
   const isCurrent = () => owner === currentOwnerId() && generation === appState.ownerGeneration;
+  // The settings carry the Games/Scout sources: repaint their chips, and the
+  // last Check's ledger for those sources, once they land.
   settingsLazy.load().then((settings) =>
     isCurrent() ? settings.loadSettingsOnce({ render: false }) : null
-  ).catch((error) => { if (isCurrent()) setStatusError(error.message); });
+  ).then(() => { if (isCurrent()) { paintGamesSource(); paintScoutSource(); restoreGamesCheck(); } })
+    .catch((error) => { if (isCurrent()) setStatusError(error.message); });
   // The Library paints itself when its read lands (and shows its own failure);
   // the route restore must not wait for it.
   loadDashboard().catch(() => {});

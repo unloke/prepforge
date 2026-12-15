@@ -64,7 +64,6 @@ export function restoreScoutViewState(root, captured, { applyFilter = null } = {
 
 export function scoutEngineProgressLabel(p) {
   if (p?.phase === "model") return "Reading their habits…";
-  if (p?.phase === "twin") return p.total > 0 ? `Learning their moves ${Math.round((p.done / p.total) * 100)}%` : "Learning their moves…";
   if (p?.phase === "prep-tree") return p.total > 0 ? `Building your plan ${Math.round((p.done / p.total) * 100)}%` : "Building your plan…";
   return "Working…";
 }

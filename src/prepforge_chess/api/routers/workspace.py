@@ -188,15 +188,15 @@ def _weekly_recap(
     }
 
 
-_LISTING_HEALTH_FIELDS = ("trainable", "untrained", "weak", "due", "mastered", "mastery_pct", "computed_at")
+_LISTING_HEALTH_FIELDS = ("trainable", "untrained", "learning", "weak", "due", "mastered", "mastery_pct", "computed_at")
 
 
 def _listing_health(health: dict[str, Any] | None) -> dict[str, Any] | None:
     """The cached badge reduced to what a Library row draws, plus its provenance.
 
     ``computed_at`` says how fresh the cached counts are (the ``due`` count is
-    recomputed live, so the two can differ). ``revision``, ``learning`` and
-    ``shallow_lines`` are drawn nowhere.
+    recomputed live, so the two can differ). ``revision`` and ``shallow_lines``
+    are drawn nowhere.
     """
     if health is None:
         return None

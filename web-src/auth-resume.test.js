@@ -9,7 +9,7 @@ function harness() {
   const deps = {
     document: { getElementById: (id) => id === "pgn-input" ? input : drawer },
     switchView: vi.fn(), runAnalysis, setStatus: vi.fn(), setStatusError: vi.fn(),
-    appState: { signedIn: true }, isPendingActionId, noteKeptGuestSources: vi.fn(),
+    appState: { signedIn: true }, isPendingActionId,
     window: { location: { href: "http://x/#/analyze" } },
     parseWorkspaceLocation: () => ({ ply: null }), showAnalysisPly: vi.fn(),
     libraryEntry: { promptImportRepertoireFromPgn: vi.fn() }, createRepertoirePrompt: vi.fn(),

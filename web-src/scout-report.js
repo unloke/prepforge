@@ -832,7 +832,9 @@ export function scoutAnalyzedLabel(analyzed, skipped = 0, { streaming = false } 
   return `${countOf(a, "game")} analyzed${s ? `, ${s} skipped` : ""}`;
 }
 
-export function renderScoutProfile(profile, username, activeSpeed, { colorRecHtml = "", usernames = [], streaming = false, twinMeta = null } = {}) {
+// `practice`: null (no twin on this device or too few games), "ready", or the
+// percent of a twin still training.
+export function renderScoutProfile(profile, username, activeSpeed, { colorRecHtml = "", usernames = [], streaming = false, practice = null } = {}) {
   const speeds = ["bullet", "blitz", "rapid", "classical"];
   const chips = speeds
     .filter((s) => (profile.speedCounts[s] || 0) >= 5)
@@ -846,8 +848,8 @@ export function renderScoutProfile(profile, username, activeSpeed, { colorRecHtm
   // resignations dropped from the analysis entirely.
   const analyzed = activeSpeed === "all" ? profile.total : (profile.speedCounts[activeSpeed] || 0);
   const skipped = profile.total - analyzed + (profile.skipped || 0);
-  const practiceBtn = twinMeta && !streaming
-    ? html`<button type="button" class="btn sm primary" id="scout-practice-btn" title="Play against a model of ${username}">Practice</button>`
+  const practiceBtn = practice != null && !streaming
+    ? html`<button type="button" class="btn sm primary" id="scout-practice-btn" title="Play against a model of ${username}"${practice === "ready" ? "" : " disabled"}>${practice === "ready" ? "Practice" : `Learning ${practice}%`}</button>`
     : "";
   return html`
     <div class="prof-row">

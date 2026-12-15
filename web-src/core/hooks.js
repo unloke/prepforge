@@ -7,6 +7,9 @@ export const hooks = {
   strengthPainted: null,
   // A preference changed; Build repaints the inspector when it shows Coverage.
   prefApplied: null,
+  // The settings write queue (settings-controller.js): Games/Scout source picks
+  // save through it, so they land in order with every other settings write.
+  saveSettings: null,
   // The account controller exists; setStatus routes a 401 through it.
   authRequired: null,
   // Build's Explorer row-eval worker (sync retargets the search, repaint

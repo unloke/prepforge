@@ -34,7 +34,7 @@ it("clearing the Games results drops the ledger, the filter and the selection", 
     saveReturnState: (...args) => saved.push(args),
     gamesSourceSelection: () => ({ linkedMode: "all", accountIds: [], external: [] }),
     lichessAccounts: () => [{ id: "a1" }],
-    paintGamesSource,
+    paintGamesSource, restoreGamesCheck: vi.fn(),
   };
   const code = extract("clearGamesResults", "\n\nfunction gamesSourceAccountIds(")
     + extract("gamesIdleHint", "\nfunction bindGamesSource(");

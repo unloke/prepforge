@@ -642,6 +642,18 @@ def test_smart_summary_reflects_graded_session(client):
     assert body["due_tomorrow"] == 0
 
 
+def test_library_listing_counts_learning_moves(client):
+    """The Library row's trained bar adds learning moves to mastered/due/weak:
+    a move just answered right must show there, not vanish from every bucket."""
+    _register(client, "a@example.com")
+    rep = _white_repertoire_with_e4(client)
+    _smart_answer(client, _smart_start(client, rep, seed=5).json())
+    client.get(f"/api/train/smart/summary?repertoire_id={rep}")
+    listed = client.get("/api/repertoires").json()["repertoires"][0]["health"]
+    assert listed["learning"] == 1
+    assert listed["untrained"] == 0
+
+
 def test_smart_summary_requires_auth(client):
     assert client.get("/api/train/smart/summary?repertoire_id=x").status_code == 401
 

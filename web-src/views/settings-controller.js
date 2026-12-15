@@ -4,6 +4,7 @@ import { hooks } from "../core/hooks.js";
 import { effectiveMaiaRating, pref, setPref } from "../core/prefs.js";
 import { showConfirmModal } from "../core/modals.js";
 import { engineWidget, applyServerEngineGating } from "../core/engine.js";
+import { applyStoredSources } from "./shared/source-store.js";
 
 // Settings: the lazy view chunk, its readiness gate (two tab clicks can start
 // two loads), the section deep link, and the settings actions module that owns
@@ -117,9 +118,11 @@ export async function loadSettingsOnce() {
 }
 
 // Fold a /api/settings payload into state: the blob itself, the server-engine flag,
-// and the pinned Maia rating (null = AUTO). Shared by init, loadSettings and saves.
+// the pinned Maia rating (null = AUTO) and the Games/Scout sources. Shared by
+// init, loadSettings and saves.
 export function applySettingsPayload(payload) {
   settingsState.settings = payload;
+  applyStoredSources(payload);
   appState.maiaRatingPinned = Number.isFinite(payload.maia_rating) ? payload.maia_rating : null;
   settingsView?.renderStrengthControls();
 }
@@ -128,4 +131,5 @@ export function applySettingsPayload(payload) {
 export async function saveSettings(patch) {
   return (await loadSettingsActions()).saveSettings(patch);
 }
+hooks.saveSettings = saveSettings;
 

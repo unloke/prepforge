@@ -5,13 +5,16 @@ Stockfish **depth** the browser runs its analysis at and the Maia3 rating pin;
 ``/api/analyze/prepare`` echoes them back as hints the SPA's WASM engines use.
 They live per owner in ``user_settings`` (one row per key), so one tenant's
 preference never changes another's analysis.
+
+The Games and Scout source pickers live there too: an account's sources follow
+it to another device and never pass to the next account in the same browser.
 """
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 
 from prepforge_chess.api.deps import current_owner, get_repository
 from prepforge_chess.services.app_settings import (
@@ -39,8 +42,21 @@ _DEPTH_RANGE = {
 
 _MAIA_RATING_RANGE = {"min": MAIA_RATING_MIN, "max": MAIA_RATING_MAX}
 
+# One picker's selection, as the SPA's source composer models it: linked accounts
+# (all, a subset by id, or none) plus added Lichess usernames.
+_SOURCE_KEYS = {"games_source": "sources.games", "scout_source": "sources.scout"}
+_SourceName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+
+
+class SourceSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    linkedMode: Literal["all", "subset", "none"]
+    accountIds: list[_SourceName] = Field(default_factory=list, max_length=20)
+    external: list[_SourceName] = Field(default_factory=list, max_length=20)
+
 
 def _settings_payload(repo: SettingsStore, owner: str) -> dict[str, Any]:
+    sources = repo.get_user_settings(owner, tuple(_SOURCE_KEYS.values()))
     return {
         "stockfish_depth": owner_stockfish_depth(repo, owner),
         "stockfish_depth_range": dict(_DEPTH_RANGE),
@@ -48,6 +64,8 @@ def _settings_payload(repo: SettingsStore, owner: str) -> dict[str, Any]:
         # player's linked Lichess rating, falling back to its own default).
         "maia_rating": owner_maia_rating(repo, owner),
         "maia_rating_range": dict(_MAIA_RATING_RANGE),
+        # ``None`` = never picked: the SPA applies its per-page default.
+        **{field: sources.get(key) for field, key in _SOURCE_KEYS.items()},
         # Engines run in the user's browser (WASM); the server stores data, never
         # computes chess — so there is no server-side engine to report on.
         "compute": "browser",
@@ -71,6 +89,8 @@ class UpdateSettingsBody(BaseModel):
     # An integer pins Maia3 to that rating (clamped to the model's range); the literal
     # ``"auto"`` clears the pin back to match-the-player. ``None`` = field omitted.
     maia_rating: StrictInt | Literal["auto"] | None = None
+    games_source: SourceSelection | None = None
+    scout_source: SourceSelection | None = None
 
 
 @router.post("/settings")
@@ -88,4 +108,8 @@ def update_settings(
         if body.maia_rating is not None:
             rating = None if body.maia_rating == "auto" else clamp_maia_rating(body.maia_rating)
             repo.write_user_setting(conn, owner, MAIA_RATING_KEY, rating)
+        for field, key in _SOURCE_KEYS.items():
+            selection = getattr(body, field)
+            if selection is not None:
+                repo.write_user_setting(conn, owner, key, selection.model_dump())
     return _settings_payload(repo, owner)

@@ -55,6 +55,8 @@ const api = (path) => {
   if (path.startsWith("/api/auth/me")) return { id: "u1", display_name: "T", email: "t@x" };
   if (path.startsWith("/api/auth/providers")) return { google: false };
   if (path.startsWith("/api/csrf")) return { csrf_token: "x" };
+  // Scout source: external-only selection, matching the "Add a Lichess username" flow.
+  if (path.startsWith("/api/settings")) return { scout_source: { linkedMode: "none", accountIds: [], external: ["scouttarget"] }, games_source: null };
   // Scout reads every repertoire tree in one request at Start.
   if (path.startsWith("/api/scout/trees")) {
     return { repertoires: [
@@ -246,14 +248,6 @@ async function runViewport(vp, { plan = false } = {}) {
   page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message}`));
   const check = (ok, label) => { if (!ok) failures.push(`${vp.name}: ${label}`); };
 
-  // Scout source: external-only selection, matching the "Add a Lichess username" flow.
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem("prepforge.scout_source", JSON.stringify({
-        linkedMode: "none", accountIds: [], external: ["scouttarget"],
-      }));
-    } catch { /* private mode */ }
-  });
   // Lichess PGN stream (production scout endpoint shape) + explorer pool.
   // Playwright checks routes latest-first: register the catch-all FIRST so the
   // specific handlers below take precedence.

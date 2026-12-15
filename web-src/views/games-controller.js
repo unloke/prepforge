@@ -45,6 +45,7 @@ async function runLichessCompare() {
   const countInput = document.getElementById("replay-count");
   const count = Math.max(1, Math.min(MAX_FETCH, Number(countInput.value) || 10));
   const button = document.getElementById("lichess-compare-btn");
+  replayState.replayCheckBusy = true;
   button.disabled = true;
   button.textContent = "Checking…";
   button.setAttribute("aria-busy", "true");
@@ -64,7 +65,9 @@ async function runLichessCompare() {
     });
     if (!isCurrent()) return;
     payload.requested_sources = usernames.length;
+    payload.checked_at = new Date().toISOString();
     replayState.replayResults = payload;
+    cacheGamesCheck(owner, sourceKey, payload);
     // The filter is a view preference, not a position in the old list: a new
     // check keeps it (and the return state restored after a reload). The
     // selected game is gone with the old list, so its index is dropped.
@@ -89,6 +92,7 @@ async function runLichessCompare() {
       await renderReplayFailure(error.message);
     }
   } finally {
+    replayState.replayCheckBusy = false;
     if (replayState.replayCheckToken === token) button.disabled = false;
     button.textContent = "Check games";
     button.removeAttribute("aria-busy");
@@ -99,17 +103,38 @@ async function runLichessCompare() {
 // { linkedMode: "all" | "subset" | "none", accountIds, external }.
 // "all" = Self (every linked identity, the default); "subset" = exactly the
 // listed linked ids; "none" = no linked accounts. External Lichess usernames
-// ride alongside on both pages (Games fetches them too). Persisted per
-// browser as one explicit selection object.
-const GAMES_SOURCE_KEY = "prepforge.games_source";
+// ride alongside on both pages (Games fetches them too). Kept with the
+// account (shared/source-store.js).
+
+// The last Check's ledger, per account and source, so a reload or another tab
+// shows it instead of "No games checked yet". Not re-checked on its own: every
+// Check is a Lichess fetch (6 a minute) and queues the misses it finds.
+const checkCacheKey = (owner) => `prepforge.games_check:${owner}`;
+
+function cacheGamesCheck(owner, sourceKey, payload) {
+  try {
+    localStorage.setItem(checkCacheKey(owner), JSON.stringify({ sourceKey, payload }));
+  } catch (_) { /* storage full or unavailable: the ledger stays this tab's */ }
+}
+
+// Paint the cached ledger when nothing newer is on the page.
+function restoreGamesCheck() {
+  const owner = appState.accountUserId;
+  if (!appState.signedIn || !owner || replayState.replayResults || replayState.replayCheckBusy) return;
+  let cached = null;
+  try { cached = JSON.parse(localStorage.getItem(checkCacheKey(owner)) || "null"); } catch (_) { return; }
+  if (!cached?.payload || cached.sourceKey !== JSON.stringify(gamesSourceSelection())) return;
+  replayState.replayResults = cached.payload;
+  void renderReplayResults(cached.payload, () => replayState.replayResults === cached.payload).catch(() => {});
+}
 
 
 function gamesSourceSelection() {
-  return readSourceStore(GAMES_SOURCE_KEY);
+  return readSourceStore("games");
 }
 
 function writeGamesSelection(selection) {
-  writeSourceStore(GAMES_SOURCE_KEY, selection);
+  writeSourceStore("games", selection);
 }
 
 // The ledger belongs to the sources the last Check fetched from. Changing the
@@ -118,6 +143,7 @@ function writeGamesSelection(selection) {
 function clearGamesResults() {
   replayState.replayCheckToken = (replayState.replayCheckToken || 0) + 1;
   resetGamesResults();
+  restoreGamesCheck();
 }
 
 // The visual/state half of clearing, without the check-token bump: a FAILED
@@ -279,6 +305,7 @@ function bindGamesSource() {
     clearGamesResults();
   });
   paintGamesSource();
+  restoreGamesCheck();
 }
 
 
@@ -411,7 +438,7 @@ async function replayToAnalyze(game) {
 
   return {
     runLichessCompare, gamesSourceSelection, writeGamesSelection, clearGamesResults,
-    resetGamesResults, paintGamesSource, bindGamesSource, renderReplayResults,
+    resetGamesResults, paintGamesSource, restoreGamesCheck, bindGamesSource, renderReplayResults,
     renderLedgerSkeleton, renderReplayFailure, replayToAnalyze, ensureReplayView,
   };
 }

@@ -420,7 +420,7 @@ export function createScoutView(deps) {
         {
           usernames: scoutState.usernames,
           streaming: isStreaming(),
-          twinMeta: scoutState.twinMeta || null,
+          practice: scoutState.twinAvailable ? scoutState.practicePct ?? "ready" : null,
           colorRecHtml: scoutState.color === "white" || scoutState.color === "black" ? "" // one colour: nothing to compare
             : buildColorRecommendationBanner(
               colorRecommendation(
@@ -548,6 +548,8 @@ export function createScoutView(deps) {
     scoutState.personalizedPlan = { white: null, black: null };
     scoutState.personalizeScopeKey = null;
     scoutState.twinState = "idle";
+    scoutState.twinAvailable = false;
+    scoutState.twinMeta = null;
   }
 
   // The game plan: one run per scope (player, speed, game set), shown once it is done.
@@ -573,11 +575,35 @@ export function createScoutView(deps) {
     }
   }
 
-  function practiceVsOpponent() {
-    const twin = scoutState?.twinMeta;
-    if (!twin?.key) return;
+  // Practice trains their twin on first use (cached per player and game set after
+  // that); the button shows the training and opens Train when it is done.
+  async function practiceVsOpponent() {
+    const state = scoutState;
+    if (!state?.twinAvailable || state.practicePct != null) return;
+    const scopeKey = state.personalizeScopeKey;
     const oppColor = getResultsEl()?.querySelector(".scout-section[data-scout-color]:not([hidden])")?.dataset.scoutColor;
     const userColor = oppColor === "white" ? "black" : "white";
+    if (!state.twinMeta) {
+      const paint = (pct) => {
+        state.practicePct = pct;
+        const btn = document.getElementById("scout-practice-btn");
+        if (btn && scoutState === state) { btn.disabled = true; btn.textContent = `Learning ${pct}%`; }
+      };
+      paint(0);
+      try {
+        const { prepareScoutTwin } = await import("../scout-personalize.js");
+        const twinMeta = await prepareScoutTwin({ scoutState: state, scopeKey, onProgress: (done, total) => paint(Math.round((done / total) * 100)) });
+        if (state.personalizeScopeKey === scopeKey) state.twinMeta = twinMeta;
+      } catch (err) {
+        setStatus(`Practice opponent unavailable: ${err?.message || err}`, { severity: "error" });
+      } finally {
+        state.practicePct = null;
+        if (scoutState === state) renderScoutReport();
+      }
+      // Left Scout while it trained: no jump; the button opens it from here.
+      if (scoutState !== state || !state.twinMeta || !document.getElementById("scout-practice-btn")?.checkVisibility?.()) return;
+    }
+    const twin = state.twinMeta;
     if (typeof openTrainPlayTwin === "function") return void openTrainPlayTwin({ twinKey: twin.key, username: twin.username || scoutState.username, elo: twin.elo, userColor });
     switchView("train");
     setStatus(`Practice against ${twin.username || scoutState.username} ready in Train → Practice.`);

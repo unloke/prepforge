@@ -168,3 +168,35 @@ def test_prepare_echoes_owner_depth(client):
         "/api/analyze/prepare", json={"pgn": _PGN}, headers=csrf_headers(client)
     ).json()
     assert prepared["depth"] == 9
+
+
+# ---- Games / Scout sources ---------------------------------------------------
+
+
+def test_sources_follow_the_account_not_the_browser(client):
+    """A source pick is the account's: another sign-in (another device) reads it
+    back, and a second account starts from its own unset sources."""
+    _register(client, "a@example.com")
+    assert client.get("/api/settings").json()["games_source"] is None
+    pick = {"linkedMode": "none", "accountIds": [], "external": ["Rival_1"]}
+    r = client.post("/api/settings", json={"scout_source": pick}, headers=csrf_headers(client))
+    assert r.status_code == 200, r.text
+    assert r.json()["scout_source"] == pick
+    assert r.json()["games_source"] is None
+    # A depth write leaves the sources alone.
+    assert _set_depth(client, 14).json()["scout_source"] == pick
+
+    other = _client()
+    _register(other, "b@example.com")
+    assert other.get("/api/settings").json()["scout_source"] is None
+
+
+def test_sources_reject_unknown_shapes(client):
+    _register(client, "a@example.com")
+    for bad in (
+        {"linkedMode": "some", "accountIds": [], "external": []},
+        {"linkedMode": "all", "accountIds": [], "external": [], "extra": 1},
+        {"linkedMode": "all", "accountIds": [], "external": ["x"] * 21},
+    ):
+        r = client.post("/api/settings", json={"games_source": bad}, headers=csrf_headers(client))
+        assert r.status_code == 422, bad

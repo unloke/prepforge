@@ -503,7 +503,8 @@ export function createReplayView({
     const seg = hotspots.length
       ? html`<span class="seg replay-mode-seg" role="group" aria-label="Review mode"><button type="button" data-replay-mode="games" aria-pressed="${mode === "games"}">Games ${rows.length}</button><button type="button" data-replay-mode="hotspots" aria-pressed="${mode === "hotspots"}">Hotspots ${hotspots.length}</button></span>`
       : "";
-    const countPrefix = html`<span class="ledger-count">${rows.length} ${nounOf(rows.length, "game")}${filter ? ` · ${bucketMeta(filter, payload.games).label}` : ""}${singleAccount ? " · " : ""}</span>`;
+    const checked = payload.checked_at ? new Date(payload.checked_at) : null;
+    const countPrefix = html`<span class="ledger-count"${checked ? html` title="Checked ${checked.toLocaleString()}"` : ""}>${rows.length} ${nounOf(rows.length, "game")}${filter ? ` · ${bucketMeta(filter, payload.games).label}` : ""}${singleAccount ? " · " : ""}</span>`;
     const accountChip = singleAccount
       ? html`<i class="acct" title="${accountTitle(singleAccount)}">${singleAccount}</i>`
       : "";

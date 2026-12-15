@@ -7,6 +7,7 @@ import { rememberHandoff } from "../handoff-context.js";
 // The report's "left prep at" row walks the repertoire trees the Analyze coach
 // already loads, so the view reads that one cache rather than fetching again.
 import { ensureBookLoaded, getBookReps } from "../analyze-book-state.js";
+import { onRepertoireChanged } from "../repertoire-changes.js";
 
 // The Analyze view chunk and its move tree: created on first use, then shared
 // by every caller (the shell's view switching, the PGN box, the entry points).
@@ -110,6 +111,20 @@ export async function ensureAnalyzeView() {
   return analyzeView;
 }
 
+
+// A repertoire changed (the report's own "+ Repertoire", a Build edit): the
+// report's "left prep" row walked the old tree. Repaint it on the next visit to
+// Analyze, so Build edits made elsewhere don't reload every tree.
+let reportBookStale = false;
+onRepertoireChanged(() => { reportBookStale = true; });
+export function refreshReportFromBook() {
+  const payload = analysisState.analysis;
+  if (!reportBookStale || !analyzeView || !payload?.moves) return;
+  reportBookStale = false;
+  void ensureBookLoaded().then(() => {
+    if (analysisState.analysis === payload) analyzeView.renderReport(payload.moves);
+  }).catch(() => {});
+}
 
 function analysisTreeHasContent(movesArg) {
   const moves = movesArg || (analysisState.analysis ? analysisState.analysis.moves : []);

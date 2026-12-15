@@ -225,6 +225,21 @@ export function wirePhoneStudyNav() {
 
 // Phone sheets (Analyze's report and games): a [data-sheet-open] button raises
 // the sheet it names over the screen; Done, a tap outside or Escape lowers it.
+// A drawer that fetches its rows (Recent analyses) fills in after the tap, so one
+// scroll at the tap leaves the rows below the board bar. Follow its growth for a
+// few seconds; closing it ends that.
+const REVEAL_FOLLOW_MS = 8000;
+export function keepRevealedInView(target) {
+  target.scrollIntoView({ block: "nearest" });
+  if (typeof ResizeObserver !== "function") return;
+  const follow = new ResizeObserver(() => {
+    if (target.open) target.scrollIntoView({ block: "nearest" });
+    else follow.disconnect();
+  });
+  follow.observe(target);
+  setTimeout(() => follow.disconnect(), REVEAL_FOLLOW_MS);
+}
+
 // A [data-mirror] button clicks the control its selector names (phones hide some
 // controls and offer them where the thumb is) and lowers any open sheet. A
 // [data-reveal] button opens the <details> its selector names in place, inside
@@ -282,7 +297,7 @@ export function wirePhoneSheets() {
       }
       syncReveals(sheet);
       reveal.setAttribute("aria-expanded", String(target.open));
-      if (target.open) target.scrollIntoView({ block: "nearest" });
+      if (target.open) keepRevealedInView(target);
       return;
     }
     // The dim backdrop is the sheet's ::before, so a tap on it lands above the sheet's top.

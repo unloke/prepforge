@@ -22,6 +22,8 @@ export function createScoutState({ usernames, color, lookups, carry }) {
     personalizeScopeKey: null,
     twinState: "idle",
     twinMeta: null,
+    twinAvailable: false,
+    practicePct: null,
     sfTreeCaches: carry.sfTreeCaches,
     // Persistent per-colour opening tries, grown one game at a time as the stream
     // arrives (see insertIntoLiveTries) instead of rebuilt from every game each batch.

@@ -114,7 +114,7 @@ def test_repertoire_listing_carries_only_what_a_row_draws(client):
     """The listing is the most-fetched API response (several times per boot), so
     it ships the row's fields and nothing else. root_fen/notes/tags were never
     read by the app; the health badge keeps its counts but not its cache
-    bookkeeping (computed_at/revision) or the two undrawn categories."""
+    bookkeeping (computed_at/revision) or the undrawn shallow-line count."""
     _register(client, "trim@example.com", display_name="Trim")
     client.post(
         "/api/repertoires/create",
@@ -125,8 +125,8 @@ def test_repertoire_listing_carries_only_what_a_row_draws(client):
     assert set(rep) == {"id", "name", "color", "health", "is_active", "shared"}
     health = rep["health"]
     if health is not None:
-        assert set(health) == {"trainable", "untrained", "weak", "due", "mastered", "mastery_pct", "computed_at"}
-        assert "revision" not in health and "learning" not in health and "shallow_lines" not in health
+        assert set(health) == {"trainable", "untrained", "learning", "weak", "due", "mastered", "mastery_pct", "computed_at"}
+        assert "revision" not in health and "shallow_lines" not in health
 
 
 def test_dashboard_recap_counts_this_weeks_reviews(client):

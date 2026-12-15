@@ -210,7 +210,7 @@ function e2ePlanLine() {
     oppColor: "black",
     prepCategory: "habit",
     isNovelty: false,
-    personalModel: { tier: "HPOS_HYB", endCp: 35, reachPct: 70, replyProb: 70, replyUci: "c7c5", played: true },
+    personalModel: { endCp: 35, reachPct: 70, replyProb: 70, replyUci: "c7c5", played: true },
   };
 }
 

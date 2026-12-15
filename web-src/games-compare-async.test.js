@@ -21,7 +21,7 @@ function harness() {
     },
     postJson: () => new Promise((resolve) => requests.push(resolve)),
     renderReplayResults: vi.fn(), renderLedgerSkeleton: vi.fn(),
-    setStatus: vi.fn(), setStatusError: vi.fn(),
+    setStatus: vi.fn(), setStatusError: vi.fn(), cacheGamesCheck: vi.fn(),
   };
   const start = source.indexOf("async function runLichessCompare(");
   const end = source.indexOf("\n}\n", start) + 2;

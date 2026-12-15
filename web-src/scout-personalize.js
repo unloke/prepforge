@@ -1,10 +1,7 @@
-// Scout-ML v4 (v11) Personalization Pipeline for PrepForge Scout:
-//   - Stage 1 (instant, zero-GPU): HPOS_HYB + B4 Discounted Expectimax Prep Tree
-//   - Stage 2 (WebGPU twin):       TB_M2_FINAL (PGK4-q4 + X2_ord + i8mem + Bayes EMP)
-//                                  + B4 Expectimax Prep Tree + B2 Passive Personal Excess
-//
-// Shares the Stockfish eval cache across Stage 1 and Stage 2 so the neural upgrade
-// re-scores the prep tree in <1s once the twin finishes (or loads in ~0.35s from IndexedDB).
+// Scout-ML v4 (v11) Personalization Pipeline for PrepForge Scout: HPOS_HYB (their opening
+// statistics over the Maia3 base) + B4 Discounted Expectimax Prep Tree + B2 Passive Excess.
+// The WebGPU Track B twin (TB_M2_FINAL) trains only for Practice, when it is asked for: on
+// the plan's path it cost minutes on a few hundred games for the same rows.
 
 import { Chess } from "chess.js";
 import { createEngineProvider } from "./engine/stockfish-provider.js";
@@ -164,11 +161,9 @@ function collectObservedPassiveCandidates(observedLines, oppColor, limit = 16) {
 
 /**
  * Run B4 Discounted Expectimax Prep Tree + B2 Passive Excess for one opponent colour.
- * Works identically for Stage 1 (HPOS_HYB) and Stage 2 (TB_M2_FINAL / TB_M1_FINAL).
  */
 export async function buildPersonalizedPlanForColor({
   oppColor,
-  tier, // "HPOS_HYB" | "TB_M2_FINAL" | "TB_M1_FINAL"
   provider,
   hposModel,
   medianElo = 1500,
@@ -180,9 +175,7 @@ export async function buildPersonalizedPlanForColor({
   shouldCancel = () => false,
   onProgress = null,
 }) {
-  const policyBatchFn = tier === "HPOS_HYB"
-    ? (items) => provider.predictHPos(hposModel, items, { oppoElo: medianElo })
-    : (items) => provider.predictBatch(items, { oppoElo: medianElo });
+  const policyBatchFn = (items) => provider.predictHPos(hposModel, items, { oppoElo: medianElo });
 
   const tree = await buildScoutPrepTree({
     oppColor,
@@ -221,7 +214,7 @@ export async function buildPersonalizedPlanForColor({
   // Their own lines: the reply they would give at a position they reach often. A reply
   // that suits you is a habit; the rest fill the plan as their main lines.
   const observedRow = (p) => planRow({
-    ucis: [...p.ucis, p.topReplyUci], oppColor, tier, category: p.excessWp >= HABIT_EXCESS ? "habit" : "main",
+    ucis: [...p.ucis, p.topReplyUci], oppColor, category: p.excessWp >= HABIT_EXCESS ? "habit" : "main",
     reach: null, replyProb: p.topReplyProb, played: true, reachUcis: p.ucis,
   });
   const observed = passiveScored.filter((p) => p.topReplyUci);
@@ -229,7 +222,7 @@ export async function buildPersonalizedPlanForColor({
     const played = playedPrefixes.has(line.ucis.join(">"));
     const gain = Math.max(line.gainVsSfWp, line.excessWp);
     const category = line.isNovelty && !played ? "novelty" : gain >= 0.01 ? "habit" : "main";
-    return planRow({ ucis: line.ucis, oppColor, tier, category, reach: line.reach, replyProb: line.lastReplyProb, played });
+    return planRow({ ucis: line.ucis, oppColor, category, reach: line.reach, replyProb: line.lastReplyProb, played });
   });
 
   // Their habits carry most of a plan's value, so they go first; every candidate must
@@ -252,7 +245,7 @@ export async function buildPersonalizedPlanForColor({
     lines.push(checked);
   }
   if (shouldCancel()) return null;
-  return { oppColor, tier, nNodes: tree.nNodes, lines };
+  return { oppColor, nNodes: tree.nNodes, lines };
 }
 
 const PLAN_HABIT_ROWS = 3;
@@ -304,7 +297,7 @@ export async function verifyPlanRow(row, { oppColor, sfClient }) {
 // base model (maia4all E30: the cold-start knee is 200-400 moves); HPOS_HYB serves them.
 export const TWIN_MIN_MOVES = 400;
 
-function planRow({ ucis, oppColor, tier, category, reach, replyProb, played, reachUcis = null }) {
+function planRow({ ucis, oppColor, category, reach, replyProb, played, reachUcis = null }) {
   return {
     ucis,
     sans: sansForUcis(ucis),
@@ -312,7 +305,6 @@ function planRow({ ucis, oppColor, tier, category, reach, replyProb, played, rea
     prepCategory: category,
     isNovelty: category === "novelty",
     personalModel: {
-      tier,
       // Positions from their games take their real share of games in the report (reach null):
       // how often they reach `reachUcis`, the position before the reply.
       reachPct: reach == null ? null : Math.round(reach * 100),
@@ -388,10 +380,13 @@ export async function scorePassiveExcess({ candidates, policyBatchFn, sfSingleFn
   return scored.sort((a, b) => b.passiveScore - a.passiveScore || b.excessWp - a.excessWp);
 }
 
+// The habit model of the last plan run, so Practice trains its twin on the same read.
+let lastBuilt = null;
+
 /**
- * Scout plan runner called by views/scout.js. One pass, one result: HPOS_HYB on the base model,
- * upgraded to a Track B twin when the device trains on WebGPU. Throws OPPONENT_MODEL_UNAVAILABLE
- * when the device can run neither, so Scout shows a blocking state instead of a guessed plan.
+ * Scout plan runner called by views/scout.js: HPOS_HYB on the base model. Throws
+ * OPPONENT_MODEL_UNAVAILABLE when the device cannot run it, so Scout shows a blocking
+ * state instead of a guessed plan. `twinAvailable` says whether Practice can train a twin.
  */
 export async function runScoutPersonalization({
   scoutState,
@@ -408,20 +403,7 @@ export async function runScoutPersonalization({
     setEngineProgress({ phase: "model", done: 0, total: 0 });
     const built = await provider.buildHPos(scoutState.games, { speedFilter: scoutState.activeSpeed });
     if (!isCurrent()) return;
-    let tier = "HPOS_HYB";
-    let twinMeta = null;
-    if (provider.canTrainTwin && built.dataset.n >= TWIN_MIN_MOVES) {
-      setEngineProgress({ phase: "twin", done: 0, total: 0 });
-      twinMeta = await provider.prepareTwin({
-        username: scoutState.username, speed: scoutState.activeSpeed,
-        games: scoutState.games, tier: "TB_M2_FINAL", preExtracted: built,
-        onProgress: (ev) => {
-          if (isCurrent() && ev.stage === "train" && ev.total > 0) setEngineProgress({ phase: "twin", done: ev.done, total: ev.total });
-        },
-      });
-      if (!isCurrent()) return;
-      tier = twinMeta.tier || "TB_M2_FINAL";
-    }
+    lastBuilt = { scopeKey, built };
     sfClient = createPrepTreeSfClient({
       shouldCancel: () => !isCurrent(),
       singleCache: scoutState.sfTreeCaches.single,
@@ -430,7 +412,7 @@ export async function runScoutPersonalization({
     const activeColors = ["white", "black"].filter((c) => (scoutState.sections?.[c]?.gameCount || 0) > 0);
     for (const [ci, oppColor] of activeColors.entries()) {
       const plan = await buildPersonalizedPlanForColor({
-        oppColor, tier, provider,
+        oppColor, provider,
         hposModel: oppColor === "white" ? built.hposWhite : built.hposBlack,
         medianElo: built.medianElo,
         observedLines: scoutState.sections?.[oppColor]?.openingLines || [],
@@ -444,7 +426,7 @@ export async function runScoutPersonalization({
       plans[oppColor] = plan;
     }
     scoutState.personalizedPlan = plans;
-    scoutState.twinMeta = twinMeta;
+    scoutState.twinAvailable = provider.canTrainTwin && built.dataset.n >= TWIN_MIN_MOVES;
     scoutState.personalizeScopeKey = scopeKey;
     scoutState.twinState = "ready";
   } catch (err) {
@@ -456,4 +438,15 @@ export async function runScoutPersonalization({
   } finally {
     await sfClient?.close();
   }
+}
+
+/** Practice's twin for the plan's scope: from memory or IndexedDB when it exists, else trained now. */
+export async function prepareScoutTwin({ scoutState, scopeKey, onProgress }) {
+  const provider = getOpponentModelProvider();
+  return provider.prepareTwin({
+    username: scoutState.username, speed: scoutState.activeSpeed,
+    games: scoutState.games, tier: "TB_M2_FINAL",
+    preExtracted: lastBuilt?.scopeKey === scopeKey ? lastBuilt.built : null,
+    onProgress: (ev) => { if (ev.stage === "train" && ev.total > 0) onProgress(ev.done, ev.total); },
+  });
 }

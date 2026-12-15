@@ -31,18 +31,17 @@ export function createScoutController(deps) {
     hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, loadPgnIntoAnalyze,
     startLichessOAuth, lichessAccounts, openTrainPlayTwin } = deps);
 
-const SCOUT_SOURCE_KEY = "prepforge.scout_source";
 // Scout is about the opponent, so an unset Scout selection starts empty: the
 // shared default ("Self", used by Games) made Start scout the user's own games.
 const SCOUT_SOURCE_DEFAULT = { linkedMode: "none", accountIds: [], external: [] };
 
 function scoutSelection() {
-  return readSourceStore(SCOUT_SOURCE_KEY, SCOUT_SOURCE_DEFAULT);
+  return readSourceStore("scout", SCOUT_SOURCE_DEFAULT);
 }
 
 function writeScoutSelection(selection) {
   const before = scoutPickedUsernames();
-  writeSourceStore(SCOUT_SOURCE_KEY, selection);
+  writeSourceStore("scout", selection);
   // A report scouted from other accounts would sit under chips that no longer
   // describe it; drop it so the next Start reflects the picked sources.
   if (scoutView && !sameFetchSources(before, scoutPickedUsernames())) scoutView.discardReport();

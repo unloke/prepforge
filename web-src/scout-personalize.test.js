@@ -6,9 +6,9 @@ import { renderScoutProfile, scoutPlanStatsHtml } from "./scout-report.js";
 
 describe("scout-personalize", () => {
   it("builds personalized B4 prep tree lines with novelty badge and reason copy", async () => {
-    // Mock Track B provider where 1.d4 triggers an opponent blunder 1...g5 (novelty nPos=0!)
+    // Mock HPOS provider where 1.d4 triggers an opponent blunder 1...g5 (novelty nPos=0!)
     const mockProvider = {
-      predictBatch: async (items) =>
+      predictHPos: async (_model, items) =>
         items.map((it) => {
           const lpBase = normalizeLogProbs(new Float64Array(it.cols.length).fill(0));
           const lpFinal = new Float64Array(it.cols.length).fill(-6);
@@ -37,7 +37,6 @@ describe("scout-personalize", () => {
 
     const plan = await buildPersonalizedPlanForColor({
       oppColor: "black",
-      tier: "TB_M2_FINAL",
       provider: mockProvider,
       hposModel: null,
       medianElo: 1750,
@@ -48,25 +47,22 @@ describe("scout-personalize", () => {
       budget: 6,
     });
 
-    expect(plan.tier).toBe("TB_M2_FINAL");
     expect(plan.lines.length).toBeGreaterThan(0);
     expect(plan.lines.length).toBeLessThanOrEqual(8);
     const first = plan.lines[0];
-    expect(first.personalModel?.tier).toBe("TB_M2_FINAL");
     expect(first.personalModel.endCp).toBeTypeOf("number");
     expect(["novelty", "habit", "main"]).toContain(first.prepCategory);
     expect(first.sans).toHaveLength(first.ucis.length);
     expect(String(scoutPlanStatsHtml(first, "white"))).toContain("Your position");
 
-    // Profile renders Practice button when twinMeta is ready and not streaming
-    const profHtml = renderScoutProfile(
-      { total: 10, speedCounts: { blitz: 10 }, skipped: 0 },
-      "rival",
-      "all",
-      { twinMeta: { key: "maia3-5m|rival|all", tier: "TB_M2_FINAL" }, streaming: false },
-    );
-    expect(String(profHtml)).toContain("scout-practice-btn");
-    expect(String(profHtml)).toContain("Practice");
+    // Practice shows once a twin can be trained; while it trains it reads its progress.
+    const profile = { total: 10, speedCounts: { blitz: 10 }, skipped: 0 };
+    const ready = String(renderScoutProfile(profile, "rival", "all", { practice: "ready", streaming: false }));
+    expect(ready).toContain("scout-practice-btn");
+    expect(ready).toMatch(/>Practice</);
+    const training = String(renderScoutProfile(profile, "rival", "all", { practice: 42, streaming: false }));
+    expect(training).toMatch(/disabled>Learning 42%</);
+    expect(String(renderScoutProfile(profile, "rival", "all", { practice: null }))).not.toContain("scout-practice-btn");
   });
 
   describe("verifyPlanRow", () => {
