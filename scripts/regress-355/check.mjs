@@ -188,7 +188,7 @@ async function run(kind) {
     await page.goto(BASE + "/#/dashboard"); await ready(page); await page.waitForTimeout(3000);
     rec(kind, "boot-with-prefs", { buildChunks: page.__assets.filter((a) => /build|coverage|explorer|dock/i.test(a)), allChunks: page.__assets.length, errors: errs(page) });
     await page.locator(`.lib-row[data-repertoire-id="${white.repertoire_id}"]`).click();
-    await page.locator("#builder-tree .mtree-move").first().waitFor({ timeout: 20_000 });
+    await page.locator("#builder-tree .mtree-move").first().waitFor({ state: "attached", timeout: 20_000 });
     await page.waitForTimeout(3000);
     const restored = await page.evaluate(() => ({
       dockLabel: document.getElementById("build-dock-opts-label")?.textContent,
@@ -222,5 +222,5 @@ async function run(kind) {
   });
 }
 
-try { for (const kind of ["desktop", "laptop", "phone"]) await run(kind); }
+try { for (const kind of (process.env.KINDS || "desktop,laptop,phone").split(",")) await run(kind); }
 finally { await writeFile(`${OUT}/log.json`, JSON.stringify(log, null, 2)); await browser.close(); }

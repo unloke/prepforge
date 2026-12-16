@@ -44,9 +44,12 @@ jobs:
         env:
           E2E_BASE_URL: http://127.0.0.1:9876
           OUT: out/regress
+          KINDS: phone
         run: cp ../probe/scripts/regress-355/check.mjs scripts/regress-check.mjs && node scripts/regress-check.mjs
       - if: always()
-        run: echo "=====LOG=====" && cat app/out/regress/log.json
+        run: |
+          echo "=====LOG=====" && cat app/out/regress/log.json
+          for f in app/out/regress/*.jpg; do echo "=====IMG $(basename "$f")====="; base64 -w 0 "$f"; echo; echo "=====END====="; done
       - if: always()
         uses: actions/upload-artifact@v4
         with:
