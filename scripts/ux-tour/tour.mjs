@@ -139,6 +139,9 @@ async function tour(kind) {
       await page.locator('[data-testid="welcome-finish"]').click();
       await page.waitForTimeout(1500);
     });
+    // Choosing Build now opens New repertoire; close it so the empty pages show.
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(300);
     for (const [hash, name] of [["#/dashboard", "09-empty-library"], ["#/train", "10-empty-train"], ["#/games", "11-empty-games"], ["#/scout", "12-empty-scout"], ["#/analyze", "13-empty-analyze"], ["#/settings", "14-settings"], ["#/teams", "15-empty-teams"]]) {
       await step(page, kind, name, () => go(page, hash));
     }
