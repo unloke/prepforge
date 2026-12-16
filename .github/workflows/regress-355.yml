@@ -1,0 +1,55 @@
+# Second-review regression probe for PR #355 (review branch only, not a merge check).
+name: Regress 355
+on:
+  push:
+    branches: [claude/project-thread-2eyezc]
+    paths: ["scripts/regress-355/**", ".github/workflows/regress-355.yml"]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [cbb1b40f1d033e7825fad435fdad1dd2ec726907, 5f0e23b2b538c0e6f0367d90f3d66bd232d1caa8]
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: probe }
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.target }}", path: app }
+      - uses: astral-sh/setup-uv@v5
+        with: { python-version: "3.11", enable-cache: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - working-directory: app
+        run: |
+          uv sync --extra server --extra dev
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+      - name: Start API
+        working-directory: app
+        env:
+          DATABASE_URL: sqlite:///regress.sqlite3
+          PREPFORGE_SECRET_KEY: regress-secret-not-for-prod
+          PREPFORGE_TOKEN_KEY: regress-token-not-for-prod
+          PREPFORGE_ENV: development
+        run: |
+          uv run alembic upgrade head
+          nohup uv run uvicorn prepforge_chess.api.main:app --host 127.0.0.1 --port 9876 --log-level warning > /tmp/api.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:9876/healthz && break; sleep 1; done
+      - name: Probe
+        working-directory: app
+        env:
+          E2E_BASE_URL: http://127.0.0.1:9876
+          OUT: out/regress
+        run: cp ../probe/scripts/regress-355/check.mjs scripts/regress-check.mjs && node scripts/regress-check.mjs
+      - if: always()
+        run: echo "=====LOG=====" && cat app/out/regress/log.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regress-${{ matrix.target }}
+          path: app/out/regress
+          retention-days: 7
