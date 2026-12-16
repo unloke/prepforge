@@ -75,6 +75,7 @@ async function step(page, kind, name, fn, opts) {
 
 async function ready(page) {
   await page.locator('html[data-app-ready="true"]').waitFor({ timeout: 30_000 });
+}
 
 async function go(page, hash) {
   await page.evaluate((h) => { location.hash = h; }, hash);
