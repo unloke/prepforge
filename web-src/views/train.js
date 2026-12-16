@@ -104,8 +104,6 @@ export function createTrainView({
     if (!keepBanner) setTrainBanner("move", "Your move", "");
     updateTrainTurnBadge(side);
     paintCardKind(null);
-    const step = document.getElementById("train-line-step");
-    if (step) step.hidden = true;
     renderLinePath("");
     // Rehearsal has no queue: drop a smart session's "Up next" rows.
     const upnext = document.getElementById("train-upnext");
@@ -199,12 +197,9 @@ export function createTrainView({
   }
 
   function renderSmartProgress(prompt) {
+    // The header's count and bar are the session's one progress figure; a
+    // second "Move 1 / 2" for the card's own moves read as the same count twice.
     renderLinePath(prompt.target?.line || "");
-    const step = document.getElementById("train-line-step");
-    if (step) {
-      step.hidden = !(prompt.targets_total > 1);
-      step.textContent = prompt.targets_total > 1 ? `Move ${(prompt.target_index || 0) + 1} / ${prompt.targets_total}` : "";
-    }
     paintProgress(prompt.card_index, prompt.total_cards, "Card");
     paintCardKind(prompt.kind, Boolean(prompt.retry || trainState.smart?.queue?.[prompt.card_index]?.retry));
     renderUpNext();

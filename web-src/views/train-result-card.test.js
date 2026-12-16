@@ -17,7 +17,8 @@ it("a queue counts the cards it served, skipped ones included", () => {
 
 it("a session of only new moves counts what it taught instead of an empty score", () => {
   const result = smartResult({ cardsDone: 1 }, { correct: 0, mistakes: 0, skipped: 0, learned: 4 });
-  expect(result.cells).toEqual([[1, "card"], [4, "learned"]]);
+  // "1 card" beside "4 learned" read as two different counts of one session.
+  expect(result.cells).toEqual([[4, "new moves learned"]]);
 });
 
 it("never shows more than four cells", () => {

@@ -269,7 +269,7 @@ function paintDueNext(upcoming) {
   list.hidden = !rows.length;
   // One repertoire's name on every row says nothing; it shows only when the rows differ.
   const mixed = new Set(rows.map((row) => row.repertoire_id)).size > 1;
-  list.innerHTML = rows.map((row) => html`<li><button type="button" class="train-due-line" data-repertoire-id="${row.repertoire_id}" title="Narrow the due queue to ${row.repertoire_name}"><span class="un-kind">${KIND_NAMES[row.kind] || row.kind}</span>${mixed ? html`<span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span>` : ""}<span class="train-due-pos">${row.line ? lineTail(row.line) : row.line === "" ? "Move 1" : ""}</span></button></li>`).join("");
+  list.innerHTML = rows.map((row) => html`<li><button type="button" class="train-due-line" data-repertoire-id="${row.repertoire_id}" title="Narrow the due queue to ${row.repertoire_name}"><span class="un-kind">${KIND_NAMES[row.kind] || row.kind}</span>${mixed ? html`<span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span>` : ""}<span class="train-due-pos">${row.line ? lineTail(row.line) : row.line === "" ? "Start position" : ""}</span></button></li>`).join("");
 }
 
 export async function paintTrainHome() {
@@ -319,6 +319,10 @@ export async function paintTrainHome() {
   // With no repertoire the Due row already leads to Library; a second
   // Open Library one row down is the same button twice.
   rehearseBtn.hidden = signedIn && !rep;
+  // No repertoire at all: the Due row's Open Library is the page's one ask,
+  // and a Rehearse row naming "No repertoire" only repeats it.
+  const rehearseRow = document.querySelector('#train-home .train-row[data-row="all_lines"]');
+  if (rehearseRow) rehearseRow.hidden = signedIn && !reps.length;
   // Practice
   const book = playBook();
   setChip("train-play-book", `vs ${book === "twin" ? (trainState.playTwin?.username || BOOK_NAMES.twin) : BOOK_NAMES[book]}`);

@@ -228,9 +228,11 @@ export function createReplayView({
     const lines = [];
     if (game.repertoire_name) {
       lines.push(
-        html`Repertoire: <strong>${game.repertoire_name}</strong> · ${Number(game.matched_plies) > 0
-            ? html`in prep through ${gamePlyHtml(game, game.matched_plies, plyMoveLabel(game.matched_plies, game.move_san_history))}`
-            : "left prep on the first move"}`
+        // A game that left on its first move says where on the next line; a
+        // "left prep on the first move" here only said it twice.
+        html`Repertoire: <strong>${game.repertoire_name}</strong>${Number(game.matched_plies) > 0
+            ? html` · in prep through ${gamePlyHtml(game, game.matched_plies, plyMoveLabel(game.matched_plies, game.move_san_history))}`
+            : ""}`
       );
     } else {
       lines.push(html`Played as ${game.user_color}, but no active repertoire matched.`);
@@ -262,13 +264,13 @@ export function createReplayView({
       const played = playedSan ? html` <strong>${gamePlyHtml(game, game.departure_ply, playedSan)}</strong>` : "";
       if (isDifferentOpening(game)) {
         lines.push(
-          html`Opponent chose a different opening at ${moveNumberLabel(game.departure_ply)}${played}, before your repertoire got going.`
+          html`Opponent chose a different opening at ${moveNumberLabel(game.departure_ply)}${played}.`
         );
       } else {
-        lines.push(html`Opponent took an unprepared branch at ${moveNumberLabel(game.departure_ply)}${played}.`);
+        lines.push(html`Opponent left your prep at ${moveNumberLabel(game.departure_ply)}${played}.`);
       }
     } else if (game.departure_reason === "game_stayed_in_preparation") {
-      lines.push("Game stayed entirely within preparation.");
+      lines.push("Stayed in your prep all game.");
     }
     return html`${lines.map((line) => html`<li>${line}</li>`)}`;
   }

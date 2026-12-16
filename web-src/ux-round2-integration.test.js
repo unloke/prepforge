@@ -118,7 +118,7 @@ describe("Games link chip respects explicit Self selection", () => {
     const tray = { get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); } };
     const paint = compile("function paintGamesSource(", {
       ...asSlices({ signedIn: true, authKnown: true }), document: { getElementById: () => tray }, selectionChips, normalizeSelection, lichessAccounts: () => [], gamesSourceSelection: () => ({ linkedMode, accountIds, external: [] }),
-      gamesIdleHint: () => "",
+      paintGamesIdleHint: () => {},
     });
     paint();
     expect(String(tray.innerHTML)).toContain(expected);
@@ -131,7 +131,7 @@ describe("Games link chip respects explicit Self selection", () => {
     const tray = { get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); } };
     compile("function paintGamesSource(", {
       ...asSlices({ signedIn: true, authKnown: true }), document: { getElementById: () => tray }, selectionChips, normalizeSelection, lichessAccounts: () => [], gamesSourceSelection: () => ({ linkedMode: "all", external: ["Foe"] }),
-      gamesIdleHint: () => "",
+      paintGamesIdleHint: () => {},
     })();
     expect(String(tray.innerHTML)).toContain("Foe");
     expect(String(tray.innerHTML)).not.toContain("data-games-link");

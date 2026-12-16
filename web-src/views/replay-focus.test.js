@@ -472,7 +472,7 @@ describe("replay focus internals", () => {
       const html = String(el["replay-results"].innerHTML);
       const early = isDifferentOpening(game);
       if (early) expect(html).toContain("Opponent chose a different opening at");
-      else expect(html).toContain("Opponent took an unprepared branch at");
+      else expect(html).toContain("Opponent left your prep at");
       expect(html).not.toContain("novelty");
     }
   });

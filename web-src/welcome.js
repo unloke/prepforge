@@ -222,7 +222,7 @@ export async function accountHasWork({ state = appState, fetchApi = api, lichess
   }
 }
 
-export async function maybeWelcome({ switchView, setLichessUsername, lichessAccounts, saveSettings }) {
+export async function maybeWelcome({ switchView, setLichessUsername, lichessAccounts, saveSettings, createRepertoirePrompt }) {
   if (appState.authKnown === false) return null;
   if (!shouldWelcome()) return null;
   const work = await accountHasWork({ lichessAccounts });
@@ -250,6 +250,9 @@ export async function maybeWelcome({ switchView, setLichessUsername, lichessAcco
     go(goal) {
       // Practice is a row on Train Home.
       switchView(goal === "practice" ? "train" : goal);
+      // Building starts with naming the repertoire: the empty board behind
+      // the dialog only had a New repertoire button to press first.
+      if (goal === "build" && appState.signedIn) void createRepertoirePrompt?.({ title: "New repertoire", defaultName: "New repertoire" });
     },
   });
 }

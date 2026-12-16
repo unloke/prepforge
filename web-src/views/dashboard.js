@@ -196,8 +196,7 @@ export function createDashboardView({
       {
         id: "repertoire",
         title: "Build your first repertoire",
-        // No button here: while this step is open the library's empty state
-        // already offers New repertoire / Import PGN right beside it.
+        // Shown only once done: the checklist waits for the first repertoire.
         done: repertoires > 0,
       },
       {
@@ -231,7 +230,10 @@ export function createDashboardView({
     lastSetupPayload = payload || lastSetupPayload || {};
     const steps = setupSteps(lastSetupPayload);
     const doneCount = steps.filter((step) => step.done).length;
-    if (doneCount === steps.length || setupDismissed()) {
+    // An empty Library is one card with one ask; the checklist starts once
+    // there is a repertoire, its first step already ticked.
+    const emptyLibrary = !(lastSetupPayload.repertoires > 0);
+    if (doneCount === steps.length || setupDismissed() || emptyLibrary) {
       card.hidden = true;
       paint(card, "");
       return;
@@ -373,8 +375,10 @@ export function createDashboardView({
     const firstRun = ownRepertoireCount() === 0;
     // "Queue is clear" is a claim about a queue. With no repertoire there is
     // no queue at all, so the line says what is missing instead.
+    // With no repertoire the empty Library card below already says so and
+    // carries New repertoire; the strip keeps only the streak.
     const queue = firstRun
-      ? { primary: "No repertoire to train yet", more: [] }
+      ? { primary: "", more: [] }
       : todayQueue(due, soon, newMoves, weak, unopened);
     // Nothing due but new moves waiting: the smart queue teaches them, so say so.
     const learnNew = due === 0 && weak === 0 && newMoves > 0;
@@ -410,7 +414,7 @@ export function createDashboardView({
     // Three zeros say nothing a new account does not already know.
     const anyCount = (payload.games || 0) + (repCount ?? (payload.repertoires || 0)) + (payload.training_sessions || 0) > 0;
     const written = paint(card, html`
-    <div class="today-streak" data-lit="${streak.trained_today ? "1" : "0"}" data-count="${streak.current}"
+    <div class="today-streak" data-lit="${streak.trained_today ? "1" : "0"}" data-count="${streak.current}"${firstRun ? html` data-first-run` : ""}
          title="Calendar days with at least one graded move${streak.best > 1 ? `; best ${streak.best}` : ""}">
       <span class="today-count">${streak.current}</span>
       <span class="today-unit"><svg class="today-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 3.5c.6 3.2-1.8 5-1.8 7.5 0 1.4 1 2.4 2.2 2.4 1.5 0 2.5-1.3 2.5-3.1 2.1 1.7 3.1 4 3.1 6.2A6.5 6.5 0 0 1 12 22a6.5 6.5 0 0 1-6.5-6.5c0-4 2.9-7.1 7-12Z"/></svg>day streak</span>
@@ -418,7 +422,7 @@ export function createDashboardView({
     <div class="today-body">
       ${queuePending
         ? html`<p class="today-queue skeleton-text" aria-hidden="true">Loading queue</p>`
-        : html`<p class="today-queue">${queue.primary}</p>`}
+        : queue.primary ? html`<p class="today-queue">${queue.primary}</p>` : ""}
       ${warningHtml || (queue.more.length
         ? html`<p class="today-more">${queue.more.map((bit, i) => html`${i ? html` &middot; ` : ""}${bit}`)}</p>`
         : best || html`<p class="today-more" aria-hidden="true"></p>`)}
