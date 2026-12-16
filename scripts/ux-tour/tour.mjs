@@ -30,7 +30,7 @@ if (!browser) throw new Error("Chromium is required");
 
 const VIEWPORTS = {
   desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
-  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
 };
 
 async function account(label) {
@@ -51,6 +51,7 @@ async function account(label) {
 async function newPage(kind, state, { welcome = false } = {}) {
   const ctx = await browser.newContext({ ...VIEWPORTS[kind], ...(state ? { storageState: state } : {}) });
   const page = await ctx.newPage();
+  page.setDefaultTimeout(10_000);
   page.__errors = [];
   page.on("pageerror", (e) => page.__errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") page.__errors.push(`console: ${m.text()}`); });
@@ -60,13 +61,13 @@ async function newPage(kind, state, { welcome = false } = {}) {
 
 async function shot(page, kind, name, { full = false } = {}) {
   await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/${kind}-${name}.png`, fullPage: full });
+  await page.screenshot({ path: `${OUT}/${kind}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: full });
 }
 
 async function step(page, kind, name, fn, opts) {
   const t0 = Date.now();
   let error = null;
-  try { await fn(); } catch (e) { error = String(e.message || e).split("\n")[0]; }
+  try { await fn(); } catch (e) { error = String(e.message || e).split("\n").slice(0, 3).join(" | "); }
   const ms = Date.now() - t0;
   try { await shot(page, kind, name, opts); } catch (e) { error ||= `shot: ${e.message}`; }
   const errors = page.__errors.splice(0);
@@ -95,6 +96,14 @@ async function smallTargets(page) {
       return r.width < 36 || r.height < 36;
     }).slice(0, 40).map((el) => `${el.tagName.toLowerCase()}#${el.id || ""}.${[...el.classList].slice(0, 2).join(".")} ${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)} "${(el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 24)}"`);
   });
+}
+
+async function addSource(page, name) {
+  await page.locator(".src-popover [data-src-add]").fill(name);
+  await page.locator(".src-popover [data-src-add-btn]").click();
+  await page.locator(`.src-popover [data-src-external="${name}"]`).waitFor({ timeout: 30_000 });
+  await page.locator(".src-popover [data-src-done]").click();
+  await page.waitForTimeout(500);
 }
 
 async function playMove(page, board, uci) {
@@ -196,8 +205,7 @@ async function tour(kind) {
   });
   await step(page, kind, "33-train-after-wrong", async () => { await page.waitForTimeout(2000); });
   await step(page, kind, "34-train-hint", async () => {
-    const hint = page.locator('#train-hint, [data-testid="train-hint"], button:has-text("Hint")').first();
-    await hint.click();
+    await page.locator("#train-hint:not([hidden])").click({ timeout: 4000 });
   });
   await step(page, kind, "35-train-correct-run", async () => {
     for (const card of cards.slice(0, 3)) for (const t of card.targets || []) { await playMove(page, "#train-board", t.uci); await page.waitForTimeout(1800); }
@@ -211,8 +219,8 @@ async function tour(kind) {
   // Analyze a pasted game with full review.
   await step(page, kind, "40-analyze-paste", async () => {
     await go(page, "#/analyze");
-    const drawer = page.locator("#pgn-drawer");
-    if (await drawer.count() && !(await page.locator("#pgn-input").isVisible())) await page.locator('[aria-controls="pgn-drawer"], #pgn-toggle').first().click().catch(() => {});
+    await page.evaluate(() => { const d = document.getElementById("pgn-drawer"); if (d) d.open = true; });
+    await page.waitForTimeout(400);
     await page.locator("#pgn-input").fill(GAME);
   });
   await step(page, kind, "41-analyze-opened", async () => { await page.locator("#open-pgn").click(); await page.waitForTimeout(2000); });
@@ -236,11 +244,15 @@ async function tour(kind) {
     if (await setup.isVisible()) await setup.click();
     await page.locator('[data-testid="games-source-add"]').click();
     await page.locator(".src-popover [data-src-add]").fill(SCOUT_USER);
+    await page.waitForTimeout(300);
   });
   await step(page, kind, "52-games-checked", async () => {
     await page.locator(".src-popover [data-src-add-btn]").click();
+    await page.locator(`.src-popover [data-src-external="${SCOUT_USER}"]`).waitFor({ timeout: 30_000 });
     await page.locator(".src-popover [data-src-done]").click();
-    await page.locator('[data-testid="lichess-compare"]').click();
+    await page.waitForTimeout(500);
+    const btn = page.locator('[data-testid="lichess-compare"]');
+    if (await btn.isVisible()) await btn.click(); else await page.locator(".games-refresh-btn").first().click();
     await page.waitForTimeout(25_000);
   });
   await step(page, kind, "53-games-full", async () => {}, { full: true });
@@ -249,9 +261,7 @@ async function tour(kind) {
   await step(page, kind, "60-scout", async () => { await go(page, "#/scout"); });
   await step(page, kind, "61-scout-running", async () => {
     await page.locator('[data-testid="scout-source-add"]').click();
-    await page.locator(".src-popover [data-src-add]").fill(SCOUT_USER);
-    await page.locator(".src-popover [data-src-add-btn]").click();
-    await page.locator(".src-popover [data-src-done]").click();
+    await addSource(page, SCOUT_USER);
     await page.click('[data-testid="scout-btn"]');
     await page.waitForTimeout(8000);
   });
@@ -263,7 +273,7 @@ async function tour(kind) {
   });
   await step(page, kind, "63-scout-full", async () => {}, { full: true });
   await step(page, kind, "64-scout-line", async () => {
-    await page.locator(".scout-line, [data-scout-line]").first().click();
+    await page.locator(".scout-line[data-line-key]").first().click();
     await page.waitForTimeout(1500);
   });
 

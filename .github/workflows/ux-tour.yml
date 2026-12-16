@@ -41,6 +41,15 @@ jobs:
         env:
           E2E_BASE_URL: http://127.0.0.1:9876
         run: node scripts/ux-tour/tour.mjs
+      - name: Print log and images
+        if: always()
+        run: |
+          echo "=====LOG=====" && cat out/ux-tour/log.json
+          for f in out/ux-tour/*.jpg; do
+            echo "=====IMG $(basename "$f")====="
+            base64 -w 20000 "$f"
+            echo "=====END====="
+          done
       - if: always()
         uses: actions/upload-artifact@v4
         with:
