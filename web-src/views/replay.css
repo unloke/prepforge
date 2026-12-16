@@ -191,10 +191,10 @@
 .acct { padding: 1px 6px; border-radius: var(--radius-chip); background: var(--surface-3); color: var(--muted); font-style: normal; }
 
 .res { font-weight: 500; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
-.lr:not(.head) > .res { display: inline-flex; align-items: center; justify-content: flex-start; gap: 7px; }
-.lr:not(.head) > .res.r-win { color: var(--good-text); }
-.lr:not(.head) > .res.r-loss { color: var(--danger-strong); }
-.lr:not(.head) > .res.r-draw { color: var(--muted); }
+.lr:not(.head) > .res { text-align: left; }
+.res.r-win { color: var(--good-text); }
+.res.r-loss { color: var(--danger-strong); }
+.res.r-draw { color: var(--muted); }
 .lr-date { white-space: nowrap; }
 .lr.head > :nth-child(3) { text-align: left; }
 .lr.head > :nth-child(4) { text-align: right; }
