@@ -114,36 +114,23 @@ describe("dashboard setup checklist", () => {
     delete globalThis.document;
   });
 
-  it("shows all three setup steps for a brand-new account", async () => {
+  it("a brand-new account gets one ask: the empty Library, no checklist beside it", async () => {
     await view.loadDashboard();
     expect(String(container.innerHTML)).toContain('class="empty-state big"');
-    expect(String(container.innerHTML)).not.toContain("step-n");
-    expect(steps.hidden).toBe(false);
-    expect(String(steps.innerHTML)).toContain("<h2>Next steps</h2>");
-    expect(String(steps.innerHTML)).toContain("0 of 3 done");
-    for (const id of ["repertoire", "lichess", "train"]) {
-      expect(String(steps.innerHTML)).toContain(`data-setup-step="${id}"`);
-    }
-    // One entry point per job: the repertoire step doesn't repeat Import PGN
-    // (the empty state and the list header already carry it).
-    expect(String(steps.innerHTML)).not.toContain('data-lib-action="import"');
-    // Training waits for a repertoire, so the step names what is missing
-    // instead of carrying a button that cannot apply.
-    expect(String(steps.innerHTML)).not.toContain('data-lib-action="train"');
-    expect(String(steps.innerHTML)).toMatch(/data-setup-step="train"[^]*?Add a repertoire first/);
+    expect(String(container.innerHTML)).toContain("No repertoires yet");
+    // The empty Library already carries New repertoire; a checklist whose
+    // first step is the same ask only repeated it.
+    expect(steps.hidden).toBe(true);
+    expect(String(steps.innerHTML)).toBe("");
   });
 
-  it("a done step never carries a locked/blocked explanation (round 2, symptom 1)", async () => {
-    // The account once trained (8 sessions) but has no repertoire now: the step
-    // rendered "Done" and "Unlocks once you have a repertoire." together. Steps
-    // keep no standing detail copy at all — the disabled Train says why.
+  it("an account with no repertoire left shows no checklist, whatever it trained before", async () => {
+    // The account once trained (8 sessions) but has no repertoire now. The
+    // checklist used to show Train as Done beside an open repertoire step;
+    // the empty Library is the one place that names what is missing.
     mockDashboard({ repertoires: 0, training_sessions: 8 });
     await view.loadDashboard();
-    expect(String(steps.innerHTML)).toMatch(/data-setup-step="train"[^]*?Done/);
-    expect(String(steps.innerHTML)).not.toContain("Unlocks once");
-    expect(String(steps.innerHTML)).not.toMatch(/<div class="step-text"><b>[^<]+<\/b><p>/);
-    // The open repertoire step is where the lock is named.
-    expect(String(steps.innerHTML)).not.toMatch(/data-lib-action="train"/);
+    expect(steps.hidden).toBe(true);
     expect(String(container.innerHTML)).toContain("No repertoires yet");
   });
 
@@ -229,7 +216,9 @@ describe("dashboard setup checklist", () => {
   });
 
   it("offers a dismiss and stays hidden once dismissed", async () => {
-    mockDashboard({ repertoires: 1 });
+    mockDashboard({ repertoires: 1 }, [
+      { id: "rep-1", name: "e4", color: "white", is_active: true, health: null },
+    ]);
     await view.loadDashboard();
     expect(String(steps.innerHTML)).toContain("data-setup-dismiss");
     const store = new Map([["prepforge.setup_dismissed", "1"]]);
@@ -286,7 +275,10 @@ describe("dashboard setup checklist", () => {
     mockDashboard({ repertoires: 0, training_sessions: 0 });
     await view.loadDashboard();
     const today = String(todayCard.innerHTML);
-    expect(today).toContain("No repertoire to train yet");
+    // The empty Library below names the missing repertoire; the strip keeps
+    // only the streak and does not say it again.
+    expect(today).not.toContain("No repertoire to train yet");
+    expect(today).toContain("data-first-run");
     expect(today).not.toContain("Queue is clear");
     expect(today).not.toContain('data-lib-action="new"');
     expect(today).not.toContain("dashboard-train-now");
@@ -299,7 +291,7 @@ describe("dashboard setup checklist", () => {
     await view.loadDashboard();
     const today = String(todayCard.innerHTML);
     expect(today).not.toContain("dashboard-train-now");
-    expect(today).toContain("No repertoire to train yet");
+    expect(today).not.toContain("No repertoire to train yet");
     expect(today).not.toContain("Queue is clear");
   });
 

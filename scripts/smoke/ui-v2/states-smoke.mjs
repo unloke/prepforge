@@ -13,7 +13,7 @@
 //      keeps Tab inside; focus moves into the account menu, Escape returns it
 //      to #sheet-account (aria-haspopup / aria-expanded), a second trigger
 //      press closes the menu, next Escape closes the sheet to the More button
-//   6. empty account → "Link Lichess" lands on Settings → Connections
+//   6. unlinked account → "Link Lichess" lands on Settings → Connections
 //   7. desktop rail account menu re-anchors to the collapsed rail trigger
 //
 // Tracked UI-v2 smoke: part of `npm run smoke:ui-v2`
@@ -429,8 +429,10 @@ for (const failing of ["/api/dashboard", "/api/repertoires"]) {
   const { page } = await openPage({
     handler: (path) => {
       if (path.startsWith("/api/auth/me")) return SIGNED_IN;
-      if (path.startsWith("/api/dashboard")) return EMPTY_DASHBOARD;
-      if (path.startsWith("/api/repertoires")) return { repertoires: [], shared: [] };
+      // The checklist starts with the first repertoire (an empty Library is
+      // one card with one ask), so this account has one and no Lichess link.
+      if (path.startsWith("/api/dashboard")) return { ...EMPTY_DASHBOARD, repertoires: 1 };
+      if (path.startsWith("/api/repertoires")) return REPS;
       if (path.startsWith("/api/teams")) return { teams: [] };
       if (path.startsWith("/api/lichess")) return { accounts: [] };
       return {};
@@ -453,7 +455,7 @@ for (const failing of ["/api/dashboard", "/api/repertoires"]) {
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1000);
   const link = page.locator('#dashboard-steps [data-lib-action="lichess"]');
-  check(S, (await link.count()) === 1, "empty account should offer Link Lichess");
+  check(S, (await link.count()) === 1, "an unlinked account should offer Link Lichess");
   await tap(link);
   await page.waitForTimeout(3500);
   check(S, await page.locator("#view-settings").isVisible(), "Settings view should be active");

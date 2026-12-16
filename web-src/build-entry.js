@@ -64,7 +64,18 @@ export function renderBuildSync() {
   return shown;
 }
 
-export let explorerDb = "masters";
+// The inspector's tab and database are a per-browser habit: the next visit opens
+// where the user left them, like the dock's height and fold.
+const EXPLORER_DB_KEY = "pf.explorer.db";
+const BUILD_DOCK_TAB_KEY = "pf.buildDock.tab";
+function readLayoutPref(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function writeLayoutPref(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* blocked storage: not remembered */ }
+}
+
+export let explorerDb = readLayoutPref(EXPLORER_DB_KEY) === "lichess" ? "lichess" : "masters";
 
 export function explorerDrawerOpen() {
   const panel = document.getElementById("explorer-drawer");
@@ -73,8 +84,12 @@ export function explorerDrawerOpen() {
 
 export const BUILD_DOCK_TABS = ["explorer", "coverage"];
 export let buildDockTab = "explorer";
+export const storedBuildDockTab = () => (BUILD_DOCK_TABS.includes(readLayoutPref(BUILD_DOCK_TAB_KEY)) ? readLayoutPref(BUILD_DOCK_TAB_KEY) : "explorer");
 
-export function setExplorerDb(next) { explorerDb = next === "lichess" ? "lichess" : "masters"; }
+export function setExplorerDb(next) {
+  explorerDb = next === "lichess" ? "lichess" : "masters";
+  writeLayoutPref(EXPLORER_DB_KEY, explorerDb);
+}
 
 export function buildDockFolded() {
   const dock = document.getElementById("build-inspector");
@@ -251,6 +266,7 @@ export function setBuildInspector(tool) {
     coverage: document.getElementById("build-tool-coverage"),
   };
   buildDockTab = tab;
+  if (changed) writeLayoutPref(BUILD_DOCK_TAB_KEY, tab);
   BUILD_DOCK_TABS.forEach((name) => {
     const on = name === tab;
     if (panels[name]) panels[name].hidden = !on;

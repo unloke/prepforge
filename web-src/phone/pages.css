@@ -175,6 +175,8 @@
   #view-dashboard .today-streak::after { content: "\B7"; }
   /* A zero streak is not news on the one line the phone has. */
   #view-dashboard .today-streak[data-count="0"] { display: none; }
+  /* No repertoire and no streak: the empty Library card is the whole page. */
+  #view-dashboard #dashboard-today:has(.today-streak[data-count="0"][data-first-run]) { display: none; }
   #view-dashboard .today-flame { width: 12px; height: 12px; }
   #view-dashboard:has(.lib-list.is-empty:not(:has(.lib-no-match))) #library-search-toggle { display: none; }
   #view-dashboard .today-count { color: inherit; font: inherit; }

@@ -47,7 +47,11 @@ import { bindCommandPalette, closePalette, createPalette, dismissTransientOverla
 import { BUILD_DOCK_TABS, buildDockFolded, buildDockTab, buildProvisionalNode,
   isBuildReadOnly, explorerDrawerOpen, explorerEvalEngine, undoLastBuildAdd, queueBuildAdd,
   reloadOpenBuildTree, renderBuilderTree, renderBuildSync, resolveBuildId, setBuildInspector, setBuildSync,
-  setBuildView, setExplorerDb, startBuildLive, buildView } from "./build-entry.js";
+  setBuildView, setExplorerDb, startBuildLive, buildView, explorerDb, storedBuildDockTab } from "./build-entry.js";
+
+import { paintDockOptions } from "./dock-options.js";
+
+const BUILD_PANE_KEY = "pf.buildPane";
 import { isPendingActionId, restoredAuthHref, stripSignedInParam, takeAuthReturn, takePendingAction } from "./auth-gate.js";
 import { paintDashboardSkeleton } from "./views/library-skeleton.js";
 import { clearTeamDetail, loadTeamsWithShell } from "./views/teams-loading.js";
@@ -1249,18 +1253,22 @@ function bindEvents() {
   bindSheet(document.getElementById("view-build"), panes, document.getElementById("build-sheet-grab"));
   bindHoldToEnd(document.getElementById("build-parent"), document.getElementById("build-root"));
   bindHoldToEnd(document.getElementById("build-next"), document.getElementById("build-end"));
-  panes?.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-pane]");
-    if (!button) return;
+  const selectBuildPane = (button) => {
     const pane = button.dataset.pane;
-    // The open Explorer's tab, tapped again, picks its database.
-    if (pane === "explorer" && button.getAttribute("aria-selected") === "true") return void openDockOptions();
     document.getElementById("view-build").dataset.pane = pane;
     panes.querySelectorAll("[data-pane]").forEach((b) => b.setAttribute("aria-selected", String(b === button)));
     // The Explorer and Coverage panes are the inspector: a folded dock (its
     // default) would show them empty. Unfolding is not remembered for desktop.
     if (pane !== "moves") setBuildDockFolded(false, { remember: false });
     if (pane !== "moves" && buildDockTab !== pane) setBuildInspector(pane);
+    try { localStorage.setItem(BUILD_PANE_KEY, pane); } catch { /* not remembered */ }
+  };
+  panes?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-pane]");
+    if (!button) return;
+    // The open Explorer's tab, tapped again, picks its database.
+    if (button.dataset.pane === "explorer" && button.getAttribute("aria-selected") === "true") return void openDockOptions();
+    selectBuildPane(button);
   });
   const dockTabs ={ explorer: "build-tool-explorer", coverage: "build-tool-coverage" };
   Object.entries(dockTabs).forEach(([name, id]) => {
@@ -1285,6 +1293,20 @@ function bindEvents() {
       document.getElementById(dockTabs[BUILD_DOCK_TABS[next]])?.focus();
     });
   });
+
+  // Build opens where the user left it: the inspector's tab and database, and
+  // on a phone the pane under the board.
+  document.querySelectorAll("#inspector-dbs .explorer-db").forEach((b) => {
+    b.classList.toggle("is-active", b.dataset.db === explorerDb);
+    b.setAttribute("aria-pressed", String(b.dataset.db === explorerDb));
+  });
+  paintDockOptions({ tab: buildDockTab, db: explorerDb, scopeText: "" });
+  if (storedBuildDockTab() !== buildDockTab) setBuildInspector(storedBuildDockTab());
+  let storedPane = null;
+  try { storedPane = localStorage.getItem(BUILD_PANE_KEY); } catch { /* blocked storage */ }
+  const onPhone = globalThis.matchMedia?.("(max-width: 760px)").matches;
+  const paneButton = onPhone && BUILD_DOCK_TABS.includes(storedPane) && panes?.querySelector(`[data-pane="${storedPane}"]`);
+  if (paneButton) selectBuildPane(paneButton);
 
   // Drag-and-drop: a PGN onto the Analyze box loads it; a PGN/JSON onto the
   // dashboard repertoires card imports it.
@@ -1603,7 +1625,7 @@ async function init() {
   await resumeAfterSignIn(signInReturn);
   // A guest's Lichess name (the welcome's level) stays on this device.
   if (!appState.signedIn && getStoredLichessUsername()) setLichessUsername(getStoredLichessUsername());
-  maybeWelcome({ switchView, setLichessUsername, lichessAccounts, saveSettings: viaSettings("saveSettings") });
+  maybeWelcome({ switchView, setLichessUsername, lichessAccounts, saveSettings: viaSettings("saveSettings"), createRepertoirePrompt });
 }
 
 function handleOAuthErrorFromUrl() {

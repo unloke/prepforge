@@ -167,8 +167,6 @@ function resetGamesResults({ keepPanel = false } = {}) {
       html`<div class="triage"><section class="ledger card" aria-label="Games to review"><header class="card-head"><h2>Games to review</h2></header><div class="ledger-table" data-ui><div class="ledger-empty empty-state big"><h3>No games checked yet</h3><p id="games-idle-hint"></p></div></div></section></div>`;
   }
   paintGamesSource();
-  const hint = document.getElementById("games-idle-hint");
-  if (hint) hint.textContent = gamesIdleHint();
 }
 
 
@@ -202,6 +200,7 @@ function openGamesComposer(anchor) {
 function paintGamesSource() {
   const tray = document.getElementById("games-source-chips");
   if (!tray) return;
+  paintGamesIdleHint();
   // Signed out there is no "Self" (no linked accounts) and Check needs an
   // account anyway: a selected-looking "Self · all linked" chip contradicted
   // the "No Games sources selected" error. Offer the sign-in instead. While the
@@ -244,8 +243,6 @@ function paintGamesSource() {
           ? html`<span class="src-chip" data-games-chip="${c.id}">${c.label}<button type="button" class="src-chip-x" data-games-unpick-external="${c.id}" aria-label="Remove ${c.label} from Games sources">×</button></span>`
           : html`<span class="src-chip" data-games-chip="${c.id}">${c.label}${c.primary ? html` <span class="conn-primary">Primary</span>` : ""}<button type="button" class="src-chip-x" data-games-unpick="${c.id}" aria-label="Remove ${c.label} from Games sources">×</button></span>`
     )}` : "";
-  const hint = document.getElementById("games-idle-hint");
-  if (hint) hint.textContent = gamesIdleHint();
 }
 
 // The idle card names the next step for where the user actually is. While the
@@ -256,7 +253,16 @@ function gamesIdleHint() {
   if (!appState.authKnown || !appState.signedIn) return "";
   return lichessAccounts().length || selection.external.length
     ? ""
-    : "Choose a source.";
+    : "Add a Lichess username";
+}
+
+// With no source the idle card's one line is the button that adds one: on a
+// phone the toolbar's Add sits behind the setup toggle.
+function paintGamesIdleHint() {
+  const hint = document.getElementById("games-idle-hint");
+  if (!hint) return;
+  const label = gamesIdleHint();
+  hint.innerHTML = label ? html`<button type="button" class="btn primary" data-games-empty-add data-testid="games-empty-add">${label}</button>` : "";
 }
 
 function bindGamesSource() {
@@ -270,6 +276,12 @@ function bindGamesSource() {
     // guest collect usernames that would silently ride into their account.
     if (!requireSignIn("Sign in to check your games against your repertoire", "games-check")) return;
     openGamesComposer(event?.currentTarget || document.getElementById("games-source-add"));
+  });
+  document.getElementById("replay-results")?.addEventListener("click", (event) => {
+    const add = event.target.closest("[data-games-empty-add]");
+    if (!add) return;
+    if (!requireSignIn("Sign in to check your games against your repertoire", "games-check")) return;
+    openGamesComposer(add);
   });
   document.getElementById("games-source-chips")?.addEventListener("click", (event) => {
     if (event.target.closest("[data-games-signin]")) {
