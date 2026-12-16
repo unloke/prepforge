@@ -1305,7 +1305,7 @@ function bindEvents() {
   let storedPane = null;
   try { storedPane = localStorage.getItem(BUILD_PANE_KEY); } catch { /* blocked storage */ }
   const onPhone = globalThis.matchMedia?.("(max-width: 760px)").matches;
-  const paneButton = onPhone && storedPane && storedPane !== "moves" && panes?.querySelector(`[data-pane="${storedPane}"]`);
+  const paneButton = onPhone && BUILD_DOCK_TABS.includes(storedPane) && panes?.querySelector(`[data-pane="${storedPane}"]`);
   if (paneButton) selectBuildPane(paneButton);
 
   // Drag-and-drop: a PGN onto the Analyze box loads it; a PGN/JSON onto the
