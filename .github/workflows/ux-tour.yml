@@ -1,0 +1,64 @@
+# Mockup shots for two proposals, after (this branch) and before (main).
+# Review only; not a merge check.
+name: UX mock
+on:
+  push:
+    branches: [claude/project-thread-ys1ncp]
+    paths: ["scripts/ux-tour/**", ".github/workflows/ux-tour.yml"]
+
+jobs:
+  mock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: uv sync --extra server --extra dev
+      - run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Start API
+        env:
+          DATABASE_URL: sqlite:///ux_tour.sqlite3
+          PREPFORGE_SECRET_KEY: ux-tour-secret-not-for-prod
+          PREPFORGE_TOKEN_KEY: ux-tour-token-not-for-prod
+          PREPFORGE_ENV: development
+          PREPFORGE_MAIA3_ASSET_BASE: https://huggingface.co/Andy108/prepforge-maia3/resolve/77fcb55654f1fad83ee9e987b973ddee7d7fa459/
+        run: |
+          npm run build
+          uv run alembic upgrade head
+          nohup uv run uvicorn prepforge_chess.api.main:app --host 127.0.0.1 --port 9876 --log-level warning > /tmp/api.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:9876/healthz && break; sleep 1; done
+      - name: After
+        env:
+          E2E_BASE_URL: http://127.0.0.1:9876
+          UX_TOUR_OUT: out/after
+        run: node scripts/ux-tour/mock.mjs
+      - name: Before
+        env:
+          E2E_BASE_URL: http://127.0.0.1:9876
+          UX_TOUR_OUT: out/before
+        run: |
+          git checkout origin/main -- web-src
+          npm run build
+          node scripts/ux-tour/mock.mjs
+      - name: Print log and images
+        if: always()
+        run: |
+          for d in after before; do
+            echo "=====LOG $d=====" && cat out/$d/log.json || true
+            for f in out/$d/*.jpg; do
+              echo "=====IMG $d-$(basename "$f")====="
+              base64 -w 20000 "$f"
+              echo "=====END====="
+            done
+          done

@@ -192,25 +192,9 @@
 
 .res { font-weight: 500; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
 .lr:not(.head) > .res { display: inline-flex; align-items: center; justify-content: flex-start; gap: 7px; }
-.res-mark {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  background: var(--surface-3);
-  color: var(--muted);
-  font-size: 12px;
-  font-style: normal;
-  font-weight: 600;
-  line-height: 1;
-}
-.res-mark::before { content: "="; }
-.r-win > .res-mark { background: var(--good-soft); color: var(--good-text); }
-.r-win > .res-mark::before { content: "+"; }
-.r-loss > .res-mark { background: var(--danger-soft); color: var(--danger-strong); }
-.r-loss > .res-mark::before { content: "−"; }
+.lr:not(.head) > .res.r-win { color: var(--good-text); }
+.lr:not(.head) > .res.r-loss { color: var(--danger-strong); }
+.lr:not(.head) > .res.r-draw { color: var(--muted); }
 .lr-date { white-space: nowrap; }
 .lr.head > :nth-child(3) { text-align: left; }
 .lr.head > :nth-child(4) { text-align: right; }
