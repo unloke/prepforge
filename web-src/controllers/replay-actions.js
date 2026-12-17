@@ -32,7 +32,7 @@ export async function replayToAnalyze(game, deps) {
   if (!input) return;
   const pgn = `${headers}\n\n${movetext} ${game.result || "*"}`;
   const drawer = document.getElementById("pgn-drawer");
-  if (drawer) drawer.open = true;
+  if (drawer) drawer.open = false;
   switchView("analyze");
   // Games used to reparse every entry as a fresh PGN, dropping a saved review's
   // classifications and chart. Resolve its owner-scoped saved game first.

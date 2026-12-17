@@ -273,7 +273,16 @@ function buildProse(f, opts) {
   if (code === "great") return greatProse(f, x);
   if (code === "best") return bestProse(f, x);
   if (code === "good") return goodProse(f, x);
-  return errorProse(f);
+  const prose = errorProse(f);
+  if (!/mate/i.test(prose)) {
+    if (f.inMateNet) {
+      const line = mateLine(f.fenAfter, (f.playedPvUci || []).slice(1), f.mateAfter);
+      const alt = f.bestSan && !f.isBest ? ` ${f.bestSan} was the move.` : "";
+      return `${f.san} allows ${mateCount(f.mateAfter)}${line ? `: ${line}` : ""}.${alt}`;
+    }
+    if (f.missedMate && f.bestSan) return `${f.bestSan} forced mate; ${f.san} missed it.`;
+  }
+  return prose;
 }
 
 // `features.opponentRead` (set by the Analyze coach on a game the user played)
@@ -386,7 +395,7 @@ function opponentSlip(f) {
 function opponentPoint(f, x) {
   const point = withCheck(goodPoint(f, x, { mine: "their", theirs: "your" }));
   // "takes back the bishop" / "trades rooks" name the piece that changed hands, not whose.
-  return /^(takes back|recaptures|trades|gives)/.test(point) ? point : yours(point);
+  return /^(takes back|recaptures|trades|gives up)/.test(point) ? point : yours(point);
 }
 
 // One sentence on a sound move: what it does, with how good it was folded in.

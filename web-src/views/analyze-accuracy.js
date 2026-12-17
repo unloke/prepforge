@@ -42,10 +42,13 @@ export function averageAccuracy(rows) {
   const scored = { white: [], black: [] };
   rows.forEach((row, i) => {
     if (row.winBefore == null || row.winAfter == null) return;
+    if (row.move?.classification === "forced") return;
     const weight = volatility(trail, i, span);
     if (weight == null) return;
     const mover = (win) => (row.side === "black" ? 100 - win : win);
-    scored[row.side]?.push({ accuracy: moveAccuracy(mover(row.winBefore), mover(row.winAfter)), weight });
+    const isBest = !!(row.move?.uci && row.move.uci === row.move.best_move_uci);
+    const accuracy = isBest ? 100 : moveAccuracy(mover(row.winBefore), mover(row.winAfter));
+    scored[row.side]?.push({ accuracy, weight });
   });
   return { white: sideScore(scored.white), black: sideScore(scored.black) };
 }

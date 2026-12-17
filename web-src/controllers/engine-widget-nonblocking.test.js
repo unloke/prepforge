@@ -5,6 +5,7 @@ import { pvSan } from "../chess-local.js";
 import { createPassFeed } from "./engine-pass-feed.js";
 import { createLinesPicker } from "./engine-lines-picker.js";
 import { clampPly, decodeLine, encodeLine, moveLineHtml, walkLine } from "../move-text.js";
+import { evaluationToWin } from "../explain.js";
 
 // The full net's unlock row sits above the lines, never in place of them: while it
 // is up the lite search keeps running, and nothing it does stops or restarts it.
@@ -70,7 +71,7 @@ function harness({ choice = "ask", store = noPassStore(), view = "analyze", pvSa
     setEngineBestArrow: vi.fn(), localGameOver: () => null, pvSan: sanOf,
     activeViewName: () => view, effectiveStockfishDepth: () => 16,
     createSharedEvaluationProvider: vi.fn(), appState: {}, boards: {}, START_FEN: "start",
-    explorerEvalEngine: { repaint: vi.fn() }, formatEngineEval: () => "0.00",
+    explorerEvalEngine: { repaint: vi.fn() }, formatEngineEval: () => "0.00", evaluationToWin,
     getAnalyzeSession: () => null,
     // The real painter fills every slot under the card; this one fills the card's.
     paintUnlocks: () => {

@@ -430,6 +430,7 @@ function quiet(lines, ext, root) {
     }
   }
   const m = bl.moves[0];
+  if (!m) return [allows, ""];
   const fresh = hits(b1, m.to, !me).filter((t) => !root.attacks(m.from).includes(t) && answered(bl, 1, t) && b1.typeAt(t) !== "p");
   if (fresh.length && !b1.isCheck()) return [allows, `it attacks ${bl.name(1, name(fresh[0]))}`];
   return [allows, ""];

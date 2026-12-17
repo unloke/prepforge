@@ -3,6 +3,7 @@ import { html } from "../html.js";
 // move tree, and results orchestration.
 
 import { CLASS_GROUP_OF, classBadgeSymbol } from "../move-grades.js";
+import { evaluationToWin } from "../explain.js";
 import "./analyze-chart.css";
 import "./analyze-report.css";
 import { createMoveTreeRenderer } from "./shared/movetree.js";
@@ -677,10 +678,9 @@ export function createAnalyzeView({
   // sigmoid expands the decisive ±1–2 pawn band (where games are actually won and lost)
   // and flattens the meaningless +5↔+9 range, so a bad move reads as a real drop.
   function pointWinPct(point) {
+    if (point.mate_in != null) return evaluationToWin({ mate: point.mate_in });
     const cp = point.score_cp != null ? point.score_cp : point.bounded_score_cp;
-    if (cp === null || cp === undefined) return 50;
-    const c = Math.max(-1500, Math.min(1500, cp));
-    return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1);
+    return cp == null ? 50 : evaluationToWin({ cp });
   }
 
   // Keyboard/hover focus ply within the chart (-1 = none). Arrows move it, Enter

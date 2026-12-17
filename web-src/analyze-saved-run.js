@@ -24,13 +24,15 @@ export function savedRunCovers(prep) {
 
 // The saved review's usable reads of this run's positions (fen -> eval), or null when
 // there is no review to use or it cannot be read: the pass then searches as before.
-export async function savedRunReads(prep, fetchJson) {
+export async function savedRunReads(prep, fetchJson, inMemory = null) {
   if (!savedRunCovers(prep)) return null;
-  let saved;
-  try {
-    saved = await fetchJson(`/api/analyses/${encodeURIComponent(prep.game_id)}`);
-  } catch {
-    return null;
+  let saved = inMemory && inMemory.game_id === prep.game_id && inMemory.position_evals ? inMemory : null;
+  if (!saved) {
+    try {
+      saved = await fetchJson(`/api/analyses/${encodeURIComponent(prep.game_id)}`);
+    } catch {
+      return null;
+    }
   }
   const evals = saved?.position_evals || {};
   const reads = new Map();

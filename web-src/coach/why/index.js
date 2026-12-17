@@ -11,11 +11,18 @@ import { THRESHOLD, features, score } from "./select.js";
  * card: {fen, grade ("inaccuracy" | "mistake" | "blunder"), played: [uci of the move, ...its engine line],
  * best: [uci...], before / after: White-view {cp, mate} around the move}.
  */
+function evalCp(ev) {
+  if (!ev) return null;
+  if (ev.mate != null) return ev.mate > 0 ? 1000 : -1000;
+  return ev.cp ?? null;
+}
+
 export function why(card) {
+  if (!card?.played?.length || !card?.best?.length) return "";
   const white = new Board(card.fen).turn;
-  const { before: b, after: a } = card;
-  const loss = b.cp == null || a?.cp == null ? null : (b.cp - a.cp) * (white ? 1 : -1);
-  const c = { ...card, after: a || {}, loss };
+  const bCp = evalCp(card.before), aCp = evalCp(card.after);
+  const loss = bCp == null || aCp == null ? null : (bCp - aCp) * (white ? 1 : -1);
+  const c = { ...card, after: card.after || {}, loss };
   const cands = cardFacts(c.fen, c.played, c.best);
   const s = cands.length ? features(c, cands).map(score) : [];
   const mate = (i) => (cands[i].type === "mate" ? 1 : 0);

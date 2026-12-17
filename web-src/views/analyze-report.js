@@ -119,7 +119,7 @@ const REVIEW_GRADES = new Set(["brilliant", "great", "mistake", "blunder", "miss
  * read this one function, so they name the same moves.
  */
 export function reviewMoments(moves = [], evalGraph = [], reps = [], selfSide = null, positionEvals = {}) {
-  const byPly = new Map(plies(evalGraph, moves).map((row) => [row.ply, row]));
+  const byPly = new Map(plies(evalGraph, moves, positionEvals).map((row) => [row.ply, row]));
   const departure = prepDeparture(moves, reps, selfSide);
   return moves
     .filter((move) => REVIEW_GRADES.has(reportGradeOf(move.classification)) || Number(move.ply) === departure?.ply)

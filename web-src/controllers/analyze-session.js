@@ -69,8 +69,8 @@ export function createAnalyzeSession() {
     }));
   return {
     analysisTreeNav, discardAnalyzeCheckpoint, loadPgnIntoAnalyze, onAnalysisBoardMove,
-    playHumanPick, saveAnalysisLineToRepertoire,
-    positionCoach, gradeReviewPosition: (fen, ctx) => positionCoach.update(fen, ctx),
+    playHumanPick, playAnalysisLine, saveAnalysisLineToRepertoire,
+    positionCoach, gradeReviewPosition: (fen, ctx) => positionCoach.update(fen, { ...ctx, immediate: true, force: true }),
     rebuildAnalysisVariations, resetAnalysisVariations, retryAnalyzeSave, revealAnalysisResults, runAnalysis,
     selectAnalysisNode, selectAnalysisNodePath, selectedNodePath, showAnalysisPly,
     reviewNav: (kind) => ensureAnalyzeView().then((view) => view.reviewStep(kind)),
@@ -133,6 +133,7 @@ function savedPositionEvalRead(fen, depth) {
   const positionEvals = analysisState.analysis && analysisState.analysis.position_evals;
   const ev = positionEvals && positionEvals[fen];
   if (!ev || !savedEvalUsable(analysisState.analysis.engine)) return null;
+  if (Number.isFinite(Number(ev.depth)) && Number(depth) > 0 && Number(ev.depth) < Number(depth)) return null;
   const pvUci = Array.isArray(ev.pv) ? ev.pv.slice() : [];
   const firstUci = ev.best_move_uci || pvUci[0] || null;
   if (!firstUci && ev.score_cp == null && ev.mate_in == null) return null;
@@ -246,7 +247,7 @@ class PositionCoach {
     // A saved grade draws its better move at once; the live read fills in the rest.
     setAnalysisBetterArrow(this.enabled && fen ? savedBetterMove(this.ctx) : null);
     if (!fen) return;
-    if (!this.enabled) return noteUngraded(this.ctx); // grading off → leave the instant read; Retry says so
+    if (!this.enabled && !this.ctx.force) return noteUngraded(this.ctx); // grading off → leave the instant read; Retry says so
     if (activeViewName() !== "analyze") return;
     const hasMove = !!(this.ctx.prevFen && this.ctx.lastUci);
     if (!hasMove) return; // nothing played in → leave the instant read
@@ -261,7 +262,7 @@ class PositionCoach {
     // only when a verdict actually turns on it — see _run.
     const cached = (position) => this.evalCache.get(`${this.engineDepth}|1|${position}`) ||
       savedPositionEvalRead(position, this.engineDepth);
-    if (!rapid && cached(this.ctx.prevFen) && (localGameOver(fen) || cached(fen))) {
+    if (this.ctx.immediate || (!rapid && cached(this.ctx.prevFen) && (localGameOver(fen) || cached(fen)))) {
       void this._run(fen);
       return true; // cached verdict lands before the next browser paint
     }
@@ -390,7 +391,7 @@ class PositionCoach {
       // (free), so it needs no search either — just a moderately unexpected move.
       const only = c.onlyMoveGaps(features, a.naturalUci);
       if (!hardFind && !(only && a.humanProbability <= c.GREAT_MAX_HUMAN_PROB)) return;
-      const trapGap = hardFind ? await this._trapGap(features, prevFen, uci, fen, token, rating) : only.trapGap;
+      const trapGap = hardFind ? await this._trapGap(features, prevFen, uci, fen, token, a.naturalUci) : only.trapGap;
       if (token !== this.token || fen !== this.fen) return;
       //   • Trap, then Decisive — a hard find that is also the only move (or a sacrifice) is
       //     Brilliant; one that another quiet move would match is Great.
@@ -448,12 +449,8 @@ class PositionCoach {
   // move, then runs Stockfish on the position it leads to. Returns null when Maia has no
   // policy or the natural move can't be evaluated (→ not flagged, failing closed like the
   // server); 0 when the natural move IS the played one (no trap to avoid).
-  async _trapGap(features, prevFen, playedUci, fen, token, rating) {
+  async _trapGap(features, prevFen, playedUci, fen, token, naturalUci) {
     const c = await (_coachReady || preloadCoach());
-    const provider = getSharedMaia3Provider();
-    const preds = await provider.predictions({ fen: prevFen, rating });
-    if (token !== this.token || fen !== this.fen) return null;
-    const naturalUci = preds && preds.length ? preds[0].move_uci : null;
     if (!naturalUci) return null;
     if (naturalUci.toLowerCase() === String(playedUci).toLowerCase()) return 0;
     let humanFen;
@@ -482,18 +479,11 @@ class PositionCoach {
   async _checkIntuition(features, prevFen, fen, token) {
     if (!maiaAnalysisEnabled()) return;
     try {
-      const c = await (_coachReady || preloadCoach());
-      // Personalized: the texture read runs at the player's own strength (Settings →
-      // Playing strength), so "one obvious move" means obvious to THEM. The store batches
-      // it with other pending Maia reads; Stockfish never waits on it.
       const read = await (await analysisStore()).maiaRead(prevFen, effectiveMaiaRating());
       if (token !== this.token || fen !== this.fen || !read) return;
-      c.attachIntuition(features, read);
-      renderCoachProse(c.buildCommentary(features, { selfSide: analysisSelfSide() }));
       paintMaiaCoachFromRead(prevFen, read, { playedUci: features.uci, bestUci: features.bestUci });
     } catch (err) {
       console.warn("Coach: Maia intuition read unavailable", err);
-      /* Maia unavailable → no texture/sharpness note; the engine read stands. */
     }
   }
 
@@ -738,6 +728,22 @@ async function playHumanPick(uci) {
   const tree = analysisState.analysisTree;
   const node = tree && tree.byId ? tree.byId.get(analysisState.analysisCurrentNodeId || "root") : null;
   if (node?.parent) await playMoveAt(node.parent.id, uci);
+}
+
+async function playAnalysisLine(line, ply) {
+  const tree = analysisState.analysisTree;
+  if (!tree?.byId || !line?.plies?.length || !ply) return;
+  const samePos = (a, b) => !!a && !!b && a.split(" ").slice(0, 4).join(" ") === b.split(" ").slice(0, 4).join(" ");
+  const cur = tree.byId.get(analysisState.analysisCurrentNodeId || "root");
+  const candidates = [cur?.parent, cur, ...tree.byId.values()].filter(Boolean);
+  const start = candidates.find((n) => samePos(n.fenAfter, line.baseFen));
+  if (!start) return;
+  await selectAnalysisNode(start.id);
+  for (let i = 0; i < Math.min(ply, line.plies.length); i += 1) {
+    const step = line.plies[i];
+    if (!step?.uci) break;
+    await onAnalysisBoardMove(step.uci, step.fenBefore);
+  }
 }
 
 // Play `uci` from the tree node `nodeId`: the existing move there, or a new branch.
@@ -1030,7 +1036,7 @@ async function runAnalysis(options = {}) {
     // are reused, and each result is published for the Engine panel and the Coach.
     const store = await timed("load", analysisStore);
     // The saved review's reads the pass may take instead of searching (analyze-saved-run.js).
-    const savedReads = await timed("saved-reads", () => savedRunReads(prep, api));
+    const savedReads = await timed("saved-reads", () => savedRunReads(prep, api, analysisState.analysis));
     // Keep the card on the game's saved reads through Maia and save/render too.
     // Each search batch has its own pass, but ending one must not reboot the live
     // engine beside Maia or leave that heap resident while checkpointing.
@@ -1084,6 +1090,7 @@ async function runAnalysis(options = {}) {
         title: "Stockfish", message: `${done}/${total}` }),
       shouldCancel,
     }));
+    if (wantsMaia && !overlapMaia) engineRun.closePool?.();
     engineLifecycleMark("analyze-stockfish-done", tAnalyze);
     if (wantsMaia && !overlapMaia) {
       maiaReady = getSharedMaia3Provider().warmup();

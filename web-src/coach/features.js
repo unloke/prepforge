@@ -25,12 +25,8 @@ import { safeChess } from "../chess-local.js";
 import { evaluationToWin as winWhite, moveAccuracy } from "../explain.js";
 import {
   PIECE_VALUE,
-  walkLine,
   gamePhase,
   materialBalance,
-  perPieceDiff,
-  squareExchange,
-  squareExchangeBoard,
   seeCapture,
 } from "./material.js";
 
@@ -159,15 +155,9 @@ export function buildMoveFeatures(input) {
   const altSan = alt ? alt.san : null;
   const altWinMover = alt ? toMover(winWhite(alt), mover) : null;
 
-  const bestLine = best ? walkLine(fenBefore, best.pvUci) : null;
-  const altLine = alt ? walkLine(fenBefore, alt.pvUci) : null;
-  // The line the move you played actually leads to: your move, then best play.
-  const playedLine = walkLine(fenBefore, [uci, ...((afterEval && afterEval.pvUci) || [])]);
-
   // --- Position facts (chess.js on the two FENs) ---------------------------
   const before = safeChess(fenBefore);
   const after = safeChess(fenAfter);
-  const moverLetter = mover === "white" ? "w" : "b";
   const oppLetter = mover === "white" ? "b" : "w";
 
   const wasInCheck = before ? before.isCheck() : false;
@@ -187,44 +177,13 @@ export function buildMoveFeatures(input) {
     altWinMover !== null &&
     winBeforeMover - altWinMover >= 15;
 
-  // Undefended/winnable enemy targets — before (what was on offer) and after
-  // (what the move now threatens). And: did the move hang our own material?
-  const looseBefore = before ? captureTargets(before, moverLetter) : [];
-  const looseAfter = after ? captureTargets(after, moverLetter) : [];
   const hangingOwn = after ? captureTargets(after, oppLetter) : [];
   const hangingOwnTop = hangingOwn[0] || null;
-
-  // Did the move say "no thanks" to free material or a forced mate?
-  const bestTargetBefore = looseBefore[0] || null;
-  const tookSomething = !!(playedLine && playedLine.sanSeq[0] && /x/.test(san));
   const missedMate = hadMateBefore && !hasMateAfter && winDelta > 5;
-  const missedWin =
-    !missedMate &&
-    winDelta >= 8 &&
-    !!bestTargetBefore &&
-    bestTargetBefore.worth >= 3 &&
-    !(tookSomething && /x/.test(san));
 
   const phase = gamePhase(fenBefore);
   const materialBefore = before ? materialBalance(before) : 0;
   const materialAfter = after ? materialBalance(after) : 0;
-  // Honest material once THIS move's own trade resolves. Reading the raw board right
-  // after a capture counts you up the piece you just took before the recapture lands —
-  // the "phantom pawn". Settle the contested square (only when the move was a capture;
-  // a quiet move starts no exchange) so an even trade reads as level, not "a pawn up".
-  const moveDest = uci ? uci.slice(2, 4) : null;
-  const moveWasCapture = /x/.test(san || "");
-  let materialAfterSettled = materialAfter;
-  // The settled piece composition (White-POV count delta), so the commentary can tell
-  // "the exchange" from "two pawns". For a capture we read it off the square once the
-  // trade resolves; for a quiet move the board already is the settled position.
-  let materialDiffAfter = after ? perPieceDiff(after) : null;
-  if (after && moveWasCapture && moveDest) {
-    const probe = safeChess(fenAfter);
-    if (probe) materialAfterSettled = squareExchange(probe, moveDest);
-    const probe2 = safeChess(fenAfter);
-    if (probe2) materialDiffAfter = perPieceDiff(squareExchangeBoard(probe2, moveDest));
-  }
 
   // The opponent's best reply (the punishment) after the move — "after Nxh4…".
   const replySan = afterEval && afterEval.pvSan ? afterEval.pvSan[0] || null : null;
@@ -260,7 +219,7 @@ export function buildMoveFeatures(input) {
   // Layer 4 inputs (see isBrilliantByMaia): how far the move stands above the best OTHER
   // move (win% points, mover POV), and the material it gives up after the reply. A move
   // that isn't the engine's first choice is measured against that first choice.
-  const onlyMoveGap = isBest ? (altWinMover === null ? null : winAfterMover - altWinMover) : winAfterMover - winBeforeMover;
+  const onlyMoveGap = isBest ? (altWinMover === null ? null : winBeforeMover - altWinMover) : winAfterMover - winBeforeMover;
   const sacrifice = materialInvested(fenBefore, uci, replyUci);
 
   return {
@@ -296,9 +255,6 @@ export function buildMoveFeatures(input) {
     altUci,
     altSan,
     altWinMover,
-    bestLine,
-    altLine,
-    playedLine,
     // Raw engine lines for the commentary's own line reading.
     bestPvUci: best && Array.isArray(best.pvUci) ? best.pvUci.slice() : [],
     playedPvUci: uci ? [uci, ...((afterEval && afterEval.pvUci) || [])] : [],
@@ -306,20 +262,13 @@ export function buildMoveFeatures(input) {
     phase,
     materialBefore,
     materialAfter,
-    materialAfterSettled,
-    materialDiffAfter,
 
     wasInCheck,
     isCheck,
     forced,
-    isForced: wasInCheck && legalBefore <= 1,
     onlyMove,
-    looseBefore,
-    looseAfter,
-    hangingOwn,
     hangingOwnTop,
     missedMate,
-    missedWin,
     replySan,
     replyUci,
 
@@ -457,6 +406,7 @@ const GRADES = {
 // shallower live read (which called a saved blunder a mistake). A saved grade the live
 // classifier has no tier for (book, brilliant) only stops a live Great.
 export function applySavedGrade(features, code) {
+  if (features.forced && (code === "best" || code === "excellent")) return;
   const grade = GRADES[code === "excellent" ? "best" : code];
   if (grade) features.classification = { ...grade };
   else if (features.classification?.code === "great") features.classification = { ...GRADES.best };
