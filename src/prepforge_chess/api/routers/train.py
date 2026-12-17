@@ -141,10 +141,9 @@ def record_miss(
     the automatic compare ingestion ledger and has no game-id dedupe contract.
     """
     owned_repertoire(repo, body.repertoire_id, owner)
-    repertoire = repo.load_repertoire(body.repertoire_id)
-    if repertoire is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="repertoire not found")
-    if repertoire.root_node.find(body.node_id) is None:
+    with repo.engine.connect() as conn:
+        found = repo.node_repertoire_ids(conn, (body.repertoire_id,), (body.node_id,))
+    if body.node_id not in found:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="opening node not found")
     workflows.record_forgotten_move_as_training_miss(repo, body.repertoire_id, body.node_id, owner)
     return {"recorded": True, "node_id": body.node_id}
@@ -215,7 +214,10 @@ def _smart_summary_payload(
     # Keep the owner's cached Library badge in step with their mastery gains. The
     # badge is the owner's alone: a shared repertoire's trainee never writes it.
     if owned and persist_health:
-        service.repository.set_repertoire_health(repertoire.id, health)
+        health_data = dict(health)
+        health_data["computed_at"] = datetime.now(timezone.utc).isoformat()
+        health_data["revision"] = service.repository.repertoire_reply_revision(repertoire.id)
+        service.repository.set_repertoire_health(repertoire.id, health_data)
     return {
         "health": health,
         "due_tomorrow": due_forecast(
@@ -257,14 +259,16 @@ def smart_start(
     owned = True
     try:
         if body.mixed:
-            if body.target_node_ids or body.only_target_nodes or body.branch_node_id is not None:
-                raise ValueError("practice targets require a single repertoire")
+            if body.branch_node_id is not None:
+                raise ValueError("branch focus requires a single repertoire")
             session = service.start_or_resume_mixed(
                 owner,
                 fresh=body.fresh,
                 session_size=_clamp(body.session_size, 4, 30),
                 new_cap=_clamp(body.new_cap, 0, 10),
                 seed=body.seed,
+                target_node_ids=body.target_node_ids,
+                only_target_nodes=body.only_target_nodes,
             )
         else:
             if not body.repertoire_id:

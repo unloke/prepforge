@@ -368,7 +368,7 @@ async function ensureReplayView() {
         const task = rememberHandoff(gameHandoff(game, focus, "practice-missed-move"));
         if (task.persisted === false) setStatus("Task kept in this tab only; browser storage is unavailable", { severity: "warning" });
         if (!game.expected_node_id || !game.repertoire_id) throw new Error("Prepared move unavailable; reopen the repertoire");
-        await trainRepertoire(game.repertoire_id, { targetNodeIds: [game.expected_node_id], fresh: true });
+        await trainRepertoire(game.repertoire_id, { targetNodeIds: [game.expected_node_id], fresh: true, onlyTargetNodes: true });
       },
       onBuildReply: async (game, focus) => {
         rememberHandoff(gameHandoff(game, focus, "build-reply"));

@@ -57,7 +57,7 @@ def repertoire_mastery(
     where ``mastery`` maps each own-side node id to its state. Raises
     ``ValueError`` if the repertoire does not exist."""
     revision = store.repertoire_reply_revision(repertoire_id)
-    repertoire = store.load_repertoire(repertoire_id, hydrate=False)
+    repertoire = store.load_repertoire(repertoire_id, hydrate=False, include_evaluations=False)
     if repertoire is None:
         raise ValueError("repertoire not found: {0}".format(repertoire_id))
     return {

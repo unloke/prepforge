@@ -262,7 +262,7 @@ export async function startTraining(mode, options = {}) {
     return;
   }
   const fresh = !!options.fresh;
-  const body = { seed: 13, mode, repertoire_id: repertoireId, fresh };
+  const body = { seed: Math.floor(Math.random() * 2147483647) + 1, mode, repertoire_id: repertoireId, fresh };
   try {
     const payload = await postJson("/api/train/start", body);
     if (!isCurrent()) return cancelStaleTrainStart(options);
@@ -1035,7 +1035,7 @@ async function submitTrainingMove(playedUci) {
   // 2) After a beat, let the opponent reply as its own animated step.
   const reply = answer.reply;
   if (reply) {
-    await sleep(520);
+    await sleep(240);
     if (superseded()) return;
     boards.train.setPosition({
       fen: reply.fen_after,
@@ -1043,9 +1043,9 @@ async function submitTrainingMove(playedUci) {
       lastMove: reply.uci,
     });
     setTrainBanner("move", "Opponent replies", reply.san || "");
-    await sleep(440);
+    await sleep(220);
   } else {
-    await sleep(480);
+    await sleep(300);
   }
   const result = await confirmed();
   if (!result) return;
@@ -1118,6 +1118,11 @@ export async function trainHint() {
   }
   // One hint read per position: clicks made while it is in flight wait on the
   // same read and each still reveals one more level.
+  if (prompt.answer?.uci) {
+    if (trainState.trainHintInfo?.forFen !== prompt.fen_before) { trainState.trainHintInfo = { forFen: prompt.fen_before }; trainState.trainHintLevel = 0; }
+    const pName = { K: "king", Q: "queen", R: "rook", B: "bishop", N: "knight" }[prompt.answer.san?.[0]] || "pawn";
+    return void showHint({ strategy: prompt.answer.annotation || "Follow your preparation", piece: `Move the ${pName} on ${prompt.answer.uci.slice(0, 2)}`, expected_uci: prompt.answer.uci, expected_san: prompt.answer.san });
+  }
   let pending = trainState.trainHintInfo;
   if (!pending || pending.forFen !== prompt.fen_before) {
     pending = trainState.trainHintInfo = {
@@ -1473,7 +1478,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
       fen: prompt.fen_before, playedUci, san: other.san,
       still: () => trainState.smart === smart && smart.prompt === prompt,
       reopen: () => {
-        boards.train.setPosition({ fen: prompt.fen_before, legalMoves: prompt.legal_moves || [], lastMove: null, back: true });
+        boards.train.setPosition({ fen: prompt.fen_before, legalMoves: prompt.legal_moves || [], lastMove: prompt.cueUci || null, back: true });
         if (prompt.kind === "new" || attempt >= 3) boards.train.setEngineArrow(prompt.expected_uci);
         if (smart.blitz && attempt === 1 && prompt.kind !== "new") startBlitzTimer(smart, prompt);
       },
@@ -1483,13 +1488,14 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   // repertoire). Only the first attempt writes spaced repetition; it lands on
   // the server in the next debounced /smart/sync batch, not per move.
   const correct = playedUci === prompt.expected_uci;
-  // Recall means unaided: an answer after a hint grades Hard on the server and
-  // stays out of the first-try stats, and a new move's demonstration (the arrow
-  // shows it) is not a recall at all. Its SR write still marks it learned.
-  const hinted = trainState.trainHintLevel > 0;
-  const graded = !smart.queue[smart.cardIndex]?.retry; // a retry card re-tests, never re-grades
-  const scored = prompt.kind !== "new" && graded;
-  if (attempt === 1 && graded) queueTrainAttempt(smart, prompt.expected_node_id, correct, hinted);
+  // Recall means unaided: Hint 1-2 grade Hard; Hint 3 reveals the exact move so
+  // dragging along its arrow grades Again, matching a miss reveal.
+  // A brand-new move's arrow-guided demonstration is ungraded; its cold recall
+  // card (queued 3 cards later) grades attempt 1 into FSRS.
+  const curCard = smart.queue[smart.cardIndex], demonstrating = prompt.kind === "new" && !curCard?.retry;
+  const revealed = trainState.trainHintLevel >= 3, hinted = trainState.trainHintLevel > 0 && !revealed;
+  const graded = !curCard?.retry || !!curCard?.coldRecall, scored = !demonstrating && graded;
+  if (attempt === 1 && graded && !demonstrating) queueTrainAttempt(smart, prompt.expected_node_id, correct && !revealed, hinted);
   if (correct) trackPreparationPractice({
     repertoireId: smart.queue[smart.cardIndex]?.repertoire_id || smart.repertoireId,
     nodeId: prompt.expected_node_id, fen: prompt.fen_before, completed: true,
@@ -1549,13 +1555,9 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
       const banner = wrongMoveBanner({ attempt, expectedSan: prompt.expected_san, tip: trainTeachLine(prompt, prompt.phaseCoach) });
       setTrainBanner(banner.state, banner.title, `${banner.sub}${later}`);
     }
-    await sleep(950);
+    await sleep(attempt >= 2 ? 550 : 650);
     if (trainState.smart !== smart || smart.prompt !== prompt) return;
-    boards.train.setPosition({
-      fen: prompt.fen_before,
-      legalMoves: prompt.legal_moves || [],
-      lastMove: null, back: true, // the tried move travels home, not again
-    });
+    boards.train.setPosition({ fen: prompt.fen_before, legalMoves: prompt.legal_moves || [], lastMove: prompt.cueUci || null, back: true });
     if (attempt >= 2) boards.train.setEngineArrow(prompt.expected_uci);
     trainState.trainBusy = false;
     smart.attempt = attempt + 1;
@@ -1571,9 +1573,10 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
     // answer was not recalled and a New move's demonstration was never scored.
     if (scored && attempt === 2) smart.retriesFixed += 1;
   } else {
-    if (scored) tallyAnswer(stats, !hinted);
-    if (hinted && prompt.kind !== "new" && requeueMissedTarget(smart, prompt.target, { severity: "hint", scored }).added) markTrainPositionDirty();
-    else if (!scored && !hinted && prompt.kind !== "new" && requeueMissedTarget(smart, prompt.target, { stageAdvance: true }).added) markTrainPositionDirty();
+    if (scored) tallyAnswer(stats, !hinted && !revealed);
+    if (demonstrating && requeueMissedTarget(smart, prompt.target, { severity: "hint", coldRecall: true }).added) markTrainPositionDirty();
+    else if ((hinted || revealed) && !demonstrating && requeueMissedTarget(smart, prompt.target, { severity: revealed ? "reveal" : "hint", scored }).added) markTrainPositionDirty();
+    else if (!scored && !hinted && !revealed && !demonstrating && requeueMissedTarget(smart, prompt.target, { stageAdvance: true }).added) markTrainPositionDirty();
   }
   // Store the next cursor before animating an already-counted answer.
   rememberSmartSession({ advance: true });
@@ -1587,7 +1590,6 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   const target = prompt.target;
   // A "new" card is a demonstration, not an answer: it keeps the board's own
   // move sound, and only a real recall gets the success cue.
-  const demonstrating = prompt.kind === "new";
   boards.train.setPosition({
     fen: target.fen_after || prompt.fen_before,
     legalMoves: [],
@@ -1596,7 +1598,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   });
   if (!demonstrating) playSound("right");
   const praise =
-    prompt.kind === "new" ? "Learned" : attempt > 1 ? "Got it this time" : hinted ? "Correct, with a hint" : "Correct";
+    prompt.kind === "new" ? "Learned" : attempt > 1 ? "Got it this time" : revealed ? "Shown · comes back soon" : hinted ? "Correct, with a hint" : "Correct";
   setTrainBanner("correct", praise, target.san ? `You played ${target.san}` : "");
   if (target.reply && target.reply.uci && target.reply.fen_after) {
     await sleep(240);

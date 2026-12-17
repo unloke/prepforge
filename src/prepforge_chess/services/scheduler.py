@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 from prepforge_chess.core.models import Color, OpeningNode, TrainingProgress
+from prepforge_chess.core.sr_config import STATE_LEARNING, STATE_RELEARNING
 from prepforge_chess.services.progress import (
     MASTERY_DUE,
     MASTERY_UNTRAINED,
@@ -149,6 +150,44 @@ def sibling_moves(
         return []
     parent = path[pos - 1] if pos > 0 else root
     return [c for c in parent.children if c.id != node.id and c.is_enabled and c.move is not None]
+
+
+def _fen_pos_key(fen: str) -> str:
+    parts = fen.split(" ", 4)
+    return " ".join(parts[:4]) if len(parts) >= 4 else fen
+
+
+def position_alternatives(
+    root: OpeningNode,
+    path: List[OpeningNode],
+    node: OpeningNode,
+    *,
+    pos_moves: Optional[Dict[str, List[OpeningNode]]] = None,
+) -> List[OpeningNode]:
+    """Enabled moves the repertoire keeps at ``node``'s position: direct siblings
+    plus any transposed enabled moves sharing the same 4-field position key."""
+    out: List[OpeningNode] = []
+    seen_uci: Set[str] = {node.move.uci} if node.move is not None else set()
+    for alt in sibling_moves(root, path, node):
+        if alt.move is not None and alt.move.uci not in seen_uci:
+            seen_uci.add(alt.move.uci)
+            out.append(alt)
+    if pos_moves is not None and node.move is not None and node.move.fen_before:
+        for alt in pos_moves.get(_fen_pos_key(node.move.fen_before), ()):
+            if alt.id != node.id and alt.move is not None and alt.move.uci not in seen_uci:
+                seen_uci.add(alt.move.uci)
+                out.append(alt)
+    return out
+
+
+def _weak_is_urgent(progress: Optional[TrainingProgress], eval_now: datetime) -> bool:
+    """Respect FSRS spacing: a recovered weak card in Review waits until due_at."""
+    return (
+        progress is None
+        or progress.state in (STATE_LEARNING, STATE_RELEARNING)
+        or progress.due_at is None
+        or progress.due_at <= eval_now
+    )
 
 
 def path_to_node(
@@ -307,9 +346,13 @@ def build_session_plan(
     new: List[_Candidate] = []
     polish: List[_Candidate] = []
     for cand in candidates:
-        state = node_mastery(progress_by_id.get(cand.node.id), now=eval_now)
+        prog = progress_by_id.get(cand.node.id)
+        state = node_mastery(prog, now=eval_now)
         if state == MASTERY_WEAK:
-            weak.append(cand)
+            if _weak_is_urgent(prog, eval_now):
+                weak.append(cand)
+            else:
+                polish.append(cand)
         elif state == MASTERY_DUE:
             due.append(cand)
         elif state == MASTERY_UNTRAINED:
@@ -386,6 +429,116 @@ def build_session_plan(
     counts["targets"] = len(selected_kind)
     counts["new_targets"] = sum(kind == CARD_NEW for kind in selected_kind.values())
     return SessionPlan(cards=ordered, counts=counts, leading=leading)
+
+
+def build_mixed_session_plan(
+    reps: Sequence[Tuple[OpeningNode, Color, Dict[str, TrainingProgress]]],
+    *,
+    session_size: int = DEFAULT_SESSION_SIZE,
+    new_cap: int = DEFAULT_NEW_CAP,
+    max_targets_per_card: int = DEFAULT_MAX_TARGETS_PER_CARD,
+    now: Optional[datetime] = None,
+) -> SessionPlan:
+    """Plan one mixed session across multiple repertoires by global urgency, so
+    an up-to-date repertoire never steals urgent slots with un-due polish cards."""
+    eval_now = now or datetime.now(timezone.utc)
+    per_rep_cands: Dict[str, List[_Candidate]] = {}
+    per_rep_prog: Dict[str, Dict[str, TrainingProgress]] = {}
+    per_rep_order: Dict[str, Dict[str, int]] = {}
+    weak: List[Tuple[str, _Candidate, int]] = []
+    due: List[Tuple[str, _Candidate, int]] = []
+    new: List[Tuple[str, _Candidate, int]] = []
+    polish: List[Tuple[str, _Candidate, int]] = []
+    flagged: Set[str] = set()
+    rep_seq: List[str] = []
+
+    for rep_idx, (root, color, progress_by_id) in enumerate(reps):
+        rep_id = root.repertoire_id
+        cands = _collect_candidates(root, color)
+        if not cands:
+            continue
+        rep_seq.append(rep_id)
+        per_rep_cands[rep_id] = cands
+        per_rep_prog[rep_id] = progress_by_id
+        per_rep_order[rep_id] = {c.node.id: c.order for c in cands}
+        for cand in cands:
+            prog = progress_by_id.get(cand.node.id)
+            if is_flagged_miss(prog):
+                flagged.add(cand.node.id)
+            state = node_mastery(prog, now=eval_now)
+            item = (rep_id, cand, rep_idx)
+            if state == MASTERY_WEAK:
+                (weak if _weak_is_urgent(prog, eval_now) else polish).append(item)
+            elif state == MASTERY_DUE:
+                due.append(item)
+            elif state == MASTERY_UNTRAINED:
+                new.append(item)
+            else:
+                polish.append(item)
+
+    if not rep_seq:
+        return SessionPlan(cards=[], counts=card_counts([]))
+
+    def due_key(item: Tuple[str, _Candidate, int]) -> Tuple[datetime, int, int]:
+        rep_id, cand, rep_idx = item
+        prog = per_rep_prog[rep_id].get(cand.node.id)
+        due_at = prog.due_at if prog is not None and prog.due_at else _FAR_FUTURE
+        return (due_at, cand.order, rep_idx)
+
+    weak.sort(
+        key=lambda it: (
+            retrievability(per_rep_prog[it[0]].get(it[1].node.id), now=eval_now),
+            -(per_rep_prog[it[0]][it[1].node.id].attempts if it[1].node.id in per_rep_prog[it[0]] else 0),
+            it[1].order,
+            it[2],
+        )
+    )
+    due.sort(key=due_key)
+    new.sort(key=lambda it: (it[1].ply, it[1].order, it[2]))
+    polish.sort(key=due_key)
+
+    selected_by_rep: Dict[str, Dict[str, str]] = {rep_id: {} for rep_id in rep_seq}
+    selected_ids: Set[str] = set()
+
+    def take(pool: List[Tuple[str, _Candidate, int]], kind: str, limit: Optional[int] = None) -> None:
+        room = session_size - len(selected_ids)
+        if limit is not None:
+            room = min(room, limit)
+        for rep_id, cand, _ in pool:
+            if room <= 0:
+                break
+            if cand.node.id in selected_ids:
+                continue
+            selected_ids.add(cand.node.id)
+            selected_by_rep[rep_id][cand.node.id] = kind
+            room -= 1
+
+    target_budget = max(1, session_size // 2) if session_size > 1 else session_size
+    for pool, kind in ((weak, CARD_WEAK), (due, CARD_DUE), (new, CARD_NEW), (polish, CARD_POLISH)):
+        take([it for it in pool if it[1].node.id in flagged], kind, limit=max(0, target_budget - len(selected_ids)))
+    leading = frozenset(node_id for node_id in flagged if node_id in selected_ids)
+    targeted_new = sum(
+        kind == CARD_NEW for kinds in selected_by_rep.values() for kind in kinds.values()
+    )
+    weak_share = max(1, int((session_size - len(selected_ids)) * WEAK_SHARE))
+    take(weak, CARD_WEAK, limit=weak_share)
+    take(due, CARD_DUE)
+    take(new, CARD_NEW, limit=max(0, new_cap - targeted_new))
+    take(polish, CARD_POLISH)
+    take(weak, CARD_WEAK)
+
+    plans = []
+    for rep_id in rep_seq:
+        chosen = selected_by_rep[rep_id]
+        if not chosen:
+            continue
+        cards = _group_into_lines(
+            per_rep_cands[rep_id], chosen, max_targets_per_card, rep_id, leading
+        )
+        ordered = order_lines(cards, per_rep_order[rep_id])
+        ordered.sort(key=lambda card: _lead_rank(card, frozenset(), leading))
+        plans.append((rep_id, SessionPlan(cards=ordered, counts=card_counts(ordered), leading=leading), per_rep_order[rep_id]))
+    return mix_plans(plans)
 
 
 def _lead_rank(card: TrainingCard, requested: Set[str], leading: FrozenSet[str]) -> int:
