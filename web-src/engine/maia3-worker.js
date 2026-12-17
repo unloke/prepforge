@@ -15,12 +15,14 @@ import {
   tokensFromFen,
   tokensFromHistory,
   tokensAfterMove,
+  tokensBeforeAndAfter,
   assertManifestContract,
 } from "./maia3-tokenizer.js";
 import {
   TOKENS_PER_POSITION,
   buildPredictions,
   makeHumanProbabilityLookup,
+  assessMoveFromLogits,
   winChanceAfter,
   wdlCurrent,
 } from "./maia3-inference.js";
@@ -214,22 +216,18 @@ async function wdlRead({ fen, historyFens, rating }) {
 // moveAssessment(): { humanProbability, winChanceAfter, naturalUci } or null when the FEN is
 // malformed or the move is unparseable/illegal (no forward pass in that case).
 async function moveAssessment({ fen, moveUci, rating }) {
-  if (!isValidFen(fen)) return null;
-  const afterTokens = tokensAfterMove(fen, moveUci); // null if illegal/unparseable
-  if (afterTokens === null) return null;
+  const pair = tokensBeforeAndAfter(fen, moveUci);
+  if (pair === null) return null;
   const elo = rating || defaultRating;
 
-  // Human probability: forward on the CURRENT position.
-  const outPolicy = await session.run(feeds(tokensFromFen(fen), 1, [elo], [elo]));
-  const humanProb = makeHumanProbabilityLookup(outPolicy.logits_move.data, fen)(moveUci);
+  const outPolicy = await session.run(feeds(pair.beforeTokens, 1, [elo], [elo]));
+  const { humanProbability: humanProb, naturalUci } = assessMoveFromLogits(outPolicy.logits_move.data, fen, moveUci);
 
-  // Win chance: forward on the AFTER-MOVE position with self/oppo Elo SWAPPED (the
-  // resulting position is the opponent's to move), then invert WDL back to the mover.
-  const outValue = await session.run(feeds(afterTokens, 1, [elo], [elo]));
+  const outValue = await session.run(feeds(pair.afterTokens, 1, [elo], [elo]));
   return {
     humanProbability: humanProb,
     winChanceAfter: winChanceAfter(outValue.logits_value.data),
-    naturalUci: buildPredictions(outPolicy.logits_move.data, fen, { topN: 1 })[0]?.move_uci ?? null,
+    naturalUci,
   };
 }
 
@@ -288,8 +286,7 @@ async function moveAssessmentMany({ items, rating }) {
   const valueRow = []; // row holding the after-move input
   const rows = []; // unique model inputs, in first-seen order
   const rowOf = new Map();
-  const rowFor = (tokens) => {
-    const key = tokenKey(tokens);
+  const rowFor = (key, tokens) => {
     let row = rowOf.get(key);
     if (row === undefined) {
       row = rows.length;
@@ -300,12 +297,11 @@ async function moveAssessmentMany({ items, rating }) {
   };
   for (let i = 0; i < list.length; i++) {
     const { fen, moveUci } = list[i] || {};
-    if (!isValidFen(fen)) continue;
-    const after = tokensAfterMove(fen, moveUci);
-    if (after === null) continue;
+    const pair = tokensBeforeAndAfter(fen, moveUci);
+    if (pair === null) continue;
     slots.push(i);
-    policyRow.push(rowFor(tokensFromFen(fen)));
-    valueRow.push(rowFor(after));
+    policyRow.push(rowFor(pair.beforeKey, pair.beforeTokens));
+    valueRow.push(rowFor(pair.afterKey, pair.afterTokens));
   }
   if (!slots.length) return results;
   const elo = rating || defaultRating;
@@ -320,30 +316,15 @@ async function moveAssessmentMany({ items, rating }) {
   slots.forEach((slot, k) => {
     const { fen, moveUci } = list[slot];
     const logits = moveData.subarray(policyRow[k] * perMove, (policyRow[k] + 1) * perMove);
-    const lookup = makeHumanProbabilityLookup(logits, fen);
+    const { humanProbability, naturalUci } = assessMoveFromLogits(logits, fen, moveUci);
     const v = valueRow[k] * 3;
     results[slot] = {
-      humanProbability: lookup(moveUci),
-      // The move a human would naturally play here, off the same policy forward — the
-      // trap layer needs it, so it never has to ask Maia again.
-      naturalUci: buildPredictions(logits, fen, { topN: 1 })[0]?.move_uci ?? null,
+      humanProbability,
+      naturalUci,
       winChanceAfter: winChanceAfter([valueData[v], valueData[v + 1], valueData[v + 2]]),
     };
   });
   return results;
-}
-
-// Exact identity of one model-input row: the tensor bytes the model sees. Keyed on the
-// bytes, not the FEN, so rows that differ only in something the tokenizer adds later
-// (ancestor history, time info) can never merge. A row is 64*97 floats, so the key is a
-// few tens of KB — bounded by the caller's batch (16 moves → at most 32 rows).
-function tokenKey(tokens) {
-  const bytes = new Uint8Array(tokens.buffer, tokens.byteOffset, tokens.byteLength);
-  let key = "";
-  for (let i = 0; i < bytes.length; i += 8192) {
-    key += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
-  }
-  return key;
 }
 
 export const HANDLERS = { init, predictions, predictionsRatings, positionRead, positionReadBatch, wdlRead, moveAssessment, moveAssessmentBatch, moveAssessmentMany };

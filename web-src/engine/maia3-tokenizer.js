@@ -175,6 +175,26 @@ export function tokensAfterMove(fen, uci) {
   return tokensFromBoard(chess);
 }
 
+export function tokensBeforeAndAfter(fen, moveUci) {
+  if (typeof fen !== "string" || typeof moveUci !== "string" || moveUci.length < 4 || moveUci.length > 5) {
+    return null;
+  }
+  let chess;
+  try {
+    chess = new Chess(fen);
+  } catch {
+    return null;
+  }
+  const beforeTokens = tokensFromBoard(chess);
+  const parts = fen.trim().split(/\s+/);
+  const beforeKey = `${parts[0]} ${parts[1]}`;
+  if (!applyUci(chess, moveUci)) return null;
+  const afterTokens = tokensFromBoard(chess);
+  const afterParts = chess.fen().split(" ");
+  const afterKey = `${afterParts[0]} ${afterParts[1]}`;
+  return { beforeTokens, afterTokens, beforeKey, afterKey };
+}
+
 function applyUci(chess, uci) {
   try {
     const move = chess.move({
@@ -191,26 +211,29 @@ function applyUci(chess, uci) {
 // ---- Legal mask + index↔move (dataset.get_legal_moves_mask, _move_from_index) ----
 // Sorted legal policy indices for `fen`, in the model's side-to-move frame (moves
 // mirrored when black is to move). Sorted so it can be compared to the fixture.
-export function legalMoveIndices(fen) {
+export function legalMovesWithIndices(fen) {
   const chess = new Chess(fen);
   const blackToMove = chess.turn() === "b";
-  const indices = [];
+  const moves = [];
   for (const mv of chess.moves({ verbose: true })) {
-    let uci = mv.from + mv.to + (mv.promotion || "");
-    if (blackToMove) uci = mirrorMove(uci);
-    const idx = MOVE_TO_INDEX.get(uci);
+    const realUci = mv.from + mv.to + (mv.promotion || "");
+    const vocabUci = blackToMove ? mirrorMove(realUci) : realUci;
+    const idx = MOVE_TO_INDEX.get(vocabUci);
     // The vocabulary is built to cover every legal move (utils.get_all_possible_moves),
     // so a miss means the vocab/mirror frame drifted — NOT a move we may quietly skip.
-    // Dropping it would leave the provider to re-softmax over the survivors and emit
-    // plausible-but-wrong probabilities. Fail loudly instead.
     if (idx === undefined)
       throw new Error(
-        `legalMoveIndices: legal move ${uci} (frame=${blackToMove ? "black-mirrored" : "white"}) ` +
+        `legalMoveIndices: legal move ${vocabUci} (frame=${blackToMove ? "black-mirrored" : "white"}) ` +
           `is absent from the ${MOVE_VOCAB.length}-move vocabulary — vocab/mirror drift in ${fen}`,
       );
-    indices.push(idx);
+    moves.push({ idx, uci: realUci });
   }
-  return indices.sort((a, b) => a - b);
+  moves.sort((a, b) => a.idx - b.idx);
+  return { blackToMove, moves };
+}
+
+export function legalMoveIndices(fen) {
+  return legalMovesWithIndices(fen).moves.map((m) => m.idx);
 }
 
 // Map a policy index back to a real UCI move for `fen`, undoing the mirror frame.

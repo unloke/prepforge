@@ -496,4 +496,29 @@ describe("createStockfishWasmProvider — search lifecycle", () => {
     expect(provider.snapshot().fen).toBe(FEN_B);
     expect(provider.snapshot().running).toBe(true);
   });
+
+  it("ignores lowerbound/upperbound aspiration lines and waits for all multipv lines at target depth", async () => {
+    const { provider, fake } = makeProvider();
+    await provider.open({ fen: FEN_A, multipv: 3 });
+
+    const waitPromise = provider.waitForSearchComplete({ targetDepth: 16, timeoutMs: 5000 });
+    await tick();
+    // Aspiration fail-high at depth 16 must not advance current_depth or resolve.
+    fake.emit("info depth 16 multipv 1 score cp 90 lowerbound pv e2e4");
+    expect(provider.snapshot().current_depth).toBe(0);
+    // Exact multipv 1 at depth 16 is not enough while multipv 2 & 3 are still missing.
+    fake.emit("info depth 16 multipv 1 score cp 45 pv e2e4 e7e5");
+    fake.emit("info depth 15 multipv 2 score cp 30 pv d2d4 d7d5");
+    fake.emit("info depth 15 multipv 3 score cp 20 pv c2c4 e7e5");
+    let settled = false;
+    waitPromise.then(() => { settled = true; });
+    await tick();
+    expect(settled).toBe(false);
+    // Once all 3 exact lines reach depth 16, waitForSearchComplete resolves.
+    fake.emit("info depth 16 multipv 2 score cp 32 pv d2d4 d7d5");
+    fake.emit("info depth 16 multipv 3 score cp 22 pv c2c4 e7e5");
+    const snap = await waitPromise;
+    expect(snap.pvs.map((p) => p.depth)).toEqual([16, 16, 16]);
+    expect(snap.pvs[0].score_cp).toBe(45);
+  });
 });

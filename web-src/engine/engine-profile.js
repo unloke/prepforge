@@ -254,6 +254,8 @@ export function createEngineProfileManager({
   function createAnalysisRun() {
     // The session owns this choice through the main pass and every Maia follow-up.
     let mark, attempt = usable(), retried = false, error = null, ended = false;
+    const pool = [];
+    const closePool = () => { while (pool.length) Promise.resolve(pool.pop().close?.()).catch(() => {}); };
     heldUsable ||= attempt;
     activeRuns++;
     const endSession = beginSession();
@@ -264,6 +266,7 @@ export function createEngineProfileManager({
         return { ...attempt };
       },
       retry(failed) {
+        closePool();
         if (!mark) { error ||= failed; return false; }
         const next = mark.fail();
         mark = null;
@@ -277,9 +280,17 @@ export function createEngineProfileManager({
         attempt = next;
         return true;
       },
+      takeWorker: () => pool.pop() || null,
+      parkWorker(provider) {
+        if (!provider) return;
+        if (ended) Promise.resolve(provider.close?.()).catch(() => {});
+        else pool.push(provider);
+      },
+      closePool,
       profile: () => ({ ...attempt }),
       get error() { return error; },
       done() {
+        closePool();
         mark?.done(); mark = null;
         if (ended) return;
         ended = true;
