@@ -272,8 +272,10 @@ function buildRepertoireContext(flatNodes, rootNodeId, repertoireColor, chess) {
   rootHistoryFens.reverse();
 
   const disabledIds = new Set();
+  const enabledIds = new Set();
   const isEnabled = (node) => {
     if (!node) return false;
+    if (enabledIds.has(node.id)) return true;
     if (node.is_enabled === false || disabledIds.has(node.id)) {
       disabledIds.add(node.id);
       return false;
@@ -282,6 +284,7 @@ function buildRepertoireContext(flatNodes, rootNodeId, repertoireColor, chess) {
       disabledIds.add(node.id);
       return false;
     }
+    enabledIds.add(node.id);
     return true;
   };
 
@@ -319,6 +322,7 @@ export async function runBrowserBuildGenerate({
   onEvent = () => {},
   onMaiaInitProgress = null,
   maiaProvider: borrowedMaia = null,
+  engineProvider: borrowedEngine = null,
   createEngine = (opts) => createEngineProvider(opts),
   createMaia = (opts) => createMaia3Provider(opts),
   isEngineAvailable = isBrowserEngineAvailable,
@@ -337,7 +341,8 @@ export async function runBrowserBuildGenerate({
   const chessAdapter = createChessAdapter();
   const repertoireContext = buildRepertoireContext(build.nodes, rootNodeId, repertoireColor, chessAdapter);
 
-  const engineProvider = createEngine({ maxDepth: depth, maxMultipv: MULTIPV_CEILING });
+  const ownsEngine = !borrowedEngine;
+  const engineProvider = borrowedEngine || createEngine({ maxDepth: depth, maxMultipv: MULTIPV_CEILING });
   if (engineProvider && engineProvider.kind === "unavailable") {
     const msg =
       (engineProvider.snapshot && engineProvider.snapshot().error) || "Browser engine unavailable";
@@ -372,10 +377,12 @@ export async function runBrowserBuildGenerate({
       signal,
     });
   } finally {
-    try {
-      if (engineProvider && engineProvider.close) await engineProvider.close();
-    } catch (_) {
-      /* ignore teardown errors */
+    if (ownsEngine) {
+      try {
+        if (engineProvider && engineProvider.close) await engineProvider.close();
+      } catch (_) {
+        /* ignore teardown errors */
+      }
     }
     // Detach our progress handler so a borrowed/shared provider doesn't keep calling a
     // stale callback after this run ends.

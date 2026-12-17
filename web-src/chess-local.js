@@ -17,8 +17,7 @@ function sideWord(chess) {
 // Legal moves + check/mate/stalemate status for a FEN. Shape matches the server's
 // _board_payload(). Throws on a malformed FEN (chess.js raises) — callers already
 // guard board calls in try/catch.
-export function localBoardInfo(fen) {
-  const chess = new Chess(fen);
+function boardInfoFromChess(chess) {
   return {
     fen: chess.fen(),
     side_to_move: sideWord(chess),
@@ -29,6 +28,10 @@ export function localBoardInfo(fen) {
       is_stalemate: chess.isStalemate(),
     },
   };
+}
+
+export function localBoardInfo(fen) {
+  return boardInfoFromChess(new Chess(fen));
 }
 
 // Premove destinations ignore check and the opponent's pending move. The real
@@ -107,7 +110,7 @@ export function localBoardAfterMove(fen, moveUci) {
       fen_after: fenAfter,
       side_to_move: sideWord(chess),
     },
-    board: localBoardInfo(fenAfter),
+    board: boardInfoFromChess(chess),
   };
 }
 

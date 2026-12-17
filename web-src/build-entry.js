@@ -113,6 +113,7 @@ class ExplorerEvalEngine {
     this.engineDepth = null;
     this.key = null; // fen + candidate moves of the running search
     this.snapshot = null;
+    this.cache = new Map(); // bounded LRU of completed Explorer eval snapshots
   }
 
   wanted() {
@@ -177,8 +178,15 @@ class ExplorerEvalEngine {
     const key = `${want.fen}|${want.moves.join(",")}|${this.engineDepth}`;
     if (key === this.key) return;
     this.key = key;
-    this.snapshot = null;
     this._stopFollowing();
+    if (this.cache.has(key)) {
+      const hit = this.cache.get(key);
+      this.cache.delete(key); this.cache.set(key, hit);
+      this.snapshot = hit;
+      if (this.engine) { try { this.engine.stopSearch(); } catch { /* best-effort */ } }
+      return void this.repaint();
+    }
+    this.snapshot = null;
     this.repaint();
     const engine = this.engine;
     try {
@@ -200,7 +208,13 @@ class ExplorerEvalEngine {
   _accept(snapshot) {
     this.snapshot = snapshot;
     this.repaint();
-    if (snapshot && snapshot.running === false) this._stopFollowing();
+    if (snapshot?.running === false) {
+      if (this.key && snapshot.pvs?.length) {
+        this.cache.delete(this.key); this.cache.set(this.key, snapshot);
+        if (this.cache.size > 64) this.cache.delete(this.cache.keys().next().value);
+      }
+      this._stopFollowing();
+    }
   }
 
   // The provider reports every parsed depth and its bestmove: paint on that,
@@ -499,17 +513,14 @@ export function reapplyPendingBuildNodes(pending, idMap) {
 // Collect a subtree (the flat list keys children by parent_id) and remove it
 // from the local tree. Returns the removed ids; rendering is the caller's job.
 export function pruneLocalBuildSubtree(rootId) {
-  const doomed = new Set([rootId]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const n of buildState.build.nodes) {
-      if (!doomed.has(n.id) && doomed.has(n.parent_id)) {
-        doomed.add(n.id);
-        grew = true;
-      }
-    }
+  const byParent = new Map();
+  for (const n of buildState.build.nodes) {
+    if (n.parent_id == null) continue;
+    const list = byParent.get(n.parent_id);
+    if (list) list.push(n.id); else byParent.set(n.parent_id, [n.id]);
   }
+  const doomed = new Set([rootId]), stack = [rootId];
+  while (stack.length) for (const cid of byParent.get(stack.pop()) || []) if (!doomed.has(cid)) { doomed.add(cid); stack.push(cid); }
   buildState.build.nodes = buildState.build.nodes.filter((n) => !doomed.has(n.id));
   for (const id of doomed) buildState.buildNodeById.delete(id);
   return doomed;
@@ -541,6 +552,8 @@ export function reapplyPendingBuildDeletes() {
 // puts it back). Moves already gone, or another repertoire's, are skipped.
 export async function undoLastBuildAdd() {
   if (!buildState.build || isBuildReadOnly()) return;
+  const host = document.getElementById("build-undo");
+  if (host && !host.hidden && host.dataset.undoKind === "delete") { host.querySelector("[data-inline-undo]")?.click(); return; }
   const added = buildState.buildAddedIds;
   while (added.length) {
     const entry = added.pop();
@@ -643,5 +656,7 @@ export async function deleteBuildNodeLocal(nodeId, { isUndo = false } = {}) {
       }
     },
   });
+  const host = document.getElementById("build-undo");
+  if (host) host.dataset.undoKind = isUndo ? "add" : "delete";
   buildState.buildUndoCommitByMove.set(undoMoveKey, undoCommit);
 }

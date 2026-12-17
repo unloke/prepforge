@@ -702,10 +702,10 @@ function syncCoverageReadOnlyState() {
 
 // "Train this repertoire", a forgotten move, coverage replies: that
 // repertoire's Due queue (or just the picked moves), its name on the chip.
-async function trainRepertoire(repertoireId, { targetNodeIds = [] } = {}) {
+async function trainRepertoire(repertoireId, { targetNodeIds = [], fresh = false, onlyTargetNodes = false } = {}) {
   // Start the guarded Train entry before any waiting: startTraining drains the
   // Build outbox itself, and the entry must already exist if the user leaves.
-  return openTrain({ mode: "smart", repertoireId, targets: targetNodeIds });
+  return openTrain({ mode: "smart", repertoireId, targets: targetNodeIds, ...(fresh ? { fresh: true } : {}), ...(onlyTargetNodes ? { onlyTargetNodes: true } : {}) });
 }
 
 // The Library row's ⋯ and the Repertoire header's ⋯ share one popover menu.
@@ -1345,7 +1345,7 @@ function bindEvents() {
     requireSignIn, openTrain, onFeelingLucky, toggleTheme,
     editBuildNote: (id) => buildLazy.current?.handleNodeContextAction("add_comment", id) });
   bindCommandPalette();
-  installMoveLinks({ selectBuildNode, selectAnalysisNode });
+  installMoveLinks({ selectBuildNode, selectAnalysisNode, playAnalysisLine: viaAnalyzeSession("playAnalysisLine") });
   window.addEventListener("popstate", () => {
     void handleWorkspacePopstate();
   });
@@ -1440,6 +1440,7 @@ function bindEvents() {
       event.preventDefault();
       buildBranchKey(-1);
     }
+    if (inBuild && event.key === "Enter" && !active?.closest?.("button, a, [role='button']") && !document.getElementById("build-branches")?.hidden) { event.preventDefault(); buildGoForward(); }
     // F flips the active tab's board (Analyze / Build / Train all have one).
     if (event.key === "f" || event.key === "F") {
       const board = activeBoardController();
@@ -1603,9 +1604,9 @@ async function init() {
   // put the user back on the page they were on, and pick up the action the
   // sign-in gate interrupted (after the workspace has loaded).
   const signInReturn = prepareSignInReturn();
-  // The Games tray shows a sign-in chip for guests; repaint for the session.
-  paintGamesSource();
-  paintScoutSource();
+  // The Games tray shows a sign-in chip for guests; repaint only when already loaded or on Replay.
+  if (gamesLazy.current || activeViewName() === "replay") paintGamesSource();
+  if (scoutLazy.current || activeViewName() === "replay") paintScoutSource();
   workspaceUrlReady = true;
   await restoreWorkspaceLocation();
   // The URL route is live and the session is known: nothing left to guess, so

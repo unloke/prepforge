@@ -82,13 +82,18 @@ export function atlasPreparation({ nodes = [], myColor, rootNodeId = null, horiz
         if (typeof child.uci !== "string" || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(child.uci)) {
           throw new Error("Invalid repertoire move");
         }
-        const after = new Chess(node.fen);
         let move;
         try {
-          move = after.move({ from: child.uci.slice(0, 2), to: child.uci.slice(2, 4), promotion: child.uci[4] });
+          move = board.move({ from: child.uci.slice(0, 2), to: child.uci.slice(2, 4), promotion: child.uci[4] });
         } catch { throw new Error("Repertoire contains an illegal move"); }
-        const target = boardKey(after);
-        if (target !== boardKey(new Chess(child.fen))) throw new Error("Repertoire move and position disagree");
+        const target = boardKey(board);
+        const childParts = String(child.fen || "").trim().split(/\s+/);
+        const childKey = childParts.length >= 4 ? childParts.slice(0, 4).join(" ") : "";
+        const inCheckAfter = board.isCheck();
+        board.undo();
+        if (target !== childKey && target !== boardKey(new Chess(child.fen))) {
+          throw new Error("Repertoire move and position disagree");
+        }
         const edge = { uci: child.uci, target, priority: priority(child), core: priority(child) === best };
         const selected = eligible && !boundary && (board.turn() !== ownTurn || edge.priority === best);
         if (selected) {
@@ -98,7 +103,7 @@ export function atlasPreparation({ nodes = [], myColor, rootNodeId = null, horiz
           replies.add(child.uci);
         }
         stack.push({ node: child, arrival: `${key}:${child.uci}`, eligible: selected,
-          previousPhase: phase, quiet: !move.captured && !move.promotion && !after.isCheck() ? quiet + 1 : 0 });
+          previousPhase: phase, quiet: !move.captured && !move.promotion && !inCheckAfter ? quiet + 1 : 0 });
       }
       if (eligible && position.turn === ownTurn && !position.terminal && replies.size) {
         if (!occurrences.has(key)) occurrences.set(key, new Map());
@@ -115,6 +120,27 @@ export function atlasPreparation({ nodes = [], myColor, rootNodeId = null, horiz
   }
 
   const survival = Array(horizon + 1).fill(0), reasons = new Set(), corePositions = new Set();
+  // Detect whether the core-edge graph has any directed cycle (3-colour DFS, O(V+E)).
+  // Acyclic transposition graphs use O(V*H) level-by-level DP instead of O(2^k) DFS;
+  // only graphs with an actual repetition cycle fall back to path-tracked DFS.
+  const hasCoreCycle = () => {
+    const color = new Map();
+    const dfs = (k) => {
+      color.set(k, 1);
+      const pos = graph.get(k);
+      if (pos && !pos.boundary && !pos.terminal) {
+        for (const edge of pos.ordered) {
+          if (!edge.core) continue;
+          const c = color.get(edge.target) || 0;
+          if (c === 1) return true;
+          if (c === 0 && dfs(edge.target)) return true;
+        }
+      }
+      color.set(k, 2);
+      return false;
+    };
+    return rootKey ? dfs(rootKey) : false;
+  };
   const visit = (key, depth, mass, path) => {
     const position = graph.get(key);
     corePositions.add(key);
@@ -153,7 +179,48 @@ export function atlasPreparation({ nodes = [], myColor, rootNodeId = null, horiz
   };
   if (rootKey && edges) {
     survival[0] = 1;
-    visit(rootKey, 0, 1, new Set([rootKey]));
+    if (hasCoreCycle()) {
+      visit(rootKey, 0, 1, new Set([rootKey]));
+    } else {
+      let layer = new Map([[rootKey, 1]]);
+      for (let d = 0; d <= horizon && layer.size; d++) {
+        const nextLayer = new Map();
+        for (const [key, mass] of layer) {
+          const position = graph.get(key);
+          corePositions.add(key);
+          if (position.boundary) {
+            for (let h = d + 1; h <= horizon; h++) survival[h] += mass;
+            reasons.add("opening-complete");
+            continue;
+          }
+          if (position.terminal) {
+            if (position.board.isCheckmate() && position.turn === ownTurn) {
+              reasons.add("terminal-loss");
+              continue;
+            }
+            for (let h = d + 1; h <= horizon; h++) survival[h] += mass;
+            reasons.add("terminal");
+            continue;
+          }
+          if (d === horizon) { reasons.add("horizon"); continue; }
+          if (!position.ordered.length) { reasons.add("missing-continuation"); continue; }
+          const choices = position.ordered.filter((edge) => edge.core);
+          const share = mass / choices.length;
+          for (const edge of choices) {
+            const target = graph.get(edge.target);
+            if (d + 1 < horizon && position.turn !== ownTurn && !target.terminal &&
+                !target.boundary && !target.edges.size) {
+              corePositions.add(edge.target);
+              reasons.add("missing-reply");
+              continue;
+            }
+            survival[d + 1] += share;
+            nextLayer.set(edge.target, (nextLayer.get(edge.target) || 0) + share);
+          }
+        }
+        layer = nextLayer;
+      }
+    }
   }
   // Clamp floating overshoot only; no redistribution of stopped route mass.
   const unit = (value) => Math.max(0, Math.min(1, value));

@@ -312,27 +312,30 @@ export function createMoveTreeRenderer() {
   // a tree that was never painted): the caller then renders, because there is
   // nothing here to move the mark onto. `currentId: null` means no move is
   // current (the start position) and clears the mark.
+  const selState = new WeakMap();
+
   function updateMoveTreeSelection(container, { currentId, pathIds = null }) {
     if (!container) return false;
     const previous = container.querySelector(".mtree-move.is-current");
     const want = currentId == null ? null : String(currentId);
-    const moves = container.querySelectorAll(".mtree-move[data-node-id]");
-    let next = null;
-    for (const el of moves) {
-      if (el.dataset.nodeId === want) {
-        next = el;
-        break;
+    const esc = typeof CSS !== "undefined" && typeof CSS.escape === "function"
+      ? CSS.escape : (s) => s.replace(/["\\]/g, "\\$&");
+    let next = want === null ? null : container.querySelector(`.mtree-move[data-node-id="${esc(want)}"]`);
+    let moves = null;
+    if (!next && want !== null) {
+      moves = container.querySelectorAll(".mtree-move[data-node-id]");
+      for (const el of moves) if (el.dataset.nodeId === want) { next = el; break; }
+      if (!next) return false;
+    }
+    const cached = selState.get(container) || { tab: null, onPath: [], rails: [] };
+    let tabTarget = next && !next.disabled ? next : null;
+    if (!tabTarget) {
+      tabTarget = container.querySelector(".mtree-move[data-node-id]:not(:disabled)");
+      if (!tabTarget) {
+        moves ||= container.querySelectorAll(".mtree-move[data-node-id]");
+        for (const el of moves) if (!el.disabled) { tabTarget = el; break; }
       }
     }
-    if (!next && want !== null) return false;
-    let firstEnabled = null;
-    for (const el of moves) {
-      if (!el.disabled) {
-        firstEnabled = el;
-        break;
-      }
-    }
-    const tabTarget = next && !next.disabled ? next : firstEnabled;
     if (previous && previous !== next) {
       previous.classList.remove("is-current");
       previous.removeAttribute("aria-current");
@@ -341,26 +344,48 @@ export function createMoveTreeRenderer() {
       next.classList.add("is-current");
       next.setAttribute("aria-current", "true");
     }
-    // Enforce roving tabindex invariant (exactly one tabbable move whenever
-    // non-empty) alongside the path/rail update in one pass.
-    const rails = new Map();
-    for (const el of moves) {
-      const wantTab = el === tabTarget ? 0 : -1;
-      if (el.tabIndex !== wantTab) el.tabIndex = wantTab;
-      if (previous !== next || pathIds) {
-        const on = el !== next && !!pathIds && pathIds.has(el.dataset.nodeId);
-        if (on !== el.classList.contains("on-path")) el.classList.toggle("on-path", on);
-        const parent = el.parentElement;
-        if (parent && parent.classList.contains("mtree-var") && !rails.has(parent)) {
-          rails.set(parent, el.classList.contains("is-current") || el.classList.contains("on-path"));
+    if (cached.tab && cached.tab !== tabTarget) cached.tab.tabIndex = -1;
+    if (previous && previous !== tabTarget) previous.tabIndex = -1;
+    if (moves) {
+      for (const el of moves) { const t = el === tabTarget ? 0 : -1; if (el.tabIndex !== t) el.tabIndex = t; }
+    } else if (!cached.tab) {
+      for (const el of container.querySelectorAll('.mtree-move[data-node-id][tabindex="0"]')) {
+        if (el !== tabTarget) el.tabIndex = -1;
+      }
+    }
+    if (tabTarget && tabTarget.tabIndex !== 0) tabTarget.tabIndex = 0;
+    cached.tab = tabTarget;
+
+    if (previous !== next || pathIds) {
+      for (const el of cached.onPath) el.classList.remove("on-path");
+      for (const rail of cached.rails) rail.classList.remove("is-on-path");
+      if (previous?.parentElement?.classList?.contains("mtree-var")) previous.parentElement.classList.remove("is-on-path");
+      const nextOn = [];
+      const nextRails = new Set();
+      if (pathIds && pathIds.size) {
+        const findNode = (id) => {
+          const hit = container.querySelector(`.mtree-move[data-node-id="${esc(String(id))}"]`);
+          if (hit) return hit;
+          moves ||= container.querySelectorAll(".mtree-move[data-node-id]");
+          for (const el of moves) if (el.dataset.nodeId === String(id)) return el;
+          return null;
+        };
+        for (const id of pathIds) {
+          if (String(id) === want) continue;
+          const el = findNode(id);
+          if (el) {
+            el.classList.add("on-path");
+            nextOn.push(el);
+            if (el.parentElement?.classList?.contains("mtree-var")) nextRails.add(el.parentElement);
+          }
         }
       }
+      if (next?.parentElement?.classList?.contains("mtree-var")) nextRails.add(next.parentElement);
+      for (const rail of nextRails) rail.classList.add("is-on-path");
+      cached.onPath = nextOn;
+      cached.rails = [...nextRails];
     }
-    for (const [variation, leads] of rails) {
-      if (leads !== variation.classList.contains("is-on-path")) {
-        variation.classList.toggle("is-on-path", leads);
-      }
-    }
+    selState.set(container, cached);
     return true;
   }
 

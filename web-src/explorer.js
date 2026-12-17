@@ -194,8 +194,12 @@ export function createExplorerClient({ fetchImpl, storage, now, events = globalT
   // fetchStats(db, fen, {rating, topGames}) → normalized stats (see
   // normalizeExplorer). topGames is masters-only and capped at 4 upstream.
   function cached(db, fen, { rating, topGames } = {}) {
-    const hit = readCache().entries[explorerUrl(db, fen, { rating, topGames })];
-    return hit && clock() - hit.at < CACHE_TTL_MS ? hit.data : null;
+    const cache = readCache();
+    const hit = cache.entries[explorerUrl(db, fen, { rating, topGames })];
+    if (!hit || clock() - hit.at >= CACHE_TTL_MS) return null;
+    // Touch timestamp for true LRU eviction (keeps mainlines hot under deep leaf browsing).
+    hit.at = clock();
+    return hit.data;
   }
 
   async function fetchStats(db, fen, { rating, topGames } = {}) {
@@ -210,8 +214,12 @@ export function createExplorerClient({ fetchImpl, storage, now, events = globalT
     const request = (async () => {
       const resp = await doFetch(url, { credentials: "same-origin" });
       if (resp.status === 429) {
-        cooldownUntil = clock() + COOLDOWN_MS;
-        throw new ExplorerRateLimited(COOLDOWN_MS);
+        const retrySec = Number(resp.headers?.get?.("retry-after"));
+        const waitMs = Number.isFinite(retrySec) && retrySec > 0
+          ? Math.min(300_000, Math.max(1000, Math.round(retrySec * 1000)))
+          : COOLDOWN_MS;
+        cooldownUntil = clock() + waitMs;
+        throw new ExplorerRateLimited(waitMs);
       }
       if (resp.status === 400) {
         // The proxy says why (never linked vs. an expired connection).
