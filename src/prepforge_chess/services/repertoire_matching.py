@@ -155,6 +155,13 @@ def _root_index(moves: List[MoveRecord], root_fen: str) -> Optional[int]:
     return None
 
 
+_NON_PIECE = str.maketrans("", "", "/12345678")
+
+
+def _piece_count(placement: str) -> int:
+    return len(placement.translate(_NON_PIECE))
+
+
 class RepertoirePositions:
     """One repertoire's enabled nodes grouped by piece placement, for reentry.
 
@@ -167,6 +174,7 @@ class RepertoirePositions:
     def __init__(self, repertoire: Repertoire) -> None:
         self._repertoire = repertoire
         self._by_placement: Optional[dict[str, list[OpeningNode]]] = None
+        self._min_pieces: int = 0
         self._keys: dict[str, Optional[str]] = {}
 
     def _index(self) -> dict[str, list[OpeningNode]]:
@@ -174,6 +182,7 @@ class RepertoirePositions:
         # index, and none may see it half filled (a duplicate build is harmless).
         if self._by_placement is None:
             by_placement: dict[str, list[OpeningNode]] = {}
+            min_pieces = 65
             pending = [self._repertoire.root_node]
             seen: set[str] = set()
             while pending:
@@ -181,8 +190,13 @@ class RepertoirePositions:
                 if node.id in seen or not node.is_enabled:
                     continue
                 seen.add(node.id)
-                by_placement.setdefault(node.fen.split(" ", 1)[0], []).append(node)
+                placement = node.fen.split(" ", 1)[0]
+                count = _piece_count(placement)
+                if count < min_pieces:
+                    min_pieces = count
+                by_placement.setdefault(placement, []).append(node)
                 pending.extend(node.children)
+            self._min_pieces = min_pieces
             self._by_placement = by_placement
         return self._by_placement
 
@@ -195,10 +209,18 @@ class RepertoirePositions:
         """The first game ply at or after ``from_ply`` whose position is in the
         tree, with every node id holding that position."""
         by_placement = self._index()
+        if not by_placement:
+            return None
+        min_pieces = self._min_pieces
         for move in moves:
             if move.ply < from_ply:
                 continue
-            nodes = by_placement.get(move.fen_after.split(" ", 1)[0])
+            placement = move.fen_after.split(" ", 1)[0]
+            # Piece count is monotonically non-increasing across legal moves, so
+            # once a game drops below the tree's minimum, reentry is impossible.
+            if _piece_count(placement) < min_pieces:
+                break
+            nodes = by_placement.get(placement)
             if not nodes:
                 continue
             key = _position_key(move.fen_after)

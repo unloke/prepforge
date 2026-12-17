@@ -251,7 +251,8 @@ export function createReplayView({
       // move at the departure node. Without one there is nothing in the queue,
       // and claiming otherwise would be a lie the Train action then backs up.
       // An external player's miss is not the user's: no claim about their queue.
-      const queued = !isOwnAccount(game.source_account)
+      const transposed = Number(game.reentry_ply) > 0;
+      const queued = !isOwnAccount(game.source_account) || transposed
         ? ""
         : game.training_recorded
         ? " Added to your training queue."
@@ -271,6 +272,11 @@ export function createReplayView({
       }
     } else if (game.departure_reason === "game_stayed_in_preparation") {
       lines.push("Stayed in your prep all game.");
+    }
+    if (Number(game.reentry_ply) > 0) {
+      lines.push(
+        html`Transposed back into your prep at ${gamePlyHtml(game, game.reentry_ply, plyMoveLabel(game.reentry_ply, game.move_san_history))}.`
+      );
     }
     return html`${lines.map((line) => html`<li>${line}</li>`)}`;
   }

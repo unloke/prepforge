@@ -121,6 +121,7 @@ class RepertoireReader(Protocol):
         *,
         conn: Optional[Connection] = None,
         hydrate: bool = True,
+        include_evaluations: bool = True,
     ) -> Optional[Repertoire]: ...
     def list_repertoires(
         self,
@@ -129,6 +130,7 @@ class RepertoireReader(Protocol):
         repertoire_ids: Optional[List[str]] = None,
         active_only: bool = False,
         hydrate: bool = True,
+        include_evaluations: bool = True,
     ) -> List[Repertoire]: ...
     def list_repertoire_metas(
         self, owner_user_id: Optional[str] = None,
@@ -379,6 +381,7 @@ class AccountDataStore(Protocol):
         *,
         conn: Optional[Connection] = None,
         hydrate: bool = True,
+        include_evaluations: bool = True,
     ) -> Optional[Repertoire]: ...
     def delete_owner_data(
         self, owner_user_id: str, *, conn: Optional[Connection] = None,

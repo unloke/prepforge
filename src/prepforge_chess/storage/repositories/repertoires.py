@@ -429,6 +429,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
     def load_repertoire(
         self, repertoire_id: str, owner_user_id: Optional[str] = None,
         *, conn: Optional[Connection] = None, hydrate: bool = True,
+        include_evaluations: bool = True,
     ) -> Optional[Repertoire]:
         conn = conn if conn is not None else self._edit_connection
         with nullcontext(conn) if conn is not None else self.engine.connect() as conn:
@@ -446,14 +447,16 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             node_rows = conn.execute(
                 select(t.opening_nodes).where(t.opening_nodes.c.repertoire_id == repertoire_id)
             ).mappings().all()
-            evals = self._load_evaluations(
-                conn, [row["engine_evaluation_id"] for row in node_rows]
+            evals = (
+                self._load_evaluations(conn, [row["engine_evaluation_id"] for row in node_rows])
+                if include_evaluations else {}
             )
         return self._repertoire_from_rows(rep_row, node_rows, evals, hydrate=hydrate)
 
     def list_repertoires(
         self, owner_user_id: Optional[str] = None, *, repertoire_ids: Optional[List[str]] = None,
         active_only: bool = False, hydrate: bool = True,
+        include_evaluations: bool = True,
     ) -> List[Repertoire]:
         """Full repertoires (optionally owner-scoped), newest first.
 
@@ -487,8 +490,9 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                     )
                 )
             ).mappings().all()
-            evals = self._load_evaluations(
-                conn, (row["engine_evaluation_id"] for row in node_rows)
+            evals = (
+                self._load_evaluations(conn, (row["engine_evaluation_id"] for row in node_rows))
+                if include_evaluations else {}
             )
         nodes_by_rep: Dict[str, List[Mapping[str, Any]]] = {}
         for row in node_rows:
@@ -526,8 +530,8 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         )
         with self.engine.connect() as conn:
             rows = conn.execute(stmt).mappings().all()
-        # Every mastery category can change at a due-time boundary.
-        mastery_counts = self.mastery_counts_by_repertoire(owner_user_id)
+            # Every mastery category can change at a due-time boundary.
+            mastery_counts = self.mastery_counts_by_repertoire(owner_user_id, conn=conn)
         out = []
         for row in rows:
             health = _json_load(row["health_json"], None)
