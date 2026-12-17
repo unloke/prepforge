@@ -77,7 +77,7 @@ describe("scout history store", () => {
 
   it("a stored game comes back with every field Scout reads", () => {
     const back = restoreScoutGame(structuredClone(compactScoutGame(game("g1"))));
-    const { opponentRating: _r, nextOwnThinkSeconds: _n, ...read } = game("g1");
+    const { nextOwnThinkSeconds: _n, ...read } = game("g1");
     expect(back).toEqual(read);
   });
 });

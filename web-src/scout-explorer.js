@@ -62,7 +62,9 @@ export function collectExplorerProbePositions(
     [...node.children.entries()]
       .map(([key, child]) => {
         const [uci, san] = key.split("|");
-        return { uci, san, child, games: child.gameCount || 0, scorePct: nodeScorePct(child) };
+        const n = child.gameCount || 0;
+        const pct = n > 0 && child.w != null ? Math.round(((child.w + 0.5 * (child.d || 0)) / n) * 100) : nodeScorePct(child);
+        return { uci, san, child, games: n, scorePct: pct };
       })
       .sort((a, b) => b.games - a.games);
   const probeAt = (node, parentUcis, parentSans, limit) => {

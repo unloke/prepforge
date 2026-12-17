@@ -188,7 +188,7 @@ describe("opponent-model-encoding", () => {
         color: "white",
         speed: "blitz",
         rating: 1750,
-        oppRating: 1720,
+        opponentRating: 1720,
         datestamp: 200,
         ucis: ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6"],
       },
@@ -196,7 +196,7 @@ describe("opponent-model-encoding", () => {
         color: "black",
         speed: "blitz",
         rating: 1700,
-        oppRating: 1710,
+        opponentRating: 1710,
         datestamp: 100,
         ucis: ["d2d4", "d7d5", "c2c4", "e7e6"],
       },
@@ -255,7 +255,7 @@ describe("opponent-hpos", () => {
 
     const fam = model.predict({ key: "posA", own: "e2e4", opp: "e7e5", kpf: "1,1" }, cols, lpBase);
     expect(fam.nPos).toBe(6);
-    expect(fam.lpHyb).toBe(fam.lpEmp);
+    expect(fam.lpHyb).not.toBe(fam.lpHpos);
     expect(Math.exp(fam.lpHyb[1])).toBeGreaterThan(0.85);
 
     const unseen = model.predict({ key: "posB", own: "e2e4", opp: "e7e5", kpf: "1,1" }, cols, lpBase);

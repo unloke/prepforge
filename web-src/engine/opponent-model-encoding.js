@@ -149,9 +149,9 @@ export function historyBoardsForLine(ucis) {
  * Extract training moves (all plies across both colours of the scouted opponent, chronological,
  * capped to latest `maxMoves` = 3200) and opening context rows (ply <= 24) for HPOS / Bayesian EMP.
  *
- * Games are expected in PrepForge Scout format: { color: "white"|"black", ucis: string[], rating, oppRating?, datestamp? }.
+ * Games are expected in PrepForge Scout format: { color: "white"|"black", ucis: string[], rating, opponentRating?, datestamp? }.
  */
-export function extractOpponentDataset(games, { maxMoves = 3200, openingPly = 24, speedFilter = "all" } = {}) {
+export function extractOpponentDataset(games, { maxMoves = 3200, openingPly = 24, speedFilter = "all", openingOnly = false } = {}) {
   const filtered = (games || [])
     .filter((g) => g?.ucis?.length && (g.color === "white" || g.color === "black"))
     .filter((g) => speedFilter === "all" || g.speed === speedFilter)
@@ -161,21 +161,31 @@ export function extractOpponentDataset(games, { maxMoves = 3200, openingPly = 24
 
   const ratings = filtered.map((g) => Number(g.rating)).filter((r) => Number.isFinite(r) && r > 0).sort((a, b) => a - b);
   const medianElo = ratings.length ? ratings[Math.floor(ratings.length / 2)] : 1500;
+  const newestTs = filtered.reduce((m, g) => (g.datestamp > m ? g.datestamp : m), 0);
+  const RECENCY_HALF_LIFE_MS = 90 * 86_400_000;
 
   const rawMoves = [];
   const openingRows = { white: [], black: [] };
+  let estimatedTotalMoves = 0;
 
   for (const game of filtered) {
     const oppTurn = game.color === "white" ? "w" : "b";
-    const oElo = Number.isFinite(Number(game.oppRating)) && Number(game.oppRating) > 0
-      ? Number(game.oppRating)
+    const oElo = Number.isFinite(Number(game.opponentRating)) && Number(game.opponentRating) > 0
+      ? Number(game.opponentRating)
       : (Number.isFinite(Number(game.rating)) && Number(game.rating) > 0 ? Number(game.rating) : medianElo);
+    const w = newestTs > 0 && game.datestamp > 0
+      ? Math.pow(0.5, Math.max(0, newestTs - game.datestamp) / RECENCY_HALF_LIFE_MS)
+      : 1;
+    if (openingOnly) {
+      estimatedTotalMoves += game.color === "white" ? Math.ceil(game.ucis.length / 2) : Math.floor(game.ucis.length / 2);
+    }
 
     const chess = new Chess();
     const frames = [encodeBoardInt8(chess)];
     const prev = { w: null, b: null };
+    const limit = openingOnly ? Math.min(game.ucis.length, openingPly + 1) : game.ucis.length;
 
-    for (let ply = 0; ply < game.ucis.length; ply++) {
+    for (let ply = 0; ply < limit; ply++) {
       const uci = game.ucis[ply];
       const turn = chess.turn();
       const black = turn === "b";
@@ -186,7 +196,7 @@ export function extractOpponentDataset(games, { maxMoves = 3200, openingPly = 24
         const { cols } = legalColsAndUcis(chess);
         if (cols.length > 0 && cols.includes(playedId)) {
           const packed = packHistory8(frames);
-          rawMoves.push({ boards: packed, move: playedId, oppoElo: oElo, cols });
+          if (!openingOnly) rawMoves.push({ boards: packed, move: playedId, oppoElo: oElo, cols });
           if (ply <= openingPly) {
             openingRows[game.color].push({
               ply,
@@ -198,6 +208,7 @@ export function extractOpponentDataset(games, { maxMoves = 3200, openingPly = 24
               own: prev[turn],
               opp: prev[turn === "w" ? "b" : "w"],
               kpf: pawnFileKey(chess),
+              w,
             });
           }
         }
@@ -207,6 +218,21 @@ export function extractOpponentDataset(games, { maxMoves = 3200, openingPly = 24
       prev[turn] = mUci;
       frames.push(encodeBoardInt8(chess));
     }
+  }
+
+  if (openingOnly) {
+    return {
+      n: Math.min(maxMoves, estimatedTotalMoves),
+      totalMoves: estimatedTotalMoves,
+      gameCount: filtered.length,
+      medianElo,
+      boards: new Int8Array(0),
+      moves: new Int32Array(0),
+      oppoElos: new Float32Array(0),
+      legalIdx: new Int32Array(0),
+      legalOff: new Int32Array(1),
+      openingRows,
+    };
   }
 
   const kept = rawMoves.length > maxMoves ? rawMoves.slice(rawMoves.length - maxMoves) : rawMoves;

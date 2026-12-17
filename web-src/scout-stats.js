@@ -252,7 +252,9 @@ export function scoreByFamily(games, color, { speedFilter = "all", recentWindow 
     })
     .filter((f) => f.games >= SLIP_MIN_GAMES);
 
-  families.sort((a, b) => a.wilsonScorePct - b.wilsonScorePct || b.games - a.games);
+  // Sort worst-first by Wilson UPPER bound (100 - wilsonLower(losses)) so small-sample
+  // lines don't falsely outrank confidently weak high-sample openings.
+  families.sort((a, b) => (100 - wilsonScorePct(a.l, a.d, a.w)) - (100 - wilsonScorePct(b.l, b.d, b.w)) || b.games - a.games);
 
   return {
     families,

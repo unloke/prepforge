@@ -190,4 +190,18 @@ describe("Scout add to prep checks the tree it writes to", () => {
     expect(deps.setStatus).toHaveBeenLastCalledWith(
       "Added 1 line to prep · 1 held back: your repertoire changed since the check");
   });
+
+  it("re-enables a disabled existing node along the written path and updates scout lookups", async () => {
+    const { deps, build, writer } = setup({ modalAnswers: [{ repertoire: "sicilian" }] });
+    build.nodes.push({ id: "c", depth: 3, parent_id: "b", uci: "g1f3", fen: "fen-nf3", is_enabled: false });
+    await writer.addToPrep({ ucis: ["e2e4", "c7c5", "g1f3", "d7d6"], sans: ["e4", "c5", "Nf3", "d6"] }, "white");
+    expect(deps.api).toHaveBeenCalledWith("/api/build/action", {
+      method: "POST",
+      body: { repertoire_id: "sicilian", action: "enable_branch", node_id: "c" },
+    });
+    expect(build.nodes.find((n) => n.id === "c").is_enabled).toBe(true);
+    expect(deps.queueBuildAdd.mock.calls.map(([node]) => node.uci)).toEqual(["d7d6"]);
+    const lookup = deps.getScoutState().lookups.black.find((e) => e.rep.id === "sicilian").lookup;
+    expect(lineCoverage(lookup, ["e2e4", "c7c5", "g1f3", "d7d6"]).covered).toBe(4);
+  });
 });

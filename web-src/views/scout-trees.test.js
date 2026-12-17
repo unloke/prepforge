@@ -55,4 +55,13 @@ describe("Scout start-up trees", () => {
     await expect(loadScoutLookups({ api, repertoireChildLookup, color: "both" })).rejects.toThrow();
     expect(api).toHaveBeenCalledTimes(1);
   });
+
+  it("skips custom-root repertoires whose root_fen is not the starting position", async () => {
+    const reps = [
+      { id: "std", name: "Std", color: "black", root_fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", nodes: tree("e2e4") },
+      { id: "custom", name: "Endgame", color: "black", root_fen: "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", nodes: tree("e2e4") },
+    ];
+    const lookups = await loadScoutLookups({ api: vi.fn(async () => ({ repertoires: reps })), repertoireChildLookup, color: "both" });
+    expect(lookups.black.map((e) => e.rep.id)).toEqual(["std"]);
+  });
 });

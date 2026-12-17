@@ -65,19 +65,6 @@ function collectOpponentPositions(game, oppColor, maxPlies = ANALYZE_PLIES) {
   for (let i = 0; i < Math.min(game.ucis.length, maxPlies); i += 1) {
     const mover = chess.turn() === "b" ? "black" : "white";
     const fenBefore = chess.fen();
-    if (mover === oppColor) {
-      const pathUcis = game.ucis.slice(0, i);
-      positions.push({
-        ply: i,
-        fenBefore,
-        playedUci: game.ucis[i],
-        playedSan: game.sans[i],
-        // Uncapped: a scan reaches ANALYZE_PLIES (24), past the trie's 16-ply display key.
-        pathKey: branchPathKey(pathUcis),
-        pathSans: game.sans.slice(0, i),
-        pathUcis,
-      });
-    }
     try {
       chess.move({
         from: game.ucis[i].slice(0, 2),
@@ -86,6 +73,20 @@ function collectOpponentPositions(game, oppColor, maxPlies = ANALYZE_PLIES) {
       });
     } catch {
       break;
+    }
+    if (mover === oppColor) {
+      const pathUcis = game.ucis.slice(0, i);
+      positions.push({
+        ply: i,
+        fenBefore,
+        fenAfter: chess.fen(),
+        playedUci: game.ucis[i],
+        playedSan: game.sans[i],
+        // Uncapped: a scan reaches ANALYZE_PLIES (24), past the trie's 16-ply display key.
+        pathKey: branchPathKey(pathUcis),
+        pathSans: game.sans.slice(0, i),
+        pathUcis,
+      });
     }
   }
   return positions;
@@ -109,7 +110,7 @@ function buildAnalyzedMoveResults(positions, evalMap) {
   const moves = [];
   for (const pos of positions) {
     const beforeEval = evalMap.get(pos.fenBefore);
-    const afterFen = afterPlayedFen(pos.fenBefore, pos.playedUci);
+    const afterFen = pos.fenAfter || afterPlayedFen(pos.fenBefore, pos.playedUci);
     if (!beforeEval || !afterFen) continue;
     const afterEval = evalMap.get(afterFen);
     if (!afterEval) continue;
@@ -176,7 +177,11 @@ class ScanCancelled extends Error {
  */
 export function createScanEvalCache(max = SCAN_EVAL_CACHE_MAX) {
   const map = new Map();
-  const keyOf = (depth, fen) => `${ENGINE_ID}|d${depth}|${fen}`;
+  const keyOf = (depth, fen) => {
+    const p = String(fen || "").trim().split(/\s+/);
+    const pos = p.length >= 4 ? p.slice(0, 4).join(" ") : String(fen || "");
+    return `${ENGINE_ID}|d${depth}|${pos}`;
+  };
   return {
     get: (depth, fen) => map.get(keyOf(depth, fen)) ?? null,
     set(depth, fen, evalResult) {
@@ -196,7 +201,7 @@ function planGameScan(game, oppColor) {
   const fens = new Set();
   for (const pos of positions) {
     fens.add(pos.fenBefore);
-    const afterFen = afterPlayedFen(pos.fenBefore, pos.playedUci);
+    const afterFen = pos.fenAfter || afterPlayedFen(pos.fenBefore, pos.playedUci);
     if (afterFen && !isTerminalPosition(afterFen)) fens.add(afterFen);
   }
   return { game, positions, fens: [...fens], missing: 0 };
@@ -482,7 +487,6 @@ export async function runScoutDeepScan({
     await analyzeGamePositions({
       positions: queue,
       depth,
-      concurrency: 1,
       shouldCancel,
       createProvider,
       reuse: (fen) => evalCache.get(depth, fen),

@@ -13,7 +13,7 @@ import { Chess } from "chess.js";
 import { preparationValue, routeKey, opponentOnlyReach } from "./scout-preparation-value.js";
 import { decisionShifted } from "./scout-decisions.js";
 
-import { gamePhase } from "./coach/material.js";
+import { gamePhaseFromChess } from "./coach/material.js";
 
 export const SCOUT_ERR_RATE_LIMIT =
   "Lichess rate limit — please wait a minute and try again.";
@@ -481,14 +481,15 @@ export function parseGameBlock(block, username) {
     replayedSans.push(move.san);
     clockAfterPly.push(clockSeconds ?? null);
 
-    const phase = gamePhase(chess.fen());
-    if (!openingClosed && phase === "opening") {
-      openingUcis.push(uci);
-      openingSans.push(move.san);
-      openingEndPly = openingUcis.length;
-    } else if (!openingClosed) {
-      openingClosed = true;
-      openingEndPly = openingUcis.length;
+    if (!openingClosed) {
+      if (gamePhaseFromChess(chess) === "opening") {
+        openingUcis.push(uci);
+        openingSans.push(move.san);
+        openingEndPly = openingUcis.length;
+      } else {
+        openingClosed = true;
+        openingEndPly = openingUcis.length;
+      }
     }
   }
   if (!ucis.length) return null;
@@ -735,15 +736,28 @@ export function aggregateOpeningBranches(
   const newestTs = stamps.length ? Math.max(...stamps) : now;
 
   const thinkSamples = [];
+  const samplesBySpeed = new Map();
   const gameThinkMedian = new Map();
   for (const game of filtered) {
     const med = gameNextOwnThinkMedian(game, game.color);
     gameThinkMedian.set(game, med);
-    if (med != null) thinkSamples.push(med);
+    if (med != null) {
+      thinkSamples.push(med);
+      const sp = game.speed || "other";
+      const arr = samplesBySpeed.get(sp);
+      if (arr) arr.push(med); else samplesBySpeed.set(sp, [med]);
+    }
   }
-  const cohortMedian = medianOf(thinkSamples);
-  const cohortMad = cohortMedian != null ? madOf(thinkSamples, cohortMedian) : 0;
-  const thinkReady = thinkSamples.length >= SCOUT_THINK_MIN_SAMPLES && cohortMad > 0;
+  const makeCohort = (arr) => {
+    const med = medianOf(arr);
+    const mad = med != null ? madOf(arr, med) : 0;
+    return arr.length >= SCOUT_THINK_MIN_SAMPLES && mad > 0 ? { med, mad } : null;
+  };
+  const globalCohort = makeCohort(thinkSamples);
+  const cohortBySpeed = new Map();
+  if (speedFilter === "all") {
+    for (const [sp, arr] of samplesBySpeed) { const c = makeCohort(arr); if (c) cohortBySpeed.set(sp, c); }
+  }
 
   const byKey = new Map();
   let droppedCount = 0;
@@ -777,12 +791,10 @@ export function aggregateOpeningBranches(
     const R = recencyDecay(game, newestTs, SCOUT_RECENCY_HALF_LIFE_DAYS, 0.3);
     const L = lengthWeight(game.totalPly ?? game.ucis?.length ?? 0);
     let T = 1;
-    if (thinkReady) {
+    const cohort = (speedFilter === "all" && cohortBySpeed.get(game.speed || "other")) || globalCohort;
+    if (cohort) {
       const gameThink = gameThinkMedian.get(game);
-      if (gameThink != null) {
-        const z = (cohortMedian - gameThink) / (MAD_TO_SIGMA * cohortMad);
-        T = thinkTimeMultiplier(z);
-      }
+      if (gameThink != null) T = thinkTimeMultiplier((cohort.med - gameThink) / (MAD_TO_SIGMA * cohort.mad));
     }
     row.branchScore += R * L * T;
     row.games += 1;
