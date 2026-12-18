@@ -327,7 +327,11 @@ export function createMoveTreeRenderer() {
       for (const el of moves) if (el.dataset.nodeId === want) { next = el; break; }
       if (!next) return false;
     }
-    const cached = selState.get(container) || { tab: null, onPath: [], rails: [] };
+    const domRoot = container.firstElementChild ?? null;
+    const prevCached = selState.get(container);
+    const cached = prevCached && prevCached.root === domRoot
+      ? prevCached
+      : { root: domRoot, tab: null, onPath: null, rails: null };
     let tabTarget = next && !next.disabled ? next : null;
     if (!tabTarget) {
       tabTarget = container.querySelector(".mtree-move[data-node-id]:not(:disabled)");
@@ -357,8 +361,10 @@ export function createMoveTreeRenderer() {
     cached.tab = tabTarget;
 
     if (previous !== next || pathIds) {
-      for (const el of cached.onPath) el.classList.remove("on-path");
-      for (const rail of cached.rails) rail.classList.remove("is-on-path");
+      const oldOnPath = cached.onPath ?? container.querySelectorAll(".mtree-move.on-path");
+      const oldRails = cached.rails ?? container.querySelectorAll(".mtree-var.is-on-path");
+      for (const el of oldOnPath) el.classList.remove("on-path");
+      for (const rail of oldRails) rail.classList.remove("is-on-path");
       if (previous?.parentElement?.classList?.contains("mtree-var")) previous.parentElement.classList.remove("is-on-path");
       const nextOn = [];
       const nextRails = new Set();

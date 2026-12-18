@@ -1374,6 +1374,39 @@ def test_another_repertoire_move_is_not_a_miss_and_bundle_lists_it():
         assert nf3["alternatives"] == []
 
 
+def test_transposed_repertoire_alternative_is_found_on_unhydrated_tree():
+    """Two move orders reaching the same position keep different White replies:
+    even when the session only drills one branch (loading the repertoire with
+    hydrate=False), the transposed reply on the other branch is listed with
+    real SAN in the bundle and accepted ungraded by submit_move."""
+    repository = _repository()
+    builder = OpeningBuilderService(repository)
+    rep = builder.create_repertoire(
+        CreateRepertoireRequest(name="QGD transpositions", color=Color.WHITE)
+    )
+    p = rep.root_node.id
+    for uci in ("d2d4", "d7d5", "c2c4", "e7e6"):
+        p = builder.add_move(rep.id, p, uci).id
+    nc3 = builder.add_move(rep.id, p, "b1c3")
+    p2 = rep.root_node.id
+    for uci in ("d2d4", "e7e6", "c2c4", "d7d5"):
+        p2 = builder.add_move(rep.id, p2, uci).id
+    builder.add_move(rep.id, p2, "g1f3")
+
+    service = SmartTrainingService(repository, tid("t-owner"))
+    session = service.start_or_resume(
+        rep.id, target_node_ids=[nc3.id], only_target_nodes=True, seed=7
+    )
+    bundle = service.session_card_bundle(session, service.repertoire(rep.id))
+    target = next(t for c in bundle for t in c["targets"] if t["node_id"] == nc3.id)
+    assert target["alternatives"] == [{"uci": "g1f3", "san": "Nf3"}]
+
+    result = service.submit_move(session.id, "g1f3", attempt=1)
+    assert result.alternative is True and result.correct is False
+    assert result.played_san == "Nf3"
+    assert result.sr_written is False and result.progress is None
+
+
 def test_smart_queue_hydrates_only_the_paths_it_serves(monkeypatch):
     """Queue planning needs structure and side/ply only; SAN/FEN replay belongs
     to the handful of card paths the response actually ships, not every branch."""

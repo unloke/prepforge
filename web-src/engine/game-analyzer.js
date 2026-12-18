@@ -276,6 +276,17 @@ async function analyzePositionsPass({
   }
   const pending = [];
   const forcedLinks = [];
+  const forcedAfterByKey = new Map();
+  const createsForcedCycle = (fromKey, afterKey) => {
+    let cur = afterKey;
+    const seen = new Set([fromKey]);
+    while (cur) {
+      if (seen.has(cur)) return true;
+      seen.add(cur);
+      cur = forcedAfterByKey.get(cur);
+    }
+    return false;
+  };
   const allKeys = new Set(uniqueKeys);
   for (const key of uniqueKeys) {
     const rawFens = keyToFens.get(key);
@@ -293,7 +304,8 @@ async function analyzePositionsPass({
     const repFen = rawFens[0];
     if (multipv === 1) {
       const forced = forcedMoveTarget(repFen, allKeys);
-      if (forced) {
+      if (forced && !createsForcedCycle(key, forced.afterKey)) {
+        forcedAfterByKey.set(key, forced.afterKey);
         forcedLinks.push({ key, fen: repFen, ...forced });
         continue;
       }
@@ -385,10 +397,21 @@ async function analyzePositionsPass({
   );
 
   endBatch();
-  for (let i = forcedLinks.length - 1; i >= 0; i--) {
-    const link = forcedLinks[i];
-    const evAfter = evalByKey.get(link.afterKey);
-    if (evAfter) record(link.key, synthesizeForcedEval(link.fen, link.uci, link.mover, evAfter));
+  let remainingForced = forcedLinks;
+  while (remainingForced.length) {
+    const next = [];
+    let progressed = false;
+    for (const link of remainingForced) {
+      const evAfter = evalByKey.get(link.afterKey);
+      if (evAfter) {
+        record(link.key, synthesizeForcedEval(link.fen, link.uci, link.mover, evAfter));
+        progressed = true;
+      } else {
+        next.push(link);
+      }
+    }
+    if (!progressed) break;
+    remainingForced = next;
   }
   const fanOut = () => {
     const map = new Map();

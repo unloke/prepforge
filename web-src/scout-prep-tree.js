@@ -299,7 +299,7 @@ export async function buildScoutPrepTree({
               reachEst: nd.reachEst, bestPathReach: nd.reachEst, nPos: 0,
             });
           } else {
-            existing.reachEst += nd.reachEst;
+            existing.reachEst = Math.max(existing.reachEst, nd.reachEst);
             if (nd.reachEst > (existing.bestPathReach ?? 0)) { existing.bestPathReach = nd.reachEst; existing.ucis = [...nd.ucis, cand.uci]; }
           }
         }

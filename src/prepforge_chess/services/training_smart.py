@@ -31,11 +31,13 @@ from types import SimpleNamespace
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
+from prepforge_chess.core.board import Board
 from prepforge_chess.core.limits import (
     MAX_SYNC_ATTEMPTS,
     MAX_SYNC_QUEUE,
 )
 from prepforge_chess.core.models import (
+    Color,
     OpeningNode,
     Repertoire,
     TrainingMode,
@@ -62,6 +64,7 @@ from prepforge_chess.services.scheduler import (
     preorder_index,
     sibling_moves,
     target_run_in,
+    _fen_pos_key,
 )
 from prepforge_chess.services.srs import is_flagged_miss
 from prepforge_chess.services.training import grade_attempt
@@ -162,6 +165,58 @@ def _hint(node: OpeningNode) -> Tuple[str, str, bool]:
         "Move the {0}".format(piece) if piece else "Find the move",
         bool(annotation),
     )
+
+
+def _fen_piece_count(fen: str) -> int:
+    board_part = fen.split(" ", 1)[0]
+    return sum(1 for ch in board_part if ch.isalpha())
+
+
+def _find_position_moves(
+    repertoire: Repertoire,
+    wanted_keys: set[str],
+    index: Dict[str, OpeningNode],
+) -> Dict[str, List[OpeningNode]]:
+    """Find enabled own-move nodes whose parent position matches ``wanted_keys``
+    even when the repertoire was loaded unhydrated (``hydrate=False``), and
+    hydrate only the matched alternative nodes."""
+    if not wanted_keys or not repertoire.root_node.fen:
+        return {}
+    wanted_pieces = {_fen_piece_count(k) for k in wanted_keys}
+    min_pieces = min(wanted_pieces)
+    own_turn = repertoire.color is Color.WHITE
+    board = Board(repertoire.root_node.fen)
+    pmap: Dict[str, List[OpeningNode]] = {}
+    to_hydrate: set[str] = set()
+
+    def walk(node: OpeningNode) -> None:
+        kids = [c for c in node.children if c.is_enabled and c.move is not None]
+        if not kids:
+            return
+        pieces = len(board._board.occupied())
+        if pieces < min_pieces:
+            return
+        if board.turn is own_turn and pieces in wanted_pieces:
+            pkey = _fen_pos_key(board.fen())
+            if pkey in wanted_keys:
+                pmap.setdefault(pkey, []).extend(kids)
+                for c in kids:
+                    if not c.move.fen_after:
+                        to_hydrate.add(c.id)
+        for c in kids:
+            if not any(gc.is_enabled and gc.move is not None for gc in c.children):
+                continue
+            try:
+                board.push(c.move.uci)
+            except ValueError:
+                continue
+            walk(c)
+            board.pop()
+
+    walk(repertoire.root_node)
+    if to_hydrate:
+        hydrate_opening_paths(repertoire.root_node, to_hydrate, index=index)
+    return pmap
 
 
 class AttemptConflict(ValueError):
@@ -755,16 +810,20 @@ class SmartTrainingService:
                 bucket.update(o.id for o in sibling_moves(card_rep.root_node, path, node))
             resolved_cards.append((raw, card, card_rep, path, line))
         pos_moves_by_rep: Dict[str, Dict[str, List[OpeningNode]]] = {}
+        wanted_by_rep: Dict[str, set[str]] = {}
         for rep_id, node_ids in ids_by_rep.items():
             rep_obj = rep_by_id[rep_id]
             hydrate_opening_paths(rep_obj.root_node, node_ids, index=self._index_for(rep_obj))
-            pmap: Dict[str, List[OpeningNode]] = {}
-            for n in walk_effective(rep_obj.root_node):
-                if n.move is not None and n.move.fen_before and n.move.side_to_move is rep_obj.color:
-                    parts = n.move.fen_before.split(" ", 4)
-                    pkey = " ".join(parts[:4]) if len(parts) >= 4 else n.move.fen_before
-                    pmap.setdefault(pkey, []).append(n)
-            pos_moves_by_rep[rep_id] = pmap
+        for _raw, _card, card_rep, _path, line in resolved_cards:
+            keys = wanted_by_rep.setdefault(card_rep.id, set())
+            for node in line:
+                if node.move is not None and node.move.fen_before:
+                    keys.add(_fen_pos_key(node.move.fen_before))
+        for rep_id, wanted_keys in wanted_by_rep.items():
+            rep_obj = rep_by_id[rep_id]
+            pos_moves_by_rep[rep_id] = _find_position_moves(
+                rep_obj, wanted_keys, self._index_for(rep_obj)
+            )
 
         cards: List[dict] = []
         for raw, card, card_rep, path, line in resolved_cards:
@@ -966,11 +1025,21 @@ class SmartTrainingService:
             expected = context.expected
             move = expected.move
             correct = played_uci == move.uci
-            other = None if correct else next(
-                (node for node in sibling_moves(card_rep.root_node, context.path, expected)
-                 if node.move.uci == played_uci),
-                None,
-            )
+            other = None
+            if not correct:
+                pos_moves = _find_position_moves(
+                    card_rep, {_fen_pos_key(move.fen_before)}, self._index_for(card_rep)
+                )
+                other = next(
+                    (
+                        node
+                        for node in position_alternatives(
+                            card_rep.root_node, context.path, expected, pos_moves=pos_moves
+                        )
+                        if node.move is not None and node.move.uci == played_uci
+                    ),
+                    None,
+                )
             if other is not None:
                 return SmartMoveResult(
                     correct=False,

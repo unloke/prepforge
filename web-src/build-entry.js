@@ -208,13 +208,13 @@ class ExplorerEvalEngine {
   _accept(snapshot) {
     this.snapshot = snapshot;
     this.repaint();
-    if (snapshot?.running === false) {
-      if (this.key && snapshot.pvs?.length) {
-        this.cache.delete(this.key); this.cache.set(this.key, snapshot);
-        if (this.cache.size > 64) this.cache.delete(this.cache.keys().next().value);
-      }
-      this._stopFollowing();
+    if (snapshot?.running !== false) return;
+    const ready = !snapshot.error && snapshot.pvs?.length && (!this.engineDepth || (snapshot.current_depth ?? 0) >= this.engineDepth || snapshot.pvs.every((pv) => pv.mate_in != null));
+    if (this.key && ready) {
+      this.cache.delete(this.key); this.cache.set(this.key, snapshot);
+      if (this.cache.size > 64) this.cache.delete(this.cache.keys().next().value);
     }
+    this._stopFollowing();
   }
 
   // The provider reports every parsed depth and its bestmove: paint on that,

@@ -19,17 +19,30 @@ export function buildWalk(nodes) {
     if (node.is_enabled === false) continue;
     if (byId.has(node.id)) throw new Error("Duplicate repertoire node");
     byId.set(node.id, node);
-    if (typeof node.fen === "string") {
-      const pk = fenPosKey(node.fen);
-      const list = byPosKey.get(pk);
-      if (list) list.push(node); else byPosKey.set(pk, [node]);
-    }
     if (node.depth === 0) {
       if (rootId !== null) throw new Error("Multiple repertoire roots");
       rootId = node.id;
     } else {
       if (!children.has(node.parent_id)) children.set(node.parent_id, []);
       children.get(node.parent_id).push(node);
+    }
+  }
+  if (rootId !== null) {
+    const seen = new Set();
+    const stack = [rootId];
+    while (stack.length) {
+      const id = stack.pop();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const node = byId.get(id);
+      if (!node) continue;
+      if (typeof node.fen === "string") {
+        const pk = fenPosKey(node.fen);
+        const list = byPosKey.get(pk);
+        if (list) list.push(node); else byPosKey.set(pk, [node]);
+      }
+      const kids = children.get(id);
+      if (kids) for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i].id);
     }
   }
   return { rootId, byId, children, byPosKey };
@@ -130,10 +143,15 @@ export async function runCoverageScan({
   const queue = [{ nodeId: root.id, reach: 1, ply: 0, transposed: false }];
   const enqueue = (nodeId, reach, ply, transposed = false) => {
     const existing = queue.find((q) => q.nodeId === nodeId && q.ply === ply);
-    if (existing) { existing.reach += reach; return; }
+    if (existing) {
+      existing.reach += reach;
+      existing.transposed = existing.transposed || transposed;
+      return;
+    }
     queue.push({ nodeId, reach, ply, transposed });
   };
   const gaps = [];
+  const gapById = new Map();
   const reasons = new Set();
   let coveredMass = 0;
   let unknownMass = 0;
@@ -161,7 +179,7 @@ export async function runCoverageScan({
     }
     if ((chess.turn() === "w" ? "white" : "black") === myColor) {
       const reply = ownReply(walk, nodeId);
-      if (reply) enqueue(reply.id, reach, ply + 1, reply.parent_id !== nodeId);
+      if (reply) enqueue(reply.id, reach, ply + 1, transposed || reply.parent_id !== nodeId);
       else {
         unknownMass += reach;
         reasons.add("no-own-policy");
@@ -207,15 +225,24 @@ export async function runCoverageScan({
       const impact = reach * prob;
       if (!answered) {
         gapMass += impact;
-        gaps.push({
-          gapId: `${nodeId}:${uci}`, nodeId, fen: node.fen, depth: node.depth || 0,
-          existingOpponentNodeId: child?.id ?? null,
-          kind: child ? "missing_reply" : "missing_branch",
-          reach, prob, impact, moveUci: uci, moveSan: legal.get(uci),
-          pathUcis: path.map((n) => n.uci), pathSans: path.map((n) => n.san || n.uci),
-        });
+        const gapId = `${nodeId}:${uci}`;
+        const existingGap = gapById.get(gapId);
+        if (existingGap) {
+          existingGap.reach += reach;
+          existingGap.impact += impact;
+        } else {
+          const gap = {
+            gapId, nodeId, fen: node.fen, depth: node.depth || 0,
+            existingOpponentNodeId: child?.id ?? null,
+            kind: child ? "missing_reply" : "missing_branch",
+            reach, prob, impact, moveUci: uci, moveSan: legal.get(uci),
+            pathUcis: path.map((n) => n.uci), pathSans: path.map((n) => n.san || n.uci),
+          };
+          gapById.set(gapId, gap);
+          gaps.push(gap);
+        }
       } else {
-        enqueue(child.id, impact, ply + 1);
+        enqueue(child.id, impact, ply + 1, transposed);
       }
     }
     scannedNodes += 1;

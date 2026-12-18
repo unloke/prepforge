@@ -467,4 +467,27 @@ describe("analysis crash guard and single retry", () => {
     expect(out.get(move5)).toEqual(out.get(move1));
     expect(out.get(forcedBefore)).toMatchObject({ score_cp: 42, best_move_uci: "a1b2", pv: ["a1b2", "h8g7"], depth: 12 });
   });
+
+  it("resolves multi-step forced chains regardless of input order", async () => {
+    const step1 = "4rk2/4p1p1/8/8/8/8/5nPP/5RNK w - - 0 1";
+    const step2 = "4rk2/4p1p1/8/8/8/8/5RPP/6NK b - - 0 1";
+    const step3 = "4r1k1/4p1p1/8/8/8/8/5RPP/6NK w - - 1 2";
+    const searched = [];
+    const out = await analyzeGamePositions({
+      positions: [step2, step1, step3],
+      depth: 10,
+      concurrency: 1,
+      createProvider: () => {
+        let snap = { running: false, current_depth: 0, pvs: [], error: null, fen: null };
+        const run = async ({ fen }) => {
+          searched.push(fen);
+          snap = { running: false, current_depth: 10, error: null, fen, pvs: [{ score_cp: 120, mate_in: null, pv_uci: ["f2f1"] }] };
+        };
+        return { open: run, update: run, snapshot: () => snap, close: async () => {} };
+      },
+    });
+    expect(searched).toEqual([step3]);
+    expect(out.get(step2)).toMatchObject({ score_cp: 120, best_move_uci: "f8g8", depth: 10 });
+    expect(out.get(step1)).toMatchObject({ score_cp: 120, best_move_uci: "f1f2", pv: ["f1f2", "f8g8", "f2f1"], depth: 10 });
+  });
 });
