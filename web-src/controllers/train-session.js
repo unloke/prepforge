@@ -1491,10 +1491,12 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   const correct = playedUci === prompt.expected_uci;
   // Recall means unaided: Hint 1-2 grade Hard; Hint 3 reveals the exact move so
   // dragging along its arrow grades Again, matching a miss reveal. A new move's
-  // demonstration (the arrow shows it) is not a recall and stays out of the
-  // first-try stats, but its SR write still marks it learned.
+  // demonstration (the arrow shows it) is not a recall: it stays out of the
+  // first-try stats and grades Hard, so FSRS keeps it in learning and the next
+  // session tests it cold instead of waiting days for a first recall.
   const curCard = smart.queue[smart.cardIndex], demonstrating = prompt.kind === "new";
-  const revealed = trainState.trainHintLevel >= 3, hinted = trainState.trainHintLevel > 0 && !revealed;
+  const revealed = trainState.trainHintLevel >= 3;
+  const hinted = demonstrating || (trainState.trainHintLevel > 0 && !revealed);
   const graded = !curCard?.retry; // a retry card re-tests, never re-grades
   const scored = !demonstrating && graded;
   if (attempt === 1 && graded) queueTrainAttempt(smart, prompt.expected_node_id, correct && !revealed, hinted);
