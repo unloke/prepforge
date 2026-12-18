@@ -416,3 +416,21 @@ def test_transposition_reentry_does_not_record_training_miss():
     assert transposed.training_recorded is False
     assert repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner) is None
     assert repository.get_user_setting(owner, DEPARTURE_INGESTED_KEY, []) == []
+
+
+def test_late_transposition_reentry_still_records_training_miss():
+    repository = _repository()
+    repertoire, node_id = _repertoire_with_target(repository)
+    owner = tid("late-transpose-owner")
+    late = _summary("late-transposed1", repertoire.id, node_id)
+    late.departure_ply = 2
+    late.reentry_ply = 14
+    late.reentry_node_ids = [node_id]
+
+    recorded = record_game_departure_as_training_miss(
+        repository, [late], owner_user_id=owner, verified_usernames=frozenset({"Alice"})
+    )
+
+    assert recorded == 1
+    assert late.training_recorded is True
+    assert repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner).attempts == 1

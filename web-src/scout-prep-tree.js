@@ -22,6 +22,7 @@ export const PREP_REPLY_CAP = 4;
 export const PREP_REPLY_MASS = 0.9;
 export const SOUND_WP_LOSS = 0.045; // ~45 cp
 export const SHARP_WP_LOSS = 0.075; // ~75 cp
+const EXPANSION_DEPTH_DISCOUNT = 0.75;
 
 /** Lichess win-probability curve: centipawns (side-to-move) -> [0, 1]. */
 export function cpToWinProb(cp) {
@@ -130,78 +131,106 @@ export async function buildScoutPrepTree({
   gamma = PREP_TREE_GAMMA,
   soundness = "sound",
   budget = 8,
+  sfConcurrency = 1,
   shouldCancel = () => false,
   onProgress = null,
 }) {
   const oppIsWhite = oppColor === "white";
   const wpTol = soundness === "sharp" ? SHARP_WP_LOSS : SOUND_WP_LOSS;
+  const batchLimit = Math.max(1, Math.min(4, Math.floor(Number(sfConcurrency) || 1)));
 
   const rootChess = new Chess();
   const rootBoards = packHistory8([encodeBoardInt8(rootChess)]);
   const rootId = `${posKey(rootChess)}|0`;
 
   const nodes = new Map();
-  nodes.set(rootId, {
-    id: rootId,
-    fen: rootChess.fen(),
-    key: posKey(rootChess),
-    ply: 0,
-    ucis: [],
-    boards: rootBoards,
-    isOpp: oppIsWhite, // ply 0 is White's turn
-    own: null,
-    opp: null,
-    kpf: pawnFileKey(rootChess),
-    children: new Map(), // uci -> childId
-    reachEst: 1.0,
-    nPos: 0,
-  });
+  const rootNodeInit = {
+    id: rootId, fen: rootChess.fen(), key: posKey(rootChess), ply: 0, ucis: [], boards: rootBoards,
+    isOpp: oppIsWhite, own: null, opp: null, kpf: pawnFileKey(rootChess), children: new Map(),
+    reachEst: 1.0, bestPathReach: 1.0, nPos: 0, expanded: false,
+  };
+  nodes.set(rootId, rootNodeInit);
 
-  // Memoize Stockfish evaluations by FEN within this tree build
+  const upsertChild = (nd, uci, ch, { isOpp, own, opp, reach, combine, frontier }) => {
+    const cid = `${ch.key}|${nd.ply + 1}`;
+    nd.children.set(uci, cid);
+    const existing = nodes.get(cid);
+    if (!existing) {
+      const child = {
+        id: cid, fen: ch.fen, key: ch.key, ply: nd.ply + 1, ucis: [...nd.ucis, uci], boards: ch.boards,
+        isOpp, own, opp, kpf: ch.kpf, children: new Map(), reachEst: reach, bestPathReach: reach, nPos: 0, expanded: false,
+      };
+      nodes.set(cid, child);
+      if (child.ply < maxPly) frontier.add(child);
+    } else {
+      existing.reachEst = combine === "sum" ? existing.reachEst + reach : Math.max(existing.reachEst, reach);
+      if (reach > (existing.bestPathReach ?? 0)) { existing.bestPathReach = reach; existing.ucis = [...nd.ucis, uci]; }
+      if (!existing.expanded && existing.ply < maxPly) frontier.add(existing);
+    }
+  };
+
+  // Memoize Stockfish evaluations by FEN within this tree build (with in-flight dedupe).
   const sfSingleCache = new Map();
   const sfMpvCache = new Map();
+  const sfSingleInFlight = new Map();
+  const sfMpvInFlight = new Map();
 
   async function evalSingle(fen) {
     if (sfSingleCache.has(fen)) return sfSingleCache.get(fen);
-    const chess = new Chess(fen);
-    const term = terminalStmWinProb(chess);
-    if (term !== null) {
-      sfSingleCache.set(fen, term);
-      return term;
-    }
-    const ev = await sfSingleFn(fen);
-    const wp = sfEvalToStmWinProb(ev);
-    sfSingleCache.set(fen, wp);
-    return wp;
+    if (sfSingleInFlight.has(fen)) return sfSingleInFlight.get(fen);
+    const p = (async () => {
+      const chess = new Chess(fen);
+      const term = terminalStmWinProb(chess);
+      if (term !== null) {
+        sfSingleCache.set(fen, term);
+        return term;
+      }
+      const ev = await sfSingleFn(fen);
+      const wp = sfEvalToStmWinProb(ev);
+      sfSingleCache.set(fen, wp);
+      return wp;
+    })().finally(() => sfSingleInFlight.delete(fen));
+    sfSingleInFlight.set(fen, p);
+    return p;
   }
 
   async function evalMultiPv(fen, multipv = 5) {
     if (sfMpvCache.has(fen)) return sfMpvCache.get(fen);
-    const lines = (await sfMultiPvFn(fen, multipv)) || [];
-    const norm = lines
-      .filter((l) => l?.uci)
-      .map((l) => ({ uci: l.uci, cp: l.cp ?? null, mate: l.mate ?? null, wp: sfEvalToStmWinProb(l) }))
-      .sort((a, b) => b.wp - a.wp);
-    sfMpvCache.set(fen, norm);
-    if (norm.length && !sfSingleCache.has(fen)) sfSingleCache.set(fen, norm[0].wp);
-    return norm;
+    if (sfMpvInFlight.has(fen)) return sfMpvInFlight.get(fen);
+    const p = (async () => {
+      const lines = (await sfMultiPvFn(fen, multipv)) || [];
+      const norm = lines
+        .filter((l) => l?.uci)
+        .map((l) => ({ uci: l.uci, cp: l.cp ?? null, mate: l.mate ?? null, wp: sfEvalToStmWinProb(l) }))
+        .sort((a, b) => b.wp - a.wp);
+      sfMpvCache.set(fen, norm);
+      if (norm.length && !sfSingleCache.has(fen)) sfSingleCache.set(fen, norm[0].wp);
+      return norm;
+    })().finally(() => sfMpvInFlight.delete(fen));
+    sfMpvInFlight.set(fen, p);
+    return p;
+  }
+
+  const nodePriority = (nd) => nd.reachEst * Math.pow(EXPANSION_DEPTH_DISCOUNT, Math.floor(nd.ply / 2));
+  const oppFrontier = new Set();
+  const youFrontier = new Set();
+  if (rootNodeInit.ply < maxPly) {
+    (rootNodeInit.isOpp ? oppFrontier : youFrontier).add(rootNodeInit);
   }
 
   let youExpanded = 0;
 
-  for (let curPly = 0; curPly < maxPly; curPly++) {
+  while ((oppFrontier.size > 0 || (youFrontier.size > 0 && youExpanded < maxYouNodes))) {
     if (shouldCancel()) return null;
-    const layer = [...nodes.values()]
-      .filter((nd) => nd.ply === curPly)
-      .sort((a, b) => b.reachEst - a.reachEst);
-    if (!layer.length) break;
 
-    const oppLayer = layer.filter((nd) => nd.isOpp);
-    const youLayer = layer.filter((nd) => !nd.isOpp);
-
-    if (oppLayer.length) {
+    if (oppFrontier.size > 0) {
+      const oppBatch = [...oppFrontier]
+        .filter((nd) => !nd.expanded && nd.ply < maxPly)
+        .sort((a, b) => nodePriority(b) - nodePriority(a) || a.ply - b.ply || a.id.localeCompare(b.id));
+      oppFrontier.clear();
       const items = [];
-      for (const nd of oppLayer) {
+      for (const nd of oppBatch) {
+        nd.expanded = true;
         const chess = new Chess(nd.fen);
         if (chess.isGameOver()) continue;
         const { cols, ucis } = legalColsAndUcis(chess);
@@ -226,93 +255,86 @@ export async function buildScoutPrepTree({
           nd.keptProbs = probs;
 
           for (let j = 0; j < kept.length; j++) {
-            const mi = kept[j];
-            const u = nd.legalUcis[mi];
+            const u = nd.legalUcis[kept[j]];
             const ch = childState(nd, u);
             if (!ch) continue;
-            const cid = `${ch.key}|${curPly + 1}`;
-            nd.children.set(u, cid);
-            const mU = oppIsWhite ? u : mirrorMove(u);
-            const reC = nd.reachEst * probs[j];
-            const existing = nodes.get(cid);
-            if (!existing) {
-              nodes.set(cid, {
-                id: cid,
-                fen: ch.fen,
-                key: ch.key,
-                ply: curPly + 1,
-                ucis: [...nd.ucis, u],
-                boards: ch.boards,
-                isOpp: false,
-                own: mU,
-                opp: nd.opp,
-                kpf: ch.kpf,
-                children: new Map(),
-                reachEst: reC, bestPathReach: reC, nPos: 0,
-              });
-            } else {
-              existing.reachEst += reC;
-              if (reC > (existing.bestPathReach ?? 0)) { existing.bestPathReach = reC; existing.ucis = [...nd.ucis, u]; }
-            }
+            upsertChild(nd, u, ch, {
+              isOpp: false, own: oppIsWhite ? u : mirrorMove(u), opp: nd.opp,
+              reach: nd.reachEst * probs[j], combine: "sum", frontier: youFrontier,
+            });
           }
         }
       }
+      continue;
     }
 
-    if (youLayer.length) {
-      for (const nd of youLayer) {
+    if (youFrontier.size === 0 || youExpanded >= maxYouNodes) break;
+    const rankedYou = [...youFrontier]
+      .filter((nd) => !nd.expanded && nd.ply < maxPly)
+      .sort((a, b) => nodePriority(b) - nodePriority(a) || a.ply - b.ply || a.id.localeCompare(b.id));
+    if (!rankedYou.length) {
+      youFrontier.clear();
+      break;
+    }
+    const remainingBudget = maxYouNodes - youExpanded;
+    const take = Math.min(batchLimit, remainingBudget, rankedYou.length);
+    const batch = [];
+    for (const nd of rankedYou) {
+      if (batch.length >= take) break;
+      youFrontier.delete(nd);
+      nd.expanded = true;
+      const chess = new Chess(nd.fen);
+      if (chess.isGameOver()) continue;
+      batch.push(nd);
+    }
+    if (!batch.length) continue;
+
+    const mpvs = await Promise.all(
+      batch.map(async (nd) => {
         if (shouldCancel()) return null;
-        if (youExpanded >= maxYouNodes) break;
-        const chess = new Chess(nd.fen);
-        if (chess.isGameOver()) continue;
+        const mpv = await evalMultiPv(nd.fen, 5);
         youExpanded += 1;
         onProgress?.({ phase: "prep-tree", done: youExpanded, total: maxYouNodes });
+        return mpv;
+      }),
+    );
+    if (shouldCancel()) return null;
 
-        const mpv = await evalMultiPv(nd.fen, 5);
-        if (!mpv.length) continue;
-        const bestWp = mpv[0].wp;
-        const cands = mpv.filter((m) => m.wp >= bestWp - wpTol).slice(0, 3);
-        const picked = cands.length ? cands : [mpv[0]];
-        nd.youCands = picked;
+    for (let bi = 0; bi < batch.length; bi++) {
+      const nd = batch[bi];
+      const mpv = mpvs[bi];
+      if (!mpv?.length) continue;
+      const bestWp = mpv[0].wp;
+      const picked = mpv.filter((m) => m.wp >= bestWp - wpTol).slice(0, 3);
+      const chosenCands = picked.length ? picked : [mpv[0]];
+      nd.youCands = chosenCands;
 
-        for (const cand of picked) {
-          const ch = childState(nd, cand.uci);
-          if (!ch) continue;
-          const cid = `${ch.key}|${curPly + 1}`;
-          nd.children.set(cand.uci, cid);
-          const youWhite = !oppIsWhite;
-          const mU = youWhite ? cand.uci : mirrorMove(cand.uci);
-          const existing = nodes.get(cid);
-          if (!existing) {
-            nodes.set(cid, {
-              id: cid,
-              fen: ch.fen,
-              key: ch.key,
-              ply: curPly + 1,
-              ucis: [...nd.ucis, cand.uci],
-              boards: ch.boards,
-              isOpp: true,
-              own: nd.own,
-              opp: mU,
-              kpf: ch.kpf,
-              children: new Map(),
-              reachEst: nd.reachEst, bestPathReach: nd.reachEst, nPos: 0,
-            });
-          } else {
-            existing.reachEst = Math.max(existing.reachEst, nd.reachEst);
-            if (nd.reachEst > (existing.bestPathReach ?? 0)) { existing.bestPathReach = nd.reachEst; existing.ucis = [...nd.ucis, cand.uci]; }
-          }
-        }
+      for (const cand of chosenCands) {
+        const ch = childState(nd, cand.uci);
+        if (!ch) continue;
+        upsertChild(nd, cand.uci, ch, {
+          isOpp: true, own: nd.own, opp: !oppIsWhite ? cand.uci : mirrorMove(cand.uci),
+          reach: nd.reachEst, combine: "max", frontier: oppFrontier,
+        });
       }
     }
   }
 
   // Evaluate all leaf nodes and all your-turn nodes (used as immediate value vi in discounted DP)
-  const evalTargets = [...nodes.values()].filter((nd) => nd.children.size === 0 || !nd.isOpp);
-  for (let i = 0; i < evalTargets.length; i++) {
-    if (shouldCancel()) return null;
-    await evalSingle(evalTargets[i].fen);
+  const evalTargets = [...new Set(
+    [...nodes.values()].filter((nd) => nd.children.size === 0 || !nd.isOpp).map((nd) => nd.fen),
+  )];
+  if (evalTargets.length) {
+    if (batchLimit > 1) {
+      await Promise.all(evalTargets.map((fen) => (shouldCancel() ? null : evalSingle(fen))));
+    } else {
+      for (let i = 0; i < evalTargets.length; i++) {
+        if (shouldCancel()) return null;
+        await evalSingle(evalTargets[i]);
+      }
+    }
   }
+  if (shouldCancel()) return null;
 
   function sfYouAt(nd) {
     const stmWp = sfSingleCache.get(nd.fen) ?? 0.5;
@@ -327,80 +349,43 @@ export async function buildScoutPrepTree({
   const sfBestMove = new Map(); // your nodeId -> SF_BEST uci
   const moveValues = new Map(); // your nodeId -> Map<uci, { v, vBase, sfCp }>
 
+  const setLeaf = (id, v) => { V.set(id, v); Vbase.set(id, v); Vsf.set(id, v); };
   for (let ply = maxPly; ply >= 0; ply--) {
     for (const nd of nodes.values()) {
       if (nd.ply !== ply) continue;
-      if (nd.children.size === 0) {
-        const v0 = sfYouAt(nd);
-        V.set(nd.id, v0);
-        Vbase.set(nd.id, v0);
-        Vsf.set(nd.id, v0);
-        continue;
-      }
+      if (nd.children.size === 0) { setLeaf(nd.id, sfYouAt(nd)); continue; }
       if (nd.isOpp) {
-        if (!nd.keptOpp?.length || !nd.lpFinal) {
-          const v0 = sfYouAt(nd);
-          V.set(nd.id, v0);
-          Vbase.set(nd.id, v0);
-          Vsf.set(nd.id, v0);
-          continue;
-        }
+        if (!nd.keptOpp?.length || !nd.lpFinal) { setLeaf(nd.id, sfYouAt(nd)); continue; }
         const pPers = nd.keptProbs;
         const pBase = normalizedSubsetProbs(nd.lpBase || nd.lpFinal, nd.keptOpp);
-        let val = 0;
-        let valBase = 0;
-        let valSf = 0;
+        let val = 0, valBase = 0, valSf = 0;
         for (let j = 0; j < nd.keptOpp.length; j++) {
-          const u = nd.legalUcis[nd.keptOpp[j]];
-          const cnd = nodes.get(nd.children.get(u));
+          const cnd = nodes.get(nd.children.get(nd.legalUcis[nd.keptOpp[j]]));
           if (!cnd) continue;
           const vi = sfYouAt(cnd);
-          const vChild = V.get(cnd.id) ?? vi;
-          const vChildBase = Vbase.get(cnd.id) ?? vi;
-          const vChildSf = Vsf.get(cnd.id) ?? vi;
-          val += pPers[j] * ((1 - gamma) * vi + gamma * vChild);
-          valBase += pBase[j] * ((1 - gamma) * vi + gamma * vChildBase);
-          valSf += pPers[j] * ((1 - gamma) * vi + gamma * vChildSf);
+          val += pPers[j] * ((1 - gamma) * vi + gamma * (V.get(cnd.id) ?? vi));
+          valBase += pBase[j] * ((1 - gamma) * vi + gamma * (Vbase.get(cnd.id) ?? vi));
+          valSf += pPers[j] * ((1 - gamma) * vi + gamma * (Vsf.get(cnd.id) ?? vi));
         }
-        V.set(nd.id, val);
-        Vbase.set(nd.id, valBase);
-        Vsf.set(nd.id, valSf);
+        V.set(nd.id, val); Vbase.set(nd.id, valBase); Vsf.set(nd.id, valSf);
       } else {
         const cands = nd.youCands || [];
-        if (!cands.length) {
-          const v0 = sfYouAt(nd);
-          V.set(nd.id, v0);
-          Vbase.set(nd.id, v0);
-          Vsf.set(nd.id, v0);
-          continue;
-        }
+        if (!cands.length) { setLeaf(nd.id, sfYouAt(nd)); continue; }
         const sfUci = cands[0].uci;
         sfBestMove.set(nd.id, sfUci);
-        const sfCid = nd.children.get(sfUci);
-        const sfCnd = nodes.get(sfCid);
+        const sfCnd = nodes.get(nd.children.get(sfUci));
         Vsf.set(nd.id, sfCnd ? (Vsf.get(sfCnd.id) ?? sfYouAt(sfCnd)) : sfYouAt(nd));
 
-        let pickUci = sfUci;
-        let pickVal = -Infinity;
-        let pickBase = 0.5;
+        let pickUci = sfUci, pickVal = -Infinity, pickBase = 0.5;
         const mvMap = new Map();
         for (const cand of cands) {
-          const cid = nd.children.get(cand.uci);
-          const cnd = nodes.get(cid);
+          const cid = nd.children.get(cand.uci), cnd = nodes.get(cid);
           if (!cnd) continue;
-          const vc = V.get(cnd.id) ?? sfYouAt(cnd);
-          const vb = Vbase.get(cnd.id) ?? sfYouAt(cnd);
+          const vc = V.get(cnd.id) ?? sfYouAt(cnd), vb = Vbase.get(cnd.id) ?? sfYouAt(cnd);
           mvMap.set(cand.uci, { v: vc, vBase: vb, cp: cand.cp, mate: cand.mate, wp: cand.wp, childId: cid });
-          if (vc > pickVal) {
-            pickVal = vc;
-            pickBase = vb;
-            pickUci = cand.uci;
-          }
+          if (vc > pickVal) { pickVal = vc; pickBase = vb; pickUci = cand.uci; }
         }
-        moveValues.set(nd.id, mvMap);
-        bestMove.set(nd.id, pickUci);
-        V.set(nd.id, pickVal);
-        Vbase.set(nd.id, pickBase);
+        moveValues.set(nd.id, mvMap); bestMove.set(nd.id, pickUci); V.set(nd.id, pickVal); Vbase.set(nd.id, pickBase);
       }
     }
   }
@@ -436,16 +421,8 @@ export async function buildScoutPrepTree({
       const baseWp = Vbase.get(nd.id) ?? endWp;
       const sfWp = Vsf.get(nd.id) ?? endWp;
       rawLines.push({
-        ucis: pathUcis,
-        terminalFen: nd.fen,
-        terminalKey: nd.key,
-        reach,
-        lastReplyProb,
-        expectedWp: endWp,
-        baseWp,
-        sfWp,
-        excessWp: endWp - baseWp,
-        gainVsSfWp: endWp - sfWp,
+        ucis: pathUcis, terminalFen: nd.fen, terminalKey: nd.key, reach, lastReplyProb,
+        expectedWp: endWp, baseWp, sfWp, excessWp: endWp - baseWp, gainVsSfWp: endWp - sfWp,
       });
       return;
     }
@@ -533,39 +510,20 @@ export async function buildScoutPrepTree({
     const userScorePct = Math.round(line.expectedWp * 100);
 
     lines.push({
-      ucis: line.ucis,
-      sans,
-      terminalFen: line.terminalFen,
-      terminalKey: line.terminalKey,
-      reach: line.reach,
-      lastReplyProb: line.lastReplyProb,
-      expectedWp: line.expectedWp,
-      baseWp: line.baseWp,
-      sfWp: line.sfWp,
-      gainVsSfWp: gain,
-      excessWp: excess,
-      userScorePct,
-      oppScorePct,
-      prefilterScore: bestDecisionCp,
-      isNovelty,
+      ucis: line.ucis, sans, terminalFen: line.terminalFen, terminalKey: line.terminalKey,
+      reach: line.reach, lastReplyProb: line.lastReplyProb, expectedWp: line.expectedWp,
+      baseWp: line.baseWp, sfWp: line.sfWp, gainVsSfWp: gain, excessWp: excess,
+      userScorePct, oppScorePct, prefilterScore: bestDecisionCp, isNovelty,
       minOppPosVisits: Number.isFinite(minOppPosVisits) ? minOppPosVisits : 0,
-      chosenDeviationUci,
-      utility,
-      source: "prep-tree",
+      chosenDeviationUci, utility, source: "prep-tree",
     });
   }
 
   lines.sort((a, b) => b.utility - a.utility || b.reach - a.reach || a.ucis.join(">").localeCompare(b.ucis.join(">")));
 
   return {
-    oppColor,
-    rootExpectedWp: V.get(rootId) ?? 0.5,
-    rootSfWp: Vsf.get(rootId) ?? 0.5,
-    rootBaseWp: Vbase.get(rootId) ?? 0.5,
-    treeGainVsSfWp: (V.get(rootId) ?? 0.5) - (Vsf.get(rootId) ?? 0.5),
-    nNodes: nodes.size,
-    nYouExpanded: youExpanded,
-    lines: lines.slice(0, budget),
-    allLines: lines,
+    oppColor, rootExpectedWp: V.get(rootId) ?? 0.5, rootSfWp: Vsf.get(rootId) ?? 0.5,
+    rootBaseWp: Vbase.get(rootId) ?? 0.5, treeGainVsSfWp: (V.get(rootId) ?? 0.5) - (Vsf.get(rootId) ?? 0.5),
+    nNodes: nodes.size, nYouExpanded: youExpanded, lines: lines.slice(0, budget), allLines: lines,
   };
 }

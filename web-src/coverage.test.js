@@ -178,7 +178,7 @@ describe("first-gap coverage", () => {
     controller.abort();
     await expect(result).rejects.toMatchObject({ name: "AbortError" });
   });
-  it("follows transpositions through deeper descendants without throwing or duplicating gaps", async () => {
+  it.each([0.6, 0.4])("follows transpositions without duplicating gaps at direct reach %s", async (direct) => {
     const nodes = tree([
       ["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5"],
       ["d4", "e6", "c4", "d5"],
@@ -194,7 +194,7 @@ describe("first-gap coverage", () => {
             ? [{ move_uci: "e7e6", probability: 1 }]
             : [{ move_uci: "d7d5", probability: 1 }];
         }
-        return [{ move_uci: "d7d5", probability: 0.6 }, { move_uci: "e7e6", probability: 0.4 }];
+        return [{ move_uci: "d7d5", probability: direct }, { move_uci: "e7e6", probability: 1 - direct }];
       }),
     });
     expect(result.coverage).toBeCloseTo(0.7);
@@ -222,6 +222,46 @@ describe("first-gap coverage", () => {
     expect(result.coverage).toBe(0);
     expect(result.gapMass).toBe(1);
     expect(result.gaps[0]).toMatchObject({ moveSan: "d5", kind: "missing_reply" });
+    mass(result);
+  });
+
+  it("batches frontier opponent predictions and deduplicates transposed positions", async () => {
+    const nodes = tree([
+      ["d4", "d5", "c4", "e6", "Nc3"],
+      ["d4", "e6", "c4", "d5", "Nc3"],
+    ]);
+    const batchSizes = [];
+    const singleCalls = [];
+    const readFor = (fen) => {
+      const c = new Chess(fen);
+      if (c.get("c3")?.type === "n") {
+        return [{ move_uci: "g8f6", probability: 0.7 }, { move_uci: "f8e7", probability: 0.3 }];
+      }
+      if (c.get("c4")?.type === "p") {
+        return c.get("d5")
+          ? [{ move_uci: "e7e6", probability: 1 }]
+          : [{ move_uci: "d7d5", probability: 1 }];
+      }
+      return [{ move_uci: "d7d5", probability: 0.6 }, { move_uci: "e7e6", probability: 0.4 }];
+    };
+    const batchProvider = {
+      predictions: async ({ fen }) => {
+        singleCalls.push(fen);
+        return readFor(fen);
+      },
+      batch: async (type, { fens }) => {
+        expect(type).toBe("positionReadBatch");
+        batchSizes.push(fens.length);
+        return fens.map((fen) => ({ predictions: readFor(fen) }));
+      },
+    };
+    const result = await scan(nodes, { maxDepth: 7, provider: batchProvider });
+    // After 1.d4 (single call), the two 2.c4 branches batch together (size 2), and the two
+    // transposed 3.Nc3 nodes deduplicate into 1 unique FEN read and 1 merged gap per missing reply.
+    expect(batchSizes).toContain(2);
+    expect(result.gaps).toHaveLength(2);
+    expect(result.gaps.find((g) => g.moveSan === "Nf6").impact).toBeCloseTo(0.7);
+    expect(result.gaps.find((g) => g.moveSan === "Be7").impact).toBeCloseTo(0.3);
     mass(result);
   });
 });

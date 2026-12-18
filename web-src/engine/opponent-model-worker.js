@@ -49,6 +49,7 @@ const INF_BATCH = 64;
 const PROJ_SEED = 12345;
 
 let tf = null;
+let gradientsReady = null;
 let manifest = null;
 let tensorNames = [];
 let baseWeights = null; // name -> tf.Tensor (FP32)
@@ -83,21 +84,25 @@ async function syncGpu() {
 }
 
 // WebGPU trains and serves twins. Without it the base model still runs on WebGL for
-// inference only (HPOS_HYB), which is what a phone gets.
+// inference only (HPOS_HYB), which is what a phone gets. WebGL and autograd gradients
+// are loaded lazily so WebGPU desktop skips the WebGL backend and pure HPOS inference
+// skips gradient registration entirely.
 async function ensureTf({ webgpu }) {
   if (tf) return tf;
   const core = await import("@tensorflow/tfjs-core");
-  await import("@tensorflow/tfjs-core/dist/register_all_gradients");
   await import("@tensorflow/tfjs-core/dist/public/chained_ops/register_all_chained_ops");
   const useGpu = webgpu && !!self.navigator?.gpu;
-  if (useGpu) await import("@tensorflow/tfjs-backend-webgpu");
-  await import("@tensorflow/tfjs-backend-webgl");
+  let ok = false;
   if (useGpu) {
+    await import("@tensorflow/tfjs-backend-webgpu");
     core.env().set("WEBGPU_MATMUL_PROGRAM_TYPE", 3);
     core.env().set("WEBGPU_CPU_FORWARD", false);
+    ok = await core.setBackend("webgpu").catch(() => false);
   }
-  let ok = useGpu ? await core.setBackend("webgpu").catch(() => false) : false;
-  if (!ok) ok = await core.setBackend("webgl").catch(() => false);
+  if (!ok) {
+    await import("@tensorflow/tfjs-backend-webgl");
+    ok = await core.setBackend("webgl").catch(() => false);
+  }
   if (!ok) throw new Error("Neither WebGPU nor WebGL is available");
   await core.ready();
   tf = core;
@@ -106,6 +111,11 @@ async function ensureTf({ webgpu }) {
     ? { vendor: info.vendor || "", architecture: info.architecture || "", device: info.device || "", description: info.description || "" }
     : {};
   return tf;
+}
+
+function ensureGradients() {
+  gradientsReady ??= import("@tensorflow/tfjs-core/dist/register_all_gradients").catch((err) => { gradientsReady = null; throw err; });
+  return gradientsReady;
 }
 
 function getProjTensor() {
@@ -140,25 +150,22 @@ async function handleInit({ manifestUrl, webgpu = false }) {
 
   initPromise = (async () => {
     postProgress("runtime", 0, 1);
-    await ensureTf({ webgpu });
-
-    const mResp = await fetch(manifestUrl || "/static/maia3/opponent-model.manifest.json");
-    if (!mResp.ok) throw new Error(`opponent manifest ${mResp.status}`);
-    manifest = await mResp.json();
-
-    // The weights live on the public model host, never on our server; the manifest
-    // pins the exact revision.
-    const url = `${manifest.asset_base}${manifest.file}`;
-    const { buf } = await loadVerifiedWeights({
-      entry: { file: manifest.file, bytes: manifest.bytes, sha256: manifest.sha256 },
-      url,
-      report: (stage, loaded, total) => postProgress(stage, loaded, total),
-      cache: {
-        get: getCachedOpponentWeights,
-        put: putCachedOpponentWeights,
-        del: deleteCachedOpponentWeights,
-      },
-    });
+    const loadWeights = (async () => {
+      const mResp = await fetch(manifestUrl || "/static/maia3/opponent-model.manifest.json");
+      if (!mResp.ok) throw new Error(`opponent manifest ${mResp.status}`);
+      const loadedManifest = await mResp.json();
+      // The weights live on the public model host, never on our server; the manifest
+      // pins the exact revision.
+      const url = `${loadedManifest.asset_base}${loadedManifest.file}`;
+      const { buf } = await loadVerifiedWeights({
+        entry: { file: loadedManifest.file, bytes: loadedManifest.bytes, sha256: loadedManifest.sha256 },
+        url, report: (stage, loaded, total) => postProgress(stage, loaded, total),
+        cache: { get: getCachedOpponentWeights, put: putCachedOpponentWeights, del: deleteCachedOpponentWeights },
+      });
+      return { loadedManifest, buf };
+    })();
+    const [, { loadedManifest, buf }] = await Promise.all([ensureTf({ webgpu }), loadWeights]);
+    manifest = loadedManifest;
 
     postProgress("decode", 0, 1);
     const u16 = new Uint16Array(buf);
@@ -204,6 +211,7 @@ async function handleTrainTwin(payload) {
 
   if (!baseWeights) throw new Error("Opponent model worker not initialized");
   if (tf.getBackend() !== "webgpu") throw new Error("Twin training needs WebGPU");
+  await ensureGradients();
   const n = dataset.n;
   if (!n || n < 1) throw new Error("Empty opponent dataset");
 

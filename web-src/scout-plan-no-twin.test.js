@@ -9,7 +9,10 @@ const provider = {
   prepareTwin: vi.fn(async () => ({ key: "twin-key", username: "rival", elo: 1800 })),
 };
 vi.mock("./engine/opponent-model-provider.js", () => ({ getOpponentModelProvider: () => provider }));
-vi.mock("./engine/stockfish-provider.js", () => ({ createEngineProvider: () => ({}) }));
+vi.mock("./engine/stockfish-provider.js", () => ({
+  ANALYSIS_MAX_NODES: 1_500_000,
+  createEngineProvider: () => ({}),
+}));
 
 const { runScoutPersonalization, prepareScoutTwin } = await import("./scout-personalize.js");
 

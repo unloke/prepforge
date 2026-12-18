@@ -8,6 +8,7 @@ import {
   splitPgnBlocks,
   titledGamesUrl,
 } from "./train-lucky-titled.js";
+import { createLuckyBalanceCheck } from "./train-lucky-balance.js";
 import { Chess } from "chess.js";
 
 const GAME_A = `[Event "rated blitz game"]
@@ -67,6 +68,22 @@ it("tries another position in the same feed when the engine rejects the first", 
   expect(picked.fen).toBe(acceptPosition.mock.calls[1][0]);
   expect(picked.fen).not.toBe(acceptPosition.mock.calls[0][0]);
   expect(h.fetchPgn).toHaveBeenCalledTimes(1);
+});
+
+it("prefers a fresh game over excluded positions with balanced annotations", async () => {
+  const board = new Chess();
+  board.loadPgn(GAME_A);
+  const moves = board.history();
+  board.reset();
+  board.header("Result", "1-0", "GameId", "rrdtEiYG");
+  const exclude = moves.map((move) => {
+    board.move(move);
+    board.setComment("[%eval 0.1]");
+    return board.fen();
+  });
+  const h = dynamicHarness({ feed: [board.pgn(), GAME_B].join("\n\n") });
+  const picked = await luckyTitledStart({ ...h, exclude, rng: () => 0, acceptPosition: async () => true });
+  expect(picked.gameId).toBe("kAdOQKeh");
 });
 
 it("never restores decided candidates when too few PGN evals pass the gate", async () => {
@@ -311,6 +328,34 @@ describe("luckyTitledStart live selection", () => {
     expect(picked?.fen).toContain(" ");
     expect(picked?.sans.length).toBeGreaterThanOrEqual(8);
     expect(picked?.score).toBeGreaterThanOrEqual(5);
+  });
+
+  it("createLuckyBalanceCheck reuses one provider via update() and caches repeated FENs", async () => {
+    const calls = [];
+    const check = createLuckyBalanceCheck({
+      createProvider: () => {
+        let curFen = null;
+        const snap = () => ({
+          fen: curFen, running: false, current_depth: 14,
+          pvs: [{ score_cp: 20, mate_in: null, pv_uci: ["e2e4"] }],
+        });
+        return {
+          open: async ({ fen }) => { curFen = fen; calls.push(["open", fen]); },
+          update: async ({ fen }) => { curFen = fen; calls.push(["update", fen]); },
+          snapshot: snap,
+          subscribe: (fn) => { queueMicrotask(() => fn(snap())); return () => {}; },
+          close: () => calls.push(["close"]),
+        };
+      },
+    });
+    const r1 = await check.evaluate("fen-1");
+    const r2 = await check.evaluate("fen-2");
+    const r3 = await check.evaluate("fen-1");
+    check.close();
+    expect(r1.score_cp).toBe(20);
+    expect(r2.score_cp).toBe(20);
+    expect(r3).toBe(r1);
+    expect(calls).toEqual([["open", "fen-1"], ["update", "fen-2"], ["close"]]);
   });
 
 });

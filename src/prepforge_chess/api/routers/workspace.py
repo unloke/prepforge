@@ -515,7 +515,9 @@ def _new_repertoire_payload(
     repo: WorkspaceRoutes, repertoire: Repertoire, owner: str, **kwargs: Any
 ) -> dict[str, Any]:
     """A just-saved repertoire's Build payload, its Library badge computed once."""
-    refresh_health_badge_after_tree_edit(repo, {"id": repertoire.id, "owner_user_id": owner})
+    refresh_health_badge_after_tree_edit(
+        repo, {"id": repertoire.id, "owner_user_id": owner}, repertoire=repertoire
+    )
     return build_workspace_payload(repo, repertoire.id, selected_node_id=repertoire.root_node.id, **kwargs)
 
 

@@ -361,18 +361,39 @@ export async function attachClientTrapGaps({ candidates, screens = [], evals, de
   let policyCalls = 0;
   emit("maia-traps-policy-start", { candidates: candidates.length, screens: screens.length });
   const work = [...candidates.map((cand) => [cand, true]), ...screens.map((cand) => [cand, false])];
+  const missingPolicy = work.filter(([cand]) => cand.naturalUci === undefined);
+  const batchedPolicy = new Map();
+  if (missingPolicy.length > 1 && typeof provider.batch === "function") {
+    if (shouldCancel?.()) throw cancelledError();
+    const fens = [...new Set(missingPolicy.map(([cand]) => cand.item.fen))];
+    try {
+      policyCalls += 1;
+      const reads = await provider.batch("positionReadBatch", { fens, rating });
+      if (shouldCancel && shouldCancel()) throw cancelledError();
+      fens.forEach((fen, k) => {
+        const preds = reads?.[k]?.predictions;
+        batchedPolicy.set(fen, preds && preds.length ? preds[0].move_uci : null);
+      });
+    } catch (err) {
+      if (err && err.cancelled) throw err;
+    }
+  }
   for (const [cand, deep] of work) {
     if (shouldCancel && shouldCancel()) throw cancelledError();
     let naturalUci = typeof cand.naturalUci === "string" ? cand.naturalUci : null;
     if (cand.naturalUci === undefined) {
-      try {
-        policyCalls += 1;
-        const preds = await provider.predictions({ fen: cand.item.fen, rating });
-        naturalUci = preds && preds.length ? preds[0].move_uci : null;
-      } catch (_) {
-        naturalUci = null;
+      if (batchedPolicy.has(cand.item.fen)) {
+        naturalUci = batchedPolicy.get(cand.item.fen);
+      } else {
+        try {
+          policyCalls += 1;
+          const preds = await provider.predictions({ fen: cand.item.fen, rating });
+          naturalUci = preds && preds.length ? preds[0].move_uci : null;
+        } catch (_) {
+          naturalUci = null;
+        }
+        if (shouldCancel && shouldCancel()) throw cancelledError();
       }
-      if (shouldCancel && shouldCancel()) throw cancelledError();
     }
     if (!naturalUci) continue; // no policy → trap un-evaluable
     if (naturalUci.toLowerCase() === String(cand.item.uci).toLowerCase()) {
@@ -413,8 +434,13 @@ export async function attachClientTrapGaps({ candidates, screens = [], evals, de
     });
     reads.forEach((ev, fen) => searched.set(fen, ev));
   };
+  const screenDepth = Math.max(SCREEN_MIN_DEPTH, (Number(depth) || SCREEN_MIN_DEPTH) - SCREEN_DEPTH_DROP);
+  if (screenDepth >= (Number(depth) || 0)) {
+    for (const fen of screenFens) deepFens.add(fen);
+    screenFens.clear();
+  }
   await run(deepFens, depth);
-  await run(screenFens, Math.max(SCREEN_MIN_DEPTH, (Number(depth) || SCREEN_MIN_DEPTH) - SCREEN_DEPTH_DROP));
+  await run(screenFens, screenDepth);
   const apply = () => {
     for (const p of plan) {
       const playedEval = evals.get(p.cand.playedAfterFen);
@@ -472,7 +498,7 @@ export async function attachAlternativeGaps({ candidates, critical = [], evals, 
     for (const { item, side, playedAfterFen } of cands) {
       const mine = lines.find((l) => l.move_uci === item.uci);
       const playedWc = mine ? wc(mine, side) : null;
-      if (playedWc === null || Math.abs(playedWc - wc(evals.get(playedAfterFen), side)) > CONFIRM_MAX_DRIFT) {
+      if (playedWc === null || wc(evals.get(playedAfterFen), side) - playedWc > CONFIRM_MAX_DRIFT) {
         delete item.trap_gap; // not confirmed at depth: the server can't grade it
         continue;
       }

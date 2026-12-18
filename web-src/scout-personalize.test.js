@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { Chess } from "chess.js";
-import { buildPersonalizedPlanForColor, verifyPlanRow, PLAN_USER_FLOOR_CP } from "./scout-personalize.js";
+import {
+  buildPersonalizedPlanForColor,
+  createPrepTreeSfClient,
+  verifyPlanRow,
+  PLAN_USER_FLOOR_CP,
+} from "./scout-personalize.js";
+import { createScanEvalCache, SCOUT_ENGINE_DEPTH } from "./scout-engine.js";
 import { normalizeLogProbs } from "./engine/opponent-hpos.js";
 import { renderScoutProfile, scoutPlanStatsHtml } from "./scout-report.js";
 
@@ -106,5 +112,31 @@ describe("scout-personalize", () => {
       const mated = client({ [boardAfter("e2e4", "e7e5", "f2f4")]: { mate: 3 } });
       expect(await verifyPlanRow(row(["e2e4", "e7e5", "f2f4", "e5f4"]), { oppColor: "black", sfClient: mated })).toBeNull();
     });
+  });
+
+  it("createPrepTreeSfClient reuses deeper Deep Scan cache hits without starting Stockfish", async () => {
+    const sharedEvalCache = createScanEvalCache();
+    const c = new Chess();
+    c.move("e4");
+    const fenAfterE4 = c.fen(); // Black to move; White +40cp -> STM (Black) -40cp
+    sharedEvalCache.set(SCOUT_ENGINE_DEPTH, fenAfterE4, {
+      score_cp: 40,
+      mate_in: null,
+      best_move_uci: "c7c5",
+      pv: ["c7c5"],
+      depth: SCOUT_ENGINE_DEPTH,
+    });
+    let providerCreated = false;
+    const sfClient = createPrepTreeSfClient({
+      createProvider: () => {
+        providerCreated = true;
+        throw new Error("should not invoke Stockfish on shared cache hit");
+      },
+      sharedEvalCache,
+    });
+    const res = await sfClient.evalSingle(fenAfterE4);
+    expect(providerCreated).toBe(false);
+    expect(res).toEqual({ uci: "c7c5", cp: -40, mate: null });
+    await sfClient.close();
   });
 });

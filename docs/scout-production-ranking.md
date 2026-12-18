@@ -1,6 +1,6 @@
 # Scout production ranking
 
-Updated 2026-10-22. Scoring version **10**; Module B identity remains `scout-v2`.
+Scoring version **11** (`SCOUT_SCORING_VERSION = 11`); Module B identity remains `scout-v2`.
 
 Production shows twelve observed opening lines per colour (fewer only when the
 games hold fewer distinct branches). Every row is a real game's line played to the end of the
@@ -127,28 +127,21 @@ rows, median runtime <= 125% and p95 <= 150% of OLD. Results on one
 in-sample corpus do not establish predictive quality; chronological held-out
 validation is required before making that claim.
 
-## Path guard
+## Personalized Prep Tree and Path Guard (v11)
 
-v10 gates only the leaf. The guard (`web-src/scout-path-guard.js`, from
-[`research/scout-v11`](https://github.com/unloke/prepforge/tree/history/archive/2026-10-31/research/scout-v11) on the `history` branch) also checks every position after a preparing-side move in a
-shown line, with the same rule (CP < -75 or an adverse mate). Each line is read deepest
-first with one `ucinewgame`: a depth-6 screen, confirmed at depth 8 when it is within
-50cp of the floor. Unsafe after the anchor: the next most common continuation (<= 3).
-Unsafe at or before it: the anchor is dropped (<= 4 per colour) while enough weak
-anchors remain. Extra nodes are capped at 450,000 per colour (30% of 300 x 5,000).
-When the budget runs out, v10's own rows stay and are marked `unverified`; a confirmed
-unsafe row with no replacement stays and is marked `risk` (shown as `!`). Row count and
-weak count are never below v10's.
+Production personalizes opening recommendations with Scout-ML v4 (`web-src/scout-personalize.js`
+and `web-src/scout-prep-tree.js`):
 
-Each colour's pass runs right after its Stockfish prefilter and before its lines are
-published, on the input a render would select from. The first engine-ranked plan shown
-is therefore the guarded one. Rows new to a re-ranked plan fade in.
-Each render replays the recorded verdict trace without engine reads. If the input
-changes, the replay falls back to cached position verdicts and the pass runs again (at most three times).
-The research verdict was FAIL (-34.5% masked rows, against a 40% target); the guarded
-selection is the only ranking path the app runs.
+1. **HPOS_HYB opponent policy**: recency-weighted opening counts tilt the Maia3 base policy.
+2. **Best-First B4 Discounted Expectimax prep tree**: expands up to `maxPly = 10` (`maxYouNodes = 18`)
+   ordered by discounted reach priority (`reachEst * 0.75^floor(ply / 2)`), evaluating batches
+   across a pooled browser Stockfish worker pool (`createPrepTreeSfClient`) that also reuses
+   deeper depth-12 hits from `scoutState.scanEvalCache`. Phones keep that pool to one worker.
+3. **B2 Passive Excess**: scores frequent opponent positions for habits where the opponent
+   plays measurably worse than rating peers (`HABIT_EXCESS = 0.015`).
+4. **Row path guard (`verifyPlanRow`)**: every user move along a published plan row must hold
+   at or above `PLAN_USER_FLOOR_CP = -90`, and opponent-ending rows receive an engine answer.
 
-The former `?scoutV13=1` experimental runtime was retired and its code moved to
-[`archive/2026-10-31/research/lib/`](https://github.com/unloke/prepforge/tree/history/archive/2026-10-31/research/lib) on the `history`
-branch. Historical material on the `history` branch does not constrain current
-production ranking.
+The former `web-src/scout-path-guard.js` and `?scoutV13=1` experimental runtime were retired
+and moved to the `history` branch. Historical material on the `history` branch does not
+constrain current production ranking.

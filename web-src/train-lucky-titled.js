@@ -250,7 +250,9 @@ function leaderboardPlayerNames(payload) {
 }
 
 export function pgnEvalCpByFen(block) {
-  const game = new Chess(), evals = new Map();
+  const evals = new Map();
+  if (!String(block || "").includes("[%eval")) return evals;
+  const game = new Chess();
   try { game.loadPgn(block); } catch { return evals; }
   for (const { fen, comment } of game.getComments()) {
     const raw = comment.match(/\[%eval\s+([^\]\s]+)\]/)?.[1];

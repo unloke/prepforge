@@ -152,21 +152,18 @@ describe("attachClientTrapGaps", () => {
     expect("trap_gap" in cand.item).toBe(false);
   });
 
-  it("aborts the second pass when cancellation arrives", async () => {
-    const cand = brilliantCandidate();
-    await expect(
-      attachClientTrapGaps({
-        candidates: [cand],
-        evals: new Map([[AFTER_E4, { score_cp: 200, mate_in: null }]]),
-        depth: 12,
-        rating: 1500,
-        provider: fakeProvider({ naturalUci: "d2d4" }),
-        analyzeFn: fakeAnalyzeFn({ [AFTER_D4]: -100 }),
-        shouldCancel: () => true, // Stop pressed
-        cancelledError,
-      }),
-    ).rejects.toMatchObject({ cancelled: true });
-    expect("trap_gap" in cand.item).toBe(false);
+  it.each([1, 2])("skips policy reads after cancellation with %i candidates", async (count) => {
+    const candidates = Array.from({ length: count }, () => brilliantCandidate());
+    let calls = 0;
+    const read = async () => { calls++; return []; };
+    await expect(attachClientTrapGaps({
+      candidates,
+      provider: { predictions: read, batch: read },
+      shouldCancel: () => true,
+      cancelledError,
+    })).rejects.toMatchObject({ cancelled: true });
+    expect(calls).toBe(0);
+    for (const cand of candidates) expect("trap_gap" in cand.item).toBe(false);
   });
 });
 
@@ -569,6 +566,14 @@ describe("attachAlternativeGaps (deep confirmation)", () => {
     expect("trap_gap" in cand.item).toBe(false);
   });
 
+  it("keeps the trap_gap when deeper confirmation proves the move even stronger", async () => {
+    const cand = brilliantCandidate({ item: { fen: START_FEN, uci: "e2e4", trap_gap: 0.2 } });
+    // Analysis: +0.30; confirmation at depth+2: +3.00 (deeper search reveals the sacrifice wins).
+    await attachAlternativeGaps({ ...base, candidates: [cand], evals, analyzeFn: async () => read([["e2e4", 300], ["d2d4", 20], ["g1f3", -100]]) });
+    expect(cand.item.trap_gap).toBe(0.2);
+    expect(cand.item.only_move_gap).toBeCloseTo(wc(300) - wc(20), 10);
+  });
+
   it("drops the trap_gap when the confirmation read is missing (fail closed)", async () => {
     const cand = brilliantCandidate({ item: { fen: START_FEN, uci: "e2e4", trap_gap: 0.2 } });
     await attachAlternativeGaps({ ...base, candidates: [cand], evals, analyzeFn: async () => new Map() });
@@ -696,11 +701,7 @@ describe("Great critical-find funnel", () => {
       analyzeFn: async (o) => {
         calls.push({ depth: o.depth, multipv: o.multipv, positions: o.positions });
         if (o.multipv === 1) return new Map([[AFTER_D4, { score_cp: -150, mate_in: null }]]);
-        return new Map([[START_FEN, {
-          score_cp: 100, mate_in: null, best_move_uci: "e2e4",
-          second: { move_uci: "c2c4", score_cp: 90, mate_in: null },
-          third: { move_uci: "g1f3", score_cp: -200, mate_in: null },
-        }]]);
+        return new Map([[START_FEN, { score_cp: 100, mate_in: null, best_move_uci: "e2e4", second: { move_uci: "c2c4", score_cp: 90, mate_in: null }, third: { move_uci: "g1f3", score_cp: -200, mate_in: null } }]]);
       },
     });
     expect(calls).toEqual([
@@ -741,14 +742,8 @@ describe("Great critical-find funnel", () => {
   });
 
   it("skips a decided game", async () => {
-    const decided = new Map([
-      [START_FEN, { score_cp: 900, mate_in: null, best_move_uci: "e2e4" }],
-      [AFTER_E4, { score_cp: 900, mate_in: null }],
-    ]);
-    const out = await computeBrilliantAssessments({
-      moves, evals: decided, depth: 16, rating: 1500, provider: provider("d2d4"), shouldCancel: () => false,
-      analyzeFn: async () => { throw new Error("no search expected"); },
-    });
+    const decided = new Map([[START_FEN, { score_cp: 900, mate_in: null, best_move_uci: "e2e4" }], [AFTER_E4, { score_cp: 900, mate_in: null }]]);
+    const out = await computeBrilliantAssessments({ moves, evals: decided, depth: 16, rating: 1500, provider: provider("d2d4"), shouldCancel: () => false, analyzeFn: async () => { throw new Error("no search expected"); } });
     expect("trap_gap" in out[0]).toBe(false);
   });
 });
