@@ -197,7 +197,7 @@ describe("Scout add to prep checks the tree it writes to", () => {
     await writer.addToPrep({ ucis: ["e2e4", "c7c5", "g1f3", "d7d6"], sans: ["e4", "c5", "Nf3", "d6"] }, "white");
     expect(deps.api).toHaveBeenCalledWith("/api/build/action", {
       method: "POST",
-      body: { repertoire_id: "sicilian", action: "enable_branch", node_id: "c" },
+      body: { repertoire_id: "sicilian", action: "enable_path", node_id: "c" },
     });
     expect(build.nodes.find((n) => n.id === "c").is_enabled).toBe(true);
     expect(deps.queueBuildAdd.mock.calls.map(([node]) => node.uci)).toEqual(["d7d6"]);

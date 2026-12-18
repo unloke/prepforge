@@ -207,6 +207,17 @@ def test_disable_and_enable_are_explicit_so_a_repeat_is_idempotent(client):
     assert next(n for n in _load(client, rep)["nodes"] if n["id"] == e4)["is_enabled"] is True
 
 
+def test_enable_path_keeps_the_switched_off_lines_below_it_off(client):
+    rep, _root, e4 = _setup(client)
+    c5 = _add(client, rep, e4, "c7c5", "tmp-p-1")["id_map"]["tmp-p-1"]
+    e5 = _add(client, rep, e4, "e7e5", "tmp-p-2")["id_map"]["tmp-p-2"]
+    _post(client, "/api/build/action", {"repertoire_id": rep, "node_id": e4, "action": "disable_branch"})
+    _post(client, "/api/build/action", {"repertoire_id": rep, "node_id": c5, "action": "enable_path"})
+    enabled = {n["id"]: n["is_enabled"] for n in _load(client, rep)["nodes"]}
+    assert enabled[e4] is True and enabled[c5] is True
+    assert enabled[e5] is False
+
+
 def test_failed_receipt_rolls_back_tree_revision_and_op(client, monkeypatch):
     from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 

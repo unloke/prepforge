@@ -173,8 +173,10 @@ export function createScoutPrepWriter(deps) {
       const existing = freshBuild.nodes.find((n) => n.parent_id === parentId && n.uci === uci);
       if (existing) {
         if (existing.is_enabled === false) {
+          // Enable this move and its ancestors only: the other lines you switched
+          // off below it stay off.
           try {
-            await api("/api/build/action", { method: "POST", body: { repertoire_id: repId, action: "enable_branch", node_id: existing.id } });
+            await api("/api/build/action", { method: "POST", body: { repertoire_id: repId, action: "enable_path", node_id: existing.id } });
             existing.is_enabled = true;
           } catch { complete = false; break; }
         }

@@ -685,10 +685,18 @@ class OpeningBuilderService:
     def enable_branch(self, repertoire_id: str, node_id: str) -> OpeningNode:
         return self._set_branch_enabled(repertoire_id, node_id, True)
 
-    def _set_branch_enabled(self, repertoire_id: str, node_id: str, enabled: bool) -> OpeningNode:
+    def enable_path(self, repertoire_id: str, node_id: str) -> OpeningNode:
+        """Enable one node and its ancestor chain, leaving its subtree as it is:
+        writing a line through a disabled move must not bring back the other
+        lines the user switched off below it."""
+        return self._set_branch_enabled(repertoire_id, node_id, True, subtree=False)
+
+    def _set_branch_enabled(
+        self, repertoire_id: str, node_id: str, enabled: bool, *, subtree: bool = True
+    ) -> OpeningNode:
         repertoire = self._load_repertoire_or_raise(repertoire_id)
         node = self._find_node_or_raise(repertoire.root_node, node_id)
-        changed = list(node.walk())
+        changed = list(node.walk()) if subtree else ([node] if node.is_enabled != enabled else [])
         if enabled:
             # A-02: a node is only reachable through ENABLED ancestors, so
             # re-enabling a branch also re-enables its ancestor chain. "Enabled"
@@ -699,6 +707,8 @@ class OpeningBuilderService:
                 current = self._find_node_or_raise(repertoire.root_node, current.parent_id)
                 if not current.is_enabled:
                     changed.append(current)
+        if not changed:
+            return node
         for target in changed:
             target.is_enabled = enabled
         self.repository.update_opening_nodes(
