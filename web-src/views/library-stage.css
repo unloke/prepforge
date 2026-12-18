@@ -165,5 +165,5 @@
   /* A running streak leads; the queue joins the quiet line under it. */
   #view-dashboard .today:has(.today-streak:not([data-count="0"])) { grid-template-areas: "streak streak train" "queue more train"; }
   #view-dashboard .today:has(.today-streak:not([data-count="0"])) .today-queue { color: var(--muted); font-size: 13px; }
-  #view-dashboard .today:has(.today-streak:not([data-count="0"])) :is(.today-more:not(:empty), .today-warning)::before { content: "\B7\00a0"; }
+  #view-dashboard .today:has(.today-streak:not([data-count="0"])) :is(.today-more:not(:empty), .today-warning)::before { content: "\00a0\B7\00a0"; }
 }
