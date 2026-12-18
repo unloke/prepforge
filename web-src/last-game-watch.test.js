@@ -105,6 +105,7 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
     body("export function finishedRecently(").replace("export ", ""),
     body("function checkLatestLichessGame("),
     body("async function probeLatestLichessGame("),
+    body("function caughtUp("),
     body("async function recordGameMisses("),
     body("function showNewGameWidget("),
     body("export function holdNewGameNudge(").replace("export ", ""),
@@ -140,16 +141,24 @@ describe("latest-game watch", () => {
     expect(h.deps.setStatus).toHaveBeenCalledWith("2 forgotten moves from your games added to training");
   });
 
-  it("catches up on games played while away once, acknowledging a game too old to offer", async () => {
-    const h = watchHarness({ latestSequence: [gamePayload("old", { minutesAgo: 300 })] });
-    h.deps.postJson.mockImplementation(async (path) => (path === "/api/lichess/compare" ? { misses_recorded: 0 } : { ok: true }));
-    h.startLichessGameWatch();
-    await h.checkLatestLichessGame();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(compares(h)).toEqual([10]);
-    expect(h.shown).toHaveLength(0);
-    expect(seenWrites(h).map(([, body]) => body.lichess_id)).toEqual(["old"]);
-    expect(h.deps.setStatus).not.toHaveBeenCalled();
+  it("catches up on games played while away once per newest game, without acknowledging it", async () => {
+    const stored = new Map();
+    vi.stubGlobal("localStorage", { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, String(v)) });
+    const visit = async () => {
+      const h = watchHarness({ latestSequence: [gamePayload("old", { minutesAgo: 300 })] });
+      h.deps.postJson.mockImplementation(async (path) => (path === "/api/lichess/compare" ? { misses_recorded: 0 } : { ok: true }));
+      h.startLichessGameWatch();
+      await h.checkLatestLichessGame();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return h;
+    };
+    const first = await visit();
+    expect(compares(first)).toEqual([10]);
+    expect(first.shown).toHaveLength(0);
+    expect(seenWrites(first)).toEqual([]);
+    expect(first.deps.setStatus).not.toHaveBeenCalled();
+    expect(compares(await visit())).toEqual([]);
+    vi.unstubAllGlobals();
   });
 
   it("the first sighting is the silent baseline: an old game is never 'just finished'", async () => {

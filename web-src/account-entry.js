@@ -469,11 +469,9 @@ async function probeLatestLichessGame() {
     const age = Date.now() - Date.parse(latest.finished_at || "");
     if (!latest.is_new) return;
     if (age <= LICHESS_JUST_FINISHED_MS) showNewGameWidget(latest);
-    // Games played since the last visit: record their forgotten prep once. A
-    // game too old to offer is acknowledged here, so later visits skip it.
-    void recordGameMisses(CATCH_UP_GAMES, isCurrent).then((recorded) => {
-      if (recorded && age > LICHESS_JUST_FINISHED_MS && isCurrent()) void markLichessSeen(latest.lichess_id);
-    });
+    // Record forgotten prep from games played while away, once per newest game.
+    const mark = `${owner}:${latest.lichess_id}`;
+    if (!caughtUp(mark)) void recordGameMisses(CATCH_UP_GAMES, isCurrent).then((recorded) => recorded && caughtUp(mark, true));
     return;
   }
   const isNewerThanBaseline = latest.lichess_id !== appState.lichessBaselineId;
@@ -500,6 +498,11 @@ async function probeLatestLichessGame() {
 // Close the play→train loop without a trip to Games: the server matches the
 // newest games to the repertoires and records each move left from prep as a
 // miss (once per game), so it leads the next Train session.
+function caughtUp(mark, write = false) {
+  const key = "prepforge.lichessCaughtUp";
+  try { if (write) globalThis.localStorage?.setItem(key, mark); return globalThis.localStorage?.getItem(key) === mark; } catch { return false; }
+}
+
 // A failed read returns false; Games' Check still covers those games.
 async function recordGameMisses(count, isCurrent) {
   const result = await postJson("/api/lichess/compare", { count }).catch(() => null);
