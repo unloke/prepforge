@@ -16,6 +16,7 @@ import { checkPhoneBoard } from "./phone-board.mjs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
+import { routeLichessExplorer } from "./lichess-profile-route.mjs";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
@@ -182,6 +183,7 @@ const failures = [];
 
 async function fixturePage(options) {
   const page = await browser.newPage(options);
+  await routeLichessExplorer(page, (url) => api(`/api/lichess/explorer${url.search}`));
   if (BASE_URL) await page.route("**/api/**", (route) => {
     const url = new URL(route.request().url());
     return route.fulfill({ json: api(url.pathname + url.search) });

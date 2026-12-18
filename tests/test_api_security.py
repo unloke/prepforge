@@ -217,7 +217,7 @@ def test_sensitive_team_explorer_and_annotation_routes_register_limits():
     }
     expected.update(
         {
-            f"{lichess.__name__}.explorer_proxy",
+            f"{lichess.__name__}.compare",
             f"{workspace.__name__}.build_annotations",
         }
     )

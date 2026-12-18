@@ -4,8 +4,7 @@ The auth dependency reads through the request's ORM session, and that session
 autobegins a transaction that keeps its connection checked out until it ends.
 Left open, every route then borrows a second connection for its own reads while
 the first sits idle, so enough concurrent requests exhaust the pool waiting on
-one another. The Lichess routes likewise must not keep a connection checked out
-while they wait on Lichess.
+one another.
 """
 from __future__ import annotations
 
@@ -15,9 +14,7 @@ import pytest
 from sqlalchemy import event
 
 from api_helpers import csrf_headers
-from prepforge_chess.services.lichess_fetch import FetchedGame
 
-_START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 _PGN = """[Event "Rated Blitz game"]
 [Site "https://lichess.org/abc123"]
 [White "TestUser"]
@@ -83,32 +80,11 @@ def test_authenticated_read_holds_one_connection_at_a_time(signed_in, path):
     assert checkouts.peak == 1
 
 
-def test_explorer_waits_on_lichess_with_no_connection_out(linked, monkeypatch):
+def test_compare_holds_one_connection_at_a_time(linked):
     client, checkouts = linked
-    held = []
-
-    async def _fetch(url, token, **kwargs):
-        held.append(checkouts.now)
-        return {"moves": []}, 2
-
-    monkeypatch.setattr("prepforge_chess.services.lichess_fetch.fetch_explorer_json", _fetch)
-    r = client.get("/api/lichess/explorer/lichess", params={"fen": _START_FEN, "ratings": "2000"})
+    checkouts.reset()
+    r = client.post("/api/lichess/compare", json={
+        "count": 1, "sources": [{"username": "TestUser", "pgn": _PGN}],
+    }, headers=csrf_headers(client))
     assert r.status_code == 200, r.text
-    assert held == [0]
-
-
-def test_compare_and_latest_wait_on_lichess_with_no_connection_out(linked, monkeypatch):
-    client, checkouts = linked
-    held = []
-
-    def _fetch(*args, **kwargs):
-        held.append(checkouts.now)
-        return [FetchedGame(pgn=_PGN, white="TestUser", black="Opponent", result="1-0",
-                            lichess_id="abc123", event="Rated Blitz game",
-                            finished_at="2026-06-08T00:00:00Z")]
-
-    monkeypatch.setattr("prepforge_chess.services.lichess_fetch.fetch_recent_pgns", _fetch)
-    monkeypatch.setattr("prepforge_chess.services.lichess_fetch.fetch_latest_games_meta", _fetch)
-    assert client.get("/api/lichess/compare", params={"count": 1}).status_code == 200
-    assert client.get("/api/lichess/latest").status_code == 200
-    assert held == [0, 0]
+    assert checkouts.peak == 1

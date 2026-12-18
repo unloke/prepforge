@@ -27,7 +27,7 @@ import { beginLuckyDiscovery, finishLuckyDiscovery, luckyDiscoveryCurrent } from
 import { createPlayMoveHandler } from "../train-play-input.js";
 import { isNothingToTrainError } from "../train-start.js";
 import { planTrainRunIn, playTrainRunIn } from "../train-flow.js";
-import { recordSessionMiss, requeueMissedTarget } from "../train-retry.js";
+import { recordSessionMiss, requeueMissedTarget, scheduleRecallCard } from "../train-retry.js";
 import { createTrainHome, invalidateTrainPreview, loadTrainRepertoireOptions, playBook, playPickerColor, playRepertoireMeta, selectedTrainRepertoireIds, setPlayPickerColor, showTrainResult, syncTrainScreen, trainRowError, trainScopeLabel } from "./train-home.js";
 import { drillResult, playResult, smartResult } from "../train-result.js";
 import { saveRun } from "../train-history.js";
@@ -1430,8 +1430,9 @@ async function presentSmartPrompt(prompt, { attempt = 1 } = {}) {
   const side = sideToMoveFromFen(prompt.fen_before);
   updateTrainTurnBadge(side);
   if (prompt.kind === "new") {
-    // Teach-then-test: show the move and its idea; playing it (graded) is the
-    // first, easy rep — the real test comes when spaced repetition brings it back.
+    // Teach-then-test: show the move and its idea. Playing along the arrow is
+    // not a recall, so it is not graded; the line comes back a few cards later
+    // and that answer is the move's first spaced-repetition review.
     setTrainBanner(
       "teach",
       `New move: ${prompt.expected_san}`,
@@ -1492,14 +1493,12 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   // Recall means unaided: Hint 1-2 grade Hard; Hint 3 reveals the exact move so
   // dragging along its arrow grades Again, matching a miss reveal. A new move's
   // demonstration (the arrow shows it) is not a recall: it stays out of the
-  // first-try stats and grades Hard, so FSRS keeps it in learning and the next
-  // session tests it cold instead of waiting days for a first recall.
+  // first-try stats and writes no spaced repetition. Its recall card does both.
   const curCard = smart.queue[smart.cardIndex], demonstrating = prompt.kind === "new";
-  const revealed = trainState.trainHintLevel >= 3;
-  const hinted = demonstrating || (trainState.trainHintLevel > 0 && !revealed);
+  const revealed = trainState.trainHintLevel >= 3, hinted = trainState.trainHintLevel > 0 && !revealed;
   const graded = !curCard?.retry; // a retry card re-tests, never re-grades
   const scored = !demonstrating && graded;
-  if (attempt === 1 && graded) queueTrainAttempt(smart, prompt.expected_node_id, correct && !revealed, hinted);
+  if (attempt === 1 && graded && !demonstrating) queueTrainAttempt(smart, prompt.expected_node_id, correct && !revealed, hinted);
   if (correct) trackPreparationPractice({
     repertoireId: smart.queue[smart.cardIndex]?.repertoire_id || smart.repertoireId,
     nodeId: prompt.expected_node_id, fen: prompt.fen_before, completed: true,
@@ -1509,7 +1508,9 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   if (!correct) {
     // Only the first answer is graded (matches the synced SR write); the
     // accuracy chips therefore never count retries.
-    const retry = timedOut ? requeueMissedTarget(smart, prompt.target, { severity: "reveal" }) : requeueMissedTarget(smart, prompt.target);
+    // A slip while copying a demonstration needs no retry card: the line's recall card tests it.
+    const retry = demonstrating ? { pending: true }
+      : timedOut ? requeueMissedTarget(smart, prompt.target, { severity: "reveal" }) : requeueMissedTarget(smart, prompt.target);
     if (retry.added || retry.moved) markTrainPositionDirty();
     const later = retry.pending ? " It comes back soon." : "";
     if (attempt === 1) {
@@ -1581,6 +1582,9 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
     if ((hinted || revealed) && !demonstrating && requeueMissedTarget(smart, prompt.target, { severity: revealed ? "reveal" : "hint", scored }).added) markTrainPositionDirty();
     else if (!scored && !hinted && !revealed && !demonstrating && requeueMissedTarget(smart, prompt.target, { stageAdvance: true }).added) markTrainPositionDirty();
   }
+  // The demonstrated line's last move: queue its recall before the cursor is stored.
+  const shown = smart.queue[smart.cardIndex];
+  if (demonstrating && shown && smart.targetIndex + 1 >= shown.targets.length) scheduleRecallCard(smart);
   // Store the next cursor before animating an already-counted answer.
   rememberSmartSession({ advance: true });
   await renderTrainStats();

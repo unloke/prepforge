@@ -508,7 +508,6 @@ function switchView(name, { fromUrl = false } = {}) {
   }
   if (appState.currentView === "teams" && name !== "teams") teamsLazy.current?.invalidateRequests();
   if (appState.currentView !== name) notices.clearStatusOnNavigate();
-  document.getElementById("app-rail")?.classList.add("is-nav-collapsed");
   if (name !== "analyze") {
     analyzeLazy.current?.positionCoach.cancel();
     analyzeView?.endReview?.();

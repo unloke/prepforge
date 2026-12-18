@@ -90,11 +90,14 @@ def is_weak(progress: TrainingProgress) -> bool:
 def is_flagged_miss(progress: Optional[TrainingProgress]) -> bool:
     """A miss recorded outside a session (a game departure, Analyze's "train
     this"): FSRS always schedules after the review, so only those land due at
-    their own review time. The next graded answer clears the flag."""
+    their own review time. A move never trained carries no review at all, just
+    the due time that asks for it. The next graded answer clears the flag."""
+    if progress is None or progress.due_at is None:
+        return False
+    if progress.state == STATE_NEW:
+        return True
     return (
-        progress is not None
-        and progress.state in (STATE_LEARNING, STATE_RELEARNING)
-        and progress.due_at is not None
+        progress.state in (STATE_LEARNING, STATE_RELEARNING)
         and progress.last_reviewed_at is not None
         and progress.due_at <= progress.last_reviewed_at
     )

@@ -1,21 +1,22 @@
 // Lichess opening-explorer client: tiny, cached, rate-limit-respectful.
 //
-// explorer.lichess.ovh dropped anonymous access in early 2026, so the requests go
-// through PrepForge's thin authenticated proxy (/api/lichess/explorer/{db}), which
-// attaches the user's linked-account token server-side and memoises responses
-// across users. Keeping THIS side polite still matters — every avoided request is
-// upstream traffic the proxy never has to make:
+// explorer.lichess.ovh dropped anonymous access in early 2026, so each request
+// carries the user's linked-account token. The browser calls the explorer itself:
+// PrepForge's server only hands this user their own token (/api/lichess/explorer-token)
+// and never requests Lichess data. Staying polite is this module's job:
 //
 //  - cache first: responses are kept in storage for days (the masters DB barely
 //    moves), so revisiting a node costs zero requests;
 //  - one request in flight per client, later calls for the same key share it;
-//  - a 429 (passed through from Lichess) opens a cooldown window during which every
-//    fetch fails fast with ExplorerRateLimited instead of hammering the API.
+//  - a 429 opens a cooldown window during which every fetch fails fast with
+//    ExplorerRateLimited instead of hammering the API.
 //
 // Deps are injected (fetch, storage, clock) so all of it is unit-testable without
 // a network or a DOM, matching the csrf.js / engine modules' style.
 
-export const EXPLORER_BASE = "/api/lichess/explorer";
+export const EXPLORER_BASE = "https://explorer.lichess.ovh";
+export const EXPLORER_TOKEN_URL = "/api/lichess/explorer-token";
+const TOKEN_TTL_MS = 5 * 60 * 1000;
 
 const CACHE_KEY = "prepforge.explorer.cache.v1";
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // a week: opening stats are slow-moving
@@ -52,7 +53,7 @@ export class ExplorerRateLimited extends Error {
 
 // The explorer's stats depend on the position alone, so the move counters are
 // neutral: two move orders that reach a position share one cache entry (here and
-// in the proxy, which normalises the same way).
+// upstream).
 export function explorerPositionFen(fen) {
   const text = String(fen || "");
   const fields = text.trim().split(/\s+/);
@@ -62,17 +63,35 @@ export function explorerPositionFen(fen) {
   return fields.length === 4 || counters ? `${fields.slice(0, 4).join(" ")} 0 1` : text;
 }
 
-// Only fen + ratings (+ masters topGames) travel; the proxy pins every other
-// upstream parameter.
+// Only fen + ratings (+ masters topGames) vary; every other parameter is pinned.
 export function explorerUrl(db, fen, { rating, topGames } = {}) {
-  const params = new URLSearchParams();
-  params.set("fen", explorerPositionFen(fen));
+  const params = new URLSearchParams({ fen: explorerPositionFen(fen), moves: "12" });
   if (db === "lichess") {
+    params.set("variant", "standard");
+    params.set("speeds", "blitz,rapid,classical");
     params.set("ratings", ratingBucketsFor(rating).join(","));
-  } else if (Number.isFinite(Number(topGames)) && Number(topGames) > 0) {
-    params.set("top_games", String(Math.min(4, Math.max(1, Math.round(Number(topGames))))));
+    params.set("recentGames", "0");
+  } else {
+    const games = Math.round(Number(topGames));
+    params.set("topGames", String(Number.isFinite(games) ? Math.min(4, Math.max(0, games)) : 0));
   }
   return `${EXPLORER_BASE}/${db === "lichess" ? "lichess" : "masters"}?${params}`;
+}
+
+// This user's own Lichess token, from PrepForge. A 400 says why there is none
+// (never linked vs. an expired connection).
+async function readExplorerToken() {
+  const resp = await fetch(EXPLORER_TOKEN_URL, { credentials: "same-origin" });
+  if (!resp.ok) {
+    let detail = "";
+    try {
+      detail = String((await resp.json())?.detail || "");
+    } catch (_) {
+      /* non-JSON body */
+    }
+    throw new Error(detail || "link your Lichess account to use the opening explorer");
+  }
+  return (await resp.json()).token;
 }
 
 // Normalize a raw explorer payload into what the panel renders. Percentages are
@@ -135,7 +154,7 @@ export function formatGames(n) {
 const idle = (fn) => (globalThis.requestIdleCallback ? globalThis.requestIdleCallback(fn) : setTimeout(fn, 0));
 const pendingWrites = new WeakSet();
 
-export function createExplorerClient({ fetchImpl, storage, now, events = globalThis, deferWrite = idle } = {}) {
+export function createExplorerClient({ fetchImpl, tokenImpl = readExplorerToken, storage, now, events = globalThis, deferWrite = idle } = {}) {
   const doFetch = fetchImpl || ((...args) => fetch(...args));
   const clock = now || (() => Date.now());
   const store =
@@ -146,6 +165,18 @@ export function createExplorerClient({ fetchImpl, storage, now, events = globalT
 
   let cooldownUntil = 0;
   const inflight = new Map();
+  let token = null; // { read: Promise<string>, at }
+
+  // One token read serves every request for a few minutes; a failed read is
+  // not kept, so linking an account works on the next position.
+  function explorerToken() {
+    if (!token || clock() - token.at >= TOKEN_TTL_MS) {
+      const mine = { read: Promise.resolve().then(tokenImpl), at: clock() };
+      mine.read.catch(() => { if (token === mine) token = null; });
+      token = mine;
+    }
+    return token;
+  }
 
   const invalidate = (event) => {
     if ((event.key === CACHE_KEY || event.key === null) &&
@@ -212,7 +243,10 @@ export function createExplorerClient({ fetchImpl, storage, now, events = globalT
 
     if (inflight.has(url)) return inflight.get(url);
     const request = (async () => {
-      const resp = await doFetch(url, { credentials: "same-origin" });
+      const credential = explorerToken();
+      const bearer = await credential.read;
+      if (credential !== token) throw new Error("Lichess account changed");
+      const resp = await doFetch(url, { headers: { Authorization: `Bearer ${bearer}` } });
       if (resp.status === 429) {
         const retrySec = Number(resp.headers?.get?.("retry-after"));
         const waitMs = Number.isFinite(retrySec) && retrySec > 0
@@ -221,15 +255,10 @@ export function createExplorerClient({ fetchImpl, storage, now, events = globalT
         cooldownUntil = clock() + waitMs;
         throw new ExplorerRateLimited(waitMs);
       }
-      if (resp.status === 400) {
-        // The proxy says why (never linked vs. an expired connection).
-        let detail = "";
-        try {
-          detail = String((await resp.json())?.detail || "");
-        } catch (_) {
-          /* non-JSON body */
-        }
-        throw new Error(detail || "link your Lichess account to use the opening explorer");
+      if (resp.status === 401) {
+        // Lichess no longer accepts this token (revoked on their side).
+        if (credential === token) token = null;
+        throw new Error("your Lichess connection expired - reconnect it in Settings to use the opening explorer");
       }
       if (!resp.ok) throw new Error(`Explorer responded ${resp.status}`);
       const data = normalizeExplorer(await resp.json());
@@ -237,10 +266,17 @@ export function createExplorerClient({ fetchImpl, storage, now, events = globalT
       fresh.entries[url] = { at: clock(), data };
       writeCache(fresh);
       return data;
-    })().finally(() => inflight.delete(url));
+    })().finally(() => {
+      if (inflight.get(url) === request) inflight.delete(url);
+    });
     inflight.set(url, request);
     return request;
   }
 
-  return { cached, fetchStats, dispose: () => events.removeEventListener?.("storage", invalidate) };
+  function resetAccount() {
+    token = null;
+    inflight.clear();
+  }
+
+  return { cached, fetchStats, resetAccount, dispose: () => events.removeEventListener?.("storage", invalidate) };
 }

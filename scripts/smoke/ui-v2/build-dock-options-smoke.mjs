@@ -10,6 +10,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
+import { routeLichessExplorer } from "./lichess-profile-route.mjs";
 import { checkGenerateValidation } from "./build-generate-validation.mjs";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -82,6 +83,7 @@ try {
   NODES[1].arrows = ["c4f7"];
   NODES[1].notes = "Keep this note";
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await routeLichessExplorer(page, () => api("/api/lichess/explorer"));
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`http://127.0.0.1:${PORT}`, { waitUntil: "domcontentloaded" });

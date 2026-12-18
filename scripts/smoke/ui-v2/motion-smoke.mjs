@@ -20,6 +20,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
+import { routeLichessExplorer } from "./lichess-profile-route.mjs";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
@@ -207,6 +208,7 @@ async function run({ name, width, height, mobile }) {
     userAgent: mobile ? "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" : undefined,
   });
   await context.addInitScript(recorder);
+  await routeLichessExplorer(context, () => EXPLORER);
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -381,6 +383,7 @@ async function run({ name, width, height, mobile }) {
   // Reduced motion: the ring shows without fading; the view does not travel.
   const reduced = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
   await reduced.addInitScript(recorder);
+  await routeLichessExplorer(reduced, () => EXPLORER);
   const rp = await reduced.newPage();
   await rp.goto(`${base}/#/settings`, { waitUntil: "domcontentloaded" });
   await rp.locator(".settings-nav .settings-nav-link").first().waitFor({ timeout: 15000 });

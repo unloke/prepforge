@@ -36,7 +36,7 @@ it("clearing the Games results drops the ledger, the filter and the selection", 
     lichessAccounts: () => [{ id: "a1" }],
     paintGamesSource, restoreGamesCheck: vi.fn(),
   };
-  const code = extract("clearGamesResults", "\n\nfunction gamesSourceAccountIds(")
+  const code = extract("clearGamesResults", "\n\nfunction openGamesComposer(")
     + extract("gamesIdleHint", "\nfunction bindGamesSource(");
   if (!code.includes("resetGamesResults")) throw new Error("clearGamesResults should reset through resetGamesResults");
   const clearGamesResults = new Function(...Object.keys(deps), code + "\nreturn clearGamesResults;")(...Object.values(deps));
@@ -65,7 +65,7 @@ it("a failed Check drops its skeleton without invalidating the in-flight token",
     document: { getElementById: (id) => ({ "replay-summary": summary, "replay-results": skeleton })[id] || null },
     saveReturnState: () => {}, paintGamesSource: () => {},
   };
-  const code = extract("resetGamesResults", "\n\nfunction gamesSourceAccountIds(");
+  const code = extract("resetGamesResults", "\n\nfunction openGamesComposer(");
   const resetGamesResults = new Function(...Object.keys(deps), code + "\nreturn resetGamesResults;")(...Object.values(deps));
   resetGamesResults();
   // The token is untouched, so runLichessCompare's finally still re-enables Check.

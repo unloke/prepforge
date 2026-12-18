@@ -1073,6 +1073,7 @@ def test_logout_requires_csrf(client):
 
 def test_analyze_train_it_merges_a_competing_progress_update(client, monkeypatch):
     from dataclasses import replace
+    from datetime import datetime, timezone
     from prepforge_chess.core.models import TrainingProgress
     from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
     _register(client, "miss-race@example.com")
@@ -1086,7 +1087,8 @@ def test_analyze_train_it_merges_a_competing_progress_update(client, monkeypatch
         if raced:
             return
         raced = True
-        repo.save_training_progress(rep, replace(TrainingProgress(node_id=node), attempts=1), owner_user_id=owner)
+        repo.save_training_progress(rep, replace(TrainingProgress(node_id=node), attempts=1, state=1, stability=1.0, difficulty=5.0,
+                                                 last_reviewed_at=datetime(2026, 1, 1, tzinfo=timezone.utc), due_at=datetime(2026, 1, 2, tzinfo=timezone.utc)), owner_user_id=owner)
     def stale_read(repo, repertoire_id, node_id, *, owner_user_id):
         before = read(repo, repertoire_id, node_id, owner_user_id=owner_user_id)
         competitor(repo, owner_user_id)

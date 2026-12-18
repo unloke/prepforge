@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { MAX_RETRIES_PER_TARGET, requeueMissedTarget } from "./train-retry.js";
+import { describe, expect, it } from "vitest";
+import { MAX_RETRIES_PER_TARGET, requeueMissedTarget, scheduleRecallCard } from "./train-retry.js";
 
 const target = (id, extra = {}) => ({ node_id: id, san: id, ...extra });
 
@@ -124,4 +124,37 @@ it("inserts an anti-echo spacer when missing on the final card of a multi-positi
     ["due:rep:a:retry", true],
     ["due:rep:z:retry", false],
   ]);
+});
+
+describe("scheduleRecallCard", () => {
+  const line = () => ({
+    kind: "new", encoded: "new:rep1:n1,n2", repertoire_id: "rep1",
+    targets: [{ node_id: "n1", uci: "e2e4" }, { node_id: "n2", uci: "g1f3" }],
+  });
+  const filler = (id) => ({ kind: "due", encoded: `due:rep1:${id}`, targets: [{ node_id: id }] });
+
+  it("brings a demonstrated line back as one ordinary graded card a few cards on", () => {
+    const smart = { queue: [line(), filler("a"), filler("b"), filler("c"), filler("d")], cardIndex: 0,
+      requeueGap: 3, counts: { new: 1, due: 4 }, totalCards: 5 };
+    expect(scheduleRecallCard(smart)).toEqual({ added: true });
+    expect(smart.queue.map((card) => card.encoded)).toEqual(
+      ["new:rep1:n1,n2", "due:rep1:a", "due:rep1:b", "due:rep1:n1,n2", "due:rep1:c", "due:rep1:d"]);
+    const recall = smart.queue[3];
+    expect(recall.kind).toBe("due");
+    expect(recall.retry).toBeUndefined(); // graded like any review card
+    expect(recall.targets.map((target) => target.node_id)).toEqual(["n1", "n2"]);
+    expect(smart.totalCards).toBe(6);
+    expect(smart.counts).toEqual({ new: 1, due: 5 });
+  });
+
+  it("lands at the end of a short queue and never follows a review or a retry", () => {
+    const smart = { queue: [line()], cardIndex: 0, requeueGap: 3, counts: {}, totalCards: 1 };
+    scheduleRecallCard(smart);
+    expect(smart.queue.map((card) => card.encoded)).toEqual(["new:rep1:n1,n2", "due:rep1:n1,n2"]);
+    for (const card of [filler("a"), { ...line(), retry: true }]) {
+      const other = { queue: [card], cardIndex: 0, requeueGap: 3, counts: {}, totalCards: 1 };
+      expect(scheduleRecallCard(other)).toEqual({ added: false });
+      expect(other.queue).toHaveLength(1);
+    }
+  });
 });

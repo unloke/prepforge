@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAccountController } from "./account.js";
+import { ensureExplorerClient } from "../explorer-client.js";
 
 function makeController({ api = vi.fn(), postJson = vi.fn(), onOpenSettings = vi.fn(), onReload = vi.fn() } = {}) {
   const appState = {
@@ -92,28 +93,24 @@ describe("account controller", () => {
     expect(controller.getStoredLichessUsername()).toBeNull();
   });
 
-  it("only opens Settings from an explicit menu action, never from hydration", async () => {
-    // S1 startup invariant: delayed signed-in hydration (auth/Lichess) must
-    // not self-navigate — Settings opens only via the account-menu action.
-    const api = vi.fn().mockResolvedValue({
-      id: "user-1",
-      display_name: "alice",
-    });
+  it("refreshes linked accounts without opening Settings or reusing an unlinked token", async () => {
+    const api = vi.fn().mockResolvedValueOnce({ id: "user-1", display_name: "alice" })
+      .mockResolvedValueOnce({ linked: true, accounts: [{ id: "a", username: "alice", is_primary: true }] })
+      .mockResolvedValueOnce({ linked: false, accounts: [] });
     const { appState, controller, onOpenSettings } = makeController({ api });
-
     await controller.refreshAuthStatus();
-    await controller.refreshAuthStatus();
-
-    const lichessApi = vi.fn().mockResolvedValue({
-      linked: true,
-      username: "alice",
-      accounts: [{ id: "a", username: "alice", is_primary: true }],
-    });
-    const { controller: lichessController } = makeController({ api: lichessApi });
-    await lichessController.refreshLichessStatus();
-
-    expect(appState.signedIn).toBe(true);
-    expect(onOpenSettings).not.toHaveBeenCalled();
+    await controller.refreshLichessStatus();
+    expect(appState.lichessUsername).toBe("alice");
+    const reset = vi.spyOn(await ensureExplorerClient(), "resetAccount");
+    try {
+      await controller.refreshLichessStatus();
+      expect(reset).toHaveBeenCalledOnce();
+      expect(appState.lichessUsername).toBeNull();
+      expect(appState.signedIn).toBe(true);
+      expect(onOpenSettings).not.toHaveBeenCalled();
+    } finally {
+      reset.mockRestore();
+    }
   });
 });
 
@@ -520,7 +517,7 @@ describe("account menu follows the rail", () => {
       querySelectorAll: () => [firstItem],
     });
     const els = new Map([["account-chip", chip], ["account-menu", menu]]);
-    globalThis.document = { getElementById: (id) => els.get(id) || null };
+    globalThis.document = { getElementById: (id) => els.get(id) || null, addEventListener: vi.fn() };
     globalThis.window = { innerWidth: 1440, innerHeight: 900 };
   });
   afterEach(() => {

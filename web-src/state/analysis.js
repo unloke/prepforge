@@ -18,6 +18,10 @@ export const analysisState = {
   // A finished-but-unsaved analysis held only in memory (device storage
   // refused the checkpoint) so "Retry save" can still reach it.
   analysisUnsavedCheckpoint: null,
+  // Grades of the whole-game pass still running: ply -> grade, read by the move
+  // list only. The saved review replaces them; `analysis.moves` stays ungraded
+  // until then, so nothing takes a half-read game for a finished review.
+  liveGrades: null,
   analysisJobId: null,
   analysisPolling: false,
   analysisPly: 0,

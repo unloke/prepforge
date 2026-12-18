@@ -32,3 +32,15 @@ def client(tmp_path, monkeypatch):
     # All throwaway tables come from the canonical Core metadata.
     sa_tables.metadata.create_all(db.make_engine())
     return TestClient(main.app)
+
+
+@pytest.fixture
+def mock_lichess(monkeypatch):
+    monkeypatch.setattr(
+        "prepforge_chess.api.routers.lichess.exchange_code",
+        lambda **kw: {"access_token": "lichess-tok", "token_type": "Bearer"},
+    )
+    monkeypatch.setattr(
+        "prepforge_chess.api.routers.lichess.fetch_username",
+        lambda token, **kw: "TestUser",
+    )

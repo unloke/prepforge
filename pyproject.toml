@@ -33,7 +33,7 @@ server = [
     "cryptography>=42",
     "slowapi>=0.1.9",
     "psycopg[binary]>=3.1",
-    "httpx>=0.27",           # async client for the opening-explorer proxy
+    "httpx>=0.27",           # no longer imported by the server; drop with the next lock refresh
 ]
 
 [tool.setuptools.packages.find]

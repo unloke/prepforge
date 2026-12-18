@@ -17,6 +17,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
 import { Chess } from "chess.js";
+import { routeLichessAccount } from "./lichess-profile-route.mjs";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
@@ -93,7 +94,7 @@ async function openPage() {
     lightCalls: 0,
     fullCalls: 0,
     seenPosts: [],
-    lightDelayMs: 0,
+    lightGate: null,
     fullStatus: 200,
     prepareCalls: 0,
   };
@@ -108,40 +109,42 @@ async function openPage() {
   });
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
 
-  const latestPayload = (withPgn) => {
-    const g = state.latest;
-    if (!g) return { has_game: false };
-    const out = {
-      has_game: true, lichess_id: g.lichess_id, white: g.white, black: g.black,
-      result: g.result, is_new: g.lichess_id !== state.seen, finished_at: g.finished_at,
-      source_account: g.source_account,
-    };
-    if (withPgn) out.pgn = g.pgn;
-    return out;
-  };
+  // Lichess's own export, as the browser reads it: one NDJSON line for the
+  // identity the newest game belongs to, nothing for the other. `moves=false`
+  // is the watcher's light probe.
+  const lichessLine = (g, withPgn) => `${JSON.stringify({
+    id: g.lichess_id, status: "mate", winner: "white", lastMoveAt: Date.parse(g.finished_at),
+    players: { white: { user: { name: g.white } }, black: { user: { name: g.black } } },
+    ...(withPgn && { pgn: g.pgn }),
+  })}\n`;
+  await routeLichessAccount(page, async (url) => {
+    const mine = decodeURIComponent(url.pathname.split("/").pop()) === (state.latest?.source_account || "me_user");
+    const light = url.searchParams.get("moves") === "false";
+    if (!mine) return "";
+    if (!light && !url.searchParams.has("pgnInJson")) return state.latest?.pgn || "";
+    if (light) {
+      state.lightCalls += 1;
+      await state.lightGate;
+    } else {
+      state.fullCalls += 1;
+      if (state.fullStatus !== 200) return { status: state.fullStatus };
+    }
+    return state.latest ? lichessLine(state.latest, !light) : "";
+  });
   await page.route("**/api/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname;
+    // Lichess's own API is answered by the route above, not by PrepForge's.
+    if (url.hostname === "lichess.org") return route.fallback();
     const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     if (path.startsWith("/api/auth/me")) return json({ id: "u1", display_name: "Tester", email: "t@x.test" });
     if (path.startsWith("/api/auth/providers")) return json({ google: false, password: true });
     if (path.startsWith("/api/csrf")) return json({ csrf_token: "x" });
     if (path === "/api/lichess") {
-      return json({ linked: true, username: "me_user", accounts: [{ id: "a1", username: "me_user", is_primary: true }] });
+      return json({ linked: true, username: "me_user", accounts: [{ id: "a1", username: "me_user", is_primary: true }, { id: "a2", username: "alt_handle", is_primary: false }] });
     }
-    if (path === "/api/lichess/latest") {
-      const light = url.searchParams.get("light") === "1";
-      const payload = latestPayload(!light);
-      if (light) {
-        state.lightCalls += 1;
-        if (state.lightDelayMs) await new Promise((r) => setTimeout(r, state.lightDelayMs));
-      } else {
-        state.fullCalls += 1;
-        if (state.fullStatus !== 200) return json({ detail: 'Lichess unavailable' }, state.fullStatus);
-      }
-      return json(payload);
-    }
+    if (path === "/api/lichess/seen" && req.method() === "GET") return json({ lichess_id: state.seen });
     if (path === "/api/lichess/seen") {
       const body = JSON.parse(req.postData() || "{}");
       state.seenPosts.push(body.lichess_id ?? null);
@@ -243,6 +246,9 @@ const returnToTab = page => page.evaluate(() => {
   document.dispatchEvent(new Event('visibilitychange'));
 });
 
+const waitForNudge = page => page.locator("#notices .notice:not(.is-leaving):not(.is-docked) .notice-title",
+  { hasText: "You just finished a game!" }).first().waitFor({ timeout: 20_000 });
+
 const nudgeText = (page) => page.evaluate(() =>
   [...document.querySelectorAll("#notices .notice")]
     .filter((el) => !el.classList.contains("is-leaving") && !el.classList.contains("is-docked"))
@@ -307,11 +313,7 @@ async function scenarioNudgeOrientation() {
   // A black game finishes while the app is open; returning to the tab surfaces it.
   state.latest = game("b-b", "opp_b", "me_user", "me_user");
   await returnToTab(page);
-  await page.waitForFunction(
-    () => [...document.querySelectorAll("#notices .notice")]
-      .some((el) => (el.querySelector(".notice-title") || {}).textContent === "You just finished a game!"),
-    null, { timeout: 20_000 },
-  ).catch(() => {});
+  await waitForNudge(page);
   check("B1 a game finished while away surfaces the nudge", (await nudgeText(page)).includes("You just finished a game!"), await nudgeText(page));
 
   await clickNudgeAnalyze(page, 'b-b');
@@ -341,25 +343,29 @@ async function scenarioNudgeDismissal() {
   await waitForBaseline(state);
   state.latest = game("c-2", "me_user", "opp_b", "me_user");
   await returnToTab(page);
-  await page.waitForFunction(
-    () => [...document.querySelectorAll("#notices .notice")]
-      .some((el) => (el.querySelector(".notice-title") || {}).textContent === "You just finished a game!"),
-    null, { timeout: 20_000 },
-  ).catch(() => {});
+  await waitForNudge(page);
   check("C1 nudge for the new game appears", (await nudgeText(page)).includes("You just finished a game!"), await nudgeText(page));
   await shot(page, "C1-nudge");
 
   // A slow probe is in flight when the user presses Last game: its response
   // arrives afterwards and must not put the same card back.
-  state.lightDelayMs = 1500;
+  let releaseProbe;
+  state.lightGate = new Promise(resolve => { releaseProbe = resolve; });
+  const previous = state.lightCalls;
   await returnToTab(page);
-  await page.waitForTimeout(150);
+  await waitUntil(() => state.lightCalls > previous, 20_000, "pending probe");
   await clickLastGame(page);
   const goneAt = (await nudgeText(page)).length === 0;
   check("C2 Last game dismisses the nudge at once", goneAt, await nudgeText(page));
-  await page.waitForTimeout(2200); // let the delayed probe land
+  const delayed = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname.endsWith("/games/user/me_user") && url.searchParams.get("moves") === "false";
+  });
+  releaseProbe();
+  await (await delayed).finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
   check("C3 the in-flight probe does not re-show the same nudge", (await nudgeText(page)).length === 0, await nudgeText(page));
-  state.lightDelayMs = 0;
+  state.lightGate = null;
 
   // The handled game is the one loaded; the seen POST names it exactly once.
   check("C4 seen POST names the loaded game only", JSON.stringify(state.seenPosts) === JSON.stringify(["c-2"]), state.seenPosts);
@@ -367,11 +373,7 @@ async function scenarioNudgeDismissal() {
   // A genuinely newer game still earns its own card.
   state.latest = game("c-3", "opp_c", "me_user", "me_user");
   await returnToTab(page);
-  await page.waitForFunction(
-    () => [...document.querySelectorAll("#notices .notice")]
-      .some((el) => (el.querySelector(".notice-title") || {}).textContent === "You just finished a game!"),
-    null, { timeout: 20_000 },
-  ).catch(() => {});
+  await waitForNudge(page);
   check("C5 a newer game still surfaces its own nudge", (await nudgeText(page)).includes("You just finished a game!"), await nudgeText(page));
   // ...and its text is the new game, not the handled one.
   const sub = await page.evaluate(() => [...document.querySelectorAll("#notices .notice")]
@@ -396,6 +398,8 @@ async function scenarioFocusReturn() {
   // The user finishes a game elsewhere and comes back: one burst of signals.
   state.latest = game("d-new", "opp_b", "me_user", "me_user", 0.2);
   const before = state.lightCalls;
+  const now = Date.now();
+  await page.clock.setFixedTime(now);
   await page.evaluate(() => {
     window.dispatchEvent(new Event('blur'));
     window.dispatchEvent(new Event("focus"));
@@ -403,7 +407,7 @@ async function scenarioFocusReturn() {
     window.dispatchEvent(new Event("focus"));
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await page.waitForTimeout(1500);
+  await waitForNudge(page);
   const burst = state.lightCalls - before;
   check("D2 focus + visibility + repeat = one probe", burst === 1, { probes: burst });
   check("D3 the fresh game is offered", (await nudgeText(page)).includes("You just finished a game!"), await nudgeText(page));
@@ -414,14 +418,14 @@ async function scenarioFocusReturn() {
     window.dispatchEvent(new Event("focus"));
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await page.waitForTimeout(600);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
   check("D4 an immediate second burst adds no request", state.lightCalls - before2 === 0, { probes: state.lightCalls - before2 });
 
   // After the gap, focus probes again (the user may have played another game).
-  await page.waitForTimeout(2200);
+  await page.clock.setFixedTime(now + 2200);
   const before3 = state.lightCalls;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await page.waitForTimeout(500);
+  await waitUntil(() => state.lightCalls > before3, 20_000, "later focus");
   check("D5 a later focus probes again", state.lightCalls - before3 === 1, { probes: state.lightCalls - before3 });
   check("D6 no console errors", errors.length === 0, errors.slice(0, 3));
   await page.close();
@@ -438,18 +442,14 @@ async function scenarioErrorRecovery() {
   let failLightCalls = 0;
   let releaseFailure;
   const failureGate = new Promise(resolve => { releaseFailure = resolve; });
-  await page.route("**/api/lichess/latest?light=1", async (route) => {
+  await page.route((url) => url.href.startsWith("https://lichess.org/api/games/user/me_user")
+    && url.searchParams.get("moves") === "false", async (route) => {
     if (failLight) {
       failLightCalls += 1;
       await failureGate;
-      return route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ detail: "lichess unavailable" }) });
+      return route.fulfill({ status: 502, headers: { "access-control-allow-origin": "*" }, body: "" });
     }
-    state.lightCalls += 1;
-    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
-      has_game: true, lichess_id: state.latest.lichess_id, white: state.latest.white, black: state.latest.black,
-      result: state.latest.result, is_new: state.latest.lichess_id !== state.seen,
-      finished_at: state.latest.finished_at, source_account: state.latest.source_account,
-    }) });
+    return route.fallback();
   });
   await goAnalyze(page);
   await waitForBaseline(state);
@@ -464,11 +464,7 @@ async function scenarioErrorRecovery() {
   // Request arrival above does not mean the browser has handled its rejection.
   await returnToTab(page);
   releaseFailure();
-  await page.waitForFunction(
-    () => [...document.querySelectorAll("#notices .notice")]
-      .some((el) => (el.querySelector(".notice-title") || {}).textContent === "You just finished a game!"),
-    null, { timeout: 20_000 },
-  ).catch(() => {});
+  await waitForNudge(page);
   check("E1 a failed probe does not stop the next one surfacing the game", (await nudgeText(page)).includes("You just finished a game!"), await nudgeText(page));
   check("E2 no console errors beyond the deliberate 502", errors.length === 0, errors.slice(0, 3));
   check('E3 the pending failure is followed by exactly one fresh probe', failLightCalls === 1 && state.lightCalls - beforeRecovery === 1,
@@ -510,7 +506,7 @@ async function scenarioFailedNudgeImport() {
   const nudge = page.locator('#notices .notice', { hasText: 'You just finished a game!' });
   await nudge.waitFor();
   await nudge.locator('button.notice-action', { hasText: 'Analyze' }).click();
-  await page.getByText('Lichess unavailable', { exact: false }).first().waitFor();
+  await page.getByText('Lichess responded with HTTP 502', { exact: false }).first().waitFor();
   check('G1 failed nudge fetch sends no seen mutation', state.seenPosts.length === 0, state.seenPosts);
   check('G2 failed nudge fetch starts no analysis', state.prepareCalls === 0, state.prepareCalls);
   state.fullStatus = 200;

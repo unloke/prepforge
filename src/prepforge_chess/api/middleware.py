@@ -38,13 +38,11 @@ _WEIGHT_CDN_HOSTS = (
     "https://*.hf.co",
 )
 
-# Browser-side features that talk to Lichess's public, CORS-open API directly
-# (no token, so no proxy needed): opponent scouting fetches recent games
-# (web-src/scout.js) and the AUTO Maia strength reads the linked player's
-# public profile rating (web-src/app.js refreshAutoMaiaRating). Without this
-# host in connect-src both fetches die as a generic "Failed to fetch" and
-# AUTO silently falls back to the model default.
-_LICHESS_API_HOSTS = ("https://lichess.org",)
+# Every Lichess read happens in the browser: game exports, live status and
+# public profiles on lichess.org, opening statistics on the explorer host (with
+# the caller's own token). Without these hosts in connect-src the fetches die
+# as a generic "Failed to fetch".
+_LICHESS_API_HOSTS = ("https://lichess.org", "https://explorer.lichess.ovh")
 
 
 # Engines run client-side via WASM + Web Workers, so the CSP must permit them

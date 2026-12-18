@@ -15,7 +15,7 @@ import { hitAreaSource } from "./hit-area.mjs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
-import { routeLichessProfile } from "./lichess-profile-route.mjs";
+import { routeLichessAccount } from "./lichess-profile-route.mjs";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
@@ -75,7 +75,7 @@ const failures = [];
 
 async function runViewport(vp) {
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
-  await routeLichessProfile(page);
+  await routeLichessAccount(page);
   const consoleErrors = [];
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
   page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message}`));
@@ -219,9 +219,15 @@ async function runViewport(vp) {
     "the saved piece set must stay highlighted after reload");
   // The rail toggle and the card are one value: the toggle flips it, the card follows.
   const toggle = page.locator('[data-testid="theme-toggle"]');
-  if (await toggle.isVisible()) await toggle.click();
-  else await page.evaluate(() => document.getElementById("theme-toggle").click());
-  await page.waitForTimeout(400);
+  if (await toggle.isVisible()) {
+    await toggle.click();
+    // Leave the hover overlay before targeting the Settings links under it.
+    await page.mouse.move(vp.width / 2, vp.height / 2);
+    await page.waitForFunction(() => document.getElementById("app-rail").offsetWidth === 60);
+  } else {
+    await page.evaluate(() => document.getElementById("theme-toggle").click());
+  }
+  await page.locator('#settings-theme-seg [data-theme-value="light"][aria-pressed="true"]').waitFor({ state: "attached" });
   const afterToggle = await page.evaluate(() => ({
     stored: JSON.parse(localStorage.getItem("prepforge.prefs") || "{}").theme,
     light: document.querySelector('#settings-theme-seg .seg-btn[data-theme-value="light"]').getAttribute("aria-pressed"),

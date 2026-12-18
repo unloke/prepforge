@@ -29,7 +29,7 @@ function importHarness({ pgn = '[White "me"]\n[Black "them"]\n\n1. e4 e5 *', whi
     currentOwnerId: () => appState.accountUserId,
     holdNewGameNudge: vi.fn(() => vi.fn()),
     requireSignIn: () => true, lichessAccounts: () => [], startLichessOAuth: vi.fn(), syncFetchMyGameButton: vi.fn(),
-    api,
+    api, latestLichessGame: api,
     setStatus: vi.fn(),
     setStatusError: vi.fn(),
     markLichessSeen: vi.fn(async () => { order.push("seen"); }),
@@ -79,7 +79,7 @@ describe("importLatestGame", () => {
     const h = importHarness({ id: "g-light" });
     h.game.pgn = "";
     await h.run(h.game);
-    expect(h.deps.api).toHaveBeenCalledWith("/api/lichess/latest");
+    expect(h.deps.api).toHaveBeenCalledWith();
     expect(h.input.value).toContain("[White");
   });
 

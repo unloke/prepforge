@@ -1,7 +1,7 @@
 import { html } from "../html.js";
 import { appState, analysisState, boards } from "../core/state.js";
 import { api, currentOwnerId, localDayOf, setStatus, setStatusError } from "../core/api.js";
-import { holdNewGameNudge, lichessAccounts, markLichessSeen, orientAnalysisForSelf, orientAnalysisFromPgn,
+import { holdNewGameNudge, latestLichessGame, lichessAccounts, markLichessSeen, orientAnalysisForSelf, orientAnalysisFromPgn,
   requireSignIn, startLichessOAuth, syncFetchMyGameButton } from "../account-entry.js";
 import { analysisHistoryResult } from "../analyze-orient.js";
 import { parsePgn } from "../analyze-pgn.js";
@@ -50,7 +50,6 @@ export async function fetchMyLichessGame(accountId = null) {
     return;
   }
   const handoff = latestGameHandoff();
-  const query = accountId ? `?account_id=${encodeURIComponent(accountId)}` : "";
   const button = document.getElementById("fetch-my-game"), token = String(handoff.sourceSeq);
   setStatus("Fetching your latest game...");
   if (button) {
@@ -58,7 +57,7 @@ export async function fetchMyLichessGame(accountId = null) {
     button.disabled = true;
   }
   try {
-    const latest = await api(`/api/lichess/latest${query}`);
+    const latest = await latestLichessGame({ accountId });
     if (!handoff.isCurrent()) return;
     if (!latest.has_game) {
       setStatus("No recent games found", { severity: "warning" });
@@ -80,7 +79,7 @@ export async function fetchMyLichessGame(accountId = null) {
 // The full latest game (with PGN), or null when Lichess does not answer: the
 // import then fetches it itself.
 function fetchLatestGame() {
-  return api("/api/lichess/latest").catch(() => null);
+  return latestLichessGame().catch(() => null);
 }
 
 // Both entry points import the same full response. A light hint can become
@@ -89,7 +88,7 @@ export async function importLatestGame(game, context = null) {
   if (!game?.has_game) return false;
   const handoff = context || latestGameHandoff();
   try {
-    if (!game.pgn) game = await api("/api/lichess/latest");
+    if (!game.pgn) game = await latestLichessGame();
     if (!handoff.isCurrent()) return false;
     const pgn = game.pgn || "";
     if (!game.has_game || !pgn.trim()) {

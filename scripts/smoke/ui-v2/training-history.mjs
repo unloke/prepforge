@@ -23,7 +23,7 @@ export async function checkTrainingHistory(page, check, shot) {
   await page.locator('#train-history-open').click();
   await page.locator('#training-history-dialog .th-lead').waitFor();
   const cards = await page.locator('#training-history-dialog [data-history-cards]').textContent();
-  check(cards.trim() === '4', `history must record the four cards actually completed, got ${cards}`);
+  check(cards.trim() === '5', `history must record the cards actually completed (four planned and the new move's recall), got ${cards}`);
   const firstTry = await page.locator('#training-history-dialog [data-history-first-try]').textContent();
   check(firstTry.trim() === '100%', `first-try figure must come from run counters, got ${firstTry}`);
   check(await page.locator('#training-history-dialog .th-run').count() === 0, 'a first completion has no earlier runs');

@@ -10,6 +10,7 @@
 // played. Maia does not run in Node, so every fit uses a uniform base policy:
 // this measures what the history adds, which is what the half-life tunes.
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { Chess } from "chess.js";
 import { extractOpponentDataset } from "../web-src/engine/opponent-model-encoding.js";
 import { HPosModel } from "../web-src/engine/opponent-hpos.js";
@@ -101,4 +102,4 @@ function main(argv) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));

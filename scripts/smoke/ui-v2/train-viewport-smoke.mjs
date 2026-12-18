@@ -298,17 +298,20 @@ async function runViewport(vp) {
   const startToasts = await page.locator(".notices .notice").allTextContents();
   check(!startToasts.some((t) => /Queue ready|Resumed queue/.test(t)), `starting a queue should not toast its size, got ${JSON.stringify(startToasts)}`);
 
-  // Result: play the whole 4-card queue.
-  for (const [index, [from, to]] of [["c7", "c6"], ["g1", "f3"], ["e7", "e6"], ["f1", "b5"]].entries()) {
-    await page.waitForFunction((count) => document.getElementById("train-line-label").textContent.trim() === `${count} / 4`
-      && !document.getElementById("train-skip").disabled, index + 1);
+  // Result: play the whole queue. The new move's demonstration is not graded;
+  // its line comes back once as a fifth card, the move's first real answer.
+  const plays = [["c7", "c6", 4], ["g1", "f3", 4], ["e7", "e6", 4], ["f1", "b5", 5], ["e7", "e6", 5]];
+  for (const [index, [from, to, total]] of plays.entries()) {
+    await page.waitForFunction((label) => document.getElementById("train-line-label").textContent.trim() === label
+      && !document.getElementById("train-skip").disabled, `${index + 1} / ${total}`);
     await page.evaluate(([from, to]) => {
       document.querySelector(`#train-board .square[data-square="${from}"]`).click();
       document.querySelector(`#train-board .square[data-square="${to}"]`).click();
     }, [from, to]);
-    await page.waitForFunction((count) => count === 4
+    await page.waitForFunction(([last, label]) => last
       ? document.getElementById("view-train").dataset.trainScreen === "result"
-      : document.getElementById("train-line-label").textContent.trim() === `${count + 1} / 4`, index + 1);
+      : document.getElementById("train-line-label").textContent.trim() === label,
+    [index === plays.length - 1, `${index + 2} / ${plays[index + 1]?.[2]}`]);
   }
   check(await screenOf(page) === "result", "finishing the last card shows the Result");
   check(await page.locator("#train-recent").evaluate((el) => el.hidden), "Recent never lists the run on the card (a first run has none before it)");

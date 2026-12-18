@@ -8,6 +8,24 @@ existing outbox saves attempts in batches. Correct answers no longer incur the
 extra one-second pause at the end of a line. A live Move counter tracks the
 current line.
 
+## New moves and polish
+
+When no reviews are due, a session can introduce up to twelve moves minus
+those still in Learning. A zero new-move allowance stays zero.
+
+A new move is shown with its arrow and played along it. That demonstration is
+not a recall, so it writes no spaced-repetition state. When the line's last new
+move has been shown, the same line is queued a few cards later as an ordinary
+review card (`train-retry.js::scheduleRecallCard`), and that answer is each
+move's first FSRS review. A session left before the recall leaves the moves
+untrained, and they are taught again.
+
+Polish tops a session up with learning or mastered moves that are not due. A
+move reviewed within the last day is left out: a second same-day success leaves
+its FSRS stability and due date as they were. If every move was reviewed today
+and nothing is weak, due or new, polish still makes a session, so Start always
+has something to practise.
+
 ## Product references
 
 Reviewed on 2026-10-30:

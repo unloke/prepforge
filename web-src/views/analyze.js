@@ -15,6 +15,7 @@ import { createReviewBar } from "./analyze-review.js";
 import { onTriedGrade } from "../analyze-tried-grade.js";
 import { paintVariationGrade, moveDecoration } from "./analyze-variation-grade.js";
 import { installAnalyzePanes } from "./analyze-panes.js";
+import { startLiveGrades } from "../analyze-live-grades.js";
 
 // The board, the move list, the eval display and the engine's controls are
 // real interface: they keep their own lines, sizes and borders. The marker is
@@ -268,7 +269,7 @@ export function createAnalyzeView({
         fenAfter: move.fen_after,
         moveNumber: move.move_number,
         side: move.side,
-        classification: move.classification,
+        classification: move.classification || analysisState.liveGrades?.get(Number(move.ply)) || null,
         isMainline: true,
         isVariation: false,
         parent: prev,
@@ -570,7 +571,10 @@ export function createAnalyzeView({
   // graph: "maia-load" (the model is loading: the curve breathes), "maia" (Maia
   // reads the game move by move: a sweep recolours the curve up to its front)
   // and "saving". It takes the job's own phase names.
-  function liveEvalChart(positions) {
+  // The same results grade the move list as they land (analyze-live-grades.js):
+  // `moves` are the game's moves, `isCurrent` says this run still owns the view.
+  function liveEvalChart(positions, moves = [], isCurrent = () => true) {
+    const grader = startLiveGrades(analysisState, moves, { isCurrent, repaint: () => renderAnalysisTree() });
     const svg = document.getElementById("eval-chart-live");
     const host = document.getElementById("analysis-eval-live");
     const list = Array.isArray(positions) ? positions : [];
@@ -617,6 +621,7 @@ export function createAnalyzeView({
     };
     draw();
     const onResult = (fen, ev) => {
+      grader.push(fen, ev);
       const at = slots.get(fen);
       if (!at || !ev) return;
       const cp = ev.mate_in ? Math.sign(ev.mate_in) * 1500 : ev.score_cp;

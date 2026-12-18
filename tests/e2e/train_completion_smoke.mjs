@@ -50,8 +50,7 @@ async function apiPost(page, csrf, path, body) {
   return res.json();
 }
 
-// Two prepared white lines (1.e4 c6, 1.d4 c5): four own moves, so the queue has
-// more than one card and the finish is a real end-of-queue, not a single card.
+// Two new white moves. Each demonstration gets a recall at the queue tail.
 async function seedRepertoire(page, csrf) {
   const created = await apiPost(page, csrf, "/api/repertoires/create", { name: "Completion E2E", color: "white" });
   const repertoireId = created.repertoire_id;
@@ -71,15 +70,14 @@ async function seedRepertoire(page, csrf) {
 }
 
 // Click the two squares of a UCI move on the Train board.
-async function playMove(page, uci) {
+async function playMove(page, uci, phase) {
+  await page.locator(`#train-banner[data-state="${phase}"]`).waitFor({ state: "attached" });
   for (const square of [uci.slice(0, 2), uci.slice(2, 4)]) {
     await page.evaluate((name) => {
       document.querySelector(`#train-board .square[data-square="${name}"]`)?.click();
     }, square);
-    await page.waitForTimeout(150);
   }
-  // The card animates the move, the reply, then advances.
-  await page.waitForTimeout(2400);
+  await page.locator('#train-banner[data-state="correct"]').waitFor({ state: "attached" });
 }
 
 async function main() {
@@ -140,12 +138,13 @@ async function main() {
     if (!started) fail("Smart queue never started");
     const payload = await started.json();
     const cards = payload.cards || [];
-    if (!cards.length) fail("start payload carried no cards");
+    if (cards.length !== 2) fail(`expected two new lines, got ${cards.length}`);
 
-    // 3) Answer every card with its prepared move.
-    for (const card of cards) {
-      for (const target of card.targets || []) {
-        await playMove(page, target.uci);
+    // The client adds the graded recalls after the initial server queue.
+    const refreshed = page.waitForResponse(res => res.url().includes("/api/build/load?") && res.ok(), { timeout: TIMEOUT_MS });
+    for (const phase of ["teach", "move"]) {
+      for (const target of cards.flatMap(card => card.targets)) {
+        await playMove(page, target.uci, phase);
         if (errors.length || (await page.evaluate(() => window.__completionRejections.length))) {
           fail(`finishing ${target.uci} raised:\n${errors.join("\n")}\n${await page.evaluate(() => window.__completionRejections.join("\n"))}`);
         }
@@ -156,7 +155,7 @@ async function main() {
     // the Library listing and the open tree. Give that tail time to land.
     await page.locator("#train-summary:not([hidden])").waitFor({ timeout: TIMEOUT_MS })
       .catch(() => fail("the result card never appeared after the last card"));
-    await page.waitForTimeout(6000);
+    await (await refreshed).finished();
 
     const rejections = await page.evaluate(() => window.__completionRejections || []);
     if (errors.length) fail(`completion raised a page error:\n${errors.join("\n\n")}`);

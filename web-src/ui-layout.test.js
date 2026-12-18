@@ -591,10 +591,11 @@ describe("workspace chrome layout", () => {
     // My last game aggregates self server-side: no chooser, source shown quietly.
     expect(app).not.toMatch(/fetchMyLichessGame[\s\S]{0,400}?resolveLichessAccountId/);
     expect(app).toMatch(/fetchMyLichessGame[\s\S]*?source_account/);
-    // The default My-last-game action passes no account_id: the backend fans
-    // out across linked identities and ranks by canonical finish timestamp.
+    // The default My-last-game action names no account: the browser reads every
+    // linked identity from Lichess and ranks by canonical finish timestamp.
     expect(app).toMatch(/async function fetchMyLichessGame\(accountId = null\)/);
-    expect(app).toMatch(/api\(`\/api\/lichess\/latest\$\{query\}`\)/);
+    expect(app).toMatch(/latestLichessGame\(\{ accountId \}\)/);
+    expect(app).not.toMatch(/\/api\/lichess\/(latest|explorer\/)/);
     // "Last game" is inert but never dead: with no linked Lichess account it
     // reads as unavailable (aria-disabled + the fix in the tooltip) and its
     // click still opens the connect flow, rather than doing nothing.
@@ -615,8 +616,8 @@ describe("workspace chrome layout", () => {
     // A query typed while the refresh was in flight survives it.
     expect(app).toMatch(/const query = input\?\.value \|\| "";\s*\n\s*paletteItems = filterPaletteItems\(paletteItemsNow\(repertoires\), query\)/);
     // Games compare aggregates self by default, narrowing only on explicit picks.
-    expect(app).toMatch(/runLichessCompare[\s\S]*?gamesSourceAccountIds/);
-    expect(app).toMatch(/runLichessCompare[\s\S]*?account_ids/);
+    expect(app).toMatch(/runLichessCompare[\s\S]*?resolveFetchUsernames/);
+    expect(app).toMatch(/runLichessCompare[\s\S]*?lichessGames\.recentSources/);
     // Explorer keeps using a valid linked token internally — never a chooser.
     const explorerAt = app.indexOf("async function refreshExplorerPanel(");
     expect(explorerAt).toBeGreaterThan(-1);
@@ -666,7 +667,6 @@ describe("workspace chrome layout", () => {
     // Games and Scout resolve through the same fetch path (linked + external).
     expect(app).toContain("openGamesComposer");
     expect(app).toContain("writeGamesSelection");
-    expect(app).toContain("gamesSourceAccountIds");
     expect(app).toContain("usernames");
     expect(app).not.toContain("chooseGamesSourceAccounts");
     expect(app).not.toContain('getElementById("replay-account")');

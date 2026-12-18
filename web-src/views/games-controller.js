@@ -5,6 +5,7 @@ import { appState, buildState, replayState } from "../core/state.js";
 import { api, currentOwnerId, postJson, setStatus, setStatusError } from "../core/api.js";
 import { analysisRecallSeq, invalidateAnalysisSource, recallAnalysis } from "../controllers/analyze-entry.js";
 import { localBoardInfo } from "../chess-local.js";
+import { lichessGames } from "../lichess-games.js";
 import { parseFenBoard, pieceSvg } from "../board/ui.js";
 import { saveReturnState, rememberHandoff, takeHandoff } from "../handoff-context.js";
 import { normalizeSelection, openSourceComposer, resolveFetchUsernames, selectionChips } from "./shared/source-composer.js";
@@ -23,7 +24,8 @@ export function createGamesController(deps) {
     orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, openSettingsSection, lichessAccounts, promptImportRepertoire } = deps);
 
 async function runLichessCompare() {
-  // Games are checked against your repertoires (owner-scoped /api/lichess/compare).
+  // This browser reads the games from Lichess; the server checks them against
+  // your repertoires (owner-scoped /api/lichess/compare).
   if (!requireSignIn("Sign in to check your games against your repertoire", "games-check")) return;
   const selection = gamesSourceSelection();
   const token = replayState.replayCheckToken = (replayState.replayCheckToken || 0) + 1;
@@ -40,8 +42,6 @@ async function runLichessCompare() {
     setStatus("No Games sources selected — open Add and pick one.");
     return;
   }
-  const linkedIds = gamesSourceAccountIds();
-  const hasExternal = normalizeSelection(selection).external.length > 0;
   const countInput = document.getElementById("replay-count");
   const count = Math.max(1, Math.min(MAX_FETCH, Number(countInput.value) || 10));
   const button = document.getElementById("lichess-compare-btn");
@@ -55,14 +55,10 @@ async function runLichessCompare() {
   const skeletonHost = document.getElementById("replay-results");
   void renderLedgerSkeleton(skeletonHost);
   try {
-    const payload = await postJson("/api/lichess/compare", {
-      count,
-      // linkedIds is null only for the full-Self default (omit → all linked
-      // accounts). Any explicit pick — including [] for external-only — is
-      // sent as-is so the server never widens the selection back to Self.
-      ...(linkedIds !== null ? { account_ids: linkedIds } : {}),
-      ...(hasExternal ? { usernames } : {}),
-    });
+    const { sources, sourceErrors } = await lichessGames.recentSources(usernames, count);
+    if (!isCurrent()) return;
+    const payload = await postJson("/api/lichess/compare", { count, sources });
+    payload.source_errors = sourceErrors;
     if (!isCurrent()) return;
     payload.requested_sources = usernames.length;
     payload.checked_at = new Date().toISOString();
@@ -169,16 +165,6 @@ function resetGamesResults({ keepPanel = false } = {}) {
   paintGamesSource();
 }
 
-
-function gamesSourceAccountIds() {
-  const sel = gamesSourceSelection();
-  if (sel.linkedMode === "none") return [];
-  if (sel.linkedMode === "all") return null;
-  const valid = sel.accountIds.filter((id) =>
-    lichessAccounts().some((a) => a.id === id)
-  );
-  return valid.length ? valid : [];
-}
 
 function openGamesComposer(anchor) {
   const composer = openSourceComposer({

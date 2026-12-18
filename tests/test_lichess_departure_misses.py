@@ -12,7 +12,7 @@ import unittest.mock
 import pytest
 
 from prepforge_chess.core.models import Color
-from prepforge_chess.services.lichess_fetch import GameMatchSummary
+from prepforge_chess.services.lichess_games import GameMatchSummary
 from prepforge_chess.services.workflows import (
     DEPARTURE_INGESTED_KEY,
     record_game_departure_as_training_miss,
@@ -47,6 +47,19 @@ def _repertoire_with_target(repository):
     return loaded, e4.id
 
 
+def _learn(repository, repertoire, node_id, owner, *, reviewed_at=None):
+    """Put the move in review, as a move the player once knew: only such a move
+    can be forgotten. ``attempts`` stays 0 so the tests count the misses alone."""
+    from datetime import datetime, timedelta, timezone
+    from prepforge_chess.core.models import TrainingProgress
+
+    reviewed = reviewed_at or datetime(2026, 1, 1, tzinfo=timezone.utc)
+    repository.save_training_progress(repertoire.id, TrainingProgress(
+        node_id=node_id, state=2, stability=30.0, difficulty=5.0,
+        last_reviewed_at=reviewed, due_at=reviewed + timedelta(days=30),
+    ), owner_user_id=owner)
+
+
 def _summary(lichess_id, repertoire_id, node_id, reason="user_left_preparation"):
     return GameMatchSummary(
         lichess_id=lichess_id,
@@ -73,11 +86,14 @@ def test_record_game_departure_as_training_miss_counts_each_game_exactly_once():
     repository = _repository()
     repertoire, node_id = _repertoire_with_target(repository)
     owner = tid("miss-owner")
+    _learn(repository, repertoire, node_id, owner)
     summaries = [
         _summary("gameA", repertoire.id, node_id),
         _summary("gameB", repertoire.id, node_id),
     ]
 
+    summaries[0].finished_at = "2026-01-03T12:00:00Z"
+    summaries[1].finished_at = "2026-01-02T12:00:00Z"
     recorded = record_game_departure_as_training_miss(
         repository, summaries, owner_user_id=owner, verified_usernames=frozenset({"Alice"})
     )
@@ -96,10 +112,8 @@ def test_record_game_departure_as_training_miss_counts_each_game_exactly_once():
     ]
 
     # Re-running compare over the same games is a no-op — no double deduction.
-    again = [
-        _summary("gameA", repertoire.id, node_id),
-        _summary("gameB", repertoire.id, node_id),
-    ]
+    from dataclasses import replace
+    again = [replace(game, training_recorded=False) for game in summaries]
     assert record_game_departure_as_training_miss(
         repository, again, owner_user_id=owner, verified_usernames=frozenset({"Alice"})
     ) == 0
@@ -118,6 +132,8 @@ def test_batch_writes_each_target_once_and_deduplicates_games():
     second = OpeningBuilderService(repository).add_move(
         repertoire.id, repertoire.root_node.id, "d2d4", is_user_prepared_move=True
     ).id
+    for node in (first, second):
+        _learn(repository, repertoire, node, tid("batch-owner"))
     summaries = [_summary("a", repertoire.id, first), _summary("b", repertoire.id, second),
                  _summary("c", repertoire.id, first), _summary("a", repertoire.id, first)]
     writes = []
@@ -142,6 +158,7 @@ def test_record_game_departure_as_training_miss_failure_rolls_back_and_retry_cou
     repository = _repository()
     repertoire, node_id = _repertoire_with_target(repository)
     owner = tid("miss-retry-owner")
+    _learn(repository, repertoire, node_id, owner)
 
     def boom(self, conn, user_id, key, value):
         raise RuntimeError("simulated crash before the ledger write")
@@ -157,7 +174,7 @@ def test_record_game_departure_as_training_miss_failure_rolls_back_and_retry_cou
 
     # Atomic: the miss did NOT survive without its ledger entry.
     assert (
-        repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner) is None
+        repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner).attempts == 0
     )
     assert repository.get_user_setting(owner, DEPARTURE_INGESTED_KEY) is None
 
@@ -233,6 +250,7 @@ def test_interleaved_compare_batches_never_double_count(tmp_path):
     insert_users(engine, owner)  # FK enforced on this file DB
     repository = WorkspaceRepository(engine)
     repertoire, node_id = _repertoire_with_target(repository)
+    _learn(repository, repertoire, node_id, owner)
 
     raced = {"done": False}
     original_get = WorkspaceRepository.get_user_setting
@@ -325,6 +343,7 @@ def test_postgres_concurrent_record_game_departure_as_training_miss_count_once()
         repertoire, node_id = _repertoire_with_target(repo)
         owner = tid("postgres-miss-owner")
         insert_users(engine, owner)
+        _learn(repo, repertoire, node_id, owner)
         racers = 8
         barrier = Barrier(racers)
 
@@ -382,6 +401,7 @@ def test_mixed_failure_retry_only_ingests_verified_game():
     repository = _repository()
     repertoire, node_id = _repertoire_with_target(repository)
     owner = tid("mixed-retry-owner")
+    _learn(repository, repertoire, node_id, owner)
     own = _summary("self", repertoire.id, node_id)
     external = _summary("external", repertoire.id, node_id)
     external.source_account = "Bob"
@@ -391,7 +411,7 @@ def test_mixed_failure_retry_only_ingests_verified_game():
         WorkspaceRepository, "write_user_setting", side_effect=RuntimeError("ledger failed")
     ), pytest.raises(RuntimeError, match="ledger failed"):
         record_game_departure_as_training_miss(repository, [external, own], **kwargs)
-    assert repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner) is None
+    assert repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner).attempts == 0
     assert repository.get_user_setting(owner, DEPARTURE_INGESTED_KEY) is None
     assert record_game_departure_as_training_miss(repository, [own, external], **kwargs) == 1
     assert record_game_departure_as_training_miss(repository, [external, own], **kwargs) == 0
@@ -400,37 +420,48 @@ def test_mixed_failure_retry_only_ingests_verified_game():
     assert external.training_recorded is False
 
 
-def test_transposition_reentry_does_not_record_training_miss():
+def test_game_before_the_last_review_is_skipped_and_stays_out_of_the_ledger():
+    from datetime import datetime, timezone
+
     repository = _repository()
     repertoire, node_id = _repertoire_with_target(repository)
-    owner = tid("transpose-owner")
-    transposed = _summary("transposed1", repertoire.id, node_id)
-    transposed.reentry_ply = 4
-    transposed.reentry_node_ids = [node_id]
+    owner = tid("stale-owner")
+    _learn(repository, repertoire, node_id, owner, reviewed_at=datetime(2026, 6, 10, tzinfo=timezone.utc))
+    saved = repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner)
+    stale = _summary("stale1", repertoire.id, node_id)
+    stale.finished_at = "2026-06-08T00:00:00+00:00"
+    fresh = _summary("fresh1", repertoire.id, node_id)
+    fresh.finished_at = "2026-06-12T00:00:00+00:00"
 
-    recorded = record_game_departure_as_training_miss(
-        repository, [transposed], owner_user_id=owner, verified_usernames=frozenset({"Alice"})
-    )
-
-    assert recorded == 0
-    assert transposed.training_recorded is False
-    assert repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner) is None
+    assert record_game_departure_as_training_miss(
+        repository, [stale], owner_user_id=owner, verified_usernames=frozenset({"Alice"})
+    ) == 0
+    assert stale.reviewed_since is True and stale.training_recorded is False
+    assert repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner) == saved
     assert repository.get_user_setting(owner, DEPARTURE_INGESTED_KEY, []) == []
 
+    # A game after that review is a real miss; the older game still is not.
+    assert record_game_departure_as_training_miss(
+        repository, [fresh, stale], owner_user_id=owner, verified_usernames=frozenset({"Alice"})
+    ) == 1
+    assert repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner).attempts == 1
+    assert repository.get_user_setting(owner, DEPARTURE_INGESTED_KEY) == ["fresh1"]
 
-def test_late_transposition_reentry_still_records_training_miss():
+
+def test_a_move_never_trained_is_flagged_for_teaching_not_failed():
+    from prepforge_chess.services.srs import is_flagged_miss
+
     repository = _repository()
     repertoire, node_id = _repertoire_with_target(repository)
-    owner = tid("late-transpose-owner")
-    late = _summary("late-transposed1", repertoire.id, node_id)
-    late.departure_ply = 2
-    late.reentry_ply = 14
-    late.reentry_node_ids = [node_id]
+    owner = tid("untrained-owner")
+    games = [_summary("u1", repertoire.id, node_id), _summary("u2", repertoire.id, node_id)]
 
-    recorded = record_game_departure_as_training_miss(
-        repository, [late], owner_user_id=owner, verified_usernames=frozenset({"Alice"})
-    )
-
-    assert recorded == 1
-    assert late.training_recorded is True
-    assert repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner).attempts == 1
+    assert record_game_departure_as_training_miss(
+        repository, games, owner_user_id=owner, verified_usernames=frozenset({"Alice"})
+    ) == 2
+    progress = repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner)
+    assert (progress.attempts, progress.state, progress.lapses) == (0, 0, 0)
+    assert progress.last_reviewed_at is None and progress.due_at is not None
+    assert is_flagged_miss(progress)
+    with repository.engine.connect() as conn:
+        assert conn.execute(sa_tables.train_reviews.select()).all() == []

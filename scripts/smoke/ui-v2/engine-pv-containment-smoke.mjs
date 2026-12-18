@@ -25,6 +25,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
+import { routeLichessExplorer } from "./lichess-profile-route.mjs";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
@@ -87,9 +88,6 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/favicon.ico") { res.writeHead(204); res.end(); return; }
   if (url.pathname.startsWith("/api/")) {
-    // The real explorer answers after a network round trip; answering instantly would
-    // skip its loading state, which is when the inspector's rows are swapped.
-    if (url.pathname.startsWith("/api/lichess/explorer")) await new Promise((r) => setTimeout(r, EXPLORER_DELAY_MS));
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify(api(url.pathname)));
     return;
@@ -190,6 +188,12 @@ const VIEWPORTS = [
 const ONLY = process.env.ENGINE_PV_SMOKE_ONLY; // e.g. "1000x528" while iterating
 for (const vp of VIEWPORTS.filter((v) => !ONLY || ONLY.split(",").includes(v.name))) {
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: vp.dpr || 1, hasTouch: vp.width <= 760 });
+  // The real explorer answers after a network round trip; answering instantly would
+  // skip its loading state, which is when the inspector's rows are swapped.
+  await routeLichessExplorer(page, async () => {
+    await new Promise((r) => setTimeout(r, EXPLORER_DELAY_MS));
+    return api("/api/lichess/explorer");
+  });
   // A configured device runs the real lite engine without first benchmarking
   // hardware alongside the search. This checks streamed layout, not Detect.
   await page.addInitScript(() => localStorage.setItem("prepforge.engine-profile", JSON.stringify({

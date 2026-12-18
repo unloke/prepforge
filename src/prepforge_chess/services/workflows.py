@@ -15,7 +15,8 @@ from typing import Any, Dict, List, Optional
 from fsrs import Rating
 
 from prepforge_chess.core.models import Color, Repertoire, TrainingProgress
-from prepforge_chess.services.lichess_fetch import GameMatchSummary, determine_user_color
+from prepforge_chess.core.sr_config import STATE_NEW
+from prepforge_chess.services.lichess_games import GameMatchSummary, determine_user_color
 from prepforge_chess.services.srs import review
 from prepforge_chess.services.training_colour import owner_training_colour
 from prepforge_chess.services.workspace_view import build_workspace_payload
@@ -122,10 +123,20 @@ def revert_repertoire_edit(store: RevertStore, repertoire_id: str, revision: int
 # ---------------------------------------------------------- Recall misses (Train)
 
 
-def _due_now_miss(progress: TrainingProgress) -> TrainingProgress:
-    # An in-session miss retries after 10 minutes; a miss from a REAL game (or one
-    # spotted in Analyze) should land in the very next session, so it is due now.
-    updated = review(progress, Rating.Again)
+def _write_miss(store: MissStore, conn, owner_user_id: str,
+                progress: TrainingProgress) -> TrainingProgress:
+    """Record one miss from outside a session on ``progress`` and return it.
+
+    An in-session miss retries after 10 minutes; a miss from a REAL game (or one
+    spotted in Analyze) should land in the very next session, so it is due now.
+    A move never trained was not forgotten: it gets no review, only the due time
+    that makes it the next new move taught."""
+    now = datetime.now(timezone.utc)
+    if progress.state == STATE_NEW:
+        return replace(progress, due_at=now)
+    updated = review(progress, Rating.Again, now=now)
+    store.write_review(conn, owner_user_id=owner_user_id, node_id=progress.node_id,
+                       rating=Rating.Again, reviewed_at=updated.last_reviewed_at)
     return replace(updated, due_at=updated.last_reviewed_at)
 
 
@@ -137,12 +148,10 @@ def record_forgotten_move_as_training_miss(
         progress = store.lock_training_progress(
             conn, repertoire_id=repertoire_id, node_id=node_id, owner_user_id=owner_user_id
         )
-        updated = _due_now_miss(progress)
+        updated = _write_miss(store, conn, owner_user_id, progress)
         store.write_training_progress(
             conn, repertoire_id=repertoire_id, progress=updated, owner_user_id=owner_user_id
         )
-        store.write_review(conn, owner_user_id=owner_user_id, node_id=node_id,
-                           rating=Rating.Again, reviewed_at=updated.last_reviewed_at)
 
 
 # Per-owner list of lichess game ids whose departure already became a training miss,
@@ -152,15 +161,12 @@ DEPARTURE_INGESTED_KEY = "lichess.departure_misses_ingested"
 _DEPARTURE_INGESTED_CAP = 300
 
 
-_TRANSPOSITION_REENTRY_WINDOW = 4
-
-
-def _is_short_transposition_reentry(summary: GameMatchSummary) -> bool:
-    if summary.reentry_ply is None:
-        return False
-    if summary.departure_ply is None:
-        return True
-    return summary.reentry_ply - summary.departure_ply <= _TRANSPOSITION_REENTRY_WINDOW
+def _finished_at(summary: GameMatchSummary) -> Optional[datetime]:
+    try:
+        finished = datetime.fromisoformat(str(summary.finished_at).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return finished if finished.tzinfo else finished.replace(tzinfo=timezone.utc)
 
 
 def record_game_departure_as_training_miss(
@@ -172,7 +178,9 @@ def record_game_departure_as_training_miss(
 ) -> int:
     """Close the play→train loop: each game where the USER left their own prep is
     recorded as a recall miss on the expected repertoire node, so the smart queue
-    schedules exactly the move they forgot (due within minutes; weak if repeated).
+    schedules exactly the move they forgot (due now; weak if repeated). A game
+    finished before the move's last review is skipped (``reviewed_since``), and a
+    move never trained is queued as the next new move instead of failed.
 
     Opponent novelties are NOT misses — there was nothing to recall. Idempotent per
     game via a per-owner ingested-ids list; marks each summary it recorded through
@@ -209,10 +217,9 @@ def record_game_departure_as_training_miss(
         ingested = [str(item) for item in stored] if isinstance(stored, list) else []
         seen = set(ingested)
         updates = {}
+        reviewed_before_batch = {}
         for summary in summaries:
             if summary.departure_reason != "user_left_preparation":
-                continue
-            if _is_short_transposition_reentry(summary):
                 continue
             if not (summary.lichess_id and summary.repertoire_id and summary.expected_node_id):
                 continue
@@ -226,10 +233,13 @@ def record_game_departure_as_training_miss(
                     node_id=summary.expected_node_id,
                     owner_user_id=owner_user_id,
                 )
-            updated = _due_now_miss(updates[target])
-            updates[target] = updated
-            store.write_review(conn, owner_user_id=owner_user_id, node_id=summary.expected_node_id,
-                               rating=Rating.Again, reviewed_at=updated.last_reviewed_at)
+                # A miss recorded for another game in this batch is not a later answer.
+                reviewed_before_batch[target] = updates[target].last_reviewed_at
+            finished, reviewed = _finished_at(summary), reviewed_before_batch[target]
+            if finished is not None and reviewed is not None and finished <= reviewed:
+                summary.reviewed_since = True
+                continue
+            updates[target] = _write_miss(store, conn, owner_user_id, updates[target])
             seen.add(summary.lichess_id)
             ingested.append(summary.lichess_id)
             summary.training_recorded = True

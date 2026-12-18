@@ -15,7 +15,10 @@ was scheduled, so the UI can show the queue's composition and teach new moves:
                session while there is review work; a session with nothing to
                review fills up with new moves, as long as fewer than
                ``MAX_UNSETTLED`` moves are still waiting for their first recall.
-- ``polish`` — learning/mastered material used to top a session up.
+- ``polish`` — learning/mastered material used to top a session up. A move
+               reviewed within the last day is left out: FSRS gains nothing from
+               a second same-day success, so it only fills a session that would
+               otherwise be empty.
 
 Urgency chooses the targets; the selected lines follow repertoire and tree
 DFS order so sibling branches come back to back. Like ``services/progress.py``
@@ -27,7 +30,7 @@ strings in ``TrainingSession.line_order``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 from prepforge_chess.core.models import Color, OpeningNode, TrainingProgress
@@ -72,6 +75,16 @@ MAX_UNSETTLED = DEFAULT_SESSION_SIZE
 WEAK_SHARE = 0.6
 
 _FAR_FUTURE = datetime.max.replace(tzinfo=timezone.utc)
+# A polish review this soon after the last one leaves the FSRS state as it was.
+_POLISH_REST = timedelta(days=1)
+
+
+def _rested(progress: Optional[TrainingProgress], now: datetime) -> bool:
+    return (
+        progress is None
+        or progress.last_reviewed_at is None
+        or now - progress.last_reviewed_at >= _POLISH_REST
+    )
 
 
 @dataclass(frozen=True)
@@ -425,18 +438,17 @@ def build_session_plan(
     take(weak, CARD_WEAK, limit=weak_share)
     take(due, CARD_DUE)
     unsettled = sum(_unsettled(progress_by_id.get(c.node.id)) for c in candidates)
-    take(new, CARD_NEW, limit=_new_limit(new_cap, bool(selected_kind), unsettled) - targeted_new)
-    take(polish, CARD_POLISH)
+    take(new, CARD_NEW, limit=_new_limit(new_cap, len(selected_kind) > targeted_new, unsettled) - targeted_new)
+    take([c for c in polish if _rested(progress_by_id.get(c.node.id), eval_now)], CARD_POLISH)
     take(weak, CARD_WEAK)  # top off with leftover weak when nothing else remains
+    if not selected_kind:
+        take(polish, CARD_POLISH)  # all reviewed today: still a session to practise
 
     cards = _group_into_lines(candidates, selected_kind, max_targets_per_card, root.repertoire_id, leading)
     ordered = order_lines(cards, {c.node.id: c.order for c in candidates})
     # Explicit practice opens the session: the move the user asked for is card 1.
     ordered.sort(key=lambda card: _lead_rank(card, requested, leading))
-    counts = card_counts(ordered)
-    counts["targets"] = len(selected_kind)
-    counts["new_targets"] = sum(kind == CARD_NEW for kind in selected_kind.values())
-    return SessionPlan(cards=ordered, counts=counts, leading=leading)
+    return SessionPlan(cards=ordered, counts=_plan_counts(ordered), leading=leading)
 
 
 def build_mixed_session_plan(
@@ -536,9 +548,11 @@ def build_mixed_session_plan(
         for rep_id, cands in per_rep_cands.items()
         for c in cands
     )
-    take(new, CARD_NEW, limit=_new_limit(new_cap, bool(selected_ids), unsettled) - targeted_new)
-    take(polish, CARD_POLISH)
+    take(new, CARD_NEW, limit=_new_limit(new_cap, len(selected_ids) > targeted_new, unsettled) - targeted_new)
+    take([it for it in polish if _rested(per_rep_prog[it[0]].get(it[1].node.id), eval_now)], CARD_POLISH)
     take(weak, CARD_WEAK)
+    if not selected_ids:
+        take(polish, CARD_POLISH)
 
     plans = []
     for rep_id in rep_seq:
@@ -561,10 +575,10 @@ def _unsettled(progress: Optional[TrainingProgress]) -> bool:
 def _new_limit(new_cap: int, has_review: bool, unsettled: int) -> int:
     """How many new moves a session may introduce: ``new_cap`` beside review
     work; with nothing to review, as many as keep pending first recalls under
-    ``MAX_UNSETTLED`` (never fewer than ``new_cap``; a cap of 0 stays 0)."""
+    ``MAX_UNSETTLED``. A cap of 0 stays 0."""
     if has_review or not new_cap:
         return new_cap
-    return max(new_cap, MAX_UNSETTLED - unsettled)
+    return max(0, MAX_UNSETTLED - unsettled)
 
 
 def _lead_rank(card: TrainingCard, requested: Set[str], leading: FrozenSet[str]) -> int:
@@ -586,9 +600,10 @@ def flagged_miss_cards(
     if not flagged:
         return []
     eval_now = now or datetime.now(timezone.utc)
+    kinds = {MASTERY_WEAK: CARD_WEAK, MASTERY_UNTRAINED: CARD_NEW}
     return [
         TrainingCard(
-            CARD_WEAK if node_mastery(progress_by_id[cand.node.id], now=eval_now) == MASTERY_WEAK else CARD_DUE,
+            kinds.get(node_mastery(progress_by_id[cand.node.id], now=eval_now), CARD_DUE),
             root.repertoire_id,
             (cand.node.id,),
         )
@@ -698,10 +713,14 @@ def mix_plans(
     leading = frozenset().union(*(plan.leading for _, plan, _ in plans))
     ordered = order_lines(cards, preorder, rank)
     ordered.sort(key=lambda card: card.first_target_id not in leading)
-    counts = card_counts(ordered)
-    for total in ("targets", "new_targets"):
-        counts[total] = sum(plan.counts.get(total, 0) for _, plan, _ in plans)
-    return SessionPlan(cards=ordered, counts=counts, leading=leading)
+    return SessionPlan(cards=ordered, counts=_plan_counts(ordered), leading=leading)
+
+
+def _plan_counts(cards: List[TrainingCard]) -> Dict[str, int]:
+    counts = card_counts(cards)
+    counts["targets"] = sum(len(card.target_ids) for card in cards)
+    counts["new_targets"] = sum(len(card.target_ids) for card in cards if card.kind == CARD_NEW)
+    return counts
 
 
 def preorder_index(root: OpeningNode, color: Color) -> Dict[str, int]:

@@ -12,7 +12,7 @@ import { hitAreaSource } from "./hit-area.mjs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
-import { routeLichessProfile } from "./lichess-profile-route.mjs";
+import { routeLichessAccount } from "./lichess-profile-route.mjs";
 import { checkGamesAnalyze } from './games-analyze.mjs';
 import { checkSourcePicker } from "./source-picker.mjs";
 import { Chess } from "chess.js";
@@ -100,7 +100,7 @@ const failures = [];
 
 async function runViewport(vp) {
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
-  await routeLichessProfile(page);
+  await routeLichessAccount(page);
   const consoleErrors = [];
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
   page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message}`));

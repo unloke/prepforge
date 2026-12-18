@@ -9,6 +9,9 @@
 // - Prevents 0-card visual echo at the queue tail by inserting a distinct
 //   already-seen position as an ungraded spacer when available.
 // - Preserves path order when multiple targets on the same card are missed.
+// - A demonstrated line of new moves comes back once as an ordinary graded card
+//   (scheduleRecallCard): copying the arrow is not a recall, so that card holds
+//   each move's first spaced-repetition answer.
 export const MAX_RETRIES_PER_TARGET = 3;
 
 export function standaloneRetryTarget(card, target) {
@@ -179,4 +182,23 @@ function scheduleRetryCard(smart, card, target, { severity, stage, stages }) {
   smart.totalCards = smart.queue.length;
   smart.counts[kind] = (smart.counts[kind] || 0) + 1;
   return { added: true, pending: true };
+}
+
+// The first real answer for a line of new moves just demonstrated: the same
+// line as a graded review card, a few cards on. It is an ordinary card
+// (`due:<repertoire>:<targets>`), so it syncs, resumes and grades like any other;
+// a session left before it leaves the moves untrained, to be taught again.
+export function scheduleRecallCard(smart) {
+  const card = smart?.queue?.[smart.cardIndex];
+  if (!card || card.kind !== "new" || card.retry) return { added: false };
+  const repertoire = String(card.encoded).split(":")[1];
+  const recall = {
+    ...card,
+    kind: "due",
+    encoded: `due:${repertoire}:${card.targets.map((target) => target.node_id).join(",")}`,
+  };
+  smart.queue.splice(Math.min(smart.cardIndex + gapForSeverity(smart.requeueGap, "miss"), smart.queue.length), 0, recall);
+  smart.totalCards = smart.queue.length;
+  smart.counts.due = (smart.counts.due || 0) + 1;
+  return { added: true };
 }

@@ -5,13 +5,22 @@ Lichess identity. Fetching and comparing public external games remains allowed.
 
 ## Enforcement
 
-- `api/routers/lichess.py::_run_compare` resolves the verified usernames from
-  server-side `LinkedAccount` rows scoped to `owner`. Request source selections
-  control fetching, never authorization. GET and POST share this path.
-- `services/lichess_fetch.py::_summarize_fetched` retains `source_account` on
+- The browser reads the public game export from Lichess
+  (`web-src/lichess-games.js`) and posts each identity's PGN to
+  `POST /api/lichess/compare`. The server never requests Lichess for games or
+  opening statistics. Its only Lichess calls complete the OAuth link.
+- The watcher posts up to ten games per linked identity at catch-up and
+  one game for the newly active identity thereafter. Only a complete catch-up
+  sets the local marker. Acknowledging a notice is independent of comparison.
+- `api/routers/lichess.py::compare` resolves the verified usernames from
+  server-side `LinkedAccount` rows scoped to `owner`. The posted sources say
+  whose games these are, never who may write training. The PGN is the
+  browser's word: a signed-in user can only affect their own training queue
+  with it.
+- `services/lichess_games.py::_summarize_fetched` retains `source_account` on
   each summary. The source must actually be a player; comparison uses that
   player's color.
-- `compare_many_identities` resolves each duplicate game before truncation:
+- `compare_games` resolves each duplicate game before truncation:
   verified self perspective wins; canonical username breaks equal-status ties.
   Source collection order cannot substitute an external opponent's perspective.
 - `record_departure_misses` checks each summary's source against the verified
@@ -21,6 +30,19 @@ Lichess identity. Fetching and comparing public external games remains allowed.
 - Eligible summaries retain the existing ledger-row lock, progress-row lock,
   atomic progress + ledger transaction, and bounded 300-game dedupe history.
   No schema changes or historical data cleanup are included.
+
+## What counts as a miss
+
+- Matching follows the game by position (`services/repertoire_matching.py`): a
+  move order the tree does not hold is not a departure when it reaches a
+  prepared position, and matching resumes there. The departure is the first
+  move after which the game never returns to the tree; `reentry_ply` names the
+  last transposition before it.
+- A game that started before the move's last review is skipped
+  (`reviewed_since`): the player has answered that move since.
+- A move never trained was not forgotten. It gets no review and no failed
+  attempt, only a due time that makes it the next new move taught
+  (`srs.is_flagged_miss`). `POST /api/train/record-miss` follows the same rule.
 
 ## Write behavior
 
@@ -46,10 +68,10 @@ game-id idempotency. This behavior is preserved and documented on the endpoint.
 
 | Contract | Coverage |
 | --- | --- |
-| Linked self exactly once | GET and POST; retries and case-normalized identities |
-| External-only without/with other linked account | GET and POST; zero progress and ledger calls |
-| Mixed self + external | GET and POST, both source orders; DB attempts and ledger IDs |
-| Shared game, opposite player perspectives | GET and POST, both source orders and reverse-order retries |
+| Linked self exactly once | POST; retries and case-normalized identities |
+| External-only without/with other linked account | POST; zero progress and ledger calls |
+| Mixed self + external | POST, both source orders; DB attempts and ledger IDs |
+| Shared game, opposite player perspectives | POST, both source orders and reverse-order retries |
 | External preserves existing mastery | Actual progress equality, health equality, nonempty session queue equality |
 | Missing source / verification / wrong player color | Persistence boundary returns before any repository call |
 | Failed transaction then retry | Existing rollback and interleaving tests plus mixed-evidence rollback |

@@ -1,3 +1,4 @@
+import { explorerClient } from "../explorer-client.js";
 import { html } from "../html.js";
 import { storeSession, storedSession } from "./session-store.js";
 import { authInputError, authReasonFor, authRequestError, cycleAuthFocus, isOpeningKeystroke, markInvalidFields, SLOW_SERVER_NOTE } from "../auth-form.js";
@@ -239,6 +240,7 @@ export function createAccountController({
     storeSession(null);
     appState.sessionExpired = false;
     appState.signedIn = false;
+    explorerClient?.resetAccount();
     appState.accountUserId = null;
     appState.ownerGeneration = (appState.ownerGeneration || 0) + 1;
     onOwnerChanged();
@@ -695,6 +697,7 @@ export function createAccountController({
 
   function applySession(me) {
     const id = me.id || null;
+    if (appState.accountUserId !== id) explorerClient?.resetAccount();
     Object.assign(appState, { signedIn: !!id, accountUserId: id, accountUsername: me.display_name || me.email || null });
     appState.account = id ? {
       email: me.email || "", displayName: me.display_name || "", hasPassword: !!me.has_password,
@@ -812,6 +815,7 @@ export function createAccountController({
   // Pull the server's stored Lichess connection state. The watcher remains in
   // app.js because it owns the finished-game toast and navigation callbacks.
   async function refreshLichessStatus() {
+    explorerClient?.resetAccount();
     try {
       const status = await api("/api/lichess");
       const accounts = Array.isArray(status.accounts) ? status.accounts : [];
@@ -826,6 +830,7 @@ export function createAccountController({
 
   // The linked accounts, read after a link lands: the primary becomes the name.
   async function finishLichessLink() {
+    explorerClient?.resetAccount();
     const status = await api("/api/lichess");
     if (!status.linked) return;
     const accounts = Array.isArray(status.accounts) ? status.accounts : [];

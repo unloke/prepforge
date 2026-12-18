@@ -21,6 +21,7 @@ from prepforge_chess.services.scheduler import (
     CARD_POLISH,
     CARD_WEAK,
     DEFAULT_NEW_CAP,
+    build_mixed_session_plan,
     WEAK_SHARE,
     TrainingCard,
     build_session_plan,
@@ -297,6 +298,12 @@ def test_moves_still_in_learning_hold_back_new_ones(monkeypatch):
     progress = {ids["e4"]: replace(_progress(ids["e4"], **LEARNING), state=1)}
     plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, new_cap=1, now=NOW)
     assert plan.counts["new_targets"] == 3
+    # The remaining budget can be smaller than the usual four new moves.
+    for plan in (
+        build_session_plan(repertoire.root_node, Color.WHITE, progress, now=NOW),
+        build_mixed_session_plan([(repertoire.root_node, Color.WHITE, progress)], now=NOW),
+    ):
+        assert plan.counts["new_targets"] == plan.counts["targets"] == 3
 
 
 def test_a_new_cap_of_zero_introduces_nothing():
@@ -396,7 +403,7 @@ def test_session_fills_when_candidates_are_sufficient():
         ids["bb5"]: _progress(ids["bb5"], **WEAK),
         ids["c4"]: _progress(ids["c4"], **WEAK),
         ids["e4"]: _progress(ids["e4"], **DUE),
-        ids["d4"]: _progress(ids["d4"], **MASTERED),
+        ids["d4"]: replace(_progress(ids["d4"], **MASTERED), last_reviewed_at=NOW - timedelta(days=3)),
     }
     plan = build_session_plan(
         repertoire.root_node, Color.WHITE, progress, session_size=5,
@@ -750,3 +757,27 @@ def test_weak_share_policy_is_deterministic():
     b = build_session_plan(repertoire.root_node, Color.WHITE, progress, **kwargs)
     assert a.cards == b.cards
     assert a.counts == b.counts
+
+
+def test_polish_leaves_out_moves_reviewed_within_the_day():
+    """A second same-day success leaves the FSRS state as it was, so a move
+    reviewed today does not pad a session that has real work in it."""
+    repertoire, ids = _build_tree()
+    progress = {
+        ids["e4"]: _progress(ids["e4"], **DUE),
+        ids["nf3"]: _progress(ids["nf3"], **MASTERED),  # reviewed two hours ago
+        ids["d4"]: replace(_progress(ids["d4"], **LEARNING), last_reviewed_at=NOW - timedelta(days=2)),
+    }
+    plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, new_cap=0, now=NOW)
+    targets = {t for card in plan.cards for t in card.target_ids}
+    assert targets == {ids["e4"], ids["d4"]}
+
+
+def test_polish_still_makes_a_session_when_everything_was_reviewed_today():
+    repertoire, ids = _build_tree()
+    progress = {ids[name]: _progress(ids[name], **MASTERED) for name in ("e4", "nf3", "bb5", "d4", "c4")}
+    plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, now=NOW)
+    assert plan.counts["targets"] == 5
+    assert set(_kinds(plan)) == {CARD_POLISH}
+    mixed = build_mixed_session_plan([(repertoire.root_node, Color.WHITE, progress)], now=NOW)
+    assert {t for card in mixed.cards for t in card.target_ids} == set(progress)

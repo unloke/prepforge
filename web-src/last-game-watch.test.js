@@ -1,3 +1,4 @@
+import { createGameRecorder } from "./lichess-games.js";
 import { expect, it, describe, vi } from "vitest";
 import { appSource } from "./test-app-source.js";
 import { asSlices } from "./state/as-slices.fixture.js";
@@ -70,6 +71,10 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
     ...asSlices(appState), notices,
     window: win, document: doc,
     api: (...args) => slots.api(...args),
+    lichessGames: { recentSources: vi.fn(async names => ({
+      sources: names.map(username => ({ username, pgn: "1. e4 *" })), sourceErrors: [],
+    })) },
+    latestLichessGame: (...args) => slots.api(...args),
     fetch: (...args) => slots.status(...args),
     postJson: vi.fn(async () => ({ ok: true })),
     currentOwnerId: () => slots.owner(),
@@ -77,6 +82,7 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
     switchView: vi.fn(),
     setStatus: vi.fn(),
   };
+  deps.recordGameMisses = createGameRecorder(deps);
   const snippets = [
     "const LICHESS_RECENT_WINDOW_MS = 6 * 60 * 60 * 1000;",
     "const LICHESS_STATUS_POLL_MS = 10 * 1000;",
@@ -105,8 +111,6 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
     body("export function finishedRecently(").replace("export ", ""),
     body("function checkLatestLichessGame("),
     body("async function probeLatestLichessGame("),
-    body("function caughtUp("),
-    body("async function recordGameMisses("),
     body("function showNewGameWidget("),
     body("export function holdNewGameNudge(").replace("export ", ""),
     body("export function dismissNewGameNudge(").replace("export ", ""),
@@ -137,7 +141,9 @@ describe("latest-game watch", () => {
     expect(compares(h)).toEqual([]); // a reviewed baseline is not news
     await h.checkLatestLichessGame();
     await Promise.resolve();
-    expect(compares(h)).toEqual([1]);
+    expect(h.deps.postJson).toHaveBeenCalledWith("/api/lichess/compare", {
+      count: 1, sources: [{ username: "me", pgn: "1. e4 *" }],
+    });
     expect(h.deps.setStatus).toHaveBeenCalledWith("2 forgotten moves from your games added to training");
   });
 

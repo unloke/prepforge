@@ -1,3 +1,4 @@
+import { routeLichessAccount } from "./lichess-profile-route.mjs";
 // Analyze viewport smoke — fixture-backed (same stack as games/scout smokes).
 // Checks at 1440x900 / 1180x900 / 982x614 / 390x844 / 390x660:
 //   - no horizontal overflow, no console errors
@@ -121,11 +122,7 @@ async function showPane(page, pane, probe) {
 async function runViewport(vp) {
   console.log(`[analyze-smoke] ${vp.name}`); // names the viewport a thrown step dies in
   const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
-  // The linked account's Lichess profile is fetched cross-origin; serve it here.
-  await page.route("https://lichess.org/api/user/**", (route) => route.fulfill({
-    status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
-    body: JSON.stringify({ id: "me_user", username: "me_user", perfs: {} }),
-  }));
+  await routeLichessAccount(page);
   const consoleErrors = [];
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
   page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message}`));

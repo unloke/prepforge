@@ -7,6 +7,8 @@ suites that do `from stub_maia import ...`.
 """
 from __future__ import annotations
 
+from urllib.parse import parse_qs, urlparse
+
 from fastapi.testclient import TestClient
 
 
@@ -26,3 +28,24 @@ def insert_users(engine, *ids: str) -> None:
         new = [{"id": i, "email": f"{i}@x.test"} for i in ids if i not in have]
         if new:
             conn.execute(users.insert(), new)
+
+
+def register_user(client, email):
+    client.post(
+        "/api/auth/register",
+        json={"email": email, "password": "longpassword1"},
+        headers=csrf_headers(client),
+    )
+
+
+def run_lichess_link(client):
+    # Start: returns a redirect to lichess + sets the encrypted flow cookie.
+    r = client.get("/api/lichess/login", follow_redirects=False)
+    assert r.status_code == 307
+    redirect = urlparse(r.headers["location"])
+    assert redirect.hostname == "lichess.org"
+    state = parse_qs(redirect.query)["state"][0]
+    # Callback: exchange (mocked) + persist the link.
+    return client.get(
+        f"/api/lichess/callback?code=abc&state={state}", follow_redirects=False
+    )

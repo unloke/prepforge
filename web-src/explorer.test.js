@@ -19,6 +19,8 @@ function memoryStorage() {
   };
 }
 
+const tokenImpl = async () => "tok";
+
 function okResponse(payload) {
   return { ok: true, status: 200, json: async () => payload };
 }
@@ -47,15 +49,19 @@ describe("ratingBucketsFor", () => {
 });
 
 describe("explorerUrl", () => {
-  it("targets the authenticated proxy, masters with no pool params", () => {
+  it("targets the Lichess explorer, masters with no pool params", () => {
     const url = explorerUrl("masters", FEN);
-    expect(url).toMatch(/^\/api\/lichess\/explorer\/masters\?/);
+    expect(url).toMatch(/^https:\/\/explorer\.lichess\.ovh\/masters\?/);
+    expect(url).toContain("moves=12");
     expect(url).not.toContain("ratings=");
   });
-  it("builds a player-pool URL with rating buckets", () => {
+  it("builds a player-pool URL with rating buckets and pinned pools", () => {
     const url = explorerUrl("lichess", FEN, { rating: 1740 });
-    expect(url).toMatch(/^\/api\/lichess\/explorer\/lichess\?/);
+    expect(url).toMatch(/^https:\/\/explorer\.lichess\.ovh\/lichess\?/);
     expect(url).toContain("ratings=1600%2C1800");
+    expect(url).toContain("variant=standard");
+    expect(url).toContain("speeds=blitz%2Crapid%2Cclassical");
+    expect(url).toContain("recentGames=0");
   });
   it("changes the Players URL with rating but leaves Masters rating-independent", () => {
     const playersLow = explorerUrl("lichess", FEN, { rating: 1100 });
@@ -67,13 +73,13 @@ describe("explorerUrl", () => {
     expect(mastersLow).toBe(mastersHigh); // rating never enters the masters query
     expect(mastersLow).not.toContain("ratings=");
   });
-  it("passes topGames for masters only, clamped to 1..4", () => {
-    expect(explorerUrl("masters", FEN, { topGames: 4 })).toContain("top_games=4");
-    expect(explorerUrl("masters", FEN, { topGames: 99 })).toContain("top_games=4");
-    expect(explorerUrl("masters", FEN)).not.toContain("top_games=");
+  it("passes topGames for masters only, clamped to 0..4", () => {
+    expect(explorerUrl("masters", FEN, { topGames: 4 })).toContain("topGames=4");
+    expect(explorerUrl("masters", FEN, { topGames: 99 })).toContain("topGames=4");
+    expect(explorerUrl("masters", FEN)).toContain("topGames=0");
     const players = explorerUrl("lichess", FEN, { rating: 1740, topGames: 4 });
     expect(players).toContain("ratings=");
-    expect(players).not.toContain("top_games=");
+    expect(players).not.toContain("topGames=");
   });
 });
 
@@ -141,7 +147,7 @@ describe("formatGames", () => {
 describe("createExplorerClient", () => {
   it("fetches once, then serves the cache", async () => {
     const fetchImpl = vi.fn(async () => okResponse(RAW));
-    const client = createExplorerClient({ fetchImpl, storage: memoryStorage() });
+    const client = createExplorerClient({ tokenImpl, fetchImpl, storage: memoryStorage() });
     const first = await client.fetchStats("masters", FEN);
     const second = await client.fetchStats("masters", FEN);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
@@ -149,7 +155,7 @@ describe("createExplorerClient", () => {
   });
 
   it("answers cached() synchronously, null before the first fetch", async () => {
-    const client = createExplorerClient({ fetchImpl: async () => okResponse(RAW), storage: memoryStorage() });
+    const client = createExplorerClient({ tokenImpl, fetchImpl: async () => okResponse(RAW), storage: memoryStorage() });
     expect(client.cached("masters", FEN)).toBeNull();
     const stats = await client.fetchStats("masters", FEN);
     expect(client.cached("masters", FEN)).toEqual(stats);
@@ -159,7 +165,7 @@ describe("createExplorerClient", () => {
   it("expires cache entries after the TTL", async () => {
     const fetchImpl = vi.fn(async () => okResponse(RAW));
     let t = 1_000;
-    const client = createExplorerClient({
+    const client = createExplorerClient({ tokenImpl,
       fetchImpl,
       storage: memoryStorage(),
       now: () => t,
@@ -177,7 +183,7 @@ describe("createExplorerClient", () => {
       await gate;
       return okResponse(RAW);
     });
-    const client = createExplorerClient({ fetchImpl, storage: memoryStorage() });
+    const client = createExplorerClient({ tokenImpl, fetchImpl, storage: memoryStorage() });
     const a = client.fetchStats("masters", FEN);
     const b = client.fetchStats("masters", FEN);
     resolve();
@@ -193,7 +199,7 @@ describe("createExplorerClient", () => {
       json: async () => RAW,
     }));
     let t = 0;
-    const client = createExplorerClient({
+    const client = createExplorerClient({ tokenImpl,
       fetchImpl,
       storage: memoryStorage(),
       now: () => t,
@@ -215,24 +221,53 @@ describe("createExplorerClient", () => {
   });
 
   it("retries immediately after the user links their Lichess account", async () => {
-    const fetchImpl = vi.fn()
-      .mockResolvedValueOnce({
-        status: 400,
-        json: async () => ({ detail: "link your Lichess account to use the opening explorer" }),
-      })
-      .mockResolvedValueOnce(okResponse(RAW));
-    const client = createExplorerClient({ fetchImpl, storage: memoryStorage(), now: () => 1_000 });
+    const fetchImpl = vi.fn(async () => okResponse(RAW));
+    const token = vi.fn()
+      .mockRejectedValueOnce(new Error("link your Lichess account to use the opening explorer"))
+      .mockResolvedValue("tok");
+    const client = createExplorerClient({ fetchImpl, tokenImpl: token, storage: memoryStorage(), now: () => 1_000 });
 
     await expect(client.fetchStats("masters", FEN)).rejects.toThrow("link your Lichess account");
+    expect(fetchImpl).not.toHaveBeenCalled();
     await expect(client.fetchStats("masters", FEN)).resolves.toMatchObject({ totalGames: 100 });
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls[0][1]).toEqual({ headers: { Authorization: "Bearer tok" } });
+  });
+
+  it("drops pending token reads on account change, even for the same position", async () => {
+    const fetchImpl = vi.fn(async () => okResponse(RAW));
+    const token = vi.fn().mockResolvedValueOnce("old").mockResolvedValueOnce("new");
+    const client = createExplorerClient({ fetchImpl, tokenImpl: token, storage: memoryStorage() });
+    const previous = client.fetchStats("masters", FEN);
+    client.resetAccount();
+    const current = client.fetchStats("masters", FEN);
+    await expect(previous).rejects.toThrow("account changed");
+    await current;
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0][1].headers.Authorization).toBe("Bearer new");
+  });
+
+  it("reads the token once for many positions and again after Lichess rejects it", async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(okResponse(RAW))
+      .mockResolvedValueOnce(okResponse(RAW))
+      .mockResolvedValueOnce({ ok: false, status: 401 })
+      .mockResolvedValueOnce(okResponse(RAW));
+    const token = vi.fn(async () => "tok");
+    const client = createExplorerClient({ fetchImpl, tokenImpl: token, storage: memoryStorage(), now: () => 1_000 });
+
+    await client.fetchStats("masters", `${FEN}-a`);
+    await client.fetchStats("masters", `${FEN}-b`);
+    expect(token).toHaveBeenCalledTimes(1);
+    await expect(client.fetchStats("masters", `${FEN}-c`)).rejects.toThrow("connection expired");
+    await client.fetchStats("masters", `${FEN}-c`);
+    expect(token).toHaveBeenCalledTimes(2);
   });
 
   it("evicts the oldest entries beyond the cap", async () => {
     const storage = memoryStorage();
     const fetchImpl = vi.fn(async () => okResponse(RAW));
     let t = 0;
-    const client = createExplorerClient({ fetchImpl, storage, now: () => t, deferWrite: (fn) => fn() });
+    const client = createExplorerClient({ tokenImpl, fetchImpl, storage, now: () => t, deferWrite: (fn) => fn() });
     for (let i = 0; i < 160; i += 1) {
       t += 1;
       await client.fetchStats("masters", `${FEN}-${i}`);
@@ -251,7 +286,7 @@ it("memory hits do not reread disk and storage events invalidate them", async ()
   let invalidate;
   const events = { addEventListener: (_, fn) => { invalidate = fn; }, removeEventListener: vi.fn() };
   const fetchImpl = vi.fn(async () => okResponse(RAW));
-  const client = createExplorerClient({ storage, fetchImpl, events });
+  const client = createExplorerClient({ tokenImpl, storage, fetchImpl, events });
   await client.fetchStats("masters", FEN);
   await client.fetchStats("masters", FEN);
   expect(get).toHaveBeenCalledTimes(1);
@@ -265,8 +300,8 @@ it("memory hits do not reread disk and storage events invalidate them", async ()
 it("two clients in one tab share memory without overwriting each other's entries", async () => {
   const storage = memoryStorage(), events = {};
   const fetchImpl = vi.fn(async () => okResponse(RAW));
-  const a = createExplorerClient({ storage, events, fetchImpl, deferWrite: (fn) => fn() });
-  const b = createExplorerClient({ storage, events, fetchImpl, deferWrite: (fn) => fn() });
+  const a = createExplorerClient({ tokenImpl, storage, events, fetchImpl, deferWrite: (fn) => fn() });
+  const b = createExplorerClient({ tokenImpl, storage, events, fetchImpl, deferWrite: (fn) => fn() });
   await a.fetchStats("masters", FEN);
   await b.fetchStats("lichess", FEN);
   await a.fetchStats("lichess", FEN);
@@ -278,7 +313,7 @@ it("a burst of new positions writes storage once, after it", async () => {
   const storage = memoryStorage();
   const set = vi.spyOn(storage, "setItem");
   const deferred = [];
-  const client = createExplorerClient({ storage, events: {}, fetchImpl: async () => okResponse(RAW), deferWrite: (fn) => deferred.push(fn) });
+  const client = createExplorerClient({ tokenImpl, storage, events: {}, fetchImpl: async () => okResponse(RAW), deferWrite: (fn) => deferred.push(fn) });
   for (let i = 0; i < 5; i += 1) await client.fetchStats("masters", `${FEN}-${i}`);
   expect(set).not.toHaveBeenCalled();
   expect(deferred).toHaveLength(1);

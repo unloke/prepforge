@@ -1041,7 +1041,7 @@ async function runAnalysis(options = {}) {
     // Each search batch has its own pass, but ending one must not reboot the live
     // engine beside Maia or leave that heap resident while checkpointing.
     endPass = store.passStart();
-    const live = (await ensureAnalyzeView()).liveEvalChart(positions);
+    const live = (await ensureAnalyzeView()).liveEvalChart(positions, prep.moves, () => seq === analysisRecallSeq);
     // Every job update also drives the live graph's animation for that phase.
     const job = (update) => {
       live.phase?.(update.phase, update.current, update.total);
@@ -1234,7 +1234,7 @@ async function runAnalysis(options = {}) {
       ? null
       : (userSelectedPath || ANALYSIS_ROOT_PATH);
     analysisState.analysis = Object.assign(payload, { pgn: gamePgn });
-    analysisState.analysisTree = null;
+    analysisState.analysisTree = analysisState.liveGrades = null;
     engineLifecycleMark("analyze-render-start", tAnalyze);
     await timed("render", () => renderAnalysis(payload, { sourceSeq: seq }));
     if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) {
@@ -1630,7 +1630,7 @@ async function loadPgnIntoAnalyze(pgnText, { goToEnd = true, quiet = false, onIn
   // until the user re-runs Analyze). Synthetic payload keeps showAnalysisPly happy.
   analysisState.analysis = { pgn: pgnText, moves, eval_graph: [], engine: null, depth: null, ...(fenOnly && { initialFen: fenOnly }) };
   resetAnalysisVariations(varNodes);
-  analysisState.analysisSourcePgn = null;
+  analysisState.analysisSourcePgn = analysisState.liveGrades = null;
   // The box and this tree are one source again.
   if (!fenOnly) analysisState.analysisPgnStale = false;
   view.renderAnalysisTree(moves);

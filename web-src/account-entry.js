@@ -2,6 +2,7 @@ import { html } from "./html.js";
 import { appState, analysisState, buildState, settingsState, teamsState, boards, notices } from "./core/state.js";
 import { api, currentOwnerId, postJson, setStatus } from "./core/api.js";
 import { refreshAutoMaiaRating } from "./core/prefs.js";
+import { createGameRecorder, lichessGames } from "./lichess-games.js";
 import { showConfirmModal } from "./core/modals.js";
 import { loadReturnState, saveReturnState, setHandoffOwner } from "./handoff-context.js";
 import { createAccountController } from "./controllers/account.js";
@@ -262,6 +263,7 @@ const LICHESS_NAV_MIN_GAP_MS = 10 * 1000;
 const LICHESS_JUST_FINISHED_MS = 20 * 60 * 1000;
 // Games matched on the first sighting of an unacknowledged game (Games' default).
 const CATCH_UP_GAMES = 10;
+const recordGameMisses = createGameRecorder({ lichessGames, postJson, setStatus });
 
 // The visible "you just finished a game" card, and the games this session has
 // already handled (loading one through Last game counts). The baseline covers
@@ -443,13 +445,14 @@ function checkLatestLichessGame() {
 
 async function probeLatestLichessGame() {
   const owner = currentOwnerId(), generation = appState.ownerGeneration, identity = appState.lichessWatchIdentity, version = newGameNudgeVersion;
-  const isCurrent = () => owner === currentOwnerId() && generation === appState.ownerGeneration && identity === appState.lichessWatchIdentity && version === newGameNudgeVersion;
+  const sameAccount = () => owner === currentOwnerId() && generation === appState.ownerGeneration && identity === appState.lichessWatchIdentity;
+  const isCurrent = () => sameAccount() && version === newGameNudgeVersion;
   appState.lichessLastProbeAt = Date.now();
   let latest;
   try {
-    // Lightweight NDJSON metadata probe (no move text) — fast, and enough to decide
-    // whether to surface the nudge. The full PGN is fetched only if the user acts on it.
-    latest = await api("/api/lichess/latest?light=1");
+    // Lightweight NDJSON metadata probe (no move text), straight from Lichess: fast, and
+    // enough to decide whether to surface the nudge. Only new games need a PGN for comparison.
+    latest = await latestLichessGame({ moves: false });
   } catch (_) {
     // A failed probe leaves no baseline behind. Do not let it hold the focus
     // throttle: the next return to the tab tries again instead of waiting out a
@@ -470,15 +473,15 @@ async function probeLatestLichessGame() {
     if (!latest.is_new) return;
     if (age <= LICHESS_JUST_FINISHED_MS) showNewGameWidget(latest);
     // Record forgotten prep from games played while away, once per newest game.
-    const mark = `${owner}:${latest.lichess_id}`;
-    if (!caughtUp(mark)) void recordGameMisses(CATCH_UP_GAMES, isCurrent).then((recorded) => recorded && caughtUp(mark, true));
+    const mark = `${owner}:${identity}:${latest.lichess_id}`;
+    void recordGameMisses(watchUsernames(), CATCH_UP_GAMES, sameAccount, mark);
     return;
   }
   const isNewerThanBaseline = latest.lichess_id !== appState.lichessBaselineId;
   // Advance the baseline regardless, so we evaluate each newly-latest game once.
   appState.lichessBaselineId = latest.lichess_id;
   if (!isNewerThanBaseline || !latest.is_new) return;
-  void recordGameMisses(1, isCurrent);
+  void recordGameMisses([latest.source_account], 1, sameAccount);
   // Already handled in this tab (loaded through Last game, or closed earlier):
   // a probe that started before that must not bring the card back.
   if (acknowledgedGameIds.has(String(latest.lichess_id))) return;
@@ -493,22 +496,6 @@ async function probeLatestLichessGame() {
     );
   }
   // recent === false: a genuinely older game; stay silent.
-}
-
-// Close the play→train loop without a trip to Games: the server matches the
-// newest games to the repertoires and records each move left from prep as a
-// miss (once per game), so it leads the next Train session.
-function caughtUp(mark, write = false) {
-  const key = "prepforge.lichessCaughtUp";
-  try { if (write) globalThis.localStorage?.setItem(key, mark); return globalThis.localStorage?.getItem(key) === mark; } catch { return false; }
-}
-
-// A failed read returns false; Games' Check still covers those games.
-async function recordGameMisses(count, isCurrent) {
-  const result = await postJson("/api/lichess/compare", { count }).catch(() => null);
-  const queued = Number(result?.misses_recorded) || 0;
-  if (queued > 0 && isCurrent()) setStatus(`${queued} forgotten move${queued === 1 ? "" : "s"} from your games added to training`);
-  return result !== null;
 }
 
 // Surface a "you just finished a game" nudge as a notice with an Analyze action.
@@ -581,6 +568,17 @@ export function dismissNewGameNudge(lichessId = null) {
   card.dismiss();
 }
 
+// The newest game across the linked identities, or the one `accountId` names,
+// read from Lichess by this browser. Without moves it is the watcher's probe:
+// `is_new` says the game is not the one this account last acknowledged.
+export async function latestLichessGame({ accountId = null, moves = true } = {}) {
+  const names = accountId
+    ? lichessAccounts().filter((account) => account.id === accountId).map((account) => account.username)
+    : watchUsernames();
+  if (!names.length) throw new Error("link your Lichess account first");
+  return moves ? lichessGames.newest(names, { moves }) : lichessGames.probe(names, api);
+}
+
 export async function markLichessSeen(lichessId) {
   if (!lichessId) return;
   acknowledgedGameIds.add(String(lichessId));
@@ -601,8 +599,7 @@ export async function markLichessSeen(lichessId) {
 // Replay compare, new-game watcher) resolve through resolveLichessAccountId():
 // zero → connect flow, one → use it directly, many → compact chooser.
 export function lichessAccounts() {
-  const accounts = appState.lichessAccounts;
-  return Array.isArray(accounts) ? accounts : [];
+  return Array.isArray(appState.lichessAccounts) ? appState.lichessAccounts : [];
 }
 
 function lichessPrimaryAccount() {

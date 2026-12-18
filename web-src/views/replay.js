@@ -251,9 +251,10 @@ export function createReplayView({
       // move at the departure node. Without one there is nothing in the queue,
       // and claiming otherwise would be a lie the Train action then backs up.
       // An external player's miss is not the user's: no claim about their queue.
-      const transposed = Number(game.reentry_ply) > 0;
-      const queued = !isOwnAccount(game.source_account) || transposed
+      const queued = !isOwnAccount(game.source_account)
         ? ""
+        : game.reviewed_since
+        ? " You have reviewed it since."
         : game.training_recorded
         ? " Added to your training queue."
         : game.expected_node_id
@@ -273,9 +274,11 @@ export function createReplayView({
     } else if (game.departure_reason === "game_stayed_in_preparation") {
       lines.push("Stayed in your prep all game.");
     }
+    // Another move order reached a prepared position: the game was in prep
+    // from there, so this comes before whatever left it later.
     if (Number(game.reentry_ply) > 0) {
-      lines.push(
-        html`Transposed back into your prep at ${gamePlyHtml(game, game.reentry_ply, plyMoveLabel(game.reentry_ply, game.move_san_history))}.`
+      lines.unshift(
+        html`Transposed into your prep at ${gamePlyHtml(game, game.reentry_ply, plyMoveLabel(game.reentry_ply, game.move_san_history))}.`
       );
     }
     return html`${lines.map((line) => html`<li>${line}</li>`)}`;

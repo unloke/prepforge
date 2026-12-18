@@ -76,16 +76,16 @@ def _legal_rep_and_moves(prepared, played, root_fen=None):
     return rep, core.apply_uci_sequence(fen, played)
 
 
-def test_position_reentry_preserves_the_first_path_departure():
+def test_another_move_order_into_a_prepared_position_stays_in_preparation():
     rep, moves = _legal_rep_and_moves(
         ["g1f3", "g8f6", "d2d4", "d7d5"],
         ["d2d4", "d7d5", "g1f3", "g8f6"],
     )
     result = match_game_to_repertoire(moves, rep, Color.WHITE)
-    assert result.departure_ply == 1
-    assert result.departure_reason == "user_left_preparation"
-    assert result.matched_plies == 0
-    assert result.expected_node_id == "legal-1"
+    assert result.departure_ply is None
+    assert result.departure_reason == "game_stayed_in_preparation"
+    assert result.matched_plies == 4
+    assert result.last_matched_node_id == "legal-4"
     assert result.reentry_ply == 4
     assert result.reentry_node_ids == ("legal-4",)
 
@@ -106,8 +106,53 @@ def test_position_reentry_preserves_the_first_path_departure():
     # Move clocks do not prevent a transposition, but disabled branches do.
     rep.root_node.children[0].is_enabled = False
     disabled = match_game_to_repertoire(moves, rep, Color.WHITE)
+    assert disabled.departure_ply == 1
     assert disabled.reentry_ply is None
     assert disabled.reentry_node_ids == ()
+
+
+_NIMZO = ["d2d4", "g8f6", "c2c4", "e7e6", "b1c3", "f8b4", "e2e3", "e8g8", "f1d3"]
+
+
+def test_matching_resumes_after_the_opponent_transposes():
+    # 1.d4 e6 2.c4 Nf6 reaches the prepared position after 2...e6 by another order.
+    rep, moves = _legal_rep_and_moves(
+        _NIMZO, ["d2d4", "e7e6", "c2c4", "g8f6", "b1c3", "f8b4", "d1c2", "e8g8"]
+    )
+    forgot = match_game_to_repertoire(moves, rep, Color.WHITE)
+    assert forgot.departure_reason == "user_left_preparation"
+    assert forgot.departure_ply == 7
+    assert forgot.expected_node_id == "legal-7"
+    assert forgot.matched_plies == 6
+    assert forgot.reentry_ply == 4
+
+    rep, moves = _legal_rep_and_moves(
+        _NIMZO, ["d2d4", "e7e6", "c2c4", "g8f6", "b1c3", "f8b4", "e2e3", "e8g8", "f1d3", "d7d5"]
+    )
+    novelty = match_game_to_repertoire(moves, rep, Color.WHITE)
+    assert novelty.departure_reason == "opponent_unprepared_branch"
+    assert novelty.departure_ply == 10
+    assert novelty.matched_plies == 9
+
+
+def test_a_move_held_under_another_node_of_the_same_position_is_prepared():
+    # The tree holds the position after 2...e6 twice; only one copy continues.
+    rep, _ = _legal_rep_and_moves(_NIMZO, [])
+    _, other = _legal_rep_and_moves(["d2d4", "e7e6", "c2c4", "g8f6"], [])
+    parent = rep.root_node.children[0]
+    from prepforge_chess.core.chess_core import STARTING_FEN, ChessCore
+
+    for index, move in enumerate(ChessCore().apply_uci_sequence(STARTING_FEN, ["d2d4", "e7e6", "c2c4", "g8f6"])[1:], start=1):
+        child = OpeningNode(id=f"other-{index}", repertoire_id="legal", fen=move.fen_after,
+                            side_to_move=move.side_to_move.opponent, move=move, parent_id=parent.id)
+        parent.children.append(child)
+        parent = child
+    _, moves = _legal_rep_and_moves([], ["d2d4", "e7e6", "c2c4", "g8f6", "b1c3", "f8b4", "d1c2"])
+    result = match_game_to_repertoire(moves, rep, Color.WHITE)
+    assert result.departure_ply == 7
+    assert result.expected_node_id == "legal-7"
+    assert result.matched_plies == 6
+    assert result.reentry_ply is None
 
 
 def test_reentry_normalizes_only_positions_with_game_piece_placement(monkeypatch):
@@ -125,16 +170,17 @@ def test_reentry_normalizes_only_positions_with_game_piece_placement(monkeypatch
     monkeypatch.setattr(matching, "_position_key", counted)
     result = matching.match_game_to_repertoire(moves, rep, Color.WHITE)
     assert result.reentry_node_ids == ("legal-4",)
-    # Only the game position sharing a tree placement, and that one tree node.
-    assert len(calls) == 2
-    # A matcher indexes the tree once: a second game parses its own position only.
+    # The node the game left, the game position sharing a tree placement, and
+    # that one tree node.
+    assert len(calls) == 3
+    # A matcher indexes the tree once and remembers each position it parsed.
     matcher = matching.RepertoireMatcher([rep])
     calls.clear()
     assert matcher.match(moves, Color.WHITE).reentry_node_ids == ("legal-4",)
-    assert len(calls) == 2
+    assert len(calls) == 3
     calls.clear()
     assert matcher.match(moves, Color.WHITE).reentry_node_ids == ("legal-4",)
-    assert len(calls) == 1
+    assert len(calls) == 0
 
 
 def test_reentry_still_validates_candidate_positions_and_en_passant():

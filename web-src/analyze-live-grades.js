@@ -1,0 +1,72 @@
+import {
+  CP_CLAMP, EXCELLENT_MAX_LOSS, GOOD_MAX_LOSS, INACCURACY_MAX_LOSS, MISTAKE_MAX_LOSS, WC_SIGMOID_SCALE,
+} from "./generated/shared-constants.js";
+
+// Move grades while the whole-game pass is still running. A move is gradable as
+// soon as Stockfish has read the position before it and the one after, so the
+// list fills in behind the eval graph instead of waiting for Maia and the save.
+// This is the server's classifier (services/classification.py: win-chance loss
+// against the engine's first choice) on the same evals, so the saved review
+// confirms these grades; only Great and Brilliant, which need Maia, come later.
+
+function whiteWin(ev) {
+  const mate = Number(ev.mate_in) || 0;
+  const cp = mate ? Math.sign(mate) * CP_CLAMP : Number(ev.score_cp) || 0;
+  return 1 / (1 + Math.exp(-WC_SIGMOID_SCALE * Math.max(-CP_CLAMP, Math.min(CP_CLAMP, cp))));
+}
+
+export function liveGrade(move, before, after) {
+  if (before.best_move_uci && before.best_move_uci === move.uci) return "best";
+  const mover = (ev) => (move.side === "black" ? 1 - whiteWin(ev) : whiteWin(ev));
+  const loss = Math.max(0, mover(before) - mover(after)) * 100;
+  if (loss <= EXCELLENT_MAX_LOSS) return "excellent";
+  if (loss <= GOOD_MAX_LOSS) return "good";
+  if (loss <= INACCURACY_MAX_LOSS) return "inaccuracy";
+  if (loss <= MISTAKE_MAX_LOSS) return "mistake";
+  return "blunder";
+}
+
+// push(fen, eval) takes each result of the pass; onGrade(ply, grade) fires once
+// per move. `grades` is the ply -> grade map the move list reads.
+export function createLiveGrader(moves, onGrade) {
+  const evals = new Map();
+  const grades = new Map();
+  const waiting = new Map(); // fen -> moves that have it before or after them
+  for (const move of moves || []) {
+    for (const fen of [move.fen_before, move.fen_after]) {
+      if (!waiting.has(fen)) waiting.set(fen, []);
+      waiting.get(fen).push(move);
+    }
+  }
+  return {
+    grades,
+    push(fen, ev) {
+      if (!ev || evals.has(fen)) return;
+      evals.set(fen, ev);
+      for (const move of waiting.get(fen) || []) {
+        const ply = Number(move.ply);
+        const before = evals.get(move.fen_before), after = evals.get(move.fen_after);
+        if (grades.has(ply) || !before || !after) continue;
+        grades.set(ply, liveGrade(move, before, after));
+        onGrade?.(ply, grades.get(ply));
+      }
+    },
+  };
+}
+
+// The running pass's grades on `state.liveGrades`, with the move list repainted
+// (throttled) as they land. They stay until the saved review or another game
+// replaces them, so a stopped run keeps the grades it reached.
+export function startLiveGrades(state, moves, { isCurrent, repaint }) {
+  let timer = 0;
+  const mine = () => isCurrent() && state.liveGrades === grader.grades;
+  const grader = createLiveGrader(moves, () => {
+    if (timer || !mine()) return;
+    timer = setTimeout(() => {
+      timer = 0;
+      if (mine()) repaint();
+    }, 250);
+  });
+  state.liveGrades = grader.grades;
+  return grader;
+}
