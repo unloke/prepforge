@@ -221,7 +221,9 @@ export function extractOpponentDataset(games, { maxMoves = 3200, openingPly = 24
   }
 
   if (openingOnly) {
+    // No training tensors: callers that train (prepareTwin) must re-extract without openingOnly.
     return {
+      openingOnly: true,
       n: Math.min(maxMoves, estimatedTotalMoves),
       totalMoves: estimatedTotalMoves,
       gameCount: filtered.length,

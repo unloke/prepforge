@@ -235,7 +235,10 @@ export class OpponentModelProvider {
     }
 
     const built = preExtracted || await this.buildHPos(games, { speedFilter: speed });
-    const ds = built.dataset;
+    // buildHPos only extracts opening rows (its boards/moves are empty), so the twin needs the full set.
+    const ds = built.dataset?.openingOnly
+      ? extractOpponentDataset(games, { maxMoves: 3200, speedFilter: speed })
+      : built.dataset;
     if (ds.n < MIN_MOVES_FOR_TRACK_B) {
       throw new Error(`Need at least ${MIN_MOVES_FOR_TRACK_B} opponent moves for neural personalization (got ${ds.n})`);
     }
