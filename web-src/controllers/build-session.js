@@ -93,10 +93,15 @@ async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = 
     buildState.buildSyncState = "saved";
     buildState.buildSyncRetry = 0;
   }
+  // Mastery is the owner's training progress, which a finished Train session moves
+  // without moving the tree. So every re-read of the same tree (opening it again, or
+  // the reload after Train) asks for fresh colour; only a hydrate that carries the
+  // tree's own edit (an autosave or action that moved the revision) skips the read.
+  const prevRevision = buildState.build?.revision;
+  const treeEdited = payload.repertoire_id === prevRepId && prevRevision != null && payload.revision !== prevRevision;
   buildState.build = payload;
   buildState.buildNodeById = indexBuildNodes(payload.nodes);
-  // Refresh mastery when opening/switching repertoires (not on every local move autosave).
-  if (payload.repertoire_id !== prevRepId || !buildState.buildMastery) void buildMastery.refresh();
+  if (!treeEdited || !buildState.buildMastery) void buildMastery.refresh();
   announceRepertoireChanged({ repertoireId: payload.repertoire_id, tree: payload });
   // Orient only when a repertoire opens — a reconcile re-hydrate after an
   // autosave must not undo the user's manual flip (or rebuild the grid mid-drag).
