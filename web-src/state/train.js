@@ -9,9 +9,8 @@ export const trainState = {
   // the first active-list load then selects every active repertoire by default.
   playRepertoireIds: null,
   playRepertoirePreferenceKey: null,
-  training: null,
   // Which trainer the Start button launches: "smart" (card queue, default) or
-  // "all_lines" (whole-line rehearsal for pre-game prep).
+  // "all_lines" (Rehearse: the same queue over every move of one repertoire).
   trainMode: "smart",
   play: null,
   // One on-demand Lucky round at a time. This protects Lichess's one-request

@@ -242,7 +242,7 @@ def test_training_session_and_progress_round_trip():
         id=tid("session-1"),
         repertoire_id=tid("train-rep"),
         owner_user_id=tid("u1"),
-        mode=TrainingMode.ALL_LINES,
+        mode=TrainingMode.SMART,
         line_order=["train-e4", tid("train-root")],
         current_index=1,
         current_node_id=tid("train-e4"),
@@ -265,7 +265,7 @@ def test_training_session_and_progress_round_trip():
     repo.save_training_progress(tid("train-rep"), progress, owner_user_id=tid("u1"))
 
     loaded_session = repo.load_training_session(tid("session-1"))
-    latest_session = repo.load_latest_training_session(tid("train-rep"), tid("u1"), TrainingMode.ALL_LINES)
+    latest_session = repo.load_latest_training_session(tid("train-rep"), tid("u1"), TrainingMode.SMART)
     loaded_progress = repo.load_training_progress(
         tid("train-rep"), tid("train-e4"), owner_user_id=tid("u1")
     )

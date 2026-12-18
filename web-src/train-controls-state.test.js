@@ -41,7 +41,7 @@ describe("the board bar's action slot", () => {
   it("holds Hint and Skip during a drill", () => {
     expect(screen({ trainMode: "smart", smart: { prompt: {} } })).toBe("session");
     expect(bar()).toEqual({ hint: true, skip: true, takeback: false, resign: false, analyze: false });
-    expect(screen({ trainMode: "all_lines", training: { prompt: {} } })).toBe("session");
+    expect(screen({ trainMode: "all_lines", smart: { prompt: {}, rehearse: true } })).toBe("session");
     expect(bar()).toEqual({ hint: true, skip: true, takeback: false, resign: false, analyze: false });
   });
 
@@ -76,7 +76,7 @@ describe("Home rows", () => {
     const data = new Map();
     vi.stubGlobal("localStorage", { getItem: k => data.get(k), setItem: (k, v) => data.set(k, v) });
     const { deps } = setup({ currentView: "train", trainingRepertoireId: "r1" });
-    saveRehearsal("u1", { repertoire_id: "r1", prompt: { current_index: 1, total_lines: 2 } }, { history: [] }, 1);
+    saveRehearsal("u1", "r1", 1, 2);
     await createTrainHome(deps).paintTrainHome();
     expect(doc.getElementById("start-rehearse").textContent).toBe("Resume");
     expect(doc.getElementById("train-rehearse-meta").textContent).toBe("2 / 2");

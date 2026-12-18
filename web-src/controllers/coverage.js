@@ -17,13 +17,16 @@ function formatMass(value) {
 // state and its gaps. The controls are the source of truth for scope/horizon.
 export function createCoverageController({
   getContext, getProvider, selectNode,
-  previewReplies, getJob, onError,
+  previewReplies, getJob, onError, rescanDelayMs = 250,
 }) {
   let result = null;
   let identity = null;
   let active = null;
   let scopeNodeId = null;
-  let stale = false;
+  let rescanTimer = null;
+  // Maia's reads, kept between scans of one model and rating (see runCoverageScan).
+  const PREDICTION_CAP = 4000;
+  let predictions = new Map(), predictionsFor = null;
   const scope = () =>
     document.querySelector("#coverage-scope .is-active")?.dataset.scope === "branch" ? "branch" : "repertoire";
   const maxDepth = () => Number(document.getElementById("coverage-depth")?.value) || 16;
@@ -37,18 +40,25 @@ export function createCoverageController({
       c.build?.revision, c.rating, c.modelVersion, scope(), scopeNodeId, maxDepth(),
       coverageTreeKey(c.build?.nodes)]);
   }
-  function valid() { return identity === key() && !stale; }
+  function valid() { return !!result && !active && identity === key(); }
   function invalidate() {
     scopeNodeId = scope() === "branch" ? getContext().selectedNodeId : null;
-    if (identity) stale = true;
-    if (active) active.controller.abort();
-    paint();
     sync();
   }
+  // A result follows the tree: once one scan has run, an edit or a changed
+  // option scans again by itself, and the previous gaps stay until it lands.
   function sync() {
-    if (identity && !valid()) {
-      stale = true;
+    if (identity && identity !== key() && getContext().build) {
       if (active) active.controller.abort();
+      paint();
+      clearTimeout(rescanTimer);
+      rescanTimer = setTimeout(() => {
+        rescanTimer = null;
+        if (identity && identity !== key() && (!active || active.key !== key())) void scan({ quiet: true });
+      }, rescanDelayMs);
+    } else if (rescanTimer !== null) {
+      clearTimeout(rescanTimer);
+      rescanTimer = null;
       paint();
     }
     const run = document.getElementById("coverage-run");
@@ -58,11 +68,12 @@ export function createCoverageController({
     }
   }
   function clear() {
-    if (active) { active.controller.abort(); getJob().cancelJob("Scan stopped"); }
+    clearTimeout(rescanTimer);
+    if (active) { active.controller.abort(); if (!active.quiet) getJob().cancelJob("Scan stopped"); }
     active = null;
     result = null;
     identity = null;
-    stale = false;
+    rescanTimer = null;
     scopeNodeId = null;
     paint();
     sync();
@@ -143,7 +154,7 @@ export function createCoverageController({
       // The tab's count is what is left to prepare: the gaps the last scan
       // found, which the one line above them spells out ("2 missing replies ·
       // 1 missing branch") so a bare number never stands alone.
-      const n = result && !stale ? result.totalGapCount || 0 : 0;
+      const n = result ? result.totalGapCount || 0 : 0;
       badge.hidden = !n;
       badge.textContent = String(n);
       const text = n ? `${countOf(n, "gap")} from the last scan` : "";
@@ -153,8 +164,7 @@ export function createCoverageController({
     const c = getContext();
     let body = "";
     if (!c.build) body = "";
-    else if (active) body = html`<div class="coverage-live" role="status" aria-live="polite">${liveText()}</div>`;
-    else if (stale) body = html`<div class="coverage-stale" role="status">Preparation changed — scan again</div>`;
+    else if (active && !(active.quiet && result)) body = html`<div class="coverage-live" role="status" aria-live="polite">${liveText()}</div>`;
     else if (result) {
       body = summary();
       if (!result.gaps.length) {
@@ -191,17 +201,35 @@ export function createCoverageController({
       } catch (error) { onError(error); }
     }));
   }
-  async function scan() {
-    sync();
-    if (active || !getContext().build) return;
-    const job = getJob();
-    if (job.isBusy()) { onError(new Error("Another job is running")); return; }
-    scopeNodeId = scope() === "branch" ? getContext().selectedNodeId : null;
+  // `quiet` is the rescan after an edit: it keeps the previous result on screen,
+  // takes no job card, and reads only the positions the last scan did not.
+  async function scan({ quiet = false } = {}) {
+    clearTimeout(rescanTimer);
+    rescanTimer = null;
+    if (!getContext().build) return;
+    if (active) {
+      if (!quiet) return;
+      // The run being replaced no longer reports: close its job card here.
+      active.controller.abort();
+      if (!active.quiet) getJob().cancelJob("Scan stopped");
+    }
+    const silent = { startJob() {}, updateJob() {}, completeJob() {}, failJob() {}, cancelJob() {} };
+    const job = quiet ? silent : getJob();
+    if (!quiet) {
+      const requested = key();
+      const branch = scope() === "branch" ? getContext().selectedNodeId : null;
+      if (job.queueJob("Coverage scan", () => {
+        if (requested === key() && (!branch || branch === getContext().selectedNodeId)) return scan();
+      })) return;
+      scopeNodeId = branch;
+    }
     const c = getContext();
     identity = key();
-    result = null;
-    stale = false;
-    const run = { controller: new AbortController(), scanned: 0, key: identity, init: { phase: "session" } };
+    if (!quiet) result = null;
+    const model = `${c.rating}|${c.modelVersion}`;
+    if (predictionsFor !== model || predictions.size > PREDICTION_CAP) predictions = new Map();
+    predictionsFor = model;
+    const run = { controller: new AbortController(), scanned: 0, key: identity, init: { phase: "session" }, quiet };
     active = run;
     const nodes = c.build.nodes.map((n) => ({ ...n }));
     job.startJob({ id: `coverage-${Date.now()}`, title: "Scanning coverage", tab: "build",
@@ -227,7 +255,7 @@ export function createCoverageController({
     try {
       const next = await runCoverageScan({ nodes, myColor: c.build.color, rating: c.rating,
         rootNodeId: scopeNodeId, maxDepth: maxDepth(),
-        provider, signal: run.controller.signal,
+        provider, signal: run.controller.signal, predictions,
         onProgress: ({ scanned }) => {
           if (active !== run) return;
           run.scanned = scanned;
@@ -235,11 +263,18 @@ export function createCoverageController({
           job.updateJob({ phase: "scan", current: scanned, total: 0, message: countOf(scanned, "position") });
           paint();
         } });
-      if (active !== run || run.key !== key()) { job.cancelJob("Scan discarded"); return; }
+      if (active !== run) return;
+      if (run.key !== key() || run.controller.signal.aborted) { job.cancelJob("Scan discarded"); return; }
       result = next;
       job.completeJob({ title: "Coverage scanned", message: `${pct(next.coveredMass)} prepared` });
     } catch (error) {
       if (active !== run) return;
+      // The gaps on screen belong to a tree that is gone: a rescan that cannot
+      // finish leaves the panel at its Scan prompt.
+      if (run.key === key()) {
+        result = null;
+        identity = null;
+      }
       if (error.name === "AbortError") job.cancelJob("Scan stopped");
       else { job.failJob(error.message); onError(error); }
     } finally {

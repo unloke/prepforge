@@ -89,31 +89,6 @@ export function createTrainView({
     bar.setAttribute("aria-valuenow", String(Math.max(0, Math.min(done, total))));
   }
 
-  function renderTraining(prompt, { keepBanner = false } = {}) {
-    if (!prompt) return;
-    boards.train.setEngineArrow(null);
-    // The opponent's reply stays highlighted as the cue while the board is
-    // already on this position; a jump to another line starts clean.
-    const board = boards.train;
-    boards.train.setPosition({
-      fen: prompt.fen_before,
-      legalMoves: prompt.legal_moves || [],
-      lastMove: board.fen === prompt.fen_before ? board.lastMove || null : null,
-    });
-    const side = (prompt.fen_before || "").split(" ")[1] === "b" ? "black" : "white";
-    if (!keepBanner) setTrainBanner("move", "Your move", "");
-    updateTrainTurnBadge(side);
-    paintCardKind(null);
-    renderLinePath("");
-    // Rehearsal has no queue: drop a smart session's "Up next" rows.
-    const upnext = document.getElementById("train-upnext");
-    if (upnext) upnext.hidden = true;
-    paintProgress(prompt.current_index || 0, prompt.total_lines || 1, "Line");
-    const name = (trainState.training && trainState.training.repertoire_name) || "Repertoire";
-    const color = (trainState.training && trainState.training.color) || "white";
-    document.getElementById("train-board-label").textContent = `${name} · you play ${color}`;
-  }
-
   // "Up next" preview: the next few cards in the real queue, so a mixed session
   // hopping between repertoires never surprises. Reads only trainState.smart.queue —
   // no second source of truth, nothing rendered when the queue is missing.
@@ -208,7 +183,6 @@ export function createTrainView({
   return {
     renderTrainSync,
     renderTrainStats,
-    renderTraining,
     renderSmartProgress,
   };
 }

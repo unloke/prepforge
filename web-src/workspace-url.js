@@ -146,13 +146,12 @@ const REPERTOIRE_VIEW_SET = new Set(REPERTOIRE_VIEWS);
 // repertoires (mixed) drills none, and a repertoire merely opened in Build is
 // not what Train is set to — so neither may name one in the URL.
 export function trainQueueRepertoireId(state) {
-  if (state.smart) return state.smart.mixed ? null : state.smart.repertoireId || null;
-  return (state.training && state.training.repertoire_id) || null;
+  return state.smart && !state.smart.mixed ? state.smart.repertoireId || null : null;
 }
 
 export function workspaceLocationFromState(state = {}) {
   const view = asView(state.currentView || state.view);
-  const activeTrainMode = state.training?.prompt ? "all_lines" : state.smart?.mixed && !state.trainResult ? "smart" : null;
+  const activeTrainMode = state.smart?.rehearse && !state.trainResult ? "all_lines" : state.smart?.mixed && !state.trainResult ? "smart" : null;
   const pendingTrain = view === "train" ? state.trainPendingRoute : null;
   return {
     view,

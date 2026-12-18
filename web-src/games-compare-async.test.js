@@ -65,6 +65,8 @@ it("lets the latest Check own results and its busy state", async () => {
   await first;
   expect(h.requests).toHaveLength(1);
   expect(h.button.disabled).toBe(true);
+  expect(h.replayState.replayCheckBusy).toBe(true);
+  expect(h.button.textContent).toBe("Checking…");
   expect(h.deps.renderReplayResults).not.toHaveBeenCalled();
   h.requests[0]({ games: [], count: 2 });
   await second;
@@ -112,4 +114,51 @@ it("fails the check without posting when Lichess answers for no source", async (
   expect(h.deps.postJson).not.toHaveBeenCalled();
   expect(h.deps.renderReplayFailure).toHaveBeenCalledWith("Could not reach Lichess");
   expect(h.button.disabled).toBe(false);
+});
+
+// refreshGamesIfBehind, run from source with a clock the test owns.
+function autoHarness({ games, newest = null, view = "replay", section = "games", names = ["me"] } = {}) {
+  const appState = { signedIn: true, accountUserId: "owner", currentView: view, lichessBaselineId: newest };
+  const replayState = { replayCheckBusy: false, replaySection: section, replayResults: games ? { games } : null };
+  const timers = [];
+  const deps = {
+    appState, replayState, runLichessCompare: vi.fn(),
+    gamesSourceSelection: () => ({ linkedMode: "all", external: [], accountIds: [] }),
+    lichessAccounts: () => [], resolveFetchUsernames: () => names,
+    setTimeout: (fn) => { timers.push(fn); return timers.length; }, clearTimeout: (id) => { timers[id - 1] = null; },
+  };
+  const start = source.indexOf("let gamesAutoChecked = null;");
+  const end = source.indexOf("\n}\n", source.indexOf("function refreshGamesIfBehind(", start)) + 2;
+  const refresh = new Function(...Object.keys(deps), `${source.slice(start, end)}; return refreshGamesIfBehind;`)(...Object.values(deps));
+  const run = () => { refresh(); timers.splice(0).forEach((fn) => fn?.()); };
+  return { appState, replayState, deps, run };
+}
+
+it("checks by itself when Games opens with no ledger, once", () => {
+  const h = autoHarness();
+  h.run();
+  h.run();
+  expect(h.deps.runLichessCompare).toHaveBeenCalledTimes(1);
+});
+
+it("checks again only when the watch has seen a game the ledger lacks", () => {
+  const h = autoHarness({ games: [{ lichess_id: "old" }], newest: "old" });
+  h.run();
+  expect(h.deps.runLichessCompare).not.toHaveBeenCalled();
+  h.appState.lichessBaselineId = "new";
+  h.run();
+  h.run();
+  expect(h.deps.runLichessCompare).toHaveBeenCalledTimes(1);
+});
+
+it("leaves the ledger alone away from Games, mid-check or with no source", () => {
+  for (const options of [{ view: "build" }, { section: "scout" }, { names: [] }]) {
+    const h = autoHarness(options);
+    h.run();
+    expect(h.deps.runLichessCompare).not.toHaveBeenCalled();
+  }
+  const busy = autoHarness();
+  busy.replayState.replayCheckBusy = true;
+  busy.run();
+  expect(busy.deps.runLichessCompare).not.toHaveBeenCalled();
 });

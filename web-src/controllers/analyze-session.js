@@ -883,10 +883,11 @@ async function runAnalysis(options = {}) {
     setStatus("Paste PGN before analyzing");
     return;
   }
-  if (notices.isBusy()) {
-    setStatus("Another job is already running");
-    return;
-  }
+  const analysisOwnerId = currentOwnerId();
+  if (notices.queueJob("Review", () => {
+    const source = options.fromBatch ? analysisState.analysisMultiPgn : document.getElementById("pgn-input").value;
+    if (analysisOwnerId === currentOwnerId() && source?.trim() === pgn) return runAnalysis(options);
+  })) return;
   // Whole-game review needs an account: the server imports the PGN and
   // classifies + stores the browser's evals (/api/analyze/prepare and
   // classify-save are owner-scoped). Live engine + coach on the board work
@@ -895,7 +896,6 @@ async function runAnalysis(options = {}) {
     pgn, mode: importMode, selectIndex,
   })) return;
   const seq = invalidateAnalysisSource();
-  const analysisOwnerId = currentOwnerId();
   // Keep the batch this run belongs to (a picker switch re-posts it): the
   // invalidation above dropped it because a new source normally ends it.
   analysisState.analysisMultiPgn = batchPgn || (importMode === "multi" ? pgn : null);

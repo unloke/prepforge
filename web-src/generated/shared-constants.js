@@ -20,5 +20,6 @@ export const MAX_PLAN_CHANGES = 2000;
 export const MAX_PLAN_DEPTH = 64;
 export const MAX_ADD_MOVES_BATCH = 500;
 export const MAX_FETCH = 50;
+export const MAX_SYNC_ATTEMPTS = 500;
 export const MAINLINE_THRESHOLD = 0.1;
 export const SMART_NEW_CAP = 4;

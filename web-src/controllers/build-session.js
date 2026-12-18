@@ -1250,10 +1250,9 @@ async function generateFromCurrentNode() {
     setStatus("Open or create a repertoire first");
     return;
   }
-  if (notices.isBusy()) {
-    setStatus("Another job is already running", { severity: "warning" });
-    return;
-  }
+  if (notices.queueJob("Generate", () => {
+    if (isCurrent() && resolveBuildId(nodeId) === buildState.buildCurrentNodeId) return generateFromCurrentNode();
+  })) return;
   // apply-plan anchors on a REAL node id — a tmp anchor would 400. Drain any
   // pending local moves first, then re-resolve the (now-real) anchor id.
   try {

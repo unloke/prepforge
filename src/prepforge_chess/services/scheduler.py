@@ -337,6 +337,8 @@ def build_session_plan(
     only_target_nodes: bool = False,
     branch_node_id: str | None = None,
 ) -> SessionPlan:
+    """Plan a session over one repertoire, optionally led by (or limited to)
+    explicit practice targets or one branch."""
     candidates = _collect_candidates(root, color, branch_node_id)
     requested = set(target_node_ids or [])
     if branch_node_id is not None:
@@ -353,102 +355,11 @@ def build_session_plan(
         if not requested:
             raise ValueError("a missed-move drill requires practice targets")
         session_size = len(requested)
-    if not candidates:
-        return SessionPlan(cards=[], counts=card_counts([]))
-    # Classify mastery only for the candidates we actually schedule. The old
-    # ``mastery_map`` did a second full-tree walk that also descended into
-    # disabled subtrees (which ``_collect_candidates`` already pruned) and
-    # produced states for nodes the plan never reads.
-    eval_now = now or datetime.now(timezone.utc)
-
-    weak: List[_Candidate] = []
-    due: List[_Candidate] = []
-    new: List[_Candidate] = []
-    polish: List[_Candidate] = []
-    for cand in candidates:
-        prog = progress_by_id.get(cand.node.id)
-        state = node_mastery(prog, now=eval_now)
-        if state == MASTERY_WEAK:
-            if _weak_is_urgent(prog, eval_now):
-                weak.append(cand)
-            else:
-                polish.append(cand)
-        elif state == MASTERY_DUE:
-            due.append(cand)
-        elif state == MASTERY_UNTRAINED:
-            new.append(cand)
-        else:
-            polish.append(cand)
-
-    def recall(cand: _Candidate) -> float:
-        """Weak ordering: the move FSRS thinks is most forgotten leads."""
-        return retrievability(progress_by_id.get(cand.node.id), now=eval_now)
-
-    def due_key(cand: _Candidate) -> Tuple[datetime, int]:
-        progress = progress_by_id.get(cand.node.id)
-        due_at = progress.due_at if progress is not None and progress.due_at else _FAR_FUTURE
-        return (due_at, cand.order)
-
-    weak.sort(
-        key=lambda c: (
-            recall(c),
-            -(progress_by_id[c.node.id].attempts if c.node.id in progress_by_id else 0),
-            c.order,
-        )
+    return _plan_session(
+        [(root.repertoire_id, candidates, progress_by_id)],
+        session_size=session_size, new_cap=new_cap, max_targets_per_card=max_targets_per_card,
+        now=now, requested=requested, only_target_nodes=only_target_nodes,
     )
-    due.sort(key=due_key)
-    new.sort(key=lambda c: (c.ply, c.order))  # shallow lines first
-    polish.sort(key=due_key)  # soonest-due first: closest to slipping
-
-    selected_kind: Dict[str, str] = {}
-
-    def take(pool: List[_Candidate], kind: str, limit: Optional[int] = None) -> None:
-        room = session_size - len(selected_kind)
-        if limit is not None:
-            room = min(room, limit)
-        # Skip candidates this or an earlier pass already selected: the weak
-        # top-off re-uses the same (sorted) pool, so it must pick up the
-        # REMAINDER, not re-take the head.
-        for cand in pool:
-            if room <= 0:
-                break
-            if cand.node.id in selected_kind:
-                continue
-            selected_kind[cand.node.id] = kind
-            room -= 1
-
-    # Urgency with variety: weak leads but may claim at most 60% of the session up
-    # front (WEAK_SHARE). The remaining capacity is allocated in order due → new
-    # (<= new_cap) → polish, and only when those pools run dry do the leftover weak
-    # targets top the session off — weak material is still the best available thing
-    # to drill, it just doesn't get to monopolise the queue.
-    # Explicit practice reserves at most half the queue, keeping room for
-    # ordinary weak/due review. Reuse mastery kinds so grading stays unchanged.
-    # Misses recorded outside a session (games, Analyze) come right after, inside
-    # the same budget, so "this move leads your next session" stays true.
-    target_budget = session_size if only_target_nodes else max(1, session_size // 2)
-    flagged = {c.node.id for c in candidates if is_flagged_miss(progress_by_id.get(c.node.id))} - requested
-    for lead in (requested, flagged):
-        for pool, kind in ((weak, CARD_WEAK), (due, CARD_DUE), (new, CARD_NEW), (polish, CARD_POLISH)):
-            take([c for c in pool if c.node.id in lead], kind,
-                 limit=max(0, target_budget - len(selected_kind)))
-    leading = frozenset(node_id for node_id in requested | flagged if node_id in selected_kind)
-    targeted_new = sum(kind == CARD_NEW for kind in selected_kind.values())
-    weak_share = max(1, int((session_size - len(selected_kind)) * WEAK_SHARE))
-    take(weak, CARD_WEAK, limit=weak_share)
-    take(due, CARD_DUE)
-    unsettled = sum(_unsettled(progress_by_id.get(c.node.id)) for c in candidates)
-    take(new, CARD_NEW, limit=_new_limit(new_cap, len(selected_kind) > targeted_new, unsettled) - targeted_new)
-    take([c for c in polish if _rested(progress_by_id.get(c.node.id), eval_now)], CARD_POLISH)
-    take(weak, CARD_WEAK)  # top off with leftover weak when nothing else remains
-    if not selected_kind:
-        take(polish, CARD_POLISH)  # all reviewed today: still a session to practise
-
-    cards = _group_into_lines(candidates, selected_kind, max_targets_per_card, root.repertoire_id, leading)
-    ordered = order_lines(cards, {c.node.id: c.order for c in candidates})
-    # Explicit practice opens the session: the move the user asked for is card 1.
-    ordered.sort(key=lambda card: _lead_rank(card, requested, leading))
-    return SessionPlan(cards=ordered, counts=_plan_counts(ordered), leading=leading)
 
 
 def build_mixed_session_plan(
@@ -461,30 +372,44 @@ def build_mixed_session_plan(
 ) -> SessionPlan:
     """Plan one mixed session across multiple repertoires by global urgency, so
     an up-to-date repertoire never steals urgent slots with un-due polish cards."""
-    eval_now = now or datetime.now(timezone.utc)
-    per_rep_cands: Dict[str, List[_Candidate]] = {}
-    per_rep_prog: Dict[str, Dict[str, TrainingProgress]] = {}
-    per_rep_order: Dict[str, Dict[str, int]] = {}
-    weak: List[Tuple[str, _Candidate, int]] = []
-    due: List[Tuple[str, _Candidate, int]] = []
-    new: List[Tuple[str, _Candidate, int]] = []
-    polish: List[Tuple[str, _Candidate, int]] = []
-    flagged: Set[str] = set()
-    rep_seq: List[str] = []
+    return _plan_session(
+        [(root.repertoire_id, _collect_candidates(root, color), progress) for root, color, progress in reps],
+        session_size=session_size, new_cap=new_cap, max_targets_per_card=max_targets_per_card, now=now,
+    )
 
-    for rep_idx, (root, color, progress_by_id) in enumerate(reps):
-        rep_id = root.repertoire_id
-        cands = _collect_candidates(root, color)
-        if not cands:
-            continue
-        rep_seq.append(rep_id)
-        per_rep_cands[rep_id] = cands
-        per_rep_prog[rep_id] = progress_by_id
-        per_rep_order[rep_id] = {c.node.id: c.order for c in cands}
+
+def _plan_session(
+    reps: Sequence[Tuple[str, List[_Candidate], Dict[str, TrainingProgress]]],
+    *,
+    session_size: int,
+    new_cap: int,
+    max_targets_per_card: int,
+    now: Optional[datetime],
+    requested: Set[str] = frozenset(),
+    only_target_nodes: bool = False,
+) -> SessionPlan:
+    """The one selection rule behind every smart session: pick targets by
+    urgency across ``reps`` (repertoire id, candidates, progress), then serve
+    each repertoire's lines together in tree order."""
+    eval_now = now or datetime.now(timezone.utc)
+    reps = [rep for rep in reps if rep[1]]
+    if not reps:
+        return SessionPlan(cards=[], counts=card_counts([]))
+    # Pool items are (repertoire id, candidate, repertoire position).
+    Item = Tuple[str, _Candidate, int]
+    progress_of: Dict[str, Optional[TrainingProgress]] = {}
+    weak: List[Item] = []
+    due: List[Item] = []
+    new: List[Item] = []
+    polish: List[Item] = []
+    flagged: Set[str] = set()
+    for rep_idx, (rep_id, cands, progress_by_id) in enumerate(reps):
         for cand in cands:
             prog = progress_by_id.get(cand.node.id)
+            progress_of[cand.node.id] = prog
             if is_flagged_miss(prog):
                 flagged.add(cand.node.id)
+            # Classify mastery only for the candidates a session can schedule.
             state = node_mastery(prog, now=eval_now)
             item = (rep_id, cand, rep_idx)
             if state == MASTERY_WEAK:
@@ -495,77 +420,80 @@ def build_mixed_session_plan(
                 new.append(item)
             else:
                 polish.append(item)
+    flagged -= requested
 
-    if not rep_seq:
-        return SessionPlan(cards=[], counts=card_counts([]))
-
-    def due_key(item: Tuple[str, _Candidate, int]) -> Tuple[datetime, int, int]:
-        rep_id, cand, rep_idx = item
-        prog = per_rep_prog[rep_id].get(cand.node.id)
+    def due_key(item: Item) -> Tuple[datetime, int, int]:
+        prog = progress_of[item[1].node.id]
         due_at = prog.due_at if prog is not None and prog.due_at else _FAR_FUTURE
-        return (due_at, cand.order, rep_idx)
+        return (due_at, item[1].order, item[2])
 
-    weak.sort(
-        key=lambda it: (
-            retrievability(per_rep_prog[it[0]].get(it[1].node.id), now=eval_now),
-            -(per_rep_prog[it[0]][it[1].node.id].attempts if it[1].node.id in per_rep_prog[it[0]] else 0),
-            it[1].order,
-            it[2],
-        )
-    )
+    def weak_key(item: Item) -> Tuple[float, int, int, int]:
+        """Weak ordering: the move FSRS thinks is most forgotten leads."""
+        prog = progress_of[item[1].node.id]
+        return (retrievability(prog, now=eval_now), -(prog.attempts if prog else 0), item[1].order, item[2])
+
+    weak.sort(key=weak_key)
     due.sort(key=due_key)
-    new.sort(key=lambda it: (it[1].ply, it[1].order, it[2]))
-    polish.sort(key=due_key)
+    new.sort(key=lambda it: (it[1].ply, it[1].order, it[2]))  # shallow lines first
+    polish.sort(key=due_key)  # soonest-due first: closest to slipping
+    pools = ((weak, CARD_WEAK), (due, CARD_DUE), (new, CARD_NEW), (polish, CARD_POLISH))
 
-    selected_by_rep: Dict[str, Dict[str, str]] = {rep_id: {} for rep_id in rep_seq}
+    selected: Dict[str, Dict[str, str]] = {rep_id: {} for rep_id, _, _ in reps}
     selected_ids: Set[str] = set()
 
-    def take(pool: List[Tuple[str, _Candidate, int]], kind: str, limit: Optional[int] = None) -> None:
+    def take(pool: List[Item], kind: str, limit: Optional[int] = None) -> None:
         room = session_size - len(selected_ids)
         if limit is not None:
             room = min(room, limit)
+        # Skip candidates this or an earlier pass already selected: the weak
+        # top-off re-uses the same (sorted) pool, so it must pick up the
+        # REMAINDER, not re-take the head.
         for rep_id, cand, _ in pool:
             if room <= 0:
                 break
             if cand.node.id in selected_ids:
                 continue
             selected_ids.add(cand.node.id)
-            selected_by_rep[rep_id][cand.node.id] = kind
+            selected[rep_id][cand.node.id] = kind
             room -= 1
 
-    target_budget = max(1, session_size // 2) if session_size > 1 else session_size
-    for pool, kind in ((weak, CARD_WEAK), (due, CARD_DUE), (new, CARD_NEW), (polish, CARD_POLISH)):
-        take([it for it in pool if it[1].node.id in flagged], kind, limit=max(0, target_budget - len(selected_ids)))
-    leading = frozenset(node_id for node_id in flagged if node_id in selected_ids)
-    targeted_new = sum(
-        kind == CARD_NEW for kinds in selected_by_rep.values() for kind in kinds.values()
-    )
+    # Urgency with variety: weak leads but may claim at most 60% of the session up
+    # front (WEAK_SHARE). The remaining capacity is allocated in order due → new
+    # (<= new_cap) → polish, and only when those pools run dry do the leftover weak
+    # targets top the session off — weak material is still the best available thing
+    # to drill, it just doesn't get to monopolise the queue.
+    # Explicit practice reserves at most half the queue, keeping room for
+    # ordinary weak/due review. Reuse mastery kinds so grading stays unchanged.
+    # Misses recorded outside a session (games, Analyze) come right after, inside
+    # the same budget, so "this move leads your next session" stays true.
+    target_budget = session_size if only_target_nodes else max(1, session_size // 2)
+    for lead in (requested, flagged):
+        for pool, kind in pools:
+            take([it for it in pool if it[1].node.id in lead], kind,
+                 limit=max(0, target_budget - len(selected_ids)))
+    leading = frozenset(node_id for node_id in requested | flagged if node_id in selected_ids)
+    targeted_new = sum(kind == CARD_NEW for kinds in selected.values() for kind in kinds.values())
     weak_share = max(1, int((session_size - len(selected_ids)) * WEAK_SHARE))
     take(weak, CARD_WEAK, limit=weak_share)
     take(due, CARD_DUE)
-    unsettled = sum(
-        _unsettled(per_rep_prog[rep_id].get(c.node.id))
-        for rep_id, cands in per_rep_cands.items()
-        for c in cands
-    )
+    unsettled = sum(_unsettled(prog) for prog in progress_of.values())
     take(new, CARD_NEW, limit=_new_limit(new_cap, len(selected_ids) > targeted_new, unsettled) - targeted_new)
-    take([it for it in polish if _rested(per_rep_prog[it[0]].get(it[1].node.id), eval_now)], CARD_POLISH)
-    take(weak, CARD_WEAK)
+    take([it for it in polish if _rested(progress_of[it[1].node.id], eval_now)], CARD_POLISH)
+    take(weak, CARD_WEAK)  # top off with leftover weak when nothing else remains
     if not selected_ids:
-        take(polish, CARD_POLISH)
+        take(polish, CARD_POLISH)  # all reviewed today: still a session to practise
 
     plans = []
-    for rep_id in rep_seq:
-        chosen = selected_by_rep[rep_id]
-        if not chosen:
+    for rep_id, cands, _ in reps:
+        if not selected[rep_id]:
             continue
-        cards = _group_into_lines(
-            per_rep_cands[rep_id], chosen, max_targets_per_card, rep_id, leading
-        )
-        ordered = order_lines(cards, per_rep_order[rep_id])
-        ordered.sort(key=lambda card: _lead_rank(card, frozenset(), leading))
-        plans.append((rep_id, SessionPlan(cards=ordered, counts=card_counts(ordered), leading=leading), per_rep_order[rep_id]))
-    return mix_plans(plans)
+        order = {c.node.id: c.order for c in cands}
+        # A session of nothing but its targets (a branch, a rehearsal) has no
+        # lead to set apart: its moves group into lines like any others.
+        own_card = frozenset() if only_target_nodes else leading
+        cards = _group_into_lines(cands, selected[rep_id], max_targets_per_card, rep_id, own_card)
+        plans.append((rep_id, SessionPlan(cards=cards, counts=card_counts(cards), leading=leading), order))
+    return mix_plans(plans, requested)
 
 
 def _unsettled(progress: Optional[TrainingProgress]) -> bool:
@@ -696,10 +624,12 @@ def order_lines(
 
 def mix_plans(
     plans: Sequence[Tuple[str, SessionPlan, Dict[str, int]]],
+    requested: Set[str] = frozenset(),
 ) -> SessionPlan:
     """Merge per-repertoire plans into one queue: each repertoire's lines
     stay together in tree order, and the repertoire with
-    the most urgent head goes first."""
+    the most urgent head goes first. Explicit practice (``requested``) opens
+    the session, then the other leading targets."""
     cards: List[TrainingCard] = []
     preorder: Dict[str, int] = {}
     heads = []
@@ -712,7 +642,7 @@ def mix_plans(
     rank = {repertoire_id: index for index, (_, _, repertoire_id) in enumerate(sorted(heads))}
     leading = frozenset().union(*(plan.leading for _, plan, _ in plans))
     ordered = order_lines(cards, preorder, rank)
-    ordered.sort(key=lambda card: card.first_target_id not in leading)
+    ordered.sort(key=lambda card: _lead_rank(card, requested, leading))
     return SessionPlan(cards=ordered, counts=_plan_counts(ordered), leading=leading)
 
 

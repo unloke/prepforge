@@ -38,7 +38,7 @@ Move 顯示目前路線的進度；作答在本機處理，儲存不會阻擋下
 
 | 模式 | 操作 |
 | --- | --- |
-| Rehearse | 選一份棋譜，按 Start，逐線練習自己的走法 |
+| Rehearse | 選一份棋譜，按 Start，依棋譜順序練完所有自己的走法；沒練過的走法先示範再回想，中斷後按 Resume 接續 |
 | Practice | 選 Maia、Lichess Explorer 或自己的棋譜作為對手來源，再按 Play |
 | Blitz | 在 Due queue 開始前打開開關，每手限時 10 秒 |
 
@@ -58,7 +58,8 @@ History 記錄此帳號在目前瀏覽器完成的訓練；
 ## 3. 對照一局實戰
 
 在 Settings 連結 Lichess 帳號，再到 Games 新增自己的對局來源。
-選擇樣本數後按 Check，開啟一局查看 Preparation detail，用棋盤時間軸切換步數。
+開啟 Games 時，若還沒有檢查結果或 Lichess 上有更新的對局，會自動檢查一次；也可以選擇樣本數後按 Check。
+開啟一局查看 Preparation detail，用棋盤時間軸切換步數。
 選 Hotspots 可查看跨局重複出現的準備漏洞，再點開其中一局。
 若顯示 No repertoire，在棋盤時間軸選到要準備的局面，再按 Create repertoire。確認名稱和執子方後，會帶入選定局面之前的走法，並在棋譜中開啟該局面。
 
@@ -86,6 +87,7 @@ Past analyses 中，已識別執子方的對局用 +／−／= 表示勝／負�
 
 回到棋譜的 Coverage，選掃描範圍與 Horizon，再按 Scan。
 從缺口清單挑一個局面，預覽回應；確認內容後才加入棋譜。
+掃描過一次後，棋譜或掃描選項一有變動，缺口清單會自動更新，不必再按 Scan。
 等待 Saved，再回 Train 練習新增的準備。
 
 ## 針對對手與分享

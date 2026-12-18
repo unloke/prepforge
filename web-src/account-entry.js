@@ -465,6 +465,7 @@ async function probeLatestLichessGame() {
   if (!isCurrent() || newGameNudgeHold?.isCurrent()) return;
   if (foregroundRefreshPending && appState.lichessBaselineId !== null) return;
   if (!latest || !latest.has_game) return;
+  if (latest.lichess_id !== appState.lichessBaselineId) queueMicrotask(() => shell.onLichessBaseline?.());
   if (appState.lichessBaselineId === null) {
     // First sighting this session: the baseline. Only a game that finished
     // minutes ago and was never reviewed is offered; anything older stays silent.

@@ -184,7 +184,7 @@ function harness() {
     isBrowserEngineAvailable: () => true,
     setStatus: vi.fn(), setStatusError: vi.fn(), setCoachProse: vi.fn(),
     notices: {
-      isBusy: () => false, startJob: vi.fn(), updateJob: vi.fn(), lockJob: vi.fn(),
+      isBusy: () => false, queueJob: () => false, startJob: vi.fn(), updateJob: vi.fn(), lockJob: vi.fn(),
       completeJob: vi.fn(), cancelJob: vi.fn(), failJob: vi.fn(), show: vi.fn(),
     },
     requireSignIn: () => true,

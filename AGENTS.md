@@ -58,3 +58,17 @@ Get-Content -Raw -Encoding UTF8 path\to\file.md
   fix the control instead.
 - When editing a view, remove any standing explanation you find rather than
   rewording it.
+
+## Running Checks On This Windows Checkout
+
+- Python tests cannot run under Windows here: Application Control blocks the
+  `cozy_chess` DLL. Run them through WSL with its existing virtualenv:
+
+```sh
+wsl -e bash -lc 'cd "/mnt/d/auto_art/PrepForge Chess" && PYTHONPATH=src ~/.venvs/prepforge/bin/python -m pytest -q tests -p no:cacheprovider'
+```
+
+- `tests/test_classification_crosslang.py` needs Node, which that WSL install lacks; it fails there for that reason only.
+- Never run Git from WSL on this checkout: its line-ending settings rewrite unrelated files as CRLF. Use Windows Git.
+- JavaScript checks run on Windows: `npm test`, `npm run lint:js`, `npm run build`, `npm run smoke:ui-v2`.
+- Real-API browser smokes (`tests/e2e/*.mjs`) need the server: start uvicorn in WSL on port 9876 with `DATABASE_URL=sqlite:////tmp/pf_e2e.sqlite3` after `alembic upgrade head`, then run the smoke with Node on Windows.

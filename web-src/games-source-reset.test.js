@@ -21,7 +21,7 @@ it("clearing the Games results drops the ledger, the filter and the selection", 
   const results = { innerHTML: "<section class=triage>" };
   const hint = { textContent: "" };
   const appState = { replayResults: { games: [{}] }, replayFilter: "user-error",
-    replayOpenIndex: 1, replayCheckToken: 3, authKnown: true, signedIn: true };
+    replayOpenIndex: 1, replayCheckToken: 3, replayCheckBusy: true, authKnown: true, signedIn: true };
   const paintGamesSource = vi.fn();
   // The extracted source declares clearGamesResults/gamesIdleHint itself and
   // calls paintGamesSource, so only the names it reads are bound here.
@@ -34,7 +34,7 @@ it("clearing the Games results drops the ledger, the filter and the selection", 
     saveReturnState: (...args) => saved.push(args),
     gamesSourceSelection: () => ({ linkedMode: "all", accountIds: [], external: [] }),
     lichessAccounts: () => [{ id: "a1" }],
-    paintGamesSource, restoreGamesCheck: vi.fn(),
+    paintGamesSource, restoreGamesCheck: vi.fn(), refreshGamesIfBehind: vi.fn(),
   };
   const code = extract("clearGamesResults", "\n\nfunction openGamesComposer(")
     + extract("gamesIdleHint", "\nfunction bindGamesSource(");
@@ -46,6 +46,7 @@ it("clearing the Games results drops the ledger, the filter and the selection", 
   expect(appState.replayOpenIndex).toBeUndefined();
   // An in-flight Check response must not repaint the emptied panel.
   expect(appState.replayCheckToken).toBe(4);
+  expect(appState.replayCheckBusy).toBe(false);
   expect(summary.hidden).toBe(true);
   expect(summary.innerHTML).toBe("");
   expect(results.innerHTML).toContain("No games checked yet");

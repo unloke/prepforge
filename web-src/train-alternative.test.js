@@ -53,25 +53,7 @@ describe("another repertoire move", () => {
     expect(deps.trainState.trainBusy).toBe(false);
   });
 
-  it("in Rehearse reopens the prompt the server kept, without counting a miss", async () => {
-    const { deps } = shared();
-    const prompt = { session_id: "s", fen_before: FEN, answer: { node_id: "n-g8f6", uci: "g8f6", san: "Nf6", fen_after: "after-nf6", annotation: "", reply: null, alternatives: [{ uci: "d7d5", san: "d5", fen_after: "after-d5" }] } };
-    deps.trainState.training = { prompt };
-    deps.trainState.trainMode = "all_lines";
-    deps.trainState.trainStats = { mistakes: 0, correct: 0, streak: 3, history: [] };
-    const renderTraining = vi.fn(async () => {});
-    const submit = compile("async function submitTrainingMove(", {
-      ...deps, currentOwnerId: () => "u", optimisticBoardMove: vi.fn(async () => {}), localDateString: () => "2026-10-22",
-      trainRecovery: {}, renderTraining, currentTrainingPrompt: () => prompt,
-      api: vi.fn(async () => ({ alternative: true, correct: false, played_san: "d5", prompt })),
-    });
-    await submit("d7d5");
-    expect(renderTraining).toHaveBeenCalledWith(prompt, { keepBanner: true });
-    expect(deps.trainState.trainStats).toEqual({ mistakes: 0, correct: 0, streak: 3, history: [] });
-    expect(deps.setTrainBanner).toHaveBeenCalledWith("review", "Also in your repertoire", expect.stringContaining("d5"));
-  });
-
-  it("re-enables Hint and Skip after Rehearse repaints while busy", async () => {
+  it("re-enables Hint and Skip after the card repaints while busy", async () => {
     const { deps } = shared();
     const elements = Object.fromEntries(["train-banner", "train-hint", "train-skip", "play-takeback", "play-resign"].map(id =>
       [id, { dataset: { state: "review" }, disabled: true }]));

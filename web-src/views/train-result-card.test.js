@@ -3,7 +3,7 @@
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
-import { drillResult, healthDelta, playResult, smartResult } from "../train-result.js";
+import { healthDelta, playResult, smartResult } from "../train-result.js";
 
 const shell = readFileSync(new URL("../train-shell.css", import.meta.url), "utf8");
 const markup = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -42,24 +42,6 @@ it("the foot says what is due tomorrow, without an exclamation", () => {
   expect(smartResult({ cardsDone: 1 }, { correct: 1 }, { due_tomorrow: 0 }).foot).toBe("Nothing due tomorrow");
   expect(smartResult({ cardsDone: 1 }, { correct: 1 }).foot).toBe("");
   expect(source).not.toMatch(/!["`]/);
-});
-
-it("a rehearsal reports lines, first-try score and misses, and carries missedDrill targets", () => {
-  const result = drillResult(
-    { repertoire_id: "r1", line_order: [1, 2, 3, 4], repertoire_name: "Italian", missedNodeIds: ["n2"] },
-    { correct: 9, mistakes: 1 },
-  );
-  expect(result.cells).toEqual([[4, "lines"], ["90%", "first try"], [1, "missed"]]);
-  expect(result.title).toBe("Rehearsal complete");
-  expect(result.missedDrill).toEqual({ repertoireId: "r1", targets: ["n2"] });
-  expect(smartResult({ cardsDone: 3, repertoireId: "r1", missedNodeIds: ["n1", "n3"] }, { correct: 1, mistakes: 2 }).missedDrill)
-    .toEqual({ repertoireId: "r1", targets: ["n1", "n3"] });
-});
-
-it("a skipped-only rehearsal reports skips without an empty accuracy score", () => {
-  expect(drillResult({ line_order: [1] }, { skipped: 1 }).cells).toEqual([[1, "line"], [1, "skipped"]]);
-  expect(drillResult({ line_order: [1, 2] }, { correct: 1, skipped: 1 }).cells)
-    .toEqual([[2, "lines"], ["100%", "first try"], [0, "missed"], [1, "skipped"]]);
 });
 
 it("a game reports how it ended and how far it went, and names why when it could not go on", () => {

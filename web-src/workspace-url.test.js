@@ -183,7 +183,7 @@ describe("workspace URL codec", () => {
         .repertoireId,
     ).toBe("r2");
     expect(
-      workspaceLocationFromState({ currentView: "train", training: { repertoire_id: "r3" } })
+      workspaceLocationFromState({ currentView: "train", smart: { repertoireId: "r3", rehearse: true } })
         .repertoireId,
     ).toBe("r3");
   });

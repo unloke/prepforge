@@ -34,8 +34,8 @@ export function smartResult(smart, stats, after = null) {
     : null;
   const missedItems = Array.isArray(smart.missedItems) ? [...smart.missedItems] : [];
   return {
-    mode: "smart",
-    title: smart.blitz ? "Blitz complete" : "Queue complete",
+    mode: smart.rehearse ? "all_lines" : "smart",
+    title: smart.rehearse ? "Rehearsal complete" : smart.blitz ? "Blitz complete" : "Queue complete",
     cells: cells.slice(0, 4),
     delta: after?.health && smart.healthBefore && !onlyLearnedMoved(smart.healthBefore, after.health, stats.learned)
       ? healthDelta(smart.healthBefore, after.health) : null,
@@ -64,30 +64,6 @@ export function healthDelta(before, now) {
     .filter(Boolean);
   if (!rows.length) return null;
   return html`${rows.map((r) => html`<span class="tsum-item"><i class="k-${r.key === "untrained" ? "new" : r.key}"></i>${r.label} ${r.value} <b class="${r.tone}">${r.diff > 0 ? "+" : "−"}${Math.abs(r.diff)}</b></span>`)}`;
-}
-
-export function drillResult(training, stats) {
-  const lines = Number(training?.line_order?.length) || 0;
-  const missed = stats.mistakes || 0;
-  const targets = training?.missedNodeIds?.length ? training.missedNodeIds : training?.mistakes;
-  const missedDrill = training?.repertoire_id && Array.isArray(targets) && targets.length
-    ? { repertoireId: training.repertoire_id, targets: [...targets] }
-    : null;
-  const missedItems = Array.isArray(training?.missedItems) ? [...training.missedItems] : [];
-  return {
-    mode: "all_lines",
-    title: "Rehearsal complete",
-    cells: [
-      [lines, nounOf(lines, "line")],
-      ...((stats.correct || 0) + missed ? [[pct(stats.correct || 0, missed), "first try"], [missed, "missed"]] : []),
-      ...(stats.skipped ? [[stats.skipped, "skipped"]] : []),
-    ],
-    delta: null,
-    foot: training?.repertoire_name || "",
-    missedDrill,
-    missedItems,
-    recapHtml: missedRecapHtml(missedItems),
-  };
 }
 
 // A finished game: how it ended, how far it went, which side you had.

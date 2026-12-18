@@ -11,6 +11,12 @@ from fastapi.testclient import TestClient
 from api_helpers import csrf_headers
 
 
+def _answered_now() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).isoformat()
+
+
 def _register(client: TestClient, email: str, *, display_name: str | None = None) -> str:
     """Register a user on ``client`` (leaving it logged in) and return the user id."""
     r = client.post(
@@ -30,7 +36,7 @@ def _sync_correct(client: TestClient, start: dict) -> None:
     r = client.post("/api/train/smart/sync", json={
         "session_id": start["session_id"],
         "session_generation": start["session_generation"],
-        "attempts": [{"node_id": target["node_id"], "correct": True, "attempt_uuid": uuid.uuid4().hex}],
+        "attempts": [{"node_id": target["node_id"], "correct": True, "answered_at": _answered_now(), "attempt_uuid": uuid.uuid4().hex}],
         "card_index": 1,
         "state_version": start["state_version"],
     }, headers=csrf_headers(client))

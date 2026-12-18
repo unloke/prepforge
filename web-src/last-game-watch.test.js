@@ -81,6 +81,7 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
     lichessAccounts: () => appState.lichessAccounts,
     switchView: vi.fn(),
     setStatus: vi.fn(),
+    shell: { onLichessBaseline: vi.fn() },
   };
   deps.recordGameMisses = createGameRecorder(deps);
   const snippets = [

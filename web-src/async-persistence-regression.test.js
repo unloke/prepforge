@@ -12,8 +12,6 @@ import { appSource } from "./test-app-source.js";
 import { memberRowsSkeleton, sharedRepRowsSkeleton } from "./views/team-skeleton.js";
 import { asSlices } from "./state/as-slices.fixture.js";
 const source = appSource();
-// cancelStaleTrainStart is one line of app.js.
-const cancelStaleTrainStartSource = () => source.slice(source.indexOf("function cancelStaleTrainStart("), source.indexOf("\n", source.indexOf("function cancelStaleTrainStart(")) + 1);
 function compile(marker, deps, prelude = "", code = source) {
   deps = { html, ...deps };
   const start = code.indexOf(marker);
@@ -124,72 +122,6 @@ it("settings saves serialize patches and only publish the latest state", async (
   expect(applySettingsPayload).toHaveBeenCalledTimes(1);
 });
 
-
-it("a legacy Train start cannot overwrite a newer session", async () => {
-  const first = deferred(), second = deferred();
-  const appState = { signedIn: true, trainMode: "all_lines", trainingRepertoireId: "r" };
-  const deps = { ...asSlices(appState), currentOwnerId: () => "owner", trainRowError: vi.fn(), syncTrainSessionControls: vi.fn(),
-    setTrainBanner: vi.fn(), trainStatsReset: vi.fn(), isNothingToTrainError: () => false,
-    clearBlitzTimer: vi.fn(), setBlitzBarVisible: vi.fn(), setSmartPanelsHidden: vi.fn(),
-    setStatus: vi.fn(), hardFlushBuild: async () => {}, setStatusError: vi.fn(),
-    restoreRehearsal: vi.fn(() => null),
-    postJson: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise),
-    boards: {}, document: { getElementById: () => ({}) }, renderTrainStats: vi.fn(),
-    renderTraining: vi.fn(), syncWorkspaceUrl: vi.fn(), requireSignIn: vi.fn(), reveal: (el) => { el.hidden = false; } };
-  const run = compile("async function startTraining(", deps, "let smartStartSeq = 0; " + cancelStaleTrainStartSource());
-  const a = run("all_lines"); await vi.waitFor(() => expect(deps.postJson).toHaveBeenCalledTimes(1));
-  const b = run("all_lines"); await vi.waitFor(() => expect(deps.postJson).toHaveBeenCalledTimes(2));
-  second.resolve({ session_id: "new", prompt: {}, lines: [] }); await b;
-  first.resolve({ session_id: "old", prompt: {}, lines: [] }); await a;
-  expect(appState.training.session_id).toBe("new");
-  expect(deps.renderTraining).toHaveBeenCalledTimes(1);
-});
-
-function rehearsalHarness(flush) {
-  const appState = { signedIn: true, trainMode: "all_lines", trainingRepertoireId: "r", trainStarting: true };
-  const deps = { ...asSlices(appState), currentOwnerId: () => "owner", trainRowError: vi.fn(), syncTrainSessionControls: vi.fn(),
-    setTrainBanner: vi.fn(), trainStatsReset: vi.fn(), isNothingToTrainError: () => false,
-    clearBlitzTimer: vi.fn(), setBlitzBarVisible: vi.fn(), setSmartPanelsHidden: vi.fn(),
-    setStatus: vi.fn(), hardFlushBuild: vi.fn(() => flush.promise), setStatusError: vi.fn(),
-    restoreRehearsal: vi.fn(() => null), postJson: vi.fn(),
-    boards: {}, document: { getElementById: () => ({}) }, renderTrainStats: vi.fn(),
-    renderTraining: vi.fn(), syncWorkspaceUrl: vi.fn(), requireSignIn: vi.fn(), reveal: (el) => { el.hidden = false; } };
-  const run = compile("async function startTraining(", deps, "let smartStartSeq = 0; " + cancelStaleTrainStartSource());
-  return { ...asSlices(appState), appState, deps, run };
-}
-
-it("an invalidated rehearsal start cleans up when its Build flush resolves", async () => {
-  const flush = deferred();
-  const { appState, deps, run } = rehearsalHarness(flush);
-  const token = {}; let active = true;
-  appState.trainStartToken = token;
-  const attempt = run("all_lines", { entryToken: token, isCurrent: () => active });
-  await vi.waitFor(() => expect(deps.hardFlushBuild).toHaveBeenCalled());
-  active = false;
-  flush.resolve();
-  await attempt;
-  expect(deps.postJson).not.toHaveBeenCalled();
-  expect(appState.trainStarting).toBe(false);
-  expect(appState.trainStartToken).toBeNull();
-  expect(deps.trainRowError).not.toHaveBeenCalled();
-});
-
-it("an invalidated rehearsal start cleans up when its Build flush rejects", async () => {
-  const flush = deferred();
-  const { appState, deps, run } = rehearsalHarness(flush);
-  const token = {}; let active = true;
-  appState.trainStartToken = token;
-  const attempt = run("all_lines", { entryToken: token, isCurrent: () => active });
-  await vi.waitFor(() => expect(deps.hardFlushBuild).toHaveBeenCalled());
-  active = false;
-  flush.reject(new Error("offline"));
-  await attempt;
-  expect(deps.postJson).not.toHaveBeenCalled();
-  expect(appState.trainStarting).toBe(false);
-  expect(appState.trainStartToken).toBeNull();
-  expect(deps.trainRowError).not.toHaveBeenCalled();
-  expect(deps.syncTrainSessionControls).toHaveBeenCalled();
-});
 
 
 function practiceHarness(loads, flush = async () => {}) {
@@ -435,6 +367,20 @@ it("Smart sync sends the captured version and advances it only after accepting s
   expect(h.deps.postJson.mock.calls[0][1].state_version).toBe(3);
   h.response.resolve({ state_applied: true, state_version: 5 });
   await pending;
+  expect(h.trainState.smart.stateVersion).toBe(5);
+});
+
+it("splits a long offline rehearsal and advances the version between batches", async () => {
+  const h = trainFlushHarness();
+  const sync = h.trainState.trainSync;
+  sync.pending = Array.from({ length: 501 }, (_, i) => ({ ...sync.pending[0], attempt_uuid: String(i) }));
+  h.deps.postJson.mockResolvedValueOnce({ state_applied: true, state_version: 4 });
+  h.response.resolve({ state_applied: true, state_version: 5 });
+  expect(await h.run()).toBe(true);
+  const bodies = h.deps.postJson.mock.calls.map(([, body]) => body);
+  expect(bodies.map(body => body.attempts.length)).toEqual([500, 1]);
+  expect(bodies.map(body => body.state_version)).toEqual([3, 4]);
+  expect(bodies[1].attempts[0].attempt_uuid).toBe("500");
   expect(h.trainState.smart.stateVersion).toBe(5);
 });
 

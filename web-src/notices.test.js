@@ -157,3 +157,36 @@ it("drops status lines on navigation unless the navigating action raised them", 
   notices.clearStatusOnNavigate(Date.now() + 1000);
   expect(notices.cards.map((c) => c.key)).toEqual(["newgame"]);
 });
+
+it("starts at once when idle and queues behind a running job", () => {
+  const run = vi.fn();
+  expect(notices.queueJob("Review", run)).toBe(false);
+  notices.startJob({ title: "Generating moves", total: 4 });
+  expect(notices.queueJob("Review", run)).toBe(true);
+  expect(texts()).toContain("Review starts when Generating moves finishes");
+  vi.advanceTimersByTime(60_000);
+  expect(run).not.toHaveBeenCalled();
+  notices.completeJob({ title: "Generated" });
+  vi.advanceTimersByTime(1);
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(texts()).not.toContain("Review starts when Generating moves finishes");
+});
+
+it("keeps only the newest waiting job, and Cancel drops it", () => {
+  const first = vi.fn(), second = vi.fn();
+  notices.startJob({ title: "Scout Deep Scan", total: 4 });
+  notices.queueJob("Review", first);
+  notices.queueJob("Coverage scan", second);
+  notices.cancelJob("Stopped");
+  vi.advanceTimersByTime(1);
+  expect(first).not.toHaveBeenCalled();
+  expect(second).toHaveBeenCalledTimes(1);
+
+  const dropped = vi.fn();
+  notices.startJob({ title: "Scout Deep Scan", total: 4 });
+  notices.queueJob("Review", dropped);
+  notices.cards.find((card) => card.key === "job-queue").dismiss();
+  notices.failJob("boom");
+  vi.advanceTimersByTime(1);
+  expect(dropped).not.toHaveBeenCalled();
+});

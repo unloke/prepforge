@@ -5,6 +5,7 @@
 
 import { asArray, mergeById, tombstones } from "./outbox-state.js";
 import { classifySyncError } from "./sync-errors.js";
+import { MAX_SYNC_ATTEMPTS } from "./generated/shared-constants.js";
 
 export function trainAttemptId(entry) {
   return String(entry?.attempt_uuid || "");
@@ -30,13 +31,20 @@ export function groupAttempts(pending, currentSessionId, currentGeneration) {
   for (const item of pending) {
     const k = key(item.session_id, item.session_generation);
     if (!bySession.has(k)) bySession.set(k, [item.session_id, []]);
-    bySession.get(k)[1].push({ node_id: item.node_id, correct: item.correct, attempt_uuid: item.attempt_uuid,
+    bySession.get(k)[1].push({ node_id: item.node_id, correct: item.correct, attempt_uuid: item.attempt_uuid, answered_at: item.answered_at,
       ...(item.hinted ? { hinted: true } : {}),
       ...(item.session_generation != null ? { session_generation: item.session_generation } : {}) });
   }
   const currentKey = key(currentSessionId, currentGeneration);
   if (currentSessionId && !bySession.has(currentKey)) bySession.set(currentKey, [currentSessionId, []]);
-  return [...bySession.values()];
+  const groups = [];
+  for (const [id, attempts] of bySession.values()) {
+    if (attempts.length <= MAX_SYNC_ATTEMPTS) groups.push([id, attempts]);
+    else for (let i = 0; i < attempts.length; i += MAX_SYNC_ATTEMPTS) {
+      groups.push([id, attempts.slice(i, i + MAX_SYNC_ATTEMPTS)]);
+    }
+  }
+  return groups;
 }
 
 export function isRetriableSyncError(error) {
@@ -65,7 +73,7 @@ export function ungroupAttempts(groups) {
   const flat = [];
   for (const [sessionId, attempts] of groups) {
     for (const a of attempts) {
-      flat.push({ session_id: sessionId, node_id: a.node_id, correct: a.correct, attempt_uuid: a.attempt_uuid,
+      flat.push({ session_id: sessionId, node_id: a.node_id, correct: a.correct, attempt_uuid: a.attempt_uuid, answered_at: a.answered_at,
         ...(a.hinted ? { hinted: true } : {}),
         ...(a.session_generation != null ? { session_generation: a.session_generation } : {}) });
     }

@@ -470,6 +470,31 @@ class Notices {
     return !!this.active && this.active.state === "running";
   }
 
+  // One job runs at a time. A job asked for meanwhile waits its turn instead
+  // of being refused: `run` is called once the running job has ended. The
+  // newest request replaces one already waiting, and its card's Cancel drops it.
+  // Returns false when nothing is running, so the caller starts at once.
+  queueJob(label, run) {
+    if (!this.isBusy()) return false;
+    this._queued?.card?.dismiss();
+    const entry = { run };
+    this._queued = entry;
+    entry.card = this.show(`${label} starts when ${this.active.titleEl.textContent || "the current job"} finishes`, {
+      key: "job-queue", duration: 0, actions: [{ label: "Cancel" }],
+      onClose: () => { if (this._queued === entry) this._queued = null; },
+    });
+    return true;
+  }
+
+  _startQueued() {
+    const entry = this._queued;
+    if (!entry || this.isBusy()) return;
+    this._queued = null;
+    entry.card?.dismiss();
+    // After the ending job's own cleanup, which runs in the same turn.
+    setTimeout(entry.run, 0);
+  }
+
   startJob(opts) {
     if (!this.container) return null;
     this.active = new Notice(this, { ...opts, job: true });
@@ -482,16 +507,19 @@ class Notices {
 
   completeJob(data) {
     this.active?.complete(data);
+    this._startQueued();
   }
 
   failJob(message) {
     this.active?.fail(message);
     this.active = null;
+    this._startQueued();
   }
 
   cancelJob(message) {
     this.active?.cancelled(message);
     this.active = null;
+    this._startQueued();
   }
 
   lockJob(message) {
@@ -516,6 +544,6 @@ class Notices {
 
   _forget(card) {
     this.cards = this.cards.filter((c) => c !== card);
-    if (this.active === card) this.active = null;
+    if (this.active === card) { this.active = null; this._startQueued(); }
   }
 }

@@ -11,7 +11,6 @@ from sqlalchemy import create_engine, update
 from prepforge_chess.core.chess_core import ChessCore
 from prepforge_chess.core.models import AnalysisResult, MoveClassification
 from prepforge_chess.services.progress import compute_health
-from prepforge_chess.services.training import TrainingService
 from prepforge_chess.services.training_smart import SmartTrainingService
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
@@ -193,32 +192,6 @@ def test_sync_replayed_old_state_does_not_regress_position_or_queue(repo):
     assert stored.line_order == queue
 
 
-@pytest.mark.parametrize("smart", [True, False])
-@pytest.mark.parametrize("target", ["write_training_session", "write_training_progress"])
-def test_move_failure_rolls_back_progress_and_session(repo, monkeypatch, smart, target):
-    rep, _ = _build(repo)
-    service = SmartTrainingService(repo, tid("t-owner")) if smart else TrainingService(repo, tid("t-owner"))
-    session = (service.start_or_resume(rep.id, seed=5) if smart
-               else service.start_or_resume_session(rep.id, seed=5))
-    prompt = service.current_prompt(session.id)
-    before = repo.load_training_session(session.id)
-
-    def fail(*args, **kwargs):
-        raise RuntimeError("injected second write failure")
-
-    # Fail either write: progress and session must both remain unchanged.
-    with monkeypatch.context() as patch:
-        patch.setattr(repo, target, fail)
-        with pytest.raises(RuntimeError, match="injected"):
-            service.submit_move(session.id, prompt.expected_move_uci)
-    progress = repo.load_training_progress(rep.id, prompt.expected_node_id, owner_user_id=tid("t-owner"))
-    assert progress is None or progress.attempts == 0
-    assert repo.load_training_session(session.id) == before
-    service.submit_move(session.id, prompt.expected_move_uci)
-    assert repo.load_training_progress(rep.id, prompt.expected_node_id,
-                                       owner_user_id=tid("t-owner")).attempts == 1
-
-
 def test_expired_mastery_listing_recomputes_all_categories(repo):
     rep, ids = _build(repo)
     repo.claim_repertoire(rep.id, tid("t-owner"))
@@ -261,33 +234,6 @@ def test_unversioned_sync_cannot_overwrite_state(repo):
     service.sync_progress(session.id, [], card_index=1, queue=[])
     assert repo.load_training_session(session.id) == session
     assert service.sync_state_applied is False
-
-
-@pytest.mark.parametrize("smart", [True, False])
-def test_concurrent_move_attempts_keep_every_score(repo, smart):
-    from concurrent.futures import ThreadPoolExecutor
-    from threading import Barrier
-
-    rep, _ = _build(repo)
-    cls = SmartTrainingService if smart else TrainingService
-    service = cls(repo, tid("t-owner"))
-    session = (service.start_or_resume(rep.id, seed=5) if smart
-               else service.start_or_resume_session(rep.id, seed=5))
-    prompt = service.current_prompt(session.id)
-    barrier = Barrier(4)
-
-    def submit():
-        barrier.wait(timeout=10)
-        cls(WorkspaceRepository(repo.engine), tid("t-owner")).submit_move(session.id, "a1a2")
-
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = [pool.submit(submit) for _ in range(4)]
-        for future in futures:
-            future.result(timeout=30)
-    progress = repo.load_training_progress(rep.id, prompt.expected_node_id, owner_user_id=tid("t-owner"))
-    assert progress.attempts == 4
-    assert progress.correct_attempts == 0
-    assert prompt.expected_node_id in repo.load_training_session(session.id).mistakes
 
 
 def test_concurrent_sync_accepts_only_one_state_version(repo):

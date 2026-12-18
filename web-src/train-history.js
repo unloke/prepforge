@@ -95,7 +95,7 @@ export function saveSmartRun(ownerId, smart, stats, storage = browserStorage(), 
   const repertoires = [...new Set(smart.queue.map(card => card.repertoire_name).filter(Boolean))];
   if (!repertoires.length && smart.repertoireName) repertoires.push(smart.repertoireName);
   return saveRun(ownerId, {
-    id: `${smart.sessionId}:${smart.generation}`, mode: 'smart', blitz: !!smart.blitz, repertoires,
+    id: `${smart.sessionId}:${smart.generation}`, mode: smart.rehearse ? 'all_lines' : 'smart', blitz: !!smart.blitz, repertoires,
     startedAt: smart.generation, finishedAt: now.toISOString(),
     // Cards served: a skipped card was served too, so a session with skips
     // never reads as "0 cards".

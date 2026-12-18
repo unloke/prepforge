@@ -707,9 +707,7 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 
 .coverage-gap:focus-within { background: var(--accent-soft); }
 
-.coverage-live, .coverage-stale { padding: 12px 6px; }
-
-.coverage-stale { color: var(--warn-text); }
+.coverage-live { padding: 12px 6px; }
 
 .coverage-gap.is-readonly { grid-template-columns: 1fr; }
 

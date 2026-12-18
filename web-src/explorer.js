@@ -18,9 +18,11 @@ export const EXPLORER_BASE = "https://explorer.lichess.ovh";
 export const EXPLORER_TOKEN_URL = "/api/lichess/explorer-token";
 const TOKEN_TTL_MS = 5 * 60 * 1000;
 
-const CACHE_KEY = "prepforge.explorer.cache.v1";
+const CACHE_KEY = "prepforge.explorer.cache.v2";
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // a week: opening stats are slow-moving
-const CACHE_CAP = 150; // ~a long Build session of distinct positions
+// Measured with full masters entries (12 moves, 4 top games): 600 are ~1.2 MB of
+// storage and 2.6 ms to serialise in the idle write.
+const CACHE_CAP = 600;
 const COOLDOWN_MS = 60 * 1000;
 const memoryCaches = new WeakMap();
 
@@ -216,7 +218,7 @@ export function createExplorerClient({ fetchImpl, tokenImpl = readExplorerToken,
     const keys = Object.keys(cache.entries);
     if (keys.length > CACHE_CAP) {
       keys
-        .sort((a, b) => cache.entries[a].at - cache.entries[b].at)
+        .sort((a, b) => cache.entries[a].used - cache.entries[b].used)
         .slice(0, keys.length - CACHE_CAP)
         .forEach((k) => delete cache.entries[k]);
     }
@@ -227,9 +229,11 @@ export function createExplorerClient({ fetchImpl, tokenImpl = readExplorerToken,
   function cached(db, fen, { rating, topGames } = {}) {
     const cache = readCache();
     const hit = cache.entries[explorerUrl(db, fen, { rating, topGames })];
+    // `at` is when the stats were fetched and alone decides expiry: a position
+    // looked at every day still refreshes once a week.
     if (!hit || clock() - hit.at >= CACHE_TTL_MS) return null;
-    // Touch timestamp for true LRU eviction (keeps mainlines hot under deep leaf browsing).
-    hit.at = clock();
+    // `used` orders eviction (keeps mainlines hot under deep leaf browsing).
+    hit.used = clock();
     return hit.data;
   }
 
@@ -263,7 +267,7 @@ export function createExplorerClient({ fetchImpl, tokenImpl = readExplorerToken,
       if (!resp.ok) throw new Error(`Explorer responded ${resp.status}`);
       const data = normalizeExplorer(await resp.json());
       const fresh = readCache();
-      fresh.entries[url] = { at: clock(), data };
+      fresh.entries[url] = { at: clock(), used: clock(), data };
       writeCache(fresh);
       return data;
     })().finally(() => {

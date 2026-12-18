@@ -1,6 +1,6 @@
-"""Smart + rehearsal Train endpoints — the spaced-repetition trainer.
+"""Train endpoints — the spaced-repetition trainer.
 
-``TrainingService`` walks the stored repertoire tree with ``core.board`` (move legality
+``SmartTrainingService`` walks the stored repertoire tree with ``core.board`` (move legality
 only); no Stockfish/Maia runs server-side. Anyone who can read a repertoire (its
 owner, or a team or person it is shared with at any role) trains it with their own
 progress and sessions: ``_trainable_repertoire`` gates the starts, and the
@@ -10,7 +10,7 @@ can still read. The owner's progress is never read or written for anyone else.
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta, timezone
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -26,7 +26,6 @@ from prepforge_chess.core.models import (
 )
 from prepforge_chess.services import streak, workflows
 from prepforge_chess.services.progress import compute_health, due_forecast, due_outlook
-from prepforge_chess.services.training import TrainingService
 from prepforge_chess.services.training_colour import repertoire_mastery
 from prepforge_chess.services.scheduler import CARD_KINDS
 from prepforge_chess.services.training_smart import (
@@ -34,9 +33,7 @@ from prepforge_chess.services.training_smart import (
     AttemptConflict,
     SmartTrainingService,
 )
-from prepforge_chess.services.training_hints import heuristic_strategy, piece_name_at
 from prepforge_chess.services.training_view import (
-    prompt_to_json,
     smart_prompt_to_json,
 )
 from prepforge_chess.storage.ports import AccessStore, SettingsStore, SmartTrainerStore, TrainRoutes
@@ -70,54 +67,6 @@ def _owned_session(
             status_code=status.HTTP_404_NOT_FOUND, detail="training session not found"
         )
     return session
-
-
-class StartBody(BaseModel):
-    repertoire_id: str
-    mode: Literal["all_lines", "smart"] | None = None
-    seed: int = 13
-    fresh: bool = False
-
-
-@router.post("/start")
-def start(
-    body: StartBody,
-    owner: str = Depends(current_owner),
-    repo: SmartTrainerStore = Depends(get_repository),
-) -> dict[str, Any]:
-    """Begin (or resume) the caller's trainer session over a repertoire they can read
-    and return the first prompt plus the shuffled line plan."""
-    _trainable_repertoire(repo, body.repertoire_id, owner)
-    mode = TrainingMode(body.mode or TrainingMode.ALL_LINES)
-    # The access gate above permits loading the repertoire by id here.
-    repertoire = repo.load_repertoire(body.repertoire_id, hydrate=False)
-    if repertoire is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="repertoire not found")
-    service = TrainingService(repo, owner)
-    session = service.start_or_resume_session(
-        repertoire.id, mode=mode, seed=body.seed, fresh=body.fresh
-    )
-    prompt = service.current_prompt(session.id)
-    if prompt is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="repertoire has no trainable lines yet",
-        )
-    return {
-        "repertoire_id": repertoire.id,
-        "repertoire_name": repertoire.name,
-        "color": repertoire.color.value,
-        "session_id": session.id,
-        "seed": session.seed,
-        "mode": mode.value,
-        "line_order": session.line_order,
-        "prompt": prompt_to_json(prompt, _CHESS),
-        "resumed": (not body.fresh) and session.current_index > 0,
-    }
-
-
-class SessionBody(BaseModel):
-    session_id: str
 
 
 class RecordMissBody(BaseModel):
@@ -164,6 +113,8 @@ class SmartStartBody(BaseModel):
     target_node_ids: list[str] = Field(default_factory=list, max_length=200)
     only_target_nodes: bool = False
     branch_node_id: str | None = Field(default=None, min_length=1)
+    # Rehearse: every own move of ``repertoire_id`` in tree order, resumable.
+    rehearse: bool = False
 
 
 def _progress_json(progress: TrainingProgress | None) -> dict[str, Any] | None:
@@ -259,8 +210,8 @@ def smart_start(
     owned = True
     try:
         if body.mixed:
-            if body.branch_node_id is not None:
-                raise ValueError("branch focus requires a single repertoire")
+            if body.branch_node_id is not None or body.rehearse:
+                raise ValueError("branch focus and rehearsal require a single repertoire")
             session = service.start_or_resume_mixed(
                 owner,
                 fresh=body.fresh,
@@ -282,6 +233,7 @@ def smart_start(
                 target_node_ids=body.target_node_ids,
                 only_target_nodes=body.only_target_nodes,
                 branch_node_id=body.branch_node_id,
+                rehearse=body.rehearse,
                 fresh=body.fresh,
                 session_size=_clamp(body.session_size, 4, 30),
                 new_cap=_clamp(body.new_cap, 0, 10),
@@ -433,6 +385,8 @@ class SmartSyncAttempt(BaseModel):
     hinted: bool = False
     # Client-minted idempotency key, reused across retries of the same attempt.
     attempt_uuid: str = Field(min_length=1, max_length=64)
+    # When the player answered; the sync may arrive much later (offline play).
+    answered_at: datetime
 
 
 class SmartSyncBody(BaseModel):
@@ -483,114 +437,4 @@ def smart_sync(
         "state_version": service.sync_state_version,
         "state_applied": service.sync_state_applied,
         "day_streak": _touch_streak(repo, owner, body.local_date) if written else None,
-    }
-
-
-@router.post("/skip")
-def skip(
-    body: SessionBody,
-    owner: str = Depends(current_owner),
-    repo: SmartTrainerStore = Depends(get_repository),
-) -> dict[str, Any]:
-    """Skip the current line; return the next prompt (or ``None`` at the end)."""
-    _owned_session(repo, body.session_id, owner)
-    prompt = TrainingService(repo, owner).skip_current_line(body.session_id)
-    return {"prompt": prompt_to_json(prompt, _CHESS)}
-
-
-@router.post("/hint")
-def hint(
-    body: SessionBody,
-    owner: str = Depends(current_owner),
-    repo: SmartTrainerStore = Depends(get_repository),
-) -> dict[str, Any]:
-    """Reveal the expected move for the current prompt, plus a short strategic nudge
-    (the node's stored idea/plan/comment, else a piece-type heuristic)."""
-    _owned_session(repo, body.session_id, owner)
-    prompt = TrainingService(repo, owner).current_prompt(body.session_id)
-    if prompt is None:
-        return {"expected_uci": None, "expected_san": None}
-
-    uci, san = prompt.expected_move_uci, prompt.expected_move_san
-    piece = piece_name_at(prompt.fen_before, uci)
-    return {
-        "expected_uci": uci,
-        "expected_san": san,
-        "piece": "Move the {0}".format(piece) if piece else "Find the move",
-        "strategy": prompt.annotation or heuristic_strategy(san, piece),
-    }
-
-
-@router.get("/session/{session_id}")
-def session_state(
-    session_id: str,
-    owner: str = Depends(current_owner),
-    repo: SmartTrainerStore = Depends(get_repository),
-) -> dict[str, Any]:
-    """Read a rehearsal session's authoritative position and current prompt,
-    grading and advancing nothing. This is the reconciliation read for an answer
-    whose result the network lost: the grade may already be committed, so the
-    client adopts this prompt instead of replaying the old answer. Smart sessions
-    store encoded cards, not node ids, and have their own local-first state."""
-    session = _owned_session(repo, session_id, owner)
-    if session.mode is not TrainingMode.ALL_LINES:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="training session not found"
-        )
-    prompt = TrainingService(repo, owner).current_prompt(session_id)
-    return {
-        "session_id": session.id,
-        "current_index": session.current_index,
-        "total_lines": len(session.line_order),
-        "prompt": prompt_to_json(prompt, _CHESS),
-    }
-
-
-class MoveBody(BaseModel):
-    session_id: str
-    played_uci: str
-    # A hint was shown before this answer: a correct one advances and grades Hard.
-    hinted: bool = False
-    # 1 = first (graded) answer; retries and the play-after-reveal move are not.
-    attempt: int = 1
-    # The player's local calendar date for the daily streak (services/streak.py);
-    # rehearsal counts as training.
-    local_date: str | None = None
-
-
-@router.post("/move")
-def move(
-    body: MoveBody,
-    owner: str = Depends(current_owner),
-    repo: TrainRoutes = Depends(get_repository),
-) -> dict[str, Any]:
-    """Submit the player's move; grade it against the repertoire, persist progress, and
-    return the result with the opponent's reply so the UI can animate both plies."""
-    _owned_session(repo, body.session_id, owner)
-    try:
-        result = TrainingService(repo, owner).submit_move(
-            body.session_id, body.played_uci, hinted=body.hinted, attempt=max(1, body.attempt)
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    missed = result.next_prompt if not result.correct and not result.alternative else None
-    return {
-        "correct": result.correct,
-        "played_uci": result.played_uci,
-        "expected_uci": result.expected_uci,
-        "expected_san": result.expected_san,
-        "missed_node_id": missed.expected_node_id if missed else None,
-        "annotation": missed.annotation if missed else "",
-        "completed_line": result.completed_line,
-        "day_streak": _touch_streak(repo, owner, body.local_date),
-        "mistakes": result.session.mistakes,
-        "current_index": result.session.current_index,
-        "progress": _progress_json(result.progress),
-        "prompt": prompt_to_json(result.next_prompt, _CHESS),
-        "played_san": result.played_san,
-        "fen_after_player": result.fen_after_player,
-        "reply_uci": result.reply_uci,
-        "reply_san": result.reply_san,
-        "fen_after_reply": result.fen_after_reply,
-        "alternative": result.alternative,
     }

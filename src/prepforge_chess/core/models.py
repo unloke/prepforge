@@ -49,7 +49,6 @@ class GameResult(str, Enum):
 
 
 class TrainingMode(str, Enum):
-    ALL_LINES = "all_lines"
     # Card-based smart queue (Train v2): line_order holds encoded cards
     # (see services/scheduler.py), not leaf-line node ids.
     SMART = "smart"

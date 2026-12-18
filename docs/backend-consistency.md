@@ -25,7 +25,12 @@ Answers synced under the old generation still grade, exactly once, against any
 repertoire the owner can train, even one the rebuilt queue left out; they never
 change the rebuilt session, and the response reports `state_applied: false`.
 
-Smart and ordinary per-move answers lock/read session and progress, compute the
+Each synced attempt carries `answered_at`, the moment the player answered. The
+review is dated then, no earlier than the move's stored review and no later than
+the server's clock, so an answer played offline and synced a day later is spaced
+from when it was recalled.
+
+Smart per-move answers lock/read session and progress, compute the
 answer, and write both through one connection and transaction. PostgreSQL uses
 row locks; SQLite takes its writer lock before reading session state. Failure of
 either write rolls back both, so retry does not double-count a failed operation.

@@ -148,7 +148,7 @@ describe("scout deep scan session binding", () => {
       resolveBuildId: vi.fn(),
       setBuildSync: vi.fn(),
       notices: {
-        isBusy: () => false,
+        isBusy: () => false, queueJob: () => false,
         startJob: vi.fn(),
         updateJob: vi.fn(),
         completeJob: vi.fn(),

@@ -191,6 +191,7 @@ const viaGames = gamesLazy.via;
 const runLichessCompare = viaGames("runLichessCompare");
 const paintGamesSource = viaGames("paintGamesSource");
 const restoreGamesCheck = viaGames("restoreGamesCheck");
+const refreshGamesIfBehind = viaGames("refreshGamesIfBehind");
 const bindGamesSource = viaGames("bindGamesSource");
 const preloadReplayView = viaGames("ensureReplayView");
 
@@ -416,6 +417,7 @@ function setReplaySection(section, { focus = false, syncUrl = true } = {}) {
   // replay view: an error from one must not follow them to the other.
   if (replayState.replaySection && replayState.replaySection !== next) notices.clearStatusOnNavigate();
   replayState.replaySection = next;
+  if (next === "games" && appState.currentView === "replay") refreshGamesIfBehind();
   resetViewScroll();
   document.querySelectorAll("[data-replay-panel]").forEach((panel) => {
     const active = panel.dataset.replayPanel === next;
@@ -1468,6 +1470,8 @@ async function init() {
     get dashboardView() { return libraryEntry?.dashboardView; },
     get scoutController() { return scoutLazy.current; },
     paintGamesSource, paintScoutSource,
+    // The watch saw another newest game: an open Games page takes it in.
+    onLichessBaseline: () => { if (activeViewName() === "replay") refreshGamesIfBehind(); },
     get teamsController() { return teamsLazy.current; },
     get appReadyPromise() { return appReadyPromise; },
     get hideTeamDetail() { return hideTeamDetail; },
@@ -1768,7 +1772,7 @@ async function loadSignedInWorkspace() {
   // last Check's ledger for those sources, once they land.
   settingsLazy.load().then((settings) =>
     isCurrent() ? settings.loadSettingsOnce({ render: false }) : null
-  ).then(() => { if (isCurrent()) { paintGamesSource(); paintScoutSource(); restoreGamesCheck(); } })
+  ).then(() => { if (isCurrent()) { paintGamesSource(); paintScoutSource(); restoreGamesCheck(); if (activeViewName() === "replay") refreshGamesIfBehind(); } })
     .catch((error) => { if (isCurrent()) setStatusError(error.message); });
   // The Library paints itself when its read lands (and shows its own failure);
   // the route restore must not wait for it.

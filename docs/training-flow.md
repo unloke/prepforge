@@ -8,6 +8,15 @@ existing outbox saves attempts in batches. Correct answers no longer incur the
 extra one-second pause at the end of a line. A live Move counter tracks the
 current line.
 
+## Rehearse
+
+Rehearse is a smart session with scope `rehearse`: every own move of one
+repertoire, grouped into lines and served in tree order like the Due queue. It
+shares the Due queue's card bundle, local grading, outbox and resume, so it
+needs no request per answer and keeps answers played offline. New moves are
+demonstrated and recalled a few cards later; Blitz does not apply. The session
+is its own row beside the repertoire's Due session, and Start over rebuilds it.
+
 ## New moves and polish
 
 When no reviews are due, a session can introduce up to twelve moves minus

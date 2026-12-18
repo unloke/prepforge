@@ -36,7 +36,7 @@ function harness(realBoard = false) {
     hideAnalysisHandoff: vi.fn(), showAnalysisPly: vi.fn(async () => {}),
     revealAnalysisResults: vi.fn(), syncViewHeads: vi.fn(), setStatus: vi.fn(), setStatusError: vi.fn(),
     orientAnalysisForSelf: vi.fn(), orientAnalysisFromPgn: vi.fn(),
-    isBrowserEngineAvailable: () => true, notices: { isBusy: () => false }, requireSignIn: () => true,
+    isBrowserEngineAvailable: () => true, notices: { isBusy: () => false, queueJob: () => false }, requireSignIn: () => true,
     postJson: vi.fn(async () => { throw new Error("stop before engine"); }), engineLifecycleMark: vi.fn(),
     isAuthError: () => false, hideAnalysisResults: vi.fn(), loadCheckpoint: () => null, currentOwnerId: () => "owner",
     setCoachProse: vi.fn(),

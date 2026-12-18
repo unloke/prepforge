@@ -144,6 +144,10 @@ export async function runCoverageScan({
   nodes, myColor, rating, provider, onProgress, signal, rootNodeId = null,
   maxDepth = DEFAULT_MAX_DEPTH, maxNodes = DEFAULT_MAX_NODES,
   minReach = DEFAULT_MIN_REACH, maxGaps = 50,
+  // fenPosKey -> predictions[]. Maia's read of a position depends on the model
+  // and rating alone, so a caller that scans the same tree again after an edit
+  // passes the same map and only the positions new to it are inferred.
+  predictions: predCache = new Map(),
 }) {
   const walk = buildWalk(nodes);
   const root = walk.byId.get(rootNodeId ?? walk.rootId);
@@ -177,7 +181,6 @@ export async function runCoverageScan({
   let scannedNodes = 0;
   const visitedDirect = new Set();
   const validatedEdges = new Set();
-  const predCache = new Map(); // fenPosKey -> predictions[]
   const canBatch = typeof provider.batch === "function";
 
   const popBest = () => {

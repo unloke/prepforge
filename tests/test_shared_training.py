@@ -14,6 +14,12 @@ import pytest
 import test_repertoire_access as access
 from test_repertoire_access import _post
 
+
+def _answered_now() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).isoformat()
+
 world = access.world  # the sharing fixture: an owner and one account per role
 
 
@@ -26,7 +32,7 @@ def _sync_correct(client, start):
     return _post(client, "/api/train/smart/sync", {
         "session_id": start["session_id"],
         "session_generation": start["session_generation"],
-        "attempts": [{"node_id": target["node_id"], "correct": True, "attempt_uuid": uuid.uuid4().hex}],
+        "attempts": [{"node_id": target["node_id"], "correct": True, "answered_at": _answered_now(), "attempt_uuid": uuid.uuid4().hex}],
         "card_index": 1,
     })
 
@@ -39,14 +45,14 @@ def test_every_role_can_train_a_shared_repertoire(world, who):
     body = start.json()
     assert body["repertoire_id"] == rep
     assert body["cards"][0]["targets"][0]["uci"] == "e2e4"
-    # Line rehearsal too.
-    assert _post(c[who], "/api/train/start", {"repertoire_id": rep}).status_code == 200
+    # Rehearsal too.
+    assert _smart_start(c[who], rep, rehearse=True).status_code == 200
 
 
 def test_outsiders_cannot_train_it(world):
     rep, c = world["rep"], world["c"]
     assert _smart_start(c["outsider"], rep).status_code == 404
-    assert _post(c["outsider"], "/api/train/start", {"repertoire_id": rep}).status_code == 404
+    assert _smart_start(c["outsider"], rep, rehearse=True).status_code == 404
     assert c["outsider"].get(f"/api/train/smart/summary?repertoire_id={rep}").status_code == 404
 
 

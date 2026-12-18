@@ -90,6 +90,24 @@ it("a save response after switching accounts cannot paint or clear the new owner
   expect(deps.hideAnalysisRetrySave).not.toHaveBeenCalled();
 });
 
+it.each(["owner", "game"])("drops a queued review after changing the %s", async (change) => {
+  let owner = "alice";
+  const input = { value: "1. e4" };
+  const queueJob = vi.fn(() => true);
+  const deps = {
+    notices: { queueJob }, currentOwnerId: () => owner,
+    isBrowserEngineAvailable: () => true, document: { getElementById: () => input },
+  };
+  const start = source.indexOf("async function runAnalysis(");
+  const code = source.slice(start, source.indexOf("function renderImportPicker(", start));
+  const run = new Function(...Object.keys(deps), `${code}\nreturn runAnalysis;`)(...Object.values(deps));
+  await run();
+  if (change === "owner") owner = "bob";
+  else input.value = "1. d4";
+  await queueJob.mock.calls[0][1]();
+  expect(queueJob).toHaveBeenCalledTimes(1);
+});
+
 it("switching accounts during classify-save releases the analysis job without repainting", async () => {
   let owner = "alice";
   let busy = false;
@@ -97,7 +115,7 @@ it("switching accounts during classify-save releases the analysis job without re
   const runButton = { disabled: false };
   const appState = {};
   const notices = {
-    isBusy: () => busy, startJob: vi.fn(() => { busy = true; }),
+    isBusy: () => busy, queueJob: () => false, startJob: vi.fn(() => { busy = true; }),
     updateJob: vi.fn(), lockJob: vi.fn(),
     cancelJob: vi.fn(() => { busy = false; }), failJob: vi.fn(), completeJob: vi.fn(),
   };

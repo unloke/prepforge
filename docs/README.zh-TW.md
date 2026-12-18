@@ -30,7 +30,7 @@ Coverage 會找出缺少的回應；先預覽，再選擇要加入的準備。
 
 ### 練熟自己的回應
 
-FSRS 依作答紀錄安排複習。Due queue 集中待練走法，Rehearse 逐線演練，
+FSRS 依作答紀錄安排複習。Due queue 集中待練走法，Rehearse 用同一套佇列把一份棋譜的所有走法走一遍，中斷後可接續，
 Practice 則能與 Maia、Lichess Explorer 或自己的棋譜對弈。
 需要時使用提示、重練錯題，或開啟限時 Blitz 訓練。
 Due queue 依棋譜順序連續練習，相鄰路線保留共用的開局；作答後立即推進，進度在背景儲存。

@@ -176,6 +176,36 @@ describe("createExplorerClient", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
+  it("refreshes a position a week after its fetch however often it is read", async () => {
+    const fetchImpl = vi.fn(async () => okResponse(RAW));
+    let t = 1_000;
+    const client = createExplorerClient({ tokenImpl, fetchImpl, storage: memoryStorage(), now: () => t });
+    await client.fetchStats("masters", FEN);
+    for (let day = 0; day < 6; day += 1) {
+      t += 24 * 60 * 60 * 1000;
+      await client.fetchStats("masters", FEN);
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    t += 2 * 24 * 60 * 60 * 1000; // eight days after the fetch, two after the last read
+    await client.fetchStats("masters", FEN);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a position read recently over ones fetched later and never read", async () => {
+    const storage = memoryStorage();
+    let t = 0;
+    const client = createExplorerClient({ tokenImpl, fetchImpl: async () => okResponse(RAW), storage, now: () => t, deferWrite: (fn) => fn() });
+    await client.fetchStats("masters", `${FEN}-hot`);
+    for (let i = 0; i < 610; i += 1) {
+      t += 1;
+      client.cached("masters", `${FEN}-hot`);
+      await client.fetchStats("masters", `${FEN}-${i}`);
+    }
+    const keys = Object.keys(JSON.parse(storage.getItem("prepforge.explorer.cache.v2")).entries);
+    expect(keys).toContain(explorerUrl("masters", `${FEN}-hot`));
+    expect(keys).not.toContain(explorerUrl("masters", `${FEN}-0`));
+  });
+
   it("shares one in-flight request for the same key", async () => {
     let resolve;
     const gate = new Promise((r) => (resolve = r));
@@ -268,16 +298,16 @@ describe("createExplorerClient", () => {
     const fetchImpl = vi.fn(async () => okResponse(RAW));
     let t = 0;
     const client = createExplorerClient({ tokenImpl, fetchImpl, storage, now: () => t, deferWrite: (fn) => fn() });
-    for (let i = 0; i < 160; i += 1) {
+    for (let i = 0; i < 610; i += 1) {
       t += 1;
       await client.fetchStats("masters", `${FEN}-${i}`);
     }
-    const cache = JSON.parse(storage.getItem("prepforge.explorer.cache.v1"));
+    const cache = JSON.parse(storage.getItem("prepforge.explorer.cache.v2"));
     const keys = Object.keys(cache.entries);
-    expect(keys.length).toBeLessThanOrEqual(150);
+    expect(keys.length).toBeLessThanOrEqual(600);
     // The very first key fell off; the most recent stayed.
     expect(keys).not.toContain(explorerUrl("masters", `${FEN}-0`));
-    expect(keys).toContain(explorerUrl("masters", `${FEN}-159`));
+    expect(keys).toContain(explorerUrl("masters", `${FEN}-609`));
   });
 });
 it("memory hits do not reread disk and storage events invalidate them", async () => {
@@ -290,8 +320,8 @@ it("memory hits do not reread disk and storage events invalidate them", async ()
   await client.fetchStats("masters", FEN);
   await client.fetchStats("masters", FEN);
   expect(get).toHaveBeenCalledTimes(1);
-  storage.setItem("prepforge.explorer.cache.v1", JSON.stringify({ entries: {} }));
-  invalidate({ key: "prepforge.explorer.cache.v1", storageArea: storage });
+  storage.setItem("prepforge.explorer.cache.v2", JSON.stringify({ entries: {} }));
+  invalidate({ key: "prepforge.explorer.cache.v2", storageArea: storage });
   await client.fetchStats("masters", FEN);
   expect(fetchImpl).toHaveBeenCalledTimes(2);
   client.dispose();
@@ -306,7 +336,7 @@ it("two clients in one tab share memory without overwriting each other's entries
   await b.fetchStats("lichess", FEN);
   await a.fetchStats("lichess", FEN);
   expect(fetchImpl).toHaveBeenCalledTimes(2);
-  expect(Object.keys(JSON.parse(storage.getItem("prepforge.explorer.cache.v1")).entries)).toHaveLength(2);
+  expect(Object.keys(JSON.parse(storage.getItem("prepforge.explorer.cache.v2")).entries)).toHaveLength(2);
 });
 
 it("a burst of new positions writes storage once, after it", async () => {
@@ -318,5 +348,5 @@ it("a burst of new positions writes storage once, after it", async () => {
   expect(set).not.toHaveBeenCalled();
   expect(deferred).toHaveLength(1);
   deferred[0]();
-  expect(Object.keys(JSON.parse(storage.getItem("prepforge.explorer.cache.v1")).entries)).toHaveLength(5);
+  expect(Object.keys(JSON.parse(storage.getItem("prepforge.explorer.cache.v2")).entries)).toHaveLength(5);
 });

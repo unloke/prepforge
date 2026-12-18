@@ -1539,3 +1539,91 @@ def test_a_repeated_resume_still_names_the_misses_it_already_moved_up():
     again = SmartTrainingService(repository, tid("t-owner"))
     assert again.start_or_resume(repertoire.id).line_order == moved.line_order
     assert again.leading == first.leading == [session.line_order[-1]]
+
+
+def test_sync_grades_an_answer_at_the_time_it_was_given():
+    """An answer played offline and synced later is reviewed when it was
+    answered: FSRS spaces the next review from that moment, not from the sync."""
+    repository = _repository()
+    repertoire, ids = _build(repository)
+    owner = tid("t-owner")
+    service = SmartTrainingService(repository, owner)
+    session = service.start_or_resume(repertoire.id, seed=5)
+    answered = datetime.now(timezone.utc) - timedelta(days=2)
+    ahead = datetime.now(timezone.utc) + timedelta(days=2)
+    service.sync_progress(
+        session.id,
+        [
+            {"node_id": ids["e4"], "correct": True, "attempt_uuid": "then", "answered_at": answered},
+            {"node_id": ids["nf3"], "correct": True, "attempt_uuid": "ahead", "answered_at": ahead},
+        ],
+        owner_user_id=owner,
+    )
+    past = repository.load_training_progress(repertoire.id, ids["e4"], owner_user_id=owner)
+    assert past.last_reviewed_at == answered
+    # A clock running ahead never dates a review in the future.
+    future = repository.load_training_progress(repertoire.id, ids["nf3"], owner_user_id=owner)
+    assert future.last_reviewed_at <= datetime.now(timezone.utc)
+    # A second answer dated before the stored review is graded at that review.
+    service.sync_progress(
+        session.id,
+        [{"node_id": ids["e4"], "correct": True, "attempt_uuid": "older",
+          "answered_at": answered - timedelta(days=1)}],
+        owner_user_id=owner,
+    )
+    again = repository.load_training_progress(repertoire.id, ids["e4"], owner_user_id=owner)
+    assert again.last_reviewed_at == answered and again.attempts == 2
+
+
+def test_rehearsal_queues_every_own_move_in_tree_order_and_resumes():
+    repository = _repository()
+    repertoire, ids = _build(repository)
+    owner = tid("t-owner")
+    # Not due, not weak: the due queue would leave these out; a rehearsal asks them all.
+    _seed_progress(repository, repertoire.id, [_mastered(ids[k]) for k in ("e4", "nf3", "bb5", "d4", "c4")])
+    service = SmartTrainingService(repository, owner)
+    session = service.start_or_resume(repertoire.id, rehearse=True, seed=5)
+    assert session.scope == "rehearse"
+    targets = [t for raw in session.line_order for t in decode_card(raw).target_ids]
+    assert targets == [ids[k] for k in ("e4", "nf3", "bb5", "d4", "c4")]
+
+    # The position lands; a later Start picks the run up where it stopped.
+    service.sync_progress(session.id, [], card_index=1, queue=session.line_order,
+                          owner_user_id=owner, session_generation=session.created_at.isoformat(),
+                          state_version=session.state_version)
+    resumed = SmartTrainingService(repository, owner)
+    again = resumed.start_or_resume(repertoire.id, rehearse=True)
+    assert resumed.resumed and again.id == session.id and again.current_index == 1
+    # It is its own session: the due queue beside it is untouched by it.
+    due = SmartTrainingService(repository, owner).start_or_resume(repertoire.id, seed=5)
+    assert due.id != session.id and due.scope == "repertoire"
+    # Start over rebuilds the whole run.
+    fresh = SmartTrainingService(repository, owner).start_or_resume(repertoire.id, rehearse=True, fresh=True)
+    assert fresh.current_index == 0 and len(fresh.line_order) == len(session.line_order)
+
+
+def test_rehearsal_sync_allows_recall_cards_beyond_the_normal_queue_limit(monkeypatch):
+    monkeypatch.setattr("prepforge_chess.services.training_smart.MAX_SYNC_QUEUE", 2)
+    repository = _repository()
+    repertoire, _ = _build(repository)
+    owner = tid("t-owner")
+    service = SmartTrainingService(repository, owner)
+    session = service.start_or_resume(repertoire.id, rehearse=True)
+    recalls = [raw.replace("new:", "due:") for raw in session.line_order]
+    queue = session.line_order + recalls
+    assert len(queue) > 2
+    service.sync_progress(session.id, [], queue=queue, card_index=1, owner_user_id=owner,
+                          state_version=session.state_version)
+    assert repository.load_training_session(session.id).line_order == queue
+    with pytest.raises(ValueError, match="queue too long"):
+        service.sync_progress(session.id, [], queue=queue * 20, owner_user_id=owner)
+
+
+def test_rehearsal_is_the_whole_repertoire_only():
+    repository = _repository()
+    repertoire, ids = _build(repository)
+    service = SmartTrainingService(repository, tid("t-owner"))
+    with pytest.raises(ValueError):
+        service.start_or_resume(repertoire.id, rehearse=True, target_node_ids=[ids["e4"]])
+    with pytest.raises(ValueError):
+        service.start_or_resume(repertoire.id, rehearse=True, branch_node_id=ids["e4"])

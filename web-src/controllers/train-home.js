@@ -83,7 +83,7 @@ export function trainScreenOf(state) {
   const mode = state.trainMode || "smart";
   if (state.trainResult && state.trainResult.mode === mode) return "result";
   if (mode === "play") return state.play ? (state.play.active ? "session" : "result") : state.playStarting || state.trainStarting ? "session" : "home";
-  if (state.trainStarting || state.smart?.prompt || state.training?.prompt || state.trainBusy && (state.smart || state.training)) return "session";
+  if (state.trainStarting || state.smart?.prompt || state.trainBusy && state.smart) return "session";
   return "home";
 }
 
@@ -126,7 +126,7 @@ export function trainScopeLabel(state = trainState) {
     const oppName = book === "twin" ? (play?.twinUsername || state.playTwin?.username || BOOK_NAMES.twin) : BOOK_NAMES[book];
     return `vs ${oppName} · ${color}`;
   }
-  if (mode === "all_lines") return state.training?.repertoire_name || repertoireName(state.trainingRepertoireId) || "";
+  if (mode === "all_lines") return state.smart?.repertoireName || repertoireName(state.trainingRepertoireId) || "";
   if (state.smart) return state.smart.scopeLabel;
   return state.trainScope?.label || dueScopeLabel();
 }
@@ -185,7 +185,6 @@ function resetSessions() {
   boards.train?.setPremove(null);
   trainState.play = null;
   trainState.smart = null;
-  trainState.training = null;
   trainState.trainResult = null;
   trainState.trainBusy = false;
   trainState.trainStarting = false; trainState.trainStartToken = null;
@@ -313,7 +312,7 @@ export async function paintTrainHome() {
   const paused = signedIn && rep ? loadRehearsal(currentOwnerId(), rep.id) : null;
   rehearseBtn.textContent = !signedIn ? "Sign in to train" : rep ? paused ? "Resume" : "Start" : "Open Library";
   document.getElementById("restart-rehearse").hidden = !paused;
-  if (paused) document.getElementById("train-rehearse-meta").textContent = `${Number(paused.training.prompt.current_index) + 1} / ${paused.training.prompt.total_lines}`;
+  if (paused) document.getElementById("train-rehearse-meta").textContent = `${paused.done + 1} / ${paused.total}`;
   rehearseBtn.dataset.action = !signedIn ? "signin" : rep ? "start" : "library";
   rehearseBtn.disabled = false;
   // With no repertoire the Due row already leads to Library; a second

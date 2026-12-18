@@ -7,7 +7,7 @@ export const SLICE_FIELDS = {
   replayState: ["replayCheckBusy", "replayCheckToken", "replayFilter", "replayOpenIndex", "replayResults", "replaySection"],
   settingsState: ["settings", "settingsReadSeq", "settingsRequestSeq", "settingsSaving"],
   teamsState: ["selectedTeamId", "teams", "teamsCache", "teamsRequestSeq"],
-  trainState: ["blitzTimer", "lastLuckyFen", "luckyBusy", "luckyRun", "play", "playBook", "playRepertoireIds", "playRepertoirePreferenceKey", "playStartToken", "playStarting", "smart", "trainAttempt", "trainBusy", "trainEntering", "trainEntryVersion", "trainHintInfo", "trainHintLevel", "trainHomeReady", "trainMode", "trainPendingRoute", "trainRepertoireOptionsError", "trainResult", "trainScope", "trainStartToken", "trainStarting", "trainStats", "trainSync", "trainSyncState", "training", "trainingRepertoireId"],
+  trainState: ["blitzTimer", "lastLuckyFen", "luckyBusy", "luckyRun", "play", "playBook", "playRepertoireIds", "playRepertoirePreferenceKey", "playStartToken", "playStarting", "smart", "trainBusy", "trainEntering", "trainEntryVersion", "trainHintInfo", "trainHintLevel", "trainHomeReady", "trainMode", "trainPendingRoute", "trainRepertoireOptionsError", "trainResult", "trainScope", "trainStartToken", "trainStarting", "trainStats", "trainSync", "trainSyncState", "trainingRepertoireId"],
 };
 
 const OWNER = new Map(Object.entries(SLICE_FIELDS).flatMap(([slice, list]) => list.map((field) => [field, slice])));

@@ -33,7 +33,7 @@ describe("which screen is up", () => {
   it("is the Session while a drill is starting or has a prompt", () => {
     expect(trainScreenOf({ trainMode: "smart", trainStarting: true })).toBe("session");
     expect(trainScreenOf({ trainMode: "smart", smart: { prompt: {} } })).toBe("session");
-    expect(trainScreenOf({ trainMode: "all_lines", training: { prompt: {} } })).toBe("session");
+    expect(trainScreenOf({ trainMode: "all_lines", smart: { prompt: {}, rehearse: true } })).toBe("session");
   });
 
   it("is the Session for a live game and the Result once it ends", () => {

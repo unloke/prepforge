@@ -82,7 +82,7 @@ function harness({ provider, predictions, context: contextPatch } = {}) {
   el("coverage-job-dock");
   const context = { build: BUILD, rating: 1500, readOnly: false, selectedNodeId: "n0", ...(contextPatch || {}) };
   const job = {
-    isBusy: () => false, startJob: vi.fn(), updateJob: vi.fn(),
+    isBusy: () => false, queueJob: () => false, startJob: vi.fn(), updateJob: vi.fn(),
     completeJob: vi.fn(), failJob: vi.fn(), cancelJob: vi.fn(),
   };
   globalThis.document = {
@@ -95,7 +95,7 @@ function harness({ provider, predictions, context: contextPatch } = {}) {
     getContext: () => context,
     getProvider: () => provider || { predictions: predictions || (async () => []) },
     selectNode: async () => {},
-    previewReplies: async () => {}, getJob: () => job, onError: () => {},
+    previewReplies: async () => {}, getJob: () => job, onError: () => {}, rescanDelayMs: 0,
   });
   return { controller, job, gaps, depth, context, els, badge: el("build-coverage-count") };
 }
@@ -279,5 +279,72 @@ describe("Coverage scan progress", () => {
     const before = h.job.updateJob.mock.calls.length;
     subscribers.forEach((fn) => fn({ phase: "download", loaded: 5, total: 10 }));
     expect(h.job.updateJob.mock.calls.length).toBe(before);
+  });
+});
+
+describe("Coverage after an edit", () => {
+  it("keeps the original scan usable if the depth is restored before the rescan", async () => {
+    const h = harness();
+    await h.controller.scan();
+    h.depth.value = "8";
+    h.controller.invalidate();
+    expect(h.controller.isValid()).toBe(false);
+    h.depth.value = "16";
+    h.controller.invalidate();
+    expect(h.controller.isValid()).toBe(true);
+  });
+
+  it("discards a queued scan after switching repertoires", async () => {
+    const h = harness();
+    h.job.queueJob = vi.fn().mockReturnValueOnce(true);
+    await h.controller.scan();
+    h.context.build = { ...BUILD, repertoire_id: "other" };
+    await h.job.queueJob.mock.calls[0][1]();
+    expect(h.job.startJob).not.toHaveBeenCalled();
+  });
+
+  const AFTER_NF3_FEN = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2";
+  const edited = [...LIVE_NODES, { id: "n3", parent_id: "n2", depth: 3, uci: "g1f3", san: "Nf3",
+    fen: AFTER_NF3_FEN, is_enabled: true, is_prepared: true, is_mainline: true }];
+  const build = (revision, nodes) => ({ repertoire_id: "r", revision, color: "white", nodes });
+
+  it("scans again by itself and reads only the positions it has not seen", async () => {
+    const read = [];
+    const h = harness({
+      predictions: async ({ fen }) => { read.push(fen); return fen === AFTER_E4_FEN ? [{ move_uci: "e7e5", probability: 1 }] : []; },
+      context: { build: build(1, LIVE_NODES) },
+    });
+    await h.controller.scan();
+    expect(read).toEqual([AFTER_E4_FEN]);
+    expect(h.gaps.innerHTML).toContain("1 missing reply");
+
+    // The missing reply is added: the tree changed under the result.
+    h.context.build = build(2, edited);
+    h.controller.sync();
+    // The gaps already shown stay until the new result lands, and cannot be acted on.
+    expect(h.gaps.innerHTML).toContain("coverage-summary");
+    expect(h.controller.isValid()).toBe(false);
+    await vi.waitFor(() => expect(h.controller.isValid()).toBe(true));
+    // 1...e5 was read by the first scan; only the new position goes to Maia.
+    expect(read).toEqual([AFTER_E4_FEN, AFTER_NF3_FEN]);
+    expect(h.gaps.innerHTML).toContain("coverage-summary");
+    expect(h.gaps.innerHTML).not.toContain("missing reply");
+    expect(h.badge.hidden).toBe(true);
+    // The rescan is not a job: one card, from the scan the player asked for.
+    expect(h.job.startJob).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns to the Scan prompt when the rescan cannot finish", async () => {
+    let fail = false;
+    const h = harness({
+      predictions: async () => { if (fail) throw new Error("Maia stopped"); return [{ move_uci: "e7e5", probability: 1 }]; },
+      context: { build: build(1, LIVE_NODES) },
+    });
+    await h.controller.scan();
+    fail = true;
+    h.context.build = build(2, edited);
+    h.controller.sync();
+    await vi.waitFor(() => expect(h.gaps.innerHTML).toContain("coverage-empty"));
+    expect(h.controller.isValid()).toBe(false);
   });
 });

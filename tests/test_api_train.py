@@ -10,12 +10,17 @@ from __future__ import annotations
 
 import uuid
 
-import pytest
 from fastapi.testclient import TestClient
 
 from api_helpers import csrf_headers
 from ids import tid
 from prepforge_chess.core import pgn as pgn_format
+
+
+def _answered_now() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).isoformat()
 
 
 def _register(client: TestClient, email: str) -> str:
@@ -69,177 +74,6 @@ def _white_repertoire_with_e4_then_nf3(client: TestClient) -> str:
         )
         parent = added.json()["selected_node_id"]
     return created["repertoire_id"]
-
-
-def _start(client: TestClient, repertoire_id: str):
-    return client.post(
-        "/api/train/start",
-        json={"repertoire_id": repertoire_id},
-        headers=csrf_headers(client),
-    )
-
-
-# ---- gating ----------------------------------------------------------------
-
-
-def test_start_requires_auth(client):
-    assert client.post(
-        "/api/train/start", json={"repertoire_id": "x"}, headers=csrf_headers(client)
-    ).status_code == 401
-
-
-def test_start_requires_csrf(client):
-    _register(client, "a@example.com")
-    assert client.post("/api/train/start", json={"repertoire_id": "x"}).status_code == 403
-
-
-def test_move_requires_csrf(client):
-    _register(client, "a@example.com")
-    assert client.post(
-        "/api/train/move", json={"session_id": "x", "played_uci": "e2e4"}
-    ).status_code == 403
-
-
-def test_start_foreign_repertoire_is_404(client):
-    _register(client, "a@example.com")
-    assert _start(client, "does-not-exist").status_code == 404
-
-
-def test_start_rejects_bad_mode(client):
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    r = client.post(
-        "/api/train/start",
-        json={"repertoire_id": rep, "mode": "not-a-mode"},
-        headers=csrf_headers(client),
-    )
-    assert r.status_code == 422
-
-
-# ---- start -> move -> hint -> skip round-trip ------------------------------
-
-
-def test_start_returns_first_prompt(client):
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    body = _start(client, rep).json()
-    assert body["repertoire_id"] == rep
-    assert body["color"] == "white"
-    assert body["session_id"]
-    assert body["mode"] == "all_lines"
-    assert body["resumed"] is False
-    prompt = body["prompt"]
-    # First prompt is the start position; e2e4 is among the offered legal moves.
-    assert prompt["current_index"] == 0
-    assert "e2e4" in prompt["legal_moves"]
-
-
-def test_correct_move_grades_and_completes_line(client):
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    session_id = _start(client, rep).json()["session_id"]
-    r = client.post(
-        "/api/train/move",
-        json={"session_id": session_id, "played_uci": "e2e4"},
-        headers=csrf_headers(client),
-    )
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["correct"] is True
-    assert body["expected_uci"] == "e2e4"
-    assert body["played_san"] == "e4"
-    # Only one own move in the line -> the line is complete, no next prompt.
-    assert body["completed_line"] is True
-    assert body["prompt"] is None
-    assert body["progress"]["attempts"] == 1
-
-
-def test_prompt_carries_what_the_client_grades_with(client):
-    """The rehearsal prompt ships its answer, the line's reply and the other
-    repertoire moves at the position, matching what /move then records."""
-    _register(client, "a@example.com")
-    created = client.post(
-        "/api/repertoires/create",
-        json={"name": "Two Firsts", "color": "white"},
-        headers=csrf_headers(client),
-    ).json()
-    rep, root = created["repertoire_id"], created["selected_node_id"]
-    parent = root
-    for uci in ("e2e4", "e7e5", "g1f3"):
-        parent = client.post(
-            "/api/build/add-move",
-            json={"repertoire_id": rep, "parent_node_id": parent, "move_uci": uci},
-            headers=csrf_headers(client),
-        ).json()["selected_node_id"]
-    client.post(
-        "/api/build/add-move",
-        json={"repertoire_id": rep, "parent_node_id": root, "move_uci": "d2d4"},
-        headers=csrf_headers(client),
-    )
-    body = _start(client, rep).json()
-    answer = body["prompt"]["answer"]
-    first = answer["uci"]
-    other = "d2d4" if first == "e2e4" else "e2e4"
-    assert [alt["uci"] for alt in answer["alternatives"]] == [other]
-    # The hint matches /api/train/hint: a pawn move to the centre.
-    assert answer["hint"] == {"piece": "Move the pawn", "strategy": "Fight for the centre."}
-    assert answer["alternatives"][0]["san"] in ("d4", "e4")
-    if first == "e2e4":
-        assert answer["san"] == "e4"
-        assert answer["reply"]["uci"] == "e7e5"
-        assert answer["reply"]["fen_after"]
-    moved = client.post(
-        "/api/train/move",
-        json={"session_id": body["session_id"], "played_uci": other},
-        headers=csrf_headers(client),
-    ).json()
-    assert moved["alternative"] is True
-    played = client.post(
-        "/api/train/move",
-        json={"session_id": body["session_id"], "played_uci": first},
-        headers=csrf_headers(client),
-    ).json()
-    assert played["correct"] is True
-    assert played["fen_after_player"] == answer["fen_after"]
-    assert played["reply_uci"] == (answer["reply"] or {}).get("uci")
-
-
-def test_wrong_move_is_marked_incorrect(client):
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    session_id = _start(client, rep).json()["session_id"]
-    body = client.post(
-        "/api/train/move",
-        json={"session_id": session_id, "played_uci": "d2d4"},
-        headers=csrf_headers(client),
-    ).json()
-    assert body["correct"] is False
-    assert body["expected_uci"] == "e2e4"
-    # The expected node is now recorded as an open mistake (mistakes are node ids).
-    assert body["mistakes"]
-
-
-def test_rehearsal_miss_reveals_the_author_note_and_target(client):
-    _register(client, "a@example.com")
-    imported = client.post(
-        "/api/repertoires/import-pgn",
-        json={"name": "Center", "color": "white", "pgn": "1. e4 {Claim the center.} *"},
-        headers=csrf_headers(client),
-    ).json()
-    expected = next(node["id"] for node in imported["nodes"] if node["uci"] == "e2e4")
-    session = _start(client, imported["repertoire_id"]).json()
-    hidden = {"annotation", "expected_node_id", "expected_uci"}
-    assert hidden.isdisjoint(session["prompt"])
-    response = client.post(
-        "/api/train/move",
-        json={"session_id": session["session_id"], "played_uci": "d2d4"},
-        headers=csrf_headers(client),
-    )
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["missed_node_id"] == expected
-    assert body["annotation"] == "Claim the center."
-    assert hidden.isdisjoint(body["prompt"])
 
 
 def test_missed_drill_includes_all_and_only_the_requested_targets(client):
@@ -316,23 +150,6 @@ def _reviews():
         )]
 
 
-def test_hinted_correct_move_advances_and_grades_hard(client):
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    session_id = _start(client, rep).json()["session_id"]
-    body = client.post(
-        "/api/train/move",
-        json={"session_id": session_id, "played_uci": "e2e4", "hinted": True},
-        headers=csrf_headers(client),
-    ).json()
-    assert body["correct"] is True
-    assert body["completed_line"] is True
-    assert body["progress"]["attempts"] == 1
-    assert body["progress"]["correct_attempts"] == 0
-    assert body["progress"]["stability"] == pytest.approx(1.2931)  # FSRS w1: first Hard
-    assert _reviews() == [(body["progress"]["node_id"], 2)]
-
-
 def test_smart_summary_preview_counts_the_next_queue(client):
     _register(client, "a@example.com")
     _white_repertoire_with_e4(client)
@@ -381,7 +198,7 @@ def test_outlook_counts_reviews_due_now_today_and_this_week(client):
     node = start["cards"][0]["targets"][0]["node_id"]
     synced = client.post("/api/train/smart/sync", json={
         "session_id": start["session_id"], "session_generation": start["session_generation"],
-        "attempts": [{"node_id": node, "correct": False, "attempt_uuid": "o-1"}],
+        "attempts": [{"node_id": node, "correct": False, "answered_at": _answered_now(), "attempt_uuid": "o-1"}],
     }, headers=csrf_headers(client))
     assert synced.status_code == 200
     from datetime import datetime, timezone
@@ -395,123 +212,6 @@ def test_outlook_counts_reviews_due_now_today_and_this_week(client):
     assert {k: outlook[k] for k in ("now", "today", "week")} == {"now": 0, "today": 1, "week": 1}
     soon = datetime.fromisoformat(outlook["next"]) - utc
     assert 0 < soon.total_seconds() < 3600
-
-
-def test_hint_reveals_expected_move(client):
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    session_id = _start(client, rep).json()["session_id"]
-    body = client.post(
-        "/api/train/hint", json={"session_id": session_id}, headers=csrf_headers(client)
-    ).json()
-    assert body["expected_uci"] == "e2e4"
-    assert body["expected_san"] == "e4"
-    assert body["piece"] == "Move the pawn"
-    assert isinstance(body["strategy"], str) and body["strategy"]
-
-
-# ---- reconciliation read (lost rehearsal response) --------------------------
-
-
-def _session_read(client: TestClient, session_id: str):
-    return client.get(f"/api/train/session/{session_id}")
-
-
-def test_session_read_requires_auth(client):
-    assert _session_read(client, "x").status_code == 401
-
-
-def test_session_read_matches_the_start_prompt(client):
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    start = _start(client, rep).json()
-    body = _session_read(client, start["session_id"]).json()
-    assert body["session_id"] == start["session_id"]
-    assert body["current_index"] == 0
-    assert body["total_lines"] == len(start["line_order"])
-    assert body["prompt"] == start["prompt"]
-
-
-def test_start_ships_the_prompt_and_its_run_in_but_not_the_line_table(client):
-    # The whole line table was ~630 KB on a 1,400-node tree and only its length
-    # was read; line_order already says how many lines the run has.
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    start = _start(client, rep).json()
-    assert "lines" not in start
-    assert {"target_index", "start_fen", "run_in"} <= set(start["prompt"])
-
-
-def test_session_read_reports_the_advanced_prompt_without_grading(client):
-    """After a correct answer the read names the next own move — the whole point
-    of reconciling instead of replaying the old one — and writes nothing."""
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4_then_nf3(client)
-    start = _start(client, rep).json()
-    graded = client.post(
-        "/api/train/move",
-        json={"session_id": start["session_id"], "played_uci": "e2e4"},
-        headers=csrf_headers(client),
-    ).json()
-    assert graded["correct"] is True
-    body = _session_read(client, start["session_id"]).json()
-    assert body["prompt"]["fen_before"] == graded["prompt"]["fen_before"]
-    assert "g1f3" in body["prompt"]["legal_moves"]
-    assert body["prompt"]["fen_before"] != start["prompt"]["fen_before"]
-    # Read-only: the e4 progress row still has exactly the one graded attempt.
-    assert graded["progress"]["attempts"] == 1
-    again = _session_read(client, start["session_id"]).json()
-    assert again["prompt"] == body["prompt"]
-    assert again["current_index"] == body["current_index"]
-
-
-def test_session_read_returns_no_prompt_for_a_finished_session(client):
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    session_id = _start(client, rep).json()["session_id"]
-    client.post(
-        "/api/train/move",
-        json={"session_id": session_id, "played_uci": "e2e4"},
-        headers=csrf_headers(client),
-    )
-    body = _session_read(client, session_id).json()
-    assert body["prompt"] is None
-    assert body["current_index"] == 1
-
-
-def test_session_read_ignores_smart_sessions(client):
-    """Smart sessions store encoded cards, not node ids: the rehearsal read has
-    no contract for them and must not try to walk one as a line."""
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    session_id = _smart_start(client, rep, seed=5).json()["session_id"]
-    assert _session_read(client, session_id).status_code == 404
-
-
-def test_session_read_is_owner_gated(client):
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    session_id = _start(client, rep).json()["session_id"]
-
-    from prepforge_chess.api import main
-
-    other = TestClient(main.app)
-    _register(other, "b@example.com")
-    assert _session_read(other, session_id).status_code == 404
-
-
-def test_skip_advances_past_the_line(client):
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    session_id = _start(client, rep).json()["session_id"]
-    body = client.post(
-        "/api/train/skip", json={"session_id": session_id}, headers=csrf_headers(client)
-    ).json()
-    # Only one line -> skipping it leaves no further prompt.
-    assert body["prompt"] is None
-
-
-# ---- smart queue (Train v2) -------------------------------------------------
 
 
 def _smart_start(client: TestClient, repertoire_id: str, **extra):
@@ -738,7 +438,7 @@ def test_smart_sync_replays_graded_attempts(client):
     r = _smart_sync(
         client,
         start["session_id"],
-        attempts=[{"node_id": node_id, "correct": True, "attempt_uuid": "u-" + node_id}],
+        attempts=[{"node_id": node_id, "correct": True, "answered_at": _answered_now(), "attempt_uuid": "u-" + node_id}],
         card_index=1,
     )
     assert r.status_code == 200, r.text
@@ -766,7 +466,7 @@ def test_smart_sync_grades_each_answer_into_fsrs(client):
 
     def answer(uuid, **attempt):
         r = _smart_sync(client, start["session_id"],
-                        attempts=[{"node_id": node_id, "attempt_uuid": uuid, **attempt}])
+                        attempts=[{"node_id": node_id, "answered_at": _answered_now(), "attempt_uuid": uuid, **attempt}])
         assert r.status_code == 200, r.text
         return repo.load_training_progress(rep, node_id, owner_user_id=owner)
 
@@ -789,7 +489,7 @@ def test_smart_sync_skips_unknown_nodes_and_spares_the_streak(client):
     body = _smart_sync(
         client,
         session_id,
-        attempts=[{"node_id": tid("edited-away"), "correct": True, "attempt_uuid": "u-edited"}],
+        attempts=[{"node_id": tid("edited-away"), "correct": True, "answered_at": _answered_now(), "attempt_uuid": "u-edited"}],
     ).json()
     assert body["synced"] == 0
     assert body["day_streak"] is None
@@ -829,11 +529,11 @@ def test_smart_sync_caps_batch_sizes(client):
     rep = _white_repertoire_with_e4(client)
     session_id = _smart_start(client, rep, seed=5).json()["session_id"]
     too_many = [
-        {"node_id": "n", "correct": True, "attempt_uuid": "u-{0}".format(i)}
+        {"node_id": "n", "correct": True, "answered_at": _answered_now(), "attempt_uuid": "u-{0}".format(i)}
         for i in range(501)
     ]
     assert _smart_sync(client, session_id, attempts=too_many).status_code == 400
-    huge_queue = ["new:a:b"] * 501
+    huge_queue = ["new:a:b"] * 2001
     assert _smart_sync(client, session_id, queue=huge_queue).status_code == 400
 
 
@@ -885,7 +585,7 @@ def test_smart_sync_retry_is_noop_and_spares_streak(client):
     rep = _white_repertoire_with_e4(client)
     start = _smart_start(client, rep, seed=5).json()
     node_id = start["cards"][0]["targets"][0]["node_id"]
-    attempt = {"node_id": node_id, "correct": True, "attempt_uuid": "retry-1"}
+    attempt = {"node_id": node_id, "correct": True, "answered_at": _answered_now(), "attempt_uuid": "retry-1"}
     first = _smart_sync(client, start["session_id"], attempts=[attempt]).json()
     assert first["synced"] == 1
     assert first["day_streak"] == {"current": 1, "best": 1, "trained_today": True}
@@ -904,13 +604,13 @@ def test_smart_sync_uuid_collision_is_rejected(client):
     r = _smart_sync(
         client,
         start["session_id"],
-        attempts=[{"node_id": node_id, "correct": True, "attempt_uuid": "dup-1"}],
+        attempts=[{"node_id": node_id, "correct": True, "answered_at": _answered_now(), "attempt_uuid": "dup-1"}],
     )
     assert r.status_code == 200
     r = _smart_sync(
         client,
         start["session_id"],
-        attempts=[{"node_id": node_id, "correct": False, "attempt_uuid": "dup-1"}],
+        attempts=[{"node_id": node_id, "correct": False, "answered_at": _answered_now(), "attempt_uuid": "dup-1"}],
     )
     assert r.status_code == 409
 
@@ -924,19 +624,19 @@ def test_smart_sync_reconnect_mixed_session(client):
     r = _smart_sync(
         client,
         first["session_id"],
-        attempts=[{"node_id": node_id, "correct": True, "attempt_uuid": "mix-a"}],
+        attempts=[{"node_id": node_id, "correct": True, "answered_at": _answered_now(), "attempt_uuid": "mix-a"}],
     )
     assert r.json()["synced"] == 1
     r = _smart_sync(
         client,
         second["session_id"],
-        attempts=[{"node_id": node_id, "correct": False, "attempt_uuid": "mix-b"}],
+        attempts=[{"node_id": node_id, "correct": False, "answered_at": _answered_now(), "attempt_uuid": "mix-b"}],
     )
     assert r.json()["synced"] == 1
     r = _smart_sync(
         client,
         second["session_id"],
-        attempts=[{"node_id": node_id, "correct": False, "attempt_uuid": "mix-b"}],
+        attempts=[{"node_id": node_id, "correct": False, "answered_at": _answered_now(), "attempt_uuid": "mix-b"}],
     )
     assert r.json()["synced"] == 0
 
@@ -947,7 +647,7 @@ def test_smart_sync_reconnect_mixed_session(client):
 def _smart_answer(client: TestClient, start: dict, *, correct: bool = True, **extra):
     """One graded answer to the session's first card, flushed as the client does."""
     target = start["cards"][0]["targets"][0]
-    attempt = {"node_id": target["node_id"], "correct": correct, "attempt_uuid": uuid.uuid4().hex}
+    attempt = {"node_id": target["node_id"], "correct": correct, "answered_at": _answered_now(), "attempt_uuid": uuid.uuid4().hex}
     return client.post(
         "/api/train/smart/sync",
         json={"session_id": start["session_id"], "session_generation": start["session_generation"],
@@ -994,18 +694,6 @@ def test_streak_falls_back_to_utc_on_garbage_local_date(client):
     assert body["day_streak"]["trained_today"] is True
 
 
-def test_legacy_rehearsal_move_also_counts_for_the_streak(client):
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    session_id = _start(client, rep).json()["session_id"]
-    body = client.post(
-        "/api/train/move",
-        json={"session_id": session_id, "played_uci": "e2e4"},
-        headers=csrf_headers(client),
-    ).json()
-    assert body["day_streak"]["current"] == 1
-
-
 def test_streak_is_per_user(client):
     _register(client, "a@example.com")
     rep = _white_repertoire_with_e4(client)
@@ -1032,30 +720,6 @@ def test_dashboard_reports_streak_and_due_soon(client):
 
 
 # ---- multi-tenant isolation ------------------------------------------------
-
-
-def test_session_is_not_reachable_by_another_owner(client):
-    """B must not be able to drive A's training session (IDOR -> 404)."""
-    _register(client, "a@example.com")
-    rep = _white_repertoire_with_e4(client)
-    session_id = _start(client, rep).json()["session_id"]
-
-    from prepforge_chess.api import main
-
-    other = TestClient(main.app)
-    _register(other, "b@example.com")
-    for path, extra in (
-        ("/api/train/move", {"played_uci": "e2e4"}),
-        ("/api/train/hint", {}),
-        ("/api/train/skip", {}),
-    ):
-        r = other.post(
-            path, json={"session_id": session_id, **extra}, headers=csrf_headers(other)
-        )
-        assert r.status_code == 404, f"{path}: {r.status_code}"
-
-
-# ---- auth logout -----------------------------------------------------------
 
 
 def test_logout_clears_session(client):
@@ -1116,7 +780,7 @@ def test_smart_sync_generation_is_required_and_old_one_grades_without_moving_reb
     node = old["cards"][0]["targets"][0]["node_id"]
     body = {"session_id": old["session_id"], "card_index": 999, "queue": [],
             "state_version": old["state_version"],
-            "attempts": [{"node_id": node, "correct": True, "attempt_uuid": "offline-1"}]}
+            "attempts": [{"node_id": node, "correct": True, "answered_at": _answered_now(), "attempt_uuid": "offline-1"}]}
     assert client.post("/api/train/smart/sync", json=body, headers=csrf_headers(client)).status_code == 410
     body["session_generation"] = old["session_generation"]
     synced = client.post("/api/train/smart/sync", json=body, headers=csrf_headers(client))

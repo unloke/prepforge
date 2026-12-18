@@ -37,7 +37,8 @@ Start branch practice from Atlas or from a move's **Train this branch** action.
 ### Remember your moves
 
 Train with an FSRS spaced repetition schedule. The Due queue brings together
-moves to review; Rehearse follows your repertoire's lines; Practice lets you play
+moves to review; Rehearse runs every move of one repertoire through the same queue
+and resumes where you stopped; Practice lets you play
 against Maia, Lichess Explorer or your own repertoire. Use hints, retry mistakes
 or turn on timed Blitz training.
 Due moves run in repertoire order, keeping shared opening context between lines.

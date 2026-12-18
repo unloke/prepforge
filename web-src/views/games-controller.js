@@ -88,10 +88,12 @@ async function runLichessCompare() {
       await renderReplayFailure(error.message);
     }
   } finally {
-    replayState.replayCheckBusy = false;
-    if (replayState.replayCheckToken === token) button.disabled = false;
-    button.textContent = "Check games";
-    button.removeAttribute("aria-busy");
+    if (replayState.replayCheckToken === token) {
+      replayState.replayCheckBusy = false;
+      button.disabled = false;
+      button.textContent = "Check games";
+      button.removeAttribute("aria-busy");
+    }
   }
 }
 
@@ -103,8 +105,7 @@ async function runLichessCompare() {
 // account (shared/source-store.js).
 
 // The last Check's ledger, per account and source, so a reload or another tab
-// shows it instead of "No games checked yet". Not re-checked on its own: every
-// Check is a Lichess fetch (6 a minute) and queues the misses it finds.
+// shows it instead of "No games checked yet" (see refreshGamesIfBehind).
 const checkCacheKey = (owner) => `prepforge.games_check:${owner}`;
 
 function cacheGamesCheck(owner, sourceKey, payload) {
@@ -124,6 +125,30 @@ function restoreGamesCheck() {
   void renderReplayResults(cached.payload, () => replayState.replayResults === cached.payload).catch(() => {});
 }
 
+// Games follows the player's games. With the page open, a ledger that is
+// missing, or that lacks the newest game the Lichess watch has seen, is checked
+// without a click: once per account, sources and newest game, so a game the
+// sources leave out (or a failed read) is not fetched again and again.
+let gamesAutoChecked = null;
+let gamesAutoTimer = null;
+function refreshGamesIfBehind() {
+  clearTimeout(gamesAutoTimer);
+  // A burst of source edits settles before the one fetch.
+  gamesAutoTimer = setTimeout(() => {
+    if (!appState.signedIn || replayState.replayCheckBusy) return;
+    if (appState.currentView !== "replay" || replayState.replaySection === "scout") return;
+    const selection = gamesSourceSelection();
+    if (!resolveFetchUsernames({ selection, linkedAccounts: lichessAccounts(), includeExternal: true }).length) return;
+    const newest = appState.lichessBaselineId || null;
+    const games = replayState.replayResults?.games;
+    if (games && (!newest || games.some((game) => game.lichess_id === newest))) return;
+    const mark = JSON.stringify([appState.accountUserId, selection, newest]);
+    if (gamesAutoChecked === mark) return;
+    gamesAutoChecked = mark;
+    void runLichessCompare();
+  }, 400);
+}
+
 
 function gamesSourceSelection() {
   return readSourceStore("games");
@@ -138,8 +163,15 @@ function writeGamesSelection(selection) {
 // naming accounts the user just removed ("2 shown · old_account").
 function clearGamesResults() {
   replayState.replayCheckToken = (replayState.replayCheckToken || 0) + 1;
+  replayState.replayCheckBusy = false;
+  const button = document.getElementById("lichess-compare-btn");
+  if (button) {
+    button.textContent = "Check games";
+    button.removeAttribute("aria-busy");
+  }
   resetGamesResults();
   restoreGamesCheck();
+  refreshGamesIfBehind();
 }
 
 // The visual/state half of clearing, without the check-token bump: a FAILED
@@ -207,7 +239,7 @@ function paintGamesSource() {
   // account (it stayed disabled with only an external username picked).
   appState.gamesExternalCount = normalizeSelection(selection).external.length;
   const compare = document.getElementById("lichess-compare-btn");
-  if (compare) compare.disabled = !appState.lichessUsername && !appState.gamesExternalCount;
+  if (compare) compare.disabled = replayState.replayCheckBusy || (!appState.lichessUsername && !appState.gamesExternalCount);
   const { chips } = selectionChips(selection, lichessAccounts());
   const n = lichessAccounts().length;
   const label = n > 0 ? `Self · ${n} linked account${n === 1 ? "" : "s"}` : "Self · all linked";
@@ -304,6 +336,7 @@ function bindGamesSource() {
   });
   paintGamesSource();
   restoreGamesCheck();
+  refreshGamesIfBehind();
 }
 
 
@@ -436,7 +469,7 @@ async function replayToAnalyze(game) {
 
   return {
     runLichessCompare, gamesSourceSelection, writeGamesSelection, clearGamesResults,
-    resetGamesResults, paintGamesSource, restoreGamesCheck, bindGamesSource, renderReplayResults,
+    resetGamesResults, paintGamesSource, restoreGamesCheck, refreshGamesIfBehind, bindGamesSource, renderReplayResults,
     renderLedgerSkeleton, renderReplayFailure, replayToAnalyze, ensureReplayView,
   };
 }

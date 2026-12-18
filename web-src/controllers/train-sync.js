@@ -49,6 +49,7 @@ export function queueTrainAttempt(smart, nodeId, correct, hinted = false) {
     correct,
     ...(hinted ? { hinted: true } : {}),
     attempt_uuid: crypto.randomUUID(),
+    answered_at: new Date().toISOString(),
   });
   setTrainSyncState("dirty");
   scheduleTrainSync();
@@ -89,7 +90,8 @@ function flushTrainSync(durableCheckpoint, isCurrent) {
       try {
         const result = await postJson("/api/train/smart/sync", body);
         if (isCurrent() && trainState.smart === smart && body.state_version != null) {
-          if (result.state_applied) smart.stateVersion = result.state_version;
+          // Further chunks of this offline session must use the new version too.
+          if (result.state_applied) smart.stateVersion = position.state_version = result.state_version;
           else if (result.state_applied === false) {
             setStatus("Training session changed elsewhere. Resume it to sync your position.", { severity: "error" });
           }

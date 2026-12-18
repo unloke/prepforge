@@ -19,7 +19,6 @@ import { maiaErrorText, watchMaiaInit } from "../maia-init-notice.js";
 import { pendingHandoffs, trackPreparationPractice, transitionHandoff } from "../handoff-context.js";
 import { countOf } from "../plural.js";
 import { coachTipMayReplace, promptCueSan, teachWhy, trainTeachLine, wrongMoveBanner, wrongMoveTip } from "../train-hint.js";
-import { createTrainRecovery } from "../train-recovery.js";
 import { pickOpponentReply, playPositionAfterReply, replyReasonNote, unavailableExplorer } from "../train-opponent.js";
 import { playBookName, playTrailRows, playSessionPgn, resolvePlayColor, takebackToUserMove } from "../train-play.js";
 import { fetchPlayTwinPredictions } from "../train-twin.js";
@@ -27,13 +26,13 @@ import { beginLuckyDiscovery, finishLuckyDiscovery, luckyDiscoveryCurrent } from
 import { createPlayMoveHandler } from "../train-play-input.js";
 import { isNothingToTrainError } from "../train-start.js";
 import { planTrainRunIn, playTrainRunIn } from "../train-flow.js";
-import { recordSessionMiss, requeueMissedTarget, scheduleRecallCard } from "../train-retry.js";
+import { requeueMissedTarget, scheduleRecallCard } from "../train-retry.js";
 import { createTrainHome, invalidateTrainPreview, loadTrainRepertoireOptions, playBook, playPickerColor, playRepertoireMeta, selectedTrainRepertoireIds, setPlayPickerColor, showTrainResult, syncTrainScreen, trainRowError, trainScopeLabel } from "./train-home.js";
-import { drillResult, playResult, smartResult } from "../train-result.js";
+import { playResult, smartResult } from "../train-result.js";
 import { saveRun } from "../train-history.js";
-import { playRehearsalRunIn, restoreRehearsal, saveRehearsal } from "../train-rehearsal.js";
+import { clearRehearsal, saveRehearsal } from "../train-rehearsal.js";
 import { appState, buildState, trainState, boards, notices, START_FEN } from "../core/state.js";
-import { api, currentOwnerId, localDateString, postJson, setStatus, setStatusError, sleep } from "../core/api.js";
+import { api, currentOwnerId, localDateString, postJson, setStatus, sleep } from "../core/api.js";
 import { effectiveMaiaRating } from "../core/prefs.js";
 import { playSound } from "../core/sound.js";
 import { boardAfterMove, boardInfo, optimisticBoardMove } from "../board/ui.js";
@@ -48,13 +47,6 @@ import { handoffs, persistence, shell } from "../core/app-context.js";
 const { syncViewHeads, syncWorkspaceUrl } = shell;
 const { flushTrainSync, hardFlushBuild, markTrainPositionDirty, queueTrainAttempt } = persistence;
 const { openAnalyzeGame, repertoiresChanged } = handoffs;
-
-// The session's answer-recovery flow (train-recovery.js), bound to the
-// session functions it repaints through.
-const trainRecovery = createTrainRecovery({
-  api, appState, trainState, boards, currentOwnerId, notices, setStatus, setStatusError,
-  setTrainBanner, syncTrainSessionControls, renderTraining, finishTrainingSession,
-});
 
 const loadTrainResume = () => import("../train-resume.js");
 
@@ -97,59 +89,8 @@ export async function skipTrainingLine() {
     setStatus("Skip is for the spaced-repetition queue. Start or Random position to change position.");
     return;
   }
-  if (trainState.smart) {
-    await skipSmartCard();
-    return;
-  }
-  if (trainState.trainBusy) return;
-  const prompt = currentTrainingPrompt();
-  if (!prompt) {
-    setStatus("No active training line");
-    return;
-  }
-  const training = trainState.training;
-  const owner = currentOwnerId();
-  const mode = trainState.trainMode;
-  const stillCurrent = () => trainState.training === training && !trainState.smart
-    && currentOwnerId() === owner && trainState.trainMode === mode;
-  trainState.trainBusy = true;
-  syncTrainSessionControls();
-  let result;
-  try {
-    result = await postJson("/api/train/skip", { session_id: prompt.session_id });
-  } catch (error) {
-    // A lost answer may have skipped already: the server's prompt decides, as for a lost move.
-    if (stillCurrent()) await trainRecovery.recoverSkip(error, prompt, () => !stillCurrent());
-    return;
-  }
-  if (!stillCurrent()) return;
-  trainState.trainStats.skipped += 1;
-  trainState.trainAttempt = 1;
-  trainState.trainBusy = false;
-  if (result.prompt) {
-    trainState.training.prompt = result.prompt;
-    await renderTraining(result.prompt);
-  } else {
-    finishTrainingSession();
-  }
-  if (stillCurrent()) syncTrainSessionControls();
-}
-
-function applyTrainingPromptState(prompt) {
-  if (trainState.training) trainState.training.prompt = prompt;
-  trainState.trainHintLevel = 0;
-  trainState.trainHintInfo = null;
-}
-
-async function renderTraining(payloadOrPrompt, options) {
-  const prompt = payloadOrPrompt?.prompt || payloadOrPrompt;
-  if (!prompt) return;
-  applyTrainingPromptState(prompt);
-  saveRehearsal(currentOwnerId(), trainState.training, trainState.trainStats, trainState.trainAttempt);
-  if (!(await playRehearsalRunIn(boards.train, trainState, prompt, { sleep, setTrainBanner }))) return;
-  const out = await (await ensureTrainView()).renderTraining(prompt, options);
-  syncTrainSessionControls();
-  return out;
+  if (trainState.smart) await skipSmartCard();
+  else setStatus("No active training line");
 }
 
 async function renderSmartProgress(prompt) {
@@ -215,7 +156,7 @@ function sideToMoveFromFen(fen) {
 
 export async function startTraining(mode, options = {}) {
   mode = mode || trainState.trainMode || "smart";
-  // Practice game starts via startPlaySession; never post "play" to /api/train/start (422).
+  // A practice game starts via startPlaySession.
   if (mode === "play") return;
   trainState.trainMode = mode;
   trainState.trainResult = null;
@@ -228,64 +169,18 @@ export async function startTraining(mode, options = {}) {
     requireSignIn("Sign in to start training", "train");
     return;
   }
-  if (mode === "smart") {
-    await startSmartTraining(options);
-    return;
-  }
-  // ----- line rehearsal (all_lines) below -----
-  const seq = ++smartStartSeq;
-  const owner = currentOwnerId();
-  const entryCurrent = options.isCurrent || (() => true), isCurrent = () => entryCurrent() && seq === smartStartSeq && owner === currentOwnerId() && trainState.trainMode === mode;
-  trainState.smart = null;
-  clearBlitzTimer();
-  setBlitzBarVisible(false);
-  // A caller that names the repertoire (a deep link, a repertoire's own Train
-  // action) is the source of truth; otherwise Start follows the Home row.
-  const repertoireId = options.repertoireId || trainState.trainingRepertoireId;
-  trainState.trainingRepertoireId = repertoireId;
-  const failed = (text) => {
-    trainState.trainStarting = false;
-    trainState.training = null;
-    trainRowError(mode, text);
-    syncTrainSessionControls();
-  };
-  if (!repertoireId) return failed("Pick a repertoire to rehearse.");
-  setTrainBanner("runin", "Opening your lines…", "");
-  // Same freshness rule as the smart queue: unsynced Build edits must land
-  // before the server walks the tree into lines.
-  try {
-    await hardFlushBuild();
-    if (!isCurrent()) return cancelStaleTrainStart(options);
-  } catch (error) {
-    if (!isCurrent()) return cancelStaleTrainStart(options);
-    failed(error.message);
-    return;
-  }
-  const fresh = !!options.fresh;
-  const body = { seed: Math.floor(Math.random() * 2147483647) + 1, mode, repertoire_id: repertoireId, fresh };
-  try {
-    const payload = await postJson("/api/train/start", body);
-    if (!isCurrent()) return cancelStaleTrainStart(options);
-    if (!payload.prompt) return failed("No moves to rehearse. Add lines in Repertoire.");
-    trainState.training = payload;
-    trainState.trainAttempt = 1;
-    trainStatsReset();
-    const saved = !fresh && restoreRehearsal(currentOwnerId(), payload);
-    if (saved) {
-      trainState.trainStats = saved.stats;
-      trainState.trainAttempt = saved.attempt;
+  // Rehearse is the same local-first queue, holding every move of one repertoire.
+  if (mode === "all_lines") {
+    const repertoireId = options.repertoireId || trainState.trainingRepertoireId;
+    if (!repertoireId) {
+      trainState.trainStarting = false;
+      trainRowError(mode, "Pick a repertoire to rehearse.");
+      syncTrainSessionControls();
+      return;
     }
-    if (boards.train && payload.color) {
-      boards.train.setOrientation(payload.color === "black" ? "black" : "white");
-    }
-    trainState.trainStarting = false;
-    await renderTrainStats();
-    await renderTraining(payload);
-    syncWorkspaceUrl();
-  } catch (error) {
-    if (!isCurrent()) return cancelStaleTrainStart(options);
-    failed(isNothingToTrainError(error) ? "No moves to rehearse. Add lines in Repertoire." : error.message);
+    options = { ...options, repertoireId, rehearse: true };
   }
+  await startSmartTraining(options);
 }
 
 function playBookLabel(play) {
@@ -499,7 +394,7 @@ async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white
   if (trainState.trainMode !== "play") return false;
   const startToken = trainState.playStartToken = (trainState.playStartToken || 0) + 1;
   const isCurrentStart = () => trainState.playStartToken === startToken && trainState.trainMode === "play";
-  trainState.smart = null; trainState.training = null; trainState.trainResult = null;
+  trainState.smart = null; trainState.trainResult = null;
   const startFen = fen || START_FEN;
   const activeTwin = twinKey ? { key: twinKey, username: twinUsername, elo: twinElo } : trainState.playTwin;
   const book = twinKey ? "twin" : playBook();
@@ -913,172 +808,6 @@ async function submitTrainingMove(playedUci) {
   if (trainState.smart) {
     return submitSmartMove(playedUci);
   }
-  const prompt = currentTrainingPrompt();
-  if (!prompt || !playedUci || trainState.trainBusy) return;
-  // A mode switch, another account, or a smart session replaces the training
-  // state; every await below re-checks it so an abandoned rehearsal never paints
-  // onto whatever took the board (a late failure included).
-  const training = trainState.training;
-  const owner = currentOwnerId();
-  const mode = trainState.trainMode;
-  const superseded = () => trainState.training !== training || trainState.smart
-    || currentOwnerId() !== owner || trainState.trainMode !== mode;
-  // Land the dragged move on the board right away; the server response below
-  // decides whether it advances (correct) or resets (wrong), and its right/wrong
-  // cue covers the move, so the landing itself stays quiet.
-  await optimisticBoardMove(boards.train, prompt.fen_before, playedUci, false);
-  // An answer after a hint advances the line and grades Hard. Only the first
-  // attempt at a prompt is graded (the shared wrong-move rule).
-  const hinted = trainState.trainHintLevel > 0;
-  const attempt = trainState.trainAttempt || 1;
-  // The prompt carries its answer, so the verdict and the reply play at once;
-  // the server records the answer meanwhile, and its reply (the next card) is
-  // awaited only where the flow needs it.
-  const answer = prompt.answer;
-  const sent = api("/api/train/move", {
-    method: "POST",
-    body: JSON.stringify({
-      session_id: prompt.session_id,
-      played_uci: playedUci,
-      hinted,
-      attempt,
-      local_date: localDateString(),
-    }),
-  }).then((result) => ({ result }), (error) => ({ error }));
-  const confirmed = async () => {
-    const { result, error } = await sent;
-    if (error) {
-      // A rejected answer (the server answered 4xx) provably did not grade, so the
-      // same card comes back. A lost response may already be saved: the server's
-      // current prompt is fetched before the board reopens, because replaying the
-      // old answer would grade the next card wrong and record a false miss.
-      await trainRecovery.recoverAnswer(error, prompt, superseded);
-      return null;
-    }
-    if (result.day_streak) appState.dayStreak = result.day_streak;
-    return superseded() ? null : result;
-  };
-  const alternative = playedUci !== answer.uci && answer.alternatives.find((alt) => alt.uci === playedUci);
-  if (alternative) {
-    // Rare, and it reopens the same card: wait for the record first so a lost
-    // answer is recovered before the card comes back.
-    const result = await confirmed();
-    if (!result) return;
-    const hintLevel = trainState.trainHintLevel;
-    return answerAlternative({
-      fen: prompt.fen_before, playedUci, san: alternative.san, still: () => !superseded(),
-      reopen: async () => {
-        await renderTraining(result.prompt || prompt, { keepBanner: true });
-        trainState.trainHintLevel = hintLevel;
-        if (attempt >= 3) boards.train.setEngineArrow(answer.uci);
-      },
-    });
-  }
-  const stats = trainState.trainStats || (trainStatsReset(), trainState.trainStats);
-
-  // The tally waits for the record: an answer the server lost is played again,
-  // and must not count twice.
-  if (playedUci !== answer.uci) {
-    trainState.trainBusy = true;
-    let playedSan = "";
-    try {
-      const after = await boardAfterMove(prompt.fen_before, playedUci);
-      playedSan = after.move?.san || playedSan;
-      boards.train.setPosition({ fen: after.board.fen, legalMoves: [], lastMove: playedUci, cue: false });
-    } catch {
-      // Keep SAN-only feedback even if the preview move cannot be rendered.
-    }
-    playSound("wrong");
-    const annotation = answer.annotation || "";
-    const tip = attempt >= 2 ? teachWhy({
-      fen_before: prompt.fen_before,
-      expected_uci: answer.uci,
-      expected_san: answer.san,
-      hint: { strategy: annotation, annotated: Boolean(annotation) },
-    }, "") : annotation;
-    const banner = wrongMoveBanner({ attempt, playedSan, expectedSan: answer.san, tip });
-    setTrainBanner(banner.state, banner.title, banner.sub);
-    await sleep(950);
-    const result = await confirmed();
-    if (!result) return;
-    if (attempt === 1) {
-      recordSessionMiss(training, answer.node_id, {
-        san: answer.san,
-        uci: answer.uci,
-        fenBefore: prompt.fen_before,
-        repertoireName: training?.repertoire_name || "",
-      });
-      tallyAnswer(stats, false);
-      await renderTrainStats();
-    }
-    if (trainState.training) trainState.training.prompt = result.prompt;
-    trainState.trainBusy = false;
-    trainState.trainAttempt = attempt + 1;
-    if (result.prompt) await renderTraining(result.prompt, { keepBanner: true });
-    if (attempt >= 2) boards.train.setEngineArrow(answer.uci);
-    return;
-  }
-  trainState.trainBusy = true;
-  boards.train.setEngineArrow(null);
-
-  // 1) Land the player's own move on the board (board animates), then the
-  // answer's cue.
-  boards.train.setPosition({
-    fen: answer.fen_after || prompt.fen_before,
-    legalMoves: [],
-    lastMove: playedUci,
-    cue: false,
-  });
-  playSound("right");
-  setTrainBanner("correct", hinted ? "Correct, with a hint" : "Correct", `You played ${answer.san}`);
-
-  // 2) After a beat, let the opponent reply as its own animated step.
-  const reply = answer.reply;
-  if (reply) {
-    await sleep(240);
-    if (superseded()) return;
-    boards.train.setPosition({
-      fen: reply.fen_after,
-      legalMoves: [],
-      lastMove: reply.uci,
-    });
-    setTrainBanner("move", "Opponent replies", reply.san || "");
-    await sleep(220);
-  } else {
-    await sleep(300);
-  }
-  const result = await confirmed();
-  if (!result) return;
-  trainState.trainAttempt = 1;
-  // An answer played after a miss or the reveal moves on and scores nothing.
-  if (attempt === 1) tallyAnswer(stats, !hinted);
-  await renderTrainStats();
-  if (trainState.training) trainState.training.prompt = result.prompt;
-
-  trainState.trainBusy = false;
-  if (result.prompt) {
-    await renderTraining(result.prompt);
-  } else {
-    finishTrainingSession();
-  }
-}
-
-function finishTrainingSession() {
-  const training = trainState.training;
-  const stats = trainState.trainStats;
-  if (training) training.prompt = null;
-  saveRehearsal(currentOwnerId(), training, stats, trainState.trainAttempt);
-  boards.train.setEngineArrow(null);
-  updateTrainTurnBadge(null);
-  document.getElementById("train-board-label").textContent = "";
-  const runId = `${training?.session_id}:${training?.session_generation || Date.now()}`;
-  saveRun(currentOwnerId(), {
-    id: runId, mode: "all_lines", blitz: false,
-    repertoires: [training?.repertoire_name].filter(Boolean), startedAt: new Date(stats.startedAt || Date.now()).toISOString(), finishedAt: new Date().toISOString(),
-    cards: Number(training?.line_order?.length) || 0, correct: stats.correct, mistakes: stats.mistakes, skipped: stats.skipped || 0, learned: 0,
-  });
-  showTrainResult({ ...drillResult(training, stats), runId });
-  celebrate();
 }
 
 // Lightweight confetti burst, no library, just falling coloured chips, and the
@@ -1107,40 +836,8 @@ function celebrate() {
 // Progressive hint: idea, piece, full answer (with arrow). Each click reveals
 // one more level, so it teaches rather than just spoiling the move.
 export async function trainHint() {
-  if (trainState.smart) {
-    smartHint();
-    return;
-  }
-  const prompt = currentTrainingPrompt();
-  if (!prompt) {
-    setStatus("Start a session first");
-    return;
-  }
-  // One hint read per position: clicks made while it is in flight wait on the
-  // same read and each still reveals one more level.
-  if (prompt.answer?.uci) {
-    if (trainState.trainHintInfo?.forFen !== prompt.fen_before) { trainState.trainHintInfo = { forFen: prompt.fen_before }; trainState.trainHintLevel = 0; }
-    // The prompt ships the server's own hint texts (author's note, else the heuristic).
-    const hint = prompt.answer.hint || {};
-    return void showHint({ strategy: hint.strategy || prompt.answer.annotation, piece: hint.piece, expected_uci: prompt.answer.uci, expected_san: prompt.answer.san });
-  }
-  let pending = trainState.trainHintInfo;
-  if (!pending || pending.forFen !== prompt.fen_before) {
-    pending = trainState.trainHintInfo = {
-      forFen: prompt.fen_before,
-      read: postJson("/api/train/hint", { session_id: prompt.session_id }),
-    };
-    trainState.trainHintLevel = 0;
-  }
-  let info;
-  try {
-    info = await pending.read;
-  } catch (error) {
-    if (trainState.trainHintInfo === pending) trainState.trainHintInfo = null;
-    setStatusError(error.message);
-    return;
-  }
-  if (trainState.trainHintInfo === pending) showHint(info);
+  if (trainState.smart) smartHint();
+  else setStatus("Start a session first");
 }
 
 // Reveal the next hint level on the board and banner; returns its line.
@@ -1154,10 +851,6 @@ function showHint({ strategy, piece, expected_uci: uci, expected_san: san }) {
   if (uci && level === 2) boards.train.selectSquare(uci.slice(0, 2));
   if (uci && level === 3) boards.train.setEngineArrow(uci);
   return `Hint ${level} · ${text}`;
-}
-
-function currentTrainingPrompt() {
-  return trainState.training ? trainState.training.prompt : null;
 }
 
 // Mount/unmount the clock for a whole session. During a blitz session the bar
@@ -1203,12 +896,13 @@ let smartStartSeq = 0;
 async function startSmartTraining(options = {}) {
   const seq = ++smartStartSeq;
   const owner = currentOwnerId();
-  const entryCurrent = options.isCurrent || (() => true), isCurrent = () => entryCurrent() && seq === smartStartSeq && owner === currentOwnerId() && (trainState.trainMode || "smart") === "smart";
+  const mode = options.rehearse ? "all_lines" : "smart";
+  const entryCurrent = options.isCurrent || (() => true), isCurrent = () => entryCurrent() && seq === smartStartSeq && owner === currentOwnerId() && (trainState.trainMode || "smart") === mode;
   const fresh = !!options.fresh;
   trainState.trainResult = null;
   const failed = (text) => {
     trainState.trainStarting = false;
-    if (text) trainRowError("smart", text);
+    if (text) trainRowError(mode, text);
     syncTrainSessionControls();
   };
   setTrainBanner(
@@ -1251,6 +945,7 @@ async function startSmartTraining(options = {}) {
       ...(targets.length ? { target_node_ids: targets } : {}),
       ...(options.branchNodeId ? { branch_node_id: options.branchNodeId } : {}),
       ...(options.onlyTargetNodes ? { only_target_nodes: true } : {}),
+      ...(options.rehearse ? { rehearse: true } : {}),
     });
   } catch (error) {
     if (!isCurrent()) return cancelStaleTrainStart(options);
@@ -1271,7 +966,6 @@ async function startSmartTraining(options = {}) {
   // A resumed session without a memo must not inherit unrelated counters.
   trainStatsReset();
   invalidateTrainPreview(); // the queue it described is being played now
-  trainState.training = null; // leave line rehearsal if it was active
   // A restart can interrupt an in-flight run-in; its early-return leaves the
   // busy flag set, so clear it before the new session takes the board.
   trainState.trainBusy = false;
@@ -1294,6 +988,7 @@ async function startSmartTraining(options = {}) {
     repertoireName: mapped.repertoireName,
     color: mapped.color,
     mixed: mapped.mixed,
+    rehearse: !!options.rehearse,
     scopeLabel: targets.length ? countOf(targets.length, "picked move") : payload.repertoire_name,
     queue,
     requeueGap: payload.requeue_gap,
@@ -1308,7 +1003,7 @@ async function startSmartTraining(options = {}) {
     cardsDone: mapped.cardsDone,
     retriesFixed: 0,
     // Snapshot the toggle so flipping it mid-session can't change the rules.
-    blitz: blitzEnabled(),
+    blitz: !options.rehearse && blitzEnabled(),
     timeouts: 0,
   };
   // A reload resumes at the server's card index; bring back this session's
@@ -1694,6 +1389,8 @@ function rememberSmartSession(progress = {}) {
   const smart = trainState.smart;
   if (!smart || !smart.sessionId || !trainState.trainStats) return;
   trainSessionMemo?.saveSmartSession(currentOwnerId(), smart, trainState.trainStats, progress);
+  // The Rehearse row offers Resume from this: how far the run has come.
+  if (smart.rehearse) saveRehearsal(currentOwnerId(), smart.repertoireId, smart.cardIndex + (progress.advance ? 1 : 0), smart.queue.length);
 }
 
 // The finished queue's Result is up the moment the last card is answered; the
@@ -1705,6 +1402,7 @@ async function finishSmartSession() {
   const stats = trainState.trainStats || {};
   smart.prompt = null;
   trainSessionMemo?.finishSmartSessionMemo(currentOwnerId(), smart, stats);
+  if (smart.rehearse) clearRehearsal(currentOwnerId(), smart.repertoireId);
   clearBlitzTimer();
   setBlitzBarVisible(false);
   boards.train.setEngineArrow(null);
@@ -1745,7 +1443,7 @@ async function finishSmartSession() {
   void repertoiresChanged({ trained: true }).catch(() => {});
   invalidateTrainPreview();
   // The user may have moved on while the summary loaded.
-  if (trainState.smart !== smart || trainState.trainResult?.mode !== "smart") return;
+  if (trainState.smart !== smart || trainState.trainResult?.mode !== (smart.rehearse ? "all_lines" : "smart")) return;
   trainState.smart = null;
   showTrainResult({ ...smartResult(smart, stats, after), runId: `${smart.sessionId}:${smart.generation}` });
 }

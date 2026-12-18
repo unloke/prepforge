@@ -798,12 +798,11 @@ export function createScoutView(deps) {
     }
     // Mid-stream it would scan only the games read so far, beside the stream's own work.
     if (isStreaming()) return setStatus("Deep scan starts once the games have loaded");
-    if (notices.isBusy()) {
-      setStatus("Another job is running");
-      return;
-    }
     const opGen = scoutOpGen;
     const state = scoutState;
+    if (notices.queueJob("Deep scan", () => {
+      if (opGen === scoutOpGen && state === scoutState) return scoutRunDeepScan();
+    })) return;
     await loadScoutModule();
     if (!canApplyDeepScan(opGen, state)) return;
     const engineMod = await import("../scout-engine.js");

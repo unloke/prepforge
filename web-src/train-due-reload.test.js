@@ -58,7 +58,7 @@ describe("all-repertoire Due reload", () => {
 
   it("keeps Rehearse and mixed Due links distinct when switching between them", async () => {
     const hash = formatWorkspaceHash(workspaceLocationFromState({
-      currentView: "train", training: { repertoire_id: "r", prompt: {} },
+      currentView: "train", smart: { repertoireId: "r", rehearse: true, prompt: {} },
     }));
     expect(hash).toBe("#/train?rep=r&mode=all_lines");
 
@@ -69,7 +69,7 @@ describe("all-repertoire Due reload", () => {
     expect(rehearsal.openTrain).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "all_lines", repertoireId: "r" }));
 
     const due = runtime("#/train?mode=smart");
-    due.trainState.training = { repertoire_id: "r", prompt: {} };
+    due.trainState.smart = { repertoireId: "r", rehearse: true, prompt: {} };
     due.trainState.trainMode = "all_lines";
     await due.popstate();
     expect(due.openTrain).toHaveBeenCalledWith(expect.objectContaining({ mode: "smart", repertoireId: null }));

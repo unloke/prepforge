@@ -25,25 +25,6 @@ function smartPayload(overrides = {}) {
   };
 }
 
-function linePayload(overrides = {}) {
-  return {
-    repertoire_id: "rep-2",
-    repertoire_name: "Italian",
-    color: "black",
-    session_id: "line-4",
-    seed: 7,
-    mode: "all_lines",
-    line_order: ["n1", "n2"],
-    prompt: {
-      session_id: "line-4",
-      current_index: 0,
-      total_lines: 2,
-      fen_before: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-    },
-    ...overrides,
-  };
-}
-
 describe("mapTrainUiSession", () => {
   it("maps a fresh smart start to index 0 with the payload session id", () => {
     const mapped = mapTrainUiSession(smartPayload(), { fresh: true });
@@ -86,19 +67,10 @@ describe("mapTrainUiSession", () => {
     expect(mapped.queue[0].kind).toBe("new");
   });
 
-  it("resumes a line-rehearsal session from prompt.current_index", () => {
-    const mapped = mapTrainUiSession(
-      linePayload({
-        resumed: true,
-        prompt: {
-          session_id: "line-4",
-          current_index: 1,
-          total_lines: 2,
-        },
-      }),
-      { fresh: false },
-    );
-    expect(mapped.mode).toBe("all_lines");
+  it("resumes a rehearsal at its saved smart card", () => {
+    const mapped = mapTrainUiSession(smartPayload({
+      scope: "rehearse", mixed: false, session_id: "line-4", color: "black", resumed: true, card_index: 1,
+    }));
     expect(mapped.sessionId).toBe("line-4");
     expect(mapped.cardIndex).toBe(1);
     expect(mapped.color).toBe("black");

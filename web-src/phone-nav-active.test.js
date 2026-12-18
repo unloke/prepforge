@@ -50,6 +50,7 @@ function nav(view, section, { buttons, currentView, more = null } = {}) {
   const context = {
     ...asSlices({ currentView: currentView ?? view, replaySection: section }), 
     notices: { clearStatusOnNavigate() {} },
+    refreshGamesIfBehind: () => {},
     resetViewScroll: () => {},
     syncPageTitle: () => {},
     preloadScoutUi: () => Promise.resolve(),

@@ -41,7 +41,7 @@ function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === posit
   const deps = {
     isBrowserEngineAvailable: () => true, requireSignIn: () => true,
     document: { getElementById: id => id === "pgn-input" ? { value: "1. e4" } : button },
-    notices: { isBusy: () => false, startJob: vi.fn(job => { if (cancel) job.onCancel(); }),
+    notices: { isBusy: () => false, queueJob: () => false, startJob: vi.fn(job => { if (cancel) job.onCancel(); }),
       updateJob: vi.fn(), lockJob: vi.fn(), completeJob: vi.fn(), cancelJob: vi.fn(), failJob: vi.fn() },
     invalidateAnalysisSource: () => 1, analysisRecallSeq: 1, currentOwnerId: () => "owner", ...asSlices({}), 
     hideAnalysisHandoff: vi.fn(), loadPgnIntoAnalyze: async () => true, engineLifecycleMark: vi.fn(() => 0),

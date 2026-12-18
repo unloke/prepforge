@@ -143,9 +143,9 @@ async function runViewport(vp) {
   };
   await shot("setup");
 
-  // The empty ledger spans the triage column (start alignment once collapsed it to 0px).
-  const emptyWidth = await page.locator("#replay-results .ledger-empty").evaluate((el) => el.getBoundingClientRect().width).catch(() => 0);
-  check(emptyWidth > vp.width * 0.4, `empty Games state should span the column, got ${Math.round(emptyWidth)}px`);
+  // Games checks by itself on entry; the ledger spans the triage column (start alignment once collapsed it to 0px).
+  const ledgerWidth = await page.locator("#replay-results .ledger").first().evaluate((el) => el.getBoundingClientRect().width).catch(() => 0);
+  check(ledgerWidth > vp.width * 0.4, `Games ledger should span the column, got ${Math.round(ledgerWidth)}px`);
 
   if (vp.width <= 760) await page.locator("#games-setup").click();
   await checkSourcePicker(page, "#games-source-add", check);

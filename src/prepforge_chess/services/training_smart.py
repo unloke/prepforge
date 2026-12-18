@@ -1,8 +1,7 @@
 """Card-based smart trainer service (Train v2, Phase 1).
 
-Orchestrates ``TrainingMode.SMART`` sessions over the card queues built by
-``services/scheduler.py``. Kept separate from ``TrainingService`` on purpose:
-line rehearsal uses its own service.
+Orchestrates ``TrainingMode.SMART`` sessions (the Due queue, branch practice and
+Rehearse) over the card queues built by ``services/scheduler.py``.
 
 Session state lives on the ``TrainingSession`` row:
 - ``line_order``       — encoded line cards (``kind:repertoire:t1,t2,…``),
@@ -85,6 +84,8 @@ REQUEUE_GAP = 3
 SCOPE_ALL = "all"
 SCOPE_REPERTOIRE = "repertoire"
 SCOPE_TARGETS = "targets"
+# Every own move of one repertoire, in tree order: the whole-repertoire run.
+SCOPE_REHEARSE = "rehearse"
 
 @dataclass(frozen=True)
 class SmartPrompt:
@@ -287,22 +288,28 @@ class SmartTrainingService:
         target_node_ids: Optional[List[str]] = None,
         only_target_nodes: bool = False,
         branch_node_id: str | None = None,
+        rehearse: bool = False,
     ) -> TrainingSession:
         """Resume this repertoire's unfinished, still-intact session, else
         build a new queue. Picked targets always build a fresh ``targets``
-        session of their own; ``fresh`` forces a rebuild."""
+        session of their own; ``fresh`` forces a rebuild. ``rehearse`` queues
+        every own move of the repertoire as its own resumable session."""
         self.resumed = False
         self.leading = []
         self._progress_cache.clear()
         repertoire = self._load_repertoire_or_raise(repertoire_id)
         targeted = target_node_ids or only_target_nodes or branch_node_id is not None
-        scope = SCOPE_TARGETS if targeted else SCOPE_REPERTOIRE
+        if rehearse and targeted:
+            raise ValueError("a rehearsal covers the whole repertoire")
+        scope = SCOPE_REHEARSE if rehearse else SCOPE_TARGETS if targeted else SCOPE_REPERTOIRE
         existing = self._latest(repertoire_id, scope)
-        if existing is not None and not fresh and scope == SCOPE_REPERTOIRE and self._resumable(existing, [repertoire]):
+        if existing is not None and not fresh and scope != SCOPE_TARGETS and self._resumable(existing, [repertoire]):
             self.resumed = True
-            return self._lead_with_misses(existing, [repertoire])
+            # A rehearsal already holds every move; only the due queue takes in new misses.
+            return existing if rehearse else self._lead_with_misses(existing, [repertoire])
         plan = self._plan_single(
-            repertoire, session_size, new_cap, target_node_ids, only_target_nodes, branch_node_id
+            repertoire, session_size, new_cap, target_node_ids, only_target_nodes,
+            repertoire.root_node.id if rehearse else branch_node_id,
         )
         if not plan.cards:
             raise ValueError("repertoire has no trainable moves yet")
@@ -928,9 +935,24 @@ class SmartTrainingService:
         for item in attempts:
             if not item.get("attempt_uuid"):
                 raise ValueError("each attempt requires an attempt_uuid")
-        if queue is not None and len(queue) > MAX_SYNC_QUEUE:
-            raise ValueError("queue too long ({0} > {1})".format(len(queue), MAX_SYNC_QUEUE))
         session = self._load_session_or_raise(session_id)
+        if session_generation is not None and session_generation != session.created_at.isoformat():
+            # Only answers survive a rebuild, regardless of the old queue's size.
+            queue = None
+        if queue is not None and len(queue) > MAX_SYNC_QUEUE:
+            # A whole tree can outgrow the ordinary queue. Each move can have
+            # a demonstration, a recall and three retries with one spacer each.
+            # Count distinct stored targets so repeated syncs cannot compound
+            # the allowance by adding more copies of the same card.
+            targets = {
+                target for raw in session.line_order if (card := decode_card(raw))
+                for target in card.target_ids
+            }
+            with self.repository.engine.connect() as conn:
+                live = self.repository.node_repertoire_ids(conn, [session.repertoire_id], targets)
+            limit = max(MAX_SYNC_QUEUE, 8 * len(live))
+            if len(queue) > limit:
+                raise ValueError("queue too long ({0} > {1})".format(len(queue), limit))
         session_owner = owner_user_id
         node_ids = [item.get("node_id") for item in attempts]
         # An answer counts for its node's repertoire whenever the owner may still
@@ -979,6 +1001,7 @@ class SmartTrainingService:
                 graded, _ = grade_attempt(
                     self.repository, conn, session, rep_id, node_id,
                     correct=correct, hinted=bool(item.get("hinted")), owner_user_id=session_owner,
+                    answered_at=item.get("answered_at"),
                 )
                 if current:
                     session = graded
