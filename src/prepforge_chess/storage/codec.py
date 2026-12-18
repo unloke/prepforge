@@ -642,7 +642,12 @@ def shape_opening_tree(
     return root
 
 
-def hydrate_opening_paths(root: OpeningNode, node_ids: Iterable[str]) -> None:
+def hydrate_opening_paths(
+    root: OpeningNode,
+    node_ids: Iterable[str],
+    *,
+    index: Optional[Dict[str, OpeningNode]] = None,
+) -> None:
     """Fill exact SAN/FEN data on the paths to ``node_ids`` (and their ancestors).
 
     A structurally shaped tree replays only the branches a training response
@@ -654,12 +659,15 @@ def hydrate_opening_paths(root: OpeningNode, node_ids: Iterable[str]) -> None:
     wanted = set(node_ids)
     if not wanted:
         return
-    nodes: Dict[str, OpeningNode] = {}
-    stack = [root]
-    while stack:
-        node = stack.pop()
-        nodes[node.id] = node
-        stack.extend(node.children)
+    if index is not None:
+        nodes = index
+    else:
+        nodes = {}
+        stack = [root]
+        while stack:
+            node = stack.pop()
+            nodes[node.id] = node
+            stack.extend(node.children)
 
     keep = set()
     for node_id in wanted:

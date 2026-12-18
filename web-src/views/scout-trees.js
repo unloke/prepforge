@@ -4,7 +4,13 @@
 // training progress). A failed read fails Scout's start, so coverage is never
 // counted against only some of your trees.
 
+import { START_FEN } from "../core/board-constants.js";
+
 const TREES_URL = "/api/scout/trees";
+const START_POS_KEY = START_FEN.split(" ").slice(0, 4).join(" ");
+
+export const isStandardStartRepertoire = (rep) =>
+  !rep?.root_fen || String(rep.root_fen).trim().split(/\s+/).slice(0, 4).join(" ") === START_POS_KEY;
 
 /**
  * { white: [{ rep, lookup }], black: [...] } for the repertoires that answer a
@@ -14,7 +20,7 @@ const TREES_URL = "/api/scout/trees";
 export async function loadScoutLookups({ api, repertoireChildLookup, color }) {
   const trees = (await api(TREES_URL))?.repertoires;
   if (!Array.isArray(trees)) throw new Error("Couldn't read your repertoires");
-  const wanted = (rep) => rep.is_active !== false && (color === "both" || rep.color !== color);
+  const wanted = (rep) => rep.is_active !== false && isStandardStartRepertoire(rep) && (color === "both" || rep.color !== color);
   const lookups = { white: [], black: [] };
   for (const { nodes, ...rep } of trees) {
     if (wanted(rep)) lookups[rep.color]?.push({ rep, lookup: repertoireChildLookup(nodes || []) });

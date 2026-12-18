@@ -1,5 +1,5 @@
 import { html } from "./html.js";
-import { scoutLineText } from "./scout.js";
+import { analyzedGames, scoutLineText } from "./scout.js";
 
 function topReplyFromTrie(trie, firstUci, moveDistribution) {
   if (!trie?.children?.size) return null;
@@ -15,7 +15,7 @@ function topReplyFromTrie(trie, firstUci, moveDistribution) {
 // General, universally useful 3-stat player summary (OpeningTree / ChessMonitor
 // essentials — record, pace, and color-accurate opening target; zero trivia).
 export function scoutMetricsStripHtml(games, oppColor, speedFilter, { trie, moveDistribution, distMoves = [] } = {}) {
-  const cg = (games || []).filter((g) => g.color === oppColor && (speedFilter === "all" || g.speed === speedFilter));
+  const cg = analyzedGames(games || [], oppColor, { speedFilter });
   if (cg.length < 5) return "";
   const w = cg.filter((g) => g.score === 1).length;
   const d = cg.filter((g) => g.score === 0.5).length;
@@ -33,7 +33,8 @@ export function scoutMetricsStripHtml(games, oppColor, speedFilter, { trie, move
         if (!key.startsWith(`${distMoves[0].uci}|`)) continue;
         const replies = moveDistribution(node).filter((m) => (m.gameCount ?? m.count ?? 0) >= 3);
         if (replies.length >= 2) {
-          const soft = replies.reduce((best, m) => (m.scorePct < best.scorePct ? m : best), replies[0]);
+          const shrunk = (m) => { const n = m.gameCount ?? m.count ?? 0; return (m.scorePct * n + 3 * 50) / (n + 3); };
+          const soft = replies.reduce((best, m) => (shrunk(m) < shrunk(best) ? m : best), replies[0]);
           items.push(html`<span class="sm-item is-target" title="Lowest White score vs 1. ${distMoves[0].san} 1… ${soft.san} (${soft.gameCount ?? soft.count} games)"><small>weakest</small><b>1… ${soft.san} ${soft.scorePct}%</b></span>`);
         }
         break;

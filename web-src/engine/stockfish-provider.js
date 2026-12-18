@@ -264,6 +264,7 @@ export function createStockfishWasmProvider({
       else if (tok === "score") {
         if (parts[i + 1] === "cp") scoreCp = Number(parts[i + 2]);
         else if (parts[i + 1] === "mate") mateIn = Number(parts[i + 2]);
+        if (parts[i + 3] === "lowerbound" || parts[i + 3] === "upperbound") return;
       } else if (tok === "pv") {
         pv = parts.slice(i + 1).filter(Boolean);
         break;
@@ -554,7 +555,9 @@ export function createStockfishWasmProvider({
             return true;
           }
           const done = !state.running && state.current_depth > 0;
-          const reached = state.current_depth >= depth && state.pvs.length > 0;
+          const wantLines = Math.max(1, state.multipv || 1);
+          const reached = state.current_depth >= depth && state.pvs.length >= wantLines
+            && state.pvs.slice(0, wantLines).every((pv) => pv && pv.depth >= depth && pv.pv_uci?.length > 0);
           if (done || reached) {
             cleanup();
             resolve(this.snapshot());

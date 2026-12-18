@@ -5,6 +5,7 @@ import { hooks } from "../core/hooks.js";
 import { localGameOver, pvSan } from "../chess-local.js";
 import { clampPly, decodeLine, encodeLine, moveLineHtml } from "../move-text.js";
 import { formatEngineEval } from "../engine-eval.js";
+import { evaluationToWin } from "../explain.js";
 import { paintUnlocks } from "../engine-unlock.js";
 import { subscribeDownloads } from "../engine/engine-downloads.js";
 import { createPassFeed } from "./engine-pass-feed.js";
@@ -529,16 +530,12 @@ class EngineWidget {
   _renderEvalBar(topPv) {
     // A scoreless MultiPV placeholder is still warming up.
     if (activeViewName() === "analyze" && topPv.score_cp == null && topPv.mate_in == null) return;
-    // White-perspective win chance from cp / mate.
-    let wc;
-    if (topPv.mate_in !== null && topPv.mate_in !== undefined) {
-      wc = topPv.mate_in > 0 ? 0.99 : 0.01;
-    } else if (topPv.score_cp === null || topPv.score_cp === undefined) {
-      wc = 0.5;
-    } else {
-      const cp = Math.max(-1000, Math.min(1000, Number(topPv.score_cp) || 0));
-      wc = 1 / (1 + Math.exp(-0.00368208 * cp));
-    }
+    // White-perspective win chance from cp / mate (shared Lichess sigmoid).
+    const wc = topPv.mate_in != null
+      ? (topPv.mate_in > 0 ? 0.99 : 0.01)
+      : topPv.score_cp == null
+        ? 0.5
+        : evaluationToWin({ cp: Number(topPv.score_cp) || 0 }) / 100;
     const evalStr = formatEngineEval(topPv.score_cp, topPv.mate_in);
     if (this.evalBarWhite) {
       this.evalBarWhite.style.transform = `scaleY(${wc.toFixed(4)})`;

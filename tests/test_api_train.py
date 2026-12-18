@@ -181,6 +181,8 @@ def test_prompt_carries_what_the_client_grades_with(client):
     first = answer["uci"]
     other = "d2d4" if first == "e2e4" else "e2e4"
     assert [alt["uci"] for alt in answer["alternatives"]] == [other]
+    # The hint matches /api/train/hint: a pawn move to the centre.
+    assert answer["hint"] == {"piece": "Move the pawn", "strategy": "Fight for the centre."}
     assert answer["alternatives"][0]["san"] in ("d4", "e4")
     if first == "e2e4":
         assert answer["san"] == "e4"

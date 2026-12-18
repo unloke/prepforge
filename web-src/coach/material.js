@@ -346,13 +346,7 @@ function mixedness(board) {
   return total;
 }
 
-export function gamePhase(fen) {
-  let chess;
-  try {
-    chess = new Chess(fen);
-  } catch (_) {
-    return "middlegame";
-  }
+export function gamePhaseFromChess(chess) {
   const board = chess.board();
   let majorsMinors = 0;
   let whiteOnFirst = 0; // White pieces still on rank 1
@@ -370,4 +364,12 @@ export function gamePhase(fen) {
   const backrankSparse = whiteOnFirst < 4 || blackOnLast < 4;
   if (majorsMinors <= 10 || backrankSparse || mixedness(board) > 150) return "middlegame";
   return "opening";
+}
+
+export function gamePhase(fen) {
+  try {
+    return gamePhaseFromChess(new Chess(fen));
+  } catch (_) {
+    return "middlegame";
+  }
 }

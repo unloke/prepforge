@@ -54,12 +54,16 @@ export function createBuildMastery({ api, appState, buildState, repaint }) {
       if (!coloured(now) || now.repertoire_id !== reply.repertoire_id || behind(reply, now)) continue;
       const held = buildState.buildMastery;
       if (held?.repertoireId === reply.repertoire_id && held.revision > reply.revision) continue;
+      const nextEntries = Object.entries(reply.mastery || {});
+      const prevMap = held?.repertoireId === reply.repertoire_id ? held.byNode : null;
+      const changed = !prevMap || prevMap.size !== nextEntries.length
+        || nextEntries.some(([id, val]) => prevMap.get(id) !== val);
       buildState.buildMastery = {
         repertoireId: reply.repertoire_id,
         revision: reply.revision,
-        byNode: new Map(Object.entries(reply.mastery || {})),
+        byNode: new Map(nextEntries),
       };
-      repaint();
+      if (changed) repaint();
       for (const listener of [...listeners]) listener();
     } while (again);
   }

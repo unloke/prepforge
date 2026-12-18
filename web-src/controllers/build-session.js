@@ -93,9 +93,15 @@ async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = 
     buildState.buildSyncState = "saved";
     buildState.buildSyncRetry = 0;
   }
+  // Mastery is the owner's training progress, which a finished Train session moves
+  // without moving the tree. So every re-read of the same tree (opening it again, or
+  // the reload after Train) asks for fresh colour; only a hydrate that carries the
+  // tree's own edit (an autosave or action that moved the revision) skips the read.
+  const prevRevision = buildState.build?.revision;
+  const treeEdited = payload.repertoire_id === prevRepId && prevRevision != null && payload.revision !== prevRevision;
   buildState.build = payload;
   buildState.buildNodeById = indexBuildNodes(payload.nodes);
-  void buildMastery.refresh();
+  if (!treeEdited || !buildState.buildMastery) void buildMastery.refresh();
   announceRepertoireChanged({ repertoireId: payload.repertoire_id, tree: payload });
   // Orient only when a repertoire opens — a reconcile re-hydrate after an
   // autosave must not undo the user's manual flip (or rebuild the grid mid-drag).
@@ -606,8 +612,14 @@ function scheduleExplorerRefresh() {
   window.clearTimeout(explorerTimer);
   const node = buildState.buildCurrentNodeId && buildState.buildNodeById.get(buildState.buildCurrentNodeId);
   const hit = node?.fen && explorerClient?.cached?.(explorerDb, node.fen, { rating: effectiveMaiaRating() });
-  if (hit) void refreshExplorerPanel();
-  else explorerTimer = window.setTimeout(refreshExplorerPanel, 350);
+  if (hit) {
+    void refreshExplorerPanel();
+  } else {
+    const rows = document.getElementById("explorer-rows");
+    if (rows) { rows.classList.add("is-stale"); delete rows.dataset.fen; }
+    void explorerEvalEngine.sync();
+    explorerTimer = window.setTimeout(refreshExplorerPanel, 350);
+  }
 }
 
 // A one-line message in place of the rows; it belongs to no position.
@@ -1028,7 +1040,7 @@ async function onBuildBoardMove(moveUci) {
 
   // Dedupe (parity with the server): replaying an existing line just navigates to
   // the child — no provisional node, no dirty state.
-  const existing = buildState.build.nodes.find(
+  const existing = (typeof buildChildrenOf === "function" ? buildChildrenOf(parentId) : buildState.build.nodes).find(
     (n) => n.parent_id === parentId && canonicalBuildUci(parent.fen, n.uci) === moveUci
   );
   if (existing) {

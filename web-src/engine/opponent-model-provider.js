@@ -31,7 +31,7 @@ export function hashScoutGames(games) {
   const list = games || [];
   for (let i = 0; i < list.length; i++) {
     const g = list[i];
-    const sig = `${g.id || ""}|${g.datestamp || 0}|${g.color || ""}|${g.ucis?.length || 0}|${g.ucis?.[0] || ""}|${g.ucis?.[g.ucis.length - 1] || ""}`;
+    const sig = `${g.gameId || g.id || ""}|${g.datestamp || 0}|${g.color || ""}|${g.ucis?.length || 0}|${g.ucis?.[0] || ""}|${g.ucis?.[g.ucis.length - 1] || ""}`;
     for (let j = 0; j < sig.length; j++) {
       h ^= sig.charCodeAt(j);
       h = Math.imul(h, 0x01000193) >>> 0;
@@ -175,17 +175,19 @@ export class OpponentModelProvider {
    */
   async buildHPos(games, { speedFilter = "all", openingPly = 24 } = {}) {
     await this.init();
-    const ds = extractOpponentDataset(games, { maxMoves: 3200, openingPly, speedFilter });
-    const fit = async (rows) => {
-      const model = new HPosModel(8.0);
-      const base = rows.length ? await this.predictBatch(rows, { oppoElo: ds.medianElo, useBaseOnly: true }) : [];
-      model.fit(rows, base.map((r) => r.lpBase));
-      return model;
-    };
-    const hposWhite = await fit(ds.openingRows.white);
-    const hposBlack = await fit(ds.openingRows.black);
+    const ds = extractOpponentDataset(games, { maxMoves: 3200, openingPly, speedFilter, openingOnly: true });
+    const wRows = ds.openingRows.white;
+    const bRows = ds.openingRows.black;
+    const combined = [...wRows, ...bRows];
+    const baseAll = combined.length
+      ? await this.predictBatch(combined, { oppoElo: ds.medianElo, selfElo: ds.medianElo, useBaseOnly: true })
+      : [];
+    const hposWhite = new HPosModel(8.0);
+    hposWhite.fit(wRows, baseAll.slice(0, wRows.length).map((r) => r.lpBase));
+    const hposBlack = new HPosModel(8.0);
+    hposBlack.fit(bRows, baseAll.slice(wRows.length).map((r) => r.lpBase));
     const posCounts = new HPosModel(8.0);
-    for (const r of [...ds.openingRows.white, ...ds.openingRows.black]) posCounts.pos.add(r.key, r.cols, null, r.played);
+    for (const r of combined) posCounts.pos.add(r.key, r.cols, null, r.played, r.w ?? 1);
     return { dataset: ds, medianElo: ds.medianElo, hposWhite, hposBlack, posCounts: posCounts.exportPosCounts() };
   }
 
@@ -233,7 +235,10 @@ export class OpponentModelProvider {
     }
 
     const built = preExtracted || await this.buildHPos(games, { speedFilter: speed });
-    const ds = built.dataset;
+    // buildHPos only extracts opening rows (its boards/moves are empty), so the twin needs the full set.
+    const ds = built.dataset?.openingOnly
+      ? extractOpponentDataset(games, { maxMoves: 3200, speedFilter: speed })
+      : built.dataset;
     if (ds.n < MIN_MOVES_FOR_TRACK_B) {
       throw new Error(`Need at least ${MIN_MOVES_FOR_TRACK_B} opponent moves for neural personalization (got ${ds.n})`);
     }
@@ -347,8 +352,8 @@ export class OpponentModelProvider {
   }
 
   /** HPOS_HYB over prep-tree items ({ boards, cols, key, kpf, own, opp }) with the base model as prior. */
-  async predictHPos(hposModel, items, { oppoElo }) {
-    const base = await this.predictBatch(items, { oppoElo, useBaseOnly: true });
+  async predictHPos(hposModel, items, { oppoElo, selfElo = oppoElo }) {
+    const base = await this.predictBatch(items, { oppoElo, selfElo, useBaseOnly: true });
     return items.map((it, i) => {
       const out = hposModel.predict({ key: it.key, own: it.own ?? null, opp: it.opp ?? null, kpf: it.kpf }, it.cols, base[i].lpBase);
       return { lpBase: base[i].lpBase, lpFinal: out.lpHyb, nPos: out.nPos };

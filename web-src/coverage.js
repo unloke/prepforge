@@ -5,9 +5,15 @@ export const DEFAULT_MAX_DEPTH = 16;
 export const DEFAULT_MAX_NODES = 200;
 export const DEFAULT_MIN_REACH = 0.005;
 
+const fenPosKey = (fen) => {
+  const parts = String(fen || "").trim().split(/\s+/);
+  return parts.length >= 4 ? parts.slice(0, 4).join(" ") : String(fen || "");
+};
+
 export function buildWalk(nodes) {
   const byId = new Map();
   const children = new Map();
+  const byPosKey = new Map();
   let rootId = null;
   for (const node of nodes || []) {
     if (node.is_enabled === false) continue;
@@ -21,7 +27,25 @@ export function buildWalk(nodes) {
       children.get(node.parent_id).push(node);
     }
   }
-  return { rootId, byId, children };
+  if (rootId !== null) {
+    const seen = new Set();
+    const stack = [rootId];
+    while (stack.length) {
+      const id = stack.pop();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const node = byId.get(id);
+      if (!node) continue;
+      if (typeof node.fen === "string") {
+        const pk = fenPosKey(node.fen);
+        const list = byPosKey.get(pk);
+        if (list) list.push(node); else byPosKey.set(pk, [node]);
+      }
+      const kids = children.get(id);
+      if (kids) for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i].id);
+    }
+  }
+  return { rootId, byId, children, byPosKey };
 }
 
 function abortError() {
@@ -57,11 +81,24 @@ function validateChild(parent, child) {
   }
 }
 
-function ownReply(walk, nodeId) {
+function directOwnReply(walk, nodeId) {
   const replies = (walk.children.get(nodeId) || []).filter((n) => n.is_prepared === true);
   const reply = replies.find((n) => n.is_mainline) || replies[0] || null;
   if (reply) validateChild(walk.byId.get(nodeId), reply);
   return reply;
+}
+
+function ownReply(walk, nodeId) {
+  const direct = directOwnReply(walk, nodeId);
+  if (direct) return direct;
+  const node = walk.byId.get(nodeId);
+  if (!node?.fen || !walk.byPosKey) return null;
+  for (const alt of walk.byPosKey.get(fenPosKey(node.fen)) || []) {
+    if (alt.id === nodeId) continue;
+    const reply = directOwnReply(walk, alt.id);
+    if (reply) return reply;
+  }
+  return null;
 }
 
 function pathTo(walk, nodeId) {
@@ -103,8 +140,18 @@ export async function runCoverageScan({
     if (!ancestor) throw new Error("Scan root is in a disabled or disconnected branch");
   }
 
-  const queue = [{ nodeId: root.id, reach: 1, ply: 0 }];
+  const queue = [{ nodeId: root.id, reach: 1, ply: 0, transposed: false }];
+  const enqueue = (nodeId, reach, ply, transposed = false) => {
+    const existing = queue.find((q) => q.nodeId === nodeId && q.ply === ply);
+    if (existing) {
+      existing.reach += reach;
+      existing.transposed = existing.transposed || transposed;
+      return;
+    }
+    queue.push({ nodeId, reach, ply, transposed });
+  };
   const gaps = [];
+  const gapById = new Map();
   const reasons = new Set();
   let coveredMass = 0;
   let unknownMass = 0;
@@ -114,9 +161,10 @@ export async function runCoverageScan({
 
   while (queue.length) {
     if (signal?.aborted) throw abortError();
-    queue.sort((a, b) => b.reach - a.reach);
-    const { nodeId, reach, ply } = queue.shift();
-    if (visited.has(nodeId)) throw new Error("Repertoire contains repeated or cyclic branches");
+    let bestIdx = 0;
+    for (let i = 1; i < queue.length; i++) if (queue[i].reach > queue[bestIdx].reach) bestIdx = i;
+    const [{ nodeId, reach, ply, transposed }] = queue.splice(bestIdx, 1);
+    if (!transposed && visited.has(nodeId)) throw new Error("Repertoire contains repeated or cyclic branches");
     visited.add(nodeId);
     const node = walk.byId.get(nodeId);
     const chess = new Chess(node.fen);
@@ -131,7 +179,7 @@ export async function runCoverageScan({
     }
     if ((chess.turn() === "w" ? "white" : "black") === myColor) {
       const reply = ownReply(walk, nodeId);
-      if (reply) queue.push({ nodeId: reply.id, reach, ply: ply + 1 });
+      if (reply) enqueue(reply.id, reach, ply + 1, transposed || reply.parent_id !== nodeId);
       else {
         unknownMass += reach;
         reasons.add("no-own-policy");
@@ -177,15 +225,24 @@ export async function runCoverageScan({
       const impact = reach * prob;
       if (!answered) {
         gapMass += impact;
-        gaps.push({
-          gapId: `${nodeId}:${uci}`, nodeId, fen: node.fen, depth: node.depth || 0,
-          existingOpponentNodeId: child?.id ?? null,
-          kind: child ? "missing_reply" : "missing_branch",
-          reach, prob, impact, moveUci: uci, moveSan: legal.get(uci),
-          pathUcis: path.map((n) => n.uci), pathSans: path.map((n) => n.san || n.uci),
-        });
+        const gapId = `${nodeId}:${uci}`;
+        const existingGap = gapById.get(gapId);
+        if (existingGap) {
+          existingGap.reach += reach;
+          existingGap.impact += impact;
+        } else {
+          const gap = {
+            gapId, nodeId, fen: node.fen, depth: node.depth || 0,
+            existingOpponentNodeId: child?.id ?? null,
+            kind: child ? "missing_reply" : "missing_branch",
+            reach, prob, impact, moveUci: uci, moveSan: legal.get(uci),
+            pathUcis: path.map((n) => n.uci), pathSans: path.map((n) => n.san || n.uci),
+          };
+          gapById.set(gapId, gap);
+          gaps.push(gap);
+        }
       } else {
-        queue.push({ nodeId: child.id, reach: impact, ply: ply + 1 });
+        enqueue(child.id, impact, ply + 1, transposed);
       }
     }
     scannedNodes += 1;

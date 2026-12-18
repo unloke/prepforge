@@ -31,22 +31,26 @@ from types import SimpleNamespace
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
+from prepforge_chess.core.board import Board
 from prepforge_chess.core.limits import (
     MAX_SYNC_ATTEMPTS,
     MAX_SYNC_QUEUE,
 )
 from prepforge_chess.core.models import (
+    Color,
     OpeningNode,
     Repertoire,
     TrainingMode,
     TrainingProgress,
     TrainingSession,
 )
+from prepforge_chess.services.progress import walk_effective
 from prepforge_chess.services.scheduler import (
     DEFAULT_NEW_CAP,
     DEFAULT_SESSION_SIZE,
     SessionPlan,
     TrainingCard,
+    build_mixed_session_plan,
     build_session_plan,
     card_counts,
     decode_card,
@@ -56,9 +60,11 @@ from prepforge_chess.services.scheduler import (
     mix_plans,
     own_move_nodes_on,
     path_to_node,
+    position_alternatives,
     preorder_index,
     sibling_moves,
     target_run_in,
+    _fen_pos_key,
 )
 from prepforge_chess.services.srs import is_flagged_miss
 from prepforge_chess.services.training import grade_attempt
@@ -161,6 +167,58 @@ def _hint(node: OpeningNode) -> Tuple[str, str, bool]:
     )
 
 
+def _fen_piece_count(fen: str) -> int:
+    board_part = fen.split(" ", 1)[0]
+    return sum(1 for ch in board_part if ch.isalpha())
+
+
+def _find_position_moves(
+    repertoire: Repertoire,
+    wanted_keys: set[str],
+    index: Dict[str, OpeningNode],
+) -> Dict[str, List[OpeningNode]]:
+    """Find enabled own-move nodes whose parent position matches ``wanted_keys``
+    even when the repertoire was loaded unhydrated (``hydrate=False``), and
+    hydrate only the matched alternative nodes."""
+    if not wanted_keys or not repertoire.root_node.fen:
+        return {}
+    wanted_pieces = {_fen_piece_count(k) for k in wanted_keys}
+    min_pieces = min(wanted_pieces)
+    own_turn = repertoire.color is Color.WHITE
+    board = Board(repertoire.root_node.fen)
+    pmap: Dict[str, List[OpeningNode]] = {}
+    to_hydrate: set[str] = set()
+
+    def walk(node: OpeningNode) -> None:
+        kids = [c for c in node.children if c.is_enabled and c.move is not None]
+        if not kids:
+            return
+        pieces = len(board._board.occupied())
+        if pieces < min_pieces:
+            return
+        if board.turn is own_turn and pieces in wanted_pieces:
+            pkey = _fen_pos_key(board.fen())
+            if pkey in wanted_keys:
+                pmap.setdefault(pkey, []).extend(kids)
+                for c in kids:
+                    if not c.move.fen_after:
+                        to_hydrate.add(c.id)
+        for c in kids:
+            if not any(gc.is_enabled and gc.move is not None for gc in c.children):
+                continue
+            try:
+                board.push(c.move.uci)
+            except ValueError:
+                continue
+            walk(c)
+            board.pop()
+
+    walk(repertoire.root_node)
+    if to_hydrate:
+        hydrate_opening_paths(repertoire.root_node, to_hydrate, index=index)
+    return pmap
+
+
 class AttemptConflict(ValueError):
     """An attempt UUID already landed with a different payload."""
 
@@ -200,7 +258,9 @@ class SmartTrainingService:
         time."""
         if repertoire_id in self._rep_cache:
             return self._rep_cache[repertoire_id]
-        rep = self.repository.load_repertoire(repertoire_id, conn=conn, hydrate=False)
+        rep = self.repository.load_repertoire(
+            repertoire_id, conn=conn, hydrate=False, include_evaluations=False
+        )
         self._rep_cache[repertoire_id] = rep
         if rep is not None:
             self._index_cache[repertoire_id] = index_nodes(rep.root_node)
@@ -265,7 +325,9 @@ class SmartTrainingService:
         self.shared_ids = {meta["id"] for meta in self.repository.list_shared_with(owner_user_id)}
         ids.extend(sorted(self.shared_ids - set(ids)))
         missing = [rep_id for rep_id in ids if rep_id not in self._rep_cache]
-        for rep in self.repository.list_repertoires(repertoire_ids=missing, hydrate=False):
+        for rep in self.repository.list_repertoires(
+            repertoire_ids=missing, hydrate=False, include_evaluations=False
+        ):
             self._rep_cache[rep.id] = rep
             self._index_cache[rep.id] = index_nodes(rep.root_node)
         self._active_reps = [self._rep_cache[rep_id] for rep_id in ids
@@ -287,6 +349,8 @@ class SmartTrainingService:
         session_size: Optional[int] = None,
         new_cap: Optional[int] = None,
         seed: Optional[int] = None,
+        target_node_ids: Optional[List[str]] = None,
+        only_target_nodes: bool = False,
     ) -> TrainingSession:
         """One smart session across ALL of the owner's active repertoires.
 
@@ -301,10 +365,17 @@ class SmartTrainingService:
             raise ValueError("no active repertoires to train")
         anchor = self._anchor(reps)
         existing = self._latest(anchor.id, SCOPE_ALL)
-        if existing is not None and not fresh and self._resumable(existing, reps):
+        explicit = bool(target_node_ids or only_target_nodes)
+        if existing is not None and not fresh and not explicit and self._resumable(existing, reps):
             self.resumed = True
             return self._lead_with_misses(existing, reps)
-        plan = self._plan_mixed(reps, session_size, new_cap)
+        plan = self._plan_mixed(
+            reps,
+            session_size,
+            new_cap,
+            target_node_ids=target_node_ids,
+            only_target_nodes=only_target_nodes,
+        )
         if not plan.cards:
             raise ValueError("repertoires have no trainable moves yet")
         return self._install(existing, anchor.id, SCOPE_ALL, plan, seed)
@@ -427,44 +498,44 @@ class SmartTrainingService:
         reps: List[Repertoire],
         session_size: Optional[int] = None,
         new_cap: Optional[int] = None,
+        *,
+        target_node_ids: Optional[List[str]] = None,
+        only_target_nodes: bool = False,
     ) -> SessionPlan:
-        # Split the session budget across repertoires (ceil, so small counts
-        # still get a slot); build_session_plan handles the per-rep urgency.
-        # A repertoire that cannot fill its share leaves budget behind; a second
-        # pass hands it to the ones that filled theirs, so the order of
-        # repertoires never decides how long the session is.
-        # Recorded misses (Analyze, games) reserve their slots first, so a miss
-        # in the last repertoire is not crowded out by the earlier ones.
         self._load_progress([rep.id for rep in reps])
-        remaining_size = max(0, session_size if session_size is not None else DEFAULT_SESSION_SIZE)
-        remaining_new = max(0, new_cap if new_cap is not None else DEFAULT_NEW_CAP)
-        reserved: Dict[str, int] = {}
-        for rep in reps:
-            nodes = self._node_index(rep.id)
-            misses = sum(is_flagged_miss(p) and node_id in nodes for node_id, p in self.progress_by_id(rep.id).items())
-            reserved[rep.id] = min(misses, remaining_size)
-            remaining_size -= reserved[rep.id]
-        plans: List[tuple[Repertoire, SessionPlan, int, int]] = []
-        for index, rep in enumerate(reps):
-            remaining_reps = len(reps) - index
-            size = -(-remaining_size // remaining_reps) + reserved[rep.id]
-            new = -(-remaining_new // remaining_reps)
-            plan = self._plan_single(rep, size, new)
-            plans.append((rep, plan, size, new))
-            remaining_size -= plan.counts.get("targets", 0) - reserved[rep.id]
-            remaining_new -= plan.counts.get("new_targets", 0)
-        for index, (rep, plan, size, new) in enumerate(plans):
-            if remaining_size <= 0:
-                break
-            targets, fresh = plan.counts.get("targets", 0), plan.counts.get("new_targets", 0)
-            if targets < size and fresh < new:
-                continue  # already took everything it had
-            more = self._plan_single(rep, targets + remaining_size, fresh + max(0, remaining_new))
-            remaining_size -= more.counts.get("targets", 0) - targets
-            remaining_new -= more.counts.get("new_targets", 0) - fresh
-            plans[index] = (rep, more, size, new)
-        return mix_plans(
-            [(rep.id, plan, preorder_index(rep.root_node, rep.color)) for rep, plan, _, _ in plans]
+        if only_target_nodes or target_node_ids:
+            requested = list(dict.fromkeys(target_node_ids or ()))
+            if only_target_nodes and not requested:
+                raise ValueError("a missed-move drill requires practice targets")
+            by_rep: Dict[str, List[str]] = {}
+            found: set[str] = set()
+            for rep in reps:
+                enabled_ids = {n.id for n in walk_effective(rep.root_node)}
+                mine = [nid for nid in requested if nid in enabled_ids]
+                if mine:
+                    by_rep[rep.id] = mine
+                    found.update(mine)
+            if set(requested) - found:
+                raise ValueError("practice targets must be enabled own moves in active repertoires")
+            plans = [
+                (
+                    rep.id,
+                    self._plan_single(
+                        rep,
+                        session_size=len(by_rep[rep.id]),
+                        target_node_ids=by_rep[rep.id],
+                        only_target_nodes=True,
+                    ),
+                    preorder_index(rep.root_node, rep.color),
+                )
+                for rep in reps
+                if rep.id in by_rep
+            ]
+            return mix_plans(plans)
+        return build_mixed_session_plan(
+            [(rep.root_node, rep.color, self.progress_by_id(rep.id)) for rep in reps],
+            session_size=session_size if session_size is not None else DEFAULT_SESSION_SIZE,
+            new_cap=new_cap if new_cap is not None else DEFAULT_NEW_CAP,
         )
 
     def preview(
@@ -524,16 +595,16 @@ class SmartTrainingService:
         return rows
 
     def _resumable(self, session: TrainingSession, reps: List[Repertoire]) -> bool:
-        """An unfinished session whose every card still resolves to nodes of
-        the scope's repertoires (O(cards) membership on the cached indexes)."""
+        """An unfinished session whose every card still resolves to enabled,
+        reachable nodes of the scope's repertoires (preventing card_index shifts)."""
         if not session.line_order or session.current_index >= len(session.line_order):
             return False
-        index_by_rep = {rep.id: self._node_index(rep.id) for rep in reps}
+        enabled_by_rep = {rep.id: {n.id for n in walk_effective(rep.root_node)} for rep in reps}
         for raw in session.line_order:
             card = decode_card(raw)
             if card is None:
                 return False
-            node_ids = index_by_rep.get(card.repertoire_id)
+            node_ids = enabled_by_rep.get(card.repertoire_id)
             if node_ids is None or any(target not in node_ids for target in card.target_ids):
                 return False
         return True
@@ -626,7 +697,7 @@ class SmartTrainingService:
             ids.update(
                 other.id for other in sibling_moves(repertoire.root_node, path, node)
             )
-        hydrate_opening_paths(repertoire.root_node, ids)
+        hydrate_opening_paths(repertoire.root_node, ids, index=self._index_for(repertoire))
 
     def _card_line(
         self, repertoire: Repertoire, card: TrainingCard
@@ -708,17 +779,55 @@ class SmartTrainingService:
         skipped, mirroring ``_context``'s stale-card skip. Every card names its
         repertoire (id/name/colour) so the client can flip the board and label
         the position per card in mixed sessions."""
-        cards: List[dict] = []
+        resolved_cards: List[Tuple[str, TrainingCard, Repertoire, List[OpeningNode], List[OpeningNode]]] = []
+        ids_by_rep: Dict[str, set[str]] = {}
+        rep_by_id: Dict[str, Repertoire] = {}
         cache: Dict[str, Optional[Repertoire]] = {repertoire.id: repertoire}
         for raw in session.line_order:
             card = decode_card(raw)
             if card is None:
                 continue
             card_rep = self._card_repertoire(session, card, cache)
-            resolved = self._card_line(card_rep, card) if card_rep is not None else None
-            if resolved is None:
+            if card_rep is None:
                 continue
-            path, line = resolved
+            try:
+                path = path_to_node(
+                    card_rep.root_node, card.last_target_id, index=self._index_for(card_rep)
+                )
+            except ValueError:
+                continue
+            line = line_targets(path, card_rep.color, card)
+            if line is None:
+                continue
+            rep_by_id[card_rep.id] = card_rep
+            bucket = ids_by_rep.setdefault(card_rep.id, set())
+            if path:
+                bucket.add(path[-1].id)
+            for node in line:
+                reply = self._reply_after(path, node)
+                if reply is not None:
+                    bucket.add(reply.id)
+                bucket.update(o.id for o in sibling_moves(card_rep.root_node, path, node))
+            resolved_cards.append((raw, card, card_rep, path, line))
+        pos_moves_by_rep: Dict[str, Dict[str, List[OpeningNode]]] = {}
+        wanted_by_rep: Dict[str, set[str]] = {}
+        for rep_id, node_ids in ids_by_rep.items():
+            rep_obj = rep_by_id[rep_id]
+            hydrate_opening_paths(rep_obj.root_node, node_ids, index=self._index_for(rep_obj))
+        for _raw, _card, card_rep, _path, line in resolved_cards:
+            keys = wanted_by_rep.setdefault(card_rep.id, set())
+            for node in line:
+                if node.move is not None and node.move.fen_before:
+                    keys.add(_fen_pos_key(node.move.fen_before))
+        for rep_id, wanted_keys in wanted_by_rep.items():
+            rep_obj = rep_by_id[rep_id]
+            pos_moves_by_rep[rep_id] = _find_position_moves(
+                rep_obj, wanted_keys, self._index_for(rep_obj)
+            )
+
+        cards: List[dict] = []
+        for raw, card, card_rep, path, line in resolved_cards:
+            pos_moves = pos_moves_by_rep.get(card_rep.id)
             targets = []
             for target_index, node in enumerate(line):
                 move = node.move
@@ -726,7 +835,7 @@ class SmartTrainingService:
                 run_in = target_run_in(path, line, target_index)
                 strategy, piece_hint, annotated = _hint(node)
                 reply = self._reply_after(path, node)
-                others = sibling_moves(card_rep.root_node, path, node)
+                others = position_alternatives(card_rep.root_node, path, node, pos_moves=pos_moves)
                 targets.append(
                     {
                         "node_id": node.id,
@@ -916,11 +1025,21 @@ class SmartTrainingService:
             expected = context.expected
             move = expected.move
             correct = played_uci == move.uci
-            other = None if correct else next(
-                (node for node in sibling_moves(card_rep.root_node, context.path, expected)
-                 if node.move.uci == played_uci),
-                None,
-            )
+            other = None
+            if not correct:
+                pos_moves = _find_position_moves(
+                    card_rep, {_fen_pos_key(move.fen_before)}, self._index_for(card_rep)
+                )
+                other = next(
+                    (
+                        node
+                        for node in position_alternatives(
+                            card_rep.root_node, context.path, expected, pos_moves=pos_moves
+                        )
+                        if node.move is not None and node.move.uci == played_uci
+                    ),
+                    None,
+                )
             if other is not None:
                 return SmartMoveResult(
                     correct=False,

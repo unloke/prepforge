@@ -38,28 +38,42 @@ export const buildOutbox = { key: "build", merge: mergeBuildOutbox };
 // Parents before children, however the queue was assembled: a move whose
 // parent is another queued move can only be sent once that parent has its real id.
 export function orderPendingBuildAdds(entries) {
-  let remaining = Array.isArray(entries) ? entries.slice() : [];
+  const list = Array.isArray(entries) ? entries : [];
+  if (list.length <= 1) return list.slice();
+  const pendingIds = new Set();
+  for (const e of list) if (e?.tempId) pendingIds.add(e.tempId);
+  const children = new Map();
+  const ready = [];
+  const inDegree = new Map();
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    const p = e?.parentRef;
+    if (p && p !== e.tempId && pendingIds.has(p)) {
+      inDegree.set(i, 1);
+      const arr = children.get(p);
+      if (arr) arr.push(i); else children.set(p, [i]);
+    } else {
+      ready.push(i);
+    }
+  }
   const ordered = [];
-  while (remaining.length) {
-    const waiting = new Set(
-      remaining.map((entry) => entry && entry.tempId).filter(Boolean),
-    );
-    const ready = [];
-    const rest = [];
-    for (const entry of remaining) {
-      const parentRef = entry && entry.parentRef;
-      if (parentRef && parentRef !== entry.tempId && waiting.has(parentRef)) {
-        rest.push(entry);
-      } else {
-        ready.push(entry);
+  const emitted = new Set();
+  for (let head = 0; head < ready.length; head++) {
+    const idx = ready[head];
+    const e = list[idx];
+    ordered.push(e);
+    emitted.add(idx);
+    const kids = e?.tempId && children.get(e.tempId);
+    if (kids) {
+      for (const k of kids) {
+        const rem = (inDegree.get(k) || 1) - 1;
+        inDegree.set(k, rem);
+        if (rem <= 0) ready.push(k);
       }
     }
-    if (!ready.length) {
-      ordered.push(...rest); // unresolvable chain: keep it, let the server judge
-      break;
-    }
-    ordered.push(...ready);
-    remaining = rest;
+  }
+  if (ordered.length < list.length) {
+    for (let i = 0; i < list.length; i++) if (!emitted.has(i)) ordered.push(list[i]);
   }
   return ordered;
 }

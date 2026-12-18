@@ -178,4 +178,50 @@ describe("first-gap coverage", () => {
     controller.abort();
     await expect(result).rejects.toMatchObject({ name: "AbortError" });
   });
+  it("follows transpositions through deeper descendants without throwing or duplicating gaps", async () => {
+    const nodes = tree([
+      ["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5"],
+      ["d4", "e6", "c4", "d5"],
+    ]);
+    const result = await scan(nodes, {
+      maxDepth: 7,
+      provider: provider((chess) => {
+        if (chess.get("c3")?.type === "n") {
+          return [{ move_uci: "g8f6", probability: 0.7 }, { move_uci: "f8e7", probability: 0.3 }];
+        }
+        if (chess.get("c4")?.type === "p") {
+          return chess.get("d5")
+            ? [{ move_uci: "e7e6", probability: 1 }]
+            : [{ move_uci: "d7d5", probability: 1 }];
+        }
+        return [{ move_uci: "d7d5", probability: 0.6 }, { move_uci: "e7e6", probability: 0.4 }];
+      }),
+    });
+    expect(result.coverage).toBeCloseTo(0.7);
+    expect(result.gapMass).toBeCloseTo(0.3);
+    expect(result.gaps).toHaveLength(1);
+    expect(result.gaps[0]).toMatchObject({ moveSan: "Be7", kind: "missing_branch" });
+    expect(result.gaps[0].impact).toBeCloseTo(0.3);
+    expect(result.gaps[0].reach).toBeCloseTo(1);
+    mass(result);
+  });
+  it("does not borrow transposed replies from descendants of a disabled branch", async () => {
+    const nodes = tree([
+      ["d4", "d5", "c4", "e6", "Nc3"],
+      ["d4", "e6", "c4", "d5"],
+    ]);
+    const d5Node = nodes.find((n) => n.parent_id === nodes[1].id && n.uci === "d7d5");
+    d5Node.is_enabled = false;
+    const result = await scan(nodes, {
+      maxDepth: 5,
+      provider: provider((chess) => {
+        if (chess.get("c4")?.type === "p") return [{ move_uci: "d7d5", probability: 1 }];
+        return [{ move_uci: "e7e6", probability: 1 }];
+      }),
+    });
+    expect(result.coverage).toBe(0);
+    expect(result.gapMass).toBe(1);
+    expect(result.gaps[0]).toMatchObject({ moveSan: "d5", kind: "missing_reply" });
+    mass(result);
+  });
 });

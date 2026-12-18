@@ -38,7 +38,7 @@ export function createOutbox({ domains, owner, generation, tabId, onPersist }) {
     try {
       // Capture before loading the storage chunk or draining live queues.
       const snapshot = structuredClone(serialize()), done = structuredClone(settled);
-      await (await outboxDatabase()).saveDurableOutbox(account, snapshot, done, merge);
+      await (await outboxDatabase()).saveDurableOutbox(account, snapshot, done, merge, { cloned: true });
       ok = true;
     } catch (error) { console.warn("Outbox persistence failed", error); }
     if (account === owner() && epoch === generation()) onPersist?.(ok);

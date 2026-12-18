@@ -7,7 +7,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export function isEngineSearchComplete(snapshot, targetDepth) {
   const depth = targetDepth ?? snapshot.max_depth ?? 0;
   const done = !snapshot.running && snapshot.current_depth > 0;
-  const reached = snapshot.current_depth >= depth && snapshot.pvs.length > 0;
+  const wantLines = Math.max(1, snapshot.multipv || 1);
+  const reached = snapshot.current_depth >= depth && snapshot.pvs.length >= wantLines
+    && snapshot.pvs.slice(0, wantLines).every((pv) => pv && pv.depth >= depth && pv.pv_uci?.length > 0);
   return done || reached;
 }
 

@@ -970,6 +970,7 @@ class NodeActionBody(BaseModel):
         "mark_prepared",
         "disable_branch",
         "enable_branch",
+        "enable_path",
         "delete",
         "add_comment",
         "add_tag",
@@ -1002,6 +1003,8 @@ def build_action(
             builder.disable_branch(rid, node_id)
         elif action == "enable_branch":
             builder.enable_branch(rid, node_id)
+        elif action == "enable_path":
+            builder.enable_path(rid, node_id)
         elif action == "delete":
             return builder.delete_node(rid, node_id)
         elif action == "add_comment":

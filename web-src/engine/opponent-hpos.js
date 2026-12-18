@@ -58,15 +58,15 @@ export class TiltTable {
     this.n = new Map(); // key -> visitCount
   }
 
-  add(key, cols, probs, played) {
+  add(key, cols, probs, played, w = 1) {
     if (key == null) return;
-    this.n.set(key, (this.n.get(key) || 0) + 1);
+    this.n.set(key, (this.n.get(key) || 0) + w);
     let ck = this.c.get(key);
     if (!ck) {
       ck = new Map();
       this.c.set(key, ck);
     }
-    ck.set(played, (ck.get(played) || 0) + 1);
+    ck.set(played, (ck.get(played) || 0) + w);
     if (probs) {
       let ek = this.e.get(key);
       if (!ek) {
@@ -75,7 +75,7 @@ export class TiltTable {
       }
       for (let i = 0; i < cols.length; i++) {
         const col = cols[i];
-        ek.set(col, (ek.get(col) || 0) + probs[i]);
+        ek.set(col, (ek.get(col) || 0) + w * probs[i]);
       }
     }
   }
@@ -126,14 +126,15 @@ export class HPosModel {
         probs = new Float64Array(cols.length);
         probs.fill(1 / cols.length);
       }
-      c[r.played] += 1;
+      const w = Number.isFinite(r.w) && r.w > 0 ? r.w : 1;
+      c[r.played] += w;
       if (probs) {
-        for (let j = 0; j < cols.length; j++) e[cols[j]] += probs[j];
+        for (let j = 0; j < cols.length; j++) e[cols[j]] += w * probs[j];
       }
-      this.own.add(r.own, cols, probs, r.played);
-      this.both.add(r.own != null || r.opp != null ? `${r.own ?? ""}|${r.opp ?? ""}` : null, cols, probs, r.played);
-      this.kpf.add(r.kpf, cols, probs, r.played);
-      this.pos.add(r.key, cols, probs, r.played);
+      this.own.add(r.own, cols, probs, r.played, w);
+      this.both.add(r.own != null || r.opp != null ? `${r.own ?? ""}|${r.opp ?? ""}` : null, cols, probs, r.played, w);
+      this.kpf.add(r.kpf, cols, probs, r.played, w);
+      this.pos.add(r.key, cols, probs, r.played, w);
     }
     const A = this.alpha;
     for (let i = 0; i < VOCAB_SIZE; i++) {
@@ -167,10 +168,12 @@ export class HPosModel {
     const lpHpos = normalizeLogProbs(zHpos);
     const lpEmp = new Float64Array(len);
     for (let i = 0; i < len; i++) lpEmp[i] = Math.log(pEmp[i] / empSum);
+    // Smooth Dirichlet fusion over hierarchical prior instead of a hard tau=1 cliff at n=1.
+    const lpHyb = pos.n > 0 ? bayesFuse(lpHpos, pos.c, pos.n, 4.0) : lpHpos;
     return {
       lpEmp,
       lpHpos,
-      lpHyb: pos.n > 0 ? lpEmp : lpHpos,
+      lpHyb,
       cx: pos.c,
       nPos: pos.n,
     };

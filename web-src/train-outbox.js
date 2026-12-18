@@ -66,6 +66,7 @@ export function ungroupAttempts(groups) {
   for (const [sessionId, attempts] of groups) {
     for (const a of attempts) {
       flat.push({ session_id: sessionId, node_id: a.node_id, correct: a.correct, attempt_uuid: a.attempt_uuid,
+        ...(a.hinted ? { hinted: true } : {}),
         ...(a.session_generation != null ? { session_generation: a.session_generation } : {}) });
     }
   }

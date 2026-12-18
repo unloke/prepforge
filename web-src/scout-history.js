@@ -18,8 +18,8 @@ export function scoutHistoryKey(usernames, color = "both") {
 
 // The per-game record keeps only what Scout reads. Dropped and rebuilt on load:
 // openingUcis/openingSans (the first openingEndPly moves), totalPly (the move
-// count) and sourceAccount (the source). Dropped for good, as nothing reads them:
-// opponentRating and nextOwnThinkSeconds. Moves are stored as one string each.
+// count) and sourceAccount (the source). Dropped for good: nextOwnThinkSeconds.
+// Moves are stored as one string each.
 export function compactScoutGame(game) {
   return {
     gameId: game.gameId ?? null,
@@ -29,6 +29,7 @@ export function compactScoutGame(game) {
     ucis: (game.ucis || []).join(" "),
     sans: (game.sans || []).join(" "),
     rating: game.rating || 0,
+    opponentRating: game.opponentRating || 0,
     datestamp: game.datestamp || 0,
     speed: game.speed,
     timeControl: game.timeControl ?? null,

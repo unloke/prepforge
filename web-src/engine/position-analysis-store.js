@@ -286,11 +286,6 @@ export function createPositionAnalysisStore({
     lane.idleTimer = null;
     if (lane.entry && lane.entry !== entry) keepPartial(lane.entry);
     unwatch(lane);
-    if (lane.provider && lane.depth !== depth) {
-      const old = lane.provider;
-      lane.provider = null;
-      Promise.resolve(old.close()).catch(() => {});
-    }
     if (!lane.provider) {
       lane.fresh = true;
       // The provider reports every depth it reaches; the lane captures each one, so a
@@ -309,12 +304,12 @@ export function createPositionAnalysisStore({
     lane.startedFor = token;
     const provider = lane.provider;
     try {
-      // A warm worker switches positions with `update` (stop + new go), no reboot.
+      // A warm worker switches positions/depths with `update` (stop + new go), no reboot.
       if (lane.fresh) {
         lane.fresh = false;
-        await provider.open({ fen: entry.fen, multipv });
+        await provider.open({ fen: entry.fen, multipv, depth });
       } else {
-        await provider.update({ fen: entry.fen, multipv });
+        await provider.update({ fen: entry.fen, multipv, depth });
       }
     } catch (error) {
       if (epoch !== generation || lane.startedFor !== token) return;

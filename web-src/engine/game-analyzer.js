@@ -164,8 +164,9 @@ export async function analyzeGamePositions(options) {
       const attempt = run?.start();
       try {
         return await analyzePositionsPass({ ...options, attempt,
-          reuse: fen => completed.get(fen) || options.reuse?.(fen),
-          onResult: (fen, ev) => { completed.set(fen, ev); options.onResult?.(fen, ev); },
+          sessionPool: pooled && options.engineRun ? options.engineRun : null,
+          reuse: fen => completed.get(fenPosKey(fen)) || options.reuse?.(fen),
+          onResult: (fen, ev) => { completed.set(fenPosKey(fen), ev); options.onResult?.(fen, ev); },
         });
       } catch (error) {
         // A clean cancel or per-position search timeout is not an allocation crash.
@@ -177,6 +178,49 @@ export async function analyzeGamePositions(options) {
   }
 }
 
+const fenPosKey = (fen) => {
+  const parts = String(fen || "").trim().split(/\s+/);
+  return parts.length >= 5 ? parts.slice(0, 5).join(" ") : String(fen || "");
+};
+
+function forcedMoveTarget(fen, knownKeys) {
+  try {
+    const chess = new Chess(fen);
+    if (chess.isGameOver()) return null;
+    const moves = chess.moves({ verbose: true });
+    if (moves.length !== 1) return null;
+    const mv = moves[0];
+    const mover = chess.turn();
+    chess.move(mv);
+    if (chess.isGameOver()) return null;
+    const afterKey = fenPosKey(chess.fen());
+    if (!knownKeys.has(afterKey) || afterKey === fenPosKey(fen)) return null;
+    return { uci: mv.from + mv.to + (mv.promotion || ""), mover, afterKey };
+  } catch (_) {
+    return null;
+  }
+}
+
+function synthesizeForcedEval(fen, uci, mover, evAfter) {
+  let mateIn = evAfter.mate_in ?? null;
+  if (mateIn !== null) {
+    const sideWins = (mover === "w" && mateIn > 0) || (mover === "b" && mateIn < 0);
+    if (sideWins) mateIn = mateIn > 0 ? mateIn + 1 : mateIn - 1;
+  }
+  const pv = [uci, ...(evAfter.pv || [])];
+  return {
+    score_cp: evAfter.score_cp ?? null,
+    mate_in: mateIn,
+    best_move_uci: uci,
+    pv,
+    pv_san: pvSan(fen, { pv_uci: pv }),
+    depth: evAfter.depth || 0,
+    nodes: evAfter.nodes ?? null,
+    second: null,
+    third: null,
+  };
+}
+
 async function analyzePositionsPass({
   positions,
   depth,
@@ -185,63 +229,103 @@ async function analyzePositionsPass({
   shouldCancel,
   concurrency,
   maxNodes = DEFAULT_MAX_NODES,
-  // Injectable for tests; the live flow always uses the browser Stockfish provider.
   createProvider = createEngineProvider,
-  // A finished eval the caller already holds for a FEN at this depth (or null): it is
-  // used as-is instead of searching again.
   reuse = null,
-  // Called once per distinct FEN as soon as its eval is known (reused or searched), so
-  // a consumer can show results while the rest of the game is still running.
   onResult = null,
   attempt = null,
+  sessionPool = null,
 }) {
   const pooled = createProvider === createEngineProvider;
   const targetDepth = Math.max(1, Math.min(Number(depth) || 16, 60));
   const total = positions.length;
   if (!total) return new Map();
 
-  // Deduplicate the work: build the list of distinct FENs (in first-appearance order)
-  // plus, for each, how many input indices it covers. Progress is still reported on the
-  // ORIGINAL position scale (what the UI's toast shows), so a unique FEN that covers N
-  // indices advances the bar by N when it finishes.
+  // Deduplicate by 5-field position key (ignoring fullmove number) so transpositions
+  // and repetitions search once and fan out to every raw FEN that shares the position.
   const uniqueFens = [];
-  const coverage = new Map(); // fen -> count of indices sharing it
+  const seenRaw = new Set();
+  const uniqueKeys = [];
+  const keyToFens = new Map();
+  const coverage = new Map();
   for (const fen of positions) {
-    const seen = coverage.get(fen);
-    if (seen === undefined) {
-      coverage.set(fen, 1);
-      uniqueFens.push(fen);
+    if (!seenRaw.has(fen)) { seenRaw.add(fen); uniqueFens.push(fen); }
+    const key = fenPosKey(fen);
+    const list = keyToFens.get(key);
+    if (!list) {
+      keyToFens.set(key, [fen]);
+      coverage.set(key, 1);
+      uniqueKeys.push(key);
     } else {
-      coverage.set(fen, seen + 1);
+      if (!list.includes(fen)) list.push(fen);
+      coverage.set(key, coverage.get(key) + 1);
     }
   }
 
-  const evalByFen = new Map();
+  const evalByKey = new Map();
   let completed = 0;
-  // Advance progress by every original index this FEN covered, so the bar reaches the
-  // full position total even though the engine ran fewer distinct searches.
-  function reportProgress(fen) {
-    completed += coverage.get(fen) || 1;
+  function record(key, ev) {
+    if (evalByKey.has(key)) return;
+    evalByKey.set(key, ev);
+    if (typeof onResult === "function") {
+      for (const rawFen of keyToFens.get(key) || []) {
+        try { onResult(rawFen, ev); } catch (_) { /* a consumer's error never stops the pass */ }
+      }
+    }
+    completed += coverage.get(key) || 1;
     if (typeof onProgress === "function") onProgress(completed, total);
   }
-  function record(fen, ev) {
-    evalByFen.set(fen, ev);
-    if (typeof onResult === "function") {
-      try { onResult(fen, ev); } catch (_) { /* a consumer's error never stops the pass */ }
-    }
-    reportProgress(fen);
-  }
-  // Positions the caller already has never reach a worker.
   const pending = [];
-  for (const fen of uniqueFens) {
-    const known = typeof reuse === "function" ? reuse(fen) : null;
-    if (known) record(fen, known);
-    else pending.push(fen);
+  const forcedLinks = [];
+  const forcedAfterByKey = new Map();
+  const createsForcedCycle = (fromKey, afterKey) => {
+    let cur = afterKey;
+    const seen = new Set([fromKey]);
+    while (cur) {
+      if (seen.has(cur)) return true;
+      seen.add(cur);
+      cur = forcedAfterByKey.get(cur);
+    }
+    return false;
+  };
+  const allKeys = new Set(uniqueKeys);
+  for (const key of uniqueKeys) {
+    const rawFens = keyToFens.get(key);
+    let known = null;
+    if (typeof reuse === "function") {
+      for (const rawFen of rawFens) {
+        known = reuse(rawFen);
+        if (known) break;
+      }
+    }
+    if (known) {
+      record(key, known);
+      continue;
+    }
+    const repFen = rawFens[0];
+    if (multipv === 1) {
+      const forced = forcedMoveTarget(repFen, allKeys);
+      if (forced && !createsForcedCycle(key, forced.afterKey)) {
+        forcedAfterByKey.set(key, forced.afterKey);
+        forcedLinks.push({ key, fen: repFen, ...forced });
+        continue;
+      }
+    }
+    pending.push({ key, fen: repFen });
   }
-  // Shared dynamic queue over distinct FENs: workers hand out by index, not by chunk.
-  let nextUnique = 0;
-  // Set by any worker that throws (real error or cancel) so its siblings stop pulling
-  // new work instead of running the rest of the queue to completion.
+  const workerCount = Math.max(
+    1,
+    Math.min(resolveConcurrency(concurrency ?? attempt?.workers), attempt?.workers ?? MAX_CONCURRENCY, pending.length),
+  );
+  // Contiguous reversed chunks on full-game passes keep Stockfish's TT warm across
+  // adjacent plies while still letting fast workers pull more chunks for load balance.
+  const chunkSize = pending.length < 6 || pending.length <= workerCount
+    ? 1
+    : Math.max(2, Math.min(6, Math.ceil(pending.length / (workerCount * 4))));
+  const chunks = [];
+  for (let i = 0; i < pending.length; i += chunkSize) {
+    chunks.push(pending.slice(i, i + chunkSize).reverse());
+  }
+  let nextChunk = 0;
   let aborted = false;
 
   const externalCancel = () =>
@@ -249,17 +333,8 @@ async function analyzePositionsPass({
   const endBatch = pooled ? stockfishBudget.beginBatch() : () => {};
   const cancelled = () => aborted || externalCancel();
 
-  function takeNextFen() {
-    if (cancelled() || nextUnique >= pending.length) return null;
-    const fen = pending[nextUnique];
-    nextUnique += 1;
-    return fen;
-  }
-
   async function workerLoop() {
-    let provider, opened = false;
-    // Allocation/handshake waits happen before search polling. Keep cancellation
-    // and the deadline active there too, so queued jobs cannot hang indefinitely.
+    let provider, opened = false, healthy = false;
     async function startRead(read) {
       let timer;
       try {
@@ -275,97 +350,90 @@ async function analyzePositionsPass({
       } finally { clearInterval(timer); }
     }
     try {
-      // The run owns the guard and fallback. A per-worker startup failure must not
-      // change the profile while sibling workers are still settling.
-      provider = createProvider({ maxDepth: targetDepth, maxNodes, batch: true,
-        profileManaged: false, net: attempt?.net });
-      while (!cancelled()) {
-        const fen = takeNextFen();
-        if (fen == null) break;
-
-        // Game-over positions (e.g. the final fen_after of a checkmating PGN)
-        // produce no engine info — Stockfish just returns `bestmove (none)`. Skip
-        // the engine entirely so we don't block on the per-position timeout.
-        if (isTerminalPosition(fen)) {
-          record(fen, terminalEval(fen));
-          continue;
-        }
-
-        // Reuse this worker's session across its positions: open the first,
-        // update the rest.
-        if (!opened) {
-          await startRead(() => provider.open({ fen, multipv, depth: targetDepth }));
-          opened = true;
-        } else {
-          await startRead(() => provider.update({ fen, multipv, depth: targetDepth }));
-        }
-
-        record(fen, await waitForEval(provider, fen, targetDepth, cancelled));
+      const borrowed = sessionPool?.takeWorker?.();
+      if (borrowed) {
+        provider = borrowed;
+        opened = true;
+      } else {
+        provider = createProvider({ maxDepth: targetDepth, maxNodes, batch: true,
+          profileManaged: false, net: attempt?.net });
       }
+      while (!cancelled()) {
+        if (nextChunk >= chunks.length) break;
+        const chunk = chunks[nextChunk++];
+        for (const item of chunk) {
+          if (cancelled()) break;
+          const { key, fen } = item;
+          if (isTerminalPosition(fen)) {
+            record(key, terminalEval(fen));
+            continue;
+          }
+          if (!opened) {
+            await startRead(() => provider.open({ fen, multipv, depth: targetDepth }));
+            opened = true;
+          } else {
+            await startRead(() => provider.update({ fen, multipv, depth: targetDepth }));
+          }
+          record(key, await waitForEval(provider, fen, targetDepth, cancelled));
+        }
+      }
+      healthy = !cancelled();
     } catch (err) {
-      // Stop the other workers, then surface the failure to the caller.
       aborted = true;
       throw err;
     } finally {
-      // Every pass closes its own worker. A finished pass's worker used to be parked
-      // for POOL_IDLE_MS on the hope that a follow-up batch would pick it up, but a
-      // batch opens with `beginBatch()`, which reclaims idle engines before any worker
-      // loop can take one (measured: 0 pool hits over a whole session with the Maia
-      // follow-ups included) — so the parked worker only held its reserved heap.
       if (provider) {
-        try {
-          await provider.close();
-        } catch (_) {
-          /* ignore teardown errors */
+        if (healthy && sessionPool?.parkWorker) {
+          sessionPool.parkWorker(provider);
+        } else {
+          try { await provider.close(); } catch (_) { /* ignore teardown errors */ }
         }
       }
     }
   }
 
-  const workerCount = Math.max(
-    1,
-    Math.min(resolveConcurrency(concurrency ?? attempt?.workers), attempt?.workers ?? MAX_CONCURRENCY, pending.length),
-  );
   const settled = await Promise.allSettled(
     pending.length ? Array.from({ length: workerCount }, () => workerLoop()) : [],
   );
 
   endBatch();
-  // A sibling may report cancellation first in pool order. Preserve the engine
-  // failure that stopped the queue so the caller can step down and retry it.
+  let remainingForced = forcedLinks;
+  while (remainingForced.length) {
+    const next = [];
+    let progressed = false;
+    for (const link of remainingForced) {
+      const evAfter = evalByKey.get(link.afterKey);
+      if (evAfter) {
+        record(link.key, synthesizeForcedEval(link.fen, link.uci, link.mover, evAfter));
+        progressed = true;
+      } else {
+        next.push(link);
+      }
+    }
+    if (!progressed) break;
+    remainingForced = next;
+  }
+  const fanOut = () => {
+    const map = new Map();
+    for (const fen of uniqueFens) {
+      const ev = evalByKey.get(fenPosKey(fen));
+      if (ev) map.set(fen, ev);
+    }
+    return map;
+  };
   const rejection = settled.find(s => s.status === "rejected" && isEngineFailure(s.reason)) ||
     settled.find((s) => s.status === "rejected");
   if (rejection) {
     const err = rejection.reason;
-    // Budget-expiry cancellation (AnalysisCancelled from workers) should include partial
-    // results so the caller can use what was computed before time ran out.
-    if (err instanceof AnalysisCancelled) {
-      const partialResults = new Map();
-      for (const fen of uniqueFens) {
-        if (evalByFen.has(fen)) partialResults.set(fen, evalByFen.get(fen));
-      }
-      err.partialResults = partialResults;
-    }
+    if (err instanceof AnalysisCancelled) err.partialResults = fanOut();
     throw err;
   }
-  // External cancellation makes workers exit their loop cleanly (no throw), so
-  // re-check here to preserve the original "cancel → throw" contract.
   if (externalCancel()) {
-    const partialResults = new Map();
-    for (const fen of uniqueFens) {
-      if (evalByFen.has(fen)) partialResults.set(fen, evalByFen.get(fen));
-    }
     const err = new AnalysisCancelled();
-    err.partialResults = partialResults;
+    err.partialResults = fanOut();
     throw err;
   }
-
-  // Fan out: one entry per distinct FEN, in first-appearance order.
-  const results = new Map();
-  for (const fen of uniqueFens) {
-    if (evalByFen.has(fen)) results.set(fen, evalByFen.get(fen));
-  }
-  return results;
+  return fanOut();
 }
 
 export { AnalysisCancelled };

@@ -1,4 +1,4 @@
-import { localBoardAfterMove } from "../chess-local.js";
+import { localBoardAfterMove, localBoardInfo } from "../chess-local.js";
 import {
   moverWinChanceAfter,
   sanityExclusion,
@@ -479,6 +479,9 @@ export async function attachAlternativeGaps({ candidates, critical = [], evals, 
       const others = lines.filter((l) => l.move_uci !== item.uci);
       if (others[0]) item.only_move_gap = playedWc - wc(others[0], side);
       if (others[1]) item.two_move_gap = playedWc - wc(others[1], side);
+      else if (others.length === 1 && localBoardInfo(fen).legal_moves.length === 2) {
+        item.two_move_gap = item.only_move_gap;
+      }
     }
   }
 }

@@ -7,6 +7,7 @@ import { paintSwap, reveal } from "../list-enter.js";
 import "./scout.css";
 import { createEnrichPipeline } from "../enrich-pipeline.js";
 import { countOf, nounOf } from "../plural.js";
+import { ensureExplorerClient } from "../explorer-client.js";
 
 import {
   applyScoutColorTabs,
@@ -515,8 +516,12 @@ export function createScoutView(deps) {
   function flushRender({ settled = false } = {}) {
     if (!scoutState?.games?.length) return;
     scoutState.profile = scoutModule.opponentProfile(scoutState.games);
-    scoutState.explorerByColor = {};
-    scoutState.engineAggByColor = {};
+    const nextScope = `${scoutState.games.length}|${scoutState.activeSpeed || "all"}`;
+    if (scoutState._enrichedScope !== nextScope) {
+      scoutState.explorerByColor = {};
+      scoutState.engineAggByColor = {};
+      scoutState._enrichedScope = nextScope;
+    }
     renderScoutReport();
     if (isStreaming()) return;
     for (const pipeline of [explorerEnrich, engineAgg]) pipeline[settled ? "flush" : "schedule"]();
@@ -563,7 +568,11 @@ export function createScoutView(deps) {
       const { runScoutPersonalization } = await import("../scout-personalize.js");
       if (!isCurrent()) return;
       patchEngineProgressUI();
-      await runScoutPersonalization({ scoutState, scopeKey, isCurrent, setEngineProgress });
+      const preferredColor = getResultsEl()?.querySelector?.(".scout-section[data-scout-color]:not([hidden])")?.dataset?.scoutColor || null;
+      await runScoutPersonalization({
+        scoutState, scopeKey, isCurrent, setEngineProgress, preferredColor,
+        onColorReady: () => { if (isCurrent()) renderScoutReport({ force: true }); },
+      });
     } catch (err) {
       if (!isCurrent()) return;
       console.warn("[scout-plan]", err?.message || err);
@@ -663,25 +672,19 @@ export function createScoutView(deps) {
       scoutState.explorerByColor ||= {};
       let changed = false;
 
-      for (const oppColor of ["white", "black"]) {
-        if (gen !== explorerEnrich.generation) return;
+      const tasks = ["white", "black"].map(async (oppColor) => {
         const section = scoutState.sections?.[oppColor];
-        if (!section?.trie) continue;
-        const positions = scoutExplorerModule.collectExplorerProbePositions(
-          section.trie,
-          scoutModule.fenAfterLine,
-          { oppColor },
-        );
+        if (!section?.trie) return false;
+        const positions = scoutExplorerModule.collectExplorerProbePositions(section.trie, scoutModule.fenAfterLine, { oppColor });
         const reads = await scoutExplorerModule.fetchExplorerReads({
-          fetchStats: client.fetchStats.bind(client),
-          positions,
-          opponentRating: rating,
+          fetchStats: client.fetchStats.bind(client), positions, opponentRating: rating,
           shouldCancel: () => gen !== explorerEnrich.generation,
         });
-        if (gen !== explorerEnrich.generation) return;
+        if (gen !== explorerEnrich.generation) return false;
         scoutState.explorerByColor[oppColor] = reads;
-        changed = true;
-      }
+        return true;
+      });
+      changed = (await Promise.all(tasks)).some(Boolean);
 
       if (changed && gen === explorerEnrich.generation) {
         renderScoutReport();
@@ -698,8 +701,7 @@ export function createScoutView(deps) {
   }
 
   async function explorerClient() {
-    return scoutExplorerClient || import("../explorer.js")
-      .then(({ createExplorerClient }) => (scoutExplorerClient ||= createExplorerClient({})));
+    return scoutExplorerClient || (scoutExplorerClient = await ensureExplorerClient());
   }
 
   function localScoutLineDetailHtml(line, idx, oppColor, rowKind = "line") {
@@ -764,7 +766,7 @@ export function createScoutView(deps) {
     const fail = () => { failed = true; setStatus("Couldn't open this line in Analyze.", { severity: "error" }); };
     void loadPgnIntoAnalyze(pgn, { quiet: true, orientation: oppColor === "white" ? "black" : "white", onInvalid: fail }).catch(fail);
     const drawer = document.getElementById("pgn-drawer");
-    if (drawer) drawer.open = true;
+    if (drawer) drawer.open = false;
     switchView("analyze");
     if (!failed) setStatus(`Loaded ${username}'s line. Press Review to start.`);
   }
@@ -773,6 +775,7 @@ export function createScoutView(deps) {
   const prepWriter = createScoutPrepWriter({ ...deps,
     loadScoutModule: async () => { await loadScoutModule(); return scoutModule; },
     getScoutState: () => scoutState,
+    onPrepWritten: () => { if (scoutState) renderScoutReport({ force: true }); },
   });
   const scoutAddToPrep = prepWriter.addToPrep;
   const scoutPrepareAll = prepWriter.prepareAll;

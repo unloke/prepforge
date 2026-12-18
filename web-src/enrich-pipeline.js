@@ -14,9 +14,15 @@ export function createEnrichPipeline({ debounceMs, run }) {
     ready = false;
     const gen = generation;
     busy = true;
-    const result = run(gen);
+    let result;
+    try {
+      result = run(gen);
+    } catch {
+      if (gen === generation) busy = false;
+      return;
+    }
     if (!result?.then) { busy = false; return; }
-    active = Promise.resolve(result).finally(() => {
+    active = Promise.resolve(result).catch(() => {}).finally(() => {
       active = null;
       if (gen === generation) busy = false;
       drain();

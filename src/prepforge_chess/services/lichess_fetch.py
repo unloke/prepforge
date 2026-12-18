@@ -262,6 +262,8 @@ def _export_games(username: str, count: int, accept: str, timeout: float, *,
         "evals": "false",
         "opening": "false",
         "literate": "false",
+        # Standard chess pools only: variants cannot match standard openings.
+        "perfType": "ultraBullet,bullet,blitz,rapid,classical,correspondence",
         **extra,
     }
     url = "{0}?{1}".format(
@@ -530,7 +532,11 @@ def compare_recent_games(
     fetched = fetch_recent_pgns(username, count, timeout=timeout)
     core = chess_core or ChessCore()
     # Owner-scoped: only compare against this user's own repertoires, never everyone's.
-    matcher = RepertoireMatcher(repository.list_repertoires(owner_user_id=owner_user_id, active_only=True))
+    matcher = RepertoireMatcher(
+        repository.list_repertoires(
+            owner_user_id=owner_user_id, active_only=True, include_evaluations=False
+        )
+    )
 
     summaries: List[GameMatchSummary] = []
     for entry in fetched:
@@ -602,7 +608,9 @@ def compare_many_identities(
         futures = [pool.submit(_one, name) for name in names]
         # The repertoire load runs while the fetches are in flight, not before.
         matcher = RepertoireMatcher(
-            repository.list_repertoires(owner_user_id=owner_user_id, active_only=True)
+            repository.list_repertoires(
+                owner_user_id=owner_user_id, active_only=True, include_evaluations=False
+            )
         )
         for future in futures:
             username, fetched, error = future.result()

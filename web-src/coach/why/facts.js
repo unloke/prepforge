@@ -689,7 +689,7 @@ function homeMinors(b, side) {
 function undeveloped(fen, played, best) {
   const root = new Board(fen), home = homeMinors(root, root.turn);
   const develops = (u) => { const m = move(u); return home.includes(m.from) || root.isCastling(m); };
-  return home.length >= 2 && !develops(played[0]) && develops(best[0])
+  return home.length >= 2 && played?.length && best?.length && !develops(played[0]) && develops(best[0])
     ? [{ line: "played", type: "undeveloped", piece: null, ply: 1, at: home.map(name) }] : [];
 }
 

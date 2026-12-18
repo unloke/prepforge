@@ -441,4 +441,53 @@ describe("analysis crash guard and single retry", () => {
     f.engineRun.done();
     expect(f.data.has(CRASH_KEY)).toBe(false);
   });
+
+  it("deduplicates positions by 5-field key and short-circuits forced 1-legal-move plies", async () => {
+    const move1 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    const move5 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 5";
+    // White king on h1 in check from black rook on h8 with pawn on g2 and rook on g1: only legal move is Kg1? Wait: use exact forced check:
+    // White king on a1, black rook on a8, white pawns on b2 & b1 blocked -> only Ka2? Actually: 7k/8/8/8/8/8/1r6/K7 w - - 0 1 -> Kxb2 is the only legal move!
+    const forcedBefore = "7k/p7/8/8/8/8/1r6/K7 w - - 0 1";
+    const forcedAfter = "7k/p7/8/8/8/8/1K6/8 b - - 0 1";
+    const searched = [];
+    const out = await analyzeGamePositions({
+      positions: [move1, move5, forcedBefore, forcedAfter],
+      depth: 12,
+      concurrency: 1,
+      createProvider: () => {
+        let snap = { running: false, current_depth: 0, pvs: [], error: null, fen: null };
+        const run = async ({ fen }) => {
+          searched.push(fen);
+          snap = { running: false, current_depth: 12, error: null, fen, pvs: [{ score_cp: 42, mate_in: null, pv_uci: ["h8g7"] }] };
+        };
+        return { open: run, update: run, snapshot: () => snap, close: async () => {} };
+      },
+    });
+    expect(searched).toEqual([move1, forcedAfter]);
+    expect(out.get(move5)).toEqual(out.get(move1));
+    expect(out.get(forcedBefore)).toMatchObject({ score_cp: 42, best_move_uci: "a1b2", pv: ["a1b2", "h8g7"], depth: 12 });
+  });
+
+  it("resolves multi-step forced chains regardless of input order", async () => {
+    const step1 = "4rk2/4p1p1/8/8/8/8/5nPP/5RNK w - - 0 1";
+    const step2 = "4rk2/4p1p1/8/8/8/8/5RPP/6NK b - - 0 1";
+    const step3 = "4r1k1/4p1p1/8/8/8/8/5RPP/6NK w - - 1 2";
+    const searched = [];
+    const out = await analyzeGamePositions({
+      positions: [step2, step1, step3],
+      depth: 10,
+      concurrency: 1,
+      createProvider: () => {
+        let snap = { running: false, current_depth: 0, pvs: [], error: null, fen: null };
+        const run = async ({ fen }) => {
+          searched.push(fen);
+          snap = { running: false, current_depth: 10, error: null, fen, pvs: [{ score_cp: 120, mate_in: null, pv_uci: ["f2f1"] }] };
+        };
+        return { open: run, update: run, snapshot: () => snap, close: async () => {} };
+      },
+    });
+    expect(searched).toEqual([step3]);
+    expect(out.get(step2)).toMatchObject({ score_cp: 120, best_move_uci: "f8g8", depth: 10 });
+    expect(out.get(step1)).toMatchObject({ score_cp: 120, best_move_uci: "f1f2", pv: ["f1f2", "f8g8", "f2f1"], depth: 10 });
+  });
 });

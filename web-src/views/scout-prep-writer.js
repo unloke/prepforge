@@ -8,6 +8,7 @@
 import { countOf } from "../plural.js";
 import { scoutLineText } from "../scout.js";
 import { scoutLineKey } from "../scout-report.js";
+import { isStandardStartRepertoire } from "./scout-trees.js";
 import {
   addLineToLookup, bestCoveringRepertoireId, copyLookup, divergenceNote, ownMoveDivergence, sameDivergence,
 } from "../scout-prep-divergence.js";
@@ -33,7 +34,7 @@ export function createScoutPrepWriter(deps) {
     api, setStatus, switchView, showInputModal, createRepertoirePrompt, editRepertoire,
     boardAfterMove, buildProvisionalNode, hardFlushBuild, selectBuildNode, resolveBuildId,
     setBuildSync, notices, getBuildState, getBuildNodeById, queueBuildAdd,
-    rememberHandoff = () => {}, loadScoutModule, getScoutState,
+    rememberHandoff = () => {}, loadScoutModule, getScoutState, onPrepWritten = null,
   } = deps;
   // Covers the write too: a second click while the first line is still being
   // written would open the picker again and write the line twice.
@@ -44,7 +45,7 @@ export function createScoutPrepWriter(deps) {
     let reps = [];
     try {
       const payload = await api("/api/repertoires");
-      reps = (payload.repertoires || []).filter((r) => r.is_active !== false && r.color === myColor);
+      reps = (payload.repertoires || []).filter((r) => r.is_active !== false && r.color === myColor && isStandardStartRepertoire(r));
     } catch (error) { setStatus(error.message); return null; }
     const scoutState = getScoutState();
     const createNew = async () => {
@@ -171,6 +172,14 @@ export function createScoutPrepWriter(deps) {
     for (const uci of remaining) {
       const existing = freshBuild.nodes.find((n) => n.parent_id === parentId && n.uci === uci);
       if (existing) {
+        if (existing.is_enabled === false) {
+          // Enable this move and its ancestors only: the other lines you switched
+          // off below it stay off.
+          try {
+            await api("/api/build/action", { method: "POST", body: { repertoire_id: repId, action: "enable_path", node_id: existing.id } });
+            existing.is_enabled = true;
+          } catch { complete = false; break; }
+        }
         parentId = existing.id;
         parent = getBuildNodeById?.(parentId) || existing;
         lastNodeId = parentId;
@@ -200,6 +209,11 @@ export function createScoutPrepWriter(deps) {
     if (syncError) { setStatus(syncError, { severity: "error" }); return { syncError }; }
     const resolvedId = resolveBuildId(lastNodeId);
     if (flush) await selectBuildNode(resolvedId);
+    const scoutState = getScoutState();
+    const bucket = side && scoutState?.lookups?.[side];
+    const entry = Array.isArray(bucket) ? bucket.find((e) => e.rep?.id === repId) : null;
+    if (entry?.lookup) addLineToLookup(entry.lookup, ucisToWrite);
+    onPrepWritten?.({ repId, side, ucis: ucisToWrite });
     rememberHandoff({
       source: "scout",
       reason: "scout-add-to-prep",

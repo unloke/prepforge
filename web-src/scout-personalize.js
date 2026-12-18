@@ -78,25 +78,32 @@ export function createPrepTreeSfClient({
     });
   }
 
+  const posKey4 = (fen) => {
+    const p = String(fen || "").trim().split(/\s+/);
+    return p.length >= 4 ? p.slice(0, 4).join(" ") : String(fen || "");
+  };
+
   return {
     singleCache,
     mpvCache,
     async evalSingle(fen) {
-      if (singleCache.has(fen)) return singleCache.get(fen);
+      const fk = posKey4(fen);
+      if (singleCache.has(fk)) return singleCache.get(fk);
       const chess = new Chess(fen);
       const term = terminalStmWinProb(chess);
       if (term !== null) {
         const res = { wp: term };
-        singleCache.set(fen, res);
+        singleCache.set(fk, res);
         return res;
       }
       const snap = await query(fen, 1);
       const stm = whitePvToStm(snap?.pvs?.[0], isBlackToMove(fen)) || { cp: 0 };
-      singleCache.set(fen, stm);
+      singleCache.set(fk, stm);
       return stm;
     },
     async evalMultiPv(fen, multipv = 5) {
-      const k = `${multipv}|${fen}`;
+      const fk = posKey4(fen);
+      const k = `${multipv}|${fk}`;
       if (mpvCache.has(k)) return mpvCache.get(k);
       const chess = new Chess(fen);
       const legalCount = chess.moves().length;
@@ -111,7 +118,7 @@ export function createPrepTreeSfClient({
         .map((pv) => whitePvToStm(pv, black))
         .filter((pv) => pv && pv.uci && (pv.cp != null || pv.mate != null));
       mpvCache.set(k, out);
-      if (out.length && !singleCache.has(fen)) singleCache.set(fen, out[0]);
+      if (out.length && !singleCache.has(fk)) singleCache.set(fk, out[0]);
       return out;
     },
     async close() {
@@ -363,13 +370,19 @@ export async function scorePassiveExcess({ candidates, policyBatchFn, sfSingleFn
     ])];
     const pPers = normalizedSubsetProbs(lpPers, kept);
     const pBase = normalizedSubsetProbs(lpBase, kept);
-    let ePers = 0, eBase = 0, topReplyUci = it.legalUcis[kept[0]], topReplyProb = -1;
+    let topReplyUci = it.legalUcis[kept[0]], topReplyProb = -1, l1 = 0;
     for (let j = 0; j < kept.length; j++) {
-      const uci = it.legalUcis[kept[j]];
-      const wpYou = await evalChildYourPov(it.fen, uci);
-      ePers += pPers[j] * wpYou;
-      eBase += pBase[j] * wpYou;
-      if (pPers[j] > topReplyProb) { topReplyProb = pPers[j]; topReplyUci = uci; }
+      l1 += Math.abs(pPers[j] - pBase[j]);
+      if (pPers[j] > topReplyProb) { topReplyProb = pPers[j]; topReplyUci = it.legalUcis[kept[j]]; }
+    }
+    let ePers = 0, eBase = 0;
+    // Since wpYou ∈ [0, 1], |E_pers[wp] - E_base[wp]| <= 0.5 * L1(pPers, pBase): skip SF when too small to be a habit.
+    if (0.5 * l1 >= HABIT_EXCESS) {
+      for (let j = 0; j < kept.length; j++) {
+        const wpYou = await evalChildYourPov(it.fen, it.legalUcis[kept[j]]);
+        ePers += pPers[j] * wpYou;
+        eBase += pBase[j] * wpYou;
+      }
     }
     const excessWp = ePers - eBase;
     scored.push({
@@ -393,6 +406,8 @@ export async function runScoutPersonalization({
   scopeKey,
   isCurrent,
   setEngineProgress,
+  preferredColor = null,
+  onColorReady = null,
 }) {
   scoutState.twinState = "loading";
   scoutState.sfTreeCaches ||= { single: new Map(), mpv: new Map() };
@@ -410,6 +425,9 @@ export async function runScoutPersonalization({
       mpvCache: scoutState.sfTreeCaches.mpv,
     });
     const activeColors = ["white", "black"].filter((c) => (scoutState.sections?.[c]?.gameCount || 0) > 0);
+    if (preferredColor && activeColors.includes(preferredColor)) {
+      activeColors.sort((a, b) => (a === preferredColor ? -1 : b === preferredColor ? 1 : 0));
+    }
     for (const [ci, oppColor] of activeColors.entries()) {
       const plan = await buildPersonalizedPlanForColor({
         oppColor, provider,
@@ -417,13 +435,14 @@ export async function runScoutPersonalization({
         medianElo: built.medianElo,
         observedLines: scoutState.sections?.[oppColor]?.openingLines || [],
         sfClient, shouldCancel: () => !isCurrent(),
-        // One bar across both colours, so it never runs back to the start.
         onProgress: (p) => {
           if (isCurrent()) setEngineProgress({ ...p, done: ci * p.total + p.done, total: p.total * activeColors.length });
         },
       });
       if (!isCurrent()) return;
       plans[oppColor] = plan;
+      scoutState.personalizedPlan = { ...plans };
+      onColorReady?.(oppColor);
     }
     scoutState.personalizedPlan = plans;
     scoutState.twinAvailable = provider.canTrainTwin && built.dataset.n >= TWIN_MIN_MOVES;

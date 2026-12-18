@@ -1225,7 +1225,7 @@ export function buildScoutSectionReport(
     oppColor,
     { speedFilter, trie, baselineScorePct: baseline, limit: SCOUT_BRANCH_HARD_CEILING },
   );
-  let weaknessTargets = planState === "ready" && personalizedPlan?.lines?.length
+  let weaknessTargets = (planState === "ready" || personalizedPlan?.lines?.length) && personalizedPlan?.lines?.length
     ? personalizedPlan.lines.map((line) => myLookups.reduce((best, { rep, lookup }) => {
       const g = scoutModule.gradeLines(lookup, [line])[0];
       return !best || g.covered > best.covered ? { ...g, repId: rep.id, repName: rep.name, gap: lineGap(lookup, line.ucis, oppColor === "white" ? "black" : "white") } : best;
@@ -1502,10 +1502,7 @@ export async function handleScoutResultsClick(event, ctx) {
     const color = prepAllBtn.dataset.color;
     const sectionData = state.sections[color];
     if (sectionData) {
-      const lines = [
-        ...(sectionData.prepTargets || sectionData.weaknessTargets || []),
-        ...sectionData.gradedLines.filter((l) => !l.prepared),
-      ];
+      const lines = (sectionData.prepTargets || sectionData.weaknessTargets || []).filter((l) => !l.prepared);
       await callbacks.scoutPrepareAll(lines, color);
     }
     return;

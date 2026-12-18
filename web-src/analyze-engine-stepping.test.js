@@ -1,6 +1,7 @@
 import { html } from "./html.js";
 import { describe, expect, it, vi } from "vitest";
 import { formatEngineEval } from "./engine-eval.js";
+import { evaluationToWin } from "./explain.js";
 import { pvSan } from "./chess-local.js";
 import { readFileSync } from "node:fs";
 import { appSource } from "./test-app-source.js";
@@ -15,7 +16,7 @@ function widgetHarness({ coachOn = false } = {}) {
     setEngineBestArrow: vi.fn(), localGameOver: () => null, pvSan,
     activeViewName: () => "analyze", effectiveStockfishDepth: () => 16,
     createSharedEvaluationProvider: vi.fn(), ...asSlices({}), boards: {}, START_FEN: "start",
-    explorerEvalEngine: { repaint: vi.fn() }, formatEngineEval,
+    explorerEvalEngine: { repaint: vi.fn() }, formatEngineEval, evaluationToWin,
     getAnalyzeSession: () => (coachOn ? { positionCoach: { enabled: true, onWidgetSnapshot: vi.fn() } } : null),
     // The full net is here: no unlock row to paint.
     paintUnlocks: () => {}, createPassFeed,

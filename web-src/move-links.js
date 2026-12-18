@@ -70,7 +70,7 @@ export function analysisTextContext() {
   };
 }
 
-export function installMoveLinks({ selectBuildNode, selectAnalysisNode }) {
+export function installMoveLinks({ selectBuildNode, selectAnalysisNode, playAnalysisLine = null }) {
   initPeeks(() => (activeViewName() === "build" ? boards.build : boards.analysis));
   initMoveLinks({
     apply(token) {
@@ -83,6 +83,7 @@ export function installMoveLinks({ selectBuildNode, selectAnalysisNode }) {
         const build = view === "build";
         const node = treeNodeForLine(pos.line, pos.ply, build ? buildTree() : analysisTree());
         if (node) void (build ? selectBuildNode(node.id) : selectAnalysisNode(node.id)).catch(() => {});
+        else if (!build && playAnalysisLine) void playAnalysisLine(pos.line, pos.ply).catch(() => {});
       };
     },
   });

@@ -48,7 +48,9 @@ def refresh_health_badge_after_tree_edit(
     """A tree edit changes what the owner has to train, so the owner's cached
     Library badge is recomputed against the owner's progress, whoever edited.
     ``repertoire`` is the tree the edit left, when the caller already holds it."""
-    repertoire = repertoire or store.load_repertoire(meta["id"], hydrate=False)
+    repertoire = repertoire or store.load_repertoire(
+        meta["id"], hydrate=False, include_evaluations=False
+    )
     if repertoire is None:
         return
     owner_training_colour(
@@ -198,6 +200,8 @@ def record_game_departure_as_training_miss(
         updates = {}
         for summary in summaries:
             if summary.departure_reason != "user_left_preparation":
+                continue
+            if summary.reentry_ply is not None:
                 continue
             if not (summary.lichess_id and summary.repertoire_id and summary.expected_node_id):
                 continue

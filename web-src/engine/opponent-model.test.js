@@ -188,7 +188,7 @@ describe("opponent-model-encoding", () => {
         color: "white",
         speed: "blitz",
         rating: 1750,
-        oppRating: 1720,
+        opponentRating: 1720,
         datestamp: 200,
         ucis: ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6"],
       },
@@ -196,7 +196,7 @@ describe("opponent-model-encoding", () => {
         color: "black",
         speed: "blitz",
         rating: 1700,
-        oppRating: 1710,
+        opponentRating: 1710,
         datestamp: 100,
         ucis: ["d2d4", "d7d5", "c2c4", "e7e6"],
       },
@@ -255,7 +255,7 @@ describe("opponent-hpos", () => {
 
     const fam = model.predict({ key: "posA", own: "e2e4", opp: "e7e5", kpf: "1,1" }, cols, lpBase);
     expect(fam.nPos).toBe(6);
-    expect(fam.lpHyb).toBe(fam.lpEmp);
+    expect(fam.lpHyb).not.toBe(fam.lpHpos);
     expect(Math.exp(fam.lpHyb[1])).toBeGreaterThan(0.85);
 
     const unseen = model.predict({ key: "posB", own: "e2e4", opp: "e7e5", kpf: "1,1" }, cols, lpBase);
@@ -367,5 +367,39 @@ describe("opponent-twin-cache", () => {
     expect([...new Uint8Array(gotW)]).toEqual([9, 8, 7]);
     expect(await deleteCachedOpponentWeights("w1.bin", { idb })).toBe(true);
     expect(await getCachedOpponentWeights("w1.bin", { idb })).toBe(null);
+  });
+});
+
+describe("opponent-model-provider twin training data", () => {
+  it("trains the twin on full move tensors, not on the opening-only HPOS extract", async () => {
+    const { OpponentModelProvider } = await import("./opponent-model-provider.js");
+    const line = ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "e1g1", "f8e7"];
+    const games = Array.from({ length: 40 }, (_, i) => ({
+      color: i % 2 ? "black" : "white", speed: "blitz", rating: 1700, opponentRating: 1700,
+      datestamp: i + 1, gameId: `g${i}`, ucis: line,
+    }));
+    const opening = extractOpponentDataset(games, { openingOnly: true });
+    expect(opening.openingOnly).toBe(true);
+    expect(opening.boards.length).toBe(0);
+
+    const provider = new OpponentModelProvider({ workerFactory: () => ({}) });
+    provider.init = async () => ({ backend: "webgpu" });
+    provider._modelId = "test-model";
+    let sent = null;
+    provider._request = async (cmd, payload) => {
+      if (cmd === "trainTwin") {
+        sent = payload.dataset;
+        return { record: { key: payload.key, modelId: "test-model" }, trainMs: 1, bytes: 1 };
+      }
+      return {};
+    };
+    await provider.prepareTwin({
+      username: "alice", speed: "all", games, idb: makeFakeIndexedDB(),
+      preExtracted: { dataset: opening, posCounts: {} },
+    });
+    expect(sent.n).toBeGreaterThanOrEqual(80);
+    expect(sent.boards.length).toBe(sent.n * BOARD_STRIDE);
+    expect(sent.moves.length).toBe(sent.n);
+    expect(sent.legalOff.length).toBe(sent.n + 1);
   });
 });

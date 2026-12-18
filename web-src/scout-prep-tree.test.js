@@ -133,4 +133,50 @@ describe("scout-prep-tree", () => {
     expect(ranked[0].excessWp).toBeGreaterThan(0.1);
     expect(ranked[1].excessWp).toBeCloseTo(0, 4);
   });
+
+  it("does not inflate YOU-layer transposition reachEst ahead of higher-probability branches", async () => {
+    const expanded = [];
+    const policyBatchFn = async (items) =>
+      items.map((it) => {
+        const lp = new Float64Array(it.legalUcis.length).fill(-20);
+        const setP = (uci, p) => {
+          const idx = it.legalUcis.indexOf(uci);
+          if (idx >= 0) lp[idx] = Math.log(p);
+        };
+        if (it.ply === 1) {
+          if (it.ucis[0] === "d2d4") { setP("g8f6", 0.45); setP("d7d5", 0.55); }
+          else if (it.ucis[0] === "c2c4") { setP("g8f6", 0.45); setP("e7e5", 0.55); }
+        } else if (it.ply === 3) {
+          setP("e7e6", 1.0);
+        }
+        return { lpBase: normalizeLogProbs(lp), lpFinal: normalizeLogProbs(lp), nPos: 10 };
+      });
+    const sfMultiPvFn = async (fen) => {
+      expanded.push(fen);
+      const c = new Chess(fen);
+      const ucis = c.moves({ verbose: true }).map((m) => m.from + m.to);
+      const pick = (u) => (ucis.includes(u) ? [{ uci: u, cp: 20 }] : []);
+      if (c.fen() === new Chess().fen()) return [...pick("d2d4"), ...pick("c2c4")];
+      if (c.get("d4") && c.get("f6")) return pick("c2c4");
+      if (c.get("c4") && c.get("f6")) return pick("d2d4");
+      if (c.get("d4") && c.get("d5")) return pick("c2c4");
+      if (c.get("c4") && c.get("e5")) return pick("b1c3");
+      return ucis.length ? [{ uci: ucis[0], cp: 20 }] : [];
+    };
+    const sfSingleFn = async () => ({ cp: 20 });
+
+    const res = await buildScoutPrepTree({
+      oppColor: "black",
+      policyBatchFn,
+      sfMultiPvFn,
+      sfSingleFn,
+      maxPly: 6,
+      maxYouNodes: 6,
+    });
+    expect(res).toBeTruthy();
+    // Ply 0 (1) + ply 2 (4) = 5 YOU nodes, leaving 1 slot at ply 4:
+    // the 0.55-reach branch must be expanded before the transposed 0.45-reach branch.
+    const ply4Fen = expanded[5];
+    expect(new Chess(ply4Fen).get("f6")).toBeFalsy();
+  });
 });

@@ -337,4 +337,78 @@ describe("updateMoveTreeSelection", () => {
     expect(single).toContain('<span class="mtree-collapsed">1…c5 …</span>');
     expect(full).toContain(single);
   });
+
+  it("clears pre-rendered path, rail, and tabindex state on first update and after re-render", () => {
+    const makeDom = () => {
+      const railClasses = new Set(["mtree-var", "is-on-path"]);
+      const rail = {
+        classList: {
+          add: (...names) => names.forEach((n) => railClasses.add(n)),
+          remove: (...names) => names.forEach((n) => railClasses.delete(n)),
+          contains: (n) => railClasses.has(n),
+        },
+        classes: railClasses,
+      };
+      const makeBtn = (id, initClasses, tabIndex, parentElement = null) => {
+        const classes = new Set(initClasses);
+        const attrs = {};
+        return {
+          dataset: { nodeId: id },
+          tabIndex,
+          disabled: false,
+          parentElement,
+          classList: {
+            add: (...names) => names.forEach((n) => classes.add(n)),
+            remove: (...names) => names.forEach((n) => classes.delete(n)),
+            contains: (n) => classes.has(n),
+          },
+          setAttribute: (k, v) => { attrs[k] = v; },
+          removeAttribute: (k) => { delete attrs[k]; },
+          classes,
+        };
+      };
+      const buttons = new Map([
+        ["n1", makeBtn("n1", ["on-path"], -1)],
+        ["n2", makeBtn("n2", ["is-current"], 0)],
+        ["alt", makeBtn("alt", ["on-path"], -1, rail)],
+      ]);
+      return { root: {}, rail, buttons };
+    };
+
+    let dom = makeDom();
+    const container = {
+      get firstElementChild() { return dom.root; },
+      querySelector(sel) {
+        if (sel === ".mtree-move.is-current") return [...dom.buttons.values()].find((b) => b.classes.has("is-current")) || null;
+        const m = sel.match(/data-node-id="([^"]+)"/);
+        if (m) return dom.buttons.get(m[1]) || null;
+        return null;
+      },
+      querySelectorAll(sel) {
+        if (sel === ".mtree-move.on-path") return [...dom.buttons.values()].filter((b) => b.classes.has("on-path"));
+        if (sel === ".mtree-var.is-on-path") return dom.rail.classes.has("is-on-path") ? [dom.rail] : [];
+        if (sel === '.mtree-move[data-node-id][tabindex="0"]') return [...dom.buttons.values()].filter((b) => b.tabIndex === 0);
+        if (sel === ".mtree-move[data-node-id]") return [...dom.buttons.values()];
+        return [];
+      },
+    };
+
+    // First call is a no-op on selection; next call must still clear pre-rendered path/rail.
+    expect(updateMoveTreeSelection(container, { currentId: "n2" })).toBe(true);
+    expect(updateMoveTreeSelection(container, { currentId: "n1", pathIds: new Set(["n1"]) })).toBe(true);
+    expect(dom.buttons.get("n1").classes.has("on-path")).toBe(false);
+    expect(dom.buttons.get("alt").classes.has("on-path")).toBe(false);
+    expect(dom.rail.classes.has("is-on-path")).toBe(false);
+    expect(dom.buttons.get("n2").tabIndex).toBe(-1);
+    expect(dom.buttons.get("n1").tabIndex).toBe(0);
+
+    // Simulate a full re-render replacing container.firstElementChild.
+    dom = makeDom();
+    expect(updateMoveTreeSelection(container, { currentId: "n1", pathIds: new Set(["n1"]) })).toBe(true);
+    expect(dom.buttons.get("n1").classes.has("on-path")).toBe(false);
+    expect(dom.buttons.get("alt").classes.has("on-path")).toBe(false);
+    expect(dom.rail.classes.has("is-on-path")).toBe(false);
+    expect(dom.buttons.get("n2").tabIndex).toBe(-1);
+    expect(dom.buttons.get("n1").tabIndex).toBe(0);
+  });
 });

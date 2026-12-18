@@ -29,8 +29,8 @@ export function smartResult(smart, stats, after = null) {
   if (stats.learned) cells.push([stats.learned, onlyNew ? `new ${nounOf(stats.learned, "move")} learned` : "learned"]);
   if (firstTries) cells.push([stats.best || 0, "best streak"]);
   if (stats.skipped) cells.push([stats.skipped, "skipped"]);
-  const missedTargets = !smart.mixed && smart.repertoireId && smart.missedNodeIds?.length
-    ? { repertoireId: smart.repertoireId, targets: [...smart.missedNodeIds] }
+  const missedTargets = (smart.mixed || smart.repertoireId) && smart.missedNodeIds?.length
+    ? { repertoireId: smart.mixed ? null : smart.repertoireId, targets: [...smart.missedNodeIds] }
     : null;
   const missedItems = Array.isArray(smart.missedItems) ? [...smart.missedItems] : [];
   return {

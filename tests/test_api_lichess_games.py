@@ -1370,8 +1370,9 @@ def test_compare_many_identities_returns_newest_n_across_accounts(monkeypatch):
     monkeypatch.setattr(fetch_mod, "fetch_recent_pgns", _fake)
 
     class _Repo:
-        def list_repertoires(self, owner_user_id=None, *, active_only):
+        def list_repertoires(self, owner_user_id=None, *, active_only, include_evaluations=True):
             assert active_only
+            assert include_evaluations is False
             return []
 
     pairs = fetch_mod.compare_many_identities(_Repo(), ["alpha", "beta"], 10)

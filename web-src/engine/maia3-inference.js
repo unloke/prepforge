@@ -8,15 +8,12 @@
 //   - the side-to-move (mirrored) move frame for human-probability lookup,
 //   - the WDL value transform (wdl_from_value_logits / invert_wdl, largest-remainder
 //     permille rounding) → win_chance_after for the mover.
-import { Chess } from "chess.js";
-
 import {
   NUM_SQUARES,
   TOKEN_DIM,
   MOVE_TO_INDEX,
   mirrorMove,
-  legalMoveIndices,
-  moveFromIndex,
+  legalMovesWithIndices,
 } from "./maia3-tokenizer.js";
 
 // Tokens are (NUM_SQUARES × TOKEN_DIM) per position; re-exported so the worker can
@@ -48,15 +45,10 @@ export function legalMaskedProbs(logitsMove, legalIndices) {
 // — the terminal contract: short-circuits BEFORE any softmax. `topN` (optional) caps
 // the list the way the Python adapter's multipv does.
 export function buildPredictions(logitsMove, fen, { topN } = {}) {
-  const legal = legalMoveIndices(fen);
-  if (legal.length === 0) return []; // terminal position — nothing to predict
-  const probByIndex = legalMaskedProbs(logitsMove, legal);
-  const rows = [];
-  for (const idx of legal) {
-    const uci = moveFromIndex(idx, fen); // real (un-mirrored) move for this position
-    if (uci === null) continue; // defensive: legal indices map back by construction
-    rows.push({ move_uci: uci, probability: probByIndex.get(idx) ?? 0 });
-  }
+  const { moves } = legalMovesWithIndices(fen);
+  if (moves.length === 0) return []; // terminal position — nothing to predict
+  const probByIndex = legalMaskedProbs(logitsMove, moves.map((m) => m.idx));
+  const rows = moves.map(({ idx, uci }) => ({ move_uci: uci, probability: probByIndex.get(idx) ?? 0 }));
   // Sort by prob desc, then uci asc as a deterministic tiebreak (topk order is
   // otherwise arbitrary for equal probabilities).
   rows.sort((a, b) => b.probability - a.probability || (a.move_uci < b.move_uci ? -1 : 1));
@@ -64,20 +56,36 @@ export function buildPredictions(logitsMove, fen, { topN } = {}) {
   return rows.slice(0, limit).map((row, i) => ({ ...row, rank: i + 1 }));
 }
 
-// A reusable lookup: given the current-position policy logits + fen, return prob-of(uci)
-// in the legal-masked distribution (0 if the move isn't legal / isn't in vocab). Built
-// once so a batch of candidate moves shares one softmax. The move is mapped INTO the
-// model's side-to-move frame (mirrored for black) before the vocab lookup — a naive
-// un-mirrored lookup returns ~0 for black to move (see brilliant-search-cap memory).
 export function makeHumanProbabilityLookup(logitsMove, fen) {
-  const blackToMove = new Chess(fen).turn() === "b";
-  const probByIndex = legalMaskedProbs(logitsMove, legalMoveIndices(fen));
+  const { blackToMove, moves } = legalMovesWithIndices(fen);
+  const probByIndex = legalMaskedProbs(logitsMove, moves.map((m) => m.idx));
   return (moveUci) => {
     const vocabUci = blackToMove ? mirrorMove(moveUci) : moveUci;
     const idx = MOVE_TO_INDEX.get(vocabUci);
     if (idx === undefined) return 0;
     return probByIndex.get(idx) ?? 0;
   };
+}
+
+// Single-pass assessment: human probability of `moveUci` plus the top-probability
+// legal move (`naturalUci`), with one Chess parse and no full sort.
+export function assessMoveFromLogits(logitsMove, fen, moveUci) {
+  const { blackToMove, moves } = legalMovesWithIndices(fen);
+  if (moves.length === 0) return { humanProbability: 0, naturalUci: null };
+  const probByIndex = legalMaskedProbs(logitsMove, moves.map((m) => m.idx));
+  const vocabUci = blackToMove ? mirrorMove(moveUci) : moveUci;
+  const targetIdx = MOVE_TO_INDEX.get(vocabUci);
+  const humanProb = targetIdx === undefined ? 0 : (probByIndex.get(targetIdx) ?? 0);
+  let bestProb = -1;
+  let naturalUci = null;
+  for (const { idx, uci } of moves) {
+    const p = probByIndex.get(idx) ?? 0;
+    if (p > bestProb || (p === bestProb && naturalUci !== null && uci < naturalUci)) {
+      bestProb = p;
+      naturalUci = uci;
+    }
+  }
+  return { humanProbability: humanProb, naturalUci };
 }
 
 export function humanProbability(logitsMove, fen, moveUci) {

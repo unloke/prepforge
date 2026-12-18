@@ -248,12 +248,11 @@ export async function buildScoutPrepTree({
                 opp: nd.opp,
                 kpf: ch.kpf,
                 children: new Map(),
-                reachEst: reC,
-                nPos: 0,
+                reachEst: reC, bestPathReach: reC, nPos: 0,
               });
-            } else if (reC > existing.reachEst) {
-              existing.reachEst = reC;
-              existing.ucis = [...nd.ucis, u];
+            } else {
+              existing.reachEst += reC;
+              if (reC > (existing.bestPathReach ?? 0)) { existing.bestPathReach = reC; existing.ucis = [...nd.ucis, u]; }
             }
           }
         }
@@ -297,12 +296,11 @@ export async function buildScoutPrepTree({
               opp: mU,
               kpf: ch.kpf,
               children: new Map(),
-              reachEst: nd.reachEst,
-              nPos: 0,
+              reachEst: nd.reachEst, bestPathReach: nd.reachEst, nPos: 0,
             });
-          } else if (nd.reachEst > existing.reachEst) {
-            existing.reachEst = nd.reachEst;
-            existing.ucis = [...nd.ucis, cand.uci];
+          } else {
+            existing.reachEst = Math.max(existing.reachEst, nd.reachEst);
+            if (nd.reachEst > (existing.bestPathReach ?? 0)) { existing.bestPathReach = nd.reachEst; existing.ucis = [...nd.ucis, cand.uci]; }
           }
         }
       }
@@ -482,11 +480,17 @@ export async function buildScoutPrepTree({
 
   // Enrich each extracted line with novelty flag (nPos === 0 at any chosen opponent response node),
   // expected opponent replies, and prep utility = reach * (max(0, gainVsSf) + max(0, excess) + 0.05)
-  const seenTerm = new Set();
-  const lines = [];
+  const byTerm = new Map();
   for (const line of rawLines) {
-    if (seenTerm.has(line.terminalKey)) continue;
-    seenTerm.add(line.terminalKey);
+    const prev = byTerm.get(line.terminalKey);
+    if (!prev) byTerm.set(line.terminalKey, { ...line, bestPathReach: line.reach });
+    else {
+      prev.reach += line.reach;
+      if (line.reach > prev.bestPathReach) { prev.bestPathReach = line.reach; prev.ucis = line.ucis; prev.lastReplyProb = line.lastReplyProb; }
+    }
+  }
+  const lines = [];
+  for (const line of byTerm.values()) {
 
     // Inspect decision nodes along this line to find sharpest personal gain & novelty tag
     let cur = rootNode;

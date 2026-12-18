@@ -21,7 +21,7 @@ from prepforge_chess.services.scheduler import (
     sibling_moves,
     target_run_in,
 )
-from prepforge_chess.services.srs import rating_for, review
+from prepforge_chess.services.srs import is_mastered, rating_for, review
 from prepforge_chess.services.training_hints import node_annotation
 from prepforge_chess.storage.codec import hydrate_opening_paths
 from prepforge_chess.storage.ports import TrainerStore, TrainingStore
@@ -127,8 +127,10 @@ class TrainingService:
         existing = self.repository.load_latest_training_session(repertoire_id, self._owner_or_raise(), mode)
         tree = self._load(repertoire_id)
         if existing is not None:
+            current_lines = tree.line_ids()
+            live = set(current_lines)
             intact = bool(existing.line_order) and all(
-                node_id in tree.index for node_id in existing.line_order
+                node_id in live for node_id in existing.line_order
             )
             complete = existing.current_index >= len(existing.line_order)
             if intact and not complete and not fresh:
@@ -138,15 +140,19 @@ class TrainingService:
                 resumed = replace(existing, line_order=line_order, updated_at=_utc_now())
                 self.repository.save_training_session(resumed)
                 return resumed
-            # Either the session finished (restart it) or the repertoire changed
-            # under it (stale node ids) — rebuild a fresh run from the current
-            # tree instead of returning an empty/broken session.
-            line_ids = existing.line_order if intact else tree.line_ids()
+            # Finished, fresh restart, or stale/disabled lines — rebuild from the
+            # current tree so newly added/extended lines are picked up and reshuffled.
+            actual_seed = seed if seed is not None else random.SystemRandom().randint(1, 2**31 - 1)
+            shuffled = list(current_lines)
+            random.Random(actual_seed).shuffle(shuffled)
             refreshed = replace(
                 existing,
-                line_order=tree.trim(line_ids),
+                line_order=tree.trim(shuffled),
                 current_index=0,
                 current_node_id=None,
+                mistakes=[],
+                mastered_nodes=[],
+                seed=actual_seed,
                 updated_at=_utc_now(),
             )
             self.repository.save_training_session(refreshed)
@@ -282,7 +288,9 @@ class TrainingService:
         )
 
     def _load(self, repertoire_id: str, *, conn=None) -> "_RehearsalTree":
-        repertoire = self.repository.load_repertoire(repertoire_id, conn=conn, hydrate=False)
+        repertoire = self.repository.load_repertoire(
+            repertoire_id, conn=conn, hydrate=False, include_evaluations=False
+        )
         if repertoire is None:
             raise ValueError("repertoire not found: {0}".format(repertoire_id))
         return _RehearsalTree(repertoire, index_nodes(repertoire.root_node))
@@ -484,16 +492,17 @@ def record_attempt(
     mistakes = list(session.mistakes)
     mastered = list(session.mastered_nodes)
 
+    updated_progress = review(progress, rating_for(correct, hinted=hinted), now=timestamp)
+
     if correct:
         if node_id in mistakes:
             mistakes.remove(node_id)
-        if recalled and node_id not in mastered and progress.correct_attempts + 1 >= 3:
+        if recalled and node_id not in mastered and is_mastered(updated_progress):
             mastered.append(node_id)
     else:
         if node_id not in mistakes:
             mistakes.append(node_id)
 
-    updated_progress = review(progress, rating_for(correct, hinted=hinted), now=timestamp)
     updated_session = replace(
         session,
         mistakes=mistakes,

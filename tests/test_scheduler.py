@@ -139,7 +139,8 @@ def _progress(node_id, *, attempts=0, correct=0, due_at=None, stability=None):
     )
 
 
-WEAK = dict(attempts=4, correct=1, due_at=FUTURE, stability=0.5)
+WEAK = dict(attempts=4, correct=1, due_at=PAST, stability=0.5)
+WEAK_RECOVERED = dict(attempts=4, correct=2, due_at=FUTURE, stability=0.5)
 DUE = dict(attempts=3, correct=3, due_at=PAST, stability=3.0)
 MASTERED = dict(attempts=5, correct=5, due_at=FUTURE, stability=30.0)
 LEARNING = dict(attempts=1, correct=1, due_at=FUTURE, stability=2.0)
