@@ -1,6 +1,6 @@
 import { analysisState, appState } from "./core/state.js";
 import { api, currentOwnerId, postJson, setStatus, setStatusError } from "./core/api.js";
-import { rememberHandoff, takeHandoff } from "./handoff-context.js";
+import { rememberHandoff } from "./handoff-context.js";
 import { preloadCoach, _coachReady } from "./coach/coach-loader.js";
 import { bookRepFromTree } from "./analyze-book-tree.js";
 import { onRepertoireChanged } from "./repertoire-changes.js";
@@ -12,10 +12,10 @@ import { onRepertoireChanged } from "./repertoire-changes.js";
 //   - the player leaves their own book → "Add to training" records one recall miss
 //     (POST /api/train/record-miss) so the move leads the next smart session
 
-let editRepertoire, analysisSelfSide, getBuildNode, isBuildReadOnly, localBoardInfo, onBuildBoardMove, setBuildEngineArrow;
+let editRepertoire, analysisSelfSide;
 
 export function createBook(deps) {
-  ({ editRepertoire, analysisSelfSide, getBuildNode, isBuildReadOnly, localBoardInfo, onBuildBoardMove, setBuildEngineArrow } = deps);
+  ({ editRepertoire, analysisSelfSide } = deps);
   return { ensureBookLoaded, updateBookline };
 }
 
@@ -65,8 +65,7 @@ let bookActionsPromise = null;
 function loadBookActions() {
   bookActionsPromise ||= import("./analyze-book.js").then(({ createBookActions }) => createBookActions({
     bookState, appState, analysisState, currentOwnerId, api, loadCoach: () => (_coachReady || preloadCoach()),
-    rememberHandoff, takeHandoff, postJson, setStatus, setStatusError, editRepertoire, analysisSelfSide,
-    getBuildNode, isBuildReadOnly, localBoardInfo, onBuildBoardMove, setBuildEngineArrow,
+    rememberHandoff, postJson, setStatus, setStatusError, editRepertoire, analysisSelfSide,
   })).catch((error) => { bookActionsPromise = null; throw error; });
   return bookActionsPromise;
 }

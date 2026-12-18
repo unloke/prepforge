@@ -22,19 +22,9 @@ export function planTrainRunIn(prompt, currentFen, previousPath = []) {
       }
     }
   }
-  const tailMoves = moves.slice(common);
-  if (newLine && tailMoves.length > 4) {
-    const anchor = moves[moves.length - 3];
-    return {
-      startFen: anchor.fen_after,
-      moves: moves.slice(-2),
-      path,
-      rewind: [],
-    };
-  }
   return {
     startFen: common ? moves[common - 1].fen_after : prompt.start_fen,
-    moves: tailMoves, path, rewind,
+    moves: moves.slice(common), path, rewind,
   };
 }
 

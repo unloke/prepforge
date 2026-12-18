@@ -7,6 +7,7 @@ import { Chess } from "chess.js";
 import { createEngineProvider } from "./engine/stockfish-provider.js";
 import { waitForEngineSearch } from "./engine/engine-search-wait.js";
 import { usableEngineProfile } from "./engine/engine-profile.js";
+import { isHandheld } from "./engine/engine-ladder.js";
 import { SCOUT_ENGINE_DEPTH } from "./scout-engine.js";
 import {
   PREP_REPLY_CAP,
@@ -58,7 +59,9 @@ export function createPrepTreeSfClient({
   mpvCache = new Map(),
   sharedEvalCache = null,
 } = {}) {
-  const defaultWorkers = createProvider === createEngineProvider
+  // A phone keeps one Stockfish worker here, like the deep scan: Scout holds the
+  // opponent model in memory at the same time. Computers use the engine profile.
+  const defaultWorkers = createProvider === createEngineProvider && !isHandheld(globalThis.navigator ?? {})
     ? Math.max(1, Math.min(3, usableEngineProfile().workers || 1))
     : 1;
   const maxWorkers = Number.isFinite(concurrency) && concurrency >= 1
@@ -232,30 +235,6 @@ function collectObservedPassiveCandidates(observedLines, oppColor, limit = 16) {
   return out;
 }
 
-function buildRepertoireMoveLookup(lookups, oppColor) {
-  const myColor = oppColor === "white" ? "black" : "white";
-  const entries = lookups?.[myColor];
-  if (!entries?.length) return null;
-  return (pathUcis) => {
-    const out = new Set();
-    for (const { lookup } of entries) {
-      if (!lookup?.rootId) continue;
-      let nodeId = lookup.rootId;
-      let ok = true;
-      for (const u of pathUcis || []) {
-        const next = lookup.childUci?.get(nodeId)?.get(u);
-        if (!next) { ok = false; break; }
-        nodeId = next.id;
-      }
-      if (!ok) continue;
-      const children = lookup.childUci?.get(nodeId);
-      if (!children) continue;
-      for (const uci of children.keys()) out.add(uci);
-    }
-    return out;
-  };
-}
-
 /**
  * Run B4 Discounted Expectimax Prep Tree + B2 Passive Excess for one opponent colour.
  */
@@ -269,7 +248,6 @@ export async function buildPersonalizedPlanForColor({
   maxPly = 10,
   maxYouNodes = 18,
   budget = 10,
-  repertoireMovesForPath = null,
   shouldCancel = () => false,
   onProgress = null,
 }) {
@@ -286,7 +264,6 @@ export async function buildPersonalizedPlanForColor({
     soundness: "sound",
     budget,
     sfConcurrency: sfClient.concurrency || 1,
-    repertoireMovesForPath,
     shouldCancel,
     onProgress,
   });
@@ -531,7 +508,6 @@ export async function runScoutPersonalization({
         hposModel: oppColor === "white" ? built.hposWhite : built.hposBlack,
         medianElo: built.medianElo,
         observedLines: scoutState.sections?.[oppColor]?.openingLines || [],
-        repertoireMovesForPath: buildRepertoireMoveLookup(scoutState.lookups, oppColor),
         sfClient, shouldCancel: () => !isCurrent(),
         onProgress: (p) => {
           if (isCurrent()) setEngineProgress({ ...p, done: ci * p.total + p.done, total: p.total * activeColors.length });

@@ -23,7 +23,6 @@ export const PREP_REPLY_MASS = 0.9;
 export const SOUND_WP_LOSS = 0.045; // ~45 cp
 export const SHARP_WP_LOSS = 0.075; // ~75 cp
 const EXPANSION_DEPTH_DISCOUNT = 0.75;
-const REPERTOIRE_TIE_BONUS_WP = 0.008;
 
 /** Lichess win-probability curve: centipawns (side-to-move) -> [0, 1]. */
 export function cpToWinProb(cp) {
@@ -133,7 +132,6 @@ export async function buildScoutPrepTree({
   soundness = "sound",
   budget = 8,
   sfConcurrency = 1,
-  repertoireMovesForPath = null,
   shouldCancel = () => false,
   onProgress = null,
 }) {
@@ -307,15 +305,7 @@ export async function buildScoutPrepTree({
       const mpv = mpvs[bi];
       if (!mpv?.length) continue;
       const bestWp = mpv[0].wp;
-      const soundCands = mpv.filter((m) => m.wp >= bestWp - wpTol);
-      const repMoves = repertoireMovesForPath ? repertoireMovesForPath(nd.ucis) : null;
-      const picked = soundCands.slice(0, 3);
-      if (repMoves?.size) {
-        nd.repMoves = repMoves;
-        for (const m of soundCands.slice(3)) {
-          if (repMoves.has(m.uci) && !picked.some((p) => p.uci === m.uci)) picked.push(m);
-        }
-      }
+      const picked = mpv.filter((m) => m.wp >= bestWp - wpTol).slice(0, 3);
       const chosenCands = picked.length ? picked : [mpv[0]];
       nd.youCands = chosenCands;
 
@@ -386,15 +376,14 @@ export async function buildScoutPrepTree({
         const sfCnd = nodes.get(nd.children.get(sfUci));
         Vsf.set(nd.id, sfCnd ? (Vsf.get(sfCnd.id) ?? sfYouAt(sfCnd)) : sfYouAt(nd));
 
-        let pickUci = sfUci, pickVal = -Infinity, pickScore = -Infinity, pickBase = 0.5;
-        const mvMap = new Map(), repMoves = nd.repMoves;
+        let pickUci = sfUci, pickVal = -Infinity, pickBase = 0.5;
+        const mvMap = new Map();
         for (const cand of cands) {
           const cid = nd.children.get(cand.uci), cnd = nodes.get(cid);
           if (!cnd) continue;
           const vc = V.get(cnd.id) ?? sfYouAt(cnd), vb = Vbase.get(cnd.id) ?? sfYouAt(cnd);
           mvMap.set(cand.uci, { v: vc, vBase: vb, cp: cand.cp, mate: cand.mate, wp: cand.wp, childId: cid });
-          const score = vc + (repMoves?.has(cand.uci) ? REPERTOIRE_TIE_BONUS_WP : 0);
-          if (score > pickScore) { pickScore = score; pickVal = vc; pickBase = vb; pickUci = cand.uci; }
+          if (vc > pickVal) { pickVal = vc; pickBase = vb; pickUci = cand.uci; }
         }
         moveValues.set(nd.id, mvMap); bestMove.set(nd.id, pickUci); V.set(nd.id, pickVal); Vbase.set(nd.id, pickBase);
       }
