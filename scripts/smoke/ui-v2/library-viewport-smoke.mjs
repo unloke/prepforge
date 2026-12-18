@@ -212,8 +212,9 @@ async function runViewport(vp) {
     const q = document.querySelector("#dashboard-today .today-queue");
     // The streak warning takes the second line when midnight is near.
     const more = document.querySelector("#dashboard-today :is(.today-more, .today-warning)");
+    const streak = document.querySelector("#dashboard-today .today-streak");
     if (!q || !more) return null;
-    return { q: parseFloat(getComputedStyle(q).fontSize), more: parseFloat(getComputedStyle(more).fontSize) };
+    return { q: parseFloat(getComputedStyle(q).fontSize), more: parseFloat(getComputedStyle(more).fontSize), streak: streak ? parseFloat(getComputedStyle(streak).fontSize) : 0 };
   });
   // Round 5: the phone type scale is Lichess-measured (14px body, 15px lead),
   // so on a phone the lead is 15px and must not grow back past 16px; wider
@@ -232,9 +233,15 @@ async function runViewport(vp) {
   await disabledFilter.click();
   check(await page.locator('#dashboard-repertoires .lib-row').count() === 1, "Disabled filters to the inactive repertoire");
   await page.locator('[data-lib-filter="all"]').click();
-  const leadOk = queueSize && (phone ? queueSize.q >= 15 && queueSize.q <= 16 : queueSize.q >= 16);
-  check(leadOk && queueSize.more < queueSize.q,
-    `the queue must be the strip's loudest line, got ${JSON.stringify(queueSize)}`);
+  // On a phone a running streak leads the strip in large type, and the queue
+  // joins the quieter line under it.
+  if (phone) {
+    check(queueSize && queueSize.streak >= 18 && queueSize.q < queueSize.streak && queueSize.q === queueSize.more,
+      `the streak must be the phone strip's loudest line, got ${JSON.stringify(queueSize)}`);
+  } else {
+    check(queueSize && queueSize.q >= 16 && queueSize.more < queueSize.q,
+      `the queue must be the strip's loudest line, got ${JSON.stringify(queueSize)}`);
+  }
   const countsInAside = await page.evaluate(() => {
     const aside = document.querySelector("#dashboard-today .today-aside");
     return !!aside && !!aside.querySelector(".today-counts");

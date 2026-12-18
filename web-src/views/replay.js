@@ -40,7 +40,7 @@ function replayKindMeta(kind, own) {
 
 // One ledger, one header row: the loading rows and the result rows draw the
 // same columns, so the page keeps its shape whether or not a Check has run.
-const LEDGER_HEAD = html`<div class="lr head col-head" aria-hidden="true"><span>Preparation</span><span>Game</span><span>Result</span><span title="The move where the game left your repertoire">Departure</span></div>`;
+const LEDGER_HEAD = html`<div class="lr head col-head" aria-hidden="true"><span>Preparation</span><span>Game</span><span>Result</span><span title="The move where the game left your repertoire">Left at</span></div>`;
 
 // The ledger with nothing in it: the card and one message in it.
 function replayEmptyLedger(body, { headHtml = "" } = {}) {
@@ -280,7 +280,7 @@ export function createReplayView({
   function resultCellHtml(game) {
     const cls = replayResultClass(game);
     const word = { "r-win": "Won", "r-loss": "Lost", "r-draw": "Drawn" }[cls];
-    return html`<span class="res ${cls}" title="${word}"><i class="res-mark" aria-hidden="true"></i>${displayReplayResult(game.result)}</span>`;
+    return html`<span class="res ${cls}" title="${word}">${displayReplayResult(game.result)}</span>`;
   }
 
   // "You" only for games fetched from one of the user's own linked accounts;
@@ -416,7 +416,7 @@ export function createReplayView({
       <div class="lr is-skeleton" aria-hidden="true">
         <span><i class="kind-badge skeleton-text">You left prep</i></span>
         <span class="players"><span class="pl skeleton-text">You vs Opponent</span><small class="skeleton-text">Nov 2</small></span>
-        <span class="res skeleton-text"><i class="res-mark"></i>1-0</span>
+        <span class="res skeleton-text">1-0</span>
         <span class="num skeleton-text">4. d3</span>
       </div>`);
     const focus = html`<aside class="focus-pane card detail-pane" aria-hidden="true"><section class="focus is-skeleton"><div class="focus-top"><div class="focus-board"><div class="scout-miniboard skeleton-board"></div></div><div class="focus-info"><ul class="reasons"><li><span class="skeleton-text">Opening repertoire · in prep through this move</span></li><li><span class="skeleton-text">Your departure and the prepared reply</span></li></ul><div class="actions"><span class="btn skeleton-text">Analyze</span><span class="btn skeleton-text">Open game</span></div></div></div><div class="moveline">${[1, 2, 3, 4].map(() => html`<div class="move-pair"><span class="move-no skeleton-text">0.</span><span class="ply skeleton-text">Nf3</span><span class="ply skeleton-text">Nc6</span></div>`)}</div></section></aside>`;

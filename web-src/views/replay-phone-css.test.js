@@ -48,9 +48,9 @@ it("marks the open row with the current-row tint, not a resting shadow", () => {
   expect(css).not.toMatch(/\.lr\.is-open \{[^}]*box-shadow/);
 });
 
-it("keeps the ledger result column in the row's ink", () => {
-  // A win/loss/draw tint on every row made the score the loudest thing in a
-  // table whose job is to show what left preparation.
-  expect(css).not.toMatch(/\.res\.r-(win|loss|draw)/);
+it("colours the ledger score by outcome with no mark beside it", () => {
+  // The score itself says win, loss or draw: no "+"/"−" square before it.
+  expect(css).toMatch(/\.res\.r-win \{ color: var\(--good-text\)/);
+  expect(css).not.toMatch(/\.res-mark/);
   expect(css).toMatch(/\.res \{[^}]*font-variant-numeric: tabular-nums/);
 });

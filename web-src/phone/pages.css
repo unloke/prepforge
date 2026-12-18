@@ -164,20 +164,19 @@
     gap: 4px;
     width: auto;
     height: auto;
-    margin-right: 4px;
     padding: 0;
     border: 0;
     background: none;
-    color: var(--muted);
-    font-size: 13px;
-    line-height: 1.35;
+    color: var(--text);
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.25;
   }
-  #view-dashboard .today-streak::after { content: "\B7"; }
   /* A zero streak is not news on the one line the phone has. */
   #view-dashboard .today-streak[data-count="0"] { display: none; }
   /* No repertoire and no streak: the empty Library card is the whole page. */
   #view-dashboard #dashboard-today:has(.today-streak[data-count="0"][data-first-run]) { display: none; }
-  #view-dashboard .today-flame { width: 12px; height: 12px; }
+  #view-dashboard .today-flame { width: 18px; height: 18px; }
   #view-dashboard:has(.lib-list.is-empty:not(:has(.lib-no-match))) #library-search-toggle { display: none; }
   #view-dashboard .today-count { color: inherit; font: inherit; }
   #view-dashboard .today-unit { display: block; color: inherit; font-size: inherit; }
