@@ -12,13 +12,12 @@ export function indexBuildNodes(nodes) {
   // indexing; small trees don't save enough to justify the extra lookups.
   const strings = nodes.length >= STRING_POOL_MIN_NODES ? Object.create(null) : null;
   for (const node of nodes) {
-    // The server sends parents first; reuse their IDs and matching FEN strings.
+    // The server sends parents first and each position once (fen_after): the
+    // node's own fen is that string, and the position before it is the parent's.
     const parent = byId.get(node.parent_id);
-    if (parent) {
-      node.parent_id = parent.id;
-      if (node.fen_before === parent.fen) node.fen_before = parent.fen;
-    }
-    if (node.fen_after === node.fen) node.fen_after = node.fen;
+    if (parent) node.parent_id = parent.id;
+    node.fen ??= node.fen_after;
+    node.fen_before ??= parent ? parent.fen : null;
     if (strings) {
       if (node.san) node.san = internString(strings, node.san);
       if (node.uci) node.uci = internString(strings, node.uci);

@@ -134,7 +134,7 @@ def test_a_discussion_only_change_does_not_load_the_tree(client, monkeypatch):
     _owner, rep, _root, _ids = _setup(client)
     full = _load(client, rep)
     since = full["revision"]
-    r = _post(client, "/api/build/discussions", {"repertoire_id": rep, "fen": full["nodes"][1]["fen"], "body": "Why e5?"})
+    r = _post(client, "/api/build/discussions", {"repertoire_id": rep, "fen": full["nodes"][1]["fen_after"], "body": "Why e5?"})
     assert r.status_code == 200, r.text
 
     def boom(*_args, **_kwargs):

@@ -34,6 +34,9 @@ def engine_eval_to_json(ev: Optional[EngineEvaluation]) -> Optional[Dict[str, An
 
 
 def opening_node_to_json(node: OpeningNode, depth: int) -> Dict[str, Any]:
+    """One node of the Build payload. A node's position is sent once, as
+    ``fen_after``: the client takes ``fen`` from it and ``fen_before`` from the
+    parent (``indexBuildNodes``), which keeps a quarter of the payload off the wire."""
     move = node.move
     return {
         "id": node.id,
@@ -41,8 +44,6 @@ def opening_node_to_json(node: OpeningNode, depth: int) -> Dict[str, Any]:
         "depth": depth,
         "san": move.san if move is not None else "root",
         "uci": move.uci if move is not None else None,
-        "fen": node.fen,
-        "fen_before": move.fen_before if move is not None else None,
         "fen_after": move.fen_after if move is not None else node.fen,
         "move_number": move.move_number if move is not None else 1,
         "ply": move.ply if move is not None else 0,

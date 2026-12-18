@@ -5,7 +5,7 @@ world = access.world
 
 
 def _start(w, who="view", **fields):
-    fen = next(n["fen"] for n in _load(w["c"]["owner"], w["rep"]).json()["nodes"] if n["id"] == w["e4"])
+    fen = next(n["fen_after"] for n in _load(w["c"]["owner"], w["rep"]).json()["nodes"] if n["id"] == w["e4"])
     return _post(w["c"][who], "/api/build/discussions", {"repertoire_id": w["rep"], "fen": fen, "body": "Why not c5?", **fields})
 
 
@@ -50,7 +50,7 @@ def test_resolve_and_reanchor_permissions(world):
     body = {"repertoire_id": w["rep"], "thread_id": tid, "resolved": True}
     assert _post(w["c"]["copy"], "/api/build/discussions/update", body).status_code == 403
     assert _post(w["c"]["view"], "/api/build/discussions/update", body).status_code == 200
-    root = next(n["fen"] for n in _load(w["c"]["owner"], w["rep"]).json()["nodes"] if n["id"] == w["root"])
+    root = next(n["fen_after"] for n in _load(w["c"]["owner"], w["rep"]).json()["nodes"] if n["id"] == w["root"])
     body = {"repertoire_id": w["rep"], "thread_id": tid, "fen": root}
     assert _post(w["c"]["view"], "/api/build/discussions/update", body).status_code == 403
     assert _post(w["c"]["edit"], "/api/build/discussions/update", body).status_code == 200

@@ -1,8 +1,22 @@
 import { expect, it } from "vitest";
 import { getBuildTree, indexBuildNodes, indexTree, invalidateBuildTree, summarizeBuild } from "./build-tree.js";
 
+it("fills each node's fen and fen_before from the one position the server sends", () => {
+  const nodes = [
+    { id: "root", fen_after: "root-fen" },
+    { id: "child", parent_id: "root", fen_after: "child-fen" },
+    { id: "local", parent_id: "child", fen: "local-fen", fen_before: "child-fen", fen_after: "local-fen" },
+  ];
+  indexBuildNodes(nodes);
+  expect(nodes.map((n) => [n.fen, n.fen_before])).toEqual([
+    ["root-fen", null], ["child-fen", "root-fen"], ["local-fen", "child-fen"],
+  ]);
+  expect(nodes[1].fen_before).toBe(nodes[0].fen);
+  expect(nodes[1].fen).toBe(nodes[1].fen_after);
+});
+
 it("indexes the original nodes and shares only empty lists and equal strings", () => {
-  const root = { id: "root", fen: "root-fen", fen_after: "root-fen", arrows: [], circles: [], tags: [] };
+  const root = { id: "root", fen: "root-fen", fen_before: null, fen_after: "root-fen", arrows: [], circles: [], tags: [] };
   const tags = ["study"];
   const child = { id: "child", parent_id: "root", fen: "child-fen", fen_before: "root-fen", tags, arrows: [] };
   const custom = { id: "custom", parent_id: "child", fen: "custom-fen", fen_before: "other-fen", fen_after: "also-other-fen" };
