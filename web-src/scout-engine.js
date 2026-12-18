@@ -4,6 +4,7 @@
 import { Chess } from "chess.js";
 import { createEngineProvider, ANALYSIS_MAX_NODES, ENGINE_ID } from "./engine/stockfish-provider.js";
 import { analyzeGamePositions, isTerminalPosition } from "./engine/game-analyzer.js";
+import { isHandheld } from "./engine/engine-ladder.js";
 import { classifyMove, evaluationToWin } from "./explain.js";
 import { confidence } from "./scout-stats.js";
 import { ANALYZE_PLIES, branchPathKey, triePathKey } from "./scout.js";
@@ -487,6 +488,9 @@ export async function runScoutDeepScan({
     await analyzeGamePositions({
       positions: queue,
       depth,
+      // A phone keeps one Stockfish worker here: Scout can hold the opponent
+      // model in memory at the same time. Computers use the engine profile.
+      ...(isHandheld(globalThis.navigator ?? {}) ? { concurrency: 1 } : {}),
       shouldCancel,
       createProvider,
       reuse: (fen) => evalCache.get(depth, fen),
