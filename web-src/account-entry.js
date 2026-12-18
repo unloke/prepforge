@@ -260,6 +260,8 @@ const LICHESS_NAV_MIN_GAP_MS = 10 * 1000;
 // Opening the app right after a game is the usual way to arrive: an unreviewed
 // game that finished this recently is offered on the first sighting.
 const LICHESS_JUST_FINISHED_MS = 20 * 60 * 1000;
+// Games matched on the first sighting of an unacknowledged game (Games' default).
+const CATCH_UP_GAMES = 10;
 
 // The visible "you just finished a game" card, and the games this session has
 // already handled (loading one through Last game counts). The baseline covers
@@ -465,13 +467,20 @@ async function probeLatestLichessGame() {
     // minutes ago and was never reviewed is offered; anything older stays silent.
     appState.lichessBaselineId = latest.lichess_id;
     const age = Date.now() - Date.parse(latest.finished_at || "");
-    if (latest.is_new && age <= LICHESS_JUST_FINISHED_MS) showNewGameWidget(latest);
+    if (!latest.is_new) return;
+    if (age <= LICHESS_JUST_FINISHED_MS) showNewGameWidget(latest);
+    // Games played since the last visit: record their forgotten prep once. A
+    // game too old to offer is acknowledged here, so later visits skip it.
+    void recordGameMisses(CATCH_UP_GAMES, isCurrent).then((recorded) => {
+      if (recorded && age > LICHESS_JUST_FINISHED_MS && isCurrent()) void markLichessSeen(latest.lichess_id);
+    });
     return;
   }
   const isNewerThanBaseline = latest.lichess_id !== appState.lichessBaselineId;
   // Advance the baseline regardless, so we evaluate each newly-latest game once.
   appState.lichessBaselineId = latest.lichess_id;
   if (!isNewerThanBaseline || !latest.is_new) return;
+  void recordGameMisses(1, isCurrent);
   // Already handled in this tab (loaded through Last game, or closed earlier):
   // a probe that started before that must not bring the card back.
   if (acknowledgedGameIds.has(String(latest.lichess_id))) return;
@@ -486,6 +495,17 @@ async function probeLatestLichessGame() {
     );
   }
   // recent === false: a genuinely older game; stay silent.
+}
+
+// Close the play→train loop without a trip to Games: the server matches the
+// newest games to the repertoires and records each move left from prep as a
+// miss (once per game), so it leads the next Train session.
+// A failed read returns false; Games' Check still covers those games.
+async function recordGameMisses(count, isCurrent) {
+  const result = await postJson("/api/lichess/compare", { count }).catch(() => null);
+  const queued = Number(result?.misses_recorded) || 0;
+  if (queued > 0 && isCurrent()) setStatus(`${queued} forgotten move${queued === 1 ? "" : "s"} from your games added to training`);
+  return result !== null;
 }
 
 // Surface a "you just finished a game" nudge as a notice with an Analyze action.

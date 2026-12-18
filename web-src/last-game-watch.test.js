@@ -84,6 +84,7 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
     "const LICHESS_FOCUS_MIN_GAP_MS = 2000;",
     "const LICHESS_NAV_MIN_GAP_MS = 10 * 1000;",
     "const LICHESS_JUST_FINISHED_MS = 20 * 60 * 1000;",
+    "const CATCH_UP_GAMES = 10;",
     "let newGameNudgeCard = null;",
     "let analyzeEntry = null;",
     "let acknowledgedGameIds = new Set();",
@@ -104,6 +105,7 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
     body("export function finishedRecently(").replace("export ", ""),
     body("function checkLatestLichessGame("),
     body("async function probeLatestLichessGame("),
+    body("async function recordGameMisses("),
     body("function showNewGameWidget("),
     body("export function holdNewGameNudge(").replace("export ", ""),
     body("export function dismissNewGameNudge(").replace("export ", ""),
@@ -122,7 +124,34 @@ const gamePayload = (id, { white = "me", black = "them", minutesAgo = 1, isNew =
   source_account: white, finished_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
 });
 
+const seenWrites = (h) => h.deps.postJson.mock.calls.filter(([path]) => path === "/api/lichess/seen");
+const compares = (h) => h.deps.postJson.mock.calls.filter(([path]) => path === "/api/lichess/compare").map(([, body]) => body.count);
+
 describe("latest-game watch", () => {
+  it("records forgotten prep from new games without a trip to Games", async () => {
+    const h = watchHarness({ latestSequence: [gamePayload("base"), gamePayload("fresh", { minutesAgo: 0.2 })] });
+    h.deps.postJson.mockImplementation(async (path) => (path === "/api/lichess/compare" ? { misses_recorded: 2 } : { ok: true }));
+    h.startLichessGameWatch();
+    await h.checkLatestLichessGame();
+    expect(compares(h)).toEqual([]); // a reviewed baseline is not news
+    await h.checkLatestLichessGame();
+    await Promise.resolve();
+    expect(compares(h)).toEqual([1]);
+    expect(h.deps.setStatus).toHaveBeenCalledWith("2 forgotten moves from your games added to training");
+  });
+
+  it("catches up on games played while away once, acknowledging a game too old to offer", async () => {
+    const h = watchHarness({ latestSequence: [gamePayload("old", { minutesAgo: 300 })] });
+    h.deps.postJson.mockImplementation(async (path) => (path === "/api/lichess/compare" ? { misses_recorded: 0 } : { ok: true }));
+    h.startLichessGameWatch();
+    await h.checkLatestLichessGame();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(compares(h)).toEqual([10]);
+    expect(h.shown).toHaveLength(0);
+    expect(seenWrites(h).map(([, body]) => body.lichess_id)).toEqual(["old"]);
+    expect(h.deps.setStatus).not.toHaveBeenCalled();
+  });
+
   it("the first sighting is the silent baseline: an old game is never 'just finished'", async () => {
     const h = watchHarness({ latestSequence: [gamePayload("old", { minutesAgo: 300 })] });
     h.startLichessGameWatch();
@@ -262,7 +291,7 @@ describe("latest-game watch", () => {
     expect(h.shown).toHaveLength(1);
     h.dismissNewGameNudge();
     expect(h.shown[0].card.dismiss).toHaveBeenCalled();
-    expect(h.deps.postJson).not.toHaveBeenCalled();
+    expect(seenWrites(h)).toEqual([]);
   });
 
   it("a newer game still gets its own card after the previous one was dismissed", async () => {
@@ -461,7 +490,7 @@ describe("latest-game watch", () => {
     await h.checkLatestLichessGame();
     await h.checkLatestLichessGame();
     expect(h.shown.filter(entry => !entry.card.removed).map(entry => entry.opts.key)).toEqual(['newgame-two']);
-    expect(h.deps.postJson).not.toHaveBeenCalled();
+    expect(seenWrites(h)).toEqual([]);
     expect(h.shown[1].opts.actions[0].closeOnClick).toBe(false);
   });
 
