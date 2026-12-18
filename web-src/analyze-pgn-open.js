@@ -24,8 +24,10 @@ export async function openPgnInput({
   document.querySelector("#analyze-open.is-open [data-sheet-close]")?.click();
 }
 
+// A paste is a whole game: open it at once, with its errors shown and the
+// sheet closed. Typing is left to the box's quiet live sync (analyze-entry).
 export function bindPgnInput(deps) {
-  document.getElementById("open-pgn").addEventListener("click", () => {
-    void openPgnInput(deps).catch((error) => deps.setStatusError(error.message));
+  document.getElementById("pgn-input").addEventListener("paste", () => {
+    setTimeout(() => void openPgnInput(deps).catch((error) => deps.setStatusError(error.message)), 0);
   });
 }

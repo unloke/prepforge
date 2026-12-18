@@ -33,10 +33,9 @@
   cursor: pointer;
 }
 .pgn-action svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.pgn-open { color: var(--accent-strong); font-weight: 500; }
 .pgn-review { display: none; }
 .pgn-action:hover { color: var(--text); }
-.pgn-action:hover span, .pgn-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pgn-action:hover span { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Analyze — Opus prototype composition. Lazy-loaded with the Analyze view
    (analyze.js), so the eager styles.css stays under its deploy budget without a

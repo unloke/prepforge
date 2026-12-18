@@ -89,8 +89,8 @@ try {
       await openSheet();
       await page.locator("#pgn-drawer").evaluate((el) => { el.open = true; });
       await page.locator("#pgn-input").fill(text);
-      await page.locator("#open-pgn").click();
-      // Let the debounced live import settle as well as the explicit Open.
+      await page.locator("#pgn-input").dispatchEvent("paste");
+      // Let the debounced live import settle as well as the paste's open.
       await page.waitForTimeout(500);
     };
     await restore();
