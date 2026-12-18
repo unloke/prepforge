@@ -124,8 +124,15 @@ Both versions are judged on the same anchor evidence. The acceptance targets
 are a full slate of twelve, rows of at least eight plies, reach >= 10% with
 median >= half OLD's, zero anchor support below three, no nested or duplicate
 rows, median runtime <= 125% and p95 <= 150% of OLD. Results on one
-in-sample corpus do not establish predictive quality; chronological held-out
-validation is required before making that claim.
+in-sample corpus do not establish predictive quality.
+
+`scripts/scout-backtest.mjs <games.pgn> <username>` is the chronological
+held-out check: it fits the opponent-history model (HPOS) on a player's older
+games and scores the newest 20% of their opening moves (log-loss and top-1),
+once per recency half-life (30, 90, 180 days, none). Maia does not run in
+Node, so the base policy is uniform there: it measures what history adds,
+which is what the half-life tunes. Change the half-life only on what it shows
+across several players.
 
 ## Personalized Prep Tree and Path Guard (v11)
 

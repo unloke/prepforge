@@ -151,7 +151,7 @@ export function historyBoardsForLine(ucis) {
  *
  * Games are expected in PrepForge Scout format: { color: "white"|"black", ucis: string[], rating, opponentRating?, datestamp? }.
  */
-export function extractOpponentDataset(games, { maxMoves = 3200, openingPly = 24, speedFilter = "all", openingOnly = false } = {}) {
+export function extractOpponentDataset(games, { maxMoves = 3200, openingPly = 24, speedFilter = "all", openingOnly = false, halfLifeDays = 90 } = {}) {
   const filtered = (games || [])
     .filter((g) => g?.ucis?.length && (g.color === "white" || g.color === "black"))
     .filter((g) => speedFilter === "all" || g.speed === speedFilter)
@@ -162,7 +162,7 @@ export function extractOpponentDataset(games, { maxMoves = 3200, openingPly = 24
   const ratings = filtered.map((g) => Number(g.rating)).filter((r) => Number.isFinite(r) && r > 0).sort((a, b) => a - b);
   const medianElo = ratings.length ? ratings[Math.floor(ratings.length / 2)] : 1500;
   const newestTs = filtered.reduce((m, g) => (g.datestamp > m ? g.datestamp : m), 0);
-  const RECENCY_HALF_LIFE_MS = 90 * 86_400_000;
+  const RECENCY_HALF_LIFE_MS = halfLifeDays * 86_400_000;
 
   const rawMoves = [];
   const openingRows = { white: [], black: [] };
