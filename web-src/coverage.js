@@ -163,7 +163,7 @@ export async function runCoverageScan({
     const existing = queue.find((q) => q.nodeId === nodeId && q.ply === ply);
     if (existing) {
       existing.reach += reach;
-      existing.transposed = existing.transposed || transposed;
+      existing.transposed = existing.transposed && transposed;
       return;
     }
     queue.push({ nodeId, reach, ply, transposed });
@@ -175,7 +175,7 @@ export async function runCoverageScan({
   let unknownMass = 0;
   let gapMass = 0;
   let scannedNodes = 0;
-  const visited = new Set();
+  const visitedDirect = new Set();
   const validatedEdges = new Set();
   const predCache = new Map(); // fenPosKey -> predictions[]
   const canBatch = typeof provider.batch === "function";
@@ -255,8 +255,10 @@ export async function runCoverageScan({
       if (signal?.aborted) throw abortError();
       const item = popBest();
       const { nodeId, reach, ply, transposed } = item;
-      if (!transposed && visited.has(nodeId)) throw new Error("Repertoire contains repeated or cyclic branches");
-      visited.add(nodeId);
+      if (!transposed) {
+        if (visitedDirect.has(nodeId)) throw new Error("Repertoire contains repeated or cyclic branches");
+        visitedDirect.add(nodeId);
+      }
       const node = walk.byId.get(nodeId);
       const chess = new Chess(node.fen);
       if (chess.isGameOver() || ply >= maxDepth) {
