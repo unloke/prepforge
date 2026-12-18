@@ -822,8 +822,8 @@ export function createScoutView(deps) {
       onCancel: () => ctrl.abort(),
     });
     state.engineByColor ||= {};
-    // One eval cache for both colours: a position searched for one is not searched again.
-    const evalCache = engineMod.createScanEvalCache();
+    // One eval cache shared across deep scans and personalized prep-tree reads.
+    const evalCache = (state.scanEvalCache ||= engineMod.createScanEvalCache());
     let done = 0;
     try {
       for (const color of colors) {

@@ -179,4 +179,76 @@ describe("scout-prep-tree", () => {
     const ply4Fen = expanded[5];
     expect(new Chess(ply4Fen).get("f6")).toBeFalsy();
   });
+
+  it("best-first expansion dives past ply 6 on dominant main lines before spending budget on rare ply-2 sidelines", async () => {
+    // Opponent plays Black. After 1.e4 they play 1...e5 85% of the time and 1...a6 15% of the time.
+    // With maxPly=8 and a tight maxYouNodes=5 budget, best-first must follow the 85% main line
+    // down to ply 6+ instead of exhausting budget on the 15% sideline.
+    const expandedPlies = [];
+    const policyBatchFn = async (items) =>
+      items.map((it) => {
+        const lp = new Float64Array(it.legalUcis.length).fill(-20);
+        const setP = (uci, p) => {
+          const idx = it.legalUcis.indexOf(uci);
+          if (idx >= 0) lp[idx] = Math.log(p);
+        };
+        if (it.ply === 1) {
+          setP("e7e5", 0.85);
+          setP("a7a6", 0.15);
+        } else {
+          setP(it.legalUcis[0], 1.0);
+        }
+        return { lpBase: normalizeLogProbs(lp), lpFinal: normalizeLogProbs(lp), nPos: 12 };
+      });
+    const sfMultiPvFn = async (fen) => {
+      const c = new Chess(fen);
+      const ucis = c.moves({ verbose: true }).map((m) => m.from + m.to);
+      expandedPlies.push(c.moveNumber());
+      if (fen.startsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w")) return [{ uci: "e2e4", cp: 20 }];
+      return [{ uci: ucis[0], cp: 20 }];
+    };
+    const res = await buildScoutPrepTree({
+      oppColor: "black",
+      policyBatchFn,
+      sfMultiPvFn,
+      sfSingleFn: async () => ({ cp: 20 }),
+      maxPly: 8,
+      maxYouNodes: 4,
+    });
+    expect(res).toBeTruthy();
+    expect(Math.max(...expandedPlies)).toBeGreaterThanOrEqual(4);
+    expect(res.lines[0].ucis.length).toBeGreaterThanOrEqual(7);
+  });
+
+  it("prefers a sound prepared repertoire move when alternatives tie in expectimax value", async () => {
+    const policyBatchFn = async (items) =>
+      items.map((it) => {
+        const lp = new Float64Array(it.legalUcis.length).fill(-20);
+        lp[0] = 0;
+        return { lpBase: normalizeLogProbs(lp), lpFinal: normalizeLogProbs(lp), nPos: 10 };
+      });
+    const sfMultiPvFn = async (fen) => {
+      if (fen.startsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w")) {
+        return [
+          { uci: "e2e4", cp: 20 },
+          { uci: "d2d4", cp: 18 },
+          { uci: "c2c4", cp: 16 },
+          { uci: "g1f3", cp: 15 },
+        ];
+      }
+      const c = new Chess(fen);
+      const ucis = c.moves({ verbose: true }).map((m) => m.from + m.to);
+      return [{ uci: ucis[0], cp: 15 }];
+    };
+    const res = await buildScoutPrepTree({
+      oppColor: "black",
+      policyBatchFn,
+      sfMultiPvFn,
+      sfSingleFn: async () => ({ cp: 15 }),
+      maxPly: 2,
+      maxYouNodes: 4,
+      repertoireMovesForPath: (path) => (path.length === 0 ? new Set(["g1f3"]) : new Set()),
+    });
+    expect(res.lines[0].ucis[0]).toBe("g1f3");
+  });
 });

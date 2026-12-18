@@ -4,6 +4,7 @@ export const COVERAGE_ALGORITHM_VERSION = "coverage-first-gap-v2";
 export const DEFAULT_MAX_DEPTH = 16;
 export const DEFAULT_MAX_NODES = 200;
 export const DEFAULT_MIN_REACH = 0.005;
+const COVERAGE_MAIA_BATCH = 12;
 
 const fenPosKey = (fen) => {
   const parts = String(fen || "").trim().split(/\s+/);
@@ -70,33 +71,50 @@ export function waitForCoverageRead(read, signal) {
   });
 }
 
-function validateChild(parent, child) {
+function validateChild(parent, child, validatedEdges = null) {
+  const edgeKey = validatedEdges ? `${parent.id}>${child.id}` : null;
+  if (edgeKey && validatedEdges.has(edgeKey)) return;
   const chess = new Chess(parent.fen);
   const uci = String(child.uci || "");
   try {
     chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
   } catch (_) { throw new Error("Repertoire contains an illegal move"); }
-  if (new Chess(child.fen).fen() !== chess.fen()) {
+  const expectedFen = chess.fen();
+  const childFen = String(child.fen || "").trim();
+  if (childFen !== expectedFen && new Chess(childFen).fen() !== expectedFen) {
     throw new Error("Repertoire move and position disagree");
   }
+  if (edgeKey) validatedEdges.add(edgeKey);
 }
 
-function directOwnReply(walk, nodeId) {
+function directOwnReply(walk, nodeId, validatedEdges = null) {
   const replies = (walk.children.get(nodeId) || []).filter((n) => n.is_prepared === true);
   const reply = replies.find((n) => n.is_mainline) || replies[0] || null;
-  if (reply) validateChild(walk.byId.get(nodeId), reply);
+  if (reply) validateChild(walk.byId.get(nodeId), reply, validatedEdges);
   return reply;
 }
 
-function ownReply(walk, nodeId) {
-  const direct = directOwnReply(walk, nodeId);
+function ownReply(walk, nodeId, validatedEdges = null) {
+  const direct = directOwnReply(walk, nodeId, validatedEdges);
   if (direct) return direct;
   const node = walk.byId.get(nodeId);
   if (!node?.fen || !walk.byPosKey) return null;
   for (const alt of walk.byPosKey.get(fenPosKey(node.fen)) || []) {
     if (alt.id === nodeId) continue;
-    const reply = directOwnReply(walk, alt.id);
+    const reply = directOwnReply(walk, alt.id, validatedEdges);
     if (reply) return reply;
+  }
+  return null;
+}
+
+function opponentChild(walk, node, uci) {
+  const direct = (walk.children.get(node.id) || []).find((n) => n.uci === uci);
+  if (direct) return { parent: node, child: direct, viaTransposition: false };
+  if (!node?.fen || !walk.byPosKey) return null;
+  for (const alt of walk.byPosKey.get(fenPosKey(node.fen)) || []) {
+    if (alt.id === node.id) continue;
+    const found = (walk.children.get(alt.id) || []).find((n) => n.uci === uci);
+    if (found) return { parent: alt, child: found, viaTransposition: true };
   }
   return null;
 }
@@ -151,48 +169,25 @@ export async function runCoverageScan({
     queue.push({ nodeId, reach, ply, transposed });
   };
   const gaps = [];
-  const gapById = new Map();
+  const gapByPosMove = new Map();
   const reasons = new Set();
   let coveredMass = 0;
   let unknownMass = 0;
   let gapMass = 0;
   let scannedNodes = 0;
   const visited = new Set();
+  const validatedEdges = new Set();
+  const predCache = new Map(); // fenPosKey -> predictions[]
+  const canBatch = typeof provider.batch === "function";
 
-  while (queue.length) {
-    if (signal?.aborted) throw abortError();
+  const popBest = () => {
     let bestIdx = 0;
     for (let i = 1; i < queue.length; i++) if (queue[i].reach > queue[bestIdx].reach) bestIdx = i;
-    const [{ nodeId, reach, ply, transposed }] = queue.splice(bestIdx, 1);
-    if (!transposed && visited.has(nodeId)) throw new Error("Repertoire contains repeated or cyclic branches");
-    visited.add(nodeId);
-    const node = walk.byId.get(nodeId);
-    const chess = new Chess(node.fen);
-    if (chess.isGameOver() || ply >= maxDepth) {
-      coveredMass += reach;
-      continue;
-    }
-    if (reach < minReach) {
-      unknownMass += reach;
-      reasons.add("reach");
-      continue;
-    }
-    if ((chess.turn() === "w" ? "white" : "black") === myColor) {
-      const reply = ownReply(walk, nodeId);
-      if (reply) enqueue(reply.id, reach, ply + 1, transposed || reply.parent_id !== nodeId);
-      else {
-        unknownMass += reach;
-        reasons.add("no-own-policy");
-      }
-      continue;
-    }
-    if (scannedNodes >= maxNodes) {
-      unknownMass += reach;
-      reasons.add("nodes");
-      continue;
-    }
-    const predictions = await waitForCoverageRead(provider.predictions({ fen: node.fen, rating }), signal);
-    if (signal?.aborted) throw abortError();
+    return queue.splice(bestIdx, 1)[0];
+  };
+
+  function processOpponentPredictions(item, node, chess, predictions) {
+    const { nodeId, reach, ply, transposed } = item;
     const legal = new Map(chess.moves({ verbose: true }).map((m) => [m.from + m.to + (m.promotion || ""), m.san]));
     const probabilities = new Map();
     let total = 0;
@@ -210,27 +205,29 @@ export async function runCoverageScan({
     const scale = total > 1 ? 1 / total : 1;
     unknownMass += reach * Math.max(0, 1 - total);
     if (total < 0.99999) reasons.add("model-mass");
-    const kids = walk.children.get(nodeId) || [];
+    const posKey = fenPosKey(node.fen);
     const path = pathTo(walk, nodeId);
     for (const [uci, rawProb] of probabilities) {
       const prob = rawProb * scale;
       if (!prob) continue;
-      const child = kids.find((n) => n.uci === uci);
+      const found = opponentChild(walk, node, uci);
+      const child = found?.child || null;
       let answered = false;
       if (child) {
-        validateChild(node, child);
+        validateChild(found.parent, child, validatedEdges);
         const after = new Chess(child.fen);
-        answered = after.isGameOver() || !!ownReply(walk, child.id);
+        answered = after.isGameOver() || !!ownReply(walk, child.id, validatedEdges);
       }
       const impact = reach * prob;
       if (!answered) {
         gapMass += impact;
-        const gapId = `${nodeId}:${uci}`;
-        const existingGap = gapById.get(gapId);
+        const posMoveKey = `${posKey}:${uci}`;
+        const existingGap = gapByPosMove.get(posMoveKey);
         if (existingGap) {
           existingGap.reach += reach;
           existingGap.impact += impact;
         } else {
+          const gapId = `${nodeId}:${uci}`;
           const gap = {
             gapId, nodeId, fen: node.fen, depth: node.depth || 0,
             existingOpponentNodeId: child?.id ?? null,
@@ -238,15 +235,95 @@ export async function runCoverageScan({
             reach, prob, impact, moveUci: uci, moveSan: legal.get(uci),
             pathUcis: path.map((n) => n.uci), pathSans: path.map((n) => n.san || n.uci),
           };
-          gapById.set(gapId, gap);
+          gapByPosMove.set(posMoveKey, gap);
           gaps.push(gap);
         }
       } else {
-        enqueue(child.id, impact, ply + 1, transposed);
+        enqueue(child.id, impact, ply + 1, transposed || found.viaTransposition);
       }
     }
     scannedNodes += 1;
     onProgress?.({ scanned: scannedNodes, max: maxNodes });
+  }
+
+  while (queue.length) {
+    if (signal?.aborted) throw abortError();
+    const pendingBatch = [];
+    const batchTarget = canBatch ? Math.min(COVERAGE_MAIA_BATCH, Math.max(1, maxNodes - scannedNodes)) : 1;
+
+    while (queue.length && pendingBatch.length < batchTarget) {
+      if (signal?.aborted) throw abortError();
+      const item = popBest();
+      const { nodeId, reach, ply, transposed } = item;
+      if (!transposed && visited.has(nodeId)) throw new Error("Repertoire contains repeated or cyclic branches");
+      visited.add(nodeId);
+      const node = walk.byId.get(nodeId);
+      const chess = new Chess(node.fen);
+      if (chess.isGameOver() || ply >= maxDepth) {
+        coveredMass += reach;
+        continue;
+      }
+      if (reach < minReach) {
+        unknownMass += reach;
+        reasons.add("reach");
+        continue;
+      }
+      if ((chess.turn() === "w" ? "white" : "black") === myColor) {
+        const reply = ownReply(walk, nodeId, validatedEdges);
+        if (reply) enqueue(reply.id, reach, ply + 1, transposed || reply.parent_id !== nodeId);
+        else {
+          unknownMass += reach;
+          reasons.add("no-own-policy");
+        }
+        continue;
+      }
+      if (scannedNodes + pendingBatch.length >= maxNodes) {
+        unknownMass += reach;
+        reasons.add("nodes");
+        continue;
+      }
+      const pk = fenPosKey(node.fen);
+      if (predCache.has(pk)) {
+        processOpponentPredictions(item, node, chess, predCache.get(pk));
+        continue;
+      }
+      pendingBatch.push({ item, node, chess, pk });
+      if (!canBatch) break;
+    }
+
+    if (!pendingBatch.length) continue;
+
+    if (canBatch && pendingBatch.length > 1) {
+      const uniqueFens = [];
+      const uniquePks = [];
+      const seenPk = new Set();
+      for (const entry of pendingBatch) {
+        if (seenPk.has(entry.pk)) continue;
+        seenPk.add(entry.pk);
+        uniqueFens.push(entry.node.fen);
+        uniquePks.push(entry.pk);
+      }
+      const reads = await waitForCoverageRead(
+        provider.batch("positionReadBatch", { fens: uniqueFens, rating }),
+        signal,
+      );
+      if (signal?.aborted) throw abortError();
+      for (let i = 0; i < uniquePks.length; i++) {
+        predCache.set(uniquePks[i], reads?.[i]?.predictions || []);
+      }
+      for (const entry of pendingBatch) {
+        processOpponentPredictions(entry.item, entry.node, entry.chess, predCache.get(entry.pk));
+      }
+    } else {
+      const entry = pendingBatch[0];
+      const predictions = await waitForCoverageRead(
+        provider.predictions({ fen: entry.node.fen, rating }),
+        signal,
+      );
+      if (signal?.aborted) throw abortError();
+      predCache.set(entry.pk, predictions || []);
+      processOpponentPredictions(entry.item, entry.node, entry.chess, predCache.get(entry.pk));
+    }
   }
   gaps.sort((a, b) => b.impact - a.impact || a.gapId.localeCompare(b.gapId));
   return {

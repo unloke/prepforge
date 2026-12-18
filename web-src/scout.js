@@ -63,8 +63,11 @@ export const MAD_TO_SIGMA = 1.4826;
 const MS_PER_DAY = 86_400_000;
 const TRIE_RECENCY_HALF_LIFE_DAYS = 45;
 const CLK_ANNOTATION_RE = /\[%clk\s+(\d+:\d+:\d+(?:\.\d+)?)\]/;
+const RESULT_TOKEN_RE = /(?:1-0|0-1|1\/2-1\/2|\*)(?=\s|$)/y;
+const MOVE_NUM_RE = /\d+\.(?:\.\.)?/y;
 const SAN_TOKEN_RE =
-  /^([NBRQK]?[a-h]?[1-8]?x?[a-h][1-8](?:=[NBRQ])?[+#]?|O-O-O[+#]?|O-O[+#]?)/;
+  /([NBRQK]?[a-h]?[1-8]?x?[a-h][1-8](?:=[NBRQ])?[+#]?|O-O-O[+#]?|O-O[+#]?)/y;
+const NON_SPACE_RE = /\S+/y;
 
 /** Wilson lower bound of score% (draw = 0.5). Used for display, not ranking. */
 export function wilsonScorePct(w, d, l, z = 1.96) {
@@ -222,14 +225,31 @@ export function parseScoutDatestamp(dateRaw, timeRaw) {
 function readMainlineComment(movetext, startIdx) {
   let i = startIdx;
   if (movetext[i] !== "{") return { clockSeconds: null, endIdx: i };
-  i += 1;
-  let depth = 1;
+  const closeIdx = movetext.indexOf("}", i + 1);
+  const nestedIdx = movetext.indexOf("{", i + 1);
   let content = "";
-  while (i < movetext.length && depth > 0) {
-    if (movetext[i] === "{") depth += 1;
-    else if (movetext[i] === "}") depth -= 1;
-    else if (depth === 1) content += movetext[i];
+  if (closeIdx !== -1 && (nestedIdx === -1 || nestedIdx > closeIdx)) {
+    content = movetext.slice(i + 1, closeIdx);
+    i = closeIdx + 1;
+  } else {
     i += 1;
+    let depth = 1;
+    const chunks = [];
+    let chunkStart = i;
+    while (i < movetext.length && depth > 0) {
+      const ch = movetext[i];
+      if (ch === "{") {
+        if (depth === 1 && i > chunkStart) chunks.push(movetext.slice(chunkStart, i));
+        depth += 1;
+      } else if (ch === "}") {
+        if (depth === 1 && i > chunkStart) chunks.push(movetext.slice(chunkStart, i));
+        depth -= 1;
+        if (depth === 1) chunkStart = i + 1;
+      }
+      i += 1;
+    }
+    if (depth === 1 && i > chunkStart) chunks.push(movetext.slice(chunkStart, i));
+    content = chunks.join("");
   }
   const clk = content.match(CLK_ANNOTATION_RE);
   return {
@@ -279,25 +299,28 @@ export function parseMainlineMoves(movetext) {
       continue;
     }
 
-    const tail = text.slice(i);
-    if (/^(1-0|0-1|1\/2-1\/2|\*)\b/.test(tail)) break;
+    RESULT_TOKEN_RE.lastIndex = i;
+    if (RESULT_TOKEN_RE.test(text)) break;
 
-    const moveNum = tail.match(/^(\d+)\.(?:\.\.)?/);
+    MOVE_NUM_RE.lastIndex = i;
+    const moveNum = MOVE_NUM_RE.exec(text);
     if (moveNum) {
-      i += moveNum[0].length;
+      i = MOVE_NUM_RE.lastIndex;
       while (i < text.length && /\s/.test(text[i])) i += 1;
     }
 
-    const sanMatch = text.slice(i).match(SAN_TOKEN_RE);
+    SAN_TOKEN_RE.lastIndex = i;
+    const sanMatch = SAN_TOKEN_RE.exec(text);
     if (!sanMatch) {
-      const junk = tail.match(/^(\S+)/);
+      NON_SPACE_RE.lastIndex = i;
+      const junk = NON_SPACE_RE.exec(text);
       if (!junk) break;
-      i += junk[0].length;
+      i = NON_SPACE_RE.lastIndex;
       continue;
     }
 
     const san = sanMatch[1];
-    i += sanMatch[0].length;
+    i = SAN_TOKEN_RE.lastIndex;
     while (i < text.length && /\s/.test(text[i])) i += 1;
 
     let clockSeconds = null;

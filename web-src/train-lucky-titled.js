@@ -250,7 +250,9 @@ function leaderboardPlayerNames(payload) {
 }
 
 export function pgnEvalCpByFen(block) {
-  const game = new Chess(), evals = new Map();
+  const evals = new Map();
+  if (!String(block || "").includes("[%eval")) return evals;
+  const game = new Chess();
   try { game.loadPgn(block); } catch { return evals; }
   for (const { fen, comment } of game.getComments()) {
     const raw = comment.match(/\[%eval\s+([^\]\s]+)\]/)?.[1];
@@ -288,12 +290,14 @@ async function pickFromBlocks(blocks, targetPhase, { storage, rng, exclude, bann
     for (const candidate of scoreGamePositions(positions, sans.length < 24 ? { minPly: 2, maxPlyFromEnd: 1 } : {})) {
       const cp = evals.get(candidate.position.fen);
       if (cp !== undefined && Math.abs(cp) > LUCKY_MAX_ABS_CP) continue;
-      candidates.push({ ...candidate, gameId, sans, white: pgnHeader(block, "White"), black: pgnHeader(block, "Black") });
+      candidates.push({ ...candidate, hasBalancedEval: cp !== undefined, gameId, sans, white: pgnHeader(block, "White"), black: pgnHeader(block, "Black") });
     }
   }
   let candidate = null;
   while (candidates.length) {
-    candidate = pickPhaseCandidate(candidates, targetPhase, { rng, exclude });
+    const annotated = candidates.filter((c) => c.hasBalancedEval);
+    const pool = annotated.length ? annotated : candidates;
+    candidate = pickPhaseCandidate(pool, targetPhase, { rng, exclude });
     if (!candidate) return null;
     if (!acceptPosition || await acceptPosition(candidate.position.fen)) break;
     const rejected = candidate.position.fen;

@@ -8,6 +8,7 @@ import {
   splitPgnBlocks,
   titledGamesUrl,
 } from "./train-lucky-titled.js";
+import { createLuckyBalanceCheck } from "./train-lucky-balance.js";
 import { Chess } from "chess.js";
 
 const GAME_A = `[Event "rated blitz game"]
@@ -311,6 +312,34 @@ describe("luckyTitledStart live selection", () => {
     expect(picked?.fen).toContain(" ");
     expect(picked?.sans.length).toBeGreaterThanOrEqual(8);
     expect(picked?.score).toBeGreaterThanOrEqual(5);
+  });
+
+  it("createLuckyBalanceCheck reuses one provider via update() and caches repeated FENs", async () => {
+    const calls = [];
+    const check = createLuckyBalanceCheck({
+      createProvider: () => {
+        let curFen = null;
+        const snap = () => ({
+          fen: curFen, running: false, current_depth: 14,
+          pvs: [{ score_cp: 20, mate_in: null, pv_uci: ["e2e4"] }],
+        });
+        return {
+          open: async ({ fen }) => { curFen = fen; calls.push(["open", fen]); },
+          update: async ({ fen }) => { curFen = fen; calls.push(["update", fen]); },
+          snapshot: snap,
+          subscribe: (fn) => { queueMicrotask(() => fn(snap())); return () => {}; },
+          close: () => calls.push(["close"]),
+        };
+      },
+    });
+    const r1 = await check.evaluate("fen-1");
+    const r2 = await check.evaluate("fen-2");
+    const r3 = await check.evaluate("fen-1");
+    check.close();
+    expect(r1.score_cp).toBe(20);
+    expect(r2.score_cp).toBe(20);
+    expect(r3).toBe(r1);
+    expect(calls).toEqual([["open", "fen-1"], ["update", "fen-2"], ["close"]]);
   });
 
 });

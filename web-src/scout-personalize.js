@@ -6,6 +6,8 @@
 import { Chess } from "chess.js";
 import { createEngineProvider } from "./engine/stockfish-provider.js";
 import { waitForEngineSearch } from "./engine/engine-search-wait.js";
+import { usableEngineProfile } from "./engine/engine-profile.js";
+import { SCOUT_ENGINE_DEPTH } from "./scout-engine.js";
 import {
   PREP_REPLY_CAP,
   PREP_REPLY_MASS,
@@ -38,44 +40,76 @@ function isBlackToMove(fen) {
 function whitePvToStm(pv, blackToMove) {
   if (!pv) return null;
   const sign = blackToMove ? -1 : 1;
-  return {
-    uci: pv.pv_uci?.[0] || null,
-    cp: pv.score_cp != null ? pv.score_cp * sign : null,
-    mate: pv.mate_in != null ? pv.mate_in * sign : null,
-  };
+  return { uci: pv.pv_uci?.[0] || null, cp: pv.score_cp != null ? pv.score_cp * sign : null, mate: pv.mate_in != null ? pv.mate_in * sign : null };
 }
 
 /**
- * Reusable browser Stockfish WASM client for B4 Prep Tree & B2 Excess scoring.
- * Memoizes single & MultiPV evaluations by FEN across Stage 1 (HPOS) and Stage 2 (Track B).
+ * Reusable browser Stockfish WASM worker pool for B4 Prep Tree & B2 Excess scoring.
+ * Memoizes single & MultiPV evaluations by FEN across Stage 1 (HPOS) and Stage 2 (Track B),
+ * deduplicates in-flight searches, and reuses deeper Deep Scan cache hits when available.
  */
 export function createPrepTreeSfClient({
   createProvider = createEngineProvider,
   maxDepth = SF_TREE_DEPTH,
   maxNodes = SF_TREE_NODES,
+  concurrency = null,
   shouldCancel = () => false,
   singleCache = new Map(),
   mpvCache = new Map(),
+  sharedEvalCache = null,
 } = {}) {
-  let provider = null;
-  let opened = false;
+  const defaultWorkers = createProvider === createEngineProvider
+    ? Math.max(1, Math.min(3, usableEngineProfile().workers || 1))
+    : 1;
+  const maxWorkers = Number.isFinite(concurrency) && concurrency >= 1
+    ? Math.min(3, Math.floor(concurrency))
+    : defaultWorkers;
+  const allSlots = [];
+  const idleSlots = [];
+  const waiters = [];
+  const inFlightSingle = new Map();
+  const inFlightMpv = new Map();
+  let closed = false;
+
+  async function acquireSlot() {
+    if (idleSlots.length) return idleSlots.pop();
+    if (allSlots.length < maxWorkers) {
+      const slot = { provider: null, opened: false };
+      allSlots.push(slot);
+      return slot;
+    }
+    return new Promise((resolve) => waiters.push(resolve));
+  }
+
+  function releaseSlot(slot) {
+    if (closed) return;
+    const next = waiters.shift();
+    if (next) next(slot);
+    else idleSlots.push(slot);
+  }
 
   async function query(fen, multipv) {
-    if (shouldCancel()) throw new Error("cancelled");
-    provider ??= createProvider({ maxDepth, maxNodes, maxMultipv: 5, priority: "background" });
-    const req = { fen, multipv, depth: maxDepth, newGame: false };
-    if (opened) await provider.update(req);
-    else {
-      await provider.open(req);
-      opened = true;
+    if (shouldCancel() || closed) throw new Error("cancelled");
+    const slot = await acquireSlot();
+    try {
+      if (shouldCancel() || closed) throw new Error("cancelled");
+      slot.provider ??= createProvider({ maxDepth, maxNodes, maxMultipv: 5, priority: "background" });
+      const req = { fen, multipv, depth: maxDepth, newGame: false };
+      if (slot.opened) await slot.provider.update(req);
+      else {
+        await slot.provider.open(req);
+        slot.opened = true;
+      }
+      return await waitForEngineSearch(slot.provider, {
+        targetDepth: maxDepth,
+        cancelled: () => closed || shouldCancel(),
+        timeoutMs: SF_READ_TIMEOUT_MS,
+        acceptShallowOnTimeout: true,
+        fen,
+      });
+    } finally {
+      releaseSlot(slot);
     }
-    return waitForEngineSearch(provider, {
-      targetDepth: maxDepth,
-      cancelled: shouldCancel,
-      timeoutMs: SF_READ_TIMEOUT_MS,
-      acceptShallowOnTimeout: true,
-      fen,
-    });
   }
 
   const posKey4 = (fen) => {
@@ -83,48 +117,80 @@ export function createPrepTreeSfClient({
     return p.length >= 4 ? p.slice(0, 4).join(" ") : String(fen || "");
   };
 
+  function readSharedEval(fen) {
+    if (!sharedEvalCache?.get) return null;
+    const deep = sharedEvalCache.get(SCOUT_ENGINE_DEPTH, fen);
+    if (!deep || (deep.score_cp == null && deep.mate_in == null)) return null;
+    const sign = isBlackToMove(fen) ? -1 : 1;
+    return {
+      uci: deep.best_move_uci || deep.pv?.[0] || null,
+      cp: deep.score_cp != null ? deep.score_cp * sign : null,
+      mate: deep.mate_in != null ? deep.mate_in * sign : null,
+    };
+  }
+
   return {
+    concurrency: maxWorkers,
     singleCache,
     mpvCache,
     async evalSingle(fen) {
       const fk = posKey4(fen);
       if (singleCache.has(fk)) return singleCache.get(fk);
-      const chess = new Chess(fen);
-      const term = terminalStmWinProb(chess);
-      if (term !== null) {
-        const res = { wp: term };
-        singleCache.set(fk, res);
-        return res;
+      const shared = readSharedEval(fen);
+      if (shared) {
+        singleCache.set(fk, shared);
+        return shared;
       }
-      const snap = await query(fen, 1);
-      const stm = whitePvToStm(snap?.pvs?.[0], isBlackToMove(fen)) || { cp: 0 };
-      singleCache.set(fk, stm);
-      return stm;
+      if (inFlightSingle.has(fk)) return inFlightSingle.get(fk);
+      const p = (async () => {
+        const chess = new Chess(fen);
+        const term = terminalStmWinProb(chess);
+        if (term !== null) {
+          const res = { wp: term };
+          singleCache.set(fk, res);
+          return res;
+        }
+        const snap = await query(fen, 1);
+        const stm = whitePvToStm(snap?.pvs?.[0], isBlackToMove(fen)) || { cp: 0 };
+        singleCache.set(fk, stm);
+        return stm;
+      })().finally(() => inFlightSingle.delete(fk));
+      inFlightSingle.set(fk, p);
+      return p;
     },
     async evalMultiPv(fen, multipv = 5) {
       const fk = posKey4(fen);
       const k = `${multipv}|${fk}`;
       if (mpvCache.has(k)) return mpvCache.get(k);
-      const chess = new Chess(fen);
-      const legalCount = chess.moves().length;
-      if (!legalCount) {
-        mpvCache.set(k, []);
-        return [];
-      }
-      const nPv = Math.min(multipv, legalCount);
-      const snap = await query(fen, nPv);
-      const black = isBlackToMove(fen);
-      const out = (snap?.pvs || [])
-        .map((pv) => whitePvToStm(pv, black))
-        .filter((pv) => pv && pv.uci && (pv.cp != null || pv.mate != null));
-      mpvCache.set(k, out);
-      if (out.length && !singleCache.has(fk)) singleCache.set(fk, out[0]);
-      return out;
+      if (inFlightMpv.has(k)) return inFlightMpv.get(k);
+      const p = (async () => {
+        const chess = new Chess(fen);
+        const legalCount = chess.moves().length;
+        if (!legalCount) {
+          mpvCache.set(k, []);
+          return [];
+        }
+        const nPv = Math.min(multipv, legalCount);
+        const snap = await query(fen, nPv);
+        const black = isBlackToMove(fen);
+        const out = (snap?.pvs || [])
+          .map((pv) => whitePvToStm(pv, black))
+          .filter((pv) => pv && pv.uci && (pv.cp != null || pv.mate != null));
+        mpvCache.set(k, out);
+        if (out.length && !singleCache.has(fk)) singleCache.set(fk, out[0]);
+        return out;
+      })().finally(() => inFlightMpv.delete(k));
+      inFlightMpv.set(k, p);
+      return p;
     },
     async close() {
-      if (provider) await Promise.resolve(provider.close()).catch(() => {});
-      provider = null;
-      opened = false;
+      closed = true;
+      while (waiters.length) waiters.shift()(null);
+      await Promise.all(
+        allSlots.map((slot) => (slot.provider ? Promise.resolve(slot.provider.close()).catch(() => {}) : null)),
+      );
+      allSlots.length = 0;
+      idleSlots.length = 0;
     },
   };
 }
@@ -166,6 +232,30 @@ function collectObservedPassiveCandidates(observedLines, oppColor, limit = 16) {
   return out;
 }
 
+function buildRepertoireMoveLookup(lookups, oppColor) {
+  const myColor = oppColor === "white" ? "black" : "white";
+  const entries = lookups?.[myColor];
+  if (!entries?.length) return null;
+  return (pathUcis) => {
+    const out = new Set();
+    for (const { lookup } of entries) {
+      if (!lookup?.rootId) continue;
+      let nodeId = lookup.rootId;
+      let ok = true;
+      for (const u of pathUcis || []) {
+        const next = lookup.childUci?.get(nodeId)?.get(u);
+        if (!next) { ok = false; break; }
+        nodeId = next.id;
+      }
+      if (!ok) continue;
+      const children = lookup.childUci?.get(nodeId);
+      if (!children) continue;
+      for (const uci of children.keys()) out.add(uci);
+    }
+    return out;
+  };
+}
+
 /**
  * Run B4 Discounted Expectimax Prep Tree + B2 Passive Excess for one opponent colour.
  */
@@ -176,9 +266,10 @@ export async function buildPersonalizedPlanForColor({
   medianElo = 1500,
   observedLines = [],
   sfClient,
-  maxPly = 6,
-  maxYouNodes = 16,
+  maxPly = 10,
+  maxYouNodes = 18,
   budget = 10,
+  repertoireMovesForPath = null,
   shouldCancel = () => false,
   onProgress = null,
 }) {
@@ -194,6 +285,8 @@ export async function buildPersonalizedPlanForColor({
     gamma: 0.5,
     soundness: "sound",
     budget,
+    sfConcurrency: sfClient.concurrency || 1,
+    repertoireMovesForPath,
     shouldCancel,
     onProgress,
   });
@@ -378,10 +471,13 @@ export async function scorePassiveExcess({ candidates, policyBatchFn, sfSingleFn
     let ePers = 0, eBase = 0;
     // Since wpYou ∈ [0, 1], |E_pers[wp] - E_base[wp]| <= 0.5 * L1(pPers, pBase): skip SF when too small to be a habit.
     if (0.5 * l1 >= HABIT_EXCESS) {
+      const wps = await Promise.all(
+        kept.map((idx) => evalChildYourPov(it.fen, it.legalUcis[idx])),
+      );
+      if (shouldCancel()) return [];
       for (let j = 0; j < kept.length; j++) {
-        const wpYou = await evalChildYourPov(it.fen, it.legalUcis[kept[j]]);
-        ePers += pPers[j] * wpYou;
-        eBase += pBase[j] * wpYou;
+        ePers += pPers[j] * wps[j];
+        eBase += pBase[j] * wps[j];
       }
     }
     const excessWp = ePers - eBase;
@@ -423,6 +519,7 @@ export async function runScoutPersonalization({
       shouldCancel: () => !isCurrent(),
       singleCache: scoutState.sfTreeCaches.single,
       mpvCache: scoutState.sfTreeCaches.mpv,
+      sharedEvalCache: scoutState.scanEvalCache || null,
     });
     const activeColors = ["white", "black"].filter((c) => (scoutState.sections?.[c]?.gameCount || 0) > 0);
     if (preferredColor && activeColors.includes(preferredColor)) {
@@ -434,6 +531,7 @@ export async function runScoutPersonalization({
         hposModel: oppColor === "white" ? built.hposWhite : built.hposBlack,
         medianElo: built.medianElo,
         observedLines: scoutState.sections?.[oppColor]?.openingLines || [],
+        repertoireMovesForPath: buildRepertoireMoveLookup(scoutState.lookups, oppColor),
         sfClient, shouldCancel: () => !isCurrent(),
         onProgress: (p) => {
           if (isCurrent()) setEngineProgress({ ...p, done: ci * p.total + p.done, total: p.total * activeColors.length });

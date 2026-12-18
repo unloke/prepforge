@@ -41,13 +41,16 @@ export function syncTrainNow() {
   return trainQueue.flush();
 }
 
-export function queueTrainAttempt(smart, nodeId, correct, hinted = false) {
+export function queueTrainAttempt(smart, nodeId, correct, hinted = false, responseMs = null) {
   trainState.trainSync.pending.push({
     session_id: smart.sessionId,
     session_generation: smart.generation,
     node_id: nodeId,
     correct,
     ...(hinted ? { hinted: true } : {}),
+    ...(Number.isFinite(responseMs) && responseMs > 0
+      ? { response_ms: Math.min(600000, Math.round(responseMs)) }
+      : {}),
     attempt_uuid: crypto.randomUUID(),
   });
   setTrainSyncState("dirty");

@@ -152,6 +152,17 @@ DEPARTURE_INGESTED_KEY = "lichess.departure_misses_ingested"
 _DEPARTURE_INGESTED_CAP = 300
 
 
+_TRANSPOSITION_REENTRY_WINDOW = 4
+
+
+def _is_short_transposition_reentry(summary: GameMatchSummary) -> bool:
+    if summary.reentry_ply is None:
+        return False
+    if summary.departure_ply is None:
+        return True
+    return summary.reentry_ply - summary.departure_ply <= _TRANSPOSITION_REENTRY_WINDOW
+
+
 def record_game_departure_as_training_miss(
     store: MissStore,
     summaries: List[GameMatchSummary],
@@ -201,7 +212,7 @@ def record_game_departure_as_training_miss(
         for summary in summaries:
             if summary.departure_reason != "user_left_preparation":
                 continue
-            if summary.reentry_ply is not None:
+            if _is_short_transposition_reentry(summary):
                 continue
             if not (summary.lichess_id and summary.repertoire_id and summary.expected_node_id):
                 continue

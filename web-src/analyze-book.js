@@ -4,7 +4,9 @@ import { bookRepFromTree } from "./analyze-book-tree.js";
 import { positionKey } from "./board/move-motion.js";
 // Analyze's repertoire cache and departure actions load with the view.
 export function createBookActions({
-  bookState, appState, analysisState, currentOwnerId, api, loadCoach, rememberHandoff, postJson, setStatus, setStatusError, editRepertoire, analysisSelfSide,
+  bookState, appState, analysisState, currentOwnerId, api, loadCoach, rememberHandoff, takeHandoff, postJson,
+  setStatus, setStatusError, editRepertoire, analysisSelfSide, getBuildNode, isBuildReadOnly, localBoardInfo,
+  onBuildBoardMove, setBuildEngineArrow,
 }) {
 async function ensureBookLoaded() {
   if (bookState.loaded) return;
@@ -195,9 +197,14 @@ async function updateBookline() {
     el.hidden = false;
     // The user's reply in the game, when they played one, goes into the same line.
     const reply = (node.children || []).find((child) => child.isMainline && child.side === rep.color);
-    el.querySelector('[data-act="build"]').addEventListener("click", () => {
+    const nextAnalysisMove = (analysisState.analysis?.moves || []).find((m) => m.ply === path.length + 1);
+    const engineReplyUci = nextAnalysisMove?.best_move_uci || null;
+    el.querySelector('[data-act="build"]').addEventListener("click", async () => {
       // F-06: Analyze→Repertoire handoff — the novelty line + anchor position
-      // travel with the jump into Build.
+      // travel with the jump into Build, where the opponent's novelty is played
+      // onto the matched node and Analyze's engine reply is highlighted.
+      const owner = currentOwnerId ? currentOwnerId() : null;
+      const generation = appState.ownerGeneration;
       rememberHandoff({
         source: "analyze",
         reason: "extend-book",
@@ -209,7 +216,22 @@ async function updateBookline() {
         side: rep.color,
         repertoireId: rep.id,
       });
-      editRepertoire(rep.id, prev.nodeId);
+      await editRepertoire(rep.id, prev.nodeId);
+      if ((currentOwnerId && currentOwnerId() !== owner) || appState.ownerGeneration !== generation) return;
+      takeHandoff?.({ reason: "extend-book", repertoireId: rep.id });
+      const cur = getBuildNode?.();
+      if (!cur || cur.id !== prev.nodeId || isBuildReadOnly?.() || !onBuildBoardMove || !localBoardInfo) return;
+      if (!localBoardInfo(cur.fen).legal_moves.includes(node.uci)) return;
+      await onBuildBoardMove(node.uci);
+      if ((currentOwnerId && currentOwnerId() !== owner) || appState.ownerGeneration !== generation) return;
+      const after = getBuildNode?.();
+      if (engineReplyUci && after && localBoardInfo(after.fen).legal_moves.includes(engineReplyUci)) {
+        setBuildEngineArrow?.(engineReplyUci);
+        const replySan = walkLine(after.fen, [engineReplyUci])?.plies?.[0]?.san || engineReplyUci;
+        setStatus?.(`Added ${node.san} — engine suggests ${replySan}`);
+      } else {
+        setStatus?.(`Added ${node.san} to ${rep.name}`);
+      }
     });
   }
 }

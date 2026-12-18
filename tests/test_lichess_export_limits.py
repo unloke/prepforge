@@ -1,10 +1,7 @@
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
-from io import BytesIO
 from threading import Lock
 from time import sleep
-from urllib.error import HTTPError
-from urllib.request import Request
 
 import httpx
 import pytest
@@ -16,61 +13,80 @@ from prepforge_chess.services import lichess_fetch as fetch
 def reset_exports(monkeypatch):
     fetch._export_cache.clear()
     monkeypatch.setattr(fetch, "_export_cooldown_until", 0)
+    monkeypatch.setattr(fetch, "_export_client", None)
     yield
     fetch._export_cache.clear()
+
+
+def _mock_export(monkeypatch, handler):
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(fetch, "_export_client", client)
+    return client
 
 
 def test_cached_exports_are_bounded_and_isolated_by_format(monkeypatch):
     calls = []
 
-    def response(request, **kwargs):
-        calls.append(request.full_url)
-        return BytesIO(b"public games")
+    def handler(request):
+        calls.append(str(request.url))
+        return httpx.Response(200, content=b"public games")
 
-    monkeypatch.setattr(fetch.urllib.request, "urlopen", response)
-    monkeypatch.setattr(fetch, "_EXPORT_CACHE_BYTES", 12)
-    first = Request("https://lichess.org/first", headers={"Accept": "pgn"})
-    assert fetch._read_game_export(first, timeout=1) == "public games"
-    fetch._read_game_export(first, timeout=1)
-    assert len(calls) == 1
-    fetch._read_game_export(Request(first.full_url, headers={"Accept": "json"}), timeout=1)
-    assert len(calls) == 2
-    assert len(fetch._export_cache) == 1
+    client = _mock_export(monkeypatch, handler)
+    try:
+        monkeypatch.setattr(fetch, "_EXPORT_CACHE_BYTES", 12)
+        url = "https://lichess.org/first"
+        assert fetch._read_game_export(url, "pgn", timeout=1) == "public games"
+        fetch._read_game_export(url, "pgn", timeout=1)
+        assert len(calls) == 1
+        fetch._read_game_export(url, "json", timeout=1)
+        assert len(calls) == 2
+        assert len(fetch._export_cache) == 1
+    finally:
+        client.close()
 
 
 def test_cache_expires(monkeypatch):
     now = [0]
     monkeypatch.setattr(fetch.time, "monotonic", lambda: now[0])
     calls = []
-    monkeypatch.setattr(fetch.urllib.request, "urlopen", lambda *a, **k: calls.append(1) or BytesIO(b""))
-    request = Request("https://lichess.org/export")
-    fetch._read_game_export(request, timeout=1)
-    now[0] = fetch._EXPORT_CACHE_TTL + 1
-    fetch._read_game_export(request, timeout=1)
-    assert len(calls) == 2
+    client = _mock_export(monkeypatch, lambda request: calls.append(1) or httpx.Response(200, content=b""))
+    try:
+        url = "https://lichess.org/export"
+        fetch._read_game_export(url, timeout=1)
+        now[0] = fetch._EXPORT_CACHE_TTL + 1
+        fetch._read_game_export(url, timeout=1)
+        assert len(calls) == 2
+    finally:
+        client.close()
 
 
 def test_shared_429_cooldown_prevents_other_username_requests(monkeypatch):
     calls = []
 
-    def response(request, **kwargs):
+    def handler(request):
         calls.append(1)
-        raise HTTPError(request.full_url, 429, "limited", {"Retry-After": "120"}, None)
+        return httpx.Response(429, headers={"Retry-After": "120"})
 
-    monkeypatch.setattr(fetch.urllib.request, "urlopen", response)
-    for name in ["alpha", "beta"]:
-        with pytest.raises(fetch.GamesRateLimitedError) as error:
-            fetch.fetch_recent_pgns(name, 10)
-        assert 1 <= error.value.retry_after <= 120
-    assert len(calls) == 1
+    client = _mock_export(monkeypatch, handler)
+    try:
+        for name in ["alpha", "beta"]:
+            with pytest.raises(fetch.GamesRateLimitedError) as error:
+                fetch.fetch_recent_pgns(name, 10)
+            assert 1 <= error.value.retry_after <= 120
+        assert len(calls) == 1
+    finally:
+        client.close()
 
 
 def test_response_size_is_bounded(monkeypatch):
     monkeypatch.setattr(fetch, "_EXPORT_RESPONSE_BYTES", 5)
-    monkeypatch.setattr(fetch.urllib.request, "urlopen", lambda *a, **k: BytesIO(b"123456"))
-    with pytest.raises(fetch.LichessFetchError, match="size limit"):
-        fetch.fetch_recent_pgns("alpha", 10)
-    assert not fetch._export_cache
+    client = _mock_export(monkeypatch, lambda request: httpx.Response(200, content=b"123456"))
+    try:
+        with pytest.raises(fetch.LichessFetchError, match="size limit"):
+            fetch.fetch_recent_pgns("alpha", 10)
+        assert not fetch._export_cache
+    finally:
+        client.close()
 
 
 def test_parallel_requests_share_four_upstream_slots(monkeypatch):
@@ -78,7 +94,7 @@ def test_parallel_requests_share_four_upstream_slots(monkeypatch):
     active = 0
     peak = 0
 
-    def response(*args, **kwargs):
+    def handler(request):
         nonlocal active, peak
         with lock:
             active += 1
@@ -86,12 +102,15 @@ def test_parallel_requests_share_four_upstream_slots(monkeypatch):
         sleep(0.02)
         with lock:
             active -= 1
-        return BytesIO(b"")
+        return httpx.Response(200, content=b"")
 
-    monkeypatch.setattr(fetch.urllib.request, "urlopen", response)
-    with ThreadPoolExecutor(max_workers=12) as pool:
-        list(pool.map(lambda i: fetch.fetch_recent_pgns(f"user{i}", 10), range(12)))
-    assert peak <= 4
+    client = _mock_export(monkeypatch, handler)
+    try:
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            list(pool.map(lambda i: fetch.fetch_recent_pgns(f"user{i}", 10), range(12)))
+        assert peak <= 4
+    finally:
+        client.close()
 
 
 def test_service_budget_rejects_before_repository_or_upstream():
@@ -101,27 +120,25 @@ def test_service_budget_rejects_before_repository_or_upstream():
         fetch.compare_many_identities(None, [f"user{i}" for i in range(5)], 50)
 
 
-class _FailingRead:
+class _FailingStream(httpx.SyncByteStream):
     """A response whose body read fails the way a dropped connection does."""
 
     def __init__(self, error):
         self.error = error
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def read(self, *args):
+    def __iter__(self):
         raise self.error
+        yield b""
 
 
-@pytest.mark.parametrize("error", [TimeoutError("timed out"), ConnectionResetError("reset")])
+@pytest.mark.parametrize("error", [httpx.ReadTimeout("timed out"), ConnectionResetError("reset")])
 def test_mid_body_failures_are_fetch_errors(monkeypatch, error):
-    monkeypatch.setattr(fetch.urllib.request, "urlopen", lambda *a, **k: _FailingRead(error))
-    with pytest.raises(fetch.LichessFetchError, match="Could not reach Lichess"):
-        fetch.fetch_recent_pgns("alpha", 10)
+    client = _mock_export(monkeypatch, lambda request: httpx.Response(200, stream=_FailingStream(error)))
+    try:
+        with pytest.raises(fetch.LichessFetchError, match="Could not reach Lichess"):
+            fetch.fetch_recent_pgns("alpha", 10)
+    finally:
+        client.close()
 
 
 def _explorer(monkeypatch, handler):
@@ -169,16 +186,19 @@ def test_explorer_status_mapping_and_token(monkeypatch):
 
 
 def test_cache_hit_does_not_wait_for_an_upstream_slot(monkeypatch):
-    monkeypatch.setattr(fetch.urllib.request, "urlopen", lambda *a, **k: BytesIO(b"cached games"))
-    request = Request("https://lichess.org/hit")
-    fetch._read_game_export(request, timeout=1)
+    client = _mock_export(monkeypatch, lambda request: httpx.Response(200, content=b"cached games"))
+    try:
+        url = "https://lichess.org/hit"
+        fetch._read_game_export(url, timeout=1)
 
-    class _BusySlots:  # every slot is held by a slow export
-        def __enter__(self):
-            raise AssertionError("a cache hit waited for an upstream slot")
+        class _BusySlots:  # every slot is held by a slow export
+            def __enter__(self):
+                raise AssertionError("a cache hit waited for an upstream slot")
 
-        def __exit__(self, *exc):
-            return False
+            def __exit__(self, *exc):
+                return False
 
-    monkeypatch.setattr(fetch, "_export_slots", _BusySlots())
-    assert fetch._read_game_export(request, timeout=1) == "cached games"
+        monkeypatch.setattr(fetch, "_export_slots", _BusySlots())
+        assert fetch._read_game_export(url, timeout=1) == "cached games"
+    finally:
+        client.close()

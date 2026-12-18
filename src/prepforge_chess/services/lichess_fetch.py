@@ -1,13 +1,10 @@
 """Fetch games from Lichess and feed them through the repertoire matcher."""
 from __future__ import annotations
 
-import http.client
 import json
 import math
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from dataclasses import dataclass
 from collections import OrderedDict
 from threading import BoundedSemaphore, RLock
@@ -77,37 +74,62 @@ def _cached_export(key) -> str | None:
     return None
 
 
-def _read_game_export(request, *, timeout: float) -> str:
-    global _export_cooldown_until
-    key = (request.full_url, request.get_header("Accept"))
+_export_client: httpx.Client | None = None
+
+
+def _new_export_client() -> httpx.Client:
+    return httpx.Client(
+        follow_redirects=True,
+        headers={"User-Agent": "PrepForge/0.1 (local-tool)"},
+        limits=httpx.Limits(max_connections=8, max_keepalive_connections=4),
+    )
+
+
+def _stream_export(client: httpx.Client, url: str, headers: dict[str, str], timeout: float) -> bytes:
+    with client.stream("GET", url, headers=headers, timeout=timeout) as response:
+        if response.status_code == 429:
+            try:
+                delay = max(60, min(3600, int(response.headers.get("Retry-After", "60"))))
+            except (ValueError, TypeError):
+                delay = 60
+            with _export_lock:
+                global _export_cooldown_until
+                _export_cooldown_until = max(_export_cooldown_until, time.monotonic() + delay)
+            raise GamesRateLimitedError(delay)
+        if response.status_code >= 400:
+            raise LichessFetchError(f"Lichess responded with HTTP {response.status_code}")
+        buf = bytearray()
+        for chunk in response.iter_bytes():
+            buf.extend(chunk)
+            if len(buf) > _EXPORT_RESPONSE_BYTES:
+                raise LichessFetchError("Lichess game export exceeds the response size limit")
+        return bytes(buf)
+
+
+def _read_game_export(url: str, accept: str | None = None, *, timeout: float) -> str:
+    key = (url, accept)
     # A cache hit or a cooldown answers at once instead of queueing behind
     # four slow exports; checked again once a slot frees, since another
     # request may have filled the cache or hit a 429 meanwhile.
     cached = _cached_export(key)
     if cached is not None:
         return cached
+    headers = {"Accept": accept} if accept else {}
     with _export_slots:
         cached = _cached_export(key)
         if cached is not None:
             return cached
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                raw = response.read(_EXPORT_RESPONSE_BYTES + 1)
-        except urllib.error.HTTPError as exc:
-            if exc.code == 429:
-                try:
-                    delay = max(60, min(3600, int(exc.headers.get("Retry-After", "60"))))
-                except (ValueError, TypeError):
-                    delay = 60
-                with _export_lock:
-                    _export_cooldown_until = max(_export_cooldown_until, time.monotonic() + delay)
-                raise GamesRateLimitedError(delay) from exc
-            raise LichessFetchError(f"Lichess responded with HTTP {exc.code}") from exc
-        except (OSError, http.client.HTTPException) as exc:
-            # URLError, a read timeout or a connection dropped mid-body.
+            if _export_client is not None:
+                raw = _stream_export(_export_client, url, headers, timeout)
+            else:
+                with _new_export_client() as client:
+                    raw = _stream_export(client, url, headers, timeout)
+        except LichessFetchError:
+            raise
+        except (httpx.HTTPError, OSError) as exc:
+            # Connect/read timeout or a connection dropped mid-body.
             raise LichessFetchError("Could not reach Lichess") from exc
-        if len(raw) > _EXPORT_RESPONSE_BYTES:
-            raise LichessFetchError("Lichess game export exceeds the response size limit")
         with _export_lock:
             _export_cache[key] = (time.monotonic(), raw)
             _export_cache.move_to_end(key)
@@ -134,16 +156,21 @@ def _new_explorer_client() -> httpx.AsyncClient:
 
 
 def open_explorer_client() -> None:
-    global _explorer_client
+    global _explorer_client, _export_client
     if _explorer_client is None:
         _explorer_client = _new_explorer_client()
+    if _export_client is None:
+        _export_client = _new_export_client()
 
 
 async def close_explorer_client() -> None:
-    global _explorer_client
+    global _explorer_client, _export_client
     client, _explorer_client = _explorer_client, None
     if client is not None:
         await client.aclose()
+    export_client, _export_client = _export_client, None
+    if export_client is not None:
+        export_client.close()
 
 
 async def fetch_explorer_json(
@@ -270,10 +297,7 @@ def _export_games(username: str, count: int, accept: str, timeout: float, *,
         LICHESS_USER_PGN_URL.format(username=urllib.parse.quote(username.strip(), safe="")),
         urllib.parse.urlencode(params),
     )
-    request = urllib.request.Request(
-        url, headers={"Accept": accept, "User-Agent": "PrepForge/0.1 (local-tool)"}
-    )
-    return _read_game_export(request, timeout=timeout)
+    return _read_game_export(url, accept, timeout=timeout)
 
 
 def _split_multi_pgn(text: str) -> List[FetchedGame]:

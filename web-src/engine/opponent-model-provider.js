@@ -326,7 +326,7 @@ export class OpponentModelProvider {
     const slot = new Map();
     const unique = [];
     const at = items.map((it) => {
-      const key = `${it.oppoElo ?? ""}|${it.key ?? ""}|${Array.prototype.join.call(it.boards, ",")}`;
+      const key = `${it.oppoElo ?? ""}|${it.key ?? ""}|${hashBoardBytes(it.boards)}`;
       if (!slot.has(key)) { slot.set(key, unique.length); unique.push(it); }
       return slot.get(key);
     });
@@ -374,6 +374,18 @@ export class OpponentModelProvider {
     this._info = null;
     this._activeTwinMeta = null;
   }
+}
+
+function hashBoardBytes(boards) {
+  if (!boards || !boards.length) return "0";
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < boards.length; i++) {
+    const b = boards[i] & 0xff;
+    h1 = Math.imul(h1 ^ b, 0x01000193);
+    h2 = Math.imul(h2 ^ ((b + i) & 0xff), 0x85ebca6b);
+  }
+  return `${h1 >>> 0}:${h2 >>> 0}`;
 }
 
 let sharedProvider = null;

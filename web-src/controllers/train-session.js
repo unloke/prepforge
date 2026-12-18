@@ -1357,21 +1357,11 @@ function smartLocalPrompt(smart) {
     /* malformed FEN: the board just won't accept moves */
   }
   return {
-    session_id: smart.sessionId,
-    card_index: smart.cardIndex,
-    total_cards: smart.queue.length,
-    kind: card.kind, retry: !!card.retry,
-    target_index: smart.targetIndex,
-    targets_total: card.targets.length,
-    expected_node_id: target.node_id,
-    expected_uci: target.uci,
-    expected_san: target.san,
-    fen_before: target.fen_before,
-    start_fen: target.start_fen,
-    run_in: target.run_in || [],
-    hint: target.hint || {},
-    legal_moves: legal,
-    target,
+    session_id: smart.sessionId, card_index: smart.cardIndex, total_cards: smart.queue.length,
+    kind: card.kind, retry: !!card.retry, target_index: smart.targetIndex, targets_total: card.targets.length,
+    expected_node_id: target.node_id, expected_uci: target.uci, expected_san: target.san,
+    fen_before: target.fen_before, start_fen: target.start_fen, run_in: target.run_in || [],
+    hint: target.hint || {}, legal_moves: legal, target,
   };
 }
 
@@ -1426,6 +1416,7 @@ async function presentSmartPrompt(prompt, { attempt = 1 } = {}) {
     legalMoves: prompt.legal_moves || [],
     lastMove: cueUci,
   });
+  smart.promptReadyAt = Date.now();
   if (!smart.contextPath || prompt.target_index === 0) smart.contextPath = prompt.run_in || [];
   const side = sideToMoveFromFen(prompt.fen_before);
   updateTrainTurnBadge(side);
@@ -1497,7 +1488,12 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   const revealed = trainState.trainHintLevel >= 3, hinted = trainState.trainHintLevel > 0 && !revealed;
   const graded = !curCard?.retry; // a retry card re-tests, never re-grades
   const scored = !demonstrating && graded;
-  if (attempt === 1 && graded) queueTrainAttempt(smart, prompt.expected_node_id, correct && !revealed, hinted);
+  const responseMs = !demonstrating && !timedOut && !revealed && smart.promptReadyAt
+    ? Math.max(0, Date.now() - smart.promptReadyAt)
+    : null;
+  if (attempt === 1 && graded) {
+    queueTrainAttempt(smart, prompt.expected_node_id, correct && !revealed, hinted, responseMs);
+  }
   if (correct) trackPreparationPractice({
     repertoireId: smart.queue[smart.cardIndex]?.repertoire_id || smart.repertoireId,
     nodeId: prompt.expected_node_id, fen: prompt.fen_before, completed: true,
