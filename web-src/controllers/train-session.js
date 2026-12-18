@@ -1120,8 +1120,9 @@ export async function trainHint() {
   // same read and each still reveals one more level.
   if (prompt.answer?.uci) {
     if (trainState.trainHintInfo?.forFen !== prompt.fen_before) { trainState.trainHintInfo = { forFen: prompt.fen_before }; trainState.trainHintLevel = 0; }
-    const pName = { K: "king", Q: "queen", R: "rook", B: "bishop", N: "knight" }[prompt.answer.san?.[0]] || "pawn";
-    return void showHint({ strategy: prompt.answer.annotation || "Follow your preparation", piece: `Move the ${pName} on ${prompt.answer.uci.slice(0, 2)}`, expected_uci: prompt.answer.uci, expected_san: prompt.answer.san });
+    // The prompt ships the server's own hint texts (author's note, else the heuristic).
+    const hint = prompt.answer.hint || {};
+    return void showHint({ strategy: hint.strategy || prompt.answer.annotation, piece: hint.piece, expected_uci: prompt.answer.uci, expected_san: prompt.answer.san });
   }
   let pending = trainState.trainHintInfo;
   if (!pending || pending.forFen !== prompt.fen_before) {

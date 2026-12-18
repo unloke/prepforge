@@ -11,6 +11,7 @@ from typing import Any, Optional
 
 from prepforge_chess.core.chess_core import ChessCore
 from prepforge_chess.services.training import TrainingPrompt
+from prepforge_chess.services.training_hints import heuristic_strategy, piece_name_at
 from prepforge_chess.services.training_smart import SmartPrompt
 
 
@@ -42,9 +43,20 @@ def prompt_to_json(
             "san": prompt.expected_move_san,
             "fen_after": prompt.expected_fen_after,
             "annotation": prompt.annotation,
+            # The same texts /api/train/hint answers with, so a hint needs no round-trip.
+            "hint": _rehearsal_hint(prompt),
             "reply": _move_json(prompt.reply) if prompt.reply else None,
             "alternatives": [_move_json(move) for move in prompt.alternatives],
         },
+    }
+
+
+def _rehearsal_hint(prompt: TrainingPrompt) -> dict[str, str]:
+    uci, san = prompt.expected_move_uci, prompt.expected_move_san
+    piece = piece_name_at(prompt.fen_before, uci) if uci else None
+    return {
+        "piece": "Move the {0}".format(piece) if piece else "Find the move",
+        "strategy": prompt.annotation or heuristic_strategy(san, piece),
     }
 
 
