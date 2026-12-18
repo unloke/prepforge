@@ -11,8 +11,10 @@ was scheduled, so the UI can show the queue's composition and teach new moves:
                due/new review (leftover weak tops the session off when the other
                pools run dry).
 - ``due``    — FSRS says review now.
-- ``new``    — never attempted; introduced shallow-first, capped per session
-               so a fresh repertoire doesn't bury the player.
+- ``new``    — never attempted; introduced shallow-first. ``new_cap`` per
+               session while there is review work; a session with nothing to
+               review fills up with new moves, as long as fewer than
+               ``MAX_UNSETTLED`` moves are still waiting for their first recall.
 - ``polish`` — learning/mastered material used to top a session up.
 
 Urgency chooses the targets; the selected lines follow repertoire and tree
@@ -56,6 +58,11 @@ _KIND_PRIORITY = {kind["key"]: index for index, kind in enumerate(CARD_KINDS)}
 DEFAULT_SESSION_SIZE = 12
 DEFAULT_NEW_CAP = 4
 DEFAULT_MAX_TARGETS_PER_CARD = 4
+# Moves shown but not yet recalled cold (FSRS Learning) are the next sessions'
+# work. A session with no review work may introduce new moves beyond ``new_cap``
+# only while fewer than this many are pending, so the next session is at most
+# one session of retests.
+MAX_UNSETTLED = DEFAULT_SESSION_SIZE
 # Weak cards are the most urgent but not the whole story: without a cap, a pile of
 # weak targets (e.g. after a rushed first pass over an imported repertoire) can fill
 # every session forever, and due/new material never reaches the queue. Weak may claim
@@ -417,7 +424,8 @@ def build_session_plan(
     weak_share = max(1, int((session_size - len(selected_kind)) * WEAK_SHARE))
     take(weak, CARD_WEAK, limit=weak_share)
     take(due, CARD_DUE)
-    take(new, CARD_NEW, limit=max(0, new_cap - targeted_new))
+    unsettled = sum(_unsettled(progress_by_id.get(c.node.id)) for c in candidates)
+    take(new, CARD_NEW, limit=_new_limit(new_cap, bool(selected_kind), unsettled) - targeted_new)
     take(polish, CARD_POLISH)
     take(weak, CARD_WEAK)  # top off with leftover weak when nothing else remains
 
@@ -523,7 +531,12 @@ def build_mixed_session_plan(
     weak_share = max(1, int((session_size - len(selected_ids)) * WEAK_SHARE))
     take(weak, CARD_WEAK, limit=weak_share)
     take(due, CARD_DUE)
-    take(new, CARD_NEW, limit=max(0, new_cap - targeted_new))
+    unsettled = sum(
+        _unsettled(per_rep_prog[rep_id].get(c.node.id))
+        for rep_id, cands in per_rep_cands.items()
+        for c in cands
+    )
+    take(new, CARD_NEW, limit=_new_limit(new_cap, bool(selected_ids), unsettled) - targeted_new)
     take(polish, CARD_POLISH)
     take(weak, CARD_WEAK)
 
@@ -539,6 +552,19 @@ def build_mixed_session_plan(
         ordered.sort(key=lambda card: _lead_rank(card, frozenset(), leading))
         plans.append((rep_id, SessionPlan(cards=ordered, counts=card_counts(ordered), leading=leading), per_rep_order[rep_id]))
     return mix_plans(plans)
+
+
+def _unsettled(progress: Optional[TrainingProgress]) -> bool:
+    return progress is not None and progress.attempts > 0 and progress.state == STATE_LEARNING
+
+
+def _new_limit(new_cap: int, has_review: bool, unsettled: int) -> int:
+    """How many new moves a session may introduce: ``new_cap`` beside review
+    work; with nothing to review, as many as keep pending first recalls under
+    ``MAX_UNSETTLED`` (never fewer than ``new_cap``; a cap of 0 stays 0)."""
+    if has_review or not new_cap:
+        return new_cap
+    return max(new_cap, MAX_UNSETTLED - unsettled)
 
 
 def _lead_rank(card: TrainingCard, requested: Set[str], leading: FrozenSet[str]) -> int:

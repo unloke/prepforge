@@ -9,10 +9,12 @@ Own (trainable) nodes: e4, Nf3, Bb5, d4, c4.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from prepforge_chess.core.models import Color, TrainingProgress
 from prepforge_chess.services.opening_builder import CreateRepertoireRequest, OpeningBuilderService
+from prepforge_chess.services import scheduler
 from prepforge_chess.services.scheduler import (
     CARD_DUE,
     CARD_NEW,
@@ -225,7 +227,7 @@ def test_recorded_miss_stays_first_in_a_mixed_queue():
 def test_new_target_count_is_reported_per_target():
     rep, _ = _build_tree()
     plan = build_session_plan(rep.root_node, rep.color, {}, now=NOW)
-    assert plan.counts[CARD_NEW] < plan.counts["new_targets"] == DEFAULT_NEW_CAP
+    assert plan.counts[CARD_NEW] < plan.counts["new_targets"] == 5
 
 
 # ---- codec ------------------------------------------------------------------
@@ -252,11 +254,13 @@ def test_decode_rejects_garbage():
 
 def test_untrained_repertoire_yields_new_cards_shallow_first():
     repertoire, ids = _build_tree()
-    plan = build_session_plan(repertoire.root_node, Color.WHITE, {}, new_cap=3)
-    assert _kinds(plan) == [CARD_NEW] * 2
+    progress = {ids["c4"]: _progress(ids["c4"], **DUE)}
+    plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, new_cap=3, now=NOW)
+    assert _kinds(plan)[:2] == [CARD_NEW] * 2
     # Shallow lines are introduced first: the cap admits both ply-1 moves and
     # the earliest ply-3 move, leaving the deeper material for later sessions.
-    assert [card.target_ids for card in plan.cards] == [(ids["e4"], ids["nf3"]), (ids["d4"],)]
+    new = [card.target_ids for card in plan.cards if card.kind == CARD_NEW]
+    assert new == [(ids["e4"], ids["nf3"]), (ids["d4"],)]
 
 
 def test_new_cards_follow_the_line():
@@ -272,11 +276,33 @@ def test_new_cards_follow_the_line():
     assert line == sorted(line, key=(ids["e4"], ids["nf3"], ids["bb5"]).index), order
 
 
-def test_new_cap_limits_introductions():
+def test_new_cap_limits_introductions_beside_review_work():
+    repertoire, ids = _build_tree()
+    progress = {ids["c4"]: _progress(ids["c4"], **DUE)}
+    plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, new_cap=2, now=NOW)
+    assert plan.counts["new_targets"] == 2
+
+
+def test_with_nothing_to_review_new_moves_fill_the_session():
+    """An untrained repertoire is not held to ``new_cap``: every own move here
+    fits under the limit on moves still waiting for their first recall."""
     repertoire, _ = _build_tree()
-    plan = build_session_plan(repertoire.root_node, Color.WHITE, {}, new_cap=2)
-    assert plan.counts[CARD_NEW] == 2
-    assert plan.counts["cards"] == 2  # nothing else to schedule
+    plan = build_session_plan(repertoire.root_node, Color.WHITE, {}, new_cap=2, now=NOW)
+    assert plan.counts["new_targets"] == 5
+
+
+def test_moves_still_in_learning_hold_back_new_ones(monkeypatch):
+    monkeypatch.setattr(scheduler, "MAX_UNSETTLED", 4)
+    repertoire, ids = _build_tree()
+    progress = {ids["e4"]: replace(_progress(ids["e4"], **LEARNING), state=1)}
+    plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, new_cap=1, now=NOW)
+    assert plan.counts["new_targets"] == 3
+
+
+def test_a_new_cap_of_zero_introduces_nothing():
+    repertoire, _ = _build_tree()
+    plan = build_session_plan(repertoire.root_node, Color.WHITE, {}, new_cap=0, now=NOW)
+    assert plan.counts["new_targets"] == 0
 
 
 def test_urgent_targets_are_selected_but_served_in_opening_order():

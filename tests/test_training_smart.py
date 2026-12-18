@@ -13,6 +13,7 @@ import pytest
 
 from prepforge_chess.core.models import Color, TrainingMode, TrainingProgress
 from prepforge_chess.services.opening_builder import CreateRepertoireRequest, OpeningBuilderService
+from prepforge_chess.services import scheduler
 from prepforge_chess.services.scheduler import CARD_DUE, decode_card
 from prepforge_chess.services.training_smart import REQUEUE_GAP, SmartTrainingService
 from prepforge_chess.services.workflows import delete_repertoire_subtree_and_archive_training
@@ -489,9 +490,10 @@ def test_mixed_session_keeps_each_repertoire_together():
     assert switches == 1
 
 
-def test_mixed_session_new_cap_counts_moves_not_cards():
+def test_mixed_session_new_cap_counts_moves_not_cards(monkeypatch):
     # Each repertoire teaches its two new moves as one card; counting cards
-    # let three repertoires introduce six moves under a cap of four.
+    # let three repertoires introduce six moves under a limit of four.
+    monkeypatch.setattr(scheduler, "MAX_UNSETTLED", 4)
     repository = _repository()
     reps = [_build_black(repository) for _ in range(3)]
     owner = tid("owner-cap")
@@ -499,6 +501,16 @@ def test_mixed_session_new_cap_counts_moves_not_cards():
     session = SmartTrainingService(repository, owner).start_or_resume_mixed(owner, seed=5, new_cap=4)
     cards = [decode_card(raw) for raw in session.line_order]
     assert sum(len(card.target_ids) for card in cards if card.kind == "new") == 4
+
+
+def test_mixed_session_with_nothing_to_review_teaches_past_the_cap():
+    repository = _repository()
+    reps = [_build_black(repository) for _ in range(3)]
+    owner = tid("owner-fill")
+    _claim(repository, owner, *reps)
+    session = SmartTrainingService(repository, owner).start_or_resume_mixed(owner, seed=5, new_cap=4)
+    cards = [decode_card(raw) for raw in session.line_order]
+    assert sum(len(card.target_ids) for card in cards if card.kind == "new") == 6
 
 
 def test_all_repertoires_never_resumes_a_one_repertoire_session():
