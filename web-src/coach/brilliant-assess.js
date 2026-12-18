@@ -364,6 +364,7 @@ export async function attachClientTrapGaps({ candidates, screens = [], evals, de
   const missingPolicy = work.filter(([cand]) => cand.naturalUci === undefined);
   const batchedPolicy = new Map();
   if (missingPolicy.length > 1 && typeof provider.batch === "function") {
+    if (shouldCancel?.()) throw cancelledError();
     const fens = [...new Set(missingPolicy.map(([cand]) => cand.item.fen))];
     try {
       policyCalls += 1;

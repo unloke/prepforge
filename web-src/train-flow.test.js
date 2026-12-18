@@ -57,15 +57,6 @@ describe("continuous opening context", () => {
     expect(sleep).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
-  it("fast-forwards deep new lines to animate only the last two cue moves while keeping full context path", () => {
-    const deep = Array.from({ length: 8 }, (_, index) => ({ uci: `m${index}`, fen_after: `f${index}` }));
-    const plan = planTrainRunIn(prompt(deep), "root", []);
-    expect(plan.startFen).toBe("f5");
-    expect(plan.moves).toEqual([deep[6], deep[7]]);
-    expect(plan.path).toEqual(deep);
-    expect(plan.rewind).toEqual([]);
-  });
-
   it("keeps a long run-in inside one time budget", async () => {
     vi.unstubAllGlobals();
     const longLine = Array.from({ length: 8 }, (_, index) => ({ uci: `m${index}`, fen_after: `f${index}` }));

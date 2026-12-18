@@ -431,8 +431,6 @@ class SmartSyncAttempt(BaseModel):
     correct: bool
     # A hint was shown first: a correct answer grades Hard instead of Good.
     hinted: bool = False
-    # Recall latency in milliseconds; fluent unaided review answers earn Easy.
-    response_ms: int | None = Field(default=None, ge=0, le=600_000)
     # Client-minted idempotency key, reused across retries of the same attempt.
     attempt_uuid: str = Field(min_length=1, max_length=64)
 

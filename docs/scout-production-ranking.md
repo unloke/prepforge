@@ -136,8 +136,7 @@ and `web-src/scout-prep-tree.js`):
 2. **Best-First B4 Discounted Expectimax prep tree**: expands up to `maxPly = 10` (`maxYouNodes = 18`)
    ordered by discounted reach priority (`reachEst * 0.75^floor(ply / 2)`), evaluating batches
    across a pooled browser Stockfish worker pool (`createPrepTreeSfClient`) that also reuses
-   deeper depth-12 hits from `scoutState.scanEvalCache`. Sound repertoire moves already in the
-   user's tree are included as candidates with a light tie-break (`+0.008` wp).
+   deeper depth-12 hits from `scoutState.scanEvalCache`. Phones keep that pool to one worker.
 3. **B2 Passive Excess**: scores frequent opponent positions for habits where the opponent
    plays measurably worse than rating peers (`HABIT_EXCESS = 0.015`).
 4. **Row path guard (`verifyPlanRow`)**: every user move along a published plan row must hold

@@ -1481,15 +1481,7 @@ async function init() {
   });
 
   accountEntry.bindAnalyzeEntry(analyzeEntry);
-  createBook({
-    editRepertoire,
-    analysisSelfSide,
-    getBuildNode: () => buildState.buildNodeById.get(buildState.buildCurrentNodeId),
-    isBuildReadOnly,
-    localBoardInfo,
-    onBuildBoardMove,
-    setBuildEngineArrow: (uci) => boards.build?.setEngineArrow(uci),
-  });
+  createBook({ editRepertoire, analysisSelfSide });
   analyzeLoader = createAnalyzeView({
     loadSession: loadAnalyzeSession, showPly: showAnalysisPly,
     selectNode: selectAnalysisNode, reveal: revealAnalysisResults, selfSide: analysisSelfSide,

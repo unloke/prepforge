@@ -178,7 +178,7 @@ describe("first-gap coverage", () => {
     controller.abort();
     await expect(result).rejects.toMatchObject({ name: "AbortError" });
   });
-  it("follows transpositions through deeper descendants without throwing or duplicating gaps", async () => {
+  it.each([0.6, 0.4])("follows transpositions without duplicating gaps at direct reach %s", async (direct) => {
     const nodes = tree([
       ["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5"],
       ["d4", "e6", "c4", "d5"],
@@ -194,7 +194,7 @@ describe("first-gap coverage", () => {
             ? [{ move_uci: "e7e6", probability: 1 }]
             : [{ move_uci: "d7d5", probability: 1 }];
         }
-        return [{ move_uci: "d7d5", probability: 0.6 }, { move_uci: "e7e6", probability: 0.4 }];
+        return [{ move_uci: "d7d5", probability: direct }, { move_uci: "e7e6", probability: 1 - direct }];
       }),
     });
     expect(result.coverage).toBeCloseTo(0.7);

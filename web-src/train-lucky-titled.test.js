@@ -70,6 +70,22 @@ it("tries another position in the same feed when the engine rejects the first", 
   expect(h.fetchPgn).toHaveBeenCalledTimes(1);
 });
 
+it("prefers a fresh game over excluded positions with balanced annotations", async () => {
+  const board = new Chess();
+  board.loadPgn(GAME_A);
+  const moves = board.history();
+  board.reset();
+  board.header("Result", "1-0", "GameId", "rrdtEiYG");
+  const exclude = moves.map((move) => {
+    board.move(move);
+    board.setComment("[%eval 0.1]");
+    return board.fen();
+  });
+  const h = dynamicHarness({ feed: [board.pgn(), GAME_B].join("\n\n") });
+  const picked = await luckyTitledStart({ ...h, exclude, rng: () => 0, acceptPosition: async () => true });
+  expect(picked.gameId).toBe("kAdOQKeh");
+});
+
 it("never restores decided candidates when too few PGN evals pass the gate", async () => {
   const board = new Chess(); board.loadPgn(GAME_A);
   const moves = board.history(); board.reset();

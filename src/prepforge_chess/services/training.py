@@ -457,7 +457,6 @@ def grade_attempt(
     correct: bool,
     hinted: bool,
     owner_user_id: Optional[str],
-    response_ms: Optional[int] = None,
 ) -> Tuple[TrainingSession, TrainingProgress]:
     """Grade a first attempt inside ``conn``'s transaction: read-modify-write the
     progress row under its lock (so a concurrent attempt on the same node is
@@ -465,17 +464,15 @@ def grade_attempt(
     stored = repository.lock_training_progress(
         conn, repertoire_id=repertoire_id, node_id=node_id, owner_user_id=owner_user_id
     )
-    rating = rating_for(correct, hinted=hinted, response_ms=response_ms, progress=stored)
     session, progress = record_attempt(
-        session=session, progress=stored, node_id=node_id, correct=correct, hinted=hinted,
-        response_ms=response_ms,
+        session=session, progress=stored, node_id=node_id, correct=correct, hinted=hinted
     )
     repository.write_training_progress(
         conn, repertoire_id=repertoire_id, progress=progress, owner_user_id=owner_user_id
     )
     repository.write_review(
         conn, owner_user_id=owner_user_id, node_id=node_id,
-        rating=rating, reviewed_at=progress.last_reviewed_at,
+        rating=rating_for(correct, hinted=hinted), reviewed_at=progress.last_reviewed_at,
     )
     return session, progress
 
@@ -487,7 +484,6 @@ def record_attempt(
     node_id: str,
     correct: bool,
     hinted: bool = False,
-    response_ms: Optional[int] = None,
     now: Optional[datetime] = None,
 ) -> Tuple[TrainingSession, TrainingProgress]:
     timestamp = now or _utc_now()
@@ -496,11 +492,7 @@ def record_attempt(
     mistakes = list(session.mistakes)
     mastered = list(session.mastered_nodes)
 
-    updated_progress = review(
-        progress,
-        rating_for(correct, hinted=hinted, response_ms=response_ms, progress=progress),
-        now=timestamp,
-    )
+    updated_progress = review(progress, rating_for(correct, hinted=hinted), now=timestamp)
 
     if correct:
         if node_id in mistakes:

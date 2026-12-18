@@ -219,36 +219,4 @@ describe("scout-prep-tree", () => {
     expect(Math.max(...expandedPlies)).toBeGreaterThanOrEqual(4);
     expect(res.lines[0].ucis.length).toBeGreaterThanOrEqual(7);
   });
-
-  it("prefers a sound prepared repertoire move when alternatives tie in expectimax value", async () => {
-    const policyBatchFn = async (items) =>
-      items.map((it) => {
-        const lp = new Float64Array(it.legalUcis.length).fill(-20);
-        lp[0] = 0;
-        return { lpBase: normalizeLogProbs(lp), lpFinal: normalizeLogProbs(lp), nPos: 10 };
-      });
-    const sfMultiPvFn = async (fen) => {
-      if (fen.startsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w")) {
-        return [
-          { uci: "e2e4", cp: 20 },
-          { uci: "d2d4", cp: 18 },
-          { uci: "c2c4", cp: 16 },
-          { uci: "g1f3", cp: 15 },
-        ];
-      }
-      const c = new Chess(fen);
-      const ucis = c.moves({ verbose: true }).map((m) => m.from + m.to);
-      return [{ uci: ucis[0], cp: 15 }];
-    };
-    const res = await buildScoutPrepTree({
-      oppColor: "black",
-      policyBatchFn,
-      sfMultiPvFn,
-      sfSingleFn: async () => ({ cp: 15 }),
-      maxPly: 2,
-      maxYouNodes: 4,
-      repertoireMovesForPath: (path) => (path.length === 0 ? new Set(["g1f3"]) : new Set()),
-    });
-    expect(res.lines[0].ucis[0]).toBe("g1f3");
-  });
 });

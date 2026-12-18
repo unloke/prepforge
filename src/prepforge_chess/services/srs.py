@@ -31,29 +31,10 @@ SCHEDULER = Scheduler(
 )
 
 
-FLUENT_RESPONSE_MS = 2500
-
-
-def rating_for(
-    correct: bool,
-    *,
-    hinted: bool = False,
-    response_ms: Optional[int] = None,
-    progress: Optional[TrainingProgress] = None,
-) -> Rating:
+def rating_for(correct: bool, *, hinted: bool = False) -> Rating:
     if not correct:
         return Rating.Again
-    if hinted:
-        return Rating.Hard
-    if (
-        response_ms is not None
-        and 0 < response_ms <= FLUENT_RESPONSE_MS
-        and progress is not None
-        and progress.state == STATE_REVIEW
-        and progress.lapses == 0
-    ):
-        return Rating.Easy
-    return Rating.Good
+    return Rating.Hard if hinted else Rating.Good
 
 
 def _utc(value: Optional[datetime]) -> Optional[datetime]:

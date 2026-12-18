@@ -40,17 +40,6 @@ def test_answers_map_to_ratings():
     assert rating_for(False) == Rating.Again
     assert rating_for(False, hinted=True) == Rating.Again
 
-    reviewed = _play([Rating.Good])[0][0]
-    assert rating_for(True, response_ms=1200, progress=reviewed) == Rating.Easy
-    assert rating_for(True, response_ms=4000, progress=reviewed) == Rating.Good
-    assert rating_for(True, hinted=True, response_ms=900, progress=reviewed) == Rating.Hard
-    # New, learning, and lapsed cards stay Good even when answered quickly.
-    assert rating_for(True, response_ms=800, progress=TrainingProgress(node_id="new")) == Rating.Good
-    lapsed = review(reviewed, Rating.Again, now=T0 + timedelta(days=3))
-    lapsed_reviewed = review(lapsed, Rating.Good, now=T0 + timedelta(days=4))
-    assert lapsed_reviewed.lapses == 1
-    assert rating_for(True, response_ms=800, progress=lapsed_reviewed) == Rating.Good
-
 
 def test_first_good_graduates_with_fsrs_initial_values():
     (progress, interval), = _play([Rating.Good])

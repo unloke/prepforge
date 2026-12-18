@@ -152,21 +152,18 @@ describe("attachClientTrapGaps", () => {
     expect("trap_gap" in cand.item).toBe(false);
   });
 
-  it("aborts the second pass when cancellation arrives", async () => {
-    const cand = brilliantCandidate();
-    await expect(
-      attachClientTrapGaps({
-        candidates: [cand],
-        evals: new Map([[AFTER_E4, { score_cp: 200, mate_in: null }]]),
-        depth: 12,
-        rating: 1500,
-        provider: fakeProvider({ naturalUci: "d2d4" }),
-        analyzeFn: fakeAnalyzeFn({ [AFTER_D4]: -100 }),
-        shouldCancel: () => true, // Stop pressed
-        cancelledError,
-      }),
-    ).rejects.toMatchObject({ cancelled: true });
-    expect("trap_gap" in cand.item).toBe(false);
+  it.each([1, 2])("skips policy reads after cancellation with %i candidates", async (count) => {
+    const candidates = Array.from({ length: count }, () => brilliantCandidate());
+    let calls = 0;
+    const read = async () => { calls++; return []; };
+    await expect(attachClientTrapGaps({
+      candidates,
+      provider: { predictions: read, batch: read },
+      shouldCancel: () => true,
+      cancelledError,
+    })).rejects.toMatchObject({ cancelled: true });
+    expect(calls).toBe(0);
+    for (const cand of candidates) expect("trap_gap" in cand.item).toBe(false);
   });
 });
 

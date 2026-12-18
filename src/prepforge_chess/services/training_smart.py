@@ -972,8 +972,7 @@ class SmartTrainingService:
                 # attempt into that locked snapshot, then write it once.
                 graded, _ = grade_attempt(
                     self.repository, conn, session, rep_id, node_id,
-                    correct=correct, hinted=bool(item.get("hinted")),
-                    owner_user_id=session_owner, response_ms=item.get("response_ms"),
+                    correct=correct, hinted=bool(item.get("hinted")), owner_user_id=session_owner,
                 )
                 if current:
                     session = graded
