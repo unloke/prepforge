@@ -360,6 +360,10 @@ def register_static(app: FastAPI) -> None:
     def index(request: Request) -> Response:
         return _render_index(request)
 
+    @app.get("/sw.js", include_in_schema=False)
+    def shell_worker(request: Request) -> Response:
+        return _serve_asset(request, "sw.js")
+
     @app.get("/static/{rel_path:path}", include_in_schema=False)
     def static_asset(request: Request, rel_path: str) -> Response:
         return _serve_asset(request, rel_path)

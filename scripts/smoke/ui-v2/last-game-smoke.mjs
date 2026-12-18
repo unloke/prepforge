@@ -167,7 +167,7 @@ async function openPage() {
         brilliant: { enabled: false, rating: null },
       });
     }
-    if (path === "/api/analyze/classify-save") {
+    if (path === "/api/analyze/save") {
       const body = JSON.parse(req.postData() || "{}");
       const saved = new Map((body.positions || []).map((p) => [p.fen, p]));
       const moves = MOVES.map((m) => ({

@@ -1,7 +1,7 @@
 """Phase 2b-2d-i: ported analyze endpoints (browser-compute flow).
 
 The Analyze view computes evals in the browser; these endpoints only orchestrate
-(``prepare``), persist replayed evals (``classify-save``), and read history back
+(``prepare``), persist replayed evals (``save``), and read history back
 (``/api/analyses``). Same strangler wiring as
 the workspace tests: FastAPI user -> ``current_owner`` bridge -> SQLAlchemy repo.
 """
@@ -26,7 +26,7 @@ def test_analyze_prepare_rejects_oversized_pgn(client):
 def test_analyze_classify_rejects_too_many_positions(client):
     _register(client, "many-positions@example.com")
     response = client.post(
-        "/api/analyze/classify-save",
+        "/api/analyze/save",
         json={"game_id": "unused", "positions": [{}] * 1_001},
         headers=csrf_headers(client),
     )
@@ -63,13 +63,19 @@ def _prepare(client: TestClient, pgn: str = _PGN) -> dict:
     return r.json()
 
 
+def _grades(prepared):
+    return [{"uci": m["uci"], "classification": "excellent", "generated_comment": "small win-chance loss"}
+            for m in prepared["moves"]]
+
+
 def _classify_save(client: TestClient, prepared: dict, **overrides) -> "object":
     """Submit one trivial eval per prepared position (a slight White edge), so the
     browser classifier has a complete payload."""
     positions = [{"depth": 10, "fen": f, "score_cp": 20} for f in prepared["positions"]]
     body = {"engine": "sf-test", "game_id": prepared["game_id"], "positions": positions}
+    body["grades"] = _grades(prepared)
     body.update(overrides)
-    return client.post("/api/analyze/classify-save", json=body, headers=csrf_headers(client))
+    return client.post("/api/analyze/save", json=body, headers=csrf_headers(client))
 
 
 # ---- prepare: gating + happy path ------------------------------------------
@@ -141,7 +147,7 @@ def test_prepare_rejects_empty_pgn(client):
     assert r.status_code == 400
 
 
-# ---- classify-save: persist + read back ------------------------------------
+# ---- save: persist + read back ------------------------------------
 
 
 def test_analysis_study_saves_headers_and_variations_for_recall(client):
@@ -278,7 +284,7 @@ def test_analysis_lookup_by_lichess_id_filters_before_paging_and_is_owner_scoped
 def test_classify_save_rejects_missing_game_id(client):
     _register(client, "a@example.com")
     r = client.post(
-        "/api/analyze/classify-save",
+        "/api/analyze/save",
         json={"engine": "sf-test", "positions": [{"fen": "x"}]},
         headers=csrf_headers(client),
     )
@@ -351,7 +357,7 @@ def test_classify_save_rejects_empty_positions(client):
     _register(client, "a@example.com")
     prepared = _prepare(client)
     r = client.post(
-        "/api/analyze/classify-save",
+        "/api/analyze/save",
         json={"engine": "sf-test", "game_id": prepared["game_id"], "positions": []},
         headers=csrf_headers(client),
     )
@@ -361,57 +367,49 @@ def test_classify_save_rejects_empty_positions(client):
 def test_classify_save_incomplete_payload_is_400(client):
     _register(client, "a@example.com")
     prepared = _prepare(client)
-    # Drop the positions the classifier needs for the last move -> ReplayEngineError -> 400.
+    # Include valid grades so only the missing evaluations can cause rejection.
     positions = [{"depth": 10, "fen": f, "score_cp": 20} for f in prepared["positions"][:-2]]
     r = client.post(
-        "/api/analyze/classify-save",
-        json={"engine": "sf-test", "game_id": prepared["game_id"], "positions": positions},
+        "/api/analyze/save",
+        json={"engine": "sf-test", "game_id": prepared["game_id"], "positions": positions,
+              "grades": _grades(prepared)},
         headers=csrf_headers(client),
     )
     assert r.status_code == 400
 
 
-def test_classify_save_rejects_bad_maia_assessment(client):
+def test_saved_depth_average_rounds_like_browser(client):
+    _register(client, "a@example.com")
+    prepared = _prepare(client, "1. e4 e5 2. Nf3 *")
+    positions = [{"depth": depth, "fen": fen, "score_cp": 20}
+                 for fen, depth in zip(prepared["positions"], [10, 10, 10, 11], strict=True)]
+    response = _classify_save(client, prepared, positions=positions)
+    assert response.status_code == 200, response.text
+    assert response.json()["quality"]["actual_depth_avg"] == 10.3
+
+
+def test_save_requires_matching_browser_grades(client):
     _register(client, "a@example.com")
     prepared = _prepare(client)
-    r = _classify_save(
-        client,
-        prepared,
-        maia_assessments=[{"fen": "f", "uci": "e2e4", "human_probability": 2.0,
-                           "win_chance_after": 0.5}],
-    )
-    assert r.status_code == 400
+    grades = _grades(prepared)
+    assert _classify_save(client, prepared, grades=[]).status_code == 400
+    grades[0]["uci"] = "d2d4"
+    assert _classify_save(client, prepared, grades=grades).status_code == 400
+    assert client.get("/api/analyses").json()["analyses"] == []
 
 
-def test_classify_save_rejects_out_of_range_trap_gap(client):
+def test_save_preserves_the_browser_grade_without_reclassifying(client):
     _register(client, "a@example.com")
     prepared = _prepare(client)
-    # trap_gap is a difference of win chances, so it must stay in [-1, 1]; 2.0 is rejected.
-    r = _classify_save(
-        client,
-        prepared,
-        maia_assessments=[{"fen": "f", "uci": "e2e4", "human_probability": 0.05,
-                           "win_chance_after": 0.5, "trap_gap": 2.0}],
-    )
-    assert r.status_code == 400
-
-
-def test_classify_save_accepts_optional_trap_gap(client):
-    _register(client, "a@example.com")
-    prepared = _prepare(client)
-    # A well-formed assessment WITH a trap_gap is accepted (the browser-supplied trap
-    # layer); the move just isn't brilliant on this trivial flat-eval game.
-    r = _classify_save(
-        client,
-        prepared,
-        maia_assessments=[{"fen": prepared["positions"][0], "uci": "e2e4",
-                           "human_probability": 0.05, "win_chance_after": 0.5,
-                           "trap_gap": 0.2}],
-    )
+    grades = _grades(prepared)
+    grades[0].update(classification="brilliant", generated_comment="browser evidence")
+    r = _classify_save(client, prepared, grades=grades, maia={"available": True, "rating": 1700})
     assert r.status_code == 200, r.text
-
-
-# ---- owner isolation -------------------------------------------------------
+    saved = client.get("/api/analyses/" + prepared["game_id"]).json()
+    assert saved["moves"][0]["classification"] == "brilliant"
+    assert saved["moves"][0]["generated_comment"] == "browser evidence"
+    assert saved["summary"]["brilliant"] == 1
+    assert saved["quality"]["maia"]["rating"] == 1700
 
 
 def test_classify_save_is_owner_gated(client):
@@ -422,7 +420,7 @@ def test_classify_save_is_owner_gated(client):
     _register(other, "b@example.com", display_name="B")
     positions = [{"depth": 10, "fen": f, "score_cp": 20} for f in prepared["positions"]]
     r = other.post(
-        "/api/analyze/classify-save",
+        "/api/analyze/save",
         json={"engine": "sf-test", "game_id": prepared["game_id"], "positions": positions},
         headers=csrf_headers(other),
     )

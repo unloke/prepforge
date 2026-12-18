@@ -60,7 +60,7 @@ const server = createServer(async (req, res) => {
         if (payload.mode !== "multi") { status = 400; data = { detail: "Found 2 games in the PGN" }; }
         else data = { ...reviews[0], import_summary: summary, brilliant: { enabled: false },
           positions: [...new Set(reviews[0].moves.flatMap(move => [move.fen_before, move.fen_after]))] };
-      } else if (path === "/api/analyze/classify-save") data = reviews[0];
+      } else if (path === "/api/analyze/save") data = reviews[0];
     }
     if (holdRecall && path === "/api/analyses/g2") {
       recallStarted();
@@ -91,7 +91,7 @@ try {
     await page.locator("#view-analyze:not([hidden])").waitFor();
     await page.locator("#pgn-input").evaluate((el, pgn) => { el.value = pgn; }, pgns.join("\n\n"));
     await page.locator("#run-analysis").evaluate(el => el.click());
-    const firstDone = page.waitForResponse(response => response.url().endsWith("/api/analyze/classify-save") && response.ok());
+    const firstDone = page.waitForResponse(response => response.url().endsWith("/api/analyze/save") && response.ok());
     await page.getByRole("button", { name: "Analyze batch", exact: true }).click();
     await firstDone;
     await page.waitForFunction(() => document.getElementById("analysis-import-select") && !document.getElementById("run-analysis").disabled);
@@ -113,7 +113,7 @@ try {
     holdRecall = false;
     releaseRecall();
     await page.waitForFunction(() => document.getElementById("analysis-import-picker").getAttribute("aria-busy") === "false");
-    assert.equal(posts.length, workBefore, "saved-game switching must not prepare or classify-save");
+    assert.equal(posts.length, workBefore, "saved-game switching must not prepare or save");
     assert.match(await page.locator("#analysis-moves").innerText(), /d4/);
     assert.doesNotMatch(await page.locator("#analysis-moves").innerText(), /Qh5/);
     assert.equal(await page.locator('#analysis-board [data-square="e4"]').getAttribute("data-piece"), "");

@@ -1,24 +1,4 @@
-"""Phase-instrumented classify-save timing + batched persistence contract.
-
-Regression guard for the "classifying takes longer than stockfish+maia" report:
-the browser toast used to label the whole tail (Maia inference + trap batch +
-classify-save + render) as "classifying". The pipeline now records per-phase
-timings (browser: load/stockfish/maia-*/classify-save/render via [analyze-timings];
-server: ownership/validate/maia_validate/load_game/classify/save_game/
-save_analysis/serialize via server_timings_ms) — deterministic phase
-attribution, no wall-clock thresholds.
-
-Contract pinned here (all deterministic, no ms gates):
-
-* classify_move exactly once per ply; no extra Stockfish/Maia inference.
-* Persistence is batched: save_game issues a near-constant small
-  statement count independent of ply count, with identical reloaded state.
-* Re-analysis replaces annotations deterministically (no stale rows, no dupes);
-  ownership/analysis-history semantics unchanged.
-
-Uses deterministic fixtures (no network, no engine): Browser payloads + ReplayMaia
-replay fixed payloads, so timings are call-counts and statement-counts.
-"""
+"""Batched persistence, annotation replacement and fixed Maia fixtures."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -27,7 +7,7 @@ from sqlalchemy import event
 
 from prepforge_chess.core.chess_core import ChessCore
 from prepforge_chess.core.models import Color, EngineEvaluation, MoveSource
-from prepforge_chess.services.browser_compute import classify_precomputed_game
+from review_fixture import sample_review
 from prepforge_chess.services.replay_maia import ReplayMaia
 from prepforge_chess.storage.database import initialize_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
@@ -90,7 +70,7 @@ def _classified_game(core):
     the legal 20 plus 60 in-memory repetitions of the same FEN chain —
     exercises the statement-count shape; both save paths persist the same
     annotation set, and the equivalence check compares raw move-row fields
-    (no board replay). classify_precomputed_game is NOT run on the 80-set
+    (no board replay). sample_review is NOT run on the 80-set
     (only the legal 20 are classifiable); annotations are stamped by the
     20-ply classification and repeated across plies."""
     from prepforge_chess.core.models import MoveSource as _MS
@@ -175,7 +155,7 @@ def test_save_game_statement_count_near_constant(tmp_path):
     costs at most one extra move chunk. The saved game reloads intact."""
     core = ChessCore()
     game, fens = _classified_game(core)
-    result = classify_precomputed_game(
+    result = sample_review(
         deepcopy(game), dict(fens), engine_name="t", depth=10
     )
     assert len(result.move_results) == 20
@@ -227,7 +207,7 @@ def test_reanalysis_replaces_annotations_without_dupes(tmp_path):
             )
     repo, _ = _repo_with_counter(tmp_path, "reanalysis.sqlite3")
 
-    first = classify_precomputed_game(deepcopy(legal), dict(legal_fens), engine_name="t", depth=10)
+    first = sample_review(deepcopy(legal), dict(legal_fens), engine_name="t", depth=10)
     first_game = deepcopy(legal)
     first_game.moves = list(first.move_results)
     repo.save_game(first_game, first)
@@ -244,7 +224,7 @@ def test_reanalysis_replaces_annotations_without_dupes(tmp_path):
         "best_move_uci": legal.moves[10].uci,
         "pv": [],
     }
-    second = classify_precomputed_game(deepcopy(legal), altered_fens, engine_name="t", depth=10)
+    second = sample_review(deepcopy(legal), altered_fens, engine_name="t", depth=10)
     second_game = deepcopy(loaded)
     second_game.moves = list(second.move_results)
     repo.save_game(second_game, second)
@@ -255,18 +235,3 @@ def test_reanalysis_replaces_annotations_without_dupes(tmp_path):
     assert [m.ply for m in after_game.moves] == list(range(1, 21))
     assert _snapshot(after_game.moves) != before
     assert _snapshot(after_game.moves) == _snapshot(second.move_results)
-
-
-def test_browser_classifier_runs_once_per_ply(monkeypatch):
-    import prepforge_chess.services.browser_compute as module
-    game = _game_two_moves(ChessCore())
-    positions = {fen: {"depth": 10, "score_cp": 20} for move in game.moves
-                 for fen in (move.fen_before, move.fen_after)}
-    calls = []
-    original = module.classify_move
-    def classify(**kwargs):
-        calls.append(kwargs)
-        return original(**kwargs)
-    monkeypatch.setattr(module, "classify_move", classify)
-    classify_precomputed_game(game, positions, engine_name="test", depth=10)
-    assert len(calls) == len(game.moves)

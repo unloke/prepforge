@@ -23,7 +23,7 @@ at a selected playing strength. Both run in the browser.
 Create lines on the board or import a PGN. Edit branches, choose a mainline and
 add comments and board annotations. Compare Masters and Players data in Explorer,
 or consult the engine. Drag the slider to set a limit of 2–2,000 new moves across both sides. The slider starts at 190 on your turn and 340 on the opponent’s turn. Generate prioritizes likely opponent replies and strong engine moves, and extends existing prepared lines. Opponent rating and engine search depth come from Settings. Use Coverage
-to find missing replies, preview them and add the ones you want to prepare.
+to find missing replies across all prepared branches, preview them and add the ones you want to prepare.
 Branch choices float over the move tree. Deleted moves disappear immediately;
 the compact Undo control restores the branch without shifting the workspace.
 Click the route map beside the repertoire color to open Atlas. Choose the whole
@@ -61,7 +61,9 @@ open a new tree at that point.
 ### Analyze a position in context
 
 Paste a PGN and use Open PGN inside the field, or load a recent Lichess or practice
-game. Run Review to review move classifications,
+game. Guests can run Review locally without uploading their PGN. When signed in,
+PrepForge imports the PGN into your library and saves the browser's grades.
+Review shows move classifications,
 the evaluation graph and turning points. Expand Game Report for player accuracy
 and phase statistics. Errors appear in move order on White and Black tracks,
 using chess annotations (?!, ?, ??). Hover to preview a position and its loss; click

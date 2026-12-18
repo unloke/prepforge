@@ -1,3 +1,4 @@
+import { reviewGame } from "./local-review.js";
 // A multi-game paste stays multi-game only until the user picks a game: from then
 // on the box, the move tree and the saved checkpoint must all name the SAME game.
 //
@@ -165,8 +166,8 @@ function harness() {
     const skeleton = treeOf(pgn).moves;
     return {
       game_id: `game-${selectIndex + 1}`, pgn, depth: 4,
-      positions: skeleton.map((m) => m.fen_after),
-      moves: skeleton.map((m) => ({ ply: m.ply, san: m.san })),
+      positions: [skeleton[0].fen_before, ...skeleton.map((m) => m.fen_after)],
+      moves: skeleton,
       brilliant: { enabled: false },
       import_summary: {
         mode, total_games: count, imported_count: count, existing_count: 0, failed_count: 0,
@@ -187,7 +188,7 @@ function harness() {
       isBusy: () => false, queueJob: () => false, startJob: vi.fn(), updateJob: vi.fn(), lockJob: vi.fn(),
       completeJob: vi.fn(), cancelJob: vi.fn(), failJob: vi.fn(), show: vi.fn(),
     },
-    requireSignIn: () => true,
+    reviewGame,
     currentOwnerId: () => "owner",
     hideAnalysisHandoff: vi.fn(), hideAnalysisResults: vi.fn(), revealAnalysisResults: vi.fn(),
     engineLifecycleMark: vi.fn(),
@@ -297,11 +298,12 @@ describe("a multi-game paste analyzes one game at a time", () => {
     const pending = new Promise(resolve => { release = resolve; });
     const saving = new Promise(resolve => { reached = resolve; });
     h.deps.postJson.mockImplementation(async (path, payload) => {
-      if (path === "/api/analyze/classify-save") { reached(); await pending; }
+      if (path === "/api/analyze/save") { reached(); await pending; }
       return post(path, payload);
     });
     const running = h.runAnalysis();
     await saving;
+    await vi.waitFor(() => expect(h.deps.renderAnalysis).toHaveBeenCalled());
     const study = treeOf(G1.replace("3. Bc4", "3. Bc4 (3. Bb5)"));
     h.analysisState.analysisVarNodes = study.varNodes;
     h.analysisState.analysisVarCounter = study.varNodes.size;
@@ -310,7 +312,7 @@ describe("a multi-game paste analyzes one game at a time", () => {
     release(); await running;
     expect(h.analysisState.analysisVarNodes).toBe(study.varNodes);
     expect(h.analysisState.analysisVarNodes.size).toBe(1);
-    expect(h.deps.selectAnalysisNodePath).toHaveBeenCalledWith(path);
+    expect(h.analysisState.analysisNodePath).toBe(path);
     expect(h.deps.notices.failJob).not.toHaveBeenCalled();
   });
 

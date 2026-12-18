@@ -39,7 +39,7 @@ function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === posit
   const engineIdentity = (net = manager.engineProfile().net) => `sf-${net}`;
   const button = { disabled: false };
   const deps = {
-    isBrowserEngineAvailable: () => true, requireSignIn: () => true,
+    isBrowserEngineAvailable: () => true, reviewGame: () => ({ moves: [], quality: { maia: {} } }),
     document: { getElementById: id => id === "pgn-input" ? { value: "1. e4" } : button },
     notices: { isBusy: () => false, queueJob: () => false, startJob: vi.fn(job => { if (cancel) job.onCancel(); }),
       updateJob: vi.fn(), lockJob: vi.fn(), completeJob: vi.fn(), cancelJob: vi.fn(), failJob: vi.fn() },
@@ -73,7 +73,7 @@ it("retries a whole-game engine failure using finished positions on the same net
   await f.run();
   expect(f.searches).toEqual([["big", positions[0]], ["big", positions[1]], ["big", positions[1]]]);
   expect(f.deps.saveCheckpoint).toHaveBeenCalledWith(expect.objectContaining({ engine: "sf-big", evals: expect.any(Array) }));
-  expect(f.deps.postJson).toHaveBeenCalledWith("/api/analyze/classify-save", expect.objectContaining({ engine: "sf-big" }));
+  expect(f.deps.postJson).toHaveBeenCalledWith("/api/analyze/save", expect.objectContaining({ engine: "sf-big" }));
   expect(f.deps.notices.completeJob).toHaveBeenCalled();
   expect(f.deps.notices.failJob).not.toHaveBeenCalled();
   expect(f.data.has(CRASH_KEY)).toBe(false);
@@ -89,13 +89,13 @@ it("keeps the whole-analysis guard after the engine pass until save/render ends"
   await vi.waitFor(() => expect(f.deps.saveCheckpoint).toHaveBeenCalledTimes(1));
   expect(JSON.parse(f.data.get(CRASH_KEY))).toMatchObject({ net: "big", workers: 2 });
   expect(f.store.passing).toBe(true);
-  expect(f.deps.engineLifecycleMark).toHaveBeenCalledWith("analyze-classify-save-start", expect.any(Number));
+  expect(f.deps.engineLifecycleMark).toHaveBeenCalledWith("analyze-save-start", expect.any(Number));
   resolveSave({ moves: [] });
   await running;
   expect(f.store.passing).toBe(false);
   expect(f.data.has(CRASH_KEY)).toBe(false);
   expect(f.deps.engineLifecycleMark.mock.calls.map(([phase]) => phase)).toEqual(expect.arrayContaining([
-    "analyze-checkpoint-start", "analyze-checkpoint-done", "analyze-classify-save-response", "analyze-render-start",
+    "analyze-checkpoint-start", "analyze-checkpoint-done", "analyze-save-response", "analyze-render-start",
   ]));
 });
 
@@ -104,6 +104,7 @@ it("releases the pass feed and guard when cloud persistence fails", async () => 
   await f.run();
   expect(f.store.passing).toBe(false);
   expect(f.data.has(CRASH_KEY)).toBe(false);
+  expect(f.deps.revealAnalysisResults).toHaveBeenCalled();
   expect(f.deps.showAnalysisRetrySave).toHaveBeenCalledWith(expect.objectContaining({ gameId: "game" }), "offline");
 });
 

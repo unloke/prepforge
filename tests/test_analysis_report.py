@@ -1,4 +1,4 @@
-from prepforge_chess.services.browser_compute import classify_precomputed_game
+from review_fixture import sample_review
 from prepforge_chess.services.analysis_report import AnalysisReportBuilder
 from prepforge_chess.services.pgn_import import PgnImportService
 from prepforge_chess.storage.database import apply_schema, connect_database
@@ -24,7 +24,7 @@ def _analysis_result():
     game = repository.load_game(import_result.imported_game_ids[0])
     positions = {fen: {"depth": 10, "score_cp": 20} for move in game.moves
                  for fen in (move.fen_before, move.fen_after)}
-    return classify_precomputed_game(game, positions, engine_name="test", depth=10)
+    return sample_review(game, positions, engine_name="test", depth=10)
 
 
 def test_analysis_report_builds_eval_graph():

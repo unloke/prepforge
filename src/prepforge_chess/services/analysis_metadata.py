@@ -46,7 +46,8 @@ def build_analysis_quality(
         "actual_depth_min": min(actual_depths) if actual_depths else None,
         "actual_depth_max": max(actual_depths) if actual_depths else None,
         "actual_depth_avg": (
-            round(sum(actual_depths) / len(actual_depths), 1) if actual_depths else None
+            # Match Math.round in local-review.js at half tenths (10.25 -> 10.3).
+            int(sum(actual_depths) * 10 / len(actual_depths) + 0.5) / 10 if actual_depths else None
         ),
         "shallow_positions": shallow,
         "terminal_positions": terminal,

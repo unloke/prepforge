@@ -29,30 +29,6 @@ function harness() {
   return { input, drawer, runAnalysis, resume, storage, deps };
 }
 
-describe("Analyze pending action integration", () => {
-  for (const returned of [false, true]) {
-    it(`resumes the saved PGN once after ${returned ? "OAuth" : "password sign-in"}`, async () => {
-      const h = harness();
-      savePendingAction("analyze-game", {
-        storage: h.storage, route: "#/analyze", data: { pgn: "1. d4 d5 *", mode: "multi", selectIndex: 2 },
-      });
-      await h.resume({ pending: takePendingAction({ storage: h.storage }), returned });
-      expect(h.input.value).toBe("1. d4 d5 *");
-      expect(h.runAnalysis).toHaveBeenCalledWith({ mode: "multi", selectIndex: 2 });
-      await h.resume({ pending: takePendingAction({ storage: h.storage }), returned });
-      expect(h.runAnalysis).toHaveBeenCalledTimes(1);
-    });
-  }
-  it("asks for the source when an old record has no PGN, clearing the demo", async () => {
-    const h = harness();
-    await h.resume({ pending: { id: "analyze-game", route: "/#/analyze" } });
-    expect(h.input.value).toBe("");
-    expect(h.drawer.open).toBe(true);
-    expect(h.runAnalysis).not.toHaveBeenCalled();
-    expect(h.deps.setStatus).toHaveBeenCalledWith("Signed in — paste your PGN to run the full-game review.");
-  });
-});
-
 describe("Library pending actions", () => {
   for (const returned of [false, true]) {
     for (const [id, method] of [["import-pgn", "promptImportRepertoireFromPgn"], ["new-repertoire", "createRepertoirePrompt"]]) {

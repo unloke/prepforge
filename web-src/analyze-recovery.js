@@ -35,7 +35,7 @@ export async function refreshAnalyzeRecovery() {
   const isCurrent = () => owner === currentOwnerId() && generation === appState.ownerGeneration && seq === analysisState.analysisRecoverySeq;
   let checkpoint = analysisState.analysisUnsavedCheckpoint?.ownerId === owner ? analysisState.analysisUnsavedCheckpoint : await loadCheckpoint(null, owner);
   while (checkpoint && isCurrent()) {
-    if (!checkpoint.serverSaved && !checkpoint.inMemoryOnly) {
+    if (!checkpoint.serverSaved && !checkpoint.inMemoryOnly && !checkpoint.needsImport) {
       try {
         const status = await api(`/api/analyses/${encodeURIComponent(checkpoint.gameId)}/saves/${encodeURIComponent(checkpoint.requestId)}/status`);
         if (!isCurrent()) return;

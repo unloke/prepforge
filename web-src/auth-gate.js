@@ -17,7 +17,6 @@ export const PENDING_ACTIONS = Object.freeze([
   "new-repertoire",
   "import-pgn",
   "new-team",
-  "analyze-game",
   "train",
   "games-check",
   "scout-start",
@@ -53,17 +52,10 @@ function safeStorage(storage) {
 const MOVE_UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/i;
 
 // Action payloads kept with the same once-only, expiring record as the
-// interrupted action: Analyze's PGN/batch selection, Build's first played move,
+// interrupted action: Build's first played move,
 // and Create Team's typed team name.
 function pendingActionData(id, data) {
   if (!data || typeof data !== "object") return null;
-  if (id === "analyze-game" && typeof data.pgn === "string" && data.pgn.trim()) {
-    return {
-      pgn: data.pgn,
-      mode: data.mode === "multi" ? "multi" : "single",
-      selectIndex: Number.isSafeInteger(data.selectIndex) && data.selectIndex >= 0 ? data.selectIndex : 0,
-    };
-  }
   if (id === "new-repertoire" && typeof data.moveUci === "string" && MOVE_UCI_RE.test(data.moveUci.trim())) {
     return { moveUci: data.moveUci.trim().toLowerCase() };
   }

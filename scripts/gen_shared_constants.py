@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from prepforge_chess.core.limits import (
-    MAX_ADD_MOVES_BATCH, MAX_FETCH, MAX_PLAN_CHANGES, MAX_PLAN_DEPTH, MAX_SYNC_ATTEMPTS,
+    MAX_ADD_MOVES_BATCH, MAX_FETCH, MAX_PLAN_CHANGES, MAX_PLAN_DEPTH, MAX_SYNC_ATTEMPTS, PGN_LIMITS,
 )
 from prepforge_chess.services.classification import CP_CLAMP, WC_SIGMOID_SCALE, ClassificationConfig
 from prepforge_chess.services.brilliant import BrilliantConfig
@@ -41,6 +41,8 @@ def render() -> str:
         "MAX_PLAN_CHANGES": MAX_PLAN_CHANGES,
         "MAX_PLAN_DEPTH": MAX_PLAN_DEPTH,
         "MAX_ADD_MOVES_BATCH": MAX_ADD_MOVES_BATCH,
+        "MAX_PGN_CHARS": PGN_LIMITS.max_chars,
+        "MAX_ANALYSIS_GAMES": PGN_LIMITS.max_analysis_games,
         "MAX_FETCH": MAX_FETCH,
         "MAX_SYNC_ATTEMPTS": MAX_SYNC_ATTEMPTS,
         "MAINLINE_THRESHOLD": MAINLINE_THRESHOLD,

@@ -99,14 +99,25 @@ describe("first-gap coverage", () => {
     await expect(scan(nodes)).rejects.toThrow(/position disagree/);
   });
 
-  it("follows one own policy, never sums mutually exclusive openings", async () => {
-    let calls = 0;
-    const result = await scan(tree([["e4", "e5", "Nf3"], ["d4", "d5", "c4"]]), {
-      provider: provider((chess) => { calls++; expect(chess.get("e4")?.type).toBe("p");
-        return [{ move_uci: "e7e5", probability: 1 }]; }),
+  it("splits reach across prepared alternatives and visits the mainline first", async () => {
+    const nodes = tree([["e4", "e5", "Nf3"], ["d4", "d5", "c4"]]);
+    const result = await scan(nodes);
+    expect(result.scannedNodes).toBe(2);
+    expect(result.coverage).toBeCloseTo(0.5);
+    expect(result.gaps[0]).toMatchObject({ pathSans: ["d4"], moveSan: "e5", impact: 0.25 });
+    mass(result);
+    const limited = await scan([...nodes].reverse(), { maxNodes: 1 });
+    expect(limited.scannedNodes).toBe(1);
+    expect(limited.unknownMass).toBeCloseTo(1 / 3);
+    expect(limited.gaps[0].pathSans).toEqual(["e4"]);
+    mass(limited);
+  });
+
+  it("breaks equal impact ties in favor of an existing branch with no prepared reply", async () => {
+    const result = await scan(tree([["e4", "e6"]]), {
+      provider: provider(() => [{ move_uci: "e7e5", probability: 0.5 }, { move_uci: "e7e6", probability: 0.5 }]),
     });
-    expect(calls).toBe(1);
-    expect(result.coverage).toBe(1);
+    expect(result.gaps.map(g => g.kind)).toEqual(["missing_reply", "missing_branch"]);
     mass(result);
   });
   it("multiplies reach over decisions instead of averaging local coverage", async () => {
@@ -145,6 +156,23 @@ describe("first-gap coverage", () => {
       expect(result.unknownMass).toBe(0.75);
       mass(result);
     }
+  });
+  it("uses the same limited frontier when the mainline prediction is cached", async () => {
+    const nodes = tree([["e4", "e5", "Nf3"], ["d4"]]);
+    const predictions = new Map();
+    const read = () => [{ move_uci: "e7e5", probability: 1 }];
+    const model = { predictions: read, batch: async (_, { fens }) => fens.map(() => ({ predictions: read() })) };
+    const run = () => scan(nodes, { maxDepth: 5, maxNodes: 2, provider: model, predictions });
+    const first = await run();
+    expect((await run()).gaps).toEqual(first.gaps);
+  });
+
+  it("does not cache invalid model output across retries", async () => {
+    const nodes = tree([["e4"]]);
+    const predictions = new Map();
+    await expect(scan(nodes, { predictions, provider: provider(() => [{ move_uci: "e2e4", probability: 1 }]) }))
+      .rejects.toThrow(/probability/);
+    expect((await scan(nodes, { predictions })).gapMass).toBe(1);
   });
   it("uses relative depth for a reachable branch scope", async () => {
     const nodes = tree([["e4", "e5", "Nf3", "Nc6", "Bc4"]]);

@@ -1,3 +1,4 @@
+import { prepareLocalReview, reviewGame } from "../local-review.js";
 import { html } from "../html.js";
 // Analyze: whole-game analysis runs, the move list and variations, the position coach
 // and its Maia read, saving and the handoff to a new repertoire. Lazy-loaded by app.js
@@ -41,7 +42,7 @@ import { updateBookline } from "../analyze-book-state.js";
 import { savedRunReads } from "../analyze-saved-run.js";
 import { noteTriedGrade, noteUngraded } from "../analyze-tried-grade.js";
 import { hideAnalysisRetrySave, refreshAnalyzeRecovery, showAnalysisRetrySave } from "../analyze-recovery.js";
-import { accountService, analysisSelfSide, requireSignIn } from "../account-entry.js";
+import { accountService, analysisSelfSide } from "../account-entry.js";
 import { handoffs, persistence, shell } from "../core/app-context.js";
 import { extractAnalysisLine, saveAnalysisLineToRepertoire as writeAnalysisLine } from "../analyze-repertoire-handoff.js";
 import { buildProvisionalNode, queueBuildAdd, resolveBuildId } from "../build-entry.js";
@@ -861,13 +862,6 @@ function renderInstantCoach() {
 }
 
 async function runAnalysis(options = {}) {
-  // Phase 2: whole-game analysis runs in the browser. The server only parses
-  // the PGN (/api/analyze/prepare) and classifies + saves the browser-computed
-  // evals (/api/analyze/classify-save) — it never runs an engine.
-  //
-  // F-04: `options.mode` is "single" (default — a multi-game paste is
-  // rejected BEFORE anything is stored) or "multi" (every game is imported
-  // with per-game status and `options.selectIndex` names the analyzed one).
   const importMode = options.mode === "multi" ? "multi" : "single";
   const selectIndex = Number(options.selectIndex) || 0;
   if (!isBrowserEngineAvailable()) {
@@ -887,13 +881,6 @@ async function runAnalysis(options = {}) {
   if (notices.queueJob("Review", () => {
     const source = options.fromBatch ? analysisState.analysisMultiPgn : document.getElementById("pgn-input").value;
     if (analysisOwnerId === currentOwnerId() && source?.trim() === pgn) return runAnalysis(options);
-  })) return;
-  // Whole-game review needs an account: the server imports the PGN and
-  // classifies + stores the browser's evals (/api/analyze/prepare and
-  // classify-save are owner-scoped). Live engine + coach on the board work
-  // signed out.
-  if (!requireSignIn("Sign in to run a full-game review. It is saved to your library.", "analyze-game", {
-    pgn, mode: importMode, selectIndex,
   })) return;
   const seq = invalidateAnalysisSource();
   // Keep the batch this run belongs to (a picker switch re-posts it): the
@@ -929,11 +916,17 @@ async function runAnalysis(options = {}) {
   try {
     let prep;
     try {
-      prep = await postJson("/api/analyze/prepare", {
-        pgn,
-        mode: importMode,
-        select_index: selectIndex,
-      });
+      // Only account holders import the PGN into their library.
+      if (analysisOwnerId) {
+        try {
+          prep = await postJson("/api/analyze/prepare", { pgn, mode: importMode, select_index: selectIndex });
+        } catch (error) {
+          // An unreachable archive need not prevent an engine pass. Save the
+          // selected PGN with the finished review for import on Retry.
+          if (error.status || isAuthError(error)) throw error;
+        }
+      }
+      prep ??= prepareLocalReview(pgn, importMode, selectIndex, effectiveStockfishDepth());
     } catch (prepError) {
       if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
       // F-04: single mode refuses multi-game pastes BEFORE storing anything.
@@ -946,6 +939,7 @@ async function runAnalysis(options = {}) {
           cancelLabel: "Cancel",
         });
         runButton.disabled = false;
+        if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
         if (go) void runAnalysis({ mode: "multi" });
         else setStatus("Nothing was imported");
         return;
@@ -953,22 +947,10 @@ async function runAnalysis(options = {}) {
       throw prepError;
     }
     if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
-    // The selected game's own PGN. A multi-game paste is analyzed one game at a
-    // time, and only the server knows where that game's movetext ends: parsing the
-    // whole box would glue the other games onto this one (their branches then hang
-    // off this game's last move). Required, not optional: this is the contract.
     const gamePgn = prep.pgn;
-    if (typeof gamePgn !== "string" || !gamePgn.trim()) {
-      throw new Error("The server did not return the analyzed game's PGN");
-    }
+    if (typeof gamePgn !== "string" || !gamePgn.trim()) throw new Error("Missing game PGN");
     const positions = prep.positions || [];
     if (!positions.length) throw new Error("No positions to analyze");
-    // The box, the tree and the checkpoint must all name ONE game. A multi-game
-    // paste keeps the other games in the box after this run, and the next Analyze
-    // then puts this game's moves under another game's tags (single mode) or POSTs a
-    // game count that no longer matches the picker's index (multi: 400). The server
-    // named the analyzed game, so the box becomes exactly its text and the move list
-    // is rebuilt from it.
     if ((prep.import_summary?.total_games || 0) > 1) {
       const input = document.getElementById("pgn-input");
       if (input) input.value = gamePgn;
@@ -977,14 +959,6 @@ async function runAnalysis(options = {}) {
     }
     renderImportPicker(prep.import_summary, importMode);
 
-    // Phase instrumentation: each pipeline stage reports through one `timed`
-    // wrapper so the toast label always names the work actually running (the
-    // old "classifying" label covered Maia inference + classify-save +
-    // render). Stages: load, stockfish, maia-load, maia-inference (+ trap
-    // detail), classifying (CPU), saving analysis (DB, from the server's
-    // server_timings_ms), rendering. Durations accumulate into `timings` and
-    // log once as [analyze-timings] — deterministic phase attribution, no ms
-    // thresholds.
     const timings = {};
     const timed = async (phase, fn) => {
       const start = performance.now();
@@ -1105,13 +1079,11 @@ async function runAnalysis(options = {}) {
       } catch (_) { /* init failure surfaces in the Maia phase, as before */ }
     }
 
-    // Browser Maia pass (human probability / brilliant signals). Best-effort
-    // so the server can persist them with no server compute. Skipped entirely
+    // Browser Maia pass for local Brilliant and Great detection. Skipped entirely
     // when Maia analysis is OFF — Stockfish classification runs either way.
     // Maia's ~46 MB model downloads once (then cached) when the pass runs;
     // progress shows in the toast. Any failure (no weights / inference error)
-    // is swallowed → analysis without Maia signals, mirroring the server's
-    // no-Maia path. Init and most of the inference already ran alongside
+    // leaves the base grades intact. Init and most of the inference already ran alongside
     // Stockfish above (the streaming assessor); this phase drains the rest and
     // runs the trap / gap batches on the same shared worker.
     let maiaAssessments = [];
@@ -1141,19 +1113,15 @@ async function runAnalysis(options = {}) {
     }
 
     // Final cancellation checkpoint: even if eval/Maia work completed, a Stop that arrived
-    // during it must prevent persistence. classify-save is the write — don't post past a Stop.
+    // during it must prevent persistence. save is the write — don't post past a Stop.
     if (engineRun.error) throw engineRun.error;
     const runEngineId = engineIdentity(engineRun.profile().net);
-    if (cancelled) {
+    if (shouldCancel()) {
       const err = new Error("Analysis stopped");
       err.cancelled = true;
       throw err;
     }
 
-    // Past this point we're persisting: server classify + local render. The
-    // save is not cancellable, so remove the Stop affordance rather than
-    // imply a cancel that wouldn't hold. Classifying (CPU) and saving (DB)
-    // are separate phases — the server reports both in server_timings_ms.
     notices.lockJob();
     job({
       current: positions.length,
@@ -1162,68 +1130,61 @@ async function runAnalysis(options = {}) {
       title: "Grading",
       message: "Moves",
     });
-    // F-03: the engine/model compute is DONE — checkpoint it to the device so
-    // a failed SAVE below never costs a re-analysis (retry = re-post only).
-    // F-04: a refused write means the work lives only in THIS page — keep an
-    // in-memory copy for Retry save and say so, instead of promising a
-    // device-recoverable checkpoint that was never written.
-    const checkpoint = {
-      gameId: prep.game_id,
-      requestId: crypto.randomUUID(),
-      savedAt: Date.now(),
-      ownerId: analysisOwnerId,
-      engine: runEngineId,
-      depth: prep.depth,
-      positions,
-      evals: [...evals.entries()],
-      maiaAssessments,
-      // The analyzed game alone — what a retry re-parses for its branches.
-      pgn: gamePgn,
+    const payload = await timed("classify", () => reviewGame(prep, evals, maiaAssessments, runEngineId,
+      wantsMaia ? effectiveMaiaRating() : null));
+    if (analysisOwnerId !== currentOwnerId()) throw Object.assign(new Error("Account changed"), { cancelled: true });
+    let saveError = null;
+    let saving;
+    if (analysisOwnerId) {
+      const checkpoint = {
+        gameId: prep.game_id || crypto.randomUUID(), needsImport: !prep.game_id,
+        requestId: crypto.randomUUID(), savedAt: Date.now(), ownerId: analysisOwnerId,
+        engine: runEngineId, depth: prep.depth, positions, evals: [...evals.entries()], pgn: gamePgn,
+        grades: payload.moves.map(({ uci, classification, generated_comment }) => ({ uci, classification, generated_comment })),
+        maia: payload.quality.maia,
+      };
+      payload.reviewRequestId = checkpoint.requestId;
+      completedCheckpoint = checkpoint;
+      engineLifecycleMark("analyze-checkpoint-start", tAnalyze);
+      const stored = await saveCheckpoint(checkpoint);
+      engineLifecycleMark("analyze-checkpoint-done", tAnalyze);
+      if (!stored) inMemoryCheckpoint = { ...checkpoint, inMemoryOnly: true };
+      if (analysisOwnerId !== currentOwnerId()) throw Object.assign(new Error("Account changed"), { cancelled: true });
+      notices.updateJob({ current: positions.length, total: positions.length, phase: "saving", title: "Saving", message: "Report" });
+      engineLifecycleMark("analyze-save-start", tAnalyze);
+      // Draw the local result while the archive is in flight. Handle a rejection
+      // immediately even if rendering or a source change ends this run early.
+      saving = timed("save", async () => {
+        if (checkpoint.needsImport) throw new Error("Game not uploaded");
+        await postJson("/api/analyze/save", {
+          game_id: prep.game_id, request_id: checkpoint.requestId, engine: runEngineId, depth: prep.depth,
+          positions: classifyPositions(positions, evals), grades: checkpoint.grades, maia: checkpoint.maia,
+        });
+        engineLifecycleMark("analyze-save-response", tAnalyze);
+        await finishAnalyzeCheckpoint(inMemoryCheckpoint || checkpoint);
+        if (analysisOwnerId === currentOwnerId()) refreshAnalysisHistoryIfOpen();
+      }).catch(error => { saveError = error; });
+    }
+    const complete = async (current = false) => {
+      await saving;
+      if (analysisOwnerId !== currentOwnerId()) {
+        notices.cancelJob("Account changed");
+        return false;
+      }
+      if (saveError) {
+        analysisState.analysisUnsavedCheckpoint = inMemoryCheckpoint;
+        showAnalysisRetrySave(inMemoryCheckpoint || completedCheckpoint, saveError.message);
+      }
+      const visible = current && seq === analysisRecallSeq;
+      notices.completeJob({
+        title: saveError ? "Report not saved" : visible || !analysisOwnerId ? "Analysis ready" : "Analysis saved",
+        message: `${payload.moves.length} plies classified`,
+        onClick: visible ? () => switchView("analyze") : null,
+      });
+      return visible;
     };
-    completedCheckpoint = checkpoint;
-    engineLifecycleMark("analyze-checkpoint-start", tAnalyze);
-    const checkpointStored = await saveCheckpoint({
-      ...checkpoint,
-      ownerId: analysisOwnerId,
-      engine: runEngineId,
-      depth: prep.depth,
-    });
-    engineLifecycleMark("analyze-checkpoint-done", tAnalyze);
-    if (!checkpointStored) inMemoryCheckpoint = { ...checkpoint, inMemoryOnly: true };
-    if (analysisOwnerId !== currentOwnerId()) throw Object.assign(new Error("Account changed"), { cancelled: true });
-
-    engineLifecycleMark("analyze-classify-save-start", tAnalyze);
-    const payload = await timed("classify", () =>
-      postJson("/api/analyze/classify-save", {
-        game_id: prep.game_id,
-        request_id: checkpoint.requestId,
-        engine: runEngineId,
-        depth: prep.depth,
-        positions: classifyPositions(positions, evals),
-        maia_assessments: maiaAssessments,
-      }).then((response) => {
-        engineLifecycleMark("analyze-classify-save-response", tAnalyze);
-        const server = response.server_timings_ms || {};
-        for (const [key, value] of Object.entries(server)) {
-          timings[`server_${key}`] = value;
-        }
-        if (server.save_game_ms != null) {
-          notices.updateJob({ current: positions.length, total: positions.length, phase: "saving", title: "Saving", message: "Report" });
-        }
-        return response;
-      })
-    );
-
-    await finishAnalyzeCheckpoint(inMemoryCheckpoint || checkpoint);
-    if (analysisOwnerId !== currentOwnerId()) throw Object.assign(new Error("Account changed"), { cancelled: true });
-    refreshAnalysisHistoryIfOpen();
-    const complete = (current = false) => notices.completeJob({
-      title: current ? "Analysis ready" : "Analysis saved",
-      message: `${payload.moves.length} plies classified`,
-      onClick: current ? () => switchView("analyze") : null,
-    });
     if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) {
-      complete();
+      await complete();
       return;
     }
     // The loaded tree also holds lines explored while the engine was working.
@@ -1238,7 +1199,7 @@ async function runAnalysis(options = {}) {
     engineLifecycleMark("analyze-render-start", tAnalyze);
     await timed("render", () => renderAnalysis(payload, { sourceSeq: seq }));
     if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) {
-      complete();
+      await complete();
       return;
     }
     if (nodePath) {
@@ -1246,20 +1207,12 @@ async function runAnalysis(options = {}) {
     } else {
       await showAnalysisPly(finalMainlinePly);
     }
-    notices.updateJob({
-      current: positions.length,
-      total: positions.length,
-      phase: "rendering",
-      title: "Drawing",
-      message: "Report",
-    });
-    try {
-      // eslint-disable-next-line no-console
-      console.debug("[analyze-timings]", timings);
-    } catch (_) {
-      /* logging only */
+    if (seq === analysisRecallSeq && analysisOwnerId === currentOwnerId()) {
+      analysisState.analysisSourcePgn = gamePgn;
+      revealAnalysisResults();
     }
-    complete(true);
+    if (!await complete(true)) return;
+    console.debug("[analyze-timings]", timings);
     // The docked job toast goes with the Analyze panel; a run that finishes
     // after the user left gets a card in the stack instead.
     if (activeViewName() !== "analyze") {
@@ -1270,8 +1223,6 @@ async function runAnalysis(options = {}) {
         actions: [{ label: "Open", primary: true, onClick: () => switchView("analyze") }],
       });
     }
-    analysisState.analysisSourcePgn = gamePgn;
-    revealAnalysisResults();
     // The source has done its job — fold it away so the report gets the room.
     const pgnDrawer = document.getElementById("pgn-drawer");
     if (pgnDrawer) pgnDrawer.open = false;
@@ -1285,7 +1236,7 @@ async function runAnalysis(options = {}) {
       }
       notices.cancelJob(error.message || "Analysis stopped");
     } else if (isAuthError(error)) {
-      if (current) accountService().handleAuthRequired("Sign in to run a full-game review. It is saved to your library.");
+      if (current) accountService().handleAuthRequired("Sign in again to save this review.");
       notices.failJob("Sign in required");
     } else {
       if (current) {
@@ -1312,7 +1263,7 @@ async function runAnalysis(options = {}) {
   }
 }
 
-// The classify-save body's per-position evaluations. `depth` is the depth actually
+// The save body's per-position evaluations. `depth` is the depth actually
 // reached (a timeout may have accepted a shallower result): the server stores it
 // per position instead of the requested depth. `nodes` is the real search effort
 // and is part of the stored evaluation's identity.
@@ -1321,10 +1272,8 @@ function classifyPositions(positions, evals) {
     const ev = evals.get(fen) || {};
     return {
       fen,
-      score_cp: ev.score_cp ?? null,
-      mate_in: ev.mate_in ?? null,
-      best_move_uci: ev.best_move_uci ?? null,
-      pv: ev.pv || [],
+      score_cp: ev.score_cp ?? null, mate_in: ev.mate_in ?? null,
+      best_move_uci: ev.best_move_uci ?? null, pv: ev.pv || [],
       depth: ev.depth ?? null, nodes: ev.nodes ?? null,
       // A read taken from a saved review keeps the net that searched it (analyze-saved-run.js).
       engine: ev.engine ?? null,
@@ -1350,7 +1299,7 @@ function renderImportPicker(summary, mode) {
   host.hidden = false;
   host.setAttribute("aria-busy", "false");
   host.innerHTML =
-    html`<span class="import-summary">${summary.imported_count} new · ${summary.existing_count} already present · ${summary.failed_count} failed of ${summary.total_games}</span><select id="analysis-import-select" aria-label="Choose analyzed game">${games
+    html`<span class="import-summary">${summary.local ? summary.total_games + " games" : summary.imported_count + " new · " + summary.existing_count + " already present · " + summary.failed_count + " failed of " + summary.total_games}</span><select id="analysis-import-select" aria-label="Choose analyzed game">${games
       .map(
         (g) =>
           html`<option value="${g.index}"${g.index === summary.selected_index ? " selected" : ""}${g.status === "failed" ? " disabled" : ""}>${label(g)}</option>`,
@@ -1389,9 +1338,9 @@ async function discardAnalyzeCheckpoint() {
   setStatus(checkpoint.serverSaved ? "Device copy removed" : "Discarded unsaved analysis");
 }
 
-// Re-post classify-save from the checkpoint — engine/model work is NOT redone.
+// Re-post save from the checkpoint — engine/model work is NOT redone.
 async function retryAnalyzeSave() {
-  if (analysisState.analysisSaveInFlight) return;
+  if (analysisState.analysisSaveInFlight || document.getElementById("run-analysis")?.disabled) return;
   analysisState.analysisSaveInFlight = true;
   // Owner-scoped: this only ever retries work saved under the CURRENT account.
   const ownerId = currentOwnerId();
@@ -1404,27 +1353,38 @@ async function retryAnalyzeSave() {
   }
   const retryButton = document.getElementById("analysis-retry-save-btn");
   if (retryButton) retryButton.disabled = true;
-  const seq = invalidateAnalysisSource();
+  const displayed = checkpoint.requestId && analysisState.analysis?.reviewRequestId === checkpoint.requestId;
+  const seq = displayed ? analysisRecallSeq : invalidateAnalysisSource();
   const runButton = document.getElementById("run-analysis");
   if (runButton) runButton.disabled = true;
   try {
-    if (checkpoint.serverSaved) {
-      await finishAnalyzeCheckpoint(checkpoint);
-      return;
-    }
+    if (checkpoint.serverSaved) return await finishAnalyzeCheckpoint(checkpoint);
     const evals = evalMapFrom(checkpoint);
-    const payload = await postJson("/api/analyze/classify-save", {
-      game_id: checkpoint.gameId,
+    const gameId = checkpoint.needsImport
+      ? (await postJson("/api/analyze/prepare", { pgn: checkpoint.pgn, mode: "single" })).game_id
+      : checkpoint.gameId;
+    if (ownerId !== currentOwnerId()) return;
+    const payload = await postJson("/api/analyze/save", {
+      game_id: gameId,
       request_id: checkpoint.requestId,
       engine: checkpoint.engine,
       depth: checkpoint.depth,
       positions: classifyPositions(checkpoint.positions || [], evals),
-      maia_assessments: checkpoint.maiaAssessments || [],
+      grades: checkpoint.grades, maia: checkpoint.maia,
     });
     await finishAnalyzeCheckpoint(checkpoint);
     if (ownerId !== currentOwnerId()) return;
     refreshAnalysisHistoryIfOpen();
     if (seq !== analysisRecallSeq || ownerId !== currentOwnerId()) return;
+    if (displayed) {
+      if (analysisState.analysis?.reviewRequestId !== checkpoint.requestId) return;
+      analysisState.analysis.game_id = gameId;
+      if (checkpoint.needsImport && analysisState.analysis.pgn !== checkpoint.pgn) {
+        analysisState.analysisPgnStale = true;
+        await syncPgnFromTree();
+      }
+      return setStatus("Analysis saved", { severity: "success" });
+    }
     if (!checkpoint.pgn) {
       // A checkpoint without the analyzed game's PGN cannot rebuild its branches;
       // the server still owns that text, so say so rather than parse the box.

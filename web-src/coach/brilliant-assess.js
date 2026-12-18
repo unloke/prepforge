@@ -54,26 +54,9 @@ function brilliantEligible(evalMap, move) {
   return (before - after) * 100 <= BRILLIANT_MAX_CANDIDATE_WIN_DELTA; // EXCELLENT-tier
 }
 
-// Browser-side computation of the per-move Maia3 assessment + trap_gap that the server's
-// BrilliantAnalyzer (via ReplayMaia) consumes. Extracted from app.js so the fragile wiring
-// that actually populates `trap_gap` — the provider/eval object shapes, the eval-map
-// lookups, the cancellation seams — is unit-testable with fake engines (the server can't
-// recompute any of it, so a typo here silently ships no trap_gap). The heavy collaborators
-// (the Maia provider and the Stockfish batch analyzer) are injected so a test never spins up
-// a real engine:
-//   provider  — getSharedMaia3Provider(): .batch("moveAssessmentMany") / .moveAssessment() / .predictions()
-//   analyzeFn — analyzeGamePositions() from engine/game-analyzer.js
-//
-// The per-move Maia3 assessment (humanProbability, winChanceAfter) is computed IN THE BROWSER
-// so the server's BrilliantAnalyzer (via ReplayMaia) can grade with zero server compute.
-// Best-effort: if Maia is unavailable (no weights) or any inference fails, the caller drops
-// the Maia signals and the analysis still completes — exactly the server's no-Maia path.
-//
-// `rating` is the player's effective Maia3 strength (Settings-pinned, else AUTO from the
-// linked Lichess account, else the model default) — the SAME effectiveMaiaRating() the live
-// coach uses, so a brilliancy flagged in full-game analysis matches one the coach stars live,
-// and the read is personalized ("因材施教"). The server's ReplayMaia ignores its own rating and
-// trusts these numbers, so the client is the single source of truth for strength.
+// The full-game pass uses the same effective rating and gradeByMaia rules as
+// the live Coach. The model is optional. The base Stockfish grades stand if
+// inference fails. The assessment stays in the browser.
 //
 // Brilliant has four layers (services/brilliant.py / isBrilliantByMaia), and they get
 // steadily more expensive — so we check them CHEAPEST-FIRST and only ever pay for a layer
@@ -100,9 +83,6 @@ function brilliantEligible(evalMap, move) {
 // result as the main pass produces it, and a move is assessed as soon as both of its
 // positions are known — so Maia runs WHILE Stockfish does instead of after it. finish(evals)
 // drains the rest and runs the (small) trap / gap batches.
-//
-// We only ship assessments for eligible moves; the server consults assessments solely for
-// the Best/Excellent ones it classifies, so dropping the rest is both safe and faster.
 //
 // Optional phase instrumentation (onPhase): `{ phase, detail }` per sub-phase, so a slow
 // analysis can be attributed to the real phase. Never throws (guarded internally).

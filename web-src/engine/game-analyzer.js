@@ -6,11 +6,6 @@ import { stockfishBudget } from "./compute-budget.js";
 import { loadEngineNet, EngineAssetError } from "./engine-assets.js";
 import { usableEngineProfile, createEngineAnalysisRun } from "./engine-profile.js";
 
-// Whole-game analysis in the browser (Phase 2). Drives the browser Stockfish
-// provider over every position of a game, each to a target depth, and returns
-// one White-POV evaluation per FEN. The server then classifies + persists those
-// evals (see /api/analyze/classify-save) — no server engine ever runs.
-//
 // Positions are evaluated by a pool of workers that pull from one shared dynamic
 // queue (not static partitioning): each worker owns its own Stockfish provider
 // and grabs the next un-taken position whenever it finishes one, so fast

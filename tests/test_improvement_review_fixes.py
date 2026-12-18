@@ -55,11 +55,17 @@ def _prepare(client: TestClient, pgn: str, **body) -> dict:
     return r
 
 
+def _grades(prepared):
+    return [{"uci": m["uci"], "classification": "excellent", "generated_comment": "small win-chance loss"}
+            for m in prepared["moves"]]
+
+
 def _classify_save(client: TestClient, prepared: dict, **overrides):
     positions = [{"depth": 10, "fen": f, "score_cp": 20} for f in prepared["positions"]]
     body = {"engine": "sf-test", "game_id": prepared["game_id"], "positions": positions}
+    body["grades"] = _grades(prepared)
     body.update(overrides)
-    return client.post("/api/analyze/classify-save", json=body, headers=csrf_headers(client))
+    return client.post("/api/analyze/save", json=body, headers=csrf_headers(client))
 
 
 # ---- D-03: bounded position payload ----------------------------------------
@@ -97,8 +103,8 @@ def test_classify_save_missing_position_is_400_and_writes_nothing(client):
     # Only half the positions: the classifier refuses BEFORE any write.
     positions = [{"depth": 10, "fen": f, "score_cp": 20} for f in prepared["positions"][:-2]]
     r = client.post(
-        "/api/analyze/classify-save",
-        json={"engine": "sf-test", "game_id": prepared["game_id"], "positions": positions},
+        "/api/analyze/save",
+        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "positions": positions},
         headers=csrf_headers(client),
     )
     assert r.status_code == 400
@@ -113,8 +119,8 @@ def test_classify_save_terminal_depth_zero_still_works(client):
         {"fen": f, "score_cp": 20, "depth": 0, "nodes": 0} for f in prepared["positions"]
     ]
     r = client.post(
-        "/api/analyze/classify-save",
-        json={"engine": "sf-test", "game_id": prepared["game_id"], "positions": positions},
+        "/api/analyze/save",
+        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "positions": positions},
         headers=csrf_headers(client),
     )
     assert r.status_code == 200, r.text
@@ -153,8 +159,8 @@ def test_quality_metadata_labels_run_completeness(client):
         {"fen": f, "score_cp": 20, "depth": 16, "nodes": 5000} for f in prepared["positions"]
     ]
     r = client.post(
-        "/api/analyze/classify-save",
-        json={"engine": "sf-test", "game_id": prepared["game_id"], "positions": good},
+        "/api/analyze/save",
+        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "positions": good},
         headers=csrf_headers(client),
     )
     assert r.status_code == 200, r.text
@@ -173,8 +179,8 @@ def test_quality_metadata_labels_run_completeness(client):
         {"fen": f, "score_cp": 20, "depth": 12, "nodes": 5000} for f in prepared["positions"]
     ]
     r2 = client.post(
-        "/api/analyze/classify-save",
-        json={"engine": "sf-test", "game_id": prepared["game_id"], "depth": 20, "positions": shallow},
+        "/api/analyze/save",
+        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "depth": 20, "positions": shallow},
         headers=csrf_headers(client),
     )
     quality2 = r2.json()["quality"]

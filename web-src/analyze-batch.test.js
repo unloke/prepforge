@@ -21,6 +21,19 @@ function harness() {
 }
 
 describe("completed batch analysis switching", () => {
+  it("holds the local picker on the displayed game while Review is busy", async () => {
+    const h = harness();
+    h.summary.local = true;
+    h.deps.isBusy.mockReturnValue(true);
+    await h.change(h.summary, 1, h.host);
+    expect(h.select.value).toBe("0");
+    expect(h.deps.runAnalysis).not.toHaveBeenCalled();
+    h.deps.isBusy.mockReturnValue(false);
+    await h.change(h.summary, 1, h.host);
+    expect(h.deps.runAnalysis).toHaveBeenCalledWith({ mode: "multi", selectIndex: 1, fromBatch: true });
+    expect(h.deps.recallAnalysis).not.toHaveBeenCalled();
+  });
+
   it("recalls completed analysis without prepare, engine work, or classify-save", async () => {
     const h = harness();
     await h.change(h.summary, 1, h.host);

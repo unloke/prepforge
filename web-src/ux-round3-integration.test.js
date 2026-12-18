@@ -137,6 +137,22 @@ describe("Recall source ownership", () => {
     expect(h.deps.orientAnalysisForSelf).toHaveBeenCalledWith("Opponent", "Self");
   });
 
+  it("retrying the displayed review preserves the current variation and batch", async () => {
+    const h = harness();
+    const review = { ...saved("retry"), reviewRequestId: "request" };
+    h.analysisState.analysis = review;
+    h.analysisState.analysisMultiPgn = "batch";
+    h.analysisState.analysisUnsavedCheckpoint = {
+      ownerId: "owner", gameId: "retry", requestId: "request", pgn: "1. e4", positions: [],
+    };
+    h.deps.postJson.mockResolvedValue(saved("retry"));
+    h.input.value = "1. e4 (1. d4)";
+    await h.retryAnalyzeSave();
+    expect(h.input.value).toBe("1. e4 (1. d4)");
+    expect(h.analysisState.analysis).toBe(review);
+    expect(h.analysisState.analysisMultiPgn).toBe("batch");
+  });
+
   it.each(["recall-before-retry", "paste-during-retry"])("Retry save respects source order (%s)", async (order) => {
     const h = harness();
     const save = deferred();

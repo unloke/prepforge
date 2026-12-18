@@ -1,15 +1,4 @@
-"""Browser-compute fast path for Analyze classify-save.
-
-The browser already ran Stockfish (per-position evals: score, mate, best move,
-PV) and optionally Maia3 (move assessments for Brilliant detection). The
-server's remaining work is pure application of those precomputed numbers:
-
-    validate payload → apply precomputed evals to moves → classify moves
-    → build summary → persist efficiently → return payload
-
-Classification and Brilliant detection read browser evaluations directly.
-Persistence batches position/eval/move writes in one transaction.
-"""
+"""Validate browser evaluations and assemble the stored review snapshot."""
 from __future__ import annotations
 
 import math
@@ -32,13 +21,6 @@ from prepforge_chess.core.models import (
     MoveClassification,
     utc_now,
 )
-from prepforge_chess.services.brilliant import (
-    BRILLIANT_ELIGIBLE_CLASSIFICATIONS,
-    apply_brilliant_result,
-    BrilliantAnalyzer,
-    BrilliantConfig,
-)
-from prepforge_chess.services.classification import classify_move
 from prepforge_chess.core.chess_core import ChessCore
 
 
@@ -48,7 +30,7 @@ from prepforge_chess.services.analysis_metadata import (
 
 # Bounded shapes for the untrusted per-position payload (D-03).
 _UCI_RE = re.compile(r"^[a-h][1-8][a-h][1-8][qrbn]?$")
-# Same bound as the run's own ``engine`` field on classify-save.
+# Same bound as the run's own ``engine`` field on save.
 MAX_EVAL_ENGINE_LENGTH = 120
 
 
@@ -178,55 +160,16 @@ def _evaluation_from_client(
     )
 
 
-def _apply_brilliant(
-    move,
-    analyzer: Optional[BrilliantAnalyzer],
-    *,
-    eval_before: EngineEvaluation,
-    eval_after: EngineEvaluation,
-    comment: str,
-    config: Optional[BrilliantConfig] = None,
-    previous_move=None,
-):
-    if previous_move is not None and previous_move.fen_after != move.fen_before:
-        previous_move = None
-    if (
-        analyzer is None
-        or move.classification not in BRILLIANT_ELIGIBLE_CLASSIFICATIONS
-    ):
-        return comment
-    brilliant_result = analyzer.evaluate(
-        classification=move.classification,
-        fen_before=move.fen_before,
-        played_move_uci=move.uci,
-        side_to_move=move.side_to_move,
-        stockfish_eval_before=eval_before,
-        stockfish_eval_after=eval_after,
-        config=config,
-        previous_fen_before=previous_move.fen_before if previous_move else None,
-        previous_move_uci=previous_move.uci if previous_move else None,
-    )
-    return apply_brilliant_result(move, brilliant_result, comment)
-
-
-def classify_precomputed_game(
+def review_snapshot(
     game: Game,
     position_map: Dict[str, Dict[str, Any]],
     *,
     engine_name: str,
     depth: int,
-    brilliant_analyzer: Optional[BrilliantAnalyzer] = None,
-    brilliant_config: Optional[BrilliantConfig] = None,
-    maia_available: Optional[bool] = None,
+    grades,
+    maia_available: bool = False,
     maia_rating: Optional[int] = None,
 ) -> AnalysisResult:
-    """Apply client evals, classify each move exactly once, build the result.
-
-    ``position_map`` maps FEN → ``{score_cp, mate_in, best_move_uci, pv, depth}``
-    as produced by the browser Stockfish provider (``depth`` = actual search
-    depth reached). Missing evaluations are rejected. FEN normalization
-    happens once per distinct position.
-    """
     normalized = {fen: position_key(fen) for fen in position_map}
     by_normalized: Dict[str, Dict[str, Any]] = {}
     for fen, data in position_map.items():
@@ -247,8 +190,11 @@ def classify_precomputed_game(
             raise MissingEvaluationError("no client evaluation for position: {0}".format(fen))
         return data
 
-    previous_move = None
-    for move in game.moves:
+    if len(grades) != len(game.moves):
+        raise PositionPayloadError("one grade is required for each move")
+    for move, grade in zip(game.moves, grades):
+        if grade.uci != move.uci:
+            raise PositionPayloadError("grade does not match game move")
         before = _lookup(move.fen_before)
         after = _lookup(move.fen_after)
         eval_before = _evaluation_from_client(before, engine_name=engine_name)
@@ -264,30 +210,8 @@ def classify_precomputed_game(
         move.best_move_uci = best_move_uci
         move.best_move_eval = deepcopy(best_eval_after)
 
-        classification = classify_move(
-            side_to_move=move.side_to_move,
-            played_move_uci=move.uci,
-            best_move_uci=move.best_move_uci,
-            played_eval_after=eval_after,
-            best_eval_after=best_eval_after,
-        )
-        move.classification = classification.classification
-        comment = classification.reason
-        comment = _apply_brilliant(
-            move,
-            brilliant_analyzer,
-            eval_before=eval_before,
-            eval_after=eval_after,
-            comment=comment,
-            config=brilliant_config,
-            previous_move=previous_move,
-        )
-        previous_move = move
-        # A-04: the explanation is GENERATED content owned by this run. It is
-        # stored apart from the original/user comment and REPLACED (never
-        # appended) on re-analysis, so re-running can't accumulate duplicates.
-        # The versioned provenance of the run lives once in AnalysisResult.quality.
-        move.generated_comment = comment
+        move.classification = grade.classification
+        move.generated_comment = grade.generated_comment
 
     critical = [
         move.ply
@@ -315,9 +239,7 @@ def classify_precomputed_game(
             game,
             target_depth=depth,
             engine_name=engine_name,
-            maia_available=(
-                brilliant_analyzer is not None if maia_available is None else maia_available
-            ),
+            maia_available=maia_available,
             maia_rating=maia_rating,
         ),
     )

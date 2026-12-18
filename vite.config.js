@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import { fileURLToPath, URL } from "node:url";
-import { readdirSync, rmSync, readFileSync } from "node:fs";
+import { readdirSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { stockfishIdentity } from "./scripts/sync-stockfish.mjs";
 import { ortDir } from "./scripts/sync-ort.mjs";
@@ -132,6 +133,18 @@ const bootShared = { name: "shared", tags: ["$initial"], minShareCount: 2,
 
 const OUT_DIR = fileURLToPath(new URL("./src/prepforge_chess/web/static", import.meta.url));
 
+function shellWorker() {
+  return { name: "shell-worker", apply: "build", writeBundle() {
+    const assets = readdirSync(join(OUT_DIR, "assets"))
+      .filter(file => /\.(js|css|woff2)$/.test(file)).sort().map(file => "/static/assets/" + file);
+    const source = readFileSync(new URL("./web-src/shell-worker.js", import.meta.url), "utf8");
+    const release = createHash("sha256").update(readFileSync(join(OUT_DIR, "index.html")))
+      .update(JSON.stringify(assets)).update(source).digest("hex");
+    writeFileSync(join(OUT_DIR, "sw.js"),
+      `const release = "${release}", assets = ${JSON.stringify(assets)};\n${source}`);
+  } };
+}
+
 export default defineConfig({
   root: "web-src",
   base: "/static/",
@@ -139,7 +152,7 @@ export default defineConfig({
     "globalThis.__STOCKFISH__": JSON.stringify(stockfishIdentity()),
     "globalThis.__ORT_DIR__": JSON.stringify(`/static/engine/ort/${ortDir()}/`),
   },
-  plugins: [publicMjsPlugin(), trimDeployAssets(), precompressPlugin(OUT_DIR)],
+  plugins: [publicMjsPlugin(), trimDeployAssets(), shellWorker(), precompressPlugin(OUT_DIR)],
   build: {
     outDir: OUT_DIR,
     emptyOutDir: true,

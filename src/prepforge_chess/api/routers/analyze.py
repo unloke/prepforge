@@ -1,25 +1,7 @@
-"""Analyze endpoints — the browser-compute analysis flow.
-
-The Analyze view runs Stockfish (and optionally Maia) **in the browser**; the server
-only orchestrates and persists, never computing chess. Two POSTs carry the flow:
-
-* ``/api/analyze/prepare`` imports a PGN (owner-scoped) and returns every position
-  the browser must evaluate, plus a move skeleton.
-* ``/api/analyze/classify-save`` takes the browser's per-position evals (and optional
-  Maia move assessments for Brilliant detection), classifies them directly, and persists
-  the classified game.
-
-Two GETs read it back: ``/api/analyses`` (history list) and ``/api/analyses/{id}``
-(recall the latest saved analysis).
-
-A DELETE removes them: ``/api/analyses/{id}`` drops the saved results for one
-game, so the Analyze "History" list can offer a delete on every row.
-"""
+"""PGN imports, browser review storage and owner-scoped history."""
 from __future__ import annotations
 
 from datetime import datetime
-import math
-import time
 from uuid import UUID, uuid4
 from typing import Any, Literal
 
@@ -36,15 +18,15 @@ from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.core.chess_core import ChessCore
 from prepforge_chess.services.analysis_view import analysis_result_to_payload
 from prepforge_chess.services.app_settings import owner_maia_rating, owner_stockfish_depth
-from prepforge_chess.services.brilliant import BrilliantAnalyzer, BrilliantConfig
+from prepforge_chess.services.brilliant import BrilliantConfig
 from prepforge_chess.services.browser_compute import (
     PositionPayloadError,
-    classify_precomputed_game,
+    review_snapshot,
     validate_position_payload,
 )
 from prepforge_chess.services.pgn_import import PgnImportOptions, PgnImportService
 from prepforge_chess.services.browser_compute import MissingEvaluationError
-from prepforge_chess.services.replay_maia import ReplayMaia
+from prepforge_chess.core.models import MoveClassification
 from prepforge_chess.storage.ports import AnalyzeRoutes, GameStore, UnitOfWork
 from prepforge_chess.storage.prep_trees import active_prep_trees, active_prep_trees_version
 
@@ -137,64 +119,6 @@ def _import_pgn_for_analysis(
     return selected.game_id, import_summary, selected_pgn
 
 
-def _brilliant_analyzer_from_client(
-    maia_assessments: list[dict[str, Any]] | None,
-) -> BrilliantAnalyzer | None:
-    """Build a BrilliantAnalyzer over browser-supplied Maia move assessments, or None.
-
-    Validates the untrusted payload: each item needs a FEN + UCI string and finite
-    ``human_probability`` / ``win_chance_after`` in [0, 1], plus an OPTIONAL finite
-    ``trap_gap``, ``only_move_gap`` and ``two_move_gap`` in [-1, 1] (the
-    browser-computed trap, decisive and Great layers). A malformed item raises
-    ValueError (→ 400). Empty/omitted → None (no Brilliant detection — the browser
-    has no Maia)."""
-    if not maia_assessments:
-        return None
-    if not isinstance(maia_assessments, list):
-        raise ValueError("maia_assessments must be a list")
-    # Limit the payload to one assessment per ply of even a very long game.
-    if len(maia_assessments) > 1000:
-        raise ValueError("too many maia_assessments (max 1000)")
-    cleaned: list[dict[str, Any]] = []
-    for item in maia_assessments:
-        if not isinstance(item, dict):
-            raise ValueError("each maia_assessment must be an object")
-        fen = item.get("fen")
-        uci = item.get("uci")
-        if not fen or not isinstance(fen, str):
-            raise ValueError("each maia_assessment requires a fen string")
-        if not uci or not isinstance(uci, str):
-            raise ValueError("each maia_assessment requires a uci string")
-        for key in ("human_probability", "win_chance_after"):
-            value = item.get(key)
-            if not isinstance(value, (int, float)) or isinstance(value, bool):
-                raise ValueError("maia_assessment {0} must be a number".format(key))
-            if not math.isfinite(value) or value < 0.0 or value > 1.0:
-                raise ValueError("maia_assessment {0} must be in [0, 1]".format(key))
-        # trap_gap is optional (only the browser's eligible/unintuitive moves carry one):
-        # validate it when present, leave it absent otherwise. It is a difference of two
-        # win chances, so it ranges over [-1, 1] rather than [0, 1].
-        for key in ("trap_gap", "only_move_gap", "two_move_gap"):
-            gap = item.get(key)
-            if gap is None:
-                continue
-            if not isinstance(gap, (int, float)) or isinstance(gap, bool):
-                raise ValueError("maia_assessment {0} must be a number".format(key))
-            if not math.isfinite(gap) or gap < -1.0 or gap > 1.0:
-                raise ValueError("maia_assessment {0} must be in [-1, 1]".format(key))
-        cleaned.append(item)
-    # No engine is wired here (Stockfish + Maia3 run in the browser), so the trap layer's
-    # extra eval can't run server-side. Instead the browser computes each eligible move's
-    # trap_gap locally and ships it in the assessment; ReplayMaia replays it
-    # (precomputed_trap_gap) and BrilliantAnalyzer uses that value, so the public flow
-    # flags brilliancies with zero server compute. A move with no trap_gap (the browser
-    # had no Maia, or the move wasn't unintuitive) simply isn't flagged.
-    return BrilliantAnalyzer(maia=ReplayMaia(cleaned))
-
-
-# ---- Browser-compute flow --------------------------------------------------
-
-
 @router.get("/analyze/book", response_model=dict[str, Any])
 def analyze_book(
     request: Request,
@@ -267,6 +191,7 @@ def analyze_prepare(
                 "move_number": move.move_number,
                 "side": move.side_to_move.value,
                 "san": move.san,
+                "comment": move.comment,
                 "uci": move.uci,
                 "fen_before": move.fen_before,
                 "fen_after": move.fen_after,
@@ -308,45 +233,40 @@ def _saved_analysis_meta(repo: GameStore, game_id: str, owner: str) -> dict[str,
     return {**meta, "analyzed_at": analyzed_at.isoformat() if analyzed_at else None}
 
 
-class ClassifySavePayload(BaseModel):
+class ReviewGrade(BaseModel):
+    uci: str = Field(max_length=5)
+    classification: MoveClassification
+    generated_comment: str = Field(max_length=1024)
+
+
+class ReviewMaia(BaseModel):
+    available: bool
+    rating: int | None = Field(default=None, ge=0, le=4000)
+
+
+class ReviewSavePayload(BaseModel):
+    grades: list[ReviewGrade] = Field(default_factory=list, max_length=MAX_ANALYSIS_POSITIONS)
+    maia: ReviewMaia = ReviewMaia(available=False)
     game_id: str = ""
     request_id: UUID = Field(default_factory=uuid4)
     # The browser engine's identity and search settings (ENGINE_ID in stockfish-provider.js).
     engine: str = Field(min_length=1, max_length=120)
     depth: int | None = None
     positions: list[dict[str, Any]] | None = Field(default=None, max_length=MAX_ANALYSIS_POSITIONS)
-    maia_assessments: list[dict[str, Any]] | None = Field(
-        default=None, max_length=MAX_ANALYSIS_POSITIONS
-    )
 
 
-@router.post("/analyze/classify-save")
+@router.post("/analyze/save")
 @limiter.limit("10/minute")
-def analyze_classify_save(
+def save_review(
     request: Request,
-    body: ClassifySavePayload,
+    body: ReviewSavePayload,
     owner: str = Depends(current_owner),
     repo: AnalyzeRoutes = Depends(get_repository),
 ) -> dict[str, Any]:
-    """Classify + persist a game from browser-computed per-position evals.
-
-    Browser-compute fast path: the browser already ran Stockfish (per-position
-    evals) and optionally Maia3 (move assessments), so the server only
-    validates the payload, applies the precomputed evals, classifies each move
-    once (``classify_move`` stays the single source of truth, via the shared
-    ``classify_precomputed_game`` helper), persists with batched writes, and
-    serializes. No engine or model compute runs here.
-
-    Per-phase server timings ride back as ``server_timings_ms`` so the UI can
-    show classifying vs saving honestly instead of one "classifying" label."""
+    """Validate the browser's grades against the archived mainline and store one snapshot."""
     if not body.game_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="game_id is required")
-    # Persisting analysis writes to the game; gate on ownership so a browser can't
-    # classify-save into another profile's game by passing its id.
-    timings_ms: dict[str, int] = {}
-    mark = time.perf_counter()
     owned = repo.claim_or_verify_game(body.game_id, owner)
-    timings_ms["ownership_ms"] = int((time.perf_counter() - mark) * 1000)
     if not owned:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="game not found")
     saved = repo.load_analysis_save(body.game_id, str(body.request_id))
@@ -356,7 +276,6 @@ def analyze_classify_save(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="positions must be a list"
         )
-    mark = time.perf_counter()
     # D-03: bounded typed contract over the untrusted per-position payload.
     # A non-numeric score, malformed PV/UCI, out-of-range depth/nodes/mate, or
     # a non-object item is a readable 400 with the offending field — never a
@@ -374,7 +293,6 @@ def analyze_classify_save(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="positions are required"
         )
-    timings_ms["validate_ms"] = int((time.perf_counter() - mark) * 1000)
 
     engine_name = body.engine.strip()
     resolved_depth = (
@@ -384,28 +302,19 @@ def analyze_classify_save(
     )
     resolved_depth = max(1, min(resolved_depth, 60))
 
-    mark = time.perf_counter()
-    try:
-        brilliant_analyzer = _brilliant_analyzer_from_client(body.maia_assessments)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    timings_ms["maia_validate_ms"] = int((time.perf_counter() - mark) * 1000)
-
-    mark = time.perf_counter()
     game = repo.load_game(body.game_id, owner_user_id=owner)
-    timings_ms["load_game_ms"] = int((time.perf_counter() - mark) * 1000)
     if game is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="game not found")
 
-    mark = time.perf_counter()
     try:
-        result = classify_precomputed_game(
+        result = review_snapshot(
             game,
             position_map,
             engine_name=engine_name,
             depth=resolved_depth,
-            brilliant_analyzer=brilliant_analyzer,
-            maia_rating=owner_maia_rating(repo, owner),
+            grades=body.grades,
+            maia_available=body.maia.available,
+            maia_rating=body.maia.rating,
         )
     except MissingEvaluationError as exc:
         # Incomplete client payload (a position was never evaluated).
@@ -414,17 +323,11 @@ def analyze_classify_save(
         # Conflicting duplicate evaluations and other payload faults: same
         # readable-4xx contract (D-03).
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    timings_ms["classify_ms"] = int((time.perf_counter() - mark) * 1000)
 
-    mark = time.perf_counter()
     result.save_id = str(body.request_id)
     repo.save_game(game, result, owner_user_id=owner)
-    timings_ms["save_game_ms"] = int((time.perf_counter() - mark) * 1000)
 
-    mark = time.perf_counter()
     payload = analysis_result_to_payload(result)
-    timings_ms["serialize_ms"] = int((time.perf_counter() - mark) * 1000)
-    payload["server_timings_ms"] = timings_ms
     return payload
 
 

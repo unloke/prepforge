@@ -5,9 +5,7 @@ import {
 // Move grades while the whole-game pass is still running. A move is gradable as
 // soon as Stockfish has read the position before it and the one after, so the
 // list fills in behind the eval graph instead of waiting for Maia and the save.
-// This is the server's classifier (services/classification.py: win-chance loss
-// against the engine's first choice) on the same evals, so the saved review
-// confirms these grades; only Great and Brilliant, which need Maia, come later.
+// Review uses this same base grade before applying Maia upgrades.
 
 function whiteWin(ev) {
   const mate = Number(ev.mate_in) || 0;

@@ -46,8 +46,30 @@ Remembered lite fallback skips automatic full preparation on later visits.
 `navigator.connection.saveData` also skips automatic full preparation; Settings'
 Full and Detect actions remain explicit ways to prepare it.
 
-Analyze records checkpoint start/completion, classify-save request/response and
+Analyze records checkpoint start/completion, archive request/response and
 render start in its engine lifecycle phase marker. If a tab dies after compute,
 the next load can distinguish those boundaries instead of attributing the kill
 to the last Stockfish or Maia search. The marker identifies the last boundary;
 it does not establish whether the OS killed the tab for memory pressure.
+
+## Review and offline loading
+
+Guests parse PGN and grade each move in the tab. Account holders also import
+the PGN through `/api/analyze/prepare` to identify the game and reuse saved
+searches. The browser applies the live grades and Maia upgrades, builds the
+graph and report, and renders while `/api/analyze/save` stores the snapshot.
+The archive validates move order and evaluations. Retry uses the checkpoint's
+grades and original request ID. An unreachable import can be retried with the
+selected game's PGN.
+
+The production build emits `/sw.js` for the root scope. Its cache name hashes
+the built HTML, asset list and worker source. Installation requires an isolated
+shell and all listed JS, CSS and WOFF2 files. Navigation to `/` tries the
+network first and uses the stored response on connection failure. Hash routes
+share that shell. Query strings, authentication, APIs, ranges and engine/model
+downloads bypass the worker. Offline loading therefore does not guarantee
+that an engine or model is available.
+
+An update waits for all tabs using the previous worker to close. Activation
+removes only earlier PrepForge shell caches. No tab is forcibly refreshed.
+Cached responses retain the original COOP, COEP, CORP and CSP headers.

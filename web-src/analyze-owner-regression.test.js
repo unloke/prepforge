@@ -108,7 +108,7 @@ it.each(["owner", "game"])("drops a queued review after changing the %s", async 
   expect(queueJob).toHaveBeenCalledTimes(1);
 });
 
-it("switching accounts during classify-save releases the analysis job without repainting", async () => {
+it("switching accounts during save releases the analysis job without repainting", async () => {
   let owner = "alice";
   let busy = false;
   const bobAnalysis = { game_id: "bob-game" };
@@ -121,7 +121,7 @@ it("switching accounts during classify-save releases the analysis job without re
   };
   const deps = {
     ...asSlices(appState), notices, currentOwnerId: () => owner,
-    isBrowserEngineAvailable: () => true, ENGINE_ID: "sf-test", requireSignIn: () => true,
+    isBrowserEngineAvailable: () => true, ENGINE_ID: "sf-test", reviewGame: () => ({ moves: [], quality: { maia: {} } }),
     document: { getElementById: (id) => id === "pgn-input" ? { value: "1. e4" } : runButton },
     invalidateAnalysisSource: () => 1, analysisRecallSeq: 1,
     hideAnalysisHandoff: vi.fn(), loadPgnIntoAnalyze: async () => true,
@@ -148,7 +148,7 @@ it("switching accounts during classify-save releases the analysis job without re
   attachFinish(deps);
   const run = new Function(...Object.keys(deps), `${runCode}\nreturn runAnalysis;`)(...Object.values(deps));
   await run();
-  expect(deps.postJson).toHaveBeenCalledWith("/api/analyze/classify-save", expect.any(Object));
+  expect(deps.postJson).toHaveBeenCalledWith("/api/analyze/save", expect.any(Object));
   expect(deps.clearCheckpoint).toHaveBeenCalledWith("alice-game", "alice", expect.any(String));
   expect(appState.analysis).toBe(bobAnalysis);
   expect(notices.failJob).not.toHaveBeenCalled();

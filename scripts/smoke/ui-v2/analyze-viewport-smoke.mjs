@@ -4,7 +4,7 @@ import { routeLichessAccount } from "./lichess-profile-route.mjs";
 //   - no horizontal overflow, no console errors
 //   - COOP/COEP headers → the real browser Stockfish is available
 //   - demo PGN runs through the REAL pipeline: server stubs provide prepare
-//     (depth 4, Maia off) + classify-save; Stockfish evaluates 5 positions
+//     (depth 4, Maia off) + save; Stockfish evaluates 5 positions
 //   - coach card, win-chance chart, move grid, class bars render
 //   - board-side eval bar shows the real white share and tracks the ply
 import { createServer } from "node:http";
@@ -44,7 +44,7 @@ const DEMO_MOVES = (() => {
   void fens;
   return moves;
 })();
-const DEMO_FENS = DEMO_MOVES.map((m) => m.fen_after);
+const DEMO_FENS = [DEMO_MOVES[0].fen_before, ...DEMO_MOVES.map((m) => m.fen_after)];
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
@@ -261,9 +261,8 @@ async function runViewport(vp) {
 
   // Server-side analysis pipeline stubs: prepare returns the demo game's REAL
   // position FENs (derived in Node with chess.js — the browser Stockfish
-  // evaluates them at depth 4); classify-save echoes a real-shape contract
+  // evaluates them at depth 4); save echoes a real-shape contract
   // response. Maia stays OFF (no brilliant config) so no 46 MB model download.
-  let savedPositions = [];
   let saveGate = null, sawSave = null;
   await page.route("**/api/analyze/prepare", async (route) => {
     await route.fulfill({
@@ -277,56 +276,16 @@ async function runViewport(vp) {
         depth: 4,
         engine: "stockfish (browser)",
         positions: DEMO_FENS,
-        moves: DEMO_SANS.map((san, i) => ({ ply: i + 1, san })),
+        moves: DEMO_MOVES,
         brilliant: { enabled: false },
       }),
     });
   });
-  // classify-save mirrors the server CONTRACT: it receives the browser's real
-  // engine evals per position and returns moves[] + eval_graph[] (the exact
-  // shape renderAnalysis consumes). The evals are the real Stockfish output;
-  // classification labels are a deterministic Δeval ladder standing in for the
-  // server classifier (fixture-only — the UI logic under test is unchanged).
-  await page.route("**/api/analyze/classify-save", async (route) => {
-    const body = JSON.parse(route.request().postData() || "{}");
-    savedPositions = body.positions || [];
-    const evalByFen = new Map(savedPositions.map((p) => [p.fen, p]));
-    const moves = DEMO_MOVES.map((m) => {
-      const after = evalByFen.get(m.fen_after) || {};
-      const before = evalByFen.get(m.fen_before) || {};
-      const cp = after.score_cp ?? null;
-      // Mover-POV delta of the centipawn score across the played move.
-      const pov = (v, side) => (v == null ? null : side === "black" ? -v : v);
-      const delta =
-        pov(cp, m.side) != null && pov(before.score_cp, m.side) != null
-          ? pov(cp, m.side) - pov(before.score_cp, m.side)
-          : 0;
-      const abs = Math.abs(delta);
-      const classification =
-        abs < 10 ? "best" : abs < 40 ? "good" : abs < 90 ? "inaccuracy" : abs < 200 ? "mistake" : "blunder";
-      return { ...m, classification, best_move_uci: after.best_move_uci ?? null, score_cp: cp, comment: "" };
-    });
-    const eval_graph = moves.map((m) => ({
-      ply: m.ply,
-      san: m.san,
-      score_cp: m.score_cp,
-      bounded_score_cp: m.score_cp == null ? 0 : Math.max(-1000, Math.min(1000, m.score_cp)),
-      classification: m.classification,
-    }));
+  await page.route("**/api/analyze/save", async (route) => {
+    const body = route.request().postDataJSON();
+    check(body.grades?.length === DEMO_MOVES.length, "browser grades every ply before saving");
     if (saveGate) { sawSave(); await saveGate; }
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        game_id: "smoke-game",
-        engine: "stockfish (browser)",
-        depth: 4,
-        summary: {},
-        position_evals: {},
-        moves,
-        eval_graph,
-      }),
-    });
+    await route.fulfill({ json: { game_id: "smoke-game" } });
   });
 
   await page.goto(base, { waitUntil: "domcontentloaded" });
@@ -461,6 +420,8 @@ async function runViewport(vp) {
   const classBars = await page.locator("#analysis-summary .rp-side").count();
   check(classBars === 2, `the report should show White + Black accuracy, got ${classBars}`);
 
+  // The local report renders while the archive request is still running.
+  await page.waitForFunction(() => !document.getElementById("run-analysis").disabled);
   check(await page.locator("#analysis-job-dock .notice").count() === 0, "completed analysis progress must disappear immediately");
 
   // Exercise shared live evaluation and rapid forward/back navigation with the
@@ -1024,6 +985,7 @@ async function runViewport(vp) {
     await page.locator("#pgn-input").fill(DEMO_PGN_MOVETEXT);
     await page.locator("#run-analysis").click();
     await arrives(saveRequested, "the review save request", 60000);
+    await page.waitForSelector("#eval-chart .eval-area", { state: "attached", timeout: 5000 });
     await openGamesSheet(page);
     await page.locator('.history-item[data-game-id="g2"] .hi-open').focus();
     await page.keyboard.press("Enter");

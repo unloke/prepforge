@@ -1699,28 +1699,6 @@ const PENDING_ACTION_HANDLERS = {
     switchView("teams");
     return createTeam();
   },
-  "analyze-game": (pending) => {
-    switchView("analyze");
-    const input = document.getElementById("pgn-input");
-    // Old records or unavailable session storage have no source. Never run
-    // the demo in place of a game the user asked us to review.
-    input.value = pending.data?.pgn || "";
-    if (!input.value) {
-      const drawer = document.getElementById("pgn-drawer");
-      if (drawer) drawer.open = true;
-      setStatus("Signed in — paste your PGN to run the full-game review.");
-      return;
-    }
-    // The sign-in round trip keeps #/analyze?ply=N; put the board back on that move
-    // once the game is loaded instead of the start position.
-    const wantPly =
-      parseWorkspaceLocation(window.location.href).ply ||
-      (pending.route ? parseWorkspaceLocation(`/${pending.route}`).ply : null);
-    return runAnalysis({ mode: pending.data.mode, selectIndex: pending.data.selectIndex }).then(async (result) => {
-      if (wantPly && analysisState.analysis && !(analysisState.analysisPly > 0)) await showAnalysisPly(wantPly);
-      return result;
-    });
-  },
   // #/train was restored and restoreWorkspaceLocation already started it.
   train: () => {
     if (appState.currentView !== "train") switchView("train");
@@ -1831,6 +1809,18 @@ hooks.prefApplied = (name) => {
 appReadyPromise = (reportLichessLink() ? Promise.resolve() : init())
   .then(() => {
     document.documentElement.dataset.appReady = "true";
+    if (import.meta.env.PROD && "serviceWorker" in navigator && location.pathname === "/") {
+      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then(registration => {
+        const ready = () => notices.show("Update ready. Close all PrepForge tabs and reopen.", { key: "shell-update" });
+        if (registration.waiting) ready();
+        registration.addEventListener("updatefound", () => {
+          const worker = registration.installing;
+          worker?.addEventListener("statechange", () => {
+            if (worker.state === "installed" && registration.active) ready();
+          });
+        });
+      }).catch(() => {}); // Storage can be disabled.
+    }
   })
   // A boot failure must not leave the hold up for good: the views underneath are
   // the honest state, and the status line names the failure.

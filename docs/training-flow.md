@@ -115,6 +115,6 @@ rechecking after takeback. `controllers/train-session-handoff.test.js` covers
 automatic review, load failures, normalized PGN and ownership changes.
 The [browser measurements](https://github.com/unloke/prepforge/tree/archive/pre-cleanup-pr-307/designs/atlas-analysis/real) include a
 controlled 2-second Explorer response: only the initial miss queries Explorer;
-three subsequent replies take 75–86 ms. The auto-review smoke reaches prepare
-and classify-save successfully without pressing Review a second time. These
+three subsequent replies take 75–86 ms. The auto-review smoke imports the game
+and saves the locally graded result without pressing Review a second time. These
 are local measurements with a controlled Explorer feed, not a production SLA.

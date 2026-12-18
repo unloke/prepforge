@@ -121,7 +121,7 @@ page.on("console", (m) => {
 page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message}`));
 
 // Server-side pipeline stubs: prepare returns the fixture's REAL FENs (the browser
-// Stockfish evaluates them at depth 4); classify-save mirrors the server contract.
+// Stockfish evaluates them at depth 4); save mirrors the server contract.
 //
 // Both games of the multi-game paste are served the way the real server does it:
 // one game at a time, with that game's OWN PGN in `prepare.pgn` (never the paste).
@@ -185,8 +185,8 @@ await page.route("**/api/analyze/prepare", async (route) => {
   prepared = games[selectIndex];
   await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
     game_id: prepared.gameId, pgn: prepared.pgn, depth: 4, engine: "stockfish (browser)",
-    positions: prepared.positions,
-    moves: prepared.moves.map((m) => ({ ply: m.ply, san: m.san })), brilliant: { enabled: false },
+    positions: [...new Set(prepared.moves.flatMap(m => [m.fen_before, m.fen_after]))],
+    moves: prepared.moves, brilliant: { enabled: false },
     import_summary: mode === "multi" ? {
       mode: "multi", total_games: games.length, imported_count: games.length, existing_count: 0, failed_count: 0,
       selected_index: selectIndex, selected_game_id: prepared.gameId,
@@ -211,7 +211,7 @@ await page.route(/\/api\/analyses\/[^/?]+$/, async (route) => {
   if (!saved) return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: "no saved analysis for that game" }) });
   await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(saved) });
 });
-await page.route("**/api/analyze/classify-save", async (route) => {
+await page.route("**/api/analyze/save", async (route) => {
   const body = JSON.parse(route.request().postData() || "{}");
   const evals = new Map((body.positions || []).map((p) => [p.fen, p]));
   const moves = prepared.moves.map((m) => {

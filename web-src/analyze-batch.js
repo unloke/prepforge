@@ -8,13 +8,15 @@ export function createBatchSwitcher({ analysisState, recallAnalysis, runAnalysis
       return;
     }
     const game = summary.games?.find(game => game.index === index);
-    if (!game?.game_id || game.status === "failed") return;
+    if (!game || game.status === "failed") return;
     const select = host.querySelector("select");
     if (isBusy()) {
       if (select) select.value = String(summary.selected_index);
       setStatus("Another job is already running");
       return;
     }
+    if (summary.local) return runAnalysis({ mode: "multi", selectIndex: index, fromBatch: true });
+    if (!game.game_id) return;
     const seq = invalidateAnalysisSource();
     analysisState.analysisMultiPgn = batchPgn;
     host.setAttribute("aria-busy", "true");

@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
 
-export const COVERAGE_ALGORITHM_VERSION = "coverage-first-gap-v2";
+export const COVERAGE_ALGORITHM_VERSION = "coverage-first-gap-v3";
 export const DEFAULT_MAX_DEPTH = 16;
 export const DEFAULT_MAX_NODES = 200;
 export const DEFAULT_MIN_REACH = 0.005;
@@ -87,24 +87,21 @@ function validateChild(parent, child, validatedEdges = null) {
   if (edgeKey) validatedEdges.add(edgeKey);
 }
 
-function directOwnReply(walk, nodeId, validatedEdges = null) {
-  const replies = (walk.children.get(nodeId) || []).filter((n) => n.is_prepared === true);
-  const reply = replies.find((n) => n.is_mainline) || replies[0] || null;
-  if (reply) validateChild(walk.byId.get(nodeId), reply, validatedEdges);
-  return reply;
-}
-
-function ownReply(walk, nodeId, validatedEdges = null) {
-  const direct = directOwnReply(walk, nodeId, validatedEdges);
-  if (direct) return direct;
+function ownReplies(walk, nodeId, validatedEdges) {
   const node = walk.byId.get(nodeId);
-  if (!node?.fen || !walk.byPosKey) return null;
+  const at = (parent) => {
+    const replies = (walk.children.get(parent.id) || []).filter(n => n.is_prepared === true);
+    for (const reply of replies) validateChild(parent, reply, validatedEdges);
+    return replies;
+  };
+  const direct = at(node);
+  if (direct.length) return direct;
   for (const alt of walk.byPosKey.get(fenPosKey(node.fen)) || []) {
     if (alt.id === nodeId) continue;
-    const reply = directOwnReply(walk, alt.id, validatedEdges);
-    if (reply) return reply;
+    const replies = at(alt);
+    if (replies.length) return replies;
   }
-  return null;
+  return [];
 }
 
 function opponentChild(walk, node, uci) {
@@ -219,7 +216,7 @@ export async function runCoverageScan({
       if (child) {
         validateChild(found.parent, child, validatedEdges);
         const after = new Chess(child.fen);
-        answered = after.isGameOver() || !!ownReply(walk, child.id, validatedEdges);
+        answered = after.isGameOver() || ownReplies(walk, child.id, validatedEdges).length > 0;
       }
       const impact = reach * prob;
       if (!answered) {
@@ -274,9 +271,14 @@ export async function runCoverageScan({
         continue;
       }
       if ((chess.turn() === "w" ? "white" : "black") === myColor) {
-        const reply = ownReply(walk, nodeId, validatedEdges);
-        if (reply) enqueue(reply.id, reach, ply + 1, transposed || reply.parent_id !== nodeId);
-        else {
+        const replies = ownReplies(walk, nodeId, validatedEdges);
+        if (replies.length) {
+          const main = replies.find(reply => reply.is_mainline);
+          const share = reach / (replies.length + Number(!!main));
+          for (const reply of replies) {
+            enqueue(reply.id, reply === main ? 2 * share : share, ply + 1, transposed || reply.parent_id !== nodeId);
+          }
+        } else {
           unknownMass += reach;
           reasons.add("no-own-policy");
         }
@@ -288,52 +290,39 @@ export async function runCoverageScan({
         continue;
       }
       const pk = fenPosKey(node.fen);
-      if (predCache.has(pk)) {
-        processOpponentPredictions(item, node, chess, predCache.get(pk));
-        continue;
-      }
       pendingBatch.push({ item, node, chess, pk });
-      if (!canBatch) break;
     }
 
-    if (!pendingBatch.length) continue;
-
-    if (canBatch && pendingBatch.length > 1) {
-      const uniqueFens = [];
-      const uniquePks = [];
-      const seenPk = new Set();
-      for (const entry of pendingBatch) {
-        if (seenPk.has(entry.pk)) continue;
-        seenPk.add(entry.pk);
-        uniqueFens.push(entry.node.fen);
-        uniquePks.push(entry.pk);
-      }
-      const reads = await waitForCoverageRead(
-        provider.batch("positionReadBatch", { fens: uniqueFens, rating }),
-        signal,
-      );
+    // Freeze the frontier before expanding even cached positions so a warm
+    // scan spends the same node budget on the same branches as a cold scan.
+    const missing = new Map();
+    for (const { pk, node } of pendingBatch) {
+      if (!predCache.has(pk)) missing.set(pk, node.fen);
+    }
+    const fens = [...missing.values()];
+    if (fens.length > 1) {
+      const reads = await waitForCoverageRead(provider.batch("positionReadBatch", { fens, rating }), signal);
+      if (!Array.isArray(reads) || reads.length !== fens.length) throw new Error("Incomplete Maia batch");
+      let i = 0;
+      for (const pk of missing.keys()) missing.set(pk, reads[i++]?.predictions);
+    } else if (fens.length) {
+      const predictions = await waitForCoverageRead(provider.predictions({ fen: fens[0], rating }), signal);
+      missing.set(missing.keys().next().value, predictions);
+    }
+    for (const { item, node, chess, pk } of pendingBatch) {
       if (signal?.aborted) throw abortError();
-      for (let i = 0; i < uniquePks.length; i++) {
-        predCache.set(uniquePks[i], reads?.[i]?.predictions || []);
-      }
-      for (const entry of pendingBatch) {
-        processOpponentPredictions(entry.item, entry.node, entry.chess, predCache.get(entry.pk));
-      }
-    } else {
-      const entry = pendingBatch[0];
-      const predictions = await waitForCoverageRead(
-        provider.predictions({ fen: entry.node.fen, rating }),
-        signal,
-      );
-      if (signal?.aborted) throw abortError();
-      predCache.set(entry.pk, predictions || []);
-      processOpponentPredictions(entry.item, entry.node, entry.chess, predCache.get(entry.pk));
+      const predictions = missing.has(pk) ? missing.get(pk) : predCache.get(pk);
+      if (!Array.isArray(predictions)) throw new Error("Missing Maia predictions");
+      processOpponentPredictions(item, node, chess, predictions);
+      if (missing.has(pk)) predCache.set(pk, predictions);
     }
   }
-  gaps.sort((a, b) => b.impact - a.impact || a.gapId.localeCompare(b.gapId));
+  gaps.sort((a, b) => b.impact - a.impact ||
+    Number(b.kind === "missing_reply") - Number(a.kind === "missing_reply") ||
+    a.depth - b.depth || a.gapId.localeCompare(b.gapId));
   return {
     algorithmVersion: COVERAGE_ALGORITHM_VERSION,
-    ownPolicy: "prepared-mainline", rootNodeId: root.id, maxDepth,
+    ownPolicy: "prepared-weighted", rootNodeId: root.id, maxDepth,
     coverage: coveredMass, coveredMass, gapMass, unknownMass, scannedNodes,
     truncated: unknownMass > 0.00001, stopReasons: [...reasons],
     totalGapCount: gaps.length, omittedGapCount: Math.max(0, gaps.length - maxGaps),
