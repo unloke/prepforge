@@ -72,3 +72,20 @@ def test_chess960_fen_keeps_x_fen_castling():
     fen = "nrnkbrqb/pppppppp/8/8/8/8/PPPPPPPP/NRNKBRQB w KQkq - 0 1"
     assert Board(fen, chess960=True).fen() == fen
     assert Board(fen.replace("KQkq", "FBfb"), chess960=True).fen() == fen
+
+
+@pytest.mark.parametrize("fen, uci", [
+    ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "e1g1"),
+    ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "e1c1"),
+    ("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1", "e8c8"),
+    ("4k3/1P6/8/8/8/8/8/4K3 w - - 0 1", "b7b8n"),
+    ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "e5d6"),
+    ("4k3/8/8/8/8/8/8/4K1R1 w - - 0 1", "e1f1"),
+])
+def test_push_known_lands_where_push_does(fen, uci):
+    checked, known = Board(fen), Board(fen)
+    checked.push(uci)
+    known.push_known(uci)
+    assert known.fen() == checked.fen()
+    known.pop()
+    assert known.fen() == Board(fen).fen()

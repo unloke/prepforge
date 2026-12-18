@@ -308,6 +308,17 @@ class Board:
         self._board.play_unchecked(move)
         self._moves = None
 
+    def push_known(self, uci: str) -> None:
+        """Play a move already known to be legal here (a stored repertoire move)
+        without generating the legal moves, for replays of whole trees."""
+        board = self._board
+        if not self.chess960 and uci[0] == "e" and abs(FILES.index(uci[2]) - 4) == 2 \
+                and board.piece_on(_cz.Square.from_str(uci[:2])) == _cz.Piece.King:
+            uci = uci[:2] + ("h" if uci[2] == "g" else "a") + uci[1]
+        self._stack.append(copy.copy(board))
+        board.play_unchecked(_cz.Move.from_str(uci))
+        self._moves = None
+
     def before_last(self) -> "Board":
         """The position before the last pushed move, without the move stack."""
         other = self.copy()

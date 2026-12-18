@@ -206,10 +206,7 @@ def _find_position_moves(
         for c in kids:
             if not any(gc.is_enabled and gc.move is not None for gc in c.children):
                 continue
-            try:
-                board.push(c.move.uci)
-            except ValueError:
-                continue
+            board.push_known(c.move.uci)
             walk(c)
             board.pop()
 
@@ -573,24 +570,33 @@ class SmartTrainingService:
         }
 
     def _upcoming(self, owner_user_id: str, anchor: Repertoire, cards: List[TrainingCard]) -> List[dict]:
-        """The expected move of each card, in queue order: the same card data a
-        Start serves (session_card_bundle), reduced to what a list row shows."""
+        """The line to each card's first expected move, in queue order. Only the
+        path to that move is replayed: a list row needs no hints, replies or
+        transposition alternatives, which a Start builds per card."""
         if not cards:
             return []
-        session = SimpleNamespace(
-            line_order=[encode_card(card) for card in cards],
-            repertoire_id=anchor.id,
-            owner_user_id=owner_user_id,
-        )
+        session = SimpleNamespace(repertoire_id=anchor.id, owner_user_id=owner_user_id)
+        cache: Dict[str, Optional[Repertoire]] = {anchor.id: anchor}
         rows = []
-        for card in self.session_card_bundle(session, anchor):
-            first = card["targets"][0]
+        for card in cards:
+            card_rep = self._card_repertoire(session, card, cache)
+            if card_rep is None:
+                continue
+            index = self._index_for(card_rep)
+            try:
+                path = path_to_node(card_rep.root_node, card.last_target_id, index=index)
+            except ValueError:
+                continue
+            line = line_targets(path, card_rep.color, card)
+            if line is None:
+                continue
+            hydrate_opening_paths(card_rep.root_node, {line[0].id}, index=index)
             rows.append({
-                "kind": card["kind"],
-                "repertoire_id": card["repertoire_id"],
-                "repertoire_name": card["repertoire_name"],
-                "color": card["color"],
-                "line": first["line"],
+                "kind": card.kind,
+                "repertoire_id": card_rep.id,
+                "repertoire_name": card_rep.name,
+                "color": card_rep.color.value,
+                "line": _numbered_line(path[:path.index(line[0])]),
             })
         return rows
 
