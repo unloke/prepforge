@@ -1489,13 +1489,14 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   // the server in the next debounced /smart/sync batch, not per move.
   const correct = playedUci === prompt.expected_uci;
   // Recall means unaided: Hint 1-2 grade Hard; Hint 3 reveals the exact move so
-  // dragging along its arrow grades Again, matching a miss reveal.
-  // A brand-new move's arrow-guided demonstration is ungraded; its cold recall
-  // card (queued 3 cards later) grades attempt 1 into FSRS.
-  const curCard = smart.queue[smart.cardIndex], demonstrating = prompt.kind === "new" && !curCard?.retry;
+  // dragging along its arrow grades Again, matching a miss reveal. A new move's
+  // demonstration (the arrow shows it) is not a recall and stays out of the
+  // first-try stats, but its SR write still marks it learned.
+  const curCard = smart.queue[smart.cardIndex], demonstrating = prompt.kind === "new";
   const revealed = trainState.trainHintLevel >= 3, hinted = trainState.trainHintLevel > 0 && !revealed;
-  const graded = !curCard?.retry || !!curCard?.coldRecall, scored = !demonstrating && graded;
-  if (attempt === 1 && graded && !demonstrating) queueTrainAttempt(smart, prompt.expected_node_id, correct && !revealed, hinted);
+  const graded = !curCard?.retry; // a retry card re-tests, never re-grades
+  const scored = !demonstrating && graded;
+  if (attempt === 1 && graded) queueTrainAttempt(smart, prompt.expected_node_id, correct && !revealed, hinted);
   if (correct) trackPreparationPractice({
     repertoireId: smart.queue[smart.cardIndex]?.repertoire_id || smart.repertoireId,
     nodeId: prompt.expected_node_id, fen: prompt.fen_before, completed: true,
@@ -1574,8 +1575,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
     if (scored && attempt === 2) smart.retriesFixed += 1;
   } else {
     if (scored) tallyAnswer(stats, !hinted && !revealed);
-    if (demonstrating && requeueMissedTarget(smart, prompt.target, { severity: "hint", coldRecall: true }).added) markTrainPositionDirty();
-    else if ((hinted || revealed) && !demonstrating && requeueMissedTarget(smart, prompt.target, { severity: revealed ? "reveal" : "hint", scored }).added) markTrainPositionDirty();
+    if ((hinted || revealed) && !demonstrating && requeueMissedTarget(smart, prompt.target, { severity: revealed ? "reveal" : "hint", scored }).added) markTrainPositionDirty();
     else if (!scored && !hinted && !revealed && !demonstrating && requeueMissedTarget(smart, prompt.target, { stageAdvance: true }).added) markTrainPositionDirty();
   }
   // Store the next cursor before animating an already-counted answer.

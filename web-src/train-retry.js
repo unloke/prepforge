@@ -142,13 +142,12 @@ export function requeueMissedTarget(smart, target, options = {}) {
     return { added: false, pending: false, capped: true };
   }
 
-  const coldRecall = !!options.coldRecall;
-  const stages = coldRecall ? 1 : severity === "reveal" ? 2 : card.retry && card.stages ? card.stages : 1;
-  const stage = coldRecall ? 1 : card.retry && card.stage ? card.stage : 1;
-  return scheduleRetryCard(smart, card, target, { severity, stage, stages, coldRecall });
+  const stages = severity === "reveal" ? 2 : card.retry && card.stages ? card.stages : 1;
+  const stage = card.retry && card.stage ? card.stage : 1;
+  return scheduleRetryCard(smart, card, target, { severity, stage, stages });
 }
 
-function scheduleRetryCard(smart, card, target, { severity, stage, stages, coldRecall = false }) {
+function scheduleRetryCard(smart, card, target, { severity, stage, stages }) {
   const desiredGap = gapForSeverity(smart.requeueGap, severity);
   const kind = card.kind === "new" ? "due" : card.kind;
   const repertoire = String(card.encoded).split(":")[1];
@@ -158,7 +157,6 @@ function scheduleRetryCard(smart, card, target, { severity, stage, stages, coldR
     kind,
     targets: [isolated],
     retry: true,
-    ...(coldRecall ? { coldRecall: true } : {}),
     stage,
     stages,
     encoded: `${kind}:${repertoire}:${target.node_id}:retry`,
