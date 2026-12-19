@@ -2,13 +2,6 @@ import { describe, expect, it } from "vitest";
 import { html as safeHtml } from "./html.js";
 import { createReplayView } from "./views/replay.js";
 
-// The Train action drills the prepared move the user skipped. The server only
-// records such a miss when the repertoire holds a move at the departure node
-// (services/repertoire_matching.py: _pick_expected_child returns None when the
-// node has no enabled child), so a game can arrive as "you left prep" with
-// nothing to train. The card must not offer a button that can only fail, and
-// must not claim the miss is in the training queue.
-
 const RENDERERS = {
   parseFenBoard: (fen) => {
     const squares = {};
@@ -80,9 +73,12 @@ describe("Games departure actions", () => {
   });
 
   it("offers no Train action and claims no queue entry without a prepared move", () => {
-    const html = render(baseGame({ expected_node_id: null, training_recorded: false }));
+    const html = render(baseGame({ departure_reason: "line_ended", expected_node_id: null,
+      expected_move_uci: null, expected_move_san: null, training_recorded: false }));
     expect(html).not.toContain('data-act="train"');
     expect(html).not.toContain("training queue");
-    expect(html).toContain("Your repertoire has no prepared move here.");
+    expect(html).toContain("Extend line");
+    expect(html).toContain("Line ended");
+    expect(html).not.toContain("diverged");
   });
 });

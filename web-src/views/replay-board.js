@@ -85,7 +85,7 @@ export function replayPositionAtPly(game, ply) {
   if (!replayed) return null;
   const { chess, lastUci } = replayed;
   const arrows = [];
-  if (at === replayDecisionPly(game) && Number(game.departure_ply) > 0) {
+  if (game.departure_reason !== "line_ended" && at === replayDecisionPly(game) && Number(game.departure_ply) > 0) {
     const expected = legalUci(chess, game.expected_move_uci);
     if (expected) arrows.push({ from: expected.slice(0, 2), to: expected.slice(2, 4), tone: "good" });
     const played = game.departure_move_uci || null;

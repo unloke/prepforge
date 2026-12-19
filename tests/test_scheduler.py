@@ -813,3 +813,32 @@ def test_default_queue_expands_for_backlog_but_respects_explicit_size():
     root = repo.load_repertoire(rep.id).root_node
     assert build_session_plan(root, Color.WHITE, progress, now=NOW).counts["targets"] == 20
     assert build_session_plan(root, Color.WHITE, progress, now=NOW, session_size=12).counts["targets"] == 12
+
+
+def test_unknown_opponent_replies_share_residual_mass_and_exclude_disabled():
+    rep, ids = _build_tree()
+    e4 = next(n for n in rep.root_node.walk() if n.id == ids["e4"])
+    e5 = e4.children[0]
+    manual = replace(e5, id="manual", children=[replace(e5.children[0], id="reply", children=[])])
+    e4.children.extend([manual, replace(e5, id="disabled", is_enabled=False, maia_probability=0.9)])
+
+    def reaches():
+        return {c.node.id: c.reach for c in scheduler._collect_candidates(rep.root_node, Color.WHITE)}
+
+    assert reaches()[ids["nf3"]] == reaches()["reply"] == 0.5
+    e5.maia_probability = 0.75
+    assert reaches()[ids["bb5"]] == 0.75
+    assert reaches()["reply"] == 0.25
+    assert reaches()[ids["c4"]] == 1.0
+
+
+def test_first_good_counts_toward_introduction_budget_for_24_hours(monkeypatch):
+    from prepforge_chess.services.srs import Rating, review
+    monkeypatch.setattr(scheduler, "MAX_UNSETTLED", 1)
+    rep, ids = _build_tree()
+    good = review(TrainingProgress(node_id=ids["e4"]), Rating.Good, now=NOW)
+    assert good.state == 2
+    for hours, expected in [(23, 0), (24, 1)]:
+        plan = build_session_plan(rep.root_node, Color.WHITE, {good.node_id: good},
+                                  now=NOW + timedelta(hours=hours))
+        assert plan.counts["new_targets"] == expected

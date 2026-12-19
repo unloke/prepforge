@@ -49,6 +49,9 @@ miss count and `training_recorded` refer only to departures.
   prepared position, and matching resumes there. The departure is the first
   move after which the game never returns to the tree; `reentry_ply` names the
   last transposition before it.
+- If no enabled continuation exists at any matching node, Games reports
+  `line_ended` for either side. Extend line opens the last matched position.
+  This event adds no miss or hotspot. Earlier matched moves can still earn Good.
 - A game that finished at or before the move's last review is skipped
   (`reviewed_since`): the player has answered that move since.
 - A move never trained was not forgotten. It gets no review and no failed

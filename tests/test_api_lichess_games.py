@@ -165,7 +165,7 @@ def test_compare_matches_against_owner_repertoire_only(client):
     game = _compare(client, {"TestUser": [_pgn()]})["games"][0]
     assert game["in_repertoire"] is True
     assert game["matched_plies"] == 1
-    assert game["departure_reason"] == "opponent_unprepared_branch"
+    assert game["departure_reason"] == "line_ended"
 
     other = TestClient(main.app)
     register_user(other, "b@example.com")
@@ -273,7 +273,8 @@ def test_departure_on_a_move_never_trained_queues_it_as_the_next_new_move(client
 def test_opponent_novelty_records_no_miss(client):
     register_user(client, "a@example.com")
     _link(client)
-    _make_e4_repertoire(client)
+    rep = _make_e4_repertoire(client)
+    _add_line(client, rep, ["e7e5"])
     body = _compare(client, {"TestUser": [_pgn("nov001", moves="1. e4 d5")]})
     assert body["games"][0]["departure_reason"] == "opponent_unprepared_branch"
     assert body["misses_recorded"] == 0
@@ -472,3 +473,15 @@ def test_matched_game_reviews_only_later_moves_in_chronological_order(client):
     assert _compare(client, {"TestUser": games})["misses_recorded"] == 0
     rows = list(repo.iter_owner_train_reviews(owner))
     assert [(row["reviewed_at"].day, row["rating"]) for row in rows] == [(8, 3), (9, 3)]
+
+
+def test_line_ends_on_own_turn_without_a_miss(client):
+    register_user(client, "a@example.com")
+    _link(client)
+    rep = _make_e4_repertoire(client)
+    end = _add_line(client, rep, ["e7e5"])
+    body = _compare(client, {"TestUser": [_pgn("end001", moves="1. e4 e5 2. Nf3")]})
+    game = body["games"][0]
+    assert game["departure_reason"] == "line_ended"
+    assert game["departure_ply"] == 3 and game["last_matched_node_id"] == end
+    assert not game["expected_node_id"] and not body["misses_recorded"]

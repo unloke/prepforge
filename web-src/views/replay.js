@@ -29,6 +29,7 @@ const REPLAY_KINDS = {
   // "different opening": the badge says what they share — the OPPONENT was the
   // one who stepped out. Who left, not which opening, is the useful signal.
   "left-prep": { badge: "Opponent left prep", label: "opponent left prep", tone: "warn" },
+  "line-ended": { badge: "Line ended", label: "reached the end of prep", tone: "none" },
   "no-prep": { badge: "No repertoire", label: "not covered", tone: "none", departure: "–" },
 };
 
@@ -67,6 +68,7 @@ function replayGameKind(game) {
     return "in-prep";
   if (game.departure_reason === "user_left_preparation") return "user-error";
   if (game.departure_reason === "opponent_unprepared_branch") return "left-prep";
+  if (game.departure_reason === "line_ended") return "line-ended";
   return "no-prep";
 }
 
@@ -159,7 +161,7 @@ export function createReplayView({
       el.hidden = true;
       return;
     }
-    const counts = { "in-prep": 0, "user-error": 0, "left-prep": 0, "no-prep": 0 };
+    const counts = Object.fromEntries(Object.keys(REPLAY_KINDS).map(kind => [kind, 0]));
     games.forEach((game) => {
       counts[replayGameKind(game)] += 1;
     });
@@ -247,9 +249,6 @@ export function createReplayView({
       const expected = expectedSan ? html` (expected <strong>${expectedRef}</strong>)` : "";
       const playedSan = replayDepartureSan(game);
       const played = playedSan ? html` <strong>${gamePlyHtml(game, dep, playedSan)}</strong>` : "";
-      // The server records a miss only when the repertoire holds a prepared
-      // move at the departure node. Without one there is nothing in the queue,
-      // and claiming otherwise would be a lie the Train action then backs up.
       // An external player's miss is not the user's: no claim about their queue.
       const queued = !isOwnAccount(game.source_account)
         ? ""
@@ -257,10 +256,10 @@ export function createReplayView({
         ? " You have reviewed it since."
         : game.training_recorded
         ? " Added to your training queue."
-        : game.expected_node_id
-          ? " Already in your training queue."
-          : " Your repertoire has no prepared move here.";
+        : " Already in your training queue.";
       lines.push(html`${subjectName(game)} diverged at ${moveNumberLabel(game.departure_ply)}${played}${expected}.${queued}`);
+    } else if (game.departure_reason === "line_ended") {
+      lines.push("End of the prepared line.");
     } else if (game.departure_reason === "opponent_unprepared_branch") {
       const playedSan = replayDepartureSan(game);
       const played = playedSan ? html` <strong>${gamePlyHtml(game, game.departure_ply, playedSan)}</strong>` : "";
@@ -369,8 +368,9 @@ export function createReplayView({
         ? html`<button class="btn primary" data-act="train" data-index="${index}">Train</button>`
         : html`<button class="btn primary" data-act="train" data-index="${index}" title="Drill your prepared move at this position">Drill my move</button>`);
     }
-    if (kind === "left-prep" && game.repertoire_id) {
-      actions.push(html`<button class="btn primary" data-act="build" data-index="${index}">Add reply</button>`);
+    if ((kind === "line-ended" || kind === "left-prep") && game.repertoire_id) {
+      const label = kind === "line-ended" ? "Extend line" : "Add reply";
+      actions.push(html`<button class="btn primary" data-act="build" data-index="${index}">${label}</button>`);
     }
     if (kind === "no-prep" && onCreatePrep && game.move_san_history?.length) {
       actions.push(html`<button class="btn primary" data-act="create-prep" data-index="${index}">Create repertoire</button>`);

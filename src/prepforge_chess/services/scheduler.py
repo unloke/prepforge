@@ -14,7 +14,7 @@ was scheduled, so the UI can show the queue's composition and teach new moves:
 - ``new``    — never attempted; introduced by reach, then depth. ``new_cap`` per
                session while there is review work; a session with nothing to
                review fills up with new moves, as long as fewer than
-               ``MAX_UNSETTLED`` moves are still waiting for their first recall.
+               ``MAX_UNSETTLED`` moves are in Learning or had their first review today.
 - ``polish`` — learning/mastered material used to top a session up. A move
                reviewed within the last day is left out: FSRS gains nothing from
                a second same-day success, so it only fills a session that would
@@ -61,7 +61,7 @@ _KIND_PRIORITY = {kind["key"]: index for index, kind in enumerate(CARD_KINDS)}
 DEFAULT_SESSION_SIZE = 12
 DEFAULT_NEW_CAP = 4
 DEFAULT_MAX_TARGETS_PER_CARD = 4
-# Moves shown but not yet recalled cold (FSRS Learning) are the next sessions'
+# Cards in Learning or within 24h of their first review are the next sessions'
 # work. A session with no review work may introduce new moves beyond ``new_cap``
 # only while fewer than this many are pending, so the next session is at most
 # one session of retests.
@@ -293,13 +293,22 @@ def _collect_candidates(
     def visit(
         node: OpeningNode, prev_own_id: Optional[str], reach: float, in_branch: bool,
     ) -> None:
-        for child in effective_children(node):
+        children = effective_children(node)
+        # A manual or imported reply competes with its siblings. Keep measured
+        # probabilities and divide the remaining mass among unknown replies.
+        unknown_share = 0.0
+        if children and node.side_to_move is not color:
+            unknown = sum(c.maia_probability is None for c in children)
+            if unknown:
+                known = sum(c.maia_probability or 0.0 for c in children)
+                unknown_share = max(0.0, 1.0 - known) / unknown
+        for child in children:
             probability = child.maia_probability
             child_in_branch = in_branch or child.id == branch_node_id
             trainable = child.move is not None and child.move.side_to_move is color
             child_reach = reach
-            if not trainable and probability is not None:
-                child_reach *= max(0.0, min(1.0, probability))
+            if not trainable:
+                child_reach *= unknown_share if probability is None else max(0.0, min(1.0, probability))
             if trainable and child_in_branch:
                 out.append(
                     _Candidate(
@@ -503,7 +512,7 @@ def _plan_session(
     weak_share = max(1, int((session_size - len(selected_ids)) * WEAK_SHARE))
     take(weak, CARD_WEAK, limit=weak_share)
     take(due, CARD_DUE)
-    unsettled = sum(_unsettled(prog) for prog in progress_of.values())
+    unsettled = sum(_unsettled(prog, eval_now) for prog in progress_of.values())
     take(new, CARD_NEW, limit=_new_limit(new_cap, len(selected_ids) > targeted_new, unsettled) - targeted_new)
     take([it for it in polish if _rested(progress_of[it[1].node.id], eval_now)], CARD_POLISH)
     take(weak, CARD_WEAK)  # top off with leftover weak when nothing else remains
@@ -523,13 +532,15 @@ def _plan_session(
     return mix_plans(plans, requested)
 
 
-def _unsettled(progress: Optional[TrainingProgress]) -> bool:
-    return progress is not None and progress.attempts > 0 and progress.state == STATE_LEARNING
+def _unsettled(progress: Optional[TrainingProgress], now: datetime) -> bool:
+    if progress is None or not progress.attempts:
+        return False
+    return progress.state == STATE_LEARNING or (progress.attempts == 1 and not _rested(progress, now))
 
 
 def _new_limit(new_cap: int, has_review: bool, unsettled: int) -> int:
     """How many new moves a session may introduce: ``new_cap`` beside review
-    work; with nothing to review, as many as keep pending first recalls under
+    work; with nothing to review, as many as keep unsettled cards under
     ``MAX_UNSETTLED``. A cap of 0 stays 0."""
     if has_review or not new_cap:
         return new_cap

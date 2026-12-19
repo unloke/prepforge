@@ -25,7 +25,7 @@ describe("aggregateReplayHotspots", () => {
   it("ignores games that stayed in prep or had no repertoire", () => {
     const stayed = game({ departure_reason: "game_stayed_in_preparation" });
     const none = game({ departure_reason: "no_repertoire" });
-    expect(aggregateReplayHotspots([stayed, none])).toEqual([]);
+    expect(aggregateReplayHotspots([stayed, none, game({ departure_reason: "line_ended" })])).toEqual([]);
     expect(aggregateReplayHotspots([])).toEqual([]);
   });
 

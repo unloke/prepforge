@@ -69,6 +69,7 @@ History 記錄此帳號在目前瀏覽器完成的訓練；
 
 | 結果 | 下一步 |
 | --- | --- |
+| Line ended | 已走完準備，選 Extend line 從最後的局面繼續編輯 |
 | You left prep | 查看原本的回應，用 Train 複習忘記的走法 |
 | Opponent novelty | 檢查對手新招，決定是否補進棋譜 |
 | Not covered | 回到棋譜，準備這個尚未覆蓋的局面 |

@@ -130,10 +130,10 @@ def test_matching_resumes_after_the_opponent_transposes():
     rep, moves = _legal_rep_and_moves(
         _NIMZO, ["d2d4", "e7e6", "c2c4", "g8f6", "b1c3", "f8b4", "e2e3", "e8g8", "f1d3", "d7d5"]
     )
-    novelty = match_game_to_repertoire(moves, rep, Color.WHITE)
-    assert novelty.departure_reason == "opponent_unprepared_branch"
-    assert novelty.departure_ply == 10
-    assert novelty.matched_plies == 9
+    ended = match_game_to_repertoire(moves, rep, Color.WHITE)
+    assert ended.departure_reason == "line_ended"
+    assert ended.departure_ply == 10
+    assert ended.matched_plies == 9
 
 
 def test_a_move_held_under_another_node_of_the_same_position_is_prepared():
@@ -305,7 +305,7 @@ def test_rooted_repertoire_aligns_the_game_to_the_root_ply():
     result = match_game_to_repertoire(game, rep, Color.WHITE)
     assert result.matched_plies == 2  # root move + prepared reply
     assert result.departure_ply == 5
-    assert result.departure_reason == "user_left_preparation"  # White moved 5.Bb5
+    assert result.departure_reason == "line_ended"  # No prepared reply after 4...Nf6
 
 
 def test_hydrated_tree_keeps_the_root_arriving_move():
@@ -412,3 +412,15 @@ def test_custom_root_waits_for_the_game_to_reach_it():
     other = ChessCore().apply_uci_sequence(STARTING_FEN, ["d2d4", "d7d5"])
     assert match_game_to_repertoire(other, rep, Color.BLACK) is None
     assert match_game_against_repertoires(other, [rep], Color.BLACK) is None
+
+
+def test_continuation_beats_an_equally_deep_leaf_and_disabled_moves_do_not_count():
+    from prepforge_chess.services.repertoire_matching import select_deepest_match
+    rep, moves = _legal_rep_and_moves(["e2e4", "e7e5"], ["e2e4", "c7c5"])
+    novelty = match_game_to_repertoire(moves, rep, Color.WHITE)
+    rep.root_node.children[0].children[0].is_enabled = False
+    leaf = match_game_to_repertoire(moves, rep, Color.WHITE)
+    assert leaf.departure_reason == "line_ended"
+    assert leaf.expected_node_id is None
+    assert novelty.departure_reason == "opponent_unprepared_branch"
+    assert select_deepest_match([leaf, novelty]) == novelty

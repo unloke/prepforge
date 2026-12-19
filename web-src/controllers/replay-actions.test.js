@@ -166,3 +166,10 @@ it("names the button the user actually presses, and stays one line", async () =>
   }
   expect(setStatus).toHaveBeenCalledWith("Loaded W0a vs Anonymous. Press Review.");
 });
+
+it("Extend line opens the leaf without saving the game's next move", async () => {
+  const { deps } = harness();
+  await buildReply({ ...game, departure_reason: "line_ended" }, deps);
+  expect(deps.editRepertoire).toHaveBeenCalledWith("rep-1", "n2");
+  expect(deps.onBuildBoardMove).not.toHaveBeenCalled();
+});

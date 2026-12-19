@@ -3,8 +3,10 @@
 A default Due session takes 12 to 30 targets according to the number of
 due and urgent weak moves. Explicit sizes and branch drills keep their own
 limits. New moves are ranked by the product of recorded opponent Maia
-probabilities along the path, then by depth. Unknown probabilities leave the
-score unchanged. When reviews exceed the session size, each review pool
+probabilities along the path, then by depth. At each opponent turn, enabled replies
+without a recorded probability split the remaining mass equally. A lone
+unmeasured reply receives the full mass. This estimates relative reach
+within the tree and does not change Coverage or write model predictions. When reviews exceed the session size, each review pool
 prioritizes reach multiplied by the FSRS probability of forgetting.
 
 Each trainer has one FSRS state and review history per position and UCI move,
@@ -39,7 +41,9 @@ is its own row beside the repertoire's Due session, and Start over rebuilds it.
 ## New moves and polish
 
 When no reviews are due, a session can introduce up to twelve moves minus
-those still in Learning. A zero new-move allowance stays zero.
+cards still in Learning and cards reviewed just once within the last 24 hours.
+A first Good counts toward this limit even when FSRS schedules the next review
+two days later. A zero new-move allowance stays zero.
 
 A new move is shown with its arrow and played along it. That demonstration is
 not a recall, so it writes no spaced-repetition state. When the line's last new

@@ -47,15 +47,15 @@ def _departure_result(
 ) -> RepertoireMatchResult:
     """Result for the first game move the repertoire does not cover.
 
-    The departure is attributed to whoever MOVED that move (perspective), and
-    ``departure_ply`` is the move's own game ply, so the review points at the
-    exact point the game stepped out of preparation.
+    A missing continuation at every equivalent position ends the line.
+    The first uncovered game ply still anchors the board and editor.
     """
-    reason = (
-        "user_left_preparation"
-        if move.side_to_move is user_color
-        else "opponent_unprepared_branch"
-    )
+    if expected is None:
+        reason = "line_ended"
+    elif move.side_to_move is user_color:
+        reason = "user_left_preparation"
+    else:
+        reason = "opponent_unprepared_branch"
     return RepertoireMatchResult(
         repertoire.id,
         repertoire.name,
@@ -290,7 +290,9 @@ def _pick_expected_child(node: OpeningNode) -> Optional[OpeningNode]:
 def select_deepest_match(matches: Iterable[RepertoireMatchResult]) -> Optional[RepertoireMatchResult]:
     ordered = sorted(
         matches,
-        key=lambda item: (item.matched_plies, item.departure_ply or 9999),
+        # A continuation in another equally deep book carries more evidence
+        # than a leaf at the same position.
+        key=lambda item: (item.matched_plies, item.departure_ply or 9999, item.departure_reason != "line_ended"),
         reverse=True,
     )
     return ordered[0] if ordered else None
