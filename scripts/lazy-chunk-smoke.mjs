@@ -192,7 +192,10 @@ async function browserChecks() {
     page.on("request", (request) => {
       const url = new URL(request.url()).pathname;
       if (HEAVY.test(url)) seen.heavy.add(url);
-      if (!url.includes("/assets/") || !url.endsWith(".js")) return;
+      if (!url.includes("/assets/")) return;
+      const sheet = url.match(/\/(dashboard|build)-[\w-]{8}\.css$/);
+      if (sheet) seen.loaded.add(sheet[1] + "-css");
+      if (!url.endsWith(".js")) return;
       const kind = chunkKind(url);
       if (kind) seen.loaded.add(kind);
     });
@@ -230,6 +233,8 @@ async function browserChecks() {
     // Dashboard is the initial active view, so its extracted chunk must load here
     // to bind the visible guest actions. Other view chunks remain deferred.
     assert(afterInitialLoad.has("dashboard"), "active dashboard should fetch dashboard chunk");
+    assert(afterInitialLoad.has("dashboard-css"), "Library styles should load with the dashboard");
+    assert(!afterInitialLoad.has("build-css"), "opening Library should not fetch Build styles");
     assert(afterInitialLoad.has("index"), "dashboard load should fetch index chunk");
     noHeavy(heavy, "initial dashboard load");
 
@@ -248,6 +253,7 @@ async function browserChecks() {
     const afterBuild = new Set(loaded);
     assert(!afterBuild.has("analyze"), "build tab fetched analyze chunk");
     assert(!afterBuild.has("movetree"), "build tab (empty rep) fetched movetree chunk");
+    assert(afterBuild.has("build-css"), "Build styles should load on entry");
     assert(afterBuild.has("build-view"), "build tab should preload build view chunk");
     assert(!afterBuild.has("engine-widget"), "Build with engine off fetched engine widget chunk");
     noHeavy(heavy, "Build with engine off");

@@ -8,10 +8,10 @@ import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { cssSource } from "../test-styles-source.js";
+import { phoneLibraryCss } from "../test-styles-source.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
-const css = cssSource("phone.css");
+const css = phoneLibraryCss;
 
 // The rule body for a selector, starting at its first occurrence.
 function rule(selector) {

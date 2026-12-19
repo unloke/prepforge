@@ -4,9 +4,9 @@
 // at 390x660. This pins the phone rules so a later density pass cannot shrink
 // them back.
 import { expect, it } from "vitest";
-import { cssSource, eagerCss } from "../test-styles-source.js";
+import { phoneLibraryCss, libraryCss } from "../test-styles-source.js";
 
-const css = cssSource("phone.css");
+const css = phoneLibraryCss;
 
 function rule(selector) {
   const start = css.indexOf(selector);
@@ -55,7 +55,7 @@ it("the dead-end buttons on the Library take the shared control height", () => {
 // control height like the toolbar's other controls; the × that drops a source
 // keeps a 44px target.
 it("source chips take the control height and their × a 44px target on a phone", () => {
-  const styles = eagerCss;
+  const styles = libraryCss;
   // The chip's phone block starts at the media query whose first rule is the ×.
   const from = styles.indexOf("@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {\n  .src-chip-x {");
   expect(from, "the chip phone block").toBeGreaterThan(-1);

@@ -3,7 +3,7 @@
 // A folded dock keeps no height from an earlier fit, so the tree gets the panel.
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { eagerCss as css } from "../test-styles-source.js";
+import { buildCss as css } from "../test-styles-source.js";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const session = readFileSync(new URL("../controllers/build-session.js", import.meta.url), "utf8");

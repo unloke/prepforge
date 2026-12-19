@@ -6,7 +6,7 @@
 // in lower case. These rules pin that so a later chip pass cannot shrink it
 // back into a cap.
 import { expect, it } from "vitest";
-import { eagerCss as css } from "../test-styles-source.js";
+import { libraryCss as css } from "../test-styles-source.js";
 
 function rule(selector) {
   const start = css.indexOf(selector);

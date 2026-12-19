@@ -4,7 +4,7 @@
 // two lines in a row where one was meant. The column header under it brings
 // the line; the head does not.
 import { expect, it } from "vitest";
-import { eagerCss as css } from "../test-styles-source.js";
+import { libraryCss as css } from "../test-styles-source.js";
 
 // The rule body for a selector, starting at its first occurrence.
 function rule(selector) {

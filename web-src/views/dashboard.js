@@ -1,3 +1,5 @@
+import "./library.css";
+import "../phone/library.css";
 import "./library-stage.css";
 import { html } from "../html.js";
 import { pieceSvg } from "../board/ui.js";

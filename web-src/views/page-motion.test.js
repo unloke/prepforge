@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { eagerCss as css } from "../test-styles-source.js";
+import { libraryCss as css } from "../test-styles-source.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const teams = readFileSync(join(root, "teams.css"), "utf8");

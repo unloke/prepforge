@@ -108,3 +108,6 @@
   line-height: 1.45;
 }
 .engine-banner-action { color: var(--text); }
+
+/* Analyze keeps the full sentence; the short form is Build's alone. */
+.engine-banner-brief { display: none; }

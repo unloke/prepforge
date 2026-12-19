@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ENTER, enterOnce, enterRows, reveal, settleEntrances } from "./list-enter.js";
-import { eagerCss as css } from "./test-styles-source.js";
+import { workspaceCss as css } from "./test-styles-source.js";
 
 
 function fakeEl({ key = "", skeleton = false, rendered = true, viewEntering = false } = {}) {

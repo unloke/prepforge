@@ -25,8 +25,8 @@ const LIMITS = [
     label: "main app chunk",
   },
   { prefix: "maia3-worker-", suffix: ".js", maxBytes: 220_000, label: "maia3 worker chunk" },
-  // Measured 183,046 B.
-  { prefix: "index-", suffix: ".css", maxBytes: 183_100, label: "main stylesheet" },
+  // Build and Library load their own styles, including phone layouts.
+  { prefix: "index-", suffix: ".css", maxBytes: 142_000, label: "main stylesheet" },
 ];
 
 let files;

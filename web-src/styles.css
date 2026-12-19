@@ -1,6 +1,5 @@
 /* The eager stylesheet. Order is the cascade: tokens and base first, then shared
- components, then the eagerly shown views, reduced motion last. Lazy views (Analyze,
- Settings, Games ledger, Scout, Teams) import their own sheets from their modules. */
+ components, then the initial view shells, reduced motion last. Lazy views import their own sheets from their modules. */
 
 @import "./styles/tokens.css";
 @import "./styles/base.css";
@@ -11,8 +10,6 @@
 @import "./styles/board.css";
 @import "./styles/move-tree.css";
 @import "./styles/engine.css";
-@import "./views/library.css";
-@import "./views/build.css";
 @import "./views/train.css";
 @import "./views/review.css";
 @import "./styles/disclosure.css";

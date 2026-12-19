@@ -5,7 +5,7 @@
 // between two ticks read as two different lists, and the phone shows no
 // number at all.
 import { expect, it } from "vitest";
-import { eagerCss as css } from "../test-styles-source.js";
+import { libraryCss as css } from "../test-styles-source.js";
 
 // The rule body for a selector, starting at its first occurrence.
 function rule(selector) {

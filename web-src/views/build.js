@@ -7,6 +7,8 @@ import { openBuildAtlas, positionThumbnail, routeGlyph } from "./build-atlas.js"
 import { handoffs } from "../core/app-context.js";
 import { masteryOf } from "../build-mastery.js";
 import { createBuildCollaboration } from "./build-collaboration.js";
+import "./build.css";
+import "../phone/build.css";
 import "./build-lineage.css";
 // Build tab tree/header rendering (lazy-loaded from app.js).
 

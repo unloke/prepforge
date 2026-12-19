@@ -77,9 +77,6 @@ body.is-guest .build-empty-member, body:not(.is-guest) .build-empty-guest { disp
 
 #view-build .engine-banner .engine-banner-brief { display: inline; min-width: 0; color: var(--muted); }
 
-/* Analyze keeps the full sentence; the short form is Build's alone. */
-.engine-banner-brief { display: none; }
-
 /* Motion in the panel, on the same rules as the rest of the app: the fork bar
    and the Explorer rows arrive after a move or a fetch, so they enter with a
    short rise and stagger; the selected move's fill eases. Transform and

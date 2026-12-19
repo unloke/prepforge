@@ -56,7 +56,7 @@ describe("shared interaction polish", () => {
   });
 
   it("reveals the phone Library search without delaying focus or changing layout", () => {
-    const css = cssSource("phone/pages.css");
+    const css = cssSource("phone/library.css");
     expect(css).toMatch(/prefers-reduced-motion: no-preference[\s\S]*@starting-style/);
     expect(css).toContain(":root:not(.view-swap) #view-dashboard .lib[data-search-open]");
     expect(css).toContain(".lib-list :is(.search-field, .lib-search-cancel)");
@@ -65,7 +65,7 @@ describe("shared interaction polish", () => {
 
 
   it("keeps phone Build engine lines dense, scrollable and nonwrapping without crushing waiting rows", () => {
-    const css = cssSource("phone/study.css");
+    const css = cssSource("phone/build.css");
     expect(css).toContain("#build-engine-slot .engine-window-pvs { grid-template-columns: minmax(max-content, 1fr)");
     expect(css).toContain("overflow-x: auto");
     expect(css).toContain("#build-engine-slot .engine-pv:not(.is-waiting)");

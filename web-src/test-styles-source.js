@@ -14,3 +14,9 @@ export function cssSource(file) {
 }
 
 export const eagerCss = cssSource("styles.css");
+
+export const buildCss = eagerCss + cssSource("views/build.css");
+export const libraryCss = eagerCss + cssSource("views/library.css");
+export const phoneBuildCss = cssSource("phone.css") + cssSource("phone/build.css");
+export const phoneLibraryCss = cssSource("phone.css") + cssSource("phone/library.css");
+export const workspaceCss = buildCss + cssSource("views/library.css");

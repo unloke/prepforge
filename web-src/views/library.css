@@ -14,20 +14,6 @@
 }
 
 
-#view-dashboard,
-#view-teams {
-  --fs-xs: 13px;
-  --fs-s: 13px;
-}
-
-
-#view-dashboard .empty-state p,
-#view-teams .team-empty p {
-  color: var(--text);
-  font-size: 16px;
-}
-
-
 .lib .card { padding: 0; }
 
 
@@ -83,19 +69,6 @@
   .lib-list .card-head .seg { padding-left: 16px; border-left: 1px solid var(--line); }
   .lib-list .card-head .search-field { width: 210px; }
   .lib-list.is-empty .lib-actions { margin-left: auto; }
-}
-
-
-.count {
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--surface-3);
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  text-align: center;
-  line-height: 18px;
 }
 
 
@@ -282,40 +255,8 @@
 .steps { grid-column: 1; grid-row: 2; overflow: hidden; }
 
 
-/* Filter chips + search share the card head row (prototype). */
-.search-field {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 220px;
-  height: var(--control-h);
-  margin-left: auto;
-  padding: 0 8px;
-  border: 1px solid var(--line-strong); /* taste-skill-ignore: a form field keeps its outline */
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--label);
-}
-
-
 /* The phone's Cancel for the search it opens from the page head (phone.css). */
 .lib-search-cancel { display: none; }
-
-
-.search-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); /* taste-skill-ignore: a focus ring is not elevation */ }
-
-
-.search-field input {
-  width: 100%;
-  min-width: 0;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-
-.search-field input:focus-visible { box-shadow: none; /* taste-skill-ignore: the field carries the ring, not the input */ }
 
 
 /* Table: column header + one grid row per repertoire */
@@ -704,7 +645,6 @@ button.kchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1
   .today > .btn { grid-column: 1 / -1; height: 44px; }
   .today-streak { padding-right: 0; border-right: 0; }
   .today-body { grid-column: 1 / -1; }
-  .search-field { width: 100%; margin-left: 0; }
   .lib .card-head .seg { max-width: 100%; overflow-x: auto; }
   .lib-cols,
   #library-actions { display: none; }
