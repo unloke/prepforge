@@ -23,6 +23,7 @@ describe("createLichessGames", () => {
     const games = createLichessGames({ fetchImpl });
     expect(await games.recentPgn("me", 10)).toContain("1. e4");
     expect(fetchImpl.mock.calls[0][1].headers).toEqual({ Accept: "application/x-chess-pgn" });
+    expect(fetchImpl.mock.calls[0][1].cache).toBe("no-store");
   });
 
   it("cools down after a 429 without asking Lichess again", async () => {
