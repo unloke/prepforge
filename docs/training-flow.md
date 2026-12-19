@@ -6,7 +6,10 @@ limits. New moves are ranked by the product of recorded opponent Maia
 probabilities along the path, then by depth. At each opponent turn, enabled replies
 without a recorded probability split the remaining mass equally. A lone
 unmeasured reply receives the full mass. This estimates relative reach
-within the tree and does not change Coverage or write model predictions. When reviews exceed the session size, each review pool
+within the tree. Completed owner Coverage scans fill missing opponent
+probabilities from the scanned positions, including transpositions. Existing
+measurements remain tied to the rating used when first measured. Unreported
+moves stay unknown. The update changes neither revision nor undo history. When reviews exceed the session size, each review pool
 prioritizes reach multiplied by the FSRS probability of forgetting.
 
 Each trainer has one FSRS state and review history per position and UCI move,
@@ -28,6 +31,16 @@ uses bundled FENs for run-in moves, and advances after local grading while its
 existing outbox saves attempts in batches. Correct answers no longer incur the
 extra one-second pause at the end of a line. A live Move counter tracks the
 current line.
+
+Library recall estimates the share of prepared moves remembered now.
+It weights FSRS retrievability by reach and counts each position and move
+once at its highest reach within the repertoire. Unseen moves contribute
+zero. Only practiced repertoires need a batched read of the node links and
+memory fields. Train shows the target move count for Start or Resume.
+The Schedule disclosure shows the due forecast. Sync includes the target index
+within the current card so a second device can continue a partially played
+line. The server validates the target against the live, accessible nodes
+before saving its ID.
 
 ## Rehearse
 

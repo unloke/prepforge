@@ -73,6 +73,7 @@ export function restoreSmartSession(ownerId, mapped, smart) {
   const memo = mapped.resumed ? loadSessionMemo(ownerId, mapped.sessionId, mapped.generation) : null;
   const leading = new Set(mapped.leading || []);
   if (!memo || memo.generation !== mapped.generation || memo.seed !== mapped.seed || memo.cardIndex < mapped.cardIndex ||
+      (memo.cardIndex === mapped.cardIndex && memo.targetIndex < mapped.targetIndex) ||
       !mapped.queue.every((card) => leading.has(card.encoded) || memo.queue.some((saved) => saved.encoded === card.encoded))) return null;
   // Restore the cursor, but use the server's current FENs, hints and replies.
   const cards = new Map(mapped.queue.map((card) => [card.encoded, card]));

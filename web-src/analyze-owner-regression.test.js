@@ -1,3 +1,5 @@
+import { startReviewArchive } from "./analyze-saved-run.js";
+import { prepareReview } from "./local-review.js";
 import { expect, it, vi } from "vitest";
 import { appSource } from "./test-app-source.js";
 import { asSlices } from "./state/as-slices.fixture.js";
@@ -127,10 +129,10 @@ it("switching accounts during save releases the analysis job without repainting"
     hideAnalysisHandoff: vi.fn(), loadPgnIntoAnalyze: async () => true,
     engineLifecycleMark: vi.fn(), renderImportPicker: vi.fn(), maiaAnalysisEnabled: () => false,
     analysisStore: async () => ({ passStart: () => () => {}, analyzeGame: async () => new Map([["fen", { score_cp: 0 }]]) }),
-    effectiveStockfishDepth: () => 12,
+    prepareReview, effectiveStockfishDepth: () => 12,
     createEngineAnalysisRun: () => ({ profile: () => ({ net: "big" }), done: vi.fn() }),
     readyIfCached: async () => {},
-    engineIdentity: () => "sf-test", savedRunReads: async () => null, api: vi.fn(),
+    engineIdentity: () => "sf-test", startReviewArchive, api: vi.fn(),
     ensureAnalyzeView: async () => ({ liveEvalChart: () => () => {} }),
     engineModule: { analyzeGamePositions: async () => new Map([["fen", { score_cp: 0 }]]) },
     postJson: vi.fn(async (path) => {

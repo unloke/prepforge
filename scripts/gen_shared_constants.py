@@ -9,8 +9,6 @@ sys.path.insert(0, str(ROOT / "src"))
 from prepforge_chess.core.limits import (
     MAX_ADD_MOVES_BATCH, MAX_FETCH, MAX_PLAN_CHANGES, MAX_PLAN_DEPTH, MAX_SYNC_ATTEMPTS, PGN_LIMITS,
 )
-from prepforge_chess.services.classification import CP_CLAMP, WC_SIGMOID_SCALE, ClassificationConfig
-from prepforge_chess.services.brilliant import BrilliantConfig
 from prepforge_chess.services.opening_builder import MAINLINE_THRESHOLD
 from prepforge_chess.services.scheduler import DEFAULT_NEW_CAP
 
@@ -18,26 +16,7 @@ OUTPUT = ROOT / "web-src/generated/shared-constants.js"
 
 
 def render() -> str:
-    classification = ClassificationConfig()
-    brilliant = BrilliantConfig()
     constants = {
-        "CP_CLAMP": CP_CLAMP,
-        "WC_SIGMOID_SCALE": WC_SIGMOID_SCALE,
-        "EXCELLENT_MAX_LOSS": classification.excellent_loss * 100,
-        "GOOD_MAX_LOSS": classification.good_loss * 100,
-        "INACCURACY_MAX_LOSS": classification.inaccuracy_loss * 100,
-        "MISTAKE_MAX_LOSS": classification.mistake_loss * 100,
-        "BRILLIANT_MAX_CANDIDATE_WIN_DELTA": classification.excellent_loss * 100,
-        "BRILLIANT_MAX_HUMAN_PROB": brilliant.max_human_probability,
-        "BRILLIANT_MIN_WIN_GAP": brilliant.min_reveal_score * 100,
-        "BRILLIANT_MIN_TRAP_GAP": brilliant.min_trap_gap,
-        "BRILLIANT_MIN_ONLY_MOVE_GAP": brilliant.min_only_move_gap * 100,
-        "BRILLIANT_MIN_SACRIFICE": brilliant.min_sacrifice,
-        "GREAT_MAX_HUMAN_PROB": brilliant.great_max_human_probability,
-        "GREAT_MIN_TRAP_GAP": brilliant.great_min_trap_gap,
-        "GREAT_MIN_TWO_MOVE_GAP": brilliant.great_min_two_move_gap * 100,
-        "GREAT_MIN_WIN": brilliant.great_min_win * 100,
-        "GREAT_MAX_WIN_BEFORE": brilliant.great_max_win_before * 100,
         "MAX_PLAN_CHANGES": MAX_PLAN_CHANGES,
         "MAX_PLAN_DEPTH": MAX_PLAN_DEPTH,
         "MAX_ADD_MOVES_BATCH": MAX_ADD_MOVES_BATCH,

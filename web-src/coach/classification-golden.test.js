@@ -1,13 +1,3 @@
-// Cross-end classification contract — the browser half.
-//
-// tests/fixtures/classification_golden.json is shared with the server suite
-// (tests/test_classification_golden.py). The two production implementations
-// stay independent — services/classification.py ↔ web-src/coach/features.js —
-// and this contract pins both to the same golden semantics: tier behaviour at
-// the 0/2/5/10/15 win-chance-loss boundaries, mate and extreme evaluations, and
-// the Brilliant-candidate 2% eligibility edge (BRILLIANT_MAX_CANDIDATE_WIN_DELTA).
-// Cases run through the REAL feature pipeline (buildMoveFeatures), which is
-// what the coach UI consumes, so the contract covers conversion + bucketing.
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
@@ -19,7 +9,7 @@ import {
 } from "./features.js";
 import {
   BRILLIANT_MAX_CANDIDATE_WIN_DELTA,
-} from "../generated/shared-constants.js";
+} from "../grade-thresholds.js";
 
 const GOLDEN = JSON.parse(
   readFileSync(

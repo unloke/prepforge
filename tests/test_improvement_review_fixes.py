@@ -27,6 +27,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
+from review_fixture import review_inputs
 
 from api_helpers import csrf_headers
 
@@ -73,7 +74,7 @@ def _classify_save(client: TestClient, prepared: dict, **overrides):
 
 def test_classify_save_bad_score_is_400_not_500(client):
     _register(client, "d3@example.com")
-    prepared = _prepare(client, _PGN_ONE).json()
+    prepared = review_inputs(_prepare(client, _PGN_ONE).json())
     r = _classify_save(client, prepared, positions=[{"depth": 10, "fen": prepared["positions"][0], "score_cp": "bad-value"}])
     assert r.status_code == 400, r.text
     assert "score_cp" in str(r.json()["detail"])
@@ -81,7 +82,7 @@ def test_classify_save_bad_score_is_400_not_500(client):
 
 def test_classify_save_bad_pv_depth_uci_is_400(client):
     _register(client, "d3b@example.com")
-    prepared = _prepare(client, _PGN_ONE).json()
+    prepared = review_inputs(_prepare(client, _PGN_ONE).json())
     fen = prepared["positions"][0]
     for bad in (
         {"fen": fen, "pv": ["e2e4", "not-a-uci"]},
@@ -99,7 +100,7 @@ def test_classify_save_bad_pv_depth_uci_is_400(client):
 
 def test_classify_save_missing_position_is_400_and_writes_nothing(client):
     _register(client, "d3c@example.com")
-    prepared = _prepare(client, _PGN_ONE).json()
+    prepared = review_inputs(_prepare(client, _PGN_ONE).json())
     # Only half the positions: the classifier refuses BEFORE any write.
     positions = [{"depth": 10, "fen": f, "score_cp": 20} for f in prepared["positions"][:-2]]
     r = client.post(
@@ -114,7 +115,7 @@ def test_classify_save_missing_position_is_400_and_writes_nothing(client):
 
 def test_classify_save_terminal_depth_zero_still_works(client):
     _register(client, "d3d@example.com")
-    prepared = _prepare(client, _PGN_ONE).json()
+    prepared = review_inputs(_prepare(client, _PGN_ONE).json())
     positions = [
         {"fen": f, "score_cp": 20, "depth": 0, "nodes": 0} for f in prepared["positions"]
     ]
@@ -132,7 +133,7 @@ def test_classify_save_terminal_depth_zero_still_works(client):
 def test_reanalysis_from_db_keeps_original_comment_and_single_explanation(client):
     _register(client, "a4@example.com")
     pgn = '[Event "C"]\n[White "a"]\n[Black "b"]\n\n1. e4 {my own note} e5 *'
-    prepared = _prepare(client, pgn).json()
+    prepared = review_inputs(_prepare(client, pgn).json())
     assert _classify_save(client, prepared).status_code == 200
     for _ in range(3):
         # Each round re-runs from the STORED game (the DB load path the review
@@ -154,7 +155,7 @@ def test_reanalysis_from_db_keeps_original_comment_and_single_explanation(client
 
 def test_quality_metadata_labels_run_completeness(client):
     _register(client, "a5@example.com")
-    prepared = _prepare(client, _PGN_ONE).json()
+    prepared = review_inputs(_prepare(client, _PGN_ONE).json())
     good = [
         {"fen": f, "score_cp": 20, "depth": 16, "nodes": 5000} for f in prepared["positions"]
     ]
@@ -368,10 +369,10 @@ def test_analyses_pagination_has_no_gaps_or_repeats(client):
     # Distinct games (distinct move sequences — the importer dedupes by moves).
     first_moves = ["e4", "d4", "c4", "Nf3", "f3"]
     for index, uci_san in enumerate(first_moves):
-        prepared = _prepare(
+        prepared = review_inputs(_prepare(
             client,
             '[Event "G{0}"]\n[White "a"]\n[Black "b"]\n\n1. {1} e5 *'.format(index, uci_san),
-        ).json()
+        ).json())
         assert _classify_save(client, prepared).status_code == 200
 
     seen = []
@@ -642,8 +643,8 @@ def test_prepare_returns_the_selected_game_own_pgn(client):
     ``pgn`` must be the selected game alone, whichever slot was selected.
     """
     _register(client, "f4c@example.com")
-    first = _prepare(client, _PGN_TWO, mode="multi", select_index=0).json()
-    second = _prepare(client, _PGN_TWO, mode="multi", select_index=1).json()
+    first = review_inputs(_prepare(client, _PGN_TWO, mode="multi", select_index=0).json())
+    second = review_inputs(_prepare(client, _PGN_TWO, mode="multi", select_index=1).json())
     assert first["pgn"].strip().endswith("1. d4 d5 *")
     assert "c4" not in first["pgn"]
     assert second["pgn"].strip().endswith("1. c4 e5 *")
@@ -659,11 +660,11 @@ def test_prepare_keeps_the_branches_of_the_selected_game(client):
         '[Event "One"]\n\n1. e4 e5 2. Nf3 (2. d4 d5) Nc6 *\n\n'
         '[Event "Two"]\n\n1. d4 d5 2. c4 (2. Nf3 Nf6) e6 *'
     )
-    first = _prepare(client, pgn, mode="multi", select_index=0).json()
+    first = review_inputs(_prepare(client, pgn, mode="multi", select_index=0).json())
     assert "( 2. d4 d5 )" in first["pgn"]
     assert "Nf6" not in first["pgn"]
     assert [m["san"] for m in first["moves"]] == ["e4", "e5", "Nf3", "Nc6"]
-    second = _prepare(client, pgn, mode="multi", select_index=1).json()
+    second = review_inputs(_prepare(client, pgn, mode="multi", select_index=1).json())
     assert "( 2. Nf3 Nf6 )" in second["pgn"]
     assert "e4" not in second["pgn"]
     assert [m["san"] for m in second["moves"]] == ["d4", "d5", "c4", "e6"]
@@ -688,7 +689,7 @@ def test_account_export_scope_matches_deletion(client):
         },
         headers=csrf_headers(client),
     )
-    prepared = _prepare(client, _PGN_ONE).json()
+    prepared = review_inputs(_prepare(client, _PGN_ONE).json())
     assert _classify_save(client, prepared).status_code == 200
 
     export = client.get("/api/account/export")
@@ -944,7 +945,7 @@ def test_listing_due_count_respects_weak_before_due_precedence(client):
 
 def test_analysis_history_shows_a_game_once_when_snapshots_tie(client):
     _register(client, "d03@example.com")
-    prepared = _prepare(client, '[Event "T"]\n[White "a"]\n[Black "b"]\n\n1. e4 e5 *').json()
+    prepared = review_inputs(_prepare(client, '[Event "T"]\n[White "a"]\n[Black "b"]\n\n1. e4 e5 *').json())
     assert _classify_save(client, prepared).status_code == 200
 
     from prepforge_chess.api import db

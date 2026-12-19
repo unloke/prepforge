@@ -339,8 +339,8 @@ function trainFlushHarness() {
   let owner = "alice";
   const response = deferred();
   const sync = { pending: [{ session_id: "s", session_generation: "old", node_id: "n", correct: true, attempt_uuid: "u" }], dirty: true, retry: 0 };
-  const appState = { trainSync: sync, smart: { sessionId: "s", generation: "old", stateVersion: 3, cardIndex: 1, queue: [{ encoded: "old-card" }] } };
-  const deps = { ...asSlices(appState), currentOwnerId: () => owner, flushGroups, groupAttempts, ungroupAttempts,
+  const appState = { trainSync: sync, smart: { sessionId: "s", generation: "old", stateVersion: 3, cardIndex: 1, targetIndex: 2, queue: [{ encoded: "old-card" }] } };
+  const deps = { ...asSlices(appState), currentOwnerId: () => owner, syncPosition: compile("function syncPosition(", {}), flushGroups, groupAttempts, ungroupAttempts,
     setTrainSyncState: vi.fn(), clearTimeout: vi.fn(), postJson: vi.fn(() => response.promise),
     localDateString: () => "2026-10-02", persistOutbox: vi.fn(), trainAttemptId: (a) => a.attempt_uuid,
     classifySyncError, setStatus: vi.fn(), setTimeout: vi.fn(), TRAIN_SYNC_MAX_BACKOFF_MS: 30000,
@@ -352,7 +352,7 @@ it("a late Smart sync failure keeps the old generation and cannot dirty its rebu
   const h = trainFlushHarness();
   const pending = h.run();
   await Promise.resolve();
-  expect(h.deps.postJson.mock.calls[0][1]).toMatchObject({ session_generation: "old", card_index: 1, queue: ["old-card"] });
+  expect(h.deps.postJson.mock.calls[0][1]).toMatchObject({ session_generation: "old", card_index: 1, target_index: 2, queue: ["old-card"] });
   h.trainState.smart = { sessionId: "s", generation: "new", queue: [], cardIndex: 0 };
   h.response.reject(Object.assign(new Error("offline"), { status: 503 }));
   expect(await pending).toBe(false);

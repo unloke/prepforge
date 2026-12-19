@@ -30,6 +30,18 @@ _FSRS_COLUMNS = ("state", "step", "stability", "difficulty", "lapses")
 
 
 class TrainingRepository(SettingsRepository):
+    def recall_rows(self, owner_user_id: str, repertoire_ids: list[str]):
+        """One narrow read for practiced repertoires. Disabled branches disconnect."""
+        n, tp, r = t.opening_nodes, t.training_progress, t.repertoires
+        stmt = (select(n.c.repertoire_id, n.c.id, n.c.parent_id, n.c.card_key,
+                       n.c.maia_probability, tp.c.state, tp.c.stability, tp.c.last_reviewed_at)
+                .select_from(n.join(r, r.c.id == n.c.repertoire_id).outerjoin(
+                    tp, and_(tp.c.card_key == n.c.card_key, tp.c.owner_user_id == owner_user_id)))
+                .where(r.c.owner_user_id == owner_user_id, n.c.is_enabled == 1,
+                       n.c.repertoire_id.in_(repertoire_ids)))
+        with self.engine.connect() as conn:
+            return conn.execute(stmt).all()
+
     def due_counts_by_repertoire(
         self, owner_user_id: str, *, now: Optional[datetime] = None
     ) -> Dict[str, int]:

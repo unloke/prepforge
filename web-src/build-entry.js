@@ -1,3 +1,4 @@
+import { readLayoutPref, writeLayoutPref } from "./build-layout-prefs.js";
 import { html } from "./html.js";
 import { appState, buildState, boards } from "./core/state.js";
 import { OUTBOX_TAB_ID, activeViewName, api, currentOwnerId, setStatus, setStatusError } from "./core/api.js";
@@ -68,13 +69,6 @@ export function renderBuildSync() {
 // where the user left them, like the dock's height and fold.
 const EXPLORER_DB_KEY = "pf.explorer.db";
 const BUILD_DOCK_TAB_KEY = "pf.buildDock.tab";
-function readLayoutPref(key) {
-  try { return localStorage.getItem(key); } catch { return null; }
-}
-function writeLayoutPref(key, value) {
-  try { localStorage.setItem(key, value); } catch { /* blocked storage: not remembered */ }
-}
-
 export let explorerDb = readLayoutPref(EXPLORER_DB_KEY) === "lichess" ? "lichess" : "masters";
 
 export function explorerDrawerOpen() {
@@ -84,7 +78,10 @@ export function explorerDrawerOpen() {
 
 export const BUILD_DOCK_TABS = ["explorer", "coverage"];
 export let buildDockTab = "explorer";
-export const storedBuildDockTab = () => (BUILD_DOCK_TABS.includes(readLayoutPref(BUILD_DOCK_TAB_KEY)) ? readLayoutPref(BUILD_DOCK_TAB_KEY) : "explorer");
+export const storedBuildDockTab = () => {
+  const saved = readLayoutPref(BUILD_DOCK_TAB_KEY);
+  return BUILD_DOCK_TABS.includes(saved) ? saved : null;
+};
 
 export function setExplorerDb(next) {
   explorerDb = next === "lichess" ? "lichess" : "masters";
@@ -268,7 +265,7 @@ export function sameFenPosition(a, b) {
   return a.split(" ").slice(0, 4).join(" ") === b.split(" ").slice(0, 4).join(" ");
 }
 
-export function setBuildInspector(tool) {
+export function setBuildInspector(tool, { remember = true } = {}) {
   const tab = BUILD_DOCK_TABS.includes(tool) ? tool : buildDockTab;
   const changed = tab !== buildDockTab;
   const panels = {
@@ -280,7 +277,7 @@ export function setBuildInspector(tool) {
     coverage: document.getElementById("build-tool-coverage"),
   };
   buildDockTab = tab;
-  if (changed) writeLayoutPref(BUILD_DOCK_TAB_KEY, tab);
+  if (changed && remember) writeLayoutPref(BUILD_DOCK_TAB_KEY, tab);
   BUILD_DOCK_TABS.forEach((name) => {
     const on = name === tab;
     if (panels[name]) panels[name].hidden = !on;
@@ -300,8 +297,11 @@ export function setBuildInspector(tool) {
     if (el) el.hidden = tab !== "coverage";
   }
   hooks.build?.paintInspectorScope();
-  if (tab === "explorer") hooks.build?.refreshExplorerPanel();
-  if (tab === "coverage") void hooks.build?.ensureCoverageView().then((view) => { view.sync(); view.paint(); }).catch((error) => setStatusError(error.message));
+  if (tab === "explorer") {
+    hooks.build?.coverageView?.stopAutomatic();
+    hooks.build?.refreshExplorerPanel();
+  }
+  if (tab === "coverage") void hooks.build?.ensureCoverageView().then((view) => { view.sync(); view.paint(); if (changed && remember) view.scanIfWarm(); }).catch((error) => setStatusError(error.message));
   void explorerEvalEngine.sync();
 }
 

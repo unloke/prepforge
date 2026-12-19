@@ -125,6 +125,25 @@ def test_fresh_rebuilds_queue():
     assert rebuilt.seed == 6
 
 
+def test_sync_resumes_at_pending_move_and_preview_excludes_completed_targets():
+    repo = _repository()
+    rep, ids = _build(repo)
+    owner = tid("t-owner")
+    _seed_progress(repo, rep.id, [_due(ids["e4"]), _due(ids["nf3"])])
+    service = SmartTrainingService(repo, owner)
+    session = service.start_or_resume(rep.id, session_size=2)
+    assert decode_card(session.line_order[0]).target_ids == (ids["e4"], ids["nf3"])
+    args = dict(card_index=0, target_index=1, queue=session.line_order, state_version=session.state_version)
+    service.sync_progress(session.id, [], **args)
+    service.sync_progress(session.id, [], **args)
+    assert service.sync_state_applied
+    other = SmartTrainingService(repo, owner)
+    preview = other.preview(owner, rep.id, upcoming=1)
+    assert preview["targets"] == 1
+    assert preview["upcoming"][0]["line"] == "1.e4 e5"
+    assert other.current_prompt(session.id).expected_move_uci == "g1f3"
+
+
 def test_restart_counts_a_partially_played_first_card():
     repository = _repository()
     repertoire, ids = _build(repository)
@@ -584,14 +603,14 @@ def test_preview_counts_match_the_queue_start_serves_per_scope():
     assert preview["resumed"] == 0
     session = service.start_or_resume_mixed(owner, seed=5)
     counts = service.counts(session)
-    assert {k: v for k, v in preview.items() if k not in ("resumed", "left", "upcoming")} == counts
-    assert preview["left"] == counts["cards"]
+    assert {k: v for k, v in preview.items() if k not in ("resumed", "targets", "upcoming")} == counts
+    assert preview["targets"] == sum(len(decode_card(raw).target_ids) for raw in session.line_order)
     # A started session is what the next Start of the same scope resumes.
     session = replace(session, current_index=1)
     repository.save_training_session(session)
     left = service.preview(owner)
     assert left["resumed"] == 1
-    assert left["left"] == len(session.line_order) - 1
+    assert left["targets"] == sum(len(decode_card(raw).target_ids) for raw in session.line_order[1:])
     # ...but a one-repertoire preview never reports the all-scope session.
     assert service.preview(owner, white.id)["resumed"] == 0
 
@@ -1492,7 +1511,7 @@ def test_a_miss_recorded_mid_session_comes_next_on_resume():
     resumed = service.start_or_resume(repertoire.id)
     assert service.resumed and resumed.id == session.id
     assert decode_card(resumed.line_order[resumed.current_index]).target_ids == (ids["c4"],)
-    assert service.preview(tid("t-owner"), repertoire.id)["left"] == len(resumed.line_order)
+    assert service.preview(tid("t-owner"), repertoire.id)["cards"] == len(resumed.line_order)
 
 
 def test_a_recorded_miss_in_the_last_repertoire_still_leads_a_mixed_session():

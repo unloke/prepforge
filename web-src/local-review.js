@@ -50,7 +50,7 @@ export function prepareLocalReview(text, mode, index, depth) {
       fen_before: n.fenBefore, fen_after: n.fenAfter,
       comment: (n.annotations || []).filter(t => /^[{;]/.test(t)).map(t => t.replace(/^[{;]|\}$/g, "").trim()).join(" ") });
   }
-  return { pgn: blocks[index], game_id: null, depth, moves, brilliant: { enabled: true },
+  return { pgn: blocks[index], game_id: null, depth, moves,
     positions: [...new Set([moves[0].fen_before, ...moves.map(m => m.fen_after)])],
     import_summary: { local: true, games, total_games: games.length, selected_index: index } };
 }
@@ -115,4 +115,21 @@ export function reviewGame(prep, evals, assessments, engine, rating) {
     maia: { available: !!reads.size, model: reads.size ? "maia3" : null, rating },
     completeness: issues.join(",") || "complete", engine, classification_version: "classify-v1", explanation_version: "explain-v1" };
   return { game_id: prep.game_id, depth: prep.depth, engine, summary, quality, moves, eval_graph, position_evals };
+}
+
+export async function prepareReview(request, owner, depth, post, isAuthError) {
+  const { pgn, mode, select_index: index } = request;
+  if (owner && mode === "multi") {
+    let batch;
+    try {
+      batch = await post("/api/analyze/prepare", request);
+    } catch (error) {
+      if (error.status || isAuthError(error)) throw error;
+    }
+    if (batch) {
+      const local = prepareLocalReview(batch.pgn, "single", 0, depth);
+      return { ...local, game_id: batch.game_id, saved_analysis: batch.saved_analysis, import_summary: batch.import_summary };
+    }
+  }
+  return prepareLocalReview(pgn, mode, index, depth);
 }

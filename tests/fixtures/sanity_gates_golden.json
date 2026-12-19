@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared Brilliant/Great sanity gates: services/brilliant.py sanity_exclusion <-> web-src/coach/features.js sanityExclusion.",
+  "_comment": "Brilliant and Great exclusions in coach/features.js.",
   "cases": [
     {
       "id": "recapture-pawn",

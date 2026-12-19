@@ -1,4 +1,5 @@
-import { reviewGame } from "./local-review.js";
+import { startReviewArchive } from "./analyze-saved-run.js";
+import { prepareReview, reviewGame } from "./local-review.js";
 // A multi-game paste stays multi-game only until the user picks a game: from then
 // on the box, the move tree and the saved checkpoint must all name the SAME game.
 //
@@ -188,7 +189,7 @@ function harness() {
       isBusy: () => false, queueJob: () => false, startJob: vi.fn(), updateJob: vi.fn(), lockJob: vi.fn(),
       completeJob: vi.fn(), cancelJob: vi.fn(), failJob: vi.fn(), show: vi.fn(),
     },
-    reviewGame,
+    reviewGame, prepareReview, effectiveStockfishDepth: () => 4,
     currentOwnerId: () => "owner",
     hideAnalysisHandoff: vi.fn(), hideAnalysisResults: vi.fn(), revealAnalysisResults: vi.fn(),
     engineLifecycleMark: vi.fn(),
@@ -213,7 +214,7 @@ function harness() {
     ensureAnalyzeView: async () => view,
     createEngineAnalysisRun: () => ({ profile: () => ({ net: "big" }), done: vi.fn(), error: null }),
     readyIfCached: async () => {},
-    engineIdentity: () => "sf-test", savedRunReads: async () => null, api: vi.fn(),
+    engineIdentity: () => "sf-test", startReviewArchive, api: vi.fn(),
     saveCheckpoint: vi.fn(async () => true),
     refreshAnalysisHistoryIfOpen: vi.fn(),
     activeViewName: () => "analyze",

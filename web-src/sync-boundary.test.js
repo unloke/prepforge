@@ -31,7 +31,7 @@ function sources(dir = root) {
 }
 
 // Reads and exports that don't change the tree may skip the writer.
-const NOT_TREE_WRITES = new Set(["/api/build/export", "/api/build/activity/seen"]);
+const NOT_TREE_WRITES = new Set(["/api/build/export", "/api/build/activity/seen", "/api/build/reply-probabilities"]);
 
 it("sends every Build tree write through the Build writer", () => {
   const plain = sources().flatMap((path) => [...readFileSync(path, "utf8")

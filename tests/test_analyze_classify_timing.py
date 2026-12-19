@@ -1,4 +1,4 @@
-"""Batched persistence, annotation replacement and fixed Maia fixtures."""
+"""Batched persistence and annotation replacement."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -6,15 +6,10 @@ from copy import deepcopy
 from sqlalchemy import event
 
 from prepforge_chess.core.chess_core import ChessCore
-from prepforge_chess.core.models import Color, EngineEvaluation, MoveSource
+from prepforge_chess.core.models import MoveSource
 from review_fixture import sample_review
-from prepforge_chess.services.replay_maia import ReplayMaia
 from prepforge_chess.storage.database import initialize_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
-
-
-def _eval(cp: int) -> EngineEvaluation:
-    return EngineEvaluation(engine="t", depth=10, score_cp=cp, mate_in=None)
 
 
 def _game_two_moves(core: ChessCore):
@@ -22,42 +17,6 @@ def _game_two_moves(core: ChessCore):
         '[White "a"]\n[Black "b"]\n\n1. e4 e5 *\n', source=MoveSource.IMPORTED_PGN
     )
     return game
-
-
-def test_trap_gap_replay_avoids_engine_recompute():
-    """When the browser ships trap_gap, BrilliantAnalyzer uses it directly and
-    never touches an engine — the trap layer adds zero server compute."""
-    from prepforge_chess.core.models import MoveClassification
-    from prepforge_chess.services.brilliant import BrilliantAnalyzer, BrilliantConfig
-
-    maia = ReplayMaia(
-        [
-            {
-                "fen": "f",
-                "uci": "e2e4",
-                "human_probability": 0.01,
-                "win_chance_after": 0.9,
-                "trap_gap": 0.2,
-            }
-        ]
-    )
-
-    class _NoEngine:
-        def __getattr__(self, name):
-            raise AssertionError(f"engine must not be consulted (got {name})")
-
-    analyzer = BrilliantAnalyzer(maia=maia)
-    result = analyzer.evaluate(
-        classification=MoveClassification.BEST,
-        fen_before="f",
-        played_move_uci="e2e4",
-        side_to_move=Color.WHITE,
-        stockfish_eval_before=_eval(300),
-        stockfish_eval_after=_eval(300),
-        config=BrilliantConfig(enabled=True),
-    )
-    assert result is not None
-    assert result.trap_gap == 0.2
 
 
 def _classified_game(core):

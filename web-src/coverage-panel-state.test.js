@@ -67,7 +67,7 @@ const LIVE_NODES = [
   { id: "n2", parent_id: "n1", depth: 2, uci: "e7e5", san: "e5", fen: AFTER_E5_FEN, is_enabled: true, is_prepared: false },
 ];
 
-function harness({ provider, predictions, context: contextPatch } = {}) {
+function harness({ provider, predictions, canAutoScan, saveMeasurements, context: contextPatch } = {}) {
   const els = new Map();
   const el = (id) => { if (!els.has(id)) els.set(id, fakeEl()); return els.get(id); };
   const scopeHost = fakeEl();
@@ -93,7 +93,7 @@ function harness({ provider, predictions, context: contextPatch } = {}) {
     addEventListener() {},
   };
   const controller = createCoverageController({
-    getContext: () => context,
+    canAutoScan, saveMeasurements, getContext: () => context,
     getProvider: () => provider || { predictions: predictions || (async () => []) },
     selectNode: async () => {},
     previewReplies: async () => {}, getJob: () => job, onError: () => {}, rescanDelayMs: 0,
@@ -104,6 +104,24 @@ function harness({ provider, predictions, context: contextPatch } = {}) {
 describe("Coverage panel state", () => {
   let h;
   beforeEach(() => { h = harness(); });
+
+  it("requires a warm model and only publishes completed writable scans", async () => {
+    const saveMeasurements = vi.fn(async () => {});
+    const predictions = vi.fn(async () => [{ move_uci: "e7e5", probability: 0.7 }]);
+    let warm = false;
+    const { controller, context } = harness({ canAutoScan: () => warm, predictions, saveMeasurements,
+      context: { ownerId: "owner", build: { ...BUILD, nodes: LIVE_NODES } } });
+    controller.scanIfWarm();
+    expect(predictions).not.toHaveBeenCalled();
+    warm = true;
+    controller.scanIfWarm();
+    await vi.waitFor(() => expect(saveMeasurements).toHaveBeenCalledOnce());
+    expect([...saveMeasurements.mock.calls[0][1]]).toEqual([["n2", 0.7]]);
+    context.readOnly = true;
+    await controller.scan();
+    expect(saveMeasurements).toHaveBeenCalledOnce();
+    expect(predictions).toHaveBeenCalledOnce();
+  });
 
   it("stays blank until a repertoire is open", () => {
     h.context.build = null;

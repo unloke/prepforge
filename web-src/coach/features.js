@@ -20,7 +20,7 @@ import {
   GREAT_MIN_WIN,
   GREAT_MAX_WIN_BEFORE,
   EXCELLENT_MAX_LOSS, GOOD_MAX_LOSS, INACCURACY_MAX_LOSS, MISTAKE_MAX_LOSS,
-} from "../generated/shared-constants.js";
+} from "../grade-thresholds.js";
 import { safeChess } from "../chess-local.js";
 import { evaluationToWin as winWhite, moveAccuracy } from "../explain.js";
 import {
@@ -77,8 +77,7 @@ function captureTargets(chess, byColor) {
 }
 
 // Material (pawns) the mover is down after the move AND the engine's reply, relative to
-// before it: Qxh7+ Kxh7 invests 8, an exchange sac 2, a trade 0. Same arithmetic as the
-// server's material_invested (services/brilliant.py); 0 when there is no reply line.
+// before it: Qxh7+ Kxh7 invests 8, an exchange sac 2, a trade 0. No reply scores zero.
 export function materialInvested(fenBefore, uci, replyUci) {
   const board = safeChess(fenBefore);
   if (!board || !uci || !replyUci) return 0;
@@ -105,9 +104,7 @@ function playUci(board, uci) {
 //   "recapture" — a capture on the square the opponent just captured on. Taking back is
 //                 the obvious reply; when it is also the only move that holds, that is
 //                 necessary, not a find.
-// Mirrors the server's sanity_exclusion (services/brilliant.py); the shared fixture
-// tests/fixtures/sanity_gates_golden.json pins both. The previous move only counts when
-// it leads into fenBefore.
+// Only consider a recapture if the preceding move leads into fenBefore.
 export function sanityExclusion({ fenBefore, uci, prevFenBefore = null, prevUci = null }) {
   const board = safeChess(fenBefore);
   if (!board || !uci) return null;
@@ -195,25 +192,8 @@ export function buildMoveFeatures(input) {
   // The orchestration runs that check async and upgrades via markBrilliant().
   const classification = classifyMoveRich({ winDelta, winAfterMover, isBest, onlyMove, forced });
 
-  // Worth asking Maia about? Mirror the server's brilliant eligibility exactly: only a
-  // Best or Excellent-tier move qualifies (services/brilliant.py, gated on the
-  // classifier's BEST/EXCELLENT). The server lands there two ways (services/classification.py):
-  // it returns BEST the instant the played move is its first choice (isBest) REGARDLESS of
-  // any eval delta, else Excellent when the win-chance loss is at most 0.02 (the server's
-  // excellent_loss) — i.e. `isBest || winDelta <= 2` here, since winDelta IS that loss in
-  // percentage points. The isBest leg matters because winBefore (best line of fenBefore)
-  // and winAfter (the fenAfter read) are separate searches that can disagree by > 2 pts on
-  // a sharp line, which would otherwise drop a literal best move — a prime brilliancy
-  // candidate. A "Good"-tier move (not best, winDelta in (2, 5]) is NOT brilliant-eligible:
-  // the old <= 5 gate over-flagged moves the full-game analysis would never star. (There is
-  // no extra win-floor: the server's old "stays at least level" sound layer was replaced by
-  // the trap_gap check — see isBrilliantByMaia. Dropping the floor is deliberate, not
-  // implied by the other layers: a reveal of 0.30 only forces the engine's truth to >= 0.30
-  // for the mover (the human read can't dip below 0), NOT that the mover is winning — so a
-  // brilliant resource in a worse-but-defensible position still qualifies. The trap_gap,
-  // not a win floor, is what keeps the false positives out.)
-  // A move the shared sanity gates exclude (forced, or a recapture) is never Brilliant or
-  // Great, so it never earns the Maia check either.
+  // Independent searches can disagree by more than two points on a sharp
+  // line. The first choice still qualifies for a Maia check.
   const sanityExcluded = sanityExclusion({ fenBefore, uci, prevFenBefore: input.prevFenBefore, prevUci: input.prevUci });
   const brilliantCandidate = !sanityExcluded && (isBest || winDelta <= BRILLIANT_MAX_CANDIDATE_WIN_DELTA);
   // Layer 4 inputs (see isBrilliantByMaia): how far the move stands above the best OTHER
@@ -282,9 +262,7 @@ export function buildMoveFeatures(input) {
 }
 
 // Decide brilliancy from the Maia (human-move model) read of the SAME move — a
-// Maia/Stockfish disagreement, no SEE and no sacrifice test. These three layers mirror
-// the canonical server-side detector (services/brilliant.py) so a move flagged live by
-// the coach is the same one a full-game analysis would star:
+// Maia/Stockfish disagreement, no SEE and no sacrifice test. The live Coach and full-game review share these checks.
 //   1. Unintuitive — humans almost never find it: maiaHumanProb <= 0.10.
 //   2. Reveal      — the engine's truth is far above the human's first-glance read:
 //                    engineWin - maiaWin >= 30 points (server min_reveal_score 0.30).
@@ -425,12 +403,7 @@ export function classifyMoveRich({ winDelta, winAfterMover, isBest, onlyMove, fo
   // that happens to be the only move stays Best.
   if (isBest || winDelta <= EXCELLENT_MAX_LOSS) return { ...GRADES.best };
   if (winDelta <= GOOD_MAX_LOSS) return { ...GRADES.good };
-  // Error tiers mirror Lichess's judgment cutoffs so the Coach flags real errors as
-  // firmly as the tool users compare against, and so this and the server classifier
-  // (services/classification.py, on the 0..1 scale) agree on the same move. Lichess
-  // judges on winningChances (range -1..1) at {inaccuracy .1, mistake .2, blunder .3};
-  // win% = 50 + 50·winningChances, so those are win% losses of 5 / 10 / 15. (Mistake was
-  // ≤20 and blunder >20 here — laxer than Lichess, so ~15-pt slips read as mere mistakes.)
+  // Losses are in percentage points of winning chances.
   if (winDelta <= INACCURACY_MAX_LOSS) return { ...GRADES.inaccuracy };
   if (winDelta <= MISTAKE_MAX_LOSS) return { ...GRADES.mistake };
   return { ...GRADES.blunder };

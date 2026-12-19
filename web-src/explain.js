@@ -1,7 +1,7 @@
 import {
   CP_CLAMP, WC_SIGMOID_SCALE,
   EXCELLENT_MAX_LOSS, GOOD_MAX_LOSS, INACCURACY_MAX_LOSS, MISTAKE_MAX_LOSS,
-} from "./generated/shared-constants.js";
+} from "./grade-thresholds.js";
 
 // Plain-language position coach — the "explanatory" layer for Analyze.
 //
@@ -65,7 +65,7 @@ export function cpToWin(cp) {
   return 100 / (1 + Math.exp(-WC_SIGMOID_SCALE * c));
 }
 
-// Match services/classification.py, including the signed cp retained for mate(0).
+// Preserve the signed cp retained for mate(0).
 export function evaluationToWin({ cp, mate } = {}) {
   return cpToWin(mate > 0 ? CP_CLAMP : mate < 0 ? -CP_CLAMP : cp);
 }

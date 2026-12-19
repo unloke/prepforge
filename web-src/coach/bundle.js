@@ -16,7 +16,7 @@ export {
   BRILLIANT_MIN_ONLY_MOVE_GAP,
   BRILLIANT_MIN_SACRIFICE,
   GREAT_MAX_HUMAN_PROB,
-} from "../generated/shared-constants.js";
+} from "../grade-thresholds.js";
 export { attachIntuition } from "./intuition.js";
 export { buildCommentary } from "./commentary.js";
 export { buildPhaseCoach } from "./phase-coach.js";

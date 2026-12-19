@@ -496,13 +496,13 @@ class SmartTrainingService:
         """Card counts of the queue a plain Start of this scope would serve:
         what is left of a resumable session of the SAME scope, else a freshly
         planned one (planning is deterministic, so the counts match).
-        ``resumed`` says which, ``left`` how many cards remain. ``upcoming``
+        ``resumed`` says which, ``targets`` how many moves remain. ``upcoming``
         names the first few of those cards (repertoire, move, kind, position)
         so Home can list them before anything starts."""
         if repertoire_id is None:
             reps = self.active_repertoires(owner_user_id)
             if not reps:
-                return {**card_counts([]), "resumed": 0, "left": 0, "upcoming": []}
+                return {**card_counts([]), "resumed": 0, "targets": 0, "upcoming": []}
             anchor = self._anchor(reps)
             existing = self._latest(anchor.id, SCOPE_ALL)
         else:
@@ -512,6 +512,10 @@ class SmartTrainingService:
         if existing is not None and self._resumable(existing, reps):
             line_order = self._with_misses(existing, reps)[0]
             cards = [card for card in (decode_card(raw) for raw in line_order[existing.current_index:]) if card is not None]
+            if cards and existing.current_node_id in cards[0].target_ids:
+                first = cards[0]
+                offset = first.target_ids.index(existing.current_node_id)
+                cards[0] = replace(first, target_ids=first.target_ids[offset:])
             resumed = 1
         else:
             cards = list(self._plan_single(reps[0]).cards if repertoire_id else self._plan_mixed(reps).cards)
@@ -520,7 +524,7 @@ class SmartTrainingService:
         return {
             **counts,
             "resumed": resumed,
-            "left": counts["cards"],
+            "targets": sum(len(card.target_ids) for card in cards),
             "upcoming": self._upcoming(owner_user_id, anchor, cards[:upcoming]) if upcoming else [],
         }
 
@@ -847,6 +851,7 @@ class SmartTrainingService:
         attempts: List[dict],
         *,
         card_index: Optional[int] = None,
+        target_index: int = 0,
         queue: Optional[List[str]] = None,
         owner_user_id: Optional[str] = None,
         session_generation: Optional[str] = None,
@@ -903,11 +908,20 @@ class SmartTrainingService:
                 raise ValueError("queue too long ({0} > {1})".format(len(queue), limit))
         session_owner = owner_user_id
         node_ids = [item.get("node_id") for item in attempts]
+        cleaned = None if queue is None else [raw for raw in queue if decode_card(raw) is not None]
+        # Resolve the partial card through the same access and live-node checks
+        # as graded attempts, including on a position-only sync.
+        pending = None
+        if target_index and cleaned and card_index is not None and 0 <= card_index < len(cleaned):
+            card = decode_card(cleaned[card_index])
+            if card and 0 < target_index < len(card.target_ids):
+                pending = card.target_ids[target_index]
+                node_ids.append(pending)
         # An answer counts for its node's repertoire whenever the owner may still
         # train it, whatever queue the session row holds now: a queue rebuilt on
         # another device must not drop answers played offline on the old one.
         trainable: set = set()
-        if attempts:
+        if node_ids:
             with self.repository.engine.connect() as conn:
                 found = set(self.repository.node_repertoire_ids(conn, None, node_ids).values())
             trainable = {rep_id for rep_id in found if rep_id == session.repertoire_id
@@ -922,7 +936,9 @@ class SmartTrainingService:
             # replace the current queue/position, even with new attempt UUIDs.
             state_applied = current and state_version is not None and state_version == session.state_version
             # Sync needs live node identities, not hydrated chess trees/evaluations.
-            rep_of_node = self.repository.node_repertoire_ids(conn, trainable, node_ids) if attempts else {}
+            rep_of_node = self.repository.node_repertoire_ids(conn, trainable, node_ids) if node_ids else {}
+            if pending not in rep_of_node:
+                pending = None
             receipts = self.repository.attempt_receipts(
                 conn, session_id, [item["attempt_uuid"] for item in attempts],
             ) if attempts else {}
@@ -955,16 +971,13 @@ class SmartTrainingService:
                     session = graded
                 written += 1
 
-            # Only well-formed encoded cards land; a malformed entry is dropped
-            # rather than poisoning the stored session.
-            cleaned = None if queue is None else [raw for raw in queue if decode_card(raw) is not None]
             moves_position = queue is not None or card_index is not None
             if state_applied and moves_position:
                 if cleaned is not None:
                     session = replace(session, line_order=cleaned)
                 if card_index is not None:
                     clamped = max(0, min(int(card_index), len(session.line_order)))
-                    session = replace(session, current_index=clamped, current_node_id=None)
+                    session = replace(session, current_index=clamped, current_node_id=pending)
                 session = replace(session, updated_at=_utc_now())
             if current and written or state_applied and moves_position:
                 self.repository.write_training_session(conn, session)
@@ -975,7 +988,7 @@ class SmartTrainingService:
             state_matches = (
                 state_version is not None and state_version <= session.state_version
                 and moves_position
-                and session.current_node_id is None
+                and session.current_node_id == pending
                 and (cleaned is None or cleaned == session.line_order)
                 and (card_index is None or int(card_index) == session.current_index)
             )

@@ -41,6 +41,7 @@ from prepforge_chess.services.progress import (
     MASTERY_WEAK,
     effective_children,
     node_mastery,
+    unmeasured_share,
 )
 from prepforge_chess.services.srs import is_flagged_miss, retrievability
 
@@ -296,12 +297,8 @@ def _collect_candidates(
         children = effective_children(node)
         # A manual or imported reply competes with its siblings. Keep measured
         # probabilities and divide the remaining mass among unknown replies.
-        unknown_share = 0.0
-        if children and node.side_to_move is not color:
-            unknown = sum(c.maia_probability is None for c in children)
-            if unknown:
-                known = sum(c.maia_probability or 0.0 for c in children)
-                unknown_share = max(0.0, 1.0 - known) / unknown
+        unknown_share = (unmeasured_share(c.maia_probability for c in children)
+                         if node.side_to_move is not color else 0.0)
         for child in children:
             probability = child.maia_probability
             child_in_branch = in_branch or child.id == branch_node_id

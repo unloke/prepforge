@@ -45,6 +45,13 @@ describe("mapTrainUiSession", () => {
     expect(mapped.queue[2].kind).toBe("weak");
   });
 
+  it("continues at the synced move inside a partially completed line", () => {
+    const payload = smartPayload({ resumed: true, prompt: { card_index: 0, target_index: 1 } });
+    payload.cards[0].targets.push({ uci: "g1f3", san: "Nf3" });
+    expect(mapTrainUiSession(payload).targetIndex).toBe(1);
+    expect(mapTrainUiSession(payload, { fresh: true }).targetIndex).toBe(0);
+  });
+
   it("fresh still starts new even when the payload still carries a mid-queue index", () => {
     const mapped = mapTrainUiSession(smartPayload({ card_index: 2, resumed: true }), {
       fresh: true,

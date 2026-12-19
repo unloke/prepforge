@@ -198,7 +198,7 @@ async function checkAtlas(atlas, check, { empty = false, shared = false } = {}) 
       "Atlas calculation completes successfully rather than becoming unavailable");
     check(await atlas.locator(".atlas-index").count() === 1, "Atlas retains its total score layout");
     check(await atlas.locator(".atlas-fingerprint").count() === 1, "Atlas retains its radar");
-    const labels = await atlas.locator(".atlas-facet > span:nth-child(2)").allTextContents();
+    const labels = await atlas.locator(".atlas-facet > span:first-child").allTextContents();
     check(JSON.stringify(labels) === JSON.stringify(["Replies", "Reach", "Depth", "Consistency", "Ease"]),
       `five move-graph facets render: ${labels.join(", ")}`);
     const score = (await atlas.locator(".atlas-index-number strong").textContent()).trim();

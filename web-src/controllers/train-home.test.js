@@ -214,7 +214,7 @@ describe("the Due row", () => {
         listingCalls += 1;
         return listingCalls === 1 ? new Promise((done) => { resolveOld = done; }) : Promise.resolve(newPayload);
       }
-      return Promise.resolve({ next_session: { cards: 1, new: 1 }, outlook: { now: 1, today: 1, week: 1 } });
+      return Promise.resolve({ next_session: { targets: 1, cards: 1, new: 1 }, outlook: { now: 1, today: 1, week: 1 } });
     });
     const load = loadTrainRepertoireOptions();
     await refreshRepertoireListing(deps.api, "u1", 7).then((payload) => {
@@ -242,7 +242,7 @@ describe("the Due row", () => {
         if (listingCalls === 2) return new Promise((done) => { resolveRefresh = done; });
         return Promise.resolve(renamedPayload);
       }
-      return Promise.resolve({ next_session: { cards: 1, new: 1 }, outlook: { now: 1, today: 1, week: 1 } });
+      return Promise.resolve({ next_session: { targets: 1, cards: 1, new: 1 }, outlook: { now: 1, today: 1, week: 1 } });
     });
     const initialLoad = loadTrainRepertoireOptions();
     const refresh = refreshRepertoireListing(deps.api, "u1", 7);
@@ -261,7 +261,7 @@ describe("the Due row", () => {
     let resolveOld;
     deps.api.mockImplementation((url) => {
       if (url === "/api/repertoires") return new Promise((done) => { resolveOld = done; });
-      return Promise.resolve({ next_session: { cards: 1, new: 1 }, outlook: { now: 1, today: 1, week: 1 } });
+      return Promise.resolve({ next_session: { targets: 1, cards: 1, new: 1 }, outlook: { now: 1, today: 1, week: 1 } });
     });
     const load = loadTrainRepertoireOptions();
     appState.accountUserId = "u2";
@@ -357,13 +357,13 @@ describe("the Due row", () => {
     expect(doc.getElementById("train-due-next").innerHTML).toBe("");
     expect(doc.getElementById("train-due-next").hidden).toBe(true);
     expect(doc.getElementById("train-due-next").getAttribute("aria-busy")).toBe("true");
-    resolve({ next_session: { cards: 3, new: 3, upcoming: [] }, outlook: { now: 1, today: 2, week: 5 } });
+    resolve({ next_session: { targets: 3, cards: 3, new: 3, upcoming: [] }, outlook: { now: 1, today: 2, week: 5 } });
     await pending;
     expect(doc.getElementById("start-train").disabled).toBe(false);
     expect(doc.getElementById("start-train").getAttribute("inert")).toBeNull();
     expect(doc.getElementById("start-train").classList.contains("skeleton-control")).toBe(false);
     expect(doc.getElementById("train-home").getAttribute("aria-busy")).toBeNull();
-    expect(doc.getElementById("train-due-meta").textContent).toBe("3 cards");
+    expect(doc.getElementById("train-due-meta").textContent).toBe("3 moves");
     expect(doc.getElementById("train-outlook").hidden).toBe(false);
     expect(doc.getElementById("train-due-next").hidden).toBe(true);
     expect(String(doc.getElementById("train-outlook").innerHTML)).not.toContain("skeleton-text");
@@ -380,7 +380,7 @@ describe("the Due row", () => {
     expect(doc.getElementById("train-outlook").hidden).toBe(true);
     expect(doc.getElementById("train-due-next").hidden).toBe(false);
     expect(String(doc.getElementById("train-due-next").innerHTML).match(/train-due-line/g)).toHaveLength(2);
-    resolve({ next_session: { cards: 1, new: 0, upcoming: [{ repertoire_id: "r1", kind: "reinforce", repertoire_name: "Italian", color: "white", line: ["e4", "e5"] }] }, outlook: null });
+    resolve({ next_session: { targets: 1, cards: 1, new: 0, upcoming: [{ repertoire_id: "r1", kind: "reinforce", repertoire_name: "Italian", color: "white", line: ["e4", "e5"] }] }, outlook: null });
     await pending;
     expect(readTrainPreviewShape("u1", null)).toEqual({ outlook: "none", upcoming: 1 });
     expect(String(doc.getElementById("train-due-next").innerHTML).match(/train-due-line/g)).toHaveLength(1);
@@ -397,12 +397,12 @@ describe("the Due row", () => {
     appState.trainScope = { repertoireId: "r2", label: "Sicilian" };
     const second = home.paintTrainHome();
     const [firstUrl, secondUrl] = [...pending.keys()];
-    pending.get(firstUrl)({ next_session: { cards: 1 }, outlook: { now: 1, today: 1, week: 1 } });
+    pending.get(firstUrl)({ next_session: { targets: 1, cards: 1 }, outlook: { now: 1, today: 1, week: 1 } });
     await first;
     expect(String(doc.getElementById("train-outlook").innerHTML)).toContain("skeleton-text");
-    pending.get(secondUrl)({ next_session: { cards: 2 }, outlook: { now: 2, today: 2, week: 2 } });
+    pending.get(secondUrl)({ next_session: { targets: 2, cards: 2 }, outlook: { now: 2, today: 2, week: 2 } });
     await second;
-    expect(doc.getElementById("train-due-meta").textContent).toBe("2 cards");
+    expect(doc.getElementById("train-due-meta").textContent).toBe("2 moves");
     expect(String(doc.getElementById("train-outlook").innerHTML)).toContain("<b>2</b>");
   });
 
@@ -457,14 +457,14 @@ describe("the Due row", () => {
   });
 
   it("says Resume for an unfinished queue of this scope, and the row's line counts what is left", () => {
-    expect(dueStartState({ cards: 5, resumed: true, left: 3 }, { signedIn: true, hasRepertoire: true }).label).toBe("Resume");
-    expect(dueMeta({ cards: 5, resumed: true, left: 3 })).toBe("3 cards left");
-    expect(dueMeta({ cards: 5, resumed: true, left: 1 })).toBe("1 card left");
+    expect(dueStartState({ cards: 5, resumed: true, targets: 3 }, { signedIn: true, hasRepertoire: true }).label).toBe("Resume");
+    expect(dueMeta({ cards: 5, resumed: true, targets: 3 })).toBe("3 moves left");
+    expect(dueMeta({ cards: 5, resumed: true, targets: 1 })).toBe("1 move left");
   });
 
   it("the Due row's line is the session's size, not the outlook's counts again", () => {
-    expect(dueMeta({ cards: 4, weak: 1, due: 1, new: 1, polish: 1 })).toBe("4 cards");
-    expect(dueMeta({ cards: 1 })).toBe("1 card");
+    expect(dueMeta({ targets: 4, cards: 4, weak: 1, due: 1, new: 1, polish: 1 })).toBe("4 moves");
+    expect(dueMeta({ targets: 1, cards: 1 })).toBe("1 move");
     expect(dueMeta({ cards: 0 })).toBe("Nothing due");
     expect(dueMeta(null)).toBe("");
   });

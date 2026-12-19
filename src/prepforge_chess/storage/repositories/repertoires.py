@@ -5,7 +5,7 @@ from contextlib import contextmanager, nullcontext
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Mapping, Optional
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.engine import Connection
 from prepforge_chess.core.models import Color, EngineEvaluation, MoveSource, OpeningNode, Repertoire
 from prepforge_chess.storage import codec
@@ -286,6 +286,26 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             )
             self._upsert_opening_node_rows(conn, rows)
             self.bump_revision(conn, repertoire.id, reset=True)
+
+    def record_reply_probabilities(
+        self, repertoire_id: str, revision: int, probabilities: dict[str, float],
+    ) -> list[str]:
+        """Fill derived hints without changing the tree revision or undo history."""
+        n = t.opening_nodes
+        saved = []
+        with self.repertoire_edit(repertoire_id) as conn:
+            if not self._edit_repertoire_row or self._edit_repertoire_row["revision"] != revision:
+                return []
+            ids = list(probabilities)
+            # CASE uses three binds per node including the indexed IN predicate.
+            for start in range(0, len(ids), 300):
+                batch = {k: probabilities[k] for k in ids[start:start + 300]}
+                saved.extend(conn.scalars(update(n).where(
+                    n.c.repertoire_id == repertoire_id, n.c.id.in_(batch.keys()),
+                    n.c.is_enabled == 1, n.c.uci.is_not(None), n.c.card_key.is_(None),
+                    n.c.maia_probability.is_(None),
+                ).values(maia_probability=case(*[(n.c.id == k, v) for k, v in batch.items()])).returning(n.c.id)))
+        return saved
 
     def update_opening_nodes(self, repertoire_id: str, changes: List[Dict[str, Any]]) -> None:
         """Update only the supplied fields on existing nodes in one transaction."""

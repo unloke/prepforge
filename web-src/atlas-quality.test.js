@@ -44,6 +44,14 @@ const rated = (result, label) => result.facets.find((f) => f.label === label).va
 const values = (result) => ({ score: result.score, facets: result.facets.map((f) => f.value) });
 
 describe("Atlas move preparation", () => {
+  it("points to a sparse opponent turn and the first unfinished core line", () => {
+    const nodes = tree([["e4", "e5", "Nf3"]]);
+    const facets = assess(nodes).facets;
+    expect(facets.find(f => f.key === "depth").nodeId).toBe(nodes[3].id);
+    expect(facets.find(f => f.key === "reach").nodeId).toBe(nodes[3].id);
+    expect(facets.find(f => f.key === "moveOrders").nodeId).toBeUndefined();
+  });
+
   it("does not mistake one stored move for complete response preparation", () => {
     const result = assess(tree([["e4"]]));
     expect(rated(result, "Replies")).toBeLessThan(50);

@@ -54,9 +54,11 @@ it does not establish whether the OS killed the tab for memory pressure.
 
 ## Review and offline loading
 
-Guests parse PGN and grade each move in the tab. Account holders also import
-the PGN through `/api/analyze/prepare` to identify the game and reuse saved
-searches. The browser applies the live grades and Maia upgrades, builds the
+The tab parses moves and grades each game. Single-game Review starts the
+engine while the account archive imports the PGN through `/api/analyze/prepare`.
+Saved evaluations can replace searches still in the queue. Batch imports
+wait for the selected game and per-game status before parsing its PGN.
+The browser applies the live grades and Maia upgrades, builds the
 graph and report, and renders while `/api/analyze/save` stores the snapshot.
 The archive validates move order and evaluations. Retry uses the checkpoint's
 grades and original request ID. An unreachable import can be retried with the

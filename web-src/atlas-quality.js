@@ -65,7 +65,7 @@ export function atlasPreparation({ nodes = [], myColor, rootNodeId = null, horiz
       const boundary = openingScope && phase !== "opening" && previousPhase !== "opening" && quiet >= 2 && !board.isCheck();
       if (node.id === root.id) rootKey = key;
       if (eligible && !graph.has(key)) graph.set(key, {
-        board,
+        board, nodeId: node.id,
         boundary,
         turn: board.turn(), terminal: board.isCheckmate() || board.isStalemate(),
         edges: new Map(), arrivals: new Set(),
@@ -227,10 +227,17 @@ export function atlasPreparation({ nodes = [], myColor, rootNodeId = null, horiz
   const depth = survival.slice(1).reduce((sum, value) => sum + unit(value), 0);
   const distances = new Map(), queue = rootKey ? [rootKey] : [];
   if (rootKey) distances.set(rootKey, 0);
+  // BFS makes ties favor earlier decisions. These are navigable examples
+  // of a short route, sparse answers and conflicting transpositions.
+  const focus = {};
+  let fewest = Infinity;
   let answeredAlternatives = 0;
   for (let i = 0; i < queue.length; i++) {
     const key = queue[i], distance = distances.get(key), position = graph.get(key);
     if (distance >= horizon) continue;
+    if (!position.terminal && !position.boundary && !position.edges.size && corePositions.has(key)) {
+      focus.depth ??= position.nodeId;
+    }
     if (corePositions.has(key) && position.turn === ownTurn && !position.terminal && !position.boundary) {
       ownPositions++;
       if (position.edges.size) answeredPositions++;
@@ -240,6 +247,10 @@ export function atlasPreparation({ nodes = [], myColor, rootNodeId = null, horiz
         const target = graph.get(edge.target);
         return target.terminal || target.boundary || target.edges.size > 0;
       }).length;
+      if (!position.terminal && !position.boundary && answered < fewest) {
+        fewest = answered;
+        focus.reach = position.nodeId;
+      }
       answeredAlternatives += Math.max(0, answered - 1);
     }
     for (const edge of position.ordered) if (!distances.has(edge.target)) {
@@ -253,13 +264,15 @@ export function atlasPreparation({ nodes = [], myColor, rootNodeId = null, horiz
     repeatedGroups++;
     const [first, ...rest] = sets.values();
     if ([...first].some((uci) => rest.every((set) => set.has(uci)))) commonGroups++;
+    else focus.moveOrders ??= graph.get(key).nodeId;
   }
   const ease = atlasEase(graph, distances, ownTurn, horizon);
   const features = atlasContentFeatures(graph, distances, ownTurn, horizon,
     { depth, corePositions, repeatedGroups, commonGroups, ease });
   const reference = "Move-only estimates calibrated against 225 frozen qualitative facet judgments from 38 studies (45 sides), using opening-family validation. Single reviewer, previously exposed to scores; exploratory development, not independent quality certification. Preferred-tier core routes and stable phase boundaries delimit opening content. Supported opponent alternatives require follow-up beyond one own move. Preparation combines supported breadth and route/deployment adequacy; Consistency and Ease remain learning-load profiles. Missing or illustrative author intent is not inferred.";
   const facet = (key, label, numerator, denominator, definition) => ({
-    key, label, numerator: edges ? numerator : 0, denominator: edges ? denominator : 0,
+    key, label, nodeId: key === "ease" ? graph.get(ease.hardest)?.nodeId : focus[key],
+    numerator: edges ? numerator : 0, denominator: edges ? denominator : 0,
     value: edges && (key === "moveOrders" ? ownPositions > 1 : denominator > 0)
       ? calibratedAtlasValue(key, features) : null,
     definition,

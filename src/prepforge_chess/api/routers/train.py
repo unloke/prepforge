@@ -402,6 +402,7 @@ class SmartSyncBody(BaseModel):
     attempts: list[SmartSyncAttempt] = []
     # Where the local session stands, so an interrupted session resumes sanely.
     card_index: int | None = None
+    target_index: int = Field(default=0, ge=0)
     queue: list[str] | None = None  # encoded cards incl. local requeues
     local_date: str | None = None
 
@@ -427,6 +428,7 @@ def smart_sync(
             body.session_id,
             [a.model_dump() for a in body.attempts],
             card_index=body.card_index,
+            target_index=body.target_index,
             queue=body.queue,
             owner_user_id=owner,
             session_generation=body.session_generation,

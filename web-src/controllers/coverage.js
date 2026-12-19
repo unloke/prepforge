@@ -17,7 +17,7 @@ function formatMass(value) {
 // state and its gaps. The controls are the source of truth for scope/horizon.
 export function createCoverageController({
   getContext, getProvider, selectNode,
-  previewReplies, getJob, onError, rescanDelayMs = 250,
+  canAutoScan, saveMeasurements, previewReplies, getJob, onError, rescanDelayMs = 250,
 }) {
   let result = null;
   let identity = null;
@@ -310,6 +310,11 @@ export function createCoverageController({
       if (active !== run) return;
       if (run.key !== key() || run.controller.signal.aborted) { job.cancelJob("Scan discarded"); return; }
       result = next;
+      if (!c.readOnly && c.ownerId && saveMeasurements) {
+        void saveMeasurements(c, next.measured, () => run.key === key()).catch(() => {
+          // Derived hints are optional. A later scan retries any missing values.
+        });
+      }
       job.completeJob({ title: "Coverage scanned", message: `${pct(next.coveredMass)} prepared` });
     } catch (error) {
       if (active !== run) return;
@@ -326,5 +331,15 @@ export function createCoverageController({
       if (active === run) { active = null; paint(); sync(); }
     }
   }
-  return { scan, sync, clear, paint, invalidate, isValid: valid };
+  function scanIfWarm() {
+    if (identity || active || !getContext().build || !canAutoScan?.()) return;
+    scopeNodeId = scope() === "branch" ? getContext().selectedNodeId : null;
+    void scan({ quiet: true });
+  }
+  function stopAutomatic() {
+    if (active?.quiet) clear();
+    clearTimeout(rescanTimer);
+    rescanTimer = null;
+  }
+  return { scan, sync, clear, paint, invalidate, scanIfWarm, stopAutomatic, isValid: valid };
 }

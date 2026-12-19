@@ -359,6 +359,12 @@ async function analyzePositionsPass({
         for (const item of chunk) {
           if (cancelled()) break;
           const { key, fen } = item;
+          // An archive read may have landed since this chunk was queued.
+          const late = reuse?.(fen);
+          if (late) {
+            record(key, late);
+            continue;
+          }
           if (isTerminalPosition(fen)) {
             record(key, terminalEval(fen));
             continue;

@@ -72,7 +72,7 @@ function flushTrainSync(durableCheckpoint, isCurrent) {
   sync.dirty = false;
   // Capture the session position; abandoned-session attempts retain their own target.
   const smart = trainState.smart;
-  const position = smart ? { card_index: smart.cardIndex, queue: smart.queue.map((c) => c.encoded), state_version: smart.stateVersion } : null;
+  const position = smart ? syncPosition(smart) : null;
   const groups = groupAttempts(batch, smart ? smart.sessionId : null, smart?.generation);
   setTrainSyncState("syncing");
 
@@ -178,9 +178,7 @@ export function beaconFlushTrain() {
     const generation = attempts.length ? attempts[0].session_generation : (smart?.sessionId === sessionId ? smart.generation : undefined);
     const body = { session_id: sessionId, session_generation: generation, attempts, local_date: localDateString() };
     if (smart && sessionId === smart.sessionId && generation === smart.generation) {
-      body.card_index = smart.cardIndex;
-      body.state_version = smart.stateVersion;
-      body.queue = smart.queue.map((c) => c.encoded);
+      Object.assign(body, syncPosition(smart));
     }
     try {
       fetch("/api/train/smart/sync", {
@@ -194,4 +192,12 @@ export function beaconFlushTrain() {
       /* best-effort */
     }
   }
+}
+
+
+function syncPosition(smart) {
+  return {
+    card_index: smart.cardIndex, target_index: smart.targetIndex,
+    queue: smart.queue.map(card => card.encoded), state_version: smart.stateVersion,
+  };
 }

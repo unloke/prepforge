@@ -112,6 +112,40 @@ def test_apply_plan_adds_planned_nodes(client):
     assert {"e4", "e5"} <= {node["san"] for node in loaded["nodes"]}
 
 
+def test_owner_scan_only_fills_unknown_opponent_probabilities(client):
+    _register(client, "a@example.com")
+    rep = _create_repertoire(client)
+    root = rep["selected_node_id"]
+    rid = rep["repertoire_id"]
+    tree = _apply_plan(client, rid, root, [
+        {"action": "planned_add", "tempId": "tmp-1", "parentRef": root, "moveUci": "e2e4",
+         "source": "generated_stockfish", "intendedMainline": True},
+        {"action": "planned_add", "tempId": "tmp-2", "parentRef": "tmp-1", "moveUci": "e7e5",
+         "source": "generated_maia3", "intendedMainline": True},
+    ]).json()
+    ids = {node["san"]: node["id"] for node in tree["nodes"]}
+    revision = tree["revision"]
+
+    def scan(c, probability, rev=revision):
+        return c.post("/api/build/reply-probabilities", headers=csrf_headers(c), json={
+            "repertoire_id": rid, "revision": rev,
+            "probabilities": {root: 0.6, ids["e4"]: 0.4, ids["e5"]: probability},
+        })
+
+    other = _client()
+    _register(other, "other@example.com", display_name="Other")
+    assert scan(other, 0.5).status_code in (403, 404)
+    assert scan(client, 1.1).status_code in (400, 422)
+    assert scan(client, 0.8, revision - 1).json()["saved"] == []
+    assert scan(client, 0).json()["saved"] == [ids["e5"]]
+    assert scan(client, 0.7).json()["saved"] == []
+    loaded = client.get("/api/build/load", params={"repertoire_id": rid}).json()
+    assert loaded["revision"] == revision
+    assert {n["uci"]: n["maia_probability"] for n in loaded["nodes"] if n["uci"]} == {
+        "e2e4": None, "e7e5": 0,
+    }
+
+
 def test_apply_plan_empty_changes_is_noop(client):
     _register(client, "a@example.com")
     rep = _create_repertoire(client)

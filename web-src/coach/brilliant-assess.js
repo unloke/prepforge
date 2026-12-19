@@ -12,7 +12,7 @@ import {
   GREAT_MIN_TRAP_GAP,
   GREAT_MIN_WIN,
   GREAT_MAX_WIN_BEFORE,
-} from "../generated/shared-constants.js";
+} from "../grade-thresholds.js";
 
 // Deep confirmation. Every move that could still earn Brilliant or Great gets one MultiPV-3
 // search of its position this much deeper than the analysis; its gaps are read from that
@@ -29,21 +29,7 @@ function moverWinChanceFromEval(ev, side) {
   return moverWinChanceAfter({ cp: ev.score_cp ?? null, mate: ev.mate_in ?? null }, side);
 }
 
-// Layer 0 — is this move even Brilliant-eligible (Best/Excellent tier)? Mirrors the server's
-// classifier (classification.py), which lands Best/Excellent two distinct ways:
-//   • BEST — the played move IS the engine's first choice (played === best_move_uci). The
-//     server returns BEST here BEFORE it computes any loss, and best_move_uci is the same
-//     browser-supplied value we hold, so we must short-circuit the same way: the analysis
-//     runs two independent fixed-depth searches (fen_before and fen_after) that can disagree
-//     by more than the cap on a sharp line, and without this bypass a literal best move — a
-//     prime brilliancy candidate — could be dropped before Maia ever sees it.
-//   • EXCELLENT — otherwise the win-chance loss is within the cap: winDelta = win%(before,
-//     best play) − win%(after the played move) <= BRILLIANT_MAX_CANDIDATE_WIN_DELTA. winDelta
-//     equals the server's loss (same evals, same 0.00368208 sigmoid), and the cap mirrors the
-//     server's excellent_loss = 0.02 (winDelta is in percentage points, so 2 ⇔ 0.02).
-// Pure arithmetic over evals already in hand — no model call — so it is the first thing
-// checked. A position the analysis somehow didn't evaluate is treated as ineligible (it
-// can't be flagged without its eval anyway).
+// First choices and Excellent moves qualify before spending a Maia read.
 function brilliantEligible(evalMap, move) {
   const evBefore = evalMap.get(move.fen_before);
   const evAfter = evalMap.get(move.fen_after);
@@ -58,7 +44,7 @@ function brilliantEligible(evalMap, move) {
 // the live Coach. The model is optional. The base Stockfish grades stand if
 // inference fails. The assessment stays in the browser.
 //
-// Brilliant has four layers (services/brilliant.py / isBrilliantByMaia), and they get
+// Brilliant has four layers (isBrilliantByMaia), and they get
 // steadily more expensive — so we check them CHEAPEST-FIRST and only ever pay for a layer
 // once everything cheaper has passed:
 //   0. Eligible (free): winDelta <= candidate cap — pure arithmetic over `evals`, no model

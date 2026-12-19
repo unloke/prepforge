@@ -1,6 +1,6 @@
 import {
   CP_CLAMP, EXCELLENT_MAX_LOSS, GOOD_MAX_LOSS, INACCURACY_MAX_LOSS, MISTAKE_MAX_LOSS, WC_SIGMOID_SCALE,
-} from "./generated/shared-constants.js";
+} from "./grade-thresholds.js";
 
 // Move grades while the whole-game pass is still running. A move is gradable as
 // soon as Stockfish has read the position before it and the one after, so the

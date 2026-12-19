@@ -107,6 +107,18 @@ describe("review findings: what a re-run may take from the saved review", () => 
   };
   const read = (depth, score_cp = 20) => ({ engine: big, depth, score_cp, mate_in: null, best_move_uci: "e2e4", pv: ["e2e4"] });
 
+  it("uses late archive reads for searches still waiting in the queue", async () => {
+    const searches = [];
+    const saved = new Map();
+    const store = searchingStore(searches);
+    const result = await store.analyzeGame({
+      positions: [A, B, C], depth: 16, saved,
+      onResult: fen => { if (fen === A) saved.set(B, read(16, 91)); },
+    });
+    expect(searches).toEqual([A, C]);
+    expect(result.get(B)).toMatchObject({ score_cp: 91, engine: big });
+  });
+
   it("searches a position the saved review only read shallower than this run", async () => {
     const searches = [];
     const store = searchingStore(searches);

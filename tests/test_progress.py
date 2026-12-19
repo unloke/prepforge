@@ -8,6 +8,7 @@ from prepforge_chess.services.progress import (
     MASTERY_UNTRAINED,
     MASTERY_WEAK,
     compute_health,
+    recall_percentages,
     node_mastery,
 )
 from prepforge_chess.storage.database import apply_schema, connect_database
@@ -97,3 +98,20 @@ def test_compute_health_counts_each_state():
     assert health.due == 1
     assert health.untrained == 1
     assert health.mastery_pct == 25
+
+
+def test_recall_uses_maximum_reach_per_card_and_ignores_disconnected_paths():
+    now = datetime.now(timezone.utc)
+
+    def row(node, parent=None, card=None, probability=None, reviewed=False):
+        return ("r", node, parent, card, probability, 2 if reviewed else None,
+                10 if reviewed else None, now if reviewed else None)
+
+    rows = [
+        row("root"), row("a", "root", probability=0.8), row("b", "root"),
+        row("c", "root"), row("d", "disabled"),
+        row("a1", "a", "known", reviewed=True), row("b1", "b", "known", reviewed=True),
+        row("c1", "c", "new"), row("d1", "d", "hidden"),
+    ]
+    assert recall_percentages(rows, now) == {"r": 89}
+    assert recall_percentages(rows, now + timedelta(days=10))["r"] < 89

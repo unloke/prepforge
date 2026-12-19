@@ -49,6 +49,9 @@
    at size, the two horizons behind it in the row's meta voice, and the session
    size after them. */
 .train-outlook { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.train-outlook summary { font-size: var(--fs); color: var(--muted); cursor: pointer; }
+.train-outlook details[open] { display: grid; gap: 6px; }
+#train-due-meta { color: var(--text); font-size: 18px; font-weight: 600; }
 .train-outlook[hidden] { display: none; }
 .train-outlook-lead { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
 .train-outlook-lead b { margin-right: 4px; color: var(--accent-text); font-size: 20px; font-weight: 500; line-height: 1.1; }

@@ -291,11 +291,7 @@ describe("computeBrilliantAssessments (first + second pass together)", () => {
     expect(assessCalls).toBe(0); // layer 0 (free) ran first, so no model call at all
   });
 
-  it("assesses a move just inside the 2% boundary the server classifies EXCELLENT, and drops one just outside (excellent_loss = 0.02 parity)", async () => {
-    // Pick cp values so the mover-POV loss lands inside (< 2 pts) and outside (> 2 pts) the
-    // cap. Inside ⇔ the server classifier labels the move EXCELLENT (loss <= excellent_loss,
-    // when not the literal first choice) — one of the two Brilliant-eligible tiers —
-    // pinning the same boundary classification.py uses.
+  it("assesses moves inside the two-point Excellent band", async () => {
     const insideBefore = { score_cp: 0, mate_in: null };
     const insideAfter = { score_cp: -20, mate_in: null }; // loss ≈ 1.84 pts → server EXCELLENT
     const outsideBefore = { score_cp: 0, mate_in: null };

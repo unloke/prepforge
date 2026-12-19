@@ -76,7 +76,11 @@ export function atlasEase(graph, distances, ownTurn, horizon) {
       perPosition.get(c.key).push(c.sum / c.comparisons);
     }
   }
-  const total = [...perPosition.values()].reduce((sum, values) =>
-    sum + values.reduce((a, b) => a + b, 0) / values.length, 0);
-  return { numerator: total, denominator: perPosition.size, pairs, identicalPositionPairs, examples };
+  let total = 0, lowest = 1, hardest = null;
+  for (const [key, values] of perPosition) {
+    const similarity = values.reduce((a, b) => a + b, 0) / values.length;
+    total += similarity;
+    if (similarity < lowest) { lowest = similarity; hardest = key; }
+  }
+  return { hardest, numerator: total, denominator: perPosition.size, pairs, identicalPositionPairs, examples };
 }

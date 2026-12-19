@@ -35,7 +35,8 @@ export function mapTrainUiSession(payload, { fresh = false } = {}) {
     mixed: !!payload.mixed,
     queue,
     cardIndex: queue.length ? Math.min(cardIndex, queue.length - 1) : 0,
-    targetIndex: 0,
+    targetIndex: resumed && payload.prompt?.card_index === cardIndex
+      ? Math.min(asInt(payload.prompt.target_index), (queue[cardIndex]?.targets.length || 1) - 1) : 0,
     totalCards: queue.length || total,
     counts: payload.counts ? { ...payload.counts } : null,
     healthBefore: payload.health || null,

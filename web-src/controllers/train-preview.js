@@ -129,10 +129,7 @@ export function rememberTrainPreviewShape(owner, scope, shape) {
 const DEFAULT_PREVIEW_SHAPE = { outlook: "lead-rest", upcoming: 0 };
 
 function skeletonOutlookHtml(shape) {
-  const lead = '<span class="train-outlook-lead" aria-hidden="true"><b class="skeleton-text skeleton-number">00</b><span class="skeleton-text">due now</span></span>';
-  if (shape === "none") return "";
-  if (shape === "quiet") return '<span class="train-outlook-quiet skeleton-text" aria-hidden="true">Nothing due · next in 00 min</span>';
-  return lead + (shape === "lead-rest" ? '<span class="train-outlook-rest skeleton-text" aria-hidden="true">0 this week</span>' : "");
+  return shape === "none" ? "" : '<span class="skeleton-text" aria-hidden="true">Schedule</span>';
 }
 
 export function paintTrainPreviewLoading(busy, shape = null) {
@@ -147,7 +144,7 @@ export function paintTrainPreviewLoading(busy, shape = null) {
   const known = shape || DEFAULT_PREVIEW_SHAPE;
   outlook.innerHTML = skeletonOutlookHtml(known.outlook);
   outlook.hidden = known.outlook === "none";
-  meta.innerHTML = '<span class="skeleton-text" aria-hidden="true">0 cards</span>';
+  meta.innerHTML = '<span class="skeleton-text" aria-hidden="true">0 moves</span>';
   list.innerHTML = Array.from({ length: known.upcoming }, () => '<li aria-hidden="true"><button type="button" class="train-due-line" inert><span class="un-kind skeleton-text">New move</span><span class="train-due-rep"><span class="color-dot skeleton-dot"></span><span class="skeleton-text">Opening repertoire</span></span><span class="train-due-pos skeleton-text">1.e4 e5</span></button></li>').join("");
   list.hidden = !known.upcoming;
 }

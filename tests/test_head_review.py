@@ -1,5 +1,3 @@
-from prepforge_chess.core.models import EngineEvaluation
-from prepforge_chess.services.classification import evaluation_to_white_win_chance
 from prepforge_chess.core.limits import MAX_SYNC_QUEUE
 from prepforge_chess.services.training_smart import SmartTrainingService
 from prepforge_chess.services.scheduler import decode_card, own_move_nodes_on, path_to_node
@@ -7,13 +5,6 @@ from test_training_smart import _build, _build_black, _claim, _due, _repository,
 from test_api_analyze import _register, _prepare, _classify_save
 import pytest
 from ids import tid
-
-
-def test_terminal_mate_zero_uses_signed_white_score():
-    for cp in (-100000, 100000):
-        evaluation = EngineEvaluation(engine="test", depth=0, score_cp=cp, mate_in=0)
-        chance = evaluation_to_white_win_chance(evaluation)
-        assert chance < 0.03 if cp < 0 else chance > 0.97
 
 
 def _targets(repository, cards):

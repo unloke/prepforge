@@ -113,7 +113,7 @@
                   <button class="btn primary" id="dashboard-new-rep" data-testid="dashboard-new-rep">New repertoire</button>
                 </span>
               </header>
-              <div class="lib-cols" id="lib-cols" aria-hidden="true" data-ui><span>Repertoire</span><span>Mastery</span><span>Queue</span><span></span></div>
+              <div class="lib-cols" id="lib-cols" aria-hidden="true" data-ui><span>Repertoire</span><span>Recall</span><span>Queue</span><span></span></div>
               <div id="library-refresh-status" role="alert" hidden></div>
               <div id="dashboard-repertoires" class="lib-rep-list list-enter" role="status" aria-label="Loading your library" data-ui></div>
               <input type="file" id="dashboard-import-input" accept=".pgn,.json,application/x-chess-pgn,application/json" hidden />
@@ -501,8 +501,8 @@
                 <section class="train-row" data-row="smart">
                   <div class="train-row-text">
                     <h3 class="train-row-title">Due queue</h3>
-                    <div class="train-outlook" id="train-outlook"><span class="train-outlook-lead" aria-hidden="true"><b class="skeleton-text skeleton-number">00</b><span class="skeleton-text">due now</span></span><span class="train-outlook-rest skeleton-text" aria-hidden="true">0 this week</span></div>
-                    <span class="train-row-meta" id="train-due-meta"><span class="skeleton-text" aria-hidden="true">0 cards</span></span>
+                    <span class="train-row-meta" id="train-due-meta"><span class="skeleton-text" aria-hidden="true">0 moves</span></span>
+                    <div class="train-outlook" id="train-outlook"><span class="skeleton-text" aria-hidden="true">Schedule</span></div>
                   </div>
                   <button class="btn primary train-row-go skeleton-control" id="start-train" data-testid="start-train" type="button" inert>Start</button>
                   <div class="train-row-opts">

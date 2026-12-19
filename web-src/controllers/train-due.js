@@ -1,9 +1,6 @@
 import { html } from "../html.js";
 import { countOf } from "../plural.js";
 
-// What a Start of the Due row would serve, or why it cannot. The button says
-// the verb; how many cards it holds is the row's own line (dueMeta), so Resume
-// does not repeat the count inside a button label.
 export function dueStartState(next, { signedIn, hasRepertoire }) {
   if (!signedIn) return { label: "Sign in to train", action: "signin" };
   if (!hasRepertoire) return { label: "Open Library", action: "library" };
@@ -12,12 +9,10 @@ export function dueStartState(next, { signedIn, hasRepertoire }) {
   return { label: "Start", action: "start" };
 }
 
-// What a Start would serve. The outlook above already counts what is due, so
-// this line says the one thing it cannot: how many cards the session holds.
 export function dueMeta(next) {
   if (!next) return "";
   if (Number(next.cards) === 0) return "Nothing due";
-  return next.resumed ? `${countOf(next.left, "card")} left` : countOf(next.cards, "card");
+  return countOf(next.targets, "move") + (next.resumed ? " left" : "");
 }
 
 // "in 40 min", "in 5 h", "tomorrow", "in 3 days".

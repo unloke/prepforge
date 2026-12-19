@@ -39,7 +39,7 @@ const api = (path) => {
     ], shared: [] };
   }
   if (path.startsWith("/api/train/smart/summary")) {
-    return { next_session: { cards: 4, weak: 1, due: 1, new: 1, polish: 1, resumed: 0, left: 4, upcoming: [
+    return { next_session: { cards: 4, weak: 1, due: 1, new: 1, polish: 1, resumed: 0, targets: 6, upcoming: [
       { kind: "weak", repertoire_id: "rep-1", repertoire_name: "Caro-Kann: Advance", color: "black", line: "1.e4 c6 2.d4 d5 3.e5" },
       { kind: "due", repertoire_id: "rep-2", repertoire_name: "London System", color: "white", line: "1.d4 d5 2.Nf3 Nf6" },
       { kind: "new", repertoire_id: "rep-1", repertoire_name: "Caro-Kann: Advance", color: "black", line: "1.e4 c6 2.d4 d5 3.e5 Bf5 4.Nf3" },
@@ -105,7 +105,7 @@ async function runViewport(vp) {
   try {
     await emptyPage.route("**/api/train/smart/summary**", (route) => route.fulfill({
       status: 200, contentType: "application/json",
-      body: JSON.stringify({ next_session: { cards: 0, weak: 0, due: 0, new: 0, polish: 0, resumed: 0, left: 0 }, outlook: { now: 0, today: 0, week: 0, next: null } }),
+      body: JSON.stringify({ next_session: { cards: 0, weak: 0, due: 0, new: 0, polish: 0, resumed: 0, targets: 0 }, outlook: { now: 0, today: 0, week: 0, next: null } }),
     }));
     await openTrain(emptyPage);
     await emptyPage.waitForFunction(() => document.getElementById("start-train")?.dataset.action === "build", null, { timeout: 2500 }).catch(() => {});
@@ -130,13 +130,14 @@ async function runViewport(vp) {
   try {
     await quietPage.route("**/api/train/smart/summary**", (route) => route.fulfill({
       status: 200, contentType: "application/json",
-      body: JSON.stringify({ next_session: { cards: 1, weak: 0, due: 0, new: 1, polish: 0, resumed: 0, left: 1 }, outlook: { now: 0, today: 0, week: 0, next: new Date(Date.now() + 3 * 86400000).toISOString() } }),
+      body: JSON.stringify({ next_session: { cards: 1, weak: 0, due: 0, new: 1, polish: 0, resumed: 0, targets: 1 }, outlook: { now: 0, today: 0, week: 0, next: new Date(Date.now() + 3 * 86400000).toISOString() } }),
     }));
     await openTrain(quietPage);
+    await quietPage.locator("#train-outlook summary").click();
     await quietPage.locator("#train-outlook .train-outlook-quiet").waitFor();
     const quiet = await quietPage.evaluate(() => ({
       cells: document.querySelectorAll("#train-outlook .train-outlook-lead, #train-outlook .train-outlook-rest").length,
-      text: document.getElementById("train-outlook").textContent.trim(),
+      text: document.querySelector(".train-outlook-quiet").textContent.trim(),
     }));
     check(quiet.cells === 0 && /^Nothing due · next in 3 days$/.test(quiet.text), `nothing due is one quiet line, got ${JSON.stringify(quiet)}`);
   } finally {
@@ -144,7 +145,7 @@ async function runViewport(vp) {
   }
 
   await openTrain(page);
-  await page.waitForFunction(() => document.getElementById("train-due-meta").textContent.trim() === "4 cards");
+  await page.waitForFunction(() => document.getElementById("train-due-meta").textContent.trim() === "6 moves");
   const shot = async (state) => {
     if (process.env.UI_V2_SHOTS) {
       await page.mouse.move(vp.width - 4, vp.height - 4); // park the pointer so the hover-expand rail is collapsed
@@ -172,7 +173,7 @@ async function runViewport(vp) {
   }, hitAreaSource);
   check(home.screen === "home" && !home.homeHidden, `Train opens on Home, got ${home.screen}`);
   check(home.cells.length === 2 && home.cells[0] === "2 due now", `the outlook leads with what is due now, got ${JSON.stringify(home.cells)}`);
-  check(home.meta === "4 cards", `the row's line is the session's size, got ${JSON.stringify(home.meta)}`);
+  check(home.meta === "6 moves", `the row's line is the session's size, got ${JSON.stringify(home.meta)}`);
   check(home.rehearseScope === "Caro-Kann: Advance", `Rehearse names its repertoire, got ${JSON.stringify(home.rehearseScope)}`);
   check(!home.hint, "Hint exists only in a drill");
   check(!home.back, "Home has no Back");

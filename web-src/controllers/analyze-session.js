@@ -1,4 +1,4 @@
-import { prepareLocalReview, reviewGame } from "../local-review.js";
+import { prepareReview, reviewGame } from "../local-review.js";
 import { html } from "../html.js";
 // Analyze: whole-game analysis runs, the move list and variations, the position coach
 // and its Maia read, saving and the handoff to a new repertoire. Lazy-loaded by app.js
@@ -39,7 +39,7 @@ import { analyzeView, ensureAnalyzeView, renderAnalysisTreeEmptyState } from "..
 import { _coachReady, loadPhaseCoach, preloadCoach } from "../coach/coach-loader.js";
 import { showConfirmModal, showInputModal } from "../core/modals.js";
 import { updateBookline } from "../analyze-book-state.js";
-import { savedRunReads } from "../analyze-saved-run.js";
+import { startReviewArchive } from "../analyze-saved-run.js";
 import { noteTriedGrade, noteUngraded } from "../analyze-tried-grade.js";
 import { hideAnalysisRetrySave, refreshAnalyzeRecovery, showAnalysisRetrySave } from "../analyze-recovery.js";
 import { accountService, analysisSelfSide } from "../account-entry.js";
@@ -916,17 +916,8 @@ async function runAnalysis(options = {}) {
   try {
     let prep;
     try {
-      // Only account holders import the PGN into their library.
-      if (analysisOwnerId) {
-        try {
-          prep = await postJson("/api/analyze/prepare", { pgn, mode: importMode, select_index: selectIndex });
-        } catch (error) {
-          // An unreachable archive need not prevent an engine pass. Save the
-          // selected PGN with the finished review for import on Retry.
-          if (error.status || isAuthError(error)) throw error;
-        }
-      }
-      prep ??= prepareLocalReview(pgn, importMode, selectIndex, effectiveStockfishDepth());
+      prep = await prepareReview({ pgn, mode: importMode, select_index: selectIndex },
+        analysisOwnerId, effectiveStockfishDepth(), postJson, isAuthError);
     } catch (prepError) {
       if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
       // F-04: single mode refuses multi-game pastes BEFORE storing anything.
@@ -959,6 +950,9 @@ async function runAnalysis(options = {}) {
     }
     renderImportPicker(prep.import_summary, importMode);
 
+    const { archive, savedReads } = startReviewArchive(prep, {
+      pgn, mode: importMode, select_index: selectIndex,
+    }, analysisOwnerId, () => !cancelled && analysisOwnerId === currentOwnerId(), postJson, api, analysisState.analysis);
     const timings = {};
     const timed = async (phase, fn) => {
       const start = performance.now();
@@ -992,8 +986,6 @@ async function runAnalysis(options = {}) {
     // ready promise, so inference simply finds a warm provider more often.
     const wantsMaia =
       maiaAnalysisEnabled() &&
-      prep.brilliant &&
-      prep.brilliant.enabled &&
       Array.isArray(prep.moves) &&
       prep.moves.length > 0;
     // A phone holds the Stockfish heap or Maia's init, not both: the OS kills the
@@ -1009,8 +1001,6 @@ async function runAnalysis(options = {}) {
     // Dedicated full-speed workers; positions the store already answers at this depth
     // are reused, and each result is published for the Engine panel and the Coach.
     const store = await timed("load", analysisStore);
-    // The saved review's reads the pass may take instead of searching (analyze-saved-run.js).
-    const savedReads = await timed("saved-reads", () => savedRunReads(prep, api, analysisState.analysis));
     // Keep the card on the game's saved reads through Maia and save/render too.
     // Each search batch has its own pass, but ending one must not reboot the live
     // engine beside Maia or leave that heap resident while checkpointing.
@@ -1155,7 +1145,13 @@ async function runAnalysis(options = {}) {
       // Draw the local result while the archive is in flight. Handle a rejection
       // immediately even if rendering or a source change ends this run early.
       saving = timed("save", async () => {
-        if (checkpoint.needsImport) throw new Error("Game not uploaded");
+        if (checkpoint.needsImport) {
+          const error = await archive;
+          if (error) throw error;
+          if (!prep.game_id) throw new Error("Game not uploaded");
+          payload.game_id = prep.game_id;
+        }
+        if (analysisOwnerId !== currentOwnerId()) throw new Error("Account changed");
         await postJson("/api/analyze/save", {
           game_id: prep.game_id, request_id: checkpoint.requestId, engine: runEngineId, depth: prep.depth,
           positions: classifyPositions(positions, evals), grades: checkpoint.grades, maia: checkpoint.maia,

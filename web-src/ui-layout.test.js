@@ -821,7 +821,7 @@ describe("workspace chrome layout", () => {
     expect(app).toMatch(/brilliantCandidate && maiaAnalysisEnabled\(\)/);
     expect(app).toMatch(/async _checkIntuition\(features, prevFen, fen, token\) \{\r?\n    if \(!maiaAnalysisEnabled\(\)\) return;/);
     expect(app).toMatch(/without the rarity grounding\.\r?\n    if \(!maiaAnalysisEnabled\(\)\) return;/);
-    expect(app).toMatch(/maiaAnalysisEnabled\(\) &&\r?\n {6}prep\.brilliant/);
+    expect(app).toMatch(/maiaAnalysisEnabled\(\) &&\r?\n {6}Array\.isArray\(prep\.moves\)/);
     const phaseIdx = app.indexOf("async function maiaPhaseCoach");
     expect(app.slice(phaseIdx, phaseIdx + 600)).toMatch(/maiaAnalysisEnabled\(\)/);
     // Independent Maia-by-design capabilities never consult the gate.

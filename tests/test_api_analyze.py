@@ -8,6 +8,7 @@ the workspace tests: FastAPI user -> ``current_owner`` bridge -> SQLAlchemy repo
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
+from review_fixture import review_inputs
 
 from api_helpers import csrf_headers
 from prepforge_chess.core import pgn as pgn_format
@@ -60,7 +61,7 @@ def _client() -> TestClient:
 def _prepare(client: TestClient, pgn: str = _PGN) -> dict:
     r = client.post("/api/analyze/prepare", json={"pgn": pgn}, headers=csrf_headers(client))
     assert r.status_code == 200, r.text
-    return r.json()
+    return review_inputs(r.json())
 
 
 def _grades(prepared):
@@ -92,23 +93,13 @@ def test_prepare_requires_auth(client):
     assert r.status_code == 401
 
 
-def test_prepare_returns_positions_and_move_skeleton(client):
+def test_prepare_returns_archive_metadata_without_engine_inputs(client):
     _register(client, "a@example.com")
-    body = _prepare(client)
-    assert "engine" not in body
-    assert isinstance(body["depth"], int)
+    body = client.post("/api/analyze/prepare", json={"pgn": _PGN}, headers=csrf_headers(client)).json()
+    assert set(body) == {"game_id", "import_summary", "pgn", "saved_analysis"}
     assert body["game_id"]
-    # 4 plies => 4 fen_before + the final fen_after = 5 distinct positions.
-    assert len(body["positions"]) == 5
-    assert [m["san"] for m in body["moves"]] == ["e4", "e5", "Nf3", "Nc6"]
-    # The analyzed game's own PGN: the client re-parses exactly this text.
     assert body["pgn"].strip().endswith("1. e4 e5 2. Nf3 Nc6 *")
     assert '[White "Alice"]' in body["pgn"]
-    # rating echoes the owner's pinned Maia3 strength; a fresh user is unset → AUTO
-    # (None), resolved client-side. When pinned it is a positive int.
-    assert body["brilliant"]["enabled"] is True
-    rating = body["brilliant"]["rating"]
-    assert rating is None or rating >= 1
 
 
 def test_prepare_names_the_saved_analysis_a_repeat_run_can_reopen(client):

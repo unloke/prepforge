@@ -18,7 +18,7 @@ import {
   BRILLIANT_MIN_TRAP_GAP,
   BRILLIANT_MIN_ONLY_MOVE_GAP,
   BRILLIANT_MIN_SACRIFICE,
-} from "../generated/shared-constants.js";
+} from "../grade-thresholds.js";
 
 // A passing trap_gap (well over the 0.05 bar) for the brilliant tests that isolate the
 // other layers — the natural human move throws away ~half a win chance.
@@ -351,13 +351,7 @@ describe("Brilliant detection (Maia vs engine, no SEE)", () => {
   });
 
   it("a near-best (Excellent-tier) move is a brilliant candidate too, not just the literal #1", () => {
-    // winDelta <= 2 (the server's EXCELLENT band, win-chance loss <= excellent_loss 0.02)
-    // but not the engine's literal #1 — still eligible to be queried, matching
-    // services/brilliant.py. Label vs classification: the SERVER classifies such a
-    // move EXCELLENT (classify_move only returns BEST on played === best_move_uci);
-    // the FRONTEND's classifyMoveRich maps winDelta <= 2 to its display label "Best
-    // move" (code "best") — the bands coincide, but they are different systems. The
-    // eligibility gate mirrors the server's `BEST || EXCELLENT` either way.
+    // The live Coach displays the Excellent band as Best.
     const fenBefore = "6k1/8/2p5/8/8/8/8/5BK1 w - - 0 1";
     const f = buildMoveFeatures({
       mover: "white",

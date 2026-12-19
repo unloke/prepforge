@@ -218,7 +218,7 @@ function listTemplate() {
 
 const REPS = (over = {}) => ({
   repertoires: [
-    { id: "rep-1", name: "Caro-Kann: Advance", color: "black", is_active: true, visibility: "private", health: { trainable: 40, mastered: 20, weak: 6, due: 9, learning: 3, untrained: 2, mastery_pct: 50 }, ...(over.rep1 || {}) },
+    { id: "rep-1", name: "Caro-Kann: Advance", color: "black", is_active: true, visibility: "private", recall_pct: 72, health: { trainable: 40, mastered: 20, weak: 6, due: 9, learning: 3, untrained: 2, mastery_pct: 50 }, ...(over.rep1 || {}) },
     { id: "rep-2", name: "London System", color: "white", is_active: true, visibility: "private", health: null, ...(over.rep2 || {}) },
   ],
   shared: over.shared || [],
@@ -317,7 +317,7 @@ describe("Library row reconciliation", () => {
   });
 
   it("rebuilds only the row whose content changed, and a refresh enters nothing", async () => {
-    payloads = [REPS(), REPS({ rep1: { health: { trainable: 40, mastered: 26, weak: 0, due: 0, learning: 0, untrained: 2, mastery_pct: 62 } } })];
+    payloads = [REPS(), REPS({ rep1: { recall_pct: 79, health: { trainable: 40, mastered: 26, weak: 0, due: 0, learning: 0, untrained: 2, mastery_pct: 62 } } })];
     build();
     await view.loadDashboardRepertoires();
     settle();

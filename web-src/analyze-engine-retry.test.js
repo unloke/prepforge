@@ -1,3 +1,5 @@
+import { startReviewArchive } from "./analyze-saved-run.js";
+import { prepareReview } from "./local-review.js";
 import { expect, it, vi } from "vitest";
 import { appSource } from "./test-app-source.js";
 import { createEngineProfileManager, CRASH_KEY } from "./engine/engine-profile.js";
@@ -45,7 +47,7 @@ function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === posit
       updateJob: vi.fn(), lockJob: vi.fn(), completeJob: vi.fn(), cancelJob: vi.fn(), failJob: vi.fn() },
     invalidateAnalysisSource: () => 1, analysisRecallSeq: 1, currentOwnerId: () => "owner", ...asSlices({}), 
     hideAnalysisHandoff: vi.fn(), loadPgnIntoAnalyze: async () => true, engineLifecycleMark: vi.fn(() => 0),
-    postJson: vi.fn(async path => path === "/api/analyze/prepare"
+    prepareReview, effectiveStockfishDepth: () => 12, postJson: vi.fn(async path => path === "/api/analyze/prepare"
       ? { game_id: "game", pgn: "1. e4", positions, depth: 12, brilliant: { enabled: !!assess }, moves: [{}] } : (save ? save() : { moves: [] })),
     renderImportPicker: vi.fn(), maiaAnalysisEnabled: () => !!assess, isHandheld: () => true,
     getSharedMaia3Provider: () => ({ warmup: async () => {}, subscribeInitProgress: () => () => {} }),
@@ -55,7 +57,7 @@ function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === posit
     }) }),
     analysisStore: async () => store, ensureAnalyzeView: async () => ({ liveEvalChart: () => vi.fn() }),
     createEngineAnalysisRun: manager.createEngineAnalysisRun, readyIfCached: manager.readyIfCached,
-    engineIdentity, savedRunReads: async () => null, api: vi.fn(),
+    engineIdentity, startReviewArchive, api: vi.fn(),
     saveCheckpoint: vi.fn(async () => true), finishAnalyzeCheckpoint: vi.fn(async () => {}),
     refreshAnalysisHistoryIfOpen: vi.fn(), resetAnalysisVariations: vi.fn(), showAnalysisPly: vi.fn(),
     rebuildAnalysisVariations: vi.fn(async () => true),
@@ -78,6 +80,20 @@ it("retries a whole-game engine failure using finished positions on the same net
   expect(f.deps.notices.failJob).not.toHaveBeenCalled();
   expect(f.data.has(CRASH_KEY)).toBe(false);
   expect(f.button.disabled).toBe(false);
+});
+
+it("renders before a slow single-game import and uses its id to save", async () => {
+  const f = fixture({ fail: () => false });
+  let finish;
+  f.deps.postJson.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const running = f.run();
+  await vi.waitFor(() => expect(f.deps.renderAnalysis).toHaveBeenCalled());
+  expect(f.searches).toHaveLength(2);
+  expect(f.deps.postJson).toHaveBeenCalledTimes(1);
+  finish({ game_id: "late" });
+  await running;
+  expect(f.deps.postJson).toHaveBeenLastCalledWith("/api/analyze/save", expect.objectContaining({ game_id: "late" }));
+  expect(f.deps.renderAnalysis.mock.calls[0][0].game_id).toBe("late");
 });
 
 it("keeps the whole-analysis guard after the engine pass until save/render ends", async () => {

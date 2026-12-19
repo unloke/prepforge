@@ -33,7 +33,7 @@ const FIXTURE_REPS = {
       color: "black",
       root_fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       notes: "", tags: [], is_active: true, team_id: null, visibility: "private",
-      health: { trainable: 40, mastered: 20, weak: 6, due: 9, learning: 3, untrained: 2, mastery_pct: 50, shallow_lines: 1 },
+      recall_pct: 74, health: { trainable: 40, mastered: 20, weak: 6, due: 9, learning: 3, untrained: 2, mastery_pct: 50, shallow_lines: 1 },
     },
     {
       id: "rep-2",
@@ -41,7 +41,7 @@ const FIXTURE_REPS = {
       color: "white",
       root_fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       notes: "", tags: [], is_active: true, team_id: null, visibility: "private",
-      health: { trainable: 30, mastered: 28, weak: 0, due: 0, learning: 2, untrained: 0, mastery_pct: 93, shallow_lines: 0 },
+      recall_pct: 93, health: { trainable: 30, mastered: 28, weak: 0, due: 0, learning: 2, untrained: 0, mastery_pct: 93, shallow_lines: 0 },
     },
     {
       id: "rep-3",
@@ -271,12 +271,12 @@ async function runViewport(vp) {
     await page.waitForTimeout(250);
     check(!(await page.locator("#lib-filter-search").isVisible()), "Cancel folds the search field away");
     // The mastery figure is the row's trailing value on a phone: the desktop
-    // has a Mastery column header, a phone has none, so the number is named.
+    // has a Recall column header, a phone has none, so the number is named.
     const phoneMastery = page.locator('#dashboard-repertoires .lib-row[data-repertoire-id="rep-1"] .lib-cell-mastery');
     check(await phoneMastery.isVisible(), "the mastery figure must be visible on a phone");
     const phoneMasteryText = (await phoneMastery.textContent()) || "";
-    check(/50%/.test(phoneMasteryText) && /mastered/.test(phoneMasteryText),
-      `the phone mastery figure should read "50% mastered", got "${phoneMasteryText}"`);
+    check(/74%/.test(phoneMasteryText) && /recall/.test(phoneMasteryText),
+      `the phone mastery figure should read "74% recall", got "${phoneMasteryText}"`);
     // The phone checklist hides the finished steps, so a step number would
     // point at a list the phone never drew.
     const phoneStepBadge = page.locator("#dashboard-steps .step:not(.is-done) .step-n");
@@ -431,9 +431,9 @@ async function runViewport(vp) {
   check(await importDialog.locator("textarea").inputValue() === "this is not chess PGN 123", "rejected PGN text is preserved");
   await page.keyboard.press("Escape");
 
-  // Mastery bar carries the health pct.
+  // The bar carries the recall percentage.
   const barWidth = await page.locator("#dashboard-repertoires .lib-row:first-child .lib-mbar i.is-mastered").getAttribute("style");
-  check(/width:\s*50%/.test(barWidth || ""), `first row mastery bar should be 50%, got "${barWidth}"`);
+  check(/width:\s*74%/.test(barWidth || ""), `first row recall bar should be 74%, got "${barWidth}"`);
 
   const row2 = page.locator('#dashboard-repertoires .lib-row[data-repertoire-id="rep-2"]');
   // A click (or tap) on a row opens the workspace directly.

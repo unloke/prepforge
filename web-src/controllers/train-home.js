@@ -375,7 +375,8 @@ export async function paintTrainHome() {
   const outlookFromSkeleton = Boolean(outlook.querySelector?.(".skeleton-text"));
   const nextEl = document.getElementById("train-due-next"), nextFromSkeleton = Boolean(nextEl?.querySelector?.(".skeleton-text"));
   paintDueNext(resolved?.next_session?.upcoming);
-  outlook.innerHTML = outlookHtml(resolved?.outlook);
+  const forecast = outlookHtml(resolved?.outlook);
+  outlook.innerHTML = forecast ? html`<details><summary>Schedule</summary>${forecast}</details>` : "";
   outlook.hidden = !outlook.innerHTML;
   if (outlookFromSkeleton && !outlook.hidden) enterOnce(outlook);
   if (nextFromSkeleton && !nextEl.hidden) enterOnce(nextEl);

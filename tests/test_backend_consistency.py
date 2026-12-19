@@ -192,12 +192,30 @@ def test_sync_replayed_old_state_does_not_regress_position_or_queue(repo):
     assert stored.line_order == queue
 
 
+def test_reply_probability_updates_use_native_ids(repo):
+    rep, ids = _build(repo)
+    owner = tid("t-owner")
+    repo.claim_repertoire(rep.id, owner)
+    revision = repo.repertoire_revision(rep.id)
+    changes = {ids["e5"]: 0.25, ids["d5"]: 0.75, ids["e4"]: 1.0}
+    saved = repo.record_reply_probabilities(rep.id, revision, changes)
+    assert set(saved) == {ids["e5"], ids["d5"]}
+    assert repo.record_reply_probabilities(rep.id, revision, changes) == []
+    loaded = repo.load_repertoire(rep.id)
+    assert {n.id: n.maia_probability for n in loaded.root_node.walk() if n.maia_probability is not None} == {
+        ids["e5"]: 0.25, ids["d5"]: 0.75,
+    }
+
+
 def test_expired_mastery_listing_recomputes_all_categories(repo):
     rep, ids = _build(repo)
     repo.claim_repertoire(rep.id, tid("t-owner"))
     progress = _mastered(ids["e4"])
     _seed_progress(repo, rep.id, [progress])
     cached = compute_health(rep.root_node, rep.color, {progress.node_id: progress})
+    from prepforge_chess.services.progress import recall_percentages
+    rows = repo.recall_rows(tid("t-owner"), [rep.id])
+    assert 0 < recall_percentages(rows, datetime.now(timezone.utc))[rep.id] < 100
     assert cached.mastery_pct == 20
     repo.set_repertoire_health(rep.id, cached.to_dict())
     progress.due_at = datetime.now(timezone.utc) - timedelta(seconds=1)

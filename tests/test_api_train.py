@@ -158,7 +158,7 @@ def test_smart_summary_preview_counts_the_next_queue(client):
     body = client.get("/api/train/smart/summary?mixed=true&preview=true").json()
     counts = {k: v for k, v in body["next_session"].items() if k != "upcoming"}
     assert counts == {
-        "weak": 0, "due": 0, "new": 1, "polish": 0, "cards": 1, "resumed": 0, "left": 1,
+        "weak": 0, "due": 0, "new": 1, "polish": 0, "cards": 1, "resumed": 0, "targets": 1,
     }
     assert body["outlook"] == {"now": 0, "today": 0, "week": 0, "next": None}
     # Home lists the queue's first cards: the move each one asks for, its kind.

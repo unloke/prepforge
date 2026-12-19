@@ -239,11 +239,11 @@ describe("upsert/merge into existing nodes (mirrors _upsert_child)", () => {
     const plan = await run({ rootFen: B_ROOT, maia, existingSubtree, budget: 1 });
 
     expect(plan.addedCount).toBe(0);
-    expect(plan.updatedCount).toBe(2);
+    expect(plan.updatedCount).toBe(3);
     const byId = Object.fromEntries(updates(plan).map((u) => [u.nodeId, u]));
     expect(byId.a).toMatchObject({ maiaProbability: 0.5 });
     expect(byId.a).not.toHaveProperty("source");
-    expect(byId.b).toBeUndefined(); // Authored choices are reused verbatim.
+    expect(byId.b).toEqual({ action: "updated", nodeId: "b", maiaProbability: 0.4 });
     expect(byId.c).toBeUndefined(); // unchanged
     expect(byId.d).toEqual({ action: "updated", nodeId: "d", maiaProbability: 0.4 });
   });

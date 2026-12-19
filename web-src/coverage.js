@@ -197,6 +197,7 @@ export async function runCoverageScan({
     return queue.splice(bestIdx, 1)[0];
   };
 
+  const measured = new Map();
   function processOpponentPredictions(item, node, info, predictions) {
     const { nodeId, reach, ply, transposed } = item;
     const legal = info.legal ??= new Map(new Chess(node.fen).moves({ verbose: true }).map(m => [m.lan, m.san]));
@@ -217,6 +218,13 @@ export async function runCoverageScan({
     unknownMass += reach * Math.max(0, 1 - total);
     if (total < 0.99999) reasons.add("model-mass");
     const posKey = fenPosKey(node.fen);
+    for (const parent of walk.byPosKey.get(posKey) || []) {
+      for (const child of walk.children.get(parent.id) || []) {
+        if (child.maia_probability == null && probabilities.has(child.uci)) {
+          measured.set(child.id, probabilities.get(child.uci) * scale);
+        }
+      }
+    }
     const path = pathTo(walk, nodeId);
     for (const [uci, rawProb] of probabilities) {
       const prob = rawProb * scale;
@@ -331,6 +339,7 @@ export async function runCoverageScan({
     Number(b.kind === "missing_reply") - Number(a.kind === "missing_reply") ||
     a.depth - b.depth || a.gapId.localeCompare(b.gapId));
   return {
+    measured,
     algorithmVersion: COVERAGE_ALGORITHM_VERSION,
     ownPolicy: "prepared-weighted", rootNodeId: root.id, maxDepth,
     coverage: coveredMass, coveredMass, gapMass, unknownMass, scannedNodes,

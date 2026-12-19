@@ -1,5 +1,5 @@
 {
-  "description": "Cross-end classification contract. Both production classifiers — the server (src/prepforge_chess/services/classification.py) and the browser Coach (web-src/coach/features.js) — must produce the same classification semantics for every case here. The implementations stay independent; this fixture is the only shared source of truth. Consumed by tests/test_classification_golden.py (server) and web-src/coach/classification-golden.test.js (browser).",
+  "description": "Regression cases for the Coach and live review grades.",
   "version": 2,
   "win_chance_scale": {
     "sigmoid_scale": 0.00368208,
@@ -15,7 +15,7 @@
   "brilliant_candidate_max_win_delta_pct": 2,
   "notes": [
     "loss_pct is shared across both ends, including finite mate mapping and the ?1000 centipawn clamp. Literal best moves short-circuit server loss to zero while browser features retain the measured delta.",
-    "brilliant_candidate is the 2% Brilliant-eligibility edge: server-side it is 'classified BEST or EXCELLENT' (services/brilliant.py), browser-side 'isBest || winDelta <= 2' (features.js BRILLIANT_MAX_CANDIDATE_WIN_DELTA).",
+    "brilliant_candidate allows the first choice or a loss of at most two percentage points.",
     "Boundary cases use the adjacent integer centipawn pair that straddles each threshold, so a threshold drift of even one tier flips a golden expectation."
   ],
   "cases": [

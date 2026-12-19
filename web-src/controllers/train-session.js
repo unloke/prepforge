@@ -779,7 +779,7 @@ async function answerAlternative({ fen, playedUci, san, still, reopen }) {
   trainState.trainBusy = true;
   await optimisticBoardMove(boards.train, fen, playedUci, false);
   setTrainBanner("review", "Also in your repertoire", `${san} is your prep too. This card drills another move.`);
-  await sleep(900);
+  await sleep(450);
   if (!still()) return;
   try {
     await reopen();
@@ -1137,9 +1137,10 @@ async function presentSmartPrompt(prompt, { attempt = 1 } = {}) {
     clearBlitzTimer(); // learning is never against the clock
   } else {
     const cueSan = promptCueSan(smart, prompt);
+    const others = (prompt.target?.alternatives || []).map(alt => alt.san).filter(Boolean);
     setTrainBanner(
       "move",
-      "Your move",
+      others.length ? `Your move · except ${others.join(", ")}` : "Your move",
       `${trainState.smart.cardKinds[prompt.kind]?.label || "Review"} · ${cueSan ? `answer ${cueSan}` : "play your prep"}`,
     );
     if (smart.blitz && smart.attempt === 1) startBlitzTimer(smart, prompt);

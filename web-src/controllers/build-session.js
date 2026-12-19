@@ -34,7 +34,7 @@ import { appState, buildState, trainState, boards, notices, START_FEN } from "..
 import { boardAfterMove, boardInfo, optimisticBoardMove } from "../board/ui.js";
 import { buildDockFolded, buildDockTab, buildOpMatchesRepertoire, buildProvisionalNode, buildView, deleteBuildNodeLocal,
   explorerDb, explorerDrawerOpen, explorerEvalEngine, hasPendingBuildOpsFor, isBuildReadOnly, normalizeUci, queueBuildAdd,
-  reapplyPendingBuildDeletes, reapplyPendingBuildNodes, renderBuilderTree, renderBuildSync, resolveBuildId, sameFenPosition, setBuildSync } from "../build-entry.js";
+  reapplyPendingBuildDeletes, reapplyPendingBuildNodes, renderBuilderTree, renderBuildSync, resolveBuildId, sameFenPosition, setBuildInspector, storedBuildDockTab, setBuildSync } from "../build-entry.js";
 import { effectiveMaiaRating, effectiveStockfishDepth } from "../core/prefs.js";
 import { engineWidget, EXPLORER_EVAL_MAX_LINES } from "../core/engine.js";
 import { announceRepertoireChanged } from "../repertoire-changes.js";
@@ -686,7 +686,11 @@ async function refreshExplorerPanel() {
       showExplorerHint(rows, `Lichess asks for a short pause - retrying in ~${secs}s.`);
       setTimeout(() => { if (seq === explorerSeq) void refreshExplorerPanel(); }, error.retryInMs + 250);
     } else if (/link your lichess account/i.test(error.message || "")) {
-      // Retrying cannot help until an account is linked: offer the link.
+      // Use the token response so a slow account refresh never hides Explorer.
+      if (!storedBuildDockTab() && explorerDrawerOpen()) {
+        setBuildInspector("coverage", { remember: false });
+        return;
+      }
       showExplorerHint(rows, html`${label} needs your Lichess account. <button type="button" class="btn sm" data-explorer-link>Link Lichess</button>`);
       rows.querySelector("[data-explorer-link]")?.addEventListener("click", () => {
         openSettingsSection("set-connections").catch(() => {});

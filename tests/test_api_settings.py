@@ -1,10 +1,6 @@
 """Phase 2b-2d-iii: ported settings endpoint (per-owner preferences).
 
-The only persistent preference in the browser-compute model is the Stockfish analysis
-depth. Unlike the legacy single-tenant server (global ``app_settings``), the SaaS API
-stores it **per owner** on ``user_profiles.settings_json`` — so these tests prove both
-the round-trip and the multi-tenant isolation, plus that ``/api/analyze/prepare`` echoes
-the owner's configured depth.
+Owner preferences are stored in user_profiles.settings_json.
 """
 from __future__ import annotations
 
@@ -154,20 +150,6 @@ def test_depth_is_per_owner(client):
     # B's depth is unaffected by A's write.
     default = other.get("/api/settings").json()["stockfish_depth_range"]["default"]
     assert other.get("/api/settings").json()["stockfish_depth"] == default
-
-
-# ---- analyze prepare echoes the configured depth ---------------------------
-
-_PGN = '[Event "T"]\n[White "A"]\n[Black "B"]\n[Result "*"]\n\n1. e4 e5 *\n'
-
-
-def test_prepare_echoes_owner_depth(client):
-    _register(client, "a@example.com")
-    _set_depth(client, 9)
-    prepared = client.post(
-        "/api/analyze/prepare", json={"pgn": _PGN}, headers=csrf_headers(client)
-    ).json()
-    assert prepared["depth"] == 9
 
 
 # ---- Games / Scout sources ---------------------------------------------------

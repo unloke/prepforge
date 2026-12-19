@@ -3,8 +3,7 @@ import { routeLichessAccount } from "./lichess-profile-route.mjs";
 // Checks at 1440x900 / 1180x900 / 982x614 / 390x844 / 390x660:
 //   - no horizontal overflow, no console errors
 //   - COOP/COEP headers → the real browser Stockfish is available
-//   - demo PGN runs through the REAL pipeline: server stubs provide prepare
-//     (depth 4, Maia off) + save; Stockfish evaluates 5 positions
+//   - demo PGN runs locally with Stockfish at depth 4 and Maia off
 //   - coach card, win-chance chart, move grid, class bars render
 //   - board-side eval bar shows the real white share and tracks the ply
 import { createServer } from "node:http";
@@ -44,7 +43,7 @@ const DEMO_MOVES = (() => {
   void fens;
   return moves;
 })();
-const DEMO_FENS = [DEMO_MOVES[0].fen_before, ...DEMO_MOVES.map((m) => m.fen_after)];
+
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
@@ -52,6 +51,7 @@ const PORT = Number(process.env.ANALYZE_SMOKE_PORT || 8803);
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml" };
 
 const api = (path) => {
+  if (path.startsWith("/api/settings")) return { stockfish_depth: 4 };
   if (path.startsWith("/api/auth/me")) return { id: "u1", display_name: "T", email: "t@x" };
   if (path.startsWith("/api/auth/providers")) return { google: false };
   if (path.startsWith("/api/csrf")) return { csrf_token: "x" };
@@ -259,25 +259,14 @@ async function runViewport(vp) {
       `${label}: Report text columns must keep their x edges within 1px: ${JSON.stringify({ before, after, diffs })}`);
   };
 
-  // Server-side analysis pipeline stubs: prepare returns the demo game's REAL
-  // position FENs (derived in Node with chess.js — the browser Stockfish
-  // evaluates them at depth 4); save echoes a real-shape contract
-  // response. Maia stays OFF (no brilliant config) so no 46 MB model download.
+  // Real local review at the depth returned by Settings.
   let saveGate = null, sawSave = null;
   await page.route("**/api/analyze/prepare", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        game_id: "smoke-game",
-        // The analyzed game's own text, as the real server returns it (the client
-        // re-parses this for its variations and refuses a run without it).
-        pgn: DEMO_PGN_MOVETEXT,
-        depth: 4,
-        engine: "stockfish (browser)",
-        positions: DEMO_FENS,
-        moves: DEMO_MOVES,
-        brilliant: { enabled: false },
+        game_id: "smoke-game", saved_analysis: null,
       }),
     });
   });

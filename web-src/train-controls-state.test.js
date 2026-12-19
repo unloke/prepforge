@@ -95,10 +95,10 @@ describe("Home rows", () => {
     await vi.waitFor(() => expect(flush).toHaveBeenCalledOnce());
     expect(appState.smart.cardIndex).toBe(2);
     expect(deps.api).not.toHaveBeenCalled();
-    deps.api.mockResolvedValue({ next_session: { cards: 3, left: 3, resumed: true, upcoming: [{ kind: "due", repertoire_id: "r1", repertoire_name: "Remaining" }] } });
+    deps.api.mockResolvedValue({ next_session: { cards: 3, targets: 3, resumed: true, upcoming: [{ kind: "due", repertoire_id: "r1", repertoire_name: "Remaining" }] } });
     release(true);
     await leaving;
-    await vi.waitFor(() => expect(doc.getElementById("train-due-meta").textContent).toBe("3 cards left"));
+    await vi.waitFor(() => expect(doc.getElementById("train-due-meta").textContent).toBe("3 moves left"));
     expect(doc.getElementById("train-due-next").innerHTML).toContain("Remaining");
   });
   it("a guest's drill rows lead to sign-in and stay pressable; Practice still plays", async () => {
@@ -122,18 +122,18 @@ describe("Home rows", () => {
 
   it("the Due row reads the preview for its own scope and paints Resume from it", async () => {
     const { deps } = setup({ trainScope: { repertoireId: "r1", label: "Italian" } });
-    deps.api.mockResolvedValue({ next_session: { cards: 4, resumed: true, left: 2, due: 2 }, outlook: { now: 2, today: 2, week: 3 } });
+    deps.api.mockResolvedValue({ next_session: { cards: 4, resumed: true, targets: 2, due: 2 }, outlook: { now: 2, today: 2, week: 3 } });
     await createTrainHome(deps).paintTrainHome();
     expect(deps.api).toHaveBeenCalledWith(expect.stringContaining("summary?repertoire_id=r1&preview=true"));
     expect(doc.getElementById("start-train").textContent).toBe("Resume");
-    expect(doc.getElementById("train-due-meta").textContent).toBe("2 cards left");
+    expect(doc.getElementById("train-due-meta").textContent).toBe("2 moves left");
   });
 
   it("the Due row lists its next cards, and each narrows the queue to its repertoire", async () => {
     const { deps } = setup({ signedIn: true });
     deps.api.mockResolvedValue({
       next_session: {
-        cards: 2, resumed: 0, left: 2, due: 1,
+        cards: 2, resumed: 0, targets: 2, due: 1,
         upcoming: [{ kind: "due", repertoire_id: "r1", repertoire_name: "Italian", color: "white", line: "1.e4 e5 2.Nf3" }],
       },
       outlook: { now: 1, today: 1, week: 2 },

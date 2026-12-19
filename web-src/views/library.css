@@ -447,11 +447,7 @@
 #view-dashboard .lib-mastery-word { display: none; }
 
 
-/* Mastery bar: a visible track (so 0% still reads as an empty bar, not a
-   missing one) and enough height to compare rows at a glance. One hue: the
-   trained-but-not-mastered part is the same green, paler, so the bar reads as
-   one measure ("how much of this repertoire have you got") rather than two
-   unrelated quantities in green and blue. */
+/* Keep the track visible even when predicted recall rounds to zero. */
 .lib-mbar {
   flex: 0 0 112px;
   width: 112px;
@@ -470,9 +466,6 @@
   border-radius: inherit;
   transition: width var(--dur-slow) var(--ease-out);
 }
-
-
-.lib-mbar i.is-started { background: color-mix(in srgb, var(--text) 40%, var(--line-strong)); }
 
 
 .lib-mbar i.is-mastered { background: var(--text); }

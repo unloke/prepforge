@@ -128,10 +128,10 @@ def test_repertoire_listing_carries_only_what_a_row_draws(client):
         headers=csrf_headers(client),
     )
     rep = client.get("/api/repertoires").json()["repertoires"][0]
-    assert set(rep) == {"id", "name", "color", "health", "is_active", "shared"}
+    assert set(rep) == {"id", "name", "color", "health", "recall_pct", "is_active", "shared"}
     health = rep["health"]
     if health is not None:
-        assert set(health) == {"trainable", "untrained", "learning", "weak", "due", "mastered", "mastery_pct", "computed_at"}
+        assert set(health) == {"trainable", "untrained", "learning", "weak", "due", "mastered", "computed_at"}
         assert "revision" not in health and "shallow_lines" not in health
 
 

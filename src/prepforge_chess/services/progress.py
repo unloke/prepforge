@@ -11,12 +11,13 @@ It is intentionally pure (no DB, no engine) so it is cheap to unit-test.
 """
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
 from prepforge_chess.core.models import Color, OpeningNode, TrainingProgress
-from prepforge_chess.services.srs import is_mastered, is_weak
+from prepforge_chess.services.srs import is_mastered, is_weak, retrievability
 
 
 # Mastery states, worst-to-best urgency order for the heatmap legend.
@@ -233,3 +234,46 @@ def compute_health(
         mastery_pct=mastery_pct,
         shallow_lines=_count_shallow_lines(root, color),
     )
+
+
+def unmeasured_share(probabilities: Iterable[Optional[float]]) -> float:
+    remaining, unknown = 1.0, 0
+    for probability in probabilities:
+        if probability is None:
+            unknown += 1
+        else:
+            remaining -= probability
+    return max(0.0, remaining) / unknown if unknown else 0.0
+
+
+def recall_percentages(rows, now: datetime) -> dict[str, int]:
+    """One vote per position + move at its highest reachable path weight."""
+    children = defaultdict(list)
+    for rep, node, parent, card, probability, state, stability, reviewed in rows:
+        children[parent].append((rep, node, card, probability, state, stability, reviewed))
+    scores = {}
+    for rep, root, *_ in children[None]:
+        cards = {}
+        stack = [(root, 1.0)]
+        while stack:
+            parent, reach = stack.pop()
+            replies = children.get(parent)
+            if not replies:
+                continue
+            share = unmeasured_share(r[3] for r in replies) if replies[0][2] is None else 1.0
+            for _, node, card, probability, state, stability, reviewed in replies:
+                if card is None:
+                    weight = reach * (share if probability is None else probability)
+                else:
+                    weight = reach
+                    if card not in cards or cards[card][0] < weight:
+                        cards[card] = (weight, state, stability, reviewed)
+                stack.append((node, weight))
+        mass = remembered = 0.0
+        for weight, state, stability, reviewed in cards.values():
+            mass += weight
+            if state and stability and reviewed:
+                progress = TrainingProgress("", state=state, stability=stability, last_reviewed_at=reviewed)
+                remembered += weight * retrievability(progress, now=now)
+        scores[rep] = round(100 * remembered / mass) if mass else 0
+    return scores

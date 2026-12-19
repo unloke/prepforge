@@ -26,9 +26,7 @@ import { Chess } from "chess.js";
 
 const PGN = "1. e4 e5 2. Nf3 Nc6 3. Bb5 (3. Bc4 Bc5 (3... Nf6 4. d3) 4. c3) 3... a6 4. Ba4 Nf6";
 const MAINLINE_SANS = ["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6"];
-// Every position this smoke asserts, derived with chess.js in Node (the browser
-// engine evaluates these REAL FENs; the classification labels below are a
-// deterministic stand-in for the server classifier).
+// Derive the fixture positions with chess.js.
 const fenOf = (sans) => { const c = new Chess(); for (const s of sans) c.move(s); return c.fen(); };
 const MAINLINE = (() => {
   const chess = new Chess();

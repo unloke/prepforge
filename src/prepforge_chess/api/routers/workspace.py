@@ -9,7 +9,7 @@ import re
 import uuid
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Literal, TypeVar
+from typing import Annotated, Any, Callable, Literal, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
@@ -20,6 +20,7 @@ from prepforge_chess.core.limits import (
     MAX_REPERTOIRE_PACKAGE_CHARS,
     MAX_ANNOTATIONS_PER_KIND,
     MAX_ADD_MOVES_BATCH,
+    MAX_PLAN_CHANGES,
     MAX_DELETE_NODES_BATCH,
     PGN_LIMITS,
 )
@@ -38,6 +39,7 @@ from prepforge_chess.services.opening_builder import (
     OpeningBuilderService,
     PlanSummary,
 )
+from prepforge_chess.services.progress import recall_percentages
 from prepforge_chess.services import streak
 from prepforge_chess.services.workflows import (
     build_payload_for_viewer,
@@ -181,7 +183,7 @@ def _weekly_recap(
     }
 
 
-_LISTING_HEALTH_FIELDS = ("trainable", "untrained", "learning", "weak", "due", "mastered", "mastery_pct", "computed_at")
+_LISTING_HEALTH_FIELDS = ("trainable", "untrained", "learning", "weak", "due", "mastered", "computed_at")
 
 
 def _listing_health(health: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -201,26 +203,27 @@ def list_repertoires(
     owner: str = Depends(current_owner),
     repo: WorkspaceRoutes = Depends(get_repository),
 ) -> dict[str, Any]:
-    """The caller's own repertoires (metadata + a cached ``health`` badge — no tree
-    load and no per-row health walk; the badge is refreshed off the Build payload and
-    train summary, and is ``None`` until a rep is first opened/trained), plus a
-    lightweight ``shared`` list of repertoires others shared with the caller, each
-    at the caller's role (no health/tree load to keep this cheap)."""
+    """Return live owner counts and recall, plus lightweight shared rows.
+
+    Only practiced trees need the extra batched projection of links and FSRS
+    fields. Shared rows never include the other owner's training history.
+    """
+    rows = repo.list_owner_repertoire_listings(owner_user_id=owner)
+    practiced = [row["id"] for row in rows if row["health"]
+                 and row["health"]["trainable"] > row["health"]["untrained"]]
+    recall = recall_percentages(repo.recall_rows(owner, practiced), datetime.now(timezone.utc)) if practiced else {}
     return {
         "repertoires": [
             {
                 "id": row["id"],
                 "name": row["name"],
                 "color": row["color"],
-                # Cached coverage badge (None until first opened/trained); not recomputed here.
-                # Only the counts the rows draw (trainable / untrained / weak / due /
-                # mastered / mastery_pct): this listing is fetched several times per
-                # boot, so its cache bookkeeping (computed_at, revision) stays here.
                 "health": _listing_health(row["health"]),
+                "recall_pct": recall.get(row["id"], 0),
                 "is_active": row["is_active"],
                 "shared": row["shared"],
             }
-            for row in repo.list_owner_repertoire_listings(owner_user_id=owner)
+            for row in rows
         ],
         "shared": [
             {key: item[key] for key in ("id", "name", "color", "role", "team_id", "owner_display_name")}
@@ -897,6 +900,27 @@ def build_delete_nodes(
 # re-validates every move's legality + parentage, RECOMPUTES the persisted flags
 # itself (never trusting the client), and persists all-or-nothing.
 # deploy doesn't run ("the server stores data, never computes chess").
+
+
+class ReplyProbabilities(BaseModel):
+    repertoire_id: str
+    revision: int
+    probabilities: dict[uuid.UUID, Annotated[float, Field(strict=True, ge=0, le=1)]] = Field(
+        min_length=1, max_length=MAX_PLAN_CHANGES,
+    )
+
+
+@router.post("/build/reply-probabilities")
+@limiter.limit("30/minute")
+def record_reply_probabilities(
+    request: Request,
+    body: ReplyProbabilities,
+    owner: str = Depends(current_owner),
+    repo: WorkspaceRoutes = Depends(get_repository),
+) -> dict[str, list[str]]:
+    owned_repertoire(repo, body.repertoire_id, owner)
+    saved = repo.record_reply_probabilities(body.repertoire_id, body.revision, {str(k): v for k, v in body.probabilities.items()})
+    return {"saved": saved}
 
 
 class ApplyPlanBody(BaseModel):

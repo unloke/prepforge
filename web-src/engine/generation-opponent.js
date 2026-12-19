@@ -140,6 +140,9 @@ export function createOpponentPlanner({
         isMate = isBest && bestCp >= 9000,
         rawUserProb = userProbs.has(uci) ? userProbs.get(uci) : null,
         pu = rawUserProb ?? 0;
+      if (PROTECTED_SOURCES.has(saved?.source) && rawUserProb != null && saved.maiaProbability == null) {
+        upsertChild(node, uci, saved.source, null, rawUserProb);
+      }
       let pb = pTilde.get(uci) ?? 0;
       if (isMate) pb = Math.max(pb, 0.55);
       else if (isBest && aCrit > 0) pb = Math.max(pb, capTot > 0 ? aCrit * capTot : aCrit);

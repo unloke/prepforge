@@ -16,6 +16,7 @@ function element() {
   const el = { innerHTML: "", attrs: {}, children: {}, listeners: {} };
   el.setAttribute = (name, value) => { el.attrs[name] = value; };
   el.addEventListener = (type, fn) => { el.listeners[type] = fn; };
+  el.querySelectorAll = () => [];
   el.querySelector = (selector) => {
     if (selector === ".atlas-imprint b") {
       if (!String(el.innerHTML).includes("atlas-imprint")) return null;

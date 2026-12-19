@@ -17,8 +17,7 @@ from prepforge_chess.api.deps import current_owner, get_repository
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.core.chess_core import ChessCore
 from prepforge_chess.services.analysis_view import analysis_result_to_payload
-from prepforge_chess.services.app_settings import owner_maia_rating, owner_stockfish_depth
-from prepforge_chess.services.brilliant import BrilliantConfig
+from prepforge_chess.services.app_settings import owner_stockfish_depth
 from prepforge_chess.services.browser_compute import (
     PositionPayloadError,
     review_snapshot,
@@ -153,71 +152,19 @@ def analyze_prepare(
     owner: str = Depends(current_owner),
     repo: AnalyzeRoutes = Depends(get_repository),
 ) -> dict[str, Any]:
-    """Import a PGN and return the positions the browser must evaluate.
-
-    ``positions`` is every distinct ``fen_before`` plus the final ``fen_after`` — the
-    complete set the classifier needs, since ``fen_after(N) == fen_before(N+1)``.
-    ``pgn`` is the SELECTED game's own PGN text: a multi-game paste is analyzed one
-    game at a time, and its other games' movetext must never be parsed as this one
-    (their branches would hang off this game's moves).
-    ``import_summary`` names every stored/failed game and which one is analyzed."""
+    """Archive a PGN and identify reusable reads and the selected batch game."""
     try:
         game_id, import_summary, game_pgn = _import_pgn_for_analysis(
             repo, body.pgn, owner, mode=body.mode, select_index=body.select_index
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    game = repo.load_game(game_id)
-    if game is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="game not found after import: {0}".format(game_id),
-        )
-
-    positions: list[str] = []
-    seen: set[str] = set()
-
-    def _add(fen: str) -> None:
-        if fen and fen not in seen:
-            seen.add(fen)
-            positions.append(fen)
-
-    moves_skeleton: list[dict[str, Any]] = []
-    for move in game.moves:
-        _add(move.fen_before)
-        moves_skeleton.append(
-            {
-                "ply": move.ply,
-                "move_number": move.move_number,
-                "side": move.side_to_move.value,
-                "san": move.san,
-                "comment": move.comment,
-                "uci": move.uci,
-                "fen_before": move.fen_before,
-                "fen_after": move.fen_after,
-            }
-        )
-    if game.moves:
-        _add(game.moves[-1].fen_after)
-
     return {
         "game_id": game_id,
         # The analyzed game alone, so the client can re-parse ITS branches without
         # splitting the paste itself (and without ever parsing the other games).
         "pgn": game_pgn,
         "import_summary": import_summary,
-        "depth": owner_stockfish_depth(repo, owner),
-        "positions": positions,
-        "moves": moves_skeleton,
-        # Brilliant detection toggle. The Maia3 strength used for the move
-        # assessments is resolved CLIENT-side (effectiveMaiaRating: Settings-pinned,
-        # else AUTO from the linked Lichess account, else default) so the read is
-        # personalized and matches the live coach. ``rating`` is echoed only as the
-        # owner's pinned preference (null = AUTO); ReplayMaia ignores it server-side.
-        "brilliant": {
-            "enabled": BrilliantConfig().enabled,
-            "rating": owner_maia_rating(repo, owner),
-        },
         # The latest saved analysis of this game (engine, depth, whether Maia ran),
         # or null. The browser reopens it instead of searching the whole game again
         # when it already covers this run. One row from the latest-analysis index.

@@ -118,7 +118,7 @@ export function atlasAnalysis(nodes, color, stateOf) {
     deepest: Math.max(0, ...depths.keys()) };
 }
 
-const numerals = ["I", "II", "III", "IV", "V"];
+const facetLabels = ["Replies", "Reach", "Depth", "Consistency", "Ease"];
 
 export function profileGlyph(scores) {
   const point = (i, scale) => {
@@ -126,7 +126,7 @@ export function profileGlyph(scores) {
     return `${(150 + Math.cos(angle) * 100 * scale).toFixed(2)},${(150 + Math.sin(angle) * 100 * scale).toFixed(2)}`;
   };
   const known = scores.map((value, i) => value == null ? null : { i, value }).filter(Boolean);
-  return html`<svg class="atlas-fingerprint" viewBox="0 0 300 300" aria-hidden="true"><circle class="atlas-orbit" cx="150" cy="150" r="126"/>${[0.25, 0.5, 0.75, 1].map((s) => html`<polygon class="atlas-grid" points="${scores.map((_, i) => point(i, s)).join(" ")}"/>`)}<path class="atlas-axis" d="${scores.map((_, i) => `M150,150L${point(i, 1.26)}`).join("")}"/>${known.length >= 3 ? html`<polygon class="atlas-envelope" points="${known.map(({ i, value }) => point(i, value / 100)).join(" ")}"/>` : ""}${known.map(({ i, value }) => { const [cx, cy] = point(i, value / 100).split(","); return html`<circle class="atlas-vertex" cx="${cx}" cy="${cy}" r="3"/>`; })}${scores.map((_, i) => { const [x, y] = point(i, 1.4).split(","); return html`<text x="${x}" y="${Number(y) + 4}" text-anchor="middle">${numerals[i]}</text>`; })}</svg>`;
+  return html`<svg class="atlas-fingerprint" viewBox="-15 -6 330 312" aria-hidden="true"><circle class="atlas-orbit" cx="150" cy="150" r="126"/>${[0.25, 0.5, 0.75, 1].map((s) => html`<polygon class="atlas-grid" points="${scores.map((_, i) => point(i, s)).join(" ")}"/>`)}<path class="atlas-axis" d="${scores.map((_, i) => `M150,150L${point(i, 1.26)}`).join("")}"/>${known.length >= 3 ? html`<polygon class="atlas-envelope" points="${known.map(({ i, value }) => point(i, value / 100)).join(" ")}"/>` : ""}${known.map(({ i, value }) => { const [cx, cy] = point(i, value / 100).split(","); return html`<circle class="atlas-vertex" cx="${cx}" cy="${cy}" r="3"/>`; })}${scores.map((_, i) => { const [x, y] = point(i, 1.4).split(","); return html`<text x="${x}" y="${Number(y) + 4}" text-anchor="middle">${facetLabels[i]}</text>`; })}</svg>`;
 }
 
 const percent = (value) => value == null ? "—" : String(Math.round(value));
@@ -179,17 +179,31 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
     const content = body.querySelector("[data-atlas-content]");
     const render = (result, error = null) => {
       const pending = !result && !error;
-      const profile = result || { score: null, facets: ["Replies", "Reach", "Depth", "Consistency", "Ease"].map((label) => ({ label, value: null, numerator: 0, denominator: 0, definition: error || "Calculating" })) };
+      const profile = result || { score: null, facets: facetLabels.map((label) => ({ label, value: null, numerator: 0, denominator: 0, definition: error || "Calculating" })) };
       content.setAttribute("aria-busy", String(pending));
       content.innerHTML = html`<div class="atlas-portrait"><section class="atlas-index" aria-label="Atlas preparation index" title="${error || "Calibrated estimate of supported opponent plans and opening handover, based on move-content review of 38 studies. Consistency and Ease describe learning load. Unrecorded moves and author intent remain unknown; this is not engine strength."}"><span class="atlas-kicker" role="status">${pending ? "Calculating…" : error ? "Unavailable" : "Preparation"}</span><div class="atlas-index-number"><strong>${atlasScoreText(profile)}</strong><span>/ 100</span></div><div class="atlas-index-rule"><i style="--value:${profile.score ?? 0}%"></i></div></section>
       <div class="atlas-seal">${profileGlyph(profile.facets.map((facet) => facet.value))}</div>
-      <section class="atlas-facets" aria-label="Preparation profile">${profile.facets.map((facet, i) => html`<div class="atlas-facet" title="${facet.definition}"><span class="atlas-facet-id">${numerals[i]}</span><span>${facet.label}</span><b>${percent(facet.value)}</b><div class="atlas-facet-track"><i style="--value:${facet.value ?? 0}%;--delay:${i * 70}ms"></i></div></div>`)}</section></div>
+      <section class="atlas-facets" aria-label="Preparation profile">${profile.facets.map((facet, i) => {
+        const scan = facet.key === "replies" && onScanCoverage && !appState.sharedToken;
+        const enabled = scan || (facet.nodeId && selectBuildNode);
+        return html`<button type="button" class="atlas-facet" data-facet="${i}" title="${facet.definition}"${enabled ? "" : html` disabled`}>
+          <span>${facet.label}</span><b>${percent(facet.value)}</b>
+          <span class="atlas-facet-track"><i style="--value:${facet.value ?? 0}%;--delay:${i * 70}ms"></i></span>
+        </button>`;
+      })}</section></div>
       <section class="atlas-map" aria-label="Repertoire routes"><div class="atlas-section-head"><h4>Lineage</h4><span>${String(data.leaves.length).padStart(2, "0")} ${data.leaves.length === 1 ? "route" : "routes"}</span></div>${routeGlyph(data.nodes, scope, buildState.buildCurrentNodeId, null, { interactive: Boolean(selectBuildNode) })}</section>
       <footer class="atlas-foot"><span><b>${moveCount}</b> ${nounOf(moveCount, "move")}</span><span><b>${data.forks}</b> ${nounOf(data.forks, "fork")}</span><span><b>${data.deepest}</b> depth</span>${personal ? html`<span class="atlas-imprint" title="Personal training imprint"><span>Imprint</span><b>${imprint()}</b></span>` : ""}<span class="atlas-actions">${onScanCoverage && !appState.sharedToken ? html`<button type="button" class="btn sm" data-atlas-coverage>Scan coverage</button>` : ""}${onTrain && data.trainable > 0 && !appState.sharedToken ? html`<button type="button" class="btn sm primary" data-atlas-train>Train</button>` : ""}</span></footer>`;
       content.querySelector("[data-atlas-coverage]")?.addEventListener("click", () => {
         close();
         onScanCoverage({ scope: scopeMode === "branch" ? "branch" : "repertoire" });
       });
+      for (const button of content.querySelectorAll("[data-facet]:enabled")) {
+        button.addEventListener("click", () => {
+          const facet = profile.facets[Number(button.dataset.facet)];
+          if (facet.key === "replies") content.querySelector("[data-atlas-coverage]").click();
+          else { close(); selectBuildNode(facet.nodeId); }
+        });
+      }
       content.querySelector("[data-atlas-train]")?.addEventListener("click", () => {
         close();
         onTrain({ branchNodeId: scopeMode === "branch" ? scope : null });

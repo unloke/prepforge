@@ -535,6 +535,7 @@ function switchView(name, { fromUrl = false } = {}) {
     preloadCoach().catch(() => {});
     preloadAnalyzeView().catch(() => {});
   }
+  if (name !== "build") coverageEntry?.coverageView?.stopAutomatic();
   if (name === "build") {
     // The address may name a repertoire nothing loaded yet (Train's, carried into Build's link): open it, as a reload would.
     preloadBuildView().catch(() => {}); const urlRep = parseWorkspaceLocation(window.location.href).repertoireId; if (urlRep && appState.signedIn && !shownOrLoadingRepertoireId()) void editRepertoire(urlRep, null, { fromUrl: true });
@@ -1302,7 +1303,7 @@ function bindEvents() {
     b.setAttribute("aria-pressed", String(b.dataset.db === explorerDb));
   });
   paintDockOptions({ tab: buildDockTab, db: explorerDb, scopeText: "" });
-  if (storedBuildDockTab() !== buildDockTab) setBuildInspector(storedBuildDockTab());
+  if (storedBuildDockTab() === "coverage") setBuildInspector("coverage", { remember: false });
   let storedPane = null;
   try { storedPane = localStorage.getItem(BUILD_PANE_KEY); } catch { /* blocked storage */ }
   const onPhone = globalThis.matchMedia?.("(max-width: 760px)").matches;
