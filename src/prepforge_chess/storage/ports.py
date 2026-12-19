@@ -189,7 +189,7 @@ class RepertoireWriter(UnitOfWork, RepertoireReader, EditAttribution, Protocol):
     ) -> None: ...
     def update_repertoire_fields(self, repertoire_id: str, **fields: Any) -> None: ...
     def save_changed_nodes(
-        self, repertoire_id: str, nodes: List[OpeningNode], *, receipt: Optional[tuple] = None,
+        self, repertoire: Repertoire, nodes: List[OpeningNode], *, receipt: Optional[tuple] = None,
     ) -> None: ...
     def update_opening_nodes(self, repertoire_id: str, changes: List[Dict[str, Any]]) -> None: ...
     def set_node_annotations(
@@ -248,9 +248,9 @@ class TrainingProgressReader(Protocol):
     def due_counts_by_repertoire(
         self, owner_user_id: str, *, now: Optional[datetime] = None,
     ) -> Dict[str, int]: ...
-    def due_windows_by_repertoire(
+    def active_card_counts(
         self, owner_user_id: str, *, repertoire_ids: set[str], now: datetime, until: datetime,
-    ) -> Dict[str, Dict[str, int]]: ...
+    ) -> Dict[str, int]: ...
     def list_training_progress(
         self, repertoire_id: str, *, owner_user_id: str,
     ) -> List[TrainingProgress]: ...
@@ -282,7 +282,6 @@ class TrainingStore(UnitOfWork, TrainingProgressReader, Protocol):
         self,
         conn: Connection,
         *,
-        repertoire_id: str,
         progress: TrainingProgress,
         owner_user_id: str,
     ) -> None: ...
@@ -291,7 +290,7 @@ class TrainingStore(UnitOfWork, TrainingProgressReader, Protocol):
         conn: Connection,
         *,
         owner_user_id: str,
-        node_id: str,
+        card_key: str,
         rating: int,
         reviewed_at: datetime,
     ) -> None: ...
@@ -300,18 +299,9 @@ class TrainingStore(UnitOfWork, TrainingProgressReader, Protocol):
 class TrainingCleanupStore(Protocol):
     """What a tree delete must do to training state first. Only the workflows in
     ``services.workflows`` use it."""
-    def recent_reviews_on_nodes(
-        self,
-        conn: Connection,
-        node_ids: List[str],
-        *,
-        since: datetime,
-        repertoire_id: Optional[str] = None,
-    ) -> List[Any]: ...
     def release_session_cursors(self, conn: Connection, node_ids: List[str]) -> None: ...
-    def archive_reviews(self, conn: Connection, reviewed, week_ago: datetime) -> None: ...
     def archive_repertoire_training(
-        self, conn: Connection, repertoire_id: str, week_ago: datetime,
+        self, conn: Connection, repertoire_id: str,
     ) -> None: ...
 
 

@@ -1273,10 +1273,8 @@ async function generateFromCurrentNode() {
     setStatusError("Enable this branch before generating moves.");
     return;
   }
-  const turn = anchor.fen.split(" ")[1];
-  const userToMove = turn === (generationBuild.color === "black" ? "b" : "w");
-  const budget = await showBuildGenerateDialog(userToMove);
-  if (!budget || !isCurrent()) return;
+  const coverageTarget = await showBuildGenerateDialog();
+  if (!coverageTarget || !isCurrent()) return;
   const maiaRating = effectiveMaiaRating();
   const engineDepth = effectiveStockfishDepth();
 
@@ -1297,15 +1295,7 @@ async function generateFromCurrentNode() {
     onClear: () => controller.abort(),
   });
   buildState.buildGenerationPreview = preview;
-  // Believable progress: estimate a ceiling, advance a little whenever the planner adds
-  // nodes, and — when the engine is busy but quiet — inch forward on a timer so the bar
-  // never looks stuck. It is capped just below `total` until generation truly finishes,
-  // so it can't fake completion. `lastInitAt` lets the Maia cold-download own the toast.
-  const progress = {
-    done: 0,
-    total: budget * 2,
-    plannedMoves: 0,
-  };
+  const progress = { done: 0, total: Math.round(coverageTarget * 100), plannedMoves: 0 };
   let lastInitAt = 0;
   let nudgeTimer = null;
   try {
@@ -1322,7 +1312,7 @@ async function generateFromCurrentNode() {
       if (!isCurrent() || buildState.build !== generationBuild) return preview.clear(false);
       if (!notices.isBusy()) return;
       if (Date.now() - lastInitAt < 2000) return; // let Maia cold-init progress own the toast
-      progress.done = Math.min(progress.total - 3, progress.done + 1);
+
       notices.updateJob({
         current: progress.done,
         total: progress.total,
@@ -1361,7 +1351,11 @@ async function generateFromCurrentNode() {
     const plan = await runBrowserBuildGenerate({
       build: generationBuild,
       rootNodeId: nodeId,
-      budget,
+      coverageTarget,
+      onCoverage: mass => {
+        progress.done = Math.floor(mass * 100 + 1e-8);
+        notices.updateJob({ current: progress.done, total: progress.total, message: `${progress.done}% prepared` });
+      },
       maiaRating,
       depth: engineDepth,
       signal: controller.signal,
@@ -1372,26 +1366,8 @@ async function generateFromCurrentNode() {
       // independent of the Analyze-layer Maia analysis switch.
       maiaProvider: getSharedMaia3Provider(),
       onProgress: (added) => {
-        // `added` is planned nodes, not engine work — so don't map it 1:1 onto the bar.
-        // Each report nudges forward a bit, capped just short of `total`.
         progress.plannedMoves = added;
-        progress.done = Math.min(
-          progress.total - 2,
-          Math.max(progress.done + 1, Math.ceil(added * 0.75)),
-        );
-        notices.updateJob({
-          current: progress.done,
-          total: progress.total,
-          message: progress.plannedMoves
-            ? `+${added} moves · expanding branches`
-            : "expanding branches",
-        });
       },
-      // Real lifecycle stream from the planner. We only use it to keep the MESSAGE honest
-      // about what the engine is doing right now ("searching candidates" vs "consulting
-      // Maia") — the bar itself stays on the estimated-unit scale that onProgress and the
-      // nudge timer drive, so a chatty stream can't fake completion. Skipped while the Maia
-      // cold-init owns the toast (its download % is more useful there).
       onEvent: (ev) => {
         if (ev?.type === "change") return preview.add(ev.change);
         if (!notices.isBusy()) return;
@@ -1431,10 +1407,17 @@ async function generateFromCurrentNode() {
     // Stop pressed during generation (or in the final stretch before we got
     // here) must mean NOTHING is persisted: bail before the POST. The recursion
     // also checks the signal, but it can resolve a tick after the last check.
-    if (controller.signal.aborted) {
+    if (controller.signal.aborted || !isCurrent() || buildState.build !== generationBuild) {
       const err = new Error("Generation stopped");
       err.name = "AbortError";
       throw err;
+    }
+
+    const prepared = `${progress.done}% prepared · target ${progress.total}%`;
+    if (!plan.changes.length) {
+      notices.completeJob({ title: "No moves added", message: prepared });
+      setStatus(prepared);
+      return;
     }
 
     // Committing to the save now. Aborting the apply-plan fetch can't un-persist
@@ -1461,10 +1444,10 @@ async function generateFromCurrentNode() {
     const summary = payload.summary || {};
     notices.completeJob({
       title: "Generation done",
-      message: `+${summary.added_nodes || 0} new moves`,
+      message: `+${summary.added_nodes || 0} new moves · ${prepared}`,
       onClick: () => switchView("build"),
     });
-    setStatus(`Added ${countOf(summary.added_nodes || 0, "new move")}`, { severity: "success" });
+    setStatus(`Added ${countOf(summary.added_nodes || 0, "new move")} · ${prepared}`, { severity: "success" });
   } catch (error) {
     if (error && (error.name === "AbortError" || error.cancelled)) {
       // Aborted before the POST: nothing persisted, existing tree still rendered.

@@ -46,7 +46,7 @@ from prepforge_chess.services.workflows import (
 )
 from prepforge_chess.services.repertoire_export import RepertoireExportService
 from prepforge_chess.services.workspace_view import build_workspace_changes, build_workspace_payload
-from prepforge_chess.storage.repositories.settings import PLAYED_SESSIONS_KEY, REVIEW_ARCHIVE_KEY, prune_review_archive
+from prepforge_chess.storage.repositories.settings import PLAYED_SESSIONS_KEY
 from prepforge_chess.storage.repositories.repertoires import NodeGone
 from prepforge_chess.storage.ports import RepertoireReader, RepertoireWriter, SettingsStore, SharingStore, WorkspaceRoutes
 
@@ -97,30 +97,23 @@ def dashboard(
     stored = repo.owner_activity_counts(owner, now=now)
     games, repertoires, active_ids = stored["games"], stored["repertoires"], stored["active_ids"]
     sessions, reviews_7d = stored["sessions"], stored["reviews_7d"]
-    week_ago_iso = (now - timedelta(days=7)).isoformat()
     # Today and the recap describe what the Smart queue can schedule now: the
     # Library's buckets (effective-enabled own moves, weak before due before
     # mastered) over active repertoires.
-    counts = repo.due_windows_by_repertoire(
+    counts = repo.active_card_counts(
         owner, repertoire_ids=active_ids, now=now, until=now + timedelta(hours=24),
     )
 
-    def total(bucket: str) -> int:
-        return sum(row[bucket] for row in counts.values())
-    due_reviews = total("due")
-    due_soon = total("due_until") - due_reviews
-    mastered_now = total("mastered")
-    weak_now = total("weak")
+    due_reviews = counts.get("due", 0)
+    due_soon = counts.get("due_until", 0) - due_reviews
+    mastered_now = counts.get("mastered", 0)
+    weak_now = counts.get("weak", 0)
     settings = repo.get_user_settings(
-        owner, (PLAYED_SESSIONS_KEY, REVIEW_ARCHIVE_KEY, streak.STREAK_KEY, _RECAP_SNAPSHOT_KEY)
+        owner, (PLAYED_SESSIONS_KEY, streak.STREAK_KEY, _RECAP_SNAPSHOT_KEY)
     )
     replaced = settings.get(PLAYED_SESSIONS_KEY)
     if isinstance(replaced, int) and replaced > 0:
         sessions += replaced
-    # Reviews of moves deleted since then still count toward the week.
-    archived = settings.get(REVIEW_ARCHIVE_KEY)
-    if isinstance(archived, list):
-        reviews_7d += len(prune_review_archive(archived, week_ago_iso))
     local_day = streak.resolve_day(local_date)
     return {
         "games": games,

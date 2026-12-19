@@ -29,7 +29,7 @@ def grade_attempt(
     answered_at: Optional[datetime] = None,
 ) -> Tuple[TrainingSession, TrainingProgress]:
     """Grade a first attempt inside ``conn``'s transaction: read-modify-write the
-    progress row under its lock (so a concurrent attempt on the same node is
+    progress row under its lock (so a concurrent attempt on the same card is
     never lost to a stale snapshot) and log the review.
 
     ``answered_at`` is when the player answered, for an answer synced later
@@ -50,10 +50,10 @@ def grade_attempt(
     )
     session = replace(session, updated_at=now)
     repository.write_training_progress(
-        conn, repertoire_id=repertoire_id, progress=progress, owner_user_id=owner_user_id
+        conn, progress=progress, owner_user_id=owner_user_id
     )
     repository.write_review(
-        conn, owner_user_id=owner_user_id, node_id=node_id,
+        conn, owner_user_id=owner_user_id, card_key=progress.card_key,
         rating=rating_for(correct, hinted=hinted), reviewed_at=progress.last_reviewed_at,
     )
     return session, progress

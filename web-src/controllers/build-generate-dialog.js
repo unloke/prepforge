@@ -1,24 +1,22 @@
 import { modalDialog, openModal } from "../core/dialog.js";
 import { html } from "../html.js";
-import { defaultGenerateMoves, generateBudget, GENERATE_MOVE_STEP, MAX_GENERATE_MOVES } from "../engine/build-generate-settings.js";
+import { DEFAULT_COVERAGE_PERCENT, GENERATE_PLIES } from "../engine/build-generate-settings.js";
 
-const formatMoves = new Intl.NumberFormat("en-US");
-
-export function showBuildGenerateDialog(userToMove) {
+export function showBuildGenerateDialog() {
   const dialog = modalDialog("generate-modal");
   dialog.innerHTML = html`
     <h2 class="modal-title">Generate moves from this position</h2>
     <div class="modal-body">
       <div class="generate-range-heading">
-        <label for="generate-move-limit">Maximum new moves</label>
-        <output for="generate-move-limit" aria-live="off"></output>
+        <label for="generate-coverage">Coverage over ${GENERATE_PLIES / 2} moves</label>
+        <output for="generate-coverage" aria-live="off"></output>
       </div>
-      <input class="generate-range" id="generate-move-limit" type="range"
-        min="${GENERATE_MOVE_STEP}" max="${MAX_GENERATE_MOVES}" step="${GENERATE_MOVE_STEP}"
-        value="${defaultGenerateMoves(userToMove)}">
+      <input class="generate-range" id="generate-coverage" type="range"
+        min="5" max="100" step="5"
+        value="${DEFAULT_COVERAGE_PERCENT}">
       <div class="generate-range-endpoints" aria-hidden="true">
-        <span>${GENERATE_MOVE_STEP}</span>
-        <span>${formatMoves.format(MAX_GENERATE_MOVES)}</span>
+        <span>5%</span>
+        <span>100%</span>
       </div>
     </div>
     <div class="modal-footer">
@@ -29,7 +27,7 @@ export function showBuildGenerateDialog(userToMove) {
   const slider = dialog.querySelector(".generate-range");
   const output = dialog.querySelector("output");
   function updateValue() {
-    output.value = formatMoves.format(slider.valueAsNumber);
+    output.value = `${slider.valueAsNumber}%`;
   }
   slider.addEventListener("input", updateValue);
   updateValue();
@@ -41,6 +39,6 @@ export function showBuildGenerateDialog(userToMove) {
       resolve(value);
     }
     dialog.querySelector('[data-action="cancel"]').onclick = () => finish(null);
-    dialog.querySelector('[data-action="ok"]').onclick = () => finish(generateBudget(slider.valueAsNumber));
+    dialog.querySelector('[data-action="ok"]').onclick = () => finish(slider.valueAsNumber / 100);
   });
 }

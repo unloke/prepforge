@@ -180,16 +180,19 @@ def _smart_summary_payload(
 def _mixed_summary_payload(
     service: SmartTrainingService, reps: list[Repertoire], *, persist_health: bool = False,
 ) -> dict[str, Any]:
-    """The mixed-session bookend: per-repertoire health summed into one view
-    (mastery_pct recomputed over the combined trainable count)."""
+    """Count each card once while keeping individual Library badges separate."""
     health: dict[str, int] = {}
     due_tomorrow = 0
+    counted, forecast = set(), set()
+    now = datetime.now(timezone.utc)
     for rep in reps:
-        part = _smart_summary_payload(service, rep, owned=rep.id not in service.shared_ids,
-                                      persist_health=persist_health)
-        for key, value in part["health"].items():
+        progress = service.progress_by_id(rep.id)
+        if persist_health and rep.id not in service.shared_ids:
+            _smart_summary_payload(service, rep, persist_health=True)
+        part = compute_health(rep.root_node, rep.color, progress, seen=counted, now=now)
+        for key, value in part.to_dict().items():
             health[key] = health.get(key, 0) + value
-        due_tomorrow += part["due_tomorrow"]
+        due_tomorrow += due_forecast(rep.root_node, rep.color, progress, seen=forecast, now=now)
     trainable = health.get("trainable", 0)
     health["mastery_pct"] = (
         round(health.get("mastered", 0) / trainable * 100) if trainable else 0
@@ -300,9 +303,10 @@ def _outlook(service: SmartTrainingService, reps: list[Repertoire], utc_offset: 
     day_end = datetime.combine(local.date() + timedelta(days=1), time.min, timezone.utc) - offset
     total: dict[str, Any] = {"now": 0, "today": 0, "week": 0}
     soonest = None
+    seen = set()
     for rep in reps:
         progress_by_id = service.progress_by_id(rep.id)
-        part = due_outlook(rep.root_node, rep.color, progress_by_id, now=now, day_end=day_end)
+        part = due_outlook(rep.root_node, rep.color, progress_by_id, now=now, day_end=day_end, seen=seen)
         for key in total:
             total[key] += part[key]
         if part["next"] is not None and (soonest is None or part["next"] < soonest):

@@ -781,3 +781,35 @@ def test_polish_still_makes_a_session_when_everything_was_reviewed_today():
     assert set(_kinds(plan)) == {CARD_POLISH}
     mixed = build_mixed_session_plan([(repertoire.root_node, Color.WHITE, progress)], now=NOW)
     assert {t for card in mixed.cards for t in card.target_ids} == set(progress)
+
+
+def test_reach_prioritises_deeper_common_line_and_due_risk():
+    rep, ids = _build_tree()
+    for node in rep.root_node.walk():
+        if node.id == ids["d5"]:
+            node.maia_probability = 0.01
+        elif node.id in (ids["e5"], ids["nc6"]):
+            node.maia_probability = 0.8
+    plan = build_session_plan(rep.root_node, Color.WHITE, {}, session_size=4)
+    assert {t for c in plan.cards for t in c.target_ids} == {ids[k] for k in ("e4", "d4", "nf3", "bb5")}
+    due = {ids[k]: replace(_progress(ids[k], **DUE), last_reviewed_at=NOW - timedelta(days=5))
+           for k in ("bb5", "c4")}
+    due[ids["c4"]] = replace(due[ids["c4"]], due_at=NOW - timedelta(days=2))
+    plan = build_session_plan(rep.root_node, Color.WHITE, due, session_size=1, now=NOW)
+    assert plan.cards[0].target_ids == (ids["bb5"],)
+
+
+def test_default_queue_expands_for_backlog_but_respects_explicit_size():
+    from prepforge_chess.core.board import Board
+    from prepforge_chess.core.chess_core import STARTING_FEN
+
+    repo = _repository()
+    builder = OpeningBuilderService(repo)
+    rep = builder.create_repertoire(CreateRepertoireRequest(name="Due", color=Color.WHITE))
+    progress = {}
+    for uci in Board(STARTING_FEN).legal_moves():
+        node = builder.add_move(rep.id, rep.root_node.id, uci, is_user_prepared_move=True)
+        progress[node.id] = _progress(node.id, **DUE)
+    root = repo.load_repertoire(rep.id).root_node
+    assert build_session_plan(root, Color.WHITE, progress, now=NOW).counts["targets"] == 20
+    assert build_session_plan(root, Color.WHITE, progress, now=NOW, session_size=12).counts["targets"] == 12

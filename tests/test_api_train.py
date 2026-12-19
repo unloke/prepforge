@@ -140,14 +140,16 @@ def test_smart_branch_resolves_all_targets_from_the_requested_node(client):
         assert response.status_code == 400, response.text
 
 
-def _reviews():
+def _reviews(node_id):
     from prepforge_chess.api import db
     from prepforge_chess.storage import sa_tables as t
     from sqlalchemy import select
     with db.get_engine().connect() as conn:
-        return [tuple(row) for row in conn.execute(
-            select(t.train_reviews.c.node_id, t.train_reviews.c.rating).order_by(t.train_reviews.c.id)
-        )]
+        key = conn.scalar(select(t.opening_nodes.c.card_key).where(t.opening_nodes.c.id == node_id))
+        return list(conn.scalars(
+            select(t.train_reviews.c.rating).where(t.train_reviews.c.card_key == key)
+            .order_by(t.train_reviews.c.id)
+        ))
 
 
 def test_smart_summary_preview_counts_the_next_queue(client):
@@ -449,7 +451,7 @@ def test_smart_sync_replays_graded_attempts(client):
     assert summary["health"]["untrained"] == 0
     assert summary["health"]["learning"] == 1
     assert summary["due_tomorrow"] == 0
-    assert _reviews() == [(node_id, 3)]
+    assert _reviews(node_id) == [3]
 
 
 def test_smart_sync_grades_each_answer_into_fsrs(client):
@@ -477,7 +479,7 @@ def test_smart_sync_grades_each_answer_into_fsrs(client):
     again = answer("u3", correct=False)
     assert (again.state, again.lapses, again.attempts) == (3, 1, 3)
     assert again.stability < good.stability
-    assert _reviews() == [(node_id, 2), (node_id, 3), (node_id, 1)]
+    assert _reviews(node_id) == [2, 3, 1]
 
 
 def test_smart_sync_skips_unknown_nodes_and_spares_the_streak(client):

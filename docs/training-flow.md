@@ -1,6 +1,25 @@
 # Training flow and I/O
 
-The Due queue still selects material using FSRS urgency and session quotas.
+A default Due session takes 12 to 30 targets according to the number of
+due and urgent weak moves. Explicit sizes and branch drills keep their own
+limits. New moves are ranked by the product of recorded opponent Maia
+probabilities along the path, then by depth. Unknown probabilities leave the
+score unchanged. When reviews exceed the session size, each review pool
+prioritizes reach multiplied by the FSRS probability of forgetting.
+
+Each trainer has one FSRS state and review history per position and UCI move,
+including across shared repertoires. The position uses the first four FEN
+fields with legal en passant only. The planner prefers an explicitly selected
+occurrence, then higher reach and shorter paths. The node still identifies
+the line for playback, sync receipts and resuming. Mixed totals count each
+reachable card once. Every individual repertoire shows its own reachable cards.
+
+Deleting a line removes it from scheduling. Adding the same position and
+move again restores the trainer's progress. Account exports identify progress
+and reviews by `card_key`. The forward-only migration requires empty training
+tables and no existing repertoire moves. It stops before changing those tables
+if it finds data.
+
 Selected cards are presented in repertoire/tree order, so related lines stay
 together. The browser keeps the common opening prefix between adjacent lines,
 uses bundled FENs for run-in moves, and advances after local grading while its
@@ -118,3 +137,19 @@ controlled 2-second Explorer response: only the initial miss queries Explorer;
 three subsequent replies take 75–86 ms. The auto-review smoke imports the game
 and saves the locally graded result without pressing Review a second time. These
 are local measurements with a controlled Explorer feed, not a production SLA.
+
+## Offline checks
+
+Run `node scripts/measure-opening-analysis.mjs` to compare direct Stockfish
+search with the shared position store in Chromium. Pass one PGN file per
+game to use other lines. The measurement uses a warm worker at depth 14 and
+counts the first 12 positions. It excludes startup and network time.
+
+For an offline FSRS experiment, use one account's JSON export. In a separate
+Python environment install the project's FSRS version with the optimizer
+extra (`pip install "fsrs[optimizer]>=6.3,<7"`). From the repository root run
+`PYTHONPATH=src python scripts/fit_fsrs.py prepforge-export.json`.
+The script sorts reviews by timestamp, trains on the oldest 80% and compares
+log loss on later recalls at least a day apart. A smaller loss is better.
+The optimizer needs 512 delayed recalls in the training split. The script
+never changes production settings or uploads account data.

@@ -73,7 +73,7 @@ def test_deleted_tree_is_restored_in_parent_order(world):
     assert _revert(w, deleted["revision"]).status_code == 409
 
 
-def test_reverting_large_plan_archives_reviews_before_cascading_delete(world, monkeypatch):
+def test_reverting_large_plan_preserves_personal_reviews(world, monkeypatch):
     import json
     from datetime import datetime, timezone
     from types import SimpleNamespace
@@ -85,7 +85,6 @@ def test_reverting_large_plan_archives_reviews_before_cascading_delete(world, mo
     from prepforge_chess.core.board import Board
     from prepforge_chess.services import opening_builder
     from prepforge_chess.storage import sa_tables as t
-    from prepforge_chess.storage.repositories.settings import REVIEW_ARCHIVE_KEY
 
     w = world
     board = Board()
@@ -119,7 +118,8 @@ def test_reverting_large_plan_archives_reviews_before_cascading_delete(world, mo
     reviewed_at = datetime.now(timezone.utc)
     with db.make_engine().begin() as conn:
         conn.execute(t.training_progress.insert().values(
-            owner_user_id=w["ids"]["view"], repertoire_id=w["rep"], node_id=str(UUID(int=401)),
+            owner_user_id=w["ids"]["view"],
+            card_key=select(t.opening_nodes.c.card_key).where(t.opening_nodes.c.id == str(UUID(int=401))).scalar_subquery(),
             attempts=1, correct_attempts=1, last_reviewed_at=reviewed_at,
         ))
 
@@ -127,10 +127,10 @@ def test_reverting_large_plan_archives_reviews_before_cascading_delete(world, mo
     assert reverted.status_code == 200, reverted.text
     assert {node["id"] for node in reverted.json()["nodes"]} == {w["root"], w["e4"]}
     with db.make_engine().connect() as conn:
-        archive = conn.scalar(select(t.user_settings.c.value_json).where(
-            t.user_settings.c.user_id == w["ids"]["view"], t.user_settings.c.key == REVIEW_ARCHIVE_KEY,
+        saved = conn.scalar(select(t.training_progress.c.last_reviewed_at).where(
+            t.training_progress.c.owner_user_id == w["ids"]["view"],
         ))
-    assert json.loads(archive or "[]") == [reviewed_at.isoformat()]
+    assert saved == reviewed_at
 
 
 def test_revert_restores_compact_op_delta_and_cleans_up_generated_adds(world):

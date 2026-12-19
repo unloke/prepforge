@@ -47,6 +47,7 @@ _NODE_UPSERT_CHUNK = 40
 _OP_NODE_DEFAULTS: Dict[str, Any] = {
     "parent_id": None,
     "uci": None,
+    "card_key": None,
     "engine_evaluation_id": None,
     "maia_probability": None,
     "is_mainline": 0,
@@ -281,7 +282,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 raise RepertoireQuotaExceeded(max_owned)  # rolls the insert back
             pos_cache: Dict[str, int] = {}
             rows = self._build_opening_node_rows(
-                conn, repertoire.root_node.walk(), pos_cache
+                conn, repertoire.root_node.walk(), repertoire.color, pos_cache
             )
             self._upsert_opening_node_rows(conn, rows)
             self.bump_revision(conn, repertoire.id, reset=True)
@@ -321,7 +322,10 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 raise NodeGone(node_id)
             self.bump_revision(conn, repertoire_id, nodes=[node_id], before=before)
 
-    def save_changed_nodes(self, repertoire_id: str, nodes: List[OpeningNode], *, receipt: Optional[tuple] = None) -> None:
+    def save_changed_nodes(
+        self, repertoire: Repertoire, nodes: List[OpeningNode], *, receipt: Optional[tuple] = None,
+    ) -> None:
+        repertoire_id = repertoire.id
         """Persist changed or new nodes without walking the rest of the tree."""
         if not nodes:
             if receipt is not None:
@@ -334,7 +338,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 if node.repertoire_id != repertoire_id:
                     raise ValueError("node belongs to another repertoire")
             pos_cache: Dict[str, int] = {}
-            rows = self._build_opening_node_rows(conn, nodes, pos_cache)
+            rows = self._build_opening_node_rows(conn, nodes, repertoire.color, pos_cache)
             self._upsert_opening_node_rows(conn, rows)
             after_rows = {row["id"]: row for row in rows}
             self.bump_revision(
@@ -391,6 +395,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 side_to_move=Color.WHITE,
                 engine_evaluation=evals.get(row["engine_evaluation_id"]),
                 maia_probability=row["maia_probability"],
+                stored_card_key=row["card_key"],
                 is_mainline=_int_to_bool(row["is_mainline"]),
                 is_user_prepared_move=_int_to_bool(row["is_user_prepared_move"]),
                 is_enabled=_int_to_bool(row["is_enabled"]),
@@ -858,7 +863,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         """Delete nodes (their subtrees and progress cascade) and log the op.
         References that don't cascade must be released first, or the delete
         trips a FOREIGN KEY constraint
-        (``services.workflows.delete_repertoire_subtree_and_archive_training``)."""
+        (``services.workflows.delete_repertoire_subtree``)."""
         before = self._node_rows(conn, repertoire_id, node_ids)
         conn.execute(
             delete(t.opening_nodes).where(
@@ -874,14 +879,16 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         """Which repertoire each live node belongs to (node id -> repertoire id),
         limited to ``repertoire_ids`` unless that is None."""
         stmt = select(t.opening_nodes.c.id, t.opening_nodes.c.repertoire_id).where(
-            t.opening_nodes.c.id.in_(list(node_ids)))
+            t.opening_nodes.c.id.in_(list(node_ids)),
+            t.opening_nodes.c.card_key.is_not(None),
+        )
         if repertoire_ids is not None:
             stmt = stmt.where(t.opening_nodes.c.repertoire_id.in_(list(repertoire_ids)))
         return dict(conn.execute(stmt).all())
 
     @staticmethod
     def _opening_node_row(
-        node: OpeningNode, engine_evaluation_id: Optional[int]
+        node: OpeningNode, engine_evaluation_id: Optional[int], color: Color
     ) -> Dict[str, Any]:
         arriving = node.move.uci if node.move is not None else None
         return {
@@ -889,6 +896,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             "repertoire_id": node.repertoire_id,
             "parent_id": node.parent_id,
             "uci": arriving,
+            "card_key": node.card_key if node.move and node.move.side_to_move is color else None,
             "engine_evaluation_id": engine_evaluation_id,
             "maia_probability": node.maia_probability,
             "is_mainline": _bool_to_int(node.is_mainline),
@@ -908,6 +916,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         self,
         conn: Connection,
         nodes: Iterable[OpeningNode],
+        color: Color,
         pos_cache: Optional[Dict[str, int]] = None,
     ) -> List[Dict[str, Any]]:
         node_list = list(nodes)
@@ -919,7 +928,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             pos_cache,
         )
         return [
-            self._opening_node_row(node, eval_ids.get(node.id))
+            self._opening_node_row(node, eval_ids.get(node.id), color)
             for node in node_list
         ]
 

@@ -12,42 +12,7 @@ const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 // Fool's mate — White is checkmated, no legal continuation.
 const MATE_FEN = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3";
 
-const pv = (rank, pv_uci, score_cp) => ({ rank, depth: 8, score_cp, mate_in: null, pv_uci, pv_san: [] });
-
-// Fake Stockfish provider: open/update/snapshot/close. Completes immediately (running:false,
-// current_depth == max_depth) and returns the configured pvs for the current fen, sliced to
-// the requested MultiPV — exactly the contract the real provider exposes.
-function fakeEngineProvider(pvsByFen, { maxDepth = 8 } = {}) {
-  let current = null;
-  let multipv = 1;
-  const calls = [];
-  const snap = () => ({
-    running: false,
-    current_depth: maxDepth,
-    max_depth: maxDepth,
-    engine: "fake-sf",
-    error: null,
-    pvs: (pvsByFen[current] || []).slice(0, multipv),
-  });
-  return {
-    kind: "wasm",
-    calls,
-    async open({ fen, multipv: m }) { calls.push({ type: "open", fen, multipv: m }); current = fen; multipv = m; return snap(); },
-    async update({ fen, multipv: m }) { calls.push({ type: "update", fen, multipv: m }); current = fen; multipv = m; return snap(); },
-    snapshot: snap,
-    async close() { calls.push({ type: "close" }); },
-  };
-}
-
-function fakeMaiaProvider(predsByFen) {
-  const calls = [];
-  return {
-    calls,
-    terminated: false,
-    async predictions({ fen, rating }) { calls.push({ fen, rating }); return predsByFen[fen] || []; },
-    terminate() { this.terminated = true; },
-  };
-}
+import { pv, fakeEngineProvider, fakeMaiaProvider } from "./generation-providers.fixture.js";
 
 describe("engine candidate adapter", () => {
   it("maps the top MultiPV lines to ranked White-POV candidates and reuses one provider", async () => {
@@ -170,6 +135,32 @@ describe("orchestrator runBrowserBuildGenerate", () => {
       { id: "anchor", parent_id: null, depth: 0, fen: START_FEN, side_to_move: "white", uci: null, source: "manual", is_mainline: true, is_prepared: false },
     ],
   };
+
+  it("stops when the Coverage scan reaches its target, including an already prepared tree", async () => {
+    const chess = createChessAdapter();
+    const moves = ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5"];
+    const nodes = [...build.nodes];
+    const pvs = {}, reads = {};
+    for (const [index, move] of moves.entries()) {
+      const parent = nodes.at(-1);
+      pvs[parent.fen] = [pv(1, [move], 15)];
+      if (index % 2) reads[parent.fen] = [{ move_uci: move, probability: 0.9 }];
+      nodes.push({ id: String(index), parent_id: parent.id, depth: index + 1, uci: move,
+        fen: chess.applyUci(parent.fen, move).fenAfter, is_prepared: !(index % 2), is_mainline: true });
+    }
+    const progress = [];
+    const options = {
+      rootNodeId: "anchor", maiaRating: 1500, coverageTarget: 0.8,
+      onCoverage: mass => progress.push(mass),
+      createEngine: () => fakeEngineProvider(pvs), createMaia: () => fakeMaiaProvider(reads),
+      isEngineAvailable: () => true,
+    };
+    const plan = await runBrowserBuildGenerate({ ...options, build });
+    expect(plan.changes.map(c => c.moveUci)).toEqual(moves);
+    expect(progress.at(-1)).toBeCloseTo(0.81);
+    const existing = await runBrowserBuildGenerate({ ...options, build: { ...build, nodes } });
+    expect(existing.changes).toEqual([]);
+  });
 
   it("wires the real adapters end-to-end and tears the providers down", async () => {
     const engine = fakeEngineProvider({ [START_FEN]: [pv(1, ["e2e4"], 30)] });

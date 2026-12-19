@@ -311,8 +311,7 @@ def test_listing_due_counts_track_the_clock_not_the_cache(client):
         conn.execute(
             t.training_progress.insert().values(
                 owner_user_id=owner,
-                repertoire_id=rep_id,
-                node_id=node_id,
+                card_key=_card_key(rep_id, node_id),
                 attempts=1,
                 correct_attempts=1,
                 last_reviewed_at=now,
@@ -331,7 +330,7 @@ def test_listing_due_counts_track_the_clock_not_the_cache(client):
     with db.make_engine().begin() as conn:
         conn.execute(
             update(t.training_progress).where(
-                t.training_progress.c.node_id == node_id
+                t.training_progress.c.card_key == _card_key(rep_id, node_id)
             ).values(due_at=datetime.now(timezone.utc) - timedelta(minutes=1))
         )
     listing2 = client.get("/api/repertoires").json()["repertoires"]
@@ -750,6 +749,13 @@ def _due_listing(client: TestClient, rep_id: str) -> dict:
     return next(row for row in listing if row["id"] == rep_id)
 
 
+def _card_key(rep_id, node_id):
+    from sqlalchemy import select
+    from prepforge_chess.storage.sa_tables import opening_nodes as nodes
+
+    return select(nodes.c.card_key).where(nodes.c.id == node_id, nodes.c.repertoire_id == rep_id).scalar_subquery()
+
+
 def _insert_progress(rep_id: str, owner: str, node_id: str, **overrides) -> None:
     from prepforge_chess.api import db
     from prepforge_chess.storage import sa_tables as t
@@ -757,8 +763,7 @@ def _insert_progress(rep_id: str, owner: str, node_id: str, **overrides) -> None
     now = datetime.now(timezone.utc)
     values = {
         "owner_user_id": owner,
-        "repertoire_id": rep_id,
-        "node_id": node_id,
+        "card_key": _card_key(rep_id, node_id),
         "attempts": 1,
         "correct_attempts": 1,
         "last_reviewed_at": now,
@@ -927,7 +932,7 @@ def test_listing_due_count_respects_weak_before_due_precedence(client):
             update(t.training_progress)
             .where(
                 t.training_progress.c.owner_user_id == owner,
-                t.training_progress.c.node_id == node_id,
+                t.training_progress.c.card_key == _card_key(rep_id, node_id),
             )
             .values(stability=6.0)
         )

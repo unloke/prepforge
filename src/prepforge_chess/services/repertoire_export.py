@@ -200,6 +200,27 @@ class RepertoireExportService:
         if root_node is None:
             raise ValueError("package root node is missing")
 
+        # Training keys must come from the played position, even when an
+        # imported package has inconsistent derived FEN or mover fields.
+        stack = [(root_node, Board(repertoire_payload["root_fen"]))]
+        visited = set()
+        while stack:
+            parent, board = stack.pop()
+            if parent.id in visited:
+                raise ValueError("duplicate node in repertoire tree")
+            visited.add(parent.id)
+            parent.fen = board.fen()
+            parent.side_to_move = Color.WHITE if board.turn else Color.BLACK
+            for child in parent.children:
+                if child.move is None:
+                    raise ValueError("missing move in repertoire tree")
+                after = board.copy()
+                after.push(child.move.uci)
+                child.move.fen_before = parent.fen
+                child.move.fen_after = after.fen()
+                child.move.side_to_move = parent.side_to_move
+                stack.append((child, after))
+
         return Repertoire(
             id=repertoire_id,
             name=_validate_text(repertoire_payload.get("name"), "name", _NAME_MAX) or "Untitled",

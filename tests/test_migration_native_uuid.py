@@ -88,17 +88,17 @@ def test_ids_become_native_uuids_and_keep_every_reference(migrated_database):
     cfg, engine = migrated_database
     with engine.begin() as conn:
         _seed(conn)
-    command.upgrade(cfg, "head")
-    command.upgrade(cfg, "head")  # already done: nothing to do
+    command.upgrade(cfg, "a2c4e6f8b0d1")
+    with pytest.raises(RuntimeError, match="fresh database"):
+        command.upgrade(cfg, "head")
 
     with engine.connect() as conn:
         assert conn.scalar(sa.select(t.users.c.id)) == dashed(USER)
-        node = conn.execute(sa.select(t.opening_nodes).where(t.opening_nodes.c.parent_id == ROOT)).mappings().one()
-        assert node["id"] == dashed(CHILD) and node["repertoire_id"] == REP
-        assert "priority" not in node
-        progress = conn.execute(sa.select(t.training_progress)).mappings().one()
-        assert (progress["owner_user_id"], progress["node_id"]) == (dashed(USER), dashed(CHILD))
-        assert progress["attempts"] == 3
+        nodes = t.opening_nodes.c
+        node = conn.execute(sa.select(nodes.id, nodes.repertoire_id).where(nodes.parent_id == ROOT)).one()
+        assert node.id == dashed(CHILD) and node.repertoire_id == REP
+        assert not {"priority", "card_key"} & {c["name"] for c in sa.inspect(conn).get_columns("opening_nodes")}
+        assert conn.scalar(sa.select(t.training_progress.c.attempts)) == 3
         session = conn.execute(sa.select(t.training_sessions)).mappings().one()
         assert session["current_node_id"] == dashed(CHILD)
         assert json.loads(session["line_order_json"]) == ["new:{0}:{1},{2}".format(REP, ROOT, dashed(CHILD))]

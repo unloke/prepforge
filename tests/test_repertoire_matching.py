@@ -125,6 +125,7 @@ def test_matching_resumes_after_the_opponent_transposes():
     assert forgot.expected_node_id == "legal-7"
     assert forgot.matched_plies == 6
     assert forgot.reentry_ply == 4
+    assert forgot.matched_own_ids == ("legal-1", "legal-5")
 
     rep, moves = _legal_rep_and_moves(
         _NIMZO, ["d2d4", "e7e6", "c2c4", "g8f6", "b1c3", "f8b4", "e2e3", "e8g8", "f1d3", "d7d5"]

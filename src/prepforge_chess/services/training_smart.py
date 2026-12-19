@@ -30,13 +30,11 @@ from types import SimpleNamespace
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
-from prepforge_chess.core.board import Board
 from prepforge_chess.core.limits import (
     MAX_SYNC_ATTEMPTS,
     MAX_SYNC_QUEUE,
 )
 from prepforge_chess.core.models import (
-    Color,
     OpeningNode,
     Repertoire,
     TrainingMode,
@@ -46,7 +44,6 @@ from prepforge_chess.core.models import (
 from prepforge_chess.services.progress import walk_effective
 from prepforge_chess.services.scheduler import (
     DEFAULT_NEW_CAP,
-    DEFAULT_SESSION_SIZE,
     SessionPlan,
     TrainingCard,
     build_mixed_session_plan,
@@ -56,14 +53,11 @@ from prepforge_chess.services.scheduler import (
     encode_card,
     flagged_miss_cards,
     index_nodes,
-    mix_plans,
     own_move_nodes_on,
     path_to_node,
     position_alternatives,
-    preorder_index,
     sibling_moves,
     target_run_in,
-    _fen_pos_key,
 )
 from prepforge_chess.services.srs import is_flagged_miss
 from prepforge_chess.services.training import grade_attempt
@@ -168,11 +162,6 @@ def _hint(node: OpeningNode) -> Tuple[str, str, bool]:
     )
 
 
-def _fen_piece_count(fen: str) -> int:
-    board_part = fen.split(" ", 1)[0]
-    return sum(1 for ch in board_part if ch.isalpha())
-
-
 def _find_position_moves(
     repertoire: Repertoire,
     wanted_keys: set[str],
@@ -181,37 +170,18 @@ def _find_position_moves(
     """Find enabled own-move nodes whose parent position matches ``wanted_keys``
     even when the repertoire was loaded unhydrated (``hydrate=False``), and
     hydrate only the matched alternative nodes."""
-    if not wanted_keys or not repertoire.root_node.fen:
+    if not wanted_keys:
         return {}
-    wanted_pieces = {_fen_piece_count(k) for k in wanted_keys}
-    min_pieces = min(wanted_pieces)
-    own_turn = repertoire.color is Color.WHITE
-    board = Board(repertoire.root_node.fen)
     pmap: Dict[str, List[OpeningNode]] = {}
     to_hydrate: set[str] = set()
-
-    def walk(node: OpeningNode) -> None:
-        kids = [c for c in node.children if c.is_enabled and c.move is not None]
-        if not kids:
-            return
-        pieces = len(board._board.occupied())
-        if pieces < min_pieces:
-            return
-        if board.turn is own_turn and pieces in wanted_pieces:
-            pkey = _fen_pos_key(board.fen())
-            if pkey in wanted_keys:
-                pmap.setdefault(pkey, []).extend(kids)
-                for c in kids:
-                    if not c.move.fen_after:
-                        to_hydrate.add(c.id)
-        for c in kids:
-            if not any(gc.is_enabled and gc.move is not None for gc in c.children):
-                continue
-            board.push_known(c.move.uci)
-            walk(c)
-            board.pop()
-
-    walk(repertoire.root_node)
+    for node in walk_effective(repertoire.root_node):
+        if node.move is None or node.move.side_to_move is not repertoire.color:
+            continue
+        key = node.training_position
+        if key in wanted_keys:
+            pmap.setdefault(key, []).append(node)
+            if not node.move.fen_after:
+                to_hydrate.add(node.id)
     if to_hydrate:
         hydrate_opening_paths(repertoire.root_node, to_hydrate, index=index)
     return pmap
@@ -396,12 +366,18 @@ class SmartTrainingService:
             card = decode_card(raw)
             return card.target_ids if card is not None else ()
 
-        flagged = {node_id for rep in reps for node_id, p in self.progress_by_id(rep.id).items()
+        flagged = {node_id: p.card_key for rep in reps for node_id, p in self.progress_by_id(rep.id).items()
                    if is_flagged_miss(p)}
-        moved = [i for i, raw in enumerate(rest) if flagged.intersection(targets(raw))]
+        moved = [i for i, raw in enumerate(rest) if any(n in flagged for n in targets(raw))]
         queued = {t for raw in session.line_order[session.current_index:] for t in targets(raw)}
-        added = [encode_card(card) for rep in reps for card in flagged_miss_cards(
-            rep.root_node, rep.color, self.progress_by_id(rep.id), queued)] if flagged - queued else []
+        seen = {flagged[t] for t in queued if t in flagged}
+        added = []
+        for rep in reps:
+            for card in flagged_miss_cards(rep.root_node, rep.color, self.progress_by_id(rep.id), queued):
+                key = flagged[card.first_target_id]
+                if key not in seen:
+                    added.append(encode_card(card))
+                    seen.add(key)
         leading = [rest[i] for i in moved] + added
         if not added and moved == list(range(len(moved))):
             return session.line_order, leading
@@ -490,7 +466,7 @@ class SmartTrainingService:
             repertoire.root_node,
             repertoire.color,
             self.progress_by_id(repertoire.id),
-            session_size=session_size if session_size is not None else DEFAULT_SESSION_SIZE,
+            session_size=session_size,
             new_cap=new_cap if new_cap is not None else DEFAULT_NEW_CAP,
             target_node_ids=target_node_ids,
             only_target_nodes=only_target_nodes,
@@ -507,38 +483,10 @@ class SmartTrainingService:
         only_target_nodes: bool = False,
     ) -> SessionPlan:
         self._load_progress([rep.id for rep in reps])
-        if only_target_nodes or target_node_ids:
-            requested = list(dict.fromkeys(target_node_ids or ()))
-            if only_target_nodes and not requested:
-                raise ValueError("a missed-move drill requires practice targets")
-            by_rep: Dict[str, List[str]] = {}
-            found: set[str] = set()
-            for rep in reps:
-                enabled_ids = {n.id for n in walk_effective(rep.root_node)}
-                mine = [nid for nid in requested if nid in enabled_ids]
-                if mine:
-                    by_rep[rep.id] = mine
-                    found.update(mine)
-            if set(requested) - found:
-                raise ValueError("practice targets must be enabled own moves in active repertoires")
-            plans = [
-                (
-                    rep.id,
-                    self._plan_single(
-                        rep,
-                        session_size=len(by_rep[rep.id]),
-                        target_node_ids=by_rep[rep.id],
-                        only_target_nodes=True,
-                    ),
-                    preorder_index(rep.root_node, rep.color),
-                )
-                for rep in reps
-                if rep.id in by_rep
-            ]
-            return mix_plans(plans)
         return build_mixed_session_plan(
             [(rep.root_node, rep.color, self.progress_by_id(rep.id)) for rep in reps],
-            session_size=session_size if session_size is not None else DEFAULT_SESSION_SIZE,
+            session_size=session_size,
+            target_node_ids=(target_node_ids or []) if only_target_nodes or target_node_ids else None,
             new_cap=new_cap if new_cap is not None else DEFAULT_NEW_CAP,
         )
 
@@ -831,7 +779,7 @@ class SmartTrainingService:
             keys = wanted_by_rep.setdefault(card_rep.id, set())
             for node in line:
                 if node.move is not None and node.move.fen_before:
-                    keys.add(_fen_pos_key(node.move.fen_before))
+                    keys.add(node.training_position)
         for rep_id, wanted_keys in wanted_by_rep.items():
             rep_obj = rep_by_id[rep_id]
             pos_moves_by_rep[rep_id] = _find_position_moves(
@@ -914,7 +862,7 @@ class SmartTrainingService:
         ONE transaction, so the streak only advances on genuinely new attempts.
         The SR progress row is read-modify-written INSIDE that transaction under
         a row lock (``lock_training_progress``), so attempts with different UUIDs
-        on the same node — parallel tabs/devices — serialise instead of losing
+        on the same card — parallel tabs/devices — serialise instead of losing
         one update to the other. The session row is read-modify-written the same
         way under ``lock_training_session``, so parallel syncs keep every session
         update (mistakes, mastered nodes, position) instead of the last
@@ -1032,6 +980,8 @@ class SmartTrainingService:
                 and (card_index is None or int(card_index) == session.current_index)
             )
             self.sync_state_applied = current and (state_applied or state_matches)
+        if written:
+            self._progress_cache.clear()
         return written
 
     # ------------------------------------------------------------------- move
@@ -1057,7 +1007,7 @@ class SmartTrainingService:
             other = None
             if not correct:
                 pos_moves = _find_position_moves(
-                    card_rep, {_fen_pos_key(move.fen_before)}, self._index_for(card_rep)
+                    card_rep, {expected.training_position}, self._index_for(card_rep)
                 )
                 other = next(
                     (
@@ -1123,6 +1073,8 @@ class SmartTrainingService:
             if next_context is not None:
                 session = next_context.session
 
+        if sr_written:
+            self._progress_cache.clear()
         played_san = fen_after_player = None
         reply_uci = reply_san = fen_after_reply = None
         if correct:

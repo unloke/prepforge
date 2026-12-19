@@ -19,10 +19,10 @@ describe("gameExportUrl", () => {
 
 describe("createLichessGames", () => {
   it("reads one identity's games as PGN", async () => {
-    const fetchImpl = vi.fn(async () => text("[Event \"x\"]\n\n1. e4 *\n"));
+    const fetchImpl = vi.fn(async () => text(line({ pgn: "1. e4 *", lastMoveAt: 1000 })));
     const games = createLichessGames({ fetchImpl });
-    expect(await games.recentPgn("me", 10)).toContain("1. e4");
-    expect(fetchImpl.mock.calls[0][1].headers).toEqual({ Accept: "application/x-chess-pgn" });
+    expect(await games.recentPgn("me", 10)).toBe('[LastMoveAt "1970-01-01T00:00:01.000Z"]\n1. e4 *');
+    expect(fetchImpl.mock.calls[0][1].headers).toEqual({ Accept: "application/x-ndjson" });
     expect(fetchImpl.mock.calls[0][1].cache).toBe("no-store");
   });
 
@@ -35,7 +35,7 @@ describe("createLichessGames", () => {
     await expect(games.recentPgn("me", 10)).rejects.toBeInstanceOf(LichessRateLimited);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     now = 121_000;
-    fetchImpl.mockResolvedValueOnce(text("pgn"));
+    fetchImpl.mockResolvedValueOnce(text(line({ pgn: "pgn" })));
     expect(await games.recentPgn("me", 10)).toBe("pgn");
   });
 
@@ -75,7 +75,7 @@ describe("createLichessGames", () => {
 
 it("never posts a previous owner's games after switching accounts mid-export", async () => {
   const postJson = vi.fn();
-  const lichessGames = createLichessGames({ fetchImpl: async () => text("1. e4 *") });
+  const lichessGames = createLichessGames({ fetchImpl: async () => text(line({ pgn: "1. e4 *" })) });
   const record = createGameRecorder({ lichessGames, postJson, setStatus: vi.fn() });
   let owner = "a";
   const pending = record(["me"], 1, () => owner === "a");
@@ -85,9 +85,19 @@ it("never posts a previous owner's games after switching accounts mid-export", a
 });
 
 it("keeps successful exports when a second identity fails", async () => {
-  const games = createLichessGames({ fetchImpl: async url => url.includes("/me?") ? text("1. e4 *") : text("", 502) });
+  const games = createLichessGames({ fetchImpl: async url => url.includes("/me?") ? text(line({ pgn: "1. e4 *" })) : text("", 502) });
   expect(await games.recentSources(["other", "me"], 10)).toEqual({
     sources: [{ username: "me", pgn: "1. e4 *" }],
     sourceErrors: [{ username: "other", message: "Lichess responded with HTTP 502" }],
   });
+});
+
+it("shares only the simultaneous full read for game feedback and Analyze", async () => {
+  const fetchImpl = vi.fn(async () => text(line({ pgn: "1. d4 *", lastMoveAt: 1000 })));
+  const games = createLichessGames({ fetchImpl });
+  const [recent, newest] = await Promise.all([games.recentPgn("a", 1), games.newest(["a"], { moves: true })]);
+  expect(recent).toContain(newest.pgn);
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+  await games.recentPgn("a", 1);
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
 });

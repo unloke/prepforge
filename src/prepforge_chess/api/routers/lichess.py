@@ -379,7 +379,7 @@ def compare(
         owner_user_id=owner, verified_usernames=verified_usernames,
     )
     summaries = [s for s, _ in pairs]
-    misses_recorded = workflows.record_game_departure_as_training_miss(
+    misses_recorded = workflows.record_game_training_evidence(
         repo, summaries, owner_user_id=owner, verified_usernames=verified_usernames
     )
     return {

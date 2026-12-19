@@ -1,16 +1,14 @@
 """Lichess export parsing and per-source work limits."""
 from unittest.mock import Mock
 
-from prepforge_chess.services.lichess_games import _iso_from_pgn_datetime, compare_games
+from prepforge_chess.services.lichess_games import game_finish, compare_games
 
 
-def test_iso_from_pgn_datetime_derives_canonical_finish_time():
-    assert _iso_from_pgn_datetime("2026.06.08", "10:00:00") == "2026-06-08T10:00:00+00:00"
-    assert _iso_from_pgn_datetime(None, "10:00:00") is None
-    assert _iso_from_pgn_datetime("2026.06.08", None) is None
-    assert _iso_from_pgn_datetime("2026.??.??", "10:00:00") is None
-    assert _iso_from_pgn_datetime("2026.06.08", "??:??:??") is None
-    assert _iso_from_pgn_datetime("not-a-date", "10:00:00") is None
+def test_game_finish_requires_a_timestamp_with_a_time_zone():
+    assert game_finish("2026-06-08T10:00:00Z").isoformat() == "2026-06-08T10:00:00+00:00"
+    assert game_finish("2026-06-08T12:00:00+02:00") == game_finish("2026-06-08T10:00:00Z")
+    for value in (None, "", "2026-06-08", "2026-06-08T10:00:00", "not-a-date"):
+        assert game_finish(value) is None
 
 
 def test_compare_stops_each_parser_before_reading_excess_games(monkeypatch):

@@ -30,7 +30,7 @@ def _measured(engine, request):
         event.remove(engine, "before_cursor_execute", collect)
     assert response.status_code == 200, response.text
     tree_reads = sum(
-        statement.lstrip().upper().startswith("SELECT") and "opening_nodes" in statement
+        statement.lstrip().upper().startswith("SELECT") and "opening_nodes.uci" in statement
         and "opening_nodes.id IN" not in statement
         for statement in statements
     )

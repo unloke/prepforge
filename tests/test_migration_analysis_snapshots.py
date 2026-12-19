@@ -36,7 +36,8 @@ def migrated(request, tmp_path, monkeypatch):
     cfg = Config("alembic.ini")
     engine = sa.create_engine(url)
     try:
-        command.upgrade(cfg, "head")
+        # Start before the forward-only training-card revision for the downgrade tests.
+        command.upgrade(cfg, "a2c4e6f8b0d1")
         yield cfg, engine
     finally:
         engine.dispose()

@@ -620,6 +620,7 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 
 .coverage-complete-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -1015,3 +1016,5 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
   color: var(--text);
   font-weight: 500;
 }
+
+.coverage-reply { grid-column: 2; padding-bottom: 8px; }

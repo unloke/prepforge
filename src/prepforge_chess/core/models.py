@@ -148,6 +148,18 @@ class AnalysisResult:
     save_id: Optional[str] = None
 
 
+def training_card_key(fen: str, uci: str) -> str:
+    """Position before the move plus UCI, without the two move clocks."""
+    if not fen:
+        raise ValueError("training card requires the position before the move")
+    parts = fen.split()
+    if len(parts) >= 4 and parts[3] != "-":
+        # Custom roots may give an en-passant square with no legal capture.
+        from prepforge_chess.core.board import Board
+        parts = Board(fen).fen().split()
+    return " ".join([*parts[:4], uci])
+
+
 @dataclass
 class OpeningNode:
     id: str
@@ -172,6 +184,26 @@ class OpeningNode:
     strategic_idea: Optional[str] = None
     typical_plan: Optional[str] = None
     source: MoveSource = MoveSource.MANUAL
+
+    # Structural reads have no FEN on the move. Keep the stored identity
+    # available without replaying the tree or deriving SAN.
+    stored_card_key: Optional[str] = field(default=None, repr=False, compare=False)
+
+    @property
+    def card_key(self) -> Optional[str]:
+        if self.move is None or self.parent_id is None:
+            return None
+        if self.stored_card_key is not None:
+            return self.stored_card_key
+        return training_card_key(self.move.fen_before, self.move.uci)
+
+    @property
+    def training_position(self) -> str:
+        """The position part of a card, shared by alternative prepared moves."""
+        key = self.card_key
+        if key is None:
+            raise ValueError("a root has no training position")
+        return key.rpartition(" ")[0]
 
     def walk_with_depth(self) -> Iterator[Tuple["OpeningNode", int]]:
         """Preorder (node, depth) pairs; iterative, so deep lines never recurse."""
@@ -218,6 +250,7 @@ class TrainingProgress:
     stability: Optional[float] = None
     difficulty: Optional[float] = None
     lapses: int = 0
+    card_key: Optional[str] = field(default=None, compare=False)
 
 
 @dataclass

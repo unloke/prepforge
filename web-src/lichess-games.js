@@ -72,9 +72,27 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
     return resp.text();
   }
 
-  // One identity's newest `count` games as multi-game PGN text.
-  function recentPgn(username, count, { signal } = {}) {
-    return read(gameExportUrl(username, count, { moves: "true" }), "application/x-chess-pgn", signal);
+  // The training watcher and the Analyze card can ask for the same game
+  // on the same tick. Share only outstanding, non-cancellable exports.
+  const pending = new Map();
+  function readGames(username, count, moves, signal) {
+    const extra = moves ? { moves: "true", pgnInJson: "true" } : { moves: "false" };
+    const url = gameExportUrl(username, count, extra);
+    if (signal) return read(url, "application/x-ndjson", signal);
+    if (!pending.has(url)) {
+      pending.set(url, read(url, "application/x-ndjson").finally(() => pending.delete(url)));
+    }
+    return pending.get(url);
+  }
+
+  async function recentPgn(username, count, { signal } = {}) {
+    const data = await readGames(username, count, true, signal);
+    return data.split("\n").filter((line) => line.trim()).map((line) => {
+      const game = JSON.parse(line);
+      if (!game.pgn) throw new Error("Missing Lichess game PGN");
+      const end = isoFromMs(game.lastMoveAt);
+      return end ? `[LastMoveAt "${end}"]\n${game.pgn.trim()}` : game.pgn.trim();
+    }).join("\n\n");
   }
 
   async function recentSources(usernames, count) {
@@ -93,9 +111,7 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
   // identity failing never blocks the others; only all failing throws.
   async function newest(usernames, { moves = false, signal } = {}) {
     const names = [...new Set((usernames || []).map((name) => String(name || "").trim()).filter(Boolean))];
-    const extra = moves ? { moves: "true", pgnInJson: "true" } : { moves: "false" };
-    const reads = await Promise.allSettled(names.map((name) =>
-      read(gameExportUrl(name, 1, extra), "application/x-ndjson", signal)));
+    const reads = await Promise.allSettled(names.map(name => readGames(name, 1, moves, signal)));
     let best = null;
     reads.forEach((result, index) => {
       if (result.status !== "fulfilled") return;

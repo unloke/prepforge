@@ -178,21 +178,65 @@ export function createCoverageController({
     el.innerHTML = body;
     // Gaps the panel already showed stay put through a repaint; a new scan's enter.
     enterRows(el, { key: (row) => row.dataset.index != null ? `${row.textContent}` : row.className });
-    const checks = () => [...el.querySelectorAll(".coverage-gap-check")];
+    let preview = null;
+    let busy = false;
+    const checks = () => [...el.querySelectorAll(".coverage-gap-check")].filter(n => !n.disabled);
+    const practice = document.createElement("button");
+    practice.className = "btn ghost";
+    practice.type = "button";
+    practice.textContent = "Add & practice";
     const selectAll = el.querySelector("#coverage-selectall");
     const complete = el.querySelector("#coverage-complete");
     const update = () => {
       const all = checks(), selected = all.filter((n) => n.checked).length;
-      if (complete) { complete.disabled = !selected || !valid(); complete.textContent = selected ? `Preview ${selected} repl${selected === 1 ? "y" : "ies"}` : "Preview replies"; }
+      if (complete) {
+        complete.disabled = practice.disabled = busy || !selected || !valid();
+        complete.textContent = selected ? `${preview ? "Add" : "Preview"} ${selected} repl${selected === 1 ? "y" : "ies"}` : preview ? "Select replies" : "Preview replies";
+      }
       if (selectAll) { selectAll.checked = selected > 0 && selected === all.length; selectAll.indeterminate = selected > 0 && selected < all.length; }
     };
     selectAll?.addEventListener("change", () => { checks().forEach((n) => { n.checked = selectAll.checked; }); update(); });
     checks().forEach((n) => n.addEventListener("change", update));
-    complete?.addEventListener("click", () => {
+    async function submit(train) {
+      if (busy) return;
       if (!valid()) { sync(); return; }
-      const chosen = checks().filter((n) => n.checked).map((n) => result.gaps[Number(n.dataset.index)]);
-      void previewReplies(chosen, { isValid: valid }).catch(onError);
-    });
+      const scanResult = result;
+      const isValid = () => result === scanResult && valid() && complete.isConnected;
+      const chosen = checks().filter(n => n.checked).map(n => result.gaps[Number(n.dataset.index)]);
+      busy = true;
+      update();
+      try {
+        if (preview) {
+          const selected = chosen.map(gap => preview.ready.find(item => item.gap === gap));
+          await preview.save(selected, train);
+          return;
+        }
+        preview = await previewReplies(chosen, { isValid });
+        if (!preview || !isValid()) return;
+        for (const box of checks()) {
+          const gap = result.gaps[Number(box.dataset.index)];
+          const reply = preview.ready.find(item => item.gap === gap);
+          const failure = preview.failures.find(item => item.gap === gap);
+          box.checked = !!reply;
+          box.disabled = !reply;
+          if (!reply && !failure) continue;
+          const line = document.createElement("div");
+          line.className = "coverage-gap-path coverage-reply";
+          line.textContent = reply?.line || failure.message;
+          box.closest(".coverage-gap").append(line);
+        }
+        complete.after(practice);
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.className = "btn ghost";
+        reset.textContent = "Cancel";
+        reset.onclick = () => { if (!busy) paint(); };
+        practice.after(reset);
+      } catch (error) { onError(error); }
+      finally { busy = false; update(); }
+    }
+    complete?.addEventListener("click", () => void submit(false));
+    practice.addEventListener("click", () => void submit(true));
     el.querySelectorAll("[data-gap]").forEach((n) => n.addEventListener("click", async () => {
       if (!valid()) { sync(); return; }
       try {

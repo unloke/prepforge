@@ -145,6 +145,9 @@ export async function runCoverageScan({
   // and rating alone, so a caller that scans the same tree again after an edit
   // passes the same map and only the positions new to it are inferred.
   predictions: predCache = new Map(),
+  // Only Generate reuses these within its append-only plan. Edited trees
+  // must validate every edge again, even when a node ID survives an edit.
+  facts = null,
 }) {
   const walk = buildWalk(nodes);
   const root = walk.byId.get(rootNodeId ?? walk.rootId);
@@ -177,7 +180,15 @@ export async function runCoverageScan({
   let gapMass = 0;
   let scannedNodes = 0;
   const visitedDirect = new Set();
-  const validatedEdges = new Set();
+  const validatedEdges = facts?.edges ?? new Set();
+  function position(fen) {
+    const known = facts?.positions.get(fen);
+    if (known) return known;
+    const chess = new Chess(fen);
+    const info = { terminal: chess.isGameOver(), side: chess.turn() === "w" ? "white" : "black" };
+    facts?.positions.set(fen, info);
+    return info;
+  }
   const canBatch = typeof provider.batch === "function";
 
   const popBest = () => {
@@ -186,9 +197,9 @@ export async function runCoverageScan({
     return queue.splice(bestIdx, 1)[0];
   };
 
-  function processOpponentPredictions(item, node, chess, predictions) {
+  function processOpponentPredictions(item, node, info, predictions) {
     const { nodeId, reach, ply, transposed } = item;
-    const legal = new Map(chess.moves({ verbose: true }).map((m) => [m.from + m.to + (m.promotion || ""), m.san]));
+    const legal = info.legal ??= new Map(new Chess(node.fen).moves({ verbose: true }).map(m => [m.lan, m.san]));
     const probabilities = new Map();
     let total = 0;
     for (const p of predictions || []) {
@@ -215,8 +226,7 @@ export async function runCoverageScan({
       let answered = false;
       if (child) {
         validateChild(found.parent, child, validatedEdges);
-        const after = new Chess(child.fen);
-        answered = after.isGameOver() || ownReplies(walk, child.id, validatedEdges).length > 0;
+        answered = position(child.fen).terminal || ownReplies(walk, child.id, validatedEdges).length > 0;
       }
       const impact = reach * prob;
       if (!answered) {
@@ -260,8 +270,8 @@ export async function runCoverageScan({
         visitedDirect.add(nodeId);
       }
       const node = walk.byId.get(nodeId);
-      const chess = new Chess(node.fen);
-      if (chess.isGameOver() || ply >= maxDepth) {
+      const info = position(node.fen);
+      if (ply >= maxDepth || info.terminal) {
         coveredMass += reach;
         continue;
       }
@@ -270,7 +280,7 @@ export async function runCoverageScan({
         reasons.add("reach");
         continue;
       }
-      if ((chess.turn() === "w" ? "white" : "black") === myColor) {
+      if (info.side === myColor) {
         const replies = ownReplies(walk, nodeId, validatedEdges);
         if (replies.length) {
           const main = replies.find(reply => reply.is_mainline);
@@ -290,7 +300,7 @@ export async function runCoverageScan({
         continue;
       }
       const pk = fenPosKey(node.fen);
-      pendingBatch.push({ item, node, chess, pk });
+      pendingBatch.push({ item, node, info, pk });
     }
 
     // Freeze the frontier before expanding even cached positions so a warm
@@ -309,11 +319,11 @@ export async function runCoverageScan({
       const predictions = await waitForCoverageRead(provider.predictions({ fen: fens[0], rating }), signal);
       missing.set(missing.keys().next().value, predictions);
     }
-    for (const { item, node, chess, pk } of pendingBatch) {
+    for (const { item, node, info, pk } of pendingBatch) {
       if (signal?.aborted) throw abortError();
       const predictions = missing.has(pk) ? missing.get(pk) : predCache.get(pk);
       if (!Array.isArray(predictions)) throw new Error("Missing Maia predictions");
-      processOpponentPredictions(item, node, chess, predictions);
+      processOpponentPredictions(item, node, info, predictions);
       if (missing.has(pk)) predCache.set(pk, predictions);
     }
   }

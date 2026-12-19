@@ -121,7 +121,8 @@ async function openPage() {
     const mine = decodeURIComponent(url.pathname.split("/").pop()) === (state.latest?.source_account || "me_user");
     const light = url.searchParams.get("moves") === "false";
     if (!mine) return "";
-    if (!light && !url.searchParams.has("pgnInJson")) return state.latest?.pgn || "";
+    // The training catch-up requests a batch independently of the last-game card.
+    if (!light && Number(url.searchParams.get("max")) > 1) return state.latest ? lichessLine(state.latest, true) : "";
     if (light) {
       state.lightCalls += 1;
       await state.lightGate;

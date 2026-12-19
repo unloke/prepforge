@@ -1,7 +1,7 @@
 """Derive human-facing training signals from stored TrainingProgress.
 
 The `training_progress` table records attempts, accuracy, the FSRS memory
-state and a `due_at` timestamp per node. This module turns that into two
+state and a `due_at` timestamp per personal position and move. This module turns that into two
 things the UI can show:
 
 - a per-node *mastery* state (the Build/Train heatmap), and
@@ -110,6 +110,17 @@ def mastery_map(
     return out
 
 
+def _unique_cards(root: OpeningNode, color: Color, seen: Optional[set[str]]) -> Iterable[OpeningNode]:
+    keys = set() if seen is None else seen
+    for node in walk_effective(root):
+        if not _is_trainable(node, color):
+            continue
+        key = node.card_key
+        if key is not None and key not in keys:
+            keys.add(key)
+            yield node
+
+
 def due_forecast(
     root: OpeningNode,
     color: Color,
@@ -117,14 +128,13 @@ def due_forecast(
     *,
     now: Optional[datetime] = None,
     horizon_hours: int = 24,
+    seen: Optional[set[str]] = None,
 ) -> int:
     """Trainable nodes that are not due yet but fall due within the next
     ``horizon_hours`` — the session-summary "X reviews land tomorrow" line."""
     now = now or _now()
     count = 0
-    for node in walk_effective(root):
-        if not _is_trainable(node, color):
-            continue
+    for node in _unique_cards(root, color, seen):
         progress = progress_by_id.get(node.id)
         if progress is None or progress.due_at is None:
             continue
@@ -141,15 +151,14 @@ def due_outlook(
     *,
     now: datetime,
     day_end: datetime,
+    seen: Optional[set[str]] = None,
 ) -> Dict[str, Any]:
     """Reviewed moves due by now, by the end of the player's day and within a
     week (cumulative) — Train Home's FSRS outlook — plus ``next``, the soonest
     review still ahead (None when none is scheduled)."""
     week_end = now + timedelta(days=7)
     out: Dict[str, Any] = {"now": 0, "today": 0, "week": 0, "next": None}
-    for node in walk_effective(root):
-        if not _is_trainable(node, color):
-            continue
+    for node in _unique_cards(root, color, seen):
         progress = progress_by_id.get(node.id)
         if progress is None or progress.attempts <= 0 or progress.due_at is None:
             continue
@@ -205,13 +214,14 @@ def compute_health(
     *,
     now: Optional[datetime] = None,
     states: Optional[Dict[str, str]] = None,
+    seen: Optional[set[str]] = None,
 ) -> RepertoireHealth:
-    if states is None:
-        states = mastery_map(root, color, progress_by_id, now=now)
+    now = now or _now()
     counts = {state: 0 for state in MASTERY_STATES}
-    for state in states.values():
+    for node in _unique_cards(root, color, seen):
+        state = states[node.id] if states is not None else node_mastery(progress_by_id.get(node.id), now=now)
         counts[state] += 1
-    trainable = len(states)
+    trainable = sum(counts.values())
     mastery_pct = round(counts[MASTERY_MASTERED] / trainable * 100) if trainable else 0
     return RepertoireHealth(
         trainable=trainable,

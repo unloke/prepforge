@@ -36,10 +36,12 @@ def test_training_progress_round_trips_aware_datetimes():
     rep.root_node.repertoire_id = rep.id
     builder_repo.save_repertoire(rep, owner_user_id=tid("user-dt"))
 
+    from prepforge_chess.services.opening_builder import OpeningBuilderService
+    move = OpeningBuilderService(repo).add_move(rep.id, rep.root_node.id, "e2e4", is_user_prepared_move=True)
     reviewed = datetime(2026, 6, 11, 9, 30, 0, tzinfo=timezone.utc)
     due = reviewed + timedelta(days=3)
     progress = TrainingProgress(
-        node_id=tid("node-dt"),
+        node_id=move.id,
         attempts=2,
         correct_attempts=2,
         last_reviewed_at=reviewed,
@@ -51,7 +53,7 @@ def test_training_progress_round_trips_aware_datetimes():
     repo.save_training_progress(rep.id, progress, owner_user_id=tid("user-dt"))
 
     loaded = repo.load_training_progress(
-        rep.id, tid("node-dt"), owner_user_id=tid("user-dt")
+        rep.id, move.id, owner_user_id=tid("user-dt")
     )
     assert loaded is not None
     assert loaded.last_reviewed_at == reviewed

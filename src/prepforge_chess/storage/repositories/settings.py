@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from typing import Callable, Any, Dict, Iterable, List
+from typing import Callable, Any, Dict
 from sqlalchemy import delete, select
 from sqlalchemy.engine import Connection
 from prepforge_chess.storage import sa_tables as t
@@ -14,14 +14,9 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-REVIEW_ARCHIVE_KEY = "recap.deleted_reviews"
 PLAYED_SESSIONS_KEY = "recap.replaced_sessions"
 BUILD_RECEIPT_PREFIX = "build-receipt:"
 BUILD_RECEIPTS_KEPT = 32
-
-
-def prune_review_archive(stamps: Iterable[Any], since_iso: str) -> List[str]:
-    return sorted(s for s in stamps if isinstance(s, str) and s >= since_iso)
 
 
 class SettingsRepository(Repository):

@@ -22,8 +22,10 @@ at a selected playing strength. Both run in the browser.
 
 Create lines on the board or import a PGN. Edit branches, choose a mainline and
 add comments and board annotations. Compare Masters and Players data in Explorer,
-or consult the engine. Drag the slider to set a limit of 2–2,000 new moves across both sides. The slider starts at 190 on your turn and 340 on the opponent’s turn. Generate prioritizes likely opponent replies and strong engine moves, and extends existing prepared lines. Opponent rating and engine search depth come from Settings. Use Coverage
-to find missing replies across all prepared branches, preview them and add the ones you want to prepare.
+or consult the engine. Set a coverage target for the next two moves in Generate.
+It starts at 70% and reports the share actually prepared, using the rating
+and search depth from Settings. In Coverage, preview replies beside each gap,
+then choose which lines to add or practice.
 Branch choices float over the move tree. Deleted moves disappear immediately;
 the compact Undo control restores the branch without shifting the workspace.
 Click the route map beside the repertoire color to open Atlas. Choose the whole
@@ -41,6 +43,10 @@ moves to review; Rehearse runs every move of one repertoire through the same que
 and resumes where you stopped; Practice lets you play
 against Maia, Lichess Explorer or your own repertoire. Use hints, retry mistakes
 or turn on timed Blitz training.
+The default queue grows from 12 to 30 targets as reviews accumulate.
+Likely lines get priority for new moves. The same move from the same
+position shares one personal review schedule across all repertoires and
+appears once in a mixed queue.
 Due moves run in repertoire order, keeping shared opening context between lines.
 Answers advance locally while progress saves in the background.
 Random positions require a Stockfish evaluation between −1.5 and +1.5, with no forced mate.
@@ -55,6 +61,8 @@ Games compares Lichess play with your repertoire and separates forgotten
 preparation, opponent novelties and positions you have not covered. Jump to the
 deviation on the board timeline or open the game in Analyze. Hotspots groups
 repeated missed repertoire moves and opponent deviations across games.
+For linked accounts, playing a prepared move earns a Good review at the game's
+finish time if it is newer than your last review. A missed move goes back into practice.
 If no repertoire matches, select a position and use **Create repertoire** to
 open a new tree at that point.
 

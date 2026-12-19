@@ -1,4 +1,4 @@
-"""b9e1f3a5c7d0 leaves the domain schema in its final, compact shape.
+"""Check the compact domain schema after a fresh upgrade.
 
 There is no conversion to test: the migration is the only forward change, it
 carries no backfill, and no earlier data shape is supported. These tests pin
@@ -62,20 +62,18 @@ def test_engine_evaluations_key_on_the_digest_alone(migrated):
     ]
 
 
-def test_training_progress_is_keyed_by_node_and_owner(migrated):
+def test_training_progress_is_keyed_by_owner_and_card(migrated):
     engine, _cfg = migrated
     inspector = sa.inspect(engine)
     assert _columns(inspector, "training_progress") == {
-        "owner_user_id", "repertoire_id", "node_id", "attempts", "correct_attempts",
+        "owner_user_id", "card_key", "attempts", "correct_attempts",
         "last_reviewed_at", "due_at", "state", "step", "stability", "difficulty", "lapses",
     }
     assert inspector.get_pk_constraint("training_progress")["constrained_columns"] == [
-        "node_id", "owner_user_id",
+        "owner_user_id", "card_key",
     ]
     assert inspector.get_unique_constraints("training_progress") == []
-    assert {index["name"] for index in inspector.get_indexes("training_progress")} == {
-        "idx_training_progress_owner",
-    }
+    assert inspector.get_indexes("training_progress") == []
 
 
 def test_opening_nodes_carry_no_timestamps_and_one_index_per_lookup(migrated):
@@ -88,20 +86,16 @@ def test_opening_nodes_carry_no_timestamps_and_one_index_per_lookup(migrated):
     }
 
 
-def test_node_delete_still_seeks_an_index(migrated):
-    """d4e6f8a0b2c3 indexed the child side of cascades so deleting a node stayed
-    linear. The final key shape must keep both lookups seekable: the cascade's
-    ``node_id`` on training_progress, and the cascade's ``parent_id`` alone on
-    opening_nodes (which a (repertoire_id, parent_id) key can't seek)."""
+def test_card_and_child_lookups_seek_an_index(migrated):
     engine, _cfg = migrated
     with engine.connect() as conn:
         progress_plan = [row[3] for row in conn.exec_driver_sql(
-            "EXPLAIN QUERY PLAN SELECT node_id FROM training_progress WHERE node_id = 'n1'"
+            "EXPLAIN QUERY PLAN SELECT attempts FROM training_progress WHERE owner_user_id = 'a' AND card_key = 'k'"
         )]
         nodes_plan = [row[3] for row in conn.exec_driver_sql(
             "EXPLAIN QUERY PLAN SELECT id FROM opening_nodes WHERE parent_id = 'n1'"
         )]
-    assert any("(node_id=?)" in step for step in progress_plan), progress_plan
+    assert any("(owner_user_id=? AND card_key=?)" in step for step in progress_plan), progress_plan
     assert any("idx_opening_nodes_parent (parent_id=?)" in step for step in nodes_plan), nodes_plan
 
 
@@ -117,3 +111,29 @@ def test_no_index_repeats_a_prefix_of_a_key_or_another_index():
             cols = tuple(index.columns.keys())
             covering = [k for k in keys if k != cols and k[:len(cols)] == cols]
             assert not covering and keys.count(cols) == 1, (table.name, index.name)
+
+
+def test_only_account_deletion_cascades_to_personal_cards_and_reviews(migrated):
+    from datetime import datetime, timezone
+    from api_helpers import insert_users
+    from ids import tid
+    from prepforge_chess.storage import sa_tables as t
+    from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
+
+    engine, _ = migrated
+    owner = tid("trainer")
+    insert_users(engine, owner)
+    repo = WorkspaceRepository(engine)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("PRAGMA foreign_keys=ON")
+        key = "4k3/8/8/8/8/8/8/4K3 w - - e1f1"
+        conn.execute(t.training_progress.insert().values(
+            owner_user_id=owner, card_key=key, attempts=1, correct_attempts=1,
+        ))
+        repo.write_review(conn, owner_user_id=owner, card_key=key, rating=3,
+                          reviewed_at=datetime.now(timezone.utc))
+        for table in (t.training_progress, t.train_reviews):
+            assert {fk["referred_table"] for fk in sa.inspect(conn).get_foreign_keys(table.name)} == {"users"}
+        conn.execute(t.users.delete().where(t.users.c.id == owner))
+        assert conn.execute(sa.select(t.training_progress)).all() == []
+        assert conn.execute(sa.select(t.train_reviews)).all() == []

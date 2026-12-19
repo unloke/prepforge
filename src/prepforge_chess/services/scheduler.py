@@ -1,6 +1,6 @@
 """Smart-queue scheduler: which moves a session drills, and in what order.
 
-FSRS schedules every own move (node) on its own; a session groups the chosen
+FSRS schedules each position and own move once; a session groups the chosen
 moves into *lines* (Chessable MoveTrainer / Listudy style). A card walks one
 path from move 1: own moves that are not due are auto-played, only the card's
 targets are prompted and graded. Each card carries a ``kind`` saying why it
@@ -11,7 +11,7 @@ was scheduled, so the UI can show the queue's composition and teach new moves:
                due/new review (leftover weak tops the session off when the other
                pools run dry).
 - ``due``    — FSRS says review now.
-- ``new``    — never attempted; introduced shallow-first. ``new_cap`` per
+- ``new``    — never attempted; introduced by reach, then depth. ``new_cap`` per
                session while there is review work; a session with nothing to
                review fills up with new moves, as long as fewer than
                ``MAX_UNSETTLED`` moves are still waiting for their first recall.
@@ -172,11 +172,6 @@ def sibling_moves(
     return [c for c in parent.children if c.id != node.id and c.is_enabled and c.move is not None]
 
 
-def _fen_pos_key(fen: str) -> str:
-    parts = fen.split(" ", 4)
-    return " ".join(parts[:4]) if len(parts) >= 4 else fen
-
-
 def position_alternatives(
     root: OpeningNode,
     path: List[OpeningNode],
@@ -193,7 +188,7 @@ def position_alternatives(
             seen_uci.add(alt.move.uci)
             out.append(alt)
     if pos_moves is not None and node.move is not None and node.move.fen_before:
-        for alt in pos_moves.get(_fen_pos_key(node.move.fen_before), ()):
+        for alt in pos_moves.get(node.training_position, ()):
             if alt.id != node.id and alt.move is not None and alt.move.uci not in seen_uci:
                 seen_uci.add(alt.move.uci)
                 out.append(alt)
@@ -280,7 +275,7 @@ class _Candidate:
     order: int  # preorder position, for stable tie-breaks and ancestor-first merging
     ply: int
     prev_own_id: Optional[str]  # the previous own move on this node's path
-    family_id: str  # the path's first move — "which opening is this"
+    reach: float
 
 
 def _collect_candidates(
@@ -294,29 +289,31 @@ def _collect_candidates(
     walk — a disabled node makes its whole subtree unreachable for BOTH, so
     the scheduler's candidate set always equals health's trainable set."""
     out: List[_Candidate] = []
-    counter = [0]
 
     def visit(
-        node: OpeningNode, prev_own_id: Optional[str], family_id: Optional[str], in_branch: bool,
+        node: OpeningNode, prev_own_id: Optional[str], reach: float, in_branch: bool,
     ) -> None:
         for child in effective_children(node):
-            child_family = family_id or child.id
+            probability = child.maia_probability
             child_in_branch = in_branch or child.id == branch_node_id
             trainable = child.move is not None and child.move.side_to_move is color
+            child_reach = reach
+            if not trainable and probability is not None:
+                child_reach *= max(0.0, min(1.0, probability))
             if trainable and child_in_branch:
                 out.append(
                     _Candidate(
                         node=child,
-                        order=counter[0],
+                        order=len(out),
                         ply=child.move.ply if child.move is not None else 0,
                         prev_own_id=prev_own_id,
-                        family_id=child_family,
+                        reach=child_reach,
                     )
                 )
-                counter[0] += 1
-            visit(child, child.id if trainable else prev_own_id, child_family, child_in_branch)
+            if child.children:
+                visit(child, child.id if trainable else prev_own_id, child_reach, child_in_branch)
 
-    visit(root, None, None, branch_node_id is None or branch_node_id == root.id)
+    visit(root, None, 1.0, branch_node_id is None or branch_node_id == root.id)
     return out
 
 
@@ -329,7 +326,7 @@ def build_session_plan(
     color: Color,
     progress_by_id: Dict[str, TrainingProgress],
     *,
-    session_size: int = DEFAULT_SESSION_SIZE,
+    session_size: Optional[int] = None,
     new_cap: int = DEFAULT_NEW_CAP,
     max_targets_per_card: int = DEFAULT_MAX_TARGETS_PER_CARD,
     now: Optional[datetime] = None,
@@ -365,23 +362,32 @@ def build_session_plan(
 def build_mixed_session_plan(
     reps: Sequence[Tuple[OpeningNode, Color, Dict[str, TrainingProgress]]],
     *,
-    session_size: int = DEFAULT_SESSION_SIZE,
+    session_size: Optional[int] = None,
     new_cap: int = DEFAULT_NEW_CAP,
     max_targets_per_card: int = DEFAULT_MAX_TARGETS_PER_CARD,
     now: Optional[datetime] = None,
+    target_node_ids: Optional[Sequence[str]] = None,
 ) -> SessionPlan:
     """Plan one mixed session across multiple repertoires by global urgency, so
     an up-to-date repertoire never steals urgent slots with un-due polish cards."""
+    groups = [(root.repertoire_id, _collect_candidates(root, color), progress) for root, color, progress in reps]
+    requested = set(target_node_ids or ())
+    if target_node_ids is not None:
+        if not requested:
+            raise ValueError("a missed-move drill requires practice targets")
+        if requested - {cand.node.id for _, candidates, _ in groups for cand in candidates}:
+            raise ValueError("practice targets must be enabled own moves in active repertoires")
+        session_size = len(requested)
     return _plan_session(
-        [(root.repertoire_id, _collect_candidates(root, color), progress) for root, color, progress in reps],
-        session_size=session_size, new_cap=new_cap, max_targets_per_card=max_targets_per_card, now=now,
+        groups, session_size=session_size, new_cap=new_cap, max_targets_per_card=max_targets_per_card,
+        now=now, requested=requested, only_target_nodes=bool(requested),
     )
 
 
 def _plan_session(
     reps: Sequence[Tuple[str, List[_Candidate], Dict[str, TrainingProgress]]],
     *,
-    session_size: int,
+    session_size: Optional[int],
     new_cap: int,
     max_targets_per_card: int,
     now: Optional[datetime],
@@ -403,23 +409,33 @@ def _plan_session(
     new: List[Item] = []
     polish: List[Item] = []
     flagged: Set[str] = set()
+    # Keep the actual node for grading and playback. Prefer explicit targets,
+    # then the most likely, shortest route to the shared card.
+    representatives = {}
     for rep_idx, (rep_id, cands, progress_by_id) in enumerate(reps):
         for cand in cands:
+            if only_target_nodes and cand.node.id not in requested:
+                continue
             prog = progress_by_id.get(cand.node.id)
-            progress_of[cand.node.id] = prog
-            if is_flagged_miss(prog):
-                flagged.add(cand.node.id)
-            # Classify mastery only for the candidates a session can schedule.
-            state = node_mastery(prog, now=eval_now)
-            item = (rep_id, cand, rep_idx)
-            if state == MASTERY_WEAK:
-                (weak if _weak_is_urgent(prog, eval_now) else polish).append(item)
-            elif state == MASTERY_DUE:
-                due.append(item)
-            elif state == MASTERY_UNTRAINED:
-                new.append(item)
-            else:
-                polish.append(item)
+            rank = (cand.node.id in requested, cand.reach, -cand.ply)
+            prior = representatives.get(cand.node.card_key)
+            if prior is None or rank > prior[0]:
+                representatives[cand.node.card_key] = (rank, rep_id, cand, rep_idx, prog)
+    for _, rep_id, cand, rep_idx, prog in representatives.values():
+        progress_of[cand.node.id] = prog
+        if is_flagged_miss(prog):
+            flagged.add(cand.node.id)
+        # Classify mastery only for the candidates a session can schedule.
+        state = node_mastery(prog, now=eval_now)
+        item = (rep_id, cand, rep_idx)
+        if state == MASTERY_WEAK:
+            (weak if _weak_is_urgent(prog, eval_now) else polish).append(item)
+        elif state == MASTERY_DUE:
+            due.append(item)
+        elif state == MASTERY_UNTRAINED:
+            new.append(item)
+        else:
+            polish.append(item)
     flagged -= requested
 
     def due_key(item: Item) -> Tuple[datetime, int, int]:
@@ -432,9 +448,20 @@ def _plan_session(
         prog = progress_of[item[1].node.id]
         return (retrievability(prog, now=eval_now), -(prog.attempts if prog else 0), item[1].order, item[2])
 
+    backlog = len(weak) + len(due)
+    if session_size is None:
+        session_size = max(DEFAULT_SESSION_SIZE, min(30, backlog))
+
+    def risk(item: Item) -> float:
+        cand = item[1]
+        return cand.reach * (1 - retrievability(progress_of[cand.node.id], now=eval_now))
+
     weak.sort(key=weak_key)
     due.sort(key=due_key)
-    new.sort(key=lambda it: (it[1].ply, it[1].order, it[2]))  # shallow lines first
+    if backlog > session_size and not only_target_nodes:
+        due.sort(key=risk, reverse=True)
+        weak.sort(key=risk, reverse=True)
+    new.sort(key=lambda it: (-it[1].reach, it[1].ply, it[1].order, it[2]))
     polish.sort(key=due_key)  # soonest-due first: closest to slipping
     pools = ((weak, CARD_WEAK), (due, CARD_DUE), (new, CARD_NEW), (polish, CARD_POLISH))
 

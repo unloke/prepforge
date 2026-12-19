@@ -27,6 +27,7 @@ class RepertoireMatchResult:
     # that position; all are reported.
     reentry_ply: Optional[int] = None
     reentry_node_ids: tuple[str, ...] = ()
+    matched_own_ids: tuple[str, ...] = ()
 
 
 def _find_child(node: OpeningNode, move_uci: str) -> Optional[OpeningNode]:
@@ -83,6 +84,7 @@ def _match_game_path(
     is the first move after which the game never returns to the tree."""
     node = repertoire.root_node
     matched_plies = 0
+    own_ids = []
     pending = list(moves)
     index = 0
     reentry_ply: Optional[int] = None
@@ -125,6 +127,8 @@ def _match_game_path(
                 child = next((c for c in (_find_child(peer, move.uci) for peer in peers[1:]) if c), None)
                 expected = next((c for c in (_pick_expected_child(peer) for peer in peers) if c), None)
         if child is not None:
+            if not at_root_move and move.side_to_move is user_color:
+                own_ids.append(child.id)
             at_root_move = False
             node = child
             matched_plies += 1
@@ -134,7 +138,7 @@ def _match_game_path(
         if found is None:
             return replace(
                 _departure_result(repertoire, node, expected, move, matched_plies, user_color),
-                reentry_ply=reentry_ply, reentry_node_ids=reentry_ids,
+                reentry_ply=reentry_ply, reentry_node_ids=reentry_ids, matched_own_ids=tuple(own_ids),
             )
         back, nodes = found
         matched_plies += back - index + 1
@@ -145,7 +149,7 @@ def _match_game_path(
 
     return replace(
         _stayed(repertoire, node, matched_plies),
-        reentry_ply=reentry_ply, reentry_node_ids=reentry_ids,
+        reentry_ply=reentry_ply, reentry_node_ids=reentry_ids, matched_own_ids=tuple(own_ids),
     )
 
 

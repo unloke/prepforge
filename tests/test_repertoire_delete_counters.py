@@ -1,5 +1,4 @@
-"""Deleting a whole repertoire must not lower the dashboard's session or weekly
-review counts: its rows are archived into the owner's counters first."""
+"""Session counters are archived on repertoire deletion. Personal reviews survive."""
 from api_helpers import csrf_headers
 from test_api_train import _register, _smart_answer, _smart_start, _white_repertoire_with_e4
 

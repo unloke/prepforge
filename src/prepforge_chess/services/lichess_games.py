@@ -6,6 +6,7 @@ and posts the PGN text of each identity here.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from itertools import islice
 from typing import List, Optional
 
@@ -43,37 +44,26 @@ class GameMatchSummary:
     last_matched_node_id: Optional[str] = None
     reentry_ply: Optional[int] = None
     reentry_node_ids: tuple[str, ...] = ()
+    matched_own_ids: tuple[str, ...] = ()
     # True once this game's departure has been recorded as a training miss.
     training_recorded: bool = False
     # True when the departure was skipped because the move was reviewed after the game.
     reviewed_since: bool = False
     # Identity whose perspective was compared; never inferred from batch membership.
     source_account: Optional[str] = None
-    # ISO-8601 UTC time (from the PGN UTCDate/UTCTime headers) so games from
-    # several identities can be merged into one newest-first list.
+    # ISO-8601 timestamp used to merge identities newest first.
     finished_at: Optional[str] = None
 
 
-def _iso_from_pgn_datetime(date_value, time_value) -> Optional[str]:
-    """Derive a game's timestamp from its PGN UTCDate/UTCTime.
-
-    Lichess exports e.g. ``[UTCDate "2026.06.08"]`` + ``[UTCTime "10:00:00"]``.
-    Missing/"?"/malformed headers yield None (unknown) so ranking falls back
-    to the stable game-id tiebreak, never a guess.
-    """
-    from datetime import datetime, timezone
-
-    if not date_value or not time_value:
-        return None
-    date_text = str(date_value).strip()
-    time_text = str(time_value).strip()
-    if "?" in date_text or "?" in time_text:
+def game_finish(value: Optional[str]) -> Optional[datetime]:
+    """Lichess lastMoveAt is an instant. UTCDate and UTCTime describe the start."""
+    if not value:
         return None
     try:
-        naive = datetime.strptime("{0} {1}".format(date_text, time_text), "%Y.%m.%d %H:%M:%S")
-    except ValueError:
+        end = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return end.astimezone(timezone.utc) if end.tzinfo else None
+    except (ValueError, OverflowError):
         return None
-    return naive.replace(tzinfo=timezone.utc).isoformat()
 
 
 def _extract_lichess_id(site: Optional[str]) -> Optional[str]:
@@ -160,13 +150,15 @@ def _summarize_fetched(parsed: pgn.Game, username: str, core: ChessCore, matcher
     except ValueError:
         return None
     match: Optional[RepertoireMatchResult] = matcher.match(game.moves, user_color)
+    finished = game_finish(headers.get("LastMoveAt"))
     return GameMatchSummary(
         lichess_id=_extract_lichess_id(headers.get("Site")),
         white=game.white,
         black=game.black,
         result=headers.get("Result", "*"),
         source_account=username,
-        finished_at=_iso_from_pgn_datetime(headers.get("UTCDate"), headers.get("UTCTime")),
+        matched_own_ids=match.matched_own_ids if match else (),
+        finished_at=finished.isoformat() if finished else None,
         user_color=user_color.value,
         move_san_history=[move.san for move in game.moves],
         in_repertoire=bool(match and match.matched_plies > 0),

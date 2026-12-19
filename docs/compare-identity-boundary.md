@@ -23,13 +23,24 @@ Lichess identity. Fetching and comparing public external games remains allowed.
 - `compare_games` resolves each duplicate game before truncation:
   verified self perspective wins; canonical username breaks equal-status ties.
   Source collection order cannot substitute an external opponent's perspective.
-- `record_departure_misses` checks each summary's source against the verified
+- `record_game_training_evidence` checks each summary's source against the verified
   identities and its player/color attribution before opening a transaction.
   Missing provenance defaults to ineligible. External-only batches never lock
   the ledger (its lock helper can insert a row), nor write progress.
 - Eligible summaries retain the existing ledger-row lock, progress-row lock,
   atomic progress + ledger transaction, and bounded 300-game dedupe history.
   No schema changes or historical data cleanup are included.
+
+## Game evidence
+
+The browser requests NDJSON with PGN and carries Lichess `lastMoveAt` into
+the PGN as `LastMoveAt`. Only actual matches of the player's own moves
+earn Good. Moves skipped before a transposition and opponent moves do not.
+The server processes games oldest first and checks the last review for the
+same trainer, position and move across all repertoires. A repeated card earns
+at most one rating per game. A departure takes precedence over a match.
+A game may credit several moves and still have one departure. The Games
+miss count and `training_recorded` refer only to departures.
 
 ## What counts as a miss
 
@@ -38,7 +49,7 @@ Lichess identity. Fetching and comparing public external games remains allowed.
   prepared position, and matching resumes there. The departure is the first
   move after which the game never returns to the tree; `reentry_ply` names the
   last transposition before it.
-- A game that started before the move's last review is skipped
+- A game that finished at or before the move's last review is skipped
   (`reviewed_since`): the player has answered that move since.
 - A move never trained was not forgotten. It gets no review and no failed
   attempt, only a due time that makes it the next new move taught

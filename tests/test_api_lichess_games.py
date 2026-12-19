@@ -19,7 +19,9 @@ pytestmark = pytest.mark.usefixtures("mock_lichess")
 
 def _pgn(lichess_id="abc123", white="TestUser", black="Opponent", moves="1. e4 e5 2. Nf3 Nc6",
          date="2026.06.08", time="00:00:00", result="1-0") -> str:
+    finish = date.replace(".", "-") + "T" + time + "Z"
     return (
+        f'[LastMoveAt "{finish}"]\n'
         f'[Event "Rated Blitz game"]\n[Site "https://lichess.org/{lichess_id}"]\n'
         f'[White "{white}"]\n[Black "{black}"]\n[Result "{result}"]\n'
         f'[UTCDate "{date}"]\n[UTCTime "{time}"]\n\n{moves} {result}\n'
@@ -234,7 +236,7 @@ def test_departure_on_a_trained_move_records_one_miss(client):
 
 
 def test_a_game_older_than_the_last_review_is_not_a_miss(client):
-    from prepforge_chess.services.workflows import DEPARTURE_INGESTED_KEY
+    from prepforge_chess.services.workflows import GAME_INGESTED_KEY
 
     register_user(client, "a@example.com")
     _link(client)
@@ -247,7 +249,7 @@ def test_a_game_older_than_the_last_review_is_not_a_miss(client):
     assert body["games"][0]["reviewed_since"] is True
     assert body["games"][0]["training_recorded"] is False
     assert repo.load_training_progress(rep["repertoire_id"], rep["node"], owner_user_id=owner) == saved
-    assert repo.get_user_setting(owner, DEPARTURE_INGESTED_KEY) in (None, [])
+    assert repo.get_user_setting(owner, GAME_INGESTED_KEY) in (None, [])
 
 
 def test_departure_on_a_move_never_trained_queues_it_as_the_next_new_move(client):
@@ -268,7 +270,7 @@ def test_departure_on_a_move_never_trained_queues_it_as_the_next_new_move(client
     assert started["cards"][0]["kind"] == "new"
 
 
-def test_opponent_novelty_records_nothing(client):
+def test_opponent_novelty_records_no_miss(client):
     register_user(client, "a@example.com")
     _link(client)
     _make_e4_repertoire(client)
@@ -303,7 +305,7 @@ def test_external_departure_never_writes_training(client, monkeypatch, linked):
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize("shared", [False, True])
 def test_compare_identity_mixed_and_shared(client, reverse, shared):
-    from prepforge_chess.services.workflows import DEPARTURE_INGESTED_KEY
+    from prepforge_chess.services.workflows import GAME_INGESTED_KEY
 
     register_user(client, "mixed-evidence@example.com")
     _link(client)
@@ -328,7 +330,7 @@ def test_compare_identity_mixed_and_shared(client, reverse, shared):
         assert ext["departure_reason"] == "user_left_preparation"
         assert ext["training_recorded"] is False
     assert repo.load_training_progress(rep["repertoire_id"], rep["node"], owner_user_id=owner).attempts == 9
-    assert repo.get_user_setting(owner, DEPARTURE_INGESTED_KEY) == ["dep001"]
+    assert repo.get_user_setting(owner, GAME_INGESTED_KEY) == ["dep001"]
     # Retry with the other order: same attribution, no second progress update.
     again = _compare(client, dict(reversed(sources.items())))
     assert again["misses_recorded"] == 0
@@ -345,7 +347,7 @@ def test_external_then_linked_retry_is_not_poisoned(client):
 
 
 def test_record_miss_is_explicit_adoption_without_link(client):
-    from prepforge_chess.services.workflows import DEPARTURE_INGESTED_KEY
+    from prepforge_chess.services.workflows import GAME_INGESTED_KEY
 
     register_user(client, "adopt-evidence@example.com")
     rep = _make_e4_repertoire(client)
@@ -363,7 +365,7 @@ def test_record_miss_is_explicit_adoption_without_link(client):
     progress = repo.load_training_progress(rep["repertoire_id"], node, owner_user_id=owner)
     assert progress.attempts == 10  # Each explicit click is a new miss.
     assert progress.due_at == progress.last_reviewed_at
-    assert repo.get_user_setting(owner, DEPARTURE_INGESTED_KEY) is None
+    assert repo.get_user_setting(owner, GAME_INGESTED_KEY) is None
     assert client.post("/api/train/record-miss", json={
         "repertoire_id": rep["repertoire_id"], "node_id": "missing",
     }, headers=csrf_headers(client)).status_code == 404
@@ -441,3 +443,32 @@ def test_seen_marker_is_per_owner(client):
     other = TestClient(main.app)
     register_user(other, "b@example.com")
     assert other.get("/api/lichess/seen").json() == {"lichess_id": None}
+
+
+def test_verified_game_credits_only_played_moves_once_at_finish(client):
+    register_user(client, "good-evidence@example.com")
+    _link(client)
+    rep = _make_e4_repertoire(client)
+    reply = _add_line(client, rep, ["e7e5", "g1f3"])
+    repo, owner = _evidence_repo()
+    end = datetime(2026, 6, 8, 0, 5, tzinfo=timezone.utc)
+    games = {"TestUser": [_pgn(time="00:05:00", moves="1. e4 e5 2. d4")]}
+    assert _compare(client, games)["misses_recorded"] == 1
+    assert _compare(client, games)["misses_recorded"] == 0
+    progress = repo.load_training_progress(rep["repertoire_id"], rep["node"], owner_user_id=owner)
+    assert progress.last_reviewed_at == end
+    assert progress.correct_attempts == progress.attempts == 1
+    missed = repo.load_training_progress(rep["repertoire_id"], reply, owner_user_id=owner)
+    assert missed.attempts == 0 and missed.due_at == end
+
+
+def test_matched_game_reviews_only_later_moves_in_chronological_order(client):
+    register_user(client, "games-order@example.com")
+    _link(client)
+    rep = _make_e4_repertoire(client)
+    repo, owner = _evidence_repo()
+    _train(repo, owner, rep, rep["node"], reviewed_at=datetime(2026, 6, 7, tzinfo=timezone.utc))
+    games = [_pgn(str(day), moves="1. e4", date=f"2026.06.{day:02}") for day in (9, 8, 7, 6)]
+    assert _compare(client, {"TestUser": games})["misses_recorded"] == 0
+    rows = list(repo.iter_owner_train_reviews(owner))
+    assert [(row["reviewed_at"].day, row["rating"]) for row in rows] == [(8, 3), (9, 3)]

@@ -2,20 +2,30 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional
-from sqlalchemy import or_, and_, case, func, select, update
+from sqlalchemy import or_, and_, case, func, literal, select, update
 from sqlalchemy.engine import Connection
 from prepforge_chess.core.models import TrainingMode, TrainingProgress, TrainingSession
 from prepforge_chess.core.sr_config import SR_CONFIG, STATE_RELEARNING, STATE_REVIEW
 from prepforge_chess.storage import sa_tables as t
 from prepforge_chess.storage.repositories.common import _insert, _json_dump, _json_load, _upsert
-from prepforge_chess.storage.repositories.settings import SettingsRepository
-from prepforge_chess.storage.repositories.settings import PLAYED_SESSIONS_KEY, REVIEW_ARCHIVE_KEY, prune_review_archive
+from prepforge_chess.storage.repositories.settings import PLAYED_SESSIONS_KEY, SettingsRepository
 
 
-# Collected once: the row's shape does not depend on the caller's lookup.
-_PROGRESS_COLUMNS = tuple(t.training_progress.c)
+def _card_for_node(repertoire_id: str, node_id: str):
+    node = t.opening_nodes.c
+    return select(node.card_key).where(node.repertoire_id == repertoire_id, node.id == node_id)
+
+
+def _progress_for_nodes(owner_user_id: str):
+    tp, nodes = t.training_progress, t.opening_nodes
+    return (select(tp, nodes.c.id.label("node_id"), nodes.c.repertoire_id)
+            .select_from(tp.join(nodes, nodes.c.card_key == tp.c.card_key))
+            .where(tp.c.owner_user_id == owner_user_id))
+
+
 _FSRS_COLUMNS = ("state", "step", "stability", "difficulty", "lapses")
 
 
@@ -26,22 +36,22 @@ class TrainingRepository(SettingsRepository):
         return {rep_id: counts["due"] for rep_id, counts in
                 self.mastery_counts_by_repertoire(owner_user_id, now=now).items()}
 
-    def due_windows_by_repertoire(
+    def active_card_counts(
         self, owner_user_id: str, *, repertoire_ids: set[str], now: datetime, until: datetime,
-    ) -> Dict[str, Dict[str, int]]:
-        if not repertoire_ids:
-            return {}
-        return self._progress_counts_by_repertoire(
+    ) -> Dict[str, int]:
+        """One count per card across the dashboard's active repertoires."""
+        groups = self._progress_counts(
             owner_user_id, now=now, due_until=until, repertoire_ids=repertoire_ids,
         )
+        return groups.get("all", {})
 
     def mastery_counts_by_repertoire(
         self, owner_user_id: str, *, now: Optional[datetime] = None,
         conn: Optional[Connection] = None,
     ) -> Dict[str, Dict[str, int]]:
-        return self._progress_counts_by_repertoire(owner_user_id, now=now, conn=conn)
+        return self._progress_counts(owner_user_id, now=now, conn=conn)
 
-    def _progress_counts_by_repertoire(
+    def _progress_counts(
         self, owner_user_id: str, *, now: Optional[datetime] = None,
         conn: Optional[Connection] = None, due_until: Optional[datetime] = None,
         repertoire_ids: Optional[set[str]] = None,
@@ -100,18 +110,23 @@ class TrainingRepository(SettingsRepository):
         aggregates = [func.sum(case((state == name, 1), else_=0)).label(name) for name in states]
         if due_until is not None:
             aggregates.append(func.sum(case((state_at(due_until) == "due", 1), else_=0)).label("due_until"))
-        stmt = (
-            select(nodes.c.repertoire_id, *aggregates)
-            .select_from(nodes.outerjoin(
-                tp, and_(tp.c.node_id == nodes.c.id, tp.c.repertoire_id == nodes.c.repertoire_id,
-                         tp.c.owner_user_id == owner_user_id)
-            ))
+        # Library groups per repertoire. Dashboard groups the union of
+        # active repertoires. Only deduplicate after filtering disabled paths.
+        scope = nodes.c.repertoire_id if repertoire_ids is None else literal("all")
+        cards = (
+            select(scope.label("scope"), nodes.c.card_key)
             .where(nodes.c.repertoire_id.in_(owner_reps))
             .where(nodes.c.id.not_in(select(blocked.c.id)))
             .where(nodes.c.is_enabled == 1)
-            .where(nodes.c.is_user_prepared_move == 1)
-            .where(nodes.c.uci.is_not(None))
-            .group_by(nodes.c.repertoire_id)
+            .where(nodes.c.card_key.is_not(None))
+            .distinct().subquery()
+        )
+        stmt = (
+            select(cards.c.scope, *aggregates)
+            .select_from(cards.outerjoin(
+                tp, and_(tp.c.card_key == cards.c.card_key, tp.c.owner_user_id == owner_user_id)
+            ))
+            .group_by(cards.c.scope)
         )
         with nullcontext(conn) if conn is not None else self.engine.connect() as conn:
             rows = conn.execute(stmt).mappings().all()
@@ -123,21 +138,20 @@ class TrainingRepository(SettingsRepository):
             counts["trainable"] = sum(counts[name] for name in states)
             counts["mastery_pct"] = (round(counts["mastered"] / counts["trainable"] * 100)
                                      if counts["trainable"] else 0)
-            out[row["repertoire_id"]] = counts
+            out[row["scope"]] = counts
         return out
 
     def iter_owner_training_progress(self, owner_user_id: str):
         """Raw progress rows across all repertoires (account export, F-05)."""
         with self.engine.connect() as conn:
             rows = conn.execute(
-                select(*_PROGRESS_COLUMNS).where(
+                select(t.training_progress).where(
                     t.training_progress.c.owner_user_id == owner_user_id
                 )
              .execution_options(yield_per=100)).mappings()
             for row in rows:
                 yield {
-                    "repertoire_id": row["repertoire_id"],
-                    "node_id": row["node_id"],
+                    "card_key": row["card_key"],
                     "attempts": row["attempts"],
                     "correct_attempts": row["correct_attempts"],
                     "last_reviewed_at": row["last_reviewed_at"],
@@ -150,7 +164,7 @@ class TrainingRepository(SettingsRepository):
         tr = t.train_reviews
         with self.engine.connect() as conn:
             rows = conn.execute(
-                select(tr.c.node_id, tr.c.rating, tr.c.reviewed_at)
+                select(tr.c.card_key, tr.c.rating, tr.c.reviewed_at)
                 .where(tr.c.owner_user_id == owner_user_id)
                 .order_by(tr.c.id)
                 .execution_options(yield_per=100)
@@ -299,8 +313,7 @@ class TrainingRepository(SettingsRepository):
         with self.engine.begin() as conn:
             self.write_training_progress(
                 conn,
-                repertoire_id=repertoire_id,
-                progress=progress,
+                progress=replace(progress, card_key=conn.scalar(_card_for_node(repertoire_id, progress.node_id))),
                 owner_user_id=owner_user_id,
             )
 
@@ -308,7 +321,6 @@ class TrainingRepository(SettingsRepository):
         self,
         conn: Connection,
         *,
-        repertoire_id: str,
         progress: TrainingProgress,
         owner_user_id: str,
     ) -> None:
@@ -320,26 +332,25 @@ class TrainingRepository(SettingsRepository):
             t.training_progress,
             {
                 "owner_user_id": owner_user_id,
-                "repertoire_id": repertoire_id,
-                "node_id": progress.node_id,
+                "card_key": progress.card_key,
                 "attempts": progress.attempts,
                 "correct_attempts": progress.correct_attempts,
                 "last_reviewed_at": progress.last_reviewed_at,
                 "due_at": progress.due_at,
                 **{name: getattr(progress, name) for name in _FSRS_COLUMNS},
             },
-            conflict=[t.training_progress.c.owner_user_id, t.training_progress.c.node_id],
+            conflict=[t.training_progress.c.owner_user_id, t.training_progress.c.card_key],
             update_cols=(
-                "repertoire_id", "attempts", "correct_attempts", "last_reviewed_at", "due_at", *_FSRS_COLUMNS,
+                "attempts", "correct_attempts", "last_reviewed_at", "due_at", *_FSRS_COLUMNS,
             ),
         )
 
     def write_review(
-        self, conn: Connection, *, owner_user_id: str, node_id: str, rating: int, reviewed_at: datetime,
+        self, conn: Connection, *, owner_user_id: str, card_key: str, rating: int, reviewed_at: datetime,
     ) -> None:
         """Log one graded answer in the caller's transaction."""
         conn.execute(t.train_reviews.insert().values(
-            owner_user_id=owner_user_id, node_id=node_id, rating=int(rating), reviewed_at=reviewed_at,
+            owner_user_id=owner_user_id, card_key=card_key, rating=int(rating), reviewed_at=reviewed_at,
         ))
 
     def lock_training_progress(
@@ -350,60 +361,29 @@ class TrainingRepository(SettingsRepository):
         node_id: str,
         owner_user_id: str,
     ) -> TrainingProgress:
-        """Read-modify-write handle on one progress row inside an open transaction.
-
-        Insert-claims the row when absent (``ON CONFLICT DO NOTHING``) and then
-        reads it FOR UPDATE. On PostgreSQL concurrent updaters of the same node
-        serialise here and each computes from the other's committed values, so
-        parallel attempts can never lose an update; when the row was missing the
-        racing inserter blocks on the claim instead of blind-overwriting. Returns
-        a zeroed progress for a freshly claimed row. Follow up with
-        ``write_training_progress`` before the transaction ends.
-        """
+        """Claim and lock the same owner/card row from every move order."""
+        tp = t.training_progress
         conn.execute(
-            _insert(conn, t.training_progress)
-            .values(
-                owner_user_id=owner_user_id,
-                repertoire_id=repertoire_id,
-                node_id=node_id,
-                attempts=0,
-                correct_attempts=0,
-                last_reviewed_at=None,
-                due_at=None,
-            )
-            .on_conflict_do_nothing(
-                index_elements=[t.training_progress.c.owner_user_id, t.training_progress.c.node_id]
-            )
+            _insert(conn, tp).values(
+                owner_user_id=owner_user_id, card_key=_card_for_node(repertoire_id, node_id).scalar_subquery(),
+                attempts=0, correct_attempts=0,
+            ).on_conflict_do_nothing(index_elements=[tp.c.owner_user_id, tp.c.card_key])
         )
         row = conn.execute(
-            select(*_PROGRESS_COLUMNS)
-            .where(
-                t.training_progress.c.owner_user_id == owner_user_id,
-                t.training_progress.c.repertoire_id == repertoire_id,
-                t.training_progress.c.node_id == node_id,
-            )
-            .with_for_update()
-        ).mappings().first()
+            _progress_for_nodes(owner_user_id).where(
+                t.opening_nodes.c.repertoire_id == repertoire_id, t.opening_nodes.c.id == node_id,
+            ).with_for_update(of=tp)
+        ).mappings().one()
         return self._training_progress_from_row(row)
 
     def load_training_progress(
-        self,
-        repertoire_id: str,
-        node_id: str,
-        *,
-        owner_user_id: str,
+        self, repertoire_id: str, node_id: str, *, owner_user_id: str,
     ) -> Optional[TrainingProgress]:
         with self.engine.connect() as conn:
-            row = conn.execute(
-                select(*_PROGRESS_COLUMNS).where(
-                    t.training_progress.c.owner_user_id == owner_user_id,
-                    t.training_progress.c.repertoire_id == repertoire_id,
-                    t.training_progress.c.node_id == node_id,
-                )
-            ).mappings().first()
-        if row is None:
-            return None
-        return self._training_progress_from_row(row)
+            row = conn.execute(_progress_for_nodes(owner_user_id).where(
+                t.opening_nodes.c.repertoire_id == repertoire_id, t.opening_nodes.c.id == node_id,
+            )).mappings().first()
+        return self._training_progress_from_row(row) if row else None
 
     def list_training_progress(
         self,
@@ -421,28 +401,14 @@ class TrainingRepository(SettingsRepository):
     ) -> Dict[str, List[TrainingProgress]]:
         if not repertoire_ids:
             return {}
-        tp = t.training_progress
-        owner_cond = tp.c.owner_user_id == owner_user_id
         with self.engine.connect() as conn:
             rows = conn.execute(
-                select(tp).where(tp.c.repertoire_id.in_(repertoire_ids), owner_cond)
+                _progress_for_nodes(owner_user_id).where(t.opening_nodes.c.repertoire_id.in_(repertoire_ids))
             ).mappings().all()
         grouped: Dict[str, List[TrainingProgress]] = {}
         for row in rows:
             grouped.setdefault(row["repertoire_id"], []).append(self._training_progress_from_row(row))
         return grouped
-
-    def recent_reviews_on_nodes(
-        self, conn: Connection, node_ids: List[str], *, since: datetime,
-        repertoire_id: Optional[str] = None,
-    ) -> List[Any]:
-        """``(owner_user_id, last_reviewed_at)`` of progress on these nodes
-        reviewed since ``since``: what a node delete would cascade away."""
-        tp = t.training_progress
-        where = [tp.c.node_id.in_(node_ids), tp.c.last_reviewed_at >= since]
-        if repertoire_id is not None:
-            where = [tp.c.repertoire_id == repertoire_id, *where]
-        return conn.execute(select(tp.c.owner_user_id, tp.c.last_reviewed_at).where(*where)).all()
 
     def release_session_cursors(self, conn: Connection, node_ids: List[str]) -> None:
         """Clear live sessions' ``current_node_id`` on these nodes: the reference
@@ -453,33 +419,8 @@ class TrainingRepository(SettingsRepository):
             .values(current_node_id=None)
         )
 
-    def archive_reviews(self, conn: Connection, reviewed, week_ago: datetime) -> None:
-        """Keep this week's review timestamps of rows about to be deleted, so the
-        dashboard's 7-day review count does not drop. ``reviewed`` rows are
-        ``(owner_user_id, last_reviewed_at)``."""
-        by_owner: Dict[str, List[str]] = {}
-        for owner, stamp in reviewed:
-            if owner:
-                by_owner.setdefault(owner, []).append(stamp.isoformat())
-        for owner, stamps in sorted(by_owner.items()):
-            cur = self.lock_user_setting(conn, owner, REVIEW_ARCHIVE_KEY, [])
-            self.write_user_setting(conn, owner, REVIEW_ARCHIVE_KEY, prune_review_archive(
-                (cur if isinstance(cur, list) else []) + stamps, week_ago.isoformat()
-            ))
-
-    def archive_repertoire_training(self, conn: Connection, repertoire_id: str, week_ago: datetime) -> None:
-        """The dashboard counts sessions and this week's reviews through the
-        repertoire's rows, so deleting the repertoire must move those counts into
-        each trainer's archives first (same as deleting nodes)."""
-        tp = t.training_progress
-        reviewed = conn.execute(
-            select(tp.c.owner_user_id, tp.c.last_reviewed_at).where(
-                tp.c.repertoire_id == repertoire_id,
-                tp.c.last_reviewed_at.is_not(None),
-                tp.c.last_reviewed_at >= week_ago,
-            )
-        ).all()
-        self.archive_reviews(conn, reviewed, week_ago)
+    def archive_repertoire_training(self, conn: Connection, repertoire_id: str) -> None:
+        """Only sessions cascade with the repertoire. Personal cards survive."""
         ts = t.training_sessions
         sessions_by_owner = conn.execute(
             select(ts.c.owner_user_id, func.count())
@@ -517,6 +458,7 @@ class TrainingRepository(SettingsRepository):
     def _training_progress_from_row(self, row: Mapping[str, Any]) -> TrainingProgress:
         return TrainingProgress(
             node_id=row["node_id"],
+            card_key=row["card_key"],
             attempts=row["attempts"],
             correct_attempts=row["correct_attempts"],
             last_reviewed_at=row["last_reviewed_at"],

@@ -10,6 +10,7 @@ Compact persistent representation:
   ``codec.UNSET_SEARCH_LIMIT``). Rows are immutable snapshots: a different
   result is always a different row and no snapshot is ever overwritten;
 * opening nodes store arriving UCI and reconstruct FEN by walking the tree.
+  Only own moves store the position/move key used to join personal progress.
 """
 from __future__ import annotations
 
@@ -322,6 +323,7 @@ opening_nodes = Table(
     ),
     Column("parent_id", Id(), ForeignKey("opening_nodes.id", ondelete="CASCADE")),
     Column("uci", Text),
+    Column("card_key", Text),
     Column("engine_evaluation_id", Integer, ForeignKey("engine_evaluations.id")),
     Column("maia_probability", Float),
     Column("is_mainline", Integer, nullable=False),
@@ -405,11 +407,7 @@ training_progress = Table(
     "training_progress",
     metadata,
     Column("owner_user_id", Id(), ForeignKey("users.id", ondelete="CASCADE", name="fk_training_progress_owner_user_id"), nullable=False),
-    # Progress is identified by what it is progress on: one row per owner per
-    # node. ``repertoire_id`` follows from the node but is kept because the
-    # scoping reads filter on it.
-    Column("repertoire_id", Id(), ForeignKey("repertoires.id", ondelete="CASCADE"), nullable=False),
-    Column("node_id", Id(), ForeignKey("opening_nodes.id", ondelete="CASCADE"), nullable=False),
+    Column("card_key", Text, nullable=False),
     Column("attempts", Integer, nullable=False),
     Column("correct_attempts", Integer, nullable=False),
     Column("last_reviewed_at", UTCDateTime()),
@@ -420,25 +418,17 @@ training_progress = Table(
     Column("stability", Float),
     Column("difficulty", Float),
     Column("lapses", Integer, nullable=False, server_default="0"),
-    # The node leads so deleting a node (a cascade lookup by ``node_id``, see
-    # d4e6f8a0b2c3) seeks the primary key instead of scanning the table.
-    PrimaryKeyConstraint("node_id", "owner_user_id"),
-    # No due_at index: no query seeks on it (due counts reach these rows through
-    # the node key), and as every review moves due_at, one would keep each
-    # progress update from being heap-only and rewrite every index here.
-    # Account export streams every row of one owner.
-    Index("idx_training_progress_owner", "owner_user_id"),
+    PrimaryKeyConstraint("owner_user_id", "card_key"),
 )
 
-# One row per graded Train answer: the history FSRS parameters are fitted from.
+# One row per graded answer. Removing a repertoire leaves personal memory intact.
 train_reviews = Table(
     "train_reviews",
     metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
     Column("owner_user_id", Id(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
-    Column("node_id", Id(), ForeignKey("opening_nodes.id", ondelete="CASCADE"), nullable=False),
+    Column("card_key", Text, nullable=False),
     Column("rating", Integer, nullable=False),  # FSRS: 1 again, 2 hard, 3 good, 4 easy
     Column("reviewed_at", UTCDateTime(), nullable=False),
-    Index("idx_train_reviews_node", "node_id"),
     Index("idx_train_reviews_owner", "owner_user_id"),
 )

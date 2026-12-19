@@ -25,7 +25,7 @@ from prepforge_chess.core.models import (
     Repertoire,
 )
 from prepforge_chess.services.browser_compute import validate_int
-from prepforge_chess.services.workflows import delete_repertoire_subtree_and_archive_training
+from prepforge_chess.services.workflows import delete_repertoire_subtree
 from prepforge_chess.storage.ports import BuildStore
 from prepforge_chess.storage.repositories.repertoires import NodeGone
 
@@ -232,7 +232,7 @@ class OpeningBuilderService:
             for tag in tags or []:
                 if tag not in existing.tags:
                     existing.tags.append(tag)
-            self.repository.save_changed_nodes(repertoire_id, [existing])
+            self.repository.save_changed_nodes(repertoire, [existing])
             return existing
 
         move = self.chess_core.apply_uci(parent.fen, move_uci, source=source)
@@ -250,7 +250,7 @@ class OpeningBuilderService:
             source=source,
         )
         parent.children.append(child)
-        self.repository.save_changed_nodes(repertoire_id, [child])
+        self.repository.save_changed_nodes(repertoire, [child])
         return child
 
     def apply_generation_plan(
@@ -330,7 +330,7 @@ class OpeningBuilderService:
                 "digest": digest, "id_map": self.applied_plan_id_map, "summary": asdict(summary),
             })
         self.repository.save_changed_nodes(
-            repertoire_id, self._changed_nodes(repertoire, before), receipt=receipt
+            repertoire, self._changed_nodes(repertoire, before), receipt=receipt
         )
         return repertoire, summary
 
@@ -466,7 +466,7 @@ class OpeningBuilderService:
             raise
 
         receipt = (*receipt_target, {"id_map": id_map}) if receipt_target else None
-        self.repository.save_changed_nodes(repertoire_id, self._changed_nodes(repertoire, before), receipt=receipt)
+        self.repository.save_changed_nodes(repertoire, self._changed_nodes(repertoire, before), receipt=receipt)
         return repertoire, summary, id_map
 
     @staticmethod
@@ -750,7 +750,7 @@ class OpeningBuilderService:
         parent = self._find_node_or_raise(repertoire.root_node, node.parent_id)
         removed_ids = [target.id for target in node.walk()]
         parent.children = [child for child in parent.children if child.id != node_id]
-        delete_repertoire_subtree_and_archive_training(self.repository, repertoire_id, removed_ids)
+        delete_repertoire_subtree(self.repository, repertoire_id, removed_ids)
         return parent.id
 
     def delete_nodes_batch(self, repertoire_id: str, node_ids: List[str], *, receipt_target: Optional[tuple] = None) -> List[str]:
@@ -787,7 +787,7 @@ class OpeningBuilderService:
             parent.children = [c for c in parent.children if c.id != node_id]
 
         receipt = (*receipt_target, {"removed_node_ids": removed_ids}) if receipt_target else None
-        delete_repertoire_subtree_and_archive_training(
+        delete_repertoire_subtree(
             self.repository, repertoire_id, removed_ids, receipt=receipt
         )
         return removed_ids

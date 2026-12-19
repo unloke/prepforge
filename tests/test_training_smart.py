@@ -16,7 +16,7 @@ from prepforge_chess.services.opening_builder import CreateRepertoireRequest, Op
 from prepforge_chess.services import scheduler
 from prepforge_chess.services.scheduler import CARD_DUE, decode_card
 from prepforge_chess.services.training_smart import REQUEUE_GAP, SmartTrainingService
-from prepforge_chess.services.workflows import delete_repertoire_subtree_and_archive_training
+from prepforge_chess.services.workflows import delete_repertoire_subtree
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 from api_helpers import insert_users
@@ -154,17 +154,14 @@ def test_restart_count_rolls_back_when_session_write_fails(monkeypatch):
     assert repository.get_user_setting(tid("t-owner"), "recap.replaced_sessions", 0) == 0
 
 
-def test_deleted_review_archive_and_nodes_commit_together(monkeypatch):
+def test_deleted_node_releases_cursor_but_keeps_personal_memory():
     repository = _repository()
     repertoire, ids = _build(repository)
     _seed_progress(repository, repertoire.id, [_due(ids["bb5"])])
-    def fail(*args, **kwargs):
-        raise RuntimeError("archive write failed")
-    monkeypatch.setattr(repository, "write_user_setting", fail)
-    monkeypatch.setattr(repository, "mutate_user_setting", fail)
-    with pytest.raises(RuntimeError, match="archive write failed"):
-        delete_repertoire_subtree_and_archive_training(repository, repertoire.id, [ids["bb5"]])
-    assert ids["bb5"] in {n.id for n in repository.load_repertoire(repertoire.id).root_node.walk()}
+    delete_repertoire_subtree(repository, repertoire.id, [ids["bb5"]])
+    assert ids["bb5"] not in {n.id for n in repository.load_repertoire(repertoire.id).root_node.walk()}
+    assert repository.load_training_progress(repertoire.id, ids["bb5"], owner_user_id=tid("t-owner")) is None
+    assert len(list(repository.iter_owner_training_progress(tid("t-owner")))) == 1
 
 
 @pytest.mark.parametrize("excluded", ["disabled", "disabled-ancestor", "weak", "other-owner", "inactive"])
@@ -419,7 +416,7 @@ def test_stale_card_is_skipped():
     assert len(session.line_order) == 2
     # Build deletes the first card's target out from under the session.
     first_card = decode_card(session.line_order[0])
-    delete_repertoire_subtree_and_archive_training(repository, repertoire.id, [first_card.last_target_id])
+    delete_repertoire_subtree(repository, repertoire.id, [first_card.last_target_id])
     # The Build edit and the resumed read are separate HTTP requests in
     # production, each with its own service (a service caches the repertoire tree
     # for one request's lifetime). A fresh service reads the post-edit tree and
@@ -450,13 +447,13 @@ def test_session_completes_after_last_card():
 # ---- mixed sessions (one queue over all active repertoires) -----------------
 
 
-def _build_black(repository, owner=None):
+def _build_black(repository, owner=None, first="e2e4"):
     """Black repertoire: 1.e4 e5 2.Nf3 Nc6 (own moves e5, Nc6)."""
     builder = OpeningBuilderService(repository)
     repertoire = builder.create_repertoire(
         CreateRepertoireRequest(name="SmartBlack", color=Color.BLACK)
     )
-    e4 = builder.add_move(repertoire.id, repertoire.root_node.id, "e2e4")
+    e4 = builder.add_move(repertoire.id, repertoire.root_node.id, first)
     e5 = builder.add_move(repertoire.id, e4.id, "e7e5", is_user_prepared_move=True)
     nf3 = builder.add_move(repertoire.id, e5.id, "g1f3")
     builder.add_move(repertoire.id, nf3.id, "b8c6", is_user_prepared_move=True)
@@ -495,7 +492,7 @@ def test_mixed_session_new_cap_counts_moves_not_cards(monkeypatch):
     # let three repertoires introduce six moves under a limit of four.
     monkeypatch.setattr(scheduler, "MAX_UNSETTLED", 4)
     repository = _repository()
-    reps = [_build_black(repository) for _ in range(3)]
+    reps = [_build_black(repository, first=m) for m in ("e2e4", "d2d4", "g2g3")]
     owner = tid("owner-cap")
     _claim(repository, owner, *reps)
     session = SmartTrainingService(repository, owner).start_or_resume_mixed(owner, seed=5, new_cap=4)
@@ -505,7 +502,7 @@ def test_mixed_session_new_cap_counts_moves_not_cards(monkeypatch):
 
 def test_mixed_session_with_nothing_to_review_teaches_past_the_cap():
     repository = _repository()
-    reps = [_build_black(repository) for _ in range(3)]
+    reps = [_build_black(repository, first=m) for m in ("e2e4", "d2d4", "g2g3")]
     owner = tid("owner-fill")
     _claim(repository, owner, *reps)
     session = SmartTrainingService(repository, owner).start_or_resume_mixed(owner, seed=5, new_cap=4)
@@ -1314,14 +1311,13 @@ def test_due_windows_equal_two_mastery_queries_in_one_statement():
         statements.append(statement)
     event.listen(repository.engine, "before_cursor_execute", collect)
     try:
-        actual = repository.due_windows_by_repertoire(
+        actual = repository.active_card_counts(
             tid("t-owner"), repertoire_ids={repertoire.id}, now=NOW, until=until,
         )
     finally:
         event.remove(repository.engine, "before_cursor_execute", collect)
-    assert {rid: (counts["due"], counts["due_until"]) for rid, counts in actual.items()} == {
-        rid: (count, expected_until[rid]) for rid, count in expected_now.items()
-    }
+    assert actual["due"] == expected_now[repertoire.id]
+    assert actual["due_until"] == expected_until[repertoire.id]
     assert len(statements) == 1
 
 
@@ -1500,7 +1496,7 @@ def test_a_recorded_miss_in_the_last_repertoire_still_leads_a_mixed_session():
 
     repository = _repository()
     owner = tid("owner-reserve")
-    reps = [_build_black(repository) for _ in range(5)]
+    reps = [_build_black(repository, first=m) for m in ("e2e4", "d2d4", "c2c4", "g2g3", "b2b3")]
     _claim(repository, owner, *reps)
     last = SmartTrainingService(repository, owner).active_repertoires(owner)[-1]
     missed = next(n.id for n in last.root_node.walk() if n.move is not None and n.move.uci == "b8c6")
@@ -1627,3 +1623,11 @@ def test_rehearsal_is_the_whole_repertoire_only():
         service.start_or_resume(repertoire.id, rehearse=True, target_node_ids=[ids["e4"]])
     with pytest.raises(ValueError):
         service.start_or_resume(repertoire.id, rehearse=True, branch_node_id=ids["e4"])
+
+
+def test_mixed_session_deduplicates_identical_positions_on_structural_reads():
+    repository = _repository()
+    owner = tid("duplicate-books")
+    _claim(repository, owner, _build_black(repository), _build_black(repository))
+    session = SmartTrainingService(repository, owner).start_or_resume_mixed(owner)
+    assert sum(len(decode_card(raw).target_ids) for raw in session.line_order) == 2

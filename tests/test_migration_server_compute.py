@@ -4,7 +4,6 @@ from sqlalchemy import create_engine, inspect, text
 
 from prepforge_chess.api.config import get_settings
 from prepforge_chess.core.chess_core import STARTING_FEN
-from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 from ids import tid
 
 
@@ -43,14 +42,16 @@ def test_remove_compute_settings_preserves_repertoire_tree(tmp_path, monkeypatch
                 {"id": tid("root"), "rep": tid("rep"), "parent": None, "uci": None, "prepared": 0},
                 {"id": tid("child"), "rep": tid("rep"), "parent": tid("root"), "uci": "e2e4", "prepared": 1},
             ])
-        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "a2c4e6f8b0d1")
         tables = set(inspect(engine).get_table_names())
         assert "engine_settings" not in tables and "app_settings" not in tables
-        repertoire = WorkspaceRepository(engine).load_repertoire(tid("rep"))
-        assert repertoire.name == "Keep this tree" and repertoire.notes == "My notes"
-        assert repertoire.root_node.children[0].move.uci == "e2e4"
-        assert repertoire.root_node.children[0].is_user_prepared_move
         with engine.connect() as conn:
+            row = conn.exec_driver_sql("""
+                SELECT r.name, r.notes, n.uci, n.is_user_prepared_move
+                FROM repertoires r JOIN opening_nodes n ON n.parent_id = r.root_node_id
+                WHERE n.repertoire_id = r.id
+            """).one()
+            assert tuple(row) == ("Keep this tree", "My notes", "e2e4", 1)
             assert not conn.exec_driver_sql("PRAGMA foreign_key_check").all()
     finally:
         engine.dispose()

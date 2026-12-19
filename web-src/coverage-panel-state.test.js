@@ -86,6 +86,7 @@ function harness({ provider, predictions, context: contextPatch } = {}) {
     completeJob: vi.fn(), failJob: vi.fn(), cancelJob: vi.fn(),
   };
   globalThis.document = {
+    createElement: tag => fakeEl(tag),
     getElementById: (id) => els.get(id) || null,
     querySelector: (sel) => els.get(sel.replace(/^#/, "")) || null,
     querySelectorAll: () => [],

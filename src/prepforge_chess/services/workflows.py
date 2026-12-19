@@ -9,14 +9,14 @@ it happens here, under a name that says so.
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fsrs import Rating
 
 from prepforge_chess.core.models import Color, Repertoire, TrainingProgress
 from prepforge_chess.core.sr_config import STATE_NEW
-from prepforge_chess.services.lichess_games import GameMatchSummary, determine_user_color
+from prepforge_chess.services.lichess_games import GameMatchSummary, determine_user_color, game_finish
 from prepforge_chess.services.srs import review
 from prepforge_chess.services.training_colour import owner_training_colour
 from prepforge_chess.services.workspace_view import build_workspace_payload
@@ -62,44 +62,30 @@ def refresh_health_badge_after_tree_edit(
 # ------------------------------------------------------- Tree deletes and training
 
 
-def _week_ago() -> datetime:
-    return datetime.now(timezone.utc) - timedelta(days=7)
-
-
-def delete_repertoire_subtree_and_archive_training(
+def delete_repertoire_subtree(
     store: BuildStore,
     repertoire_id: str,
     node_ids: List[str],
     *,
     receipt: Optional[tuple] = None,
 ) -> None:
-    """Delete opening nodes and keep training consistent, in one transaction.
-
-    Progress rows cascade away with their nodes, so this week's review
-    timestamps move into each trainer's archive first and the dashboard's
-    review count stays put; live sessions pointing at a node let go of it.
-    ``receipt`` (a ``write_user_setting`` argument tuple) commits with the delete."""
+    """Release session cursors before deleting nodes. Cards belong to the trainer."""
     if not node_ids:
         if receipt is not None:
             with store.edit_transaction() as conn:
                 store.write_user_setting(conn, *receipt)
         return
-    week_ago = _week_ago()
     with store.edit_transaction() as conn:
-        reviewed = store.recent_reviews_on_nodes(conn, node_ids, since=week_ago, repertoire_id=repertoire_id)
         store.release_session_cursors(conn, node_ids)
         store.remove_opening_nodes(conn, repertoire_id, node_ids)
         if receipt is not None:
             store.write_user_setting(conn, *receipt)
-        store.archive_reviews(conn, reviewed, week_ago)
 
 
 def delete_repertoire_and_archive_training(store: BuildStore, repertoire_id: str) -> None:
-    """Delete a repertoire after moving the sessions and this week's reviews the
-    dashboard counts through it into each trainer's archives, in one transaction."""
-    week_ago = _week_ago()
+    """Preserve the session count before deleting a repertoire."""
     with store.engine.begin() as conn:
-        store.archive_repertoire_training(conn, repertoire_id, week_ago)
+        store.archive_repertoire_training(conn, repertoire_id)
         store.remove_repertoire(conn, repertoire_id)
 
 
@@ -108,34 +94,26 @@ def revert_repertoire_edit(store: RevertStore, repertoire_id: str, revision: int
 
     Nodes the inverse removes give up their training state first, exactly like a
     Build delete. Raises the store's ``EditNotFound`` / ``RevertConflict``."""
-    week_ago = _week_ago()
-    reviewed: List[Any] = []
-
-    def release_training(conn, chunk: List[str]) -> None:
-        reviewed.extend(store.recent_reviews_on_nodes(conn, chunk, since=week_ago))
-        store.release_session_cursors(conn, chunk)
-
     with store.repertoire_edit(repertoire_id) as conn:
-        if store.revert_op(conn, repertoire_id, revision, before_delete=release_training):
-            store.archive_reviews(conn, reviewed, week_ago)
+        store.revert_op(conn, repertoire_id, revision, before_delete=store.release_session_cursors)
 
 
 # ---------------------------------------------------------- Recall misses (Train)
 
 
 def _write_miss(store: MissStore, conn, owner_user_id: str,
-                progress: TrainingProgress) -> TrainingProgress:
+                progress: TrainingProgress, *, now: Optional[datetime] = None) -> TrainingProgress:
     """Record one miss from outside a session on ``progress`` and return it.
 
     An in-session miss retries after 10 minutes; a miss from a REAL game (or one
     spotted in Analyze) should land in the very next session, so it is due now.
     A move never trained was not forgotten: it gets no review, only the due time
     that makes it the next new move taught."""
-    now = datetime.now(timezone.utc)
+    now = now or datetime.now(timezone.utc)
     if progress.state == STATE_NEW:
         return replace(progress, due_at=now)
     updated = review(progress, Rating.Again, now=now)
-    store.write_review(conn, owner_user_id=owner_user_id, node_id=progress.node_id,
+    store.write_review(conn, owner_user_id=owner_user_id, card_key=progress.card_key,
                        rating=Rating.Again, reviewed_at=updated.last_reviewed_at)
     return replace(updated, due_at=updated.last_reviewed_at)
 
@@ -150,41 +128,26 @@ def record_forgotten_move_as_training_miss(
         )
         updated = _write_miss(store, conn, owner_user_id, progress)
         store.write_training_progress(
-            conn, repertoire_id=repertoire_id, progress=updated, owner_user_id=owner_user_id
+            conn, progress=updated, owner_user_id=owner_user_id
         )
 
 
-# Per-owner list of lichess game ids whose departure already became a training miss,
+# Per-owner list of lichess game ids already used for training,
 # so re-running compare on the same games never double-counts. Capped: 50 games is the
 # compare fetch maximum, so 300 remembered ids is several full pages of history.
-DEPARTURE_INGESTED_KEY = "lichess.departure_misses_ingested"
-_DEPARTURE_INGESTED_CAP = 300
+GAME_INGESTED_KEY = "lichess.training_games_ingested"
+_GAME_INGESTED_CAP = 300
 
 
-def _finished_at(summary: GameMatchSummary) -> Optional[datetime]:
-    try:
-        finished = datetime.fromisoformat(str(summary.finished_at).replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return finished if finished.tzinfo else finished.replace(tzinfo=timezone.utc)
-
-
-def record_game_departure_as_training_miss(
+def record_game_training_evidence(
     store: MissStore,
     summaries: List[GameMatchSummary],
     *,
     owner_user_id: Optional[str] = None,
     verified_usernames: frozenset[str] = frozenset(),
 ) -> int:
-    """Close the play→train loop: each game where the USER left their own prep is
-    recorded as a recall miss on the expected repertoire node, so the smart queue
-    schedules exactly the move they forgot (due now; weak if repeated). A game
-    finished before the move's last review is skipped (``reviewed_since``), and a
-    move never trained is queued as the next new move instead of failed.
-
-    Opponent novelties are NOT misses — there was nothing to recall. Idempotent per
-    game via a per-owner ingested-ids list; marks each summary it recorded through
-    ``training_recorded`` so the UI can say "added to training". Returns the count.
+    """Apply matched moves and departures in game order. Return only the number
+    of misses for the Games UI. A correct move must postdate the last review.
 
     Only identities verified for this authenticated owner may supply automatic
     evidence. Callers must obtain verified_usernames server-side, never from the
@@ -212,49 +175,70 @@ def record_game_departure_as_training_miss(
     recorded = 0
     with store.engine.begin() as conn:
         stored = store.lock_user_setting(
-            conn, owner_user_id, DEPARTURE_INGESTED_KEY, []
+            conn, owner_user_id, GAME_INGESTED_KEY, []
         )
         ingested = [str(item) for item in stored] if isinstance(stored, list) else []
+        initial_count = len(ingested)
         seen = set(ingested)
+        keys = {}
         updates = {}
-        reviewed_before_batch = {}
-        for summary in summaries:
-            if summary.departure_reason != "user_left_preparation":
-                continue
-            if not (summary.lichess_id and summary.repertoire_id and summary.expected_node_id):
-                continue
-            if summary.lichess_id in seen:
-                continue
-            target = (summary.repertoire_id, summary.expected_node_id)
-            if target not in updates:
-                updates[target] = store.lock_training_progress(
-                    conn,
-                    repertoire_id=summary.repertoire_id,
-                    node_id=summary.expected_node_id,
+
+        def key_for(repertoire_id, node_id):
+            if node_id not in keys:
+                locked = store.lock_training_progress(
+                    conn, repertoire_id=repertoire_id, node_id=node_id,
                     owner_user_id=owner_user_id,
                 )
-                # A miss recorded for another game in this batch is not a later answer.
-                reviewed_before_batch[target] = updates[target].last_reviewed_at
-            finished, reviewed = _finished_at(summary), reviewed_before_batch[target]
-            if finished is not None and reviewed is not None and finished <= reviewed:
-                summary.reviewed_since = True
+                keys[node_id] = locked.card_key
+                updates.setdefault(locked.card_key, locked)
+            return keys[node_id]
+
+        now = datetime.now(timezone.utc)
+        games = [(game_finish(game.finished_at), game) for game in summaries]
+        for finished, summary in sorted(games, key=lambda pair: pair[0] or now):
+            if not summary.lichess_id or not summary.repertoire_id or summary.lichess_id in seen:
                 continue
-            updates[target] = _write_miss(store, conn, owner_user_id, updates[target])
-            seen.add(summary.lichess_id)
-            ingested.append(summary.lichess_id)
-            summary.training_recorded = True
-            recorded += 1
+            if finished and finished > now:
+                continue
+            miss = summary.expected_node_id if summary.departure_reason == "user_left_preparation" else None
+            targets = {
+                key_for(summary.repertoire_id, n): Rating.Good for n in summary.matched_own_ids
+            } if finished else {}
+            if miss:
+                targets[key_for(summary.repertoire_id, miss)] = Rating.Again
+            changed = False
+            for target, rating in targets.items():
+                progress = updates[target]
+                # A never-trained miss only sets due_at. An older game must
+                # not erase that newer flag on a later import.
+                last = progress.last_reviewed_at or progress.due_at
+                if finished and last and finished <= last:
+                    if rating == Rating.Again:
+                        summary.reviewed_since = True
+                    continue
+                if rating == Rating.Good:
+                    updates[target] = review(progress, rating, now=finished)
+                    store.write_review(conn, owner_user_id=owner_user_id, card_key=target,
+                                       rating=rating, reviewed_at=finished)
+                else:
+                    updates[target] = _write_miss(store, conn, owner_user_id, progress, now=finished)
+                    summary.training_recorded = True
+                    recorded += 1
+                changed = True
+            if changed:
+                seen.add(summary.lichess_id)
+                ingested.append(summary.lichess_id)
         # The locked ledger serializes this owner's ingest. Repeated misses on
         # one target need one locked read and one final write, not SQL per game.
-        for (repertoire_id, _), progress in updates.items():
+        for progress in updates.values():
             store.write_training_progress(
-                conn, repertoire_id=repertoire_id, progress=progress, owner_user_id=owner_user_id
+                conn, progress=progress, owner_user_id=owner_user_id
             )
-        if recorded:
+        if len(ingested) > initial_count:
             store.write_user_setting(
                 conn,
                 owner_user_id,
-                DEPARTURE_INGESTED_KEY,
-                ingested[-_DEPARTURE_INGESTED_CAP:],
+                GAME_INGESTED_KEY,
+                ingested[-_GAME_INGESTED_CAP:],
             )
     return recorded
