@@ -52,7 +52,12 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
     let resp;
     try {
-      resp = await doFetch(url, { headers: { Accept: accept }, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+      // no-store: "the newest game" must come from Lichess on every read. A
+      // cached export kept serving an older game until it expired.
+      resp = await doFetch(url, {
+        headers: { Accept: accept }, cache: "no-store",
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
     } catch (error) {
       if (signal?.aborted) throw error;
       throw new Error("Could not reach Lichess");
