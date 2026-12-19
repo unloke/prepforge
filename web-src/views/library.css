@@ -637,9 +637,6 @@ button.kchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1
 
 
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
-  .workspace:has(> .view.is-active#view-dashboard) {
-    padding: 8px 8px calc(64px + env(safe-area-inset-bottom));
-  }
   .lib { gap: 10px; }
   .today { grid-template-columns: auto 1fr; gap: 10px 12px; }
   .today > .btn { grid-column: 1 / -1; height: 44px; }
