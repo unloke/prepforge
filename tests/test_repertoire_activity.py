@@ -74,7 +74,6 @@ def test_deleted_tree_is_restored_in_parent_order(world):
 
 
 def test_reverting_large_plan_preserves_personal_reviews(world, monkeypatch):
-    import json
     from datetime import datetime, timezone
     from types import SimpleNamespace
     from uuid import UUID

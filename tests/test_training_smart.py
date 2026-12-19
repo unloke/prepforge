@@ -1194,7 +1194,11 @@ def test_postgres_concurrent_sync_session_state_keeps_every_update():
         _claim(repo, owner, repertoire)
         service = SmartTrainingService(repo, owner)
         session = service.start_or_resume(repertoire.id, seed=5)
-        race_nodes = [node_ids[key] for key in ("e4", "e5", "nf3", "nc6", "d4", "d5")]
+        # Only the trainer's own moves have a card. Keep six distinct racers.
+        c4 = OpeningBuilderService(repo).add_move(
+            repertoire.id, repertoire.root_node.id, "c2c4", is_user_prepared_move=True,
+        )
+        race_nodes = [node_ids[key] for key in ("e4", "nf3", "bb5", "d4", "c4")] + [c4.id]
         racers = len(race_nodes)
         attempts = [
             {"node_id": node_id, "correct": False, "attempt_uuid": uuid.uuid4().hex}
