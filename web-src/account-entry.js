@@ -403,7 +403,7 @@ async function readLichessStatus() {
   const ids = watchUsernames().map(encodeURIComponent).join(",");
   if (!ids) return LICHESS_STATUS_POLL_MS;
   try {
-    const resp = await fetch(`https://lichess.org/api/users/status?ids=${ids}`);
+    const resp = await lichessGames.queue(() => fetch(`https://lichess.org/api/users/status?ids=${ids}`, { cache: "no-store" }));
     if (resp.status === 429) return LICHESS_STATUS_BACKOFF_MS;
     if (!resp.ok) return LICHESS_STATUS_POLL_MS;
     const playing = (await resp.json()).some((user) => user.playing);
@@ -453,12 +453,13 @@ async function probeLatestLichessGame() {
     // Lightweight NDJSON metadata probe (no move text), straight from Lichess: fast, and
     // enough to decide whether to surface the nudge. Only new games need a PGN for comparison.
     latest = await latestLichessGame({ moves: false });
-  } catch (_) {
+  } catch (error) {
     // A failed probe leaves no baseline behind. Do not let it hold the focus
     // throttle: the next return to the tab tries again instead of waiting out a
     // probe that never answered (the game is still there when it works).
     if (isCurrent()) appState.lichessLastProbeAt = 0;
-    return;
+    // Lichess asked for a pause: look again once it ends, so the game still surfaces.
+    if (error?.retryInMs) window.setTimeout(() => { if (isCurrent()) void checkLatestLichessGame(); }, error.retryInMs);
   }
   // The account changed while the probe was out: its game belongs to somebody
   // else, and the new owner's watch has its own baseline.

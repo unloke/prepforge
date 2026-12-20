@@ -71,7 +71,7 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
     ...asSlices(appState), notices,
     window: win, document: doc,
     api: (...args) => slots.api(...args),
-    lichessGames: { recentSources: vi.fn(async names => ({
+    lichessGames: { queue: (task) => task(), recentSources: vi.fn(async names => ({
       sources: names.map(username => ({ username, pgn: "1. e4 *" })), sourceErrors: [],
     })) },
     latestLichessGame: (...args) => slots.api(...args),
@@ -223,7 +223,7 @@ describe("latest-game watch", () => {
       expect(await h.readLichessStatus()).toBe(10_000);
     }
     expect(h.probeCount).toBe(1);
-    expect(h.slots.status).toHaveBeenLastCalledWith("https://lichess.org/api/users/status?ids=me");
+    expect(h.slots.status).toHaveBeenLastCalledWith("https://lichess.org/api/users/status?ids=me", { cache: "no-store" });
     h.slots.status.mockResolvedValueOnce(answer(false));
     await h.readLichessStatus();
     await h.checkLatestLichessGame();
@@ -383,6 +383,21 @@ describe("latest-game watch", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(h.shown).toHaveLength(1);
+  });
+
+  it("a probe Lichess asked to pause looks again once the pause ends", async () => {
+    const paused = Object.assign(new Error("429"), { retryInMs: 60_000 });
+    const h = watchHarness({ latestSequence: [gamePayload("base"), paused, gamePayload("fresh", { minutesAgo: 0.2 })] });
+    const timers = [];
+    h.deps.window.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+    h.startLichessGameWatch();
+    await h.checkLatestLichessGame();
+    timers.length = 0;
+    await h.checkLatestLichessGame();
+    expect(timers.map((t) => t.ms)).toEqual([60_000]);
+    timers[0].fn();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.shown.map((s) => s.opts.key)).toEqual(["newgame-fresh"]);
   });
 
   it('a real return inside the duplicate-event window still checks for a new game', async () => {

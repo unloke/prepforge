@@ -45,8 +45,21 @@ function resultOf(game) {
 export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
   const doFetch = fetchImpl || ((...args) => fetch(...args));
   let cooldownUntil = 0;
+  // Lichess asks for one request at a time from an address, and this browser
+  // shares its address with the player's own games. Overlapping reads drew 429s,
+  // whose minute-long pause then failed Last game and the new-game check.
+  let turn = Promise.resolve();
+  function queue(task) {
+    const run = turn.then(task);
+    turn = run.catch(() => {});
+    return run;
+  }
 
-  async function read(url, accept, signal) {
+  function read(url, accept, signal) {
+    return queue(() => readNow(url, accept, signal));
+  }
+
+  async function readNow(url, accept, signal) {
     const wait = cooldownUntil - now();
     if (wait > 0) throw new LichessRateLimited(wait);
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
@@ -140,7 +153,7 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
     return game;
   }
 
-  return { recentPgn, recentSources, newest, probe };
+  return { recentPgn, recentSources, newest, probe, queue };
 }
 
 export const lichessGames = createLichessGames();

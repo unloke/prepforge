@@ -39,6 +39,21 @@ describe("createLichessGames", () => {
     expect(await games.recentPgn("me", 10)).toBe("pgn");
   });
 
+  it("sends Lichess one request at a time", async () => {
+    let release;
+    const first = new Promise((resolve) => { release = resolve; });
+    const fetchImpl = vi.fn()
+      .mockImplementationOnce(() => first)
+      .mockImplementation(async () => text(line({ pgn: "b" })));
+    const games = createLichessGames({ fetchImpl });
+    const a = games.recentPgn("a", 1), b = games.recentPgn("b", 1);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    release(text(line({ pgn: "a" })));
+    expect(await Promise.all([a, b])).toEqual(["a", "b"]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("names a network failure and an upstream error", async () => {
     const down = createLichessGames({ fetchImpl: async () => { throw new TypeError("Failed to fetch"); } });
     await expect(down.recentPgn("me", 1)).rejects.toThrow("Could not reach Lichess");
