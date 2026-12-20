@@ -349,13 +349,14 @@ async function scenarioNudgeDismissal() {
   await shot(page, "C1-nudge");
 
   // A slow probe is in flight when the user presses Last game: its response
-  // arrives afterwards and must not put the same card back.
+  // arrives afterwards and must not put the same card back. Lichess reads run
+  // one at a time, so Last game's own read waits for the probe to answer.
   let releaseProbe;
   state.lightGate = new Promise(resolve => { releaseProbe = resolve; });
   const previous = state.lightCalls;
   await returnToTab(page);
   await waitUntil(() => state.lightCalls > previous, 20_000, "pending probe");
-  await clickLastGame(page);
+  await page.locator("#fetch-my-game").click();
   const goneAt = (await nudgeText(page)).length === 0;
   check("C2 Last game dismisses the nudge at once", goneAt, await nudgeText(page));
   const delayed = page.waitForResponse(response => {
@@ -364,6 +365,7 @@ async function scenarioNudgeDismissal() {
   });
   releaseProbe();
   await (await delayed).finished();
+  await page.waitForFunction(() => document.getElementById("fetch-my-game").disabled === false, null, { timeout: 90_000 });
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
   check("C3 the in-flight probe does not re-show the same nudge", (await nudgeText(page)).length === 0, await nudgeText(page));
   state.lightGate = null;
