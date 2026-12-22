@@ -22,7 +22,8 @@ at a selected playing strength. Both run in the browser.
 
 Create lines on the board or import a PGN. Edit branches, choose a mainline and
 add comments and board annotations. Compare Masters and Players data in Explorer,
-or consult the engine. Set a coverage target for the next two moves in Generate.
+or consult the engine. Generate continues the selected line from its last move;
+set a coverage target for the next two moves.
 It starts at 70% and reports the share actually prepared, using the rating
 and search depth from Settings. In Coverage, preview replies beside each gap,
 then choose which lines to add or practice.

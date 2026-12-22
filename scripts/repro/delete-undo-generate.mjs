@@ -106,7 +106,7 @@ async function deleteMoveScenario(kind) {
   await page.waitForTimeout(5500);
   await page.locator("#builder-tree .mtree-move[data-node-id]", { hasText: "Nf3" }).last().click();
   await page.waitForTimeout(500);
-  for (const sq of ["c2", "c4"]) await page.locator(`#build-board .square[data-square="${sq}"]`).click({ force: true });
+  for (const sq of ["e7", "e6"]) await page.locator(`#build-board .square[data-square="${sq}"]`).click({ force: true });
   await page.waitForTimeout(1200);
   await page.keyboard.press("Control+z");
   for (const wait of [50, 600]) {
