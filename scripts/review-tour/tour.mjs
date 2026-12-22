@@ -11,6 +11,8 @@ const BROWSER = process.env.SMOKE_BROWSER || "chromium";
 const OUT = `${process.env.TOUR_OUT || "out/review-tour"}/${BROWSER}`;
 await mkdir(OUT, { recursive: true });
 const log = [];
+const ONLY = (process.env.TOUR_ONLY || "").split(",").filter(Boolean);
+const only = (x) => !ONLY.length || ONLY.includes(x);
 const NOW = Date.now();
 const PLAYER = "TourPlayer", SCOUT = "ScoutTarget";
 const GAMES = [
@@ -193,6 +195,7 @@ async function visibleText(page, sel) { return page.locator(sel).first().innerTe
 
 // ---- tour --------------------------------------------------------------------------
 async function tour(kind) {
+  if (only("load")) {
   // 1. Cold first visit, signed out, service worker allowed (real first load).
   {
     const page = await newPage(kind, null, { sw: "allow" });
@@ -231,6 +234,7 @@ async function tour(kind) {
     await api.dispose();
   }
 
+  }
   // 3. Account with three large repertoires.
   const { api, post } = await account(`${kind}-full`);
   const reps = [];
@@ -245,6 +249,7 @@ async function tour(kind) {
   await step(page, kind, "10-library-cold", async () => { const t = Date.now(); await page.goto(BASE); await ready(page); await page.locator(".lib-row").first().waitFor({ timeout: 20_000 }); const ms = Date.now() - t; await settle(page); return { rowsMs: ms, today: await visibleText(page, "#dashboard-today") }; });
   if (kind === "phone") log.push({ kind, metric: "small-targets-library", value: await smallTargets(page) });
 
+  if (only("build")) {
   // Build
   await step(page, kind, "20-build-open", async () => {
     const t = Date.now();
@@ -282,11 +287,19 @@ async function tour(kind) {
   });
   if (kind === "phone") log.push({ kind, metric: "small-targets-build", value: await smallTargets(page) });
 
+  }
   // Train
+  if (only("train")) {
   await step(page, kind, "30-train-home", async () => ({ navMs: await nav(page, kind, "train"), text: await visibleText(page, "#train-home") }));
   await step(page, kind, "30b-train-home-full", async () => {}, { full: true });
   if (kind === "phone") log.push({ kind, metric: "small-targets-train-home", value: await smallTargets(page) });
   let session = null;
+  if (process.env.TOUR_SCOPE === "white") {
+    await page.locator("#train-due-scope").click();
+    await page.locator('[role="option"]:has-text("1.e4 White"), [role="menuitemradio"]:has-text("1.e4 White"), button:has-text("1.e4 White"), label:has-text("1.e4 White")').last().click();
+    await page.keyboard.press("Escape").catch(() => {});
+    await settle(page);
+  }
   await step(page, kind, "31-train-start", async () => {
     const started = page.waitForResponse((r) => r.url().includes("/api/train/smart/start"), { timeout: 30_000 });
     const t = Date.now();
@@ -311,45 +324,49 @@ async function tour(kind) {
   });
   await step(page, kind, "33-train-after-wrong", async () => { await waitBoard(page, "#train-board", session.cards[0].targets[0].fen_before, 8000).catch(() => {}); return { banner: await visibleText(page, "#train-banner"), hintVisible: await page.locator("#train-hint").isVisible() }; });
   await step(page, kind, "34-train-run", async () => {
-    // Play whatever the board asks: match the board to any target's position.
     const all = session.cards.flatMap((c) => (c.targets || []).map((t) => ({ ...t, rep: c.repertoire_name || c.repertoire_id })));
     const boardNow = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("#train-board .square[data-square]")].map((s) => [s.dataset.square, s.dataset.piece || ""])));
     const same = (b, fen) => { const w = placement(fen); return Object.keys(b).every((sq) => (b[sq] || "") === (w[sq] || "")); };
-    let answered = 0, retries = 0, conflicts = [], lastFen = null, stuck = 0;
+    let answered = 0, retries = 0, misses = 0; const gaps = []; let lastDone = Date.now();
     const t = Date.now();
-    while (Date.now() - t < 240_000) {
+    while (Date.now() - t < 180_000) {
       if (await page.locator("#train-summary:not([hidden])").isVisible().catch(() => false)) break;
       const b = await boardNow();
-      const hits = all.filter((x) => same(b, x.fen_before));
-      const ucis = [...new Set(hits.map((h) => h.uci))];
-      if (!ucis.length) { await page.waitForTimeout(60); continue; }
-      const w0 = Date.now();
-      let moved = false;
-      for (const uci of ucis) {
-        for (let tries = 0; tries < 6 && !moved; tries++) {
-          await playMove(page, "#train-board", uci);
-          await page.waitForTimeout(120);
-          const after = await boardNow();
-          const banner = await visibleText(page, "#train-banner");
-          if (!same(after, hits[0].fen_before) || /^Not /.test(banner || "")) {
-            if (/^Not /.test(banner || "")) { conflicts.push({ played: uci, banner, candidates: hits.map((h) => `${h.rep}:${h.san}`) }); break; }
-            moved = true;
-          } else { retries++; await page.waitForTimeout(150); }
-        }
-        if (moved) break;
-      }
-      if (moved) { answered++; waits.push(Date.now() - w0); if (answered === 3) await shot(page, kind, "34a-train-mid"); stuck = 0; }
-      else if (++stuck > 20) break;
+      const banner = await visibleText(page, "#train-banner") || "";
+      let hits = all.filter((x) => same(b, x.fen_before));
+      const its = banner.match(/^It's (\S+)/);
+      if (its) hits = hits.filter((h) => h.san === its[1]).concat(hits);
+      if (!hits.length) { await page.waitForTimeout(40); continue; }
+      const uci = hits[0].uci;
+      await playMove(page, "#train-board", uci);
+      const after = await boardNow();
+      if (same(after, hits[0].fen_before)) { retries++; await page.waitForTimeout(80); continue; }
+      const nb = await visibleText(page, "#train-banner") || "";
+      if (/^Not /.test(nb)) { misses++; continue; }
+      gaps.push(Date.now() - lastDone); lastDone = Date.now(); answered++;
+      if (answered === 3) await shot(page, kind, "34a-train-mid");
     }
-    await page.locator("#train-summary:not([hidden])").waitFor({ timeout: 30_000 }).catch(() => {});
-    return { answered, retries, conflicts, totalMs: Date.now() - t, perAnswerMs: Math.round((Date.now() - t) / Math.max(1, answered)) };
+    await page.locator("#train-summary:not([hidden])").waitFor({ timeout: 20_000 }).catch(() => {});
+    const g = gaps.slice(1).sort((x, y) => x - y);
+    return { answered, retries, misses, totalMs: Date.now() - t, gapMedianMs: g[Math.floor(g.length / 2)], gapP90Ms: g[Math.floor(g.length * 0.9)], gaps };
   });
   await step(page, kind, "35-train-summary", async () => ({ text: await visibleText(page, "#train-summary") }), { full: true });
+  await step(page, kind, "35b-train-again", async () => {
+    const started = page.waitForResponse((r) => r.url().includes("/api/train/smart/start"), { timeout: 15_000 });
+    await page.locator("#train-again").click({ timeout: 4000 });
+    const j = await (await started).json();
+    await page.waitForTimeout(1500);
+    return { cards: j.cards?.length, counts: j.counts, banner: await visibleText(page, "#train-banner") };
+  });
   await step(page, kind, "36-train-again-home", async () => { await page.locator("#train-summary-home, [data-testid='train-summary-home']").first().click({ timeout: 4000 }).catch(() => {}); await settle(page); return { text: await visibleText(page, "#train-home") }; });
 
+  }
   // Library after training (streak, recall)
+  if (only("train")) {
   await step(page, kind, "37-library-after-train", async () => ({ navMs: await nav(page, kind, "dashboard"), today: await visibleText(page, "#dashboard-today") }), { full: true });
 
+  }
+  if (only("analyze")) {
   // Analyze
   await step(page, kind, "40-analyze-open", async () => ({ navMs: await nav(page, kind, "analyze") }));
   await step(page, kind, "41-analyze-paste", async () => {
@@ -377,6 +394,8 @@ async function tour(kind) {
   await step(page, kind, "43-analyze-full", async () => {}, { full: true });
   if (kind === "phone") log.push({ kind, metric: "small-targets-analyze", value: await smallTargets(page) });
 
+  }
+  if (only("games")) {
   // Games
   await step(page, kind, "50-games", async () => ({ navMs: await nav(page, kind, "replay"), text: await visibleText(page, "#view-replay") }));
   await step(page, kind, "51-games-add-source", async () => {
@@ -401,20 +420,22 @@ async function tour(kind) {
     return { ms: Date.now() - t, url: page.url(), text: await visibleText(page, "#view-replay:visible, #view-analyze:visible") };
   });
 
+  }
+  if (only("scout")) {
   // Scout
   await step(page, kind, "60-scout", async () => { await page.evaluate(() => { location.hash = "#/scout"; }); await settle(page); return { text: await visibleText(page, "#view-scout") }; });
   await step(page, kind, "61-scout-run", async () => {
     await page.locator('[data-testid="scout-source-add"]').click();
     await addSource(page, SCOUT);
     const t = Date.now();
-    const btn = page.locator('[data-testid="scout-btn"]:visible, #view-scout button.primary:has-text("Start"):visible').first();
+    const btn = page.locator('[data-testid="scout-btn"]:visible, #scout-head-action:visible').first();
     await btn.click();
     await page.waitForSelector(".scout-section-head", { timeout: 240_000 }).catch(() => {});
     const firstMs = Date.now() - t;
     const phases = [];
     let last = null;
     while (Date.now() - t < 480_000) {
-      const ph = await page.evaluate(() => (document.querySelector("#view-scout")?.innerText.match(/(Reading [^\n…]*…|Checking [^\n…]*…|Building [^\n…]*…)/) || [])[1] || null).catch(() => null);
+      const ph = await page.evaluate(() => { const m = document.body.innerText.match(/Reading their habits…|Building your plan|Reading their games…/); return m ? m[0] : null; }).catch(() => null);
       if (ph !== last) { phases.push({ at: Date.now() - t, phase: ph }); last = ph; if (phases.length === 3) await shot(page, kind, "61a-scout-phase"); }
       if (!ph && (await page.locator(".scout-line[data-line-key]").count()) > 0) break;
       await page.waitForTimeout(1000);
@@ -425,9 +446,12 @@ async function tour(kind) {
   await step(page, kind, "63-scout-line", async () => { await page.locator(".scout-line[data-line-key]").first().click({ timeout: 4000 }); await page.waitForTimeout(800); });
   if (kind === "phone") log.push({ kind, metric: "small-targets-scout", value: await smallTargets(page) });
 
+  }
+  if (only("load")) {
   // Settings
   await step(page, kind, "70-settings", async () => { await page.evaluate(() => { location.hash = "#/settings"; }); await settle(page); }, { full: true });
   await step(page, kind, "71-library-final", async () => ({ navMs: await nav(page, kind, "dashboard") }), { full: true });
+  }
   await page.context().close();
   await api.dispose();
 }
