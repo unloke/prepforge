@@ -311,21 +311,38 @@ async function tour(kind) {
   });
   await step(page, kind, "33-train-after-wrong", async () => { await waitBoard(page, "#train-board", session.cards[0].targets[0].fen_before, 8000).catch(() => {}); return { banner: await visibleText(page, "#train-banner"), hintVisible: await page.locator("#train-hint").isVisible() }; });
   await step(page, kind, "34-train-run", async () => {
-    let answered = 0;
+    // Play whatever the board asks: match the board to any target's position.
+    const all = session.cards.flatMap((c) => (c.targets || []).map((t) => ({ ...t, rep: c.repertoire_name || c.repertoire_id })));
+    const boardNow = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("#train-board .square[data-square]")].map((s) => [s.dataset.square, s.dataset.piece || ""])));
+    const same = (b, fen) => { const w = placement(fen); return Object.keys(b).every((sq) => (b[sq] || "") === (w[sq] || "")); };
+    let answered = 0, retries = 0, conflicts = [], lastFen = null, stuck = 0;
     const t = Date.now();
-    outer: for (const card of session.cards) {
-      for (const target of card.targets || []) {
-        const w0 = Date.now();
-        try { await waitBoard(page, "#train-board", target.fen_before, 12_000); } catch { if (await page.locator("#train-summary").isVisible()) break outer; continue; }
-        waits.push(Date.now() - w0);
-        await playMove(page, "#train-board", target.uci);
-        answered++;
-        if (answered === 3) await shot(page, kind, "34a-train-mid");
+    while (Date.now() - t < 240_000) {
+      if (await page.locator("#train-summary:not([hidden])").isVisible().catch(() => false)) break;
+      const b = await boardNow();
+      const hits = all.filter((x) => same(b, x.fen_before));
+      const ucis = [...new Set(hits.map((h) => h.uci))];
+      if (!ucis.length) { await page.waitForTimeout(60); continue; }
+      const w0 = Date.now();
+      let moved = false;
+      for (const uci of ucis) {
+        for (let tries = 0; tries < 6 && !moved; tries++) {
+          await playMove(page, "#train-board", uci);
+          await page.waitForTimeout(120);
+          const after = await boardNow();
+          const banner = await visibleText(page, "#train-banner");
+          if (!same(after, hits[0].fen_before) || /^Not /.test(banner || "")) {
+            if (/^Not /.test(banner || "")) { conflicts.push({ played: uci, banner, candidates: hits.map((h) => `${h.rep}:${h.san}`) }); break; }
+            moved = true;
+          } else { retries++; await page.waitForTimeout(150); }
+        }
+        if (moved) break;
       }
+      if (moved) { answered++; waits.push(Date.now() - w0); if (answered === 3) await shot(page, kind, "34a-train-mid"); stuck = 0; }
+      else if (++stuck > 20) break;
     }
     await page.locator("#train-summary:not([hidden])").waitFor({ timeout: 30_000 }).catch(() => {});
-    const s = [...waits].sort((a, b) => a - b);
-    return { answered, totalMs: Date.now() - t, waitMedianMs: s[Math.floor(s.length / 2)], waitMaxMs: s[s.length - 1], waits };
+    return { answered, retries, conflicts, totalMs: Date.now() - t, perAnswerMs: Math.round((Date.now() - t) / Math.max(1, answered)) };
   });
   await step(page, kind, "35-train-summary", async () => ({ text: await visibleText(page, "#train-summary") }), { full: true });
   await step(page, kind, "36-train-again-home", async () => { await page.locator("#train-summary-home, [data-testid='train-summary-home']").first().click({ timeout: 4000 }).catch(() => {}); await settle(page); return { text: await visibleText(page, "#train-home") }; });
@@ -344,10 +361,17 @@ async function tour(kind) {
   });
   await step(page, kind, "42-analyze-review", async () => {
     const t = Date.now();
-    await page.locator("#run-analysis").click({ timeout: 5000 });
+    if (await page.locator("#run-analysis").isVisible().catch(() => false)) await page.locator("#run-analysis").click();
+    else {
+      // Phone: no Review button on screen; the drawer's "Analyze" mirrors it.
+      await page.evaluate(() => { const d = document.getElementById("pgn-drawer"); if (d) d.open = true; });
+      await page.waitForTimeout(300);
+      await shot(page, kind, "42m-phone-drawer");
+      await page.locator(".pgn-review").first().evaluate((el) => el.click());
+    }
     await page.waitForTimeout(3000);
     await shot(page, kind, "42a-analyze-running");
-    await page.waitForFunction(() => { const s = document.getElementById("analysis-summary"); return s && s.innerText.trim().length > 20 && !document.querySelector("#analysis-job-dock:not([hidden]) .is-running, .job-dock.is-running"); }, null, { timeout: 300_000, polling: 500 }).catch(() => {});
+    await page.waitForFunction(() => { const s = document.getElementById("analysis-summary"); return s && s.textContent.trim().length > 20 && !document.querySelector("#analysis-job-dock:not([hidden]) .is-running, .job-dock.is-running"); }, null, { timeout: 300_000, polling: 500 }).catch(() => {});
     return { reviewMs: Date.now() - t, summary: await visibleText(page, "#analysis-summary"), report: await visibleText(page, "#analysis-report") };
   });
   await step(page, kind, "43-analyze-full", async () => {}, { full: true });
@@ -366,13 +390,13 @@ async function tour(kind) {
     const t = Date.now();
     const btn = page.locator('[data-testid="lichess-compare"]');
     if (await btn.isVisible().catch(() => false)) await btn.click();
-    await page.locator("#replay-results .replay-row, #replay-results tr, #replay-results li").first().waitFor({ timeout: 60_000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelectorAll("#replay-results tr, #replay-results li, #replay-results .replay-row").length > 1, null, { timeout: 60_000 }).catch(() => {});
     const ms = Date.now() - t; await settle(page);
     return { resultsMs: ms, summary: await visibleText(page, "#replay-summary"), rows: await page.locator("#replay-results tr, #replay-results li, #replay-results .replay-row").count() };
   });
   await step(page, kind, "53-games-full", async () => {}, { full: true });
   await step(page, kind, "54-games-row-open", async () => {
-    const row = page.locator("#replay-results tr, #replay-results li, #replay-results .replay-row").first();
+    const row = page.locator("#replay-results tr:visible, #replay-results li:visible, #replay-results .replay-row:visible").nth(1);
     const t = Date.now(); await row.click({ timeout: 4000 }); await settle(page);
     return { ms: Date.now() - t, url: page.url(), text: await visibleText(page, "#view-replay:visible, #view-analyze:visible") };
   });
@@ -383,12 +407,19 @@ async function tour(kind) {
     await page.locator('[data-testid="scout-source-add"]').click();
     await addSource(page, SCOUT);
     const t = Date.now();
-    await page.click('[data-testid="scout-btn"]');
+    const btn = page.locator('[data-testid="scout-btn"]:visible, #view-scout button.primary:has-text("Start"):visible').first();
+    await btn.click();
     await page.waitForSelector(".scout-section-head", { timeout: 240_000 }).catch(() => {});
     const firstMs = Date.now() - t;
-    await page.waitForFunction(() => !document.querySelector("#scout-stream-phase:not([hidden])") || /done|ready|complete/i.test(document.querySelector("#scout-stream-phase")?.innerText || ""), null, { timeout: 240_000, polling: 500 }).catch(() => {});
-    await settle(page, { quiet: 1500, max: 120_000 });
-    return { firstSectionMs: firstMs, doneMs: Date.now() - t, phase: await visibleText(page, "#scout-stream-phase"), lines: await page.locator(".scout-line[data-line-key]").count() };
+    const phases = [];
+    let last = null;
+    while (Date.now() - t < 480_000) {
+      const ph = await page.evaluate(() => (document.querySelector("#view-scout")?.innerText.match(/(Reading [^\n…]*…|Checking [^\n…]*…|Building [^\n…]*…)/) || [])[1] || null).catch(() => null);
+      if (ph !== last) { phases.push({ at: Date.now() - t, phase: ph }); last = ph; if (phases.length === 3) await shot(page, kind, "61a-scout-phase"); }
+      if (!ph && (await page.locator(".scout-line[data-line-key]").count()) > 0) break;
+      await page.waitForTimeout(1000);
+    }
+    return { firstSectionMs: firstMs, doneMs: Date.now() - t, phases, lines: await page.locator(".scout-line[data-line-key]").count() };
   });
   await step(page, kind, "62-scout-full", async () => {}, { full: true });
   await step(page, kind, "63-scout-line", async () => { await page.locator(".scout-line[data-line-key]").first().click({ timeout: 4000 }); await page.waitForTimeout(800); });
