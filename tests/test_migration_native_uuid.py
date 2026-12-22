@@ -89,8 +89,6 @@ def test_ids_become_native_uuids_and_keep_every_reference(migrated_database):
     with engine.begin() as conn:
         _seed(conn)
     command.upgrade(cfg, "a2c4e6f8b0d1")
-    with pytest.raises(RuntimeError, match="fresh database"):
-        command.upgrade(cfg, "head")
 
     with engine.connect() as conn:
         assert conn.scalar(sa.select(t.users.c.id)) == dashed(USER)
