@@ -145,9 +145,9 @@ describe("visual system tokens", () => {
     const base = /\n\.btn \{([^}]+)\}/.exec(css)?.[1] || "";
     expect(base).toMatch(/background:\s*var\(--key\)/);
     expect(base).toMatch(/border:\s*1px solid transparent/);
-    const hover = /\.btn:hover:not\(:disabled, \.is-coming-soon\) \{([^}]+)\}/.exec(css)?.[1] || "";
+    const hover = /\.btn:hover:not\(:disabled\) \{([^}]+)\}/.exec(css)?.[1] || "";
     expect(hover).toMatch(/background:\s*var\(--key-hover\)/);
-    const ghost = /\.btn\.ghost:hover:not\(:disabled, \.is-coming-soon\) \{([^}]+)\}/.exec(css)?.[1] || "";
+    const ghost = /\.btn\.ghost:hover:not\(:disabled\) \{([^}]+)\}/.exec(css)?.[1] || "";
     expect(ghost).toMatch(/border-color:\s*transparent/);
   });
 

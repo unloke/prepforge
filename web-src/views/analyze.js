@@ -61,6 +61,8 @@ export function createAnalyzeView({
   gradeAttempt = () => {}, retryHooks = {},
   // The report's "+ Repertoire" save at the prep departure: ply and repertoire hint.
   onSavePrepLine = null,
+  // Run the game's review again (Find great moves, once Maia is ready).
+  rerun = () => {},
 }) {
   const { renderMoveTree, scrollIntoViewWithin, bindMoveTreeClicks, updateMoveTreeSelection } =
     createMoveTreeRenderer();
@@ -227,7 +229,7 @@ export function createAnalyzeView({
     panes.syncReport?.();
     plates.paintPlates(headers);
     markCurrentMoment();
-    paintFindGreat(analysis);
+    paintFindGreat(analysis, rerun);
   }
 
   // The review bar under the coach; Shift+←/→ step it too.

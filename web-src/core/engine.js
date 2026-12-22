@@ -1,7 +1,7 @@
 import { analysisState, boards } from "./state.js";
 import { hooks } from "./hooks.js";
 import { maiaAnalysisEnabled, pref, setPref } from "./prefs.js";
-import { BROWSER_ENGINE_UNAVAILABLE, activeBoardController, activeViewName, setStatusError } from "./api.js";
+import { activeBoardController, activeViewName, setStatusError } from "./api.js";
 import { getSharedMaia3Provider } from "../engine/maia3-provider.js";
 import { localSanLine } from "../chess-local.js";
 import { isBrowserEngineAvailable } from "../engine/stockfish-provider.js";
@@ -181,40 +181,6 @@ export function syncAnalysisEvalCard() {
   if (card) card.hidden = !hasGraph && !job;
 }
 
-
-export function setButtonGated(button, gated, message) {
-  if (!button) return;
-  button.disabled = gated;
-  button.classList.toggle("is-coming-soon", gated);
-  if (gated) {
-    if (!button.dataset.enabledTitle) {
-      button.dataset.enabledTitle = button.getAttribute("title") || "";
-    }
-    button.setAttribute("title", message);
-    button.setAttribute("aria-disabled", "true");
-  } else {
-    button.removeAttribute("aria-disabled");
-    if (button.dataset.enabledTitle) {
-      button.setAttribute("title", button.dataset.enabledTitle);
-    } else {
-      button.removeAttribute("title");
-    }
-  }
-}
-
-// Gate compute actions by where the compute can actually run. BOTH whole-game
-// Analyze (Phase 2) and Build → Generate (Phase 3c) now run in the BROWSER, so
-// each is gated only on the browser engine being available (cross-origin
-// isolated) — independent of the server engine, with no server fallback.
-export function applyServerEngineGating() {
-  const gated = !isBrowserEngineAvailable();
-  setButtonGated(
-    document.getElementById("run-analysis"),
-    gated,
-    BROWSER_ENGINE_UNAVAILABLE,
-  );
-  paintEngineBanners();
-}
 
 // Draw the engine's top move (or Multi-PV scaled move list) on whichever board
 // is showing the analysed position; clear it everywhere else.

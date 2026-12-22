@@ -391,7 +391,6 @@ button.rp-n.g-mistake { color: var(--warn-text); }
   .analyze-main > .coach-card { grid-column: 1; grid-row: 2 / 4; }
   .analyze-main > :is(.analysis-retry-save, .analysis-import-picker) { grid-column: 1 / -1; grid-row: 5; }
   #view-analyze:has(#analysis-results:not([hidden])) .coach-unlock { display: none; }
-  #view-analyze:has(#coach-review:not([hidden])) #run-analysis[data-action="next-key"]:not(:disabled) { display: none; }
   .an-panes { display: contents; }
   .an-tabs { display: flex; grid-column: 2; grid-row: 2; }
   .an-tab[data-pane="engine"] { display: none; }

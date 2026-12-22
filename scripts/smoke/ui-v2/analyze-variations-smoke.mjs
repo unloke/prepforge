@@ -106,13 +106,10 @@ const base = `http://127.0.0.1:${PORT}`;
 
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const consoleErrors = [];
-// Refusing a multi-game paste (400) and recalling an unanalyzed game (404) are
-// expected; other browser errors are not.
-let expectMultiGameRefusal = false;
+// Recalling an unanalyzed game (404) is expected; other browser errors are not.
 let expectMissingAnalysis = false;
 page.on("console", (m) => {
   if (m.type() !== "error") return;
-  if (expectMultiGameRefusal && /Failed to load resource.*400/.test(m.text())) return;
   if (expectMissingAnalysis && /Failed to load resource.*404/.test(m.text())) return;
   consoleErrors.push(m.text());
 });
@@ -309,7 +306,8 @@ await page.locator("#pgn-input").evaluate((el, pgn) => {
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }, PGN);
 await page.waitForFunction(() => document.querySelectorAll("#analysis-moves .mtree-move").length >= 6, null, { timeout: 10000 });
-await page.evaluate(() => document.getElementById("run-analysis").click());
+// Leaving the box reviews the game typed into it.
+await page.locator("#pgn-input").evaluate((el) => el.dispatchEvent(new Event("change")));
 await page.waitForFunction(
   () => !document.getElementById("analysis-results").hidden && document.querySelectorAll("#analysis-summary .rp-side").length > 0,
   null, { timeout: 60000 },
@@ -457,13 +455,8 @@ ${G2_PGN}`;
     el.dispatchEvent(new Event("input", { bubbles: true }));
   }, multi);
   await page.waitForTimeout(700);
-  expectMultiGameRefusal = true;
-  await page.evaluate(() => document.getElementById("run-analysis").click());
-  // The single-game flow refuses the paste and offers the batch: take it.
-  await page.waitForSelector('dialog[open] [data-action="ok"]', { timeout: 15000 });
-  await page.locator('dialog[open] [data-action="ok"]').click();
-  await page.waitForTimeout(500);
-  expectMultiGameRefusal = false;
+  // Leaving a box of two games reviews them as a batch, with no question.
+  await page.locator("#pgn-input").evaluate((el) => el.dispatchEvent(new Event("change")));
   await page.waitForFunction(
     () => !document.getElementById("analysis-results").hidden && document.querySelectorAll("#analysis-summary .rp-side").length > 0,
     null, { timeout: 60000 },
@@ -502,7 +495,7 @@ ${G2_PGN}`;
     // reported by the checks below, not as a timeout.
     await page.waitForFunction(
       () => document.getElementById("pgn-input").value.includes('Event "G2"') &&
-        !document.getElementById("run-analysis").disabled,
+        !document.querySelector('#analysis-job-dock .notice[data-state="running"]'),
       null, { timeout: 60000 },
     ).catch(() => {});
     await page.waitForTimeout(1200);
@@ -528,9 +521,10 @@ ${G2_PGN}`;
     // A single-mode re-run of the box is that one game: the server accepts it and
     // its tags stay with its own moves.
     const postsBeforeRerun = preparePosts.length;
-    await page.evaluate(() => document.getElementById("run-analysis").click());
+    await page.locator("#pgn-input").evaluate((el) => el.dispatchEvent(new Event("change")));
     await page.waitForFunction(
-      () => !document.getElementById("analysis-results").hidden && !document.getElementById("run-analysis").disabled,
+      () => !document.getElementById("analysis-results").hidden &&
+        !document.querySelector('#analysis-job-dock .notice[data-state="running"]'),
       null, { timeout: 60000 },
     ).catch(() => {});
     await page.waitForTimeout(1200);

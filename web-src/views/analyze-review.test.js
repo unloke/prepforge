@@ -75,17 +75,7 @@ function setup(moments = [firstEngine(), secondEngine()], { selfSide = "white", 
     replaceChildren() { markup = ""; },
   };
   const view = { dataset: {} };
-  const runLabel = { textContent: "Review" };
-  const runAttrs = {};
-  const runButton = {
-    dataset: {}, title: "",
-    querySelector: (sel) => sel === ".bl" ? runLabel : null,
-    addEventListener: vi.fn(),
-    setAttribute: (name, value) => { runAttrs[name] = String(value); },
-    removeAttribute: (name) => { delete runAttrs[name]; },
-    getAttribute: (name) => runAttrs[name] ?? null,
-  };
-  globalThis.document = { getElementById: (id) => (id === "coach-review" ? bar : id === "view-analyze" ? view : id === "run-analysis" ? runButton : null), activeElement: null };
+  globalThis.document = { getElementById: (id) => (id === "coach-review" ? bar : id === "view-analyze" ? view : null), activeElement: null };
   const appState = { analysisTree: makeTree(), analysisCurrentNodeId: "root", analysisPly: 0, analysis: { id: "game", moves } };
   const calls = { show: [], select: [] };
   const sleepWalk = vi.fn(() => Promise.resolve());
@@ -125,7 +115,7 @@ function setup(moments = [firstEngine(), secondEngine()], { selfSide = "white", 
     // microtask rounds for the longest one (a full walk plus the entry work).
     for (let i = 0; i < 64; i += 1) await Promise.resolve();
   };
-  return { bar, view, appState, calls, sleepWalk, review, at, click, listeners, runButton, runLabel, previewPosition, renderBoard, setHintArrow, setComparisonArrows, gradeAttempt };
+  return { bar, view, appState, calls, sleepWalk, review, at, click, listeners, previewPosition, renderBoard, setHintArrow, setComparisonArrows, gradeAttempt };
 }
 
 const tick = async () => { for (let i = 0; i < 64; i += 1) await Promise.resolve(); };
@@ -200,13 +190,9 @@ describe("ordinary key navigation", () => {
     expect(h.bar.innerHTML).toContain("Only key move");
     expect(h.bar.innerHTML).toContain(">Nf3<");
     expect(h.bar.innerHTML).toMatch(/class="cr-control cr-preview[^>]*disabled/);
-    expect(h.review.stepOrWrap()).toBe(false);
-    expect(h.runLabel.textContent).toBe("Only key");
-    expect(h.runButton.getAttribute("aria-disabled")).toBe("true");
 
     h.at("m4", 4);
     expect(h.bar.innerHTML).toContain("Back to key move: 2.Nf3");
-    expect(h.runLabel.textContent).toBe("First key");
     await h.click("next");
     expect(h.calls.show).toEqual([3, 3]);
   });
@@ -218,28 +204,6 @@ describe("ordinary key navigation", () => {
     expect(h.bar.innerHTML).toContain("No key moves");
     expect(h.bar.innerHTML).toMatch(/data-review="retry"[^>]*disabled/);
     expect(h.bar.innerHTML).toContain("No retry positions in this game");
-    expect(h.runLabel.textContent).toBe("Review");
-    expect(h.runButton.getAttribute("aria-disabled")).toBeNull();
-  });
-
-  it("lets a forced Find great moves rerun through while intercepting the dead only-key primary", () => {
-    const h = setup([firstEngine()]);
-    h.at("m3", 3);
-    expect(h.runButton.getAttribute("aria-disabled")).toBe("true");
-    const listener = h.runButton.addEventListener.mock.calls.find(([type]) => type === "click")?.[1];
-    expect(listener).toBeTypeOf("function");
-
-    h.runButton.dataset.forceReview = "1";
-    const forced = { preventDefault: vi.fn(), stopImmediatePropagation: vi.fn() };
-    listener(forced);
-    expect(forced.preventDefault).not.toHaveBeenCalled();
-    expect(forced.stopImmediatePropagation).not.toHaveBeenCalled();
-    expect(h.runButton.dataset.forceReview).toBeUndefined();
-
-    const dead = { preventDefault: vi.fn(), stopImmediatePropagation: vi.fn() };
-    listener(dead);
-    expect(dead.preventDefault).toHaveBeenCalled();
-    expect(dead.stopImmediatePropagation).toHaveBeenCalled();
   });
 });
 
@@ -523,7 +487,7 @@ describe("session progression and cancellation", () => {
     const selectPane = vi.fn();
     const h = setup([firstEngine()], { selectPane });
     h.at("root", 0);
-    h.review.stepOrWrap();
+    await h.click("next");
     await tick();
     expect(selectPane).not.toHaveBeenCalled();
     h.at("root", 0);

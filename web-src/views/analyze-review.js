@@ -39,8 +39,6 @@ export function createReviewBar({
   retryHooks = {},
   sleepWalk = defaultSleepWalk,
 }) {
-  let pgnDirty = false;
-  let lastReport = null;
 
   function viewEl() {
     return typeof document !== "undefined" ? document.getElementById("view-analyze") : null;
@@ -169,50 +167,6 @@ export function createReviewBar({
     retry.exit({ restore: false });
   }
 
-  function syncActionButton(state, moments = getReport()?.moments || []) {
-    const btn = typeof document !== "undefined" && document.getElementById("run-analysis");
-    if (!btn) return;
-    const labelEl = btn.querySelector?.(".bl");
-    if (state) {
-      const target = nextMoment(moments, state);
-      btn.dataset.action = "next-key";
-      const text = !target ? "Only key" : state.next ? "Next key" : "First key";
-      if (labelEl) labelEl.textContent = text;
-      btn.title = !target ? "Already on the only key moment" : state.next ? "Jump to next key moment (Shift+→)" : "Back to first key moment";
-      if (target) btn.removeAttribute("aria-disabled");
-      else btn.setAttribute("aria-disabled", "true");
-    } else {
-      delete btn.dataset.action;
-      btn.removeAttribute("aria-disabled");
-      if (labelEl) labelEl.textContent = "Review";
-      btn.title = "Review the full game";
-    }
-    if (!btn.dataset.nextKeyBound && typeof btn.addEventListener === "function") {
-      btn.dataset.nextKeyBound = "1";
-      btn.addEventListener("click", (event) => {
-        if (btn.dataset.forceReview === "1") {
-          delete btn.dataset.forceReview;
-          return;
-        }
-        if (btn.getAttribute("aria-disabled") === "true") {
-          event.preventDefault();
-          event.stopImmediatePropagation?.();
-          return;
-        }
-        if (btn.dataset.action === "next-key" && stepOrWrap()) event.stopImmediatePropagation?.();
-      }, true);
-    }
-    const pgnInput = typeof document !== "undefined" && document.getElementById("pgn-input");
-    if (pgnInput && !pgnInput.dataset?.reviewPgnBound && typeof pgnInput.addEventListener === "function") {
-      pgnInput.dataset.reviewPgnBound = "1";
-      pgnInput.addEventListener("input", () => {
-        pgnDirty = true;
-        retry.exit({ restore: false });
-        syncActionButton(null);
-      });
-    }
-  }
-
   function icon(name) {
     return html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${REVIEW_ICON[name]}"/></svg>`;
   }
@@ -259,17 +213,12 @@ export function createReviewBar({
     const bar = typeof document !== "undefined" && document.getElementById("coach-review");
     if (!bar) return;
     const report = getReport();
-    if (report !== lastReport) {
-      lastReport = report;
-      pgnDirty = false;
-    }
     const moments = report?.moments || [];
     if (!report) {
       if (retry.session) retry.exit({ repaint: false, restore: false });
       setBlind(false);
       bar.hidden = true;
       bar.replaceChildren();
-      syncActionButton(null);
       return;
     }
     retry.reconcile();
@@ -281,7 +230,6 @@ export function createReviewBar({
     }
     const ply = activeReviewPly();
     const state = reviewState(moments, ply);
-    syncActionButton(pgnDirty || active || !moments.length ? null : state, moments);
     if (active) {
       bar.hidden = false;
       const focused = typeof document !== "undefined" && bar.contains?.(document.activeElement)
@@ -350,27 +298,5 @@ export function createReviewBar({
     }
   }
 
-  function stepOrWrap() {
-    const session = retry.session;
-    if (session) retry.exit({ repaint: false, restore: false });
-    const basePly = activeReviewPly();
-    navToken += 1;
-    walkTargetPly = null;
-    walkExpectedId = null;
-    const moments = getReport()?.moments || [];
-    if (!moments.length) return false;
-    const state = reviewState(moments, basePly);
-    const target = nextMoment(moments, state);
-    if (!target) {
-      if (session) {
-        paintReviewBar();
-        restoreExitedPosition(session);
-      }
-      return false;
-    }
-    void playToPly(target.ply).catch((err) => { console.error("[analyze-review]", err); });
-    return true;
-  }
-
-  return { paint: paintReviewBar, step: reviewStep, stepOrWrap, playToPly, endReview, tryReviewMove: retry.tryMove };
+  return { paint: paintReviewBar, step: reviewStep, playToPly, endReview, tryReviewMove: retry.tryMove };
 }

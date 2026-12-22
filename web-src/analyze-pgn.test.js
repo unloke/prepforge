@@ -75,7 +75,7 @@ describe("parsePgn", () => {
 
   it("refuses header-separated games before interpreting their moves", () => {
     expect(parsePgn('[White "Alice"]\n\n1. e4 e5 *\n\n[White "Carol"]\n\n1. d4 d5 2. c4 *'))
-      .toEqual({ ok: false, error: "Multiple games found. Use Review → Analyze batch." });
+      .toEqual({ ok: false, multiple: true, error: "Multiple games found." });
   });
 
   it("ignores header-like text inside comments", () => {

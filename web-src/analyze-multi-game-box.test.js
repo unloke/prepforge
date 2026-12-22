@@ -128,8 +128,7 @@ function harness() {
   const doc = {
     activeElement: null,
     getElementById: (id) => (id === "pgn-input" ? input
-      : id === "analysis-import-picker" ? pickerHost
-        : id === "run-analysis" ? { disabled: false } : null),
+      : id === "analysis-import-picker" ? pickerHost : null),
   };
   const appState = {
     analysis: null, analysisVarNodes: new Map(), analysisVarCounter: 0, analysisTree: null,
@@ -359,7 +358,7 @@ describe("a multi-game paste analyzes one game at a time", () => {
     await h.runAnalysis({ mode: "multi", selectIndex: 1 });
     expect(h.input.value).toContain('[Event "G2"]');
 
-    // The user presses Analyze again on what the box holds now: one game, so the
+    // The box is reviewed again with what it holds now: one game, so the
     // single flow accepts it and the tags still match the moves.
     await h.runAnalysis();
     expect(h.posts.at(-1)).toMatchObject({ mode: "single", select_index: 0 });

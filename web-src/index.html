@@ -178,7 +178,6 @@
                     <label class="cc-switch-label" id="explain-engine-label" for="explain-engine-toggle">Grade moves</label><button type="button" class="pf-switch is-on" id="explain-engine-toggle" role="switch" aria-checked="true" aria-labelledby="explain-engine-label" title="Grade each move with Stockfish"><span class="pf-knob"></span></button>
                     <span class="panel-actions" id="analyze-actions">
                       <button class="btn sm" id="fetch-my-game" data-testid="fetch-my-game" aria-label="Last game" title="Load and analyze your latest Lichess game"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg><span class="bl">Last game</span></button>
-                      <button class="btn sm primary" id="run-analysis" data-testid="run-analysis" title="Review the full game"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-6 4 3 7-9"/><circle cx="20" cy="6" r="1.2"/></svg><span class="bl">Review</span></button>
                     </span>
                   </header>
                   <p class="coach-prose" id="coach-prose" data-testid="coach-prose">Make a move and I'll tell you what I think.</p>
@@ -289,7 +288,6 @@
                     <p id="pgn-error" class="pgn-error" role="alert" hidden></p>
                     <div class="pgn-actions">
                       <button type="button" class="pgn-action" id="pgn-file-btn" data-testid="pgn-file-btn" aria-label="Open .pgn file" title="Open .pgn file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V4h7l2 3h9v13H3zM3 9h18"/></svg><span>File</span></button>
-                      <button type="button" class="pgn-action pgn-review" data-mirror="#run-analysis" data-force-review="1">Analyze</button>
                       <input type="file" id="pgn-file-input" accept=".pgn,application/x-chess-pgn,text/plain" hidden />
                     </div>
                     </div>

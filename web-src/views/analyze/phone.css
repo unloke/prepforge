@@ -262,7 +262,6 @@
   /* No game: the Games sheet fills the screen, so its button leaves the bar;
      the empty track keeps the other controls where a loaded game puts them. */
   #view-analyze:not(:has(#analysis-results:not([hidden]))) .board-bar .bb-sheet { display: none; }
-  #analyze-open .pgn-review { display: inline-flex; color: var(--accent-strong); font-weight: 600; }
   :is(#analyze-open) :is(#pgn-drawer, #history-drawer:not([hidden])) {
     margin: 0;
     padding: 10px 14px;
@@ -697,10 +696,9 @@
   .rp-phase { min-height: 32px; }
   #view-analyze .rp-key-btn { height: 28px; padding: 0 8px; }
 
-  /* Key-move stepper + Retry docked in the bottom thumb bar's middle slot,
-     replacing the old Review pill across Coach, Engine and Report. */
+  /* Key-move stepper + Retry docked in the bottom thumb bar's middle slot
+     across Coach, Engine and Report. */
   #view-analyze .board-bar { anchor-name: --analyze-controls; }
-  #view-analyze #run-analysis { display: none; }
   #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review:not([hidden]) {
     position: fixed;
     z-index: 6;

@@ -128,9 +128,11 @@ try {
     await capture(3);
 
     await restore();
+    // A paste of several games has nothing to correct: it is reviewed as a batch.
+    const batch = page.waitForRequest((req) => req.url().endsWith("/api/analyze/prepare") && req.method() === "POST");
     await paste(multi);
-    assert.equal(await page.locator("#pgn-error").isVisible(), true);
-    if (!baseline) { assert.match(await page.locator("#pgn-error").innerText(), /Review.*Analyze batch/); assert.match(await page.locator("#analysis-board-caption").innerText(), /^Morphy vs Duke/); }
+    assert.equal(await page.locator("#pgn-error").isVisible(), false);
+    if (!baseline) assert.equal(JSON.parse((await batch).postData() || "{}").mode, "multi");
     await capture(4);
     await context.close();
   }
