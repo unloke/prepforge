@@ -832,13 +832,27 @@ def test_unknown_opponent_replies_share_residual_mass_and_exclude_disabled():
     assert reaches()[ids["c4"]] == 1.0
 
 
-def test_first_good_counts_toward_introduction_budget_for_24_hours(monkeypatch):
+def test_a_clean_first_recall_opens_the_next_batch_of_new_moves(monkeypatch):
+    """Today's first Good settles a move: with nothing in Learning, the next
+    session teaches new moves instead of re-drilling it the same day."""
     from prepforge_chess.services.srs import Rating, review
     monkeypatch.setattr(scheduler, "MAX_UNSETTLED", 1)
     rep, ids = _build_tree()
     good = review(TrainingProgress(node_id=ids["e4"]), Rating.Good, now=NOW)
     assert good.state == 2
-    for hours, expected in [(23, 0), (24, 1)]:
-        plan = build_session_plan(rep.root_node, Color.WHITE, {good.node_id: good},
-                                  now=NOW + timedelta(hours=hours))
-        assert plan.counts["new_targets"] == expected
+    plan = build_session_plan(rep.root_node, Color.WHITE, {good.node_id: good},
+                              now=NOW + timedelta(hours=1))
+    assert plan.counts["new_targets"] == 1
+
+
+def test_a_first_recall_beside_a_miss_stays_unsettled_for_24_hours():
+    """A batch that went wrong is not settled: its clean recalls count with the
+    miss until they rest, so they keep holding new moves back."""
+    from prepforge_chess.services.srs import Rating, review
+    rep, ids = _build_tree()
+    good = review(TrainingProgress(node_id=ids["e4"]), Rating.Good, now=NOW)
+    missed = review(TrainingProgress(node_id=ids["d4"]), Rating.Again, now=NOW)
+    assert missed.state == 1
+    assert scheduler._unsettled([good], NOW + timedelta(hours=1)) == 0
+    assert scheduler._unsettled([good, missed], NOW + timedelta(hours=23)) == 2
+    assert scheduler._unsettled([good, missed], NOW + timedelta(hours=24)) == 1

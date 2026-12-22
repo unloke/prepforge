@@ -32,7 +32,6 @@ describe("mapTrainUiSession", () => {
     expect(mapped.cardIndex).toBe(0);
     expect(mapped.resumed).toBe(false);
     expect(mapped.queue).toHaveLength(3);
-    expect(mapped.cardsDone).toBe(0);
   });
 
   it("continues an unfinished smart session at the server card_index", () => {
@@ -40,7 +39,6 @@ describe("mapTrainUiSession", () => {
     const mapped = mapTrainUiSession(payload, { fresh: false });
     expect(mapped.sessionId).toBe("sess-9");
     expect(mapped.cardIndex).toBe(2);
-    expect(mapped.cardsDone).toBe(2);
     expect(mapped.resumed).toBe(true);
     expect(mapped.queue[2].kind).toBe("weak");
   });
@@ -58,7 +56,6 @@ describe("mapTrainUiSession", () => {
     });
     expect(mapped.cardIndex).toBe(0);
     expect(mapped.resumed).toBe(false);
-    expect(mapped.cardsDone).toBe(0);
   });
 
   it("drops cards that have no targets so the queue matches what Train can play", () => {

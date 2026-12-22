@@ -20,7 +20,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
-import { routeLichessExplorer } from "./lichess-profile-route.mjs";
+import { routeLichessAccount, routeLichessExplorer } from "./lichess-profile-route.mjs";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
@@ -88,7 +88,8 @@ const api = (path) => {
   if (path.startsWith("/api/teams/t1")) return TEAM;
   if (path.startsWith("/api/teams")) return { teams: [TEAM] };
   if (path.startsWith("/api/train/smart/summary")) return { next_session: { cards: 4, weak: 1, due: 1, new: 1, polish: 1, resumed: 0 } };
-  if (path.startsWith("/api/lichess")) return { accounts: [] };
+  // The Explorer's token is the linked account's: without one there is no Explorer.
+  if (path.startsWith("/api/lichess")) return { linked: true, accounts: [{ id: "a1", username: "me_user", is_primary: true }] };
   if (path.startsWith("/api/settings")) return {};
   return {};
 };
@@ -208,6 +209,7 @@ async function run({ name, width, height, mobile }) {
     userAgent: mobile ? "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" : undefined,
   });
   await context.addInitScript(recorder);
+  await routeLichessAccount(context);
   await routeLichessExplorer(context, () => EXPLORER);
   const page = await context.newPage();
   const errors = [];

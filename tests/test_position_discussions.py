@@ -18,13 +18,15 @@ def test_discussions_are_scoped_to_access_and_survive_deleted_nodes(world):
     started = _start(w)
     assert started.status_code == 200, started.text
     tid = started.json()["thread_id"]
-    assert _list(w).json()["threads"][0]["node_id"] == w["e4"]
+    thread = _list(w).json()["threads"][0]
+    # The browser places a thread on its tree by position; the read sends no node.
+    assert "node_id" not in thread
+    assert thread["position_key"] == " ".join(thread["fen"].split()[:4])
     assert _list(w, "outsider").status_code == 404
     assert _start(w, "outsider").status_code == 404
     deleted = _post(w["c"]["edit"], "/api/build/delete-nodes", {"repertoire_id": w["rep"], "node_ids": [w["e4"]]})
     assert deleted.status_code == 200
     thread = _list(w).json()["threads"][0]
-    assert thread["node_id"] is None
     assert thread["messages"][0]["body"] == "Why not c5?"
     assert _post(w["c"]["edit"], "/api/build/discussions", {"repertoire_id": w["rep"], "thread_id": tid, "body": "We can restore this line."}).status_code == 200
     activity = w["c"]["owner"].get(f'/api/build/activity?repertoire_id={w["rep"]}').json()
@@ -54,7 +56,7 @@ def test_resolve_and_reanchor_permissions(world):
     body = {"repertoire_id": w["rep"], "thread_id": tid, "fen": root}
     assert _post(w["c"]["view"], "/api/build/discussions/update", body).status_code == 403
     assert _post(w["c"]["edit"], "/api/build/discussions/update", body).status_code == 200
-    assert _list(w).json()["threads"][0]["node_id"] == w["root"]
+    assert _list(w).json()["threads"][0]["fen"] == root
     assert _start(w, body="   ").status_code == 422
     assert _start(w, fen="invalid").status_code == 422
 
@@ -65,3 +67,15 @@ def test_thread_id_does_not_grant_access_to_another_repertoire(world):
     other = _post(w["c"]["owner"], "/api/repertoires/create", {"name": "Separate", "color": "black"}).json()["repertoire_id"]
     r = _post(w["c"]["owner"], "/api/build/discussions", {"repertoire_id": other, "thread_id": tid, "body": "leak?"})
     assert r.status_code == 404
+
+
+def test_reading_discussions_never_loads_the_tree(world, monkeypatch):
+    from prepforge_chess.storage.repositories.repertoires import RepertoireRepository
+    w = world
+    _start(w)
+    loads = []
+    real = RepertoireRepository.load_repertoire
+    monkeypatch.setattr(RepertoireRepository, "load_repertoire",
+                        lambda self, *a, **k: loads.append(a) or real(self, *a, **k))
+    assert _list(w).status_code == 200
+    assert loads == []

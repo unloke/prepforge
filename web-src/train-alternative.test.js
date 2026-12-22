@@ -53,6 +53,23 @@ describe("another repertoire move", () => {
     expect(deps.trainState.trainBusy).toBe(false);
   });
 
+  it("from another repertoire names both repertoires", async () => {
+    const { deps } = shared();
+    const prompt = {
+      kind: "due", fen_before: FEN, expected_uci: "g8f6", expected_san: "Nf6", expected_node_id: "nf6", legal_moves: ["d7d5", "g8f6"],
+      target: { alternatives: [{ uci: "d7d5", san: "d5", repertoire_name: "Black backup" }] },
+    };
+    const smart = { prompt, attempt: 1, queue: [{ repertoire_name: "Black main" }], cardIndex: 0 };
+    deps.trainState.smart = smart;
+    const queueTrainAttempt = vi.fn();
+    const submit = compile("async function submitSmartMove(", {
+      ...deps, clearBlitzTimer: vi.fn(), optimisticBoardMove: vi.fn(async () => {}), startBlitzTimer: vi.fn(), queueTrainAttempt,
+    });
+    await submit("d7d5");
+    expect(queueTrainAttempt).not.toHaveBeenCalled();
+    expect(deps.setTrainBanner).toHaveBeenCalledWith("review", "Also in your repertoire", "d5 is your prep in Black backup. This card drills Black main.");
+  });
+
   it("re-enables Hint and Skip after the card repaints while busy", async () => {
     const { deps } = shared();
     const elements = Object.fromEntries(["train-banner", "train-hint", "train-skip", "play-takeback", "play-resign"].map(id =>

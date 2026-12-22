@@ -33,7 +33,6 @@
   cursor: pointer;
 }
 .pgn-action svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.pgn-review { display: none; }
 .pgn-action:hover { color: var(--text); }
 .pgn-action:hover span { text-decoration: underline; text-underline-offset: 3px; }
 
@@ -372,7 +371,6 @@
   gap: 4px;
   min-width: 0;
 }
-#view-analyze[data-pane="coach"] #run-analysis[data-action="next-key"]:not(:disabled) { display: none; }
 /* The book line is a quiet link in the coach's own row, not a button in a box. */
 .coach-bookaction {
   display: inline-flex;
@@ -999,7 +997,6 @@
   visibility: hidden;
   pointer-events: none;
 }
-#view-analyze[data-review-replay] #analysis-explain #run-analysis,
 #view-analyze[data-review-replay] #analysis-explain #fetch-my-game {
   display: none;
 }

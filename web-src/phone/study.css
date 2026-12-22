@@ -34,11 +34,10 @@
   }
   :is(#analyze-sidebar, #build-sidebar, #view-train .train-sidebar),
   #analyze-actions { display: contents; }
-  /* Analyze has no panel head to dissolve (the two actions ride the coach's
-     line); Build's and Train's keep theirs. Last game and raw PGN analysis live
-     in the Games sheet here; the thumb bar's middle holds Key Moves + Retry. */
+  /* Analyze has no panel head to dissolve (Last game rides the coach's line);
+     Build's and Train's keep theirs. Last game and pasted games live in the
+     Games sheet here; the thumb bar's middle holds Key Moves + Retry. */
   #fetch-my-game { display: none; }
-  #run-analysis { display: none; }
   .study .engine-banner { order: 2; flex: none; }
   #view-analyze .study .engine-banner { order: 4; }
   #view-analyze .study:not(:has(.board-area > :is(.board-caption, #analysis-eval-card:not([hidden]))))::before {
@@ -128,10 +127,10 @@
   /* Build names the shown move in the bar's free middle, between Flip and the
      arrows (Lichess's bottom bar): on the Explorer and Coverage panes the tree
      is hidden, and this is what says which position the rows are for. */
-  /* Analyze's middle track holds the Analyze pill, which is the one thing a
-     phone puts there (see #run-analysis below). The bar's slot names the game
-     on a wide screen; a phone has no room for it beside the pill without
-     covering it, so the eval row under the board names the position instead. */
+  /* Analyze's middle track holds the key-move stepper, which is the one thing a
+     phone puts there. The bar's slot names the game on a wide screen; a phone
+     has no room for it beside the stepper without covering it, so the eval row
+     under the board names the position instead. */
   #view-analyze .board-bar .board-label { display: none; }
   /* The last two tracks. The pill is absolute in the free middle, so the
      arrows must be placed: auto-placement would fill that track first. */

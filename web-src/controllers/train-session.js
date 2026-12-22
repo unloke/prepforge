@@ -775,10 +775,13 @@ export async function openPlayInAnalyze(play = trainState.play) {
 
 // Another repertoire move at this position is prep, not a miss: it lands,
 // slides back, and the same prompt reopens ungraded (Due and Rehearse alike).
-async function answerAlternative({ fen, playedUci, san, still, reopen }) {
+// One from another repertoire names both, so the player sees why it is asked again.
+async function answerAlternative({ fen, playedUci, san, from, drills, still, reopen }) {
   trainState.trainBusy = true;
   await optimisticBoardMove(boards.train, fen, playedUci, false);
-  setTrainBanner("review", "Also in your repertoire", `${san} is your prep too. This card drills another move.`);
+  setTrainBanner("review", "Also in your repertoire", from && drills
+    ? `${san} is your prep in ${from}. This card drills ${drills}.`
+    : `${san} is your prep too. This card drills another move.`);
   await sleep(450);
   if (!still()) return;
   try {
@@ -1000,7 +1003,6 @@ async function startSmartTraining(options = {}) {
     healthBefore: mapped.healthBefore,
     prompt: null,
     attempt: 1,
-    cardsDone: mapped.cardsDone,
     retriesFixed: 0,
     // Snapshot the toggle so flipping it mid-session can't change the rules.
     blitz: !options.rehearse && blitzEnabled(),
@@ -1174,6 +1176,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   if (other) {
     return answerAlternative({
       fen: prompt.fen_before, playedUci, san: other.san,
+      from: other.repertoire_name, drills: smart.queue[smart.cardIndex]?.repertoire_name,
       still: () => trainState.smart === smart && smart.prompt === prompt,
       reopen: () => {
         boards.train.setPosition({ fen: prompt.fen_before, legalMoves: prompt.legal_moves || [], lastMove: prompt.cueUci || null, back: true });
@@ -1325,7 +1328,6 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   if (!lineDone) {
     smart.targetIndex += 1;
   } else {
-    smart.cardsDone += 1;
     smart.cardIndex += 1;
     smart.targetIndex = 0;
   }

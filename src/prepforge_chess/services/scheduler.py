@@ -14,7 +14,8 @@ was scheduled, so the UI can show the queue's composition and teach new moves:
 - ``new``    — never attempted; introduced by reach, then depth. ``new_cap`` per
                session while there is review work; a session with nothing to
                review fills up with new moves, as long as fewer than
-               ``MAX_UNSETTLED`` moves are in Learning or had their first review today.
+               ``MAX_UNSETTLED`` moves are unsettled: in Learning, or recalled for
+               the first time today beside one that is.
 - ``polish`` — learning/mastered material used to top a session up. A move
                reviewed within the last day is left out: FSRS gains nothing from
                a second same-day success, so it only fills a session that would
@@ -509,7 +510,7 @@ def _plan_session(
     weak_share = max(1, int((session_size - len(selected_ids)) * WEAK_SHARE))
     take(weak, CARD_WEAK, limit=weak_share)
     take(due, CARD_DUE)
-    unsettled = sum(_unsettled(prog, eval_now) for prog in progress_of.values())
+    unsettled = _unsettled(progress_of.values(), eval_now)
     take(new, CARD_NEW, limit=_new_limit(new_cap, len(selected_ids) > targeted_new, unsettled) - targeted_new)
     take([it for it in polish if _rested(progress_of[it[1].node.id], eval_now)], CARD_POLISH)
     take(weak, CARD_WEAK)  # top off with leftover weak when nothing else remains
@@ -529,10 +530,20 @@ def _plan_session(
     return mix_plans(plans, requested)
 
 
-def _unsettled(progress: Optional[TrainingProgress], now: datetime) -> bool:
-    if progress is None or not progress.attempts:
-        return False
-    return progress.state == STATE_LEARNING or (progress.attempts == 1 and not _rested(progress, now))
+def _unsettled(progress: Iterable[TrainingProgress], now: datetime) -> int:
+    """Moves still waiting to settle: those in Learning, plus today's first
+    recalls while any of those is in Learning. A batch recalled cleanly the
+    first time has settled, so the next session teaches the next batch instead
+    of re-drilling it the same day; one that went wrong holds new moves back."""
+    learning = fresh = 0
+    for prog in progress:
+        if prog is None or not prog.attempts:
+            continue
+        if prog.state == STATE_LEARNING:
+            learning += 1
+        elif prog.attempts == 1 and not _rested(prog, now):
+            fresh += 1
+    return learning + fresh if learning else 0
 
 
 def _new_limit(new_cap: int, has_review: bool, unsettled: int) -> int:

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from prepforge_chess.core.models import Repertoire
-from prepforge_chess.services.progress import compute_health, mastery_map
+from prepforge_chess.services.progress import MASTERY_UNTRAINED, compute_health, mastery_map, node_mastery
 from prepforge_chess.storage.ports import TrainingColourStore
 
 
@@ -54,14 +54,17 @@ def repertoire_mastery(
     store: TrainingColourStore, repertoire_id: str, owner_user_id: str
 ) -> Dict[str, Any]:
     """The Build view's training overlay: ``{repertoire_id, revision, mastery}``,
-    where ``mastery`` maps each own-side node id to its state. Raises
-    ``ValueError`` if the repertoire does not exist."""
+    where ``mastery`` maps each node the owner has practised to its state. The
+    browser already holds the tree, so it knows which own moves are trainable and
+    reads a missing one as untrained: this reads progress rows, never the tree.
+    Raises ``ValueError`` if the repertoire does not exist."""
     revision = store.repertoire_reply_revision(repertoire_id)
-    repertoire = store.load_repertoire(repertoire_id, hydrate=False, include_evaluations=False)
-    if repertoire is None:
+    if revision is None:
         raise ValueError("repertoire not found: {0}".format(repertoire_id))
-    return {
-        "repertoire_id": repertoire.id,
-        "revision": revision,
-        "mastery": owner_training_colour(store, repertoire, revision, owner_user_id),
-    }
+    now = datetime.now(timezone.utc)
+    mastery: Dict[str, str] = {}
+    for progress in store.list_training_progress(repertoire_id, owner_user_id=owner_user_id):
+        state = node_mastery(progress, now=now)
+        if state != MASTERY_UNTRAINED:
+            mastery[progress.node_id] = state
+    return {"repertoire_id": repertoire_id, "revision": revision, "mastery": mastery}

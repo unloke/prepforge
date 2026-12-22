@@ -21,19 +21,21 @@ const rule = (selector) => {
 };
 
 describe("the Coach line", () => {
-  it("closes with Last game and Analyze, right of the coach's title", () => {
+  it("closes with Last game, right of the coach's title", () => {
     const head = analyze.slice(analyze.indexOf('class="cc-head"'), analyze.indexOf('class="coach-prose"'));
     expect(head).toContain("<b>Coach</b>");
     // The line reads left to right: the name, the phase, the review switch, then
-    // the two ways to get a game. The actions are the row's last child, so they
+    // Last game. The actions are the row's last child, so they
     // end it — the owner's screenshot's two red arrows.
     const order = ["<b>Coach</b>", 'id="coach-phase"', 'id="explain-engine-toggle"', 'id="analyze-actions"']
       .map((marker) => head.indexOf(marker));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    for (const id of ["analyze-actions", "fetch-my-game", "run-analysis"]) {
+    for (const id of ["analyze-actions", "fetch-my-game"]) {
       expect(head).toContain(`id="${id}"`);
     }
+    // Opening a game reviews it: there is no Review button to press.
+    expect(analyze).not.toContain('id="run-analysis"');
     // The head strip above the verdict is gone: it named the game (now the bar
     // under the board does) and, with no game, stood on a sentence explaining
     // the empty panel.
@@ -56,12 +58,11 @@ describe("the Coach line", () => {
     expect(rule(".coach-card")).toMatch(/grid-template-rows: var\(--coach-head\) minmax\(0, 1fr\) var\(--coach-foot\) auto/);
   });
 
-  it("keeps both actions readable as words", () => {
-    // Two glyphs would add 20px to a row with none to give; the words are the
-    // labels, and Last game is also a row in the phone's Games sheet.
+  it("keeps Last game readable as a word", () => {
+    // A glyph would add width to a row with none to give; the word is the
+    // label, and Last game is also a row in the phone's Games sheet.
     expect(rule("#analyze-actions .btn > .bi")).toMatch(/display: none/);
     expect(analyze).toMatch(/id="fetch-my-game"[^>]*>.*?<span class="bl">Last game<\/span>/);
-    expect(analyze).toMatch(/id="run-analysis"[^>]*>.*?<span class="bl">Review<\/span>/);
     expect(phoneCss).toMatch(/#fetch-my-game \{ display: none; \}/);
   });
 

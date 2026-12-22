@@ -334,11 +334,6 @@ describe("coach note", () => {
   });
 });
 
-describe("the panel's one filled action", () => {
-  it("keeps Analyze the accent", () => {
-    expect(ALL_STYLES).not.toMatch(/#run-analysis \{[^}]*background:\s*transparent/);
-  });
-});
 
 describe("score sheet ink", () => {
   it("paints the selected move in the accent's ink, glyph included", () => {

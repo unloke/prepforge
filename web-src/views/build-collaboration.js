@@ -18,6 +18,12 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
   const drafts = new Map();
   const rid = () => buildState.build?.repertoire_id;
   const node = () => buildState.buildNodeById.get(buildState.buildCurrentNodeId);
+  // The move a thread sits on: the first node of the open tree at its position,
+  // or none once that line has been deleted.
+  const placedAt = (thread) => {
+    for (const n of buildState.buildNodeById.values()) if (keyOf(n.fen) === thread.position_key) return n.id;
+    return null;
+  };
   const label = (id) => {
     const n = buildState.buildNodeById.get(id);
     return n?.san ? `${n.move_number}${n.move_side === "black" ? "…" : "."} ${n.san}` : "Start";
@@ -150,14 +156,15 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
       if (first && !activeId) activeId = discussions.find((thread) => thread.position_key === keyOf(position.fen))?.id;
       first = false;
       const active = discussions.find((thread) => thread.id === activeId);
+      const activeNode = active ? placedAt(active) : null;
       const draftKey = `${repertoireId}:${active?.id || keyOf(position.fen)}`;
       const fen = active?.fen || position.fen;
-      body.innerHTML = html`<div class="discussion-layout"><nav class="discussion-index" aria-label="Discussions"><button type="button" class="discussion-link${!active ? " is-active" : ""}" data-current>Current position</button>${discussions.map((thread) => html`<button type="button" class="discussion-link${thread.id === activeId ? " is-active" : ""}" data-discussion="${thread.id}"><span>${thread.node_id ? label(thread.node_id) : "Detached position"}</span><small>${thread.messages.length} · ${thread.resolved ? "Resolved" : "Open"}</small></button>`)}</nav><section class="discussion-content"><header class="discussion-position">${miniBoard(fen)}<div><h3>${active ? (active.node_id ? label(active.node_id) : "Position outside tree") : label(position.id)}</h3>${active?.node_id || !active ? html`<button class="btn sm" type="button" data-show>Show position →</button>` : html`<span class="discussion-detached">Original line deleted</span>${active.can_reanchor ? html`<button class="btn sm" type="button" data-anchor title="${`Attach to ${label(position.id)}`}">Attach here</button>` : ""}`}${active?.can_resolve ? html`<button class="btn sm ghost" type="button" data-resolve>${active.resolved ? "Reopen" : "Resolve"}</button>` : active?.resolved ? html`<span>Resolved</span>` : ""}</div></header><ol class="discussion-messages">${active?.messages.length ? active.messages.map((message) => html`<li><header><b>${message.author}</b><time datetime="${message.created_at}">${stamp(message.created_at)}</time></header><p>${message.body}</p></li>`) : html`<li class="muted">No messages yet.</li>`}</ol><form class="discussion-compose"><label for="discussion-reply">${active ? "Reply" : "Start a discussion"}</label><textarea id="discussion-reply" required maxlength="5000">${drafts.get(draftKey) || ""}</textarea><div class="lineage-error" role="alert" hidden></div><button class="btn primary" type="submit">Send</button></form></section></div>`;
+      body.innerHTML = html`<div class="discussion-layout"><nav class="discussion-index" aria-label="Discussions"><button type="button" class="discussion-link${!active ? " is-active" : ""}" data-current>Current position</button>${discussions.map((thread) => html`<button type="button" class="discussion-link${thread.id === activeId ? " is-active" : ""}" data-discussion="${thread.id}"><span>${placedAt(thread) ? label(placedAt(thread)) : "Detached position"}</span><small>${thread.messages.length} · ${thread.resolved ? "Resolved" : "Open"}</small></button>`)}</nav><section class="discussion-content"><header class="discussion-position">${miniBoard(fen)}<div><h3>${active ? (activeNode ? label(activeNode) : "Position outside tree") : label(position.id)}</h3>${activeNode || !active ? html`<button class="btn sm" type="button" data-show>Show position →</button>` : html`<span class="discussion-detached">Original line deleted</span>${active.can_reanchor ? html`<button class="btn sm" type="button" data-anchor title="${`Attach to ${label(position.id)}`}">Attach here</button>` : ""}`}${active?.can_resolve ? html`<button class="btn sm ghost" type="button" data-resolve>${active.resolved ? "Reopen" : "Resolve"}</button>` : active?.resolved ? html`<span>Resolved</span>` : ""}</div></header><ol class="discussion-messages">${active?.messages.length ? active.messages.map((message) => html`<li><header><b>${message.author}</b><time datetime="${message.created_at}">${stamp(message.created_at)}</time></header><p>${message.body}</p></li>`) : html`<li class="muted">No messages yet.</li>`}</ol><form class="discussion-compose"><label for="discussion-reply">${active ? "Reply" : "Start a discussion"}</label><textarea id="discussion-reply" required maxlength="5000">${drafts.get(draftKey) || ""}</textarea><div class="lineage-error" role="alert" hidden></div><button class="btn primary" type="submit">Send</button></form></section></div>`;
       const errorEl = body.querySelector(".lineage-error");
       const fail = (error) => { errorEl.textContent = error.message; errorEl.hidden = false; };
       body.querySelector("[data-current]").onclick = () => { activeId = discussions.find((thread) => thread.position_key === keyOf(position.fen))?.id; paint(); };
       body.querySelectorAll("[data-discussion]").forEach((button) => { button.onclick = () => { activeId = button.dataset.discussion; paint(); }; });
-      body.querySelector("[data-show]")?.addEventListener("click", () => { close(); void selectBuildNode(active?.node_id || position.id); });
+      body.querySelector("[data-show]")?.addEventListener("click", () => { close(); void selectBuildNode(activeNode || position.id); });
       const changeThread = async (button, fields) => {
         button.disabled = true;
         try {

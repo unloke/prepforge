@@ -80,9 +80,11 @@ export function explorerUrl(db, fen, { rating, topGames } = {}) {
   return `${EXPLORER_BASE}/${db === "lichess" ? "lichess" : "masters"}?${params}`;
 }
 
+export const EXPLORER_UNLINKED = "link your Lichess account to use the opening explorer";
+
 // This user's own Lichess token, from PrepForge. A 400 says why there is none
 // (never linked vs. an expired connection).
-async function readExplorerToken() {
+export async function readExplorerToken() {
   const resp = await fetch(EXPLORER_TOKEN_URL, { credentials: "same-origin" });
   if (!resp.ok) {
     let detail = "";
@@ -91,7 +93,7 @@ async function readExplorerToken() {
     } catch (_) {
       /* non-JSON body */
     }
-    throw new Error(detail || "link your Lichess account to use the opening explorer");
+    throw new Error(detail || EXPLORER_UNLINKED);
   }
   return (await resp.json()).token;
 }

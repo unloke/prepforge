@@ -44,7 +44,7 @@ export function loadSessionMemo(ownerId, sessionId, generation = "", storage = d
     if (!stats.history.every((value) => typeof value === "boolean")) return null;
     if (!Array.isArray(memo.queue) || !memo.queue.length || memo.queue.some((card) =>
       !card?.encoded || !Array.isArray(card.targets) || !card.targets.length)) return null;
-    if (!["cardIndex", "targetIndex", "cardsDone", "retriesFixed", "timeouts"].every((name) =>
+    if (!["cardIndex", "targetIndex", "retriesFixed", "timeouts"].every((name) =>
       Number.isInteger(memo[name]) && memo[name] >= 0)) return null;
     if (!Number.isInteger(memo.attempt) || memo.attempt < 1) return null;
     if (memo.cardIndex > memo.queue.length) return null;
@@ -92,7 +92,7 @@ export function restoreSmartSession(ownerId, mapped, smart) {
   if (memo.cardIndex < queue.length && memo.targetIndex >= queue[memo.cardIndex].targets.length) return null;
   Object.assign(smart, {
     queue, cardIndex: memo.cardIndex, targetIndex: memo.targetIndex,
-    cardsDone: memo.cardsDone, retriesFixed: memo.retriesFixed, timeouts: memo.timeouts,
+    retriesFixed: memo.retriesFixed, timeouts: memo.timeouts,
     attempt: memo.attempt, totalCards: queue.length,
   });
   smart.counts = {};
@@ -106,13 +106,13 @@ export function saveSmartSession(ownerId, smart, stats, { advance = false, ...pr
   if (advance) progress = {
     cardIndex: smart.cardIndex + (withinCard ? 0 : 1),
     targetIndex: withinCard ? smart.targetIndex + 1 : 0,
-    cardsDone: smart.cardsDone + (withinCard ? 0 : 1), attempt: 1,
+    attempt: 1,
   };
   return saveSessionMemo(ownerId, smart.sessionId, {
     generation: smart.generation, seed: smart.seed,
     stats, healthBefore: smart.healthBefore || null, retriesFixed: smart.retriesFixed || 0,
     queue: smart.queue, cardIndex: smart.cardIndex, targetIndex: smart.targetIndex,
-    cardsDone: smart.cardsDone, attempt: smart.attempt, timeouts: smart.timeouts || 0,
+    attempt: smart.attempt, timeouts: smart.timeouts || 0,
     ...progress,
   });
 }

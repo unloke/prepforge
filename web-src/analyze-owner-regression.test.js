@@ -114,7 +114,6 @@ it("switching accounts during save releases the analysis job without repainting"
   let owner = "alice";
   let busy = false;
   const bobAnalysis = { game_id: "bob-game" };
-  const runButton = { disabled: false };
   const appState = {};
   const notices = {
     isBusy: () => busy, queueJob: () => false, startJob: vi.fn(() => { busy = true; }),
@@ -124,7 +123,7 @@ it("switching accounts during save releases the analysis job without repainting"
   const deps = {
     ...asSlices(appState), notices, currentOwnerId: () => owner,
     isBrowserEngineAvailable: () => true, ENGINE_ID: "sf-test", reviewGame: () => ({ moves: [], quality: { maia: {} } }),
-    document: { getElementById: (id) => id === "pgn-input" ? { value: "1. e4" } : runButton },
+    document: { getElementById: (id) => id === "pgn-input" ? { value: "1. e4" } : null },
     invalidateAnalysisSource: () => 1, analysisRecallSeq: 1,
     hideAnalysisHandoff: vi.fn(), loadPgnIntoAnalyze: async () => true,
     engineLifecycleMark: vi.fn(), renderImportPicker: vi.fn(), maiaAnalysisEnabled: () => false,
@@ -155,5 +154,5 @@ it("switching accounts during save releases the analysis job without repainting"
   expect(appState.analysis).toBe(bobAnalysis);
   expect(notices.failJob).not.toHaveBeenCalled();
   expect(busy).toBe(false);
-  expect(runButton.disabled).toBe(false);
+  expect(appState.analysisBusy).toBe(false);
 });
