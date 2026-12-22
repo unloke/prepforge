@@ -16,6 +16,7 @@ const say = (...a) => { const line = a.map((x) => (typeof x === "string" ? x : J
 
 const VIEWPORTS = {
   desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+  tablet: { viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1 },
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: BROWSER !== "webkit" ? true : undefined, hasTouch: true },
 };
 const PGN = '[Event "Repro"]\n\n1. e4 c6 2. d4 d5 3. e5 Bf5 (3... Na6 4. Nf3) 4. Nf3 e6 5. Be2 c5 *';
@@ -90,13 +91,24 @@ async function deleteMoveScenario(kind) {
   await page.screenshot({ path: `${OUT}/${kind}-move-delete.jpg`, type: "jpeg", quality: 60 });
   say(kind, "moves after", await moves.count());
 
+  // Delete the move that is selected: the selection moves to its parent first.
+  await page.waitForTimeout(5500);
+  await page.locator("#builder-tree .mtree-move[data-node-id]", { hasText: "e6" }).first().click();
+  await page.waitForTimeout(600);
+  await page.locator("#builder-tree .mtree-move[data-node-id]", { hasText: "e6" }).first().click({ button: "right" });
+  await page.locator('#node-context-menu [data-action="delete"]').click();
+  for (const wait of [50, 600, 2000]) {
+    await page.waitForTimeout(wait);
+    say(kind, `selected-delete undo after +${wait}ms`, await cardState(page, "#build-undo"));
+  }
+  await page.screenshot({ path: `${OUT}/${kind}-selected-delete.jpg`, type: "jpeg", quality: 60 });
   // Ctrl+Z path: play a move, take it back with the keyboard.
   await page.waitForTimeout(5500);
-  await page.locator("#builder-tree .mtree-move[data-node-id]", { hasText: "c5" }).first().click();
+  await page.locator("#builder-tree .mtree-move[data-node-id]", { hasText: "Nf3" }).last().click();
   await page.waitForTimeout(500);
-  for (const sq of ["d4", "c5"]) await page.locator(`#build-board .square[data-square="${sq}"]`).click({ force: true });
+  for (const sq of ["c2", "c4"]) await page.locator(`#build-board .square[data-square="${sq}"]`).click({ force: true });
   await page.waitForTimeout(1200);
-  await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  await page.keyboard.press("Control+z");
   for (const wait of [50, 600]) {
     await page.waitForTimeout(wait);
     say(kind, `ctrl-z undo after +${wait}ms`, await cardState(page, "#build-undo"));
@@ -171,12 +183,14 @@ async function generateScenario(kind) {
     await page.locator("#build-menu").click();
     await page.locator('#repertoire-context-menu [data-action="explore"]').click().catch(() => {});
     await page.locator('#repertoire-context-menu [data-action="build-generate"]').click();
-    const dialog = page.getByRole("dialog", { name: "Generate moves from this position", exact: true });
+    const dialog = page.getByRole("dialog", { name: /^Generate moves/, exact: false });
     await dialog.getByRole("button", { name: "Generate", exact: true }).click();
     const t0 = Date.now();
+    await page.waitForTimeout(1500);
     const outcome = await page.waitForFunction(() => {
-      const t = [...document.querySelectorAll("#notices .notice, #build-job-dock .notice")].map((el) => el.textContent).join(" | ");
-      return /Generation done|No moves added|failed|stopped|error/i.test(t) ? t : false;
+      const card = document.querySelector("#build-job-dock .notice");
+      const state = card?.dataset.state;
+      return card && state && state !== "running" ? `${state}: ${card.textContent}` : false;
     }, null, { timeout: 420_000, polling: 500 }).then((h) => h.jsonValue()).catch((e) => `TIMEOUT ${e.message.slice(0, 80)}`);
     const nodes = await load();
     say(kind, `generate run ${run} (${Math.round((Date.now() - t0) / 1000)}s):`, String(outcome).replace(/\s+/g, " ").slice(0, 200));
@@ -184,11 +198,25 @@ async function generateScenario(kind) {
     await page.waitForTimeout(1500);
   }
   await page.screenshot({ path: `${OUT}/${kind}-generate.jpg`, type: "jpeg", quality: 60 });
+  // Delete a generated move, with the Coverage tab open and Maia warm.
+  await page.locator("#build-tool-coverage, [data-dock-tab=coverage], #build-inspector [role=tab]:has-text('Coverage')").first().click().catch(() => {});
+  await page.waitForTimeout(800);
+  const last = page.locator("#builder-tree .mtree-move[data-node-id]").last();
+  say(kind, "deleting generated", await last.textContent());
+  await last.click();
+  await page.waitForTimeout(800);
+  await last.click({ button: "right" });
+  await page.locator('#node-context-menu [data-action="delete"]').click();
+  for (const wait of [50, 600, 2000, 3500]) {
+    await page.waitForTimeout(wait);
+    say(kind, `generated-delete undo after +${wait}ms`, await cardState(page, "#build-undo"));
+  }
+  await page.screenshot({ path: `${OUT}/${kind}-generated-delete.jpg`, type: "jpeg", quality: 60 });
   await page.context().close();
 }
 
 const only = process.env.REPRO_ONLY || "";
-for (const kind of ["desktop", "phone"]) {
+for (const kind of ["desktop", "tablet", "phone"]) {
   for (const [name, fn] of [["move", deleteMoveScenario], ["rep", deleteRepertoireScenario], ["open", deleteOpenRepertoireScenario]]) {
     if (only && only !== name) continue;
     try { await fn(kind); } catch (e) { say(kind, name, "SCENARIO ERROR", String(e.message).split("\n").slice(0, 4).join(" | ")); }

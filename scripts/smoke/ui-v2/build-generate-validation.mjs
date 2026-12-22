@@ -1,5 +1,5 @@
 export async function checkGenerateValidation(page, check) {
-  const name = "Generate moves from this position";
+  const name = "Generate moves";
   async function open() {
     await page.waitForFunction(title => ![...document.querySelectorAll("dialog:not([open])")]
       .some(el => el.querySelector(".modal-title")?.textContent.trim() === title), name);

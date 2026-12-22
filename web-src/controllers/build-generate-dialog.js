@@ -5,7 +5,7 @@ import { DEFAULT_COVERAGE_PERCENT, GENERATE_PLIES } from "../engine/build-genera
 export function showBuildGenerateDialog() {
   const dialog = modalDialog("generate-modal");
   dialog.innerHTML = html`
-    <h2 class="modal-title">Generate moves from this position</h2>
+    <h2 class="modal-title">Generate moves</h2>
     <div class="modal-body">
       <div class="generate-range-heading">
         <label for="generate-coverage">Coverage over ${GENERATE_PLIES / 2} moves</label>

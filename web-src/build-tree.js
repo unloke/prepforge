@@ -83,6 +83,18 @@ export function getBuildTree(build) {
   return tree;
 }
 
+// The last move of the line that runs on from `nodeId`: its enabled main-line
+// move, then that move's, until a position has none.
+export function mainlineEnd(build, nodeId) {
+  const { children } = getBuildTree(build);
+  let id = nodeId;
+  for (;;) {
+    const next = (children.get(id) || []).find((child) => child.is_mainline && child.is_enabled !== false);
+    if (!next) return id;
+    id = next.id;
+  }
+}
+
 export function invalidateBuildTree(build) {
   if (build) trees.delete(build);
 }

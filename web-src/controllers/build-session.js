@@ -24,7 +24,7 @@ import { nodeMenuHeading } from "../node-menu.js";
 import { buildRole } from "../share-roles.js";
 import { countOf } from "../plural.js";
 import { normalizeRepertoireColor, repertoireColorField } from "../repertoire-color.js";
-import { getBuildTree, indexBuildNodes } from "../build-tree.js";
+import { getBuildTree, indexBuildNodes, mainlineEnd } from "../build-tree.js";
 import { trainBranchFromNode, trainBranchMenuItem } from "./build-train-branch.js";
 import { createBuildMastery } from "../build-mastery.js";
 
@@ -1268,15 +1268,19 @@ async function generateFromCurrentNode() {
   }
   nodeId = resolveBuildId(nodeId);
   const generationBuild = buildState.build;
-  const anchor = buildState.buildNodeById.get(nodeId);
-  if (!anchor) {
+  const selected = buildState.buildNodeById.get(nodeId);
+  if (!selected) {
     setStatusError("Select a position before generating moves.");
     return;
   }
-  if (anchor.is_enabled === false) {
+  if (selected.is_enabled === false) {
     setStatusError("Enable this branch before generating moves.");
     return;
   }
+  // Generate continues the line from here: it starts after the last move of
+  // this position's main line. Started at the selection itself, its two-move
+  // window was the one the line already covered, so a prepared line never grew.
+  const anchorId = mainlineEnd(generationBuild, nodeId);
   const coverageTarget = await showBuildGenerateDialog();
   if (!coverageTarget || !isCurrent()) return;
   const maiaRating = effectiveMaiaRating();
@@ -1354,7 +1358,7 @@ async function generateFromCurrentNode() {
     engineLifecycleMark("build-inference-start", tGenerate);
     const plan = await runBrowserBuildGenerate({
       build: generationBuild,
-      rootNodeId: nodeId,
+      rootNodeId: anchorId,
       coverageTarget,
       onCoverage: mass => {
         progress.done = Math.floor(mass * 100 + 1e-8);
@@ -1438,7 +1442,7 @@ async function generateFromCurrentNode() {
       "/api/build/generate/apply-plan",
       {
         repertoire_id: generatedRepertoireId,
-        root_node_id: nodeId,
+        root_node_id: anchorId,
         plan,
         ...(globalThis.crypto?.randomUUID ? { operation_id: globalThis.crypto.randomUUID() } : {}),
       },
@@ -1484,7 +1488,7 @@ function openNodeContextMenu(event, nodeId) {
   // clipboard). On the starting position Delete would be refused after the
   // click, so it is not offered.
   const groups = [
-    [...trainBranchMenuItem(buildState.build?.nodes, nodeId, buildState.build?.color), ["generate", "Generate from here"]],
+    [...trainBranchMenuItem(buildState.build?.nodes, nodeId, buildState.build?.color), ["generate", "Generate moves…"]],
     [
       ...(node.is_mainline || !node.parent_id ? [] : [["set_mainline", "Set as mainline"]]),
       node.is_enabled ? ["disable_branch", "Disable branch"] : ["enable_branch", "Re-enable branch"],
