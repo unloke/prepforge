@@ -48,6 +48,9 @@ const SUITE = [
   // the nudge goes when the same game is loaded, and returning to the tab
   // probes once per burst.
   ["Last game", "last-game-smoke.mjs"],
+  // The same reads at the network level, service worker running, against a
+  // fake lichess.org behind a proxy (CI also runs it in WebKit).
+  ["Lichess network", "lichess-network-smoke.mjs"],
   ["Teams", "teams-viewport-smoke.mjs"],
   ["Settings", "settings-viewport-smoke.mjs"],
   // Nothing enters twice: re-renders, refreshes, returning to a view and the
