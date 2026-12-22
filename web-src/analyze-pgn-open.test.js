@@ -27,23 +27,15 @@ it("reviews a paste of several games as a batch, with no error to correct", asyn
   expect(h.orientAnalysisFromPgn).not.toHaveBeenCalled();
   expect(h.runAnalysis).toHaveBeenCalledWith({ mode: "multi" });
 });
-it("reviews a typed game when the box is left, and a pasted one only once", async () => {
+it("reviews a paste, and leaves typing to the live sync", async () => {
   vi.useFakeTimers();
   try {
     const h = harness("1. e4 e5 *");
     bindPgnInput(h);
-    // A paste fires input before its own handler runs.
-    h.listeners.paste(); h.listeners.input(); await vi.runAllTimersAsync();
-    h.listeners.change(); await vi.runAllTimersAsync();
+    expect(Object.keys(h.listeners)).toEqual(["paste"]);
+    h.listeners.paste(); await vi.runAllTimersAsync();
     expect(h.loadPgnIntoAnalyze).toHaveBeenCalledTimes(1);
-    // The app rewrites the box as its tree changes: leaving it then is no edit.
-    h.input.value = '[Event "?"]\n\n1. e4 e5 *';
-    h.listeners.change(); await vi.runAllTimersAsync();
-    expect(h.loadPgnIntoAnalyze).toHaveBeenCalledTimes(1);
-    h.input.value = "1. d4 d5 *";
-    h.listeners.input(); h.listeners.change(); await vi.runAllTimersAsync();
-    expect(h.loadPgnIntoAnalyze).toHaveBeenCalledTimes(2);
-    expect(h.runAnalysis).toHaveBeenCalledTimes(2);
+    expect(h.runAnalysis).toHaveBeenCalledWith({});
   } finally { vi.useRealTimers(); }
 });
 it("keeps invalid or empty input open for correction", async () => {

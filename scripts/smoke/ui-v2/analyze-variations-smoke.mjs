@@ -306,8 +306,8 @@ await page.locator("#pgn-input").evaluate((el, pgn) => {
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }, PGN);
 await page.waitForFunction(() => document.querySelectorAll("#analysis-moves .mtree-move").length >= 6, null, { timeout: 10000 });
-// Leaving the box reviews the game typed into it.
-await page.locator("#pgn-input").evaluate((el) => el.dispatchEvent(new Event("change")));
+// A paste reviews the game.
+await page.locator("#pgn-input").evaluate((el) => el.dispatchEvent(new Event("paste")));
 await page.waitForFunction(
   () => !document.getElementById("analysis-results").hidden && document.querySelectorAll("#analysis-summary .rp-side").length > 0,
   null, { timeout: 60000 },
@@ -455,8 +455,8 @@ ${G2_PGN}`;
     el.dispatchEvent(new Event("input", { bubbles: true }));
   }, multi);
   await page.waitForTimeout(700);
-  // Leaving a box of two games reviews them as a batch, with no question.
-  await page.locator("#pgn-input").evaluate((el) => el.dispatchEvent(new Event("change")));
+  // A paste of two games reviews them as a batch, with no question.
+  await page.locator("#pgn-input").evaluate((el) => el.dispatchEvent(new Event("paste")));
   await page.waitForFunction(
     () => !document.getElementById("analysis-results").hidden && document.querySelectorAll("#analysis-summary .rp-side").length > 0,
     null, { timeout: 60000 },
@@ -523,7 +523,7 @@ ${G2_PGN}`;
     const postsBeforeRerun = preparePosts.length;
     await page.locator("#pgn-input").evaluate((el) => {
       el.dispatchEvent(new Event("input", { bubbles: true }));
-      el.dispatchEvent(new Event("change"));
+      el.dispatchEvent(new Event("paste"));
     });
     await page.waitForFunction(
       () => !document.getElementById("analysis-results").hidden &&

@@ -19,7 +19,7 @@ try {
       const box = document.querySelector("#pgn-input");
       box.value = "1. e4 e5 *";
       box.dispatchEvent(new Event("input", { bubbles: true }));
-      box.dispatchEvent(new Event("change"));
+      box.dispatchEvent(new Event("paste"));
     });
     await page.waitForFunction(() => document.querySelector("#analysis-summary .rp-side") &&
       !document.querySelector('#analysis-job-dock .notice[data-state="running"]'), null, { timeout: 60000 });
