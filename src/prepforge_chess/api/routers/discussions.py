@@ -46,7 +46,8 @@ def _thread(repo: CollaborationStore, conn, rid, thread_id):
 def discussions(repertoire_id: str, owner: str = Depends(current_owner),
                 repo: DiscussionRoutes = Depends(get_repository)):
     meta = require_access(repo, repertoire_id, owner)
-    positions = _positions(repo, repertoire_id)
+    # The browser places each thread on its tree by ``position_key``: it already
+    # holds every node's position, so this read never loads the tree.
     threads, messages = repo.discussions(repertoire_id)
     by_thread = {}
     for message in messages:
@@ -56,7 +57,7 @@ def discussions(repertoire_id: str, owner: str = Depends(current_owner),
         })
     return {"threads": [{
         "id": row["id"], "fen": row["fen"], "position_key": row["position_key"],
-        "node_id": positions.get(row["position_key"]), "resolved": bool(row["resolved"]),
+        "resolved": bool(row["resolved"]),
         "can_resolve": meta["role"] == "owner" or row["created_by"] == owner,
         "can_reanchor": meta["role"] in ("owner", "edit"),
         "messages": by_thread.get(row["id"], []),

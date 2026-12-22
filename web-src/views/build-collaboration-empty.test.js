@@ -43,7 +43,7 @@ describe("Build collaboration empty states", () => {
   });
 
   it("a discussion with no messages says so", async () => {
-    const threads = [{ id: "t1", position_key: START.split(" ").slice(0, 4).join(" "), node_id: "root", fen: START, messages: [], resolved: false }];
+    const threads = [{ id: "t1", position_key: START.split(" ").slice(0, 4).join(" "), fen: START, messages: [], resolved: false }];
     await collaboration({ threads }).openDiscussion();
     expect(dialogs[0].body.innerHTML).toContain("No messages yet.");
   });

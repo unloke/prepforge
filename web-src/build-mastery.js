@@ -4,11 +4,22 @@
 // training progress. Shared and linked trees carry none.
 import { buildRole } from "./share-roles.js";
 
-// The mastery state of one node of the open tree, or null when uncoloured.
+// A move Train drills: one of ours, on a line with no disabled move above it.
+function trainable(buildState, nodeId) {
+  const byId = buildState.buildNodeById;
+  let node = byId.get(nodeId);
+  if (!node?.parent_id || node.move_side !== buildState.build.color) return false;
+  for (; node; node = byId.get(node.parent_id)) if (node.is_enabled === false) return false;
+  return true;
+}
+
+// The mastery state of one node of the open tree, or null when uncoloured. The
+// read lists practised moves only; any other trainable move is untrained.
 export function masteryOf(buildState, nodeId) {
   const held = buildState.buildMastery;
   if (!held || held.repertoireId !== buildState.build?.repertoire_id) return null;
-  return held.byNode.get(nodeId) || null;
+  if (!trainable(buildState, nodeId)) return null;
+  return held.byNode.get(nodeId) || "untrained";
 }
 
 // Views beside the tree that read the colour (the Atlas) hear when new colour

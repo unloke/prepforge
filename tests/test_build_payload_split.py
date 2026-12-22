@@ -87,10 +87,9 @@ def test_mastery_is_trains_owner_only_read_at_the_trees_revision(client):
     body = r.json()
     assert set(body) == {"repertoire_id", "revision", "mastery"}
     assert body["repertoire_id"] == rep and body["revision"] == tree["revision"]
-    # Own-side moves only (White's e4 and Nf3), the trained one coloured.
-    assert set(body["mastery"]) == {ids["tmp-1"], ids["tmp-3"]}
+    # Practised moves only: the browser reads every other own move as untrained.
+    assert set(body["mastery"]) == {ids["tmp-1"]}
     assert body["mastery"][ids["tmp-1"]] not in ("untrained", None)
-    assert body["mastery"][ids["tmp-3"]] == "untrained"
 
     editor = _share(client, rep, "edit", "split-editor@example.com")
     assert editor.get("/api/train/mastery", params={"repertoire_id": rep}).status_code == 403
@@ -136,3 +135,15 @@ def test_the_analyze_book_is_every_active_tree_slim(client):
     assert all(set(node) == {"id", "parent_id", "uci", "depth", "is_enabled", "is_mainline"} for node in nodes)
     assert [node["uci"] for node in nodes] == [None, "e2e4", "e7e5", "g1f3"]
     assert nodes[1]["id"] == ids["tmp-1"]
+
+
+def test_mastery_reads_progress_rows_and_never_the_tree(client, monkeypatch):
+    from prepforge_chess.storage.repositories.repertoires import RepertoireRepository
+    owner, rep, _root, ids = _setup(client)
+    _train(owner, rep, ids["tmp-1"])
+    loads = []
+    real = RepertoireRepository.load_repertoire
+    monkeypatch.setattr(RepertoireRepository, "load_repertoire",
+                        lambda self, *a, **k: loads.append(a) or real(self, *a, **k))
+    assert client.get("/api/train/mastery", params={"repertoire_id": rep}).status_code == 200
+    assert loads == []
