@@ -57,11 +57,16 @@ describe("train up-next preview", () => {
     const values = {};
     els["train-progress"] = { setAttribute: (name, value) => { values[name] = value; }, toggleAttribute() {}, style: { setProperty() {} } };
     // Six cards, five moves: the fourth card is the recall of the first one's move.
+    // The third card is the third move met; the recall reads as a move met already.
     const queue = ["a", "b", "c", "a", "d", "e"].map((node_id) => ({ kind: "due", targets: [{ node_id }] }));
     const view = makeView({ smart: { queue } }, els);
     view.renderSmartProgress({ total_cards: 6, card_index: 2, kind: "due", targets_total: 1 });
     expect(values).toMatchObject({ "aria-valuemin": "0", "aria-valuemax": "5", "aria-valuenow": "1" });
-    expect(els["train-line-label"].textContent).toBe("2 / 5");
+    expect(els["train-line-label"].textContent).toBe("3 / 5");
+    view.renderSmartProgress({ total_cards: 6, card_index: 3, kind: "due", targets_total: 1 });
+    expect(els["train-line-label"].textContent).toBe("3 / 5");
+    view.renderSmartProgress({ total_cards: 6, card_index: 4, kind: "due", targets_total: 1 });
+    expect(els["train-line-label"].textContent).toBe("4 / 5");
     view.renderSmartProgress({ total_cards: 6, card_index: 6, kind: "due", targets_total: 1 });
     expect(values["aria-valuenow"]).toBe("5");
   });

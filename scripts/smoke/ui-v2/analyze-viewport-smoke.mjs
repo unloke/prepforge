@@ -962,6 +962,8 @@ async function runViewport(vp) {
     // Its result must not replace the selected report's empty eval graph.
     let releaseSave;
     saveGate = new Promise((r) => { releaseSave = r; });
+    const diagRequests = [];
+    page.on("request", (r) => { if (r.url().includes("/api/")) diagRequests.push(`${r.method()} ${new URL(r.url()).pathname}`); });
     const saveRequested = new Promise((r) => { sawSave = r; });
     // With a game loaded the sources sit behind the Games button.
     await openGamesSheet(page);
@@ -969,7 +971,16 @@ async function runViewport(vp) {
     await page.locator("#pgn-input").fill(DEMO_PGN_MOVETEXT);
     await page.locator("#pgn-input").dispatchEvent("paste");
     await arrives(saveRequested, "the review save request", 60000);
-    await page.waitForSelector("#eval-chart .eval-area", { state: "attached", timeout: 5000 });
+    await page.waitForSelector("#eval-chart .eval-area", { state: "attached", timeout: 5000 }).catch(async (error) => {
+      console.log("[analyze-smoke][diag]", JSON.stringify(await page.evaluate(() => ({
+        results: document.getElementById("analysis-results")?.hidden, chart: document.getElementById("eval-chart")?.innerHTML.slice(0, 300),
+        live: document.getElementById("eval-chart-live")?.innerHTML.length, dock: document.getElementById("analysis-job-dock")?.textContent,
+        box: document.getElementById("pgn-input")?.value.slice(0, 120), moves: document.querySelectorAll("#analysis-moves .mtree-move").length,
+        summary: document.getElementById("analysis-summary")?.textContent.slice(0, 200), active: document.activeElement?.id,
+        notices: [...document.querySelectorAll(".notice")].map((n) => n.textContent.slice(0, 120)),
+      }))), JSON.stringify(consoleErrors.slice(-10)), JSON.stringify(diagRequests));
+      throw error;
+    });
     await openGamesSheet(page);
     await page.locator('.history-item[data-game-id="g2"] .hi-open').focus();
     await page.keyboard.press("Enter");

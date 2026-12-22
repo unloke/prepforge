@@ -74,11 +74,12 @@ export function createTrainView({
   }
 
   // The header's one progress figure and the one bar under it.
-  function paintProgress(done, total, unit) {
+  function paintProgress(done, at, total) {
     total = Math.max(1, total);
+    const current = Math.max(1, Math.min(at, total));
     const label = document.getElementById("train-line-label");
-    label.textContent = `${Math.min(done + 1, total)} / ${total}`;
-    label.title = `${unit} ${Math.min(done + 1, total)} of ${total}`;
+    label.textContent = `${current} / ${total}`;
+    label.title = `Move ${current} of ${total}`;
     document.getElementById("train-progress-fill").style.width = `${Math.round((done / total) * 100)}%`;
     const bar = document.getElementById("train-progress");
     // A short session reads as one tick per item.
@@ -177,7 +178,7 @@ export function createTrainView({
     // second "Move 1 / 2" for the card's own moves read as the same count twice.
     renderLinePath(prompt.target?.line || "");
     const moves = sessionMoves(trainState.smart?.queue, prompt.card_index);
-    paintProgress(moves.done, moves.total, "Move");
+    paintProgress(moves.done, moves.at, moves.total);
     paintCardKind(prompt.kind, Boolean(prompt.retry || trainState.smart?.queue?.[prompt.card_index]?.retry));
     renderUpNext();
   }

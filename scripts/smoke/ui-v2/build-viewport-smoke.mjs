@@ -16,7 +16,7 @@ import { checkPhoneBoard } from "./phone-board.mjs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
-import { routeLichessExplorer } from "./lichess-profile-route.mjs";
+import { routeLichessAccount, routeLichessExplorer } from "./lichess-profile-route.mjs";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
@@ -144,7 +144,8 @@ const api = (path) => {
     };
   }
   if (path.startsWith("/api/teams")) return { teams: [] };
-  if (path.startsWith("/api/lichess")) return { accounts: [] };
+  // The Explorer's token is the linked account's: without one there is no Explorer.
+  if (path.startsWith("/api/lichess")) return { linked: true, accounts: [{ id: "a1", username: "me_user", is_primary: true }] };
   if (path.startsWith("/api/settings")) return {};
   return {};
 };
@@ -183,6 +184,7 @@ const failures = [];
 
 async function fixturePage(options) {
   const page = await browser.newPage(options);
+  await routeLichessAccount(page);
   await routeLichessExplorer(page, (url) => api(`/api/lichess/explorer${url.search}`));
   if (BASE_URL) await page.route("**/api/**", (route) => {
     const url = new URL(route.request().url());

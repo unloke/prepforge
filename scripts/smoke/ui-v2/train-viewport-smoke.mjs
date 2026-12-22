@@ -300,19 +300,21 @@ async function runViewport(vp) {
   check(!startToasts.some((t) => /Queue ready|Resumed queue/.test(t)), `starting a queue should not toast its size, got ${JSON.stringify(startToasts)}`);
 
   // Result: play the whole queue. The new move's demonstration is not graded;
-  // its line comes back once as a fifth card, the move's first real answer.
-  const plays = [["c7", "c6", 4], ["g1", "f3", 4], ["e7", "e6", 4], ["f1", "b5", 5], ["e7", "e6", 5]];
-  for (const [index, [from, to, total]] of plays.entries()) {
-    await page.waitForFunction((label) => document.getElementById("train-line-label").textContent.trim() === label
-      && !document.getElementById("train-skip").disabled, `${index + 1} / ${total}`);
+  // its line comes back once as a fifth card, the move's first real answer. The
+  // count is in moves: four, and that recall is a move already met.
+  const plays = [["c7", "c6", "1 / 4"], ["g1", "f3", "2 / 4"], ["e7", "e6", "3 / 4"], ["f1", "b5", "4 / 4"], ["e7", "e6", "4 / 4"]];
+  for (const [index, [from, to, label]] of plays.entries()) {
+    await page.waitForFunction(([label, from]) => document.getElementById("train-line-label").textContent.trim() === label
+      && !document.getElementById("train-skip").disabled
+      && document.querySelector(`#train-board .square[data-square="${from}"]`)?.dataset.piece, [label, from]);
     await page.evaluate(([from, to]) => {
       document.querySelector(`#train-board .square[data-square="${from}"]`).click();
       document.querySelector(`#train-board .square[data-square="${to}"]`).click();
     }, [from, to]);
-    await page.waitForFunction(([last, label]) => last
+    await page.waitForFunction(([last, from]) => last
       ? document.getElementById("view-train").dataset.trainScreen === "result"
-      : document.getElementById("train-line-label").textContent.trim() === label,
-    [index === plays.length - 1, `${index + 2} / ${plays[index + 1]?.[2]}`]);
+      : !document.querySelector(`#train-board .square[data-square="${from}"]`)?.dataset.piece,
+    [index === plays.length - 1, from]);
   }
   check(await screenOf(page) === "result", "finishing the last card shows the Result");
   check(await page.locator("#train-recent").evaluate((el) => el.hidden), "Recent never lists the run on the card (a first run has none before it)");
