@@ -75,7 +75,7 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
       abandon: vi.fn(),
       // Lichess /api/users/status through the shared reader: its text, or a throw.
       status: async (ids) => {
-        const resp = await slots.status(`https://lichess.org/api/users/status?ids=${ids}`);
+        const resp = await slots.status(`https://lichess.org/api/users/status?ids=${ids}`, { cache: "no-store" });
         if (resp.status === 429) throw Object.assign(new Error("429"), { retryInMs: 60_000 });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         return JSON.stringify(await resp.json());
@@ -232,7 +232,7 @@ describe("latest-game watch", () => {
       expect(await h.readLichessStatus()).toBe(10_000);
     }
     expect(h.probeCount).toBe(1);
-    expect(h.slots.status).toHaveBeenLastCalledWith("https://lichess.org/api/users/status?ids=me");
+    expect(h.slots.status).toHaveBeenLastCalledWith("https://lichess.org/api/users/status?ids=me", { cache: "no-store" });
     h.slots.status.mockResolvedValueOnce(answer(false));
     await h.readLichessStatus();
     await h.checkLatestLichessGame();

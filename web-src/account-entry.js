@@ -311,7 +311,8 @@ export function startLichessGameWatch() {
   };
   appState.lichessOnBlur = () => { watchWasAway = true; };
   appState.lichessOnVisible = () => {
-    if (document.visibilityState === "visible") appState.lichessOnFocus();
+    // Back from another app: a phone may have cut off a read the page had out.
+    if (document.visibilityState === "visible") { if (watchWasAway) lichessGames.abandon(); appState.lichessOnFocus(); }
     else {
       // A game that ends while hidden is the return probe's to find.
       watchWasAway = true;
@@ -403,16 +404,14 @@ async function readLichessStatus() {
   const ids = watchUsernames().map(encodeURIComponent).join(",");
   if (!ids) return LICHESS_STATUS_POLL_MS;
   try {
-    const resp = await lichessGames.queue(() => fetch(`https://lichess.org/api/users/status?ids=${ids}`, { cache: "no-store" }));
-    if (resp.status === 429) return LICHESS_STATUS_BACKOFF_MS;
-    if (!resp.ok) return LICHESS_STATUS_POLL_MS;
-    const playing = (await resp.json()).some((user) => user.playing);
+    const playing = JSON.parse(await lichessGames.status(ids)).some((user) => user.playing);
     if (generation !== statusGeneration) return LICHESS_STATUS_POLL_MS;
     const finished = lichessWasPlaying && !playing;
     lichessWasPlaying = playing;
     if (finished) void checkLatestLichessGame();
-  } catch {
-    // Offline or blocked: the next read tries again.
+  } catch (error) {
+    // Offline, blocked or asked to wait: a later read tries again.
+    if (error?.retryInMs) return LICHESS_STATUS_BACKOFF_MS;
   }
   return LICHESS_STATUS_POLL_MS;
 }

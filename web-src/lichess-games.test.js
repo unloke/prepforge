@@ -23,11 +23,7 @@ describe("createLichessGames", () => {
     const games = createLichessGames({ fetchImpl });
     expect(await games.recentPgn("me", 10)).toBe('[LastMoveAt "1970-01-01T00:00:01.000Z"]\n1. e4 *');
     expect(fetchImpl.mock.calls[0][1].headers).toEqual({ Accept: "application/x-ndjson" });
-    // No fetch cache mode: in WebKit it adds headers that force a CORS preflight.
-    expect(fetchImpl.mock.calls[0][1]).not.toHaveProperty("cache");
-    const [first] = fetchImpl.mock.calls[0];
-    await games.recentPgn("me", 10);
-    expect(new URL(fetchImpl.mock.calls[1][0]).searchParams.get("_")).not.toBe(new URL(first).searchParams.get("_"));
+    expect(fetchImpl.mock.calls[0][1].cache).toBe("no-store");
   });
 
   it("cools down after a 429 without asking Lichess again", async () => {

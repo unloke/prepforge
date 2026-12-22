@@ -11,7 +11,8 @@
 // Checks, with the page never reloaded:
 //   N1-N2 a game finished while the page is open brings the card, and Last game
 //         opens it; N3-N4 the same again for a second game
-//   N5    a failed read of the main account never opens the other account's game
+//   N6-N7 a read that never answers does not hold back the next check
+//   N8    a failed read of the main account never opens the other account's game
 //
 // SMOKE_BROWSER=webkit runs it in WebKit, the engine of every iPhone browser.
 // Requires `npm run build` and openssl.
@@ -50,6 +51,7 @@ const pgnOf = (g) => `[Event "Rated blitz"]\n[Site "https://lichess.org/${g.id}"
 const state = {
   accounts: {},
   fail: {},          // username -> { count, status, light }
+  hang: null,        // { name, light }: the next such read never gets an answer
   requests: [],      // every request fake Lichess saw
   seen: null,
 };
@@ -83,6 +85,10 @@ const lichess = createTlsServer({ key: readFileSync(join(certDir, "key.pem")), c
   if (url.pathname.startsWith("/api/games/user/")) {
     const name = decodeURIComponent(url.pathname.split("/").pop());
     const light = url.searchParams.get("moves") === "false";
+    if (state.hang && state.hang.name === name && state.hang.light === light) {
+      state.hang = null;
+      return; // the phone went to sleep mid-read: no answer ever comes
+    }
     const fail = state.fail[name];
     if (fail?.count > 0 && (fail.light === undefined || fail.light === light)) {
       fail.count -= 1;
@@ -228,9 +234,20 @@ try {
     await page.evaluate(() => document.querySelectorAll("#notices .notice-close, #notices [data-dismiss]").forEach((b) => b.click()));
   }
 
+  // A check that never gets its answer (the page was put to sleep mid-read):
+  // coming back must not wait on it.
+  state.hang = { name: "main_acct", light: true };
+  await leaveAndReturn();
+  await until(() => state.hang === null, 5_000);
+  state.accounts.main_acct.push(game("new00003", "main_acct", "opp_5", 0.5));
+  await leaveAndReturn();
+  check("N6 coming back after a read that never answered brings the card at once", await until(nudged, 5_000), "new00003");
+  await lastGame();
+  check("N7 Last game opens that game", await loaded() === "new00003", await loaded());
+
   state.fail.main_acct = { count: 1, status: 502, light: false };
   await lastGame();
-  check("N5 a failed read of the main account never opens the other account's game", await loaded() !== "alt00001", await loaded());
+  check("N8 a failed read of the main account never opens the other account's game", await loaded() !== "alt00001", await loaded());
 } catch (error) {
   failures.push(`threw: ${error.message}`);
   log(`FAIL threw: ${error.message}`);
