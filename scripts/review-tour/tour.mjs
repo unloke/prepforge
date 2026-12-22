@@ -328,6 +328,8 @@ async function tour(kind) {
     const boardNow = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("#train-board .square[data-square]")].map((s) => [s.dataset.square, s.dataset.piece || ""])));
     const same = (b, fen) => { const w = placement(fen); return Object.keys(b).every((sq) => (b[sq] || "") === (w[sq] || "")); };
     let answered = 0, retries = 0, misses = 0; const gaps = []; let lastDone = Date.now();
+    const uniqueMoves = new Set(all.map((x) => x.node_id)).size;
+    const progress = new Set(); let alt = null;
     const t = Date.now();
     while (Date.now() - t < 180_000) {
       if (await page.locator("#train-summary:not([hidden])").isVisible().catch(() => false)) break;
@@ -337,6 +339,17 @@ async function tour(kind) {
       const its = banner.match(/^It's (\S+)/);
       if (its) hits = hits.filter((h) => h.san === its[1]).concat(hits);
       if (!hits.length) { await page.waitForTimeout(40); continue; }
+      const label = await page.locator("#train-line-label").innerText().catch(() => "");
+      if (label) progress.add(label.split("/")[1]?.trim());
+      const peer = !alt && !its && (hits[0].alternatives || []).find((a) => a.repertoire_name);
+      if (peer) {
+        await playMove(page, "#train-board", peer.uci);
+        await page.waitForTimeout(250);
+        alt = { played: peer.san, from: peer.repertoire_name, drills: hits[0].rep, banner: await visibleText(page, "#train-banner") };
+        await shot(page, kind, "34b-train-peer-move");
+        await waitBoard(page, "#train-board", hits[0].fen_before, 8000).catch(() => {});
+        continue;
+      }
       const uci = hits[0].uci;
       await playMove(page, "#train-board", uci);
       const after = await boardNow();
@@ -348,7 +361,9 @@ async function tour(kind) {
     }
     await page.locator("#train-summary:not([hidden])").waitFor({ timeout: 20_000 }).catch(() => {});
     const g = gaps.slice(1).sort((x, y) => x - y);
-    return { answered, retries, misses, totalMs: Date.now() - t, gapMedianMs: g[Math.floor(g.length / 2)], gapP90Ms: g[Math.floor(g.length * 0.9)], gaps };
+    const firstIds = [...new Set(all.map((x) => x.node_id))];
+    session.__ids = firstIds;
+    return { uniqueMoves, progressTotals: [...progress], alt, summary: await visibleText(page, "#train-summary"), answered, retries, misses, totalMs: Date.now() - t, gapMedianMs: g[Math.floor(g.length / 2)], gapP90Ms: g[Math.floor(g.length * 0.9)], gaps };
   });
   await step(page, kind, "35-train-summary", async () => ({ text: await visibleText(page, "#train-summary") }), { full: true });
   await step(page, kind, "35b-train-again", async () => {
@@ -357,7 +372,9 @@ async function tour(kind) {
     await page.locator("#train-again, [data-testid='train-again']").first().click({ timeout: 4000 });
     const j = await (await started).json();
     await page.waitForTimeout(1500);
-    return { cards: j.cards?.length, counts: j.counts, banner: await visibleText(page, "#train-banner") };
+    const ids = [...new Set((j.cards || []).flatMap((c) => (c.targets || []).map((x) => x.node_id)))];
+    const fresh = ids.filter((id) => !(session.__ids || []).includes(id)).length;
+    return { cards: j.cards?.length, moves: ids.length, notInFirstSession: fresh, counts: j.counts, label: await visibleText(page, "#train-line-label"), banner: await visibleText(page, "#train-banner") };
   });
   await step(page, kind, "36-train-again-home", async () => { await page.locator("#train-summary-home, [data-testid='train-summary-home']").first().click({ timeout: 4000 }).catch(() => {}); await settle(page); return { text: await visibleText(page, "#train-home") }; });
 
@@ -372,25 +389,16 @@ async function tour(kind) {
   await step(page, kind, "40-analyze-open", async () => ({ navMs: await nav(page, kind, "analyze") }));
   await step(page, kind, "41-analyze-paste", async () => {
     await page.evaluate(() => { const d = document.getElementById("pgn-drawer"); if (d) d.open = true; });
+    const noButton = await page.evaluate(() => !document.getElementById("run-analysis") && !document.querySelector(".pgn-review"));
     const t = Date.now();
+    const prepared = page.waitForRequest((r) => r.url().endsWith("/api/analyze/prepare"), { timeout: 15_000 }).then(() => Date.now() - t).catch(() => null);
     await page.locator("#pgn-input").fill(GAME_PGN);
-    await page.locator("#analysis-moves .move, #analysis-moves [data-ply], #analysis-moves button").first().waitFor({ timeout: 15_000 }).catch(() => {});
-    return { openedMs: Date.now() - t, name: await visibleText(page, "#analysis-game-name") };
-  });
-  await step(page, kind, "42-analyze-review", async () => {
-    const t = Date.now();
-    if (await page.locator("#run-analysis").isVisible().catch(() => false)) await page.locator("#run-analysis").click();
-    else {
-      // Phone: no Review button on screen; the drawer's "Analyze" mirrors it.
-      await page.evaluate(() => { const d = document.getElementById("pgn-drawer"); if (d) d.open = true; });
-      await page.waitForTimeout(300);
-      await shot(page, kind, "42m-phone-drawer");
-      await page.locator(".pgn-review").first().evaluate((el) => el.click());
-    }
+    await page.locator("#pgn-input").dispatchEvent("paste");
+    const reviewStartedMs = await prepared;
     await page.waitForTimeout(3000);
-    await shot(page, kind, "42a-analyze-running");
-    await page.waitForFunction(() => { const s = document.getElementById("analysis-summary"); return s && s.textContent.trim().length > 20 && !document.querySelector("#analysis-job-dock:not([hidden]) .is-running, .job-dock.is-running"); }, null, { timeout: 300_000, polling: 500 }).catch(() => {});
-    return { reviewMs: Date.now() - t, summary: await visibleText(page, "#analysis-summary"), report: await visibleText(page, "#analysis-report") };
+    await shot(page, kind, "41a-analyze-running");
+    await page.waitForFunction(() => { const s = document.getElementById("analysis-summary"); return s && s.querySelector(".rp-side") && !document.querySelector('#analysis-job-dock .notice[data-state="running"]'); }, null, { timeout: 300_000, polling: 500 }).catch(() => {});
+    return { noButton, reviewStartedMs, reviewMs: Date.now() - t, summary: await visibleText(page, "#analysis-summary") };
   });
   await step(page, kind, "43-analyze-full", async () => {}, { full: true });
   if (kind === "phone") log.push({ kind, metric: "small-targets-analyze", value: await smallTargets(page) });
