@@ -78,13 +78,37 @@ describe("createLichessGames", () => {
     expect(new URL(fetchImpl.mock.calls[0][0]).searchParams.get("pgnInJson")).toBe("true");
   });
 
-  it("degrades when one identity fails and throws only when all do", async () => {
-    const fetchImpl = vi.fn(async (url) => url.includes("/bad?") ? text("", 500)
-      : text(line({ id: "g", lastMoveAt: 5, winner: "black", players: {} })));
+  it("never names another account's older game when one account's read fails", async () => {
+    // The user plays on "main"; "alt" has an older game. A failed read of
+    // "main" leaves the newest game unknown, so nothing is offered as it.
+    const fetchImpl = vi.fn(async (url) => url.includes("/main?") ? text("", 502)
+      : text(line({ id: "alt-old", lastMoveAt: 5, winner: "black", players: {} })));
     const games = createLichessGames({ fetchImpl });
-    expect(await games.newest(["bad", "ok"])).toMatchObject({ lichess_id: "g", result: "0-1", source_account: "ok" });
-    await expect(games.newest(["bad"])).rejects.toThrow("HTTP 500");
+    await expect(games.newest(["main", "alt"])).rejects.toThrow("HTTP 502");
+    // An account Lichess does not know (closed, renamed) has no games to offer.
+    const gone = createLichessGames({ fetchImpl: async (url) => url.includes("/gone?") ? text("", 404)
+      : text(line({ id: "g", lastMoveAt: 5, winner: "black", players: {} })) });
+    expect(await gone.newest(["gone", "ok"])).toMatchObject({ lichess_id: "g", result: "0-1", source_account: "ok" });
     expect(await createLichessGames({ fetchImpl: async () => text("") }).newest(["quiet"])).toEqual({ has_game: false });
+  });
+
+  it("does not let a read the network never answers hold back the next ones", async () => {
+    // A phone can suspend a page mid-request; the request may then never settle,
+    // even past its abort signal.
+    vi.useFakeTimers();
+    try {
+      const fetchImpl = vi.fn()
+        .mockImplementationOnce(() => new Promise(() => {}))
+        .mockImplementation(async () => text(line({ id: "fresh", lastMoveAt: 9 })));
+      const games = createLichessGames({ fetchImpl });
+      const stuck = games.newest(["me"]);
+      stuck.catch(() => {});
+      await vi.advanceTimersByTimeAsync(16_000);
+      await expect(stuck).rejects.toThrow("Could not reach Lichess");
+      await expect(games.newest(["me"])).resolves.toMatchObject({ lichess_id: "fresh" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

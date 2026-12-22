@@ -41,13 +41,17 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(PORT, r));
 
-const { chromium } = await import("playwright");
+// SMOKE_BROWSER=webkit runs the same checks in WebKit, the engine of every
+// iPhone browser.
+const browserName = process.env.SMOKE_BROWSER || "chromium";
+const engine = (await import("playwright"))[browserName];
 let browser;
-for (const channel of [undefined, "msedge", "chrome"]) {
-  try { browser = await chromium.launch({ headless: true, ...(channel ? { channel } : {}) }); break; }
+for (const channel of browserName === "chromium" ? [undefined, "msedge", "chrome"] : [undefined]) {
+  try { browser = await engine.launch({ headless: true, ...(channel ? { channel } : {}) }); break; }
   catch { /* next */ }
 }
-if (!browser) { console.error("[last-game-smoke] no chromium-based browser"); server.close(); process.exit(2); }
+if (!browser) { console.error(`[last-game-smoke] no ${browserName} browser`); server.close(); process.exit(2); }
+console.log(`[last-game-smoke] browser: ${browserName}`);
 
 const base = `http://127.0.0.1:${PORT}`;
 const failures = [];
@@ -118,6 +122,23 @@ async function openPage() {
     ...(withPgn && { pgn: g.pgn }),
   })}\n`;
   await routeLichessAccount(page, async (url) => {
+    // Two-account scenarios: each linked account has its own games, newest
+    // first, and a read can be made to fail a set number of times.
+    if (state.accounts) {
+      const name = decodeURIComponent(url.pathname.split("/").pop());
+      const light = url.searchParams.get("moves") === "false";
+      if (light) state.lightCalls += 1;
+      else state.fullCalls += 1;
+      const fail = state.fail[name];
+      if (fail?.count > 0 && (fail.light === undefined || fail.light === light)) {
+        fail.count -= 1;
+        return { status: fail.status };
+      }
+      const max = Number(url.searchParams.get("max")) || 1;
+      return [...(state.accounts[name] || [])]
+        .sort((a, b) => Date.parse(b.finished_at) - Date.parse(a.finished_at))
+        .slice(0, max).map((g) => lichessLine(g, !light)).join("");
+    }
     const mine = decodeURIComponent(url.pathname.split("/").pop()) === (state.latest?.source_account || "me_user");
     const light = url.searchParams.get("moves") === "false";
     if (!mine) return "";
@@ -549,7 +570,57 @@ async function scenarioInvalidPgn() {
   await page.close();
 }
 
-const scenarios = [scenarioButtonOrientation, scenarioNudgeOrientation, scenarioNudgeDismissal, scenarioFocusReturn, scenarioErrorRecovery, scenarioCanonicalFullGame, scenarioFailedNudgeImport, scenarioColdStartOffer, scenarioInvalidPgn];
+// ===========================================================================
+// Scenario J/K — two linked accounts, the page left open
+// ===========================================================================
+const loadedGame = (page) => page.evaluate(() =>
+  (document.getElementById("pgn-input").value.match(/lichess\.org\/(\w+)/) || [])[1] || null);
+
+// The user plays on one account; the other has an older game. A game finished
+// while the page stays open reaches the card and Last game without a reload.
+async function scenarioTwoAccountsNewGame() {
+  const { page, state, errors } = await openPage();
+  state.fail = {};
+  state.accounts = {
+    me_user: [game("jold0001", "me_user", "opp_a", "me_user", 22 * 60)],
+    alt_handle: [game("jalt0001", "alt_handle", "opp_b", "alt_handle", 10 * 60)],
+  };
+  await goAnalyze(page);
+  await waitForBaseline(state);
+  await page.waitForTimeout(500);
+  state.accounts.me_user.push(game("jnew0001", "me_user", "opp_c", "me_user", 1));
+  await returnToTab(page);
+  let nudged = true;
+  try { await waitForNudge(page); } catch { nudged = false; }
+  check("J1 a game finished while the page stays open brings the card", nudged, await nudgeText(page));
+  await clickLastGame(page);
+  check("J2 Last game opens that newest game", await loadedGame(page) === "jnew0001", await loadedGame(page));
+  check("J3 no console errors", errors.length === 0, errors.slice(0, 3));
+  await page.close();
+}
+
+// A failed read of the account the user plays on must never stand in the
+// other account's older game as "the last game".
+async function scenarioFailedAccountRead() {
+  const { page, state, errors } = await openPage();
+  state.fail = {};
+  state.accounts = {
+    me_user: [game("knew0001", "me_user", "opp_a", "me_user", 5)],
+    alt_handle: [game("kalt0001", "alt_handle", "opp_b", "alt_handle", 10 * 60)],
+  };
+  await goAnalyze(page);
+  await waitForBaseline(state);
+  await page.waitForTimeout(500);
+  state.fail.me_user = { count: 1, status: 502, light: false };
+  await clickLastGame(page);
+  check("K1 a failed read of one account does not open the other account's game", await loadedGame(page) !== "kalt0001", await loadedGame(page));
+  await clickLastGame(page);
+  check("K2 the next press opens the newest game", await loadedGame(page) === "knew0001", await loadedGame(page));
+  check("K3 no console errors", errors.length === 0, errors.slice(0, 3));
+  await page.close();
+}
+
+const scenarios = [scenarioTwoAccountsNewGame, scenarioFailedAccountRead, scenarioButtonOrientation, scenarioNudgeOrientation, scenarioNudgeDismissal, scenarioFocusReturn, scenarioErrorRecovery, scenarioCanonicalFullGame, scenarioFailedNudgeImport, scenarioColdStartOffer, scenarioInvalidPgn];
 for (const run of scenarios) {
   console.log(`[last-game-smoke] ${run.name}`);
   try { await run(); }
