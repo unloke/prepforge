@@ -45,7 +45,7 @@ jobs:
         env:
           E2E_BASE_URL: http://127.0.0.1:9876
           SMOKE_BROWSER: ${{ matrix.browser }}
-          TOUR_ONLY: train,scout
+          TOUR_ONLY: train
           TOUR_SCOPE: white
         run: node scripts/review-tour/tour.mjs
       - name: Print log and images

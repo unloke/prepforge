@@ -146,7 +146,7 @@ async function step(page, kind, name, fn, { full = false, noShot = false } = {})
     slowest: net.sort((a, b) => b.ms - a.ms).slice(0, 4).map((n) => `${n.host}${n.path} ${n.ms}ms`),
     pageErrors: page.__errors.splice(0), ...(extra && typeof extra === "object" ? { extra } : {}) };
   log.push(entry);
-  console.log(`[${BROWSER}/${kind}] ${name} ${ms}ms req=${entry.requests} api=${api.length} lt=${meta.longTasks}/${meta.longTaskMs}ms dom=${meta.dom}${error ? ` ERROR ${error}` : ""}${entry.pageErrors.length ? ` (${entry.pageErrors.length} page errors)` : ""}`);
+  console.log(`[${BROWSER}/${kind}] ${name} ${ms}ms req=${entry.requests} api=${api.length} lt=${meta.longTasks}/${meta.longTaskMs}ms dom=${meta.dom}${error ? ` ERROR ${error}` : ""}${entry.pageErrors.length ? ` (${entry.pageErrors.length} page errors)` : ""}${extra ? ` EXTRA ${JSON.stringify(extra).slice(0, 1500)}` : ""}`);
   return extra;
 }
 
@@ -353,7 +353,8 @@ async function tour(kind) {
   await step(page, kind, "35-train-summary", async () => ({ text: await visibleText(page, "#train-summary") }), { full: true });
   await step(page, kind, "35b-train-again", async () => {
     const started = page.waitForResponse((r) => r.url().includes("/api/train/smart/start"), { timeout: 15_000 });
-    await page.locator("#train-again").click({ timeout: 4000 });
+    started.catch(() => {});
+    await page.locator("#train-again, [data-testid='train-again']").first().click({ timeout: 4000 });
     const j = await (await started).json();
     await page.waitForTimeout(1500);
     return { cards: j.cards?.length, counts: j.counts, banner: await visibleText(page, "#train-banner") };
