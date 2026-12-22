@@ -794,3 +794,37 @@ def test_smart_sync_generation_is_required_and_old_one_grades_without_moving_reb
     assert resumed["session_generation"] == rebuilt["session_generation"]
     assert resumed["total_cards"] == rebuilt["total_cards"]
     assert resumed["card_index"] == 0
+
+
+def _black_repertoire(client: TestClient, name: str, pgn: str) -> str:
+    r = client.post(
+        "/api/repertoires/import-pgn", json={"pgn": pgn, "name": name, "color": "black"},
+        headers=csrf_headers(client),
+    )
+    assert r.status_code == 200, r.text
+    return r.json()["repertoire_id"]
+
+
+def test_mixed_cards_accept_another_same_colour_repertoires_answer(client):
+    """Two Black repertoires meet 1.c4 with different answers. Across all
+    repertoires, either answer is prep: each card names the other as an
+    alternative, with the repertoire it comes from, so it is not a miss."""
+    _register(client, "mixed-alternatives@example.com")
+    main = _black_repertoire(client, "Black main", "1. c4 e5 2. Nc3 Nf6 *")
+    backup = _black_repertoire(client, "Black backup", "1. c4 c5 2. Nf3 Nc6 *")
+    white = _white_repertoire_with_e4(client)
+    body = _smart_start(client, main, mixed=True, fresh=True).json()
+    after_c4 = {
+        card["repertoire_name"]: target
+        for card in body["cards"] for target in card["targets"]
+        if target["line"] == "1.c4"
+    }
+    assert set(after_c4) == {"Black main", "Black backup"}
+    assert after_c4["Black main"]["alternatives"] == [
+        {"uci": "c7c5", "san": "c5", "repertoire_name": "Black backup"}]
+    assert after_c4["Black backup"]["alternatives"] == [
+        {"uci": "e7e5", "san": "e5", "repertoire_name": "Black main"}]
+    # A one-repertoire session drills that tree alone.
+    single = _smart_start(client, main, fresh=True).json()
+    assert all(not t["alternatives"] for c in single["cards"] for t in c["targets"])
+    assert white and backup
