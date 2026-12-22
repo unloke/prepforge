@@ -83,6 +83,23 @@ describe("board colour themes", () => {
       Object.entries(pickBoardArrowColors("#e2eaf4", "#8ea4c0")).map(([role, color]) => [`--arrow-${role}`, color]));
   });
 
+  it("fits the inks once the stylesheet applies when the script ran first", () => {
+    // WebKit can run the app module before its stylesheet applies (WebKit bug
+    // 261655): the squares read empty, and the arrows were left with no ink.
+    let styled = false;
+    const lateStyles = (root) => (styled ? readStyles(root) : { getPropertyValue: () => "" });
+    const root = { dataset: {}, style: { setProperty: vi.fn(), removeProperty: vi.fn() } };
+    const waiting = [];
+    applyBoardTheme("wood", { root, readStyles: lateStyles, whenStyled: (run) => waiting.push(run) });
+    expect(root.style.setProperty).not.toHaveBeenCalled();
+    expect(waiting).toHaveLength(1);
+    styled = true;
+    waiting[0]();
+    expect(root.dataset.board).toBe("wood");
+    expect(root.style.setProperty).toHaveBeenCalledWith("--arrow-engine", pickBoardArrowColors("#e6dac5", "#a98b6d").engine);
+    expect(waiting).toHaveLength(1);
+  });
+
   it("paints the default for an unknown name instead of leaving the board unstyled", () => {
     const root = { dataset: { board: "classic" }, style: { setProperty: vi.fn() } };
     expect(applyBoardTheme("violet", { root, readStyles })).toBe("sheet");

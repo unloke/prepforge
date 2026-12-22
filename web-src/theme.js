@@ -110,6 +110,14 @@ function fallbackReadStyles(el) {
   return globalThis.getComputedStyle?.(el) || { getPropertyValue: () => "" };
 }
 
+// WebKit can run the app module before its stylesheet applies (WebKit bug
+// 261655), so the squares read empty at boot. The page's load event waits for
+// every stylesheet: run again then.
+function whenStylesheetsLoad(run) {
+  if (globalThis.document?.readyState === "complete") return;
+  globalThis.addEventListener?.("load", run, { once: true });
+}
+
 // Derive the two opaque last-move square tones for every semantic grade from
 // the active board and theme. No accent token participates in this calculation.
 export function applyGradeTones(root, readStyles = fallbackReadStyles) {
@@ -308,6 +316,7 @@ export function applyBoardTheme(
     readStyles = fallbackReadStyles,
     customLight = DEFAULT_CUSTOM_BOARD_LIGHT,
     customDark = DEFAULT_CUSTOM_BOARD_DARK,
+    whenStyled = whenStylesheetsLoad,
   } = {},
 ) {
   const board = BOARD_MODES.includes(value) ? value : DEFAULT_BOARD_THEME;
@@ -325,7 +334,10 @@ export function applyBoardTheme(
   const styles = readStyles(root);
   const light = (board === "custom" ? normalizeHex(customLight, DEFAULT_CUSTOM_BOARD_LIGHT) : (styles.getPropertyValue("--square-light") || "").trim());
   const dark = (board === "custom" ? normalizeHex(customDark, DEFAULT_CUSTOM_BOARD_DARK) : (styles.getPropertyValue("--square-dark") || "").trim());
-  if (!light || !dark) return board;
+  if (!light || !dark) {
+    whenStyled(() => applyBoardTheme(value, { root, readStyles, customLight, customDark, whenStyled: () => {} }));
+    return board;
+  }
   const alpha = Number.parseFloat(styles.getPropertyValue("--board-arrow-opacity"));
   for (const [role, color] of Object.entries(pickBoardArrowColors(light, dark, Number.isFinite(alpha) ? alpha : 0.68))) {
     root.style.setProperty(`--arrow-${role}`, color);
