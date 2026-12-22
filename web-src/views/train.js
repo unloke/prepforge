@@ -2,6 +2,7 @@ import { html } from "../html.js";
 import { enterRows } from "../list-enter.js";
 import { TRAINING_SYNC_TEXT } from "../sync-chip.js";
 import { START_FEN, moveLineHtml, moveTextHtml, walkPathText } from "../move-text.js";
+import { sessionMoves } from "../train-moves.js";
 // Train tab rendering (lazy-loaded from app.js).
 
 // The last plies of a numbered line ("1.e4 c6 2.d4 d5" → "2.d4 d5"): which
@@ -175,7 +176,8 @@ export function createTrainView({
     // The header's count and bar are the session's one progress figure; a
     // second "Move 1 / 2" for the card's own moves read as the same count twice.
     renderLinePath(prompt.target?.line || "");
-    paintProgress(prompt.card_index, prompt.total_cards, "Card");
+    const moves = sessionMoves(trainState.smart?.queue, prompt.card_index);
+    paintProgress(moves.done, moves.total, "Move");
     paintCardKind(prompt.kind, Boolean(prompt.retry || trainState.smart?.queue?.[prompt.card_index]?.retry));
     renderUpNext();
   }

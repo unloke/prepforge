@@ -53,10 +53,20 @@ is its own row beside the repertoire's Due session, and Start over rebuilds it.
 
 ## New moves and polish
 
-When no reviews are due, a session can introduce up to twelve moves minus
-cards still in Learning and cards reviewed just once within the last 24 hours.
-A first Good counts toward this limit even when FSRS schedules the next review
-two days later. A zero new-move allowance stays zero.
+When no reviews are due, a session can introduce up to twelve moves minus the
+unsettled ones: cards still in Learning and, while any card is in Learning,
+cards first recalled within the last 24 hours. A batch whose first recalls all
+went cleanly has settled, so the next session teaches the next batch instead
+of re-drilling the same moves on the same day. A zero new-move allowance stays
+zero.
+
+A session counts moves. A new move's demonstration and its recall, and a missed
+move's retry, are cards that ask the same move again: Train home, the header and
+the Result all count it once.
+
+Across all repertoires, a card lists the moves other active repertoires of the
+same colour keep at its position. Played, such a move is prep, not a miss: it
+slides back and the card asks again, ungraded.
 
 A new move is shown with its arrow and played along it. That demonstration is
 not a recall, so it writes no spaced-repetition state. When the line's last new

@@ -757,7 +757,7 @@ function endPlayGame(title, failure = "") {
       pgn: playSessionPgn(play, appState.lichessUsername), userColor: play.userColor,
       repertoires: (play.repertoires || []).map((rep) => rep.name).filter(Boolean),
       startedAt: new Date(play.startedAt).toISOString(), finishedAt: new Date().toISOString(),
-      cards: play.history.filter((ply) => ply.by === "user").length, correct: 0, mistakes: 0, skipped: 0, learned: 0,
+      moves: play.history.filter((ply) => ply.by === "user").length, correct: 0, mistakes: 0, skipped: 0, learned: 0,
     });
   }
   showTrainResult({ ...playResult(play), runId: `play:${play.startedAt}` });
@@ -1003,7 +1003,6 @@ async function startSmartTraining(options = {}) {
     healthBefore: mapped.healthBefore,
     prompt: null,
     attempt: 1,
-    cardsDone: mapped.cardsDone,
     retriesFixed: 0,
     // Snapshot the toggle so flipping it mid-session can't change the rules.
     blitz: !options.rehearse && blitzEnabled(),
@@ -1329,7 +1328,6 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   if (!lineDone) {
     smart.targetIndex += 1;
   } else {
-    smart.cardsDone += 1;
     smart.cardIndex += 1;
     smart.targetIndex = 0;
   }

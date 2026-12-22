@@ -18,7 +18,7 @@ function compile(marker, deps) {
 }
 const saved = {
   id: 'practice', mode: 'play', blitz: false, result: 'Resigned', repertoires: [],
-  finishedAt: '2026-11-20T12:00:00Z', cards: 1, correct: 0, mistakes: 0, skipped: 0,
+  finishedAt: '2026-11-20T12:00:00Z', moves: 1, correct: 0, mistakes: 0, skipped: 0,
   pgn: '[Event "Practice game"]\n\n1. e4 e5 0-1', userColor: 'black',
 };
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });

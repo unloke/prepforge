@@ -1,5 +1,6 @@
 import { html } from "./html.js";
 import { countOf, nounOf } from "./plural.js";
+import { sessionMoves } from "./train-moves.js";
 // What the shared Result card shows for each mode: a title, at most four
 // cells, an optional what-changed line and one line of outlook.
 
@@ -19,12 +20,13 @@ export function missedRecapHtml(items = []) {
 }
 
 export function smartResult(smart, stats, after = null) {
-  const served = (smart.cardsDone || 0) + (stats.skipped || 0);
+  // Moves reached, skipped ones included: the same unit as Train home and the header.
+  const served = sessionMoves(smart.queue, smart.cardIndex).done;
   const firstTries = (stats.correct || 0) + (stats.mistakes || 0);
   // A run of only new moves has nothing scored: its one figure is what was
-  // learned, not a count of cards that held those moves.
+  // learned.
   const onlyNew = !firstTries && stats.learned > 0;
-  const cells = onlyNew ? [] : [[served, nounOf(served, "card")]];
+  const cells = onlyNew ? [] : [[served, nounOf(served, "move")]];
   if (firstTries) cells.push([pct(stats.correct || 0, stats.mistakes || 0), "first try"]);
   if (stats.learned) cells.push([stats.learned, onlyNew ? `new ${nounOf(stats.learned, "move")} learned` : "learned"]);
   if (firstTries) cells.push([stats.best || 0, "best streak"]);

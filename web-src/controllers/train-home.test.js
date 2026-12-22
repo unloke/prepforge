@@ -511,7 +511,7 @@ describe("the Result", () => {
       getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k),
     });
     setup();
-    const run = (id, at) => ({ id, mode: "smart", blitz: false, repertoires: ["Italian"], startedAt: at, finishedAt: at, cards: 4, correct: 3, mistakes: 1, skipped: 0, learned: 0 });
+    const run = (id, at) => ({ id, mode: "smart", blitz: false, repertoires: ["Italian"], startedAt: at, finishedAt: at, moves: 4, correct: 3, mistakes: 1, skipped: 0, learned: 0 });
     saveRun("u1", run("old", "2026-10-21T10:00:00Z"));
     saveRun("u1", run("just-now", "2026-10-22T10:00:00Z"));
     showTrainResult({ mode: "smart", title: "Queue complete", cells: [], runId: "just-now" });
