@@ -305,14 +305,15 @@ export function startLichessGameWatch() {
     if (document.visibilityState === 'hidden') return;
     const returned = watchWasAway;
     watchWasAway = false;
+    // Back from another app: a phone may have cut off a read the page had out.
+    if (returned) lichessGames.abandon();
     if (returned && latestProbe) { foregroundRefreshPending = true; return; }
     if (!returned && Date.now() - (appState.lichessLastProbeAt || 0) < LICHESS_FOCUS_MIN_GAP_MS) return;
     void checkLatestLichessGame();
   };
   appState.lichessOnBlur = () => { watchWasAway = true; };
   appState.lichessOnVisible = () => {
-    // Back from another app: a phone may have cut off a read the page had out.
-    if (document.visibilityState === "visible") { if (watchWasAway) lichessGames.abandon(); appState.lichessOnFocus(); }
+    if (document.visibilityState === "visible") appState.lichessOnFocus();
     else {
       // A game that ends while hidden is the return probe's to find.
       watchWasAway = true;
