@@ -3,8 +3,19 @@ import { createBuildMastery, masteryOf } from "./build-mastery.js";
 
 const reply = (id, revision, mastery) => ({ repertoire_id: id, revision, mastery });
 
+// r → a (ours) → o (theirs); r → b, r → x (ours); d is ours under a disabled move.
+const tree = new Map([
+  ["r", { id: "r", parent_id: null }],
+  ["a", { id: "a", parent_id: "r", move_side: "white" }],
+  ["o", { id: "o", parent_id: "a", move_side: "black" }],
+  ["b", { id: "b", parent_id: "r", move_side: "white" }],
+  ["x", { id: "x", parent_id: "r", move_side: "white" }],
+  ["off", { id: "off", parent_id: "r", move_side: "white", is_enabled: false }],
+  ["d", { id: "d", parent_id: "off", move_side: "white" }],
+]);
+
 function harness(build, { sharedToken = null } = {}) {
-  const buildState = { build, buildMastery: null };
+  const buildState = { build: { color: "white", ...build }, buildMastery: null, buildNodeById: tree };
   const appState = { sharedToken };
   const pending = [];
   const api = vi.fn((url) => new Promise((resolve, reject) => pending.push({ url, resolve, reject })));
@@ -21,8 +32,18 @@ describe("Build mastery: Train's colour beside the tree", () => {
     h.pending[0].resolve(reply("r1", 3, { a: "weak" }));
     await done;
     expect(masteryOf(h.buildState, "a")).toBe("weak");
-    expect(masteryOf(h.buildState, "b")).toBeNull();
     expect(h.repaint).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads an unlisted move of ours as untrained, and colours no opponent or disabled move", async () => {
+    const h = harness({ repertoire_id: "r1", revision: 3, role: "owner", nodes: [] });
+    const done = h.mastery.refresh();
+    h.pending[0].resolve(reply("r1", 3, { a: "weak", d: "due", o: "learning" }));
+    await done;
+    expect(masteryOf(h.buildState, "b")).toBe("untrained");
+    expect(masteryOf(h.buildState, "o")).toBeNull();
+    expect(masteryOf(h.buildState, "d")).toBeNull();
+    expect(masteryOf(h.buildState, "r")).toBeNull();
   });
 
   it("asks again when the same revision is re-read: training moves the colour, not the tree", async () => {
@@ -68,7 +89,7 @@ describe("Build mastery: Train's colour beside the tree", () => {
     const first = h.mastery.refresh();
     h.pending[0].resolve(reply("r1", 1, { a: "due" }));
     await first;
-    h.buildState.build = { repertoire_id: "r2", revision: 1, nodes: [] };
+    h.buildState.build = { repertoire_id: "r2", revision: 1, color: "white", nodes: [] };
     expect(masteryOf(h.buildState, "a")).toBeNull();
     const second = h.mastery.refresh();
     expect(h.buildState.buildMastery).toBeNull();
@@ -80,7 +101,7 @@ describe("Build mastery: Train's colour beside the tree", () => {
   it("still asks for the new tree when the old tree's request fails mid-switch", async () => {
     const h = harness({ repertoire_id: "a", revision: 1, role: "owner", nodes: [] });
     const done = h.mastery.refresh();
-    h.buildState.build = { repertoire_id: "b", revision: 1, nodes: [] };
+    h.buildState.build = { repertoire_id: "b", revision: 1, color: "white", nodes: [] };
     h.mastery.refresh();
     h.pending[0].reject(new Error("offline"));
     await vi.waitFor(() => expect(h.api).toHaveBeenCalledTimes(2));

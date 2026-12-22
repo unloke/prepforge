@@ -476,7 +476,7 @@ it("an older Settings GET cannot repaint state after a newer save", async () => 
   const deps = { ...asSlices(appState), currentOwnerId: () => "owner", ensureSettingsView: async () => view,
     api: vi.fn().mockReturnValueOnce(get.promise).mockReturnValueOnce(post.promise),
     applySettingsPayload: (p) => { appState.settings = p; },
-    applyServerEngineGating: vi.fn(), setStatusError: vi.fn(), explorerDrawerOpen: () => false };
+    setStatusError: vi.fn(), explorerDrawerOpen: () => false };
   const actions = createSettingsActions(deps);
   const load = actions.loadSettingsOnce();
   await vi.waitFor(() => expect(deps.api).toHaveBeenCalledTimes(1));

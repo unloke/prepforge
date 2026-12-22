@@ -43,7 +43,6 @@ export function mapTrainUiSession(payload, { fresh = false } = {}) {
     resumed,
     leading: payload.leading || [],
     stats: emptyStats(),
-    cardsDone: fresh ? 0 : serverIndex,
     seed: payload.seed,
   };
 }

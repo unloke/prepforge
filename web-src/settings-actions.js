@@ -1,7 +1,7 @@
 // Reads wait for queued writes; a read cannot invalidate a committed write.
 export function createSettingsActions({
   appState, settingsState, currentOwnerId, ensureSettingsView, api, applySettingsPayload,
-  applyServerEngineGating, setStatusError, getPositionCoach, engineWidget,
+  setStatusError, getPositionCoach, engineWidget,
   activeViewName, explorerEvalEngine, explorerDrawerOpen, refreshExplorerPanel,
 }) {
 async function loadSettingsOnce({ render = true } = {}) {
@@ -38,7 +38,6 @@ async function loadSettingsOnce({ render = true } = {}) {
     const payload = await api("/api/settings");
     if (!isCurrent()) return;
     applySettingsPayload(payload);
-    applyServerEngineGating();
     await view?.renderSettings(payload);
   } catch (error) {
     if (!isCurrent()) return;

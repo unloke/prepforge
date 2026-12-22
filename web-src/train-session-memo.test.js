@@ -14,7 +14,7 @@ function memoryStorage() {
 
 const stats = { skipped: 0, correct: 1, mistakes: 1, streak: 0, best: 1, history: [true, false], lastStreak: 0 };
 
-const progress = { queue: [{ encoded: "card", targets: [{ uci: "e2e4" }] }], cardIndex: 0, targetIndex: 0, cardsDone: 0, attempt: 1, retriesFixed: 0, timeouts: 0 };
+const progress = { queue: [{ encoded: "card", targets: [{ uci: "e2e4" }] }], cardIndex: 0, targetIndex: 0, attempt: 1, retriesFixed: 0, timeouts: 0 };
 
 afterEach(() => { delete globalThis.localStorage; });
 
@@ -78,7 +78,7 @@ describe("smart session memo (resume keeps the whole session's numbers)", () => 
     expect(smart.targetIndex).toBe(0);
     smart.targetIndex = 1;
     saveSmartSession("alice", smart, stats, { advance: true });
-    expect(loadSessionMemo("alice", "s1", "start-1")).toMatchObject({ cardIndex: 1, targetIndex: 0, cardsDone: 1 });
+    expect(loadSessionMemo("alice", "s1", "start-1")).toMatchObject({ cardIndex: 1, targetIndex: 0 });
   });
 
   it("ignores corrupt or blocked storage", () => {

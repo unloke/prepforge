@@ -23,6 +23,8 @@ export const analysisState = {
   // until then, so nothing takes a half-read game for a finished review.
   liveGrades: null,
   analysisJobId: null,
+  // A review or a save retry is running: another waits for it.
+  analysisBusy: false,
   analysisPolling: false,
   analysisPly: 0,
   analysisBoardFen: START_FEN,

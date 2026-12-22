@@ -75,9 +75,9 @@ it('a failed annotation save restores the confirmed node and visible board', asy
 });
 function fileHarness() {
   const input={value:''},appState={}; let seq=0;
+  const pgnOpenDeps={};
   const deps={...asSlices(appState), currentOwnerId:()=> 'owner',invalidateAnalysisSource:()=>++seq,
-    document:{getElementById:()=>input,querySelector:()=>null},loadPgnIntoAnalyze:vi.fn(async()=>true),
-    orientAnalysisFromPgn:vi.fn(),setStatus:vi.fn(),setStatusError:vi.fn()};
+    document:{getElementById:()=>input},pgnOpenDeps,openPgnInput:vi.fn(async()=>{}),setStatusError:vi.fn()};
   const run=compile('async function fillPgnInputFromFile(',deps);
   return {run,input,deps};
 }
@@ -85,12 +85,14 @@ it('late first file cannot replace the second file',async()=>{
   const h=fileHarness(),a=deferred(),b=deferred();
   const first=h.run({name:'A',text:()=>a.promise}),second=h.run({name:'B',text:()=>b.promise});
   b.resolve('B'); await second; a.resolve('A'); await first;
-  expect(h.input.value).toBe('B'); expect(h.deps.loadPgnIntoAnalyze).toHaveBeenCalledTimes(1);
+  expect(h.input.value).toBe('B'); expect(h.deps.openPgnInput).toHaveBeenCalledTimes(1);
+  expect(h.deps.openPgnInput).toHaveBeenCalledWith(h.deps.pgnOpenDeps);
 });
-it('parse failure never reports a file as loaded',async()=>{
-  const h=fileHarness();h.deps.loadPgnIntoAnalyze.mockResolvedValue(false);
-  await h.run({name:'bad.pgn',text:async()=> 'invalid'});
-  expect(h.deps.setStatus.mock.calls.some(([s])=>s.startsWith('Loaded'))).toBe(false);
+it('a file that cannot be read says so and opens nothing',async()=>{
+  const h=fileHarness();
+  await h.run({name:'bad.pgn',text:async()=>{ throw new Error('denied'); }});
+  expect(h.deps.setStatusError).toHaveBeenCalledWith('Could not load file: denied');
+  expect(h.deps.openPgnInput).not.toHaveBeenCalled();
 });
 it('discard clears the checkpoint bound to the prompt and its memory copy',async()=>{
   const a={ownerId:'owner',gameId:'A',inMemoryOnly:true},appState={analysisRetryCheckpoint:a,analysisUnsavedCheckpoint:a};

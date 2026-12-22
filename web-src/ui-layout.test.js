@@ -376,23 +376,25 @@ describe("workspace chrome layout", () => {
     const boardBar = view.slice(view.indexOf('class="board-bar"'), view.indexOf("<aside", view.indexOf('class="board-bar"')));
     expect(boardBar).toContain('class="board-label board-caption" id="analysis-board-caption"');
     for (const id of ["analysis-start", "analysis-flip"]) expect(boardBar).toContain(`id="${id}"`);
-    // No head strip: the panel opens on the coach's line, and the two actions
-    // close it at the right end. The strip named the game (now the board's
+    // No head strip: the panel opens on the coach's line, and Last game
+    // closes it at the right end. The strip named the game (now the board's
     // business) and, with no game loaded, stood on "Paste a PGN, or open your
     // last game." — a standing explanation of the empty panel.
     expect(view).not.toContain('class="panel-head"');
     expect(view).not.toContain('class="ahi-hint"');
     expect(view).not.toContain('id="analysis-head-status"');
     const coachHead = view.slice(view.indexOf('class="cc-head"'), view.indexOf('class="coach-prose"'));
-    for (const id of ["analyze-actions", "fetch-my-game", "run-analysis"]) expect(coachHead).toContain(`id="${id}"`);
-    // The two actions close the coach's line, as words: two glyphs would add
-    // 20px to a row with none to give. The row is one line at every width, so
+    for (const id of ["analyze-actions", "fetch-my-game"]) expect(coachHead).toContain(`id="${id}"`);
+    // Opening a game reviews it, so the panel has no Review button.
+    expect(view).not.toContain('id="run-analysis"');
+    // Last game closes the coach's line, as a word: a glyph would add width
+    // to a row with none to give. The row is one line at every width, so
     // the chip yields (clips, with its word in the title) rather than wrap.
     expect(analyzeCss).toMatch(/#analyze-actions \.btn > \.bi \{ display: none; \}/);
     expect(analyzeCss).toMatch(/(\.cc-head \{[^}]*flex-wrap: nowrap|\.phase-chip \{[^}]*text-overflow: ellipsis)/);
     expect(analyzeCss).toMatch(/#analyze-actions \{ flex-wrap: nowrap; \}/);
     expect(app).toContain("setBoardCaption(analysisGameName(");
-    // Both actions say what they do ("Last game" was a bare download glyph).
+    // The action says what it does ("Last game" was a bare download glyph).
     expect(view).toMatch(/id="fetch-my-game"[^>]*>.*?<span class="bl">Last game<\/span>/);
     // Build's head is the panel's title and its menu, nothing else: Generate is
     // an occasional action and lives in the menu, so the head never changes

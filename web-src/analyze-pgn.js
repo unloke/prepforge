@@ -161,7 +161,7 @@ export function parsePgn(pgnText) {
   for (const line of stripComments(text).split(/\r?\n/)) {
     if (!line.trim()) continue;
     if (/^\s*\[\w+\s+"/.test(line)) {
-      if (hasMovetext) return { ok: false, error: "Multiple games found. Use Review → Analyze batch." };
+      if (hasMovetext) return { ok: false, multiple: true, error: "Multiple games found." };
     } else hasMovetext = true;
   }
   const { headers, movetext } = extractHeaders(text);

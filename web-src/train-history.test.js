@@ -13,8 +13,9 @@ class Storage {
   }
 }
 const run = (generation = '2026-10-21T12:00:00Z') => ({ sessionId: 'same-session-id', generation,
-  repertoireName: 'London', queue: [{ repertoire_name: 'London' }, { repertoire_name: 'Caro-Kann' }],
-  cardIndex: 2, cardsDone: 1, blitz: false });
+  repertoireName: 'London',
+  queue: [{ repertoire_name: 'London', targets: [{ node_id: 'a' }] }, { repertoire_name: 'Caro-Kann', targets: [{ node_id: 'b' }] }],
+  cardIndex: 2, blitz: false });
 const stats = { correct: 3, mistakes: 1, skipped: 1 };
 const finished = new Date('2026-10-21T12:05:00Z');
 const KEY = 'pf.trainHistory:alice';
@@ -34,7 +35,7 @@ describe('local opening training history', () => {
     const rows = readTrainingHistory('alice', storage);
     expect(rows).toHaveLength(2);
     expect(rows.map(row => row.mistakes)).toEqual([0, 1]);
-    // Cards served: the completed one plus the skipped one.
+    // Moves reached: the answered one plus the skipped one.
     expect(rows[1]).toMatchObject({ repertoires: ['London', 'Caro-Kann'], cards: 2, correct: 3, mistakes: 1, skipped: 1 });
   });
   it('records a completion once even if rendering or sync retries it', () => {
@@ -69,10 +70,10 @@ describe('local opening training history', () => {
   });
   it('preserves Blitz and skipped-only results without fabricating accuracy', () => {
     const storage = new Storage();
-    saveSmartRun('alice', { ...run(), blitz: true, cardsDone: 0 }, { correct: 0, mistakes: 0, skipped: 2 }, storage, finished);
-    // Blitz is a flavour of the Due queue, not a mode; skipped cards were served.
+    saveSmartRun('alice', { ...run(), blitz: true }, { correct: 0, mistakes: 0, skipped: 2 }, storage, finished);
+    // Blitz is a flavour of the Due queue, not a mode; skipped moves were reached.
     expect(readTrainingHistory('alice', storage)[0]).toMatchObject({ mode: 'smart', blitz: true, cards: 2, correct: 0, mistakes: 0, skipped: 2 });
-    expect(runSummary(readTrainingHistory('alice', storage)[0])).toBe('2 cards');
+    expect(runSummary(readTrainingHistory('alice', storage)[0])).toBe('2 moves');
   });
   it(`keeps the newest ${HISTORY_LIMITS.runs} runs by finish time and drops the oldest`, () => {
     const storage = new Storage();

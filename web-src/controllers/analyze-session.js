@@ -37,7 +37,7 @@ import { boardAfterMove, boardInfo } from "../board/ui.js";
 import { effectiveMaiaRating, effectiveStockfishDepth, maiaAnalysisEnabled, pref } from "../core/prefs.js";
 import { analyzeView, ensureAnalyzeView, renderAnalysisTreeEmptyState } from "../views/analyze-loader.js";
 import { _coachReady, loadPhaseCoach, preloadCoach } from "../coach/coach-loader.js";
-import { showConfirmModal, showInputModal } from "../core/modals.js";
+import { showInputModal } from "../core/modals.js";
 import { updateBookline } from "../analyze-book-state.js";
 import { startReviewArchive } from "../analyze-saved-run.js";
 import { noteTriedGrade, noteUngraded } from "../analyze-tried-grade.js";
@@ -50,7 +50,7 @@ const { switchView, syncViewHeads, syncWorkspaceUrl } = shell, { defaultRepertoi
 
 const switchBatchAnalysis = createBatchSwitcher({ analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource,
   sourceIsCurrent: (seq) => seq === analysisRecallSeq,
-  isBusy: () => document.getElementById("run-analysis").disabled || notices.isBusy(), setStatus });
+  isBusy: () => analysisState.analysisBusy || notices.isBusy(), setStatus });
 
 export function createAnalyzeSession() {
   positionCoach = new PositionCoach();
@@ -900,8 +900,8 @@ async function runAnalysis(options = {}) {
   // A batch switch keeps the game already on screen (box, list and board all still
   // name it) until `prepare` names the selected one.
   if (!listed && !batchPgn) hideAnalysisResults();
-  const runButton = document.getElementById("run-analysis");
-  runButton.disabled = true;
+  analysisState.analysisBusy = true;
+  let batchNext = false;
   // Lifecycle origin for the timing marks below (click → stockfish/maia starts).
   const tAnalyze = engineLifecycleMark("analyze-click");
 
@@ -920,19 +920,10 @@ async function runAnalysis(options = {}) {
         analysisOwnerId, effectiveStockfishDepth(), postJson, isAuthError);
     } catch (prepError) {
       if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
-      // F-04: single mode refuses multi-game pastes BEFORE storing anything.
-      // Offer the batch path explicitly instead of silently importing extras.
+      // F-04: single mode refuses multi-game pastes BEFORE storing anything:
+      // they are reviewed as a batch, with its game picker.
       if (prepError.status === 400 && /games in the PGN/i.test(prepError.message || "")) {
-        const go = await showConfirmModal({
-          title: "Multiple games in this PGN",
-          body: `${prepError.message} Analyze them as a batch instead? You can pick which game to analyze.`,
-          okLabel: "Analyze batch",
-          cancelLabel: "Cancel",
-        });
-        runButton.disabled = false;
-        if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
-        if (go) void runAnalysis({ mode: "multi" });
-        else setStatus("Nothing was imported");
+        batchNext = true;
         return;
       }
       throw prepError;
@@ -1255,7 +1246,8 @@ async function runAnalysis(options = {}) {
   } finally {
     endPass?.();
     engineRun?.done();
-    runButton.disabled = false;
+    analysisState.analysisBusy = false;
+    if (batchNext) void runAnalysis({ mode: "multi" });
   }
 }
 
@@ -1336,7 +1328,7 @@ async function discardAnalyzeCheckpoint() {
 
 // Re-post save from the checkpoint — engine/model work is NOT redone.
 async function retryAnalyzeSave() {
-  if (analysisState.analysisSaveInFlight || document.getElementById("run-analysis")?.disabled) return;
+  if (analysisState.analysisSaveInFlight || analysisState.analysisBusy) return;
   analysisState.analysisSaveInFlight = true;
   // Owner-scoped: this only ever retries work saved under the CURRENT account.
   const ownerId = currentOwnerId();
@@ -1351,8 +1343,7 @@ async function retryAnalyzeSave() {
   if (retryButton) retryButton.disabled = true;
   const displayed = checkpoint.requestId && analysisState.analysis?.reviewRequestId === checkpoint.requestId;
   const seq = displayed ? analysisRecallSeq : invalidateAnalysisSource();
-  const runButton = document.getElementById("run-analysis");
-  if (runButton) runButton.disabled = true;
+  analysisState.analysisBusy = true;
   try {
     if (checkpoint.serverSaved) return await finishAnalyzeCheckpoint(checkpoint);
     const evals = evalMapFrom(checkpoint);
@@ -1408,7 +1399,7 @@ async function retryAnalyzeSave() {
   } finally {
     analysisState.analysisSaveInFlight = false;
     if (retryButton) retryButton.disabled = false;
-    if (runButton) runButton.disabled = false;
+    analysisState.analysisBusy = false;
   }
 }
 
@@ -1561,7 +1552,7 @@ async function rebuildAnalysisVariations(gamePgn) {
 async function loadPgnIntoAnalyze(pgnText, { goToEnd = true, quiet = false, onInvalid = null, orientation = null, sourceSeq = invalidateAnalysisSource() } = {}) {
   const parsed = parsePgn(pgnText);
   if (!parsed.ok) {
-    if (onInvalid) onInvalid(parsed.error);
+    if (onInvalid) onInvalid(parsed.error, parsed);
     else if (!quiet) setStatus(`PGN: ${parsed.error}`, { severity: "error" });
     return false;
   }

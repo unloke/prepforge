@@ -280,7 +280,6 @@ export function wirePhoneSheets() {
     if (mirror) {
       close();
       const target = document.querySelector(mirror.dataset.mirror);
-      if (target && mirror.dataset.forceReview) target.dataset.forceReview = "1";
       target?.click();
       return;
     }

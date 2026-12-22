@@ -127,19 +127,17 @@ async function runViewport(vp) {
   page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
   page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${e.message}`));
   const check = (ok, label) => { if (!ok) failures.push(`${vp.name}: ${label}`); };
-  // Last game and Analyze close the coach's line (the panel has no head strip).
-  // Both must sit inside that row, on its right end, with the word "Coach" and
+  // Last game closes the coach's line (the panel has no head strip). It must
+  // sit inside that row, on its right end, with the word "Coach" and
   // the phase chip to their left and the card's height unchanged by the chip.
   const checkPanelHead = async (state) => {
     if (vp.width <= 760) {
-      // Phones: Review (#run-analysis) is hidden; once a game is loaded, #coach-review
-      // (key-move stepper + Retry) sits in the thumb bar's free middle.
+      // Phones: once a game is loaded, #coach-review (key-move stepper + Retry)
+      // sits in the thumb bar's free middle.
       await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"), null, { timeout: 3000 }).catch(() => {});
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       const phone = await page.evaluate((currentState) => {
         const bar = document.querySelector("#view-analyze .board-bar").getBoundingClientRect();
-        const runBtn = document.getElementById("run-analysis");
-        const runHidden = getComputedStyle(runBtn).display === "none";
         const reviewEl = document.getElementById("coach-review");
         const pill = reviewEl.getBoundingClientRect();
         const expectReview = currentState !== "setup" && !reviewEl.hidden;
@@ -185,13 +183,13 @@ async function runViewport(vp) {
         const inBar = !expectReview
           ? pill.width === 0
           : pill.width > 0 && pill.top >= bar.top - 1 && pill.bottom <= bar.bottom + 1 && pill.left >= bar.left && pill.right <= bar.right;
-        return { runHidden, inBar, rows, covered, reviewCovered, overText, captionVisible, captionInStrip, evalShown, moveShown,
+        return { inBar, rows, covered, reviewCovered, overText, captionVisible, captionInStrip, evalShown, moveShown,
           moveText: (moveRow?.textContent || "").trim(), pill: pill.toJSON() };
       }, state);
       const wantsRows = ["Last game", "Recent analyses"];
-      check(phone.runHidden && phone.inBar && wantsRows.every((label) => phone.rows.includes(label)) &&
+      check(phone.inBar && wantsRows.every((label) => phone.rows.includes(label)) &&
         phone.covered.length === 0 && phone.reviewCovered.length === 0 && phone.overText.length === 0 && (!phone.captionVisible || phone.captionInStrip),
-        `${state}: Phone thumb bar must hide Review and hold Key Moves + Retry with no overlap: ${JSON.stringify(phone)}`);
+        `${state}: Phone thumb bar must hold Key Moves + Retry with no overlap: ${JSON.stringify(phone)}`);
       return phone.pill;
     }
     const layout = await page.evaluate(() => {
@@ -213,10 +211,7 @@ async function runViewport(vp) {
       const coachWord = head.querySelector("b").getBoundingClientRect();
       const openingTitle = head.querySelector(".an-oh-title");
       const anchorRight = Math.max(coachWord.right, shown(openingTitle) ? openingTitle.getBoundingClientRect().right : 0);
-      const review = document.getElementById("run-analysis");
-      const duplicateReviewHidden = innerWidth >= 761 && review?.dataset.action === "next-key" &&
-        getComputedStyle(review).display === "none" && shown(document.querySelector("#coach-review .cr-preview"));
-      const buttons = ["fetch-my-game", "run-analysis"].filter((id) => !(id === "run-analysis" && duplicateReviewHidden)).map((id) => {
+      const buttons = ["fetch-my-game"].map((id) => {
         const button = document.getElementById(id);
         const rect = button.getBoundingClientRect();
         return { id, inHead: head.contains(button) && rect.width > 0 && rect.height > 0 &&
@@ -231,15 +226,15 @@ async function runViewport(vp) {
         const r = el.getBoundingClientRect();
         return !r.height || Math.abs((r.top + r.bottom) / 2 - contentCenter) < 4;
       });
-      return { buttons, head: bounds.toJSON(), contentCenter, duplicateReviewHidden, oneRow, rows: [...head.children].map((el) => el.getBoundingClientRect().toJSON()),
+      return { buttons, head: bounds.toJSON(), contentCenter, oneRow, rows: [...head.children].map((el) => el.getBoundingClientRect().toJSON()),
         headless: !document.querySelector("#analyze-sidebar > .panel-head"),
         caption: (document.getElementById("analysis-board-caption").textContent || "").trim() };
     });
-    // The panel has no strip above the verdict any more, and the two actions
-    // close the coach's one line at its right end.
+    // The panel has no strip above the verdict any more, and Last game closes
+    // the coach's one line at its right end.
     check(layout.headless, `${state}: the panel must have no head strip: ${JSON.stringify(layout)}`);
     check(layout.buttons.every((b) => b.inHead && b.rightOfCoach) && layout.oneRow,
-      `${state}: Last game / Analyze must sit on the coach's line, right of its title, on one row: ${JSON.stringify(layout)}`);
+      `${state}: Last game must sit on the coach's line, right of its title, on one row: ${JSON.stringify(layout)}`);
     return { ...layout.head, oneRow: layout.oneRow };
   };
 
@@ -369,7 +364,7 @@ async function runViewport(vp) {
   const pgnOpen = await page.locator("#pgn-drawer").evaluate((d) => d.open);
   check(!pgnOpen, "the PGN source drawer should start collapsed (prototype)");
   const toolButtons = await page.evaluate(() =>
-    ["open-engine-widget", "fetch-my-game", "run-analysis", "pgn-input"].map((id) => !!document.getElementById(id)));
+    ["open-engine-widget", "fetch-my-game", "pgn-input"].map((id) => !!document.getElementById(id)));
   check(toolButtons.every(Boolean), `Analyze tools should exist: ${toolButtons}`);
   const isolated = await page.evaluate(() => self.crossOriginIsolated === true);
   check(isolated, "page should be cross-origin isolated (COOP/COEP)");
@@ -381,8 +376,12 @@ async function runViewport(vp) {
 
   // Run the REAL analysis pipeline on the demo PGN (5-ply Ruy fragment).
   check(await page.locator("#pgn-input").inputValue() === "", "Analyze should start with an empty PGN source");
-  await page.locator("#pgn-input").evaluate((el, pgn) => { el.value = pgn; }, DEMO_PGN_MOVETEXT);
-  await page.evaluate(() => document.getElementById("run-analysis").click());
+  // A paste reviews the game.
+  await page.locator("#pgn-input").evaluate((el, pgn) => {
+    el.value = pgn;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("paste"));
+  }, DEMO_PGN_MOVETEXT);
   // Stockfish at depth 4 over ~5 positions finishes in well under a second;
   // wait on the RESULTS, not a fixed sleep.
   await page.waitForFunction(
@@ -410,7 +409,7 @@ async function runViewport(vp) {
   check(classBars === 2, `the report should show White + Black accuracy, got ${classBars}`);
 
   // The local report renders while the archive request is still running.
-  await page.waitForFunction(() => !document.getElementById("run-analysis").disabled);
+  await page.waitForFunction(() => !document.querySelector('#analysis-job-dock .notice[data-state="running"]'));
   check(await page.locator("#analysis-job-dock .notice").count() === 0, "completed analysis progress must disappear immediately");
 
   // Exercise shared live evaluation and rapid forward/back navigation with the
@@ -972,7 +971,7 @@ async function runViewport(vp) {
     await openGamesSheet(page);
     await page.locator("#pgn-drawer").evaluate((d) => { d.open = true; });
     await page.locator("#pgn-input").fill(DEMO_PGN_MOVETEXT);
-    await page.locator("#run-analysis").click();
+    await page.locator("#pgn-input").dispatchEvent("paste");
     await arrives(saveRequested, "the review save request", 60000);
     await page.waitForSelector("#eval-chart .eval-area", { state: "attached", timeout: 5000 });
     await openGamesSheet(page);
@@ -980,7 +979,7 @@ async function runViewport(vp) {
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.getElementById("pgn-input").value.includes('[Black "me_user"]'));
     releaseSave();
-    await page.waitForFunction(() => !document.getElementById("run-analysis").disabled);
+    await page.waitForFunction(() => !document.querySelector('#analysis-job-dock .notice[data-state="running"]'));
     check(await page.locator("#eval-chart .eval-area").count() === 0, "a completed older review must not repaint the recalled report");
     check((await page.locator("#pgn-input").inputValue()).includes('[Black "me_user"]'), "a completed older review must keep the recalled PGN");
   }

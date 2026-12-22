@@ -789,6 +789,19 @@ class SmartTrainingService:
             pos_moves_by_rep[rep_id] = _find_position_moves(
                 rep_obj, wanted_keys, self._index_for(rep_obj)
             )
+        # A session over every repertoire drills each card from its own tree, but
+        # another repertoire of the same colour may answer the same position
+        # differently. That answer is prep too, not a miss.
+        peer_moves: Dict[str, List[Tuple[Repertoire, Dict[str, List[OpeningNode]]]]] = {}
+        if session.scope == SCOPE_ALL:
+            for peer in self.active_repertoires(session.owner_user_id):
+                for rep_id, wanted_keys in wanted_by_rep.items():
+                    card_rep = rep_by_id[rep_id]
+                    if peer.id == rep_id or peer.color is not card_rep.color:
+                        continue
+                    found = _find_position_moves(peer, wanted_keys, self._index_for(peer))
+                    if found:
+                        peer_moves.setdefault(rep_id, []).append((peer, found))
 
         cards: List[dict] = []
         for raw, card, card_rep, path, line in resolved_cards:
@@ -800,7 +813,14 @@ class SmartTrainingService:
                 run_in = target_run_in(path, line, target_index)
                 strategy, piece_hint, annotated = _hint(node)
                 reply = self._reply_after(path, node)
-                others = position_alternatives(card_rep.root_node, path, node, pos_moves=pos_moves)
+                others = [(o, None) for o in position_alternatives(
+                    card_rep.root_node, path, node, pos_moves=pos_moves)]
+                seen_uci = {move.uci, *(o.move.uci for o, _ in others)}
+                for peer, found in peer_moves.get(card_rep.id, ()):
+                    for alt in found.get(node.training_position, ()):
+                        if alt.move is not None and alt.move.uci not in seen_uci:
+                            seen_uci.add(alt.move.uci)
+                            others.append((alt, peer.name))
                 targets.append(
                     {
                         "node_id": node.id,
@@ -817,7 +837,9 @@ class SmartTrainingService:
                         ],
                         # Other repertoire moves here: played, they are not misses.
                         "alternatives": [
-                            {"uci": o.move.uci, "san": o.move.san} for o in others
+                            {"uci": o.move.uci, "san": o.move.san,
+                             **({"repertoire_name": name} if name else {})}
+                            for o, name in others
                         ],
                         "hint": {"strategy": strategy, "piece": piece_hint, "annotated": annotated},
                         "reply": None

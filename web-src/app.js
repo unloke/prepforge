@@ -1,5 +1,5 @@
 import { html } from "./html.js";
-import { bindPgnInput } from "./analyze-pgn-open.js";
+import { bindPgnInput, openPgnInput } from "./analyze-pgn-open.js";
 import "./core/client-log.js";
 import { createSyncController } from "./controllers/sync.js";
 import "./styles/fonts.css";
@@ -72,7 +72,7 @@ import { PIECE_SETS, PIECE_STYLE_KEY, boardInfo, isPromotionMove, legalMoveFor, 
   parseFenBoard, pieceLabel, pieceSvg, renderAnnotations, renderPieceStylePicker, renderPrefsToggles,
   resolveBoardMove } from "./board/ui.js";
 import { installSoundUnlock, moveCue, playSound } from "./core/sound.js";
-import { engineWidget, setEngineOn, syncEngineForView, engineWantedIn, applyServerEngineGating,
+import { engineWidget, setEngineOn, syncEngineForView, engineWantedIn,
   paintEngineBanners, setEngineWidgetImport } from "./core/engine.js";
 import { preloadCoach } from "./coach/coach-loader.js";
 import { createAccountEntry } from "./account-entry.js";
@@ -1074,7 +1074,12 @@ function bindDropZone(element, onFile) {
   });
 }
 
-// Drop a PGN file onto the Analyze textarea to load its text (ready to Analyze).
+// A pasted, dropped or opened game loads and is reviewed (analyze-pgn-open.js).
+const pgnOpenDeps = {
+  invalidateAnalysisSource, currentOwnerId, sourceIsCurrent: (seq) => seq === analysisRecallSeq,
+  loadPgnIntoAnalyze, orientAnalysisFromPgn, setStatusError, runAnalysis: (options) => runAnalysis(options),
+};
+
 async function fillPgnInputFromFile(file) {
   const sourceSeq = invalidateAnalysisSource();
   const ownerId = currentOwnerId();
@@ -1084,12 +1089,7 @@ async function fillPgnInputFromFile(file) {
     const text = await file.text();
     if (!isCurrent()) return;
     document.getElementById("pgn-input").value = text;
-    const drawer = document.querySelector("#view-analyze .drawer");
-    if (drawer) drawer.open = true;
-    const loaded = await loadPgnIntoAnalyze(text, { goToEnd: false, sourceSeq });
-    if (!isCurrent() || !loaded) return;
-    orientAnalysisFromPgn(text);
-    setStatus(`Loaded ${file.name}`);
+    await openPgnInput(pgnOpenDeps);
   } catch (error) {
     if (isCurrent()) setStatusError(`Could not load file: ${error.message}`);
   }
@@ -1186,7 +1186,6 @@ function bindEvents() {
       .catch((err) => setStatusError(err.message));
   });
 
-  document.getElementById("run-analysis").addEventListener("click", runAnalysis);
   // F-03: retry just the save from the on-device checkpoint (no re-analysis).
   document.getElementById("analysis-retry-save-btn")?.addEventListener("click", () => void retryAnalyzeSave());
   document.getElementById("analysis-retry-save-discard")?.addEventListener("click", discardAnalyzeCheckpoint);
@@ -1352,7 +1351,7 @@ function bindEvents() {
     void handleWorkspacePopstate();
   });
   // Analyze takes a PGN file as well as a paste (Library imports from a file too).
-  bindPgnInput({ invalidateAnalysisSource, currentOwnerId, sourceIsCurrent: (seq) => seq === analysisRecallSeq, loadPgnIntoAnalyze, orientAnalysisFromPgn, setStatusError });
+  bindPgnInput(pgnOpenDeps);
   const pgnFileBtn = document.getElementById("pgn-file-btn");
   const pgnFileInput = document.getElementById("pgn-file-input");
   if (pgnFileBtn && pgnFileInput) {
@@ -1489,7 +1488,7 @@ async function init() {
   analyzeLoader = createAnalyzeView({
     loadSession: loadAnalyzeSession, showPly: showAnalysisPly,
     selectNode: selectAnalysisNode, reveal: revealAnalysisResults, selfSide: analysisSelfSide,
-    gradeAttempt: viaAnalyzeSession("gradeReviewPosition"), onSavePrepLine: (ply, repId) =>
+    gradeAttempt: viaAnalyzeSession("gradeReviewPosition"), rerun: () => runAnalysis(), onSavePrepLine: (ply, repId) =>
       viaAnalyzeSession("saveAnalysisLineToRepertoire")({ targetPly: ply, preferredRepId: repId }),
   });
   libraryEntry = createLibrary({
@@ -1579,7 +1578,6 @@ async function init() {
     /* board init is best-effort */
   }
   renderAnalysisTree();
-  applyServerEngineGating();
   paintEngineBanners();
 
   // Learn the auth state BEFORE any owner-scoped calls. A signed-out visitor must

@@ -16,11 +16,13 @@ try {
   await page.waitForFunction(() => navigator.serviceWorker.controller && crossOriginIsolated);
   const review = async () => {
     await page.evaluate(() => {
-      document.querySelector("#pgn-input").value = "1. e4 e5 *";
-      document.querySelector("#run-analysis").click();
+      const box = document.querySelector("#pgn-input");
+      box.value = "1. e4 e5 *";
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      box.dispatchEvent(new Event("paste"));
     });
     await page.waitForFunction(() => document.querySelector("#analysis-summary .rp-side") &&
-      !document.querySelector("#run-analysis").disabled, null, { timeout: 60000 });
+      !document.querySelector('#analysis-job-dock .notice[data-state="running"]'), null, { timeout: 60000 });
   };
   await review();
   assert.deepEqual(posts, []);

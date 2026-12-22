@@ -3,7 +3,7 @@ import { activeViewName, api, currentOwnerId, postJson, setStatus, setStatusErro
 import { hooks } from "../core/hooks.js";
 import { effectiveMaiaRating, pref, setPref } from "../core/prefs.js";
 import { showConfirmModal } from "../core/modals.js";
-import { engineWidget, applyServerEngineGating } from "../core/engine.js";
+import { engineWidget } from "../core/engine.js";
 import { applyStoredSources } from "./shared/source-store.js";
 
 // Settings: the lazy view chunk, its readiness gate (two tab clicks can start
@@ -107,7 +107,7 @@ let settingsActionsPromise = null;
 function loadSettingsActions() {
   settingsActionsPromise ||= import("../settings-actions.js").then(({ createSettingsActions }) => createSettingsActions({
     appState, settingsState, currentOwnerId, ensureSettingsView, api, applySettingsPayload,
-    applyServerEngineGating, setStatusError, getPositionCoach: () => hooks.analyzeSession?.()?.positionCoach, engineWidget,
+    setStatusError, getPositionCoach: () => hooks.analyzeSession?.()?.positionCoach, engineWidget,
     activeViewName, explorerEvalEngine, explorerDrawerOpen, refreshExplorerPanel,
   })).catch((error) => { settingsActionsPromise = null; throw error; });
   return settingsActionsPromise;

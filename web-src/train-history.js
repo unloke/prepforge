@@ -8,6 +8,9 @@
 // re-render after completion adds nothing. Storage failures return false and
 // never throw into training completion.
 
+import { countOf } from "./plural.js";
+import { sessionMoves } from "./train-moves.js";
+
 const PREFIX = 'pf.trainHistory:';
 
 export const HISTORY_LIMITS = {
@@ -89,17 +92,17 @@ export function saveRun(ownerId, run, storage = browserStorage()) {
 
 export function saveSmartRun(ownerId, smart, stats, storage = browserStorage(), now = new Date()) {
   if (!smart?.sessionId || !smart.generation || !smart.queue?.length ||
-      !Number.isInteger(smart.cardIndex) || smart.cardIndex < smart.queue.length ||
-      !Number.isInteger(smart.cardsDone) || smart.cardsDone < 0) return false;
+      !Number.isInteger(smart.cardIndex) || smart.cardIndex < smart.queue.length) return false;
   if (!['correct', 'mistakes', 'skipped'].every(key => isCount(stats?.[key]))) return false;
   const repertoires = [...new Set(smart.queue.map(card => card.repertoire_name).filter(Boolean))];
   if (!repertoires.length && smart.repertoireName) repertoires.push(smart.repertoireName);
   return saveRun(ownerId, {
     id: `${smart.sessionId}:${smart.generation}`, mode: smart.rehearse ? 'all_lines' : 'smart', blitz: !!smart.blitz, repertoires,
     startedAt: smart.generation, finishedAt: now.toISOString(),
-    // Cards served: a skipped card was served too, so a session with skips
-    // never reads as "0 cards".
-    cards: smart.cardsDone + stats.skipped, correct: stats.correct, mistakes: stats.mistakes,
+    // The moves the run finished, skipped ones included, so a session with
+    // skips never reads as "0 moves". `cards` is the field's stored name, kept
+    // so the history already on the device stays readable.
+    cards: sessionMoves(smart.queue, smart.cardIndex).done, correct: stats.correct, mistakes: stats.mistakes,
     skipped: stats.skipped, learned: stats.learned || 0,
   }, storage);
 }
@@ -109,7 +112,7 @@ export function runSummary(run) {
   if (run.mode === 'play') return run.result || 'Game';
   const attempts = run.correct + run.mistakes;
   if (attempts) return `${Math.round((run.correct / attempts) * 100)}% first try`;
-  return run.learned ? `${run.learned} learned` : `${run.cards} cards`;
+  return run.learned ? `${run.learned} learned` : countOf(run.cards, 'move');
 }
 
 export function recentRuns(ownerId, count, storage = browserStorage()) {

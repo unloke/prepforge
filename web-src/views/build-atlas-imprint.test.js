@@ -48,7 +48,7 @@ afterEach(() => { preparation.onResult = null; });
 
 describe("Atlas imprint follows the owner's mastery", () => {
   it("shows the colour that lands after the Atlas opened", async () => {
-    const buildState = { build: { repertoire_id: "r1", revision: 1, name: "KP", color: "white", nodes }, buildMastery: null };
+    const buildState = { build: { repertoire_id: "r1", revision: 1, name: "KP", color: "white", nodes }, buildMastery: null, buildNodeById: new Map(nodes.map((n) => [n.id, n])) };
     const appState = { sharedToken: null };
     let resolve;
     const api = vi.fn(() => new Promise((done) => { resolve = done; }));

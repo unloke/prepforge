@@ -431,8 +431,10 @@ export function renderReportBlock(host, { moves, evalGraph = [], positionEvals =
 // A review that ran without Maia offers to run the game again with it. That
 // runs the PGN box again, so it needs a game in the box.
 let findGreatAnalysis = null;
-export function paintFindGreat(analysis) {
+let findGreatRerun = () => {};
+export function paintFindGreat(analysis, rerun = findGreatRerun) {
   findGreatAnalysis = analysis;
+  findGreatRerun = rerun;
   const btn = document.getElementById("analysis-find-great");
   if (!btn) return;
   btn.hidden = !(analysis?.quality?.maia?.available === false && document.getElementById("pgn-input")?.value.trim());
@@ -449,15 +451,11 @@ export function paintFindGreat(analysis) {
     const maia = await startDownload("maia");
     btn.disabled = false;
     if (maia.phase !== "ready") {
-      paintFindGreat(findGreatAnalysis);
+      paintFindGreat(findGreatAnalysis, findGreatRerun);
       setStatusError(maia.error || "Maia could not start. Retry.");
       return;
     }
     setPref("maiaAnalysis", true);
-    const runBtn = document.getElementById("run-analysis");
-    if (runBtn) {
-      if (runBtn.dataset) runBtn.dataset.forceReview = "1";
-      runBtn.click();
-    }
+    findGreatRerun();
   });
 }

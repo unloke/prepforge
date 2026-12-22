@@ -2,6 +2,7 @@ import { html } from "../html.js";
 import { enterRows } from "../list-enter.js";
 import { TRAINING_SYNC_TEXT } from "../sync-chip.js";
 import { START_FEN, moveLineHtml, moveTextHtml, walkPathText } from "../move-text.js";
+import { sessionMoves } from "../train-moves.js";
 // Train tab rendering (lazy-loaded from app.js).
 
 // The last plies of a numbered line ("1.e4 c6 2.d4 d5" → "2.d4 d5"): which
@@ -73,11 +74,12 @@ export function createTrainView({
   }
 
   // The header's one progress figure and the one bar under it.
-  function paintProgress(done, total, unit) {
+  function paintProgress(done, at, total) {
     total = Math.max(1, total);
+    const current = Math.max(1, Math.min(at, total));
     const label = document.getElementById("train-line-label");
-    label.textContent = `${Math.min(done + 1, total)} / ${total}`;
-    label.title = `${unit} ${Math.min(done + 1, total)} of ${total}`;
+    label.textContent = `${current} / ${total}`;
+    label.title = `Move ${current} of ${total}`;
     document.getElementById("train-progress-fill").style.width = `${Math.round((done / total) * 100)}%`;
     const bar = document.getElementById("train-progress");
     // A short session reads as one tick per item.
@@ -175,7 +177,8 @@ export function createTrainView({
     // The header's count and bar are the session's one progress figure; a
     // second "Move 1 / 2" for the card's own moves read as the same count twice.
     renderLinePath(prompt.target?.line || "");
-    paintProgress(prompt.card_index, prompt.total_cards, "Card");
+    const moves = sessionMoves(trainState.smart?.queue, prompt.card_index);
+    paintProgress(moves.done, moves.at, moves.total);
     paintCardKind(prompt.kind, Boolean(prompt.retry || trainState.smart?.queue?.[prompt.card_index]?.retry));
     renderUpNext();
   }

@@ -34,7 +34,7 @@ it.each([false,true])('Settings reads wait for pending write (failure=%s)', asyn
   const api = vi.fn((_url, options)=> options?.method==='POST' ? post.promise : Promise.resolve({stockfish_depth:failure?12:20}));
   const renderSettings = vi.fn();
   const actions = createSettingsActions({...asSlices(appState), currentOwnerId:()=> 'owner',api,ensureSettingsView:async()=>({renderSettings}),
-    applySettingsPayload:p=>{appState.settings=p;},applyServerEngineGating:noop,setStatusError:noop,
+    applySettingsPayload:p=>{appState.settings=p;},setStatusError:noop,
     getPositionCoach:()=>({cancel:noop}),engineWidget:{onDepthSettingChanged:depthChanged},activeViewName:()=> 'settings',
     explorerEvalEngine:{sync:async()=>{}},explorerDrawerOpen:()=>false});
   const saving = actions.saveSettings({stockfish_depth:20});
@@ -142,7 +142,7 @@ it('download responses become Blob directly without text parsing',async()=>{
 it('a Settings read still runs after a write during lazy view loading',async()=>{
   const view=deferred(),appState={signedIn:true};
   const renderSettings=vi.fn();const api=vi.fn(async(_url,options)=>options?.method==='POST'?{maia_rating:2000}:{maia_rating:2000});
-  const actions=createSettingsActions({...asSlices(appState), currentOwnerId:()=> 'owner',api,ensureSettingsView:()=>view.promise,applySettingsPayload:p=>{appState.settings=p;},applyServerEngineGating:noop,setStatusError:noop,explorerDrawerOpen:()=>false});
+  const actions=createSettingsActions({...asSlices(appState), currentOwnerId:()=> 'owner',api,ensureSettingsView:()=>view.promise,applySettingsPayload:p=>{appState.settings=p;},setStatusError:noop,explorerDrawerOpen:()=>false});
   const load=actions.loadSettingsOnce();await actions.saveSettings({maia_rating:2000});
   view.resolve({renderSettings});await load;
   expect(api).toHaveBeenCalledTimes(2);expect(renderSettings).toHaveBeenCalledWith({maia_rating:2000});
