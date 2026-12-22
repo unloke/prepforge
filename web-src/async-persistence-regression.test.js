@@ -432,10 +432,10 @@ it("a late Generate save response cannot hydrate the repertoire the user left", 
   let current = true;
   const hydrateBuild = vi.fn();
   const run = new Function("postBuildWrite", "hydrateBuild", "isCurrent", "controller",
-    "generatedRepertoireId", "generatedBaseRevision", "nodeId", "plan",
+    "generatedRepertoireId", "generatedBaseRevision", "nodeId", "anchorId", "plan",
     `return (async () => { ${source.slice(start, end)} })();`);
   const pending = run(() => response.promise, hydrateBuild, () => current,
-    new AbortController(), "A", 1, "node", {});
+    new AbortController(), "A", 1, "node", "node", {});
   current = false;
   response.resolve({ repertoire_id: "A", nodes: [] }); await pending;
   expect(hydrateBuild).not.toHaveBeenCalled();
