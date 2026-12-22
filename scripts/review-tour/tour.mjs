@@ -338,6 +338,9 @@ async function tour(kind) {
       let hits = all.filter((x) => same(b, x.fen_before));
       const its = banner.match(/^It's (\S+)/);
       if (its) hits = hits.filter((h) => h.san === its[1]).concat(hits);
+      // Two repertoires can share a position: answer the one this card drills.
+      const drilled = ((await page.locator("#train-board-label").innerText().catch(() => "")) || "").split(" · ")[0];
+      if (drilled) hits = hits.filter((h) => h.rep === drilled).concat(hits.filter((h) => h.rep !== drilled));
       if (!hits.length) { await page.waitForTimeout(40); continue; }
       const label = await page.locator("#train-line-label").innerText().catch(() => "");
       if (label) progress.add(label.split("/")[1]?.trim());
