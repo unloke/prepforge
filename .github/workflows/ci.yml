@@ -155,7 +155,7 @@ jobs:
           UI_V2_SMOKE_CONCURRENCY: "2"
         run: npm run smoke:ui-v2
 
-  # Every iPhone browser is WebKit: the Last game flow runs there too.
+  # Every iPhone browser is WebKit: the Lichess reads run there too.
   ui-smoke-webkit:
     runs-on: ubuntu-latest
     steps:
@@ -170,11 +170,11 @@ jobs:
         run: npm run build
       - name: Install Playwright WebKit
         run: npx playwright install --with-deps webkit
-      - name: Last game smoke (WebKit)
+      - name: Lichess network smoke (WebKit)
         timeout-minutes: 8
         env:
           SMOKE_BROWSER: webkit
-        run: node scripts/smoke/ui-v2/last-game-smoke.mjs
+        run: node scripts/smoke/ui-v2/lichess-network-smoke.mjs
 
   # Keep the existing required check: every shard and the unit/build job must pass.
   js:
