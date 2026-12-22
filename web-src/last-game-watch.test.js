@@ -71,15 +71,11 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
     ...asSlices(appState), notices,
     window: win, document: doc,
     api: (...args) => slots.api(...args),
-    lichessGames: {
-      abandon: vi.fn(),
-      // Lichess /api/users/status through the shared reader: its text, or a throw.
-      status: async (ids) => {
-        const resp = await slots.status(`https://lichess.org/api/users/status?ids=${ids}`, { cache: "no-store" });
-        if (resp.status === 429) throw Object.assign(new Error("429"), { retryInMs: 60_000 });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        return JSON.stringify(await resp.json());
-      },
+    lichessGames: { abandon: vi.fn(), status: async (ids) => { // the shared reader: text, or a throw
+      const resp = await slots.status(`https://lichess.org/api/users/status?ids=${ids}`, { cache: "no-store" });
+      if (!resp.ok) throw Object.assign(new Error(`HTTP ${resp.status}`), resp.status === 429 ? { retryInMs: 60_000 } : {});
+      return JSON.stringify(await resp.json());
+    },
       recentSources: vi.fn(async names => ({
       sources: names.map(username => ({ username, pgn: "1. e4 *" })), sourceErrors: [],
     })) },
@@ -398,11 +394,9 @@ describe("latest-game watch", () => {
     const h = watchHarness({ latestSequence: [gamePayload("base")] });
     h.startLichessGameWatch();
     await h.checkLatestLichessGame();
-    h.listeners.get("doc:visibilitychange")();
-    expect(h.deps.lichessGames.abandon).not.toHaveBeenCalled();
-    h.listeners.get("win:blur")();
-    h.listeners.get("doc:visibilitychange")();
-    expect(h.deps.lichessGames.abandon).toHaveBeenCalledTimes(1);
+    const { abandon } = h.deps.lichessGames, focus = h.listeners.get("win:focus");
+    focus(); expect(abandon).not.toHaveBeenCalled();
+    h.listeners.get("win:blur")(); focus(); expect(abandon).toHaveBeenCalledTimes(1);
   });
 
   it("a probe Lichess asked to pause looks again once the pause ends", async () => {
@@ -415,8 +409,7 @@ describe("latest-game watch", () => {
     timers.length = 0;
     await h.checkLatestLichessGame();
     expect(timers.map((t) => t.ms)).toEqual([60_000]);
-    timers[0].fn();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    timers[0].fn(); await new Promise((resolve) => setTimeout(resolve, 0));
     expect(h.shown.map((s) => s.opts.key)).toEqual(["newgame-fresh"]);
   });
 
