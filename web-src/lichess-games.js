@@ -59,18 +59,42 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
     return queue(() => readNow(url, accept, signal));
   }
 
+  // Each read races its own deadline, so the queue never waits on a fetch that
+  // does not settle. A phone suspends the page while the user plays in another
+  // app: a read still out when the page comes back is dropped at once
+  // (`abandon`) instead of holding the next check until its deadline.
+  const live = new Set();
+  function abandon() {
+    for (const drop of [...live]) drop();
+  }
+
   async function readNow(url, accept, signal) {
     const wait = cooldownUntil - now();
     if (wait > 0) throw new LichessRateLimited(wait);
-    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    signal?.addEventListener("abort", cancel, { once: true });
+    let drop;
+    const dropped = new Promise((_, reject) => {
+      drop = () => { controller.abort(); reject(new Error("Could not reach Lichess")); };
+    });
+    const timer = setTimeout(drop, TIMEOUT_MS);
+    live.add(drop);
+    try {
+      return await Promise.race([exchange(url, accept, controller.signal, signal), dropped]);
+    } finally {
+      clearTimeout(timer);
+      live.delete(drop);
+      signal?.removeEventListener("abort", cancel);
+    }
+  }
+
+  async function exchange(url, accept, own, signal) {
     let resp;
     try {
       // no-store: "the newest game" must come from Lichess on every read. A
       // cached export kept serving an older game until it expired.
-      resp = await doFetch(url, {
-        headers: { Accept: accept }, cache: "no-store",
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      });
+      resp = await doFetch(url, { headers: { Accept: accept }, cache: "no-store", signal: own });
     } catch (error) {
       if (signal?.aborted) throw error;
       throw new Error("Could not reach Lichess");
@@ -81,6 +105,8 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
       cooldownUntil = now() + waitMs;
       throw new LichessRateLimited(waitMs);
     }
+    // Lichess does not know the account (closed or renamed): it has no games.
+    if (resp.status === 404) return "";
     if (!resp.ok) throw new Error(`Lichess responded with HTTP ${resp.status}`);
     return resp.text();
   }
@@ -121,13 +147,15 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
 
   // The newest game across several identities, or { has_game: false }. NDJSON
   // carries lastMoveAt, the game's true finish time; `moves` adds its PGN. One
-  // identity failing never blocks the others; only all failing throws.
+  // identity failing makes the newest game unknown: answering with another
+  // account's older game would open the wrong game, so it throws instead.
   async function newest(usernames, { moves = false, signal } = {}) {
     const names = [...new Set((usernames || []).map((name) => String(name || "").trim()).filter(Boolean))];
     const reads = await Promise.allSettled(names.map(name => readGames(name, 1, moves, signal)));
+    const failed = reads.find((result) => result.status === "rejected");
+    if (failed) throw failed.reason;
     let best = null;
     reads.forEach((result, index) => {
-      if (result.status !== "fulfilled") return;
       const line = result.value.split("\n").find((text) => text.trim());
       let game;
       try { game = JSON.parse(line); } catch { return; }
@@ -141,10 +169,7 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
       const key = (g) => `${g.finished_at || ""}|${g.lichess_id || ""}`;
       if (!best || key(found) > key(best)) best = found;
     });
-    if (best) return best;
-    const failed = reads.find((result) => result.status === "rejected");
-    if (failed) throw failed.reason;
-    return { has_game: false };
+    return best || { has_game: false };
   }
 
   async function probe(names, api) {
@@ -153,7 +178,12 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
     return game;
   }
 
-  return { recentPgn, recentSources, newest, probe, queue };
+  // Who of these accounts is in a game now, as Lichess's JSON text.
+  function status(ids) {
+    return read(`https://lichess.org/api/users/status?ids=${ids}`, "application/json");
+  }
+
+  return { recentPgn, recentSources, newest, probe, status, abandon };
 }
 
 export const lichessGames = createLichessGames();
