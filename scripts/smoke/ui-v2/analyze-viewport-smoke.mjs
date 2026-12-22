@@ -377,7 +377,11 @@ async function runViewport(vp) {
   // Run the REAL analysis pipeline on the demo PGN (5-ply Ruy fragment).
   check(await page.locator("#pgn-input").inputValue() === "", "Analyze should start with an empty PGN source");
   // Leaving the box with a game in it reviews the game.
-  await page.locator("#pgn-input").evaluate((el, pgn) => { el.value = pgn; el.dispatchEvent(new Event("change")); }, DEMO_PGN_MOVETEXT);
+  await page.locator("#pgn-input").evaluate((el, pgn) => {
+    el.value = pgn;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change"));
+  }, DEMO_PGN_MOVETEXT);
   // Stockfish at depth 4 over ~5 positions finishes in well under a second;
   // wait on the RESULTS, not a fixed sleep.
   await page.waitForFunction(

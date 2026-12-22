@@ -32,11 +32,16 @@ it("reviews a typed game when the box is left, and a pasted one only once", asyn
   try {
     const h = harness("1. e4 e5 *");
     bindPgnInput(h);
-    h.listeners.paste(); await vi.runAllTimersAsync();
+    // A paste fires input before its own handler runs.
+    h.listeners.paste(); h.listeners.input(); await vi.runAllTimersAsync();
+    h.listeners.change(); await vi.runAllTimersAsync();
+    expect(h.loadPgnIntoAnalyze).toHaveBeenCalledTimes(1);
+    // The app rewrites the box as its tree changes: leaving it then is no edit.
+    h.input.value = '[Event "?"]\n\n1. e4 e5 *';
     h.listeners.change(); await vi.runAllTimersAsync();
     expect(h.loadPgnIntoAnalyze).toHaveBeenCalledTimes(1);
     h.input.value = "1. d4 d5 *";
-    h.listeners.change(); await vi.runAllTimersAsync();
+    h.listeners.input(); h.listeners.change(); await vi.runAllTimersAsync();
     expect(h.loadPgnIntoAnalyze).toHaveBeenCalledTimes(2);
     expect(h.runAnalysis).toHaveBeenCalledTimes(2);
   } finally { vi.useRealTimers(); }

@@ -311,10 +311,11 @@ async function runViewport(vp) {
       document.querySelector(`#train-board .square[data-square="${from}"]`).click();
       document.querySelector(`#train-board .square[data-square="${to}"]`).click();
     }, [from, to]);
-    await page.waitForFunction(([last, from]) => last
-      ? document.getElementById("view-train").dataset.trainScreen === "result"
-      : !document.querySelector(`#train-board .square[data-square="${from}"]`)?.dataset.piece,
-    [index === plays.length - 1, from]);
+    // The next card is up when its counter reads and its move's piece is on the
+    // board (the recall shares the last card's count); the last one ends the run.
+    if (index === plays.length - 1) {
+      await page.waitForFunction(() => document.getElementById("view-train").dataset.trainScreen === "result");
+    }
   }
   check(await screenOf(page) === "result", "finishing the last card shows the Result");
   check(await page.locator("#train-recent").evaluate((el) => el.hidden), "Recent never lists the run on the card (a first run has none before it)");

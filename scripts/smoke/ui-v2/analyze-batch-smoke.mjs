@@ -91,7 +91,7 @@ try {
     await page.locator("#view-analyze:not([hidden])").waitFor();
     // A box of several games left by the user is reviewed as a batch, with no question.
     const firstDone = page.waitForResponse(response => response.url().endsWith("/api/analyze/save") && response.ok());
-    await page.locator("#pgn-input").evaluate((el, pgn) => { el.value = pgn; el.dispatchEvent(new Event("change")); }, pgns.join("\n\n"));
+    await page.locator("#pgn-input").evaluate((el, pgn) => { el.value = pgn; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change")); }, pgns.join("\n\n"));
     await firstDone;
     await page.waitForFunction(() => document.getElementById("analysis-import-select") && !document.querySelector('#analysis-job-dock .notice[data-state="running"]'));
     await page.locator('#analysis-moves [data-node-id="m6"]').evaluate(el => el.click());

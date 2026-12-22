@@ -33,19 +33,18 @@ export async function openPgnInput({
 // A paste is a whole game: open and review it at once, with its errors shown
 // and the sheet closed. Typing is left to the box's quiet live sync
 // (analyze-entry) until the box is left; a game typed in then reviews the same
-// way. A paste the box is then left with is the game already opened.
+// way. Only the user's own edits count: the app rewrites the box as the tree
+// changes, and leaving it after a paste or such a rewrite opens nothing new.
 export function bindPgnInput(deps) {
   const input = (deps.document || globalThis.document).getElementById("pgn-input");
-  let pasted = null;
-  const open = () => void openPgnInput(deps).catch((error) => deps.setStatusError(error.message));
-  input.addEventListener("paste", () => setTimeout(() => {
-    pasted = input.value.trim();
-    open();
-  }, 0));
+  let typed = false;
+  const open = () => {
+    typed = false;
+    void openPgnInput(deps).catch((error) => deps.setStatusError(error.message));
+  };
+  input.addEventListener("input", () => { typed = true; });
+  input.addEventListener("paste", () => setTimeout(open, 0));
   input.addEventListener("change", () => {
-    const text = input.value.trim();
-    const already = text === pasted;
-    pasted = null;
-    if (text && !already) open();
+    if (typed && input.value.trim()) open();
   });
 }

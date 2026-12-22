@@ -521,7 +521,10 @@ ${G2_PGN}`;
     // A single-mode re-run of the box is that one game: the server accepts it and
     // its tags stay with its own moves.
     const postsBeforeRerun = preparePosts.length;
-    await page.locator("#pgn-input").evaluate((el) => el.dispatchEvent(new Event("change")));
+    await page.locator("#pgn-input").evaluate((el) => {
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change"));
+    });
     await page.waitForFunction(
       () => !document.getElementById("analysis-results").hidden &&
         !document.querySelector('#analysis-job-dock .notice[data-state="running"]'),
