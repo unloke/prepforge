@@ -17,7 +17,7 @@ function score(run) {
 
 const pctText = (run, scored) => (run.mode === 'play' ? runSummary(run) : scored.pct === null ? '—' : `${scored.pct}%`);
 // A run of new moves only has no first answers; it still taught something.
-const scoreLabel = (run, scored) => run.mode === 'play' ? `${run.moves} move${run.moves === 1 ? '' : 's'}`
+const scoreLabel = (run, scored) => run.mode === 'play' ? `${run.cards} move${run.cards === 1 ? '' : 's'}`
   : scored.label ? `${scored.label} first try` : run.learned ? `${run.learned} learned` : 'no first answers';
 
 function runName(run) {
@@ -33,7 +33,7 @@ function lead(run) {
     <h3 class="th-name" title="${runName(run)}">${runName(run)}</h3>
     <div class="th-figures">
       <div class="th-figure is-lead"><b data-history-first-try>${pctText(run, scored)}</b><span>${scoreLabel(run, scored)}</span></div>
-      ${run.mode === 'play' ? '' : html`${figure(run.moves, 'moves', 'data-history-moves')}
+      ${run.mode === 'play' ? '' : html`${figure(run.cards, 'moves', 'data-history-moves')}
       ${figure(run.mistakes, 'missed', 'data-history-missed', run.mistakes ? 'is-missed' : '')}
       ${figure(run.skipped, 'skipped', 'data-history-skipped')}`}
     </div>
@@ -42,7 +42,7 @@ function lead(run) {
 
 const row = run => {
   const scored = score(run);
-  const tip = run.mode === 'play' ? scoreLabel(run, scored) : `${run.moves} moves · ${scoreLabel(run, scored)} · ${run.mistakes} missed · ${run.skipped} skipped`;
+  const tip = run.mode === 'play' ? scoreLabel(run, scored) : `${run.cards} moves · ${scoreLabel(run, scored)} · ${run.mistakes} missed · ${run.skipped} skipped`;
   const content = html`<span class="th-run-main"><b class="th-name" title="${runName(run)}">${runName(run)}</b>
       <span class="th-when">${modeLabel(run)} · <time datetime="${run.finishedAt}">${DATE.format(new Date(run.finishedAt))}</time></span></span>
     <span class="th-run-score"><b>${pctText(run, scored)}</b><span>${scoreLabel(run, scored)}</span></span>`;

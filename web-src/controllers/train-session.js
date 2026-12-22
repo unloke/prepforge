@@ -757,7 +757,7 @@ function endPlayGame(title, failure = "") {
       pgn: playSessionPgn(play, appState.lichessUsername), userColor: play.userColor,
       repertoires: (play.repertoires || []).map((rep) => rep.name).filter(Boolean),
       startedAt: new Date(play.startedAt).toISOString(), finishedAt: new Date().toISOString(),
-      moves: play.history.filter((ply) => ply.by === "user").length, correct: 0, mistakes: 0, skipped: 0, learned: 0,
+      cards: play.history.filter((ply) => ply.by === "user").length, correct: 0, mistakes: 0, skipped: 0, learned: 0,
     });
   }
   showTrainResult({ ...playResult(play), runId: `play:${play.startedAt}` });

@@ -39,7 +39,7 @@ function isRun(run) {
     RUN_MODES.includes(run.mode) && typeof run.blitz === 'boolean' &&
     Array.isArray(run.repertoires) && run.repertoires.every(name => typeof name === 'string') &&
     typeof run.finishedAt === 'string' && Number.isFinite(Date.parse(run.finishedAt)) &&
-    [run.moves, run.correct, run.mistakes, run.skipped].every(isCount);
+    [run.cards, run.correct, run.mistakes, run.skipped].every(isCount);
 }
 
 // Newest first by the run's own finish time: a clock that stepped backwards
@@ -99,9 +99,10 @@ export function saveSmartRun(ownerId, smart, stats, storage = browserStorage(), 
   return saveRun(ownerId, {
     id: `${smart.sessionId}:${smart.generation}`, mode: smart.rehearse ? 'all_lines' : 'smart', blitz: !!smart.blitz, repertoires,
     startedAt: smart.generation, finishedAt: now.toISOString(),
-    // Moves reached, skipped ones included, so a session with skips never
-    // reads as "0 moves".
-    moves: sessionMoves(smart.queue, smart.cardIndex).done, correct: stats.correct, mistakes: stats.mistakes,
+    // The moves the run finished, skipped ones included, so a session with
+    // skips never reads as "0 moves". `cards` is the field's stored name, kept
+    // so the history already on the device stays readable.
+    cards: sessionMoves(smart.queue, smart.cardIndex).done, correct: stats.correct, mistakes: stats.mistakes,
     skipped: stats.skipped, learned: stats.learned || 0,
   }, storage);
 }
@@ -111,7 +112,7 @@ export function runSummary(run) {
   if (run.mode === 'play') return run.result || 'Game';
   const attempts = run.correct + run.mistakes;
   if (attempts) return `${Math.round((run.correct / attempts) * 100)}% first try`;
-  return run.learned ? `${run.learned} learned` : countOf(run.moves, 'move');
+  return run.learned ? `${run.learned} learned` : countOf(run.cards, 'move');
 }
 
 export function recentRuns(ownerId, count, storage = browserStorage()) {
