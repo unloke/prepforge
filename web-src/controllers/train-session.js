@@ -1143,7 +1143,7 @@ async function presentSmartPrompt(prompt, { attempt = 1 } = {}) {
     setTrainBanner(
       "move",
       others.length ? `Your move · except ${others.join(", ")}` : "Your move",
-      `${trainState.smart.cardKinds[prompt.kind]?.label || "Review"} · ${cueSan ? `answer ${cueSan}` : "play your prep"}`,
+      `${prompt.retry ? "Retry" : smart.cardKinds[prompt.kind]?.label || "Review"} · ${cueSan ? `answer ${cueSan}` : "play your prep"}`,
     );
     if (smart.blitz && smart.attempt === 1) startBlitzTimer(smart, prompt);
     else clearBlitzTimer();

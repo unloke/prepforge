@@ -171,7 +171,7 @@ describe("repertoire load isolation", () => {
       reapplyPendingBuildNodes: vi.fn(), reapplyPendingBuildDeletes: vi.fn(),
       indexBuildNodes: (nodes) => new Map(nodes.map((node) => [node.id, node])),
       resolveBuildId: (id) => id, buildOpMatchesRepertoire: () => true,
-      renderBuildSync: vi.fn(), syncWorkspaceUrl, hasPendingBuildOpsFor: () => false,
+      renderBuildSync: vi.fn(), scheduleReplyMeasure: vi.fn(), syncWorkspaceUrl, hasPendingBuildOpsFor: () => false,
       setBuildSync: vi.fn(), scheduleBuildFlush: vi.fn(),
     });
     const payload = { repertoire_id: "B", nodes: [{ id: "root", depth: 0 }], selected_node_id: "root" };

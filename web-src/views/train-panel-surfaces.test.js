@@ -1,6 +1,6 @@
 ﻿// Structure comes from space and tone, not from hairlines. The panel's
 // surfaces are separated by a step in tone: the coach banner is a soft strip,
-// the up-next and the health rows are soft fields, and the cards are not
+// the health rows are soft fields, and the cards are not
 // boxes at all. The rules that used to draw those lines are gone.
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -25,12 +25,6 @@ it("the coach banner sits on the panel, not in a ruled or tinted strip", () => {
 it("the session card is not a box", () => {
   expect(rule("#view-train .tcard")).toMatch(/border: 0/);
   expect(rule("#view-train .tcard > h3")).toMatch(/border-bottom: 0/);
-});
-
-it("the up-next is one soft field with the rows spaced inside it", () => {
-  expect(rule(".upnext")).toMatch(/background: var\(--panel-soft\)/);
-  expect(rule(".upnext")).not.toMatch(/border-top/);
-  expect(rule(".un-row")).not.toMatch(/border-bottom/);
 });
 
 it("the result card's cells are soft fields and what changed is one unruled line", () => {

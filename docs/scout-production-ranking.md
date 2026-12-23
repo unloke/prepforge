@@ -2,11 +2,28 @@
 
 Scoring version **11** (`SCOUT_SCORING_VERSION = 11`); Module B identity remains `scout-v2`.
 
-Production shows twelve observed opening lines per colour (fewer only when the
-games hold fewer distinct branches). Every row is a real game's line played to the end of the
-opening; no row is a truncated prefix. Weak spots lead; the remaining slots are
-filled with the opponent's likeliest other lines. "No reachable weak spots in
-these games" appears only when no line qualifies at all.
+The plan comes from the prep tree below. The opponent's observed opening lines are
+ranked separately by the evidence that follows (`rankedOpeningBranches`,
+`scout-preparation-value.js`).
+
+## Personalized Prep Tree and Path Guard (v11)
+
+Production personalizes opening recommendations with Scout-ML v4 (`web-src/scout-personalize.js`
+and `web-src/scout-prep-tree.js`):
+
+1. **HPOS_HYB opponent policy**: recency-weighted opening counts tilt the Maia3 base policy.
+2. **Best-First B4 Discounted Expectimax prep tree**: expands up to `maxPly = 10` (`maxYouNodes = 18`)
+   ordered by discounted reach priority (`reachEst * 0.75^floor(ply / 2)`), evaluating batches
+   across a pooled browser Stockfish worker pool (`createPrepTreeSfClient`) that also reuses
+   deeper depth-12 hits from `scoutState.scanEvalCache`. Phones keep that pool to one worker.
+3. **B2 Passive Excess**: scores frequent opponent positions for habits where the opponent
+   plays measurably worse than rating peers (`HABIT_EXCESS = 0.015`).
+4. **Row path guard (`verifyPlanRow`)**: every user move along a published plan row must hold
+   at or above `PLAN_USER_FLOOR_CP = -90`, and opponent-ending rows receive an engine answer.
+
+The former `web-src/scout-path-guard.js` and `?scoutV13=1` experimental runtime were retired
+and moved to the `history` branch. Historical material on the `history` branch does not
+constrain current production ranking.
 
 ## Anchors
 
@@ -15,7 +32,7 @@ move with raw `n >= 3` and `n_eff >= 2`. The rest of the line is the observed
 continuation and is not charged as depth. `routeSupportGames`, `routeWdl`,
 `routeScorePct` and `selectionWdl` describe the anchor; `exactGames` counts games
 that played the whole line, `pathGames` the games behind each move. A line with
-no supported anchor has support 0 and is never planned.
+no supported anchor has support 0 and ranks last.
 
 ## Evidence and utility
 
@@ -46,85 +63,15 @@ U = R * weakness * (1 + 0.2 E) / (1 + 0.03 max(0, ceil(anchorPlies / 2) - 4))
 A weak spot requires anchor `n >= 3`, whole-route `R >= 0.10`, a Maia read, and
 positive utility. Maia's probability is used as a probability: it is never added
 to the W/D/L counts as a pseudo-game, and a candidate with no read is never
-treated as 50% — it has value 0 and can only fill a slot.
+treated as 50% — it has value 0 and ranks by `softValue = R (1 + (b - m) / b) (1 + 0.2 E) / cost`
+with `m = b`, i.e. pure reach and engine safety.
 
 `R` multiplies weighted child/parent support only at opponent decisions;
 our chosen moves multiply by one. Require whole-route `R >= 0.10` and the
 existing weakest-choice Jeffreys estimate >= 0.10. Raw reach, Wilson frequency
 and decision coverage remain diagnostics; coverage earns no selection reward.
 
-## Without Maia
-
-When Maia analysis is off (`MAIA_ENRICH_OFF`) or a line has no successful read,
-there is no weakness signal, so every utility is 0 and the plan is the
-opponent's likeliest reachable lines: fill order is
-`softValue = R (1 + (b - m) / b) (1 + 0.2 E) / cost` with `m = b` when unread,
-i.e. pure reach and engine safety. No row is labelled a weak spot, the report
-shows the Maia-off note with the setting that turns reads on, and there is no
-second historical ranking mode.
-
-## Pipeline and caches
-
-1. Exact observed opponent-terminal opening lines supply the candidate pool,
-   each annotated with its anchor (`annotateRouteEvidence`).
-2. The same value ranks eligible candidates for at most 300 Stockfish candidates
-   per colour. Before any Maia read exists the value is 0 everywhere, so the
-   queue is ordered by reach and engine safety (`softValue`) — never by history —
-   and the Maia pass re-ranks the same rows once reads land.
-   Depth 8 and three workers remain. Require a usable reply; reject
-   opponent-favouring mates and user CP below -75 (the only engine gate). `E` is one for a user mate,
-   `max(cp,0)/(100+max(cp,0))` for CP reads, and 0.1 when unavailable.
-3. Rows never share a canonical terminal FEN (four fields, without counters).
-   Counter-only transpositions also reuse engine reads under their existing cache keys.
-4. Selection (`selectPreparationRoutes`): anchors in utility order, one row each,
-   shown by the most common observed line through the anchor (more games behind
-   the first differing move), preferring a line that is itself weak when the
-   anchor has one. An anchor already covered by a picked line is skipped,
-   so a family of nested branches is one row. Then further lines by utility,
-   stubs under eight plies last. Every pass keeps the same rule: a row parts from
-   every picked line no later than its own anchor, so a slot stays empty rather
-   than repeat a branch past its anchor.
-   Once weak spots run out, `softValue` orders the fill: likely lines first,
-   tilted toward the ones Maia rates below their usual level.
-5. Maia supplies the weakness signal for the twelve reads per colour: global
-   64 attempts/pool and 12 successful reads per colour. The prefilter queue and
-   the global colour merge read the top of the list, so both use the same value.
-   Engine-unavailable fallback uses the same evidence, gates and selection.
-6. Derived branch/prefilter scopes use scoring version 10. Maia attempt scopes
-   also include scoring version and game-ID hash. Successful engine FEN/depth
-   and Maia FEN/rating read keys remain unchanged.
-
-`selectionBaseline` supplies the weighted cohort.
-`routeReach` remains the weakest-choice diagnostic;
-`preparationEvidence.conditionalReach` is whole-route weighted reach.
-`preparationEvidence` also exposes `maiaScore`, `baseline`, `weakness`, engine
-opportunity and `value`. Report sample sizes and summary confidence use
-anchor support; Maia results are identified separately.
-
-## Verification and comparison
-
-`scout-preparation-value.test.js` pins anchor-first ordering, fill order,
-alternatives and stub handling, and both directions of the model: changing only
-the Maia leaf score moves the ranking, changing only whole-game results does not.
-Scout regression tests retain legality, evidence transport, cancellation,
-cache and empty-plan UI coverage, plus reach, recency and transposition cases.
-
-The archived [route-ranking benchmark](https://github.com/unloke/prepforge/blob/archive/pre-cleanup-pr-307/scripts/scout-route-ranking-benchmark.mjs)
-reads the pinned Eric Rosen games and Stockfish cache offline and prints Markdown plus JSON.
-Frozen v9 candidate generation, queue math,
-engine gates and selector lived in `research/scout*-v9.js`, imported only by that
-benchmark. End-to-end and fallback measure the full ranking pipeline; same-pool
-compares selectors using a common cached assessed pool. Each version receives
-five warmups and thirty timed runs; diagnostics are excluded from timing.
-Missing NEW cache reads make end-to-end inconclusive. There is no engine refresh.
-Maia does not run offline, so every row has no read and no weak spot: the
-benchmark compares slate shape, reach, uniqueness and runtime, not weakness.
-
-Both versions are judged on the same anchor evidence. The acceptance targets
-are a full slate of twelve, rows of at least eight plies, reach >= 10% with
-median >= half OLD's, zero anchor support below three, no nested or duplicate
-rows, median runtime <= 125% and p95 <= 150% of OLD. Results on one
-in-sample corpus do not establish predictive quality.
+## Backtest
 
 `scripts/scout-backtest.mjs <games.pgn> <username>` is the chronological
 held-out check: it fits the opponent-history model (HPOS) on a player's older
@@ -133,22 +80,3 @@ once per recency half-life (30, 90, 180 days, none). Maia does not run in
 Node, so the base policy is uniform there: it measures what history adds,
 which is what the half-life tunes. Change the half-life only on what it shows
 across several players.
-
-## Personalized Prep Tree and Path Guard (v11)
-
-Production personalizes opening recommendations with Scout-ML v4 (`web-src/scout-personalize.js`
-and `web-src/scout-prep-tree.js`):
-
-1. **HPOS_HYB opponent policy**: recency-weighted opening counts tilt the Maia3 base policy.
-2. **Best-First B4 Discounted Expectimax prep tree**: expands up to `maxPly = 10` (`maxYouNodes = 18`)
-   ordered by discounted reach priority (`reachEst * 0.75^floor(ply / 2)`), evaluating batches
-   across a pooled browser Stockfish worker pool (`createPrepTreeSfClient`) that also reuses
-   deeper depth-12 hits from `scoutState.scanEvalCache`. Phones keep that pool to one worker.
-3. **B2 Passive Excess**: scores frequent opponent positions for habits where the opponent
-   plays measurably worse than rating peers (`HABIT_EXCESS = 0.015`).
-4. **Row path guard (`verifyPlanRow`)**: every user move along a published plan row must hold
-   at or above `PLAN_USER_FLOOR_CP = -90`, and opponent-ending rows receive an engine answer.
-
-The former `web-src/scout-path-guard.js` and `?scoutV13=1` experimental runtime were retired
-and moved to the `history` branch. Historical material on the `history` branch does not
-constrain current production ranking.

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timezone
-from typing import Optional, Tuple
+from typing import Mapping, Optional, Tuple
 
 from prepforge_chess.core.models import (
     TrainingProgress,
@@ -27,6 +27,7 @@ def grade_attempt(
     hinted: bool,
     owner_user_id: Optional[str],
     answered_at: Optional[datetime] = None,
+    reach: Mapping[Tuple[str, str], float],
 ) -> Tuple[TrainingSession, TrainingProgress]:
     """Grade a first attempt inside ``conn``'s transaction: read-modify-write the
     progress row under its lock (so a concurrent attempt on the same card is
@@ -35,7 +36,9 @@ def grade_attempt(
     ``answered_at`` is when the player answered, for an answer synced later
     than it was given. The review is dated then, no earlier than the move's
     stored review and no later than now, so FSRS measures the interval that
-    was actually recalled."""
+    was actually recalled.
+
+    ``reach`` (progress.measured_reach) sets how well this move must be known."""
     stored = repository.lock_training_progress(
         conn, repertoire_id=repertoire_id, node_id=node_id, owner_user_id=owner_user_id
     )
@@ -46,7 +49,7 @@ def grade_attempt(
         reviewed_at = min(now, max(given, stored.last_reviewed_at or given))
     session, progress = record_attempt(
         session=session, progress=stored, node_id=node_id, correct=correct, hinted=hinted,
-        now=reviewed_at,
+        now=reviewed_at, reach=reach.get((repertoire_id, stored.card_key)),
     )
     session = replace(session, updated_at=now)
     repository.write_training_progress(
@@ -67,6 +70,7 @@ def record_attempt(
     correct: bool,
     hinted: bool = False,
     now: Optional[datetime] = None,
+    reach: Optional[float] = None,
 ) -> Tuple[TrainingSession, TrainingProgress]:
     timestamp = now or _utc_now()
     recalled = correct and not hinted
@@ -74,7 +78,7 @@ def record_attempt(
     mistakes = list(session.mistakes)
     mastered = list(session.mastered_nodes)
 
-    updated_progress = review(progress, rating_for(correct, hinted=hinted), now=timestamp)
+    updated_progress = review(progress, rating_for(correct, hinted=hinted), now=timestamp, reach=reach)
 
     if correct:
         if node_id in mistakes:
