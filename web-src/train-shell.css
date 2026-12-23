@@ -241,7 +241,7 @@
 
 /* A drill panel with nothing in it yet (a rehearsal before its first answer)
    draws no empty box under the banner. */
-#train-progress-panel:not(:has(> :not([hidden], :empty, .train-session-meta), #train-card-kind:not([hidden]), .train-stats-line:not(:empty))) { display: none; }
+#train-progress-panel:not(:has(> :not([hidden], :empty, .train-session-meta), .train-stats-line:not(:empty))) { display: none; }
 
 /* ---- Home's lead: Due queue is the one big block. Its count is the largest
    figure on Home, its Start the one filled action, and the next cards sit
@@ -273,13 +273,8 @@
 .train-due-rep .color-dot { margin-right: 6px; vertical-align: 0; }
 .train-due-pos { flex: none; max-width: 40%; margin-left: auto; overflow: hidden; font-size: var(--fs); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .train-due-pos:empty { display: none; }
-/* Up next's repertoire is one run of text so its ellipsis can show: as a flex
-   box beside its dot, a long name was cut mid-letter at the panel edge. */
-#view-train .un-rep { display: block; min-width: 0; }
-#view-train .un-rep .color-dot { display: inline-block; margin-right: 6px; vertical-align: -1px; }
 /* A quiet tag: the kind is words in the muted voice, not a filled pill. */
 .un-kind { flex: none; color: var(--muted); font-size: var(--fs); font-weight: 500; }
-.un-row .un-kind { justify-self: start; }
 
 /* ---- Rehearse is one line: its title and count, its repertoire, its action.
    It needs about 440px of panel; a narrower panel (a 1000px window gives the

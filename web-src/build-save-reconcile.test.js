@@ -50,7 +50,7 @@ function harness() {
     buildOpMatchesRepertoire: (op, id) => op.repertoire_id === id,
     resolveBuildId: ref => { const id = ref && typeof ref === "object" ? ref.id : ref; return buildState.buildIdMap[id] || id; },
     hasPendingBuildOpsFor: () => buildState.buildPending.length > 0,
-    setBuildSync: vi.fn(), scheduleBuildFlush: vi.fn(), renderBuildSync: vi.fn(), syncWorkspaceUrl: vi.fn(),
+    setBuildSync: vi.fn(), scheduleBuildFlush: vi.fn(), scheduleReplyMeasure: vi.fn(), renderBuildSync: vi.fn(), syncWorkspaceUrl: vi.fn(),
     boardInfo: vi.fn(async () => ({ legal_moves: [] })),
     document: { getElementById: () => ({}) }, buildView: { updateBuildTreeSelection: vi.fn() },
     renderBuilderTree: vi.fn(), engineWidget: { onBoardChanged: vi.fn() }, scheduleExplorerRefresh: vi.fn(),

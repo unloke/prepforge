@@ -280,14 +280,11 @@ async function runViewport(vp) {
     screen: document.getElementById("view-train").dataset.trainScreen,
     panel: !document.getElementById("train-progress-panel").hidden,
     count: document.getElementById("train-line-label").textContent.trim(),
-    upnext: document.querySelectorAll("#train-upnext:not([hidden]) .un-row").length,
-    upnextText: document.getElementById("train-upnext").textContent,
     back: document.getElementById("train-back").getClientRects().length > 0,
     homeHidden: document.getElementById("train-home").hidden,
   }));
   check(session.screen === "session" && session.panel && session.homeHidden, `Start opens the Session, got ${JSON.stringify(session)}`);
   check(session.count === "1 / 4", `the counter reads 1 / 4, got ${JSON.stringify(session.count)}`);
-  check(session.upnext === 3 && /London System/.test(session.upnextText), `up next shows the real queue, got ${session.upnext}`);
   check(session.back, "a Session offers Back");
   await shot("session");
   let sessionBoard = null;

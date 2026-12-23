@@ -1177,8 +1177,8 @@ async function runAnalysis(options = {}) {
     // The loaded tree also holds lines explored while the engine was working.
     // Replace its mainline grades, keeping those branches and the current move.
     const userSelectedPath = selectedNodePath();
-    const finalMainlinePly = payload.moves?.length || 0;
-    const nodePath = (!userSelectedPath || userSelectedPath === ANALYSIS_ROOT_PATH) && finalMainlinePly > 0
+    // Nothing chosen on the board: open on the first key move, where the review starts.
+    const nodePath = (!userSelectedPath || userSelectedPath === ANALYSIS_ROOT_PATH) && payload.moves?.length
       ? null
       : (userSelectedPath || ANALYSIS_ROOT_PATH);
     analysisState.analysis = Object.assign(payload, { pgn: gamePgn });
@@ -1192,7 +1192,7 @@ async function runAnalysis(options = {}) {
     if (nodePath) {
       await selectAnalysisNodePath(nodePath);
     } else {
-      await showAnalysisPly(finalMainlinePly);
+      await showAnalysisPly((await ensureAnalyzeView()).firstKeyPly() ?? payload.moves.length);
     }
     if (seq === analysisRecallSeq && analysisOwnerId === currentOwnerId()) {
       analysisState.analysisSourcePgn = gamePgn;

@@ -18,12 +18,11 @@ const rule = (selector) => {
 const BODY = [
   ".train-row-meta", ".train-chip", ".train-blitz-row", ".train-coach-sub", ".train-scope-chip", ".train-count",
   ".train-outlook-lead", ".train-outlook-rest", ".train-outlook-quiet", ".train-picker-head", ".train-picker-group", ".train-pick", ".train-pick-sub",
-  ".train-session-meta", ".un-row", ".sum-line", ".delta", ".train-recent", "#view-train .seg-btn", "#view-train .kchip",
+  ".train-session-meta", ".sum-line", ".delta", ".train-recent", "#view-train .seg-btn",
 ];
 
 it("the panel's own labels, counters and rows are at the body size", () => {
   for (const selector of BODY) expect(rule(selector), selector).toMatch(/font-size: var\(--fs\)/);
-  expect(rule(".un-line")).toMatch(/font: var\(--fs\) var\(--mono\)/);
 });
 
 it("no small-size token is left in Train's own stylesheet", () => {

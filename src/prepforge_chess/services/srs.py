@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+from math import log10
 from typing import Optional
 
 from fsrs import Card, Rating, Scheduler, State
@@ -23,12 +25,28 @@ from prepforge_chess.core.sr_config import (
 )
 
 _STEP = (timedelta(minutes=SR_CONFIG.learning_step_minutes),)
-SCHEDULER = Scheduler(
-    desired_retention=SR_CONFIG.desired_retention,
-    learning_steps=_STEP,
-    relearning_steps=_STEP,
-    enable_fuzzing=False,
-)
+
+
+@lru_cache(maxsize=None)  # at most one per whole percent
+def _scheduler(retention: float) -> Scheduler:
+    return Scheduler(
+        desired_retention=retention,
+        learning_steps=_STEP,
+        relearning_steps=_STEP,
+        enable_fuzzing=False,
+    )
+
+
+SCHEDULER = _scheduler(SR_CONFIG.desired_retention)
+
+
+def target_retention(reach: Optional[float]) -> float:
+    """How well a move must be known: a position most games pass through is
+    reviewed sooner than a rare one. Unmeasured reach keeps the plain target."""
+    if reach is None:
+        return SR_CONFIG.desired_retention
+    wanted = SR_CONFIG.retention_at_full_reach + SR_CONFIG.retention_per_decade * log10(max(reach, 1e-6))
+    return round(min(SR_CONFIG.max_retention, max(SR_CONFIG.min_retention, wanted)), 2)
 
 
 def rating_for(correct: bool, *, hinted: bool = False) -> Rating:
@@ -55,9 +73,12 @@ def _card(progress: TrainingProgress) -> Card:
     )
 
 
-def review(progress: TrainingProgress, rating: Rating, *, now: Optional[datetime] = None) -> TrainingProgress:
+def review(
+    progress: TrainingProgress, rating: Rating, *,
+    now: Optional[datetime] = None, reach: Optional[float] = None,
+) -> TrainingProgress:
     timestamp = _utc(now) or datetime.now(timezone.utc)
-    card, _ = SCHEDULER.review_card(_card(progress), rating, review_datetime=timestamp)
+    card, _ = _scheduler(target_retention(reach)).review_card(_card(progress), rating, review_datetime=timestamp)
     lapsed = rating == Rating.Again and progress.state == STATE_REVIEW
     return replace(
         progress,

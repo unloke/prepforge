@@ -6,11 +6,27 @@ limits. New moves are ranked by the product of recorded opponent Maia
 probabilities along the path, then by depth. At each opponent turn, enabled replies
 without a recorded probability split the remaining mass equally. A lone
 unmeasured reply receives the full mass. This estimates relative reach
-within the tree. Completed owner Coverage scans fill missing opponent
-probabilities from the scanned positions, including transpositions. Existing
-measurements remain tied to the rating used when first measured. Unreported
-moves stay unknown. The update changes neither revision nor undo history. When reviews exceed the session size, each review pool
+within the tree. Once Maia is on the device, opening or editing an owned
+repertoire in Build reads the missing opponent probabilities in the background
+(`web-src/reply-measure.js`). It never downloads Maia, waits while a job runs,
+and on a phone uses only a Maia that is already loaded. Existing
+measurements remain tied to the rating used when first measured. The update
+changes neither revision nor undo history. When reviews exceed the session size, each review pool
 prioritizes reach multiplied by the FSRS probability of forgetting.
+
+Each review schedules the next one for when recall odds fall to that move's
+target. The target follows reach: `0.99 + 0.05 * log10(reach)`, kept between
+0.75 and 0.97 (`srs.target_retention`). Common positions come back sooner and rare
+ones later. A move behind an unmeasured reply keeps the plain 0.90 target, since
+an even split is only a guess. In a simulation (random trees of 150 and 400 own
+moves, FSRS default parameters as the true memory, 240 days) this took 3-7% fewer
+reviews than a flat 0.90. The chance that a game reaches a prepared move after an
+earlier one was forgotten fell from 15-17% to 8-9%. Real review logs have not
+confirmed it yet.
+
+A due queue left for more than eight hours is planned again on the next Start,
+because other moves have come due since. Unanswered moves keep their due times.
+A rehearsal has no due order, so it resumes whenever.
 
 Each trainer has one FSRS state and review history per position and UCI move,
 including across shared repertoires. The position uses the first four FEN

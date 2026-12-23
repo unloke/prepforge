@@ -333,8 +333,8 @@ def test_smart_start_ships_health_snapshot(client):
 
 
 def test_smart_summary_reflects_graded_session(client):
-    """After a graded correct answer the node leaves "untrained"; FSRS puts a
-    new move's first Good two days out, past the tomorrow forecast."""
+    """After a graded correct answer the node leaves "untrained". Every game
+    reaches the first move, so it is checked again tomorrow."""
     _register(client, "a@example.com")
     rep = _white_repertoire_with_e4(client)
     _smart_answer(client, _smart_start(client, rep, seed=5).json())
@@ -343,7 +343,7 @@ def test_smart_summary_reflects_graded_session(client):
     body = r.json()
     assert body["health"]["untrained"] == 0
     assert body["health"]["learning"] == 1
-    assert body["due_tomorrow"] == 0
+    assert body["due_tomorrow"] == 1
 
 
 def test_library_listing_counts_learning_moves(client):
@@ -431,8 +431,7 @@ def test_smart_start_fresh_rebuilds_from_current_tree(client):
 
 def test_smart_sync_replays_graded_attempts(client):
     """A synced correct attempt writes spaced-repetition progress: the node
-    leaves untrained, two days out
-    (FSRS first Good). The batch also touches the day streak exactly once."""
+    leaves untrained, due tomorrow. The batch also touches the day streak exactly once."""
     _register(client, "a@example.com")
     rep = _white_repertoire_with_e4(client)
     start = _smart_start(client, rep, seed=5).json()
@@ -450,7 +449,7 @@ def test_smart_sync_replays_graded_attempts(client):
     summary = client.get(f"/api/train/smart/summary?repertoire_id={rep}").json()
     assert summary["health"]["untrained"] == 0
     assert summary["health"]["learning"] == 1
-    assert summary["due_tomorrow"] == 0
+    assert summary["due_tomorrow"] == 1
     assert _reviews(node_id) == [3]
 
 

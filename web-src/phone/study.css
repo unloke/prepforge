@@ -478,11 +478,8 @@
     font-size: 14px;
   }
   /* The session reads off the board: the line on plain ground, the progress
-     in the top bar's ticks (no Up next), and the banner's line under "Your
-     move" already names the card's kind, so its chip goes. */
+     in the top bar's ticks. */
   #view-train .train-sidebar .train-progress-panel { padding: 0 4px; background: none; }
-  #view-train .upnext { display: none; }
-  #view-train #train-card-kind { display: none; }
   #view-train .train-summary { gap: 12px; }
   #view-train .train-summary > .train-summary-title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
   #view-train .sum-line { font-size: 15px; }

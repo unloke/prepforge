@@ -10,12 +10,10 @@ Session state lives on the ``TrainingSession`` row:
 - ``scope``            — all repertoires, one repertoire, or picked targets;
                          Start resumes only a session of the same scope.
 
-Grading contract: the client reports an ``attempt`` number per prompt and the
-server writes spaced-repetition progress **only for attempt 1** — retries and
-the play-after-reveal move advance the session but never inflate accuracy
-
-A second wrong attempt re-queues the card a few positions later in the same
-session.
+Grading contract: the client grades answers and syncs **only the first attempt**
+at each prompt; ``sync_progress`` turns each into one spaced-repetition review.
+Retries, reveals and re-queued cards stay in the client and reach the server only
+as the session's queue and position.
 
 Prompts deliberately include the expected move and hint texts: this is the
 player's own repertoire, not a quiz with secrets, and shipping them lets the
@@ -27,7 +25,7 @@ import random
 import uuid
 from dataclasses import dataclass, replace
 from types import SimpleNamespace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
 
 from prepforge_chess.core.limits import (
@@ -41,7 +39,7 @@ from prepforge_chess.core.models import (
     TrainingProgress,
     TrainingSession,
 )
-from prepforge_chess.services.progress import walk_effective
+from prepforge_chess.services.progress import measured_reach, walk_effective
 from prepforge_chess.services.scheduler import (
     DEFAULT_NEW_CAP,
     SessionPlan,
@@ -73,6 +71,10 @@ from prepforge_chess.storage.ports import SmartTrainerStore
 # the position is still warm, far enough that it's recall rather than echo.
 # Sent in the smart-session payload for local requeues.
 REQUEUE_GAP = 3
+
+# A due queue left this long is planned again: other moves have come due since.
+# A rehearsal has no due order, so it resumes whenever.
+QUEUE_LIFETIME = timedelta(hours=8)
 
 # Session scopes (TrainingSession.scope). Start resumes only the same scope.
 SCOPE_ALL = "all"
@@ -107,29 +109,6 @@ class SmartPrompt:
 
 
 @dataclass(frozen=True)
-class SmartMoveResult:
-    correct: bool
-    attempt: int
-    sr_written: bool
-    played_uci: str
-    expected_uci: str
-    expected_san: str
-    card_completed: bool
-    session_completed: bool
-    requeued: bool
-    session: TrainingSession
-    progress: Optional[TrainingProgress]
-    next_prompt: Optional[SmartPrompt]
-    played_san: Optional[str] = None
-    fen_after_player: Optional[str] = None
-    reply_uci: Optional[str] = None
-    reply_san: Optional[str] = None
-    fen_after_reply: Optional[str] = None
-    # Another repertoire move at this position: ungraded, the card stays.
-    alternative: bool = False
-
-
-@dataclass(frozen=True)
 class _CardContext:
     session: TrainingSession
     repertoire: Repertoire
@@ -142,12 +121,6 @@ class _CardContext:
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _next_card(session: TrainingSession) -> TrainingSession:
-    return replace(
-        session, current_index=session.current_index + 1, current_node_id=None, updated_at=_utc_now()
-    )
 
 
 def _hint(node: OpeningNode) -> Tuple[str, str, bool]:
@@ -218,7 +191,7 @@ class SmartTrainingService:
 
     # ------------------------------------------------------------- repertoire cache
 
-    def repertoire(self, repertoire_id: str, *, conn=None) -> Optional[Repertoire]:
+    def repertoire(self, repertoire_id: str) -> Optional[Repertoire]:
         """Load a repertoire once per request and memoise it with its node
         index. Every other load path (``_load_repertoire_or_raise``,
         ``_card_repertoire``, ``active_repertoires``, the router's bundle/label
@@ -227,7 +200,7 @@ class SmartTrainingService:
         if repertoire_id in self._rep_cache:
             return self._rep_cache[repertoire_id]
         rep = self.repository.load_repertoire(
-            repertoire_id, conn=conn, hydrate=False, include_evaluations=False
+            repertoire_id, hydrate=False, include_evaluations=False
         )
         self._rep_cache[repertoire_id] = rep
         if rep is not None:
@@ -260,7 +233,7 @@ class SmartTrainingService:
         branch_node_id: str | None = None,
         rehearse: bool = False,
     ) -> TrainingSession:
-        """Resume this repertoire's unfinished, still-intact session, else
+        """Resume this repertoire's unfinished, still current session, else
         build a new queue. Picked targets always build a fresh ``targets``
         session of their own; ``fresh`` forces a rebuild. ``rehearse`` queues
         every own move of the repertoire as its own resumable session."""
@@ -560,9 +533,11 @@ class SmartTrainingService:
         return rows
 
     def _resumable(self, session: TrainingSession, reps: List[Repertoire]) -> bool:
-        """An unfinished session whose every card still resolves to enabled,
+        """An unfinished, recent session whose every card still resolves to enabled,
         reachable nodes of the scope's repertoires (preventing card_index shifts)."""
         if not session.line_order or session.current_index >= len(session.line_order):
+            return False
+        if session.scope != SCOPE_REHEARSE and _utc_now() - session.updated_at > QUEUE_LIFETIME:
             return False
         enabled_by_rep = {rep.id: {n.id for n in walk_effective(rep.root_node)} for rep in reps}
         for raw in session.line_order:
@@ -579,7 +554,6 @@ class SmartTrainingService:
         session: TrainingSession,
         card: TrainingCard,
         cache: Dict[str, Optional[Repertoire]],
-        *, conn=None,
     ) -> Optional[Repertoire]:
         """Resolve the repertoire a card's targets live in. Foreign-repertoire
         cards (mixed sessions) are honoured only when the session's own user
@@ -590,10 +564,10 @@ class SmartTrainingService:
             return cache[rep_id]
         rep: Optional[Repertoire] = None
         if rep_id == session.repertoire_id:
-            rep = self.repertoire(rep_id, conn=conn)
+            rep = self.repertoire(rep_id)
         else:
             accessible = self._active_reps is not None and any(rep.id == rep_id for rep in self._active_reps)
-            meta = None if accessible else self.repository.repertoire_meta(rep_id, conn=conn)
+            meta = None if accessible else self.repository.repertoire_meta(rep_id)
             if accessible or meta is not None and (
                 meta["owner_user_id"] == session.owner_user_id
                 or self.repository.access_role(rep_id, session.owner_user_id)[1] is not None
@@ -601,7 +575,7 @@ class SmartTrainingService:
                 # Only cache the tree globally once ownership is cleared; a
                 # rejected foreign rep stays out of the per-request rep cache and
                 # is memoised as None in the caller's local ``cache`` instead.
-                rep = self.repertoire(rep_id, conn=conn)
+                rep = self.repertoire(rep_id)
         cache[rep_id] = rep
         return rep
 
@@ -610,24 +584,13 @@ class SmartTrainingService:
 
     # ----------------------------------------------------------------- prompt
 
-    def current_prompt(self, session_id: str, *, skip: bool = False) -> Optional[SmartPrompt]:
-        """The session's current prompt; ``skip`` first moves past the current card."""
+    def current_prompt(self, session_id: str) -> Optional[SmartPrompt]:
         session = self._load_session_or_raise(session_id)
         repertoire = self._load_repertoire_or_raise(session.repertoire_id)
-        if skip:
-            if session.current_index >= len(session.line_order):
-                return None
-            session = _next_card(session)
-            self.repository.save_training_session(session)
         context = self._context(session, repertoire)
         return self._prompt_from_context(context) if context is not None else None
 
-    def skip_card(self, session_id: str) -> Optional[SmartPrompt]:
-        return self.current_prompt(session_id, skip=True)
-
-    def _context(
-        self, session: TrainingSession, repertoire: Repertoire, *, conn=None
-    ) -> Optional[_CardContext]:
+    def _context(self, session: TrainingSession, repertoire: Repertoire) -> Optional[_CardContext]:
         """Resolve the current card to live tree nodes, skipping (and
         persisting past) cards whose targets were edited away in Build.
         Mixed-session cards carry their own repertoire id and resolve against
@@ -637,16 +600,15 @@ class SmartTrainingService:
             card = decode_card(session.line_order[session.current_index])
             context = None
             if card is not None:
-                card_rep = self._card_repertoire(session, card, cache, conn=conn)
+                card_rep = self._card_repertoire(session, card, cache)
                 if card_rep is not None:
                     context = self._card_context(session, card_rep, card)
             if context is not None:
                 return context
-            session = _next_card(session)
-            if conn is None:
-                self.repository.save_training_session(session)
-            else:
-                self.repository.write_training_session(conn, session)
+            session = replace(
+                session, current_index=session.current_index + 1, current_node_id=None, updated_at=_utc_now()
+            )
+            self.repository.save_training_session(session)
         return None
 
     def _hydrate_card_line(
@@ -948,6 +910,7 @@ class SmartTrainingService:
                 found = set(self.repository.node_repertoire_ids(conn, None, node_ids).values())
             trainable = {rep_id for rep_id in found if rep_id == session.repertoire_id
                          or self.repository.access_role(rep_id, session.owner_user_id)[1] is not None}
+        reach = measured_reach(self.repository.recall_rows(session_owner, sorted(trainable))) if attempts else {}
 
         with self.repository.engine.begin() as conn:
             session = self.repository.lock_training_session(conn, session_id=session_id) or session
@@ -987,7 +950,7 @@ class SmartTrainingService:
                 graded, _ = grade_attempt(
                     self.repository, conn, session, rep_id, node_id,
                     correct=correct, hinted=bool(item.get("hinted")), owner_user_id=session_owner,
-                    answered_at=item.get("answered_at"),
+                    answered_at=item.get("answered_at"), reach=reach,
                 )
                 if current:
                     session = graded
@@ -1018,145 +981,6 @@ class SmartTrainingService:
         if written:
             self._progress_cache.clear()
         return written
-
-    # ------------------------------------------------------------------- move
-
-    def submit_move(
-        self, session_id: str, played_uci: str, *, attempt: int = 1, hinted: bool = False
-    ) -> SmartMoveResult:
-        with self.repository.engine.begin() as conn:
-            session = self.repository.lock_training_session(conn, session_id=session_id)
-            if session is None:
-                raise ValueError("training session not found")
-            repertoire = self.repertoire(session.repertoire_id, conn=conn)
-            if repertoire is None:
-                raise ValueError("repertoire not found")
-            context = self._context(session, repertoire, conn=conn)
-            if context is None:
-                raise ValueError("training session has no current prompt")
-            session = context.session  # _context may have skipped stale cards
-            card_rep = context.repertoire  # the card's own repertoire (mixed sessions)
-            expected = context.expected
-            move = expected.move
-            correct = played_uci == move.uci
-            other = None
-            if not correct:
-                pos_moves = _find_position_moves(
-                    card_rep, {expected.training_position}, self._index_for(card_rep)
-                )
-                other = next(
-                    (
-                        node
-                        for node in position_alternatives(
-                            card_rep.root_node, context.path, expected, pos_moves=pos_moves
-                        )
-                        if node.move is not None and node.move.uci == played_uci
-                    ),
-                    None,
-                )
-            if other is not None:
-                return SmartMoveResult(
-                    correct=False,
-                    attempt=attempt,
-                    sr_written=False,
-                    played_uci=played_uci,
-                    expected_uci=move.uci,
-                    expected_san=move.san,
-                    card_completed=False,
-                    session_completed=False,
-                    requeued=False,
-                    session=session,
-                    progress=None,
-                    next_prompt=self._prompt_from_context(context),
-                    played_san=other.move.san,
-                    fen_after_player=other.move.fen_after,
-                    alternative=True,
-                )
-
-            progress: Optional[TrainingProgress] = None
-            sr_written = attempt <= 1 and not context.card.retry
-            if sr_written:
-                session, progress = grade_attempt(
-                    self.repository, conn, session, card_rep.id, expected.id,
-                    correct=correct, hinted=hinted, owner_user_id=self._owner_or_raise(),
-                )
-
-            card_completed = False
-            requeued = False
-            if correct:
-                if context.expected_target_index + 1 < len(context.targets):
-                    session = replace(
-                        session,
-                        current_node_id=context.targets[context.expected_target_index + 1].id,
-                        updated_at=_utc_now(),
-                    )
-                else:
-                    card_completed = True
-                    session = _next_card(session)
-            else:
-                session = replace(
-                    session, current_node_id=expected.id, updated_at=_utc_now()
-                )
-                if attempt >= 2:
-                    session, requeued = self._requeue_card(session, context.card)
-
-            self.repository.write_training_session(conn, session)
-
-            # Skipping any now-stale following cards is part of the same
-            # locked session update, never a post-commit blind overwrite.
-            next_context = self._context(session, repertoire, conn=conn)
-            if next_context is not None:
-                session = next_context.session
-
-        if sr_written:
-            self._progress_cache.clear()
-        played_san = fen_after_player = None
-        reply_uci = reply_san = fen_after_reply = None
-        if correct:
-            played_san = move.san
-            fen_after_player = move.fen_after
-            reply = self._reply_after(context.path, expected)
-            if reply is not None and reply.move is not None:
-                reply_uci = reply.move.uci
-                reply_san = reply.move.san
-                fen_after_reply = reply.move.fen_after
-
-        next_prompt = (
-            self._prompt_from_context(next_context) if next_context is not None else None
-        )
-        return SmartMoveResult(
-            correct=correct,
-            attempt=attempt,
-            sr_written=sr_written,
-            played_uci=played_uci,
-            expected_uci=move.uci,
-            expected_san=move.san,
-            card_completed=card_completed,
-            session_completed=next_prompt is None,
-            requeued=requeued,
-            session=session,
-            progress=progress,
-            next_prompt=next_prompt,
-            played_san=played_san,
-            fen_after_player=fen_after_player,
-            reply_uci=reply_uci,
-            reply_san=reply_san,
-            fen_after_reply=fen_after_reply,
-        )
-
-    def _requeue_card(
-        self, session: TrainingSession, card: TrainingCard
-    ) -> tuple[TrainingSession, bool]:
-        """After a second wrong attempt, schedule the card again a few
-        positions ahead — unless an identical copy is already pending, so a
-        stubborn miss queues one retry at a time instead of stacking up."""
-        encoded = encode_card(card)
-        if encoded in session.line_order[session.current_index + 1 :]:
-            return session, False
-        line_order = list(session.line_order)
-        insert_at = min(session.current_index + REQUEUE_GAP, len(line_order))
-        line_order.insert(insert_at, encoded)
-        return replace(session, line_order=line_order, updated_at=_utc_now()), True
 
     def _reply_after(
         self, path: List[OpeningNode], expected: OpeningNode

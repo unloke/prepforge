@@ -246,31 +246,45 @@ def unmeasured_share(probabilities: Iterable[Optional[float]]) -> float:
     return max(0.0, remaining) / unknown if unknown else 0.0
 
 
-def recall_percentages(rows, now: datetime) -> dict[str, int]:
-    """One vote per position + move at its highest reachable path weight."""
+def _reachable_cards(rows):
+    """Per repertoire, each card at its most likely path: how often the path is
+    reached, whether every opponent reply on it is measured, and its memory."""
     children = defaultdict(list)
     for rep, node, parent, card, probability, state, stability, reviewed in rows:
         children[parent].append((rep, node, card, probability, state, stability, reviewed))
-    scores = {}
     for rep, root, *_ in children[None]:
         cards = {}
-        stack = [(root, 1.0)]
+        stack = [(root, 1.0, True)]
         while stack:
-            parent, reach = stack.pop()
+            parent, reach, measured = stack.pop()
             replies = children.get(parent)
             if not replies:
                 continue
             share = unmeasured_share(r[3] for r in replies) if replies[0][2] is None else 1.0
             for _, node, card, probability, state, stability, reviewed in replies:
+                weight, known = reach, measured
                 if card is None:
-                    weight = reach * (share if probability is None else probability)
-                else:
-                    weight = reach
-                    if card not in cards or cards[card][0] < weight:
-                        cards[card] = (weight, state, stability, reviewed)
-                stack.append((node, weight))
+                    weight *= share if probability is None else probability
+                    known = measured and probability is not None
+                elif card not in cards or cards[card][0] < weight:
+                    cards[card] = (weight, known, state, stability, reviewed)
+                stack.append((node, weight, known))
+        yield rep, cards
+
+
+def measured_reach(rows) -> dict[tuple[str, str], float]:
+    """(repertoire, card) -> how often games reach it, where Maia measured
+    every opponent reply on the way. An even split is a guess, not a measure."""
+    return {(rep, card): reach for rep, cards in _reachable_cards(rows)
+            for card, (reach, measured, *_) in cards.items() if measured}
+
+
+def recall_percentages(rows, now: datetime) -> dict[str, int]:
+    """One vote per position + move at its highest reachable path weight."""
+    scores = {}
+    for rep, cards in _reachable_cards(rows):
         mass = remembered = 0.0
-        for weight, state, stability, reviewed in cards.values():
+        for weight, _, state, stability, reviewed in cards.values():
             mass += weight
             if state and stability and reviewed:
                 progress = TrainingProgress("", state=state, stability=stability, last_reviewed_at=reviewed)

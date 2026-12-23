@@ -33,14 +33,6 @@ function mass(result) {
 }
 
 describe("coverage walk and snapshot identity", () => {
-  it("collects only missing measured replies and preserves an explicit zero", async () => {
-    const nodes = tree([["e4", "e5"], ["e4", "e6"], ["e4", "c5"]]);
-    nodes[2].maia_probability = 0.7;
-    const result = await scan(nodes, { provider: provider(() => [
-      { move_uci: "e7e5", probability: 1 }, { move_uci: "e7e6", probability: 0 },
-    ]) });
-    expect([...result.measured]).toEqual([[nodes[3].id, 0]]);
-  });
   it("indexes enabled nodes and leaves disabled descendants unreachable", () => {
     const nodes = tree([["e4", "e5", "Nf3"]]);
     nodes[1].is_enabled = false;

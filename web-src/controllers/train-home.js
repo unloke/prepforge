@@ -5,7 +5,7 @@ import { animateView } from "../view-swap.js";
 import { closeTrainPicker, openTrainPicker, trainRepertoireItems } from "../train-picker.js";
 import { recentRuns } from "../train-history.js";
 import { loadRehearsal } from "../train-rehearsal.js";
-import { lineTail } from "../views/train.js";
+import { distinctTails } from "../views/train.js";
 import { bindTrainPhone, trainBotsHtml } from "./train-bots.js";
 import { createTrainPreview, paintTrainHomeLoading, paintTrainListingLoading, paintTrainStartLoading, paintTrainPreviewLoading, readTrainPreviewShape, rememberTrainPreviewShape } from "./train-preview.js";
 import { dueMeta, dueStartState, outlookHtml, outlookShape } from "./train-due.js";
@@ -268,7 +268,8 @@ function paintDueNext(upcoming) {
   list.hidden = !rows.length;
   // One repertoire's name on every row says nothing; it shows only when the rows differ.
   const mixed = new Set(rows.map((row) => row.repertoire_id)).size > 1;
-  list.innerHTML = rows.map((row) => html`<li><button type="button" class="train-due-line" data-repertoire-id="${row.repertoire_id}" title="Narrow the due queue to ${row.repertoire_name}"><span class="un-kind">${KIND_NAMES[row.kind] || row.kind}</span>${mixed ? html`<span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span>` : ""}<span class="train-due-pos">${row.line ? lineTail(row.line) : row.line === "" ? "Start position" : ""}</span></button></li>`).join("");
+  const tails = distinctTails(rows.map((row) => row.line));
+  list.innerHTML = rows.map((row, i) => html`<li><button type="button" class="train-due-line" data-repertoire-id="${row.repertoire_id}" title="Narrow the due queue to ${row.repertoire_name}"><span class="un-kind">${KIND_NAMES[row.kind] || row.kind}</span>${mixed ? html`<span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span>` : ""}<span class="train-due-pos">${row.line ? tails[i] : row.line === "" ? "Start position" : ""}</span></button></li>`).join("");
 }
 
 export async function paintTrainHome() {

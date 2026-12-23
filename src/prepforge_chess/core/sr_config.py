@@ -9,8 +9,15 @@ STATE_RELEARNING = 3
 
 @dataclass(frozen=True)
 class SRConfig:
-    # FSRS schedules each move so it is due when recall odds fall to this.
+    # FSRS schedules each move so it is due when recall odds fall to its target.
+    # The plain target, for a move whose reach Maia has not measured:
     desired_retention: float = 0.9
+    # A measured move: the target at reach 1, how much it drops per tenfold
+    # rarer position, and its bounds (srs.target_retention).
+    retention_at_full_reach: float = 0.99
+    retention_per_decade: float = 0.05
+    min_retention: float = 0.75
+    max_retention: float = 0.97
     # A first miss (or a lapse) comes back after this many minutes.
     learning_step_minutes: int = 10
     # Review-state moves this stable (days) count as mastered.
