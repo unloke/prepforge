@@ -20,12 +20,13 @@ at a selected playing strength. Both run in the browser.
 
 ### Build a repertoire
 
-Create lines on the board or import a PGN. Edit branches, choose a mainline and
+Create lines on the board or import a PGN; every chapter of a study joins one tree. Edit branches, choose a mainline and
 add comments and board annotations. Compare Masters and Players data in Explorer,
 or consult the engine. Set a coverage target for the next two moves in Generate.
 It starts at 70% and reports the share actually prepared, using the rating
-and search depth from Settings. In Coverage, preview replies beside each gap,
-then choose which lines to add or practice.
+and search depth from Settings. In Coverage, choose **Whole repertoire** or
+**Current branch** and preview replies. **Add & practice** saves the selected
+replies and drills just those moves.
 Branch choices float over the move tree. Deleted moves disappear immediately;
 the compact Undo control restores the branch without shifting the workspace.
 Click the route map beside the repertoire color to open Atlas. Choose the whole
@@ -61,8 +62,11 @@ Games compares Lichess play with your repertoire and separates forgotten
 preparation, opponent novelties and positions you have not covered. Jump to the
 deviation on the board timeline or open the game in Analyze. Hotspots groups
 repeated missed repertoire moves and opponent deviations across games.
+Reopening Games checks cached games against current preparation without grading
+them again. Analyze from Games or Scout opens a saved review or starts one.
 For linked accounts, playing a prepared move earns a Good review at the game's
 finish time if it is newer than your last review. A missed move goes back into practice.
+Games with no valid finish time are shown without automatic grading.
 If no repertoire matches, select a position and use **Create repertoire** to
 open a new tree at that point.
 

@@ -155,6 +155,33 @@ function parseMovetext(movetext, initialFen = START_FEN) {
   return { ok: true, root };
 }
 
+// The text of each game or study chapter in a PGN.
+export function splitPgnGames(text) {
+  const blocks = [];
+  let start = 0, moves = false, finished = false, depth = 0;
+  // Only a top-level result ends movetext. Keep trailing comments with it.
+  const tokens = /^[ \t]*\[\w+[ \t]+"[^\r\n]*\]|\{[^}]*(?:\}|(?![\s\S]))|;[^\r\n]*|[()]|[^\s{}();]+/gm;
+  for (const match of text.matchAll(tokens)) {
+    const token = match[0].trim();
+    if (/^[{;]/.test(token)) continue;
+    if (token === "(") { depth++; continue; }
+    if (token === ")") { depth = Math.max(0, depth - 1); continue; }
+    if (depth) continue;
+    const tag = token.startsWith("[");
+    if (moves && (tag || finished)) {
+      blocks.push(text.slice(start, match.index).trim());
+      start = match.index;
+      finished = moves = false;
+    }
+    if (!tag) {
+      moves = true;
+      finished = /(?:\*|1-0|0-1|1\/2-1\/2)$/.test(token);
+    }
+  }
+  if (moves || text.slice(start).trim()) blocks.push(text.slice(start).trim());
+  return blocks;
+}
+
 export function parsePgn(pgnText) {
   const text = pgnText ?? "";
   let hasMovetext = false;

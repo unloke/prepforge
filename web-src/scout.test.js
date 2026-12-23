@@ -1172,6 +1172,7 @@ describe("createScoutClient", () => {
     });
     await expect(client404.streamGames("ghost")).rejects.toThrow(/no lichess user/i);
     const client429 = createScoutClient({
+      queue: (await import("./lichess-queue.js")).createLichessQueue(),
       fetchImpl: async () => ({ ok: false, status: 429, text: async () => "" }),
     });
     await expect(client429.streamGames("foe")).rejects.toThrow(/rate limit/i);
@@ -1189,13 +1190,14 @@ describe("createScoutClient", () => {
 
   it.each([429, 500, "network"])("an inconclusive profile probe (%s) cannot declare the user missing", async (status) => {
     const client = createScoutClient({
+      queue: (await import("./lichess-queue.js")).createLichessQueue(),
       fetchImpl: async (url) => {
         if (!String(url).includes("/api/user/")) return { ok: false, status: 404 };
         if (status === "network") throw new TypeError("fetch failed");
         return { ok: false, status };
       },
     });
-    await expect(client.streamGames("Foe")).rejects.toThrow(/couldn't verify/i);
+    await expect(client.streamGames("Foe")).rejects.toThrow(status === 429 ? /rate limit/i : /couldn't verify/i);
   });
 
 

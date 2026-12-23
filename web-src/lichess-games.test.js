@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createLichessQueue } from "./lichess-queue.js";
 import { createGameRecorder, LichessRateLimited, createLichessGames, gameExportUrl } from "./lichess-games.js";
 
 const text = (body, status = 200, headers = {}) => ({
@@ -29,7 +30,7 @@ describe("createLichessGames", () => {
   it("cools down after a 429 without asking Lichess again", async () => {
     let now = 0;
     const fetchImpl = vi.fn(async () => text("", 429, { "retry-after": "120" }));
-    const games = createLichessGames({ fetchImpl, now: () => now });
+    const games = createLichessGames({ fetchImpl, queue: createLichessQueue(() => now) });
     await expect(games.recentPgn("me", 10)).rejects.toBeInstanceOf(LichessRateLimited);
     now = 119_000;
     await expect(games.recentPgn("me", 10)).rejects.toBeInstanceOf(LichessRateLimited);
@@ -85,10 +86,20 @@ describe("createLichessGames", () => {
       : text(line({ id: "alt-old", lastMoveAt: 5, winner: "black", players: {} })));
     const games = createLichessGames({ fetchImpl });
     await expect(games.newest(["main", "alt"])).rejects.toThrow("HTTP 502");
-    // An account Lichess does not know (closed, renamed) has no games to offer.
+    // A closed account and an unavailable export both return 404.
     const gone = createLichessGames({ fetchImpl: async (url) => url.includes("/gone?") ? text("", 404)
       : text(line({ id: "g", lastMoveAt: 5, winner: "black", players: {} })) });
-    expect(await gone.newest(["gone", "ok"])).toMatchObject({ lichess_id: "g", result: "0-1", source_account: "ok" });
+    await expect(gone.newest(["gone", "ok"])).rejects.toThrow("HTTP 404");
+    for (const broken of ['{"id":', "{}", '{"id":"no-time"}', '{"id":"variant","variant":"atomic","lastMoveAt":10}']) {
+      const partial = createLichessGames({ fetchImpl: async url => text(url.includes("/main?") ? broken :
+        line({ id: "old", lastMoveAt: 2 })) });
+      await expect(partial.newest(["main", "alt"])).rejects.toThrow(/Lichess/);
+    }
+    const noPgn = line({ id: "a", lastMoveAt: 100 });
+    const incomplete = createLichessGames({ fetchImpl: async () => text(noPgn) });
+    await expect(incomplete.newest(["a"], { moves: true })).rejects.toThrow("Missing Lichess game PGN");
+    const truncated = createLichessGames({ fetchImpl: async () => text(noPgn + '\n{"id":') });
+    await expect(truncated.newest(["a"])).rejects.toThrow("unreadable");
     expect(await createLichessGames({ fetchImpl: async () => text("") }).newest(["quiet"])).toEqual({ has_game: false });
   });
 
@@ -117,7 +128,7 @@ it("never posts a previous owner's games after switching accounts mid-export", a
   const lichessGames = createLichessGames({ fetchImpl: async () => text(line({ pgn: "1. e4 *" })) });
   const record = createGameRecorder({ lichessGames, postJson, setStatus: vi.fn() });
   let owner = "a";
-  const pending = record(["me"], 1, () => owner === "a");
+  const pending = record({ me: "G" }, 1, () => owner === "a", owner);
   owner = "b";
   await pending;
   expect(postJson).not.toHaveBeenCalled();
@@ -132,11 +143,58 @@ it("keeps successful exports when a second identity fails", async () => {
 });
 
 it("shares only the simultaneous full read for game feedback and Analyze", async () => {
-  const fetchImpl = vi.fn(async () => text(line({ pgn: "1. d4 *", lastMoveAt: 1000 })));
+  const fetchImpl = vi.fn(async () => text(line({ id: "shared", pgn: "1. d4 *", lastMoveAt: 1000 })));
   const games = createLichessGames({ fetchImpl });
   const [recent, newest] = await Promise.all([games.recentPgn("a", 1), games.newest(["a"], { moves: true })]);
   expect(recent).toContain(newest.pgn);
   expect(fetchImpl).toHaveBeenCalledTimes(1);
   await games.recentPgn("a", 1);
   expect(fetchImpl).toHaveBeenCalledTimes(2);
+});
+
+it("holds the export slot across Scout streaming, Games and aborted requests", async () => {
+  const { createScoutClient } = await import("./scout.js");
+  let finish;
+  const stream = new ReadableStream({ start(controller) { finish = () => controller.close(); } });
+  const fetchImpl = vi.fn(async () => new Response(stream));
+  const scout = createScoutClient({ fetchImpl });
+  const waiting = scout.streamGames("other");
+  const read = vi.fn(async () => text(""));
+  const client = createLichessGames({ fetchImpl: read });
+  const stop = new AbortController();
+  const cancelled = client.newest(["alt"], { signal: stop.signal });
+  const latest = client.newest(["me"]);
+  await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledOnce());
+  expect(read).not.toHaveBeenCalled();
+  stop.abort();
+  finish();
+  await waiting;
+  await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+  expect(await latest).toEqual({ has_game: false });
+  expect(read).toHaveBeenCalledOnce();
+});
+
+it("retries partial exports independently and catches up a quieter account", async () => {
+  const recentSources = vi.fn(async names => ({ sources: names.map(username => ({ username, pgn: "sample" })) }));
+  const postJson = vi.fn(async () => ({ games: ["A", "B", "C"].map(lichess_id => ({ lichess_id, finished_at: "2026-12-01" })) }));
+  recentSources.mockResolvedValueOnce({ sources: [{ username: "a", pgn: "sample" }] });
+  const record = createGameRecorder({ lichessGames: { recentSources }, postJson });
+  for (const b of ["B", "B", "C", "C"]) await record({ a: "A", b }, 10, () => true, "owner");
+  expect(recentSources.mock.calls.map(([names]) => names)).toEqual([["a", "b"], ["b"], ["b"]]);
+  expect(postJson.mock.calls[0][1].purpose).toBe("catch_up");
+});
+
+it("honors a Scout rate limit across Games through the full retry window", async () => {
+  const { createScoutClient } = await import("./scout.js");
+  let now = 0;
+  const queue = createLichessQueue(() => now);
+  const scout = createScoutClient({ queue, fetchImpl: async () => text("", 429, { "retry-after": "90" }) });
+  const fetchImpl = vi.fn(async () => text(""));
+  const games = createLichessGames({ fetchImpl, queue });
+  await expect(scout.streamGames("a")).rejects.toMatchObject({ status: 429 });
+  now = 89_000;
+  await expect(games.newest(["b"])).rejects.toMatchObject({ retryInMs: 1000 });
+  expect(fetchImpl).not.toHaveBeenCalled();
+  now = 90_000;
+  await expect(games.newest(["b"])).resolves.toEqual({ has_game: false });
 });

@@ -28,7 +28,7 @@ const GAMES = [
     in_repertoire: true, matched_plies: 3, departure_ply: 4, departure_move_uci: "d7d5",
     departure_reason: "user_left_preparation", repertoire_id: "rep-1", repertoire_name: "Caro-Kann: Advance",
     move_san_history: ["e4", "c6", "Nf3", "d5"], expected_move_uci: "e7e6", expected_move_san: "e6",
-    training_recorded: true, source_account: "me_user",
+    training_recorded: true, training_queued: true, source_account: "me_user",
   },
   {
     lichess_id: "g2", white: "me_user", black: "opp_two", result: "1-0", user_color: "white",

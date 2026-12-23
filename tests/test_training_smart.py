@@ -173,6 +173,25 @@ def test_sync_resumes_at_pending_move_and_preview_excludes_completed_targets():
     assert other.current_prompt(session.id).expected_move_uci == "g1f3"
 
 
+def test_preview_lists_a_position_with_several_prepared_moves_once():
+    repository = _repository()
+    owner = tid("t-owner")
+    builder = OpeningBuilderService(repository)
+    rep = builder.create_repertoire(CreateRepertoireRequest(name="Choices", color=Color.WHITE))
+    e4 = builder.add_move(rep.id, rep.root_node.id, "e2e4", is_user_prepared_move=True)
+    c5 = builder.add_move(rep.id, e4.id, "c7c5")
+    for uci in ("g1f3", "b1c3", "c2c3"):
+        builder.add_move(rep.id, c5.id, uci, is_user_prepared_move=True)
+    e5 = builder.add_move(rep.id, e4.id, "e7e5")
+    builder.add_move(rep.id, e5.id, "g1f3", is_user_prepared_move=True)
+    _claim(repository, owner, rep)
+    preview = SmartTrainingService(repository, owner).preview(owner, rep.id, upcoming=5)
+    assert preview["targets"] == 5
+    lines = [row["line"] for row in preview["upcoming"]]
+    assert len(lines) == len(set(lines))
+    assert {"", "1.e4 c5"} <= set(lines)
+
+
 def test_restart_counts_a_partially_played_first_card():
     repository = _repository()
     repertoire, ids = _build(repository)
@@ -357,10 +376,11 @@ def test_a_move_most_games_reach_comes_back_sooner_than_a_rare_one():
     repository = _repository()
     repertoire, ids = _build(repository)
     owner = tid("t-owner")
+    _claim(repository, owner, repertoire)
     known = [_mastered(ids[k]) for k in ("e4", "nf3", "bb5", "c4")]
     _seed_progress(repository, repertoire.id, known)
     revision = repository.repertoire_meta(repertoire.id)["revision"]
-    assert repository.record_reply_probabilities(repertoire.id, revision, {ids["e5"]: 0.2, ids["d5"]: 0.001})
+    assert repository.record_reply_probabilities(repertoire.id, revision, 1500, {ids["e5"]: 0.2, ids["d5"]: 0.001})
     service = SmartTrainingService(repository, owner)
     session = service.start_or_resume(repertoire.id, seed=5)
     for key in ("e4", "nf3", "bb5", "c4"):
@@ -446,7 +466,7 @@ def test_mixed_session_keeps_each_repertoire_together():
     assert switches == 1
 
 
-def test_mixed_session_new_cap_counts_moves_not_cards(monkeypatch):
+def test_mixed_session_new_limit_counts_moves_not_cards(monkeypatch):
     # Each repertoire teaches its two new moves as one card; counting cards
     # let three repertoires introduce six moves under a limit of four.
     monkeypatch.setattr(scheduler, "MAX_UNSETTLED", 4)
@@ -454,17 +474,17 @@ def test_mixed_session_new_cap_counts_moves_not_cards(monkeypatch):
     reps = [_build_black(repository, first=m) for m in ("e2e4", "d2d4", "g2g3")]
     owner = tid("owner-cap")
     _claim(repository, owner, *reps)
-    session = SmartTrainingService(repository, owner).start_or_resume_mixed(owner, seed=5, new_cap=4)
+    session = SmartTrainingService(repository, owner).start_or_resume_mixed(owner, seed=5)
     cards = [decode_card(raw) for raw in session.line_order]
     assert sum(len(card.target_ids) for card in cards if card.kind == "new") == 4
 
 
-def test_mixed_session_with_nothing_to_review_teaches_past_the_cap():
+def test_mixed_session_teaches_every_repertoires_new_moves():
     repository = _repository()
     reps = [_build_black(repository, first=m) for m in ("e2e4", "d2d4", "g2g3")]
     owner = tid("owner-fill")
     _claim(repository, owner, *reps)
-    session = SmartTrainingService(repository, owner).start_or_resume_mixed(owner, seed=5, new_cap=4)
+    session = SmartTrainingService(repository, owner).start_or_resume_mixed(owner, seed=5)
     cards = [decode_card(raw) for raw in session.line_order]
     assert sum(len(card.target_ids) for card in cards if card.kind == "new") == 6
 
@@ -1394,7 +1414,7 @@ def test_smart_queue_hydrates_only_the_paths_it_serves(monkeypatch):
 
     monkeypatch.setattr(codec, "_replay_on_board", counting_replay)
     service = SmartTrainingService(repository, tid("t-owner"))
-    session = service.start_or_resume(repertoire.id, seed=5, session_size=4, new_cap=1)
+    session = service.start_or_resume(repertoire.id, seed=5, session_size=4)
     assert service.current_prompt(session.id) is not None
     assert service.session_card_bundle(session, service.repertoire(repertoire.id))
     assert calls < total_moves // 2
@@ -1423,7 +1443,7 @@ def test_a_miss_recorded_mid_session_comes_next_on_resume():
     repository = _repository()
     repertoire, ids = _build(repository)
     session = SmartTrainingService(repository, tid("t-owner")).start_or_resume(
-        repertoire.id, seed=5, session_size=2, new_cap=2)
+        repertoire.id, seed=5, session_size=2)
     queued = {t for raw in session.line_order for t in decode_card(raw).target_ids}
     assert ids["c4"] not in queued
     record_forgotten_move_as_training_miss(repository, repertoire.id, ids["c4"], tid("t-owner"))
@@ -1574,3 +1594,21 @@ def test_mixed_session_deduplicates_identical_positions_on_structural_reads():
     _claim(repository, owner, _build_black(repository), _build_black(repository))
     session = SmartTrainingService(repository, owner).start_or_resume_mixed(owner)
     assert sum(len(decode_card(raw).target_ids) for raw in session.line_order) == 2
+
+
+@pytest.mark.parametrize("tag, expected", [
+    ("relearn", dict(stage=1, stages=2)), ("confirm", dict(stage=2, stages=2)), ("spacer", dict(spacer=True)),
+])
+def test_synced_retry_role_survives_on_another_device(tag, expected):
+    repo = _repository()
+    rep, ids = _build(repo)
+    owner = tid("t-owner")
+    service = SmartTrainingService(repo, owner)
+    session = service.start_or_resume(rep.id)
+    retry = f"due:{rep.id}:{ids['e4']}:{tag}"
+    service.sync_progress(session.id, [], card_index=0, queue=[retry, *session.line_order],
+                          state_version=session.state_version, owner_user_id=owner)
+    other = SmartTrainingService(repo, owner)
+    bundle = other.session_card_bundle(other.start_or_resume(rep.id), rep)
+    assert bundle[0]["encoded"] == retry and bundle[0]["retry"]
+    assert expected.items() <= bundle[0].items()

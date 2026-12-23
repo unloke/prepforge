@@ -91,7 +91,7 @@ const userErrorGame = {
   expected_move_san: "e6",
   expected_node_id: "n3",
   last_matched_node_id: "n2",
-  training_recorded: true,
+  training_recorded: true, training_queued: true,
   source_account: "self",
 };
 

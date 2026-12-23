@@ -64,12 +64,20 @@ try {
   assert(deletedMs < 2000, `immediate delete took ${deletedMs}ms`);
   const after = await page.locator("#builder-tree").boundingBox();
   assert.equal(after.y, before.y, "Undo must not push the tree down");
-  assert.equal(await page.locator("#build-undo").evaluate(el => getComputedStyle(el).position), "fixed");
+  await expectUndoInViewport();
+  async function expectUndoInViewport() {
+    assert(await page.locator("#build-undo button").evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return box.width > 0 && box.height > 0 && box.top >= 0 && box.left >= 0 &&
+        box.bottom <= innerHeight && box.right <= innerWidth;
+    }), "Undo stays reachable without moving the tree");
+  }
   const stillStored = await (await page.request.get(`${BASE}/api/build/load?repertoire_id=${repertoireId}`)).json();
   assert(stillStored.nodes.some(node => node.id === ids["tmp-bb5"]));
   await page.waitForTimeout(250);
   await page.screenshot({ path: `${OUT}/undo-desktop.png` });
   await page.setViewportSize({ width: 390, height: 844 });
+  await expectUndoInViewport();
   await page.screenshot({ path: `${OUT}/undo-phone.png` });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator("#build-undo button").click();
@@ -79,18 +87,27 @@ try {
   const measures = [];
   for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]]) {
     await page.setViewportSize({ width, height });
-    await page.locator("#build-root").click();
+    if (width > 760) await page.locator("#build-root").click();
+    else await page.keyboard.press("Home");
     await page.locator("#build-branchbar:not([hidden])").waitFor();
-    const treeTop = (await page.locator("#builder-tree").boundingBox()).y;
+    const treeY = () => page.locator("#builder-tree").evaluate(async el => {
+      for (let node = el; node; node = node.parentElement) {
+        await Promise.allSettled(node.getAnimations().map(animation => animation.finished));
+      }
+      return el.getBoundingClientRect().y;
+    });
+    const treeTop = await treeY();
     const fork = await page.locator("#build-branchbar").evaluate(el => {
       const css = getComputedStyle(el), box = el.getBoundingClientRect();
       return { position: css.position, border: parseFloat(css.borderTopWidth), x: box.x, right: box.right };
     });
-    assert.equal(fork.position, "absolute");
+    assert(await page.locator("#build-branchbar").isVisible());
     assert(fork.border >= 1 && fork.x >= 0 && fork.right <= width, "fork needs a visible border inside the viewport");
     await page.keyboard.press("ArrowDown");
-    assert.equal((await page.locator("#builder-tree").boundingBox()).y, treeTop);
-    const arrow = await page.locator("#build-annotations .annot-branch.is-pick").evaluate(el => {
+    assert.equal(await treeY(), treeTop);
+    const pick = page.locator("#build-annotations .annot-branch.is-pick:not(.is-leaving)");
+    await pick.evaluate(el => Promise.allSettled(el.getAnimations().map(animation => animation.finished)));
+    const arrow = await pick.evaluate(el => {
       const css = getComputedStyle(el);
       const rootCss = getComputedStyle(document.getElementById("build-annotations"));
       return { dash: css.strokeDasharray, pathOpacity: css.opacity, rootOpacity: rootCss.opacity, fill: css.fill, stroke: css.stroke };
@@ -99,6 +116,7 @@ try {
     assert.equal(arrow.pathOpacity, "1", "path alpha must not compound with the root overlay alpha");
     const alpha = Number(arrow.rootOpacity);
     assert(alpha >= 0.4 && alpha <= 0.75, `annotation overlay alpha ${alpha} outside 0.4..0.75`);
+    assert.notEqual(arrow.fill, "none", "the selected arrow has visible ink");
     assert.notEqual(arrow.stroke, "none");
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "page overflows horizontally");
     await page.waitForTimeout(250);
@@ -141,7 +159,10 @@ try {
   await page.locator('[data-testid="dashboard-train-now"]').click();
   const payload = await (await start).json();
   let answerMs = null;
-  for (const [cardIndex, card] of payload.cards.entries()) {
+  // A new line is demonstrated, then tested once. Answer both phases.
+  const queue = [...payload.cards];
+  for (const [cardIndex, card] of queue.entries()) {
+    if (card.kind === "new") queue.splice(cardIndex + payload.requeue_gap, 0, { ...card, kind: "due" });
     for (const [targetIndex, target] of card.targets.entries()) {
       await page.waitForFunction(() => ["move", "teach"].includes(document.getElementById("train-banner")?.dataset.state));
       if (cardIndex === 0 && targetIndex === 0) {

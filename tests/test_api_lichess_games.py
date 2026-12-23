@@ -485,3 +485,35 @@ def test_line_ends_on_own_turn_without_a_miss(client):
     assert game["departure_reason"] == "line_ended"
     assert game["departure_ply"] == 3 and game["last_matched_node_id"] == end
     assert not game["expected_node_id"] and not body["misses_recorded"]
+
+
+def test_manual_sample_and_per_account_catchup_do_not_share_a_limit(client):
+    register_user(client, "a@example.com")
+    sources = [{"username": name, "pgn": "\n".join(
+        _pgn(lichess_id=f"{name}{i}", white=name) for i in range(10)
+    )} for name in ("Alice", "Caro")]
+    for purpose, count in (("check", 10), ("catch_up", 20)):
+        response = client.post("/api/lichess/compare", headers=csrf_headers(client),
+                               json={"count": 10, "sources": sources, "purpose": purpose})
+        assert response.status_code == 200, response.text
+        games = response.json()["games"]
+        assert len({g["lichess_id"] for g in games}) == count
+
+
+def test_cached_games_are_rematched_without_grading(client):
+    register_user(client, "a@example.com")
+    _link(client)
+    data = {"sources": [{"username": "TestUser", "pgn": _departure()}], "purpose": "refresh"}
+
+    def refresh():
+        return client.post("/api/lichess/compare", headers=csrf_headers(client), json=data).json()["games"][0]
+
+    assert refresh()["departure_reason"] == "no_repertoire_for_color"
+    rep = _make_e4_repertoire(client)
+    game = refresh()
+    assert game["departure_reason"] == "user_left_preparation"
+    assert not game["training_queued"] and not game["training_recorded"]
+    repo, owner = _evidence_repo()
+    assert repo.load_training_progress(rep["repertoire_id"], rep["node"], owner_user_id=owner) is None
+    assert _compare(client, {"TestUser": [_departure()]})["misses_recorded"] == 1
+    assert refresh()["training_queued"]

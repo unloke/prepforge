@@ -6,6 +6,7 @@
 //
 // Scope by owner and session; another account or tab cannot replace this memo.
 
+import { noteMiss } from "./train-retry.js";
 import { saveSmartRun } from './train-history.js';
 
 const KEY = "pf.trainSessionMemo";
@@ -70,6 +71,11 @@ export function finishSmartSessionMemo(ownerId, smart, stats) {
 }
 
 export function restoreSmartSession(ownerId, mapped, smart) {
+  // Retry cards stay in the synced queue even after completion.
+  // Use current server targets for the recap, including on another device.
+  if (mapped.resumed) for (const card of mapped.queue) {
+    if (card.retry && !card.spacer) for (const target of card.targets) noteMiss(smart, card, target);
+  }
   const memo = mapped.resumed ? loadSessionMemo(ownerId, mapped.sessionId, mapped.generation) : null;
   const leading = new Set(mapped.leading || []);
   if (!memo || memo.generation !== mapped.generation || memo.seed !== mapped.seed || memo.cardIndex < mapped.cardIndex ||

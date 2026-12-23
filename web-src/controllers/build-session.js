@@ -30,6 +30,7 @@ import { createBuildMastery } from "../build-mastery.js";
 
 import { activeViewName, api, BROWSER_ENGINE_UNAVAILABLE, currentOwnerId, downloadText, engineLifecycleMark, OUTBOX_TAB_ID, postJson, setStatus, setStatusError } from "../core/api.js";
 import { postBuildWrite } from "../build-write.js";
+import { LAST_BUILD_KEY, writeLayoutPref } from "../build-layout-prefs.js";
 import { appState, buildState, trainState, boards, notices, START_FEN } from "../core/state.js";
 import { boardAfterMove, boardInfo, optimisticBoardMove } from "../board/ui.js";
 import { buildDockFolded, buildDockTab, buildOpMatchesRepertoire, buildProvisionalNode, buildView, deleteBuildNodeLocal,
@@ -100,6 +101,7 @@ async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = 
   const prevRevision = buildState.build?.revision;
   const treeEdited = payload.repertoire_id === prevRepId && prevRevision != null && payload.revision !== prevRevision;
   buildState.build = payload;
+  writeLayoutPref(LAST_BUILD_KEY, payload.repertoire_id);
   buildState.buildNodeById = indexBuildNodes(payload.nodes);
   if (!treeEdited || !buildState.buildMastery) void buildMastery.refresh();
   announceRepertoireChanged({ repertoireId: payload.repertoire_id, tree: payload });
@@ -583,7 +585,7 @@ function paintExplorerEvals(snapshot, mainSnapshot = null) {
 // Compact scope line for the options popover: what the panel shows, nothing more.
 function inspectorScopeText() {
   if (buildDockTab === "coverage") {
-    return "Share of human play at your rating that reaches a move your prepared mainline does not answer, within the horizon. Pruned or unmodelled lines count as unchecked.";
+    return "Share of human play at your rating that reaches a move your prepared lines do not answer, within the horizon. Pruned or unmodelled lines count as unchecked.";
   }
   if (explorerDb !== "lichess") {
     return explorerOpeningName ? `${explorerOpeningName}. Master games.` : "Master games.";

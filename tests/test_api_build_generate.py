@@ -128,7 +128,7 @@ def test_owner_scan_only_fills_unknown_opponent_probabilities(client):
 
     def scan(c, probability, rev=revision):
         return c.post("/api/build/reply-probabilities", headers=csrf_headers(c), json={
-            "repertoire_id": rid, "revision": rev,
+            "repertoire_id": rid, "revision": rev, "rating": 1500,
             "probabilities": {root: 0.6, ids["e4"]: 0.4, ids["e5"]: probability},
         })
 
@@ -136,9 +136,18 @@ def test_owner_scan_only_fills_unknown_opponent_probabilities(client):
     _register(other, "other@example.com", display_name="Other")
     assert scan(other, 0.5).status_code in (403, 404)
     assert scan(client, 1.1).status_code in (400, 422)
-    assert scan(client, 0.8, revision - 1).json()["saved"] == []
-    assert scan(client, 0).json()["saved"] == [ids["e5"]]
-    assert scan(client, 0.7).json()["saved"] == []
+    assert scan(client, 0.8, revision - 1).status_code == 409
+    load = {"params": {"repertoire_id": rid}}
+    etag = client.get("/api/build/load", **load).headers["ETag"]
+    assert client.get("/api/build/load", **load, headers={"If-None-Match": etag}).status_code == 304
+    assert scan(client, 0).json()["probabilities"] == {ids["e5"]: 0}
+    # The odds are part of the tree a browser keeps, so its copy is out of date.
+    assert client.get("/api/build/load", **load, headers={"If-None-Match": etag}).status_code == 200
+    assert client.get("/api/build/reply-odds").json()["repertoires"] == [
+        {"id": rid, "rating": 1500, "replies": 1, "missing": 0},
+    ]
+    assert other.get("/api/build/reply-odds").json()["repertoires"] == []
+    assert scan(client, 0.7).json()["probabilities"] == {ids["e5"]: 0}
     loaded = client.get("/api/build/load", params={"repertoire_id": rid}).json()
     assert loaded["revision"] == revision
     assert {n["uci"]: n["maia_probability"] for n in loaded["nodes"] if n["uci"]} == {

@@ -19,7 +19,8 @@ function repertoire(color, sans) {
 }
 
 function harness(side, sans, reps, deps = {}) {
-  const el = { hidden: true, innerHTML: "", querySelector: () => ({ addEventListener: vi.fn() }) };
+  const button = { addEventListener: vi.fn() };
+  const el = { hidden: true, innerHTML: "", querySelector: () => button };
   vi.stubGlobal("document", { getElementById: () => el });
   const chess = new Chess(), byId = new Map();
   let node = { id: "root", fenAfter: chess.fen() };
@@ -36,7 +37,7 @@ function harness(side, sans, reps, deps = {}) {
     loadCoach: async () => ({ buildBookline }),
     ...deps,
   });
-  return { ...actions, ...asSlices(appState), appState, buildBookline, el };
+  return { ...actions, ...asSlices(appState), appState, buildBookline, el, button };
 }
 
 describe("Analyze repertoire ownership", () => {
@@ -85,11 +86,17 @@ describe("Analyze repertoire ownership", () => {
   });
 
   it("uses the user's book for an opponent novelty, rather than the mover's book", async () => {
+    const editRepertoire = vi.fn(), rememberHandoff = vi.fn(), postJson = vi.fn();
     const h = harness("white", ["e4", "c5"], [
       repertoire("black", ["e4", "e5"]),
       repertoire("white", ["e4", "e6"]),
-    ]);
+    ], { editRepertoire, rememberHandoff, postJson });
     await h.updateBookline();
+    expect(String(h.el.innerHTML)).toContain("Open in Build");
+    h.button.addEventListener.mock.calls.find(([name]) => name === "click")[1]();
+    expect(editRepertoire).toHaveBeenCalledWith("white", "white-1");
+    expect(rememberHandoff).toHaveBeenCalledWith(expect.objectContaining({ lineUcis: ["e2e4", "c7c5"] }));
+    expect(postJson).not.toHaveBeenCalled();
     expect(h.buildBookline).toHaveBeenCalledWith(expect.objectContaining({ kind: "opponent", repName: "white prep" }));
   });
 

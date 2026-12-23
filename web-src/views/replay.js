@@ -254,9 +254,9 @@ export function createReplayView({
         ? ""
         : game.reviewed_since
         ? " You have reviewed it since."
-        : game.training_recorded
-        ? " Added to your training queue."
-        : " Already in your training queue.";
+        : game.training_queued
+        ? (game.training_recorded ? " Added to your training queue." : " Already in your training queue.")
+        : "";
       lines.push(html`${subjectName(game)} diverged at ${moveNumberLabel(game.departure_ply)}${played}${expected}.${queued}`);
     } else if (game.departure_reason === "line_ended") {
       lines.push("End of the prepared line.");

@@ -17,8 +17,8 @@ from fsrs import Rating
 from prepforge_chess.core.models import Color, Repertoire, TrainingProgress
 from prepforge_chess.core.sr_config import STATE_NEW
 from prepforge_chess.services.lichess_games import GameMatchSummary, determine_user_color, game_finish
-from prepforge_chess.services.progress import measured_reach
-from prepforge_chess.services.srs import review
+from prepforge_chess.services.progress import scheduling_reach
+from prepforge_chess.services.srs import is_flagged_miss, review
 from prepforge_chess.services.training_colour import owner_training_colour
 from prepforge_chess.services.workspace_view import build_workspace_payload
 from prepforge_chess.storage.ports import (
@@ -140,12 +140,19 @@ GAME_INGESTED_KEY = "lichess.training_games_ingested"
 _GAME_INGESTED_CAP = 300
 
 
+def _departure_status(summary, progress, finished):
+    summary.training_queued = is_flagged_miss(progress)
+    summary.reviewed_since = bool(not summary.training_queued and progress.last_reviewed_at
+                                  and progress.last_reviewed_at >= finished)
+
+
 def record_game_training_evidence(
     store: MissStore,
     summaries: List[GameMatchSummary],
     *,
     owner_user_id: Optional[str] = None,
     verified_usernames: frozenset[str] = frozenset(),
+    read_only: bool = False,
 ) -> int:
     """Apply matched moves and departures in game order. Return only the number
     of misses for the Games UI. A correct move must postdate the last review.
@@ -173,6 +180,18 @@ def record_game_training_evidence(
     ]
     if not summaries:
         return 0
+    if read_only:
+        # A cached PGN can have a different match after an edit. Redisplaying
+        # it must never turn the new match into fresh training evidence.
+        misses = [s for s in summaries if s.departure_reason == "user_left_preparation" and s.expected_node_id]
+        grouped = store.list_training_progress_for_repertoires(
+            list({s.repertoire_id for s in misses if s.repertoire_id}), owner_user_id=owner_user_id)
+        progress = {p.node_id: p for rows in grouped.values() for p in rows}
+        for game in misses:
+            end = game_finish(game.finished_at)
+            if end and game.expected_node_id in progress:
+                _departure_status(game, progress[game.expected_node_id], end)
+        return 0
     recorded = 0
     with store.engine.begin() as conn:
         stored = store.lock_user_setting(
@@ -183,6 +202,8 @@ def record_game_training_evidence(
         seen = set(ingested)
         keys = {}
         updates = {}
+        departures = []
+        dirty = set()
 
         def key_for(repertoire_id, node_id):
             if node_id not in keys:
@@ -194,35 +215,36 @@ def record_game_training_evidence(
                 updates.setdefault(locked.card_key, locked)
             return keys[node_id]
 
-        reach = measured_reach(store.recall_rows(
-            owner_user_id, sorted({s.repertoire_id for s in summaries if s.repertoire_id}), conn=conn,
-        ))
+        reach = None
         now = datetime.now(timezone.utc)
         games = [(game_finish(game.finished_at), game) for game in summaries]
         for finished, summary in sorted(games, key=lambda pair: pair[0] or now):
-            if not summary.lichess_id or not summary.repertoire_id or summary.lichess_id in seen:
-                continue
-            if finished and finished > now:
+            summary.training_recorded = summary.training_queued = summary.reviewed_since = False
+            if not summary.lichess_id or not summary.repertoire_id or not finished or finished > now:
                 continue
             miss = summary.expected_node_id if summary.departure_reason == "user_left_preparation" else None
-            targets = {
-                key_for(summary.repertoire_id, n): Rating.Good for n in summary.matched_own_ids
-            } if finished else {}
             if miss:
-                targets[key_for(summary.repertoire_id, miss)] = Rating.Again
+                key = key_for(summary.repertoire_id, miss)
+                departures.append((summary, key, finished))
+            if summary.lichess_id in seen:
+                continue
+            targets = {key_for(summary.repertoire_id, n): Rating.Good for n in summary.matched_own_ids}
+            if miss:
+                targets[key] = Rating.Again
             changed = False
             for target, rating in targets.items():
                 progress = updates[target]
                 # A never-trained miss only sets due_at. An older game must
                 # not erase that newer flag on a later import.
                 last = progress.last_reviewed_at or progress.due_at
-                if finished and last and finished <= last:
-                    if rating == Rating.Again:
-                        summary.reviewed_since = True
+                if last and finished <= last:
                     continue
+                dirty.add(target)
                 if rating == Rating.Good:
+                    if reach is None:
+                        reach = scheduling_reach(store.scheduling_rows(owner_user_id, conn=conn))
                     updates[target] = review(
-                        progress, rating, now=finished, reach=reach.get((summary.repertoire_id, target)),
+                        progress, rating, now=finished, reach=reach.get(target),
                     )
                     store.write_review(conn, owner_user_id=owner_user_id, card_key=target,
                                        rating=rating, reviewed_at=finished)
@@ -236,7 +258,10 @@ def record_game_training_evidence(
                 ingested.append(summary.lichess_id)
         # The locked ledger serializes this owner's ingest. Repeated misses on
         # one target need one locked read and one final write, not SQL per game.
-        for progress in updates.values():
+        for summary, key, finished in departures:
+            _departure_status(summary, updates[key], finished)
+        for target in dirty:
+            progress = updates[target]
             store.write_training_progress(
                 conn, progress=progress, owner_user_id=owner_user_id
             )

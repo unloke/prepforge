@@ -6,20 +6,17 @@ path from move 1: own moves that are not due are auto-played, only the card's
 targets are prompted and graded. Each card carries a ``kind`` saying why it
 was scheduled, so the UI can show the queue's composition and teach new moves:
 
-- ``weak``   — missed recently and not yet stable again; leads the session but is
-               capped at ``WEAK_SHARE`` of it so urgent material never starves
-               due/new review (leftover weak tops the session off when the other
-               pools run dry).
-- ``due``    — FSRS says review now.
-- ``new``    — never attempted; introduced by reach, then depth. ``new_cap`` per
-               session while there is review work; a session with nothing to
-               review fills up with new moves, as long as fewer than
-               ``MAX_UNSETTLED`` moves are unsettled: in Learning, or recalled for
-               the first time today beside one that is.
-- ``polish`` — learning/mastered material used to top a session up. A move
-               reviewed within the last day is left out: FSRS gains nothing from
-               a second same-day success, so it only fills a session that would
-               otherwise be empty.
+- ``weak``   — missed recently and not yet stable again.
+- ``due``    — FSRS says review now. Weak and due moves are one pool, ordered by
+               the chance of meeting the move times the chance of having
+               forgotten it, and they come before anything else.
+- ``new``    — never attempted; introduced by reach, then depth, in whatever room
+               the reviews leave, as long as fewer than ``MAX_UNSETTLED`` moves are
+               unsettled: in Learning, or recalled for the first time today beside
+               one that is.
+- ``polish`` — learning/mastered material that is not due. It only makes a session
+               when there is nothing else to train, moves not reviewed within the
+               last day first: FSRS gains nothing from a second same-day success.
 
 Urgency chooses the targets; the selected lines follow repertoire and tree
 DFS order so sibling branches come back to back. Like ``services/progress.py``
@@ -61,20 +58,11 @@ CARD_KINDS = (
 _KIND_PRIORITY = {kind["key"]: index for index, kind in enumerate(CARD_KINDS)}
 
 DEFAULT_SESSION_SIZE = 12
-DEFAULT_NEW_CAP = 4
 DEFAULT_MAX_TARGETS_PER_CARD = 4
 # Cards in Learning or within 24h of their first review are the next sessions'
-# work. A session with no review work may introduce new moves beyond ``new_cap``
-# only while fewer than this many are pending, so the next session is at most
-# one session of retests.
+# work. A session introduces new moves only while fewer than this many are
+# pending, so the next session is at most one session of retests.
 MAX_UNSETTLED = DEFAULT_SESSION_SIZE
-# Weak cards are the most urgent but not the whole story: without a cap, a pile of
-# weak targets (e.g. after a rushed first pass over an imported repertoire) can fill
-# every session forever, and due/new material never reaches the queue. Weak may claim
-# at most this fraction of a normally-sized session up front; whatever it leaves is
-# filled due → new → polish, and any leftover weak targets top the session off only
-# when the other pools run dry.
-WEAK_SHARE = 0.6
 
 _FAR_FUTURE = datetime.max.replace(tzinfo=timezone.utc)
 # A polish review this soon after the last one leaves the FSRS state as it was.
@@ -98,7 +86,11 @@ class TrainingCard:
     repertoire_id: str
     target_ids: Tuple[str, ...]
     # A missed move brought back in the same session: it re-tests, never grades.
-    retry: bool = False
+    role: Optional[str] = None
+
+    @property
+    def retry(self) -> bool:
+        return self.role is not None
 
     @property
     def first_target_id(self) -> str:
@@ -119,26 +111,28 @@ class SessionPlan:
     leading: FrozenSet[str] = frozenset()
 
 
-_RETRY = "retry"
+_RETRY_ROLES = {"retry", "relearn", "confirm", "spacer"}
 
 
 def encode_card(card: TrainingCard) -> str:
     raw = "{0}:{1}:{2}".format(card.kind, card.repertoire_id, ",".join(card.target_ids))
-    return raw + ":" + _RETRY if card.retry else raw
+    return raw + ":" + card.role if card.role else raw
 
 
 def decode_card(raw: object) -> Optional[TrainingCard]:
-    """Parse ``kind:repertoire:t1,t2,…[:retry]``; return None for malformed values."""
+    """Parse ``kind:repertoire:t1,t2,…[:role]``; return None for malformed values."""
     if not isinstance(raw, str):
         return None
     parts = raw.split(":")
-    retry = len(parts) == 4 and parts[3] == _RETRY
-    if len(parts) != 3 + retry or parts[0] not in _KIND_PRIORITY or not parts[1]:
+    if len(parts) not in (3, 4) or parts[0] not in _KIND_PRIORITY or not parts[1]:
+        return None
+    role = parts[3] if len(parts) == 4 else None
+    if role is not None and role not in _RETRY_ROLES:
         return None
     targets = tuple(parts[2].split(","))
     if not all(targets):
         return None
-    return TrainingCard(parts[0], parts[1], targets, retry)
+    return TrainingCard(parts[0], parts[1], targets, role)
 
 
 def card_counts(cards: Iterable[Optional[TrainingCard]]) -> Dict[str, int]:
@@ -334,7 +328,6 @@ def build_session_plan(
     progress_by_id: Dict[str, TrainingProgress],
     *,
     session_size: Optional[int] = None,
-    new_cap: int = DEFAULT_NEW_CAP,
     max_targets_per_card: int = DEFAULT_MAX_TARGETS_PER_CARD,
     now: Optional[datetime] = None,
     target_node_ids: Optional[Sequence[str]] = None,
@@ -361,7 +354,7 @@ def build_session_plan(
         session_size = len(requested)
     return _plan_session(
         [(root.repertoire_id, candidates, progress_by_id)],
-        session_size=session_size, new_cap=new_cap, max_targets_per_card=max_targets_per_card,
+        session_size=session_size, max_targets_per_card=max_targets_per_card,
         now=now, requested=requested, only_target_nodes=only_target_nodes,
     )
 
@@ -370,7 +363,6 @@ def build_mixed_session_plan(
     reps: Sequence[Tuple[OpeningNode, Color, Dict[str, TrainingProgress]]],
     *,
     session_size: Optional[int] = None,
-    new_cap: int = DEFAULT_NEW_CAP,
     max_targets_per_card: int = DEFAULT_MAX_TARGETS_PER_CARD,
     now: Optional[datetime] = None,
     target_node_ids: Optional[Sequence[str]] = None,
@@ -386,7 +378,7 @@ def build_mixed_session_plan(
             raise ValueError("practice targets must be enabled own moves in active repertoires")
         session_size = len(requested)
     return _plan_session(
-        groups, session_size=session_size, new_cap=new_cap, max_targets_per_card=max_targets_per_card,
+        groups, session_size=session_size, max_targets_per_card=max_targets_per_card,
         now=now, requested=requested, only_target_nodes=bool(requested),
     )
 
@@ -395,7 +387,6 @@ def _plan_session(
     reps: Sequence[Tuple[str, List[_Candidate], Dict[str, TrainingProgress]]],
     *,
     session_size: Optional[int],
-    new_cap: int,
     max_targets_per_card: int,
     now: Optional[datetime],
     requested: Set[str] = frozenset(),
@@ -411,10 +402,10 @@ def _plan_session(
     # Pool items are (repertoire id, candidate, repertoire position).
     Item = Tuple[str, _Candidate, int]
     progress_of: Dict[str, Optional[TrainingProgress]] = {}
-    weak: List[Item] = []
-    due: List[Item] = []
+    reviews: List[Item] = []  # weak and due
     new: List[Item] = []
     polish: List[Item] = []
+    kind_of: Dict[str, str] = {}
     flagged: Set[str] = set()
     # Keep the actual node for grading and playback. Prefer explicit targets,
     # then the most likely, shortest route to the shared card.
@@ -435,14 +426,16 @@ def _plan_session(
         # Classify mastery only for the candidates a session can schedule.
         state = node_mastery(prog, now=eval_now)
         item = (rep_id, cand, rep_idx)
-        if state == MASTERY_WEAK:
-            (weak if _weak_is_urgent(prog, eval_now) else polish).append(item)
+        if state == MASTERY_UNTRAINED:
+            pool, kind = new, CARD_NEW
         elif state == MASTERY_DUE:
-            due.append(item)
-        elif state == MASTERY_UNTRAINED:
-            new.append(item)
+            pool, kind = reviews, CARD_DUE
+        elif state == MASTERY_WEAK and _weak_is_urgent(prog, eval_now):
+            pool, kind = reviews, CARD_WEAK
         else:
-            polish.append(item)
+            pool, kind = polish, CARD_POLISH
+        pool.append(item)
+        kind_of[cand.node.id] = kind
     flagged -= requested
 
     def due_key(item: Item) -> Tuple[datetime, int, int]:
@@ -450,72 +443,45 @@ def _plan_session(
         due_at = prog.due_at if prog is not None and prog.due_at else _FAR_FUTURE
         return (due_at, item[1].order, item[2])
 
-    def weak_key(item: Item) -> Tuple[float, int, int, int]:
-        """Weak ordering: the move FSRS thinks is most forgotten leads."""
-        prog = progress_of[item[1].node.id]
-        return (retrievability(prog, now=eval_now), -(prog.attempts if prog else 0), item[1].order, item[2])
-
-    backlog = len(weak) + len(due)
     if session_size is None:
-        session_size = max(DEFAULT_SESSION_SIZE, min(30, backlog))
+        session_size = max(DEFAULT_SESSION_SIZE, min(30, len(reviews)))
 
     def risk(item: Item) -> float:
         cand = item[1]
         return cand.reach * (1 - retrievability(progress_of[cand.node.id], now=eval_now))
 
-    weak.sort(key=weak_key)
-    due.sort(key=due_key)
-    if backlog > session_size and not only_target_nodes:
-        due.sort(key=risk, reverse=True)
-        weak.sort(key=risk, reverse=True)
+    reviews.sort(key=risk, reverse=True)
     new.sort(key=lambda it: (-it[1].reach, it[1].ply, it[1].order, it[2]))
     polish.sort(key=due_key)  # soonest-due first: closest to slipping
-    pools = ((weak, CARD_WEAK), (due, CARD_DUE), (new, CARD_NEW), (polish, CARD_POLISH))
 
     selected: Dict[str, Dict[str, str]] = {rep_id: {} for rep_id, _, _ in reps}
     selected_ids: Set[str] = set()
 
-    def take(pool: List[Item], kind: str, limit: Optional[int] = None) -> None:
-        room = session_size - len(selected_ids)
-        if limit is not None:
-            room = min(room, limit)
-        # Skip candidates this or an earlier pass already selected: the weak
-        # top-off re-uses the same (sorted) pool, so it must pick up the
-        # REMAINDER, not re-take the head.
+    def take(pool: Iterable[Item], limit: int) -> None:
         for rep_id, cand, _ in pool:
-            if room <= 0:
+            if limit <= 0 or len(selected_ids) >= session_size:
                 break
             if cand.node.id in selected_ids:
                 continue
             selected_ids.add(cand.node.id)
-            selected[rep_id][cand.node.id] = kind
-            room -= 1
+            selected[rep_id][cand.node.id] = kind_of[cand.node.id]
+            limit -= 1
 
-    # Urgency with variety: weak leads but may claim at most 60% of the session up
-    # front (WEAK_SHARE). The remaining capacity is allocated in order due → new
-    # (<= new_cap) → polish, and only when those pools run dry do the leftover weak
-    # targets top the session off — weak material is still the best available thing
-    # to drill, it just doesn't get to monopolise the queue.
     # Explicit practice reserves at most half the queue, keeping room for
-    # ordinary weak/due review. Reuse mastery kinds so grading stays unchanged.
+    # ordinary review. Reuse mastery kinds so grading stays unchanged.
     # Misses recorded outside a session (games, Analyze) come right after, inside
     # the same budget, so "this move leads your next session" stays true.
     target_budget = session_size if only_target_nodes else max(1, session_size // 2)
     for lead in (requested, flagged):
-        for pool, kind in pools:
-            take([it for it in pool if it[1].node.id in lead], kind,
-                 limit=max(0, target_budget - len(selected_ids)))
+        for pool in (reviews, new, polish):
+            take([it for it in pool if it[1].node.id in lead], target_budget - len(selected_ids))
     leading = frozenset(node_id for node_id in requested | flagged if node_id in selected_ids)
-    targeted_new = sum(kind == CARD_NEW for kinds in selected.values() for kind in kinds.values())
-    weak_share = max(1, int((session_size - len(selected_ids)) * WEAK_SHARE))
-    take(weak, CARD_WEAK, limit=weak_share)
-    take(due, CARD_DUE)
-    unsettled = _unsettled(progress_of.values(), eval_now)
-    take(new, CARD_NEW, limit=_new_limit(new_cap, len(selected_ids) > targeted_new, unsettled) - targeted_new)
-    take([it for it in polish if _rested(progress_of[it[1].node.id], eval_now)], CARD_POLISH)
-    take(weak, CARD_WEAK)  # top off with leftover weak when nothing else remains
+    taught = sum(kind_of[node_id] == CARD_NEW for node_id in selected_ids)
+    take(reviews, session_size)
+    take(new, MAX_UNSETTLED - _unsettled(progress_of.values(), eval_now) - taught)
     if not selected_ids:
-        take(polish, CARD_POLISH)  # all reviewed today: still a session to practise
+        rested = [it for it in polish if _rested(progress_of[it[1].node.id], eval_now)]
+        take(rested or polish, session_size)
 
     plans = []
     for rep_id, cands, _ in reps:
@@ -544,15 +510,6 @@ def _unsettled(progress: Iterable[TrainingProgress], now: datetime) -> int:
         elif prog.attempts == 1 and not _rested(prog, now):
             fresh += 1
     return learning + fresh if learning else 0
-
-
-def _new_limit(new_cap: int, has_review: bool, unsettled: int) -> int:
-    """How many new moves a session may introduce: ``new_cap`` beside review
-    work; with nothing to review, as many as keep unsettled cards under
-    ``MAX_UNSETTLED``. A cap of 0 stays 0."""
-    if has_review or not new_cap:
-        return new_cap
-    return max(0, MAX_UNSETTLED - unsettled)
 
 
 def _lead_rank(card: TrainingCard, requested: Set[str], leading: FrozenSet[str]) -> int:

@@ -247,7 +247,7 @@ def build_load(
     browser already holds this revision of the tree."""
     meta = require_access(repo, repertoire_id, owner)
     return conditional_get(
-        request, response, "build", owner, meta["id"], meta["revision"], meta["role"]
+        request, response, "build", owner, meta["id"], meta["revision"], meta["odds_rev"], meta["role"]
     ) or build_payload_for_viewer(repo, meta)
 
 
@@ -905,9 +905,19 @@ def build_delete_nodes(
 class ReplyProbabilities(BaseModel):
     repertoire_id: str
     revision: int
+    rating: int = Field(ge=0, le=4000)
     probabilities: dict[uuid.UUID, Annotated[float, Field(strict=True, ge=0, le=1)]] = Field(
         min_length=1, max_length=MAX_PLAN_CHANGES,
     )
+
+
+@router.get("/build/reply-odds")
+def reply_odds(
+    owner: str = Depends(current_owner),
+    repo: WorkspaceRoutes = Depends(get_repository),
+) -> dict[str, Any]:
+    """What the browser's Maia still has to read for the caller's active repertoires."""
+    return {"repertoires": repo.reply_odds_state(owner)}
 
 
 @router.post("/build/reply-probabilities")
@@ -917,10 +927,14 @@ def record_reply_probabilities(
     body: ReplyProbabilities,
     owner: str = Depends(current_owner),
     repo: WorkspaceRoutes = Depends(get_repository),
-) -> dict[str, list[str]]:
+) -> dict[str, dict[str, float]]:
     owned_repertoire(repo, body.repertoire_id, owner)
-    saved = repo.record_reply_probabilities(body.repertoire_id, body.revision, {str(k): v for k, v in body.probabilities.items()})
-    return {"saved": saved}
+    saved = repo.record_reply_probabilities(
+        body.repertoire_id, body.revision, body.rating, {str(k): v for k, v in body.probabilities.items()},
+    )
+    if saved is None:
+        raise HTTPException(status_code=409, detail="Repertoire changed")
+    return {"probabilities": saved}
 
 
 class ApplyPlanBody(BaseModel):
@@ -1175,12 +1189,14 @@ def import_repertoire_pgn(
     repo: WorkspaceRoutes = Depends(get_repository),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
-    """Import a repertoire from a tree PGN (variations become branches), owned by the caller."""
+    """Import a repertoire from a PGN, owned by the caller: variations become branches
+    and every game or study chapter joins one tree. ``left_out`` names the chapters
+    that could not join it."""
     try:
-        repertoire = RepertoireExportService().import_tree_pgn(
+        repertoire, left_out = RepertoireExportService().import_tree_pgn(
             body.pgn, name=body.name, color=Color(body.color)
         )
     except (ValueError, KeyError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     _save_new(repo, repertoire, owner, settings)
-    return _new_repertoire_payload(repo, repertoire, owner)
+    return {**_new_repertoire_payload(repo, repertoire, owner), "left_out": left_out}

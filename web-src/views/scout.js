@@ -91,7 +91,7 @@ export function createScoutView(deps) {
     notices,
     parseFenBoard,
     pieceSvg,
-    loadPgnIntoAnalyze,
+    openAnalyzeGame,
     openTrainPlayTwin = null,
     scoutPickedUsernames = () => [],
     // Unified sign-in gate (app.js): false + sign-in modal for a guest.
@@ -758,17 +758,10 @@ export function createScoutView(deps) {
 
   function scoutAnalyzeLine(line, oppColor, username) {
     const pgn = buildScoutAnalyzePgn(line, oppColor, username);
-    const input = document.getElementById("pgn-input");
-    if (input) input.value = pgn;
-    // A line Analyze can't take used to report "Loaded" anyway. An invalid PGN
-    // is reported before the load's first await, a failed load after it.
-    let failed = false;
-    const fail = () => { failed = true; setStatus("Couldn't open this line in Analyze.", { severity: "error" }); };
-    void loadPgnIntoAnalyze(pgn, { quiet: true, orientation: oppColor === "white" ? "black" : "white", onInvalid: fail }).catch(fail);
-    const drawer = document.getElementById("pgn-drawer");
-    if (drawer) drawer.open = false;
-    switchView("analyze");
-    if (!failed) setStatus(`Loaded ${username}'s line. Press Review to start.`);
+    return openAnalyzeGame({
+      pgn, orientation: oppColor === "white" ? "black" : "white",
+      failure: "Couldn't open this line in Analyze.", loading: `Analyzing ${username}'s line`,
+    });
   }
 
   // Scout → Build writes (views/scout-prep-writer.js).

@@ -19,29 +19,18 @@ function harness({ owner = "u1", selection = { linkedMode: "all", accountIds: []
   return { ...api, appState, replayState, renderReplayResults, values };
 }
 
-it("brings back the last ledger for the same account and sources", () => {
+it("keeps PGN only for its owner, selection and resolved accounts", () => {
   const h = harness();
-  const payload = { games: [{ id: 1 }], count: 1 };
-  h.cacheGamesCheck("u1", JSON.stringify({ linkedMode: "all", accountIds: [], external: [] }), payload);
-  h.restoreGamesCheck();
-  expect(h.replayState.replayResults).toEqual(payload);
-  expect(h.renderReplayResults).toHaveBeenCalledOnce();
-});
-
-it("keeps it to its account, its sources, and out of a running Check", () => {
-  const h = harness();
-  h.cacheGamesCheck("u1", JSON.stringify({ linkedMode: "none", accountIds: [], external: ["other"] }), { games: [] });
-  h.restoreGamesCheck();
-  expect(h.replayState.replayResults).toBe(null);
-
-  h.cacheGamesCheck("u1", JSON.stringify({ linkedMode: "all", accountIds: [], external: [] }), { games: [] });
-  h.replayState.replayCheckBusy = true;
-  h.restoreGamesCheck();
-  expect(h.replayState.replayResults).toBe(null);
-
-  h.replayState.replayCheckBusy = false;
+  const selection = { linkedMode: "all", accountIds: [], external: [] };
+  const snapshot = { ids: ["g"], usernames: ["me"], sources: [{ username: "me", pgn: "1. e4 *" }] };
+  h.cacheGamesCheck("u1", JSON.stringify(selection), snapshot);
+  expect(h.restoreGamesCheck(selection, ["me"])).toEqual(snapshot);
+  expect(h.restoreGamesCheck(selection, ["another"])).toBeNull();
+  expect(h.restoreGamesCheck({ ...selection, linkedMode: "none" }, ["me"])).toBeNull();
+  h.cacheGamesCheck("u1", JSON.stringify(selection), { usernames: ["me"] });
+  expect(h.restoreGamesCheck(selection, ["me"])).toBeNull();
+  h.cacheGamesCheck("u1", JSON.stringify(selection), snapshot);
   h.appState.accountUserId = "u2";
-  h.restoreGamesCheck();
-  expect(h.replayState.replayResults).toBe(null);
+  expect(h.restoreGamesCheck(selection, ["me"])).toBeNull();
   expect(h.renderReplayResults).not.toHaveBeenCalled();
 });

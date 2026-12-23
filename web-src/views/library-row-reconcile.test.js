@@ -334,6 +334,16 @@ describe("Library row reconciliation", () => {
     expect(after2.classList.contains("is-enter")).toBe(false);
   });
 
+  it("counts an untrained repertoire's moves once, in the chip that trains them", async () => {
+    payloads = [REPS({ rep1: { health: { trainable: 33, untrained: 33 } } }), REPS()];
+    build();
+    await view.loadDashboardRepertoires();
+    expect(rows()[0].innerHTML).toContain('data-train-chip="new"');
+    expect(rows()[0].innerHTML).not.toContain("rep-sub");
+    await view.loadDashboardRepertoires();
+    expect(rows()[0].innerHTML).toContain("rep-sub");
+  });
+
   it("marks an added row for entry and leaves the rows already on screen settled", async () => {
     const third = { id: "rep-3", name: "QGD vs 1.d4", color: "black", is_active: true, visibility: "private", health: null };
     payloads = [REPS(), { ...REPS(), repertoires: [...REPS().repertoires, third] }];

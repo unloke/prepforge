@@ -64,7 +64,7 @@ it("spaces retries by severity: reveal pulls closer, hint schedules further out"
   expect(requeueMissedTarget(revealed, target("t2"), { severity: "reveal" })).toMatchObject({
     added: false, moved: true, pending: true,
   });
-  expect(revealed.queue[2].encoded).toBe("due:rep:t2:retry");
+  expect(revealed.queue[2].encoded).toBe("due:rep:t2:relearn");
 });
 
 it("keeps one pending retry per move and caps total session retries per target", () => {
@@ -96,12 +96,12 @@ it("a missed new move comes back as recall, not a second lesson", () => {
 it("requires a second delayed confirmation stage after an answer reveal", () => {
   const smart = session();
   requeueMissedTarget(smart, target("t2"), { severity: "reveal" });
-  expect(smart.queue[2]).toMatchObject({ encoded: "due:rep:t2:retry", stage: 1, stages: 2 });
+  expect(smart.queue[2]).toMatchObject({ encoded: "due:rep:t2:relearn", stage: 1, stages: 2 });
 
   // Passing Stage 1 unaided schedules Stage 2 (+4 cards later) before graduating
   smart.cardIndex = 2;
   expect(requeueMissedTarget(smart, target("t2"), { stageAdvance: true })).toEqual({ added: true, pending: true });
-  const stage2 = smart.queue.find((c, i) => i > 2 && c.encoded === "due:rep:t2:retry");
+  const stage2 = smart.queue.find((c, i) => i > 2 && c.encoded === "due:rep:t2:confirm");
   expect(stage2).toMatchObject({ stage: 2, stages: 2 });
 
   // Passing Stage 2 unaided graduates completely
@@ -121,7 +121,7 @@ it("inserts an anti-echo spacer when missing on the final card of a multi-positi
   const smart = { queue: [earlier, last], cardIndex: 1, requeueGap: 3, totalCards: 2, counts: { due: 2 } };
   requeueMissedTarget(smart, last.targets[0]);
   expect(smart.queue.slice(2).map((c) => [c.encoded, Boolean(c.spacer)])).toEqual([
-    ["due:rep:a:retry", true],
+    ["due:rep:a:spacer", true],
     ["due:rep:z:retry", false],
   ]);
 });
@@ -157,4 +157,12 @@ describe("scheduleRecallCard", () => {
       expect(other.queue).toHaveLength(1);
     }
   });
+});
+
+it("persists a reveal upgrade even when the pending retry cannot move closer", () => {
+  const smart = session();
+  smart.queue = smart.queue.slice(0, 1);
+  requeueMissedTarget(smart, target("t2"));
+  expect(requeueMissedTarget(smart, target("t2"), { severity: "reveal" })).toMatchObject({ upgraded: true });
+  expect(smart.queue[1]).toMatchObject({ stages: 2, stage: 1, encoded: "due:rep:t2:relearn" });
 });

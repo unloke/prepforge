@@ -252,6 +252,13 @@ export function effectiveMaiaRating() {
   return MAIA_FALLBACK_RATING;
 }
 
+// False while the player's own strength may still arrive: the settings, or the
+// linked Lichess profile, have not been read.
+export function maiaRatingKnown() {
+  return Boolean(settingsState.settings)
+    && (Number.isFinite(appState.maiaRatingPinned) || Number.isFinite(appState.maiaAutoRating) || !appState.lichessUsername);
+}
+
 // ---- Stockfish depth resolution -------------------------------------------------
 // Settings is the single source of truth for how deep each browser-Stockfish search
 // runs — the PER-POSITION search depth, NOT the Build tree's ply depth. Every local

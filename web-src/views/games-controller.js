@@ -17,13 +17,13 @@ import { readSourceStore, writeSourceStore } from "./shared/source-store.js";
 // helpers they share, once.
 
 let requireSignIn, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
-  orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, openSettingsSection, lichessAccounts, promptImportRepertoire;
+  orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, runAnalysis, openSettingsSection, lichessAccounts, promptImportRepertoire;
 
 export function createGamesController(deps) {
   ({ requireSignIn, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
-    orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, openSettingsSection, lichessAccounts, promptImportRepertoire } = deps);
+    orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, runAnalysis, openSettingsSection, lichessAccounts, promptImportRepertoire } = deps);
 
-async function runLichessCompare() {
+async function runLichessCompare({ snapshot } = {}) {
   // This browser reads the games from Lichess; the server checks them against
   // your repertoires (owner-scoped /api/lichess/compare).
   if (!requireSignIn("Sign in to check your games against your repertoire", "games-check")) return;
@@ -43,31 +43,35 @@ async function runLichessCompare() {
     return;
   }
   const countInput = document.getElementById("replay-count");
-  const count = Math.max(1, Math.min(MAX_FETCH, Number(countInput.value) || 10));
+  const count = snapshot?.count ?? Math.max(1, Math.min(MAX_FETCH, Number(countInput.value) || 10));
   const button = document.getElementById("lichess-compare-btn");
   replayState.replayCheckBusy = true;
   button.disabled = true;
   button.textContent = "Checking…";
   button.setAttribute("aria-busy", "true");
-  setStatus("Fetching games from Lichess");
+  setStatus(snapshot ? "Checking preparation" : "Fetching games from Lichess");
   // Paint the ledger's own rows as bars while the fetch runs, so the panel
   // shows what it will fill instead of the flat pre-check text.
   const skeletonHost = document.getElementById("replay-results");
   void renderLedgerSkeleton(skeletonHost);
   try {
-    const { sources, sourceErrors } = await lichessGames.recentSources(usernames, count);
+    const { sources, sourceErrors } = snapshot || await lichessGames.recentSources(usernames, count);
     if (!isCurrent()) return;
-    const payload = await postJson("/api/lichess/compare", { count, sources });
+    const payload = await postJson("/api/lichess/compare", { count, sources, ...(snapshot && { purpose: "refresh" }) });
     payload.source_errors = sourceErrors;
     if (!isCurrent()) return;
     payload.requested_sources = usernames.length;
-    payload.checked_at = new Date().toISOString();
+    payload.checked_at = snapshot?.checked_at || new Date().toISOString();
     replayState.replayResults = payload;
-    cacheGamesCheck(owner, sourceKey, payload);
-    // The filter is a view preference, not a position in the old list: a new
-    // check keeps it (and the return state restored after a reload). The
-    // selected game is gone with the old list, so its index is dropped.
-    replayState.replayOpenIndex = undefined;
+    if (!snapshot) cacheGamesCheck(owner, sourceKey, {
+      count, sources, sourceErrors, usernames, checked_at: payload.checked_at,
+      ids: payload.games.map(game => game.lichess_id),
+    });
+    // Preserve the selected game when rematching exactly the same source list.
+    const index = replayState.replayOpenIndex;
+    if (!snapshot || (index != null && snapshot.ids?.[index] !== payload.games[index]?.lichess_id)) {
+      replayState.replayOpenIndex = undefined;
+    }
     await renderReplayResults(payload, isCurrent);
     if (!isCurrent()) return;
     // The ledger header already names the count and the source; a notice only
@@ -104,25 +108,25 @@ async function runLichessCompare() {
 // ride alongside on both pages (Games fetches them too). Kept with the
 // account (shared/source-store.js).
 
-// The last Check's ledger, per account and source, so a reload or another tab
-// shows it instead of "No games checked yet" (see refreshGamesIfBehind).
+// Cache only the source games. Both preparation and training status can
+// change between visits, even when Lichess has no newer game.
 const checkCacheKey = (owner) => `prepforge.games_check:${owner}`;
 
-function cacheGamesCheck(owner, sourceKey, payload) {
+function cacheGamesCheck(owner, sourceKey, snapshot) {
   try {
-    localStorage.setItem(checkCacheKey(owner), JSON.stringify({ sourceKey, payload }));
-  } catch (_) { /* storage full or unavailable: the ledger stays this tab's */ }
+    localStorage.setItem(checkCacheKey(owner), JSON.stringify({ sourceKey, snapshot }));
+  } catch { /* private mode or quota: fetch again next visit */ }
 }
 
-// Paint the cached ledger when nothing newer is on the page.
-function restoreGamesCheck() {
-  const owner = appState.accountUserId;
-  if (!appState.signedIn || !owner || replayState.replayResults || replayState.replayCheckBusy) return;
-  let cached = null;
-  try { cached = JSON.parse(localStorage.getItem(checkCacheKey(owner)) || "null"); } catch (_) { return; }
-  if (!cached?.payload || cached.sourceKey !== JSON.stringify(gamesSourceSelection())) return;
-  replayState.replayResults = cached.payload;
-  void renderReplayResults(cached.payload, () => replayState.replayResults === cached.payload).catch(() => {});
+function restoreGamesCheck(selection, usernames) {
+  try {
+    const cached = JSON.parse(localStorage.getItem(checkCacheKey(appState.accountUserId)) || "null");
+    if (cached?.sourceKey !== JSON.stringify(selection)) return null;
+    const snapshot = cached.snapshot;
+    if (Array.isArray(snapshot?.ids) && Array.isArray(snapshot.sources) && snapshot.sources.length
+      && JSON.stringify(snapshot.usernames) === JSON.stringify(usernames)) return snapshot;
+  } catch { /* unreadable local data */ }
+  return null;
 }
 
 // Games follows the player's games. With the page open, a ledger that is
@@ -133,16 +137,22 @@ let gamesAutoChecked = null;
 let gamesAutoTimer = null;
 function refreshGamesIfBehind() {
   clearTimeout(gamesAutoTimer);
-  // A burst of source edits settles before the one fetch.
+  // A manual check started after this visit supersedes its scheduled refresh.
+  const checkToken = replayState.replayCheckToken;
   gamesAutoTimer = setTimeout(() => {
+    if (checkToken !== replayState.replayCheckToken) return;
     if (!appState.signedIn || replayState.replayCheckBusy) return;
     if (appState.currentView !== "replay" || replayState.replaySection === "scout") return;
     const selection = gamesSourceSelection();
-    if (!resolveFetchUsernames({ selection, linkedAccounts: lichessAccounts(), includeExternal: true }).length) return;
-    const newest = appState.lichessBaselineId || null;
-    const games = replayState.replayResults?.games;
-    if (games && (!newest || games.some((game) => game.lichess_id === newest))) return;
-    const mark = JSON.stringify([appState.accountUserId, selection, newest]);
+    const usernames = resolveFetchUsernames({ selection, linkedAccounts: lichessAccounts(), includeExternal: true });
+    if (!usernames.length) return;
+    const cached = restoreGamesCheck(selection, usernames);
+    const newest = selection.linkedMode === "none" ? null : appState.lichessBaselineId;
+    const mark = JSON.stringify([appState.accountUserId, selection, usernames, newest]);
+    if (cached && (!newest || cached.ids.includes(newest) || gamesAutoChecked === mark)) {
+      void runLichessCompare({ snapshot: cached });
+      return;
+    }
     if (gamesAutoChecked === mark) return;
     gamesAutoChecked = mark;
     void runLichessCompare();
@@ -170,7 +180,6 @@ function clearGamesResults() {
     button.removeAttribute("aria-busy");
   }
   resetGamesResults();
-  restoreGamesCheck();
   refreshGamesIfBehind();
 }
 
@@ -335,7 +344,6 @@ function bindGamesSource() {
     clearGamesResults();
   });
   paintGamesSource();
-  restoreGamesCheck();
   refreshGamesIfBehind();
 }
 
@@ -463,13 +471,13 @@ async function replayToAnalyze(game) {
   const mod = await import("../controllers/replay-actions.js");
   if (!isCurrent()) return;
   return mod.replayToAnalyze(game, { switchView, orientAnalysisForSelf,
-    loadPgnIntoAnalyze, showAnalysisPly, takeHandoff, setStatus, isCurrent,
+    loadPgnIntoAnalyze, showAnalysisPly, runAnalysis, takeHandoff, setStatus, isCurrent,
     api, recallAnalysis, sourceSeq });
 }
 
   return {
     runLichessCompare, gamesSourceSelection, writeGamesSelection, clearGamesResults,
-    resetGamesResults, paintGamesSource, restoreGamesCheck, refreshGamesIfBehind, bindGamesSource, renderReplayResults,
+    resetGamesResults, paintGamesSource, refreshGamesIfBehind, bindGamesSource, renderReplayResults,
     renderLedgerSkeleton, renderReplayFailure, replayToAnalyze, ensureReplayView,
   };
 }

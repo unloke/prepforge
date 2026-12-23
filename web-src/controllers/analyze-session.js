@@ -900,6 +900,10 @@ async function runAnalysis(options = {}) {
   // A batch switch keeps the game already on screen (box, list and board all still
   // name it) until `prepare` names the selected one.
   if (!listed && !batchPgn) hideAnalysisResults();
+  if (listed && options.initialPly > 0) {
+    await showAnalysisPly(options.initialPly);
+    if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
+  }
   analysisState.analysisBusy = true;
   let batchNext = false;
   // Lifecycle origin for the timing marks below (click → stockfish/maia starts).

@@ -107,7 +107,7 @@ export function createTrainView({
     // The header's count and bar are the session's one progress figure; a
     // second "Move 1 / 2" for the card's own moves read as the same count twice.
     renderLinePath(prompt.target?.line || "");
-    const moves = sessionMoves(trainState.smart?.queue, prompt.card_index);
+    const moves = sessionMoves(trainState.smart?.queue, prompt.card_index, prompt.target_index);
     paintProgress(moves.done, moves.at, moves.total);
   }
 

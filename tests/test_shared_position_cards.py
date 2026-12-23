@@ -127,7 +127,7 @@ def test_same_tree_transposition_uses_enabled_path_and_ignores_prepared_labels()
 def test_miss_from_another_order_leads_resumed_queue_once():
     repo = _repository()
     a, b = _line(repo, FIRST), _line(repo, SECOND)
-    before = SmartTrainingService(repo, OWNER).start_or_resume_mixed(OWNER, session_size=2, new_cap=2)
+    before = SmartTrainingService(repo, OWNER).start_or_resume_mixed(OWNER, session_size=2)
     assert not {a[1], b[1]} & {n for raw in before.line_order for n in decode_card(raw).target_ids}
     record_forgotten_move_as_training_miss(repo, *b, OWNER)
     for _ in range(2):
@@ -144,7 +144,7 @@ def test_imported_pgn_and_package_derive_the_card_from_the_played_line():
     a = _line(repo, FIRST)
     repo.save_training_progress(a[0], _due(a[1]), owner_user_id=OWNER)
     exporter = RepertoireExportService()
-    pgn = exporter.import_tree_pgn("1. d4 Nf6 2. Nf3 d5 3. c4 *", name="Imported", color=Color.WHITE)
+    pgn, _ = exporter.import_tree_pgn("1. d4 Nf6 2. Nf3 d5 3. c4 *", name="Imported", color=Color.WHITE)
     package = exporter.export_package(pgn)
     last = next(n for n in package["nodes"] if n["move"] and n["move"]["uci"] == "c2c4")
     last["move"].update(fen_before=pgn.root_fen, side_to_move="black")
@@ -153,3 +153,94 @@ def test_imported_pgn_and_package_derive_the_card_from_the_played_line():
     progress = repo.load_training_progress(restored.id, last["id"], owner_user_id=OWNER)
     assert progress.attempts == 3
     assert progress.card_key == repo.load_training_progress(*a, owner_user_id=OWNER).card_key
+
+
+def _answer(repo, pair, at, token):
+    rep, node = pair
+    service = SmartTrainingService(repo, OWNER)
+    q = service.start_or_resume(rep, target_node_ids=[node], only_target_nodes=True)
+    attempts = [dict(node_id=node, correct=True, attempt_uuid=token, answered_at=at)]
+    assert service.sync_progress(q.id, attempts, owner_user_id=OWNER) == 1
+    assert service.sync_progress(q.id, attempts, owner_user_id=OWNER) == 0
+
+
+def test_game_miss_and_offline_answer_converge_across_orders():
+    from prepforge_chess.services.srs import is_flagged_miss
+
+    for trained in (True, False):
+        results = []
+        for delayed in (True, False):
+            repo = _repository()
+            a, b = _line(repo, FIRST), _line(repo, SECOND)
+            if trained:
+                _answer(repo, a, NOW - timedelta(days=10), "first")
+            played = NOW - timedelta(hours=2)
+            finished = NOW - timedelta(hours=1)
+            if not delayed:
+                _answer(repo, a, played, "offline")
+            game = _summary("game", *b)
+            game.finished_at = finished.isoformat()
+            assert record_game_training_evidence(repo, [game], owner_user_id=OWNER, verified_usernames={"alice"}) == 1
+            if delayed:
+                _answer(repo, a, played, "offline")
+            saved = repo.load_training_progress(*b, owner_user_id=OWNER)
+            assert is_flagged_miss(saved) and saved.last_reviewed_at == finished
+            assert played in [r["reviewed_at"] for r in repo.iter_owner_train_reviews(OWNER)]
+            results.append(replace(saved, node_id=""))
+        assert results[0] == results[1]
+
+
+def test_unverified_time_and_repeated_game_status():
+    repo = _repository()
+    pair = _line(repo, FIRST)
+    _answer(repo, pair, NOW - timedelta(days=7), "first")
+    game = _summary("played", *pair)
+    game.finished_at = None
+
+    def ingest():
+        return record_game_training_evidence(repo, [game], owner_user_id=OWNER, verified_usernames={"alice"})
+
+    assert ingest() == 0
+    game.finished_at = (NOW - timedelta(days=1)).isoformat()
+    assert ingest() == 1 and game.training_queued
+    assert ingest() == 0 and game.training_queued and not game.training_recorded
+    _answer(repo, pair, NOW - timedelta(minutes=2), "review")
+    assert ingest() == 0 and game.reviewed_since and not game.training_queued
+
+
+def test_reach_and_due_are_independent_of_answering_repertoire():
+    intervals = []
+    for chosen in (0, 1):
+        repo = _repository()
+        pairs = [_line(repo, FIRST), _line(repo, SECOND)]
+        for (rep, _), probability in zip(pairs, (0.7, 0.02)):
+            tree = repo.load_repertoire(rep)
+            odds = {n.id: probability for n in tree.root_node.walk() if n.move and n.move.side_to_move == Color.BLACK}
+            repo.record_reply_probabilities(rep, repo.repertoire_meta(rep)["revision"], 1500, odds)
+        _answer(repo, pairs[chosen], NOW - timedelta(hours=2), "first")
+        saved = repo.load_training_progress(*pairs[0], owner_user_id=OWNER)
+        intervals.append(saved.due_at - saved.last_reviewed_at)
+    assert intervals == [timedelta(days=1)] * 2
+
+
+def test_mixed_target_drill_keeps_due_session():
+    repo = _repository()
+    _, target = _line(repo, FIRST)
+    _line(repo, SECOND)
+    service = SmartTrainingService(repo, OWNER)
+    due = service.start_or_resume_mixed(OWNER)
+    drill = service.start_or_resume_mixed(OWNER, target_node_ids=[target], only_target_nodes=True, fresh=True)
+    assert drill.id != due.id
+    assert SmartTrainingService(repo, OWNER).start_or_resume_mixed(OWNER).line_order == due.line_order
+
+
+def test_unmeasured_shortcut_cannot_hide_a_measured_transposition():
+    from prepforge_chess.services.progress import scheduling_reach
+
+    def row(node, parent=None, card=None, probability=None):
+        return ("rep", node, parent, card, probability)
+
+    assert scheduling_reach([
+        row("root"), row("a", "root", probability=0.15), row("b", "root"),
+        row("ax", "a", "x"), row("bx", "b", "x"), row("by", "b", "y"),
+    ]) == {"x": 0.15}
