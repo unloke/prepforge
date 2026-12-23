@@ -1,3 +1,4 @@
+import { buildWalk } from "./coverage.js";
 import { Chess } from "chess.js";
 import { formatMoveTrail } from "./move-text.js";
 
@@ -13,7 +14,22 @@ export async function prepareCoverageReply({ build, gap, generate, signal, ratin
   const virtual = { id: virtualId, parent_id: parent.id, depth: parent.depth + 1,
     fen: chess.fen(), uci: gap.moveUci, san: move.san, side_to_move: chess.turn() === "w" ? "white" : "black",
     is_prepared: false, is_enabled: true, is_mainline: false, source: "generated_maia3" };
-  const snapshot = { ...build, nodes: build.nodes.map((n) => ({ ...n })) };
+  let nodes = build.nodes;
+  if (gap.scopeId != null) {
+    const { byId, byPosKey } = buildWalk(nodes, gap.scopeId);
+    const keep = new Set([...byPosKey.values()].flat().map((n) => n.id));
+    if (!keep.has(parent.id)) throw new Error("Preparation changed; check again");
+    // Preserve history for repetition checks, without seeding the generator
+    // with choices or known positions from a sibling branch.
+    let ancestor = byId.get(gap.scopeId);
+    while (ancestor?.parent_id != null) {
+      ancestor = byId.get(ancestor.parent_id);
+      if (!ancestor || keep.has(ancestor.id)) throw new Error("Invalid scan branch");
+      keep.add(ancestor.id);
+    }
+    nodes = nodes.filter((n) => keep.has(n.id) || keep.has(n.parent_id) && n.is_enabled === false);
+  }
+  const snapshot = { ...build, nodes: nodes.map((n) => ({ ...n })) };
   if (!opponent) snapshot.nodes.push(virtual);
   const anchor = opponent || virtual;
   const generated = await generate({ build: snapshot, rootNodeId: anchor.id, budget: 2,
@@ -34,7 +50,7 @@ export async function prepareCoverageReply({ build, gap, generate, signal, ratin
   const moves = [{ id: anchor.id, parentId: parent.id, san: move.san, before: parent.fen }];
   const ownNodeRefs = [];
   for (const change of additions) {
-    const before = fens.get(change.parentRef) || snapshot.nodes.find((n) => n.id === change.parentRef)?.fen;
+    const before = fens.get(change.parentRef);
     if (!before) throw new Error("Reply preview contains an unknown parent");
     const game = new Chess(before);
     const m = game.move({ from: change.moveUci.slice(0, 2), to: change.moveUci.slice(2, 4), promotion: change.moveUci[4] });

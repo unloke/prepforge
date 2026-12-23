@@ -6,7 +6,7 @@
 // written and you choose to skip it or add it as an alternative.
 
 import { countOf } from "../plural.js";
-import { scoutLineText } from "../scout.js";
+import { lineUcisToWrite, scoutLineText } from "../scout.js";
 import { scoutLineKey } from "../scout-report.js";
 import { isStandardStartRepertoire } from "./scout-trees.js";
 import {
@@ -20,13 +20,6 @@ export function formatScoutLinePreview(line) {
   const text = line?.sans?.length ? scoutLineText(line.sans) : (line?.ucis || []).join(" ");
   const reply = line?.suggestedReply?.san || line?.suggestedReply?.uci;
   return reply ? `${text} → ${reply}` : text || "Line";
-}
-
-/** The moves a write adds: the line, then the suggested reply. */
-export function lineUcisToWrite(line) {
-  const ucis = [...(line?.ucis || [])];
-  if (line?.suggestedReply?.uci) ucis.push(line.suggestedReply.uci);
-  return ucis;
 }
 
 export function createScoutPrepWriter(deps) {

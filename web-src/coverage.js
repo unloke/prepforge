@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
 
-export const COVERAGE_ALGORITHM_VERSION = "coverage-first-gap-v3";
+export const COVERAGE_ALGORITHM_VERSION = "coverage-first-gap-v4";
 export const DEFAULT_MAX_DEPTH = 16;
 export const DEFAULT_MAX_NODES = 200;
 export const DEFAULT_MIN_REACH = 0.005;
@@ -11,7 +11,7 @@ const fenPosKey = (fen) => {
   return parts.length >= 4 ? parts.slice(0, 4).join(" ") : String(fen || "");
 };
 
-export function buildWalk(nodes) {
+export function buildWalk(nodes, scopeId = null) {
   const byId = new Map();
   const children = new Map();
   const byPosKey = new Map();
@@ -30,7 +30,8 @@ export function buildWalk(nodes) {
   }
   if (rootId !== null) {
     const seen = new Set();
-    const stack = [rootId];
+    // Keep ancestors for the editor path, but only borrow moves inside the scan.
+    const stack = [scopeId ?? rootId];
     while (stack.length) {
       const id = stack.pop();
       if (seen.has(id)) continue;
@@ -149,7 +150,7 @@ export async function runCoverageScan({
   // must validate every edge again, even when a node ID survives an edit.
   facts = null,
 }) {
-  const walk = buildWalk(nodes);
+  const walk = buildWalk(nodes, rootNodeId);
   const root = walk.byId.get(rootNodeId ?? walk.rootId);
   if (!root) throw new Error("Repertoire has no enabled scan root");
   // Verify the scope is reachable, including every ancestor.
@@ -239,7 +240,7 @@ export async function runCoverageScan({
         } else {
           const gapId = `${nodeId}:${uci}`;
           const gap = {
-            gapId, nodeId, fen: node.fen, depth: node.depth || 0,
+            gapId, nodeId, scopeId: rootNodeId, fen: node.fen, depth: node.depth || 0,
             existingOpponentNodeId: child?.id ?? null,
             kind: child ? "missing_reply" : "missing_branch",
             reach, prob, impact, moveUci: uci, moveSan: legal.get(uci),

@@ -1374,3 +1374,15 @@ describe("prep badges need a Maia read", () => {
     expect(result.lastDatestamp).toBe(Date.parse("2026-06-11T00:00:00Z"));
   });
 });
+
+it("checks the entire write target including a reply beyond the coverage sample", () => {
+  const ucis = "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7".split(" ");
+  const nodes = [{ id: "root", depth: 0 }];
+  for (const uci of ucis) nodes.push({ id: uci, depth: nodes.length, uci, parent_id: nodes.at(-1).id });
+  for (const n of [7, 8, 9, 10]) {
+    const lookup = repertoireChildLookup(nodes.slice(0, n + 1));
+    for (const line of [{ ucis }, { ucis: ucis.slice(0, -1), suggestedReply: { uci: ucis.at(-1) } }]) {
+      expect(gradeLines(lookup, [line])[0]).toMatchObject({ covered: n, prepared: n === 10, deepestNodeId: ucis[n - 1] });
+    }
+  }
+});

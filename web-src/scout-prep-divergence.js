@@ -3,7 +3,7 @@
 // opponents chose; where your tree already plays something else at your own turn,
 // writing the line would add a second move of yours beside it.
 
-import { fenAfterLine, lineCoverage, uciToSan } from "./scout.js";
+import { fenAfterLine, lineCoverage, lineUcisToWrite, uciToSan } from "./scout.js";
 
 const moverAt = (ply) => (ply % 2 === 0 ? "white" : "black");
 
@@ -95,7 +95,7 @@ export function bestCoveringRepertoireId(reps, lookups, lines) {
   for (const { rep, lookup } of lookups || []) {
     if (!ids.has(rep?.id) || !lookup) continue;
     let plies = 0;
-    for (const line of lines || []) plies += lineCoverage(lookup, line.ucis || []).covered;
+    for (const line of lines || []) plies += lineCoverage(lookup, lineUcisToWrite(line)).covered;
     if (plies > 0 && (!best || plies > best.plies)) best = { id: rep.id, plies };
   }
   return best?.id ?? null;
