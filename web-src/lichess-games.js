@@ -8,7 +8,7 @@ const EXPORT_BASE = "https://lichess.org/api/games/user";
 // Lichess's search index, which lists a game that just ended only minutes later.
 // Without them Lichess reads its own game store, newest game first.
 // How many games past the ones wanted a read may look through for standard ones.
-const VARIANT_SLACK = 30;
+export const VARIANT_SLACK = 30;
 const COOLDOWN_MS = 60 * 1000;
 const TIMEOUT_MS = 15 * 1000;
 
