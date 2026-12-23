@@ -9,6 +9,7 @@
 //
 // Pure functions + an injected-deps fetcher, unit-testable without network/DOM.
 
+import { queueLichess } from "./lichess-queue.js";
 import { Chess } from "chess.js";
 import { preparationValue, routeKey, opponentOnlyReach } from "./scout-preparation-value.js";
 import { decisionShifted } from "./scout-decisions.js";
@@ -1432,35 +1433,46 @@ async function streamPgn(resp, username, onGame, signal) {
   return { accepted, emitted: accepted, received, lastDatestamp };
 }
 
-export function createScoutClient({ fetchImpl } = {}) {
+export function createScoutClient({ fetchImpl, queue = queueLichess } = {}) {
   const doFetch = fetchImpl || ((...args) => fetch(...args));
 
   // The games export 404s both for a missing account and for an existing one
   // whose games Lichess will not export; only the profile lookup tells them
   // apart. Telling a user that a real account "does not exist" sent them
   // hunting for a typo that was not there.
-  async function notFoundError(username, signal) {
+  async function notFoundError(username, signal, check) {
     try {
       const safe = encodeURIComponent(String(username || "").trim());
-      const probe = await doFetch(`https://lichess.org/api/user/${safe}`, { signal });
+      const probe = check(await doFetch(`https://lichess.org/api/user/${safe}`, { signal }));
+      await probe.body?.cancel();
       if (probe && probe.ok) {
         return new Error(`Lichess won't export ${username}'s games, so Scout can't read them.`);
       }
       if (probe?.status === 404) return new Error(`No Lichess user named "${username}"`);
     } catch (error) {
-      if (signal?.aborted) throw error;
+      if (signal?.aborted || error.status === 429) throw error;
     }
     return new Error(`Lichess did not export ${username}'s games, and Scout couldn't verify the account. Try again in a moment.`);
   }
 
   // streamGames(username, {color, since, until, onGame, signal}) -> {accepted, lastDatestamp}
-  async function streamGames(username, { color, since, until, max, onGame, signal } = {}) {
+  function streamGames(username, options = {}) {
+    return queue(check => readStream(username, options, check), options.signal).catch(error => {
+      if (error.name !== "AbortError") throw error;
+      return { accepted: 0, emitted: 0, received: 0, lastDatestamp: null };
+    });
+  }
+
+  async function readStream(username, { color, since, until, max, onGame, signal }, check) {
     const resp = await doFetch(scoutStreamUrl(username, { color, since, until, max }), {
       headers: { Accept: "application/x-chess-pgn" },
       signal,
     });
-    if (resp.status === 404) throw await notFoundError(username, signal);
-    if (resp.status === 429) throw new Error(SCOUT_ERR_RATE_LIMIT);
+    if (resp.status === 404) {
+      await resp.body?.cancel();
+      throw await notFoundError(username, signal, check);
+    }
+    check(resp);
     if (!resp.ok) throw new Error(`Lichess responded ${resp.status}`);
     return streamPgn(resp, username, onGame, signal);
   }

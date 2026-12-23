@@ -13,6 +13,7 @@ so the flow works across multiple workers without a shared store.
 from __future__ import annotations
 
 import json
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
@@ -350,6 +351,7 @@ class CompareSource(BaseModel):
 
 
 class CompareBody(BaseModel):
+    purpose: Literal["check", "catch_up", "refresh"] = "check"
     count: int = 10
     sources: list[CompareSource] = Field(min_length=1, max_length=2 * MAX_IDENTITIES)
 
@@ -376,11 +378,11 @@ def compare(
     db.commit()
     pairs = lichess_games.compare_games(
         repo, [(source.username.strip(), source.pgn) for source in body.sources], count,
-        owner_user_id=owner, verified_usernames=verified_usernames,
+        owner_user_id=owner, verified_usernames=verified_usernames, per_source=body.purpose == "catch_up",
     )
     summaries = [s for s, _ in pairs]
     misses_recorded = workflows.record_game_training_evidence(
-        repo, summaries, owner_user_id=owner, verified_usernames=verified_usernames
+        repo, summaries, owner_user_id=owner, verified_usernames=verified_usernames, read_only=body.purpose == "refresh",
     )
     return {
         "count": len(summaries),
@@ -408,6 +410,7 @@ def compare(
                 "reentry_ply": s.reentry_ply,
                 "reentry_node_ids": list(s.reentry_node_ids),
                 "training_recorded": s.training_recorded,
+                "training_queued": s.training_queued,
                 "reviewed_since": s.reviewed_since,
                 "source_account": source,
                 "finished_at": s.finished_at,

@@ -67,6 +67,14 @@ export function recordSessionMiss(holder, nodeId, detail = null) {
   }
 }
 
+export function noteMiss(smart, card, target) {
+  recordSessionMiss(smart, target.node_id, {
+    san: target.san, uci: target.uci, line: target.line || "",
+    fenBefore: target.fen_before || null, fenAfter: target.fen_after || null,
+    repertoireName: card.repertoire_name || smart.repertoireName || "",
+  });
+}
+
 function pickTailSpacer(smart, target) {
   if (!target?.fen_before) return null;
   for (let i = smart.cardIndex - 1; i >= 0; i -= 1) {
@@ -82,7 +90,7 @@ function pickTailSpacer(smart, target) {
       targets: [standaloneRetryTarget(candidate, first)],
       retry: true,
       spacer: true,
-      encoded: `${kind}:${rep}:${first.node_id}:retry`,
+      encoded: `${kind}:${rep}:${first.node_id}:spacer`,
     };
   }
   return null;
@@ -103,14 +111,7 @@ export function requeueMissedTarget(smart, target, options = {}) {
   }
 
   if (options.scored !== false && card.kind !== "new" && !card.retry) {
-    recordSessionMiss(smart, target.node_id, {
-      san: target.san,
-      uci: target.uci,
-      line: target.line || "",
-      fenBefore: target.fen_before || null,
-      fenAfter: target.fen_after || null,
-      repertoireName: card.repertoire_name || smart.repertoireName || "",
-    });
+    noteMiss(smart, card, target);
   }
 
   const severity = options.severity || (smart.attempt >= 2 ? "reveal" : "miss");
@@ -123,8 +124,10 @@ export function requeueMissedTarget(smart, target, options = {}) {
     const existingIdx = smart.cardIndex + 1 + existingOffset;
     const existing = smart.queue[existingIdx];
     if (severity === "reveal" && existing?.retry) {
+      const upgraded = existing.stages !== 2;
       existing.stages = 2;
       existing.stage ||= 1;
+      existing.encoded = retryEncoding(existing, target);
       const pullTo = Math.max(
         minOrderIndex(smart, card, target),
         Math.min(smart.cardIndex + desiredGap, smart.queue.length - 1),
@@ -134,6 +137,7 @@ export function requeueMissedTarget(smart, target, options = {}) {
         smart.queue.splice(pullTo, 0, moved);
         return { added: false, moved: true, pending: true };
       }
+      if (upgraded) return { added: false, upgraded, pending: true };
     }
     return { added: false, pending: true };
   }
@@ -150,10 +154,14 @@ export function requeueMissedTarget(smart, target, options = {}) {
   return scheduleRetryCard(smart, card, target, { severity, stage, stages });
 }
 
+function retryEncoding(card, target) {
+  const role = card.stages === 2 ? (card.stage === 2 ? "confirm" : "relearn") : "retry";
+  return `${card.kind}:${card.encoded.split(":")[1]}:${target.node_id}:${role}`;
+}
+
 function scheduleRetryCard(smart, card, target, { severity, stage, stages }) {
   const desiredGap = gapForSeverity(smart.requeueGap, severity);
   const kind = card.kind === "new" ? "due" : card.kind;
-  const repertoire = String(card.encoded).split(":")[1];
   const isolated = standaloneRetryTarget(card, target);
   const retry = {
     ...card,
@@ -162,8 +170,9 @@ function scheduleRetryCard(smart, card, target, { severity, stage, stages }) {
     retry: true,
     stage,
     stages,
-    encoded: `${kind}:${repertoire}:${target.node_id}:retry`,
+    spacer: false,
   };
+  retry.encoded = retryEncoding(retry, target);
   let insertAt = Math.min(
     Math.max(smart.cardIndex + desiredGap, minOrderIndex(smart, card, target)),
     smart.queue.length,

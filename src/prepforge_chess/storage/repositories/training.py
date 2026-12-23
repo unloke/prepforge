@@ -45,6 +45,21 @@ class TrainingRepository(SettingsRepository):
         with nullcontext(conn) if conn is not None else self.engine.connect() as conn:
             return conn.execute(stmt).all()
 
+    def scheduling_rows(self, owner_user_id: str, *, conn: Optional[Connection] = None):
+        """The same active and shared trees for every entry point into training."""
+        rep, grant, teams = t.repertoires.c, t.repertoire_access.c, t.team_members.c
+        memberships = select(teams.team_id).where(teams.user_id == owner_user_id)
+        shared = select(grant.repertoire_id).where(
+            (grant.user_id == owner_user_id) | grant.team_id.in_(memberships))
+        ids = select(rep.id).where(
+            ((rep.owner_user_id == owner_user_id) & (rep.is_active == 1))
+            | (rep.owner_user_id.is_distinct_from(owner_user_id) & rep.id.in_(shared)))
+        n = t.opening_nodes.c
+        stmt = (select(n.repertoire_id, n.id, n.parent_id, n.card_key, n.maia_probability)
+                .where(n.is_enabled == 1, n.repertoire_id.in_(ids)))
+        with nullcontext(conn) if conn is not None else self.engine.connect() as conn:
+            return conn.execute(stmt).all()
+
     def due_counts_by_repertoire(
         self, owner_user_id: str, *, now: Optional[datetime] = None
     ) -> Dict[str, int]:
@@ -359,6 +374,12 @@ class TrainingRepository(SettingsRepository):
                 "attempts", "correct_attempts", "last_reviewed_at", "due_at", *_FSRS_COLUMNS,
             ),
         )
+
+    def card_reviews(self, conn: Connection, owner_user_id: str, card_key: str):
+        r = t.train_reviews.c
+        return conn.execute(select(r.reviewed_at, r.rating).where(
+            r.owner_user_id == owner_user_id, r.card_key == card_key,
+        ).order_by(r.reviewed_at, r.id)).all()
 
     def write_review(
         self, conn: Connection, *, owner_user_id: str, card_key: str, rating: int, reviewed_at: datetime,

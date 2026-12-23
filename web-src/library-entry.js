@@ -5,6 +5,7 @@ import { normalizeRepertoireColor, repertoireColorField } from "./repertoire-col
 import { repertoireLimitMessage } from "./repertoire-limit.js";
 import { showInputModal } from "./core/modals.js";
 import { localDateString } from "./core/api.js";
+import { leftOutNote } from "./plural.js";
 
 // The Library (dashboard) page: its lazy chunk, the listing load, and importing
 // a PGN as a repertoire. The view itself is views/dashboard.js.
@@ -100,6 +101,8 @@ export function refreshDashboardRepertoires() {
 
 export function defaultRepertoireNameFromPgn(pgnText) {
   const pgn = String(pgnText || "");
+  const study = pgn.match(/\[StudyName\s+"([^"]+)"/i);
+  if (study) return study[1].trim().slice(0, 80);
   const event = pgn.match(/\[Event\s+"([^"]+)"/i);
   if (event) return event[1].trim().slice(0, 80);
   const white = pgn.match(/\[White\s+"([^"]+)"/i);
@@ -148,7 +151,7 @@ export async function promptImportRepertoireFromPgn(pgnText = "", {
       setStatus(
         switchToBuild
           ? `Repertoire “${payload.name}” created — edit it in Repertoire`
-          : `Imported “${payload.name}”`,
+          : `Imported “${payload.name}”${leftOutNote(payload.left_out)}`,
       );
     },
     fields: [

@@ -288,24 +288,58 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             self.bump_revision(conn, repertoire.id, reset=True)
 
     def record_reply_probabilities(
-        self, repertoire_id: str, revision: int, probabilities: dict[str, float],
-    ) -> list[str]:
-        """Fill derived hints without changing the tree revision or undo history."""
-        n = t.opening_nodes
-        saved = []
+        self, repertoire_id: str, revision: int, rating: int, probabilities: dict[str, float],
+    ) -> dict[str, float] | None:
+        """Fill the opponents' odds without changing the tree revision or undo history.
+        Odds read at another strength than ``rating`` are dropped first, so a tree
+        never mixes two."""
+        n, reps = t.opening_nodes, t.repertoires
+        saved = {}
         with self.repertoire_edit(repertoire_id) as conn:
-            if not self._edit_repertoire_row or self._edit_repertoire_row["revision"] != revision:
-                return []
+            row = self._edit_repertoire_row
+            if not row or row["revision"] != revision:
+                return None
+            if row["odds_rating"] != rating:
+                conn.execute(update(n).where(
+                    n.c.repertoire_id == repertoire_id, n.c.maia_probability.is_not(None),
+                ).values(maia_probability=None))
+            conn.execute(update(reps).where(reps.c.id == repertoire_id).values(
+                odds_rating=rating, odds_rev=reps.c.odds_rev + 1,
+            ))
             ids = list(probabilities)
             # CASE uses three binds per node including the indexed IN predicate.
             for start in range(0, len(ids), 300):
                 batch = {k: probabilities[k] for k in ids[start:start + 300]}
-                saved.extend(conn.scalars(update(n).where(
+                written = conn.scalars(update(n).where(
                     n.c.repertoire_id == repertoire_id, n.c.id.in_(batch.keys()),
                     n.c.is_enabled == 1, n.c.uci.is_not(None), n.c.card_key.is_(None),
                     n.c.maia_probability.is_(None),
-                ).values(maia_probability=case(*[(n.c.id == k, v) for k, v in batch.items()])).returning(n.c.id)))
+                ).values(maia_probability=case(*[(n.c.id == k, v) for k, v in batch.items()])).returning(n.c.id)).all()
+                saved.update((key, batch[key]) for key in written)
+                # A concurrent tab may have won the first measurement.
+                missing = batch.keys() - saved.keys()
+                if missing:
+                    saved.update(conn.execute(select(n.c.id, n.c.maia_probability).where(
+                        n.c.repertoire_id == repertoire_id, n.c.id.in_(missing),
+                        n.c.is_enabled == 1, n.c.maia_probability.is_not(None),
+                    )).all())
         return saved
+
+    def reply_odds_state(self, owner_user_id: str) -> List[Dict[str, Any]]:
+        """Each active repertoire's strength of measured odds, and how many enabled
+        opponent moves it has with (``replies``) and without (``missing``) them."""
+        n, reps = t.opening_nodes, t.repertoires
+        with self.engine.connect() as conn:
+            rows = conn.execute(
+                select(reps.c.id, reps.c.odds_rating.label("rating"), func.count().label("replies"),
+                       (func.count() - func.count(n.c.maia_probability)).label("missing"))
+                .join(n, n.c.repertoire_id == reps.c.id)
+                .where(reps.c.owner_user_id == owner_user_id, reps.c.is_active == 1,
+                       n.c.is_enabled == 1, n.c.uci.is_not(None), n.c.card_key.is_(None))
+                .group_by(reps.c.id, reps.c.odds_rating, reps.c.updated_at)
+                .order_by(reps.c.updated_at.desc())
+            ).mappings().all()
+        return [dict(row) for row in rows]
 
     def update_opening_nodes(self, repertoire_id: str, changes: List[Dict[str, Any]]) -> None:
         """Update only the supplied fields on existing nodes in one transaction."""
@@ -668,6 +702,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                     t.repertoires.c.is_active,
                     t.repertoires.c.owner_user_id,
                     t.repertoires.c.revision,
+                    t.repertoires.c.odds_rev,
                     t.repertoires.c.share_rev,
                     t.repertoires.c.share_enabled,
                     t.repertoires.c.share_expires_at,
@@ -682,6 +717,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             "is_active": _int_to_bool(row["is_active"]),
             "owner_user_id": row["owner_user_id"],
             "revision": int(row["revision"] or 0),
+            "odds_rev": row["odds_rev"],
             "share_rev": int(row["share_rev"] or 0),
             "share_enabled": _int_to_bool(row["share_enabled"]),
             "share_expires_at": row["share_expires_at"],

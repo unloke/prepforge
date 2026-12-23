@@ -198,13 +198,22 @@ def test_reply_probability_updates_use_native_ids(repo):
     repo.claim_repertoire(rep.id, owner)
     revision = repo.repertoire_revision(rep.id)
     changes = {ids["e5"]: 0.25, ids["d5"]: 0.75, ids["e4"]: 1.0}
-    saved = repo.record_reply_probabilities(rep.id, revision, changes)
+    saved = repo.record_reply_probabilities(rep.id, revision, 1500, changes)
     assert set(saved) == {ids["e5"], ids["d5"]}
-    assert repo.record_reply_probabilities(rep.id, revision, changes) == []
+    assert repo.record_reply_probabilities(rep.id, revision, 1500, changes) == saved
     loaded = repo.load_repertoire(rep.id)
     assert {n.id: n.maia_probability for n in loaded.root_node.walk() if n.maia_probability is not None} == {
         ids["e5"]: 0.25, ids["d5"]: 0.75,
     }
+
+    def state():
+        return {k: v for k, v in repo.reply_odds_state(owner)[0].items() if k != "id"}
+
+    replies = sum(1 for n in loaded.root_node.walk() if n.move and n.move.side_to_move.value == "black")
+    assert state() == {"rating": 1500, "replies": replies, "missing": replies - 2}
+    # Another strength starts the tree's odds over: it never holds a mix of two.
+    assert repo.record_reply_probabilities(rep.id, revision, 1900, {ids["e5"]: 0.5}) == {ids["e5"]: 0.5}
+    assert state() == {"rating": 1900, "replies": replies, "missing": replies - 1}
 
 
 def test_expired_mastery_listing_recomputes_all_categories(repo):

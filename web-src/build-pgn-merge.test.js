@@ -42,7 +42,6 @@ describe("planPgnMerge", () => {
     const nodes = tree(["e4 e5 Nf3"]);
     const plan = planPgnMerge(nodes, "1. e4 e5 (1... c5 2. Nf3) 2. Nf3 Nc6 3. Bb5 *");
     expect(plan.ok).toBe(true);
-    expect(plan.anchor.id).toBe("root");
     expect(addedLines(plan, nodes)).toEqual(["e4 e5 Nf3 Nc6", "e4 e5 Nf3 Nc6 Bb5", "e4 c5", "e4 c5 Nf3"]);
     expect(plan.existing).toBe(3);
     expect(plan.skipped).toBe(0);
@@ -72,6 +71,12 @@ describe("planPgnMerge", () => {
     expect(plan).toMatchObject({ ok: true, moves: [], existing: 7 });
   });
 
+  it("keeps a rook's move along the back rank a rook's move", () => {
+    const plan = planPgnMerge([{ id: "root", parent_id: null, depth: 0, fen: "4r1k1/8/8/8/8/8/8/R3K3 b - - 0 1" }],
+      '[FEN "4r1k1/8/8/8/8/8/8/R3K3 b - - 0 1"]\n\n1... Kf7 2. Kd2 Rh8 *');
+    expect(plan.moves.at(-1).uci).toBe("e8h8");
+  });
+
   it("anchors on the shallowest node in the PGN's start position when it is not the root", () => {
     const nodes = tree(["e4 e5 Nf3 Nc6", "Nf3 Nc6 e4 e5"]);
     const chess = new Chess();
@@ -80,7 +85,7 @@ describe("planPgnMerge", () => {
     const fen = chess.fen().replace(/ \d+ \d+$/, " 0 9");
     const plan = planPgnMerge(nodes, `[FEN "${fen}"]\n\n9. Bb5 a6 *`);
     expect(plan.ok).toBe(true);
-    expect(["n:e4 e5 Nf3 Nc6", "n:Nf3 Nc6 e4 e5"]).toContain(plan.anchor.id);
+    expect(["n:e4 e5 Nf3 Nc6", "n:Nf3 Nc6 e4 e5"]).toContain(plan.moves[0].parentId);
     expect(plan.moves.map((m) => m.uci)).toEqual(["f1b5", "a7a6"]);
     // The new node follows the tree's move counters, not the PGN's.
     expect(plan.moves[0].after.board.fen.endsWith(" 3")).toBe(true);
@@ -95,7 +100,30 @@ describe("planPgnMerge", () => {
   it("passes parse errors and empty games through as errors", () => {
     expect(planPgnMerge(tree([]), "1. e4 e4 *")).toMatchObject({ ok: false });
     expect(planPgnMerge(tree([]), "[Event \"x\"]\n\n*")).toEqual({ ok: false, error: "This PGN has no moves" });
-    expect(planPgnMerge(tree([]), '[Event "a"]\n1. e4 *\n\n[Event "b"]\n1. d4 *').error).toContain("Multiple games");
+  });
+
+  it("adds every chapter of a study, one starting from a position another adds included", () => {
+    const nodes = tree(["e4 c5"]);
+    const chess = new Chess();
+    for (const san of ["e4", "c5", "Nf3"]) chess.move(san);
+    const plan = planPgnMerge(nodes, [
+      '[Event "S: Intro"]\n\n{ Text only. } *',
+      `[Event "S: Deep"]\n[FEN "${chess.fen()}"]\n\n2... d6 3. d4 *`,
+      '[Event "S: Main"]\n\n1. e4 c5 2. Nf3 *',
+      '[Event "S: Side"]\n\n1. e4 c5 2. c3 *',
+    ].join("\n\n"));
+    expect(addedLines(plan, nodes)).toEqual(["e4 c5 Nf3", "e4 c5 c3", "e4 c5 Nf3 d6", "e4 c5 Nf3 d6 d4"]);
+    expect(plan).toMatchObject({ existing: 2, leftOut: [] });
+  });
+
+  it("names the chapters it could not read or place", () => {
+    const plan = planPgnMerge(tree([]), [
+      '[Event "S: Main"]\n\n1. e4 *',
+      '[Event "S: End"]\n[ChapterName "Endgame"]\n[FEN "8/8/8/8/8/8/4K3/7k w - - 0 1"]\n\n1. Kf2 *',
+      '[Event "Typo"]\n\n1. e4 e4 *',
+    ].join("\n\n"));
+    expect(plan.leftOut).toEqual(["Endgame", "Typo"]);
+    expect(pgnMergeSummary(plan)).toBe("Added 1 move from PGN · 2 chapters left out: Endgame, Typo");
   });
 
   it("skips new moves more than the depth limit below the last saved node", () => {

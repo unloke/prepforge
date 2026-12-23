@@ -61,15 +61,17 @@ function render(game) {
 
 describe("Games departure actions", () => {
   it("offers Train when the repertoire holds the move the user skipped", () => {
-    const html = render(baseGame({ expected_node_id: "n3", training_recorded: true }));
+    const html = render(baseGame({ expected_node_id: "n3", training_recorded: true, training_queued: true }));
     expect(html).toContain('data-act="train"');
     expect(html).toContain("Added to your training queue.");
   });
 
   it("says the miss is already queued when it was recorded by an earlier check", () => {
-    const html = render(baseGame({ expected_node_id: "n3", training_recorded: false }));
+    const html = render(baseGame({ expected_node_id: "n3", training_recorded: false, training_queued: true }));
     expect(html).toContain('data-act="train"');
     expect(html).toContain("Already in your training queue.");
+    expect(render(baseGame({ reviewed_since: true }))).toContain("You have reviewed it since.");
+    expect(render(baseGame({}))).not.toContain("training queue");
   });
 
   it("offers no Train action and claims no queue entry without a prepared move", () => {

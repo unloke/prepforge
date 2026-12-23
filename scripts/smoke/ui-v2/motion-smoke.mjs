@@ -45,7 +45,7 @@ const F1 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
 const F2 = "rnbqkbnr/pp1ppppp/2p5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
 const F3 = "rnbqkbnr/pp1ppppp/2p5/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 2";
 const BUILD_NODES = [
-  { id: "n0", parent_id: null, depth: 0, san: null, uci: null, move_number: 1, ply: 0, move_side: "white", is_mainline: false, is_enabled: true, is_prepared: false, mastery: null, maia_probability: null },
+  { id: "n0", fen_after: START, parent_id: null, depth: 0, san: null, uci: null, move_number: 1, ply: 0, move_side: "white", is_mainline: false, is_enabled: true, is_prepared: false, mastery: null, maia_probability: null },
   node("n1", "n0", 1, "e4", "e2e4", F1, START, "white"),
   node("n2", "n1", 2, "c6", "c7c6", F2, F1, "black", { mastery: "learning" }),
   node("n3", "n2", 3, "d4", "d2d4", F3, F2, "white"),

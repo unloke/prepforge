@@ -30,6 +30,7 @@ import { requeueMissedTarget, scheduleRecallCard } from "../train-retry.js";
 import { createTrainHome, invalidateTrainPreview, loadTrainRepertoireOptions, playBook, playPickerColor, playRepertoireMeta, selectedTrainRepertoireIds, setPlayPickerColor, showTrainResult, syncTrainScreen, trainRowError, trainScopeLabel } from "./train-home.js";
 import { playResult, smartResult } from "../train-result.js";
 import { saveRun } from "../train-history.js";
+import { sessionMoves } from "../train-moves.js";
 import { clearRehearsal, saveRehearsal } from "../train-rehearsal.js";
 import { appState, buildState, trainState, boards, notices, START_FEN } from "../core/state.js";
 import { api, currentOwnerId, localDateString, postJson, setStatus, sleep } from "../core/api.js";
@@ -940,7 +941,7 @@ async function startSmartTraining(options = {}) {
     trainResume = resumeLoaded.value;
     if (memoLoaded.status === "fulfilled") trainSessionMemo = memoLoaded.value;
     // The scope is explicit: the entry's repertoire, else the Due row's scope.
-    const repertoireId = options.repertoireId || trainState.trainScope?.repertoireId || null;
+    const repertoireId = targets.length ? options.repertoireId : options.repertoireId || trainState.trainScope?.repertoireId || null;
     payload = await postJson("/api/train/smart/start", {
       mixed: !repertoireId,
       fresh: fresh || !!targets.length,
@@ -1210,7 +1211,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
     // A slip while copying a demonstration needs no retry card: the line's recall card tests it.
     const retry = demonstrating ? { pending: true }
       : timedOut ? requeueMissedTarget(smart, prompt.target, { severity: "reveal" }) : requeueMissedTarget(smart, prompt.target);
-    if (retry.added || retry.moved) markTrainPositionDirty();
+    if (retry.added || retry.moved || retry.upgraded) markTrainPositionDirty();
     const later = retry.pending ? " It comes back soon." : "";
     if (attempt === 1) {
       // A first-try miss ends the run, same as Line rehearsal.
@@ -1349,7 +1350,9 @@ async function skipSmartCard() {
   }
   if (trainState.trainBusy) return;
   clearBlitzTimer();
-  trainState.trainStats.skipped += 1;
+  if (!smart.queue[smart.cardIndex].spacer) {
+    trainState.trainStats.skipped += smart.queue[smart.cardIndex].targets.length - smart.targetIndex;
+  }
   // Local advance — the position syncs with the next debounced flush.
   smart.cardIndex += 1;
   smart.targetIndex = 0;
@@ -1393,7 +1396,13 @@ function rememberSmartSession(progress = {}) {
   if (!smart || !smart.sessionId || !trainState.trainStats) return;
   trainSessionMemo?.saveSmartSession(currentOwnerId(), smart, trainState.trainStats, progress);
   // The Rehearse row offers Resume from this: how far the run has come.
-  if (smart.rehearse) saveRehearsal(currentOwnerId(), smart.repertoireId, smart.cardIndex + (progress.advance ? 1 : 0), smart.queue.length);
+  if (smart.rehearse) {
+    const index = smart.targetIndex + (progress.advance ? 1 : 0);
+    const next = index >= (smart.queue[smart.cardIndex]?.targets.length ?? 0);
+    const cursor = smart.cardIndex + Number(next);
+    const { at, total } = sessionMoves(smart.queue, cursor, next ? 0 : index);
+    saveRehearsal(currentOwnerId(), smart.repertoireId, cursor >= smart.queue.length ? total : at - 1, total);
+  }
 }
 
 // The finished queue's Result is up the moment the last card is answered; the

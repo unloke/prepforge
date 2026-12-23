@@ -39,9 +39,8 @@ from prepforge_chess.core.models import (
     TrainingProgress,
     TrainingSession,
 )
-from prepforge_chess.services.progress import measured_reach, walk_effective
+from prepforge_chess.services.progress import scheduling_reach, walk_effective
 from prepforge_chess.services.scheduler import (
-    DEFAULT_NEW_CAP,
     SessionPlan,
     TrainingCard,
     build_mixed_session_plan,
@@ -78,6 +77,7 @@ QUEUE_LIFETIME = timedelta(hours=8)
 
 # Session scopes (TrainingSession.scope). Start resumes only the same scope.
 SCOPE_ALL = "all"
+SCOPE_MIXED_TARGETS = "mixed_targets"
 SCOPE_REPERTOIRE = "repertoire"
 SCOPE_TARGETS = "targets"
 # Every own move of one repertoire, in tree order: the whole-repertoire run.
@@ -226,7 +226,6 @@ class SmartTrainingService:
         *,
         fresh: bool = False,
         session_size: Optional[int] = None,
-        new_cap: Optional[int] = None,
         seed: Optional[int] = None,
         target_node_ids: Optional[List[str]] = None,
         only_target_nodes: bool = False,
@@ -251,7 +250,7 @@ class SmartTrainingService:
             # A rehearsal already holds every move; only the due queue takes in new misses.
             return existing if rehearse else self._lead_with_misses(existing, [repertoire])
         plan = self._plan_single(
-            repertoire, session_size, new_cap, target_node_ids, only_target_nodes,
+            repertoire, session_size, target_node_ids, only_target_nodes,
             repertoire.root_node.id if rehearse else branch_node_id,
         )
         if not plan.cards:
@@ -294,7 +293,6 @@ class SmartTrainingService:
         *,
         fresh: bool = False,
         session_size: Optional[int] = None,
-        new_cap: Optional[int] = None,
         seed: Optional[int] = None,
         target_node_ids: Optional[List[str]] = None,
         only_target_nodes: bool = False,
@@ -302,8 +300,8 @@ class SmartTrainingService:
         """One smart session across ALL of the owner's active repertoires.
 
         The session row needs a real repertoire (FK), so it anchors on the
-        active repertoire with the smallest id; its ``scope`` is ``all``, so it
-        never resumes (or is resumed as) that repertoire's own session."""
+        active repertoire with the smallest id. The default queue (``all``)
+        and explicit drills (``mixed_targets``) have independent cursors."""
         self.resumed = False
         self.leading = []
         self._progress_cache.clear()
@@ -311,21 +309,21 @@ class SmartTrainingService:
         if not reps:
             raise ValueError("no active repertoires to train")
         anchor = self._anchor(reps)
-        existing = self._latest(anchor.id, SCOPE_ALL)
         explicit = bool(target_node_ids or only_target_nodes)
+        scope = SCOPE_MIXED_TARGETS if explicit else SCOPE_ALL
+        existing = self._latest(anchor.id, scope)
         if existing is not None and not fresh and not explicit and self._resumable(existing, reps):
             self.resumed = True
             return self._lead_with_misses(existing, reps)
         plan = self._plan_mixed(
             reps,
             session_size,
-            new_cap,
             target_node_ids=target_node_ids,
             only_target_nodes=only_target_nodes,
         )
         if not plan.cards:
             raise ValueError("repertoires have no trainable moves yet")
-        return self._install(existing, anchor.id, SCOPE_ALL, plan, seed)
+        return self._install(existing, anchor.id, scope, plan, seed)
 
     def _with_misses(self, session: TrainingSession, reps: List[Repertoire]) -> Tuple[List[str], List[str]]:
         """The queue with each miss recorded since it was planned (Analyze, a
@@ -430,7 +428,6 @@ class SmartTrainingService:
         self,
         repertoire: Repertoire,
         session_size: Optional[int] = None,
-        new_cap: Optional[int] = None,
         target_node_ids: Optional[List[str]] = None,
         only_target_nodes: bool = False,
         branch_node_id: str | None = None,
@@ -440,7 +437,6 @@ class SmartTrainingService:
             repertoire.color,
             self.progress_by_id(repertoire.id),
             session_size=session_size,
-            new_cap=new_cap if new_cap is not None else DEFAULT_NEW_CAP,
             target_node_ids=target_node_ids,
             only_target_nodes=only_target_nodes,
             branch_node_id=branch_node_id,
@@ -450,7 +446,6 @@ class SmartTrainingService:
         self,
         reps: List[Repertoire],
         session_size: Optional[int] = None,
-        new_cap: Optional[int] = None,
         *,
         target_node_ids: Optional[List[str]] = None,
         only_target_nodes: bool = False,
@@ -460,7 +455,6 @@ class SmartTrainingService:
             [(rep.root_node, rep.color, self.progress_by_id(rep.id)) for rep in reps],
             session_size=session_size,
             target_node_ids=(target_node_ids or []) if only_target_nodes or target_node_ids else None,
-            new_cap=new_cap if new_cap is not None else DEFAULT_NEW_CAP,
         )
 
     def preview(
@@ -470,7 +464,7 @@ class SmartTrainingService:
         what is left of a resumable session of the SAME scope, else a freshly
         planned one (planning is deterministic, so the counts match).
         ``resumed`` says which, ``targets`` how many moves remain. ``upcoming``
-        names the first few of those cards (repertoire, move, kind, position)
+        names the first few positions of those cards (repertoire, kind, line)
         so Home can list them before anything starts."""
         if repertoire_id is None:
             reps = self.active_repertoires(owner_user_id)
@@ -498,19 +492,21 @@ class SmartTrainingService:
             **counts,
             "resumed": resumed,
             "targets": sum(len(card.target_ids) for card in cards),
-            "upcoming": self._upcoming(owner_user_id, anchor, cards[:upcoming]) if upcoming else [],
+            "upcoming": self._upcoming(owner_user_id, anchor, cards, upcoming),
         }
 
-    def _upcoming(self, owner_user_id: str, anchor: Repertoire, cards: List[TrainingCard]) -> List[dict]:
-        """The line to each card's first expected move, in queue order. Only the
+    def _upcoming(self, owner_user_id: str, anchor: Repertoire, cards: List[TrainingCard], limit: int) -> List[dict]:
+        """The line to each card's first expected move, in queue order; cards that
+        ask about the same position (several prepared moves there) are one row. Only the
         path to that move is replayed: a list row needs no hints, replies or
         transposition alternatives, which a Start builds per card."""
-        if not cards:
-            return []
         session = SimpleNamespace(repertoire_id=anchor.id, owner_user_id=owner_user_id)
         cache: Dict[str, Optional[Repertoire]] = {anchor.id: anchor}
         rows = []
+        seen = set()
         for card in cards:
+            if len(rows) >= limit:
+                break
             card_rep = self._card_repertoire(session, card, cache)
             if card_rep is None:
                 continue
@@ -522,6 +518,10 @@ class SmartTrainingService:
             line = line_targets(path, card_rep.color, card)
             if line is None:
                 continue
+            position = (card.kind, card_rep.id, line[0].parent_id)
+            if position in seen:
+                continue
+            seen.add(position)
             hydrate_opening_paths(card_rep.root_node, {line[0].id}, index=index)
             rows.append({
                 "kind": card.kind,
@@ -755,7 +755,7 @@ class SmartTrainingService:
         # another repertoire of the same colour may answer the same position
         # differently. That answer is prep too, not a miss.
         peer_moves: Dict[str, List[Tuple[Repertoire, Dict[str, List[OpeningNode]]]]] = {}
-        if session.scope == SCOPE_ALL:
+        if session.scope in (SCOPE_ALL, SCOPE_MIXED_TARGETS):
             for peer in self.active_repertoires(session.owner_user_id):
                 for rep_id, wanted_keys in wanted_by_rep.items():
                     card_rep = rep_by_id[rep_id]
@@ -819,6 +819,9 @@ class SmartTrainingService:
                         "kind": card.kind,
                         "encoded": raw,
                         "retry": card.retry,
+                        **({"spacer": True} if card.role == "spacer" else {}),
+                        **({"stage": 1 if card.role == "relearn" else 2, "stages": 2}
+                           if card.role in ("relearn", "confirm") else {}),
                         "repertoire_id": card_rep.id,
                         "repertoire_name": card_rep.name,
                         "color": card_rep.color.value,
@@ -910,7 +913,7 @@ class SmartTrainingService:
                 found = set(self.repository.node_repertoire_ids(conn, None, node_ids).values())
             trainable = {rep_id for rep_id in found if rep_id == session.repertoire_id
                          or self.repository.access_role(rep_id, session.owner_user_id)[1] is not None}
-        reach = measured_reach(self.repository.recall_rows(session_owner, sorted(trainable))) if attempts else {}
+        reach = scheduling_reach(self.repository.scheduling_rows(session_owner)) if attempts else {}
 
         with self.repository.engine.begin() as conn:
             session = self.repository.lock_training_session(conn, session_id=session_id) or session

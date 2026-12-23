@@ -108,7 +108,7 @@ def test_export_node_path_pgn_can_export_a_single_branch_path():
 
 @pytest.mark.parametrize("moves", ["1. d4 *", "1. d4 d5 *"])
 def test_import_tree_preserves_root_notes_and_drawings(moves):
-    repertoire = RepertoireExportService().import_tree_pgn(
+    repertoire, _ = RepertoireExportService().import_tree_pgn(
         '{ Develop the London bishop. [%cal Gc1f4,Rd8d4,Bb1c3,Yf1b5] [%csl Yd4,Re5] } ' + moves,
         name="London",
         color=Color.WHITE,
@@ -145,11 +145,11 @@ def test_variation_intro_stays_on_its_branch_and_survives_roundtrip():
         '( { Sicilian alternative. [%cal Bc7c5] } '
         '1... c5 { Pressure on d4. [%csl Rd4] } 2. Nf3 ) *'
     )
-    imported = service.import_tree_pgn(pgn, name="Branches", color=Color.WHITE)
+    imported, _ = service.import_tree_pgn(pgn, name="Branches", color=Color.WHITE)
 
     for repertoire in [imported, service.import_tree_pgn(
         service.export_tree_pgn(imported), name="Roundtrip", color=Color.WHITE
-    )]:
+    )[0]]:
         root = repertoire.root_node
         e4 = root.children[0]
         e5, c5 = e4.children
@@ -169,8 +169,8 @@ def test_custom_fen_root_annotation_roundtrip():
         f'[SetUp "1"]\n[FEN "{fen}"]\n\n'
         '{ Opposition. [%cal Gh1g1] [%csl Ye2] } 12... Kg1 *'
     )
-    imported = service.import_tree_pgn(pgn, name="Ending", color=Color.BLACK)
-    restored = service.import_tree_pgn(
+    imported, _ = service.import_tree_pgn(pgn, name="Ending", color=Color.BLACK)
+    restored, _ = service.import_tree_pgn(
         service.export_tree_pgn(imported), name="Restored", color=Color.BLACK
     )
 
@@ -179,3 +179,100 @@ def test_custom_fen_root_annotation_roundtrip():
     assert restored.root_node.arrows == ["Gh1g1"]
     assert restored.root_node.circles == ["Ye2"]
     assert restored.root_node.children[0].comment is None
+
+
+def _moves(node):
+    return {child.move.san: _moves(child) for child in node.children}
+
+
+def test_every_study_chapter_joins_one_tree():
+    pgn = """[Event "Study: Intro"]
+
+{ What this study covers. } *
+
+[Event "Study: Main line"]
+
+1. e4 { King's pawn. } c5 2. Nf3 d6 *
+
+[Event "Study: Najdorf"]
+[SetUp "1"]
+[FEN "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 1"]
+
+{ The tabiya. } 1. d4 cxd4 *
+
+[Event "Study: Sidelines"]
+
+1. e4 { King's pawn. } c5 2. c3 *
+"""
+    repertoire, left_out = RepertoireExportService().import_tree_pgn(pgn, name="Study", color=Color.WHITE)
+
+    assert left_out == []
+    assert _moves(repertoire.root_node) == {
+        "e4": {"c5": {"Nf3": {"d6": {"d4": {"cxd4": {}}}}, "c3": {}}},
+    }
+    nodes = {node.move.san: node for node in repertoire.root_node.walk() if node.move}
+    assert nodes["e4"].comment == "King's pawn."  # a comment both chapters carry is kept once
+    assert nodes["d6"].comment == "The tabiya."
+    # The chapter's own numbering starts at 1; the tree's goes on.
+    assert (nodes["d4"].move.move_number, nodes["d4"].move.ply) == (3, 5)
+    assert nodes["Nf3"].is_mainline and not nodes["c3"].is_mainline
+
+
+def test_a_package_reads_back_the_long_note_a_study_brought():
+    note = "Plan. " * 1000
+    exporter = RepertoireExportService()
+    repertoire, _ = exporter.import_tree_pgn("1. e4 { " + note + "} *", name="Study", color=Color.WHITE)
+    back = exporter.import_package_json(exporter.export_package_json(repertoire))
+    assert back.root_node.children[0].comment == note.strip()
+
+
+def test_clock_and_eval_data_is_not_a_note():
+    pgn = "1. e4 { [%clk 0:03:02] } c5 { [%eval 0.3] Sharp. [%clk 0:02:59] [%csl Gd4] } *"
+    repertoire, _ = RepertoireExportService().import_tree_pgn(pgn, name="Study", color=Color.WHITE)
+    e4 = repertoire.root_node.children[0]
+    assert e4.comment is None
+    assert (e4.children[0].comment, e4.children[0].circles) == ("Sharp.", ["Gd4"])
+
+
+def test_a_chapter_waits_for_the_one_that_reaches_its_position():
+    pgn = """[Event "Later"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+
+1... c5 *
+
+[Event "First"]
+
+1. e4 *
+"""
+    repertoire, left_out = RepertoireExportService().import_tree_pgn(pgn, name="Study", color=Color.BLACK)
+    assert left_out == []
+    assert _moves(repertoire.root_node) == {"e4": {"c5": {}}}
+    assert repertoire.root_node.children[0].children[0].is_user_prepared_move
+
+
+def test_chapters_that_cannot_join_are_named():
+    pgn = """[Event "Main"]
+
+1. e4 e5 *
+
+[Event "Endgame"]
+[FEN "8/8/8/8/8/8/4K3/7k w - - 0 1"]
+
+1. Kf2 *
+
+[Event "Typo"]
+
+1. e4 e4 *
+"""
+    repertoire, left_out = RepertoireExportService().import_tree_pgn(pgn, name="Study", color=Color.WHITE)
+    assert left_out == ["Endgame", "Typo"]
+    assert _moves(repertoire.root_node) == {"e4": {"e5": {}}}
+
+
+@pytest.mark.parametrize("pgn, message", [
+    ("1. e4 e4 *", "parse errors"),
+    ('[Event "a"]\n\n{ Text only. } *\n\n[Event "b"]\n\n*', "at least one legal move"),
+])
+def test_a_pgn_with_nothing_to_import_is_refused(pgn, message):
+    with pytest.raises(ValueError, match=message):
+        RepertoireExportService().import_tree_pgn(pgn, name="None", color=Color.WHITE)

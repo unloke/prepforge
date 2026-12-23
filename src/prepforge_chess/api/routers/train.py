@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from prepforge_chess.api.deps import current_owner, get_repository
 from prepforge_chess.api.access import owned_repertoire, require_access
 from prepforge_chess.core.chess_core import ChessCore
+from prepforge_chess.core.limits import MAX_PLAN_CHANGES
 from prepforge_chess.core.models import (
     Repertoire,
     TrainingMode,
@@ -108,9 +109,8 @@ class SmartStartBody(BaseModel):
     mixed: bool = False
     fresh: bool = False
     session_size: int | None = None
-    new_cap: int | None = None
     seed: int | None = None  # deterministic queues for tests
-    target_node_ids: list[str] = Field(default_factory=list, max_length=200)
+    target_node_ids: list[str] = Field(default_factory=list, max_length=MAX_PLAN_CHANGES)
     only_target_nodes: bool = False
     branch_node_id: str | None = Field(default=None, min_length=1)
     # Rehearse: every own move of ``repertoire_id`` in tree order, resumable.
@@ -219,7 +219,6 @@ def smart_start(
                 owner,
                 fresh=body.fresh,
                 session_size=_clamp(body.session_size, 4, 30),
-                new_cap=_clamp(body.new_cap, 0, 10),
                 seed=body.seed,
                 target_node_ids=body.target_node_ids,
                 only_target_nodes=body.only_target_nodes,
@@ -239,7 +238,6 @@ def smart_start(
                 rehearse=body.rehearse,
                 fresh=body.fresh,
                 session_size=_clamp(body.session_size, 4, 30),
-                new_cap=_clamp(body.new_cap, 0, 10),
                 seed=body.seed,
             )
     except ValueError as exc:

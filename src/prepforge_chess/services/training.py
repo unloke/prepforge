@@ -4,11 +4,13 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Mapping, Optional, Tuple
 
+from fsrs import Rating
+
 from prepforge_chess.core.models import (
     TrainingProgress,
     TrainingSession,
 )
-from prepforge_chess.services.srs import is_mastered, rating_for, review
+from prepforge_chess.services.srs import is_flagged_miss, is_mastered, rating_for, review
 from prepforge_chess.storage.ports import TrainingStore
 
 
@@ -27,58 +29,42 @@ def grade_attempt(
     hinted: bool,
     owner_user_id: Optional[str],
     answered_at: Optional[datetime] = None,
-    reach: Mapping[Tuple[str, str], float],
+    reach: Mapping[str, float],
 ) -> Tuple[TrainingSession, TrainingProgress]:
     """Grade a first attempt inside ``conn``'s transaction: read-modify-write the
     progress row under its lock (so a concurrent attempt on the same card is
     never lost to a stale snapshot) and log the review.
 
-    ``answered_at`` is when the player answered, for an answer synced later
-    than it was given. The review is dated then, no earlier than the move's
-    stored review and no later than now, so FSRS measures the interval that
-    was actually recalled.
-
-    ``reach`` (progress.measured_reach) sets how well this move must be known."""
+    The session tracks the answer as submitted. The shared card follows event
+    time, including when another device has already sent a later review."""
     stored = repository.lock_training_progress(
         conn, repertoire_id=repertoire_id, node_id=node_id, owner_user_id=owner_user_id
     )
     now = _utc_now()
-    reviewed_at = now
-    if answered_at is not None:
-        given = answered_at if answered_at.tzinfo else answered_at.replace(tzinfo=timezone.utc)
-        reviewed_at = min(now, max(given, stored.last_reviewed_at or given))
-    session, progress = record_attempt(
-        session=session, progress=stored, node_id=node_id, correct=correct, hinted=hinted,
-        now=reviewed_at, reach=reach.get((repertoire_id, stored.card_key)),
-    )
-    session = replace(session, updated_at=now)
-    repository.write_training_progress(
-        conn, progress=progress, owner_user_id=owner_user_id
-    )
-    repository.write_review(
-        conn, owner_user_id=owner_user_id, card_key=progress.card_key,
-        rating=rating_for(correct, hinted=hinted), reviewed_at=progress.last_reviewed_at,
-    )
-    return session, progress
-
-
-def record_attempt(
-    *,
-    session: TrainingSession,
-    progress: TrainingProgress,
-    node_id: str,
-    correct: bool,
-    hinted: bool = False,
-    now: Optional[datetime] = None,
-    reach: Optional[float] = None,
-) -> Tuple[TrainingSession, TrainingProgress]:
-    timestamp = now or _utc_now()
+    given = answered_at or now
+    at = min(now, given if given.tzinfo else given.replace(tzinfo=timezone.utc))
+    rating = rating_for(correct, hinted=hinted)
+    key = stored.card_key
+    repository.write_review(conn, owner_user_id=owner_user_id, card_key=key, rating=rating, reviewed_at=at)
+    last = stored.last_reviewed_at or stored.due_at
+    if last and at < last:
+        # Only late events require reading the history. A never-trained game
+        # miss was a due flag. With a preceding answer it becomes a real lapse.
+        flagged = is_flagged_miss(stored)
+        if flagged and stored.last_reviewed_at is None:
+            repository.write_review(conn, owner_user_id=owner_user_id, card_key=key,
+                                    rating=Rating.Again, reviewed_at=last)
+        updated_progress = TrainingProgress(node_id=node_id, card_key=key)
+        for timestamp, score in repository.card_reviews(conn, owner_user_id, key):
+            updated_progress = review(updated_progress, Rating(score), now=timestamp, reach=reach.get(key))
+        if flagged:
+            updated_progress = replace(updated_progress, due_at=last)
+    else:
+        updated_progress = review(stored, rating, now=at, reach=reach.get(key))
+    repository.write_training_progress(conn, progress=updated_progress, owner_user_id=owner_user_id)
     recalled = correct and not hinted
-
     mistakes = list(session.mistakes)
     mastered = list(session.mastered_nodes)
-
-    updated_progress = review(progress, rating_for(correct, hinted=hinted), now=timestamp, reach=reach)
 
     if correct:
         if node_id in mistakes:
@@ -94,6 +80,6 @@ def record_attempt(
         mistakes=mistakes,
         mastered_nodes=mastered,
         current_node_id=node_id,
-        updated_at=timestamp,
+        updated_at=now,
     )
     return updated_session, updated_progress

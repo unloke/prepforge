@@ -5,9 +5,9 @@ import { openPopover } from "./core/dialog.js";
 
 const PHONE = "(max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px)";
 
-// "Masters" / "Players" for the Explorer; "Mainline · 8 moves" for Coverage.
+// "Masters" / "Players" for the Explorer; "Whole repertoire · 8 moves" for Coverage.
 export function dockOptionsLabel({ tab, db, scope, horizon }) {
-  if (tab === "coverage") return `${scope === "branch" ? "Branch" : "Mainline"}${horizon ? ` · ${horizon}` : ""}`;
+  if (tab === "coverage") return `${scope === "branch" ? "Current branch" : "Whole repertoire"}${horizon ? ` · ${horizon}` : ""}`;
   return db === "lichess" ? "Players" : "Masters";
 }
 
