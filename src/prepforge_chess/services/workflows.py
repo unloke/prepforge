@@ -17,6 +17,7 @@ from fsrs import Rating
 from prepforge_chess.core.models import Color, Repertoire, TrainingProgress
 from prepforge_chess.core.sr_config import STATE_NEW
 from prepforge_chess.services.lichess_games import GameMatchSummary, determine_user_color, game_finish
+from prepforge_chess.services.progress import measured_reach
 from prepforge_chess.services.srs import review
 from prepforge_chess.services.training_colour import owner_training_colour
 from prepforge_chess.services.workspace_view import build_workspace_payload
@@ -193,6 +194,9 @@ def record_game_training_evidence(
                 updates.setdefault(locked.card_key, locked)
             return keys[node_id]
 
+        reach = measured_reach(store.recall_rows(
+            owner_user_id, sorted({s.repertoire_id for s in summaries if s.repertoire_id}), conn=conn,
+        ))
         now = datetime.now(timezone.utc)
         games = [(game_finish(game.finished_at), game) for game in summaries]
         for finished, summary in sorted(games, key=lambda pair: pair[0] or now):
@@ -217,7 +221,9 @@ def record_game_training_evidence(
                         summary.reviewed_since = True
                     continue
                 if rating == Rating.Good:
-                    updates[target] = review(progress, rating, now=finished)
+                    updates[target] = review(
+                        progress, rating, now=finished, reach=reach.get((summary.repertoire_id, target)),
+                    )
                     store.write_review(conn, owner_user_id=owner_user_id, card_key=target,
                                        rating=rating, reviewed_at=finished)
                 else:

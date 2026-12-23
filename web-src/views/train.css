@@ -6,7 +6,7 @@
    strip, then a scrolling stack of .tcard sections (setup / progress /
    summary). The blitz clock overlays the board's top edge, so toggling
    it never moves the board. Mirrors prototype .train .panel / .coach-banner /
-   .tcard / .stats / .upnext.
+   .tcard / .stats.
    =========================================================================== */
 #view-train .train-sidebar {
   gap: 0;
@@ -292,42 +292,6 @@
 
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 
-.kchip.k-learning { color: var(--accent-text); background: color-mix(in srgb, var(--k-learning) 13%, transparent); }
-
-.kchip.k-mastered { color: var(--good-text); background: color-mix(in srgb, var(--k-mastered) 13%, transparent); }
-
-.kchip.k-polish, .kchip.phase { color: var(--muted); background: var(--surface-3); }
-
-.kchip.k-retry { color: var(--warn-text); background: var(--warn-soft); }
-
-.un-kind.is-retry { color: var(--warn-text); font-weight: 500; }
-
-.upnext { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--radius); background: var(--panel-soft); }
-
-.un-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-  padding: 2px 0;
-  font-size: var(--fs);
-}
-
-/* The kind leads the row; the repertoire and its line follow it as one run of
-   text, so a short repertoire name does not open a hole in a fixed column. */
-.un-row .kchip { justify-self: start; }
-
-.un-what { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
-
-.un-rep { flex: 1 1 auto; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.un-line { flex: none; color: var(--label); font: var(--fs) var(--mono); white-space: nowrap; }
-
-/* The queue's kind chips are read at a glance mid-session, so they sit at the
-   panel's body size rather than the app's smallest step. Only the type moves;
-   the pill's height, padding and radius are the shared ones. */
-#view-train .kchip { font-size: var(--fs); }
-
 @media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 521px), (max-width: 1100px) and (aspect-ratio < 5/6) {
   #view-train .train-sidebar { max-height: none; overflow: visible; }
   #view-train .panel-scroll { overflow: visible; }
@@ -349,8 +313,6 @@
   height: 84px;
 }
 
-/* Up next reserves its three rows, so the session card never changes height
-   card by card. */
 /* A hint is asked for while looking at the board, but the hint itself is in the
    coach strip above it and the stats card renders below it; on a phone that row
    sits past the fold the moment the board is tapped. So hold the hint line at the
@@ -372,8 +334,8 @@
 
 
 /* A practice game is a game, not a card queue: the card's line, kind, stats,
-   queue and saved-progress chip belong to Drill and Rehearse only. */
-#view-train[data-train-mode="play"] :is(#train-line-path, .train-session-meta, #train-upnext, #train-sync) {
+   and saved-progress chip belong to Drill and Rehearse only. */
+#view-train[data-train-mode="play"] :is(#train-line-path, .train-session-meta, #train-sync) {
   display: none;
 }
 

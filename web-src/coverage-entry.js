@@ -1,7 +1,5 @@
 import { appState, buildState, notices } from "./core/state.js";
-import { BROWSER_ENGINE_UNAVAILABLE, currentOwnerId, postJson, setStatusError } from "./core/api.js";
-import { MAX_PLAN_CHANGES } from "./generated/shared-constants.js";
-import { buildRole } from "./share-roles.js";
+import { BROWSER_ENGINE_UNAVAILABLE, currentOwnerId, setStatusError } from "./core/api.js";
 import { postBuildWrite } from "./build-write.js";
 import { effectiveMaiaRating, effectiveStockfishDepth } from "./core/prefs.js";
 import { showConfirmModal } from "./core/modals.js";
@@ -41,7 +39,7 @@ export function ensureCoverageView() {
           appState.currentView === "build" && !document.hidden && !notices.isBusy() &&
           !isHandheld(navigator) && !navigator.connection?.saveData &&
           !!peekSharedMaia3Provider()?.isAvailable(),
-        saveMeasurements, previewReplies: previewCoverageReplies, getJob: () => notices,
+        onScanned: () => scheduleReplyMeasure(0), previewReplies: previewCoverageReplies, getJob: () => notices,
         onError: (error) => setStatusError(error.message),
       });
       return coverageView;
@@ -50,21 +48,14 @@ export function ensureCoverageView() {
   return coverageViewReady;
 }
 
-async function saveMeasurements({ build }, measured, isCurrent) {
-  if (buildRole(build) !== "owner" || !Number.isInteger(build.revision) || hasPendingBuildOpsFor(build.repertoire_id)) return;
-  if (!measured.size) return;
-  const updates = [...measured];
-  for (let i = 0; i < updates.length && isCurrent(); i += MAX_PLAN_CHANGES) {
-    const probabilities = Object.fromEntries(updates.slice(i, i + MAX_PLAN_CHANGES));
-    const { saved } = await postJson("/api/build/reply-probabilities", {
-      repertoire_id: build.repertoire_id, revision: build.revision, probabilities,
-    });
-    if (!isCurrent()) return;
-    for (const id of saved) {
-      const node = buildState.buildNodeById.get(id);
-      if (node && node.maia_probability == null) node.maia_probability = probabilities[id];
-    }
-  }
+// Reads Maia's odds for replies that have none, once the tree has settled.
+let replyMeasureTimer = null;
+export function scheduleReplyMeasure(delay = 3000) {
+  clearTimeout(replyMeasureTimer);
+  replyMeasureTimer = setTimeout(() => {
+    void import("./reply-measure.js")
+      .then((m) => m.fillReplyOdds({ hasPending: hasPendingBuildOpsFor, retry: scheduleReplyMeasure })).catch(() => {});
+  }, delay);
 }
 
 export async function runCoverageScanUI() {

@@ -1,7 +1,6 @@
 import { html } from "../html.js";
-import { enterRows } from "../list-enter.js";
 import { TRAINING_SYNC_TEXT } from "../sync-chip.js";
-import { START_FEN, moveLineHtml, moveTextHtml, walkPathText } from "../move-text.js";
+import { START_FEN, moveTextHtml } from "../move-text.js";
 import { sessionMoves } from "../train-moves.js";
 // Train tab rendering (lazy-loaded from app.js).
 
@@ -18,13 +17,15 @@ export function lineTail(line, plies = 2) {
   return tail.join(" ");
 }
 
-// The tail as move links when the path plays from the start position (each move
-// peeks at its position); otherwise the plain tail.
-function lineTailHtml(line, plies = 2) {
-  const walked = walkPathText(line);
-  if (!walked) return lineTail(line, plies);
-  const tail = walked.plies.slice(-plies);
-  return moveLineHtml(tail[0].fenBefore, tail.map((p) => p.san), tail.map((p) => p.uci), { focusable: false });
+// One tail per line, each long enough to tell it from the other lines: two that
+// end alike ("2.d4 d5") start at the move where they part ("1...c6", "1...e6").
+export function distinctTails(lines) {
+  return lines.map((line) => {
+    const length = String(line || "").split(" ").length;
+    let plies = 2;
+    while (plies < length && lines.some((other) => other !== line && lineTail(other, plies) === lineTail(line, plies))) plies++;
+    return lineTail(line, plies);
+  });
 }
 
 export function createTrainView({
@@ -91,77 +92,6 @@ export function createTrainView({
     bar.setAttribute("aria-valuenow", String(Math.max(0, Math.min(done, total))));
   }
 
-  // "Up next" preview: the next few cards in the real queue, so a mixed session
-  // hopping between repertoires never surprises. Reads only trainState.smart.queue —
-  // no second source of truth, nothing rendered when the queue is missing.
-  let paintedQueue = null, paintedIndex = -1, paintedLength = -1;
-  function renderUpNext() {
-    const host = document.getElementById("train-upnext");
-    if (!host) return;
-    const smart = trainState.smart;
-    const queue = smart && smart.queue;
-    if (queue && queue === paintedQueue && smart.cardIndex === paintedIndex && queue.length === paintedLength) return;
-    paintedQueue = queue;
-    paintedIndex = smart?.cardIndex ?? -1;
-    paintedLength = queue?.length ?? -1;
-    if (!queue || !queue.length) {
-      host.hidden = true;
-      host.innerHTML = "";
-      return;
-    }
-    const upcoming = [];
-    for (let d = 1; upcoming.length < 3 && smart.cardIndex + d < queue.length; d++) {
-      const card = queue[smart.cardIndex + d];
-      if (card) upcoming.push(card);
-    }
-    if (!upcoming.length) {
-      host.hidden = true;
-      host.innerHTML = "";
-      return;
-    }
-    host.hidden = false;
-    host.innerHTML =
-      html`<span class="faint">Up next</span>${upcoming
-        .map((card) => {
-          const kind = card.retry ? "Retry" : smart.cardKinds[card.kind]?.label || card.kind || "";
-          const kindClass = card.retry ? "un-kind is-retry" : "un-kind";
-          const rep = card.repertoire_name || smart.repertoireName || "";
-          const dot = card.color === "black" ? "black" : "white";
-          // Name the position, never the answer: every card can come back as
-          // a recall test.
-          // The card for a line's very first move asks about the starting
-          // position: its path is empty, so name it instead of leaving the row
-          // blank next to the rows that do carry a line. "Start" was the
-          // button's word sitting in a row that has no button; this says which
-          // position the card is about.
-          const line = lineTailHtml(card.targets?.[0]?.line);
-          const tail = line ? html`<span class="un-line">${line}</span>` : "";
-          return (
-            html`<div class="un-row"><span class="${kindClass}">${kind}</span><span class="un-what"><span class="un-rep"><span class="color-dot ${dot}"></span>${rep}</span>${tail}</span></div>`
-          );
-        })}`;
-    // The rows arrive one by one, with the app's shared stagger.
-    enterRows(host);
-  }
-
-  // Card kind chip beside the stats (smart queue only; rehearsal has none). A
-  // new move's banner already says "New move", so the chip names reviews only;
-  // a requeued miss shows "Retry" so its ungraded recall check is explicit.
-  function paintCardKind(kind, retry = false) {
-    const chip = document.getElementById("train-card-kind");
-    if (!chip) return;
-    if (retry) {
-      chip.hidden = false;
-      chip.className = "kchip k-retry";
-      chip.textContent = "Retry";
-      return;
-    }
-    if (kind === "new") kind = null;
-    chip.hidden = !kind;
-    chip.className = kind ? `kchip k-${kind}` : "kchip";
-    chip.textContent = kind ? trainState.smart?.cardKinds[kind]?.label || kind : "";
-  }
-
   // How the card's position arose. One line showing its end; a tap shows it all.
   function renderLinePath(line) {
     const el = document.getElementById("train-line-path");
@@ -179,8 +109,6 @@ export function createTrainView({
     renderLinePath(prompt.target?.line || "");
     const moves = sessionMoves(trainState.smart?.queue, prompt.card_index);
     paintProgress(moves.done, moves.at, moves.total);
-    paintCardKind(prompt.kind, Boolean(prompt.retry || trainState.smart?.queue?.[prompt.card_index]?.retry));
-    renderUpNext();
   }
 
   return {

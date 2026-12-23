@@ -316,6 +316,14 @@ describe("a multi-game paste analyzes one game at a time", () => {
     expect(h.deps.notices.failJob).not.toHaveBeenCalled();
   });
 
+  it.each([[3, 3], [undefined, 6]])("opens on the first key move (%s), else the last move", async (key, ply) => {
+    const h = harness();
+    h.view.firstKeyPly = () => key;
+    h.input.value = G1;
+    await h.runAnalysis();
+    expect(h.analysisState.analysisPly).toBe(ply);
+  });
+
   it("after game 1 the box holds game 1 only, and the picker switches with the paste", async () => {
     const h = harness();
     h.input.value = PASTE;

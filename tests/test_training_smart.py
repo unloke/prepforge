@@ -1,11 +1,12 @@
 """SmartTrainingService (Train v2 Phase 1): card session flow over a live repo.
 
 Covers line cards played from move 1 (known moves auto-played, only targets
-graded), first-attempt-only spaced-repetition grading, in-session re-queue
-after a second wrong attempt, scoped resume/rebuild, and stale-card skipping.
+graded), synced spaced-repetition grading, scoped resume/rebuild, and stale-card
+skipping.
 """
 from __future__ import annotations
 
+import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
@@ -15,7 +16,7 @@ from prepforge_chess.core.models import Color, TrainingMode, TrainingProgress
 from prepforge_chess.services.opening_builder import CreateRepertoireRequest, OpeningBuilderService
 from prepforge_chess.services import scheduler
 from prepforge_chess.services.scheduler import CARD_DUE, decode_card
-from prepforge_chess.services.training_smart import REQUEUE_GAP, SmartTrainingService
+from prepforge_chess.services.training_smart import QUEUE_LIFETIME, SmartTrainingService
 from prepforge_chess.services.workflows import delete_repertoire_subtree
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
@@ -87,6 +88,14 @@ def _seed_progress(repository, repertoire_id, rows, owner=tid("t-owner")):
         repository.save_training_progress(repertoire_id, row, owner_user_id=owner)
 
 
+def _answer(service, session, node_id, correct=True, **position):
+    """One first answer, synced the way the local-first client sends it."""
+    return service.sync_progress(
+        session.id, [{"node_id": node_id, "correct": correct, "attempt_uuid": str(uuid.uuid4())}],
+        owner_user_id=service.owner_user_id, state_version=session.state_version, **position,
+    )
+
+
 # ---- start / resume ---------------------------------------------------------
 
 
@@ -112,13 +121,33 @@ def test_start_resumes_unfinished_session():
     assert again.line_order == first.line_order
 
 
+def test_a_queue_left_overnight_is_planned_again_but_a_rehearsal_resumes():
+    repository = _repository()
+    repertoire, ids = _build(repository)
+    owner = tid("t-owner")
+    service = SmartTrainingService(repository, owner)
+    due = service.start_or_resume(repertoire.id, seed=5, session_size=1)
+    rehearsal = service.start_or_resume(repertoire.id, seed=5, rehearse=True)
+    for session, age in ((due, QUEUE_LIFETIME - timedelta(minutes=5)), (rehearsal, timedelta(days=9))):
+        repository.save_training_session(replace(session, updated_at=NOW - age))
+    assert service.preview(owner, repertoire.id)["resumed"] == 1
+    repository.save_training_session(replace(due, updated_at=NOW - QUEUE_LIFETIME))
+    # c4 came due after the queue was made: the new one leads with it.
+    _seed_progress(repository, repertoire.id, [_due(ids["c4"])])
+    assert service.preview(owner, repertoire.id)["resumed"] == 0
+    again = service.start_or_resume(repertoire.id, session_size=1)
+    assert not service.resumed and again.created_at > due.created_at
+    assert decode_card(again.line_order[0]).target_ids == (ids["c4"],)
+    assert service.start_or_resume(repertoire.id, rehearse=True).line_order == rehearsal.line_order
+    assert service.resumed
+
+
 def test_fresh_rebuilds_queue():
     repository = _repository()
     repertoire, _ = _build(repository)
     service = SmartTrainingService(repository, tid("t-owner"))
     first = service.start_or_resume(repertoire.id, seed=5)
-    prompt = service.current_prompt(first.id)
-    service.submit_move(first.id, prompt.expected_move_uci)  # make some progress
+    _answer(service, first, service.current_prompt(first.id).expected_node_id, card_index=1)
     rebuilt = service.start_or_resume(repertoire.id, fresh=True, seed=6)
     assert rebuilt.id == first.id  # same row, rebuilt content
     assert rebuilt.current_index == 0
@@ -151,8 +180,7 @@ def test_restart_counts_a_partially_played_first_card():
                    + [_mastered(ids[k]) for k in ("bb5", "d4", "c4")])
     service = SmartTrainingService(repository, tid("t-owner"))
     first = service.start_or_resume(repertoire.id, seed=5, session_size=2)
-    prompt = service.current_prompt(first.id)
-    service.submit_move(first.id, prompt.expected_move_uci)
+    _answer(service, first, ids["e4"], card_index=0, target_index=1, queue=first.line_order)
     played = repository.load_training_session(first.id)
     assert played.current_index == 0 and played.current_node_id
     service.start_or_resume(repertoire.id, fresh=True, seed=6)
@@ -164,7 +192,7 @@ def test_restart_count_rolls_back_when_session_write_fails(monkeypatch):
     repertoire, _ = _build(repository)
     service = SmartTrainingService(repository, tid("t-owner"))
     first = service.start_or_resume(repertoire.id, seed=5)
-    service.submit_move(first.id, "a2a3")
+    _answer(service, first, service.current_prompt(first.id).expected_node_id, correct=False)
     def fail(*args, **kwargs):
         raise RuntimeError("session write failed")
     monkeypatch.setattr(repository, "write_training_session", fail)
@@ -309,111 +337,40 @@ def test_first_move_card_has_no_run_in():
 # ---- grading ----------------------------------------------------------------
 
 
-def test_correct_first_attempt_writes_progress_and_advances():
-    repository = _repository()
-    repertoire, _ = _build(repository)
-    service = SmartTrainingService(repository, tid("t-owner"))
-    session = service.start_or_resume(repertoire.id, seed=5, session_size=1)
-    prompt = service.current_prompt(session.id)
-    result = service.submit_move(session.id, prompt.expected_move_uci, attempt=1)
-    assert result.correct is True
-    assert result.sr_written is True
-    assert result.progress is not None and result.progress.attempts == 1
-    assert result.card_completed is True  # one target in the queue
-    assert result.session.current_index == 1
-    assert result.played_san == prompt.expected_move_san
-    assert result.fen_after_player
-    # The opponent's reply is included so the client can animate it.
-    assert result.reply_uci is not None
-
-
-def test_wrong_first_attempt_records_mistake_and_stays():
-    repository = _repository()
-    repertoire, _ = _build(repository)
-    service = SmartTrainingService(repository, tid("t-owner"))
-    session = service.start_or_resume(repertoire.id, seed=5)
-    prompt = service.current_prompt(session.id)
-    wrong = "a2a3" if prompt.expected_move_uci != "a2a3" else "h2h3"
-    result = service.submit_move(session.id, wrong, attempt=1)
-    assert result.correct is False
-    assert result.sr_written is True
-    assert prompt.expected_node_id in result.session.mistakes
-    assert result.requeued is False
-    assert result.session.current_index == session.current_index
-    # The next prompt is the same position: the player retries locally.
-    assert result.next_prompt.expected_node_id == prompt.expected_node_id
-
-
-def test_second_wrong_attempt_requeues_without_grading():
-    repository = _repository()
-    repertoire, _ = _build(repository)
-    service = SmartTrainingService(repository, tid("t-owner"))
-    session = service.start_or_resume(repertoire.id, seed=5)
-    before = len(session.line_order)
-    prompt = service.current_prompt(session.id)
-    wrong = "a2a3" if prompt.expected_move_uci != "a2a3" else "h2h3"
-    service.submit_move(session.id, wrong, attempt=1)
-    result = service.submit_move(session.id, wrong, attempt=2)
-    assert result.sr_written is False
-    assert result.progress is None
-    assert result.requeued is True
-    assert len(result.session.line_order) == before + 1
-    requeue_at = min(session.current_index + REQUEUE_GAP, before)
-    assert result.session.line_order[requeue_at] == session.line_order[session.current_index]
-    # A third miss on the same pending card does NOT stack another copy.
-    result3 = service.submit_move(session.id, wrong, attempt=3)
-    assert result3.requeued is False
-    assert len(result3.session.line_order) == before + 1
-
-
-def test_play_after_reveal_advances_without_sr_write():
-    repository = _repository()
-    repertoire, _ = _build(repository)
-    service = SmartTrainingService(repository, tid("t-owner"))
-    session = service.start_or_resume(repertoire.id, seed=5, session_size=1)
-    prompt = service.current_prompt(session.id)
-    wrong = "a2a3" if prompt.expected_move_uci != "a2a3" else "h2h3"
-    service.submit_move(session.id, wrong, attempt=1)
-    service.submit_move(session.id, wrong, attempt=2)
-    result = service.submit_move(session.id, prompt.expected_move_uci, attempt=3)
-    assert result.correct is True
-    assert result.sr_written is False
-    assert result.progress is None
-    assert result.session.current_index == session.current_index + 1
-    # Only the graded first attempt reached the progress table.
-    stored = repository.load_training_progress(repertoire.id, prompt.expected_node_id, owner_user_id=tid("t-owner"))
-    assert stored.attempts == 1
-    assert stored.correct_attempts == 0
-
-
-# ---- multi-target cards -----------------------------------------------------
-
-
-def test_merged_card_walks_both_targets():
+def test_synced_answers_write_progress_and_mistakes():
     repository = _repository()
     repertoire, ids = _build(repository)
-    _seed_progress(
-        repository,
-        repertoire.id,
-        [_due(ids["e4"]), _due(ids["nf3"])]
-        + [_mastered(ids[k]) for k in ("bb5", "d4", "c4")],
-    )
-    service = SmartTrainingService(repository, tid("t-owner"))
-    # session_size=2 selects exactly the two due targets (no polish fill); they
-    # are consecutive own moves on one path, so they merge into one card.
-    session = service.start_or_resume(repertoire.id, seed=5, session_size=2)
-    prompt = service.current_prompt(session.id)
-    assert prompt.targets_total == 2
-    assert prompt.expected_move_uci == "e2e4"
+    owner = tid("t-owner")
+    service = SmartTrainingService(repository, owner)
+    session = service.start_or_resume(repertoire.id, seed=5)
+    assert _answer(service, session, ids["e4"]) == _answer(service, session, ids["nf3"], correct=False) == 1
+    known = repository.load_training_progress(repertoire.id, ids["e4"], owner_user_id=owner)
+    missed = repository.load_training_progress(repertoire.id, ids["nf3"], owner_user_id=owner)
+    assert (known.attempts, known.correct_attempts) == (1, 1)
+    assert (missed.attempts, missed.correct_attempts) == (1, 0)
+    assert repository.load_training_session(session.id).mistakes == [ids["nf3"]]
 
-    first = service.submit_move(session.id, "e2e4", attempt=1)
-    assert first.correct and not first.card_completed
-    assert first.reply_san == "e5"  # opponent reply between the two targets
-    assert first.next_prompt.expected_move_uci == "g1f3"
-    assert first.next_prompt.target_index == 1
 
-    second = service.submit_move(session.id, "g1f3", attempt=1)
-    assert second.correct and second.card_completed
+def test_a_move_most_games_reach_comes_back_sooner_than_a_rare_one():
+    """The interval follows measured reach. An unmeasured reply is a guess, so
+    the moves behind it keep the plain target."""
+    repository = _repository()
+    repertoire, ids = _build(repository)
+    owner = tid("t-owner")
+    known = [_mastered(ids[k]) for k in ("e4", "nf3", "bb5", "c4")]
+    _seed_progress(repository, repertoire.id, known)
+    revision = repository.repertoire_meta(repertoire.id)["revision"]
+    assert repository.record_reply_probabilities(repertoire.id, revision, {ids["e5"]: 0.2, ids["d5"]: 0.001})
+    service = SmartTrainingService(repository, owner)
+    session = service.start_or_resume(repertoire.id, seed=5)
+    for key in ("e4", "nf3", "bb5", "c4"):
+        _answer(service, session, ids[key])
+    due = {key: repository.load_training_progress(repertoire.id, ids[key], owner_user_id=owner)
+           for key in ("e4", "nf3", "bb5", "c4")}
+    days = {key: (p.due_at - p.last_reviewed_at).days for key, p in due.items()}
+    assert days["e4"] < days["nf3"] < days["bb5"] < days["c4"]
+    # The memory itself is the same: only the wait changes.
+    assert len({round(p.stability, 2) for p in due.values()}) == 1
 
 
 # ---- stale cards ------------------------------------------------------------
@@ -444,23 +401,6 @@ def test_stale_card_is_skipped():
     second_card = decode_card(session.line_order[1])
     assert prompt is not None
     assert prompt.expected_node_id == second_card.last_target_id
-
-
-def test_session_completes_after_last_card():
-    repository = _repository()
-    repertoire, ids = _build(repository)
-    _seed_progress(
-        repository,
-        repertoire.id,
-        [_due(ids["e4"])] + [_mastered(ids[k]) for k in ("nf3", "bb5", "d4", "c4")],
-    )
-    service = SmartTrainingService(repository, tid("t-owner"))
-    session = service.start_or_resume(repertoire.id, seed=5, session_size=1)
-    assert len(session.line_order) == 1
-    result = service.submit_move(session.id, "e2e4", attempt=1)
-    assert result.session_completed is True
-    assert result.next_prompt is None
-    assert service.current_prompt(session.id) is None
 
 
 # ---- mixed sessions (one queue over all active repertoires) -----------------
@@ -1363,23 +1303,17 @@ def test_line_card_autoplays_known_moves_and_grades_only_its_targets():
     assert first["run_in"] == [] and first["reply"]["san"] == "e5"
     assert [m["san"] for m in second["run_in"]] == ["Nf3", "Nc6"]
     assert second["start_fen"] == first["reply"]["fen_after"]
-    # Server-graded flow: answering e4 moves straight to Bb5.
-    result = service.submit_move(session.id, "e2e4")
-    assert result.next_prompt.expected_move_san == "Bb5"
-    assert [n.move.san for n in result.next_prompt.run_in] == ["Nf3", "Nc6"]
-    service.submit_move(session.id, "f1b5")
-    graded = {ids[k] for k in ("e4", "nf3", "bb5")}
-    attempts = {
-        node_id: repository.load_training_progress(repertoire.id, node_id, owner_user_id=tid("t-owner")).attempts
-        for node_id in graded
-    }
-    assert attempts == {ids["e4"]: 4, ids["nf3"]: 5, ids["bb5"]: 4}
+    # Resumed on Bb5, the prompt plays the known moves between the two.
+    service.sync_progress(session.id, [], card_index=0, target_index=1, queue=session.line_order,
+                          state_version=session.state_version)
+    prompt = service.current_prompt(session.id)
+    assert prompt.expected_move_san == "Bb5"
+    assert [n.move.san for n in prompt.run_in] == ["Nf3", "Nc6"]
 
 
-def test_another_repertoire_move_is_not_a_miss_and_bundle_lists_it():
-    """e4 and d4 are both White first moves here: on a card drilling one, the
-    other is accepted ungraded and the card stays; the bundle lists it so the
-    local session answers the same way."""
+def test_bundle_lists_another_repertoire_move_as_an_alternative():
+    """e4 and d4 are both White first moves here: the bundle lists the other
+    one, so the local session accepts it ungraded."""
     repository = _repository()
     repertoire, ids = _build(repository)
     service = SmartTrainingService(repository, tid("t-owner"))
@@ -1388,11 +1322,6 @@ def test_another_repertoire_move_is_not_a_miss_and_bundle_lists_it():
     first = {ids["e4"]: "d2d4", ids["d4"]: "e2e4"}
     if prompt.expected_node_id not in first:
         pytest.skip("first card is not a first-move card")
-    result = service.submit_move(session.id, first[prompt.expected_node_id], attempt=1)
-    assert result.alternative is True and result.correct is False
-    assert result.sr_written is False and result.progress is None
-    assert result.session.mistakes == []
-    assert result.next_prompt.expected_node_id == prompt.expected_node_id
     bundle = service.session_card_bundle(session, repertoire)
     target = next(
         t for card in bundle for t in card["targets"] if t["node_id"] == prompt.expected_node_id
@@ -1409,7 +1338,7 @@ def test_transposed_repertoire_alternative_is_found_on_unhydrated_tree():
     """Two move orders reaching the same position keep different White replies:
     even when the session only drills one branch (loading the repertoire with
     hydrate=False), the transposed reply on the other branch is listed with
-    real SAN in the bundle and accepted ungraded by submit_move."""
+    real SAN in the bundle."""
     repository = _repository()
     builder = OpeningBuilderService(repository)
     rep = builder.create_repertoire(
@@ -1431,11 +1360,6 @@ def test_transposed_repertoire_alternative_is_found_on_unhydrated_tree():
     bundle = service.session_card_bundle(session, service.repertoire(rep.id))
     target = next(t for c in bundle for t in c["targets"] if t["node_id"] == nc3.id)
     assert target["alternatives"] == [{"uci": "g1f3", "san": "Nf3"}]
-
-    result = service.submit_move(session.id, "g1f3", attempt=1)
-    assert result.alternative is True and result.correct is False
-    assert result.played_san == "Nf3"
-    assert result.sr_written is False and result.progress is None
 
 
 def test_smart_queue_hydrates_only_the_paths_it_serves(monkeypatch):
@@ -1491,10 +1415,6 @@ def test_a_synced_retry_card_stays_an_ungraded_retry_after_resume():
     again = resumed.start_or_resume(repertoire.id)
     assert resumed.resumed and again.line_order[0] == retry
     assert resumed.session_card_bundle(again, repertoire)[0]["retry"] is True
-    # Answered on the server too, a retry re-tests without an FSRS write.
-    result = resumed.submit_move(again.id, "e2e4", attempt=1)
-    assert result.correct and not result.sr_written
-    assert repository.load_training_progress(repertoire.id, ids["e4"], owner_user_id=tid("t-owner")) is None
 
 
 def test_a_miss_recorded_mid_session_comes_next_on_resume():

@@ -11,6 +11,7 @@ import { classifySyncError, describeSyncError } from "../sync-errors.js";
 import { commitPendingUndos } from "../undo.js";
 import { buildOpMatchesRepertoire, hasPendingBuildOpsFor, resolveBuildId, setBuildSync } from "../build-entry.js";
 import { invalidateBuildTree } from "../build-tree.js";
+import { scheduleReplyMeasure } from "../coverage-entry.js";
 import { applyFlushReply, flushSince, postBuildAdds } from "../build-flush.js";
 import { isolateRejectedBuildOps } from "../build-isolate.js";
 import { buildAddId, buildDeleteId, buildOutbox } from "../build-outbox.js";
@@ -188,6 +189,7 @@ function flushBuildMoves(durableCheckpoint, ownsQueue) {
         scheduleBuildFlush();
       } else {
         setBuildSync("saved");
+        scheduleReplyMeasure();
       }
       return true;
     } catch (error) {

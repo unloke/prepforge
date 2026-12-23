@@ -15,7 +15,7 @@ import { ensureExplorerClient, explorerClient, explorerModule } from "../explore
 // menus and Generate. Lazy-loaded by app.js with the Build view. Saving edits (the Build
 // outbox and its flushes) stays in app.js so it can run before this loads and on unload.
 
-import { coverageView } from "../coverage-entry.js";
+import { coverageView, scheduleReplyMeasure } from "../coverage-entry.js";
 import { pokeBuildLive } from "../build-live.js";
 import { localBoardInfo } from "../chess-local.js";
 import { getSharedMaia3Provider } from "../engine/maia3-provider.js";
@@ -136,6 +136,8 @@ async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = 
   if (!buildState.buildFlushing && hasPendingBuildOpsFor(payload.repertoire_id)) {
     setBuildSync("dirty");
     scheduleBuildFlush();
+  } else {
+    scheduleReplyMeasure();
   }
   renderBuildSync();
   if (!buildState.buildLoading) syncWorkspaceUrl();

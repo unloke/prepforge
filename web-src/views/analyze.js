@@ -930,13 +930,11 @@ export function createAnalyzeView({
 
   return {
     renderAnalysis,
-    syncOrientation: () => {
-      plates.paintPlates();
-      paintEvalHead();
-    },
+    syncOrientation: () => { plates.paintPlates(); paintEvalHead(); },
     liveEvalChart,
     paintEvalHead,
     renderReport,
+    firstKeyPly: () => report?.moments[0]?.ply,
     reviewStep: review.step,
     endReview: review.endReview,
     tryReviewMove: review.tryReviewMove,
