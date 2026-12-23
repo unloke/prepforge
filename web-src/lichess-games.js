@@ -3,8 +3,12 @@
 // every user behind the server's address.
 
 const EXPORT_BASE = "https://lichess.org/api/games/user";
-// Standard chess pools only: variants cannot match standard openings.
-const PERF_TYPES = "ultraBullet,bullet,blitz,rapid,classical,correspondence";
+// Variants cannot match standard openings, so they are skipped here, not by
+// the export: perfType (like rated, color and analysed) sends the export through
+// Lichess's search index, which lists a game that just ended only minutes later.
+// Without them Lichess reads its own game store, newest game first.
+// How many games past the ones wanted a read may look through for standard ones.
+const VARIANT_SLACK = 30;
 const COOLDOWN_MS = 60 * 1000;
 const TIMEOUT_MS = 15 * 1000;
 
@@ -20,8 +24,7 @@ export class LichessRateLimited extends Error {
 export function gameExportUrl(username, count, extra = {}) {
   const params = new URLSearchParams({
     max: String(Math.max(1, Math.round(Number(count) || 1))),
-    clocks: "false", evals: "false", opening: "false", literate: "false",
-    perfType: PERF_TYPES, ...extra,
+    clocks: "false", evals: "false", opening: "false", literate: "false", ...extra,
   });
   return `${EXPORT_BASE}/${encodeURIComponent(String(username || "").trim())}?${params}`;
 }
@@ -42,6 +45,42 @@ function resultOf(game) {
   return [undefined, null, "started", "created"].includes(game.status) ? "*" : "1/2-1/2";
 }
 
+// Lichess sends `variant` with every game; a game without one is standard.
+const isStandard = (game) => (game.variant ?? "standard") === "standard";
+
+// The export's standard games, newest first, up to `count`. Lichess streams
+// NDJSON a line per game, so the read stops at the last game it needs instead
+// of waiting out the variant games past it.
+async function standardGames(resp, count) {
+  const games = [];
+  const take = (line) => {
+    if (!line.trim()) return;
+    const game = JSON.parse(line);
+    if (isStandard(game)) games.push(game);
+  };
+  if (!resp) return games;
+  const reader = resp.body?.getReader?.();
+  if (!reader) {
+    for (const line of (await resp.text()).split("\n")) if (games.length < count) take(line);
+    return games;
+  }
+  const decoder = new TextDecoder();
+  let buffered = "";
+  try {
+    while (games.length < count) {
+      const { done, value } = await reader.read();
+      buffered += decoder.decode(value, { stream: !done });
+      const lines = buffered.split("\n");
+      buffered = done ? "" : lines.pop();
+      for (const line of lines) if (games.length < count) take(line);
+      if (done) break;
+    }
+  } finally {
+    if (games.length >= count) void reader.cancel().catch(() => {});
+  }
+  return games;
+}
+
 export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
   const doFetch = fetchImpl || ((...args) => fetch(...args));
   let cooldownUntil = 0;
@@ -55,8 +94,8 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
     return run;
   }
 
-  function read(url, accept, signal) {
-    return queue(() => readNow(url, accept, signal));
+  function read(url, accept, signal, consume = (resp) => resp.text()) {
+    return queue(() => readNow(url, accept, signal, consume));
   }
 
   // Each read races its own deadline, so the queue never waits on a fetch that
@@ -68,7 +107,7 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
     for (const drop of [...live]) drop();
   }
 
-  async function readNow(url, accept, signal) {
+  async function readNow(url, accept, signal, consume) {
     const wait = cooldownUntil - now();
     if (wait > 0) throw new LichessRateLimited(wait);
     const controller = new AbortController();
@@ -81,7 +120,7 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
     const timer = setTimeout(drop, TIMEOUT_MS);
     live.add(drop);
     try {
-      return await Promise.race([exchange(url, accept, controller.signal, signal), dropped]);
+      return await Promise.race([exchange(url, accept, controller.signal, signal, consume), dropped]);
     } finally {
       clearTimeout(timer);
       live.delete(drop);
@@ -89,7 +128,7 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
     }
   }
 
-  async function exchange(url, accept, own, signal) {
+  async function exchange(url, accept, own, signal, consume) {
     let resp;
     try {
       // no-store: "the newest game" must come from Lichess on every read. A
@@ -106,9 +145,14 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
       throw new LichessRateLimited(waitMs);
     }
     // Lichess does not know the account (closed or renamed): it has no games.
-    if (resp.status === 404) return "";
+    if (resp.status === 404) return consume(null);
     if (!resp.ok) throw new Error(`Lichess responded with HTTP ${resp.status}`);
-    return resp.text();
+    try {
+      return await consume(resp);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      throw new Error(error instanceof SyntaxError ? "Lichess sent an unreadable game list" : "Could not reach Lichess");
+    }
   }
 
   // The training watcher and the Analyze card can ask for the same game
@@ -116,18 +160,18 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
   const pending = new Map();
   function readGames(username, count, moves, signal) {
     const extra = moves ? { moves: "true", pgnInJson: "true" } : { moves: "false" };
-    const url = gameExportUrl(username, count, extra);
-    if (signal) return read(url, "application/x-ndjson", signal);
+    const url = gameExportUrl(username, count + VARIANT_SLACK, extra);
+    const consume = (resp) => standardGames(resp, count);
+    if (signal) return read(url, "application/x-ndjson", signal, consume);
     if (!pending.has(url)) {
-      pending.set(url, read(url, "application/x-ndjson").finally(() => pending.delete(url)));
+      pending.set(url, read(url, "application/x-ndjson", undefined, consume).finally(() => pending.delete(url)));
     }
     return pending.get(url);
   }
 
   async function recentPgn(username, count, { signal } = {}) {
-    const data = await readGames(username, count, true, signal);
-    return data.split("\n").filter((line) => line.trim()).map((line) => {
-      const game = JSON.parse(line);
+    const games = await readGames(username, count, true, signal);
+    return games.map((game) => {
       if (!game.pgn) throw new Error("Missing Lichess game PGN");
       const end = isoFromMs(game.lastMoveAt);
       return end ? `[LastMoveAt "${end}"]\n${game.pgn.trim()}` : game.pgn.trim();
@@ -156,9 +200,8 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
     if (failed) throw failed.reason;
     let best = null;
     reads.forEach((result, index) => {
-      const line = result.value.split("\n").find((text) => text.trim());
-      let game;
-      try { game = JSON.parse(line); } catch { return; }
+      const game = result.value[0];
+      if (!game) return;
       const found = {
         has_game: true, lichess_id: game.id || null,
         white: playerName(game.players?.white), black: playerName(game.players?.black),
