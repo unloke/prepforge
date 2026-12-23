@@ -7,13 +7,14 @@ const text = (body, status = 200, headers = {}) => ({
 const line = (game) => `${JSON.stringify(game)}\n`;
 
 describe("gameExportUrl", () => {
-  it("asks Lichess for standard pools only, without clocks or evals", () => {
+  it("asks Lichess's own game store, without clocks or evals", () => {
+    // perfType, rated, color and analysed send the export through Lichess's
+    // search index, which takes minutes to list a game that just ended: the
+    // newest game came back as the one before it, and no card appeared.
     const url = new URL(gameExportUrl("Some Name", 25, { moves: "true" }));
     expect(url.origin + url.pathname).toBe("https://lichess.org/api/games/user/Some%20Name");
-    expect(Object.fromEntries(url.searchParams)).toMatchObject({
-      max: "25", moves: "true", clocks: "false", evals: "false",
-      perfType: "ultraBullet,bullet,blitz,rapid,classical,correspondence",
-    });
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({ max: "25", moves: "true", clocks: "false", evals: "false" });
+    for (const searchOnly of ["perfType", "rated", "color", "analysed"]) expect(url.searchParams.has(searchOnly)).toBe(false);
   });
 });
 
@@ -90,6 +91,26 @@ describe("createLichessGames", () => {
       : text(line({ id: "g", lastMoveAt: 5, winner: "black", players: {} })) });
     expect(await gone.newest(["gone", "ok"])).toMatchObject({ lichess_id: "g", result: "0-1", source_account: "ok" });
     expect(await createLichessGames({ fetchImpl: async () => text("") }).newest(["quiet"])).toEqual({ has_game: false });
+  });
+
+  it("skips variant games itself, past the newest one, and stops reading once it has enough", async () => {
+    const body = [
+      { id: "zh", variant: "crazyhouse", lastMoveAt: 30, pgn: "zh" },
+      { id: "std", variant: "standard", lastMoveAt: 20, pgn: "1. e4 *", players: {} },
+      { id: "fp", variant: "fromPosition", lastMoveAt: 15, pgn: "fp" },
+      { id: "std2", variant: "standard", lastMoveAt: 10, pgn: "1. d4 *", players: {} },
+    ].map(line);
+    let cancelled = false;
+    const stream = () => ({ ok: true, status: 200, headers: { get: () => null }, body: new ReadableStream({
+      pull(controller) { const next = body.shift(); if (next) controller.enqueue(new TextEncoder().encode(next)); else controller.close(); },
+      cancel() { cancelled = true; },
+    }, { highWaterMark: 0 }) });
+    const games = createLichessGames({ fetchImpl: vi.fn(async () => stream()) });
+    expect(await games.newest(["me"], { moves: true })).toMatchObject({ lichess_id: "std", pgn: "1. e4 *" });
+    expect(cancelled).toBe(true);
+    expect(body).toHaveLength(2);
+    const all = createLichessGames({ fetchImpl: async () => text(body.join("") + line({ id: "c9", variant: "chess960", pgn: "x" })) });
+    expect(await all.recentPgn("me", 5)).toBe('[LastMoveAt "1970-01-01T00:00:00.010Z"]\n1. d4 *');
   });
 
   it("does not let a read the network never answers hold back the next ones", async () => {
