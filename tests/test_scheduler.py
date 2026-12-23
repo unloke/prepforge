@@ -20,9 +20,7 @@ from prepforge_chess.services.scheduler import (
     CARD_NEW,
     CARD_POLISH,
     CARD_WEAK,
-    DEFAULT_NEW_CAP,
     build_mixed_session_plan,
-    WEAK_SHARE,
     TrainingCard,
     build_session_plan,
     decode_card,
@@ -160,7 +158,7 @@ def test_targeted_practice_reserves_review_capacity():
     for node_id in targets:
         progress.pop(node_id)
     plan = build_session_plan(rep.root_node, rep.color, progress,
-                              target_node_ids=targets, session_size=4, new_cap=0, now=NOW)
+                              target_node_ids=targets, session_size=4, now=NOW)
     assert plan.counts["targets"] == 4
     assert plan.counts[CARD_NEW] == 2
     assert plan.counts[CARD_DUE] >= 1
@@ -256,9 +254,9 @@ def test_decode_rejects_garbage():
 def test_untrained_repertoire_yields_new_cards_shallow_first():
     repertoire, ids = _build_tree()
     progress = {ids["c4"]: _progress(ids["c4"], **DUE)}
-    plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, new_cap=3, now=NOW)
+    plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, session_size=4, now=NOW)
     assert _kinds(plan)[:2] == [CARD_NEW] * 2
-    # Shallow lines are introduced first: the cap admits both ply-1 moves and
+    # Shallow lines are introduced first: the session admits both ply-1 moves and
     # the earliest ply-3 move, leaving the deeper material for later sessions.
     new = [card.target_ids for card in plan.cards if card.kind == CARD_NEW]
     assert new == [(ids["e4"], ids["nf3"]), (ids["d4"],)]
@@ -269,7 +267,7 @@ def test_new_cards_follow_the_line():
     2.Nf3 before 3.Bb5, never a position the player has not been shown."""
     repertoire, ids = _build_tree()
     plan = build_session_plan(
-        repertoire.root_node, Color.WHITE, {}, new_cap=3,
+        repertoire.root_node, Color.WHITE, {},
         session_size=12, max_targets_per_card=1,
     )
     order = [card.first_target_id for card in plan.cards]
@@ -277,26 +275,20 @@ def test_new_cards_follow_the_line():
     assert line == sorted(line, key=(ids["e4"], ids["nf3"], ids["bb5"]).index), order
 
 
-def test_new_cap_limits_introductions_beside_review_work():
+def test_new_moves_take_the_room_reviews_leave():
+    """One due move does not hold new moves back: every own move here fits."""
     repertoire, ids = _build_tree()
     progress = {ids["c4"]: _progress(ids["c4"], **DUE)}
-    plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, new_cap=2, now=NOW)
-    assert plan.counts["new_targets"] == 2
-
-
-def test_with_nothing_to_review_new_moves_fill_the_session():
-    """An untrained repertoire is not held to ``new_cap``: every own move here
-    fits under the limit on moves still waiting for their first recall."""
-    repertoire, _ = _build_tree()
-    plan = build_session_plan(repertoire.root_node, Color.WHITE, {}, new_cap=2, now=NOW)
-    assert plan.counts["new_targets"] == 5
+    plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, now=NOW)
+    assert plan.counts["new_targets"] == 4
+    assert plan.counts["targets"] == 5
 
 
 def test_moves_still_in_learning_hold_back_new_ones(monkeypatch):
     monkeypatch.setattr(scheduler, "MAX_UNSETTLED", 4)
     repertoire, ids = _build_tree()
     progress = {ids["e4"]: replace(_progress(ids["e4"], **LEARNING), state=1)}
-    plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, new_cap=1, now=NOW)
+    plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, now=NOW)
     assert plan.counts["new_targets"] == 3
     # The remaining budget can be smaller than the usual four new moves.
     for plan in (
@@ -304,12 +296,6 @@ def test_moves_still_in_learning_hold_back_new_ones(monkeypatch):
         build_mixed_session_plan([(repertoire.root_node, Color.WHITE, progress)], now=NOW),
     ):
         assert plan.counts["new_targets"] == plan.counts["targets"] == 3
-
-
-def test_a_new_cap_of_zero_introduces_nothing():
-    repertoire, _ = _build_tree()
-    plan = build_session_plan(repertoire.root_node, Color.WHITE, {}, new_cap=0, now=NOW)
-    assert plan.counts["new_targets"] == 0
 
 
 def test_urgent_targets_are_selected_but_served_in_opening_order():
@@ -320,7 +306,7 @@ def test_urgent_targets_are_selected_but_served_in_opening_order():
         # e4/bb5/c4 untrained -> new
     }
     plan = build_session_plan(
-        repertoire.root_node, Color.WHITE, progress, new_cap=1, now=NOW
+        repertoire.root_node, Color.WHITE, progress, session_size=3, now=NOW
     )
     kinds = _kinds(plan)
     assert kinds == [CARD_NEW, CARD_WEAK, CARD_DUE]
@@ -328,140 +314,46 @@ def test_urgent_targets_are_selected_but_served_in_opening_order():
     assert plan.counts[CARD_NEW] == 1
 
 
-def test_weak_pool_capped_so_due_and_new_reach_the_queue():
-    """A pile of weak targets must not monopolise the session: weak takes at most
-    its share up front, and due/new material fills the rest."""
+def test_reviews_are_one_pool_ordered_by_risk():
+    """Weak and due compete on the chance of meeting the move times the chance of
+    having forgotten it, so a weak move on a rare line yields to a due one."""
     repertoire, ids = _build_tree()
-    # All five own-move nodes weak; every other pool empty except two new nodes
-    # (e4, d4 are weak here, so the new pool is empty) — build a second repertoire
-    # shape instead: use due on two nodes to keep it single-tree. We mark nf3/bb5/c4
-    # weak and e4/d4 due; weak count 3 exceeds the 60% share of session_size=3? No —
-    # use session_size=5 with 4 weak and 1 due so the old policy (weak first, then
-    # due) fills 4 weak + 1 due, while the capped policy admits at most ceil/int
-    # share. With session_size=5 the share is int(5*0.6)=3 weak, then due (1),
-    # then the remaining weak tops off (1) — same totals but the DUE card must be
-    # present, and weak must not exceed the share before due is admitted.
+    for node in repertoire.root_node.walk():
+        if node.id == ids["d5"]:
+            node.maia_probability = 0.01
+        elif node.id == ids["e5"]:
+            node.maia_probability = 0.9
+    long_ago = NOW - timedelta(days=5)
     progress = {
-        ids["nf3"]: _progress(ids["nf3"], **WEAK),
-        ids["bb5"]: _progress(ids["bb5"], **WEAK),
-        ids["c4"]: _progress(ids["c4"], **WEAK),
-        ids["e4"]: _progress(ids["e4"], **WEAK),
-        ids["d4"]: _progress(ids["d4"], **DUE),
+        ids["nf3"]: replace(_progress(ids["nf3"], **DUE), last_reviewed_at=long_ago),
+        ids["c4"]: replace(_progress(ids["c4"], **WEAK), last_reviewed_at=long_ago),
     }
-    plan = build_session_plan(
-        repertoire.root_node, Color.WHITE, progress, session_size=5,
-        max_targets_per_card=1, now=NOW,
-    )
-    assert plan.counts[CARD_DUE] == 1, "due must reach the queue alongside weak"
-    weak_share = max(1, int(5 * WEAK_SHARE))
-    assert plan.counts["targets"] == 5
-    # Weak gets its share first, then due, then the leftover weak top-off.
-    assert plan.counts[CARD_WEAK] == 4
-    assert weak_share == 3
+    plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, session_size=1, now=NOW)
+    assert [(card.kind, card.target_ids) for card in plan.cards] == [(CARD_DUE, (ids["nf3"],))]
 
 
-def test_weak_only_session_still_fills_with_weak():
-    """When weak is the ONLY pool, the top-off must fill the whole session —
-    the cap limits weak's priority, not the session's size."""
-    repertoire, ids = _build_tree()
-    progress = {
-        node: _progress(node, **WEAK)
-        for node in (ids["e4"], ids["nf3"], ids["bb5"], ids["d4"], ids["c4"])
-    }
-    plan = build_session_plan(
-        repertoire.root_node, Color.WHITE, progress, session_size=4,
-        max_targets_per_card=1, now=NOW,
-    )
-    assert plan.counts["targets"] == 4
-    assert all(kind == CARD_WEAK for kind in _kinds(plan))
-
-
-def test_new_cap_still_limits_introductions_with_weak_present():
-    """The new_cap applies after weak's share; new introductions must respect it
-    even when the weak pool already consumed its slot."""
-    repertoire, ids = _build_tree()
-    progress = {
-        node: _progress(node, **WEAK)
-        for node in (ids["nf3"], ids["bb5"], ids["c4"])
-    }
-    # e4, d4 remain untrained -> new; new_cap=1 keeps only one of them.
-    plan = build_session_plan(
-        repertoire.root_node, Color.WHITE, progress, session_size=5,
-        new_cap=1, max_targets_per_card=1, now=NOW,
-    )
-    assert plan.counts[CARD_NEW] == 1
-    assert plan.counts[CARD_WEAK] == 3
-    assert plan.counts["targets"] == 4
-
-
-def test_session_fills_when_candidates_are_sufficient():
-    """Enough spread candidates must fill the session exactly to session_size
-    under the weak-share policy (weak share → due → new → polish → weak top-off)."""
-    repertoire, ids = _build_tree()
-    progress = {
-        ids["nf3"]: _progress(ids["nf3"], **WEAK),
-        ids["bb5"]: _progress(ids["bb5"], **WEAK),
-        ids["c4"]: _progress(ids["c4"], **WEAK),
-        ids["e4"]: _progress(ids["e4"], **DUE),
-        ids["d4"]: replace(_progress(ids["d4"], **MASTERED), last_reviewed_at=NOW - timedelta(days=3)),
-    }
-    plan = build_session_plan(
-        repertoire.root_node, Color.WHITE, progress, session_size=5,
-        max_targets_per_card=1, now=NOW,
-    )
-    assert plan.counts["targets"] == 5
-    kinds = _kinds(plan)
-    assert kinds.count(CARD_WEAK) == 3
-    assert kinds.count(CARD_DUE) == 1
-    assert kinds.count(CARD_POLISH) == 1
-
-
-def test_small_session_weak_share_never_drops_due():
-    """session_size=2: the share is max(1, int(2*0.6))=1, so one weak + one due
-    is admitted — weak cannot crowd due out even at tiny session sizes."""
-    repertoire, ids = _build_tree()
-    progress = {
-        ids["e4"]: _progress(ids["e4"], **WEAK),
-        ids["d4"]: _progress(ids["d4"], **DUE),
-    }
-    plan = build_session_plan(
-        repertoire.root_node, Color.WHITE, progress, session_size=2,
-        max_targets_per_card=1, now=NOW,
-    )
-    assert plan.counts[CARD_WEAK] == 1
-    assert plan.counts[CARD_DUE] == 1
-
-
-def test_crowded_weak_due_and_new_pools_split_the_session_by_share():
-    """Regression for the 60% weak policy with EVERY pool crowded at once: six
-    weak, three due, and three untrained nodes compete for a session of 8 with
-    new_cap=2. The plan must be weak share (4) → due (3) → new (1, the one slot
-    left, also under the cap) — never the old uncapped behaviour where weak-first
-    greed would take all 6 weak and squeeze due to 2 and new to 0."""
+def test_reviews_come_before_new_moves_and_nothing_undue_is_added():
     repertoire, ids = _build_wide_tree()
+    rested = NOW - timedelta(days=3)
     progress = {
-        # 6 weak
-        ids["e4"]: _progress(ids["e4"], **WEAK),
-        ids["nf3"]: _progress(ids["nf3"], **WEAK),
-        ids["bb5"]: _progress(ids["bb5"], **WEAK),
-        ids["d4"]: _progress(ids["d4"], **WEAK),
-        ids["c4"]: _progress(ids["c4"], **WEAK),
-        ids["g3"]: _progress(ids["g3"], **WEAK),
-        # 3 due
-        ids["bg2"]: _progress(ids["bg2"], **DUE),
-        ids["d3"]: _progress(ids["d3"], **DUE),
-        ids["e3"]: _progress(ids["e3"], **DUE),
-        # ba4, a4, qd2 untrained → new pool of 3
+        **{ids[k]: _progress(ids[k], **WEAK) for k in ("e4", "nf3", "bb5", "d4", "c4", "g3")},
+        **{ids[k]: _progress(ids[k], **DUE) for k in ("bg2", "d3")},
+        ids["ba4"]: replace(_progress(ids["ba4"], **MASTERED), last_reviewed_at=rested),
+        # e3, a4, qd2 untrained
     }
-    plan = build_session_plan(
-        repertoire.root_node, Color.WHITE, progress, session_size=8,
-        new_cap=2, max_targets_per_card=1, now=NOW,
-    )
-    assert max(1, int(8 * WEAK_SHARE)) == 4
-    assert plan.counts[CARD_WEAK] == 4, "weak must stop at its share"
-    assert plan.counts[CARD_DUE] == 3, "all due reviews must be admitted after the share"
-    assert plan.counts[CARD_NEW] == 1, "new takes the one remaining slot under new_cap"
-    assert plan.counts["targets"] == 8
+
+    def counts(size):
+        return build_session_plan(
+            repertoire.root_node, Color.WHITE, progress, session_size=size,
+            max_targets_per_card=1, now=NOW,
+        ).counts
+
+    assert (counts(8)[CARD_WEAK], counts(8)[CARD_DUE], counts(8)[CARD_NEW]) == (6, 2, 0)
+    assert counts(10)[CARD_NEW] == 2
+    full = counts(12)
+    assert full[CARD_NEW] == 3
+    assert full[CARD_POLISH] == 0
+    assert full["targets"] == 11
 
 
 def test_session_size_caps_targets():
@@ -477,7 +369,7 @@ def test_session_size_caps_targets():
     assert plan.counts["targets"] == 2
 
 
-def test_polish_fills_leftover_room_soonest_due_first():
+def test_polish_makes_the_session_when_nothing_else_is_left_soonest_due_first():
     repertoire, ids = _build_tree()
     progress = {
         node: _progress(node, **MASTERED)
@@ -497,7 +389,7 @@ def test_each_node_targeted_at_most_once():
     repertoire, _ = _build_tree()
     progress = {}
     plan = build_session_plan(
-        repertoire.root_node, Color.WHITE, progress, new_cap=10, session_size=30
+        repertoire.root_node, Color.WHITE, progress, session_size=30
     )
     targets = [node for card in plan.cards for node in card.target_ids]
     assert len(targets) == len(set(targets)) == 5
@@ -543,7 +435,7 @@ def test_merge_respects_max_targets_per_card():
     }
     plan = build_session_plan(
         repertoire.root_node, Color.WHITE, progress, session_size=3,
-        max_targets_per_card=2, new_cap=0, now=NOW,
+        max_targets_per_card=2, now=NOW,
     )
     due_cards = [c for c in plan.cards if c.kind == CARD_DUE]
     assert len(due_cards) == 2
@@ -572,7 +464,7 @@ def test_line_card_autoplays_the_known_move_between_targets():
 def test_new_moves_of_one_line_are_taught_in_one_card():
     repertoire, ids = _build_tree()
     plan = build_session_plan(
-        repertoire.root_node, Color.WHITE, {}, new_cap=10, session_size=30
+        repertoire.root_node, Color.WHITE, {}, session_size=30
     )
     assert [c.target_ids for c in plan.cards] == [
         (ids["e4"], ids["nf3"], ids["bb5"]),
@@ -584,7 +476,7 @@ def test_new_and_review_moves_never_share_a_line_card():
     repertoire, ids = _build_tree()
     progress = {ids["e4"]: _progress(ids["e4"], **DUE)}
     plan = build_session_plan(
-        repertoire.root_node, Color.WHITE, progress, new_cap=10, session_size=30, now=NOW
+        repertoire.root_node, Color.WHITE, progress, session_size=30, now=NOW
     )
     assert plan.cards[0].target_ids == (ids["e4"],)
     assert all(card.kind == CARD_NEW for card in plan.cards[1:])
@@ -742,7 +634,7 @@ def test_planning_is_deterministic():
     assert a.cards == b.cards
 
 
-def test_weak_share_policy_is_deterministic():
+def test_mixed_pools_are_deterministic():
     """Mixed weak/due/new pools planned twice → identical plans (order included)."""
     repertoire, ids = _build_tree()
     progress = {
@@ -752,7 +644,7 @@ def test_weak_share_policy_is_deterministic():
         ids["d4"]: _progress(ids["d4"], **DUE),
         # c4 untrained -> new
     }
-    kwargs = dict(session_size=5, max_targets_per_card=1, new_cap=DEFAULT_NEW_CAP, now=NOW)
+    kwargs = dict(session_size=5, max_targets_per_card=1, now=NOW)
     a = build_session_plan(repertoire.root_node, Color.WHITE, progress, **kwargs)
     b = build_session_plan(repertoire.root_node, Color.WHITE, progress, **kwargs)
     assert a.cards == b.cards
@@ -761,16 +653,12 @@ def test_weak_share_policy_is_deterministic():
 
 def test_polish_leaves_out_moves_reviewed_within_the_day():
     """A second same-day success leaves the FSRS state as it was, so a move
-    reviewed today does not pad a session that has real work in it."""
+    reviewed today is not drilled again while a rested one is left."""
     repertoire, ids = _build_tree()
-    progress = {
-        ids["e4"]: _progress(ids["e4"], **DUE),
-        ids["nf3"]: _progress(ids["nf3"], **MASTERED),  # reviewed two hours ago
-        ids["d4"]: replace(_progress(ids["d4"], **LEARNING), last_reviewed_at=NOW - timedelta(days=2)),
-    }
-    plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, new_cap=0, now=NOW)
-    targets = {t for card in plan.cards for t in card.target_ids}
-    assert targets == {ids["e4"], ids["d4"]}
+    progress = {ids[name]: _progress(ids[name], **MASTERED) for name in ("e4", "nf3", "bb5", "d4", "c4")}
+    progress[ids["d4"]] = replace(progress[ids["d4"]], last_reviewed_at=NOW - timedelta(days=2))
+    plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, now=NOW)
+    assert [card.target_ids for card in plan.cards] == [(ids["d4"],)]
 
 
 def test_polish_still_makes_a_session_when_everything_was_reviewed_today():

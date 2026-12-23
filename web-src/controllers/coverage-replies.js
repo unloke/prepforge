@@ -96,9 +96,9 @@ export async function previewCoverageReplies(gaps, { isValid }, deps) {
       await hydrateBuild(payload, selected[0].rootNodeId);
       if (train && isCurrent()) {
         const targets = selected.flatMap((r, index) => r.ownNodeRefs.map((ref) =>
-          payload.id_map?.[`tmp-coverage-${index}-${ref.slice(4)}`])).filter(Boolean);
-        if (!targets.length) throw new Error("Saved replies could not be located; reopen training");
-        await trainRepertoire(snapshot.repertoire_id, { targetNodeIds: targets, fresh: true });
+          payload.id_map?.[`tmp-coverage-${index}-${ref.slice(4)}`]));
+        if (!targets.length || targets.some(id => !id)) throw new Error("Saved replies could not be located; reopen training");
+        await trainRepertoire(snapshot.repertoire_id, { targetNodeIds: targets, fresh: true, onlyTargetNodes: true });
       }
     }
   }

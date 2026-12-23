@@ -191,7 +191,7 @@ async function updateBookline() {
       repName: rep.name,
     });
     el.innerHTML =
-      html`${sanLinked(text, node.san, node.fenBefore, node.uci)} <button class="coach-bookaction" type="button" data-act="build">Add it to repertoire<span class="cba-arrow" aria-hidden="true">›</span></button>`;
+      html`${sanLinked(text, node.san, node.fenBefore, node.uci)} <button class="coach-bookaction" type="button" data-act="build">Open in Build<span class="cba-arrow" aria-hidden="true">›</span></button>`;
     el.hidden = false;
     // The user's reply in the game, when they played one, goes into the same line.
     const reply = (node.children || []).find((child) => child.isMainline && child.side === rep.color);

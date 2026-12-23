@@ -262,6 +262,10 @@ repertoires = Table(
     # Mutation revision: bumped on every tree/metadata write, and the sequence
     # number of that write's ``repertoire_ops`` row.
     Column("revision", Integer, nullable=False, server_default="0"),
+    # The Maia strength the opponents' ``maia_probability`` values were read at, and
+    # a count of the writes to them: they are hints, so they bump no ``revision``.
+    Column("odds_rating", Integer),
+    Column("odds_rev", Integer, nullable=False, server_default="0"),
     # Public share-link governance (F-01). ``share_rev`` is mixed into the
     # token signature: rotating bumps it and kills every previously minted
     # link; ``share_enabled`` is the independent on/off switch.

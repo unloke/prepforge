@@ -7,12 +7,13 @@ probabilities along the path, then by depth. At each opponent turn, enabled repl
 without a recorded probability split the remaining mass equally. A lone
 unmeasured reply receives the full mass. This estimates relative reach
 within the tree. Once Maia is on the device, opening or editing an owned
-repertoire in Build reads the missing opponent probabilities in the background
+repertoire in Build, or signing in, reads the missing opponent probabilities of
+every active repertoire in the background, the open one first
 (`web-src/reply-measure.js`). It never downloads Maia, waits while a job runs,
-and on a phone uses only a Maia that is already loaded. Existing
-measurements remain tied to the rating used when first measured. The update
-changes neither revision nor undo history. When reviews exceed the session size, each review pool
-prioritizes reach multiplied by the FSRS probability of forgetting.
+and on a phone uses only a Maia that is already loaded. Each repertoire keeps the
+rating it was read at (`repertoires.odds_rating`) and is read again once yours is
+200 points or more away. The update changes neither revision nor undo history; it
+raises `odds_rev`, so a browser's cached tree is replaced.
 
 Each review schedules the next one for when recall odds fall to that move's
 target. The target follows reach: `0.99 + 0.05 * log10(reach)`, kept between
@@ -37,16 +38,22 @@ reachable card once. Every individual repertoire shows its own reachable cards.
 
 Deleting a line removes it from scheduling. Adding the same position and
 move again restores the trainer's progress. Account exports identify progress
-and reviews by `card_key`. The forward-only migration requires empty training
-tables and no existing repertoire moves. It stops before changing those tables
-if it finds data.
+and reviews by `card_key`. Migration b3d5f7091a2c maps existing progress
+and reviews to position cards. Duplicate cards keep the latest review's FSRS
+state and sum the counters. Unmappable progress or review rows stop the
+migration before any table changes. Inspect the reported records before retrying.
+
+Scheduling uses the highest measured reach across active and shared trees
+for each position and move. Changing the answering tree cannot change that
+target. A late offline answer retains its original timestamp. The card's
+reviews are applied in time order, preserving a later outstanding game miss.
 
 Selected cards are presented in repertoire/tree order, so related lines stay
 together. The browser keeps the common opening prefix between adjacent lines,
 uses bundled FENs for run-in moves, and advances after local grading while its
 existing outbox saves attempts in batches. Correct answers no longer incur the
-extra one-second pause at the end of a line. A live Move counter tracks the
-current line.
+extra one-second pause at the end of a line. The header and Rehearse resume count track individual moves
+within each card. Skipping a line counts only its remaining moves.
 
 Library recall estimates the share of prepared moves remembered now.
 It weights FSRS retrievability by reach and counts each position and move
@@ -67,18 +74,22 @@ needs no request per answer and keeps answers played offline. New moves are
 demonstrated and recalled a few cards later; Blitz does not apply. The session
 is its own row beside the repertoire's Due session, and Start over rebuilds it.
 
-## New moves and polish
+## What a session holds
 
-When no reviews are due, a session can introduce up to twelve moves minus the
-unsettled ones: cards still in Learning and, while any card is in Learning,
-cards first recalled within the last 24 hours. A batch whose first recalls all
-went cleanly has settled, so the next session teaches the next batch instead
-of re-drilling the same moves on the same day. A zero new-move allowance stays
-zero.
+Due and urgent weak moves are one pool, ordered by reach multiplied by the FSRS
+probability of forgetting. They come first. New moves take the room they leave,
+up to twelve minus the unsettled ones: cards still in Learning and, while any
+card is in Learning, cards first recalled within the last 24 hours. A batch whose
+first recalls all went cleanly has settled, so the next session teaches the next
+batch instead of re-drilling the same moves on the same day. Moves that are not
+due join only when there is nothing else to train.
 
 A session counts moves. A new move's demonstration and its recall, and a missed
 move's retry, are cards that ask the same move again: Train home, the header and
-the Result all count it once.
+the Result all count it once. The synced queue distinguishes a retry, first
+recall after a reveal, confirmation and ungraded spacer. On resume, retry
+targets rebuild the missed list. Spacers never enter it. Mixed drills use
+`mixed_targets` and leave the regular `all` queue and cursor intact.
 
 Across all repertoires, a card lists the moves other active repertoires of the
 same colour keep at its position. Played, such a move is prep, not a miss: it
@@ -91,11 +102,10 @@ review card (`train-retry.js::scheduleRecallCard`), and that answer is each
 move's first FSRS review. A session left before the recall leaves the moves
 untrained, and they are taught again.
 
-Polish tops a session up with learning or mastered moves that are not due. A
-move reviewed within the last day is left out: a second same-day success leaves
-its FSRS stability and due date as they were. If every move was reviewed today
-and nothing is weak, due or new, polish still makes a session, so Start always
-has something to practise.
+Polish is a session of learning or mastered moves that are not due, served when
+nothing is weak, due or new, so Start always has something to practise. It leaves
+out moves reviewed within the last day while any other is left: a second same-day
+success leaves the FSRS stability and due date as they were.
 
 ## Product references
 
@@ -110,7 +120,7 @@ Reviewed on 2026-10-30:
   outlines; selected branches receive stronger emphasis.
 
 Repertoire choices now overlay the tree with a border and dismiss button, without
-resizing it. Local deletion rebuilds the tree immediately. The compact, fixed
+resizing it. Local deletion rebuilds the tree immediately. The compact
 Undo control restores the entire subtree immediately; hover or keyboard focus
 pauses its countdown. Database deletion waits for the undo window or an explicit
 flush of pending changes.

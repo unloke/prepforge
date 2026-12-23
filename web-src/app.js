@@ -20,7 +20,7 @@ import { reportLichessLink } from "./lichess-link.js";
 import { countOf } from "./plural.js";
 import { createBook, ensureBookLoaded, updateBookline } from "./analyze-book-state.js";
 import { announceRepertoireChanged } from "./repertoire-changes.js";
-import { createCoverage, runCoverageScanUI } from "./coverage-entry.js";
+import { createCoverage, runCoverageScanUI, scheduleReplyMeasure } from "./coverage-entry.js";
 import { createLibrary } from "./library-entry.js";
 import { installE2eHooks } from "./e2e-hooks.js";
 import { bindPhoneChrome, clearMaiaIdleTeardown, scheduleMaiaIdleTeardown } from "./phone-entry.js";
@@ -55,7 +55,8 @@ const BUILD_PANE_KEY = "pf.buildPane";
 import { isPendingActionId, restoredAuthHref, stripSignedInParam, takeAuthReturn, takePendingAction } from "./auth-gate.js";
 import { paintDashboardSkeleton } from "./views/library-skeleton.js";
 import { clearTeamDetail, loadTeamsWithShell } from "./views/teams-loading.js";
-import { acceptRepertoireListing, finishRepertoireDelete, refreshRepertoireListing } from "./repertoire-listing.js";
+import { acceptRepertoireListing, cachedRepertoireList, finishRepertoireDelete, refreshRepertoireListing } from "./repertoire-listing.js";
+import { LAST_BUILD_KEY, readLayoutPref } from "./build-layout-prefs.js";
 import { retryTrainEntry, trainRouteMatches } from "./train-route-failure.js";
 
 import { START_FEN, files, appState, analysisState, buildState, replayState, teamsState, trainState, boards, notices } from "./core/state.js";
@@ -169,7 +170,7 @@ const openSettingsSection = viaSettings("openSettingsSection");
 // the shell paints the tray and wires Start at boot, so those wait for it.
 const scoutLazy = lazyModule(() => import("./views/scout-controller.js").then((mod) => mod.createScoutController({
   requireSignIn, switchView, editRepertoire, createRepertoirePrompt, buildProvisionalNode,
-  hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, loadPgnIntoAnalyze,
+  hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, openAnalyzeGame,
   startLichessOAuth, lichessAccounts,
   openTrainPlayTwin: (opts) => loadTrainSession().then((train) => train.openPlayTwin(opts)),
 })));
@@ -185,12 +186,11 @@ const ensureScoutView = viaScout("ensureScoutView");
 const gamesLazy = lazyModule(() => import("./views/games-controller.js").then((mod) => mod.createGamesController({
   requireSignIn, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
   promptImportRepertoire: viaLibrary("promptImportRepertoireFromPgn"),
-  orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, openSettingsSection, lichessAccounts,
+  orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, runAnalysis, openSettingsSection, lichessAccounts,
 })));
 const viaGames = gamesLazy.via;
 const runLichessCompare = viaGames("runLichessCompare");
 const paintGamesSource = viaGames("paintGamesSource");
-const restoreGamesCheck = viaGames("restoreGamesCheck");
 const refreshGamesIfBehind = viaGames("refreshGamesIfBehind");
 const bindGamesSource = viaGames("bindGamesSource");
 const preloadReplayView = viaGames("ensureReplayView");
@@ -354,6 +354,25 @@ async function restoreWorkspaceLocation() {
   // with that scope on the session's chip. A failed chunk leaves a retry instead of an inert skeleton.
   if (loc.view === "train" && (loc.repertoireId || loc.trainMode === "smart")) trainState.trainPendingRoute = { repertoireId: loc.repertoireId || null, trainMode: loc.trainMode || "smart" }; const enterTrain = async (stillActive) => { if (!stillActive()) return; (await loadTrainSession()).syncTrainControls(); if (!stillActive()) return; void loadTrainRepertoireOptions().catch(() => {}); if (appState.signedIn && (loc.repertoireId || loc.trainMode === "smart")) await openTrain({ mode: loc.trainMode || "smart", repertoireId: loc.repertoireId, isCurrent: stillActive }); };
   if (loc.view === "train") await retryTrainEntry(() => appState.currentView === "train" && trainRouteMatches(loc), enterTrain);
+}
+
+// Entering Repertoire with nothing open: the repertoire the address names (Train's,
+// carried into Build's link), else the one last open here, else the last edited.
+async function openBuildRepertoire() {
+  const nothingOpen = () => appState.signedIn && !appState.sharedToken && !shownOrLoadingRepertoireId();
+  if (!nothingOpen()) return;
+  let id = parseWorkspaceLocation(window.location.href).repertoireId;
+  if (!id) {
+    const seq = workspaceNavigationSeq;
+    const reps = (await cachedRepertoireList(appState, api, currentOwnerId()).catch(() => null) || [])
+      .filter((rep) => !appState.pendingRepDeletes.has(String(rep.id)));
+    if (seq !== workspaceNavigationSeq || !nothingOpen()) return;
+    const last = readLayoutPref(LAST_BUILD_KEY);
+    id = (reps.find((rep) => String(rep.id) === last) || reps[0])?.id;
+  }
+  if (!id) return;
+  void editRepertoire(id, null, { fromUrl: true });
+  syncWorkspaceUrl();
 }
 
 // The repertoire Build shows, or the one it is loading (A → B → A while B is
@@ -537,8 +556,8 @@ function switchView(name, { fromUrl = false } = {}) {
   }
   if (name !== "build") coverageEntry?.coverageView?.stopAutomatic();
   if (name === "build") {
-    // The address may name a repertoire nothing loaded yet (Train's, carried into Build's link): open it, as a reload would.
-    preloadBuildView().catch(() => {}); const urlRep = parseWorkspaceLocation(window.location.href).repertoireId; if (urlRep && appState.signedIn && !shownOrLoadingRepertoireId()) void editRepertoire(urlRep, null, { fromUrl: true });
+    preloadBuildView().catch(() => {});
+    void openBuildRepertoire();
   }
   if (name === "train") {
     preloadTrainView().catch(() => {});
@@ -1749,7 +1768,7 @@ async function loadSignedInWorkspace() {
   // last Check's ledger for those sources, once they land.
   settingsLazy.load().then((settings) =>
     isCurrent() ? settings.loadSettingsOnce({ render: false }) : null
-  ).then(() => { if (isCurrent()) { paintGamesSource(); paintScoutSource(); restoreGamesCheck(); if (activeViewName() === "replay") refreshGamesIfBehind(); } })
+  ).then(() => { if (isCurrent()) { paintGamesSource(); paintScoutSource(); if (activeViewName() === "replay") refreshGamesIfBehind(); } })
     .catch((error) => { if (isCurrent()) setStatusError(error.message); });
   // The Library paints itself when its read lands (and shows its own failure);
   // the route restore must not wait for it.
@@ -1781,6 +1800,7 @@ async function loadSignedInWorkspace() {
   // The recovery check, like the settings read above, lands in the background:
   // neither holds the route.
   void refreshAnalyzeRecovery();
+  scheduleReplyMeasure(10000);
 }
 
 // The seams the core modules use to reach the views and the lazily loaded

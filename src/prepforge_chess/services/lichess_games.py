@@ -45,9 +45,10 @@ class GameMatchSummary:
     reentry_ply: Optional[int] = None
     reentry_node_ids: tuple[str, ...] = ()
     matched_own_ids: tuple[str, ...] = ()
-    # True once this game's departure has been recorded as a training miss.
+    # True only when this request records the departure as a training miss.
     training_recorded: bool = False
-    # True when the departure was skipped because the move was reviewed after the game.
+    # Current state is independent of whether this request wrote a miss.
+    training_queued: bool = False
     reviewed_since: bool = False
     # Identity whose perspective was compared; never inferred from batch membership.
     source_account: Optional[str] = None
@@ -92,13 +93,13 @@ def compare_games(
     *,
     owner_user_id: Optional[str] = None,
     verified_usernames: frozenset[str] = frozenset(),
+    per_source: bool = False,
 ) -> List[tuple]:
     """Compare ``(username, pgn_text)`` exports for linked and external identities.
 
-    The union is deduped by game id, ordered newest-first by start time and
-    truncated to ``count`` — "the last N games across all accounts", not
-    N/len(accounts) per account. Results carry their source username as
-    ``(summary, source)`` pairs.
+    Deduplicate by game id and order by finish time, newest first. Manual
+    checks keep the latest ``count`` games overall. Background catch-up keeps
+    each source's bounded page. Results are ``(summary, source)`` pairs.
     """
     core = ChessCore()
     matcher = RepertoireMatcher(
@@ -137,7 +138,7 @@ def compare_games(
     # Stable sort: games without a time keep their per-identity PGN order
     # (Lichess returns newest first) after every timestamped game.
     merged.sort(key=lambda pair: pair[0].finished_at or "", reverse=True)
-    return merged[:count]
+    return merged if per_source else merged[:count]
 
 
 def _summarize_fetched(parsed: pgn.Game, username: str, core: ChessCore, matcher: RepertoireMatcher):

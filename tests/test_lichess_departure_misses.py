@@ -8,6 +8,7 @@ all-or-nothing and count each game exactly once across failures and retries.
 from __future__ import annotations
 
 import unittest.mock
+from itertools import count
 
 import pytest
 
@@ -60,9 +61,13 @@ def _learn(repository, repertoire, node_id, owner, *, reviewed_at=None):
     ), owner_user_id=owner)
 
 
+_ticks = count()
+
+
 def _summary(lichess_id, repertoire_id, node_id, reason="user_left_preparation"):
     return GameMatchSummary(
         lichess_id=lichess_id,
+        finished_at=f"2026-02-01T12:00:00.{next(_ticks):06d}Z",
         source_account="Alice",
         white="Alice",
         black="Bob",

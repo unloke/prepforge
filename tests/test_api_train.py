@@ -86,7 +86,7 @@ def test_missed_drill_includes_all_and_only_the_requested_targets(client):
     ids = {node["uci"]: node["id"] for node in imported["nodes"]}
     selected = {ids[uci] for uci in ("e2e4", "g1f3", "f1b5", "b5a4")}
     options = {"repertoire_id": imported["repertoire_id"], "only_target_nodes": True,
-               "session_size": 4, "new_cap": 0}
+               "session_size": 4}
     response = client.post("/api/train/smart/start", json=options, headers=csrf_headers(client))
     assert response.status_code == 400, response.text
     response = client.post(
@@ -130,6 +130,17 @@ def test_smart_branch_resolves_all_targets_from_the_requested_node(client):
     started = response.json()
     assert started["scope"] == "targets"
     assert {target["node_id"] for card in started["cards"] for target in card["targets"]} == expected
+
+    # Coverage submits the saved replies explicitly. Do not drop any, add
+    # the branching move or resume the previous branch in its place.
+    replies = expected - {branch_id}
+    response = client.post("/api/train/smart/start", json={
+        "repertoire_id": repertoire["repertoire_id"], "target_node_ids": sorted(replies),
+        "only_target_nodes": True, "fresh": True,
+    }, headers=csrf_headers(client))
+    assert response.status_code == 200, response.text
+    targets = [t["node_id"] for card in response.json()["cards"] for t in card["targets"]]
+    assert sorted(targets) == sorted(replies)
 
     for bad_options in (
         {**options, "branch_node_id": "missing"},

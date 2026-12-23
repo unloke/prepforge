@@ -25,7 +25,7 @@ def test_mixed_budget_caps_targets_and_new_moves_globally():
     def targets(session):
         return _targets(repository, [decode_card(raw) for raw in session.line_order])
     session = service.start_or_resume_mixed(
-        tid("budget-owner"), fresh=True, session_size=12, new_cap=12, seed=5
+        tid("budget-owner"), fresh=True, session_size=12, seed=5
     )
     assert targets(session) <= 12
     assert service.counts(session)["new"] <= 12
@@ -34,7 +34,7 @@ def test_mixed_budget_caps_targets_and_new_moves_globally():
                        [_due(n.id) for n in rep.root_node.walk()
                         if n.is_user_prepared_move], owner=tid("budget-owner"))
     session = service.start_or_resume_mixed(
-        tid("budget-owner"), fresh=True, session_size=3, new_cap=0, seed=5
+        tid("budget-owner"), fresh=True, session_size=3, seed=5
     )
     assert targets(session) <= 3
     assert service.counts(session)["new"] == 0
@@ -49,7 +49,7 @@ def test_mixed_budget_left_by_a_small_repertoire_goes_to_the_others():
     _claim(repository, tid("fill-owner"), white, black)
     service = SmartTrainingService(repository, tid("fill-owner"))
     for reps in ([white, black], [black, white]):
-        plan = service._plan_mixed(reps, session_size=7, new_cap=7)
+        plan = service._plan_mixed(reps, session_size=7)
         assert _targets(repository, plan.cards) == 7
 
 

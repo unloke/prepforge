@@ -90,7 +90,7 @@ describe("Scout row actions", () => {
       getBuildState: () => buildState,
       getBuildNodeById: (id) => buildState.nodes.find((n) => n.id === id) || null,
       queueBuildAdd: vi.fn(),
-      loadPgnIntoAnalyze: vi.fn(async () => true),
+      openAnalyzeGame: vi.fn(),
       scoutPickedUsernames: () => ["rival"],
       ...overrides,
     };
@@ -229,10 +229,8 @@ describe("Scout row actions", () => {
     expect(deps.setStatus).toHaveBeenLastCalledWith("Offline", { severity: "error" });
   });
 
-  it("reports a line Analyze could not open instead of saying it loaded", async () => {
-    const view = makeView({
-      loadPgnIntoAnalyze: vi.fn(async (_pgn, { onInvalid }) => { onInvalid("bad"); return false; }),
-    });
+  it("reviews a line through the same handoff as Practice, from our side", async () => {
+    const view = makeView();
     await view.runScout();
     const results = elements.get("scout-results");
     await vi.waitFor(() => expect(results.innerHTML).toContain('data-row-kind="prep" data-row-idx="0" data-color="white"'));
@@ -242,9 +240,9 @@ describe("Scout row actions", () => {
         : null),
     };
     await handlerFor(results, "click")({ target });
-    expect(deps.loadPgnIntoAnalyze).toHaveBeenCalledTimes(1);
-    expect(deps.switchView).toHaveBeenCalledWith("analyze");
-    expect(deps.setStatus).toHaveBeenLastCalledWith("Couldn't open this line in Analyze.", { severity: "error" });
+    expect(deps.openAnalyzeGame).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      orientation: "black", pgn: expect.stringContaining("1."), failure: "Couldn't open this line in Analyze.",
+    }));
   });
 
   it("makes a line's moves its control, beside the Add to prep button", async () => {

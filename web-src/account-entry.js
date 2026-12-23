@@ -466,6 +466,7 @@ async function probeLatestLichessGame() {
   if (!isCurrent() || newGameNudgeHold?.isCurrent()) return;
   if (foregroundRefreshPending && appState.lichessBaselineId !== null) return;
   if (!latest || !latest.has_game) return;
+  void recordGameMisses(latest.heads, CATCH_UP_GAMES, sameAccount, owner);
   if (latest.lichess_id !== appState.lichessBaselineId) queueMicrotask(() => shell.onLichessBaseline?.());
   if (appState.lichessBaselineId === null) {
     // First sighting this session: the baseline. Only a game that finished
@@ -474,16 +475,12 @@ async function probeLatestLichessGame() {
     const age = Date.now() - Date.parse(latest.finished_at || "");
     if (!latest.is_new) return;
     if (age <= LICHESS_JUST_FINISHED_MS) showNewGameWidget(latest);
-    // Record forgotten prep from games played while away, once per newest game.
-    const mark = `${owner}:${identity}:${latest.lichess_id}`;
-    void recordGameMisses(watchUsernames(), CATCH_UP_GAMES, sameAccount, mark);
     return;
   }
   const isNewerThanBaseline = latest.lichess_id !== appState.lichessBaselineId;
   // Advance the baseline regardless, so we evaluate each newly-latest game once.
   appState.lichessBaselineId = latest.lichess_id;
   if (!isNewerThanBaseline || !latest.is_new) return;
-  void recordGameMisses([latest.source_account], 1, sameAccount);
   // Already handled in this tab (loaded through Last game, or closed earlier):
   // a probe that started before that must not bring the card back.
   if (acknowledgedGameIds.has(String(latest.lichess_id))) return;

@@ -1,38 +1,12 @@
 import { MAX_ANALYSIS_GAMES, MAX_PGN_CHARS } from "./generated/shared-constants.js";
-import { parsePgn } from "./analyze-pgn.js";
+import { parsePgn, splitPgnGames } from "./analyze-pgn.js";
 import { liveGrade } from "./analyze-live-grades.js";
 import { gradeByMaia, materialInvested, moverWinChanceAfter, sanityExclusion } from "./coach/features.js";
 
-function splitGames(text) {
-  if (text.length > MAX_PGN_CHARS) throw new Error("PGN is too large");
-  const blocks = [];
-  let start = 0, moves = false, finished = false, depth = 0;
-  // Only a top-level result ends movetext. Keep trailing comments with it.
-  const tokens = /^[ \t]*\[\w+[ \t]+"[^\r\n]*\]|\{[^}]*(?:\}|(?![\s\S]))|;[^\r\n]*|[()]|[^\s{}();]+/gm;
-  for (const match of text.matchAll(tokens)) {
-    const token = match[0].trim();
-    if (/^[{;]/.test(token)) continue;
-    if (token === "(") { depth++; continue; }
-    if (token === ")") { depth = Math.max(0, depth - 1); continue; }
-    if (depth) continue;
-    const tag = token.startsWith("[");
-    if (moves && (tag || finished)) {
-      blocks.push(text.slice(start, match.index).trim());
-      if (blocks.length >= MAX_ANALYSIS_GAMES) throw new Error("Review up to " + MAX_ANALYSIS_GAMES + " games at once");
-      start = match.index;
-      finished = moves = false;
-    }
-    if (!tag) {
-      moves = true;
-      finished = /(?:\*|1-0|0-1|1\/2-1\/2)$/.test(token);
-    }
-  }
-  if (moves || text.slice(start).trim()) blocks.push(text.slice(start).trim());
-  return blocks;
-}
-
 export function prepareLocalReview(text, mode, index, depth) {
-  const blocks = splitGames(text);
+  if (text.length > MAX_PGN_CHARS) throw new Error("PGN is too large");
+  const blocks = splitPgnGames(text);
+  if (blocks.length > MAX_ANALYSIS_GAMES) throw new Error("Review up to " + MAX_ANALYSIS_GAMES + " games at once");
   if (mode !== "multi" && blocks.length > 1) {
     throw Object.assign(new Error(blocks.length + " games in the PGN."), { status: 400 });
   }

@@ -126,8 +126,8 @@
   .search-field .ic { flex: none; width: 18px; height: 18px; color: var(--muted); }
   .search-field input { height: 36px; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; /* taste-skill-ignore: the field carries the ring, not the input */ }
   .lib-rep-list { border-radius: var(--radius-card); background: var(--panel); overflow: hidden; }
-  /* A row is two lines: the name, then the side's dot, the subline and the
-     queue; mastery and the inline ⋯ menu close it on the right. */
+  /* A row is two lines: the name, then the side's dot and the
+     queue (the move count when nothing is queued); mastery and the inline ⋯ menu close it on the right. */
   .lib-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 36px; align-items: center; gap: 4px; min-height: 54px; margin: 0; padding: 8px 6px 8px 14px; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-touch-callout: none; user-select: none; }
   .lib-row + .lib-row { box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */ }
   .lib-row.is-selected,
@@ -136,8 +136,8 @@
   .lib-row .lib-opt {
     grid-column: 1;
     display: grid;
-    grid-template-columns: 9px minmax(0, 1fr) auto auto;
-    grid-template-areas: "name name name pct" "dot sub queue pct";
+    grid-template-columns: 9px minmax(0, 1fr) auto;
+    grid-template-areas: "name name pct" "dot sub pct";
     align-items: center;
     gap: 2px 6px;
     min-width: 0;
@@ -148,9 +148,9 @@
   .lib-row .lib-name-line { grid-area: name; min-width: 0; }
   .lib-row .name { overflow: hidden; font-size: 15px; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
   .lib-row .rep-sub { grid-area: sub; overflow: hidden; font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
-  .lib-row .lib-cell-queue { grid-area: queue; display: flex; flex-wrap: nowrap; align-items: center; gap: 0; overflow: hidden; }
+  .lib-row .lib-cell-queue { grid-area: sub; display: flex; flex-wrap: nowrap; align-items: center; gap: 0; overflow: hidden; }
   .lib-cell-queue:not(:has(.kchip)) { display: none; }
-  .lib-row:not(:has(.kchip)) .rep-sub { grid-column: sub / pct; }
+  .lib-row:has(.kchip) .rep-sub { display: none; }
   .lib-row .lib-cell-mastery { grid-area: pct; display: flex; padding-left: 8px; }
   .lib-row :is(.lib-mbar, .lib-mastery-word, .lib-mastery-none) { display: none; }
   .lib-row .row-menu-btn { position: relative; grid-column: 2; grid-row: 1; width: 36px; height: 36px; color: var(--muted); opacity: 0.78; }

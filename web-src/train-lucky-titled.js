@@ -39,6 +39,8 @@ export const TITLED_PLAYERS = [
 const TITLED_GAMES_PER_PLAYER = 5;
 const TITLED_MAX_REQUESTS = 3;
 const TITLED_MAX_PLAYERS_PER_CLICK = 2;
+import { queueLichess } from "./lichess-queue.js";
+
 const TITLED_PLAYER_DISCOVERY_COUNT = 20;
 const TITLED_PLAYER_DISCOVERY_PERF = "blitz";
 const LUCKY_PLAYER_KEY = "prepforge.lucky_player";
@@ -73,23 +75,24 @@ export function currentGameUrl(username) {
   return `https://lichess.org/api/user/${encodeURIComponent(String(username || "").trim())}/current-game?${params}`;
 }
 
-async function lichessGet(url, accept, label, signal) {
-  const resp = await fetch(url, {
-    headers: { Accept: accept },
-    signal: signal || AbortSignal.timeout(TITLED_FETCH_TIMEOUT_MS),
-  });
-  if (!resp.ok) throw Object.assign(new Error(`${label} responded ${resp.status}`), { status: resp.status });
-  return resp;
+function lichessGet(url, accept, label, signal) {
+  return queueLichess(async check => {
+    const resp = check(await fetch(url, {
+      headers: { Accept: accept }, signal: signal || AbortSignal.timeout(TITLED_FETCH_TIMEOUT_MS),
+    }));
+    if (!resp.ok) throw Object.assign(new Error(`${label} responded ${resp.status}`), { status: resp.status });
+    return accept === "application/json" ? resp.json() : resp.text();
+  }, signal);
 }
 
-const defaultFetchTopPlayers = async (perfType, count, { signal } = {}) =>
-  (await lichessGet(playerTopUrl(count, perfType), "application/json", "Player leaderboard", signal)).json();
+const defaultFetchTopPlayers = (perfType, count, { signal } = {}) =>
+  lichessGet(playerTopUrl(count, perfType), "application/json", "Player leaderboard", signal);
 
-const defaultFetchTitledPgn = async (username, max, { signal } = {}) =>
-  (await lichessGet(titledGamesUrl(username, max), "application/x-chess-pgn", `Titled games for ${username}`, signal)).text();
+const defaultFetchTitledPgn = (username, max, { signal } = {}) =>
+  lichessGet(titledGamesUrl(username, max), "application/x-chess-pgn", `Titled games for ${username}`, signal);
 
-const defaultFetchCurrentGamePgn = async (username, { signal } = {}) =>
-  (await lichessGet(currentGameUrl(username), "application/x-chess-pgn", `Current game for ${username}`, signal)).text();
+const defaultFetchCurrentGamePgn = (username, { signal } = {}) =>
+  lichessGet(currentGameUrl(username), "application/x-chess-pgn", `Current game for ${username}`, signal);
 
 /** Split a multi-game PGN response into per-game blocks with headers. */
 export function splitPgnBlocks(multiPgn) {

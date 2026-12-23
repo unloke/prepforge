@@ -60,7 +60,7 @@ function replayHarness(rows = []) {
   const input = { value: OLD_PGN }, drawer = { open: false };
   vi.stubGlobal('document', { getElementById: id => id === 'pgn-input' ? input : drawer });
   return { input,
-    switchView: vi.fn(), orientAnalysisForSelf: vi.fn(),
+    switchView: vi.fn(), orientAnalysisForSelf: vi.fn(), runAnalysis: vi.fn(),
     loadPgnIntoAnalyze: vi.fn(async () => true), showAnalysisPly: vi.fn(async () => {}),
     api: vi.fn(async () => ({ analyses: rows })), recallAnalysis: vi.fn(async () => true),
     takeHandoff: () => null, setStatus: vi.fn(), isCurrent: () => true, sourceSeq: 7,
@@ -75,6 +75,7 @@ it('Games reuses the saved review instead of reparsing away its chart and grades
   expect(deps.recallAnalysis).toHaveBeenCalledWith('saved-id', savedReview, { sourceSeq: 7, onMissing: expect.any(Function) });
   expect(deps.loadPgnIntoAnalyze).not.toHaveBeenCalled();
   expect(deps.showAnalysisPly).toHaveBeenCalledWith(2);
+  expect(deps.runAnalysis).not.toHaveBeenCalled();
   expect(deps.setStatus).toHaveBeenCalledWith('Loaded saved analysis for Alice vs Bob.');
 });
 
@@ -83,7 +84,7 @@ it('an unsaved game loads its PGN ready for a first analysis', async () => {
   await replayToAnalyze(replayGame, deps);
   expect(deps.recallAnalysis).not.toHaveBeenCalled();
   expect(deps.loadPgnIntoAnalyze).toHaveBeenCalledWith(expect.stringContaining('1. e4 e5 2. Nf3'), { goToEnd: false, quiet: true, sourceSeq: 7 });
-  expect(deps.setStatus).toHaveBeenCalledWith('Loaded Alice vs Bob. Press Review.');
+  expect(deps.runAnalysis).toHaveBeenCalledExactlyOnceWith({ initialPly: 2 });
 });
 
 it('a lookup finishing after another source is selected cannot load its game', async () => {
@@ -138,33 +139,14 @@ it('a saved review deleted meanwhile falls back to the game for a first analysis
   expect(deps.loadPgnIntoAnalyze).toHaveBeenCalledWith(expect.stringContaining('1. e4 e5 2. Nf3'), { goToEnd: false, quiet: true, sourceSeq: 7 });
   expect(deps.input.value).toContain('1. e4 e5 2. Nf3');
   expect(deps.orientAnalysisForSelf).toHaveBeenCalledWith('Alice', 'Bob');
-  expect(deps.setStatus).toHaveBeenCalledWith('Loaded Alice vs Bob. Press Review.');
+  expect(deps.runAnalysis).toHaveBeenCalledExactlyOnceWith({ initialPly: 2 });
 });
 
-it("names the button the user actually presses, and stays one line", async () => {
-  // The Analyze panel's button reads "Review"; "press Analyze game" named no
-  // control and wrapped onto two lines in the phone notice.
-  const setStatus = vi.fn();
-  const deps = {
-    switchView: vi.fn(),
-    orientAnalysisForSelf: vi.fn(),
-    loadPgnIntoAnalyze: vi.fn(async () => true),
-    showAnalysisPly: vi.fn(async () => {}),
-    takeHandoff: () => null,
-    setStatus,
-    isCurrent: () => true,
-    document: { getElementById: () => ({ value: "", open: false }) },
-  };
-  vi.stubGlobal("document", deps.document);
-  try {
-    await replayToAnalyze(
-      { move_san_history: ["e4", "e5", "Nf3"], white: "W0a", black: "Anonymous", result: "1-0" },
-      deps,
-    );
-  } finally {
-    vi.unstubAllGlobals();
-  }
-  expect(setStatus).toHaveBeenCalledWith("Loaded W0a vs Anonymous. Press Review.");
+it("does not start analysis if the source changes during the load", async () => {
+  const deps = replayHarness();
+  deps.loadPgnIntoAnalyze.mockImplementation(async () => { deps.isCurrent = () => false; return false; });
+  await replayToAnalyze(replayGame, deps);
+  expect(deps.runAnalysis).not.toHaveBeenCalled();
 });
 
 it("Extend line opens the leaf without saving the game's next move", async () => {

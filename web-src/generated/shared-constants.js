@@ -7,4 +7,3 @@ export const MAX_ANALYSIS_GAMES = 20;
 export const MAX_FETCH = 50;
 export const MAX_SYNC_ATTEMPTS = 500;
 export const MAINLINE_THRESHOLD = 0.1;
-export const SMART_NEW_CAP = 4;

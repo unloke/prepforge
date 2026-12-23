@@ -17,7 +17,7 @@ export async function buildReply(game, deps) {
 
 export async function replayToAnalyze(game, deps) {
   const { switchView, orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly,
-    takeHandoff, setStatus, isCurrent, api, recallAnalysis, sourceSeq } = deps;
+    runAnalysis, takeHandoff, setStatus, isCurrent, api, recallAnalysis, sourceSeq } = deps;
   const history = game.move_san_history || [];
   if (!history.length) return;
   const safe = (s) => String(s || "?").replace(/"/g, "'");
@@ -57,8 +57,8 @@ export async function replayToAnalyze(game, deps) {
   }
   const handoff = takeHandoff({ reason: "review-in-analyze", gameId: game.lichess_id || undefined });
   const ply = (handoff?.ply ?? Number(game.departure_ply)) || 1;
-  await showAnalysisPly(Math.max(0, ply - 1));
-  if (isCurrent()) setStatus(saved && !missing
-    ? `Loaded saved analysis for ${game.white || "?"} vs ${game.black || "?"}.`
-    : `Loaded ${game.white || "?"} vs ${game.black || "?"}. Press Review.`);
+  const initialPly = Math.max(0, ply - 1);
+  if (!saved || missing) return runAnalysis({ initialPly });
+  await showAnalysisPly(initialPly);
+  if (isCurrent()) setStatus(`Loaded saved analysis for ${game.white || "?"} vs ${game.black || "?"}.`);
 }

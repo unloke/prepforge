@@ -42,7 +42,7 @@ def test_coverage_reply_and_opponent_commit_together_and_retry_once(client):
     assert replay.json()["id_map"] == payload["id_map"]
     practice = client.post("/api/train/smart/start", headers=csrf_headers(client), json={
         "repertoire_id": request["repertoire_id"], "target_node_ids": [reply["id"]],
-        "session_size": 4, "new_cap": 0,
+        "session_size": 4,
     })
     assert practice.status_code == 200, practice.text
     assert any(target["node_id"] == reply["id"]

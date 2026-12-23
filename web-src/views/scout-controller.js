@@ -23,12 +23,12 @@ import { createScoutHistoryUi } from "./scout-history-ui.js";
 // picking, never in the picker.
 
 let requireSignIn, switchView, editRepertoire, createRepertoirePrompt, buildProvisionalNode,
-  hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, loadPgnIntoAnalyze,
+  hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, openAnalyzeGame,
   startLichessOAuth, lichessAccounts, openTrainPlayTwin;
 
 export function createScoutController(deps) {
   ({ requireSignIn, switchView, editRepertoire, createRepertoirePrompt, buildProvisionalNode,
-    hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, loadPgnIntoAnalyze,
+    hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, openAnalyzeGame,
     startLichessOAuth, lichessAccounts, openTrainPlayTwin } = deps);
 
 // Scout is about the opponent, so an unset Scout selection starts empty: the
@@ -189,7 +189,7 @@ async function ensureScoutView() {
       getBuildNodeById: (id) => buildState.buildNodeById.get(id),
       queueBuildAdd,
       connectLichess: startLichessOAuth,
-      loadPgnIntoAnalyze,
+      openAnalyzeGame,
       openTrainPlayTwin,
       rememberHandoff,
       effectiveMaiaRating,

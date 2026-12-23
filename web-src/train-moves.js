@@ -1,19 +1,17 @@
-// A session's one unit is the move. A new move's demonstration and its recall,
-// and a missed move's retry, are cards that ask the same move again: the move
-// counts once, and it is done once the last card asking it has been passed.
-// `at` is how many moves the session has reached by the current card, so a
-// recall reads as a move already met and the next new move as the next number.
-export function sessionMoves(queue, cardIndex) {
-  const first = new Map(), last = new Map();
-  (queue || []).forEach((card, index) => {
-    for (const target of card?.targets || []) {
-      if (!target?.node_id) continue;
-      if (!first.has(target.node_id)) first.set(target.node_id, index);
-      last.set(target.node_id, index);
-    }
+// A move has been reached at its first visit and finished after its last
+// test. Spacers are ungraded interruptions and do not reopen completed moves.
+export function sessionMoves(queue, cardIndex, targetIndex = 0) {
+  const all = new Set(), reached = new Set(), pending = new Set();
+  (queue || []).forEach((card, i) => {
+    if (card.spacer) return;
+    (card.targets || []).forEach(({ node_id: id }, j) => {
+      if (!id) return;
+      all.add(id);
+      if (i < cardIndex || (i === cardIndex && j <= targetIndex)) reached.add(id);
+      // The recall is inserted only when the demonstration ends. Until
+      // then every move in the demonstration still awaits its first test.
+      if (i > cardIndex || (i === cardIndex && (card.kind === "new" || j >= targetIndex))) pending.add(id);
+    });
   });
-  let done = 0, at = 0;
-  for (const index of last.values()) if (index < cardIndex) done++;
-  for (const index of first.values()) if (index <= cardIndex) at++;
-  return { done, at, total: last.size };
+  return { done: all.size - pending.size, at: reached.size, total: all.size };
 }

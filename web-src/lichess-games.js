@@ -9,17 +9,10 @@ const EXPORT_BASE = "https://lichess.org/api/games/user";
 // Without them Lichess reads its own game store, newest game first.
 // How many games past the ones wanted a read may look through for standard ones.
 export const VARIANT_SLACK = 30;
-const COOLDOWN_MS = 60 * 1000;
 const TIMEOUT_MS = 15 * 1000;
 
-export class LichessRateLimited extends Error {
-  constructor(retryInMs) {
-    super("Lichess game export rate limit - try again shortly");
-    this.name = "LichessRateLimited";
-    this.retryInMs = retryInMs;
-    this.status = 429;
-  }
-}
+import { queueLichess } from "./lichess-queue.js";
+export { LichessRateLimited } from "./lichess-queue.js";
 
 export function gameExportUrl(username, count, extra = {}) {
   const params = new URLSearchParams({
@@ -53,16 +46,23 @@ const isStandard = (game) => (game.variant ?? "standard") === "standard";
 // of waiting out the variant games past it.
 async function standardGames(resp, count) {
   const games = [];
+  let seen = 0;
   const take = (line) => {
     if (!line.trim()) return;
+    seen += 1;
     const game = JSON.parse(line);
     if (isStandard(game)) games.push(game);
   };
-  if (!resp) return games;
+  // Every game Lichess sent was a variant: whether a standard game comes next
+  // is unknown, which is not the same as having none.
+  const finish = () => {
+    games.unknownPast = games.length < count && seen >= count + VARIANT_SLACK;
+    return games;
+  };
   const reader = resp.body?.getReader?.();
   if (!reader) {
     for (const line of (await resp.text()).split("\n")) if (games.length < count) take(line);
-    return games;
+    return finish();
   }
   const decoder = new TextDecoder();
   let buffered = "";
@@ -78,24 +78,13 @@ async function standardGames(resp, count) {
   } finally {
     if (games.length >= count) void reader.cancel().catch(() => {});
   }
-  return games;
+  return finish();
 }
 
-export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
+export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
   const doFetch = fetchImpl || ((...args) => fetch(...args));
-  let cooldownUntil = 0;
-  // Lichess asks for one request at a time from an address, and this browser
-  // shares its address with the player's own games. Overlapping reads drew 429s,
-  // whose minute-long pause then failed Last game and the new-game check.
-  let turn = Promise.resolve();
-  function queue(task) {
-    const run = turn.then(task);
-    turn = run.catch(() => {});
-    return run;
-  }
-
   function read(url, accept, signal, consume = (resp) => resp.text()) {
-    return queue(() => readNow(url, accept, signal, consume));
+    return queue(check => readNow(url, accept, signal, check, consume), signal);
   }
 
   // Each read races its own deadline, so the queue never waits on a fetch that
@@ -107,9 +96,7 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
     for (const drop of [...live]) drop();
   }
 
-  async function readNow(url, accept, signal, consume) {
-    const wait = cooldownUntil - now();
-    if (wait > 0) throw new LichessRateLimited(wait);
+  async function readNow(url, accept, signal, check, consume) {
     const controller = new AbortController();
     const cancel = () => controller.abort();
     signal?.addEventListener("abort", cancel, { once: true });
@@ -120,7 +107,7 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
     const timer = setTimeout(drop, TIMEOUT_MS);
     live.add(drop);
     try {
-      return await Promise.race([exchange(url, accept, controller.signal, signal, consume), dropped]);
+      return await Promise.race([exchange(url, accept, controller.signal, signal, check, consume), dropped]);
     } finally {
       clearTimeout(timer);
       live.delete(drop);
@@ -128,7 +115,7 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
     }
   }
 
-  async function exchange(url, accept, own, signal, consume) {
+  async function exchange(url, accept, own, signal, check, consume) {
     let resp;
     try {
       // no-store: "the newest game" must come from Lichess on every read. A
@@ -138,14 +125,7 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
       if (signal?.aborted) throw error;
       throw new Error("Could not reach Lichess");
     }
-    if (resp.status === 429) {
-      const retrySec = Number(resp.headers?.get?.("retry-after"));
-      const waitMs = Math.max(COOLDOWN_MS, Number.isFinite(retrySec) ? retrySec * 1000 : 0);
-      cooldownUntil = now() + waitMs;
-      throw new LichessRateLimited(waitMs);
-    }
-    // Lichess does not know the account (closed or renamed): it has no games.
-    if (resp.status === 404) return consume(null);
+    check(resp);
     if (!resp.ok) throw new Error(`Lichess responded with HTTP ${resp.status}`);
     try {
       return await consume(resp);
@@ -193,7 +173,7 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
   // carries lastMoveAt, the game's true finish time; `moves` adds its PGN. One
   // identity failing makes the newest game unknown: answering with another
   // account's older game would open the wrong game, so it throws instead.
-  async function newest(usernames, { moves = false, signal } = {}) {
+  async function newest(usernames, { moves = false, signal, heads } = {}) {
     const names = [...new Set((usernames || []).map((name) => String(name || "").trim()).filter(Boolean))];
     const reads = await Promise.allSettled(names.map(name => readGames(name, 1, moves, signal)));
     const failed = reads.find((result) => result.status === "rejected");
@@ -201,7 +181,13 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
     let best = null;
     reads.forEach((result, index) => {
       const game = result.value[0];
+      if (!game && result.value.unknownPast) throw new Error("Lichess sent only variant games");
       if (!game) return;
+      if (typeof game?.id !== "string" || !game.id.trim() || !Number.isFinite(game.lastMoveAt)
+        || game.lastMoveAt <= 0) {
+        throw new Error("Lichess sent incomplete or unexpected game data");
+      }
+      if (heads) heads[names[index]] = game.id;
       const found = {
         has_game: true, lichess_id: game.id || null,
         white: playerName(game.players?.white), black: playerName(game.players?.black),
@@ -212,11 +198,14 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
       const key = (g) => `${g.finished_at || ""}|${g.lichess_id || ""}`;
       if (!best || key(found) > key(best)) best = found;
     });
+    if (moves && best && !best.pgn?.trim()) throw new Error("Missing Lichess game PGN");
     return best || { has_game: false };
   }
 
   async function probe(names, api) {
-    const [game, seen] = await Promise.all([newest(names), api("/api/lichess/seen")]);
+    const heads = Object.create(null);
+    const [game, seen] = await Promise.all([newest(names, { heads }), api("/api/lichess/seen")]);
+    game.heads = heads;
     if (game.has_game) game.is_new = !!game.lichess_id && game.lichess_id !== seen.lichess_id;
     return game;
   }
@@ -232,23 +221,35 @@ export function createLichessGames({ fetchImpl, now = () => Date.now() } = {}) {
 export const lichessGames = createLichessGames();
 
 // Acknowledging a nudge and recording training evidence are independent.
-// Remember only complete catch-ups, scoped to the owner and linked accounts.
+// Only advance the accounts whose probed game the comparison actually read.
 export function createGameRecorder({ lichessGames, postJson, setStatus }) {
-  const key = "prepforge.lichessCaughtUp";
-  return async (names, count, sameAccount, mark) => {
-    if (mark) {
-      try { if (globalThis.localStorage?.getItem(key) === mark) return; } catch { /* storage disabled */ }
-    }
+  const pending = new Set(), completed = new Map();
+  return async (heads, count, sameAccount, owner) => {
+    const entries = Object.entries(heads).flatMap(([name, id]) => {
+      const key = `prepforge.lichessCaughtUp:${owner}:${name.toLowerCase()}`;
+      const token = `${key}:${id}`;
+      if (pending.has(token) || completed.get(key) === id) return [];
+      try { if (globalThis.localStorage?.getItem(key) === id) return []; } catch { /* storage disabled */ }
+      pending.add(token);
+      return [{ name, id, key, token }];
+    });
+    if (!entries.length) return;
     try {
-      const { sources, sourceErrors } = await lichessGames.recentSources(names, count);
+      const { sources } = await lichessGames.recentSources(entries.map(e => e.name), count);
       if (!sameAccount()) return;
-      const result = await postJson("/api/lichess/compare", { count, sources });
+      const result = await postJson("/api/lichess/compare", { count, sources, purpose: "catch_up" });
       if (!sameAccount()) return;
       const queued = Number(result.misses_recorded) || 0;
       if (queued > 0) setStatus(`${queued} forgotten move${queued === 1 ? "" : "s"} from your games added to training`);
-      if (mark && !sourceErrors.length) globalThis.localStorage?.setItem(key, mark);
+      for (const { name, id, key } of entries) {
+        if (!sources.some(s => s.username === name) || !result.games.some(g => g.lichess_id === id && g.finished_at)) continue;
+        completed.set(key, id);
+        try { globalThis.localStorage?.setItem(key, id); } catch { /* tab only */ }
+      }
     } catch {
-      // Background checks are best effort. A manual check can still retry.
+      // Leave these heads pending for the next successful probe.
+    } finally {
+      for (const { token } of entries) pending.delete(token);
     }
   };
 }

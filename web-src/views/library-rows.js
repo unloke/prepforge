@@ -65,6 +65,8 @@ function ownRowHtml(item, { selected, repSubline }) {
   if (health && health.weak) queue.push(chip("weak", health.weak, "weak"));
   if (health && health.due) queue.push(chip("due", health.due, "due"));
   if (health && health.untrained) queue.push(chip("new", health.untrained, "new"));
+  // Never trained, the "new" chip already counts every move.
+  const sub = health && health.trainable === health.untrained ? "" : repSubline(item);
   const queueHtml = queue.length ? queue : html`<span class="muted">—</span>`;
   return html`
     <div class="${cls}" role="listitem" tabindex="0" data-repertoire-id="${id}" data-active="${active ? "1" : "0"}"${selected ? html` aria-current="true"` : ""}>
@@ -73,7 +75,7 @@ function ownRowHtml(item, { selected, repSubline }) {
           <span class="color-dot ${item.color}" title="${String(item.color) === "black" ? "Black" : "White"}" aria-label="${String(item.color) === "black" ? "Black" : "White"}"></span>
           <span class="lib-name">
             <span class="lib-name-line"><b class="name">${item.name}</b>${chipsHtml}</span>
-            <small class="rep-sub">${repSubline(item)}</small>
+            ${sub ? html`<small class="rep-sub">${sub}</small>` : ""}
           </span>
         </span>
         <span class="lib-cell-mastery">${mastery}</span>

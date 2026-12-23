@@ -39,7 +39,7 @@ it("previews in parallel within budget and applies only selected rows while curr
   const selection = preview.ready.filter(row => row.gap === gaps[1]);
   await preview.save(selection, true);
   expect(postBuildWrite.mock.calls[0][1].plan.changes.map(c => c.moveUci)).toEqual(["d2d4", "g8f6"]);
-  expect(trainRepertoire).toHaveBeenCalledWith("rep", { targetNodeIds: ["saved"], fresh: true });
+  expect(trainRepertoire).toHaveBeenCalledWith("rep", { targetNodeIds: ["saved"], fresh: true, onlyTargetNodes: true });
   valid = false;
   await expect(preview.save(selection, false)).rejects.toThrow(/changed/);
   expect(postBuildWrite).toHaveBeenCalledOnce();

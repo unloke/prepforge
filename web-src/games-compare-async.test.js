@@ -123,6 +123,7 @@ function autoHarness({ games, newest = null, view = "replay", section = "games",
   const timers = [];
   const deps = {
     appState, replayState, runLichessCompare: vi.fn(),
+    restoreGamesCheck: () => games && { ids: games.map(g => g.lichess_id) },
     gamesSourceSelection: () => ({ linkedMode: "all", external: [], accountIds: [] }),
     lichessAccounts: () => [], resolveFetchUsernames: () => names,
     setTimeout: (fn) => { timers.push(fn); return timers.length; }, clearTimeout: (id) => { timers[id - 1] = null; },
@@ -130,9 +131,18 @@ function autoHarness({ games, newest = null, view = "replay", section = "games",
   const start = source.indexOf("let gamesAutoChecked = null;");
   const end = source.indexOf("\n}\n", source.indexOf("function refreshGamesIfBehind(", start)) + 2;
   const refresh = new Function(...Object.keys(deps), `${source.slice(start, end)}; return refreshGamesIfBehind;`)(...Object.values(deps));
-  const run = () => { refresh(); timers.splice(0).forEach((fn) => fn?.()); };
-  return { appState, replayState, deps, run };
+  const flush = () => timers.splice(0).forEach((fn) => fn?.());
+  const run = () => { refresh(); flush(); };
+  return { appState, replayState, deps, run, refresh, flush };
 }
+
+it("never replaces a timeline selection with a refresh queued before a manual check", () => {
+  const h = autoHarness({ games: [{ lichess_id: "old" }] });
+  h.refresh();
+  h.replayState.replayCheckToken = 1;
+  h.flush();
+  expect(h.deps.runLichessCompare).not.toHaveBeenCalled();
+});
 
 it("checks by itself when Games opens with no ledger, once", () => {
   const h = autoHarness();
@@ -144,11 +154,14 @@ it("checks by itself when Games opens with no ledger, once", () => {
 it("checks again only when the watch has seen a game the ledger lacks", () => {
   const h = autoHarness({ games: [{ lichess_id: "old" }], newest: "old" });
   h.run();
-  expect(h.deps.runLichessCompare).not.toHaveBeenCalled();
+  expect(h.deps.runLichessCompare).toHaveBeenCalledWith({ snapshot: { ids: ["old"] } });
+  h.deps.runLichessCompare.mockClear();
   h.appState.lichessBaselineId = "new";
   h.run();
+  expect(h.deps.runLichessCompare).toHaveBeenCalledWith();
+  // A subset may exclude the watched game. Recheck its PGN without fetching it again.
   h.run();
-  expect(h.deps.runLichessCompare).toHaveBeenCalledTimes(1);
+  expect(h.deps.runLichessCompare).toHaveBeenLastCalledWith({ snapshot: { ids: ["old"] } });
 });
 
 it("leaves the ledger alone away from Games, mid-check or with no source", () => {
@@ -161,4 +174,17 @@ it("leaves the ledger alone away from Games, mid-check or with no source", () =>
   busy.replayState.replayCheckBusy = true;
   busy.run();
   expect(busy.deps.runLichessCompare).not.toHaveBeenCalled();
+});
+
+it("rechecks cached PGN against today's trees without fetching or grading again", async () => {
+  const h = harness();
+  const sources = [{ username: "first", pgn: "1. e4 *" }];
+  const pending = h.run({ snapshot: { sources, count: 7, checked_at: "then", sourceErrors: [] } });
+  await tick();
+  expect(h.deps.lichessGames.recentSources).not.toHaveBeenCalled();
+  expect(h.deps.postJson).toHaveBeenCalledWith("/api/lichess/compare", { sources, count: 7, purpose: "refresh" });
+  h.requests[0]({ games: [{ departure_reason: "game_stayed_in_preparation" }], count: 1 });
+  await pending;
+  expect(h.replayState.replayResults.checked_at).toBe("then");
+  expect(h.replayState.replayResults.games[0].departure_reason).toBe("game_stayed_in_preparation");
 });
