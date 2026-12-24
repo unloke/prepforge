@@ -48,7 +48,19 @@ import { extractAnalysisLine, saveAnalysisLineToRepertoire as writeAnalysisLine 
 import { buildProvisionalNode, queueBuildAdd, resolveBuildId } from "../build-entry.js";
 const { switchView, syncViewHeads, syncWorkspaceUrl } = shell, { defaultRepertoireNameFromPgn } = handoffs, { hardFlushBuild } = persistence;
 
-const switchBatchAnalysis = createBatchSwitcher({ analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource,
+async function openLocalReport(payload, seq) {
+  await loadPgnIntoAnalyze(payload.pgn, { quiet: true, goToEnd: false, sourceSeq: seq });
+  if (seq !== analysisRecallSeq) return false;
+  document.getElementById("pgn-input").value = payload.pgn;
+  analysisState.analysis = payload;
+  analysisState.analysisTree = analysisState.liveGrades = null;
+  await renderAnalysis(payload, { sourceSeq: seq });
+  if (seq !== analysisRecallSeq) return false;
+  await showAnalysisPly((await ensureAnalyzeView()).firstKeyPly() ?? payload.moves.length);
+  return seq === analysisRecallSeq;
+}
+
+const switchBatchAnalysis = createBatchSwitcher({ openLocalReport, analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource,
   sourceIsCurrent: (seq) => seq === analysisRecallSeq,
   isBusy: () => analysisState.analysisBusy || notices.isBusy(), setStatus });
 
@@ -863,7 +875,7 @@ function renderInstantCoach() {
 
 async function runAnalysis(options = {}) {
   const importMode = options.mode === "multi" ? "multi" : "single";
-  const selectIndex = Number(options.selectIndex) || 0;
+  const selectIndex = options.selectIndex ?? (importMode === "multi" ? null : 0);
   if (!isBrowserEngineAvailable()) {
     setStatusError(BROWSER_ENGINE_UNAVAILABLE);
     return;
@@ -906,6 +918,7 @@ async function runAnalysis(options = {}) {
   }
   analysisState.analysisBusy = true;
   let batchNext = false;
+  let activeSummary;
   // Lifecycle origin for the timing marks below (click → stockfish/maia starts).
   const tAnalyze = engineLifecycleMark("analyze-click");
 
@@ -914,8 +927,8 @@ async function runAnalysis(options = {}) {
   // these (declared out here so the catch block can reach them).
   let inMemoryCheckpoint = null;
   let completedCheckpoint = null;
-  let engineRun = null;
-  let endPass = null;
+  let started = false;
+  const current = () => seq === analysisRecallSeq && analysisOwnerId === currentOwnerId();
   const jobId = `browser-analysis-${Date.now()}`;
   try {
     let prep;
@@ -926,297 +939,350 @@ async function runAnalysis(options = {}) {
       if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
       // F-04: single mode refuses multi-game pastes BEFORE storing anything:
       // they are reviewed as a batch, with its game picker.
-      if (prepError.status === 400 && /games in the PGN/i.test(prepError.message || "")) {
+      if (importMode === "single" && prepError.status === 400 && /games in the PGN/i.test(prepError.message || "")) {
         batchNext = true;
         return;
       }
       throw prepError;
     }
     if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
-    const gamePgn = prep.pgn;
-    if (typeof gamePgn !== "string" || !gamePgn.trim()) throw new Error("Missing game PGN");
-    const positions = prep.positions || [];
-    if (!positions.length) throw new Error("No positions to analyze");
-    if ((prep.import_summary?.total_games || 0) > 1) {
-      const input = document.getElementById("pgn-input");
-      if (input) input.value = gamePgn;
-      await loadPgnIntoAnalyze(gamePgn, { goToEnd: false, quiet: true, sourceSeq: seq });
-      if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
+    const summary = prep.import_summary;
+    activeSummary = summary;
+    const batch = summary?.total_games > 1;
+    const selected = summary.games[summary.selected_index];
+    const queue = [selected];
+    if (batch && !options.fromBatch) {
+      queue.push(...summary.games.filter((g) => g !== selected && g.status !== "failed"));
     }
-    renderImportPicker(prep.import_summary, importMode);
-
-    const { archive, savedReads } = startReviewArchive(prep, {
-      pgn, mode: importMode, select_index: selectIndex,
-    }, analysisOwnerId, () => !cancelled && analysisOwnerId === currentOwnerId(), postJson, api, analysisState.analysis);
-    const timings = {};
-    const timed = async (phase, fn) => {
-      const start = performance.now();
+    renderImportPicker(summary, importMode);
+    async function reviewOne(prep, game, visibleGame) {
+      let engineRun = null;
+      let endPass = null;
       try {
-        return await fn();
-      } finally {
-        timings[`${phase}_ms`] = Math.round((timings[`${phase}_ms`] || 0) + (performance.now() - start));
-      }
-    };
+        const gamePgn = prep.pgn;
+        if (typeof gamePgn !== "string" || !gamePgn.trim()) throw new Error("Missing game PGN");
+        const positions = prep.positions || [];
+        if (!positions.length) throw new Error("No positions to analyze");
+        if (visibleGame && batch) {
+          const input = document.getElementById("pgn-input");
+          if (input) input.value = gamePgn;
+          await loadPgnIntoAnalyze(gamePgn, { goToEnd: false, quiet: true, sourceSeq: seq });
+          if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
+        }
 
-    notices.startJob({
-      id: jobId,
-      title: "Stockfish",
-      message: `0/${positions.length}`,
-      tab: "analyze",
-      // Docked in the Analyze panel (above the eval card) rather than floating
-      // bottom-right, where it covered the right half of the eval graph.
-      dock: document.getElementById("analysis-job-dock"),
-      total: positions.length,
-      onCancel: () => {
-        cancelled = true;
-      },
-    });
-    await readyIfCached();
-    engineRun = createEngineAnalysisRun();
+        const { archive, savedReads } = startReviewArchive(prep, {
+          pgn, mode: importMode, select_index: selectIndex,
+        }, analysisOwnerId, () => !cancelled && analysisOwnerId === currentOwnerId(), postJson, api, analysisState.analysis);
+        const timings = {};
+        const timed = async (phase, fn) => {
+          const start = performance.now();
+          try {
+            return await fn();
+          } finally {
+            timings[`${phase}_ms`] = Math.round((timings[`${phase}_ms`] || 0) + (performance.now() - start));
+          }
+        };
 
-    // Start the shared Maia init (worker spawn + weight fetch + ORT session) NOW,
-    // in parallel with the Stockfish pass below — but only when this run can
-    // actually use Maia signals. The Stockfish, classification and inference
-    // algorithms are untouched; the Maia phase still awaits the same shared
-    // ready promise, so inference simply finds a warm provider more often.
-    const wantsMaia =
-      maiaAnalysisEnabled() &&
-      Array.isArray(prep.moves) &&
-      prep.moves.length > 0;
-    // A phone holds the Stockfish heap or Maia's init, not both: the OS kills the
-    // tab past its limit, and Detect only ever measured Stockfish. There Maia starts
-    // once the pass has closed its workers.
-    const handheld = wantsMaia && isHandheld(globalThis.navigator ?? {});
-    const overlapMaia = wantsMaia && !handheld;
-    // Null-safe: warmup() only rejects on init failure, which the Maia phase
-    // below retries through predictions(), exactly as before.
-    let maiaReady = overlapMaia ? getSharedMaia3Provider().warmup() : null;
-    if (overlapMaia) engineLifecycleMark("analyze-maia-init-start", tAnalyze);
-    engineLifecycleMark("analyze-stockfish-start", tAnalyze);
-    // Dedicated full-speed workers; positions the store already answers at this depth
-    // are reused, and each result is published for the Engine panel and the Coach.
-    const store = await timed("load", analysisStore);
-    // Keep the card on the game's saved reads through Maia and save/render too.
-    // Each search batch has its own pass, but ending one must not reboot the live
-    // engine beside Maia or leave that heap resident while checkpointing.
-    endPass = store.passStart();
-    const live = (await ensureAnalyzeView()).liveEvalChart(positions, prep.moves, () => seq === analysisRecallSeq);
-    // Every job update also drives the live graph's animation for that phase.
-    const job = (update) => {
-      live.phase?.(update.phase, update.current, update.total);
-      notices.updateJob(update);
-    };
-    // The Maia pass streams alongside Stockfish: every finished eval goes to the assessor,
-    // which assesses a move as soon as both of its positions are known, so most of the Maia
-    // work is done by the time the last Stockfish search lands (off a phone).
-    const shouldCancel = () => cancelled || analysisOwnerId !== currentOwnerId();
-    let assessor = null;
-    const pendingEvals = [];
-    const startAssessor = () => (_coachReady || preloadCoach())
-      .then((c) => {
-        assessor = c.createBrilliantAssessor({
-          moves: prep.moves,
-          depth: prep.depth,
-          rating: effectiveMaiaRating(),
-          provider: getSharedMaia3Provider(),
-          // Its searches run beside the resident Maia session: a phone keeps them to one heap.
-          analyzeFn: (o) => store.analyzeGame({ ...o, engineRun, ...(handheld ? { concurrency: 1 } : {}) }),
-          shouldCancel,
-          onPhase: ({ phase: sub, detail }) => {
-            timings[`maia_${sub}`] = detail || 1;
-            engineLifecycleMark(`analyze-${sub}`, tAnalyze);
+        if (!started) notices.startJob({
+          id: jobId,
+          title: "Stockfish",
+          message: `0/${positions.length}`,
+          tab: "analyze",
+          // Docked in the Analyze panel (above the eval card) rather than floating
+          // bottom-right, where it covered the right half of the eval graph.
+          dock: document.getElementById("analysis-job-dock"),
+          total: positions.length,
+          onCancel: () => {
+            cancelled = true;
           },
-          onProgress: (done, total) =>
-            job({ current: done, total, phase: "maia-inference", title: "Maia", message: `${done}/${total}` }),
-          onTrapProgress: (done, total) =>
-            job({ current: done, total, phase: "maia-traps", title: "Traps", message: `${done}/${total}` }),
         });
-        for (const [fen, ev] of pendingEvals.splice(0)) assessor.push(fen, ev);
-        return assessor;
-      })
-      .catch(() => null);
-    let assessorReady = overlapMaia ? startAssessor() : null;
-    const evals = await timed("stockfish", () => store.analyzeGame({
-      engineRun, saved: savedReads,
-      positions,
-      depth: prep.depth,
-      onResult: (fen, ev) => {
-        live(fen, ev);
-        if (assessor) assessor.push(fen, ev);
-        else if (wantsMaia) pendingEvals.push([fen, ev]);
-      },
-      onProgress: (done, total) => job({ current: done, total, phase: "stockfish",
-        title: "Stockfish", message: `${done}/${total}` }),
-      shouldCancel,
-    }));
-    if (wantsMaia && !overlapMaia) engineRun.closePool?.();
-    engineLifecycleMark("analyze-stockfish-done", tAnalyze);
-    if (wantsMaia && !overlapMaia) {
-      maiaReady = getSharedMaia3Provider().warmup();
-      engineLifecycleMark("analyze-maia-init-start", tAnalyze);
-      assessorReady = startAssessor();
-    }
-    if (wantsMaia && maiaReady && typeof maiaReady.then === "function") {
-      live.phase?.("maia-load");
-      try {
-        await maiaReady;
-        engineLifecycleMark("analyze-maia-ready", tAnalyze);
-      } catch (_) { /* init failure surfaces in the Maia phase, as before */ }
-    }
+        started = true;
+        await readyIfCached();
+        engineRun = createEngineAnalysisRun();
 
-    // Browser Maia pass for local Brilliant and Great detection. Skipped entirely
-    // when Maia analysis is OFF — Stockfish classification runs either way.
-    // Maia's ~46 MB model downloads once (then cached) when the pass runs;
-    // progress shows in the toast. Any failure (no weights / inference error)
-    // leaves the base grades intact. Init and most of the inference already ran alongside
-    // Stockfish above (the streaming assessor); this phase drains the rest and
-    // runs the trap / gap batches on the same shared worker.
-    let maiaAssessments = [];
-    if (wantsMaia) {
-      engineLifecycleMark("analyze-maia-phase-start", tAnalyze);
-      try {
-        const provider = getSharedMaia3Provider();
-        const unsubscribeProgress = provider.subscribeInitProgress(({ phase, loaded, total }) => {
-          // Cached weights still need an ORT session rebuild (the slow part): say
-          // so, rather than leave a stale download figure up.
-          const message = phase === "download"
-            ? `${total ? Math.min(100, Math.round((loaded / total) * 100)) : 0}%`
-            : { cache: "Loading", verify: "Starting", session: "Starting" }[phase];
-          if (message) job({ current: 0, total: 1, phase: "maia-load", title: "Maia", message });
-        });
-        try {
-          const ready = await timed("maia-load", () => assessorReady);
-          if (!ready) throw new Error("Coach bundle unavailable");
-          maiaAssessments = await timed("maia-inference", () => ready.finish(evals));
-        } finally {
-          unsubscribeProgress();
+        // Start the shared Maia init (worker spawn + weight fetch + ORT session) NOW,
+        // in parallel with the Stockfish pass below — but only when this run can
+        // actually use Maia signals. The Stockfish, classification and inference
+        // algorithms are untouched; the Maia phase still awaits the same shared
+        // ready promise, so inference simply finds a warm provider more often.
+        const wantsMaia =
+          maiaAnalysisEnabled() &&
+          Array.isArray(prep.moves) &&
+          prep.moves.length > 0;
+        // A phone holds the Stockfish heap or Maia's init, not both: the OS kills the
+        // tab past its limit, and Detect only ever measured Stockfish. There Maia starts
+        // once the pass has closed its workers.
+        const handheld = wantsMaia && isHandheld(globalThis.navigator ?? {});
+        const overlapMaia = wantsMaia && !handheld;
+        // Null-safe: warmup() only rejects on init failure, which the Maia phase
+        // below retries through predictions(), exactly as before.
+        let maiaReady = overlapMaia ? getSharedMaia3Provider().warmup() : null;
+        if (overlapMaia) engineLifecycleMark("analyze-maia-init-start", tAnalyze);
+        engineLifecycleMark("analyze-stockfish-start", tAnalyze);
+        // Dedicated full-speed workers; positions the store already answers at this depth
+        // are reused, and each result is published for the Engine panel and the Coach.
+        const store = await timed("load", analysisStore);
+        // Keep the card on the game's saved reads through Maia and save/render too.
+        // Each search batch has its own pass, but ending one must not reboot the live
+        // engine beside Maia or leave that heap resident while checkpointing.
+        endPass = store.passStart();
+        const live = !visibleGame ? () => {} : (await ensureAnalyzeView()).liveEvalChart(positions, prep.moves, () => seq === analysisRecallSeq);
+        // Every job update also drives the live graph's animation for that phase.
+        const job = (update) => {
+          live.phase?.(update.phase, update.current, update.total);
+          notices.updateJob(batch ? { ...update, title: `${game.index + 1}/${summary.total_games} · ${update.title}` } : update);
+        };
+        // The Maia pass streams alongside Stockfish: every finished eval goes to the assessor,
+        // which assesses a move as soon as both of its positions are known, so most of the Maia
+        // work is done by the time the last Stockfish search lands (off a phone).
+        const shouldCancel = () => cancelled || !current();
+        let assessor = null;
+        const pendingEvals = [];
+        const startAssessor = () => (_coachReady || preloadCoach())
+          .then((c) => {
+            assessor = c.createBrilliantAssessor({
+              moves: prep.moves,
+              depth: prep.depth,
+              rating: effectiveMaiaRating(),
+              provider: getSharedMaia3Provider(),
+              // Its searches run beside the resident Maia session: a phone keeps them to one heap.
+              analyzeFn: (o) => store.analyzeGame({ ...o, engineRun, ...(handheld ? { concurrency: 1 } : {}) }),
+              shouldCancel,
+              onPhase: ({ phase: sub, detail }) => {
+                timings[`maia_${sub}`] = detail || 1;
+                engineLifecycleMark(`analyze-${sub}`, tAnalyze);
+              },
+              onProgress: (done, total) =>
+                job({ current: done, total, phase: "maia-inference", title: "Maia", message: `${done}/${total}` }),
+              onTrapProgress: (done, total) =>
+                job({ current: done, total, phase: "maia-traps", title: "Traps", message: `${done}/${total}` }),
+            });
+            for (const [fen, ev] of pendingEvals.splice(0)) assessor.push(fen, ev);
+            return assessor;
+          })
+          .catch(() => null);
+        let assessorReady = overlapMaia ? startAssessor() : null;
+        const evals = await timed("stockfish", () => store.analyzeGame({
+          engineRun, saved: savedReads,
+          positions,
+          depth: prep.depth,
+          onResult: (fen, ev) => {
+            live(fen, ev);
+            if (assessor) assessor.push(fen, ev);
+            else if (wantsMaia) pendingEvals.push([fen, ev]);
+          },
+          onProgress: (done, total) => job({ current: done, total, phase: "stockfish",
+            title: "Stockfish", message: `${done}/${total}` }),
+          shouldCancel,
+        }));
+        if (wantsMaia && !overlapMaia) engineRun.closePool?.();
+        engineLifecycleMark("analyze-stockfish-done", tAnalyze);
+        if (wantsMaia && !overlapMaia) {
+          maiaReady = getSharedMaia3Provider().warmup();
+          engineLifecycleMark("analyze-maia-init-start", tAnalyze);
+          assessorReady = startAssessor();
         }
-      } catch (brilliantErr) {
-        if (brilliantErr && brilliantErr.cancelled) throw brilliantErr;
-        maiaAssessments = [];
-      }
-    }
-
-    // Final cancellation checkpoint: even if eval/Maia work completed, a Stop that arrived
-    // during it must prevent persistence. save is the write — don't post past a Stop.
-    if (engineRun.error) throw engineRun.error;
-    const runEngineId = engineIdentity(engineRun.profile().net);
-    if (shouldCancel()) {
-      const err = new Error("Analysis stopped");
-      err.cancelled = true;
-      throw err;
-    }
-
-    notices.lockJob();
-    job({
-      current: positions.length,
-      total: positions.length,
-      phase: "classifying",
-      title: "Grading",
-      message: "Moves",
-    });
-    const payload = await timed("classify", () => reviewGame(prep, evals, maiaAssessments, runEngineId,
-      wantsMaia ? effectiveMaiaRating() : null));
-    if (analysisOwnerId !== currentOwnerId()) throw Object.assign(new Error("Account changed"), { cancelled: true });
-    let saveError = null;
-    let saving;
-    if (analysisOwnerId) {
-      const checkpoint = {
-        gameId: prep.game_id || crypto.randomUUID(), needsImport: !prep.game_id,
-        requestId: crypto.randomUUID(), savedAt: Date.now(), ownerId: analysisOwnerId,
-        engine: runEngineId, depth: prep.depth, positions, evals: [...evals.entries()], pgn: gamePgn,
-        grades: payload.moves.map(({ uci, classification, generated_comment }) => ({ uci, classification, generated_comment })),
-        maia: payload.quality.maia,
-      };
-      payload.reviewRequestId = checkpoint.requestId;
-      completedCheckpoint = checkpoint;
-      engineLifecycleMark("analyze-checkpoint-start", tAnalyze);
-      const stored = await saveCheckpoint(checkpoint);
-      engineLifecycleMark("analyze-checkpoint-done", tAnalyze);
-      if (!stored) inMemoryCheckpoint = { ...checkpoint, inMemoryOnly: true };
-      if (analysisOwnerId !== currentOwnerId()) throw Object.assign(new Error("Account changed"), { cancelled: true });
-      notices.updateJob({ current: positions.length, total: positions.length, phase: "saving", title: "Saving", message: "Report" });
-      engineLifecycleMark("analyze-save-start", tAnalyze);
-      // Draw the local result while the archive is in flight. Handle a rejection
-      // immediately even if rendering or a source change ends this run early.
-      saving = timed("save", async () => {
-        if (checkpoint.needsImport) {
-          const error = await archive;
-          if (error) throw error;
-          if (!prep.game_id) throw new Error("Game not uploaded");
-          payload.game_id = prep.game_id;
+        if (wantsMaia && maiaReady && typeof maiaReady.then === "function") {
+          live.phase?.("maia-load");
+          try {
+            await maiaReady;
+            engineLifecycleMark("analyze-maia-ready", tAnalyze);
+          } catch (_) { /* init failure surfaces in the Maia phase, as before */ }
         }
-        if (analysisOwnerId !== currentOwnerId()) throw new Error("Account changed");
-        await postJson("/api/analyze/save", {
-          game_id: prep.game_id, request_id: checkpoint.requestId, engine: runEngineId, depth: prep.depth,
-          positions: classifyPositions(positions, evals), grades: checkpoint.grades, maia: checkpoint.maia,
+
+        // Browser Maia pass for local Brilliant and Great detection. Skipped entirely
+        // when Maia analysis is OFF — Stockfish classification runs either way.
+        // Maia's ~46 MB model downloads once (then cached) when the pass runs;
+        // progress shows in the toast. Any failure (no weights / inference error)
+        // leaves the base grades intact. Init and most of the inference already ran alongside
+        // Stockfish above (the streaming assessor); this phase drains the rest and
+        // runs the trap / gap batches on the same shared worker.
+        let maiaAssessments = [];
+        if (wantsMaia) {
+          engineLifecycleMark("analyze-maia-phase-start", tAnalyze);
+          try {
+            const provider = getSharedMaia3Provider();
+            const unsubscribeProgress = provider.subscribeInitProgress(({ phase, loaded, total }) => {
+              // Cached weights still need an ORT session rebuild (the slow part): say
+              // so, rather than leave a stale download figure up.
+              const message = phase === "download"
+                ? `${total ? Math.min(100, Math.round((loaded / total) * 100)) : 0}%`
+                : { cache: "Loading", verify: "Starting", session: "Starting" }[phase];
+              if (message) job({ current: 0, total: 1, phase: "maia-load", title: "Maia", message });
+            });
+            try {
+              const ready = await timed("maia-load", () => assessorReady);
+              if (!ready) throw new Error("Coach bundle unavailable");
+              maiaAssessments = await timed("maia-inference", () => ready.finish(evals));
+            } finally {
+              unsubscribeProgress();
+            }
+          } catch (brilliantErr) {
+            if (brilliantErr && brilliantErr.cancelled) throw brilliantErr;
+            maiaAssessments = [];
+          }
+        }
+
+        // Final cancellation checkpoint: even if eval/Maia work completed, a Stop that arrived
+        // during it must prevent persistence. save is the write — don't post past a Stop.
+        if (engineRun.error) throw engineRun.error;
+        const runEngineId = engineIdentity(engineRun.profile().net);
+        if (shouldCancel()) {
+          const err = new Error("Analysis stopped");
+          err.cancelled = true;
+          throw err;
+        }
+
+        if (!batch) notices.lockJob();
+        job({
+          current: positions.length,
+          total: positions.length,
+          phase: "classifying",
+          title: "Grading",
+          message: "Moves",
         });
-        engineLifecycleMark("analyze-save-response", tAnalyze);
-        await finishAnalyzeCheckpoint(inMemoryCheckpoint || checkpoint);
-        if (analysisOwnerId === currentOwnerId()) refreshAnalysisHistoryIfOpen();
-      }).catch(error => { saveError = error; });
-    }
-    const complete = async (current = false) => {
-      await saving;
-      if (analysisOwnerId !== currentOwnerId()) {
-        notices.cancelJob("Account changed");
-        return false;
+        const payload = await timed("classify", () => reviewGame(prep, evals, maiaAssessments, runEngineId,
+          wantsMaia ? effectiveMaiaRating() : null));
+        if (analysisOwnerId !== currentOwnerId()) throw Object.assign(new Error("Account changed"), { cancelled: true });
+        let saveError = null;
+        let saving;
+        if (analysisOwnerId) {
+          const checkpoint = {
+            gameId: prep.game_id || crypto.randomUUID(), needsImport: !prep.game_id,
+            requestId: crypto.randomUUID(), savedAt: Date.now(), ownerId: analysisOwnerId,
+            engine: runEngineId, depth: prep.depth, positions, evals: [...evals.entries()], pgn: gamePgn,
+            grades: payload.moves.map(({ uci, classification, generated_comment }) => ({ uci, classification, generated_comment })),
+            maia: payload.quality.maia,
+          };
+          payload.reviewRequestId = checkpoint.requestId;
+          completedCheckpoint = checkpoint;
+          engineLifecycleMark("analyze-checkpoint-start", tAnalyze);
+          const stored = await saveCheckpoint(checkpoint);
+          engineLifecycleMark("analyze-checkpoint-done", tAnalyze);
+          if (!stored) inMemoryCheckpoint = { ...checkpoint, inMemoryOnly: true };
+          if (analysisOwnerId !== currentOwnerId()) throw Object.assign(new Error("Account changed"), { cancelled: true });
+          notices.updateJob({ current: positions.length, total: positions.length, phase: "saving", title: "Saving", message: "Report" });
+          engineLifecycleMark("analyze-save-start", tAnalyze);
+          // Draw the local result while the archive is in flight. Handle a rejection
+          // immediately even if rendering or a source change ends this run early.
+          saving = timed("save", async () => {
+            if (checkpoint.needsImport) {
+              const error = await archive;
+              if (error) throw error;
+              if (!prep.game_id) throw new Error("Game not uploaded");
+              payload.game_id = prep.game_id;
+            }
+            if (!current() || cancelled) throw new Error("Analysis stopped");
+            await postJson("/api/analyze/save", {
+              game_id: prep.game_id, request_id: checkpoint.requestId, engine: runEngineId, depth: prep.depth,
+              positions: classifyPositions(positions, evals), grades: checkpoint.grades, maia: checkpoint.maia,
+            });
+            engineLifecycleMark("analyze-save-response", tAnalyze);
+            await finishAnalyzeCheckpoint(inMemoryCheckpoint || checkpoint);
+            if (analysisOwnerId === currentOwnerId()) refreshAnalysisHistoryIfOpen();
+          }).catch(error => { saveError = error; });
+        }
+        const complete = async (current = false) => {
+          await saving;
+          if (analysisOwnerId !== currentOwnerId()) {
+            notices.cancelJob("Account changed");
+            return false;
+          }
+          if (saveError) {
+            analysisState.analysisUnsavedCheckpoint = inMemoryCheckpoint;
+            showAnalysisRetrySave(inMemoryCheckpoint || completedCheckpoint, saveError.message);
+          }
+          const visible = current && seq === analysisRecallSeq;
+          if (batch) {
+            game.review = saveError ? "unsaved" : "ready";
+            if (summary.local || saveError) game.result = { ...payload, pgn: gamePgn };
+            return visible;
+          }
+          notices.completeJob({
+            title: saveError ? "Report not saved" : visible || !analysisOwnerId ? "Analysis ready" : "Analysis saved",
+            message: `${payload.moves.length} plies classified`,
+            onClick: visible ? () => switchView("analyze") : null,
+          });
+          return visible;
+        };
+        if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) {
+          await complete();
+          return;
+        }
+        if (!visibleGame) return complete();
+        // The loaded tree also holds lines explored while the engine was working.
+        // Replace its mainline grades, keeping those branches and the current move.
+        const userSelectedPath = selectedNodePath();
+        // Nothing chosen on the board: open on the first key move, where the review starts.
+        const nodePath = (!userSelectedPath || userSelectedPath === ANALYSIS_ROOT_PATH) && payload.moves?.length
+          ? null
+          : (userSelectedPath || ANALYSIS_ROOT_PATH);
+        analysisState.analysis = Object.assign(payload, { pgn: gamePgn });
+        analysisState.analysisTree = analysisState.liveGrades = null;
+        engineLifecycleMark("analyze-render-start", tAnalyze);
+        await timed("render", () => renderAnalysis(payload, { sourceSeq: seq }));
+        if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) {
+          await complete();
+          return;
+        }
+        if (nodePath) {
+          await selectAnalysisNodePath(nodePath);
+        } else {
+          await showAnalysisPly((await ensureAnalyzeView()).firstKeyPly() ?? payload.moves.length);
+        }
+        if (seq === analysisRecallSeq && analysisOwnerId === currentOwnerId()) {
+          analysisState.analysisSourcePgn = gamePgn;
+          revealAnalysisResults();
+        }
+        if (!await complete(true)) return;
+        console.debug("[analyze-timings]", timings);
+        // The docked job toast goes with the Analyze panel; a run that finishes
+        // after the user left gets a card in the stack instead.
+        if (!batch && activeViewName() !== "analyze") {
+          notices.show(`${payload.moves.length} plies classified`, {
+            tone: "success",
+            title: "Analysis ready",
+            duration: 10000,
+            actions: [{ label: "Open", primary: true, onClick: () => switchView("analyze") }],
+          });
+        }
+        // The source has done its job — fold it away so the report gets the room.
+        const pgnDrawer = document.getElementById("pgn-drawer");
+        if (pgnDrawer) pgnDrawer.open = false;
+      } finally {
+        endPass?.();
+        engineRun?.done();
       }
-      if (saveError) {
-        analysisState.analysisUnsavedCheckpoint = inMemoryCheckpoint;
-        showAnalysisRetrySave(inMemoryCheckpoint || completedCheckpoint, saveError.message);
+    }
+
+    for (const game of queue) {
+      if (!current() || cancelled) break;
+      inMemoryCheckpoint = completedCheckpoint = null;
+      try {
+        const visibleGame = game === selected;
+        const item = visibleGame ? prep : {
+          ...await prepareReview({ pgn: game.pgn, mode: "single", select_index: 0 }, null, prep.depth),
+          game_id: game.game_id || null,
+        };
+        if (!current()) break;
+        await reviewOne(item, game, visibleGame);
+      } catch (error) {
+        if (error.cancelled) cancelled = true;
+        if (!batch || error.cancelled || isAuthError(error) || !current()) throw error;
+        game.review = "failed";
+        game.error = error.message;
+      } finally {
+        if (batch && current()) renderImportPicker(summary, importMode);
       }
-      const visible = current && seq === analysisRecallSeq;
-      notices.completeJob({
-        title: saveError ? "Report not saved" : visible || !analysisOwnerId ? "Analysis ready" : "Analysis saved",
-        message: `${payload.moves.length} plies classified`,
-        onClick: visible ? () => switchView("analyze") : null,
-      });
-      return visible;
-    };
-    if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) {
-      await complete();
-      return;
     }
-    // The loaded tree also holds lines explored while the engine was working.
-    // Replace its mainline grades, keeping those branches and the current move.
-    const userSelectedPath = selectedNodePath();
-    // Nothing chosen on the board: open on the first key move, where the review starts.
-    const nodePath = (!userSelectedPath || userSelectedPath === ANALYSIS_ROOT_PATH) && payload.moves?.length
-      ? null
-      : (userSelectedPath || ANALYSIS_ROOT_PATH);
-    analysisState.analysis = Object.assign(payload, { pgn: gamePgn });
-    analysisState.analysisTree = analysisState.liveGrades = null;
-    engineLifecycleMark("analyze-render-start", tAnalyze);
-    await timed("render", () => renderAnalysis(payload, { sourceSeq: seq }));
-    if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) {
-      await complete();
-      return;
+    if (batch) {
+      if (!current() || cancelled) {
+        notices.cancelJob("Analysis stopped");
+        return;
+      }
+      const ready = summary.games.filter(g => g.review === "ready").length;
+      notices.completeJob({ title: "Batch finished", message: `${ready}/${summary.total_games} ready` });
     }
-    if (nodePath) {
-      await selectAnalysisNodePath(nodePath);
-    } else {
-      await showAnalysisPly((await ensureAnalyzeView()).firstKeyPly() ?? payload.moves.length);
-    }
-    if (seq === analysisRecallSeq && analysisOwnerId === currentOwnerId()) {
-      analysisState.analysisSourcePgn = gamePgn;
-      revealAnalysisResults();
-    }
-    if (!await complete(true)) return;
-    console.debug("[analyze-timings]", timings);
-    // The docked job toast goes with the Analyze panel; a run that finishes
-    // after the user left gets a card in the stack instead.
-    if (activeViewName() !== "analyze") {
-      notices.show(`${payload.moves.length} plies classified`, {
-        tone: "success",
-        title: "Analysis ready",
-        duration: 10000,
-        actions: [{ label: "Open", primary: true, onClick: () => switchView("analyze") }],
-      });
-    }
-    // The source has done its job — fold it away so the report gets the room.
-    const pgnDrawer = document.getElementById("pgn-drawer");
-    if (pgnDrawer) pgnDrawer.open = false;
   } catch (error) {
     const current = seq === analysisRecallSeq && analysisOwnerId === currentOwnerId();
     if (error && error.cancelled) {
@@ -1248,8 +1314,10 @@ async function runAnalysis(options = {}) {
       showAnalysisRetrySave(checkpoint, error.message);
     }
   } finally {
-    endPass?.();
-    engineRun?.done();
+    if (current() && activeSummary?.total_games > 1 && cancelled) {
+      for (const g of activeSummary.games) if (!g.review && g.status !== "failed") g.review = "stopped";
+      renderImportPicker(activeSummary, importMode);
+    }
     analysisState.analysisBusy = false;
     if (batchNext) void runAnalysis({ mode: "multi" });
   }
@@ -1287,11 +1355,11 @@ function renderImportPicker(summary, mode) {
   }
   const games = summary.games || [];
   const label = (g) =>
-    `Game ${g.index + 1}: ${g.white || "?"} vs ${g.black || "?"}, ${g.status}${g.error ? ` (${g.error})` : ""}`;
+    `Game ${g.index + 1}: ${g.white || "?"} vs ${g.black || "?"}, ${g.review || g.status}${g.error ? ` (${g.error})` : ""}`;
   host.hidden = false;
   host.setAttribute("aria-busy", "false");
   host.innerHTML =
-    html`<span class="import-summary">${summary.local ? summary.total_games + " games" : summary.imported_count + " new · " + summary.existing_count + " already present · " + summary.failed_count + " failed of " + summary.total_games}</span><select id="analysis-import-select" aria-label="Choose analyzed game">${games
+    html`<span class="import-summary">${games.filter(g => g.review === "ready").length} ready · ${summary.local ? summary.total_games + " games" : summary.imported_count + " new · " + summary.existing_count + " already present · " + summary.failed_count + " failed of " + summary.total_games}</span><select id="analysis-import-select" aria-label="Choose analyzed game">${games
       .map(
         (g) =>
           html`<option value="${g.index}"${g.index === summary.selected_index ? " selected" : ""}${g.status === "failed" ? " disabled" : ""}>${label(g)}</option>`,

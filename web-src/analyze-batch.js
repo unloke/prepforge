@@ -1,4 +1,4 @@
-export function createBatchSwitcher({ analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource, sourceIsCurrent, isBusy, setStatus }) {
+export function createBatchSwitcher({ openLocalReport, analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource, sourceIsCurrent, isBusy, setStatus }) {
   return async (summary, index, host) => {
     const batchPgn = analysisState.analysisMultiPgn;
     if (!batchPgn) {
@@ -15,15 +15,15 @@ export function createBatchSwitcher({ analysisState, recallAnalysis, runAnalysis
       setStatus("Another job is already running");
       return;
     }
-    if (summary.local) return runAnalysis({ mode: "multi", selectIndex: index, fromBatch: true });
-    if (!game.game_id) return;
+    if (summary.local && !game.result) return runAnalysis({ mode: "multi", selectIndex: index, fromBatch: true });
+    if (!game.game_id && !game.result) return;
     const seq = invalidateAnalysisSource();
     analysisState.analysisMultiPgn = batchPgn;
     host.setAttribute("aria-busy", "true");
     if (select) select.disabled = true;
     let missing = false;
     try {
-      const loaded = await recallAnalysis(game.game_id, game, { sourceSeq: seq, onMissing: () => { missing = true; } });
+      const loaded = game.result ? await openLocalReport(game.result, seq) : await recallAnalysis(game.game_id, game, { sourceSeq: seq, onMissing: () => { missing = true; } });
       if (!sourceIsCurrent(seq)) return;
       if (loaded) {
         summary.selected_index = index;

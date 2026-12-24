@@ -197,12 +197,12 @@ export function parsePgn(pgnText) {
     if (isFenLegal(headers.FEN)) {
       initialFen = headers.FEN;
     } else {
-      return { ok: false, error: "Invalid FEN header." };
+      return { ok: false, headers, error: "Invalid FEN header." };
     }
   }
   const result = parseMovetext(movetext, initialFen);
   if (!result.ok) {
-    return result;
+    return { ...result, headers };
   }
   return { ok: true, root: result.root, headers };
 }

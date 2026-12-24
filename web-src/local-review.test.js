@@ -62,3 +62,13 @@ describe("browser game review", () => {
     expect(() => reviewGame(prep, new Map(), [], "test", null)).toThrow(/Incomplete/);
   });
 });
+
+it("keeps readable invalid slots and starts on a playable game", () => {
+  const bad = '[White "Broken"]\n\n1. e5 *', good = '[White "Valid"]\n\n1. d4 d5 *';
+  for (const games of [[bad, good], [good, bad, good], [good, bad]]) {
+    const result = prepareLocalReview(games.join("\n\n"), "multi", 0, 10);
+    expect(result.pgn).toBe(good);
+    expect(result.import_summary.games[games.indexOf(bad)]).toMatchObject({ status: "failed", white: "Broken" });
+  }
+  expect(() => prepareLocalReview([bad, bad].join("\n\n"), "multi", 0, 10)).toThrow(/Game 2/);
+});

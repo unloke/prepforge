@@ -173,7 +173,7 @@ function harness() {
         mode, total_games: count, imported_count: count, existing_count: 0, failed_count: 0,
         selected_index: selectIndex, selected_game_id: `game-${selectIndex + 1}`,
         games: games.slice(0, count).map((_, index) => ({
-          index, game_id: `game-${index + 1}`, status: "imported",
+          index, pgn: games[index], game_id: `game-${index + 1}`, status: "imported",
           white: index === 0 ? "Alice" : "Carol", black: index === 0 ? "Bob" : "Dave", error: null,
         })),
       },
@@ -281,6 +281,16 @@ describe("a multi-game paste analyzes one game at a time", () => {
     expect(h.pickerHost.hidden).toBe(false);
   });
 
+  it("stops a batch before grading or saving and keeps the unreviewed games available", async () => {
+    const h = harness();
+    h.input.value = PASTE;
+    h.deps.notices.startJob.mockImplementation(({ onCancel }) => onCancel());
+    await h.runAnalysis({ mode: "multi" });
+    expect(h.deps.notices.cancelJob).toHaveBeenCalled();
+    expect(h.deps.saveCheckpoint).not.toHaveBeenCalled();
+    expect(String(h.pickerHost.innerHTML).match(/stopped/g)).toHaveLength(2);
+  });
+
   it("keeps import statistics inline without a duplicate notice over the phone picker", async () => {
     const h = harness();
     h.input.value = PASTE;
@@ -343,6 +353,10 @@ describe("a multi-game paste analyzes one game at a time", () => {
     expect(h.analysisState.analysisMultiPgn.trim()).toBe(PASTE);
     expect(h.pickerHost.hidden).toBe(false);
 
+    expect(h.deps.postJson.mock.calls.filter(([url]) => url === "/api/analyze/save")
+      .map(([, body]) => body.game_id)).toEqual(["game-1", "game-2"]);
+    expect(h.posts).toHaveLength(1);
+    expect(String(h.pickerHost.innerHTML)).toContain("2 ready");
     // Switch to game 2 through the picker's own change handler.
     h.select.value = "1";
     h.select.listeners.change();
