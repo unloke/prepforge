@@ -3,8 +3,9 @@
 Build’s More menu groups Atlas and generation under Explore, and discussions,
 Activity and owner sharing under Collaborate. Manage contains naming, export,
 activation and deletion; move options and owner training stay at the first level.
-Public links expose Atlas and export, while collaboration requires an authenticated
-member. The same menu supports keyboard navigation and phone action sheets.
+Export PGN and Export backup require an owner, copy or edit grant on the
+signed-in account. Public links expose Atlas. A copy link lets the recipient
+sign in and use Copy to my account, then export the resulting repertoire. The same menu supports keyboard navigation and phone action sheets.
 
 Build uses the existing revision log for synchronization and its recent activity
 list. It retains 500 operations, trimmed every 100 revisions; Activity is recent
