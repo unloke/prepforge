@@ -70,6 +70,7 @@ function harness() {
     pref: () => "system",
     setPref: () => {},
     effectiveMaiaRating: () => 2377,
+    effectiveStockfishDepth: () => 16,
     getSharedMaia3Provider: () => null,
     disposeSharedMaia3Provider: () => {},
     showConfirmModal: async () => false,

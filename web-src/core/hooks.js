@@ -20,4 +20,8 @@ export const hooks = {
   // The Build view, its session and the Coverage panel: created lazily by the
   // shell, read by build-entry.js's tree/queue code.
   build: null,
+  // A move on Repertoire's board with no repertoire open (library-entry.js).
+  startMove: null,
+  // A new board on a page of its own (app.js owns the board controller).
+  createBoard: null,
 };

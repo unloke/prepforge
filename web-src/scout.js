@@ -17,16 +17,16 @@ import { decisionShifted } from "./scout-decisions.js";
 import { gamePhaseFromChess } from "./coach/material.js";
 
 export const SCOUT_ERR_RATE_LIMIT =
-  "Lichess rate limit — please wait a minute and try again.";
+  "Lichess is busy. Try again in a minute.";
 export const SCOUT_ERR_NO_GAMES =
-  "No games found for this player with the selected filters.";
+  "No games match these filters.";
 export const SCOUT_ERR_NETWORK = "Could not reach Lichess. Check your connection.";
 
 /** Map fetch-layer errors to user-facing Scout messages. */
 export function scoutFetchErrorMessage(error) {
   if (error instanceof TypeError) return SCOUT_ERR_NETWORK;
   const msg = error?.message || "";
-  if (/rate limit/i.test(msg)) return SCOUT_ERR_RATE_LIMIT;
+  if (/rate limit|Lichess is busy/i.test(msg)) return SCOUT_ERR_RATE_LIMIT;
   return null;
 }
 export const MAX_PLIES = 16; // default depth for compact display
@@ -1459,7 +1459,7 @@ export function createScoutClient({ fetchImpl, queue = queueLichess } = {}) {
     } catch (error) {
       if (signal?.aborted || error.status === 429) throw error;
     }
-    return new Error(`Lichess did not export ${username}'s games, and Scout couldn't verify the account. Try again in a moment.`);
+    return new Error(`Lichess did not export ${username}'s games. Try again.`);
   }
 
   // streamGames(username, {color, since, until, onGame, signal}) -> {accepted, lastDatestamp}

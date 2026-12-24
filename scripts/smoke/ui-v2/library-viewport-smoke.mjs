@@ -176,15 +176,9 @@ async function runViewport(vp) {
   check(todayText.includes("9"), "today card should show 9 due");
 
   // Prototype composition: one Today strip, the table with its column header,
-  // the Get started setup card — and none of the legacy list-item rows / metric cards.
+  // and none of the legacy list-item rows / metric cards.
   check((await page.locator("#dashboard-today .today-streak").count()) === 1, "today strip should carry the streak");
   check((await page.locator("#dashboard-today #dashboard-train-now").count()) === 1, "Train button should live in the today strip");
-  // "Get started" is the 3-step setup checklist ticked from real state — the
-  // fixture has a repertoire + a training session done, Lichess unlinked.
-  // Recommendations never render here; the Today strip owns due/weak.
-  check((await page.locator("#dashboard-steps:not([hidden]) .step").count()) === 3, "Get started card should list all 3 setup steps");
-  check((await page.locator("#dashboard-steps .step.is-done").count()) === 2, "fixture state should tick 2 of the 3 setup steps");
-  check(((await page.locator("#dashboard-steps .setup-count").textContent().catch(() => "")) || "").includes("2 of 3 done"), "setup progress should read 2 of 3 done");
   check((await page.locator("#dashboard-repertoires .list-item").count()) === 0, "rows must not use the legacy list-item card");
   // The lifetime counts are one quiet line, not the old tile row.
   check((await page.locator("#dashboard-today .metric").count()) === 0, "today strip should not keep the metric tiles");
@@ -277,12 +271,6 @@ async function runViewport(vp) {
     const phoneMasteryText = (await phoneMastery.textContent()) || "";
     check(/74%/.test(phoneMasteryText) && /recall/.test(phoneMasteryText),
       `the phone mastery figure should read "74% recall", got "${phoneMasteryText}"`);
-    // The phone checklist hides the finished steps, so a step number would
-    // point at a list the phone never drew.
-    const phoneStepBadge = page.locator("#dashboard-steps .step:not(.is-done) .step-n");
-    check((await phoneStepBadge.count()) === 0 || !(await phoneStepBadge.first().isVisible()),
-      "the phone checklist must not show a step number");
-
     const firstRow = page.locator('#dashboard-repertoires .lib-row[data-repertoire-id="rep-1"]');
     await firstRow.focus();
     for (let tabs = 0; tabs < 6; tabs += 1) {
@@ -390,23 +378,12 @@ async function runViewport(vp) {
       const lastRow = rows && rows.lastElementChild;
       return { top: r.top, bottom: r.bottom, width: r.width, height: r.height, lastRowBottom: lastRow ? lastRow.getBoundingClientRect().bottom : null };
     });
-    const stepsBox = await page.locator("#dashboard-steps").evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      return { top: r.top, bottom: r.bottom, width: r.width, height: r.height };
-    });
     // The card hugs the table: no more than the card's own padding under the
     // last row (the list's bottom padding is 0; the card's is 0 here).
     check(listBox.bottom - listBox.lastRowBottom <= 4,
       `the Library card should end at its last row, ${Math.round(listBox.bottom - listBox.lastRowBottom)}px of card under it`);
     check(vp.height - listBox.bottom > 120,
       `the Library card should not stretch to the bottom of the window, ${Math.round(vp.height - listBox.bottom)}px short`);
-    // The checklist is a band under the table, not a short card floating at the
-    // right of it with nothing beneath: it starts below the table's last row and
-    // runs the same width.
-    check(stepsBox.top >= listBox.bottom - 1,
-      `the checklist should sit under the table, ${Math.round(listBox.bottom - stepsBox.top)}px of overlap`);
-    check(Math.abs(stepsBox.width - listBox.width) <= 4,
-      `the checklist should run the table's width, ${Math.round(listBox.width)}px vs ${Math.round(stepsBox.width)}px`);
   }
 
   let importRequests = 0;

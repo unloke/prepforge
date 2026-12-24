@@ -7,28 +7,10 @@
    to load. */
 #view-build #build-sidebar.is-empty { height: auto; align-self: start; }
 
-#view-build .build-empty {
-  flex: none;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 6px;
-  padding: 20px var(--build-pad, 14px) 24px;
-  text-align: left;
-}
-
-#view-build .build-empty h3 { font-size: 16px; font-weight: 500; }
-
-#view-build .build-empty .row { justify-content: flex-start; margin-top: 10px; }
-body.is-guest .build-empty-member, body:not(.is-guest) .build-empty-guest { display: none; }
-
 /* With no repertoire open the panel's bands give way to the empty state. The
    class is set by paintBuildEmpty() (app.js), not a `:has()` rule: on an
    ancestor of the tree it made every tree rebuild re-style the page. */
 #build-sidebar.is-empty .panel-body > :is(.build-tree-region, .dock-resizer, .dock) { display: none; }
-
-/* The one line a new user reads here is running text, so it reads at the size
-   the Library's empty state uses, not at the panel's dense 13px. */
-#view-build .empty-state.big p { color: var(--text); font-size: 16px; }
 
 /* Repertoire reads at 13px, and tells its sections apart by tone rather than
    by rules. The panel is where the work happens — move tokens,
@@ -66,16 +48,16 @@ body.is-guest .build-empty-member, body:not(.is-guest) .build-empty-guest { disp
   white-space: nowrap;
 }
 
-#view-build .engine-banner :is(.engine-banner-why, .engine-banner-action) { display: none; }
+#view-build .engine-banner .engine-banner-why { display: none; }
 
-#view-build .engine-banner :is(.engine-banner-title, .engine-banner-brief) {
+#view-build .engine-banner :is(.engine-banner-title, .engine-banner-action) {
   font-size: var(--fs-s);
   line-height: 1.4;
 }
 
 #view-build .engine-banner .engine-banner-title { flex: none; }
 
-#view-build .engine-banner .engine-banner-brief { display: inline; min-width: 0; color: var(--muted); }
+#view-build .engine-banner .engine-banner-action { color: var(--muted); }
 
 /* Motion in the panel, on the same rules as the rest of the app: the fork bar
    and the Explorer rows arrive after a move or a fetch, so they enter with a

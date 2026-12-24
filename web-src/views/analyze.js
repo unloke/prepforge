@@ -844,7 +844,7 @@ export function createAnalyzeView({
     chart.setAttribute("preserveAspectRatio", "none");
     chart.setAttribute(
       "aria-label",
-      "Evaluation by move: above the centre line White is better, below it Black. Click a point to open that move.",
+      "Evaluation by move",
     );
     chart.removeAttribute("tabindex");
     chart.style.cursor = points && points.length ? "pointer" : "default";

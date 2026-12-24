@@ -79,8 +79,7 @@ open a new tree at that point.
 Paste a PGN, open a .pgn file, or load a recent Lichess or practice game: the game
 is reviewed as soon as it opens. Paste up to 20 games together. The first
 playable game stays on screen while the others run in order. The picker
-shows each result and flags invalid games. Keep the tab open until the batch finishes. Guests review locally without uploading their PGN. When signed
-in, PrepForge imports the PGN into your library and saves the browser's grades. The review shows move classifications,
+shows each result and flags invalid games. Keep the tab open until the batch finishes. PrepForge imports the PGN into your library and saves the browser's grades. The review shows move classifications,
 the evaluation graph and turning points. Expand Game Report for player accuracy
 and phase statistics. Errors appear in move order on White and Black tracks,
 using chess annotations (?!, ?, ??). Hover to preview a position and its loss; click

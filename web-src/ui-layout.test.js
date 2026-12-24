@@ -51,17 +51,11 @@ describe("workspace chrome layout", () => {
     expect(focused).toMatch(/transform:\s*translateY\(0\)/);
   });
 
-  it("draws the brand mark as the app's own knight, not as a text glyph", () => {
-    const mark = html.match(/<span class="brand-mark"[^>]*>([\s\S]*?)<\/span>/)?.[1] || "";
-    expect(mark).toContain("<svg");
-    // A glyph reads differently on every platform; the piece set's own path
-    // does not.
+  it("draws the brand mark and the tab icon from one path, not a text glyph", () => {
+    const mark = html.match(/<svg class="brand-mark"[\s\S]*?<path d="([^"]+)"/)?.[1] || "";
+    expect(mark).not.toBe("");
+    expect(html.match(/<link rel="icon"[^>]*>/)?.[0]).toContain(mark);
     expect(html).not.toContain("♞");
-    const path = mark.match(/d="(M16 34c1-10[^"]+)"/)?.[1] || "";
-    expect(path).not.toBe("");
-    const knight = app.match(/classic:\s*\{[\s\S]*?n:\s*html`([^`]+)`/)?.[1] || "";
-    expect(knight).toContain(path);
-    expect(ruleBody(".brand-mark")).toMatch(/width:\s*26px/);
   });
 
   it("sizes study boards off the viewport with a full-width workspace", () => {
@@ -236,9 +230,6 @@ describe("workspace chrome layout", () => {
     // Chips keep their larger thumb band; dense inline tree tokens intentionally use a 28px floor.
     expect(phoneCss).toMatch(/#view-build \.fork-chip \{[^}]*height: var\(--control-h\);[^}]*\}\n\s*#view-build \.fork-chip::after \{ content: ""; position: absolute; inset: -4px 0; \}/);
     expect(phoneCss).toMatch(/#view-build #builder-tree :is\(\.mtree-move, \.mtree-collapse\) \{[^}]*min-width: 28px;[^}]*min-height: 28px;/);
-    // One line naming the action, not a paragraph about coverage: that was
-    // standing explanation (AGENTS.md) and the ⓘ already carries the detail.
-    expect(coverageController).toContain("Press Scan to check this line.");
     expect(coverageController).not.toContain("Scan to find the moves your opponents play");
   });
 
@@ -417,11 +408,6 @@ describe("workspace chrome layout", () => {
     expect(css).not.toMatch(/\.build-foot\s*\{/);
     expect(app).toMatch(/nameEl\.title\s*=/);
     expect(app).toContain("which Train drills; opponent replies aren't drilled");
-    // The empty panel's one sentence is running text: it reads at prose size in
-    // the full ink, not at the dense 13px the move ledger uses.
-    const buildEmpty = html.slice(html.indexOf('id="build-empty"'), html.indexOf('id="build-tree-meta"'));
-    expect(buildEmpty).toContain("Open one from the Library, or play a move.");
-    expect(css).toMatch(/#view-build \.empty-state\.big p \{ color: var\(--text\); font-size: 16px; \}/);
     expect(view).toContain('<section class="coach-card" id="analysis-explain"');
     expect(view).toContain('<header class="cc-head">');
     expect(view).toContain('class="moves-grid" id="analysis-moves"');
@@ -598,16 +584,11 @@ describe("workspace chrome layout", () => {
     expect(app).toMatch(/async function fetchMyLichessGame\(accountId = null\)/);
     expect(app).toMatch(/latestLichessGame\(\{ accountId \}\)/);
     expect(app).not.toMatch(/\/api\/lichess\/(latest|explorer\/)/);
-    // "Last game" is inert but never dead: with no linked Lichess account it
-    // reads as unavailable (aria-disabled + the fix in the tooltip) and its
-    // click still opens the connect flow, rather than doing nothing.
-    expect(app).toMatch(/function syncFetchMyGameButton\(\)/);
-    expect(app).toMatch(/aria-disabled", String\(disabled\)/);
-    expect(app).toMatch(/Connect a Lichess account to load your last game/);
+    // It is never dead: without a linked account it asks for one.
+    expect(app).toMatch(/async function fetchMyLichessGame[\s\S]{0,300}?startLichessOAuth\(\)/);
     // A fetch in flight disables it for real, so two clicks cannot race two
     // analyses over the same PGN box.
     expect(app).toMatch(/button\.disabled = true;/);
-    expect(css).toContain(".btn.is-unavailable");
 
     // B6: Ctrl+K opens within one frame, so it never awaits the repertoire
     // fetch. The list is refreshed behind the open palette instead.

@@ -1,25 +1,23 @@
-// The desktop rail's rows. Eight destinations, four foot controls, the brand
-// and the account chip all have to fit a laptop window without a scrollbar;
-// the rows were 34px, under a comfortable pointer target, while the window had
-// ~380px of slack at 900. At 40px they are a real target and the foot still
-// lands on the bottom edge. A short window (528px, the 1000x528 check) has no
-// room for both the taller rows and the group dividers, so it drops the
-// dividers instead of scrolling the account chip off the screen.
+// The desktop rail: eight destinations and three foot controls, each an icon
+// over its name, in a fixed track. A window too short for the names drops them
+// rather than scrolling the account chip off the screen.
 import { expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { eagerCss as css } from "./test-styles-source.js";
 
+const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+const rail = html.slice(html.indexOf('id="app-rail"'), html.indexOf("</nav>"));
+const px = (re, from = css) => parseFloat(re.exec(from)[1]);
 
-it("gives every rail row a 40px target", () => {
-  expect(css).toMatch(/\.rail \.tab,\s*\.rail \.rail-btn \{ height: 40px; \}/);
-  expect(css).toMatch(/\.rail \.account-btn \{ height: 40px; \}/);
-  expect(css).not.toMatch(/\.rail \.tab,\s*\.rail \.rail-btn \{ height: 34px; \}/);
+it("fits every named row at the height where the names start to show", () => {
+  const rows = rail.match(/<button/g).length;
+  const row = px(/\.rail :is\(\.tab, \.rail-btn, \.account-btn\) \{[^}]*height:\s*(\d+)px/);
+  const short = px(/@media \(max-height: (\d+)px\) \{\s*:root \{ --rail-w/);
+  const chrome = 24 + 26 + 8; // the rail's padding, the mark and its margin
+  expect(rows * (row + 2) + chrome).toBeLessThanOrEqual(short);
 });
 
-it("drops the group dividers on a short window rather than scrolling the rail", () => {
-  // At 40px rows the 528px window overflowed by 57px and put the account chip
-  // below the screen; the dividers are the only thing there that is not a
-  // destination.
-  expect(css).toMatch(
-    /@media \(min-width: 761px\) and \(max-height: 560px\) \{\s*\.rail \.nav-group-label \{ display: none; \}/,
-  );
+it("reserves the rail's own width beside the page", () => {
+  expect(css).toMatch(/\.rail \{[^}]*width: var\(--rail-w\)/);
+  expect(css).toMatch(/padding-left: var\(--rail-w\)/);
 });

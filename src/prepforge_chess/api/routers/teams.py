@@ -30,7 +30,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from prepforge_chess.api.db import get_db
-from prepforge_chess.api.deps import current_user, get_repository
+from prepforge_chess.api.deps import current_user, get_repository, registered_user
 from prepforge_chess.api.models import LinkedAccount, Team, TeamInvite, TeamMember, User
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.security import decrypt_token, encrypt_token
@@ -141,7 +141,7 @@ class CreateTeamBody(BaseModel):
 def create_team(
     request: Request,
     body: CreateTeamBody,
-    user: User = Depends(current_user),
+    user: User = Depends(registered_user),
     db: Session = Depends(get_db),
 ) -> dict[str, object]:
     """Create a team (any signed-in user) and enroll the caller as its owner."""
@@ -213,7 +213,7 @@ def join_preview(
 def join_team(
     request: Request,
     code: str,
-    user: User = Depends(current_user),
+    user: User = Depends(registered_user),
     db: Session = Depends(get_db),
 ) -> dict[str, object]:
     """Redeem an invite code to join its team as a plain member. Idempotent: a

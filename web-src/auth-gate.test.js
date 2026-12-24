@@ -29,22 +29,6 @@ function memoryStorage() {
 }
 
 describe("pending action allowlist", () => {
-  it("covers every account-only entry point", () => {
-    for (const id of [
-      "new-repertoire",
-      "import-pgn",
-      "new-team",
-      "train",
-      "games-check",
-      "scout-start",
-      "lichess-link",
-      "my-last-game",
-    ]) {
-      expect(isPendingActionId(id)).toBe(true);
-    }
-    expect(PENDING_ACTIONS).toHaveLength(8);
-  });
-
   it("rejects unknown ids and non-strings", () => {
     const storage = memoryStorage();
     expect(savePendingAction("eval:alert(1)", { storage })).toBe(false);
@@ -55,15 +39,15 @@ describe("pending action allowlist", () => {
 
   it("round-trips once, with a safe in-app route", () => {
     const storage = memoryStorage();
-    expect(savePendingAction("new-repertoire", { storage, route: "#/build?rep=r1", now: 1000 })).toBe(true);
-    expect(takePendingAction({ storage, now: 2000 })).toEqual({ id: "new-repertoire", route: "#/build?rep=r1" });
+    expect(savePendingAction("new-team", { storage, route: "#/build?rep=r1", now: 1000 })).toBe(true);
+    expect(takePendingAction({ storage, now: 2000 })).toEqual({ id: "new-team", route: "#/build?rep=r1" });
     expect(takePendingAction({ storage, now: 2000 })).toBeNull();
   });
 
   it("drops unsafe routes but keeps the action", () => {
     const storage = memoryStorage();
-    savePendingAction("train", { storage, route: "javascript:alert(1)", now: 0 });
-    expect(takePendingAction({ storage, now: 1 })).toEqual({ id: "train", route: null });
+    savePendingAction("new-team", { storage, route: "javascript:alert(1)", now: 0 });
+    expect(takePendingAction({ storage, now: 1 })).toEqual({ id: "new-team", route: null });
     expect(isSafeRoute("#/teams")).toBe(true);
     expect(isSafeRoute("https://evil.example/#/x")).toBe(false);
     expect(isSafeRoute("#/x<script>")).toBe(false);
@@ -81,7 +65,7 @@ describe("pending action allowlist", () => {
 
   it("clears on dismissal", () => {
     const storage = memoryStorage();
-    savePendingAction("games-check", { storage });
+    savePendingAction("new-team", { storage });
     clearPendingAction({ storage });
     expect(takePendingAction({ storage })).toBeNull();
   });
@@ -89,8 +73,6 @@ describe("pending action allowlist", () => {
   it("keeps only the data needed by a pending action", () => {
     const storage = memoryStorage();
     expect(isPendingActionId("analyze-game")).toBe(false);
-    savePendingAction("new-repertoire", { storage, data: { moveUci: "e2e4" } });
-    expect(takePendingAction({ storage }).data).toEqual({ moveUci: "e2e4" });
     savePendingAction("new-team", { storage, data: { name: "  Club Team  " } });
     expect(takePendingAction({ storage }).data).toEqual({ name: "Club Team" });
   });

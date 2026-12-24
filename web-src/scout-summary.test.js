@@ -304,7 +304,7 @@ describe("colour banner wording", () => {
     // Live numbers stay visible; "a gap that size is normal variation" was a
     // standing explanation under the header, so it moves into the tooltip.
     expect(html).toContain("rival 44% as White · 56% as Black");
-    expect(html).toContain('title="No clear colour edge: the gap is within normal variation for this many games"');
+    expect(html).toContain('title="Too few games to call an edge"');
     expect(html).not.toContain("— a gap that size is normal variation");
   });
 });

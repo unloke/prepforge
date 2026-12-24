@@ -126,7 +126,7 @@ it("settings saves serialize patches and only publish the latest state", async (
 
 function practiceHarness(loads, flush = async () => {}) {
   const appState = { trainMode: "play", playStartToken: 0 };
-  const deps = { ...asSlices(appState), START_FEN: "start", playBook: () => "repertoire", selectedTrainRepertoireIds: () => ["r"], trainRowError: vi.fn(), hardFlushBuild: vi.fn(flush),
+  const deps = { ...asSlices(appState), ensureSession: async () => true, START_FEN: "start", playBook: () => "repertoire", selectedTrainRepertoireIds: () => ["r"], trainRowError: vi.fn(), hardFlushBuild: vi.fn(flush),
     playRepertoireMeta: () => [{ id: "r", color: "white" }], loadPlayRepertoirePayload: loads, normalizePlayRepertoire: (payload) => ({ id: payload.repertoire_id, rootId: "root" }),
     playCursorsAtFen: () => ({ r: ["root"] }), resolvePlayColor: () => "white", playPickerColor: () => "white", boardInfo: vi.fn(async () => ({ fen: "start", legal_moves: [] })), effectiveMaiaRating: () => 1500,
     boards: { train: { setOrientation: vi.fn() } }, paintPlayPosition: vi.fn(), sideToMoveFromFen: () => "white", localPremoveMoves: () => [], playBookLabel: () => "Repertoire",
@@ -185,7 +185,7 @@ it("the application wires Scout's handoff recorder", async () => {
     "createRepertoirePrompt", "editRepertoire", "boardAfterMove", "buildProvisionalNode", "hardFlushBuild",
     "selectBuildNode", "resolveBuildId", "setBuildSync", "notices", "parseFenBoard", "pieceSvg",
     "startLichessOAuth", "openAnalyzeGame", "openTrainPlayTwin", "effectiveMaiaRating", "maiaAnalysisEnabled",
-    "scoutPickedUsernames", "requireSignIn", "effectiveStockfishDepth", "queueBuildAdd"].map((key) => [key, noop]));
+    "scoutPickedUsernames", "ensureSession", "effectiveStockfishDepth", "queueBuildAdd"].map((key) => [key, noop]));
   const run = compile("async function ensureScoutView(", { ...deps, rememberHandoff,
     preloadScoutView: async () => ({ createScoutView }) }, "let scoutView = null");
   await run();

@@ -271,7 +271,7 @@ async function runViewport(vp, { plan = false } = {}) {
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1000);
   if (vp.width > 760) {
-    // 60px hover-expand rail: hover, then click the Scout row by position.
+    // Click the Scout row by its real position.
     await page.mouse.move(30, 300);
     await page.waitForTimeout(400);
     const box = await page.locator('[data-testid="nav-scout"]').boundingBox();

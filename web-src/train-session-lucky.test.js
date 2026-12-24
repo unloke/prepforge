@@ -16,53 +16,35 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function luckyEntry(appState, refreshAuthStatus, openAuthModal) {
+function luckyEntry(appState, ensureSession) {
   const source = readFileSync(new URL("./controllers/train-session.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const start = source.indexOf("async function onFeelingLucky");
   const end = source.indexOf("\nexport async function takebackPlaySession", start);
   const body = source.slice(start, end);
   return new Function(
     "appState", "analysisState", "buildState", "trainState", "replayState", "teamsState", "settingsState",
-    "refreshAuthStatus",
-    "openAuthModal",
+    "ensureSession",
     "beginLuckyDiscovery",
     "finishLuckyDiscovery",
     "luckyDiscoveryCurrent",
     `${body}; return { onFeelingLucky };`,
-  )(...sliceArgs(appState), refreshAuthStatus, openAuthModal, beginLuckyDiscovery, finishLuckyDiscovery, luckyDiscoveryCurrent);
+  )(...sliceArgs(appState), ensureSession, beginLuckyDiscovery, finishLuckyDiscovery, luckyDiscoveryCurrent);
 }
 
 describe("Random discovery auth ownership", () => {
-  it("takes ownership before the auth await, so navigation cancels a late guest prompt", async () => {
-    const appState = { accountUsername: null, playStartToken: 0 };
+  it("takes ownership before the session await, so navigation cancels a late start", async () => {
+    const appState = { playStartToken: 0 };
     const auth = deferred();
-    const openAuthModal = vi.fn();
-    const { onFeelingLucky } = luckyEntry(appState, vi.fn(() => auth.promise), openAuthModal);
+    const { onFeelingLucky } = luckyEntry(appState, () => auth.promise);
 
     const pending = onFeelingLucky();
     expect(appState.luckyRun).not.toBeNull();
     expect(appState.luckyBusy).toBe(true);
 
     cancelLuckyDiscovery(appState);
-    auth.resolve();
+    auth.resolve(true);
     await pending;
 
-    expect(openAuthModal).not.toHaveBeenCalled();
     expect(appState.luckyBusy).toBe(false);
-  });
-
-  it("a guest who stays on Train still gets the sign-in prompt", async () => {
-    const appState = { accountUsername: null, playStartToken: 0 };
-    const auth = deferred();
-    const openAuthModal = vi.fn();
-    const { onFeelingLucky } = luckyEntry(appState, vi.fn(() => auth.promise), openAuthModal);
-
-    const pending = onFeelingLucky();
-    auth.resolve();
-    await pending;
-
-    expect(openAuthModal).toHaveBeenCalledWith("login", { notice: "Sign in first, then try a random position." });
-    expect(appState.luckyBusy).toBe(false);
-    expect(appState.luckyRun).toBeNull();
   });
 });

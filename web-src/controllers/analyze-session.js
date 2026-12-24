@@ -43,7 +43,7 @@ import { updateBookline } from "../analyze-book-state.js";
 import { startReviewArchive } from "../analyze-saved-run.js";
 import { noteTriedGrade, noteUngraded } from "../analyze-tried-grade.js";
 import { hideAnalysisRetrySave, refreshAnalyzeRecovery, showAnalysisRetrySave } from "../analyze-recovery.js";
-import { accountService, analysisSelfSide } from "../account-entry.js";
+import { accountService, analysisSelfSide, ensureSession } from "../account-entry.js";
 import { handoffs, persistence, shell } from "../core/app-context.js";
 import { extractAnalysisLine, saveAnalysisLineToRepertoire as writeAnalysisLine } from "../analyze-repertoire-handoff.js";
 import { buildProvisionalNode, queueBuildAdd, resolveBuildId } from "../build-entry.js";
@@ -764,7 +764,7 @@ function renderInstantCoach() {
     // to grade, and "make a move" would invite one in a game the user is reviewing.
     const loaded = analysisState.analysis?.moves?.length > 0;
     setCoachProse(
-      summary?.text || (loaded ? "Reading the game…" : "Make a move and I'll tell you what I think."),
+      summary?.text || (loaded ? "Reading the game…" : "Your move."),
       "info",
     );
     const turn = summary?.turningPoint;
@@ -798,6 +798,8 @@ async function runAnalysis(options = {}) {
     setStatus("Paste PGN before analyzing");
     return;
   }
+  // Without a session the review still runs; it is just not kept.
+  if (!appState.signedIn) await ensureSession();
   const analysisOwnerId = currentOwnerId();
   if (notices.queueJob("Review", () => {
     const source = options.fromBatch ? analysisState.analysisMultiPgn : document.getElementById("pgn-input").value;
@@ -1159,9 +1161,6 @@ async function runAnalysis(options = {}) {
             actions: [{ label: "Open", primary: true, onClick: () => switchView("analyze") }],
           });
         }
-        // The source has done its job — fold it away so the report gets the room.
-        const pgnDrawer = document.getElementById("pgn-drawer");
-        if (pgnDrawer) pgnDrawer.open = false;
       } finally {
         endPass?.();
         engineRun?.done();
@@ -1360,7 +1359,7 @@ async function retryAnalyzeSave() {
     if (!checkpoint.pgn) {
       // A checkpoint without the analyzed game's PGN cannot rebuild its branches;
       // the server still owns that text, so say so rather than parse the box.
-      setStatusError("Could not restore this game's lines: reload it and run Analyze again");
+      setStatusError("Could not restore this game. Analyze it again.");
       return;
     }
     const input = document.getElementById("pgn-input");
@@ -1378,7 +1377,7 @@ async function retryAnalyzeSave() {
     if (ownerId !== currentOwnerId()) return;
     if (checkpoint.serverSaved) { setStatusError(error.message); return; }
     if (isAuthError(error)) {
-      accountService().handleAuthRequired("Sign in to save. The analysis stays on this device until you do.");
+      accountService().handleAuthRequired("Kept on this device. Sign in to save.");
     }
     showAnalysisRetrySave(checkpoint, error.message);
   } finally {
@@ -1392,7 +1391,7 @@ async function retryAnalyzeSave() {
 // written into a repertoire the reader picks — existing or new.
 async function saveAnalysisLineToRepertoire({ targetPly = null, preferredRepId = null } = {}) {
   const line = extractAnalysisLine(analysisState, { targetPly });
-  if (!line) { setStatus("No line to add — only a game from the standard start can go into a repertoire"); return null; }
+  if (!line) { setStatus("Only games from the standard start can be added"); return null; }
   const pgn = analysisState.analysisSourcePgn || analysisState.analysis?.pgn || document.getElementById("pgn-input")?.value || "";
   return writeAnalysisLine({
     line, preferredRepId, selfSide: analysisSelfSide(), pgn,
@@ -1423,6 +1422,9 @@ function revealAnalysisResults() {
   const panel = document.getElementById("analysis-results");
   if (!panel) return;
   panel.hidden = false;
+  // The source has done its job — fold it away so the report gets the room.
+  const pgnDrawer = document.getElementById("pgn-drawer");
+  if (pgnDrawer) pgnDrawer.open = false;
   syncAnalysisEvalCard();
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {

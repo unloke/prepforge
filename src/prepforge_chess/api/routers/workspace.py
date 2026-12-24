@@ -28,7 +28,7 @@ from prepforge_chess.api.conditional import conditional_get
 from prepforge_chess.api.access import ACCESS_DENIED, editable_repertoire, owned_repertoire, require_access
 from prepforge_chess.api.config import Settings, get_settings
 from prepforge_chess.api.db import get_db
-from prepforge_chess.api.deps import current_owner, current_user, get_repository
+from prepforge_chess.api.deps import current_owner, get_repository, registered_user
 from prepforge_chess.api.models import LinkedAccount, User
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.routers.teams import user_team_ids
@@ -360,7 +360,7 @@ def _find_person(db: Session, person: str) -> User | None:
 def grant_access(
     request: Request,
     body: GrantBody,
-    user: User = Depends(current_user),
+    user: User = Depends(registered_user),
     owner: str = Depends(current_owner),
     repo: WorkspaceRoutes = Depends(get_repository),
     db: Session = Depends(get_db),

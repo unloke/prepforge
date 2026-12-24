@@ -32,8 +32,9 @@ export function trainBotsHtml({ usable, selected, reasons }) {
 
 const PANE_KEY = "prepforge.train-pane";
 
-export function trainPane() {
-  try { return localStorage.getItem(PANE_KEY) === "play" ? "play" : "drill"; } catch { return "drill"; }
+// `idle` is the pane shown until the user has picked one themself.
+export function trainPane(idle = "drill") {
+  try { return localStorage.getItem(PANE_KEY) || idle; } catch { return idle; }
 }
 
 export function setTrainPane(pane) {

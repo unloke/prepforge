@@ -63,7 +63,7 @@ function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === posit
     rebuildAnalysisVariations: vi.fn(async () => true),
     selectedNodePath: () => "root", ANALYSIS_ROOT_PATH: "root", selectAnalysisNodePath: vi.fn(async () => true),
     renderAnalysis: vi.fn(), activeViewName: () => "analyze", revealAnalysisResults: vi.fn(), updateAnalysisHandoff: vi.fn(),
-    isAuthError: () => false, setStatusError: vi.fn(), showAnalysisRetrySave: vi.fn(),
+    appState: { signedIn: true }, isAuthError: () => false, setStatusError: vi.fn(), showAnalysisRetrySave: vi.fn(),
     setCoachProse: vi.fn(),
   };
   const run = new Function(...Object.keys(deps), `${code}\nreturn runAnalysis;`)(...Object.values(deps));

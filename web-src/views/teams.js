@@ -1,3 +1,4 @@
+import "./shared/first-state.css";
 import { html } from "../html.js";
 // Teams tab view (lazy-loaded from app.js). Lists the caller's teams, drills into
 // one to manage membership, and surfaces repertoires shared to a team.
@@ -25,8 +26,11 @@ export function createTeamsView({
   setStatus = () => {},
   setStatusError = () => {},
   showConfirmModal = async () => false,
-  requireSignIn = () => false,
+  requireAccount = () => false,
 }) {
+  // Teams are the one place others must be able to find you by name.
+  const hasAccount = () => appState.signedIn && !appState.guest;
+
   function selectTeamPane(pane) {
     document.querySelectorAll("[data-team-pane]").forEach((tab) => {
       const active = tab.dataset.teamPane === pane;
@@ -103,8 +107,8 @@ export function createTeamsView({
     // A guest gets one Sign in, in the main card; the list and the shares card
     // have nothing to show yet, so they don't repeat it.
     const sharedCard = shared && shared.closest ? shared.closest(".card") : null;
-    if (sharedCard) sharedCard.hidden = !appState.signedIn;
-    if (!appState.signedIn) {
+    if (sharedCard) sharedCard.hidden = !hasAccount();
+    if (!hasAccount()) {
       list.setAttribute("aria-busy", "false");
       list.innerHTML = "";
       if (shared) shared.innerHTML = "";
@@ -154,39 +158,23 @@ export function createTeamsView({
   // current state (signed out / no teams yet / none picked) instead of a bare
   // blank. It names the state and the one step that changes it; it does not
   // describe what a team holds.
-  const EMPTY_CARD_COPY = {
-    "signed-out": {
-      title: "Teams",
-      body: "Sign in to create or join a team.",
-    },
-    "no-teams": {
-      title: "No teams yet",
-      body: "Create a team, then invite people with a link.",
-    },
-    choose: {
-      title: "No team selected",
-      body: "Choose a team from the directory.",
-    },
-  };
   function renderTeamEmptyCard(kind) {
-    const copy = EMPTY_CARD_COPY[kind] || EMPTY_CARD_COPY.choose;
     const emptyCard = document.querySelector?.("#view-teams .team-empty");
     if (emptyCard) emptyCard.hidden = false;
     const title = document.getElementById("team-empty-title");
-    const body = document.getElementById("team-empty-body");
-    if (title) title.textContent = copy.title;
-    if (body) body.textContent = copy.body;
+    if (title) title.textContent = kind === "choose" ? "No team selected" : "Prepare together";
+    if (kind !== "choose" && emptyCard) import("./shared/first-board.js").then((mod) => mod.mountFirstBoard(emptyCard, "teams"));
     // The page composes around the state: with no team yet the empty card is the
     // first-run panel and carries its own New team (teams.css).
     document.querySelector("#view-teams .teams")?.setAttribute("data-empty", kind);
-    // The signed-out card says "Sign in to create or join a team"; give it the
-    // button to do so (UX walkthrough 2026-10-01 P2-10).
+    const create = document.getElementById("team-empty-new");
+    if (create) create.hidden = kind !== "no-teams";
     const signIn = document.getElementById("team-empty-signin");
     if (signIn) {
       signIn.hidden = kind !== "signed-out";
       if (!signIn.dataset.bound) {
         signIn.dataset.bound = "true";
-        signIn.addEventListener("click", () => requireSignIn("Sign in to create or join a team"));
+        signIn.addEventListener("click", () => requireAccount("Sign in to create or join a team"));
       }
     }
   }
@@ -203,11 +191,11 @@ export function createTeamsView({
     bindTeamTabs();
     // Nothing to search until there is a team (signed out or none yet).
     const searchField = search?.closest?.(".search-field");
-    if (searchField) searchField.hidden = !(appState.signedIn && teamsState.teams.length);
+    if (searchField) searchField.hidden = !(hasAccount() && teamsState.teams.length);
     // A guest already gets the Sign in button in the main card; a second
     // primary "New team" beside it only competes with it.
     const newTeam = document.getElementById("teams-new");
-    if (newTeam) newTeam.hidden = !appState.signedIn;
+    if (newTeam) newTeam.hidden = !hasAccount();
     // Same rule as loadTeams(): until the session is known the collection is not
     // "empty", it is unread.
     if (!appState.authKnown) {
@@ -215,7 +203,7 @@ export function createTeamsView({
       return;
     }
     // hideTeamDetail() re-renders the list; keep the guest's sign-in line.
-    if (!appState.signedIn) {
+    if (!hasAccount()) {
       list.innerHTML = "";
       return;
     }

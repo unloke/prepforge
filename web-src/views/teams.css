@@ -140,7 +140,7 @@
 .team-title .team-role-badge { color: var(--muted); font-weight: 400; }
 /* Delete stands apart from rename and close. */
 #team-detail-delete { margin-inline: 10px; }
-.teams:has(.team-detail:not([hidden])) .team-empty { display: none; }
+.teams:has(.team-detail:not([hidden])) > .team-empty.first-state { display: none; }
 .team-tabs-bar {
   display: flex;
   align-items: center;
@@ -309,20 +309,6 @@ select.team-role-select {
 
 /* ---- Empty + incoming --------------------------------------------------- */
 
-/* The empty state is a work surface with nothing in it yet: one line and its
-   step in the middle of the pane, the way the Library's empty table sits in
-   the middle of its frame. */
-.teams .team-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 24px;
-  text-align: center;
-}
-.team-empty h3 { margin: 0; }
-.team-empty p { margin: 0; max-width: 42ch; }
 .teams .hint[hidden] { display: none; }
 
 /* ---- Invite dialog ------------------------------------------------------ */
@@ -576,17 +562,7 @@ select.team-role-select {
      placeholder keeps the view's height, as it did. */
   .teams > .team-detail:not([hidden]) { display: flex; flex-direction: column; align-self: start; }
   .teams > .team-detail > [data-team-panel] { flex: 1 1 auto; min-height: 0; overflow: auto; }
-  .teams:is([data-empty="no-teams"], [data-empty="signed-out"]) { grid-template-columns: minmax(0, 1fr) 330px; }
-  /* The first-run panel is the pane too: it takes the height and holds the one
-     step where the team would appear, instead of a short card with the rest of
-     the window under it. */
-  .teams:is([data-empty="no-teams"], [data-empty="signed-out"]) > .team-empty { grid-column: 1; grid-row: 1 / -1; align-self: stretch; }
-  .teams:is([data-empty="no-teams"], [data-empty="signed-out"]) > .card.incoming { grid-column: 2; grid-row: 1; align-self: start; }
-  .teams[data-empty="signed-out"] > .team-empty { grid-column: 1 / -1; } /* a guest has no shares card */
-}
-#team-empty-new { display: none; }
-@media (min-width: 1021px) {
-  .teams[data-empty="no-teams"] #team-empty-new { display: inline-flex; }
+  .teams:is([data-empty="no-teams"], [data-empty="signed-out"]) { grid-template-columns: minmax(0, 1fr); }
 }
 
 .teams .card-head h2 {
@@ -598,15 +574,18 @@ select.team-role-select {
 }
 @media (min-width: 1021px) {
   .teams > .team-detail,
-  .teams > .team-empty { grid-column: 2; grid-row: 1 / span 2; align-self: stretch; }
+  .teams[data-empty="choose"] > .team-empty { grid-column: 2; grid-row: 1 / span 2; align-self: stretch; }
 }
+.teams[data-empty="choose"] > .team-empty:not([hidden]) { display: grid; place-items: center; min-height: 160px; }
+.teams[data-empty="choose"] > .team-empty h2 { color: var(--muted); font: inherit; letter-spacing: 0; }
 
 @media (max-width: 1020px) {
   .teams { grid-template-columns: minmax(0, 1fr); }
 }
 .team-row { cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out); }
 
-.teams:is([data-empty="no-teams"], [data-empty="signed-out"]) > .card.dir { display: none; }
+.teams:is([data-empty="no-teams"], [data-empty="signed-out"]) > .card.dir,
+.teams[data-empty="no-teams"] > .incoming:has(.empty-state) { display: none; }
 
 .team-detail[inert] .btn { visibility: hidden; }
 .team-detail[aria-busy="true"] > .team-invite-foot { display: none; }

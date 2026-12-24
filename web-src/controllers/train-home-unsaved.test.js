@@ -8,7 +8,7 @@ import { notices } from "../core/state.js";
 vi.mock("../core/api.js", async (orig) => ({ ...await orig(), api: vi.fn(), localDateString: vi.fn() }));
 vi.mock("../train-play.js", async (orig) => ({ ...await orig(), confirmAbandonGame: vi.fn() }));
 vi.mock("./train-session.js", () => import("./train-session.fixture.js"));
-vi.mock("../account-entry.js", async (orig) => ({ ...await orig(), requireSignIn: vi.fn() }));
+vi.mock("../account-entry.js", async (orig) => ({ ...await orig(), ensureSession: vi.fn(async () => true) }));
 vi.mock("../train-banner.js", () => ({ setTrainBanner: vi.fn(), updateTrainTurnBadge: vi.fn() }));
 
 beforeEach(() => vi.stubGlobal("document", fakeDocument()));
@@ -24,7 +24,7 @@ describe("‹ Train with unsaved progress", () => {
     expect(appState.smart).toBe(smart);
     expect(appState.trainEntryVersion).toBe(4);
     expect(deps.resetTrainBoardIdle).not.toHaveBeenCalled();
-    expect(status).toHaveBeenCalledWith("Couldn't save your progress yet. Try again in a moment.", { tone: "error" });
+    expect(status).toHaveBeenCalledWith("Progress not saved yet. Try again.", { tone: "error" });
     status.mockRestore();
   });
 

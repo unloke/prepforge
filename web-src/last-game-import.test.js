@@ -28,7 +28,7 @@ function importHarness({ pgn = '[White "me"]\n[Black "them"]\n\n1. e4 e5 *', whi
     ...asSlices(appState),
     currentOwnerId: () => appState.accountUserId,
     holdNewGameNudge: vi.fn(() => vi.fn()),
-    requireSignIn: () => true, lichessAccounts: () => [], startLichessOAuth: vi.fn(), syncFetchMyGameButton: vi.fn(),
+    ensureSession: async () => true, lichessAccounts: () => [], startLichessOAuth: vi.fn(),
     api, latestLichessGame: api,
     setStatus: vi.fn(),
     setStatusError: vi.fn(),

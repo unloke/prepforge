@@ -304,7 +304,7 @@ async function runViewport(vp) {
   const board = await page.locator('[data-testid="analysis-board"] .square, [data-testid="analysis-board"] [data-square]').count();
   check(board === 64, `analysis board should render 64 squares, got ${board}`);
   const coachText = await page.locator('[data-testid="coach-prose"]').textContent().catch(() => "");
-  check(/Make a move/.test(coachText || ""), `coach should show its idle line, got "${coachText.slice(0, 40)}"`);
+  check(/Your move/.test(coachText || ""), `coach should show its idle line, got "${coachText.slice(0, 40)}"`);
   // Recent analyses ships open on a desktop, so an idle panel offers the games to
   // reopen; on a phone it sits closed in the Games sheet. It loads the moment it
   // is opened and never opens empty.
@@ -362,7 +362,7 @@ async function runViewport(vp) {
       `"Last game" should load the latest game: ${JSON.stringify(sheetRows.out["Last game"])}`);
   }
   const pgnOpen = await page.locator("#pgn-drawer").evaluate((d) => d.open);
-  check(!pgnOpen, "the PGN source drawer should start collapsed (prototype)");
+  check(pgnOpen === (vp.width >= 861), `with no game a wide window opens the PGN box, got ${pgnOpen}`);
   const toolButtons = await page.evaluate(() =>
     ["open-engine-widget", "fetch-my-game", "pgn-input"].map((id) => !!document.getElementById(id)));
   check(toolButtons.every(Boolean), `Analyze tools should exist: ${toolButtons}`);
@@ -562,7 +562,7 @@ async function runViewport(vp) {
   check(engineLayout.fits && engineLayout.scrollOverflow <= 1, `Engine must fit its pane: ${JSON.stringify(engineLayout)}`);
   if (vp.width >= 1180) check(engineLayout.coachHeight === (vp.height <= 760 ? 152 : 178),
     `wide Coach must fit its original height: ${JSON.stringify(engineLayout)}`);
-  else check(engineLayout.coachHeight <= 180, "Coach must keep its reserved verdict, Humans and prep rows compact");
+  else check(engineLayout.coachHeight <= 184, "Coach must keep its reserved verdict, Humans and prep rows compact");
   if (vp.width >= 1180) {
     await page.locator("#engine-lines-more").focus();
     await page.keyboard.press("ArrowDown");

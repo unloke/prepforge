@@ -62,7 +62,7 @@ describe("session ended", () => {
     const { appState, controller, onOwnerChanged } = makeController({ api, beforeSessionEnd, onReload });
     Object.assign(appState, { signedIn: true, accountUserId: "u1", ownerGeneration: 3 });
     controller.handleAuthRequired();
-    expect(String(overlays[0].innerHTML)).toContain("Your session has ended");
+    expect(String(overlays[0].innerHTML)).toContain("Session ended");
     overlays[0].listeners.click({ target: { dataset: { action: "close" } } });
     await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
     expect(api).toHaveBeenCalledWith("/api/auth/me");
@@ -92,30 +92,30 @@ describe("session ended", () => {
     appState.signedIn = true;
     controller.handleAuthRequired();
     overlays[0].listeners.click({ target: { dataset: { action: "close" } } });
-    await vi.waitFor(() => expect(setStatus).toHaveBeenCalledWith(expect.stringContaining("could not be kept"), { severity: "error" }));
+    await vi.waitFor(() => expect(setStatus).toHaveBeenCalledWith(expect.stringContaining("Sign in to save"), { severity: "error" }));
     expect(onReload).not.toHaveBeenCalled();
     expect(appState.signedIn).toBe(true);
   });
 
-  it("a guest closing the sign-in is not a session end", async () => {
-    const api = vi.fn();
-    const { controller, onReload } = makeController({ api });
+  it("a guest whose session is gone starts over without being asked to sign in", async () => {
+    const api = vi.fn().mockRejectedValue(Object.assign(new Error("gone"), { status: 401 }));
+    const { appState, controller, onReload } = makeController({ api });
+    Object.assign(appState, { signedIn: true, guest: true });
     controller.handleAuthRequired();
-    overlays[0].listeners.click({ target: { dataset: { action: "close" } } });
-    await Promise.resolve();
-    expect(api).not.toHaveBeenCalled();
-    expect(onReload).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+    expect(overlays).toHaveLength(0);
+    expect(appState.signedIn).toBe(false);
   });
 
   it("ignores straggling 401s after sign-in succeeds so the modal stays closed", async () => {
-    const postJson = vi.fn().mockResolvedValue({ id: "u1", display_name: "Alice" });
+    const postJson = vi.fn().mockResolvedValue({ id: "u1", email: "alice@example.com", display_name: "Alice" });
     const onReload = vi.fn();
     const appState = { signedIn: false, accountUsername: null, accountUserId: null };
     const controller = createAccountController({
       appState, api: vi.fn(), postJson, setStatus: vi.fn(), showConfirmModal: vi.fn(),
       refreshAutoMaiaRating: vi.fn(), onReload,
     });
-    controller.handleAuthRequired();
+    controller.openAuthModal("login");
     expect(overlays).toHaveLength(1);
     const fields = {
       email: { value: "alice@example.com", setAttribute() {}, removeAttribute() {} },

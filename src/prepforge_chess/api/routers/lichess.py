@@ -223,14 +223,18 @@ def callback(
 
     # External requests finish before taking the database mutation lock.
     _lock_linked_accounts(db, user.id)
-    # Refuse to attach a Lichess identity already linked to a different user.
+    # Refuse to attach a Lichess identity already linked to a different account.
+    # A guest's hold on it gives way: that browser may never come back.
     existing = db.scalar(
         select(LinkedAccount).where(
             LinkedAccount.provider == PROVIDER, LinkedAccount.provider_user_id == username
         )
     )
     if existing is not None and existing.user_id != user.id:
-        return _oauth_failure("lichess_account_taken")
+        if db.get(User, existing.user_id).email is not None:
+            return _oauth_failure("lichess_account_taken")
+        db.delete(existing)
+        db.flush()
 
     encrypted = encrypt_token(json.dumps(token))
     same_identity = db.scalar(

@@ -127,26 +127,12 @@ describe("Coverage panel state", () => {
     expect(h.gaps.innerHTML).toBe("");
   });
 
-  it("names the action that fills the panel when it is empty", () => {
+  it("is blank under its Scan button until a scan has run", async () => {
     h.controller.paint();
-    expect(h.gaps.innerHTML).toContain("coverage-empty");
-    expect(h.gaps.innerHTML).not.toContain("<button");
-    // An action-sized instruction, not a paragraph about what coverage is:
-    // the latter was standing explanation (AGENTS.md) and the ⓘ already
-    // carries the detail.
-    const text = h.gaps.innerHTML.replace(/<[^>]+>/g, "").trim();
-    expect(text).toBe("Press Scan to check this line.");
-  });
-
-  it("hides the empty state once a scan has run", async () => {
-    h.controller.paint();
-    expect(h.gaps.innerHTML).toContain("coverage-empty");
+    expect(h.gaps.innerHTML).toBe("");
     const running = h.controller.scan();
-    expect(h.gaps.innerHTML).not.toContain("coverage-empty");
     expect(h.gaps.innerHTML).toContain("Starting Maia engine");
     await running;
-    // The empty state is gone for good: the result summary replaces it.
-    expect(h.gaps.innerHTML).not.toContain("coverage-empty");
     expect(h.gaps.innerHTML).toContain("coverage-summary");
   });
 
@@ -361,7 +347,7 @@ describe("Coverage after an edit", () => {
     expect(h.job.startJob).toHaveBeenCalledTimes(1);
   });
 
-  it("returns to the Scan prompt when the rescan cannot finish", async () => {
+  it("returns to the blank panel when the rescan cannot finish", async () => {
     let fail = false;
     const h = harness({
       predictions: async () => { if (fail) throw new Error("Maia stopped"); return [{ move_uci: "e7e5", probability: 1 }]; },
@@ -371,7 +357,7 @@ describe("Coverage after an edit", () => {
     fail = true;
     h.context.build = build(2, edited);
     h.controller.sync();
-    await vi.waitFor(() => expect(h.gaps.innerHTML).toContain("coverage-empty"));
+    await vi.waitFor(() => expect(h.gaps.innerHTML).toBe(""));
     expect(h.controller.isValid()).toBe(false);
   });
 });

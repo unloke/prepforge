@@ -257,13 +257,8 @@
   #view-replay .detail-pane .focus-board { width: min(100%, calc(var(--viewport-height) * 0.46)); max-width: none; align-self: center; margin-inline: auto; }
 
   #view-replay .games-panel > .page-head { gap: 4px; }
+  #view-replay [data-first] #scout-head-action,
+  #view-teams:has(.teams[data-empty="no-teams"]) .page-head-btn { display: none; }
   #view-replay .games-refresh-btn { width: auto; padding-inline: 10px; white-space: nowrap; }
-  #view-replay .games-panel:has(#games-source-chips:empty, .src-chip-signin) .games-refresh-btn { display: none; }
-  #view-replay .toolbar > .src:has(.src-chip-signin) > .src-label { grid-column: auto; }
-  #view-replay .toolbar > .src:has(.src-chip-signin) > .src-chips { display: contents; }
-  #view-replay .games-panel .src-chip.src-chip-signin {
-    justify-self: start;
-    height: var(--control-h);
-    padding-inline: 10px;
-  }
+  #view-replay .games-panel:has(#games-source-chips:empty) .games-refresh-btn { display: none; }
 }

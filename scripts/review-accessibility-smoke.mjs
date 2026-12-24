@@ -114,8 +114,8 @@ try{
   libraryMode='empty';
   await page.reload({waitUntil:'networkidle'});
   await page.locator('.rail [data-view="dashboard"]').click();
-  await page.locator('#dashboard-repertoires .empty-state').waitFor();
-  await page.locator('#dashboard-repertoires [data-lib-action="new"]').click();
+  await page.locator('[data-testid="library-start"] [data-row]:last-child').click();
+  await page.locator('[data-testid="library-start"] [data-start="go"]').click();
   await page.locator('dialog[open] .modal-title').filter({hasText:'New repertoire'}).waitFor();
   await page.keyboard.press('Escape');
   libraryMode='error';

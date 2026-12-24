@@ -16,10 +16,10 @@ import { repertoireLimitMessage } from "../repertoire-limit.js";
 // the functions stay at module level and createTeamsController binds the
 // shell's state and helpers they share, once.
 
-let editRepertoire, refreshDashboardRepertoires, requireSignIn;
+let editRepertoire, refreshDashboardRepertoires, requireAccount;
 
 export function createTeamsController(deps) {
-  ({ editRepertoire, refreshDashboardRepertoires, requireSignIn } = deps);
+  ({ editRepertoire, refreshDashboardRepertoires, requireAccount } = deps);
 
 const TEAM_ROLE_LABELS = { owner: "Owner", admin: "Admin", member: "Member" };
 const teamRoleLabel = (role) => TEAM_ROLE_LABELS[role] || role;
@@ -41,7 +41,7 @@ async function ensureTeamsView() {
     teamsView = mod.createTeamsView({
       appState, teamsState, api, hideTeamDetail, openTeamDetail, loadSharedRepertoires, editRepertoire,
       unshareRepertoireFromTeam, changeTeamShareRole, copySharedRepertoire, teamRoleLabel,
-      postJson, setStatus, setStatusError, showConfirmModal, requireSignIn,
+      postJson, setStatus, setStatusError, showConfirmModal, requireAccount,
     });
   }
   return teamsView;
@@ -241,7 +241,7 @@ async function changeTeamShareRole(teamId, repertoireId, role) {
 async function unshareRepertoireFromTeam(teamId, repertoireId, name) {
   const confirmed = await showConfirmModal({
     title: `Stop sharing "${name}"?`,
-    body: "Team members lose access to it. You can share it again later.",
+    body: "Team members lose access to it.",
     okLabel: "Unshare",
     cancelLabel: "Cancel",
     tone: "danger",
@@ -280,7 +280,7 @@ function saveCreateTeamDraft(value) {
 }
 
 async function createTeam() {
-  if (!requireSignIn("Sign in to create a team", "new-team")) return;
+  if (!requireAccount("Sign in to create a team", "new-team")) return;
   if (activeCreateTeamDialog) return activeCreateTeamDialog;
   let failedWithAuth = false;
   const run = showInputModal({
@@ -343,7 +343,7 @@ async function renameTeam(teamId, currentName) {
 async function deleteTeam(teamId, name) {
   const confirmed = await showConfirmModal({
     title: "Delete team?",
-    body: `"${name}" will be removed and all shared repertoires will become private again. Members lose access.`,
+    body: `"${name}" will be removed. Members lose access to its repertoires.`,
     okLabel: "Delete", cancelLabel: "Cancel", tone: "danger",
   });
   if (!confirmed) return;
@@ -364,7 +364,7 @@ async function addTeamMember(teamId) {
     title: "Add member",
     okLabel: "Add",
     fields: [
-      { name: "lichess_username", label: "Their Lichess username", default: "", hint: "A PrepForge account with Lichess linked is required. Otherwise, use the team's Invite link." },
+      { name: "lichess_username", label: "Their Lichess username", default: "", hint: "They need a PrepForge account with Lichess linked." },
       { name: "role", label: "Role", type: "select", default: "member", options: [{ value: "member", label: "Member" }, { value: "admin", label: "Admin (can manage members)" }] },
     ],
     onInput: (values, overlay) => {
@@ -425,8 +425,8 @@ async function removeTeamMember(teamId, userId, label, isSelf) {
   const confirmed = await showConfirmModal({
     title: isSelf ? "Leave team?" : "Remove member?",
     body: isSelf
-      ? "You'll lose access to repertoires shared with this team. You can be re-added later."
-      : `Remove ${label} from the team? They'll lose access to its shared repertoires.`,
+      ? "You lose access to its repertoires."
+      : `Remove ${label}? They lose access to its repertoires.`,
     okLabel: isSelf ? "Leave" : "Remove",
     cancelLabel: "Cancel",
     tone: "danger",
@@ -492,7 +492,7 @@ async function shareRepertoireIntoTeam(teamId) {
   const candidates = reps.filter((r) => !already.has(r.id));
   if (!candidates.length) {
     setStatus(
-      reps.length ? "All your repertoires are already shared here" : "You have no repertoires to share"
+      reps.length ? "All your repertoires are shared here" : "You have no repertoires to share"
     );
     return;
   }

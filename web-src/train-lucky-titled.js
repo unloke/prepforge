@@ -232,7 +232,7 @@ export async function luckyTitledStart({
 function isTransportError(error) {
   const status = Number(error?.status);
   return status === 429 || status >= 500
-    || /network|failed to fetch|timeout|offline|unavailable|rate limit/i.test(String(error?.message ?? error ?? ""));
+    || /network|failed to fetch|timeout|offline|unavailable|rate limit|Lichess is busy/i.test(String(error?.message ?? error ?? ""));
 }
 
 function leaderboardPlayerNames(payload) {

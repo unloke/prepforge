@@ -1,7 +1,7 @@
 // What this browser holds of the two optional local engines, the full Stockfish
-// net and the Maia 3 model, and the one way to fetch or drop each. Settings, the
-// inline unlock rows and the welcome dialog all read this store, so a download
-// started in one place shows its progress in every other.
+// net and the Maia 3 model, and the one way to fetch or drop each. Settings and
+// the inline unlock rows both read this store, so a download started in one
+// place shows its progress in the other.
 import { engineAssetState, subscribeEngineAsset, isEngineAssetCached, loadEngineNet, removeEngineAsset } from "./engine-assets.js";
 import { fullEngineFits, chooseFullEngine, detectEngineProfile } from "./engine-profile.js";
 import { loadMaia3Manifest, peekSharedMaia3Provider, getSharedMaia3Provider, disposeSharedMaia3Provider, watchSharedMaia3Provider } from "./maia3-provider.js";
@@ -126,7 +126,7 @@ export function createEngineDownloads({
   // Offline and a full disk are answered before a byte moves.
   async function preflight(bytes) {
     const n = nav();
-    if (n?.onLine === false) throw new DownloadBlocked("You're offline. Connect to the internet and retry.");
+    if (n?.onLine === false) throw new DownloadBlocked("You're offline. Retry when connected.");
     const estimate = await n?.storage?.estimate?.().catch(() => null);
     const free = estimate?.quota ? estimate.quota - (estimate.usage || 0) : Infinity;
     if (free < bytes) throw new DownloadBlocked(`Not enough storage: it needs ${formatMB(bytes)} and ${formatMB(Math.max(0, free))} is free.`);
@@ -210,11 +210,11 @@ export function createEngineDownloads({
 export function errorText(id, error) {
   if (error instanceof DownloadBlocked) return error.message;
   const message = String(error?.message || error || "");
-  if (error?.name === "QuotaExceededError" || /quota/i.test(message)) return "Not enough storage to keep it. Free some space and retry.";
+  if (error?.name === "QuotaExceededError" || /quota/i.test(message)) return "Not enough storage. Free some space and retry.";
   if (id === "maia") return maiaErrorText(error);
   const status = /HTTP (\d{3})/.exec(message)?.[1];
   if (status) return `The download failed (HTTP ${status}). Retry.`;
-  if (/fetch|network|offline/i.test(message)) return "The download failed. Check your connection and retry.";
+  if (/fetch|network|offline/i.test(message)) return "Download failed. Check your connection.";
   return "The full engine could not start. Retry.";
 }
 

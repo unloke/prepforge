@@ -16,8 +16,6 @@ it("Home is a page with no board; the Result keeps the final board but no thumb 
 });
 
 it("Home splits into Drill and Practice panes, one primary action each", () => {
-  expect(phone).toContain('#view-train:not([data-train-pane="play"]) .train-row[data-row="play"],');
-  expect(phone).toContain('#view-train[data-train-pane="play"] .train-row:not([data-row="play"]) { display: none; }');
   // Practice's Play is the filled one beside Random.
   expect(phone).toMatch(/\.train-row\[data-row="play"\] \{[^}]*"lucky go";/);
   expect(phone).toMatch(/\[data-row="play"\] \.train-row-go \{[^}]*background: var\(--accent\)/);
@@ -28,7 +26,7 @@ it("Home splits into Drill and Practice panes, one primary action each", () => {
   expect(shell).toMatch(/\.train-row\[data-row="smart"\] \{[^}]*grid-template-areas: "text" "opts" "go" "next";/);
   expect(shell).toMatch(/\.train-row\[data-row="all_lines"\] \{[^}]*grid-template-areas: "text opts go";/);
   expect(shell).toContain("#view-train :is(.train-bots, .train-sec-label) { display: none; }");
-  expect(shell).toContain('#view-train[data-train-pane="play"] .train-row:not([data-row="play"]) { display: none; }');
+  expect(shell).toContain('#view-train[data-train-pane="play"] .train-row:not([data-row="play"]),');
 });
 
 it("a Session's top bar sits over the board and its bottom bar is four labelled icons", () => {

@@ -31,12 +31,12 @@ export function maiaErrorText(error) {
   if (/timed out/i.test(message)) return "Maia did not answer in time. Retry.";
   if (/stalled/i.test(message)) return "The Maia download stopped part-way. Retry.";
   if (/sha256 mismatch|size mismatch|truncated|exceeds manifest/i.test(message)) {
-    return "The Maia download was incomplete or corrupted. Retry.";
+    return "Maia download failed. Retry.";
   }
   // onnxruntime-web could not start its WebAssembly runtime ("no available backend").
-  if (/no available backend|\[wasm\]|RuntimeError/.test(message)) return "Maia could not start in this browser. Reload the page and retry.";
+  if (/no available backend|\[wasm\]|RuntimeError/.test(message)) return "Maia could not start. Reload the page.";
   if (/network|fetch|offline|Failed to/i.test(message)) {
-    return "The Maia download failed. Check your connection and retry.";
+    return "Maia download failed. Check your connection.";
   }
   return message || "Maia could not start. Retry.";
 }

@@ -41,7 +41,8 @@ import { engineWidget, EXPLORER_EVAL_MAX_LINES } from "../core/engine.js";
 import { announceRepertoireChanged } from "../repertoire-changes.js";
 import { showInputModal } from "../core/modals.js";
 import { repertoireLimitMessage } from "../repertoire-limit.js";
-import { requireSignIn } from "../account-entry.js";
+import { ensureSession } from "../account-entry.js";
+import { hooks } from "../core/hooks.js";
 import { handoffs, persistence, shell } from "../core/app-context.js";
 
 const { openSettingsSection, switchView, syncWorkspaceUrl } = shell, { repertoiresChanged } = handoffs, { hardFlushBuild, scheduleBuildFlush } = persistence;
@@ -585,7 +586,7 @@ function paintExplorerEvals(snapshot, mainSnapshot = null) {
 // Compact scope line for the options popover: what the panel shows, nothing more.
 function inspectorScopeText() {
   if (buildDockTab === "coverage") {
-    return "Share of human play at your rating that reaches a move your prepared lines do not answer, within the horizon. Pruned or unmodelled lines count as unchecked.";
+    return "How often players at your rating reach a move you have no answer to";
   }
   if (explorerDb !== "lichess") {
     return explorerOpeningName ? `${explorerOpeningName}. Master games.` : "Master games.";
@@ -687,7 +688,7 @@ async function refreshExplorerPanel() {
     const label = db === "lichess" ? "Players" : "Masters";
     if (explorerModule && error instanceof explorerModule.ExplorerRateLimited) {
       const secs = Math.max(1, Math.ceil(error.retryInMs / 1000));
-      showExplorerHint(rows, `Lichess asks for a short pause - retrying in ~${secs}s.`);
+      showExplorerHint(rows, `Lichess is busy. Retrying in ~${secs}s.`);
       setTimeout(() => { if (seq === explorerSeq) void refreshExplorerPanel(); }, error.retryInMs + 250);
     } else if (/link your lichess account/i.test(error.message || "")) {
       // Use the token response so a slow account refresh never hides Explorer.
@@ -718,7 +719,7 @@ function renderExplorerRows(stats, fen) {
   rows.classList.remove("is-stale");
   rows.removeAttribute("aria-busy");
   if (!stats.moves.length) {
-    showExplorerHint(rows, "No games reached this position - true novelty territory.");
+    showExplorerHint(rows, "No games from here");
     void explorerEvalEngine.sync();
     return;
   }
@@ -981,6 +982,7 @@ function canonicalBuildUci(fen, uci) {
 
 async function onBuildBoardMove(moveUci) {
   if (buildState.buildLoading) return;
+  if (!buildState.build) return void hooks.startMove?.(moveUci);
   // Explorer castling uses king-to-rook UCI; the board, local tree and
   // durable queue all use the standard king destination instead.
   const moveParent = buildState.buildNodeById.get(buildState.buildCurrentNodeId);
@@ -990,45 +992,15 @@ async function onBuildBoardMove(moveUci) {
     return;
   }
   // Show the move immediately. Snapshot the pre-move position so a failed local
-  // apply (or a cancelled repertoire-creation prompt) can roll the board back.
-  // The first-move case (no repertoire yet) skips the optimistic render — it
-  // opens a modal instead.
+  // apply can roll the board back.
   const prevFen = boards.build.fen;
   const prevLegal = boards.build.legalMoves;
-  const hadRep = buildState.build && buildState.buildCurrentNodeId;
-  const optimistic = hadRep ? await optimisticBoardMove(boards.build, prevFen, moveUci) : false;
+  const optimistic = await optimisticBoardMove(boards.build, prevFen, moveUci);
   const rollback = () => {
     if (optimistic && prevFen) {
       boards.build.setPosition({ fen: prevFen, legalMoves: prevLegal, lastMove: null });
     }
   };
-
-  // Bootstrap: the very first move on an empty workspace still creates the
-  // repertoire server-side (a modal), then we play onto its real root locally.
-  if (!hadRep) {
-    // A guest's move would need a repertoire to live in: show the sign-in
-    // gate (with its reason) instead of a "Cancelled" for a choice never made.
-    if (!requireSignIn("Sign in to save moves to a repertoire", "new-repertoire")) {
-      rollback();
-      return;
-    }
-    let created;
-    try {
-      created = await createRepertoirePrompt({
-        title: "Start a new repertoire",
-        defaultName: "New repertoire",
-      });
-    } catch (error) {
-      rollback();
-      setStatusError(error.message);
-      return;
-    }
-    if (!created) {
-      setStatus("Cancelled · playing the move would create a new repertoire");
-      rollback();
-      return;
-    }
-  }
 
   const parentId = buildState.buildCurrentNodeId;
   const parent = buildState.buildNodeById.get(parentId);
@@ -1088,7 +1060,6 @@ function explorerShareLabel(total, allGames) {
 let createRepertoireDialog = null;
 
 async function createRepertoirePrompt({ title, defaultName, openAfter = true, defaultColor = "white" } = {}) {
-  if (!requireSignIn("Sign in to create a repertoire", "new-repertoire")) return null;
   if (createRepertoireDialog) return createRepertoireDialog;
   const full = repertoireLimitMessage();
   createRepertoireDialog = showInputModal({
@@ -1114,6 +1085,7 @@ async function createRepertoirePrompt({ title, defaultName, openAfter = true, de
       }
       const name = (result.name || "").trim() || "New repertoire";
       const color = normalizeRepertoireColor(result.color);
+      if (!(await ensureSession())) return close(null);
       // When opening it, show an empty repertoire on the tab's own temp id right away, so the
       // board and tree are there while the request runs. On failure the
       // optimistic tree is dropped and the previous repertoire is restored.
@@ -1560,7 +1532,7 @@ async function handleNodeContextAction(action, nodeId) {
       // on a node that no longer exists (it would open a modal that silently can't
       // apply). Select through the normal path so board + tree + current id stay in sync.
       if (!buildState.buildNodeById.has(nodeId)) {
-        setStatus("That position is no longer in your repertoire — try again");
+        setStatus("That position is gone. Pick another.");
         return;
       }
       await selectBuildNode(nodeId);

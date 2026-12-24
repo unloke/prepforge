@@ -53,10 +53,10 @@ export function createAccountSection({
     const el = body();
     const data = dataBody();
     if (!el) return;
-    if (!appState.signedIn) {
+    if (!appState.signedIn || appState.guest) {
       el.innerHTML =
-        html`<div class="acct-guest"><div class="acct-actions"><button type="button" class="btn sm primary" data-acct="signin" title="Sign in to your PrepForge account">Sign in to PrepForge</button><button type="button" class="btn sm" data-acct="register" title="Create a PrepForge account">Create PrepForge account</button></div></div>`;
-      if (data) data.innerHTML = "";
+        html`<div class="acct-guest"><div class="acct-actions"><button type="button" class="btn sm primary" data-acct="register">Create account</button><button type="button" class="btn sm" data-acct="signin">Sign in</button></div></div>`;
+      if (data) data.innerHTML = appState.signedIn ? dataHtml() : "";
       return;
     }
     const account = appState.account || {};
@@ -68,22 +68,25 @@ export function createAccountSection({
       : rawEmail.split("@")[0] || "Your account";
     const method = account.hasPassword ? "Email sign-in" : "Google sign-in";
     el.innerHTML =
-      html`<div class="acct-id"><span class="acct-avatar" aria-hidden="true">${initialOf(displayName || rawEmail)}</span><div class="acct-id-text"><div class="acct-id-name"><b data-acct-name${displayName ? "" : html` class="is-placeholder" title="No display name set: this part of your email is shown"`}>${shownName}</b><button type="button" class="btn sm ghost acct-edit" data-acct="rename" aria-label="Edit display name">Edit</button></div><div class="acct-id-email">${email}</div><div class="acct-id-meta"><span class="status-pill">${method}</span></div></div><button type="button" class="btn sm acct-signout" data-acct="signout">Sign out</button></div>${account.hasPassword
+      html`<div class="acct-id"><span class="acct-avatar" aria-hidden="true">${initialOf(displayName || rawEmail)}</span><div class="acct-id-text"><div class="acct-id-name"><b data-acct-name${displayName ? "" : html` class="is-placeholder" title="From your email, until you set a name"`}>${shownName}</b><button type="button" class="btn sm ghost acct-edit" data-acct="rename" aria-label="Edit display name">Edit</button></div><div class="acct-id-email">${email}</div><div class="acct-id-meta"><span class="status-pill">${method}</span></div></div><button type="button" class="btn sm acct-signout" data-acct="signout">Sign out</button></div>${account.hasPassword
         ? row(
           "Password",
           html`<button type="button" class="btn sm" data-acct="password">Change password</button>`,
           "Changing it signs out your other devices.",
         )
         : ""}`;
-    const dataHtml =
-      html`<div class="acct-block-head"><b>Your data</b></div>${row(
+    // Unit tests (and any host without the data slot) get everything in one place.
+    if (data) data.innerHTML = dataHtml();
+    else el.innerHTML += dataHtml();
+  }
+
+  function dataHtml() {
+    const word = appState.guest ? "data" : "account";
+    return html`<div class="acct-block-head"><b>Your data</b></div>${row(
         "Download a copy",
         html`<button type="button" class="btn sm" data-acct="export">Download</button>`,
-        "Profile, games (PGN), repertoires and training history in one JSON file.",
-      )}<details class="acct-danger-zone"><summary>Delete account</summary><div class="acct-danger"><button type="button" class="btn sm danger ghost" data-acct="delete" title="Removes the account and everything it owns. Copies other people already made of your shared repertoires stay theirs. This cannot be undone.">Delete account…</button></div></details>`;
-    // Unit tests (and any host without the data slot) get everything in one place.
-    if (data) data.innerHTML = dataHtml;
-    else el.innerHTML += dataHtml;
+        "Everything in one JSON file",
+      )}<details class="acct-danger-zone"><summary>Delete ${word}</summary><div class="acct-danger"><button type="button" class="btn sm danger ghost" data-acct="delete" title="Removes everything you own. This cannot be undone.">Delete ${word}…</button></div></details>`;
   }
 
   async function refresh() {
@@ -122,7 +125,7 @@ export function createAccountSection({
       okLabel: "Change password",
       validate: (v) => {
         if (!v.current_password) return "Enter your current password.";
-        if (v.new_password.length < 8) return "The new password needs at least 8 characters.";
+        if (v.new_password.length < 8) return "Use at least 8 characters.";
         if (v.new_password !== v.confirm) return "The two new passwords don't match.";
         return "";
       },
@@ -132,7 +135,7 @@ export function createAccountSection({
           new_password: v.new_password,
         }),
     });
-    if (values) setStatus("Password changed — other devices were signed out");
+    if (values) setStatus("Password changed. Other devices signed out.");
   }
 
   async function exportData() {
@@ -148,7 +151,7 @@ export function createAccountSection({
 
   async function deleteAccount() {
     const first = await showConfirmModal({
-      title: "Delete your account?",
+      title: appState.guest ? "Delete your data?" : "Delete your account?",
       body:
         "This permanently removes your repertoires, games, analyses, training history, teams you own " +
         "and linked accounts, and ends every session. Download an export first if you want a copy.",

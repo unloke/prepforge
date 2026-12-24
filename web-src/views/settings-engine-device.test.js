@@ -46,6 +46,7 @@ function setup() {
     appState: { signedIn: true, authKnown: true, settings: {} },
     setStatus: () => {}, saveSettings: async () => {}, loadSettings: async () => {},
     pref: () => "system", setPref: () => {}, effectiveMaiaRating: () => 1500,
+    effectiveStockfishDepth: () => 16,
     getSharedMaia3Provider: () => null, disposeSharedMaia3Provider: () => {},
     showConfirmModal: async () => false, startFen: "start",
     api: async () => ({}), postJson: async () => ({}),

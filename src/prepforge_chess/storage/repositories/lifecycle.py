@@ -2,10 +2,31 @@
 from __future__ import annotations
 
 from typing import Dict, Optional
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, select, true, update
 from sqlalchemy.engine import Connection
 from prepforge_chess.storage import sa_tables as t
 from prepforge_chess.storage.repositories.base import Repository
+
+
+def adopt_owner_data(conn: Connection, source: str, target: str) -> None:
+    """Move what ``source`` owns to ``target``. Where both have the same game or
+    training card, ``target`` keeps its own and the other stays behind."""
+    def absent(table, *keys):
+        return and_(*(
+            table.c[key].not_in(select(table.c[key]).where(table.c.owner_user_id == target, table.c[key].is_not(None)))
+            | table.c[key].is_(None)
+            for key in keys
+        ))
+
+    for column, where in (
+        (t.repertoires.c.owner_user_id, true()),
+        (t.repertoire_ops.c.actor_user_id, true()),
+        (t.training_sessions.c.owner_user_id, true()),
+        (t.train_reviews.c.owner_user_id, true()),
+        (t.training_progress.c.owner_user_id, absent(t.training_progress, "card_key")),
+        (t.games.c.owner_user_id, absent(t.games, "lichess_id", "move_signature")),
+    ):
+        conn.execute(update(column.table).where(column == source, where).values({column: target}))
 
 
 class LifecycleRepository(Repository):

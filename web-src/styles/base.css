@@ -38,7 +38,7 @@
 /* On desktop the link must clear the icon rail, or it lands on the brand mark. */
 @media (min-width: 761px), (orientation: landscape) and (max-height: 520px) {
   .skip-link {
-    left: 72px;
+    left: calc(var(--rail-w) + 12px);
   }
 }
 
@@ -62,9 +62,8 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 100%;
-  /* Reserved rail track (desktop): the fixed 60px rail overlays its track when
-     expanded, so main content and the board never move. Zeroed on mobile. */
-  padding-left: 60px;
+  /* Reserved rail track (desktop). Zeroed on mobile. */
+  padding-left: var(--rail-w);
 }
 
 

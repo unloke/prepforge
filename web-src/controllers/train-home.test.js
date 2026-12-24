@@ -14,7 +14,7 @@ import { formatWorkspaceHash, workspaceLocationFromState } from "../workspace-ur
 vi.mock("../core/api.js", async (orig) => ({ ...await orig(), api: vi.fn(), localDateString: vi.fn() }));
 vi.mock("../train-play.js", async (orig) => ({ ...await orig(), confirmAbandonGame: vi.fn() }));
 vi.mock("./train-session.js", () => import("./train-session.fixture.js"));
-vi.mock("../account-entry.js", async (orig) => ({ ...await orig(), requireSignIn: vi.fn() }));
+vi.mock("../account-entry.js", async (orig) => ({ ...await orig(), ensureSession: vi.fn(async () => true) }));
 vi.mock("../train-banner.js", () => ({ setTrainBanner: vi.fn(), updateTrainTurnBadge: vi.fn() }));
 
 let doc;
@@ -446,18 +446,17 @@ describe("the Due row", () => {
     appState.sessionExpired = false;
     await home.paintTrainHome();
     expect(doc.getElementById("train-due-error").hidden).toBe(true);
-    expect(doc.getElementById("start-train").textContent).toBe("Sign in to train");
   });
 
   it("names the action that fits the account", () => {
-    expect(dueStartState(null, { signedIn: false, hasRepertoire: false })).toEqual({ label: "Sign in to train", action: "signin" });
-    expect(dueStartState(null, { signedIn: true, hasRepertoire: false })).toEqual({ label: "Open Library", action: "library" });
-    expect(dueStartState({ cards: 0 }, { signedIn: true, hasRepertoire: true })).toEqual({ label: "Open Repertoire", action: "build" });
-    expect(dueStartState({ cards: 5 }, { signedIn: true, hasRepertoire: true })).toEqual({ label: "Start", action: "start" });
+    expect(dueStartState(null, { expired: true, hasRepertoire: false })).toEqual({ label: "Sign in to train", action: "signin" });
+    expect(dueStartState(null, { hasRepertoire: false })).toEqual({ label: "Choose an opening", action: "library" });
+    expect(dueStartState({ cards: 0 }, { hasRepertoire: true })).toEqual({ label: "Open Repertoire", action: "build" });
+    expect(dueStartState({ cards: 5 }, { hasRepertoire: true })).toEqual({ label: "Start", action: "start" });
   });
 
   it("says Resume for an unfinished queue of this scope, and the row's line counts what is left", () => {
-    expect(dueStartState({ cards: 5, resumed: true, targets: 3 }, { signedIn: true, hasRepertoire: true }).label).toBe("Resume");
+    expect(dueStartState({ cards: 5, resumed: true, targets: 3 }, { hasRepertoire: true }).label).toBe("Resume");
     expect(dueMeta({ cards: 5, resumed: true, targets: 3 })).toBe("3 moves left");
     expect(dueMeta({ cards: 5, resumed: true, targets: 1 })).toBe("1 move left");
   });

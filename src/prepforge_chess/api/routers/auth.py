@@ -1,5 +1,9 @@
 """Email/password authentication.
 
+A guest is a ``users`` row without an email: made on the first thing worth
+keeping, it becomes an account when it registers, and signing in to an existing
+account brings its work along.
+
 Register / login mint a server-side session and set an HttpOnly cookie. The
 cookie carries an opaque token; the DB stores only its hash. In production the
 cookie is Secure + SameSite=Lax (set in session_cookie.set_session_cookie).
@@ -16,17 +20,18 @@ import smtplib
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from prepforge_chess.api.config import Settings, get_settings
 from prepforge_chess.api.db import get_db
-from prepforge_chess.api.deps import current_user
+from prepforge_chess.api.deps import current_user, current_user_optional
 from prepforge_chess.api.middleware import CSRF_COOKIE
-from prepforge_chess.api.models import AuthSession, PasswordResetToken, User
+from prepforge_chess.api.models import AuthSession, LinkedAccount, PasswordResetToken, User
 from prepforge_chess.api.session_cookie import set_session_cookie
 from prepforge_chess.storage import sa_tables as t
+from prepforge_chess.storage.repositories.lifecycle import adopt_owner_data
 from prepforge_chess.api.ratelimit import (
     clear_account_login_failures,
     client_ip,
@@ -57,7 +62,7 @@ class LoginRequest(BaseModel):
 
 class UserOut(BaseModel):
     id: str
-    email: str
+    email: str | None  # None: a guest
     display_name: str | None
     # Whether the account has a password (email sign-up) or signs in with an
     # OAuth provider only. The Account settings offer "Change password" only
@@ -125,6 +130,29 @@ def _purge_spent_reset_tokens(db: Session) -> None:
     )
 
 
+def _purge_lost_guests(db: Session) -> None:
+    """Delete guests nobody can come back to: no email and no session left. What
+    they owned goes with the row (foreign keys). Does NOT commit."""
+    db.execute(
+        delete(User)
+        .where(User.email.is_(None), ~exists().where(AuthSession.user_id == User.id))
+        .execution_options(synchronize_session=False)
+    )
+
+
+def adopt_guest(db: Session, guest: User | None, user: User) -> None:
+    """Signing in to an existing account from a guest session keeps the guest's
+    work: it moves to the account. Does NOT commit."""
+    if guest is None or guest.email is not None:
+        return
+    adopt_owner_data(db.connection(), guest.id, user.id)
+    main = db.scalar(select(LinkedAccount.id).where(LinkedAccount.user_id == user.id, LinkedAccount.is_primary))
+    links = update(LinkedAccount).where(LinkedAccount.user_id == guest.id)
+    db.execute(links.values(user_id=user.id, **({"is_primary": False} if main else {})))
+    db.expunge(guest)
+    db.execute(delete(User).where(User.id == guest.id).execution_options(synchronize_session=False))
+
+
 def _open_session(
     db: Session, request: Request, response: Response, settings: Settings, user: User
 ) -> None:
@@ -146,8 +174,27 @@ def _open_session(
     # reset links nobody can redeem any more.
     _purge_expired(db, settings)
     _purge_spent_reset_tokens(db)
+    _purge_lost_guests(db)
     db.commit()
     set_session_cookie(response, settings, token)
+
+
+@router.post("/guest", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+@limiter.limit("30/hour")
+def start_guest(
+    request: Request,
+    response: Response,
+    user: User | None = Depends(current_user_optional),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> User:
+    """Give this browser somewhere to keep its work, with nothing to fill in."""
+    if user is None:
+        user = User()
+        db.add(user)
+        db.flush()
+        _open_session(db, request, response, settings, user)
+    return user
 
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
@@ -156,17 +203,18 @@ def register(
     request: Request,
     body: RegisterRequest,
     response: Response,
+    current: User | None = Depends(current_user_optional),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> User:
     email = body.email.lower()
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="email already registered")
-    user = User(
-        email=email,
-        password_hash=hash_password(body.password),
-        display_name=body.display_name,
-    )
+    # A guest who registers keeps everything: the same row gets its email.
+    user = current if current is not None and current.email is None else User()
+    user.email = email
+    user.password_hash = hash_password(body.password)
+    user.display_name = body.display_name
     db.add(user)
     try:
         db.commit()
@@ -185,6 +233,7 @@ def login(
     request: Request,
     body: LoginRequest,
     response: Response,
+    current: User | None = Depends(current_user_optional),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> User:
@@ -205,6 +254,7 @@ def login(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid email or password"
         )
+    adopt_guest(db, current, user)
     _open_session(db, request, response, settings, user)
     return user
 

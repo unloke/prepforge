@@ -4,7 +4,7 @@
 .scout-panel { --fs-s: 13px; --fs-xs: 12px; }
 @media (min-width: 761px) {
   #view-replay .scout-panel > .page-head h1 { font: 400 28px/1 var(--serif); letter-spacing: -0.025em; }
-  #view-replay .scout-panel .toolbar .src-chip:not(.src-chip-signin) {
+  #view-replay .scout-panel .toolbar .src-chip {
     border-color: var(--line-strong);
     border-radius: var(--radius);
     background: var(--panel);

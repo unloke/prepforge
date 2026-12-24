@@ -91,7 +91,7 @@
   #build-sidebar > .panel-body > * { order: 3; }
   #build-sidebar > .panel-body > .shared-banner { order: 0; }
   #build-sidebar > .panel-body > #build-inspector { order: 1; }
-  #build-sidebar > .panel-body > :is(.tree-wrap, #build-inspector, .build-empty),
+  #build-sidebar > .panel-body > :is(.tree-wrap, #build-inspector, .opening-start),
   #build-sidebar > .panel-body > .shared-banner:not([hidden]) {
     border: 0;
     border-radius: var(--radius-card);
@@ -220,22 +220,6 @@
   #view-build #builder-tree .mtree-var { line-height: inherit; margin-block: 0; padding-block: 0; }
   #view-build #builder-tree :is(.mtree-move, .mtree-collapse) { display: inline-block; min-width: 28px; min-height: 28px; box-sizing: border-box; vertical-align: middle; line-height: 1.25; }
   #view-build #builder-tree .mtree-collapse { padding: 0 3px; margin: 0; }
-  /* The empty answer is a card under the board. Three buttons side by side
-     clipped "New repertoire" at 390px, so the one action gets the row and the
-     two alternatives share the row under it. It is padded to fit the panel a
-     740px screen leaves (188px measured): the shared 48px padding put the
-     action row under the thumb bar. */
-  #view-build .build-empty { padding: 10px 20px; gap: 2px; }
-  #view-build .build-empty .row {
-    display: flex;
-    flex-wrap: wrap;
-    align-self: stretch;
-    justify-content: stretch;
-    gap: 8px;
-  }
-  #view-build .build-empty .btn { padding: 0 12px; }
-  #view-build .build-empty .btn.primary { flex: 1 1 100%; }
-  #view-build .build-empty .btn:not(.primary) { flex: 1 1 0; min-width: 0; }
-  #view-build #build-sidebar > .panel-body > :is(.tree-wrap, #build-inspector, .build-empty) { border-radius: 0; background: none; }
+  #view-build #build-sidebar > .panel-body > :is(.tree-wrap, #build-inspector, .opening-start) { border-radius: 0; background: none; }
   #view-build .tree-wrap { padding: 4px 0; font-size: 14px; line-height: 28px; }
 }

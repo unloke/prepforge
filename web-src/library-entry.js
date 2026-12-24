@@ -3,25 +3,28 @@ import { appState, buildState, teamsState, trainState } from "./core/state.js";
 import { api, postJson, setStatus, setStatusError } from "./core/api.js";
 import { normalizeRepertoireColor, repertoireColorField } from "./repertoire-color.js";
 import { repertoireLimitMessage } from "./repertoire-limit.js";
+import { hooks } from "./core/hooks.js";
 import { showInputModal } from "./core/modals.js";
 import { localDateString } from "./core/api.js";
 import { leftOutNote } from "./plural.js";
+import { localBoardInfo } from "./chess-local.js";
 
 // The Library (dashboard) page: its lazy chunk, the listing load, and importing
 // a PGN as a repertoire. The view itself is views/dashboard.js.
 
 let switchView, hydrateBuild, syncViewHeads, openTrain,
-  editRepertoire, openRepertoireContextMenu, createRepertoirePrompt, requireSignIn,
-  openAuthModal, openSettingsSection, parseFenBoard, pieceSvg;
+  editRepertoire, openRepertoireContextMenu, createRepertoirePrompt, ensureSession,
+  openAuthModal, parseFenBoard, pieceSvg;
 
 export let dashboardView = null;
 
 export function createLibrary(deps) {
   ({ switchView, hydrateBuild, syncViewHeads, openTrain,
-    editRepertoire, openRepertoireContextMenu, createRepertoirePrompt, requireSignIn,
-    openAuthModal, openSettingsSection, parseFenBoard, pieceSvg } = deps);
+    editRepertoire, openRepertoireContextMenu, createRepertoirePrompt, ensureSession,
+    openAuthModal, parseFenBoard, pieceSvg } = deps);
+  hooks.createBoard = deps.createBoard;
   return { preloadDashboardView, ensureDashboardView, loadDashboard, refreshDashboardRepertoires,
-    defaultRepertoireNameFromPgn, importRepertoireFromPgnText, promptImportRepertoireFromPgn,
+    startOpening, showBuildStart, defaultRepertoireNameFromPgn, importRepertoireFromPgnText, promptImportRepertoireFromPgn,
     get dashboardView() { return dashboardView; } };
 }
 
@@ -55,19 +58,86 @@ export async function ensureDashboardView() {
       hydrateBuild,
       showInputModal,
       promptImportRepertoireFromPgn,
-      requireSignIn,
-      openSignIn: () => openAuthModal("login"),
+      ensureSession, openAuthModal,
       onLibraryStateChange: syncViewHeads,
       goToView: switchView,
-      openSettingsSection,
       // Library preview mini-board: FEN decode + the product's piece SVGs over
       // the real listing root_fen. Pure DOM helpers — no engine, no board.
       previewRenderers: { parseFenBoard, pieceSvg },
+      showStart: (on) => showLibraryStart(on, mod.mountOpeningStart),
     });
     dashboardView.bind();
   }
   return dashboardView;
 }
+
+// ---- The opening start (opening-start.js) ----------------------------------
+
+const drawOn = (board) => ({
+  show({ fen, lastMove, side, back }) {
+    board.setOrientation(side);
+    board.setPosition({ fen, lastMove, legalMoves: localBoardInfo(fen).legal_moves, back });
+  },
+  point: (ucis, pick) => board.setBranchArrows(ucis, pick),
+});
+
+const startActions = {
+  go: startOpening,
+  import: () => ensureDashboardView().then(() => document.getElementById("dashboard-import-pgn")?.click()),
+  library: () => switchView("dashboard"),
+};
+
+export async function startOpening({ name, color, sans }) {
+  if (!sans.length) {
+    if (await createRepertoirePrompt({ title: "New repertoire", defaultColor: color })) switchView("build");
+    return;
+  }
+  const full = repertoireLimitMessage();
+  if (full) return void setStatusError(full);
+  try {
+    await importRepertoireFromPgnText(`${sans.join(" ")} *`, { name: name || "New repertoire", color, selectEnd: true });
+    await openTrain({ repertoireId: buildState.build.repertoire_id });
+  } catch (error) {
+    setStatusError(error.message);
+  }
+}
+
+let libraryStart = null;
+function showLibraryStart(on, mount) {
+  const view = document.getElementById("view-dashboard");
+  if (!view || view.hasAttribute("data-start") === on) return;
+  view.toggleAttribute("data-start", on);
+  if (!on) return void libraryStart?.stop();
+  if (!libraryStart) {
+    view.insertAdjacentHTML("beforeend", html`<div class="study start-stage" data-testid="library-start"><div class="board-area"><div class="board-stack"><div class="chessboard" id="start-board"></div><svg class="annotations" id="start-annotations"></svg></div></div><section class="opening-start"></section></div>`);
+    const board = hooks.createBoard({ boardId: "start-board", overlayId: "start-annotations", onMove: (uci) => libraryStart.play(uci) });
+    libraryStart = mount(view.querySelector(".opening-start"), {
+      ...drawOn(board), actions: startActions,
+    });
+    document.getElementById("start-board").addEventListener("pointerdown", libraryStart.stop);
+  }
+  libraryStart.open();
+}
+
+// Repertoire with nothing open: the same list, drawing on Repertoire's board.
+let buildStart = null;
+let buildStartShown = false;
+export async function showBuildStart(on, board) {
+  if (on === buildStartShown) return;
+  buildStartShown = on;
+  if (!on) {
+    buildStart?.stop();
+    return board.setBranchArrows([]);
+  }
+  const { mountOpeningStart } = await import("./opening-start.js");
+  if (!buildStartShown) return;
+  buildStart ||= mountOpeningStart(document.getElementById("build-empty"), {
+    ...drawOn(board), actions: startActions, options: () => ({ library: (appState.repertoireList || []).length > 0 }),
+  });
+  buildStart.open();
+}
+// A move on Repertoire's board while the list is up belongs to the list.
+hooks.startMove = (uci) => buildStart?.play(uci);
 
 export async function loadDashboard() {
   let view;
@@ -112,6 +182,7 @@ export function defaultRepertoireNameFromPgn(pgnText) {
 }
 
 export async function importRepertoireFromPgnText(pgnText, { name, color, selectEnd = false }) {
+  if (!(await ensureSession())) throw new Error("Could not save. Try again.");
   const payload = await postJson("/api/repertoires/import-pgn", {
     pgn: pgnText,
     name,
@@ -136,7 +207,7 @@ export async function promptImportRepertoireFromPgn(pgnText = "", {
   const full = repertoireLimitMessage();
   let customName = false;
   return showInputModal({
-    title: fromGame ? "Create repertoire from game" : "Import PGN as repertoire",
+    title: fromGame ? "Create repertoire from game" : "Import PGN",
     okLabel: fromGame ? "Create" : "Import",
     disabled: Boolean(full),
     error: full || "",

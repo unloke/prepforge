@@ -456,7 +456,7 @@ export function createReplayView({
     const warning = sourceErrors ? html`<div class="empty-state" role="alert">${sourceErrors}</div>` : "";
     if (!payload || !payload.games || !payload.games.length) {
       container.innerHTML = replayEmptyLedger(
-        html`<h3>No recent games found</h3><p>Nothing came back from the selected sources. Try a larger sample.</p>`,
+        html`<h3>No recent games found</h3><p>No games found. Try a larger sample.</p>`,
         { headHtml: warning }
       );
       return;

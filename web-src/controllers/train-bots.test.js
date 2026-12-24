@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { bindTrainPhone, paintTrainPane, setTrainPane, trainBotsHtml, trainPane } from "./train-bots.js";
 
 const usable = { maia: true, explorer: false, repertoire: true };
-const reasons = { explorer: "Link Lichess", repertoire: "Sign in" };
+const reasons = { explorer: "Link Lichess", repertoire: "None yet" };
 
 it("renders one card per opponent, the picked one pressed and an unusable one disabled with its reason", () => {
   const out = trainBotsHtml({ usable, selected: "repertoire", reasons }).join("");
@@ -12,7 +12,7 @@ it("renders one card per opponent, the picked one pressed and an unusable one di
   expect(out).toMatch(/class="train-bot is-on" data-book="repertoire" aria-pressed="true"/);
   expect(out).toMatch(/data-book="explorer" aria-pressed="false" disabled/);
   expect(out).toContain('<span class="train-bot-sub">Link Lichess</span>');
-  expect(out).not.toContain("Sign in");
+  expect(out).not.toContain("None yet");
 });
 
 // A plain fake DOM: the view and its two tab buttons, and a localStorage.

@@ -4,13 +4,13 @@
 // what unlocks them instead of going dead.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDocument, setup } from "./controllers/train-home.fixture.js";
-import { createTrainHome } from "./controllers/train-home.js";
+import { createTrainHome, showTrainResult } from "./controllers/train-home.js";
 import { saveRehearsal } from "./train-rehearsal.js";
 import { provideApp } from "./core/app-context.js";
 vi.mock("./core/api.js", async (orig) => ({ ...await orig(), api: vi.fn(), localDateString: vi.fn() }));
 vi.mock("./train-play.js", async (orig) => ({ ...await orig(), confirmAbandonGame: vi.fn() }));
 vi.mock("./controllers/train-session.js", () => import("./controllers/train-session.fixture.js"));
-vi.mock("./account-entry.js", async (orig) => ({ ...await orig(), requireSignIn: vi.fn() }));
+vi.mock("./account-entry.js", async (orig) => ({ ...await orig(), ensureSession: vi.fn(async () => true) }));
 vi.mock("./train-banner.js", () => ({ setTrainBanner: vi.fn(), updateTrainTurnBadge: vi.fn() }));
 
 let doc;
@@ -101,14 +101,14 @@ describe("Home rows", () => {
     await vi.waitFor(() => expect(doc.getElementById("train-due-meta").textContent).toBe("3 moves left"));
     expect(doc.getElementById("train-due-next").innerHTML).toContain("Remaining");
   });
-  it("a guest's drill rows lead to sign-in and stay pressable; Practice still plays", async () => {
+  it("a visitor lands on Practice; Drill leads to an opening", async () => {
     const { deps } = setup({ signedIn: false, repertoireList: [], sharedRepertoireList: [] });
     await createTrainHome(deps).paintTrainHome();
-    for (const id of ["start-train", "start-rehearse"]) {
-      expect(doc.getElementById(id).textContent).toBe("Sign in to train");
-      expect(doc.getElementById(id).dataset.action).toBe("signin");
-      expect(doc.getElementById(id).disabled).toBe(false);
-    }
+    expect(doc.getElementById("start-train").textContent).toBe("Choose an opening");
+    expect(doc.getElementById("start-train").dataset.action).toBe("library");
+    expect(doc.getElementById("start-train").disabled).toBe(false);
+    expect(doc.getElementById("view-train").getAttribute("data-bare")).toBe("");
+    expect(doc.getElementById("view-train").dataset.trainPane).toBe("play");
     expect(doc.getElementById("start-play").disabled).toBe(false);
   });
 
@@ -158,5 +158,19 @@ describe("Home rows", () => {
     await createTrainHome(deps).paintTrainHome();
     expect(doc.getElementById("start-play").disabled).toBe(true);
     expect(doc.getElementById("train-play-reps").hidden).toBe(false);
+  });
+});
+
+describe("the Result", () => {
+  it("offers more moves after a clean run of one own repertoire only", () => {
+    const { appState } = setup({ currentView: "train", trainMode: "smart", trainScope: { repertoireId: "r1" }, repertoireList: [{ id: "r1", name: "Italian" }] });
+    const extend = doc.getElementById("train-summary-extend");
+    showTrainResult({ mode: "smart", title: "Queue complete", cells: [] });
+    expect(extend.hidden).toBe(false);
+    showTrainResult({ mode: "smart", title: "Queue complete", cells: [], missedDrill: { targets: ["n1"] } });
+    expect(extend.hidden).toBe(true);
+    appState.trainScope = null;
+    showTrainResult({ mode: "smart", title: "Queue complete", cells: [] });
+    expect(extend.hidden).toBe(true);
   });
 });

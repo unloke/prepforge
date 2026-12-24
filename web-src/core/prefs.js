@@ -87,21 +87,22 @@ const DEFAULT_PREFS = {
   // Replaces the old "Detect brilliant moves" toggle: with Maia analysis ON,
   // brilliant signals ride the analysis pipeline.
   maiaAnalysis: false,
-  // A guest's pinned Maia rating (a signed-in pin is a server setting).
+  // A guest's strength settings (an account's are server settings).
   maiaRating: null,
+  stockfishDepth: null,
 };
 export const PREF_LABELS = {
-  coordinates: "Board coordinates",
-  legalMoves: "Legal move indicators",
-  lastMoveHighlight: "Highlight last move",
-  lastMovePulse: "Last-move pulse",
-  moveBadges: "Move classification badges",
-  branchArrows: "Repertoire branch arrows",
-  autoQueen: "Always promote to queen",
+  coordinates: "Coordinates",
+  legalMoves: "Legal moves",
+  lastMoveHighlight: "Last move",
+  lastMovePulse: "Move pulse",
+  moveBadges: "Grade badges",
+  branchArrows: "Branch arrows",
+  autoQueen: "Auto-queen",
   flipAnim: "Flip animation",
-  moveAnim: "Move animation",
+  moveAnim: "Animation",
   sounds: "Sound effects",
-  bestArrow: "Engine best-move arrow",
+  bestArrow: "Best-move arrow",
 };
 
 // The stored blob is merged over the defaults, and the theme and accent are
@@ -270,9 +271,17 @@ export const STOCKFISH_MIN_DEPTH = 1;
 export const STOCKFISH_MAX_DEPTH = 30;
 
 export function effectiveStockfishDepth() {
-  const raw = settingsState.settings && Number(settingsState.settings.stockfish_depth);
+  const raw = appState.signedIn ? Number(settingsState.settings?.stockfish_depth) : pref("stockfishDepth");
   const depth = Number.isFinite(raw) ? raw : STOCKFISH_FALLBACK_DEPTH;
   return Math.max(STOCKFISH_MIN_DEPTH, Math.min(STOCKFISH_MAX_DEPTH, Math.round(depth)));
+}
+
+// The strength picked before this browser had a session goes with the new one.
+// Best-effort: a miss leaves the server's defaults, which Settings shows.
+export async function saveDeviceStrength(postJson) {
+  const depth = pref("stockfishDepth"), rating = pref("maiaRating");
+  const patch = { ...(Number.isFinite(depth) && { stockfish_depth: depth }), ...(Number.isFinite(rating) && { maia_rating: rating }) };
+  if (Object.keys(patch).length) await postJson("/api/settings", patch).catch(() => {});
 }
 
 // Best-effort: resolve the player's strength from the linked Lichess account's public

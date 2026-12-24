@@ -1,10 +1,10 @@
 import { explorerClient } from "../explorer-client.js";
 import { html } from "../html.js";
+import { createGuestSession } from "./guest-session.js";
 import { storeSession, storedSession } from "./session-store.js";
 import { authInputError, authReasonFor, authRequestError, cycleAuthFocus, isOpeningKeystroke, markInvalidFields, SLOW_SERVER_NOTE } from "../auth-form.js";
 import { isPopoverOpen, menuKeys, modalDialog, openPopover } from "../core/dialog.js";
 import {
-  AUTH_REQUIRED_MESSAGE,
   clearPendingAction,
   isPendingActionId,
   markAuthReturn,
@@ -46,6 +46,10 @@ export function createAccountController({
   // An expired session cannot flush: this only writes the owner's outbox.
   beforeSessionEnd = null,
   onOwnerChanged = () => {},
+  // A visitor just became a guest: load their (empty) workspace around them.
+  onGuestStarted = async () => {},
+  // Strength picked on this device before there was a session to keep it.
+  saveDeviceStrength = async () => {},
 }) {
   function getStoredLichessUsername() {
     try {
@@ -82,25 +86,22 @@ export function createAccountController({
 
   // The account chip represents the PrepForge session. A linked Lichess identity
   // is optional and remains a separate connection shown in the signed-in menu.
-  // The account lives at the foot of the rail (avatar + name, the label fades
-  // in with the rail) and, on mobile where the rail is hidden, in the More
+  // The account lives at the foot of the rail (avatar over name) and, on mobile where the rail is hidden, in the More
   // sheet. Both render from the same signed-in state.
   function renderAccountChip() {
     const chip = document.getElementById("account-chip");
     const label = document.getElementById("account-label");
     if (!chip || !label) return;
     const name = appState.accountUsername || appState.lichessUsername;
-    const sub = document.getElementById("account-sub");
     const initial = name ? String(name).trim().charAt(0).toUpperCase() : "";
-    const activeSession = appState.signedIn && !appState.sessionExpired;
+    const activeSession = appState.signedIn && !appState.sessionExpired && !appState.guest;
     const paintAvatar = (el) => {
       if (!el) return;
       el.classList.toggle("is-guest", !activeSession);
       if (activeSession && initial) el.textContent = initial;
     };
-    // Page-level guest marker for copy that only applies signed out (the Games
-    // empty state cannot invite a guest to "run a check"). Until the session is
-    // read it is UNKNOWN, so the marker stays off — see the boot hold above.
+    // Until the session is read, whether this is an account is UNKNOWN, so the
+    // marker stays off — see the boot hold above.
     document.body?.classList.toggle("is-guest", appState.authKnown === true && !activeSession);
     paintAvatar(document.getElementById("account-avatar"));
     paintAvatar(document.getElementById("sheet-account-avatar"));
@@ -109,7 +110,6 @@ export function createAccountController({
     if (activeSession) {
       chip.classList.add("is-connected");
       label.textContent = name || "Account";
-      if (sub) sub.textContent = appState.lichessUsername ? `Lichess · ${appState.lichessUsername}` : "Account";
       if (sheetLabel) sheetLabel.textContent = name || "Account";
       chip.setAttribute("aria-haspopup", "menu");
       chip.title = `Signed in as ${name || "your account"}`;
@@ -120,7 +120,6 @@ export function createAccountController({
     } else if (appState.sessionExpired) {
       chip.classList.remove("is-connected");
       label.textContent = "Sign in";
-      if (sub) sub.textContent = "Session ended";
       if (sheetLabel) sheetLabel.textContent = "Sign in";
       chip.removeAttribute("aria-haspopup");
       chip.setAttribute("aria-expanded", "false");
@@ -135,7 +134,6 @@ export function createAccountController({
       // reload flashes. Say nothing instead (the label is empty in the markup).
       chip.classList.remove("is-connected");
       label.textContent = "";
-      if (sub) sub.textContent = "";
       if (sheetLabel) sheetLabel.textContent = "";
       chip.removeAttribute("aria-haspopup");
       chip.setAttribute("aria-expanded", "false");
@@ -145,14 +143,15 @@ export function createAccountController({
         sheetItem.removeAttribute("aria-expanded");
       }
     } else {
+      // A single action, not a menu. A guest has work to keep; a visitor may
+      // have an account to come back to.
+      const action = appState.guest ? "Sign up" : "Sign in";
       chip.classList.remove("is-connected");
-      label.textContent = "Sign in";
-      if (sub) sub.textContent = "Save your library";
-      if (sheetLabel) sheetLabel.textContent = "Sign in";
-      // A guest chip is a single action, not a menu — drop the popup affordance.
+      label.textContent = action;
+      if (sheetLabel) sheetLabel.textContent = action;
       chip.removeAttribute("aria-haspopup");
       chip.setAttribute("aria-expanded", "false");
-      chip.title = "Sign in to PrepForge";
+      chip.title = appState.guest ? "Your work is saved in this browser only" : "Sign in to PrepForge";
       if (sheetItem) {
         sheetItem.removeAttribute("aria-haspopup");
         sheetItem.removeAttribute("aria-expanded");
@@ -170,17 +169,22 @@ export function createAccountController({
     }
   }
 
-  // Owner-scoped actions call server endpoints that require an account. Guard
-  // them up front so a guest gets the sign-in modal — with the reason shown
-  // inside it — instead of a cryptic 401. `pendingActionId` (allowlisted in
-  // auth-gate.js) lets the action resume once the sign-in completes.
-  function requireSignIn(reason = "Sign in (or create an account) to continue", pendingActionId = null, pendingData = null) {
-    if (appState.signedIn && !appState.sessionExpired) return true;
-    openAuthModal("login", {
+  const ensureSession = createGuestSession({
+    appState, postJson, setStatus, applySession, renderAccountChip, onGuestStarted, saveDeviceStrength,
+    onExpired: () => handleAuthRequired(),
+  });
+
+  // What ties people together (teams) needs a name others can find: true for
+  // an account, else the form that makes one. `pendingActionId` (auth-gate.js)
+  // resumes the action after it.
+  function requireAccount(reason, pendingActionId = null, pendingData = null) {
+    const active = appState.signedIn && !appState.sessionExpired;
+    if (active && !appState.guest) return true;
+    openAuthModal(appState.sessionExpired ? "login" : "register", {
       notice: reason,
       pendingAction: pendingActionId,
       pendingData,
-      onDismiss: appState.signedIn ? endExpiredSession : null,
+      onDismiss: appState.sessionExpired ? endExpiredSession : null,
     });
     return false;
   }
@@ -197,17 +201,16 @@ export function createAccountController({
   // and backs off right after the user closed one.
   function handleAuthRequired(reason = "", { pendingAction = null, pendingData = null } = {}) {
     if (isAuthModalOpen() || authSignedInPendingReload) return;
-    const wasSignedIn = appState.signedIn;
-    if (wasSignedIn && !appState.sessionExpired) {
+    // Nobody to sign in: a visitor gets a guest session, a guest whose session
+    // is gone starts over.
+    if (!appState.signedIn) return void ensureSession();
+    if (appState.guest) return void endExpiredSession();
+    if (!appState.sessionExpired) {
       appState.sessionExpired = true;
       closeAccountMenu();
       renderAccountChip();
     }
-    const message =
-      reason ||
-      (wasSignedIn
-        ? "Your session has ended — sign in again to continue."
-        : AUTH_REQUIRED_MESSAGE);
+    const message = reason || "Session ended. Sign in again.";
     if (Date.now() - authDismissedAt < AUTH_PROMPT_COOLDOWN_MS) {
       setStatus(message, { severity: "warning" });
       return;
@@ -216,7 +219,7 @@ export function createAccountController({
       notice: message,
       pendingAction,
       pendingData,
-      onDismiss: wasSignedIn ? endExpiredSession : null,
+      onDismiss: endExpiredSession,
     });
   }
 
@@ -234,7 +237,7 @@ export function createAccountController({
     }
     const kept = await Promise.resolve(beforeSessionEnd?.()).then((ok) => ok !== false, () => false);
     if (!kept) {
-      setStatus("Session ended. Unsaved changes could not be kept on this device; sign in to save them.", { severity: "error" });
+      setStatus("Session ended. Sign in to save your changes.", { severity: "error" });
       return;
     }
     storeSession(null);
@@ -324,10 +327,6 @@ export function createAccountController({
               autocomplete="${currentMode === "register" ? "new-password" : "current-password"}" /></label>`;
         }
       }
-      const intro =
-        currentMode === "forgot"
-          ? html`<p class="modal-copy">Enter the email you signed up with. If it has an account, a single-use reset link is sent there.</p>`
-          : "";
       const forgotLink =
         currentMode === "login"
           ? html`<button class="auth-link" data-action="forgot" type="button">Forgot password?</button>`
@@ -338,19 +337,16 @@ export function createAccountController({
           : currentMode === "register"
             ? "Have an account? Sign in"
             : "Back to sign in";
-      const reasonBlock =
-        reason && signing
-          ? html`<p class="auth-reason" data-auth="reason">${authReasonFor(currentMode, reason)}</p>`
-          : "";
+      // The reason is the title: "Sign in to start training" over a second
+      // "Sign in" said it twice.
+      const title = reason && signing ? html`<h2 id="auth-modal-title" data-auth="reason">${authReasonFor(currentMode, reason)}</h2>` : html`<h2 id="auth-modal-title">${spec.title}</h2>`;
       overlay.innerHTML = html`
         <div class="modal-title auth-modal-title">
-          <h2 id="auth-modal-title">${spec.title}</h2>
+          ${title}
           <button class="auth-close" data-action="close" type="button" aria-label="Close" title="Close">×</button>
         </div>
         <div class="modal-body">
-          ${reasonBlock}
           ${googleBlock}
-          ${intro}
           ${fields}
           ${forgotLink}
           <p class="auth-notice" data-auth="notice" role="status"${message ? "" : " hidden"}>${message}</p>
@@ -363,7 +359,7 @@ export function createAccountController({
       overlay.dataset.mode = currentMode;
       overlay.querySelector("input")?.focus();
     };
-    // Sign-in / create-account screens show the reason as their lead line;
+    // Sign-in / create-account screens show the reason as their title;
     // the recovery screens fall back to the plain notice slot.
     render(mode, { message: mode === "login" || mode === "register" ? "" : reason });
     document.body.appendChild(overlay);
@@ -445,7 +441,7 @@ export function createAccountController({
           }
           render("login", {
             email,
-            message: "If that email has an account, a reset link is on its way. It works once and expires soon.",
+            message: "If that email has an account, a reset link is on its way.",
           });
           return;
         }
@@ -453,17 +449,17 @@ export function createAccountController({
           await postJson("/api/auth/password/reset", { token, password }, requestOptions);
           if (!isCurrent()) return;
           clearResetParam();
-          render("login", { message: "Password updated. Sign in with the new one — other devices were signed out." });
+          render("login", { message: "Password updated. Sign in with the new one." });
           return;
         }
         const endpoint = currentMode === "register" ? "/api/auth/register" : "/api/auth/login";
+        const visiting = !appState.signedIn;
         const me = await postJson(endpoint, { email, password }, requestOptions);
+        if (visiting && currentMode === "register") await saveDeviceStrength();
         if (!isCurrent()) return;
         authSignedInPendingReload = true;
         appState.sessionExpired = false;
-        appState.signedIn = true;
-        if (me?.id) appState.accountUserId = me.id;
-        if (me?.display_name || me?.email) appState.accountUsername = me.display_name || me.email;
+        applySession(me);
         authDismissedAt = Date.now();
         markAuthReturn({ href: window.location.href });
         close({ signedIn: true });
@@ -608,7 +604,7 @@ export function createAccountController({
     railObserver = null;
   }
 
-  // Guest → the chip is a single sign-in action. Signed in → it toggles the
+  // No account → the chip is a single action. An account → it toggles the
   // account menu. `trigger` defaults to the rail chip; `anchor` only positions.
   function onAccountChipClick(anchor = null, { trigger = null } = {}) {
     // Unknown is not signed out: a sign-in form here would ask a signed-in
@@ -618,11 +614,11 @@ export function createAccountController({
       void refreshAuthStatus();
       return;
     }
-    if (!appState.signedIn || appState.sessionExpired) {
+    if (!appState.signedIn || appState.sessionExpired || appState.guest) {
       openAuthModal(
-        "login",
+        appState.guest ? "register" : "login",
         appState.sessionExpired
-          ? { notice: "Your session has ended — sign in again to continue.", onDismiss: endExpiredSession }
+          ? { notice: "Session ended. Sign in again.", onDismiss: endExpiredSession }
           : undefined,
       );
       return;
@@ -698,7 +694,7 @@ export function createAccountController({
   function applySession(me) {
     const id = me.id || null;
     if (appState.accountUserId !== id) explorerClient?.resetAccount();
-    Object.assign(appState, { signedIn: !!id, accountUserId: id, accountUsername: me.display_name || me.email || null });
+    Object.assign(appState, { signedIn: !!id, accountUserId: id, guest: !!id && !me.email, accountUsername: me.display_name || me.email || null });
     appState.account = id ? {
       email: me.email || "", displayName: me.display_name || "", hasPassword: !!me.has_password,
       repertoireLimit: me.repertoire_limit ?? null, repertoireCount: me.repertoire_count ?? null,
@@ -755,7 +751,7 @@ export function createAccountController({
   async function signOut() {
     const confirmed = await showConfirmModal({
       title: "Sign out?",
-      body: "Signs you out on this browser. Your saved repertoires and games stay on your account and return when you sign back in.",
+      body: "Your work stays on your account.",
       okLabel: "Sign out", cancelLabel: "Stay signed in", tone: "danger",
     });
     if (!confirmed) return;
@@ -776,7 +772,7 @@ export function createAccountController({
       const changes = `${pending} unsaved change${pending === 1 ? "" : "s"}`;
       const proceed = await showConfirmModal({
         title: `Sign out with ${changes}?`,
-        body: `${changes.replace(" unsaved", "")} could not be saved just now. They are kept on this device and will sync after you sign back in.`,
+        body: `${changes.replace(" unsaved", "")} will sync when you sign in here again.`,
         okLabel: "Sign out anyway", cancelLabel: "Stay signed in", tone: "danger",
       });
       if (!proceed) {
@@ -788,7 +784,7 @@ export function createAccountController({
       await postJson("/api/auth/logout", {});
     } catch (_) {
       // The session was not rotated server-side; stay put and report the error.
-      setStatus("Sign out failed — you are still signed in. Try again.", { severity: "error" });
+      setStatus("Sign out failed. Try again.", { severity: "error" });
       return;
     }
     try {
@@ -846,9 +842,6 @@ export function createAccountController({
   // BroadcastChannel (see lichess-link.js) the moment the link is saved.
   let linkChannel = null;
   function startLichessOAuth() {
-    // Linking attaches the Lichess identity to a PrepForge account: the server
-    // answers a guest with a 401, which used to open a popup of raw JSON.
-    if (!requireSignIn("Sign in to link your Lichess account", "lichess-link")) return false;
     const w = 520;
     const h = 660;
     const left = window.screenX + Math.max(0, (window.outerWidth - w) / 2);
@@ -865,12 +858,16 @@ export function createAccountController({
         setStatus(OAUTH_ERROR_MESSAGES[event.data?.code] || "Lichess connection failed. Try again.", { severity: "error" });
       }
     };
-    window.open(
-      "/api/lichess/login",
+    // The window opens on the click itself (popup blockers); the link needs a
+    // session to attach to, so a visitor's waits for theirs.
+    const ready = appState.signedIn;
+    const popup = window.open(
+      ready ? "/api/lichess/login" : "about:blank",
       "lichess-oauth",
       `width=${w},height=${h},left=${left},top=${top}`,
     );
     setStatus("Opening Lichess sign-in...");
+    if (!ready) void ensureSession().then((ok) => (ok ? popup?.location.assign("/api/lichess/login") : popup?.close()));
   }
 
   return {
@@ -878,7 +875,8 @@ export function createAccountController({
     setLichessUsername,
     renderAccountChip,
     refreshAuthProviders,
-    requireSignIn,
+    ensureSession,
+    requireAccount,
     handleAuthRequired,
     isAuthModalOpen,
     openAuthModal,
