@@ -11,6 +11,7 @@ import { buildRefutations, collectActionableRefutationGapActions, collectActiona
 import {
   SCOUT_BRANCH_HARD_CEILING,
   attachPrepReplies,
+  lineUcisToWrite,
   fenAfterLine,
   mergeEngineIntoTargets,
   opponentColorStats,
@@ -1209,16 +1210,18 @@ export function buildScoutSectionReport(
       : (profileBaseline ?? (trie.count ? Math.round((trie.score / trie.count) * 100) : colorWdl.scorePct));
 
   const lines = scoutModule.topLines(trie);
-  let graded = lines.map((line) => {
+  function gradeTarget(line) {
     let best = null;
     for (const { rep, lookup } of myLookups) {
       const g = scoutModule.gradeLines(lookup, [line])[0];
       if (!best || g.covered > best.covered) {
-        best = { ...g, repId: rep.id, repName: rep.name, gap: lineGap(lookup, line.ucis, oppColor === "white" ? "black" : "white") };
+        const gap = lineGap(lookup, lineUcisToWrite(line), oppColor === "white" ? "black" : "white");
+        best = { ...g, repId: rep.id, repName: rep.name, gap };
       }
     }
     return best || { ...line, covered: 0, prepared: false, repId: null, repName: null };
-  });
+  }
+  let graded = lines.map(gradeTarget);
 
   const { branches: openingLines } = memoRankedOpeningBranches(
     scoutModule, games,
@@ -1226,10 +1229,7 @@ export function buildScoutSectionReport(
     { speedFilter, trie, baselineScorePct: baseline, limit: SCOUT_BRANCH_HARD_CEILING },
   );
   let weaknessTargets = (planState === "ready" || personalizedPlan?.lines?.length) && personalizedPlan?.lines?.length
-    ? personalizedPlan.lines.map((line) => myLookups.reduce((best, { rep, lookup }) => {
-      const g = scoutModule.gradeLines(lookup, [line])[0];
-      return !best || g.covered > best.covered ? { ...g, repId: rep.id, repName: rep.name, gap: lineGap(lookup, line.ucis, oppColor === "white" ? "black" : "white") } : best;
-    }, null) || { ...line, covered: 0, prepared: false, repId: null, repName: null })
+    ? personalizedPlan.lines.map(gradeTarget)
     : [];
   if (enginePatterns instanceof Map) {
     weaknessTargets = mergeEngineIntoTargets(weaknessTargets, enginePatterns);
@@ -1264,7 +1264,7 @@ export function buildScoutSectionReport(
     lookups,
     refutations,
     oppColor,
-  });
+  }).map(gradeTarget);
 
   const summary = buildScoutSectionSummary(stats, {
     username: username || "opponent",
@@ -1317,7 +1317,7 @@ export function buildScoutSectionReport(
   // A phone's head has a short line for it; the sentence stays its title.
   const coverageShort = myLookups.length ? `${covPct}% prepped` : "No repertoire";
   // Nothing to add when the plan has no rows: the button would open an empty prep.
-  const prepareAll = prepTargets.length
+  const prepareAll = prepTargets.some((line) => !line.prepared)
     ? html`<button type="button" class="btn sm primary scout-prepare-all" data-color="${oppColor}">Add all gaps</button>`
     : "";
 

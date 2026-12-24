@@ -15,7 +15,7 @@ function harness() {
   const deps = {
     ...asSlices(appState), invalidateAnalysisSource: invalidate, sourceIsCurrent: value => value === seq,
     recallAnalysis: vi.fn(async () => { appState.analysis = { game_id: "g2", pgn: "1. d4 d5" }; return true; }),
-    runAnalysis: vi.fn(async () => {}), isBusy: vi.fn(() => false), setStatus: vi.fn(),
+    openLocalReport: vi.fn(async () => true), runAnalysis: vi.fn(async () => {}), isBusy: vi.fn(() => false), setStatus: vi.fn(),
   };
   return { change: createBatchSwitcher(deps), deps, ...asSlices(appState), appState, summary, host, select, old, invalidate };
 }
@@ -30,8 +30,18 @@ describe("completed batch analysis switching", () => {
     expect(h.deps.runAnalysis).not.toHaveBeenCalled();
     h.deps.isBusy.mockReturnValue(false);
     await h.change(h.summary, 1, h.host);
-    expect(h.deps.runAnalysis).toHaveBeenCalledWith({ mode: "multi", selectIndex: 1, fromBatch: true });
+    expect(h.deps.runAnalysis).toHaveBeenCalledWith({ mode: "multi", selectIndex: 1, fromBatch: true, priorGames: h.summary.games });
     expect(h.deps.recallAnalysis).not.toHaveBeenCalled();
+  });
+
+  it("switches completed local games without another engine run", async () => {
+    const h = harness();
+    h.summary.local = true;
+    h.summary.games[1].result = { pgn: "1. d4 d5" };
+    await h.change(h.summary, 1, h.host);
+    expect(h.deps.openLocalReport).toHaveBeenCalledWith(h.summary.games[1].result, 1);
+    expect(h.deps.runAnalysis).not.toHaveBeenCalled();
+    expect(h.summary.selected_index).toBe(1);
   });
 
   it("recalls completed analysis without prepare, engine work, or classify-save", async () => {
@@ -63,7 +73,7 @@ describe("completed batch analysis switching", () => {
     const h = harness();
     h.deps.recallAnalysis.mockImplementation(async (_id, _game, { onMissing }) => { onMissing(); return false; });
     await h.change(h.summary, 1, h.host);
-    expect(h.deps.runAnalysis).toHaveBeenCalledExactlyOnceWith({ mode: "multi", selectIndex: 1, fromBatch: true });
+    expect(h.deps.runAnalysis).toHaveBeenCalledExactlyOnceWith({ mode: "multi", selectIndex: 1, fromBatch: true, priorGames: h.summary.games });
     expect(h.analysisState.analysisMultiPgn).toBe("batch");
   });
 

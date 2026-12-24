@@ -62,7 +62,7 @@ describe("parsePgn", () => {
   });
 
   it.each(["", "not a FEN", "8/8/8/8/8/8/8/8 w - - 0 1"])("rejects invalid FEN headers: %s", (fen) => {
-    expect(parsePgn(`[SetUp "1"]\n[FEN "${fen}"]\n\n1. e4 e5 *`)).toEqual({ ok: false, error: "Invalid FEN header." });
+    expect(parsePgn(`[SetUp "1"]\n[FEN "${fen}"]\n\n1. e4 e5 *`)).toEqual({ ok: false, headers: { SetUp: "1", FEN: fen }, error: "Invalid FEN header." });
   });
 
   it("plays moves from a valid custom starting FEN", () => {

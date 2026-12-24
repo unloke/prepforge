@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { prepareCoverageReply } from "./coverage-plan.js";
 import { Chess } from "chess.js";
 import { buildWalk, coverageTreeKey, runCoverageScan } from "./coverage.js";
 
@@ -292,4 +293,23 @@ describe("first-gap coverage", () => {
     expect(result.gaps.find((g) => g.moveSan === "Be7").impact).toBeCloseTo(0.3);
     mass(result);
   });
+});
+
+it("never borrows own or opponent moves from a sibling of the selected branch", async () => {
+  const alt = ["d4", "d5", "Nf3", "Nf6"];
+  const nodes = tree([["Nf3", "Nf6", "d4", "d5", "c4", "e6", "Nc3"], alt]);
+  const opts = { rootNodeId: nodes.at(-1).id, provider: provider(() => [{ move_uci: "e7e6", probability: 1 }]) };
+  expect(await scan(nodes, opts)).toMatchObject({ unknownMass: 1, gaps: [] });
+  const extended = tree([["Nf3", "Nf6", "d4", "d5", "c4", "e6", "Nc3"], [...alt, "c4"]]);
+  const result = await scan(extended, opts);
+  expect(result.gaps).toHaveLength(1);
+  const [gap] = result.gaps;
+  expect(gap.pathSans.slice(0, 5)).toEqual([...alt, "c4"]);
+  const preview = await prepareCoverageReply({ build: { nodes: extended, color: "white" }, gap,
+    generate: async ({ rootNodeId, build }) => {
+      expect(build.nodes.some((n) => n.id === nodes[1].id)).toBe(false);
+      return { changes: [{ action: "planned_add", tempId: "new", parentRef: rootNodeId, moveUci: "b1c3" }] };
+    } });
+  expect(preview.plan.changes[0].parentRef).toBe(extended.at(-1).id);
+  expect(preview.plan.changes[1].parentRef).toBe(preview.plan.changes[0].tempId);
 });

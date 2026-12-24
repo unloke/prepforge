@@ -78,35 +78,18 @@ export function createCoverageController({
     paint();
     sync();
   }
-  // The summary is ONE breakdown of the same mass, and its figures are printed
-  // to a tenth: whatever a share's own rounding leaves over goes to the next
-  // one, so the printed prepared + missing + unchecked is never over 100%.
-  // A share that rounds to nothing is not printed as "0.0%" (with a 1.2% gap
-  // the page read "0.0% prepared / 100.0% missing / <0.1% unchecked"): the
-  // least significant remainder reads "<0.1%", and a figure that is exactly
-  // zero says so without a tenth.
   function shares() {
-    const tenths = (mass) => Math.round(mass * 1000);
+    // Reserve one tenth for each positive remainder before rounding the
+    // dominant share. A non-empty category must never disappear into 100%.
+    const masses = [result.coveredMass, result.gapMass, result.unknownMass];
+    const tenths = masses.map((mass) => mass > 0 ? Math.max(1, Math.round(mass * 1000)) : 0);
+    const largest = tenths.indexOf(Math.max(...tenths));
+    tenths[largest] += 1000 - tenths.reduce((sum, value) => sum + value, 0);
+    const [prepared, missing, unchecked] = tenths.map((value, i) =>
+      masses[i] > 0 && masses[i] < 0.0005 ? "<0.1%" : `${(value / 10).toFixed(1)}%`);
     const hasUnknown = result.unknownMass > 0;
-    const preparedTenths = tenths(result.coveredMass);
-    // Unchecked keeps at least a tenth of the scale when there is any of it,
-    // and missing takes what the other two leave (never more than its own
-    // rounded share). With prepared at 0.0% the remainder goes to a share that
-    // is actually printed as a number: "<0.1% covered / 99.9% missing /
-    // <0.1% unchecked" left the reader adding up the wrong pair.
-    const uncheckedTenths = hasUnknown ? Math.max(1, tenths(result.unknownMass)) : 0;
-    const missingTenths = hasUnknown
-      ? Math.min(tenths(result.gapMass), Math.max(0, 1000 - preparedTenths - uncheckedTenths))
-      : tenths(result.gapMass);
-    const figure = (value) => (value > 0 && value < 1 ? "<0.1%" : `${value.toFixed(1)}%`);
-    return {
-      prepared: figure(preparedTenths / 10),
-      missing: figure(missingTenths / 10),
-      unchecked: hasUnknown ? figure(uncheckedTenths / 10) : "",
-      aria: hasUnknown
-        ? `${figure(preparedTenths / 10)} prepared, ${figure(missingTenths / 10)} missing, ${figure(uncheckedTenths / 10)} unchecked`
-        : `${figure(preparedTenths / 10)} prepared, ${figure(missingTenths / 10)} missing`,
-    };
+    return { prepared, missing, unchecked: hasUnknown ? unchecked : "",
+      aria: `${prepared} prepared, ${missing} missing` + (hasUnknown ? `, ${unchecked} unchecked` : "") };
   }
   // What the gaps are, in the same words the rows use: the number on the tab
   // is their total.
@@ -310,7 +293,7 @@ export function createCoverageController({
       if (active !== run) return;
       if (run.key !== key() || run.controller.signal.aborted) { job.cancelJob("Scan discarded"); return; }
       result = next;
-      job.completeJob({ title: "Coverage scanned", message: `${pct(next.coveredMass)} prepared` });
+      job.completeJob({ title: "Coverage scanned", message: `${shares().prepared} prepared` });
       onScanned?.();
     } catch (error) {
       if (active !== run) return;

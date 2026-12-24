@@ -40,7 +40,7 @@ def _import_pgn_for_analysis(
     owner: str,
     *,
     mode: str = "single",
-    select_index: int = 0,
+    select_index: int | None = None,
 ) -> tuple[str, dict[str, Any], str]:
     """Import the pasted PGN with explicit multi-game semantics (F-04).
 
@@ -77,6 +77,7 @@ def _import_pgn_for_analysis(
     games_summary = [
         {
             "index": s.index,
+            "pgn": parsed[s.index].text if mode == "multi" and s.game_id else None,
             "game_id": s.game_id,
             "status": s.status,
             "white": s.white,
@@ -88,6 +89,8 @@ def _import_pgn_for_analysis(
     if mode == "single":
         selected = statuses[0]
     else:
+        if select_index is None:
+            select_index = next((s.index for s in statuses if s.game_id and s.status != "failed"), 0)
         if select_index < 0 or select_index >= len(statuses):
             raise ValueError(
                 "select_index {0} is out of range ({1} games).".format(
@@ -125,13 +128,13 @@ def analyze_book(
     owner: str = Depends(current_owner),
     repo: UnitOfWork = Depends(get_repository),
 ) -> Any:
-    """The book Analyze walks a game against: every active repertoire the caller
-    owns, as ``{id, parent_id, uci, depth, is_enabled, is_mainline}`` nodes. No
+    """The book Analyze walks a game against: every repertoire in the caller’s
+    mixed training queue, as ``{id, parent_id, uci, depth, is_enabled, is_mainline}`` nodes. No
     SAN, FEN, evaluations or training state: the coach names a book move from the
     position it already holds. A 304 when the browser already holds this book."""
-    version = active_prep_trees_version(repo.engine, owner)
+    version = active_prep_trees_version(repo.engine, owner, shared=True)
     return conditional_get(request, response, "book", owner, version) or {
-        "repertoires": active_prep_trees(repo.engine, owner)
+        "repertoires": active_prep_trees(repo.engine, owner, shared=True)
     }
 
 
@@ -141,7 +144,7 @@ class PreparePayload(BaseModel):
     # them; "multi" imports every game with per-game status and analyzes the
     # one named by ``select_index``.
     mode: Literal["single", "multi"] = "single"
-    select_index: int = Field(default=0, ge=0, le=PGN_LIMITS.max_analysis_games)
+    select_index: int | None = Field(default=None, ge=0, le=PGN_LIMITS.max_analysis_games)
 
 
 @router.post("/analyze/prepare")
@@ -203,7 +206,7 @@ class ReviewSavePayload(BaseModel):
 
 
 @router.post("/analyze/save")
-@limiter.limit("10/minute")
+@limiter.limit(f"{PGN_LIMITS.max_analysis_games}/minute")
 def save_review(
     request: Request,
     body: ReviewSavePayload,

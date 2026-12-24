@@ -1,3 +1,4 @@
+import { canExport } from "./share-roles.js";
 // Regressions for the 2026-09-30 UX walkthrough fixes on the Repertoire page
 // (Explorer bars, Generate dialog, counts, ⋯ menu, Coverage's Maia gate,
 // delete notice, loading state). Pure helpers run from their real app.js
@@ -138,13 +139,13 @@ describe("Move counts (P2-4)", () => {
 });
 
 describe("Repertoire ⋯ menu", () => {
-  function menuFor(role, readOnly = false) {
+  function menuFor(role, readOnly = false, sharedToken = null) {
     let shown;
-    const appState = { build: role ? { repertoire_id: "r", name: "Open games" } : null,
+    const appState = { sharedToken, build: role ? { role, repertoire_id: "r", name: "Open games" } : null,
       signedIn: true, repertoireList: [{ id: "r", is_active: false }], buildNodeById: new Map() };
     const { openBuildMenu } = compile(["function openBuildMenu(event) {"], {
       ...asSlices(appState), document: { getElementById: () => ({}) }, isBuildReadOnly: () => readOnly,
-      buildRole: () => role, buildView: { activityLabel: () => "Activity", discussionLabel: () => "Discuss position" },
+      canExport, buildRole: () => role, buildView: { activityLabel: () => "Activity", discussionLabel: () => "Discuss position" },
       openOverflowMenu: (_menu, options) => { shown = options.items; },
     });
     openBuildMenu({ preventDefault() {}, stopPropagation() {}, currentTarget: { getBoundingClientRect: () => ({}) } });
@@ -167,6 +168,13 @@ describe("Repertoire ⋯ menu", () => {
     for (const action of ["build-generate", "train", "share", "build-rename", "toggle-active", "delete"]) expect(allowed).not.toContain(action);
     expect(actions(menuFor(null))).toEqual(["build-new-rep"]);
   });
+  it("shows exports only for an account grant with copy access or better", () => {
+    for (const key of ["manage", "build-export-pgn", "build-export-backup"]) {
+      expect(actions(menuFor("view", true))).not.toContain(key);
+      expect(actions(menuFor("copy", true, "public"))).not.toContain(key);
+      expect(actions(menuFor("copy", true))).toContain(key);
+    }
+  });
   it("allows editors to generate without granting owner actions", () => {
     const allowed = actions(menuFor("edit"));
     expect(allowed).toContain("build-generate");
@@ -181,7 +189,7 @@ describe("Repertoire ⋯ menu", () => {
       expect(manage[at + 1]).toEqual({ action: "build-export-backup", label: "Export backup" });
       expect(manage[at + 2]).toEqual({ action: "build-add-pgn", label: "Add lines from PGN…" });
     }
-    expect(actions(menuFor("read", true))).toContain("build-export-backup");
+    expect(actions(menuFor("view", true))).not.toContain("build-export-backup");
     expect(actions(menuFor("read", true))).not.toContain("build-add-pgn");
     expect(actions(menuFor("owner", true))).not.toContain("build-add-pgn");
     expect(actions(menuFor(null))).not.toContain("build-add-pgn");

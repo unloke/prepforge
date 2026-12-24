@@ -1223,14 +1223,21 @@ export function lineCoverage(lookup, lineUcis) {
   return { covered, deepestNodeId: nodeId };
 }
 
-// A line counts as "prepared" when my tree follows it to the opponent's full
-// (scout-depth) length, or at least PREPARED_PLIES deep into the opening.
+/** The moves a write adds: the line, then the suggested reply. */
+export function lineUcisToWrite(line) {
+  const ucis = [...(line?.ucis || [])];
+  if (line?.suggestedReply?.uci) ucis.push(line.suggestedReply.uci);
+  return ucis;
+}
+
+// Fixed sample depth for the game statistic only.
 export const PREPARED_PLIES = 8;
 
 export function gradeLines(lookup, lines) {
   return lines.map((line) => {
-    const { covered, deepestNodeId } = lineCoverage(lookup, line.ucis);
-    const prepared = covered >= Math.min(line.ucis.length, PREPARED_PLIES);
+    const target = lineUcisToWrite(line);
+    const { covered, deepestNodeId } = lineCoverage(lookup, target);
+    const prepared = covered === target.length;
     return { ...line, covered, deepestNodeId, prepared };
   });
 }

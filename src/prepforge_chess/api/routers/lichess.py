@@ -402,6 +402,7 @@ def compare(
                 "departure_reason": s.departure_reason,
                 "repertoire_id": s.repertoire_id,
                 "repertoire_name": s.repertoire_name,
+                "shared": s.shared,
                 "move_san_history": s.move_san_history,
                 "expected_move_uci": s.expected_move_uci,
                 "expected_move_san": s.expected_move_san,

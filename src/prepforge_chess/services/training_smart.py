@@ -266,10 +266,9 @@ class SmartTrainingService:
         ``shared_ids`` names the shared ones (their health badge is not ours)."""
         if self._active_reps is not None:
             return self._active_reps
-        ids = [meta["id"] for meta in self.repository.list_repertoire_metas(
-            owner_user_id=owner_user_id) if meta.get("is_active", True)]
-        self.shared_ids = {meta["id"] for meta in self.repository.list_shared_with(owner_user_id)}
-        ids.extend(sorted(self.shared_ids - set(ids)))
+        scope = self.repository.training_scope(owner_user_id)
+        ids = [rid for rid, _ in scope]
+        self.shared_ids = {rid for rid, shared in scope if shared}
         missing = [rep_id for rep_id in ids if rep_id not in self._rep_cache]
         for rep in self.repository.list_repertoires(
             repertoire_ids=missing, hydrate=False, include_evaluations=False

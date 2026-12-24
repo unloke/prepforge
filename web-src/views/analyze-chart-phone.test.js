@@ -11,11 +11,9 @@ describe("Analyze on a phone", () => {
   it("sets the evaluation over the board as one fixed band on the gutter", () => {
     const band = phone.match(/#view-analyze #analysis-eval-card \{[^}]*\}/)[0];
     expect(band).toMatch(/order: 0/);
-    expect(band).toMatch(/height: var\(--phone-eval-h\)/);
+    expect(band).toMatch(/height: var\(--phone-head-h\)/);
     expect(band).toMatch(/padding: 6px var\(--phone-gutter\)/);
-    // 64px, not 56: the readout is a whole line and the graph under it has to
-    // stay clear of the curve it names.
-    expect(phone).toMatch(/--phone-eval-h: 64px/);
+    expect(phone).not.toMatch(/--phone-head-h:/);
   });
 
   // The position's number is the live engine's: it rides the bar over the

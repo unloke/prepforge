@@ -191,15 +191,15 @@ export function createReviewBar({
       : plan.wrapped
         ? "Retry all positions"
         : "Retry positions";
+    const shown = target ?? m;
+    const emptyText = isPhone() ? "No keys" : "No key moves";
     const nextLabel = !target
-      ? moments.length ? "Only key move" : "No key moves"
+      ? shown ? `Only key move · ${shown.move?.san || shown.label}` : emptyText
       : state.current
         ? `${state.next ? "Next" : "First"} key move: ${describe(target)}`
         : returnToLast
           ? `Back to key move: ${describe(target)}`
           : `Next key move: ${describe(target)}`;
-    const shown = target ?? m;
-    const emptyText = isPhone() ? "No keys" : "No key moves";
     const glyph = (moment) => moment?.grade ? classBadgeSymbol(moment.move?.classification || moment.grade) : moment ? "◇" : "";
     return html`
       <button type="button" class="cr-control cr-step" data-review="prev" aria-label="Previous key move${state.prev ? `: ${describe(state.prev)}` : ""}"${state.prev ? "" : " disabled"}>${icon("prev")}</button>

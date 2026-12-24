@@ -228,7 +228,7 @@ def record_game_training_evidence(
                 departures.append((summary, key, finished))
             if summary.lichess_id in seen:
                 continue
-            targets = {key_for(summary.repertoire_id, n): Rating.Good for n in summary.matched_own_ids}
+            targets = {key_for(rid, n): Rating.Good for rid, n in summary.recalled}
             if miss:
                 targets[key] = Rating.Again
             changed = False

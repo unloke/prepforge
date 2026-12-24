@@ -123,6 +123,7 @@ class RepertoireReader(Protocol):
         hydrate: bool = True,
         include_evaluations: bool = True,
     ) -> Optional[Repertoire]: ...
+    def training_scope(self, user_id: str) -> List[tuple[str, bool]]: ...
     def list_repertoires(
         self,
         owner_user_id: Optional[str] = None,
