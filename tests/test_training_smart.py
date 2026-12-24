@@ -121,23 +121,25 @@ def test_start_resumes_unfinished_session():
     assert again.line_order == first.line_order
 
 
-def test_a_queue_left_overnight_is_planned_again_but_a_rehearsal_resumes():
+def test_a_queue_left_overnight_is_planned_again_but_a_rehearsal_resumes(monkeypatch):
     repository = _repository()
     repertoire, ids = _build(repository)
     owner = tid("t-owner")
     service = SmartTrainingService(repository, owner)
     due = service.start_or_resume(repertoire.id, seed=5, session_size=1)
     rehearsal = service.start_or_resume(repertoire.id, seed=5, rehearse=True)
-    for session, age in ((due, QUEUE_LIFETIME - timedelta(minutes=5)), (rehearsal, timedelta(days=9))):
-        repository.save_training_session(replace(session, updated_at=NOW - age))
+    # Advance the service clock from the actual session, independent of test collection time.
+    now = due.updated_at + QUEUE_LIFETIME
+    monkeypatch.setattr("prepforge_chess.services.training_smart._utc_now", lambda: now)
     assert service.preview(owner, repertoire.id)["resumed"] == 1
-    repository.save_training_session(replace(due, updated_at=NOW - QUEUE_LIFETIME))
+    now += timedelta(seconds=1)
     # c4 came due after the queue was made: the new one leads with it.
     _seed_progress(repository, repertoire.id, [_due(ids["c4"])])
     assert service.preview(owner, repertoire.id)["resumed"] == 0
     again = service.start_or_resume(repertoire.id, session_size=1)
     assert not service.resumed and again.created_at > due.created_at
     assert decode_card(again.line_order[0]).target_ids == (ids["c4"],)
+    now += timedelta(days=9)
     assert service.start_or_resume(repertoire.id, rehearse=True).line_order == rehearsal.line_order
     assert service.resumed
 
