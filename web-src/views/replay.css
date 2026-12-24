@@ -36,7 +36,7 @@
 }
 @media (min-width: 761px) {
   #view-replay .games-panel > .page-head h1 { font: 400 28px/1 var(--serif); letter-spacing: -0.025em; }
-  #view-replay .games-panel .toolbar .src-chip:not(.src-chip-signin) {
+  #view-replay .games-panel .toolbar .src-chip {
     border-color: transparent;
     border-radius: var(--radius);
     background: var(--accent-soft);
@@ -45,7 +45,7 @@
   #view-replay .toolbar .sum-chip { height: var(--control-h); border-radius: var(--radius); padding: 0 8px; gap: 5px; }
   #view-replay .games-panel .toolbar { gap: 6px; }
   #view-replay .games-panel .toolbar :is(.src, .inline-field) { gap: 5px; }
-  #view-replay .games-panel .toolbar .src-chip:not(.src-chip-signin) { padding-inline: 8px; }
+  #view-replay .games-panel .toolbar .src-chip { padding-inline: 8px; }
   #view-replay .games-panel .toolbar #lichess-compare-btn { padding: 0 10px; }
   #view-replay .games-panel .toolbar .sum-chips { gap: 4px; }
 }
@@ -439,8 +439,7 @@
   #view-replay .focus .actions > button.btn { flex: 1 1 0; min-width: 0; }
   #view-replay .focus .actions > a.btn.ghost { flex: none; }
   #view-replay .games-panel:not([data-setup]) > .toolbar { padding: 0; background: none; }
-  #view-replay .games-panel:not([data-setup]) > .toolbar > :is(.src:not(:has(.src-chip-signin, .src-chips:empty)), .inline-field),
-  #view-replay .games-panel:not([data-setup]) > .toolbar > .src:has(.src-chip-signin) > :not(.src-chips) { display: none; }
+  #view-replay .games-panel:not([data-setup]) > .toolbar > :is(.src:not(:has(.src-chips:empty)), .inline-field) { display: none; }
   #games-setup[aria-expanded="true"] { background: var(--line-strong); }
   #view-replay .games-panel .ledger:has(.ledger-empty) > .card-head { display: none; }
   #view-replay .games-panel .ledger-empty.empty-state.big { padding: 28px 18px; }

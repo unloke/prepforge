@@ -18,8 +18,7 @@ function makeController({ api = vi.fn(), postJson = vi.fn(), onOpenSettings = vi
     setStatus,
     showConfirmModal: vi.fn(),
     refreshAutoMaiaRating: vi.fn(),
-    onOpenSettings,
-    onReload,
+    onOpenSettings, onReload,
   });
   return { appState, controller, setStatus, onOpenSettings, onReload };
 }
@@ -177,7 +176,7 @@ describe("sign-in gate", () => {
   it("returns true without a modal when signed in", () => {
     const { appState, controller } = makeController();
     appState.signedIn = true;
-    expect(controller.requireSignIn("Sign in to start training", "train")).toBe(true);
+    expect(controller.requireAccount("Sign in to create a team")).toBe(true);
     expect(overlays).toHaveLength(0);
   });
 
@@ -216,7 +215,6 @@ describe("sign-in gate", () => {
     const button = { dataset: { action: "toggle" }, closest: () => button };
     const preventDefault = vi.fn();
     docListeners.keydown({ key: "Enter", target: button, preventDefault });
-    // Browser default activation fires the button's click unless cancelled.
     if (!preventDefault.mock.calls.length) overlays[0].listeners.click({ target: button });
     expect(overlays[0].dataset.mode).toBe("register");
     expect(postJson).not.toHaveBeenCalled();
@@ -257,25 +255,24 @@ describe("sign-in gate", () => {
 
   it("opens the modal with the reason, a close button and labelled inputs", () => {
     const { controller, setStatus } = makeController();
-    expect(controller.requireSignIn("Sign in to create a repertoire", "new-repertoire")).toBe(false);
+    expect(controller.requireAccount("Sign in to create a team", "new-team")).toBe(false);
     const html = overlays[0].innerHTML;
-    expect(String(html)).toContain("Sign in to create a repertoire");
+    expect(String(html)).toContain("Create an account to create a team");
     expect(String(html)).toContain('data-action="close"');
     expect(String(html)).toContain('for="auth-email"');
     expect(String(html)).toContain('id="auth-email"');
     expect(String(html)).toContain('for="auth-password"');
     expect(String(html)).toContain("auth-switch");
-    // The reason lives in the modal, not a toast hidden behind the backdrop.
     expect(setStatus).not.toHaveBeenCalled();
     expect(JSON.parse(session.get("prepforge.pending_action"))).toMatchObject({
-      id: "new-repertoire",
+      id: "new-team",
       route: "#/dashboard",
     });
   });
 
   it("forgets the pending action when the user closes the modal", () => {
     const { controller } = makeController();
-    controller.requireSignIn("Sign in to create a team", "new-team");
+    controller.requireAccount("Sign in to create a team", "new-team");
     overlays[0].listeners.click({ target: { dataset: { action: "close" } } });
     expect(overlays[0].removed).toBe(true);
     expect(session.has("prepforge.pending_action")).toBe(false);
@@ -286,48 +283,47 @@ describe("sign-in gate", () => {
     const { controller } = makeController();
     const opener = { isConnected: true, getClientRects: () => [{}], focus: vi.fn() };
     document.activeElement = opener;
-    controller.requireSignIn("Sign in to create", "new-team");
+    controller.requireAccount("Sign in to create", "new-team");
     overlays[0].listeners.click({ target: { dataset: { action: "close" } } });
     expect(opener.focus).toHaveBeenCalled();
-  });
-
-  it("keeps the pending action across the Google redirect", () => {
-    const { controller } = makeController();
-    controller.requireSignIn("Sign in to start training", "train");
-    overlays[0].listeners.click({ target: { dataset: { action: "google" } } });
-    expect(window.location.assign).toHaveBeenCalledWith("/api/auth/google/login");
-    expect(session.has("prepforge.pending_action")).toBe(true);
-    expect(session.has("prepforge.auth_return")).toBe(true);
   });
 
   it("passes the team name through the gate and Google redirect", () => {
     const { controller } = makeController();
     const data = { name: "Knight Club" };
-    controller.requireSignIn("Sign in to create", "new-team", data);
+    controller.requireAccount("Sign in to create", "new-team", data);
     overlays[0].listeners.click({ target: { dataset: { action: "google" } } });
+    expect(window.location.assign).toHaveBeenCalledWith("/api/auth/google/login");
+    expect(session.has("prepforge.auth_return")).toBe(true);
     expect(JSON.parse(session.get("prepforge.pending_action")).data).toEqual(data);
     overlays[0].listeners.click({ target: { dataset: { action: "close" } } });
     expect(session.has("prepforge.pending_action")).toBe(false);
   });
 
-  it("does not store an unknown action id", () => {
-    const { controller } = makeController();
-    controller.requireSignIn("Sign in", "rm -rf");
-    expect(session.has("prepforge.pending_action")).toBe(false);
+  it("asks a guest for an account where one is needed", () => {
+    const { appState, controller } = makeController();
+    Object.assign(appState, { signedIn: true, guest: true });
+    expect(controller.requireAccount("Sign in to create a team", "new-team")).toBe(false);
+    expect(overlays[0].dataset.mode).toBe("register");
   });
 
-  it("gates Lichess linking for a guest instead of opening the 401 popup", () => {
-    const { controller } = makeController();
-    expect(controller.startLichessOAuth()).toBe(false);
-    expect(window.open).not.toHaveBeenCalled();
-    expect(String(overlays[0].innerHTML)).toContain("Sign in to link your Lichess account");
+  it("opens Lichess on the click and sends it on once a visitor has a session", async () => {
+    const postJson = vi.fn().mockResolvedValue({ id: "g1", email: null });
+    const { controller } = makeController({ postJson });
+    const assign = vi.fn();
+    window.open = vi.fn(() => ({ location: { assign } }));
+    globalThis.BroadcastChannel = class { close() {} };
+    controller.startLichessOAuth();
+    expect(window.open.mock.calls[0][0]).toBe("about:blank");
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("/api/lichess/login"));
+    delete globalThis.BroadcastChannel;
   });
 
-  it("turns a 401 into the sign-in modal, but backs off right after a dismissal", () => {
-    const { controller, setStatus } = makeController();
+  it("turns an account's 401 into the sign-in modal, but backs off right after a dismissal", () => {
+    const { appState, controller, setStatus } = makeController({ api: vi.fn(async () => ({ id: "u1" })) });
+    Object.assign(appState, { signedIn: true, guest: false });
     controller.handleAuthRequired();
     expect(overlays).toHaveLength(1);
-    // Already open: no second modal.
     controller.handleAuthRequired();
     expect(overlays).toHaveLength(1);
     overlays[0].listeners.click({ target: { dataset: { action: "close" } } });
@@ -398,8 +394,7 @@ describe("account menu focus", () => {
   });
 
   it("gives the sheet account item menu popup semantics only when signed in", () => {
-    const { appState, controller } = makeController();
-    const item = els.get("sheet-account");
+    const { appState, controller } = makeController(), item = els.get("sheet-account");
     controller.renderAccountChip();
     expect(item.getAttribute("aria-haspopup")).toBe(null);
     appState.signedIn = true;
@@ -412,20 +407,21 @@ describe("account menu focus", () => {
   it("the page guest marker follows auth refresh through sign-in, sign-out and sign-in", async () => {
     const classes = new Set();
     document.body = { classList: { toggle: (name, on) => on ? classes.add(name) : classes.delete(name) } };
-    const api = vi.fn().mockResolvedValueOnce({ id: "alice" }).mockResolvedValueOnce({})
-      .mockResolvedValueOnce({ id: "bob" });
+    const api = vi.fn().mockResolvedValueOnce({ id: "alice", email: "alice@example.com" }).mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ id: "bob", email: null }).mockResolvedValueOnce({ id: "bob", email: "bob@example.com" });
     const { appState, controller } = makeController({ api });
     controller.renderAccountChip();
-    // Before the first session read `!signedIn` means UNKNOWN, not "signed out",
-    // so the marker stays off rather than announcing a guest that isn't proven.
+    // Before the first session read `!signedIn` is unknown, not signed out.
     appState.authKnown = false;
     controller.renderAccountChip();
-    expect(classes.has("is-guest")).toBe(false);
-    appState.authKnown = true;
+    expect(classes.has("is-guest")).toBe(false); appState.authKnown = true;
     controller.renderAccountChip();
     expect(classes.has("is-guest")).toBe(true);
     await controller.refreshAuthStatus();
     expect(classes.has("is-guest")).toBe(false);
+    await controller.refreshAuthStatus();
+    expect(classes.has("is-guest")).toBe(true);
+    // A guest session is still a guest until it has an email.
     await controller.refreshAuthStatus();
     expect(classes.has("is-guest")).toBe(true);
     await controller.refreshAuthStatus();

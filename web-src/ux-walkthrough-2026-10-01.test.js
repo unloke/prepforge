@@ -70,7 +70,7 @@ describe("create-account copy and email check (P3-1, P3-2)", () => {
     expect(authInputError("register", { email: "abc@x", password: "longenough" })).toBe("Enter a valid email address.");
     expect(authInputError("register", { email: "abc@x.io", password: "longenough" })).toBe("");
     expect(authInputError("register", { email: "abc@x.io", password: "short" })).toBe(
-      "Password must be at least 8 characters.",
+      "Use at least 8 characters.",
     );
   });
 
@@ -115,13 +115,13 @@ describe("Train save chip names training progress (P2-7)", () => {
     expect(syncChipVariant("dirty", "training").text).not.toMatch(/Unsaved changes/);
     // The queued state says nothing at all: it is the ordinary debounce.
     expect(syncChipVariant("dirty", "training").text).toBe("");
-    expect(syncChipVariant("saved", "training").text).toBe("Progress saved");
+    expect(syncChipVariant("saved", "training").text).toBe("Saved");
     expect(syncChipVariant("syncing", "training").cls).toBe("is-syncing");
   });
 
   it("names automatic repertoire saving and preserves error states", () => {
     expect(syncChipVariant("dirty").text).toBe("Saving…");
-    expect(syncChipVariant("error", "training").text).toBe("Offline — will retry");
+    expect(syncChipVariant("error", "training").text).toBe("Offline");
     expect(syncChipVariant("unknown", "training").cls).toBe("is-saved");
   });
 });

@@ -156,15 +156,11 @@ async function clickTab(page, view) {
   const S = "signed-out";
   const { page, apiCalls, errors } = await openPage({ handler: guestHandler });
   await page.goto(base, { waitUntil: "domcontentloaded" });
-  // Wait for the card itself: a fixed sleep raced the boot on slow runners.
-  await page.waitForSelector('[data-testid="library-signed-out"]', { state: "attached", timeout: 15000 }).catch(() => {});
-  check(S, (await page.locator('[data-testid="library-signed-out"]').count()) === 1, "Library should render the signed-out onboarding card");
-  const libCls = await attr(page.locator("#view-dashboard .lib-list"), "class");
-  check(S, /\bis-empty\b/.test(libCls || ""), "signed-out Library should use the is-empty layout");
-  check(S, !(await page.locator("#lib-cols").isVisible()), "signed-out Library should hide the column header");
-  check(S, !(await page.locator(".lib-list .card-head .seg").isVisible()), "signed-out Library should hide the filter chips");
-  check(S, !(await page.locator(".lib-hint").isVisible()), "signed-out Library should hide the row hint");
-  check(S, (await page.locator("#dashboard-steps:not([hidden]) .step").count()) === 2, "signed-out Get started card should list 2 actions");
+  // Wait for the start itself: a fixed sleep raced the boot on slow runners.
+  await page.waitForSelector('[data-testid="library-start"] [data-start="go"]', { timeout: 15000 }).catch(() => {});
+  check(S, (await page.locator('[data-testid="library-start"] .btn.primary:visible').count()) === 1, "signed-out Library should offer one primary: start the picked opening");
+  check(S, !(await page.locator("#view-dashboard .lib-list").isVisible()), "signed-out Library should show no empty table");
+  check(S, !(await page.locator("#dashboard-today").isVisible()), "signed-out Library should show no Today strip");
   check(S, ownerCalls(apiCalls).length === 0, `signed-out Library made owner-scoped calls: ${ownerCalls(apiCalls).join(", ")}`);
 
   for (const view of ["train", "settings"]) {
@@ -429,8 +425,6 @@ for (const failing of ["/api/dashboard", "/api/repertoires"]) {
   const { page } = await openPage({
     handler: (path) => {
       if (path.startsWith("/api/auth/me")) return SIGNED_IN;
-      // The checklist starts with the first repertoire (an empty Library is
-      // one card with one ask), so this account has one and no Lichess link.
       if (path.startsWith("/api/dashboard")) return { ...EMPTY_DASHBOARD, repertoires: 1 };
       if (path.startsWith("/api/repertoires")) return REPS;
       if (path.startsWith("/api/teams")) return { teams: [] };
@@ -454,9 +448,8 @@ for (const failing of ["/api/dashboard", "/api/repertoires"]) {
   });
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1000);
-  const link = page.locator('#dashboard-steps [data-lib-action="lichess"]');
-  check(S, (await link.count()) === 1, "an unlinked account should offer Link Lichess");
-  await tap(link);
+  await clickTab(page, "replay");
+  await tap(page.locator('[data-testid="games-first"]').getByRole("button", { name: "Link Lichess" }));
   await page.waitForTimeout(3500);
   check(S, await page.locator("#view-settings").isVisible(), "Settings view should be active");
   const active = await attr(page.locator(".settings-nav-link.is-active"), "href");
@@ -471,7 +464,7 @@ for (const failing of ["/api/dashboard", "/api/repertoires"]) {
   await page.close();
 }
 
-// 7: desktop rail account menu follows the collapsing rail --------------------
+// 7: desktop rail account menu ------------------------------------------------
 {
   const S = "rail-account";
   const { page } = await openPage({
@@ -488,8 +481,6 @@ for (const failing of ["/api/dashboard", "/api/repertoires"]) {
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1000);
   const chip = page.locator("#account-chip");
-  await chip.hover();
-  await page.waitForTimeout(400);
   await chip.click();
   await page.waitForTimeout(200);
   const menu = page.locator("#account-menu");
@@ -497,21 +488,20 @@ for (const failing of ["/api/dashboard", "/api/repertoires"]) {
   const openLeft = (await menu.boundingBox())?.x ?? 0;
   const railRight = await page.locator(".rail").evaluate((el) => el.getBoundingClientRect().right);
   check(S, openLeft >= railRight - 1, `menu should open beside the rail (right=${railRight}), got left=${openLeft}`);
-  // Moving into the menu collapses the rail (pointer and focus leave it).
+  // Moving into the menu leaves the rail and the menu where they are.
   const box = await menu.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.waitForTimeout(500);
   const geom = await page.evaluate(() => ({
-    rail: document.querySelector(".rail").getBoundingClientRect().width,
+    railRight: document.querySelector(".rail").getBoundingClientRect().right,
     chipRight: document.getElementById("account-chip").getBoundingClientRect().right,
     menuLeft: document.getElementById("account-menu").getBoundingClientRect().left,
     focusInMenu: !!document.activeElement?.closest("#account-menu"),
     expanded: document.getElementById("account-chip").getAttribute("aria-expanded"),
   }));
-  check(S, geom.rail < 80, `rail should collapse once the pointer is in the menu, width=${geom.rail}`);
+  check(S, geom.railRight === railRight, `the rail should keep its width, ${railRight} → ${geom.railRight}`);
   check(S, Math.abs(geom.menuLeft - (geom.chipRight + 8)) <= 2,
-    `menu should re-anchor to the collapsed trigger (chip right ${geom.chipRight} + 8), got ${geom.menuLeft}`);
-  check(S, geom.menuLeft < 120, `menu must not hang at the expanded rail edge, left=${geom.menuLeft}`);
+    `menu should stay beside its trigger (chip right ${geom.chipRight} + 8), got ${geom.menuLeft}`);
   check(S, geom.focusInMenu, "focus should stay inside the account menu");
   check(S, geom.expanded === "true", "#account-chip should stay aria-expanded=true while open");
   await page.keyboard.press("Escape");

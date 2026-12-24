@@ -30,9 +30,9 @@
   }
   /* A zero streak is not news on the one line the phone has. */
   #view-dashboard .today-streak[data-count="0"] { display: none; }
-  /* No repertoire and no streak: the empty Library card is the whole page. */
-  #view-dashboard #dashboard-today:has(.today-streak[data-count="0"][data-first-run]) { display: none; }
   #view-dashboard .today-flame { width: 18px; height: 18px; }
+  #view-dashboard .today-more:empty { display: none; }
+  #view-dashboard .today-body:has(> .today-more:empty) .today-queue { grid-row: 1 / -1; align-self: center; }
   #view-dashboard:has(.lib-list.is-empty:not(:has(.lib-no-match))) #library-search-toggle { display: none; }
   #view-dashboard .today-count { color: inherit; font: inherit; }
   #view-dashboard .today-unit { display: block; color: inherit; font-size: inherit; }
@@ -158,7 +158,7 @@
   .lib-row .lib-mastery b { color: var(--muted); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
   .lib-row.is-shared .lib-cell-mastery { display: none; }
   #view-dashboard .lib-row .lib-cell-queue .kchip { flex: none; position: relative; min-height: 24px; margin-block: -3px; padding: 0 4px; font-size: 13px; white-space: nowrap; border-color: transparent; background: none; }
-  #view-dashboard .lib-row .lib-cell-queue button.kchip { color: var(--accent); font-weight: 600; }
+  #view-dashboard .lib-row .lib-cell-queue button.kchip { color: var(--accent-text); font-weight: 600; }
   .lib-row button.kchip::after { content: ""; position: absolute; inset: -6px -2px -8px; }
   #view-dashboard .lib-row.is-disabled { background: color-mix(in srgb, var(--surface-3) 45%, transparent); }
   #view-dashboard .lib-row.is-disabled button.kchip { color: var(--muted); opacity: 0.7; background: none; }
@@ -169,55 +169,9 @@
     .lib-row .lib-cell-mastery { padding-left: 4px; }
   }
 
-  #view-dashboard .steps.card { padding: 4px 0; background: var(--panel); }
-  #view-dashboard .steps .card-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-height: 0; margin: 0; padding: 8px 6px 4px 14px; }
-  #view-dashboard .steps .card-head h2 { flex: 1; font-size: 14px; }
-  #view-dashboard .steps .setup-bar { margin: 0 14px 4px; }
-  #view-dashboard .steps .setup-dismiss { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
-  #view-dashboard .step.is-done { display: none; }
-  /* The phone checklist hides the finished steps, so a step's number points at
-     a list the phone never drew: one visible step was left reading "2". The
-     title leads instead. */
-  #view-dashboard .step[data-setup-step] { grid-template-columns: minmax(0, 1fr) auto; }
-  #view-dashboard .step .step-n { display: none; }
-  /* A first-run step (signed out, or nothing built yet) is a short paragraph
-     and its action: the action goes under the words, so the title is not
-     squeezed into a 120px column beside a 150px pill. */
   /* An empty or failed list has nothing to search; its card carries its own
      actions (Import PGN, Try again). */
   #view-dashboard .lib:has(.lib-list:is(.is-empty, .is-error):not(:has(.lib-no-match))) #library-search-toggle { display: none; }
-  #view-dashboard .step-text { font-size: 14px; }
-  /* A step is one tappable row with a chevron, as the Chess.com home's
-     cards are: its button repeated the title ("Link your Lichess account" ·
-     "Link Lichess") and squeezed the title onto two lines beside a 150px pill,
-     or dropped under a paragraph as a lone pill. The button stays (its label
-     is its accessible name) and its hit area is the whole row. */
-  #view-dashboard .step { position: relative; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 4px; min-height: 44px; margin: 0; padding: 10px 2px 10px 14px; border: 0; }
-  #view-dashboard .step + .step { box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */ }
-  #view-dashboard .step-text b { display: block; font-size: 15px; font-weight: 500; }
-  #view-dashboard .step-text p { margin: 2px 0 0; color: var(--muted); font-size: 13px; line-height: 1.35; }
-  #view-dashboard .step .btn {
-    position: static;
-    display: grid;
-    place-items: center;
-    width: 36px;
-    min-width: 36px;
-    height: 36px;
-    padding: 0;
-    overflow: hidden;
-    border: 0;
-    text-indent: 200%;
-    white-space: nowrap;
-  }
-  #view-dashboard .step .btn {
-    background: var(--label);
-    color: transparent;
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E") center / 20px no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E") center / 20px no-repeat;
-  }
-  #view-dashboard .step .btn::after { content: ""; position: absolute; inset: 0; }
-  #view-dashboard .step:has(.btn:active) { background: var(--surface-3); }
-  /* Signed out: one row of two equal actions, Sign in the filled one. */
   #view-dashboard .empty-state.big .row { display: flex; flex-wrap: nowrap; gap: 8px; width: 100%; }
   #view-dashboard .empty-state.big .row .btn { flex: 1 1 0; min-width: 0; }
 }

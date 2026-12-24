@@ -2,7 +2,7 @@ import { html } from "../html.js";
 import { appState, analysisState, boards } from "../core/state.js";
 import { api, currentOwnerId, localDayOf, setStatus, setStatusError } from "../core/api.js";
 import { holdNewGameNudge, latestLichessGame, lichessAccounts, markLichessSeen, orientAnalysisForSelf, orientAnalysisFromPgn,
-  requireSignIn, startLichessOAuth, syncFetchMyGameButton } from "../account-entry.js";
+  startLichessOAuth } from "../account-entry.js";
 import { analysisHistoryResult } from "../analyze-orient.js";
 import { parsePgn } from "../analyze-pgn.js";
 import { createAnalysisStudySaver } from "../analyze-study.js";
@@ -43,7 +43,6 @@ function latestGameHandoff() {
 }
 
 export async function fetchMyLichessGame(accountId = null) {
-  if (!requireSignIn("Sign in to load your latest Lichess game", "my-last-game")) return;
   if (!appState.lichessUsername && !lichessAccounts().length) {
     setStatus("Connect a Lichess account first");
     startLichessOAuth();
@@ -71,7 +70,6 @@ export async function fetchMyLichessGame(accountId = null) {
     if (button?.dataset.wasDisabled === token) {
       delete button.dataset.wasDisabled;
       button.disabled = false;
-      syncFetchMyGameButton();
     }
   }
 }

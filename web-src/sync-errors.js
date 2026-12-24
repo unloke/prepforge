@@ -107,27 +107,22 @@ function retryAfterFromError(error) {
  */
 export function describeSyncError(info, ctx = {}) {
   const count = ctx.count || 0;
-  const noun = count === 1 ? "edit" : `${count} edits`;
+  const noun = `${count || 1} ${count > 1 ? "edits" : "edit"}`;
   switch (info.kind) {
     case "auth":
-      return `Waiting for sign-in — ${noun} kept on this device and saved after you sign in.`;
-    case "csrf":
-      return `Save blocked by a stale security token — ${noun} kept and retried automatically.`;
+      return `Sign in to save ${noun}. Kept on this device.`;
     case "forbidden":
-      return `You can no longer edit this repertoire — ${noun} could not be saved.`;
+      return `You can no longer edit this repertoire. ${noun} not saved.`;
     case "rate-limit": {
       const ms = info.retryAfterMs != null ? info.retryAfterMs : ctx.retryAfterMs;
-      const secs = ms ? Math.max(1, Math.ceil(ms / 1000)) : null;
-      return secs
-        ? `Rate limited — saving again in ~${secs}s. ${noun} kept.`
-        : `Rate limited — ${noun} kept and saved shortly.`;
+      return ms ? `Saving ${noun} in ~${Math.max(1, Math.ceil(ms / 1000))}s` : `Saving ${noun} shortly`;
     }
     case "validation":
-      if (!count) return "Some attempts could not be saved and are kept for review.";
-      return `${noun} could not be saved and ${count === 1 ? "is kept" : "are kept"} for review.`;
+      return count ? `${noun} not saved. Kept for review.` : "Some attempts not saved. Kept for review.";
+    case "csrf":
     case "server":
     case "network":
     default:
-      return `Offline or server busy — ${noun} kept on this device. Retrying automatically.`;
+      return `Offline. ${noun} kept on this device.`;
   }
 }

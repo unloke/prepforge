@@ -4,15 +4,9 @@ import { appSource } from "./test-app-source.js";
 
 const source = appSource();
 function harness() {
-  const input = { value: "demo PGN" }, drawer = { open: false };
-  const runAnalysis = vi.fn(() => Promise.resolve());
   const deps = {
-    document: { getElementById: (id) => id === "pgn-input" ? input : drawer },
-    switchView: vi.fn(), runAnalysis, setStatus: vi.fn(), setStatusError: vi.fn(),
+    switchView: vi.fn(), setStatusError: vi.fn(), createTeam: vi.fn(async () => {}),
     appState: { signedIn: true }, isPendingActionId,
-    window: { location: { href: "http://x/#/analyze" } },
-    parseWorkspaceLocation: () => ({ ply: null }), showAnalysisPly: vi.fn(),
-    libraryEntry: { promptImportRepertoireFromPgn: vi.fn() }, createRepertoirePrompt: vi.fn(),
   };
   const start = source.indexOf("const PENDING_ACTION_HANDLERS = {");
   const end = source.indexOf("\n};", start) + 3;
@@ -26,33 +20,29 @@ function harness() {
     setItem: (key, value) => values.set(key, value),
     removeItem: (key) => values.delete(key),
   };
-  return { input, drawer, runAnalysis, resume, storage, deps };
+  return { resume, storage, deps };
 }
 
-describe("Library pending actions", () => {
-  for (const returned of [false, true]) {
-    for (const [id, method] of [["import-pgn", "promptImportRepertoireFromPgn"], ["new-repertoire", "createRepertoirePrompt"]]) {
-      it(`reopens ${id} once after ${returned ? "OAuth" : "password sign-in"}`, async () => {
-        const h = harness();
-        savePendingAction(id, { storage: h.storage, route: "#/dashboard" });
-        await h.resume({ pending: takePendingAction({ storage: h.storage }), returned });
-        await h.resume({ pending: takePendingAction({ storage: h.storage }), returned });
-        expect((id === "import-pgn" ? h.deps.libraryEntry : h.deps)[method]).toHaveBeenCalledTimes(1);
-        if (id === "import-pgn") expect(h.deps.switchView).toHaveBeenCalledWith("dashboard");
-      });
-    }
-  }
-  it("does not open a dialog without a pending action or while signed out", async () => {
+describe("the pending action", () => {
+  it("reopens New team once after signing up", async () => {
+    const h = harness();
+    savePendingAction("new-team", { storage: h.storage, route: "#/teams" });
+    await h.resume({ pending: takePendingAction({ storage: h.storage }) });
+    await h.resume({ pending: takePendingAction({ storage: h.storage }) });
+    expect(h.deps.createTeam).toHaveBeenCalledTimes(1);
+    expect(h.deps.switchView).toHaveBeenCalledWith("teams");
+  });
+  it("does nothing without one or while signed out", async () => {
     const h = harness();
     await h.resume();
     h.deps.appState.signedIn = false;
-    await h.resume({ pending: { id: "import-pgn" } });
-    expect(h.deps.libraryEntry.promptImportRepertoireFromPgn).not.toHaveBeenCalled();
+    await h.resume({ pending: { id: "new-team" } });
+    expect(h.deps.createTeam).not.toHaveBeenCalled();
   });
-  it("reports a failed resumed dialog through the existing error path", async () => {
+  it("reports a failed dialog through the existing error path", async () => {
     const h = harness();
-    h.deps.libraryEntry.promptImportRepertoireFromPgn.mockRejectedValueOnce(new Error("Unavailable"));
-    await h.resume({ pending: { id: "import-pgn" } });
+    h.deps.createTeam.mockRejectedValueOnce(new Error("Unavailable"));
+    await h.resume({ pending: { id: "new-team" } });
     expect(h.deps.setStatusError).toHaveBeenCalledWith("Unavailable");
   });
 });

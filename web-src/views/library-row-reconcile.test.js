@@ -250,7 +250,7 @@ describe("Library row reconciliation", () => {
       hydrateBuild: vi.fn(),
       showInputModal: vi.fn(),
       promptImportRepertoireFromPgn: vi.fn(),
-      requireSignIn: vi.fn(),
+      ensureSession: vi.fn(async () => true),
       goToView: vi.fn(),
     });
   }

@@ -72,7 +72,7 @@ export async function promptBuildPgnMerge() {
     okLabel: "Add moves",
     fields: [
       { name: "pgn", label: "PGN", type: "textarea", default: "" },
-      { name: "moves-only", type: "note", label: "Only the moves are added, not comments or arrows." },
+      { name: "moves-only", type: "note", label: "Moves only, without comments or arrows." },
     ],
     onInput: (_values, overlay) => addFilePicker(overlay),
     onSubmit: (values, close) => {

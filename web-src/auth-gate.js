@@ -1,9 +1,9 @@
-// Unified sign-in gate helpers (pure, DOM-free so they unit-test in node).
+// Account gate helpers (pure, DOM-free so they unit-test in node).
 //
-// Account-only entry points call requireSignIn(reason, pendingActionId). When a
-// guest is bounced to the sign-in modal, the interrupted action is remembered in
-// sessionStorage so it can resume after the sign-in reload — including the
-// Google OAuth round trip, which lands back on "/?signed_in=1".
+// Few things need an account: requireAccount(reason, pendingActionId) opens the
+// form, and the interrupted action is remembered in sessionStorage so it can
+// resume after the reload — including the Google OAuth round trip, which lands
+// back on "/?signed_in=1".
 //
 // Only ids on this allowlist ever resume; the stored value is data (an id and
 // an in-app hash route), never code, and anything else is dropped on read.
@@ -13,20 +13,11 @@ export const AUTH_RETURN_KEY = "prepforge.auth_return";
 // A sign-in that takes longer than this is no longer "the same" intent.
 export const PENDING_ACTION_TTL_MS = 15 * 60 * 1000;
 
-export const PENDING_ACTIONS = Object.freeze([
-  "new-repertoire",
-  "import-pgn",
-  "new-team",
-  "train",
-  "games-check",
-  "scout-start",
-  "lichess-link",
-  "my-last-game",
-]);
+export const PENDING_ACTIONS = Object.freeze(["new-team"]);
 const PENDING_ACTION_SET = new Set(PENDING_ACTIONS);
 
 // Shown in place of the backend's raw "not authenticated" detail.
-export const AUTH_REQUIRED_MESSAGE = "Sign in (or create an account) to continue.";
+export const AUTH_REQUIRED_MESSAGE = "Sign in to continue.";
 
 export function isPendingActionId(id) {
   return typeof id === "string" && PENDING_ACTION_SET.has(id);
@@ -49,20 +40,10 @@ function safeStorage(storage) {
   }
 }
 
-const MOVE_UCI_RE = /^[a-h][1-8][a-h][1-8][qrbn]?$/i;
-
-// Action payloads kept with the same once-only, expiring record as the
-// interrupted action: Build's first played move,
-// and Create Team's typed team name.
+// Create Team's typed name, kept with the same once-only, expiring record.
 function pendingActionData(id, data) {
-  if (!data || typeof data !== "object") return null;
-  if (id === "new-repertoire" && typeof data.moveUci === "string" && MOVE_UCI_RE.test(data.moveUci.trim())) {
-    return { moveUci: data.moveUci.trim().toLowerCase() };
-  }
-  if (id === "new-team" && typeof data.name === "string" && data.name.trim()) {
-    return { name: data.name.trim().slice(0, 120) };
-  }
-  return null;
+  const name = id === "new-team" && typeof data?.name === "string" ? data.name.trim() : "";
+  return name ? { name: name.slice(0, 120) } : null;
 }
 
 export function savePendingAction(id, { route = "", data = null, storage, now = Date.now() } = {}) {

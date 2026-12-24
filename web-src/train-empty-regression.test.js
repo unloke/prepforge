@@ -51,7 +51,7 @@ it.each([
 it("a real failure is named as one, still in the row", async () => {
   const { run, deps } = harness(rejecting("database is down", 500));
   await run();
-  expect(deps.trainRowError).toHaveBeenCalledWith("smart", "Couldn't build your queue. Try again in a moment.");
+  expect(deps.trainRowError).toHaveBeenCalledWith("smart", "Couldn't build your queue. Try again.");
   expect(deps.setStatusError).not.toHaveBeenCalled();
 });
 

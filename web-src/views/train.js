@@ -1,5 +1,4 @@
 import { html } from "../html.js";
-import { TRAINING_SYNC_TEXT } from "../sync-chip.js";
 import { START_FEN, moveTextHtml } from "../move-text.js";
 import { sessionMoves } from "../train-moves.js";
 // Train tab rendering (lazy-loaded from app.js).
@@ -56,10 +55,8 @@ export function createTrainView({
   function renderTrainSync() {
     const el = document.getElementById("train-sync");
     if (!el) return;
-    const quiet = !TRAINING_SYNC_TEXT.includes(trainState.trainSyncState);
     renderSyncChip(el, trainState.trainSyncState, "training");
-    el.hidden = quiet;
-    if (quiet) el.textContent = "";
+    el.hidden = !el.textContent;
   }
 
   // One stats line: the run and the misses, first answers only.

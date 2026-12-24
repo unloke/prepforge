@@ -128,7 +128,7 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
         button.onclick = async () => {
           await showInputModal({
             title: `Restore edit r${button.dataset.revert}?`, okLabel: "Restore edit",
-            fields: [{ name: "scope", type: "note", label: "Restore this tree edit. Subsequent changes are checked for conflicts. Training history is not restored." }],
+            fields: [{ name: "scope", type: "note", label: "Restore this edit. Training history stays as it is." }],
             onSubmit: async (values, finish) => {
               const payload = await postBuildWrite("/api/build/activity/revert", { repertoire_id: repertoireId, revision: Number(button.dataset.revert) });
               if (rid() === repertoireId) await hydrateBuild(payload, buildState.buildCurrentNodeId);

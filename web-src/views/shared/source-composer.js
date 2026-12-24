@@ -306,7 +306,7 @@ export function openSourceComposer({
     const listBody =
       linked.length || visibleExternals.length
         ? html`${linkedRows}${externalRows}`
-        : html`<p class="muted">No sources yet — add a username below.</p>`;
+        : "";
     overlay.innerHTML =
       html`<div class="src-popover" role="dialog" aria-modal="false" aria-label="${title}"><div class="src-head"><span class="src-title">${title}</span><span class="src-count">${pickedCount} account${pickedCount === 1 ? "" : "s"}</span><button type="button" class="src-done" data-testid="src-done" data-src-done>Done</button></div><label class="src-row is-self" data-src-self><input type="checkbox" data-testid="src-self-checkbox" data-src-self-checkbox${selfChecked ? " checked" : ""}${state === "mixed" ? html` aria-checked="mixed"` : ""} /><span class="src-name">Self${linkedCount && state !== "none"
         ? state === "mixed"

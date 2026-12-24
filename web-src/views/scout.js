@@ -94,8 +94,7 @@ export function createScoutView(deps) {
     openAnalyzeGame,
     openTrainPlayTwin = null,
     scoutPickedUsernames = () => [],
-    // Unified sign-in gate (app.js): false + sign-in modal for a guest.
-    requireSignIn = () => true,
+    ensureSession = async () => true,
   } = deps;
   // Scout history (scout-history.js): this account's saved runs, and a hook for the
   // History list. From deps or, in the app, useHistory() once the controller binds it.
@@ -1237,9 +1236,7 @@ export function createScoutView(deps) {
   }
 
   async function startScout() {
-    // Scout reads your repertoires and the account-scoped Explorer proxy; a
-    // guest gets the sign-in gate instead of a "not authenticated" banner.
-    if (!requireSignIn("Sign in to scout an opponent", "scout-start")) return;
+    if (!(await ensureSession())) return;
     const initToken = initGuard.tryBegin();
     if (initToken == null) return;
 
@@ -1251,7 +1248,7 @@ export function createScoutView(deps) {
     if (!usernames.length) {
       initGuard.finish(initToken);
       updateScoutControls();
-      setStatus("No Scout sources selected. Open Add and pick Self, an account, or a username.");
+      setStatus("Add a Lichess username first.");
       return;
     }
     const color = colorSel?.value || "both";

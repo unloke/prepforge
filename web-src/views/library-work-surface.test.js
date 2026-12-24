@@ -2,8 +2,7 @@
 //
 // The table card used to be told to take the height it was given, so a page
 // with three repertoires showed them in the top third and about 70% of the card
-// was empty white below them; the setup checklist beside it ended far short, so
-// the row of cards finished ragged as well. A list is not a work surface: it
+// was empty white below them. A list is not a work surface: it
 // sizes to its rows. The one case that still needs a floor is the empty library,
 // whose card centres the first-run invitation.
 import { expect, it } from "vitest";
@@ -31,22 +30,6 @@ it("the empty library's card is its invitation, not a floor", () => {
   // under the invitation (102px, then 48px). The invitation is the card's only
   // content, so the card is its height.
   expect(css).not.toMatch(/\.lib-list\.is-empty:not\(\.is-error\)\) > \.lib-list \{ min-height/);
-});
-
-it("the checklist's rows stay a list on an empty library", () => {
-  // The rows used to grow to fill the card, which spread three steps over
-  // half a screen of white with a metre of nothing between them.
-  const step = rule(".lib-grid:has(> .lib-list.is-empty:not(.is-error)) .step {");
-  expect(step).toMatch(/flex:\s*0 0 auto/);
-  expect(step).not.toMatch(/max-height/);
-});
-
-it("a step keeps its title beside its action", () => {
-  // The steps run across the card while they fit, on a minimum width. At 240px
-  // a step was narrower than its title plus its button, so "Link your Lichess
-  // account" broke in two and the third step dropped alone onto a second line.
-  const step = rule(".steps > .step {");
-  expect(step).toMatch(/min-width:\s*320px/);
 });
 
 it("the error card stands where the empty card stands", () => {

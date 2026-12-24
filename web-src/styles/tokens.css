@@ -48,6 +48,8 @@
   --surface-3: #e5e8e2;  /* active step: hover, pressed, recessed track */
   --key: var(--surface-3);  /* a button's resting fill: a key, never an outline */
   --key-hover: var(--line);
+  --key-top: rgba(255, 255, 255, 0.75); /* the light on a key's top edge */
+  --key-lip: rgba(20, 28, 32, 0.16);    /* the lip it stands on; a press takes it away */
   --float: #ffffff;      /* raised: anything that floats over the page */
 
   /* -- Text ------------------------------------------------------------ */
@@ -78,9 +80,9 @@
 
   /* Ink on an accent fill: white on the default blue in light. */
   --accent-ink: #ffffff;
-  /* Ink on --accent-strong hover fills. Light stays white; dark uses the
-     accent ink so strong pale-blue fills keep their contrast. */
-  --accent-strong-ink: #ffffff;
+  /* The accent fill under a pointer, and the lip of an accent key. */
+  --accent-hover: color-mix(in srgb, var(--accent) 88%, #000);
+  --accent-lip: color-mix(in srgb, var(--accent) 62%, #000);
   /* Text-safe companion for --accent (AA on panel/panel-soft/bg and on
      --accent-soft; pinned by visual-system.test.js). */
   --accent-text: #2433ac;
@@ -179,14 +181,15 @@
   --fs-xs: 11px;
 
   /* -- Radii, elevation, control sizes ------------------------------------ */
-  --radius: 5px;      /* controls, small chips */
-  --radius-card: 8px; /* cards, popovers, dialogs */
+  --radius: 7px;      /* controls, small chips */
+  --radius-card: 10px; /* cards, popovers, dialogs */
   --radius-chip: 4px; /* status and kind pills: one step under a control */
   /* One control-size system. Every button, field and menu row takes its height
      from these three tokens; a phone (phone.css) and a touch screen (touch.css)
      change the tokens, never a control's own geometry. Controls that share a
      row share a token, so a row is one height. */
-  --control-h: 30px;    /* default button, field, select (44px on phones) */
+  --control-h: 32px;    /* default button, field, select (44px on phones) */
+  --rail-w: 76px;
   --control-h-sm: var(--control-h); /* .btn.sm: the same height, smaller type and padding */
   --menu-row-h: 30px;   /* one row in a menu or popover (48px on phones) */
   /* -- Spacing scale ----------------------------------------------------
@@ -249,6 +252,10 @@
   --panel-soft: #181b20;
   --surface-3: #1f2329;
   --float: #1b1f25;
+  --key: #262b32;
+  --key-hover: #303640;
+  --key-top: rgba(255, 255, 255, 0.06);
+  --key-lip: rgba(0, 0, 0, 0.5);
 
   /* Text */
   --text: #e4e7e9;
@@ -267,14 +274,13 @@
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.75 6 7.75l3-3' fill='none' stroke='%238e98a0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
   /* The accent */
-  --accent: #96a3ff;
+  --accent: #5566ee;
   --accent-soft: #1e2246;
   --accent-line: #343c7c;
   --accent-strong: #bcc3ff;
   --accent-text: #aeb7ff;
   --on-accent: #ffffff;
-  --accent-ink: #0d1030;
-  --accent-strong-ink: var(--accent-ink);
+  --accent-ink: #ffffff;
 
   /* Semantic status */
   --danger: #ef6b5b;

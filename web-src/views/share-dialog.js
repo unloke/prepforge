@@ -159,7 +159,7 @@ export async function runShareDialog(repertoireId, {
         if (state.link?.share_enabled) {
           const ok = await confirm({
             title: "Turn off the link?",
-            body: "The link stops working. Turning it back on makes a new one.",
+            body: "The current link stops working.",
             okLabel: "Turn off",
             tone: "danger",
           });
@@ -176,7 +176,7 @@ export async function runShareDialog(repertoireId, {
       } else if (action.type === "rotate") {
         const ok = await confirm({
           title: "Reset the link?",
-          body: "The current link stops working. Anyone you sent it to will need the new one.",
+          body: "The current link stops working.",
           okLabel: "Reset link",
           tone: "danger",
         });

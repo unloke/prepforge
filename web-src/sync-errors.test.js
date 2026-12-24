@@ -49,7 +49,7 @@ describe("classifySyncError", () => {
     const info = classifySyncError({ status: 403, detail: "You can't edit this repertoire.", message: "You can't edit this repertoire." });
     expect(info.kind).toBe("forbidden");
     expect(info.retriable).toBe(false);
-    expect(describeSyncError(info, { count: 3 })).toBe("You can no longer edit this repertoire — 3 edits could not be saved.");
+    expect(describeSyncError(info, { count: 3 })).toBe("You can no longer edit this repertoire. 3 edits not saved.");
   });
 
   it("keeps the draft on 409 conflict but does not auto-retry it", () => {
@@ -95,19 +95,19 @@ describe("describeSyncError", () => {
   it("makes waiting-for-sign-in and waiting-for-network look different (R-04)", () => {
     const auth = describeSyncError(classifySyncError({ status: 401 }), { count: 2 });
     const offline = describeSyncError(classifySyncError(null), { count: 2 });
-    expect(auth).toContain("sign-in");
+    expect(auth).toContain("Sign in");
     expect(auth).toContain("2 edits");
-    expect(offline).toContain("Retrying automatically");
+    expect(offline).toContain("Offline");
     expect(auth).not.toBe(offline);
   });
 
   it("uses singular wording for exactly one edit", () => {
     const one = describeSyncError(classifySyncError({ status: 422 }), { count: 1 });
-    expect(one).toBe("edit could not be saved and is kept for review.");
+    expect(one).toBe("1 edit not saved. Kept for review.");
     const many = describeSyncError(classifySyncError({ status: 422 }), { count: 3 });
-    expect(many).toBe("3 edits could not be saved and are kept for review.");
+    expect(many).toBe("3 edits not saved. Kept for review.");
     const none = describeSyncError(classifySyncError({ status: 422 }), {});
-    expect(none).toContain("kept for review");
+    expect(none).toContain("Kept for review");
   });
 
   it("carries the rate-limit wait into the message", () => {
@@ -115,8 +115,8 @@ describe("describeSyncError", () => {
       { kind: "rate-limit", retryAfterMs: 5000 },
       { count: 1 },
     );
-    expect(withHint).toBe("Rate limited — saving again in ~5s. edit kept.");
+    expect(withHint).toBe("Saving 1 edit in ~5s");
     const withoutHint = describeSyncError({ kind: "rate-limit", retryAfterMs: null }, {});
-    expect(withoutHint).toContain("saved shortly");
+    expect(withoutHint).toContain("shortly");
   });
 });

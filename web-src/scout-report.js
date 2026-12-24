@@ -604,7 +604,7 @@ function explorerA11ySummary(explorerReads) {
 
 // A masters comparison that failed says so; one with nothing to compare stays quiet.
 const LOAD_FAILED = "Couldn't load the masters comparison.";
-const EXPLORER_FAILED = { auth: "Masters comparison needs your Lichess account linked.", "masters-unavailable": LOAD_FAILED, error: LOAD_FAILED, "rate-limited": "Lichess is limiting requests; the masters comparison will load on the next Scout run." };
+const EXPLORER_FAILED = { auth: "Link Lichess to compare with masters.", "masters-unavailable": LOAD_FAILED, error: LOAD_FAILED, "rate-limited": "Lichess is busy. Masters data loads next run." };
 
 function renderScoutExplorerReads(explorerReads) {
   const failed = !explorerReads?.available && EXPLORER_FAILED[explorerReads?.reason];
@@ -615,7 +615,7 @@ function renderScoutExplorerReads(explorerReads) {
   if (explorerReads.theoryDeviation?.available && dev) {
     chips.push(
       readChip(
-        `How often they choose it (${dev.games} games) vs how often masters do in the same position`,
+        `How often they choose it (${dev.games} games), against masters`,
         "More than the book",
         `${dev.label} ${dev.opponentSharePct}% vs masters ${dev.mastersSharePct}%`,
       ),
@@ -676,7 +676,7 @@ function renderScoutRepertoireReads(stats) {
   if (main && main.plies >= 2) {
     chips.push(
       readChip(
-        "The route most of their games follow, as far as at least 1 in 10 of their games still share it",
+        "Where most of their games go",
         "Predictable until",
         `${main.label} · ${Math.round(main.share * 100)}% of games`,
       ),
@@ -1399,7 +1399,7 @@ export function buildScoutSectionReport(
 // is built; the device that cannot run the opponent model gets a blocking state instead.
 function scoutPlanBodyHtml(planState, prepRows, listHead) {
   if (planState === "unavailable") {
-    return html`<div class="scout-plan-blocked muted hint" role="status">This device can't run the opponent model. Open Scout on a computer with a recent Chrome or Edge.</div>`;
+    return html`<div class="scout-plan-blocked muted hint" role="status">This device can't run the opponent model. Try Chrome or Edge on a computer.</div>`;
   }
   if (planState === "ready") {
     return prepRows.length

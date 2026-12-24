@@ -17,9 +17,10 @@ from sqlalchemy.orm import Session
 
 from prepforge_chess.api.config import Settings, get_settings
 from prepforge_chess.api.db import get_db
+from prepforge_chess.api.deps import current_user_optional
 from prepforge_chess.api.models import AuthSession, PasswordResetToken, User
 from prepforge_chess.api.ratelimit import limiter
-from prepforge_chess.api.routers.auth import _open_session
+from prepforge_chess.api.routers.auth import _open_session, adopt_guest
 from prepforge_chess.api.security import decrypt_token, encrypt_token
 from prepforge_chess.services.google_oauth import (
     GoogleOAuthError,
@@ -83,6 +84,7 @@ def callback(
     request: Request,
     code: str = "",
     state: str = "",
+    current: User | None = Depends(current_user_optional),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> Response:
@@ -126,14 +128,14 @@ def callback(
         db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user.id))
         db.commit()
     if user is None:
-        user = User(
-            email=email,
-            password_hash=None,
-            display_name=info.get("name") or None,
-        )
+        user = current if current is not None and current.email is None else User()
+        user.email = email
+        user.display_name = info.get("name") or None
         db.add(user)
         db.commit()
         db.refresh(user)
+    else:
+        adopt_guest(db, current, user)
 
     # 303 so the browser issues a GET to the SPA shell after the OAuth round-trip.
     response = RedirectResponse("/?signed_in=1", status_code=status.HTTP_303_SEE_OTHER)

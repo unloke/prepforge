@@ -33,7 +33,7 @@ try {
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     let data = {};
-    if (path === "/api/auth/me") data = { id: "coverage-owner", display_name: "Coverage review" };
+    if (path === "/api/auth/me") data = { id: "coverage-owner", display_name: "Coverage review", email: "c@x.test" };
     if (path === "/api/csrf") data = { csrf_token: "fixture" };
     if (path === "/api/repertoires") data = { repertoires: [{ id: "a", name: "Coverage review",
       color: "white", root_fen: nodes[0].fen, tags: [], is_active: true }], shared: [] };

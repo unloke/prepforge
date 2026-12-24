@@ -1,8 +1,7 @@
 import { chromium } from 'playwright';
 
 // Chrome geometry contract (see prototype/HANDOFF.md):
-//  - desktop: the 60px rail overlays to 204px on hover/keyboard focus and must
-//    never move main content or the board;
+//  - desktop: the 76px rail names every destination and never changes width;
 //  - there is no desktop top bar: search and theme live in the rail foot, and
 //    notifications stack bottom-right; a long one wraps fully without
 //    clipping or shifting the chrome around it;
@@ -19,14 +18,6 @@ try {
     const page = await browser.newPage({ viewport: { width: viewportWidth, height: 900 } });
     await page.goto(process.env.PREPFORGE_URL || 'http://127.0.0.1:5173/static/');
     await page.waitForTimeout(1000);
-    // Park the virtual pointer over the workspace before measuring the
-    // baseline: headless Chromium applies :hover at the mouse's default
-    // (0,0) position, which sits on the fixed rail and would measure the
-    // overlay-expanded 204px instead of the collapsed 60px track.
-    await page.mouse.move(Math.round(viewportWidth / 2), 450);
-    await page.evaluate(() => document.activeElement instanceof HTMLElement
-      && document.activeElement.blur());
-    await page.waitForTimeout(300);
     const snapshot = () => page.evaluate(() => {
       const rect = (selector) => {
         const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
@@ -78,35 +69,19 @@ try {
       throw new Error(`${viewportWidth}px notice is out of its corner: ${JSON.stringify(long.status)}`);
     }
 
-    // Rail contract: a 60px track that expands to the 204px overlay under the
-    // pointer and under keyboard focus without moving the page beside it. Each
-    // destination carries its name for assistive tech and the tooltip.
-    if (before.rail.width !== 60) {
-      throw new Error(`${viewportWidth}px rail track is ${before.rail.width}px, expected 60px`);
+    // Rail contract: a fixed 76px track, the same under the pointer.
+    if (before.rail.width !== 76) {
+      throw new Error(`${viewportWidth}px rail track is ${before.rail.width}px, expected 76px`);
     }
     const unnamed = await page.locator('#app-rail .nav-item').evaluateAll((els) => els.filter((el) => !el.getAttribute('aria-label')).length);
     if (unnamed) throw new Error(`${viewportWidth}px rail has ${unnamed} destinations without a name`);
     await page.locator('#app-rail').hover();
     await page.waitForTimeout(300);
     const hovered = await snapshot();
-    await page.mouse.move(viewportWidth - 5, 5);
-    for (let i = 0; i < 12; i += 1) {
-      await page.keyboard.press('Tab');
-      if (await page.evaluate(() => document.activeElement?.closest('#app-rail') !== null)) break;
+    if (JSON.stringify([hovered.rail, hovered.main]) !== JSON.stringify([before.rail, before.main])) {
+      throw new Error(`${viewportWidth}px rail hover moved the chrome: ${JSON.stringify(hovered)}`);
     }
-    await page.waitForTimeout(300);
-    const focused = await snapshot();
-    for (const [state, snap] of [['hover', hovered], ['focus', focused]]) {
-      if (snap.rail.width < 200) {
-        throw new Error(`${viewportWidth}px rail did not overlay-expand on ${state}: ${JSON.stringify(snap.rail)}`);
-      }
-      for (const coordinate of ['x', 'y', 'width', 'height']) {
-        if (before.main[coordinate] !== snap.main[coordinate]) {
-          throw new Error(`${viewportWidth}px rail ${state} moved main.${coordinate}`);
-        }
-      }
-    }
-    console.log(JSON.stringify({ viewportWidth, before, long, cleared, hoveredRail: hovered.rail.width, focusedRail: focused.rail.width }));
+    console.log(JSON.stringify({ viewportWidth, before, long, cleared }));
     await page.close();
   }
 

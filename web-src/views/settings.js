@@ -17,13 +17,14 @@ import { createSettingsRouter } from "./settings-router.js";
 import { createAppearanceSection } from "./settings-appearance.js";
 
 export function createSettingsView({
-  appState, settingsState,
+  appState,
   setStatus,
   saveSettings,
   loadSettings,
   pref,
   setPref,
   effectiveMaiaRating,
+  effectiveStockfishDepth,
   showConfirmModal,
   api,
   postJson,
@@ -83,6 +84,16 @@ export function createSettingsView({
     });
   }
 
+  // An account's strength lives on the server, a guest's on this device.
+  const pinnedRating = () => (appState.signedIn ? appState.maiaRatingPinned : pref("maiaRating"));
+  function pinRating(rating) {
+    if (appState.signedIn) {
+      appState.maiaRatingPinned = rating;
+      saveSettings({ maia_rating: rating ?? "auto" }).catch(() => {});
+    } else setPref("maiaRating", rating);
+    renderStrengthControls();
+  }
+
   function renderStrengthControls() {
     const depthEl = document.getElementById("settings-depth");
     const depthOut = document.getElementById("settings-depth-readout");
@@ -90,12 +101,9 @@ export function createSettingsView({
     const ratingEl = document.getElementById("settings-maia-rating");
     const ratingOut = document.getElementById("settings-maia-rating-readout");
     if (!depthEl || !autoEl || !ratingEl) return;
-    const settings = settingsState.settings || {};
-    if (Number.isFinite(settings.stockfish_depth)) {
-      depthEl.value = String(settings.stockfish_depth);
-    }
+    depthEl.value = String(effectiveStockfishDepth());
     if (depthOut) depthOut.textContent = depthEl.value;
-    const auto = !Number.isFinite(appState.maiaRatingPinned);
+    const auto = !Number.isFinite(pinnedRating());
     paintSwitch(autoEl, auto);
     const effective = effectiveMaiaRating();
     ratingEl.value = String(effective);
@@ -137,14 +145,14 @@ export function createSettingsView({
         browserStatusEl.className = "status-pill err";
         if (note) {
           note.textContent =
-            "This browser is not cross-origin isolated (COOP/COEP). Use a supported browser to run analysis locally.";
+            "The engine can't run here. Open in Chrome or Edge.";
         }
       }
     }
     downloads.render();
   }
 
-  const NET_TITLE = { big: "Stronger. 99 MB download, about 450 MB of memory per worker", lite: "2 MB download, little memory" };
+  const NET_TITLE = { big: "99 MB download, about 450 MB of memory per worker", lite: "2 MB download, little memory" };
   function renderEngineProfile() {
     const profile = engineProfile();
     const setup = engineSetupState();
@@ -179,7 +187,7 @@ export function createSettingsView({
       detectBtn.textContent = probing ? "Cancel" : "Detect";
       detectBtn.dataset.action = probing ? "cancel" : "detect";
       detectBtn.disabled = busy && !probing;
-      detectBtn.title = probing ? "Stop measuring; the last setup stays" : "Measure this device and pick the net and workers";
+      detectBtn.title = probing ? "Stop measuring; the last setup stays" : "Find the fastest setup for this device";
     }
     const resetRow = document.getElementById("settings-engine-reset-row");
     if (resetRow) resetRow.hidden = !(profile.source === "user" && detection.detected && detection.detected.source !== "fallback");
@@ -292,18 +300,6 @@ export function createSettingsView({
     const list = document.getElementById("settings-lichess-accounts");
     if (!list) return;
     const linkBtn = document.getElementById("settings-link-lichess");
-    if (appState.signedIn === false) {
-      // Linking attaches Lichess to a PrepForge account: the button leads to
-      // sign-in (startLichessOAuth gates it) and says so up front.
-      if (linkBtn) {
-        linkBtn.hidden = false;
-        linkBtn.textContent = "Sign in to link Lichess";
-        linkBtn.title = "Sign in to PrepForge first, then connect your Lichess account";
-      }
-      // The button already says what to do; no standing explanation.
-      list.innerHTML = "";
-      return;
-    }
     if (connectionsUnknown() && !connectionsFetchTried) {
       return refreshConnections();
     }
@@ -361,7 +357,7 @@ export function createSettingsView({
   async function unlinkAccount(accountId) {
     const confirmed = await showConfirmModal({
       title: "Unlink this Lichess account?",
-      body: "This browser keeps working; game imports for that identity stop.",
+      body: "Game imports from it stop.",
       okLabel: "Unlink",
       cancelLabel: "Cancel",
     });
@@ -484,28 +480,23 @@ export function createSettingsView({
         const out = document.getElementById("settings-depth-readout");
         if (out) out.textContent = depthSlider.value;
       });
-      depthSlider.addEventListener("change", () =>
-        saveSettings({ stockfish_depth: Number(depthSlider.value) }).catch(() => {}),
-      );
+      depthSlider.addEventListener("change", () => {
+        const depth = Number(depthSlider.value);
+        if (appState.signedIn) saveSettings({ stockfish_depth: depth }).catch(() => {});
+        else setPref("stockfishDepth", depth);
+      });
     }
 
     const maiaAuto = document.getElementById("settings-maia-auto");
     const maiaSlider = document.getElementById("settings-maia-rating");
     if (maiaAuto && maiaSlider) {
-      bindSwitch(maiaAuto, !Number.isFinite(appState.maiaRatingPinned), (next) => {
-        appState.maiaRatingPinned = next ? null : Number(maiaSlider.value);
-        renderStrengthControls();
-        saveSettings({ maia_rating: next ? "auto" : appState.maiaRatingPinned }).catch(() => {});
-      });
+      bindSwitch(maiaAuto, !Number.isFinite(pinnedRating()), (next) => pinRating(next ? null : Number(maiaSlider.value)));
       maiaSlider.addEventListener("input", () => {
-        appState.maiaRatingPinned = Number(maiaSlider.value);
         paintSwitch(maiaAuto, false);
         const out = document.getElementById("settings-maia-rating-readout");
         if (out) out.textContent = maiaSlider.value;
       });
-      maiaSlider.addEventListener("change", () => {
-        saveSettings({ maia_rating: Number(maiaSlider.value) }).catch(() => {});
-      });
+      maiaSlider.addEventListener("change", () => pinRating(Number(maiaSlider.value)));
     }
 
     const linkBtn = document.getElementById("settings-link-lichess");

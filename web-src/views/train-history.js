@@ -53,8 +53,7 @@ const row = run => {
 
 function body(runs) {
   if (!runs.length) {
-    return html`<div class="th-empty"><b>No runs saved yet</b>
-      <p>Finish a Due queue, Rehearse or Practice run and it lands here.</p></div>`;
+    return html`<div class="th-empty"><b>No runs saved yet</b></div>`;
   }
   const [latest, ...earlier] = runs;
   return html`${lead(latest)}${earlier.length ? html`<h3 class="th-list-title">Earlier runs</h3>
@@ -78,7 +77,7 @@ export function openTrainingHistory(ownerId, openGame) {
     foot = html`<footer class="th-foot"><span title="${retentionNote}">${storageLine(runs.length)}</span></footer>`;
   } catch {
     content = html`<div class="th-empty is-error" role="alert"><b>History unavailable</b>
-      <p>Allow site storage for this site, then reopen History.</p></div>`;
+      <p>Allow site storage, then reopen History.</p></div>`;
     foot = '';
   }
   overlay.innerHTML = html`<header class="th-head"><div class="th-titles">

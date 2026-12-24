@@ -399,5 +399,5 @@ it("does not invite a move while a loaded game's review is still running", () =>
       document, () => false, () => null, () => "white", "startfen", () => {}, () => {},
       (text) => { prose.textContent = text; }, () => "", () => {}, () => null, {}, []);
   runEmpty();
-  expect(prose.textContent).toBe("Make a move and I'll tell you what I think.");
+  expect(prose.textContent).toBe("Your move.");
 });

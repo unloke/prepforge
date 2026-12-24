@@ -14,7 +14,6 @@ import { bindHoldToEnd, bindSheet } from "./phone/sheet.js";
 import { swapView } from "./view-swap.js";
 import { prefetchViews } from "./view-prefetch.js";
 import { paintPhoneTabs } from "./phone-tabs.js";
-import { maybeWelcome } from "./welcome-entry.js";
 import { oauthErrorFromUrl } from "./oauth-errors.js";
 import { reportLichessLink } from "./lichess-link.js";
 import { countOf } from "./plural.js";
@@ -37,7 +36,6 @@ import { readCsrfCookie, CSRF_HEADER } from "./csrf.js";
 import { localBoardInfo } from "./chess-local.js";
 import { getBuildTree, summarizeBuild } from "./build-tree.js";
 import { bindUnlocks } from "./engine-unlock.js";
-import { bindRailCollapseOnNavigate } from "./rail-nav.js";
 import { createBoardController } from "./board/board-controller.js";
 import { hideAnalysisRetrySave, refreshAnalyzeRecovery } from "./analyze-recovery.js";
 import { loadReturnState, setHandoffOwner } from "./handoff-context.js";
@@ -98,7 +96,7 @@ function lazyModule(load) {
 // Teams: loaded with the Teams view, but the shell needs its entry points
 // early (the rail, a ?join= link, a resumed sign-in action).
 const teamsLazy = lazyModule(() => import("./views/teams-controller.js").then((mod) => mod.createTeamsController({
-  switchView, editRepertoire, refreshDashboardRepertoires, requireSignIn,
+  switchView, editRepertoire, refreshDashboardRepertoires, requireAccount,
 })));
 const viaTeams = teamsLazy.via;
 const loadTeams = () => loadTeamsWithShell(viaTeams("loadTeams"));
@@ -133,7 +131,8 @@ const viaAccount = (name) => (...args) => accountEntry[name](...args);
 const getStoredLichessUsername = viaAccount("getStoredLichessUsername");
 const setLichessUsername = viaAccount("setLichessUsername");
 const refreshAuthProviders = viaAccount("refreshAuthProviders");
-const requireSignIn = viaAccount("requireSignIn");
+const ensureSession = viaAccount("ensureSession");
+const requireAccount = viaAccount("requireAccount");
 const openAuthModal = viaAccount("openAuthModal");
 const onAccountChipClick = viaAccount("onAccountChipClick");
 const isAccountMenuOpen = viaAccount("isAccountMenuOpen");
@@ -169,7 +168,7 @@ const openSettingsSection = viaSettings("openSettingsSection");
 // Scout: the report, its source tray and the Start guard. Loaded on first use;
 // the shell paints the tray and wires Start at boot, so those wait for it.
 const scoutLazy = lazyModule(() => import("./views/scout-controller.js").then((mod) => mod.createScoutController({
-  requireSignIn, switchView, editRepertoire, createRepertoirePrompt, buildProvisionalNode,
+  ensureSession, switchView, editRepertoire, createRepertoirePrompt, buildProvisionalNode,
   hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, openAnalyzeGame,
   startLichessOAuth, lichessAccounts,
   openTrainPlayTwin: (opts) => loadTrainSession().then((train) => train.openPlayTwin(opts)),
@@ -184,7 +183,7 @@ const ensureScoutView = viaScout("ensureScoutView");
 // on first use; the shell needs the entry points at boot (the tray paint, the
 // Check button), so every one of them waits for the chunk.
 const gamesLazy = lazyModule(() => import("./views/games-controller.js").then((mod) => mod.createGamesController({
-  requireSignIn, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
+  ensureSession, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
   promptImportRepertoire: viaLibrary("promptImportRepertoireFromPgn"),
   orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, runAnalysis, openSettingsSection, lichessAccounts,
 })));
@@ -292,7 +291,7 @@ function holdBootView() {
   // hold says so, instead of a spinner that reads as stuck.
   if (bootHeld) globalThis.setTimeout(() => {
     const text = bootHeld && bootHold?.querySelector?.("p");
-    if (text) text.textContent = "Waking the server. This can take up to a minute.";
+    if (text) text.textContent = "Waking the server…";
   }, 6000);
 }
 
@@ -388,8 +387,12 @@ function syncAnalysisHistoryDrawer({ entering = false } = {}) {
   const drawer = document.getElementById("history-drawer");
   if (!drawer) return;
   drawer.hidden = !appState.signedIn;
+  const wide = window.matchMedia?.("(min-width: 861px)").matches;
+  // With no game the panel's first job is to take one: the PGN box is open.
+  const pgn = document.getElementById("pgn-drawer");
+  if (entering && wide && pgn && !document.getElementById("pgn-input").value && document.getElementById("analysis-results").hidden) pgn.open = true;
   // Opening it the first time on a desktop fires its toggle, which loads the list.
-  const ship = entering && appState.signedIn && !drawer.dataset.shipped && !drawer.open && window.matchMedia?.("(min-width: 861px)").matches;
+  const ship = entering && appState.signedIn && !drawer.dataset.shipped && !drawer.open && wide;
   if (entering && appState.signedIn) drawer.dataset.shipped = "1";
   if (ship) {
     drawer.dataset.autoOpened = "1";
@@ -534,6 +537,7 @@ function switchView(name, { fromUrl = false } = {}) {
     analyzeView?.endReview?.();
   }
   appState.currentView = name;
+  paintBuildEmpty();
   // Navigating is user activity; if the Lichess watch is running, switching to
   // Analyze (where a fresh game matters most) tightens the poll cadence briefly.
   noteLichessActivity();
@@ -742,7 +746,7 @@ function openRepertoireContextMenu(event, repertoireId, isActive) {
     title: event.currentTarget?.closest?.("[data-repertoire-id], .lib-row")?.querySelector?.(".name")?.textContent?.trim() || "",
     data: { "repertoire-id": repertoireId },
     items: [
-      { action: "train", label: "Train this repertoire" }, { action: "edit", label: "Open in Repertoire" },
+      { action: "train", label: "Train" }, { action: "edit", label: "Open" },
       { action: "rename", label: "Rename...", group: 1 },
       { action: "share", label: "Share...", group: 1 },
       { action: "export", label: "Export PGN", group: 1 },
@@ -984,7 +988,7 @@ function renderBuildRepHeader() {
   void ensureBuildView().then((view) => view.renderBuildRepHeader()).catch(() => {});
 }
 
-// "Start a repertoire" replaces the panel's bands while no repertoire is open.
+// The opening start replaces the panel's bands while no repertoire is open.
 // A class on the sidebar says so instead of a `:has(#build-empty:not([hidden]))`
 // rule: that selector sat on an ancestor of the whole panel, so any crumb
 // rebuilt during navigation re-styled the page (95 ms per step at 10,000
@@ -993,7 +997,9 @@ function paintBuildEmpty() {
   const empty = document.getElementById("build-empty");
   const sidebar = document.getElementById("build-sidebar");
   if (empty) empty.hidden = !!buildState.build || buildState.buildLoading;
-  if (sidebar) sidebar.classList.toggle("is-empty", !buildState.build && !buildState.buildLoading);
+  const nothingOpen = !buildState.build && !buildState.buildLoading;
+  if (sidebar) sidebar.classList.toggle("is-empty", nothingOpen);
+  void libraryEntry?.showBuildStart(nothingOpen && appState.currentView === "build", boards.build);
 }
 
 // What the lazy controllers ask of the shell and of each other (core/app-context.js).
@@ -1132,17 +1138,13 @@ function captureBuildContext() {
 
 function bindEvents() {
   // A mouse click leaves focus on the rail button; the next key press (e.g. →
-  // to step the board) then makes it :focus-visible, which expands the rail
-  // overlay. Drop pointer focus from rail controls so only real keyboard
-  // navigation (Tab) opens the rail.
+  // to step the board) then rings it as :focus-visible. Drop pointer focus so
+  // only real keyboard navigation (Tab) shows the ring.
   document.getElementById("app-rail")?.addEventListener("click", (event) => {
     if (event.detail === 0) return; // keyboard activation keeps its focus
     const control = event.target.closest("button");
     if (control && control.id !== "account-chip") control.blur();
   });
-  // The hover-expanded rail overlays the board; picking a page collapses it
-  // right away instead of waiting for the pointer to leave.
-  bindRailCollapseOnNavigate(document.getElementById("app-rail"));
   document.querySelectorAll(".tab[data-view]").forEach((button) => {
     button.addEventListener("click", () => {
       dismissTransientOverlays();
@@ -1211,15 +1213,7 @@ function bindEvents() {
   document.getElementById("analysis-retry-save-discard")?.addEventListener("click", discardAnalyzeCheckpoint);
   const fetchMyGameBtn = document.getElementById("fetch-my-game");
   if (fetchMyGameBtn) {
-    // Keep the click: with no linked account it is what starts the connect flow.
-    fetchMyGameBtn.addEventListener("click", () => {
-      if (fetchMyGameBtn.getAttribute("aria-disabled") === "true") {
-        requireSignIn("Sign in to load your latest Lichess game", "my-last-game");
-        return;
-      }
-      fetchMyLichessGame();
-    });
-    accountEntry.syncFetchMyGameButton();
+    fetchMyGameBtn.addEventListener("click", () => void fetchMyLichessGame());
   }
   // Opening the history drawer reads the list only when it has none for this
   // account yet, or a save has landed since (see loadAnalysisHistory).
@@ -1358,12 +1352,9 @@ function bindEvents() {
   document.getElementById("build-next").addEventListener("click", buildGoForward);
   document.getElementById("build-end").addEventListener("click", buildGoToEnd);
   document.getElementById("build-menu").addEventListener("click", openBuildMenu);
-  document.getElementById("build-empty-create").addEventListener("click", () => createRepertoirePrompt({ title: "New repertoire", defaultName: "New repertoire" }));
-  document.getElementById("build-empty-import").addEventListener("click", () => ensureDashboardView().then(() => document.getElementById("dashboard-import-pgn")?.click()));
-  document.getElementById("build-empty-open").addEventListener("click", () => switchView("dashboard"));
 
   createPalette({ switchView, setReplaySection, loadSettings, editRepertoire, createRepertoirePrompt,
-    requireSignIn, openTrain, onFeelingLucky, toggleTheme,
+    openTrain, onFeelingLucky, toggleTheme,
     editBuildNote: (id) => buildLazy.current?.handleNodeContextAction("add_comment", id) });
   bindCommandPalette();
   installMoveLinks({ selectBuildNode, selectAnalysisNode, playAnalysisLine: viaAnalyzeSession("playAnalysisLine") });
@@ -1485,7 +1476,7 @@ async function init() {
   // The account entry and the Analyze entry points are needed before the first
   // paint (the chip, the auth gate, the PGN drawer), so both binds happen here.
   accountEntry = createAccountEntry({
-    switchView, loadSettings, openSettingsSection, flushAllPendingForSignOut, persistOutbox, loadTeams,
+    switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox, loadTeams,
     clearCoverage: () => coverageEntry?.coverageView?.clear(),
     get dashboardView() { return libraryEntry?.dashboardView; },
     get scoutController() { return scoutLazy.current; },
@@ -1513,16 +1504,16 @@ async function init() {
   });
   libraryEntry = createLibrary({
     switchView, hydrateBuild, syncViewHeads, openTrain, editRepertoire,
-    openRepertoireContextMenu, createRepertoirePrompt, requireSignIn, openAuthModal,
-    openSettingsSection, parseFenBoard, pieceSvg,
+    openRepertoireContextMenu, createRepertoirePrompt, ensureSession, openAuthModal,
+    parseFenBoard, pieceSvg, createBoard: (config) => new BoardController(config),
   });
   coverageEntry = createCoverage({
     selectBuildNode, hardFlushBuild, captureBuildContext, hydrateBuild, trainRepertoire,
     preloadBuildGen,
   });
   sharedViewer = createSharedViewer({
-    requireSignIn, editRepertoire, refreshDashboardRepertoires, switchView, loadTeams,
-    hydrateBuild, removeReadOnlyBanner, syncCoverageReadOnlyState, syncViewHeads, openAuthModal,
+    ensureSession, requireAccount, editRepertoire, refreshDashboardRepertoires, switchView, loadTeams,
+    hydrateBuild, removeReadOnlyBanner, syncCoverageReadOnlyState, syncViewHeads,
   });
   installE2eHooks({
     switchView, ensureScoutView, whenSettingsReady, lichessAccounts, syncReplayControls,
@@ -1613,9 +1604,6 @@ async function init() {
   else await Promise.all([providers, refreshAuthStatus()]);
   setHandoffOwner(currentOwnerId());
   if (parseWorkspaceLocation(window.location.href).view === "dashboard") releaseBootView();
-  // "Last game" depends on the linked Lichess account, which refreshAuthStatus
-  // just told us about; paint its availability now rather than on first click.
-  accountEntry.syncFetchMyGameButton();
   if (appState.signedIn) {
     await loadSignedInWorkspace();
   } else {
@@ -1646,9 +1634,6 @@ async function init() {
   handleOAuthErrorFromUrl();
   syncWorkspaceUrl();
   await resumeAfterSignIn(signInReturn);
-  // A guest's Lichess name (the welcome's level) stays on this device.
-  if (!appState.signedIn && getStoredLichessUsername()) setLichessUsername(getStoredLichessUsername());
-  maybeWelcome({ switchView, setLichessUsername, lichessAccounts, saveSettings: viaSettings("saveSettings"), createRepertoirePrompt });
 }
 
 function handleOAuthErrorFromUrl() {
@@ -1668,10 +1653,8 @@ function handleOAuthErrorFromUrl() {
       onClick: () => {
         if (failure.provider === "google") {
           openAuthModal("login", { notice: failure.message });
-        } else if (appState.signedIn) {
-          startLichessOAuth();
         } else {
-          openAuthModal("login", { notice: "Sign in to connect Lichess." });
+          startLichessOAuth();
         }
       },
     }],
@@ -1709,38 +1692,9 @@ function prepareSignInReturn() {
 // Popups and file pickers need a fresh click, so those only lead the user to
 // the right control instead of firing it unprompted.
 const PENDING_ACTION_HANDLERS = {
-  "new-repertoire": () => createRepertoirePrompt({ title: "New repertoire" }),
-  "import-pgn": () => {
-    switchView("dashboard");
-    return libraryEntry.promptImportRepertoireFromPgn();
-  },
   "new-team": () => {
     switchView("teams");
     return createTeam();
-  },
-  // #/train was restored and restoreWorkspaceLocation already started it.
-  train: () => {
-    if (appState.currentView !== "train") switchView("train");
-  },
-  "games-check": () => {
-    setReplaySection("games", { syncUrl: false });
-    switchView("replay");
-    setStatus("Signed in — press Check to compare your games with your repertoire.");
-  },
-  "scout-start": () => {
-    setReplaySection("scout", { syncUrl: false });
-    switchView("replay");
-    setStatus("Signed in — add the player to scout, then press Start.");
-  },
-  "lichess-link": () => {
-    void openSettingsSection("set-connections").catch(() => {});
-    setStatus("Signed in — now link your Lichess account.");
-  },
-  "my-last-game": () => {
-    switchView("analyze");
-    if (lichessAccounts().length || appState.lichessUsername) return fetchMyLichessGame();
-    setStatus("Signed in — link a Lichess account (Settings → Account) to load your games.");
-    return undefined;
   },
 };
 
@@ -1814,9 +1768,9 @@ hooks.strengthPainted = () => settingsLazy.current?.renderStrengthControls();
 hooks.authRequired = () => accountEntry && accountService().handleAuthRequired();
 hooks.explorerEvals = explorerEvalEngine;
 hooks.analyzeSession = () => analyzeLazy.current;
-// The one pref change a view has to react to: Coverage only shows in the
-// inspector, and repainting it re-reads the Maia gate.
+// Coverage only shows in the inspector, and repainting it re-reads the Maia gate.
 hooks.prefApplied = (name) => {
+  if (name === "stockfishDepth") void engineWidget.onDepthSettingChanged().catch(() => {});
   if (name !== "maiaAnalysis") return;
   if (buildDockTab === "coverage") setBuildInspector("coverage");
   // The coach re-reads the position on the board with Maia in place.

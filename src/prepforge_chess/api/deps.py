@@ -53,6 +53,14 @@ def current_user(user: User | None = Depends(current_user_optional)) -> User:
     return user
 
 
+def registered_user(user: User = Depends(current_user)) -> User:
+    """For what ties people together: teams, sharing with someone, a linked
+    Lichess identity. A guest has no email, so nobody could find or reach them."""
+    if user.email is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Create an account to do this.")
+    return user
+
+
 # Each browser tab sends its id, so a write's repertoire_ops row says which
 # client made it and that client can recognise its own edits in the feed.
 CLIENT_ID_HEADER = "X-PF-Client"

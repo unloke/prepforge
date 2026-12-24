@@ -189,3 +189,12 @@ def test_unverified_google_email_is_refused(google_client, monkeypatch):
     r = _run_login_flow(google_client)
     assert r.headers["location"] == "/?oauth_error=google_email_unverified"
     assert google_client.get("/api/auth/me").status_code == 401
+
+
+def test_google_sign_up_keeps_the_guest(google_client):
+    from api_helpers import csrf_headers
+
+    guest = google_client.post("/api/auth/guest", headers=csrf_headers(google_client)).json()
+    assert _run_login_flow(google_client).status_code == 303
+    me = google_client.get("/api/auth/me").json()
+    assert (me["id"], me["email"]) == (guest["id"], "player@gmail.com")

@@ -1175,7 +1175,7 @@ describe("createScoutClient", () => {
       queue: (await import("./lichess-queue.js")).createLichessQueue(),
       fetchImpl: async () => ({ ok: false, status: 429, text: async () => "" }),
     });
-    await expect(client429.streamGames("foe")).rejects.toThrow(/rate limit/i);
+    await expect(client429.streamGames("foe")).rejects.toThrow(/Lichess is busy/);
   });
 
   it("a 404 export for an account that exists is not reported as a missing user", async () => {
@@ -1197,7 +1197,7 @@ describe("createScoutClient", () => {
         return { ok: false, status };
       },
     });
-    await expect(client.streamGames("Foe")).rejects.toThrow(status === 429 ? /rate limit/i : /couldn't verify/i);
+    await expect(client.streamGames("Foe")).rejects.toThrow(status === 429 ? /Lichess is busy/ : /did not export/);
   });
 
 

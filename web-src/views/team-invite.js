@@ -131,7 +131,7 @@ export async function runInviteDialog(teamId, {
         if (status.exists) {
           const ok = await confirm({
             title: "Rotate invite link?",
-            body: "The current link stops working immediately. Anyone you already sent it to will need the new one.",
+            body: "The current link stops working.",
             okLabel: "Rotate link",
             tone: "danger",
           });
@@ -166,7 +166,7 @@ export async function runInviteDialog(teamId, {
       if (action === "revoke") {
         const ok = await confirm({
           title: "Revoke invite link?",
-          body: "The link stops working immediately. Existing members stay in the team.",
+          body: "The link stops working. Members stay.",
           okLabel: "Revoke link",
           tone: "danger",
         });

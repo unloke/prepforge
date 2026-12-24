@@ -273,7 +273,7 @@ describe("scout view initialization reentrancy", () => {
     scoutModule.createScoutClient({});
     await view.runScout();
     const results = elements.get("scout-results");
-    expect(String(results.innerHTML)).toContain("No games found for this player");
+    expect(String(results.innerHTML)).toContain("No games match these filters");
     expect(String(results.innerHTML)).not.toContain("Retry failed sources");
   });
 

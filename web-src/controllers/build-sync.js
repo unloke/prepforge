@@ -296,12 +296,12 @@ export async function hardFlushBuild() {
     buildState.buildPendingDeletes.some((entry) => buildOpMatchesRepertoire(entry, repId));
   while (hasWorkForThisRep()) {
     if (ownerId !== currentOwnerId() || buildState.build?.repertoire_id !== repId) {
-      throw new Error("Repertoire changed before sync completed ? reopen it and try again");
+      throw new Error("Repertoire changed. Reopen it and try again.");
     }
     const ok = await buildQueue.flush();
     if (buildState.buildFlushing) await buildState.buildFlushing.catch(() => {});
     if (!ok) {
-      throw new Error("Couldn't sync your latest moves — check your connection and try again");
+      throw new Error("Moves not synced. Check your connection.");
     }
   }
 }

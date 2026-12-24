@@ -1,7 +1,7 @@
 import { appState, settingsState } from "../core/state.js";
 import { activeViewName, api, currentOwnerId, postJson, setStatus, setStatusError } from "../core/api.js";
 import { hooks } from "../core/hooks.js";
-import { effectiveMaiaRating, pref, setPref } from "../core/prefs.js";
+import { effectiveMaiaRating, effectiveStockfishDepth, pref, setPref } from "../core/prefs.js";
 import { showConfirmModal } from "../core/modals.js";
 import { engineWidget } from "../core/engine.js";
 import { applyStoredSources } from "./shared/source-store.js";
@@ -52,13 +52,14 @@ export async function ensureSettingsView() {
   const mod = await preloadSettingsView();
   if (!settingsView) {
     settingsView = mod.createSettingsView({
-      appState, settingsState,
+      appState,
       setStatus,
       saveSettings,
       loadSettings,
       pref,
       setPref,
       effectiveMaiaRating,
+      effectiveStockfishDepth,
       showConfirmModal,
       api,
       postJson,

@@ -4,7 +4,7 @@
 //   vi.mock("./core/api.js", async (orig) => ({ ...await orig(), api: vi.fn(), localDateString: vi.fn() }));
 //   vi.mock("./train-play.js", async (orig) => ({ ...await orig(), confirmAbandonGame: vi.fn() }));
 //   vi.mock("./controllers/train-session.js", () => import("./controllers/train-session.fixture.js"));
-//   vi.mock("./account-entry.js", async (orig) => ({ ...await orig(), requireSignIn: vi.fn() }));
+//   vi.mock("./account-entry.js", async (orig) => ({ ...await orig(), ensureSession: vi.fn() }));
 //   vi.mock("./train-banner.js", () => ({ setTrainBanner: vi.fn(), updateTrainTurnBadge: vi.fn() }));
 import { vi } from "vitest";
 import { createTrainHome } from "./train-home.js";
@@ -31,7 +31,7 @@ export function fakeElement(id) {
     classes: new Set(),
     listeners: {}, attributes: {},
     getAnimations: () => [],
-    setAttribute(name, value) { el.attributes[name] = String(value); }, getAttribute(name) { return el.attributes[name] ?? null; }, removeAttribute(name) { delete el.attributes[name]; }, focus() {},
+    setAttribute(name, value) { el.attributes[name] = String(value); }, getAttribute(name) { return el.attributes[name] ?? null; }, toggleAttribute(name, on) { if (on) el.attributes[name] = ""; else delete el.attributes[name]; return on; }, removeAttribute(name) { delete el.attributes[name]; }, focus() {},
     addEventListener(type, fn) { el.listeners[type] = fn; },
     click() { return el.listeners.click?.({ currentTarget: el, target: el }); },
     querySelector: () => el.child || (el.child = fakeElement(`${id} > *`)),

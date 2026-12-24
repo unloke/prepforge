@@ -223,7 +223,6 @@ async function runViewport(vp) {
     await toggle.click();
     // Leave the hover overlay before targeting the Settings links under it.
     await page.mouse.move(vp.width / 2, vp.height / 2);
-    await page.waitForFunction(() => document.getElementById("app-rail").offsetWidth === 60);
   } else {
     await page.evaluate(() => document.getElementById("theme-toggle").click());
   }

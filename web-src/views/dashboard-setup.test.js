@@ -4,14 +4,8 @@ import { createDashboardView } from "./dashboard.js";
 import { acceptRepertoireListing, fetchRepertoireListing } from "../repertoire-listing.js";
 import { asSlices } from "../state/as-slices.fixture.js";
 
-// Library "Get started" setup checklist (signed in):
-//  - three steps — build a repertoire / link Lichess / finish a training
-//    session — each ticked from state the app already has (dashboard counts,
-//    linked Lichess identities), so no separate onboarding status exists;
-//  - the card stays until EVERY step is done (linking Lichess no longer
-//    disappears as soon as a repertoire exists), then hides;
-//  - it carries setup only: due / weak training never renders here (the Today
-//    strip owns it).
+// The Library's first read: the Today strip's counts and queue line, and the
+// opening start that replaces the page while there is nothing in it.
 
 function makeContainer() {
   return {
@@ -24,12 +18,12 @@ function makeContainer() {
   };
 }
 
-describe("dashboard setup checklist", () => {
+describe("dashboard first read", () => {
   let appState;
   let elements;
   let container;
   let todayCard;
-  let steps;
+  let showStart;
   let api;
   let goToView;
   let view;
@@ -57,16 +51,9 @@ describe("dashboard setup checklist", () => {
       querySelector: vi.fn(() => null),
       addEventListener: vi.fn(),
     };
-    steps = {
-      hidden: true,
-      get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); },
-      querySelectorAll: vi.fn(() => []),
-      addEventListener: vi.fn(),
-    };
     elements = new Map([
       ["dashboard-repertoires", container],
       ["dashboard-today", todayCard],
-      ["dashboard-steps", steps],
     ]);
     globalThis.document = {
       // "dashboard-train-now" only exists after renderDashboardToday writes the
@@ -91,6 +78,7 @@ describe("dashboard setup checklist", () => {
 
     const noop = vi.fn();
     goToView = vi.fn();
+    showStart = vi.fn();
     appState = { signedIn: true, teams: [], pendingRepDeletes: new Set(), lichessAccounts: [] };
     view = createDashboardView({
       ...asSlices(appState), 
@@ -105,8 +93,9 @@ describe("dashboard setup checklist", () => {
       hydrateBuild: noop,
       showInputModal: noop,
       promptImportRepertoireFromPgn: noop,
-      requireSignIn: noop,
+      ensureSession: async () => true,
       goToView,
+      showStart,
     });
   });
 
@@ -114,86 +103,46 @@ describe("dashboard setup checklist", () => {
     delete globalThis.document;
   });
 
-  it("a brand-new account gets one ask: the empty Library, no checklist beside it", async () => {
+  it.each([0, 8])("an account with no repertoire gets the opening start, whatever it trained before (%i sessions)", async (sessions) => {
+    mockDashboard({ repertoires: 0, training_sessions: sessions });
     await view.loadDashboard();
-    expect(String(container.innerHTML)).toContain('class="empty-state big"');
-    expect(String(container.innerHTML)).toContain("No repertoires yet");
-    // The empty Library already carries New repertoire; a checklist whose
-    // first step is the same ask only repeated it.
-    expect(steps.hidden).toBe(true);
-    expect(String(steps.innerHTML)).toBe("");
+    expect(showStart).toHaveBeenLastCalledWith(true);
+    expect(todayCard.hidden).toBe(true);
   });
 
-  it("an account with no repertoire left shows no checklist, whatever it trained before", async () => {
-    // The account once trained (8 sessions) but has no repertoire now. The
-    // checklist used to show Train as Done beside an open repertoire step;
-    // the empty Library is the one place that names what is missing.
-    mockDashboard({ repertoires: 0, training_sessions: 8 });
+  it("brings the strip and the list in as soon as the first repertoire is listed", async () => {
     await view.loadDashboard();
-    expect(steps.hidden).toBe(true);
-    expect(String(container.innerHTML)).toContain("No repertoires yet");
+    api.mockResolvedValue({ repertoires: [{ id: "rep-1", name: "e4", color: "white", is_active: true, health: { untrained: 3 } }] });
+    await view.loadDashboardRepertoires();
+    expect(showStart).toHaveBeenLastCalledWith(false);
+    expect(todayCard.hidden).toBe(false);
+    expect(String(todayCard.innerHTML)).toContain("3 new moves to learn");
   });
 
-  it("keeps Link Lichess on the card after the first repertoire exists", async () => {
-    mockDashboard({ repertoires: 1 }, [
-      { id: "rep-1", name: "e4", color: "white", is_active: true, health: null },
-    ]);
+  it("shows a streak only once there has been one", async () => {
+    const rep = [{ id: "rep-1", name: "e4", color: "white", is_active: true, health: { untrained: 3 } }];
+    mockDashboard({ repertoires: 1 }, rep);
     await view.loadDashboard();
-    expect(steps.hidden).toBe(false);
-    expect(String(steps.innerHTML)).toContain("1 of 3 done");
-    expect(String(steps.innerHTML)).toMatch(/data-setup-step="repertoire"[^>]*>.*Done/s);
-    expect(String(steps.innerHTML)).toContain('data-lib-action="lichess"');
-    expect(String(steps.innerHTML)).toContain('data-lib-action="train"');
-    expect(String(steps.innerHTML)).not.toMatch(/data-lib-action="train" disabled/);
-    expect(String(container.innerHTML)).not.toContain("step-n");
+    expect(String(todayCard.innerHTML)).not.toContain("day streak");
+    mockDashboard({ repertoires: 1, streak: { current: 0, best: 4, trained_today: false } }, rep);
+    await view.loadDashboard();
+    expect(String(todayCard.innerHTML)).toContain("day streak");
   });
 
-  it("the setup checklist marks its steps, it does not number them", async () => {
-    // The mark column carried a tick for a finished step and a number for the
-    // open one, so one list read as two. A phone shows no number at all.
-    mockDashboard({ repertoires: 1 }, [{ id: "rep-1", name: "e4", color: "white", is_active: true, health: null }]);
-    await view.loadDashboard();
-    expect(String(steps.innerHTML)).not.toMatch(/class="step-n"[^>]*>[^<]*\d/);
-  });
-
-  it("ticks Link Lichess from the linked accounts and re-renders on refreshSetup", async () => {
-    mockDashboard({ repertoires: 1 }, [{ id: "rep-1", name: "e4", color: "white", is_active: true, health: null }]);
-    await view.loadDashboard();
-    expect(String(steps.innerHTML)).toContain('data-lib-action="lichess"');
-    appState.lichessAccounts = [{ id: "a1", username: "me", is_primary: true }];
-    view.refreshSetup();
-    expect(String(steps.innerHTML)).toContain("2 of 3 done");
-    expect(String(steps.innerHTML)).not.toContain('data-lib-action="lichess"');
-  });
-
-  it("hides the card once every setup step is done", async () => {
-    appState.lichessAccounts = [{ id: "a1", username: "me", is_primary: true }];
-    mockDashboard({ repertoires: 2, training_sessions: 1 }, [
-      { id: "rep-1", name: "e4", color: "white", is_active: true, health: null },
-      { id: "rep-2", name: "d4", color: "white", is_active: true, health: null },
-    ]);
-    await view.loadDashboard();
-    expect(steps.hidden).toBe(true);
-    expect(String(steps.innerHTML)).toBe("");
+  it("the signed-out Library is the opening start, without any API call", () => {
+    view.renderSignedOut();
+    expect(api).not.toHaveBeenCalled();
+    expect(showStart).toHaveBeenLastCalledWith(true);
+    expect(todayCard.hidden).toBe(true);
   });
 
   it("counts saved analyses, not Lichess games", async () => {
-    mockDashboard({ games: 3 });
+    mockDashboard({ games: 3 }, [{ id: "rep-1", name: "e4", color: "white", is_active: true, health: null }]);
     await view.loadDashboard();
     const counts = String(todayCard.innerHTML);
     expect(counts).toContain("<b>3</b> analyses");
     expect(counts).not.toContain("<b>3</b> games");
     expect(counts).toContain('title="Saved analyses, repertoires and training sessions"');
-  });
-
-  it("follows the repertoire listing, not the earlier dashboard read", async () => {
-    // The dashboard was read before the first import; the listing refresh
-    // after it already has the new repertoire.
-    mockDashboard({ repertoires: 0 }, [{ id: "rep-1", name: "e4", color: "white", is_active: true, health: null }]);
-    await view.loadDashboard();
-    expect(String(steps.innerHTML)).toContain("1 of 3 done");
-    expect(String(steps.innerHTML)).toContain('data-lib-action="train"');
-    expect(String(steps.innerHTML)).not.toMatch(/data-lib-action="train" disabled/);
   });
 
   it("lists received shares beside own repertoires", async () => {
@@ -209,40 +158,6 @@ describe("dashboard setup checklist", () => {
     expect(listing).toMatch(/data-repertoire-id="team-1" data-shared="1"/);
   });
 
-  it("does not repeat New repertoire on the checklist (the empty state has it)", async () => {
-    await view.loadDashboard();
-    expect(String(steps.innerHTML)).not.toContain('data-lib-action="new"');
-    expect(String(container.innerHTML)).toContain('data-lib-action="new"');
-  });
-
-  it("offers a dismiss and stays hidden once dismissed", async () => {
-    mockDashboard({ repertoires: 1 }, [
-      { id: "rep-1", name: "e4", color: "white", is_active: true, health: null },
-    ]);
-    await view.loadDashboard();
-    expect(String(steps.innerHTML)).toContain("data-setup-dismiss");
-    const store = new Map([["prepforge.setup_dismissed", "1"]]);
-    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-    try {
-      await view.loadDashboard();
-      expect(steps.hidden).toBe(true);
-      expect(String(steps.innerHTML)).toBe("");
-    } finally {
-      delete globalThis.localStorage;
-    }
-  });
-
-  it("keeps due training off the setup card", async () => {
-    mockDashboard({ repertoires: 2, due_reviews: 5 }, [
-      { id: "rep-1", name: "e4", color: "white", is_active: true, health: null },
-      { id: "rep-2", name: "d4", color: "white", is_active: true, health: null },
-    ]);
-    await view.loadDashboard();
-    expect(String(steps.innerHTML)).not.toContain("due");
-    // The Today strip keeps the Train entry point.
-    expect(String(todayCard.innerHTML)).toContain("dashboard-train-now");
-  });
-
   it("Today strip separates clear reviews from new moves still to learn (P1-4)", async () => {
     mockDashboard(
       { repertoires: 1, streak: { current: 2, best: 2, trained_today: true } },
@@ -252,8 +167,7 @@ describe("dashboard setup checklist", () => {
       ],
     );
     await view.loadDashboard();
-    expect(String(todayCard.innerHTML)).toContain("Reviews clear");
-    expect(String(todayCard.innerHTML)).toContain("41 new moves");
+    expect(String(todayCard.innerHTML)).toContain('<p class="today-queue">41 new moves to learn</p>');
     expect(String(todayCard.innerHTML)).not.toContain("Queue is clear");
     expect(String(todayCard.innerHTML)).toContain("Learn new moves");
   });
@@ -269,30 +183,6 @@ describe("dashboard setup checklist", () => {
     expect(String(todayCard.innerHTML)).toContain('<p class="today-queue">1 weak spot to review</p>');
     expect(String(todayCard.innerHTML)).toContain("33 new moves");
     expect(String(todayCard.innerHTML)).not.toContain("Learn new moves");
-  });
-
-  it("first run: the Today strip offers no Train that cannot start; the empty Library carries New repertoire (round 2, symptom 2)", async () => {
-    mockDashboard({ repertoires: 0, training_sessions: 0 });
-    await view.loadDashboard();
-    const today = String(todayCard.innerHTML);
-    // The empty Library below names the missing repertoire; the strip keeps
-    // only the streak and does not say it again.
-    expect(today).not.toContain("No repertoire to train yet");
-    expect(today).toContain("data-first-run");
-    expect(today).not.toContain("Queue is clear");
-    expect(today).not.toContain('data-lib-action="new"');
-    expect(today).not.toContain("dashboard-train-now");
-  });
-
-  it("the Today primary action follows the repertoire count, not the training history", async () => {
-    // The account trained before and has no repertoire now: Train can only
-    // answer "nothing to train", so the strip offers no Train.
-    mockDashboard({ repertoires: 0, training_sessions: 8 });
-    await view.loadDashboard();
-    const today = String(todayCard.innerHTML);
-    expect(today).not.toContain("dashboard-train-now");
-    expect(today).not.toContain("No repertoire to train yet");
-    expect(today).not.toContain("Queue is clear");
   });
 
   it("keeps Train once the account has a repertoire", async () => {
@@ -391,8 +281,8 @@ describe("dashboard setup checklist", () => {
 
     api.mockResolvedValue({ repertoires: [] });
     await view.loadDashboardRepertoires();
-    // Nothing left to count: the line of zeros goes.
-    expect(String(todayCard.innerHTML)).not.toContain("dashboard-counts");
+    // Nothing left to count: the strip goes with the last repertoire.
+    expect(todayCard.hidden).toBe(true);
   });
 
   it("uses singular labels when a lifetime count is one", async () => {
@@ -407,19 +297,6 @@ describe("dashboard setup checklist", () => {
     expect(counts).not.toContain("<b>1</b> analyses");
     expect(counts).not.toContain("<b>1</b> repertoires");
     expect(counts).not.toContain("<b>1</b> sessions");
-  });
-
-  it("renders the signed-out Library as the onboarding card without any API call", () => {
-    view.renderSignedOut();
-    expect(api).not.toHaveBeenCalled();
-    expect(String(container.innerHTML)).toContain('data-testid="library-signed-out"');
-    expect(String(container.innerHTML)).toContain('data-lib-action="signin"');
-    expect(todayCard.hidden).toBe(true);
-    expect(steps.hidden).toBe(false);
-    expect(String(steps.innerHTML)).toContain("<h2>Next steps</h2>");
-    // One Sign in on the page: the empty state has it, the checklist doesn't repeat it.
-    expect(steps.innerHTML.match(/class="step"/g)).toHaveLength(2);
-    expect(String(steps.innerHTML)).not.toContain('data-lib-action="signin"');
   });
 
   it.each(["resolve", "reject"])("ignores an older listing's late %s after a mutation refresh", async (outcome) => {
@@ -529,7 +406,7 @@ describe("dashboard setup checklist", () => {
     view.renderSignedOut();
     resolve(dashboardPayload({ repertoires: 3, due_reviews: 8 }));
     await load;
-    expect(String(container.innerHTML)).toContain('data-testid="library-signed-out"');
+    expect(showStart).toHaveBeenLastCalledWith(true);
     expect(todayCard.hidden).toBe(true);
     expect(api).toHaveBeenCalledTimes(3);
   });

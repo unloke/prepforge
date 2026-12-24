@@ -14,7 +14,7 @@ function harness() {
   const button = { disabled: false, textContent: "Check games", setAttribute() {}, removeAttribute() {} };
   const resultsHost = { innerHTML: "" };
   const deps = {
-    ...asSlices(appState), countOf, MAX_FETCH, requireSignIn: () => true,
+    ...asSlices(appState), countOf, MAX_FETCH, ensureSession: async () => true,
     gamesSourceSelection: () => selection, lichessAccounts: () => [],
     resolveFetchUsernames: ({ selection }) => selection.external,
     lichessGames: { recentSources: vi.fn(async (names) => ({ sources: names.map(username => ({ username, pgn: `pgn of ${username}` })), sourceErrors: [] })) },

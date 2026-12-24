@@ -1,9 +1,9 @@
 import { html } from "../html.js";
 import { countOf } from "../plural.js";
 
-export function dueStartState(next, { signedIn, hasRepertoire }) {
-  if (!signedIn) return { label: "Sign in to train", action: "signin" };
-  if (!hasRepertoire) return { label: "Open Library", action: "library" };
+export function dueStartState(next, { expired, hasRepertoire }) {
+  if (expired) return { label: "Sign in to train", action: "signin" };
+  if (!hasRepertoire) return { label: "Choose an opening", action: "library" };
   if (next && Number(next.cards) === 0) return { label: "Open Repertoire", action: "build" };
   if (next?.resumed) return { label: "Resume", action: "start" };
   return { label: "Start", action: "start" };
