@@ -17,3 +17,5 @@ export const roleAllows = (role) => ROLE_ALLOWS[role] || "";
 export const canCopy = (role) => role === "copy" || role === "edit" || role === "owner";
 // A payload without a role came from a create/import: the caller owns it.
 export const buildRole = (build) => (build && build.role) || "owner";
+// Link access is exchanged for a fork, never sent to the export endpoints.
+export const canExport = (build, sharedToken) => !!build && !sharedToken && canCopy(buildRole(build));

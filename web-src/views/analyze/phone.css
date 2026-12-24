@@ -8,7 +8,6 @@
    Games sheet, and fill the screen under the board while no game is loaded. */
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   #view-analyze {
-    --phone-eval-h: 64px;
     --phone-tabs-h: 44px;
   }
   #analyze-sidebar :is(.panel-scroll, .analyze-main) { display: contents; }
@@ -24,7 +23,7 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     gap: 0;
-    height: var(--phone-eval-h);
+    height: var(--phone-head-h);
     padding: 6px var(--phone-gutter) calc(var(--phone-rail-h) + 4px);
     margin: 0;
     border-radius: 0;
@@ -595,7 +594,7 @@
      move strip (32px, 14px moves), the tabs (36px underline tabs), the open
      pane, which scrolls, and the 48px thumb bar. Visuals are drawn at the
      competitors' sizes; small controls keep a 44px hit area through ::after. */
-  #view-analyze { --phone-eval-h: 56px; --phone-rail-h: 14px; --phone-strip-h: 32px; --phone-tabs-h: 36px; }
+  #view-analyze { --phone-rail-h: 14px; --phone-strip-h: 32px; --phone-tabs-h: 36px; }
   #view-analyze .study { height: 100%; }
   /* The scrubber's target is the whole 44px strip: the 32px field plus the
      card's 6px padding above and below it (analyze.js scrubs on the band). */
@@ -606,12 +605,12 @@
   #view-analyze .board-area > .board-caption {
     order: 0;
     flex: none;
-    height: var(--phone-eval-h);
+    height: var(--phone-head-h);
     margin: 0;
     padding: 0 var(--phone-gutter);
     overflow: hidden;
     font-size: 14px;
-    line-height: calc(var(--phone-eval-h) - var(--phone-rail-h) - 4px);
+    line-height: calc(var(--phone-head-h) - var(--phone-rail-h) - 4px);
     text-overflow: ellipsis;
     white-space: nowrap;
   }

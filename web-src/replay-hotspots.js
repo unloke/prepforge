@@ -1,6 +1,6 @@
 // Cross-game hotspots: the same departure point, hit again and again across
 // the sample. Pure aggregation over the compare payload's games — one group
-// per repertoire, position and prepared (own) or played (opponent) move.
+// per source account, repertoire, position and prepared (own) or played (opponent) move.
 
 import { replayDecisionPositionKey } from "./views/replay-board.js";
 
@@ -23,11 +23,13 @@ export function aggregateReplayHotspots(games = []) {
     if (!kind) return;
     const position = replayDecisionPositionKey(game) ?? (game.last_matched_node_id || game.departure_ply || 0);
     const move = kind === "user-error" ? game.expected_move_uci : game.departure_move_uci;
-    const key = `${game.repertoire_id || ""}|${game.user_color}|${kind}|${position}|${move || ""}`;
+    const source = String(game.source_account || "").trim();
+    const key = `${source.toLowerCase()}|${game.repertoire_id || ""}|${game.user_color}|${kind}|${position}|${move || ""}`;
     if (!groups.has(key)) {
       const ply = Number(game.departure_ply) || 0;
       groups.set(key, {
         key,
+        source,
         kind,
         repertoire_id: game.repertoire_id || null,
         repertoire_name: game.repertoire_name || "",

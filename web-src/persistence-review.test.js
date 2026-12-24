@@ -1,9 +1,10 @@
+import { canExport } from "./share-roles.js";
 import { expect, it, vi } from 'vitest';
 import { appSource } from "./test-app-source.js";
 import { asSlices } from "./state/as-slices.fixture.js";
 const source = appSource();
 function compile(marker, deps) {
-  if (marker === 'async function exportBuild(') deps = {buildOpMatchesRepertoire: compile('function buildOpMatchesRepertoire(', {}), ...deps};
+  if (marker === 'async function exportBuild(') deps = {canExport, buildOpMatchesRepertoire: compile('function buildOpMatchesRepertoire(', {}), ...deps};
   const start = source.indexOf(marker), end = source.indexOf('\n}\n', start) + 2;
   return new Function(...Object.keys(deps), `return (${source.slice(start, end)});`)(...Object.values(deps));
 }

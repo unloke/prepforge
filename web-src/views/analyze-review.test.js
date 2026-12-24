@@ -187,7 +187,7 @@ describe("ordinary key navigation", () => {
     await h.click("next");
     expect(h.calls.show).toEqual([3]);
     h.review.paint();
-    expect(h.bar.innerHTML).toContain("Only key move");
+    expect(h.bar.innerHTML).toContain('aria-label="Only key move · Nf3"');
     expect(h.bar.innerHTML).toContain(">Nf3<");
     expect(h.bar.innerHTML).toMatch(/class="cr-control cr-preview[^>]*disabled/);
 

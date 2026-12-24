@@ -353,7 +353,7 @@ export function createReplayView({
     const wdl = hotspot.count
       ? html`<span class="wdl" title="${hotspot.wins}W · ${hotspot.draws}D · ${hotspot.losses}L"><i class="wdl-w" style="width:${(hotspot.wins / hotspot.count) * 100}%"></i><i class="wdl-d" style="width:${(hotspot.draws / hotspot.count) * 100}%"></i><i class="wdl-l" style="width:${(hotspot.losses / hotspot.count) * 100}%"></i></span>`
       : "";
-    return html`<button type="button" class="lr lr-hotspot${open ? " is-open" : ""}" data-hotspot-key="${hotspot.key}" aria-pressed="${open}"><span class="hs-move"><i class="hs-dot t-${tone}" aria-hidden="true"></i><span class="num">${move}</span></span><span class="hs-rep">${hotspot.repertoire_name || "No repertoire"}</span><span class="hs-count num">×${hotspot.count} · ${hotspot.scorePct}%</span>${wdl}</button>`;
+    return html`<button type="button" class="lr lr-hotspot${open ? " is-open" : ""}" data-hotspot-key="${hotspot.key}" aria-pressed="${open}"><span class="hs-move"><i class="hs-dot t-${tone}" aria-hidden="true"></i><span class="num">${move}</span></span><span class="hs-rep">${hotspot.source ? `${hotspot.source} · ` : ""}${hotspot.repertoire_name || "No repertoire"}</span><span class="hs-count num">×${hotspot.count} · ${hotspot.scorePct}%</span>${wdl}</button>`;
   }
 
   function focusActionsHtml(game, index) {
@@ -408,7 +408,7 @@ export function createReplayView({
       const played = plyMoveLabel(entry.departure_ply, entry.move_san_history);
       return html`<button type="button" class="hs-game" data-index="${index}"><span class="pl"><b>${playerName(entry, "white")}</b> vs <b>${playerName(entry, "black")}</b>${played ? html` · ${played}` : ""}</span><span class="res ${replayResultClass(entry)}">${displayReplayResult(entry.result)}</span>${date ? html`<time class="lr-date" datetime="${entry.finished_at}">${date}</time>` : ""}</button>`;
     });
-    return html`<section class="focus" aria-label="Preparation detail" data-tone="${hotspot.kind === "user-error" ? "bad" : "warn"}" data-board-side="${hotspot.user_color}"><div class="focus-top">${boardHtml}${timeline}<div class="focus-info"><ul class="reasons"><li>Repertoire: <strong>${hotspot.repertoire_name || "No repertoire"}</strong></li><li><strong>${move}</strong> in ${hotspot.count} ${nounOf(hotspot.count, "game")} · ${wdl} (${hotspot.scorePct}%)</li></ul><div class="actions">${focusActionsHtml(game, hotspot.sampleIndex)}${lichessLinkHtml(game)}</div><div class="hs-games">${entries}</div></div></div><div class="moveline" data-ui data-mt="${encodeLine(START_FEN, game.move_san_history || [])}">${renderReplayMoveLine(game)}</div></section>`;
+    return html`<section class="focus" aria-label="Preparation detail" data-tone="${hotspot.kind === "user-error" ? "bad" : "warn"}" data-board-side="${hotspot.user_color}"><div class="focus-top">${boardHtml}${timeline}<div class="focus-info"><ul class="reasons">${hotspot.source ? html`<li>${hotspot.source}</li>` : ""}<li>Repertoire: <strong>${hotspot.repertoire_name || "No repertoire"}</strong></li><li><strong>${move}</strong> in ${hotspot.count} ${nounOf(hotspot.count, "game")} · ${wdl} (${hotspot.scorePct}%)</li></ul><div class="actions">${focusActionsHtml(game, hotspot.sampleIndex)}${lichessLinkHtml(game)}</div><div class="hs-games">${entries}</div></div></div><div class="moveline" data-ui data-mt="${encodeLine(START_FEN, game.move_san_history || [])}">${renderReplayMoveLine(game)}</div></section>`;
   }
 
   // Ledger loading rows: the `.lr` row's own grid with the unknown values as

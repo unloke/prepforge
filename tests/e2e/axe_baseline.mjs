@@ -25,6 +25,7 @@ async function registerSession(page) {
     data: { email, password, display_name: "Axe E2E" },
   });
   if (!reg.ok()) fail(`register failed: ${reg.status()} ${await reg.text()}`);
+  return email;
 }
 
 async function main() {
@@ -55,7 +56,7 @@ async function main() {
     const context = await browser.newContext();
     const page = await context.newPage();
     await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
-    await registerSession(page);
+    const email = await registerSession(page);
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.locator("#dashboard-repertoires > *").first().waitFor({ timeout: TIMEOUT_MS }).catch(() => {});
 
@@ -130,6 +131,36 @@ async function main() {
         .first()
         .click();
       await page.locator("dialog.modal[open]").first().waitFor({ timeout: 10_000 });
+    });
+
+    await page.keyboard.press("Escape");
+    // Empty pages miss both the color names and the single-key preview.
+    const post = async (who, path, data) => {
+      const token = (await who.context().cookies()).find(c => c.name === "pf_csrf").value;
+      const res = await who.request.post(`${BASE}/api/${path}`, { data, headers: { "X-CSRF-Token": token } });
+      if (!res.ok()) fail(`${path}: ${res.status()}`);
+      return res.json();
+    };
+    const peer = await browser.newPage();
+    await registerSession(peer);
+    const shared = await post(peer, "repertoires/import-pgn", { color: "black", name: "Shared", pgn: "1. d4 d5 *" });
+    await post(peer, "repertoires/access", { repertoire_id: shared.repertoire_id, person: email, role: "view" });
+    await peer.close();
+    await post(page, "repertoires/import-pgn", { name: "Openings", color: "white", pgn: "1. e4 (1. d4 d5) c5 *" });
+    await page.setViewportSize({ width: 390, height: 660 });
+    await scan("phone-library", async () => {
+      await page.goto(`${BASE}/#/dashboard`);
+      await page.reload();
+      await page.locator("#dashboard-repertoires .color-dot").nth(1).waitFor({ timeout: TIMEOUT_MS });
+    });
+    await scan("phone-key-move", async () => {
+      await page.goto(`${BASE}/#/analyze`);
+      await page.locator("#pgn-input").evaluate(el => {
+        el.value = "1. e4 e5 *";
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("paste"));
+      });
+      await page.locator(".cr-preview:disabled .cr-notation").filter({ hasText: "e5" }).waitFor({ timeout: TIMEOUT_MS });
     });
 
     console.log(JSON.stringify(results, null, 2));

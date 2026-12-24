@@ -43,7 +43,7 @@
   #view-analyze .study:not(:has(.board-area > :is(.board-caption, #analysis-eval-card:not([hidden]))))::before {
     content: "";
     order: 0;
-    flex: 0 0 var(--phone-eval-h, var(--phone-head-h));
+    flex: 0 0 var(--phone-head-h);
   }
   /* A diagnostic does not get a fifth of the screen above the board. Same one
      line as the desktop panel: the cause and the fix are behind the action's
@@ -703,13 +703,13 @@
      Measured on Lichess at 390x664 and 390x844 (mobile Safari UA): the board is
      the full width on every board screen and never resizes for a pane; under
      it a 48px control band (41px buttons), 37px tabs, 14.5px moves on a 25px
-     pitch, 12-15px text. So here: the same board under one 44px top strip
+     pitch, 12-15px text. So here: the same board under one 56px top strip
      (Build's header, Train's top bar, Analyze's eval band) on every screen and
      tab; the region under it scrolls; a screen too short to leave it 140px
      scrolls the study itself, the board going up with it (Lichess's page). The
      44px of Apple's guideline is a hit area, not a drawn size: small visuals
      reach it through padding or an ::after. */
-  :root { --phone-head-h: 44px; --phone-tab-h: 36px; }
+  :root { --phone-head-h: 56px; --phone-tab-h: 36px; }
   .study .board-stack { width: 100vw; }
   /* No scrollbar gutter and no sideways scroll: the study only scrolls down.
      With overflow-x left auto, a nearest-scrollIntoView nudged it sideways

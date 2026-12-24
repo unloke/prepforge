@@ -1,3 +1,4 @@
+import { BETTER_ARROW_GRADES, savedBetterMove, savedMainlineMove, savedPositionEvalRead, savedCoachQuality } from "../analyze-saved-coach.js";
 import { prepareReview, reviewGame } from "../local-review.js";
 import { html } from "../html.js";
 // Analyze: whole-game analysis runs, the move list and variations, the position coach
@@ -17,7 +18,7 @@ import { isAuthError } from "../auth-gate.js";
 import { localBoardAfterMove, localGameOver, pvSan } from "../chess-local.js";
 import { buildGameSummary, hasClassifiedMoves } from "../coach/game-summary.js";
 import { getSharedMaia3Provider } from "../engine/maia3-provider.js";
-import { isBrowserEngineAvailable, ENGINE_ID, engineIdentity, savedEvalUsable } from "../engine/stockfish-provider.js";
+import { isBrowserEngineAvailable, ENGINE_ID, engineIdentity } from "../engine/stockfish-provider.js";
 import { createEngineAnalysisRun, readyIfCached } from "../engine/engine-profile.js";
 import { isHandheld } from "../engine/engine-ladder.js";
 import { describeMove } from "../explain.js";
@@ -30,7 +31,7 @@ import { createAnalysisSelection } from "./analyze-selection.js";
 
 import { activeViewName, api, BROWSER_ENGINE_UNAVAILABLE, currentOwnerId, engineLifecycleMark, postJson,
   setStatus, setStatusError } from "../core/api.js";
-import { analysisStore, engineWidget, sanLineFromUci, savedPvSan, setEngineBestArrow,
+import { analysisStore, engineWidget, setEngineBestArrow,
   syncAnalysisEvalCard } from "../core/engine.js";
 import { appState, analysisState, boards, buildState, notices, START_FEN } from "../core/state.js";
 import { boardAfterMove, boardInfo } from "../board/ui.js";
@@ -102,75 +103,6 @@ export function createAnalyzeSession() {
 // (deeper) top line via onWidgetSnapshot instead of spinning a second worker and
 // fighting over the arrow.
 // ---------------------------------------------------------------------------
-// The saved full-game analysis move matching an exact (fen_before, played move, fen_after),
-// or null. Lets the coach reuse Analyze's persisted verdict on a mainline ply instead of
-// recomputing it. A free-exploration variation never matches (its fen/uci aren't on the saved
-// mainline), so the coach still computes those live. Cheap linear scan — a game is well under
-// a few hundred plies and this runs once per (debounced) position change.
-function savedAnalysisMove(prevFen, uci, fen) {
-  const analysis = analysisState.analysis;
-  const moves = analysis && analysis.moves;
-  if (!Array.isArray(moves) || !prevFen || !uci || !fen) return null;
-  // Index lazily, memoised on the analysis object and rebuilt only when its `moves` array is
-  // replaced (a new analysis run). Move objects are upgraded in place (markBrilliant) without
-  // changing their fen/uci, so the index stays valid across those mutations. Keep first-match
-  // semantics (a repeated position keeps its earliest ply) to mirror the old linear scan exactly.
-  if (analysis._moveIndexSrc !== moves) {
-    const index = new Map();
-    for (const m of moves) {
-      const key = `${m.fen_before}|${m.uci}|${m.fen_after}`;
-      if (!index.has(key)) index.set(key, m);
-    }
-    analysis._moveIndex = index;
-    analysis._moveIndexSrc = moves;
-  }
-  return analysis._moveIndex.get(`${prevFen}|${uci}|${fen}`) || null;
-}
-
-// The saved move for the position the coach is showing. On the analysed MAINLINE we know the
-// exact `ply`, so we index straight into `moves[ply - 1]` — O(1), and immune to any future where
-// a verdict stops being a pure function of the (fen_before, uci, fen_after) transition (today it
-// is, so the fen-key path can't return a *wrong* verdict, but ply is the more direct, more
-// robust lookup). We still verify the transition matches before trusting the index, then fall
-// back to the fen-key scan for free-exploration variations (no ply) or any mismatch.
-function savedMainlineMove(ply, prevFen, uci, fen) {
-  const moves = analysisState.analysis && analysisState.analysis.moves;
-  if (Array.isArray(moves) && Number.isInteger(ply) && ply >= 1 && ply <= moves.length) {
-    const m = moves[ply - 1];
-    if (m && m.fen_before === prevFen && m.uci === uci && m.fen_after === fen) return m;
-  }
-  return savedAnalysisMove(prevFen, uci, fen);
-}
-
-function savedPositionEvalRead(fen, depth) {
-  const positionEvals = analysisState.analysis && analysisState.analysis.position_evals;
-  const ev = positionEvals && positionEvals[fen];
-  if (!ev || !savedEvalUsable(analysisState.analysis.engine)) return null;
-  if (Number.isFinite(Number(ev.depth)) && Number(depth) > 0 && Number(ev.depth) < Number(depth)) return null;
-  const pvUci = Array.isArray(ev.pv) ? ev.pv.slice() : [];
-  const firstUci = ev.best_move_uci || pvUci[0] || null;
-  if (!firstUci && ev.score_cp == null && ev.mate_in == null) return null;
-  let pvSan = savedPvSan.get(ev);
-  if (!pvSan) {
-    pvSan = sanLineFromUci(fen, pvUci);
-    savedPvSan.set(ev, pvSan);
-  }
-  return {
-    fen,
-    depth: ev.depth ?? depth ?? 0,
-    lines: [
-      {
-        uci: firstUci,
-        san: pvSan[0] || firstUci || "",
-        cp: ev.score_cp ?? null,
-        mate: ev.mate_in ?? null,
-        pvUci,
-        pvSan: pvSan.slice(),
-      },
-    ],
-  };
-}
-
 // Steps closer together than this count as one held key or a fast run of clicks;
 // the coach then reads only once they have paused this long.
 const COACH_RAPID_STEP_MS = 120;
@@ -258,7 +190,7 @@ class PositionCoach {
     this.ctx = ctx || {};
     setEngineBestArrow(null); // review mode: the board shows your move, not a hint
     // A saved grade draws its better move at once; the live read fills in the rest.
-    setAnalysisBetterArrow(this.enabled && fen ? savedBetterMove(this.ctx) : null);
+    setAnalysisBetterArrow(this.enabled && fen ? savedBetterMove(this.ctx, analysisSelfSide()) : null);
     if (!fen) return;
     if (!this.enabled && !this.ctx.force) return noteUngraded(this.ctx); // grading off → leave the instant read; Retry says so
     if (activeViewName() !== "analyze") return;
@@ -614,22 +546,6 @@ const COACH_QUALITY_GROUP = {
   missed_tactic: "missed",
 };
 
-// Grades whose better move is drawn on the Analyze board.
-const BETTER_ARROW_GRADES = new Set(["inaccuracy", "mistake", "blunder", "missed_win", "missed_tactic"]);
-
-// The better move a saved analysis already names for an error the user made, so the
-// arrow lands with the badge instead of waiting for the engine.
-function savedBetterMove(ctx) {
-  if (!ctx || !ctx.prevFen || !ctx.lastUci || !ctx.fen) return null;
-  const mover = ctx.fen.split(" ")[1] === "b" ? "white" : "black";
-  if (!isReviewedMove({ mover, selfSide: analysisSelfSide(), mainline: Number.isInteger(ctx.ply) })) return null;
-  const saved = savedMainlineMove(ctx.ply, ctx.prevFen, ctx.lastUci, ctx.fen);
-  if (!saved || !BETTER_ARROW_GRADES.has(String(saved.classification || "").toLowerCase())) return null;
-  const ev = analysisState.analysis && analysisState.analysis.position_evals && analysisState.analysis.position_evals[ctx.prevFen];
-  const best = ev && (ev.best_move_uci || (Array.isArray(ev.pv) ? ev.pv[0] : null));
-  return best && best !== ctx.lastUci ? best : null;
-}
-
 // Draw (or clear) the better-move arrow on the Analyze board; with ``fen``, only while
 // the board still shows that position.
 function setAnalysisBetterArrow(uci, fen = null) {
@@ -644,13 +560,6 @@ function offerLiveBetterArrow(features, saved, fen) {
   if (boards.analysis?.betterArrow || !features.bestUci || features.isBest) return;
   const grade = (saved && saved.classification) || features.classification?.code;
   if (BETTER_ARROW_GRADES.has(String(grade || "").toLowerCase())) setAnalysisBetterArrow(features.bestUci, fen);
-}
-
-// The saved whole-game verdict on the move the coach is reading, when it has one.
-function savedCoachQuality(ctx) {
-  if (!ctx || !ctx.prevFen || !ctx.lastUci) return null;
-  const saved = savedMainlineMove(ctx.ply, ctx.prevFen, ctx.lastUci, ctx.fen);
-  return saved ? saved.classification || null : null;
 }
 
 // The Coach speaks in one short paragraph. Set its text + tone (subtle colour); the

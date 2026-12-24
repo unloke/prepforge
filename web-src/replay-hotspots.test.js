@@ -111,3 +111,10 @@ describe("aggregateReplayHotspots", () => {
     expect(aggregateReplayHotspots([whiteLoss])[0].losses).toBe(1);
   });
 });
+
+it("counts results per normalized player even for the same position", () => {
+  const spots = aggregateReplayHotspots([game({ source_account: "Mine" }),
+    game({ source_account: " mine ", lichess_id: "g2" }),
+    game({ source_account: "Guest", result: "1-0" })]);
+  expect(spots).toMatchObject([{ source: "Mine", wins: 2, count: 2 }, { source: "Guest", losses: 1, count: 1 }]);
+});
