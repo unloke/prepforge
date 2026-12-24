@@ -12,7 +12,7 @@
 //
 // Covers: command palette, More sheet (phone), repertoire ⋯ menu, Share,
 // account menu → Sign out confirm, Build's Generate, Training history, Settings
-// Change password, the first-run welcome and the sign-in gate.
+// Change password and the sign-in gate.
 //
 // Serves the built static/ tree; every /api/* call is answered from fixtures
 // through page.route (shapes copied from a local SQLite server). Tracked UI-v2
@@ -120,7 +120,7 @@ const VIEWPORTS = [
   { name: "phone-390", width: 390, height: 844, mobile: true },
 ];
 
-async function openPage(vp, { handler, welcome = false }) {
+async function openPage(vp, { handler }) {
   const ctx = await browser.newContext({
     viewport: { width: vp.width, height: vp.height },
     ...(vp.mobile ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}),
@@ -132,12 +132,9 @@ async function openPage(vp, { handler, welcome = false }) {
     if (!out || !("status" in out && "body" in out)) out = { status: 200, body: out ?? {} };
     await route.fulfill({ status: out.status, contentType: "application/json", body: JSON.stringify(out.body) });
   });
-  await ctx.addInitScript((welcome) => {
+  await ctx.addInitScript(() => {
     localStorage.setItem("prepforge.engine-profile", JSON.stringify({ profile: { net: "lite", workers: 2, source: "user" }, consent: "no" }));
-    // The welcome stays out of automated sessions; this one asks for it.
-    if (welcome) Object.defineProperty(navigator, "webdriver", { get: () => false });
-    else localStorage.setItem("prepforge.welcome", "done");
-  }, welcome);
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
@@ -281,11 +278,10 @@ for (const vp of VIEWPORTS) {
   check(`${vp.name} signed in`, errors.length === 0, `page errors: ${errors.join(" | ")}`);
   await ctx.close();
 
-  // Guest: the first-run welcome (modal), then the sign-in gate (a manual
-  // popover, so the tabs stay clickable through its dim).
-  const g = await openPage(vp, { handler: guest, welcome: true });
-  if ((await probe(g.page)).top) await overlay(vp, g.page, "welcome", { open: async () => {} });
-  else check(`${vp.name} welcome`, false, "the welcome did not open");
+  // Guest: nothing opens by itself, then the sign-in gate (a manual popover,
+  // so the tabs stay clickable through its dim).
+  const g = await openPage(vp, { handler: guest });
+  check(`${vp.name} guest arrival`, !(await probe(g.page)).top, "a first visit must not open a dialog");
   await overlay(vp, g.page, "sign-in", { opener: vp.mobile ? null : "#account-chip", modal: false, tabs: 24, open: async () => {
     if (vp.mobile) await viaMore(g.page, "#sheet-account");
     else await g.page.keyboard.press("Enter");
@@ -327,7 +323,7 @@ for (const vp of [VIEWPORTS[0], VIEWPORTS[2], { name: "landscape-844", width: 84
   await page.locator('[data-action="forgot"]').click();
   await page.locator("#auth-email").fill("qa@example.com");
   await page.locator('[data-action="submit"]').click();
-  await page.waitForFunction(() => document.querySelector('[data-auth="error"]').textContent.includes("Too many requests"));
+  await page.waitForFunction(() => document.querySelector('[data-auth="error"]').textContent.includes("Try again in"));
   check(`${vp.name} auth rate limit`, /Try again in 60 seconds/.test(await page.locator('[data-auth="error"]').textContent()), "forgot-password 429 uses Retry-After");
   await page.locator('[data-action="toggle"]').click();
   for (const mode of ["login", "register"]) {
@@ -335,7 +331,7 @@ for (const vp of [VIEWPORTS[0], VIEWPORTS[2], { name: "landscape-844", width: 84
     await page.locator("#auth-email").fill("qa@example.com");
     await page.locator("#auth-password").fill("password123");
     await page.locator('[data-action="submit"]').click();
-    await page.waitForFunction(() => document.querySelector('[data-auth="error"]').textContent.includes("Too many requests"));
+    await page.waitForFunction(() => document.querySelector('[data-auth="error"]').textContent.includes("Try again in"));
     check(`${vp.name} ${mode} rate limit`, /Try again in 60 seconds/.test(await page.locator('[data-auth="error"]').textContent()), "auth modes share rate-limit guidance");
   }
   await page.keyboard.press("Escape");

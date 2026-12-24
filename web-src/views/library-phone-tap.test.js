@@ -22,9 +22,6 @@ it("Library phone controls take the shared control height", () => {
   expect(css).toMatch(/\.btn,\n  \.btn\.sm,[\s\S]*?\{ min-height: var\(--control-h\); height: var\(--control-h\); \}/);
   // No Library button is given a height of its own: the shared rule owns it.
   expect(css).not.toMatch(/#view-dashboard :is\(\.today, \.step\)[^{]*\{[^}]*height:\s*\d+px/);
-  const dismiss = rule("#view-dashboard .steps .setup-dismiss");
-  expect(dismiss).toMatch(/min-width:\s*36px/);
-  expect(dismiss).toMatch(/height:\s*36px/);
   // Inline visible row menu button (no clip-path hiding or absolute overlay).
   const menu = rule(".lib-row .row-menu-btn");
   expect(menu).not.toMatch(/clip-path:\s*inset\(50%\)/);

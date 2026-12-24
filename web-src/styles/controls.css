@@ -305,11 +305,13 @@
   border: 1px solid transparent;
   border-radius: var(--radius);
   background: var(--key);
+  box-shadow: inset 0 1px 0 var(--key-top), 0 1px 0 var(--key-lip); /* taste-skill-ignore: a key's edge, not elevation */
   color: var(--text);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition:
+    box-shadow var(--dur-fast) var(--ease-out),
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out),
@@ -328,10 +330,13 @@
    one press feedback in the app is a travel every width can take. */
 .btn:active:not(:disabled) {
   transform: translateY(1px);
+  box-shadow: none;
 }
 
 
 .btn.primary {
+  --key-top: rgba(255, 255, 255, 0.2);
+  --key-lip: var(--accent-lip);
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
@@ -339,9 +344,8 @@
 
 
 .btn.primary:hover:not(:disabled) {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
-  color: var(--accent-strong-ink);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 
@@ -361,6 +365,7 @@
 /* Quiet destructive action: no fill until hover, then a danger tint. */
 .btn.danger.ghost {
   background: transparent;
+  box-shadow: none;
   border-color: transparent;
   color: var(--danger-strong);
 }
@@ -380,8 +385,9 @@
 .btn.ghost {
   background: transparent;
   border-color: transparent;
+  box-shadow: none;
   color: var(--text);
-  padding-inline: 8px;
+  padding-inline: 10px;
 }
 
 
@@ -416,6 +422,15 @@
 }
 
 
+/* The one action a first screen is about. */
+.btn.lg {
+  height: 42px;
+  min-height: 42px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+
 .btn.block {
   width: 100%;
 }
@@ -427,25 +442,10 @@
    4.5:1 on the surface it sits on). */
 .btn:disabled {
   cursor: not-allowed;
+  box-shadow: none;
   background: var(--panel-soft);
   border-color: transparent;
   color: var(--label);
-}
-
-
-/* Reachable but inert: the control still handles the click (that is the point
-   it opens the connect flow), it just reads as unavailable. */
-.btn.is-unavailable,
-.btn.is-unavailable:hover {
-  cursor: not-allowed;
-  background: var(--panel-soft);
-  border-color: transparent;
-  color: var(--muted);
-}
-
-
-.btn.is-unavailable:active {
-  transform: none;
 }
 
 
@@ -850,8 +850,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 }
 
 
-#view-dashboard .empty-state p,
-#view-teams .team-empty p {
+#view-dashboard .empty-state p {
   color: var(--text);
   font-size: 16px;
 }

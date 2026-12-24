@@ -399,6 +399,7 @@ describe("source composer popover", () => {
       if (id === "scout-source-add") return addBtn;
       return null;
     };
+    doc.querySelector ||= () => null;
     globalThis.document = doc;
     globalThis.localStorage = {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
@@ -412,7 +413,7 @@ describe("source composer popover", () => {
     }));
     try {
       const ctrl = createScoutController({
-        requireSignIn: () => true,
+        ensureSession: async () => true,
         lichessAccounts: () => [],
       });
       ctrl.bindScoutSource();

@@ -1,7 +1,7 @@
 import { html } from "./html.js";
 import { appState, analysisState, buildState, settingsState, teamsState, boards, notices } from "./core/state.js";
 import { api, currentOwnerId, postJson, setStatus } from "./core/api.js";
-import { refreshAutoMaiaRating } from "./core/prefs.js";
+import { refreshAutoMaiaRating, saveDeviceStrength } from "./core/prefs.js";
 import { createGameRecorder, lichessGames } from "./lichess-games.js";
 import { showConfirmModal } from "./core/modals.js";
 import { loadReturnState, saveReturnState, setHandoffOwner } from "./handoff-context.js";
@@ -16,7 +16,7 @@ import { pgnPlayers, selfSide } from "./analyze-orient.js";
 // analysis history and the recovery bar for an unsaved run. Loaded at boot by
 // the shell; createAccountEntry binds the shell's state and helpers, once.
 
-let switchView, loadSettings, openSettingsSection, flushAllPendingForSignOut, persistOutbox,
+let switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox,
   paintGamesSource, paintScoutSource, clearCoverage, hideAnalysisRetrySave;
 // These arrive as getters: the shell creates them after this module binds (a
 // view chunk, the app-ready promise), so each read must be live.
@@ -31,14 +31,14 @@ let analyzeEntry = null;
 
 export function createAccountEntry(deps) {
   shell = deps;
-  ({ switchView, loadSettings, openSettingsSection, flushAllPendingForSignOut, persistOutbox,
+  ({ switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox,
     paintGamesSource, paintScoutSource, clearCoverage, hideAnalysisRetrySave } = deps);
   // The functions below are module level; the factory binds the state and the
   // shell helpers they share, once.
   return {
     initAccountController, bindAnalyzeEntry: (entry) => { analyzeEntry = entry; }, accountService, getStoredLichessUsername, setLichessUsername,
-    refreshAuthProviders, requireSignIn, openAuthModal, onAccountChipClick, closeAccountMenu,
-    isAccountMenuOpen, refreshAuthStatus, syncReplayControls, syncFetchMyGameButton,
+    refreshAuthProviders, ensureSession, requireAccount, openAuthModal, onAccountChipClick, closeAccountMenu,
+    isAccountMenuOpen, refreshAuthStatus, syncReplayControls,
     refreshLichessStatus, startLichessOAuth, startLichessGameWatch, noteLichessActivity,
     lichessAccounts, orientAnalysisForSelf, analysisSelfSide, orientAnalysisFromPgn,
     markLichessSeen, dismissNewGameNudge, finishedRecently,
@@ -57,16 +57,13 @@ export function initAccountController() {
     showConfirmModal,
     refreshAutoMaiaRating,
     onLichessConnected: startLichessGameWatch,
-    // The Library setup checklist ticks "Link Lichess" from the live accounts.
     // The Games/Scout source trays resolve "Self" against the same list: painted
     // before it arrived they read "No sources" while Start still fetched every
     // linked account, so repaint them from the live list too.
     onLichessAccountsChanged: () => {
-      live("dashboardView")?.refreshSetup?.();
       live("scoutController")?.syncSources();
       paintGamesSource();
       paintScoutSource();
-      syncFetchMyGameButton();
     },
     onOpenSettings: () => {
       switchView("settings");
@@ -96,6 +93,11 @@ export function initAccountController() {
     // view after the session is read (and switchView reloads Teams), so a Teams
     // load deferred on an unread session is retried there. Doing it here as well
     // ran a second /api/teams on every signed-in boot, on every route.
+    onGuestStarted: () => {
+      setHandoffOwner(currentOwnerId());
+      return loadSignedInWorkspace();
+    },
+    saveDeviceStrength: () => saveDeviceStrength(postJson),
     onOwnerChanged: () => {
       setHandoffOwner(currentOwnerId());
       if (appState.keepAnalyzeOnSessionEnd) {
@@ -153,13 +155,16 @@ export async function refreshAuthProviders() {
   return accountService().refreshAuthProviders();
 }
 
-// Owner-scoped actions (create/import a repertoire, teams, analysis) call server endpoints
-// that require an account and return 401 for guests. Guard them up front so a guest gets the
-// sign-in modal instead of filling out a form only to hit a cryptic 401 in the status bar.
-// `reason` is shown inside the modal; `pendingActionId` (allowlisted in
-// auth-gate.js) resumes the action after sign-in — see resumePendingAction.
-export function requireSignIn(reason = "Sign in (or create an account) to continue", pendingActionId = null, pendingData = null) {
-  return accountService().requireSignIn(reason, pendingActionId, pendingData);
+// Before saving anything: true once this browser has a session, starting a guest
+// one for a visitor.
+export function ensureSession() {
+  return accountService().ensureSession();
+}
+
+// For what needs a real account (teams): `reason` titles the form,
+// `pendingActionId` (allowlisted in auth-gate.js) resumes the action after it.
+export function requireAccount(reason, pendingActionId = null, pendingData = null) {
+  return accountService().requireAccount(reason, pendingActionId, pendingData);
 }
 
 // The sign-in / create-account modal. Google (when configured) is the primary path;
@@ -197,24 +202,6 @@ export function syncReplayControls() {
   }
   paintGamesSource();
   paintScoutSource();
-}
-
-// Analyze's "Last game": it can only load anything once a Lichess account is
-// linked, so a guest or an unlinked account sees it disabled with the fix in
-// the tooltip rather than a button that silently does nothing. aria-disabled
-// rather than disabled: the click is what opens the connect flow, so it must
-// still fire.
-export function syncFetchMyGameButton() {
-  const button = document.getElementById("fetch-my-game");
-  if (!button) return;
-  if (button.dataset.wasDisabled) return;
-  const linked = !!(appState.lichessUsername || lichessAccounts().length);
-  const disabled = !linked || !appState.signedIn;
-  button.classList.toggle("is-unavailable", disabled);
-  button.setAttribute("aria-disabled", String(disabled));
-  button.title = disabled
-    ? "Connect a Lichess account to load your last game"
-    : "Load and analyze your latest Lichess game";
 }
 
 // Pull the server's stored Lichess connection state. This is not a PrepForge sign-out;
@@ -624,7 +611,6 @@ function chooseLichessAccount(actionLabel) {
     overlay.innerHTML = html`
       <h2 class="modal-title">${actionLabel}</h2>
       <div class="modal-body">
-        <p class="modal-copy">Which Lichess account should this use? Primary is preselected.</p>
         <div class="account-chooser-list">${rows}</div>
       </div>
       <div class="modal-footer">

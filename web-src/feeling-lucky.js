@@ -12,7 +12,7 @@ import { balancedPracticeEval, createLuckyBalanceCheck } from "./train-lucky-bal
 import { cancellationError, isCancellation, throwIfCancelled } from "./cancellation.js";
 
 const FINDING = "Finding a position…";
-const TRANSPORT = /rate limit|429|too many requests|responded 4\d\d|responded 5\d\d|network|failed to fetch|load failed|timeout|timed out|timeouterror|aborterror|offline|enotfound|econn|dns|unavailable|link your lichess/i;
+const TRANSPORT = /rate limit|Lichess is busy|429|too many requests|responded 4\d\d|responded 5\d\d|network|failed to fetch|load failed|timeout|timed out|timeouterror|aborterror|offline|enotfound|econn|dns|unavailable|link your lichess/i;
 const NO_QUALITY = /no sharp (?:database|titled) game|try again/i;
 const messageOf = (error) => error?.message || String(error);
 
@@ -40,7 +40,7 @@ export async function runFeelingLucky(options = {}) {
   } catch (error) {
     if (isCancellation(error) || signal?.aborted) return null;
     options.onStatus?.(messageOf(error));
-    options.setBanner?.("idle", "Could not verify position", "Retry — Stockfish must confirm an evaluation between −1.5 and +1.5.");
+    options.setBanner?.("idle", "Could not verify position", "Try again.");
     return null;
   } finally {
     balance.close();
@@ -62,7 +62,7 @@ async function runFeelingLuckySelection({
   signal = null,
 } = {}) {
   throwIfCancelled(signal);
-  setBanner("runin", FINDING, "Discovering a fresh titled player on Lichess");
+  setBanner("runin", FINDING, "Finding a titled player");
   const progress = (msg) => setBanner("runin", FINDING, msg);
   const unavailable = (error, sub) => {
     onStatus(messageOf(error));
@@ -78,7 +78,7 @@ async function runFeelingLuckySelection({
     throwIfCancelled(signal);
     if (!isConfirmed(picked.fen) && !await acceptPosition(picked.fen)) {
       throwIfCancelled(signal);
-      setBanner("idle", "No balanced position found", "Try again · evaluation must be between −1.5 and +1.5.");
+      setBanner("idle", "No balanced position found", "Try again.");
       return null;
     }
     throwIfCancelled(signal);
@@ -100,7 +100,7 @@ async function runFeelingLuckySelection({
 
   // Fast path: live leaderboard discovery followed by one recent-games feed.
   let dbError = null;
-  setBanner("runin", FINDING, "Fetching fresh titled games from Lichess");
+  setBanner("runin", FINDING, "Fetching games");
   try {
     throwIfCancelled(signal);
     const picked = await luckyTitledStartFn({ storage, exclude, acceptPosition, signal, onStatus: progress });
@@ -110,7 +110,7 @@ async function runFeelingLuckySelection({
     rethrow(error);
     const msg = messageOf(error);
     if (!NO_QUALITY.test(msg) || TRANSPORT.test(msg)) {
-      return unavailable(error, "Try again — Lichess game export is unavailable or rate-limited.");
+      return unavailable(error, "Lichess is busy. Try again.");
     }
     dbError = error;
   }
@@ -138,13 +138,13 @@ async function runFeelingLuckySelection({
       rethrow(error);
       dbError = error;
       if (TRANSPORT.test(messageOf(error))) {
-        return unavailable(error, "Try again — Lichess game export or Explorer is unavailable.");
+        return unavailable(error, "Lichess is busy. Try again.");
       }
     }
   }
 
   throwIfCancelled(signal);
   onStatus(dbError ? messageOf(dbError) : "No sharp database game found — try again.");
-  setBanner("idle", "No balanced position found", "Try again · −1.5 to +1.5 from fresh Lichess games.");
+  setBanner("idle", "No balanced position found", "Try again.");
   return null;
 }

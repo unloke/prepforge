@@ -11,7 +11,7 @@ export function buildPlayBookPickerItems(playBooks, bookNames, usable, twins) {
       id,
       label: bookNames[id][0].toUpperCase() + bookNames[id].slice(1),
       disabled: !usable[id],
-      sub: usable[id] ? "" : id === "explorer" ? "Link Lichess in Settings" : "Sign in",
+      sub: usable[id] ? "" : id === "explorer" ? "Link Lichess" : "None yet",
     })),
     ...(twins || []).map((t) => ({
       id: `twin:${t.key}`,

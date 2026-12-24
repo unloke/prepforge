@@ -400,8 +400,6 @@
      with a 24px title sat 8px lower than every other page's). */
   #view-train[data-train-screen="home"] .train-head { min-height: 44px; padding: 0 var(--phone-gutter); }
   #view-train .train-home { gap: 12px; }
-  #view-train:not([data-train-pane="play"]) .train-row[data-row="play"],
-  #view-train[data-train-pane="play"] .train-row:not([data-row="play"]) { display: none; }
   #view-train .train-row { gap: 12px; padding: 12px 14px; border-radius: var(--radius-card); background: var(--panel-soft); }
   #view-train .train-row-title { font-size: 15px; }
   #view-train .train-row-meta { font-size: 13px; }
@@ -431,7 +429,6 @@
   #view-train [data-row="play"] .train-color { grid-area: color; width: 100%; margin: 0; }
   #view-train .train-color .seg-btn { font-size: 15px; }
   #view-train [data-row="play"] [data-unlock-place] { grid-area: unlock; }
-  #view-train .train-lucky-more { display: none; }
   #view-train [data-row="play"] .train-lucky { grid-area: lucky; margin-top: 8px; padding: 0 16px; font-size: 15px; }
   #view-train [data-row="play"] .train-row-go { grid-area: go; margin-top: 8px; border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
   #view-train [data-row="play"] .train-row-go:disabled { border-color: var(--surface-3); background: var(--surface-3); color: var(--label); }
@@ -546,7 +543,7 @@
      A 380px card floating at the top left its Sign in button in the hardest
      place to reach, and its 32px fields under the iOS 44px floor. */
   /* :root + element: beats a dialog's own desktop width (.share-modal,
-     .welcome, .modal.training-history) wherever its CSS loads. The More
+     .modal.training-history) wherever its CSS loads. The More
      sheet keeps its floating inset (below). */
   :root dialog.modal:not(.sheet) {
     inset: auto 0 var(--viewport-bottom);

@@ -31,6 +31,7 @@ function makeSettingsView(overrides = {}) {
     pref: () => "system",
     setPref: vi.fn(),
     effectiveMaiaRating: () => 1500,
+    effectiveStockfishDepth: () => 16,
     maiaFallbackRating: 1500,
     getSharedMaia3Provider: () => ({ state: "ready", info: {} }),
     disposeSharedMaia3Provider: vi.fn(),

@@ -108,33 +108,29 @@ describe("Library initial chunk failure", () => {
   });
 });
 
-describe("Games link chip respects explicit Self selection", () => {
-  it.each([
-    ["all", [], "data-games-link"],
-    ["none", [], ""],
-    ["subset", [], ""],
-    ["subset", ["unlinked-id"], ""],
-  ])("%s with %j and no linked accounts", (linkedMode, accountIds, expected) => {
+describe("Games asks for a name only while it has none", () => {
+  const paint = (state, selection) => {
     const tray = { get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); } };
-    const paint = compile("function paintGamesSource(", {
-      ...asSlices({ signedIn: true, authKnown: true }), document: { getElementById: () => tray }, selectionChips, normalizeSelection, lichessAccounts: () => [], gamesSourceSelection: () => ({ linkedMode, accountIds, external: [] }),
-      paintGamesIdleHint: () => {},
-    });
-    paint();
-    expect(String(tray.innerHTML)).toContain(expected);
-    expect(String(tray.innerHTML)).not.toContain("Self · all linked");
-    // The tray never carries a sentence of its own: the ledger's empty state
-    // names the next step.
-    expect(String(tray.innerHTML)).not.toContain("No sources");
+    const paintFirstState = vi.fn();
+    compile("function paintGamesSource(", {
+      ...asSlices({ authKnown: true, ...state }), document: { getElementById: () => tray, querySelector: () => null }, selectionChips, normalizeSelection, lichessAccounts: () => [], gamesSourceSelection: () => ({ accountIds: [], external: [], ...selection }),
+      paintFirstState,
+    })();
+    return { kind: paintFirstState.mock.calls[0][1], tray: String(tray.innerHTML) };
+  };
+  it.each(["all", "none", "subset"])("%s with no linked accounts and no names", (linkedMode) => {
+    const out = paint({ signedIn: true }, { linkedMode });
+    expect(out.kind).toBe("name");
+    expect(out.tray).not.toContain("Self · all linked");
   });
   it("external usernames stay usable without linking", () => {
-    const tray = { get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); } };
-    compile("function paintGamesSource(", {
-      ...asSlices({ signedIn: true, authKnown: true }), document: { getElementById: () => tray }, selectionChips, normalizeSelection, lichessAccounts: () => [], gamesSourceSelection: () => ({ linkedMode: "all", external: ["Foe"] }),
-      paintGamesIdleHint: () => {},
-    })();
-    expect(String(tray.innerHTML)).toContain("Foe");
-    expect(String(tray.innerHTML)).not.toContain("data-games-link");
+    const out = paint({ signedIn: true }, { linkedMode: "all", external: ["Foe"] });
+    expect(out.kind).toBe("");
+    expect(out.tray).toContain("Foe");
+  });
+  it("a visitor is asked for a name like everyone; an unread session is asked nothing", () => {
+    expect(paint({ signedIn: false }, { linkedMode: "all" }).kind).toBe("name");
+    expect(paint({ signedIn: false, authKnown: false }, { linkedMode: "all" }).kind).toBe("");
   });
 });
 

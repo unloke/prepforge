@@ -116,8 +116,7 @@ async function runViewport(vp) {
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1000);
   if (vp.width > 760) {
-    // 60px hover-expand rail: hover to expand, then click the Games row by its
-    // real position (locator clicks can land while the overlay is collapsing).
+    // Click the Games row by its real position.
     await page.mouse.move(30, 300);
     await page.waitForTimeout(400);
     const box = await page.locator('[data-testid="nav-replay"]').boundingBox();

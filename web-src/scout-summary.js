@@ -515,7 +515,7 @@ export function buildColorRecommendationBanner(rec, { username = "" } = {}) {
     // The scores are the live fact; why they add up to "no clear edge" is the
     // chip's tooltip, not a sentence under the header.
     if (rec.whiteScore != null && rec.blackScore != null) {
-      return html`<div class="scout-color-rec scout-color-rec-muted"><span class="scout-colour-split" title="No clear colour edge: the gap is within normal variation for this many games">${name} ${rec.whiteScore}% as White · ${rec.blackScore}% as Black</span></div>`;
+      return html`<div class="scout-color-rec scout-color-rec-muted"><span class="scout-colour-split" title="Too few games to call an edge">${name} ${rec.whiteScore}% as White · ${rec.blackScore}% as Black</span></div>`;
     }
     const qual = qualifier(rec.confidence);
     const text = choose({ san: "even" }, "scout-color-even", COLOR_EVEN, { name, qualifier: qual });

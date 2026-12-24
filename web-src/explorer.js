@@ -47,7 +47,7 @@ export function ratingBucketsFor(rating) {
 
 export class ExplorerRateLimited extends Error {
   constructor(retryInMs) {
-    super("Lichess explorer rate limit hit - cooling down");
+    super("Lichess is busy. Retrying soon.");
     this.name = "ExplorerRateLimited";
     this.retryInMs = retryInMs;
   }

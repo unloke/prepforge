@@ -291,14 +291,14 @@ describe("scout explorer enrichment generation", () => {
     await startScoutAndBeginExplorerFetch();
     pendingExplorerFetches.shift()({ available: false, reason: "auth", mastersByFen: new Map() });
     await vi.runOnlyPendingTimersAsync();
-    expect(String(elements.get("scout-results").innerHTML)).toContain("Masters comparison needs your Lichess account linked.");
+    expect(String(elements.get("scout-results").innerHTML)).toContain("Link Lichess to compare with masters.");
   });
 
   it("says Lichess is rate-limiting when the masters read was limited", async () => {
     await startScoutAndBeginExplorerFetch();
     pendingExplorerFetches.shift()({ available: false, reason: "rate-limited", retryInMs: 60000, mastersByFen: new Map() });
     await vi.runOnlyPendingTimersAsync();
-    expect(String(elements.get("scout-results").innerHTML)).toContain("Lichess is limiting requests");
+    expect(String(elements.get("scout-results").innerHTML)).toContain("Lichess is busy");
   });
 
   it("stays quiet when there is nothing to compare", async () => {

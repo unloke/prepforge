@@ -16,11 +16,11 @@ let closePaletteDialog = null;
 // What an item runs: navigation, a repertoire, a training start, the theme.
 // These are the shell's (and its views'), so they arrive once at bind time.
 let switchView, setReplaySection, loadSettings, editRepertoire, createRepertoirePrompt,
-  requireSignIn, openTrain, onFeelingLucky, toggleTheme, editBuildNote;
+  openTrain, onFeelingLucky, toggleTheme, editBuildNote;
 
 export function createPalette(deps) {
   ({ switchView, setReplaySection, loadSettings, editRepertoire, createRepertoirePrompt,
-    requireSignIn, openTrain, onFeelingLucky, toggleTheme, editBuildNote } = deps);
+    openTrain, onFeelingLucky, toggleTheme, editBuildNote } = deps);
   return { paletteIsOpen, closePalette, openPalette, bindCommandPalette };
 }
 // "Add note" acts on the shown move of a repertoire open for editing in Repertoire.
@@ -162,7 +162,7 @@ async function runPaletteItem(item) {
     createRepertoirePrompt();
     return;
   }
-  // Library owns the import: its button asks a guest to sign in, or opens the file picker.
+  // Library owns the import: its button opens the file picker.
   if (item.action === "import-pgn") {
     document.getElementById("dashboard-import-pgn")?.click();
     return;
@@ -170,11 +170,6 @@ async function runPaletteItem(item) {
   // The same three starts as Train Home's rows; openTrain asks before
   // abandoning a live game.
   if (item.action === "start-training") {
-    if (!appState.signedIn) {
-      switchView("train");
-      requireSignIn("Sign in to start training", "train");
-      return;
-    }
     await openTrain({ mode: "smart" });
     return;
   }

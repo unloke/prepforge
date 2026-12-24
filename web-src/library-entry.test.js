@@ -12,7 +12,7 @@ describe("Library PGN import dialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     hydrateBuild = vi.fn();
-    createLibrary({ hydrateBuild });
+    createLibrary({ hydrateBuild, ensureSession: async () => true });
     showInputModal.mockImplementation((options) => { form = options; return Promise.resolve(null); });
   });
   it("keeps empty submissions open without requesting or showing a toast", async () => {

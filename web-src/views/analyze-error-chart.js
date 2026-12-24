@@ -13,7 +13,7 @@ export function errorChartHtml(report) {
     <div class="rp-error-key-content" id="rp-errors-key" popover>
       <span><i class="rp-disc rp-white"></i>White<i class="rp-disc rp-black"></i>Black</span><span>Errors in move order →</span>
       <span class="rp-error-key-grades">${Object.entries(MARK).filter(([grade]) => grade !== "missed" || report.errors.some((r) => r.grade === grade)).map(([grade, mark]) => html`<i class="rp-error-stone g-${grade}" aria-hidden="true">${mark}</i>${WORD[grade]}`)}</span>
-    </div><div class="rp-error-chart" role="group" aria-label="Errors in move order, White above and Black below">
+    </div><div class="rp-error-chart" role="group" aria-label="Errors in move order">
     <i class="rp-disc rp-white rp-error-side-white" title="White" aria-label="White"></i><i class="rp-disc rp-black rp-error-side-black" title="Black" aria-label="Black"></i>
     <div class="rp-error-scroll"><div class="rp-error-plot" style="min-width:${Math.max(0, report.errors.length - 1) * 44}px">
     <i class="rp-error-cursor" hidden></i>

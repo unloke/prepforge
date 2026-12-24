@@ -50,7 +50,7 @@ function harness() {
 describe("Play opponent response ownership", () => {
   it("names the real reason on the board, and says to retry", () => {
     const reason = maiaErrorText;
-    expect(reason(new Error("weight size mismatch: download truncated"))).toContain("incomplete");
+    expect(reason(new Error("weight size mismatch: download truncated"))).toContain("download failed");
     // The stall case is its own message: a download that stopped part-way is not
     // the same problem as a download that failed.
     expect(reason(new Error("weight download stalled: no bytes from /m.onnx for 20s"))).toContain("stopped part-way");
@@ -59,10 +59,10 @@ describe("Play opponent response ownership", () => {
     // A server status names the status, never the raw URL.
     expect(reason(new Error("weight fetch 503 for https://cdn/x.onnx"))).toBe("The Maia download failed (HTTP 503). Retry.");
     expect(reason(new Error("weight fetch 404 for https://cdn/x.onnx"))).not.toContain("https://");
-    expect(reason(new Error("sha256 mismatch for x.onnx: got ab != manifest cd"))).toContain("corrupted");
+    expect(reason(new Error("sha256 mismatch for x.onnx: got ab != manifest cd"))).toContain("Retry");
     expect(reason(new Error("Maia3 worker request failed"))).toBe("Maia3 worker request failed");
     // A runtime that would not start is not shown as its raw WebAssembly trap.
-    expect(reason(new Error("no available backend found. ERR: [wasm] RuntimeError: call_indirect to a signature that does not match"))).toBe("Maia could not start in this browser. Reload the page and retry.");
+    expect(reason(new Error("no available backend found. ERR: [wasm] RuntimeError: call_indirect to a signature that does not match"))).toBe("Maia could not start. Reload the page.");
     expect(reason(undefined)).toContain("could not start");
   });
 
@@ -77,7 +77,7 @@ describe("Play opponent response ownership", () => {
     const onFeelingLucky = vi.fn();
     const palette = readFileSync(new URL("./palette.js", import.meta.url), "utf8");
     const at = palette.indexOf("async function runPaletteItem(");
-    const run = new Function("closePalette", "switchView", "openTrain", "onFeelingLucky", "appState", "requireSignIn", "setReplaySection", "dismissTransientOverlays",
+    const run = new Function("closePalette", "switchView", "openTrain", "onFeelingLucky", "appState", "ensureSession", "setReplaySection", "dismissTransientOverlays",
       `return (${palette.slice(at, palette.indexOf("\n}\n", at) + 2)});`)(vi.fn(), vi.fn(), openTrain, onFeelingLucky, { signedIn: true }, vi.fn(), vi.fn(), vi.fn());
     await run({ action: "play-human" });
     expect(openTrain).toHaveBeenLastCalledWith({ mode: "play" });
@@ -93,7 +93,7 @@ describe("Play opponent response ownership", () => {
     const onFeelingLucky = vi.fn();
     const palette = readFileSync(new URL("./palette.js", import.meta.url), "utf8");
     const at = palette.indexOf("async function runPaletteItem(");
-    const run = new Function("closePalette", "switchView", "openTrain", "onFeelingLucky", "appState", "requireSignIn", "setReplaySection", "dismissTransientOverlays",
+    const run = new Function("closePalette", "switchView", "openTrain", "onFeelingLucky", "appState", "ensureSession", "setReplaySection", "dismissTransientOverlays",
       `return (${palette.slice(at, palette.indexOf("\n}\n", at) + 2)});`)(vi.fn(), vi.fn(), openTrain, onFeelingLucky, { signedIn: true }, vi.fn(), vi.fn(), vi.fn());
     await run({ action: "feeling-lucky" });
     expect(openTrain).toHaveBeenCalledWith({ mode: "play", autostart: false });
@@ -104,7 +104,7 @@ describe("Play opponent response ownership", () => {
     const appState = { trainMode: "play" };
     const paint = vi.fn();
     const deps = {
-      ...asSlices(appState), START_FEN: FEN, playBook: () => "maia", playPickerColor: () => "white",
+      ...asSlices(appState), ensureSession: async () => true, START_FEN: FEN, playBook: () => "maia", playPickerColor: () => "white",
       resolvePlayColor: () => "white", effectiveMaiaRating: () => 1500, boardInfo: () => info.promise,
       document: { getElementById: () => ({ hidden: false }) }, boards: { train: { setOrientation: vi.fn() } },
       paintPlayPosition: paint, playBookLabel: () => "Maia", isStartFen: () => true,

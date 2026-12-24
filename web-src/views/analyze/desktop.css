@@ -202,16 +202,6 @@
     font-size: 12px;
     color: var(--muted);
   }
-  #view-analyze #fetch-my-game:not(:disabled) {
-    background: transparent;
-    border-color: transparent;
-    color: var(--muted);
-  }
-  #view-analyze #fetch-my-game:hover:not(:disabled) {
-    background: var(--surface-3);
-    color: var(--text);
-  }
-
   #view-analyze .an-move-head {
     grid-column: 1;
     grid-row: 2;

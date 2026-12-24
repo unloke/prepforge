@@ -223,7 +223,8 @@ describe("teams detail tabs (ui-prototype-v2)", () => {
       ...asSlices({ signedIn: false, authKnown: true, teams: [], selectedTeamId: null }), 
     });
     await view.loadTeams();
-    expect(byId("team-empty-body").textContent).toMatch(/Sign in to create or join a team/);
+    expect(byId("team-empty-signin").hidden).toBe(false);
+    expect(byId("team-empty-new").hidden).toBe(true);
     expect(String(byId("teams-shared").innerHTML)).toBe("");
   });
   it("New team is offered only when signed in (guests get the card's Sign in)", async () => {
@@ -289,7 +290,7 @@ describe("teams detail tabs (ui-prototype-v2)", () => {
 
   it("the signed-out empty card offers a Sign in button (UX 2026-10-01 P2-10)", () => {
     const calls = [];
-    const { view, byId } = makeHarness({ requireSignIn: (reason) => calls.push(reason) });
+    const { view, byId } = makeHarness({ requireAccount: (reason) => calls.push(reason) });
     const button = byId("team-empty-signin");
     view.renderTeamEmptyCard("signed-out");
     expect(button.hidden).toBe(false);
@@ -340,7 +341,8 @@ describe("teams directory: opening a team", () => {
       api: async () => ({ teams: [] }),
     });
     await view.loadTeams();
-    expect(byId("team-empty-title").textContent).toBe("No teams yet");
+    expect(byId("team-empty-new").hidden).toBe(false);
+    expect(byId("team-empty-signin").hidden).toBe(true);
     // One empty state, not two: the card says it, the directory stays empty.
     expect(String(byId("teams-list").innerHTML)).toBe("");
     view.renderTeamsList();

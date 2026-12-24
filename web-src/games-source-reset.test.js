@@ -19,25 +19,23 @@ it("clearing the Games results drops the ledger, the filter and the selection", 
   const saved = [];
   const summary = { hidden: false, innerHTML: "<button>" };
   const results = { innerHTML: "<section class=triage>" };
-  const hint = { textContent: "" };
   const appState = { replayResults: { games: [{}] }, replayFilter: "user-error",
     replayOpenIndex: 1, replayCheckToken: 3, replayCheckBusy: true, authKnown: true, signedIn: true };
   const paintGamesSource = vi.fn();
-  // The extracted source declares clearGamesResults/gamesIdleHint itself and
+  // The extracted source declares clearGamesResults itself and
   // calls paintGamesSource, so only the names it reads are bound here.
   const deps = {
     ...asSlices(appState), 
     html,
     document: { getElementById: (id) => ({
-      "replay-summary": summary, "replay-results": results, "games-idle-hint": hint,
+      "replay-summary": summary, "replay-results": results,
     })[id] || null },
     saveReturnState: (...args) => saved.push(args),
     gamesSourceSelection: () => ({ linkedMode: "all", accountIds: [], external: [] }),
     lichessAccounts: () => [{ id: "a1" }],
     paintGamesSource, restoreGamesCheck: vi.fn(), refreshGamesIfBehind: vi.fn(),
   };
-  const code = extract("clearGamesResults", "\n\nfunction openGamesComposer(")
-    + extract("gamesIdleHint", "\nfunction bindGamesSource(");
+  const code = extract("clearGamesResults", "\n\nfunction openGamesComposer(");
   if (!code.includes("resetGamesResults")) throw new Error("clearGamesResults should reset through resetGamesResults");
   const clearGamesResults = new Function(...Object.keys(deps), code + "\nreturn clearGamesResults;")(...Object.values(deps));
   clearGamesResults();
@@ -50,7 +48,6 @@ it("clearing the Games results drops the ledger, the filter and the selection", 
   expect(summary.hidden).toBe(true);
   expect(summary.innerHTML).toBe("");
   expect(results.innerHTML).toContain("No games checked yet");
-  expect(hint.textContent).toBe("");
   expect(saved).toEqual([["replay", { filter: null, openIndex: null }]]);
   expect(paintGamesSource).toHaveBeenCalled();
 });
@@ -97,6 +94,6 @@ it("every Games source change clears the stale ledger", () => {
   const composer = source.slice(source.indexOf("function openGamesComposer("), source.indexOf("function paintGamesSource("));
   expect(composer).toContain("writeGamesSelection(sel);\n      clearGamesResults();");
   const tray = source.slice(source.indexOf("function bindGamesSource("), source.indexOf("let replayModule"));
-  // One clear for the external-username unpick, one for the linked account.
-  expect(tray.match(/clearGamesResults\(\);/g)).toHaveLength(2);
+  // One clear for the first name typed, one for each kind of unpick.
+  expect(tray.match(/clearGamesResults\(\);/g)).toHaveLength(3);
 });

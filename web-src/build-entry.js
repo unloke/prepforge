@@ -310,7 +310,7 @@ export function renderBuilderTreeEmptyState() {
   const branchBar = document.getElementById("build-branchbar");
   if (!container) return;
   container.innerHTML =
-    html`<div class="tree-empty">No repertoire open. Pick one from the Library, or play a move to start.</div>`;
+    html`<div class="tree-empty">No repertoire open</div>`;
   if (branchBar) branchBar.hidden = true;
   if (boards.build) boards.build.setBranchArrows([]);
   hooks.build?.syncViewHeads();

@@ -237,7 +237,7 @@ export function createScoutPrepWriter(deps) {
         const again = await resolveDivergences([line], scoutModule.repertoireChildLookup(getBuildState()?.nodes || []), side);
         if (!again) { setStatus("Nothing added to prep."); return; }
         res = await writeLineToRep(line, repId, { reload: false, side, confirmed: res.branches });
-        if (res?.branches) { setStatus("Nothing added to prep: your repertoire changed again."); return; }
+        if (res?.branches) { setStatus("Not added: your repertoire changed."); return; }
       }
       const at = line.suggestedReply?.san || line.sans?.at(-1) || "position";
       if (res && !res.syncError) setStatus(res.alreadyPresent ? `Already in prep. Opened at ${at}.` : `Added line to prep. Opened at ${at}.`);

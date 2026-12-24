@@ -25,7 +25,7 @@ OWN-WORLD: Paper (light) and carbon (dark) grounds; surfaces separated by printe
 
 TYPE: Geist for interface and every figure (tabular). Source Serif is the voice: page titles, names (repertoire, player, team), empty-state headlines, the Coach's sentences, insight lead lines, notes in pen (italic). Never for numbers, labels or controls. Atlas keeps its own serif dossier look; that look is not extended.
 
-CONTROLS: Buttons are keys, after the key-move control: a tonal fill (`--key`) with no outline, one tone deeper on hover (`--key-hover`), icon plus label, compound content where there is data (move + grade + chevron). Segmented controls are joined keys on a hairline of ground; the chosen key takes the accent tint. One on/off is a switch, everywhere (the engine is a switch like Grade moves). Primary is the accent fill. Ghost only for tertiary text actions.
+CONTROLS: Buttons are keys, after the key-move control: a tonal fill (`--key`) with no outline, one tone deeper on hover (`--key-hover`), a light top edge and a 1px lip that a press takes away (`--key-top`, `--key-lip`), icon plus label, compound content where there is data (move + grade + chevron). Segmented controls are joined keys on a hairline of ground; the chosen key takes the accent tint. One on/off is a switch, everywhere (the engine is a switch like Grade moves). Primary is the accent fill. Ghost only for tertiary text actions.
 
 EVAL: The eval bar is the live engine's: it appears and leaves with the engine, fades rather than pops, and never moves the board (its slot is kept). Desktop: the vertical rail beside the board. Phone: a horizontal bar in a fixed evaluation zone under the game graph, figure on the leading side.
 

@@ -55,16 +55,18 @@ function setup({ appState = {}, api, pref = () => false, effective = 2377 } = {}
   };
   globalThis.window = { addEventListener: vi.fn() };
   globalThis.location = { hash: "" };
-  const state = { lichessUsername: "me", maiaAutoRating: 2377, maiaRatingPinned: null, ...appState };
+  const state = { lichessUsername: "me", maiaAutoRating: 2377, maiaRatingPinned: null, signedIn: true, ...appState };
   const saveSettings = vi.fn(async () => {});
+  const setPref = vi.fn();
   const view = createSettingsView({
     ...asSlices(state), 
     setStatus: vi.fn(),
     saveSettings,
     loadSettings: vi.fn(),
     pref,
-    setPref: vi.fn(),
+    setPref,
     effectiveMaiaRating: () => effective,
+    effectiveStockfishDepth: () => 16,
     maiaFallbackRating: 1500,
     getSharedMaia3Provider: () => ({ state: "ready", info: {} }),
     disposeSharedMaia3Provider: vi.fn(),
@@ -75,7 +77,7 @@ function setup({ appState = {}, api, pref = () => false, effective = 2377 } = {}
     startLichessOAuth: vi.fn(),
     onAccountsChanged: vi.fn(),
   });
-  return { view, elements, state, saveSettings };
+  return { view, elements, state, saveSettings, setPref };
 }
 
 afterEach(() => {
@@ -105,11 +107,21 @@ describe("settings strength controls", () => {
     slider.value = "1850";
     const handler = (type) => slider.addEventListener.mock.calls.find(([name]) => name === type)[1];
     handler("input")();
-    expect(state.maiaRatingPinned).toBe(1850);
     expect(elements["settings-maia-auto"].setAttribute).toHaveBeenLastCalledWith("aria-checked", "false");
     expect(elements["settings-maia-rating-readout"].textContent).toBe("1850");
     handler("change")();
+    expect(state.maiaRatingPinned).toBe(1850);
     expect(saveSettings).toHaveBeenCalledWith({ maia_rating: 1850 });
+  });
+
+  it("keeps a guest's strength on this device instead of asking the server", () => {
+    const { view, elements, saveSettings, setPref } = setup({ appState: { signedIn: false } });
+    view.bind();
+    const slider = elements["settings-maia-rating"];
+    slider.value = "1200";
+    slider.addEventListener.mock.calls.find(([name]) => name === "change")[1]();
+    expect(setPref).toHaveBeenCalledWith("maiaRating", 1200);
+    expect(saveSettings).not.toHaveBeenCalled();
   });
 
 });

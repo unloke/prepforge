@@ -97,7 +97,7 @@ it.each(["owner", "game"])("drops a queued review after changing the %s", async 
   const input = { value: "1. e4" };
   const queueJob = vi.fn(() => true);
   const deps = {
-    notices: { queueJob }, currentOwnerId: () => owner,
+    appState: { signedIn: true }, notices: { queueJob }, currentOwnerId: () => owner,
     isBrowserEngineAvailable: () => true, document: { getElementById: () => input },
   };
   const start = source.indexOf("async function runAnalysis(");
@@ -121,7 +121,7 @@ it("switching accounts during save releases the analysis job without repainting"
     cancelJob: vi.fn(() => { busy = false; }), failJob: vi.fn(), completeJob: vi.fn(),
   };
   const deps = {
-    ...asSlices(appState), notices, currentOwnerId: () => owner,
+    ...asSlices(appState), ensureSession: async () => true, notices, currentOwnerId: () => owner,
     isBrowserEngineAvailable: () => true, ENGINE_ID: "sf-test", reviewGame: () => ({ moves: [], quality: { maia: {} } }),
     document: { getElementById: (id) => id === "pgn-input" ? { value: "1. e4" } : null },
     invalidateAnalysisSource: () => 1, analysisRecallSeq: 1,

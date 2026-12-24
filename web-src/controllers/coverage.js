@@ -154,9 +154,7 @@ export function createCoverageController({
         body = html`${body}<div class="coverage-live" role="status">${result.unknownMass > 0 ? "No gaps in checked positions" : "No gaps"}</div>`;
       } else body = html`${body}${gapRows(c.readOnly)}`;
     } else {
-      // The empty state names the action, not the feature: what a scan is for
-      // lives in the dock's options.
-      body = html`<p class="coverage-live" role="status" data-testid="coverage-empty">Press Scan to check this line.</p>`;
+      body = "";
     }
     el.innerHTML = body;
     // Gaps the panel already showed stay put through a repaint; a new scan's enter.

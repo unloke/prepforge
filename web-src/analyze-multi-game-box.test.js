@@ -224,6 +224,7 @@ function harness() {
     updateAnalysisHandoff: vi.fn(async () => {}),
     showAnalysisRetrySave: vi.fn(),
     isAuthError: () => false,
+    ensureSession: async () => true,
     accountService: () => ({ handleAuthRequired: vi.fn() }),
     analysisRecallSeq: 0,
     invalidateAnalysisSource: () => { appState.analysisMultiPgn = null; return 1; },

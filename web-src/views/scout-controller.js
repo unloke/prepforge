@@ -5,7 +5,8 @@ import { showInputModal } from "../core/modals.js";
 import { effectiveMaiaRating, effectiveStockfishDepth } from "../core/prefs.js";
 import { boardAfterMove, parseFenBoard, pieceSvg } from "../board/ui.js";
 import { rememberHandoff } from "../handoff-context.js";
-import { openSourceComposer, resolveFetchUsernames, sameFetchSources, selectionChips } from "./shared/source-composer.js";
+import { bindFirstState, paintFirstState } from "./shared/first-state.js";
+import { addExternal, openSourceComposer, resolveFetchUsernames, sameFetchSources, selectionChips } from "./shared/source-composer.js";
 import { readSourceStore, writeSourceStore } from "./shared/source-store.js";
 import { scoutHistory } from "../scout-history.js";
 import { createScoutHistoryUi } from "./scout-history-ui.js";
@@ -22,12 +23,12 @@ import { createScoutHistoryUi } from "./scout-history-ui.js";
 // on both pages. Page difference lives only in the analysis workflow after
 // picking, never in the picker.
 
-let requireSignIn, switchView, editRepertoire, createRepertoirePrompt, buildProvisionalNode,
+let ensureSession, switchView, editRepertoire, createRepertoirePrompt, buildProvisionalNode,
   hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, openAnalyzeGame,
   startLichessOAuth, lichessAccounts, openTrainPlayTwin;
 
 export function createScoutController(deps) {
-  ({ requireSignIn, switchView, editRepertoire, createRepertoirePrompt, buildProvisionalNode,
+  ({ ensureSession, switchView, editRepertoire, createRepertoirePrompt, buildProvisionalNode,
     hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, openAnalyzeGame,
     startLichessOAuth, lichessAccounts, openTrainPlayTwin } = deps);
 
@@ -108,19 +109,19 @@ function paintScoutSource() {
           )}`
       : html``;
   }
-  // The empty state names the next step for where the user actually is. While the
-  // session is unread it says nothing: a guest/signed-in distinction is a guess.
-  const hint = document.getElementById("scout-empty-hint");
-  if (hint) {
-    hint.textContent = !appState.authKnown ? ""
-      : !appState.signedIn ? "Sign in to scout."
-        : visible.length ? "" : "Add a Lichess username.";
-  }
+  paintFirstState(document.querySelector(".scout-panel"), !appState.authKnown || scoutComposerOpen ? "" : visible.length ? "" : "name",
+    { page: "scout", title: "Who’s next?", action: "Scout" });
 }
 
 function bindScoutSource() {
+  bindFirstState(document.querySelector(".scout-panel"), {
+    onName: async (name) => {
+      writeScoutSelection(addExternal(scoutSelection(), name));
+      paintScoutSource();
+      await (await ensureScoutUi()).startScout();
+    },
+  });
   document.getElementById("scout-source-add")?.addEventListener("click", (event) => {
-    if (!requireSignIn("Sign in to scout an opponent", "scout-start")) return;
     openScoutComposer(event?.currentTarget || document.getElementById("scout-source-add"));
   });
   document.getElementById("scout-source-chips")?.addEventListener("click", (event) => {
@@ -194,7 +195,7 @@ async function ensureScoutView() {
       rememberHandoff,
       effectiveMaiaRating,
       scoutPickedUsernames: () => scoutPickedUsernames(),
-      requireSignIn,
+      ensureSession,
       getLichessUsername: () => appState.lichessUsername,
       getLichessAccounts: () => lichessAccounts(),
       effectiveStockfishDepth,

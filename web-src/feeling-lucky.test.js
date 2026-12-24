@@ -81,7 +81,7 @@ describe("I'm Feeling Lucky entry", () => {
     expect(h.calls.banner[0]).toEqual([
       "runin",
       "Finding a position…",
-      "Discovering a fresh titled player on Lichess",
+      "Finding a titled player",
     ]);
   });
 
@@ -173,7 +173,7 @@ describe("I'm Feeling Lucky entry", () => {
     expect(picked).toBeNull();
     expect(h.calls.session).toHaveLength(0);
     expect(h.calls.banner.at(-1).join(" ")).toMatch(/No balanced position/);
-    expect(h.calls.banner.at(-1).join(" ")).toMatch(/fresh Lichess games/);
+    expect(h.calls.banner.at(-1).join(" ")).toMatch(/No balanced position/);
   });
 
 
@@ -195,14 +195,6 @@ describe("I'm Feeling Lucky entry", () => {
     expect(entry).not.toMatch(/preferCurated:\s*true/);
     expect(entry).toMatch(/ensureExplorer:\s*ensureExplorerClient/);
     expect(entry).toMatch(/beginLuckyDiscovery/);
-  });
-
-  it("gates the app entry on sign-in before sampling", async () => {
-    const fs = await import("node:fs");
-    const app = fs.readFileSync(new URL("./controllers/train-session.js", import.meta.url), "utf8");
-    const entry = app.slice(app.indexOf("async function onFeelingLucky"));
-    expect(entry).toMatch(/accountUsername/);
-    expect(entry).toMatch(/openAuthModal/);
   });
 
   it("never references the personal workspace flow", async () => {

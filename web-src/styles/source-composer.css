@@ -48,17 +48,6 @@
 
 
 /* Guest Games tray: an action, not a selected source. */
-.src-chip.src-chip-signin {
-  padding: 0 10px;
-  border: 1px dashed var(--line-strong);
-  background: transparent;
-  cursor: pointer;
-}
-
-
-.src-chip.src-chip-signin:hover { background: var(--accent-soft); }
-
-
 .src-chip-x {
   width: 20px;
   height: 20px;

@@ -22,7 +22,7 @@ export function createSyncController(build) {
       appState.outboxPersisted = ok;
       if (!ok && !appState.outboxStorageWarned) {
         appState.outboxStorageWarned = true;
-        setStatus("This browser is not letting us store your unsynced edits — they stay in this tab only. Don't close it.", { severity: "warning" });
+        setStatus("Browser storage is off. Keep this tab open until edits sync.", { severity: "warning" });
       }
     },
   });

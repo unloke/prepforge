@@ -35,10 +35,11 @@ export const appState = {
   // The account's user id (from auth status); lets the Teams view spot the caller in
   // a member list (remove-self / leave). Null for a guest.
   accountUserId: null,
-  // Whether this browser's session is bound to a real PrepForge account (vs a guest).
-  // Guests see the sign-in action; signed-in users get the account menu and may link
-  // a Lichess account separately.
+  // Whether this browser has a session that keeps its work. A visitor has none
+  // until the first thing worth saving (ensureSession).
   signedIn: false,
+  // A session with no email behind it: everything works, in this browser only.
+  guest: false,
   // Whether the session has been read yet. Until it has, `signedIn` is "unknown",
   // NOT "signed out": an owner-scoped view must hold a neutral loading state rather
   // than paint guest copy that a signed-in user would then see flashing on reload.

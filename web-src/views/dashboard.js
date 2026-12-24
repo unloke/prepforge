@@ -2,7 +2,7 @@ import "./library.css";
 import "../phone/library.css";
 import "./library-stage.css";
 import { html } from "../html.js";
-import { pieceSvg } from "../board/ui.js";
+export { mountOpeningStart } from "../opening-start.js";
 import { nounOf } from "../plural.js";
 import { repertoireLimitMessage } from "../repertoire-limit.js";
 import { loadTeamDirectory } from "../team-directory.js";
@@ -57,6 +57,8 @@ export function filterLibraryRows(rows, { filter = "all", query = "" } = {}) {
   });
 }
 
+const GUEST_NOTE_KEY = "prepforge.guest_note_closed";
+
 export function createDashboardView({
   appState, buildState, teamsState, trainState,
   api,
@@ -71,12 +73,11 @@ export function createDashboardView({
   hydrateBuild,
   showInputModal,
   promptImportRepertoireFromPgn,
-  requireSignIn,
-  openSignIn = null,
+  ensureSession, openAuthModal,
   onLibraryStateChange = null,
   goToView,
-  openSettingsSection = null,
   previewRenderers = null,
+  showStart = () => {},
 }) {
   let eventsBound = false;
 
@@ -158,118 +159,6 @@ export function createDashboardView({
     el.textContent = n == null ? "" : String(n);
   }
 
-  // Setup checklist (signed in). Every step ticks off from state the app
-  // already has — repertoire count, linked Lichess identities, finished
-  // training sessions — so there is no separate onboarding status to track.
-  // The card stays until the whole setup is done (linking Lichess no longer
-  // vanishes the moment a repertoire exists), and it carries setup only:
-  // due/weak training lives in the Today strip, never here.
-  let lastSetupPayload = null;
-  // The user can put the checklist away before finishing it (not everyone
-  // wants to link Lichess); remembered per browser.
-  const SETUP_DISMISSED_KEY = "prepforge.setup_dismissed";
-
-  function setupDismissed() {
-    try {
-      return localStorage.getItem(SETUP_DISMISSED_KEY) === "1";
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function dismissSetup() {
-    try {
-      localStorage.setItem(SETUP_DISMISSED_KEY, "1");
-    } catch (_) {
-      // storage blocked: hide for this page view only
-    }
-    const card = document.getElementById("dashboard-steps");
-    if (card) {
-      card.hidden = true;
-      paint(card, "");
-    }
-  }
-
-  function setupSteps(payload) {
-    const repertoires = (payload && payload.repertoires) || 0;
-    const accounts = Array.isArray(appState.lichessAccounts) ? appState.lichessAccounts : [];
-    const linked = accounts.length > 0 || !!appState.lichessUsername;
-    return [
-      {
-        id: "repertoire",
-        title: "Build your first repertoire",
-        // Shown only once done: the checklist waits for the first repertoire.
-        done: repertoires > 0,
-      },
-      {
-        id: "lichess",
-        title: "Link your Lichess account",
-        done: linked,
-        action: "lichess",
-        label: "Link Lichess",
-      },
-      {
-        id: "train",
-        // Counted from started sessions (there is no "finished" flag), so the
-        // step promises only what it measures.
-        title: "Start a training session",
-        // A finished step reads "Done", so it can neither show a disabled Train
-        // nor a reason it is locked.
-        done: ((payload && payload.training_sessions) || 0) > 0,
-        action: "train",
-        label: "Train",
-        // With no repertoire there is nothing to train, so the step says what
-        // is missing instead of carrying a button that cannot apply.
-        locked: repertoires === 0,
-        lockNote: "Add a repertoire first",
-      },
-    ];
-  }
-
-  function renderSteps(payload) {
-    const card = document.getElementById("dashboard-steps");
-    if (!card) return;
-    lastSetupPayload = payload || lastSetupPayload || {};
-    const steps = setupSteps(lastSetupPayload);
-    const doneCount = steps.filter((step) => step.done).length;
-    // An empty Library is one card with one ask; the checklist starts once
-    // there is a repertoire, its first step already ticked.
-    const emptyLibrary = !(lastSetupPayload.repertoires > 0);
-    if (doneCount === steps.length || setupDismissed() || emptyLibrary) {
-      card.hidden = true;
-      paint(card, "");
-      return;
-    }
-    paint(
-      card,
-      html`<header class="card-head"><h2>Next steps</h2><span class="setup-count" data-testid="setup-progress">${doneCount} of ${steps.length} done</span><button type="button" class="btn icon setup-dismiss" data-setup-dismiss data-testid="setup-dismiss" aria-label="Hide next steps" title="Hide this checklist">&times;</button></header><div class="setup-bar" aria-hidden="true"><i style="width:${Math.round((doneCount / steps.length) * 100)}%"></i></div>${steps
-        .map((step) => {
-          // The mark column is a checklist: a finished step ticks, an open one
-          // is an empty ring. A step number beside two ticks read as two
-          // different lists, and a phone shows no number at all.
-          const mark = html`<span class="step-n${step.done ? " is-done" : ""}" aria-hidden="true"></span>`;
-          const cta = step.done
-            ? html`<span class="step-done">Done</span>`
-            : step.locked
-            ? ""
-            : !step.action
-            ? ""
-            : html`<button type="button" class="btn sm" data-lib-action="${step.action}" data-testid="setup-cta-${step.id}">${step.label}</button>`;
-          const note = step.locked && !step.done ? step.lockNote : step.detail;
-          return (
-            html`<div class="step${step.done ? " is-done" : ""}" data-setup-step="${step.id}">${mark}<div class="step-text"><b>${step.title}</b>${note ? html`<p>${note}</p>` : ""}</div>${cta}</div>`
-          );
-        })}`,
-    );
-    reveal(card);
-  }
-
-  // Linking / unlinking Lichess happens outside the Library (Settings, OAuth
-  // popup); re-tick the checklist from the last dashboard payload.
-  function refreshSetup() {
-    if (lastSetupPayload) renderSteps(lastSetupPayload);
-  }
-
   // The listing is the live source for the repertoire count: create, import,
   // delete and set-active all refresh it, and none of them re-read
   // /api/dashboard. Same rows the Library table shows (pending deletes gone).
@@ -320,9 +209,10 @@ export function createDashboardView({
     if (due > 0) primary = `${due} due now`;
     else if (weak > 0) primary = `${weak} weak spot${weak === 1 ? "" : "s"} to review`;
     else if (unopened > 0) primary = `${unopened} repertoire${unopened === 1 ? "" : "s"} not opened yet`;
+    else if (newMoves > 0) primary = `${newMoves} new move${newMoves === 1 ? "" : "s"} to learn`;
     else primary = "Reviews clear";
     const more = [];
-    if (newMoves > 0) more.push(`${newMoves} new move${newMoves === 1 ? "" : "s"}`);
+    if (newMoves > 0 && !primary.endsWith("to learn")) more.push(`${newMoves} new move${newMoves === 1 ? "" : "s"}`);
     if (soon > 0) more.push(`${soon} coming up in 24h`);
     if (!more.length && primary === "Reviews clear") primary = "Queue is clear";
     return { primary, more };
@@ -346,6 +236,8 @@ export function createDashboardView({
     const card = document.getElementById("dashboard-today");
     if (!card) return;
     lastTodayPayload = payload;
+    // An account with no repertoire gets the opening start, not a strip of zeros.
+    if (ownRepertoireCount() === 0) return void (card.hidden = true);
     const streak = payload.streak || { current: 0, best: 0, trained_today: false };
     const due = payload.due_reviews || 0;
     const soon = payload.due_soon || 0;
@@ -369,19 +261,8 @@ export function createDashboardView({
     const newMoves = newMovesToLearn();
     const weak = weakMovesToReview();
     const unopened = unopenedRepertoireCount();
-    // Nothing stored in the account: the primary action is the first
-    // repertoire, not Train, which can only answer "no active repertoire".
-    // A past training session does not change that — the account can have
-    // trained before and still have no repertoire to train now.
     const queuePending = ownRepertoireCount() === null;
-    const firstRun = ownRepertoireCount() === 0;
-    // "Queue is clear" is a claim about a queue. With no repertoire there is
-    // no queue at all, so the line says what is missing instead.
-    // With no repertoire the empty Library card below already says so and
-    // carries New repertoire; the strip keeps only the streak.
-    const queue = firstRun
-      ? { primary: "", more: [] }
-      : todayQueue(due, soon, newMoves, weak, unopened);
+    const queue = todayQueue(due, soon, newMoves, weak, unopened);
     // Nothing due but new moves waiting: the smart queue teaches them, so say so.
     const learnNew = due === 0 && weak === 0 && newMoves > 0;
     const recap = payload.recap || null;
@@ -404,23 +285,21 @@ export function createDashboardView({
     // The three lifetime counters are not what a user decides on before
     // pressing Train, and "Due review" already carries the queue number the
     // strip leads with — so one quiet line holds them.
-    const metric = (value, one, many) => html`<b>${value}</b> ${nounOf(value, one, many)}`;
     const repCount = ownRepertoireCount();
-    const countsHtml = [
-      metric(payload.games || 0, "analysis", "analyses"),
+    const counts = [
+      [payload.games, "analysis", "analyses"],
       // Until the listing lands, fall back to the dashboard read; after it,
       // the listing is authoritative so the count tracks the table.
-      metric(repCount ?? (payload.repertoires || 0), "repertoire"),
-      metric(payload.training_sessions || 0, "session"),
-    ].map((m, i) => html`${i ? html` &middot; ` : ""}${m}`);
-    // Three zeros say nothing a new account does not already know.
-    const anyCount = (payload.games || 0) + (repCount ?? (payload.repertoires || 0)) + (payload.training_sessions || 0) > 0;
-    const written = paint(card, html`
-    <div class="today-streak" data-lit="${streak.trained_today ? "1" : "0"}" data-count="${streak.current}"${firstRun ? html` data-first-run` : ""}
+      [repCount ?? payload.repertoires, "repertoire"],
+      [payload.training_sessions, "session"],
+    ].filter(([value]) => value > 0);
+    // Before the first training day there is no streak to show.
+    const written = paint(card, html`${streak.current || streak.best ? html`
+    <div class="today-streak" data-lit="${streak.trained_today ? "1" : "0"}" data-count="${streak.current}"
          title="Calendar days with at least one graded move${streak.best > 1 ? `; best ${streak.best}` : ""}">
       <span class="today-count">${streak.current}</span>
       <span class="today-unit"><svg class="today-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 3.5c.6 3.2-1.8 5-1.8 7.5 0 1.4 1 2.4 2.2 2.4 1.5 0 2.5-1.3 2.5-3.1 2.1 1.7 3.1 4 3.1 6.2A6.5 6.5 0 0 1 12 22a6.5 6.5 0 0 1-6.5-6.5c0-4 2.9-7.1 7-12Z"/></svg>day streak</span>
-    </div>
+    </div>` : ""}
     <div class="today-body">
       ${queuePending
         ? html`<p class="today-queue skeleton-text" aria-hidden="true">Loading queue</p>`
@@ -431,18 +310,13 @@ export function createDashboardView({
     </div>
     <div class="today-aside">
       ${recapHtml}
-      ${anyCount ? html`<p class="today-counts" data-testid="dashboard-counts"
-           title="Saved analyses, repertoires and training sessions">${countsHtml}</p>` : ""}
+      ${counts.length ? html`<p class="today-counts" data-testid="dashboard-counts"
+           title="Saved analyses, repertoires and training sessions">${counts.map(([value, one, many], i) => html`${i ? html` &middot; ` : ""}<b>${value}</b> ${nounOf(value, one, many)}`)}</p>` : ""}
     </div>
-    ${firstRun
-      ? ""
-      : html`<button class="btn primary" id="dashboard-train-now" data-testid="dashboard-train-now"${learnNew ? html` aria-label="Learn new moves"` : ""}>${learnNew ? "Learn" : "Train"}</button>`}
+    <button class="btn primary" id="dashboard-train-now" data-testid="dashboard-train-now"${learnNew ? html` aria-label="Learn new moves"` : ""}>${learnNew ? "Learn" : "Train"}</button>
   `);
     reveal(card);
     if (!written) return;
-    // First run: the empty Library below carries New repertoire, so the strip
-    // has no button of its own.
-    if (firstRun) return;
     document.getElementById("dashboard-train-now").addEventListener("click", () => openTrain({ mode: "smart" }));
   }
 
@@ -490,6 +364,7 @@ export function createDashboardView({
     countBadge(null);
     setListboxRole(container, false);
     setLibraryEmpty(true, { error: true });
+    showStart(false);
     paint(container, html`
       <div class="empty-state is-error" role="alert" data-testid="library-list-error">
         <h3>Could not refresh your repertoires.</h3>
@@ -515,19 +390,11 @@ export function createDashboardView({
       query: libraryQuery,
     });
     if (!universe.length) {
-      setListboxRole(container, false);
-      paint(container, html`
-        <div class="empty-state big">
-          <h3>No repertoires yet</h3>
-          <p>Create a repertoire, import a PGN, or build one from a game.</p>
-          <div class="row gap">
-            <button type="button" class="btn primary" data-lib-action="new">New repertoire</button>
-            <button type="button" class="btn" data-lib-action="import">Import PGN</button>
-          </div>
-        </div>`);
       selectedRepId = null;
+      showStart(true);
       return;
     }
+    showStart(false);
     if (!shown.length) {
       // Non-empty list narrowed to nothing by the filter/search. On phones the
       // filter chips are hidden in this state, so the card carries the way back.
@@ -651,19 +518,16 @@ export function createDashboardView({
     repListCache = { own: visible, shared: sharedRows };
     repListLoaded = true;
     renderRepertoireList();
-    // Every create / import / delete ends in this refresh: keep Get started
-    // in step with it instead of the last /api/dashboard read.
-    if (lastSetupPayload) renderSteps({ ...lastSetupPayload, repertoires: visible.length });
     // The Today strip's "new moves" depends on this listing.
     const today = document.getElementById("dashboard-today");
-    if (lastTodayPayload && today && !today.hidden) renderDashboardToday(lastTodayPayload);
+    if (lastTodayPayload && today) renderDashboardToday(lastTodayPayload);
     // A first-run strip (no dashboard read yet) still learns it has none.
     else refreshFirstRunAction();
     return true;
   }
 
   // Background refresh (after CRUD elsewhere): a failure only replaces the
-  // list with a scoped error card — Today / Get started stay as they were —
+  // list with a scoped error card — Today stays as it was —
   // and is reported through setStatusError. Resolves to false on failure.
   async function loadDashboardRepertoires() {
     const seq = ++loadSeq;
@@ -677,54 +541,23 @@ export function createDashboardView({
     }
   }
 
-  // Signed-out Library: the same empty-library composition as a first-run
-  // account, with sign-in as the primary action. No owner-scoped API calls.
+  // The one reminder that a guest's work lives in this browser. Closed, it
+  // stays closed.
+  function paintGuestNote() {
+    const note = document.getElementById("guest-note");
+    if (note) note.hidden = !appState.guest || !!localStorage.getItem(GUEST_NOTE_KEY);
+  }
+
+  // Signed out there is nothing to list: the opening start is the page. No
+  // owner-scoped API calls.
   function renderSignedOut() {
     loadSeq += 1;
-    const container = document.getElementById("dashboard-repertoires");
-    if (!container) return;
     repListCache = { own: [], shared: [] };
     repListLoaded = false;
-    countBadge(null);
-    setListboxRole(container, false);
-    setLibraryEmpty(true);
-    paint(container, html`
-      <div class="empty-state big guest-stage" data-testid="library-signed-out">
-        <div class="guest-copy">
-          <h3 class="guest-title">Study openings you actually play.</h3>
-          <p class="guest-sub">Build a living repertoire, review real games, and drill the lines opponents actually test.</p>
-          <div class="row gap guest-cta">
-            <button type="button" class="btn primary" data-lib-action="signin">Sign in</button>
-            <button type="button" class="btn" data-lib-action="import">Import PGN</button>
-          </div>
-          <div class="guest-try">
-            <button type="button" class="guest-link" data-lib-action="analyze"><span>Analyze a game</span><span aria-hidden="true">→</span></button>
-            <button type="button" class="guest-link" data-lib-action="train"><span>Practice vs Lichess</span><span aria-hidden="true">→</span></button>
-          </div>
-        </div>
-        <div class="guest-specimen" aria-hidden="true">
-          <div class="guest-board">
-            <span class="sq l"></span><span class="sq d">${pieceSvg("p")}</span><span class="sq l"></span><span class="sq d"></span>
-            <span class="sq d">${pieceSvg("p")}</span><span class="sq l"></span><span class="sq d"></span><span class="sq l"></span>
-            <span class="sq l"></span><span class="sq d"></span><span class="sq l">${pieceSvg("P")}</span><span class="sq d"></span>
-            <span class="sq d"></span><span class="sq l"></span><span class="sq d"></span><span class="sq l is-hi">${pieceSvg("N")}</span>
-          </div>
-        </div>
-      </div>`);
     selectedRepId = null;
     lastTodayPayload = null;
-    const today = document.getElementById("dashboard-today");
-    if (today) today.hidden = true;
-    // The empty state above already carries the one Sign in action.
-    renderOnboardingSteps([
-      ["Create your first repertoire", "Pick a side and an opening — or turn one of your games into one.", "new", "New repertoire"],
-      [
-        "Analyze a game",
-        "Paste a PGN or import a game.",
-        "analyze",
-        "Open Analyze",
-      ],
-    ]);
+    document.getElementById("dashboard-today").hidden = true;
+    showStart(true);
   }
 
   // A listing refresh can land before the first dashboard read; a first-run
@@ -737,24 +570,10 @@ export function createDashboardView({
     if (lastTodayPayload) renderDashboardToday(lastTodayPayload);
   }
 
-  // "Get started" checklist; buttons are delegated through data-lib-action.
-  function renderOnboardingSteps(steps) {
-    const card = document.getElementById("dashboard-steps");
-    if (!card) return;
-    paint(
-      card,
-      html`<header class="card-head"><h2>Next steps</h2></header>${steps
-        .map(
-          ([title, detail, action, label]) =>
-            html`<div class="step"><span class="step-n" aria-hidden="true"></span><div class="step-text"><b>${title}</b>${detail ? html`<p>${detail}</p>` : ""}</div><button type="button" class="btn sm" data-lib-action="${action}">${label}</button></div>`,
-        )}`,
-    );
-    reveal(card);
-  }
-
   // Either endpoint failing leaves the error card and rethrows, so the caller
   // reports it via setStatusError — "Ready" is only set on a full success.
   async function loadDashboard() {
+    paintGuestNote();
     const seq = ++loadSeq;
     const isCurrent = currentLoad(seq);
     const statistics = (async () => {
@@ -763,7 +582,6 @@ export function createDashboardView({
         if (!isCurrent()) return;
         if (payload.streak) appState.dayStreak = payload.streak;
         renderDashboardToday(payload);
-        renderSteps(payload);
       } catch (error) {
         if (!isCurrent()) return;
         // The strip shows the failure and its retry; the caller adds the status
@@ -785,7 +603,6 @@ export function createDashboardView({
   }
 
   async function dashboardImportPgn() {
-    if (!requireSignIn("Sign in to import a repertoire", "import-pgn")) return;
     const full = repertoireLimitMessage();
     if (full) {
       setStatusError(full);
@@ -799,7 +616,6 @@ export function createDashboardView({
   }
 
   async function handleImportPgnFile(file) {
-    if (!requireSignIn("Sign in to import a repertoire", "import-pgn")) return;
     if (!file) return;
     const full = repertoireLimitMessage();
     if (full) {
@@ -827,6 +643,7 @@ export function createDashboardView({
         if (!pkg || typeof pkg !== "object" || Array.isArray(pkg)) {
           throw new Error(MALFORMED_JSON_IMPORT_ERROR);
         }
+        if (!(await ensureSession())) return;
         const payload = await postJson("/api/repertoires/import", { package_json: text });
         await hydrateBuild(payload, payload.selected_node_id);
         trainState.trainingRepertoireId = payload.repertoire_id;
@@ -855,10 +672,7 @@ export function createDashboardView({
     const libAction = (action) => {
       if (action === "new") newRep();
       else if (action === "import") importPgn();
-      else if (action === "signin") {
-        if (openSignIn) openSignIn();
-        else requireSignIn("Sign in (or create an account) to start your library");
-      } else if (action === "clear-filter") {
+      else if (action === "clear-filter") {
         clearLibraryFilter();
       } else if (action === "retry") {
         loadDashboard().catch((error) => setStatusError(error.message));
@@ -868,12 +682,6 @@ export function createDashboardView({
         });
       } else if (action === "analyze" && goToView) goToView("analyze");
       else if (action === "train" && openTrain) openTrain({ mode: "smart" });
-      else if (action === "lichess") {
-        // Linking lives in Settings → Account (Chess accounts); the app opens Settings via
-        // its tab and jumps to the section once the view has rendered.
-        if (openSettingsSection) openSettingsSection("set-connections").catch(() => {});
-        else if (goToView) goToView("settings");
-      }
     };
     const newRepBtn = document.getElementById("dashboard-new-rep");
     if (newRepBtn) newRepBtn.addEventListener("click", newRep);
@@ -888,19 +696,6 @@ export function createDashboardView({
         if (btn) libAction(btn.dataset.libAction);
       });
     }
-    // The signed-out Get started card carries the same delegated actions.
-    const stepsEl = document.getElementById("dashboard-steps");
-    if (stepsEl) {
-      stepsEl.addEventListener("click", (event) => {
-        if (event.target.closest && event.target.closest("[data-setup-dismiss]")) {
-          dismissSetup();
-          return;
-        }
-        const btn = event.target.closest && event.target.closest("[data-lib-action]");
-        if (btn) libAction(btn.dataset.libAction);
-      });
-    }
-
     const importInput = document.getElementById("dashboard-import-input");
     if (importInput) {
       importInput.addEventListener("change", (event) => {
@@ -911,6 +706,11 @@ export function createDashboardView({
     // Library filter bar (segmented filters + repertoire search) — client-side.
     document.querySelectorAll("[data-lib-filter]").forEach((btn) => {
       btn.addEventListener("click", () => setLibraryFilter(btn.dataset.libFilter));
+    });
+    document.getElementById("guest-note-signup")?.addEventListener("click", () => openAuthModal("register"));
+    document.getElementById("guest-note-x")?.addEventListener("click", () => {
+      localStorage.setItem(GUEST_NOTE_KEY, "1");
+      paintGuestNote();
     });
     const libSearch = document.getElementById("lib-filter-search");
     if (libSearch) {
@@ -929,7 +729,6 @@ export function createDashboardView({
     loadDashboardRepertoires,
     renderDashboardToday,
     renderSignedOut,
-    refreshSetup,
     setLibraryFilter,
     setLibraryQuery,
   };

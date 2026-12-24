@@ -10,7 +10,7 @@ import { ENGINE_PHASE_KEY } from "../engine/engine-ladder.js";
 // can't run because the browser engine is unavailable (page not cross-origin
 // isolated). Both run browser-only — there is no server fallback.
 export const BROWSER_ENGINE_UNAVAILABLE =
-  "Browser engine unavailable — open in a cross-origin-isolated browser to run engines locally";
+  "The engine can\'t run here. Open in Chrome or Edge.";
 
 // Engine-loading lifecycle marks (dev/E2E timing only): records monotonic
 // timestamps per (job) so the parallel init windows — Build runner import vs

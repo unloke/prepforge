@@ -60,7 +60,7 @@ describe("closing the open repertoire", () => {
 
 describe("Recent analyses follow the signed-in owner", () => {
   const drawerFn = (appState, drawer, load) =>
-    compile("function syncAnalysisHistoryDrawer(", { ...asSlices(appState), document: { getElementById: () => drawer }, loadAnalysisHistory: load });
+    compile("function syncAnalysisHistoryDrawer(", { ...asSlices(appState), document: { getElementById: () => drawer }, window: { matchMedia: () => ({ matches: false }) }, loadAnalysisHistory: load });
 
   it("shows and loads the open drawer once signed in on Analyze", () => {
     const drawer = { hidden: true, open: true }, load = vi.fn();

@@ -42,6 +42,6 @@ describe("isPackageJsonFilename", () => {
   });
 
   it("exposes a clear malformed-package message", () => {
-    expect(MALFORMED_JSON_IMPORT_ERROR).toMatch(/not a valid PrepForge repertoire package/i);
+    expect(MALFORMED_JSON_IMPORT_ERROR).toMatch(/Not a PrepForge file/);
   });
 });

@@ -169,3 +169,22 @@ def test_primary_and_unlink_reject_unknown_account(client):
     assert (
         client.delete("/api/lichess/nope", headers=csrf_headers(client)).status_code == 404
     )
+
+
+def test_a_guest_links_and_signing_in_brings_the_link_along(client):
+    body = {"email": "coach@example.com", "password": "supersecret123"}
+    client.post("/api/auth/register", json=body, headers=csrf_headers(client))
+    client.post("/api/auth/logout", headers=csrf_headers(client))
+    client.post("/api/auth/guest", headers=csrf_headers(client))
+    assert run_lichess_link(client).headers["location"] == "/?lichess=linked"
+    client.post("/api/auth/login", json=body, headers=csrf_headers(client))
+    assert client.get("/api/lichess").json()["username"] == "TestUser"
+
+
+def test_a_lost_guest_does_not_hold_a_lichess_identity(client):
+    client.post("/api/auth/guest", headers=csrf_headers(client))
+    run_lichess_link(client)
+    client.cookies.clear()
+    register_user(client, "coach@example.com")
+    assert run_lichess_link(client).headers["location"] == "/?lichess=linked"
+    assert client.get("/api/lichess").json()["linked"] is True

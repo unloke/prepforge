@@ -8,12 +8,12 @@ import { buildRole, canCopy, roleLabel } from "./share-roles.js";
 // Build view of someone else's repertoire, the role banner every shared state
 // uses, "Copy to my account", share links and team joins.
 
-let requireSignIn, editRepertoire, refreshDashboardRepertoires, switchView, loadTeams,
-  hydrateBuild, removeReadOnlyBanner, syncCoverageReadOnlyState, syncViewHeads, openAuthModal;
+let ensureSession, requireAccount, editRepertoire, refreshDashboardRepertoires, switchView, loadTeams,
+  hydrateBuild, removeReadOnlyBanner, syncCoverageReadOnlyState, syncViewHeads;
 
 export function createSharedViewer(deps) {
-  ({ requireSignIn, editRepertoire, refreshDashboardRepertoires, switchView, loadTeams,
-    hydrateBuild, removeReadOnlyBanner, syncCoverageReadOnlyState, syncViewHeads, openAuthModal } = deps);
+  ({ ensureSession, requireAccount, editRepertoire, refreshDashboardRepertoires, switchView, loadTeams,
+    hydrateBuild, removeReadOnlyBanner, syncCoverageReadOnlyState, syncViewHeads } = deps);
   return { maybeOpenSharedView, maybeHandleJoinLink, renderReadOnlyBanner, forkReadableRepertoire };
 }
 
@@ -55,10 +55,8 @@ export async function maybeHandleJoinLink() {
     return false;
   }
   if (!code) return false;
-  if (!appState.signedIn) {
-    openAuthModal("login", { notice: "Sign in (or create an account) to join the team" });
-    return false; // ?join= stays in the URL; we resume after the sign-in reload
-  }
+  // ?join= stays in the URL; we resume after the sign-in reload.
+  if (!requireAccount("Sign in to join the team")) return false;
   let preview;
   try {
     preview = await api(`/api/teams/join/${encodeURIComponent(code)}`);
@@ -130,7 +128,7 @@ export async function forkReadableRepertoire() {
   const viaToken = !!appState.sharedToken;
   const viaGrant = !!buildState.build && buildRole(buildState.build) !== "owner";
   if ((!viaToken && !viaGrant) || !canCopy(buildRole(buildState.build))) return;
-  if (!requireSignIn("Sign in (or create an account) to copy this repertoire")) return;
+  if (!(await ensureSession())) return;
   const full = repertoireLimitMessage();
   if (full) {
     setStatusError(full);

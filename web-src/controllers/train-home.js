@@ -6,7 +6,7 @@ import { closeTrainPicker, openTrainPicker, trainRepertoireItems } from "../trai
 import { recentRuns } from "../train-history.js";
 import { loadRehearsal } from "../train-rehearsal.js";
 import { distinctTails } from "../views/train.js";
-import { bindTrainPhone, trainBotsHtml } from "./train-bots.js";
+import { bindTrainPhone, paintTrainPane, trainBotsHtml, trainPane } from "./train-bots.js";
 import { createTrainPreview, paintTrainHomeLoading, paintTrainListingLoading, paintTrainStartLoading, paintTrainPreviewLoading, readTrainPreviewShape, rememberTrainPreviewShape } from "./train-preview.js";
 import { dueMeta, dueStartState, outlookHtml, outlookShape } from "./train-due.js";
 export { dueIn, dueMeta, dueStartState, outlookHtml, outlookShape } from "./train-due.js";
@@ -14,9 +14,9 @@ import { appState, trainState, boards } from "../core/state.js";
 import { api, currentOwnerId, localDateString, setStatusError } from "../core/api.js";
 import { showConfirmModal } from "../core/modals.js";
 import { acceptRepertoireListing, fetchRepertoireListing } from "../repertoire-listing.js";
-import { lichessAccounts, requireSignIn } from "../account-entry.js";
+import { ensureSession, lichessAccounts } from "../account-entry.js";
 import { setTrainBanner } from "../train-banner.js";
-import { persistence, shell } from "../core/app-context.js";
+import { handoffs, persistence, shell } from "../core/app-context.js";
 import { confirmAbandonGame } from "../train-play.js";
 import { cancelLuckyDiscovery, cancelLuckyPractice } from "../train-lucky-control.js";
 import { applyPlayBookPick, buildPlayBookPickerItems, refreshCachedOpponentTwins } from "../train-twin.js";
@@ -40,7 +40,7 @@ export const PLAY_COLOR_KEY = "prepforge.play_color";
 const MODE_NAMES = { smart: "Due queue", all_lines: "Rehearse", play: "Practice" };
 const BOOK_NAMES = { explorer: "Lichess explorer", maia: "Maia", repertoire: "my repertoires", twin: "scouted opponent" };
 let cachedOpponentTwins = [];
-const KIND_NAMES = { weak: "Weak spot", due: "Due review", new: "New move", polish: "Polish" };
+const KIND_NAMES = { weak: "Weak", due: "Due", new: "New", polish: "Polish" };
 let preview;
 const ROW_ERROR_IDS = { smart: "train-due-error", all_lines: "train-rehearse-error", play: "train-play-error" };
 const rowErrors = {};
@@ -150,6 +150,13 @@ function paintActions(screen, mode) {
   document.getElementById("play-analyze").hidden = !(screen === "result" && mode === "play" && trainState.play?.history?.length);
   const missedBtn = document.getElementById("train-summary-missed"), missedCount = screen === "result" ? trainState.trainResult?.missedDrill?.targets?.length || 0 : 0;
   if (missedBtn) { missedBtn.hidden = !missedCount; if (missedCount) missedBtn.textContent = `Drill missed (${missedCount})`; }
+  document.getElementById("train-summary-extend").hidden = screen !== "result" || !!missedCount || !extendableRepertoire(mode);
+}
+
+// A clean run of one own repertoire: what comes next is more of it.
+function extendableRepertoire(mode) {
+  const id = mode === "smart" ? trainState.trainScope?.repertoireId : mode === "all_lines" ? trainState.trainingRepertoireId : null;
+  return ownActive().find((r) => String(r.id) === String(id))?.id;
 }
 
 // ---------------------------------------------------------------- entries
@@ -200,7 +207,7 @@ export async function leaveToHome() {
   // Progress that did not save keeps the session open, and says so: a silent
   // no-op read as a dead back button.
   const saved = !trainState.smart || await flushTrainSync();
-  if (!saved && current()) setStatusError("Couldn't save your progress yet. Try again in a moment.");
+  if (!saved && current()) setStatusError("Progress not saved yet. Try again.");
   if (!saved || !current()) return;
   trainState.trainEntryVersion = entrySeq + 1; delete trainState.trainPendingRoute;
   resetSessions(); setTrainBanner("move", "", "");
@@ -269,7 +276,7 @@ function paintDueNext(upcoming) {
   // One repertoire's name on every row says nothing; it shows only when the rows differ.
   const mixed = new Set(rows.map((row) => row.repertoire_id)).size > 1;
   const tails = distinctTails(rows.map((row) => row.line));
-  list.innerHTML = rows.map((row, i) => html`<li><button type="button" class="train-due-line" data-repertoire-id="${row.repertoire_id}" title="Narrow the due queue to ${row.repertoire_name}"><span class="un-kind">${KIND_NAMES[row.kind] || row.kind}</span>${mixed ? html`<span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span>` : ""}<span class="train-due-pos">${row.line ? tails[i] : row.line === "" ? "Start position" : ""}</span></button></li>`).join("");
+  list.innerHTML = rows.map((row, i) => html`<li><button type="button" class="train-due-line" data-repertoire-id="${row.repertoire_id}" title="Narrow the due queue to ${row.repertoire_name}"><span class="un-kind">${KIND_NAMES[row.kind] || row.kind}</span>${mixed ? html`<span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span>` : ""}<span class="train-due-pos">${row.line ? tails[i] : row.line === "" ? "Move 1" : ""}</span></button></li>`).join("");
 }
 
 export async function paintTrainHome() {
@@ -287,12 +294,16 @@ export async function paintTrainHome() {
     paintTrainListingLoading(currentOwnerId(), trainState.trainScope?.repertoireId, trainState.trainHomeReady, playBook() === "maia");
     return;
   }
+  // Nothing to drill yet: Practice against Maia needs neither an account nor a
+  // repertoire, so it opens first, and Drill holds only the way to get one.
+  const bare = document.getElementById("view-train").toggleAttribute("data-bare", !reps.length && !optionsFailed);
+  paintTrainPane(trainPane(bare ? "play" : "drill"));
   // Due queue
-  setChip("train-due-scope", dueScopeLabel(), !signedIn || !ownActive().length && !reps.length);
+  setChip("train-due-scope", dueScopeLabel());
   const due = document.getElementById("start-train");
   const paintDue = (next) => {
     const activeAuth = isSignedIn();
-    const start = dueStartState(next, { signedIn: activeAuth, hasRepertoire: reps.length > 0 });
+    const start = dueStartState(next, { expired: appState.sessionExpired, hasRepertoire: reps.length > 0 });
     due.textContent = start.label;
     due.dataset.action = start.action;
     due.disabled = false;
@@ -307,27 +318,20 @@ export async function paintTrainHome() {
     ? trainState.trainingRepertoireId : reps.find((r) => !(r.health && Number(r.health.trainable) === 0))?.id || null;
   trainState.trainingRepertoireId = rehearse ? String(rehearse) : null;
   const rep = reps.find((r) => String(r.id) === String(rehearse));
-  setChip("train-rehearse-scope", rep ? rep.name : signedIn ? "No repertoire" : "Your repertoires", !signedIn || !reps.length);
+  setChip("train-rehearse-scope", rep ? rep.name : "No repertoire");
   document.getElementById("train-rehearse-meta").textContent = rep?.health ? countOf(Number(rep.health.trainable) || 0, "move") : "";
   const rehearseBtn = document.getElementById("start-rehearse");
   const paused = signedIn && rep ? loadRehearsal(currentOwnerId(), rep.id) : null;
-  rehearseBtn.textContent = !signedIn ? "Sign in to train" : rep ? paused ? "Resume" : "Start" : "Open Library";
+  rehearseBtn.textContent = paused ? "Resume" : "Start";
   document.getElementById("restart-rehearse").hidden = !paused;
   if (paused) document.getElementById("train-rehearse-meta").textContent = `${paused.done + 1} / ${paused.total}`;
-  rehearseBtn.dataset.action = !signedIn ? "signin" : rep ? "start" : "library";
   rehearseBtn.disabled = false;
-  // With no repertoire the Due row already leads to Library; a second
-  // Open Library one row down is the same button twice.
-  rehearseBtn.hidden = signedIn && !rep;
-  // No repertoire at all: the Due row's Open Library is the page's one ask,
-  // and a Rehearse row naming "No repertoire" only repeats it.
-  const rehearseRow = document.querySelector('#train-home .train-row[data-row="all_lines"]');
-  if (rehearseRow) rehearseRow.hidden = signedIn && !reps.length;
+  rehearseBtn.hidden = !rep;
   // Practice
   const book = playBook();
   setChip("train-play-book", `vs ${book === "twin" ? (trainState.playTwin?.username || BOOK_NAMES.twin) : BOOK_NAMES[book]}`);
   void refreshCachedOpponentTwins().then((list) => { cachedOpponentTwins = list; });
-  document.getElementById("train-bots").innerHTML = html`${trainBotsHtml({ usable: usableBooks(), selected: book, reasons: { explorer: "Link Lichess", repertoire: "Sign in" } })}`;
+  document.getElementById("train-bots").innerHTML = html`${trainBotsHtml({ usable: usableBooks(), selected: book, reasons: { explorer: "Link Lichess", repertoire: "None yet" } })}`;
   const repsChip = document.getElementById("train-play-reps");
   repsChip.hidden = book !== "repertoire";
   const picked = selectedTrainRepertoireIds();
@@ -366,11 +370,7 @@ export async function paintTrainHome() {
   if (trainScreenOf(trainState) !== "home" || previewUrl() !== url || !preview.current(url)) return;
   paintTrainPreviewLoading(false);
   if (preview.authFailed?.(url)) { due.textContent = "Sign in to train"; due.dataset.action = "signin"; due.disabled = false; document.getElementById("train-due-meta").textContent = ""; outlook.innerHTML = ""; outlook.hidden = true; paintDueNext(null); trainState.trainHomeReady = true; paintTrainHomeLoading(false); return; }
-  if (!isSignedIn()) {
-    rehearseBtn.textContent = "Sign in to train";
-    rehearseBtn.dataset.action = "signin";
-    rehearseBtn.hidden = false;
-  }
+  if (!isSignedIn()) return paintTrainHome();
   const resolved = preview.dataFor(url);
   paintDue(resolved?.next_session);
   const outlookFromSkeleton = Boolean(outlook.querySelector?.(".skeleton-text"));
@@ -508,16 +508,15 @@ export function showTrainResult(result) {
 
 // ---------------------------------------------------------------- wiring
 
-function rowAction(button, start) {
-  const action = button.dataset.action || "start";
-  if (action === "signin") return requireSignIn("Sign in to start training", "train");
+function rowAction({ dataset: { action } }, start) {
+  if (action === "signin") return ensureSession();
   return action === "library" ? switchView("dashboard") : action === "build" ? switchView("build") : start();
 }
 
 function bind() {
   const $ = (id) => document.getElementById(id);
   $("start-train").addEventListener("click", (e) => rowAction(e.currentTarget, () => openTrain({ mode: "smart", repertoireId: trainState.trainScope?.repertoireId || null })));
-  $("start-rehearse").addEventListener("click", (e) => rowAction(e.currentTarget, () => openTrain({ mode: "all_lines", repertoireId: trainState.trainingRepertoireId })));
+  $("start-rehearse").addEventListener("click", () => openTrain({ mode: "all_lines", repertoireId: trainState.trainingRepertoireId }));
   $("restart-rehearse").addEventListener("click", () => openTrain({ mode: "all_lines", repertoireId: trainState.trainingRepertoireId, fresh: true }));
   $("start-play").addEventListener("click", () => openTrain({ mode: "play" }));
   $("train-due-retry").addEventListener("click", () => void loadTrainRepertoireOptions());
@@ -532,6 +531,7 @@ function bind() {
     const mode = trainState.trainMode || "smart";
     void openTrain({ mode, repertoireId: mode === "smart" ? trainState.trainScope?.repertoireId : trainState.trainingRepertoireId });
   });
+  $("train-summary-extend").addEventListener("click", () => void handoffs.editRepertoire(extendableRepertoire(trainState.trainMode)));
   $("train-summary-missed").addEventListener("click", () => {
     const drill = trainState.trainResult?.missedDrill;
     if (drill?.targets?.length) void openTrain({ mode: "smart", repertoireId: drill.repertoireId, targets: drill.targets, onlyTargetNodes: true, fresh: true });
@@ -583,7 +583,6 @@ function bind() {
   $("train-blitz-toggle").classList.toggle("is-on", session.blitzEnabled());
   $("train-blitz-toggle").setAttribute("aria-checked", String(session.blitzEnabled()));
   $("train-history-open").addEventListener("click", async () => {
-    if (!requireSignIn("Sign in to view your training history", "train-history")) return;
     const owner = currentOwnerId();
     try {
       const { openTrainingHistory } = await import("../views/train-history.js");

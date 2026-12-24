@@ -412,7 +412,7 @@ export function createBuildView({
       paintedSelectionId = null;
       renderBuildOpening();
       container.innerHTML =
-        html`<div class="tree-empty">No repertoire open. Pick one from the Library, or play a move to start.</div>`;
+        html`<div class="tree-empty">No repertoire open</div>`;
       if (branchBar) branchBar.hidden = true;
       if (boards.build) boards.build.setBranchArrows([]);
       onTreeRendered();
@@ -424,7 +424,7 @@ export function createBuildView({
     const options = moveTreeOptions(children);
     if (!treeRoot || !options.orderedChildren(treeRoot).length) {
       renderBuildOpening();
-      container.innerHTML = html`<div class="tree-empty">Play a move to add it to this line.</div>`;
+      container.innerHTML = html`<div class="tree-empty">No moves yet</div>`;
       if (branchBar) branchBar.hidden = true;
       if (boards.build) boards.build.setBranchArrows([]);
       onTreeRendered();

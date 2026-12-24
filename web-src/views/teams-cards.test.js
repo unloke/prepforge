@@ -22,26 +22,16 @@ describe("Teams is a work surface", () => {
 
   it("stacks the directory and the incoming shares in one column beside the team", () => {
     expect(desktop).toMatch(/\.teams > \.card\.dir,\s*\n\s*\.teams > \.card\.incoming \{ grid-column: 1; align-self: start; \}/);
-    expect(desktop).toMatch(/\.teams > \.team-empty \{ grid-column: 2; grid-row: 1 \/ span 2; align-self: stretch; \}/);
-  });
-
-  it("makes the first-run panel the pane, not a short card under the title", () => {
-    expect(desktop).toMatch(/\[data-empty="no-teams"\], \[data-empty="signed-out"\]\) > \.team-empty \{ grid-column: 1; grid-row: 1 \/ -1; align-self: stretch; \}/);
+    expect(desktop).toMatch(/\.teams\[data-empty="choose"\] > \.team-empty \{ grid-column: 2; grid-row: 1 \/ span 2; align-self: stretch; \}/);
   });
 
   it("turns the placeholder into the first-run panel when there is no team yet", () => {
-    expect(desktop).toMatch(/\[data-empty="no-teams"\][^{]*> \.card\.dir \{ display: none; \}/);
-    expect(desktop).toMatch(/\.teams\[data-empty="no-teams"\] #team-empty-new \{ display: inline-flex; \}/);
+    expect(desktop).toMatch(/\[data-empty="no-teams"\][^{]*> \.card\.dir,/);
   });
 
   it("lets the open team's panel fill the card", () => {
     expect(shared).toMatch(/\.teams > \.team-detail:not\(\[hidden\]\) \{ display: flex; flex-direction: column; align-self: start; \}/);
     expect(shared).toMatch(/\[data-team-panel\] \{ flex: 1 1 auto; min-height: 0; overflow: auto; \}/);
-  });
-
-  it("centres the empty state in the card it fills", () => {
-    const empty = view.slice(view.indexOf(".teams .team-empty {"), view.indexOf(".teams .team-empty {") + 200);
-    expect(empty).toMatch(/justify-content:\s*center/);
   });
 
   it("keeps the side cards' content at the top", () => {

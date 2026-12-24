@@ -47,7 +47,7 @@ describe("unlock rows", () => {
   });
 
   it("shows a failure in words with Retry", () => {
-    const view = unlockView("analyze-coach", { state: state("error", { error: "You're offline. Connect to the internet and retry." }), dismissed: none });
+    const view = unlockView("analyze-coach", { state: state("error", { error: "You're offline. Retry when connected." }), dismissed: none });
     const markup = String(unlockHtml("analyze-coach", view));
     expect(markup).toContain("offline");
     expect(markup).toContain("Retry");

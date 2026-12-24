@@ -2,7 +2,7 @@
 // (including a streamed Scout export) is consumed, cancelled or timed out.
 export class LichessRateLimited extends Error {
   constructor(retryInMs) {
-    super("Lichess game export rate limit - try again shortly");
+    super("Lichess is busy. Try again shortly.");
     this.name = "LichessRateLimited";
     this.retryInMs = retryInMs;
     this.status = 429;

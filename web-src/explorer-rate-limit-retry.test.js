@@ -50,7 +50,7 @@ describe("explorer rate limit", () => {
       .mockResolvedValueOnce({ moves: [] });
     const h = harness(fetchStats);
     await h.panel.refreshExplorerPanel();
-    expect(h.rows.innerHTML).toContain("retrying in ~3s");
+    expect(h.rows.innerHTML).toContain("Retrying in ~3s");
     expect(h.timers).toHaveLength(1);
     expect(h.timers[0].ms).toBeGreaterThanOrEqual(3000);
     h.timers[0].fn();

@@ -49,7 +49,7 @@ def _now():
 users = Table(
     'users', metadata,
     Column('id', Id(), primary_key=True, default=_uuid),
-    Column('email', String(length=320), nullable=False),
+    Column('email', String(length=320)),  # NULL: a guest
     Column('password_hash', String(length=255)),
     Column('display_name', String(length=120)),
     Column('created_at', UTCDateTime(), nullable=False, default=_now),

@@ -20,14 +20,14 @@ import { pendingHandoffs, trackPreparationPractice, transitionHandoff } from "..
 import { countOf } from "../plural.js";
 import { coachTipMayReplace, promptCueSan, teachWhy, trainTeachLine, wrongMoveBanner, wrongMoveTip } from "../train-hint.js";
 import { pickOpponentReply, playPositionAfterReply, replyReasonNote, unavailableExplorer } from "../train-opponent.js";
-import { playBookName, playTrailRows, playSessionPgn, resolvePlayColor, takebackToUserMove } from "../train-play.js";
+import { playTrailRows, playSessionPgn, resolvePlayColor, takebackToUserMove } from "../train-play.js";
 import { fetchPlayTwinPredictions } from "../train-twin.js";
 import { beginLuckyDiscovery, finishLuckyDiscovery, luckyDiscoveryCurrent } from "../train-lucky-control.js";
 import { createPlayMoveHandler } from "../train-play-input.js";
 import { isNothingToTrainError } from "../train-start.js";
 import { planTrainRunIn, playTrainRunIn } from "../train-flow.js";
 import { requeueMissedTarget, scheduleRecallCard } from "../train-retry.js";
-import { createTrainHome, invalidateTrainPreview, loadTrainRepertoireOptions, playBook, playPickerColor, playRepertoireMeta, selectedTrainRepertoireIds, setPlayPickerColor, showTrainResult, syncTrainScreen, trainRowError, trainScopeLabel } from "./train-home.js";
+import { createTrainHome, invalidateTrainPreview, loadTrainRepertoireOptions, openTrain, playBook, playPickerColor, playRepertoireMeta, selectedTrainRepertoireIds, setPlayPickerColor, showTrainResult, syncTrainScreen, trainRowError, trainScopeLabel } from "./train-home.js";
 import { playResult, smartResult } from "../train-result.js";
 import { saveRun } from "../train-history.js";
 import { sessionMoves } from "../train-moves.js";
@@ -41,7 +41,7 @@ import { maiaPhaseCoach } from "../coach/coach-loader.js";
 import { ensureExplorerClient } from "../explorer-client.js";
 import { ensureTrainView, renderTrainStats, setTrainSyncState } from "../train-entry.js";
 import { hideBlitzClock, showBlitzClock } from "../train-blitz-clock.js";
-import { accountService, openAuthModal, refreshAuthStatus, requireSignIn } from "../account-entry.js";
+import { accountService, ensureSession } from "../account-entry.js";
 import { setTrainBanner, updateTrainTurnBadge } from "../train-banner.js";
 import { handoffs, persistence, shell } from "../core/app-context.js";
 
@@ -87,7 +87,7 @@ export function createTrainSession() {
 
 export async function skipTrainingLine() {
   if (trainState.play && trainState.play.active) {
-    setStatus("Skip is for the spaced-repetition queue. Start or Random position to change position.");
+    setStatus("Skip works in Drill only.");
     return;
   }
   if (trainState.smart) await skipSmartCard();
@@ -161,13 +161,9 @@ export async function startTraining(mode, options = {}) {
   if (mode === "play") return;
   trainState.trainMode = mode;
   trainState.trainResult = null;
-  // Training runs against your own repertoires and review schedule, so a
-  // guest gets the sign-in gate — not a "Nothing to train yet" that blames an
-  // empty repertoire and a raw "not authenticated".
-  if (!appState.signedIn) {
+  if (!(await ensureSession())) {
     trainState.trainStarting = false;
     syncTrainSessionControls();
-    requireSignIn("Sign in to start training", "train");
     return;
   }
   // Rehearse is the same local-first queue, holding every move of one repertoire.
@@ -184,17 +180,9 @@ export async function startTraining(mode, options = {}) {
   await startSmartTraining(options);
 }
 
-function playBookLabel(play) {
-  const session = play || trainState.play;
-  const book = playBookName(session && session.book, session);
-  const color = session && session.userColor === "black" ? "Black" : "White";
-  const they = session && session.lastOppSan ? ` · they ${session.lastOppSan}` : "";
-  const reps =
-    session && session.book === "repertoire" && Array.isArray(session.repertoires)
-      ? session.repertoires.map((rep) => rep.name).filter(Boolean)
-      : [];
-  const repLabel = reps.length ? ` · ${reps.length === 1 ? reps[0] : `${reps.length} active repertoires`}` : "";
-  return `${book}${repLabel} · you ${color}${they}`;
+// Under the board: the repertoires the opponent plays from. The chip has the rest.
+function playBookLabel(play = trainState.play) {
+  return play?.book === "repertoire" ? (play.repertoires || []).map((rep) => rep.name).filter(Boolean).join(" · ") : "";
 }
 
 function renderPlayTrail() {
@@ -392,6 +380,7 @@ export function startPlaySessionTracked(options) {
 }
 
 async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white: luckyWhite, black: luckyBlack, sourceUrl: luckySourceUrl, twinKey = null, twinUsername = null, twinElo = null, userColor: requestedUserColor = null } = {}) {
+  if (!appState.signedIn) await ensureSession(); // its history needs an owner; the game does not
   if (trainState.trainMode !== "play") return false;
   const startToken = trainState.playStartToken = (trainState.playStartToken || 0) + 1;
   const isCurrentStart = () => trainState.playStartToken === startToken && trainState.trainMode === "play";
@@ -405,7 +394,7 @@ async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white
   if (book === "repertoire") {
     const selectedIds = selectedTrainRepertoireIds();
     if (!selectedIds.length) {
-      trainRowError("play", "Pick at least one repertoire for the opponent.");
+      trainRowError("play", "Pick a repertoire.");
       return false;
     }
     // Build edits are local-first. Flush the currently open tree before reading
@@ -426,7 +415,7 @@ async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white
         .map((payload, index) => normalizePlayRepertoire(payload, metasById.get(String(selectedIds[index])) || { id: selectedIds[index] }))
         .filter((rep) => rep.id && rep.rootId);
       if (!playRepertoires.length) {
-        trainRowError("play", "Those repertoires have no playable lines yet.");
+        trainRowError("play", "No lines to play yet.");
         return false;
       }
       repertoireCursors = playCursorsAtFen(playRepertoires, startFen);
@@ -653,23 +642,10 @@ export async function onFeelingLucky() {
 }
 
 // Feeling Lucky: a fresh titled-player Lichess feed replayed and scored
-// locally, with the slower Masters walk as a quality fallback. Sign-in gates
-// it because that fallback and the resulting session need an account; the
-// sign-in modal is transient, so tab navigation dismisses it.
+// locally, with the slower Masters walk as a quality fallback.
 async function runFeelingLuckyClick(run) {
   const luckyCurrent = () => luckyDiscoveryCurrent(trainState, run);
-  if (!appState.accountUsername) {
-    try {
-      await refreshAuthStatus();
-    } catch {
-      // fall through to the sign-in prompt below
-    }
-    if (!luckyCurrent()) return;
-  }
-  if (!appState.accountUsername) {
-    if (luckyCurrent()) openAuthModal("login", { notice: "Sign in first, then try a random position." });
-    return;
-  }
+  if (!(await ensureSession()) || !luckyCurrent()) return;
   try {
     setTrainBanner("runin", "Finding a position…", "Discovering a fresh titled player");
     const { runFeelingLucky } = await import("../feeling-lucky.js");
@@ -796,15 +772,17 @@ async function answerAlternative({ fen, playedUci, san, from, drills, still, reo
 }
 
 async function submitTrainingMove(playedUci) {
+  // On the idle board a move is Practice's Play, with that move.
+  if (!trainState.smart && !trainState.play && !trainState.playStarting && playPickerColor() === "white"
+    && document.getElementById("view-train")?.dataset.trainPane === "play") await openTrain({ mode: "play" });
   if ((trainState.trainMode || "smart") === "play") {
     if (!(trainState.play && trainState.play.active)) {
-      // A move made while Start is still setting up, or on the idle start board,
-      // opens the game with that move rather than vanishing.
+      // A move made while Start is still setting up opens the game with that
+      // move rather than vanishing.
       if (trainState.playStarting) {
         const pending = trainState.playStarting;
         if (!await pending || trainState.trainMode !== "play") return;
       }
-      else if (!trainState.play && playPickerColor() === "white") await startPlaySessionTracked();
     }
     if (trainState.play && trainState.play.active) return submitPlayMove(playedUci);
     return;
@@ -923,14 +901,14 @@ async function startSmartTraining(options = {}) {
   ]);
   if (!isCurrent()) return cancelStaleTrainStart(options);
   if (buildSaved.status === "rejected" || buildSaved.value === false) {
-    failed("Couldn't save your repertoire edits. Try again in a moment.");
+    failed("Edits not saved. Try again.");
     return;
   }
   // Land any leftover graded attempts (an abandoned previous session) before
   // the new queue is scheduled from SR state. Strict: starting anyway would
   // schedule the queue off stale SR state, so block until the sync lands.
   if (trainSaved.status === "rejected" || !trainSaved.value) {
-    failed("Couldn't sync your last session. Check your connection and try again.");
+    failed("Last session not synced. Check your connection.");
     return;
   }
   let payload;
@@ -958,7 +936,7 @@ async function startSmartTraining(options = {}) {
       accountService().handleAuthRequired("Sign in to start training");
       return;
     }
-    failed(isNothingToTrainError(error) ? "Nothing to train here. Add lines in Repertoire." : "Couldn't build your queue. Try again in a moment.");
+    failed(isNothingToTrainError(error) ? "Nothing to train here. Add lines in Repertoire." : "Couldn't build your queue. Try again.");
     return;
   }
   if (!isCurrent()) return cancelStaleTrainStart(options);
@@ -1028,8 +1006,6 @@ async function startSmartTraining(options = {}) {
   await renderTrainStats();
   if (!isCurrent()) return;
   setTrainSyncState("saved");
-  document.getElementById("train-board-label").textContent =
-    `${payload.repertoire_name} · you play ${payload.color}`;
   syncWorkspaceUrl();
   const resumedAttempt = trainState.smart.attempt;
   const prompt = smartLocalPrompt(trainState.smart);
@@ -1092,8 +1068,8 @@ async function presentSmartPrompt(prompt, { attempt = 1 } = {}) {
   const cardMeta = smart.queue[smart.cardIndex];
   if (cardMeta && cardMeta.color) {
     board.setOrientation(cardMeta.color === "black" ? "black" : "white");
-    document.getElementById("train-board-label").textContent =
-      `${cardMeta.repertoire_name || smart.repertoireName} · you play ${cardMeta.color}`;
+    // The chip names the scope; a mixed one names each card's repertoire here.
+    document.getElementById("train-board-label").textContent = smart.mixed ? cardMeta.repertoire_name || "" : "";
   }
   // The previous card's last move only counts as the cue when the board is
   // already sitting on this prompt's position; a jump to a new position (e.g.

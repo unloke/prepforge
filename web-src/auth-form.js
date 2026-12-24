@@ -14,7 +14,7 @@ export function authReasonFor(mode, reason) {
 // `type="email"` alone lets "abc@x" through, which only fails after a round trip.
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const SLOW_SERVER_NOTE = "The server is starting up. This can take up to a minute.";
+export const SLOW_SERVER_NOTE = "Server starting. Try again in a minute.";
 
 export function authRequestError(error, now = Date.now()) {
   if (error?.status !== 429) return error?.message || "Something went wrong.";
@@ -23,8 +23,8 @@ export function authRequestError(error, now = Date.now()) {
     : /^\d+$/.test(String(retry).trim()) ? Number(retry)
       : Math.ceil((Date.parse(retry) - now) / 1000);
   return Number.isFinite(seconds) && seconds > 0
-    ? `Too many requests. Try again in ${seconds} seconds.`
-    : "Too many requests. Try again later.";
+    ? `Try again in ${seconds} seconds.`
+    : "Too many tries. Try again later.";
 }
 
 export function cycleAuthFocus(overlay, event) {
@@ -47,14 +47,14 @@ export function authInputError(mode, { email = "", password = "", confirm = "" }
     return "";
   }
   if (mode === "reset") {
-    if (password.length < 8) return "Password must be at least 8 characters.";
+    if (password.length < 8) return "Use at least 8 characters.";
     if (password !== confirm) return "The two passwords don't match.";
     return "";
   }
   if (!email || !password) return "Enter your email and password.";
   if (!EMAIL_SHAPE.test(email)) return "Enter a valid email address.";
   if (mode === "register" && password.length < 8) {
-    return "Password must be at least 8 characters.";
+    return "Use at least 8 characters.";
   }
   return "";
 }

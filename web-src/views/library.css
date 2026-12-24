@@ -88,9 +88,8 @@
 }
 
 
-/* Today strip. It and the next steps arrive once, when their data lands. */
-#view-dashboard .today.is-enter,
-#view-dashboard .steps.is-enter { animation: view-enter var(--dur-slow) var(--ease-out) both; }
+/* Today strip. It arrives once, when its data lands. */
+#view-dashboard .today.is-enter { animation: view-enter var(--dur-slow) var(--ease-out) both; }
 
 
 /* The strip answers one question — what to study next — and answers it in one
@@ -167,6 +166,8 @@
 }
 
 
+/* No streak yet: the queue leads from the strip's own edge. */
+.today-body:first-child { grid-column: 1 / 3; }
 .today-more { min-height: 1.35em; }
 .today-more b { color: var(--text); font-weight: 500; }
 
@@ -250,9 +251,6 @@
 
 
 .lib-list { grid-column: 1; grid-row: 1; min-width: 0; overflow: hidden; }
-
-
-.steps { grid-column: 1; grid-row: 2; overflow: hidden; }
 
 
 /* The phone's Cancel for the search it opens from the page head (phone.css). */
@@ -502,7 +500,7 @@
 .lib-row .kchip.k-new::before { background: var(--k-new); }
 
 
-button.kchip { border: 0; font-family: inherit; cursor: pointer; transition: box-shadow var(--dur-fast) var(--ease-out); }
+button.kchip { border: 0; background: var(--surface-3); color: var(--text); font-family: inherit; cursor: pointer; transition: box-shadow var(--dur-fast) var(--ease-out); }
 
 
 button.kchip:hover { box-shadow: inset 0 0 0 1px currentColor; }
@@ -520,82 +518,6 @@ button.kchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1
 .lib-rep-list .empty-state.big { padding: 32px 24px; }
 
 
-.es-mark { color: var(--label); font-size: 28px; line-height: 1; }
-
-
-/* Next steps */
-.step {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: center;
-  padding: 12px 16px;
-}
-
-
-/* The mark column is a checklist, not an index: a finished step ticks, an
-   open one is an empty ring. */
-.step-n {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border: 1.5px solid var(--muted);
-  border-radius: 50%;
-  background: var(--panel);
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-
-
-.step-text b { display: block; }
-
-
-.step-text p { margin: 0; color: var(--muted); font-size: var(--fs-s); }
-
-
-/* Setup checklist: progress in the head, finished steps tick and quiet down. */
-.steps .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-
-
-.setup-count { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
-
-
-.steps .card-head h2 { margin-right: auto; }
-
-
-.setup-dismiss { align-self: center; min-width: 24px; height: 24px; padding: 0; border-color: transparent; background: none; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
-
-
-.setup-dismiss:hover { color: var(--text); background: var(--surface-3); }
-
-
-.setup-bar { height: 3px; margin: 0 16px 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
-
-
-.setup-bar i { display: block; height: 100%; background: var(--good); transition: width var(--dur-slow) var(--ease-out); }
-
-
-.step-n.is-done { background: color-mix(in srgb, var(--good) 22%, transparent); border-color: transparent; }
-
-
-.step-n.is-done::before {
-  content: "";
-  width: 9px;
-  height: 5px;
-  border-left: 2px solid var(--good-text);
-  border-bottom: 2px solid var(--good-text);
-  transform: rotate(-45deg) translate(1px, -1px);
-}
-
-
-.step.is-done .step-text b { color: var(--muted); font-weight: 500; }
-
-
-.step-done { color: var(--good-text); font-size: var(--fs-xs); font-weight: 500; }
-
-
 /* The Library is one column at every width, so the old two-track fallbacks
    have nothing left to do. */
 @media (min-width: 1021px) {
@@ -607,25 +529,9 @@ button.kchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1
      with the whole surface empty under it. */
   .lib-grid:has(> .lib-list.is-empty) > .lib-list { display: flex; flex-direction: column; }
   .lib-list.is-empty > .lib-rep-list { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }
-  /* The checklist's rows sit next to each other: it ends where its last step
-     ends instead of spreading three steps over half a screen of white. */
-  .lib-grid:has(> .lib-list.is-empty:not(.is-error)) .step { flex: 0 0 auto; grid-template-columns: 28px minmax(0, 1fr) auto; padding: 16px 14px; }
-  .lib-grid:has(> .lib-list.is-empty:not(.is-error)) .step-n { width: 28px; height: 28px; font-size: var(--fs-s); }
-  .lib-grid:has(> .lib-list.is-empty:not(.is-error)) .step-text b { font-size: 14px; }
-  .lib-grid:has(> .lib-list.is-empty:not(.is-error)) .step-text p { margin-top: 2px; font-size: 13px; }
 }
 
 
-/* Next steps is a band under the table: its steps run across the width in one
-   row while they fit, so the card closes the page in two lines rather than a
-   tall stack under a full-width table. A step needs room for its title beside
-   its action: at 320px "Link your Lichess account" broke in two, and at 240px
-   three steps left the third alone on a ragged second line. */
-@media (min-width: 761px) {
-  .steps { display: flex; flex-wrap: wrap; align-items: center; }
-  .steps > :is(.card-head, .setup-bar) { flex: 1 1 100%; }
-  .steps > .step { flex: 1 1 0; min-width: 320px; }
-}
 
 
 

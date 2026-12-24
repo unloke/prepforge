@@ -55,7 +55,7 @@ describe("planPgnMerge", () => {
     const nodes = tree(["e4 e5 Nf3", "e4 c5"]);
     const plan = planPgnMerge(nodes, "1. e4 e5 (1... c5) 2. Nf3 *");
     expect(plan).toMatchObject({ ok: true, moves: [], existing: 4, skipped: 0 });
-    expect(pgnMergeSummary(plan)).toBe("Everything in this PGN is already in the repertoire");
+    expect(pgnMergeSummary(plan)).toBe("Already in the repertoire");
   });
 
   it("adds a line the PGN repeats in two variations once", () => {
@@ -94,7 +94,7 @@ describe("planPgnMerge", () => {
   it("adds nothing when no position matches the PGN's start", () => {
     const nodes = tree(["e4 e5"]);
     const plan = planPgnMerge(nodes, '[FEN "rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2"]\n\n2. c4 *');
-    expect(plan).toEqual({ ok: false, error: "This PGN starts from a position that isn't in the repertoire" });
+    expect(plan).toEqual({ ok: false, error: "This PGN starts outside the repertoire" });
   });
 
   it("passes parse errors and empty games through as errors", () => {
@@ -146,7 +146,7 @@ describe("planPgnMerge", () => {
 
   it("refuses a PGN that would add more moves than one import allows", () => {
     const plan = planPgnMerge(tree([]), "1. e4 e5 2. Nf3 Nc6 *", { maxMoves: 3 });
-    expect(plan).toEqual({ ok: false, error: "This PGN would add more than 3 moves. Split it and add it in parts." });
+    expect(plan).toEqual({ ok: false, error: "This PGN would add more than 3 moves. Split it." });
     expect(planPgnMerge(tree([]), "1. e4 e5 2. Nf3 *", { maxMoves: 3 }).ok).toBe(true);
   });
 });

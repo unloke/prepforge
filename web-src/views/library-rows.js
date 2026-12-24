@@ -52,7 +52,7 @@ function ownRowHtml(item, { selected, repSubline }) {
       ? html`<span class="lib-chip is-shared">shared</span>`
       : ""}`;
   const health = item.health;
-  let mastery = html`<span class="lib-mastery lib-mastery-none">no moves trained yet</span>`;
+  let mastery = html`<span class="lib-mastery lib-mastery-none">untrained</span>`;
   if (health && health.trainable > health.untrained) {
     const pct = item.recall_pct;
     const label = `Predicted recall weighted by reach · ${health.trainable - health.untrained} trained · ${health.untrained} new`;

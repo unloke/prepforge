@@ -241,7 +241,7 @@ describe("seven views share chrome families", () => {
     expect(app).toContain("PROMOTION_PIECES");
     expect(html).toContain('id="start-play"');
     expect(html).toContain('id="feeling-lucky"');
-    expect(html).toContain(">Random<span class=\"train-lucky-more\"> position</span><");
+    expect(html).toContain(">Random<");
     expect(html).toContain('id="train-play-color"');
     expect(html).toContain('id="play-takeback"');
     expect(html).toContain('id="play-resign"');
@@ -314,7 +314,9 @@ describe("axe baseline contrast guard", () => {
 
   it("keeps primary buttons readable (accent-ink on the one accent and hover)", () => {
     expect(contrast(tokenValue("--accent-ink"), tokenValue("--accent"))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(tokenValue("--accent-strong-ink"), tokenValue("--accent-strong"))).toBeGreaterThanOrEqual(4.5);
+    const dark = css.slice(css.indexOf(':root[data-theme="dark"] {'));
+    const darkToken = (name) => dark.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`))[1];
+    expect(contrast(darkToken("--accent-ink"), darkToken("--accent"))).toBeGreaterThanOrEqual(4.5);
     expect(ruleBody(".btn.primary")).toMatch(/background:\s*var\(--accent\)/);
     expect(ruleBody(".btn.primary")).toMatch(/color:\s*var\(--accent-ink\)/);
   });

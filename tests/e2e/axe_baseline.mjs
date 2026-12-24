@@ -87,6 +87,8 @@ async function main() {
 
     await scan("dashboard", async () => {
       await page.click('[data-testid="nav-dashboard"]');
+      const blank = page.locator('[data-testid="library-start"] [data-row]:last-child:visible');
+      if (await blank.count()) await blank.click();
       await page.locator("#view-dashboard.is-active").waitFor({ timeout: 10_000 });
     });
     await scan("analyze", async () => {
@@ -125,10 +127,12 @@ async function main() {
     await page.keyboard.press("Escape").catch(() => {});
     await scan("modal-dialog", async () => {
       await page.click('[data-testid="nav-dashboard"]');
+      const blank = page.locator('[data-testid="library-start"] [data-row]:last-child:visible');
+      if (await blank.count()) await blank.click();
       // An empty library hides the header actions and offers New repertoire in
-      // its empty state instead; use whichever entry point is showing.
+      // the opening start instead; use whichever entry point is showing.
       await page
-        .locator('[data-testid="dashboard-new-rep"]:visible, #dashboard-repertoires [data-lib-action="new"]:visible')
+        .locator('[data-testid="dashboard-new-rep"]:visible, [data-testid="library-start"] [data-start="go"]:visible')
         .first()
         .click();
       await page.locator("dialog.modal[open]").first().waitFor({ timeout: 10_000 });

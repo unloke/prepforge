@@ -8,7 +8,8 @@ import { localBoardInfo } from "../chess-local.js";
 import { lichessGames } from "../lichess-games.js";
 import { parseFenBoard, pieceSvg } from "../board/ui.js";
 import { saveReturnState, rememberHandoff, takeHandoff } from "../handoff-context.js";
-import { normalizeSelection, openSourceComposer, resolveFetchUsernames, selectionChips } from "./shared/source-composer.js";
+import { bindFirstState, paintFirstState } from "./shared/first-state.js";
+import { addExternal, normalizeSelection, openSourceComposer, resolveFetchUsernames, selectionChips } from "./shared/source-composer.js";
 import { readSourceStore, writeSourceStore } from "./shared/source-store.js";
 
 // Games: the Lichess comparison, its source picker, the ledger and the handoffs
@@ -16,17 +17,17 @@ import { readSourceStore, writeSourceStore } from "./shared/source-store.js";
 // stay at module level and createGamesController binds the shell's state and
 // helpers they share, once.
 
-let requireSignIn, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
+let ensureSession, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
   orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, runAnalysis, openSettingsSection, lichessAccounts, promptImportRepertoire;
 
 export function createGamesController(deps) {
-  ({ requireSignIn, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
+  ({ ensureSession, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
     orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, runAnalysis, openSettingsSection, lichessAccounts, promptImportRepertoire } = deps);
 
 async function runLichessCompare({ snapshot } = {}) {
   // This browser reads the games from Lichess; the server checks them against
   // your repertoires (owner-scoped /api/lichess/compare).
-  if (!requireSignIn("Sign in to check your games against your repertoire", "games-check")) return;
+  if (!(await ensureSession())) return;
   const selection = gamesSourceSelection();
   const token = replayState.replayCheckToken = (replayState.replayCheckToken || 0) + 1;
   const owner = appState.accountUserId;
@@ -39,7 +40,7 @@ async function runLichessCompare({ snapshot } = {}) {
     includeExternal: true,
   });
   if (!usernames.length) {
-    setStatus("No Games sources selected — open Add and pick one.");
+    setStatus("Add a Lichess username first.");
     return;
   }
   const countInput = document.getElementById("replay-count");
@@ -201,7 +202,7 @@ function resetGamesResults({ keepPanel = false } = {}) {
     // Same shape index.html ships: the ledger's columns with the idle message
     // in the table body, so the page never collapses to a floating sentence.
     results.innerHTML =
-      html`<div class="triage"><section class="ledger card" aria-label="Games to review"><header class="card-head"><h2>Games to review</h2></header><div class="ledger-table" data-ui><div class="ledger-empty empty-state big"><h3>No games checked yet</h3><p id="games-idle-hint"></p></div></div></section></div>`;
+      html`<div class="triage"><section class="ledger card" aria-label="Games to review"><header class="card-head"><h2>Games to review</h2></header><div class="ledger-table" data-ui><div class="ledger-empty empty-state big"><h3>No games checked yet</h3></div></div></section></div>`;
   }
   paintGamesSource();
 }
@@ -227,20 +228,12 @@ function openGamesComposer(anchor) {
 function paintGamesSource() {
   const tray = document.getElementById("games-source-chips");
   if (!tray) return;
-  paintGamesIdleHint();
-  // Signed out there is no "Self" (no linked accounts) and Check needs an
-  // account anyway: a selected-looking "Self · all linked" chip contradicted
-  // the "No Games sources selected" error. Offer the sign-in instead. While the
-  // session is unread neither is true yet, so the tray stays empty.
+  const hasName = lichessAccounts().length || appState.lichessUsername || gamesSourceSelection().external.length;
+  paintFirstState(document.querySelector(".games-panel"), appState.authKnown && !hasName ? "name" : "",
+    { page: "games", title: "Where do you go off book?", action: "Check games", link: "Link Lichess" });
   if (!appState.authKnown) {
     tray.hidden = true;
     tray.innerHTML = "";
-    return;
-  }
-  if (!appState.signedIn) {
-    tray.hidden = false;
-    tray.innerHTML =
-      html`<button type="button" class="src-chip src-chip-signin" data-games-signin>Sign in to use your games</button>`;
     return;
   }
   const selection = gamesSourceSelection();
@@ -253,15 +246,6 @@ function paintGamesSource() {
   const n = lichessAccounts().length;
   const label = n > 0 ? `Self · ${n} linked account${n === 1 ? "" : "s"}` : "Self · all linked";
   tray.hidden = false;
-  // Signed in with nothing linked and no usernames added: "Self · all linked"
-  // named an empty set and Check stayed disabled without saying why.
-  if (n === 0 && !selection.external.length && selection.linkedMode === "all") {
-    tray.innerHTML =
-      html`<button type="button" class="src-chip src-chip-signin" data-games-link>Link Lichess account</button>`;
-    return;
-  }
-  // Nothing picked: the ledger's empty state names the next step, so the tray
-  // stays empty rather than carrying a sentence of its own.
   tray.innerHTML = chips.length ? html`${chips
     .map((c) =>
       c.kind === "self"
@@ -272,26 +256,6 @@ function paintGamesSource() {
     )}` : "";
 }
 
-// The idle card names the next step for where the user actually is. While the
-// session is unread it says nothing: a guest/signed-in distinction is a guess.
-// It only shows before a check — a rendered result replaces the whole host.
-function gamesIdleHint() {
-  const selection = gamesSourceSelection();
-  if (!appState.authKnown || !appState.signedIn) return "";
-  return lichessAccounts().length || selection.external.length
-    ? ""
-    : "Add a Lichess username";
-}
-
-// With no source the idle card's one line is the button that adds one: on a
-// phone the toolbar's Add sits behind the setup toggle.
-function paintGamesIdleHint() {
-  const hint = document.getElementById("games-idle-hint");
-  if (!hint) return;
-  const label = gamesIdleHint();
-  hint.innerHTML = label ? html`<button type="button" class="btn primary" data-games-empty-add data-testid="games-empty-add">${label}</button>` : "";
-}
-
 function bindGamesSource() {
   document.getElementById("games-setup")?.addEventListener("click", (event) => {
     const open = event.currentTarget.getAttribute("aria-expanded") !== "true";
@@ -299,26 +263,17 @@ function bindGamesSource() {
     event.currentTarget.closest(".games-panel").toggleAttribute("data-setup", open);
   });
   document.getElementById("games-source-add")?.addEventListener("click", (event) => {
-    // Sources only matter for a Check, which needs an account — don't let a
-    // guest collect usernames that would silently ride into their account.
-    if (!requireSignIn("Sign in to check your games against your repertoire", "games-check")) return;
     openGamesComposer(event?.currentTarget || document.getElementById("games-source-add"));
   });
-  document.getElementById("replay-results")?.addEventListener("click", (event) => {
-    const add = event.target.closest("[data-games-empty-add]");
-    if (!add) return;
-    if (!requireSignIn("Sign in to check your games against your repertoire", "games-check")) return;
-    openGamesComposer(add);
+  bindFirstState(document.querySelector(".games-panel"), {
+    onLink: () => { openSettingsSection("set-connections").catch(() => {}); },
+    onName: (name) => {
+      writeGamesSelection(addExternal(gamesSourceSelection(), name));
+      clearGamesResults();
+      return runLichessCompare();
+    },
   });
   document.getElementById("games-source-chips")?.addEventListener("click", (event) => {
-    if (event.target.closest("[data-games-signin]")) {
-      requireSignIn("Sign in to check your games against your repertoire", "games-check");
-      return;
-    }
-    if (event.target.closest("[data-games-link]")) {
-      openSettingsSection("set-connections").catch(() => {});
-      return;
-    }
     const removeExt = event.target.closest("[data-games-unpick-external]");
     if (removeExt) {
       const sel = gamesSourceSelection();
@@ -393,7 +348,7 @@ async function ensureReplayView() {
       },
       onTrainMiss: async (game, focus) => {
         const task = rememberHandoff(gameHandoff(game, focus, "practice-missed-move"));
-        if (task.persisted === false) setStatus("Task kept in this tab only; browser storage is unavailable", { severity: "warning" });
+        if (task.persisted === false) setStatus("Kept in this tab only", { severity: "warning" });
         if (!game.expected_node_id || !game.repertoire_id) throw new Error("Prepared move unavailable; reopen the repertoire");
         await trainRepertoire(game.repertoire_id, { targetNodeIds: [game.expected_node_id], fresh: true, onlyTargetNodes: true });
       },

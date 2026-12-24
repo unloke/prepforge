@@ -111,7 +111,7 @@ describe("engine downloads", () => {
     const offline = harness({ online: false });
     await offline.store.refreshDownloads();
     const a = await offline.store.startDownload("maia");
-    expect(a).toMatchObject({ phase: "error", error: "You're offline. Connect to the internet and retry." });
+    expect(a).toMatchObject({ phase: "error", error: "You're offline. Retry when connected." });
 
     const full = harness({ free: 20e6 });
     await full.store.refreshDownloads();
@@ -171,7 +171,7 @@ describe("engine downloads", () => {
 describe("download error text", () => {
   it("says what failed and what clears it", () => {
     expect(errorText("stockfish", new Error("Engine asset failed: HTTP 404 loading /x"))).toBe("The download failed (HTTP 404). Retry.");
-    expect(errorText("stockfish", new TypeError("Failed to fetch"))).toBe("The download failed. Check your connection and retry.");
+    expect(errorText("stockfish", new TypeError("Failed to fetch"))).toBe("Download failed. Check your connection.");
     expect(errorText("maia", Object.assign(new Error("quota"), { name: "QuotaExceededError" }))).toMatch(/Not enough storage/);
     expect(errorText("maia", new Error("Maia3 weight download stalled"))).toBe("The Maia download stopped part-way. Retry.");
   });

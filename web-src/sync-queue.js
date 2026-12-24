@@ -64,7 +64,7 @@ export async function withRequestDeadline(run, { signal, timeoutMs = 30_000, met
   if (signal?.aborted) forwardAbort();
   else signal?.addEventListener("abort", forwardAbort, { once: true });
   const timer = setTimeout(() => {
-    const error = new Error(method === "GET" ? "Request timed out — try again" : "Save timed out; result unconfirmed — keep your unsaved work");
+    const error = new Error(method === "GET" ? "Request timed out — try again" : "Save timed out. Keep this tab open.");
     error.name = "RequestTimeoutError";
     error.resultUnconfirmed = method !== "GET";
     controller.abort(error);

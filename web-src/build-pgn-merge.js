@@ -115,7 +115,7 @@ export function planPgnMerge(nodes, pgnText, { maxMoves = MAX_PLAN_CHANGES, maxD
         return `Couldn't play ${pgn.san} from the repertoire's position`;
       }
       if (moves.length >= maxMoves) {
-        return `This PGN would add more than ${maxMoves} moves. Split it and add it in parts.`;
+        return `This PGN would add more than ${maxMoves} moves. Split it.`;
       }
       moves.push({
         parentId: parent.node ? parent.node.id : null,
@@ -155,7 +155,7 @@ export function planPgnMerge(nodes, pgnText, { maxMoves = MAX_PLAN_CHANGES, maxD
     }
     waiting = rest;
   }
-  if (!placed) return { ok: false, error: "This PGN starts from a position that isn't in the repertoire" };
+  if (!placed) return { ok: false, error: "This PGN starts outside the repertoire" };
   const lost = new Set([...broken, ...waiting]);
   return { ok: true, moves, existing: existing.size, skipped, leftOut: games.filter((game) => lost.has(game)).map((game) => game.name) };
 }
@@ -169,7 +169,7 @@ export function pgnMergeSummary({ moves, existing, skipped, leftOut }) {
   if (!moves.length) {
     return tail
       ? `Nothing added${tail}`
-      : "Everything in this PGN is already in the repertoire";
+      : "Already in the repertoire";
   }
   const already = existing ? ` (${existing} already in the repertoire)` : "";
   return `Added ${countOf(moves.length, "move")} from PGN${already}${tail}`;

@@ -179,10 +179,9 @@ async function browserChecks() {
     }
     const page = await context.newPage();
     if (signedIn) {
-      await page.addInitScript(() => localStorage.setItem("prepforge.welcome", "done"));
       await page.route("**/api/**", (route) => {
         const path = new URL(route.request().url()).pathname;
-        const json = path === "/api/auth/me" ? { id: "u1", display_name: "Smoke Tester" }
+        const json = path === "/api/auth/me" ? { id: "u1", display_name: "Smoke Tester", email: "s@x.test" }
           : path === "/api/repertoires" ? { repertoires: [], shared: [] }
           : {};
         return route.fulfill({ json });

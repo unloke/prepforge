@@ -15,4 +15,4 @@ export function isPackageJsonFilename(filename) {
 }
 
 export const MALFORMED_JSON_IMPORT_ERROR =
-  "This .json file is not a valid PrepForge repertoire package. Import PGNs as .pgn files.";
+  "Not a PrepForge file. Import PGNs as .pgn.";

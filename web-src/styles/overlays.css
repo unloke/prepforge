@@ -502,18 +502,6 @@
 
 
 /* Why the gate opened ("Sign in to start training"). */
-.auth-reason {
-  margin: 0;
-  padding: 8px 10px;
-  border-left: 3px solid var(--accent);
-  border-radius: 6px;
-  background: var(--accent-soft);
-  color: var(--text);
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-
 .auth-footer {
   align-items: center;
   justify-content: space-between;
@@ -778,9 +766,8 @@
 
 
 .notice-action.is-primary:hover {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
-  color: var(--accent-strong-ink);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 
