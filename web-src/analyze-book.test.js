@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Chess } from "chess.js";
+import { prepKey } from "./prep-match.js";
 import { createBookActions } from "./analyze-book.js";
 import { asSlices } from "./state/as-slices.fixture.js";
 
@@ -143,4 +144,41 @@ describe("Analyze repertoire ownership", () => {
     expect(h.buildBookline).not.toHaveBeenCalled();
     expect(h.el).toMatchObject({ hidden: true, innerHTML: "" });
   });
+});
+
+it("suppresses an early coach miss when the played line rejoins the book", async () => {
+  const h = harness("white", ["d4", "d5", "Nf3", "Nf6", "e3"], [repertoire("white", ["Nf3", "Nf6", "d4", "d5", "c4"])]);
+  const nodes = [...h.analysisState.analysisTree.byId.values()];
+  for (const node of nodes) { node.isMainline = true; node.parent.children = [node]; }
+  h.analysisState.analysisCurrentNodeId = nodes[0].id;
+  await h.updateBookline();
+  expect(h.buildBookline).not.toHaveBeenCalled();
+  h.analysisState.analysisCurrentNodeId = nodes.at(-1).id;
+  await h.updateBookline();
+  expect(h.buildBookline).toHaveBeenCalledWith(expect.objectContaining({ ply: 5, expectedSan: "c4" }));
+});
+
+it("retries a failed read and caches a successful empty book", async () => {
+  const api = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ repertoires: [] });
+  const bookState = { loaded: false, reps: [] };
+  const h = harness("white", [], [], { api, bookState, currentOwnerId: () => "owner" });
+  h.appState.pendingRepDeletes = new Set();
+  await h.ensureBookLoaded();
+  expect(bookState.loaded).toBe(false);
+  await h.ensureBookLoaded();
+  await h.ensureBookLoaded();
+  expect(bookState.loaded).toBe(true);
+  expect(api).toHaveBeenCalledTimes(2);
+});
+
+it("matches legal en passant rights, castling and turn independently of clocks", () => {
+  const board = new Chess();
+  board.move("e4");
+  expect(prepKey(board.fen().replace(" - 0 1", " e3 8 12"))).toBe(prepKey(board.fen()));
+  for (const san of ["a6", "e5", "d5"]) board.move(san);
+  const key = prepKey(board.fen());
+  expect(key).toContain(" d6");
+  expect(prepKey(board.fen().replace(" d6 ", " - "))).not.toBe(key);
+  expect(prepKey(board.fen().replace(" KQkq ", " Kk "))).not.toBe(key);
+  expect(prepKey(new Chess().fen().replace(" w ", " b "))).not.toBe(prepKey(new Chess().fen()));
 });

@@ -334,11 +334,11 @@ describe("Library row reconciliation", () => {
     expect(after2.classList.contains("is-enter")).toBe(false);
   });
 
-  it("counts an untrained repertoire's moves once, in the chip that trains them", async () => {
+  it("counts an untrained repertoire's moves once, in the inventory", async () => {
     payloads = [REPS({ rep1: { health: { trainable: 33, untrained: 33 } } }), REPS()];
     build();
     await view.loadDashboardRepertoires();
-    expect(rows()[0].innerHTML).toContain('data-train-chip="new"');
+    expect(rows()[0].innerHTML).toContain('class="kchip k-new"');
     expect(rows()[0].innerHTML).not.toContain("rep-sub");
     await view.loadDashboardRepertoires();
     expect(rows()[0].innerHTML).toContain("rep-sub");
@@ -386,16 +386,19 @@ describe("Library row reconciliation", () => {
     expect(rows()[1]).toBe(first);
   });
 
-  it("a weak / due / new chip trains that repertoire's Due queue instead of opening it", async () => {
+  it("one Train button beside the inventory starts the smart queue", async () => {
     payloads = [REPS()];
     build();
     await view.loadDashboardRepertoires();
     const [row] = rows();
-    expect(row.innerHTML).toContain('data-train-chip="weak"');
-    expect(row.innerHTML).toContain('data-train-chip="new"');
-    const chip = { dataset: { trainChip: "due" } };
+    expect(row.innerHTML).toContain('class="kchip k-weak"');
+    expect(row.innerHTML).toContain('class="kchip k-new"');
+    expect(String(row.innerHTML).match(/data-train-repertoire/g)).toHaveLength(1);
+    expect(row.innerHTML).toContain('role="img"');
+    expect(row.innerHTML).not.toMatch(/title="Train [0-9]/);
+    const chip = {};
     const click = row._listeners.get("click")[0];
-    click({ target: { closest: (sel) => (sel === "[data-train-chip]" ? chip : null) } });
+    click({ target: { closest: (sel) => (sel === "[data-train-repertoire]" ? chip : null) } });
     expect(openTrain).toHaveBeenCalledWith({ mode: "smart", repertoireId: "rep-1" });
   });
 

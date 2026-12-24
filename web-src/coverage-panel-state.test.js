@@ -325,6 +325,16 @@ describe("Coverage after an edit", () => {
     fen: AFTER_NF3_FEN, is_enabled: true, is_prepared: true, is_mainline: true }];
   const build = (revision, nodes) => ({ repertoire_id: "r", revision, color: "white", nodes });
 
+  it.each([0.999, 0.9996, 1])("reserves 100% for complete distributions (%s)", async (probability) => {
+    const h = harness({ predictions: async () => [{ move_uci: "e7e5", probability }],
+      context: { build: build(1, edited) } });
+    h.depth.value = "3";
+    await h.controller.scan();
+    const label = probability === 1 ? "100.0% prepared" : "99.9% prepared";
+    expect(h.gaps.innerHTML).toContain(label);
+    expect(h.job.completeJob.mock.calls[0][0].message).toBe(label);
+  });
+
   it("scans again by itself and reads only the positions it has not seen", async () => {
     const read = [];
     const h = harness({

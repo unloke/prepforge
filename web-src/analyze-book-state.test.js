@@ -25,6 +25,7 @@ function serve(trees) {
 
 describe("Analyze's book after a repertoire change", () => {
   beforeEach(() => {
+    appState.signedIn = true;
     appState.pendingRepDeletes = new Set();
     announceRepertoireChanged({ repertoireId: "any" });
     api.mockReset();
@@ -52,6 +53,15 @@ describe("Analyze's book after a repertoire change", () => {
     await ensureBookLoaded();
     expect(api).toHaveBeenCalledTimes(2);
     announceRepertoireChanged({ repertoireId: "a" });
+    expect(getBookReps()).toEqual([]);
+  });
+
+  it("revalidates grants after another account revokes a share", async () => {
+    serve({ a: tree("a", [["a1", "e2e4"]]) });
+    await ensureBookLoaded();
+    expect(getBookReps()).toHaveLength(1);
+    serve({});
+    await ensureBookLoaded(true);
     expect(getBookReps()).toEqual([]);
   });
 

@@ -79,7 +79,7 @@ def test_game_import_checks_latest_review_across_move_orders():
     for day, (rep, node) in [(3, a), (1, b), (2, a)]:
         game = _summary(str(day), rep, node, reason="opponent_left_preparation")
         game.finished_at = f"2026-01-0{day}T12:00:00Z"
-        game.matched_own_ids = [node]
+        game.recalled = [(game.repertoire_id, node)]
         games.append(game)
     for batch in (games[:2], games, games):
         record_game_training_evidence(repo, batch, owner_user_id=OWNER, verified_usernames={"alice"})

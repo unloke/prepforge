@@ -1033,3 +1033,13 @@ def test_account_deletion_rolls_back_the_content_delete_when_identity_fails(
     listing = client.get("/api/repertoires").json()["repertoires"]
     assert any(row["id"] == create["repertoire_id"] for row in listing)
     assert client.get("/api/auth/me").json()["id"] == owner
+
+
+def test_batch_with_bad_first_game_selects_first_valid_and_supplies_each_source(client):
+    _register(client, "first-bad@example.com")
+    mixed = '[Event "Bad"]\n[White "Broken"]\n\n1. e5 *\n\n' + _PGN_TWO
+    result = _prepare(client, mixed, mode="multi").json()["import_summary"]
+    assert result["selected_index"] == 1
+    assert result["games"][0]["white"] == "Broken"
+    assert result["games"][0]["status"] == "failed"
+    assert all(g["pgn"] for g in result["games"][1:])

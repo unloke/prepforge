@@ -29,7 +29,7 @@ const repertoire = { id: "batch-prep", name: "Queen's Gambit", color: "white", i
   health: { trainable: 3, mastered: 1, due: 2 } };
 const summary = { total_games: 2, imported_count: 0, existing_count: 2, failed_count: 0,
   selected_index: 0, selected_game_id: "g1", games: reviews.map((review, index) => ({
-    index, game_id: review.game_id, white: review.white, black: review.black, status: "existing",
+    index, pgn: review.pgn, game_id: review.game_id, white: review.white, black: review.black, status: "existing",
   })) };
 const posts = [];
 let holdRecall = false, recallStarted, releaseRecall;
@@ -93,7 +93,7 @@ try {
     const firstDone = page.waitForResponse(response => response.url().endsWith("/api/analyze/save") && response.ok());
     await page.locator("#pgn-input").evaluate((el, pgn) => { el.value = pgn; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("paste")); }, pgns.join("\n\n"));
     await firstDone;
-    await page.waitForFunction(() => document.getElementById("analysis-import-select") && !document.querySelector('#analysis-job-dock .notice[data-state="running"]'));
+    await page.waitForFunction(() => document.querySelector("#analysis-import-picker")?.textContent.includes("2 ready") && !document.querySelector('#analysis-job-dock .notice[data-state="running"]'));
     await page.locator('#analysis-moves [data-node-id="m6"]').evaluate(el => el.click());
     await page.waitForFunction(() => document.querySelector('#analysis-board [data-square="e4"]')?.dataset.piece === "P");
     const snapshot = () => page.evaluate(() => ({

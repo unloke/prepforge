@@ -192,7 +192,8 @@ class PgnImportService:
         for index, game in enumerate(pgn_format.read_games(pgn_text)):
             if game.errors:
                 out.append(
-                    ParsedGame(index=index, error="parse error: {0}".format(game.errors[0]))
+                    ParsedGame(index=index, white=game.headers.get("White"), black=game.headers.get("Black"),
+                               error="parse error: {0}".format(game.errors[0]))
                 )
             else:
                 out.append(

@@ -8,6 +8,7 @@ export function bookRepFromTree(tree) {
   let rootId = null;
   for (const node of tree?.nodes || []) {
     if (!node.parent_id) {
+      if (node.is_enabled === false) return null;
       rootId = node.id;
       continue;
     }

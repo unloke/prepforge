@@ -424,3 +424,20 @@ def test_continuation_beats_an_equally_deep_leaf_and_disabled_moves_do_not_count
     assert leaf.expected_node_id is None
     assert novelty.departure_reason == "opponent_unprepared_branch"
     assert select_deepest_match([leaf, novelty]) == novelty
+
+
+def test_cross_book_reentry_uses_stable_answer_and_only_credits_played_moves():
+    a = "g1f3 g8f6 d2d4 d7d5".split()
+    b = "d2d4 d7d5 g1f3 g8f6".split()
+    first, miss = _legal_rep_and_moves(a + ["c2c4"], a + ["e2e3"])
+    other, valid = _legal_rep_and_moves(b + ["g2g3"], a + ["g2g3"])
+    first.id, other.id = "a", "b"
+    for books in [[first, other], [other, first]]:
+        result = match_game_against_repertoires(miss, books, Color.WHITE)
+        assert (result.departure_ply, result.expected_move_uci) == (5, "c2c4")
+        assert result.recalled == (("a", "legal-1"), ("a", "legal-3"))
+        result = match_game_against_repertoires(valid, books, Color.WHITE)
+        assert result.departure_ply is None
+        assert sorted(result.recalled) == [("a", "legal-1"), ("a", "legal-3"), ("b", "legal-5")]
+    first.root_node.children[0].is_enabled = False
+    assert match_game_against_repertoires(miss, [first, other], Color.WHITE).expected_move_uci == "g2g3"

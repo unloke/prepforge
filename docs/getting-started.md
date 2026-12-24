@@ -18,7 +18,7 @@
 
 右側走法樹可以切換局面；Explorer 的 Masters／Players 提供對局統計。
 需要延伸時，從棋譜的 More → Explore 選 Generate moves。先在棋盤輸入要保留的路線或匯入 PGN，再選這條路線上的任一局面：Generate 會從這條主線的最後一步接著往下長。用滑桿設定接下來兩回合的目標覆蓋率（5% 到 100%，預設 70%）。結束時會顯示實際達到的比例。系統依對手走法出現的機率、Stockfish 首選和分支離目前局面的距離安排先後，並沿既有路線繼續補棋。對手棋力與引擎搜尋深度沿用 Settings。
-Coverage 的 Whole repertoire 會掃描整份棋譜，包含旁支。選 Current branch 可從目前局面往下掃描。
+Coverage 的 Whole repertoire 會掃描整份棋譜，包含旁支。選 Current branch 時，掃描、預覽與儲存都限於選定節點和它的子分支。即使其他路線走到相同局面，也不會借用那邊的走法。
 勾選缺口後按 Preview 查看建議棋路。按 Add 儲存，或選 Add & practice 儲存後只練勾選的回應。
 等待 Saved 後返回 Library，再開啟一次，確認內容已儲存。
 刪除走法時，該步與後續分支會立即從畫面移除；底部的 Undo 可立即還原。
@@ -30,6 +30,7 @@ Coverage 的 Whole repertoire 會掃描整份棋譜，包含旁支。選 Current
 
 ## 2. 完成一輪訓練
 
+Library 棋譜列的 weak、due、new 是各類走法的總數。按 Train 會開始或接續這份棋譜的智慧訓練，排程決定本輪練哪些招。
 開啟 Train，先在 Due queue 選擇要練的棋譜範圍，再按 Start。
 程式會走對手的棋，輪到自己時，在棋盤上下出準備過的回應。
 想不起來可以使用提示；完成後查看本輪結果。
@@ -65,29 +66,30 @@ History 記錄此帳號在目前瀏覽器完成的訓練；
 重新開啟 Games 時，會用目前的棋譜和練習紀錄重新比對快取的對局，不會重複評分。有新局或沒有快取時會自動抓取。手動按 Check 可抓取所有所選來源合計最近的指定局數。
 已連結帳號在實戰中走對的準備招，若對局結束時間晚於上次複習，就會在該時間記一筆 Good。偏離準備的走法會排入練習。
 開啟一局查看 Preparation detail，用棋盤時間軸切換步數。
-選 Hotspots 可查看跨局重複出現的準備漏洞，再點開其中一局。
+選 Hotspots 可依來源帳號查看跨局重複出現的準備漏洞，再點開其中一局。
+Games、Analyze 與混合訓練都會使用已啟用的自有棋譜，以及直接或透過團隊分享給你的棋譜。公開連結不計入。共享棋譜的練習只影響自己的進度。轉位回到已準備的局面後，比對會繼續，跳過的走法不會得到 Good。
 若顯示 No repertoire，在棋盤時間軸選到要準備的局面，再按 Create repertoire。確認名稱和執子方後，會帶入選定局面之前的走法，並在棋譜中開啟該局面。
 
 | 結果 | 下一步 |
 | --- | --- |
 | Line ended | 已走完準備，選 Extend line 從最後的局面繼續編輯 |
 | You left prep | 查看原本的回應，用 Train 複習忘記的走法 |
-| Opponent novelty | 檢查對手新招，決定是否補進棋譜 |
-| Not covered | 回到棋譜，準備這個尚未覆蓋的局面 |
+| Opponent left prep | 自有棋譜按 Add reply 會在 Build 下入對手那一手，接著可補自己的回應。共享棋譜按 Open in Build 只定位 |
+| No repertoire | 選擇局面後用 Create repertoire 建立棋譜 |
 
-訪客也可以在 Analyze 分析整局。棋局和報表只留在目前頁面，重新整理前請自行保留 PGN。
+訪客也可以在 Analyze 分析整局。同一分頁重新整理後可恢復當前棋局的 PGN 與位置，但批次選單與報告會消失。重新整理或關閉分頁前，請自行保存需要的 PGN。
 登入後會匯入棋局並儲存分析。若存檔失敗，按 Retry save 即可重送，不必重跑引擎。
 
-從 Games 或 Scout 按 Analyze 就會開啟已儲存的分析，或自動開始新分析。看到對手新招時，按 Open in Build 會開啟偏離前的局面，由你決定要加入的走法。
+從 Games 或 Scout 按 Analyze 就會開啟已儲存的分析，或自動開始新分析。看到對手新招時，在 Analyze 的 Coach 按 Open in Build 會開啟偏離前的局面，由你決定要加入的走法。
 也可以在 Analyze 貼上 PGN，或用輸入框旁的 File 開啟 PGN 檔案，
-棋局一開啟就會分析。分析完成後，
+棋局一開啟就會分析。一次最多 20 盤，選單會標出無效棋局。第一盤有效棋局留在畫面上，其餘有效棋局會依序分析，無須逐盤點選。請保持分頁開啟直到完成。分析完成後，
 查看走法分類、評估曲線與轉折點。候選變化會加入走法表；點選原局走法即可
 回到原局，使用棋盤下的箭頭或鍵盤 ←／→ 逐手瀏覽。
 展開 Game Report 查看雙方準確率與階段數據；失誤依棋步先後排列在白黑雙方兩條橫列，
 以 ?!、?、?? 標示類型，操作時顯示損失百分比。
 滑鼠移過圖表可預覽局面，移開還原，點選才切換到該步；手機直接點選。
 切換相近的關鍵步或進入 Retry 局面時，棋盤會以 Train 的節奏播放中間的走法。
-Retry 從目前位置之後的下一個錯誤或偏離準備處開始，藏住答案、接受棋譜中的任一準備走法，並自動進入下一題。
+Retry 從目前位置之後的下一個錯誤或偏離準備處開始，藏住答案、接受同色棋譜中該局面的任一啟用走法，並自動進入下一題。
 Coach 的招法與 Engine 的變化也可用滑鼠連續預覽，手機輕點 Coach 招法可預覽，再點一次還原。
 展開 Move grades 查看完整分類統計。
 Past analyses 中，已識別執子方的對局用 +／−／= 表示勝／負／和。
@@ -107,6 +109,7 @@ Past analyses 中，已識別執子方的對局用 +／−／= 表示勝／負�
 
 Scout 可以新增對手的 Lichess 來源，依顏色與棋速查看常走路線。
 With White／With Black 指對手的執子方；加入準備時，選相反顏色的棋譜。
+對局覆蓋率只統計前四回合，較短的對局算到結束。單列 In your prep 會檢查整條路線和建議回應。Add all gaps 只加入仍有缺口的路線。
 點開局條的第一步可篩選路線，按 All 還原。用右側棋盤檢查選中的路線，再用 Add to prep 選目標棋譜。
 
 共享棋譜中，從 More → Collaborate 開啟 Activity，查看修改者、時間與受影響的棋步；未讀修改的棋步旁會有小點。
@@ -119,7 +122,7 @@ With White／With Black 指對手的執子方；加入準備時，選相反顏�
 
 ![局面討論與回覆](assets/repertoire-discussion.png)
 
-More → Manage 提供 Rename、Export PGN、Enable／Disable 與 Delete；可編輯棋步的選項與 Start training 位於 More 第一層。
+擁有者可從 More → Manage 改名、啟用、停用或刪除棋譜。擁有者及獲得 Can copy 或 Can edit 權限的登入成員可用 Export PGN 或 Export backup。唯讀成員與公開連結沒有匯出選項。
 Library 的棋譜選單也提供分享入口，Teams 管理團隊與共享棋譜。
 對個人與團隊可設定 View only、Can copy 或 Can edit。
 公開連結只提供瀏覽或複製；有複製權限時，接收者可選 Copy to my account，

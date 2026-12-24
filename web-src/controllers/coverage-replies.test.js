@@ -13,8 +13,8 @@ afterEach(() => vi.unstubAllGlobals());
 it("previews in parallel within budget and applies only selected rows while current", async () => {
   vi.stubGlobal("document", { getElementById: () => null });
   const fen = new Chess().fen();
-  const gaps = ["e2e4", "d2d4", "c2c4"].map(moveUci => ({ nodeId: "r", fen, moveUci }));
-  const build = { repertoire_id: "rep", color: "black", nodes: [{ id: "r", depth: 0, fen }] };
+  const gaps = ["e2e4", "d2d4", "c2c4"].map(moveUci => ({ nodeId: "r", fen, moveUci, scopeId: "r" }));
+  const build = { repertoire_id: "rep", color: "black", nodes: [{ id: "base", depth: 0, fen }, { id: "r", parent_id: "base", depth: 1, fen }] };
   let active = 0, peak = 0, valid = true;
   const generate = async ({ rootNodeId }) => {
     peak = Math.max(peak, ++active);
@@ -38,6 +38,7 @@ it("previews in parallel within budget and applies only selected rows while curr
   expect(postBuildWrite).not.toHaveBeenCalled();
   const selection = preview.ready.filter(row => row.gap === gaps[1]);
   await preview.save(selection, true);
+  expect(postBuildWrite.mock.calls[0][1]).toMatchObject({ root_node_id: "r", plan: { rootNodeId: "r" } });
   expect(postBuildWrite.mock.calls[0][1].plan.changes.map(c => c.moveUci)).toEqual(["d2d4", "g8f6"]);
   expect(trainRepertoire).toHaveBeenCalledWith("rep", { targetNodeIds: ["saved"], fresh: true, onlyTargetNodes: true });
   valid = false;

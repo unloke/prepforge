@@ -10,14 +10,20 @@ export function prepareLocalReview(text, mode, index, depth) {
   if (mode !== "multi" && blocks.length > 1) {
     throw Object.assign(new Error(blocks.length + " games in the PGN."), { status: 400 });
   }
-  let selected;
-  const games = blocks.map((pgn, i) => {
-    const parsed = parsePgn(pgn);
-    if (index === i) selected = parsed;
-    return { index: i, white: parsed.headers?.White, black: parsed.headers?.Black,
-      status: parsed.root?.children.length ? "local" : "failed", error: parsed.error };
+  const parsedGames = blocks.map(parsePgn);
+  const games = parsedGames.map((parsed, i) => {
+    const valid = !!parsed.root?.children.length;
+    return { index: i, pgn: blocks[i], white: parsed.headers?.White, black: parsed.headers?.Black,
+      status: valid ? "local" : "failed", error: valid ? null : parsed.error || "No moves to review" };
   });
-  if (!selected?.root?.children.length) throw new Error(selected?.error || "No moves to review");
+  if (mode === "multi" && (index == null || index === 0 && games[0]?.status === "failed")) {
+    index = games.findIndex((game) => game.status !== "failed");
+  }
+  const selected = parsedGames[index];
+  if (!selected?.root?.children.length) {
+    if (games.length > 1 && index < 0) throw new Error(games.map(g => `Game ${g.index + 1}: ${g.error}`).join(" · "));
+    throw new Error(selected?.error || "No moves to review");
+  }
   const moves = [];
   for (let n = selected.root.children[0]; n; n = n.children[0]) {
     moves.push({ ply: moves.length + 1, move_number: n.moveNumber, side: n.side, san: n.san, uci: n.uci,
@@ -99,6 +105,7 @@ export async function prepareReview(request, owner, depth, post, isAuthError) {
       batch = await post("/api/analyze/prepare", request);
     } catch (error) {
       if (error.status || isAuthError(error)) throw error;
+      throw new Error("Batch upload failed. Retry when connected.");
     }
     if (batch) {
       const local = prepareLocalReview(batch.pgn, "single", 0, depth);

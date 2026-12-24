@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from prepforge_chess.api.deps import current_owner, get_repository
-from prepforge_chess.api.access import owned_repertoire, require_access
+from prepforge_chess.api.access import require_access
 from prepforge_chess.core.chess_core import ChessCore
 from prepforge_chess.core.limits import MAX_PLAN_CHANGES
 from prepforge_chess.core.models import (
@@ -86,11 +86,11 @@ def record_miss(
     immediately, so the forgotten move leads the very next smart session.
 
     Explicit user adoption (the "Train it" click), independent of the viewed
-    game's source identity. Requires an owned repertoire and valid node, not a
+    game's source identity. Requires a trainable repertoire and valid node, not a
     linked Lichess account. Each call is a new miss; it neither reads nor writes
     the automatic compare ingestion ledger and has no game-id dedupe contract.
     """
-    owned_repertoire(repo, body.repertoire_id, owner)
+    _trainable_repertoire(repo, body.repertoire_id, owner)
     with repo.engine.connect() as conn:
         found = repo.node_repertoire_ids(conn, (body.repertoire_id,), (body.node_id,))
     if body.node_id not in found:

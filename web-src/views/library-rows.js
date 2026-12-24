@@ -24,7 +24,7 @@ function sharedRowHtml(item) {
     <div class="lib-row is-shared" role="listitem" tabindex="0" data-repertoire-id="${item.id}" data-shared="1" data-role="${item.role}">
       <span class="lib-opt">
         <span class="lib-cell-rep">
-          <span class="color-dot ${item.color}" title="${side}" aria-label="${side}"></span>
+          <span role="img" class="color-dot ${item.color}" title="${side}" aria-label="${side}"></span>
           <span class="lib-name">
             <span class="lib-name-line"><b class="name">${item.name}</b><span class="lib-chip is-shared">shared</span></span>
             <small class="rep-sub">${roleLabel(item.role)}${from}</small>
@@ -58,21 +58,23 @@ function ownRowHtml(item, { selected, repSubline }) {
     const label = `Predicted recall weighted by reach · ${health.trainable - health.untrained} trained · ${health.untrained} new`;
     mastery = html`<span class="lib-mastery" title="${label}"><span class="lib-mbar" aria-hidden="true"><i class="is-mastered" style="width:${pct}%"></i></span><b>${pct}%</b><span class="lib-mastery-word">recall</span></span>`;
   }
-  // Each queue chip starts this repertoire's Due queue in Train.
+  // Counts describe inventory. Only Train starts or resumes the smart queue.
   const queue = [];
   const chip = (kind, count, word) =>
-    html`<button type="button" class="kchip k-${kind}" data-train-chip="${kind}" title="Train ${count} ${word} in ${item.name}">${count} ${word}</button>`;
+    html`<span class="kchip k-${kind}">${count} ${word}</span>`;
   if (health && health.weak) queue.push(chip("weak", health.weak, "weak"));
   if (health && health.due) queue.push(chip("due", health.due, "due"));
   if (health && health.untrained) queue.push(chip("new", health.untrained, "new"));
   // Never trained, the "new" chip already counts every move.
   const sub = health && health.trainable === health.untrained ? "" : repSubline(item);
-  const queueHtml = queue.length ? queue : html`<span class="muted">—</span>`;
+  const queueHtml = queue.length
+    ? html`<button type="button" class="kchip" data-train-repertoire title="Start or resume smart training" aria-label="Train ${item.name}">Train</button>${queue}`
+    : html`<span class="muted">—</span>`;
   return html`
     <div class="${cls}" role="listitem" tabindex="0" data-repertoire-id="${id}" data-active="${active ? "1" : "0"}"${selected ? html` aria-current="true"` : ""}>
       <span class="lib-opt">
         <span class="lib-cell-rep">
-          <span class="color-dot ${item.color}" title="${String(item.color) === "black" ? "Black" : "White"}" aria-label="${String(item.color) === "black" ? "Black" : "White"}"></span>
+          <span role="img" class="color-dot ${item.color}" title="${String(item.color) === "black" ? "Black" : "White"}" aria-label="${String(item.color) === "black" ? "Black" : "White"}"></span>
           <span class="lib-name">
             <span class="lib-name-line"><b class="name">${item.name}</b>${chipsHtml}</span>
             ${sub ? html`<small class="rep-sub">${sub}</small>` : ""}
@@ -113,7 +115,7 @@ export function createLibraryRows({ openOwn, openShared, openRepertoireContextMe
     const open = () => openOwn(repId);
     row.addEventListener("click", (event) => {
       if (event.target.closest(".row-menu-btn")) return;
-      const chip = event.target.closest("[data-train-chip]");
+      const chip = event.target.closest("[data-train-repertoire]");
       if (chip && trainRepertoire) return trainRepertoire(repId, chip);
       open();
     });

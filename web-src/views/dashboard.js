@@ -463,7 +463,7 @@ export function createDashboardView({
     openShared: (repId) => editRepertoire(repId),
     openRepertoireContextMenu,
     repSubline,
-    // A weak / due / new chip trains that repertoire's Due queue.
+    // The row starts or resumes this repertoire's smart queue.
     trainRepertoire: (repId) => openTrain && openTrain({ mode: "smart", repertoireId: repId }),
   });
 

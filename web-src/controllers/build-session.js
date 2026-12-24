@@ -21,7 +21,7 @@ import { localBoardInfo } from "../chess-local.js";
 import { getSharedMaia3Provider } from "../engine/maia3-provider.js";
 import { isBrowserEngineAvailable } from "../engine/stockfish-provider.js";
 import { nodeMenuHeading } from "../node-menu.js";
-import { buildRole } from "../share-roles.js";
+import { buildRole, canExport } from "../share-roles.js";
 import { countOf } from "../plural.js";
 import { normalizeRepertoireColor, repertoireColorField } from "../repertoire-color.js";
 import { getBuildTree, indexBuildNodes, mainlineEnd } from "../build-tree.js";
@@ -170,7 +170,7 @@ function openBuildMenu(event) {
       item("build-discuss", buildView.discussionLabel()), item("build-activity", buildView.activityLabel()),
       ...(owner ? [item("share", "Share…", { group: 1 })] : []),
     ] })] : []),
-    ...(rep ? [item("manage", "Manage", { group: 1, children: [
+    ...(canExport(rep, appState.sharedToken) ? [item("manage", "Manage", { group: 1, children: [
       ...(owner ? [item("build-rename", "Rename…")] : []),
       item("build-export-pgn", "Export PGN"),
       item("build-export-backup", "Export backup"),
@@ -191,7 +191,7 @@ function openBuildMenu(event) {
       else if (action === "build-discuss") await buildView.openDiscussion();
       else if (action === "build-generate") await generateFromCurrentNode();
       else if (action === "build-rename") await renameRepertoire();
-      else if (action === "build-export-pgn") await exportBuild();
+      else if (action === "build-export-pgn") await exportBuild(repId);
       else if (action === "build-export-backup") await exportBuild(repId, { backup: true });
       else if (action === "build-add-pgn") await promptBuildPgnMerge();
       else if (action === "build-new-rep") await createRepertoirePrompt({ title: "New repertoire", defaultName: "New repertoire" });
@@ -1638,6 +1638,10 @@ export async function exportBuild(repertoireId = buildState.build?.repertoire_id
     return;
   }
   const ownerId = currentOwnerId();
+  if (repertoireId === buildState.build?.repertoire_id && !canExport(buildState.build, appState.sharedToken)) {
+    setStatusError("Export requires copy access to this repertoire.");
+    return;
+  }
   // Export reads server-side tree state — sync first.
   try {
     await hardFlushBuild();

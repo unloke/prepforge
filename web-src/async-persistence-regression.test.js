@@ -67,7 +67,7 @@ it("opening a repertoire retains and reapplies its durable pending deletes", asy
 it("an invalidated book load cannot publish or clear its replacement load", async () => {
   const first = deferred(), second = deferred();
   const bookState = { loaded: false, loading: null, reps: [], generation: 0 };
-  const deps = { bookState, currentOwnerId: () => "owner", appState: { pendingRepDeletes: new Set() }, api: vi.fn()
+  const deps = { bookState, currentOwnerId: () => "owner", appState: { signedIn: true, pendingRepDeletes: new Set() }, api: vi.fn()
     .mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise) };
   const actions = createBookActions(deps);
   const load = compile("async function ensureBookLoaded(", { ...deps, loadBookActions: async () => actions });

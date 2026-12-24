@@ -157,7 +157,8 @@
   .lib-row .row-menu-btn:focus-visible { opacity: 1; color: var(--text); }
   .lib-row .lib-mastery b { color: var(--muted); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
   .lib-row.is-shared .lib-cell-mastery { display: none; }
-  #view-dashboard .lib-row button.kchip { position: relative; min-height: 24px; margin-block: -3px; padding: 0 4px; font-size: 13px; white-space: nowrap; border-color: transparent; background: none; }
+  #view-dashboard .lib-row .lib-cell-queue .kchip { flex: none; position: relative; min-height: 24px; margin-block: -3px; padding: 0 4px; font-size: 13px; white-space: nowrap; border-color: transparent; background: none; }
+  #view-dashboard .lib-row .lib-cell-queue button.kchip { color: var(--accent); font-weight: 600; }
   .lib-row button.kchip::after { content: ""; position: absolute; inset: -6px -2px -8px; }
   #view-dashboard .lib-row.is-disabled { background: color-mix(in srgb, var(--surface-3) 45%, transparent); }
   #view-dashboard .lib-row.is-disabled button.kchip { color: var(--muted); opacity: 0.7; background: none; }

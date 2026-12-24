@@ -52,6 +52,19 @@ miss count and `training_recorded` refer to new departures in this request.
 `training_queued` reports an outstanding priority flag. A repeated comparison
 checks the current card even if the game ID is already in the ledger.
 
+## Preparation scope
+
+The mixed queue, Games and Analyze include active owned trees and direct or
+team grants at view level or higher. A public link grants no account access.
+Scout compares routes against owned write targets. Hotspots group by normalized
+source account after Games deduplicates perspectives.
+
+Games and Analyze match enabled nodes by position, including turn, castling and
+legal en passant. Move clocks do not matter. Retry accepts the union of replies
+for that colour. The demonstration move prioritizes mainlines, then repertoire
+ID and node ID in ascending order. The credited moves retain their own source
+trees regardless of which book supplied the example.
+
 ## What counts as a miss
 
 - Matching follows the game by position (`services/repertoire_matching.py`): a
@@ -82,9 +95,9 @@ checks the current card even if the game ID is already in the ledger.
 ## Explicit adoption contract
 
 `web-src/analyze-book.js` calls `POST /api/train/record-miss` only from the Analyze
-"Train it" click handler. This is explicit adoption of a repertoire-node miss,
+"Add to training" click handler. This is explicit adoption of a repertoire-node miss,
 not automatic proof that the viewed game was played by the owner. It requires
-an owned repertoire and a valid node, but no linked account. Each call records
+a trainable repertoire and a valid node. A linked account is optional. Each call records
 a new miss, due immediately; it does not touch the compare ledger or promise
 game-id idempotency. This behavior is preserved and documented on the endpoint.
 

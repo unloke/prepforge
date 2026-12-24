@@ -136,3 +136,21 @@ def test_deleting_the_shared_repertoire_counts_the_trainees_sessions_for_them(wo
     assert _post(c["owner"], "/api/repertoires/delete", {"repertoire_id": rep}).status_code == 200
     assert c["view"].get("/api/dashboard").json()["training_sessions"] == 1
     assert c["owner"].get("/api/dashboard").json()["training_sessions"] == 0
+
+
+def test_book_and_recall_misses_follow_training_access(world):
+    rep, c, ids = world["rep"], world["c"], world["ids"]
+    client = c["view"]
+    book = client.get("/api/analyze/book")
+    assert [r["id"] for r in book.json()["repertoires"]] == [rep]
+    assert c["outsider"].get("/api/analyze/book").json()["repertoires"] == []
+    node = book.json()["repertoires"][0]["nodes"][1]["id"]
+    miss = {"repertoire_id": rep, "node_id": node}
+    before = c["owner"].get(f"/api/train/mastery?repertoire_id={rep}").json()
+    assert _post(client, "/api/train/record-miss", miss).status_code == 200
+    assert c["owner"].get(f"/api/train/mastery?repertoire_id={rep}").json() == before
+    assert _post(c["owner"], "/api/repertoires/access/revoke",
+                 {"repertoire_id": rep, "user_id": ids["view"]}).status_code == 200
+    after = client.get("/api/analyze/book", headers={"If-None-Match": book.headers["etag"]})
+    assert after.json()["repertoires"] == []
+    assert _post(client, "/api/train/record-miss", miss).status_code == 404

@@ -28,6 +28,9 @@ class RepertoireMatchResult:
     reentry_ply: Optional[int] = None
     reentry_node_ids: tuple[str, ...] = ()
     matched_own_ids: tuple[str, ...] = ()
+    expected_mainline: bool = False
+    # The chosen example and the moves actually recalled may be in different books.
+    recalled: tuple[tuple[str, str], ...] = ()
 
 
 def _find_child(node: OpeningNode, move_uci: str) -> Optional[OpeningNode]:
@@ -67,6 +70,7 @@ def _departure_result(
         expected_move_uci=expected.move.uci if expected and expected.move else None,
         expected_move_san=expected.move.san if expected and expected.move else None,
         expected_node_id=expected.id if expected else None,
+        expected_mainline=bool(expected and expected.is_mainline),
     )
 
 
@@ -83,6 +87,8 @@ def _match_game_path(
     resumes there, at every node holding that position. The departure reported
     is the first move after which the game never returns to the tree."""
     node = repertoire.root_node
+    if not node.is_enabled:
+        return None
     matched_plies = 0
     own_ids = []
     pending = list(moves)
@@ -125,7 +131,13 @@ def _match_game_path(
                 # Another node may hold this position with the move under it.
                 peers = positions.peers(node)
                 child = next((c for c in (_find_child(peer, move.uci) for peer in peers[1:]) if c), None)
-                expected = next((c for c in (_pick_expected_child(peer) for peer in peers) if c), None)
+                if child is None:
+                    expected = min(
+                        (c for peer in peers for c in peer.children if c.is_enabled and c.move),
+                        key=lambda c: (not c.is_mainline, c.id), default=None,
+                    )
+                    if expected:
+                        node = next(peer for peer in peers if expected in peer.children)
         if child is not None:
             if not at_root_move and move.side_to_move is user_color:
                 own_ids.append(child.id)
@@ -279,23 +291,14 @@ def match_game_to_repertoire(
     return _match_game_path(moves, repertoire, user_color, positions or RepertoirePositions(repertoire))
 
 
-def _pick_expected_child(node: OpeningNode) -> Optional[OpeningNode]:
-    enabled = [child for child in node.children if child.is_enabled]
-    if not enabled:
-        return None
-    mainline = next((child for child in enabled if child.is_mainline), None)
-    return mainline or enabled[0]
-
-
 def select_deepest_match(matches: Iterable[RepertoireMatchResult]) -> Optional[RepertoireMatchResult]:
-    ordered = sorted(
-        matches,
-        # A continuation in another equally deep book carries more evidence
-        # than a leaf at the same position.
-        key=lambda item: (item.matched_plies, item.departure_ply or 9999, item.departure_reason != "line_ended"),
-        reverse=True,
-    )
-    return ordered[0] if ordered else None
+    # Compare game plies, not distance from a possibly custom root. The
+    # default answer is stable across metadata edits and matches prep-match.js.
+    return min(matches, key=lambda m: (
+        m.departure_ply is not None, -(m.departure_ply or 0),
+        m.departure_reason == "line_ended", not m.expected_mainline,
+        m.repertoire_id, m.expected_node_id or m.last_matched_node_id,
+    ), default=None)
 
 
 class RepertoireMatcher:
@@ -311,7 +314,12 @@ class RepertoireMatcher:
             for rep, positions in self._repertoires
             if rep.color is user_color
         )
-        return select_deepest_match(match for match in matches if match is not None)
+        comparable = [match for match in matches if match is not None]
+        best = select_deepest_match(comparable)
+        if best is None:
+            return None
+        recalled = tuple((m.repertoire_id, node) for m in comparable for node in m.matched_own_ids)
+        return replace(best, recalled=recalled)
 
 
 def match_game_against_repertoires(

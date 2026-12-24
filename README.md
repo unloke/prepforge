@@ -62,7 +62,11 @@ Click an empty square to cancel a premove and clear your board annotations.
 Games compares Lichess play with your repertoire and separates forgotten
 preparation, opponent novelties and positions you have not covered. Jump to the
 deviation on the board timeline or open the game in Analyze. Hotspots groups
-repeated missed repertoire moves and opponent deviations across games.
+repeated missed repertoire moves and opponent deviations by source account.
+Games, Analyze and mixed training use your active repertoires and those
+shared directly or through a team. Transpositions count, and Retry accepts
+every enabled reply for your colour at the same position. Public links do
+not join this set. Your training history stays personal.
 Reopening Games checks cached games against current preparation without grading
 them again. Analyze from Games or Scout opens a saved review or starts one.
 For linked accounts, playing a prepared move earns a Good review at the game's
@@ -74,8 +78,9 @@ open a new tree at that point.
 ### Analyze a position in context
 
 Paste a PGN, open a .pgn file, or load a recent Lichess or practice game: the game
-is reviewed as soon as it opens. A paste of several games is reviewed as a batch
-with a game picker. Guests review locally without uploading their PGN. When signed
+is reviewed as soon as it opens. Paste up to 20 games together. The first
+playable game stays on screen while the others run in order. The picker
+shows each result and flags invalid games. Keep the tab open until the batch finishes. Guests review locally without uploading their PGN. When signed
 in, PrepForge imports the PGN into your library and saves the browser's grades. The review shows move classifications,
 the evaluation graph and turning points. Expand Game Report for player accuracy
 and phase statistics. Errors appear in move order on White and Black tracks,

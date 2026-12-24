@@ -10,6 +10,7 @@ from sqlalchemy.engine import Connection
 from prepforge_chess.core.models import Color, EngineEvaluation, MoveSource, OpeningNode, Repertoire
 from prepforge_chess.storage import codec
 from prepforge_chess.storage import sa_tables as t
+from prepforge_chess.storage.prep_trees import prep_scope
 from prepforge_chess.storage.repositories.common import _bool_to_int, _insert, _int_to_bool, _json_dump, _json_load, _upsert
 from prepforge_chess.storage.repositories.evaluations import EvaluationRepository
 from prepforge_chess.storage.repositories.training import TrainingRepository
@@ -511,6 +512,16 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 if include_evaluations else {}
             )
         return self._repertoire_from_rows(rep_row, node_rows, evals, hydrate=hydrate)
+
+    def training_scope(self, user_id: str) -> List[tuple[str, bool]]:
+        """(repertoire id, shared), preserving the scheduler's stable order."""
+        reps = t.repertoires
+        with self.engine.connect() as conn:
+            rows = conn.execute(select(reps.c.id, reps.c.owner_user_id)
+                                .where(prep_scope(user_id, shared=True))
+                                .order_by(reps.c.updated_at.desc())).all()
+        own = [(r.id, False) for r in rows if r.owner_user_id == user_id]
+        return own + sorted((r.id, True) for r in rows if r.owner_user_id != user_id)
 
     def list_repertoires(
         self, owner_user_id: Optional[str] = None, *, repertoire_ids: Optional[List[str]] = None,
