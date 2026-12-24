@@ -856,6 +856,12 @@ async function runAnalysis(options = {}) {
     }
     if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
     const summary = prep.import_summary;
+    // A retry replaces only its own slot. Keep other local reports and
+    // per-game outcomes even when the missing game needs a fresh import.
+    for (const prior of options.priorGames || []) {
+      const slot = summary.games[prior.index];
+      if (slot && slot !== summary.games[summary.selected_index] && slot.pgn === prior.pgn) Object.assign(slot, prior);
+    }
     activeSummary = summary;
     const batch = summary?.total_games > 1;
     const selected = summary.games[summary.selected_index];
@@ -914,10 +920,7 @@ async function runAnalysis(options = {}) {
         // actually use Maia signals. The Stockfish, classification and inference
         // algorithms are untouched; the Maia phase still awaits the same shared
         // ready promise, so inference simply finds a warm provider more often.
-        const wantsMaia =
-          maiaAnalysisEnabled() &&
-          Array.isArray(prep.moves) &&
-          prep.moves.length > 0;
+        const wantsMaia = maiaAnalysisEnabled() && Array.isArray(prep.moves) && prep.moves.length > 0;
         // A phone holds the Stockfish heap or Maia's init, not both: the OS kills the
         // tab past its limit, and Detect only ever measured Stockfish. There Maia starts
         // once the pass has closed its workers.
@@ -1081,7 +1084,7 @@ async function runAnalysis(options = {}) {
               if (!prep.game_id) throw new Error("Game not uploaded");
               payload.game_id = prep.game_id;
             }
-            if (!current() || cancelled) throw new Error("Analysis stopped");
+            if (!current() || cancelled) throw Object.assign(new Error("Analysis stopped"), { cancelled: true });
             await postJson("/api/analyze/save", {
               game_id: prep.game_id, request_id: checkpoint.requestId, engine: runEngineId, depth: prep.depth,
               positions: classifyPositions(positions, evals), grades: checkpoint.grades, maia: checkpoint.maia,
@@ -1097,11 +1100,12 @@ async function runAnalysis(options = {}) {
             notices.cancelJob("Account changed");
             return false;
           }
-          if (saveError) {
+          if (saveError && !saveError.cancelled && seq === analysisRecallSeq) {
             analysisState.analysisUnsavedCheckpoint = inMemoryCheckpoint;
             showAnalysisRetrySave(inMemoryCheckpoint || completedCheckpoint, saveError.message);
           }
           const visible = current && seq === analysisRecallSeq;
+          if (saveError?.cancelled) return false;
           if (batch) {
             game.review = saveError ? "unsaved" : "ready";
             if (summary.local || saveError) game.result = { ...payload, pgn: gamePgn };

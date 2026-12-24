@@ -206,10 +206,8 @@ export function prepDeparture(moves = [], reps = [], selfSide = null) {
   const move = moves[deepest];
   const ply = Number(move.ply) || deepest + 1;
   const side = sideOfMove(move, ply);
-  // A first-move miss is meaningful only for a known player whose root really
-  // is the game's root. With the side unknown, or when the opponent moves first
-  // from it, depth zero still proves nothing about preparation.
-  if (deepest === 0 && (!selfSide || side !== selfSide)) return null;
+  // Without a player's side the first move cannot identify a book.
+  if (!deepest && !selfSide) return null;
   const by = selfSide ? (side === selfSide ? "you" : "opponent") : null;
   const seen = new Set();
   const preparedMoves = [];
@@ -305,7 +303,7 @@ const LEFT_PREP = { you: "You left prep", opponent: "Opponent left prep" };
 
 function prepHtml(report) {
   const departure = report.moments.find((m) => m.departure);
-  return departure ? html`<p class="rp-sec rp-prep"><span>${LEFT_PREP[departure.by] || "Left prep"}</span><button type="button" class="rp-prep-jump" data-ply="${departure.ply}">${departure.label}</button><span class="rp-rep">${departure.repName}</span><button type="button" class="rp-prep-save" data-save-prep-ply="${departure.ply}" data-save-prep-rep="${departure.repId || ""}" title="Add this line to a repertoire">+ Repertoire</button></p>` : "";
+  return departure ? html`<p class="rp-sec rp-prep"><span>${departure.prepared ? LEFT_PREP[departure.by] || "Left prep" : "Line ended"}</span><button type="button" class="rp-prep-jump" data-ply="${departure.ply}">${departure.label}</button><span class="rp-rep">${departure.repName}</span><button type="button" class="rp-prep-save" data-save-prep-ply="${departure.ply}" data-save-prep-rep="${departure.repId || ""}" title="Add this line to a repertoire">+ Repertoire</button></p>` : "";
 }
 
 // Each side's accuracy by phase as a symmetrical Left (White) | Center (Phase) | Right (Black) table.

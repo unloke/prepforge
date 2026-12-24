@@ -119,9 +119,9 @@ export async function ensureAnalyzeView() {
 // Analyze, so Build edits made elsewhere don't reload every tree.
 let reportBookStale = false;
 onRepertoireChanged(() => { reportBookStale = true; });
-export function refreshReportFromBook() {
+export function refreshReportFromBook(force = false) {
   const payload = analysisState.analysis;
-  if (!reportBookStale || !analyzeView || !payload?.moves) return;
+  if ((!force && !reportBookStale) || !analyzeView || !payload?.moves) return;
   reportBookStale = false;
   void ensureBookLoaded().then(() => {
     if (analysisState.analysis === payload) analyzeView.renderReport(payload.moves);

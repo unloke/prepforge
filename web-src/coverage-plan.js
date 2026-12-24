@@ -16,8 +16,7 @@ export async function prepareCoverageReply({ build, gap, generate, signal, ratin
     is_prepared: false, is_enabled: true, is_mainline: false, source: "generated_maia3" };
   let nodes = build.nodes;
   if (gap.scopeId != null) {
-    const { byId, byPosKey } = buildWalk(nodes, gap.scopeId);
-    const keep = new Set([...byPosKey.values()].flat().map((n) => n.id));
+    const { byId, reachable: keep } = buildWalk(nodes, gap.scopeId);
     if (!keep.has(parent.id)) throw new Error("Preparation changed; check again");
     // Preserve history for repetition checks, without seeding the generator
     // with choices or known positions from a sibling branch.

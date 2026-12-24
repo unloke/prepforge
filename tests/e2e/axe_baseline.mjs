@@ -61,12 +61,13 @@ async function main() {
     await page.locator("#dashboard-repertoires > *").first().waitFor({ timeout: TIMEOUT_MS }).catch(() => {});
 
     const scan = async (name, run) => {
+      console.error(`[axe-baseline] ${name}`);
       await run();
       await sleep(400);
       // Scan settled pixels: a fade still running (the rail's labels on hover, a
       // view transition) reads as low contrast mid-way.
       await page.evaluate(() => Promise.all(document.getAnimations()
-        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        .filter((a) => a.playState === "running" && a.effect?.getComputedTiming().endTime < 5000)
         .map((a) => a.finished.catch(() => {}))));
       const r = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
@@ -155,6 +156,7 @@ async function main() {
     });
     await scan("phone-key-move", async () => {
       await page.goto(`${BASE}/#/analyze`);
+      await page.locator("#view-analyze.is-active").waitFor();
       await page.locator("#pgn-input").evaluate(el => {
         el.value = "1. e4 e5 *";
         el.dispatchEvent(new Event("input", { bubbles: true }));

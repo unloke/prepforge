@@ -39,35 +39,6 @@ export function extractHeaders(pgnText) {
   return { headers, movetext: comments + movetext };
 }
 
-function stripComments(text) {
-  let result = "";
-  let depth = 0;
-  let inLineComment = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (inLineComment) {
-      if (c === "\n") inLineComment = false;
-      continue;
-    }
-    if (c === ";" && depth === 0) {
-      result += " ";
-      inLineComment = true;
-      continue;
-    }
-    if (c === "{") {
-      if (depth === 0) result += " ";
-      depth++;
-      continue;
-    }
-    if (c === "}") {
-      if (depth > 0) depth--;
-      continue;
-    }
-    if (depth === 0) result += c;
-  }
-  return result;
-}
-
 function tokenize(movetext) {
   return (movetext.match(/\{[^}]*\}|;[^\r\n]*|\$\d+|[!?]+|[()]|[^\s(){};$!?]+/g) || [])
     .map(t => /^[{;$!?]/.test(t) ? t : t.replace(/^\d+\.{1,3}/, "").replace(/(?:\*|1-0|0-1|1\/2-1\/2)$/, ""))
@@ -159,6 +130,7 @@ function parseMovetext(movetext, initialFen = START_FEN) {
 export function splitPgnGames(text) {
   const blocks = [];
   let start = 0, moves = false, finished = false, depth = 0;
+  const tags = new Set();
   // Only a top-level result ends movetext. Keep trailing comments with it.
   const tokens = /^[ \t]*\[\w+[ \t]+"[^\r\n]*\]|\{[^}]*(?:\}|(?![\s\S]))|;[^\r\n]*|[()]|[^\s{}();]+/gm;
   for (const match of text.matchAll(tokens)) {
@@ -168,11 +140,14 @@ export function splitPgnGames(text) {
     if (token === ")") { depth = Math.max(0, depth - 1); continue; }
     if (depth) continue;
     const tag = token.startsWith("[");
-    if (moves && (tag || finished)) {
+    const name = tag ? token.match(/^\[(\w+)/)?.[1] : null;
+    if ((moves && (tag || finished)) || (name && tags.has(name))) {
+      tags.clear();
       blocks.push(text.slice(start, match.index).trim());
       start = match.index;
       finished = moves = false;
     }
+    if (name) tags.add(name);
     if (!tag) {
       moves = true;
       finished = /(?:\*|1-0|0-1|1\/2-1\/2)$/.test(token);
@@ -184,13 +159,7 @@ export function splitPgnGames(text) {
 
 export function parsePgn(pgnText) {
   const text = pgnText ?? "";
-  let hasMovetext = false;
-  for (const line of stripComments(text).split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    if (/^\s*\[\w+\s+"/.test(line)) {
-      if (hasMovetext) return { ok: false, multiple: true, error: "Multiple games found." };
-    } else hasMovetext = true;
-  }
+  if (splitPgnGames(text).length > 1) return { ok: false, multiple: true, error: "Multiple games found." };
   const { headers, movetext } = extractHeaders(text);
   let initialFen = START_FEN;
   if (Object.hasOwn(headers, "FEN")) {

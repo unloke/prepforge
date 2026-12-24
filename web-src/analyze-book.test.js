@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Chess } from "chess.js";
+import { prepKey } from "./prep-match.js";
 import { createBookActions } from "./analyze-book.js";
 import { asSlices } from "./state/as-slices.fixture.js";
 
@@ -168,4 +169,16 @@ it("retries a failed read and caches a successful empty book", async () => {
   await h.ensureBookLoaded();
   expect(bookState.loaded).toBe(true);
   expect(api).toHaveBeenCalledTimes(2);
+});
+
+it("matches legal en passant rights, castling and turn independently of clocks", () => {
+  const board = new Chess();
+  board.move("e4");
+  expect(prepKey(board.fen().replace(" - 0 1", " e3 8 12"))).toBe(prepKey(board.fen()));
+  for (const san of ["a6", "e5", "d5"]) board.move(san);
+  const key = prepKey(board.fen());
+  expect(key).toContain(" d6");
+  expect(prepKey(board.fen().replace(" d6 ", " - "))).not.toBe(key);
+  expect(prepKey(board.fen().replace(" KQkq ", " Kk "))).not.toBe(key);
+  expect(prepKey(new Chess().fen().replace(" w ", " b "))).not.toBe(prepKey(new Chess().fen()));
 });

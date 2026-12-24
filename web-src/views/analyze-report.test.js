@@ -237,7 +237,7 @@ describe("opening and prep", () => {
     expect(prepDeparture(MOVES, [d4], "white")).toMatchObject({ ply: 1, by: "you", prepared: true });
     expect(prepDeparture(MOVES, [d4], "white").preparedMoves).toEqual([{ uci: "d2d4", san: "d4" }]);
     expect(prepDeparture(MOVES, [d4], null)).toBeNull();
-    expect(prepDeparture(MOVES, [{ ...d4, color: "black" }], "black")).toBeNull();
+    expect(prepDeparture(MOVES, [{ ...d4, color: "black" }], "black")).toMatchObject({ ply: 1, by: "opponent" });
     expect(prepDeparture(MOVES, [{ ...d4, rootFen: MOVES[0].fen_after }], "white")).toBeNull();
   });
 
@@ -309,9 +309,9 @@ describe("the report", () => {
     const moves = movesOf(["e4", "e5", "Nf3", "Nc6", "Bb5"], ["great", "best", "best", "best", "best"]);
     const html = String(reportHtml(buildGameReport({ moves, evalGraph: GRAPH, reps: [repertoire(FOUR)], selfSide: "white" })));
     expect(html).not.toContain('data-km-ply="1"');
-    expect(html).toMatch(/You left prep<\/span><button[^>]+data-ply="5">3.Bb5<\/button>/);
+    expect(html).toMatch(/Line ended<\/span><button[^>]+data-ply="5">3.Bb5<\/button>/);
     expect(html).toContain('<span class="rp-rep">Italian</span>');
-    const opponent = String(reportHtml(buildGameReport({ moves, evalGraph: GRAPH, reps: [repertoire(FOUR, "Black", "black")], selfSide: "black" })));
+    const opponent = String(reportHtml(buildGameReport({ moves, evalGraph: GRAPH, reps: [repertoire([...FOUR, "f1c4"], "Black", "black")], selfSide: "black" })));
     expect(opponent).toContain("Opponent left prep");
   });
 
@@ -319,7 +319,7 @@ describe("the report", () => {
     const moves = movesOf(["e4", "e5", "Nf3", "Nc6", "Bb5"]);
     const html = String(reportHtml(buildGameReport({ moves, evalGraph: GRAPH, reps: [repertoire(FOUR)], selfSide: "white" })));
     expect(html).toContain("rp-prep-jump");
-    expect(html).toContain("You left prep");
+    expect(html).toContain("Line ended");
   });
 
   it("has no accuracy or counts for a typed PGN that was never graded", () => {

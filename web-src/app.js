@@ -578,7 +578,8 @@ function switchView(name, { fromUrl = false } = {}) {
   // line over blank tone. On a phone it lives in the Games sheet, closed.
   if (name === "analyze") syncAnalysisHistoryDrawer({ entering: true });
   if (name === "analyze" && appState.signedIn) {
-    ensureBookLoaded()
+    // Revalidate team and direct grants on entry, including remote revocations.
+    ensureBookLoaded(previousView !== name)
       .then(() => { updateBookline(); refreshReportFromBook(); })
       .catch(() => { /* best-effort */ });
   }
@@ -1503,7 +1504,7 @@ async function init() {
   });
 
   accountEntry.bindAnalyzeEntry(analyzeEntry);
-  createBook({ editRepertoire, analysisSelfSide });
+  createBook({ editRepertoire, analysisSelfSide, onBookReady: () => refreshReportFromBook(true) });
   analyzeLoader = createAnalyzeView({
     loadSession: loadAnalyzeSession, showPly: showAnalysisPly,
     selectNode: selectAnalysisNode, reveal: revealAnalysisResults, selfSide: analysisSelfSide,

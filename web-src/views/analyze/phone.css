@@ -588,7 +588,7 @@
   #analyze-open .history-item .hi-delete { align-self: stretch; height: auto; min-height: 56px; }
   /* ---- Phone, round 5: one board, Lichess's density --------------------------
      The board is the full width in every tab and state (phone.css). Over it one
-     44px strip: the evaluation (Lichess sets its eval at 15px/700 in a 37px
+     shared strip: the evaluation (Lichess sets its eval at 15px/700 in a 37px
      tool tab) with the graph as its scrubber, or, before a game has a graph,
      the game's name (analyze-panes.js moves the caption there). Under it the
      move strip (32px, 14px moves), the tabs (36px underline tabs), the open

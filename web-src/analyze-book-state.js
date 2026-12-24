@@ -12,10 +12,10 @@ import { onRepertoireChanged } from "./repertoire-changes.js";
 //   - the player leaves their own book → "Add to training" records one recall miss
 //     (POST /api/train/record-miss) so the move leads the next smart session
 
-let editRepertoire, analysisSelfSide;
+let editRepertoire, analysisSelfSide, onBookReady;
 
 export function createBook(deps) {
-  ({ editRepertoire, analysisSelfSide } = deps);
+  ({ editRepertoire, analysisSelfSide, onBookReady } = deps);
   return { ensureBookLoaded, updateBookline };
 }
 
@@ -53,13 +53,13 @@ let bookActionsPromise = null;
 function loadBookActions() {
   bookActionsPromise ||= import("./analyze-book.js").then(({ createBookActions }) => createBookActions({
     bookState, appState, analysisState, currentOwnerId, api, loadCoach: () => (_coachReady || preloadCoach()),
-    rememberHandoff, postJson, setStatus, setStatusError, editRepertoire, analysisSelfSide,
+    rememberHandoff, postJson, setStatus, setStatusError, editRepertoire, analysisSelfSide, onBookReady,
   })).catch((error) => { bookActionsPromise = null; throw error; });
   return bookActionsPromise;
 }
 
-export async function ensureBookLoaded() {
-  return (await loadBookActions()).ensureBookLoaded();
+export async function ensureBookLoaded(refresh = false) {
+  return (await loadBookActions()).ensureBookLoaded(refresh);
 }
 
 export async function updateBookline() {
@@ -71,5 +71,5 @@ export async function updateBookline() {
 // cache above is this module's own (analyze-book.js fills it), so a reader never
 // loads it twice.
 export function getBookReps() {
-  return bookState.reps;
+  return appState.signedIn && bookState.owner === currentOwnerId() && bookState.loaded ? bookState.reps : [];
 }

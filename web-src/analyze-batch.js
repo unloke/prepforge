@@ -15,7 +15,7 @@ export function createBatchSwitcher({ openLocalReport, analysisState, recallAnal
       setStatus("Another job is already running");
       return;
     }
-    if (summary.local && !game.result) return runAnalysis({ mode: "multi", selectIndex: index, fromBatch: true });
+    if (summary.local && !game.result) return runAnalysis({ mode: "multi", selectIndex: index, fromBatch: true, priorGames: summary.games });
     if (!game.game_id && !game.result) return;
     const seq = invalidateAnalysisSource();
     analysisState.analysisMultiPgn = batchPgn;
@@ -33,7 +33,7 @@ export function createBatchSwitcher({ openLocalReport, analysisState, recallAnal
       } else if (missing) {
         host.setAttribute("aria-busy", "false");
         if (select) { select.disabled = false; select.value = String(summary.selected_index); }
-        await runAnalysis({ mode: "multi", selectIndex: index, fromBatch: true });
+        await runAnalysis({ mode: "multi", selectIndex: index, fromBatch: true, priorGames: summary.games });
       } else if (select) {
         select.value = String(summary.selected_index);
       }

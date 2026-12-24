@@ -56,6 +56,15 @@ describe("Analyze's book after a repertoire change", () => {
     expect(getBookReps()).toEqual([]);
   });
 
+  it("revalidates grants after another account revokes a share", async () => {
+    serve({ a: tree("a", [["a1", "e2e4"]]) });
+    await ensureBookLoaded();
+    expect(getBookReps()).toHaveLength(1);
+    serve({});
+    await ensureBookLoaded(true);
+    expect(getBookReps()).toEqual([]);
+  });
+
   it("leaves a book that was never loaded to load on the next Analyze look", async () => {
     serve({ a: tree("a", [["a1", "e2e4"]]) });
     announceRepertoireChanged({ repertoireId: "a", tree: tree("a", [["a1", "e2e4"]]) });

@@ -30,7 +30,7 @@ describe("completed batch analysis switching", () => {
     expect(h.deps.runAnalysis).not.toHaveBeenCalled();
     h.deps.isBusy.mockReturnValue(false);
     await h.change(h.summary, 1, h.host);
-    expect(h.deps.runAnalysis).toHaveBeenCalledWith({ mode: "multi", selectIndex: 1, fromBatch: true });
+    expect(h.deps.runAnalysis).toHaveBeenCalledWith({ mode: "multi", selectIndex: 1, fromBatch: true, priorGames: h.summary.games });
     expect(h.deps.recallAnalysis).not.toHaveBeenCalled();
   });
 
@@ -73,7 +73,7 @@ describe("completed batch analysis switching", () => {
     const h = harness();
     h.deps.recallAnalysis.mockImplementation(async (_id, _game, { onMissing }) => { onMissing(); return false; });
     await h.change(h.summary, 1, h.host);
-    expect(h.deps.runAnalysis).toHaveBeenCalledExactlyOnceWith({ mode: "multi", selectIndex: 1, fromBatch: true });
+    expect(h.deps.runAnalysis).toHaveBeenCalledExactlyOnceWith({ mode: "multi", selectIndex: 1, fromBatch: true, priorGames: h.summary.games });
     expect(h.analysisState.analysisMultiPgn).toBe("batch");
   });
 

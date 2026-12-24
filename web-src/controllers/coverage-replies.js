@@ -68,7 +68,12 @@ export async function previewCoverageReplies(gaps, { isValid }, deps) {
     if (!selected.length || selected.some(item => !ready.includes(item))) throw new Error("Invalid selection");
     await hardFlushBuild();
     if (!isCurrent() || !isValid() || isBuildReadOnly()) throw new Error("Preparation changed; check again");
-    const root = snapshot.nodes.find((n) => n.depth === 0);
+    // The API validates every parent against this subtree, even after a
+    // concurrent edit. Keep the scan's anchor through preview and commit.
+    const scope = selected[0].gap.scopeId;
+    if (selected.some(row => row.gap.scopeId !== scope)) throw new Error("Mixed scan branches");
+    const root = snapshot.nodes.find((n) => scope == null ? n.depth === 0 : n.id === scope);
+    if (!root || root.is_enabled === false) throw new Error("Preparation changed; check again");
     const changes = selected.flatMap((r, index) => r.plan.changes.map((change) => {
       const renamed = { ...change };
       for (const field of ["tempId", "parentRef", "nodeRef"]) {

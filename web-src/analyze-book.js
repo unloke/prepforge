@@ -4,14 +4,20 @@ import { bookRepFromTree } from "./analyze-book-tree.js";
 import { matchPreparation } from "./prep-match.js";
 // Analyze's repertoire cache and departure actions load with the view.
 export function createBookActions({
-  bookState, appState, analysisState, currentOwnerId, api, loadCoach, rememberHandoff, postJson, setStatus, setStatusError, editRepertoire, analysisSelfSide,
+  bookState, appState, analysisState, currentOwnerId, api, loadCoach, rememberHandoff, postJson, setStatus, setStatusError, editRepertoire, analysisSelfSide, onBookReady,
 }) {
-async function ensureBookLoaded() {
-  if (!appState.signedIn || bookState.loaded) return;
+async function ensureBookLoaded(refresh = false) {
+  if (!appState.signedIn) return;
+  const owner = currentOwnerId?.();
+  if (bookState.owner !== owner) {
+    bookState.generation = (bookState.generation || 0) + 1;
+    Object.assign(bookState, { owner, loaded: false, loading: null, reps: [] });
+  }
+  if (bookState.loaded && !refresh) return;
   if (bookState.loading) return bookState.loading;
   const generation = bookState.generation;
-  const owner = currentOwnerId();
-  bookState.loading = (async () => {
+  bookState.loaded = false;
+  bookState.loading = Promise.resolve().then(async () => {
     let reps;
     try {
       // One slim read of every active repertoire: the book needs each move's
@@ -23,6 +29,7 @@ async function ensureBookLoaded() {
         .filter(Boolean);
     } catch {
       if (generation === bookState.generation && owner === currentOwnerId()) {
+        bookState.reps = [];
         setStatusError?.("Could not load preparation");
       }
       return;
@@ -32,7 +39,8 @@ async function ensureBookLoaded() {
     if (generation !== bookState.generation || owner !== currentOwnerId()) return;
     bookState.reps = reps;
     bookState.loaded = true;
-  })();
+    onBookReady?.();
+  });
   return bookState.loading;
 }
 
@@ -93,7 +101,7 @@ async function updateBookline() {
   if (!node?.parent || !bookState.loaded) return hideBookline();
   const { moves, index } = lineThrough(node);
   const match = matchPreparation(moves, bookState.reps, side);
-  if (!match || match.index !== index) return hideBookline();
+  if (!match || !match.best.child || (!index && !side) || match.index !== index) return hideBookline();
   const prev = match.best;
   const rep = prev.rep;
   const prefix = moves.slice(0, index).map((m) => m.uci);
@@ -102,7 +110,6 @@ async function updateBookline() {
   if (moverIsUser) {
     // The player left their own prep: say what the script wanted, offer to drill it.
     const prescribed = prev.child;
-    if (!prescribed) return hideBookline(); // book actually ends here — no miss
     const prescribedSan = prev.san;
     const text = buildBookline({
       kind: "user",

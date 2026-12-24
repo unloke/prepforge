@@ -1,15 +1,11 @@
 import { Chess } from "chess.js";
+import { prepKey as fenPosKey } from "./prep-match.js";
 
 export const COVERAGE_ALGORITHM_VERSION = "coverage-first-gap-v4";
 export const DEFAULT_MAX_DEPTH = 16;
 export const DEFAULT_MAX_NODES = 200;
 export const DEFAULT_MIN_REACH = 0.005;
 const COVERAGE_MAIA_BATCH = 12;
-
-const fenPosKey = (fen) => {
-  const parts = String(fen || "").trim().split(/\s+/);
-  return parts.length >= 4 ? parts.slice(0, 4).join(" ") : String(fen || "");
-};
 
 export function buildWalk(nodes, scopeId = null) {
   const byId = new Map();
@@ -28,16 +24,16 @@ export function buildWalk(nodes, scopeId = null) {
       children.get(node.parent_id).push(node);
     }
   }
+  const seen = new Set();
   if (rootId !== null) {
-    const seen = new Set();
     // Keep ancestors for the editor path, but only borrow moves inside the scan.
     const stack = [scopeId ?? rootId];
     while (stack.length) {
       const id = stack.pop();
       if (seen.has(id)) continue;
-      seen.add(id);
       const node = byId.get(id);
       if (!node) continue;
+      seen.add(id);
       if (typeof node.fen === "string") {
         const pk = fenPosKey(node.fen);
         const list = byPosKey.get(pk);
@@ -47,7 +43,7 @@ export function buildWalk(nodes, scopeId = null) {
       if (kids) for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i].id);
     }
   }
-  return { rootId, byId, children, byPosKey };
+  return { rootId, byId, children, byPosKey, reachable: seen };
 }
 
 function abortError() {

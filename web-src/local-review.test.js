@@ -72,3 +72,9 @@ it("keeps readable invalid slots and starts on a playable game", () => {
   }
   expect(() => prepareLocalReview([bad, bad].join("\n\n"), "multi", 0, 10)).toThrow(/Game 2/);
 });
+
+it("keeps a headers-only first game as its own failed slot", () => {
+  const batch = prepareLocalReview('[Event "Empty"]\n[White "A"]\n\n[Event "Played"]\n[White "B"]\n\n1. d4 *', "multi", null, 10);
+  expect(batch.import_summary).toMatchObject({ selected_index: 1,
+    games: [{ status: "failed", white: "A" }, { status: "local", white: "B" }] });
+});
