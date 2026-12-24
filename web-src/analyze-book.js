@@ -1,18 +1,18 @@
 import { html } from "./html.js";
-import { moveTokenHtml, plyOfFen, walkLine } from "./move-text.js";
+import { moveTokenHtml, plyOfFen } from "./move-text.js";
 import { bookRepFromTree } from "./analyze-book-tree.js";
-import { positionKey } from "./board/move-motion.js";
+import { matchPreparation } from "./prep-match.js";
 // Analyze's repertoire cache and departure actions load with the view.
 export function createBookActions({
   bookState, appState, analysisState, currentOwnerId, api, loadCoach, rememberHandoff, postJson, setStatus, setStatusError, editRepertoire, analysisSelfSide,
 }) {
 async function ensureBookLoaded() {
-  if (bookState.loaded) return;
+  if (!appState.signedIn || bookState.loaded) return;
   if (bookState.loading) return bookState.loading;
   const generation = bookState.generation;
   const owner = currentOwnerId();
   bookState.loading = (async () => {
-    let reps = [];
+    let reps;
     try {
       // One slim read of every active repertoire: the book needs each move's
       // place in the tree, not the Build payload.
@@ -21,42 +21,33 @@ async function ensureBookLoaded() {
         .filter((tree) => !appState.pendingRepDeletes.has(String(tree.id)))
         .map(bookRepFromTree)
         .filter(Boolean);
-    } catch (_) {
-      /* guest / fetch failure → no book; the banner simply stays hidden */
+    } catch {
+      if (generation === bookState.generation && owner === currentOwnerId()) {
+        setStatusError?.("Could not load preparation");
+      }
+      return;
+    } finally {
+      if (generation === bookState.generation) bookState.loading = null;
     }
     if (generation !== bookState.generation || owner !== currentOwnerId()) return;
     bookState.reps = reps;
     bookState.loaded = true;
-    bookState.loading = null;
   })();
   return bookState.loading;
 }
 
-// Deepest full-prefix match of `ucis` across the loaded repertoires.
-// Returns { rep, node, matched } for the best rep, or null when none loaded.
-function bookMatch(ucis, reps) {
-  let best = null;
-  for (const rep of reps) {
-    let cur = rep.rootId;
-    let node = null;
-    let matched = 0;
-    for (const uci of ucis) {
-      const child = rep.children.get(`${cur}|${uci}`);
-      if (!child || child.is_enabled === false) break;
-      node = child;
-      cur = child.id;
-      matched += 1;
-    }
-    if (!best || matched > best.matched) best = { rep, node, nodeId: cur, matched };
+// A mainline move may be followed by a transposition. A variation gets its
+// own path and must not borrow a future position from the played game.
+function lineThrough(node) {
+  const line = [];
+  for (let cur = node; cur?.parent; cur = cur.parent) line.push(cur);
+  line.reverse();
+  const index = line.length - 1;
+  if (node.isMainline) {
+    let current = node;
+    while ((current = current.children?.find((child) => child.isMainline))) line.push(current);
   }
-  return best;
-}
-
-// The uci path from the analysis-tree root down to `node` (mainline or variation).
-function analysisNodePath(node) {
-  const path = [];
-  for (let cur = node; cur && cur.parent; cur = cur.parent) path.push(cur.uci);
-  return path.reverse();
+  return { index, moves: line.map((n) => ({ uci: n.uci, fen_before: n.fenBefore, fen_after: n.fenAfter })) };
 }
 
 // The book line names one move (the prep's or the opponent's novelty), played from
@@ -98,52 +89,26 @@ async function updateBookline() {
   if ((analysisState.analysisCurrentNodeId || "root") !== nodeId) return;
   const side = analysisSelfSide();
   const tree = analysisState.analysisTree;
-  const gameRoot = analysisState.analysis?.moves?.[0]?.fen_before || tree?.root?.fenAfter;
-  const reps = (side ? bookState.reps.filter((rep) => rep.color === side) : bookState.reps)
-    .filter((rep) => positionKey(rep.rootFen) === positionKey(gameRoot));
-  if (!reps.length) return hideBookline();
-  const node = tree && tree.byId.get(nodeId);
-  if (!node || !node.parent) return hideBookline(); // root: nothing played yet
-  const path = analysisNodePath(node);
-  const cur = bookMatch(path, reps);
-  // Still in book: the coach has nothing to flag, so it says nothing.
-  if (cur && cur.matched === path.length) return hideBookline();
-  // Out of book. Only speak at the departure ply: the PARENT was fully in book.
-  // When the parent position sits in SEVERAL books, prefer the repertoire where
-  // the mover is the player — forgetting your own prep outranks a novelty note.
-  const prefix = path.slice(0, -1);
-  const fullPrev = reps
-    .map((rep) => {
-      let walk = rep.rootId;
-      for (const uci of prefix) {
-        const child = rep.children.get(`${walk}|${uci}`);
-        if (!child || child.is_enabled === false) return null;
-        walk = child.id;
-      }
-      return { rep, nodeId: walk };
-    })
-    .filter(Boolean);
-  if (!fullPrev.length) return hideBookline();
-  const ownSide = fullPrev.filter((m) => node.side === m.rep.color);
-  const tied = ownSide.length ? ownSide : fullPrev;
-  const enabledKids = (m) => (m.rep.kids.get(m.nodeId) || []).filter((child) => child.is_enabled !== false);
-  const prev = tied.find((m) => enabledKids(m).length) || tied[0];
+  const node = tree?.byId.get(nodeId);
+  if (!node?.parent || !bookState.loaded) return hideBookline();
+  const { moves, index } = lineThrough(node);
+  const match = matchPreparation(moves, bookState.reps, side);
+  if (!match || match.index !== index) return hideBookline();
+  const prev = match.best;
   const rep = prev.rep;
+  const prefix = moves.slice(0, index).map((m) => m.uci);
   const moverIsUser = node.side === rep.color;
 
   if (moverIsUser) {
     // The player left their own prep: say what the script wanted, offer to drill it.
-    const prescribed = enabledKids(prev)
-      .sort((a, b) => Number(b.is_mainline) - Number(a.is_mainline))[0];
+    const prescribed = prev.child;
     if (!prescribed) return hideBookline(); // book actually ends here — no miss
-    // The book holds moves, not their names: name it from the position here.
-    const prescribedSan = walkLine(node.fenBefore, [prescribed.uci])?.plies[0].san;
-    if (!prescribedSan) return hideBookline();
+    const prescribedSan = prev.san;
     const text = buildBookline({
       kind: "user",
       san: node.san,
       uci: node.uci,
-      ply: path.length,
+      ply: index + 1,
       repName: rep.name,
       expectedSan: prescribedSan,
     });
@@ -163,7 +128,7 @@ async function updateBookline() {
         reason: "practice-missed-move",
         gameId: analysisState.analysis?.game_id || null,
         lineUcis: [...prefix, prescribed.uci],
-        ply: path.length,
+        ply: index + 1,
         anchorFen: node.fenBefore,
         rootFen: analysisState.analysis?.moves?.[0]?.fen_before || null,
         side: rep.color,
@@ -187,7 +152,7 @@ async function updateBookline() {
       kind: "opponent",
       san: node.san,
       uci: node.uci,
-      ply: path.length,
+      ply: index + 1,
       repName: rep.name,
     });
     el.innerHTML =
@@ -203,7 +168,7 @@ async function updateBookline() {
         reason: "extend-book",
         gameId: analysisState.analysis?.game_id || null,
         lineUcis: [...prefix, node.uci, ...(reply ? [reply.uci] : [])],
-        ply: path.length,
+        ply: index + 1,
         anchorFen: node.fenBefore,
         rootFen: analysisState.analysis?.moves?.[0]?.fen_before || null,
         side: rep.color,

@@ -25,6 +25,7 @@ function serve(trees) {
 
 describe("Analyze's book after a repertoire change", () => {
   beforeEach(() => {
+    appState.signedIn = true;
     appState.pendingRepDeletes = new Set();
     announceRepertoireChanged({ repertoireId: "any" });
     api.mockReset();

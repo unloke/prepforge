@@ -144,3 +144,28 @@ describe("Analyze repertoire ownership", () => {
     expect(h.el).toMatchObject({ hidden: true, innerHTML: "" });
   });
 });
+
+it("suppresses an early coach miss when the played line rejoins the book", async () => {
+  const h = harness("white", ["d4", "d5", "Nf3", "Nf6", "e3"], [repertoire("white", ["Nf3", "Nf6", "d4", "d5", "c4"])]);
+  const nodes = [...h.analysisState.analysisTree.byId.values()];
+  for (const node of nodes) { node.isMainline = true; node.parent.children = [node]; }
+  h.analysisState.analysisCurrentNodeId = nodes[0].id;
+  await h.updateBookline();
+  expect(h.buildBookline).not.toHaveBeenCalled();
+  h.analysisState.analysisCurrentNodeId = nodes.at(-1).id;
+  await h.updateBookline();
+  expect(h.buildBookline).toHaveBeenCalledWith(expect.objectContaining({ ply: 5, expectedSan: "c4" }));
+});
+
+it("retries a failed read and caches a successful empty book", async () => {
+  const api = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ repertoires: [] });
+  const bookState = { loaded: false, reps: [] };
+  const h = harness("white", [], [], { api, bookState, currentOwnerId: () => "owner" });
+  h.appState.pendingRepDeletes = new Set();
+  await h.ensureBookLoaded();
+  expect(bookState.loaded).toBe(false);
+  await h.ensureBookLoaded();
+  await h.ensureBookLoaded();
+  expect(bookState.loaded).toBe(true);
+  expect(api).toHaveBeenCalledTimes(2);
+});

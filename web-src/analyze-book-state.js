@@ -19,18 +19,6 @@ export function createBook(deps) {
   return { ensureBookLoaded, updateBookline };
 }
 
-// ---------------------------------------------------------------------------
-// Analyze ↔ repertoire sync ("the book"). Lazily loads the user's ACTIVE
-// repertoire trees once per visit and, on every Analyze position change, walks
-// the explored move path against them (path-based, like the recap's departure
-// detection — transpositions intentionally don't count). The coach only speaks
-// on the in-book → out-of-book TRANSITION: if a branch was never prepped the
-// in-book state never held, so nothing nags (and in-book shows nothing at all).
-//   - opponent leaves the book → "Add it in Build" inline action at the
-//     departure node
-//   - the player leaves their own book → "Add to training" records one recall miss
-//     (POST /api/train/record-miss) so the move leads the next smart session
-// ---------------------------------------------------------------------------
 const bookState = {
   generation: 0,
   loaded: false,

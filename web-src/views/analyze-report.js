@@ -8,7 +8,7 @@
 // buildGameReport is pure; the rendered report links its error chart to the board.
 import { Chess } from "chess.js";
 import { sanOf } from "../chess-local.js";
-import { positionKey } from "../board/move-motion.js";
+import { matchPreparation } from "../prep-match.js";
 import { html } from "../html.js";
 import { evaluationToWin } from "../explain.js";
 import { averageAccuracy } from "./analyze-accuracy.js";
@@ -198,37 +198,11 @@ export function openingFromHeaders(headers = {}) {
 
 const known = (value) => (value && !/^[?*.\s]+$/.test(String(value)) ? String(value).trim() : "");
 
-// The ply where the game left the player's own preparation, walked against the
-// repertoire trees the Analyze coach already loads (analyze-book-state.js). The
-// first mainline move no repertoire continues is the departure; a game still
-// inside the book, or a player with no repertoire for that colour, reports
-// nothing. A book that never enters the line is not a departure at move 1.
-// With the user's side known, only that colour's repertoires are walked; `by`
-// says whose move left the book, and is null when the side is unknown.
+// Report and Retry share the coach's departure and all its playable answers.
 export function prepDeparture(moves = [], reps = [], selfSide = null) {
-  const gameRoot = positionKey(moves[0]?.fen_before);
-  const pool = (selfSide ? reps.filter((rep) => rep.color === selfSide) : reps)
-    .filter((rep) => gameRoot && positionKey(rep.rootFen) === gameRoot);
-  if (!moves.length || !pool.length) return null;
-  let deepest = -1;
-  let deepestWalks = [];
-  for (const rep of pool) {
-    let walk = rep.rootId;
-    let matched = 0;
-    for (const move of moves) {
-      const child = rep.children.get(`${walk}|${move.uci}`);
-      if (!child || child.is_enabled === false) break;
-      walk = child.id;
-      matched += 1;
-    }
-    if (matched > deepest) {
-      deepest = matched;
-      deepestWalks = [{ rep, walk }];
-    } else if (matched === deepest) {
-      deepestWalks.push({ rep, walk });
-    }
-  }
-  if (deepest < 0 || deepest >= moves.length) return null;
+  const match = matchPreparation(moves, reps, selfSide);
+  if (!match) return null;
+  const { index: deepest, candidates, best } = match;
   const move = moves[deepest];
   const ply = Number(move.ply) || deepest + 1;
   const side = sideOfMove(move, ply);
@@ -239,27 +213,22 @@ export function prepDeparture(moves = [], reps = [], selfSide = null) {
   const by = selfSide ? (side === selfSide ? "you" : "opponent") : null;
   const seen = new Set();
   const preparedMoves = [];
-  const candidates = deepestWalks.flatMap(({ rep, walk }) => (rep.kids?.get(walk) || []).map((child) => ({ rep, child })));
-  candidates.sort((a, b) => Number(b.child.is_mainline) - Number(a.child.is_mainline));
-  for (const { rep, child } of candidates) {
-    if (!child.uci || child.is_enabled === false || seen.has(child.uci)) continue;
-    const san = sanOf(move.fen_before, child.uci);
-    if (!san) continue;
+  for (const { child, san } of candidates) {
+    if (seen.has(child.uci)) continue;
     seen.add(child.uci);
-    preparedMoves.push({ uci: child.uci, san, repName: rep.name || "", repId: rep.id || null, nodeId: child.id || null });
+    preparedMoves.push({ uci: child.uci, san });
   }
-  if (!deepest && !preparedMoves.length) return null;
-  const repName = preparedMoves[0]?.repName || deepestWalks[0]?.rep.name || "";
+  if (!preparedMoves.length && !deepest) return null;
   return {
     ply,
     label: moveRef(move, ply),
     move,
-    repName,
-    repId: preparedMoves[0]?.repId || deepestWalks[0]?.rep.id || null,
-    prescribedNodeId: preparedMoves[0]?.nodeId || null,
+    repName: best.rep.name || "",
+    repId: best.rep.id || null,
+    prescribedNodeId: best.child?.id || null,
     by,
     prepared: preparedMoves.length > 0,
-    preparedMoves: by === "you" ? preparedMoves.map(({ uci, san }) => ({ uci, san })) : [],
+    preparedMoves: by === "you" ? preparedMoves : [],
   };
 }
 

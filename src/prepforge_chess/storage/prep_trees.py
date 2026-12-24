@@ -16,6 +16,19 @@ from sqlalchemy.engine import Engine
 from prepforge_chess.storage import sa_tables as t
 
 
+def prep_scope(user_id: str, *, shared: bool):
+    """Owned active trees plus direct/team grants for personal training.
+    Public tokens confer no account grant. Scout writes target owned trees only.
+    """
+    reps, access, members = t.repertoires, t.repertoire_access, t.team_members
+    owned = (reps.c.owner_user_id == user_id) & (reps.c.is_active == 1)
+    if not shared:
+        return owned
+    teams = select(members.c.team_id).where(members.c.user_id == user_id)
+    grants = select(access.c.repertoire_id).where((access.c.user_id == user_id) | access.c.team_id.in_(teams))
+    return owned | (reps.c.owner_user_id.is_distinct_from(user_id) & reps.c.id.in_(grants))
+
+
 def _slim_nodes(rows: list[Any]) -> list[dict[str, Any]]:
     """The nodes reachable from the root, root first, each with its depth."""
     children: dict[str | None, list[Any]] = {}
@@ -37,7 +50,7 @@ def _slim_nodes(rows: list[Any]) -> list[dict[str, Any]]:
     return out
 
 
-def active_prep_trees_version(engine: Engine, owner_user_id: str) -> list[tuple[Any, ...]]:
+def active_prep_trees_version(engine: Engine, owner_user_id: str, *, shared: bool = False) -> list[tuple[Any, ...]]:
     """What ``active_prep_trees`` depends on, in one small read: the active
     repertoires' ids in its order with their ``revision`` (bumped by every tree
     and metadata write) and ``updated_at`` (which also moves when one is switched
@@ -46,12 +59,12 @@ def active_prep_trees_version(engine: Engine, owner_user_id: str) -> list[tuple[
     with engine.connect() as conn:
         return [tuple(row) for row in conn.execute(
             select(reps.c.id, reps.c.revision, reps.c.updated_at)
-            .where(reps.c.owner_user_id == owner_user_id, reps.c.is_active == 1)
+            .where(prep_scope(owner_user_id, shared=shared))
             .order_by(reps.c.updated_at.desc())
         )]
 
 
-def active_prep_trees(engine: Engine, owner_user_id: str) -> list[dict[str, Any]]:
+def active_prep_trees(engine: Engine, owner_user_id: str, *, shared: bool = False) -> list[dict[str, Any]]:
     """Every active repertoire ``owner_user_id`` owns, newest edit first, as
     ``{id, name, color, root_fen, nodes}`` with ``{id, parent_id, uci, depth, is_enabled,
     is_mainline}`` nodes."""
@@ -59,7 +72,7 @@ def active_prep_trees(engine: Engine, owner_user_id: str) -> list[dict[str, Any]
     with engine.connect() as conn:
         rep_rows = conn.execute(
             select(reps.c.id, reps.c.name, reps.c.color, reps.c.root_fen)
-            .where(reps.c.owner_user_id == owner_user_id, reps.c.is_active == 1)
+            .where(prep_scope(owner_user_id, shared=shared))
             .order_by(reps.c.updated_at.desc())
         ).all()
         ids = [row.id for row in rep_rows]

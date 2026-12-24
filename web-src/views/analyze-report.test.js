@@ -416,3 +416,15 @@ describe("the report's summary", () => {
     expect(host.innerHTML).toContain('aria-expanded="true"');
   });
 });
+
+it("resumes by position, accepts both books and keeps a stable default", () => {
+  const a = ["Nf3", "Nf6", "d4", "d5"], b = ["d4", "d5", "Nf3", "Nf6"];
+  const book = (id, sans) => ({ ...branchedRepertoire([movesOf(sans).map((m) => m.uci)]), id });
+  const A = book("a", [...a, "c4"]), B = book("b", [...b, "g3"]);
+  expect(prepDeparture(movesOf([...b, "c4"]), [A], "white")).toBeNull();
+  for (const reps of [[A, B], [B, A]]) {
+    expect(prepDeparture(movesOf([...a, "g3"]), reps, "white")).toBeNull();
+    const miss = prepDeparture(movesOf([...a, "e3"]), reps, "white");
+    expect(miss).toMatchObject({ ply: 5, repId: "a", preparedMoves: [{ san: "c4" }, { san: "g3" }] });
+  }
+});

@@ -6,7 +6,7 @@
 export async function buildReply(game, deps) {
   const { editRepertoire, getNode, isBuildReadOnly, localBoardInfo, onBuildBoardMove, isCurrent } = deps;
   await editRepertoire(game.repertoire_id, game.last_matched_node_id || null);
-  if (!isCurrent() || game.departure_reason === "line_ended") return;
+  if (!isCurrent() || game.shared || game.departure_reason === "line_ended") return;
   const uci = game.departure_move_uci, node = getNode();
   if (!uci || !node || node.id !== game.last_matched_node_id || isBuildReadOnly()) return;
   if (!localBoardInfo(node.fen).legal_moves.includes(uci)) return;

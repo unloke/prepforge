@@ -44,7 +44,8 @@ class GameMatchSummary:
     last_matched_node_id: Optional[str] = None
     reentry_ply: Optional[int] = None
     reentry_node_ids: tuple[str, ...] = ()
-    matched_own_ids: tuple[str, ...] = ()
+    recalled: tuple[tuple[str, str], ...] = ()
+    shared: bool = False
     # True only when this request records the departure as a training miss.
     training_recorded: bool = False
     # Current state is independent of whether this request wrote a miss.
@@ -102,11 +103,14 @@ def compare_games(
     each source's bounded page. Results are ``(summary, source)`` pairs.
     """
     core = ChessCore()
-    matcher = RepertoireMatcher(
-        repository.list_repertoires(
-            owner_user_id=owner_user_id, active_only=True, include_evaluations=False
-        )
-    )
+    if owner_user_id is None:
+        books = repository.list_repertoires(active_only=True, include_evaluations=False)
+        shared_ids = set()
+    else:
+        scope = repository.training_scope(owner_user_id)
+        shared_ids = {rid for rid, shared in scope if shared}
+        books = repository.list_repertoires(repertoire_ids=[rid for rid, _ in scope], include_evaluations=False)
+    matcher = RepertoireMatcher(books)
     collected: list = []
     for username, pgn_text in sources:
         # Exports arrive newest first. Stop the parser itself at the per-source
@@ -114,6 +118,7 @@ def compare_games(
         for parsed in islice(pgn.read_games(pgn_text), count):
             summary = _summarize_fetched(parsed, username, core, matcher)
             if summary is not None:
+                summary.shared = summary.repertoire_id in shared_ids
                 collected.append((summary, username))
     # Resolve duplicate perspectives before truncation. A linked self perspective
     # wins over an external opponent, regardless of source collection order.
@@ -158,7 +163,7 @@ def _summarize_fetched(parsed: pgn.Game, username: str, core: ChessCore, matcher
         black=game.black,
         result=headers.get("Result", "*"),
         source_account=username,
-        matched_own_ids=match.matched_own_ids if match else (),
+        recalled=match.recalled if match else (),
         finished_at=finished.isoformat() if finished else None,
         user_color=user_color.value,
         move_san_history=[move.san for move in game.moves],

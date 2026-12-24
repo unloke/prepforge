@@ -125,13 +125,13 @@ def analyze_book(
     owner: str = Depends(current_owner),
     repo: UnitOfWork = Depends(get_repository),
 ) -> Any:
-    """The book Analyze walks a game against: every active repertoire the caller
-    owns, as ``{id, parent_id, uci, depth, is_enabled, is_mainline}`` nodes. No
+    """The book Analyze walks a game against: every repertoire in the caller’s
+    mixed training queue, as ``{id, parent_id, uci, depth, is_enabled, is_mainline}`` nodes. No
     SAN, FEN, evaluations or training state: the coach names a book move from the
     position it already holds. A 304 when the browser already holds this book."""
-    version = active_prep_trees_version(repo.engine, owner)
+    version = active_prep_trees_version(repo.engine, owner, shared=True)
     return conditional_get(request, response, "book", owner, version) or {
-        "repertoires": active_prep_trees(repo.engine, owner)
+        "repertoires": active_prep_trees(repo.engine, owner, shared=True)
     }
 
 

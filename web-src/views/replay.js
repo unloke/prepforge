@@ -369,7 +369,7 @@ export function createReplayView({
         : html`<button class="btn primary" data-act="train" data-index="${index}" title="Drill your prepared move at this position">Drill my move</button>`);
     }
     if ((kind === "line-ended" || kind === "left-prep") && game.repertoire_id) {
-      const label = kind === "line-ended" ? "Extend line" : "Add reply";
+      const label = game.shared ? "Open in Build" : kind === "line-ended" ? "Extend line" : "Add reply";
       actions.push(html`<button class="btn primary" data-act="build" data-index="${index}">${label}</button>`);
     }
     if (kind === "no-prep" && onCreatePrep && game.move_san_history?.length) {
