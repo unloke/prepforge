@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTeamsView } from "./teams.js";
 import { asSlices } from "../state/as-slices.fixture.js";
 
+vi.mock("./shared/first-board.js", () => ({ mountFirstBoard: vi.fn() }));
+
 // Characterization for the ui-prototype-v2 Teams detail sheet:
 //  - Members / Shared repertoires are two tabs over ONE panel (only the active
 //    pane shows), with ArrowLeft/Right stepping and focusing the other tab;
