@@ -17,7 +17,7 @@
 // maia3-smoke-fixture.json, whose `tokens` / `legal_indices` come straight from the
 // Python adapter — so any drift in square indexing, the mirror frame, or the move
 // vocabulary fails a test rather than silently corrupting inference.
-import { Chess } from "chess.js";
+import { Chess } from "../chess.js";
 
 // Token-dim layout from the manifest (history=8, token_dim=97, time info off).
 // These are hardwired but NOT taken on faith: assertManifestContract() (below)

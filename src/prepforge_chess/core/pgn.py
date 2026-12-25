@@ -98,11 +98,7 @@ class Game(GameNode):
         variant = self.headers.get("Variant", "").lower()
         if variant not in _STANDARD and variant not in _CHESS960:
             raise ValueError("unsupported variant: {0}".format(self.headers["Variant"]))
-        fen = self.headers.get("FEN") or STARTING_FEN
-        fields = fen.split()
-        # A Shredder/X-FEN castling field (rook files, not KQkq) means Chess960.
-        chess960 = variant in _CHESS960 or len(fields) > 2 and fields[2].strip("KQkq-") != ""
-        return Board(fen, chess960=chess960)
+        return Board(self.headers.get("FEN") or STARTING_FEN)
 
     def setup(self, board: Board) -> None:
         fen = board.fen()

@@ -1,4 +1,4 @@
-import { Chess } from "chess.js";
+import { Chess } from "../chess.js";
 import { pvSan } from "../chess-local.js";
 import { ANALYSIS_MAX_NODES, createEngineProvider } from "./stockfish-provider.js";
 import { waitForEngineSearch } from "./engine-search-wait.js";

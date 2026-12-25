@@ -423,7 +423,7 @@ class RepertoireExportService:
                 annotate(anchor, [game.comment], ours=ours)
                 if anchor is not root:
                     # Continue this tree's move numbers, not the chapter's.
-                    board = Board(anchor.fen, chess960=board.chess960)
+                    board = Board(anchor.fen)
                 attach(game, anchor, board, ours)
             waiting = rest
 

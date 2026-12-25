@@ -1,6 +1,7 @@
 """Rules and PGN edge cases for ``core.board`` and ``core.pgn``."""
 import pytest
 
+from prepforge_chess.storage.codec import pack_position, rebuild_moves, unpack_position
 from prepforge_chess.core import pgn
 from prepforge_chess.core.board import Board
 
@@ -70,8 +71,26 @@ def test_read_games_keeps_each_games_errors_to_itself():
 
 def test_chess960_fen_keeps_x_fen_castling():
     fen = "nrnkbrqb/pppppppp/8/8/8/8/PPPPPPPP/NRNKBRQB w KQkq - 0 1"
-    assert Board(fen, chess960=True).fen() == fen
-    assert Board(fen.replace("KQkq", "FBfb"), chess960=True).fen() == fen
+    assert Board(fen).fen() == fen
+    assert Board(fen.replace("KQkq", "FBfb")).fen() == fen
+
+
+def test_a_chess960_game_replays_and_packs_from_its_fens():
+    fen = "nrnkbrqb/pppppppp/8/8/8/8/PPPPPPPP/NRNKBRQB w KQkq - 0 1"
+    text = f'[Variant "Chess960"]\n[FEN "{fen}"]\n\n1. e3 g5 2. Nd3 Nd6 3. O-O-O O-O-O *\n'
+    game = next(iter(pgn.read_games(text)))
+    moves = rebuild_moves(fen, game.mainline_moves())
+    assert [move.san for move in moves][-2:] == ["O-O-O", "O-O-O"]
+    for move in moves:
+        assert unpack_position(pack_position(move.fen_before)) == move.fen_before
+    inner_rook = "4k3/8/8/8/8/8/8/RR2K3 w B - 0 1"
+    assert unpack_position(pack_position(inner_rook)) == inner_rook
+
+
+def test_castling_names_the_rook_only_where_a_right_is_off_its_standard_square():
+    assert Board("4k3/8/8/8/8/8/8/R3K2R w HA - 0 1").fen().split()[2] == "KQ"
+    assert "e1g1" in Board("4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1").legal_moves()
+    assert {"e1h1", "e1b1"} <= set(Board("4k3/8/8/8/8/8/8/1R2K2R w KQ - 0 1").legal_moves())
 
 
 @pytest.mark.parametrize("fen, uci", [

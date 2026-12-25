@@ -1,9 +1,11 @@
 """Chess rules: FEN, legal moves, SAN, on the MIT-licensed cozy-chess engine.
 
-Moves cross this module's boundary as UCI strings. A standard board names castling
-by the king's two-square step (``e1g1``); a Chess960 board names it king-onto-rook
-(``e1h1``), the only unambiguous form there. A FEN names an en-passant square only
-when a pawn can actually capture there, so equal positions have equal FENs.
+Moves cross this module's boundary as UCI strings. Castling is the king's two-square
+step (``e1g1``), except in a position where a castling right belongs to a king or rook
+off its standard square: there it is king-onto-rook (``f1h1``), the only unambiguous
+form. The browser reads the same rule off the FEN (web-src/chess.js). A FEN names an
+en-passant square only when a pawn can actually capture there, so equal positions
+have equal FENs.
 """
 from __future__ import annotations
 
@@ -62,29 +64,18 @@ def _back_ranks(placement: str) -> Tuple[str, str]:
     return _expand_rank(ranks[7]), _expand_rank(ranks[0])
 
 
-def _clean_castling(placement: str, rights: str) -> str:
-    """Standard-chess castling rights, keeping only those whose king and rook still
-    stand on their original squares (as a FEN from elsewhere may claim more)."""
-    if rights == "-":
-        return rights
-    first, last = _back_ranks(placement)
-    keep = ""
-    for symbol, row, king, rook, file in (
-        ("K", first, "K", "R", 7), ("Q", first, "K", "R", 0),
-        ("k", last, "k", "r", 7), ("q", last, "k", "r", 0),
-    ):
-        if symbol in rights and len(row) == 8 and row[4] == king and row[file] == rook:
-            keep += symbol
-    return keep or "-"
+_STANDARD_RIGHTS = str.maketrans("HAha", "KQkq")
 
 
-def _shredder_castling(placement: str, rights: str) -> str:
-    """Chess960 castling rights as rook files (``HAha``), read from X-FEN, where
-    ``K``/``Q`` name the outermost rook on that side of the king. Rights whose rook
-    is not on its back rank are dropped."""
+def _castling(placement: str, rights: str) -> Tuple[str, bool]:
+    """Castling rights, and whether they are Chess960's: one belongs to a king or rook
+    off its standard square. They are then rook files (``HAha``), else ``KQkq``. Read
+    from X-FEN, where ``K``/``Q`` name the outermost rook on that side of the king.
+    Rights whose rook is not on its back rank are dropped."""
     if rights == "-":
-        return rights
+        return rights, False
     out = ""
+    chess960 = False
     for row, white in zip(_back_ranks(placement), (True, False)):
         king, rook = ("K", "R") if white else ("k", "r")
         if len(row) != 8 or king not in row:
@@ -102,8 +93,11 @@ def _shredder_castling(placement: str, rights: str) -> str:
             else:
                 found = [FILES.index(char)] if char in FILES and row[FILES.index(char)] == rook else []
             files.update(found)
+        chess960 = chess960 or bool(files) and (king_file != 4 or not files <= {0, 7})
         out += "".join((FILES[file].upper() if white else FILES[file]) for file in sorted(files, reverse=True))
-    return out or "-"
+    if not chess960:
+        out = out.translate(_STANDARD_RIGHTS)
+    return out or "-", chess960
 
 
 class Board:
@@ -111,8 +105,8 @@ class Board:
 
     __slots__ = ("_board", "_stack", "chess960", "_moves", "_castling")
 
-    def __init__(self, fen: str = STARTING_FEN, *, chess960: bool = False) -> None:
-        self.chess960 = chess960
+    def __init__(self, fen: str = STARTING_FEN) -> None:
+        self.chess960 = False
         self._stack: List[_cz.Board] = []
         self._moves: Optional[Dict[str, _cz.Move]] = None
         self._castling: FrozenSet[str] = frozenset()  # castling UCIs among ``_moves``
@@ -125,8 +119,7 @@ class Board:
         parts += ["w", "-", "-", "0", "1"][len(parts) - 1:]
         if parts[1] not in ("w", "b"):
             raise ValueError("invalid FEN turn: {0!r}".format(fen))
-        clean = _shredder_castling if self.chess960 else _clean_castling
-        parts[2] = clean(parts[0], parts[2])
+        parts[2], self.chess960 = _castling(parts[0], parts[2])
         try:
             board = _cz.Board.from_fen(" ".join(parts), self.chess960)
         except ValueError:
@@ -255,6 +248,16 @@ class Board:
 
     # -- moves ----------------------------------------------------------------
 
+    def _castles_onto_rook(self) -> bool:
+        if not self.chess960:
+            return False
+        board = self._board
+        return any(
+            file is not None and (str(board.king(color))[0] != "e" or str(file).lower() != corner)
+            for color in (_cz.Color.White, _cz.Color.Black)
+            for file, corner in ((board.castle_rights(color).short, "h"), (board.castle_rights(color).long, "a"))
+        )
+
     def _legal(self) -> Dict[str, _cz.Move]:
         if self._moves is None:
             board = self._board
@@ -267,12 +270,11 @@ class Board:
             king = str(board.king(side))
             moves: Dict[str, _cz.Move] = {}
             castling = []
+            onto_rook = self._castles_onto_rook()
             for move in board.generate_moves():
                 uci = str(move)
-                # cozy-chess castles king-onto-rook, the only form a Chess960 board
-                # can name; standard UCI moves the king two files instead.
                 if uci[:2] == king and board.color_on(move.to_square) == side:
-                    if not self.chess960:
+                    if not onto_rook:
                         uci = uci[:2] + ("g" if uci[2] > uci[0] else "c") + uci[1]
                     castling.append(uci)
                 moves[uci] = move
@@ -312,8 +314,9 @@ class Board:
         """Play a move already known to be legal here (a stored repertoire move)
         without generating the legal moves, for replays of whole trees."""
         board = self._board
-        if not self.chess960 and uci[0] == "e" and abs(FILES.index(uci[2]) - 4) == 2 \
-                and board.piece_on(_cz.Square.from_str(uci[:2])) == _cz.Piece.King:
+        if uci[0] == "e" and abs(FILES.index(uci[2]) - 4) == 2 \
+                and board.piece_on(_cz.Square.from_str(uci[:2])) == _cz.Piece.King \
+                and not self._castles_onto_rook():
             uci = uci[:2] + ("h" if uci[2] == "g" else "a") + uci[1]
         self._stack.append(copy.copy(board))
         board.play_unchecked(_cz.Move.from_str(uci))

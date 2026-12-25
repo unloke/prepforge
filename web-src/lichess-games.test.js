@@ -109,12 +109,22 @@ describe("createLichessGames", () => {
   });
 
   it("never opens an older game past an account's run of variants, nor lets an old run block a newer game", async () => {
-    const variants = Array.from({ length: 40 }, (_, i) => line({ id: `v${i}`, variant: "chess960", lastMoveAt: 1000 - i }));
+    const variants = Array.from({ length: 40 }, (_, i) => line({ id: `v${i}`, variant: "atomic", lastMoveAt: 1000 - i }));
     const other = (lastMoveAt) => createLichessGames({ fetchImpl: async url => text(url.includes("/zh?")
       ? variants.slice(0, Number(new URL(url).searchParams.get("max"))).join("") : line({ id: "std", lastMoveAt })) });
     expect(await other(2000).newest(["zh", "main"])).toMatchObject({ lichess_id: "std", source_account: "main" });
     await expect(other(500).newest(["zh", "main"])).rejects.toThrow("games of zh are all variants");
     await expect(other(500).newest(["zh"])).rejects.toThrow("games of zh are all variants");
+  });
+
+  it("opens a newer game from a Chess960 or set start, but keeps it from opening checks", async () => {
+    for (const variant of ["chess960", "fromPosition"]) {
+      const body = line({ id: "own", variant, lastMoveAt: 20, pgn: "own" }) + line({ id: "std", lastMoveAt: 10, pgn: "std" });
+      const games = createLichessGames({ fetchImpl: async () => text(body) }), heads = {};
+      expect(await games.newest(["me"], { moves: true, heads })).toMatchObject({ lichess_id: "own", pgn: "own" });
+      expect(heads).toEqual({});
+      expect(await games.recentPgn("me", 1)).toContain("std");
+    }
   });
 
   it("skips variant games itself, past the newest one, and stops reading once it has enough", async () => {
@@ -176,13 +186,13 @@ it("keeps successful exports when a second identity fails", async () => {
   });
 });
 
-it("shares only the simultaneous full read for game feedback and Analyze", async () => {
+it("shares only simultaneous reads of the newest game", async () => {
   const fetchImpl = vi.fn(async () => text(line({ id: "shared", pgn: "1. d4 *", lastMoveAt: 1000 })));
   const games = createLichessGames({ fetchImpl });
-  const [recent, newest] = await Promise.all([games.recentPgn("a", 1), games.newest(["a"], { moves: true })]);
-  expect(recent).toContain(newest.pgn);
+  const [card, newest] = await Promise.all([games.newest(["a"], { moves: true }), games.newest(["a"], { moves: true })]);
+  expect(card).toEqual(newest);
   expect(fetchImpl).toHaveBeenCalledTimes(1);
-  await games.recentPgn("a", 1);
+  await games.newest(["a"], { moves: true });
   expect(fetchImpl).toHaveBeenCalledTimes(2);
 });
 

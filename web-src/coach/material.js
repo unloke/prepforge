@@ -3,7 +3,7 @@
 // Everything here answers "who has what, and who's winning the trade count", which
 // is the factual backbone the commentary layer leans on ("your line drops a knight",
 // "this stays a clean pawn up", "it liquidates into a dead-drawn ending").
-import { Chess } from "chess.js";
+import { Chess } from "../chess.js";
 
 export const PIECE_VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 export const PIECE_NAME = {

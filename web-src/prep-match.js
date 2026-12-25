@@ -1,4 +1,4 @@
-import { Chess } from "chess.js";
+import { Chess } from "./chess.js";
 import { positionKey } from "./board/move-motion.js";
 
 // Hydrated moves already use legal en passant. Custom FENs may name an

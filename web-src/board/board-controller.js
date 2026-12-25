@@ -1,5 +1,5 @@
 import { html } from "../html.js";
-import { Chess } from "chess.js";
+import { Chess } from "../chess.js";
 import { typedSquare } from "../board-navigation.js";
 import {
   MOVE_ANIM_SPEED_MS,
