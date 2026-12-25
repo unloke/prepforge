@@ -46,17 +46,17 @@ const isStandard = (game) => (game.variant ?? "standard") === "standard";
 // of waiting out the variant games past it.
 async function standardGames(resp, count) {
   const games = [];
-  let seen = 0;
+  let seen = 0, last = null;
   const take = (line) => {
     if (!line.trim()) return;
     seen += 1;
-    const game = JSON.parse(line);
-    if (isStandard(game)) games.push(game);
+    last = JSON.parse(line);
+    if (isStandard(last)) games.push(last);
   };
-  // Every game Lichess sent was a variant: whether a standard game comes next
-  // is unknown, which is not the same as having none.
+  // Lichess may have more games past the last one read. Any standard game among
+  // them started before that one, so its finish time bounds what is unknown.
   const finish = () => {
-    games.unknownPast = games.length < count && seen >= count + VARIANT_SLACK;
+    if (games.length < count && seen >= count + VARIANT_SLACK) games.unreadBefore = last.lastMoveAt || Infinity;
     return games;
   };
   const reader = resp.body?.getReader?.();
@@ -181,7 +181,6 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
     let best = null;
     reads.forEach((result, index) => {
       const game = result.value[0];
-      if (!game && result.value.unknownPast) throw new Error("Lichess sent only variant games");
       if (!game) return;
       if (typeof game?.id !== "string" || !game.id.trim() || !Number.isFinite(game.lastMoveAt)
         || game.lastMoveAt <= 0) {
@@ -198,6 +197,11 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
       const key = (g) => `${g.finished_at || ""}|${g.lichess_id || ""}`;
       if (!best || key(found) > key(best)) best = found;
     });
+    // An account whose games read were all variants only matters if a standard
+    // game past them could still be newer than the one found.
+    const newestFound = best ? Date.parse(best.finished_at) : 0;
+    const unknown = reads.findIndex(({ value }) => !value.length && value.unreadBefore > newestFound);
+    if (unknown >= 0) throw new Error(`The latest Lichess games of ${names[unknown]} are all variants`);
     if (moves && best && !best.pgn?.trim()) throw new Error("Missing Lichess game PGN");
     return best || { has_game: false };
   }

@@ -108,6 +108,15 @@ describe("createLichessGames", () => {
     expect(await onlyVariant.newest(["main", "alt"])).toMatchObject({ lichess_id: "old", source_account: "alt" });
   });
 
+  it("never opens an older game past an account's run of variants, nor lets an old run block a newer game", async () => {
+    const variants = Array.from({ length: 40 }, (_, i) => line({ id: `v${i}`, variant: "chess960", lastMoveAt: 1000 - i }));
+    const other = (lastMoveAt) => createLichessGames({ fetchImpl: async url => text(url.includes("/zh?")
+      ? variants.slice(0, Number(new URL(url).searchParams.get("max"))).join("") : line({ id: "std", lastMoveAt })) });
+    expect(await other(2000).newest(["zh", "main"])).toMatchObject({ lichess_id: "std", source_account: "main" });
+    await expect(other(500).newest(["zh", "main"])).rejects.toThrow("games of zh are all variants");
+    await expect(other(500).newest(["zh"])).rejects.toThrow("games of zh are all variants");
+  });
+
   it("skips variant games itself, past the newest one, and stops reading once it has enough", async () => {
     const body = [
       { id: "zh", variant: "crazyhouse", lastMoveAt: 30, pgn: "zh" },
