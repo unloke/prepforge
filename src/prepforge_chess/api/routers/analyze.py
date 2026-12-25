@@ -23,7 +23,7 @@ from prepforge_chess.services.browser_compute import (
     review_snapshot,
     validate_position_payload,
 )
-from prepforge_chess.services.pgn_import import PgnImportOptions, PgnImportService
+from prepforge_chess.services.pgn_import import PgnImportService
 from prepforge_chess.services.browser_compute import MissingEvaluationError
 from prepforge_chess.core.models import MoveClassification
 from prepforge_chess.storage.ports import AnalyzeRoutes, GameStore, UnitOfWork
@@ -72,7 +72,7 @@ def _import_pgn_for_analysis(
             "Remove the extra games, or use multi-game mode.".format(total)
         )
     statuses = service.import_parsed(
-        parsed, PgnImportOptions(skip_duplicate_lichess_games=True), owner_user_id=owner
+        parsed, owner_user_id=owner
     )
     games_summary = [
         {

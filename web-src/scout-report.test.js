@@ -589,12 +589,12 @@ describe("scout-report rendering", () => {
     }, "black")).replace(/\s+/g, " ");
     // Where you stand after your answer, their move's odds, and whether they played it.
     expect(stats).toContain("<dt>Your position</dt><dd class=\"scout-plan-eval is-up\">+0.4</dd>");
-    expect(stats).toContain("<dt>They play 1…c5</dt><dd>72%</dd>");
+    expect(stats).toContain("<dt>Model · 1…c5</dt><dd>72%</dd>");
     expect(stats).toContain("<dt>Seen</dt><dd>4 games</dd>");
     const bare = String(scoutPlanStatsHtml({ sans: ["e4"], personalModel: { ...pm, endCp: null, replyProb: null } }, "black"));
     expect(bare).not.toContain("Your position");
     expect(bare).toContain("<dd>Never</dd>");
-    expect(bare).not.toContain("They play");
+    expect(bare).not.toContain("Model ·");
 
     const html = scoutLineDetailHtml(
       {

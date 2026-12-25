@@ -128,7 +128,7 @@ class GameRepository(EvaluationRepository):
                     "source": game.source.value,
                     "initial_fen": game.initial_fen,
                     "uci_blob": uci_blob,
-                    "move_signature": codec.stored_move_signature(game.initial_fen, uci_blob),
+                    "move_signature": codec.move_signature_digest(codec.import_signature(game)),
                     "pgn": game.pgn,
                     "white": game.white,
                     "black": game.black,
@@ -144,7 +144,7 @@ class GameRepository(EvaluationRepository):
                 },
                 conflict=[t.games.c.id],
                 update_cols=(
-                    "source", "initial_fen", "uci_blob", "move_signature", "pgn", "white", "black", "result",
+                    "source", "initial_fen", "uci_blob", "pgn", "white", "black", "result",
                     "event", "site", "played_at", "lichess_id", "tags_json", "updated_at",
                 ),
                 coalesce_cols=("owner_user_id",),
@@ -152,16 +152,12 @@ class GameRepository(EvaluationRepository):
             self._save_moves_batched(conn, game, result)
 
     def save_imported_game(
-        self, game: Game, owner_user_id: Optional[str], signature: str, check_lichess_id: bool,
+        self, game: Game, owner_user_id: Optional[str], signature: str,
     ) -> str:
         """Return the winning game ID if another import committed after the batch lookup."""
         try:
             self.save_game(game, owner_user_id=owner_user_id)
         except IntegrityError:
-            if check_lichess_id and game.lichess_id:
-                existing = self.find_game_id_by_lichess_id(game.lichess_id, owner_user_id)
-                if existing is not None:
-                    return existing
             existing = self.existing_move_signature_ids(owner_user_id, [signature]).get(signature)
             if existing is None:
                 raise
@@ -244,20 +240,6 @@ class GameRepository(EvaluationRepository):
         if render_pgn:
             game.pgn = codec.export_pgn(game)
         return game
-
-    def find_game_id_by_lichess_id(
-        self, lichess_id: str, owner_user_id: Optional[str] = None
-    ) -> Optional[str]:
-        """Dedup lookup for a Lichess game. Owner-scoped: when an owner is supplied
-        only that owner's own copy counts, so two users importing the same game each
-        keep their own row instead of colliding on a shared one. Unscoped (None)
-        searches all stored games for internal import tools."""
-        stmt = select(t.games.c.id).where(t.games.c.lichess_id == lichess_id)
-        if owner_user_id is not None:
-            stmt = stmt.where(t.games.c.owner_user_id == owner_user_id)
-        with self.engine.connect() as conn:
-            row = conn.execute(stmt).mappings().first()
-        return row["id"] if row is not None else None
 
     def has_game(self, game_id: str) -> bool:
         with self.engine.connect() as conn:
@@ -585,20 +567,7 @@ class GameRepository(EvaluationRepository):
     def existing_move_signature_ids(
         self, owner_user_id: Optional[str], signatures: Iterable[str]
     ) -> Dict[str, str]:
-        """Map each of ``signatures`` that a stored game already has to that
-        game's id, so a re-imported game (no lichess id) is detected as a
-        duplicate AND resolved back to the already-stored game rather than a
-        fresh, unsaved candidate.
-
-        A signature is ``codec.move_signature``: the starting position PLUS the
-        UCI sequence, so two games with identical moves from different starting
-        positions stay distinct. Lookups go by the stored digest through
-        ``idx_games_owner_signature``, so an import reads only the games it
-        collides with and decodes none of them.
-
-        Owner-scoped: when an owner is supplied only that owner's games are
-        considered, so one user pasting a PGN another user already stored gets their
-        own owned copy rather than being bounced to the other user's game."""
+        """Fetch only the requested import identities in one indexed lookup."""
         by_digest = {codec.move_signature_digest(sig): sig for sig in signatures if sig}
         if not by_digest:
             return {}

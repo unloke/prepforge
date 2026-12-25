@@ -1,7 +1,8 @@
+import { positionOutcome } from "./chess-local.js";
 import { Chess } from "chess.js";
 import { prepKey as fenPosKey } from "./prep-match.js";
 
-export const COVERAGE_ALGORITHM_VERSION = "coverage-first-gap-v4";
+export const COVERAGE_ALGORITHM_VERSION = "coverage-first-gap-v5";
 export const DEFAULT_MAX_DEPTH = 16;
 export const DEFAULT_MAX_NODES = 200;
 export const DEFAULT_MIN_REACH = 0.005;
@@ -173,6 +174,13 @@ export async function runCoverageScan({
   const gapByPosMove = new Map();
   const reasons = new Set();
   let coveredMass = 0;
+  let checkmatedMass = 0;
+  function recordTerminal(outcome, mass) {
+    if (!outcome) return false;
+    if (outcome.winner && outcome.winner !== myColor) checkmatedMass += mass;
+    else coveredMass += mass;
+    return true;
+  }
   let unknownMass = 0;
   let gapMass = 0;
   let scannedNodes = 0;
@@ -182,7 +190,7 @@ export async function runCoverageScan({
     const known = facts?.positions.get(fen);
     if (known) return known;
     const chess = new Chess(fen);
-    const info = { terminal: chess.isGameOver(), side: chess.turn() === "w" ? "white" : "black" };
+    const info = { terminal: positionOutcome(chess), side: chess.turn() === "w" ? "white" : "black" };
     facts?.positions.set(fen, info);
     return info;
   }
@@ -196,7 +204,7 @@ export async function runCoverageScan({
 
   function processOpponentPredictions(item, node, info, predictions) {
     const { nodeId, reach, ply, transposed } = item;
-    const legal = info.legal ??= new Map(new Chess(node.fen).moves({ verbose: true }).map(m => [m.lan, m.san]));
+    const legal = info.legal ??= new Map(new Chess(node.fen).moves({ verbose: true }).map(m => [m.lan, m]));
     const probabilities = new Map();
     let total = 0;
     for (const p of predictions || []) {
@@ -220,13 +228,11 @@ export async function runCoverageScan({
       if (!prob) continue;
       const found = opponentChild(walk, node, uci);
       const child = found?.child || null;
-      let answered = false;
-      if (child) {
-        validateChild(found.parent, child, validatedEdges);
-        answered = position(child.fen).terminal || ownReplies(walk, child.id, validatedEdges).length > 0;
-      }
+      if (child) validateChild(found.parent, child, validatedEdges);
       const impact = reach * prob;
-      if (!answered) {
+      // The played edge determines the clocks, even for a transposed child.
+      if (recordTerminal(position(legal.get(uci).after).terminal, impact)) continue;
+      if (!child || !ownReplies(walk, child.id, validatedEdges).length) {
         gapMass += impact;
         const posMoveKey = `${posKey}:${uci}`;
         const existingGap = gapByPosMove.get(posMoveKey);
@@ -239,7 +245,7 @@ export async function runCoverageScan({
             gapId, nodeId, scopeId: rootNodeId, fen: node.fen, depth: node.depth || 0,
             existingOpponentNodeId: child?.id ?? null,
             kind: child ? "missing_reply" : "missing_branch",
-            reach, prob, impact, moveUci: uci, moveSan: legal.get(uci),
+            reach, prob, impact, moveUci: uci, moveSan: legal.get(uci).san,
             pathUcis: path.map((n) => n.uci), pathSans: path.map((n) => n.san || n.uci),
           };
           gapByPosMove.set(posMoveKey, gap);
@@ -268,7 +274,8 @@ export async function runCoverageScan({
       }
       const node = walk.byId.get(nodeId);
       const info = position(node.fen);
-      if (ply >= maxDepth || info.terminal) {
+      if (recordTerminal(info.terminal, reach)) continue;
+      if (ply >= maxDepth) {
         coveredMass += reach;
         continue;
       }
@@ -330,7 +337,7 @@ export async function runCoverageScan({
   return {
     algorithmVersion: COVERAGE_ALGORITHM_VERSION,
     ownPolicy: "prepared-weighted", rootNodeId: root.id, maxDepth,
-    coverage: coveredMass, coveredMass, gapMass, unknownMass, scannedNodes,
+    coverage: coveredMass, coveredMass, checkmatedMass, gapMass, unknownMass, scannedNodes,
     truncated: unknownMass > 0.00001, stopReasons: [...reasons],
     totalGapCount: gaps.length, omittedGapCount: Math.max(0, gaps.length - maxGaps),
     gaps: gaps.slice(0, maxGaps),

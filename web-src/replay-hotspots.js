@@ -9,11 +9,11 @@ const KINDS = {
   opponent_unprepared_branch: "left-prep",
 };
 
-function outcome(result, color) {
+export function replayOutcome(result, color) {
   if (result === "1/2-1/2") return "draw";
   if (result === "1-0") return color === "white" ? "win" : "loss";
   if (result === "0-1") return color === "black" ? "win" : "loss";
-  return "draw";
+  return "unknown";
 }
 
 export function aggregateReplayHotspots(games = []) {
@@ -52,19 +52,20 @@ export function aggregateReplayHotspots(games = []) {
     }
     const group = groups.get(key);
     group.count += 1;
-    const result = outcome(String(game.result || ""), group.user_color);
+    const result = replayOutcome(String(game.result || ""), group.user_color);
     if (result === "win") group.wins += 1;
     else if (result === "loss") group.losses += 1;
-    else group.draws += 1;
+    else if (result === "draw") group.draws += 1;
     group.entries.push({ game, index });
   });
   const hotspots = [...groups.values()];
   for (const group of hotspots) {
-    group.scorePct = Math.round(((group.wins + group.draws * 0.5) / group.count) * 100);
+    group.finished = group.wins + group.draws + group.losses;
+    group.scorePct = group.finished ? Math.round(((group.wins + group.draws * 0.5) / group.finished) * 100) : null;
   }
   hotspots.sort((a, b) =>
     b.count - a.count
     || (a.kind === "user-error" ? 0 : 1) - (b.kind === "user-error" ? 0 : 1)
-    || a.scorePct - b.scorePct);
+    || (a.scorePct ?? 101) - (b.scorePct ?? 101));
   return hotspots;
 }

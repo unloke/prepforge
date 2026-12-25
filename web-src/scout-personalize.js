@@ -1,4 +1,4 @@
-// Scout-ML v4 (v11) Personalization Pipeline for PrepForge Scout: HPOS_HYB (their opening
+// Scout-ML v4 (v12) Personalization Pipeline for PrepForge Scout: HPOS_HYB (their opening
 // statistics over the Maia3 base) + B4 Discounted Expectimax Prep Tree + B2 Passive Excess.
 // The WebGPU Track B twin (TB_M2_FINAL) trains only for Practice, when it is asked for: on
 // the plan's path it cost minutes on a few hundred games for the same rows.
@@ -39,9 +39,11 @@ function isBlackToMove(fen) {
 
 /** Convert White-POV Stockfish PV entry to side-to-move POV { uci, cp, mate }. */
 function whitePvToStm(pv, blackToMove) {
-  if (!pv) return null;
+  const cp = pv?.score_cp, mate = pv?.mate_in;
+  const hasMate = Number.isFinite(mate) && mate !== 0;
+  if (!Number.isFinite(cp) && !hasMate) return null;
   const sign = blackToMove ? -1 : 1;
-  return { uci: pv.pv_uci?.[0] || null, cp: pv.score_cp != null ? pv.score_cp * sign : null, mate: pv.mate_in != null ? pv.mate_in * sign : null };
+  return { uci: pv.pv_uci?.[0] || null, cp: Number.isFinite(cp) ? cp * sign : null, mate: hasMate ? mate * sign : null };
 }
 
 /**
@@ -123,13 +125,7 @@ export function createPrepTreeSfClient({
   function readSharedEval(fen) {
     if (!sharedEvalCache?.get) return null;
     const deep = sharedEvalCache.get(SCOUT_ENGINE_DEPTH, fen);
-    if (!deep || (deep.score_cp == null && deep.mate_in == null)) return null;
-    const sign = isBlackToMove(fen) ? -1 : 1;
-    return {
-      uci: deep.best_move_uci || deep.pv?.[0] || null,
-      cp: deep.score_cp != null ? deep.score_cp * sign : null,
-      mate: deep.mate_in != null ? deep.mate_in * sign : null,
-    };
+    return whitePvToStm(deep && { ...deep, pv_uci: [deep.best_move_uci || deep.pv?.[0]] }, isBlackToMove(fen));
   }
 
   return {
@@ -154,8 +150,8 @@ export function createPrepTreeSfClient({
           return res;
         }
         const snap = await query(fen, 1);
-        const stm = whitePvToStm(snap?.pvs?.[0], isBlackToMove(fen)) || { cp: 0 };
-        singleCache.set(fk, stm);
+        const stm = whitePvToStm(snap?.pvs?.[0], isBlackToMove(fen));
+        if (stm) singleCache.set(fk, stm);
         return stm;
       })().finally(() => inFlightSingle.delete(fk));
       inFlightSingle.set(fk, p);
@@ -179,7 +175,7 @@ export function createPrepTreeSfClient({
         const out = (snap?.pvs || [])
           .map((pv) => whitePvToStm(pv, black))
           .filter((pv) => pv && pv.uci && (pv.cp != null || pv.mate != null));
-        mpvCache.set(k, out);
+        if (out.length) mpvCache.set(k, out);
         if (out.length && !singleCache.has(fk)) singleCache.set(fk, out[0]);
         return out;
       })().finally(() => inFlightMpv.delete(k));
@@ -336,9 +332,9 @@ const MATE_CP = 10000;
 /** Your score in centipawns after your move, from a side-to-move read of the opponent. */
 async function yourCpAfterYourMove(sfClient, chess) {
   const read = await sfClient.evalSingle(chess.fen());
-  if (read?.wp != null) return read.wp === 0 ? MATE_CP : read.wp === 1 ? -MATE_CP : 0;
-  if (read?.mate != null && read.mate !== 0) return read.mate > 0 ? -MATE_CP : MATE_CP;
-  return -(read?.cp ?? 0);
+  if (read?.wp != null) return read.wp === 0 ? MATE_CP : read.wp === 1 ? -MATE_CP : read.wp === 0.5 ? 0 : null;
+  if (Number.isFinite(read?.mate) && read.mate !== 0) return read.mate > 0 ? -MATE_CP : MATE_CP;
+  return Number.isFinite(read?.cp) ? -read.cp : null;
 }
 
 /**
@@ -356,7 +352,7 @@ export async function verifyPlanRow(row, { oppColor, sfClient }) {
     if (!applyUciMove(chess, uci)) return null;
     if (!mine) continue;
     endCp = await yourCpAfterYourMove(sfClient, chess);
-    if (endCp < PLAN_USER_FLOOR_CP) return null;
+    if (endCp == null || endCp < PLAN_USER_FLOOR_CP) return null;
   }
   let engineAnswer = null;
   if (chess.turn() === yourTurn) {
@@ -365,7 +361,7 @@ export async function verifyPlanRow(row, { oppColor, sfClient }) {
     const mv = uci && applyUciMove(chess, uci);
     if (!mv) return null;
     endCp = await yourCpAfterYourMove(sfClient, chess);
-    if (endCp < PLAN_USER_FLOOR_CP) return null;
+    if (endCp == null || endCp < PLAN_USER_FLOOR_CP) return null;
     engineAnswer = { uci, san: mv.san };
   }
   return { ...row, engineAnswer, personalModel: { ...row.personalModel, endCp } };
@@ -384,9 +380,9 @@ function planRow({ ucis, oppColor, category, reach, replyProb, played, reachUcis
     personalModel: {
       // Positions from their games take their real share of games in the report (reach null):
       // how often they reach `reachUcis`, the position before the reply.
-      reachPct: reach == null ? null : Math.round(reach * 100),
+      reachPct: reach == null ? null : reach * 100,
       reachUcis,
-      replyProb: replyProb == null ? null : Math.round(replyProb * 100),
+      replyProb: replyProb == null ? null : replyProb * 100,
       replyUci: ucis.at(-1),
       played,
     },
@@ -420,7 +416,7 @@ export async function scorePassiveExcess({ candidates, policyBatchFn, sfSingleFn
   const sfCache = new Map();
   async function evalChildYourPov(parentFen, moveUci) {
     const ch = new Chess(parentFen);
-    if (!applyUciMove(ch, moveUci)) return 0.5;
+    if (!applyUciMove(ch, moveUci)) return null;
     const cfen = ch.fen();
     if (sfCache.has(cfen)) return sfCache.get(cfen);
     const term = terminalStmWinProb(ch);
@@ -443,7 +439,8 @@ export async function scorePassiveExcess({ candidates, policyBatchFn, sfSingleFn
     let topReplyUci = it.legalUcis[kept[0]], topReplyProb = -1, l1 = 0;
     for (let j = 0; j < kept.length; j++) {
       l1 += Math.abs(pPers[j] - pBase[j]);
-      if (pPers[j] > topReplyProb) { topReplyProb = pPers[j]; topReplyUci = it.legalUcis[kept[j]]; }
+      const prob = Math.exp(lpPers[kept[j]]);
+      if (prob > topReplyProb) { topReplyProb = prob; topReplyUci = it.legalUcis[kept[j]]; }
     }
     let ePers = 0, eBase = 0;
     // Since wpYou ∈ [0, 1], |E_pers[wp] - E_base[wp]| <= 0.5 * L1(pPers, pBase): skip SF when too small to be a habit.
@@ -452,6 +449,7 @@ export async function scorePassiveExcess({ candidates, policyBatchFn, sfSingleFn
         kept.map((idx) => evalChildYourPov(it.fen, it.legalUcis[idx])),
       );
       if (shouldCancel()) return [];
+      if (wps.some(wp => wp == null)) continue;
       for (let j = 0; j < kept.length; j++) {
         ePers += pPers[j] * wps[j];
         eBase += pBase[j] * wps[j];

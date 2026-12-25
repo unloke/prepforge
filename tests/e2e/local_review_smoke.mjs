@@ -14,16 +14,18 @@ try {
   const ready = () => page.waitForSelector('html[data-app-ready="true"]');
   await ready();
   await page.waitForFunction(() => navigator.serviceWorker.controller && crossOriginIsolated);
-  const review = async () => {
-    await page.evaluate(() => {
+  const review = async (pgn = "1. e4 e5 *") => {
+    await page.evaluate(text => {
       const box = document.querySelector("#pgn-input");
-      box.value = "1. e4 e5 *";
+      box.value = text;
       box.dispatchEvent(new Event("input", { bubbles: true }));
       box.dispatchEvent(new Event("paste"));
-    });
+    }, pgn);
     await page.waitForFunction(() => document.querySelector("#analysis-summary .rp-side") &&
       !document.querySelector('#analysis-job-dock .notice[data-state="running"]'), null, { timeout: 60000 });
   };
+  // Without a session the engine can still review locally.
+  await page.route("**/api/auth/guest", route => route.abort("internetdisconnected"), { times: 1 });
   await review();
   assert.deepEqual(posts, []);
   const cached = await page.evaluate(async () => {
@@ -36,6 +38,15 @@ try {
   await ready();
   assert(await page.evaluate(() => crossOriginIsolated && typeof SharedArrayBuffer === "function"));
   await page.context().setOffline(false);
+  // A working guest session saves the review on the server and registration
+  // keeps that session's owner ID and archive.
+  const guestSave = page.waitForResponse(r => r.url().endsWith("/api/analyze/save"), { timeout: 60000 });
+  await review("1. d4 d5 *");
+  const guestResponse = await guestSave;
+  assert(guestResponse.ok(), await guestResponse.text());
+  const guestGame = (await guestResponse.json()).game_id;
+  const guest = await (await page.request.get(base + "/api/auth/me")).json();
+  assert(guest.id && !guest.email);
   await page.goto(base + "/");
   await page.request.get(base + "/api/csrf");
   const csrf = (await page.context().cookies()).find(c => c.name === "pf_csrf").value;
@@ -44,6 +55,8 @@ try {
     headers: { "X-CSRF-Token": csrf },
   });
   assert(registered.ok(), await registered.text());
+  assert.equal((await registered.json()).id, guest.id);
+  assert((await page.request.get(base + "/api/analyses/" + guestGame)).ok());
   await page.goto(base + "/#/analyze");
   await page.reload();
   await ready();

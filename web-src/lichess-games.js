@@ -1,3 +1,4 @@
+import { caughtUpPrefix } from "./account-keys.js";
 // The public Lichess game export, read by the browser. PrepForge's server never
 // calls Lichess for games: a rate limit is this visitor's own, not shared by
 // every user behind the server's address.
@@ -233,7 +234,7 @@ export function createGameRecorder({ lichessGames, postJson, setStatus }) {
   const pending = new Set(), completed = new Map();
   return async (heads, count, sameAccount, owner) => {
     const entries = Object.entries(heads).flatMap(([name, id]) => {
-      const key = `prepforge.lichessCaughtUp:${owner}:${name.toLowerCase()}`;
+      const key = `${caughtUpPrefix(owner)}${name.toLowerCase()}`;
       const token = `${key}:${id}`;
       if (pending.has(token) || completed.get(key) === id) return [];
       try { if (globalThis.localStorage?.getItem(key) === id) return []; } catch { /* storage disabled */ }

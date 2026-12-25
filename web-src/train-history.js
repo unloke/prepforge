@@ -1,3 +1,5 @@
+import { wasDeleted } from "./core/account-deletion.js";
+import { historyKey as keyFor } from "./account-keys.js";
 // Completed Train runs of every mode (Due queue, Rehearse, Practice; Blitz is a
 // flag on a Due run), kept in this browser and scoped to the
 // signed-in owner. One JSON document per account, newest first by finish time,
@@ -11,8 +13,6 @@
 import { countOf } from "./plural.js";
 import { sessionMoves } from "./train-moves.js";
 
-const PREFIX = 'pf.trainHistory:';
-
 export const HISTORY_LIMITS = {
   runs: 100,
   // UTF-8 bytes of the whole serialized value for one account: the JSON string
@@ -25,7 +25,6 @@ const utf8 = text => encoder.encode(text).length;
 // `{"v":1,"runs":[]}`: the wrapper every document carries before any record.
 const DOC_BYTES = utf8('{"v":1,"runs":[]}');
 const serialize = runs => JSON.stringify({ v: 1, runs });
-const keyFor = ownerId => `${PREFIX}${encodeURIComponent(ownerId)}`;
 const isCount = value => Number.isInteger(value) && value >= 0;
 
 function browserStorage() {
@@ -76,7 +75,7 @@ function readRuns(ownerId, storage) {
 
 // One finished run of any mode, recorded once per session generation.
 export function saveRun(ownerId, run, storage = browserStorage()) {
-  if (!ownerId || !storage || !isRun(run)) return false;
+  if (!ownerId || wasDeleted(ownerId) || !storage || !isRun(run)) return false;
   try {
     const previous = readRuns(ownerId, storage);
     // The same session generation was already recorded: keep that record.

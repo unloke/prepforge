@@ -106,9 +106,9 @@ def test_another_move_order_into_a_prepared_position_stays_in_preparation():
     # Move clocks do not prevent a transposition, but disabled branches do.
     rep.root_node.children[0].is_enabled = False
     disabled = match_game_to_repertoire(moves, rep, Color.WHITE)
-    assert disabled.departure_ply == 1
-    assert disabled.reentry_ply is None
-    assert disabled.reentry_node_ids == ()
+    assert disabled is None  # no enabled moves, hence no preparation
+    rep.root_node.children.clear()
+    assert match_game_to_repertoire(moves, rep, Color.WHITE) is None
 
 
 _NIMZO = ["d2d4", "g8f6", "c2c4", "e7e6", "b1c3", "f8b4", "e2e3", "e8g8", "f1d3"]

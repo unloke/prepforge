@@ -140,3 +140,27 @@ describe("scout-personalize", () => {
     await sfClient.close();
   });
 });
+
+it("never caches an empty engine snapshot as equality", async () => {
+  let pvs = [];
+  const client = createPrepTreeSfClient({ createProvider: () => ({
+    open: async () => {}, update: async () => {}, close: async () => {},
+    snapshot: () => ({ running: false, current_depth: 1, pvs }),
+  }) });
+  const verify = () => verifyPlanRow({ ucis: ["e2e4"] }, { oppColor: "black", sfClient: client });
+  try {
+    expect(await verify()).toBeNull();
+    pvs = [{ score_cp: NaN }];
+    expect(await verify()).toBeNull();
+    pvs = [{ score_cp: 0, pv_uci: ["e7e5"] }];
+    expect((await verify()).personalModel.endCp).toBeCloseTo(0);
+  } finally { await client.close(); }
+});
+
+it("withholds unknown evaluations and distinguishes equal, winning and losing scores", async () => {
+  const verify = value => verifyPlanRow({ ucis: ["e2e4"] }, { oppColor: "black", sfClient: { evalSingle: async () => value } });
+  for (const value of [null, {}, { cp: NaN }, { cp: Infinity }, { cp: "0" }, { wp: NaN }, { mate: 0 }, { mate: 2 }, { cp: 91 }])
+    expect(await verify(value)).toBeNull();
+  for (const [value, cp] of [[{ cp: 0 }, 0], [{ cp: 90 }, -90], [{ cp: -5 }, 5], [{ mate: -2 }, 10000], [{ wp: 0.5 }, 0]])
+    expect((await verify(value)).personalModel.endCp).toBeCloseTo(cp);
+});

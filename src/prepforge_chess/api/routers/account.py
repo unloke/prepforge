@@ -122,6 +122,7 @@ def export_account(
 
 
 class DeleteAccountBody(BaseModel):
+    account_id: str
     confirm: str
 
 
@@ -138,11 +139,14 @@ def delete_account(
 ) -> dict[str, Any]:
     """Delete the account and everything it owns — a completable flow (F-05).
 
-    Requires the explicit ``confirm: "DELETE"`` payload. Returns per-table
+    Requires the confirmed account ID and ``confirm: "DELETE"``. Returns per-table
     counts so the user (and support) can see what happened. Every session and
     reset token dies with the account, and public share links stop resolving
     because their repertoire rows are gone. Already-made copies by other users
     (forks) are independent and cannot be recalled."""
+    # A different tab may have replaced the session since the dialog opened.
+    if body.account_id != user.id:
+        raise HTTPException(status_code=409, detail="Account changed. Reload and try again.")
     if body.confirm != "DELETE":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

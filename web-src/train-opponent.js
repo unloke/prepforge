@@ -1,3 +1,4 @@
+import { prepKey } from "./prep-match.js";
 // Opponent-reply picker for Practice game. Pure: explorer rows / repertoire
 // children / Maia policy + legal UCIs in, one UCI out. No DOM, no network.
 
@@ -205,11 +206,18 @@ export function pickOpponentReply({
 }
 
 /** After an opponent UCI is applied, decide whether the play session is over. */
-export function playPositionAfterReply(board) {
+function repeatedPosition(play, fen) {
+  if (!play?.startFen || !(play.history?.length >= 8)) return false;
+  const key = prepKey(fen);
+  let visits = prepKey(play.startFen) === key ? 1 : 0;
+  for (const ply of play.history) if (prepKey(ply.fenAfter) === key && ++visits === 3) return true;
+  return false;
+}
+
+export function playPositionAfterReply(board, play) {
   const status = (board && board.status) || {};
   const mate = !!status.is_checkmate;
-  const stale = !!status.is_stalemate;
-  if (mate || stale) {
+  if (mate || status.is_draw || status.is_stalemate || repeatedPosition(play, board.fen)) {
     return {
       terminal: true,
       active: false,

@@ -25,14 +25,16 @@ function sideOf(color) {
   return color === "w" ? "white" : "black";
 }
 
+export const escapePgnValue = (name) => String(name).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]+/g, " ");
+
 export function extractHeaders(pgnText) {
   const headers = {};
-  const headerRe = /^\s*(?:\[(\w+)\s+"([^"]*)"\][ \t]*(?:\r?\n|$)|(\{[^}]*\}|;[^\r\n]*))/;
+  const headerRe = /^\s*(?:\[([\w+#=:-]+)\s+"((?:[^"\\\r\n]|\\.)*)"\][ \t]*(?:\r?\n|$)|(\{[^}]*\}|;[^\r\n]*))/;
   let movetext = pgnText;
   let comments = "";
   let match;
   while ((match = headerRe.exec(movetext)) !== null) {
-    if (match[1]) headers[match[1]] = match[2];
+    if (match[1]) headers[match[1]] = match[2].replace(/\\(["\\])/g, "$1");
     else comments += match[3] + "\n";
     movetext = movetext.slice(match[0].length);
   }
@@ -132,15 +134,17 @@ export function splitPgnGames(text) {
   let start = 0, moves = false, finished = false, depth = 0;
   const tags = new Set();
   // Only a top-level result ends movetext. Keep trailing comments with it.
-  const tokens = /^[ \t]*\[\w+[ \t]+"[^\r\n]*\]|\{[^}]*(?:\}|(?![\s\S]))|;[^\r\n]*|[()]|[^\s{}();]+/gm;
+  const tokens = /^([ \t]*\[([\w+#=:-]+)[ \t]+"[^\r\n]*"\][ \t]*$)|\{[^}]*(?:\}|(?![\s\S]))|;[^\r\n]*|[()]|[^\s{}();]+/gm;
   for (const match of text.matchAll(tokens)) {
     const token = match[0].trim();
     if (/^[{;]/.test(token)) continue;
     if (token === "(") { depth++; continue; }
     if (token === ")") { depth = Math.max(0, depth - 1); continue; }
+    // A line header outside a comment starts a new game even if a prior
+    // variation never closed. Parse that broken block independently.
+    const tag = !!match[1], name = match[2];
+    if (tag) depth = 0;
     if (depth) continue;
-    const tag = token.startsWith("[");
-    const name = tag ? token.match(/^\[(\w+)/)?.[1] : null;
     if ((moves && (tag || finished)) || (name && tags.has(name))) {
       tags.clear();
       blocks.push(text.slice(start, match.index).trim());
@@ -230,9 +234,5 @@ export function treeToMovetext(root, sourcePgn) {
 // A PGN's header block as a plain object ("[White \"X\"]" -> White: "X"). The
 // Analyze head and the self-orientation read it; a game with no headers is {}.
 export function pgnHeaderTags(pgnText) {
-  const tags = {};
-  const re = /^\s*\[(\w+)\s+"([^"]*)"\]\s*$/gm;
-  let match;
-  while ((match = re.exec(pgnText)) !== null) tags[match[1]] = match[2];
-  return tags;
+  return extractHeaders(pgnText || "").headers;
 }

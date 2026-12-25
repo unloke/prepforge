@@ -1,3 +1,4 @@
+import { wasDeleted } from "./core/account-deletion.js";
 // Finished analysis is user work, not an evictable cache. Payload and metadata
 // commit in one IndexedDB transaction; quota failure keeps the caller's memory copy.
 const DATABASE = "prepforge-analysis-checkpoints";
@@ -38,12 +39,21 @@ async function transaction(mode, action) {
   } finally { db.close(); }
 }
 
+export function deleteOwnerCheckpoints(owner) {
+  return transaction("readwrite", (payloads, metadata) => {
+    const range = IDBKeyRange.bound([owner], [owner, []]);
+    payloads.delete(range);
+    metadata.delete(range);
+  });
+}
+
 export async function saveCheckpoint(checkpoint) {
   try {
     if (!checkpoint.requestId) return false;
     const payload = { ...checkpoint, ownerId: checkpoint.ownerId || null, savedAt: checkpoint.savedAt || Date.now() };
     const key = checkpointKey(payload.gameId, payload.ownerId);
     await transaction("readwrite", (payloads, metadata) => {
+      if (wasDeleted(payload.ownerId)) throw new Error("Account deleted");
       payloads.put(payload, key);
       metadata.put({ gameId: payload.gameId, ownerId: payload.ownerId || "", savedAt: payload.savedAt,
         version: payload.requestId }, key);

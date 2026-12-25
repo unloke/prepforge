@@ -10,6 +10,8 @@
 // Pure functions + an injected-deps fetcher, unit-testable without network/DOM.
 
 import { queueLichess } from "./lichess-queue.js";
+import { prepKey, positions } from "./prep-match.js";
+import { START_FEN } from "./core/board-constants.js";
 import { Chess } from "chess.js";
 import { preparationValue, routeKey, opponentOnlyReach } from "./scout-preparation-value.js";
 import { decisionShifted } from "./scout-decisions.js";
@@ -50,7 +52,7 @@ export const SCOUT_MIN_ROUTE_REACH = 0.1;
 import { opponentMoveProbability } from "./scout-probability.js";
 export const SCOUT_STOCKFISH_DEPTH = 8;
 export const SCOUT_MAIA_LIMIT = 12;
-export const SCOUT_SCORING_VERSION = 11;
+export const SCOUT_SCORING_VERSION = 12;
 /** Rows in a Scout game plan, from the placeholders to the finished plan. */
 export const PLAN_ROWS = 8;
 export const SCOUT_THINK_TIME_CLAMP_MIN = 0.7;
@@ -1049,8 +1051,14 @@ function pickRepertoireReplyUci(children) {
 /** Next move in the player's repertoire after the opponent line (mainline-aware). */
 export function suggestReplyFromRepertoire(lookup, lineUcis) {
   const { covered, deepestNodeId } = lineCoverage(lookup, lineUcis);
-  if (covered < lineUcis.length || !deepestNodeId) return null;
-  const uci = pickRepertoireReplyUci(lookup.childUci.get(deepestNodeId));
+  let uci = covered === lineUcis.length && deepestNodeId && pickRepertoireReplyUci(lookup.childUci.get(deepestNodeId));
+  // A suggestion can borrow an answer from a transposition. Keep lineCoverage
+  // exact for the editor, which must append at the actual missing edge.
+  if (!uci && lookup.rootId && lookup.kids) {
+    const fen = replayUcis(lineUcis, true);
+    const peers = fen && positions(lookup).get(prepKey(fen));
+    if (peers) uci = pickRepertoireReplyUci(peers.flatMap(peer => [...(lookup.childUci.get(peer.nodeId) || [])]));
+  }
   return uci ? { uci, source: "repertoire" } : null;
 }
 
@@ -1066,7 +1074,9 @@ export function attachPrepReplies(targets, { lookups = [], refutations = [], opp
     let suggestedReply = null;
     for (const { lookup } of lookups || []) {
       const fromRep = suggestReplyFromRepertoire(lookup, target.ucis);
-      if (fromRep) {
+      // The plan score belongs to the verified move. Never substitute a
+      // different, unchecked book move under that score.
+      if (fromRep && (!target.engineAnswer || target.engineAnswer.uci === fromRep.uci)) {
         suggestedReply = fromRep;
         break;
       }
@@ -1190,14 +1200,17 @@ export function moveDistribution(root, { slipMinGames = SLIP_MIN_GAMES } = {}) {
 
 // Build a parent->children uci lookup from a /api/build/load payload's flat nodes.
 export function repertoireChildLookup(nodes) {
+  const kids = new Map();
   const childUci = new Map(); // parentId -> Map<uci, { id, is_mainline, is_enabled }>
   let rootId = null;
   for (const node of nodes || []) {
     if (node.depth === 0) {
-      rootId = node.id;
+      if (node.is_enabled !== false) rootId = node.id;
       continue;
     }
     if (node.is_enabled === false) continue;
+    if (!kids.has(node.parent_id)) kids.set(node.parent_id, []);
+    kids.get(node.parent_id).push(node);
     if (!childUci.has(node.parent_id)) childUci.set(node.parent_id, new Map());
     childUci.get(node.parent_id).set(node.uci, {
       id: node.id,
@@ -1205,7 +1218,7 @@ export function repertoireChildLookup(nodes) {
       is_enabled: node.is_enabled !== false,
     });
   }
-  return { rootId, childUci };
+  return { rootId, rootFen: START_FEN, childUci, kids };
 }
 
 // Walk one opponent line through my tree: how many plies are covered, and the id

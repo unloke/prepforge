@@ -20,7 +20,7 @@ at a selected playing strength. Both run in the browser.
 
 ### Build a repertoire
 
-Create lines on the board or import a PGN; every chapter of a study joins one tree. Edit branches, choose a mainline and
+Create lines on the board or import a PGN. Study chapters that connect to the tree are merged. PrepForge lists any chapters left out. Edit branches, choose a mainline and
 add comments and board annotations. Compare Masters and Players data in Explorer,
 or consult the engine. Generate continues the selected line from its last move;
 set a coverage target for the next two moves.
@@ -53,6 +53,7 @@ Due moves run in repertoire order, keeping shared opening context between lines.
 Answers advance locally while progress saves in the background.
 Random positions require a Stockfish evaluation between −1.5 and +1.5, with no forced mate.
 Practice supports promotion choices and premoves while the opponent thinks.
+It resumes book play after transpositions and automatically takes a draw on threefold repetition or the fifty-move rule.
 Once the Lichess book runs out, Maia takes over without a network lookup on
 every move. Analyze game starts the full review automatically.
 Click an empty square to cancel a premove and clear your board annotations.
@@ -67,8 +68,7 @@ Games, Analyze and mixed training use your active repertoires and those
 shared directly or through a team. Transpositions count, and Retry accepts
 every enabled reply for your colour at the same position. Public links do
 not join this set. Your training history stays personal.
-Reopening Games checks cached games against current preparation without grading
-them again. Analyze from Games or Scout opens a saved review or starts one.
+Reopening Games rematches cached games against current preparation. Selections with external names or partial results are fetched again. Hotspots counts unfinished games as occurrences but excludes them from scores. Analyze from Games or Scout opens a saved review or starts one.
 For linked accounts, playing a prepared move earns a Good review at the game's
 finish time if it is newer than your last review. A missed move goes back into practice.
 Games with no valid finish time are shown without automatic grading.
@@ -80,7 +80,8 @@ open a new tree at that point.
 Paste a PGN, open a .pgn file, or load a recent Lichess or practice game: the game
 is reviewed as soon as it opens. Paste up to 20 games together. The first
 playable game stays on screen while the others run in order. The picker
-shows each result and flags invalid games. Keep the tab open until the batch finishes. PrepForge imports the PGN into your library and saves the browser's grades. The review shows move classifications,
+shows each result and flags invalid games. Keep the tab open until the batch finishes. With a guest or registered session, PrepForge saves the PGN and the browser's move grades on the server. Signing up keeps your guest archive.
+Imports use the Lichess game ID when available. Other games are identified by the starting position, headers and annotated moves. The review shows move classifications,
 the evaluation graph and turning points. Expand Game Report for player accuracy
 and phase statistics. Errors appear in move order on White and Black tracks,
 using chess annotations (?!, ?, ??). Hover to preview a position and its loss; click
@@ -95,6 +96,7 @@ use **+ Repertoire** on the prep departure row to save the line up to that move.
 
 Scout reads a player's Lichess games, filters by colour and time control, and
 surfaces opening lines to investigate. Select a first move to filter the lines.
+Plan rows distinguish observed game shares from model estimates conditional on your moves.
 Inspect a line on the board, analyze it or add it to a
 repertoire. Deep scan checks games for engine-detected mistakes and refutations.
 
@@ -155,7 +157,7 @@ isolation, which the app's server supplies.
 | JavaScript SPA, built with Vite | Browser | Board, repertoire editor and workspaces |
 | Stockfish (WASM) | Browser | Position evaluation and candidate lines |
 | Maia3 (ONNX) | Browser | Human move predictions and practice opponent |
-| FastAPI | Server | Accounts, validation, classification, sharing and sync |
+| FastAPI | Server | Accounts, validation and storage of browser grades, sharing and sync |
 | PostgreSQL / SQLite | Server | Repertoires, games, analyses and training progress |
 
 Engine search and model inference run on the client. Accounts and saved work use

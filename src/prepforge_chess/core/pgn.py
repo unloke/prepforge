@@ -145,6 +145,11 @@ class _Reader:
         self.branch_from = None
         self.starting = []
 
+    def finish(self) -> Game:
+        if self.stack:
+            self.game.errors.append("Unmatched opening parenthesis")
+        return self.game
+
     def close(self) -> None:
         if self.stack:
             self.node, self.board = self.stack.pop()
@@ -160,11 +165,11 @@ def read_games(text: str) -> Iterator[Game]:
         kind = "tag" if match.group("tag") is not None else match.lastgroup
         if kind == "tag":
             if reader is not None and reader.moved:
-                yield reader.game
+                yield reader.finish()
                 reader = None
             if reader is None:
                 reader = _Reader(Game())
-            reader.game.headers[match.group("tag")] = match.group("value")
+            reader.game.headers[match.group("tag")] = re.sub(r'\\(["\\])', r'\1', match.group("value"))
             continue
         if kind == "escape" or token.startswith(";") or token[0].isdigit() and token.endswith("."):
             continue
@@ -179,7 +184,7 @@ def read_games(text: str) -> Iterator[Game]:
                 if not reader.skip:
                     reader.close()
             elif kind == "result" and not reader.stack:
-                yield reader.game
+                yield reader.finish()
                 reader = None
             continue
         if kind == "comment":
@@ -206,7 +211,7 @@ def read_games(text: str) -> Iterator[Game]:
             if not reader.stack:
                 if reader.game.headers["Result"] == "*":
                     reader.game.headers["Result"] = token
-                yield reader.game
+                yield reader.finish()
                 reader = None
         elif kind == "word" and _MOVE.match(token):
             if token.startswith(("--", "Z0")):
@@ -226,7 +231,7 @@ def read_games(text: str) -> Iterator[Game]:
             reader.board.push(uci)
             reader.node = child
     if reader is not None:
-        yield reader.game
+        yield reader.finish()
 
 
 def _join(existing: str, body: str) -> str:
@@ -246,10 +251,15 @@ def _comment(text: str) -> str:
     return "{ " + text.replace("}", "").strip() + " }"
 
 
+def _header(key: str, value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'[{key} "{escaped}"]'
+
+
 def export(game: Game) -> str:
-    lines = ['[{0} "{1}"]'.format(key, game.headers.get(key, default))
+    lines = [_header(key, game.headers.get(key, default))
              for key, default in zip(ROSTER, _ROSTER_DEFAULTS)]
-    lines += ['[{0} "{1}"]'.format(key, value)
+    lines += [_header(key, value)
               for key, value in game.headers.items() if key not in ROSTER]
     tokens: List[str] = []
     if game.comment:

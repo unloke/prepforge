@@ -468,7 +468,7 @@ def decode_analysis_moves(payload: Optional[bytes]) -> List[MoveRecord]:
 
 
 def move_signature(initial_fen: Optional[str], moves: Iterable[str]) -> str:
-    """Identity signature for import dedupe: starting position + UCI sequence.
+    """Starting position + UCI sequence for migration 71a953683595.
 
     The initial FEN is part of the signature on purpose: two games sharing a move
     sequence but starting from different positions (FEN-tagged set-ups, Chess960)
@@ -479,8 +479,21 @@ def move_signature(initial_fen: Optional[str], moves: Iterable[str]) -> str:
     return "{0}|{1}".format(fen, encode_uci_sequence(moves))
 
 
+def import_signature(game: Game) -> str:
+    """A provider game or a canonical local PGN, independent of engine analysis.
+
+    The PGN reader has already serialized the movetext (including annotations
+    and variations). Sort headers separately so tag order does not matter.
+    """
+    if game.lichess_id:
+        return "lichess:" + game.lichess_id
+    headers = {k: v for k, v in game.tags.items() if k not in ("FEN", "SetUp")}
+    body = (game.pgn or "").partition("\n\n")[2]
+    return json.dumps([game.initial_fen, headers, body, game_uci_blob(game)], sort_keys=True)
+
+
 def move_signature_digest(signature: str) -> bytes:
-    """The stored, indexed form of a ``move_signature``: its 32-byte SHA-256.
+    """The stored, indexed form of an import identity is its 32-byte SHA-256.
 
     A fixed-size digest keeps the ``(owner_user_id, move_signature)`` index
     small however long the game is; callers compare digests, never decode."""
@@ -488,7 +501,7 @@ def move_signature_digest(signature: str) -> bytes:
 
 
 def stored_move_signature(initial_fen: Optional[str], uci_blob: str) -> bytes:
-    """``games.move_signature`` for a stored row. A row whose initial FEN does
+    """Digest used by migration 71a953683595. A row whose initial FEN does
     not parse keeps its raw FEN in the signature: no import can produce that
     FEN, so the row simply never matches."""
     try:

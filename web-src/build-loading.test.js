@@ -159,14 +159,14 @@ describe("repertoire load isolation", () => {
     expect(h.urlOperations).toEqual([{ href: "/#/build?rep=B", push: true }]);
   });
 
-  it("hydration during a Build load cannot rewrite its URL", async () => {
+  it("hydration applies the current sharing role without rewriting the Build URL", async () => {
     const appState = {
       buildLoading: true, build: null, buildNodeById: new Map(),
       buildPending: [], buildPendingDeletes: [], buildIdMap: {},
     };
-    const syncWorkspaceUrl = vi.fn(), announceRepertoireChanged = vi.fn();
+    const syncWorkspaceUrl = vi.fn(), announceRepertoireChanged = vi.fn(), updateBuildReadOnlyUi = vi.fn();
     const hydrate = compile("async function hydrateBuild(", {
-      ...asSlices(appState), coverageView: null, clearTimeout: vi.fn(), boards: {}, announceRepertoireChanged, LAST_BUILD_KEY: "", writeLayoutPref: vi.fn(), buildMastery: { refresh: vi.fn() },
+      ...asSlices(appState), coverageView: null, clearTimeout: vi.fn(), boards: {}, announceRepertoireChanged, updateBuildReadOnlyUi, LAST_BUILD_KEY: "", writeLayoutPref: vi.fn(), buildMastery: { refresh: vi.fn() },
       renderBuildRepHeader: vi.fn(), selectBuildNode: vi.fn(async () => {}),
       reapplyPendingBuildNodes: vi.fn(), reapplyPendingBuildDeletes: vi.fn(),
       indexBuildNodes: (nodes) => new Map(nodes.map((node) => [node.id, node])),
@@ -175,9 +175,13 @@ describe("repertoire load isolation", () => {
       setBuildSync: vi.fn(), scheduleBuildFlush: vi.fn(),
     });
     const payload = { repertoire_id: "B", nodes: [{ id: "root", depth: 0 }], selected_node_id: "root" };
-    await hydrate(payload);
+    for (const role of ["view", "copy", "edit", "owner"]) {
+      const refreshed = { ...payload, role };
+      await hydrate(refreshed);
+      expect(updateBuildReadOnlyUi).toHaveBeenLastCalledWith(refreshed);
+      expect(announceRepertoireChanged).toHaveBeenLastCalledWith({ repertoireId: "B", tree: refreshed });
+    }
     expect(syncWorkspaceUrl).not.toHaveBeenCalled();
-    expect(announceRepertoireChanged).toHaveBeenCalledWith({ repertoireId: "B", tree: payload });
   });
 
   it("restores the cached tree and replaces the failed URL after a 503", async () => {

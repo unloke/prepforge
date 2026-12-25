@@ -47,10 +47,10 @@ import { handoffs, persistence, shell } from "../core/app-context.js";
 
 const { openSettingsSection, switchView, syncWorkspaceUrl } = shell, { repertoiresChanged } = handoffs, { hardFlushBuild, scheduleBuildFlush } = persistence;
 // The shell's own: the Build view it creates and the Library's repertoire menu.
-let captureBuildContext, closeRepertoireContextMenu, ensureBuildView, handleRepertoireContextAction, preloadBuildGen, renderBuildRepHeader;
+let captureBuildContext, closeRepertoireContextMenu, ensureBuildView, handleRepertoireContextAction, preloadBuildGen, renderBuildRepHeader, updateBuildReadOnlyUi;
 
 export function createBuildSession(view) {
-  ({ captureBuildContext, closeRepertoireContextMenu, ensureBuildView, handleRepertoireContextAction, preloadBuildGen, renderBuildRepHeader } = view);
+  ({ captureBuildContext, closeRepertoireContextMenu, ensureBuildView, handleRepertoireContextAction, preloadBuildGen, renderBuildRepHeader, updateBuildReadOnlyUi } = view);
   initBuildDockLayout();
   return {
     buildBranchContext, buildBranchKey, buildGoBack, buildGoForward, buildGoRoot, buildGoToEnd,
@@ -102,6 +102,7 @@ async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = 
   const prevRevision = buildState.build?.revision;
   const treeEdited = payload.repertoire_id === prevRepId && prevRevision != null && payload.revision !== prevRevision;
   buildState.build = payload;
+  updateBuildReadOnlyUi(payload);
   writeLayoutPref(LAST_BUILD_KEY, payload.repertoire_id);
   buildState.buildNodeById = indexBuildNodes(payload.nodes);
   if (!treeEdited || !buildState.buildMastery) void buildMastery.refresh();

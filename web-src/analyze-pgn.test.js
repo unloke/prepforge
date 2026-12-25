@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { parsePgn, treeToMovetext } from "./analyze-pgn.js";
+import { parsePgn, pgnHeaderTags, splitPgnGames, treeToMovetext } from "./analyze-pgn.js";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -315,4 +315,13 @@ describe("round-trip", () => {
       treesEquivalent(first.root, second.root);
     });
   }
+});
+
+it("isolates an unclosed variation and reads escaped tags without splitting comments", () => {
+  const text = '[Event "Broken"]\n\n1. e4 (1. d4 *\n\n[Event "Round \\"A\\""]\n\n1. d4 {\n[Event "Not a game"]\n} d5 *';
+  const games = splitPgnGames(text);
+  expect(games).toHaveLength(2);
+  expect(parsePgn(games[0]).ok).toBe(false);
+  expect(parsePgn(games[1])).toMatchObject({ ok: true, headers: { Event: 'Round "A"' } });
+  expect(pgnHeaderTags(games[1])).toEqual({ Event: 'Round "A"' });
 });

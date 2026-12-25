@@ -110,8 +110,17 @@ uv run python -m prepforge_chess.services.data_lifecycle
 ## Storage and engine boundaries
 
 FastAPI stores accounts, repertoires, analyses and training progress. Browser
-Stockfish and Maia3 perform chess search and model inference; the API validates,
-classifies and persists their results.
+Stockfish and Maia3 perform chess search and model inference. The browser classifies moves.
+The API checks the submitted grades against the game and persists them for guest and registered sessions.
+
+An import uses the same owner-scoped identity for batch lookup, insertion and concurrent conflicts.
+The indexed digest covers the Lichess game ID or the canonical PGN including headers,
+initial position, annotations and variations. Editing a study preserves its original import identity.
+Engine evaluations remain position-based.
+
+Account deletion requires the confirmed `account_id` and `confirm` set to `DELETE`.
+After success the browser erases the owner's local data and signals other open tabs.
+Site storage in other browser profiles and on other devices is independent.
 
 Alembic defines the live schema. Use `alembic upgrade head` through the project
 environment to initialize it. Production uses PostgreSQL; local development

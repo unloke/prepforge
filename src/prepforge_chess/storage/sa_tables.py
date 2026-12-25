@@ -150,8 +150,7 @@ games = Table(
     Column("source", Text, nullable=False),
     Column("initial_fen", Text, nullable=False),
     Column("uci_blob", Text, nullable=False),
-    # codec.stored_move_signature: SHA-256 of initial position + UCI sequence,
-    # the import dedupe key.
+    # Immutable import identity (codec.import_signature), scoped to this account.
     Column("move_signature", LargeBinary, nullable=False),
     Column("pgn", Text),
     Column("white", Text),

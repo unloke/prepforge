@@ -1,3 +1,4 @@
+import { playKey } from "../account-keys.js";
 import { html } from "../html.js";
 import { enterOnce } from "../list-enter.js";
 import { countOf } from "../plural.js";
@@ -436,9 +437,7 @@ function syncPlayColorLock() {
 }
 
 function playRepertoireStorageKey() {
-  const identity = appState.accountUsername || appState.accountUserId || "guest";
-  const safe = String(identity).trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "_") || "guest";
-  return `prepforge.play_repertoires.${safe}`;
+  return playKey(currentOwnerId() || "guest");
 }
 
 function persistPlayRepertoireIds() {

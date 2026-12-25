@@ -15,6 +15,7 @@ describe("localBoardInfo", () => {
       is_check: false,
       is_checkmate: false,
       is_stalemate: false,
+      is_draw: false,
     });
   });
 

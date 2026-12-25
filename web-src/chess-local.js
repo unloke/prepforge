@@ -18,14 +18,16 @@ function sideWord(chess) {
 // _board_payload(). Throws on a malformed FEN (chess.js raises) — callers already
 // guard board calls in try/catch.
 function boardInfoFromChess(chess) {
+  const outcome = positionOutcome(chess);
   return {
     fen: chess.fen(),
     side_to_move: sideWord(chess),
     legal_moves: chess.moves({ verbose: true }).map(uciOf),
     status: {
       is_check: chess.isCheck(),
-      is_checkmate: chess.isCheckmate(),
-      is_stalemate: chess.isStalemate(),
+      is_checkmate: outcome?.kind === "checkmate",
+      is_stalemate: outcome?.kind === "stalemate",
+      is_draw: outcome?.winner === null,
     },
   };
 }
@@ -194,11 +196,17 @@ export function localGameOver(fen) {
   } catch (_) {
     return null;
   }
+  return positionOutcome(chess);
+}
+
+// The app takes available draws immediately. A bare FEN cannot supply
+// repetition history, so Practice also counts its recorded positions.
+export function positionOutcome(chess) {
   if (chess.isCheckmate()) {
     const winner = chess.turn() === "w" ? "black" : "white";
     return { kind: "checkmate", winner, result: winner === "white" ? "1-0" : "0-1" };
   }
   if (chess.isStalemate()) return { kind: "stalemate", winner: null, result: "½-½" };
-  if (chess.isDraw()) return { kind: "draw", winner: null, result: "½-½" };
+  if (chess.isInsufficientMaterial() || chess.isDrawByFiftyMoves() || chess.isThreefoldRepetition()) return { kind: "draw", winner: null, result: "½-½" };
   return null;
 }

@@ -1,3 +1,4 @@
+import { wasDeleted } from "../core/account-deletion.js";
 // The last session the server confirmed, kept on this device so a reload opens
 // the workspace at once; refreshAuthStatus confirms it in the background.
 const SESSION_KEY = "prepforge.session";
@@ -5,6 +6,7 @@ const FIELDS = ["id", "display_name", "email", "has_password", "repertoire_limit
 
 export function storeSession(me) {
   try {
+    if (wasDeleted(me?.id)) return;
     if (me?.id) localStorage.setItem(SESSION_KEY, JSON.stringify(Object.fromEntries(FIELDS.map((k) => [k, me[k]]))));
     else localStorage.removeItem(SESSION_KEY);
   } catch (_) {

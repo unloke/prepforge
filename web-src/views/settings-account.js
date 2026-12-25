@@ -1,3 +1,4 @@
+import { endDeletedSession } from "../core/account-deletion.js";
 import { html } from "../html.js";
 import { modalDialog, openModal } from "../core/dialog.js";
 // Settings → Account: the self-service side of the account backend — profile,
@@ -150,28 +151,41 @@ export function createAccountSection({
   }
 
   async function deleteAccount() {
+    const owner = appState.accountUserId, generation = appState.ownerGeneration;
     const first = await showConfirmModal({
       title: appState.guest ? "Delete your data?" : "Delete your account?",
       body:
         "This permanently removes your repertoires, games, analyses, training history, teams you own " +
-        "and linked accounts, and ends every session. Download an export first if you want a copy.",
+        "and linked accounts, and ends every session. Local history is cleared in this browser only. Download an export first if you want a copy.",
       okLabel: "Continue",
       cancelLabel: "Keep my account",
       tone: "danger",
     });
     if (!first) return;
-    const values = await formModal({
+    await formModal({
       title: "Type DELETE to confirm",
       fields: [{ name: "confirm", label: "This cannot be undone", value: "", autocomplete: "off" }],
       okLabel: "Delete account",
       tone: "danger",
       validate: (v) => (v.confirm === "DELETE" ? "" : "Type DELETE in capitals to confirm."),
-      submit: (v) =>
-        api("/api/account", { method: "DELETE", body: JSON.stringify({ confirm: v.confirm }) }),
+      submit: async (v) => {
+        // Load the eraser before the irreversible request. Closing the dialog
+        // while the request is in flight must not cancel cleanup.
+        const { eraseAccountData } = await import("../account-cleanup.js");
+        if (!owner || owner !== appState.accountUserId || generation !== appState.ownerGeneration) {
+          throw new Error("Account changed. Reload and try again.");
+        }
+        await api("/api/account", { method: "DELETE", body: JSON.stringify({ account_id: owner, confirm: v.confirm }) });
+        endDeletedSession(appState, owner);
+        if (!await eraseAccountData(owner)) {
+          window.alert("Account deleted. Some local data could not be removed. Clear this site's data in browser settings.");
+        }
+        if (appState.accountUserId === owner) {
+          setStatus("Account deleted");
+          onReload();
+        }
+      },
     });
-    if (!values) return;
-    setStatus("Account deleted");
-    onReload();
   }
 
   const ACTIONS = {
@@ -242,6 +256,7 @@ export function createAccountSection({
         resolve(values);
       };
       const confirm = async () => {
+        if (finished || okBtn.disabled) return;
         const values = collect();
         const problem = validate(values);
         if (problem) return showError(problem);

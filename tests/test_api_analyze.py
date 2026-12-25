@@ -154,6 +154,9 @@ def test_analysis_study_saves_headers_and_variations_for_recall(client):
     recalled = client.get(f"/api/analyses/{game_id}").json()
     assert recalled["pgn"] == pgn
     assert recalled["moves"] == classified["moves"]
+    # A study edit must not change the source identity used for re-import.
+    assert _prepare(client)["game_id"] == game_id
+    assert client.get(f"/api/analyses/{game_id}").json()["pgn"] == pgn
 
 
 def test_analysis_study_rejects_mainline_mismatch_without_changing_saved_pgn(client):

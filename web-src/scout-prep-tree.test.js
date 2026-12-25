@@ -220,3 +220,24 @@ describe("scout-prep-tree", () => {
     expect(res.lines[0].ucis.length).toBeGreaterThanOrEqual(7);
   });
 });
+
+it("reports unconditional policy mass, including across layers and transpositions", async () => {
+  const args = { oppColor: "white", sfSingleFn: async () => ({ cp: 0 }),
+    sfMultiPvFn: async () => [{ uci: "d7d5", cp: 0 }] };
+  const uniform = async items => items.map(it => ({ lpFinal: it.legalUcis.map(() => -Math.log(it.legalUcis.length)) }));
+  const root = await buildScoutPrepTree({ ...args, maxPly: 1, policyBatchFn: uniform });
+  expect(root.allLines).toHaveLength(4);
+  expect(root.allLines.reduce((sum, line) => sum + line.reach, 0)).toBeCloseTo(0.2);
+  for (const line of root.allLines) expect(line.lastReplyProb).toBeCloseTo(0.05);
+  const policyBatchFn = async items => items.map(it => {
+    const probs = it.ply === 0 ? { g1f3: 0.6, g2g3: 0.4 } :
+      it.ucis[0] === "g1f3" ? { g2g3: 1 } : { g1f3: 1 };
+    return { lpFinal: it.legalUcis.map(u => Math.log(probs[u] || 0)) };
+  });
+  const transposed = await buildScoutPrepTree({ ...args, maxPly: 3, policyBatchFn });
+  expect(transposed.allLines).toHaveLength(1);
+  expect(transposed.allLines[0].reach).toBeCloseTo(0.6);
+  const deep = await buildScoutPrepTree({ ...args, maxPly: 3, policyBatchFn: uniform });
+  const line = deep.allLines.find(l => l.ucis.length === 3);
+  expect(line.reach).toBeCloseTo(0.05 * line.lastReplyProb, 8);
+});

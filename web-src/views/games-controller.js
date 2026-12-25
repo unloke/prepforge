@@ -1,3 +1,4 @@
+import { gamesKey } from "../account-keys.js";
 import { html } from "../html.js";
 import { MAX_FETCH } from "../generated/shared-constants.js";
 import { countOf } from "../plural.js";
@@ -24,7 +25,7 @@ export function createGamesController(deps) {
   ({ ensureSession, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
     orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, runAnalysis, openSettingsSection, lichessAccounts, promptImportRepertoire } = deps);
 
-async function runLichessCompare({ snapshot } = {}) {
+async function runLichessCompare({ snapshot, revalidate } = {}) {
   // This browser reads the games from Lichess; the server checks them against
   // your repertoires (owner-scoped /api/lichess/compare).
   if (!(await ensureSession())) return;
@@ -44,7 +45,7 @@ async function runLichessCompare({ snapshot } = {}) {
     return;
   }
   const countInput = document.getElementById("replay-count");
-  const count = snapshot?.count ?? Math.max(1, Math.min(MAX_FETCH, Number(countInput.value) || 10));
+  const count = snapshot?.count ?? revalidate?.count ?? Math.max(1, Math.min(MAX_FETCH, Number(countInput.value) || 10));
   const button = document.getElementById("lichess-compare-btn");
   replayState.replayCheckBusy = true;
   button.disabled = true;
@@ -58,7 +59,11 @@ async function runLichessCompare({ snapshot } = {}) {
   try {
     const { sources, sourceErrors } = snapshot || await lichessGames.recentSources(usernames, count);
     if (!isCurrent()) return;
-    const payload = await postJson("/api/lichess/compare", { count, sources, ...(snapshot && { purpose: "refresh" }) });
+    // Re-reading public exports must not grade the same games again.
+    const external = new Set((selection.external || []).map(name => name.toLowerCase()));
+    const unchanged = revalidate && sources.every(({ username, pgn }) =>
+      external.has(username.toLowerCase()) || revalidate.sources.some(old => old.username === username && old.pgn === pgn));
+    const payload = await postJson("/api/lichess/compare", { count, sources, ...((snapshot || unchanged) && { purpose: "refresh" }) });
     payload.source_errors = sourceErrors;
     if (!isCurrent()) return;
     payload.requested_sources = usernames.length;
@@ -70,7 +75,8 @@ async function runLichessCompare({ snapshot } = {}) {
     });
     // Preserve the selected game when rematching exactly the same source list.
     const index = replayState.replayOpenIndex;
-    if (!snapshot || (index != null && snapshot.ids?.[index] !== payload.games[index]?.lichess_id)) {
+    const previous = snapshot || revalidate;
+    if (!previous || (index != null && previous.ids?.[index] !== payload.games[index]?.lichess_id)) {
       replayState.replayOpenIndex = undefined;
     }
     await renderReplayResults(payload, isCurrent);
@@ -111,7 +117,7 @@ async function runLichessCompare({ snapshot } = {}) {
 
 // Cache only the source games. Both preparation and training status can
 // change between visits, even when Lichess has no newer game.
-const checkCacheKey = (owner) => `prepforge.games_check:${owner}`;
+const checkCacheKey = gamesKey;
 
 function cacheGamesCheck(owner, sourceKey, snapshot) {
   try {
@@ -148,7 +154,13 @@ function refreshGamesIfBehind() {
     const usernames = resolveFetchUsernames({ selection, linkedAccounts: lichessAccounts(), includeExternal: true });
     if (!usernames.length) return;
     const cached = restoreGamesCheck(selection, usernames);
-    const newest = selection.linkedMode === "none" ? null : appState.lichessBaselineId;
+    // The linked-account watch cannot vouch for external sources or a
+    // partially failed snapshot. Re-read those selections on each visit.
+    if (cached && (selection.external?.length || cached.sourceErrors?.length)) {
+      void runLichessCompare({ revalidate: cached });
+      return;
+    }
+    const newest = appState.lichessBaselineId;
     const mark = JSON.stringify([appState.accountUserId, selection, usernames, newest]);
     if (cached && (!newest || cached.ids.includes(newest) || gamesAutoChecked === mark)) {
       void runLichessCompare({ snapshot: cached });

@@ -1,3 +1,4 @@
+import { wasDeleted } from "./core/account-deletion.js";
 // Scout history: the last runs, kept in this browser so a re-scout opens at once
 // and only fetches the games played since. One entry per account (owner), source
 // set and colour; the newest SCOUT_HISTORY_LIMIT entries are kept. It is a cache
@@ -95,6 +96,7 @@ export async function saveScoutRun(owner, run, { limit = SCOUT_HISTORY_LIMIT } =
   try {
     const record = { ...run, version: VERSION, savedAt: run.savedAt || Date.now() };
     await transaction("readwrite", (runs, meta) => {
+      if (wasDeleted(owner)) throw new Error("Account deleted");
       runs.put(record, [ownerOf(owner), record.key]);
       meta.put(metaOf(owner, record), [ownerOf(owner), record.key]);
       const all = meta.getAll(ownerRange(owner));

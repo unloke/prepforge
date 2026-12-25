@@ -1,3 +1,4 @@
+import { wasDeleted } from "./core/account-deletion.js";
 export const OUTBOX_DATABASE = "prepforge-sync-outbox";
 const STORE = "owners";
 const ownerKey = (owner) => String(owner || "anon");
@@ -33,6 +34,7 @@ function openDatabase() {
 async function update(owner, incoming, settled, merge) {
   const writing = incoming !== null || settled !== null;
   const db = await openDatabase();
+  if (writing && wasDeleted(owner)) return;
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, writing ? "readwrite" : "readonly");
     const store = tx.objectStore(STORE);
@@ -50,6 +52,16 @@ async function update(owner, incoming, settled, merge) {
         tx.abort();
       }
     };
+  });
+}
+
+export async function deleteOwnerOutbox(owner) {
+  const db = await openDatabase();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.oncomplete = () => resolve();
+    tx.onabort = tx.onerror = () => reject(tx.error);
+    tx.objectStore(STORE).delete(ownerKey(owner));
   });
 }
 

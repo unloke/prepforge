@@ -50,7 +50,8 @@ def test_account_deletion_cookie_is_not_rearmed(client):
         json={"email": "gone@example.com", "password": "longpassword1"},
         headers=h,
     )
-    r = client.request("DELETE", "/api/account", json={"confirm": "DELETE"}, headers=csrf_headers(client))
+    owner = client.get("/api/auth/me").json()["id"]
+    r = client.request("DELETE", "/api/account", json={"confirm": "DELETE", "account_id": owner}, headers=csrf_headers(client))
     assert r.status_code == 200
     cookies = [c for c in r.headers.get_list("set-cookie") if c.startswith("pf_session=")]
     assert len(cookies) == 1 and "Max-Age=0" in cookies[0]

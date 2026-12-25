@@ -12,7 +12,7 @@ export function prepKey(fen) {
 // Book objects are immutable snapshots, replaced on an edit. Replay reachable
 // edges once per snapshot, keeping the actual tree parent for Build and Train.
 const indexes = new WeakMap();
-function positions(rep) {
+export function positions(rep) {
   if (indexes.has(rep)) return indexes.get(rep);
   const index = new Map();
   const seen = new Set();

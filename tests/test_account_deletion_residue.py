@@ -14,8 +14,14 @@ def test_account_delete_leaves_no_owner_rows(client):
     _smart_answer(client, _smart_start(client, rep, seed=5).json())
     client.get("/api/dashboard")  # writes the recap snapshot setting
 
+    stale = client.request(
+        "DELETE", "/api/account", json={"confirm": "DELETE", "account_id": "other"}, headers=csrf_headers(client)
+    )
+    assert stale.status_code == 409
+    assert client.get("/api/auth/me").json()["id"] == user_id
+
     deleted = client.request(
-        "DELETE", "/api/account", json={"confirm": "DELETE"}, headers=csrf_headers(client)
+        "DELETE", "/api/account", json={"confirm": "DELETE", "account_id": user_id}, headers=csrf_headers(client)
     )
     assert deleted.status_code == 200, deleted.text
 

@@ -1,3 +1,4 @@
+import { escapePgnValue } from "./analyze-pgn.js";
 // Practice game session helpers. Pure: history + color + PGN, no DOM.
 import { formatMoveTrail } from "./move-text.js";
 
@@ -78,9 +79,8 @@ export function playSessionPgn(play, playerName) {
   const youWhite = session.userColor !== "black";
   const book = playBookName(session.book, session);
   const opponent = session.rating ? `${book} ${session.rating}` : book;
-  const escapeName = (name) => String(name).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]+/g, " ");
-  const player = escapeName(String(playerName || "").trim() || "?");
-  const opponentName = escapeName(opponent);
+  const player = escapePgnValue(String(playerName || "").trim() || "?");
+  const opponentName = escapePgnValue(opponent);
   const result = session.result || "*";
   const headers = [
     `[Event "Practice game"]`,
@@ -88,8 +88,7 @@ export function playSessionPgn(play, playerName) {
     `[Black "${youWhite ? opponentName : player}"]`,
     `[Result "${result}"]`,
   ];
-  const placement = String(startFen).trim().split(/\s+/)[0];
-  if (placement && placement !== START_FEN.split(" ")[0]) {
+  if (startFen.trim() !== START_FEN) {
     headers.push(`[FEN "${startFen}"]`, `[SetUp "1"]`);
   }
   return `${headers.join("\n")}\n\n${trail ? `${trail} ` : ""}${result}`;

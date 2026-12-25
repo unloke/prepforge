@@ -87,7 +87,7 @@ def _match_game_path(
     resumes there, at every node holding that position. The departure reported
     is the first move after which the game never returns to the tree."""
     node = repertoire.root_node
-    if not node.is_enabled:
+    if not node.is_enabled or (not node.move and not any(c.is_enabled and c.move for c in node.children)):
         return None
     matched_plies = 0
     own_ids = []

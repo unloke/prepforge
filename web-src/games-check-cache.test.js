@@ -1,3 +1,4 @@
+import { gamesKey } from "./account-keys.js";
 import { expect, it, vi } from "vitest";
 import { appSource } from "./test-app-source.js";
 
@@ -14,7 +15,7 @@ function harness({ owner = "u1", selection = { linkedMode: "all", accountIds: []
   const appState = { signedIn: true, accountUserId: owner };
   const replayState = { replayResults: null, replayCheckBusy: false };
   const renderReplayResults = vi.fn(async () => {});
-  const deps = { localStorage, appState, replayState, renderReplayResults, gamesSourceSelection: () => selection };
+  const deps = { gamesKey, localStorage, appState, replayState, renderReplayResults, gamesSourceSelection: () => selection };
   const api = new Function(...Object.keys(deps), `${source.slice(start, end)}\nreturn { cacheGamesCheck, restoreGamesCheck };`)(...Object.values(deps));
   return { ...api, appState, replayState, renderReplayResults, values };
 }

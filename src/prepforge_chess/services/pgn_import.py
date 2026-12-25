@@ -13,7 +13,6 @@ from prepforge_chess.storage.ports import GameStore
 @dataclass(frozen=True)
 class PgnImportOptions:
     source: MoveSource = MoveSource.IMPORTED_PGN
-    skip_duplicate_lichess_games: bool = True
 
 
 @dataclass
@@ -98,12 +97,11 @@ class PgnImportService:
             games = self.chess_core.import_pgn_games(pgn_text, source=options.source)
         except ValueError as exc:
             return PgnImportResult(errors=[str(exc)])
-        return self._import_games(games, options, owner_user_id, signature_to_id)
+        return self._import_games(games, owner_user_id, signature_to_id)
 
     def _import_games(
         self,
         games: List[Game],
-        options: PgnImportOptions,
         owner_user_id: Optional[str],
         signature_to_id: Optional[Dict[str, str]],
     ) -> PgnImportResult:
@@ -113,11 +111,6 @@ class PgnImportService:
             result.errors.append("No PGN games found.")
             return result
 
-        # Signatures of games already stored, plus ones seen earlier in this same
-        # batch, so the same game pasted/dropped twice is skipped rather than
-        # duplicated. Lichess games are also deduped by id below. A signature is
-        # initial position + UCI sequence (``codec.move_signature``), so the same
-        # moves from a different starting position are different games.
         if signature_to_id is None:
             signature_to_id = self._stored_signatures(games, owner_user_id)
 
@@ -133,17 +126,7 @@ class PgnImportService:
                 )
                 continue
 
-            if options.skip_duplicate_lichess_games and game.lichess_id:
-                existing_id = self.repository.find_game_id_by_lichess_id(
-                    game.lichess_id, owner_user_id
-                )
-                if existing_id is not None:
-                    result.skipped_game_ids.append(existing_id)
-                    continue
-
-            signature = codec.move_signature(
-                game.initial_fen, (move.uci for move in game.moves)
-            )
+            signature = codec.import_signature(game)
             existing_signature_id = signature_to_id.get(signature)
             if existing_signature_id is not None:
                 # Duplicate of an already-stored game: report the EXISTING id so
@@ -152,9 +135,7 @@ class PgnImportService:
                 continue
 
             try:
-                saved_id = self.repository.save_imported_game(
-                    game, owner_user_id, signature, options.skip_duplicate_lichess_games
-                )
+                saved_id = self.repository.save_imported_game(game, owner_user_id, signature)
             except Exception as exc:
                 label = game.lichess_id or game.id
                 result.errors.append("{0}: {1}".format(label, exc))
@@ -173,10 +154,7 @@ class PgnImportService:
         the only stored games an import can collide with."""
         return self.repository.existing_move_signature_ids(
             owner_user_id,
-            signatures=[
-                codec.move_signature(game.initial_fen, (move.uci for move in game.moves))
-                for game in games if game.moves
-            ],
+            signatures=[codec.import_signature(game) for game in games if game.moves],
         )
 
     # ---- F-04: multi-game semantics -------------------------------------
@@ -246,7 +224,7 @@ class PgnImportService:
                 continue
             result = (
                 PgnImportResult(errors=[parse_error]) if games is None
-                else self._import_games(games, options, owner_user_id, signature_to_id)
+                else self._import_games(games, owner_user_id, signature_to_id)
             )
             if result.imported_game_ids:
                 out.append(

@@ -1,3 +1,5 @@
+import { Chess } from "chess.js";
+import { prepKey } from "./prep-match.js";
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { localBoardAfterMove, localBoardInfo } from "./chess-local.js";
@@ -104,6 +106,7 @@ describe("Play opponent response ownership", () => {
     const appState = { trainMode: "play", signedIn: true };
     const paint = vi.fn();
     const deps = {
+      playPositionAfterReply,
       ...asSlices(appState), START_FEN: FEN, playBook: () => "maia", playPickerColor: () => "white",
       resolvePlayColor: () => "white", effectiveMaiaRating: () => 1500, boardInfo: () => info.promise,
       document: { getElementById: () => ({ hidden: false }) }, boards: { train: { setOrientation: vi.fn() } },
@@ -301,4 +304,42 @@ describe("Play opponent response ownership", () => {
     expect(h.board.fen).toBe(FEN);
     expect(h.play.history).toEqual([]);
   });
+});
+
+it("ends Practice on dead material, fifty moves or a third occurrence, respecting takeback", () => {
+  for (const piece of ["8", "3B4", "3N4"]) {
+    const info = localBoardInfo("7k/8/8/8/8/" + piece + "/8/4K3 w - - 0 1");
+    expect(playPositionAfterReply(info).result).toBe("1/2-1/2");
+  }
+  const rook = "7k/8/8/8/8/3R4/8/4K3 w - - ";
+  expect(playPositionAfterReply(localBoardInfo(rook + "99 51")).active).toBe(true);
+  expect(playPositionAfterReply(localBoardInfo(rook + "100 51")).result).toBe("1/2-1/2");
+  const c = new Chess(), play = { startFen: c.fen(), history: [] };
+  for (const san of "Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 Ng8".split(" ")) {
+    c.move(san);
+    play.history.push({ fenAfter: c.fen() });
+  }
+  expect(playPositionAfterReply(localBoardInfo(c.fen()), play).result).toBe("1/2-1/2");
+  play.history.pop();
+  c.undo();
+  expect(playPositionAfterReply(localBoardInfo(c.fen()), play).active).toBe(true);
+});
+
+it("rejoins an enabled Practice line through a different move order", () => {
+  const c = new Chess(), nodes = [{ id: "r", fen: c.fen() }];
+  for (const san of "Nf3 d5 g3 c5 Bg2".split(" ")) {
+    const move = c.move(san);
+    nodes.push({ id: "n" + nodes.length, fen: c.fen(), uci: move.lan, parent_id: nodes.at(-1).id });
+  }
+  const normalize = compile("function normalizePlayRepertoire(", { prepKey });
+  const cursors = compile("function playCursorsAtFen(", { prepKey });
+  const alt = new Chess();
+  for (const san of "g3 d5 Nf3 c5".split(" ")) alt.move(san);
+  const load = () => normalize({ repertoire_id: "rep", nodes });
+  const play = { fen: alt.fen(), repertoires: [load()], repertoireCursors: { rep: [] } };
+  const advance = compile("function playAdvanceNode(", { trainState: { play }, playCursorSnapshot: () => ({}), playCursorsAtFen: cursors });
+  advance("c7c5");
+  expect(play.repertoireCursors.rep).toEqual(["n4"]);
+  nodes[1].is_enabled = false;
+  expect(cursors([load()], alt.fen()).rep).toEqual([]);
 });

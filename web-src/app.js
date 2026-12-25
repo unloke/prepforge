@@ -1,3 +1,4 @@
+import { watchAccountDeletion, wasDeleted } from "./core/account-deletion.js";
 import { html } from "./html.js";
 import { bindPgnInput, openPgnInput } from "./analyze-pgn-open.js";
 import "./core/client-log.js";
@@ -221,7 +222,7 @@ setEngineWidgetImport(() => import("./controllers/engine-widget.js"));
 // (the sync controller below takes some of them).
 const buildLazy = lazyModule(() => import("./controllers/build-session.js").then((mod) => mod.createBuildSession({
   captureBuildContext, closeRepertoireContextMenu, ensureBuildView, handleRepertoireContextAction, preloadBuildGen,
-  renderBuildRepHeader,
+  renderBuildRepHeader, updateBuildReadOnlyUi,
 })));
 const loadBuildSession = buildLazy.load;
 const viaBuildSession = buildLazy.via;
@@ -656,7 +657,6 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
     trainState.trainingRepertoireId = payload.repertoire_id;
     // The rail remains usable during loading; the opening navigation already
     // owns the URL, so a late response must not rewrite it.
-    updateBuildReadOnlyUi(payload);
   } catch (error) {
     if (loadSeq !== buildLoadSeq) return;
     setBuildLoading(false);
@@ -1178,7 +1178,9 @@ function bindEvents() {
       clearMaiaIdleTeardown();
     }
   });
+  watchAccountDeletion(appState, async owner => (await import("./account-cleanup.js")).eraseAccountData(owner));
   window.addEventListener("beforeunload", () => {
+    if (wasDeleted(appState.accountUserId)) return;
     beaconFlushBuild();
     beaconFlushTrain();
   });
@@ -1527,7 +1529,7 @@ async function init() {
     get coverageView() { return coverageEntry?.coverageView; },
     ensureBuildView, paintExplorerEvals, paintInspectorScope, refreshExplorerPanel,
     ensureCoverageView: () => coverageEntry.ensureCoverageView(),
-    syncViewHeads, updateBuildReadOnlyUi,
+    syncViewHeads,
   };
   // First paint reads the stored appearance preferences; it never writes, so
   // opening the app does not fabricate a pref blob.

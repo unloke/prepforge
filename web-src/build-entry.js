@@ -431,8 +431,6 @@ export async function reloadOpenBuildTree() {
     if (!unchanged) return false;
     const selection = buildState.buildCurrentNodeId;
     await hooks.build.session.hydrateBuild(payload, selection);
-    // A reload after a role change: the banner and Copy follow the new role.
-    hooks.build.updateBuildReadOnlyUi?.(payload);
     return true;
   } catch {
     return false;

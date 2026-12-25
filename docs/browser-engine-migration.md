@@ -9,8 +9,8 @@ original phased plan is on the `history` branch.
   `maia3-inference.js` run ONNX inference; the tokenizer prepares chess inputs.
 - Model fetch, verification and cache: `maia3-weights-loader.js` and
   `maia3-weight-cache.js`, using the current model manifest and IndexedDB.
-- Whole-game analysis: `game-analyzer.js` computes evaluations before the API
-  classifies and saves them. Per-position depth and nodes reflect actual search.
+- Whole-game analysis: `game-analyzer.js` computes evaluations and `local-review.js` grades the moves.
+  For guest and registered sessions the API validates the submitted move sequence and stores the browser's grades. Per-position depth and nodes reflect actual search.
 - Repertoire generation: `build-generator.js` and `build-generate-runner.js`
   produce a browser plan which the API validates and applies.
 - Export and parity tooling: `scripts/export_maia3_onnx.py`, the provider harness,

@@ -1,3 +1,5 @@
+import { wasDeleted } from "./core/account-deletion.js";
+import { returnPrefix, tasksKey } from "./account-keys.js";
 // Cross-module handoff context (F-06).
 //
 // Analyze→Repertoire, Scout→Add to prep, and Games→Train/Analyze already jump
@@ -20,13 +22,11 @@
 // No DOM or network. Once configured, pending tasks and the journey persist
 // under an owner-scoped key.
 
-const RETURN_PREFIX = "prepforge.return_state.v1.";
 const HANDOFF_LOG_CAP = 50;
-const TASK_PREFIX = "prepforge.preparation-tasks.v1.";
 let taskOwner = null;
 
 function taskStorageKey() {
-  return TASK_PREFIX + encodeURIComponent(taskOwner);
+  return tasksKey(taskOwner);
 }
 
 function mergeStoredTasks() {
@@ -47,6 +47,7 @@ function mergeStoredTasks() {
 }
 
 function persistTasks() {
+  if (wasDeleted(taskOwner)) return false;
   try {
     if (taskOwner !== null) mergeStoredTasks();
     // Trim after the merge: it re-adds stored records this tab already dropped.
@@ -84,7 +85,7 @@ export function setHandoffOwner(ownerId) {
 }
 
 function returnKey(view) {
-  return RETURN_PREFIX + (taskOwner === null ? "" : encodeURIComponent(taskOwner) + ".") + view;
+  return returnPrefix(taskOwner) + view;
 }
 
 const TASK_STATES = ["pending", "queued", "prepared", "practicing", "completed", "cancelled"];
@@ -248,6 +249,7 @@ export function handoffJourney() {
 
 /** Persist a view's return state (selected line, filters…) across reloads. */
 export function saveReturnState(view, state) {
+  if (wasDeleted(taskOwner)) return false;
   try {
     sessionStorage.setItem(returnKey(view), JSON.stringify(state));
     return true;

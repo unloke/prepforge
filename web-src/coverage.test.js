@@ -30,7 +30,7 @@ const scan = (nodes, options = {}) => runCoverageScan({ nodes, myColor: "white",
   maxDepth: 3, provider: provider(() => [{ move_uci: "e7e5", probability: 0.75 },
     { move_uci: "e7e6", probability: 0.25 }]), ...options });
 function mass(result) {
-  expect(result.coveredMass + result.gapMass + result.unknownMass).toBeCloseTo(1, 10);
+  expect(result.coveredMass + result.gapMass + result.unknownMass + result.checkmatedMass).toBeCloseTo(1, 10);
 }
 
 describe("coverage walk and snapshot identity", () => {
@@ -184,11 +184,12 @@ describe("first-gap coverage", () => {
     nodes[1].is_enabled = false;
     await expect(scan(nodes, { rootNodeId: nodes[3].id })).rejects.toThrow(/disabled/);
   });
-  it("credits a terminal position without model inference", async () => {
+  it("accounts for being checkmated without model inference", async () => {
     const nodes = tree([["f3", "e5", "g4", "Qh4#"]]);
     const result = await scan(nodes, { rootNodeId: nodes[4].id,
       provider: { predictions: () => { throw new Error("should not run"); } } });
-    expect(result.coverage).toBe(1);
+    expect(result.coverage).toBe(0);
+    expect(result.checkmatedMass).toBe(1);
     expect(result.scannedNodes).toBe(0);
   });
   it("rejects illegal, duplicate, nonfinite and overfull distributions", async () => {
@@ -312,4 +313,22 @@ it("never borrows own or opponent moves from a sibling of the selected branch", 
     } });
   expect(preview.plan.changes[0].parentRef).toBe(extended.at(-1).id);
   expect(preview.plan.changes[1].parentRef).toBe(preview.plan.changes[0].tempId);
+});
+
+it("handles an opposing mate identically with or without its edge and rejects stale previews", async () => {
+  const nodes = tree([["f3", "e5", "g4", "Qh4#"]]);
+  const parent = nodes[3];
+  for (const saved of [nodes, nodes.slice(0, -1)]) {
+    const result = await scan(saved, { rootNodeId: parent.id, provider: provider(() => [{ move_uci: "d8h4", probability: 1 }]) });
+    expect(result).toMatchObject({ gaps: [], coveredMass: 0, checkmatedMass: 1 });
+    mass(result);
+    await expect(prepareCoverageReply({ build: { nodes: saved }, gap: { nodeId: parent.id, fen: parent.fen, moveUci: "d8h4" } }))
+      .rejects.toThrow(/Game over/);
+  }
+});
+
+it("does not ask for a reply to stalemate", async () => {
+  const fen = "7k/5K2/8/6Q1/8/8/8/8 w - - 0 1";
+  const result = await scan([{ id: "r", depth: 0, fen }], { myColor: "black", provider: provider(() => [{ move_uci: "g5g6", probability: 1 }]) });
+  expect(result).toMatchObject({ coveredMass: 1, checkmatedMass: 0, gaps: [] });
 });

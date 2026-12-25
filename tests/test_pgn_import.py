@@ -206,8 +206,8 @@ def test_signature_read_covers_only_matching_move_sequences():
     first = service.import_text('[Event "a"]\n\n1. e4 e5 *\n', owner_user_id=tid("sig-owner"))
     service.import_text('[Event "b"]\n\n1. d4 d5 *\n', owner_user_id=tid("sig-owner"))
     repo = service.repository
-    e4 = codec.move_signature(None, ["e2e4", "e7e5"])
-    assert repo.existing_move_signature_ids(tid("sig-owner"), [e4, codec.move_signature(None, ["c2c4"])]) == {
+    e4 = codec.import_signature(service.chess_core.import_single_pgn('[Event "a"]\n\n1. e4 e5 *'))
+    assert repo.existing_move_signature_ids(tid("sig-owner"), [e4, "unrelated"]) == {
         e4: first.imported_game_ids[0]
     }
     assert repo.existing_move_signature_ids(tid("someone-else"), [e4]) == {}
@@ -215,3 +215,28 @@ def test_signature_read_covers_only_matching_move_sequences():
     # Re-pasting a stored game still resolves to the stored id.
     again = service.import_text('[Event "a"]\n\n1. e4 e5 *\n', owner_user_id=tid("sig-owner"))
     assert again.imported_count == 0 and again.skipped_count == 1
+
+
+def test_import_identity_is_provider_id_or_canonical_annotated_pgn():
+    service = _service()
+    games = [
+        '[Site "https://lichess.org/abcde001"]\n\n1. e4 e5 *',
+        '[Site "https://lichess.org/abcde002"]\n\n1. e4 e5 *',
+        '[White "A"]\n[Black "B"]\n\n1. e4 e5 *',
+        '[White "C"]\n[Black "B"]\n\n1. e4 e5 *',
+        '[White "A"]\n[Black "B"]\n\n1. e4 {note} e5 *',
+        '[White "A"]\n[Black "B"]\n\n1. e4 (1. d4) e5 *',
+    ]
+    first = service.import_text("\n\n".join(games))
+    assert len(set(first.imported_game_ids)) == len(games)
+    games[0] = '[Site "https://lichess.org/abcde001/black#2"]\n\n1. e4 e5 1-0'
+    games[2] = '[Black "B"]\n[White "A"]\n\n1.e4   e5 *'
+    assert service.import_text("\n\n".join(games)).skipped_game_ids == first.imported_game_ids
+
+
+def test_broken_variation_isolated_and_quoted_header_round_trips():
+    service = _service()
+    batch = service.parse_text('[Event "Broken"]\n\n1. e4 (1. d4 *\n\n'
+                               '[Event "A \\"quote\\""]\n\n1. d4 d5 *')
+    assert [row.status for row in service.import_parsed(batch)] == ["failed", "imported"]
+    assert service.chess_core.import_single_pgn(batch[1].text).event == 'A "quote"'

@@ -1,3 +1,4 @@
+import { positionOutcome } from "./chess-local.js";
 import { buildWalk } from "./coverage.js";
 import { Chess } from "chess.js";
 import { formatMoveTrail } from "./move-text.js";
@@ -8,6 +9,7 @@ export async function prepareCoverageReply({ build, gap, generate, signal, ratin
   const chess = new Chess(parent.fen);
   const move = chess.move({ from: gap.moveUci.slice(0, 2), to: gap.moveUci.slice(2, 4), promotion: gap.moveUci[4] });
   if (!move) throw new Error("Gap move is no longer legal");
+  if (positionOutcome(chess)) throw new Error("Game over. Choose an earlier move.");
   const opponent = build.nodes.find((n) => n.parent_id === parent.id && n.uci === gap.moveUci);
   if (opponent?.is_enabled === false) throw new Error("This branch is disabled; enable it before preparing");
   const virtualId = "coverage-virtual-anchor";

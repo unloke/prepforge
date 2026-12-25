@@ -1,3 +1,13 @@
+function scoutPercent(value) {
+  if (!Number.isFinite(value)) return "—";
+  if (value > 0 && value < 0.1) return "<0.1%";
+  return Math.round(value * 10) / 10 + "%";
+}
+
+function reachLabel(pm) {
+  return scoutPercent(pm.reachPct) + (pm.reachUcis ? " of games" : " model estimate");
+}
+
 import { html } from "./html.js";
 import { detailBarHtml } from "./phone/detail-sheet.js";
 import { reveal } from "./list-enter.js";
@@ -921,7 +931,7 @@ export function scoutPlanStatsHtml(line, oppColor) {
   const seen = line.lastSeen?.games ? countOf(line.lastSeen.games, "game") : "Never";
   return html`<dl class="scout-plan-stats">
     ${pm.endCp != null ? html`<div title="Engine evaluation after your answer"><dt>Your position</dt><dd class="scout-plan-eval${evalTone(pm.endCp)}">${formatYourEval(pm.endCp)}</dd></div>` : ""}
-    ${their && pm.replyProb != null ? html`<div><dt>They play ${theirLabel}</dt><dd>${pm.replyProb}%</dd></div>` : ""}
+    ${their && pm.replyProb != null ? html`<div><dt>Model · ${theirLabel}</dt><dd>${scoutPercent(pm.replyProb)}</dd></div>` : ""}
     <div><dt>Seen</dt><dd>${seen}</dd></div>
   </dl>`;
 }
@@ -1117,7 +1127,7 @@ function scoutLineRowHtml(
     const pm = line.personalModel || {};
     const scoreHtml = html`<span class="scout-score-cell scout-plan-score" title="Your position after your answer">
         <span class="scout-score-pct${evalTone(pm.endCp)}">${formatYourEval(pm.endCp)}</span>
-        <span class="scout-score-sub"><span class="scout-n" title="How often this line comes up against them">${pm.reachPct}% of games</span></span>
+        <span class="scout-score-sub"><span class="scout-n" title="${pm.reachUcis ? "Observed in their games" : "Estimated probability given your moves"}">${reachLabel(pm)}</span></span>
       </span>`;
     return html`
       <div class="scout-line scout-line-row line-row ${status.cls} scout-weakness-row scout-ranked-row" data-line-key="${lineKey}" data-row-kind="${rowKind}" data-row-idx="${i}" data-color="${oppColor}"${rowTitle}>
@@ -1257,7 +1267,7 @@ export function buildScoutSectionReport(
     const pm = target.personalModel;
     if (pm?.reachUcis && trie.gameCount) {
       const reached = lineLastSeen(games, pm.reachUcis, { color: oppColor, speedFilter }).games;
-      pm.reachPct = Math.round((reached / trie.gameCount) * 100);
+      pm.reachPct = (reached / trie.gameCount) * 100;
     }
   }
   const prepTargets = attachPrepReplies(weaknessTargets, {
@@ -1442,7 +1452,7 @@ export function buildScoutShareText({ username, profile, sections, activeSpeed }
         const their = scoutLineText(t.sans);
         const reply = t.suggestedReply?.uci ? ` → your move ${t.suggestedReply.uci}` : t.needsPrep ? " → no answer in your prep" : "";
         const pm = t.personalModel || {};
-        let row = `- ${their}${reply}: your position ${formatYourEval(pm.endCp) || "?"}, comes up in ${pm.reachPct}% of games${t.prepCategory === "novelty" ? " (novelty)" : t.prepCategory === "habit" ? " (their habit)" : ""}`;
+        let row = `- ${their}${reply}: your position ${formatYourEval(pm.endCp) || "?"}, ${reachLabel(pm)}${t.prepCategory === "novelty" ? " (novelty)" : t.prepCategory === "habit" ? " (their habit)" : ""}`;
         if (t.enginePattern) {
           row += `; often …${t.enginePattern.playedSan}`;
         }

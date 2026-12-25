@@ -1,3 +1,4 @@
+import { teamKey } from "../account-keys.js";
 import { html } from "../html.js";
 import { appState, teamsState } from "../core/state.js";
 import { api, currentOwnerId, postJson, setStatus, setStatusError } from "../core/api.js";
@@ -260,21 +261,20 @@ async function unshareRepertoireFromTeam(teamId, repertoireId, name) {
   }
 }
 
-const NEW_TEAM_DRAFT_KEY = "prepforge.new_team_draft";
 let createTeamDraft = "";
 let activeCreateTeamDialog = null;
 
 function readCreateTeamDraft() {
   if (createTeamDraft) return createTeamDraft;
-  try { return typeof sessionStorage !== "undefined" ? sessionStorage.getItem(NEW_TEAM_DRAFT_KEY) || "" : ""; } catch { return ""; }
+  try { return typeof sessionStorage !== "undefined" ? sessionStorage.getItem(teamKey(currentOwnerId())) || "" : ""; } catch { return ""; }
 }
 
 function saveCreateTeamDraft(value) {
   createTeamDraft = String(value || "");
   try {
     if (typeof sessionStorage !== "undefined") {
-      if (createTeamDraft) sessionStorage.setItem(NEW_TEAM_DRAFT_KEY, createTeamDraft);
-      else sessionStorage.removeItem(NEW_TEAM_DRAFT_KEY);
+      if (createTeamDraft) sessionStorage.setItem(teamKey(currentOwnerId()), createTeamDraft);
+      else sessionStorage.removeItem(teamKey(currentOwnerId()));
     }
   } catch { /* storage unavailable */ }
 }

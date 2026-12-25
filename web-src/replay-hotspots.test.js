@@ -118,3 +118,10 @@ it("counts results per normalized player even for the same position", () => {
     game({ source_account: "Guest", result: "1-0" })]);
   expect(spots).toMatchObject([{ source: "Mine", wins: 2, count: 2 }, { source: "Guest", losses: 1, count: 1 }]);
 });
+
+it("counts unfinished departures without awarding half a point", () => {
+  const pending = game({ result: "*" });
+  expect(aggregateReplayHotspots([pending])[0]).toMatchObject({ count: 1, draws: 0, finished: 0, scorePct: null });
+  expect(aggregateReplayHotspots([pending, game(), game({ result: "1/2-1/2" })])[0])
+    .toMatchObject({ count: 3, draws: 1, wins: 1, finished: 2, scorePct: 75 });
+});

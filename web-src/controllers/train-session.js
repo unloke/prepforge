@@ -1,3 +1,4 @@
+import { prepKey } from "../prep-match.js";
 import { html } from "../html.js";
 import "../train-recap.css";
 // Train sessions: the smart queue, line rehearsal, practice games and Feeling Lucky.
@@ -225,11 +226,25 @@ function normalizePlayRepertoire(payload, meta = {}) {
     kids.get(node.parent_id).push(node);
   }
   const root = nodes.find((node) => node && !node.parent_id);
+  // Only nodes reachable through enabled ancestors can supply book replies.
+  const byPosition = new Map(), seen = new Set();
+  const pending = root && root.is_enabled !== false ? [root] : [];
+  while (pending.length) {
+    const node = pending.pop();
+    if (seen.has(node.id)) continue;
+    seen.add(node.id);
+    const key = prepKey(node.fen);
+    if (!key) continue;
+    if (!byPosition.has(key)) byPosition.set(key, []);
+    byPosition.get(key).push(node.id);
+    for (const child of kids.get(node.id) || []) pending.push(child);
+  }
   return {
     id: String(payload?.repertoire_id || meta.id || ""),
     name: payload?.name || meta.name || "Untitled repertoire",
     color: payload?.color === "black" || meta.color === "black" ? "black" : "white",
     rootId: root ? root.id : null,
+    byPosition,
     nodes,
     byId,
     kids,
@@ -245,16 +260,8 @@ function playCursorSnapshot(play) {
 }
 
 function playCursorsAtFen(repertoires, fen) {
-  const key = (value) => String(value || "").trim().split(/\s+/).slice(0, 4).join(" ");
-  const target = key(fen);
-  const out = {};
-  for (const rep of repertoires || []) {
-    const matching = (rep.nodes || [])
-      .filter((node) => node && key(node.fen) === target && node.is_enabled !== false)
-      .map((node) => node.id);
-    out[rep.id] = matching;
-  }
-  return out;
+  const target = prepKey(fen);
+  return Object.fromEntries(repertoires.map(rep => [rep.id, rep.byPosition.get(target) || []]));
 }
 
 function playRepertoireReplies(play, legalUcis) {
@@ -286,16 +293,7 @@ function playAdvanceNode(uci) {
   if (!play) return {};
   const before = playCursorSnapshot(play);
   if (play.repertoires?.length) {
-    const next = {};
-    for (const rep of play.repertoires) {
-      const children = [];
-      for (const nodeId of play.repertoireCursors?.[rep.id] || []) {
-        for (const child of rep.kids.get(nodeId) || []) {
-          if (String(child.uci).toLowerCase() === String(uci).toLowerCase()) children.push(child.id);
-        }
-      }
-      next[rep.id] = [...new Set(children)];
-    }
+    const next = playCursorsAtFen(play.repertoires, play.fen);
     play.repertoireCursors = next;
     play.nodeId = Object.values(next).find((ids) => ids.length)?.[0] || null;
     return before;
@@ -418,8 +416,6 @@ async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white
         trainRowError("play", "No lines to play yet.");
         return false;
       }
-      repertoireCursors = playCursorsAtFen(playRepertoires, startFen);
-      nodeId = playRepertoires.find((rep) => repertoireCursors[rep.id]?.length)?.rootId || null;
     } catch (error) {
       if (isCurrentStart()) trainRowError("play", error.message);
       return false;
@@ -466,6 +462,14 @@ async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white
     luckyBlack: luckyBlack || null,
     luckySourceUrl: luckySourceUrl || null,
   };
+  if (info.status) {
+    const outcome = playPositionAfterReply(info, trainState.play);
+    if (outcome.terminal) {
+      trainState.play.result = outcome.result;
+      endPlayGame(outcome.banner);
+      return true;
+    }
+  }
   if (boards.train) {
     boards.train.setOrientation(userColor);
   }
@@ -525,7 +529,7 @@ async function playOpponentReply() {
   const isCurrent = () => trainState.play === play && play.active && play.fen === fen && play.replySeq === seq;
   const info = await boardInfo(fen);
   if (!isCurrent()) return;
-  const alreadyOver = playPositionAfterReply(info);
+  const alreadyOver = playPositionAfterReply(info, play);
   if (alreadyOver.terminal) {
     play.result = alreadyOver.result;
     boards.train.setPosition({ fen: info.fen, legalMoves: [], lastMove: null });
@@ -595,7 +599,7 @@ async function playOpponentReply() {
     repertoireCursorsBefore,
     repertoireCursorsAfter: playCursorSnapshot(play),
   });
-  const ended = playPositionAfterReply(after.board);
+  const ended = playPositionAfterReply(after.board, play);
   if (ended.terminal) {
     play.result = ended.result;
     boards.train.setPosition({ fen: after.board.fen, legalMoves: [], lastMove: reply.uci });

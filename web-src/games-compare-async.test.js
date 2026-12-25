@@ -117,14 +117,14 @@ it("fails the check without posting when Lichess answers for no source", async (
 });
 
 // refreshGamesIfBehind, run from source with a clock the test owns.
-function autoHarness({ games, newest = null, view = "replay", section = "games", names = ["me"] } = {}) {
+function autoHarness({ games, selection, snapshot, newest = null, view = "replay", section = "games", names = ["me"] } = {}) {
   const appState = { signedIn: true, accountUserId: "owner", currentView: view, lichessBaselineId: newest };
   const replayState = { replayCheckBusy: false, replaySection: section, replayResults: games ? { games } : null };
   const timers = [];
   const deps = {
     appState, replayState, runLichessCompare: vi.fn(),
-    restoreGamesCheck: () => games && { ids: games.map(g => g.lichess_id) },
-    gamesSourceSelection: () => ({ linkedMode: "all", external: [], accountIds: [] }),
+    restoreGamesCheck: () => snapshot || games && { ids: games.map(g => g.lichess_id) },
+    gamesSourceSelection: () => selection || ({ linkedMode: "all", external: [], accountIds: [] }),
     lichessAccounts: () => [], resolveFetchUsernames: () => names,
     setTimeout: (fn) => { timers.push(fn); return timers.length; }, clearTimeout: (id) => { timers[id - 1] = null; },
   };
@@ -187,4 +187,27 @@ it("rechecks cached PGN against today's trees without fetching or grading again"
   await pending;
   expect(h.replayState.replayResults.checked_at).toBe("then");
   expect(h.replayState.replayResults.games[0].departure_reason).toBe("game_stayed_in_preparation");
+});
+
+it("revalidates external, mixed and previously partial snapshots", () => {
+  for (const linkedMode of ["none", "all"]) {
+    const snapshot = { ids: ["old"] };
+    const h = autoHarness({ snapshot, selection: { linkedMode, external: ["x"] } });
+    h.run();
+    expect(h.deps.runLichessCompare).toHaveBeenCalledWith({ revalidate: snapshot });
+  }
+  const snapshot = { ids: ["old"], sourceErrors: [{ username: "me" }] };
+  const h = autoHarness({ snapshot });
+  h.run();
+  expect(h.deps.runLichessCompare).toHaveBeenCalledWith({ revalidate: snapshot });
+});
+
+it("keeps revalidation read-only when only the external source changed", async () => {
+  const h = harness();
+  const pending = h.run({ revalidate: { sources: [{ username: "first", pgn: "old" }], count: 7 } });
+  await tick();
+  expect(h.deps.lichessGames.recentSources).toHaveBeenCalledWith(["first"], 7);
+  expect(h.deps.postJson).toHaveBeenCalledWith("/api/lichess/compare", expect.objectContaining({ purpose: "refresh" }));
+  h.requests[0]({ games: [] });
+  await pending;
 });

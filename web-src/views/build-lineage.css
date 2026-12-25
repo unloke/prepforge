@@ -247,6 +247,12 @@
 #build-job-dock > .notice .notice-text,
 #coverage-job-dock > .notice .notice-text { font-variant-numeric: tabular-nums; }
 .atlas-scope { margin-left: auto; }
+@media (max-width: 760px) {
+  .atlas-identity { flex-wrap: wrap; gap: 10px; }
+  .atlas-identity h3 { flex: 1; min-width: 0; }
+  .atlas-identity .atlas-scope { flex: 0 0 100%; min-width: 0; box-sizing: border-box; }
+  .atlas-scope .seg-btn { flex: 1; min-width: 0; height: auto; white-space: normal; overflow-wrap: anywhere; }
+}
 .route-hit { fill: transparent; stroke: transparent; cursor: pointer; outline: none; }
 .route-hit:hover, .route-hit:focus-visible { stroke: var(--accent); stroke-width: 1.4; }
 .atlas-actions { margin-left: auto; display: inline-flex; gap: 6px; }

@@ -109,6 +109,10 @@ describe("takebackToUserMove", () => {
 });
 
 describe("playSessionPgn", () => {
+  it("retains a setup that changes the side, castling rights or clocks alone", () => {
+    const startFen = START_FEN.replace("w KQkq - 0 1", "b - - 99 51");
+    expect(playSessionPgn({ startFen })).toContain('[FEN "' + startFen + '"]');
+  });
   it("names the white player from the supplied account", () => {
     const pgn = playSessionPgn({
       userColor: "white",

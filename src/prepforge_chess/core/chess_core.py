@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Dict, Iterable, List, Optional
@@ -20,6 +21,14 @@ def game_result_from_header(value: str) -> GameResult:
         if result.value == value:
             return result
     return GameResult.UNKNOWN
+
+
+def lichess_game_id(site: Optional[str]) -> Optional[str]:
+    match = re.fullmatch(
+        r"(?:https?://)?(?:www\.)?lichess\.org/([A-Za-z0-9_-]+)(?:/(?:black|white))?/?(?:[?#].*)?",
+        (site or "").strip(), re.IGNORECASE,
+    )
+    return match[1] if match and match[1].lower() not in {"study", "analysis", "training", "editor"} else None
 
 
 class ChessCore:
@@ -133,7 +142,7 @@ class ChessCore:
             site=headers.get("Site"),
             played_at=played_at,
             pgn=str(parsed) if pgn is None else pgn,
-            lichess_id=self._lichess_id_from_site(headers.get("Site")),
+            lichess_id=lichess_game_id(headers.get("Site")),
             tags=headers,
         )
 
@@ -181,8 +190,3 @@ class ChessCore:
             except ValueError:
                 continue
         return None
-
-    def _lichess_id_from_site(self, site: Optional[str]) -> Optional[str]:
-        if not site or "lichess.org/" not in site:
-            return None
-        return site.rstrip("/").split("/")[-1]

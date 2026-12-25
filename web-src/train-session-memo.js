@@ -1,3 +1,5 @@
+import { wasDeleted } from "./core/account-deletion.js";
+import { memoPrefix } from "./account-keys.js";
 // Smart-queue session memo: the first-try stats and the health snapshot taken
 // when the session STARTED. The server resumes a session at its card index, but
 // these lived only in memory, so a reload mid-session dropped earlier answers
@@ -9,10 +11,9 @@
 import { noteMiss } from "./train-retry.js";
 import { saveSmartRun } from './train-history.js';
 
-const KEY = "pf.trainSessionMemo";
 
 function key(ownerId, sessionId, generation = "") {
-  return `${KEY}.${encodeURIComponent(ownerId)}.${encodeURIComponent(sessionId)}.${encodeURIComponent(generation)}`;
+  return `${memoPrefix(ownerId)}${encodeURIComponent(sessionId)}.${encodeURIComponent(generation)}`;
 }
 
 function defaultStorage() {
@@ -24,7 +25,7 @@ function defaultStorage() {
 }
 
 export function saveSessionMemo(ownerId, sessionId, memo, storage = defaultStorage()) {
-  if (!storage || !ownerId || !sessionId) return false;
+  if (!storage || !ownerId || wasDeleted(ownerId) || !sessionId) return false;
   try {
     storage.setItem(key(ownerId, sessionId, memo.generation), JSON.stringify({ ...memo, sessionId: String(sessionId) }));
     return true;

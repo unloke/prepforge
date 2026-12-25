@@ -11,7 +11,7 @@ from itertools import islice
 from typing import List, Optional
 
 from prepforge_chess.core import pgn
-from prepforge_chess.core.chess_core import ChessCore
+from prepforge_chess.core.chess_core import ChessCore, lichess_game_id
 from prepforge_chess.core.models import Color, MoveSource
 from prepforge_chess.services.repertoire_matching import (
     RepertoireMatchResult,
@@ -66,16 +66,6 @@ def game_finish(value: Optional[str]) -> Optional[datetime]:
         return end.astimezone(timezone.utc) if end.tzinfo else None
     except (ValueError, OverflowError):
         return None
-
-
-def _extract_lichess_id(site: Optional[str]) -> Optional[str]:
-    if not site:
-        return None
-    cleaned = site.rstrip("/")
-    if "lichess.org" not in cleaned:
-        return None
-    tail = cleaned.rsplit("/", 1)[-1]
-    return tail or None
 
 
 def determine_user_color(white: Optional[str], black: Optional[str], username: str) -> Optional[Color]:
@@ -158,7 +148,7 @@ def _summarize_fetched(parsed: pgn.Game, username: str, core: ChessCore, matcher
     match: Optional[RepertoireMatchResult] = matcher.match(game.moves, user_color)
     finished = game_finish(headers.get("LastMoveAt"))
     return GameMatchSummary(
-        lichess_id=_extract_lichess_id(headers.get("Site")),
+        lichess_id=lichess_game_id(headers.get("Site")),
         white=game.white,
         black=game.black,
         result=headers.get("Result", "*"),

@@ -1,3 +1,4 @@
+import { positionOutcome } from "./chess-local.js";
 // Scout-ML v4 Prep Engine:
 //   - B4 Bottom-Up Discounted Expectimax Opening Prep Tree (gamma=0.50, cap=4, mass=0.90)
 //   - B2 Passive Personal Excess scorer (E_TB[V_SF] - E_BASE[V_SF])
@@ -26,25 +27,23 @@ const EXPANSION_DEPTH_DISCOUNT = 0.75;
 
 /** Lichess win-probability curve: centipawns (side-to-move) -> [0, 1]. */
 export function cpToWinProb(cp) {
-  if (!Number.isFinite(cp)) return 0.5;
+  if (!Number.isFinite(cp)) return null;
   const x = Math.max(-4000, Math.min(4000, cp));
   return 1 / (1 + Math.exp(-0.00368208 * x));
 }
 
 /** Convert Stockfish { cp, mate } (side-to-move POV) to side-to-move win probability [0, 1]. */
 export function sfEvalToStmWinProb(ev) {
-  if (!ev) return 0.5;
+  if (!ev) return null;
   if (Number.isFinite(ev.wp)) return Math.max(0, Math.min(1, ev.wp));
   if (Number.isFinite(ev.mate) && ev.mate !== 0) return ev.mate > 0 ? 1 : 0;
-  if (Number.isFinite(ev.cp)) return cpToWinProb(ev.cp);
-  return 0.5;
+  return cpToWinProb(ev.cp);
 }
 
 /** Terminal game win probability from side-to-move POV, or null if non-terminal. */
 export function terminalStmWinProb(chess) {
-  if (chess.isCheckmate()) return 0;
-  if (chess.isStalemate() || chess.isInsufficientMaterial() || chess.isDraw()) return 0.5;
-  return null;
+  const outcome = positionOutcome(chess);
+  return outcome ? (outcome.winner ? 0 : 0.5) : null;
 }
 
 /** Return top indices of `logProbs` up to `cap` covering cumulative probability >= `mass`. */
@@ -187,6 +186,7 @@ export async function buildScoutPrepTree({
       }
       const ev = await sfSingleFn(fen);
       const wp = sfEvalToStmWinProb(ev);
+      if (wp == null) throw new Error("Stockfish returned no evaluation. Retry Scout.");
       sfSingleCache.set(fen, wp);
       return wp;
     })().finally(() => sfSingleInFlight.delete(fen));
@@ -202,6 +202,7 @@ export async function buildScoutPrepTree({
       const norm = lines
         .filter((l) => l?.uci)
         .map((l) => ({ uci: l.uci, cp: l.cp ?? null, mate: l.mate ?? null, wp: sfEvalToStmWinProb(l) }))
+        .filter(l => l.wp != null)
         .sort((a, b) => b.wp - a.wp);
       sfMpvCache.set(fen, norm);
       if (norm.length && !sfSingleCache.has(fen)) sfSingleCache.set(fen, norm[0].wp);
@@ -337,7 +338,8 @@ export async function buildScoutPrepTree({
   if (shouldCancel()) return null;
 
   function sfYouAt(nd) {
-    const stmWp = sfSingleCache.get(nd.fen) ?? 0.5;
+    const stmWp = sfSingleCache.get(nd.fen);
+    if (stmWp == null) throw new Error("Missing Stockfish evaluation");
     return nd.isOpp ? 1 - stmWp : stmWp;
   }
 
@@ -390,31 +392,9 @@ export async function buildScoutPrepTree({
     }
   }
 
-  // Forward reach propagation under the chosen optimal policy
-  const reachMap = new Map([[rootId, 1.0]]);
-  for (let ply = 0; ply < maxPly; ply++) {
-    for (const nd of nodes.values()) {
-      if (nd.ply !== ply) continue;
-      const r = reachMap.get(nd.id) || 0;
-      if (r <= 0 || nd.children.size === 0) continue;
-      if (nd.isOpp) {
-        if (!nd.keptOpp?.length) continue;
-        for (let j = 0; j < nd.keptOpp.length; j++) {
-          const u = nd.legalUcis[nd.keptOpp[j]];
-          const cid = nd.children.get(u);
-          if (cid) reachMap.set(cid, (reachMap.get(cid) || 0) + r * nd.keptProbs[j]);
-        }
-      } else {
-        const u = bestMove.get(nd.id);
-        const cid = u ? nd.children.get(u) : null;
-        if (cid) reachMap.set(cid, (reachMap.get(cid) || 0) + r);
-      }
-    }
-  }
-
   // Extract concrete opening prep lines following optimal choices at your turns and main replies at opponent turns
   const rawLines = [];
-  function walkLine(nd, pathUcis, reach, lastReplyProb = null) {
+  function walkLine(nd, pathUcis, reach, lastReplyProb = null, searchWeight = 1) {
     if (nd.children.size === 0 || nd.ply >= maxPly) {
       if (!pathUcis.length) return;
       const endWp = V.get(nd.id) ?? sfYouAt(nd);
@@ -428,7 +408,7 @@ export async function buildScoutPrepTree({
     }
     if (nd.isOpp) {
       if (!nd.keptOpp?.length) {
-        walkLine({ ...nd, children: new Map() }, pathUcis, reach, lastReplyProb);
+        walkLine({ ...nd, children: new Map() }, pathUcis, reach, lastReplyProb, searchWeight);
         return;
       }
       for (let j = 0; j < nd.keptOpp.length; j++) {
@@ -436,19 +416,22 @@ export async function buildScoutPrepTree({
         const cid = nd.children.get(u);
         const cnd = cid ? nodes.get(cid) : null;
         if (!cnd) continue;
-        const p = nd.keptProbs[j];
-        if (reach * p < 0.015 && j > 0) continue;
-        walkLine(cnd, [...pathUcis, u], reach * p, p);
+        // Search is conditional on the retained replies. The probability of
+        // this particular line still includes all legal alternatives.
+        const weight = searchWeight * nd.keptProbs[j];
+        const p = Math.exp(nd.lpFinal[nd.keptOpp[j]]);
+        if (!(p > 0) || (weight < 0.015 && j > 0)) continue;
+        walkLine(cnd, [...pathUcis, u], reach * p, p, weight);
       }
     } else {
       const u = bestMove.get(nd.id);
       const cid = u ? nd.children.get(u) : null;
       const cnd = cid ? nodes.get(cid) : null;
       if (!cnd) {
-        walkLine({ ...nd, children: new Map() }, pathUcis, reach, lastReplyProb);
+        walkLine({ ...nd, children: new Map() }, pathUcis, reach, lastReplyProb, searchWeight);
         return;
       }
-      walkLine(cnd, [...pathUcis, u], reach, lastReplyProb);
+      walkLine(cnd, [...pathUcis, u], reach, lastReplyProb, searchWeight);
     }
   }
 
@@ -460,11 +443,8 @@ export async function buildScoutPrepTree({
   const byTerm = new Map();
   for (const line of rawLines) {
     const prev = byTerm.get(line.terminalKey);
-    if (!prev) byTerm.set(line.terminalKey, { ...line, bestPathReach: line.reach });
-    else {
-      prev.reach += line.reach;
-      if (line.reach > prev.bestPathReach) { prev.bestPathReach = line.reach; prev.ucis = line.ucis; prev.lastReplyProb = line.lastReplyProb; }
-    }
+    // One displayed move order gets only its own mass, even at a transposition.
+    if (!prev || line.reach > prev.reach) byTerm.set(line.terminalKey, line);
   }
   const lines = [];
   for (const line of byTerm.values()) {

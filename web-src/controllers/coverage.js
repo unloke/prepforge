@@ -81,15 +81,15 @@ export function createCoverageController({
   function shares() {
     // Reserve one tenth for each positive remainder before rounding the
     // dominant share. A non-empty category must never disappear into 100%.
-    const masses = [result.coveredMass, result.gapMass, result.unknownMass];
+    const masses = [result.coveredMass, result.gapMass, result.unknownMass, result.checkmatedMass || 0];
     const tenths = masses.map((mass) => mass > 0 ? Math.max(1, Math.round(mass * 1000)) : 0);
     const largest = tenths.indexOf(Math.max(...tenths));
     tenths[largest] += 1000 - tenths.reduce((sum, value) => sum + value, 0);
-    const [prepared, missing, unchecked] = tenths.map((value, i) =>
+    const [prepared, missing, unchecked, lost] = tenths.map((value, i) =>
       masses[i] > 0 && masses[i] < 0.0005 ? "<0.1%" : `${(value / 10).toFixed(1)}%`);
     const hasUnknown = result.unknownMass > 0;
-    return { prepared, missing, unchecked: hasUnknown ? unchecked : "",
-      aria: `${prepared} prepared, ${missing} missing` + (hasUnknown ? `, ${unchecked} unchecked` : "") };
+    return { prepared, missing, lost: result.checkmatedMass ? lost : "", unchecked: hasUnknown ? unchecked : "",
+      aria: `${prepared} prepared, ${missing} missing` + (hasUnknown ? `, ${unchecked} unchecked` : "") + (result.checkmatedMass ? `, ${lost} checkmated` : "") };
   }
   // What the gaps are, in the same words the rows use: the number on the tab
   // is their total.
@@ -107,8 +107,8 @@ export function createCoverageController({
     const s = shares();
     const unchecked = s.unchecked ? html`<span>${s.unchecked} unchecked</span>` : "";
     return html`<div class="coverage-summary" aria-live="polite"><div><b>${s.prepared} prepared</b><span>${status}</span></div>
-      <div class="coverage-mass" role="img" aria-label="${s.aria}"><i class="is-covered" style="width:${result.coveredMass * 100}%"></i><i class="is-gap" style="width:${result.gapMass * 100}%"></i><i class="is-unknown" style="width:${result.unknownMass * 100}%"></i></div>
-      <div class="coverage-totals"><span>${s.missing} missing</span>${unchecked}</div>
+      <div class="coverage-mass" role="img" aria-label="${s.aria}"><i class="is-covered" style="width:${result.coveredMass * 100}%"></i><i class="is-gap" style="width:${result.gapMass * 100}%"></i><i class="is-gap" style="width:${(result.checkmatedMass || 0) * 100}%"></i><i class="is-unknown" style="width:${result.unknownMass * 100}%"></i></div>
+      <div class="coverage-totals"><span>${s.missing} missing</span>${s.lost ? html`<span>${s.lost} checkmated</span>` : ""}${unchecked}</div>
       ${result.totalGapCount ? html`<div class="coverage-kinds">${gapKinds()}</div>` : ""}</div>`;
   }
   function gapRows(readOnly) {
@@ -151,7 +151,7 @@ export function createCoverageController({
     else if (result) {
       body = summary();
       if (!result.gaps.length) {
-        body = html`${body}<div class="coverage-live" role="status">${result.unknownMass > 0 ? "No gaps in checked positions" : "No gaps"}</div>`;
+        body = html`${body}<div class="coverage-live" role="status">${result.checkmatedMass ? "Checkmate · revise an earlier move" : result.unknownMass > 0 ? "No gaps in checked positions" : "No gaps"}</div>`;
       } else body = html`${body}${gapRows(c.readOnly)}`;
     } else {
       body = "";

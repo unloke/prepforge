@@ -963,6 +963,20 @@ describe("repertoire coverage", () => {
     expect(graded[1].deepestNodeId).toBe("root");
   });
 
+  it("borrows a prepared transposition reply without changing the write path or verified score", () => {
+    const nodes = [{ id: "r", depth: 0 }];
+    for (const uci of ["g1f3", "d7d5", "g2g3", "c7c5", "f1g2"])
+      nodes.push({ id: String(nodes.length), depth: nodes.length, parent_id: nodes.at(-1).id, uci });
+    const lookup = repertoireChildLookup(nodes);
+    const ucis = ["g2g3", "d7d5", "g1f3", "c7c5"];
+    expect(suggestReplyFromRepertoire(lookup, ucis)?.uci).toBe("f1g2");
+    expect(lineCoverage(lookup, ucis).covered).toBe(0);
+    const [row] = attachPrepReplies([{ ucis, engineAnswer: { uci: "d2d3" } }], { lookups: [{ lookup }] });
+    expect(row.suggestedReply.uci).toBe("d2d3");
+    nodes[1].is_enabled = false;
+    expect(suggestReplyFromRepertoire(repertoireChildLookup(nodes), ucis)).toBeNull();
+  });
+
   it("suggestReplyFromRepertoire picks enabled mainline over insertion order", () => {
     const nodes = [
       { id: "root", depth: 0, parent_id: null, uci: null },

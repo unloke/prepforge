@@ -129,7 +129,7 @@ function harnessInputs() {
 // boot rule in the same file and order.
 const importsCss = (id) => /^import\s+["'][^"']+\.css["']/m.test(readFileSync(id, "utf8"));
 const bootShared = { name: "shared", tags: ["$initial"], minShareCount: 2,
-  test: (id) => id.endsWith(".js") && !id.startsWith("\0") && !importsCss(id) };
+  test: (id) => id.endsWith(".js") && !id.startsWith("\0") && !id.includes("?") && !importsCss(id) };
 
 const OUT_DIR = fileURLToPath(new URL("./src/prepforge_chess/web/static", import.meta.url));
 

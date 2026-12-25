@@ -151,7 +151,7 @@ export function createAccountController({
       if (sheetLabel) sheetLabel.textContent = action;
       chip.removeAttribute("aria-haspopup");
       chip.setAttribute("aria-expanded", "false");
-      chip.title = appState.guest ? "Your work is saved in this browser only" : "Sign in to PrepForge";
+      chip.title = appState.guest ? "Your guest work is saved on the server for 30 days after your last visit" : "Sign in to PrepForge";
       if (sheetItem) {
         sheetItem.removeAttribute("aria-haspopup");
         sheetItem.removeAttribute("aria-expanded");

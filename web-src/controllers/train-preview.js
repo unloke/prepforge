@@ -1,3 +1,5 @@
+import { wasDeleted } from "../core/account-deletion.js";
+import { previewPrefix } from "../account-keys.js";
 import { hooks } from "../core/hooks.js";
 const PREVIEW_TTL = 30000;
 
@@ -105,7 +107,7 @@ export function paintTrainHomeLoading(busy) {
 }
 
 function previewShapeKey(owner, scope) {
-  return `prepforge.train-preview-shape.${encodeURIComponent(owner || "guest")}.${encodeURIComponent(scope || "mixed")}`;
+  return `${previewPrefix(owner || "guest")}${encodeURIComponent(scope || "mixed")}`;
 }
 
 const OUTLOOK_SHAPES = new Set(["none", "quiet", "lead", "lead-rest"]);
@@ -122,7 +124,7 @@ export function readTrainPreviewShape(owner, scope) {
 
 export function rememberTrainPreviewShape(owner, scope, shape) {
   const clean = cleanShape(shape);
-  if (!clean) return;
+  if (!clean || wasDeleted(owner)) return;
   try { localStorage.setItem(previewShapeKey(owner, scope), JSON.stringify(clean)); } catch { /* private mode */ }
 }
 

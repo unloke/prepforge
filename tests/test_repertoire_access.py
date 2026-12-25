@@ -258,7 +258,10 @@ def test_deleting_the_repertoire_or_the_grantee_removes_grants(world):
     from prepforge_chess.storage import sa_tables as t
 
     rep, c = world["rep"], world["c"]
-    deleted = c["edit"].request("DELETE", "/api/account", json={"confirm": "DELETE"}, headers=csrf_headers(c["edit"]))
+    deleted = c["edit"].request(
+        "DELETE", "/api/account", json={"confirm": "DELETE", "account_id": world["ids"]["edit"]},
+        headers=csrf_headers(c["edit"]),
+    )
     assert deleted.status_code == 200, deleted.text
     count = lambda: db.get_engine().connect().scalar(select(func.count()).select_from(t.repertoire_access))  # noqa: E731
     assert count() == 2

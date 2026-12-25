@@ -91,7 +91,7 @@ def test_upgrade_backfills_signatures_and_downgrade_drops_them(migrated):
         assert conn.execute(sa.text("SELECT count(*) FROM moves")).scalar_one() == 1
 
 
-def test_signature_from_migration_matches_import_dedupe(migrated):
+def test_move_sequence_alone_cannot_identify_a_pgn(migrated):
     cfg, engine = migrated
     with engine.begin() as conn:
         conn.execute(sa.text(
@@ -105,6 +105,11 @@ def test_signature_from_migration_matches_import_dedupe(migrated):
     from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 
     service = PgnImportService(WorkspaceRepository(engine))
-    again = service.import_text('[Result "*"]\n\n1. e4 e5 2. Nf3 *', owner_user_id=tid("u1"))
+    # A move-only digest cannot establish source identity. The first full
+    # PGN establishes it and subsequent imports resolve to that exact game.
+    text = '[Result "*"]\n\n1. e4 e5 2. Nf3 *'
+    first = service.import_text(text, owner_user_id=tid("u1"))
+    assert first.imported_count == 1 and tid("g-old") not in first.imported_game_ids
+    again = service.import_text(text, owner_user_id=tid("u1"))
     assert again.imported_count == 0
-    assert again.skipped_game_ids == [tid("g-old")]
+    assert again.skipped_game_ids == first.imported_game_ids

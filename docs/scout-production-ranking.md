@@ -1,12 +1,12 @@
 # Scout production ranking
 
-Scoring version **11** (`SCOUT_SCORING_VERSION = 11`); Module B identity remains `scout-v2`.
+Scoring version **12** (`SCOUT_SCORING_VERSION = 12`). Module B identity remains `scout-v2`.
 
 The plan comes from the prep tree below. The opponent's observed opening lines are
 ranked separately by the evidence that follows (`rankedOpeningBranches`,
 `scout-preparation-value.js`).
 
-## Personalized Prep Tree and Path Guard (v11)
+## Personalized Prep Tree and Path Guard (v12)
 
 Production personalizes opening recommendations with Scout-ML v4 (`web-src/scout-personalize.js`
 and `web-src/scout-prep-tree.js`):
@@ -19,7 +19,9 @@ and `web-src/scout-prep-tree.js`):
 3. **B2 Passive Excess**: scores frequent opponent positions for habits where the opponent
    plays measurably worse than rating peers (`HABIT_EXCESS = 0.015`).
 4. **Row path guard (`verifyPlanRow`)**: every user move along a published plan row must hold
-   at or above `PLAN_USER_FLOOR_CP = -90`, and opponent-ending rows receive an engine answer.
+   at or above `PLAN_USER_FLOOR_CP = -90`, and opponent-ending rows receive an engine answer. Missing or nonfinite scores withhold the row. A different book reply cannot replace a checked move under its score.
+
+The search normalizes its shortlist for expectimax. Reported reply probabilities use the full legal-move distribution. A displayed line multiplies those probabilities only on opponent turns, conditional on the specified player moves. If paths transpose, the report shows the most probable path with its own probability. Observed reach instead counts matching games in the filtered sample.
 
 The former `web-src/scout-path-guard.js` and `?scoutV13=1` experimental runtime were retired
 and moved to the `history` branch. Historical material on the `history` branch does not

@@ -93,6 +93,27 @@ def test_signing_in_brings_the_guests_work_along(client):
     assert sorted(rows) == [("both", 7), ("only", 1)]
 
 
+def test_guest_merge_keeps_two_games_with_the_same_moves_and_deduplicates_reimports(client):
+    login = {"email": "archive@example.com", "password": "longpassword1"}
+    post(client, "/api/auth/register", login)
+
+    def prepare(player):
+        pgn = PGN.format("e4 e5").replace('[White "a"]', f'[White "{player}"]')
+        response = post(client, "/api/analyze/prepare", {"pgn": pgn})
+        assert response.status_code == 200, response.text
+        return response.json()["game_id"]
+
+    first = prepare("Alice")
+    post(client, "/api/auth/logout")
+    start(client)
+    second = prepare("Carol")
+    assert prepare("Alice") != first
+    assert post(client, "/api/auth/login", login).status_code == 200
+    assert (prepare("Alice"), prepare("Carol")) == (first, second)
+    with get_engine().connect() as conn:
+        assert conn.scalar(select(func.count()).select_from(t.games)) == 2
+
+
 def test_only_what_ties_people_together_needs_an_account(client):
     start(client)
     add_repertoire(client)

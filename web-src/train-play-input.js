@@ -29,7 +29,7 @@ export function createPlayMoveHandler({ trainState, boards, advanceNode, recordP
       nodeIdBefore, nodeIdAfter: play.nodeId,
       repertoireCursorsBefore, repertoireCursorsAfter: cursorSnapshot(play),
     });
-    const ended = playPositionAfterReply(after.board);
+    const ended = playPositionAfterReply(after.board, play);
     boards.train.setPosition({
       fen: after.board.fen,
       legalMoves: ended.terminal ? [] : localPremoveMoves(after.board.fen, play.userColor),
