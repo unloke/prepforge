@@ -23,16 +23,16 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "eslint": "10.16.0",
-    "fake-indexeddb": "^6.2.8",
+    "eslint": "10.17.0",
+    "fake-indexeddb": "^6.2.9",
     "globals": "17.15.0",
-    "playwright": "^1.65.2",
-    "vite": "^8.4.1",
+    "playwright": "^1.66.1",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@fontsource-variable/geist": "5.3.0",
-    "@fontsource-variable/source-serif-4": "5.3.1",
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/source-serif-4": "5.3.2",
     "@tensorflow/tfjs-backend-webgl": "^4.22.0",
     "@tensorflow/tfjs-backend-webgpu": "^4.22.0",
     "@tensorflow/tfjs-core": "^4.22.0",
