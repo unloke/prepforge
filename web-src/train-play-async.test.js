@@ -101,10 +101,10 @@ describe("Play opponent response ownership", () => {
   });
   function startHarness() {
     const info = deferred();
-    const appState = { trainMode: "play" };
+    const appState = { trainMode: "play", signedIn: true };
     const paint = vi.fn();
     const deps = {
-      ...asSlices(appState), ensureSession: async () => true, START_FEN: FEN, playBook: () => "maia", playPickerColor: () => "white",
+      ...asSlices(appState), START_FEN: FEN, playBook: () => "maia", playPickerColor: () => "white",
       resolvePlayColor: () => "white", effectiveMaiaRating: () => 1500, boardInfo: () => info.promise,
       document: { getElementById: () => ({ hidden: false }) }, boards: { train: { setOrientation: vi.fn() } },
       paintPlayPosition: paint, playBookLabel: () => "Maia", isStartFen: () => true,
