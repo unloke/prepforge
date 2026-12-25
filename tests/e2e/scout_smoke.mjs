@@ -283,12 +283,9 @@ async function main() {
     await page.click('[data-testid="nav-scout"]');
     await page.locator("#view-replay.is-active").waitFor({ timeout: 10_000 });
     await page.locator('.replay-card-scout:not([hidden])').waitFor({ timeout: 10_000 });
-    await page.selectOption("#scout-color", "both");
-    await page.click('[data-testid="scout-source-add"]');
-    await page.locator(".src-popover [data-src-add]").fill(SCOUT_USER);
-    await page.locator(".src-popover [data-src-add-btn]").click();
-    await page.locator(".src-popover [data-src-done]").click();
-    await page.click('[data-testid="scout-btn"]');
+    const first = page.locator('[data-testid="scout-first"]');
+    await first.locator('input[name="username"]').fill(SCOUT_USER);
+    await first.locator('button[type="submit"]').click();
 
     // ui-v2 renamed the profile card: the container is #scout-profile (class scout-profile).
     const profile = page.locator("#scout-profile:not([hidden])");

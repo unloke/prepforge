@@ -1,7 +1,8 @@
 /* A page with nothing in it yet: a board to play on and one question beside it,
-   on the page itself. No card, no toolbar, one action. */
+   on the page itself. No card, no toolbar, one action. A Scout report on screen
+   (a saved run, or one whose name was removed) keeps the page. */
 .first-state { display: none; }
-[data-first] > .first-state,
+[data-first]:where(:not(.is-streaming, :has(#scout-profile:not([hidden])))) > .first-state,
 .teams:not([data-empty="choose"]) > .first-state:not([hidden]) {
   grid-column: 1 / -1;
   display: grid;
@@ -10,9 +11,9 @@
   gap: 56px;
   width: 100%;
 }
-#view-replay [data-first] > :is(.toolbar, .replay-results, .scout-grid),
-#view-replay [data-first] > .page-head > button { display: none; }
-#view-replay [data-first] > .page-head { border-right: 0; }
+#view-replay [data-first]:where(:not(.is-streaming, :has(#scout-profile:not([hidden])))) > :is(.toolbar, .replay-results, .scout-grid),
+#view-replay [data-first]:where(:not(.is-streaming, :has(#scout-profile:not([hidden])))) > .page-head > button { display: none; }
+#view-replay [data-first]:where(:not(.is-streaming, :has(#scout-profile:not([hidden])))) > .page-head { border-right: 0; }
 /* Saved Scout runs stay reachable before a new name is typed. */
 #view-replay .scout-panel[data-first]:has(#scout-history:not([hidden])) > .toolbar { display: flex; }
 
@@ -36,7 +37,7 @@
 :root[data-motion="reduce"] .first-line .start-name.is-new { animation: none; }
 
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
-  [data-first] > .first-state,
+  [data-first]:where(:not(.is-streaming, :has(#scout-profile:not([hidden])))) > .first-state,
   .teams:not([data-empty="choose"]) > .first-state:not([hidden]) { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
   .first-board { align-self: center; width: min(100%, calc(100dvh - 330px)); }
   .first-ask { gap: 14px; padding: 0; }
