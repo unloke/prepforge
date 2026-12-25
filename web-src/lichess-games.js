@@ -3,11 +3,11 @@
 // every user behind the server's address.
 
 const EXPORT_BASE = "https://lichess.org/api/games/user";
-// Variants cannot match standard openings, so they are skipped here, not by
-// the export: perfType (like rated, color and analysed) sends the export through
-// Lichess's search index, which lists a game that just ended only minutes later.
-// Without them Lichess reads its own game store, newest game first.
-// How many games past the ones wanted a read may look through for standard ones.
+// Games by other rules are skipped here, not by the export: perfType (like
+// rated, color and analysed) sends the export through Lichess's search index,
+// which lists a game that just ended only minutes later. Without them Lichess
+// reads its own game store, newest game first.
+// How many games past the ones wanted a read may look through for usable ones.
 export const VARIANT_SLACK = 30;
 const TIMEOUT_MS = 15 * 1000;
 
@@ -38,22 +38,25 @@ function resultOf(game) {
   return [undefined, null, "started", "created"].includes(game.status) ? "*" : "1/2-1/2";
 }
 
-// Lichess sends `variant` with every game; a game without one is standard.
+// Lichess sends `variant` with every game; a game without one is standard. Only
+// standard games can match an opening; a Chess960 or set start plays by the same
+// rules, so Analyze reads those too.
 const isStandard = (game) => (game.variant ?? "standard") === "standard";
+const isAnalyzable = (game) => isStandard(game) || game.variant === "chess960" || game.variant === "fromPosition";
 
-// The export's standard games, newest first, up to `count`. Lichess streams
-// NDJSON a line per game, so the read stops at the last game it needs instead
-// of waiting out the variant games past it.
-async function standardGames(resp, count) {
+// The export's games that `wanted` accepts, newest first, up to `count`. Lichess
+// streams NDJSON a line per game, so the read stops at the last game it needs
+// instead of waiting out the games past it.
+async function pickGames(resp, count, wanted) {
   const games = [];
   let seen = 0, last = null;
   const take = (line) => {
     if (!line.trim()) return;
     seen += 1;
     last = JSON.parse(line);
-    if (isStandard(last)) games.push(last);
+    if (wanted(last)) games.push(last);
   };
-  // Lichess may have more games past the last one read. Any standard game among
+  // Lichess may have more games past the last one read. Any wanted game among
   // them started before that one, so its finish time bounds what is unknown.
   const finish = () => {
     if (games.length < count && seen >= count + VARIANT_SLACK) games.unreadBefore = last.lastMoveAt || Infinity;
@@ -138,19 +141,19 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
   // The training watcher and the Analyze card can ask for the same game
   // on the same tick. Share only outstanding, non-cancellable exports.
   const pending = new Map();
-  function readGames(username, count, moves, signal) {
+  function readGames(username, count, moves, wanted, signal) {
     const extra = moves ? { moves: "true", pgnInJson: "true" } : { moves: "false" };
     const url = gameExportUrl(username, count + VARIANT_SLACK, extra);
-    const consume = (resp) => standardGames(resp, count);
+    const consume = (resp) => pickGames(resp, count, wanted), key = `${wanted === isStandard} ${url}`;
     if (signal) return read(url, "application/x-ndjson", signal, consume);
-    if (!pending.has(url)) {
-      pending.set(url, read(url, "application/x-ndjson", undefined, consume).finally(() => pending.delete(url)));
+    if (!pending.has(key)) {
+      pending.set(key, read(url, "application/x-ndjson", undefined, consume).finally(() => pending.delete(key)));
     }
-    return pending.get(url);
+    return pending.get(key);
   }
 
   async function recentPgn(username, count, { signal } = {}) {
-    const games = await readGames(username, count, true, signal);
+    const games = await readGames(username, count, true, isStandard, signal);
     return games.map((game) => {
       if (!game.pgn) throw new Error("Missing Lichess game PGN");
       const end = isoFromMs(game.lastMoveAt);
@@ -175,7 +178,7 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
   // account's older game would open the wrong game, so it throws instead.
   async function newest(usernames, { moves = false, signal, heads } = {}) {
     const names = [...new Set((usernames || []).map((name) => String(name || "").trim()).filter(Boolean))];
-    const reads = await Promise.allSettled(names.map(name => readGames(name, 1, moves, signal)));
+    const reads = await Promise.allSettled(names.map(name => readGames(name, 1, moves, isAnalyzable, signal)));
     const failed = reads.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
     let best = null;
@@ -186,7 +189,7 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
         || game.lastMoveAt <= 0) {
         throw new Error("Lichess sent incomplete or unexpected game data");
       }
-      if (heads) heads[names[index]] = game.id;
+      if (heads && isStandard(game)) heads[names[index]] = game.id;
       const found = {
         has_game: true, lichess_id: game.id || null,
         white: playerName(game.players?.white), black: playerName(game.players?.black),
@@ -197,11 +200,11 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
       const key = (g) => `${g.finished_at || ""}|${g.lichess_id || ""}`;
       if (!best || key(found) > key(best)) best = found;
     });
-    // An account whose games read were all variants only matters if a standard
-    // game past them could still be newer than the one found.
+    // An account whose games read were all by other rules only matters if a
+    // usable game past them could still be newer than the one found.
     const newestFound = best ? Date.parse(best.finished_at) : 0;
     const unknown = reads.findIndex(({ value }) => !value.length && value.unreadBefore > newestFound);
-    if (unknown >= 0) throw new Error(`The latest Lichess games of ${names[unknown]} are all variants`);
+    if (unknown >= 0) throw new Error(`The latest Lichess games of ${names[unknown]} are all variants Analyze cannot read`);
     if (moves && best && !best.pgn?.trim()) throw new Error("Missing Lichess game PGN");
     return best || { has_game: false };
   }

@@ -1,4 +1,4 @@
-import { Chess } from "chess.js";
+import { Chess } from "./chess.js";
 import { uciOf } from "./chess-local.js";
 
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -10,7 +10,7 @@ function isFenLegal(fen) {
   const [placement, side, castling, enPassant, halfmove, fullmove] = parts;
   if (!/^[pnbrqkPNBRQK1-8/]+$/.test(placement)) return false;
   if (!/^[wb]$/.test(side)) return false;
-  if (!/^[KQkq-]*$/.test(castling)) return false;
+  if (!/^([A-HKQa-hkq]+|-)?$/.test(castling)) return false;
   if (!/^([a-h][36]|-)?$/.test(enPassant)) return false;
   if (!/^\d+$/.test(halfmove) || !/^\d+$/.test(fullmove)) return false;
   try {

@@ -151,6 +151,7 @@ def pack_position(fen: str) -> bytes:
 
 
 _CASTLING_BITS = ((7, "K"), (0, "Q"), (63, "k"), (56, "q"))
+_CORNERS = sum(1 << bit for bit, _ in _CASTLING_BITS)
 
 
 def unpack_position(key: bytes) -> str:
@@ -172,14 +173,20 @@ def unpack_position(key: bytes) -> str:
     rights = key[9] | key[10] << 56
     white = not flags & 1
     ep_file = flags >> 1
-    return "{0} {1} {2} {3} {4} {5}".format(
+    castling = "".join(symbol for bit, symbol in _CASTLING_BITS if rights >> bit & 1)
+    chess960 = rights & ~_CORNERS or rights & 0xFF and grid[4] != "K" or rights >> 56 and grid[60] != "k"
+    if chess960:
+        castling = "".join(FILES[bit & 7].upper() if bit < 8 else FILES[bit & 7]
+                           for bit in (*range(7, -1, -1), *range(63, 55, -1)) if rights >> bit & 1)
+    fen = "{0} {1} {2} {3} {4} {5}".format(
         _placement(grid),
         "w" if white else "b",
-        "".join(symbol for bit, symbol in _CASTLING_BITS if rights >> bit & 1) or "-",
+        castling or "-",
         FILES[ep_file - 1] + ("6" if white else "3") if ep_file else "-",
         halfmove,
         fullmove,
     )
+    return Board(fen).fen() if chess960 else fen
 
 
 _EMPTY_RUNS = tuple(("1" * n, str(n)) for n in range(8, 1, -1))

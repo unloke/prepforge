@@ -26,7 +26,7 @@ import {
   playUci,
 } from "./move-facts.js";
 import { motifPhrase, participle } from "./motifs.js";
-import { Chess } from "chess.js";
+import { Chess, isChess960 } from "../chess.js";
 import { why } from "./why/index.js";
 import { PIECE_VALUE } from "./material.js";
 import { soundReason, reasonPhrase } from "./reasons.js";
@@ -247,10 +247,25 @@ function brilliantProse(f, x) {
 
 // --- Errors ------------------------------------------------------------------
 
+// why/ knows castling only as the king's two-square step, so a Chess960 line ends
+// before the king takes its rook.
+function whyLine(fen, line) {
+  if (!isChess960(fen)) return line;
+  const chess = new Chess(fen), known = [];
+  for (const uci of line || []) {
+    const mv = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    if (mv.san.startsWith("O-O")) break;
+    known.push(uci);
+  }
+  return known;
+}
+
 // One reason, picked by the frozen selector from the facts of both engine lines (why/).
 function errorProse(f) {
+  const played = whyLine(f.fenBefore, f.playedPvUci), best = whyLine(f.fenBefore, f.bestPvUci);
+  if (f.bestSan && (!played?.length || !best?.length)) return `${f.bestSan} was the move.`;
   return why({
-    fen: f.fenBefore, grade: f.classification.code, played: f.playedPvUci, best: f.bestPvUci,
+    fen: f.fenBefore, grade: f.classification.code, played, best,
     before: { cp: f.evalBeforeCp, mate: f.mateBefore }, after: { cp: f.evalAfterCp, mate: f.mateAfter },
   });
 }

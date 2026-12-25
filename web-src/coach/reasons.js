@@ -10,7 +10,7 @@
 //   defend  - the move adds a defender to a piece that was en prise ("defends the pawn on b7")
 //   escape  - the move takes an attacked, undefended piece to a square nothing attacks
 //   block   - the move stops an enemy passed pawn on the square in front of it
-import { Chess } from "chess.js";
+import { Chess } from "../chess.js";
 import { playUci } from "./move-facts.js";
 import { capturesOn, seeCapture, PIECE_NAME } from "./material.js";
 

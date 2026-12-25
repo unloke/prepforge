@@ -2,7 +2,7 @@
 // so boards work signed out and every move click stays local.
 //   localBoardInfo(fen)        → { fen, side_to_move, legal_moves, status }
 //   localBoardAfterMove(fen,…) → { move, board }
-import { Chess } from "chess.js";
+import { Chess } from "./chess.js";
 
 export function uciOf(move) {
   // chess.js verbose moves expose `lan` (e.g. "e2e4", "e7e8q") which is exactly

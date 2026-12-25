@@ -7,7 +7,7 @@
 // position and its moves) and its place in it as `data-p` (0 = the line's first
 // move). Nothing is registered anywhere: the markup carries what a hover needs,
 // and the line is only walked when someone actually looks at it.
-import { Chess } from "chess.js";
+import { Chess } from "./chess.js";
 import { html } from "./html.js";
 
 export const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";

@@ -1,7 +1,7 @@
 // Pure exercise planning, hint/answer narration, PV continuation extraction,
 // and session statistics for Analyze Retry.
-import { Chess } from "chess.js";
-import { localBoardInfo } from "./chess-local.js";
+import { Chess } from "./chess.js";
+import { localBoardInfo, localSanLine } from "./chess-local.js";
 import { describeMove } from "./explain.js";
 
 export const RETRY_ERROR_GRADES = new Set(["mistake", "blunder", "missed"]);
@@ -36,7 +36,7 @@ export function describeRetryHint(fenBefore, uci) {
   try {
     const piece = new Chess(fenBefore).get(from);
     if (!piece) return `Hint · Check ${from}`;
-    if (piece.type === "k" && Math.abs(uci.charCodeAt(0) - uci.charCodeAt(2)) > 1) {
+    if (piece.type === "k" && localSanLine(fenBefore, [uci])[0]?.startsWith("O-O")) {
       return "Hint · Get your king to safety";
     }
     return `Hint · Move the ${PIECE_WORD[piece.type] || "piece"} on ${from}`;

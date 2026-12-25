@@ -1,3 +1,4 @@
+import { isChess960 } from "../chess.js";
 import { stockfishBudget } from "./compute-budget.js";
 import { loadEngineNet, EngineAssetError } from "./engine-assets.js";
 
@@ -101,6 +102,7 @@ export function createStockfishWasmProvider({
   let readyReject = null;
   let readyTimer = null;
   let newGameSent = false;
+  let chess960 = false; // what the current worker was last told
   // Per worker: the stop flag shared with the engine, the generation of the last `go`, and
   // how many stopped searches still owe their `bestmove` (their lines are dropped).
   let stopFlag = null;
@@ -155,6 +157,7 @@ export function createStockfishWasmProvider({
     // newGameSent so a later rebuild re-sends `ucinewgame` to the fresh worker.
     generation += 1;
     newGameSent = false;
+    chess960 = false;
     if (readyTimer) {
       clearTimeout(readyTimer);
       readyTimer = null;
@@ -209,6 +212,7 @@ export function createStockfishWasmProvider({
     readyResolve = null;
     readyReject = null;
     newGameSent = false;
+    chess960 = false;
   }
 
   // Stop the running search and keep the worker (and its hash). The engine answers with a
@@ -445,6 +449,10 @@ export function createStockfishWasmProvider({
       newGameSent = true;
     }
     send("setoption name MultiPV value " + state.multipv);
+    if (chess960 !== isChess960(fen)) {
+      chess960 = !chess960;
+      send(`setoption name UCI_Chess960 value ${chess960}`);
+    }
     send("position fen " + fen);
     // Optional root-move restriction (UCI `searchmoves`): the Explorer eval worker scores
     // exactly the candidate rows on screen instead of whatever Stockfish ranks top-N.
@@ -634,6 +642,7 @@ export function createStockfishWasmProvider({
       readyResolve = null;
       readyReject = null;
       newGameSent = false;
+      chess960 = false;
       selectedProfile = null;
       state.session_id = null;
       state.running = false;

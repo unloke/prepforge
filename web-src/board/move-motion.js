@@ -1,4 +1,4 @@
-import { Chess } from "chess.js";
+import { Chess, isChess960 } from "../chess.js";
 
 import { parseFenBoard } from "./ui.js";
 
@@ -90,6 +90,23 @@ function playsOut(earlierFen, laterFen, moves) {
   return true;
 }
 
+// Chess960 castling: king and rook may land on each other's squares, or not move,
+// so the two placements cannot be paired by piece. The move itself is looked up.
+function castling960(prevFen, fen) {
+  const plies = pliesPlayed(fen) - pliesPlayed(prevFen);
+  const [earlier, later] = plies === 1 ? [prevFen, fen] : [fen, prevFen];
+  if (Math.abs(plies) !== 1 || !isChess960(earlier)) return null;
+  const placement = String(later).split(" ")[0];
+  const castle = new Chess(earlier).moves({ verbose: true })
+    .find((move) => move.san.startsWith("O-O") && move.after.split(" ")[0] === placement);
+  if (!castle) return null;
+  const [king, rook] = castle.san.startsWith("O-O-O") ? "cd" : "gf";
+  const movers = [[castle.from, king + castle.from[1]], [castle.to, rook + castle.to[1]]]
+    .filter(([from, to]) => from !== to)
+    .map(([from, to]) => (plies === 1 ? { from, to } : { from: to, to: from }));
+  return { movers, gone: [], restored: [] };
+}
+
 // What one position change moved, read off the two placements rather than from
 // what the caller says happened.
 //
@@ -114,6 +131,8 @@ export function boardTransition(prevFen, fen) {
   } catch (_) {
     return null;
   }
+  const castle = castling960(prevFen, fen);
+  if (castle) return castle;
   const sources = []; // a piece that is not on this square any more
   const targets = []; // a piece that is on this square now
   for (const square of new Set([...Object.keys(before), ...Object.keys(after)])) {

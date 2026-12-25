@@ -31,7 +31,7 @@ import {
 //       its meaning and the resulting verdict. The caller draws bestUci as the arrow.
 //
 // Kept DOM-free and dependency-light (just chess.js) so it unit-tests headlessly.
-import { Chess } from "chess.js";
+import { Chess } from "./chess.js";
 import { seeCapture } from "./coach/material.js";
 import { describeMove } from "./coach/move-facts.js";
 

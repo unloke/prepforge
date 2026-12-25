@@ -7,7 +7,7 @@
 // only that request, while init failure / an uncaught error crashes the worker and the
 // provider re-inits on the next call.
 import * as ort from "onnxruntime-web/webgpu";
-import { Chess } from "chess.js";
+import { Chess } from "../chess.js";
 
 import {
   NUM_SQUARES,

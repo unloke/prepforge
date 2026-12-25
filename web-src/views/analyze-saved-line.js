@@ -2,7 +2,7 @@
 // the shown position (its eval, the moves as move links, the depth), the way
 // Lichess shows its server line before the local engine starts. The run already
 // saved it (position_evals), so nothing is computed but the line's SAN.
-import { Chess } from "chess.js";
+import { Chess } from "../chess.js";
 import { html } from "../html.js";
 import { moveLineHtml } from "../move-text.js";
 import { formatEval } from "./analyze-report.js";
