@@ -7,26 +7,19 @@ import { readFileSync } from "node:fs";
 import { cssSource, eagerCss } from "../test-styles-source.js";
 
 const css = cssSource("phone.css");
+const home = readFileSync(new URL("../train-home.css", import.meta.url), "utf8");
 const phone = css.slice(css.indexOf("/* ---- Train: Home is a page"), css.indexOf("/* ---- Menus: action sheets"));
 
 it("Home is a page with no board; the Result keeps the final board but no thumb bar; the tab bar stays on both", () => {
   expect(phone).toContain('#view-train[data-train-screen="home"] :is(.board-stack, .board-bar, .blitz-bar),');
   expect(phone).toContain('#view-train[data-train-screen="result"] :is(.board-bar, .blitz-bar) { display: none; }');
-  expect(phone).toMatch(/body:has\(#view-train\.is-active:is\(\[data-train-screen="home"\], \[data-train-screen="result"\]\)\) \.tabbar \{[^}]*visibility: visible;/);
+  const bar = phone.slice(phone.indexOf('body:has(:is(#view-train:is([data-train-screen="home"], [data-train-screen="result"]), #view-build[data-start]).is-active) .tabbar {'));
+  expect(bar.slice(0, bar.indexOf("}"))).toContain("visibility: visible;");
 });
 
-it("Home splits into Drill and Practice panes, one primary action each", () => {
-  // Practice's Play is the filled one beside Random.
-  expect(phone).toMatch(/\.train-row\[data-row="play"\] \{[^}]*"lucky go";/);
-  expect(phone).toMatch(/\[data-row="play"\] \.train-row-go \{[^}]*background: var\(--accent\)/);
-  // The desktop rows keep their chips; the tabs, cards and labels are phone-only.
-  const shell = readFileSync(new URL("../train-shell.css", import.meta.url), "utf8");
-  // The due count heads the phone's Drill pane with Resume under it, the next
-  // cards after; Rehearse, scope and Start share one line.
-  expect(shell).toMatch(/\.train-row\[data-row="smart"\] \{[^}]*grid-template-areas: "text" "opts" "go" "next";/);
-  expect(shell).toMatch(/\.train-row\[data-row="all_lines"\] \{[^}]*grid-template-areas: "text opts go";/);
-  expect(shell).toContain("#view-train :is(.train-bots, .train-sec-label) { display: none; }");
-  expect(shell).toContain('#view-train[data-train-pane="play"] .train-row:not([data-row="play"]),');
+it("Home shows one pane at a time, at every width", () => {
+  expect(home).toContain('#view-train:not([data-train-pane="play"]) .train-row[data-row="play"],');
+  expect(home).toContain('#view-train[data-train-pane="play"] .train-row:not([data-row="play"]),');
 });
 
 it("a Session's top bar sits over the board and its bottom bar is four labelled icons", () => {
@@ -36,14 +29,13 @@ it("a Session's top bar sits over the board and its bottom bar is four labelled 
   expect(phone).toMatch(/#view-train \.board-bar \.bl \{ display: block; font-size: 12px;/);
 });
 
-it("aligns Drill content gutters and lets Start share the card edges", () => {
-  const shell = readFileSync(new URL("../train-shell.css", import.meta.url), "utf8");
-  expect(shell).toMatch(/#view-train \.train-row\[data-row="smart"\] \{[^}]*padding: 8px 0 0;/);
-  for (const selector of ["train-row-text", "train-row-opts"]) {
-    expect(shell).toMatch(new RegExp(`#view-train \\[data-row="smart"\\] \\.${selector} \\{[^}]*padding-inline: 14px;`));
+it("a round, what it holds and who it is against stand on the same columns", () => {
+  const columns = "grid-template-columns: var(--go) minmax(0, 1fr) auto;";
+  for (const selector of [".train-row {", ".train-due-line {", ".train-bot {"]) {
+    const at = home.indexOf(`\n${selector}`);
+    expect(at, selector).toBeGreaterThan(-1);
+    expect(home.slice(at, home.indexOf("}", at)), selector).toContain(columns);
   }
-  expect(shell).toMatch(/#view-train \.train-due-next \{[^}]*margin: 8px 0 0;/);
-  expect(phone).toMatch(/#view-train #train-home > \.train-recent \{[^}]*padding: 8px 14px 0;/);
 });
 
 it("is driven by the screen attribute alone", () => {
@@ -68,7 +60,7 @@ it("the board bar's action slot sits at the thumb in the same two cells for dril
 it("every Train control is a thumb-sized target on a phone", () => {
   const shell = readFileSync(new URL("../train-shell.css", import.meta.url), "utf8");
   expect(css).toMatch(/--control-h: 36px;/); // round 5: the competitors' control size
-  expect(shell.match(/\.train-chip \{[^}]*min-height: var\(--control-h\)/)).not.toBeNull();
+  expect(home.match(/\.train-chip \{[^}]*min-height: var\(--control-h\)/)).not.toBeNull();
   expect(shell).not.toMatch(/--train-control/);
   expect(phone).not.toMatch(/#view-train [^{]*\{[^}]*height: (40|46)px/);
   expect(phone.match(/\.train-pick \{ min-height: 48px;/)).not.toBeNull();

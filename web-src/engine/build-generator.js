@@ -4,8 +4,7 @@ import { createAnswerPlanner } from "./generation-answer.js";
 import { createOpponentPlanner } from "./generation-opponent.js";
 // Pure browser planner. The server revalidates the parentage, legality and flags
 // of every generated move before persisting the plan.
-import { MAINLINE_THRESHOLD } from "../generated/shared-constants.js";
-import { MAX_GENERATE_BUDGET } from "./build-generate-settings.js";
+import { MAX_PLAN_CHANGES } from "../generated/shared-constants.js";
 
 export function abortError() {
   return Object.assign(new Error("Build generation aborted"), { name: "AbortError" });
@@ -22,14 +21,15 @@ function clampRating(rating) {
 // { type: "search", engine: "stockfish"|"maia", fen } before each engine call and
 // { type: "expanded", relativePly } after a node finishes expanding. Purely
 // observational — it never affects the plan, so determinism is unchanged.
+// Aborting `signal` ends the run early: the plan holds every step finished by then.
 export async function generateBuildPlan({
   rootFen,
   rootNodeId = null,
   existingSubtree = null,
   repertoireColor,
-  budget,
+  moves,
+  coverage,
   maiaRating,
-  coverage = null,
   repertoireContext = null,
   engine,
   maia,
@@ -40,8 +40,8 @@ export async function generateBuildPlan({
 } = {}) {
   if (!engine || !maia || !chess) throw new Error("generateBuildPlan requires engine, maia, and chess adapters");
   if (!repertoireColor) throw new Error("generateBuildPlan requires repertoireColor");
-  if (!Number.isInteger(budget) || budget < 1 || budget > MAX_GENERATE_BUDGET)
-    throw new Error("Invalid Generate budget");
+  if (!Number.isInteger(moves) || moves < 1) throw new Error("Invalid Generate depth");
+  if (!(coverage >= 0 && coverage <= 1)) throw new Error("Invalid reply coverage");
   const rating = clampRating(maiaRating);
 
   // Anchor = root of the selected subtree. Use the supplied subtree when present (so existing
@@ -62,8 +62,7 @@ export async function generateBuildPlan({
   if (anchor.id == null)
     throw new Error("generateBuildPlan requires existingSubtree.id or rootNodeId (the anchor node id)");
 
-  const changes = [],
-    summary = { addedCount: 0, updatedCount: 0, highProbabilityUnprepared: 0 };
+  const changes = [];
   let tempCounter = 0;
   const checkAbort = () => {
     if (signal && signal.aborted) throw abortError();
@@ -118,7 +117,6 @@ export async function generateBuildPlan({
   const knownPositions = new Set(repertoireContext?.knownPositions || []);
   const existingOwnChoices = new Map(repertoireContext?.existingOwnChoices || []);
   const chosenOwnByKey = new Map(),
-    expandedOppKeys = new Set(),
     exactPlanMem = new Map(),
     schemaPlanMem = new Map();
 
@@ -189,10 +187,7 @@ export async function generateBuildPlan({
         existing.source = source;
         changed.source = source;
       }
-      if (Object.keys(changed).length > 0) {
-        summary.updatedCount += 1;
-        pushChange({ action: "updated", nodeId: existing.id, ...changed });
-      }
+      if (Object.keys(changed).length > 0) pushChange({ action: "updated", nodeId: existing.id, ...changed });
       return existing;
     }
 
@@ -227,9 +222,7 @@ export async function generateBuildPlan({
       children: [],
     };
     parent.children.push(child);
-    coverage?.add(parent, child);
     if (hasBoardSemantics) knownPositions.add(posKey(applied.fenAfter));
-    summary.addedCount += 1;
     // parentRef: existing node id, or a same-run tempId (tmp- prefix is never a real uuid).
     pushChange({
       action: "planned_add",
@@ -241,15 +234,9 @@ export async function generateBuildPlan({
       engineEvaluation: evaluation ?? null,
       maiaProbability: probability ?? null,
     });
-    if (probability != null && probability >= MAINLINE_THRESHOLD) summary.highProbabilityUnprepared += 1;
-    onProgress(summary.addedCount);
     return child;
   };
 
-  const maxPlies = coverage ? coverage.horizon + 1 : 24,
-    plyDiscount = 0.9,
-    compoundDecay = 0.72,
-    stepKeep = (s) => (s === 2 ? 0.9 : 0.72);
   const oppTheoryRating = Math.max(rating, 2400),
     ownTheoryRating = Math.min(2600, Math.max(rating + 350, 2400));
   const initInfo = hasBoardSemantics
@@ -257,19 +244,22 @@ export async function generateBuildPlan({
     : { phase: "opening", inCheck: false, maturity: 0 };
   const openingScope = initInfo.phase === "opening",
     pending = [];
-  const work = { remaining: budget };
+  let ahead = 0,
+    behind = 0;
 
-  const isWorse = (a, b) => (a.tier !== b.tier ? a.tier > b.tier : a.priority < b.priority);
-  function enqueue(tier, priority, visit) {
-    const item = { tier, priority, visit };
+  // The most pressing step comes off the end: the trunk first, then branches by
+  // how often they are reached.
+  function enqueue(priority, left, visit) {
     let low = 0,
       high = pending.length;
     while (low < high) {
       const mid = (low + high) >>> 1;
-      if (isWorse(pending[mid], item)) low = mid + 1;
+      if (pending[mid].priority < priority) low = mid + 1;
       else high = mid;
     }
-    pending.splice(low, 0, item);
+    const size = 1 + left * left; // about how the work below a step grows
+    ahead += size;
+    pending.splice(low, 0, { priority, size, visit });
   }
 
   const toProbMap = (preds, disabled) =>
@@ -411,83 +401,58 @@ export async function generateBuildPlan({
     isThreefold,
     querySf,
   });
-  const { expandOpponent, scheduleOpponent } = createOpponentPlanner({
+  const { expandOpponent, continueFrom } = createOpponentPlanner({
     hasBoardSemantics,
     chess,
     repertoireColor,
     openingScope,
+    coverage,
     checkAbort,
-    work,
-    maxPlies,
     isNodeTerminal,
     scopedKey,
-    expandedOppKeys,
     enqueue,
-    plyDiscount,
     emit,
     searchOpponent,
     queryNodeSf,
-    compoundDecay,
-    stepKeep,
-    summary,
     upsertChild,
     prepareAnswer,
   });
 
-  checkAbort();
   if (!anchor.enabled) throw new Error("Enable this branch before generating moves.");
-  if (coverage && (await coverage.reached())) return { rootNodeId: anchor.id, ...summary, changes };
-  if (anchor.sideToMove === repertoireColor) {
-    const { answers, voiSig, ownCp, oppHint } = await prepareAnswer(anchor, 0, 0, null);
-    if (summary.addedCount) work.remaining--;
-    for (const answer of answers) {
-      const ansCp = answers.length > 1 ? moverCp(answer.engineEvaluation, anchor.sideToMove) : ownCp;
-      scheduleOpponent({
-        node: answer,
-        ply: 1,
-        trueReach: 1,
-        spineReach: 1,
-        isCoTrunk: false,
-        commitPrio: 0,
-        commitStepsLeft: 0,
-        sidelinesTaken: 0,
-        tier: 0,
-        prevPhase: initInfo.phase,
-        quietStreak: answer.isQuiet !== false ? 1 : 0,
-        lastOwnCp: ansCp,
-        prevOwnCp: null,
-        voiSig,
-        sfOppHint: oppHint,
-      });
-    }
-  } else {
-    await expandOpponent({
-      node: anchor,
-      ply: 0,
-      trueReach: 1,
-      spineReach: 1,
-      isCoTrunk: false,
-      commitPrio: 0,
-      commitStepsLeft: 0,
-      sidelinesTaken: 0,
-      tier: 0,
-      prevPhase: initInfo.phase,
-      quietStreak: 0,
-      lastOwnCp: null,
-      prevOwnCp: null,
-      sfOppHint: null,
-    });
-  }
-  while (work.remaining > 0 && pending.length) {
-    if (coverage && (await coverage.reached())) break;
-    await pending.pop().visit();
-  }
-  if (coverage) await coverage.reached();
-  return {
-    rootNodeId: anchor.id,
-    addedCount: summary.addedCount,
-    updatedCount: summary.updatedCount,
-    highProbabilityUnprepared: summary.highProbabilityUnprepared,
-    changes,
+  const start = {
+    ply: 0,
+    left: moves,
+    trunk: true,
+    reach: 1,
+    sidelines: 0,
+    prevPhase: initInfo.phase,
+    quietStreak: 0,
+    prevOwnCp: null,
+    sfOppHint: null,
   };
+  let finished = 0; // changes up to the last whole step: half of one is a reply left unanswered
+  try {
+    checkAbort();
+    if (anchor.sideToMove === repertoireColor) {
+      const { answers, ownCp, oppHint } = await prepareAnswer(anchor, 0, 0, null, true);
+      continueFrom(answers, { ...start, ply: 1, left: moves - 1, ownCp, sfOppHint: oppHint });
+    } else {
+      await expandOpponent({ ...start, node: anchor, lastOwnCp: null });
+    }
+    finished = changes.length;
+    while (pending.length && changes.length < MAX_PLAN_CHANGES) {
+      const { size, visit } = pending.pop();
+      ahead -= size;
+      behind += 1;
+      await visit();
+      if (changes.length > MAX_PLAN_CHANGES) break; // keep the last complete step
+      finished = changes.length;
+      onProgress(tempCounter, behind / (behind + ahead));
+    }
+  } catch (error) {
+    if (!signal?.aborted) throw error;
+  }
+  changes.length = finished;
+  const count = (action) => changes.filter((change) => change.action === action).length;
+  return { rootNodeId: anchor.id, addedCount: count("planned_add"), updatedCount: count("updated"), changes };
 }

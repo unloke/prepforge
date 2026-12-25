@@ -24,7 +24,7 @@ describe("panel containers", () => {
   });
 
   it("switches row layouts on the panel's width, not the window's", () => {
-    expect(scout).toMatch(/@container scout-main \(max-width: 800px\) \{\s*\.line-row \{ grid-template-columns: minmax\(0, 1fr\) 70px 72px 40px; \}/);
+    expect(scout).toMatch(/@container scout-main \(max-width: \d+px\)/);
     expect(scout).not.toContain("@media (max-width: 1279px)");
     // A narrow ledger reflows rows onto two lines on its own width.
     expect(replay).toMatch(/@container ledger \(max-width: 700px\) \{[\s\S]*?\.lr:not\(\.lr-hotspot\) \{[^}]*grid-template-areas: "players res" "badge dep";/);

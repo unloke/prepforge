@@ -50,7 +50,7 @@ it("the phone repertoire row keeps the mastery figure", () => {
   const cell = rule(".lib-row .lib-cell-mastery {");
   expect(cell).not.toMatch(/display:\s*none/);
   expect(cell).toMatch(/grid-area:\s*pct/);
-  expect(css).toMatch(/grid-template-areas:\s*"name name pct" "dot sub pct"/);
+  expect(css).toMatch(/grid-template-areas:\s*"dot name pct" "dot sub pct"/);
   expect(rule(".lib-row :is(.lib-mbar,")).toMatch(/display:\s*none/);
 });
 

@@ -1,13 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
-  buildArrowHeadPath,
   buildArrowPath,
-  endsUnder,
   eventBrushCode,
   isKnightHop,
   parseArrowToken,
   parseCircleToken,
   scaleMultiPvArrows,
+  splitLanes,
 } from "./board-arrows.js";
 import { CLASS_GROUP_OF, classBadgeSymbol } from "./move-grades.js";
 
@@ -76,13 +75,9 @@ describe("arrowhead geometry and shortening", () => {
     ["straight", centre(4, 1), centre(4, 3), false], // e2 -> e4
     ["reversed", centre(4, 3), centre(4, 1), false], // e4 -> e2
     ["knight", centre(6, 0), centre(5, 2), true], // g1 -> f3
-  ])("shares exact three-point head vertices between full and stop-head %s arrows", (_name, from, to, knight) => {
+  ])("ends %s arrows just short of the middle of their square", (_name, from, to, knight) => {
     const full = pathCoords(buildArrowPath(from, to, "better"));
-    const redrawn = pathCoords(buildArrowHeadPath(from, to, "better"));
-    expect(redrawn).toHaveLength(3);
-    expect(redrawn).toEqual(knight ? full.slice(4, 7) : full.slice(2, 5));
-
-    const tip = redrawn[1];
+    const tip = full[knight ? 5 : 3];
     const dir = finalLegVector(from, to);
     const toward = (to.x - tip[0]) * dir.x + (to.y - tip[1]) * dir.y;
     const sideways = (to.x - tip[0]) * -dir.y + (to.y - tip[1]) * dir.x;
@@ -157,21 +152,34 @@ describe("move grades", () => {
   });
 });
 
-describe("collinear arrows", () => {
-  it("finds an arrow that ends on a longer arrow's path from the same square", () => {
-    const f1 = centre(5, 0);
-    const d3 = { from: f1, to: centre(3, 2) };
-    const c4 = { from: f1, to: centre(2, 3) };
-    const e2 = { from: f1, to: centre(4, 1) };
-    const g2 = { from: f1, to: centre(6, 1) };
-    expect(endsUnder(d3, c4)).toBe(true);
-    expect(endsUnder(e2, c4)).toBe(true);
-    expect(endsUnder(c4, d3)).toBe(false);
-    expect(endsUnder(g2, c4)).toBe(false);
-    expect(endsUnder({ from: centre(6, 0), to: centre(5, 2) }, { from: centre(6, 0), to: centre(4, 4) })).toBe(false);
-    const head = pathCoords(buildArrowHeadPath(d3.from, d3.to));
-    expect(head).toHaveLength(3);
-    const full = pathCoords(buildArrowPath(d3.from, d3.to));
-    expect(head[1]).toEqual(full[3]);
+describe("arrows over the same line", () => {
+  const lay = (...moves) => {
+    const arrows = moves.map(([from, to], i) => ({ key: `${from}${to}`, kind: String(i), from: centre(...from), to: centre(...to), scale: 1 }));
+    splitLanes(arrows);
+    return arrows;
+  };
+  const e2 = [4, 1], e3 = [4, 2], e4 = [4, 3], e5 = [4, 4];
+
+  it("lie side by side, clear of each other and inside their file", () => {
+    for (const moves of [[[e2, e3], [e2, e4]], [[e2, e4], [e2, e4]], [[e2, e4], [e4, e2]], [[e2, e3], [e2, e4], [e3, e5]]]) {
+      const lanes = lay(...moves), xs = lanes.map(({ from }) => from.x).sort((a, b) => a - b);
+      for (const { from, to } of lanes) expect(from.x).toBeCloseTo(to.x);
+      for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThan(3.7);
+      expect((xs[0] + xs.at(-1)) / 2).toBeCloseTo(centre(...e2).x);
+      expect(xs.at(-1) - xs[0]).toBeLessThan(8);
+      expect(lanes.every(({ scale }) => scale < 0.75)).toBe(true);
+    }
+  });
+
+  it("keep their places when they only touch, cross or fork", () => {
+    for (const moves of [[[e2, e3], [e3, e4]], [[e2, e4], [[3, 1], [3, 3]]], [[[5, 0], [2, 3]], [[2, 1], [5, 4]]], [[[6, 0], [5, 2]], [[6, 0], [7, 2]]]]) {
+      expect(lay(...moves).every(({ scale }) => scale === 1)).toBe(true);
+    }
+  });
+
+  it("nest two of the same hop", () => {
+    const [a, b] = lay([[6, 0], [5, 2]], [[6, 0], [5, 2]]);
+    expect(Math.abs(a.from.x - b.from.x)).toBeGreaterThan(3);
+    expect(Math.abs(a.from.y - b.from.y)).toBeGreaterThan(3);
   });
 });

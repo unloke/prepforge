@@ -11,8 +11,8 @@ export function libraryRowsSkeleton(count = 1) {
       <small class="rep-sub skeleton-text">12 moves</small>
     </span></span>
     <span class="lib-cell-mastery"><span class="lib-mastery"><span class="lib-mbar skeleton-text"></span><b class="skeleton-text">00%</b><span class="lib-mastery-word skeleton-text">mastered</span></span></span>
-    <span class="lib-cell-queue"><button type="button" class="kchip skeleton-text" tabindex="-1" disabled>0 new</button></span>
-    </span><span class="btn ghost icon row-menu-btn skeleton-text">⋯</span></div>`)}`;
+    <span class="lib-cell-queue"><span class="kchip skeleton-text">0 new</span></span>
+    </span><span class="btn icon row-menu-btn skeleton-text">⋯</span></div>`)}`;
 }
 
 // Reserve the Today strip while a returning account's dashboard load is in
@@ -21,8 +21,8 @@ export function libraryRowsSkeleton(count = 1) {
 export function dashboardTodaySkeleton() {
   return html`<div class="today-streak" aria-hidden="true"><span class="today-count skeleton-text">0</span><span class="today-unit skeleton-text">day streak</span></div>
     <div class="today-body" aria-hidden="true"><p class="today-queue skeleton-text">0 due now</p><p class="today-more skeleton-text">0 new moves</p></div>
-    <div class="today-aside" aria-hidden="true"><p class="today-recap skeleton-text">0 reviewed in 7 days · 0 mastered · 0 weak spots</p><p class="today-counts skeleton-text">0 analyses · 0 repertoires · 0 sessions</p></div>
-    <span class="btn primary skeleton-text" aria-hidden="true">Train</span>`;
+    <div class="today-aside" aria-hidden="true"><p class="today-recap skeleton-text">0 this week · 0 mastered</p></div>
+    <span class="btn primary onward skeleton-text" aria-hidden="true">Train</span>`;
 }
 
 export function paintDashboardSkeleton(doc) {

@@ -15,7 +15,6 @@ import {
   buildScoutSectionReport,
   buildScoutShareText,
   captureScoutExpanded,
-  consumeEcoCacheEntry,
   handleScoutColorTabClick,
   handleScoutColorTabKeydown,
   handleScoutProfileClick,
@@ -36,8 +35,6 @@ import { bindScoutBoardScrub } from "./scout-board.js";
 import { sameFetchSources } from "./shared/source-composer.js";
 
 const SCOUT_E2E_BUILD_ENABLED = import.meta.env.VITE_ENABLE_SCOUT_E2E === "1";
-import { colorRecommendation } from "../scout-stats.js";
-import { buildColorRecommendationBanner } from "../scout-summary.js";
 import { engineScanPatterns } from "../scout-engine.js";
 import {
   SCOUT_ERR_NO_GAMES,
@@ -94,6 +91,7 @@ export function createScoutView(deps) {
     openAnalyzeGame,
     openTrainPlayTwin = null,
     scoutPickedUsernames = () => [],
+    onPage = () => {},
     ensureSession = async () => true,
   } = deps;
   // Scout history (scout-history.js): this account's saved runs, and a hook for the
@@ -169,11 +167,9 @@ export function createScoutView(deps) {
     return {
       scoutModule,
       sideEl: getSideEl(),
-      ecoCache: scoutState?.ecoCache,
       createElement: (tag) => document.createElement(tag),
       callbacks: {
         scoutLineDetailHtml: localScoutLineDetailHtml,
-        enrichEcoForLine: enrichEcoForLineCached,
         bindScoutBoardDetail,
       },
     };
@@ -257,8 +253,8 @@ export function createScoutView(deps) {
       const older = action === "resume" && scoutSession?.batchFull;
       const noSources = action === "start" && !scoutPickedUsernames().length;
       btn.textContent = { start: "Start", stop: "Stop", resume: older ? "Load older" : "Resume" }[action];
-      if (action === "resume") btn.title = older ? `Fetch up to ${SCOUT_STREAM_BATCH} older games per account` : "";
-      else btn.title = noSources ? "Add a Lichess username to start scouting" : "";
+      if (action === "resume") btn.title = "";
+      else btn.title = noSources ? "Add a player" : "";
       btn.dataset.scoutAction = action;
       btn.disabled = initGuard.isInitializing || noSources;
       const headAction = document.getElementById("scout-head-action");
@@ -283,6 +279,9 @@ export function createScoutView(deps) {
       // the init phase (repertoire loads) happens before the first game arrives,
       // and that used to look like nothing was happening at all.
       card.classList.toggle("is-streaming", initGuard.isInitializing || state === "running");
+      // A run or its report has the page; before that it is the list of players.
+      card.classList.toggle("has-report", initGuard.isInitializing || state === "running" || !!getResultsEl()?.innerHTML);
+      onPage();
     }
     updateLiveCounter();
   }
@@ -417,18 +416,7 @@ export function createScoutView(deps) {
         scoutState.profile,
         scoutState.username,
         scoutState.activeSpeed,
-        {
-          usernames: scoutState.usernames,
-          streaming: isStreaming(),
-          practice: scoutState.twinAvailable ? scoutState.practicePct ?? "ready" : null,
-          colorRecHtml: scoutState.color === "white" || scoutState.color === "black" ? "" // one colour: nothing to compare
-            : buildColorRecommendationBanner(
-              colorRecommendation(
-                scoutModule.analyzedGames(scoutState.games, null, { speedFilter: scoutState.activeSpeed }),
-              ),
-              { username: scoutState.username },
-            ),
-        },
+        { streaming: isStreaming(), practice: scoutState.twinAvailable ? scoutState.practicePct ?? "ready" : null },
       );
       reveal(profileEl);
     }
@@ -448,7 +436,6 @@ export function createScoutView(deps) {
     // Hidden while streaming (both sections build live).
     const tabsHtml = renderScoutColorTabsHtml(scoutState.profile, {
       hidden: isStreaming(),
-      username: scoutState.username,
       counts: {
         white: scoutState.sections.white?.gameCount ?? 0,
         black: scoutState.sections.black?.gameCount ?? 0,
@@ -717,44 +704,6 @@ export function createScoutView(deps) {
     bindScoutBoardScrub(sideEl, line, oppColor, { parseFenBoard, pieceSvg });
   }
 
-  function applyEcoToLine(lineEl, opening) {
-    const ecoEl = lineEl?.querySelector?.(".scout-line-eco");
-    if (ecoEl && opening) ecoEl.textContent = opening;
-  }
-
-  async function enrichEcoForLineCached(lineEl, fen, lineKey) {
-    const key = lineKey || lineEl?.dataset?.lineKey;
-    if (!key || !scoutState?.ecoCache) return;
-
-    const cached = scoutState.ecoCache.get(key);
-    if (cached) {
-      try {
-        const opening = await consumeEcoCacheEntry(cached);
-        if (opening) applyEcoToLine(lineEl, opening);
-        else scoutState.ecoCache.delete(key);
-      } catch {
-        scoutState.ecoCache.delete(key);
-      }
-      return;
-    }
-
-    const pending = explorerClient()
-      .then((client) => client.fetchStats("masters", fen, {}))
-      .then((stats) => stats?.opening || null);
-    scoutState.ecoCache.set(key, pending);
-    try {
-      const opening = await pending;
-      if (opening) {
-        scoutState.ecoCache.set(key, opening);
-        applyEcoToLine(lineEl, opening);
-      } else {
-        scoutState.ecoCache.delete(key);
-      }
-    } catch {
-      scoutState.ecoCache.delete(key);
-    }
-  }
-
   function scoutAnalyzeLine(line, oppColor, username) {
     const pgn = buildScoutAnalyzePgn(line, oppColor, username);
     return openAnalyzeGame({
@@ -789,7 +738,7 @@ export function createScoutView(deps) {
       return;
     }
     // Mid-stream it would scan only the games read so far, beside the stream's own work.
-    if (isStreaming()) return setStatus("Deep scan starts once the games have loaded");
+    if (isStreaming()) return setStatus("Still loading games");
     const opGen = scoutOpGen;
     const state = scoutState;
     if (notices.queueJob("Deep scan", () => {
@@ -893,14 +842,12 @@ export function createScoutView(deps) {
       explorerByColor: {},
       engineByColor: {},
       engineAggByColor: {},
-      ecoCache: new Map(),
     };
     scoutSession = {
       state: "done",
       gamesSinceRender: 0,
     };
     scoutOpGen += 1;
-    updateScoutControls();
     updateLiveCounter();
 
     const results = getResultsEl();
@@ -912,6 +859,7 @@ export function createScoutView(deps) {
     const { html: markup, sectionData } = buildE2ePrepSection(scenarioId);
     paintSwap(results, markup);
     scoutState.sections = { black: sectionData };
+    updateScoutControls();
     const root = results.querySelector(".scout-section[data-scout-color='black']");
     if (root) root.dataset.e2eRefutation = scenarioId;
     return { scenarioId, normalizedId: scenarioId };
@@ -955,7 +903,6 @@ export function createScoutView(deps) {
         editRepertoire,
         selectBuildNode,
         scoutLineDetailHtml: localScoutLineDetailHtml,
-        enrichEcoForLine: enrichEcoForLineCached,
         bindScoutBoardDetail,
         runDeepScan: scoutRunDeepScan,
         revealScoutDetail,
@@ -991,7 +938,7 @@ export function createScoutView(deps) {
         // A line's moves and a move row are role="button" elements and need
         // the synthetic click. A real button (Add to prep) activates itself;
         // clicking it here too could fire its action a second time.
-        if (e.target.matches?.(".scout-line-toggle, .scout-dist-row[data-first-uci]")) {
+        if (e.target.matches?.(".scout-line-toggle")) {
           e.preventDefault();
           e.target.click();
         }
@@ -1341,6 +1288,11 @@ export function createScoutView(deps) {
     runScout: handleScoutAction, handleScoutAction, bindControls,
     // History → Open: a new Start of the sources and colour the controller just set.
     startScout,
+    // From the list back to the report it came from; false when there is none.
+    showReport() {
+      if (scoutState) updateScoutControls();
+      return !!scoutState;
+    },
     useHistory(next) { ({ scoutHistory, currentOwnerId, onScoutHistorySaved = () => {} } = next); },
     __testHandleAddToPrep: scoutAddToPrep,
     __testHandlePrepareAll: scoutPrepareAll,

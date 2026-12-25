@@ -77,12 +77,10 @@ export function divergenceNote(divergence) {
  * names the move your prep plays instead; on theirs, the move it has no answer to.
  */
 export function prepGapText(line) {
-  const where = line.repName || "your prep";
   const gap = line.gap;
-  if (!gap) return `Gap in ${where} after ${line.covered} plies`;
-  if (gap.yourLabel) return `Branches from your ${gap.yourLabel} in ${where} (line plays ${gap.lineLabel})`;
-  if (gap.onYourMove) return `Gap in ${where}: no move of yours chosen at move ${Math.floor(gap.ply / 2) + 1}`;
-  return `Gap in ${where}: no answer to their ${gap.lineLabel}`;
+  if (gap?.yourLabel) return `Your prep plays ${gap.yourLabel}`;
+  if (gap && !gap.onYourMove) return `No answer to ${gap.lineLabel}`;
+  return `Your prep stops at move ${Math.floor((gap?.ply ?? line.covered) / 2) + 1}`;
 }
 
 /**

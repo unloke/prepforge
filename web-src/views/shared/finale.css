@@ -1,0 +1,4 @@
+.finale { overflow: visible; }
+.finale .splash { fill: var(--arrow-ink); }
+.chessboard .square.is-falling { overflow: visible; }
+.chessboard.is-over .piece { transition: opacity 320ms; }

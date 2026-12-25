@@ -186,9 +186,9 @@ describe("team invite dialog", () => {
     });
     const primary = model.actions.filter((a) => a.kind === "primary");
     expect(primary.map((a) => a.id)).toEqual(["copy"]);
-    expect(model.actions.find((a) => a.id === "revoke").kind).toBe("danger-quiet");
+    expect(model.actions.find((a) => a.id === "revoke").kind).toBe("danger");
     const markup = inviteDialogBodyHtml(model);
     expect(String(markup)).toContain('class="btn primary" data-action="copy"');
-    expect(String(markup)).toContain('class="btn danger-quiet" data-action="revoke"');
+    expect(String(markup)).toContain('class="btn danger" data-action="revoke"');
   });
 });

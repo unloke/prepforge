@@ -154,7 +154,7 @@ class FakeNode {
     // lives inside the row markup, so hand back a stub with the geometry the
     // context-menu call reads.
     if (!this._html.includes("row-menu-btn")) return null;
-    const btn = new FakeNode('<button class="btn ghost icon row-menu-btn">x</button>');
+    const btn = new FakeNode('<button class="btn icon row-menu-btn">x</button>');
     btn.getBoundingClientRect = () => ({ left: 0, bottom: 0 });
     btn.parentNode = this;
     return btn;

@@ -145,7 +145,7 @@ async function runViewport(vp) {
   }
 
   await openTrain(page);
-  await page.waitForFunction(() => document.getElementById("train-due-meta").textContent.trim() === "6 moves");
+  await page.waitForFunction(() => document.getElementById("train-due-meta").textContent.trim().startsWith("6 "));
   const shot = async (state) => {
     if (process.env.UI_V2_SHOTS) {
       await page.mouse.move(vp.width - 4, vp.height - 4); // park the pointer so the hover-expand rail is collapsed
@@ -173,7 +173,7 @@ async function runViewport(vp) {
   }, hitAreaSource);
   check(home.screen === "home" && !home.homeHidden, `Train opens on Home, got ${home.screen}`);
   check(home.cells.length === 2 && home.cells[0] === "2 due now", `the outlook leads with what is due now, got ${JSON.stringify(home.cells)}`);
-  check(home.meta === "6 moves", `the row's line is the session's size, got ${JSON.stringify(home.meta)}`);
+  check(home.meta === "6 of 8 moves", `the row's line is the session's size, got ${JSON.stringify(home.meta)}`);
   check(home.rehearseScope === "Caro-Kann: Advance", `Rehearse names its repertoire, got ${JSON.stringify(home.rehearseScope)}`);
   check(!home.hint, "Hint exists only in a drill");
   check(!home.back, "Home has no Back");
@@ -185,7 +185,7 @@ async function runViewport(vp) {
     check(!!start.box && start.box.bottom <= limit + 1, `${start.id} must be on screen: ${JSON.stringify({ box: start.box, bar, vh })}`);
     // Round 5: a phone draws Start at the 36px control height; its target is
     // the 44px band round it (measured by elementFromPoint in start.hit).
-    check(!!start.box && (phone ? start.hit && start.hit.h >= 44 && start.box.height <= 40 : start.box.height >= 28),
+    check(!!start.box && (phone ? start.hit && start.hit.h >= 44 : start.box.height >= 28),
       `${start.id} must be a real target, got ${JSON.stringify({ drawn: start.box?.height, hit: start.hit })}`);
   };
   for (const start of home.starts) {

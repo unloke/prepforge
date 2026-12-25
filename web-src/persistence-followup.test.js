@@ -70,7 +70,7 @@ it('switching Teams removes old action handlers even when the new detail fails',
   el('team-detail-delete').onclick=vi.fn();const response=deferred();
   const open=compile('async function openTeamDetail(',{...asSlices({teams:[{id:'B',name:'Knights',role:'admin',member_count:2}]}), teamRoleLabel:r=>r,currentOwnerId:()=> 'owner',document:{getElementById:el},renderTeamsList:noop,api:()=>response.promise,teamsView:null,memberRowsSkeleton,sharedRepRowsSkeleton,formatDay:()=> '',renderTeamInviteFooter:()=>{},syncTeamActions:()=>{}},'let teamDetailSeq=0;');
   const pending=open('B');expect(el('team-detail-delete').onclick).toBeNull();expect(el('team-detail-delete').hidden).toBe(true);
-  expect(el('team-detail-name').textContent).toBe('Knights');expect(el('team-detail-role').textContent).toBe('admin');
+  expect(el('team-detail-name').textContent).toBe('Knights');
   expect(el('team-add-member').hidden).toBe(false);expect(el('team-add-member').disabled).toBe(true);
   expect((el('team-members').innerHTML.match(/member-skeleton/g)||[])).toHaveLength(2);
   response.reject(Error('offline'));await pending;expect(el('team-detail-delete').onclick).toBeNull();

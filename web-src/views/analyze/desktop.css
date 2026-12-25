@@ -169,8 +169,7 @@
     gap: 8px;
   }
   #view-analyze .cc-head .panel-actions .btn.sm {
-    height: var(--coach-title-row);
-    min-height: var(--coach-title-row);
+    --h: var(--coach-title-row);
   }
   #view-analyze .cc-head:has(#analysis-opening-head:not([hidden])) > :is(b, #coach-phase) {
     display: none;
@@ -243,6 +242,8 @@
     line-height: 22px;
     max-height: calc(100% - 6px);
   }
+  /* With no game yet the invitation takes the room the verdict will use. */
+  #view-analyze .coach-card > .coach-prose[data-state="empty"] { grid-row: 2 / 5; align-self: center; max-height: none; font: 400 44px/1.1 var(--serif); letter-spacing: -0.02em; }
   #view-analyze .coach-card > .coach-prose .move-ref {
     color: var(--text);
     font-weight: 600;

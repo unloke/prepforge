@@ -1,0 +1,7 @@
+.position-thumbnail { display: grid; grid-template-columns: repeat(8, 1fr); width: 104px; aspect-ratio: 1; flex: none; overflow: hidden; }
+.position-thumbnail > span { display: grid; place-items: center; aspect-ratio: 1; min-width: 0; }
+.position-thumbnail .light { background: var(--square-light); }
+.position-thumbnail .dark { background: var(--square-dark); }
+.position-thumbnail svg { width: 100%; height: 100%; }
+.position-thumbnail .light.last { background: var(--last-move-light); }
+.position-thumbnail .dark.last { background: var(--last-move-dark); }

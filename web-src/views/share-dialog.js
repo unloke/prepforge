@@ -80,7 +80,7 @@ export function shareDialogBodyHtml(model) {
       </div>
     </div>
     <div class="modal-footer">
-      ${link.on ? html`<button class="btn ghost share-reset" type="button" data-action="rotate" data-focus="rotate">Reset link</button>` : ""}
+      ${link.on ? html`<button class="btn share-reset" type="button" data-action="rotate" data-focus="rotate">Reset link</button>` : ""}
       <button class="btn" type="button" data-action="done" data-focus="done">Done</button>
     </div>`;
 }

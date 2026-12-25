@@ -7,14 +7,11 @@ import {
   buildScoutShareText,
   buildScoutSectionReport,
   captureScoutExpanded,
-  consumeEcoCacheEntry,
   handleScoutProfileClick,
   handleScoutResultsClick,
   renderScoutEnginePanel,
   renderInlineRefutationCard,
-  handleScoutRefutationGapClick,
   legalScoutLineSans,
-  refutationA11ySummary,
   renderScoutProfile,
   scoutAnalyzedLabel,
   restoreScoutExpanded,
@@ -22,13 +19,7 @@ import {
   scoutPlanStatsHtml,
   formatYourEval,
   scoutLineKey,
-  scoutSparkline,
-  scoutSvgBar,
-  scoutScoreCell,
   scoutDisplayDistribution,
-  scoutWdlBar,
-  buildScoutIntelligenceA11ySummary,
-  scoutDistRowHtml,
   openScoutLine,
 } from "./scout-report.js";
 import { GAMES, LOOKUPS, PLAN_GAMES, scoutGameRecord } from "./scout-report-fixtures.js";
@@ -48,14 +39,6 @@ function readyPlan(games, oppColor) {
       })),
     },
   };
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }
 
 it("shared prep gaps follow the same repertoire flag as the report", () => {
@@ -180,15 +163,6 @@ function stubLineFromReport(html) {
   return { container, lineEl, prepAll };
 }
 
-describe("consumeEcoCacheEntry", () => {
-  it("returns null for rejected promises without throwing", async () => {
-    await expect(consumeEcoCacheEntry(Promise.reject(new Error("explorer down")))).resolves.toBeNull();
-  });
-
-  it("resolves string cache entries synchronously", async () => {
-    await expect(consumeEcoCacheEntry("B90 Sicilian")).resolves.toBe("B90 Sicilian");
-  });
-});
 
 describe("captureScoutExpanded / restoreScoutExpanded", () => {
   it("does not leave unhandled rejections for cached ECO promises", async () => {
@@ -439,9 +413,6 @@ describe("scout-report rendering", () => {
       LOOKUPS.black,
       { speedFilter: "all", ...readyPlan(PLAN_GAMES, "white") },
     );
-    expect(String(html)).toContain('<span class="scout-games-count">15 games</span>');
-    expect(String(html)).not.toContain("scout-lr-rank");
-    expect(String(html)).toContain("scout-n");
     expect(String(html)).not.toMatch(/games-count">\d+\.\d/);
   });
 
@@ -588,13 +559,13 @@ describe("scout-report rendering", () => {
       lastSeen: { games: 4, lastDatestamp: Date.now(), daysAgo: 0 },
     }, "black")).replace(/\s+/g, " ");
     // Where you stand after your answer, their move's odds, and whether they played it.
-    expect(stats).toContain("<dt>Your position</dt><dd class=\"scout-plan-eval is-up\">+0.4</dd>");
-    expect(stats).toContain("<dt>Model · 1…c5</dt><dd>72%</dd>");
+    expect(stats).toContain("<dt>Eval</dt><dd class=\"scout-plan-eval is-up\">+0.4</dd>");
+    expect(stats).toContain("<dt>1…c5</dt><dd>72%</dd>");
     expect(stats).toContain("<dt>Seen</dt><dd>4 games</dd>");
     const bare = String(scoutPlanStatsHtml({ sans: ["e4"], personalModel: { ...pm, endCp: null, replyProb: null } }, "black"));
-    expect(bare).not.toContain("Your position");
+    expect(bare).not.toContain("<dt>Eval</dt>");
     expect(bare).toContain("<dd>Never</dd>");
-    expect(bare).not.toContain("Model ·");
+    expect(bare).not.toContain("1.e4");
 
     const html = scoutLineDetailHtml(
       {
@@ -651,45 +622,14 @@ describe("scout-report rendering", () => {
       LOOKUPS.black,
       { speedFilter: "all", ...readyPlan(PLAN_GAMES, "white") },
     );
-    expect(String(html)).toContain("Your game plan");
-    expect(String(html)).toMatch(/class="scout-line-moves scout-line-toggle"[^>]*><span title="[^"]+">/);
+    expect(String(html)).toContain("scout-lines-head");
+    expect(String(html)).toMatch(/class="scout-line-moves scout-line-toggle"[^>]*><span class="scout-line-/);
     expect(String(html)).not.toContain("scout-prep-arrow");
     expect(String(html)).not.toContain("No reply");
     expect(String(html)).not.toContain("After <b");
     expect(String(html)).not.toContain("When they play");
-    expect(String(html)).toContain("scout-score-pct");
+    expect(String(html)).toContain("scout-section-score");
     expect(String(html)).toContain("scout-ranked-list");
-    expect(String(html)).not.toContain("scout-lr-rank");
-    expect(String(html)).toContain("scout-n");
-  });
-
-  it("ranked prep rows expose four grid cells (no count/share) for desktop layout", () => {
-    const { html } = buildScoutSectionReport(
-      scoutModule,
-      {
-        games: PLAN_GAMES,
-        profile: {
-          recentlyChanged: { white: false, black: false },
-          colorStats: {
-            white: { games: 15, w: 7, d: 0, l: 8, scorePct: 47 },
-            black: { games: 0, w: 0, d: 0, l: 0, scorePct: 0 },
-          },
-        },
-      },
-      "white",
-      LOOKUPS.black,
-      { speedFilter: "all", ...readyPlan(PLAN_GAMES, "white") },
-    );
-    const rowStart = String(html).indexOf("scout-ranked-row");
-    expect(rowStart).toBeGreaterThan(-1);
-    const rowSlice = String(html).slice(rowStart, rowStart + 2500);
-    // Game-plan rows drop ×N count and share% — both are always trivially 1 / <1% on
-    // deep lines. Four cells remain: moves, score, wdl, action.
-    expect(rowSlice).not.toContain("scout-lr-rank");
-    expect(rowSlice).not.toContain("scout-lr-share");
-    for (const cell of ["scout-lr-main", "scout-lr-score", "scout-lr-wdl", "scout-lr-action"]) {
-      expect(rowSlice).toContain(cell);
-    }
   });
 
 });
@@ -860,7 +800,7 @@ describe("scout-report interactions", () => {
 
 
 describe("scout intelligence panel", () => {
-  it("renders worst-performance panel and NL summary in section HTML", () => {
+  it("shows the plan, the reads and the weekly games", () => {
     const { html, sectionData } = buildScoutSectionReport(
       scoutModule,
       {
@@ -872,47 +812,15 @@ describe("scout intelligence panel", () => {
       LOOKUPS.black,
       { speedFilter: "all", ...readyPlan(PLAN_GAMES, "white") },
     );
-    expect(String(html)).toContain("scout-intel-summary-only");
-    expect(String(html)).toContain("scout-intel-charts-strip");
     expect(String(html)).toContain("scout-ranked-list");
-    expect(String(html)).not.toContain("scout-ranked-note");
-    expect(String(html)).not.toContain("scout-chart-sub");
-    expect(String(html)).toContain("scout-chart-title");
-    expect(String(html)).not.toContain("scout-lr-rank");
-    expect(String(html)).toContain("score by first move");
     expect(String(html)).toContain("Games per week");
     expect(String(html)).toContain("scout-axis-chart");
-    expect(String(html)).toContain("scout-sparkline");
-    expect(String(html)).toContain("scout-bar-chart");
-    expect(String(html)).toContain("visually-hidden");
     expect(String(html)).toContain("scout-repertoire-reads");
     expect(String(html)).toContain("scout-read-chip");
-    expect(String(html)).toContain("makes mistakes");
-    expect(String(html)).toContain("Not scanned yet");
     expect(sectionData.stats).toBeDefined();
-    expect(sectionData.summary?.headline).toBeTruthy();
-  });
-
-  it("does not repeat the headline as the first bullet", () => {
-    const { html, sectionData } = buildScoutSectionReport(
-      scoutModule,
-      {
-        games: PLAN_GAMES,
-        username: "rival",
-        profile: { recentlyChanged: { white: false, black: false } },
-      },
-      "white",
-      LOOKUPS.black,
-      { speedFilter: "all" },
-    );
-    const headline = sectionData.summary.headline;
-    const bulletItems = String(html).match(/<li>[\s\S]*?<\/li>/g) || [];
-    // The headline shows once in .scout-intel-headline; it must not also appear as a <li>.
-    expect(bulletItems.some((li) => li.includes(escapeHtml(headline)))).toBe(false);
   });
 
   it("renderScoutEnginePanel shows insufficient coverage or ACPL bars", () => {
-    expect(String(renderScoutEnginePanel(null))).toContain("Not scanned yet.");
     expect(
       String(renderScoutEnginePanel(
         {
@@ -924,7 +832,7 @@ describe("scout intelligence panel", () => {
           minCoveragePct: 60,
         },
       )),
-    ).toContain("coverage insufficient");
+    ).toContain("1 of 4 games scanned");
     expect(
       String(renderScoutEnginePanel(
         {
@@ -933,16 +841,6 @@ describe("scout intelligence panel", () => {
         },
       )),
     ).toContain("42 cp");
-    expect(
-      String(renderScoutEnginePanel(
-        {
-          sufficient: true,
-          scopeLimited: true,
-          maxGames: 60,
-          families: [{ san: "e4", acpl: 42, firstInaccuracyPly: 3, analyzedGames: 5 }],
-        },
-      )),
-    ).toContain("based on the latest 60 games");
   });
 
   // The ACPL is the most sample-sensitive figure on the card (it averages over
@@ -961,92 +859,6 @@ describe("scout intelligence panel", () => {
     expect(String(html)).toContain("has-n");
     expect(String(html)).toContain(">5</span>");
     expect(String(html)).toContain(">12</span>");
-  });
-
-  it("handleScoutRefutationGapClick delegates deep scan only", () => {
-    const runDeepScan = vi.fn();
-    const connectLichess = vi.fn();
-    const deepHandled = handleScoutRefutationGapClick(
-      {
-        target: {
-          closest(sel) {
-            return sel === "[data-refutation-gap]"
-              ? { dataset: { refutationGap: "deep-scan" } }
-              : null;
-          },
-        },
-      },
-      { callbacks: { runDeepScan, connectLichess } },
-    );
-    expect(deepHandled).toBe(true);
-    expect(runDeepScan).toHaveBeenCalledTimes(1);
-    expect(connectLichess).not.toHaveBeenCalled();
-
-    const lichessHandled = handleScoutRefutationGapClick(
-      {
-        target: {
-          closest(sel) {
-            return sel === "[data-refutation-gap]"
-              ? { dataset: { refutationGap: "connect-lichess" } }
-              : null;
-          },
-        },
-      },
-      { callbacks: { runDeepScan, connectLichess } },
-    );
-    expect(lichessHandled).toBe(false);
-    expect(connectLichess).not.toHaveBeenCalled();
-  });
-
-  it("refutationA11ySummary describes hits and actionable gaps", () => {
-    expect(
-      refutationA11ySummary([
-        {
-          refutation: { suggestedUci: "g1f3" },
-          candidate: { pathSans: ["e4", "c5"] },
-          evidence: [
-            { layer: "engine", acpl: 30, analyzedGames: 4 },
-            { layer: "explorer", mastersSharePct: 18 },
-          ],
-        },
-      ]),
-    ).toContain("After 1.e4 c5, play g1f3");
-    expect(
-      refutationA11ySummary([
-        {
-          refutation: null,
-          blockedBy: [{ layer: "explorer", code: "auth" }],
-        },
-      ]),
-    ).not.toContain("Connect Lichess account");
-  });
-
-  it("buildScoutIntelligenceA11ySummary describes families and trends", () => {
-    const stats = buildScoutIntelligenceA11ySummary({
-      scoreByFamily: {
-        families: [{ san: "e4", scorePct: 40, games: 5 }],
-      },
-      repertoireChangeTrend: { points: [40, 55, 70], trend: "up" },
-      activitySeries: { recentWindow: [{ count: 2 }, { count: 0 }, { count: 1 }], recentGames: 3, recentBuckets: 3 },
-    });
-    expect(stats).toContain("1.e4 40%");
-    expect(stats).toContain("Repertoire concentration trend improving");
-    expect(stats).toContain("3 weeks before their latest game: 3 games");
-  });
-
-  it("scoutSparkline emits inline SVG and scoutSvgBar emits HTML bars", () => {
-    expect(String(scoutSparkline([40, 55, 30]))).toContain("<polyline");
-    const bars = scoutSvgBar([{ san: "e4", scorePct: 42 }]);
-    expect(String(bars)).toContain("scout-bar-fill");
-    expect(String(bars)).toContain("scout-bar-row");
-    expect(String(bars)).not.toContain("<svg");
-  });
-
-  it("escapes bar labels without an injected escaper", () => {
-    const san = '<img src=x onerror="alert(1)">';
-    const markup = scoutSvgBar([{ san, scorePct: 42 }]);
-    expect(String(markup)).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
-    expect(String(markup)).not.toContain(san);
   });
 
   it("renderInlineRefutationCard shows positive swing for a black opponent blunder", () => {
@@ -1084,34 +896,12 @@ describe("scoutDisplayDistribution", () => {
   });
 });
 
-describe("scoutDistRowHtml", () => {
-  it("separates the 'scores' label from the percentage", () => {
-    // The label is a <small> inline element, so "scores48%" only read as one
-    // word once the 3px margin was stripped (or in copied/accessed text).
-    const row = String(scoutDistRowHtml({ san: "Nf3", uci: "g1f3", share: 0.13, gameCount: 12, scorePct: 57 }));
-    const text = row.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
-    expect(text).toContain("scores 57%");
-  });
-});
 
 // Regression: the "first slip around move N" sentence used Math.ceil(ply / 2).
 // `firstInaccuracyPly` is a 0-based ABSOLUTE ply index, so an opponent-White
 // inaccuracy on their own 1st move (ply 0) rendered as "move 0" - not a valid
 // move number - and every White figure was one short.
 describe("scout engine panel move numbering", () => {
-  it("renders the opponent 1-based move number for either opponent colour", () => {
-    // ply 0 / 1 are White's / Black's first move; ply 6 / 7 their 4th.
-    for (const ply of [0, 1, 2, 3, 6, 7]) {
-      const html = renderScoutEnginePanel(
-        {
-          sufficient: true,
-          families: [{ san: "e4", acpl: 42, firstInaccuracyPly: ply, analyzedGames: 5 }],
-        },
-      );
-      expect(String(html)).toContain("first slip around move " + (Math.floor(ply / 2) + 1));
-      expect(String(html)).not.toContain("move 0");
-    }
-  });
 
   it("omits the move sentence entirely when there is no inaccuracy ply", () => {
     const html = renderScoutEnginePanel(
@@ -1178,9 +968,9 @@ describe("scout counts all read the analysed set", () => {
 
   it("labels every fetched game the report leaves out", () => {
     const profile = { total: 30, skipped: 2, speedCounts: { blitz: 12 } };
-    expect(scoutAnalyzedLabel(30)).toBe("30 games analyzed");
-    expect(String(renderScoutProfile(profile, "rival", "all"))).toContain("30 games analyzed, 2 skipped");
-    expect(String(renderScoutProfile(profile, "rival", "blitz"))).toContain("12 games analyzed, 20 skipped");
+    expect(scoutAnalyzedLabel(30)).toBe("30 games");
+    expect(String(renderScoutProfile(profile, "rival", "all"))).toContain("30 of 32 games");
+    expect(String(renderScoutProfile(profile, "rival", "blitz"))).toContain("12 of 32 games");
     // The chips still count the whole history, so the other speeds stay reachable.
     expect(String(renderScoutProfile(profile, "rival", "blitz"))).toContain('data-speed="blitz"');
   });

@@ -4,6 +4,7 @@ export const buildState = {
   build: null,
   buildLoading: false,
   buildLoadTarget: null,
+  buildFailed: false,
   buildLoadRequest: null,
   buildNodeById: new Map(),
   buildCurrentNodeId: null,

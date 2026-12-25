@@ -9,6 +9,8 @@ import { loadTeamDirectory } from "../team-directory.js";
 import { enterOnce, enterRows } from "../list-enter.js";
 import { teamRowsSkeleton } from "./team-skeleton.js";
 import { PHONE_QUERY } from "../phone-layout.js";
+import { positionThumbnail } from "./shared/position-thumbnail.js";
+import { parseFenBoard, pieceSvg } from "../board/ui.js";
 import { GRANT_ROLES, canCopy, roleAllows, roleLabel } from "../share-roles.js";
 
 export function createTeamsView({
@@ -39,8 +41,8 @@ export function createTeamsView({
       tab.tabIndex = active ? 0 : -1;
     });
     document.querySelectorAll("[data-team-panel]").forEach((panel) => {
-      const entering = panel.hidden && panel.dataset.teamPanel === pane;
-      panel.hidden = panel.dataset.teamPanel !== pane;
+      const off = panel.dataset.teamPanel !== pane, entering = !off && "off" in panel.dataset;
+      if (off) panel.dataset.off = ""; else delete panel.dataset.off;
       if (entering) enterOnce(panel);
     });
   }
@@ -107,7 +109,7 @@ export function createTeamsView({
     // A guest gets one Sign in, in the main card; the list and the shares card
     // have nothing to show yet, so they don't repeat it.
     const sharedCard = shared && shared.closest ? shared.closest(".card") : null;
-    if (sharedCard) sharedCard.hidden = !hasAccount();
+    if (sharedCard && !hasAccount()) sharedCard.hidden = true;
     if (!hasAccount()) {
       list.setAttribute("aria-busy", "false");
       list.innerHTML = "";
@@ -161,6 +163,7 @@ export function createTeamsView({
   function renderTeamEmptyCard(kind) {
     const emptyCard = document.querySelector?.("#view-teams .team-empty");
     if (emptyCard) emptyCard.hidden = false;
+    emptyCard?.classList.toggle("study", kind !== "choose");
     const title = document.getElementById("team-empty-title");
     if (title) title.textContent = kind === "choose" ? "No team selected" : "Prepare together";
     if (kind !== "choose" && emptyCard) import("./shared/first-board.js").then((mod) => mod.mountFirstBoard(emptyCard, "teams"));
@@ -250,8 +253,8 @@ export function createTeamsView({
     const container = document.getElementById("team-shared-repertoires");
     if (!container) return;
     if (!sharedReps.length) {
-      container.innerHTML =
-        html`<div class="empty-state">No repertoires shared yet.</div>`;
+      // Someone who can share sees the blank line to fill instead.
+      container.innerHTML = document.getElementById("team-share-rep")?.hidden === false ? "" : html`<div class="empty-state">No repertoires shared yet.</div>`;
       return;
     }
     container.innerHTML = html`${sharedReps
@@ -268,7 +271,7 @@ export function createTeamsView({
           : html`<span class="team-role-badge share-role-badge" title="${roleAllows(item.role)}">${roleLabel(item.role)}</span>${canCopy(item.role) ? html`<button type="button" class="btn sm team-copy" data-rep-id="${id}" title="Copy to my account">Copy</button>` : ""}`;
         return html`
         <div class="mem-row team-shared-rep-row" data-repertoire-id="${id}">
-          <span class="color-dot ${item.color}"></span>
+          ${positionThumbnail(item.fen, item.color, { parseFenBoard, pieceSvg }, item.last_move || "")}<span class="color-dot ${item.color}"></span>
           <span class="mem-id" role="button" tabindex="0" aria-label="Open ${name}">
             <span class="name">${name}</span>
             <span class="sub">${owner}${isMine ? "" : html`<span class="sub-role"> · ${roleLabel(item.role)}</span>`}</span>

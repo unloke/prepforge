@@ -35,13 +35,13 @@
   position: relative;
   width: var(--switch-w);
   height: var(--switch-h);
-  border: 1px solid var(--line-strong); /* taste-skill-ignore: a switch is a form control and keeps its outline */
+  border: 0;
   border-radius: 999px;
-  background: var(--panel-soft);
+  background: var(--line-strong);
   flex-shrink: 0;
   cursor: pointer;
   padding: 0;
-  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 
 
@@ -51,14 +51,12 @@
 .pf-switch::after {
   content: "";
   position: absolute;
-  /* -13px from the padding box: 18px inside the 1px border + 26px = 44px. */
-  inset: -13px -5px;
+  inset: -12px -5px; /* 20px + 24px = 44px */
 }
 
 
 .pf-switch:hover {
-  border-color: var(--line-strong);
-  background: var(--surface-3);
+  background: color-mix(in srgb, var(--line-strong) 80%, var(--muted));
 }
 
 
@@ -76,14 +74,11 @@
 
 .pf-switch.is-on {
   background: var(--accent);
-  border-color: var(--accent);
 }
 
 
 .pf-switch.is-on:hover {
-  background: var(--accent);
-  border-color: var(--accent);
-  filter: brightness(1.07);
+  background: var(--accent-hover);
 }
 
 
@@ -98,8 +93,8 @@
 
 .pf-knob {
   position: absolute;
-  top: 1px;
-  left: 1px;
+  top: 2px;
+  left: 2px;
   width: var(--knob);
   height: var(--knob);
   border-radius: 50%;
@@ -121,42 +116,40 @@
 }
 
 
-/* Segmented control: a row of keys, built like the key-move control. Each
-   choice is a tonal key, the keys meet on a hairline of ground, and the
-   chosen key takes the accent tint. No outline anywhere. */
+/* Segmented control: one tonal track. The chosen option is marked like every
+   other "you are here" in the app, the open row and the current move. */
 .seg {
   display: inline-flex;
-  gap: 1px;
   padding: 0;
   border: 0;
   border-radius: var(--radius);
-  background: transparent;
+  background: var(--key);
 }
+/* The ends round themselves: clipping the track would clip the phone hit areas. */
 .seg-btn:first-child { border-top-left-radius: var(--radius); border-bottom-left-radius: var(--radius); }
 .seg-btn:last-child { border-top-right-radius: var(--radius); border-bottom-right-radius: var(--radius); }
 
 
 .seg-btn {
   border: 0;
-  border-radius: var(--radius);
-  background: var(--key);
+  border-radius: 0;
+  background: transparent;
   font-size: var(--fs-s);
   font-weight: 500;
-  padding: 0 10px;
+  padding: 0 12px;
   /* The control height: 30px on a desktop, 40px on a touch tablet. */
   min-height: var(--control-h);
-  border-radius: 0;
   color: var(--muted);
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 
 .seg-btn:hover { background: var(--key-hover); color: var(--text); }
 
 
-.seg-btn:active { background: var(--key-hover); }
+.seg-btn:active { background: var(--key-press); }
 
 
 .seg-btn:focus-visible {
@@ -165,12 +158,10 @@
 }
 
 
-/* The chosen key: the accent tint and full ink, as the key-move preview. */
 .seg-btn.is-active,
 .seg-btn.is-active:hover {
-  background: var(--accent-soft);
-  color: var(--text);
-  font-weight: 600;
+  background: var(--here);
+  color: var(--here-ink);
 }
 
 
@@ -179,6 +170,23 @@
   opacity: 0.7;
   cursor: not-allowed;
 }
+
+/* On a form page a choice is words on the sheet; the one in use is underlined. */
+:is(.set, .scout-list-foot, .atlas-modal) .seg { gap: 18px; background: none; }
+:is(.set, .scout-list-foot, .atlas-modal) .seg-btn,
+:is(.set, .scout-list-foot, .atlas-modal) .seg-btn:is(:hover, .is-active) { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); }
+:is(.set, .scout-list-foot, .atlas-modal) .seg-btn:is(:hover, .is-active) { color: var(--text); }
+:is(.set, .scout-list-foot, .atlas-modal) .seg-btn.is-active { border-color: var(--accent); }
+
+.mark-sample { width: 80px; height: 32px; fill: var(--arrow-g); }
+.mark-sample circle { fill: none; stroke: var(--arrow-g); stroke-width: 1.1; }
+
+/* A slider is a mark on a ruled scale. */
+input[type="range"] { appearance: none; height: 24px; margin: 0; background: linear-gradient(var(--line-strong) 0 0) center / 100% 2px no-repeat, repeating-linear-gradient(90deg, var(--line-strong) 0 1px, transparent 1px calc((100% - 1px) / 10)) center / calc(100% - 14px) 8px no-repeat; cursor: pointer; }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--panel); }
+input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--panel); }
+input[type="range"]:focus-visible { outline: none; }
+input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 :is(.dock-tabs, .teams .tabs) button { position: relative; }
 
@@ -221,9 +229,7 @@
 }
 
 
-.pf-info:active {
-  transform: scale(0.92);
-}
+.pf-info:active { background: var(--key-hover); }
 
 
 .pf-info:focus-visible {
@@ -287,192 +293,71 @@
 
 
 /* ---- Buttons: one system ----------------------------------------------
-   `.btn` is the whole vocabulary. Variants: primary (the one accent),
-   secondary (the default surface fill), ghost (no fill until hover), danger
-   (destructive, with a quiet ghost form), icon (square, icon only). Sizes: md
-   (default) and sm. Hover, press, focus-visible, disabled and loading are
-   defined once here; every button in the app is `.btn` plus at most one
-   variant class and one size class. */
+   `.btn` is the whole vocabulary, drawn like the key-move control: a flat fill,
+   no edge, no light, no shadow. Variants: primary (the one accent), secondary
+   (the default), ghost (no fill until hover), danger (destructive, with a quiet
+   ghost form), icon (square, icon only). Sizes: md (default), sm and lg. Hover
+   and press are one step of the fill each; nothing moves, so a press never
+   leaves the pointer. Every button is `.btn` plus at most one variant and one
+   size class. */
 
+/* A button is a word in the voice's serif, set straight on the sheet; data round
+   it is the interface sans, so the two never read alike. The first action of a
+   screen stands on an ink plate. Icon buttons are the bare line icon. There is
+   no other form: no border, no grey box. */
 .btn {
+  --h: var(--control-h);
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: var(--control-h);
-  min-height: var(--control-h);
-  padding: 0 14px;
-  border: 1px solid transparent;
+  height: var(--h);
+  min-height: var(--h);
+  padding: 0;
+  border: 0;
   border-radius: var(--radius);
-  background: var(--key);
-  box-shadow: inset 0 1px 0 var(--key-top), 0 1px 0 var(--key-lip); /* taste-skill-ignore: a key's edge, not elevation */
+  background: none;
   color: var(--text);
-  font-weight: 500;
+  font: 500 calc(var(--fs) + 2.5px)/1 var(--serif);
   white-space: nowrap;
+  text-decoration: none;
   cursor: pointer;
-  transition:
-    box-shadow var(--dur-fast) var(--ease-out),
-    background-color var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
-
-
-/* A button is a key: a tonal fill with no edge, one step deeper on hover. */
-.btn:hover:not(:disabled) {
-  background: var(--key-hover);
-}
-
-
-/* Press moves the control down a pixel instead of shrinking it: a scale on a
-   wide button releases outside the shrunk edge and the click is lost, so the
-   one press feedback in the app is a travel every width can take. */
-.btn:active:not(:disabled) {
-  transform: translateY(1px);
-  box-shadow: none;
-}
-
-
-.btn.primary {
-  --key-top: rgba(255, 255, 255, 0.2);
-  --key-lip: var(--accent-lip);
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-
-.btn.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-}
-
-
-.btn.danger {
-  background: var(--danger);
-  border-color: var(--danger);
-  color: var(--on-accent);
-}
-
-
-.btn.danger:hover:not(:disabled) {
-  background: var(--danger-strong);
-  border-color: var(--danger-strong);
-}
-
-
-/* Quiet destructive action: no fill until hover, then a danger tint. */
-.btn.danger.ghost {
-  background: transparent;
-  box-shadow: none;
-  border-color: transparent;
-  color: var(--danger-strong);
-}
-
-
-.btn.danger.ghost:hover:not(:disabled) {
-  background: var(--danger-soft);
-  border-color: transparent;
-  color: var(--danger-strong);
-}
-
-
-/* Ghost: no fill or border until hover — a quiet text action. It carries the
-   ink, not the muted grey: a grey label on the page ground read as disabled
-   next to the outlined button beside it (Build's "Browse…"). Quietness is the
-   missing edge, not a lighter word. */
-.btn.ghost {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  color: var(--text);
-  padding-inline: 10px;
-}
-
-
-.btn.ghost:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--surface-3);
-  color: var(--text);
-}
-
-
-/* Icon-only: square, centred, no label. */
-.btn.icon {
-  width: var(--control-h);
-  min-width: var(--control-h);
-  padding: 0;
-  justify-content: center;
-}
-
-
-.btn.sm {
-  height: var(--control-h-sm);
-  min-height: var(--control-h-sm);
-  padding: 0 9px;
-  font-size: var(--fs-s);
-}
-
-
-.btn.sm.icon {
-  width: var(--control-h-sm);
-  min-width: var(--control-h-sm);
-  padding: 0;
-}
-
-
+/* The target reaches past the word, so the word itself can sit on the column's edge. */
+.btn::before { content: ""; position: absolute; inset: calc(-1 * var(--hit)) -8px; }
+/* Two words in a row need more air than a word and an icon. */
+.btn:not(.icon) + .btn:not(.icon) { margin-inline-start: 12px; }
+.btn:hover:not(:disabled) { color: var(--accent-text); }
+.btn:active:not(:disabled) { color: var(--accent-strong); }
+.btn.danger { color: var(--danger-strong); }
+.btn.danger:is(:hover, :active):not(:disabled) { color: var(--danger); }
 /* The one action a first screen is about. */
-.btn.lg {
-  height: 42px;
-  min-height: 42px;
-  padding: 0 18px;
-  font-size: 14px;
-}
+.btn.lg { --h: 42px; font-size: 18px; }
 
+.btn.icon { width: var(--h); min-width: var(--h); font-family: var(--font); }
+.btn.icon::before { inset: calc(-1 * var(--hit)); }
+.btn.icon:hover:not(:disabled) { background: var(--surface-3); }
+.btn.icon:active:not(:disabled) { background: var(--key); }
 
-.btn.block {
-  width: 100%;
-}
+/* Disabled reads inert without going under the contrast floor. */
+.btn:disabled { color: var(--label); cursor: not-allowed; }
 
-
-/* Disabled actions read inert without going under the contrast floor: the
-   muted fill and ink land after the variants, so a disabled .btn.primary cannot
-   keep its accent fill, and the label stays legible (a translucent label fails
-   4.5:1 on the surface it sits on). */
-.btn:disabled {
-  cursor: not-allowed;
-  box-shadow: none;
-  background: var(--panel-soft);
-  border-color: transparent;
-  color: var(--label);
-}
-
-
-/* Loading: the label hides behind a busy dot; the width never changes. */
-.btn.is-loading {
-  color: transparent;
-  pointer-events: none;
-  position: relative;
-}
-
-
-.btn.is-loading::after {
+/* Loading: a busy ring takes the word's place; nothing changes size. */
+.btn.is-loading { pointer-events: none; color: transparent; }
+.btn.is-loading.is-loading::after {
   content: "";
+  background: none;
   position: absolute;
-  width: 12px;
-  height: 12px;
+  inset: calc(50% - 7px) auto auto calc(50% - 7px);
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
   border-radius: 50%;
-  border: 2px solid var(--muted);
+  border: 2px solid var(--label);
   border-top-color: transparent;
   animation: spin 600ms linear infinite;
-}
-
-
-.btn.primary.is-loading::after,
-.btn.danger.is-loading::after {
-  border-color: var(--accent-ink);
-  border-top-color: transparent;
 }
 
 
@@ -603,9 +488,7 @@ textarea:focus-visible {
 }
 
 
-.link:hover {
-  text-decoration: underline;
-}
+.link:hover { color: var(--accent-text); }
 
 
 a.btn { display: inline-flex; align-items: center; text-decoration: none; }
@@ -687,7 +570,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 }
 
 
-/* The row's ⋯ is the shared quiet icon button (.btn.ghost.icon); it only
+/* The row's ⋯ is the shared quiet icon button (.btn.icon); it only
    stays dim until its row is hovered or selected. */
 .lib-row:hover .row-menu-btn,
 .lib-row.is-selected .row-menu-btn,
@@ -716,23 +599,18 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .empty-state.big .row { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
 
 
-/* Side dot (repertoire colour) */
+/* Side dot (repertoire colour): the same two discs on either theme. */
 .color-dot {
   display: inline-block;
   flex: none;
+  box-sizing: border-box;
   width: 11px;
   height: 11px;
-  border: 1.5px solid var(--muted);
+  border: 1.5px solid #8a9299;
   border-radius: 50%;
 }
-
-
-.color-dot.white { background: var(--dot-white); border-color: var(--muted); }
-
-
-.color-dot.black { background: var(--explorer-black); border-color: var(--explorer-black); }
-:root[data-theme="dark"] .color-dot.white { background: var(--dot-white); border-color: transparent; }
-:root[data-theme="dark"] .color-dot.black { background: var(--bg); border-color: var(--text); }
+.color-dot.white { background: #ffffff; }
+.color-dot.black { background: #343b42; }
 .color-dot.skeleton-dot { margin-top: 0; }
 
 
@@ -775,7 +653,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 
 
 /* File drag-and-drop target feedback (Analyze box, dashboard import card). */
-.drag-over {
+.file-over {
   outline: 2px dashed var(--accent);
   outline-offset: -3px;
   background: var(--accent-soft);

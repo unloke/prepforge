@@ -3,7 +3,8 @@ import { enterOnce, reveal } from "../list-enter.js";
 import { countOf } from "../plural.js";
 import { encodeLine, moveTextHtml, plyOfFen } from "../move-text.js";
 import { getBuildTree } from "../build-tree.js";
-import { openBuildAtlas, positionThumbnail, routeGlyph } from "./build-atlas.js";
+import { openBuildAtlas, routeGlyph } from "./build-atlas.js";
+import { positionThumbnail } from "./shared/position-thumbnail.js";
 import { handoffs } from "../core/app-context.js";
 import { masteryOf } from "../build-mastery.js";
 import { createBuildCollaboration } from "./build-collaboration.js";
@@ -107,7 +108,7 @@ export function createBuildView({
     if (focusRepertoire !== buildState.build.repertoire_id || !buildState.buildNodeById.has(focusId)) focusId = null;
     if (crumb) {
       crumb.hidden = !focusId;
-      crumb.innerHTML = focusId ? html`<button type="button" class="btn sm ghost" data-unfocus>All lines</button><span aria-hidden="true">›</span><b>${buildPath(focusId).filter((n) => n.parent_id).map((n) => n.san).join(" ")}</b>` : "";
+      crumb.innerHTML = focusId ? html`<button type="button" class="btn sm" data-unfocus>All lines</button><span aria-hidden="true">›</span><b>${buildPath(focusId).filter((n) => n.parent_id).map((n) => n.san).join(" ")}</b>` : "";
       crumb.querySelector("[data-unfocus]")?.addEventListener("click", () => focusLine(null));
     }
   }

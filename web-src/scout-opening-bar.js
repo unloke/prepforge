@@ -13,7 +13,7 @@ function sharePctText(share) {
 
 function readoutText(seg) {
   const prefix = seg.dataset.prefix ? `${seg.dataset.prefix} ` : "1. ";
-  return `${prefix}${seg.dataset.san} · ${seg.dataset.share} (${seg.dataset.games} games) · scores ${seg.dataset.score}%`;
+  return `${prefix}${seg.dataset.san} · ${seg.dataset.games} games · ${seg.dataset.score}%`;
 }
 
 export function renderOpeningBarHtml(moves, { label = "", baseline = null, activeUci = null, prefixUci = null, prefixLabel = "" } = {}) {
@@ -27,7 +27,7 @@ export function renderOpeningBarHtml(moves, { label = "", baseline = null, activ
     const sharePct = sharePctText(m.share);
     const games = m.gameCount ?? m.count ?? 0;
     const moveText = prefixLabel ? `${prefixLabel} ${m.san}` : `1.${m.san}`;
-    return html`<button type="button" class="sob-seg${heat}${active ? " is-active" : ""}" style="flex-grow:${Math.max(8, Math.round(m.share * 100))}" data-first-filter="${filterKey}" data-prefix="${prefixLabel}" data-san="${m.san}" data-share="${sharePct}" data-score="${m.scorePct}" data-games="${games}" aria-pressed="${active ? "true" : "false"}" title="${moveText} · ${sharePct} (${games} games) · scores ${m.scorePct}%"><b>${m.san}</b><small>${sharePct}</small></button>`;
+    return html`<button type="button" class="sob-seg${heat}${active ? " is-active" : ""}" style="flex-grow:${Math.max(8, Math.round(m.share * 100))}" data-first-filter="${filterKey}" data-prefix="${prefixLabel}" data-san="${m.san}" data-share="${sharePct}" data-score="${m.scorePct}" data-games="${games}" aria-pressed="${active ? "true" : "false"}" aria-label="${moveText}, ${sharePct}, ${games} games"><b>${m.san}</b><small>${sharePct}</small></button>`;
   });
   return html`<div class="scout-first-moves">
     <div class="scout-opening-bar">

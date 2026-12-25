@@ -7,6 +7,9 @@ import {
 } from "./move-motion.js";
 import { classGroup } from "../move-grades.js";
 import { eventBrushCode, toggleArrowList, toggleCircleSet } from "../board-arrows.js";
+import { follow, withoutMenu } from "./follow.js";
+import { holdToClear } from "./hold-clear.js";
+import { createInkMarks } from "./ink-marks.js";
 
 let pref, renderAnnotations, files, isPromotionMove, resolveBoardMove, legalMoveFor,
   pieceSvg, parseFenBoard, playSound, pieceLabel, legalTargetsFrom;
@@ -68,11 +71,33 @@ class BoardController {
     }
   }
 
-  _renderArrows() {
-    const branches = pref("branchArrows") === false ? [] : this.branchArrows;
-    renderAnnotations(this.overlay, this.arrows, this.orientation, this.engineArrow,
+  // The layer that moves the player's marks, while they are drawn with a brush.
+  _inkMarks() {
+    if (pref("markStyle") !== "ink" || !this.overlay?.after) return null;
+    return (this.ink ||= createInkMarks(this));
+  }
+
+  _marks() {
+    return [...this.arrows, ...this.highlights];
+  }
+
+  // Changes the player's own marks and plays it.
+  _changeMarks(change, { wiped = false } = {}) {
+    const before = this._marks(), ink = this._inkMarks();
+    change();
+    ink?.changed(before, this._marks());
+    this._renderArrows();
+    this.onAnnotate?.(this.arrows.slice(), [...this.highlights], { wiped });
+  }
+
+  _renderArrows(leaves = false) {
+    const ink = this._inkMarks();
+    ink?.keep(this._marks());
+    const branches = pref("branchArrows") === false ? [] : this.branchArrows, lanes = this.userLanes;
+    this.userLanes = renderAnnotations(this.overlay, this.arrows, this.orientation, this.engineArrow,
       branches, this.branchPick, this.betterArrow,
-      { circles: [...this.highlights], draft: this.annotationDraft, engineArrows: this.engineArrows });
+      { circles: [...this.highlights], draft: this.annotationDraft, engineArrows: this.engineArrows, ink: ink && { moving: ink.moving, leaves } });
+    if (ink?.reflow(lanes)) this._renderArrows();
   }
 
   // A hint: pick up the piece that moves, as if the player had clicked it; null clears.
@@ -211,7 +236,7 @@ class BoardController {
         this._toggleHighlight(squareName, eventBrushCode(event, { shiftIsTrigger: true, isMac: this._isMac }));
         return;
       }
-      this.clearMarks();
+      this._pressed();
       // Clicking a legal target while a piece is selected plays the move.
       if (this.selected && this.selected !== squareName) {
         const from = this.selected;
@@ -243,6 +268,7 @@ class BoardController {
         this._deselectOnRelease = wasSelected;
       } else {
         this._setSelected(null);
+        if (this._marks().length) holdToClear(event, this.overlay, () => this.clearMarks());
       }
     });
 
@@ -307,7 +333,7 @@ class BoardController {
   // so the Enter/Space flow has one home (the pointer path intentionally keeps
   // its own drag-aware flow).
   _handleSquareActivation(squareName) {
-    this.clearMarks();
+    this._pressed();
     if (this.selected && this.selected !== squareName) {
       const from = this.selected;
       if (isPromotionMove(from, squareName, this.legalMoves)) {
@@ -372,17 +398,13 @@ class BoardController {
     squareEl.classList.add("dragging");
     this._moveGhost(event);
     const flushDrag = (e) => { if (!this.dragFrom) return; this._moveGhost(e); this._hoverTarget(e); };
-    this._dragMove = (e) => {
+    const move = (e) => {
       if (typeof requestAnimationFrame !== "function") { flushDrag(e); return; }
       this._dragPendingEvent = e;
       if (!this._dragRaf) this._dragRaf = requestAnimationFrame(() => { this._dragRaf = 0; const ev = this._dragPendingEvent; this._dragPendingEvent = null; if (ev) flushDrag(ev); });
     };
-    this._dragUp = (e) => this._endDrag(e);
-    this._dragCancel = () => this._cancelDrag();
-    window.addEventListener("pointermove", this._dragMove);
-    window.addEventListener("pointerup", this._dragUp);
-    window.addEventListener("pointercancel", this._dragCancel);
-    window.addEventListener("blur", this._dragCancel);
+    const cancel = () => this._cancelDrag();
+    this._dragOff = follow({ pointermove: move, pointerup: (e) => this._endDrag(e), pointercancel: cancel, blur: cancel });
   }
 
   _moveGhost(event) {
@@ -453,10 +475,8 @@ class BoardController {
   _cancelDrag() {
     if (this._dragRaf) { cancelAnimationFrame(this._dragRaf); this._dragRaf = 0; }
     this._dragPendingEvent = null;
-    if (this._dragMove) window.removeEventListener("pointermove", this._dragMove);
-    if (this._dragUp) window.removeEventListener("pointerup", this._dragUp);
-    if (this._dragCancel) { window.removeEventListener("pointercancel", this._dragCancel); window.removeEventListener("blur", this._dragCancel); }
-    this._dragMove = this._dragUp = this._dragCancel = null;
+    this._dragOff?.();
+    this._dragOff = null;
     if (this.dragFrom) this.squares.get(this.dragFrom)?.classList.remove("dragging");
     if (this._dragOverSquare) this.squares.get(this._dragOverSquare)?.classList.remove("drag-over");
     this.dragFrom = this._dragRect = this._dragOverSquare = null;
@@ -465,22 +485,30 @@ class BoardController {
 
   _beginAnnotation(squareName, event) {
     this._cancelAnnotation();
-    this.annotationDraft = { orig: squareName, dest: squareName, brush: eventBrushCode(event, { isMac: this._isMac }) };
+    withoutMenu();
+    this.annotationDraft = { orig: squareName, dest: squareName, brush: this._inkMarks()?.brush(event) ?? eventBrushCode(event, { isMac: this._isMac }) };
     this._renderArrows();
-    const move = (e) => {
-      if (!this.annotationDraft) return;
-      const dest = this._squareAt(e), brush = eventBrushCode(e, { isMac: this._isMac });
-      if (dest !== this.annotationDraft.dest || brush !== this.annotationDraft.brush) {
-        this.annotationDraft = { orig: this.annotationDraft.orig, dest, brush };
-        this._renderArrows();
-      }
-    };
-    const up = (e) => { if (e.button === 2) this._finishAnnotation(e); };
+    this._inkMarks()?.begin(event);
     const cancel = () => this._cancelAnnotation(true);
-    const key = (e) => { if (e.key === "Escape" && this.annotationDraft) { e.preventDefault(); cancel(); } };
-    const pairs = [["pointermove", move], ["pointerup", up], ["pointercancel", cancel], ["blur", cancel], ["keydown", key]];
-    pairs.forEach(([t, fn]) => window.addEventListener(t, fn));
-    this._annotOff = () => pairs.forEach(([t, fn]) => window.removeEventListener(t, fn));
+    this._annotOff = follow({
+      pointermove: (e) => this._redraft(this._draftAt(e)),
+      pointerup: (e) => { if (e.button === 2) this._finishAnnotation(e); },
+      pointercancel: cancel, blur: cancel,
+      keydown: (e) => { if (e.key === "Escape" && this.annotationDraft) { e.preventDefault(); cancel(); } },
+    });
+  }
+
+  // Where a press would end now, and in which color.
+  _draftAt(event) {
+    const ink = this._inkMarks();
+    return { dest: ink?.dest(event) ?? this._squareAt(event), brush: ink?.brush(event) ?? eventBrushCode(event, { isMac: this._isMac }) };
+  }
+
+  _redraft(change) {
+    const draft = this.annotationDraft;
+    if (!draft || Object.entries(change).every(([key, value]) => draft[key] === value)) return;
+    this.annotationDraft = { ...draft, ...change };
+    this._renderArrows();
   }
 
   _cancelAnnotation(repaint = false) {
@@ -493,41 +521,33 @@ class BoardController {
 
   _finishAnnotation(event) {
     if (!this.annotationDraft) return;
-    const draft = this.annotationDraft;
+    const { orig } = this.annotationDraft, { dest, brush } = this._draftAt(event);
     this._cancelAnnotation();
-    const end = event?.clientX != null ? this._squareAt(event) : draft.dest;
-    if (!end) { this._renderArrows(); return; }
-    const brush = event ? eventBrushCode(event, { isMac: this._isMac }) : draft.brush;
-    if (draft.orig === end) { this._toggleHighlight(draft.orig, brush); return; }
-    this.arrows = toggleArrowList(this.arrows, draft.orig, end, brush);
-    this._renderArrows();
-    this._notifyAnnotate();
+    if (!dest) this._renderArrows();
+    else if (dest === orig) this._toggleHighlight(orig, brush);
+    else this._changeMarks(() => { this.arrows = toggleArrowList(this.arrows, orig, dest, brush); });
   }
 
   setAnnotations(arrows, circles) {
-    this._cancelAnnotation();
     this.arrows = Array.isArray(arrows) ? arrows.slice() : [];
     this.highlights = new Set(Array.isArray(circles) ? circles : []);
     this._updateClasses();
     this._renderArrows();
   }
 
-  clearMarks() {
-    if (this.arrows.length || this.highlights.size) {
-      this.setAnnotations([], []);
-      this._notifyAnnotate();
-    }
+  // A press gives up a premove. The marks stay: only holding on clears them all.
+  _pressed() {
     if (this.premove) this.setPremove(null);
     this.onCancel?.();
+  }
+
+  clearMarks() {
+    if (this._marks().length) this._changeMarks(() => { this.arrows = []; this.highlights = new Set(); }, { wiped: true });
   }
 
   setPremove(move) {
     this.premove = move || null;
     this._updateClasses();
-  }
-
-  _notifyAnnotate() {
-    if (this.onAnnotate) this.onAnnotate(this.arrows.slice(), [...this.highlights]);
   }
 
   // `back` says this render steps back through existing history rather than
@@ -536,7 +556,7 @@ class BoardController {
   // read from the two positions (`boardTransition`), so every board — a
   // repertoire step, a takeback, an analysis branch — gets the same motion
   // without its caller having to say which direction the user went.
-  setPosition({ fen, legalMoves = [], lastMove = null, cue, back = false }) {
+  setPosition({ fen, legalMoves = [], lastMove = null, cue, back = false, carried = false }) {
     this.peek(null);
     const fenChanged = this.fen !== fen;
     // The position itself, without the clocks: a confirmed render that differs
@@ -585,10 +605,11 @@ class BoardController {
       this.engineArrows = [];
     }
     if (fenChanged) {
+      this.squares.forEach((square) => square.classList.remove("is-fallen"));
       this._renderPieces();
-      // A drag left the piece under the pointer on its target: the slide would
+      // A drag (or a caller that `carried` it) left the piece on its target: the slide would
       // replay the drop backwards. The mark covers one position change only.
-      const dragged = Boolean(this._draggedMove && lastMove && lastMove.startsWith(this._draggedMove));
+      const dragged = carried || Boolean(this._draggedMove && lastMove && lastMove.startsWith(this._draggedMove));
       this._draggedMove = null;
       const slideMs = MOVE_ANIM_SPEED_MS[pref("moveAnimSpeed")] || MOVE_ANIM_SPEED_MS.normal;
       const slides = Boolean(motion) && pref("moveAnim") && !dragged;
@@ -599,19 +620,15 @@ class BoardController {
     }
     this._hadPosition = true;
     this._updateClasses();
-    this._renderArrows();
+    this._renderArrows(positionChanged);
   }
 
   setMoveBadge(squareName, classification, label) {
-    if (!squareName) {
-      this.moveBadge = null;
-    } else {
-      this.moveBadge = {
-        square: squareName,
-        classification: String(classification || "unknown").toLowerCase(),
-        label: label || classification || "",
-      };
-    }
+    this.moveBadge = !squareName ? null : {
+      square: squareName,
+      classification: String(classification || "unknown").toLowerCase(),
+      label: label || classification || "",
+    };
     this._syncMoveBadge();
   }
 
@@ -631,6 +648,7 @@ class BoardController {
       const movedKey = positionKey(chess.fen());
       if (movedKey !== positionKey(fen) && movedKey !== positionKey(new Chess(fen).fen())) return;
       inCheck = chess.isCheck();
+      if (chess.isCheckmate()) this.squares.get(chess.findPiece({ type: "k", color: chess.turn() })[0])?.classList.add("is-fallen");
     } catch { return; }
     if (cue === undefined) {
       cue = inCheck ? "check" : mv.flags.includes("p") ? "promotion" : (mv.flags.includes("k") || mv.flags.includes("q")) ? "castle" : (mv.flags.includes("c") || mv.flags.includes("e")) ? "capture" : "move";
@@ -710,10 +728,7 @@ class BoardController {
     const prev = this._lastMoveSqs || [];
     const toUpdate = new Set([...prev, ...next]);
     const nextSet = new Set(next);
-    toUpdate.forEach((sq) => {
-      const el = this.squares.get(sq);
-      if (el) el.classList.toggle("last-move", nextSet.has(sq));
-    });
+    toUpdate.forEach((sq) => this.squares.get(sq)?.classList.toggle("last-move", nextSet.has(sq)));
     this._lastMoveSqs = next;
     this._syncMoveBadge();
   }
@@ -737,11 +752,8 @@ class BoardController {
     ) return;
     this._badgeKey = key;
     // Clear previous badge from exactly the one tracked square (not a 64-square scan).
-    if (this._badgeEl) {
-      const existing = this._badgeEl.querySelector(".square-badge");
-      if (existing) existing.remove();
-      this._badgeEl = null;
-    }
+    this._badgeEl?.querySelector(".square-badge")?.remove();
+    this._badgeEl = null;
     // The last-move squares take the grade's colour (styles.css), so the tint and the
     // badge read as one mark.
     if (!activeBadge) return;
@@ -763,9 +775,7 @@ class BoardController {
   }
 
   _toggleHighlight(squareName, brush = "G") {
-    this.highlights = toggleCircleSet(this.highlights, squareName, brush);
-    this._renderArrows();
-    this._notifyAnnotate();
+    this._changeMarks(() => { this.highlights = toggleCircleSet(this.highlights, squareName, brush); });
   }
 
   hasLegalFrom(squareName) {

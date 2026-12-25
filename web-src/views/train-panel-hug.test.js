@@ -19,36 +19,17 @@ it("the desktop panel ends at its content instead of stretching to the board", (
   expect(base[0]).toMatch(/max-height: var\(--study-h\)/);
 });
 
-// A Home row is as tall as what it shows: its optional parts (Maia's download
-// row, an error) take the full width when present and leave no empty grid
-// track, so no gap is reserved under the chips when they are absent.
-it("a Home row reserves no empty track for its optional parts", () => {
-  const shell = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "train-shell.css"), "utf8");
-  const row = shell.match(/\.train-row \{[^}]*\}/)[0];
-  expect(row).toMatch(/grid-template-areas: "text go" "opts opts";/);
-  expect(shell).toMatch(/\.train-row-error \{[^}]*grid-column: 1 \/ -1;/);
-});
-
-// The three rows are one pattern: the title and its line at the left, the
-// action at the top right, the options on the line under them. One row leads:
-// the due queue is the job most often done, so its Start alone is filled. The
-// other two keep the same place as outlined actions.
-it("every Home row puts its action in the same place; only the due queue is filled", () => {
-  const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "index.html"), "utf8");
+// Every Home row is one grid: what starts it comes first, and an error takes
+// the full width when there is one, so no gap is reserved for it.
+it("every Home row starts with its action, and an error has the full width", () => {
+  const read = (name) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", name), "utf8");
+  expect(read("train-home.css")).toMatch(/\.train-row-error \{[^}]*grid-column: 1 \/ -1;/);
+  const html = read("index.html");
   const home = html.slice(html.indexOf('id="train-home"'), html.indexOf('id="train-progress-panel"'));
   const rows = home.split('<section class="train-row"').slice(1);
   expect(rows).toHaveLength(3);
-  for (const [i, row] of rows.entries()) {
-    // The action is a direct child of the row (not of an actions wrapper); the
-    // options follow it.
-    const fill = i === 0 ? "btn primary train-row-go skeleton-control" : "btn train-row-go skeleton-control";
-    expect(row).toMatch(new RegExp(`</div>\\s*<button class="${fill}"`));
-    expect(row.indexOf("train-row-go")).toBeLessThan(row.indexOf("train-row-opts"));
-  }
-  // Maia's download slot sits inside Practice (shown only for vs Maia, see
-  // train-shell.css), not under the history.
+  for (const row of rows) expect(row.match(/<button[^>]*>/)[0]).toContain("btn disc train-row-go skeleton-control");
+  // Maia's download stands on Maia's row, and nowhere else.
   expect(rows[2]).toContain('<div data-unlock-place="train-practice" hidden></div>');
   expect(home.match(/data-unlock-place=/g)).toHaveLength(1);
-  // No row keeps a second action row of its own.
-  expect(home).not.toContain("train-row-actions");
 });

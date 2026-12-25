@@ -59,7 +59,7 @@ describe("scout-personalize", () => {
     expect(first.personalModel.endCp).toBeTypeOf("number");
     expect(["novelty", "habit", "main"]).toContain(first.prepCategory);
     expect(first.sans).toHaveLength(first.ucis.length);
-    expect(String(scoutPlanStatsHtml(first, "white"))).toContain("Your position");
+    expect(String(scoutPlanStatsHtml(first, "white"))).toContain("<dt>Eval</dt>");
 
     // Practice shows once a twin can be trained; while it trains it reads its progress.
     const profile = { total: 10, speedCounts: { blitz: 10 }, skipped: 0 };

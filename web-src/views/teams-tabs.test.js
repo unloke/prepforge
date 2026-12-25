@@ -145,7 +145,7 @@ describe("teams detail tabs (ui-prototype-v2)", () => {
     const { view, byId } = makeHarness();
     byId("team-shared-repertoires");
     view.renderTeamSharedRepertoires("t1", [
-      { id: "r1", name: "Caro", color: "black", owner_user_id: "u2", owner_display_name: "Sam" },
+      { id: "r1", name: "Caro", color: "black", owner_user_id: "u2", owner_display_name: "Sam", fen: "8/8/8/8/8/8/8/K1k5 w - - 0 1", last_move: "a2a1" },
     ]);
     expect(byId("count-repertoires").textContent).toBe("1");
     expect(byId("count-repertoires").hidden).toBe(false);
@@ -154,8 +154,8 @@ describe("teams detail tabs (ui-prototype-v2)", () => {
   it("shows each shared repertoire's team role and offers Copy only where it is allowed", () => {
     const { view, byId } = makeHarness();
     view.renderTeamSharedRepertoires("t1", [
-      { id: "r1", name: "Caro", color: "black", owner_user_id: "u2", owner_display_name: "Sam", role: "view" },
-      { id: "r2", name: "KID", color: "black", owner_user_id: "u2", owner_display_name: "Sam", role: "edit" },
+      { id: "r1", name: "Caro", color: "black", owner_user_id: "u2", owner_display_name: "Sam", role: "view", fen: "8/8/8/8/8/8/8/K1k5 w - - 0 1", last_move: "a2a1" },
+      { id: "r2", name: "KID", color: "black", owner_user_id: "u2", owner_display_name: "Sam", role: "edit", fen: "8/8/8/8/8/8/8/K1k5 w - - 0 1", last_move: "a2a1" },
     ]);
     const rows = String(byId("team-shared-repertoires").innerHTML).split('class="mem-row').slice(1);
     expect(rows[0]).toContain("View only");
@@ -170,8 +170,8 @@ describe("teams detail tabs (ui-prototype-v2)", () => {
       ...asSlices({ signedIn: true, authKnown: true, teams: [], selectedTeamId: "t1", accountUserId: "u1" }), 
     });
     view.renderTeamSharedRepertoires("t1", [
-      { id: "r1", name: "KP", color: "white", owner_user_id: "u1", owner_display_name: "Me", role: "copy" },
-      { id: "r2", name: "KID", color: "black", owner_user_id: "u2", owner_display_name: "Sam", role: "view" },
+      { id: "r1", name: "KP", color: "white", owner_user_id: "u1", owner_display_name: "Me", role: "copy", fen: "8/8/8/8/8/8/8/K1k5 w - - 0 1", last_move: "a2a1" },
+      { id: "r2", name: "KID", color: "black", owner_user_id: "u2", owner_display_name: "Sam", role: "view", fen: "8/8/8/8/8/8/8/K1k5 w - - 0 1", last_move: "a2a1" },
     ]);
     const [mine, theirs] = String(byId("team-shared-repertoires").innerHTML).split('class="mem-row').slice(1);
     expect(mine).toContain('class="team-role-select team-share-role"');
@@ -206,7 +206,7 @@ describe("teams detail tabs (ui-prototype-v2)", () => {
     let resolve;
     const response = new Promise((done) => { resolve = done; });
     const { view, byId } = makeHarness({ api: () => response });
-    const empty = { hidden: false };
+    const empty = { hidden: false, classList: { toggle() {} } };
     const searchField = { hidden: true };
     byId("teams-search").closest = () => searchField;
     document.querySelector = (selector) => selector === "#view-teams .team-empty" ? empty : null;

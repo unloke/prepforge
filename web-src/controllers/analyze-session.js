@@ -629,16 +629,13 @@ function paintMaiaCoachLine(model) {
     return;
   }
   const rating = effectiveMaiaRating();
-  const who = Number.isFinite(rating) ? `players around ${rating}` : "players";
   const pct = (p) => (p.pct < 1 ? "<1%" : `${Math.round(p.pct)}%`);
   el.hidden = false;
-  el.title = `How ${who} choose here (Maia 3)`;
   el.innerHTML =
-    html`<span class="hp-label">Humans</span>${picks
+    html`<span class="hp-label">${Number.isFinite(rating) ? rating : "Humans"}</span>${picks
       .map((p) => {
-        const notes = [p.played ? "played" : "", p.best ? "engine's choice" : ""].filter(Boolean).join(", ");
         return (
-          html`<button type="button" class="hp${p.played ? " is-played" : ""}${p.best ? " is-best" : ""}" data-uci="${p.uci}" title="${`${p.san}: ${pct(p)} of ${who}${notes ? ` (${notes})` : ""}`}"><b>${p.san}</b><span class="hp-pct">${pct(p)}</span></button>`
+          html`<button type="button" class="hp${p.played ? " is-played" : ""}${p.best ? " is-best" : ""}" data-uci="${p.uci}"><b>${p.san}</b><span class="hp-pct">${pct(p)}</span></button>`
         );
       })}`;
   paintPhaseChip(model.phase, model.title);
@@ -766,6 +763,7 @@ function renderInstantCoach() {
     setCoachProse(
       summary?.text || (loaded ? "Reading the game…" : "Your move."),
       "info",
+      summary || loaded ? "instant" : "empty",
     );
     const turn = summary?.turningPoint;
     if (turn) {

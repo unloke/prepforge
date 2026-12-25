@@ -10,7 +10,7 @@ from sqlalchemy.engine import Connection
 from prepforge_chess.core.models import Color, EngineEvaluation, MoveSource, OpeningNode, Repertoire
 from prepforge_chess.storage import codec
 from prepforge_chess.storage import sa_tables as t
-from prepforge_chess.storage.prep_trees import prep_scope
+from prepforge_chess.storage.prep_trees import first_choices, prep_scope
 from prepforge_chess.storage.repositories.common import _bool_to_int, _insert, _int_to_bool, _json_dump, _json_load, _upsert
 from prepforge_chess.storage.repositories.evaluations import EvaluationRepository
 from prepforge_chess.storage.repositories.training import TrainingRepository
@@ -885,17 +885,19 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         return list(best.values())
 
     def list_repertoires_shared_to_team(self, team_id: str) -> List[Dict[str, Any]]:
-        """Repertoires shared with one team, with the team's role."""
+        """Repertoires shared with one team, with the team's role and the position each
+        is pictured by."""
         acc = t.repertoire_access
         with self.engine.connect() as conn:
             rows = conn.execute(
                 select(t.repertoires.c.id, t.repertoires.c.name, t.repertoires.c.color,
-                       t.repertoires.c.owner_user_id, acc.c.role)
+                       t.repertoires.c.owner_user_id, acc.c.role, t.repertoires.c.root_fen)
                 .select_from(acc.join(t.repertoires, t.repertoires.c.id == acc.c.repertoire_id))
                 .where(acc.c.team_id == team_id)
                 .order_by(t.repertoires.c.updated_at.desc())
             ).mappings().all()
-        return [dict(r) for r in rows]
+            covers = first_choices(conn, {r["id"]: r["root_fen"] for r in rows})
+        return [{**r, **covers[r["id"]]} for r in rows]
 
     def set_repertoire_active(self, repertoire_id: str, active: bool) -> None:
         with self.engine.begin() as conn:

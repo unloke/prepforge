@@ -55,14 +55,12 @@ describe("scoutStateCarryover", () => {
     const prev = {
       username: "rival",
       activeSpeed: "blitz",
-      ecoCache: new Map([["k", "Sicilian"]]),
       sfTreeCaches: { single: new Map([["fen", { cp: 20 }]]), mpv: new Map() },
       engineByColor: { white: { scanRecords: [{ gameId: "old" }] } },
       explorerByColor: { white: { mastersByFen: new Map() } },
     };
     const carry = scoutStateCarryover(prev, "rival");
     expect(carry.activeSpeed).toBe("blitz");
-    expect(carry.ecoCache).toBe(prev.ecoCache);
     expect(carry.sfTreeCaches).toBe(prev.sfTreeCaches);
     expect(carry.engineByColor).toEqual({});
     expect(carry.explorerByColor).toEqual({});
@@ -72,13 +70,11 @@ describe("scoutStateCarryover", () => {
     const prev = {
       username: "old",
       activeSpeed: "rapid",
-      ecoCache: new Map([["k", "x"]]),
       sfTreeCaches: { single: new Map([["f", 1]]), mpv: new Map() },
       engineByColor: { white: {} },
     };
     const carry = scoutStateCarryover(prev, "new");
     expect(carry.activeSpeed).toBe("all");
-    expect(carry.ecoCache.size).toBe(0);
     expect(carry.sfTreeCaches.single.size).toBe(0);
     expect(carry.engineByColor).toEqual({});
   });

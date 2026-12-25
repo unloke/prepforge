@@ -14,7 +14,9 @@ export function snapshotOverlay(overlay) {
   return map;
 }
 
-export function settleOverlay(overlay, before) {
+// `userLeaves`: a player's mark that is gone went with its position; otherwise
+// the layer that moves their marks shows what became of it.
+export function settleOverlay(overlay, before, { userLeaves = true } = {}) {
   if (!overlay.querySelectorAll || prefersReducedMarks()) return;
   const now = globalThis.performance?.now?.() ?? 0;
   const landing = Math.max(0, Number(overlay.dataset?.settleAt || 0) - now);
@@ -26,6 +28,7 @@ export function settleOverlay(overlay, before) {
     el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: landing, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "backwards" });
   });
   before.forEach((el, sig) => {
+    if (!userLeaves && el.classList.contains("annot-user")) return;
     if (seen.has(sig) || el.classList.contains("is-preview") || el.classList.contains("is-erasing")) return;
     el.classList.add("is-leaving");
     overlay.insertBefore(el, overlay.firstChild);

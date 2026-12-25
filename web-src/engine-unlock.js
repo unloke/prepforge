@@ -10,11 +10,11 @@ import "./engine-unlock.css";
 // shows its progress where it was asked for.
 // Slots are plain elements carrying data-unlock-place; paintUnlocks fills them.
 export const UNLOCK_PLACES = {
-  "engine-analyze": { engine: "stockfish", gain: "Deeper evaluations and sharper best lines" },
-  "engine-build": { engine: "stockfish", gain: "Stronger evals beside every candidate move" },
-  "analyze-coach": { engine: "maia", gain: "What players at your rating would play", enable: true },
-  "train-practice": { engine: "maia", gain: "A practice bot that plays like a human at your rating" },
-  "build-coverage": { engine: "maia", gain: "Find the replies players at your rating actually choose" },
+  "engine-analyze": { engine: "stockfish", gain: "Deeper analysis" },
+  "engine-build": { engine: "stockfish", gain: "Stronger evals" },
+  "analyze-coach": { engine: "maia", gain: "Moves at your level", enable: true },
+  "train-practice": { engine: "maia", gain: "A bot at your level" },
+  "build-coverage": { engine: "maia", gain: "Replies at your level" },
 };
 export const ENGINE_NAMES = { stockfish: "Full Stockfish", maia: "Maia 3" };
 
@@ -55,8 +55,25 @@ export function unlockView(place, { state = downloadState, enabled = maiaAnalysi
   return away ? null : { mode: "offer", state: s };
 }
 
-function percent(fraction) {
-  return fraction == null ? null : Math.round(fraction * 100);
+// The download's one mark: a line under its own numbers, as long as what has arrived.
+function meterOf({ fraction, bytes }) {
+  const pct = fraction == null ? null : Math.round(fraction * 100);
+  const total = formatMB(bytes);
+  return { pct, text: pct == null ? "Preparing…" : pct >= 100 ? "Starting…" : `${Math.round(parseFloat(total) * fraction)} of ${total}` };
+}
+
+export function meterHtml(name, state) {
+  const { pct, text } = meterOf(state);
+  return html`<span class="btn primary meter${pct == null ? " is-busy" : ""}" role="progressbar" aria-label="${name} download" aria-valuemin="0" aria-valuemax="100"${pct == null ? "" : html` aria-valuenow="${pct}"`} aria-valuetext="${text}" style="--fill:${pct ?? 30}%">${text}</span>`;
+}
+
+function paintMeter(meter, state) {
+  const { pct, text } = meterOf(state);
+  meter.classList.toggle("is-busy", pct == null);
+  if (pct != null) meter.setAttribute("aria-valuenow", String(pct));
+  meter.setAttribute("aria-valuetext", text);
+  meter.style.setProperty("--fill", `${pct ?? 30}%`);
+  if (meter.textContent !== text) meter.textContent = text;
 }
 
 export function combinedProgress(state = downloadState) {
@@ -77,16 +94,14 @@ export function unlockHtml(place, view, { inline = false } = {}) {
   const size = formatMB(state.bytes);
   const close = html`<button type="button" class="unlock-x" data-unlock-act="dismiss" aria-label="Not now" title="Not now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>`;
   if (mode === "progress") {
-    const pct = percent(state.fraction);
-    const line = pct == null ? `Preparing · ${size}` : pct >= 100 ? "Starting…" : `Downloading · ${pct}% of ${size}`;
-    return html`<div class="${cls}" data-mode="progress" data-engine="${engine}"><span class="unlock-text"><b>${name}</b><span class="unlock-line" aria-live="polite">${line}</span></span><span class="unlock-bar${pct == null ? " is-busy" : ""}" role="progressbar" aria-label="${name} download" aria-valuemin="0" aria-valuemax="100"${pct == null ? "" : html` aria-valuenow="${pct}"`}><i style="width:${pct == null ? 0 : pct}%"></i></span></div>`;
+    return html`<div class="${cls}" data-mode="progress" data-engine="${engine}"><span class="unlock-text"><b>${name}</b></span>${meterHtml(name, state)}</div>`;
   }
   if (mode === "error") {
     return html`<div class="${cls}" data-mode="error" data-engine="${engine}"><span class="unlock-text"><b>${name}</b><span class="unlock-line" role="alert">${state.error}</span></span><button type="button" class="btn sm" data-unlock-act="get">Retry</button>${close}</div>`;
   }
   const action = mode === "enable" ? "Turn on" : html`Download <span class="unlock-size">${size}</span>`;
   // What the engine adds is the row's tooltip, not a standing line beside the button.
-  return html`<div class="${cls}" data-mode="${mode}" data-engine="${engine}" title="${gain}"><span class="unlock-text"><b>${name}</b></span><button type="button" class="btn sm" data-unlock-act="get" data-testid="unlock-get-${place}">${action}</button>${close}</div>`;
+  return html`<div class="${cls}" data-mode="${mode}" data-engine="${engine}" title="${gain}"><span class="unlock-text"><b>${name}</b></span><button type="button" class="btn sm primary" data-unlock-act="get" data-testid="unlock-get-${place}">${action}</button>${close}</div>`;
 }
 
 const MODE_RANK = { progress: 3, error: 2, offer: 1, enable: 1 };
@@ -121,12 +136,9 @@ export function paintUnlocks(root = globalThis.document, { state = downloadState
     slot.hidden = false;
     const engine = view.engine || UNLOCK_PLACES[place].engine;
     const row = slot.firstElementChild;
-    const pct = percent(view.state.fraction);
-    if (view.mode === "progress" && row?.dataset.mode === "progress" && row.dataset.engine === engine && pct != null && !row.querySelector(".is-busy")) {
-      row.querySelector(".unlock-bar i").style.width = `${pct}%`;
-      row.querySelector(".unlock-bar").setAttribute("aria-valuenow", String(pct));
+    if (view.mode === "progress" && row?.dataset.mode === "progress" && row.dataset.engine === engine) {
+      paintMeter(row.querySelector(".meter"), view.state);
       slot.unlockMarkup = null;
-      row.querySelector(".unlock-line").textContent = pct >= 100 ? "Starting…" : `Downloading · ${pct}% of ${formatMB(view.state.bytes)}`;
       continue;
     }
     const markup = String(unlockHtml(place, view, { inline: slot.dataset.unlockStyle === "inline" }));

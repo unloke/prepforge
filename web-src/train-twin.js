@@ -5,23 +5,6 @@ export async function refreshCachedOpponentTwins() {
   try { return (await listCachedOpponentTwins()) || []; } catch { return []; }
 }
 
-export function buildPlayBookPickerItems(playBooks, bookNames, usable, twins) {
-  return [
-    ...playBooks.map((id) => ({
-      id,
-      label: bookNames[id][0].toUpperCase() + bookNames[id].slice(1),
-      disabled: !usable[id],
-      sub: usable[id] ? "" : id === "explorer" ? "Link Lichess" : "None yet",
-    })),
-    ...(twins || []).map((t) => ({
-      id: `twin:${t.key}`,
-      label: t.username || "Scouted opponent",
-      disabled: false,
-      sub: `${Math.round(t.elo || 1500)} · ${t.speed || "all"}`,
-    })),
-  ];
-}
-
 export function applyPlayBookPick(id, twins, trainState) {
   if (String(id || "").startsWith("twin:")) {
     const twinKey = id.slice(5);

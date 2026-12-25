@@ -90,7 +90,7 @@ it("the bottom bar holds its rows inside the screen", () => {
 it("stops a departing study navigation bar from covering the incoming controls", () => {
   expect(rule("body:has(.view.is-active:is(#view-analyze, #view-build, #view-train)) .tabbar {")).toMatch(/pointer-events: none;/);
   expect(rule("body.phone-nav-open:has(.view.is-active:is(#view-analyze, #view-build, #view-train)) .tabbar {")).toMatch(/pointer-events: auto;/);
-  expect(rule('body:has(#view-train.is-active:is([data-train-screen="home"], [data-train-screen="result"])) .tabbar {')).toMatch(/pointer-events: auto;/);
+  expect(rule('body:has(:is(#view-train:is([data-train-screen="home"], [data-train-screen="result"]), #view-build[data-start]).is-active) .tabbar {')).toMatch(/pointer-events: auto;/);
 });
 
 // Every custom property a phone rule reads must be one the app defines. The

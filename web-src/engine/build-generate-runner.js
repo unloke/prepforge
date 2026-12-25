@@ -1,5 +1,3 @@
-import { runCoverageScan } from "../coverage.js";
-import { GENERATE_PLIES, MAX_GENERATE_BUDGET } from "./build-generate-settings.js";
 // Build-Generate browser orchestrator (docs/browser-engine-migration.md Phase 3c, Stage 2).
 //
 // Binds the ranked planner (build-generator.js) to the REAL browser engines:
@@ -316,9 +314,8 @@ function buildRepertoireContext(flatNodes, rootNodeId, repertoireColor, chess) {
 export async function runBrowserBuildGenerate({
   build,
   rootNodeId,
-  budget = MAX_GENERATE_BUDGET,
-  coverageTarget,
-  onCoverage,
+  moves,
+  coverage,
   maiaRating,
   depth = DEFAULT_GEN_DEPTH,
   signal = null,
@@ -370,10 +367,8 @@ export async function runBrowserBuildGenerate({
       existingSubtree,
       rootNodeId,
       repertoireColor,
-      budget,
-      coverage: coverageTarget == null ? null : generationCoverage({
-        build, rootNodeId, target: coverageTarget, rating: maiaRating, provider: maiaProvider, signal, onCoverage,
-      }),
+      moves,
+      coverage,
       maiaRating,
       repertoireContext,
       engine: createEngineCandidateAdapter(engineProvider, { signal, maxMultipv: MULTIPV_CEILING }),
@@ -407,32 +402,4 @@ export async function runBrowserBuildGenerate({
       }
     }
   }
-}
-
-// Run the same position-based scan as Coverage on a private tree. Reuse
-// predictions across checks so a position is only inferred once per run.
-function generationCoverage({ build, rootNodeId, target, rating, provider, signal, onCoverage }) {
-  if (!(target > 0 && target <= 1)) throw new Error("Invalid coverage target");
-  const nodes = [...build.nodes];
-  const predictions = new Map();
-  const facts = { edges: new Set(), positions: new Map() };
-  let measured = -1;
-  return {
-    horizon: GENERATE_PLIES,
-    add(parent, child) {
-      nodes.push({
-        id: child.tempId, parent_id: parent.id ?? parent.tempId, uci: child.moveUci,
-        fen: child.fen, is_prepared: child.isUserPreparedMove, is_mainline: child.isMainline,
-      });
-    },
-    async reached() {
-      if (measured === nodes.length) return false;
-      measured = nodes.length;
-      const { coveredMass } = await runCoverageScan({
-        nodes, myColor: build.color, rootNodeId, rating, provider, signal, predictions, facts, maxDepth: GENERATE_PLIES,
-      });
-      onCoverage?.(coveredMass);
-      return coveredMass + 1e-10 >= target;
-    },
-  };
 }

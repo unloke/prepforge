@@ -1,0 +1,21 @@
+/* Games' first screen: a game that plays and rewinds, over the reel it is on. */
+.reel-men, .reel-path { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+.reel-man { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 12.5%; height: 12.5%; transition: opacity 160ms var(--ease-out); will-change: transform; }
+.board-stack.is-reel { overflow: visible; }
+:is(.is-reel, .is-walking) .square .piece { visibility: hidden; }
+.board-stack.is-walking { overflow: visible; }
+.is-reel .chessboard { touch-action: pan-y; }
+.is-reel .square { cursor: ew-resize; touch-action: pan-y; }
+
+.reel-path { z-index: 2; fill: none; stroke: var(--accent); stroke-width: 0.05; stroke-linejoin: round; stroke-linecap: round; }
+.reel-path circle { fill: var(--accent); stroke: none; }
+
+/* The reel is one more rank under the board, filled as far as the game has gone. */
+/* It takes what the window leaves under the board, so the page never scrolls. */
+.first-board:has(.reel) { height: calc(100% - var(--board-head-h)); }
+.first-board:has(.reel) > .board-stack { flex: none; }
+.first-board:has(.reel) > .first-line { flex: none; height: 26px; padding-top: 4px; }
+.reel { position: relative; flex: 1 1 0; min-height: 20px; max-height: 36px; margin-top: 6px; border-radius: 4px; background: linear-gradient(90deg, var(--square-dark) calc(var(--at, 0) * 100%), color-mix(in srgb, var(--square-dark) 26%, transparent) 0); }
+.reel input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.reel:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.reel-by { color: var(--muted); font-size: var(--fs-s); white-space: nowrap; }

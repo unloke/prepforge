@@ -26,7 +26,7 @@ describe("Teams is a work surface", () => {
   });
 
   it("turns the placeholder into the first-run panel when there is no team yet", () => {
-    expect(desktop).toMatch(/\[data-empty="no-teams"\][^{]*> \.card\.dir,/);
+    expect(desktop).toMatch(/\[data-empty="no-teams"\][^{]*> \.card\.dir \{ display: none; \}/);
   });
 
   it("lets the open team's panel fill the card", () => {

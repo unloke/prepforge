@@ -51,8 +51,6 @@
 .share-link-url { display: flex; gap: 6px; }
 .share-link-url input { flex: 1; color: var(--muted); }
 
-.modal-footer .share-reset { margin-right: auto; }
-
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   /* Two rows that each read whole, as a share sheet does: who, with Share at
      the end of the field (a joined input and action); then what kind and
@@ -67,7 +65,7 @@
   .share-add .share-person { grid-area: person; }
   .share-add .share-target { grid-area: target; max-width: none; }
   .share-add .share-role { grid-area: role; }
-  .share-add > .btn { grid-area: submit; padding: 0 18px; }
+  .share-add > .btn { grid-area: submit; }
   /* A team picked in place of a person: the team takes the field's row. */
   .share-add .share-target:has(+ .share-person[hidden]) { grid-area: person; }
   .share-add:is(:not(.has-target), :has(.share-person[hidden])) { grid-template-areas: "person person submit" "role role role"; }

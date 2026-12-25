@@ -22,7 +22,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 // A tap on the tab strip, as the container's click listener receives it.
 const tapTab = (pane) => doc.getElementById("train-tabs").listeners.click({
-  target: { closest: (sel) => (sel === ".seg-btn" ? { dataset: { pane } } : null) },
+  target: { closest: (sel) => (sel === ".train-tab" ? { dataset: { pane } } : null) },
 });
 
 describe("leaving the Practice pane", () => {

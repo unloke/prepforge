@@ -214,17 +214,17 @@ export function moveTextHtml(text, ctx = {}, opts = {}) {
  * no chess work until a token is looked at. `current` marks one ply; `cls` names the
  * tokens and `${cls}-num` their move numbers.
  */
-export function moveLineHtml(baseFen, sans, ucis, { current = -1, focusable = true, cls = focusable ? "move-ref" : "move-inline" } = {}) {
+export function moveLineHtml(baseFen, sans, ucis, { from = 0, current = -1, focusable = true, cls = focusable ? "move-ref" : "move-inline", yours = -1 } = {}) {
   const n = sans?.length || 0;
   const known = (ucis || []).slice(0, n);
   const start = plyOfFen(baseFen);
   const out = [];
-  for (let i = 0; i < n; i += 1) {
+  for (let i = from; i < n; i += 1) {
     const ply = start + i;
-    if (i) out.push(" ");
-    if (ply % 2 === 0 || i === 0) out.push(html`<span class="${cls}-num">${moveNumber(ply)}</span>`);
+    if (i > from) out.push(" ");
+    if (ply % 2 === 0 || i === from) out.push(html`<span class="${cls}-num">${moveNumber(ply)}</span>`);
     out.push(i < known.length
-      ? moveTokenHtml(baseFen, known, i, sans[i], { cls, focusable, current: i === current, label: `${moveNumber(ply)}${sans[i]}` })
+      ? moveTokenHtml(baseFen, known, i, sans[i], { cls: ply % 2 === yours ? `${cls} is-yours` : cls, focusable, current: i === current, label: `${moveNumber(ply)}${sans[i]}` })
       : sans[i]);
   }
   return html`${out}`;

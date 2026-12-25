@@ -402,7 +402,7 @@ export function createAnalyzeView({
     const hasContent = (tree.root.children || []).length > 0;
     if (!hasContent) {
       container.innerHTML =
-        html`<div class="empty-state">Play on the board, or analyze a PGN.</div>`;
+        html`<div class="empty-state"></div>`;
       return;
     }
     const panel = document.getElementById("analysis-results");

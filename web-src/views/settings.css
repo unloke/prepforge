@@ -53,7 +53,7 @@
   transition: color var(--dur-fast) var(--ease-out);
 }
 .settings-nav-link:hover { color: var(--text); }
-.settings-nav-link:active { transform: scale(0.97); }
+.settings-nav-link:active { background: var(--surface-3); }
 /* D: the open section is a quiet fill. */
 .settings-nav-link.is-active { background: var(--surface-3); color: var(--text); }
 .settings-nav-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -188,7 +188,6 @@
   width: 200px;
   max-width: 100%;
   min-width: 0;
-  accent-color: var(--accent);
 }
 .strength-readout {
   min-width: 44px;
@@ -204,7 +203,7 @@
   gap: 2px;
 }
 .sw-grid .pf-row { padding: 4px 0; }
-.pf-volume input { width: 160px; max-width: 50%; accent-color: var(--accent); }
+.pf-volume input { width: 160px; max-width: 50%; }
 .pf-volume[hidden] { display: none; }
 
 /* Connections: one row per identity — name + Primary tag, ⋯ overflow on the right. */
@@ -273,7 +272,7 @@
   position: relative;
   flex: none;
 }
-/* The account menu opener is the shared quiet icon button (.btn.ghost.icon.sm);
+/* The account menu opener is the shared quiet icon button (.btn.icon.sm);
    the glyph is a little larger and the button stays lit while its menu is open. */
 .conn-menu-btn { font-size: 15px; }
 .conn-menu-btn[aria-expanded="true"] { background: var(--surface-3); color: var(--text); }
@@ -368,7 +367,7 @@
   font-weight: 600;
 }
 .acct-id-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.acct-id-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.acct-id-name { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
 .acct-id-name b {
   min-width: 0;
   overflow: hidden;
@@ -377,7 +376,6 @@
   white-space: nowrap;
 }
 .acct-id-name b.is-placeholder { color: var(--muted); font-weight: 500; }
-.acct-edit { padding-inline: 8px; background: var(--surface-3); color: var(--text); }
 .acct-id-email {
   overflow: hidden;
   color: var(--muted);
@@ -419,7 +417,7 @@
   text-decoration: none;
 }
 
-.conn-user:hover { text-decoration: underline; }
+.conn-user:hover { color: var(--accent-text); }
 .acct-danger-zone { margin-top: 14px; }
 .acct-danger-zone > summary {
   width: max-content;
@@ -488,7 +486,7 @@
 }
 #set-engine #settings-profile-status { margin: 0; font-size: 13px; }
 #set-engine #settings-profile-status:empty { display: none; }
-#set-engine #settings-detect { flex: none; min-width: 72px; }
+#set-engine #settings-detect { flex: none; }
 #set-engine .note.warn:empty { display: none; }
 /* Advanced: the manual net and worker choice, the version and the browser
    check, closed by default. */
@@ -536,8 +534,6 @@
   #set-engine #settings-detect,
   :is(#set-engine, #set-maia, #set-opponent) .dl-state .btn {
     margin-left: auto;
-    min-width: 88px;
-    justify-content: center;
   }
   #set-strength .slider input[type="range"] {
     flex: 1 1 auto;
@@ -557,7 +553,6 @@
   #set-engine .engine-summary-label { display: none; }
   #set-engine .engine-summary > .engine-summary-value { flex: 1 1 auto; justify-content: space-between; }
   #set-engine .engine-summary-text b { font-size: 15px; }
-  #set-engine #settings-detect { min-width: 0; }
 }
 
 /* Device probe: a track under the Detect row; the fill eases between steps. */
@@ -603,14 +598,8 @@
 .dl-text b { font-weight: 500; }
 .dl-size { color: var(--muted); font-size: var(--fs-s); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dl-head .status-pill { font-variant-numeric: tabular-nums; }
-.dl-bar { display: block; height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
-.dl-bar i { display: block; height: 100%; background: var(--accent); transition: width var(--dur) var(--ease-out); }
-.dl-bar.is-busy i { width: 28% !important; animation: unlock-busy 1.1s var(--ease-out) infinite; }
 .dl-line { margin: 0; color: var(--muted); font-size: var(--fs-s); line-height: 1.4; }
 .dl-line.is-err { color: var(--danger-strong); }
-@media (prefers-reduced-motion: reduce) {
-  .dl-bar.is-busy i { animation: none; width: 100% !important; opacity: 0.5; }
-}
 @media (max-width: 1023px) {
   #set-maia .dl-text b { display: none; }
 }
@@ -661,9 +650,6 @@
   cursor: pointer;
   transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
-.accent-swatch:active,
-.board-color-swatch:active,
-.surface-swatch:active { transform: scale(0.97); }
 .accent-swatch:hover,
 .board-color-swatch:hover,
 .surface-swatch:hover { color: var(--text); }
@@ -1009,9 +995,7 @@
   #view-settings input[type="range"] { height: 36px; min-height: 36px; }
   /* The linked username stays on one single line beside its Primary dot and menu. */
   #view-settings .conn-user { min-width: 0; min-height: 36px; }
-  /* Settings row buttons are the shared .btn at the shared phone height; only
-     the padding grows for a thumb. */
-  #view-settings .set :is(.btn, .btn.sm) { padding: 0 14px; font-size: 14px; }
+  #view-settings .set .btn { font-size: 14px; }
   #view-settings .set .seg-btn { padding: 0 12px; }
   #view-settings .status-pill { font-size: 13px; }
   #view-settings .set .faint,
@@ -1051,33 +1035,6 @@
   #view-settings #piece-style-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0; border: 0; background: none; }
   #view-settings #piece-style-picker .piece-style-option { flex-direction: column; justify-content: center; gap: 5px; min-width: 0; min-height: 60px; height: auto; padding: 8px 6px; border-radius: var(--radius); background: var(--surface-3); font-size: 13px; }
 
-  /* ---- Settings, round 2: grouped lists with trailing text actions --------
-     Every row is a label on the left and one quiet action or value on the
-     right (iOS Settings, the Chess.com settings screens): boxed buttons of
-     five widths down a card read as a form, and two blue Download blocks
-     out-shouted the page. Groups are split by a band of the page ground, so
-     one card reads as several inset lists without boxes inside boxes. */
-  #view-settings .set :is(.set-row, .acct-row, .dl-head) .btn:not(.primary, .pf-switch),
-  #view-settings .set .dl-head .btn.primary,
-  #view-settings .acct-edit {
-    min-width: 36px;
-    padding: 0 4px;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    color: var(--accent-strong);
-    font-size: 15px;
-    font-weight: 500;
-    white-space: nowrap;
-  }
-  #view-settings .set .btn.danger { color: var(--danger-strong); }
-  #view-settings .acct-edit { height: 32px; min-height: 32px; font-size: 14px; }
-  #view-settings .acct-edit::after { content: ""; position: absolute; inset: -6px -4px; }
-  #view-settings .acct-edit { position: relative; }
-  /* The other options step back to the muted ink; the chosen key keeps the
-     desktop's tint, with no extra edge. */
-  #view-settings .set .seg:not(#piece-style-picker) .seg-btn { color: var(--muted); font-weight: 500; }
-  #view-settings .set .seg:not(#piece-style-picker) .seg-btn.is-active { color: var(--text); font-weight: 500; }
   /* Account: the identity heads the card, the rows follow, Sign out closes
      the list as its own row (it hung under the email as an orphan button). */
   #view-settings #settings-account-body { display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 12px; }
@@ -1092,16 +1049,6 @@
     order: 9;
     justify-content: flex-start;
     width: 100%;
-    height: 36px;
-    min-height: 36px;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */
-    color: var(--text);
-    font-size: 14px;
-    font-weight: 500;
   }
   #view-settings :is(#settings-account-body, #settings-account-data) > .acct-row { min-height: 36px; box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */ }
   #view-settings #settings-account-data {
@@ -1123,22 +1070,6 @@
   }
   #view-settings .acct-block-head { display: flex; align-items: center; gap: 2px; min-height: 40px; padding: 8px 0 0; }
   #view-settings #set-connections .hint { margin: 0 0 6px; color: var(--muted); font-size: 14px; line-height: 1.4; }
-  #view-settings .set .btn.conn-link {
-    justify-content: flex-start;
-    width: 100%;
-    height: 36px;
-    min-height: 36px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */
-    color: var(--accent-strong);
-    font-size: 14px;
-    font-weight: 500;
-  }
-  #view-settings .acct-block > .btn.conn-link { margin: 0; }
   #view-settings .acct-danger-zone { padding: 0; box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */ }
   #view-settings .acct-danger-zone > summary { display: flex; align-items: center; min-height: 44px; color: var(--danger-strong); font-size: 15px; font-weight: 500; }
   #view-settings .acct-danger { padding: 0 0 12px; }

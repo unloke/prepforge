@@ -99,10 +99,13 @@ try {
     const treeTop = await treeY();
     const fork = await page.locator("#build-branchbar").evaluate(el => {
       const css = getComputedStyle(el), box = el.getBoundingClientRect();
-      return { position: css.position, border: parseFloat(css.borderTopWidth), x: box.x, right: box.right };
+      return { position: css.position, background: css.backgroundColor, x: box.x, right: box.right,
+        top: box.top, bottom: box.bottom };
     });
     assert(await page.locator("#build-branchbar").isVisible());
-    assert(fork.border >= 1 && fork.x >= 0 && fork.right <= width, "fork needs a visible border inside the viewport");
+    assert.notEqual(fork.background, "rgba(0, 0, 0, 0)", "the chooser needs a solid background over the tree");
+    assert(fork.x >= 0 && fork.right <= width && fork.top >= 0 && fork.bottom <= height,
+      `branch chooser outside ${width}x${height}: ${JSON.stringify(fork)}`);
     await page.keyboard.press("ArrowDown");
     assert.equal(await treeY(), treeTop);
     const pick = page.locator("#build-annotations .annot-branch.is-pick:not(.is-leaving)");
@@ -110,13 +113,15 @@ try {
     const arrow = await pick.evaluate(el => {
       const css = getComputedStyle(el);
       const rootCss = getComputedStyle(document.getElementById("build-annotations"));
-      return { dash: css.strokeDasharray, pathOpacity: css.opacity, rootOpacity: rootCss.opacity, fill: css.fill, stroke: css.stroke };
+      return { dash: css.strokeDasharray, pathOpacity: css.opacity, rootOpacity: rootCss.opacity,
+        fill: css.fill, stroke: css.stroke, length: el.getTotalLength() };
     });
     assert.equal(arrow.dash, "none");
     assert.equal(arrow.pathOpacity, "1", "path alpha must not compound with the root overlay alpha");
     const alpha = Number(arrow.rootOpacity);
     assert(alpha >= 0.4 && alpha <= 0.75, `annotation overlay alpha ${alpha} outside 0.4..0.75`);
     assert.notEqual(arrow.fill, "none", "the selected arrow has visible ink");
+    assert(arrow.length > 0, "the selected arrow has a drawn path");
     assert.notEqual(arrow.stroke, "none");
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "page overflows horizontally");
     await page.waitForTimeout(250);

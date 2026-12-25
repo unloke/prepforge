@@ -1,11 +1,11 @@
 function scoutPercent(value) {
   if (!Number.isFinite(value)) return "—";
-  if (value > 0 && value < 0.1) return "<0.1%";
-  return Math.round(value * 10) / 10 + "%";
+  if (!value) return "0%";
+  return value < 1 ? "<1%" : Math.round(value) + "%";
 }
 
 function reachLabel(pm) {
-  return scoutPercent(pm.reachPct) + (pm.reachUcis ? " of games" : " model estimate");
+  return scoutPercent(pm.reachPct);
 }
 
 import { html } from "./html.js";
@@ -15,9 +15,10 @@ import { reveal } from "./list-enter.js";
 
 import { Chess } from "chess.js";
 import { countOf } from "./plural.js";
+import { openingBook, positionOf } from "./opening-start.js";
 
-import { engineScanPatterns, SCOUT_ENGINE_DEFAULT_GAMES } from "./scout-engine.js";
-import { buildRefutations, collectActionableRefutationGapActions, collectActionableRefutationGaps } from "./scout-refutation.js";
+import { engineScanPatterns } from "./scout-engine.js";
+import { buildRefutations } from "./scout-refutation.js";
 import {
   SCOUT_BRANCH_HARD_CEILING,
   attachPrepReplies,
@@ -29,30 +30,16 @@ import {
   scoutLineText,
 } from "./scout.js";
 import { lineLastSeen } from "./scout-stats.js";
-import { formatLastSeenLabel, formatLastSeenShort, scoutMetricsStripHtml, scoutScoreCell, scoutWdlBar, scoutWdlHtml } from "./scout-report-metrics.js";
+import { formatLastSeenShort, scoutMetricsStripHtml, scoutWdlBar } from "./scout-report-metrics.js";
 import { memoRankedOpeningBranches, memoScoutStats } from "./scout-section-memo.js";
-import { START_FEN, moveLineHtml, moveTextHtml, moveTokenHtml } from "./move-text.js";
-import { buildScoutSectionSummary, expectationText } from "./scout-summary.js";
+import { START_FEN, moveLineHtml, moveTokenHtml } from "./move-text.js";
 import { lineGap, prepGapText } from "./scout-prep-divergence.js";
 import { renderOpeningBarHtml } from "./scout-opening-bar.js";
 import { renderScoutBoardHtml, scoutBoardNavHtml, scoutPositionAtPly } from "./views/scout-board.js";
 
 /** Empirical `{w,d,l}` of a line for its result bar. */
-function scoutLineWdlCounts(line) {
-  return line?.routeWdl ?? { w: line?.w || 0, d: line?.d || 0, l: line?.l || 0 };
-}
-
 export function scoutLineKey(ucis) {
   return (ucis || []).join(">");
-}
-
-/** Best-effort read of a cached ECO string or in-flight Promise. */
-export async function consumeEcoCacheEntry(cached) {
-  try {
-    return cached instanceof Promise ? await cached : cached;
-  } catch (_) {
-    return null;
-  }
 }
 
 export function captureScoutExpanded(resultsEl) {
@@ -79,7 +66,7 @@ function findLineByKey(sections, color, lineKey) {
   return null;
 }
 
-export function renderScoutColorTabsHtml(profile, { hidden = false, username = "", counts = null } = {}) {
+export function renderScoutColorTabsHtml(profile, { hidden = false, counts = null } = {}) {
   // A tab's count must be the section's count. profile.colorStats is the raw
   // per-colour total: it ignores the speed filter and counts games the section's
   // trie skips (early resignations), so the tab and the heading below it read as
@@ -95,15 +82,10 @@ export function renderScoutColorTabsHtml(profile, { hidden = false, username = "
     .map((c, i) => {
       const games = gamesFor(c);
       const label = c === "white" ? "With White" : "With Black";
-      const you = c === "white" ? "you have Black" : "you have White";
       const selected = i === 0 ? "true" : "false";
       const tabindex = i === 0 ? "" : html` tabindex="-1"`;
-      const title = `${username || "Opponent"} ${c === "white" ? "with White" : "with Black"}: ${countOf(games, "game")}; in these games ${you}`;
-      // The "you have <Colour>" clause lives in `title` only. Inlining it in the
-      // always-visible label made each tab ~246px wide, and the nowrap flex row
-      // then pushed the whole page to 503px at 390px. Keeping it in the tooltip
-      // (and the a11y name) preserves the wording without the overflow.
-      return html`<button type="button" class="scout-color-tab${i === 0 ? " is-active" : ""}" role="tab" data-scout-tab="${c}" aria-selected="${selected}"${tabindex} aria-controls="scout-section-${c}" title="${title}" aria-label="${title}"><span class="scout-color-dot ${c}" aria-hidden="true"></span><span class="scout-color-tab-label">${label}</span> <small>${countOf(games, "game")}</small></button>`;
+      const title = `${label}, ${countOf(games, "game")}`;
+      return html`<button type="button" class="scout-color-tab${i === 0 ? " is-active" : ""}" role="tab" data-scout-tab="${c}" aria-selected="${selected}"${tabindex} aria-controls="scout-section-${c}" aria-label="${title}"><span class="color-dot ${c}" aria-hidden="true"></span><span class="scout-color-tab-label">${label}</span> <small>${countOf(games, "game")}</small></button>`;
     });
   return html`<div class="scout-color-tabs" role="tablist" aria-label="Colour the opponent plays" data-ui${hidden ? ' hidden' : ''}>${buttons}</div>`;
 }
@@ -199,9 +181,9 @@ function lineToggle(lineEl) {
 }
 
 // Marks `lineEl` as the single open row and paints its detail into the side
-// panel (ctx.sideEl). The ECO name is filled in from the cache, or enriched.
+// panel (ctx.sideEl).
 export function openScoutLine(lineEl, line, rowKind, ctx) {
-  const { scoutModule, callbacks, sideEl } = ctx;
+  const { callbacks, sideEl } = ctx;
   const root = lineEl.closest?.(".scout-results") || lineEl.parentElement?.parentElement;
   for (const el of root?.querySelectorAll?.(".scout-line.is-expanded") || []) {
     if (el === lineEl) continue;
@@ -223,21 +205,6 @@ export function openScoutLine(lineEl, line, rowKind, ctx) {
     Object.assign(sideEl.dataset, { lineKey: key, color, boardSide: color === "white" ? "black" : "white" });
     callbacks.bindScoutBoardDetail?.(sideEl, line, color);
     reveal(sideEl);
-  }
-  const ecoCached = ctx.ecoCache?.get(key);
-  const ecoEl = lineEl.querySelector?.(".scout-line-eco");
-  if (ecoCached && ecoEl) {
-    if (ecoCached instanceof Promise) {
-      ecoCached
-        .then((opening) => {
-          if (opening) ecoEl.textContent = opening;
-        })
-        .catch(() => {});
-    } else {
-      ecoEl.textContent = ecoCached;
-    }
-  } else if (scoutModule && callbacks.enrichEcoForLine) {
-    callbacks.enrichEcoForLine(lineEl, scoutModule.fenAfterLine(line.ucis), key);
   }
 }
 
@@ -280,34 +247,13 @@ export function scoutCoverageTone(prepared, total) {
   return "bad";
 }
 
-export function scoutSparkline(
-  points,
-  { width = 80, height = 24, min = null, max = null, className = "" } = {},
-) {
-  if (!points?.length) {
-    return html`<svg class="scout-sparkline ${className}" width="${width}" height="${height}" aria-hidden="true"></svg>`;
-  }
-  const lo = min ?? Math.min(...points);
-  const hi = max ?? Math.max(...points);
-  const range = hi - lo || 1;
-  const coords = points.map((v, i) => {
-    const x = (i / Math.max(1, points.length - 1)) * (width - 2) + 1;
-    const y = height - 1 - ((v - lo) / range) * (height - 2);
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  });
-  return html`<svg class="scout-sparkline ${className}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
-    <polyline points="${coords.join(" ")}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
-  </svg>`;
-}
-
 // A mini chart with its axes spelled out: the y range on the left, what the
 // x axis runs over underneath. Charts without them read as decoration.
-function scoutAxisChart(plotHtml, { yTop, yBottom, xStart, xEnd, yTitle }) {
+function scoutAxisChart(plotHtml, { yTop, yBottom, xStart, xEnd }) {
   return html`<div class="scout-axis-chart">
       <span class="scout-axis-y" aria-hidden="true"><span>${yTop}</span><span>${yBottom}</span></span>
       <span class="scout-axis-plot">${plotHtml}</span>
       <span class="scout-axis-x" aria-hidden="true"><span>${xStart}</span><span>${xEnd}</span></span>
-      ${yTitle ? html`<span class="scout-axis-title">${yTitle}</span>` : ""}
     </div>`;
 }
 
@@ -391,90 +337,18 @@ export function scoutSvgBar(
 }
 
 export function renderScoutEnginePanel(engineAgg) {
-  if (!engineAgg) {
-    return html`<div class="scout-engine-panel muted hint">Not scanned yet.</div>`;
-  }
   if (!engineAgg.sufficient) {
-    const analyzed = engineAgg.analyzedGames ?? 0;
-    const eligible = engineAgg.eligibleGames ?? 0;
-    const coverage = engineAgg.coveragePct ?? 0;
-    const staleNote =
-      engineAgg.status === "stale" ? ", new games arrived, so re-run Deep scan" : "";
-    return html`<div class="scout-engine-panel scout-engine-insufficient muted hint">Deep scan coverage insufficient (${analyzed}/${eligible} games analyzed, ${coverage}% coverage, need ≥${engineAgg.minAnalyzedGames} games and ≥${engineAgg.minCoveragePct}%)${staleNote}</div>`;
+    return html`<div class="scout-engine-panel muted hint">${engineAgg.analyzedGames ?? 0} of ${engineAgg.eligibleGames ?? 0} games scanned</div>`;
   }
   const families = engineAgg.families?.slice(0, 6) || [];
-  const maxAcpl = Math.max(120, ...families.map((f) => f.acpl || 0));
   const bars = scoutSvgBar(families, {
     valueKey: "acpl",
-    maxValue: maxAcpl,
+    maxValue: Math.max(120, ...families.map((f) => f.acpl || 0)),
     valueSuffix: " cp",
     tone: "high-good",
-    // The ACPL is the most sample-sensitive number on the card (it averages over
-    // opponent plies, not games), so it must carry its n. Engine families expose
-    // `analyzedGames`, not `games` — see scout-engine.js.
     countKey: "analyzedGames",
   });
-  const worst = families[0];
-  const scopeNote =
-    engineAgg.scopeLimited && engineAgg.maxGames
-      ? `: based on the latest ${engineAgg.maxGames} games`
-      : "";
-  const summary = worst
-    ? html`<div class="scout-engine-summary muted hint">Most mistakes after ${moveTextHtml(`1.${worst.san}`, { fen: START_FEN })}: ${worst.acpl} cp lost per move${worst.firstInaccuracyPly != null ? `, first slip around move ${Math.floor(worst.firstInaccuracyPly / 2) + 1}` : ""}${scopeNote}</div>`
-    : engineAgg.scopeLimited && engineAgg.maxGames
-      ? html`<div class="scout-engine-summary muted hint">Based on latest ${engineAgg.maxGames} games</div>`
-      : "";
-  return html`<div class="scout-engine-panel">${bars}${summary}</div>`;
-}
-
-function formatRefutationLine(pathSans) {
-  if (!pathSans?.length) return "?";
-  return pathSans.map((san, i) => (i === 0 ? `1.${san}` : san)).join(" ");
-}
-
-export function refutationA11ySummary(refutations) {
-  const hits = (refutations || []).filter((r) => r.refutation).slice(0, 3);
-  if (!hits.length) {
-    const gaps = collectActionableRefutationGaps(refutations);
-    if (!gaps.length) return "";
-    return `Refutation prep gaps: ${gaps.join(", ")}.`;
-  }
-  const parts = hits.map((item) => {
-    const line = formatRefutationLine(item.candidate?.pathSans);
-    const reply = item.refutation?.suggestedUci || "?";
-    const engineEv = item.evidence?.find((e) => e.layer === "engine");
-    const explorerEv = item.evidence?.find((e) => e.layer === "explorer");
-    const acpl = engineEv?.acpl != null ? `, ACPL ${engineEv.acpl} cp` : "";
-    const sample =
-      engineEv?.analyzedGames != null ? ` over ${countOf(engineEv.analyzedGames, "game")}` : "";
-    const masters =
-      explorerEv?.mastersSharePct != null
-        ? `, masters ${explorerEv.mastersSharePct}%`
-        : "";
-    return `After ${line}, play ${reply}${acpl}${sample}${masters}`;
-  });
-  return `Engine refutations: ${parts.join("; ")}.`;
-}
-
-export function renderScoutRefutationGapActions(actions) {
-  if (!actions?.length) return "";
-  const buttons = actions
-    .map(
-      (action) =>
-        html`<button type="button" class="scout-btn btn sm scout-refutation-gap-btn" data-refutation-gap="${action.id}" data-testid="${action.testId}" aria-label="${action.ariaLabel}">${action.label}</button>`,
-    );
-  return html`<div class="scout-refutation-gap-actions" role="group" aria-label="Refutation preparation actions" title="Engine refutations for these lines need a Stockfish pass">${buttons}</div>`;
-}
-
-export function handleScoutRefutationGapClick(event, { callbacks } = {}) {
-  const gapBtn = event.target.closest?.("[data-refutation-gap]");
-  if (!gapBtn) return false;
-  const action = gapBtn.dataset.refutationGap;
-  if (action === "deep-scan") {
-    callbacks?.runDeepScan?.();
-    return true;
-  }
-  return false;
+  return html`<div class="scout-engine-panel">${bars}</div>`;
 }
 
 function formatPlayerSwingFromCpLoss(cpLoss) {
@@ -510,108 +384,6 @@ export function renderInlineRefutationCard(line, oppColor, { renderBoard } = {})
   </div>`;
 }
 
-function engineA11ySummary(engineAgg) {
-  if (!engineAgg) return "";
-  if (!engineAgg.sufficient) {
-    return `Engine scan coverage insufficient: ${engineAgg.analyzedGames}/${engineAgg.eligibleGames} games, ${engineAgg.coveragePct}% coverage.`;
-  }
-  const worst = engineAgg.families?.[0];
-  if (!worst) return "";
-  return `Engine ACPL by family, worst first: 1.${worst.san} ${worst.acpl} cp over ${worst.analyzedGames} analyzed games.`;
-}
-
-function trendLabel(trend) {
-  if (trend === "up") return "improving";
-  if (trend === "down") return "declining";
-  return "flat";
-}
-
-export function buildScoutIntelligenceA11ySummary(stats) {
-  if (!stats) return "";
-  const parts = [];
-
-  const families = stats.scoreByFamily?.families?.slice(0, 6) || [];
-  if (families.length) {
-    const familyText = families
-      .map((f) => `1.${f.san} ${f.scorePct}% over ${countOf(f.games, "game")}`)
-      .join(", ");
-    parts.push(`Opening families by score, worst first: ${familyText}.`);
-  }
-
-  const shift = stats.repertoireChangeTrend;
-  if (shift?.points?.length >= 2) {
-    parts.push(`Repertoire concentration trend ${trendLabel(shift.trend)}.`);
-  }
-
-  const activity = stats.activitySeries;
-  if (activity?.recentWindow?.length) {
-    const weeks = activity.recentBuckets || activity.recentWindow.length;
-    parts.push(
-      `Activity in the ${weeks} weeks before their latest game: ${countOf(activity.recentGames ?? 0, "game")}.`,
-    );
-  }
-
-  const predict = stats.predictability;
-  if (predict?.topMove) {
-    parts.push(
-      `First-move predictability: ${predict.label}, top move ${predict.topMove.label || `1.${predict.topMove.san}`} ${Math.round((predict.topMove.share || 0) * 100)}%.`,
-    );
-  }
-
-  const pets = stats.petLineConcentration;
-  if (pets?.games > 0) {
-    parts.push(`Pet-line concentration: top 3 paths cover ${pets.top3SharePct}% (${pets.label}).`);
-  }
-
-  const breadth = stats.repertoireBreadth;
-  if (breadth?.breadth > 0) {
-    parts.push(
-      `Repertoire breadth: ${breadth.breadth} first move${breadth.breadth === 1 ? "" : "s"} with at least ${countOf(breadth.minGames, "game")}.`,
-    );
-  }
-
-  const fresh = stats.repertoireFreshness;
-  if (fresh?.freshFamilies?.length) {
-    const names = fresh.freshFamilies
-      .slice(0, 3)
-      .map((f) => `${f.label || `1.${f.san}`} (${f.recentGames})`)
-      .join(", ");
-    parts.push(`Fresh families in the last ${fresh.recentWindow} games: ${names}.`);
-  }
-
-  const persona = stats.personaTags;
-  if (persona?.systemSetup?.detected && persona.systemSetup.label) {
-    parts.push(`Persona system: ${persona.systemSetup.name || persona.systemSetup.label}.`);
-  } else if (persona?.games) {
-    parts.push(
-      `Persona: ${AGGRESSION_WORD[persona.aggression.label] || persona.aggression.label}, ${CASTLING_WORD[persona.castling.label] || persona.castling.label}, ${TRADE_WORD[persona.tradeSpeed.label] || persona.tradeSpeed.label}.`,
-    );
-  }
-
-  return parts.join(" ");
-}
-
-function explorerA11ySummary(explorerReads) {
-  if (!explorerReads?.available) return "";
-  const parts = [];
-  const dev = explorerReads.theoryDeviation?.items?.[0];
-  if (explorerReads.theoryDeviation?.available && dev) {
-    parts.push(
-      `Theory deviation: ${dev.label} ${dev.opponentSharePct}% vs ${dev.mastersSharePct}% in masters.`,
-    );
-  }
-  const rare = explorerReads.rareWeapons?.items?.[0];
-  if (explorerReads.rareWeapons?.available && rare) {
-    parts.push(
-      `Rare weapon: ${rare.label} scores ${rare.scorePct}% (${rare.mastersSharePct}% in masters).`,
-    );
-  }
-  if (explorerReads.offBook?.available && explorerReads.offBook.sharePct > 0) {
-    parts.push(`Off-book share: ${explorerReads.offBook.sharePct}% of probed games.`);
-  }
-  return parts.join(" ");
-}
-
 // A masters comparison that failed says so; one with nothing to compare stays quiet.
 const LOAD_FAILED = "Couldn't load the masters comparison.";
 const EXPLORER_FAILED = { auth: "Link Lichess to compare with masters.", "masters-unavailable": LOAD_FAILED, error: LOAD_FAILED, "rate-limited": "Lichess is busy. Masters data loads next run." };
@@ -625,9 +397,8 @@ function renderScoutExplorerReads(explorerReads) {
   if (explorerReads.theoryDeviation?.available && dev) {
     chips.push(
       readChip(
-        `How often they choose it (${dev.games} games), against masters`,
-        "More than the book",
-        `${dev.label} ${dev.opponentSharePct}% vs masters ${dev.mastersSharePct}%`,
+        "Overplayed",
+        `${dev.label} ${dev.opponentSharePct}% · masters ${dev.mastersSharePct}%`,
       ),
     );
   }
@@ -635,7 +406,7 @@ function renderScoutExplorerReads(explorerReads) {
   const rare = explorerReads.rareWeapons?.items?.[0];
   if (explorerReads.rareWeapons?.available && rare) {
     chips.push(
-      readChip("Low masters share, strong results", "Rare", `${rare.label} ${rare.scorePct}% · masters ${rare.mastersSharePct}%`),
+      readChip("Rare", `${rare.label} ${rare.scorePct}% · masters ${rare.mastersSharePct}%`),
     );
   }
 
@@ -643,7 +414,7 @@ function renderScoutExplorerReads(explorerReads) {
     const top = explorerReads.offBook.items?.[0];
     const move = top ? ` · ${top.label}` : "";
     chips.push(
-      readChip("Moves under 5% in masters", "Off-book", `${explorerReads.offBook.sharePct}%${move}`),
+      readChip("Off-book", `${explorerReads.offBook.sharePct}%${move}`),
     );
   }
 
@@ -651,9 +422,8 @@ function renderScoutExplorerReads(explorerReads) {
   return html`<div class="scout-repertoire-reads scout-explorer-reads">${chips}</div>`;
 }
 
-// Two-line chip: small label over the value (prototype read-chip).
-function readChip(title, label, value) {
-  return html`<span class="scout-read-chip" title="${title}"><small>${label}</small>${value}</span>`;
+function readChip(label, value) {
+  return html`<span class="scout-read-chip"><small>${label}</small>${value}</span>`;
 }
 
 const AGGRESSION_WORD = { aggressive: "attacking", passive: "quiet", balanced: "balanced" };
@@ -665,30 +435,14 @@ const CASTLING_WORD = {
 };
 const TRADE_WORD = { simplifier: "trades queens early", complicator: "keeps queens on", balanced: "trades queens midgame" };
 
-// Read chips: each one answers a prep question on its own, with the numbers
-// that back it. (Replaced: "Favourite first move" / "Top 3 lines" / "First moves
-// used", which restated the first-move bars below them, and with Black described
-// the OTHER player's first move.)
 function renderScoutRepertoireReads(stats) {
   const chips = [];
-  const black = stats?.oppColor === "black";
-  const expect = expectationText(stats?.firstChoices);
-  if (expect) {
-    chips.push(
-      readChip(
-        black ? "Their usual reply to each first move they face" : "Their first move, most common first",
-        black ? "Their replies" : "Expect",
-        expect,
-      ),
-    );
-  }
-  const main = stats?.openingBranches?.mainPath;
+  const main = stats?.mainPath;
   if (main && main.plies >= 2) {
     chips.push(
       readChip(
-        "Where most of their games go",
-        "Predictable until",
-        `${main.label} · ${Math.round(main.share * 100)}% of games`,
+        "Main line",
+        `${main.label} · ${Math.round(main.share * 100)}%`,
       ),
     );
   }
@@ -698,7 +452,6 @@ function renderScoutRepertoireReads(stats) {
     const recent = Math.min(fresh.recentWindow || 0, fresh.games || 0);
     chips.push(
       readChip(
-        `Common in their last ${recent} games, almost never in the ${fresh.previousWindow} before`,
         "New lately",
         `${top.label || `1.${top.san}`} · ${top.recentGames} of ${recent}`,
       ),
@@ -707,14 +460,13 @@ function renderScoutRepertoireReads(stats) {
   const shift = stats?.repertoireChangeTrend;
   if (shift?.points?.length >= 2 && shift.trend !== "flat") {
     // Only worth a chip when it moved; "stable" is the default expectation.
-    const label = shift.trend === "up" ? "narrowing to fewer openings" : "trying new openings";
-    chips.push(readChip("How varied their first choice is, older games vs newer", "Opening mix", label));
+    const label = shift.trend === "up" ? "Narrowing" : "Widening";
+    chips.push(readChip("Opening mix", label));
   }
   const persona = stats?.personaTags;
   if (persona?.systemSetup?.detected && persona.systemSetup.label) {
     chips.push(
       readChip(
-        "A setup they reach regardless of your moves",
         "System",
         persona.systemSetup.name || persona.systemSetup.label,
       ),
@@ -725,7 +477,7 @@ function renderScoutRepertoireReads(stats) {
       CASTLING_WORD[persona.castling?.label] || persona.castling?.label,
       TRADE_WORD[persona.tradeSpeed?.label] || persona.tradeSpeed?.label,
     ].filter(Boolean);
-    chips.push(readChip("Opening style tendencies", "Style", parts.join(" · ")));
+    chips.push(readChip("Style", parts.join(" · ")));
   }
   if (!chips.length) return "";
   return html`<div class="scout-repertoire-reads">${chips}</div>`;
@@ -742,76 +494,22 @@ export function renderScoutIntelSummary(
       ${explorerReadsHtml}`;
 }
 
-export function renderScoutIntelChartsStrip(
-  stats,
-  { engineAgg = null, explorerReads = null, refutations = null, username = "", baseline = null } = {},
-) {
-  const who = username || "Opponent";
-  const families = stats?.scoreByFamily?.families?.slice(0, 6) || [];
-  const scoreBars = scoutSvgBar(families, {
-    valueKey: "scorePct",
-    reference: baseline,
-    countKey: "games",
-  });
-  const repPoints = stats?.repertoireChangeTrend?.points || [];
-  const repChart = repPoints.length >= 2
-    ? scoutAxisChart(
-      scoutSparkline(repPoints, { min: 0, max: 100, className: "scout-repchange-spark" }),
-      { yTop: "100%", yBottom: "0%", xStart: "older games", xEnd: "newer" },
-    )
-    : html`<div class="muted hint">Needs more dated games.</div>`;
+export function renderScoutIntelChartsStrip(stats, { engineAgg = null } = {}) {
   const weekly = scoutWeeklyColumns(stats?.activitySeries?.buckets || [], {
     bucketDays: stats?.activitySeries?.bucketDays || 7,
   });
-  const activityChart = weekly
-    ? scoutAxisChart(weekly.html, {
-      yTop: `${weekly.max}`,
-      yBottom: "0",
-      xStart: formatShortDate(weekly.start),
-      xEnd: formatShortDate(weekly.end),
-    })
-    : html`<div class="muted hint">No dated games.</div>`;
-  const chartSummary = [
-    buildScoutIntelligenceA11ySummary(stats),
-    explorerA11ySummary(explorerReads),
-    engineA11ySummary(engineAgg),
-    refutationA11ySummary(refutations),
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const a11yBlock = chartSummary
-    ? html`<p class="visually-hidden">${chartSummary}</p>`
-    : "";
-  const enginePanel = renderScoutEnginePanel(engineAgg);
-
-  // With Black the first move is the other player's, so the same bars answer
-  // "which first move should I play against them".
-  const byFirstTitle =
-    stats?.oppColor === "black"
-      ? `${who}'s score against each first move`
-      : `${who}'s score by first move`;
+  if (!weekly && !engineAgg) return "";
   return html`
-      ${a11yBlock}
       <div class="scout-intel-charts charts">
-        <div class="scout-intel-panel card chart" data-ui>
-          <h3 class="scout-col-label"${baseline != null ? html` title="Their average ${baseline}%"` : ""}>${byFirstTitle}</h3>
-          ${scoreBars}
-        </div>
-        <div class="scout-intel-panel card chart" data-ui>
-          <h3 class="scout-col-label scout-engine-label">Where ${who} makes mistakes</h3>
-          ${enginePanel}
-        </div>
-        <div class="scout-intel-panel scout-intel-trends card chart" data-ui>
-          <h3 class="scout-col-label">Activity and habits</h3>
-          <p class="scout-chart-title">Games per week</p>
-          ${activityChart}
-          <p class="scout-chart-title">First-move repetition</p>
-          ${repChart}
-        </div>
+        ${engineAgg ? html`<div class="chart"><h3 class="scout-col-label">Mistakes</h3>${renderScoutEnginePanel(engineAgg)}</div>` : ""}
+        ${weekly ? html`<div class="chart"><h3 class="scout-col-label">Games per week</h3>${scoutAxisChart(weekly.html, {
+          yTop: `${weekly.max}`,
+          yBottom: "0",
+          xStart: formatShortDate(weekly.start),
+          xEnd: formatShortDate(weekly.end),
+        })}</div>` : ""}
       </div>`;
 }
-
-export { scoutScoreCell, scoutWdlBar, scoutWdlHtml };
 
 export function renderMiniBoardHtml(fen, orientation, { parseFenBoard, pieceSvg }, lastUci = null) {
   const pieces = parseFenBoard(fen);
@@ -832,20 +530,17 @@ export function renderMiniBoardHtml(fen, orientation, { parseFenBoard, pieceSvg 
   return html`<div class="scout-miniboard" data-ui aria-hidden="true">${squares}</div>`;
 }
 
-// Games in the rendered report. The live fetch total lives in the toolbar
-// counter ("N games fetched"); the report label only changes when the report does.
-// The report drops early resignations (see isEarlyResignCollapse) and any speed
-// outside the active filter, so the label names that gap when there is one.
+// The games the report reads, out of all that were fetched: it leaves out early
+// resignations (see isEarlyResignCollapse) and speeds outside the filter.
 export function scoutAnalyzedLabel(analyzed, skipped = 0, { streaming = false } = {}) {
-  const a = Number(analyzed) || 0;
-  const s = Number(skipped) || 0;
-  if (streaming) return `${countOf(a, "game")} so far · still fetching`;
-  return `${countOf(a, "game")} analyzed${s ? `, ${s} skipped` : ""}`;
+  const a = Number(analyzed) || 0, s = Number(skipped) || 0;
+  if (streaming) return `${countOf(a, "game")}…`;
+  return s ? `${a} of ${countOf(a + s, "game")}` : countOf(a, "game");
 }
 
 // `practice`: null (no twin on this device or too few games), "ready", or the
 // percent of a twin still training.
-export function renderScoutProfile(profile, username, activeSpeed, { colorRecHtml = "", usernames = [], streaming = false, practice = null } = {}) {
+export function renderScoutProfile(profile, username, activeSpeed, { streaming = false, practice = null } = {}) {
   const speeds = ["bullet", "blitz", "rapid", "classical"];
   const chips = speeds
     .filter((s) => (profile.speedCounts[s] || 0) >= 5)
@@ -864,23 +559,16 @@ export function renderScoutProfile(profile, username, activeSpeed, { colorRecHtm
     : "";
   return html`
     <div class="prof-row">
-      <div class="prof-id scout-profile-main">
-        ${usernames.length > 1
-          // "self (2 accounts)" is a label, not a Lichess user: no profile link.
-          ? html`<span class="prof-name" title="${usernames.join(", ")}">${username}</span>`
-          : html`<a class="scout-username-link prof-name" data-username="${username}" href="https://lichess.org/@/${encodeURIComponent(username)}" target="_blank" rel="noopener">${username}<span class="prof-ext" aria-hidden="true">↗</span></a>`}
-        <span class="scout-profile-games faint">${scoutAnalyzedLabel(analyzed, skipped, { streaming })}</span>
-      </div>
+      <span class="scout-profile-games">${scoutAnalyzedLabel(analyzed, skipped, { streaming })}</span>
       <div class="scout-speed-chips speed-chips" role="group" aria-label="Speed">
         <button type="button" class="scout-speed-chip speed${activeSpeed === "all" ? " is-on" : ""}" data-speed="all" aria-pressed="${activeSpeed === "all"}">All</button>
         ${chips}
       </div>
       <span class="spacer"></span>
       ${practiceBtn}
-      <button type="button" class="btn sm" id="scout-share-btn" title="Copy scout summary">Copy report</button>
-      <button type="button" class="btn sm" id="scout-deep-scan-btn" title="${streaming ? "Deep scan starts once the games have loaded" : `Stockfish scan of their opening mistakes · last ${SCOUT_ENGINE_DEFAULT_GAMES} games per color`}"${streaming ? html` disabled` : ""}>Deep scan</button>
-    </div>
-    ${colorRecHtml}`;
+      <button type="button" class="btn sm" id="scout-share-btn" aria-label="Copy report">Copy</button>
+      <button type="button" class="btn sm" id="scout-deep-scan-btn" title="Find their mistakes with Stockfish"${streaming ? html` disabled` : ""}>Deep scan</button>
+    </div>`;
 }
 
 function scoutPrepStatus(line) {
@@ -930,10 +618,20 @@ export function scoutPlanStatsHtml(line, oppColor) {
   const theirLabel = their ? (their.idx % 2 === 0 ? `${moveNo}.${their.san}` : `${moveNo}…${their.san}`) : "";
   const seen = line.lastSeen?.games ? countOf(line.lastSeen.games, "game") : "Never";
   return html`<dl class="scout-plan-stats">
-    ${pm.endCp != null ? html`<div title="Engine evaluation after your answer"><dt>Your position</dt><dd class="scout-plan-eval${evalTone(pm.endCp)}">${formatYourEval(pm.endCp)}</dd></div>` : ""}
-    ${their && pm.replyProb != null ? html`<div><dt>Model · ${theirLabel}</dt><dd>${scoutPercent(pm.replyProb)}</dd></div>` : ""}
+    ${pm.endCp != null ? html`<div><dt>Eval</dt><dd class="scout-plan-eval${evalTone(pm.endCp)}">${formatYourEval(pm.endCp)}</dd></div>` : ""}
+    ${their && pm.replyProb != null ? html`<div><dt>${theirLabel}</dt><dd>${scoutPercent(pm.replyProb)}</dd></div>` : ""}
     <div><dt>Seen</dt><dd>${seen}</dd></div>
   </dl>`;
+}
+
+// The name of the last position on the line that the opening book knows.
+function lineOpeningName(line, fenAfterLine) {
+  const { names } = openingBook();
+  for (let n = line.ucis?.length || 0; n > 0; n -= 1) {
+    const name = names.get(positionOf(fenAfterLine(line.ucis.slice(0, n))));
+    if (name) return name;
+  }
+  return "";
 }
 
 export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine, renderBoard, baseline = null, renderers = null }) {
@@ -956,14 +654,14 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
   const meta = [];
   if (status.text) meta.push(html`<span class="scout-line-status line-status ${status.tone}">${status.text}</span>`);
   if (line.suggestedReply?.uci) {
-    meta.push(html`<span class="scout-line-reply note good" title="Suggested reply · ${line.suggestedReply.source || "engine"}"><span class="scout-prep-arrow">→</span> <strong>${moveTokenHtml(fen, [line.suggestedReply.uci], 0, formatReplyLabel(line.suggestedReply))}</strong></span>`);
+    meta.push(html`<span class="scout-line-reply note good"><span class="scout-prep-arrow">→</span> <strong>${moveTokenHtml(fen, [line.suggestedReply.uci], 0, formatReplyLabel(line.suggestedReply))}</strong></span>`);
   } else if (line.needsPrep) {
-    meta.push(html`<span class="scout-line-reply note warn">No reply in your prep yet</span>`);
+    meta.push(html`<span class="scout-line-reply note warn">No reply in your prep</span>`);
   }
   if (line.enginePattern && line.hasEngineMistake) {
-    meta.push(html`<span class="scout-engine-note note eng" title="Recurring mistake from deep scan">Often errs: ${moveTokenHtml(START_FEN, [...String(line.enginePattern.pathKey || "").split(">").filter(Boolean), line.enginePattern.playedUci], String(line.enginePattern.pathKey || "").split(">").filter(Boolean).length, `…${line.enginePattern.playedSan}`)} (−${(line.enginePattern.avgCpLoss / 100).toFixed(1)}) in ${countOf(line.enginePattern.occurrences, "game")}</span>`);
+    meta.push(html`<span class="scout-engine-note note eng">Often errs: ${moveTokenHtml(START_FEN, [...String(line.enginePattern.pathKey || "").split(">").filter(Boolean), line.enginePattern.playedUci], String(line.enginePattern.pathKey || "").split(">").filter(Boolean).length, `…${line.enginePattern.playedSan}`)} (−${(line.enginePattern.avgCpLoss / 100).toFixed(1)}) in ${countOf(line.enginePattern.occurrences, "game")}</span>`);
   } else if (line.hasEngineMistake || line.refutation) {
-    meta.push(html`<span class="scout-engine-note note eng">Engine refutation available</span>`);
+    meta.push(html`<span class="scout-engine-note note eng">Refutation found</span>`);
   }
   const metaHtml = meta.length ? html`<div class="scout-side-meta">${meta}</div>` : "";
   const subLines =
@@ -979,6 +677,7 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
   return html`
       ${detailBarHtml("Line")}
       <div class="scout-miniboard-wrap focus-board">${boardHtml}</div>
+      <p class="scout-line-name">${lineOpeningName(line, fenAfterLine)}</p>
       ${navHtml}
       ${stats}
       ${metaHtml}
@@ -1028,140 +727,33 @@ export function scoutDisplayDistribution(node, moveDistribution, { limit = 4 } =
     .slice(0, limit);
 }
 
-// First-move distribution row: move, frequency bar + share, score.
-export function scoutDistRowHtml(m, { clickable = true } = {}) {
-  const heat = m.scorePct >= 55 ? " is-hot" : m.scorePct <= 45 ? " is-cold" : "";
-  const clickAttrs = clickable && m.uci
-    ? html` data-first-uci="${m.uci}" role="button" tabindex="0" title="Show the replies to ${m.san}"`
-    : "";
-  const games = m.gameCount ?? m.count;
-  return html`
-      <div class="scout-dist-row fm${heat}"${clickAttrs}>
-        <b class="scout-dist-san">${m.san}</b>
-        <span class="scout-dist-bar share"><i style="width:${Math.round(m.share * 100)}%"></i></span>
-        <span class="scout-dist-share" title="${countOf(games, "game")}">${formatSharePct(m.share)}</span>
-        <span class="scout-dist-score sc" title="Their score in these games · ${countOf(games, "game")}"><small>scores</small> ${m.scorePct}%</span>
-      </div>`;
+// A row is its line on one line. Several lines share a long opening, so the end,
+// where they differ, always shows and the start gives way.
+const ROW_TAIL_PLIES = 3;
+function scoutRowMovesHtml(line, oppColor) {
+  const cut = Math.max(0, line.sans.length - ROW_TAIL_PLIES);
+  const part = (from, to) => moveLineHtml(START_FEN, line.sans.slice(0, to), line.ucis, { focusable: false, from, yours: oppColor === "white" ? 1 : 0 });
+  return html`${cut ? html`<span class="scout-line-head">${part(0, cut)}</span>` : ""}<span class="scout-line-tail">${part(cut, line.sans.length)}</span>`;
 }
 
-// Rows used to print the whole game (19 moves of monospace). Show up to the
-// move where it leaves your prep (the deviation point; at least 4 moves, at
-// most 12), or the first 8 moves when there is no prep to compare. The full
-// line is the tooltip and the expanded detail's title.
-export const SCOUT_ROW_DEFAULT_PLIES = 16;
-export const SCOUT_ROW_MIN_PLIES = 8;
-export const SCOUT_ROW_MAX_PLIES = 24;
-export function scoutRowPlyLimit(line) {
-  const total = line?.sans?.length || 0;
-  const hasDeviation = !line?.prepared && Number.isFinite(line?.covered) && line.covered >= 0;
-  const limit = hasDeviation
-    ? Math.min(SCOUT_ROW_MAX_PLIES, Math.max(SCOUT_ROW_MIN_PLIES, line.covered + 1))
-    : SCOUT_ROW_DEFAULT_PLIES;
-  return Math.min(total, limit);
-}
-
-function scoutRowMovesHtml(line) {
-  const fullLine = scoutLineText(line.sans);
-  const shown = scoutRowPlyLimit(line);
-  const truncated = shown < line.sans.length;
-  // The row is the control: its moves peek on hover and are not tab stops.
-  return html`<span title="${fullLine}">${moveLineHtml(START_FEN, line.sans.slice(0, shown), line.ucis, { focusable: false })}${truncated ? " …" : ""}</span>`;
-}
-
-// A rare line (1 game in a big sample) is a real prep target, not noise — show "<1%"
-// rather than rounding it to a misleading "0%".
-function formatSharePct(share) {
-  const pct = (share || 0) * 100;
-  if (pct > 0 && pct < 1) return "<1%";
-  return `${Math.round(pct)}%`;
-}
-
-function scoutPrepCategoryBadge(line) {
-  if (line.prepCategory === "novelty") {
-    return html`<span class="scout-prep-chip scout-prep-chip-novelty cat c-novelty" title="A line they have never faced">novelty</span>`;
-  }
-  if (line.prepCategory === "habit") {
-    return html`<span class="scout-prep-chip scout-prep-chip-habit cat c-habit" title="Their usual reply here suits you">habit</span>`;
-  }
-  if (line.prepCategory === "main") {
-    return html`<span class="scout-prep-chip scout-prep-chip-weapon cat c-main" title="Their most likely line">main line</span>`;
-  }
-  return "";
-}
-
-// Prep rows: moves, last-seen badge, optional inline refutation card.
-function scoutLineRowHtml(
-  line,
-  i,
-  oppColor,
-  baseline,
-  { rowKind = "line", renderBoard = null, rank = null } = {},
-) {
-  const weakness = rowKind === "weakness" || rowKind === "prep";
+function scoutLineRowHtml(line, i, oppColor, { renderBoard = null } = {}) {
   const status = scoutPrepStatus(line);
-  const moves = scoutRowMovesHtml(line);
-  // Real integer game count for display — never the recency-weighted `count`, which
-  // decays toward 0 for old lines and would render a true n=1 line as "n=0".
-  const rawCount = line.routeSupportGames ?? line.gameCount ?? line.games ?? Math.round(line.count ?? 0);
   const engineFlag = line.hasEngineMistake || line.refutation
-    ? html`<i class="scout-err-marker eng" title="Engine-backed refutation available"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.6 20h18.8L12 4Z"/><path d="M12 10v4.2"/><path d="M12 17.4v.01"/></svg></i>`
+    ? html`<i class="scout-err-marker eng" title="They go wrong here"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.6 20h18.8L12 4Z"/><path d="M12 10v4.2"/><path d="M12 17.4v.01"/></svg></i>`
     : "";
-  const lineKey = scoutLineKey(line.ucis);
-  const rowTitle = status.text ? html` title="${status.text}"` : "";
-  const lastSeenText = line.lastSeen ? formatLastSeenLabel(line.lastSeen) : "";
-  const lastSeenBadge = lastSeenText
-    ? html`<span class="scout-last-seen seen" title="${lastSeenText}">${formatLastSeenShort(line.lastSeen)}</span>`
-    : "";
-  const categoryBadge = weakness ? scoutPrepCategoryBadge(line) : "";
-  const refCard =
-    weakness && line.refutation
-      ? renderInlineRefutationCard(line, oppColor, { renderBoard })
-      : "";
-  const addTitle = line.suggestedReply?.uci
-    ? `Add your reply ${formatReplyLabel(line.suggestedReply)} to prep`
-    : "Add this line to a repertoire";
-  const addBtn = html`<button type="button" class="scout-add-icon scout-action-add-prep add" title="${addTitle}" aria-label="Add to prep" data-row-kind="${rowKind}" data-row-idx="${i}" data-color="${oppColor}">+</button>`;
-  const displayScore = line.routeScorePct ?? line.scorePct;
-  const wdl = scoutLineWdlCounts(line);
-  if (weakness) {
-    const pm = line.personalModel || {};
-    const scoreHtml = html`<span class="scout-score-cell scout-plan-score" title="Your position after your answer">
-        <span class="scout-score-pct${evalTone(pm.endCp)}">${formatYourEval(pm.endCp)}</span>
-        <span class="scout-score-sub"><span class="scout-n" title="${pm.reachUcis ? "Observed in their games" : "Estimated probability given your moves"}">${reachLabel(pm)}</span></span>
-      </span>`;
-    return html`
-      <div class="scout-line scout-line-row line-row ${status.cls} scout-weakness-row scout-ranked-row" data-line-key="${lineKey}" data-row-kind="${rowKind}" data-row-idx="${i}" data-color="${oppColor}"${rowTitle}>
-        <div class="scout-lr-main lr-main">
-          <span class="scout-line-eco"></span>
-          <span class="scout-line-moves scout-line-toggle" role="button" tabindex="0" aria-expanded="false">${moves}</span>
-          ${refCard}
-        </div>
-        <span class="lr-meta">${categoryBadge}${lastSeenBadge}</span>
-        <span class="scout-lr-score lr-score">${scoreHtml}</span>
-        <span class="scout-lr-wdl lr-wdl"></span>
-        <span class="scout-lr-action lr-flags">${engineFlag}${addBtn}</span>
-      </div>`;
-  }
-  const countCell = html`<span class="scout-lr-count" title="${rawCount} of their games">&times;${rawCount}</span>`;
+  const habit = line.prepCategory === "habit";
+  const pm = line.personalModel || {};
   return html`
-      <div class="scout-line scout-line-row ${status.cls}" data-line-key="${lineKey}" data-row-kind="${rowKind}" data-row-idx="${i}" data-color="${oppColor}"${rowTitle}>
-        ${countCell}
-        <div class="scout-lr-main">
-          <span class="scout-line-eco"></span>
-          <span class="scout-line-moves scout-line-toggle" role="button" tabindex="0" aria-expanded="false">${moves}</span>
+      <div class="scout-line scout-line-row line-row ${status.cls}" data-line-key="${scoutLineKey(line.ucis)}" data-row-kind="prep" data-row-idx="${i}" data-color="${oppColor}" style="--p:${Math.min(100, Math.max(0, pm.reachPct || 0)).toFixed(1)}%">
+        <div class="scout-lr-main lr-main">
+          <span class="scout-line-moves scout-line-toggle" role="button" tabindex="0" aria-expanded="false">${scoutRowMovesHtml(line, oppColor)}</span>
+          ${line.refutation ? renderInlineRefutationCard(line, oppColor, { renderBoard }) : ""}
         </div>
-        <span class="scout-lr-score">${scoutScoreCell(displayScore, rawCount, { baseline })}</span>
-        <span class="scout-lr-wdl">${scoutWdlBar(wdl.w, wdl.d, wdl.l)}</span>
-        <span class="scout-lr-action">${engineFlag}${addBtn}</span>
+        <span class="lr-meta${habit ? " is-habit" : ""}">${habit ? "Habit" : formatLastSeenShort(line.lastSeen) || "New"}</span>
+        <span class="lr-chance">${reachLabel(pm)}</span>
+        <span class="lr-score${evalTone(pm.endCp)}">${formatYourEval(pm.endCp)}</span>
+        <span class="scout-lr-action lr-flags">${engineFlag}<button type="button" class="scout-add-icon scout-action-add-prep add" title="Add to prep" aria-label="Add to prep" data-row-kind="prep" data-row-idx="${i}" data-color="${oppColor}">+</button></span>
       </div>`;
-}
-
-function scoutWeaknessRowHtml(target, i, oppColor, baseline, opts = {}) {
-  return scoutLineRowHtml(target, i, oppColor, baseline, {
-    rowKind: "prep",
-    rank: i,
-    ...opts,
-  });
 }
 
 // How many of their games your repertoires follow move for move through the
@@ -1258,12 +850,8 @@ export function buildScoutSectionReport(
   });
 
   const lookups = myLookups.map(({ lookup }) => ({ lookup }));
-  const lastSeenByLine = new Map();
   for (const target of weaknessTargets) {
-    const key = scoutLineKey(target.ucis);
-    const seen = lineLastSeen(games, target.ucis, { color: oppColor, speedFilter });
-    target.lastSeen = seen;
-    lastSeenByLine.set(key, seen);
+    target.lastSeen = lineLastSeen(games, target.ucis, { color: oppColor, speedFilter });
     const pm = target.personalModel;
     if (pm?.reachUcis && trie.gameCount) {
       const reached = lineLastSeen(games, pm.reachUcis, { color: oppColor, speedFilter }).games;
@@ -1276,21 +864,8 @@ export function buildScoutSectionReport(
     oppColor,
   }).map(gradeTarget);
 
-  const summary = buildScoutSectionSummary(stats, {
-    username: username || "opponent",
-    explorerReads,
-    engineAgg,
-    prepTargets,
-    lastSeenByLine,
-  });
   const intelSummary = renderScoutIntelSummary(stats, { explorerReads });
-  const intelCharts = renderScoutIntelChartsStrip(stats, {
-    explorerReads,
-    engineAgg,
-    refutations,
-    username,
-    baseline,
-  });
+  const intelCharts = renderScoutIntelChartsStrip(stats, { engineAgg });
 
   const sectionData = {
     // The total the section itself states, so the colour tab can quote the same
@@ -1309,7 +884,6 @@ export function buildScoutSectionReport(
     baselineScorePct: baseline,
     enginePatterns,
     stats,
-    summary,
     explorerReads,
     engineAgg,
     refutations,
@@ -1321,33 +895,20 @@ export function buildScoutSectionReport(
   const coverage = scoutGameCoverage(games, oppColor, myLookups, scoutModule, { speedFilter });
   const covPct = coverage.games ? Math.round((coverage.followed / coverage.games) * 100) : 0;
   const covTone = scoutCoverageTone(coverage.followed, coverage.games);
-  const coverageLabel = myLookups.length
-    ? `your prep follows ${covPct}% of their games to move ${Math.ceil((scoutModule.PREPARED_PLIES || 8) / 2)}`
-    : `no ${oppColor === "white" ? "Black" : "White"} repertoire to compare`;
-  // A phone's head has a short line for it; the sentence stays its title.
-  const coverageShort = myLookups.length ? `${covPct}% prepped` : "No repertoire";
+  const coverageLabel = myLookups.length ? `${covPct}% prepped` : "No repertoire";
   // Nothing to add when the plan has no rows: the button would open an empty prep.
   const prepareAll = prepTargets.some((line) => !line.prepared)
     ? html`<button type="button" class="btn sm primary scout-prepare-all" data-color="${oppColor}">Add all gaps</button>`
     : "";
 
-  const trending = profile.recentlyChanged[oppColor]
-    ? html`<span class="scout-trending kchip k-due" title="Their recent games show a different opening">Recently changed</span>`
-    : "";
-
   const distMoves = scoutDisplayDistribution(trie, scoutModule.moveDistribution);
 
-  const prepRows = prepTargets.map((t, i) => scoutWeaknessRowHtml(t, i, oppColor, baseline));
-  const who = username || "Opponent";
-  const yourSide = oppColor === "white" ? "Black" : "White";
-  const planHead = html`<div class="scout-game-plan-head plan-head">
-            <b class="scout-col-label">Your game plan as ${yourSide}</b>
-          </div>`;
+  const prepRows = prepTargets.map((t, i) => scoutLineRowHtml(t, i, oppColor));
   // With Black the distribution is White's (your) first moves, not theirs.
   // When one first move dominates (>= 85%), drill one ply deeper so the bar
   // shows a real, player-specific breakdown (e.g. 1. e4 → c5 / c6 / e5 / e6).
   let barMoves = distMoves;
-  let barLabel = oppColor === "white" ? `${who}'s first moves` : `First moves against ${who}`;
+  let barLabel = "First moves";
   let barPrefixUci = null;
   let barPrefixLabel = "";
   if (distMoves.length && (distMoves[0].share || 0) >= 0.85 && trie?.children?.size) {
@@ -1371,10 +932,9 @@ export function buildScoutSectionReport(
     ? renderOpeningBarHtml(barMoves, { label: barLabel, baseline, prefixUci: barPrefixUci, prefixLabel: barPrefixLabel })
     : "";
   const metricsHtml = scoutMetricsStripHtml(games, oppColor, speedFilter, { trie, moveDistribution: scoutModule.moveDistribution, distMoves });
-  const listHead = html`<div class="col-head scout-lines-head" aria-hidden="true"><span>Line</span><span>Last seen</span><span>Eval</span><span></span><span></span></div>`;
+  const listHead = html`<div class="col-head scout-lines-head" aria-hidden="true"><span>Line</span><span>Seen</span><span>Chance</span><span>Eval</span><span></span></div>`;
   const planBody = scoutPlanBodyHtml(planState, prepRows, listHead);
   const prepPanel = html`<div class="scout-game-plan plan">
-          ${planHead}
           ${firstMovesHtml}
           ${planBody}
         </div>`;
@@ -1385,21 +945,21 @@ export function buildScoutSectionReport(
       <h3 class="visually-hidden">${heading} · <span class="scout-games-count">${countOf(trie.gameCount, "game")}</span></h3>
       <section class="color-sec card">
         <div class="scout-section-head cs-head">
-          <span class="scout-section-score" title="${countOf(colorWdl.games, "game")} · ${colorWdl.w}W ${colorWdl.d}D ${colorWdl.l}L"><b>${baseline}%</b></span>
+          <b class="scout-section-score">${baseline}<small>%</small></b>
+          ${scoutWdlBar(colorWdl.w, colorWdl.d, colorWdl.l)}
           ${metricsHtml}
           <span class="spacer"></span>
           <div class="scout-coverage-bar-row cov"${coverage.games ? "" : " hidden"}>
             ${myLookups.length ? html`<div class="scout-coverage-bar hbar">
               <div class="scout-coverage-fill ${covTone}" style="width:${covPct}%"></div>
             </div>` : ""}
-            <span class="scout-coverage-label" title="${coverage.followed} of ${coverage.games} games: your repertoire has every move of the game up to move ${Math.ceil((scoutModule.PREPARED_PLIES || 8) / 2)}">${coverageLabel}</span>
-            <span class="scout-coverage-short" aria-hidden="true">${coverageShort}</span>
+            <span class="scout-coverage-label">${coverageLabel}</span>
           </div>
           ${prepareAll}
         </div>
         ${prepPanel}
       </section>
-      <details class="scout-more-stats"><summary>More stats</summary><div class="scout-intel scout-intel-summary-only intel">${intelSummary}</div><div class="scout-intel-charts-strip">${intelCharts}</div></details>
+      <details class="scout-more-stats"><summary>More stats</summary><div class="scout-intel scout-intel-summary-only intel">${intelSummary}</div>${intelCharts}</details>
     </div>
   `;
   return { html: markup, sectionData };
@@ -1409,12 +969,12 @@ export function buildScoutSectionReport(
 // is built; the device that cannot run the opponent model gets a blocking state instead.
 function scoutPlanBodyHtml(planState, prepRows, listHead) {
   if (planState === "unavailable") {
-    return html`<div class="scout-plan-blocked muted hint" role="status">This device can't run the opponent model. Try Chrome or Edge on a computer.</div>`;
+    return html`<div class="scout-plan-blocked muted hint" role="status">Open in Chrome or Edge on a computer.</div>`;
   }
   if (planState === "ready") {
     return prepRows.length
       ? html`${listHead}<div class="scout-lines scout-ranked-list lines" role="list" data-ui>${prepRows}</div>`
-      : html`<div class="muted hint">Not enough of their games to build a plan</div>`;
+      : html`<div class="muted hint">Too few games for a plan</div>`;
   }
   const placeholders = Array.from({ length: PLAN_ROWS }, () => html`<div class="scout-line line-row scout-plan-placeholder" aria-hidden="true"><span class="scout-plan-bar"></span></div>`);
   return html`${listHead}<div class="scout-lines lines scout-plan-pending" aria-busy="true">${placeholders}</div>`;
@@ -1504,8 +1064,6 @@ export async function handleScoutResultsClick(event, ctx) {
   const { getState, callbacks } = ctx;
   const state = getState();
   if (!state) return;
-
-  if (handleScoutRefutationGapClick(event, { callbacks })) return;
 
   const prepAllBtn = event.target.closest?.(".scout-prepare-all");
   if (prepAllBtn) {

@@ -5,6 +5,7 @@
 @import "./styles/base.css";
 @import "./styles/source-composer.css";
 @import "./styles/controls.css";
+@import "./styles/actions.css";
 @import "./styles/overlays.css";
 @import "./styles/chrome.css";
 @import "./styles/board.css";

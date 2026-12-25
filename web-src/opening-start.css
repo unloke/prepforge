@@ -1,10 +1,13 @@
-/* The first screen of an empty account (opening-start.js): a list of openings beside a board. */
+/* The first screen of an empty account (opening-start.js): a list of openings
+   beside a board. The Library and Repertoire show the same one ([data-start]). */
 
 .opening-start {
   display: flex;
   flex-direction: column;
   gap: 24px;
   min-width: 0;
+  margin-left: calc(-1 * var(--study-gap));
+  padding: 0 24px 46px 40px;
 }
 
 .start-head { display: flex; flex-direction: column; gap: 20px; }
@@ -20,29 +23,37 @@
 .start-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .start-tools .seg-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 92px; }
 
-/* One ruled line per opening, as in a printed index: its name and the move to
-   it. The list keeps the height of a full one, so playing never moves the page. */
-.start-list { min-height: 351px; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+/* The openings hang at the ends of a tree's boughs (opening-tree.js). The list
+   keeps the height of a full one, so playing never moves the page. */
+.start-list { position: relative; min-height: 351px; display: flex; flex-direction: column; justify-content: center; }
+.start-tree { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; color: var(--line-strong); }
+.start-tree :is(path, circle) { fill: currentcolor; transition: fill var(--dur) var(--ease-out); }
+.start-tree .twig { fill: none; stroke: currentcolor; stroke-width: 1.2; }
+.start-tree .is-open { fill: var(--bg); stroke: currentcolor; stroke-width: 1.5; }
+.start-tree .is-picked { color: var(--accent); }
 
 .start-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 4px 16px;
-  padding: 12px;
+  padding: 12px 12px 12px calc(min(120px, 20%) + var(--lean, 0px));
   border: 0;
-  border-bottom: 1px solid var(--line);
   background: none;
   color: var(--text);
   text-align: left;
 }
-.start-row:hover { background: var(--panel-soft); }
+/* The middle boughs reach further out than the outer ones. */
+.start-row:is(:nth-of-type(2), :nth-last-of-type(2)) { --lean: 16px; }
+.start-row:nth-of-type(n + 3):nth-last-of-type(n + 3) { --lean: 26px; }
+.start-row:hover .start-name { color: var(--accent-text); }
+.start-name { justify-self: start; white-space: nowrap; }
 .start-row:focus-visible { outline-offset: -2px; }
 
-.start-name { font: 400 19px/1.3 var(--serif); }
+.start-name { font: 400 clamp(18px, 1.5vw, 22px)/1.3 var(--serif); }
 .start-move { color: var(--muted); font-size: var(--fs-s); white-space: nowrap; }
 
-.start-row[aria-checked="true"] { background: var(--here); color: var(--here-ink); }
+.start-row[aria-checked="true"] { color: var(--accent-text); }
 .start-row[aria-checked="true"] .start-move { color: inherit; }
 
 /* A name the move just brought in is written, one after another. */
@@ -57,36 +68,33 @@
 .start-stage { display: none; }
 #view-dashboard[data-start] .start-stage { display: grid; height: calc(100dvh - 36px); }
 #view-dashboard[data-start] .lib { display: none; }
-.start-stage .opening-start { align-self: center; padding: 0 24px 46px; overflow: auto; max-height: 100%; }
+.start-stage .board-area { padding-inline-start: var(--board-rail-w); }
+.start-stage .opening-start { align-self: center; overflow: hidden auto; max-height: 100%; }
 
-/* In Repertoire the list lives in the panel, under the panel's own head. */
-#view-build .opening-start { flex: none; gap: 20px; padding: 16px var(--build-pad, 14px) 24px; }
-#view-build .start-title { font-size: 28px; }
+/* Where the study screens stack (styles/board.css): title and side above the
+   board, the openings and the button under it, where the thumb is. */
+@media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 521px), (max-width: 1100px) and (aspect-ratio < 5/6) {
+  :is(#view-dashboard, #view-build)[data-start] > .study { display: flex; flex-direction: column; gap: 10px; height: auto; }
+  :is(#view-dashboard, #view-build)[data-start] > .study :is(.board-area, .study-board-frame, #build-sidebar, #build-sidebar > .panel-body, .opening-start) { display: contents; }
+  [data-start] > .study .board-stack { order: 2; align-self: center; width: min(100%, 100dvh - 290px); max-width: none; margin: 0; }
+  .start-head { order: 1; }
+  .start-list { order: 3; }
+  .start-foot { order: 4; }
 
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
-  /* Title and side above the board, the openings and the button under it,
-     where the thumb is. */
-  #view-dashboard[data-start] .start-stage { display: flex; flex-direction: column; gap: 10px; height: auto; margin: 0 calc(-1 * var(--phone-gutter)); }
-  .start-stage :is(.board-area, .opening-start) { display: contents; }
-  .start-stage .board-stack { order: 2; align-self: center; border-width: 0; border-radius: 0; }
-  .start-stage .start-head { order: 1; }
-  .start-stage .start-list { order: 3; }
-  .start-stage .start-foot { order: 4; }
-  #view-build .opening-start { gap: 8px; padding: 6px 0; }
-  #view-build :is(.start-head, .start-list, .start-foot) { padding-inline: 0; }
-  #view-build .start-title { display: none; }
-  #view-build .start-head { padding-top: 0; }
-
-  .start-head { gap: 8px; padding: 10px 12px 0; }
-  .start-title { max-width: none; font-size: min(5.2vw, 22px); }
+  .start-head { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px 0 12px; }
+  .start-title { max-width: none; font-size: clamp(14px, 4.6vw, 28px); white-space: nowrap; }
+  .start-tools { gap: 2px; }
+  .start-tools .seg-btn { gap: 6px; min-width: 0; padding-inline: min(2vw, 10px); }
 
   /* The openings swipe sideways, so the board and the start button stay on screen. */
   .start-list {
     flex-direction: row;
+    justify-content: flex-start;
     min-height: 0;
     gap: 8px;
-    overflow-x: auto;
-    padding: 0 12px;
+    overflow: auto hidden;
+    margin-top: -10px;
+    padding: 50px 12px 0;
     border: 0;
     scroll-snap-type: x proximity;
     scroll-padding-inline: 12px;
@@ -95,15 +103,19 @@
   .start-row {
     flex: none;
     grid-template-columns: auto;
-    align-items: center;
-    min-height: 44px;
-    padding: 0 14px;
+    align-content: center;
+    min-height: 56px;
+    padding: 8px 14px;
     border: 0;
     border-radius: var(--radius);
     background: var(--key);
     scroll-snap-align: start;
   }
+  .start-row[aria-checked="true"] { background: var(--here); color: var(--here-ink); }
   .start-name { font-size: 16px; }
   .start-foot { flex-wrap: nowrap; padding: 0 12px; }
-  .start-foot .btn { flex: 1 1 auto; padding-inline: 12px; }
+}
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
+  #view-dashboard[data-start] > .study { width: auto; margin: 0 calc(-1 * var(--phone-gutter)); }
+  [data-start] > .study .board-stack { border-width: 0; border-radius: 0; }
 }

@@ -117,7 +117,7 @@ describe("scout per-source paging", () => {
     fullAndFailing();
     await view.runScout();
     const results = elements.get("scout-results").innerHTML;
-    expect(results).toContain(`Read the newest ${SCOUT_STREAM_BATCH} games per account.`);
+    expect(results).toContain(`Newest ${SCOUT_STREAM_BATCH} games`);
     expect(results).toContain("data-scout-load-older");
   });
 });

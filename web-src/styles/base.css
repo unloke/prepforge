@@ -95,8 +95,7 @@ button,
 }
 
 
-/* The move row is wider than a thumb's press: it travels instead of shrinking
-   (see .btn:active). */
+/* The move row is wider than a thumb's press: it travels instead of shrinking. */
 .mtree-move:active {
   transform: translateY(1px);
 }

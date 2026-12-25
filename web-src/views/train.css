@@ -51,9 +51,7 @@
 
 #view-train .seg { display: flex; width: 100%; }
 
-#view-train .seg-btn { flex: 1; min-width: 0; font-size: var(--fs); transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
-
-#view-train .seg-btn:active:not(:disabled) { transform: scale(0.97); }
+#view-train .seg-btn { flex: 1; min-width: 0; font-size: var(--fs); }
 
 .blitz-bar {
   position: absolute;

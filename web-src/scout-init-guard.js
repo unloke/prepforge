@@ -10,7 +10,6 @@ export function scoutStateCarryover(prevState, username) {
   const sameUser = prevState?.username === username;
   return {
     activeSpeed: sameUser ? prevState.activeSpeed : "all",
-    ecoCache: sameUser ? prevState.ecoCache || new Map() : new Map(),
     sfTreeCaches: sameUser && prevState.sfTreeCaches ? prevState.sfTreeCaches : { single: new Map(), mpv: new Map() },
     engineByColor: {},
     explorerByColor: {},

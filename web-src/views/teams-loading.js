@@ -25,9 +25,6 @@ function paintTeamsLoading() {
   list.innerHTML = teamRowsSkeleton(teamsState.teams.length || 1);
   list.setAttribute("aria-busy", "true");
   document.querySelector("#view-teams .team-empty").hidden = true;
-  document.querySelector("#view-teams .incoming").hidden = false;
-  const incoming = document.getElementById("teams-shared");
-  if (!incoming.children.length) incoming.innerHTML = html`<div class="empty-state" aria-hidden="true"><span class="skeleton-text">Incoming repertoire</span></div>`;
   const detail = document.getElementById("team-detail-card");
   if (!globalThis.matchMedia(PHONE_QUERY).matches && detail.hidden) {
     const known = teamsState.teams.find((team) => team.id === teamsState.selectedTeamId) || teamsState.teams[0];
@@ -37,8 +34,6 @@ function paintTeamsLoading() {
     document.getElementById("team-detail-name").innerHTML = known ? html`${known.name}` : html`<span class="skeleton-text">Opening workshop</span>`;
     document.getElementById("team-members").innerHTML = memberRowsSkeleton(known?.member_count ?? 1);
     document.getElementById("team-add-member").hidden = !!known && !["owner", "admin"].includes(known.role);
-    const role = document.getElementById("team-detail-role");
-    role.textContent = known?.role === "owner" ? "Owner" : "";
     document.getElementById("team-invite-foot").hidden = true;
     document.getElementById("team-detail-invite").hidden = !!known && !["owner", "admin"].includes(known.role);
     document.getElementById("team-detail-rename").hidden = !!known && !["owner", "admin"].includes(known.role);

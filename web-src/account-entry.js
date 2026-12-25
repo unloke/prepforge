@@ -604,7 +604,7 @@ function chooseLichessAccount(actionLabel) {
     const rows = accounts
       .map(
         (account) => html`
-      <button type="button" class="btn ghost account-choice${account.is_primary ? " is-primary" : ""}" data-account-id="${account.id}">
+      <button type="button" class="btn account-choice${account.is_primary ? " is-primary" : ""}" data-account-id="${account.id}">
         ${account.username}${account.is_primary ? " — Primary" : ""}
       </button>`,
       );
@@ -614,7 +614,7 @@ function chooseLichessAccount(actionLabel) {
         <div class="account-chooser-list">${rows}</div>
       </div>
       <div class="modal-footer">
-        <button class="btn ghost" data-action="cancel" type="button">Cancel</button>
+        <button class="btn" data-action="cancel" type="button">Cancel</button>
       </div>
     `;
     let settled = false;

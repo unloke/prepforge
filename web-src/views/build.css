@@ -1,16 +1,12 @@
 /* Repertoire (Build) view: the panel, fork bar, inspector dock, coverage and explorer. */
 
-/* With nothing open, the start block is the first thing in the panel body: it
-   sits at the top of the room, where the eye starts, instead of floating in
-   the middle of 700px of empty column. The panel ends with it, like Train's:
-   a full-height white sheet under three buttons reads as content that failed
-   to load. */
-#view-build #build-sidebar.is-empty { height: auto; align-self: start; }
-
-/* With no repertoire open the panel's bands give way to the empty state. The
-   class is set by paintBuildEmpty() (app.js), not a `:has()` rule: on an
-   ancestor of the tree it made every tree rebuild re-style the page. */
-#build-sidebar.is-empty .panel-body > :is(.build-tree-region, .dock-resizer, .dock) { display: none; }
+/* With no repertoire open there is no panel: the opening start stands on the
+   page as it does in the Library (opening-start.css). */
+#view-build[data-start] :is(.board-bar, #build-panes, #build-engine-slot, .panel-body > :is(.build-tree-region, .dock-resizer, .dock)) { display: none; }
+#view-build[data-start] #build-rep-header { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+#view-build[data-start] #build-rep-header button { display: none; }
+#view-build[data-start] #build-sidebar { align-self: center; height: auto; max-height: 100%; background: none; }
+#view-build[data-start] .panel-body { padding: 0; background: none; }
 
 /* Repertoire reads at 13px, and tells its sections apart by tone rather than
    by rules. The panel is where the work happens — move tokens,
@@ -76,9 +72,9 @@
   animation-delay: calc(min(var(--i, 0), 8) * 40ms);
 }
 
-#build-branchbar .fork-chip { transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+#build-branchbar .fork-chip { transition: background-color var(--dur-fast) var(--ease-out); }
 
-#build-branchbar .fork-chip:active { transform: scale(0.97); }
+#build-branchbar .fork-chip:active { background: var(--key-press); }
 
 /* One panel, one ground. The trail, the fork, the tree, the dock and the foot
    used to alternate between --panel and a recessed --surface-3, which read as
@@ -155,9 +151,8 @@
   align-items: center;
   gap: 8px;
   padding: 7px 10px 7px 12px;
-  border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
-  background: var(--panel);
+  background: var(--panel-soft);
   min-width: 0;
 }
 
@@ -228,9 +223,9 @@
   align-items: baseline;
   gap: 3px;
   padding: 4px 10px;
-  border: 1px solid var(--line-strong);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--panel);
+  background: var(--key);
   color: var(--text);
   font: inherit;
   font-size: 13px;
@@ -245,9 +240,9 @@
 
 .fork-chip small { margin-left: 4px; color: var(--label); font-size: inherit; font-weight: 500; }
 
-.fork-chip:hover { border-color: var(--accent); }
+.fork-chip:hover { background: var(--key-hover); }
 
-.fork-chip.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
+.fork-chip.is-active { background: var(--here); color: var(--here-ink); }
 
 /* "Show all" is a disclosure, not a move: it sits at the head's right edge,
    in the secondary ink, so it never reads as a fourth option. */
@@ -265,7 +260,7 @@
 
 .fork-more + .fork-close { margin-left: 0; }
 
-.fork-more:hover { text-decoration: underline; }
+.fork-more:hover { color: var(--accent-text); }
 
 .fork-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 
@@ -294,9 +289,9 @@
   min-height: 150px;
   display: flex;
   flex-direction: column;
-  /* Reference data under the line: one tone step down from the panel, so it
-     reads as a different kind of thing without a rule or a card. */
-  background: var(--surface-3);
+  /* Reference data under the line: the same sheet, ruled off. */
+  border-top: 1px solid var(--line);
+  background: var(--panel);
 }
 
 /* The dock's head is one row at every width, like Lichess's opening explorer:
@@ -432,32 +427,18 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 
 .dock.is-folded :is(.dock-opts, .dock-engine-switch, .inspector-scan) { visibility: hidden; }
 
-.dock-opts {
-  flex: 0 1 auto;
-  gap: 6px;
-  min-width: 0;
-  max-width: 220px;
-  padding: 0 10px 0 8px;
-  color: var(--text);
-}
-
-.dock-opts .bi { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.dock-opts { flex: 0 1 auto; min-width: 0; max-width: 240px; color: var(--muted); font: 500 var(--fs-s)/1 var(--font); }
 
 .dock-opts-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* A narrow dock (the 1024px window) drops the sliders icon first so the active
-   database label ("Masters" / "Players") stays readable; only very tight docks
-   collapse to the icon alone. */
+/* A very tight dock keeps the options' square and drops its label. */
 @container dock (max-width: 470px) {
   .dock-head { gap: 4px; padding-left: 10px; }
   .dock-tabs { margin-left: -6px; }
   .dock-tabs button { padding: 8px 6px; }
-  .dock-opts { max-width: 110px; padding: 0 7px; gap: 4px; }
-  .dock-opts .bi { display: none; }
+  .dock-opts { max-width: 124px; }
 }
 @container dock (max-width: 320px) {
-  .dock-opts { width: var(--control-h); padding: 0; justify-content: center; }
-  .dock-opts .bi { display: block; }
   .dock-opts-label { display: none; }
 }
 
@@ -615,11 +596,6 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
   cursor: pointer;
 }
 
-.coverage-complete-bar .btn {
-  padding: 2px 10px;
-  font-size: 12px;
-}
-
 .coverage-kinds {
   margin-top: 6px;
   font-size: 12px;
@@ -697,11 +673,6 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
   /* The label is the checkbox's target: a thumb gets the whole 44px line. */
   .coverage-selall { min-height: 44px; padding-left: 12px; font-size: var(--fs-s); }
   .coverage-complete-bar { padding: 0 0 8px; }
-  .coverage-complete-bar .btn { padding: 0 16px; font-size: 14px; }
-}
-
-.coverage-gap-body:hover .coverage-gap-move {
-  text-decoration: underline;
 }
 
 .coverage-gap-move {

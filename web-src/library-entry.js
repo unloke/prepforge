@@ -24,7 +24,7 @@ export function createLibrary(deps) {
     openAuthModal, parseFenBoard, pieceSvg } = deps);
   hooks.createBoard = deps.createBoard;
   return { preloadDashboardView, ensureDashboardView, loadDashboard, refreshDashboardRepertoires,
-    startOpening, showBuildStart, defaultRepertoireNameFromPgn, importRepertoireFromPgnText, promptImportRepertoireFromPgn,
+    startOpening, showBuildStart, showBuildError, defaultRepertoireNameFromPgn, importRepertoireFromPgnText, promptImportRepertoireFromPgn,
     get dashboardView() { return dashboardView; } };
 }
 
@@ -136,6 +136,13 @@ export async function showBuildStart(on, board) {
   });
   buildStart.open();
 }
+// The account's repertoires, or the one being opened, could not be read:
+// Repertoire says so and asks again.
+export function showBuildError(retry) {
+  const host = document.getElementById("build-empty");
+  host.innerHTML = html`<div class="empty-state" role="alert"><p>Could not load your repertoire.</p><button type="button" class="btn">Try again</button></div>`;
+  host.querySelector("button").addEventListener("click", () => retry());
+}
 // A move on Repertoire's board while the list is up belongs to the list.
 hooks.startMove = (uci) => buildStart?.play(uci);
 
@@ -246,7 +253,7 @@ export async function promptImportRepertoireFromPgn(pgnText = "", {
       if (input && footer && !footer.querySelector('[data-action="choose-file"]')) {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "btn ghost";
+        btn.className = "btn";
         btn.dataset.action = "choose-file";
         btn.textContent = "Choose file…";
         btn.addEventListener("click", () => {

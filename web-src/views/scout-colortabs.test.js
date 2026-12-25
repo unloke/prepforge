@@ -278,7 +278,7 @@ describe("scout colour tab count matches the section", () => {
     expect(String(html)).toContain("<small>201 games</small>");
     expect(String(html)).toContain("<small>80 games</small>");
     expect(String(html)).not.toContain("203 games");
-    expect(String(html)).toContain('title="Opponent with White: 201 games');
+    expect(String(html)).toContain('aria-label="With White, 201 games"');
   });
 
   it("hides a colour whose section has no trie, even with raw games", () => {
@@ -297,20 +297,12 @@ describe("scout colour tab count matches the section", () => {
 });
 
 describe("scout colour tab label width", () => {
-  it("keeps the visible label short but retains the colour context accessibly", () => {
+  it("keeps the label short", () => {
     const html = renderScoutColorTabsHtml(profile, { username: "scouttarget" });
     expect(String(html)).toContain("<small>312 games</small>");
     expect(String(html)).toContain("<small>287 games</small>");
     expect(String(html)).not.toContain("games &middot;");
     expect(String(html)).not.toContain("games ·");
-    // The wording itself is preserved in the tooltip and the accessible name.
-    expect(String(html)).toContain("you have Black");
-    expect(String(html)).toContain("you have White");
-    expect(String(html)).toContain(
-      'title="scouttarget with White: 312 games; in these games you have Black"',
-    );
-    expect(String(html)).toContain(
-      'aria-label="scouttarget with Black: 287 games; in these games you have White"',
-    );
+    expect(String(html)).toContain('aria-label="With White, 312 games"');
   });
 });

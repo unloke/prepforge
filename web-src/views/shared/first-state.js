@@ -2,18 +2,20 @@ import "./first-state.css";
 import { html } from "../../html.js";
 import { lookupLichessUser, normalizeUsername } from "./source-composer.js";
 
-// Games and Scout before they have a Lichess name to read: one question, one
-// field, one button. The page's toolbar waits until there is a source to steer.
-// `kind`: "name", or "" once the page has something to show.
-
-export function paintFirstState(panel, kind, { page, title, action, link = "" }) {
+// A page before it has anything to show: one question beside a board to play on.
+// Games asks for one name (askHtml); Scout writes a list (../scout-list.js).
+// `kind` is "" once the page has something to show.
+export function paintFirstState(panel, kind, { page, body }) {
   const host = panel?.querySelector(".first-state");
   if (!host || (host.dataset.kind || "") === kind) return; // a repaint must not clear a half-typed name
   host.dataset.kind = kind;
   panel.toggleAttribute("data-first", !!kind);
-  host.innerHTML = !kind ? "" : html`<div class="first-ask"><h2>${title}</h2><form class="first-form"><input type="text" name="username" aria-label="Lichess username" placeholder="Lichess username" autocomplete="off" autocapitalize="none" spellcheck="false" required /><button type="submit" class="btn primary lg">${action}</button><p class="field-error" role="alert" hidden></p></form>${link ? html`<button type="button" class="btn ghost" data-first="link">${link}</button>` : ""}</div>`;
+  host.classList.toggle("study", !!kind);
+  host.innerHTML = kind ? body() : "";
   if (kind) return import("./first-board.js").then((mod) => host.dataset.kind && mod.mountFirstBoard(host, page));
 }
+
+export const askHtml = ({ title, action, link }) => html`<div class="first-ask"><h2>${title}</h2><form class="first-form"><div class="written-line"><input type="text" name="username" aria-label="Lichess username" placeholder="Lichess username" autocomplete="off" autocapitalize="none" spellcheck="false" required /><button type="submit" class="btn go" title="${action}">${action}</button></div><p class="field-error" role="alert" hidden></p></form><button type="button" class="btn" data-first="link">${link}</button></div>`;
 
 export function bindFirstState(panel, { onName, onLink }) {
   const host = panel?.querySelector(".first-state");

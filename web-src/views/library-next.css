@@ -1,0 +1,12 @@
+/* The next positions, set out like a page of diagrams. */
+.library-next { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px; margin: 28px 0 0; }
+.library-next[hidden] { display: none; }
+.next-diagram { display: grid; gap: 10px; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: 16px/1.3 var(--serif); text-align: left; cursor: pointer; }
+.next-diagram .position-thumbnail { width: 100%; transition: transform var(--dur-fast) var(--ease-out); }
+.next-diagram:hover .position-thumbnail { transform: translateY(-3px); }
+.next-diagram:hover { color: var(--accent-text); }
+.next-diagram > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
+  .library-next { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 44%; gap: 12px; margin: 12px 0 0; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .next-diagram { scroll-snap-align: start; font-size: 15px; }
+}

@@ -105,19 +105,19 @@ describe("Explorer bars", () => {
 });
 
 describe("Generate dialog", () => {
-  it("uses engine settings and hands the coverage target to the browser runner", () => {
+  it("uses engine settings and hands the chosen size to the browser runner", () => {
     const open = extractByMarker("async function generateFromCurrentNode() {");
-    expect(open).toContain("const coverageTarget = await showBuildGenerateDialog()");
+    expect(open).toContain("const size = await showBuildGenerateDialog({");
     expect(open).toContain("const maiaRating = effectiveMaiaRating()");
     expect(open).toContain("depth: engineDepth");
     expect(open).toContain("const engineDepth = effectiveStockfishDepth()");
   });
 
-  it("generates and saves from the end of the selected position's main line", () => {
+  it("generates and saves from the selected position", () => {
     const open = extractByMarker("async function generateFromCurrentNode() {");
-    expect(open).toContain("const anchorId = mainlineEnd(generationBuild, nodeId)");
-    expect(open).toMatch(/runBrowserBuildGenerate\(\{\s+build: generationBuild,\s+rootNodeId: anchorId,/);
-    expect(open).toContain("root_node_id: anchorId,");
+    expect(open).toContain("line: mainlineFrom(generationBuild, nodeId)");
+    expect(open).toMatch(/runBrowserBuildGenerate\(\{\s+build: generationBuild,\s+rootNodeId: nodeId,\s+\.\.\.size,/);
+    expect(open).toContain("root_node_id: nodeId,");
     // The selection stays where the person left it.
     expect(open).toContain("await hydrateBuild(payload, nodeId)");
   });
@@ -143,7 +143,7 @@ describe("Move counts (P2-4)", () => {
     expect(dashboard).toContain('move${item.health.trainable === 1 ? "" : "s"}`');
     expect(dashboard).not.toContain("trainable move");
     // The Repertoire's full tooltip caption stays on the repertoire's name.
-    expect(app).toContain('${train} to train.`');
+    expect(app).toContain('${train} to train`');
   });
 });
 

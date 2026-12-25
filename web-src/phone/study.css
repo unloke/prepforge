@@ -327,7 +327,7 @@
   #view-train:is([data-train-screen="home"], [data-train-screen="result"]) .study {
     padding-bottom: calc(var(--phone-bar-h) + env(safe-area-inset-bottom));
   }
-  body:has(#view-train.is-active:is([data-train-screen="home"], [data-train-screen="result"])) .tabbar {
+  body:has(:is(#view-train:is([data-train-screen="home"], [data-train-screen="result"]), #view-build[data-start]).is-active) .tabbar {
     bottom: var(--viewport-bottom);
     height: calc(var(--phone-bar-h) + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
@@ -395,74 +395,6 @@
   .study .board-bar #play-takeback { order: 5; grid-column: -3 / -2; }
   .study .board-bar #play-resign { order: 6; grid-column: -2 / -1; }
 
-  /* Home */
-  /* Home's head is the pages' title row: 44px, the 22px title (a 52px band
-     with a 24px title sat 8px lower than every other page's). */
-  #view-train[data-train-screen="home"] .train-head { min-height: 44px; padding: 0 var(--phone-gutter); }
-  #view-train .train-home { gap: 12px; }
-  #view-train .train-row { gap: 12px; padding: 12px 14px; border-radius: var(--radius-card); background: var(--panel-soft); }
-  #view-train .train-row-title { font-size: 15px; }
-  #view-train .train-row-meta { font-size: 13px; }
-  #view-train .train-row-opts { flex-wrap: nowrap; }
-  /* An option chip fills its line and reads as a field, the chevron at its end. */
-  #view-train .train-row-opts > .train-chip { flex: 1 1 auto; min-width: 0; padding: 0 14px; }
-  /* Fields share the buttons' corner, so a field and its Start read as one row. */
-  #view-train .train-chip { justify-content: space-between; border-radius: var(--radius); font-size: 14px; }
-  /* Practice: Opponent cards, Play as, then Random position beside Play. The
-     pane's tab names it, so the card drops its title; the desktop chip gives
-     way to the cards. */
-  #view-train .train-row[data-row="play"] {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas: "oplabel oplabel" "bots bots" "reps reps" "unlock unlock" "aslabel aslabel" "color color" "lucky go";
-    gap: 8px;
-  }
-  #view-train [data-row="play"] :is(.train-row-text, #train-play-book) { display: none; }
-  #view-train [data-row="play"] .train-row-opts { display: contents; }
-  #view-train [data-row="play"] .train-sec-label { display: block; color: var(--muted); font-size: 14px; font-weight: 500; }
-  #view-train .train-sec-label[data-sec="opponent"] { grid-area: oplabel; }
-  #view-train .train-sec-label[data-sec="color"] { grid-area: aslabel; margin-top: 8px; }
-  #view-train #train-bots { grid-area: bots; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  /* The opponent's repertoires read as a settings row: its name at the
-     left, the pick at the right before the chevron. */
-  #view-train #train-play-reps { grid-area: reps; gap: 8px; padding: 0 14px; }
-  #view-train #train-play-reps::before { content: "Repertoires"; margin-right: auto; color: var(--muted); font-weight: 500; }
-  #view-train [data-row="play"] .train-color { grid-area: color; width: 100%; margin: 0; }
-  #view-train .train-color .seg-btn { font-size: 15px; }
-  #view-train [data-row="play"] [data-unlock-place] { grid-area: unlock; }
-  #view-train [data-row="play"] .train-lucky { grid-area: lucky; margin-top: 8px; padding: 0 16px; font-size: 15px; }
-  #view-train [data-row="play"] .train-row-go { grid-area: go; margin-top: 8px; border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
-  #view-train [data-row="play"] .train-row-go:disabled { border-color: var(--surface-3); background: var(--surface-3); color: var(--label); }
-  /* Maia's offer is one line of the card: the engine's name, then its
-     download and the dismiss at the right edge. */
-  #view-train [data-row="play"] [data-unlock-place="train-practice"] .unlock:not(.is-inline) { grid-template-columns: minmax(0, 1fr) auto auto; justify-content: stretch; gap: 4px; }
-  .train-bot {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 6px;
-    min-width: 0;
-    min-height: 88px;
-    padding: 14px 4px 10px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-card);
-    background: var(--panel);
-    color: var(--text);
-    font: inherit;
-    font-size: 14px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: transform var(--dur-fast) var(--ease-out);
-  }
-  .train-bot:active:not(:disabled) { transform: scale(0.97); }
-  .train-bot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .train-bot.is-on { border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: -2px; color: var(--accent-strong); }
-  .train-bot:disabled { color: var(--label); cursor: default; }
-  .train-bot-icon { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  .train-bot-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .train-bot-sub { color: var(--label); font-size: 12px; font-weight: 500; white-space: nowrap; }
-  #view-train #train-home > .train-recent { gap: 8px; padding: 8px 14px 0; border-top: 0; font-size: 14px; }
-
   /* Session panel and the Result card */
   #view-train .train-line-path { margin-block: -8px -4px; padding-block: 14px; }
   #view-train .train-sidebar .tcard {
@@ -483,7 +415,6 @@
   /* The top bar's back arrow is the way home; the actions are one row of
      equal halves, the primary at the thumb's side. */
   #view-train .train-summary-actions { flex-wrap: nowrap; }
-  #view-train .train-summary-actions .btn { flex: 1 1 0; min-width: 0; }
   #view-train .train-summary-actions #play-analyze { order: -1; }
   #view-train .train-summary-actions .train-link { display: none; }
   /* The picker is a bottom sheet at the thumb. train-shell.css arrives later
@@ -562,25 +493,12 @@
   }
   .modal-title { display: flex; align-items: center; min-height: 44px; padding: 6px 8px 6px var(--phone-gutter); font-size: 16px; }
   .modal-body { gap: 14px; padding: 0 var(--phone-gutter) 16px; }
-  .modal-field > span { font-size: 13px; }
+  .modal-field > :is(span:not(.field-go), label) { font-size: 13px; }
   .modal-field :is(input, select) { padding: 0 14px; }
-  .modal-footer { flex-wrap: nowrap; gap: 8px; padding: 8px var(--phone-gutter) 16px; }
-  /* A dialog's footer is one row at the thumb, never two: the actions share it
-     in equal parts and a label that cannot fit is shortened at its source,
-     not wrapped (a wrapped footer left "Back" alone on a line over a
-     full-width "Download 99 MB and start"). Both must read as buttons, so a
-     ghost Back / Cancel takes the quiet fill instead of floating as a word. */
-  .modal-footer .btn { flex: 1 1 0; min-width: 0; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
-  .modal-footer .btn.ghost:not(.danger) { background: var(--surface-3); }
-  /* One primary: the quiet action keeps its label's width, the primary takes
-     the rest of the row (the Chess.com dialog footer). */
-  .modal-footer:has(.btn.primary) .btn:not(.primary) { flex: 0 0 auto; min-width: 104px; padding: 0 16px; }
   .auth-close { width: 36px; height: 36px; margin-left: auto; font-size: 24px; }
   .auth-modal .auth-google { font-size: 15px; }
   .auth-link { min-height: 36px; padding: 0 2px; font-size: 14px; }
-  .auth-footer { flex-direction: column-reverse; align-items: stretch; }
-  .auth-footer .btn { flex: none; width: 100%; }
-  .auth-footer .auth-switch { align-self: center; font-size: 14px; }
+  .auth-footer .auth-switch { min-height: 44px; font-size: 14px; }
 
   /* ---- More sheet: one grouped list ---------------------------------------- */
   .sheet::backdrop { background: rgba(0, 0, 0, 0.45); }
@@ -651,12 +569,6 @@
   .notice-title[hidden] + .notice-text { font-size: 14px; }
   .notice:not([data-tone="error"], .has-actions, :hover, :focus-within) .notice-close { opacity: 1; }
   .notice-close { width: 44px; height: 44px; }
-  .notice-action,
-  .notice-stop { height: 44px; padding: 0 10px; border: 0; background: none; font-size: 15px; }
-  .notice-action,
-  .notice-action.is-primary { color: var(--accent-strong); font-weight: 500; }
-  .notice-action.is-primary { border: 0; background: none; }
-  .notice-action.is-primary:hover { background: var(--surface-3); }
   .notice:has(.notice-action) .notice-actions { grid-column: 3; grid-row: 1; gap: 0; margin: 0; padding: 0; }
   .job-dock > .notice { min-height: 0; font-size: var(--fs); }
 

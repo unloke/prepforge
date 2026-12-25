@@ -1,16 +1,13 @@
 // Scout v2 — pure PGN-derived statistics (no engine, no explorer).
 // Games are newest-first from Lichess export; chronological helpers reverse for trends.
 
-import { SLIP_MIN_GAMES, analyzedGames, scoutLineText, wilsonScorePct } from "./scout.js";
-import { bonferroniZ } from "./scout-probability.js";
-import { decisionGroups, decisionPly, decisionSpread, prefixCounts } from "./scout-decisions.js";
+import { analyzedGames, scoutLineText } from "./scout.js";
+import { decisionGroups, decisionSpread, prefixCounts } from "./scout-decisions.js";
 
 const MS_PER_DAY = 86_400_000;
 
-export const COLOR_COMPARE_MIN_GAMES = 3;
 export const ACTIVITY_RECENT_BUCKETS = 3;
 export const PET_LINE_DEPTH = 4;
-export const BREADTH_MIN_GAMES = 3;
 // Freshness compares their newest games with everything older. The windows
 // scale with the sample (a fixed 20-vs-20 split flagged two-game coincidences
 // as "new" in a 600-game history): recent = ~20% of the games, clamped.
@@ -28,13 +25,8 @@ export const FRESHNESS_MAX_PREVIOUS_SHARE = 0.02;
 // games to say something. Deep full-game lines are nearly always unique (n=1),
 // so "does a line repeat" is asked about opening prefixes, never whole games.
 export const BRANCH_MAX_PLIES = 8;
-export const BRANCH_MIN_GAMES = 8;
-export const BRANCH_MIN_SHARE = 0.03;
-export const BRANCH_MIN_GAP_PCT = 6;
-export const BRANCH_Z = 1.96;
 export const MAIN_PATH_MIN_SHARE = 0.1;
 export const MAIN_PATH_MIN_GAMES = 5;
-export const COLOR_MIN_GAP_PCT = 4;
 export const SYSTEM_TAG_MIN_GAMES = 3;
 export const SYSTEM_TAG_MIN_SHARE = 0.3;
 export function confidence(n) {
@@ -60,12 +52,6 @@ function chronological(games) {
   });
 }
 
-function scorePct(games) {
-  if (!games.length) return 0;
-  const sum = games.reduce((acc, g) => acc + g.score, 0);
-  return Math.round((sum / games.length) * 100);
-}
-
 function trendDirection(points) {
   if (!points || points.length < 2) return "flat";
   const mid = Math.floor(points.length / 2);
@@ -78,20 +64,6 @@ function trendDirection(points) {
   if (delta <= -5) return "down";
   if (delta >= 5) return "up";
   return "flat";
-}
-
-function predictabilityLabel(normalized, topShare = 0) {
-  // A dominant first move reads as predictable to a human even if a thin second
-  // weapon keeps normalised entropy mid-range, so let a big top share win.
-  if (topShare >= 0.7 || normalized <= 0.35) return "predictable";
-  if (normalized >= 0.75) return "unpredictable";
-  return "mixed";
-}
-
-function concentrationLabel(top3Share) {
-  if (top3Share >= 0.7) return "concentrated";
-  if (top3Share <= 0.4) return "spread";
-  return "moderate";
 }
 
 function linePathKey(game, depth = PET_LINE_DEPTH) {
@@ -195,75 +167,6 @@ function modeLabel(counts) {
   return best;
 }
 
-function rollingScoreSeries(games, window) {
-  const ordered = chronological(games);
-  const w = Math.max(1, window);
-  const points = [];
-  for (let i = 0; i < ordered.length; i += 1) {
-    const slice = ordered.slice(Math.max(0, i - w + 1), i + 1);
-    points.push(scorePct(slice));
-  }
-  return points;
-}
-
-// First-move opening families for one colour, ranked worst-first.
-export function scoreByFamily(games, color, { speedFilter = "all", recentWindow = 5 } = {}) {
-  const filtered = filterGames(games, { color, speedFilter }).filter((g) => g.ucis?.length);
-  if (!filtered.length) {
-    return {
-      families: [],
-      baseline: 0,
-      games: 0,
-      confidence: confidence(0),
-    };
-  }
-
-  const byFirst = new Map();
-  for (const game of filtered) {
-    const key = game.ucis[0];
-    if (!byFirst.has(key)) {
-      byFirst.set(key, { uci: key, san: game.sans[0], games: [] });
-    }
-    byFirst.get(key).games.push(game);
-  }
-
-  const total = filtered.length;
-  const families = [...byFirst.values()]
-    .map((entry) => {
-      const n = entry.games.length;
-      const w = entry.games.filter((g) => g.score === 1).length;
-      const d = entry.games.filter((g) => g.score === 0.5).length;
-      const l = entry.games.filter((g) => g.score === 0).length;
-      const recentTrend = rollingScoreSeries(entry.games, recentWindow);
-      return {
-        uci: entry.uci,
-        san: entry.san,
-        games: n,
-        scorePct: scorePct(entry.games),
-        wilsonScorePct: wilsonScorePct(w, d, l),
-        share: n / total,
-        w,
-        d,
-        l,
-        recentTrend,
-        trend: trendDirection(recentTrend),
-        confidence: confidence(n),
-      };
-    })
-    .filter((f) => f.games >= SLIP_MIN_GAMES);
-
-  // Sort worst-first by Wilson UPPER bound (100 - wilsonLower(losses)) so small-sample
-  // lines don't falsely outrank confidently weak high-sample openings.
-  families.sort((a, b) => (100 - wilsonScorePct(a.l, a.d, a.w)) - (100 - wilsonScorePct(b.l, b.d, b.w)) || b.games - a.games);
-
-  return {
-    families,
-    baseline: scorePct(filtered),
-    games: total,
-    confidence: confidence(total),
-  };
-}
-
 export function activitySeries(
   games,
   { color = null, speedFilter = "all", bucketDays = 7, recentBuckets = ACTIVITY_RECENT_BUCKETS } = {},
@@ -311,81 +214,6 @@ export function activitySeries(
   };
 }
 
-function insufficientColorComparison(wN, bN) {
-  return {
-    insufficient: true,
-    pick: null,
-    whiteGames: wN,
-    blackGames: bN,
-    confidence: confidence(Math.min(wN || 0, bN || 0)),
-  };
-}
-
-// Per-game score variance (wins 1, draws ½, losses 0).
-function scoreVariance(games) {
-  if (!games.length) return 0;
-  let sum = 0;
-  let sq = 0;
-  for (const g of games) {
-    sum += g.score;
-    sq += g.score * g.score;
-  }
-  const mean = sum / games.length;
-  return Math.max(0, sq / games.length - mean * mean);
-}
-
-// A colour is only "better for you" when the gap is both practically visible
-// and larger than chance: two-sample z on the per-game scores. A 49% vs 44% split
-// over ~300 games each is noise, not a reason to pick a side.
-export function colorRecommendation(games) {
-  const white = filterGames(games, { color: "white" });
-  const black = filterGames(games, { color: "black" });
-  const wN = white.length;
-  const bN = black.length;
-  if (!wN && !bN) return null;
-
-  if (wN < COLOR_COMPARE_MIN_GAMES || bN < COLOR_COMPARE_MIN_GAMES) {
-    return insufficientColorComparison(wN, bN);
-  }
-
-  const wScore = scorePct(white);
-  const bScore = scorePct(black);
-  const se = Math.sqrt(scoreVariance(white) / wN + scoreVariance(black) / bN) * 100;
-  const gap = Math.abs(wScore - bScore);
-  // All-win vs all-loss samples have zero variance; any visible gap is real then.
-  const significant = gap >= COLOR_MIN_GAP_PCT && (se === 0 || gap >= BRANCH_Z * se);
-
-  if (significant && wScore < bScore) {
-    return {
-      pick: "black",
-      theirWeakColor: "white",
-      weakScore: wScore,
-      otherScore: bScore,
-      confidence: confidence(Math.min(wN, bN)),
-    };
-  }
-  if (significant && bScore < wScore) {
-    return {
-      pick: "white",
-      theirWeakColor: "black",
-      weakScore: bScore,
-      otherScore: wScore,
-      confidence: confidence(Math.min(wN, bN)),
-    };
-  }
-  return {
-    pick: null,
-    theirWeakColor: null,
-    weakScore: Math.min(wScore, bScore),
-    otherScore: Math.max(wScore, bScore),
-    whiteScore: wScore,
-    blackScore: bScore,
-    whiteGames: wN,
-    blackGames: bN,
-    confidence: confidence(Math.min(wN, bN)),
-  };
-}
-
 // ---- The scouted player's own decisions ------------------------------------
 // With Black, every game "starts" with the other player's first move, which says
 // nothing about the person being scouted. Their first real choice is the reply.
@@ -397,314 +225,23 @@ export function decisionOf(game, color = game?.color) {
   return { key: ucis.join(">"), ucis, sans, label: scoutLineText(sans) };
 }
 
-function tallyScores(list) {
-  let w = 0;
-  let d = 0;
-  let l = 0;
-  let sum = 0;
-  for (const g of list) {
-    if (g.score === 1) w += 1;
-    else if (g.score === 0.5) d += 1;
-    else l += 1;
-    sum += g.score;
-  }
-  return { w, d, l, scorePct: list.length ? Math.round((sum / list.length) * 100) : 0 };
-}
-
-// What to expect on move one. White: their first-move mix. Black: for each of
-// the (up to two) first moves they usually face, the replies they choose.
-export function firstChoices(games, color, { speedFilter = "all", minFacedShare = 0.1 } = {}) {
-  const filtered = filterGames(games, { color, speedFilter }).filter(
-    (g) => (g.ucis?.length || 0) >= (color === "black" ? 2 : 1),
-  );
-  const total = filtered.length;
-  const distribution = (list) => {
-    const byMove = new Map();
-    for (const g of list) {
-      const i = color === "black" ? 1 : 0;
-      const key = g.ucis[i];
-      if (!byMove.has(key)) byMove.set(key, { uci: key, san: g.sans[i], list: [] });
-      byMove.get(key).list.push(g);
+// The opening most of their games follow, for as long as it holds a real share of them.
+export function mainPath(games) {
+  const total = games.length;
+  const floor = Math.max(MAIN_PATH_MIN_GAMES, Math.ceil(total * MAIN_PATH_MIN_SHARE));
+  let path = null, list = games;
+  for (let ply = 0; ply < BRANCH_MAX_PLIES; ply += 1) {
+    const next = new Map();
+    for (const game of list) {
+      const uci = game.ucis?.[ply];
+      if (uci) next.set(uci, [...(next.get(uci) || []), game]);
     }
-    return [...byMove.values()]
-      .map((m) => ({
-        uci: m.uci,
-        san: m.san,
-        games: m.list.length,
-        share: m.list.length / (list.length || 1),
-        ...tallyScores(m.list),
-      }))
-      .sort((a, b) => b.games - a.games);
-  };
-  if (!total) return { color, games: 0, groups: [], confidence: confidence(0) };
-  if (color !== "black") {
-    return {
-      color,
-      games: total,
-      groups: [{ against: null, games: total, replies: distribution(filtered) }],
-      confidence: confidence(total),
-    };
+    const best = [...next.values()].sort((a, b) => b.length - a.length)[0];
+    if (!best || best.length < floor) break;
+    list = best;
+    path = { plies: ply + 1, label: scoutLineText(best[0].sans.slice(0, ply + 1)), games: best.length, share: best.length / total };
   }
-  const byFirst = new Map();
-  for (const g of filtered) {
-    if (!byFirst.has(g.ucis[0])) byFirst.set(g.ucis[0], { uci: g.ucis[0], san: g.sans[0], list: [] });
-    byFirst.get(g.ucis[0]).list.push(g);
-  }
-  const groups = [...byFirst.values()]
-    .sort((a, b) => b.list.length - a.list.length)
-    .filter((f, i) => i === 0 || f.list.length / total >= minFacedShare)
-    .slice(0, 2)
-    .map((f) => ({
-      against: { uci: f.uci, san: f.san, share: f.list.length / total },
-      games: f.list.length,
-      replies: distribution(f.list),
-    }));
-  return { color, games: total, groups, confidence: confidence(total) };
-}
-
-// Opening branches: every prefix (1..maxPlies plies) of their games that enough
-// games share, scored against their overall result for this colour.
-//   weak   — they score clearly below their usual here (steer into these)
-//   strong — they score clearly above it (have an answer ready)
-//   mainPath — the most-travelled path, followed while it still holds a real
-//              share of their games (how far ahead you can predict them)
-// "Clearly" = the gap is at least BRANCH_MIN_GAP_PCT points AND |z| clears the
-// Bonferroni threshold over all prefixes tested (never below BRANCH_Z),
-// with a finite-population correction (a branch holding most of their games
-// can't differ much from their average, and shouldn't be reported as if it did).
-export function openingBranches(
-  games,
-  color,
-  { speedFilter = "all", maxPlies = BRANCH_MAX_PLIES, minGames = null } = {},
-) {
-  const filtered = filterGames(games, { color, speedFilter }).filter((g) => g.ucis?.length);
-  const total = filtered.length;
-  const empty = {
-    games: total,
-    baselinePct: 0,
-    minGames: minGames ?? BRANCH_MIN_GAMES,
-    weak: [],
-    strong: [],
-    mainPath: null,
-    confidence: confidence(total),
-  };
-  if (!total) return empty;
-  const base = filtered.reduce((s, g) => s + g.score, 0) / total;
-  const variance = scoreVariance(filtered);
-  const floor = minGames ?? Math.max(BRANCH_MIN_GAMES, Math.ceil(total * BRANCH_MIN_SHARE));
-  const nodes = new Map();
-  for (const g of filtered) {
-    const depth = Math.min(maxPlies, g.ucis.length);
-    let key = "";
-    for (let i = 0; i < depth; i += 1) {
-      const parent = key;
-      key = key ? `${key}>${g.ucis[i]}` : g.ucis[i];
-      let node = nodes.get(key);
-      if (!node) {
-        node = { key, parent, ucis: g.ucis.slice(0, i + 1), sans: g.sans.slice(0, i + 1), list: [] };
-        nodes.set(key, node);
-      }
-      node.list.push(g);
-    }
-  }
-  const describe = (node) => {
-    const n = node.list.length;
-    const t = tallyScores(node.list);
-    const mean = node.list.reduce((s, g) => s + g.score, 0) / n;
-    const fpc = total > 1 ? Math.max(0, (total - n) / (total - 1)) : 0;
-    const se = Math.sqrt((variance / n) * fpc);
-    const z = se > 0 ? (mean - base) / se : 0;
-    return {
-      ucis: node.ucis,
-      sans: node.sans,
-      label: scoutLineText(node.sans),
-      plies: node.ucis.length,
-      games: n,
-      share: n / total,
-      ...t,
-      gapPct: Math.round((mean - base) * 100),
-      z: Math.round(z * 100) / 100,
-    };
-  };
-  const sampled = [...nodes.values()].filter((n) => n.list.length >= floor).map(describe);
-  const byEvidence = (a, b) => Math.abs(b.z) - Math.abs(a.z) || a.plies - b.plies;
-  // Keep one branch per family of prefixes: once a line is reported, its longer
-  // continuations (same story, fewer games) and its prefixes are dropped.
-  const pickDistinct = (list) => {
-    const out = [];
-    for (const b of list.sort(byEvidence)) {
-      const key = b.ucis.join(">");
-      const related = out.some((o) => {
-        const k = o.ucis.join(">");
-        return key.startsWith(`${k}>`) || k.startsWith(`${key}>`);
-      });
-      if (!related) out.push(b);
-      if (out.length >= 3) break;
-    }
-    return out;
-  };
-  // Every sampled prefix is a test: at 1.96 each, half of all no-effect samples
-  // reported a "clear" branch. Bonferroni over the prefixes tested keeps it at ~5%.
-  const zCrit = bonferroniZ(sampled.length, { floor: BRANCH_Z });
-  const weak = pickDistinct(sampled.filter((b) => b.gapPct <= -BRANCH_MIN_GAP_PCT && b.z <= -zCrit));
-  const strong = pickDistinct(sampled.filter((b) => b.gapPct >= BRANCH_MIN_GAP_PCT && b.z >= zCrit));
-
-  const children = new Map();
-  for (const node of nodes.values()) {
-    if (!children.has(node.parent)) children.set(node.parent, []);
-    children.get(node.parent).push(node);
-  }
-  const pathFloor = Math.max(MAIN_PATH_MIN_GAMES, Math.ceil(total * MAIN_PATH_MIN_SHARE));
-  let cursor = "";
-  let mainNode = null;
-  for (;;) {
-    const kids = children.get(cursor) || [];
-    let best = null;
-    for (const k of kids) if (!best || k.list.length > best.list.length) best = k;
-    if (!best || best.list.length < pathFloor) break;
-    mainNode = best;
-    cursor = best.key;
-  }
-
-  return {
-    games: total,
-    baselinePct: Math.round(base * 100),
-    minGames: floor,
-    weak,
-    strong,
-    mainPath: mainNode ? describe(mainNode) : null,
-    confidence: confidence(total),
-  };
-}
-
-// Each distinct first decision (see decisionOf) with its game count and share, most
-// played first. With Black an entry is a reply: `san` is the reply, `faced` the first
-// move it answers and `label` both ("1. e4 c5").
-function decisionMoves(games, color) {
-  const counts = new Map();
-  for (const game of games) {
-    const decision = decisionOf(game, color);
-    if (!decision) continue;
-    const at = decision.ucis.length - 1;
-    if (!counts.has(decision.key)) {
-      counts.set(decision.key, {
-        uci: decision.ucis[at],
-        san: decision.sans[at],
-        ...(at ? { faced: { uci: decision.ucis[0], san: decision.sans[0] }, label: decision.label } : {}),
-        games: 0,
-      });
-    }
-    counts.get(decision.key).games += 1;
-  }
-  return [...counts.values()]
-    .map((entry) => ({ ...entry, share: entry.games / games.length }))
-    .sort((a, b) => b.games - a.games);
-}
-
-const withDecision = (games, color) =>
-  games.filter((g) => (g.ucis?.length || 0) > decisionPly(color));
-
-// First-decision entropy: low = guessable, high = varied. With Black it is the entropy
-// of their reply given the first move they face, averaged over the first moves.
-export function predictability(games, color, { speedFilter = "all" } = {}) {
-  const filtered = withDecision(filterGames(games, { color, speedFilter }), color);
-  if (!filtered.length) {
-    return {
-      entropy: 0,
-      normalized: 0,
-      label: "mixed",
-      topMove: null,
-      moves: [],
-      games: 0,
-      confidence: confidence(0),
-    };
-  }
-
-  const total = filtered.length;
-  const moves = decisionMoves(filtered, color);
-  // Mouse-slip / one-off choices (e.g. a single 1.d3 meant for 1.d4) would otherwise
-  // inflate the entropy and mislabel a predictable player as "mixed".
-  const spread = decisionSpread(decisionGroups(filtered, color), { minGames: SLIP_MIN_GAMES });
-
-  return {
-    entropy: Math.round(spread.entropy * 100) / 100,
-    normalized: Math.round(spread.normalized * 100) / 100,
-    label: predictabilityLabel(spread.normalized, spread.topShare),
-    topMove: moves[0] || null,
-    // The chance their most common choice is the one you meet (Black: per first move).
-    topShare: spread.topShare,
-    moves,
-    games: total,
-    confidence: confidence(total),
-  };
-}
-
-// Share of games falling into the three most-played opening paths.
-export function petLineConcentration(games, color, { speedFilter = "all", depth = PET_LINE_DEPTH } = {}) {
-  const filtered = filterGames(games, { color, speedFilter }).filter((g) => g.ucis?.length);
-  if (!filtered.length) {
-    return {
-      top3Share: 0,
-      top3SharePct: 0,
-      label: "moderate",
-      lines: [],
-      games: 0,
-      confidence: confidence(0),
-    };
-  }
-
-  const counts = new Map();
-  for (const game of filtered) {
-    const key = linePathKey(game, depth);
-    if (!key) continue;
-    if (!counts.has(key)) {
-      counts.set(key, { pathKey: key, sans: game.sans.slice(0, depth), ucis: game.ucis.slice(0, depth), games: 0 });
-    }
-    counts.get(key).games += 1;
-  }
-
-  const total = filtered.length;
-  const lines = [...counts.values()]
-    .map((entry) => ({
-      ...entry,
-      share: entry.games / total,
-    }))
-    .sort((a, b) => b.games - a.games);
-
-  const top3Share = lines.slice(0, 3).reduce((sum, line) => sum + line.share, 0);
-  return {
-    top3Share,
-    top3SharePct: Math.round(top3Share * 100),
-    label: concentrationLabel(top3Share),
-    lines: lines.slice(0, 6),
-    games: total,
-    confidence: confidence(total),
-  };
-}
-
-// Distinct first decisions (Black: replies to a first move) with at least minGames samples.
-export function repertoireBreadth(games, color, { speedFilter = "all", minGames = BREADTH_MIN_GAMES } = {}) {
-  const filtered = withDecision(filterGames(games, { color, speedFilter }), color);
-  if (!filtered.length) {
-    return {
-      breadth: 0,
-      moves: [],
-      minGames,
-      games: 0,
-      confidence: confidence(0),
-    };
-  }
-
-  const total = filtered.length;
-  const moves = decisionMoves(filtered, color).filter((entry) => entry.games >= minGames);
-
-  return {
-    breadth: moves.length,
-    moves,
-    minGames,
-    games: total,
-    confidence: confidence(total),
-  };
+  return path;
 }
 
 // Adaptive windows: newest ~20% of the games (20..80) against up to four times
@@ -1002,15 +539,10 @@ export function buildScoutStats(games, { color, speedFilter = "all" } = {}) {
   const analyzed = analyzedGames(games, color, { speedFilter });
   return {
     oppColor: color,
-    scoreByFamily: scoreByFamily(analyzed, color, { speedFilter }),
     activitySeries: activitySeries(analyzed, { color, speedFilter }),
-    predictability: predictability(analyzed, color, { speedFilter }),
-    petLineConcentration: petLineConcentration(analyzed, color, { speedFilter }),
-    repertoireBreadth: repertoireBreadth(analyzed, color, { speedFilter }),
     repertoireFreshness: repertoireFreshness(analyzed, color, { speedFilter }),
     repertoireChangeTrend: repertoireChangeTrend(analyzed, color, { speedFilter }),
     personaTags: personaTags(analyzed, color, { speedFilter }),
-    firstChoices: firstChoices(analyzed, color, { speedFilter }),
-    openingBranches: openingBranches(analyzed, color, { speedFilter }),
+    mainPath: mainPath(analyzed),
   };
 }

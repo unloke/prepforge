@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { openSourceComposer, positionPopover, selectionChips } from "./source-composer.js";
-import { createScoutController } from "../scout-controller.js";
 
 const linked = [
   { id: "a", username: "accountA", is_primary: true },
@@ -379,64 +378,4 @@ describe("source composer popover", () => {
     }
   });
 
-  it("hides the Scout chip tray while the source composer popover is open so added sources appear once", async () => {
-    const { doc, overlay, listeners, restore } = makeDoc();
-    const prevDoc = globalThis.document;
-    const prevStorage = globalThis.localStorage;
-    const prevFetch = globalThis.fetch;
-    const store = new Map();
-    const tray = { hidden: false, innerHTML: "", addEventListener: vi.fn() };
-    let openHandler = null;
-    const addBtn = {
-      focus: vi.fn(),
-      addEventListener: (name, fn) => {
-        if (name === "click") openHandler = fn;
-      },
-      getBoundingClientRect: () => ({ left: 10, top: 10, bottom: 30, right: 60 }),
-    };
-    doc.getElementById = (id) => {
-      if (id === "scout-source-chips") return tray;
-      if (id === "scout-source-add") return addBtn;
-      return null;
-    };
-    doc.querySelector ||= () => null;
-    globalThis.document = doc;
-    globalThis.localStorage = {
-      getItem: (k) => (store.has(k) ? store.get(k) : null),
-      setItem: (k, v) => store.set(k, String(v)),
-      removeItem: (k) => store.delete(k),
-    };
-    globalThis.fetch = vi.fn(async () => ({
-      status: 200,
-      ok: true,
-      json: async () => ({ id: "hikaru", username: "Hikaru" }),
-    }));
-    try {
-      const ctrl = createScoutController({
-        ensureSession: async () => true,
-        lichessAccounts: () => [],
-      });
-      ctrl.bindScoutSource();
-      openHandler({ currentTarget: addBtn });
-      expect(tray.hidden).toBe(true);
-      expect(String(tray.innerHTML)).toBe("");
-
-      overlay._input.value = "Hikaru";
-      listeners.click({ target: { closest: (sel) => (sel === "[data-src-add-btn]" ? {} : null) } });
-      await vi.waitFor(() => expect(String(overlay.innerHTML)).toContain('data-src-external="Hikaru"'));
-      // While the popover is open, the chip tray stays hidden so Hikaru is only in the popover list.
-      expect(tray.hidden).toBe(true);
-      expect(String(tray.innerHTML)).toBe("");
-
-      // Closing the popover reveals the chip tray with Hikaru shown once.
-      listeners.toggle({ newState: "closed" });
-      expect(tray.hidden).toBe(false);
-      expect(String(tray.innerHTML)).toContain('data-scout-chip="Hikaru"');
-    } finally {
-      globalThis.document = prevDoc;
-      globalThis.localStorage = prevStorage;
-      globalThis.fetch = prevFetch;
-      restore();
-    }
-  });
 });

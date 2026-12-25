@@ -24,7 +24,7 @@ import { nodeMenuHeading } from "../node-menu.js";
 import { buildRole, canExport } from "../share-roles.js";
 import { countOf } from "../plural.js";
 import { normalizeRepertoireColor, repertoireColorField } from "../repertoire-color.js";
-import { getBuildTree, indexBuildNodes, mainlineEnd } from "../build-tree.js";
+import { getBuildTree, indexBuildNodes, mainlineFrom } from "../build-tree.js";
 import { trainBranchFromNode, trainBranchMenuItem } from "./build-train-branch.js";
 import { createBuildMastery } from "../build-mastery.js";
 
@@ -570,35 +570,26 @@ function paintExplorerEvals(snapshot, mainSnapshot = null) {
     const pv = byUci.get(normalizeUci(row.dataset.uci));
     if (!pv) {
       cell.textContent = settled || beyondCap ? "—" : "…";
-      cell.title = beyondCap
-        ? `Not scored: only the ${EXPLORER_EVAL_MAX_LINES} most-played moves are evaluated`
-        : settled
-          ? "Not scored — the engine returned no line for this move"
-          : "Calculating…";
+      cell.title = beyondCap || settled ? "Not scored" : "Calculating…";
       return;
     }
     cell.textContent = formatEngineEval(pv.score_cp, pv.mate_in);
     const drop = best - engineScoreCp(pv) * sign;
     cell.classList.add(drop <= 20 ? "is-best" : drop <= 80 ? "is-ok" : "is-weak");
-    cell.title = `Stockfish, depth ${pv.depth || snapshot.current_depth || 0}`;
+    cell.title = `Depth ${pv.depth || snapshot.current_depth || 0}`;
   });
 }
 
 // Compact scope line for the options popover: what the panel shows, nothing more.
 function inspectorScopeText() {
   if (buildDockTab === "coverage") {
-    return "How often players at your rating reach a move you have no answer to";
+    return `Players near ${effectiveMaiaRating()}`;
   }
   if (explorerDb !== "lichess") {
-    return explorerOpeningName ? `${explorerOpeningName}. Master games.` : "Master games.";
+    return explorerOpeningName ? `${explorerOpeningName} · Masters` : "Masters";
   }
-  const rating = effectiveMaiaRating();
-  const buckets =
-    explorerModule && typeof explorerModule.ratingBucketsFor === "function"
-      ? explorerModule.ratingBucketsFor(rating)
-      : null;
-  const pool = buckets && buckets.length ? `Players near ~${rating} (pool ${buckets.join(", ")}).` : `Players near ~${rating}.`;
-  return explorerOpeningName ? `${explorerOpeningName}. ${pool}` : pool;
+  const pool = `Players near ${effectiveMaiaRating()}`;
+  return explorerOpeningName ? `${explorerOpeningName} · ${pool}` : pool;
 }
 
 function paintInspectorScope() {
@@ -702,7 +693,7 @@ async function refreshExplorerPanel() {
         openSettingsSection("set-connections").catch(() => {});
       });
     } else {
-      showExplorerHint(rows, html`${label} explorer unavailable: ${error.message} <button type="button" class="btn sm ghost" data-explorer-retry>Retry</button>`);
+      showExplorerHint(rows, html`${label} explorer unavailable: ${error.message} <button type="button" class="btn sm" data-explorer-retry>Retry</button>`);
       rows.querySelector("[data-explorer-retry]")?.addEventListener("click", () => refreshExplorerPanel());
     }
   }
@@ -1254,23 +1245,17 @@ async function generateFromCurrentNode() {
     setStatusError("Enable this branch before generating moves.");
     return;
   }
-  // Generate continues the line from here: it starts after the last move of
-  // this position's main line. Started at the selection itself, its two-move
-  // window was the one the line already covered, so a prepared line never grew.
-  const anchorId = mainlineEnd(generationBuild, nodeId);
-  const coverageTarget = await showBuildGenerateDialog();
-  if (!coverageTarget || !isCurrent()) return;
+  const size = await showBuildGenerateDialog({
+    node: selected, color: generationBuild.color, line: mainlineFrom(generationBuild, nodeId),
+  });
+  if (!size || !isCurrent()) return;
   const maiaRating = effectiveMaiaRating();
   const engineDepth = effectiveStockfishDepth();
 
   const jobId = `browser-generate-${Date.now()}`;
   const generatedRepertoireId = buildState.build.repertoire_id;
-  // Cancel model has two phases. GENERATION (local, before the POST) is
-  // cancellable: notices's Stop aborts the controller, the planner checks the
-  // signal, and an explicit re-check below bails before the POST — so Stop here
-  // persists NOTHING. SAVING (the apply-plan POST) is NOT cancellable: an atomic
-  // server apply can't be un-persisted by aborting the fetch, so we remove the
-  // Stop button before the POST rather than imply a cancel that wouldn't hold.
+  // Stop ends the search and saves the moves found so far. Leaving this
+  // repertoire or account clears the preview, which ends the run unsaved.
   const controller = new AbortController();
   const preview = createGeneratePreview({
     byId: buildState.buildNodeById,
@@ -1280,7 +1265,7 @@ async function generateFromCurrentNode() {
     onClear: () => controller.abort(),
   });
   buildState.buildGenerationPreview = preview;
-  const progress = { done: 0, total: Math.round(coverageTarget * 100), plannedMoves: 0 };
+  const progress = { done: 0, total: 100, plannedMoves: 0 };
   let lastInitAt = 0;
   let nudgeTimer = null;
   try {
@@ -1290,7 +1275,7 @@ async function generateFromCurrentNode() {
       tab: "build",
       dock: document.getElementById("build-job-dock"),
       total: progress.total,
-      onCancel: () => preview.clear(),
+      onCancel: () => controller.abort(),
     });
 
     nudgeTimer = setInterval(() => {
@@ -1335,12 +1320,8 @@ async function generateFromCurrentNode() {
     engineLifecycleMark("build-inference-start", tGenerate);
     const plan = await runBrowserBuildGenerate({
       build: generationBuild,
-      rootNodeId: anchorId,
-      coverageTarget,
-      onCoverage: mass => {
-        progress.done = Math.floor(mass * 100 + 1e-8);
-        notices.updateJob({ current: progress.done, total: progress.total, message: `${progress.done}% prepared` });
-      },
+      rootNodeId: nodeId,
+      ...size,
       maiaRating,
       depth: engineDepth,
       signal: controller.signal,
@@ -1350,8 +1331,10 @@ async function generateFromCurrentNode() {
       // Generate is a Maia-by-design capability (human-like opponent branches),
       // independent of the Analyze-layer Maia analysis switch.
       maiaProvider: getSharedMaia3Provider(),
-      onProgress: (added) => {
+      onProgress: (added, share) => {
         progress.plannedMoves = added;
+        progress.done = share * 100;
+        notices.updateJob({ current: progress.done, total: progress.total });
       },
       onEvent: (ev) => {
         if (ev?.type === "change") return preview.add(ev.change);
@@ -1389,26 +1372,19 @@ async function generateFromCurrentNode() {
       nudgeTimer = null;
     }
 
-    // Stop pressed during generation (or in the final stretch before we got
-    // here) must mean NOTHING is persisted: bail before the POST. The recursion
-    // also checks the signal, but it can resolve a tick after the last check.
-    if (controller.signal.aborted || !isCurrent() || buildState.build !== generationBuild) {
+    if (!isCurrent() || buildState.build !== generationBuild) {
       const err = new Error("Generation stopped");
       err.name = "AbortError";
       throw err;
     }
 
-    const prepared = `${progress.done}% prepared · target ${progress.total}%`;
     if (!plan.changes.length) {
-      notices.completeJob({ title: "No moves added", message: prepared });
-      setStatus(prepared);
+      notices.completeJob({ title: "No moves added", message: controller.signal.aborted ? "" : "Already prepared this far" });
+      setStatus("No moves added");
       return;
     }
 
-    // Committing to the save now. Aborting the apply-plan fetch can't un-persist
-    // an atomic server apply, so the saving phase is NOT cancellable: remove the
-    // Stop button (synchronously, before the awaited POST, so no late click can
-    // land in the gap) rather than let the UI imply a cancel that wouldn't hold.
+    // The save is atomic on the server, so there is nothing left to stop.
     notices.updateJob({
       current: progress.total,
       total: progress.total,
@@ -1419,7 +1395,7 @@ async function generateFromCurrentNode() {
       "/api/build/generate/apply-plan",
       {
         repertoire_id: generatedRepertoireId,
-        root_node_id: anchorId,
+        root_node_id: nodeId,
         plan,
         ...(globalThis.crypto?.randomUUID ? { operation_id: globalThis.crypto.randomUUID() } : {}),
       },
@@ -1427,15 +1403,17 @@ async function generateFromCurrentNode() {
     );
     if (isCurrent()) await hydrateBuild(payload, nodeId);
     const summary = payload.summary || {};
+    const result = summary.added_nodes
+      ? `Added ${countOf(summary.added_nodes, "new move")}`
+      : `Updated ${countOf(summary.updated_nodes || 0, "move")}`;
     notices.completeJob({
-      title: "Generation done",
-      message: `+${summary.added_nodes || 0} new moves · ${prepared}`,
+      title: controller.signal.aborted ? "Generation stopped" : "Generation done",
+      message: result,
       onClick: () => switchView("build"),
     });
-    setStatus(`Added ${countOf(summary.added_nodes || 0, "new move")} · ${prepared}`, { severity: "success" });
+    setStatus(result, { severity: "success" });
   } catch (error) {
     if (error && (error.name === "AbortError" || error.cancelled)) {
-      // Aborted before the POST: nothing persisted, existing tree still rendered.
       notices.cancelJob("Generation stopped");
     } else {
       setStatusError(error.message);

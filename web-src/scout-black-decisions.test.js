@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { opponentProfile } from "./scout.js";
-import { buildScoutStats, predictability, repertoireBreadth, repertoireFreshness } from "./scout-stats.js";
-import { buildScoutSectionSummary } from "./scout-summary.js";
+import { buildScoutStats, repertoireFreshness } from "./scout-stats.js";
 import { decisionGroups, decisionSpread } from "./scout-decisions.js";
 
 const DAY = 86_400_000;
@@ -21,26 +20,12 @@ const opponentsSwitched = () =>
   Array.from({ length: 40 }, (_, i) => game(i, (i < 20) === (i % 10 !== 0) ? E4 : D4));
 
 describe("Black's first decision is their reply to the first move they face", () => {
-  it("reads a fixed Black repertoire as predictable and unchanged", () => {
+  it("reads a fixed Black repertoire as unchanged", () => {
     const games = opponentsSwitched();
     const stats = buildScoutStats(games, { color: "black" });
-    expect(stats.predictability.label).toBe("predictable");
-    expect(stats.predictability.topShare).toBe(1);
-    expect(stats.predictability.normalized).toBe(0);
-    expect(stats.predictability.topMove).toMatchObject({ faced: { san: expect.any(String) }, label: expect.stringMatching(/^1\. /) });
     expect(stats.repertoireChangeTrend.points.every((p) => p === 100)).toBe(true);
     expect(stats.repertoireChangeTrend.trend).toBe("flat");
-    expect(repertoireBreadth(games, "black").moves.map((m) => m.label).sort()).toEqual(["1. d4 Nf6", "1. e4 c5"]);
     expect(opponentProfile(games).recentlyChanged.black).toBe(false);
-  });
-
-  it("names Black's replies in the headline, never White's most common first move", () => {
-    const stats = buildScoutStats(opponentsSwitched(), { color: "black" });
-    const target = { sans: ["e4", "c5"], ucis: ["e2e4", "c7c5"], prepCategory: "attack", routeSupportGames: 12, routeScorePct: 40, share: 0.5 };
-    const summary = buildScoutSectionSummary(stats, { username: "X", prepTargets: [target] });
-    expect(summary.headline).toMatch(/^Predictable replies: 1… (c5|Nf6) to 1\. (e4|d4)/);
-    expect(summary.headline).not.toMatch(/Mostly 1\.|Predictable 1\./);
-    expect(summary.bullets.join(" ")).not.toMatch(/Hard to guess|Varied first moves|experimenting/);
   });
 
   it("still sees a real change of reply, against the same first move", () => {
@@ -49,7 +34,6 @@ describe("Black's first decision is their reply to the first move they face", ()
     expect(opponentProfile(games).recentlyChanged.black).toBe(true);
     const fresh = repertoireFreshness(games, "black", { recentWindow: 20, previousWindow: 20 });
     expect(fresh.freshFamilies.map((f) => f.label)).toEqual(["1. e4 e5"]);
-    expect(predictability(games, "black").label).not.toBe("predictable");
   });
 
   it("does not call a reply new when they never faced that first move before", () => {
@@ -74,6 +58,5 @@ describe("Black's first decision is their reply to the first move they face", ()
     ];
     const spread = decisionSpread(decisionGroups(games, "white"), { minGames: 3 });
     expect(spread.topShare).toBeCloseTo(12 / 13);
-    expect(predictability(games, "white")).toMatchObject({ label: "predictable", topMove: { san: "d4" } });
   });
 });

@@ -269,25 +269,18 @@ export function atlasPreparation({ nodes = [], myColor, rootNodeId = null, horiz
   const ease = atlasEase(graph, distances, ownTurn, horizon);
   const features = atlasContentFeatures(graph, distances, ownTurn, horizon,
     { depth, corePositions, repeatedGroups, commonGroups, ease });
-  const reference = "Move-only estimates calibrated against 225 frozen qualitative facet judgments from 38 studies (45 sides), using opening-family validation. Single reviewer, previously exposed to scores; exploratory development, not independent quality certification. Preferred-tier core routes and stable phase boundaries delimit opening content. Supported opponent alternatives require follow-up beyond one own move. Preparation combines supported breadth and route/deployment adequacy; Consistency and Ease remain learning-load profiles. Missing or illustrative author intent is not inferred.";
-  const facet = (key, label, numerator, denominator, definition) => ({
+  const facet = (key, label, numerator, denominator) => ({
     key, label, nodeId: key === "ease" ? graph.get(ease.hardest)?.nodeId : focus[key],
     numerator: edges ? numerator : 0, denominator: edges ? denominator : 0,
     value: edges && (key === "moveOrders" ? ownPositions > 1 : denominator > 0)
       ? calibratedAtlasValue(key, features) : null,
-    definition,
   });
   const facets = [
-    facet("replies", "Replies", answeredPositions, ownPositions,
-      "Calibrated response preparation: supported opponent alternatives and route/deployment adequacy. A one-move answer supplies less evidence than continued preparation. Unrecorded opponent moves are unknown."),
-    facet("reach", "Reach", 1 + answeredAlternatives, 5 + answeredAlternatives,
-      `Calibrated breadth of supported opponent plans within ${horizon} plies or opening completion, both across positions and per route. Follow-up support looks ahead at most six plies; a lone own answer adds no support. Not empirical coverage.`),
-    facet("depth", "Depth", depth, horizon,
-      `Calibrated handover depth: core route completion through ${horizon} plies or stable opening end, plus own development at distinct core endpoints. Short nonpreferred opponent illustrations do not dilute the core. Development is structural, not a safety evaluation.`),
-    facet("moveOrders", "Consistency", commonGroups, repeatedGroups,
-      "Calibrated plan coherence: early alternative-choice burden, common preferred replies at repeated positions, and pawn-setup reuse. Reconverging move orders receive no choice burden. Intentional systems are legitimate; excluded from Preparation."),
-    facet("ease", "Ease", ease.numerator, ease.denominator,
-      "Calibrated learning ease: two-action reuse under the same own pawn structure, development stage, material and king/castling phase, similar opponent pawns, quiet-move share and choice burden. No comparable positions = unmeasured. Excluded from Preparation."),
+    facet("replies", "Replies", answeredPositions, ownPositions),
+    facet("reach", "Reach", 1 + answeredAlternatives, 5 + answeredAlternatives),
+    facet("depth", "Depth", depth, horizon),
+    facet("moveOrders", "Consistency", commonGroups, repeatedGroups),
+    facet("ease", "Ease", ease.numerator, ease.denominator),
   ];
   return {
     score: edges ? calibratedAtlasValue("overall", features) : null,
@@ -298,6 +291,6 @@ export function atlasPreparation({ nodes = [], myColor, rootNodeId = null, horiz
       easePositions: ease.denominator, easePairs: ease.pairs, identicalPositionPairs: ease.identicalPositionPairs,
       openingBoundaries: [...graph.values()].filter((p) => p.boundary).length },
     algorithmVersion: ATLAS_QUALITY_VERSION, horizon,
-    stopReasons: [...reasons].sort(), reference,
+    stopReasons: [...reasons].sort(),
   };
 }

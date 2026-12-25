@@ -12,7 +12,7 @@ describe("Train back to Home", () => {
   it("‹ Train sits in the panel head, and there are no mode tabs to go back to", () => {
     const head = html.match(/<header class="train-head">([\s\S]*?)<\/header>/);
     expect(head).not.toBeNull();
-    expect(head[1]).toMatch(/<button type="button" class="btn ghost sm train-back" id="train-back"[^>]*>[\s\S]*<span>Train<\/span><\/button>/);
+    expect(head[1]).toMatch(/<button type="button" class="btn sm train-back" id="train-back"[^>]*>[\s\S]*<span>Train<\/span><\/button>/);
     expect(html).not.toContain('id="train-modes"');
   });
 

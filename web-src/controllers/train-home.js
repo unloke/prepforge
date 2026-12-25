@@ -7,9 +7,10 @@ import { closeTrainPicker, openTrainPicker, trainRepertoireItems } from "../trai
 import { recentRuns } from "../train-history.js";
 import { loadRehearsal } from "../train-rehearsal.js";
 import { distinctTails } from "../views/train.js";
-import { bindTrainPhone, paintTrainPane, trainBotsHtml, trainPane } from "./train-bots.js";
+import { bindTrainPanes, paintPracticeSetup, paintTrainPane, trainPane } from "./train-bots.js";
+import { showTrainMemory } from "./train-memory.js";
 import { createTrainPreview, paintTrainHomeLoading, paintTrainListingLoading, paintTrainStartLoading, paintTrainPreviewLoading, readTrainPreviewShape, rememberTrainPreviewShape } from "./train-preview.js";
-import { dueMeta, dueStartState, outlookHtml, outlookShape } from "./train-due.js";
+import { dueMeta, dueStartState, outlookHtml, outlookShape, paintDisc, roundRing, waitingMoves } from "./train-due.js";
 export { dueIn, dueMeta, dueStartState, outlookHtml, outlookShape } from "./train-due.js";
 import { appState, trainState, boards } from "../core/state.js";
 import { api, currentOwnerId, localDateString, setStatusError } from "../core/api.js";
@@ -20,7 +21,7 @@ import { setTrainBanner } from "../train-banner.js";
 import { handoffs, persistence, shell } from "../core/app-context.js";
 import { confirmAbandonGame } from "../train-play.js";
 import { cancelLuckyDiscovery, cancelLuckyPractice } from "../train-lucky-control.js";
-import { applyPlayBookPick, buildPlayBookPickerItems, refreshCachedOpponentTwins } from "../train-twin.js";
+import { applyPlayBookPick, refreshCachedOpponentTwins } from "../train-twin.js";
 
 const { switchView, syncWorkspaceUrl } = shell;
 const { flushTrainSync } = persistence;
@@ -105,7 +106,7 @@ export function syncTrainScreen() {
     if (mode !== "play" || !trainState.play) document.getElementById("train-play-trail").hidden = true;
     paintHead(screen, mode);
     paintActions(screen, mode);
-    if (screen === "home") void paintTrainHome();
+    if (screen === "home") void paintTrainHome(); else showTrainMemory(false);
   };
   // Starting is one state change. A route fade already carries its content;
   // another panel entrance during async setup makes it enter twice.
@@ -277,15 +278,14 @@ function paintDueNext(upcoming) {
   // One repertoire's name on every row says nothing; it shows only when the rows differ.
   const mixed = new Set(rows.map((row) => row.repertoire_id)).size > 1;
   const tails = distinctTails(rows.map((row) => row.line));
-  list.innerHTML = rows.map((row, i) => html`<li><button type="button" class="train-due-line" data-repertoire-id="${row.repertoire_id}" title="Narrow the due queue to ${row.repertoire_name}"><span class="un-kind">${KIND_NAMES[row.kind] || row.kind}</span>${mixed ? html`<span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span>` : ""}<span class="train-due-pos">${row.line ? tails[i] : row.line === "" ? "Move 1" : ""}</span></button></li>`).join("");
+  list.innerHTML = rows.map((row, i) => html`<li><button type="button" class="train-due-line" data-repertoire-id="${row.repertoire_id}" aria-label="Train ${row.repertoire_name}"><span class="un-kind" data-kind="${row.kind}">${KIND_NAMES[row.kind] || row.kind}</span>${mixed ? html`<span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span>` : ""}<span class="train-due-pos">${row.line ? tails[i] : row.line === "" ? "Move 1" : ""}</span></button></li>`).join("");
 }
 
 export async function paintTrainHome() {
   const state = appState;
   const signedIn = isSignedIn();
   if (!signedIn) {
-    delete rowErrors.smart;
-    delete rowErrors.all_lines;
+    delete rowErrors.smart; delete rowErrors.all_lines;
   }
   const reps = allTrainable();
   paintRecent(document.getElementById("train-recent-home"), signedIn ? recentRuns(currentOwnerId(), 3) : []);
@@ -298,17 +298,19 @@ export async function paintTrainHome() {
   // Nothing to drill yet: Practice against Maia needs neither an account nor a
   // repertoire, so it opens first, and Drill holds only the way to get one.
   const bare = document.getElementById("view-train").toggleAttribute("data-bare", !reps.length && !optionsFailed);
+  showTrainMemory(bare && trainScreenOf(trainState) === "home");
   paintTrainPane(trainPane(bare ? "play" : "drill"));
   // Due queue
   setChip("train-due-scope", dueScopeLabel());
   const due = document.getElementById("start-train");
-  const paintDue = (next) => {
-    const activeAuth = isSignedIn();
-    const start = dueStartState(next, { expired: appState.sessionExpired, hasRepertoire: reps.length > 0 });
-    due.textContent = start.label;
-    due.dataset.action = start.action;
+  const scoped = trainState.trainScope?.repertoireId;
+  const inScope = reps.filter((r) => !scoped || String(r.id) === String(scoped));
+  const paintDue = (next, expired = appState.sessionExpired) => {
+    const activeAuth = isSignedIn() && !expired;
+    const start = dueStartState(next, { expired, hasRepertoire: reps.length > 0 });
+    paintDisc(due, start, activeAuth ? roundRing(next) : "");
     due.disabled = false;
-    document.getElementById("train-due-meta").textContent = activeAuth ? dueMeta(next) : "";
+    document.getElementById("train-due-meta").textContent = activeAuth ? dueMeta(next, waitingMoves(inScope)) : "";
     paintRowErrors();
   };
   const url = previewUrl();
@@ -323,16 +325,20 @@ export async function paintTrainHome() {
   document.getElementById("train-rehearse-meta").textContent = rep?.health ? countOf(Number(rep.health.trainable) || 0, "move") : "";
   const rehearseBtn = document.getElementById("start-rehearse");
   const paused = signedIn && rep ? loadRehearsal(currentOwnerId(), rep.id) : null;
-  rehearseBtn.textContent = paused ? "Resume" : "Start";
+  paintDisc(rehearseBtn, { label: paused ? "Resume" : "Start" }, paused ? `conic-gradient(var(--accent) ${(paused.done / paused.total) * 100}%, var(--line-strong) 0)` : "");
   document.getElementById("restart-rehearse").hidden = !paused;
   if (paused) document.getElementById("train-rehearse-meta").textContent = `${paused.done + 1} / ${paused.total}`;
   rehearseBtn.disabled = false;
   rehearseBtn.hidden = !rep;
   // Practice
   const book = playBook();
-  setChip("train-play-book", `vs ${book === "twin" ? (trainState.playTwin?.username || BOOK_NAMES.twin) : BOOK_NAMES[book]}`);
-  void refreshCachedOpponentTwins().then((list) => { cachedOpponentTwins = list; });
-  document.getElementById("train-bots").innerHTML = html`${trainBotsHtml({ usable: usableBooks(), selected: book, reasons: { explorer: "Link Lichess", repertoire: "None yet" } })}`;
+  const paintSetup = () => paintPracticeSetup({ usable: usableBooks(), selected: book === "twin" ? `twin:${trainState.playTwin?.key}` : book, reasons: { explorer: "Link Lichess", repertoire: "None yet" }, twins: cachedOpponentTwins });
+  paintSetup();
+  void refreshCachedOpponentTwins().then((list) => {
+    const changed = String(list.map(({ key }) => key)) !== String(cachedOpponentTwins.map(({ key }) => key));
+    cachedOpponentTwins = list;
+    if (changed && playBook() === book) paintSetup();
+  });
   const repsChip = document.getElementById("train-play-reps");
   repsChip.hidden = book !== "repertoire";
   const picked = selectedTrainRepertoireIds();
@@ -370,7 +376,7 @@ export async function paintTrainHome() {
   await preview.load(url);
   if (trainScreenOf(trainState) !== "home" || previewUrl() !== url || !preview.current(url)) return;
   paintTrainPreviewLoading(false);
-  if (preview.authFailed?.(url)) { due.textContent = "Sign in to train"; due.dataset.action = "signin"; due.disabled = false; document.getElementById("train-due-meta").textContent = ""; outlook.innerHTML = ""; outlook.hidden = true; paintDueNext(null); trainState.trainHomeReady = true; paintTrainHomeLoading(false); return; }
+  if (preview.authFailed?.(url)) { paintDue(null, true); outlook.innerHTML = ""; outlook.hidden = true; paintDueNext(null); trainState.trainHomeReady = true; paintTrainHomeLoading(false); return; }
   if (!isSignedIn()) return paintTrainHome();
   const resolved = preview.dataFor(url);
   paintDue(resolved?.next_session);
@@ -389,8 +395,6 @@ export async function paintTrainHome() {
 
 // ---------------------------------------------------------------- practice setup
 
-const PLAY_BOOKS = ["explorer", "maia", "repertoire"];
-
 function usableBooks() {
   const state = appState;
   const linked = state.signedIn && (!!state.lichessUsername || lichessAccounts().length > 0);
@@ -404,14 +408,14 @@ export function playBook() {
 }
 
 export function playPickerColor() {
-  const active = document.querySelector("#train-play-color .seg-btn.is-active");
+  const active = document.querySelector("#train-play-color .is-active");
   return active?.dataset.color === "black" ? "black" : "white";
 }
 
 export function setPlayPickerColor(color, { persist = true } = {}) {
   const want = color === "black" ? "black" : "white";
   if (persist) { try { localStorage.setItem(PLAY_COLOR_KEY, want); } catch { /* private mode */ } }
-  document.querySelectorAll("#train-play-color .seg-btn").forEach((btn) => {
+  document.querySelectorAll("#train-play-color .train-side").forEach((btn) => {
     const on = btn.dataset.color === want;
     btn.classList.toggle("is-active", on);
     btn.setAttribute("aria-pressed", String(on));
@@ -430,9 +434,9 @@ function syncPlayColorLock() {
       if (stored === "black" || stored === "white") setPlayPickerColor(stored, { persist: false });
     } catch { /* private mode */ }
   }
-  document.querySelectorAll("#train-play-color .seg-btn").forEach((btn) => {
+  document.querySelectorAll("#train-play-color .train-side").forEach((btn) => {
     btn.disabled = lock;
-    btn.title = lock ? `Locked to your ${colors[0]} repertoire` : "";
+    btn.title = lock ? `Locked to your ${colors[0]} repertoire` : btn.dataset.color === "black" ? "Black" : "White";
   });
 }
 
@@ -551,15 +555,11 @@ function bind() {
     selected: [trainState.trainingRepertoireId || ""],
     onChange: ([id]) => { trainState.trainingRepertoireId = id; void paintTrainHome(); },
   }));
-  $("train-play-book").addEventListener("click", async (e) => {
-    const anchor = e.currentTarget; cachedOpponentTwins = await refreshCachedOpponentTwins();
-    openTrainPicker(anchor, { label: "Opponent", items: buildPlayBookPickerItems(PLAY_BOOKS, BOOK_NAMES, usableBooks(), cachedOpponentTwins), selected: [playBook() === "twin" && trainState.playTwin?.key ? `twin:${trainState.playTwin.key}` : playBook()], onChange: ([id]) => { applyPlayBookPick(id, cachedOpponentTwins, trainState); void paintTrainHome(); } });
-  });
   // A Random-position discovery is the Practice pane's own work: leaving the
   // pane cancels it, so a late position cannot open its game over the Drill
   // rows, and the freed button retries at once back on Practice. Retapping
   // the current tab is not a switch and cancels nothing.
-  bindTrainPhone((book) => { trainState.playBook = book; void paintTrainHome(); }, (from) => from === "play" && cancelLuckyPractice(trainState));
+  bindTrainPanes((book) => { applyPlayBookPick(book, cachedOpponentTwins, trainState); void paintTrainHome(); }, (from) => from === "play" && cancelLuckyPractice(trainState));
   $("train-play-reps").addEventListener("click", (e) => openTrainPicker(e.currentTarget, {
     label: "Opponent plays from",
     items: trainRepertoireItems(appState, { shared: false }),
@@ -567,7 +567,7 @@ function bind() {
     multi: true,
     onChange: (ids) => { trainState.playRepertoireIds = ids; persistPlayRepertoireIds(); void paintTrainHome(); },
   }));
-  document.querySelectorAll("#train-play-color .seg-btn").forEach((btn) => {
+  document.querySelectorAll("#train-play-color .train-side").forEach((btn) => {
     btn.addEventListener("click", () => { if (!btn.disabled) setPlayPickerColor(btn.dataset.color); });
   });
   try {

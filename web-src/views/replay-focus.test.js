@@ -220,9 +220,9 @@ describe("replay focus internals", () => {
     makeView(elements).renderReplayResults({ games: [external], misses_recorded: 0 });
     const html = String(elements["replay-results"].innerHTML);
     expect(html).toContain("<b>opp_one</b> vs <b>Zhigalko_Sergei</b>");
-    expect(html).toContain("Zhigalko_Sergei diverged at 2…");
+    expect(html).toContain("Zhigalko_Sergei 2…");
     expect(html).not.toContain("<b>You</b>");
-    expect(html).not.toContain("You diverged");
+    expect(html).not.toContain("You 2…");
     expect(html).toContain('title="Fetched from this Lichess player">Zhigalko_Sergei');
     expect(html).not.toContain("Fetched from this linked account");
     expect(html).toContain('<i class="kind-badge t-bad">Player left prep</i>');
@@ -243,16 +243,15 @@ describe("replay focus internals", () => {
     const external = { ...userErrorGame, source_account: "Zhigalko_Sergei", black: "Zhigalko_Sergei" };
     makeView(elements).renderReplayResults({ games: [external], misses_recorded: 0 });
     const html = String(elements["replay-results"].innerHTML);
-    expect(html).not.toMatch(/training queue/);
+    expect(html).not.toMatch(/In training/);
     expect(html).toContain('data-act="train"');
     expect(html).toContain(">Drill my move</button>");
-    expect(html).toContain('title="Drill your prepared move at this position"');
   });
 
   it("keeps Train and the queue note on the user's own games", () => {
     makeView(elements).renderReplayResults({ games: [userErrorGame], misses_recorded: 0 });
     const html = String(elements["replay-results"].innerHTML);
-    expect(html).toContain("Added to your training queue.");
+    expect(html).toContain("In training");
     expect(html).toContain('data-index="0">Train</button>');
     expect(html).not.toContain("Drill my move");
   });
@@ -262,7 +261,7 @@ describe("replay focus internals", () => {
     const long = { ...userErrorGame, move_san_history: [...userErrorGame.move_san_history, ...Array.from({ length: 36 }, (_, i) => tail[i % tail.length])] };
     makeView(elements).renderReplayResults({ games: [long], misses_recorded: 0 });
     const html = String(elements["replay-results"].innerHTML);
-    expect(html).toContain('<button type="button" class="btn ghost sm moveline-more" data-moveline-more>All 20 moves</button>');
+    expect(html).toContain('<button type="button" class="btn sm moveline-more" data-moveline-more>All 20 moves</button>');
     expect(html).toMatch(/class="move-pair is-far" data-move="9"/);
     expect(html).not.toMatch(/class="move-pair[^"]*is-far[^"]*" data-move="8"/);
     makeView(elements).renderReplayResults({ games: [userErrorGame], misses_recorded: 0 });
@@ -324,7 +323,7 @@ describe("replay focus internals", () => {
     const html = String(elements["replay-results"].innerHTML);
     expect(String(html)).not.toContain('data-testid="replay-focus-board"');
     // The production detail text survives the fallback.
-    expect(String(html)).toContain("You diverged at 2…");
+    expect(String(html)).toContain("You 2…");
   });
 
   it("keeps draws on one line and names a single source account once", () => {
@@ -444,7 +443,7 @@ describe("replay focus internals", () => {
     expect(String(html)).not.toMatch(/plies/);
     expect(String(html)).toContain("2… d5");
     // The move is a link now; its words are unchanged.
-    expect(String(html).replace(/<[^>]+>/g, "")).toContain("in prep through 2. Nf3");
+    expect(String(html).replace(/<[^>]+>/g, "")).toContain("to 2. Nf3");
     expect(String(html)).toMatch(/class="move-ref"[^>]*data-p="2"[^>]*>2\. Nf3<\/span>/);
   });
 
@@ -471,8 +470,8 @@ describe("replay focus internals", () => {
       makeView(el).renderReplayResults({ games: [game], misses_recorded: 0 });
       const html = String(el["replay-results"].innerHTML);
       const early = isDifferentOpening(game);
-      if (early) expect(html).toContain("Opponent chose a different opening at");
-      else expect(html).toContain("Opponent left your prep at");
+      if (early) expect(html).toContain("other opening");
+      else expect(html).toContain("not in prep");
       expect(html).not.toContain("novelty");
     }
   });

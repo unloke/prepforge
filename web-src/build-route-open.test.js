@@ -8,16 +8,21 @@ const source = appSource();
 const start = source.indexOf("async function openBuildRepertoire(");
 const body = source.slice(start, source.indexOf("\n}\n", start) + 2);
 
+let painted = [];
 async function enterBuild({ href = "http://x/static/#/build", signedIn = true, shown = null, last = null,
-  reps = [], deleting = [], sharedToken = null, during = () => {} } = {}) {
+  reps = [], deleting = [], sharedToken = null, known = false, during = () => {} } = {}) {
   const editRepertoire = vi.fn(async () => {});
   const state = { shown };
+  const buildState = { buildLoading: false, buildLoadTarget: null };
+  painted = [];
   const deps = {
     appState: { signedIn, sharedToken, pendingRepDeletes: new Set(deleting) },
     shownOrLoadingRepertoireId: () => state.shown,
     parseWorkspaceLocation: (url) => ({ repertoireId: new URL(url).hash.match(/rep=([^&]+)/)?.[1] || null }),
     window: { location: { href } }, workspaceNavigationSeq: 1, api: null, currentOwnerId: () => "me",
     cachedRepertoireList: async () => { during(state); return reps && reps.map((id) => ({ id })); },
+    buildState, repertoiresKnown: () => known, setBuildLoading: (on) => { buildState.buildLoading = on; painted.push(on ? "loading" : "ready"); },
+    libraryEntry: { showBuildError: () => painted.push("error") },
     LAST_BUILD_KEY: "k", readLayoutPref: () => last, editRepertoire, syncWorkspaceUrl: vi.fn(),
   };
   await new Function(...Object.keys(deps), `return (${body});`)(...Object.values(deps))();
@@ -44,6 +49,17 @@ describe("entering Repertoire", () => {
     expect(await enterBuild({ reps: null })).toEqual([]);
     expect(await enterBuild({ reps: ["r1"], signedIn: false })).toEqual([]);
     expect(await enterBuild({ reps: ["r1"], sharedToken: "t" })).toEqual([]);
+  });
+
+  it("shows the panel loading, never the first screen, until the listing says there is none", async () => {
+    await enterBuild({ reps: ["r1"], during: () => expect(painted).toEqual(["loading"]) });
+    expect(painted).toEqual(["loading"]);
+    await enterBuild();
+    expect(painted).toEqual(["loading", "ready"]);
+    await enterBuild({ known: true });
+    expect(painted).toEqual([]);
+    await enterBuild({ reps: null });
+    expect(painted).toEqual(["loading", "ready", "error"]);
   });
 
   it("yields to a repertoire opened while the list was loading", async () => {

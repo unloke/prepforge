@@ -1,21 +1,21 @@
 /* Analyze panel: page chrome, the coach card, results, the evaluation and the score sheet. */
 
 /* PGN input belongs to the lazy Analyze view. */
-.pgn-editor {
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--panel);
-}
-.pgn-editor:focus-within { border-color: var(--accent); }
+.pgn-editor { position: relative; }
+/* A scoresheet to write on: ruled lines, no box. */
 .pgn-editor #pgn-input {
+  --rule: 28px;
   display: block;
   width: 100%;
+  height: calc(var(--rule) * 4);
+  padding: 0;
   border: 0;
   border-radius: 0;
-  background: transparent;
+  background: repeating-linear-gradient(transparent 0 calc(var(--rule) - 1px), var(--line) 0 var(--rule)) local;
+  line-height: var(--rule);
   resize: vertical;
 }
-.pgn-editor #pgn-input:focus-visible { box-shadow: none; }
+.pgn-editor #pgn-input:focus-visible { box-shadow: 0 2px 0 var(--accent); outline: 0; }
 .pgn-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 0 6px 2px; }
 .pgn-error { margin: 0 10px 4px; color: var(--danger); font-size: 13px; }
 .pgn-action {
@@ -34,7 +34,7 @@
 }
 .pgn-action svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pgn-action:hover { color: var(--text); }
-.pgn-action:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.pgn-action:hover span { color: var(--accent-text); }
 
 /* Analyze — Opus prototype composition. Lazy-loaded with the Analyze view
    (analyze.js), so the eager styles.css stays under its deploy budget without a
@@ -116,7 +116,7 @@
    take the panel's one control height (the .btn.sm height, as Last game and Analyze), so
    the panel no longer mixes 22, 24, 26 and 30px controls. */
 .coach-card .coach-unlock .unlock.is-inline { height: var(--control-h-sm); }
-.coach-card .coach-unlock .unlock.is-inline .btn { height: var(--control-h-sm); min-height: var(--control-h-sm); }
+.coach-card .coach-unlock .unlock.is-inline .btn { --h: var(--control-h-sm); }
 .coach-card .coach-unlock .unlock.is-inline .unlock-x { width: var(--control-h-sm); height: var(--control-h-sm); }
 
 /* The coach card ---------------------------------------------------- */
@@ -164,7 +164,6 @@
   .coach-card .cc-head { gap: 5px; }
   .coach-card .phase-chip { padding: 1px 6px; }
   .coach-card #analyze-actions { gap: 4px; }
-  .coach-card #analyze-actions .btn.sm { padding-inline: 8px; }
 }
 /* The gap between rows is each row's own margin, not a grid gap: a grid gap is
    also charged after the prep row, and with the note hidden that 6px landed
@@ -486,10 +485,8 @@
 #analyze-open > .drawer { padding-top: 0; }
 #analyze-sidebar .panel-scroll > .analyze-main { margin-bottom: 0; }
 /* The two actions ride the coach's line (see .cc-head) and never wrap: they are
-   the only way to get a game, and a second row of them would move the panel.
-   They read as words, not icon + word: the words are the labels. */
+   the only way to get a game, and a second row of them would move the panel. */
 #analyze-actions { flex-wrap: nowrap; }
-#analyze-actions .btn > .bi { display: none; }
 
 /* ---- The score sheet, the engine and the folds --------------------------
    One column: the engine's head row and lines, the score sheet taking what is
@@ -745,8 +742,7 @@
 .analysis-job-dock > .notice .notice-text { flex: none; color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .analysis-job-dock > .notice .notice-track { display: block; flex: 1 1 auto; min-width: 36px; height: 4px; margin: 0; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
 .analysis-job-dock > .notice .notice-actions { grid-column: 2; }
-.analysis-job-dock .notice-stop { height: 22px; padding: 0 8px; border: 0; border-radius: var(--radius); color: var(--muted); }
-.analysis-job-dock .notice-stop:hover { background: var(--surface-3); color: var(--text); }
+.analysis-job-dock .notice-stop { height: 22px; min-height: 0; padding: 0 8px; color: var(--muted); }
 .rb-head {
   display: flex;
   flex-wrap: wrap;
@@ -1083,8 +1079,6 @@
   gap: 8px;
   padding: 0 14px 12px;
 }
-.cr-practice-action .btn { min-width: 72px; }
-.cr-practice-action .btn.primary { min-width: 92px; }
 .cr-summary {
   display: flex;
   flex-direction: column;
@@ -1202,8 +1196,7 @@
 }
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   .cr-practice-head,
-  .cr-practice-head .train-back,
-  .cr-practice-action .btn {
+  .cr-practice-head .train-back {
     min-height: 44px;
   }
   .cr-practice-head .train-back { min-width: 44px; }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildOpeningTrie, moveDistribution } from "./scout.js";
-import { scoutDisplayDistribution, scoutDistRowHtml } from "./scout-report.js";
+import { scoutDisplayDistribution } from "./scout-report.js";
 
 const DAY = 86_400_000;
 const NOW = 1.7e12;
@@ -25,7 +25,5 @@ describe("first-move rows score the same games they count", () => {
     expect(e4.recentScorePct).toBeLessThan(5);
     // The Wilson lower bound can never sit above the score it bounds.
     expect(e4.wilsonScorePct).toBeLessThanOrEqual(e4.scorePct);
-    const text = String(scoutDistRowHtml(e4)).replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
-    expect(text).toContain("scores 50%");
   });
 });

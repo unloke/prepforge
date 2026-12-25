@@ -587,6 +587,42 @@ def test_team_detail_lists_shared_repertoires(client):
     assert [r["id"] for r in member_detail["shared_repertoires"]] == [rep_id]
 
 
+def test_shared_repertoire_preview_follows_a_long_forced_line(client):
+    team_id, _ = _setup_shared(client, _new_client())
+    pgn = "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 (7... O-O) *"
+    rep_id = client.post(
+        "/api/repertoires/import-pgn",
+        json={"pgn": pgn, "name": "Spanish", "color": "white"},
+        headers=csrf_headers(client),
+    ).json()["repertoire_id"]
+    client.post(
+        "/api/repertoires/access",
+        json={"repertoire_id": rep_id, "team_id": team_id, "role": "view"},
+        headers=csrf_headers(client),
+    )
+    shared = client.get(f"/api/teams/{team_id}").json()["shared_repertoires"]
+    assert next(r for r in shared if r["id"] == rep_id)["last_move"] == "a4b3"
+
+
+def test_shared_repertoire_is_drawn_where_its_lines_part(client):
+    team_id, bare_id = _setup_shared(client, _new_client())
+    imported = client.post(
+        "/api/repertoires/import-pgn",
+        json={"pgn": "1. d4 d5 2. Bf4 Nf6 (2... c5 3. e3) 3. e3 *", "name": "London", "color": "white"},
+        headers=csrf_headers(client),
+    ).json()["repertoire_id"]
+    client.post(
+        "/api/repertoires/access",
+        json={"repertoire_id": imported, "team_id": team_id, "role": "view"},
+        headers=csrf_headers(client),
+    )
+    shared = {r["id"]: r for r in client.get(f"/api/teams/{team_id}").json()["shared_repertoires"]}
+    assert shared[bare_id]["last_move"] is None
+    assert shared[bare_id]["fen"].startswith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w")
+    assert shared[imported]["last_move"] == "c1f4"
+    assert shared[imported]["fen"].startswith("rnbqkbnr/ppp1pppp/8/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR b")
+
+
 # ---- rename / delete -------------------------------------------------------
 
 

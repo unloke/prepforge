@@ -95,6 +95,11 @@ const REPS = {
   }],
   shared: [],
 };
+const BUILD = (() => {
+  const { id, name, color, root_fen } = REPS.repertoires[0];
+  return { repertoire_id: id, name, color, writable: true, selected_node_id: "n0", root_fen,
+    nodes: [{ id: "n0", parent_id: null, depth: 0, san: null, uci: null, fen: root_fen, fen_before: null, fen_after: root_fen, move_number: 1, ply: 0, move_side: "white", is_mainline: false, is_enabled: true, is_prepared: false, mastery: null, maia_probability: null }] };
+})();
 
 // handler(path) -> { status, body } | body
 async function openPage({ width = 1440, height = 900, handler }) {
@@ -171,6 +176,36 @@ async function clickTab(page, view) {
     const st = await statusOf(page);
     check(S, st.severity !== "error", `signed-out ${view} should not raise an error status, got "${st.text}"`);
   }
+  // One board: the same place and size on every page, however low the window,
+  // and nothing under it that would let the page scroll it away.
+  for (const [width, height] of [[1280, 620], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    const seen = {};
+    for (const view of ["analyze", "games", "teams"]) {
+      await page.goto(`${base}#/${view}`);
+      await page.waitForFunction(() => document.querySelector(".view.is-active .chessboard .piece")?.getBoundingClientRect().width > 0);
+      if (view === "games") await page.locator(".reel").waitFor();
+      await page.waitForTimeout(250);
+      seen[view] = await page.evaluate(() => {
+        const { x, y, width: wide } = document.querySelector(".view.is-active .chessboard").getBoundingClientRect(), page = document.documentElement;
+        return [x, y, wide, page.scrollHeight - page.clientHeight].map(Math.round).join();
+      });
+    }
+    check(S, new Set(Object.values(seen)).size === 1, `${width}x${height}: boards should share one place, got ${JSON.stringify(seen)}`);
+  }
+  // Teams, interrupted: a move made while the five still draw clears what they
+  // had not finished.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`${base}#/teams`);
+  await page.waitForTimeout(400);
+  const move = async (...squares) => { for (const square of squares) await page.locator(`#first-board-teams .square[data-square="${square}"]`).click(); };
+  const drawing = () => page.locator(".studio-marks path").count();
+  await move("e2", "e4");
+  await page.waitForFunction(() => document.querySelector(".studio-marks path"), null, { timeout: 15000 });
+  await move("d2", "d4");
+  await page.waitForTimeout(350);
+  check(S, (await drawing()) === 0, "a move on Teams should clear the marks still being drawn");
+  await page.waitForFunction(() => document.querySelector(".studio-marks path"), null, { timeout: 15000 }).catch(() => failures.push(`${S}: Teams should draw again after an interruption`));
   check(S, errors.filter((t) => !/Failed to load resource/.test(t)).length === 0, `console errors: ${errors.join(" | ")}`);
   await page.close();
 }
@@ -186,6 +221,7 @@ async function clickTab(page, view) {
     if (path.startsWith("/api/csrf")) return { csrf_token: "x" };
     if (path.startsWith("/api/dashboard")) return DASHBOARD;
     if (path.startsWith("/api/repertoires")) return REPS;
+    if (path.startsWith("/api/build/load")) return BUILD;
     if (path.startsWith("/api/teams")) return { teams: [] };
     if (path.startsWith("/api/lichess")) return { accounts: [] };
     if (path.startsWith("/api/train/smart/summary")) return { next_session: { cards: 0, weak: 0, due: 0, new: 0, polish: 0, resumed: 0, left: 0 }, outlook: { now: 0, today: 0, week: 0, next: null } };
@@ -214,6 +250,8 @@ async function clickTab(page, view) {
       }, view, { timeout: 10000 });
       await page.evaluate(async () => {
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        // A black repertoire turns the board: measure it once it has turned.
+        await Promise.allSettled(document.getAnimations().filter((a) => Number.isFinite(a.effect.getComputedTiming().endTime)).map((a) => a.finished));
       });
       measurements[view] = await page.evaluate(view => {
         const boardId = view === "analyze" ? "analysis-board" : `${view}-board`;
@@ -239,6 +277,31 @@ async function clickTab(page, view) {
     check(S, errors.filter((t) => !/Failed to load resource/.test(t)).length === 0, `${name}: console errors: ${errors.join(" | ")}`);
     await page.close();
   }
+}
+
+// A repertoire that fails to open says so: its owner never sees the first screen.
+{
+  const S = "repertoire-error";
+  let down = true;
+  const { page } = await openPage({
+    handler: (path) => {
+      if (path.startsWith("/api/auth/me")) return SIGNED_IN;
+      if (path.startsWith("/api/csrf")) return { csrf_token: "x" };
+      if (path.startsWith("/api/dashboard")) return DASHBOARD;
+      if (path.startsWith("/api/repertoires")) return REPS;
+      if (path.startsWith("/api/build/load")) return down ? { status: 500, body: { detail: "load exploded" } } : BUILD;
+      return {};
+    },
+  });
+  await page.goto(`${base}#/build`, { waitUntil: "domcontentloaded" });
+  const retry = page.locator('#build-empty [role="alert"] button');
+  await retry.waitFor({ timeout: 10000 });
+  check(S, (await page.locator("#build-empty .start-list").count()) === 0, "a failed load must not show the opening list");
+  down = false;
+  await tap(retry);
+  await page.waitForFunction(() => document.getElementById("build-rep-name")?.textContent.includes("Caro-Kann"), null, { timeout: 10000 }).catch(() => {});
+  check(S, (await text(page.locator("#build-rep-name"))).includes("Caro-Kann") && !(await page.locator("#build-empty").isVisible()), "Try again should open the repertoire");
+  await page.close();
 }
 
 // 3: Library error state ------------------------------------------------------

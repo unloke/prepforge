@@ -119,7 +119,7 @@ describe("Games asks for a name only while it has none", () => {
     return { kind: paintFirstState.mock.calls[0][1], tray: String(tray.innerHTML) };
   };
   it.each(["all", "none", "subset"])("%s with no linked accounts and no names", (linkedMode) => {
-    const out = paint({ signedIn: true }, { linkedMode });
+    const out = paint({ signedIn: true, lichessAccounts: [], settings: {} }, { linkedMode });
     expect(out.kind).toBe("name");
     expect(out.tray).not.toContain("Self · all linked");
   });
@@ -127,6 +127,10 @@ describe("Games asks for a name only while it has none", () => {
     const out = paint({ signedIn: true }, { linkedMode: "all", external: ["Foe"] });
     expect(out.kind).toBe("");
     expect(out.tray).toContain("Foe");
+  });
+  it("an account is asked nothing until its links and settings are read", () => {
+    expect(paint({ signedIn: true, settings: {} }, { linkedMode: "all" }).kind).toBe("");
+    expect(paint({ signedIn: true, lichessAccounts: [], settings: null }, { linkedMode: "all" }).kind).toBe("");
   });
   it("a visitor is asked for a name like everyone; an unread session is asked nothing", () => {
     expect(paint({ signedIn: false }, { linkedMode: "all" }).kind).toBe("name");

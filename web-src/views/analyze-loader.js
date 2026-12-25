@@ -139,7 +139,7 @@ export function renderAnalysisTreeEmptyState() {
   if (!container) return;
   analysisState.analysisTree = null;
   container.innerHTML =
-    html`<div class="empty-state">Play on the board, or analyze a PGN.</div>`;
+    html`<div class="empty-state"></div>`;
 }
 
 export function renderAnalysisTree(movesArg) {

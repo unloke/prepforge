@@ -1,5 +1,4 @@
 import { html } from "../html.js";
-import { countOf } from "../plural.js";
 
 // Scout's per-source fetch state: the cursor, whether more history is left, and the
 // outcome each source reports. A merged report must say which sources it covers,
@@ -17,12 +16,10 @@ export function scoutErrorHtml(title, message, action = null) {
   </div>`;
 }
 
-// Multi-identity label: "self (2 accounts)" keeps time/sample stats honest
-// while reading as one person, not a list of logins.
+// One report over several players goes by the first name and how many more.
 export function scoutLabel(usernames) {
   const names = (usernames || []).filter(Boolean);
-  if (names.length <= 1) return names[0] || "";
-  return `self (${names.length} accounts)`;
+  return names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0] || "";
 }
 
 export function failedSources(session) {
@@ -34,9 +31,9 @@ export function scoutSourceFailureMessage(session) {
   if (!failed.length) return null;
   if (failed.length === 1) {
     const error = session.sourceStatus[failed[0]].error;
-    return error ? `${failed[0]}: ${error}` : `${failed[0]} could not be read. Try again.`;
+    return error ? `${failed[0]}: ${error}` : `Couldn't read ${failed[0]}.`;
   }
-  return `${failed.length} sources could not be read. Retry the ones that failed.`;
+  return `Couldn't read ${failed.join(", ")}.`;
 }
 
 /**
@@ -115,7 +112,7 @@ export function recordStreamResults(session, usernames, settled, { aborted = [],
 // newest 500 games per account otherwise reads as the player's whole history.
 export function scoutStreamCapNoteHtml(session) {
   if (session?.state !== "paused" || !session.batchFull) return "";
-  return html`<p class="scout-cap-note muted hint" id="scout-cap-note">Read the newest ${SCOUT_STREAM_BATCH} games per account. <button type="button" class="btn sm ghost" data-scout-load-older>Load older</button></p>`;
+  return html`<p class="scout-cap-note muted hint" id="scout-cap-note">Newest ${SCOUT_STREAM_BATCH} games <button type="button" class="btn sm" data-scout-load-older>Load older</button></p>`;
 }
 
 /** The per-source chips above a merged report, with Retry for failed sources. */
@@ -135,14 +132,7 @@ export function renderSourceWarnings(session, { results, hasGames, onRetry }) {
     bar.className = "scout-source-warnings";
     results.parentNode.insertBefore(bar, results);
   }
-  const chips = Object.entries(session.sourceStatus || {}).map(([user, s]) => {
-    const label = s.status === "ok"
-      ? countOf(s.accepted, "game")
-      : s.status === "failed" ? `failed${s.error && anyOk ? ` · ${s.error}` : ""}` : "no games";
-    return html`<span class="source-chip is-${s.status}"><b>${user}</b> ${label}</span>`;
-  });
-  bar.innerHTML =
-    html`<div class="source-warn-text" title="The report covers only the sources that returned games">${countOf(statuses.length, "source")} incomplete</div><div class="source-chips">${chips}</div><button type="button" class="btn sm" id="scout-retry-failed">Retry failed sources</button>`;
+  bar.innerHTML = html`<span class="source-warn-text">${statuses.map(([user, s]) => `${user}: ${s.status === "failed" ? "couldn't be read" : "no games"}`).join(" · ")}</span><button type="button" class="btn sm" id="scout-retry-failed">Retry</button>`;
   bar.querySelector("#scout-retry-failed")?.addEventListener("click", () => {
     if (onRetry()) bar.remove();
   });

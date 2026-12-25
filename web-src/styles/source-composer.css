@@ -143,7 +143,7 @@
 }
 
 
-.src-done:hover { text-decoration: underline; }
+.src-done:hover { color: var(--accent-text); }
 
 
 .src-done:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-radius: 4px; }

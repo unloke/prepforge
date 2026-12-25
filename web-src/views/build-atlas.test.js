@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { atlasAnalysis, atlasScoreText, positionThumbnail, routeGlyph, subtreeNodes } from "./build-atlas.js";
+import { atlasAnalysis, atlasScoreText, routeGlyph, subtreeNodes, mainBranches } from "./build-atlas.js";
+import { positionThumbnail } from "./shared/position-thumbnail.js";
 import { indexTree } from "../build-tree.js";
 import { html } from "../html.js";
 
@@ -92,26 +93,6 @@ describe("Repertoire atlas", () => {
     expect(black.indexOf("<b>R</b>")).toBeLessThan(black.indexOf("<b>r</b>"));
   });
 
-  it("paints clickable hit targets only when interactive, labelled per move", () => {
-    const plain = String(routeGlyph(nodes, "root", "nf3"));
-    expect(plain).not.toContain("route-hit");
-    const rich = [
-      { id: "root", parent_id: null },
-      { id: "e4", parent_id: "root", move_number: 1, move_side: "white", san: "e4" },
-      { id: "e5", parent_id: "e4", move_number: 1, move_side: "black", san: "e5" },
-    ];
-    const svg = String(routeGlyph(rich, "root", "e5", null, { interactive: true }));
-    expect((svg.match(/class="route-hit"/g) || [])).toHaveLength(3);
-    expect(svg).toContain('data-node-id="e4"');
-    expect(svg).toContain('aria-label="1. e4"');
-    expect(svg).toContain("aria-label=\"1… e5\"");
-    expect(svg).toContain('aria-label="Start"');
-    expect(svg).toContain('role="button"');
-    expect(svg).toContain('tabindex="0"');
-    expect(svg).not.toContain('aria-hidden="true"');
-    expect(svg).not.toMatch(/NaN|undefined/);
-  });
-
   it("keeps the interactive Atlas wiring: scope toggle, hit delegation, actions", () => {
     const atlas = readFileSync(new URL("./build-atlas.js", import.meta.url), "utf8");
     expect(atlas).toContain('let scopeMode = "all"');
@@ -119,8 +100,7 @@ describe("Repertoire atlas", () => {
     expect(atlas).toContain('data-atlas-scope="branch"');
     expect(atlas).toContain("Whole repertoire");
     expect(atlas).toContain("Current position");
-    expect(atlas).toContain('interactive: Boolean(selectBuildNode)');
-    expect(atlas).toMatch(/\.route-hit\[data-node-id\]/);
+    expect(atlas).toContain('data-node-id="${nodeId}"');
     expect(atlas).toContain('data-atlas-coverage');
     expect(atlas).toContain('data-atlas-train');
     expect(atlas).toContain('onTrain({ branchNodeId: scopeMode === "branch" ? scope : null })');
@@ -147,5 +127,27 @@ describe("Repertoire atlas", () => {
     const svg = String(routeGlyph(big, "root", "m10"));
     expect(svg).not.toMatch(/NaN|undefined/);
     expect((svg.match(/C/g) || []).length).toBeLessThanOrEqual(310);
+  });
+});
+
+describe("the lines a repertoire hangs from", () => {
+  const tree = (spec) => {
+    const nodes = [{ id: "root", parent_id: null }];
+    const add = (parent, name, size) => { let at = parent; for (let i = 0; i < size; i += 1) { nodes.push({ id: `${name}${i}`, parent_id: at }); at = `${name}${i}`; } return at; };
+    for (const [name, size, parent = "root"] of spec) add(parent, name, size);
+    const children = new Map();
+    for (const n of nodes) if (n.parent_id) children.set(n.parent_id, [...(children.get(n.parent_id) || []), n]);
+    return [nodes[0], children];
+  };
+
+  it("splits the heaviest line until none is most of the tree, heaviest first", () => {
+    const [root, children] = tree([["trunk", 3], ["a", 40, "trunk2"], ["b", 30, "trunk2"], ["c", 20, "trunk2"]]);
+    expect(mainBranches(root, children).map(({ node, size }) => [node.id, size])).toEqual([["a0", 40], ["b0", 30], ["c0", 20]]);
+  });
+
+  it("names at most five of a thousand moves, and none of a bare line", () => {
+    const [root, children] = tree(Array.from({ length: 40 }, (_, i) => [`x${i}_`, 25 + i]));
+    expect(mainBranches(root, children)).toHaveLength(5);
+    expect(mainBranches(...tree([["only", 6]]))).toEqual([]);
   });
 });

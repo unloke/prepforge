@@ -18,9 +18,9 @@ function element() {
   el.addEventListener = (type, fn) => { el.listeners[type] = fn; };
   el.querySelectorAll = () => [];
   el.querySelector = (selector) => {
-    if (selector === ".atlas-imprint b") {
-      if (!String(el.innerHTML).includes("atlas-imprint")) return null;
-      el.children[selector] ||= { textContent: String(el.innerHTML).match(/Imprint<\/span><b>([^<]*)<\/b>/)?.[1] };
+    if (selector === ".atlas-learned b") {
+      if (!String(el.innerHTML).includes("atlas-learned")) return null;
+      el.children[selector] ||= { textContent: String(el.innerHTML).match(/atlas-learned"><b>([^<]*)<\/b>/)?.[1] };
       return el.children[selector];
     }
     el.children[selector] ||= element();
@@ -58,15 +58,15 @@ describe("Atlas imprint follows the owner's mastery", () => {
     openBuildAtlas({ appState, buildState });
     const body = dialog.querySelector(".lineage-body");
     const content = body.querySelector("[data-atlas-content]");
-    expect(content.querySelector(".atlas-imprint b").textContent).toBe("—");
+    expect(content.querySelector(".atlas-learned b").textContent).toBe("0");
 
     resolve({ repertoire_id: "r1", revision: 1, mastery: { a: "mastered" } });
     await read;
-    expect(content.querySelector(".atlas-imprint b").textContent).toBe("100");
+    expect(content.querySelector(".atlas-learned b").textContent).toBe("100");
 
     // The preparation result repaints the portrait; the imprint keeps the colour.
     preparation.onResult({ score: 40, facets: ["Replies", "Reach", "Depth", "Consistency", "Ease"].map((label) => ({ label, value: 40, definition: "" })) });
-    delete content.children[".atlas-imprint b"];
-    expect(content.querySelector(".atlas-imprint b").textContent).toBe("100");
+    delete content.children[".atlas-learned b"];
+    expect(content.querySelector(".atlas-learned b").textContent).toBe("100");
   });
 });

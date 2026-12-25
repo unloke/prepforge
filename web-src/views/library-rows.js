@@ -52,11 +52,10 @@ function ownRowHtml(item, { selected, repSubline }) {
       ? html`<span class="lib-chip is-shared">shared</span>`
       : ""}`;
   const health = item.health;
-  let mastery = html`<span class="lib-mastery lib-mastery-none">untrained</span>`;
+  let mastery = html`<span class="lib-mastery" title="Untrained"><span class="lib-mbar"></span><span class="visually-hidden">untrained</span></span>`;
   if (health && health.trainable > health.untrained) {
     const pct = item.recall_pct;
-    const label = `Predicted recall weighted by reach · ${health.trainable - health.untrained} trained · ${health.untrained} new`;
-    mastery = html`<span class="lib-mastery" title="${label}"><span class="lib-mbar" aria-hidden="true"><i class="is-mastered" style="width:${pct}%"></i></span><b>${pct}%</b><span class="lib-mastery-word">recall</span></span>`;
+    mastery = html`<span class="lib-mastery"><span class="lib-mbar" aria-hidden="true"><i class="is-mastered" style="width:${pct}%"></i></span><b>${pct}%</b><span class="lib-mastery-word">recall</span></span>`;
   }
   // Counts describe inventory. Only Train starts or resumes the smart queue.
   const queue = [];
@@ -68,7 +67,7 @@ function ownRowHtml(item, { selected, repSubline }) {
   // Never trained, the "new" chip already counts every move.
   const sub = health && health.trainable === health.untrained ? "" : repSubline(item);
   const queueHtml = queue.length
-    ? html`<button type="button" class="kchip" data-train-repertoire title="Start or resume smart training" aria-label="Train ${item.name}">Train</button>${queue}`
+    ? html`<button type="button" class="lib-play" data-train-repertoire aria-label="Train ${item.name}">Train</button>${queue}`
     : html`<span class="muted">—</span>`;
   return html`
     <div class="${cls}" role="listitem" tabindex="0" data-repertoire-id="${id}" data-active="${active ? "1" : "0"}"${selected ? html` aria-current="true"` : ""}>
@@ -83,7 +82,7 @@ function ownRowHtml(item, { selected, repSubline }) {
         <span class="lib-cell-mastery">${mastery}</span>
         <span class="lib-cell-queue">${queueHtml}</span>
       </span>
-      <button type="button" class="btn ghost icon row-menu-btn" data-row-menu="${id}" title="Actions (train · rename · share · delete)" aria-label="Actions for ${item.name}" aria-haspopup="menu" aria-expanded="false" aria-controls="repertoire-context-menu">⋯</button>
+      <button type="button" class="btn icon row-menu-btn" data-row-menu="${id}" title="More" aria-label="Actions for ${item.name}" aria-haspopup="menu" aria-expanded="false" aria-controls="repertoire-context-menu">⋯</button>
     </div>
   `;
 }

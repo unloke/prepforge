@@ -22,10 +22,9 @@ at a selected playing strength. Both run in the browser.
 
 Create lines on the board or import a PGN. Study chapters that connect to the tree are merged. PrepForge lists any chapters left out. Edit branches, choose a mainline and
 add comments and board annotations. Compare Masters and Players data in Explorer,
-or consult the engine. Generate continues the selected line from its last move;
-set a coverage target for the next two moves.
-It starts at 70% and reports the share actually prepared, using the rating
-and search depth from Settings. In Coverage, choose **Whole repertoire** or
+or consult the engine. Generate grows the main line to the move
+you drag it to, then answers the other replies: the more often one is played, the
+deeper its branch. Stop keeps the moves found so far. It uses the rating and search depth from Settings. In Coverage, choose **Whole repertoire** or
 **Current branch** and preview replies. **Add & practice** saves the selected
 replies and drills just those moves.
 Branch choices float over the move tree. Deleted moves disappear immediately;

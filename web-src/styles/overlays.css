@@ -79,7 +79,7 @@
 .undo-toast-text b { font-weight: 500; }
 
 
-.undo-toast .btn { flex: none; color: var(--accent-strong); }
+.undo-toast .btn { flex: none; }
 
 
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
@@ -385,13 +385,9 @@
 }
 
 
-/* Sign-in / create-account modal extras. Google is the outlined secondary:
-   the dialog's one filled action is its submit, so two accent bars never
-   compete in one 380px card. */
-.auth-modal .auth-google {
-  width: 100%;
-  justify-content: center;
-}
+/* Google's own mark stands on the square in place of a glyph. */
+.auth-google::after { content: none; }
+.auth-google svg { position: absolute; left: calc((var(--h) - 16px) / 2); }
 
 
 .auth-divider {
@@ -427,7 +423,7 @@
 }
 
 
-.auth-link:hover { text-decoration: underline; }
+.auth-link:hover { color: var(--accent-text); }
 
 
 .auth-notice {
@@ -501,28 +497,18 @@
 }
 
 
-/* Why the gate opened ("Sign in to start training"). */
-.auth-footer {
-  align-items: center;
-  justify-content: space-between;
-}
+.auth-footer { display: flex; justify-content: center; padding: 0 16px 14px; }
 
 
-/* "New here? Create account" reads as a link, not stray text. It is as tall
-   as the submit beside it, so the footer is one row of one height. */
 .auth-footer .auth-switch {
-  display: inline-flex;
-  align-items: center;
   min-height: var(--control-h);
   margin: 0;
   font-size: 13px;
   font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 
-.modal-field > span {
+.modal-field > :is(span:not(.field-go), label) {
   font-size: 12px;
   color: var(--muted);
   font-weight: 500;
@@ -548,13 +534,20 @@
 }
 
 
-.modal-footer {
-  /* Same side inset as .modal-body so buttons line up with the fields. */
-  padding: 10px 16px 14px;
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
+/* A dialog ends in ruled cells, edge to edge: the word is the whole cell. */
+.modal-footer { display: flex; margin-top: 8px; border-top: 1px solid var(--line); }
+.modal-footer .btn {
+  --h: 50px;
+  flex: 1;
+  margin: 0;
+  border-radius: 0;
+  font-size: 17px;
 }
+.modal-footer .btn::before { inset: 0; }
+.modal-footer .btn + .btn { border-inline-start: 1px solid var(--line); }
+.modal-footer .btn:is(.primary, .danger) { font-weight: 600; }
+.modal-footer .btn.primary:not(.is-loading)::after { content: none; }
+.modal-footer .btn:hover:not(:disabled) { background: color-mix(in srgb, currentColor 6%, transparent); }
 
 
 /* One-time Lichess account chooser (per-action, not a global switcher). */
@@ -738,51 +731,8 @@
 }
 
 
-.notice-action,
-.notice-stop {
-  height: var(--control-h-sm);
-  padding: 0 10px;
-  border: 1px solid var(--line-strong); /* taste-skill-ignore: a quiet button on a white card needs its edge */
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-s);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-
-.notice-action:hover,
-.notice-stop:hover { background: var(--surface-3); }
-
-
-.notice-action.is-primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-
-.notice-action.is-primary:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-}
-
-
-.notice-stop { color: var(--danger); }
-
-
-.notice-stop:disabled { color: var(--muted); cursor: default; }
-
-
-/* The dismiss is the shared quiet icon button (.btn.ghost.icon.sm). */
+/* The dismiss is the shared quiet icon button (.btn.icon.sm). */
 .notice-close { grid-column: 4; }
-
-
-.notice-action:focus-visible,
-.notice-stop:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 
 /* Routine lines leave by themselves: × shows on hover only. */

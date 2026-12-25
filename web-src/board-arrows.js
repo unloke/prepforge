@@ -189,19 +189,39 @@ export function buildArrowPath(from, to, role, options = {}) {
   );
 }
 
-export function buildArrowHeadPath(from, to, role, options = {}) {
-  const shape = shapeFor(role, options.scale);
-  const s = spine(from, to, shape.length, Boolean(options.shorten));
-  const [leftWing, tip, rightWing] = headPoints(s.neck, s.tip, s.u1, shape.head);
-  return `M${pt(leftWing)} L${pt(tip)} L${pt(rightWing)} Z`;
+// Whether two arrows run over the same stretch of board. Hops are L-shaped, so
+// only two of the same hop do.
+function shareLine(a, b) {
+  if (isKnightHop(a.from, a.to) || isKnightHop(b.from, b.to)) return a.key === b.key;
+  const u = unit(a.from.x, a.from.y, a.to.x, a.to.y);
+  const along = ({ x, y }) => (x - a.from.x) * u.x + (y - a.from.y) * u.y, aside = ({ x, y }) => (x - a.from.x) * u.y - (y - a.from.y) * u.x;
+  if (Math.abs(aside(b.from)) > 0.01 || Math.abs(aside(b.to)) > 0.01) return false;
+  return Math.min(u.len, Math.max(along(b.from), along(b.to))) - Math.max(0, Math.min(along(b.from), along(b.to))) > 1;
 }
 
-export function endsUnder(a, b) {
-  if (a.from.x !== b.from.x || a.from.y !== b.from.y) return false;
-  if (isKnightHop(a.from, a.to) || isKnightHop(b.from, b.to)) return false;
-  const ua = unit(a.from.x, a.from.y, a.to.x, a.to.y);
-  const ub = unit(b.from.x, b.from.y, b.to.x, b.to.y);
-  return Math.abs(ua.x - ub.x) < 1e-6 && Math.abs(ua.y - ub.y) < 1e-6 && ub.len > ua.len + 1e-6;
+// Arrows over the same stretch each get a lane of their own, side by side, so
+// every one is whole from tail to tip. Moves `from` and `to`, and thins `scale`.
+export function splitLanes(arrows) {
+  const groups = [];
+  for (const arrow of arrows) {
+    const met = groups.filter((group) => group.some((other) => shareLine(other, arrow)));
+    for (const group of met) groups.splice(groups.indexOf(group), 1);
+    groups.push([...met.flat(), arrow]);
+  }
+  for (const group of groups.filter(({ length }) => length > 1)) {
+    const n = group.length, step = Math.min(4.7, 11.4 / n), { from, to } = group[0], u = unit(from.x, from.y, to.x, to.y);
+    // Across the line, the same way whichever way an arrow runs along it.
+    const way = u.x > 0.001 || (Math.abs(u.x) <= 0.001 && u.y > 0) ? 1 : -1;
+    let across = { x: -u.y * way, y: u.x * way };
+    if (isKnightHop(from, to)) { // out from the corner of the L, so the lanes nest
+      const wide = Math.abs(to.x - from.x) > Math.abs(to.y - from.y) ? 1 : -1;
+      across = { x: Math.sign(to.x - from.x) * wide * Math.SQRT1_2, y: -Math.sign(to.y - from.y) * wide * Math.SQRT1_2 };
+    }
+    group.sort((a, b) => (`${a.key}${a.kind}` < `${b.key}${b.kind}` ? -1 : 1)).forEach((arrow, i) => {
+      const off = (i - (n - 1) / 2) * step, shift = ({ x, y }) => ({ x: x + across.x * off, y: y + across.y * off });
+      Object.assign(arrow, { from: shift(arrow.from), to: shift(arrow.to), scale: arrow.scale * Math.min(0.72, 1.5 / n) });
+    });
+  }
 }
 
 // White-POV centipawn / mate -> mover's win chance [0..1], used to scale Multi-PV arrows
@@ -241,4 +261,10 @@ export function scaleMultiPvArrows(pvs, sideToMove = "w") {
     out.push({ uci, scale: Math.max(0.48, scale), rank: i + 1 });
   }
   return out;
+}
+
+// Where a square's middle is in the overlay's 0..100 units.
+export function squareCenter(square, orientation = "white") {
+  const file = "abcdefgh".indexOf(square[0]), rank = Number(square[1]), white = orientation === "white";
+  return { x: (white ? file : 7 - file) * 12.5 + 6.25, y: (white ? 8 - rank : rank - 1) * 12.5 + 6.25 };
 }

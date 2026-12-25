@@ -43,32 +43,6 @@ describe("scout toolbar counter", () => {
   });
 });
 
-describe("scout game-plan rows at narrow widths", () => {
-  const css = readFileSync(resolve(here, "./scout.css"), "utf8");
-
-  it("folds the meta column under the line in a narrow plan column (header column hidden too)", () => {
-    // The plan column's own width: widest stacked at 1020px, narrowest beside the
-    // detail card at 1280px, so the window width says nothing about it.
-    const at = css.indexOf("@container scout-main (max-width: 800px)");
-    expect(at).toBeGreaterThan(-1);
-    const block = css.slice(at, css.indexOf("@media (max-width: 760px)"));
-    expect(block).toMatch(/\.line-row \{ grid-template-columns: minmax\(0, 1fr\) 70px 72px 40px; \}/);
-    // UX walkthrough P2-8: hiding only the cells left an empty "Type · last seen"
-    // header column. The meta moves under the line and the header drops its slot.
-    expect(block).not.toContain(".line-row .lr-meta { display: none; }");
-    expect(block).toMatch(/\.line-row \.lr-meta \{ grid-column: 1; grid-row: 2;/);
-    expect(block).toContain(".scout-lines-head span:nth-child(2) { display: none; }");
-  });
-
-  it("collapses rows to move + score on phones (WDL, meta and flags hidden)", () => {
-    const at = css.indexOf("@media (max-width: 760px)");
-    expect(at).toBeGreaterThan(-1);
-    const block = css.slice(at);
-    expect(block).toMatch(/\.line-row \{ grid-template-columns: 1fr auto;/);
-    expect(block).toContain(".line-row .lr-wdl,");
-    expect(block).toContain(".line-row .lr-flags { display: none; }");
-  });
-});
 
 describe("scout report type", () => {
   const css = readFileSync(resolve(here, "./scout.css"), "utf8");
@@ -91,29 +65,7 @@ describe("scout report type", () => {
   });
 });
 
-describe("scout accent budget", () => {
-  const css = readFileSync(resolve(here, "./scout.css"), "utf8");
 
-  it("keeps the accent for actions, not for status chips; the open row wears the current-row tint", () => {
-    // Nine accent marks on one screen; the recommendation strip, the "main
-    // line" chip and the engine note read as calls to action when they are data.
-    expect(css).not.toMatch(/\.c-main \{[^}]*--accent/);
-    expect(css).not.toMatch(/\.scout-color-rec \{[^}]*--accent-soft/);
-    expect(css).toMatch(/\.line-row\.is-expanded \{ background: var\(--here\); \}/);
-  });
-});
-
-describe("scout group spacing", () => {
-  const css = readFileSync(resolve(here, "./scout.css"), "utf8");
-
-  it("separates the colour card's groups more than the rows inside them", () => {
-    // Head, readout band and plan sat 0-10px apart — one continuous slab.
-    const plan = css.match(/\.plan \{[^}]*\}/)[0];
-    expect(plan).toContain("gap: 10px");
-    expect(plan).toContain("padding: 14px 0 8px");
-    expect(css).toMatch(/\.intel \{[^}]*padding: 12px 16px/);
-  });
-});
 
 describe("scout streaming skeleton", () => {
   const css = eagerCss;
@@ -126,7 +78,7 @@ describe("scout streaming skeleton", () => {
     expect(css).toContain(".scout-skeleton, .scout-loading-side { display: none; }");
     expect(css).toContain(".scout-panel.is-streaming:has(#scout-results:empty) .scout-skeleton { display: flex; }");
     expect(css).toContain(".scout-panel.is-streaming:has(#scout-results:empty) .scout-loading-side { display: flex; }");
-    expect(html).toContain('class="scout-profile card"');
+    expect(html).toContain('class="scout-profile"');
     expect(html).toContain('class="scout-color-tabs"');
   });
 });
@@ -144,40 +96,7 @@ describe("scout error state", () => {
   });
 });
 
-describe("scout phone controls", () => {
-  const css = readFileSync(resolve(here, "./scout.css"), "utf8");
 
-  it("gives a first-move row a 36px row (round 5 density) and every control press feedback", () => {
-    const phone = css.slice(css.indexOf("@media (max-width: 760px)"));
-    expect(phone).toMatch(/\.fm \{ min-height: 36px; \}/);
-    expect(css).toMatch(/\.fm\[data-first-uci\]:active \{ transform: scale/);
-    expect(css).toMatch(/\.scout-add-icon:active \{ transform: scale/);
-    expect(css).toMatch(/\.scout-color-tab:active \{ transform: scale/);
-  });
-});
-
-describe("scout phone composition", () => {
-  const css = readFileSync(resolve(here, "./scout.css"), "utf8");
-  const phone = css.slice(css.indexOf("@media (max-width: 760px)"));
-
-  it("puts the game plan before the summary sentence on a phone", () => {
-    // The head, a 250px summary band and the plan stacked in source order put
-    // the first line 1,228px down at 390x844. The plan is what the page is for.
-    expect(phone).toMatch(/\.cs-head \{ order: 0; \}/);
-    expect(phone).toMatch(/\.plan \{ order: 1; \}/);
-    expect(phone).toMatch(/\.intel \{ order: 2; \}/);
-  });
-
-  it("keeps the speed chips and the two actions, and drops the repeated identity", () => {
-    // The identity card repeated the player the section head names and the
-    // score the colour tabs already show; the chips and actions stay.
-    expect(phone).toMatch(/\.scout-panel \.prof-id,\n\s*\.scout-panel \.scout-color-rec \{ display: none; \}/);
-    expect(phone).toContain(".scout-panel .prof-row .spacer { display: none; }");
-    // The chips and the two actions share one row, at the chips' 40px.
-    expect(phone).toMatch(/\.scout-panel \.prof-row \{ display: grid;[^}]*grid-template-columns: minmax\(0, 1fr\) auto auto/);
-    expect(phone).toContain(".prof-row .btn { min-height: 40px; }");
-  });
-});
 
 describe("scout line detail card", () => {
   const css = eagerCss;
@@ -191,16 +110,6 @@ describe("scout line detail card", () => {
   });
 });
 
-describe("scout colour recommendation", () => {
-  const css = readFileSync(resolve(here, "./scout.css"), "utf8");
-
-  it("hugs its sentence instead of stretching across the profile card", () => {
-    // A 256px sentence sat in a 575px grey strip: the box said "banner", the
-    // content said "one line of figures".
-    const rule = css.match(/\.scout-color-rec \{[^}]*\}/)[0];
-    expect(rule).toContain("align-self: flex-start;");
-  });
-});
 
 describe("scout stacked detail", () => {
   const js = readFileSync(resolve(here, "./scout.js"), "utf8");
@@ -220,7 +129,6 @@ describe("scout report reading type", () => {
     // The labels on the chart bars were set at the same size as the row meta;
     // they are the reading layer.
     expect(css).toMatch(/\.scout-bar-label \{[^}]*font-size: 14px/);
-    expect(css).toMatch(/\.scout-chart-title \{[^}]*font-size: 14px/);
   });
 });
 

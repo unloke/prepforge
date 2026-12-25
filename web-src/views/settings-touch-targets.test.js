@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { cssSource, eagerCss as sharedCss } from "../test-styles-source.js";
+import { eagerCss as sharedCss } from "../test-styles-source.js";
 
 // Settings is a thumb target on a phone: switches were 38x26 and the info
 // buttons 24x24, both under the 40px target. The phone sheets (settings.css +
 // phone.css) set the sizes; these rules keep a later edit from shrinking them.
 const settingsCss = readFileSync(new URL("./settings.css", import.meta.url), "utf8");
-const phoneCss = cssSource("phone.css");
 
 function ruleBody(css, selector) {
   const at = css.indexOf(selector + " {");
@@ -36,12 +35,8 @@ describe("Settings phone touch targets", () => {
     expect(body).toMatch(/min-height:\s*36px/);
   });
 
-  it("keeps row buttons and segmented choices at the shared control height on a phone", () => {
-    // They come from the shared phone rule now; Settings sets only padding.
-    expect(phoneCss).toMatch(/\.btn,\n  \.btn\.sm,\n  \.seg-btn,\n  \.sum-chip,[\s\S]*?\{ min-height: var\(--control-h\); height: var\(--control-h\); \}/);
-    const row = phoneRule(settingsCss, "#view-settings .set :is(.btn, .btn.sm)");
-    expect(row).toMatch(/padding:/);
-    expect(row).not.toMatch(/height:/);
+  it("leaves the size of a row's button to the shared control", () => {
+    expect(settingsCss).not.toMatch(/\.set [^{]*\.btn[^{]*\{[^}]*(padding|height):/);
   });
 
   it("leaves the desktop switch dense", () => {
@@ -55,6 +50,6 @@ describe("Settings phone switch knob", () => {
     // A view-drawn ::after track covered the knob and every phone switch read
     // as a bare pill; the shared rule is the only track now.
     expect(settingsCss).not.toMatch(/\.set \.pf-switch \{/);
-    expect(ruleBody(sharedCss, ".pf-switch")).toMatch(/background:\s*var\(--panel-soft\)/);
+    expect(ruleBody(sharedCss, ".pf-switch")).toMatch(/background:\s*var\(--line-strong\)/);
   });
 });

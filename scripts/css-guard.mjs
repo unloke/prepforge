@@ -14,8 +14,6 @@ const ALLOWED = new Set([
   "web-src/styles/base.css|[hidden]",
   "web-src/styles/reduced-motion.css|*, *::before, *::after, *::backdrop",
   "web-src/styles/reduced-motion.css|:root[data-motion=\"reduce\"] *, :root[data-motion=\"reduce\"] *::before, :root[data-motion=\"reduce\"] *::after, :root[data-motion=\"reduce\"] *::backdrop",
-  "web-src/engine-unlock.css|.unlock-bar.is-busy i", // inline width from engine-unlock.js
-  "web-src/views/settings.css|.dl-bar.is-busy i", // inline width from settings-downloads.js
   "web-src/views/build.css|.dock.is-folded", // inline flex-basis / min-height from the dock fit and drag
   "web-src/views/build.css|.dock", // stacked layout, same inline flex-basis
   "web-src/views/settings.css|#view-settings .conn-menu", // inline top/left from account.js

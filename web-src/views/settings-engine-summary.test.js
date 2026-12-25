@@ -48,7 +48,7 @@ describe("Engine card summary", () => {
   it("marks a user's own choice and what Detect would have picked", () => {
     const s = engineSummary({ profile: { net: "lite", workers: 1, source: "user" }, setup: idle,
       measurements: scaling([400000, 760000]), detection: det("big", 2) });
-    expect(s).toMatchObject({ line: "Lite · 1 worker · 400 kn/s", detail: "Set by you · Detect picked Full ×2" });
+    expect(s).toMatchObject({ line: "Lite · 1 worker · 400 kn/s", detail: "Detected Full ×2" });
     expect(engineSummary({ profile: { net: "lite", workers: 1, source: "fallback" }, setup: idle, detection: { detected: null, ceiling: null, cap: 3 } }).detail)
       .toBe("");
   });
@@ -56,7 +56,7 @@ describe("Engine card summary", () => {
   it("formats speeds and greyed-out reasons", () => {
     expect(speedLabel(1234567)).toBe("1.2 Mn/s");
     expect(speedLabel(0)).toBe("");
-    expect(disabledReason("workers", "3", { choices: { lite: 1, big: 2 }, net: "big" })).toBe("Detect held 2 workers on Full");
+    expect(disabledReason("workers", "3", { choices: { lite: 1, big: 2 }, net: "big" })).toBe("2 workers at most");
     expect(disabledReason("net", "big", { choices: { lite: 1, big: 0 }, net: "lite", fullChoice: "ask" })).toBe("Download Full first");
   });
 });

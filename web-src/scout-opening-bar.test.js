@@ -100,7 +100,7 @@ describe("bindOpeningBar", () => {
   it("reads out the hovered segment and clears on leave", () => {
     const { listeners, readout, segs } = harness();
     listeners.pointerover({ target: segs[0] });
-    expect(readout.textContent).toBe("1. e4 · 58% (42 games) · scores 54%");
+    expect(readout.textContent).toBe("1. e4 · 42 games · 54%");
     listeners.pointerout({ target: segs[0] });
     expect(readout.textContent).toBe("");
   });
@@ -133,7 +133,7 @@ describe("bindOpeningBar", () => {
     listeners.pointerover({ target: segs[0] });
     expect(readout.textContent).toContain("e4");
     listeners.pointerout({ target: segs[0] });
-    expect(readout.textContent).toBe("1. Nf3 · 12% (9 games) · scores 40%");
+    expect(readout.textContent).toBe("1. Nf3 · 9 games · 40%");
     const clearTarget = { closest: (sel) => (sel === "[data-opening-clear]" ? {} : null) };
     listeners.click({ target: clearTarget });
     expect(rows.every((row) => !row.hidden)).toBe(true);

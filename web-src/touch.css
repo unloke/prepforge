@@ -69,7 +69,8 @@
 
   /* Pages use the height they have: a tighter frame, nothing hidden behind it. */
   .workspace { padding: 10px 16px 16px; }
-  .workspace:has(> .view.is-active:is(#view-analyze, #view-build, #view-train)) { padding: 8px 12px 8px 8px; }
+  .workspace:has(> .view.is-active:is(#view-analyze, #view-build, #view-train)),
+  .workspace:has(> .view.is-active :not([hidden]) > .first-state.study:not([hidden])) { padding: 8px 12px 8px 8px; }
 
   /* Study screens: the board is as tall as the screen allows. */
   .study {

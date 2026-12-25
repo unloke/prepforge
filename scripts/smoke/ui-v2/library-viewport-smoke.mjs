@@ -180,14 +180,6 @@ async function runViewport(vp) {
   check((await page.locator("#dashboard-today .today-streak").count()) === 1, "today strip should carry the streak");
   check((await page.locator("#dashboard-today #dashboard-train-now").count()) === 1, "Train button should live in the today strip");
   check((await page.locator("#dashboard-repertoires .list-item").count()) === 0, "rows must not use the legacy list-item card");
-  // The lifetime counts are one quiet line, not the old tile row.
-  check((await page.locator("#dashboard-today .metric").count()) === 0, "today strip should not keep the metric tiles");
-  const countsShown = await page.locator("#dashboard-today .today-counts").isVisible();
-  check(countsShown === (vp.width > 760), `today counts visible=${countsShown} at ${vp.width}px`);
-  if (vp.width > 760) {
-    const counts = (await page.locator("#dashboard-today .today-counts").textContent()) || "";
-    check(counts.includes("12") && counts.includes("3") && counts.includes("7"), `counts should carry games/repertoires/sessions, got "${counts}"`);
-  }
   const colsShown = await page.locator("#lib-cols").isVisible();
   check(colsShown === (vp.width > 760), `column header visible=${colsShown} at ${vp.width}px`);
 
@@ -236,12 +228,6 @@ async function runViewport(vp) {
     check(queueSize && queueSize.q >= 16 && queueSize.more < queueSize.q,
       `the queue must be the strip's loudest line, got ${JSON.stringify(queueSize)}`);
   }
-  const countsInAside = await page.evaluate(() => {
-    const aside = document.querySelector("#dashboard-today .today-aside");
-    return !!aside && !!aside.querySelector(".today-counts");
-  });
-  check(countsInAside, "the lifetime counts must sit in the Today aside");
-
   // Phone: the card head's actions are hidden and the page head carries them.
   // Its + opens a sheet with New repertoire and Import PGN (a phone once had no
   // route to import at all); its magnifier opens the search field, so the list

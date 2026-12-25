@@ -163,7 +163,7 @@ export function createCoverageController({
     let busy = false;
     const checks = () => [...el.querySelectorAll(".coverage-gap-check")].filter(n => !n.disabled);
     const practice = document.createElement("button");
-    practice.className = "btn ghost";
+    practice.className = "btn";
     practice.type = "button";
     practice.textContent = "Add & practice";
     const selectAll = el.querySelector("#coverage-selectall");
@@ -209,7 +209,7 @@ export function createCoverageController({
         complete.after(practice);
         const reset = document.createElement("button");
         reset.type = "button";
-        reset.className = "btn ghost";
+        reset.className = "btn";
         reset.textContent = "Cancel";
         reset.onclick = () => { if (!busy) paint(); };
         practice.after(reset);

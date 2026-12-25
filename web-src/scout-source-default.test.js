@@ -1,12 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { appSource } from "./test-app-source.js";
 
 const h = vi.hoisted(() => ({ owner: "u1" }));
 vi.mock("./core/api.js", () => ({ currentOwnerId: () => h.owner }));
 import { hooks } from "./core/hooks.js";
 
 const { applyStoredSources, readSourceStore, writeSourceStore } = await import("./views/shared/source-store.js");
-const source = appSource();
 const SCOUT_DEFAULT = { linkedMode: "none", accountIds: [], external: [] };
 
 const saveSettings = vi.fn(async () => {});
@@ -36,8 +34,4 @@ describe("Games/Scout sources", () => {
     expect(readSourceStore("scout", SCOUT_DEFAULT)).toEqual(SCOUT_DEFAULT);
   });
 
-  it("wires scoutSelection through the empty default (no implicit Self)", () => {
-    expect(source).toMatch(/SCOUT_SOURCE_DEFAULT = \{ linkedMode: "none", accountIds: \[\], external: \[\] \}/);
-    expect(source).toMatch(/scoutSelection\(\)\s*\{\s*return readSourceStore\("scout", SCOUT_SOURCE_DEFAULT\);/);
-  });
 });

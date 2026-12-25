@@ -136,12 +136,12 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     ],
   };
 
-  it("stops when the Coverage scan reaches its target, including an already prepared tree", async () => {
+  it("lays the main line to its full depth, and adds nothing to one already that long", async () => {
     const chess = createChessAdapter();
-    const moves = ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5"];
+    const line = ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5"];
     const nodes = [...build.nodes];
     const pvs = {}, reads = {};
-    for (const [index, move] of moves.entries()) {
+    for (const [index, move] of line.entries()) {
       const parent = nodes.at(-1);
       pvs[parent.fen] = [pv(1, [move], 15)];
       if (index % 2) reads[parent.fen] = [{ move_uci: move, probability: 0.9 }];
@@ -150,16 +150,16 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     }
     const progress = [];
     const options = {
-      rootNodeId: "anchor", maiaRating: 1500, coverageTarget: 0.8,
-      onCoverage: mass => progress.push(mass),
+      rootNodeId: "anchor", maiaRating: 1500, moves: 3, coverage: 0,
+      onProgress: (added, share) => progress.push(share),
       createEngine: () => fakeEngineProvider(pvs), createMaia: () => fakeMaiaProvider(reads),
       isEngineAvailable: () => true,
     };
     const plan = await runBrowserBuildGenerate({ ...options, build });
-    expect(plan.changes.map(c => c.moveUci)).toEqual(moves);
-    expect(progress.at(-1)).toBeCloseTo(0.81);
+    expect(plan.changes.map(c => c.moveUci)).toEqual(line);
+    expect(progress.at(-1)).toBe(1);
     const existing = await runBrowserBuildGenerate({ ...options, build: { ...build, nodes } });
-    expect(existing.changes).toEqual([]);
+    expect(existing.addedCount).toBe(0);
   });
 
   it("wires the real adapters end-to-end and tears the providers down", async () => {
@@ -168,7 +168,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     const plan = await runBrowserBuildGenerate({
       build,
       rootNodeId: "anchor",
-      budget: 1,
+      moves: 1, coverage: 1,
       maiaRating: 1500,
       createEngine: () => engine,
       createMaia: () => maia,
@@ -190,7 +190,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     await runBrowserBuildGenerate({
       build,
       rootNodeId: "anchor",
-      budget: 1,
+      moves: 1, coverage: 1,
       maiaRating: 1500,
       depth: 22, // a non-default Settings depth must reach the provider factory
       createEngine: (opts) => {
@@ -210,7 +210,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     await runBrowserBuildGenerate({
       build,
       rootNodeId: "anchor",
-      budget: 1,
+      moves: 1, coverage: 1,
       maiaRating: 1500,
       createEngine: (opts) => {
         engineOpts = opts;
@@ -237,7 +237,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     const plan = await runBrowserBuildGenerate({
       build,
       rootNodeId: "anchor",
-      budget: 1,
+      moves: 1, coverage: 1,
       maiaRating: 1500,
       createEngine: () => engine,
       // Borrowed provider is passed directly; createMaia must NOT be used for it.
@@ -281,7 +281,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     const plan = await runBrowserBuildGenerate({
       build: buildWithManual,
       rootNodeId: "anchor",
-      budget: 1,
+      moves: 2, coverage: 1,
       maiaRating: 1500,
       createEngine: () => engine,
       createMaia: () => maia,
@@ -311,7 +311,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     });
     const maia = fakeMaiaProvider({ [d4]: [{ move_uci: "d7d5", probability: 0.9, rank: 1 }] });
     const plan = await runBrowserBuildGenerate({
-      build: { color: "white", nodes }, rootNodeId: "r", budget: 1,
+      build: { color: "white", nodes }, rootNodeId: "r", moves: 2, coverage: 1,
       createEngine: () => engine, createMaia: () => maia, isEngineAvailable: () => true,
     });
     expect(plan.changes).toEqual([expect.objectContaining({ parentRef: "reply", moveUci: "c2c4" })]);
@@ -322,7 +322,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
       runBrowserBuildGenerate({
         build,
         rootNodeId: "anchor",
-        budget: 1,
+        moves: 1, coverage: 1,
         maiaRating: 1500,
         isEngineAvailable: () => false,
       }),
@@ -343,7 +343,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     const runPromise = runBrowserBuildGenerate({
       build,
       rootNodeId: "anchor",
-      budget: 1,
+      moves: 1, coverage: 1,
       maiaRating: 1500,
       createEngine: () => engine,
       maiaProvider: warmingMaia,
@@ -365,7 +365,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
       runBrowserBuildGenerate({
         build,
         rootNodeId: "anchor",
-        budget: 1,
+        moves: 1, coverage: 1,
         maiaRating: 1500,
         createEngine: () => engine,
         createMaia: () => maia,
@@ -457,7 +457,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     const plan = await runBrowserBuildGenerate({
       build: { color: "white", nodes },
       rootNodeId: "target",
-      budget: 1,
+      moves: 1, coverage: 1,
       maiaRating: 1500,
       createEngine: () => engine,
       createMaia: () => maia,
@@ -478,7 +478,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     });
     const winPlan = await runBrowserBuildGenerate({
       build: { color: "white", nodes: [{ id: "anchor", parent_id: null, fen: fiftyFen, side_to_move: "white", is_mainline: true }] },
-      rootNodeId: "anchor", budget: 1, maiaRating: 1500,
+      rootNodeId: "anchor", moves: 1, coverage: 1, maiaRating: 1500,
       createEngine: () => winEngine, createMaia: () => drawMaia, isEngineAvailable: () => true,
     });
     expect(winPlan.changes[0]).toMatchObject({ moveUci: "e4d5", engineEvaluation: { best_move_uci: "e4d5", score_cp: 180 } });
@@ -493,7 +493,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     });
     const savePlan = await runBrowserBuildGenerate({
       build: { color: "white", nodes: [{ id: "anchor", parent_id: null, fen: startFiftyFen, side_to_move: "white", is_mainline: true }] },
-      rootNodeId: "anchor", budget: 1, maiaRating: 1500,
+      rootNodeId: "anchor", moves: 1, coverage: 1, maiaRating: 1500,
       createEngine: () => loseEngine, createMaia: () => nf3Maia, isEngineAvailable: () => true,
     });
     expect(savePlan.changes[0]).toMatchObject({
@@ -511,7 +511,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
     });
     const matePlan = await runBrowserBuildGenerate({
       build: { color: "white", nodes: [{ id: "anchor", parent_id: null, fen: scholarFen, side_to_move: "white", is_mainline: true }] },
-      rootNodeId: "anchor", budget: 1, maiaRating: 1500,
+      rootNodeId: "anchor", moves: 1, coverage: 1, maiaRating: 1500,
       createEngine: () => stubEngine, createMaia: () => mateMaia, isEngineAvailable: () => true,
     });
     expect(matePlan.changes[0]).toMatchObject({
@@ -536,7 +536,7 @@ describe("orchestrator runBrowserBuildGenerate", () => {
       [f5]: [{ move_uci: "e5d4", probability: 0.85, rank: 1 }],
     });
     const plan = await runBrowserBuildGenerate({
-      build: { color: "white", nodes }, rootNodeId: "n0", budget: 1, maiaRating: 1500,
+      build: { color: "white", nodes }, rootNodeId: "n0", moves: 1, coverage: 1, maiaRating: 1500,
       createEngine: () => engine, createMaia: () => maia, isEngineAvailable: () => true,
     });
     expect(plan.changes).toContainEqual(expect.objectContaining({ action: "planned_add", parentRef: "saved-cap", moveUci: "f3d4" }));

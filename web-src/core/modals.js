@@ -68,7 +68,7 @@ export function showInputModal({ title, fields, okLabel = "OK", onInput = null, 
       <h2 class="modal-title">${title}</h2>
       <div class="modal-body">${inputsHtml}<p class="auth-error" data-form-error role="alert"${error ? "" : " hidden"}>${error || ""}</p></div>
       <div class="modal-footer">
-        ${cancel ? html`<button class="btn ghost" data-action="cancel" type="button">Cancel</button>` : ""}
+        ${cancel ? html`<button class="btn" data-action="cancel" type="button">Cancel</button>` : ""}
         <button class="btn primary" data-action="ok" type="button"${disabled ? " disabled" : ""}>${okLabel}</button>
       </div>
     `;
@@ -179,14 +179,14 @@ export function showConfirmModal({
 }) {
   return new Promise((resolve) => {
     const overlay = modalDialog("", { role: "alertdialog" });
-    const okClass = tone === "danger" ? "danger" : "primary";
+    const okClass = tone === "danger" ? "primary danger" : "primary";
     overlay.innerHTML = html`
       <h2 class="modal-title">${title}</h2>
       <div class="modal-body">
         <p class="modal-copy">${body}</p>
       </div>
       <div class="modal-footer">
-        <button class="btn ghost" data-action="cancel" type="button">${cancelLabel}</button>
+        <button class="btn" data-action="cancel" type="button">${cancelLabel}</button>
         <button class="btn ${okClass}" data-action="ok" type="button">${okLabel}</button>
       </div>
     `;

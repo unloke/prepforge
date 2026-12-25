@@ -83,14 +83,15 @@ export function getBuildTree(build) {
   return tree;
 }
 
-// The last move of the line that runs on from `nodeId`: its enabled main-line
+// The line that runs on from `nodeId`: its enabled main-line
 // move, then that move's, until a position has none.
-export function mainlineEnd(build, nodeId) {
+export function mainlineFrom(build, nodeId) {
   const { children } = getBuildTree(build);
-  let id = nodeId;
-  for (;;) {
+  const line = [];
+  for (let id = nodeId; ;) {
     const next = (children.get(id) || []).find((child) => child.is_mainline && child.is_enabled !== false);
-    if (!next) return id;
+    if (!next) return line;
+    line.push(next);
     id = next.id;
   }
 }

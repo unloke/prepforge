@@ -41,7 +41,7 @@ describe("scout-e2e-fixtures", () => {
 
   it("buildE2ePrepSection renders inline refutation card without OAuth", () => {
     const { html, sectionData } = buildE2ePrepSection("enginePrepCard");
-    expect(String(html)).toContain("Your game plan");
+    expect(String(html)).toContain("scout-lines-head");
     expect(String(html)).toContain("scout-refutation-card");
     expect(String(html)).toContain("You answer");
     expect(sectionData.prepTargets?.some((t) => t.refutation)).toBe(true);

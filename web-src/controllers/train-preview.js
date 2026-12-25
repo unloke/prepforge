@@ -58,7 +58,7 @@ export function createTrainPreview(api) {
 
 const HOME_CONTROL_IDS = [
   "start-train", "train-due-scope", "start-rehearse", "train-rehearse-scope",
-  "start-play", "train-play-book", "train-play-reps", "feeling-lucky",
+  "start-play", "train-play-reps", "feeling-lucky",
 ];
 
 function skeletonControl(el, busy) {

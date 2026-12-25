@@ -54,7 +54,6 @@
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-out);
 }
-.sum-chip:active { transform: translateY(1px); }
 .sum-chip.t-good { color: var(--good-text); }
 .sum-chip.t-bad { color: var(--danger); }
 .sum-chip.t-warn { color: var(--warn-text); }
@@ -77,10 +76,9 @@
   .review > section > .page-head { display: flex; align-items: center; align-self: start; min-height: 40px; padding-right: 14px; border-right: 1px solid var(--line); }
   .review > section > .toolbar { min-height: 40px; padding: 0; border: 0; background: none; }
   .review > section > :is(.replay-results, .scout-grid) { grid-column: 1 / -1; }
-  #view-replay :is(.ledger-empty, .scout-empty).empty-state.big { gap: 6px; padding: 40px 24px; }
-  #view-replay :is(.ledger-empty, .scout-empty).empty-state.big h3 { font: 400 22px/1.2 var(--serif); }
-  #view-replay :is(.ledger-empty, .scout-empty).empty-state.big p { font-size: 14px; color: var(--muted); }
-  .scout-panel .scout-empty { border-radius: var(--radius-card); background: var(--panel); }
+  #view-replay .ledger-empty.empty-state.big { gap: 6px; padding: 40px 24px; }
+  #view-replay .ledger-empty.empty-state.big h3 { font: 400 22px/1.2 var(--serif); }
+  #view-replay .ledger-empty.empty-state.big p { font-size: 14px; color: var(--muted); }
 }
 
 .scout-grid {
@@ -91,7 +89,7 @@
   gap: 14px;
 }
 
-.scout-main { position: relative; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: auto; padding-right: 2px; scrollbar-gutter: stable; container: scout-main / inline-size; }
+.scout-main { position: relative; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: auto; margin-left: -10px; padding-inline: 10px; scrollbar-gutter: stable; container: scout-main / inline-size; }
 .scout-main > * { flex-shrink: 0; }
 .scout-results { display: flex; flex-direction: column; gap: var(--gap-card); }
 .scout-side { position: relative; align-self: start; max-height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow: auto; padding: 16px; container: scout-side / inline-size; }
@@ -126,9 +124,6 @@
   .scout-panel.is-streaming:has(#scout-results:empty) .scout-loading-side { display: none; }
 }
 
-.scout-panel .scout-empty { display: none; }
-.scout-panel:not(.is-streaming):has(#scout-results:empty) .scout-empty { display: flex; }
-.scout-panel:not(.is-streaming):has(#scout-results:empty):has(#scout-profile[hidden]) .counter { visibility: hidden; }
 
 @media (max-width: 860px) {
   .review,

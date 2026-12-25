@@ -1,0 +1,198 @@
+/* Train Home: it stands on the page beside the board, like every first screen.
+   Its two panes are its title; in both, the round starts from the same disc and
+   what it will hold is listed under it on the same two columns. */
+
+#view-train[data-train-screen="home"] .train-sidebar { position: relative; padding: clamp(8px, 7vh, 72px) 24px 24px; }
+#view-train[data-train-screen="home"] .panel-scroll { margin-inline: -8px; padding: 0 8px 4px; }
+#view-train[data-train-screen="home"] .train-head { position: absolute; z-index: 1; inset: clamp(8px, 7vh, 72px) 24px auto auto; min-height: 0; padding: 8px 0 0; }
+#view-train[data-train-screen="home"] .train-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+.train-home { container: train-home / inline-size; display: flex; flex-direction: column; gap: 32px; }
+.train-home[hidden] { display: none; }
+
+.train-tabs { display: flex; gap: clamp(16px, 1.8vw, 28px); }
+.train-tab {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--label);
+  font: 400 clamp(30px, 3.1vw, 46px)/1.08 var(--serif);
+  letter-spacing: -0.02em;
+  cursor: pointer;
+  transition: color var(--dur) var(--ease-out);
+}
+.train-tab:hover { color: var(--muted); }
+.train-tab.is-active { color: var(--text); }
+.train-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+
+/* ---- One grid for every row: what starts it, what it is, what to set ---- */
+.train-row { --go: 108px; --between: 24px; display: grid; grid-template-columns: var(--go) minmax(0, 1fr) auto; align-items: center; column-gap: var(--between); }
+@container train-home (max-width: 400px) {
+  .train-row { --go: 92px; --between: 18px; }
+}
+@container train-home (max-width: 340px) {
+  .train-row { --go: 76px; --between: 14px; }
+  .train-row .train-side { width: 48px; height: 48px; }
+}
+.train-row-go.disc { --d: var(--go); }
+#start-play { --ring: transparent; }
+.train-row-text { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.train-row-title { margin: 0; font: 400 clamp(21px, 1.9vw, 27px)/1.2 var(--serif); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.train-row-meta { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
+.train-row-meta:empty { display: none; }
+.train-row-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; }
+.train-row-error { grid-column: 1 / -1; margin: 16px 0 0; color: var(--danger); font-size: var(--fs); }
+.train-row-retry { grid-column: 1 / -1; justify-self: start; }
+.train-row :is(.train-row-error, .train-row-retry)[hidden] { display: none; }
+
+#view-train:not([data-train-pane="play"]) .train-row[data-row="play"],
+#view-train[data-train-pane="play"] .train-row:not([data-row="play"]),
+#view-train[data-bare] :is(.train-row[data-row="all_lines"], [data-row="smart"] .train-row-text) { display: none; }
+
+/* A setting is its value; the arrow says it opens. */
+.train-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: var(--control-h);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+.train-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.train-chip:hover:not(:disabled) { color: var(--text); }
+.train-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.train-chip:disabled { color: var(--label); cursor: default; }
+.train-chip[hidden] { display: none; }
+.train-chip-chev { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.train-chip[aria-expanded="true"] .train-chip-chev { transform: rotate(180deg); }
+.train-blitz-row { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs); font-weight: 500; user-select: none; }
+
+/* ---- Drill --------------------------------------------------------------- */
+.train-row[data-row="smart"] .train-row-text { grid-column: 2 / -1; }
+#start-train.onward { grid-column: 1 / -1; justify-self: start; --h: 44px; font-size: 22px; }
+.train-row[data-row="smart"]:has(> .onward) .train-row-text { grid-column: 1 / -1; grid-row: 1; }
+
+.train-outlook[hidden] { display: none; }
+.train-outlook summary { color: var(--muted); font-size: var(--fs); cursor: pointer; }
+.train-outlook details[open] { display: grid; gap: 6px; }
+.train-outlook-lead { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
+.train-outlook-lead b { color: var(--text); font-weight: 600; }
+.train-outlook-lead b.is-zero { color: var(--muted); }
+.train-outlook-rest { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
+.train-outlook-quiet { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
+.train-outlook.is-enter, .train-due-next.is-enter { animation: view-enter var(--dur) var(--ease-out) both; }
+
+/* The next cards; each kind has the colour of its ticks on the ring. */
+.train-due-next { grid-column: 1 / -1; margin: 24px 0 0; padding: 0; list-style: none; }
+.train-due-next[hidden] { display: none; }
+.train-due-next li + li { border-top: 1px solid var(--line-soft); }
+.train-due-line {
+  display: grid;
+  grid-template-columns: var(--go) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--between);
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.train-due-line:hover .train-due-rep { color: var(--accent-text); }
+.train-due-line:active { transform: translateY(1px); }
+.train-due-line:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.un-kind { color: var(--muted); font-size: var(--fs); font-weight: 500; }
+.un-kind[data-kind]::before { content: ""; display: inline-block; width: 3px; height: 12px; margin-right: 8px; border-radius: 2px; background: var(--k-learning); vertical-align: -1px; }
+.un-kind[data-kind="weak"]::before { background: var(--k-weak); }
+.un-kind[data-kind="due"]::before { background: var(--k-due); }
+.un-kind[data-kind="new"]::before { background: var(--k-new); }
+.train-due-rep { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.train-due-rep .color-dot { margin-right: 8px; vertical-align: 0; }
+.train-due-pos { grid-column: 3; color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.train-due-line > .un-kind + .train-due-pos { grid-column: 2 / -1; color: var(--text); }
+.train-due-pos:empty { display: none; }
+
+.train-row[data-row="all_lines"] { padding-top: 20px; border-top: 1px solid var(--line); }
+#start-rehearse { --d: 48px; justify-self: center; }
+.train-row[data-row="all_lines"] .train-row-text { flex-flow: row wrap; align-items: baseline; gap: 2px 10px; }
+.train-row[data-row="all_lines"] .train-row-title { font-size: 20px; }
+@container train-home (max-width: 440px) {
+  .train-row[data-row="all_lines"] > :is(.train-row-text, .train-row-opts) { grid-column: 2 / -1; }
+  #start-rehearse { grid-row: 1 / span 2; }
+}
+
+/* ---- Practice: your king's square, then who sits across ------------------ */
+.train-sides { display: flex; justify-self: start; }
+.train-side { display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; background: var(--square); cursor: pointer; transition: background-color var(--dur) var(--ease-out); }
+.train-side[data-color="white"] { --square: var(--square-dark); border-radius: 4px 0 0 4px; }
+.train-side[data-color="black"] { --square: var(--square-light); border-radius: 0 4px 4px 0; }
+.train-side .piece { opacity: 0.42; transition: opacity var(--dur) var(--ease-out); }
+.train-side:hover:not(:disabled) .piece { opacity: 0.75; }
+.train-side.is-active { background: var(--last-move-light); }
+.train-side.is-active .piece, .train-side.is-active:hover:not(:disabled) .piece { opacity: 1; }
+.train-side:disabled { cursor: default; }
+.train-side:focus-visible { z-index: 1; outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn.train-lucky { justify-self: end; font-size: 17px; }
+
+.train-row[data-row="play"] > :is(.train-bots, [data-unlock-place], #train-play-reps) { --row: 52px; grid-column: 1 / -1; grid-row: 3; margin-top: 24px; }
+.train-bots { min-width: 0; }
+.train-bot {
+  display: grid;
+  grid-template-columns: var(--go) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--between);
+  width: 100%;
+  height: var(--row);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.train-bot + .train-bot { box-shadow: 0 -1px 0 var(--line-soft); }
+.train-bot-icon { justify-self: center; box-sizing: border-box; width: 38px; height: 38px; padding: 8px; border-radius: 50%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: box-shadow var(--dur) var(--ease-out); }
+.train-bot-name { grid-column: 2; overflow: hidden; font: 400 clamp(18px, 1.5vw, 22px)/1.3 var(--serif); text-overflow: ellipsis; white-space: nowrap; }
+.train-bot-sub { color: var(--muted); font-size: var(--fs); white-space: nowrap; }
+.train-bot:hover:not(:disabled) .train-bot-name { color: var(--accent-text); }
+.train-bot.is-on { color: var(--accent-text); }
+.train-bot.is-on .train-bot-icon { box-shadow: inset 0 0 0 2px var(--accent); }
+.train-bot:disabled { color: var(--label); cursor: default; }
+.train-bot:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+
+/* Maia's download and the repertoires to play stand at the end of their own row. */
+.train-row[data-row="play"] > :is([data-unlock-place], #train-play-reps) { align-self: start; justify-self: end; height: var(--row); }
+.train-row[data-row="play"] > #train-play-reps { max-width: 50%; margin-top: calc(24px + 2 * var(--row)); }
+#view-train:not([data-play-book="maia"]) [data-unlock-place="train-practice"] { display: none; }
+#view-train [data-unlock-place="train-practice"] { container: none; }
+#view-train [data-unlock-place="train-practice"] .unlock { display: flex; align-items: center; gap: 4px; height: 100%; min-height: 0; padding: 0; background: none; }
+#view-train [data-unlock-place="train-practice"] .unlock-text b { display: none; }
+#view-train [data-unlock-place="train-practice"] .unlock-x { margin: 0; }
+
+/* ---- The last runs ------------------------------------------------------- */
+#train-home > .train-recent { padding-top: 16px; }
+
+/* ---- Stacked under the board, and a phone, where Home is the page -------- */
+@media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 521px), (max-width: 1100px) and (aspect-ratio < 5/6) {
+  #view-train[data-train-screen="home"] .train-sidebar { padding: 8px 0 0; }
+  #view-train[data-train-screen="home"] .train-head { inset: 8px 0 auto auto; padding: 0; }
+}
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
+  #view-train[data-train-screen="home"] .train-sidebar > .panel-scroll { margin: 0; padding: 20px var(--phone-gutter) 16px; }
+  #view-train[data-train-screen="home"] .train-head { inset: calc(env(safe-area-inset-top) + 12px) 0 auto auto; padding: 0; }
+  .train-home { gap: 24px; }
+  .train-due-line { min-height: 46px; font-size: 15px; }
+  .train-chip { position: relative; }
+  .train-chip::after { content: ""; position: absolute; inset: -6px -4px; }
+}

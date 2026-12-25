@@ -292,19 +292,22 @@ async function run({ name, width, height, mobile }) {
   await page.locator('#teams-list .team-row[data-team-id="t1"]').click();
   await page.locator("#team-members .mem-row:not(.is-skeleton)").first().waitFor({ timeout: 15000 }).catch(() => {});
   await settle();
-  await reveal(page, "#team-tab-repertoires", "#team-panel-repertoires");
-  await reveal(page, "#team-tab-members", "#team-panel-members");
-  const targets = ["#team-tab-repertoires", "#team-tab-members", "#team-tab-repertoires"];
-  const clicks = [];
-  for (const selector of targets) {
-    // A shorter pane can change phone scroll anchoring; aim at the live tab,
-    // not coordinates captured before the browser's scroll adjustment.
-    await page.locator(selector).click();
-    clicks.push(await page.locator(selector).getAttribute("aria-selected"));
-    await page.waitForTimeout(25);
+  // A desktop sheet holds both panes; a phone switches between them.
+  if (await page.locator("#team-tab-repertoires").isVisible()) {
+    await reveal(page, "#team-tab-repertoires", "#team-panel-repertoires");
+    await reveal(page, "#team-tab-members", "#team-panel-members");
+    const targets = ["#team-tab-repertoires", "#team-tab-members", "#team-tab-repertoires"];
+    const clicks = [];
+    for (const selector of targets) {
+      // A shorter pane can change phone scroll anchoring; aim at the live tab,
+      // not coordinates captured before the browser's scroll adjustment.
+      await page.locator(selector).click();
+      clicks.push(await page.locator(selector).getAttribute("aria-selected"));
+      await page.waitForTimeout(25);
+    }
+    const selected = await page.evaluate(() => [...document.querySelectorAll("[data-team-panel]:not([data-off])")].map((el) => el.id));
+    if (clicks.some((selected) => selected !== "true") || selected.join() !== "team-panel-repertoires") failures.push(`${name}: rapid pane input must update selection immediately`);
   }
-  const selected = await page.evaluate(() => [...document.querySelectorAll("[data-team-panel]:not([hidden])")].map((el) => el.id));
-  if (clicks.some((selected) => selected !== "true") || selected.join() !== "team-panel-repertoires") failures.push(`${name}: rapid pane input must update selection immediately`);
   await settle(280);
   await refreshAndReturn("teams", "#/teams");
 
@@ -401,8 +404,8 @@ async function run({ name, width, height, mobile }) {
   await rp.goto(`${base}/#/teams`, { waitUntil: "domcontentloaded" });
   await rp.locator('#teams-list .team-row[data-team-id="t1"]').waitFor();
   await rp.locator('#teams-list .team-row[data-team-id="t1"]').click();
-  await rp.locator("#team-tab-members").waitFor();
-  await reveal(rp, "#team-tab-repertoires", "#team-panel-repertoires", false);
+  await rp.locator("#team-panel-members").waitFor();
+  if (mobile) await reveal(rp, "#team-tab-repertoires", "#team-panel-repertoires", false);
   if (!mobile) {
     await rp.goto(`${base}/#/build?rep=rep-1`, { waitUntil: "domcontentloaded" });
     await rp.locator("#build-tool-coverage").waitFor();

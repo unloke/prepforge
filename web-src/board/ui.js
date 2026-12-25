@@ -3,15 +3,16 @@ import { appState, boards, files } from "../core/state.js";
 import { pref, setPref, PREF_LABELS } from "../core/prefs.js";
 import {
   CIRCLE_RADIUS,
-  buildArrowHeadPath,
   buildArrowPath,
-  endsUnder,
   parseArrowToken,
   parseCircleToken,
+  splitLanes,
+  squareCenter,
 } from "../board-arrows.js";
 import { localBoardAfterMove, localBoardInfo } from "../chess-local.js";
 import { openPopover } from "../core/dialog.js";
 import { playSound } from "../core/sound.js";
+import { inkArrow, inkRing, isHop } from "./ink.js";
 import { settleOverlay, snapshotOverlay } from "./mark-motion.js";
 
 // Artwork uses a shared 0 0 45 45 viewBox, with fill and stroke in board.css.
@@ -335,6 +336,12 @@ export function renderAnnotations(
   const validUci = (uci) => typeof uci === "string" && uci.length >= 4 && uci.slice(0, 2) !== uci.slice(2, 4);
   const visualKey = (uci) => uci.slice(0, 4);
   const draft = opts?.draft || null;
+  // `ink`: the player's marks are brush strokes, and the ones in `moving` are
+  // drawn by the layer that moves them (ink-marks.js).
+  const ink = opts?.ink || null;
+  const shapeOf = (entry) => (ink && entry.kind === "user"
+    ? inkArrow({ ...entry, elbow: isHop(entry) ? 1 : 0 })
+    : buildArrowPath(entry.from, entry.to, entry.kind, { shorten: shouldShorten(entry.toSq), scale: entry.scale }));
 
   // 1. Circles (committed + live right-click circle preview / pending erase)
   const circleMap = new Map();
@@ -353,18 +360,18 @@ export function renderAnnotations(
     }
   }
   const paintCircle = (c) => {
+    if (ink?.moving.has(c.square)) return;
     const center = squareCenter(c.square, orientation);
-    const el = document.createElementNS(NS, "circle");
-    el.setAttribute("cx", center.x.toFixed(3));
-    el.setAttribute("cy", center.y.toFixed(3));
-    el.setAttribute("r", String(CIRCLE_RADIUS));
+    const el = document.createElementNS(NS, ink ? "path" : "circle");
+    const shape = ink ? { d: inkRing(center) } : { cx: center.x.toFixed(3), cy: center.y.toFixed(3), r: String(CIRCLE_RADIUS) };
+    Object.entries(shape).forEach(([key, value]) => el.setAttribute(key, value));
     const brushCls = ` brush-${String(c.brush || "G").toLowerCase()}`;
     const stateCls = `${c.erasing ? " is-erasing" : ""}${c.preview ? " is-preview" : ""}`;
-    el.setAttribute("class", `annot-circle annot-user${brushCls}${stateCls}`);
+    el.setAttribute("class", `${ink ? "annot-circle annot-ink" : "annot-circle"} annot-user${brushCls}${stateCls}`);
     overlay.appendChild(el);
   };
   circleMap.forEach(paintCircle);
-  if (previewCircle) paintCircle(previewCircle);
+  if (previewCircle && !ink) paintCircle(previewCircle);
 
   // 2. Manual user arrows + live right-drag arrow preview / pending erase
   const manualMap = new Map();
@@ -433,7 +440,6 @@ export function renderAnnotations(
   const pickScale = multiCandidatePick ? 1.1 : 1;
 
   const entries = [];
-  const sharedHeads = new Map();
   const centerOf = (key) => [
     squareCenter(key.slice(0, 2), orientation),
     squareCenter(key.slice(2, 4), orientation),
@@ -442,15 +448,7 @@ export function renderAnnotations(
     const [from, to] = centerOf(key);
     return { key, fromSq: key.slice(0, 2), toSq: key.slice(2, 4), kind, extra, scale, from, to };
   };
-  const queue = (key, kind, extra = "", scale = 1) => {
-    if (manualMap.has(key) && kind !== "user") {
-      sharedHeads.set(key, { kind, extra, scale });
-      return null;
-    }
-    const entry = makeEntry(key, kind, extra, scale);
-    entries.push(entry);
-    return entry;
-  };
+  const queue = (key, kind, extra = "", scale = 1) => entries.push(makeEntry(key, kind, extra, scale));
 
   // Layering on one upper plane:
   // unpicked branches (longest first) -> Multi-PV non-branch alternatives -> better -> user -> unpicked top engine -> active pick.
@@ -460,10 +458,7 @@ export function renderAnnotations(
     .filter((key) => key !== topEngineKey && key !== betterKey && key !== pickKey)
     .map((key) => makeEntry(key, "branch"));
   branchEntries.sort((a, b) => span(b) - span(a));
-  for (const b of branchEntries) {
-    if (manualMap.has(b.key)) sharedHeads.set(b.key, { kind: b.kind, extra: "", scale: 1 });
-    else entries.push(b);
-  }
+  entries.push(...branchEntries);
 
   for (const alt of altEngines) {
     if (alt.key === betterKey || branchKeySet.has(alt.key)) continue;
@@ -514,27 +509,14 @@ export function renderAnnotations(
     overlay.appendChild(path);
   };
 
+  // A brush arrow to a circled square stops at the ring.
+  entries.forEach((entry) => { entry.short = ink && circleMap.has(entry.toSq) ? 5.6 : shouldShorten(entry.toSq) ? 2 : 0; });
+  splitLanes(entries);
   entries.forEach((entry) => {
-    const shorten = shouldShorten(entry.toSq);
-    paintPath(entry.kind, buildArrowPath(entry.from, entry.to, entry.kind, { shorten, scale: entry.scale }), entry.extra);
+    if (entry.kind !== "user" || !ink?.moving.has(entry.key)) paintPath(entry.kind, shapeOf(entry), entry.extra);
   });
 
-  // Surface shared manual+automatic heads, and surface a stop head whenever a later
-  // collinear arrow's shaft painted over a shorter arrow from the same square.
-  entries.forEach((arrow, idx) => {
-    const sharedHead = sharedHeads.get(arrow.key);
-    const coveredByLater = entries.slice(idx + 1).some((other) => endsUnder(arrow, other));
-    if (sharedHead || coveredByLater) {
-      const kind = sharedHead?.kind ?? arrow.kind;
-      const scale = sharedHead?.scale ?? arrow.scale;
-      const shorten = shouldShorten(arrow.toSq);
-      const baseExtra = (sharedHead?.extra ?? (kind === arrow.kind ? arrow.extra : "")).replace(" is-selected", "");
-      const extra = `${baseExtra}${coveredByLater ? " annot-stop" : ""}`;
-      paintPath(kind, buildArrowHeadPath(arrow.from, arrow.to, kind, { shorten, scale }), extra);
-    }
-  });
-
-  if (previewArrow) {
+  if (previewArrow && !ink) {
     const [from, to] = centerOf(previewArrow.key);
     const shorten = shouldShorten(previewArrow.to);
     paintPath(
@@ -543,18 +525,8 @@ export function renderAnnotations(
       ` brush-${previewArrow.brush.toLowerCase()} is-preview`
     );
   }
-  if (!draft) settleOverlay(overlay, before);
-}
-
-export function squareCenter(square, orientation = "white") {
-  const file = files.indexOf(square[0]);
-  const rank = Number(square[1]);
-  const fileSlot = orientation === "white" ? file : 7 - file;
-  const rankSlot = orientation === "white" ? 8 - rank : rank - 1;
-  return {
-    x: fileSlot * 12.5 + 6.25,
-    y: rankSlot * 12.5 + 6.25,
-  };
+  if (!draft) settleOverlay(overlay, before, { userLeaves: !ink || ink.leaves });
+  return new Map(entries.filter(({ kind }) => kind === "user").map((entry) => [entry.key, entry])); // where the player's arrows lie
 }
 
 // Board legality/state is computed in the browser (chess.js) — no server hop, no

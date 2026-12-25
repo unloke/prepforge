@@ -3,6 +3,7 @@ import { Chess } from "chess.js";
 import { html } from "./html.js";
 import { START_FEN } from "./core/board-constants.js";
 import { OPENINGS, STARTERS } from "./openings.js";
+import { createOpeningTree } from "./opening-tree.js";
 
 // The first screen of an account with nothing in it: play moves, or pick an
 // opening and watch it, then start. The list is always the position's: what it
@@ -37,6 +38,9 @@ export function openingBook() {
   return book;
 }
 
+// How many of the named openings a position leads to, its own included.
+const linesFrom = (position) => openingBook().entries.filter(({ at }) => at.includes(position)).length;
+
 // The openings within reach of a position: the nearest named ones, at most one
 // per next move until every next move has had its turn.
 export function continuations(position) {
@@ -50,7 +54,7 @@ export function continuations(position) {
     // Something named on the way is offered first; this one comes after it.
     if (entry.at.slice(from + 1, -1).some((p) => names.has(p) && names.get(p) !== here && names.get(p) !== entry.name)) continue;
     seen.add(entry.name);
-    reach.push({ name: entry.name, sans: entry.line.slice(from), ucis: entry.ucis.slice(from) });
+    reach.push({ name: entry.name, sans: entry.line.slice(from), ucis: entry.ucis.slice(from), lines: linesFrom(entry.at.at(-1)) });
   }
   const first = new Set();
   const lead = reach.filter(({ ucis: [uci] }) => !first.has(uci) && first.add(uci));
@@ -62,7 +66,7 @@ const moveLabel = (san, ply) => `${(ply >> 1) + 1}${ply % 2 ? "…" : "."} ${san
 
 export function openingStartHtml({ side, rows, picked, depth = 0, library = false }) {
   const seg = (value, label) => html`<button type="button" class="seg-btn${side === value ? " is-active" : ""}" data-side="${value}" aria-pressed="${side === value}"><span class="color-dot ${value}"></span>${label}</button>`;
-  return html`<header class="start-head"><h2 class="start-title">Play your opening</h2><div class="start-tools"><div class="seg" role="group" aria-label="Your color">${seg("white", "White")}${seg("black", "Black")}</div><button type="button" class="btn icon ghost" data-start="back" aria-label="Take back" title="Take back"${depth ? "" : " disabled"}><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div></header><div class="start-list" role="radiogroup" aria-label="Opening">${rows.map((row, i) => html`<button type="button" class="start-row${row.fresh ? " is-new" : ""}" style="--i:${i}" role="radio" aria-checked="${i === picked}" tabindex="${i === picked ? 0 : -1}" data-row="${i}"><span class="start-name">${row.name}</span><span class="start-move">${row.move}</span></button>`)}</div><footer class="start-foot"><button type="button" class="btn primary lg" data-start="go" data-testid="start-go">Start</button><button type="button" class="btn lg" data-start="import">Import PGN</button>${library ? html`<button type="button" class="btn ghost lg" data-start="library">Library</button>` : ""}</footer>`;
+  return html`<header class="start-head"><h2 class="start-title">Play your opening</h2><div class="start-tools"><div class="seg" role="group" aria-label="Your color">${seg("white", "White")}${seg("black", "Black")}</div><button type="button" class="btn icon" data-start="back" aria-label="Take back" title="Take back"${depth ? "" : " disabled"}><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div></header><div class="start-list" role="radiogroup" aria-label="Opening">${rows.map((row, i) => html`<button type="button" class="start-row${row.fresh ? " is-new" : ""}" style="--i:${i}" role="radio" aria-checked="${i === picked}" tabindex="${i === picked ? 0 : -1}" data-row="${i}"><span class="start-name">${row.name}</span><span class="start-move">${row.move}</span></button>`)}</div><footer class="start-foot"><button type="button" class="btn primary onward lg" data-start="go" data-testid="start-go">Start</button><button type="button" class="btn lg" data-start="import">Import PGN</button>${library ? html`<button type="button" class="btn lg" data-start="library">Library</button>` : ""}</footer>`;
 }
 
 // `show` draws a position on the board beside the list and `point` its arrows
@@ -77,6 +81,7 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
   let picked = 0;
   let timer = 0;
   let shown = START_FEN; // the position on the board
+  const tree = createOpeningTree(host);
 
   const put = (position) => {
     shown = position.fen;
@@ -101,7 +106,7 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
       title = "";
       rows = [...STARTERS[side].map(({ name, line }) => {
         const entry = openingBook().entries.find((it) => it.name === name && it.line === line);
-        return { name, sans: line, ucis: entry.ucis, move: moveLabel(line[0], 0) };
+        return { name, sans: line, ucis: entry.ucis, lines: linesFrom(entry.at.at(-1)), move: moveLabel(line[0], 0) };
       }), { name: OWN, sans: [], ucis: [], move: "" }];
       picked = first ? 0 : rows.length - 1;
     }
@@ -131,6 +136,7 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
   function paint({ focus = "" } = {}) {
     host.innerHTML = openingStartHtml({ side, rows, picked, depth: game.history().length, ...options() });
     if (focus) host.querySelector(focus)?.focus();
+    tree.paint(rows, picked, rows.some((row) => row.fresh));
     for (const row of rows) row.fresh = false;
   }
 

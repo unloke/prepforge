@@ -1,0 +1,27 @@
+/* Teams' first screen: five hands over the board and the page around it. */
+.studio { position: absolute; inset: 0; z-index: 5; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.studio-marks { opacity: var(--board-arrow-opacity); }
+.studio :is(.ink-g, .ink-r, .ink-b, .ink-y) { fill: var(--ink); }
+.ink-g { --ink: var(--arrow-g); }
+.ink-r { --ink: var(--arrow-r); }
+.ink-b { --ink: var(--arrow-b); }
+.ink-y { --ink: var(--arrow-y); }
+.studio-marks .is-held { filter: drop-shadow(0 .75px .6px rgb(10 16 28 / 0.4)); }
+
+.studio-frame { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: .03; stroke-dasharray: .12 .09; animation: studio-ants 500ms linear infinite; }
+@keyframes studio-ants { to { stroke-dashoffset: -.21; } }
+.studio-paper { fill: #fbfaf5; stroke: #c9c6ba; stroke-width: .02; stroke-linejoin: round; filter: drop-shadow(0 .05px .07px rgb(10 16 28 / 0.35)); }
+.studio-folds { fill: none; stroke: #b9b5a6; stroke-width: .02; stroke-linejoin: round; }
+
+.studio-hand .hand-body { fill: #fff; stroke: #15181b; stroke-width: 1.5; stroke-linejoin: round; paint-order: stroke; filter: drop-shadow(0 1px 2px rgb(10 16 28 / 0.4)); }
+.studio-hand > g rect { fill: var(--who); }
+.studio-hand text { fill: #fff; font: 500 12px/1 var(--font); }
+.who-0 { --who: #b0432c; }
+.who-1 { --who: #2b62c4; }
+.who-2 { --who: #1f7a52; }
+.who-3 { --who: #7a4bb0; }
+.who-4 { --who: #8a5a0c; }
+
+/* Only the man is lifted: a raised square would cover the lines that cross it. */
+.chessboard .square:is(.is-carried, .is-nudged) { overflow: visible; }
+.chessboard .square.is-carried .piece { z-index: 4; }

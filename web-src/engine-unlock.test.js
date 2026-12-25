@@ -30,10 +30,10 @@ describe("unlock rows", () => {
     const markup = String(unlockHtml("train-practice", offer));
     expect(markup).toContain("Maia 3");
     expect(markup).toContain("46 MB");
-    expect(markup).toContain("plays like a human");
+    expect(markup).toContain("A bot at your level");
 
     const progress = unlockView("train-practice", { state: state("downloading", { fraction: 0.37 }), dismissed: none });
-    expect(String(unlockHtml("train-practice", progress))).toContain("Downloading · 37% of 46 MB");
+    expect(String(unlockHtml("train-practice", progress))).toContain("17 of 46 MB");
     expect(String(unlockHtml("train-practice", progress))).toContain('aria-valuenow="37"');
 
     expect(unlockView("train-practice", { state: state("ready"), dismissed: none })).toBeNull();

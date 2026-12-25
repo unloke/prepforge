@@ -46,7 +46,7 @@ describe("generation preview", () => {
     expect(h.cancelFrame).toHaveBeenCalledWith(1);
   });
 
-  it.each(["Stop", "error"])("%s removes previews and restores the prior tree", () => {
+  it.each(["Save", "error"])("%s removes previews and restores the prior tree", () => {
     const h = harness();
     const root = h.build.nodes[0];
     h.preview.add(add("tmp-1", "root", "e2e4"));
@@ -101,11 +101,13 @@ describe("generation preview", () => {
 
 describe("Generate controller integration", () => {
   const source = readFileSync(new URL("./build-session.js", import.meta.url), "utf8");
-  it("discards on Stop and checks abort before the only save", () => {
+  it("saves what was found on Stop, and nothing once the repertoire is left", () => {
     const generate = source.slice(source.indexOf("async function generateFromCurrentNode()"), source.indexOf("function openNodeContextMenu"));
-    expect(generate).toContain("onCancel: () => preview.clear()");
+    expect(generate).toContain("onCancel: () => controller.abort()");
     expect(generate).toContain("onClear: () => controller.abort()");
-    expect(generate.indexOf("if (controller.signal.aborted)")).toBeLessThan(generate.indexOf('"/api/build/generate/apply-plan"'));
+    const leftCheck = generate.lastIndexOf("if (!isCurrent() || buildState.build !== generationBuild) {");
+    expect(leftCheck).toBeGreaterThan(generate.indexOf("await runBrowserBuildGenerate("));
+    expect(leftCheck).toBeLessThan(generate.indexOf('"/api/build/generate/apply-plan"'));
     expect(generate).toContain('if (ev?.type === "change")');
     expect(generate).toMatch(/finally \{[\s\S]*preview.clear\(\)/);
   });

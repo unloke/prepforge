@@ -152,7 +152,7 @@ export function createSettingsView({
     downloads.render();
   }
 
-  const NET_TITLE = { big: "99 MB download, about 450 MB of memory per worker", lite: "2 MB download, little memory" };
+  const NET_TITLE = { big: "99 MB download", lite: "2 MB download" };
   function renderEngineProfile() {
     const profile = engineProfile();
     const setup = engineSetupState();
@@ -187,7 +187,7 @@ export function createSettingsView({
       detectBtn.textContent = probing ? "Cancel" : "Detect";
       detectBtn.dataset.action = probing ? "cancel" : "detect";
       detectBtn.disabled = busy && !probing;
-      detectBtn.title = probing ? "Stop measuring; the last setup stays" : "Find the fastest setup for this device";
+      detectBtn.title = probing ? "" : "Find the fastest setup";
     }
     const resetRow = document.getElementById("settings-engine-reset-row");
     if (resetRow) resetRow.hidden = !(profile.source === "user" && detection.detected && detection.detected.source !== "fallback");
@@ -323,7 +323,7 @@ export function createSettingsView({
     list.innerHTML = html`${feedback}${accounts
       .map(
         (account) =>
-          html`<div class="conn-row" data-account-id="${account.id}"><span class="conn-name"><a class="conn-user" href="https://lichess.org/@/${encodeURIComponent(account.username)}" target="_blank" rel="noopener">${account.username}</a>${account.is_primary ? html` <span class="conn-primary">Primary</span>` : ""}</span><span class="conn-actions"><button type="button" class="btn ghost icon sm conn-menu-btn" data-conn-action="menu" aria-label="Account actions for ${account.username}" aria-haspopup="menu" aria-expanded="false">⋯</button><span class="conn-menu" role="menu" popover>${account.is_primary
+          html`<div class="conn-row" data-account-id="${account.id}"><span class="conn-name"><a class="conn-user" href="https://lichess.org/@/${encodeURIComponent(account.username)}" target="_blank" rel="noopener">${account.username}</a>${account.is_primary ? html` <span class="conn-primary">Primary</span>` : ""}</span><span class="conn-actions"><button type="button" class="btn icon sm conn-menu-btn" data-conn-action="menu" aria-label="Account actions for ${account.username}" aria-haspopup="menu" aria-expanded="false">⋯</button><span class="conn-menu" role="menu" popover>${account.is_primary
             ? ""
             : html`<button type="button" class="conn-menu-item" role="menuitem" data-conn-action="primary">Set primary</button>`}<button type="button" class="conn-menu-item is-danger" role="menuitem" data-conn-action="unlink">Unlink</button></span></span></div>`,
       )}`;

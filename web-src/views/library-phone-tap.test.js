@@ -16,10 +16,6 @@ function rule(selector) {
 }
 
 it("Library phone controls take the shared control height", () => {
-  // One shared rule gives every button, tab and chip the control height (36px
-  // since round 5, the competitors' size); a Library control that is one of
-  // those gets it there, not from a copy.
-  expect(css).toMatch(/\.btn,\n  \.btn\.sm,[\s\S]*?\{ min-height: var\(--control-h\); height: var\(--control-h\); \}/);
   // No Library button is given a height of its own: the shared rule owns it.
   expect(css).not.toMatch(/#view-dashboard :is\(\.today, \.step\)[^{]*\{[^}]*height:\s*\d+px/);
   // Inline visible row menu button (no clip-path hiding or absolute overlay).
@@ -34,18 +30,6 @@ it("keeps the phone Actions button inline in its own grid column", () => {
   expect(menu).toMatch(/grid-column:\s*2/);
   expect(menu).toMatch(/width:\s*36px/);
   expect(menu).toMatch(/height:\s*36px/);
-});
-
-// The two buttons a dead-end Library screen offers — "Clear filter" on a search
-// that matches nothing, "Try again" when the list could not load — are
-// `.btn.sm`, which the phone block had overridden to 36px. Both are the only way
-// out of their state, so both take the floor, from the shared rule.
-it("the dead-end buttons on the Library take the shared control height", () => {
-  const sm = rule(".btn,\n  .btn.sm,");
-  expect(sm).toMatch(/min-height:\s*var\(--control-h\)/);
-  expect(sm).toMatch(/height:\s*var\(--control-h\)/);
-  // Neither is given a smaller box of its own.
-  expect(css).not.toMatch(/data-lib-action="clear-filter"[^}]*height:\s*3\dpx/);
 });
 
 // Source chips (Games and Scout share them) are drawn at the phone's 36px

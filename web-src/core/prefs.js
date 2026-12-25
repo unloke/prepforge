@@ -52,6 +52,7 @@ export const APPEARANCE_DEFAULTS = Object.freeze({
   boardFrame: DEFAULT_BOARD_FRAME,
   boardRadius: DEFAULT_BOARD_RADIUS,
   arrowOpacity: DEFAULT_ARROW_OPACITY,
+  markStyle: "ink", // the player's own arrows and circles: "ink" brush strokes or "plain"
   uiFont: DEFAULT_UI_FONT,
   fontScale: DEFAULT_FONT_SCALE,
   density: DEFAULT_DENSITY,
@@ -207,7 +208,7 @@ export function applyPref(name) {
   if (name === "legalMoves" || name === "lastMoveHighlight" || name === "moveBadges") {
     Object.values(boards).forEach((b) => b && b._updateClasses && b._updateClasses());
   }
-  if (name === "branchArrows") {
+  if (name === "branchArrows" || name === "markStyle") {
     Object.values(boards).forEach((b) => b && b._renderArrows && b._renderArrows());
   }
   if (name === "bestArrow" && !pref("bestArrow")) {

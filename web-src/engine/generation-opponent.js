@@ -1,87 +1,56 @@
 import { SOURCE, PROTECTED_SOURCES, moverCp, oppViability, oppAlphaCrit } from "./generation-tree.js";
+import { branchMoves } from "./build-generate-settings.js";
 
+const RARE_REPLY = 0.02; // below this, a reply is prepared only when it is the engine's critical one
+
+// The opponent's side of the plan. The trunk follows their most played reply for
+// `left` more moves; every other reply is a branch, shorter the less it is played.
+// At zero coverage there is only the trunk.
 export function createOpponentPlanner({
   hasBoardSemantics,
   chess,
   repertoireColor,
   openingScope,
+  coverage,
   checkAbort,
-  work,
-  maxPlies,
   isNodeTerminal,
   scopedKey,
-  expandedOppKeys,
   enqueue,
-  plyDiscount,
   emit,
   searchOpponent,
   queryNodeSf,
-  compoundDecay,
-  stepKeep,
-  summary,
   upsertChild,
   prepareAnswer,
 }) {
-  function handoverState(fen, ply, sidelinesTaken, prevPhase, quietStreak, lastOwnCp, prevOwnCp) {
-    if (!hasBoardSemantics) return { factor: 1, phase: "opening", resolved: false };
-    const info = chess.inspectPosition(fen, repertoireColor);
-    if (openingScope && info.phase !== "opening" && prevPhase !== "opening" && quietStreak >= 2 && !info.inCheck)
-      return { factor: 0.05, phase: info.phase, resolved: true };
-    if (lastOwnCp != null && !info.inCheck && quietStreak >= 1) {
-      if (lastOwnCp <= -320) return { factor: 0.05, phase: info.phase, resolved: true };
-      const punished =
-        sidelinesTaken > 0 &&
-        (lastOwnCp >= 105 || (prevOwnCp != null && lastOwnCp - prevOwnCp >= 48 && lastOwnCp >= 65));
-      if ((sidelinesTaken === 0 && lastOwnCp >= 250) || punished)
-        return { factor: 0.16, phase: info.phase, resolved: true };
-    }
-    if (openingScope && ply >= 10 && info.maturity >= 0.99 && quietStreak >= 2 && !info.inCheck)
-      return { factor: 0.28, phase: info.phase, resolved: true };
-    return { factor: 1, phase: info.phase, resolved: false };
+  const expandedLeft = new Map(); // position -> moves already prepared below it
+
+  // A branch ends early once the opening is over, or the game is won or lost.
+  function settled(info, { sidelines, prevPhase, quietStreak, lastOwnCp, prevOwnCp }) {
+    if (!info || info.inCheck) return false;
+    if (openingScope && info.phase !== "opening" && prevPhase !== "opening" && quietStreak >= 2) return true;
+    if (lastOwnCp == null || quietStreak < 1) return false;
+    const punished =
+      sidelines > 0 && (lastOwnCp >= 105 || (prevOwnCp != null && lastOwnCp - prevOwnCp >= 48 && lastOwnCp >= 65));
+    return punished || Math.abs(lastOwnCp) >= 300;
   }
 
   async function expandOpponent(state) {
-    const {
-      node,
-      ply,
-      trueReach,
-      spineReach,
-      isCoTrunk,
-      commitPrio,
-      commitStepsLeft,
-      sidelinesTaken,
-      tier,
-      prevPhase,
-      quietStreak,
-      lastOwnCp,
-      prevOwnCp,
-      sfOppHint,
-    } = state;
+    const { node, ply, left, trunk, reach, sidelines, quietStreak, lastOwnCp, sfOppHint } = state;
     checkAbort();
-    if (work.remaining === 0 || ply + 2 > maxPlies || isNodeTerminal(node)) return;
-    if (hasBoardSemantics && tier === 0) {
-      const k = scopedKey(node, new Set(node.children.filter((c) => !c.enabled).map((c) => c.moveUci)));
-      if (expandedOppKeys.has(k)) {
-        enqueue(1, trueReach * plyDiscount ** ply * 0.02, () =>
-          expandOpponent({
-            ...state,
-            spineReach: spineReach * 0.02,
-            isCoTrunk: false,
-            commitPrio: 0,
-            commitStepsLeft: 0,
-            tier: 1,
-          }),
-        );
-        return;
-      }
-      expandedOppKeys.add(k);
+    if (left <= 0 || isNodeTerminal(node)) return;
+    const info = hasBoardSemantics ? chess.inspectPosition(node.fen, repertoireColor) : null;
+    if (!trunk && settled(info, state)) return;
+    if (hasBoardSemantics) {
+      const key = scopedKey(node, new Set(node.children.filter((c) => !c.enabled).map((c) => c.moveUci)));
+      if (expandedLeft.get(key) >= left) return; // the same position is prepared by another move order
+      expandedLeft.set(key, left);
     }
 
     emit({ type: "expanded", relativePly: ply });
     let { best, bestCp, useDual, userProbs, theoryProbs, disabled } = await searchOpponent(
       node,
       ply,
-      sidelinesTaken,
+      sidelines,
       sfOppHint,
     );
     const savedReplies = new Map(node.children.filter((c) => c.enabled).map((c) => [c.moveUci, c])),
@@ -109,228 +78,113 @@ export function createOpponentPlanner({
       return { wMap, capTot };
     };
 
-    let { wMap: pTilde, capTot } = buildPrior(best?.moveUci, bestCp),
-      aCrit = 0;
-    const aMax = 0.23 * oppViability(bestCp);
+    let { wMap: prior, capTot } = buildPrior(best?.moveUci, bestCp),
+      critical = 0;
+    const maxCritical = 0.23 * oppViability(bestCp);
     if (
       best &&
       bestCp != null &&
       bestCp < 9000 &&
-      tier === 0 &&
-      sidelinesTaken <= 1 &&
-      trueReach >= 0.06 &&
+      (trunk || (sidelines <= 1 && reach >= 0.06)) &&
       userProbs.size > 0 &&
-      aMax > 0.01 &&
-      (pTilde.get(best.moveUci) ?? 0) < aMax * capTot
+      maxCritical > 0.01 &&
+      (prior.get(best.moveUci) ?? 0) < maxCritical * capTot
     ) {
       const c2 = await queryNodeSf(node, 2, disabled);
       if (c2.length) {
         best = c2[0];
         bestCp = moverCp(best.evaluation, node.sideToMove);
         moves.add(best.moveUci);
-        ({ wMap: pTilde, capTot } = buildPrior(best.moveUci, bestCp));
-        aCrit = oppAlphaCrit(bestCp, c2.length >= 2 ? moverCp(c2[1].evaluation, node.sideToMove) : null);
+        ({ wMap: prior, capTot } = buildPrior(best.moveUci, bestCp));
+        critical = oppAlphaCrit(bestCp, c2.length >= 2 ? moverCp(c2[1].evaluation, node.sideToMove) : null);
       }
     }
+
     const rows = [];
-    let entropy = 0;
     for (const uci of moves) {
       const saved = savedReplies.get(uci),
         isBest = uci === best?.moveUci,
         isMate = isBest && bestCp >= 9000,
-        rawUserProb = userProbs.has(uci) ? userProbs.get(uci) : null,
-        pu = rawUserProb ?? 0;
-      if (PROTECTED_SOURCES.has(saved?.source) && rawUserProb != null && saved.maiaProbability == null) {
-        upsertChild(node, uci, saved.source, null, rawUserProb);
+        userProb = userProbs.has(uci) ? userProbs.get(uci) : null;
+      if (PROTECTED_SOURCES.has(saved?.source) && userProb != null && saved.maiaProbability == null) {
+        upsertChild(node, uci, saved.source, null, userProb);
       }
-      let pb = pTilde.get(uci) ?? 0;
-      if (isMate) pb = Math.max(pb, 0.55);
-      else if (isBest && aCrit > 0) pb = Math.max(pb, capTot > 0 ? aCrit * capTot : aCrit);
-      if (saved && (PROTECTED_SOURCES.has(saved.source) || saved.isMainline))
-        pb = Math.max(pb, saved.isMainline ? 0.35 : 0.12);
-      else if (pb <= 0 && isBest) pb = 1e-3;
-      if (!saved && pb <= 0) continue;
-      if (pb > 1e-6) entropy -= pb * Math.log(pb);
-      rows.push({ uci, saved, isBest, isMate, rawUserProb, pu, pb });
+      let share = prior.get(uci) ?? 0;
+      if (isMate) share = Math.max(share, 0.55);
+      else if (isBest && critical > 0) share = Math.max(share, capTot > 0 ? critical * capTot : critical);
+      if (!saved && !isBest && share <= 0) continue;
+      rows.push({ uci, saved, isBest, isMate, userProb, share });
     }
-    rows.sort(
-      (a, b) => Number(b.isMate) - Number(a.isMate) || b.pb - a.pb || (a.uci < b.uci ? -1 : a.uci > b.uci ? 1 : 0),
-    );
     if (!rows.length) return;
+    const played = (row) => prior.get(row.uci) ?? 0;
+    const by = (weight) => (a, b) => weight(b) - weight(a) || (a.uci < b.uci ? -1 : 1);
+    rows.sort(by((row) => row.share));
+    // The line goes on through the saved main move, else through what opponents play most:
+    // a mate they rarely find is answered, but never ends the trunk.
+    const main = rows.find((row) => row.saved?.isMainline) ?? [...rows].sort(by(played))[0];
+    rows.splice(rows.indexOf(main), 1);
+    rows.unshift(main);
 
-    const isDiffuse = Math.exp(entropy) >= 4.1,
-      p1 = Math.max(rows[0].pb, 1e-6),
-      disc = plyDiscount ** ply;
-    const {
-      factor: hFactor,
-      phase: curPhase,
-      resolved,
-    } = handoverState(node.fen, ply, sidelinesTaken, prevPhase, quietStreak, lastOwnCp, prevOwnCp);
-    let cum = 0;
-    for (let rankIdx = 0; rankIdx < rows.length; rankIdx++) {
-      const { uci, saved, isBest, isMate, rawUserProb, pu, pb } = rows[rankIdx];
-      const maxP = Math.max(pb, pu);
-      const moveTier =
-        !saved && rankIdx >= 1 && (maxP < 0.018 || (rankIdx >= 2 && cum >= 0.91 && maxP < 0.052))
-          ? Math.max(tier, 1)
-          : tier;
-      cum += pb;
-
-      const appliedHint = hasBoardSemantics ? chess.applyUci(node.fen, uci) : null;
-      const isForcing = !!appliedHint?.isForcing,
-        isPawnBreak = !!appliedHint?.isPawnBreak;
-      const fMult = isForcing ? 1.15 : isPawnBreak ? 1.04 : 1,
-        childTrueReach = trueReach * pb;
-      let rawPrio,
-        nextSpine = childTrueReach,
-        nextCoTrunk = isCoTrunk,
-        nextCommit = 0,
-        nextCommitSteps = 0,
-        nextSidelines = sidelinesTaken;
-
-      if (rankIdx === 0) {
-        if (sidelinesTaken === 0) {
-          nextSpine = ply <= 1 ? childTrueReach : spineReach * pb ** 0.45;
-          rawPrio = Math.max(childTrueReach, nextSpine) * disc * hFactor * fMult;
-        } else {
-          if (isCoTrunk) nextSpine = spineReach * pb ** 0.56;
-          const base = isCoTrunk
-            ? Math.max(childTrueReach, nextSpine)
-            : childTrueReach * compoundDecay ** Math.max(0, sidelinesTaken - 1);
-          rawPrio = base * disc * hFactor * fMult;
-          if (!resolved && commitStepsLeft > 0 && pb >= 0.11) {
-            rawPrio = Math.max(rawPrio, commitPrio * stepKeep(commitStepsLeft));
-            nextCommit = commitStepsLeft === 2 ? commitPrio : 0;
-            nextCommitSteps = commitStepsLeft - 1;
-          }
-        }
-      } else {
-        nextSidelines = sidelinesTaken + 1;
-        if (ply <= 1) {
-          rawPrio = trueReach * pb * (rankIdx <= 2 ? 1 : 1 / (1 + 0.28 * (rankIdx - 2))) * disc * hFactor * fMult;
-        } else {
-          const breadthFac = 1 / (1 + 0.38 * Math.max(0, rankIdx - 1));
-          const diffuseFac = isDiffuse && !isForcing && !isPawnBreak && pb < 0.22 ? 0.55 : 1;
-          const effParent =
-            (sidelinesTaken === 0 || isCoTrunk
-              ? trueReach ** 0.56 * spineReach ** 0.44
-              : trueReach * compoundDecay ** sidelinesTaken) * (isCoTrunk ? compoundDecay : 1);
-          rawPrio =
-            (0.78 * effParent * pb * (pb / p1) ** 0.4 * diffuseFac + 0.22 * trueReach * (0.75 * pu + 0.25 * pb)) *
-            breadthFac *
-            disc *
-            hFactor *
-            fMult;
-        }
-        nextCoTrunk = ply <= 1 && rankIdx === 1 && pb >= 0.24;
-        if (!resolved && moveTier === 0 && nextSidelines <= 2) {
-          nextCommit = rawPrio * (ply === 0 ? 0.8 : 1);
-          nextCommitSteps = pb >= 0.18 && sidelinesTaken === 0 && ply >= 1 ? 2 : 1;
-        }
-      }
-
-      const qAfterOpp = appliedHint?.isQuiet !== false ? quietStreak + 1 : 0;
-      enqueue(moveTier, (isMate ? 1e9 : rawPrio) * (moveTier >= 1 ? 0.02 : 1), async () => {
+    const total = rows.reduce((sum, row) => sum + row.share, 0),
+      top = Math.max(...rows.map((row) => row.share), 1e-6);
+    let answered = 0;
+    for (const [rank, row] of rows.entries()) {
+      const { uci, saved, isBest, isMate, userProb, share } = row;
+      const wanted = share >= RARE_REPLY * capTot && answered < coverage * total - 1e-9;
+      if (rank > 0 && (!coverage || (!saved && !isMate && !wanted))) continue;
+      answered += share;
+      const applied = hasBoardSemantics ? chess.applyUci(node.fen, uci) : null;
+      const childTrunk = trunk && rank === 0,
+        childLeft = rank === 0 ? left - 1 : branchMoves(left, share / top),
+        childReach = reach * share,
+        childSidelines = sidelines + Number(rank > 0);
+      enqueue(childTrunk ? Infinity : childReach, childLeft, async () => {
         checkAbort();
-        const before = summary.addedCount;
         const source = isBest ? SOURCE.GENERATED_STOCKFISH : (saved?.source ?? SOURCE.GENERATED_MAIA3);
         const child = PROTECTED_SOURCES.has(saved?.source)
           ? saved
-          : upsertChild(node, uci, source, isBest ? best.evaluation : null, rawUserProb, appliedHint);
-        const { answers, voiSig, ownCp, oppHint } = await prepareAnswer(
+          : upsertChild(node, uci, source, isBest ? best.evaluation : null, userProb, applied);
+        const { answers, ownCp, oppHint } = await prepareAnswer(
           child,
           ply + 1,
-          nextSidelines,
-          appliedHint?.capturedSquare ?? null,
-          nextCoTrunk && ply <= 1,
+          childSidelines,
+          applied?.capturedSquare ?? null,
+          childTrunk || (ply <= 1 && rank === 1 && share >= 0.24),
         );
-        if (summary.addedCount > before) work.remaining--;
-        for (const answer of answers) {
-          const ansCp = answers.length > 1 ? moverCp(answer.engineEvaluation, child.sideToMove) : ownCp;
-          scheduleOpponent({
-            node: answer,
-            ply: ply + 2,
-            trueReach: childTrueReach,
-            spineReach: nextSpine,
-            isCoTrunk: nextCoTrunk,
-            commitPrio: nextCommit,
-            commitStepsLeft: nextCommitSteps,
-            sidelinesTaken: nextSidelines,
-            tier: moveTier,
-            prevPhase: curPhase,
-            quietStreak: answer.isQuiet !== false ? qAfterOpp + 1 : 0,
-            lastOwnCp: ansCp,
-            prevOwnCp: lastOwnCp,
-            voiSig,
-            sfOppHint: oppHint,
-          });
-        }
+        continueFrom(answers, {
+          ply: ply + 2,
+          left: childLeft,
+          trunk: childTrunk,
+          reach: childReach,
+          sidelines: childSidelines,
+          prevPhase: info?.phase ?? "opening",
+          quietStreak: applied?.isQuiet !== false ? quietStreak + 1 : 0,
+          prevOwnCp: lastOwnCp,
+          ownCp,
+          sfOppHint: oppHint,
+        });
       });
     }
   }
 
-  function scheduleOpponent(s) {
-    if (work.remaining === 0 || s.ply + 2 > maxPlies || isNodeTerminal(s.node)) return;
-    if (
-      hasBoardSemantics &&
-      s.tier === 0 &&
-      expandedOppKeys.has(
-        scopedKey(s.node, new Set(s.node.children.filter((c) => !c.enabled).map((c) => c.moveUci))),
-      )
-    ) {
-      enqueue(1, s.trueReach * plyDiscount ** s.ply * 0.02, () =>
-        expandOpponent({
-          ...s,
-          spineReach: s.spineReach * 0.02,
-          isCoTrunk: false,
-          commitPrio: 0,
-          commitStepsLeft: 0,
-          tier: 1,
-        }),
-      );
-      return;
+  // Our main answer carries the line on; another prepared answer is a branch of it.
+  function continueFrom(answers, { ownCp, ...state }) {
+    const main = answers.find((answer) => answer.isMainline) ?? answers[0];
+    for (const answer of coverage ? answers : [main]) {
+      if (!answer) break;
+      const isMain = answer === main;
+      const next = {
+        ...state,
+        node: answer,
+        left: isMain ? state.left : branchMoves(state.left + 1, 0.5),
+        trunk: state.trunk && isMain,
+        reach: isMain ? state.reach : state.reach / 2,
+        quietStreak: answer.isQuiet !== false ? state.quietStreak + 1 : 0,
+        lastOwnCp: isMain ? ownCp : moverCp(answer.engineEvaluation, repertoireColor),
+      };
+      if (next.left > 0) enqueue(next.trunk ? Infinity : next.reach, next.left, () => expandOpponent(next));
     }
-    const boost = 1 + 0.48 * Math.min(0.35, s.voiSig || 0);
-    const trAdj = s.trueReach * boost,
-      spAdj = s.spineReach * boost,
-      cmAdj = (s.commitPrio || 0) * boost;
-    const { factor: hFactor, resolved } = handoverState(
-      s.node.fen,
-      s.ply,
-      s.sidelinesTaken,
-      s.prevPhase,
-      s.quietStreak,
-      s.lastOwnCp,
-      s.prevOwnCp,
-    );
-    const disc = plyDiscount ** s.ply,
-      effStepsLeft = resolved ? 0 : s.commitStepsLeft || 0,
-      effCoTrunk = s.isCoTrunk && !resolved;
-    let ubPrio =
-      s.ply <= 1
-        ? 1
-        : s.sidelinesTaken === 0
-          ? Math.max(trAdj, spAdj * 0.68) * disc * hFactor
-          : effCoTrunk
-            ? Math.max(
-                Math.max(trAdj, spAdj * 0.6) * disc * hFactor,
-                effStepsLeft > 0 ? cmAdj * stepKeep(effStepsLeft) : 0,
-              )
-            : effStepsLeft > 0
-              ? cmAdj * stepKeep(effStepsLeft)
-              : trAdj * compoundDecay ** Math.max(0, s.sidelinesTaken - 1) * disc * hFactor * 0.4;
-    if (s.tier >= 1) ubPrio *= 0.02;
-    enqueue(s.tier, ubPrio, () =>
-      expandOpponent({
-        ...s,
-        isCoTrunk: effCoTrunk,
-        trueReach: trAdj,
-        spineReach: spAdj,
-        commitPrio: cmAdj,
-        commitStepsLeft: effStepsLeft,
-      }),
-    );
   }
 
-  return { expandOpponent, scheduleOpponent };
+  return { expandOpponent, continueFrom };
 }

@@ -12,20 +12,35 @@
   stroke-linejoin: round;
 }
 .today-streak[data-lit="1"] .today-flame { color: var(--accent-text); }
-:root[data-theme="dark"] .lib-cell-rep .color-dot.black {
-  background: #141311;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
-}
 
 @media (min-width: 761px) {
   #view-dashboard .lib .today {
     background: transparent;
     border: 0;
-    border-bottom: 1px solid var(--line);
+    position: relative;
     border-radius: 0;
-    padding: 12px 0 24px;
+    padding: 12px 0 26px;
     gap: 10px 28px;
   }
+  /* The rule under the headline is the way in: a board arrow drawn from the
+     day's number to the word at its head. */
+  #view-dashboard .today > .btn.onward { position: static; height: 30px; min-height: 0; padding-inline-end: 34px; align-self: end; font-size: 19px; }
+  #view-dashboard .today > .btn.onward::before {
+    inset: auto 9px 13px 0;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--line) 45%, var(--accent) 88%);
+  }
+  #view-dashboard .today > .btn.onward::after {
+    position: absolute;
+    inset: auto 0 4px auto;
+    width: 15px;
+    height: 20px;
+    background: var(--accent);
+    mask: none;
+    clip-path: polygon(0 0, 100% 50%, 0 100%, 22% 50%);
+  }
+  #view-dashboard .today-aside { align-self: end; padding-bottom: 5px; }
   #view-dashboard .today-streak {
     flex-direction: row;
     align-items: center;
@@ -49,15 +64,6 @@
   #view-dashboard .today-queue {
     font: 400 28px/1.18 var(--serif);
     letter-spacing: -0.015em;
-  }
-  #view-dashboard:has(#dashboard-today:not([hidden]) #dashboard-train-now) #dashboard-new-rep.primary {
-    background: var(--surface-3);
-    border-color: transparent;
-    color: var(--text);
-  }
-  #view-dashboard:has(#dashboard-today:not([hidden]) #dashboard-train-now) #dashboard-new-rep.primary:hover:not(:disabled) {
-    background: var(--line);
-    color: var(--text);
   }
 }
 

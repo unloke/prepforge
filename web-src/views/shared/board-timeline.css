@@ -54,9 +54,9 @@
   flex: none;
   height: 20px;
   padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--key);
   color: var(--muted);
   font: inherit;
   font-size: 12px;
@@ -67,7 +67,7 @@
   visibility: hidden;
   pointer-events: none;
 }
-.focus-reset:hover { color: var(--text); border-color: var(--line-strong); }
+.focus-reset:hover { background: var(--key-hover); color: var(--text); }
 
 /* ‹ / › step one ply. Small beside the ticks on a desktop; on a phone they are
    the way through the line, so they take a thumb-sized key. */

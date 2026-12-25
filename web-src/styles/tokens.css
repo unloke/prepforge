@@ -46,10 +46,11 @@
   --panel: #f9faf7;      /* surface: one step lighter, separated by form rules */
   --panel-soft: #eef0eb; /* quiet fill inside a surface */
   --surface-3: #e5e8e2;  /* active step: hover, pressed, recessed track */
-  --key: var(--surface-3);  /* a button's resting fill: a key, never an outline */
-  --key-hover: var(--line);
-  --key-top: rgba(255, 255, 255, 0.75); /* the light on a key's top edge */
-  --key-lip: rgba(20, 28, 32, 0.16);    /* the lip it stands on; a press takes it away */
+  /* A button's fill at rest, under a pointer, pressed. One step past
+     --surface-3, so a button still shows on a recessed ground (the dock). */
+  --key: var(--line);
+  --key-hover: color-mix(in srgb, var(--line), var(--line-strong));
+  --key-press: var(--line-strong);
   --float: #ffffff;      /* raised: anything that floats over the page */
 
   /* -- Text ------------------------------------------------------------ */
@@ -80,9 +81,9 @@
 
   /* Ink on an accent fill: white on the default blue in light. */
   --accent-ink: #ffffff;
-  /* The accent fill under a pointer, and the lip of an accent key. */
+  /* The accent fill under a pointer, and pressed. */
   --accent-hover: color-mix(in srgb, var(--accent) 88%, #000);
-  --accent-lip: color-mix(in srgb, var(--accent) 62%, #000);
+  --accent-press: color-mix(in srgb, var(--accent) 76%, #000);
   /* Text-safe companion for --accent (AA on panel/panel-soft/bg and on
      --accent-soft; pinned by visual-system.test.js). */
   --accent-text: #2433ac;
@@ -154,12 +155,12 @@
 
 
   /* -- Explorer result bar ---------------------------------------------- */
-  --explorer-white: #efece4;
-  --explorer-draw: #9aafa2;
-  --explorer-black: #383d3b;
-  --explorer-track: #d4d9d2;
-  --explorer-white-ink: #272a28;
-  --explorer-draw-ink: #18221d;
+  --explorer-white: #ffffff;
+  --explorer-draw: #a8aeb2;
+  --explorer-black: #33383c;
+  --explorer-track: var(--line);
+  --explorer-white-ink: #1a1e21;
+  --explorer-draw-ink: #1a1e21;
 
   /* Eval bars: a near-white and a near-black face, never two greys. */
   --eval-side-white: #f4f7fc;
@@ -191,6 +192,7 @@
   --control-h: 32px;    /* default button, field, select (44px on phones) */
   --rail-w: 76px;
   --control-h-sm: var(--control-h); /* .btn.sm: the same height, smaller type and padding */
+  --hit: 0px;           /* how far a button's target reaches past its paint */
   --menu-row-h: 30px;   /* one row in a menu or popover (48px on phones) */
   /* -- Spacing scale ----------------------------------------------------
      Two gaps do the work: between cards, and between the groups a page is
@@ -252,10 +254,6 @@
   --panel-soft: #181b20;
   --surface-3: #1f2329;
   --float: #1b1f25;
-  --key: #262b32;
-  --key-hover: #303640;
-  --key-top: rgba(255, 255, 255, 0.06);
-  --key-lip: rgba(0, 0, 0, 0.5);
 
   /* Text */
   --text: #e4e7e9;
@@ -329,12 +327,12 @@
 
   /* Explorer W/D/B bar: the draw grey sits between the two ends and the Black
      end is lifted off the panel so it never melts into the background. */
-  --explorer-white: #deddd5;
-  --explorer-draw: #90a79a;
-  --explorer-black: #484e4b;
-  --explorer-track: #343a36;
-  --explorer-white-ink: #232724;
-  --explorer-draw-ink: #17211c;
+  --explorer-white: #e4e7e9;
+  --explorer-draw: #868e95;
+  --explorer-black: #3a4148;
+  --explorer-track: var(--line);
+  --explorer-white-ink: #14181b;
+  --explorer-draw-ink: #0f1114;
   --eval-side-white: #edf3fb;
   --eval-side-black: #111720;
 }

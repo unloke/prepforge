@@ -154,7 +154,7 @@ describe("replay hotspots mode", () => {
     expect(html).toContain('class="num">2… e6</span>');
     expect(html).toContain("Caro-Kann: Advance");
     expect(html).toContain("×3 · 50%");
-    expect(html).toContain('class="wdl"');
+    expect(html).toContain('class="hs-wdl num"');
     // The focus pane shows the hotspot: count line, actions and the games list.
     expect(html).toContain("in 3 games");
     expect(html).toContain("1W · 1D · 1L");

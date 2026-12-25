@@ -1,0 +1,26 @@
+/* Scout's list of players (scout-list.js): ruled lines, numbered like moves. */
+.scout-ask { width: 100%; }
+.scout-list { display: flex; flex-direction: column; width: 100%; counter-reset: player; }
+.scout-names { display: block; max-height: min(312px, calc(var(--study-h) - 330px)); margin: 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
+.scout-names li { display: flex; align-items: center; height: 52px; border-bottom: 1px solid var(--line); counter-increment: player; animation: start-write 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+/* The numbers wait for a second line: one name is an answer, not a list. */
+.scout-names:not(:empty) ~ .written-line { counter-increment: player; }
+.scout-names li::before,
+.scout-names:not(:empty) ~ .written-line::before { content: counter(player) "."; flex: none; width: 34px; color: var(--label); font: 400 17px/1 var(--serif); font-variant-numeric: tabular-nums; }
+.scout-name { min-width: 0; overflow: hidden; font: 400 24px/1.3 var(--serif); letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; background: linear-gradient(var(--danger) 0 0) 0 56% / 0 2px no-repeat; transition: background-size var(--dur) var(--ease-out), color var(--dur) var(--ease-out); }
+/* Reaching for the cross already draws the line through the name. */
+.scout-names li:has(.scout-strike:is(:hover, :focus-visible)) .scout-name { background-size: 100% 2px; color: var(--muted); }
+.scout-strike { display: grid; flex: none; place-items: center; width: 44px; height: 44px; margin-inline-start: auto; padding: 0; border: 0; background: none; color: var(--label); cursor: pointer; }
+.scout-strike:hover { color: var(--danger); }
+.scout-strike svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.scout-list .field-error { min-height: 1.4em; margin: 8px 0 0; color: var(--danger); }
+.scout-list-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.scout-list-foot > .scout-history { margin-inline-start: auto; }
+.scout-list-foot .scout-history-panel { inset-inline: auto 0; max-height: 40vh; overflow-y: auto; }
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
+  /* The list grows down over the board, never under the tab bar. */
+  .first-state > .scout-ask { order: -1; }
+  .scout-names { max-height: 220px; }
+  .scout-names li { height: 44px; }
+  .scout-name { font-size: 20px; }
+}

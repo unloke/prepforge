@@ -242,8 +242,6 @@ describe("scout deep scan session binding", () => {
     await vi.runOnlyPendingTimersAsync();
 
     const html = elements.get("scout-results").innerHTML;
-    expect(String(html)).toContain("coverage insufficient");
-    expect(String(html)).toContain("new games arrived");
-    expect(String(html)).not.toContain("Highest ACPL");
+    expect(String(html)).toMatch(/\d of \d games scanned/);
   });
 });

@@ -136,10 +136,8 @@
 /* The team's name and the caller's role, one unit in the head. */
 .team-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .team-title h2 { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Beside the serif name the role steps back, so it never reads as part of it. */
-.team-title .team-role-badge { color: var(--muted); font-weight: 400; }
-/* Delete stands apart from rename and close. */
-#team-detail-delete { margin-inline: 10px; }
+/* The directory stays beside an open team, so only the phone needs a way back. */
+@media (min-width: 761px) { #team-detail-close { display: none; } }
 .teams:has(.team-detail:not([hidden])) > .team-empty.first-state { display: none; }
 .team-tabs-bar {
   display: flex;
@@ -183,7 +181,6 @@
 .teams .tabs button:hover { color: var(--text); }
 .teams .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .teams .tabs .count[hidden] { display: none; }
-[data-team-panel][hidden] { display: none; }
 
 /* Only newly shown panes enter; refreshes and the view's own arrival do not. */
 @media (prefers-reduced-motion: no-preference) {
@@ -192,19 +189,48 @@
   }
 }
 
-/* The active pane's action shares the tab strip on desktop/tablet so there is
-   no empty row between the tabs and the first member/repertoire row. */
-.sub-head {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 4px 0;
+/* The next member is an empty seat; the next repertoire is a blank line. */
+.team-seat,
+.team-blank-line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 16px; border: 0; background: none; color: var(--muted); font: 16px var(--serif); text-align: left; cursor: pointer; }
+:is(.team-seat, .team-blank-line)[hidden] { display: none; }
+:is(.team-seat, .team-blank-line):hover { color: var(--accent-text); }
+:is(.team-seat, .team-blank-line)::before { content: "+"; flex: none; display: grid; place-items: center; width: 24px; height: 24px; font: 300 20px/1 var(--font); }
+.team-seat::before { border: 1px dashed currentColor; border-radius: 50%; }
+.team-blank-line { border-top: 1px solid var(--line); }
+@media (min-width: 761px) {
+  /* A team is read at once: who sits here, then what they share. */
+  .team-tabs-bar { display: none; }
+  #view-teams .team-detail { background: none; border: 0; box-shadow: none; overflow: visible; }
+  #view-teams .team-detail { padding-left: 24px; }
+  #view-teams .team-detail > .card-head { padding: 0 0 20px; }
+  #view-teams .team-detail .team-title h2 { font-size: 40px; letter-spacing: -0.02em; }
+  #team-panel-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 28px 20px; padding: 12px 0 36px; }
+  #team-members { display: contents; }
+  #view-teams #team-members > .mem-row,
+  .team-seat { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; min-height: 168px; padding: 0; border: 0; }
+  .team-member-row .avatar,
+  .member-skeleton .skeleton-dot,
+  .team-seat::before { width: 84px; height: 84px; font: 34px/1 var(--serif); }
+  .team-seat::before { font: 200 34px/1 var(--font); }
+  .team-member-row .mem-id { flex: none; flex-direction: column; flex-wrap: nowrap; gap: 0; max-width: 100%; }
+  .team-member-row .mem-id .name { font: 17px/1.3 var(--serif); }
+  .team-member-row .mem-id > .name + .sub::before { content: none; }
+  .team-member-row .team-member-tail { min-height: var(--control-h); }
+  /* Each shared repertoire is the position its lines part from. */
+  #team-panel-repertoires { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 28px 24px; align-items: start; }
+  #team-shared-repertoires { display: contents; }
+  #view-teams #team-shared-repertoires > .mem-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 8px; min-height: 0; padding: 0; border: 0; background: none; }
+  #team-panel-repertoires .position-thumbnail { grid-column: 1 / -1; width: 100%; }
+  #team-panel-repertoires .color-dot { display: none; }
+  #team-panel-repertoires .mem-id { grid-column: 1 / -1; flex-direction: column; flex-wrap: nowrap; gap: 0; }
+  #team-panel-repertoires .team-member-tail { justify-content: space-between; width: 100%; grid-column: 1 / -1; }
+  #team-panel-repertoires .mem-id .name { max-width: 100%; overflow: hidden; font: 17px/1.3 var(--serif); text-overflow: ellipsis; white-space: nowrap; }
+  #team-panel-repertoires .mem-id > .name + .sub::before { content: none; }
+  #team-panel-repertoires .mem-row:hover .name { color: var(--accent-text); }
+  /* The next one is an empty board. */
+  .team-blank-line { position: relative; display: grid; gap: 10px; min-height: 0; padding: 0; border: 0; font-size: 17px; line-height: 1.3; }
+  .team-blank-line::before { width: 100%; height: auto; aspect-ratio: 1; background: repeating-conic-gradient(var(--line) 0 25%, transparent 0 50%) 0 0 / 25% 25%; font: 200 34px/1 var(--font); }
 }
-.team-detail:has(#team-panel-members[hidden]) #team-add-member,
-.team-detail:has(#team-panel-repertoires[hidden]) #team-share-rep { display: none; }
-/* A role without the pane's action has nothing to put on that line. */
-.sub-head:not(:has(> .btn:not([hidden]))) { display: none; }
 .mem-row {
   display: flex;
   align-items: center;
@@ -240,10 +266,9 @@
   align-items: center;
   gap: 8px;
 }
-/* The role select is the shared field, sized to the member row. */
-select.team-role-select {
-  padding: 0 22px 0 8px;
-}
+/* The role is a word you can change, not a field to fill in. */
+select.team-role-select { width: auto; min-width: 0; padding: 0 20px 0 0; border-color: transparent; background-color: transparent; background-position: right 2px center; color: var(--muted); }
+select.team-role-select:hover { color: var(--text); }
 /* Detail-head and member-row icon actions are ghost: no border or fill until
    hover; delete turns red only on hover. */
 .teams .card-head .btn.icon:not(:disabled),
@@ -313,42 +338,10 @@ select.team-role-select {
 
 /* ---- Invite dialog ------------------------------------------------------ */
 
-/* Copy is the primary action; Revoke is a quiet, secondary danger action set
-   apart on the left so it isn't the most prominent button. Done/Close sits in
-   the title bar (where the app's sheets put Done), so the footer is one row of
-   link actions at every width: four buttons wrapped it into two. */
 .invite-modal .modal-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.invite-modal .invite-done {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-h);
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--accent-strong);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-.invite-modal .invite-done:hover { background: var(--surface-3); }
-.invite-modal .modal-footer { flex-wrap: nowrap; }
-.invite-modal .modal-footer [data-action="done"] { display: none; }
 /* With no link yet the body has nothing in it; its padding alone left a blank
    band between the title and the buttons. */
 .invite-modal .modal-body:not(:has(*)) { display: none; }
-.invite-modal .btn.danger-quiet {
-  flex: 0 0 auto;
-  margin-right: auto;
-  background: transparent;
-  border-color: transparent;
-  color: var(--danger);
-}
-.invite-modal .btn.danger-quiet:hover {
-  background: var(--danger-soft);
-  border-color: var(--danger);
-  color: var(--danger-strong);
-}
 
 /* ---- Phone-only parts ---------------------------------------------------- */
 
@@ -367,6 +360,8 @@ select.team-role-select {
    with a nav bar (back · name · ⋯), full-width tabs, two-line rows and the
    one primary action docked above the tab bar. Every row stays one row. */
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
+  [data-team-panel][data-off],
+  #view-teams .position-thumbnail { display: none; }
   #view-teams .teams { gap: var(--phone-gap); }
   #view-teams .card-head { min-height: 44px; padding: 4px 16px; }
   /* An open team is a pushed screen whose own head (back, name, ⋯) is the nav
@@ -468,7 +463,6 @@ select.team-role-select {
   #view-teams .shared-rep-row,
   #view-teams .team-shared-rep-row { min-height: 60px; }
   #view-teams #team-shared-repertoires > .team-shared-rep-row { min-height: 60px; }
-  #view-teams .team-copy { min-width: 64px; }
   #teams-shared[data-ui] > .shared-rep-row + .shared-rep-row { border-top: 1px solid var(--line); }
 
   /* The open team's head is a nav bar: back, the name with the caller's role
@@ -483,8 +477,7 @@ select.team-role-select {
     padding: 4px 8px;
   }
   #view-teams .team-detail > .card-head > :is(.spacer, #team-detail-rename, #team-detail-delete) { display: none; }
-  #view-teams #team-detail-invite:not([hidden]) { grid-column: 3; grid-row: 1; width: 44px; height: 44px; padding: 0; justify-content: center; background: none; }
-  #view-teams #team-detail-invite .invite-word { display: none; }
+  #view-teams #team-detail-invite:not([hidden]) { grid-column: 3; grid-row: 1; --h: 44px; min-width: 44px; }
   #team-detail-close {
     grid-column: 1;
     grid-row: 1;
@@ -518,14 +511,6 @@ select.team-role-select {
     font-size: 15px;
     line-height: 1.25;
   }
-  #view-teams .team-title .team-role-badge {
-    align-self: flex-start;
-    padding: 0;
-    background: none;
-    color: var(--muted);
-    font-size: 13px;
-    font-weight: 500;
-  }
   #view-teams .team-more { grid-column: 4; grid-row: 1; justify-self: center; align-self: center; display: inline-flex; width: 44px; height: 44px; padding: 0; justify-content: center; }
   #view-teams .team-more[hidden] { display: none; }
   #view-teams .team-more svg { fill: currentColor; }
@@ -547,12 +532,7 @@ select.team-role-select {
   #view-teams .tab-short { display: inline; }
   #view-teams .teams .tabs button { flex: 1 1 0; justify-content: center; min-height: 36px; padding: 0 6px; font-size: 14px; white-space: nowrap; }
 
-  #view-teams .team-detail .sub-head { display: none; }
-  #view-teams .team-invite-foot,
-  .invite-modal .invite-done { min-height: 36px; font-size: 15px; }
-  .invite-modal .modal-footer .btn { min-width: 0; padding: 0 10px; }
-  .invite-modal .modal-footer .btn.danger-quiet { padding: 0 4px; }
-
+  #view-teams .team-invite-foot { min-height: 36px; font-size: 15px; }
 }
 
 @media (min-width: 1021px) {
@@ -584,8 +564,7 @@ select.team-role-select {
 }
 .team-row { cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out); }
 
-.teams:is([data-empty="no-teams"], [data-empty="signed-out"]) > .card.dir,
-.teams[data-empty="no-teams"] > .incoming:has(.empty-state) { display: none; }
+.teams:is([data-empty="no-teams"], [data-empty="signed-out"]) > .card.dir { display: none; }
 
 .team-detail[inert] .btn { visibility: hidden; }
 .team-detail[aria-busy="true"] > .team-invite-foot { display: none; }

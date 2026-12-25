@@ -83,7 +83,6 @@
   #build-rep-header #build-menu { grid-column: 3; }
   #build-menu .bm-dots { font-size: 22px; line-height: 22px; }
 
-  #view-build #build-sidebar.is-empty #build-panes,
   #view-build:not([data-pane="explorer"], [data-pane="coverage"]) #build-inspector,
   #view-build:is([data-pane="explorer"], [data-pane="coverage"]) .build-tree-region,
   #build-inspector .dock-tabs { display: none; }
@@ -91,18 +90,15 @@
   #build-sidebar > .panel-body > * { order: 3; }
   #build-sidebar > .panel-body > .shared-banner { order: 0; }
   #build-sidebar > .panel-body > #build-inspector { order: 1; }
-  #build-sidebar > .panel-body > :is(.tree-wrap, #build-inspector, .opening-start),
+  #build-sidebar > .panel-body > :is(.tree-wrap, #build-inspector),
   #build-sidebar > .panel-body > .shared-banner:not([hidden]) {
     border: 0;
     border-radius: var(--radius-card);
     background: var(--panel);
   }
-  /* A shared repertoire: who shared it, then its two actions as one row that
-     fills the card, the copy (the primary) wider than Train. */
+  /* A shared repertoire: who shared it, then its two actions on one row. */
   #shared-banner .shared-banner-text { flex-basis: 100%; }
   #shared-banner .shared-banner-actions { flex: 1 1 100%; flex-wrap: nowrap; }
-  #shared-banner .shared-banner-actions > .btn { flex: 1 1 0; min-width: 0; }
-  #shared-banner .shared-banner-actions > .btn.primary { flex-grow: 2; }
   #view-build .tree-wrap { max-height: none; padding: 10px var(--build-pad, 12px); overflow: visible; line-height: 1.6; }
   #view-build .dock-resizer,
   #build-inspector .dock-fold { display: none; }
@@ -125,12 +121,10 @@
      Engine switch, Scan) closes the row at the right. Round 1 drew two rows: a
      full-width track, then the ⓘ, the save chip and the action. */
   #build-inspector .dock-head { gap: 8px; padding: 8px 12px 0; }
-  #build-inspector .dock-opts { width: auto; max-width: none; padding: 0 14px 0 12px; font-size: 14px; justify-content: flex-start; }
-  #build-inspector .dock-opts-label { display: inline; }
-  #build-inspector .dock-opts .bi { width: 18px; height: 18px; }
+  #build-inspector .dock-opts { max-width: none; font-size: 14px; }
   #build-inspector .dock-engine-switch { min-height: 44px; padding-right: 4px; }
   #build-inspector .dock-engine-switch .pf-row-label { font-size: 14px; }
-  #build-inspector .inspector-scan { padding: 0 18px; font-size: 14px; }
+  #build-inspector .inspector-scan { font-size: 14px; }
   /* The options are a sheet at the thumb, the menus' sheet. */
   #build-dock-tools {
     top: auto;
@@ -220,6 +214,6 @@
   #view-build #builder-tree .mtree-var { line-height: inherit; margin-block: 0; padding-block: 0; }
   #view-build #builder-tree :is(.mtree-move, .mtree-collapse) { display: inline-block; min-width: 28px; min-height: 28px; box-sizing: border-box; vertical-align: middle; line-height: 1.25; }
   #view-build #builder-tree .mtree-collapse { padding: 0 3px; margin: 0; }
-  #view-build #build-sidebar > .panel-body > :is(.tree-wrap, #build-inspector, .opening-start) { border-radius: 0; background: none; }
+  #view-build #build-sidebar > .panel-body > :is(.tree-wrap, #build-inspector) { border-radius: 0; background: none; }
   #view-build .tree-wrap { padding: 4px 0; font-size: 14px; line-height: 28px; }
 }

@@ -44,10 +44,10 @@
         <span class="nav-label">Teams</span>
       </button>
       <div class="rail-foot">
-        <button class="btn ghost rail-btn palette-open" id="open-palette" data-testid="open-palette" type="button" title="Search (Ctrl+K)" aria-label="Search">
+        <button class="rail-btn palette-open" id="open-palette" data-testid="open-palette" type="button" title="Search (Ctrl+K)" aria-label="Search">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></svg><span class="nav-label">Search</span>
         </button>
-        <button class="btn ghost rail-btn" id="theme-toggle" data-testid="theme-toggle" type="button" title="Switch to dark theme" aria-label="Switch to dark theme">
+        <button class="rail-btn" id="theme-toggle" data-testid="theme-toggle" type="button" title="Switch to dark theme" aria-label="Switch to dark theme">
           <svg class="ic theme-ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg>
           <svg class="ic theme-ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
           <span class="nav-label">Theme</span>
@@ -76,7 +76,7 @@
         <div class="lib">
           <header class="page-head">
             <h1>Library</h1>
-            <p class="guest-note" id="guest-note" data-testid="guest-note" hidden><button type="button" class="auth-link" id="guest-note-signup" title="Without an account your work is kept for 30 days after your last visit">Keep your work</button><button type="button" class="guest-note-x" id="guest-note-x" aria-label="Dismiss">×</button></p>
+            <p class="guest-note" id="guest-note" data-testid="guest-note" hidden><button type="button" class="auth-link" id="guest-note-signup" title="Guest work is kept for 30 days">Keep your work</button><button type="button" class="guest-note-x" id="guest-note-x" aria-label="Dismiss">×</button></p>
             <button type="button" class="page-head-btn" id="library-search-toggle" aria-controls="lib-filter-search" aria-expanded="false" aria-label="Search repertoires" title="Search repertoires"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></svg></button>
             <button type="button" class="page-head-btn" id="library-add" aria-haspopup="menu" aria-label="Add to library" title="Add to library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
           </header>
@@ -99,7 +99,7 @@
                 <button type="button" class="lib-search-cancel" id="lib-search-cancel">Cancel</button>
                 <span class="lib-actions" id="library-actions">
                   <button class="btn" id="dashboard-import-pgn" data-testid="dashboard-import-pgn">Import PGN</button>
-                  <button class="btn primary" id="dashboard-new-rep" data-testid="dashboard-new-rep">New repertoire</button>
+                  <button class="btn" id="dashboard-new-rep" data-testid="dashboard-new-rep">New repertoire</button>
                 </span>
               </header>
               <div class="lib-cols" id="lib-cols" aria-hidden="true" data-ui><span>Repertoire</span><span>Recall</span><span>Queue</span><span></span></div>
@@ -107,6 +107,7 @@
               <div id="dashboard-repertoires" class="lib-rep-list list-enter" role="status" aria-label="Loading your library" data-ui></div>
               <input type="file" id="dashboard-import-input" accept=".pgn,.json,application/x-chess-pgn,application/json" hidden />
             </section>
+            <section class="library-next" id="library-next" aria-label="Next positions" hidden></section>
           </div>
         </div>
       </section>
@@ -165,10 +166,10 @@
                     <span class="phase-chip" id="coach-phase" data-testid="coach-phase" hidden></span>
                     <label class="cc-switch-label" id="explain-engine-label" for="explain-engine-toggle">Grade moves</label><button type="button" class="pf-switch is-on" id="explain-engine-toggle" role="switch" aria-checked="true" aria-labelledby="explain-engine-label" title="Grade each move with Stockfish"><span class="pf-knob"></span></button>
                     <span class="panel-actions" id="analyze-actions">
-                      <button class="btn sm" id="fetch-my-game" data-testid="fetch-my-game" aria-label="Last game" title="Load and analyze your latest Lichess game"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg><span class="bl">Last game</span></button>
+                      <button class="btn sm" id="fetch-my-game" data-testid="fetch-my-game" aria-label="Last game" title="Analyze your last Lichess game"><span class="bl">Last game</span></button>
                     </span>
                   </header>
-                  <p class="coach-prose" id="coach-prose" data-testid="coach-prose">Your move.</p>
+                  <p class="coach-prose" id="coach-prose" data-testid="coach-prose" data-state="empty">Your move.</p>
                   <div class="coach-maia" id="coach-maia" data-testid="coach-maia" hidden></div>
                   <p class="coach-bookline" id="coach-bookline" data-testid="coach-bookline" hidden></p>
                   <div class="coach-unlock" data-unlock-place="analyze-coach" data-unlock-style="inline" hidden></div>
@@ -198,7 +199,7 @@
                 <div class="analysis-retry-save" id="analysis-retry-save" data-testid="analysis-retry-save" hidden>
                   <span class="pf-row-text" id="analysis-retry-save-text"></span>
                   <button type="button" class="btn sm primary" id="analysis-retry-save-btn" data-testid="analysis-retry-save-btn">Retry save</button>
-                  <button type="button" class="btn sm ghost" id="analysis-retry-save-discard">Discard</button>
+                  <button type="button" class="btn sm" id="analysis-retry-save-discard">Discard</button>
                 </div>
                 <!-- F-04: after a batch import — what was stored, and which game
                      this report covers (switchable). -->
@@ -219,7 +220,7 @@
                   <section class="an-pane engine-pane" id="analysis-engine-pane" data-testid="analysis-engine-pane" role="tabpanel" aria-labelledby="an-tab-engine">
                     <header class="an-pane-head">
                       <b>Engine</b>
-                      <button type="button" class="pf-switch ev-engine" id="open-engine-widget" data-testid="open-engine-widget" role="switch" aria-checked="false" aria-label="Live engine" title="Live Stockfish lines for this position"><span class="pf-knob"></span></button>
+                      <button type="button" class="pf-switch ev-engine" id="open-engine-widget" data-testid="open-engine-widget" role="switch" aria-checked="false" aria-label="Live engine" title="Live engine"><span class="pf-knob"></span></button>
                     </header>
                     <div class="saved-line" id="analysis-saved-line" data-testid="analysis-saved-line" hidden></div>
                     <div class="engine-slot" id="analysis-engine-slot"></div>
@@ -235,7 +236,7 @@
                   <details class="drawer an-pane report-pane" id="analysis-report" data-testid="analysis-report" role="tabpanel" aria-labelledby="an-tab-report">
                     <summary>Game report</summary>
                     <div class="report" id="analysis-summary" data-testid="analysis-summary"></div>
-                    <button type="button" class="btn sm" id="analysis-find-great" data-testid="analysis-find-great" title="Runs the game again with Maia 3" hidden>Find great moves</button>
+                    <button type="button" class="btn sm" id="analysis-find-great" data-testid="analysis-find-great" title="With Maia 3" hidden>Find great moves</button>
                   </details>
                 </div>
               </div>
@@ -290,7 +291,7 @@
         </div>
       </section>
 
-      <section class="view" id="view-build" data-testid="view-build">
+      <section class="view" id="view-build" data-testid="view-build" data-start>
         <div class="study">
           <div class="board-area">
             <div class="study-board-frame">
@@ -321,12 +322,12 @@
             </div>
           </div>
 
-          <aside class="sidebar panel is-empty" id="build-sidebar">
+          <aside class="sidebar panel" id="build-sidebar">
             <div class="engine-banner" id="build-engine-banner" data-testid="build-engine-banner" hidden></div>
             <div class="panel-head" id="build-rep-header">
               <button class="btn icon phone-back" type="button" data-mirror='.nav-item[data-view="dashboard"]' aria-label="Library" title="Library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
               <div class="rep-title"><h1 class="rep-name" id="build-rep-name" data-testid="build-rep-name">No repertoire open</h1><button type="button" id="build-atlas" class="rep-route-mark" aria-label="Open repertoire atlas" title="Open repertoire atlas" aria-haspopup="dialog" hidden></button><span class="build-opening" id="build-opening" hidden></span><span class="build-sync" id="build-sync-head" aria-live="polite" hidden></span><span class="build-ply" id="build-head-ply"></span></div>
-              <button class="btn ghost icon row-menu-btn rep-menu-btn" id="build-menu" data-testid="build-menu" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><span class="bm-dots" aria-hidden="true">⋯</span><span class="bl">More</span></button>
+              <button class="btn icon row-menu-btn rep-menu-btn" id="build-menu" data-testid="build-menu" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><span class="bm-dots" aria-hidden="true">⋯</span><span class="bl">More</span></button>
             </div>
             <!-- A phone's sheet under the board: its tabs end in the engine switch, and
                  the engine's line sits under them, over whichever pane is open. -->
@@ -334,7 +335,7 @@
               <span class="sheet-grab" id="build-sheet-grab" aria-hidden="true"></span>
               <div class="build-pane-tabs" role="tablist" aria-label="Panel">
                 <button type="button" role="tab" data-pane="moves" aria-selected="true">Tree</button>
-                <button type="button" role="tab" data-pane="explorer" aria-selected="false" title="Tap again for Masters or Players"><span id="build-pane-db">Masters</span></button>
+                <button type="button" role="tab" data-pane="explorer" aria-selected="false" title="Masters / Players"><span id="build-pane-db">Masters</span></button>
                 <button type="button" role="tab" data-pane="coverage" aria-selected="false">Coverage</button>
               </div>
               <span class="pane-engine"><span class="pf-row-label" id="build-engine-label">Engine</span><button type="button" class="pf-switch" id="build-engine-toggle" role="switch" aria-checked="false" aria-labelledby="build-engine-label"><span class="pf-knob"></span></button></span>
@@ -368,8 +369,8 @@
                   <button class="is-active" id="build-tool-explorer" data-testid="build-tool-explorer" type="button" role="tab" aria-controls="explorer-drawer" aria-selected="true">Explorer</button>
                   <button id="build-tool-coverage" data-testid="build-tool-coverage" type="button" role="tab" aria-controls="coverage-drawer" aria-selected="false" tabindex="-1">Coverage <span class="count" id="build-coverage-count" hidden></span></button>
                 </div>
-                <button type="button" class="btn sm dock-opts" id="build-dock-opts" data-testid="build-dock-opts" aria-haspopup="dialog" aria-expanded="false" aria-controls="build-dock-tools"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span class="dock-opts-label" id="build-dock-opts-label">Masters</span></button>
-                <span class="dock-engine-switch" id="explorer-engine-switch" title="Stockfish's eval beside every move">
+                <button type="button" class="btn sm dock-opts" id="build-dock-opts" data-testid="build-dock-opts" aria-haspopup="dialog" aria-expanded="false" aria-controls="build-dock-tools"><span class="dock-opts-label" id="build-dock-opts-label">Masters</span><svg class="train-chip-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button>
+                <span class="dock-engine-switch" id="explorer-engine-switch" title="Eval beside every move">
                   <span class="pf-row-label" id="explorer-engine-label">Engine</span>
                   <button type="button" class="pf-switch" id="explorer-engine-toggle" data-testid="open-engine-widget-build" role="switch" aria-checked="false" aria-labelledby="explorer-engine-label"><span class="pf-knob"></span></button>
                 </span>
@@ -434,9 +435,9 @@
             </div>
             <div class="board-bar">
               <div class="bb-nav train-actions">
-                <button class="btn icon" id="train-hint" title="Hint (show the piece to move)" aria-label="Show hint" hidden><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span class="bl">Hint</span></button>
+                <button class="btn icon" id="train-hint" title="Hint" aria-label="Show hint" hidden><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span class="bl">Hint</span></button>
                 <button class="btn icon" id="train-skip" title="Skip this card" aria-label="Skip this card" hidden><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l8 7-8 7zM17 5v14"/></svg><span class="bl">Skip</span></button>
-                <button class="btn icon" id="play-takeback" data-testid="play-takeback" type="button" title="Take back your last move" aria-label="Take back" hidden><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span class="bl">Takeback</span></button>
+                <button class="btn icon" id="play-takeback" data-testid="play-takeback" type="button" title="Take back" aria-label="Take back" hidden><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span class="bl">Takeback</span></button>
                 <button class="btn icon" id="play-resign" data-testid="play-resign" type="button" title="Resign this game" aria-label="Resign" hidden><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span class="bl">Resign</span></button>
               </div>
               <span class="board-label" id="train-board-label"></span>
@@ -450,7 +451,7 @@
 
           <aside class="sidebar train-sidebar panel">
             <header class="train-head">
-              <button type="button" class="btn ghost sm train-back" id="train-back" data-testid="train-back" title="Back to Train"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span>Train</span></button>
+              <button type="button" class="btn sm train-back" id="train-back" data-testid="train-back" title="Back to Train"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span>Train</span></button>
               <h1 class="train-title">Train</h1>
               <div class="train-head-main">
                 <span class="train-head-mode" id="train-head-mode"></span>
@@ -458,7 +459,7 @@
               </div>
               <span class="blitz-secs" id="train-blitz-secs" data-testid="train-blitz-secs" hidden></span>
               <span class="train-count" id="train-line-label"></span>
-              <button type="button" class="btn icon ghost train-history-btn" id="train-history-open" data-train-history aria-haspopup="dialog" title="History" aria-label="Training history"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.8"/></svg></button>
+              <button type="button" class="btn icon train-history-btn" id="train-history-open" data-train-history aria-haspopup="dialog" title="History" aria-label="Training history"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.8"/></svg></button>
             </header>
             <div class="prog train-head-prog" id="train-progress" role="progressbar" aria-label="Session progress"><i id="train-progress-fill"></i></div>
             <section class="coach-banner train-coach" id="train-banner" data-testid="train-feedback" data-state="idle" aria-live="polite">
@@ -471,59 +472,51 @@
             </section>
             <div class="panel-scroll">
               <section class="train-home is-loading" id="train-home" data-testid="train-home" aria-busy="true">
-                <div class="seg train-tabs" id="train-tabs" role="group" aria-label="Train">
-                  <button type="button" class="seg-btn is-active" data-pane="drill" aria-pressed="true" data-testid="train-tab-drill">Drill</button>
-                  <button type="button" class="seg-btn" data-pane="play" aria-pressed="false" data-testid="train-tab-play">Practice</button>
+                <div class="train-tabs" id="train-tabs" role="group" aria-label="Train">
+                  <button type="button" class="train-tab is-active" data-pane="drill" aria-pressed="true" data-testid="train-tab-drill">Drill</button>
+                  <button type="button" class="train-tab" data-pane="play" aria-pressed="false" data-testid="train-tab-play">Practice</button>
                 </div>
                 <section class="train-row" data-row="smart">
+                  <h3 class="visually-hidden">Due queue</h3>
+                  <button class="btn disc train-row-go skeleton-control" id="start-train" data-testid="start-train" data-action="start" type="button" inert>Start</button>
                   <div class="train-row-text">
-                    <h3 class="train-row-title visually-hidden">Due queue</h3>
-                    <span class="train-row-meta" id="train-due-meta"><span class="skeleton-text" aria-hidden="true">0 moves</span></span>
+                    <span class="train-row-title" id="train-due-meta"><span class="skeleton-text" aria-hidden="true">0 moves</span></span>
+                    <div class="train-row-opts">
+                      <button type="button" class="train-chip skeleton-control" id="train-due-scope" data-testid="train-due-scope" aria-haspopup="listbox" inert><span>All repertoires</span><svg class="train-chip-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button>
+                      <span class="pf-row-text train-blitz-row" id="train-blitz-row" title="10 seconds a move">
+                        <span class="pf-row-label" id="train-blitz-label">Blitz</span>
+                        <button type="button" class="pf-switch" id="train-blitz-toggle" role="switch" aria-checked="false" aria-labelledby="train-blitz-label" data-testid="train-blitz-toggle"><span class="pf-knob"></span></button>
+                      </span>
+                    </div>
                     <div class="train-outlook" id="train-outlook"><span class="skeleton-text" aria-hidden="true">Schedule</span></div>
-                  </div>
-                  <button class="btn primary train-row-go skeleton-control" id="start-train" data-testid="start-train" type="button" inert>Start</button>
-                  <div class="train-row-opts">
-                    <button type="button" class="train-chip skeleton-control" id="train-due-scope" data-testid="train-due-scope" aria-haspopup="listbox" inert><span>All repertoires</span><svg class="train-chip-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button>
-                    <span class="pf-row-text train-blitz-row" id="train-blitz-row" title="10s per move · a timeout counts as a miss">
-                      <span class="pf-row-label" id="train-blitz-label">Blitz</span>
-                      <button type="button" class="pf-switch" id="train-blitz-toggle" role="switch" aria-checked="false" aria-labelledby="train-blitz-label" data-testid="train-blitz-toggle"><span class="pf-knob"></span></button>
-                    </span>
                   </div>
                   <ul class="train-due-next" id="train-due-next" data-testid="train-due-next" aria-label="Next due cards" hidden></ul>
                   <p class="train-row-error" id="train-due-error" role="alert" hidden></p>
-                  <button type="button" class="btn ghost sm train-row-retry" id="train-due-retry" hidden>Retry</button>
+                  <button type="button" class="btn sm train-row-retry" id="train-due-retry" hidden>Retry</button>
                 </section>
                 <section class="train-row" data-row="all_lines">
+                  <button class="btn disc train-row-go skeleton-control" id="start-rehearse" data-testid="start-rehearse" type="button" inert>Start</button>
                   <div class="train-row-text">
                     <h3 class="train-row-title">Rehearse</h3>
                     <span class="train-row-meta" id="train-rehearse-meta"><span class="skeleton-text" aria-hidden="true">0 moves</span></span>
                   </div>
-                  <button class="btn train-row-go skeleton-control" id="start-rehearse" data-testid="start-rehearse" type="button" inert>Start</button>
                   <div class="train-row-opts">
                     <button type="button" class="train-chip skeleton-control" id="train-rehearse-scope" data-testid="train-rehearse-scope" aria-haspopup="listbox" inert><span>Repertoire</span><svg class="train-chip-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button>
-                    <button type="button" class="btn ghost sm" id="restart-rehearse" hidden>Start over</button>
+                    <button type="button" class="btn sm" id="restart-rehearse" hidden>Start over</button>
                   </div>
                   <p class="train-row-error" id="train-rehearse-error" role="alert" hidden></p>
                 </section>
                 <section class="train-row" data-row="play">
-                  <div class="train-row-text">
-                    <h3 class="train-row-title visually-hidden">Practice</h3>
-                    <span class="train-row-meta" id="train-play-meta"></span>
+                  <h3 class="visually-hidden">Practice</h3>
+                  <button class="btn disc train-row-go skeleton-control" id="start-play" title="Play" data-testid="start-play" type="button" inert>Play</button>
+                  <div class="train-sides" id="train-play-color" role="group" aria-label="Your color">
+                    <button type="button" class="train-side is-active" data-color="white" aria-label="White" data-testid="play-color-white"></button>
+                    <button type="button" class="train-side" data-color="black" aria-label="Black" data-testid="play-color-black"></button>
                   </div>
-                  <button class="btn train-row-go skeleton-control" id="start-play" data-testid="start-play" type="button" inert>Play</button>
-                  <span class="train-sec-label" data-sec="opponent">Opponent</span>
+                  <button class="btn onward train-lucky skeleton-control" id="feeling-lucky" data-testid="feeling-lucky" type="button" title="From a titled player's game" inert>Random</button>
                   <div class="train-bots" id="train-bots" role="group" aria-label="Opponent" data-testid="train-bots"><button type="button" class="train-bot skeleton-control" data-book="maia" inert><span class="train-bot-name">Maia</span></button><button type="button" class="train-bot skeleton-control" data-book="explorer" inert><span class="train-bot-name">Lichess</span></button><button type="button" class="train-bot skeleton-control" data-book="repertoire" inert><span class="train-bot-name">Repertoire</span></button></div>
-                  <span class="train-sec-label" data-sec="color">Play as</span>
-                  <button class="btn sm train-lucky skeleton-control" id="feeling-lucky" data-testid="feeling-lucky" type="button" title="A key position from a titled player's game" inert>Random</button>
-                  <div class="train-row-opts">
-                    <button type="button" class="train-chip skeleton-control" id="train-play-book" data-testid="train-play-book" aria-haspopup="listbox" inert><span>vs Maia</span><svg class="train-chip-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button>
-                    <button type="button" class="train-chip" id="train-play-reps" data-testid="train-play-reps" aria-haspopup="listbox" hidden><span></span><svg class="train-chip-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button>
-                    <div class="seg train-color" id="train-play-color" role="group" aria-label="Your color">
-                      <button type="button" class="seg-btn is-active" data-color="white" data-testid="play-color-white">White</button>
-                      <button type="button" class="seg-btn" data-color="black" data-testid="play-color-black">Black</button>
-                    </div>
-                  </div>
                   <div data-unlock-place="train-practice" hidden></div>
+                  <button type="button" class="train-chip" id="train-play-reps" data-testid="train-play-reps" aria-haspopup="listbox" hidden><span></span><svg class="train-chip-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button>
                   <p class="train-row-error" id="train-play-error" role="alert" hidden></p>
                 </section>
                 <div class="train-recent" id="train-recent-home" data-testid="train-recent-home" hidden></div>
@@ -549,7 +542,7 @@
                   <button class="btn" id="train-summary-missed" data-testid="train-missed" type="button" hidden>Drill missed</button>
                   <button class="btn" id="train-summary-extend" type="button" hidden>Add moves</button>
                   <button class="btn" id="play-analyze" data-testid="play-analyze" type="button" hidden>Analyze game</button>
-                  <button class="btn ghost train-link" id="train-summary-home" type="button">Back to Train</button>
+                  <button class="btn train-link" id="train-summary-home" type="button">Back to Train</button>
                 </div>
                 <div class="train-recent" id="train-recent" hidden></div>
               </section>
@@ -567,7 +560,7 @@
               <div class="src">
                 <span class="src-label">Games from</span>
                 <span class="src-chips" id="games-source-chips" data-testid="games-source-chips"></span>
-                <button type="button" class="btn sm ghost" id="games-source-add" data-testid="games-source-add" title="Add Games source" aria-label="Add Games source"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+                <button type="button" class="btn sm" id="games-source-add" data-testid="games-source-add" title="Add Games source" aria-label="Add Games source"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
               </div>
               <label class="inline-field" for="replay-count">
                 <span>Sample</span>
@@ -589,18 +582,16 @@
             <div class="first-state" data-testid="scout-first"></div>
             <div class="toolbar" role="group" aria-label="Opponent scouting controls">
               <div class="src">
-                <span class="src-label">Opponent</span>
-                <span class="src-chips" id="scout-source-chips" data-testid="scout-source-chips"></span>
-                <button type="button" class="btn sm ghost" id="scout-source-add" data-testid="scout-source-add" title="Add Scout source" aria-label="Add Scout source"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+                <button type="button" class="btn" id="scout-source" data-testid="scout-source" title="Change players"></button>
                 <details class="scout-history" id="scout-history" data-testid="scout-history" hidden>
-                  <summary class="btn sm ghost" title="Saved Scout runs in this browser">History</summary>
+                  <summary class="btn sm" title="Past runs">History</summary>
                   <div class="scout-history-panel" role="group" aria-label="Saved Scout runs">
                     <ul class="scout-history-list"></ul>
-                    <button type="button" class="btn sm ghost" data-scout-history-clear>Clear all</button>
+                    <button type="button" class="btn sm" data-scout-history-clear>Clear all</button>
                   </div>
                 </details>
               </div>
-              <label class="inline-field" for="scout-color" title="Only the games where the scouted player had this color">
+              <label class="inline-field" for="scout-color">
                 <span>Color</span>
                 <select id="scout-color">
                   <option value="both" selected>Both</option>
@@ -609,34 +600,28 @@
                 </select>
               </label>
               <button class="btn primary" id="scout-btn" data-testid="scout-btn" data-scout-action="start">Start</button>
-              <button class="btn ghost" id="scout-reset-btn" type="button" hidden>Reset</button>
+              <button class="btn" id="scout-reset-btn" type="button" hidden>Reset</button>
               <span class="counter"><span id="scout-live-count" class="scout-live-count" data-testid="scout-live-count">0</span> <span id="scout-live-noun">games</span> fetched</span>
             </div>
             <div class="scout-grid">
               <div class="scout-main">
                 <div class="scout-stream stream card"><div class="spinner" aria-hidden="true"></div><div><b id="scout-stream-phase" role="status">Loading your repertoire…</b><p id="scout-stream-detail" class="scout-stream-detail"></p></div></div>
                 <div class="scout-skeleton" aria-hidden="true" inert>
-                  <div class="scout-profile card">
-                    <div class="prof-row"><div class="prof-id"><span class="prof-name skeleton-text">Opponent name</span><span class="faint skeleton-text">Games analyzed</span></div><div class="speed-chips"><span class="speed skeleton-text">All</span><span class="speed skeleton-text">Rapid 00</span></div><span class="spacer"></span><span class="btn sm skeleton-text">Copy report</span><span class="btn sm skeleton-text">Deep scan</span></div>
-                    <div class="scout-color-rec skeleton-text">Opponent · White and Black</div>
+                  <div class="scout-profile">
+                    <div class="prof-row"><span class="scout-profile-games skeleton-text">000 games</span><div class="speed-chips"><span class="speed skeleton-text">All</span><span class="speed skeleton-text">Rapid 00</span></div></div>
                   </div>
                   <div class="scout-loading-results">
-                    <div class="scout-color-tabs"><span class="scout-color-tab"><span class="scout-color-dot white"></span><span class="scout-color-tab-label">With White</span><small class="skeleton-text">00 games</small></span><span class="scout-color-tab"><span class="scout-color-dot black"></span><span class="scout-color-tab-label">With Black</span><small class="skeleton-text">00 games</small></span></div>
-                    <section class="color-sec card">
-                      <div class="cs-head"><span class="wdl-compact"><span class="scout-wdl scout-wdl-compact"><span class="scout-wdl-pill skeleton-text">W0</span><span class="scout-wdl-pill skeleton-text">D0</span><span class="scout-wdl-pill skeleton-text">L0</span></span></span><span class="scout-section-score skeleton-text">scores 00%</span><span class="spacer"></span><div class="cov"><span class="scout-coverage-label skeleton-text">Repertoire coverage</span><span class="scout-coverage-short skeleton-text">Coverage</span></div><span class="btn sm scout-prepare-all skeleton-text">Add all gaps</span></div>
-                      <div class="scout-intel intel"><p class="headline skeleton-text">Opening summary</p><div class="scout-repertoire-reads"><span class="scout-read-chip"><small class="skeleton-text">Expect</small><span class="skeleton-text">1. e4 (00%)</span></span><span class="scout-read-chip"><small class="skeleton-text">Predictable until</small><span class="skeleton-text">1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 · 00% of games</span></span><span class="scout-read-chip"><small class="skeleton-text">Style</small><span class="skeleton-text">Opening style</span></span></div></div>
-                      <div class="scout-game-plan plan">
-                        <div class="plan-head"><b class="scout-col-label skeleton-text">Your game plan as Black</b></div>
-                        <div class="scout-first-moves"><span class="scout-sub-label skeleton-text">Opponent's first moves</span><div class="first-moves"><div class="fm"><b class="skeleton-text">e4</b><span class="share skeleton-text"></span><span class="skeleton-text">00%</span><span class="sc skeleton-text">scores 00%</span></div></div></div>
-                        <div><span class="btn sm skeleton-text">Run Deep scan</span></div>
-                        <div class="col-head scout-lines-head"><span>Line</span><span>Last seen</span><span>Their result</span><span></span><span></span></div>
-                        <div class="scout-lines lines" data-ui><div class="scout-line line-row scout-weakness-row"><div class="lr-main skeleton-text">1. e4 e5 2. Nf3 Nc6</div><span class="lr-meta skeleton-text">Last played</span><span class="scout-lr-score lr-score"><span class="scout-score-cell"><span class="scout-score-pct skeleton-text">00%</span><span class="scout-n skeleton-text">0 games</span></span></span><span class="lr-wdl skeleton-text"></span><span class="lr-flags"><span class="skeleton-text">+</span></span></div></div>
+                    <div class="scout-color-tabs"><span class="scout-color-tab"><span class="color-dot white"></span><span class="scout-color-tab-label">With White</span></span><span class="scout-color-tab"><span class="color-dot black"></span><span class="scout-color-tab-label">With Black</span></span></div>
+                    <section class="color-sec">
+                      <div class="cs-head"><b class="scout-section-score skeleton-text">00%</b></div>
+                      <div class="plan">
+                        <div class="scout-lines-head"><span>Line</span><span>Seen</span><span>Chance</span><span>Eval</span><span></span></div>
+                        <div class="lines"><div class="scout-line line-row"><span class="scout-plan-bar"></span></div><div class="scout-line line-row"><span class="scout-plan-bar"></span></div><div class="scout-line line-row"><span class="scout-plan-bar"></span></div></div>
                       </div>
                     </section>
                   </div>
                 </div>
-                <div class="scout-empty empty-state big"><h3>Scout an opponent</h3></div>
-                <div id="scout-profile" class="scout-profile profile card" hidden></div>
+                <div id="scout-profile" class="scout-profile" hidden></div>
                 <div id="scout-results" class="scout-results"></div>
               </div>
               <aside class="scout-side card detail-pane scout-loading-side" aria-hidden="true" inert><h2 class="line-title skeleton-text">1. e4 e5 2. Nf3 Nc6</h2><div class="scout-miniboard-wrap focus-board"><div class="scout-miniboard skeleton-board"></div></div><p class="scout-line-reason note skeleton-text">Seen in games · last played today</p><div class="actions"><span class="btn skeleton-text">Analyze</span><span class="btn skeleton-text">Add to prep</span></div></aside>
@@ -656,7 +641,7 @@
             <header class="card-head">
               <h2>Directory</h2>
               <span class="spacer"></span>
-              <button class="btn sm primary" id="teams-new" data-testid="teams-new">New team</button>
+              <button class="btn sm" id="teams-new" data-testid="teams-new">New team</button>
             </header>
             <label class="search-field" for="teams-search">
               <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></svg>
@@ -669,10 +654,9 @@
             <header class="card-head">
               <div class="team-title">
                 <h2 id="team-detail-name">Team</h2>
-                <span class="team-role-badge" id="team-detail-role"></span>
               </div>
               <span class="spacer"></span>
-              <button class="btn sm" id="team-detail-invite" data-testid="team-detail-invite" title="Anyone with the link can join" aria-label="Invite" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M7 9.5a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.8.8M9 6.5a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.8-.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span class="invite-word">Invite</span></button>
+              <button class="btn sm" id="team-detail-invite" data-testid="team-detail-invite" title="Anyone with the link can join" aria-label="Invite" hidden><span class="invite-word">Invite</span></button>
               <button class="btn sm icon" id="team-detail-rename" data-testid="team-detail-rename" title="Rename team" aria-label="Rename team" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
               <button class="btn sm icon danger" id="team-detail-delete" data-testid="team-detail-delete" title="Delete team" aria-label="Delete team" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               <button class="btn sm icon" id="team-detail-close" title="Close" aria-label="Close team details">×</button>
@@ -698,16 +682,14 @@
                 <button type="button" id="team-tab-members" class="is-active" data-team-pane="members" role="tab" aria-controls="team-panel-members" aria-selected="true">Members <span class="count" data-team-count="members" hidden></span></button>
                 <button type="button" id="team-tab-repertoires" data-team-pane="repertoires" role="tab" aria-controls="team-panel-repertoires" aria-selected="false" tabindex="-1">Repertoires <span class="count" data-team-count="repertoires" hidden></span></button>
               </div>
-              <div class="sub-head">
-                <button class="btn sm" id="team-add-member" data-testid="team-add-member" title="Add by linked Lichess username" hidden>Add member</button>
-                <button class="btn sm" id="team-share-rep" data-testid="team-share-rep" hidden>Share a repertoire</button>
-              </div>
             </div>
             <section id="team-panel-members" data-team-panel="members" role="tabpanel" aria-labelledby="team-tab-members">
               <div id="team-members" data-testid="team-members" data-ui></div>
+              <button type="button" class="team-seat" id="team-add-member" data-testid="team-add-member" title="By Lichess username" hidden>Add member</button>
             </section>
-            <section id="team-panel-repertoires" data-team-panel="repertoires" role="tabpanel" aria-labelledby="team-tab-repertoires" hidden>
+            <section id="team-panel-repertoires" data-team-panel="repertoires" role="tabpanel" aria-labelledby="team-tab-repertoires" data-off>
               <div id="team-shared-repertoires" data-testid="team-shared-repertoires" data-ui></div>
+              <button type="button" class="team-blank-line" id="team-share-rep" data-testid="team-share-rep" hidden>Share a repertoire</button>
             </section>
             <footer class="team-invite-foot faint" id="team-invite-foot" hidden></footer>
           </section>
@@ -715,12 +697,12 @@
           <section class="team-empty first-state" hidden>
             <div class="first-ask">
               <h2 id="team-empty-title"></h2>
-              <button type="button" class="btn primary lg" id="team-empty-signin" data-testid="team-empty-signin" hidden>Create account</button>
-              <button type="button" class="btn primary lg" id="team-empty-new" data-testid="team-empty-new" hidden>New team</button>
+              <button type="button" class="btn primary onward lg" id="team-empty-signin" data-testid="team-empty-signin" hidden>Create account</button>
+              <button type="button" class="btn primary onward lg" id="team-empty-new" data-testid="team-empty-new" hidden>New team</button>
             </div>
           </section>
 
-          <section class="card incoming">
+          <section class="card incoming" hidden>
             <header class="card-head"><h2 id="teams-shared-title">Incoming shares</h2></header>
             <div id="teams-shared" class="list-enter" data-testid="teams-shared" data-ui></div>
           </section>
@@ -859,9 +841,9 @@
                   <span class="pf-row-label">Preset</span>
                 </span>
                 <div class="appearance-preset-actions">
-                  <button type="button" class="btn sm" id="settings-appearance-copy" title="Copy current appearance settings as JSON">Copy</button>
-                  <button type="button" class="btn sm" id="settings-appearance-import" title="Paste appearance preset JSON">Import</button>
-                  <button type="button" class="btn sm" id="settings-appearance-reset" title="Restore default appearance">Reset</button>
+                  <button type="button" class="btn sm" id="settings-appearance-copy" title="Copy as JSON">Copy</button>
+                  <button type="button" class="btn sm" id="settings-appearance-import" title="Paste JSON">Import</button>
+                  <button type="button" class="btn sm" id="settings-appearance-reset" title="Restore defaults">Reset</button>
                 </div>
               </div>
             </section>
@@ -914,6 +896,15 @@
                 </div>
                 <div class="pf-row">
                   <span class="pf-row-text">
+                    <span class="pf-row-label" id="settings-mark-style-label">Your arrows</span>
+                  </span>
+                  <div class="seg" role="group" aria-labelledby="settings-mark-style-label" id="settings-mark-style-seg">
+                    <button type="button" class="seg-btn" data-pref-value="ink"><svg class="mark-sample" viewBox="0 0 40 16" aria-hidden="true"></svg>Brush</button>
+                    <button type="button" class="seg-btn" data-pref-value="plain"><svg class="mark-sample" viewBox="0 0 40 16" aria-hidden="true"></svg>Plain</button>
+                  </div>
+                </div>
+                <div class="pf-row">
+                  <span class="pf-row-text">
                     <span class="pf-row-label" id="settings-arrow-opacity-label">Arrow opacity</span>
                   </span>
                   <div class="slider">
@@ -939,7 +930,7 @@
                     <b id="settings-engine-line">Lite · 1 worker</b>
                     <span class="faint small" id="settings-profile-status" data-testid="settings-profile-status"></span>
                   </span>
-                  <button type="button" class="btn sm" id="settings-detect" data-testid="settings-detect" title="Find the fastest setup for this device">Detect</button>
+                  <button type="button" class="btn sm" id="settings-detect" data-testid="settings-detect" title="Find the fastest setup">Detect</button>
                 </span>
               </div>
               <div class="profile-progress" id="settings-profile-progress" hidden><div class="profile-progress-fill"></div></div>

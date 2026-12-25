@@ -29,9 +29,8 @@ export function inviteDialogModel({ status, url }) {
       note: inviteNote(status),
       url,
       actions: [
-        { id: "revoke", label: "Revoke link", kind: "danger-quiet" },
-        { id: "generate", label: "Rotate link", kind: "ghost" },
-        { id: "done", label: "Done", kind: "ghost" },
+        { id: "revoke", label: "Revoke link", kind: "danger" },
+        { id: "generate", label: "Rotate link" },
         { id: "copy", label: "Copy link", kind: "primary" },
       ],
     };
@@ -41,7 +40,6 @@ export function inviteDialogModel({ status, url }) {
     note: "No invite link yet",
     url: null,
     actions: [
-      { id: "done", label: "Close", kind: "ghost" },
       { id: "generate", label: "Generate link", kind: "primary" },
     ],
   };
@@ -56,9 +54,8 @@ export function inviteDialogBodyHtml(model) {
     : "";
   const buttons = model.actions
     .map((a) => html`<button class="btn ${a.kind}" data-action="${a.id}" type="button">${a.label}</button>`);
-  const done = model.actions.find((a) => a.id === "done");
   return html`
-        <div class="modal-title">Team invite link${done ? html`<button class="invite-done" data-action="done" type="button">${done.label}</button>` : ""}</div>
+        <div class="modal-title">Team invite link<button class="auth-close" data-action="done" type="button" aria-label="Close">×</button></div>
         <div class="modal-body">
           ${model.state === "known" && model.note ? html`<p class="modal-note muted" data-invite-note>${model.note}</p>` : ""}
           ${field}
@@ -77,7 +74,7 @@ export function paintTeamInviteFooter(foot, status, { origin = "", copyText = nu
   const expiresDay = formatDay(status.expires_at);
   const when = expiresDay ? ` · expires ${expiresDay}` : "";
   foot.innerHTML = url
-    ? html`<span class="tif-meta"><i class="tif-dot" aria-hidden="true"></i><span>Invite link active${when}</span><code class="tif-url">${url}</code></span><span class="tif-actions"><button type="button" class="btn sm" data-invite-foot-copy>Copy link</button>${onManage ? html`<button type="button" class="btn ghost sm" data-invite-foot-manage>Manage</button>` : ""}</span>`
+    ? html`<span class="tif-meta"><i class="tif-dot" aria-hidden="true"></i><span>Invite link active${when}</span><code class="tif-url">${url}</code></span><span class="tif-actions"><button type="button" class="btn sm" data-invite-foot-copy>Copy link</button>${onManage ? html`<button type="button" class="btn sm" data-invite-foot-manage>Manage</button>` : ""}</span>`
     : html`Invite link active${when}`;
   foot.hidden = false;
   foot.querySelector?.("[data-invite-foot-copy]")?.addEventListener("click", () => {

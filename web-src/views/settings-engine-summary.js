@@ -25,20 +25,19 @@ export function phaseLabel(phase) {
 }
 
 // Why Detect stopped where it did, from what the run measured.
-function reason(profile, m, { ceiling, cap, consent }) {
+function reason(profile, m, { ceiling, cap }) {
   const died = Number.isInteger(ceiling) ? LADDER[ceiling] : null;
   if (died && ceiling >= ladderStep(profile.net, profile.workers)) {
-    return { text: `${step(...died)} closed this tab`, title: "This step ran out of memory, so Detect stays below it" };
+    return { text: `${step(...died)} closed this tab`, title: "" };
   }
   if (m?.error) return { text: `Next step failed`, title: m.error };
   const scaling = m?.scaling?.[profile.net] || [];
   const n = profile.workers;
   if (scaling.length > n && scaling[0] > 0) {
     const gain = Math.max(0, Math.round((scaling[n] - scaling[n - 1]) / scaling[0] * 100));
-    return { text: `${ORDINAL[n + 1] || `${n + 1}th`} worker +${gain}%`, title: `${workers(n + 1)} added ${gain}% of one worker's speed, under the 50% that pays for its memory` };
+    return { text: `${ORDINAL[n + 1] || `${n + 1}th`} worker +${gain}%`, title: "" };
   }
-  if (profile.net === "lite" && consent !== "yes") return { text: "Detected", title: "Full is measured once it is downloaded" };
-  if (n >= cap) return { text: "Most this device runs", title: `Limited by this device to ${workers(cap)}` };
+  if (n >= cap) return { text: "Most this device runs", title: "" };
   return { text: "Detected", title: "" };
 }
 
@@ -63,7 +62,7 @@ export function engineSummary({ profile, setup, measurements: m, crash, detectio
   if (profile.source === "user") {
     const d = detection.detected;
     const differs = d && d.source !== "fallback" && (d.net !== profile.net || d.workers !== profile.workers);
-    return { line, detail: differs ? `Set by you · Detect picked ${step(d.net, d.workers)}` : "Set by you", title: "" };
+    return { line, detail: differs ? `Detected ${step(d.net, d.workers)}` : "Set by you", title: "" };
   }
   // A probe step that closed the tab leaves the step below it, not a fresh device.
   if (profile.source !== "detected" && !Number.isInteger(detection.ceiling)) return { line, detail: "", title: "" };
@@ -75,8 +74,8 @@ export function engineSummary({ profile, setup, measurements: m, crash, detectio
 export function disabledReason(kind, value, { choices, net, fullChoice }) {
   if (kind === "net") {
     if (value !== "big") return "";
-    return fullChoice ? "Download Full first" : "Detect stopped before Full on this device";
+    return fullChoice ? "Download Full first" : "Too heavy for this device";
   }
   const held = choices[net];
-  return held < 1 ? `Detect has not held ${NET[net]} on this device` : `Detect held ${workers(held)} on ${NET[net]}`;
+  return held < 1 ? "Too heavy for this device" : `${workers(held)} at most`;
 }

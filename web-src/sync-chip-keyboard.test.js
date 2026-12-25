@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("./train-shell.css", () => ({}));
+vi.mock("./train-home.css", () => ({}));
 vi.mock("./build-entry.js", () => ({ isBuildReadOnly: () => false }));
 
 import { renderSyncChip } from "./sync-chip.js";

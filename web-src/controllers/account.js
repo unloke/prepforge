@@ -151,7 +151,7 @@ export function createAccountController({
       if (sheetLabel) sheetLabel.textContent = action;
       chip.removeAttribute("aria-haspopup");
       chip.setAttribute("aria-expanded", "false");
-      chip.title = appState.guest ? "Your guest work is saved on the server for 30 days after your last visit" : "Sign in to PrepForge";
+      chip.title = appState.guest ? "Guest work is kept for 30 days" : "Sign in";
       if (sheetItem) {
         sheetItem.removeAttribute("aria-haspopup");
         sheetItem.removeAttribute("aria-expanded");
@@ -309,24 +309,17 @@ export function createAccountController({
           ? html`<button class="btn auth-google" data-action="google" type="button"><svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Continue with Google</button>
          <div class="auth-divider"><span>or use email</span></div>`
           : "";
-      let fields = "";
-      if (currentMode === "reset") {
-        fields = html`
-          <label class="modal-field" for="auth-password"><span>New password (8+ characters)</span>
-            <input id="auth-password" type="password" data-auth="password" autocomplete="new-password" maxlength="${PASSWORD_MAX}" /></label>
-          <label class="modal-field" for="auth-confirm"><span>Repeat new password</span>
-            <input id="auth-confirm" type="password" data-auth="confirm" autocomplete="new-password" maxlength="${PASSWORD_MAX}" /></label>`;
-      } else {
-        fields = html`
-          <label class="modal-field" for="auth-email"><span>Email</span>
-            <input id="auth-email" type="email" data-auth="email" autocomplete="email" value="${email}" /></label>`;
-        if (currentMode !== "forgot") {
-          fields = html`${fields}
-          <label class="modal-field" for="auth-password"><span>${currentMode === "register" ? "Password (8+ characters)" : "Password"}</span>
-            <input id="auth-password" type="password" data-auth="password"
-              autocomplete="${currentMode === "register" ? "new-password" : "current-password"}" /></label>`;
-        }
-      }
+      // The form's last field ends in the arrow that sends it.
+      const field = (name, label, attrs, last) => {
+        const input = html`<input id="auth-${name}" data-auth="${name}" ${attrs} />`;
+        return html`<div class="modal-field"><label for="auth-${name}">${label}</label>${last
+          ? html`<span class="field-go">${input}<button class="btn go" data-action="submit" type="button" title="${spec.submit}">${spec.submit}</button></span>` : input}</div>`;
+      };
+      const password = (name, label, autocomplete, last) => field(name, label, html`type="password" autocomplete="${autocomplete}"${currentMode === "reset" ? html` maxlength="${PASSWORD_MAX}"` : ""}`, last);
+      const fields = currentMode === "reset"
+        ? html`${password("password", "New password (8+ characters)", "new-password")}${password("confirm", "Repeat new password", "new-password", true)}`
+        : html`${field("email", "Email", html`type="email" autocomplete="email" value="${email}"`, currentMode === "forgot")}${currentMode === "register" ? password("password", "Password (8+ characters)", "new-password", true)
+          : currentMode === "login" ? password("password", "Password", "current-password", true) : ""}`;
       const forgotLink =
         currentMode === "login"
           ? html`<button class="auth-link" data-action="forgot" type="button">Forgot password?</button>`
@@ -352,9 +345,8 @@ export function createAccountController({
           <p class="auth-notice" data-auth="notice" role="status"${message ? "" : " hidden"}>${message}</p>
           <p class="auth-error" data-auth="error" role="alert"></p>
         </div>
-        <div class="modal-footer auth-footer">
+        <div class="auth-footer">
           <button class="auth-link auth-switch" data-action="toggle" type="button">${secondary}</button>
-          <button class="btn primary" data-action="submit" type="button">${spec.submit}</button>
         </div>`;
       overlay.dataset.mode = currentMode;
       overlay.querySelector("input")?.focus();

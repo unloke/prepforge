@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { eagerCss } from "../test-styles-source.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const css = eagerCss + readFileSync(join(root, "train-shell.css"), "utf8");
+const css = eagerCss + readFileSync(join(root, "train-shell.css"), "utf8") + readFileSync(join(root, "train-home.css"), "utf8");
 
 const rule = (selector) => {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -34,10 +34,7 @@ it("the result card's cells are soft fields and what changed is one unruled line
   expect(rule(".tsum-item")).not.toMatch(/border/);
 });
 
-it("Home's rows are cards of the app's own card primitive", () => {
-  expect(rule(".train-row")).toMatch(/border-radius: var\(--radius-card\)/);
-  // One tone step inside the panel, not a hairline around every row: the panel
-  // is already --panel, so a --panel row could only be told apart by an edge.
-  expect(rule(".train-row")).toMatch(/background: var\(--panel-soft\)/);
-  expect(rule(".train-row")).toMatch(/border: 0/);
+it("Train stands on the page: neither its panel nor Home's rows are cards", () => {
+  expect(css).toMatch(/#view-train \.train-sidebar, #view-train \.train-sidebar :is\([^)]*\) \{[^}]*background: none/);
+  expect(rule(".train-row")).not.toMatch(/background|border-radius/);
 });

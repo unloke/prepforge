@@ -42,7 +42,7 @@ describe("Games and Scout normal-use regressions", () => {
 
   it("heads the Scout line column with what its rows show", () => {
     const report = readFileSync(new URL("./scout-report.js", import.meta.url), "utf8");
-    expect(report).toContain("<span>Last seen</span>");
+    expect(report).toContain("<span>Seen</span>");
     expect(report).not.toContain("Type · last seen");
     expect(html).not.toContain("Type · last seen");
   });

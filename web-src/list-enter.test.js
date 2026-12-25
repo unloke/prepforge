@@ -142,8 +142,8 @@ describe("entrances", () => {
     expect(css + shell).not.toMatch(/#train-(summary|progress-panel|home)[^{]*\{[^}]*animation:/);
   });
 
-  it("gives every pressable control the same scale-down", () => {
-    for (const selector of [".mtree-move:active", ".sum-chip:active", ".tabbar-item:active"]) {
+  it("gives rows and tabs outside .btn their own press", () => {
+    for (const selector of [".mtree-move:active", ".tabbar-item:active"]) {
       expect(css).toContain(`${selector} {`);
     }
   });

@@ -9,7 +9,6 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
-import { checkSourcePicker } from "./source-picker.mjs";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
@@ -191,7 +190,7 @@ async function checkPlan(page, vp, consoleErrors) {
       "opening filter should hide other openings");
     check(filteredSide === filtered.selected && filtered.visible.includes(filteredSide),
       "opening filter should move the side board and actions to the selected visible line");
-    await whiteSection.getByRole("button", { name: "All", exact: true }).click();
+    await whiteSection.locator("[data-opening-clear]").click();
   }
   await shot("report-white");
   await page.evaluate(() => { const m = document.querySelector(".scout-main"); if (m && m.scrollHeight > m.clientHeight) m.scrollTop = m.scrollHeight; else window.scrollTo(0, document.body.scrollHeight); });
@@ -299,11 +298,9 @@ async function runViewport(vp, { plan = false } = {}) {
   };
   await shot("setup");
 
-  // Source tray shows the external pick; Start is enabled.
-  const chip = await page.locator('[data-testid="scout-source-chips"]').textContent().catch(() => "");
-  check(/scouttarget/.test(chip || ""), `scout tray should show the external source, got "${chip}"`);
-  const startDisabled = await page.locator("#scout-btn").isDisabled().catch(() => true);
-  check(!startDisabled, "Start should be enabled with a source selected");
+  // The remembered player is written on the list.
+  const names = await page.locator(".scout-list .scout-name").allTextContents();
+  check(names.join() === "scouttarget", `the list should hold the remembered player, got "${names}"`);
 
   // Pre-Start: the Scout view chunk must already be loaded, because it carries
   // views/scout.css. Assert both halves directly — the stylesheet is applied AND
@@ -335,15 +332,36 @@ async function runViewport(vp, { plan = false } = {}) {
   );
   check(preStart.reportEmpty, "pre-Start: report should still be empty");
 
-  await checkSourcePicker(page, "#scout-source-add", check);
+  // The server answers a saved setting with what it now holds.
+  let settings = api("/api/settings");
+  await page.route("**/api/settings**", (route) => {
+    if (route.request().method() !== "GET") settings = { ...settings, ...route.request().postDataJSON() };
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(settings) });
+  });
+  // Names are added with Enter and struck off one by one; one that is no account stays in the field.
+  await page.route("**/lichess.org/api/user/**", (route) => {
+    const name = route.request().url().split("/").pop();
+    return route.fulfill({ status: name === "nobody" ? 404 : 200, contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ id: name, username: name }) });
+  });
+  const field = page.locator(".scout-list input");
+  await field.fill("second_player");
+  await field.press("Enter");
+  await page.locator(".scout-list .scout-name", { hasText: "second_player" }).waitFor();
+  await field.fill("nobody");
+  await field.press("Enter");
+  await page.locator(".scout-ask .field-error", { hasText: "nobody" }).waitFor();
+  check(await field.inputValue() === "nobody", "a name that is no account stays in the field");
+  await field.fill("");
+  await page.locator('[data-list-remove="second_player"]').click();
+  check((await page.locator(".scout-list .scout-name").allTextContents()).join() === "scouttarget", "a struck name leaves the list");
 
   // Run the scout — streams the stubbed PGN and builds the report.
-  await page.evaluate(() => document.getElementById("scout-btn").click());
+  await page.locator(".scout-list .go").click();
   await page.waitForTimeout(2500);
 
-  // Profile renders the scouted username (external-only source).
-  const profileText = await page.locator("#scout-profile").textContent().catch(() => "");
-  check(/scouttarget/.test(profileText || ""), `profile should name the scouted player, got "${profileText.slice(0, 80)}"`);
+  const title = await page.locator("#scout-source").textContent().catch(() => "");
+  check(/scouttarget/.test(title || ""), `the toolbar should name the scouted player, got "${title}"`);
   const liveCount = await page.locator('[data-testid="scout-live-count"]').textContent().catch(() => "0");
   check(new RegExp(String(GAME_TOTAL)).test(liveCount || "0"), `live counter should show ${GAME_TOTAL} games, got "${liveCount}"`);
 

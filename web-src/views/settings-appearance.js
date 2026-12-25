@@ -16,6 +16,9 @@ import {
   normalizeHex,
 } from "../theme.js";
 import { APPEARANCE_DEFAULTS, resetAppearancePrefs } from "../core/prefs.js";
+import { html } from "../html.js";
+import { buildArrowPath } from "../board-arrows.js";
+import { inkArrow, inkRing } from "../board/ink.js";
 import { PIECE_SETS, setPieceStyle } from "../board/ui.js";
 import { appState } from "../core/state.js";
 
@@ -55,6 +58,7 @@ const SEG_BINDINGS = [
   ["settings-contrast-seg", "contrast"],
   ["settings-board-frame-seg", "boardFrame"],
   ["settings-board-radius-seg", "boardRadius"],
+  ["settings-mark-style-seg", "markStyle"],
   ["settings-ui-font-seg", "uiFont"],
   ["settings-font-scale-seg", "fontScale"],
   ["settings-density-seg", "density"],
@@ -257,6 +261,14 @@ export function createAppearanceSection({ pref, setPref, setStatus = () => {} })
         renderTheme();
       });
     });
+
+    // Each mark style shows its own ring and arrow.
+    const ring = { x: 7, y: 8 }, arrow = [{ x: 17, y: 8 }, { x: 39, y: 8 }];
+    for (const svg of document.querySelectorAll("#settings-mark-style-seg .mark-sample")) {
+      svg.innerHTML = svg.parentElement.dataset.prefValue === "ink"
+        ? html`<path d="${inkRing(ring)}${inkArrow({ from: arrow[0], to: arrow[1] })}"/>`
+        : html`<circle cx="${ring.x}" cy="${ring.y}" r="5.4"/><path d="${buildArrowPath(arrow[0], arrow[1], "user")}"/>`;
+    }
 
     for (const [id, key] of SEG_BINDINGS) {
       document.getElementById(id)?.querySelectorAll(".seg-btn").forEach((btn) => {

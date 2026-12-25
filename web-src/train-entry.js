@@ -2,6 +2,7 @@ import { trainState, boards } from "./core/state.js";
 import { renderSyncChip } from "./sync-chip.js";
 import { setTrainBanner, updateTrainTurnBadge } from "./train-banner.js";
 import "./train-shell.css";
+import "./train-home.css";
 
 // Train's shell side: the lazy view chunk, its "saving" chip and the stats
 // helpers the session calls. The session itself is controllers/train-session.js.

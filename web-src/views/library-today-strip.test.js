@@ -23,9 +23,9 @@ it("the queue is the loudest line in the strip", () => {
   const queue = rule(".today-queue {");
   expect(queue).toMatch(/font-size:\s*16px/);
   expect(queue).toMatch(/color:\s*var\(--text\)/);
-  // The rest of the queue, the week's history and the lifetime counts are one
+  // The rest of the queue, and the week's history are one
   // step quieter, and they are one size: 13px, never a second hierarchy.
-  expect(rule(".today-more,\n.today-recap,\n.today-counts {")).toMatch(/font-size:\s*var\(--fs-s\)/);
+  expect(rule(".today-more,\n.today-recap {")).toMatch(/font-size:\s*var\(--fs-s\)/);
 });
 
 it("the streak figure is a figure, not a sentence", () => {

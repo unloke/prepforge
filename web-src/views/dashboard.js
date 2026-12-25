@@ -1,9 +1,9 @@
 import "./library.css";
 import "../phone/library.css";
 import "./library-stage.css";
+import { createLibraryNext } from "./library-next.js";
 import { html } from "../html.js";
 export { mountOpeningStart } from "../opening-start.js";
-import { nounOf } from "../plural.js";
 import { repertoireLimitMessage } from "../repertoire-limit.js";
 import { loadTeamDirectory } from "../team-directory.js";
 import { reveal } from "../list-enter.js";
@@ -25,18 +25,18 @@ function bindDropZone(element, onFile) {
   ["dragenter", "dragover"].forEach((type) =>
     element.addEventListener(type, (event) => {
       stop(event);
-      element.classList.add("drag-over");
+      element.classList.add("file-over");
     }),
   );
   ["dragleave", "dragend"].forEach((type) =>
     element.addEventListener(type, (event) => {
       stop(event);
-      element.classList.remove("drag-over");
+      element.classList.remove("file-over");
     }),
   );
   element.addEventListener("drop", (event) => {
     stop(event);
-    element.classList.remove("drag-over");
+    element.classList.remove("file-over");
     const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
     if (file) onFile(file);
   });
@@ -80,6 +80,7 @@ export function createDashboardView({
   showStart = () => {},
 }) {
   let eventsBound = false;
+  const next = createLibraryNext({ api, localDateString, openTrain, renderers: previewRenderers });
 
   // Library preview selection. The prototype's preview pane is driven by real
   // listing data only: root_fen draws the mini board and the cached health
@@ -267,36 +268,17 @@ export function createDashboardView({
     const learnNew = due === 0 && weak === 0 && newMoves > 0;
     const recap = payload.recap || null;
     let recapHtml = "";
-    if (recap && (recap.moves_reviewed_7d > 0 || recap.mastered_now > 0 || recap.weak_now > 0)) {
-      // Colour says good or bad, not up or down: two more mastered moves is
-      // progress and one fewer weak spot is progress, so both read green.
-      const signed = (n) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
-      const delta = (n, goodWhenUp) =>
-        n ? html` <span class="${(n > 0) === goodWhenUp ? "up" : "down"}">${signed(n)}</span>` : "";
+    if (recap && (recap.moves_reviewed_7d > 0 || recap.mastered_now > 0)) {
+      const delta = recap.mastered_delta;
       const bits = [
-        html`<b>${recap.moves_reviewed_7d}</b> reviewed in 7 days`,
-        html`<b>${recap.mastered_now}</b> mastered${delta(recap.mastered_delta, true)}`,
+        html`<b>${recap.moves_reviewed_7d}</b> this week`,
+        html`<b>${recap.mastered_now}</b> mastered${delta ? html` <span class="${delta > 0 ? "up" : "down"}">${delta > 0 ? "+" : "−"}${Math.abs(delta)}</span>` : ""}`,
       ];
-      if (recap.weak_now > 0 || recap.weak_delta !== 0) {
-        bits.push(html`<b>${recap.weak_now}</b> weak spot${recap.weak_now === 1 ? "" : "s"}${delta(recap.weak_delta, false)}`);
-      }
       recapHtml = html`<p class="today-recap">${bits.map((bit, i) => html`${i ? html` &middot; ` : ""}${bit}`)}</p>`;
     }
-    // The three lifetime counters are not what a user decides on before
-    // pressing Train, and "Due review" already carries the queue number the
-    // strip leads with — so one quiet line holds them.
-    const repCount = ownRepertoireCount();
-    const counts = [
-      [payload.games, "analysis", "analyses"],
-      // Until the listing lands, fall back to the dashboard read; after it,
-      // the listing is authoritative so the count tracks the table.
-      [repCount ?? payload.repertoires, "repertoire"],
-      [payload.training_sessions, "session"],
-    ].filter(([value]) => value > 0);
     // Before the first training day there is no streak to show.
     const written = paint(card, html`${streak.current || streak.best ? html`
-    <div class="today-streak" data-lit="${streak.trained_today ? "1" : "0"}" data-count="${streak.current}"
-         title="Calendar days with at least one graded move${streak.best > 1 ? `; best ${streak.best}` : ""}">
+    <div class="today-streak" data-lit="${streak.trained_today ? "1" : "0"}" data-count="${streak.current}">
       <span class="today-count">${streak.current}</span>
       <span class="today-unit"><svg class="today-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 3.5c.6 3.2-1.8 5-1.8 7.5 0 1.4 1 2.4 2.2 2.4 1.5 0 2.5-1.3 2.5-3.1 2.1 1.7 3.1 4 3.1 6.2A6.5 6.5 0 0 1 12 22a6.5 6.5 0 0 1-6.5-6.5c0-4 2.9-7.1 7-12Z"/></svg>day streak</span>
     </div>` : ""}
@@ -308,12 +290,8 @@ export function createDashboardView({
         ? html`<p class="today-more">${queue.more.map((bit, i) => html`${i ? html` &middot; ` : ""}${bit}`)}</p>`
         : best || html`<p class="today-more" aria-hidden="true"></p>`)}
     </div>
-    <div class="today-aside">
-      ${recapHtml}
-      ${counts.length ? html`<p class="today-counts" data-testid="dashboard-counts"
-           title="Saved analyses, repertoires and training sessions">${counts.map(([value, one, many], i) => html`${i ? html` &middot; ` : ""}<b>${value}</b> ${nounOf(value, one, many)}`)}</p>` : ""}
-    </div>
-    <button class="btn primary" id="dashboard-train-now" data-testid="dashboard-train-now"${learnNew ? html` aria-label="Learn new moves"` : ""}>${learnNew ? "Learn" : "Train"}</button>
+    <div class="today-aside">${recapHtml}</div>
+    <button class="btn primary onward" id="dashboard-train-now" data-testid="dashboard-train-now"${learnNew ? html` aria-label="Learn new moves"` : ""}>${learnNew ? "Learn" : "Train"}</button>
   `);
     reveal(card);
     if (!written) return;
@@ -556,6 +534,7 @@ export function createDashboardView({
     repListLoaded = false;
     selectedRepId = null;
     lastTodayPayload = null;
+    next.clear();
     document.getElementById("dashboard-today").hidden = true;
     showStart(true);
   }
@@ -597,6 +576,7 @@ export function createDashboardView({
     });
     const results = await Promise.allSettled([statistics, listing]);
     if (!isCurrent()) return;
+    if (repListCache.own.length) void next.load(isCurrent).catch(() => {}); else next.clear();
     const failure = results.find((result) => result.status === "rejected");
     if (failure) throw failure.reason;
     setStatus("Ready");

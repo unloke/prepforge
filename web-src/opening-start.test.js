@@ -32,6 +32,7 @@ it("offers the nearest named openings, a different move first", () => {
 
 let host, go, show, start;
 const store = new Map();
+vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
 vi.stubGlobal("localStorage", { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) });
 const strip = (cell) => cell.replace(/&#39;/g, "'");
 const names = () => [...String(host.innerHTML).matchAll(/start-name">([^<]*)</g)].map((m) => strip(m[1]));

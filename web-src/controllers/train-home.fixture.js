@@ -41,7 +41,7 @@ export function fakeElement(id) {
 
 const STATIC_SKELETON_CONTROLS = new Set([
   "start-train", "train-due-scope", "start-rehearse", "train-rehearse-scope",
-  "start-play", "train-play-book", "feeling-lucky",
+  "start-play", "feeling-lucky",
 ]);
 
 export function fakeDocument() {

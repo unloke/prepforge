@@ -1,27 +1,21 @@
-import { html } from "../html.js";
 import { appState, buildState, notices } from "../core/state.js";
 import { api, currentOwnerId, setStatus } from "../core/api.js";
 import { showInputModal } from "../core/modals.js";
 import { effectiveMaiaRating, effectiveStockfishDepth } from "../core/prefs.js";
 import { boardAfterMove, parseFenBoard, pieceSvg } from "../board/ui.js";
 import { rememberHandoff } from "../handoff-context.js";
-import { bindFirstState, paintFirstState } from "./shared/first-state.js";
-import { addExternal, openSourceComposer, resolveFetchUsernames, sameFetchSources, selectionChips } from "./shared/source-composer.js";
+import { paintFirstState } from "./shared/first-state.js";
+import { resolveFetchUsernames, sameFetchSources } from "./shared/source-composer.js";
+import { createScoutList, scoutListHtml } from "./scout-list.js";
 import { readSourceStore, writeSourceStore } from "./shared/source-store.js";
 import { scoutHistory } from "../scout-history.js";
 import { createScoutHistoryUi } from "./scout-history-ui.js";
 
-// Scout: the opponent scouting report, its source tray and the Start guard that
-// covers the few milliseconds before the report chunk is bound. The source
-// tray is here because the tray and the report are one concern; the shell
-// paints it at boot through the lazy wrappers below.
-//
-// The Source Composer model is shared with Games —
-// { linkedMode, accountIds, external } with the shared persistence bridge.
-// "all" = Self (every linked identity); "subset" = exactly the listed linked
-// ids; "none" = no linked accounts. External Lichess usernames ride alongside
-// on both pages. Page difference lives only in the analysis workflow after
-// picking, never in the picker.
+// Scout: the list of players, the report, and the Start guard that covers the
+// few milliseconds before the report chunk is bound. The list is here because
+// the list and the report are one concern; the shell paints it at boot through
+// the lazy wrappers below. Until a run starts the page is the list; a report's
+// toolbar names its players, and pressing them opens the list again.
 
 let ensureSession, switchView, editRepertoire, createRepertoirePrompt, buildProvisionalNode,
   hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, openAnalyzeGame,
@@ -32,122 +26,61 @@ export function createScoutController(deps) {
     hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, openAnalyzeGame,
     startLichessOAuth, lichessAccounts, openTrainPlayTwin } = deps);
 
-// Scout is about the opponent, so an unset Scout selection starts empty: the
-// shared default ("Self", used by Games) made Start scout the user's own games.
-const SCOUT_SOURCE_DEFAULT = { linkedMode: "none", accountIds: [], external: [] };
+const panel = () => document.querySelector(".scout-panel");
+const colorSelect = () => document.getElementById("scout-color");
 
-function scoutSelection() {
-  return readSourceStore("scout", SCOUT_SOURCE_DEFAULT);
-}
-
-function writeScoutSelection(selection) {
-  const before = scoutPickedUsernames();
-  writeSourceStore("scout", selection);
-  // A report scouted from other accounts would sit under chips that no longer
-  // describe it; drop it so the next Start reflects the picked sources.
-  if (scoutView && !sameFetchSources(before, scoutPickedUsernames())) scoutView.discardReport();
-}
-
-let scoutComposerOpen = false;
-
-function openScoutComposer(anchor) {
-  const handle = openSourceComposer({
-    anchor,
-    selection: scoutSelection(),
-    linkedAccounts: lichessAccounts(),
-    allowExternal: true,
-    title: "Scout sources",
-    externalPlaceholder: "Add Lichess username…",
-    onChange: (sel) => {
-      writeScoutSelection(sel);
-      paintScoutSource();
-    },
-    onClose: () => {
-      scoutComposerOpen = false;
-      paintScoutSource();
-    },
-  });
-  scoutComposerOpen = true;
-  paintScoutSource();
-  return handle;
-}
-
-function scoutPickedUsernames() {
+function scoutNames() {
   return resolveFetchUsernames({
-    selection: scoutSelection(),
+    selection: readSourceStore("scout", { linkedMode: "none", accountIds: [], external: [] }),
     linkedAccounts: lichessAccounts(),
-    includeExternal: true,
   });
 }
+
+function setScoutNames(names) {
+  const before = scoutNames();
+  writeSourceStore("scout", { linkedMode: "none", accountIds: [], external: names });
+  // A report scouted from other accounts would sit under names that no longer
+  // describe it; drop it so the next Start reads the list.
+  if (scoutView && !sameFetchSources(before, scoutNames())) scoutView.discardReport();
+}
+
+let list = null;
 
 function paintScoutSource() {
-  const tray = document.getElementById("scout-source-chips");
+  const tray = document.getElementById("scout-source");
   if (!tray) return;
-  const selection = scoutSelection();
-  const { chips, selfState } = selectionChips(selection, lichessAccounts());
-  const linked = lichessAccounts();
-  const visible = chips.length
-    ? chips
-    : linked.length && selfState === "all"
-      ? [{ kind: "self", label: `Self · ${linked.length} linked account${linked.length === 1 ? "" : "s"}`, count: linked.length }]
-      : [];
-  // While the source composer popover is open, it renders the full source list
-  // directly below the toolbar; suppress the chip tray so each source appears once.
-  if (scoutComposerOpen) {
-    tray.hidden = true;
-    tray.innerHTML = html``;
-  } else {
-    tray.hidden = false;
-    tray.innerHTML = visible.length
-      ? html`${visible
-          .map((c) =>
-            c.kind === "external"
-              ? html`<span class="src-chip" data-scout-chip="${c.id}">${c.label}<button type="button" class="src-chip-x" data-scout-unpick-external="${c.id}" aria-label="Remove ${c.label} from Scout sources">×</button></span>`
-              : c.kind === "self"
-                ? html`<span class="src-chip is-self" data-scout-chip-self>${c.label}</span>`
-                : html`<span class="src-chip" data-scout-chip="${c.id}">${c.label}${c.primary ? html` <span class="conn-primary">Primary</span>` : ""}<button type="button" class="src-chip-x" data-scout-unpick="${c.id}" aria-label="Remove ${c.label} from Scout sources">×</button></span>`
-          )}`
-      : html``;
-  }
-  paintFirstState(document.querySelector(".scout-panel"), !appState.authKnown || scoutComposerOpen ? "" : visible.length ? "" : "name",
-    { page: "scout", title: "Who’s next?", action: "Scout" });
+  const names = scoutNames();
+  tray.textContent = names.join(", ");
+  paintFirstState(panel(), appState.authKnown ? "list" : "", { page: "scout", body: scoutListHtml });
+  // Saved runs open from the list and from the report's toolbar: one menu that
+  // goes where the page is.
+  const history = document.getElementById("scout-history");
+  const foot = panel()?.querySelector(".scout-list-foot");
+  if (history && foot) (panel().classList.contains("has-report") ? panel().querySelector(".toolbar") : foot).append(history);
+  list?.paint();
 }
 
 function bindScoutSource() {
-  bindFirstState(document.querySelector(".scout-panel"), {
-    onName: async (name) => {
-      writeScoutSelection(addExternal(scoutSelection(), name));
-      paintScoutSource();
-      await (await ensureScoutUi()).startScout();
+  const host = panel()?.querySelector(".first-state");
+  if (!host) return;
+  list = createScoutList({
+    host, names: scoutNames, setNames: setScoutNames,
+    color: () => colorSelect().value,
+    setColor: (side) => {
+      if (side === colorSelect().value) return;
+      colorSelect().value = side;
+      scoutView?.discardReport();
+    },
+    onStart: async () => {
+      const view = await ensureScoutUi();
+      // Back to a report still on screen, or off with the list.
+      if (!view.showReport()) await view.startScout();
     },
   });
-  document.getElementById("scout-source-add")?.addEventListener("click", (event) => {
-    openScoutComposer(event?.currentTarget || document.getElementById("scout-source-add"));
-  });
-  document.getElementById("scout-source-chips")?.addEventListener("click", (event) => {
-    const unpickExt = event.target.closest("[data-scout-unpick-external]");
-    if (unpickExt) {
-      const sel = scoutSelection();
-      writeScoutSelection({
-        linkedMode: sel.linkedMode,
-        accountIds: sel.accountIds,
-        external: sel.external.filter((n) => n !== unpickExt.dataset.scoutUnpickExternal),
-      });
-      paintScoutSource();
-      return;
-    }
-    const unpick = event.target.closest("[data-scout-unpick]");
-    if (!unpick) return;
-    const sel = scoutSelection();
-    const current =
-      sel.linkedMode === "all" ? lichessAccounts().map((a) => a.id) : sel.accountIds;
-    const rest = current.filter((id) => id !== unpick.dataset.scoutUnpick);
-    if (!rest.length && sel.linkedMode === "all") {
-      writeScoutSelection({ linkedMode: "none", accountIds: [], external: sel.external });
-    } else {
-      writeScoutSelection({ linkedMode: "subset", accountIds: rest, external: sel.external });
-    }
+  document.getElementById("scout-source").addEventListener("click", () => {
+    panel().classList.remove("has-report");
     paintScoutSource();
+    host.querySelector("input").focus();
   });
   paintScoutSource();
 }
@@ -194,7 +127,8 @@ async function ensureScoutView() {
       openTrainPlayTwin,
       rememberHandoff,
       effectiveMaiaRating,
-      scoutPickedUsernames: () => scoutPickedUsernames(),
+      scoutPickedUsernames: scoutNames,
+      onPage: paintScoutSource,
       ensureSession,
       getLichessUsername: () => appState.lichessUsername,
       getLichessAccounts: () => lichessAccounts(),
@@ -207,21 +141,12 @@ async function ensureScoutView() {
 // ----- Scout history: the runs this browser keeps, opened from the toolbar ----
 let historyUi = null;
 
-// The saved run's accounts become the Scout selection: a linked account by its
-// id, any other name as an external username. Then the colour, then a Start,
-// which opens the saved report and reads only the games played since.
+// The saved run's players become the list, then its colour, then a Start, which
+// opens the saved report and reads only the games played since.
 async function openSavedRun(entry) {
-  const byName = new Map(lichessAccounts().map((a) => [String(a.username || "").toLowerCase(), a.id]));
-  const accountIds = [];
-  const external = [];
-  for (const name of entry.usernames || []) {
-    const id = byName.get(String(name).toLowerCase());
-    if (id) accountIds.push(id); else external.push(name);
-  }
-  writeScoutSelection({ linkedMode: accountIds.length ? "subset" : "none", accountIds, external });
+  setScoutNames(entry.usernames || []);
+  colorSelect().value = entry.color || "both";
   paintScoutSource();
-  const color = document.getElementById("scout-color");
-  if (color) color.value = entry.color || "both";
   const view = await ensureScoutView();
   await view.startScout();
 }
@@ -263,7 +188,7 @@ function preloadScoutUi() {
 }
 
   return {
-    scoutSelection, writeScoutSelection, paintScoutSource, bindScoutSource,
+    paintScoutSource, bindScoutSource,
     ensureScoutView, preloadScoutUi,
     // The linked-account list changed: the open report re-reads its sources.
     syncSources: () => scoutView?.syncSources(),

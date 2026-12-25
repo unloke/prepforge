@@ -485,9 +485,9 @@ button.rp-n.g-mistake { color: var(--warn-text); }
     gap: 6px;
     min-height: var(--control-h-sm);
     padding: 0 8px;
-    border: 1px solid var(--line);
+    border: 0;
     border-radius: var(--radius);
-    background: none;
+    background: var(--key);
     color: var(--text);
     font: inherit;
     font-size: var(--fs-s);

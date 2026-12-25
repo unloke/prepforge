@@ -117,13 +117,19 @@ try {
   await page.waitForTimeout(300);
   check(await arrow.count() > 0, "saved arrow must survive reload after dismissal");
   check(NODES[1].notes === "Keep this note", "menu dismissal must preserve text notes");
-  // Once the menu is gone, ordinary board taps still clear saved marks.
-  if (await arrow.count()) {
-    const write = page.waitForResponse((response) => response.url().endsWith("/api/build/annotations"));
-    await page.locator('#build-board [data-square="d3"]').tap();
-    await write;
-    check(annotationWrites.at(-1)?.arrows.length === 0, "a subsequent board tap must still edit annotations");
-  }
+  // A tap keeps the saved marks, and so does letting go early; a full hold clears them.
+  await page.locator('#build-board [data-square="d3"]').tap();
+  await page.mouse.move(square.x + square.width / 2, square.y + square.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(350);
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  check(await arrow.count() > 0 && annotationWrites.length === 0, "a tap or a short hold must keep the marks");
+  const write = page.waitForResponse((response) => response.url().endsWith("/api/build/annotations"));
+  await page.mouse.down();
+  await write;
+  await page.mouse.up();
+  check(annotationWrites.at(-1)?.arrows.length === 0, "a full hold must clear the marks");
   const writesAfterClear = annotationWrites.length;
   await page.locator("#build-menu").tap();
   await page.touchscreen.tap(square.x + square.width / 2, square.y + square.height / 2);
@@ -134,7 +140,7 @@ try {
   await page.keyboard.press("Escape");
   await page.locator("#repertoire-context-menu:popover-open").waitFor({ state: "hidden" });
   check(annotationWrites.length === writesAfterClear, "empty-board and keyboard dismissal must not write annotations");
-  console.log(`[build-menu-dismiss] ${failures.length ? "FAIL" : "ok"} — touch dismissal, no board events/writes, reload persistence, normal board tap`);
+  console.log(`[build-menu-dismiss] ${failures.length ? "FAIL" : "ok"} — touch dismissal, no board events/writes, reload persistence, hold to clear`);
   const longPressFailures = failures.length;
   const move = page.locator('#builder-tree .mtree-move[data-node-id="n1"]');
   const moveMenu = page.locator("#node-context-menu:popover-open");

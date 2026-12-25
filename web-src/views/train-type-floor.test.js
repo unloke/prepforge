@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { eagerCss } from "../test-styles-source.js";
 
 const css = eagerCss
-  + readFileSync(new URL("../train-shell.css", import.meta.url), "utf8");
+  + readFileSync(new URL("../train-shell.css", import.meta.url), "utf8")
+  + readFileSync(new URL("../train-home.css", import.meta.url), "utf8");
 
 const rule = (selector) => {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -18,7 +19,7 @@ const rule = (selector) => {
 const BODY = [
   ".train-row-meta", ".train-chip", ".train-blitz-row", ".train-coach-sub", ".train-scope-chip", ".train-count",
   ".train-outlook-lead", ".train-outlook-rest", ".train-outlook-quiet", ".train-picker-head", ".train-picker-group", ".train-pick", ".train-pick-sub",
-  ".train-session-meta", ".sum-line", ".delta", ".train-recent", "#view-train .seg-btn",
+  ".train-session-meta", ".sum-line", ".delta", ".train-recent",
 ];
 
 it("the panel's own labels, counters and rows are at the body size", () => {
@@ -26,6 +27,6 @@ it("the panel's own labels, counters and rows are at the body size", () => {
 });
 
 it("no small-size token is left in Train's own stylesheet", () => {
-  const shell = readFileSync(new URL("../train-shell.css", import.meta.url), "utf8");
+  const shell = ["../train-shell.css", "../train-home.css"].map((path) => readFileSync(new URL(path, import.meta.url), "utf8")).join("");
   expect(shell).not.toMatch(/var\(--fs-xs\)|var\(--fs-s\)|font-size: 1[012]px/);
 });

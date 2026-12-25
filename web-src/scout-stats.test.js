@@ -7,20 +7,12 @@ import {
 import {
   ACTIVITY_RECENT_BUCKETS,
   activitySeries,
-  BREADTH_MIN_GAMES,
   buildScoutStats,
-  COLOR_COMPARE_MIN_GAMES,
-  colorRecommendation,
-  firstChoices,
-  openingBranches,
   confidence,
   FRESHNESS_MIN_RECENT,
+  mainPath,
   personaTags,
-  petLineConcentration,
-  predictability,
-  repertoireBreadth,
   repertoireFreshness,
-  scoreByFamily,
   SYSTEM_TAG_MIN_GAMES,
   SYSTEM_TAG_MIN_SHARE,
 } from "./scout-stats.js";
@@ -66,56 +58,6 @@ describe("confidence", () => {
     expect(confidence(5).level).toBe("medium");
     expect(confidence(14).level).toBe("medium");
     expect(confidence(15).level).toBe("high");
-  });
-});
-
-describe("scoreByFamily", () => {
-  it("returns empty families for empty sample", () => {
-    const out = scoreByFamily([], "white");
-    expect(out.families).toEqual([]);
-    expect(out.baseline).toBe(0);
-    expect(out.confidence.level).toBe("none");
-  });
-
-  it("hides first-move families below slip threshold", () => {
-    const games = [game({ score: 0, gameId: "a" }), game({ score: 1, gameId: "b" })];
-    const out = scoreByFamily(games, "white");
-    expect(out.families).toHaveLength(0);
-    const sampled = Array.from({ length: 3 }, (_, i) => game({ score: i % 2, gameId: `g${i}` }));
-    const withSample = scoreByFamily(sampled, "white");
-    expect(withSample.families).toHaveLength(1);
-    expect(withSample.families[0].wilsonScorePct).toBeDefined();
-  });
-
-  it("ranks families worst-first by Wilson bound and respects date ordering in recentTrend", () => {
-    const games = [
-      game({ san: "e4", ucis: ["e2e4"], score: 1, datestamp: 3000, gameId: "e3" }),
-      game({ san: "e4", ucis: ["e2e4"], score: 0, datestamp: 2000, gameId: "e2" }),
-      game({ san: "e4", ucis: ["e2e4"], score: 1, datestamp: 2500, gameId: "e4" }),
-      game({ san: "d4", ucis: ["d2d4"], score: 0, datestamp: 1000, gameId: "d1" }),
-      game({ san: "d4", ucis: ["d2d4"], score: 0, datestamp: 4000, gameId: "d2" }),
-      game({ san: "d4", ucis: ["d2d4"], score: 0, datestamp: 3500, gameId: "d3" }),
-    ];
-    const out = scoreByFamily(games, "white");
-    expect(out.families[0].san).toBe("d4");
-    expect(out.families[0].scorePct).toBe(0);
-    expect(out.families[1].san).toBe("e4");
-    expect(out.families[1].scorePct).toBe(67);
-    expect(out.families[1].recentTrend[0]).toBe(0);
-    expect(out.families[1].recentTrend[1]).toBe(50);
-  });
-
-  it("filters by White/Black", () => {
-    const games = [
-      ...Array.from({ length: 3 }, () => game({ color: "white", san: "e4", ucis: ["e2e4"], score: 1 })),
-      ...Array.from({ length: 3 }, () => game({ color: "black", san: "e4", ucis: ["e2e4"], score: 0 })),
-    ];
-    const white = scoreByFamily(games, "white");
-    const black = scoreByFamily(games, "black");
-    expect(white.games).toBe(3);
-    expect(black.games).toBe(3);
-    expect(white.families[0].scorePct).toBe(100);
-    expect(black.families[0].scorePct).toBe(0);
   });
 });
 
@@ -177,200 +119,6 @@ describe("activitySeries", () => {
     );
     const totalRecent = out.recentWindow.reduce((n, b) => n + b.count, 0);
     expect(totalRecent).toBe(1);
-  });
-});
-
-describe("colorRecommendation", () => {
-  it("returns null for empty sample", () => {
-    expect(colorRecommendation([])).toBeNull();
-  });
-
-  it("picks opposite color when one side is clearly weaker", () => {
-    const games = [
-      ...Array.from({ length: 5 }, (_, i) =>
-        game({ color: "white", score: 0, gameId: `w${i}` }),
-      ),
-      ...Array.from({ length: 5 }, (_, i) =>
-        game({ color: "black", score: 1, gameId: `b${i}` }),
-      ),
-    ];
-    const rec = colorRecommendation(games);
-    expect(rec.pick).toBe("black");
-    expect(rec.theirWeakColor).toBe("white");
-    expect(rec.confidence.n).toBe(5);
-  });
-
-  it("returns insufficient comparison when one color lacks minimum sample", () => {
-    const games = [
-      ...Array.from({ length: 15 }, (_, i) =>
-        game({ color: "white", score: 0, gameId: `w${i}` }),
-      ),
-      game({ color: "black", score: 1, gameId: "b0" }),
-    ];
-    const rec = colorRecommendation(games);
-    expect(rec.insufficient).toBe(true);
-    expect(rec.pick).toBeNull();
-    expect(rec.whiteGames).toBe(15);
-    expect(rec.blackGames).toBe(1);
-    expect(rec.confidence.n).toBe(1);
-    expect(rec.confidence.level).toBe("low");
-  });
-
-  it(`requires at least ${COLOR_COMPARE_MIN_GAMES} games on both colors`, () => {
-    const games = [
-      game({ color: "white", gameId: "w1" }),
-      game({ color: "white", gameId: "w2" }),
-      game({ color: "black", gameId: "b1" }),
-    ];
-    expect(colorRecommendation(games).insufficient).toBe(true);
-  });
-});
-
-describe("predictability", () => {
-  it("returns empty metrics for empty sample", () => {
-    const out = predictability([], "white");
-    expect(out.games).toBe(0);
-    expect(out.moves).toEqual([]);
-    expect(out.confidence.level).toBe("none");
-  });
-
-  it("labels a single first move as predictable on small sample", () => {
-    const games = [game({ gameId: "a" }), game({ gameId: "b" })];
-    const out = predictability(games, "white");
-    expect(out.label).toBe("predictable");
-    expect(out.topMove.share).toBe(1);
-    expect(out.confidence.level).toBe("low");
-  });
-
-  it("rises with varied first moves", () => {
-    const games = [
-      game({ san: "e4", uci: "e2e4", gameId: "e" }),
-      game({ san: "d4", uci: "d2d4", gameId: "d" }),
-      game({ san: "c4", uci: "c2c4", gameId: "c" }),
-      game({ san: "Nf3", uci: "g1f3", gameId: "n" }),
-    ];
-    const out = predictability(games, "white");
-    expect(out.normalized).toBeGreaterThan(0.7);
-    expect(out.label).toBe("unpredictable");
-  });
-
-  it("filters by White/Black", () => {
-    const games = [
-      game({ color: "white", san: "e4", uci: "e2e4" }),
-      // Black's first decision is the reply, so a Black game needs both plies.
-      game({ color: "black", sans: ["e4", "c5"], ucis: ["e2e4", "c7c5"] }),
-      game({ color: "black", sans: ["d4", "Nf6"], ucis: ["d2d4", "g8f6"], gameId: "b2" }),
-    ];
-    expect(predictability(games, "white").moves).toHaveLength(1);
-    expect(predictability(games, "black").moves).toHaveLength(2);
-  });
-
-  it("ignores a one-off mouse-slip first move when labelling predictability", () => {
-    const games = [];
-    for (let i = 0; i < 12; i += 1) {
-      games.push(game({ san: "d4", uci: "d2d4", gameId: `d${i}` }));
-    }
-    // A single 1.d3 slip (n=1) must not push a dominant-d4 player off "predictable".
-    games.push(game({ san: "d3", uci: "d2d3", gameId: "slip" }));
-    const out = predictability(games, "white");
-    expect(out.label).toBe("predictable");
-    expect(out.topMove.san).toBe("d4");
-  });
-
-  it("calls a dominant top move predictable even with a thin second weapon", () => {
-    const games = [];
-    for (let i = 0; i < 17; i += 1) games.push(game({ san: "d4", uci: "d2d4", gameId: `d${i}` }));
-    for (let i = 0; i < 4; i += 1) games.push(game({ san: "Nf3", uci: "g1f3", gameId: `n${i}` }));
-    const out = predictability(games, "white");
-    expect(out.topMove.share).toBeGreaterThan(0.7);
-    expect(out.label).toBe("predictable");
-  });
-});
-
-describe("petLineConcentration", () => {
-  it("returns empty metrics for empty sample", () => {
-    const out = petLineConcentration([], "white");
-    expect(out.games).toBe(0);
-    expect(out.top3Share).toBe(0);
-    expect(out.confidence.level).toBe("none");
-  });
-
-  it("marks a repeated pet line as concentrated on small sample", () => {
-    const line = {
-      sans: ["e4", "c5", "Nf3"],
-      ucis: ["e2e4", "c7c5", "g1f3"],
-    };
-    const games = [
-      game({ ...line, gameId: "a" }),
-      game({ ...line, gameId: "b" }),
-      game({ sans: ["d4"], ucis: ["d2d4"], gameId: "c" }),
-    ];
-    const out = petLineConcentration(games, "white");
-    expect(out.top3SharePct).toBe(100);
-    expect(out.label).toBe("concentrated");
-    expect(out.confidence.level).toBe("low");
-  });
-
-  it("drops when many distinct paths share the sample", () => {
-    const games = [
-      game({ sans: ["e4"], ucis: ["e2e4"], gameId: "1" }),
-      game({ sans: ["d4"], ucis: ["d2d4"], gameId: "2" }),
-      game({ sans: ["c4"], ucis: ["c2c4"], gameId: "3" }),
-      game({ sans: ["Nf3"], ucis: ["g1f3"], gameId: "4" }),
-      game({ sans: ["b3"], ucis: ["b2b3"], gameId: "5" }),
-    ];
-    const out = petLineConcentration(games, "white");
-    expect(out.top3SharePct).toBe(60);
-    expect(out.label).toBe("moderate");
-  });
-
-  it("filters by White/Black", () => {
-    const line = { sans: ["e4", "c5"], ucis: ["e2e4", "c7c5"] };
-    const games = [
-      game({ color: "white", ...line }),
-      game({ color: "black", sans: ["d4"], ucis: ["d2d4"], gameId: "b" }),
-    ];
-    expect(petLineConcentration(games, "white").games).toBe(1);
-    expect(petLineConcentration(games, "black").games).toBe(1);
-  });
-});
-
-describe("repertoireBreadth", () => {
-  it("returns zero breadth for empty sample", () => {
-    const out = repertoireBreadth([], "white");
-    expect(out.breadth).toBe(0);
-    expect(out.confidence.level).toBe("none");
-  });
-
-  it("ignores first moves below minGames on small sample", () => {
-    const games = [
-      game({ san: "e4", uci: "e2e4", gameId: "a" }),
-      game({ san: "e4", uci: "e2e4", gameId: "b" }),
-      game({ san: "d4", uci: "d2d4", gameId: "c" }),
-    ];
-    const out = repertoireBreadth(games, "white", { minGames: BREADTH_MIN_GAMES });
-    expect(out.breadth).toBe(0);
-    expect(out.confidence.level).toBe("low");
-  });
-
-  it("counts first moves that clear minGames", () => {
-    const games = [
-      ...Array.from({ length: 3 }, (_, i) => game({ san: "e4", uci: "e2e4", gameId: `e${i}` })),
-      ...Array.from({ length: 3 }, (_, i) => game({ san: "d4", uci: "d2d4", gameId: `d${i}` })),
-      game({ san: "c4", uci: "c2c4", gameId: "c1" }),
-    ];
-    const out = repertoireBreadth(games, "white");
-    expect(out.breadth).toBe(2);
-    expect(out.moves.map((m) => m.san).sort()).toEqual(["d4", "e4"]);
-  });
-
-  it("filters by White/Black", () => {
-    const games = [
-      ...Array.from({ length: 3 }, (_, i) => game({ color: "white", san: "e4", uci: "e2e4", gameId: `w${i}` })),
-      ...Array.from({ length: 3 }, (_, i) => game({ color: "black", sans: ["e4", "c5"], ucis: ["e2e4", "c7c5"], gameId: `b${i}` })),
-    ];
-    expect(repertoireBreadth(games, "white").breadth).toBe(1);
-    expect(repertoireBreadth(games, "black").breadth).toBe(1);
   });
 });
 
@@ -448,72 +196,6 @@ describe("repertoireFreshness", () => {
     );
     const out = repertoireFreshness([...switched, ...older], "white");
     expect(out.freshFamilies.map((f) => f.san)).toEqual(["b3"]);
-  });
-});
-
-describe("colorRecommendation significance", () => {
-  const sample = (color, n, scorePct, prefix) =>
-    Array.from({ length: n }, (_, i) =>
-      game({ color, score: i < Math.round((n * scorePct) / 100) ? 1 : 0, gameId: `${prefix}${i}` }),
-    );
-
-  it("does not pick a colour on a 49% vs 44% split — that's noise", () => {
-    const rec = colorRecommendation([...sample("white", 300, 49, "w"), ...sample("black", 300, 44, "b")]);
-    expect(rec.pick).toBeNull();
-    expect(rec.whiteScore).toBe(49);
-    expect(rec.blackScore).toBe(44);
-  });
-
-  it("picks when the gap is well beyond chance", () => {
-    const rec = colorRecommendation([...sample("white", 300, 60, "w"), ...sample("black", 300, 40, "b")]);
-    expect(rec.pick).toBe("white");
-    expect(rec.theirWeakColor).toBe("black");
-  });
-});
-
-describe("openingBranches", () => {
-  const g = (ucis, sans, score, i) => game({ ucis, sans, score, gameId: `x${i}`, datestamp: 1000 + i });
-
-  it("finds a well-sampled prefix where they score clearly below their usual", () => {
-    const games = [];
-    // 60 games of 1.e4 e5 where they score 80%; 40 games of 1.e4 c5 where they score 20%.
-    for (let i = 0; i < 60; i += 1) games.push(g(["e2e4", "e7e5", "g1f3"], ["e4", "e5", "Nf3"], i < 48 ? 1 : 0, i));
-    for (let i = 0; i < 40; i += 1) games.push(g(["e2e4", "c7c5", "g1f3"], ["e4", "c5", "Nf3"], i < 8 ? 1 : 0, 100 + i));
-    const out = openingBranches(games, "white");
-    expect(out.baselinePct).toBe(56);
-    expect(out.weak[0].sans.slice(0, 2)).toEqual(["e4", "c5"]);
-    expect(out.weak[0].games).toBe(40);
-    expect(out.weak).toHaveLength(1); // 1.e4 c5 2.Nf3 is the same story, not a second target
-    expect(out.strong[0].sans.slice(0, 2)).toEqual(["e4", "e5"]);
-    expect(out.mainPath.sans).toEqual(["e4", "e5", "Nf3"]);
-  });
-
-  it("reports nothing when every branch scores like their average", () => {
-    const games = [];
-    for (let i = 0; i < 50; i += 1) games.push(g(["e2e4", "e7e5"], ["e4", "e5"], i % 2, i));
-    for (let i = 0; i < 50; i += 1) games.push(g(["d2d4", "d7d5"], ["d4", "d5"], i % 2, 100 + i));
-    const out = openingBranches(games, "white");
-    expect(out.weak).toEqual([]);
-    expect(out.strong).toEqual([]);
-  });
-});
-
-describe("firstChoices", () => {
-  it("groups Black's replies by the first move they face", () => {
-    const games = [
-      ...Array.from({ length: 6 }, (_, i) =>
-        game({ color: "black", sans: ["e4", "c5"], ucis: ["e2e4", "c7c5"], gameId: `s${i}` }),
-      ),
-      ...Array.from({ length: 2 }, (_, i) =>
-        game({ color: "black", sans: ["e4", "e6"], ucis: ["e2e4", "e7e6"], gameId: `f${i}` }),
-      ),
-      ...Array.from({ length: 4 }, (_, i) =>
-        game({ color: "black", sans: ["d4", "Nf6"], ucis: ["d2d4", "g8f6"], gameId: `d${i}` }),
-      ),
-    ];
-    const out = firstChoices(games, "black");
-    expect(out.groups.map((grp) => grp.against.san)).toEqual(["e4", "d4"]);
-    expect(out.groups[0].replies[0]).toMatchObject({ san: "c5", games: 6 });
   });
 });
 
@@ -821,11 +503,7 @@ describe("buildScoutStats", () => {
     const games = [game({ color: "white" }), game({ color: "black", score: 0 })];
     const stats = buildScoutStats(games, { color: "white" });
     expect(stats.oppColor).toBe("white");
-    expect(stats.scoreByFamily.games).toBe(1);
     expect(stats.activitySeries.games).toBe(1);
-    expect(stats.predictability.games).toBe(1);
-    expect(stats.petLineConcentration.games).toBe(1);
-    expect(stats.repertoireBreadth.games).toBe(1);
     expect(stats.repertoireFreshness.games).toBe(1);
     expect(stats.repertoireChangeTrend.games).toBe(1);
     expect(stats.personaTags.games).toBe(1);
@@ -835,3 +513,15 @@ describe("buildScoutStats", () => {
   });
 });
 
+describe("mainPath", () => {
+  const line = (n, sans) => Array.from({ length: n }, (_, i) => ({ gameId: `${sans}${i}`, ucis: sans, sans }));
+
+  it("follows their most common moves while a real share of the games does", () => {
+    const games = [...line(6, ["e4", "e5", "Nf3"]), ...line(6, ["e4", "e5", "Bc4"]), ...line(4, ["d4", "d5"]), ...line(4, ["e4", "c5"])];
+    expect(mainPath(games)).toEqual({ plies: 3, label: "1. e4 e5 2. Nf3", games: 6, share: 0.3 });
+  });
+
+  it("has nothing to say about a handful of games", () => {
+    expect(mainPath(line(4, ["e4"]))).toBeNull();
+  });
+});

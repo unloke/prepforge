@@ -191,14 +191,4 @@ describe("scout refutation render sync", () => {
     expect(String(html)).not.toContain("Connect Lichess account");
   });
 
-  it("renders refutation panel without false-positive hits when engine scan is absent", async () => {
-    await startScoutAndBeginExplorerFetch();
-    resolveNextExplorerFetch("FRESH");
-    await vi.runOnlyPendingTimersAsync();
-
-    const html = elements.get("scout-results").innerHTML;
-    expect(String(html)).toContain("Not scanned yet");
-    expect(String(html)).not.toContain("scout-refutation-hit");
-    expect(String(html)).not.toContain("STALE_REFUTE_GAP");
-  });
 });

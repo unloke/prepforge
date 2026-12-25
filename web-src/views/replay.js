@@ -41,7 +41,7 @@ function replayKindMeta(kind, own) {
 
 // One ledger, one header row: the loading rows and the result rows draw the
 // same columns, so the page keeps its shape whether or not a Check has run.
-const LEDGER_HEAD = html`<div class="lr head col-head" aria-hidden="true"><span>Preparation</span><span>Game</span><span>Result</span><span title="The move where the game left your repertoire">Left at</span></div>`;
+const LEDGER_HEAD = html`<div class="lr head col-head" aria-hidden="true"><span>Preparation</span><span>Game</span><span>Result</span><span>Left at</span></div>`;
 
 // The ledger with nothing in it: the card and one message in it.
 function replayEmptyLedger(body, { headHtml = "" } = {}) {
@@ -222,64 +222,36 @@ export function createReplayView({
       );
     }
     const more = pairs > keepPairs
-      ? html`<button type="button" class="btn ghost sm moveline-more" data-moveline-more>All ${pairs} moves</button>`
+      ? html`<button type="button" class="btn sm moveline-more" data-moveline-more>All ${pairs} moves</button>`
       : "";
     return html`${rows}${more}`;
   }
 
   function renderReplayDetail(game) {
     const lines = [];
-    if (game.repertoire_name) {
-      lines.push(
-        // A game that left on its first move says where on the next line; a
-        // "left prep on the first move" here only said it twice.
-        html`Repertoire: <strong>${game.repertoire_name}</strong>${Number(game.matched_plies) > 0
-            ? html` · in prep through ${gamePlyHtml(game, game.matched_plies, plyMoveLabel(game.matched_plies, game.move_san_history))}`
-            : ""}`
-      );
-    } else {
-      lines.push(html`Played as ${game.user_color}, but no active repertoire matched.`);
-    }
+    const bookTo = (ply) => gamePlyHtml(game, ply, plyMoveLabel(ply, game.move_san_history));
+    // Another move order reached a prepared position, before whatever left it later.
+    if (Number(game.reentry_ply) > 0) lines.push(html`Transposed at ${bookTo(game.reentry_ply)}`);
+    if (!game.repertoire_name) lines.push(`No ${game.user_color === "black" ? "Black" : "White"} repertoire matched`);
+    else lines.push(html`<strong>${game.repertoire_name}</strong>${Number(game.matched_plies) > 0 ? html` · to ${bookTo(game.matched_plies)}` : ""}`);
     if (game.departure_reason === "user_left_preparation") {
       const dep = Number(game.departure_ply);
       const prefix = (game.move_san_history || []).slice(0, dep - 1);
       const expectedSan = game.expected_move_san;
-      const expectedRef = expectedSan && game.expected_move_uci && dep >= 1
+      const expected = expectedSan && game.expected_move_uci && dep >= 1
         ? moveTokenHtml(START_FEN, [...prefix, game.expected_move_uci], prefix.length, expectedSan)
         : expectedSan;
-      const expected = expectedSan ? html` (expected <strong>${expectedRef}</strong>)` : "";
-      const playedSan = replayDepartureSan(game);
-      const played = playedSan ? html` <strong>${gamePlyHtml(game, dep, playedSan)}</strong>` : "";
       // An external player's miss is not the user's: no claim about their queue.
-      const queued = !isOwnAccount(game.source_account)
-        ? ""
-        : game.reviewed_since
-        ? " You have reviewed it since."
-        : game.training_queued
-        ? (game.training_recorded ? " Added to your training queue." : " Already in your training queue.")
-        : "";
-      lines.push(html`${subjectName(game)} diverged at ${moveNumberLabel(game.departure_ply)}${played}${expected}.${queued}`);
+      const queued = !isOwnAccount(game.source_account) ? "" : game.reviewed_since ? " · Reviewed" : game.training_queued ? " · In training" : "";
+      const playedSan = replayDepartureSan(game);
+      lines.push(html`${subjectName(game)} ${moveNumberLabel(dep)}${playedSan ? html` <strong>${gamePlyHtml(game, dep, playedSan)}</strong>` : ""}${expected ? html` · prep <strong>${expected}</strong>` : ""}${queued}`);
     } else if (game.departure_reason === "line_ended") {
-      lines.push("End of the prepared line.");
+      lines.push("Line ended");
     } else if (game.departure_reason === "opponent_unprepared_branch") {
       const playedSan = replayDepartureSan(game);
-      const played = playedSan ? html` <strong>${gamePlyHtml(game, game.departure_ply, playedSan)}</strong>` : "";
-      if (isDifferentOpening(game)) {
-        lines.push(
-          html`Opponent chose a different opening at ${moveNumberLabel(game.departure_ply)}${played}.`
-        );
-      } else {
-        lines.push(html`Opponent left your prep at ${moveNumberLabel(game.departure_ply)}${played}.`);
-      }
+      lines.push(html`Opponent ${moveNumberLabel(game.departure_ply)}${playedSan ? html` <strong>${gamePlyHtml(game, game.departure_ply, playedSan)}</strong>` : ""} · ${isDifferentOpening(game) ? "other opening" : "not in prep"}`);
     } else if (game.departure_reason === "game_stayed_in_preparation") {
-      lines.push("Stayed in your prep all game.");
-    }
-    // Another move order reached a prepared position: the game was in prep
-    // from there, so this comes before whatever left it later.
-    if (Number(game.reentry_ply) > 0) {
-      lines.unshift(
-        html`Transposed into your prep at ${gamePlyHtml(game, game.reentry_ply, plyMoveLabel(game.reentry_ply, game.move_san_history))}.`
-      );
+      lines.push("In prep all game");
     }
     return html`${lines.map((line) => html`<li>${line}</li>`)}`;
   }
@@ -352,7 +324,7 @@ export function createReplayView({
     const open = hotspot.key === selectedKey;
     const move = hotspotMoveLabel(hotspot) || "–";
     const wdl = hotspot.finished
-      ? html`<span class="wdl" title="${hotspot.wins}W · ${hotspot.draws}D · ${hotspot.losses}L"><i class="wdl-w" style="width:${(hotspot.wins / hotspot.finished) * 100}%"></i><i class="wdl-d" style="width:${(hotspot.draws / hotspot.finished) * 100}%"></i><i class="wdl-l" style="width:${(hotspot.losses / hotspot.finished) * 100}%"></i></span>`
+      ? html`<span class="hs-wdl num">${hotspot.wins}W ${hotspot.draws}D ${hotspot.losses}L</span>`
       : "";
     return html`<button type="button" class="lr lr-hotspot${open ? " is-open" : ""}" data-hotspot-key="${hotspot.key}" aria-pressed="${open}"><span class="hs-move"><i class="hs-dot t-${tone}" aria-hidden="true"></i><span class="num">${move}</span></span><span class="hs-rep">${hotspot.source ? `${hotspot.source} · ` : ""}${hotspot.repertoire_name || "No repertoire"}</span><span class="hs-count num">×${hotspot.count} · ${hotspotScore(hotspot)}</span>${wdl}</button>`;
   }
@@ -367,7 +339,7 @@ export function createReplayView({
       // On an external player's game the drill is still the user's own prepared move.
       actions.push(isOwnAccount(game.source_account)
         ? html`<button class="btn primary" data-act="train" data-index="${index}">Train</button>`
-        : html`<button class="btn primary" data-act="train" data-index="${index}" title="Drill your prepared move at this position">Drill my move</button>`);
+        : html`<button class="btn primary" data-act="train" data-index="${index}">Drill my move</button>`);
     }
     if ((kind === "line-ended" || kind === "left-prep") && game.repertoire_id) {
       const label = game.shared ? "Open in Build" : kind === "line-ended" ? "Extend line" : "Add reply";
@@ -384,7 +356,7 @@ export function createReplayView({
 
   function lichessLinkHtml(game) {
     return game.lichess_id
-      ? html`<a class="btn ghost" target="_blank" rel="noopener noreferrer" href="https://lichess.org/${game.lichess_id}" title="Open on Lichess">lichess ↗</a>`
+      ? html`<a class="btn" target="_blank" rel="noopener noreferrer" href="https://lichess.org/${game.lichess_id}" title="Open on Lichess">lichess ↗</a>`
       : "";
   }
 
@@ -513,7 +485,7 @@ export function createReplayView({
     lastPayload = payload;
     const ledgerScroll = revealIndex != null ? container.querySelector?.(".ledger-table")?.scrollTop || 0 : 0;
     const seg = hotspots.length
-      ? html`<span class="seg replay-mode-seg" role="group" aria-label="Review mode"><button type="button" data-replay-mode="games" aria-pressed="${mode === "games"}">Games ${rows.length}</button><button type="button" data-replay-mode="hotspots" aria-pressed="${mode === "hotspots"}">Hotspots ${hotspots.length}</button></span>`
+      ? html`<span class="seg replay-mode-seg" role="group" aria-label="Review mode"><button type="button" class="seg-btn${mode === "games" ? " is-active" : ""}" data-replay-mode="games" aria-pressed="${mode === "games"}">Games ${rows.length}</button><button type="button" class="seg-btn${mode === "hotspots" ? " is-active" : ""}" data-replay-mode="hotspots" aria-pressed="${mode === "hotspots"}">Hotspots ${hotspots.length}</button></span>`
       : "";
     const checked = payload.checked_at ? new Date(payload.checked_at) : null;
     const countPrefix = html`<span class="ledger-count"${checked ? html` title="Checked ${checked.toLocaleString()}"` : ""}>${rows.length} ${nounOf(rows.length, "game")}${filter ? ` · ${bucketMeta(filter, payload.games).label}` : ""}${singleAccount ? " · " : ""}</span>`;

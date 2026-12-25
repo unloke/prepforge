@@ -95,11 +95,6 @@ async function openTeamDetail(teamId) {
   syncTeamActions();
   const name = document.getElementById("team-detail-name");
   if (name) name.textContent = known?.name || "Team";
-  const role = document.getElementById("team-detail-role");
-  if (role) {
-    role.textContent = known ? teamRoleLabel(known.role) : "";
-    role.className = `team-role-badge r-${known?.role || "member"}`;
-  }
   const shares = document.getElementById("team-shared-repertoires");
   if (shares) shares.innerHTML = sharedRepRowsSkeleton(1);
   teamsView?.renderTeamTabCounts({ members: known?.member_count || 0, repertoires: 0 });
@@ -133,8 +128,6 @@ async function openTeamDetail(teamId) {
   const myRole = detail.role;
   const canManage = myRole === "owner" || myRole === "admin";
   document.getElementById("team-detail-name").textContent = detail.name;
-  const roleBadge = document.getElementById("team-detail-role");
-  if (roleBadge) { roleBadge.textContent = teamRoleLabel(myRole); roleBadge.className = `team-role-badge r-${myRole}`; }
   const addBtn = document.getElementById("team-add-member");
   if (addBtn) { addBtn.hidden = !canManage; addBtn.onclick = () => addTeamMember(teamId); }
   const inviteBtn = document.getElementById("team-detail-invite");
@@ -555,18 +548,13 @@ async function loadSharedRepertoires() {
   const isCurrent = () => seq === sharedRepertoiresSeq && owner === currentOwnerId() && generation === appState.ownerGeneration;
   const container = document.getElementById("teams-shared");
   if (!container) return;
-  // First load only: a refresh keeps the rows on screen until the fresh ones
-  // land, instead of flashing a skeleton over them.
-  if (!container.children.length) container.innerHTML = sharedRepRowsSkeleton(1);
+  // The card is there once something is shared, or once the read fails.
+  const card = container.closest?.(".card");
   try {
     const [payload] = await Promise.all([api("/api/repertoires"), loadTeamDirectory(appState, teamsState, api)]);
     if (!isCurrent()) return;
     const shared = payload.shared || [];
-    if (!shared.length) {
-      container.innerHTML =
-        html`<div class="empty-state">Nothing shared with you yet.</div>`;
-      return;
-    }
+    if (card) card.hidden = !shared.length;
     container.innerHTML = html`${shared
       .map((item) => {
         const id = item.id;
@@ -609,6 +597,7 @@ async function loadSharedRepertoires() {
     });
   } catch (error) {
     if (!isCurrent()) return;
+    if (card) card.hidden = false;
     container.innerHTML = html`<div class="empty-state" role="alert">${error.message} <button type="button" class="btn sm">Retry</button></div>`;
     container.querySelector?.("button")?.addEventListener("click", loadSharedRepertoires);
   }

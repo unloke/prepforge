@@ -495,7 +495,7 @@ class SmartTrainingService:
         }
 
     def _upcoming(self, owner_user_id: str, anchor: Repertoire, cards: List[TrainingCard], limit: int) -> List[dict]:
-        """The line to each card's first expected move, in queue order; cards that
+        """The line and position each card's first move is asked from, in queue order; cards that
         ask about the same position (several prepared moves there) are one row. Only the
         path to that move is replayed: a list row needs no hints, replies or
         transposition alternatives, which a Start builds per card."""
@@ -522,12 +522,16 @@ class SmartTrainingService:
                 continue
             seen.add(position)
             hydrate_opening_paths(card_rep.root_node, {line[0].id}, index=index)
+            at = path.index(line[0])
+            asked = path[at - 1] if at else card_rep.root_node
             rows.append({
                 "kind": card.kind,
                 "repertoire_id": card_rep.id,
                 "repertoire_name": card_rep.name,
                 "color": card_rep.color.value,
-                "line": _numbered_line(path[:path.index(line[0])]),
+                "line": _numbered_line(path[:at]),
+                "fen": asked.fen,
+                "last_move": asked.move.uci if asked.move else None,
             })
         return rows
 

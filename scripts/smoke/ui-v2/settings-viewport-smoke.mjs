@@ -177,6 +177,9 @@ async function runViewport(vp) {
     return fills;
   });
   const slateArrows = await arrowFills();
+  const markStyles = page.locator("#settings-mark-style-seg .seg-btn");
+  check(await markStyles.evaluateAll((all) => all.map((el) => el.getAttribute("aria-pressed")).join()) === "true,false", "brush marks should be the default");
+  check(await markStyles.locator(".mark-sample path").count() === 2, "each mark style should show its own arrow");
   await area("Appearance");
   await blueAccent.click();
   await area("Board");

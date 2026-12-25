@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { appSource } from "./test-app-source.js";
@@ -116,7 +116,6 @@ describe("visual system tokens", () => {
     const train = readFileSync(join(root, "train-shell.css"), "utf8");
     const go = /(?:^|\n)\.train-row-go \{([^}]+)\}/.exec(train)?.[1] || "";
     expect(go).not.toMatch(/height:/);
-    expect(go).toMatch(/min-width:\s*92px/);
   });
 
   // phone.css hides `.page-head` at every width; only its own media query brings
@@ -139,16 +138,24 @@ describe("visual system tokens", () => {
     }
   });
 
-  // A button is a key: a tonal fill with no edge that steps one tone deeper on
-  // hover. The ghost has no fill at rest and never grows an edge.
-  it("answers a hover with a deeper key, and a ghost with no edge", () => {
+  // A button is its word on the sheet; a glyph that names the action stands on
+  // one square before it. No border, no shadow, and it never moves.
+  it("writes a button on the sheet, with no edge in any variant", () => {
     const base = /\n\.btn \{([^}]+)\}/.exec(css)?.[1] || "";
-    expect(base).toMatch(/background:\s*var\(--key\)/);
-    expect(base).toMatch(/border:\s*1px solid transparent/);
-    const hover = /\.btn:hover:not\(:disabled\) \{([^}]+)\}/.exec(css)?.[1] || "";
-    expect(hover).toMatch(/background:\s*var\(--key-hover\)/);
-    const ghost = /\.btn\.ghost:hover:not\(:disabled\) \{([^}]+)\}/.exec(css)?.[1] || "";
-    expect(ghost).toMatch(/border-color:\s*transparent/);
+    expect(base).toMatch(/background: none;/);
+    expect(base).toMatch(/border:\s*0;/);
+    for (const [, body] of css.matchAll(/\n\.btn[^{,]*\{([^}]+)\}/g)) {
+      expect(body).not.toMatch(/box-shadow|transform/);
+    }
+  });
+
+  // Dropping a file and dragging a piece used to share a class, so the square
+  // under a dragged piece drew the file target's dashed ring round its own.
+  it("marks the square under a dragged piece with one ring", () => {
+    expect(css).toMatch(/\n\.file-over \{[^}]*dashed/);
+    expect(css).not.toMatch(/\n\.drag-over \{/);
+    // On the wash layer: a ring on the square itself vanished under the last move.
+    expect(css).toMatch(/\.square:is\(\.drag-over, :focus-visible\)::before \{[^}]*box-shadow: inset/);
   });
 
   it("locks the Train coach height so Maia copy cannot shove the board", () => {
@@ -259,25 +266,18 @@ describe("seven views share chrome families", () => {
     const rows = [...home.matchAll(/<section class="train-row" data-row="([a-z_]+)">/g)].map((m) => m[1]);
     expect(rows).toEqual(["smart", "all_lines", "play"]);
     expect(html).toMatch(/<section class="view" id="view-train" data-testid="view-train" data-train-screen="home">/);
-    // One primary on Home: the due queue's Start leads; Rehearse and Practice
-    // keep the same place at the card's top right as outlined actions.
-    expect(home.match(/class="btn primary/g)).toHaveLength(1);
-    expect(home).toMatch(/class="btn primary train-row-go skeleton-control" id="start-train"/);
-    expect(home).toMatch(/class="btn train-row-go skeleton-control" id="start-rehearse"/);
-    expect(home).toMatch(/class="btn train-row-go skeleton-control" id="start-play"/);
+    // Each row's action is the same disc in the same place; the due queue's is the filled one.
+    for (const id of ["start-train", "start-rehearse", "start-play"]) expect(home).toContain(`class="btn disc train-row-go skeleton-control" id="${id}"`);
     // No mode tabs, no second History.
     expect(html).not.toContain('id="train-modes"');
     expect(html.match(/data-train-history/g)).toHaveLength(1);
   });
 
-  it("keeps the Practice row's order: opponent, its repertoires, then your color", () => {
+  it("Practice asks for your color, then who you play, then which of your repertoires", () => {
     const row = html.slice(html.indexOf('data-row="play"'), html.indexOf('id="train-progress-panel"'));
-    const book = row.indexOf('id="train-play-book"');
-    const reps = row.indexOf('id="train-play-reps"');
-    const color = row.indexOf('id="train-play-color"');
-    expect(book).toBeGreaterThanOrEqual(0);
-    expect(reps).toBeGreaterThan(book);
-    expect(color).toBeGreaterThan(reps);
+    const at = ["train-play-color", "train-bots", "train-play-reps"].map((id) => row.indexOf(`id="${id}"`));
+    expect(at[0]).toBeGreaterThan(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
   });
 });
 
@@ -317,8 +317,6 @@ describe("axe baseline contrast guard", () => {
     const dark = css.slice(css.indexOf(':root[data-theme="dark"] {'));
     const darkToken = (name) => dark.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`))[1];
     expect(contrast(darkToken("--accent-ink"), darkToken("--accent"))).toBeGreaterThanOrEqual(4.5);
-    expect(ruleBody(".btn.primary")).toMatch(/background:\s*var\(--accent\)/);
-    expect(ruleBody(".btn.primary")).toMatch(/color:\s*var\(--accent-ink\)/);
   });
 
   it("keeps palette hints readable", () => {
@@ -530,4 +528,12 @@ describe("accessible names", () => {
       /placeholder="([^"]*)"/.exec(search)[1],
     );
   });
+});
+
+// A dialog's foot is words only: a check beside "Sign in" says nothing.
+it("keeps glyphs out of a dialog's foot", () => {
+  const files = readdirSync(root, { recursive: true }).map(String).filter((f) => f.endsWith(".js") && !f.includes(".test."));
+  for (const f of files) {
+    for (const [foot] of readFileSync(join(root, f), "utf8").matchAll(/class="modal-footer[\s\S]*?<\/div>/g)) expect(foot, f).not.toMatch(/ i-[a-z]+["\s]/);
+  }
 });

@@ -168,6 +168,13 @@
   stroke-width: 1.05;
 }
 
+.annot-ink { fill: var(--arrow-ink); stroke: none; }
+.ink-live { overflow: visible; }
+.ink-live > g { filter: drop-shadow(0 0 0 rgb(10 16 28 / 0)); transition: opacity 130ms var(--ease-out), filter 220ms var(--ease-out); }
+.ink-live > .is-held { filter: drop-shadow(0 .5px .5px rgb(10 16 28 / .4)); }
+.ink-bench { z-index: 6; opacity: 1; }
+.ink-drop { fill: var(--arrow-ink); stroke: #fff; stroke-width: .44; filter: drop-shadow(0 .4px .5px rgb(10 16 28 / .35)); }
+
 .annot-user { --arrow-ink: var(--arrow-user); }
 .brush-g { --arrow-ink: var(--arrow-g); }
 .brush-r { --arrow-ink: var(--arrow-r); }
@@ -179,7 +186,7 @@
 .annot-branch { --arrow-ink: color-mix(in srgb, var(--arrow-line) 56%, var(--eval-side-white)); }
 .annot-branch.is-pick { --arrow-ink: var(--arrow-line); }
 .annot-arrow.is-selected { stroke: rgba(255,255,255,.95); stroke-width: .78; stroke-linejoin: round; paint-order: stroke fill; filter: drop-shadow(0 1px 2px rgba(10,16,28,.42)); }
-.annot-stop { fill: color-mix(in srgb, var(--arrow-ink), #fff5e4 40%); }
+
 .annotations .is-preview { opacity: .8; }
 .annotations .is-erasing { opacity: .36; }
 
@@ -430,8 +437,14 @@
 }
 
 
-.square:focus-visible {
+/* Under a dragged piece, and under the keyboard. The ring rides the layer that
+   carries the last-move wash, which would cover a ring on the square itself. */
+.square:is(.drag-over, :focus-visible)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
   box-shadow: inset 0 0 0 3px var(--accent);
+  pointer-events: none;
 }
 
 
@@ -572,14 +585,25 @@
 
 
 /* Drag-and-drop */
-.square.dragging .piece {
-  opacity: 0.25;
+/* Holding on to clear the marks: a ring fills beside the pointer. */
+.hold-dial { position: fixed; z-index: var(--z-menu); width: 28px; height: 28px; margin: -34px 0 0 12px; overflow: visible; rotate: -90deg; pointer-events: none; fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; }
+.hold-dial.is-touch { width: 46px; height: 46px; margin: -92px 0 0 -23px; }
+.hold-dial.is-full { animation: hold-burst 240ms var(--ease-out) forwards; }
+@keyframes hold-burst { to { opacity: 0; scale: 1.6; stroke-width: .5; } }
+
+/* The mated king falls once its last check has landed, bounces and lies there. */
+.square.is-fallen { overflow: visible; }
+.square.is-fallen .piece { animation: king-falls 640ms 280ms both; }
+@keyframes king-falls {
+  from { transform: none; animation-timing-function: cubic-bezier(0.5, 0, 1, 0.6); }
+  55% { transform: rotate(84deg); }
+  76% { transform: rotate(71deg); }
+  to { transform: rotate(84deg); }
 }
 
 
-.square.drag-over {
-  box-shadow: inset 0 0 0 3px var(--accent);
-  border-radius: 2px;
+.square.dragging .piece {
+  opacity: 0.25;
 }
 
 
@@ -630,8 +654,7 @@
 
 
 .btn.icon .bl,
-.rep-menu-btn .bl,
-.panel-head .btn:not(.icon) > .bi { display: none; }
+.rep-menu-btn .bl { display: none; }
 
 
 /* Board-bar icons are plain glyphs (no boxed buttons). */
@@ -840,32 +863,18 @@
 
 
 /* Move links (move-text.js): a move inside text that acts on the board when it is
-   clicked. The marker is the word's own underline, with no padding, box or border,
-   so a linked move is exactly as wide and as tall as the word it is and a line
-   never grows because a move in it is a link. A .move-ref is its own control and
-   says so at rest; a .move-inline sits inside a control that already is one (a
-   Scout line row, a game row) and leaves the click to it. Hover, press and focus
-   raise the underline's contrast; nothing moves. */
+   clicked. It is exactly as wide and tall as the word it is; the accent answers the
+   pointer. A .move-inline sits inside a control and leaves the click to it. */
 .move-ref,
 .move-inline {
   cursor: pointer;
-  text-decoration: underline;
-  text-decoration-thickness: 0.07em;
-  text-underline-offset: 0.18em;
-  text-decoration-color: transparent;
   overflow-wrap: normal;
 }
 
 
-.move-ref { text-decoration-color: color-mix(in srgb, currentColor 26%, transparent); }
 
 
-.move-ref:hover,
-.move-inline:hover { text-decoration-color: currentColor; }
-
-
-.move-ref:active,
-.move-inline:active { text-decoration-color: currentColor; text-decoration-thickness: 0.16em; }
+.move-ref:hover { color: var(--accent-text); }
 
 
 .move-ref:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }

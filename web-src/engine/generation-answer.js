@@ -46,7 +46,7 @@ export function createAnswerPlanner({
     return score;
   }
 
-  function commitOwn(node, key, moveUci, evaluation, cp, applied = null, voiSig = 0, oppHint = null) {
+  function commitOwn(node, key, moveUci, evaluation, cp, applied = null, oppHint = null) {
     const app = applied ?? chess.applyUci(node.fen, moveUci),
       resolvedHint = oppHint ?? deriveOppHint(evaluation, cp);
     const child = upsertChild(node, moveUci, SOURCE.GENERATED_STOCKFISH, evaluation, null, app);
@@ -54,11 +54,11 @@ export function createAnswerPlanner({
       chosenOwnByKey.set(key, { moveUci, evaluation, cp, oppHint: resolvedHint });
       recordPlanChoice(node.fen, moveUci, app?.actionToken);
     }
-    return { answers: [child], voiSig, ownCp: cp, oppHint: resolvedHint };
+    return { answers: [child], ownCp: cp, oppHint: resolvedHint };
   }
 
-  async function prepareAnswer(node, ply, sidelinesTaken = 0, oppCapturedSquare = null, allowTheory = false) {
-    if (isNodeTerminal(node)) return { answers: [], voiSig: 0, ownCp: null, oppHint: null };
+  async function prepareAnswer(node, ply, sidelinesTaken = 0, oppCapturedSquare = null, mainLine = false) {
+    if (isNodeTerminal(node)) return { answers: [], ownCp: null, oppHint: null };
     const prepared = node.children.filter((c) => c.enabled && (c.isUserPreparedMove || c.isMainline));
     if (prepared.length) {
       for (const p of prepared)
@@ -67,7 +67,6 @@ export function createAnswerPlanner({
             hasBoardSemantics && p.moveUci ? chess.applyUci(node.fen, p.moveUci)?.isQuiet !== false : true;
       return {
         answers: prepared,
-        voiSig: 0,
         ownCp: moverCp(prepared[0].engineEvaluation, node.sideToMove),
         oppHint: null,
       };
@@ -81,7 +80,6 @@ export function createAnswerPlanner({
         emit({ type: "expanded", relativePly: ply });
         return {
           answers: [upsertChild(node, prev.moveUci, SOURCE.GENERATED_STOCKFISH, prev.evaluation, null, applied)],
-          voiSig: 0.02,
           ownCp: prev.cp,
           oppHint: prev.oppHint,
         };
@@ -120,7 +118,7 @@ export function createAnswerPlanner({
       const c1 = preC1 ?? (await queryNodeSf(node, 1, disabled));
       return c1.length
         ? commitOwn(node, key, c1[0].moveUci, c1[0].evaluation, moverCp(c1[0].evaluation, node.sideToMove))
-        : { answers: [], voiSig: 0, ownCp: null, oppHint: null };
+        : { answers: [], ownCp: null, oppHint: null };
     }
 
     const existingMove = hasBoardSemantics ? existingOwnChoices.get(posKey(node.fen)) : null;
@@ -147,19 +145,15 @@ export function createAnswerPlanner({
           }
         }
       }
-      const vSig =
-        chosenCp != null && secCp != null
-          ? Math.min(0.35, Math.max(0, cpToWinProb(chosenCp) - cpToWinProb(secCp)))
-          : 0;
-      return commitOwn(node, key, chosenCand.moveUci, chosenCand.evaluation, chosenCp, chosenApp, vSig);
+      return commitOwn(node, key, chosenCand.moveUci, chosenCand.evaluation, chosenCp, chosenApp);
     };
 
     const inCoreWindow =
-      !hasBoardSemantics || (((ply <= 6 && sidelinesTaken <= 1) || allowTheory) && !oppCapturedSquare);
+      !hasBoardSemantics || (((ply <= 6 && sidelinesTaken <= 1) || mainLine) && !oppCapturedSquare);
     if (!inCoreWindow) {
       const want = exactPlanMem.has(beforeInfo.easeKey) ? 2 : 1;
       const candsLate = preC1 && preC1.length >= want ? preC1 : await queryNodeSf(node, want, disabled);
-      return candsLate.length ? tieBreakSf(candsLate, 18) : { answers: [], voiSig: 0, ownCp: null, oppHint: null };
+      return candsLate.length ? tieBreakSf(candsLate, 18) : { answers: [], ownCp: null, oppHint: null };
     }
 
     let valid, maiaPreds;
@@ -172,14 +166,13 @@ export function createAnswerPlanner({
       checkAbort();
     } else {
       valid = await queryNodeSf(node, 3, disabled);
-      if (!valid.length) return { answers: [], voiSig: 0, ownCp: null, oppHint: null };
+      if (!valid.length) return { answers: [], ownCp: null, oppHint: null };
       const b0 = valid[0],
         cp0 = moverCp(b0.evaluation, node.sideToMove),
         cp1 = valid.length >= 2 ? moverCp(valid[1].evaluation, node.sideToMove) : null;
       if (cp0 == null)
         return {
           answers: [upsertChild(node, b0.moveUci, SOURCE.GENERATED_STOCKFISH, b0.evaluation, null)],
-          voiSig: 0,
           ownCp: null,
           oppHint: null,
         };
@@ -192,7 +185,7 @@ export function createAnswerPlanner({
       maiaPreds = await Promise.resolve().then(() => maia.predictions(node.fen, ownTheoryRating, maiaHist(node)));
       checkAbort();
     }
-    if (!valid.length) return { answers: [], voiSig: 0, ownCp: null, oppHint: null };
+    if (!valid.length) return { answers: [], ownCp: null, oppHint: null };
     const theoryProbs = toProbMap(maiaPreds, disabled),
       rankedTh = [...theoryProbs.entries()].sort((a, b) => b[1] - a[1]);
     const gm1Mv = rankedTh[0]?.[0] ?? null,
@@ -212,15 +205,12 @@ export function createAnswerPlanner({
     if (bestCp == null)
       return {
         answers: [upsertChild(node, best.moveUci, SOURCE.GENERATED_STOCKFISH, best.evaluation, null)],
-        voiSig: 0,
         ownCp: null,
         oppHint: null,
       };
     if (bestCp >= 9000) return commitOwn(node, key, best.moveUci, best.evaluation, bestCp);
     const pBest = theoryProbs.get(best.moveUci) ?? 1e-4;
     const bestWp = cpToWinProb(bestCp);
-    const secondCp = valid.length >= 2 ? moverCp(valid[1].evaluation, node.sideToMove) : null;
-    let voiSig = Math.min(0.35, secondCp != null ? Math.max(0, bestWp - cpToWinProb(secondCp)) : 0);
 
     const pool = new Map();
     for (const cand of valid) {
@@ -328,11 +318,7 @@ export function createAnswerPlanner({
       const wide =
         (hasBoardSemantics && knownPositions.has(posKey(item.applied.fenAfter))) ||
         (pM >= 0.42 && pM >= 2.5 * Math.max(pBest, 1e-4));
-      if (loss > (wide ? 30 : 15) || bestWp - cpToWinProb(item.cp) > (wide ? 0.032 : 0.017)) {
-        if (item.moveUci === gm1Mv && loss >= 45)
-          voiSig = Math.max(voiSig, Math.min(0.35, bestWp - cpToWinProb(item.cp)));
-        continue;
-      }
+      if (loss > (wide ? 30 : 15) || bestWp - cpToWinProb(item.cp) > (wide ? 0.032 : 0.017)) continue;
       if (bestCp >= -15 && item.cp < -45) continue;
       const score = scoreOwnCandidate(node.fen, item.moveUci, loss, item.applied, beforeInfo, pM, existingMove);
       if (score > bestScore) {
@@ -347,7 +333,6 @@ export function createAnswerPlanner({
       chosen.evaluation,
       chosen.cp,
       chosen.applied,
-      voiSig,
       chosen.oppHint,
     );
   }

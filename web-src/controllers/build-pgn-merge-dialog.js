@@ -32,7 +32,7 @@ function addFilePicker(overlay) {
     type: "file", accept: ".pgn,application/x-chess-pgn,text/plain", hidden: true,
   });
   const button = Object.assign(document.createElement("button"), {
-    type: "button", className: "btn ghost", textContent: "Choose file…",
+    type: "button", className: "btn", textContent: "Choose file…",
   });
   button.dataset.action = "choose-file";
   button.addEventListener("click", () => {

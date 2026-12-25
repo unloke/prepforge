@@ -8,18 +8,17 @@
 }
 #view-replay .inline-field select { font-size: 13px; }
 #view-replay .kind-badge.t-none { color: var(--muted); }
-/* The outcome filters are keys: a tonal fill, the tone in a dot, the chosen
-   filter in the accent tint. */
+/* The outcome filters are buttons with the tone in a dot; the chosen one is
+   marked like a chosen segment. */
 #view-replay .sum-chip {
   gap: 6px;
   border-color: transparent;
   background: var(--key);
   color: var(--text);
-  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 #view-replay .sum-chip:hover { background: var(--key-hover); }
-#view-replay .sum-chip:active { transform: translateY(1px); }
-#view-replay .sum-chip.is-on { color: var(--text); border-color: transparent; background: var(--accent-soft); font-weight: 600; }
+#view-replay .sum-chip:active { background: var(--key-press); }
+#view-replay .sum-chip.is-on { color: var(--here-ink); background: var(--here); }
 
 #view-replay .sum-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--chip-dot, var(--none)); flex: none; }
 #view-replay .sum-chip.t-good { --chip-dot: var(--good); }
@@ -46,7 +45,7 @@
   #view-replay .games-panel .toolbar { gap: 6px; }
   #view-replay .games-panel .toolbar :is(.src, .inline-field) { gap: 5px; }
   #view-replay .games-panel .toolbar .src-chip { padding-inline: 8px; }
-  #view-replay .games-panel .toolbar #lichess-compare-btn { padding: 0 10px; }
+  #view-replay .games-panel .toolbar #lichess-compare-btn {  }
   #view-replay .games-panel .toolbar .sum-chips { gap: 4px; }
 }
 @media (min-width: 861px) and (max-width: 1359px) {
@@ -105,36 +104,6 @@
 }
 .ledger .card-head .faint { color: var(--muted); margin-left: auto; }
 .ledger-table { flex: 1; overflow: auto; }
-
-.replay-mode-seg {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 0;
-  border-radius: calc(var(--radius) + 2px);
-  background: var(--surface-3);
-}
-.replay-mode-seg > button {
-  height: 26px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--fs-s);
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
-}
-.replay-mode-seg > button:hover { color: var(--text); }
-.replay-mode-seg > button:active { transform: scale(0.97); }
-.replay-mode-seg > button[aria-pressed="true"] {
-  background: var(--panel);
-  color: var(--text);
-  font-weight: 500;
-}
 
 #view-replay .ledger:has(.ledger-empty) .ledger-table { overflow: visible; }
 #view-replay .ledger:has(.ledger-empty) > .card-head { border-bottom-color: var(--line-soft); }
@@ -202,7 +171,7 @@
 
 /* Hotspot rows: the departure and its prepared answer, then repertoire, count
    and the win/draw/loss split — no column head, the cells read as one line. */
-.lr-hotspot { grid-template-columns: minmax(150px, 1.2fr) minmax(110px, 1fr) 96px 64px; }
+.lr-hotspot { grid-template-columns: minmax(150px, 1.2fr) minmax(110px, 1fr) 96px 78px; }
 .hs-move { display: inline-flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
 .hs-move .num { text-align: left; }
 .hs-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
@@ -210,18 +179,7 @@
 .hs-dot.t-warn { --dot: var(--warn); }
 .hs-rep { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .hs-count { white-space: nowrap; }
-.wdl {
-  display: flex;
-  height: 4px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--surface-3);
-  align-self: center;
-}
-.wdl > i { display: block; height: 100%; }
-.wdl-w { background: var(--good); }
-.wdl-d { background: var(--none); }
-.wdl-l { background: var(--danger); }
+.hs-wdl { color: var(--muted); white-space: nowrap; text-align: right; }
 
 .lr.is-skeleton { cursor: default; pointer-events: none; }
 .lr.is-skeleton .pl { color: transparent; }
@@ -382,7 +340,7 @@
   .lr-hotspot > :nth-child(1) { grid-area: move; }
   .lr-hotspot > :nth-child(2) { grid-area: rep; }
   .lr-hotspot > :nth-child(3) { grid-area: count; justify-self: end; }
-  .lr-hotspot > .wdl { grid-area: wdl; width: 64px; }
+  .lr-hotspot > .hs-wdl { grid-area: wdl; }
 }
 
 @media (max-width: 860px) {
@@ -413,7 +371,7 @@
   .lr-hotspot > :nth-child(1) { grid-area: move; }
   .lr-hotspot > :nth-child(2) { grid-area: rep; }
   .lr-hotspot > :nth-child(3) { grid-area: count; justify-self: end; }
-  .lr-hotspot > .wdl { grid-area: wdl; width: 64px; }
+  .lr-hotspot > .hs-wdl { grid-area: wdl; }
 }
 
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
@@ -436,8 +394,6 @@
     #view-replay .ledger .card-head .replay-mode-seg > button { flex: 1 1 0; min-width: 0; padding: 0 8px; }
   }
   #view-replay .focus .actions { flex-wrap: nowrap; gap: 8px; width: 100%; }
-  #view-replay .focus .actions > button.btn { flex: 1 1 0; min-width: 0; }
-  #view-replay .focus .actions > a.btn.ghost { flex: none; }
   #view-replay .games-panel:not([data-setup]) > .toolbar { padding: 0; background: none; }
   #view-replay .games-panel:not([data-setup]) > .toolbar > :is(.src:not(:has(.src-chips:empty)), .inline-field) { display: none; }
   #games-setup[aria-expanded="true"] { background: var(--line-strong); }

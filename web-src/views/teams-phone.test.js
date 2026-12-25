@@ -51,7 +51,6 @@ describe("phone composition", () => {
   it("keeps Invite in the header and removes the phone sub-head", () => {
     expect(phone).not.toMatch(/\.team-detail \.sub-head \{[^}]*position:\s*fixed/);
     expect(phone).toMatch(/\.team-detail > \.card-head \{\s*display: grid;\s*grid-template-columns: 44px minmax\(0, 1fr\) auto auto;/);
-    expect(phone).toContain("#view-teams .team-detail .sub-head { display: none; }");
     expect(phone).toMatch(/\.team-title h2 \{[^}]*white-space: nowrap;/);
   });
 });
@@ -61,11 +60,9 @@ describe("invite dialog", () => {
     for (const [status, url] of [[{ exists: false }, null], [{ exists: true }, null], [{ exists: true }, "https://app.test/?join=X"]]) {
       const body = String(inviteDialogBodyHtml(inviteDialogModel({ status, url })));
       const title = body.slice(body.indexOf('class="modal-title"'), body.indexOf("</div>"));
-      expect(title).toMatch(/class="invite-done" data-action="done"/);
+      expect(title).toMatch(/data-action="done"[^>]*aria-label="Close"/);
       const footer = body.slice(body.indexOf('class="modal-footer"'));
       expect(footer.match(/class="btn primary"/g)).toHaveLength(1);
     }
-    expect(css).toMatch(/\.invite-modal \.modal-footer \{ flex-wrap: nowrap; \}/);
-    expect(css).toMatch(/\.invite-modal \.modal-footer \[data-action="done"\] \{ display: none; \}/);
   });
 });

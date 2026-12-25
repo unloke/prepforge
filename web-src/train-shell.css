@@ -3,7 +3,7 @@
    phone.css. Every Train control stands at the shared --control-h (a .btn.sm
    included): 30px on a desktop, 40px on a touch tablet, 44px on a phone. */
 
-/* ---- header: "Train" on Home; ‹ Train · mode · scope · n / N in a session */
+/* ---- header: ‹ Train · mode · scope · n / N; Home is train-home.css ----- */
 .train-head {
   flex: none;
   display: flex;
@@ -12,7 +12,6 @@
   min-height: 48px;
   padding: 8px 14px;
 }
-.train-title { margin: 0; font: 400 24px/1.15 var(--serif); letter-spacing: -0.015em; }
 .train-head-main { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; }
 .train-head-mode { font-weight: 500; white-space: nowrap; }
 .train-scope-chip {
@@ -37,113 +36,12 @@
 #view-train .train-back .bi { display: block; }
 #view-train .train-back .bi + .bi { display: none; }
 .train-head-prog { flex: none; margin: 0 14px 4px; }
+/* Every screen of Train stands on the page, not on a card. */
+#view-train .train-sidebar, #view-train .train-sidebar :is(.panel-scroll, .train-progress-panel, .tcard) { background: none; box-shadow: none; }
 
 #view-train[data-train-screen="home"] :is(.train-back, .train-head-main, .train-head-prog, .train-coach),
 #view-train[data-train-screen="session"] :is(.train-title, .train-history-btn),
 #view-train[data-train-screen="result"] :is(.train-title, .train-head-prog, .train-coach, .train-count) { display: none; }
-
-/* ---- Home: one row per job, the primary action in the same place in each - */
-.train-home { display: flex; flex-direction: column; gap: 12px; }
-.train-home[hidden] { display: none; }
-/* The Due row's outlook is a line inside the row, under its title: one figure
-   at size, the two horizons behind it in the row's meta voice, and the session
-   size after them. */
-.train-outlook { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.train-outlook summary { font-size: var(--fs); color: var(--muted); cursor: pointer; }
-.train-outlook details[open] { display: grid; gap: 6px; }
-#train-due-meta { color: var(--text); font-size: 18px; font-weight: 600; }
-.train-outlook[hidden] { display: none; }
-.train-outlook-lead { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
-.train-outlook-lead b { margin-right: 4px; color: var(--accent-text); font-size: 20px; font-weight: 500; line-height: 1.1; }
-.train-outlook-lead b.is-zero { color: var(--muted); }
-.train-outlook-rest { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
-.train-outlook-quiet { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
-/* Title on its own line; the outlook and the session's size share the one
-   under it, so the row is two lines of text, not three. */
-.train-row[data-row="smart"] { align-items: start; }
-
-.train-row[data-row="smart"] .train-row-title { flex: 1 0 100%; }
-
-/* A row is the app's card primitive, one tone step inside the panel: the
-   panel is already --panel, so a --panel fill here could only be told apart by
-   a hairline drawn around every row. The rest of the app separates surfaces by
-   tone; so does this. */
-.train-row[hidden] { display: none; }
-.train-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "text go" "opts opts";
-  align-items: center;
-  gap: 8px 12px;
-  padding: 12px;
-  border: 0;
-  border-radius: var(--radius-card);
-  background: var(--panel-soft);
-}
-.train-row-text { grid-area: text; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.train-row-title { margin: 0; font-size: 15px; font-weight: 500; width: fit-content; }
-.train-row-meta { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
-.train-row-meta:empty { display: none; }
-.train-row > .train-row-go { grid-area: go; }
-/* Every row's primary action: one fill, the app's control height. */
-.train-row-go { min-width: 92px; padding: 0 16px; font-weight: 500; }
-.train-row-opts { grid-area: opts; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.train-row > [data-unlock-place],
-.train-row-error { grid-column: 1 / -1; }
-.train-row-error { margin: 0; color: var(--danger); font-size: var(--fs); }
-.train-row-error[hidden], .train-row-retry[hidden] { display: none; }
-.train-row-retry { grid-column: 1 / -1; justify-self: start; }
-.train-blitz-row { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; color: var(--muted); font-size: var(--fs); font-weight: 500; user-select: none; }
-/* Practice has two ways in, so both sit in the action slot: Random position
-   beside Play, the options line under them holds only the game's setup
-   (opponent at the start, colour at the end). With Lucky on the options line
-   the colour wrapped alone onto a third line in a 370px panel. */
-.train-row[data-row="play"] { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "text lucky go" "opts opts opts"; }
-#view-train .train-lucky { grid-area: lucky; padding: 0 10px; font-size: var(--fs); font-weight: 500; }
-#view-train .train-color { width: auto; margin-left: auto; }
-#view-train .train-color .seg-btn { flex: 1 1 0; padding: 0 12px; }
-/* Maia's download row belongs to the Maia opponent only. */
-#view-train:not([data-play-book="maia"]) [data-unlock-place="train-practice"] { display: none; }
-/* In the Practice row the offer is a line of the row, not a card inside a
-   card: no fill, no radius, one line — the engine's name, its button and the
-   dismiss, grouped at the left under the options. The gain is already the row
-   title's job (Practice with Maia), so it is not said twice. */
-#view-train [data-unlock-place="train-practice"] .unlock:not(.is-inline) {
-  grid-template-columns: auto auto auto;
-  justify-content: start;
-  min-height: 0;
-  padding: 0;
-  border-radius: 0;
-  background: none;
-}
-#view-train [data-unlock-place="train-practice"] .unlock:not(.is-inline) > .btn { grid-column: auto; grid-row: auto; justify-self: start; }
-#view-train [data-unlock-place="train-practice"] .unlock:not(.is-inline) .unlock-x { grid-column: auto; grid-row: auto; align-self: center; margin-top: 0; }
-#view-train [data-unlock-place="train-practice"] .unlock-bar { bottom: -4px; height: 2px; }
-
-.train-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  min-height: var(--control-h);
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--key);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs);
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease-out);
-}
-.train-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.train-chip:hover:not(:disabled) { background: var(--key-hover); }
-.train-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.train-chip:disabled { color: var(--muted); cursor: default; }
-.train-chip[hidden] { display: none; }
-.train-chip-chev { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.train-chip[aria-expanded="true"] .train-chip-chev { transform: rotate(180deg); }
 
 /* ---- the shared picker -------------------------------------------------- */
 .train-picker {
@@ -207,7 +105,7 @@
 .sum-sep { margin: 0 6px; }
 /* Back to Train is a text link beside Again, not a second button. */
 #view-train .train-summary-actions .train-link { flex: 0 0 auto; padding: 0 8px; border: 0; background: none; color: var(--accent-text); font-weight: 500; }
-#view-train .train-summary-actions .train-link:hover { text-decoration: underline; background: none; }
+#view-train .train-summary-actions .train-link:hover { color: var(--accent-text); }
 .delta { display: flex; flex-wrap: wrap; gap: 4px 12px; min-height: 20px; font-size: var(--fs); }
 .delta[hidden] { display: flex; visibility: hidden; }
 #view-train[data-train-mode="play"] .delta[hidden],
@@ -227,14 +125,9 @@
 /* The result's actions are controls like every other: the control height, each
    at its own width. Stretched, Again was a 344px slab beside a text link. */
 .train-summary-actions .btn { flex: none; }
-.train-summary-actions .btn.primary { min-width: 92px; }
 .train-summary-actions .btn[hidden] { display: none; }
 .train-recent { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); font-size: var(--fs); }
 .train-recent[hidden] { display: none; }
-/* Home's foot (the recent runs, Maia's download) sits on the rows' text edge:
-   the rows are cards with 12px inside, so their text starts 12px in from the
-   panel. */
-#train-home > .train-recent { padding-inline: 12px; }
 .train-recent-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: baseline; }
 .train-recent-name { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .train-recent-row b { font-variant-numeric: tabular-nums; }
@@ -242,157 +135,3 @@
 /* A drill panel with nothing in it yet (a rehearsal before its first answer)
    draws no empty box under the banner. */
 #train-progress-panel:not(:has(> :not([hidden], :empty, .train-session-meta), .train-stats-line:not(:empty))) { display: none; }
-
-/* ---- Home's lead: Due queue is the one big block. Its count is the largest
-   figure on Home, its Start the one filled action, and the next cards sit
-   under it as rows that narrow the queue to their repertoire. */
-.train-row[data-row="smart"] { grid-template-areas: "text go" "opts opts" "next next"; }
-.train-row[data-row="smart"] .train-outlook-lead b { font-family: var(--font); font-size: 32px; font-weight: 600; letter-spacing: -0.02em; line-height: 1; }
-.train-outlook.is-enter, .train-due-next.is-enter { animation: view-enter var(--dur) var(--ease-out) both; }
-.train-due-next { grid-area: next; display: flex; flex-direction: column; gap: 2px; margin: 4px -8px -4px; padding: 0; list-style: none; }
-.train-due-next[hidden] { display: none; }
-.train-due-line {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  width: 100%;
-  min-width: 0;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.train-due-line:hover { background: var(--surface-3); }
-.train-due-line:active { transform: translateY(1px); }
-.train-due-line:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.train-due-rep { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
-.train-due-rep .color-dot { margin-right: 6px; vertical-align: 0; }
-.train-due-pos { flex: none; max-width: 40%; margin-left: auto; overflow: hidden; font-size: var(--fs); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.train-due-pos:empty { display: none; }
-/* A quiet tag: the kind is words in the muted voice, not a filled pill. */
-.un-kind { flex: none; color: var(--muted); font-size: var(--fs); font-weight: 500; }
-
-/* ---- Rehearse is one line: its title and count, its repertoire, its action.
-   It needs about 440px of panel; a narrower panel (a 1000px window gives the
-   same 368px a phone does) puts the repertoire on the line under it, where a
-   one-line row had squeezed the name to "Sic…". */
-.train-home { container: train-home / inline-size; }
-.train-row[data-row="all_lines"] { grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; grid-template-areas: "text opts go"; padding: 10px 12px; }
-.train-row:is([data-row="smart"], [data-row="all_lines"]) .train-row-text { flex-flow: row wrap; align-items: baseline; column-gap: 8px; }
-.train-row[data-row="all_lines"] .train-row-opts { justify-content: flex-end; }
-@container train-home (max-width: 440px) {
-  .train-row[data-row="all_lines"] { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "text go" "opts opts"; padding: 12px; }
-  .train-row[data-row="all_lines"] .train-row-opts { justify-content: flex-start; }
-}
-
-/* Practice's opponent cards and section labels are phone-only. The tabs
-   switch Home's rows at every viewport width. */
-#view-train :is(.train-bots, .train-sec-label) { display: none; }
-/* The panes are navigation, not a setting: underline tabs on one rule, so
-   they never read as a second copy of Practice's colour switch. */
-#view-train #train-tabs { display: flex; width: 100%; height: 37px; padding: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
-#view-train .train-tabs .seg-btn { height: 36px; min-height: 0; margin-bottom: -1px; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 500; }
-#view-train .train-tabs .seg-btn.is-active { border-bottom-color: var(--accent); color: var(--text); }
-/* Desktop: the rows sit on the panel itself, split by a hairline, not as
-   tinted boxes inside the white panel. */
-@media (min-width: 761px) {
-  #view-train .train-row { padding-inline: 0; border-radius: 0; background: none; }
-  #view-train .train-row + .train-row { border-top: 1px solid var(--line-soft); }
-}
-#view-train:not([data-train-pane="play"]) .train-row[data-row="play"],
-#view-train[data-train-pane="play"] .train-row:not([data-row="play"]),
-#view-train[data-bare] :is(.train-row[data-row="all_lines"], [data-row="smart"] .train-row-opts) { display: none; }
-
-/* ---- Phone home: the due count is the headline and Resume sits under it;
-   the scope and Blitz are its subline, the next cards a group under that.
-   Rehearse is one row. */
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
-  #view-train .train-row[data-row="smart"] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "text" "opts" "go" "next"; gap: 4px; padding: 8px 0 0; background: none; }
-  #view-train [data-row="smart"] .train-row-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  #view-train [data-row="smart"] .train-row-text { flex-flow: column; align-items: flex-start; padding-inline: 14px; }
-  #view-train [data-row="smart"] .train-outlook { flex-flow: column; align-items: flex-start; }
-  #view-train [data-row="smart"] .train-outlook-lead { display: flex; align-items: center; gap: 12px; color: var(--text); font-size: 18px; }
-  #view-train [data-row="smart"] .train-outlook-lead b { margin: 0; font: 600 64px/0.9 var(--font); }
-  #view-train [data-row="smart"] .train-row-opts { justify-content: flex-start; gap: 6px; margin: 0 0 8px; padding-inline: 14px; }
-  #view-train [data-row="smart"] .train-row-go { width: 100%; height: 40px; font-size: 15px; }
-  #view-train :is([data-row="smart"], [data-row="all_lines"]) .train-row-opts > .train-chip { position: relative; flex: 0 1 auto; height: 28px; min-height: 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; gap: 4px; }
-  /* The scope reads as a 28px line of text; a thumb gets 44px round it. */
-  #view-train :is([data-row="smart"], [data-row="all_lines"]) .train-row-opts > .train-chip::after { content: ""; position: absolute; inset: -8px -4px; }
-  #view-train [data-row="smart"] .train-blitz-row { flex: none; margin: 0; gap: 6px; color: var(--muted); font-size: 13px; }
-  #view-train [data-row="smart"] .train-blitz-row .pf-row-label { color: inherit; font-size: inherit; }
-  #view-train [data-row="smart"] .train-blitz-row::before { content: "\B7"; margin-right: 2px; }
-  #view-train .train-due-next { margin: 8px 0 0; padding: 0 6px; border-radius: var(--radius-card); background: var(--panel); }
-  #view-train .train-due-next li + li { box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */ }
-  #view-train .train-due-line { align-items: center; min-height: 46px; font-size: 15px; }
-  #view-train .train-row[data-row="all_lines"] { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "text opts go"; padding: 6px 8px 6px 14px; }
-  #view-train [data-row="all_lines"] .train-row-opts { justify-content: flex-start; min-width: 0; flex-wrap: nowrap; }
-  #view-train [data-row="all_lines"] .train-row-go { min-width: 0; height: 32px; padding: 0 14px; }
-  /* >= 44px touch targets via transparent pseudo-elements without altering layout. */
-  #view-train :is(#train-due-scope, #train-rehearse-scope) { position: relative; }
-  #view-train :is(#train-due-scope, #train-rehearse-scope)::before { content: ""; position: absolute; inset: -8px -4px; }
-  @media (max-width: 380px) {
-    #view-train [data-row="all_lines"] .train-row-meta { display: none; }
-  }
-}
-
-/* Desktop Practice: native SVG opponent tabs (zero subtitles) and primary Play CTA. */
-@media (min-width: 761px) {
-  #view-train .train-row[data-row="play"] {
-    grid-template-areas: "text lucky go" "bots bots bots" "opts opts opts";
-    gap: 10px 12px;
-  }
-  #view-train #train-play-book { display: none; }
-  #view-train #train-bots {
-    grid-area: bots;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 2px;
-  }
-  #view-train #train-bots .train-bot {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    min-height: 36px;
-    padding: 6px 8px;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    background: none;
-    color: var(--muted);
-    font: inherit;
-    font-size: var(--fs);
-    font-weight: 500;
-    cursor: pointer;
-    transition: color var(--dur) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
-  }
-  #view-train #train-bots .train-bot:hover:not(:disabled) { color: var(--text); }
-  #view-train #train-bots .train-bot.is-on { color: var(--text); border-bottom-color: var(--accent); }
-  #view-train #train-bots .train-bot:disabled { opacity: 0.45; cursor: default; }
-  #view-train #train-bots .train-bot-icon {
-    width: 16px;
-    height: 16px;
-    flex: none;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.65;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  #view-train #train-bots .train-bot-sub { display: none; }
-  #view-train[data-train-pane="play"] #start-play {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--accent-ink);
-  }
-  #view-train[data-train-pane="play"] #start-play:hover:not(:disabled) {
-    border-color: var(--accent-hover);
-    background: var(--accent-hover);
-  }
-}

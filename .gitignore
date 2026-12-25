@@ -84,6 +84,7 @@ tmp/
 /docs/playtest/
 
 # Local-only: run outputs, worktree checkouts, other agents' tool installs
+/.context/
 /artifacts/
 /.worktrees/
 /.vitest/

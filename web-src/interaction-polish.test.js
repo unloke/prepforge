@@ -33,7 +33,6 @@ describe("shared interaction polish", () => {
       expect(css).toMatch(/\.is-enter\s*\{\s*animation: row-enter var\(--dur\) var\(--ease-out\) both/);
     }
     expect(cssSource("views/build.css")).toContain("(min-width: 761px) and (prefers-reduced-motion: no-preference)");
-    expect(cssSource("views/teams.css")).toContain("[data-team-panel][hidden] { display: none; }");
   });
 
   it("gives desktop panel options a reversible native-popover entrance and exit", () => {

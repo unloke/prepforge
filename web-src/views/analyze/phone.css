@@ -154,11 +154,7 @@
     height: 18px;
     border: 0;
     border-radius: 999px;
-    background: var(--panel-soft);
-  }
-  /* The switch is a form control: it keeps its own edge (data-ui). */
-  #analysis-explain .cc-head .pf-switch[data-ui]::before {
-    border: 1px solid var(--line-strong);
+    background: var(--line-strong);
   }
   #analysis-explain .cc-head .pf-switch::after {
     content: "";
@@ -171,7 +167,7 @@
     background: var(--text);
     transition: transform var(--dur-fast) var(--ease-out);
   }
-  #analysis-explain .cc-head .pf-switch.is-on::before { border-color: var(--accent); background: var(--accent); }
+  #analysis-explain .cc-head .pf-switch.is-on::before { background: var(--accent); }
   #analysis-explain .cc-head .pf-switch.is-on::after { background: #ffffff; transform: translateX(16px); }
   @media (prefers-reduced-motion: reduce) {
     #analysis-explain .cc-head .pf-switch::after { transition: none; }
@@ -230,7 +226,7 @@
      "Deeper evaluatio…", so the name takes its own line and the gain wraps to
      two 13px lines inside the 44px the button already set. */
   #view-analyze .engine-window-unlock .unlock:not(.is-inline) { min-height: 44px; }
-  #view-analyze .engine-window-unlock .unlock:not(.is-inline) > .btn { height: 44px; min-height: 44px; padding: 0 14px; font-size: 14px; }
+  #view-analyze .engine-window-unlock .unlock:not(.is-inline) > .btn { font-size: 14px; }
   #view-analyze .engine-window-unlock .unlock:not(.is-inline) .unlock-x { width: 44px; height: 44px; }
   #view-analyze .engine-window-unlock .unlock:not(.is-inline) .unlock-x svg { width: 16px; height: 16px; }
   #view-analyze .engine-window-unlock .unlock:not(.is-inline) .unlock-text { display: grid; gap: 0; white-space: normal; line-height: 15px; }
@@ -272,8 +268,6 @@
      PGN), so a drawer's own summary would name the same action twice. */
   #analyze-open > .drawer > summary { display: none; }
   #analyze-open > .drawer:not([open]) { display: none; }
-  #pgn-input { min-height: 120px; }
-  #analyze-open .pgn-editor { border-radius: 10px; }
   #analyze-open .pgn-action { font-size: 14px; }
   /* The open button is the whole row (it was its 18px line beside a 44px bin). */
   #analyze-open .history-item { min-height: 48px; padding: 2px 2px; font-size: 15px; }
@@ -516,8 +510,7 @@
     width: 34px;
     height: 18px;
     border-radius: 999px;
-    background: var(--panel-soft);
-    box-shadow: inset 0 0 0 1px var(--line-strong); /* taste-skill-ignore: a switch track's edge */
+    background: var(--line-strong);
   }
   #analysis-engine-pane .pf-switch::after {
     content: "";
@@ -578,7 +571,7 @@
   #view-analyze .rp-key { grid-template-columns: 1fr 1fr; }
   #view-analyze .rp-key li { min-height: 28px; }
   /* The report's last actions are full-width rows, never a lone button. */
-  #view-analyze #analysis-find-great:not([hidden]) { width: 100%; min-height: 48px; border-radius: 12px; font-size: 16px; }
+  #view-analyze #analysis-find-great:not([hidden]) { --h: 44px; font-size: 16px; }
 
   /* The Games sheet's past analyses: the players on the first line, the result
      and day under them, the bin at the row's end. */
@@ -667,7 +660,7 @@
   #analysis-explain .coach-maia { height: 28px; }
   #analysis-explain .hp { height: 26px; padding: 0 6px; border-radius: var(--radius-chip); font-size: 13px; }
   #analysis-explain .coach-unlock .unlock.is-inline { height: 32px; }
-  #analysis-explain .coach-unlock .unlock.is-inline .btn { height: 28px; min-height: 0; padding: 0 10px; font-size: 13px; }
+  #analysis-explain .coach-unlock .unlock.is-inline .btn { --h: 28px; font-size: 13px; }
   #analysis-explain .coach-unlock .unlock.is-inline .unlock-x { width: 28px; height: 28px; }
 
   /* Engine: a 36px head row clear of the tab hit band, >=44px thumb targets on
@@ -683,7 +676,7 @@
   #analysis-engine-pane .pf-switch::after { top: 12px; }
   #analysis-engine-pane:not(:has(.engine-window:not([hidden]))) #analysis-saved-line:not([hidden]) { height: 28px; padding: 0; font-size: 14px; }
   #view-analyze .engine-window-unlock .unlock:not(.is-inline) { min-height: 36px; padding-block: 4px; }
-  #view-analyze .engine-window-unlock .unlock:not(.is-inline) > .btn { height: 28px; min-height: 0; padding: 0 10px; font-size: 13px; }
+  #view-analyze .engine-window-unlock .unlock:not(.is-inline) > .btn { --h: 28px; font-size: 13px; }
   #view-analyze .engine-window-unlock .unlock:not(.is-inline) .unlock-x { width: 28px; height: 28px; }
 
   /* Report: 36px moment rows and 28px grade rows. */
@@ -833,23 +826,6 @@
     flex-wrap: nowrap;
     gap: 6px;
     padding: 4px 10px 8px;
-  }
-  #view-analyze[data-review-replay] .cr-practice-action .btn {
-    position: relative;
-    flex: 1 1 0;
-    min-width: 0;
-    height: 36px;
-    min-height: 36px;
-    padding: 0 8px;
-    font-size: 13px;
-  }
-  #view-analyze[data-review-replay] .cr-practice-action .btn.ghost {
-    background: var(--panel);
-  }
-  #view-analyze[data-review-replay] .cr-practice-action .btn::after {
-    content: "";
-    position: absolute;
-    inset: -4px 0;
   }
   #view-analyze[data-review-replay] .cr-summary {
     flex: 1 1 auto;

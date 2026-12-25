@@ -31,7 +31,7 @@ export function scoutHistoryRowsHtml(entries, now = Date.now()) {
     return html`<li class="scout-history-row">
       <span class="scout-history-name"><b>${name}</b> <span class="muted">${meta}</span></span>
       <button type="button" class="btn sm" data-scout-history-open="${entry.key}" aria-label="Open ${name}, ${meta}">Open</button>
-      <button type="button" class="btn sm ghost" data-scout-history-delete="${entry.key}" aria-label="Delete ${name}, ${meta}">Delete</button>
+      <button type="button" class="btn sm" data-scout-history-delete="${entry.key}" aria-label="Delete ${name}, ${meta}">Delete</button>
     </li>`;
   });
 }

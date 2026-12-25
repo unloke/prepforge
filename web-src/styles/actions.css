@@ -1,0 +1,110 @@
+/* Main actions. Each is drawn for its place; none is a filled box with a label.
+
+   .btn.primary    a word on a line                      Download, Add to prep
+   .btn.onward     a word that a board arrow leaves from Train, Review
+   .btn.disc       a round start; its ring is the work   Train's Start
+   .btn.go         the arrow at the end of a field       Sign in, Scout
+   .btn.meter      the line of a download, filling       28 of 46 MB
+   .modal-footer   two ruled cells along a dialog's foot (overlays.css) */
+
+:root {
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12h17M13.5 5.5 20 12l-6.5 6.5'/%3E%3C/svg%3E");
+  --play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2.6' stroke-linejoin='round'%3E%3Cpath d='M7 3.5v17L20.5 12z'/%3E%3C/svg%3E");
+}
+
+/* ---- A word on a line ---- */
+.btn.primary { color: var(--accent-text); }
+.btn.primary::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% + 0.72em) 0 auto;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(currentColor 0 0) left / var(--fill, 100%) 100% no-repeat color-mix(in srgb, currentColor 28%, transparent);
+  transition: background-size var(--dur) var(--ease-out);
+}
+.btn.primary:hover:not(:disabled)::after { --fill: 0%; background-position-x: right; }
+.btn.primary.danger { color: var(--danger-strong); }
+
+/* A download is the same line, as long as what has arrived. */
+.btn.meter { color: var(--text); font-variant-numeric: tabular-nums; cursor: default; }
+.btn.meter:hover:not(:disabled) { color: var(--text); }
+.btn.meter::after, .btn.meter:hover:not(:disabled)::after { --fill: inherit; background: linear-gradient(var(--accent) 0 0) left / var(--fill) 100% no-repeat var(--line-strong); }
+.btn.meter.is-busy::after { --fill: 30%; animation: meter-busy 1.2s var(--ease-out) infinite alternate; }
+@keyframes meter-busy { to { background-position-x: right; } }
+
+/* ---- The arrow a word leaves by ---- */
+.btn.onward { gap: 8px; }
+.btn.onward::after {
+  content: "";
+  position: static;
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  background: currentColor;
+  mask: var(--arrow) center / contain no-repeat;
+  transition: translate var(--dur) var(--ease-out);
+}
+.btn.onward:hover:not(:disabled)::after { translate: 4px 0; }
+
+/* ---- The arrow at the end of a written line ---- */
+.field-go { position: relative; display: block; }
+.field-go > input { width: 100%; padding-inline-end: 44px; }
+.btn.go { width: 44px; font-size: 0; color: var(--accent-text); }
+.field-go > .btn.go { position: absolute; inset: 0 0 0 auto; height: 100%; min-height: 0; }
+.btn.go::before { inset-inline: 0; }
+.btn.go::after {
+  content: "";
+  width: 22px;
+  height: 22px;
+  background: currentColor;
+  mask: var(--arrow) center / contain no-repeat;
+  transition: translate var(--dur) var(--ease-out);
+}
+.btn.go:hover:not(:disabled)::after { translate: 3px 0; }
+/* It is only ever off while its line is being checked. */
+.btn.go:disabled::after {
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 2px solid var(--label);
+  border-top-color: transparent;
+  border-radius: 50%;
+  background: none;
+  mask: none;
+  animation: spin 600ms linear infinite;
+}
+
+/* ---- The round start. --ring is painted from the session it opens. ---- */
+.btn.disc {
+  --d: 76px;
+  width: var(--d);
+  height: var(--d);
+  min-height: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, var(--accent) calc(100% - 10px), transparent calc(100% - 9px));
+  font-size: 0;
+}
+.btn.disc::before {
+  inset: 0;
+  margin: auto;
+  width: calc(var(--d) * 0.33);
+  height: calc(var(--d) * 0.33);
+  translate: 4% 0;
+  background: var(--accent-ink);
+  mask: var(--play) center / contain no-repeat;
+}
+.btn.disc::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--ring, var(--line-strong));
+  mask: radial-gradient(circle closest-side, transparent calc(100% - 5px), #000 calc(100% - 4.5px) calc(100% - 0.5px), transparent);
+  transition: rotate 420ms var(--ease-out);
+}
+.btn.disc:hover:not(:disabled)::after { rotate: 30deg; }
+.btn.disc:active:not(:disabled) { scale: 0.97; }
+.btn.disc:is(:disabled, .skeleton-control) { background: radial-gradient(circle closest-side, var(--surface-3) calc(100% - 10px), transparent calc(100% - 9px)); }
+.btn.disc:is(:disabled, .skeleton-control)::before { background: var(--label); }
+.btn.disc.skeleton-control::after { translate: none; width: auto; height: auto; }

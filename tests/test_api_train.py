@@ -175,7 +175,7 @@ def test_smart_summary_preview_counts_the_next_queue(client):
     # Home lists the queue's first cards: the move each one asks for, its kind.
     [first] = body["next_session"]["upcoming"]
     assert (first["kind"], first["color"]) == ("new", "white")
-    assert set(first) == {"kind", "repertoire_id", "repertoire_name", "color", "line"}
+    assert set(first) == {"kind", "repertoire_id", "repertoire_name", "color", "line", "fen", "last_move"}
     plain = client.get("/api/train/smart/summary?mixed=true").json()
     assert "next_session" not in plain and "outlook" not in plain
 

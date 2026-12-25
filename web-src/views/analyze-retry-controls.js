@@ -31,7 +31,7 @@ function scopeChipHtml(session) {
 }
 
 function prepActionHtml(session) {
-  return html`<button type="button" class="btn ghost sm" data-review="train-prep"${session.prepSaved || session.prepSaving ? " disabled" : ""}>${session.prepSaved ? "Added to Train" : session.prepSaving ? "Saving…" : "Add to training"}</button>`;
+  return html`<button type="button" class="btn sm" data-review="train-prep"${session.prepSaved || session.prepSaving ? " disabled" : ""}>${session.prepSaved ? "Added to Train" : session.prepSaving ? "Saving…" : "Add to training"}</button>`;
 }
 
 function actionsHtml(session, total) {
@@ -40,9 +40,9 @@ function actionsHtml(session, total) {
   if (session.phase === "guess" || busy) {
     const canSkip = session.index + 1 < total;
     return html`
-      <button type="button" class="btn ghost sm" data-review="hint"${session.hintLevel >= 1 || busy ? " disabled" : ""}>Hint</button>
+      <button type="button" class="btn sm" data-review="hint"${session.hintLevel >= 1 || busy ? " disabled" : ""}>Hint</button>
       <button type="button" class="btn sm" data-review="show-move"${busy ? " disabled" : ""}>Show move</button>
-      ${canSkip ? html`<button type="button" class="btn ghost sm" data-review="skip"${busy ? " disabled" : ""}>Skip</button>` : ""}`;
+      ${canSkip ? html`<button type="button" class="btn sm" data-review="skip"${busy ? " disabled" : ""}>Skip</button>` : ""}`;
   }
   if (session.phase === "revealed") {
     const prepBtn = item.kind === "prep" && session.canTrainPrep && item.repId && item.prescribedNodeId ? prepActionHtml(session) : "";
@@ -85,11 +85,11 @@ function completeSummaryHtml(session, total) {
     ...(stats.missed ? [html`<span class="sum-sep">·</span><span><b>${stats.missed}</b> missed</span>`] : []),
   ];
   const primary = stats.retryable.length
-    ? html`<button type="button" class="btn ghost sm" data-review="retry-all">Again</button><button type="button" class="btn primary sm" data-review="retry-missed">Retry missed (${stats.retryable.length})</button>`
-    : html`<button type="button" class="btn ghost sm" data-review="retry-all">Again</button><button type="button" class="btn primary sm" data-review="back-analysis">Done</button>`;
+    ? html`<button type="button" class="btn sm" data-review="retry-all">Again</button><button type="button" class="btn primary sm" data-review="retry-missed">Retry missed (${stats.retryable.length})</button>`
+    : html`<button type="button" class="btn sm" data-review="retry-all">Again</button><button type="button" class="btn primary sm" data-review="back-analysis">Done</button>`;
   return html`
     <header class="train-head cr-practice-head">
-      <button type="button" class="btn ghost sm train-back" data-review="back-analysis" aria-label="Back to analysis" title="Back to analysis">
+      <button type="button" class="btn sm train-back" data-review="back-analysis" aria-label="Back to analysis" title="Back to analysis">
         <svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Analyze</span>
       </button>
       <div class="train-head-main">
@@ -138,7 +138,7 @@ export function retryPracticeControls(session) {
   const modeTitle = session.round > 1 ? `Retry · Round ${session.round}` : "Retry";
   return html`
     <header class="train-head cr-practice-head">
-      <button type="button" class="btn ghost sm train-back" data-review="exit" aria-label="Back to analysis" title="Back to analysis">
+      <button type="button" class="btn sm train-back" data-review="exit" aria-label="Back to analysis" title="Back to analysis">
         <svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Analyze</span>
       </button>
       <div class="train-head-main">

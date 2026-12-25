@@ -22,6 +22,7 @@
        at the competitors' size (Lichess buttons 34-41px, iOS rows 44px); the
        thumb's 44px is the hit area around them, not their paint. */
     --control-h: 36px;
+    --hit: 4px;          /* 36px of paint in a 44px target */
     --menu-row-h: 44px;
   }
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -32,23 +33,19 @@
   /* One height for every button, tab, chip and field, one radius from the
      shared rule. A view that needs a denser row changes its layout, not the
      control's geometry. */
-  .btn,
-  .btn.sm,
   .seg-btn,
   .sum-chip,
   select,
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
   textarea { min-height: var(--control-h); height: var(--control-h); }
-  .btn.icon,
-  .btn.sm.icon { width: var(--control-h); min-width: var(--control-h); }
   /* The paint is 36px; the thumb's 44px is a transparent band round it.
      :where() keeps both rules at zero specificity, so a control that is
      positioned on purpose (absolute, sticky) or draws its own ::before keeps
      it. Icon buttons grow sideways too; wide ones only need the height. */
-  :where(.btn, .seg-btn, .sum-chip) { position: relative; }
+  :where(.seg-btn, .sum-chip) { position: relative; }
   /* -5px from the padding box: a 1px-bordered 36px control reaches 44px. */
-  :where(.btn, .seg-btn, .sum-chip)::before { content: ""; position: absolute; inset: -5px 0; }
-  :where(.btn.icon, .pf-info)::before { inset: -5px; }
+  :where(.seg-btn, .sum-chip)::before { content: ""; position: absolute; inset: -5px 0; }
+  :where(.pf-info)::before { inset: -5px; }
   /* A segment sits inside its row's 1px outline, 2px under the control height. */
   :where(.seg-btn)::before { inset: -6px 0; }
   :where(.pf-info) { position: relative; }
@@ -135,12 +132,13 @@
     height: 36px;
     padding: 0;
     border: 0;
-    border-radius: 50%;
-    background: var(--surface-3);
+    border-radius: var(--radius);
+    background: none;
     color: var(--text);
+    font: 500 17px/1 var(--serif);
   }
-  .page-head-btn::after { content: ""; position: absolute; inset: -4px; } /* a 44px hit area round the 36px disc */
-  .page-head-btn:active { background: var(--line-strong); }
+  .page-head-btn::after { content: ""; position: absolute; inset: -4px; } /* a 44px hit area round the 36px square */
+  .page-head-btn:active { background: var(--surface-3); }
   .page-head-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 
   /* Games and Scout: the same grouped card — where the games come from, one
@@ -186,20 +184,11 @@
   /* A selected source is a state, not the screen's action: it takes the
      recessed fill and ink text like every other selected control here. */
   #view-replay .toolbar .src-chip { background: var(--surface-3); color: var(--text); }
-  #view-replay .toolbar > .src > .btn {
-    justify-self: end;
-    margin: 0 -8px 0 0;
-    border: 0;
-    background: none;
-    color: var(--text);
-    font-weight: 500;
-  }
-  #view-replay .toolbar > .src > .btn:active { background: var(--surface-3); }
   #view-replay .scout-panel > .toolbar > .src { display: flex; gap: 6px; }
-  #view-replay .scout-panel .src > :is(.src-label, .src-chips) { flex: 1; }
-  #view-replay .scout-panel .src:has(.src-chips:not(:empty)) > .src-label { display: none; }
-  #view-replay .scout-panel .src > .src-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  #view-replay .scout-panel .src > :is(#scout-source-add, .scout-history) { flex: none; margin: 0; }
+  /* A finished report: the player, then what can be done with the report, on one line. */
+  #view-replay .scout-panel.has-report:not(.is-streaming) > .toolbar { display: flex; gap: 16px; padding: 0; background: none; }
+  #view-replay .scout-panel.has-report:not(.is-streaming) > .toolbar > .src { flex: 1; min-width: 0; }
+  #scout-source { flex: 1; min-width: 0; overflow: hidden; justify-content: flex-start; font-size: 18px; text-overflow: ellipsis; }
   #view-replay .toolbar > .inline-field {
     display: flex;
     align-items: center;
@@ -233,15 +222,6 @@
     scrollbar-width: none;
   }
   #view-replay .toolbar > .sum-chips > * { flex: none; }
-  /* The empty answer is a card of its own under the control card, sized to
-     its message: on Games and Scout the tab has either rows or nothing, and
-     both read the same way. Games' ledger already carries the frame. */
-  #view-replay .scout-empty.empty-state.big {
-    padding: 16px;
-    border-radius: var(--radius-card);
-    background: var(--panel);
-  }
-  #view-replay .scout-empty.empty-state.big h3 { font-size: 15px; }
   /* Games' empty ledger is the same note: the 48px hero padding held one line
      in a 120px card. */
   #view-replay .ledger-empty.empty-state.big { padding: 16px; }
@@ -257,7 +237,7 @@
   #view-replay .detail-pane .focus-board { width: min(100%, calc(var(--viewport-height) * 0.46)); max-width: none; align-self: center; margin-inline: auto; }
 
   #view-replay .games-panel > .page-head { gap: 4px; }
-  #view-replay [data-first] #scout-head-action,
+  #view-replay [data-first]:not(.has-report) #scout-head-action,
   #view-teams:has(.teams[data-empty="no-teams"]) .page-head-btn { display: none; }
   #view-replay .games-refresh-btn { width: auto; padding-inline: 10px; white-space: nowrap; }
   #view-replay .games-panel:has(#games-source-chips:empty) .games-refresh-btn { display: none; }

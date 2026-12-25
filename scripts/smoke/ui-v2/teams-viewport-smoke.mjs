@@ -40,7 +40,7 @@ const TEAM_DETAIL = {
     { user_id: "u2", display_name: "Sam", lichess_username: "samqueen", role: "member" },
   ],
   shared_repertoires: [
-    { id: "rep-9", name: "Sicilian Drain", color: "black", owner_user_id: "u2", role: "copy", owner_display_name: "Sam" },
+    { id: "rep-9", name: "Sicilian Drain", color: "black", owner_user_id: "u2", role: "copy", owner_display_name: "Sam", fen: "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2", last_move: "c7c5" },
   ],
   invite: { exists: true, url: "/?join=stored-invite", created_at: "2026-09-01T00:00:00Z", expires_at: null },
 };
@@ -174,8 +174,7 @@ async function runViewport(vp) {
   check(await page.locator("#teams-list .is-skeleton").count() === 1, "first paint must show the directory skeleton before lazy chunks arrive");
   check(await page.locator("#teams-list").getAttribute("aria-busy") === "true", "directory announces loading");
   check(!await page.locator(".team-empty").isVisible(), "loading must not claim no team is selected");
-  check(await page.locator("#teams-shared .skeleton-text").count() === 1, "incoming shares must have a loading placeholder on the first paint");
-  check(await page.locator("#view-teams .incoming").isVisible(), "incoming shares must be present on the first paint");
+  check(!await page.locator("#view-teams .incoming").isVisible(), "incoming shares take no room until there is one");
   const desktopDetail = vp.width > 760;
   const layoutBox = (locator) => locator.evaluate((el) => {
     const box = el.getBoundingClientRect();
@@ -183,7 +182,6 @@ async function runViewport(vp) {
     return { y: box.y - view.y, height: box.height };
   });
   check(await page.locator("#team-detail-card").isVisible() === desktopDetail, "the desktop detail skeleton is present before modules load; a phone keeps its directory");
-  const initialIncoming = await layoutBox(page.locator("#view-teams .incoming"));
   const initialMembers = desktopDetail ? await layoutBox(page.locator("#team-members .mem-row").first()) : null;
   const firstBar = await page.locator("#teams-list .name.skeleton-text").first().boundingBox();
   check(firstBar?.width > 30 && firstBar?.height >= 10, "cold skeleton bars need their eager geometry");
@@ -193,11 +191,9 @@ async function runViewport(vp) {
   // not disappear when the controller initializes or data starts arriving.
   await gates.directory.started;
   check(await page.locator("#team-detail-card").isVisible() === desktopDetail, "controller arrival must not hide the detail skeleton");
-  const afterModules = await layoutBox(page.locator("#view-teams .incoming"));
-  check(Math.abs(afterModules.y - initialIncoming.y) <= 1, "incoming skeleton must not move when modules arrive");
   gates.incoming.release();
   await page.waitForTimeout(100);
-  check(await page.locator("#teams-shared .skeleton-text").count() === 1,
+  check(!await page.locator("#view-teams .incoming").isVisible(),
     "fast incoming data must wait for team names instead of showing a temporary label");
   await shot("before-directory");
   gates.directory.release();
@@ -256,11 +252,9 @@ async function runViewport(vp) {
     { timeout: 8000 },
   );
 
-  // Detail header: name + role badge + manager tools visible for the owner.
+  // Detail header: name and manager tools visible for the owner.
   const detailName = await page.locator("#team-detail-name").textContent().catch(() => "");
   check(detailName === "Taipei Knights", `detail name should be the real team, got "${detailName}"`);
-  const detailRole = await page.locator("#team-detail-role").textContent().catch(() => "");
-  check(/Owner/.test(detailRole || ""), `detail role badge should read Owner, got "${detailRole}"`);
   check(await page.locator("#team-detail-delete:not([hidden])").count() === 1, "owner should see Delete");
   check(await page.locator("#team-detail-invite:not([hidden])").count() === 1, "owner should see Invite");
   check(await page.locator("#team-add-member:not([hidden])").count() === 1, "owner should see Add member");
@@ -274,10 +268,10 @@ async function runViewport(vp) {
       `Invite needs a 44px target inside the phone header, got ${JSON.stringify(inviteBox)}`);
   }
 
-  // Two tabs over ONE panel: Members visible, Shared hidden.
-  const membersShown = await page.locator("#team-panel-members:not([hidden])").count();
-  const repsHidden = await page.locator("#team-panel-repertoires[hidden]").count();
-  check(membersShown === 1 && repsHidden === 1, "Members tab should start active with Shared hidden");
+  // A phone shows one pane at a time; the desktop sheet holds both.
+  const membersShown = await page.locator("#team-panel-members").isVisible();
+  const repsShown = await page.locator("#team-panel-repertoires").isVisible();
+  check(membersShown && repsShown === (vp.width > 760), `Members should lead, with Repertoires beside it on a desktop, got ${membersShown}/${repsShown}`);
   const memberRows = await page.locator("#team-members .team-member-row").count();
   check(memberRows === 2, `members list should have the 2 real members, got ${memberRows}`);
   const ownerRow = await page.locator("#team-members .team-member-row").first().textContent().catch(() => "");
@@ -336,13 +330,10 @@ async function runViewport(vp) {
   check(/Invite link active/.test(foot || "") && /Copy link/.test(foot || ""), `invite footer should render active status and Copy link, got "${foot}"`);
 
   // Switch to Shared repertoires: members panel hides, real shared rep appears.
-  await page.locator("#team-tab-repertoires").click();
-  await page.waitForFunction(
-    () => !document.getElementById("team-panel-repertoires").hidden &&
-      document.getElementById("team-panel-members").hidden,
-    null,
-    { timeout: 5000 },
-  );
+  if (vp.width <= 760) {
+    await page.locator("#team-tab-repertoires").click();
+    await page.locator("#team-panel-members").waitFor({ state: "hidden", timeout: 5000 });
+  }
   await shot("shared");
   const repsCount = await page.locator('[data-team-count="repertoires"]').textContent().catch(() => "");
   check(repsCount.trim() === "1", `Shared tab count should be 1, got "${repsCount}"`);
@@ -350,14 +341,13 @@ async function runViewport(vp) {
   check(/Sicilian Drain/.test(sharedRow || "") && /Sam/.test(sharedRow || ""), `shared tab should list the real shared repertoire, got "${sharedRow}"`);
   check(await page.locator("#team-shared-repertoires .team-copy").count() === 1, "someone else's shared rep should offer Copy");
   check(await page.locator("#team-share-rep:not([hidden])").count() === 1, "members can share their own repertoire");
-  // Keyboard: ArrowLeft steps back to Members (prototype tabs are arrow-steppable).
-  await page.locator("#team-tab-repertoires").focus();
-  await page.keyboard.press("ArrowLeft");
-  await page.waitForFunction(
-    () => !document.getElementById("team-panel-members").hidden,
-    null,
-    { timeout: 5000 },
-  );
+  check(await page.locator("#team-shared-repertoires .position-thumbnail").count() === 1, "a shared repertoire should be drawn as its position");
+  // Keyboard: ArrowLeft steps back to Members.
+  if (vp.width <= 760) {
+    await page.locator("#team-tab-repertoires").focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.locator("#team-panel-members").waitFor({ state: "visible", timeout: 5000 });
+  }
 
   // Incoming shares: the real shared-to-you repertoire with read-only + Copy.
   const incoming = await page.locator("#teams-shared .shared-rep-row").first().textContent().catch(() => "");
@@ -380,7 +370,7 @@ async function runViewport(vp) {
   await invite.getByRole("button", { name: "Copy link", exact: true }).click();
   await page.waitForFunction(() => document.activeElement?.textContent === "Copy link");
   check(await invite.count() === 1, "Copy redraw must preserve the dialog's accessible name");
-  await invite.getByRole("button", { name: "Done", exact: true }).click();
+  await invite.getByRole("button", { name: "Close", exact: true }).click();
   await invite.waitFor({ state: "detached" });
   await page.locator(inviteOpener).click();
   await invite.getByLabel("Invite link", { exact: true }).waitFor();

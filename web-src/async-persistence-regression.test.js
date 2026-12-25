@@ -186,7 +186,7 @@ it("the application wires Scout's handoff recorder", async () => {
     "selectBuildNode", "resolveBuildId", "setBuildSync", "notices", "parseFenBoard", "pieceSvg",
     "startLichessOAuth", "openAnalyzeGame", "openTrainPlayTwin", "effectiveMaiaRating", "maiaAnalysisEnabled",
     "scoutPickedUsernames", "ensureSession", "effectiveStockfishDepth", "queueBuildAdd"].map((key) => [key, noop]));
-  const run = compile("async function ensureScoutView(", { ...deps, rememberHandoff,
+  const run = compile("async function ensureScoutView(", { ...deps, scoutNames: noop, paintScoutSource: noop, rememberHandoff,
     preloadScoutView: async () => ({ createScoutView }) }, "let scoutView = null");
   await run();
   expect(rememberHandoff).toHaveBeenCalledWith({ source: "scout" });

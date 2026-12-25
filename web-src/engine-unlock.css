@@ -1,5 +1,5 @@
 /* The inline unlock row (engine-unlock.js): a quiet panel step with the one
-   action in the accent, and progress as a flat fill along its foot. */
+   action, whose line fills as the download arrives. */
 [data-unlock-place][hidden] { display: none; }
 
 .unlock {
@@ -14,13 +14,12 @@
   background: var(--panel-soft);
   overflow: hidden;
 }
-.unlock[data-mode="progress"] { grid-template-columns: minmax(0, 1fr); padding-right: 12px; }
+.unlock[data-mode="progress"] { padding-right: 12px; }
 .unlock-text { display: grid; gap: 1px; min-width: 0; }
 .unlock-text b { font-size: var(--fs); font-weight: 500; color: var(--text); }
 .unlock-line { font-size: var(--fs-s); color: var(--muted); line-height: 1.35; }
-.unlock[data-mode="progress"] .unlock-line { font-variant-numeric: tabular-nums; }
 .unlock[data-mode="error"] .unlock-line { color: var(--danger-strong); }
-.unlock-size { font-weight: 500; opacity: 0.85; font-variant-numeric: tabular-nums; }
+.unlock-size { color: var(--muted); font: 400 var(--fs-s) var(--font); font-variant-numeric: tabular-nums; }
 
 .unlock-x {
   display: inline-grid;
@@ -38,28 +37,6 @@
 .unlock-x:hover { background: var(--surface-3); color: var(--text); }
 .unlock-x svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
-.unlock-bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: var(--accent-soft);
-}
-.unlock-bar i {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  transition: width var(--dur) var(--ease-out);
-}
-.unlock-bar.is-busy i { width: 28% !important; animation: unlock-busy 1.1s var(--ease-out) infinite; }
-@keyframes unlock-busy {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(360%); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .unlock-bar.is-busy i { animation: none; width: 100% !important; opacity: 0.5; }
-}
 
 /* The one-line form, for a host whose rows have a fixed height (the coach's
    Humans row): the same parts on one 22px line, the gain clipping first. */
@@ -77,9 +54,8 @@
 .unlock.is-inline .unlock-text { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; overflow: hidden; }
 .unlock.is-inline .unlock-text b { font-size: var(--fs-s); }
 .unlock.is-inline .unlock-line { overflow: hidden; text-overflow: ellipsis; }
-.unlock.is-inline .btn { height: 22px; min-height: 22px; padding: 0 8px; font-size: 12px; }
+.unlock.is-inline .btn { --h: 22px; font-size: 12px; }
 .unlock.is-inline .unlock-x { width: 22px; height: 22px; }
-.unlock.is-inline .unlock-bar { bottom: -3px; height: 2px; border-radius: 1px; }
 
 /* Where a row sits in a host. */
 .engine-window-unlock[data-unlock-place] { padding: 6px 0 4px; }

@@ -11,8 +11,9 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
+from prepforge_chess.core.board import Board
 from prepforge_chess.storage import sa_tables as t
 
 
@@ -88,3 +89,28 @@ def active_prep_trees(engine: Engine, owner_user_id: str, *, shared: bool = Fals
         {"id": row.id, "name": row.name, "color": row.color, "root_fen": row.root_fen, "nodes": _slim_nodes(by_rep.get(row.id, []))}
         for row in rep_rows
     ]
+
+
+def first_choices(conn: Connection, root_fens: dict[str, str]) -> dict[str, dict[str, Any]]:
+    """Where each repertoire first has more than one move, as ``{fen, last_move}``:
+    the position that tells one repertoire from another. Reads one level at a time."""
+    nodes = t.opening_nodes
+    boards = {rep_id: Board(fen) for rep_id, fen in root_fens.items()}
+    last: dict[str, str] = {}
+    at = {row.id: row.repertoire_id for row in conn.execute(
+        select(nodes.c.id, nodes.c.repertoire_id)
+        .where(nodes.c.repertoire_id.in_(list(boards)), nodes.c.parent_id.is_(None))
+    )} if boards else {}
+    while at:
+        replies: dict[str, list[Any]] = {}
+        for row in conn.execute(
+            select(nodes.c.id, nodes.c.parent_id, nodes.c.uci)
+            .where(nodes.c.parent_id.in_(list(at)), nodes.c.is_enabled == 1)
+        ):
+            replies.setdefault(row.parent_id, []).append(row)
+        forced = {moves[0].id: (at[parent], moves[0].uci) for parent, moves in replies.items() if len(moves) == 1}
+        for rep_id, uci in forced.values():
+            boards[rep_id].push_known(uci)
+            last[rep_id] = uci
+        at = {node_id: rep_id for node_id, (rep_id, _) in forced.items()}
+    return {rep_id: {"fen": board.fen(), "last_move": last.get(rep_id)} for rep_id, board in boards.items()}

@@ -4,6 +4,7 @@ import { startAtlasPreparation } from "../atlas-preparation-client.js";
 import { indexTree } from "../build-tree.js";
 import { masteryOf, onMasteryLanded } from "../build-mastery.js";
 import { nounOf } from "../plural.js";
+import { openingBook, positionOf } from "../opening-start.js";
 
 export function subtreeNodes(root, children) {
   const result = [], stack = [root];
@@ -18,7 +19,7 @@ export function subtreeNodes(root, children) {
 const MAX_GLYPH_NODES = 300;
 
 // One combined path per ink colour keeps even a large tree a small SVG DOM.
-export function routeGlyph(nodes, rootId, currentId, indexes = null, { interactive = false } = {}) {
+export function routeGlyph(nodes, rootId, currentId, indexes = null) {
   let byId = indexes?.byId;
   if (!byId) {
     byId = new Map();
@@ -73,25 +74,7 @@ export function routeGlyph(nodes, rootId, currentId, indexes = null, { interacti
     }
   }
   const ink = html`<path d="${ordinary.join("")}"/><path class="route-active" d="${active.join("")}"/><path class="route-dots" d="${ordinaryDots.join("")}"/><path class="route-dots route-active" d="${activeDots.join("")}"/>`;
-  if (!interactive) return html`<svg class="route-glyph" viewBox="0 0 320 96" aria-hidden="true">${ink}</svg>`;
-  const hits = [...positions.keys()].map((id) => {
-    const n = byId.get(id), p = at(id);
-    const label = n.parent_id ? `${n.move_number}${n.move_side === "black" ? "…" : "."} ${n.san}` : "Start";
-    return html`<circle class="route-hit" data-node-id="${id}" cx="${p.x}" cy="${p.y}" r="7" tabindex="0" role="button" aria-label="${label}"><title>${label}</title></circle>`;
-  });
-  return html`<svg class="route-glyph" viewBox="0 0 320 96">${ink}${hits}</svg>`;
-}
-
-export function positionThumbnail(fen, orientation, renderers) {
-  if (!renderers) return "";
-  const pieces = renderers.parseFenBoard(fen), squares = [];
-  const ranks = orientation === "black" ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
-  const files = orientation === "black" ? "hgfedcba" : "abcdefgh";
-  for (const rank of ranks) for (const file of files) {
-    const piece = pieces[`${file}${rank}`];
-    squares.push(html`<span class="${(rank + "abcdefgh".indexOf(file)) % 2 === 1 ? "dark" : "light"}">${piece ? renderers.pieceSvg(piece) : ""}</span>`);
-  }
-  return html`<div class="position-thumbnail" aria-hidden="true">${squares}</div>`;
+  return html`<svg class="route-glyph" viewBox="0 0 320 96" aria-hidden="true">${ink}</svg>`;
 }
 
 // Own-side training only; disabled ancestors exclude their entire subtree.
@@ -118,15 +101,54 @@ export function atlasAnalysis(nodes, color, stateOf) {
     deepest: Math.max(0, ...depths.keys()) };
 }
 
+// The few lines most of the tree hangs from: the heaviest branch is split at
+// its next choice until there are enough to name and none is most of the tree.
+export function mainBranches(root, children, limit = 5) {
+  const enabled = (id) => (children.get(id) || []).filter((n) => n.is_enabled !== false);
+  const sizes = new Map(), order = [root];
+  for (let i = 0; i < order.length; i += 1) order.push(...enabled(order[i].id));
+  for (const { id } of order.reverse()) sizes.set(id, enabled(id).reduce((sum, kid) => sum + sizes.get(kid.id), 1));
+  const branch = (node) => {
+    let end = node, kids = enabled(node.id);
+    while (kids.length === 1) { end = kids[0]; kids = enabled(end.id); }
+    return { node, end, kids, size: sizes.get(node.id) };
+  };
+  const branches = [branch(root)];
+  while (branches.length < limit || branches[0].size > sizes.get(root.id) / 2) {
+    const at = branches.findIndex(({ kids }) => kids.length);
+    if (at < 0) break;
+    branches.splice(at, 1, ...branches[at].kids.map(branch));
+    branches.sort((a, b) => b.size - a.size);
+  }
+  return branches[0].node === root ? [] : branches.slice(0, limit);
+}
+
+// A branch goes by the opening its moves have reached; two in one opening are
+// told apart by the move that parts them.
+function branchNames(branches, byId) {
+  const names = branches.map(({ end }) => {
+    for (let n = end; n?.parent_id; n = byId.get(n.parent_id)) {
+      const name = openingBook().names.get(positionOf(n.fen || ""));
+      if (name) return name;
+    }
+    return "";
+  });
+  return branches.map(({ node }, i) => !names[i] ? moveLabel(node)
+    : names.indexOf(names[i]) === names.lastIndexOf(names[i]) ? names[i] : `${names[i]}, ${node.san}`);
+}
+const moveLabel = (node) => `${node.move_number}${node.move_side === "black" ? "…" : "."} ${node.san}`;
+
 const facetLabels = ["Replies", "Reach", "Depth", "Consistency", "Ease"];
 
-export function profileGlyph(scores) {
+// Each measure is lettered at its own point of the shape, and leads to the
+// position that decides it.
+export function profileGlyph(facets, targetOf = () => "") {
   const point = (i, scale) => {
-    const angle = (i * 360 / scores.length - 90) * Math.PI / 180;
+    const angle = (i * 360 / facets.length - 90) * Math.PI / 180;
     return `${(150 + Math.cos(angle) * 100 * scale).toFixed(2)},${(150 + Math.sin(angle) * 100 * scale).toFixed(2)}`;
   };
-  const known = scores.map((value, i) => value == null ? null : { i, value }).filter(Boolean);
-  return html`<svg class="atlas-fingerprint" viewBox="-15 -6 330 312" aria-hidden="true"><circle class="atlas-orbit" cx="150" cy="150" r="126"/>${[0.25, 0.5, 0.75, 1].map((s) => html`<polygon class="atlas-grid" points="${scores.map((_, i) => point(i, s)).join(" ")}"/>`)}<path class="atlas-axis" d="${scores.map((_, i) => `M150,150L${point(i, 1.26)}`).join("")}"/>${known.length >= 3 ? html`<polygon class="atlas-envelope" points="${known.map(({ i, value }) => point(i, value / 100)).join(" ")}"/>` : ""}${known.map(({ i, value }) => { const [cx, cy] = point(i, value / 100).split(","); return html`<circle class="atlas-vertex" cx="${cx}" cy="${cy}" r="3"/>`; })}${scores.map((_, i) => { const [x, y] = point(i, 1.4).split(","); return html`<text x="${x}" y="${Number(y) + 4}" text-anchor="middle">${facetLabels[i]}</text>`; })}</svg>`;
+  const known = facets.map(({ value }, i) => value == null ? null : point(i, value / 100)).filter(Boolean);
+  return html`<svg class="atlas-fingerprint" viewBox="-10 -2 320 284">${[0.5, 1].map((s) => html`<polygon class="atlas-grid" points="${facets.map((_, i) => point(i, s)).join(" ")}"/>`)}<path class="atlas-grid" d="${facets.map((_, i) => `M150,150L${point(i, 1)}`).join("")}"/>${known.length >= 3 ? html`<polygon class="atlas-envelope" points="${known.join(" ")}"/>` : ""}${known.map((p) => { const [cx, cy] = p.split(","); return html`<circle class="atlas-vertex" cx="${cx}" cy="${cy}" r="3.5"/>`; })}${facets.map((facet, i) => { const [x, y] = point(i, 1.3).split(","); return html`<g class="atlas-facet"${targetOf(facet)}><circle cx="${x}" cy="${y}" r="28"/><text class="atlas-facet-value" x="${x}" y="${Number(y) + 3}" text-anchor="middle">${percent(facet.value)}</text><text x="${x}" y="${Number(y) + 20}" text-anchor="middle">${facet.label}</text></g>`; })}</svg>`;
 }
 
 const percent = (value) => value == null ? "—" : String(Math.round(value));
@@ -141,18 +163,18 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
   const root = build.nodes.find((node) => !node.parent_id);
   if (!root) return;
   const dialog = modalDialog("lineage-modal atlas-modal");
-  dialog.innerHTML = html`<header class="modal-header"><h2 class="modal-title">Repertoire atlas</h2><button type="button" class="btn icon" data-close aria-label="Close">×</button></header><div class="lineage-body"></div>`;
+  const canScope = buildState.buildCurrentNodeId && buildState.buildCurrentNodeId !== root.id;
+  dialog.innerHTML = html`<header class="modal-header"><span class="color-dot ${build.color === "black" ? "black" : "white"}"></span><h2 class="modal-title">${build.name}</h2><button type="button" class="btn icon" data-close aria-label="Close">×</button></header><div class="lineage-body"></div>`;
   let cancelCalculation = () => {};
-  let stopImprint = () => {};
+  let stopLearned = () => {};
   let scopeMode = "all";
-  dialog.addEventListener("close", () => { cancelCalculation(); stopImprint(); }, { once: true });
+  dialog.addEventListener("close", () => { cancelCalculation(); stopLearned(); }, { once: true });
   const close = openModal(dialog);
   dialog.querySelector("[data-close]").onclick = () => close();
   const body = dialog.querySelector(".lineage-body");
   const children = indexTree(build.nodes);
   const personal = !appState.sharedToken && !build.shared;
-  const canScope = buildState.buildCurrentNodeId && buildState.buildCurrentNodeId !== root.id;
-  body.innerHTML = html`<div class="atlas-identity"><h3>${build.name}</h3><span class="atlas-side"><i class="${build.color === "black" ? "is-black" : ""}"></i>${build.color === "black" ? "Black" : "White"}</span>${canScope ? html`<div class="seg atlas-scope" role="group" aria-label="Atlas scope"><button type="button" class="seg-btn is-active" data-atlas-scope="all" aria-pressed="true">Whole repertoire</button><button type="button" class="seg-btn" data-atlas-scope="branch" aria-pressed="false">Current position</button></div>` : ""}</div>
+  body.innerHTML = html`${canScope ? html`<div class="seg atlas-scope" role="group" aria-label="Atlas scope"><button type="button" class="seg-btn is-active" data-atlas-scope="all" aria-pressed="true">Whole repertoire</button><button type="button" class="seg-btn" data-atlas-scope="branch" aria-pressed="false">Current position</button></div>` : ""}
     <div data-atlas-content></div>`;
   (canScope ? body.querySelectorAll("[data-atlas-scope]") : []).forEach((button) => {
     button.addEventListener("click", () => {
@@ -172,38 +194,27 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
     const start = scopeMode === "branch" && canScope ? buildState.buildNodeById.get(scope) || root : root;
     const scoped = subtreeNodes(start, children);
     const data = atlasAnalysis(scoped, build.color, (id) => masteryOf(buildState, id));
-    // The imprint is read when painted, not when opened: the owner's colour is
+    // What is learned is read when painted, not when opened: the owner's colour is
     // its own read and can land while the Atlas is open.
-    const imprint = () => atlasAnalysis(scoped, build.color, (id) => masteryOf(buildState, id)).score ?? "—";
+    const learned = () => atlasAnalysis(scoped, build.color, (id) => masteryOf(buildState, id)).score ?? 0;
+    const branches = mainBranches(start, children), names = branchNames(branches, buildState.buildNodeById);
     const moveCount = data.nodes.filter((node) => node.id !== scope).length;
     const content = body.querySelector("[data-atlas-content]");
     const render = (result, error = null) => {
       const pending = !result && !error;
-      const profile = result || { score: null, facets: facetLabels.map((label) => ({ label, value: null, numerator: 0, denominator: 0, definition: error || "Calculating" })) };
+      const facets = result?.facets || facetLabels.map((label) => ({ label, value: null }));
+      const canScan = onScanCoverage && !appState.sharedToken;
+      const targetOf = ({ key, label, nodeId }) => key === "replies" && canScan ? html` data-facet="replies" tabindex="0" role="button" aria-label="${label}"`
+        : nodeId && selectBuildNode ? html` data-node-id="${nodeId}" tabindex="0" role="button" aria-label="${label}"` : "";
       content.setAttribute("aria-busy", String(pending));
-      content.innerHTML = html`<div class="atlas-portrait"><section class="atlas-index" aria-label="Atlas preparation index" title="${error || "How well the tree prepares you, from its moves alone"}"><span class="atlas-kicker" role="status">${pending ? "Calculating…" : error ? "Unavailable" : "Preparation"}</span><div class="atlas-index-number"><strong>${atlasScoreText(profile)}</strong><span>/ 100</span></div><div class="atlas-index-rule"><i style="--value:${profile.score ?? 0}%"></i></div></section>
-      <div class="atlas-seal">${profileGlyph(profile.facets.map((facet) => facet.value))}</div>
-      <section class="atlas-facets" aria-label="Preparation profile">${profile.facets.map((facet, i) => {
-        const scan = facet.key === "replies" && onScanCoverage && !appState.sharedToken;
-        const enabled = scan || (facet.nodeId && selectBuildNode);
-        return html`<button type="button" class="atlas-facet" data-facet="${i}" title="${facet.definition}"${enabled ? "" : html` disabled`}>
-          <span>${facet.label}</span><b>${percent(facet.value)}</b>
-          <span class="atlas-facet-track"><i style="--value:${facet.value ?? 0}%;--delay:${i * 70}ms"></i></span>
-        </button>`;
-      })}</section></div>
-      <section class="atlas-map" aria-label="Repertoire routes"><div class="atlas-section-head"><h4>Lineage</h4><span>${String(data.leaves.length).padStart(2, "0")} ${data.leaves.length === 1 ? "route" : "routes"}</span></div>${routeGlyph(data.nodes, scope, buildState.buildCurrentNodeId, null, { interactive: Boolean(selectBuildNode) })}</section>
-      <footer class="atlas-foot"><span><b>${moveCount}</b> ${nounOf(moveCount, "move")}</span><span><b>${data.forks}</b> ${nounOf(data.forks, "fork")}</span><span><b>${data.deepest}</b> depth</span>${personal ? html`<span class="atlas-imprint" title="Personal training imprint"><span>Imprint</span><b>${imprint()}</b></span>` : ""}<span class="atlas-actions">${onScanCoverage && !appState.sharedToken ? html`<button type="button" class="btn sm" data-atlas-coverage>Scan coverage</button>` : ""}${onTrain && data.trainable > 0 && !appState.sharedToken ? html`<button type="button" class="btn sm primary" data-atlas-train>Train</button>` : ""}</span></footer>`;
+      content.innerHTML = html`<div class="atlas-portrait"><div class="atlas-seal"><section class="atlas-index" aria-label="Preparation"><strong>${atlasScoreText(result)}</strong><span${error ? html` role="alert"` : ""}>${error || "Preparation"}</span></section>
+      ${profileGlyph(facets, targetOf)}</div>
+      <ol class="atlas-branches" aria-label="Main lines">${branches.map(({ node, size }, i) => html`<li><button type="button" data-node-id="${node.id}"${selectBuildNode ? "" : html` disabled`} style="--fill:${size / branches[0].size * 100}%"><span>${names[i]}</span><b>${size}</b></button></li>`)}</ol></div>
+      <footer class="atlas-foot"><span><b>${data.leaves.length}</b> ${nounOf(data.leaves.length, "route")}</span><span><b>${moveCount}</b> ${nounOf(moveCount, "move")}</span><span><b>${data.deepest}</b> deep</span>${personal ? html`<span class="atlas-learned"><b>${learned()}</b>% learned</span>` : ""}<span class="atlas-actions">${canScan ? html`<button type="button" class="btn" data-atlas-coverage>Scan coverage</button>` : ""}${onTrain && data.trainable > 0 && !appState.sharedToken ? html`<button type="button" class="btn primary onward" data-atlas-train>Train</button>` : ""}</span></footer>`;
       content.querySelector("[data-atlas-coverage]")?.addEventListener("click", () => {
         close();
         onScanCoverage({ scope: scopeMode === "branch" ? "branch" : "repertoire" });
       });
-      for (const button of content.querySelectorAll("[data-facet]:enabled")) {
-        button.addEventListener("click", () => {
-          const facet = profile.facets[Number(button.dataset.facet)];
-          if (facet.key === "replies") content.querySelector("[data-atlas-coverage]").click();
-          else { close(); selectBuildNode(facet.nodeId); }
-        });
-      }
       content.querySelector("[data-atlas-train]")?.addEventListener("click", () => {
         close();
         onTrain({ branchNodeId: scopeMode === "branch" ? scope : null });
@@ -211,31 +222,30 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
     };
     render(null);
     if (personal) {
-      stopImprint();
-      stopImprint = onMasteryLanded(() => {
-        const shown = dialog.open && content.querySelector(".atlas-imprint b");
-        if (shown) shown.textContent = String(imprint());
+      stopLearned();
+      stopLearned = onMasteryLanded(() => {
+        const shown = dialog.open && content.querySelector(".atlas-learned b");
+        if (shown) shown.textContent = String(learned());
       });
     }
     cancelCalculation = startAtlasPreparation({ nodes: build.nodes, myColor: build.color, rootNodeId: scope }, {
       onResult: (result) => { if (dialog.open) render(result); },
-      onError: (error) => { if (dialog.open) render(null, `${error.message}. Reopen Atlas to retry.`); },
+      onError: (error) => { if (dialog.open) render(null, error.message); },
     });
   };
-  if (selectBuildNode) {
-    const activate = (target) => {
-      const hit = target.closest?.(".route-hit[data-node-id]");
-      if (!hit || !dialog.contains(hit)) return;
-      close();
-      selectBuildNode(hit.dataset.nodeId);
-    };
-    body.addEventListener("click", (event) => activate(event.target));
-    body.addEventListener("keydown", (event) => {
-      if ((event.key === "Enter" || event.key === " ") && event.target.matches?.(".route-hit[data-node-id]")) {
-        event.preventDefault();
-        activate(event.target);
-      }
-    });
-  }
+  const activate = (target) => {
+    const hit = target.closest?.("[data-node-id], [data-facet]");
+    if (!hit || !dialog.contains(hit)) return;
+    if (hit.dataset.facet) { body.querySelector("[data-atlas-coverage]").click(); return; }
+    close();
+    selectBuildNode(hit.dataset.nodeId);
+  };
+  body.addEventListener("click", (event) => activate(event.target));
+  body.addEventListener("keydown", (event) => {
+    if ((event.key === "Enter" || event.key === " ") && event.target.matches?.("[data-node-id], [data-facet]")) {
+      event.preventDefault();
+      activate(event.target);
+    }
+  });
   paint();
 }

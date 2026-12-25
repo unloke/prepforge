@@ -28,9 +28,9 @@ describe("settings download rows", () => {
 
   it("downloading: the percentage in the pill and a bar at the true ratio, no action", () => {
     const html = row({ phase: "downloading", fraction: 0.42 });
-    expect(html).toContain("Downloading 42%");
+    expect(html).toContain("42%");
     expect(html).toContain('aria-valuenow="42"');
-    expect(html).toContain("width:42%");
+    expect(html).toContain("--fill:42%");
     expect(html).not.toContain("data-dl=");
   });
 

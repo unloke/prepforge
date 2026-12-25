@@ -38,13 +38,13 @@ describe("own-move divergence", () => {
 
   it("words the report gap by whose move it is", () => {
     const own = { covered: 1, repName: "Sicilian", gap: lineGap(lookup, ["e2e4", "e7e5"], "black") };
-    expect(prepGapText(own)).toBe("Branches from your 1…c5 in Sicilian (line plays 1…e5)");
+    expect(prepGapText(own)).toBe("Your prep plays 1…c5");
     const theirs = { covered: 2, repName: "Sicilian", gap: lineGap(lookup, ["e2e4", "c7c5", "g1f3"], "black") };
-    expect(prepGapText(theirs)).toBe("Gap in Sicilian: no answer to their 2.Nf3");
+    expect(prepGapText(theirs)).toBe("No answer to 2.Nf3");
     expect(lineGap(lookup, ["d2d4", "g8f6", "c2c4"], "white")).toMatchObject({ onYourMove: true, yourUci: null });
     expect(prepGapText({ covered: 3, repName: null, gap: { ply: 3, onYourMove: true, yourLabel: null, lineLabel: "2…e6" } }))
-      .toBe("Gap in your prep: no move of yours chosen at move 2");
-    expect(prepGapText({ covered: 4 })).toBe("Gap in your prep after 4 plies");
+      .toBe("Your prep stops at move 2");
+    expect(prepGapText({ covered: 4 })).toBe("Your prep stops at move 3");
     expect(plyMoveLabel(0, "e4")).toBe("1.e4");
   });
 

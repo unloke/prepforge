@@ -364,15 +364,30 @@ async function openBuildRepertoire() {
   let id = parseWorkspaceLocation(window.location.href).repertoireId;
   if (!id) {
     const seq = workspaceNavigationSeq;
-    const reps = (await cachedRepertoireList(appState, api, currentOwnerId()).catch(() => null) || [])
-      .filter((rep) => !appState.pendingRepDeletes.has(String(rep.id)));
-    if (seq !== workspaceNavigationSeq || !nothingOpen()) return;
+    // Until the listing is read, the panel is loading: an account's repertoires
+    // are unknown, not absent.
+    if (!repertoiresKnown()) {
+      buildState.buildLoadTarget = null;
+      setBuildLoading(true);
+    }
+    const listing = await cachedRepertoireList(appState, api, currentOwnerId()).catch(() => null);
+    if (seq !== workspaceNavigationSeq || !nothingOpen()) {
+      if (buildState.buildLoading && !buildState.buildLoadTarget && appState.currentView !== "build") setBuildLoading(false);
+      return;
+    }
+    const reps = (listing || []).filter((rep) => !appState.pendingRepDeletes.has(String(rep.id)));
     const last = readLayoutPref(LAST_BUILD_KEY);
     id = (reps.find((rep) => String(rep.id) === last) || reps[0])?.id;
+    if (!id && buildState.buildLoading) setBuildLoading(false);
+    if (!listing) return libraryEntry.showBuildError(openBuildRepertoire);
   }
   if (!id) return;
   void editRepertoire(id, null, { fromUrl: true });
   syncWorkspaceUrl();
+}
+
+function repertoiresKnown() {
+  return appState.signedIn ? appState.repertoireListGeneration === (appState.ownerGeneration || 0) : appState.authKnown;
 }
 
 // The repertoire Build shows, or the one it is loading (A → B → A while B is
@@ -515,8 +530,7 @@ function syncViewHeads() {
   let title = buildHeadTitles.get(tree);
   if (!title) {
     const { moves, lines, train } = summarizeBuild(build, tree);
-    title = `${countOf(lines, "line")} · ${countOf(moves, "move")} · ${train} to train.` +
-      ` ${train === 1 ? "It is your move" : "They are your moves"}, which Train drills; opponent replies aren't drilled.`;
+    title = `${countOf(lines, "line")} · ${countOf(moves, "move")} · ${train} to train`;
     buildHeadTitles.set(tree, title);
   }
   if (nameEl.title !== title) nameEl.title = title;
@@ -634,6 +648,7 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
   // The repertoire this load opens. Until it lands appState.build is still the
   // previous tree, so a route back to that tree must not read as "already open".
   buildState.buildLoadTarget = repertoireId;
+  buildState.buildFailed = false;
   setBuildLoading(true);
   if (!fromUrl) syncWorkspaceUrl({ push: true });
   let request = null;
@@ -659,7 +674,9 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
     // owns the URL, so a late response must not rewrite it.
   } catch (error) {
     if (loadSeq !== buildLoadSeq) return;
+    buildState.buildFailed = !buildState.build;
     setBuildLoading(false);
+    if (buildState.buildFailed) libraryEntry.showBuildError(() => editRepertoire(repertoireId, nodeId, { fromUrl: true }));
     const loc = typeof window === "undefined"
       ? {} : parseWorkspaceLocation(window.location.href);
     if (buildState.build?.repertoire_id && appState.currentView === "build" && loc.view === "build"
@@ -839,6 +856,7 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
       const wasOpen = !!buildState.build && String(buildState.build.repertoire_id) === repKey;
       if (wasOpen) closeOpenBuild();
       await refreshDashboardRepertoires();
+      if (wasOpen && appState.currentView === "build") void openBuildRepertoire();
       showUndoToast({
         title: "Repertoire deleted",
         message: `Removed "${meta?.name || "Repertoire"}" and every move in it.`,
@@ -846,8 +864,7 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
           appState.pendingRepDeletes.delete(repKey);
           setStatus("Delete undone");
           refreshDashboardRepertoires();
-          // Put it back where it was: the Repertoire page still has nothing open.
-          if (wasOpen && !buildState.build && appState.currentView === "build") void editRepertoire(repertoireId);
+          if (wasOpen && appState.currentView === "build") void editRepertoire(repertoireId);
         },
         onCommit: () => {
           // keepalive so a commit forced by beforeunload still reaches the server.
@@ -988,18 +1005,17 @@ function renderBuildRepHeader() {
   void ensureBuildView().then((view) => view.renderBuildRepHeader()).catch(() => {});
 }
 
-// The opening start replaces the panel's bands while no repertoire is open.
-// A class on the sidebar says so instead of a `:has(#build-empty:not([hidden]))`
-// rule: that selector sat on an ancestor of the whole panel, so any crumb
-// rebuilt during navigation re-styled the page (95 ms per step at 10,000
-// moves). Every place that shows or hides the empty state goes through here.
+// The opening start replaces the panel while no repertoire is open: the same
+// screen the Library shows ([data-start], opening-start.css). An attribute says
+// so, not a `:has(#build-empty:not([hidden]))` rule: that re-styled the page on
+// every navigation (95 ms per step at 10,000 moves). Every place that shows or
+// hides the empty state goes through here.
 function paintBuildEmpty() {
   const empty = document.getElementById("build-empty");
-  const sidebar = document.getElementById("build-sidebar");
   if (empty) empty.hidden = !!buildState.build || buildState.buildLoading;
   const nothingOpen = !buildState.build && !buildState.buildLoading;
-  if (sidebar) sidebar.classList.toggle("is-empty", nothingOpen);
-  void libraryEntry?.showBuildStart(nothingOpen && appState.currentView === "build", boards.build);
+  document.getElementById("view-build")?.toggleAttribute("data-start", nothingOpen);
+  void libraryEntry?.showBuildStart(nothingOpen && !(appState.signedIn && buildState.buildFailed) && repertoiresKnown() && appState.currentView === "build", boards.build);
 }
 
 // What the lazy controllers ask of the shell and of each other (core/app-context.js).
@@ -1083,18 +1099,18 @@ function bindDropZone(element, onFile) {
   ["dragenter", "dragover"].forEach((type) =>
     element.addEventListener(type, (event) => {
       stop(event);
-      element.classList.add("drag-over");
+      element.classList.add("file-over");
     })
   );
   ["dragleave", "dragend"].forEach((type) =>
     element.addEventListener(type, (event) => {
       stop(event);
-      element.classList.remove("drag-over");
+      element.classList.remove("file-over");
     })
   );
   element.addEventListener("drop", (event) => {
     stop(event);
-    element.classList.remove("drag-over");
+    element.classList.remove("file-over");
     const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
     if (file) onFile(file);
   });

@@ -305,6 +305,8 @@ def team_detail(
             "color": item["color"],
             "owner_user_id": item["owner_user_id"],
             "role": item["role"],
+            "fen": item["fen"],
+            "last_move": item["last_move"],
             "owner_display_name": owners_by_id[item["owner_user_id"]].display_name
             if item["owner_user_id"] in owners_by_id
             else None,

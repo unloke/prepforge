@@ -1,0 +1,69 @@
+import { gap } from "./teams-plan.js";
+import { lerp, svgEl, stillMotion } from "./stage.js";
+
+// The five pointers and how they move. `scale` gives a square's width in pixels.
+export const TEAM = ["Mia", "Kai", "Noor", "Leo", "Ana"];
+const POINTER = "M0 0L5.6 17.2 8.7 10 15.9 6.9Z";
+
+export function createTeam({ scene, defs, clock, scale }) {
+  const { tween, wait } = clock;
+  const team = TEAM.map((name, i) => {
+    const el = svgEl("g", { class: `studio-hand who-${i}` }, scene);
+    const clip = svgEl("clipPath", { id: `studio-tip-${i}` }, defs);
+    svgEl("path", { d: POINTER }, clip);
+    svgEl("path", { d: POINTER, class: "hand-body" }, el);
+    const ink = svgEl("rect", { x: -1, y: -1, width: 20, height: 0, "clip-path": `url(#studio-tip-${i})` }, el);
+    const flag = svgEl("g", { transform: "translate(13 17)" }, el);
+    svgEl("rect", { width: name.length * 7.2 + 14, height: 20, rx: 6 }, flag);
+    svgEl("text", { x: 7, y: 14 }, flag).textContent = name;
+    return { el, inkEl: ink, x: 14, y: 3, tilt: 0, press: 0, ink: null, level: 0, busy: false, seat: i };
+  });
+
+  const paintHand = (hand) => {
+    const now = performance.now(), { x, y, at } = hand.seen || { x: hand.x, y: hand.y, at: now }, passed = now - at;
+    if (!hand.seen || passed > 3) {
+      const pace = (d) => (passed > 60 ? 0 : Math.max(-0.02, Math.min(0.02, d / passed || 0)));
+      hand.seen = { x: hand.x, y: hand.y, at: now, vx: pace(hand.x - x), vy: pace(hand.y - y) };
+    }
+    const square = scale();
+    const size = Math.max(1, Math.min(1.25, square / 72)) / square * (1 - hand.press * 0.16);
+    hand.el.setAttribute("transform", `translate(${hand.x.toFixed(3)} ${hand.y.toFixed(3)}) rotate(${hand.tilt.toFixed(1)}) scale(${size.toFixed(5)})`);
+    hand.inkEl.setAttribute("height", (hand.level * 20).toFixed(1));
+    hand.inkEl.setAttribute("class", `ink-${hand.ink}`);
+  };
+
+  // Hands travel on an arc and lean into it. Called elsewhere on the way, a hand
+  // turns with the speed it has, and the errand it was on is over.
+  async function go(hand, to, { signal, ms = 240 + 85 * gap(hand, to), arc = 0.14 } = {}) {
+    const trip = hand.trip = (hand.trip || 0) + 1; // a newer errand takes the hand over
+    const { x, y, tilt, seen } = hand, from = { x, y }, { vx, vy } = seen && performance.now() - seen.at < 60 ? seen : { vx: 0, vy: 0 }, side = hand.seat % 2 ? 1 : -1, bow = Math.min(0.9, gap(from, to) * arc) * side;
+    const long = gap(from, to) || 1, nx = -(to.y - from.y) / long, ny = (to.x - from.x) / long;
+    const span = Math.min(860, ms);
+    await tween(span, (k, raw) => {
+      if (hand.trip !== trip) return;
+      const lift = Math.sin(Math.PI * k) * bow, slide = raw * span * (1 - raw) ** 2;
+      hand.x = lerp(from.x, to.x, k) + nx * lift + vx * slide;
+      hand.y = lerp(from.y, to.y, k) + ny * lift + vy * slide;
+      hand.tilt = tilt * (1 - raw) ** 2 + Math.sin(Math.PI * raw) * Math.max(-14, Math.min(14, (to.x - from.x) * 4));
+      paintHand(hand);
+    }, { signal });
+    if (hand.trip !== trip) throw new DOMException("Called elsewhere", "AbortError");
+  }
+  const press = (hand, on, signal) => {
+    const { press: from } = hand;
+    return tween(on ? 70 : 90, (k) => { hand.press = lerp(from, Number(on), k); paintHand(hand); }, { signal });
+  };
+
+  // The five start back from what they see.
+  const flinch = (spot) => team.forEach((hand, i) => {
+    if (hand.busy || stillMotion()) return;
+    const { x, y, trip } = hand, long = gap(hand, spot) || 1;
+    void wait(i * 45).then(() => tween(520, (_, raw) => {
+      if (hand.trip !== trip || hand.busy) return;
+      const k = Math.sin(Math.PI * Math.min(1, raw * 1.4) ** 0.5) * 0.45;
+      Object.assign(hand, { x: x + ((x - spot.x) / long) * k, y: y + ((y - spot.y) / long) * k, tilt: 16 * k });
+      paintHand(hand);
+    }));
+  });
+  return { team, paintHand, go, press, flinch };
+}

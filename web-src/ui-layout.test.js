@@ -378,10 +378,8 @@ describe("workspace chrome layout", () => {
     for (const id of ["analyze-actions", "fetch-my-game"]) expect(coachHead).toContain(`id="${id}"`);
     // Opening a game reviews it, so the panel has no Review button.
     expect(view).not.toContain('id="run-analysis"');
-    // Last game closes the coach's line, as a word: a glyph would add width
-    // to a row with none to give. The row is one line at every width, so
+    // Last game closes the coach's line. The row is one line at every width, so
     // the chip yields (clips, with its word in the title) rather than wrap.
-    expect(analyzeCss).toMatch(/#analyze-actions \.btn > \.bi \{ display: none; \}/);
     expect(analyzeCss).toMatch(/(\.cc-head \{[^}]*flex-wrap: nowrap|\.phase-chip \{[^}]*text-overflow: ellipsis)/);
     expect(analyzeCss).toMatch(/#analyze-actions \{ flex-wrap: nowrap; \}/);
     expect(app).toContain("setBoardCaption(analysisGameName(");
@@ -407,7 +405,6 @@ describe("workspace chrome layout", () => {
     expect(html).not.toContain('class="build-foot');
     expect(css).not.toMatch(/\.build-foot\s*\{/);
     expect(app).toMatch(/nameEl\.title\s*=/);
-    expect(app).toContain("which Train drills; opponent replies aren't drilled");
     expect(view).toContain('<section class="coach-card" id="analysis-explain"');
     expect(view).toContain('<header class="cc-head">');
     expect(view).toContain('class="moves-grid" id="analysis-moves"');
@@ -620,11 +617,11 @@ describe("workspace chrome layout", () => {
     expect(app).toContain("setBoardFen(boardName, fen)");
   });
 
-  it("offers one shared Source Composer on Games and Scout with compact chips", () => {
+  it("takes Games' sources from the Source Composer and Scout's players from its list", () => {
     expect(html).toContain('id="games-source-add"');
     expect(html).toContain('id="games-source-chips"');
-    expect(html).toContain('id="scout-source-add"');
-    expect(html).toContain('id="scout-source-chips"');
+    expect(html).toContain('id="scout-source"');
+    expect(html).not.toContain('id="scout-source-add"');
     expect(html).not.toContain('id="games-source-self"');
     expect(html).not.toContain('id="games-source-pick"');
     expect(html).not.toContain('id="scout-source-self"');
@@ -632,7 +629,6 @@ describe("workspace chrome layout", () => {
     expect(html).not.toContain('id="scout-source-picked"');
     expect(html).not.toContain('id="scout-username"');
     expect(html).not.toContain('id="replay-account"');
-    expect(html).toMatch(/id="scout-source-add"[^>]*aria-label="Add Scout source"/);
     expect(css).not.toContain(".source-add");
     expect(css).not.toContain(".source-pick");
     expect(css).not.toContain(".replay-account");
@@ -640,22 +636,17 @@ describe("workspace chrome layout", () => {
     expect(css).toContain(".src-chip");
     expect(css).toContain(".src-popover");
     expect(css).toContain(".src-kind");
-    // Games + Scout share one selection system: the Source Composer primitive.
     expect(app).toContain("shared/source-composer.js");
     expect(app).toContain("openSourceComposer");
     expect(composer).toContain("export function positionPopover");
     expect(app).toContain("selectionChips");
     expect(app).toContain("readSourceStore");
     expect(app).toContain("writeSourceStore");
-    // Games and Scout resolve through the same fetch path (linked + external).
     expect(app).toContain("openGamesComposer");
     expect(app).toContain("writeGamesSelection");
     expect(app).toContain("usernames");
     expect(app).not.toContain("chooseGamesSourceAccounts");
     expect(app).not.toContain('getElementById("replay-account")');
-    // Scout: identical picker, identical model — difference lives only in the
-    // analysis workflow after picking. The report's profile links
-    // (scout-username-link) are unrelated chrome.
     expect(app).not.toContain('getElementById("scout-username")');
     expect(app).not.toContain("scoutSelfOn");
     expect(app).not.toContain("setScoutSelf");
@@ -663,8 +654,6 @@ describe("workspace chrome layout", () => {
     expect(app).not.toContain("setScoutSourceAccountIds");
     expect(app).not.toContain("scoutExternalUsernames");
     expect(app).toContain("scoutPickedUsernames");
-    expect(app).toContain("openScoutComposer");
-    expect(app).toContain("writeScoutSelection");
     expect(app).not.toContain("chooseScoutSourceAccounts");
     expect(scoutView).toContain("scoutPickedUsernames");
     expect(scoutView).not.toContain('getElementById("scout-username")');
@@ -683,12 +672,12 @@ describe("workspace chrome layout", () => {
     for (const selector of [".lr", ".res.r-win", ".res.r-loss", ".open-prev", ".moveline .inprep", ".kind-badge.t-bad"]) {
       expect(replayRule(selector), selector).not.toMatch(/color:\s*#[0-9a-fA-F]{3,6}/);
     }
-    // Segmented control: a row of keys; the chosen key takes the accent tint.
+    // Segmented control: one track; the chosen option takes the "you are here" fill.
     const segBtn = ruleBody(".seg-btn");
     expect(segBtn).toMatch(/color:\s*var\(--muted\)/);
     const segActive = css.match(/\.seg-btn\.is-active,\s*\.seg-btn\.is-active:hover\s*\{([^}]+)\}/)?.[1] || "";
-    expect(segActive).toMatch(/background:\s*var\(--accent-soft\)/);
-    expect(segActive).toMatch(/color:\s*var\(--text\)/);
+    expect(segActive).toMatch(/background:\s*var\(--here\)/);
+    expect(segActive).toMatch(/color:\s*var\(--here-ink\)/);
     const segDisabled = css.match(/\.seg-btn:disabled\s*\{([^}]+)\}/)?.[1] || "";
     expect(segDisabled).toMatch(/color:\s*var\(--label\)/);
     // Shared switches use tokens for track + knob in both states.
@@ -869,7 +858,8 @@ describe("workspace chrome layout", () => {
     // Round 5: one control height (Lichess draws 34-41px buttons); 44px is the
     // hit area, not the paint.
     expect(phoneCss).toMatch(/--control-h: 36px;/);
-    expect(phoneCss).toMatch(/\.btn,[^{]*\{ min-height: var\(--control-h\); height: var\(--control-h\); \}/s);
+    expect(phoneCss).toMatch(/--hit: 4px;/);
+    expect(css).toMatch(/\n\.btn \{\n  --h: var\(--control-h\);/);
     expect(mobile).toMatch(/\.rep-menu-btn\s*\{[^}]*min-width:\s*44px/s);
     expect(mobile).toMatch(/#view-train \.board-bar \.btn\.icon\s*\{[^}]*min-width:\s*44px/s);
     expect(mobile).not.toMatch(/\.square\s*\{[^}]*min-(?:width|height):\s*44px/s);

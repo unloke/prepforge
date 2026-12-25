@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   CIRCLE_RADIUS,
-  buildArrowHeadPath,
   buildArrowPath,
-  endsUnder,
   parseArrowToken,
   parseCircleToken,
+  splitLanes,
+  squareCenter,
 } from "./board-arrows.js";
 import { appSource } from "./test-app-source.js";
 import { cssSource } from "./test-styles-source.js";
@@ -13,31 +13,27 @@ import { cssSource } from "./test-styles-source.js";
 const source = appSource();
 const renderAnnotations = (() => {
   const start = source.indexOf("function renderAnnotations(");
-  const end = source.indexOf("export function squareCenter(", start);
-  const sqStart = end + "export ".length;
-  const sqEnd = source.indexOf("\n}\n", sqStart) + 3;
+  const end = source.indexOf("\n}\n", start) + 3;
   const document = { createElementNS: (_ns, tag) => fakeNode(tag) };
   return new Function(
     "document",
     "CIRCLE_RADIUS",
     "buildArrowPath",
-    "buildArrowHeadPath",
-    "endsUnder",
+    "splitLanes",
     "parseArrowToken",
     "parseCircleToken",
-    "files",
+    "squareCenter",
     "snapshotOverlay",
     "settleOverlay",
-    `${source.slice(start, end)}\n${source.slice(sqStart, sqEnd)}\nreturn renderAnnotations;`,
+    `${source.slice(start, end)}\nreturn renderAnnotations;`,
   )(
     document,
     CIRCLE_RADIUS,
     buildArrowPath,
-    buildArrowHeadPath,
-    endsUnder,
+    splitLanes,
     parseArrowToken,
     parseCircleToken,
-    ["a", "b", "c", "d", "e", "f", "g", "h"],
+    squareCenter,
     () => new Map(),
     () => {},
   );
@@ -66,9 +62,6 @@ function center(square, orientation = "white") {
   };
 }
 const arrow = (uci, role, orientation = "white", options = {}) => buildArrowPath(
-  center(uci.slice(0, 2), orientation), center(uci.slice(2, 4), orientation), role, options,
-);
-const head = (uci, role, orientation = "white", options = {}) => buildArrowHeadPath(
   center(uci.slice(0, 2), orientation), center(uci.slice(2, 4), orientation), role, options,
 );
 
@@ -105,20 +98,18 @@ describe("unified upper-plane board annotations", () => {
       "annot-arrow annot-user brush-r",
       "annot-arrow annot-engine",
       "annot-arrow annot-branch is-pick is-selected",
-      "annot-arrow annot-engine is-alt annot-stop",
     ]);
   });
 
-  it("shares the shaft when your arrow matches a fork option, adding the option's head", () => {
+  it("lays your arrow beside an option for the same move, both whole", () => {
     const out = render(["Bg1f3", "Ga2a4"], "white", null, ["g1f3", "b1c3"], null);
-    expect(out.map((attrs) => attrs.class)).toEqual([
-      "annot-arrow annot-branch",
-      "annot-arrow annot-user brush-b",
-      "annot-arrow annot-user brush-g",
-      "annot-arrow annot-branch",
+    expect(out.map((attrs) => attrs.class).sort()).toEqual([
+      "annot-arrow annot-branch", "annot-arrow annot-branch", "annot-arrow annot-user brush-b", "annot-arrow annot-user brush-g",
     ]);
-    expect(out[1].d).toBe(arrow("g1f3", "user"));
-    expect(out[3].d).toBe(head("g1f3", "branch"));
+    const [mine, option] = [out.find((a) => a.class.includes("brush-b")), out.filter((a) => a.class.includes("branch")).find((a) => a.d !== arrow("b1c3", "branch"))];
+    expect(mine.d).not.toBe(arrow("g1f3", "user"));
+    expect(option.d).not.toBe(arrow("g1f3", "branch"));
+    expect(out.find((a) => a.class.includes("brush-g")).d).toBe(arrow("a2a4", "user"));
   });
 
   it("clearly distinguishes which branch is selected even when Multi-PV engine arrows overlap the fork", () => {
@@ -149,27 +140,11 @@ describe("unified upper-plane board annotations", () => {
     expect(lone[0].d).toBe(arrow("g1f3", "branch is-pick"));
   });
 
-  it("surfaces a stop head when a shorter collinear arrow is painted before a longer wider arrow", () => {
-    const out = render([], "white", "f1c4", [], null, "f1d3");
-    expect(out.map((attrs) => attrs.class)).toEqual([
-      "annot-arrow annot-better",
-      "annot-arrow annot-engine",
-      "annot-arrow annot-better annot-stop",
-    ]);
-
-    const forkLongPick = render([], "white", null, ["e2e3", "e2e4"], "e2e4");
-    expect(forkLongPick.map((a) => a.class)).toEqual([
-      "annot-arrow annot-branch",
-      "annot-arrow annot-branch is-pick is-selected",
-      "annot-arrow annot-branch annot-stop",
-    ]);
-
-    // When the shorter branch is picked, it paints AFTER the longer branch, so both heads are already exposed.
-    const forkShortPick = render([], "white", null, ["e2e3", "e2e4"], "e2e3");
-    expect(forkShortPick.map((a) => a.class)).toEqual([
-      "annot-arrow annot-branch",
-      "annot-arrow annot-branch is-pick is-selected",
-    ]);
+  it("draws one path per arrow when a shorter one runs along a longer one", () => {
+    expect(render([], "white", "f1c4", [], null, "f1d3").map((a) => a.class)).toEqual(["annot-arrow annot-better", "annot-arrow annot-engine"]);
+    const fork = render([], "white", null, ["e2e3", "e2e4"], "e2e4");
+    expect(fork.map((a) => a.class)).toEqual(["annot-arrow annot-branch", "annot-arrow annot-branch is-pick is-selected"]);
+    expect(fork[0].d).not.toBe(arrow("e2e3", "branch"));
   });
 
   it("shortens converging arrows that arrive at the same target square from different origins", () => {

@@ -214,7 +214,7 @@ async function runViewport(vp) {
   const arrowBad = await page.locator("#replay-results .replay-arrows path.t-bad").count();
   check(arrowGood === 1 && arrowBad === 1, `user-error focus should draw expected(good)+played(bad), got ${arrowGood}/${arrowBad}`);
   const focusText = await page.locator("#replay-results .focus").textContent().catch(() => "");
-  check(/expected/.test(focusText || "") && /e6/.test(focusText || "") && /d5/.test(focusText || ""), "focus detail should name the expected and actual moves");
+  check(/prep/.test(focusText || "") && /e6/.test(focusText || "") && /d5/.test(focusText || ""), "focus detail should name the expected and actual moves");
   check((await page.locator("#replay-results .focus .legend").count()) === 0, "focus should not show a standing arrow legend");
   const geometry = await page.evaluate(() => {
     const rect = (selector) => document.querySelector(selector)?.getBoundingClientRect();

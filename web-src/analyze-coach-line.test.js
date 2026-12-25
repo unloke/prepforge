@@ -59,9 +59,7 @@ describe("the Coach line", () => {
   });
 
   it("keeps Last game readable as a word", () => {
-    // A glyph would add width to a row with none to give; the word is the
-    // label, and Last game is also a row in the phone's Games sheet.
-    expect(rule("#analyze-actions .btn > .bi")).toMatch(/display: none/);
+    // Last game is also a row in the phone's Games sheet.
     expect(analyze).toMatch(/id="fetch-my-game"[^>]*>.*?<span class="bl">Last game<\/span>/);
     expect(phoneCss).toMatch(/#fetch-my-game \{ display: none; \}/);
   });

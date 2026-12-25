@@ -196,44 +196,31 @@ async function fixturePage(options) {
 async function checkAtlas(atlas, check, { empty = false, shared = false } = {}) {
   const checkProfile = async () => {
     await atlas.locator('[data-atlas-content][aria-busy="false"]').waitFor();
-    check((await atlas.locator(".atlas-kicker").textContent()).trim() === "Preparation",
-      "Atlas calculation completes successfully rather than becoming unavailable");
-    check(await atlas.locator(".atlas-index").count() === 1, "Atlas retains its total score layout");
-    check(await atlas.locator(".atlas-fingerprint").count() === 1, "Atlas retains its radar");
-    const labels = await atlas.locator(".atlas-facet > span:first-child").allTextContents();
+    check(await atlas.locator('.atlas-index [role="alert"]').count() === 0, "Atlas calculation completes");
+    check(await atlas.locator(".atlas-fingerprint").count() === 1, "Atlas draws its pentagon");
+    const labels = await atlas.locator(".atlas-facet text:last-child").allTextContents();
     check(JSON.stringify(labels) === JSON.stringify(["Replies", "Reach", "Depth", "Consistency", "Ease"]),
       `five move-graph facets render: ${labels.join(", ")}`);
-    const score = (await atlas.locator(".atlas-index-number strong").textContent()).trim();
+    const score = (await atlas.locator(".atlas-index strong").textContent()).trim();
     const inRange = (value) => /^\d+$/.test(value) && Number(value) >= 0 && Number(value) <= 100;
     check(empty ? score === "—" : inRange(score), `Atlas total is ${empty ? "unknown" : "within 0–100"}, got ${score}`);
-    const facets = await atlas.locator(".atlas-facet b").allTextContents();
-    check(facets.every((value) => empty ? value === "—" : value === "—" || inRange(value)),
+    const facets = await atlas.locator(".atlas-facet-value").allTextContents();
+    check(facets.length === 5 && facets.every((value) => empty ? value === "—" : value === "—" || inRange(value)),
       "facets expose bounded diagnostics or an inapplicable dash");
-    check(!/documentation|decision notes|fork signposts|endpoint notes|starting notes/i.test(
-      await atlas.textContent()), "Atlas has no documentation-score labels");
     const known = facets.filter((value) => value !== "—").length;
     check(await atlas.locator(".atlas-envelope").count() === (known >= 3 ? 1 : 0),
       "radar draws a polygon only with at least three known facets");
     check(await atlas.locator(".atlas-vertex").count() === known,
       "radar has exactly one measured vertex per known facet");
-    return JSON.stringify({ score, facets });
   };
-  const checkTree = async (moves, routes, forks, depth) => {
+  const checkTree = async (moves, routes, depth) => {
     await checkProfile();
     const foot = atlas.locator(".atlas-foot");
-    for (const [label, value] of Object.entries({ moves, forks, depth })) {
-      const word = value === 1 && label.endsWith("s") ? label.slice(0, -1) : label;
-      check(await foot.locator("span").filter({ hasText: new RegExp(`^${value} ${word}$`) }).count() === 1,
-        `Atlas shows ${value} ${word}`);
+    for (const text of [`${routes} ${routes === 1 ? "route" : "routes"}`, `${moves} ${moves === 1 ? "move" : "moves"}`, `${depth} deep`]) {
+      check(await foot.locator("span").filter({ hasText: new RegExp(`^${text}$`) }).count() === 1, `Atlas shows ${text}`);
     }
-    const routeLabel = (await atlas.locator(".atlas-section-head > span").textContent()).trim();
-    check(routeLabel === `${String(routes).padStart(2, "0")} ${routes === 1 ? "route" : "routes"}`,
-      `Atlas shows ${routes} actual routes, got ${routeLabel}`);
-    const glyph = atlas.locator(".route-glyph");
-    check(await glyph.count() === 1, "Atlas renders its actual tree SVG");
-    const edges = await glyph.locator("path:not(.route-dots)").evaluateAll((paths) =>
-      paths.reduce((sum, path) => sum + (path.getAttribute("d").match(/C/g) || []).length, 0));
-    check(edges === moves, `tree SVG has ${moves} edges, got ${edges}`);
+    const lines = await atlas.locator(".atlas-branches button").count();
+    check(lines <= 5 && (empty || lines > 0), `Atlas names a few main lines, got ${lines}`);
   };
   check(await atlas.locator("[data-assess], [data-depth]").count() === 0, "Atlas has no engine assessment or horizon controls");
   check(await atlas.getByRole("button", { name: "Close", exact: true }).isVisible(), "Atlas close is available");
@@ -241,16 +228,16 @@ async function checkAtlas(atlas, check, { empty = false, shared = false } = {}) 
     "Atlas should offer coverage only in a signed-in workspace");
   check(await atlas.locator("[data-atlas-train]").count() === (empty || shared ? 0 : 1),
     "Atlas should offer training when the workspace has practice targets");
-  await checkTree(empty ? 0 : 7, empty ? 0 : 2, empty ? 0 : 1, empty ? 0 : 3);
+  await checkTree(empty ? 0 : 7, empty ? 0 : 2, empty ? 0 : 3);
   const branchScope = atlas.getByRole("button", { name: "Current position", exact: true });
   if (empty) {
     check(await branchScope.count() === 0, "Atlas at the root has no branch scope");
   } else if (!shared) {
     await branchScope.click();
-    await checkTree(2, 2, 1, 3);
+    await checkTree(2, 2, 3);
     check(await branchScope.getAttribute("aria-pressed") === "true", "Atlas marks the selected branch scope");
     await atlas.getByRole("button", { name: "Whole repertoire", exact: true }).click();
-    await checkTree(7, 2, 1, 3);
+    await checkTree(7, 2, 3);
   }
 }
 
@@ -407,7 +394,7 @@ async function runViewport(vp) {
   await atlasEntry.click();
   const atlas = page.locator(".atlas-modal[open]");
   await atlas.waitFor();
-  check(await atlas.locator(".atlas-imprint b").textContent() === "25", "personal imprint must be 1 / 4 = 25");
+  check(await atlas.locator(".atlas-learned b").textContent() === "25", "learned must be 1 / 4 = 25");
   await checkAtlas(atlas, check);
   check(await atlas.locator(".position-thumbnail").count() === 0, "Atlas should analyze routes rather than repeat boards");
   await page.waitForTimeout(750);
@@ -605,7 +592,7 @@ async function runViewport(vp) {
   );
 
   await sharedPage.getByRole("button", { name: "Open repertoire atlas", exact: true }).click();
-  sharedCheck(await sharedPage.locator(".atlas-imprint").count() === 0, "public Atlas hides personal imprint");
+  sharedCheck(await sharedPage.locator(".atlas-learned").count() === 0, "public Atlas hides what is learned");
   await checkAtlas(sharedPage.locator(".atlas-modal[open]"), sharedCheck, { shared: true });
   await sharedPage.keyboard.press("Escape");
   sharedCheck(await sharedPage.locator(".atlas-modal[open]").count() === 0, "Escape dismisses public Atlas");

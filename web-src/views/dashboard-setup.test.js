@@ -136,15 +136,6 @@ describe("dashboard first read", () => {
     expect(todayCard.hidden).toBe(true);
   });
 
-  it("counts saved analyses, not Lichess games", async () => {
-    mockDashboard({ games: 3 }, [{ id: "rep-1", name: "e4", color: "white", is_active: true, health: null }]);
-    await view.loadDashboard();
-    const counts = String(todayCard.innerHTML);
-    expect(counts).toContain("<b>3</b> analyses");
-    expect(counts).not.toContain("<b>3</b> games");
-    expect(counts).toContain('title="Saved analyses, repertoires and training sessions"');
-  });
-
   it("lists received shares beside own repertoires", async () => {
     api.mockImplementation(async (url) =>
       String(url).startsWith("/api/dashboard")
@@ -265,38 +256,6 @@ describe("dashboard first read", () => {
     expect(String(todayCard.innerHTML)).toContain('<p class="today-queue">3 due now</p>');
     expect(String(todayCard.innerHTML)).toContain("5 new moves");
     expect(String(todayCard.innerHTML)).toMatch(/data-testid="dashboard-train-now">Train</);
-  });
-
-  it("counts repertoires from the listing, so create and delete reach the Today counts", async () => {
-    const rep = (id) => ({ id, name: id, color: "white", is_active: true, health: null });
-    mockDashboard({ repertoires: 2 }, [rep("rep-1"), rep("rep-2")]);
-    await view.loadDashboard();
-    expect(String(todayCard.innerHTML)).toContain("<b>2</b> repertoires");
-
-    // Create / import / delete end in a listing refresh and never re-read
-    // /api/dashboard, so the count has to come from that listing.
-    api.mockResolvedValue({ repertoires: [rep("rep-1"), rep("rep-2"), rep("rep-3")] });
-    await view.loadDashboardRepertoires();
-    expect(String(todayCard.innerHTML)).toContain("<b>3</b> repertoires");
-
-    api.mockResolvedValue({ repertoires: [] });
-    await view.loadDashboardRepertoires();
-    // Nothing left to count: the strip goes with the last repertoire.
-    expect(todayCard.hidden).toBe(true);
-  });
-
-  it("uses singular labels when a lifetime count is one", async () => {
-    mockDashboard({ games: 1, training_sessions: 1 }, [
-      { id: "rep-1", name: "e4", color: "white", is_active: true, health: null },
-    ]);
-    await view.loadDashboard();
-    const counts = String(todayCard.innerHTML);
-    expect(counts).toContain("<b>1</b> analysis");
-    expect(counts).toContain("<b>1</b> repertoire");
-    expect(counts).toContain("<b>1</b> session");
-    expect(counts).not.toContain("<b>1</b> analyses");
-    expect(counts).not.toContain("<b>1</b> repertoires");
-    expect(counts).not.toContain("<b>1</b> sessions");
   });
 
   it.each(["resolve", "reject"])("ignores an older listing's late %s after a mutation refresh", async (outcome) => {

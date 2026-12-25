@@ -2,14 +2,14 @@ import { gamesKey } from "../account-keys.js";
 import { html } from "../html.js";
 import { MAX_FETCH } from "../generated/shared-constants.js";
 import { countOf } from "../plural.js";
-import { appState, buildState, replayState } from "../core/state.js";
+import { appState, buildState, replayState, settingsState } from "../core/state.js";
 import { api, currentOwnerId, postJson, setStatus, setStatusError } from "../core/api.js";
 import { analysisRecallSeq, invalidateAnalysisSource, recallAnalysis } from "../controllers/analyze-entry.js";
 import { localBoardInfo } from "../chess-local.js";
 import { lichessGames } from "../lichess-games.js";
 import { parseFenBoard, pieceSvg } from "../board/ui.js";
 import { saveReturnState, rememberHandoff, takeHandoff } from "../handoff-context.js";
-import { bindFirstState, paintFirstState } from "./shared/first-state.js";
+import { askHtml, bindFirstState, paintFirstState } from "./shared/first-state.js";
 import { addExternal, normalizeSelection, openSourceComposer, resolveFetchUsernames, selectionChips } from "./shared/source-composer.js";
 import { readSourceStore, writeSourceStore } from "./shared/source-store.js";
 
@@ -241,8 +241,10 @@ function paintGamesSource() {
   const tray = document.getElementById("games-source-chips");
   if (!tray) return;
   const hasName = lichessAccounts().length || appState.lichessUsername || gamesSourceSelection().external.length;
-  paintFirstState(document.querySelector(".games-panel"), appState.authKnown && !hasName ? "name" : "",
-    { page: "games", title: "Where do you go off book?", action: "Check games", link: "Link Lichess" });
+  // An account's names are unknown, not absent, until its links and settings are read.
+  const known = appState.signedIn ? appState.lichessAccounts && settingsState.settings : appState.authKnown;
+  paintFirstState(document.querySelector(".games-panel"), known && !hasName ? "name" : "",
+    { page: "games", body: () => askHtml({ title: "Where do you go off book?", action: "Check games", link: "Link Lichess" }) });
   if (!appState.authKnown) {
     tray.hidden = true;
     tray.innerHTML = "";

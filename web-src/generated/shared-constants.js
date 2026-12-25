@@ -6,4 +6,3 @@ export const MAX_PGN_CHARS = 1000000;
 export const MAX_ANALYSIS_GAMES = 20;
 export const MAX_FETCH = 50;
 export const MAX_SYNC_ATTEMPTS = 500;
-export const MAINLINE_THRESHOLD = 0.1;

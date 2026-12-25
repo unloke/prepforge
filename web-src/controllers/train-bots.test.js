@@ -1,6 +1,6 @@
 // Phone Home: the opponent cards and the Drill / Practice panes.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { bindTrainPhone, paintTrainPane, setTrainPane, trainBotsHtml, trainPane } from "./train-bots.js";
+import { bindTrainPanes, paintTrainPane, setTrainPane, trainBotsHtml, trainPane } from "./train-bots.js";
 
 const usable = { maia: true, explorer: false, repertoire: true };
 const reasons = { explorer: "Link Lichess", repertoire: "None yet" };
@@ -51,12 +51,12 @@ it("the pane defaults to Drill, persists a switch and marks its tab", () => {
 
 // A tap on the tab strip, as the container's click listener receives it.
 function tapTab(pane) {
-  tabsBox.listeners.click({ target: { closest: (sel) => (sel === ".seg-btn" ? { dataset: { pane } } : null) } });
+  tabsBox.listeners.click({ target: { closest: (sel) => (sel === ".train-tab" ? { dataset: { pane } } : null) } });
 }
 
 it("switching tabs reports the pane left and the pane entered", () => {
   const onPane = vi.fn();
-  bindTrainPhone(vi.fn(), onPane);
+  bindTrainPanes(vi.fn(), onPane);
   tapTab("play");
   expect(onPane).toHaveBeenLastCalledWith("drill", "play");
   tapTab("drill");
@@ -71,7 +71,7 @@ it("uses the visible pane when storage refuses writes", () => {
     clear: () => {},
   });
   const onPane = vi.fn();
-  bindTrainPhone(vi.fn(), onPane);
+  bindTrainPanes(vi.fn(), onPane);
 
   tapTab("play");
   expect(view.dataset.trainPane).toBe("play");
@@ -86,7 +86,7 @@ it("uses the visible pane when storage refuses writes", () => {
 
 it("retapping the active tab is not a switch and reports nothing", () => {
   const onPane = vi.fn();
-  bindTrainPhone(vi.fn(), onPane);
+  bindTrainPanes(vi.fn(), onPane);
   tapTab("drill");
   tapTab("play");
   onPane.mockClear();
@@ -96,8 +96,14 @@ it("retapping the active tab is not a switch and reports nothing", () => {
 
 it("a tap outside a tab is ignored", () => {
   const onPane = vi.fn();
-  bindTrainPhone(vi.fn(), onPane);
+  bindTrainPanes(vi.fn(), onPane);
   tabsBox.listeners.click({ target: { closest: () => null } });
   expect(onPane).not.toHaveBeenCalled();
   expect(trainPane()).toBe("drill");
+});
+
+it("lists every scouted opponent after the three books", () => {
+  const out = String(trainBotsHtml({ usable: { maia: true, explorer: true, repertoire: true }, selected: "twin:k1", reasons: {}, twins: [{ key: "k1", username: "rival", elo: 1712.4, speed: "blitz" }] }).join(""));
+  expect(out).toMatch(/class="train-bot is-on" data-book="twin:k1" aria-pressed="true"/);
+  expect(out).toContain("1712 · blitz");
 });

@@ -69,11 +69,11 @@ export function createAccountSection({
       : rawEmail.split("@")[0] || "Your account";
     const method = account.hasPassword ? "Email sign-in" : "Google sign-in";
     el.innerHTML =
-      html`<div class="acct-id"><span class="acct-avatar" aria-hidden="true">${initialOf(displayName || rawEmail)}</span><div class="acct-id-text"><div class="acct-id-name"><b data-acct-name${displayName ? "" : html` class="is-placeholder" title="From your email, until you set a name"`}>${shownName}</b><button type="button" class="btn sm ghost acct-edit" data-acct="rename" aria-label="Edit display name">Edit</button></div><div class="acct-id-email">${email}</div><div class="acct-id-meta"><span class="status-pill">${method}</span></div></div><button type="button" class="btn sm acct-signout" data-acct="signout">Sign out</button></div>${account.hasPassword
+      html`<div class="acct-id"><span class="acct-avatar" aria-hidden="true">${initialOf(displayName || rawEmail)}</span><div class="acct-id-text"><div class="acct-id-name"><b data-acct-name${displayName ? "" : html` class="is-placeholder"`}>${shownName}</b><button type="button" class="btn sm acct-edit" data-acct="rename" aria-label="Edit display name">Edit</button></div><div class="acct-id-email">${email}</div><div class="acct-id-meta"><span class="status-pill">${method}</span></div></div><button type="button" class="btn sm acct-signout" data-acct="signout">Sign out</button></div>${account.hasPassword
         ? row(
           "Password",
           html`<button type="button" class="btn sm" data-acct="password">Change password</button>`,
-          "Changing it signs out your other devices.",
+          "Signs out other devices",
         )
         : ""}`;
     // Unit tests (and any host without the data slot) get everything in one place.
@@ -86,8 +86,8 @@ export function createAccountSection({
     return html`<div class="acct-block-head"><b>Your data</b></div>${row(
         "Download a copy",
         html`<button type="button" class="btn sm" data-acct="export">Download</button>`,
-        "Everything in one JSON file",
-      )}<details class="acct-danger-zone"><summary>Delete ${word}</summary><div class="acct-danger"><button type="button" class="btn sm danger ghost" data-acct="delete" title="Removes everything you own. This cannot be undone.">Delete ${word}…</button></div></details>`;
+        "One JSON file",
+      )}<details class="acct-danger-zone"><summary>Delete ${word}</summary><div class="acct-danger"><button type="button" class="btn sm danger" data-acct="delete">Delete ${word}…</button></div></details>`;
   }
 
   async function refresh() {
@@ -155,8 +155,7 @@ export function createAccountSection({
     const first = await showConfirmModal({
       title: appState.guest ? "Delete your data?" : "Delete your account?",
       body:
-        "This permanently removes your repertoires, games, analyses, training history, teams you own " +
-        "and linked accounts, and ends every session. Local history is cleared in this browser only. Download an export first if you want a copy.",
+        "Your repertoires, games, training history and the teams you own are deleted. This can't be undone.",
       okLabel: "Continue",
       cancelLabel: "Keep my account",
       tone: "danger",
@@ -231,7 +230,7 @@ export function createAccountSection({
           .map(
             (f) =>
               html`<label class="modal-field"><span>${f.label}</span><input name="${f.name}" type="${f.type === "password" ? "password" : "text"}" value="${f.value || ""}"${f.maxLength ? html` maxlength="${f.maxLength}"` : ""} autocomplete="${f.autocomplete || "off"}" /></label>`,
-          )}<p class="auth-error" data-form-error role="alert" hidden></p></div><div class="modal-footer"><button class="btn ghost" data-form="cancel" type="button">Cancel</button><button class="btn ${tone === "danger" ? "danger" : "primary"}" data-form="ok" type="button">${okLabel}</button></div>`;
+          )}<p class="auth-error" data-form-error role="alert" hidden></p></div><div class="modal-footer"><button class="btn" data-form="cancel" type="button">Cancel</button><button class="btn ${tone === "danger" ? "danger" : "primary"}" data-form="ok" type="button">${okLabel}</button></div>`;
       const first = overlay.querySelector("input");
       const close = openModal(overlay, { initialFocus: first, onDismiss: () => finish(null) });
       first?.select?.();

@@ -9,7 +9,6 @@ import { cssSource, eagerCss as styles } from "../test-styles-source.js";
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const phone = cssSource("phone.css");
 const teams = read("./teams.css");
-const scout = read("./scout.css");
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -66,13 +65,6 @@ describe("Check games", () => {
   });
 });
 
-describe("the Scout head on a phone", () => {
-  it("wraps score, coverage and action", () => {
-    expect(scout).toMatch(/\.cs-head \{ display: flex; flex-wrap: wrap;/);
-    expect(scout).toMatch(/\.cs-head \.spacer \{ display: none; \}/);
-    expect(scout).toMatch(/\.cs-head \.scout-coverage-label \{ display: none; \}/);
-  });
-});
 
 describe("the training history sheet", () => {
   it("closes with a text Done", () => {

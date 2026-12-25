@@ -143,9 +143,6 @@ export async function runCoverageScan({
   // and rating alone, so a caller that scans the same tree again after an edit
   // passes the same map and only the positions new to it are inferred.
   predictions: predCache = new Map(),
-  // Only Generate reuses these within its append-only plan. Edited trees
-  // must validate every edge again, even when a node ID survives an edit.
-  facts = null,
 }) {
   const walk = buildWalk(nodes, rootNodeId);
   const root = walk.byId.get(rootNodeId ?? walk.rootId);
@@ -185,14 +182,10 @@ export async function runCoverageScan({
   let gapMass = 0;
   let scannedNodes = 0;
   const visitedDirect = new Set();
-  const validatedEdges = facts?.edges ?? new Set();
+  const validatedEdges = new Set();
   function position(fen) {
-    const known = facts?.positions.get(fen);
-    if (known) return known;
     const chess = new Chess(fen);
-    const info = { terminal: positionOutcome(chess), side: chess.turn() === "w" ? "white" : "black" };
-    facts?.positions.set(fen, info);
-    return info;
+    return { terminal: positionOutcome(chess), side: chess.turn() === "w" ? "white" : "black" };
   }
   const canBatch = typeof provider.batch === "function";
 

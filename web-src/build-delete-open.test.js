@@ -52,7 +52,7 @@ describe("closing the open repertoire", () => {
     const start = source.indexOf('if (action === "delete") {\n      // Undo-toast model');
     const body = source.slice(start, source.indexOf("\n      return;\n    }\n", start));
     expect(body).toContain("if (wasOpen) closeOpenBuild();");
-    expect(body).toMatch(/onUndo[\s\S]*if \(wasOpen && !buildState\.build && appState\.currentView === "build"\) void editRepertoire\(repertoireId\)/);
+    expect(body).toMatch(/onUndo[\s\S]*if \(wasOpen && appState\.currentView === "build"\) void editRepertoire\(repertoireId\)/);
     // The URL drops the deleted id: training's pointer clears before the URL sync.
     expect(body.indexOf("trainState.trainingRepertoireId = null")).toBeLessThan(body.indexOf("closeOpenBuild()"));
   });
