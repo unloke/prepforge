@@ -8,11 +8,17 @@
 // the built app. Two linked accounts: the user plays on "main_acct", and
 // "alt_acct" has an older game.
 //
+// The fake answers the game export as Lichess does: plainly it reads the game
+// store, newest game first; with perfType, rated, color or analysed it reads the
+// search index instead, which lists a game only once indexed, minutes after it
+// ends. Games finished during the run are not indexed yet.
+//
 // Checks, with the page never reloaded:
 //   N1-N2 a game finished while the page is open brings the card, and Last game
 //         opens it; N3-N4 the same again for a second game
 //   N6-N7 a read that never answers does not hold back the next check
 //   N8    a failed read of the main account never opens the other account's game
+//   N9-N10 a newer variant game does not hide the newest standard game
 //
 // SMOKE_BROWSER=webkit runs it in WebKit, the engine of every iPhone browser.
 // Requires `npm run build` and openssl.
@@ -45,7 +51,12 @@ const MOVES = (() => {
       san: mv.san, uci: `${mv.from}${mv.to}${mv.promotion || ""}`, fen_before: fenBefore, fen_after: chess.fen() };
   });
 })();
-const game = (id, white, black, minutesAgo) => ({ id, white, black, lastMoveAt: Date.now() - minutesAgo * 60_000 });
+const game = (id, white, black, minutesAgo, { indexed = true, variant = "standard" } = {}) => {
+  const lastMoveAt = Date.now() - minutesAgo * 60_000;
+  return { id, white, black, lastMoveAt, createdAt: lastMoveAt - 3 * 60_000, indexed, variant };
+};
+// A game that has just ended: in Lichess's game store, not yet in its search index.
+const justFinished = (id, white, black, extra = {}) => game(id, white, black, 0.5, { indexed: false, ...extra });
 const pgnOf = (g) => `[Event "Rated blitz"]\n[Site "https://lichess.org/${g.id}"]\n[White "${g.white}"]\n[Black "${g.black}"]\n[Result "1-0"]\n\n${MOVETEXT} 1-0`;
 
 const state = {
@@ -96,8 +107,14 @@ const lichess = createTlsServer({ key: readFileSync(join(certDir, "key.pem")), c
       return res.end();
     }
     const max = Number(url.searchParams.get("max")) || 1;
-    const body = [...(state.accounts[name] || [])].sort((a, b) => b.lastMoveAt - a.lastMoveAt).slice(0, max)
-      .map((g) => `${JSON.stringify({ id: g.id, status: "mate", winner: "white", lastMoveAt: g.lastMoveAt,
+    const perfs = url.searchParams.get("perfType");
+    const viaSearch = ["perfType", "rated", "color", "analysed"].some((key) => url.searchParams.has(key));
+    const games = viaSearch
+      ? (state.accounts[name] || []).filter((g) => g.indexed && (!perfs || g.variant === "standard"))
+        .sort((a, b) => b.lastMoveAt - a.lastMoveAt)
+      : [...(state.accounts[name] || [])].sort((a, b) => b.createdAt - a.createdAt);
+    const body = games.slice(0, max)
+      .map((g) => `${JSON.stringify({ id: g.id, variant: g.variant, status: "mate", winner: "white", lastMoveAt: g.lastMoveAt,
         players: { white: { user: { name: g.white } }, black: { user: { name: g.black } } },
         ...(light ? {} : { pgn: pgnOf(g) }) })}\n`).join("");
     // Lichess sends no caching headers on the export, so a browser may cache it.
@@ -226,7 +243,7 @@ try {
   log(`service worker controls the page: ${controlled}`);
 
   for (const [n, id] of [[1, "new00001"], [3, "new00002"]]) {
-    state.accounts.main_acct.push(game(id, "main_acct", `opp_${n}`, 0.5));
+    state.accounts.main_acct.push(justFinished(id, "main_acct", `opp_${n}`));
     await leaveAndReturn();
     check(`N${n} a game finished while the page is open brings the card`, await until(nudged), id);
     await lastGame();
@@ -239,7 +256,7 @@ try {
   state.hang = { name: "main_acct", light: true };
   await leaveAndReturn();
   await until(() => state.hang === null, 5_000);
-  state.accounts.main_acct.push(game("new00003", "main_acct", "opp_5", 0.5));
+  state.accounts.main_acct.push(justFinished("new00003", "main_acct", "opp_5"));
   await leaveAndReturn();
   check("N6 coming back after a read that never answered brings the card at once", await until(nudged, 5_000), "new00003");
   await lastGame();
@@ -248,6 +265,17 @@ try {
   state.fail.main_acct = { count: 1, status: 502, light: false };
   await lastGame();
   check("N8 a failed read of the main account never opens the other account's game", await loaded() !== "alt00001", await loaded());
+
+  // A standard game, then a crazyhouse game a moment later: the card and Last
+  // game are about the standard one.
+  state.accounts.main_acct.push(justFinished("new00004", "main_acct", "opp_9"));
+  const zh = justFinished("zh000001", "main_acct", "opp_zh", { variant: "crazyhouse" });
+  zh.createdAt += 60_000;
+  state.accounts.main_acct.push(zh);
+  await leaveAndReturn();
+  check("N9 a newer variant game does not hide the newest standard game's card", await until(nudged), "new00004");
+  await lastGame();
+  check("N10 Last game opens the standard game", await loaded() === "new00004", await loaded());
 } catch (error) {
   failures.push(`threw: ${error.message}`);
   log(`FAIL threw: ${error.message}`);
