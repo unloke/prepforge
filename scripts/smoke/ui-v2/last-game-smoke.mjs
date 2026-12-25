@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
 import { Chess } from "chess.js";
 import { routeLichessAccount } from "./lichess-profile-route.mjs";
+import { VARIANT_SLACK } from "../../../web-src/lichess-games.js";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
@@ -143,7 +144,8 @@ async function openPage() {
     const light = url.searchParams.get("moves") === "false";
     if (!mine) return "";
     // The training catch-up requests a batch independently of the last-game card.
-    if (!light && Number(url.searchParams.get("max")) > 1) return state.latest ? lichessLine(state.latest, true) : "";
+    // Each read asks for VARIANT_SLACK games past the ones it wants.
+    if (!light && Number(url.searchParams.get("max")) - VARIANT_SLACK > 1) return state.latest ? lichessLine(state.latest, true) : "";
     if (light) {
       state.lightCalls += 1;
       await state.lightGate;
