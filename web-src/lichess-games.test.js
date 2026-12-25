@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createLichessQueue } from "./lichess-queue.js";
-import { createGameRecorder, LichessRateLimited, createLichessGames, gameExportUrl } from "./lichess-games.js";
+import { createGameRecorder, LichessRateLimited, NEWEST_SCAN, createLichessGames, gameExportUrl } from "./lichess-games.js";
 
 const text = (body, status = 200, headers = {}) => ({
   ok: status < 400, status, text: async () => body, headers: { get: (name) => headers[name] ?? null },
@@ -8,13 +8,15 @@ const text = (body, status = 200, headers = {}) => ({
 const line = (game) => `${JSON.stringify(game)}\n`;
 
 describe("gameExportUrl", () => {
-  it("asks Lichess for standard pools only, without clocks or evals", () => {
+  it("asks Lichess for every game, without clocks or evals", () => {
     const url = new URL(gameExportUrl("Some Name", 25, { moves: "true" }));
     expect(url.origin + url.pathname).toBe("https://lichess.org/api/games/user/Some%20Name");
     expect(Object.fromEntries(url.searchParams)).toMatchObject({
       max: "25", moves: "true", clocks: "false", evals: "false",
-      perfType: "ultraBullet,bullet,blitz,rapid,classical,correspondence",
     });
+    // A perfType filter makes Lichess answer from a search index that can miss
+    // the newest games.
+    expect(url.searchParams.has("perfType")).toBe(false);
   });
 });
 
@@ -90,7 +92,7 @@ describe("createLichessGames", () => {
     const gone = createLichessGames({ fetchImpl: async (url) => url.includes("/gone?") ? text("", 404)
       : text(line({ id: "g", lastMoveAt: 5, winner: "black", players: {} })) });
     await expect(gone.newest(["gone", "ok"])).rejects.toThrow("HTTP 404");
-    for (const broken of ['{"id":', "{}", '{"id":"no-time"}', '{"id":"variant","variant":"atomic","lastMoveAt":10}']) {
+    for (const broken of ['{"id":', "{}", '{"id":"no-time"}']) {
       const partial = createLichessGames({ fetchImpl: async url => text(url.includes("/main?") ? broken :
         line({ id: "old", lastMoveAt: 2 })) });
       await expect(partial.newest(["main", "alt"])).rejects.toThrow(/Lichess/);
@@ -103,15 +105,21 @@ describe("createLichessGames", () => {
     expect(await createLichessGames({ fetchImpl: async () => text("") }).newest(["quiet"])).toEqual({ has_game: false });
   });
 
-  it("opens a game started from a set position as the last game", async () => {
-    // Lichess files these under their speed pool, so they pass the perfType filter.
-    const pgn = '[Variant "From Position"]\n[FEN "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"]\n\n2. Nf3 *';
-    const fetchImpl = async () => text(line({
-      id: "fromPos1", variant: "fromPosition", speed: "blitz", perf: "blitz", status: "resign",
-      winner: "white", lastMoveAt: 1000, players: { white: { user: { name: "me" } }, black: { aiLevel: 3 } }, pgn,
-    }));
-    await expect(createLichessGames({ fetchImpl }).newest(["me"], { moves: true }))
-      .resolves.toMatchObject({ has_game: true, lichess_id: "fromPos1", result: "1-0", pgn });
+  it("opens the newest standard game, past games from a set position or in a variant", async () => {
+    const fetchImpl = vi.fn(async (url) => text(url.includes("/main?")
+      ? line({ id: "custom", variant: "fromPosition", lastMoveAt: 300, pgn: "custom" })
+        + line({ id: "atomic", variant: "atomic", lastMoveAt: 250, pgn: "atomic" })
+        + line({ id: "blitz", variant: "standard", lastMoveAt: 200, winner: "black", pgn: "1. e4 e5 0-1" })
+      : line({ id: "alt-old", variant: "standard", lastMoveAt: 5, pgn: "1. d4 *" })));
+    const games = createLichessGames({ fetchImpl });
+    await expect(games.newest(["main", "alt"], { moves: true }))
+      .resolves.toMatchObject({ lichess_id: "blitz", source_account: "main", result: "0-1", pgn: "1. e4 e5 0-1" });
+    expect(new URL(fetchImpl.mock.calls[0][0]).searchParams.get("max")).toBe(String(NEWEST_SCAN));
+    const onlyCustom = createLichessGames({ fetchImpl: async () => text(line({ id: "c", variant: "fromPosition", lastMoveAt: 9 })) });
+    expect(await onlyCustom.newest(["me"])).toEqual({ has_game: false });
+    const recent = createLichessGames({ fetchImpl: async () => text(line({ id: "c", variant: "chess960", pgn: "960" })
+      + line({ id: "s", variant: "standard", pgn: "std" })) });
+    expect(await recent.recentPgn("me", 2)).toBe("std");
   });
 
   it("does not let a read the network never answers hold back the next ones", async () => {
@@ -156,7 +164,7 @@ it("keeps successful exports when a second identity fails", async () => {
 it("shares only the simultaneous full read for game feedback and Analyze", async () => {
   const fetchImpl = vi.fn(async () => text(line({ id: "shared", pgn: "1. d4 *", lastMoveAt: 1000 })));
   const games = createLichessGames({ fetchImpl });
-  const [recent, newest] = await Promise.all([games.recentPgn("a", 1), games.newest(["a"], { moves: true })]);
+  const [recent, newest] = await Promise.all([games.recentPgn("a", NEWEST_SCAN), games.newest(["a"], { moves: true })]);
   expect(recent).toContain(newest.pgn);
   expect(fetchImpl).toHaveBeenCalledTimes(1);
   await games.recentPgn("a", 1);

@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
 import { Chess } from "chess.js";
 import { routeLichessAccount } from "./lichess-profile-route.mjs";
+import { NEWEST_SCAN } from "../../../web-src/lichess-games.js";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STATIC_DIR = join(ROOT, "src", "prepforge_chess", "web", "static");
@@ -142,8 +143,9 @@ async function openPage() {
     const mine = decodeURIComponent(url.pathname.split("/").pop()) === (state.latest?.source_account || "me_user");
     const light = url.searchParams.get("moves") === "false";
     if (!mine) return "";
-    // The training catch-up requests a batch independently of the last-game card.
-    if (!light && Number(url.searchParams.get("max")) > 1) return state.latest ? lichessLine(state.latest, true) : "";
+    // The training catch-up requests its own batch, independently of the
+    // last-game card, which reads the newest NEWEST_SCAN games.
+    if (!light && Number(url.searchParams.get("max")) !== NEWEST_SCAN) return state.latest ? lichessLine(state.latest, true) : "";
     if (light) {
       state.lightCalls += 1;
       await state.lightGate;

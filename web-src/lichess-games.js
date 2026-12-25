@@ -3,10 +3,10 @@
 // every user behind the server's address.
 
 const EXPORT_BASE = "https://lichess.org/api/games/user";
-// Standard chess pools only: variants cannot match standard openings.
-const PERF_TYPES = "ultraBullet,bullet,blitz,rapid,classical,correspondence";
 const TIMEOUT_MS = 15 * 1000;
-const STANDARD_VARIANTS = new Set(["standard", "fromPosition"]);
+// How many of an account's newest games "newest" reads to find its newest
+// standard one past games from a set position or in a variant.
+export const NEWEST_SCAN = 5;
 
 import { queueLichess } from "./lichess-queue.js";
 export { LichessRateLimited } from "./lichess-queue.js";
@@ -14,13 +14,19 @@ export { LichessRateLimited } from "./lichess-queue.js";
 export function gameExportUrl(username, count, extra = {}) {
   const params = new URLSearchParams({
     max: String(Math.max(1, Math.round(Number(count) || 1))),
-    clocks: "false", evals: "false", opening: "false", literate: "false",
-    perfType: PERF_TYPES, ...extra,
+    clocks: "false", evals: "false", opening: "false", literate: "false", ...extra,
   });
   return `${EXPORT_BASE}/${encodeURIComponent(String(username || "").trim())}?${params}`;
 }
 
 const isoFromMs = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
+
+// Only standard games from the starting position can match standard openings.
+// The export is not filtered by perfType: with that filter Lichess answers from
+// its search index for any account that ever played a variant, and that index
+// can lag behind or miss the newest games. Variants and games from a set
+// position are dropped here instead.
+const isStandard = (game) => !game.variant || game.variant === "standard";
 
 // Lichess nests the account under players.<color>.user.name; AI and anonymous
 // opponents have no user object.
@@ -100,8 +106,7 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
 
   async function recentPgn(username, count, { signal } = {}) {
     const data = await readGames(username, count, true, signal);
-    return data.split("\n").filter((line) => line.trim()).map((line) => {
-      const game = JSON.parse(line);
+    return data.split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line)).filter(isStandard).map((game) => {
       if (!game.pgn) throw new Error("Missing Lichess game PGN");
       const end = isoFromMs(game.lastMoveAt);
       return end ? `[LastMoveAt "${end}"]\n${game.pgn.trim()}` : game.pgn.trim();
@@ -125,19 +130,18 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
   // account's older game would open the wrong game, so it throws instead.
   async function newest(usernames, { moves = false, signal, heads } = {}) {
     const names = [...new Set((usernames || []).map((name) => String(name || "").trim()).filter(Boolean))];
-    const reads = await Promise.allSettled(names.map(name => readGames(name, 1, moves, signal)));
+    const reads = await Promise.allSettled(names.map(name => readGames(name, NEWEST_SCAN, moves, signal)));
     const failed = reads.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
     let best = null;
     reads.forEach((result, index) => {
-      const line = result.value.trim();
-      if (!line) return;
-      let game;
-      try { game = JSON.parse(line); } catch { throw new Error("Lichess sent an unreadable game list"); }
-      // A game started from a set position is standard chess with a FEN header;
-      // Lichess files it under its speed pool, so the perfType filter lets it in.
-      if (typeof game?.id !== "string" || !game.id.trim() || !Number.isFinite(game.lastMoveAt)
-        || game.lastMoveAt <= 0 || (game.variant && !STANDARD_VARIANTS.has(game.variant))) {
+      let games;
+      try {
+        games = result.value.split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line));
+      } catch { throw new Error("Lichess sent an unreadable game list"); }
+      const game = games.find((item) => item && isStandard(item));
+      if (!game) return;
+      if (typeof game.id !== "string" || !game.id.trim() || !Number.isFinite(game.lastMoveAt) || game.lastMoveAt <= 0) {
         throw new Error("Lichess sent incomplete or unexpected game data");
       }
       if (heads) heads[names[index]] = game.id;
