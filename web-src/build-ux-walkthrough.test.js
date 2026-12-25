@@ -112,6 +112,15 @@ describe("Generate dialog", () => {
     expect(open).toContain("depth: engineDepth");
     expect(open).toContain("const engineDepth = effectiveStockfishDepth()");
   });
+
+  it("generates and saves from the end of the selected position's main line", () => {
+    const open = extractByMarker("async function generateFromCurrentNode() {");
+    expect(open).toContain("const anchorId = mainlineEnd(generationBuild, nodeId)");
+    expect(open).toMatch(/runBrowserBuildGenerate\(\{\s+build: generationBuild,\s+rootNodeId: anchorId,/);
+    expect(open).toContain("root_node_id: anchorId,");
+    // The selection stays where the person left it.
+    expect(open).toContain("await hydrateBuild(payload, nodeId)");
+  });
 });
 
 describe("Move counts (P2-4)", () => {

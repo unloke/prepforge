@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { getBuildTree, indexBuildNodes, indexTree, invalidateBuildTree, summarizeBuild } from "./build-tree.js";
+import { getBuildTree, indexBuildNodes, indexTree, invalidateBuildTree, mainlineEnd, summarizeBuild } from "./build-tree.js";
 
 it("fills each node's fen and fen_before from the one position the server sends", () => {
   const nodes = [
@@ -104,4 +104,24 @@ it("counts a deep tree without recursing through its ancestors", () => {
   expect(summarizeBuild({ nodes, color: "white" })).toEqual({ moves: 20_000, lines: 1, train: 10_000 });
   nodes.at(-5).is_enabled = false;
   expect(summarizeBuild({ nodes, color: "white" })).toEqual({ moves: 20_000, lines: 1, train: 2 });
+});
+
+it("finds the last move of the main line that runs on from a position", () => {
+  const build = {
+    revision: 1,
+    nodes: [
+      { id: "r", depth: 0, parent_id: null },
+      { id: "a", parent_id: "r", is_mainline: true },
+      { id: "side", parent_id: "a", is_mainline: false },
+      { id: "b", parent_id: "a", is_mainline: true },
+      { id: "c", parent_id: "b", is_mainline: true },
+      { id: "off", parent_id: "c", is_mainline: true, is_enabled: false },
+      { id: "s1", parent_id: "side", is_mainline: true },
+    ],
+  };
+  expect(mainlineEnd(build, "r")).toBe("c");
+  expect(mainlineEnd(build, "b")).toBe("c");
+  expect(mainlineEnd(build, "c")).toBe("c");
+  // From a sideline it follows that line, not the trunk.
+  expect(mainlineEnd(build, "side")).toBe("s1");
 });
