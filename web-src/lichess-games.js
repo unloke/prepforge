@@ -6,6 +6,7 @@ const EXPORT_BASE = "https://lichess.org/api/games/user";
 // Standard chess pools only: variants cannot match standard openings.
 const PERF_TYPES = "ultraBullet,bullet,blitz,rapid,classical,correspondence";
 const TIMEOUT_MS = 15 * 1000;
+const STANDARD_VARIANTS = new Set(["standard", "fromPosition"]);
 
 import { queueLichess } from "./lichess-queue.js";
 export { LichessRateLimited } from "./lichess-queue.js";
@@ -133,8 +134,10 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
       if (!line) return;
       let game;
       try { game = JSON.parse(line); } catch { throw new Error("Lichess sent an unreadable game list"); }
+      // A game started from a set position is standard chess with a FEN header;
+      // Lichess files it under its speed pool, so the perfType filter lets it in.
       if (typeof game?.id !== "string" || !game.id.trim() || !Number.isFinite(game.lastMoveAt)
-        || game.lastMoveAt <= 0 || (game.variant && game.variant !== "standard")) {
+        || game.lastMoveAt <= 0 || (game.variant && !STANDARD_VARIANTS.has(game.variant))) {
         throw new Error("Lichess sent incomplete or unexpected game data");
       }
       if (heads) heads[names[index]] = game.id;

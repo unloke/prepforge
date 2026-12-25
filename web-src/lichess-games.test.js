@@ -103,6 +103,17 @@ describe("createLichessGames", () => {
     expect(await createLichessGames({ fetchImpl: async () => text("") }).newest(["quiet"])).toEqual({ has_game: false });
   });
 
+  it("opens a game started from a set position as the last game", async () => {
+    // Lichess files these under their speed pool, so they pass the perfType filter.
+    const pgn = '[Variant "From Position"]\n[FEN "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"]\n\n2. Nf3 *';
+    const fetchImpl = async () => text(line({
+      id: "fromPos1", variant: "fromPosition", speed: "blitz", perf: "blitz", status: "resign",
+      winner: "white", lastMoveAt: 1000, players: { white: { user: { name: "me" } }, black: { aiLevel: 3 } }, pgn,
+    }));
+    await expect(createLichessGames({ fetchImpl }).newest(["me"], { moves: true }))
+      .resolves.toMatchObject({ has_game: true, lichess_id: "fromPos1", result: "1-0", pgn });
+  });
+
   it("does not let a read the network never answers hold back the next ones", async () => {
     // A phone can suspend a page mid-request; the request may then never settle,
     // even past its abort signal.
