@@ -111,7 +111,7 @@ const scout = async ({ shot, tryMove, answer, wait, page, log: note }) => {
 const ONLY = (process.env.TOUR_ONLY || "").split(",").filter(Boolean);
 for (const kind of ["desktop", "phone"]) {
   for (const [demo, page0, steps] of [
-    ["", "library", library], ["library-shelf", "library", library], ["library-memory", "library", library],
+    ["", "library", library], ["library-shelf", "library", library], ["library-memory", "library", library], ["library-book", "library", library],
     ["games-takeover", "games", games], ["games-own", "games", games],
     ["", "scout", scout], ["scout-persona", "scout", scout], ["scout-cast", "scout", scout],
   ]) {

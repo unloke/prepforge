@@ -131,3 +131,19 @@
   .start-shelf { order: 4; flex-wrap: nowrap; overflow-x: auto; padding: 0 12px; scrollbar-width: none; }
   .start-foot { order: 5; }
 }
+
+/* Prototype (?demo=library-book): the lines the visitor has played. */
+.start-lines { display: flex; flex-direction: column; gap: 14px; min-height: 351px; justify-content: center; padding-left: min(40px, 6%); }
+.start-lines-head { color: var(--muted); font-size: var(--fs-s); }
+.book-line { display: grid; gap: 2px; padding: 4px 0 4px 14px; border-left: 3px solid var(--line-strong); }
+.book-line.is-current { border-left-color: var(--accent); }
+.book-line.is-new { animation: start-write 360ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.book-name { font: 400 clamp(18px, 1.5vw, 22px)/1.25 var(--serif); }
+.book-line.is-current .book-name { color: var(--accent-text); }
+.book-moves { color: var(--text); font-size: var(--fs-s); line-height: 1.5; }
+.book-moves .is-shared { color: var(--label); }
+@media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 521px) {
+  .start-lines { order: 3; min-height: 0; gap: 8px; padding: 0 12px; }
+  .book-line { padding-block: 2px; }
+  .book-name { font-size: 16px; }
+}

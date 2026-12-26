@@ -67,7 +67,12 @@ const moveLabel = (san, ply) => `${(ply >> 1) + 1}${ply % 2 ? "…" : "."} ${san
 
 const shelfHtml = (shelf) => html`<div class="start-shelf" aria-label="Openings you reached"><span class="start-shelf-head">${shelf.length === 1 ? "1 opening" : `${shelf.length} openings`}</span>${shelf.map(({ name, fresh }) => html`<span class="shelf-book${fresh ? " is-new" : ""}">${name}</span>`)}</div>`;
 
-export function openingStartHtml({ side, rows, picked, depth = 0, library = false, shelf = null }) {
+// Prototype (?demo=library-book): the lines the visitor has played, as a book.
+const numbered = (sans) => sans.map((san, i) => (i % 2 ? san : `${(i >> 1) + 1}.${san}`)).join(" ");
+const linesHtml = (lines) => html`<div class="start-lines" aria-label="Your lines"><span class="start-lines-head">${lines.length === 1 ? "Your line" : `Your ${lines.length} lines`}</span>${lines.map(({ name, sans, shared, current, fresh }) => html`<div class="book-line${current ? " is-current" : ""}${fresh ? " is-new" : ""}"><span class="book-name">${name || OWN}</span><span class="book-moves"><span class="is-shared">${numbered(sans.slice(0, shared))}</span> ${sans.slice(shared).map((san, i) => { const ply = shared + i; return ply % 2 ? san : `${(ply >> 1) + 1}.${san}`; }).join(" ")}</span></div>`)}</div>`;
+
+export function openingStartHtml({ side, rows, picked, depth = 0, library = false, shelf = null, lines = null }) {
+  if (lines?.length) return html`<header class="start-head"><h2 class="start-title">Play your opening</h2><div class="start-tools"><div class="seg" role="group" aria-label="Your color">${["white", "black"].map((value) => html`<button type="button" class="seg-btn${side === value ? " is-active" : ""}" data-side="${value}" aria-pressed="${side === value}"><span class="color-dot ${value}"></span>${value === "white" ? "White" : "Black"}</button>`)}</div><button type="button" class="btn icon" data-start="back" aria-label="Take back" title="Take back"${depth ? "" : " disabled"}><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div></header>${linesHtml(lines)}<footer class="start-foot"><button type="button" class="btn primary onward lg" data-start="go" data-testid="start-go">Start</button><button type="button" class="btn lg" data-start="import">Import PGN</button>${library ? html`<button type="button" class="btn lg" data-start="library">Library</button>` : ""}</footer>`;
   const seg = (value, label) => html`<button type="button" class="seg-btn${side === value ? " is-active" : ""}" data-side="${value}" aria-pressed="${side === value}"><span class="color-dot ${value}"></span>${label}</button>`;
   return html`<header class="start-head"><h2 class="start-title">Play your opening</h2><div class="start-tools"><div class="seg" role="group" aria-label="Your color">${seg("white", "White")}${seg("black", "Black")}</div><button type="button" class="btn icon" data-start="back" aria-label="Take back" title="Take back"${depth ? "" : " disabled"}><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div></header><div class="start-list" role="radiogroup" aria-label="Opening">${rows.map((row, i) => html`<button type="button" class="start-row${row.fresh ? " is-new" : ""}" style="--i:${i}" role="radio" aria-checked="${i === picked}" tabindex="${i === picked ? 0 : -1}" data-row="${i}"><span class="start-name">${row.name}</span><span class="start-move">${row.move}</span></button>`)}</div>${shelf?.length ? shelfHtml(shelf) : ""}<footer class="start-foot"><button type="button" class="btn primary onward lg" data-start="go" data-testid="start-go">Start</button><button type="button" class="btn lg" data-start="import">Import PGN</button>${library ? html`<button type="button" class="btn lg" data-start="library">Library</button>` : ""}</footer>`;
 }
@@ -88,8 +93,24 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
   // Prototype (?demo=library-shelf / library-memory): the other side answers,
   // from the book and then Stockfish, as on Teams. "shelf" keeps every opening
   // the game reached; "memory" points at the move played before in a position.
-  const mode = { "library-shelf": "shelf", "library-memory": "memory" }[demoVariant()] || "";
-  const versus = !!mode, shelf = [], remembered = new Map();
+  const mode = { "library-shelf": "shelf", "library-memory": "memory", "library-book": "book" }[demoVariant()] || "";
+  const versus = !!mode, shelf = [], remembered = new Map(), kept = []; // kept: lines given up by a takeback
+  let shownLines = new Set();
+  // Every line played, the current one last; a line another one continues is
+  // not shown on its own.
+  function bookLines() {
+    const now = game.history(), all = [...kept, now].filter((line) => line.length);
+    const longest = all.filter((line, i) => !all.some((other, j) => j !== i && other.length > line.length && line.every((san, k) => other[k] === san)) && all.findIndex((other) => other.join() === line.join()) === i);
+    const nameOf = (sans) => { const replay = new Chess(); let name = ""; for (const san of sans) { replay.move(san); name = openingBook().names.get(positionOf(replay.fen())) || name; } return name; };
+    const sorted = longest.sort((a, b) => a.join(" ").localeCompare(b.join(" ")));
+    return sorted.slice(-5).map((sans, i, list) => {
+      const above = list[i - 1] || [];
+      let shared = 0;
+      while (shared < Math.min(above.length, sans.length) && above[shared] === sans[shared]) shared++;
+      const current = sans.length >= now.length && now.every((san, k) => sans[k] === san), key = sans.join(" ");
+      return { name: nameOf(sans), sans, shared: shared - (shared % 2 && shared === sans.length ? 0 : 0), current, fresh: !shownLines.has(key.split(" ").slice(0, -1).join(" ")) && !shownLines.has(key) && !current };
+    });
+  }
   let thinking = 0;
   const mine = () => side[0];
   const lockedAt = (fen) => versus && fen.split(" ")[1] !== mine();
@@ -173,7 +194,9 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
   }
 
   function paint({ focus = "" } = {}) {
-    host.innerHTML = openingStartHtml({ side, rows, picked, depth: game.history().length, shelf: mode === "shelf" ? shelf : null, ...options() });
+    const lines = mode === "book" && game.history().length ? bookLines() : null;
+    host.innerHTML = openingStartHtml({ side, rows, picked, depth: game.history().length, shelf: mode === "shelf" ? shelf : null, lines, ...options() });
+    if (lines) shownLines = new Set(lines.map(({ sans }) => sans.join(" ")));
     for (const book of shelf) book.fresh = false;
     if (focus) host.querySelector(focus)?.focus();
     tree.paint(rows, picked, rows.some((row) => row.fresh));
@@ -222,6 +245,7 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
     const act = event.target.closest("[data-start]")?.dataset.start;
     if (act === "back") {
       thinking += 1;
+      if (mode === "book" && game.history().length) kept.push(game.history());
       game.undo();
       if (versus && game.turn() !== mine() && game.history().length) game.undo();
       read();
