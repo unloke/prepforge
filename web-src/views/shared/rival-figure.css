@@ -1,0 +1,58 @@
+/* Prototype (review branch only): the one across the board. */
+.rival { position: absolute; z-index: 8; width: var(--rival-w, 150px); pointer-events: none; }
+.rival-art { display: block; width: 100%; height: auto; overflow: visible; }
+.rival-name { margin-top: -4px; text-align: center; color: var(--muted); font: 500 13px/1.2 var(--font); }
+.rival-shadow { fill: color-mix(in srgb, var(--text) 14%, transparent); }
+.rival-body { transform-box: fill-box; transform-origin: 50% 100%; }
+.moss-fur { fill: #7fb07a; } .moss-belly { fill: #c9dfb4; } .moss-horn { fill: #b98b5c; } .moss-arm { fill: #6c9c68; transform-box: fill-box; transform-origin: 50% 10%; }
+.eye-white { fill: #fff; stroke: #23301f; stroke-width: 1.4; }
+.pupil { fill: #1d2419; } .glint { fill: #fff; }
+.pupils { transition: transform 260ms cubic-bezier(.2,.7,.2,1); }
+.lid { fill: #7fb07a; opacity: 0; }
+.rival-bot .lid { fill: #23303d; }
+.brow { stroke: #23301f; stroke-width: 3; stroke-linecap: round; opacity: 0; transition: opacity 200ms; }
+.cheek { fill: #f2a0a0; opacity: 0.55; }
+.rival-mouth { fill: none; stroke: #23301f; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.is-shocked .rival-mouth, .is-panic .rival-mouth { fill: #4a2a2a; }
+.bot-head { fill: #b7c2cc; stroke: #5d6b78; stroke-width: 1.5; } .bot-screen { fill: #23303d; } .bot-ear { fill: #8d99a5; }
+.bot-antenna { stroke: #5d6b78; stroke-width: 2.5; } .bot-bulb { fill: #5fd0c4; } .bot-base { fill: #8d99a5; } .bot-dial { fill: #5fd0c4; }
+.bot-eye { fill: #5fd0c4; transition: height 200ms, y 200ms; }
+.rival-bot .brow { stroke: #5fd0c4; } .rival-bot .rival-mouth { stroke: #5fd0c4; }
+.rival-bot.is-shocked .rival-mouth, .rival-bot.is-panic .rival-mouth { fill: #5fd0c4; }
+.rival-bot.is-worried .bot-bulb, .rival-bot.is-panic .bot-bulb { fill: #ff6b5a; animation: bulb 420ms steps(2) infinite; }
+@keyframes bulb { 50% { fill: #ffd3cc; } }
+.rival-sweat path { fill: #8fc7f0; } .rival-sweat { opacity: 0; transition: opacity 200ms; }
+.rival-steam circle { fill: color-mix(in srgb, var(--text) 18%, transparent); } .rival-steam { opacity: 0; }
+.is-idle .rival-body { animation: rival-breathe 3.2s ease-in-out infinite; }
+.is-idle .lid { animation: rival-blink 4.6s infinite; }
+@keyframes rival-breathe { 50% { transform: scale(1.02, 0.985); } }
+@keyframes rival-blink { 0%, 94%, 100% { opacity: 0; } 96% { opacity: 1; } }
+.is-confident .rival-body { animation: rival-bounce 560ms cubic-bezier(.2,1.4,.4,1) 2; }
+.is-confident .brow, .is-worried .brow, .is-panic .brow, .is-thinking .brow, .is-beaten .brow, .is-shocked .brow { opacity: 1; }
+.is-confident .lid { opacity: 1; transform: translateY(3px); }
+@keyframes rival-bounce { 40% { transform: translateY(-10%) scale(0.98, 1.04); } }
+.is-thinking .rival-body { animation: rival-tilt 1.6s ease-in-out infinite; }
+.is-thinking .arm-r { transform: translate(-14px, -18px) rotate(-30deg); transition: transform 300ms; }
+@keyframes rival-tilt { 50% { transform: rotate(-5deg); } }
+.is-worried .rival-body { animation: rival-shiver 180ms linear infinite; }
+.is-worried .rival-sweat { opacity: 1; animation: rival-drip 1s ease-in infinite; }
+.is-panic .rival-body { animation: rival-shiver 110ms linear infinite; }
+.is-panic .rival-sweat { opacity: 1; animation: rival-drip 0.6s ease-in infinite; }
+.is-panic .rival-steam { opacity: 1; animation: rival-steam 1.2s ease-out infinite; }
+@keyframes rival-shiver { 25% { transform: translateX(-1.5%); } 75% { transform: translateX(1.5%); } }
+@keyframes rival-drip { from { transform: translateY(-4px); } to { transform: translateY(8px); opacity: 0; } }
+@keyframes rival-steam { from { transform: translateY(6px) scale(0.6); opacity: 0.9; } to { transform: translateY(-10px) scale(1.4); opacity: 0; } }
+.is-shocked .rival-body { animation: rival-jump 520ms cubic-bezier(.2,1.6,.4,1); }
+.is-shocked .eye-white { transform: scale(1.12); transform-box: fill-box; transform-origin: center; }
+@keyframes rival-jump { 30% { transform: translateY(-18%) scale(0.96, 1.08); } }
+.is-beaten .rival-body { transform: translateY(6%) rotate(8deg) scale(1, 0.94); transition: transform 600ms cubic-bezier(.3,1.5,.5,1); }
+.is-beaten .pupils { transform: translateY(3px) scale(0.7); }
+.rival-bubble { position: absolute; top: -6px; right: -4px; display: flex; gap: 4px; padding: 7px 10px; border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-1); }
+.rival-bubble[hidden] { display: none; }
+.rival-bubble span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: rival-dots 900ms ease-in-out infinite; }
+.rival-bubble span:nth-child(2) { animation-delay: 150ms; } .rival-bubble span:nth-child(3) { animation-delay: 300ms; }
+@keyframes rival-dots { 50% { transform: translateY(-4px); opacity: 0.4; } }
+.rival-say { position: absolute; top: 4px; right: calc(100% + 6px); width: max-content; max-width: 220px; padding: 8px 12px; border-radius: 14px 14px 4px 14px; background: var(--panel); box-shadow: var(--shadow-1); color: var(--text); font: 500 14px/1.35 var(--font); animation: rival-say 260ms cubic-bezier(.2,1.4,.4,1) both; }
+.rival-say[hidden] { display: none; }
+@keyframes rival-say { from { transform: scale(0.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .rival * { animation: none !important; } }

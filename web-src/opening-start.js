@@ -93,9 +93,13 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
   // Prototype (?demo=library-shelf / library-memory): the other side answers,
   // from the book and then Stockfish, as on Teams. "shelf" keeps every opening
   // the game reached; "memory" points at the move played before in a position.
-  const mode = { "library-shelf": "shelf", "library-memory": "memory", "library-book": "book" }[demoVariant()] || "";
+  const mode = { "library-shelf": "shelf", "library-memory": "memory", "library-book": "book", "library-tome": "tome" }[demoVariant()] || "";
   const versus = !!mode, shelf = [], remembered = new Map(), kept = []; // kept: lines given up by a takeback
   let shownLines = new Set();
+  // Prototype (?demo=library-tome): the games written into the book so far.
+  const tomeLines = [], contents = [];
+  let tome = null, games = 1, inked = 0, chapterShown = "", strayed = false;
+  const sanToUci = (fen, san) => { try { return new Chess(fen).move(san).lan; } catch { return null; } };
   // Every line played, the current one last; a line another one continues is
   // not shown on its own.
   function bookLines() {
@@ -170,7 +174,16 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
     if (ticket !== thinking || game.turn() === mine() || game.isGameOver()) return;
     const answers = await answersTo(game.fen());
     if (ticket !== thinking || game.turn() === mine() || !answers?.length) return;
-    const { uci } = pickReply(answers);
+    let { uci } = pickReply(answers);
+    if (mode === "tome" && tome) {
+      // The other side keeps to what the book has written, until, once a game,
+      // from its second move on, it tries what the book has not met.
+      const was = tome.bookMove(tomeLines, game.history());
+      const wasUci = was && sanToUci(game.fen(), was);
+      const fresh = answers.filter((it) => it.uci !== wasUci);
+      if (wasUci && !strayed && game.history().length >= 2 && fresh.length) { strayed = true; uci = pickReply(fresh).uci; }
+      else if (wasUci) uci = wasUci;
+    }
     game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     read();
     paint();
@@ -187,7 +200,8 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
     const arrows = rows.filter((row) => row.ucis.length).map((row) => row.ucis[0]);
     const lastPlayed = game.history({ verbose: true }).at(-1);
     put({ fen: game.fen(), lastMove: lastPlayed ? lastPlayed.from + lastPlayed.to : null, back: true });
-    const before = mode === "memory" && !sans.length ? remembered.get(positionOf(game.fen())) : null;
+    const written = mode === "tome" && tome && game.turn() === mine() ? tome.bookMove(tomeLines, game.history()) : null;
+    const before = mode === "memory" && !sans.length ? remembered.get(positionOf(game.fen())) : written ? sanToUci(game.fen(), written) : null;
     point(sans.length ? [] : before ? [before] : versus && game.history().length ? [] : arrows, before);
     if (!sans.length) return;
     const left = [...sans];
@@ -209,7 +223,22 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
     else (function next() { timer = setTimeout(() => { step(); if (left.length) next(); else commit(); }, STEP_MS); })();
   }
 
+  function paintTome(focus) {
+    const sans = game.history(), read = tome.readBook(tomeLines, sans);
+    if (title && !contents.some((it) => it.name === title)) contents.push({ name: title, fresh: true });
+    const turning = !!title && title !== chapterShown;
+    const fresh = sans.length > inked;
+    const forked = fresh && !!read.at(-1)?.others.length;
+    const at = contents.findIndex((it) => it.name === title);
+    host.innerHTML = tome.tomeHtml({ side, depth: sans.length, chapter: title, chapterNo: at < 0 ? contents.length + 1 : at + 1, contents: contents.map((it) => ({ ...it, now: it.name === title })), read, fresh, turning, games, forked });
+    for (const it of contents) it.fresh = false;
+    chapterShown = title || chapterShown;
+    inked = sans.length;
+    if (focus) host.querySelector(focus)?.focus();
+  }
+
   function paint({ focus = "" } = {}) {
+    if (mode === "tome" && tome) return paintTome(focus);
     const lines = mode === "book" && game.history().length ? bookLines() : null;
     host.innerHTML = openingStartHtml({ side, rows, picked, depth: game.history().length, shelf: mode === "shelf" ? shelf : null, lines, ...options() });
     if (lines) shownLines = new Set(lines.map(({ sans }) => sans.join(" ")));
@@ -263,10 +292,26 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
     if (act === "back") {
       thinking += 1;
       if (mode === "book" && game.history().length) kept.push(game.history());
+      if (mode === "tome" && game.history().length) tomeLines.push(game.history());
       game.undo();
       if (versus && game.turn() !== mine() && game.history().length) game.undo();
       read();
+      inked = game.history().length;
       paint({ focus: game.history().length ? '[data-start="back"]' : '[aria-checked="true"]' });
+      draw();
+      return answerIfDue();
+    }
+    if (act === "again" && mode === "tome") {
+      // The same book, a new game: what was played is now written.
+      if (game.history().length) tomeLines.push(game.history());
+      game = new Chess();
+      games += 1;
+      inked = 0;
+      strayed = false;
+      chapterShown = "";
+      thinking += 1;
+      read();
+      paint({ focus: '[data-start="again"]' });
       draw();
       return answerIfDue();
     }
@@ -295,6 +340,10 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
 
   return {
     open() {
+      if (mode === "tome" && !tome) {
+        void import("./views/shared/library-tome.js").then((mod) => { tome = mod; this.open(); });
+        return;
+      }
       game = new Chess();
       rows = [];
       thinking += 1;

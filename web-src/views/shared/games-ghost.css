@@ -1,0 +1,32 @@
+/* Prototype (?demo=games-ghost): a sample prep that walks with the game. */
+.ghost-fx, .ghosts { position: absolute; inset: 0; z-index: 5; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ghost-man { position: absolute; width: 12.5%; height: 12.5%; display: grid; place-items: center; opacity: 0.38; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 70%, transparent)); animation: ghost-float 2.2s ease-in-out infinite; }
+.ghost-man.is-theirs { opacity: 0.28; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--muted) 70%, transparent)); }
+.ghost-man .piece, .ghost-half .piece { width: 86%; height: 86%; }
+.ghost-half { position: absolute; inset: 0; display: grid; place-items: center; }
+.ghost-half.is-l { clip-path: polygon(0 0, 58% 0, 42% 100%, 0 100%); }
+.ghost-half.is-r { clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%); }
+@keyframes ghost-float { 50% { transform: translateY(-4%); } }
+.ghost-trail { fill: none; stroke: var(--accent); stroke-width: 0.06; stroke-dasharray: 0.12 0.12; opacity: 0.7; animation: ghost-ants 900ms linear infinite; }
+.ghost-trail.is-theirs { stroke: var(--muted); opacity: 0.5; }
+@keyframes ghost-ants { to { stroke-dashoffset: -0.24; } }
+.merge-ring { fill: none; stroke: var(--accent); stroke-width: 0.08; }
+.ghost-note { position: absolute; left: 50%; top: 10px; z-index: 9; width: max-content; max-width: 86%; translate: -50% 0; padding: 10px 14px; border-radius: 12px; background: var(--text); color: var(--bg); font: 500 15px/1.4 var(--font); text-align: center; box-shadow: var(--shadow-2); pointer-events: none; }
+.ghost-note[hidden] { display: none; }
+.ghost-note.is-in { animation: ghost-note 300ms cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes ghost-note { from { transform: scale(0.8); opacity: 0; } }
+.prep-line { position: relative; display: flex; align-items: center; gap: 10px; height: 30px; margin-top: 8px; }
+.prep-tag { flex: none; color: var(--muted); font-size: var(--fs-xs, 11px); }
+.prep-track { position: relative; flex: 1; height: 100%; }
+.prep-wire { position: absolute; top: 9px; height: 2px; background: var(--line-strong); }
+.prep-bead { position: absolute; top: 5px; width: 10px; height: 10px; margin-left: -5px; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--bg); transition: background 300ms, border-color 300ms; }
+.prep-bead.is-kept { border-color: var(--accent); background: var(--accent); }
+.game-wire { position: absolute; top: 9px; height: 13px; border: 2px solid var(--warn); border-width: 0 0 2px 2px; border-bottom-left-radius: 8px; }
+.game-bead { position: absolute; top: 18px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--warn); animation: ghost-note 260ms cubic-bezier(.2,1.4,.4,1) both; }
+.prep-flag { position: absolute; top: -6px; width: 2px; height: 22px; margin-left: -1px; background: var(--danger); animation: ghost-note 360ms cubic-bezier(.2,1.4,.4,1) both; }
+.prep-flag::after { content: ""; position: absolute; top: 0; left: 2px; border-style: solid; border-width: 5px 0 5px 9px; border-color: transparent transparent transparent var(--danger); }
+.first-board:has(.prep-line) { height: calc(100% - var(--board-head-h)); }
+.first-board:has(.prep-line) > .board-stack { flex: none; }
+.first-board:has(.prep-line) > .first-line { flex: none; height: 26px; padding-top: 4px; }
+@media (max-width: 760px) { .ghost-note { font-size: 13px; top: 6px; } }
+@media (prefers-reduced-motion: reduce) { .ghost-man, .ghost-trail { animation: none; } }

@@ -23,6 +23,9 @@ const SHOWS = {
   "games-sheets": () => import("./games-sheets.js"),
   "scout-piles": () => import("./scout-piles.js"),
   "scout-heat": () => import("./scout-heat.js"),
+  "scout-rival": () => import("./scout-rival.js"),
+  "games-ghost": () => import("./games-ghost.js"),
+  "scout-bot": () => import("./scout-rival.js"),
 };
 
 // The last name the moves passed through.
