@@ -12,7 +12,7 @@ function reachLabel(pm) {
 import { html } from "./html.js";
 import { glyph, toolFace } from "./glyph.js";
 import { detailBarHtml } from "./phone/detail-sheet.js";
-import { reveal } from "./list-enter.js";
+import { enterOnce, reveal } from "./list-enter.js";
 // Scout report rendering + delegated interaction handlers (testable without app.js).
 
 import { Chess } from "chess.js";
@@ -96,7 +96,7 @@ export function renderScoutColorTabsHtml(profile, { hidden = false, counts = nul
 // (expansion, drilldown, enrichment). State lives on the results element so a
 // re-render keeps the active colour and restored sections re-apply it.
 // Also keeps roving tabindex in sync: only the selected tab is tabbable.
-export function applyScoutColorTabs(resultsEl) {
+export function applyScoutColorTabs(resultsEl, { animate = false } = {}) {
   if (!resultsEl) return;
   const tabs = resultsEl.querySelectorAll(".scout-color-tab");
   if (!tabs.length) return;
@@ -111,7 +111,9 @@ export function applyScoutColorTabs(resultsEl) {
     tab.tabIndex = on ? 0 : -1;
   });
   sections.forEach((section) => {
+    const entering = animate && section.hidden && section.dataset.scoutColor === active;
     section.hidden = section.dataset.scoutColor !== active;
+    if (entering) enterOnce(section);
   });
 }
 
@@ -119,7 +121,7 @@ export function handleScoutColorTabClick(event, resultsEl) {
   const tab = event.target.closest?.(".scout-color-tab");
   if (!tab || !resultsEl?.contains(tab)) return false;
   resultsEl.dataset.scoutTab = tab.dataset.scoutTab;
-  applyScoutColorTabs(resultsEl);
+  applyScoutColorTabs(resultsEl, { animate: true });
   return true;
 }
 
@@ -151,7 +153,7 @@ export function handleScoutColorTabKeydown(event, resultsEl) {
   if (!next) return false;
   event.preventDefault?.();
   resultsEl.dataset.scoutTab = next.dataset.scoutTab;
-  applyScoutColorTabs(resultsEl);
+  applyScoutColorTabs(resultsEl, { animate: true });
   next.focus?.();
   return true;
 }
@@ -203,10 +205,12 @@ export function openScoutLine(lineEl, line, rowKind, ctx) {
     // same row is rebuilt with fresh counts, so skipping the paint when the
     // key/colour matched left the detail on an old snapshot ("4 games" row,
     // "seen in 3 games" detail).
+    const changed = sideEl.dataset.lineKey && (sideEl.dataset.lineKey !== key || sideEl.dataset.color !== color);
     sideEl.innerHTML = callbacks.scoutLineDetailHtml(line, idx, color, rowKind);
     Object.assign(sideEl.dataset, { lineKey: key, color, boardSide: color === "white" ? "black" : "white" });
     callbacks.bindScoutBoardDetail?.(sideEl, line, color);
-    reveal(sideEl);
+    if (changed && !sideEl.hidden && !sideEl.dataset.skeleton) enterOnce(sideEl);
+    else reveal(sideEl);
   }
 }
 

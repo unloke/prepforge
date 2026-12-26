@@ -1,5 +1,5 @@
 import { gap } from "./teams-plan.js";
-import { lerp, svgEl, stillMotion } from "./stage.js";
+import { TAU, lerp, svgEl, stillMotion } from "./stage.js";
 
 // The five pointers and how they move. `scale` gives a square's width in pixels.
 export const handScale = (square) => Math.max(1, Math.min(1.25, square / 72));
@@ -13,11 +13,11 @@ export function createTeam({ scene, defs, clock, scale }) {
     const clip = svgEl("clipPath", { id: `studio-tip-${i}` }, defs);
     svgEl("path", { d: POINTER }, clip);
     svgEl("path", { d: POINTER, class: "hand-body" }, el);
-    const ink = svgEl("rect", { x: -1, y: -1, width: 20, height: 0, "clip-path": `url(#studio-tip-${i})` }, el);
+    const ink = svgEl("path", { class: "hand-ink", "clip-path": `url(#studio-tip-${i})` }, el);
     const flag = svgEl("g", { transform: "translate(13 17)" }, el);
     svgEl("rect", { width: name.length * 7.2 + 14, height: 20, rx: 6 }, flag);
     svgEl("text", { x: 7, y: 14 }, flag).textContent = name;
-    return { el, inkEl: ink, x: 14, y: 3, tilt: 0, press: 0, ink: null, level: 0, busy: false, seat: i };
+    return { el, inkEl: ink, x: 14, y: 3, tilt: 0, press: 0, level: 0, busy: false, seat: i };
   });
 
   const paintHand = (hand) => {
@@ -29,8 +29,40 @@ export function createTeam({ scene, defs, clock, scale }) {
     const square = scale();
     const size = handScale(square) / square * (1 - hand.press * 0.16);
     hand.el.setAttribute("transform", `translate(${hand.x.toFixed(3)} ${hand.y.toFixed(3)}) rotate(${hand.tilt.toFixed(1)}) scale(${size.toFixed(5)})`);
-    hand.inkEl.setAttribute("height", (hand.level * 20).toFixed(1));
-    hand.inkEl.setAttribute("class", `ink-${hand.ink}`);
+  };
+
+  // The two edges of the meniscus rock out of phase as the ink drains.
+  // Derive the surface from the level so an interrupted pour stays continuous.
+  function fill(hand, level) {
+    hand.level = level;
+    const y = 17.5 - 18 * level, wave = Math.sin(Math.PI * level);
+    const tilt = 3.6 * wave * Math.sin(TAU * level + hand.seat);
+    const curl = 4 * wave * Math.cos(TAU * level + hand.seat);
+    hand.inkEl.setAttribute("d", `M-1 ${y + tilt} C5 ${y - curl} 9 ${y + curl} 17 ${y - tilt} V19 H-1Z`);
+    hand.inkEl.setAttribute("opacity", Math.min(1, level * 2));
+  }
+
+  function dip(hand, ink, signal) {
+    hand.stopDrain?.();
+    hand.stopDrain = null;
+    hand.inkEl.setAttribute("class", `hand-ink ink-${ink}`);
+    return tween(280, (k) => fill(hand, k), { signal });
+  }
+
+  // Runs independently of the trip home. A new errand can cut the hold short.
+  const drain = (hand, hold = 0) => {
+    if (!hand.level || (hold && hand.stopDrain)) return;
+    hand.stopDrain?.();
+    const from = hand.level;
+    let start;
+    hand.stopDrain = clock.every((at) => {
+      start ??= at + hold;
+      const still = stillMotion();
+      if (at < start && !still) return true;
+      const remaining = still ? 0 : Math.max(0, from - (at - start) / 960);
+      fill(hand, remaining);
+      return remaining > 0;
+    });
   };
 
   // Hands travel on an arc and lean into it. Called elsewhere on the way, a hand
@@ -66,5 +98,5 @@ export function createTeam({ scene, defs, clock, scale }) {
       paintHand(hand);
     }));
   });
-  return { team, paintHand, go, press, flinch };
+  return { team, paintHand, dip, drain, go, press, flinch };
 }

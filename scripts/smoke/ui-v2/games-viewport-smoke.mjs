@@ -265,7 +265,8 @@ async function runViewport(vp) {
   if (phone) {
     await page.locator("#replay-results .focus-pane [data-detail-close]").click();
     check(await page.locator(".games-panel[data-detail-open]").count() === 0, "Done should lower the detail sheet");
-    check(!(await page.locator("#replay-results .focus-pane").isVisible()), "a lowered sheet should leave the ledger alone");
+    check(await page.locator("#replay-results .focus-pane").evaluate((pane) => getComputedStyle(pane).pointerEvents === "none"),
+      "a closing sheet should immediately release the ledger");
   }
   await firstRow.locator(".players").click();
   if (phone) {
@@ -273,6 +274,7 @@ async function runViewport(vp) {
     check(await firstRow.getAttribute("aria-pressed") === "true", "a phone tap should keep the row open");
     await page.keyboard.press("Escape");
     check(await page.locator(".games-panel[data-detail-open]").count() === 0, "Escape should lower the detail sheet");
+    await page.locator("#replay-results .focus-pane").waitFor({ state: "hidden", timeout: 1500 });
   } else {
     await page.waitForFunction(() => !document.querySelector("#replay-results .focus"));
     check(await firstRow.getAttribute("aria-pressed") === "false", "clicking an open row should close it");

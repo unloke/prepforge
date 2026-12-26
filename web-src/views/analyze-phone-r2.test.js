@@ -48,6 +48,7 @@ class El {
   querySelector(sel) { const last = sel.split(" ").pop(); return this.all().find((e) => e.matches(last)) || null; }
   querySelectorAll(sel) { return this.all().filter((e) => e.matches(sel)); }
   contains(node) { return node === this || this.all().includes(node); }
+  getAttribute(k) { return this.attrs[k]; }
   setAttribute(k, v) { this.attrs[k] = v; }
   addEventListener(type, fn) { this.listeners[type] = fn; }
 }

@@ -235,7 +235,11 @@ export function createTeamsView({
       })}` : html`<div class="empty-state">No teams match your search.</div>`;
     enterRows(list, { key: (row) => row.dataset.teamId });
     list.querySelectorAll(".team-row").forEach((row) => {
-      const open = () => openTeamDetail(row.dataset.teamId);
+      const open = () => {
+        const changed = teamsState.selectedTeamId !== row.dataset.teamId;
+        void openTeamDetail(row.dataset.teamId);
+        if (changed) enterOnce(document.getElementById("team-detail-card"));
+      };
       row.addEventListener("click", open);
       row.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {

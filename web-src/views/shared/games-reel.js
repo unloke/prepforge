@@ -90,14 +90,22 @@ export function mountShow({ board, clock, stack, line, title }) {
   }
 
   // One piece's journey, as one line.
+  let trail;
   function trace(man) {
     if (man === focus) return;
+    const previous = trail;
+    trail = null;
     focus = man;
-    paths.innerHTML = "";
+    if (previous) {
+      if (stillMotion()) previous.remove();
+      else previous.animate({ opacity: 0 }, { duration: 140, fill: "forwards" }).onfinish = () => previous.remove();
+    }
     if (man) {
+      trail = svgEl("g", {}, paths);
+      if (!stillMotion()) trail.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
       const spots = [man.start, ...man.stops.map(({ square }) => square)].map(centerOf);
-      svgEl("polyline", { points: spots.map(({ x, y }) => `${x},${y}`).join(" ") }, paths);
-      for (const { x, y } of spots) svgEl("circle", { cx: x, cy: y, r: 0.08 }, paths);
+      svgEl("polyline", { points: spots.map(({ x, y }) => `${x},${y}`).join(" ") }, trail);
+      for (const { x, y } of spots) svgEl("circle", { cx: x, cy: y, r: 0.08 }, trail);
     }
     paint();
   }

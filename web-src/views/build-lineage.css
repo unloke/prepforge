@@ -99,8 +99,7 @@
   /* The scan's answer comes first; the Maia offer follows it. */
   #coverage-drawer:not([hidden]) { display: flex; flex-direction: column; }
   #coverage-drawer > [data-unlock-place] { order: 1; }
-  #view-build :is(#build-inspector, .build-tree-region) { animation: build-pane-in var(--dur) var(--ease-out); }
-  @keyframes build-pane-in { from { opacity: 0; transform: translateY(6px); } }
+  #view-build :is(#build-inspector, .build-tree-region).is-enter { animation: pane-in var(--dur) var(--ease-out); }
 }
 .rep-route-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; align-self: center; width: 42px; min-height: 32px; padding: 0 2px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
 .route-glyph { display: block; width: 100%; height: auto; overflow: visible; }

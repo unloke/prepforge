@@ -31,7 +31,7 @@ beforeEach(() => {
   tabsBox = box();
   vi.stubGlobal("document", {
     getElementById: (id) => (id === "view-train" ? view : id === "train-bots" ? botsBox : id === "train-tabs" ? tabsBox : null),
-    querySelectorAll: () => tabs,
+    querySelectorAll: (selector) => selector === "#train-tabs .train-tab" ? tabs : [],
   });
 });
 afterEach(() => vi.unstubAllGlobals());

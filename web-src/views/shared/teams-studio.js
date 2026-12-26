@@ -28,7 +28,7 @@ export function mountShow({ host, board, clock, line, tell }) {
   let square = 80, seats = [], marks = [], work = new AbortController();
   let chess = new Chess(), hint = null; // the errand to a piece the visitor has forgotten
   const palettes = new Set();
-  const { team, paintHand, go, press, flinch } = createTeam({ scene, defs, clock, scale: () => square });
+  const { team, paintHand, dip, drain, go, press, flinch } = createTeam({ scene, defs, clock, scale: () => square });
 
   const paintMark = (mark) => {
     if (mark.done || mark.wet) return;
@@ -92,8 +92,7 @@ export function mountShow({ host, board, clock, line, tell }) {
     marks = marks.filter(({ done }) => done);
     for (const hand of team) {
       hand.busy = false;
-      hand.level = 0;
-      paintHand(hand);
+      drain(hand);
       letLoose(hand);
     }
     goHome(team, work.signal).catch(stopped);
@@ -172,10 +171,9 @@ export function mountShow({ host, board, clock, line, tell }) {
       Object.assign(mark, { el: coat.el, wet: true, ink });
       palette.over(ink);
       coat.pour(ink, at, reachOf(at, units(mark.from || mark.to)));
-      hand.ink = ink;
       const shapes = [shapeOf(mark)];
       let last = null;
-      await Promise.all([reached, tween(280, (k) => { hand.level = k; paintHand(hand); }, { signal }), new Promise((resolve, reject) => {
+      await Promise.all([reached, dip(hand, ink, signal), new Promise((resolve, reject) => {
         clock.every((now) => {
           if (signal.aborted) { reject(signal.reason); return false; }
           if (!coat.paint(shapes, now - (last ?? now))) { last = now; return true; }
@@ -318,14 +316,7 @@ export function mountShow({ host, board, clock, line, tell }) {
 
   const goHome = (hands, signal) => Promise.all(hands.filter((hand) => !hand.busy).map(async (hand) => {
     if (gap(hand, seatOf(hand)) > 0.05) await go(hand, seatOf(hand), { signal });
-    // Carry the color home. A new job takes the hand and its ink back.
-    if (!hand.level) return;
-    await wait(500, signal);
-    await tween(360, (k) => {
-      if (hand.busy) return;
-      hand.level = 1 - k;
-      paintHand(hand);
-    }, { signal });
+    drain(hand, 500);
   }));
 
   async function redraw(wanted) {
@@ -344,8 +335,7 @@ export function mountShow({ host, board, clock, line, tell }) {
     const pick = (spot) => {
       const near = team.filter((hand) => !hand.busy).sort((a, b) => gap(a, spot) - gap(b, spot))[0];
       near.busy = true;
-      near.level = 0;
-      paintHand(near);
+      drain(near);
       return near;
     };
     let turn = 0;

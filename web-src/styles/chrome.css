@@ -273,6 +273,22 @@
 }
 
 
+/* Blend the large surfaces together on a palette change. Keep local
+   controls' own hover, press and drag transitions. */
+:where(body, .rail, .tabbar, .view, .card, .panel, .panel-body, .page-head,
+       .settings-nav, .set-row, .pf-row, .square, .scout-minisquare) {
+  transition: background-color var(--dur) ease-in-out, color var(--dur) ease-in-out, border-color var(--dur) ease-in-out;
+}
+
+/* A new workspace travels in. Within one, keep the hit targets still. */
+@keyframes pane-in {
+  from { opacity: 0.28; }
+}
+:is(.train-row, .an-pane, #analysis-explain, .settings-content, .team-detail,
+    .scout-section, .ledger-table, [data-replay-panel]).is-enter {
+  animation: pane-in var(--dur) var(--ease-out);
+}
+
 .is-view-entering { animation: view-enter var(--dur) var(--ease-out) both; }
 
 

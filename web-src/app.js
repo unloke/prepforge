@@ -64,7 +64,7 @@ import { provideApp } from "./core/app-context.js";
 import { activeBoardController, activeViewName, api, currentOwnerId, postJson, setStatus, setStatusError } from "./core/api.js";
 import { applyAllAppearancePrefs, loadPrefs, pref, syncThemeToggle, toggleTheme } from "./core/prefs.js";
 import { applyTheme } from "./theme.js";
-import { settleEntrances } from "./list-enter.js";
+import { enterOnce, settleEntrances } from "./list-enter.js";
 import { showConfirmModal, showInputModal } from "./core/modals.js";
 import { isPopoverOpen } from "./core/dialog.js";
 import { openOverflowMenu } from "./core/overflow-menu.js";
@@ -460,8 +460,10 @@ function setReplaySection(section, { focus = false, syncUrl = true } = {}) {
   resetViewScroll();
   document.querySelectorAll("[data-replay-panel]").forEach((panel) => {
     const active = panel.dataset.replayPanel === next;
+    const entering = active && panel.hidden;
     panel.hidden = !active;
     panel.setAttribute("aria-hidden", String(!active));
+    if (entering) enterOnce(panel);
   });
   // The rail's Games/Scout entries are per-section; the phone bar is painted
   // by paintPhoneTabs, which knows Scout lives behind More.
@@ -1292,12 +1294,15 @@ function bindEvents() {
   bindHoldToEnd(document.getElementById("build-next"), document.getElementById("build-end"));
   const selectBuildPane = (button) => {
     const pane = button.dataset.pane;
-    document.getElementById("view-build").dataset.pane = pane;
+    const view = document.getElementById("view-build");
+    const changed = view.dataset.pane !== pane;
+    view.dataset.pane = pane;
     panes.querySelectorAll("[data-pane]").forEach((b) => b.setAttribute("aria-selected", String(b === button)));
     // The Explorer and Coverage panes are the inspector: a folded dock (its
     // default) would show them empty. Unfolding is not remembered for desktop.
     if (pane !== "moves") setBuildDockFolded(false, { remember: false });
     if (pane !== "moves" && buildDockTab !== pane) setBuildInspector(pane);
+    if (changed) enterOnce(view.querySelector(pane === "moves" ? ".build-tree-region" : "#build-inspector"));
     try { localStorage.setItem(BUILD_PANE_KEY, pane); } catch { /* not remembered */ }
   };
   panes?.addEventListener("click", (event) => {

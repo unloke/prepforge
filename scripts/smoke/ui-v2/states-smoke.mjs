@@ -244,14 +244,25 @@ async function clickTab(page, view) {
   await page.waitForTimeout(350);
   check(S, (await drawing()) === 0, "a move on Teams should clear the marks still being drawn");
   await page.waitForFunction(() => document.querySelector(".studio-marks path"), null, { timeout: 15000 }).catch(() => failures.push(`${S}: Teams should draw again after an interruption`));
-  // At least one pointer should bring a fresh color back to its seat.
-  await page.waitForFunction(() => {
+  // Follow one pointer home and through the drain, including a tilted surface
+  // and a translucent tail. A second pointer must not satisfy its checks.
+  const wet = await page.waitForFunction(() => {
     const row = document.querySelector("#team-empty-signin").getBoundingClientRect();
-    return [...document.querySelectorAll(".studio-hand > rect")].some((ink) => {
+    return [...document.querySelectorAll(".hand-ink")].find((ink) => {
       const box = ink.getBoundingClientRect();
-      return Number(ink.getAttribute("height")) >= 19 && box.left >= row.left - 24 && box.top > row.bottom;
+      return ink.getBBox().height >= 19 && box.left >= row.left - 24 && box.top > row.bottom;
     });
-  }, null, { timeout: 15000 }).catch(() => failures.push(`${S}: the pointer lost its ink before arriving home`));
+  }, null, { timeout: 15000 }).catch(() => null);
+  check(S, !!wet, "the pointer lost its ink before arriving home");
+  if (wet) {
+    await page.waitForFunction((ink) => {
+      const alpha = Number(getComputedStyle(ink).opacity);
+      const tilted = Math.abs(ink.getPointAtLength(1).y - ink.getPointAtLength(15).y) > 0.4;
+      return alpha > 0.1 && alpha < 0.95 && ink.getBBox().height < 15 && tilted;
+    }, wet, { timeout: 5000 }).catch(() => failures.push(`${S}: ink should recede and fade before clearing`));
+    await page.waitForFunction((ink) => getComputedStyle(ink).opacity === "0", wet, { timeout: 3000 })
+      .catch(() => failures.push(`${S}: the ink never finished draining`));
+  }
   check(S, errors.filter((t) => !/Failed to load resource/.test(t)).length === 0, `console errors: ${errors.join(" | ")}`);
   await page.close();
 }

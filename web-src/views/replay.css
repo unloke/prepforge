@@ -212,7 +212,6 @@
 .focus-top { display: contents; }
 .focus-board { position: relative; width: 100%; align-self: center; aspect-ratio: 1; }
 .focus-board .scout-miniboard {
-  position: relative;
   isolation: isolate;
   box-sizing: border-box;
   width: 100%;

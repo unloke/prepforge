@@ -283,6 +283,14 @@ async function run({ name, width, height, mobile }) {
   await go("#/train");
   await settle();
   await refreshAndReturn("train", "#/train");
+  await step("train:switch");
+  const practice = page.locator('.train-tab[data-pane="play"]');
+  await practice.click();
+  await settle(300);
+  await practice.click();
+  await settle(280);
+  const switches = await page.evaluate(() => window.__anim.filter((e) => e.step === "train:switch" && e.name === "pane-in").length);
+  if (switches !== 1) failures.push(`${name}: Practice should fade in once and stay still on retap, got ${switches}`);
 
   await step("teams:enter");
   await go("#/teams");
@@ -324,10 +332,12 @@ async function run({ name, width, height, mobile }) {
   await page.locator(".settings-nav .settings-nav-link", { hasText: "Board" }).click();
   await page.waitForTimeout(400);
   const area = await page.evaluate(() => ({
+    fades: window.__anim.filter((e) => e.step === "settings:area" && e.name === "pane-in").length,
     shown: document.querySelector("#set-board")?.offsetParent !== null,
     hidden: document.querySelector("#set-engine")?.offsetParent === null,
     active: document.querySelector(".settings-nav-link.is-active")?.textContent?.trim(),
   }));
+  if (area.fades !== 1) failures.push(`${name}: expected one Settings area transition, got ${area.fades}`);
   if (!area.shown || !area.hidden) failures.push(`${name}: the Board area should show its card and hide the others, got ${JSON.stringify(area)}`);
   if (area.active !== "Board") failures.push(`${name}: the strip should mark Board, got "${area.active}"`);
 
@@ -399,7 +409,7 @@ async function run({ name, width, height, mobile }) {
   await rp.mouse.move(width / 2, height / 2);
   await rp.locator(".settings-nav .settings-nav-link", { hasText: "Board" }).click();
   await rp.waitForTimeout(150);
-  const still = await rp.evaluate(() => document.querySelector("#set-board")?.offsetParent !== null);
+  const still = await rp.evaluate(() => document.querySelector("#set-board")?.offsetParent !== null && !window.__anim.some((e) => e.name === "pane-in"));
   if (!still) failures.push(`${name} reduced motion: the Board area should open without a fade`);
   await rp.goto(`${base}/#/teams`, { waitUntil: "domcontentloaded" });
   await rp.locator('#teams-list .team-row[data-team-id="t1"]').waitFor();

@@ -5,11 +5,8 @@
 
 import { Chess } from "chess.js";
 import { html } from "../html.js";
-import { ftMovesHtml, ftStepHtml, markFtCurrent } from "./replay-board.js";
-import { buildArrowPath } from "../board-arrows.js";
+import { ftMovesHtml, ftStepHtml, markFtCurrent, miniBoardPainter, replayBoardHtml } from "./replay-board.js";
 import "./shared/board-timeline.css";
-
-const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 
 function applyUci(chess, uci) {
   return chess.move({
@@ -49,36 +46,7 @@ export function scoutPositionAtPly(ucis = [], ply, { viewColor = "white", sugges
   return { fen: chess.fen(), ply: at, total: ucis.length, lastUci, orientation: viewColor, replyArrow };
 }
 
-// Mini board + last-move highlight + the reply arrow overlay. Same grid/piece
-// contract as the Library preview and the Games focus board.
-export function renderScoutBoardHtml(pos, renderers) {
-  if (!pos || !renderers?.parseFenBoard || !renderers?.pieceSvg) return "";
-  const pieces = renderers.parseFenBoard(pos.fen);
-  const last = pos.lastUci ? new Set([pos.lastUci.slice(0, 2), pos.lastUci.slice(2, 4)]) : null;
-  const ranks = pos.orientation === "black" ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
-  const files = pos.orientation === "black" ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
-  const squares = [];
-  for (const rank of ranks) {
-    for (const fi of files) {
-      const sq = `${FILES[fi]}${rank}`;
-      const dark = (rank + fi) % 2 === 1;
-      const p = pieces[sq];
-      squares.push(html`<div class="scout-minisquare ${dark ? "dark" : "light"}${last?.has(sq) ? " last" : ""}" data-square="${sq}">${p ? renderers.pieceSvg(p) : ""}</div>`);
-    }
-  }
-  let arrow = "";
-  if (pos.replyArrow && pos.replyArrow.from !== pos.replyArrow.to) {
-    const coord = (square) => {
-      const fileIndex = FILES.indexOf(square[0]);
-      const rank = Number(square[1]);
-      const x = (pos.orientation === "black" ? 7 - fileIndex : fileIndex) * 12.5 + 6.25;
-      const y = (pos.orientation === "black" ? rank - 1 : 8 - rank) * 12.5 + 6.25;
-      return { x, y };
-    };
-    arrow = html`<svg class="replay-arrows scout-reply-arrow" viewBox="0 0 100 100" aria-hidden="true"><path class="t-good" d="${buildArrowPath(coord(pos.replyArrow.from), coord(pos.replyArrow.to))}" /></svg>`;
-  }
-  return html`<div class="scout-miniboard" data-ui aria-hidden="true">${squares}${arrow}</div>`;
-}
+export { replayBoardHtml as renderScoutBoardHtml };
 
 function scoutPlyLabel(ply, sans = [], total = 0) {
   if (ply <= 0) return sans.length ? "Start" : `0 / ${total}`;
@@ -105,12 +73,13 @@ export function bindScoutBoardScrub(sideEl, line, oppColor, renderers) {
   const nav = sideEl.querySelector(".scout-board-nav");
   if (!strip || !nav) return;
   const readout = sideEl.querySelector(".scout-board-nav output");
+  const paintBoard = miniBoardPainter(wrap, renderers);
   let shown;
   const paint = (at, follow = false) => {
     if (shown !== at) {
       shown = at;
       const pos = scoutPositionAtPly(line.ucis, at, { viewColor, suggestedReplyUci });
-      wrap.innerHTML = renderScoutBoardHtml(pos, renderers);
+      paintBoard(pos);
       readout.textContent = scoutPlyLabel(at, sans, total);
     }
     markFtCurrent(sideEl, at, { scroll: follow });

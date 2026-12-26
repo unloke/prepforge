@@ -218,7 +218,7 @@
   }
   /* ---- Bottom sheet (Analyze's report; Games' and Scout's row detail) ---- */
   .phone-sheet:is(.is-open, [open]),
-  [data-detail-open] .detail-pane:not([hidden]) {
+  [data-replay-panel] .detail-pane:not([hidden]) {
     position: fixed;
     z-index: 60;
     left: 0;
@@ -237,8 +237,8 @@
     box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45), 0 -12px 40px rgba(0, 0, 0, 0.45); /* taste-skill-ignore: a bottom sheet is a real overlay */
     overflow-y: auto;
     overscroll-behavior: contain;
-    animation: phone-sheet-up var(--dur) var(--ease-out);
   }
+  .phone-sheet:is(.is-open, [open]) { animation: phone-sheet-up var(--dur) var(--ease-out); }
   .phone-sheet.is-open::before,
   [data-detail-open] .detail-pane::before {
     content: "";
@@ -246,9 +246,9 @@
     inset: 0;
     z-index: -1;
   }
-  :is(.phone-sheet:is(.is-open, [open]), [data-detail-open] .detail-pane) > * { flex: none; }
+  :is(.phone-sheet:is(.is-open, [open]), [data-replay-panel] .detail-pane) > * { flex: none; }
   @keyframes phone-sheet-up { from { transform: translateY(40%); opacity: 0.4; } }
-  :is(.phone-sheet:is(.is-open, [open]), [data-detail-open] .detail-pane) > .sheet-bar {
+  :is(.phone-sheet:is(.is-open, [open]), [data-replay-panel] .detail-pane) > .sheet-bar {
     position: sticky;
     top: -6px;
     z-index: 1;

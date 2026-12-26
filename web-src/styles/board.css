@@ -838,6 +838,7 @@
 
 
 .scout-miniboard {
+  position: relative;
   display: grid; grid-template-columns: repeat(8, 1fr);
   grid-template-rows: repeat(8, 1fr);
   width: 100%; height: 100%;
@@ -846,6 +847,7 @@
 
 
 .scout-minisquare {
+  position: relative;
   display: flex; align-items: center; justify-content: center;
 }
 

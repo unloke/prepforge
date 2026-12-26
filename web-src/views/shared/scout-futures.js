@@ -100,9 +100,15 @@ export function mountShow({ board, clock, stack, line, tell }) {
     }));
     if (mine !== turn || chosen) return;
     // Nothing is settled yet: each one wavers around its own chance.
+    let last;
     if (!stillMotion()) clock.every((now) => {
-      if (mine !== turn || chosen) return false;
-      futures.forEach((it, i) => { it.el.style.opacity = it === looking ? 1 : (looking ? 0.16 : it.solid * (0.9 + 0.1 * Math.sin(now / 520 + i * 1.9))); });
+      if (mine !== turn || chosen || stillMotion()) return false;
+      const blend = 1 - Math.exp(-(now - (last ?? now)) / 60);
+      last = now;
+      futures.forEach((it, i) => {
+        const idle = it.solid * (0.9 + 0.1 * Math.sin(now / 520 + i * 1.9));
+        it.el.style.opacity = lerp(Number(it.el.style.opacity), looking ? (it === looking ? 1 : 0.16) : idle, blend);
+      });
       return true;
     });
     if (keep) return;

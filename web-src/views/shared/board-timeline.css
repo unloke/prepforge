@@ -61,9 +61,11 @@
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+  transition: opacity var(--dur-fast), visibility var(--dur-fast);
 }
 .focus-reset[hidden] {
   display: inline-block;
+  opacity: 0;
   visibility: hidden;
   pointer-events: none;
 }
@@ -120,6 +122,7 @@
   background: none;
   color: var(--text);
   font: 500 15px/32px var(--font);
+  transition: background-color var(--dur-fast), color var(--dur-fast);
   white-space: nowrap;
 }
 .ft-move.inprep { color: var(--good-text); }

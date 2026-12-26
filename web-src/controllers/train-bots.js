@@ -1,3 +1,4 @@
+import { enterOnce } from "../list-enter.js";
 import { html, raw } from "../html.js";
 import { pieceSvg } from "../board/ui.js";
 // Practice's setup on Home: the opponents as a list, the picked one in the
@@ -81,7 +82,9 @@ export function bindTrainPanes(onBook, onPane) {
     const before = visible === "play" || visible === "drill" ? visible : trainPane();
     const now = tab.dataset.pane === "play" ? "play" : "drill";
     setTrainPane(now);
-    if (now !== before) onPane?.(before, now);
+    if (now === before) return;
+    onPane?.(before, now);
+    document.querySelectorAll("#train-home .train-row").forEach(enterOnce);
   });
   paintTrainPane();
 }

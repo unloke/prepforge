@@ -11,6 +11,8 @@
 // phone board or into the panel (one element, so its listeners and observers stay),
 // and the game's name between the thumb bar and the phone's top strip.
 
+import { enterOnce } from "../list-enter.js";
+
 export const PANES = ["coach", "engine", "report", "moves"];
 const KEY = "prepforge.analyze.pane";
 
@@ -58,12 +60,14 @@ export function installAnalyzePanes({ onEvalMoved = () => {} } = {}) {
 
   function select(pane, { store = true, focus = false } = {}) {
     const open = paneFor(pane, { phone: media.phone.matches });
+    const changed = view.dataset.pane !== open;
     view.dataset.pane = open;
     syncReport();
     tabs.querySelectorAll("[role=tab]").forEach((tab) => {
       const on = tab.dataset.pane === open;
       tab.setAttribute("aria-selected", String(on));
       tab.tabIndex = on ? 0 : -1;
+      if (on && changed && store && tabs.offsetParent) enterOnce(document.getElementById(tab.getAttribute("aria-controls")));
       if (on && focus) tab.focus();
     });
     if (store) {

@@ -3,6 +3,8 @@
 // selection state, this module owns everything position-shaped.
 
 import { Chess } from "chess.js";
+import { pref } from "../core/prefs.js";
+import { boardTransition, moveMotion, MOVE_ANIM_SPEED_MS, playMoveMotion, prefersReducedMotion } from "../board/move-motion.js";
 import { html } from "../html.js";
 import { buildArrowPath } from "../board-arrows.js";
 import "./shared/board-timeline.css";
@@ -137,15 +139,39 @@ export function replayBoardHtml(pos, renderers) {
     const y = (pos.orientation === "black" ? rank - 1 : 8 - rank) * 12.5 + 6.25;
     return { x, y };
   };
-  const arrows = pos.arrows
+  const arrows = (pos.replyArrow ? [{ ...pos.replyArrow, tone: "good" }] : pos.arrows || [])
     .slice()
     .reverse()
     .filter((a) => a.from !== a.to)
     .map((a) => html`<path class="t-${a.tone}" d="${buildArrowPath(coord(a.from), coord(a.to))}" />`);
   const svg = arrows.length
-    ? html`<svg class="replay-arrows" viewBox="0 0 100 100" aria-hidden="true">${arrows}</svg>`
+    ? html`<svg class="replay-arrows${pos.replyArrow ? " scout-reply-arrow" : ""}" viewBox="0 0 100 100" aria-hidden="true">${arrows}</svg>`
     : "";
-  return html`<div class="scout-miniboard" aria-hidden="true">${squares}${svg}</div>`;
+  return html`<div class="scout-miniboard" data-ui aria-hidden="true">${squares}${svg}</div>`;
+}
+
+// Read the old squares before replacing them. A jump across a line has no
+// single legal slide, so only the pieces that changed dissolve in place.
+export function miniBoardPainter(board, renderers) {
+  let previous;
+  const square = (sq) => board.querySelector(`[data-square="${sq}"]`);
+  return (pos) => {
+    if (pos && previous === pos.fen) return;
+    const inner = replayBoardHtml(pos, renderers);
+    let motion;
+    if (inner && previous && board.querySelector && pref("moveAnim") && !prefersReducedMotion()) {
+      let change = boardTransition(previous, pos.fen);
+      if (!change) {
+        const before = renderers.parseFenBoard(previous), after = renderers.parseFenBoard(pos.fen);
+        const changed = (sq) => before[sq] !== after[sq];
+        change = { movers: [], gone: Object.keys(before).filter(changed), restored: Object.keys(after).filter(changed) };
+      }
+      motion = moveMotion(change, square);
+    }
+    previous = pos?.fen;
+    board.innerHTML = inner;
+    if (motion) playMoveMotion(motion, square, true, MOVE_ANIM_SPEED_MS[pref("moveAnimSpeed")]);
+  };
 }
 
 export function replayFocusBoardHtml(game, renderers) {
@@ -234,25 +260,25 @@ export function bindFocusScrub(focusEl, game, renderers, { note = "" } = {}) {
   const maxPly = (game?.move_san_history || []).length;
   const decisionPly = replayDecisionPly(game);
   let lockedPly = decisionPly;
-  const paint = (ply) => {
+  const paintBoard = miniBoardPainter(board, renderers);
+  const paint = (ply, follow = false) => {
     const at = Math.max(0, Math.min(Number(ply) || 0, maxPly));
-    const pos = replayPositionAtPly(game, at);
-    const inner = replayBoardHtml(pos, renderers);
-    if (inner) board.innerHTML = inner;
+    paintBoard(replayPositionAtPly(game, at));
     const readout = focusEl.querySelector?.(".focus-scrub-readout");
     if (readout) readout.textContent = readoutText(game, at, note);
     const reset = focusEl.querySelector?.("[data-focus-reset]");
     if (reset) reset.hidden = at === decisionPly;
-    markFtCurrent(focusEl, at);
+    markFtCurrent(focusEl, at, { scroll: follow });
   };
   const select = () => {
     focusEl.dataset.selectedPly = String(lockedPly);
     const create = focusEl.querySelector?.('[data-act="create-prep"]');
     if (create) create.disabled = lockedPly === 0;
-    paint(lockedPly);
+    paint(lockedPly, true);
   };
   select();
   focusEl.addEventListener?.("pointerover", (event) => {
+    if (event.pointerType === "touch") return;
     const tick = event.target?.closest?.("[data-ply]");
     if (!tick?.closest?.(".focus-timeline, .moveline")) return;
     paint(Number(tick.dataset.ply));

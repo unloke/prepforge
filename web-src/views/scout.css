@@ -53,7 +53,8 @@
 }
 
 /* ---- Profile dossier masthead ---- */
-#scout-profile.is-enter, #scout-results.is-enter, #scout-side.is-enter { animation: view-enter var(--dur) var(--ease-out) both; }
+#scout-side.is-enter { animation: pane-in var(--dur) var(--ease-out); }
+#scout-profile.is-enter, #scout-results.is-enter { animation: view-enter var(--dur) var(--ease-out) both; }
 .scout-profile { padding: 0; border: 0; background: none; box-shadow: none; }
 .scout-profile[hidden] { display: none; }
 /* Once the report is up, its "N games analyzed" says it: the toolbar's
@@ -471,7 +472,7 @@
   .scout-side .scout-line-action-row { align-self: start; }
 }
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
-  #view-replay [data-detail-open] .scout-side {
+  #view-replay [data-replay-panel] .scout-side {
     gap: 8px;
     max-height: calc(var(--viewport-height) - env(safe-area-inset-top) - 16px);
     padding-bottom: calc(12px + env(safe-area-inset-bottom));

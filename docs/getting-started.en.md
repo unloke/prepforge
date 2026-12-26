@@ -39,6 +39,8 @@ In **Repertoire**, select `2.Nf3` and open **Coverage** → **Current branch** �
 - **More → Collaborate** lets you share a repertoire and discuss a position with teammates.
 - **Teams** opens a playable demo for guests. Move a piece to see suggested replies and annotated squares. Sign in to create or join a team.
 
+Games and Scout follow **Settings → Board → Animation** and its speed setting. For less movement across the app, choose **Settings → Appearance → Motion → Reduced**.
+
 ## Saving your work
 
 Start as a guest. **Sign up** keeps your guest identity. Signing in to an existing account merges server-side repertoires and training progress. **History** stays in the browser under the original account.

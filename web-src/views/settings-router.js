@@ -5,6 +5,8 @@
 // rewrites the hash to #/settings on a view switch, so the last area is kept in
 // memory and the hash wins only when it names one.
 
+import { enterOnce } from "../list-enter.js";
+
 export const SETTINGS_AREAS = ["account", "appearance", "board", "engine"];
 
 /**
@@ -13,13 +15,14 @@ export const SETTINGS_AREAS = ["account", "appearance", "board", "engine"];
  * @param {HTMLElement} options.navEl - the .settings-nav element
  */
 export function createSettingsRouter({ showArea, navEl }) {
-  let current = "account";
+  let current;
   const areaFromHash = () => {
     const area = location.hash.match(/^#\/settings\/(\w+)$/)?.[1];
     return SETTINGS_AREAS.includes(area) ? area : null;
   };
 
   function show(area) {
+    const changed = current && current !== area;
     current = area;
     navEl.querySelectorAll(".settings-nav-link").forEach((link) => {
       const active = link.dataset.area === area;
@@ -28,6 +31,7 @@ export function createSettingsRouter({ showArea, navEl }) {
       link.setAttribute("aria-current", "true");
     });
     showArea(area);
+    if (changed) enterOnce(navEl.parentElement?.querySelector(".settings-content"));
   }
 
   navEl.addEventListener("click", (event) => {
@@ -39,7 +43,7 @@ export function createSettingsRouter({ showArea, navEl }) {
   });
 
   return {
-    open: () => show(areaFromHash() || current),
+    open: () => show(areaFromHash() || current || "account"),
     // Back and forward (the view wires this to the window; pushState does not fire hashchange).
     hashChanged: () => {
       const area = areaFromHash();

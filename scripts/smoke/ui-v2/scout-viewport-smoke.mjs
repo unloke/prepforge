@@ -172,7 +172,18 @@ async function checkPlan(page, vp, consoleErrors) {
   check(await nav.locator('[data-ft-step="1"]').isEnabled(), "stepping back enables Next");
   await nav.locator('[data-ft-step="1"]').click();
   check(await nav.locator('[data-ft-step="1"]').isDisabled(), "Next stops at the last move");
-  // The card paints inside the route's View Transition; give it the fade to land.
+  // Inspect the live piece in the same task as the step, even on slow CI.
+  const slide = () => nav.evaluate((bar) => {
+    bar.querySelector('[data-ft-step="-1"]').click();
+    const moving = [...bar.closest("aside").querySelectorAll(".piece")].some((piece) =>
+      piece.getAnimations().some((a) => a.effect.getKeyframes().some((f) => f.transform?.includes("translate"))));
+    bar.querySelector('[data-ft-step="1"]').click();
+    return moving;
+  });
+  check(await slide(), "a step back should move the piece on the mini board");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  check(!(await slide()), "reduced motion should skip the mini board slide");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.locator("#scout-side .scout-action-analyze").waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
   const sideActions = await page.locator("#scout-side .scout-action-analyze").boundingBox().catch(() => null);
   check(!!sideActions && sideActions.height > 10, `line-detail card should show its Analyze action, got ${JSON.stringify(sideActions)} :: ${(await page.locator("#scout-side").innerHTML()).replace(/s+/g, " ").slice(0, 600)}`);
@@ -191,7 +202,8 @@ async function checkPlan(page, vp, consoleErrors) {
 
   if (phone) {
     await page.locator("#scout-side [data-detail-close]").click();
-    check(!(await page.locator("#scout-side").isVisible()), "Done should lower the line sheet");
+    check(await card.evaluate((el) => getComputedStyle(el).pointerEvents === "none"), "Done releases the sheet immediately");
+    await card.waitFor({ state: "hidden", timeout: 1500 });
   }
   const whiteSection = page.locator('.scout-section[data-scout-color="white"]');
   const openKey = await page.locator("#scout-side").getAttribute("data-line-key");

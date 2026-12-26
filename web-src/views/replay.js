@@ -149,7 +149,7 @@ export function createReplayView({
   // entrance runs once per Check result and never on selection.
   let lastPayload = null;
   let hotspots = [];
-  let lastFocusIndex = null;
+  let lastFocus, lastList;
   // Ledger mode ("games" | "hotspots") and the selected hotspot persist across
   // the re-renders a click causes; a fresh payload with no hotspots resets both.
   let mode = "games";
@@ -501,10 +501,15 @@ export function createReplayView({
     container.innerHTML = html`${warning}<div class="triage${hasFocus ? " has-focus" : ""}"><section class="ledger card" aria-label="Games to review">${head}<div class="ledger-table${entered ? " list-enter" : ""}" data-ui>${rowsHtml}</div></section>${pane}</div>`;
     // A fresh Check enters row by row; a row click only swaps the detail card.
     if (entered) enterRows(container.querySelector?.(".ledger-table"));
-    else if (selectedIndex !== null && selectedIndex !== lastFocusIndex) enterOnce(container.querySelector?.(".focus"));
-    lastFocusIndex = selectedIndex;
+    const list = `${mode}:${filter || ""}`;
+    const focus = hotspot?.key ?? selectedIndex;
+    if (!entered && list !== lastList) enterOnce(container.querySelector?.(".ledger-table"));
+    if (!entered && hasFocus && focus !== lastFocus && !onPhone()) enterOnce(container.querySelector?.(".focus"));
+    lastList = list;
+    lastFocus = focus;
     container.querySelectorAll("[data-replay-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (mode === btn.dataset.replayMode) return;
         mode = btn.dataset.replayMode;
         renderReplayResults(payload);
       });
