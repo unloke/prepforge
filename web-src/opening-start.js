@@ -4,6 +4,7 @@ import { html } from "./html.js";
 import { START_FEN } from "./core/board-constants.js";
 import { OPENINGS, STARTERS } from "./openings.js";
 import { createOpeningTree } from "./opening-tree.js";
+import { demoVariant } from "./views/shared/demo-variant.js";
 
 // The first screen of an account with nothing in it: play moves, or pick an
 // opening and watch it, then start. The list is always the position's: what it
@@ -64,9 +65,11 @@ export function continuations(position) {
 // "3. Nf3" / "3… Nf6": one move, numbered.
 const moveLabel = (san, ply) => `${(ply >> 1) + 1}${ply % 2 ? "…" : "."} ${san}`;
 
-export function openingStartHtml({ side, rows, picked, depth = 0, library = false }) {
+const shelfHtml = (shelf) => html`<div class="start-shelf" aria-label="Openings you reached"><span class="start-shelf-head">${shelf.length === 1 ? "1 opening" : `${shelf.length} openings`}</span>${shelf.map(({ name, fresh }) => html`<span class="shelf-book${fresh ? " is-new" : ""}">${name}</span>`)}</div>`;
+
+export function openingStartHtml({ side, rows, picked, depth = 0, library = false, shelf = null }) {
   const seg = (value, label) => html`<button type="button" class="seg-btn${side === value ? " is-active" : ""}" data-side="${value}" aria-pressed="${side === value}"><span class="color-dot ${value}"></span>${label}</button>`;
-  return html`<header class="start-head"><h2 class="start-title">Play your opening</h2><div class="start-tools"><div class="seg" role="group" aria-label="Your color">${seg("white", "White")}${seg("black", "Black")}</div><button type="button" class="btn icon" data-start="back" aria-label="Take back" title="Take back"${depth ? "" : " disabled"}><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div></header><div class="start-list" role="radiogroup" aria-label="Opening">${rows.map((row, i) => html`<button type="button" class="start-row${row.fresh ? " is-new" : ""}" style="--i:${i}" role="radio" aria-checked="${i === picked}" tabindex="${i === picked ? 0 : -1}" data-row="${i}"><span class="start-name">${row.name}</span><span class="start-move">${row.move}</span></button>`)}</div><footer class="start-foot"><button type="button" class="btn primary onward lg" data-start="go" data-testid="start-go">Start</button><button type="button" class="btn lg" data-start="import">Import PGN</button>${library ? html`<button type="button" class="btn lg" data-start="library">Library</button>` : ""}</footer>`;
+  return html`<header class="start-head"><h2 class="start-title">Play your opening</h2><div class="start-tools"><div class="seg" role="group" aria-label="Your color">${seg("white", "White")}${seg("black", "Black")}</div><button type="button" class="btn icon" data-start="back" aria-label="Take back" title="Take back"${depth ? "" : " disabled"}><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div></header><div class="start-list" role="radiogroup" aria-label="Opening">${rows.map((row, i) => html`<button type="button" class="start-row${row.fresh ? " is-new" : ""}" style="--i:${i}" role="radio" aria-checked="${i === picked}" tabindex="${i === picked ? 0 : -1}" data-row="${i}"><span class="start-name">${row.name}</span><span class="start-move">${row.move}</span></button>`)}</div>${shelf?.length ? shelfHtml(shelf) : ""}<footer class="start-foot"><button type="button" class="btn primary onward lg" data-start="go" data-testid="start-go">Start</button><button type="button" class="btn lg" data-start="import">Import PGN</button>${library ? html`<button type="button" class="btn lg" data-start="library">Library</button>` : ""}</footer>`;
 }
 
 // `show` draws a position on the board beside the list and `point` its arrows
@@ -82,10 +85,18 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
   let timer = 0;
   let shown = START_FEN; // the position on the board
   const tree = createOpeningTree(host);
+  // Prototype (?demo=library-shelf / library-memory): the other side answers,
+  // from the book and then Stockfish, as on Teams. "shelf" keeps every opening
+  // the game reached; "memory" points at the move played before in a position.
+  const mode = { "library-shelf": "shelf", "library-memory": "memory" }[demoVariant()] || "";
+  const versus = !!mode, shelf = [], remembered = new Map();
+  let thinking = 0;
+  const mine = () => side[0];
+  const lockedAt = (fen) => versus && fen.split(" ")[1] !== mine();
 
   const put = (position) => {
     shown = position.fen;
-    show({ ...position, side });
+    show({ ...position, side, locked: lockedAt(position.fen) });
   };
   const stop = () => { clearTimeout(timer); timer = 0; };
 
@@ -111,7 +122,24 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
       picked = first ? 0 : rows.length - 1;
     }
     for (const row of rows) row.fresh = !known.has(row.name);
+    if (mode === "shelf" && title && !shelf.some((book) => book.name === title)) shelf.push({ name: title, fresh: true });
   }
+
+  // The other side's turn: a moment, then its move.
+  async function answer() {
+    const ticket = ++thinking;
+    const [{ answersTo }, { pickReply }] = await Promise.all([import("./views/shared/sparring.js"), import("./views/shared/position-marks.js")]);
+    await new Promise((resolve) => { setTimeout(resolve, 420); });
+    if (ticket !== thinking || game.turn() === mine() || game.isGameOver()) return;
+    const answers = await answersTo(game.fen());
+    if (ticket !== thinking || game.turn() === mine() || !answers?.length) return;
+    const { uci } = pickReply(answers);
+    game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    read();
+    paint();
+    draw();
+  }
+  const answerIfDue = () => { if (versus && game.turn() !== mine() && !game.isGameOver()) void answer(); };
 
   // The board plays the picked line out from the position the player reached;
   // the arrows are the first moves of the others.
@@ -122,19 +150,31 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
     const arrows = rows.filter((row) => row.ucis.length).map((row) => row.ucis[0]);
     const lastPlayed = game.history({ verbose: true }).at(-1);
     put({ fen: game.fen(), lastMove: lastPlayed ? lastPlayed.from + lastPlayed.to : null, back: true });
-    point(sans.length ? [] : arrows);
+    const before = mode === "memory" && !sans.length ? remembered.get(positionOf(game.fen())) : null;
+    point(sans.length ? [] : before ? [before, ...arrows.filter((uci) => uci !== before)] : arrows, before);
     if (!sans.length) return;
     const left = [...sans];
+    // Versus, a picked line is played, not only shown: it joins the game and
+    // the other side answers from its end.
+    const commit = () => {
+      if (!versus) return;
+      for (const san of sans) game.move(san);
+      read();
+      paint();
+      draw();
+      answerIfDue();
+    };
     const step = () => {
       const move = line.move(left.shift());
       put({ fen: line.fen(), lastMove: move.from + move.to });
     };
-    if (reducedMotion()) while (left.length) step();
-    else (function next() { timer = setTimeout(() => { step(); if (left.length) next(); }, STEP_MS); })();
+    if (reducedMotion()) { while (left.length) step(); commit(); }
+    else (function next() { timer = setTimeout(() => { step(); if (left.length) next(); else commit(); }, STEP_MS); })();
   }
 
   function paint({ focus = "" } = {}) {
-    host.innerHTML = openingStartHtml({ side, rows, picked, depth: game.history().length, ...options() });
+    host.innerHTML = openingStartHtml({ side, rows, picked, depth: game.history().length, shelf: mode === "shelf" ? shelf : null, ...options() });
+    for (const book of shelf) book.fresh = false;
     if (focus) host.querySelector(focus)?.focus();
     tree.paint(rows, picked, rows.some((row) => row.fresh));
     for (const row of rows) row.fresh = false;
@@ -153,14 +193,18 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
       if (game.fen() === shown) break;
       game.move(san);
     }
+    const at = positionOf(game.fen());
     try {
       game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     } catch {
       return;
     }
+    if (mode === "memory") remembered.set(at, uci);
+    thinking += 1;
     read();
     paint();
     draw();
+    answerIfDue();
   }
 
   host.addEventListener("click", (event) => {
@@ -170,16 +214,20 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
     if (next) {
       side = next;
       localStorage.setItem(SIDE_KEY, side);
-      if (!game.history().length) read({ first: true });
+      if (!game.history().length) read({ first: !versus });
       paint({ focus: `[data-side="${side}"]` });
-      return draw();
+      draw();
+      return answerIfDue();
     }
     const act = event.target.closest("[data-start]")?.dataset.start;
     if (act === "back") {
+      thinking += 1;
       game.undo();
+      if (versus && game.turn() !== mine() && game.history().length) game.undo();
       read();
       paint({ focus: game.history().length ? '[data-start="back"]' : '[aria-checked="true"]' });
-      return draw();
+      draw();
+      return answerIfDue();
     }
     if (act === "go") {
       const { name, sans } = rows[picked];
@@ -207,9 +255,11 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
     open() {
       game = new Chess();
       rows = [];
-      read({ first: !options().library });
+      thinking += 1;
+      read({ first: !versus && !options().library });
       paint();
       draw();
+      answerIfDue();
     },
     play,
     stop,

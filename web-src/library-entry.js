@@ -74,9 +74,9 @@ export async function ensureDashboardView() {
 // ---- The opening start (opening-start.js) ----------------------------------
 
 const drawOn = (board) => ({
-  show({ fen, lastMove, side, back }) {
+  show({ fen, lastMove, side, back, locked = false }) {
     board.setOrientation(side);
-    board.setPosition({ fen, lastMove, legalMoves: localBoardInfo(fen).legal_moves, back });
+    board.setPosition({ fen, lastMove, legalMoves: locked ? [] : localBoardInfo(fen).legal_moves, back });
   },
   point: (ucis, pick) => board.setBranchArrows(ucis, pick),
 });

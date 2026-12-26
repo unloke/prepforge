@@ -5,6 +5,7 @@ import { START_FEN } from "../../core/board-constants.js";
 import { Chess } from "chess.js";
 import { openingBook, positionOf } from "../../opening-start.js";
 import { createClock } from "./stage.js";
+import { demoVariant } from "./demo-variant.js";
 
 // The live board beside a page's first question. Each page has its own piece on
 // it: five people marking up a position (Teams), a game to run back and forth
@@ -13,6 +14,11 @@ const SHOWS = {
   teams: () => import("./teams-studio.js"),
   games: () => import("./games-reel.js"),
   scout: () => import("./scout-futures.js"),
+  // Prototypes (?demo=…), review branch only.
+  "games-takeover": () => import("./games-takeover.js"),
+  "games-own": () => import("./games-own.js"),
+  "scout-persona": () => import("./scout-persona.js"),
+  "scout-cast": () => import("./scout-persona.js"),
 };
 
 // The last name the moves passed through.
@@ -34,7 +40,8 @@ export async function mountFirstBoard(host, page) {
   let show = null;
   const board = hooks.createBoard({ boardId: id, overlayId: `${id}-marks`, onMove: (uci) => show?.play(uci) });
   board.setPosition({ fen: START_FEN });
-  const { mountShow } = await SHOWS[page]();
+  const variant = demoVariant(), shown = variant.startsWith(`${page}-`) && SHOWS[variant] ? variant : page;
+  const { mountShow } = await SHOWS[shown]();
   if (!host.contains(board.board)) return;
   turns.addEventListener("click", (event) => {
     const button = event.target.closest("[data-turn]");
@@ -47,7 +54,7 @@ export async function mountFirstBoard(host, page) {
     requestAnimationFrame(() => name.classList.add("is-new"));
   };
   show = mountShow({
-    host, board, title, clock: createClock(board.board), stack: board.board.parentElement, line: name.parentElement,
+    host, board, title, variant: shown, clock: createClock(board.board), stack: board.board.parentElement, line: name.parentElement,
     // Names the position, or how the game ended, and offers the way back.
     tell(chess) {
       title(endingOf(chess) || nameAt(chess));

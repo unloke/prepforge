@@ -1,0 +1,16 @@
+/* Prototype (?demo=games-own): the visitor's own game, move by move, under the board. */
+.own-reel { position: relative; display: flex; gap: 2px; height: 30px; margin-top: 6px; padding: 0; border-radius: 4px; background: color-mix(in srgb, var(--square-dark) 18%, transparent); }
+.own-hint { align-self: center; padding-left: 10px; color: var(--muted); font-size: var(--fs-s); animation: own-hint 2.4s 3s ease-in-out infinite; }
+@keyframes own-hint { 50% { opacity: 0.35; } }
+.own-ply { flex: none; width: calc((100% - (var(--span) - 1) * 2px) / var(--span)); height: 100%; padding: 0; border: 0; border-radius: 3px; background: var(--square-dark); cursor: pointer; animation: own-ply 300ms cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.own-ply.is-black { background: color-mix(in srgb, var(--square-dark) 70%, var(--bg)); }
+.own-ply.is-off { background: var(--accent); }
+.own-ply.is-off.is-black { background: color-mix(in srgb, var(--accent) 55%, var(--bg)); }
+.own-ply.is-looking { outline: 2px solid var(--text); outline-offset: 1px; }
+@keyframes own-ply { from { transform: scaleY(0.2); opacity: 0; } }
+.own-flag { position: absolute; top: -9px; bottom: -4px; left: calc(var(--i) * (100% + 2px) / var(--span) - 1px); width: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; animation: own-flag 520ms cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.own-flag::before { content: ""; position: absolute; top: 0; left: 3px; border-style: solid; border-width: 5px 0 5px 10px; border-color: transparent transparent transparent var(--accent); }
+@keyframes own-flag { from { transform: translateY(-14px); opacity: 0; } }
+.own-by.is-yours { color: var(--accent-text); font-weight: 500; }
+.first-board:has(.own-reel) > .first-line { height: 30px; padding-top: 6px; }
+@media (prefers-reduced-motion: reduce) { .own-ply, .own-flag, .own-hint { animation: none; } }

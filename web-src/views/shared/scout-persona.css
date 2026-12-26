@@ -1,0 +1,8 @@
+/* Prototype (?demo=scout-persona / scout-cast): a player's likeliest moves, with their chances. */
+.future-share { position: absolute; right: 4%; bottom: 5%; padding: 1px 5px 2px; border-radius: 6px; background: var(--text); color: var(--bg); font: 600 clamp(10px, 1.1vw, 13px)/1.2 var(--font); pointer-events: none; transition: opacity 200ms var(--ease-out); }
+.future-share.is-gone { opacity: 0; }
+.future.is-seen .future-share { scale: calc(1 / var(--size)); }
+.is-persona .studio { z-index: 6; }
+.cast { display: flex; gap: 6px; margin-inline-start: auto; margin-inline-end: 8px; align-self: center; }
+.cast-tag { padding: 3px 10px 4px; border: 1.5px solid var(--who); border-radius: 7px; background: none; color: var(--who); font: 500 13px/1.2 var(--font); cursor: pointer; }
+.cast-tag[aria-pressed="true"] { background: var(--who); color: #fff; }
