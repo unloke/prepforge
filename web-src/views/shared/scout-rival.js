@@ -46,7 +46,7 @@ function gameCard({ sans, grab, lost }, i) {
     return html`<i class="${dark ? "is-dark" : ""}">${man ? raw(pieceSvg(man.color === "w" ? man.type.toUpperCase() : man.type)) : ""}</i>`;
   });
   const a = centerOf(grab.slice(0, 2)), b = centerOf(grab.slice(2, 4));
-  return html`<div class="scout-game" style="--i:${i}"><span class="scout-game-head">Game ${i + 1}</span><div class="scout-game-board">${cells}<svg viewBox="0 0 8 8" aria-hidden="true"><path class="grab" d="M${a.x} ${a.y} L${b.x} ${b.y}"/><circle class="grab-end" cx="${b.x}" cy="${b.y}" r="0.42"/></svg></div><span class="scout-game-stamp">Took the queen · lost in ${lost}</span></div>`;
+  return html`<div class="scout-game" style="--i:${i}"><span class="scout-game-head">Game ${i + 1}</span><div class="scout-game-board">${cells}<svg class="game-arrows" viewBox="0 0 8 8" aria-hidden="true"><path class="grab" d="M${a.x} ${a.y} L${b.x} ${b.y}"/><circle class="grab-end" cx="${b.x}" cy="${b.y}" r="0.42"/></svg></div><span class="scout-game-stamp">Took the queen · lost in ${lost}</span></div>`;
 }
 
 export function mountShow({ host, board, clock, stack, line, tell, variant }) {

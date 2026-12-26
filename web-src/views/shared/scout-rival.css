@@ -25,10 +25,10 @@
 .scout-game.is-in { opacity: 1; }
 .scout-game-head { color: var(--muted); font: 600 11px/1 var(--font); letter-spacing: 0.06em; text-transform: uppercase; }
 .scout-game-board { position: relative; display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; border-radius: 4px; overflow: hidden; }
-.scout-game-board i { display: grid; place-items: center; background: var(--square-light); }
+.scout-game-board i { position: relative; display: grid; place-items: center; overflow: hidden; background: var(--square-light); }
 .scout-game-board i.is-dark { background: var(--square-dark); }
-.scout-game-board i .piece { width: 92%; height: 92%; }
-.scout-game-board svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.scout-game-board i > svg { position: static; display: block; width: 92%; height: 92%; }
+.scout-game-board .game-arrows { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .scout-game-board .grab { fill: none; stroke: var(--danger); stroke-width: 0.22; stroke-linecap: round; stroke-dasharray: 9; stroke-dashoffset: 9; }
 .scout-game-board .grab-end { fill: none; stroke: var(--danger); stroke-width: 0.12; opacity: 0; transition: opacity 300ms 360ms; }
 .scout-game.is-read .grab { animation: grab-draw 420ms ease-out forwards; }
