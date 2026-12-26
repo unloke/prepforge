@@ -31,6 +31,8 @@ export function mountBooks({ stack, openings, onPick }) {
       svgEl("path", { class: `book-mark is-${state}`, d: `M${x + width - 3.6} ${y} h2.4 v6 l-1.2 -1.3 l-1.2 1.3Z` }, g);
       const title = svgEl("text", { class: "book-title serif", transform: `translate(${x + width / 2 + 1.1} ${86 - 7}) rotate(-90)` }, g);
       title.textContent = opening.name;
+      // A long name on a thin book is set smaller, to fit between the bands.
+      title.style.fontSize = `${Math.min(3.4, (tall - 14) / (opening.name.length * 0.5))}px`;
       g.addEventListener("click", () => onPick(i));
       g.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onPick(i); } });
       return { g, x, y, tall, opening };
@@ -42,7 +44,7 @@ export function mountBooks({ stack, openings, onPick }) {
     svgEl("path", { class: "page-fold", d: "M50 13 V60" }, open);
     const name = svgEl("text", { x: 14, y: 26, class: "page-name serif" }, open);
     const lines = svgEl("text", { x: 14, y: 33, class: "page-sub" }, open);
-    const moves = svgEl("text", { x: 55, y: 22, class: "page-moves" }, open);
+    const moves = svgEl("g", { class: "page-moves" }, open);
 
     (async () => {
       if (stillMotion()) return;

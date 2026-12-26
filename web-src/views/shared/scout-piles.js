@@ -21,7 +21,7 @@ export function mountShow({ board, clock, stack, title }) {
   let who = 0, run = 0;
   const chips = svgEl("g", {}, svg), head = svgEl("text", { x: 50, y: 21, "text-anchor": "middle", class: "piles-head serif" }, svg);
   const plan = svgEl("text", { x: 50, y: 28, "text-anchor": "middle", class: "piles-plan", opacity: 0 }, svg);
-  const flows = svgEl("g", {}, svg), piles = svgEl("g", {}, svg), cardsLayer = svgEl("g", {}, svg);
+  const flows = svgEl("g", { class: "flows" }, svg), cardsLayer = svgEl("g", { class: "cards" }, svg), piles = svgEl("g", {}, svg);
   const cards = Array.from({ length: CARDS }, () => ({ el: svgEl("rect", { width: TILE, height: TILE * 1.25, rx: 0.4, class: "card", opacity: 0 }, cardsLayer), x: 80 + rand() * 16, y: 34 + rand() * 18, turn: rand() * 40 - 20 }));
   const place = (card) => card.el.setAttribute("transform", `translate(${card.x} ${card.y}) rotate(${card.turn})`);
   cards.forEach(place);
@@ -73,7 +73,7 @@ export function mountShow({ board, clock, stack, title }) {
     const sum = next.reduce((a, [, s]) => a + s, 0);
     next.forEach(([san, share], i) => {
       const tx = 50 + (i - (next.length - 1) / 2) * 24, ty = 40, h = 3 + (share / sum) * 10;
-      const ribbon = svgEl("path", { class: "flow", d: `M${px} ${py} C${px} ${py - 12} ${tx} ${ty + 16} ${tx} ${ty + h}`, "stroke-width": 0.6 + (share / sum) * 4 }, flows);
+      const ribbon = svgEl("path", { class: "flow", d: `M${px} ${py} C${px} ${py - 9} ${tx} ${ty + h + 9} ${tx} ${ty + h}`, "stroke-width": 0.5 + (share / sum) * 3.2 }, flows);
       const len = ribbon.getTotalLength?.() || 40;
       ribbon.style.strokeDasharray = `${len}`;
       ribbon.style.strokeDashoffset = `${len}`;

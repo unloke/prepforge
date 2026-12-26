@@ -34,7 +34,7 @@ const label = (san, ply) => (ply % 2 ? `${(ply >> 1) + 1}…${san}` : `${(ply >>
 
 export function mountShow({ board, clock, stack, title, line }) {
   const stage = createConcept(stack, "threads"), { svg } = stage;
-  const games = sampleGames(28), x = (ply) => 9 + ply * (82 / (PREP.length - 1)), Y = 50;
+  const games = sampleGames(28), x = (ply) => 9 + ply * (82 / (PREP.length - 1)), Y = 44;
   title("28 games, one prep");
   const counts = PREP.map(() => 0), plays = PREP.map(() => new Map());
   const layer = svgEl("g", {}, svg), nodes = svgEl("g", {}, svg), callout = svgEl("g", { class: "callout", opacity: 0 }, svg);
@@ -42,38 +42,42 @@ export function mountShow({ board, clock, stack, title, line }) {
   const bubbles = PREP.map((san, ply) => {
     const g = svgEl("g", { class: "node hit", tabindex: 0, role: "button", "aria-label": label(san, ply) }, nodes);
     svgEl("circle", { cx: x(ply), cy: Y, r: 1.3, class: "dot" }, g);
-    const bubble = svgEl("circle", { cx: x(ply), cy: Y, r: 0, class: "bubble" }, g);
-    const number = svgEl("text", { x: x(ply), y: Y + 1.1, "text-anchor": "middle", class: "bubble-n" }, g);
-    const text = svgEl("text", { x: x(ply), y: ply % 2 ? Y + 9.5 : Y + 6.5, "text-anchor": "middle", class: "node-san" }, g);
+    svgEl("rect", { x: x(ply) - 3.4, y: Y - 16, width: 6.8, height: 26, class: "node-hit" }, g);
+    const bubble = svgEl("circle", { cx: x(ply), cy: Y - 5, r: 0, class: "bubble" }, g);
+    const number = svgEl("text", { x: x(ply), y: Y - 3.9, "text-anchor": "middle", class: "bubble-n" }, g);
+    const text = svgEl("text", { x: x(ply), y: ply % 2 ? Y + 8 : Y + 4.6, "text-anchor": "middle", class: "node-san" }, g);
     text.textContent = label(san, ply);
     g.addEventListener("click", () => openAt(ply));
     return { g, bubble, number };
   });
-  const head = svgEl("text", { x: 50, y: 13, "text-anchor": "middle", class: "callout-head serif" }, callout);
-  const sub = svgEl("text", { x: 50, y: 19, "text-anchor": "middle", class: "callout-sub" }, callout);
+  const head = svgEl("text", { x: 50, y: 12, "text-anchor": "middle", class: "callout-head serif" }, callout);
+  const sub = svgEl("text", { x: 50, y: 18.5, "text-anchor": "middle", class: "callout-sub" }, callout);
   const pointer = svgEl("path", { class: "callout-line" }, callout);
 
   function grow(ply) {
-    const n = counts[ply], r = n ? 2.2 + Math.sqrt(n) * 1.5 : 0, { bubble, number } = bubbles[ply];
+    const n = counts[ply], r = n ? Math.min(3.3, 1.4 + Math.sqrt(n) * 0.62) : 0, { bubble, number } = bubbles[ply];
+    bubble.setAttribute("cy", Y - 2.2 - r);
+    number.setAttribute("y", Y - 1.2 - r);
     bubble.animate?.([{ r: `${r * 1.25}px` }, { r: `${r}px` }], { duration: 320, easing: "cubic-bezier(.2,1.4,.4,1)" });
     bubble.setAttribute("r", r);
     number.textContent = n > 1 ? String(n) : "";
+    number.style.fontSize = `${Math.min(3, 1.4 + r * 0.45)}px`;
   }
 
   function tell(ply) {
     const n = counts[ply], [top] = [...plays[ply]].sort((a, b) => b[1] - a[1]);
     head.textContent = `${n} of ${games.length} left the prep here`;
     sub.textContent = top ? `Prep: ${label(PREP[ply], ply)} · most played: ${label(top[0], ply)}` : "";
-    pointer.setAttribute("d", `M${x(ply)} 22 V${Y - 3 - Math.sqrt(n) * 1.5}`);
+    pointer.setAttribute("d", `M${x(ply)} 22 V${Y - 3 - Math.min(3.3, 1.4 + Math.sqrt(n) * 0.62) * 2}`);
     callout.setAttribute("opacity", 1);
     for (const [i, b] of bubbles.entries()) b.g.classList.toggle("is-picked", i === ply);
   }
 
   // A thread runs along the prep from the left and peels away where it left.
   function thread(game) {
-    const { ply, side, spread, reach } = game, lane = spread * 1.6, endX = Math.min(98, x(ply) + 7 + reach * 6), endY = Y + side * (13 + reach * 20);
+    const { ply, spread, reach } = game, lane = spread * 1.1, endX = Math.min(98, x(ply) + 4 + reach * 9), endY = Y + 14 + reach * 40;
     const along = `M1 ${Y + spread * 9} C6 ${Y + spread * 9} 6 ${Y + lane} ${x(0)} ${Y + lane} L${x(ply)} ${Y + lane}`;
-    const away = `M${x(ply)} ${Y + lane} C${x(ply) + 3} ${Y + lane} ${endX - 5} ${endY} ${endX} ${endY}`;
+    const away = `M${x(ply)} ${Y + lane} C${x(ply) + 1.5} ${Y + lane + 6} ${endX - 3} ${endY - 14} ${endX} ${endY}`;
     const a = svgEl("path", { class: "thread", d: along }, layer), b = svgEl("path", { class: "thread peel", d: away }, layer);
     const end = svgEl("circle", { cx: endX, cy: endY, r: 0.9, class: "thread-end", opacity: 0 }, layer);
     const la = a.getTotalLength?.() || 50, lb = b.getTotalLength?.() || 20;

@@ -28,3 +28,4 @@
 .heat-who { display: flex; gap: 6px; margin-inline-start: auto; margin-inline-end: 8px; align-self: center; }
 .heat-tag { padding: 3px 10px 4px; border: 1.5px solid var(--line-strong); border-radius: 7px; background: none; color: var(--muted); font: 500 13px/1.2 var(--font); cursor: pointer; }
 .heat-tag[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--bg); }
+.concept-piles .cards, .concept-piles .flows { pointer-events: none; }

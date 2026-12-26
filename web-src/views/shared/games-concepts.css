@@ -27,3 +27,4 @@
 .concept-sheets .sheet-mark { fill: color-mix(in srgb, var(--warn) 45%, transparent); }
 .concept-sheets .sheet-band { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-width: 0.4; }
 .concept-sheets .sheet-note { font-size: 4px; fill: var(--accent-text); }
+.concept-threads .node-hit { fill: transparent; }

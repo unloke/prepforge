@@ -38,7 +38,8 @@ export function mountShow({ board, clock, stack, line, title }) {
     const counts = new Map(), cells = [...heat.children];
     for (const cell of cells) cell.style.setProperty("--heat", 0);
     dots.innerHTML = "";
-    board.setPosition({ fen: new Chess().fen(), back: true });
+    // An empty board: the squares fill as the games come in.
+    board.setPosition({ fen: "8/8/8/8/8/8/8/8 w - - 0 1", back: true });
     board.setBranchArrows([]);
     title(`${PLAYERS[who].name}: where their pieces go`);
     let most = 1;
@@ -65,6 +66,11 @@ export function mountShow({ board, clock, stack, line, title }) {
     if (mine !== run) return;
     const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([square]) => square);
     title(`${PLAYERS[who].name} aims for ${top.join(", ")}`);
+    // Their usual setup stands on the warm squares: Black's men after their likeliest line.
+    const setup = new Chess();
+    for (const san of [...lines].sort((a, b) => b[1] - a[1])[0][0].split(" ")) setup.move(san);
+    const rows = setup.fen().split(" ")[0].split("/").map((row) => row.replace(/\d/g, (d) => ".".repeat(Number(d))).replace(/[PNBRQK]/g, ".").replace(/\.+/g, (dots) => String(dots.length)));
+    board.setPosition({ fen: `${rows.join("/")} w - - 0 1` });
     for (const square of top) cellAt(square).classList.add("is-top");
     void clock.wait(4000).then(() => { if (mine === run) for (const square of top) cellAt(square).classList.remove("is-top"); });
   }

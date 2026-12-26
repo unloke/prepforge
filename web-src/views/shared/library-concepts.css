@@ -1,11 +1,13 @@
 /* Prototypes (?demo=library-tree / library-books): the Library's idea over its board. */
-.tree-wood { fill: none; stroke: color-mix(in srgb, var(--text) 55%, var(--bg)); stroke-width: 3.2; stroke-linecap: round; }
+.tree-wood { fill: none; stroke: #8a6a4e; stroke-width: 2.6; stroke-linecap: round; }
 .tree-wood.twig { stroke-width: 1.6; }
 .leaf { transform-box: fill-box; transform-origin: center; transition: fill 600ms var(--ease-out); }
 .leaf.is-mastered { fill: var(--k-mastered); }
 .leaf.is-learning { fill: var(--k-learning); }
 .leaf.is-due { fill: var(--k-due); }
-.bough-name { font-size: 3.4px; fill: var(--text); transition: fill 200ms var(--ease-out); }
+.leaf.is-new { fill: var(--bg); stroke: var(--k-new); stroke-width: 0.45; }
+.bough-hit { fill: transparent; }
+.bough-name { font-size: 3.1px; fill: var(--text); transition: fill 200ms var(--ease-out); }
 .bough:hover .bough-name, .bough:focus-visible .bough-name, .bough.is-review .bough-name { fill: var(--accent-text); }
 .bough.is-review .twig { stroke: var(--k-mastered); transition: stroke 300ms var(--ease-out); }
 .bough:focus { outline: none; }
