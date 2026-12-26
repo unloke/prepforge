@@ -3,7 +3,7 @@ import { html } from "../../html.js";
 import { pieceSvg } from "../../board/ui.js";
 import { playSound } from "../../core/sound.js";
 import { createFinale } from "./finale.js";
-import { menOf, spotAt } from "./men.js";
+import { boardTranslate, menOf, spotAt } from "./men.js";
 import { centerOf } from "./position-marks.js";
 import { inOut, lerp, out, stillMotion, svgEl } from "./stage.js";
 
@@ -49,7 +49,7 @@ export function mountShow({ board, clock, stack, line, title }) {
 
   // The reel under the board, in squares.
   function measure() {
-    const box = stack.getBoundingClientRect(), strip = reel.getBoundingClientRect(), square = box.width / 8;
+    const box = layer.getBoundingClientRect(), strip = reel.getBoundingClientRect(), square = box.width / 8;
     if (!square) return;
     slots = { x: (strip.left - box.left) / square, y: (strip.top - box.top) / square, w: strip.width / square, h: strip.height / square };
     paint();
@@ -80,7 +80,7 @@ export function mountShow({ board, clock, stack, line, title }) {
         size = lerp(size, 1, k);
         turn *= 1 - k;
       }
-      man.el.style.transform = `translate(${(x - 0.5) * 100}%, ${(y - 0.5) * 100}%) scale(${size}) rotate(${turn}deg)`;
+      man.el.style.transform = `${boardTranslate(x, y)} scale(${size}) rotate(${turn}deg)`;
       man.el.style.zIndex = spot.moving || (spot.fallen && spot.fallen < 1) ? 2 : 1;
       man.el.style.opacity = focus && focus !== man ? 0.3 : 1;
     });

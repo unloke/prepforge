@@ -7,6 +7,11 @@ import { inOut, lerp, out } from "./stage.js";
 
 export const MOVE = 0.62; // the part of a step in which a man is on its way
 
+// Positions use the board layer's width. WebKit rounds a piece's own width
+// before applying percentage transforms, shifting the last file by up to 4px.
+export const boardTranslate = (x, y, { w = 1, h = 1 } = {}) =>
+  `translate(${(x - w / 2) * 12.5}cqw, ${(y - h / 2) * 12.5}cqw)`;
+
 // A game as the 32 men in it: where each stood, when it moved, when it fell.
 export function menOf(moves) {
   const chess = new Chess(), on = new Map(), men = [], fens = [chess.fen()], lasts = [null];
@@ -85,7 +90,7 @@ export function createWalk({ board, clock }) {
     const pace = (k) => walkers.forEach(({ from: a, to: b, size, tilt, dim, late }, i) => {
       const part = Math.max(0, Math.min(1, (k - spread * Math.min(1, late / plies)) / (1 - spread))), at = (1 - Math.cos(Math.PI * part ** 0.85)) / 2, long = Math.hypot(a.x - b.x, a.y - b.y);
       const el = layer.children[i], x = lerp(a.x, b.x, at), y = lerp(a.y, b.y, at) - Math.sin(Math.PI * at) * Math.min(0.55, long * 0.1);
-      el.style.transform = `translate(${(x - 0.5) * 100}%, ${(y - 0.5) * 100}%) scale(${lerp(size, 1, size ? at : out(part)) + 0.08 * Math.sin(Math.PI * at) * Math.min(1, long)}) rotate(${tilt * (1 - out(part))}deg)`;
+      el.style.transform = `${boardTranslate(x, y)} scale(${lerp(size, 1, size ? at : out(part)) + 0.08 * Math.sin(Math.PI * at) * Math.min(1, long)}) rotate(${tilt * (1 - out(part))}deg)`;
       el.style.zIndex = long > 0.01 ? 2 : 1;
       el.style.opacity = size ? lerp(dim, 1, at) : out(part);
     });

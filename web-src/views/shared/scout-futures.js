@@ -4,7 +4,7 @@ import { html } from "../../html.js";
 import { pieceSvg } from "../../board/ui.js";
 import { localBoardInfo } from "../../chess-local.js";
 import { createFinale } from "./finale.js";
-import { createWalk } from "./men.js";
+import { boardTranslate, createWalk } from "./men.js";
 import { centerOf, marksFor, pickReply } from "./position-marks.js";
 import { answersTo } from "./sparring.js";
 import { TAU, back, curve, inOut, lerp, out, ribbon, stillMotion, svgEl } from "./stage.js";
@@ -44,7 +44,7 @@ export function mountShow({ board, clock, stack, line, tell }) {
     else if (chess.isCheck()) void finale.check(chess.board().flat().find((man) => man?.type === "k" && man.color === chess.turn()).square);
   }
   const stand = (it, { x, y, size }) => {
-    it.el.style.translate = `${(x / it.at.w - 0.5) * 100}% ${(y / it.at.h - 0.5) * 100}%`;
+    it.el.style.transform = boardTranslate(x, y, it.at);
     it.el.style.setProperty("--size", size);
   };
   const put = (it, k) => {

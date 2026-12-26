@@ -179,7 +179,7 @@ async function clickTab(page, view) {
   // A phone's browser keeps its own bars: what is left of the screen holds the
   // whole first page, down to the last control, above the tab bar.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const [width, height] of [[390, 664], [375, 550], [360, 640], [667, 310], [820, 1040]]) {
+  for (const [width, height] of [[390, 664], [375, 550], [360, 640], [412, 729], [667, 310], [820, 1040]]) {
     await page.setViewportSize({ width, height });
     for (const view of ["teams", "games", "scout"]) {
       await page.goto(`${base}#/${view}`);
@@ -191,6 +191,12 @@ async function clickTab(page, view) {
         const floor = phone ? box(document.querySelector(".tabbar")).top : innerHeight;
         const board = box(root.querySelector(".chessboard")), issues = [];
         if (board.width < 180 || Math.abs(board.width - board.height) > 1) issues.push("collapsed board");
+        if (document.documentElement.scrollWidth > innerWidth) issues.push("horizontal overflow");
+        if (root.querySelector(".reel")) {
+          const h8 = box(root.querySelector('[data-square="h8"]'));
+          const rook = box(root.querySelector(".reel-man:nth-child(8)"));
+          if (Math.abs(rook.right - h8.right) > 1) issues.push("rook off h8");
+        }
         if (phone) {
           const title = box(document.querySelector(".view.is-active :not([hidden]) > .page-head h1, .view.is-active > .page-head h1"));
           if (title.left !== 12 || title.top !== 8) issues.push(`title at ${title.left},${title.top}`);

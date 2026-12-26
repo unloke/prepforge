@@ -1,5 +1,6 @@
 /* Games' first screen: a game that plays and rewinds, over the reel it is on. */
 .reel-men, .reel-path { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+.reel-men, .futures { container-type: inline-size; }
 .reel-man { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 12.5%; height: 12.5%; transition: opacity 160ms var(--ease-out); will-change: transform; }
 .board-stack.is-reel { overflow: visible; }
 :is(.is-reel, .is-walking) .square .piece { visibility: hidden; }
