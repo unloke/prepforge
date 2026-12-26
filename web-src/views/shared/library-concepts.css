@@ -7,8 +7,9 @@
 .leaf.is-due { fill: var(--k-due); }
 .leaf.is-new { fill: var(--bg); stroke: var(--k-new); stroke-width: 0.45; }
 .bough-hit { fill: transparent; }
-.bough-name { font-size: 3.1px; fill: var(--text); transition: fill 200ms var(--ease-out); }
-.bough:hover .bough-name, .bough:focus-visible .bough-name, .bough.is-review .bough-name { fill: var(--accent-text); }
+.bough-name { font-size: 3.1px; fill: var(--accent-text); opacity: 0; transition: opacity 200ms var(--ease-out); pointer-events: none; }
+.tree-caption { font: 500 3.2px/1 var(--font); fill: var(--muted); }
+.bough:hover .bough-name, .bough:focus-visible .bough-name, .bough.is-review .bough-name { opacity: 1; }
 .bough.is-review .twig { stroke: var(--k-mastered); transition: stroke 300ms var(--ease-out); }
 .bough:focus { outline: none; }
 .tree-day { font-size: 5px; fill: var(--text); }

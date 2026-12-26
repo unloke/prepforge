@@ -22,6 +22,8 @@ export function mountTree({ stack, openings, onPick }) {
     const trunk = svgEl("path", { class: "tree-wood", d: "M50 99 C50 90 49.4 80 50 68" }, svg);
     const head = svgEl("g", { class: "tree-head" }, svg);
     const day = svgEl("text", { x: 5, y: 8, class: "tree-day serif" }, head);
+    // Only the bough being looked at, or reviewed that day, says its name.
+    const caption = svgEl("text", { x: 5, y: 14, class: "tree-caption" }, head);
     const streak = svgEl("g", { class: "tree-streak", transform: "translate(86 8)" }, head);
     svgEl("path", { class: "tree-flame", d: "M-1.6 0.8c0-2.6 2-3.4 1.6-6.2 2.6 1.6 4 4 3.3 6.4.8-.5 1.1-1.3 1.2-2.2 1.2 1.2 1.6 2.6 1.2 4-.5 1.7-2 2.8-3.7 2.8s-3.6-1.4-3.6-4.8Z" }, streak);
     const count = svgEl("text", { x: 7, y: 0.8, class: "tree-count" }, streak);
@@ -50,6 +52,7 @@ export function mountTree({ stack, openings, onPick }) {
       if (out_.x > 0.35) label.setAttribute("x", Math.min(98, at.x + 3));
       label.textContent = opening.name;
       g.addEventListener("click", () => onPick(i));
+      g.addEventListener("pointerenter", () => { caption.textContent = opening.name; });
       g.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onPick(i); } });
       return { g, wood, length, leaves, label };
     });
@@ -85,6 +88,7 @@ export function mountTree({ stack, openings, onPick }) {
         for (const b of boughs) for (const leaf of b.leaves) if (leaf.fresh > 0.34) { leaf.fresh = Math.max(0.36, leaf.fresh - 0.05 - ((leaf.k * 7 + d) % 5) * 0.012); tint(leaf); }
         const b = boughs[(d * 5) % boughs.length];
         b.g.classList.add("is-review");
+        caption.textContent = `Reviewed ${b.label.textContent}`;
         for (const leaf of b.leaves) {
           void clock.wait(120 + leaf.k * 45).then(() => { leaf.fresh = Math.min(1, leaf.fresh < 0.34 ? 0.6 : 1); tint(leaf); leaf.el.animate?.([{ transform: "scale(1.6)" }, { transform: "scale(1)" }], { duration: 420, easing: "cubic-bezier(.2,1.4,.4,1)" }); });
         }
