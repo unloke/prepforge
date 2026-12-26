@@ -9,12 +9,23 @@ const POINTER = "M0 0L5.6 17.2 8.7 10 15.9 6.9Z";
 export function createTeam({ scene, defs, clock, scale }) {
   const { tween, wait } = clock;
   const team = TEAM.map((name, i) => {
-    const el = svgEl("g", { class: `studio-hand who-${i}` }, scene);
+    // Seat the outer group immediately. The entrance is local to the pointer,
+    // so a resize or a move during the stagger never races a trip to its seat.
+    const el = svgEl("g", {}, scene);
+    const tip = svgEl("g", { class: `studio-hand who-${i}` }, el);
+    if (!stillMotion()) {
+      tip.style.opacity = 0;
+      void wait(100 + i * 75).then(() => tween(360, (_, raw) => {
+        const left = (1 - raw) ** 3;
+        tip.style.opacity = Math.min(1, raw * 2);
+        tip.setAttribute("transform", `translate(0 ${5 * left}) rotate(${(i % 2 ? 6 : -6) * left}) scale(${1 - 0.16 * left})`);
+      }));
+    }
     const clip = svgEl("clipPath", { id: `studio-tip-${i}` }, defs);
     svgEl("path", { d: POINTER }, clip);
-    svgEl("path", { d: POINTER, class: "hand-body" }, el);
-    const ink = svgEl("path", { class: "hand-ink", "clip-path": `url(#studio-tip-${i})` }, el);
-    const flag = svgEl("g", { transform: "translate(13 17)" }, el);
+    svgEl("path", { d: POINTER, class: "hand-body" }, tip);
+    const ink = svgEl("path", { class: "hand-ink", "clip-path": `url(#studio-tip-${i})` }, tip);
+    const flag = svgEl("g", { transform: "translate(13 17)" }, tip);
     svgEl("rect", { width: name.length * 7.2 + 14, height: 20, rx: 6 }, flag);
     svgEl("text", { x: 7, y: 14 }, flag).textContent = name;
     return { el, inkEl: ink, x: 14, y: 3, tilt: 0, press: 0, level: 0, busy: false, seat: i };

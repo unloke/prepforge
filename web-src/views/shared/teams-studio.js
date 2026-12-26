@@ -509,20 +509,13 @@ export function mountShow({ host, board, clock, line, tell }) {
       seat.x = (row.left + inset + spread * i / (TEAM.length - 1) - stack.left) / square;
       seat.y = (row.bottom - stack.top - (i % 2 ? 44 : 58) * size) / square;
     });
-    for (const hand of team) if (!hand.busy) paintHand(Object.assign(hand, arrived ? seatOf(hand) : {}));
+    for (const hand of team) if (!hand.busy) paintHand(Object.assign(hand, seatOf(hand)));
     marks.forEach(paintMark);
   };
-  let arrived = false;
   const ask = host.querySelector(".first-ask"), layout = new ResizeObserver(place);
   for (const el of [board.board, ask, host]) layout.observe(el);
   show();
   place();
-  void Promise.all(team.map(async (hand, i) => {
-    Object.assign(hand, { x: seatOf(hand).x + 3 + i * 0.4, y: seatOf(hand).y + 1.5 });
-    await wait(200 + i * 120);
-    await go(hand, seatOf(hand), { ms: 760 });
-  })).catch(stopped).then(() => { arrived = true; place(); });
-
   // Everyone leans in when the visitor takes a piece.
   board.board.addEventListener("pointerdown", (event) => {
     rest(11000);
