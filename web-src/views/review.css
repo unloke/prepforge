@@ -92,7 +92,7 @@
 .scout-main { position: relative; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: auto; margin-left: -10px; padding-inline: 10px; scrollbar-gutter: stable; container: scout-main / inline-size; }
 .scout-main > * { flex-shrink: 0; }
 .scout-results { display: flex; flex-direction: column; gap: var(--gap-card); }
-.scout-side { position: relative; align-self: start; max-height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow: auto; padding: 16px; container: scout-side / inline-size; }
+.scout-side { position: relative; align-self: start; max-height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; padding: 14px; container: scout-side / inline-size; }
 
 .scout-panel:not(:has(#scout-results .scout-section)) .scout-grid { grid-template-columns: minmax(0, 1fr); }
 .scout-panel:not(:has(#scout-results .scout-section)) .scout-side { display: none; }

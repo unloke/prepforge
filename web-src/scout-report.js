@@ -10,7 +10,7 @@ function reachLabel(pm) {
 }
 
 import { html } from "./html.js";
-import { toolFace } from "./glyph.js";
+import { glyph, toolFace } from "./glyph.js";
 import { detailBarHtml } from "./phone/detail-sheet.js";
 import { reveal } from "./list-enter.js";
 // Scout report rendering + delegated interaction handlers (testable without app.js).
@@ -654,16 +654,22 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
     : renderBoard(fen, viewColor, line.ucis?.at(-1) || null);
   const navHtml = interactive && (line.ucis || []).length ? scoutBoardNavHtml(line) : "";
   const meta = [];
-  if (status.text) meta.push(html`<span class="scout-line-status line-status ${status.tone}">${status.text}</span>`);
+  const opening = lineOpeningName(line, fenAfterLine) || "Opening line";
+  if (status.text) {
+    const prep = line.gap?.yourLabel || (line.prepared ? "Covered" : !line.covered ? "Not covered" : status.text);
+    meta.push(html`<div class="scout-line-status ${status.tone}" title="${status.text}"><span>Your prep</span><strong>${prep}</strong></div>`);
+  }
   if (line.suggestedReply?.uci) {
-    meta.push(html`<span class="scout-line-reply note good"><span class="scout-prep-arrow">→</span> <strong>${moveTokenHtml(fen, [line.suggestedReply.uci], 0, formatReplyLabel(line.suggestedReply))}</strong></span>`);
-  } else if (line.needsPrep) {
-    meta.push(html`<span class="scout-line-reply note warn">No reply in your prep</span>`);
+    const ply = line.ucis.length;
+    const reply = `${Math.floor(ply / 2) + 1}${ply % 2 ? "…" : "."}${formatReplyLabel(line.suggestedReply)}`;
+    meta.push(html`<div class="scout-line-reply"><span>Suggested reply</span><strong>${moveTokenHtml(fen, [line.suggestedReply.uci], 0, reply)}</strong></div>`);
+  } else if (line.needsPrep && !status.text) {
+    meta.push(html`<div class="scout-line-status warn"><span>Your prep</span><strong>No reply</strong></div>`);
   }
   if (line.enginePattern && line.hasEngineMistake) {
-    meta.push(html`<span class="scout-engine-note note eng">Often errs: ${moveTokenHtml(START_FEN, [...String(line.enginePattern.pathKey || "").split(">").filter(Boolean), line.enginePattern.playedUci], String(line.enginePattern.pathKey || "").split(">").filter(Boolean).length, `…${line.enginePattern.playedSan}`)} (−${(line.enginePattern.avgCpLoss / 100).toFixed(1)}) in ${countOf(line.enginePattern.occurrences, "game")}</span>`);
+    meta.push(html`<span class="scout-engine-note">Often errs: ${moveTokenHtml(START_FEN, [...String(line.enginePattern.pathKey || "").split(">").filter(Boolean), line.enginePattern.playedUci], String(line.enginePattern.pathKey || "").split(">").filter(Boolean).length, `…${line.enginePattern.playedSan}`)} (−${(line.enginePattern.avgCpLoss / 100).toFixed(1)}) in ${countOf(line.enginePattern.occurrences, "game")}</span>`);
   } else if (line.hasEngineMistake || line.refutation) {
-    meta.push(html`<span class="scout-engine-note note eng">Refutation found</span>`);
+    meta.push(html`<span class="scout-engine-note">Refutation found</span>`);
   }
   const metaHtml = meta.length ? html`<div class="scout-side-meta">${meta}</div>` : "";
   const subLines =
@@ -677,17 +683,16 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
            })}</div></div>`
       : "";
   return html`
-      ${detailBarHtml("Line")}
+      ${detailBarHtml(opening)}
+      <h3 class="scout-line-name">${opening}</h3>
       <div class="scout-miniboard-wrap focus-board">${boardHtml}</div>
-      <p class="scout-line-name">${lineOpeningName(line, fenAfterLine)}</p>
       ${navHtml}
       ${stats}
       ${metaHtml}
-      <div class="scout-line-action-row actions">
-        <button type="button" class="scout-action-add-prep btn tool" data-row-kind="${rowKind}" data-row-idx="${idx}" data-color="${oppColor}">${toolFace("branch", "Add to prep")}</button>
-        <button type="button" class="scout-action-analyze btn tool" data-row-kind="${rowKind}" data-row-idx="${idx}" data-color="${oppColor}">${toolFace("analyze", "Analyze")}</button>
+      <div class="scout-line-action-row">
+        <button type="button" class="scout-action-add-prep" data-row-kind="${rowKind}" data-row-idx="${idx}" data-color="${oppColor}">${glyph("branch")}Add to prep</button>
+        <button type="button" class="scout-action-analyze" data-row-kind="${rowKind}" data-row-idx="${idx}" data-color="${oppColor}">${glyph("analyze")}Analyze</button>
       </div>
-      <div class="line-title"><span class="line-title-moves">${moveLineHtml(START_FEN, line.sans, line.ucis)}</span></div>
       ${subLines}`;
 }
 

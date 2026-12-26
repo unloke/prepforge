@@ -196,10 +196,11 @@ export function ftMovesHtml(sans, upto, { covered = 0, depPly = -1, tone = "warn
 
 // Marks the ply on the board in the ticks and the move strip, and scrolls the
 // strip so the current move stays in view.
-export function markFtCurrent(root, ply) {
+export function markFtCurrent(root, ply, { scroll: follow = true } = {}) {
   root.querySelectorAll?.(".focus-timeline [data-ply]").forEach?.((t) => {
     t.classList?.toggle("is-current", Number(t.dataset?.ply) === ply);
   });
+  if (!follow) return;
   const strip = root.querySelector?.(".ft-moves");
   if (!strip) return;
   const scroll = () => {

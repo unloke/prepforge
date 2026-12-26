@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { html as safeHtml } from "../html.js";
 
 import {
@@ -77,130 +77,89 @@ describe("renderScoutBoardHtml", () => {
   });
 });
 
-describe("scoutBoardNavHtml", () => {
-  it("draws timeline ticks, the ply indicator and a hidden Reset", () => {
-    const html = String(scoutBoardNavHtml(4));
-    expect(html).toContain('class="focus-timeline scout-board-nav"');
-    expect(html).toContain('data-ply="0"');
-    expect(html).toContain('data-ply="4"');
-    expect(html).toContain(">4 / 4</output>");
-    expect(html).toContain("data-board-end hidden");
-    expect(html).not.toContain("data-board-step");
-  });
+const LINE = { ucis: UCIS, sans: ["e4", "c6", "Nf3", "d5"], suggestedReply: { uci: "e4d5" } };
+
+it("shows one strip of moves between two permanent step controls", () => {
+  const nav = String(scoutBoardNavHtml(LINE));
+  expect(nav.match(/data-ft-step=/g)).toHaveLength(2);
+  expect(nav.match(/data-ply=/g)).toHaveLength(4);
+  expect(nav).toContain('data-ply="4">d5</button>');
+  expect(nav).not.toMatch(/ft-tick|Reset|focus-reset/);
 });
 
 describe("bindScoutBoardScrub", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   function harness() {
-    const listeners = {};
-    const titleListeners = {};
-    const wrap = { innerHTML: "" };
-    const stepper = { textContent: "" };
-    const endBtn = { hidden: true };
-    const title = {
-      addEventListener: (type, fn) => {
-        titleListeners[type] = fn;
-      },
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    const events = {};
+    const moves = LINE.sans.map((san, i) => ({
+      dataset: { ply: String(i + 1) }, offsetLeft: i * 40, offsetWidth: 40,
+      closest(sel) { return sel === ".ft-move" ? this : null; },
+    }));
+    const steps = [-1, 1].map((ftStep) => ({
+      dataset: { ftStep }, closest(sel) { return sel === "[data-ft-step]" ? this : null; },
+    }));
+    const nav = {
+      clientWidth: 80, offsetLeft: 0, scrollLeft: 0,
+      querySelectorAll: () => steps,
+      querySelector: (sel) => moves.find((move) => sel.includes('"' + move.dataset.ply + '"')),
+      addEventListener(type, fn) { (events[type] ??= new Set()).add(fn); },
+      removeEventListener(type, fn) { events[type].delete(fn); },
     };
-    const sideEl = {
-      querySelector: (sel) => {
-        if (sel === ".scout-miniboard-wrap") return wrap;
-        if (sel === ".scout-board-nav output") return stepper;
-        if (sel === "[data-board-end]") return endBtn;
-        if (sel === ".line-title-moves") return title;
-        return null;
-      },
-      addEventListener: (type, fn) => {
-        listeners[type] = fn;
-      },
+    const wrap = {}, output = {};
+    const side = {
+      querySelector: (sel) => ({
+        ".scout-miniboard-wrap": wrap, ".scout-board-nav output": output,
+        ".scout-board-nav": nav, ".ft-moves": nav,
+      })[sel],
     };
-    const line = { ucis: UCIS, suggestedReply: { uci: "e4d5" } };
-    bindScoutBoardScrub(sideEl, line, "white", RENDERERS);
-    const moveEl = (p) => {
-      const el = {
-        dataset: { p: String(p) },
-        closest: (sel) => (sel.includes("line-title-moves") ? el : null),
-      };
-      return el;
+    const fire = (type, target, pointerType = "mouse") => {
+      for (const fn of events[type]) fn({ target, pointerType });
     };
-    return { listeners, titleListeners, wrap, stepper, endBtn, moveEl };
+    const bind = (line) => bindScoutBoardScrub(side, line, "white", RENDERERS);
+    bind(LINE);
+    return { nav, wrap, output, steps, moves, fire, bind, events };
   }
 
-  const htmlOf = (wrap) => String(wrap.innerHTML);
-
-  it("starts at the line's end with the reply arrow on the board", () => {
-    const { wrap, stepper, endBtn } = harness();
-    expect(htmlOf(wrap)).toContain("scout-reply-arrow");
-    expect(stepper.textContent).toBe("4 / 4");
-    expect(endBtn.hidden).toBe(true);
-  });
-
-  it("previews a hovered title move without the reply arrow", () => {
-    const { listeners, wrap, stepper, moveEl } = harness();
-    listeners.pointerover({ target: moveEl(0) }); // first move e4 -> ply 1
-    expect(htmlOf(wrap)).not.toContain("scout-reply-arrow");
-    expect(htmlOf(wrap)).toContain('data-square="e4"');
-    expect(stepper.textContent).toBe("1 / 4");
-  });
-
-  it("locks a clicked move and restores it when the pointer leaves the title", () => {
-    const { listeners, titleListeners, wrap, moveEl } = harness();
-    listeners.click({ target: moveEl(0) });
-    expect(htmlOf(wrap)).toContain('data-square="e4"');
-    listeners.pointerover({ target: moveEl(3) });
-    titleListeners.pointerleave();
-    expect(htmlOf(wrap)).toContain('data-square="e4"');
-    expect(htmlOf(wrap)).not.toContain("scout-reply-arrow");
-  });
-
-  it("scrubs to any timeline tick and resets with Reset", () => {
-    const { listeners, wrap, endBtn } = harness();
-    const tick = (ply) => ({
-      closest: (sel) => (sel === ".focus-timeline [data-ply]" ? { dataset: { ply: String(ply) } } : null),
-    });
-    listeners.click({ target: tick(3) });
-    expect(endBtn.hidden).toBe(false);
-    expect(htmlOf(wrap)).not.toContain("scout-reply-arrow");
-    const endTarget = { closest: (sel) => (sel === "[data-board-end]" ? {} : null) };
-    listeners.click({ target: endTarget });
-    expect(htmlOf(wrap)).toContain("scout-reply-arrow");
-  });
-
-  it("rebinding the same side panel detaches the previous line's listeners", () => {
-    // #scout-side is persistent: a second bind must replace the first line's
-    // listeners, never stack them, or ticks repaint stale lines.
-    const listenerList = { pointerover: [], click: [] };
-    const wrap = { innerHTML: "" };
-    const stepper = { textContent: "" };
-    const sideEl = {
-      querySelector: (sel) => {
-        if (sel === ".scout-miniboard-wrap") return wrap;
-        if (sel === ".scout-board-nav output") return stepper;
-        if (sel === "[data-board-end]") return { hidden: true };
-        if (sel === ".line-title-moves") return null;
-        return null;
-      },
-      addEventListener: (type, fn) => listenerList[type].push(fn),
-      removeEventListener: (type, fn) => {
-        const at = listenerList[type].indexOf(fn);
-        if (at >= 0) listenerList[type].splice(at, 1);
-      },
-    };
-    const lineA = { ucis: UCIS, suggestedReply: { uci: "e4d5" } };
-    const lineB = { ucis: ["d2d4", "g8f6", "c2c4"], suggestedReply: null };
-    bindScoutBoardScrub(sideEl, lineA, "white", RENDERERS);
-    expect(listenerList.click.length).toBe(1);
-    bindScoutBoardScrub(sideEl, lineB, "white", RENDERERS);
-    expect(listenerList.click.length).toBe(1);
-    expect(listenerList.pointerover.length).toBe(1);
-
-    const tick2 = {
-      closest: (sel) => (sel === ".focus-timeline [data-ply]" ? { dataset: { ply: "2" } } : null),
-    };
-    for (const fn of listenerList.click) fn({ target: tick2 });
-    // Only line B may paint: d4/d5 squares belong to B's Caro-free position,
-    // while line A's c6 pawn structure must never reappear.
-    expect(String(wrap.innerHTML)).toContain('data-square="d4"');
-    expect(stepper.textContent).toBe("2 / 3");
+  it("previews and restores the position without moving the strip or changing the step controls", () => {
+    const { nav, wrap, output, steps, moves, fire } = harness();
+    const left = nav.scrollLeft;
+    expect(String(wrap.innerHTML)).toContain("scout-reply-arrow");
+    fire("pointerover", moves[1]);
+    expect(output.textContent).toBe("1… c6");
     expect(String(wrap.innerHTML)).not.toContain("scout-reply-arrow");
+    expect(nav.scrollLeft).toBe(left);
+    expect(steps[1].disabled).toBe(true);
+    fire("pointerleave");
+    expect(nav.scrollLeft).toBe(left);
+    expect(output.textContent).toBe("2… d5");
+    expect(String(wrap.innerHTML)).toContain("scout-reply-arrow");
+  });
+
+  it("locks a tap and steps from the chosen move, even after a preview", () => {
+    const { steps, moves, fire, output } = harness();
+    fire("pointerover", moves[1], "touch");
+    expect(output.textContent).toBe("2… d5");
+    fire("click", moves[0]);
+    fire("pointerover", moves[3]);
+    fire("pointerleave");
+    expect(output.textContent).toBe("1. e4");
+    fire("click", steps[0]);
+    expect(output.textContent).toBe("Start");
+    expect(steps[0].disabled).toBe(true);
+    fire("click", steps[1]);
+    expect(output.textContent).toBe("1. e4");
+    fire("click", moves[3]);
+    expect(steps[1].disabled).toBe(true);
+  });
+
+  it("replaces the previous line's listeners when selection changes", () => {
+    const { bind, events, fire, moves, output, wrap } = harness();
+    bind({ ucis: ["d2d4", "g8f6", "c2c4"], sans: ["d4", "Nf6", "c4"] });
+    for (const group of Object.values(events)) expect(group.size).toBe(1);
+    fire("click", moves[1]);
+    expect(String(wrap.innerHTML)).toContain('data-square="d4"');
+    expect(output.textContent).toBe("1… Nf6");
   });
 });

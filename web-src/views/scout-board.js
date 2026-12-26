@@ -88,9 +88,7 @@ function scoutPlyLabel(ply, sans = [], total = 0) {
   return ply % 2 === 1 ? `${moveNo}. ${san}` : `${moveNo}… ${san}`;
 }
 
-// Live scrubbing: hovering or clicking a timeline tick or a move in the move
-// list previews/locks that ply on the board; ‹/› step one ply at a time; Reset
-// returns to the line's end with the reply arrow. Matches Games' .focus-timeline.
+// Hover previews a position. Only a click or a step moves the strip.
 const cleanups = new WeakMap();
 
 export function bindScoutBoardScrub(sideEl, line, oppColor, renderers) {
@@ -103,78 +101,72 @@ export function bindScoutBoardScrub(sideEl, line, oppColor, renderers) {
   const viewColor = oppColor === "white" ? "black" : "white";
   const suggestedReplyUci = line.suggestedReply?.uci || null;
   let lockedPly = total;
-  const paint = (ply) => {
-    const at = Math.max(0, Math.min(Number(ply) || 0, total));
-    const pos = scoutPositionAtPly(line.ucis, at, { viewColor, suggestedReplyUci });
-    const inner = renderScoutBoardHtml(pos, renderers);
-    if (inner) wrap.innerHTML = inner;
-    const readout = sideEl.querySelector?.(".focus-scrub-readout") || sideEl.querySelector?.(".scout-board-nav output");
-    if (readout) readout.textContent = scoutPlyLabel(at, sans, total);
-    const endBtn = sideEl.querySelector?.("[data-focus-reset], [data-board-end]") || sideEl.querySelector?.("[data-board-end]");
-    if (endBtn) endBtn.hidden = at >= total;
-    markFtCurrent(sideEl, at);
+  const strip = sideEl.querySelector(".ft-moves");
+  const nav = sideEl.querySelector(".scout-board-nav");
+  if (!strip || !nav) return;
+  const readout = sideEl.querySelector(".scout-board-nav output");
+  let shown;
+  const paint = (at, follow = false) => {
+    if (shown !== at) {
+      shown = at;
+      const pos = scoutPositionAtPly(line.ucis, at, { viewColor, suggestedReplyUci });
+      wrap.innerHTML = renderScoutBoardHtml(pos, renderers);
+      readout.textContent = scoutPlyLabel(at, sans, total);
+    }
+    markFtCurrent(sideEl, at, { scroll: follow });
   };
-  paint(lockedPly);
+  const select = (ply, follow = true) => {
+    lockedPly = Math.max(0, Math.min(total, ply));
+    paint(lockedPly, follow);
+    for (const step of nav.querySelectorAll("[data-ft-step]")) {
+      step.disabled = Number(step.dataset.ftStep) < 0 ? lockedPly === 0 : lockedPly === total;
+    }
+  };
+  select(total, false);
+  // Only a change in available width can move a resting strip.
+  const resize = new ResizeObserver(() => {
+    if (strip.clientWidth) select(lockedPly);
+  });
+  resize.observe(strip);
   const onOver = (event) => {
-    const tick = event.target?.closest?.(".focus-timeline [data-ply]");
-    if (tick) {
-      paint(Number(tick.dataset.ply));
-      return;
-    }
-    const el = event.target?.closest?.(".line-title-moves [data-p]");
-    if (!el) return;
-    paint(Number(el.dataset.p) + 1);
+    if (event.pointerType === "touch") return;
+    const move = event.target.closest(".ft-move");
+    paint(move ? Number(move.dataset.ply) : lockedPly);
   };
-  const onClick = (event) => {
-    if (event.target?.closest?.("[data-focus-reset]") || event.target?.closest?.("[data-board-end]")) {
-      lockedPly = total;
-      paint(lockedPly);
-      return;
-    }
-    const step = event.target?.closest?.("[data-ft-step]");
-    if (step) {
-      lockedPly = Math.max(0, Math.min(total, lockedPly + Number(step.dataset.ftStep)));
-      paint(lockedPly);
-      return;
-    }
-    const tick = event.target?.closest?.(".focus-timeline [data-ply]");
-    if (tick) {
-      lockedPly = Math.max(0, Math.min(total, Number(tick.dataset.ply)));
-      paint(lockedPly);
-      return;
-    }
-    const el = event.target?.closest?.(".line-title-moves [data-p]");
-    if (!el) return;
-    lockedPly = Math.min(total, Number(el.dataset.p) + 1);
-    paint(lockedPly);
-  };
-  const zones = [sideEl.querySelector?.(".focus-timeline"), sideEl.querySelector?.(".line-title-moves")].filter(Boolean);
   const onLeave = () => paint(lockedPly);
-  sideEl.addEventListener?.("pointerover", onOver);
-  sideEl.addEventListener?.("click", onClick);
-  for (const zone of zones) zone.addEventListener?.("pointerleave", onLeave);
+  const onClick = (event) => {
+    const step = event.target.closest("[data-ft-step]");
+    const move = event.target.closest(".ft-move");
+    if (step) select(lockedPly + Number(step.dataset.ftStep));
+    if (move) select(Number(move.dataset.ply), false);
+  };
+  const onKey = (event) => {
+    const ply = { Home: 0, End: total, ArrowLeft: lockedPly - 1, ArrowRight: lockedPly + 1 }[event.key];
+    if (ply == null || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    select(ply);
+    const current = strip.querySelector(".is-current") || nav.querySelector('[data-ft-step="1"]');
+    current.focus({ preventScroll: true });
+  };
+  strip.addEventListener("pointerover", onOver);
+  strip.addEventListener("pointerleave", onLeave);
+  nav.addEventListener("click", onClick);
+  nav.addEventListener("keydown", onKey);
   cleanups.set(sideEl, () => {
-    sideEl.removeEventListener?.("pointerover", onOver);
-    sideEl.removeEventListener?.("click", onClick);
-    for (const zone of zones) zone.removeEventListener?.("pointerleave", onLeave);
+    resize.disconnect();
+    strip.removeEventListener("pointerover", onOver);
+    strip.removeEventListener("pointerleave", onLeave);
+    nav.removeEventListener("click", onClick);
+    nav.removeEventListener("keydown", onKey);
   });
 }
 
-// Unified timeline bar under the board (same grammar as Games' .focus-timeline).
-export function scoutBoardNavHtml(lineOrTotal) {
-  const isObj = lineOrTotal && typeof lineOrTotal === "object";
-  const total = isObj ? (lineOrTotal.ucis?.length || 0) : Number(lineOrTotal) || 0;
-  const sans = isObj ? (lineOrTotal.sans || []) : [];
-  const covered = isObj ? (Number(lineOrTotal.covered) || 0) : 0;
-  const tone = isObj && lineOrTotal.prepared ? "good" : "warn";
-  const ticks = [];
-  for (let ply = 0; ply <= total; ply += 1) {
-    const classes = ["ft-tick"];
-    if (ply === total) classes.push("dep", `t-${tone}`, "is-current");
-    else if (ply <= covered) classes.push("inprep");
-    const label = ply === 0 ? "Start" : scoutPlyLabel(ply, sans, total);
-    ticks.push(html`<button type="button" class="${classes.join(" ")}" data-ply="${ply}" title="${label}" aria-label="${label}"><i></i></button>`);
-  }
-  const initial = scoutPlyLabel(total, sans, total);
-  return html`<div class="focus-timeline scout-board-nav" role="group" aria-label="Step through the line">${ftStepHtml(-1)}<div class="ft-track">${ticks}</div>${ftMovesHtml(sans, total, { covered, depPly: total, tone })}${ftStepHtml(1)}<output class="focus-scrub-readout">${initial}</output><button type="button" class="focus-reset" data-focus-reset title="Back to line end" data-board-end hidden>Reset</button></div>`;
+export function scoutBoardNavHtml(line) {
+  const total = line.ucis.length, sans = line.sans || [];
+  const moves = ftMovesHtml(sans, total, { covered: line.covered, depPly: total, tone: line.prepared ? "good" : "warn" });
+  return html`<div class="focus-timeline scout-board-nav" role="group" aria-label="Step through the line">
+    ${ftStepHtml(-1)}${moves}${ftStepHtml(1)}
+    <output class="visually-hidden">${scoutPlyLabel(total, sans, total)}</output>
+  </div>`;
 }

@@ -51,7 +51,7 @@ describe("scout report type", () => {
     // The inspector flags any JetBrains Mono outside <code>: the report set SAN,
     // bar labels and chart axes in it. Figures now use tabular numbers instead.
     expect(css).not.toMatch(/var\(--mono\)/);
-    expect(css).toMatch(/\.line-title \{[^}]*font-variant-numeric: tabular-nums/);
+    expect(css).toMatch(/\.scout-board-nav \{[^}]*font-variant-numeric: tabular-nums/);
     expect(css).toMatch(/\.scout-bar-val \{[^}]*font-variant-numeric: tabular-nums/);
   });
 
@@ -132,12 +132,10 @@ describe("scout report reading type", () => {
   });
 });
 
-describe("scout running text", () => {
-  const css = readFileSync(resolve(here, "./scout.css"), "utf8");
-
-  it("sets the line detail's running sentences at body size", () => {
-    // The reason and the reply note are the sentences you read in the detail
-    // card; the inspector counted them as the page's body text at 15px.
-    expect(css).toMatch(/\.scout-line-reason,\n\.scout-line-reply \{[^}]*font-size: 16px/);
+describe("scout line detail", () => {
+  it("shares the loading board and move strip geometry", () => {
+    const markup = readFileSync(resolve(here, "../index.html"), "utf8");
+    const skeleton = markup.split('id="scout-side-wait"')[1].split("</aside>")[0];
+    expect(skeleton).toMatch(/scout-line-name[\s\S]*scout-miniboard-wrap[\s\S]*scout-board-nav[\s\S]*scout-plan-stats[\s\S]*scout-side-meta[\s\S]*scout-line-action-row/);
   });
 });

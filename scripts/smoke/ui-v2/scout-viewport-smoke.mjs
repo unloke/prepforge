@@ -127,28 +127,51 @@ async function checkPlan(page, vp, consoleErrors) {
     await page.locator('#scout-results .scout-section[data-scout-color="white"] .line-row .scout-line-toggle').first().click();
     check(await page.locator(".scout-panel[data-detail-open]").count() === 1, "a phone tap should raise the line sheet");
   }
-  const sideOpen = await page.locator("#scout-side").evaluate((el) => !el.hidden && !!el.querySelector(".line-title") && !!el.querySelector(".scout-miniboard"));
-  check(sideOpen, "line-detail card should show the first plan row with a board");
-  const longLine = await page.locator("#scout-side").evaluate((card) => {
-    const heading = card.querySelector(".line-title");
-    const moves = heading.querySelector(".line-title-moves") || heading;
-    const original = moves.innerHTML;
-    moves.innerHTML = (original + " ").repeat(8);
-    const style = getComputedStyle(moves);
-    const board = card.querySelector(".scout-miniboard");
-    const timeline = card.querySelector(".focus-timeline");
-    const result = {
-      threeLines: moves.scrollHeight > moves.clientHeight &&
-        Math.abs(moves.clientHeight - 3 * parseFloat(style.lineHeight)) < 1 &&
-        style.webkitLineClamp === "3",
-      timelineBelowBoard: !!timeline && board.getBoundingClientRect().bottom <= timeline.getBoundingClientRect().top,
-      movesBelowTimeline: !!timeline && timeline.getBoundingClientRect().bottom < heading.getBoundingClientRect().top,
+  const card = page.locator("#scout-side");
+  const nav = card.locator(".scout-board-nav");
+  await nav.waitFor({ state: "visible" });
+  check(await nav.locator("[data-ft-step]").count() === 2 && !(await nav.locator(".ft-track, .focus-reset").count()),
+    "the line should have only the move strip and two fixed arrows");
+  const strip = nav.locator(".ft-moves");
+  const geometry = () => strip.evaluate((el) => {
+    const r = el.getBoundingClientRect(), board = el.closest("aside").querySelector(".scout-miniboard").getBoundingClientRect();
+    const current = el.querySelector(".is-current")?.getBoundingClientRect();
+    return {
+      belowBoard: board.bottom <= r.top + 1 && board.width > 160,
+      visible: current && current.left >= r.left - 1 && current.right <= r.right + 1,
+      track: [r.left, r.top, r.width, el.scrollLeft].join(),
     };
-    moves.innerHTML = original;
-    return result;
   });
-  check(longLine.threeLines && longLine.timelineBelowBoard && longLine.movesBelowTimeline,
-    `long move lists should use three lines below the board and timeline: ${JSON.stringify(longLine)}`);
+  await page.waitForTimeout(250);
+  const end = await geometry();
+  check(end.belowBoard && end.visible, `show the final move below its board: ${JSON.stringify(end)}`);
+  if (!phone) {
+    const preview = await strip.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const move = [...el.querySelectorAll(".ft-move:not(.is-current)")].reverse()
+        .find((item) => item.getBoundingClientRect().left >= r.left && item.getBoundingClientRect().right <= r.right);
+      const rect = move?.getBoundingClientRect();
+      return move && { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, ply: move.dataset.ply };
+    });
+    if (preview) {
+      await page.mouse.move(preview.x, preview.y);
+      const steady = await strip.evaluate(async (el) => {
+        const frames = new Set();
+        for (let n = 0; n < 16; n++) {
+          await new Promise(requestAnimationFrame);
+          const r = el.getBoundingClientRect();
+          frames.add([r.left, r.top, r.width, el.scrollLeft, el.querySelector(".is-current")?.dataset.ply].join());
+        }
+        return [...frames];
+      });
+      check(steady.length === 1 && steady[0] === `${end.track},${preview.ply}`, `stationary pointer moved the strip: ${steady}`);
+      await page.mouse.move(vp.width - 4, vp.height - 4);
+    }
+  }
+  await nav.locator('[data-ft-step="-1"]').click();
+  check(await nav.locator('[data-ft-step="1"]').isEnabled(), "stepping back enables Next");
+  await nav.locator('[data-ft-step="1"]').click();
+  check(await nav.locator('[data-ft-step="1"]').isDisabled(), "Next stops at the last move");
   // The card paints inside the route's View Transition; give it the fade to land.
   await page.locator("#scout-side .scout-action-analyze").waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
   const sideActions = await page.locator("#scout-side .scout-action-analyze").boundingBox().catch(() => null);
@@ -157,10 +180,10 @@ async function checkPlan(page, vp, consoleErrors) {
   const sideWidth = await page.locator("#scout-side").evaluate((el) => el.getBoundingClientRect().width / el.parentElement.getBoundingClientRect().width);
   check(sideWidth > 0.9 || vp.width > 1020, `line-detail card should span the stacked column, got ${Math.round(sideWidth * 100)}%`);
   if (rows >= 2) {
-    const titleBefore = await page.locator("#scout-side .line-title").textContent();
+    const titleBefore = await page.locator("#scout-side .ft-moves").textContent();
     await page.locator('#scout-results .scout-section[data-scout-color="white"] .line-row').nth(1).evaluate((el) => el.click());
     await page.waitForTimeout(200);
-    const titleAfter = await page.locator("#scout-side .line-title").textContent();
+    const titleAfter = await page.locator("#scout-side .ft-moves").textContent();
     const openRows = await page.locator("#scout-results .scout-line.is-expanded").count();
     check(titleAfter !== titleBefore, `selecting another row should swap the line-detail card (${titleBefore} -> ${titleAfter})`);
     check(openRows === 1, `exactly one row should be open, got ${openRows}`);
