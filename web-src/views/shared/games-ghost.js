@@ -112,6 +112,8 @@ export function mountShow({ board, clock, stack, line, tell }) {
   }
 
   async function play(uci) {
+    // Only on its own turn, and only a legal move.
+    if (chess.turn() !== "w" || !new Chess(chess.fen()).moves({ verbose: true }).some((move) => move.lan === uci)) return;
     const mine = ++ticket;
     const lefty = left;
     await step(uci);

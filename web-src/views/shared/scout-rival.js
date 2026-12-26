@@ -60,8 +60,8 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
     if (!b.width) return;
     const wide = box.right - b.right > 260;
     rival.el.classList.toggle("is-row", !wide);
-    rival.el.style.setProperty("--rival-w", wide ? "170px" : "76px");
-    if (wide) Object.assign(rival.el.style, { left: `${b.right - box.left + 44}px`, top: `${b.top - box.top + b.height * 0.44}px`, right: "", bottom: "" });
+    rival.el.style.setProperty("--rival-w", wide ? "180px" : "76px");
+    if (wide) Object.assign(rival.el.style, { left: `${b.right - box.left + 44}px`, top: `${b.top - box.top + b.height * 0.7}px`, right: "", bottom: "" });
     else Object.assign(rival.el.style, { left: "14px", right: "", top: `${b.bottom - box.top + 46}px`, bottom: "" });
   };
   new ResizeObserver(place).observe(board.board);
