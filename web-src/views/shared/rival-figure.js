@@ -3,7 +3,7 @@ import { html } from "../../html.js";
 
 // Prototype (review branch only): the one across the board, drawn. Two skins,
 // a moss creature and a small robot, with the same moods: idle, confident,
-// thinking, worried, panic, shocked and beaten. Mood changes are CSS classes;
+// thinking, worried, panic, shocked, greedy and beaten. Mood changes are CSS classes;
 // the face's shapes change with them.
 
 const FACES = {
@@ -15,6 +15,7 @@ const FACES = {
     panic: { mouth: "M52 84 Q60 74 68 84 Z", brow: [16, -16] },
     shocked: { mouth: "M56 80 a4 5 0 1 0 8 0 a4 5 0 1 0 -8 0", brow: [-4, 4] },
     beaten: { mouth: "M50 85 Q60 77 70 85", brow: [14, -14] },
+    greedy: { mouth: "M45 76 Q60 94 75 76 Z", brow: [-10, 10] },
   },
   bot: {
     idle: { mouth: "M48 82 H72", brow: [0, 0] },
@@ -24,6 +25,7 @@ const FACES = {
     panic: { mouth: "M46 84 L51 79 L56 84 L61 79 L66 84 L71 79 L74 84", brow: [16, -16] },
     shocked: { mouth: "M55 78 h10 v8 h-10 Z", brow: [-4, 4] },
     beaten: { mouth: "M48 86 Q60 78 72 86", brow: [14, -14] },
+    greedy: { mouth: "M45 77 Q60 92 75 77 Z", brow: [-10, 10] },
   },
 };
 

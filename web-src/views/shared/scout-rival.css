@@ -1,9 +1,5 @@
 /* Prototype (?demo=scout-rival / scout-bot): a scouted opponent across the board. */
 .scout-fx { position: absolute; inset: 0; z-index: 6; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.scout-card rect { fill: var(--panel); stroke: var(--text); stroke-width: 0.03; filter: drop-shadow(0 0.04px 0.06px rgb(10 16 28 / 0.35)); }
-.scout-card path { stroke: var(--muted); stroke-width: 0.06; stroke-linecap: round; }
-.scout-lens circle { fill: color-mix(in srgb, #fff 22%, transparent); stroke: var(--text); stroke-width: 0.09; }
-.scout-lens path { stroke: var(--text); stroke-width: 0.16; stroke-linecap: round; }
 .plan-step path { stroke: var(--arrow-g); stroke-width: 0.11; stroke-dasharray: 0.18 0.14; stroke-linecap: round; animation: plan-in 500ms calc(var(--i) * 420ms) both; }
 .plan-step circle { fill: var(--arrow-g); animation: plan-in 300ms calc(var(--i) * 420ms + 300ms) both; }
 .plan-step text { font: 700 0.34px/1 var(--font); fill: var(--arrow-g); animation: plan-in 300ms calc(var(--i) * 420ms + 300ms) both; }
@@ -12,13 +8,6 @@
 .scout-crack circle { fill: color-mix(in srgb, var(--danger) 20%, transparent); stroke: var(--danger); stroke-width: 0.07; animation: crack-pulse 1.1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .scout-crack path { fill: none; stroke: var(--danger); stroke-width: 0.06; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes crack-pulse { 50% { transform: scale(1.15); opacity: 0.7; } }
-.scout-threat { fill: none; stroke: var(--danger); stroke-width: 0.09; transform-box: fill-box; transform-origin: center; animation: threat 700ms cubic-bezier(.2,1.4,.4,1) 3; }
-@keyframes threat { from { transform: scale(1.8); opacity: 0; } }
-.scout-note { position: absolute; left: 50%; top: 10px; z-index: 9; width: max-content; max-width: 86%; translate: -50% 0; padding: 10px 14px; border-radius: 12px; background: var(--text); color: var(--bg); font: 500 15px/1.4 var(--font); text-align: center; box-shadow: var(--shadow-2); pointer-events: none; }
-.scout-note[hidden] { display: none; }
-.scout-note.is-in { animation: rival-say 300ms cubic-bezier(.2,1.4,.4,1) both; }
-@media (max-width: 760px) { .scout-note { font-size: 13px; top: 6px; } }
-
 .rival-cand path { stroke: color-mix(in srgb, var(--text) 45%, transparent); stroke-width: 0.1; stroke-linecap: round; animation: plan-in 160ms both; }
 .rival-cand circle { fill: color-mix(in srgb, var(--text) 45%, transparent); }
 .rival-cand.is-no { opacity: 0.35; transition: opacity 400ms; }
@@ -27,6 +16,37 @@
 .rival-cand.is-settle circle { fill: var(--warn); }
 .rival-cand.is-sure path { stroke: var(--k-mastered); stroke-width: 0.16; }
 .rival-cand.is-sure circle { fill: var(--k-mastered); r: 0.17; }
-.scout-crack.is-new { animation: plan-in 500ms 200ms both; }
-.scout-crack.is-breaking { animation: crack-break 500ms ease-in forwards; transform-box: fill-box; transform-origin: center; }
+.scout-marks.is-breaking { animation: crack-break 500ms ease-in forwards; transform-box: fill-box; transform-origin: center; }
 @keyframes crack-break { to { opacity: 0; transform: scale(1.8) rotate(12deg); } }
+
+/* Its games: three small boards, each stopped where it took the queen. */
+.scout-games { position: absolute; inset: 0; z-index: 7; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; gap: 2.5%; padding: 0 3%; pointer-events: none; }
+.scout-game { display: grid; gap: 6px; padding: 8px 8px 9px; border-radius: 10px; background: var(--panel); box-shadow: 0 10px 28px rgb(10 16 28 / 0.28); opacity: 0; transform-origin: center; }
+.scout-game.is-in { opacity: 1; }
+.scout-game-head { color: var(--muted); font: 600 11px/1 var(--font); letter-spacing: 0.06em; text-transform: uppercase; }
+.scout-game-board { position: relative; display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; border-radius: 4px; overflow: hidden; }
+.scout-game-board i { display: grid; place-items: center; background: var(--square-light); }
+.scout-game-board i.is-dark { background: var(--square-dark); }
+.scout-game-board i .piece { width: 92%; height: 92%; }
+.scout-game-board svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.scout-game-board .grab { fill: none; stroke: var(--danger); stroke-width: 0.22; stroke-linecap: round; stroke-dasharray: 9; stroke-dashoffset: 9; }
+.scout-game-board .grab-end { fill: none; stroke: var(--danger); stroke-width: 0.12; opacity: 0; transition: opacity 300ms 360ms; }
+.scout-game.is-read .grab { animation: grab-draw 420ms ease-out forwards; }
+.scout-game.is-read .grab-end { opacity: 1; }
+@keyframes grab-draw { to { stroke-dashoffset: 0; } }
+.scout-game-stamp { justify-self: start; padding: 2px 8px 3px; border-radius: 999px; background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); font: 600 12px/1.3 var(--font); opacity: 0; }
+.scout-game.is-read .scout-game-stamp { animation: stamp-in 360ms cubic-bezier(.2,1.5,.4,1) 520ms both; }
+@keyframes stamp-in { from { opacity: 0; transform: scale(1.6) rotate(-6deg); } to { opacity: 1; } }
+.scout-games.is-same .grab { animation: grab-pulse 600ms ease-in-out 2; stroke-dashoffset: 0; }
+.scout-games.is-same .grab-end { opacity: 1; animation: grab-pulse 600ms ease-in-out 2; }
+@keyframes grab-pulse { 50% { stroke-width: 0.34; opacity: 0.6; } }
+@media (max-width: 760px) { .scout-game { padding: 4px 4px 5px; gap: 3px; } .scout-game-head { font-size: 9px; } .scout-game-stamp { font-size: 9px; padding: 1px 5px 2px; } }
+
+/* The queen it cannot leave. */
+.scout-bait circle { fill: color-mix(in srgb, #e0a412 22%, transparent); stroke: #e0a412; stroke-width: 0.07; transform-box: fill-box; transform-origin: center; animation: crack-pulse 1.4s ease-in-out infinite; }
+.scout-marks { animation: plan-in 500ms both; }
+.plan-step.is-key path { stroke: #e0a412; stroke-width: 0.14; }
+.plan-step.is-key circle, .plan-step.is-key text { fill: #e0a412; }
+.rival-cand.is-greed path { stroke: #e0a412; stroke-width: 0.14; filter: drop-shadow(0 0 0.08px #e0a412); }
+.rival-cand.is-greed circle { fill: #e0a412; }
+.rival-cand.is-greed.is-final path { stroke-width: 0.18; }

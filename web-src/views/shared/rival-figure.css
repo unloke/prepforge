@@ -72,3 +72,9 @@
 .rival.is-row .rival-meter { margin: 0; width: 100%; align-self: start; }
 .rival.is-row .rival-meter-label { text-align: left; }
 .rival.is-row .rival-say { top: auto; bottom: calc(100% + 4px); left: 40px; max-width: 220px; border-radius: 14px 14px 14px 4px; }
+
+/* Greedy: a free queen in sight. Gold in the eyes, a grin, a little hop. */
+.is-greedy .rival-mouth { fill: #4a2a2a; }
+.rival-bot.is-greedy .rival-mouth { fill: #5fd0c4; }
+.is-greedy .pupil, .rival-bot.is-greedy .bot-eye { fill: #e0a412; }
+.is-greedy .rival-body { animation: rival-bounce 420ms cubic-bezier(.2,1.4,.4,1) 3; }

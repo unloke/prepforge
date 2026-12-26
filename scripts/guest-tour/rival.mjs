@@ -68,25 +68,29 @@ const step = async (ctx, label, cands, { mid = 0, after = 700, ms = 9000 } = {})
   ctx.log({ step: label, moved, answerMs: t }); await ctx.shot(label);
 };
 const scoutPlan = async (ctx) => {
-  await ctx.wait(1200); await ctx.shot("arrive");
-  await ctx.wait(2300); await ctx.shot("cards");
-  await ctx.wait(2300); await ctx.shot("lens");
-  await ctx.wait(3200); await ctx.shot("revealed");
+  await ctx.wait(1500); await ctx.shot("card1");
+  await ctx.wait(2000); await ctx.shot("card2");
+  await ctx.wait(2300); await ctx.shot("card3");
+  await ctx.wait(1300); await ctx.shot("same");
+  await ctx.wait(1800); await ctx.shot("plan");
+  await ctx.wait(3800); await ctx.shot("ready");
   await step(ctx, "1-e4", ["e2e4"]);
   await step(ctx, "2-Nf3", ["g1f3"]);
-  await step(ctx, "3-d4", ["d2d4"], { mid: 500 });
-  await step(ctx, "4-dxe5", ["d4e5"], { mid: 700 });
-  await step(ctx, "5-Qxf3", ["d1f3"], { mid: 900 });
-  await step(ctx, "6-Bc4", ["f1c4"], { mid: 1000 });
-  await step(ctx, "7-Qb3", ["f3b3"], { mid: 1200, after: 1400 });
-  await ctx.wait(2500); await ctx.shot("end");
+  await step(ctx, "3-Bc4", ["f1c4"], { mid: 300 });
+  await step(ctx, "4-Nc3", ["b1c3"], { mid: 300 });
+  await step(ctx, "5-Nxe5", ["f3e5"], { mid: 900, after: 300 });
+  await ctx.wait(1200); await ctx.shot("5-Nxe5-later");
+  await step(ctx, "6-Bxf7", ["c4f7"], { mid: 600 });
+  const mate = await ctx.tryMove(["c3d5"]); ctx.log({ step: "7-Nd5#", moved: mate, answerMs: 1 });
+  await ctx.wait(700); await ctx.shot("7-mate");
+  await ctx.wait(2200); await ctx.shot("7-mate-later");
 };
 const scoutOff = async (ctx) => {
-  await ctx.wait(9500); await ctx.shot("revealed");
-  await step(ctx, "1-e4", ["e2e4"]);
-  await step(ctx, "2-off-h3", ["h2h3", "a2a3"], { mid: 300, after: 400 });
-  await ctx.wait(1500); await ctx.shot("2-off-later");
-  await step(ctx, "3-off", ["b1c3", "g1f3", "d2d3"], { after: 900 });
+  await ctx.wait(2000); await ctx.shot("early");
+  await step(ctx, "1-e4-cuts", ["e2e4"], { after: 400 });
+  await step(ctx, "2-off-d4", ["d2d4"], { mid: 300, after: 400 });
+  await ctx.wait(1200); await ctx.shot("2-off-later");
+  await step(ctx, "3-off", ["b1c3", "g1f3", "d4e5"], { after: 900 });
 };
 const ghost = async (ctx) => {
   await ctx.wait(1200); await ctx.shot("arrive");
@@ -107,8 +111,6 @@ const RUNS = [
   ["scout-rival", "scout", scoutPlan, ["desktop", "phone"]],
   ["scout-bot", "scout", scoutPlan, ["desktop"]],
   ["scout-rival-off", "scout", scoutOff, ["desktop"]],
-  ["games-ghost", "games", ghost, ["desktop", "phone"]],
-  ["library-tome", "library", tome, ["desktop", "phone"]],
 ];
 for (const [name, page0, steps, kinds] of RUNS) for (const kind of kinds) {
   if (ONLY.length && !ONLY.includes(name)) continue;
