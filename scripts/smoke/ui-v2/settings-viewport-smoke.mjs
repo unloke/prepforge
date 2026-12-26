@@ -383,7 +383,8 @@ async function runViewport(vp) {
   }
   await page.locator(".settings-nav .settings-nav-link", { hasText: "Account" }).click();
   await page.waitForTimeout(300);
-  const connRow = await page.locator("#settings-lichess-accounts .conn-row").first().textContent().catch(() => "");
+  const account = page.locator('#settings-lichess-accounts[aria-busy="false"] .conn-row .conn-user').first();
+  const connRow = await account.textContent().catch(() => "");
   check(/me_user/.test(connRow || ""), `connections should list the real linked account, got "${connRow}"`);
 
   // A failed connection read is not an empty account. Retry stays in this
@@ -407,8 +408,11 @@ async function runViewport(vp) {
   await retry.click();
   await page.locator('#settings-lichess-accounts[aria-busy="true"]').waitFor();
   await shot("connection-loading");
+  // A warm skeleton also contains .conn-row. Wait for the resolved account.
+  check(!(await account.isVisible()), "a pending read must not expose a settled account");
   releaseRead();
-  await page.locator("#settings-lichess-accounts .conn-row").waitFor();
+  await account.waitFor();
+  check((await account.textContent()).trim() === "me_user", "retry should restore the linked account");
   check(!(await retry.isVisible()), "successful retry should clear the error");
   check(await page.locator("#settings-link-lichess").isVisible(), "successful retry should restore account actions");
 
