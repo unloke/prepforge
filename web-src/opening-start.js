@@ -151,7 +151,7 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
     const lastPlayed = game.history({ verbose: true }).at(-1);
     put({ fen: game.fen(), lastMove: lastPlayed ? lastPlayed.from + lastPlayed.to : null, back: true });
     const before = mode === "memory" && !sans.length ? remembered.get(positionOf(game.fen())) : null;
-    point(sans.length ? [] : before ? [before, ...arrows.filter((uci) => uci !== before)] : arrows, before);
+    point(sans.length ? [] : before ? [before] : versus && game.history().length ? [] : arrows, before);
     if (!sans.length) return;
     const left = [...sans];
     // Versus, a picked line is played, not only shown: it joins the game and
@@ -239,6 +239,7 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
   const hint = (event) => {
     if (rows[picked].sans.length) return;
     const uci = event.type === "pointerover" ? rows[event.target.closest("[data-row]")?.dataset.row]?.ucis[0] : null;
+    if (versus && game.history().length) return point(uci ? [uci] : [], uci);
     point(rows.filter((row) => row.ucis.length).map((row) => row.ucis[0]), uci);
   };
   host.addEventListener("pointerover", hint);

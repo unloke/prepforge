@@ -46,9 +46,10 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
   const cast = variant === "scout-cast" ? ["Kai", "Mia", "Leo"] : ["Kai"];
   let who = cast[0];
   const paths = svgEl("svg", { class: "futures-paths", viewBox: "0 0 8 8", "aria-hidden": "true" });
-  const layer = document.createElement("div");
+  const layer = document.createElement("div"), tags = document.createElement("div");
   layer.className = "futures";
-  stack.append(paths, layer);
+  tags.className = "future-tags";
+  stack.append(paths, layer, tags);
   host.classList.add("is-persona");
   // The pointer of whoever is playing, as on Teams.
   const hands = svgEl("svg", { class: "studio", "aria-hidden": "true" });
@@ -107,9 +108,13 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
       const piece = move.promotion || move.piece;
       return { ...reply, move, chess: after, solid: 0.42 + 0.53 * (reply.share / most), from: centerOf(move.from), to: centerOf(move.to), at: parts[i], piece: move.color === "w" ? piece.toUpperCase() : piece };
     });
-    layer.innerHTML = html`${futures.map(({ move, piece, share }) => html`<button type="button" class="future" aria-label="${move.san}, ${Math.round(share * 100)}%">${pieceSvg(piece)}<span class="future-share">${Math.max(1, Math.round(share * 100))}%</span></button>`)}`;
+    layer.innerHTML = html`${futures.map(({ move, piece, share }) => html`<button type="button" class="future" aria-label="${move.san}, ${Math.round(share * 100)}%">${pieceSvg(piece)}</button>`)}`;
+    tags.innerHTML = html`${futures.map(({ share }, i) => html`<span class="future-share who-${TEAM.indexOf(who)}${i ? "" : " is-top"}">${Math.max(1, Math.round(share * 100))}%</span>`)}`;
     futures.forEach((it, i) => {
       it.el = layer.children[i];
+      it.tag = tags.children[i];
+      it.tag.style.left = `${(it.at.x + 0.5 * it.at.w - 0.04) * 12.5}%`;
+      it.tag.style.top = `${(it.at.y + 0.5 * it.at.h - 0.02) * 12.5}%`;
       it.el.style.setProperty("--w", it.at.w);
       it.el.style.setProperty("--h", it.at.h);
       it.path = svgEl("path", { d: "" }, paths);
@@ -129,6 +134,7 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
       const k = Math.max(0, Math.min(1, raw * (1 + futures.length * 0.1) - i * 0.1));
       put(it, back(k));
       it.el.style.opacity = it.solid * out(k);
+      it.tag.style.opacity = Math.max(0, k * 2 - 1);
       it.path.setAttribute("d", k > 0.05 ? ribbon(curve(it.from, it.at, it.bow, 18, Math.min(1, k)), (n) => (0.03 + 0.3 * it.share) * (0.25 + 0.75 * n)) : "");
     }));
     if (mine !== turn || chosen) return;
@@ -169,7 +175,7 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
       return { el: svgEl("circle", { r: 0.025 + 0.02 * ((i * 7) % 3), class: "dust" }, paths), from, drift: { x: from.x + Math.cos(a) * 0.35, y: from.y + Math.sin(a) * 0.35 - 0.12 }, late: ((i * 5) % 11) / 11 * 0.35 };
     }));
     const was = gone.map((it) => Number(it.el.style.opacity) || it.solid), solid = Number(future.el.style.opacity) || future.solid;
-    for (const it of futures) it.el.querySelector(".future-share")?.classList.add("is-gone");
+    for (const it of futures) it.tag.classList.add("is-gone");
     void go(handOf(who), seat, { ms: 520 }).catch(() => {});
     await tween(760, (_, raw) => {
       gone.forEach((it, i) => { it.el.style.opacity = was[i] * Math.max(0, 1 - raw * 4); it.path.style.opacity = 1 - Math.min(1, raw * 2); });
@@ -201,7 +207,7 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
     futures = [];
     chosen = looking = null;
     layer.classList.remove("is-looking");
-    layer.innerHTML = paths.innerHTML = "";
+    layer.innerHTML = paths.innerHTML = tags.innerHTML = "";
     board.setBranchArrows([]);
   }
 

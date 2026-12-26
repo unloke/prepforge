@@ -206,10 +206,8 @@ export function mountShow({ board, clock, stack, line, title, tell }) {
     chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     show(uci);
     // The master's move, faint, where yours went instead.
-    if (chess.history().length === own.fork + 1) {
-      board.setBranchArrows([own.master]);
-      void clock.wait(2200).then(() => { if (own && mine === ticket) board.setBranchArrows([]); });
-    }
+    // The master's move stays on the board, faint, until the visitor's next one.
+    board.setBranchArrows(chess.history().length === own.fork + 1 ? [own.master] : []);
     if (chess.isGameOver()) return;
     await clock.wait(360);
     const replies = await answersTo(chess.fen());

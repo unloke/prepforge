@@ -11,6 +11,6 @@
 .own-flag { position: absolute; top: -9px; bottom: -4px; left: calc(var(--i) * (100% + 2px) / var(--span) - 1px); width: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; animation: own-flag 520ms cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 .own-flag::before { content: ""; position: absolute; top: 0; left: 3px; border-style: solid; border-width: 5px 0 5px 10px; border-color: transparent transparent transparent var(--accent); }
 @keyframes own-flag { from { transform: translateY(-14px); opacity: 0; } }
-.own-by.is-yours { color: var(--accent-text); font-weight: 500; }
+.own-by.is-yours { color: var(--accent-text); font-size: 15px; font-weight: 600; }
 .first-board:has(.own-reel) > .first-line { height: 30px; padding-top: 6px; }
 @media (prefers-reduced-motion: reduce) { .own-ply, .own-flag, .own-hint { animation: none; } }

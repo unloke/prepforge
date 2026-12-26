@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [claude/project-thread-jnebj7]
-    paths: ["scripts/guest-tour/**", ".github/workflows/guest-tour.yml"]
+    paths: ["scripts/guest-tour/**", ".github/workflows/guest-tour.yml", "web-src/**"]
 jobs:
   tour:
     runs-on: ubuntu-latest
@@ -56,6 +56,18 @@ jobs:
         run: |
           echo "=====LOG=====" && cat out/guest-tour/${{ matrix.browser }}/log.json
           tail -30 /tmp/api.log
+          if [ "${{ matrix.browser }}" = chromium ]; then
+            sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1 || true
+            for d in out/guest-tour/chromium/video/*/; do
+              v=$(ls "$d"*.webm | head -1); n=$(basename "$d")
+              ffmpeg -loglevel error -y -i "$v" -vf "scale='min(960,iw)':-2,fps=20" -c:v libx264 -crf 30 -preset veryfast -pix_fmt yuv420p -movflags +faststart "out/guest-tour/chromium/$n.mp4" || true
+            done
+            for f in out/guest-tour/chromium/*.mp4; do
+              echo "=====IMG $(basename "$f")====="
+              base64 -w 0 "$f"; echo
+              echo "=====END====="
+            done
+          fi
           for f in out/guest-tour/${{ matrix.browser }}/*.jpg; do
             echo "=====IMG $(basename "$f")====="
             base64 -w 0 "$f"; echo

@@ -1,7 +1,9 @@
 /* Prototype (?demo=scout-persona / scout-cast): a player's likeliest moves, with their chances. */
-.future-share { position: absolute; right: 4%; bottom: 5%; padding: 1px 5px 2px; border-radius: 6px; background: var(--text); color: var(--bg); font: 600 clamp(10px, 1.1vw, 13px)/1.2 var(--font); pointer-events: none; transition: opacity 200ms var(--ease-out); }
-.future-share.is-gone { opacity: 0; }
-.future.is-seen .future-share { scale: calc(1 / var(--size)); }
+.future-tags { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.future-share { position: absolute; translate: -100% -100%; padding: 2px 7px 3px; border-radius: 7px; background: var(--who); color: #fff; font: 600 clamp(11px, 1.15vw, 14px)/1.2 var(--font); box-shadow: 0 1px 3px rgb(10 16 28 / 0.25); opacity: 0; transition: opacity 200ms var(--ease-out); }
+.future-share:not(.is-top) { background: color-mix(in srgb, var(--who) 18%, var(--bg)); color: var(--who); box-shadow: none; }
+.future-share.is-gone { opacity: 0 !important; }
+.futures.is-looking ~ .future-tags .future-share { opacity: 0.25; }
 .is-persona .studio { z-index: 6; }
 .cast { display: flex; gap: 6px; margin-inline-start: auto; margin-inline-end: 8px; align-self: center; }
 .cast-tag { padding: 3px 10px 4px; border: 1.5px solid var(--who); border-radius: 7px; background: none; color: var(--who); font: 500 13px/1.2 var(--font); cursor: pointer; }

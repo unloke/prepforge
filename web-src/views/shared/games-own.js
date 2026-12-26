@@ -23,7 +23,7 @@ export function mountShow({ board, clock, line, tell }) {
   line.insertAdjacentHTML("beforeend", html`<span class="reel-by own-by"></span>`);
   const reel = line.previousElementSibling, by = line.querySelector(".own-by");
   let chess = new Chess(), left = null, ticket = 0, looking = null; // left: the ply that left the book
-  let known = null;
+  let known = null, shownBook = []; // the book's move where the game left it, shown until the next move
   const book = () => (known ||= new Set(openingBook().entries.flatMap(({ at }) => at)));
 
   function paintReel() {
@@ -38,6 +38,7 @@ export function mountShow({ board, clock, line, tell }) {
     tell(chess);
     showTaken(chess);
     paintReel();
+    board.setBranchArrows(shownBook);
     by.textContent = left === null ? (chess.history().length ? "In the book" : "") : `Left the book at move ${(left >> 1) + 1}`;
     by.classList.toggle("is-yours", left !== null);
     if (chess.isCheckmate()) void finale.mate(chess, { won: chess.turn() === "b" }).catch(() => {});
@@ -50,11 +51,7 @@ export function mountShow({ board, clock, line, tell }) {
     if (left === null && !book().has(positionOf(chess.fen()))) {
       left = chess.history().length - 1;
       const went = repliesTo(before, 2).map(({ uci: it }) => it).filter((it) => it !== uci && book().has(positionOf(new Chess(before).move({ from: it.slice(0, 2), to: it.slice(2, 4), promotion: it[4] }).after)));
-      if (went.length) {
-        board.setBranchArrows(went.slice(0, 1));
-        const mine = ticket;
-        void clock.wait(2400).then(() => { if (mine === ticket) board.setBranchArrows([]); });
-      }
+      shownBook = went.slice(0, 1);
     }
     return move;
   }
@@ -62,6 +59,7 @@ export function mountShow({ board, clock, line, tell }) {
   async function play(uci) {
     if (looking !== null) return;
     const mine = ++ticket;
+    shownBook = [];
     apply(uci);
     show(uci);
     if (chess.isGameOver()) return;
@@ -69,7 +67,9 @@ export function mountShow({ board, clock, line, tell }) {
     const replies = await answersTo(chess.fen());
     if (mine !== ticket || chess.turn() !== "b") return;
     const reply = pickReply(replies).uci;
+    const leftBefore = left;
     apply(reply);
+    if (leftBefore === null && left !== null) shownBook = [];
     show(reply, { carried: true });
   }
 
