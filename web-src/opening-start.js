@@ -114,6 +114,22 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
   let thinking = 0;
   const mine = () => side[0];
   const lockedAt = (fen) => versus && fen.split(" ")[1] !== mine();
+  // Prototype (?demo=library-tree / library-books): the Library's idea drawn
+  // over its board until the visitor reaches for a list row or the idea itself.
+  const conceptKind = { "library-tree": "tree", "library-books": "books" }[demoVariant()] || "";
+  let concept = null;
+  const starters = () => STARTERS[side].map(({ name, line }) => {
+    const entry = openingBook().entries.find((it) => it.name === name && it.line === line);
+    return { name, sans: line, lines: linesFrom(entry.at.at(-1)) };
+  });
+  async function mountConcept() {
+    const stack = host.closest(".start-stage")?.querySelector(".board-stack");
+    if (!conceptKind || !stack) return;
+    if (concept) return concept.setOpenings(starters());
+    const mod = conceptKind === "tree" ? await import("./views/shared/library-tree.js") : await import("./views/shared/library-books.js");
+    concept = (mod.mountTree || mod.mountBooks)({ stack, openings: starters(), onPick: (i) => { concept.stage.away(); if (game.history().length) { game = new Chess(); read({ first: true }); } pick(i); } });
+  }
+  if (conceptKind) host.addEventListener("click", (event) => { if (concept && !event.target.closest("[data-side]")) concept.stage.away(); });
 
   const put = (position) => {
     shown = position.fen;
@@ -238,6 +254,7 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
       side = next;
       localStorage.setItem(SIDE_KEY, side);
       if (!game.history().length) read({ first: !versus });
+      if (concept) void mountConcept();
       paint({ focus: `[data-side="${side}"]` });
       draw();
       return answerIfDue();
@@ -285,6 +302,7 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
       paint();
       draw();
       answerIfDue();
+      void mountConcept();
     },
     play,
     stop,

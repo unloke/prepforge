@@ -1,0 +1,30 @@
+/* Prototypes (?demo=scout-piles / scout-heat): Scout's idea over its board. */
+.concept-piles .chip-box { fill: none; stroke: var(--line-strong); stroke-width: 0.35; }
+.concept-piles .chip-name { font: 500 3px/1 var(--font); fill: var(--muted); }
+.concept-piles .chip.is-on .chip-box { fill: var(--text); stroke: var(--text); }
+.concept-piles .chip.is-on .chip-name { fill: var(--bg); }
+.concept-piles .chip:focus, .concept-piles .pile:focus { outline: none; }
+.concept-piles .piles-head { font-size: 4.6px; }
+.concept-piles .piles-plan { font: 600 3.6px/1 var(--font); fill: var(--accent-text); }
+.concept-piles .card { fill: var(--panel); stroke: color-mix(in srgb, var(--text) 45%, transparent); stroke-width: 0.22; }
+.concept-piles .card.pile-0 { fill: var(--accent); stroke: none; }
+.concept-piles .card.pile-1 { fill: color-mix(in srgb, var(--accent) 55%, var(--bg)); stroke: none; }
+.concept-piles .card.pile-2 { fill: color-mix(in srgb, var(--accent) 32%, var(--bg)); stroke: none; }
+.concept-piles .card.pile-3 { fill: color-mix(in srgb, var(--accent) 18%, var(--bg)); stroke: none; }
+.concept-piles .pile-hit { fill: transparent; }
+.concept-piles .pile:hover .pile-hit { fill: color-mix(in srgb, var(--accent) 8%, transparent); }
+.concept-piles .pile-san { font: 600 3px/1 var(--font); fill: var(--text); }
+.concept-piles .pile-share { font: 500 2.8px/1 var(--font); fill: var(--muted); }
+.concept-piles .flow { fill: none; stroke: color-mix(in srgb, var(--accent) 45%, transparent); stroke-linecap: round; }
+.concept-piles .next-bar { fill: color-mix(in srgb, var(--accent) 30%, var(--bg)); }
+.concept-piles .next-bar.is-top { fill: var(--accent); }
+.concept-piles .next-san { font: 500 2.8px/1 var(--font); fill: var(--text); }
+
+.heat { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.heat-cell { position: absolute; left: calc(var(--x) * 12.5%); top: calc(var(--y) * 12.5%); width: 12.5%; height: 12.5%; background: var(--warn); opacity: calc(var(--heat, 0) * 0.72); transition: opacity 360ms var(--ease-out); }
+.heat-cell.is-top { box-shadow: inset 0 0 0 3px var(--text); }
+.heat-dots { position: absolute; inset: 0; z-index: 4; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.heat-dot { fill: var(--text); }
+.heat-who { display: flex; gap: 6px; margin-inline-start: auto; margin-inline-end: 8px; align-self: center; }
+.heat-tag { padding: 3px 10px 4px; border: 1.5px solid var(--line-strong); border-radius: 7px; background: none; color: var(--muted); font: 500 13px/1.2 var(--font); cursor: pointer; }
+.heat-tag[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--bg); }

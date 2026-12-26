@@ -1,0 +1,29 @@
+/* Prototypes (?demo=games-threads / games-sheets): Games' idea over its board. */
+.concept-threads .spine { stroke: var(--text); stroke-width: 0.9; stroke-linecap: round; }
+.concept-threads .dot { fill: var(--text); }
+.concept-threads .node-san { font: 500 2.6px/1 var(--font); fill: var(--muted); }
+.concept-threads .node.is-picked .node-san { fill: var(--text); font-weight: 700; }
+.concept-threads .bubble { fill: color-mix(in srgb, var(--accent) 22%, var(--bg)); stroke: var(--accent); stroke-width: 0.45; transition: r 300ms var(--ease-out); }
+.concept-threads .node.is-most .bubble { fill: var(--accent); }
+.concept-threads .bubble-n { font: 700 3px/1 var(--font); fill: var(--accent-text); pointer-events: none; }
+.concept-threads .node.is-most .bubble-n { fill: var(--on-accent, #fff); }
+.concept-threads .thread { fill: none; stroke: color-mix(in srgb, var(--text) 30%, transparent); stroke-width: 0.35; stroke-linecap: round; }
+.concept-threads .thread.peel { stroke: color-mix(in srgb, var(--accent) 70%, transparent); stroke-width: 0.45; }
+.concept-threads .thread-end { fill: var(--accent); }
+.concept-threads .callout-head { font-size: 4.6px; }
+.concept-threads .callout-sub { font-size: 2.9px; fill: var(--muted); }
+.concept-threads .callout-line { stroke: var(--accent); stroke-width: 0.35; stroke-dasharray: 0.8 0.8; }
+.concept-threads .node:focus { outline: none; }
+
+.concept-sheets .sheet-paper { fill: var(--panel); stroke: var(--line); stroke-width: 0.25; }
+.concept-sheets .sheet-who { font: 500 2.6px/1 var(--font); fill: var(--muted); }
+.concept-sheets .sheet-prep .sheet-who { font-size: 3.6px; fill: var(--text); }
+.concept-sheets .sheet-cell.is-prep { fill: var(--key); }
+.concept-sheets .sheet-col:hover .sheet-cell { fill: var(--key-hover); }
+.concept-sheets .sheet-col:focus { outline: none; }
+.concept-sheets .sheet-san { font: 500 2.7px/1 var(--font); fill: var(--text); }
+.concept-sheets .sheet-san.is-after { fill: var(--label); }
+.concept-sheets .sheet-san.is-left { font-weight: 700; }
+.concept-sheets .sheet-mark { fill: color-mix(in srgb, var(--warn) 45%, transparent); }
+.concept-sheets .sheet-band { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-width: 0.4; }
+.concept-sheets .sheet-note { font-size: 4px; fill: var(--accent-text); }

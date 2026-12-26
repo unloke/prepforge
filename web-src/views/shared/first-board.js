@@ -19,6 +19,10 @@ const SHOWS = {
   "games-own": () => import("./games-own.js"),
   "scout-persona": () => import("./scout-persona.js"),
   "scout-cast": () => import("./scout-persona.js"),
+  "games-threads": () => import("./games-threads.js"),
+  "games-sheets": () => import("./games-sheets.js"),
+  "scout-piles": () => import("./scout-piles.js"),
+  "scout-heat": () => import("./scout-heat.js"),
 };
 
 // The last name the moves passed through.
