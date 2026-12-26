@@ -65,6 +65,17 @@ within the current card so a second device can continue a partially played
 line. The server validates the target against the live, accessible nodes
 before saving its ID.
 
+## Preview and recall
+
+Library previews use the upcoming card’s `repertoire_id` and `node_id` to open
+the position before the requested move. Train lists the upcoming positions
+without changing the queue scope. Mixed queues count a shared move once.
+Blitz times only the first recall. Demonstrations and immediate retries are untimed.
+
+Completed runs in History belong to the current browser and account. Signing
+into an existing account merges server-side progress but leaves guest History
+under the guest identity.
+
 ## Rehearse
 
 Rehearse is a smart session with scope `rehearse`: every own move of one
@@ -164,6 +175,10 @@ node tests/e2e/train_repertoire_flow_smoke.mjs
 Browser captures go to `out/train-repertoire-flow/`.
 
 ## Practice opponent and review handoff
+
+Practice indexes the API’s `fen_after` for each node reachable through enabled
+ancestors. A transposition can resume a prepared line even when the moves were
+played in a different order.
 
 A successful Explorer read with no usable book reply hands the rest of the game
 to Maia. Later positions skip Explorer; taking back resets that out-of-book

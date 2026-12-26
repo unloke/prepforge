@@ -4,7 +4,7 @@
 
 ## Local setup
 
-CI and production use Python 3.11; CI uses Node.js 22. Install
+Use Python 3.11 and Node.js 22 to match CI. Install
 [uv](https://docs.astral.sh/uv/), then run from the repository root:
 
 ```sh
@@ -83,9 +83,23 @@ defines the merge checks, including PostgreSQL, browser engines and Docker.
 | Workspace layouts | `npm run smoke:ui-v2` (build first; requires a Chromium browser) |
 | Browser Stockfish | `npm run smoke:stockfish` |
 
-The default Python suite
-excludes browser E2E tests; CI runs those with Playwright and Chromium installed.
-See the workflow for the selected E2E commands and service setup.
+Check the built asset sizes with `node scripts/check-bundle-size.mjs`.
+The default Python suite excludes browser E2E tests. Real-API smokes use an
+isolated database migrated to head and a local server on port 9876. See the
+[workflow](../.github/workflows/ci.yml) for setup.
+
+### Responsive UI checks
+
+Measure the usable viewport in CSS pixels. In a 375 × 550 window, open a fork,
+increase the height to 620, then shrink it again. Verify that the move tree,
+branch picker and navigation remain usable. Rotate to 667 × 310 and check Flip.
+On a portrait tablet, check the Analyze stepper below the chart. Test the PGN
+editor with the keyboard open and with a nonzero visual viewport offset.
+
+Compare first load and repeat visits with the [same test data](assets/README.md).
+[`shape.js`](../web-src/shape.js) stores masked layout snapshots per account.
+An empty snapshot leaves the page's first-load placeholders in charge.
+Check failure and retry as well as success.
 
 ## Source map
 

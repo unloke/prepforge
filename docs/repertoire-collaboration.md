@@ -44,10 +44,13 @@ the repertoire query dropped from 3.09 ms with a message scan to 0.15 ms with
 `ix_position_messages_thread_id` in an in-memory SQLite run. No cache or data cap
 was added.
 
-Atlas opens from the route map beside the repertoire color, or More → Explore.
-It presents a branching route map, Preparation index, a five-facet radar and raw
-move, route, fork and depth counts. Whole repertoire selects the root; Current
-position selects its subtree. Disabled subtrees are excluded.
+## Atlas
+
+Open [Atlas](assets/repertoire-atlas.png) from the tree beside the repertoire name
+or **More → Explore**. It shows the Preparation index, a five-axis radar, up to
+five major branches and totals for routes, moves and depth. Select a move before
+opening Atlas to switch between **Whole repertoire** and **Current position**.
+Disabled subtrees are excluded.
 
 A cancellable worker validates legal moves and merges equivalent positions only
 within scope. It reads prepared/mainline flags and no annotations, engine, LLM or
@@ -88,8 +91,8 @@ reviews and observed likes. Earlier course-clarity labels are not repertoire
 quality labels and cannot validate this move-only profile. High likes are
 positive-unlabeled reception evidence; low or missing likes remain unknown.
 
-Imprint separately reports the percentage of enabled own-side moves marked
-mastered, with no score before training. Shared views omit Imprint. A 2,000-node
-route uses combined SVG paths rather than one element per edge.
+The **learned** percentage counts mastered moves among enabled own-side moves.
+A dash means no moves have been trained. Shared repertoires and public links
+omit this personal metric.
 
-Schema authority: Alembic revision `8e4a6c2d0f91`, following `7b3e5a9c1d2f`.
+[Migration 8e4a6c2d0f91](../migrations/versions/8e4a6c2d0f91_position_discussions.py) introduced position discussions.

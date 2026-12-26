@@ -1,7 +1,9 @@
 # Browser engine implementation
 
-The migration is implemented. This page describes current source locations; the
-original phased plan is on the `history` branch.
+[Documentation](README.md) · [Model setup](DEPLOYMENT.md#hugging-face-asset-pin-required-in-production)
+
+Stockfish evaluates positions. Maia3 predicts human choices. Scout uses a separate
+opponent policy. All three run in browser workers.
 
 - Stockfish: `web-src/engine/stockfish-provider.js`; assets and manifest are synced
   by `scripts/sync-stockfish.mjs` from the installed Stockfish package.
@@ -16,10 +18,10 @@ original phased plan is on the `history` branch.
 - Export and parity tooling: `scripts/export_maia3_onnx.py`, the provider harness,
   and the existing engine tests/smokes.
 
-The public/default flow currently computes engines in the browser. Legacy plan
-references to server engine endpoints, unfinished phases, or provisional artifact
-choices are not descriptions of current endpoints or new product requirements.
-Use the live configuration and manifests to determine available backends and assets.
+Scout reads [opponent-model.manifest.json](../web-src/public/maia3/opponent-model.manifest.json)
+through `opponent-model-worker.js`. Its pinned asset URL is independent of the
+Maia3 ONNX base. Both manifests ship in the app. The browser downloads model
+weights separately.
 
 Engine glue/worker lifecycle and cross-origin asset behavior are covered by
 provider and browser smoke checks. See `package.json`, CI, and

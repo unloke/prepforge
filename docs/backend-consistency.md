@@ -68,6 +68,12 @@ lands on its nearest surviving ancestor. A superseded asynchronous selection
 cannot repaint the board. Queued children resolve an acknowledged parent even
 when that acknowledgement arrives during local move calculation.
 
+Generate and Coverage share [savePlan](../web-src/save-plan.js). After a
+retriable error, **Retry same save** reuses the request and `operation_id`
+while the original context is still current. The API checks the owner's receipt.
+Matching requests return the saved summary and IDs. A different payload with
+the same ID returns HTTP 409.
+
 Local branch deletion registers its pending tombstone and rebuilds the tree before
 awaiting position selection. Undo restores and renders the subtree before its
 selection await too. The deletion commits after the undo window, or when pending

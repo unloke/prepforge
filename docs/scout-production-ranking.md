@@ -27,6 +27,17 @@ The former `web-src/scout-path-guard.js` and `?scoutV13=1` experimental runtime 
 and moved to the `history` branch. Historical material on the `history` branch does not
 constrain current production ranking.
 
+## Reading the report
+
+**Chance** uses ≈ for model estimates. A historical percentage counts the
+filtered games reaching the position before the reply. A dash means the value
+is unavailable. **Add all gaps** takes unprepared lines matching the active
+opening prefix and colour. **Find mistakes** checks both colours for the
+selected time control.
+
+A missing GPU backend makes the plan unavailable. Model or engine failures
+offer a retry. The report does not substitute guessed lines.
+
 ## Anchors
 
 A line's evidence is its **anchor**: the deepest prefix ending on an opponent

@@ -1,9 +1,10 @@
 # Deploy PrepForge Chess
 
-PrepForge Chess is a FastAPI + Postgres SaaS (`prepforge_chess.api`): a multi-tenant
-server that stores accounts, repertoires, and progress, and serves the built browser
-SPA. Stockfish and Maia3 run **in the browser** (WASM / ONNX) — the server never
-computes chess, so the deploy image carries no engine binaries.
+[Documentation](README.md) · [Local setup](development.md#local-setup) · [Checks](development.md#validation)
+
+FastAPI serves the built app and stores accounts, repertoires, analyses and
+progress in PostgreSQL. The browser runs Stockfish and the prediction models.
+Deploy the server and static assets together. GitHub Pages alone cannot serve the API.
 
 ## Render (current production setup)
 
@@ -65,17 +66,12 @@ Sign-in also caps failed attempts per account: 10 per 15 minutes from one
 address, and 200 a day from all addresses together, so a single address cannot
 lock the owner out. A completed password reset clears the daily count.
 
-### Breaking schema (compact storage)
+### Schema upgrades
 
-Alembic head `c7e8f9a0b1c2` rebuilds domain chess tables into the compact
-representation (`games.uci_blob`, `positions`, deduplicated `engine_evaluations`,
-sparse `moves` / `opening_nodes`). There is **no legacy-data migration**.
-
-The old schema is not supported. This deploy currently has no real user data —
-`alembic upgrade head` (Dockerfile `CMD`) should initialize the **current**
-schema. Identity/auth tables are not part of that rebuild. If a previous
-environment still has the old domain tables, the upgrade drops and recreates
-them; do not expect old games/repertoires to survive.
+The container runs `alembic upgrade head` before starting the API. Check
+`alembic current` and `alembic heads` before upgrading an existing database.
+Verify a restorable backup first. Revision `c7e8f9a0b1c2` rebuilds the chess
+tables and discards their previous contents. Later revisions follow it.
 
 ### Post-deploy checklist
 
@@ -95,14 +91,14 @@ See `src/prepforge_chess/api/config.py` for the full settings list and defaults.
 
 `PREPFORGE_MAIA3_ASSET_BASE` must use a **commit hash URL**, not `/resolve/main/`. Branch refs can drift silently when files are re-uploaded.
 
-Current pinned commit (Andy108/prepforge-maia3 HEAD as of 2026-06-17):
+Use the pin in [render.yaml](../render.yaml) or [.env.example](../.env.example)
+with its trailing slash. Restart the service after changing this setting.
 
-```
-https://huggingface.co/Andy108/prepforge-maia3/resolve/77fcb55654f1fad83ee9e987b973ddee7d7fa459/
-```
-
-Set both env vars in the Render dashboard to that base (with trailing slash). No rebuild
-needed — only a service restart. Re-pin when you upload new ONNX/WASM artifacts.
+Scout's opponent policy uses the `asset_base` in its own
+[manifest](../web-src/public/maia3/opponent-model.manifest.json). Updating
+that pin requires a rebuild. The Python wheel includes both `*.manifest.json`
+files and their compressed copies. Keep `.onnx`, `.onnx.data` and `.bin`
+weights out of the wheel. Verify model downloads from the deployed origin.
 
 ### Stockfish engine
 
@@ -207,54 +203,9 @@ Use clientlog volume to decide engine graceful-failure priority (stability plan 
 
 ## Local development
 
-**Python 3.11** is required for server work (CI and production match). Use a project
-venv so Windows' default Python 3.8 does not shadow the install.
-
-`npm run build` writes the SPA (git-ignored) into
-`src/prepforge_chess/web/static/`; the local server, the browser smokes and the
-static-serving tests read that tree, so run it after every `web-src/` change.
-
-### Option A — uv (recommended)
-
-```powershell
-uv sync --extra server --extra dev    # from uv.lock into .venv
-npm ci; npm run build
-$env:DATABASE_URL="sqlite:///dev.sqlite3"   # optional; SQLite is the dev default
-uv run alembic upgrade head
-uvicorn prepforge_chess.api.main:app --reload
-```
-
-### Option B — pip + venv
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[server,dev]"
-npm ci; npm run build
-.\.venv\Scripts\python.exe -m alembic upgrade head
-uvicorn prepforge_chess.api.main:app --reload
-```
-
-Open http://127.0.0.1:8000 (interactive API docs at `/docs`).
-
-### Quality gates (match CI)
-
-```powershell
-uv run ruff check src tests
-uv run pytest -q
-$env:DATABASE_URL="sqlite:///ci_alembic.sqlite3"
-uv run alembic upgrade head
-uv run alembic check
-npm test -- --run
-npm run build
-node scripts/check-bundle-size.mjs
-```
-
-E2E (opt-in — Playwright + Chromium + live Lichess; excluded from default `pytest -q`):
-
-```powershell
-npx playwright install chromium   # one-time
-uv run pytest -q -m e2e tests/e2e
-```
+Follow [local setup](development.md#local-setup) and [validation](development.md#validation).
+For a schema check, use a fresh local database and run `uv run alembic upgrade head`
+followed by `uv run alembic check`.
 
 ## Data lifecycle operations
 
@@ -290,19 +241,3 @@ docker run --rm -p 8000:8000 prepforge-chess
 The image builds the SPA in a Node stage, so no local `npm run build` is needed
 before it. Then open http://127.0.0.1:8000 — with no `DATABASE_URL` set, the app
 falls back to a local SQLite file under `data/`.
-
-## Manual GitHub upload
-
-If you do not want to push with git, upload the repository files to GitHub using
-the web UI. Do not upload local-only folders such as `data/`, `engines/`, `build/`,
-`.venv/`, `.pytest_cache/`, `.ruff_cache/`, or `web-src/public/maia3/` (git-ignored
-Maia3 weights).
-
-## About GitHub Pages
-
-GitHub Pages can host a marketing/demo or redirect page, but it cannot run this app's
-`/api/...` endpoints — accounts, repertoires, Stockfish/Maia3 asset hosting and OAuth
-all depend on the FastAPI server. A Pages-only deployment isn't possible
-without removing those features.
-
-Configuration names: `DATABASE_URL` for the database; `PREPFORGE_<SETTING>` for every other API setting.

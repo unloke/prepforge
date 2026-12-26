@@ -65,6 +65,11 @@ for that colour. The demonstration move prioritizes mainlines, then repertoire
 ID and node ID in ascending order. The credited moves retain their own source
 trees regardless of which book supplied the example.
 
+Scout passes the preparing player's colour to Analyze in the PGN header
+`PrepForgeSide`. Flipping the board leaves that colour unchanged. A repertoire
+departure needs a known side to become a Retry question. The header grants no
+linked-account credit.
+
 ## What counts as a miss
 
 - Matching follows the game by position (`services/repertoire_matching.py`): a
@@ -117,27 +122,5 @@ game-id idempotency. This behavior is preserved and documented on the endpoint.
 
 ## Validation
 
-Base: `e1a9ce1` (origin/main at worktree creation).
-Branch: `fix/compare-identity-boundary`. No merge performed.
-
-- Targeted Lichess/training: **124 passed, 6 skipped**.
-- Full backend: **652 passed, 12 skipped, 5 E2E deselected**.
-- Ruff **0.15.17** (the version in `uv.lock`): passed `ruff check src tests`.
-- SQLite Alembic upgrade + check: passed, no drift.
-- ESLint: passed. Vitest: **109 files / 1,640 tests passed**.
-- Production Vite build + bundle-size gate: passed.
-- Stockfish browser UCI / Settings smoke: passed.
-- E2E build, Scout / refutation / axe / eval-chart: **4 passed**.
-- Geometry: passed at 390, 1024, 1180, 1200, and 1440 pixels using installed Chrome.
-
-PostgreSQL execution was unavailable locally: no `TEST_POSTGRES_URL`, PostgreSQL
-service, or Docker executable. Ten full-suite skips are PostgreSQL-dependent;
-the remaining two require native Stockfish and Maia3 model assets. PostgreSQL
-concurrency is therefore covered in code/CI but is not claimed locally verified.
-
-Windows environment notes: the reused virtualenv points its editable package at
-an older checkout. Set `PYTHONPATH=D:/auto_art/prepforge-identity-boundary/src`
-for Alembic and subprocess E2E commands. Pytest uses the repository's configured
-`pythonpath = ["src"]`. Initial Alembic/E2E runs without this override exercised
-the old checkout; the results above are the corrected worktree runs. The global
-Ruff was 0.16.8 with broader defaults; validation used the lockfile version.
+Run the [validation checks](development.md#validation) from the current checkout.
+The [CI workflow](../.github/workflows/ci.yml) exercises PostgreSQL concurrency.

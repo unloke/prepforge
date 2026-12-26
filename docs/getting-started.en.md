@@ -1,0 +1,44 @@
+# Your first opening
+
+[Open PrepForge](https://prepforge-w0c5.onrender.com) · [中文操作指南](getting-started.md) · [All docs](README.md)
+
+## 1. Save a line
+
+In **Library**, choose White and **Your own moves**. Play `1. e4 e5 2. Nf3 Nc6 3. Bb5` and press **Start**. If you only played your opponent's move, the editor opens so you can add your reply.
+
+Have a repertoire already? Use **Import PGN**. Study chapters that connect to the tree merge on import. Check the list of skipped chapters for missing starting positions.
+
+## 2. Practice
+
+In **Train**, choose a repertoire or mix your active ones.
+
+| Goal | Choose |
+| --- | --- |
+| Review the moves due today | **Drill** → **Due queue** |
+| Work through one repertoire | **Rehearse** |
+| Play a game | **Practice** → Maia, Lichess Explorer or your repertoire |
+
+**Blitz** gives you ten seconds on the first recall. Demonstrations and immediate retries are untimed. Choose **Drill missed** to revisit mistakes.
+
+## 3. Check a game
+
+Paste a PGN into **Analyze**, or link Lichess in **Settings** and open **Games**. Select a game to see where either side left your preparation.
+
+In the [example review](assets/game-review.png), White played `3.Bc4`. The line you saved uses `3.Bb5`. To keep both, choose **+ Repertoire** on the departure in **Game Report**. To retry a missed repertoire move, PrepForge needs to know which side you played.
+
+Only games from your linked accounts can update your review schedule automatically.
+
+## 4. Prepare another reply
+
+In **Repertoire**, select `2.Nf3` and open **Coverage** → **Current branch** → **Scan**. Select a gap, then **Preview** → **Add & practice**. Leaving the branch clears the old selection.
+
+- **Generate moves** extends a line. **Reply target** sets a weighted goal. Coverage estimates remaining gaps separately.
+- **Atlas** shows the main branches and preparation scores. Open it from the small tree beside the repertoire name.
+- **Scout** uses the opponent's colour. Filter by opening before choosing **Add all gaps**. An ≈ marks a model estimate.
+- **More → Collaborate** lets you share a repertoire and discuss a position with teammates.
+
+## Saving your work
+
+Start as a guest. **Sign up** keeps your guest identity. Signing in to an existing account merges server-side repertoires and training progress. **History** stays in the browser under the original account.
+
+If a generated plan fails to save, choose **Retry same save** before changing repertoires. If a model fails to load, check **Settings → Engine**.
