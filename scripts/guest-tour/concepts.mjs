@@ -15,6 +15,8 @@ const VIEWPORTS = {
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: BROWSER !== "webkit" ? true : undefined, hasTouch: true },
 };
 const VERSIONS = [
+  ["none-teams", "#/teams", [1500, 4000]],
+  ["none-games", "#/games", [1500, 6000]],
   ["library-tree", "", [1200, 2600, 6000, 11000, 18000], ".bough >> nth=1"],
   ["library-books", "", [1200, 3500, 6500, 10000], ".book >> nth=2"],
   ["games-threads", "#/games", [1200, 3000, 6000, 10000], ".node.is-most"],

@@ -24,7 +24,7 @@ export function mountTree({ stack, openings, onPick }) {
     const day = svgEl("text", { x: 5, y: 8, class: "tree-day serif" }, head);
     const streak = svgEl("g", { class: "tree-streak", transform: "translate(86 8)" }, head);
     svgEl("path", { class: "tree-flame", d: "M-1.6 0.8c0-2.6 2-3.4 1.6-6.2 2.6 1.6 4 4 3.3 6.4.8-.5 1.1-1.3 1.2-2.2 1.2 1.2 1.6 2.6 1.2 4-.5 1.7-2 2.8-3.7 2.8s-3.6-1.4-3.6-4.8Z" }, streak);
-    const count = svgEl("text", { x: 5, y: 0.8, class: "tree-count" }, streak);
+    const count = svgEl("text", { x: 7, y: 0.8, class: "tree-count" }, streak);
     // Boughs fan out over the top of the trunk; leaves cluster at their ends.
     const n = openings.length, boughs = openings.map((opening, i) => {
       const a = (-165 + (150 * (i + 0.5)) / n) * Math.PI / 180, r = 30 + (i % 2) * 7;
@@ -43,11 +43,11 @@ export function mountTree({ stack, openings, onPick }) {
         return { el, fresh: 0.1, k };
       });
       // The name stands beyond the leaves, away from the trunk, never off the picture.
-      const out_ = { x: Math.cos(a), y: Math.sin(a) }, at = { x: tip.x + out_.x * 9, y: tip.y + out_.y * 8.5 + 1.2 };
+      const out_ = { x: Math.cos(a), y: Math.sin(a) }, at = { x: tip.x + out_.x * 12.5, y: tip.y + out_.y * 11 + 1.2 };
       svgEl("circle", { cx: tip.x, cy: tip.y, r: 7.5, class: "bough-hit" }, g);
       const label = svgEl("text", { x: Math.max(3, Math.min(97, at.x)), y: Math.max(14, at.y), "text-anchor": Math.abs(out_.x) < 0.35 ? "middle" : out_.x < 0 ? "start" : "end", class: "bough-name serif" }, g);
-      if (out_.x < -0.35) label.setAttribute("x", Math.max(2, at.x - 6));
-      if (out_.x > 0.35) label.setAttribute("x", Math.min(98, at.x + 6));
+      if (out_.x < -0.35) label.setAttribute("x", Math.max(2, at.x - 3));
+      if (out_.x > 0.35) label.setAttribute("x", Math.min(98, at.x + 3));
       label.textContent = opening.name;
       g.addEventListener("click", () => onPick(i));
       g.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onPick(i); } });
@@ -73,7 +73,6 @@ export function mountTree({ stack, openings, onPick }) {
         await clock.wait(i * 90);
         await clock.tween(620, (k) => { b.wood.style.strokeDashoffset = String(b.length * (1 - k)); });
         for (const leaf of b.leaves) {
-          leaf.el.style.transformOrigin = `${leaf.el.getAttribute("cx")}px ${leaf.el.getAttribute("cy")}px`;
           void clock.wait(leaf.k * 40).then(() => clock.tween(380, (k) => { leaf.el.style.transform = `scale(${out(k) * (1 + 0.25 * Math.sin(Math.PI * k))})`; }));
         }
       }));
