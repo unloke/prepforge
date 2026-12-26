@@ -29,6 +29,7 @@ const SCRIPT = [
 const PLAN = ["e2e4", "g1f3", "d2d4", "d4e5"];
 const THINK = [520, 1000, 1500, 2100];
 const MOODS = ["thinking", "thinking", "worried", "panic"];
+const SURE = [0.78, 0.58, 0.38, 0.18];
 
 export function mountShow({ host, board, clock, stack, line, tell, variant }) {
   const { tween, wait } = clock, finale = createFinale({ board, clock }), showTaken = createTaken({ board, line, clock }), walk = createWalk({ board, clock });
@@ -39,15 +40,29 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
   const note = stack.querySelector(".scout-note");
   const rival = createRival(host, { skin: bot ? "bot" : "moss", name });
   host.classList.add("has-rival");
-  let chess = new Chess(), step = 0, onScript = true, ticket = 0, busy = false;
+  let chess = new Chess(), step = 0, onScript = true, ticket = 0, busy = false, crackAt = null, easy = false;
+  // The crack moves to where the habit leaves it weak: from the pin to f7.
+  function moveCrack(square) {
+    if (!crackAt) return;
+    const old = crackAt;
+    old.classList.add("is-breaking");
+    void wait(500).then(() => old.remove());
+    crackAt = null;
+    if (!square) return;
+    const c = centerOf(square), next = svgEl("g", { class: "scout-crack is-new" }, fx);
+    svgEl("circle", { cx: c.x, cy: c.y, r: 0.46 }, next);
+    svgEl("path", { d: `M${c.x - 0.3} ${c.y - 0.38} l0.18 0.26 -0.12 0.16 0.2 0.24 -0.08 0.2` }, next);
+    crackAt = next;
+  }
 
   const place = () => {
     const box = host.getBoundingClientRect(), b = board.board.getBoundingClientRect();
     if (!b.width) return;
     const wide = box.right - b.right > 260;
-    rival.el.style.setProperty("--rival-w", wide ? "150px" : "92px");
-    if (wide) Object.assign(rival.el.style, { left: `${b.right - box.left + 40}px`, top: `${b.top - box.top + 6}px`, right: "", bottom: "" });
-    else Object.assign(rival.el.style, { left: "", right: "4px", top: `${b.bottom - box.top + 34}px`, bottom: "" });
+    rival.el.classList.toggle("is-row", !wide);
+    rival.el.style.setProperty("--rival-w", wide ? "170px" : "76px");
+    if (wide) Object.assign(rival.el.style, { left: `${b.right - box.left + 44}px`, top: `${b.top - box.top + b.height * 0.44}px`, right: "", bottom: "" });
+    else Object.assign(rival.el.style, { left: "14px", right: "", top: `${b.bottom - box.top + 46}px`, bottom: "" });
   };
   new ResizeObserver(place).observe(board.board);
 
@@ -69,6 +84,43 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
   };
   const suggest = () => board.setBranchArrows(onScript && SCRIPT[step] && chess.turn() === "w" ? [SCRIPT[step].you] : [], onScript && SCRIPT[step] ? SCRIPT[step].you : null);
   const lookAt = (square) => { const { x, y } = centerOf(square); rival.look((x - 4) / 4, (y - 4) / 4); };
+
+  // ----- Thinking, drawn --------------------------------------------------------
+  // Unsure, it looks at move after move and turns each one down before it
+  // settles, late, on the one it always plays. Sure, one arrow and it moves.
+  const arrowTo = (uci, cls, parent = fx) => {
+    const a = centerOf(uci.slice(0, 2)), b = centerOf(uci.slice(2, 4)), g = svgEl("g", { class: cls }, parent);
+    const len = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+    svgEl("path", { d: `M${a.x + ux * 0.25} ${a.y + uy * 0.25} L${b.x - ux * 0.18} ${b.y - uy * 0.18}` }, g);
+    svgEl("circle", { cx: b.x, cy: b.y, r: 0.13 }, g);
+    return { g, end: b };
+  };
+  async function ponder(fen, ms, settle) {
+    if (stillMotion()) return;
+    const replay = new Chess(fen), all = replay.moves({ verbose: true }).map((move) => move.lan).filter((uci) => uci !== settle);
+    const count = Math.min(all.length, 2 + Math.round(ms / 700));
+    const picks = [];
+    for (let i = 0; picks.length < count && i < all.length * 2; i++) { const uci = all[(i * 7 + fen.length) % all.length]; if (!picks.includes(uci)) picks.push(uci); }
+    const each = ms / (count + 1);
+    for (const uci of picks) {
+      const { g, end } = arrowTo(uci, "rival-cand");
+      await wait(each * 0.6);
+      const x = svgEl("g", { class: "rival-no" }, g);
+      svgEl("path", { d: `M${end.x - 0.17} ${end.y - 0.17} L${end.x + 0.17} ${end.y + 0.17} M${end.x + 0.17} ${end.y - 0.17} L${end.x - 0.17} ${end.y + 0.17}` }, x);
+      g.classList.add("is-no");
+      void wait(500).then(() => g.remove());
+      await wait(each * 0.4);
+    }
+    const last = arrowTo(settle, "rival-cand is-settle");
+    await wait(each);
+    last.g.remove();
+  }
+  async function snap(uci) {
+    if (stillMotion()) return;
+    const { g } = arrowTo(uci, "rival-cand is-sure");
+    await wait(320);
+    g.remove();
+  }
 
   // ----- Reading its games ------------------------------------------------------
   async function scout() {
@@ -129,6 +181,7 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
     svgEl("circle", { cx: g4.x, cy: g4.y, r: 0.46 }, crack);
     svgEl("path", { d: `M${g4.x - 0.3} ${g4.y - 0.38} l0.18 0.26 -0.12 0.16 0.2 0.24 -0.08 0.2` }, crack);
     say(`Scouted from its games: ${name} always pins with …Bg4, then loses its way after dxe5.`, 0);
+    crackAt = crack;
     rival.mood("idle");
     rival.look(0, 0);
     await wait(stillMotion() ? 0 : 3400);
@@ -151,6 +204,8 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
     if (planned && uci.slice(0, 4) !== planned.you) {
       onScript = false;
       say(`Off its habit, ${name} is at home.`);
+      rival.confidence(1);
+      moveCrack(null);
     }
     busy = true;
     show(uci);
@@ -159,8 +214,10 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
     if (onScript && planned) {
       // It walks into its own habit, and feels it.
       rival.mood(MOODS[planned.nerves]);
+      rival.confidence(SURE[planned.nerves]);
       if (planned.say) rival.speak(planned.say, 2200);
-      await wait(stillMotion() ? 0 : THINK[planned.nerves]);
+      await ponder(chess.fen(), THINK[planned.nerves], planned.it);
+      if (mine !== ticket) return;
       reply = planned.it;
       step += 1;
     } else {
@@ -169,6 +226,10 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
       const best = await soon(weigh(chess.fen()), 1400);
       await wait(stillMotion() ? 0 : onScript ? 700 : 260);
       reply = onScript ? pickReply(await answersTo(chess.fen())).uci : best?.[0]?.uci || pickReply(repliesTo(chess.fen())).uci;
+      if (!onScript) {
+        await snap(reply);
+        if (!easy) { easy = true; rival.speak(bot ? "Calculated." : "Easy.", 1400); }
+      }
     }
     if (mine !== ticket) return;
     chess.move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply[4] });
@@ -176,8 +237,11 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
     lookAt(reply.slice(2, 4));
     show(reply, { carried: true });
     const done = SCRIPT[step - 1];
+    if (onScript && done?.it === "g4f3" && reply === "g4f3") moveCrack("f7");
     if (onScript && done?.threats && done.it === reply) {
       rival.mood("shocked");
+      rival.confidence(0.06);
+      moveCrack(null);
       for (const square of done.threats) {
         const { x, y } = centerOf(square), ring = svgEl("circle", { class: "scout-threat", cx: x, cy: y, r: 0.45 }, fx);
         void wait(3200).then(() => ring.remove());

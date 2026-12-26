@@ -1,7 +1,7 @@
 /* Prototype (?demo=games-ghost): a sample prep that walks with the game. */
 .ghost-fx, .ghosts { position: absolute; inset: 0; z-index: 5; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.ghost-man { position: absolute; width: 12.5%; height: 12.5%; display: grid; place-items: center; opacity: 0.38; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 70%, transparent)); animation: ghost-float 2.2s ease-in-out infinite; }
-.ghost-man.is-theirs { opacity: 0.28; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--muted) 70%, transparent)); }
+.ghost-man { position: absolute; width: 12.5%; height: 12.5%; display: grid; place-items: center; opacity: 0.55; filter: drop-shadow(0 0 8px var(--accent)) drop-shadow(0 0 2px var(--accent)); animation: ghost-float 2.2s ease-in-out infinite; }
+.ghost-man.is-theirs { opacity: 0.42; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--muted) 70%, transparent)); }
 .ghost-man .piece, .ghost-half .piece { width: 86%; height: 86%; }
 .ghost-half { position: absolute; inset: 0; display: grid; place-items: center; }
 .ghost-half.is-l { clip-path: polygon(0 0, 58% 0, 42% 100%, 0 100%); }
@@ -15,11 +15,11 @@
 .ghost-note[hidden] { display: none; }
 .ghost-note.is-in { animation: ghost-note 300ms cubic-bezier(.2,1.4,.4,1) both; }
 @keyframes ghost-note { from { transform: scale(0.8); opacity: 0; } }
-.prep-line { position: relative; display: flex; align-items: center; gap: 10px; height: 30px; margin-top: 8px; }
-.prep-tag { flex: none; color: var(--muted); font-size: var(--fs-xs, 11px); }
+.prep-line { position: relative; display: flex; align-items: center; gap: 12px; height: 34px; margin-top: 10px; }
+.prep-tag { flex: none; color: var(--accent-text, var(--accent)); font: 600 13px/1 var(--font); }
 .prep-track { position: relative; flex: 1; height: 100%; }
 .prep-wire { position: absolute; top: 9px; height: 2px; background: var(--line-strong); }
-.prep-bead { position: absolute; top: 5px; width: 10px; height: 10px; margin-left: -5px; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--bg); transition: background 300ms, border-color 300ms; }
+.prep-bead { position: absolute; top: 5px; width: 14px; height: 14px; margin-left: -7px; top: 3px; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--bg); transition: background 300ms, border-color 300ms; }
 .prep-bead.is-kept { border-color: var(--accent); background: var(--accent); }
 .game-wire { position: absolute; top: 9px; height: 13px; border: 2px solid var(--warn); border-width: 0 0 2px 2px; border-bottom-left-radius: 8px; }
 .game-bead { position: absolute; top: 18px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--warn); animation: ghost-note 260ms cubic-bezier(.2,1.4,.4,1) both; }

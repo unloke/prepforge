@@ -1,6 +1,6 @@
 import "./games-ghost.css";
 import { Chess } from "chess.js";
-import { html } from "../../html.js";
+import { html, raw } from "../../html.js";
 import { pieceSvg } from "../../board/ui.js";
 import { localBoardInfo } from "../../chess-local.js";
 import { createFinale } from "./finale.js";
@@ -66,7 +66,8 @@ export function mountShow({ board, clock, stack, line, tell }) {
     const piece = chess.get(uci.slice(0, 2));
     if (!piece) return;
     const to = centerOf(uci.slice(2, 4)), from = centerOf(uci.slice(0, 2));
-    ghosts.innerHTML = html`<span class="ghost-man${piece.color === "b" ? " is-theirs" : ""}" style="left:${(to.x - 0.5) * 12.5}%;top:${(to.y - 0.5) * 12.5}%">${pieceSvg(piece.color === "w" ? piece.type.toUpperCase() : piece.type)}</span>`;
+    // eslint-disable-next-line local/trusted-raw -- the piece art is our own pieceSvg output
+    ghosts.innerHTML = html`<span class="ghost-man${piece.color === "b" ? " is-theirs" : ""}" style="left:${(to.x - 0.5) * 12.5}%;top:${(to.y - 0.5) * 12.5}%">${raw(pieceSvg(piece.color === "w" ? piece.type.toUpperCase() : piece.type))}</span>`;
     svgEl("path", { class: `ghost-trail${piece.color === "b" ? " is-theirs" : ""}`, d: `M${from.x} ${from.y} Q${(from.x + to.x) / 2 + 0.3} ${(from.y + to.y) / 2 - 0.3} ${to.x} ${to.y}` }, fx);
     ghost = { uci, el: ghosts.firstChild, to };
   }
@@ -90,7 +91,8 @@ export function mountShow({ board, clock, stack, line, tell }) {
     const whose = ply % 2 ? "They" : "You";
     say(`${whose} left the prep at move ${(ply >> 1) + 1}: the prep says ${prepSan}, the game went ${played}.`, 4200);
     if (!el || stillMotion()) { ghosts.innerHTML = ""; return; }
-    el.innerHTML = html`<span class="ghost-half is-l">${el.innerHTML}</span><span class="ghost-half is-r">${el.innerHTML}</span>`;
+    // eslint-disable-next-line local/trusted-raw -- the piece art is our own pieceSvg output
+    el.innerHTML = html`<span class="ghost-half is-l">${raw(el.innerHTML)}</span><span class="ghost-half is-r">${raw(el.innerHTML)}</span>`;
     await tween(900, (k) => {
       const [a, b] = el.children, e = inOut(k);
       a.style.transform = `translate(${-30 * e}%, ${-20 * e}%) rotate(${-25 * e}deg)`;
@@ -117,11 +119,10 @@ export function mountShow({ board, clock, stack, line, tell }) {
     if (left === null) haunt();
     if (chess.isGameOver() || mine !== ticket) return;
     await wait(lefty === null && left !== null ? 900 : 420);
-    // The other side mostly keeps to the prep while it is in the book.
+    // The other side keeps to the prep for as long as the game does.
     const ply = chess.history().length, replies = await answersTo(chess.fen());
     if (mine !== ticket || chess.turn() !== "b") return;
-    const inPrep = left === null && PREP[ply] && replies.find(({ uci: it }) => it === PREP[ply]);
-    const reply = inPrep && Math.random() < 0.8 ? PREP[ply] : pickReply(replies).uci;
+    const reply = left === null && PREP[ply] ? PREP[ply] : pickReply(replies).uci;
     await step(reply);
     show(reply, { carried: true });
     haunt();

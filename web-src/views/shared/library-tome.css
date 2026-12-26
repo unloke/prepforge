@@ -1,28 +1,28 @@
 /* Prototype (?demo=library-tome): the opening book beside the board. */
 .tome {
-  --paper: color-mix(in oklab, var(--panel) 86%, #e9c88f);
+  --paper: color-mix(in oklab, var(--panel) 72%, #e9c88f);
   --paper-edge: color-mix(in oklab, var(--panel) 70%, #b88a4a);
   --ink: color-mix(in oklab, var(--text) 82%, #3a2a8a);
   --fresh-ink: var(--k-new);
   position: relative;
   display: grid;
   grid-template-columns: 1fr 14px 1fr;
-  min-height: 351px;
-  margin: 4px 0 6px;
+  min-height: 400px;
+  margin: 10px 0 12px;
   perspective: 1400px;
 }
-.tome-cover { position: absolute; inset: -6px -6px -8px; z-index: 0; border-radius: 10px; background: linear-gradient(160deg, color-mix(in oklab, var(--k-new) 55%, #2b1d3f), color-mix(in oklab, var(--k-new) 35%, #140c22)); box-shadow: 0 10px 26px rgb(0 0 0 / 0.22); }
+.tome-cover { position: absolute; inset: -10px -12px -14px; z-index: 0; border-radius: 10px; background: linear-gradient(160deg, color-mix(in oklab, var(--k-new) 55%, #2b1d3f), color-mix(in oklab, var(--k-new) 35%, #140c22)); box-shadow: 0 10px 26px rgb(0 0 0 / 0.22); }
 .tome-page { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 10px; padding: 22px 20px 18px; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 22px rgb(120 80 20 / 0.12); }
 .tome-left { border-radius: 6px 0 0 6px; background-image: linear-gradient(90deg, transparent 80%, rgb(80 50 10 / 0.10)); }
 .tome-right { border-radius: 0 6px 6px 0; background-image: linear-gradient(90deg, rgb(80 50 10 / 0.12), transparent 20%); }
 .tome-spine { position: relative; z-index: 1; background: linear-gradient(90deg, rgb(80 50 10 / 0.28), rgb(80 50 10 / 0.05) 50%, rgb(80 50 10 / 0.28)); }
 
 .tome-kicker { color: color-mix(in oklab, var(--ink) 55%, var(--paper)); font: 500 11px/1 var(--font); letter-spacing: 0.14em; text-transform: uppercase; }
-.tome-chapter { margin: 0; font: 500 24px/1.15 var(--serif); }
+.tome-chapter { margin: 0; font: 500 28px/1.15 var(--serif); }
 .tome-chapter.is-own { color: var(--fresh-ink); font-style: italic; }
-.tome-drop { float: left; margin: 2px 6px 0 0; color: var(--k-new); font: 600 48px/0.8 var(--serif); }
+.tome-drop { float: left; margin: 2px 6px 0 0; color: var(--k-new); font: 600 58px/0.8 var(--serif); }
 .tome-chapter.is-own .tome-drop { color: inherit; }
-.tome-toc { display: flex; flex-direction: column; gap: 5px; margin: 6px 0 0; padding: 0; list-style: none; font: 400 13px/1.3 var(--serif); }
+.tome-toc { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; font: 400 15px/1.3 var(--serif); }
 .tome-toc li { display: flex; align-items: baseline; gap: 6px; opacity: 0.62; }
 .tome-toc li i { flex: 1; border-bottom: 1px dotted currentColor; opacity: 0.5; }
 .tome-toc li.is-now { color: var(--k-new); font-weight: 600; opacity: 1; }
@@ -30,10 +30,11 @@
 @keyframes tome-stamp { from { opacity: 0; transform: scale(1.6) rotate(-4deg); filter: blur(2px); } }
 .tome-games { margin-top: auto; color: color-mix(in oklab, var(--ink) 50%, var(--paper)); font: italic 400 13px/1 var(--serif); }
 
-.tome-moves { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px 4px; font: 500 17px/1.35 var(--serif); }
+.tome-moves { display: grid; align-content: start; gap: 2px; font: 500 21px/1.4 var(--serif); }
+.tome-row { display: grid; grid-template-columns: 2.2em 1fr 1fr; align-items: baseline; padding: 1px 0; border-bottom: 1px solid rgb(120 80 20 / 0.12); }
+.tome-cell { display: inline-flex; align-items: baseline; }
 .tome-hint { color: color-mix(in oklab, var(--ink) 50%, var(--paper)); font-style: italic; font-size: 15px; }
-.tome-num { margin-left: 6px; color: color-mix(in oklab, var(--ink) 45%, var(--paper)); font-size: 14px; }
-.tome-num:first-child { margin-left: 0; }
+.tome-num { color: color-mix(in oklab, var(--ink) 45%, var(--paper)); font-size: 15px; }
 .tome-move { position: relative; padding: 0 2px; border-radius: 3px; }
 .tome-move.is-printed { color: var(--ink); }
 .tome-move.is-written { color: var(--fresh-ink); font-style: italic; }
@@ -46,9 +47,9 @@
 @keyframes tome-quill { 0% { transform: translateX(-34px) rotate(-8deg); } 25% { transform: translateX(-24px) rotate(6deg); } 50% { transform: translateX(-14px) rotate(-6deg); } 75% { transform: translateX(-6px) rotate(5deg); } 100% { transform: translateX(0) rotate(0); } }
 @keyframes tome-quill-off { to { opacity: 0; transform: translate(10px, -14px) rotate(20deg); } }
 
-.tome-fork { position: relative; display: inline-flex; align-items: center; margin: 0 2px 0 4px; padding-left: 14px; }
+.tome-fork { position: relative; display: inline-flex; align-items: center; order: 2; margin-left: 6px; padding-left: 14px; }
 .tome-fork::before { content: ""; position: absolute; left: 0; top: -6px; width: 10px; height: 16px; border: 2px solid var(--warn); border-width: 0 0 2px 2px; border-bottom-left-radius: 8px; transform-origin: top left; animation: tome-grow 420ms ease-out both; }
-.tome-fork-was { color: var(--warn); font-size: 13px; text-decoration: line-through; text-decoration-thickness: 1px; opacity: 0.8; }
+.tome-fork-was { color: var(--warn); font-size: 15px; text-decoration: line-through; text-decoration-thickness: 1px; opacity: 0.8; }
 @keyframes tome-grow { from { transform: scaleY(0); } }
 .tome-branch-note { align-self: flex-start; padding: 2px 8px 3px; border-radius: 999px; background: color-mix(in oklab, var(--warn) 18%, transparent); color: var(--warn); font: 600 12px/1.3 var(--font); animation: tome-stamp 520ms cubic-bezier(0.2, 1.5, 0.4, 1) both; }
 .tome-ribbon { position: absolute; top: -6px; right: 22px; width: 14px; height: 54px; background: var(--k-new); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%); }
@@ -64,7 +65,8 @@
 :root[data-motion="reduce"] .tome *, :root[data-motion="reduce"] .tome-sheet { animation: none !important; }
 
 @media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 521px), (max-width: 1100px) and (aspect-ratio < 5/6) {
-  .tome { order: 3; min-height: 0; margin: 4px 14px 6px; grid-template-columns: 0.8fr 10px 1.2fr; }
+  .tome { order: 3; min-height: 190px; margin: 10px 18px 12px; grid-template-columns: 0.8fr 10px 1.2fr; }
+  .tome-moves { font-size: 17px; }
   .tome-page { padding: 12px 12px 10px; gap: 6px; }
   .tome-chapter { font-size: 18px; }
   .tome-drop { font-size: 34px; }
@@ -72,3 +74,5 @@
   .tome-moves { font-size: 15px; }
   .tome-ribbon { height: 34px; right: 12px; }
 }
+
+.tome-edges { position: absolute; z-index: 0; inset: 4px -5px -6px 4px; border-radius: 6px; background: repeating-linear-gradient(0deg, var(--paper) 0 2px, var(--paper-edge) 2px 3px); }

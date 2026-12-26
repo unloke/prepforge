@@ -65,7 +65,7 @@ const BOT = html`<svg class="rival-art" viewBox="0 0 120 120" aria-hidden="true"
 export function createRival(host, { skin = "moss", name = "Moss" } = {}) {
   const el = document.createElement("div");
   el.className = `rival rival-${skin} is-idle`;
-  el.innerHTML = html`${skin === "bot" ? BOT : MOSS}<div class="rival-name">${name}</div><div class="rival-bubble" hidden><span></span><span></span><span></span></div><div class="rival-say" hidden></div>`;
+  el.innerHTML = html`${skin === "bot" ? BOT : MOSS}<div class="rival-name">${name}</div><div class="rival-meter" aria-label="Confidence"><span class="rival-meter-label">Confidence</span><span class="rival-meter-bar"><i></i></span></div><div class="rival-bubble" hidden><span></span><span></span><span></span></div><div class="rival-say" hidden></div>`;
   host.append(el);
   const mouth = el.querySelector(".rival-mouth"), brows = el.querySelectorAll(".brow"), bubble = el.querySelector(".rival-bubble"), say = el.querySelector(".rival-say");
   const pupils = el.querySelector(".pupils");
@@ -73,7 +73,8 @@ export function createRival(host, { skin = "moss", name = "Moss" } = {}) {
   const face = FACES[skin === "bot" ? "bot" : "moss"];
   function mood(next) {
     current = next;
-    el.className = `rival rival-${skin} is-${next}`;
+    const shaken = el.classList.contains("is-shaken");
+    el.className = `rival rival-${skin} is-${next}${shaken ? " is-shaken" : ""}`;
     const { mouth: d, brow: [l, r] } = face[next] || face.idle;
     mouth.setAttribute("d", d);
     brows[0].setAttribute("transform", `rotate(${l} 46 40)`);
@@ -88,6 +89,15 @@ export function createRival(host, { skin = "moss", name = "Moss" } = {}) {
     say.hidden = !text;
     if (text && ms) sayTimer = setTimeout(() => { say.hidden = true; }, ms);
   }
+  // How sure of itself it is, 0..1: the bar under its name.
+  const bar = el.querySelector(".rival-meter-bar i");
+  function confidence(value) {
+    const v = Math.max(0.04, Math.min(1, value));
+    bar.style.width = `${Math.round(v * 100)}%`;
+    el.style.setProperty("--sure", v.toFixed(2));
+    el.classList.toggle("is-shaken", v < 0.35);
+  }
   mood("idle");
-  return { el, mood, look, speak, get mood_() { return current; } };
+  confidence(0.9);
+  return { el, mood, look, speak, confidence, get mood_() { return current; } };
 }

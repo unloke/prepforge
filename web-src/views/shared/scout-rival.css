@@ -18,3 +18,15 @@
 .scout-note[hidden] { display: none; }
 .scout-note.is-in { animation: rival-say 300ms cubic-bezier(.2,1.4,.4,1) both; }
 @media (max-width: 760px) { .scout-note { font-size: 13px; top: 6px; } }
+
+.rival-cand path { stroke: color-mix(in srgb, var(--text) 45%, transparent); stroke-width: 0.1; stroke-linecap: round; animation: plan-in 160ms both; }
+.rival-cand circle { fill: color-mix(in srgb, var(--text) 45%, transparent); }
+.rival-cand.is-no { opacity: 0.35; transition: opacity 400ms; }
+.rival-no path { stroke: var(--danger); stroke-width: 0.08; stroke-linecap: round; }
+.rival-cand.is-settle path { stroke: var(--warn); stroke-dasharray: 0.16 0.12; }
+.rival-cand.is-settle circle { fill: var(--warn); }
+.rival-cand.is-sure path { stroke: var(--k-mastered); stroke-width: 0.16; }
+.rival-cand.is-sure circle { fill: var(--k-mastered); r: 0.17; }
+.scout-crack.is-new { animation: plan-in 500ms 200ms both; }
+.scout-crack.is-breaking { animation: crack-break 500ms ease-in forwards; transform-box: fill-box; transform-origin: center; }
+@keyframes crack-break { to { opacity: 0; transform: scale(1.8) rotate(12deg); } }

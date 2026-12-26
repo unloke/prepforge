@@ -28,17 +28,20 @@ export function bookMove(lines, sans) {
 
 const quill = html`<svg class="tome-quill" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 2.5c-6 1-11 5.5-13 12l-2 6 3-4.5c4.5-.5 9-4.5 12-13.5Z"/><path d="M5.5 20.5 9 15" /></svg>`;
 
+function moveHtml(read, ply, fresh) {
+  const { san, known, others } = read[ply];
+  const newest = ply === read.length - 1 && fresh;
+  const fork = others.length ? html`<span class="tome-fork" title="Written before"><span class="tome-fork-was">${others.join(", ")}</span></span>` : "";
+  return html`<span class="tome-cell">${fork}<span class="tome-move${known ? " is-printed" : " is-written"}${newest ? " is-ink" : ""}">${san}${newest ? quill : ""}</span></span>`;
+}
+
+// One row a move, as on a score sheet: the number, White's, Black's.
 function movesHtml(read, fresh) {
-  const out = [];
-  for (let ply = 0; ply < read.length; ply += 1) {
-    const { san, known, others } = read[ply];
-    const newest = ply === read.length - 1 && fresh;
-    const cls = `tome-move${known ? " is-printed" : " is-written"}${newest ? " is-ink" : ""}`;
-    const num = ply % 2 ? "" : html`<span class="tome-num">${(ply >> 1) + 1}.</span>`;
-    const fork = others.length ? html`<span class="tome-fork" title="Written before"><span class="tome-fork-was">${others.join(", ")}</span></span>` : "";
-    out.push(html`${num}${fork}<span class="${cls}">${san}${newest ? quill : ""}</span>`);
+  const rows = [];
+  for (let ply = 0; ply < read.length; ply += 2) {
+    rows.push(html`<div class="tome-row"><span class="tome-num">${(ply >> 1) + 1}.</span>${moveHtml(read, ply, fresh)}${ply + 1 < read.length ? moveHtml(read, ply + 1, fresh) : html`<span class="tome-cell"></span>`}</div>`);
   }
-  return out;
+  return rows;
 }
 
 // One spread: the chapter and the contents on the left, the moves on the right.
@@ -48,7 +51,7 @@ export function tomeHtml({ side, depth, chapter, chapterNo, contents, read, fres
   const empty = !read.length;
   return html`<header class="start-head"><h2 class="start-title">Your opening book</h2><div class="start-tools"><div class="seg" role="group" aria-label="Your color">${seg("white", "White")}${seg("black", "Black")}</div><button type="button" class="btn icon" data-start="back" aria-label="Take back" title="Take back"${depth ? "" : " disabled"}><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button></div></header>
 <div class="tome${turning ? " is-turning" : ""}${forked ? " is-forked" : ""}" aria-label="Your opening book">
-  <div class="tome-cover" aria-hidden="true"></div>
+  <div class="tome-cover" aria-hidden="true"></div><div class="tome-edges" aria-hidden="true"></div>
   <section class="tome-page tome-left">
     <span class="tome-kicker">${empty ? "A blank book" : `Chapter ${chapterNo}`}</span>
     <h3 class="tome-chapter${chapter ? "" : " is-own"}"><span class="tome-drop">${empty ? "" : drop}</span>${empty ? "Play a move" : rest}</h3>
