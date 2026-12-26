@@ -14,7 +14,7 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 12px 6px;
+  padding: calc(12px + env(safe-area-inset-top)) 6px calc(12px + env(safe-area-inset-bottom));
   overflow: hidden auto;
   scrollbar-width: none;
 }
@@ -233,7 +233,7 @@
 
 
 .workspace {
-  padding: 18px 16px;
+  padding: calc(18px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom));
   max-width: none;
   margin: 0 auto;
   width: 100%;

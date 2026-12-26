@@ -185,9 +185,12 @@
      recessed fill and ink text like every other selected control here. */
   #view-replay .toolbar .src-chip { background: var(--surface-3); color: var(--text); }
   #view-replay .scout-panel > .toolbar > .src { display: flex; gap: 6px; }
-  /* A finished report: the player, then what can be done with the report, on one line. */
-  #view-replay .scout-panel.has-report:not(.is-streaming) > .toolbar { display: flex; gap: 16px; padding: 0; background: none; }
-  #view-replay .scout-panel.has-report:not(.is-streaming) > .toolbar > .src { flex: 1; min-width: 0; }
+  /* Once the run starts its colour is locked. Keep the source on the
+     same row throughout and let the progress card report the count. */
+  #view-replay .scout-panel.is-streaming > .toolbar > .inline-field,
+  #view-replay .scout-panel.is-streaming:has(#scout-results:empty) > .toolbar > .counter { display: none; }
+  #view-replay .scout-panel:is(.is-streaming, .has-report) > .toolbar { display: flex; gap: 16px; padding: 0; background: none; }
+  #view-replay .scout-panel:is(.is-streaming, .has-report) > .toolbar > .src { flex: 1; min-width: 0; }
   #scout-source { flex: 1; min-width: 0; overflow: hidden; justify-content: flex-start; font-size: 18px; text-overflow: ellipsis; }
   #view-replay .toolbar > .inline-field {
     display: flex;

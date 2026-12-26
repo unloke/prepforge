@@ -674,25 +674,6 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 
-/* One skeleton for every list-shaped load: a pulse bar the width of the thing
-   that is coming (Library rows, team rows, member rows). The real content's own
-   row classes set the shape; only the bar and the pulse are defined here. */
-.skeleton-bar {
-  display: block;
-  height: 12px;
-  border-radius: 4px;
-  background: var(--surface-3);
-  animation: skeleton-pulse 1.4s ease-in-out infinite alternate;
-}
-
-
-/* A placeholder for a headline-sized element (a repertoire name, a team name):
-   the same bar, taller, with its own row. */
-.skeleton-line {
-  height: 16px;
-}
-
-
 /* The one loading pulse: a flat bar breathing, never a shimmer. */
 @keyframes skeleton-pulse { from { opacity: 1; } to { opacity: 0.55; } }
 
@@ -703,12 +684,13 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 
 .skeleton-text > *, .skeleton-control > * { visibility: hidden; }
 .skeleton-text::after, .skeleton-control::after { content: ""; position: absolute; border-radius: 5px; background: color-mix(in srgb, var(--text) 8%, var(--panel)); animation: skeleton-pulse 1.8s ease-in-out infinite alternate; }
-.skeleton-text::after { inset-inline: 0; top: 50%; height: 0.8em; max-height: 20px; transform: translateY(-50%); }
+.skeleton-text::after { inset-inline: 0; top: 50%; height: 0.8em; max-height: 20px; translate: 0 -50%; }
 /* The content box reserves layout; loading hides decorative borders and tracks. */
 .skeleton-text.skeleton-text { -webkit-text-fill-color: transparent; user-select: none; background: none; border-color: transparent; box-shadow: none; }
-.skeleton-number { display: inline-block; }
-.skeleton-number::after { max-height: 0.78em; border-radius: 7px; }
-.skeleton-bar, .skeleton-dot { background: color-mix(in srgb, var(--text) 8%, var(--panel)); animation-duration: 1.8s; }
+/* A letter in a circle loads as the circle. */
+.avatar.skeleton-text::after { inset: 0; height: auto; max-height: none; border-radius: 50%; translate: none; }
+.is-skeleton { pointer-events: none; }
+.skeleton-dot { background: color-mix(in srgb, var(--text) 8%, var(--panel)); animation-duration: 1.8s; }
 
 /* A control whose label depends on data keeps its final chrome and footprint;
    only the unknown label is masked. Unlike skeleton-text this is for real

@@ -12,7 +12,7 @@ export function scoutErrorHtml(title, message, action = null) {
   return html`<div class="scout-error" role="alert">
     <p class="scout-error-title">${title}</p>
     <p class="scout-error-body">${message}</p>
-    ${action ? html`<button type="button" class="btn sm" id="scout-retry-failed">Retry failed sources</button>` : ""}
+    ${action ? html`<button type="button" class="btn" data-scout-retry>Try again</button>` : ""}
   </div>`;
 }
 
@@ -113,27 +113,4 @@ export function recordStreamResults(session, usernames, settled, { aborted = [],
 export function scoutStreamCapNoteHtml(session) {
   if (session?.state !== "paused" || !session.batchFull) return "";
   return html`<p class="scout-cap-note muted hint" id="scout-cap-note">Newest ${SCOUT_STREAM_BATCH} games <button type="button" class="btn sm" data-scout-load-older>Load older</button></p>`;
-}
-
-/** The per-source chips above a merged report, with Retry for failed sources. */
-export function renderSourceWarnings(session, { results, hasGames, onRetry }) {
-  if (!results) return;
-  const statuses = Object.entries(session.sourceStatus || {}).filter(([, s]) => s.status !== "ok");
-  // With no source left, the report area already shows the reason; don't repeat it.
-  const anyOk = Object.values(session.sourceStatus || {}).some((s) => s.status === "ok");
-  let bar = document.getElementById("scout-source-warnings");
-  if ((!anyOk && !hasGames) || !statuses.length) {
-    bar?.remove();
-    return;
-  }
-  if (!bar) {
-    bar = document.createElement("div");
-    bar.id = "scout-source-warnings";
-    bar.className = "scout-source-warnings";
-    results.parentNode.insertBefore(bar, results);
-  }
-  bar.innerHTML = html`<span class="source-warn-text">${statuses.map(([user, s]) => `${user}: ${s.status === "failed" ? "couldn't be read" : "no games"}`).join(" · ")}</span><button type="button" class="btn sm" id="scout-retry-failed">Retry</button>`;
-  bar.querySelector("#scout-retry-failed")?.addEventListener("click", () => {
-    if (onRetry()) bar.remove();
-  });
 }

@@ -252,7 +252,7 @@ describe("Scout row actions", () => {
     const html = elements.get("scout-results").innerHTML;
     const rows = html.match(/<div class="scout-line [^>]*>/g) || [];
     expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) expect(row).not.toMatch(/role=|tabindex=|aria-expanded=/);
+    for (const row of rows) expect(row).not.toMatch(/role="button"|tabindex=|aria-expanded=/);
     const toggles = html.match(/<span class="scout-line-moves scout-line-toggle" role="button" tabindex="0" aria-expanded="false">/g) || [];
     expect(toggles).toHaveLength(rows.length);
     // The toggle closes before the row's Add to prep button opens.

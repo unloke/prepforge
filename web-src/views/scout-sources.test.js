@@ -39,11 +39,9 @@ describe("scout per-source paging", () => {
     globalThis.document = {
       getElementById: (id) => elements.get(id) || null,
       querySelector: () => ({ classList: { toggle() {} } }),
-      createElement: () => makeEl("scout-source-warnings", {
-        querySelector: () => ({ addEventListener: (_type, fn) => { retry = fn; } }),
-      }),
     };
     for (const id of ["scout-btn", "scout-reset-btn", "scout-live-count", "scout-results", "scout-profile"]) elements.set(id, makeEl(id));
+    elements.set("scout-retry-btn", makeEl("scout-retry-btn", { hidden: true, addEventListener: (_type, fn) => { retry = fn; } }));
     elements.set("scout-color", makeEl("scout-color", { value: "both" }));
     view = createScoutView({
       setStatus: vi.fn(), switchView: vi.fn(),
@@ -76,7 +74,7 @@ describe("scout per-source paging", () => {
     // Was: b streamed from a's cursor (1501000), skipping all of b's newer games.
     fullAndFailing();
     await view.runScout();
-    expect(elements.get("scout-btn").textContent).toBe("Load older");
+    expect(String(elements.get("scout-btn").innerHTML)).toContain("Load older");
     await view.runScout();
     const bCalls = streamGames.mock.calls.filter(([u]) => u === "b");
     expect(bCalls).toHaveLength(2);
@@ -89,11 +87,11 @@ describe("scout per-source paging", () => {
     // run ended on Start, with a's older games out of reach.
     fullAndFailing();
     await view.runScout();
-    expect(retry).toBeTypeOf("function");
+    expect(elements.get("scout-retry-btn").hidden).toBe(false);
     retry();
     await vi.waitFor(() => expect(streamGames).toHaveBeenCalledTimes(3));
     await new Promise((r) => setTimeout(r, 0));
-    expect(elements.get("scout-btn").textContent).toBe("Load older");
+    expect(String(elements.get("scout-btn").innerHTML)).toContain("Load older");
   });
 
   it("Load older skips a source already read to its end", async () => {

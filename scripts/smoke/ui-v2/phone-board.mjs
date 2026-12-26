@@ -1,17 +1,5 @@
-// Round 5 phone board contract, shared by the board-screen smokes.
-//
-// The user rejected rounds 2-4 because the board changed size from tab to tab
-// and every control was drawn 44px+. Round 5 (BRIEF_UX_OCT26_R5.md) measured
-// Lichess at 390px and fixed the phone design to:
-//   - one board, the full viewport width, square, edge to edge, in every
-//     board screen and every tab/state of it (it never shrinks for a pane);
-//   - no peek sheet / drag-to-resize handle on a board screen (the Build
-//     sheet's grab bar is the 2026-11-11 exception: the board keeps its size
-//     until the sheet is dragged over it);
-//   - a 48px thumb bar;
-//   - tabs drawn 36px, each with a 44px tap target round it.
-// checkPhoneBoard returns a list of failures (empty = holds) so each smoke
-// reports them through its own check().
+// Full width when there is room. A short window keeps the board square
+// and centered, leaving room for the active pane and the navigation bar.
 import { hitAreaSource } from "./hit-area.mjs";
 
 export async function checkPhoneBoard(page, { view, board, tabs = null, label = "" }) {
@@ -35,6 +23,8 @@ export async function checkPhoneBoard(page, { view, board, tabs = null, label = 
       : [];
     return {
       vw: document.documentElement.clientWidth,
+      vh: visualViewport.height,
+      barBottom: bar?.bottom,
       board: b ? { left: Math.round(b.left), width: Math.round(b.width), height: Math.round(b.height), bottom: b.bottom } : null,
       barTop: bar?.height ? bar.top : null,
       bar: bar && bar.height ? Math.round(bar.height) : null,
@@ -46,7 +36,10 @@ export async function checkPhoneBoard(page, { view, board, tabs = null, label = 
   const at = label ? `${label}: ` : "";
   if (!got.board) fails.push(`${at}#${board} is not on screen`);
   else {
-    if (Math.abs(got.board.width - got.vw) > 1 || got.board.left !== 0) fails.push(`${at}the board must run edge to edge at ${got.vw}px, got ${JSON.stringify(got.board)}`);
+    const expected = Math.min(got.vw, got.vh - 252);
+    if (Math.abs(got.board.width - expected) > 1 || Math.abs(got.board.left * 2 + got.board.width - got.vw) > 1)
+      fails.push(`${at}expected a centered ${expected}px board, got ${JSON.stringify(got.board)}`);
+    if (got.barTop !== null && got.barBottom > got.vh + 1) fails.push(`${at}navigation below viewport: ${got.barBottom}`);
     if (Math.abs(got.board.width - got.board.height) > 1) fails.push(`${at}the board must be square, got ${JSON.stringify(got.board)}`);
     if (got.barTop !== null && got.barTop < got.board.bottom - 1) fails.push(`${at}the thumb bar must not cover any board rank, got ${JSON.stringify(got)}`);
   }

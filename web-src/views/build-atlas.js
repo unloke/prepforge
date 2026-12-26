@@ -1,4 +1,5 @@
 import { html } from "../html.js";
+import { toolFace } from "../glyph.js";
 import { modalDialog, openModal } from "../core/dialog.js";
 import { startAtlasPreparation } from "../atlas-preparation-client.js";
 import { indexTree } from "../build-tree.js";
@@ -196,7 +197,10 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
     const data = atlasAnalysis(scoped, build.color, (id) => masteryOf(buildState, id));
     // What is learned is read when painted, not when opened: the owner's colour is
     // its own read and can land while the Atlas is open.
-    const learned = () => atlasAnalysis(scoped, build.color, (id) => masteryOf(buildState, id)).score ?? 0;
+    const learned = () => {
+      const { score } = atlasAnalysis(scoped, build.color, (id) => masteryOf(buildState, id));
+      return score == null ? "—" : `${score}%`;
+    };
     const branches = mainBranches(start, children), names = branchNames(branches, buildState.buildNodeById);
     const moveCount = data.nodes.filter((node) => node.id !== scope).length;
     const content = body.querySelector("[data-atlas-content]");
@@ -210,7 +214,7 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
       content.innerHTML = html`<div class="atlas-portrait"><div class="atlas-seal"><section class="atlas-index" aria-label="Preparation"><strong>${atlasScoreText(result)}</strong><span${error ? html` role="alert"` : ""}>${error || "Preparation"}</span></section>
       ${profileGlyph(facets, targetOf)}</div>
       <ol class="atlas-branches" aria-label="Main lines">${branches.map(({ node, size }, i) => html`<li><button type="button" data-node-id="${node.id}"${selectBuildNode ? "" : html` disabled`} style="--fill:${size / branches[0].size * 100}%"><span>${names[i]}</span><b>${size}</b></button></li>`)}</ol></div>
-      <footer class="atlas-foot"><span><b>${data.leaves.length}</b> ${nounOf(data.leaves.length, "route")}</span><span><b>${moveCount}</b> ${nounOf(moveCount, "move")}</span><span><b>${data.deepest}</b> deep</span>${personal ? html`<span class="atlas-learned"><b>${learned()}</b>% learned</span>` : ""}<span class="atlas-actions">${canScan ? html`<button type="button" class="btn" data-atlas-coverage>Scan coverage</button>` : ""}${onTrain && data.trainable > 0 && !appState.sharedToken ? html`<button type="button" class="btn primary onward" data-atlas-train>Train</button>` : ""}</span></footer>`;
+      <footer class="atlas-foot"><span><b>${data.leaves.length}</b> ${nounOf(data.leaves.length, "route")}</span><span><b>${moveCount}</b> ${nounOf(moveCount, "move")}</span><span><b>${data.deepest}</b> deep</span>${personal ? html`<span class="atlas-learned"><b>${learned()}</b> learned</span>` : ""}<span class="atlas-actions">${canScan ? html`<button type="button" class="btn tool" data-atlas-coverage>${toolFace("scan", "Scan coverage")}</button>` : ""}${onTrain && data.trainable > 0 && !appState.sharedToken ? html`<button type="button" class="btn primary onward" data-atlas-train>Train</button>` : ""}</span></footer>`;
       content.querySelector("[data-atlas-coverage]")?.addEventListener("click", () => {
         close();
         onScanCoverage({ scope: scopeMode === "branch" ? "branch" : "repertoire" });

@@ -65,9 +65,9 @@ describe("scout-personalize", () => {
     const profile = { total: 10, speedCounts: { blitz: 10 }, skipped: 0 };
     const ready = String(renderScoutProfile(profile, "rival", "all", { practice: "ready", streaming: false }));
     expect(ready).toContain("scout-practice-btn");
-    expect(ready).toMatch(/>Practice</);
+    expect(ready).toMatch(/>Play them</);
     const training = String(renderScoutProfile(profile, "rival", "all", { practice: 42, streaming: false }));
-    expect(training).toMatch(/disabled>Learning 42%</);
+    expect(training).toMatch(/disabled>.*Learning 42%</);
     expect(String(renderScoutProfile(profile, "rival", "all", { practice: null }))).not.toContain("scout-practice-btn");
   });
 

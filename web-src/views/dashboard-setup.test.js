@@ -194,7 +194,7 @@ describe("dashboard first read", () => {
     const dashboardRead = new Promise((resolve) => { release = resolve; });
     api.mockImplementationOnce(() => dashboardRead);
     const load = view.loadDashboard();
-    await vi.waitFor(() => expect(String(todayCard.innerHTML)).toBe(""));
+    await vi.waitFor(() => expect(String(todayCard.innerHTML)).toContain("is-skeleton"));
     release(dashboardPayload({ repertoires: 1 }));
     await load;
     expect(String(todayCard.innerHTML)).toContain("dashboard-train-now");

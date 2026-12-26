@@ -11,7 +11,7 @@ function harness() {
   const appState = { signedIn: true, accountUserId: "owner" };
   let selection = { linkedMode: "none", external: ["first"], accountIds: [] };
   const requests = [];
-  const button = { disabled: false, textContent: "Check games", setAttribute() {}, removeAttribute() {} };
+  const button = { disabled: false, textContent: "Check games", setAttribute: vi.fn(), removeAttribute() {} };
   const resultsHost = { innerHTML: "" };
   const deps = {
     ...asSlices(appState), countOf, MAX_FETCH, ensureSession: async () => true,
@@ -66,7 +66,8 @@ it("lets the latest Check own results and its busy state", async () => {
   expect(h.requests).toHaveLength(1);
   expect(h.button.disabled).toBe(true);
   expect(h.replayState.replayCheckBusy).toBe(true);
-  expect(h.button.textContent).toBe("Checking…");
+  expect(h.button.setAttribute).toHaveBeenCalledWith("aria-label", "Checking…");
+  expect(h.button.textContent).toBe("Check games");
   expect(h.deps.renderReplayResults).not.toHaveBeenCalled();
   h.requests[0]({ games: [], count: 2 });
   await second;

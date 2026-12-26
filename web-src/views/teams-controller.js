@@ -1,9 +1,11 @@
 import { teamKey } from "../account-keys.js";
 import { html } from "../html.js";
+import { toolFace } from "../glyph.js";
 import { appState, teamsState } from "../core/state.js";
 import { api, currentOwnerId, postJson, setStatus, setStatusError } from "../core/api.js";
 import { showConfirmModal, showInputModal } from "../core/modals.js";
-import { memberRowsSkeleton, sharedRepRowsSkeleton } from "./team-skeleton.js";
+import { paintShape } from "../shape.js";
+import { TEAM_PANELS } from "./team-regions.js";
 import { enterRows } from "../list-enter.js";
 import { createInviteDialogUi, paintTeamInviteFooter, runInviteDialog } from "./team-invite.js";
 import { GRANT_ROLES, canCopy, roleAllows, roleLabel } from "../share-roles.js";
@@ -96,7 +98,6 @@ async function openTeamDetail(teamId) {
   const name = document.getElementById("team-detail-name");
   if (name) name.textContent = known?.name || "Team";
   const shares = document.getElementById("team-shared-repertoires");
-  if (shares) shares.innerHTML = sharedRepRowsSkeleton(1);
   teamsView?.renderTeamTabCounts({ members: known?.member_count || 0, repertoires: 0 });
   renderTeamInviteFooter(null);
   const card = document.getElementById("team-detail-card");
@@ -105,7 +106,7 @@ async function openTeamDetail(teamId) {
   card.inert = false;
   card.hidden = false;
   card.setAttribute?.("aria-busy", "true");
-  membersEl.innerHTML = memberRowsSkeleton(known?.member_count ?? 1);
+  if (!paintShape("teams", TEAM_PANELS)) for (const el of [membersEl, shares]) if (el) el.innerHTML = "";
   let detail;
   try {
     detail = await api(`/api/teams/${encodeURIComponent(teamId)}`);
@@ -126,6 +127,10 @@ async function openTeamDetail(teamId) {
     if (button) button.disabled = false;
   }
   const myRole = detail.role;
+  if (known && known.role !== myRole) {
+    known.role = myRole;
+    renderTeamsList();
+  }
   const canManage = myRole === "owner" || myRole === "admin";
   document.getElementById("team-detail-name").textContent = detail.name;
   const addBtn = document.getElementById("team-add-member");
@@ -571,7 +576,7 @@ async function loadSharedRepertoires() {
             </span>
             <span class="team-member-tail">
               <span class="team-role-badge share-role-badge" title="${roleAllows(item.role)}">${roleLabel(item.role)}</span>
-              ${canCopy(item.role) ? html`<button type="button" class="btn sm team-copy" data-rep-id="${id}" title="Copy to my account">Copy</button>` : ""}
+              ${canCopy(item.role) ? html`<button type="button" class="btn tool team-copy" data-rep-id="${id}">${toolFace("copy", "Copy to Library")}</button>` : ""}
             </span>
           </div>`;
       })}`;

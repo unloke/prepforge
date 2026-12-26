@@ -405,7 +405,7 @@ async function runViewport(vp) {
     await route.continue();
   });
   await retry.click();
-  await page.locator('[data-testid="settings-connections-loading"]').waitFor();
+  await page.locator('#settings-lichess-accounts[aria-busy="true"]').waitFor();
   await shot("connection-loading");
   releaseRead();
   await page.locator("#settings-lichess-accounts .conn-row").waitFor();

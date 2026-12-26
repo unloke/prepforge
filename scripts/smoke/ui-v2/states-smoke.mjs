@@ -176,6 +176,22 @@ async function clickTab(page, view) {
     const st = await statusOf(page);
     check(S, st.severity !== "error", `signed-out ${view} should not raise an error status, got "${st.text}"`);
   }
+  // A phone's browser keeps its own bars: what is left of the screen holds the
+  // whole first page, down to the last control, above the tab bar.
+  for (const [width, height] of [[390, 664], [375, 630], [360, 640]]) {
+    await page.setViewportSize({ width, height });
+    for (const view of ["teams", "games", "scout"]) {
+      await page.goto(`${base}#/${view}`);
+      await page.locator(`#first-board-${view}`).waitFor();
+      await page.waitForTimeout(1500);
+      const hidden = await page.evaluate(() => {
+        const floor = document.querySelector(".tabbar").getBoundingClientRect().top;
+        return [...document.querySelectorAll(".view.is-active .first-state :is(button, input, h2, .first-line, .board-stack, .studio-hand)")]
+          .filter((el) => el.checkVisibility() && el.getBoundingClientRect().bottom > floor).map((el) => el.id || el.getAttribute("class") || el.localName);
+      });
+      check(S, !hidden.length, `${view} at ${width}x${height} hides ${hidden.join(", ")} under the tab bar`);
+    }
+  }
   // One board: the same place and size on every page, however low the window,
   // and nothing under it that would let the page scroll it away.
   for (const [width, height] of [[1280, 620], [390, 844]]) {

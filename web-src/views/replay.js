@@ -1,4 +1,5 @@
 import { html } from "../html.js";
+import { toolFace } from "../glyph.js";
 import { bindDetailSheet, detailBarHtml, onPhone, openDetailSheet } from "../phone/detail-sheet.js";
 // Replay tab rendering (lazy-loaded from app.js).
 
@@ -338,25 +339,25 @@ export function createReplayView({
     if (kind === "user-error" && game.expected_node_id && game.repertoire_id) {
       // On an external player's game the drill is still the user's own prepared move.
       actions.push(isOwnAccount(game.source_account)
-        ? html`<button class="btn primary" data-act="train" data-index="${index}">Train</button>`
-        : html`<button class="btn primary" data-act="train" data-index="${index}">Drill my move</button>`);
+        ? html`<button class="btn tool" data-act="train" data-index="${index}">${toolFace("target", "Train")}</button>`
+        : html`<button class="btn tool" data-act="train" data-index="${index}">${toolFace("target", "Drill my move")}</button>`);
     }
     if ((kind === "line-ended" || kind === "left-prep") && game.repertoire_id) {
       const label = game.shared ? "Open in Build" : kind === "line-ended" ? "Extend line" : "Add reply";
-      actions.push(html`<button class="btn primary" data-act="build" data-index="${index}">${label}</button>`);
+      actions.push(html`<button class="btn tool" data-act="build" data-index="${index}">${toolFace("branch", label)}</button>`);
     }
     if (kind === "no-prep" && onCreatePrep && game.move_san_history?.length) {
-      actions.push(html`<button class="btn primary" data-act="create-prep" data-index="${index}">Create repertoire</button>`);
+      actions.push(html`<button class="btn tool" data-act="create-prep" data-index="${index}">${toolFace("pawn", "New repertoire")}</button>`);
     }
     if ((game.move_san_history || []).length) {
-      actions.push(html`<button class="btn" data-act="analyze" data-index="${index}">Analyze</button>`);
+      actions.push(html`<button class="btn tool" data-act="analyze" data-index="${index}">${toolFace("analyze", "Analyze")}</button>`);
     }
     return actions;
   }
 
   function lichessLinkHtml(game) {
     return game.lichess_id
-      ? html`<a class="btn" target="_blank" rel="noopener noreferrer" href="https://lichess.org/${game.lichess_id}" title="Open on Lichess">lichess ↗</a>`
+      ? html`<a class="btn tool" target="_blank" rel="noopener noreferrer" href="https://lichess.org/${game.lichess_id}">${toolFace("out", "Lichess")}</a>`
       : "";
   }
 
@@ -401,7 +402,7 @@ export function createReplayView({
         <span class="res skeleton-text">1-0</span>
         <span class="num skeleton-text">4. d3</span>
       </div>`);
-    const focus = html`<aside class="focus-pane card detail-pane" aria-hidden="true"><section class="focus is-skeleton"><div class="focus-top"><div class="focus-board"><div class="scout-miniboard skeleton-board"></div></div><div class="focus-info"><ul class="reasons"><li><span class="skeleton-text">Opening repertoire · in prep through this move</span></li><li><span class="skeleton-text">Your departure and the prepared reply</span></li></ul><div class="actions"><span class="btn skeleton-text">Analyze</span><span class="btn skeleton-text">Open game</span></div></div></div><div class="moveline">${[1, 2, 3, 4].map(() => html`<div class="move-pair"><span class="move-no skeleton-text">0.</span><span class="ply skeleton-text">Nf3</span><span class="ply skeleton-text">Nc6</span></div>`)}</div></section></aside>`;
+    const focus = html`<aside class="focus-pane card detail-pane" aria-hidden="true"><section class="focus is-skeleton"><div class="focus-top"><div class="focus-board"><div class="scout-miniboard skeleton-board"></div></div><div class="focus-info"><ul class="reasons"><li><span class="skeleton-text">Opening repertoire · in prep through this move</span></li><li><span class="skeleton-text">Your departure and the prepared reply</span></li></ul><div class="actions"><span class="btn tool"></span><span class="btn tool"></span></div></div></div><div class="moveline">${[1, 2, 3, 4].map(() => html`<div class="move-pair"><span class="move-no skeleton-text">0.</span><span class="ply skeleton-text">Nf3</span><span class="ply skeleton-text">Nc6</span></div>`)}</div></section></aside>`;
     return html`<div class="triage has-focus"><section class="ledger card" aria-label="Games to review"><header class="card-head"><h2>Games to review</h2></header><div class="ledger-table" data-ui>${LEDGER_HEAD}${rows}</div></section>${focus}</div>`;
   }
 

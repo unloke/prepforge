@@ -1,9 +1,11 @@
+import { paintShape, rememberShape } from "../shape.js";
 import { detectEngineProfile, engineMeasurements, engineProfile, setEngineProfile, subscribeEngineProfile, resetEngineProfile,
   engineSetupState, subscribeEngineSetup, engineWorkerChoices, lastEngineCrash, engineDetection, cancelEngineDetect,
   fullEngineChoice } from "../engine/engine-profile.js";
 import { BUSY, engineSummary, disabledReason } from "./settings-engine-summary.js";
 import { isBrowserEngineAvailable } from "../engine/stockfish-provider.js";
 import { html } from "../html.js";
+import { glyph } from "../glyph.js";
 import { isPopoverOpen, menuKeys, openPopover } from "../core/dialog.js";
 import { createSettingsDownloads } from "./settings-downloads.js";
 import { createSettingsOpponentModels } from "./settings-opponent.js";
@@ -15,6 +17,8 @@ import { renderPrefsToggles } from "../board/ui.js";
 import { createAccountSection } from "./settings-account.js";
 import { createSettingsRouter } from "./settings-router.js";
 import { createAppearanceSection } from "./settings-appearance.js";
+
+const LINK_REGIONS = ["settings-lichess-accounts"];
 
 export function createSettingsView({
   appState,
@@ -300,26 +304,23 @@ export function createSettingsView({
     const list = document.getElementById("settings-lichess-accounts");
     if (!list) return;
     const linkBtn = document.getElementById("settings-link-lichess");
+    list.ariaBusy = String(connectionsLoading);
     if (connectionsUnknown() && !connectionsFetchTried) {
       return refreshConnections();
     }
     const accounts = connectionAccounts();
     if (linkBtn) linkBtn.hidden = connectionsError || connectionsLoading;
     if (linkBtn) {
-      linkBtn.textContent = accounts.length ? "Link another Lichess account" : "Link a Lichess account";
+      linkBtn.innerHTML = html`${glyph("out")}${accounts.length ? "Link another Lichess account" : "Link a Lichess account"}`;
       linkBtn.title = "Connect a Lichess account via OAuth";
     }
+    if (!connectionsLoading && !connectionsError && !connectionsUnknown()) rememberShape("links", LINK_REGIONS);
     const feedback = connectionsLoading
       ? html`<div class="conn-feedback muted" data-testid="settings-connections-loading" role="status" aria-busy="true">Checking linked accounts…</div>`
       : connectionsError
         ? html`<div class="conn-feedback" role="status"><span>Couldn't load linked accounts.</span><button type="button" class="btn sm" data-conn-action="retry">Retry</button></div>`
         : "";
-    if (!accounts.length && !feedback) {
-      list.innerHTML =
-        html`<p class="muted hint">No Lichess account linked yet.</p>`;
-      return;
-    }
-
+    if (connectionsLoading && paintShape("links", LINK_REGIONS)) return;
     list.innerHTML = html`${feedback}${accounts
       .map(
         (account) =>

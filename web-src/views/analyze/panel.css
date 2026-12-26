@@ -198,6 +198,7 @@
   gap: 8px;
 }
 .cc-head > b { flex: none; }
+.cc-head .btn.tool { --h: 30px; }
 /* The switch's name, set apart from "Coach" so the bare switch never reads as
    part of the title; a tap on it flips the switch too. */
 .cc-switch-label { flex: none; margin-left: 8px; color: var(--muted); font-size: var(--fs-s); white-space: nowrap; cursor: pointer; }

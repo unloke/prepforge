@@ -1,3 +1,4 @@
+import { savePlan } from "../save-plan.js";
 import { stockfishBudget } from "../engine/compute-budget.js";
 import { prepareCoverageReply } from "../coverage-plan.js";
 
@@ -88,15 +89,8 @@ export async function previewCoverageReplies(gaps, { isValid }, deps) {
       root_node_id: root.id, plan: { rootNodeId: root.id, changes },
       operation_id: crypto.randomUUID(),
     };
-    let payload;
-    try { payload = await postBuildWrite("/api/build/generate/apply-plan", request); }
-    catch (error) {
-      if (!classifySyncError(error).retriable || !isCurrent()) throw error;
-      const retry = await showConfirmModal({ title: "Save not confirmed",
-        body: error.message, okLabel: "Retry same save" });
-      if (!retry || !isCurrent()) throw error;
-      payload = await postBuildWrite("/api/build/generate/apply-plan", request);
-    }
+    const payload = await savePlan(request, () => isCurrent() && isValid() && !isBuildReadOnly(),
+      { postBuildWrite, showConfirmModal, classifySyncError });
     if (isCurrent()) {
       await hydrateBuild(payload, selected[0].rootNodeId);
       if (train && isCurrent()) {

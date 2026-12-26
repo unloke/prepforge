@@ -7,7 +7,7 @@
    the left edge and is only as wide as the board, so there is no dead gutter
    on either side. The right workspace takes the rest and scrolls internally. */
 .study {
-  --study-h: calc(100dvh - 36px);
+  --study-h: calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   --study-gap: 16px;
   --board-share: 0.6;
   --study-panel-min: 360px;
@@ -928,7 +928,7 @@
      the fold at 768x1024), and the bar and panel line up under it. */
   @media (min-width: 761px) {
     .study {
-      --stack-w: min(100%, 58dvh, calc(var(--study-h) - 50px - 16px - 200px));
+      --stack-w: min(100%, 58dvh, max(220px, calc(var(--study-h) - 50px - var(--study-gap) - 356px)));
       grid-template-rows: auto minmax(0, 1fr);
       height: var(--study-h);
     }

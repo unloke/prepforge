@@ -90,7 +90,6 @@ describe("settings connections", () => {
     await view.renderConnections();
     const list = elements["settings-lichess-accounts"];
     expect(list.innerHTML).toContain("Couldn't load linked accounts.");
-    expect(list.innerHTML).not.toContain("No Lichess account linked yet");
     expect(elements["settings-link-lichess"].hidden).toBe(true);
 
     listeners.click({ target: { closest: () => ({ dataset: { connAction: "retry" } }) } });
@@ -99,7 +98,7 @@ describe("settings connections", () => {
     expect(api).toHaveBeenCalledTimes(2);
     resolve({ accounts: [] });
     await new Promise((r) => setTimeout(r, 0));
-    expect(list.innerHTML).toContain("No Lichess account linked yet");
+    expect(String(list.innerHTML)).toBe("");
     expect(elements["settings-link-lichess"].hidden).toBe(false);
   });
 

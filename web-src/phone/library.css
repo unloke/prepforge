@@ -24,17 +24,17 @@
     border: 0;
     background: none;
     color: var(--text);
-    font-size: 20px;
-    font-weight: 600;
-    line-height: 1.25;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1;
   }
   /* A zero streak is not news on the one line the phone has. */
   #view-dashboard .today-streak[data-count="0"] { display: none; }
-  #view-dashboard .today-flame { width: 18px; height: 18px; }
+  #view-dashboard .today-flame { width: 20px; height: 20px; vertical-align: -4px; }
   #view-dashboard .today-more:empty { display: none; }
   #view-dashboard .today-body:has(> .today-more:empty) .today-queue { grid-row: 1 / -1; align-self: center; }
   #view-dashboard:has(.lib-list.is-empty:not(:has(.lib-no-match))) #library-search-toggle { display: none; }
-  #view-dashboard .today-count { color: inherit; font: inherit; }
+  #view-dashboard .today-count { margin-inline-end: 4px; font-size: 40px; letter-spacing: -0.03em; }
   #view-dashboard .today-unit { display: block; color: inherit; font-size: inherit; }
   #view-dashboard :is(.today-unit small, .today-aside) { display: none; }
   #view-dashboard .today-body { display: contents; }

@@ -1,5 +1,6 @@
 import { gamesKey } from "../account-keys.js";
 import { html } from "../html.js";
+import { paintShape, readShape, rememberShape } from "../shape.js";
 import { MAX_FETCH } from "../generated/shared-constants.js";
 import { countOf } from "../plural.js";
 import { appState, buildState, replayState, settingsState } from "../core/state.js";
@@ -17,6 +18,8 @@ import { readSourceStore, writeSourceStore } from "./shared/source-store.js";
 // the ledger's row actions start. Lazy-loaded with the Games page; the functions
 // stay at module level and createGamesController binds the shell's state and
 // helpers they share, once.
+
+const LEDGER_REGIONS = ["replay-summary", "replay-results"];
 
 let ensureSession, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
   orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, runAnalysis, openSettingsSection, lichessAccounts, promptImportRepertoire;
@@ -49,7 +52,7 @@ async function runLichessCompare({ snapshot, revalidate } = {}) {
   const button = document.getElementById("lichess-compare-btn");
   replayState.replayCheckBusy = true;
   button.disabled = true;
-  button.textContent = "Checking…";
+  button.setAttribute("aria-label", "Checking…");
   button.setAttribute("aria-busy", "true");
   setStatus(snapshot ? "Checking preparation" : "Fetching games from Lichess");
   // Paint the ledger's own rows as bars while the fetch runs, so the panel
@@ -102,7 +105,7 @@ async function runLichessCompare({ snapshot, revalidate } = {}) {
     if (replayState.replayCheckToken === token) {
       replayState.replayCheckBusy = false;
       button.disabled = false;
-      button.textContent = "Check games";
+      button.setAttribute("aria-label", "Check games");
       button.removeAttribute("aria-busy");
     }
   }
@@ -189,7 +192,7 @@ function clearGamesResults() {
   replayState.replayCheckBusy = false;
   const button = document.getElementById("lichess-compare-btn");
   if (button) {
-    button.textContent = "Check games";
+    button.setAttribute("aria-label", "Check games");
     button.removeAttribute("aria-busy");
   }
   resetGamesResults();
@@ -243,7 +246,10 @@ function paintGamesSource() {
   const hasName = lichessAccounts().length || appState.lichessUsername || gamesSourceSelection().external.length;
   // An account's names are unknown, not absent, until its links and settings are read.
   const known = appState.signedIn ? appState.lichessAccounts && settingsState.settings : appState.authKnown;
-  paintFirstState(document.querySelector(".games-panel"), known && !hasName ? "name" : "",
+  if (known && !hasName) rememberShape("games", []);
+  // Until then, a page that asked for a name last time asks at once.
+  const asks = known ? !hasName : Object.keys(readShape("games") || { ledger: 1 }).length === 0;
+  paintFirstState(document.querySelector(".games-panel"), asks ? "name" : "",
     { page: "games", body: () => askHtml({ title: "Where do you go off book?", action: "Check games", link: "Link Lichess" }) });
   if (!appState.authKnown) {
     tray.hidden = true;
@@ -399,11 +405,13 @@ async function ensureReplayView() {
 
 async function renderReplayResults(payload, isCurrent = () => true) {
   const view = await ensureReplayView();
-  if (isCurrent()) return view.renderReplayResults(payload);
+  if (!isCurrent()) return;
+  view.renderReplayResults(payload);
+  rememberShape("games", LEDGER_REGIONS);
 }
 
 async function renderLedgerSkeleton(host) {
-  if (!host) return;
+  if (!host || paintShape("games", LEDGER_REGIONS)) return;
   const view = await ensureReplayView();
   host.innerHTML = view.renderLedgerSkeleton();
 }

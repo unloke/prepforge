@@ -164,6 +164,23 @@ async function runViewport(vp) {
     await page.screenshot({ path: join(process.env.UI_V2_SHOTS, `library-${process.env.UI_V2_TAG || "after"}-${vp.name}.png`) });
   }
 
+  // The next load draws the boxes this one settled in, so nothing moves when it lands.
+  const boxes = () => page.evaluate(() => ["#dashboard-today", ".lib-list", "#dashboard-repertoires .lib-row", "#library-next"].flatMap((sel) =>
+    [...document.querySelectorAll(sel)].map((el) => el.getBoundingClientRect()).map((r) => `${sel} ${Math.round(r.top)}+${Math.round(r.height)}`)));
+  await page.waitForFunction(() => Object.keys(localStorage).some((key) => key.startsWith("prepforge.shape.") && key.endsWith(".library")));
+  await page.waitForTimeout(600); // the rows' entrance
+  const settled = await boxes();
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route("**/api/{dashboard,repertoires,train}**", async (route) => { await held; await route.continue().catch(() => {}); });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#dashboard-repertoires .lib-row.is-skeleton");
+  await page.evaluate(() => document.fonts.ready);
+  const loading = await boxes();
+  check(loading.join() === settled.join(), `the loading Library should sit where the loaded one does: ${loading} | ${settled}`);
+  release();
+  await page.waitForFunction(() => document.querySelector("#dashboard-repertoires .lib-row[data-repertoire-id]"));
+
   // Table renders the real fixture rows.
   const rowCount = await page.locator("#dashboard-repertoires .lib-row").count();
   check(rowCount === 3, `expected 3 lib rows, got ${rowCount}`);
@@ -198,7 +215,7 @@ async function runViewport(vp) {
     const q = document.querySelector("#dashboard-today .today-queue");
     // The streak warning takes the second line when midnight is near.
     const more = document.querySelector("#dashboard-today :is(.today-more, .today-warning)");
-    const streak = document.querySelector("#dashboard-today .today-streak");
+    const streak = document.querySelector("#dashboard-today .today-count");
     if (!q || !more) return null;
     return { q: parseFloat(getComputedStyle(q).fontSize), more: parseFloat(getComputedStyle(more).fontSize), streak: streak ? parseFloat(getComputedStyle(streak).fontSize) : 0 };
   });

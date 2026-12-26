@@ -1,6 +1,8 @@
 import "./library.css";
 import "../phone/library.css";
 import "./library-stage.css";
+import { rememberShape } from "../shape.js";
+import { LIBRARY_REGIONS } from "./library-regions.js";
 import { createLibraryNext } from "./library-next.js";
 import { html } from "../html.js";
 export { mountOpeningStart } from "../opening-start.js";
@@ -80,7 +82,7 @@ export function createDashboardView({
   showStart = () => {},
 }) {
   let eventsBound = false;
-  const next = createLibraryNext({ api, localDateString, openTrain, renderers: previewRenderers });
+  const next = createLibraryNext({ api, localDateString, editRepertoire, renderers: previewRenderers });
 
   // Library preview selection. The prototype's preview pane is driven by real
   // listing data only: root_fen draws the mini board and the cached health
@@ -224,13 +226,18 @@ export function createDashboardView({
   // A failed statistics read owns the strip's slot: the message once, with the
   // retry that fixes it. Re-entering the Library (boot starts two reads) must
   // not wipe this card, so it is only replaced by success or another failure.
+  function retryDashboard() {
+    setStatus("Ready");
+    return loadDashboard().catch(error => setStatusError(error.message));
+  }
+
   function renderTodayError(message) {
     const card = document.getElementById("dashboard-today");
     if (!card) return;
     reveal(card);
     const written = paint(card, html`<div class="today-error" role="alert" data-testid="today-error"><span>Today is unavailable: ${message}</span><button type="button" class="btn sm" data-today-retry title="Reload today's counts">Try again</button></div>`);
     lastTodayPayload = null;
-    if (written) card.querySelector("[data-today-retry]")?.addEventListener("click", () => loadDashboard().catch((e) => setStatusError(e.message)));
+    if (written) card.querySelector("[data-today-retry]")?.addEventListener("click", retryDashboard);
   }
 
   function renderDashboardToday(payload) {
@@ -550,11 +557,18 @@ export function createDashboardView({
   }
 
   // Either endpoint failing leaves the error card and rethrows, so the caller
-  // reports it via setStatusError — "Ready" is only set on a full success.
+  // reports it via setStatusError. A background success must not clear other errors.
   async function loadDashboard() {
     paintGuestNote();
     const seq = ++loadSeq;
     const isCurrent = currentLoad(seq);
+    const today = document.getElementById("dashboard-today");
+    const list = document.getElementById("dashboard-repertoires");
+    if (!repListLoaded && today && !today.innerHTML && list && !list.innerHTML) {
+      today.hidden = false;
+      today.innerHTML = html`<div class="today-streak is-skeleton" aria-hidden="true"><span class="today-count skeleton-text">0</span><span class="today-unit skeleton-text">day streak</span></div><div class="today-body is-skeleton" aria-hidden="true"><p class="today-queue skeleton-text">Today's queue</p></div>`;
+      list.innerHTML = html`<div class="lib-row is-skeleton" inert aria-hidden="true"><span class="lib-opt"><span class="lib-cell-rep"><span class="color-dot skeleton-dot"></span><span class="lib-name"><span class="lib-name-line"><b class="name skeleton-text">Opening repertoire</b></span><small class="rep-sub skeleton-text">Moves</small></span></span></span></div>`;
+    }
     const statistics = (async () => {
       try {
         const payload = await api(`/api/dashboard?local_date=${localDateString()}`);
@@ -576,10 +590,11 @@ export function createDashboardView({
     });
     const results = await Promise.allSettled([statistics, listing]);
     if (!isCurrent()) return;
-    if (repListCache.own.length) void next.load(isCurrent).catch(() => {}); else next.clear();
+    if (repListCache.own.length) {
+      void next.load(isCurrent, () => rememberShape("library", LIBRARY_REGIONS));
+    } else next.clear();
     const failure = results.find((result) => result.status === "rejected");
     if (failure) throw failure.reason;
-    setStatus("Ready");
   }
 
   async function dashboardImportPgn() {
@@ -655,7 +670,7 @@ export function createDashboardView({
       else if (action === "clear-filter") {
         clearLibraryFilter();
       } else if (action === "retry") {
-        loadDashboard().catch((error) => setStatusError(error.message));
+        void retryDashboard();
       } else if (action === "retry-list") {
         loadDashboardRepertoires().then((ok) => {
           if (ok) setStatus("Ready");

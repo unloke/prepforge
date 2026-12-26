@@ -18,12 +18,10 @@
     gap: 0;
     height: 100%;
     padding-top: env(safe-area-inset-top);
-    overflow: hidden;
     background: var(--bg);
   }
   .study > .board-area { display: contents; }
-  /* The board takes the width, less what the screen reserves for the rows
-     around it. */
+
   .study .board-stack {
     order: 1;
     flex: none;
@@ -98,7 +96,7 @@
   #view-analyze .board-bar .btn.icon { width: 36px; height: 44px; background: none; color: var(--muted); }
   #view-analyze .board-bar :is(#analysis-prev, #analysis-next) { position: relative; width: 48px; height: 40px; background: var(--key); color: var(--text); }
   #view-analyze .board-bar :is(#analysis-prev, #analysis-next):active { background: var(--key-hover); }
-  @media (max-width: 359px) {
+  @media (max-width: 389px) {
     #view-analyze .board-bar { grid-template-columns: 32px 32px 32px minmax(0, 1fr) 40px 40px; column-gap: 2px; padding-inline: 4px; }
     #view-analyze .board-bar .btn.icon { width: 32px; }
     #view-analyze .board-bar :is(#analysis-prev, #analysis-next) { width: 40px; }
@@ -554,8 +552,12 @@
   .notices {
     right: 8px;
     left: 8px;
-    bottom: calc(var(--phone-bar-h) + 8px + env(safe-area-inset-bottom));
+    bottom: calc(var(--viewport-bottom) + var(--phone-bar-h) + 8px + env(safe-area-inset-bottom));
     width: auto;
+  }
+  body:has(#view-replay.is-active [data-detail-open]) .notices {
+    top: calc(var(--viewport-top) + env(safe-area-inset-top) + 8px);
+    bottom: auto;
   }
   .notices > .notice:not(:last-child) { display: none; }
   .notice {
@@ -608,25 +610,16 @@
   }
   .tabbar .tabbar-item.is-active::after { scale: 1; }
 
-  /* ---- Round 5: one board, competitor density ------------------------------
-     Measured on Lichess at 390x664 and 390x844 (mobile Safari UA): the board is
-     the full width on every board screen and never resizes for a pane; under
-     it a 48px control band (41px buttons), 37px tabs, 14.5px moves on a 25px
-     pitch, 12-15px text. So here: the same board under one 56px top strip
-     (Build's header, Train's top bar, Analyze's eval band) on every screen and
-     tab; the region under it scrolls; a screen too short to leave it 140px
-     scrolls the study itself, the board going up with it (Lichess's page). The
-     44px of Apple's guideline is a hit area, not a drawn size: small visuals
-     reach it through padding or an ::after. */
   :root { --phone-head-h: 56px; --phone-tab-h: 36px; }
-  .study .board-stack { width: 100vw; }
-  /* No scrollbar gutter and no sideways scroll: the study only scrolls down.
-     With overflow-x left auto, a nearest-scrollIntoView nudged it sideways
-     and the 100vw board sat 1px off the left edge. */
+  /* Use the same square for every pane. The content box already excludes
+     the top inset. Leave one move, the branch picker and both bars visible. */
+  .study .board-stack {
+    --board-edge: min(100vw, max(0px, var(--viewport-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--phone-head-h) - var(--phone-bar-h) - var(--phone-tab-h) - 112px));
+    width: var(--board-edge);
+  }
   :is(#view-analyze, #view-build, #view-train) .study { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   :is(#view-analyze, #view-build, #view-train) .study::-webkit-scrollbar { display: none; }
-  .study .board-bar { position: sticky; bottom: 0; z-index: 5; overflow: clip; }
-  #view-analyze .board-bar { position: relative; bottom: auto; }
+  .study .board-bar { overflow: clip; }
   :is(#build-sidebar > .panel-body, #view-train .train-sidebar > .panel-scroll) { padding: 0 var(--phone-gutter) 12px; }
 
   #view-train:not([data-train-screen="home"], [data-train-screen="result"]) .train-sidebar > .panel-scroll { padding-block: 0; }

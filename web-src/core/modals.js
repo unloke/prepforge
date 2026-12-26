@@ -1,7 +1,7 @@
 import { html } from "../html.js";
 import { modalDialog, openModal } from "./dialog.js";
 
-export function showInputModal({ title, fields, okLabel = "OK", onInput = null, onSubmit = null, cancel = true, dismissOnSubmit = false, disabled = false, error = "" }) {
+export function showInputModal({ title, fields, okLabel = "OK", onInput = null, onSubmit = null, cancel = true, disabled = false, error = "" }) {
   return new Promise((resolve) => {
     const overlay = modalDialog();
     const fieldHtml = (field) => {
@@ -82,15 +82,6 @@ export function showInputModal({ title, fields, okLabel = "OK", onInput = null, 
       cleanup();
       resolve(values);
     };
-    // A caller that opens its own optimistic view dismisses the form on submit:
-    // the promise still resolves when the caller closes it with the request's
-    // outcome, but the overlay is gone immediately.
-    let dismissed = false;
-    const dismiss = () => {
-      if (dismissed) return;
-      dismissed = true;
-      cleanup();
-    };
     const collect = () => {
       const values = {};
       overlay.querySelectorAll("[data-field]").forEach((el) => {
@@ -135,12 +126,10 @@ export function showInputModal({ title, fields, okLabel = "OK", onInput = null, 
         settled = true;
         fn(result);
       };
-      if (dismissOnSubmit) dismiss();
       Promise.resolve()
         .then(() => onSubmit(values, finish(close)))
         .catch((error) => {
-          if (dismissOnSubmit && !closed) close(null);
-          else if (!closed) {
+          if (!closed) {
             errorEl.textContent = error?.message || "Could not save. Try again.";
             errorEl.hidden = false;
           }

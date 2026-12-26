@@ -1,5 +1,6 @@
 import "./shared/first-state.css";
 import { html } from "../html.js";
+import { toolFace } from "../glyph.js";
 // Teams tab view (lazy-loaded from app.js). Lists the caller's teams, drills into
 // one to manage membership, and surfaces repertoires shared to a team.
 // Detail workspace follows the ui-prototype-v2 sheet: Members / Shared
@@ -7,7 +8,8 @@ import { html } from "../html.js";
 // invite-link status as a footer line under the tabs.
 import { loadTeamDirectory } from "../team-directory.js";
 import { enterOnce, enterRows } from "../list-enter.js";
-import { teamRowsSkeleton } from "./team-skeleton.js";
+import { rememberShape } from "../shape.js";
+import { TEAM_REGIONS } from "./team-regions.js";
 import { PHONE_QUERY } from "../phone-layout.js";
 import { positionThumbnail } from "./shared/position-thumbnail.js";
 import { parseFenBoard, pieceSvg } from "../board/ui.js";
@@ -103,7 +105,6 @@ export function createTeamsView({
     if (!appState.authKnown) {
       const newTeam = document.getElementById("teams-new");
       if (newTeam) newTeam.disabled = true;
-      if (!list.innerHTML) list.innerHTML = teamRowsSkeleton(1);
       return;
     }
     // A guest gets one Sign in, in the main card; the list and the shares card
@@ -124,7 +125,6 @@ export function createTeamsView({
     if (search) search.disabled = true;
     const newTeam = document.getElementById("teams-new");
     if (newTeam) newTeam.hidden = false;
-    if (!list.innerHTML) list.innerHTML = teamRowsSkeleton(1);
     try {
       const directory = loadTeamDirectory(appState, teamsState, api, { refresh: true });
       loadSharedRepertoires();
@@ -143,6 +143,7 @@ export function createTeamsView({
         hideTeamDetail();
       }
       renderTeamEmptyCard(teamsState.teams.length ? "choose" : "no-teams");
+      if (isCurrent()) rememberShape("teams", TEAM_REGIONS);
     } catch (error) {
       if (!isCurrent()) return;
       hideTeamDetail();
@@ -201,10 +202,7 @@ export function createTeamsView({
     if (newTeam) newTeam.hidden = !hasAccount();
     // Same rule as loadTeams(): until the session is known the collection is not
     // "empty", it is unread.
-    if (!appState.authKnown) {
-      list.innerHTML = teamRowsSkeleton(3);
-      return;
-    }
+    if (!appState.authKnown) return;
     // hideTeamDetail() re-renders the list; keep the guest's sign-in line.
     if (!hasAccount()) {
       list.innerHTML = "";
@@ -268,7 +266,7 @@ export function createTeamsView({
         // it is allowed. Only the repertoire's owner changes either (server-enforced).
         const tail = isMine
           ? html`<select class="team-role-select team-share-role" data-rep-id="${id}" aria-label="Role for ${name}">${GRANT_ROLES.map((r) => html`<option value="${r}"${r === item.role ? " selected" : ""}>${roleLabel(r)}</option>`)}</select><button type="button" class="btn icon team-remove team-unshare" data-rep-id="${id}" data-rep-name="${name}" title="Stop sharing" aria-label="Stop sharing ${name}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>`
-          : html`<span class="team-role-badge share-role-badge" title="${roleAllows(item.role)}">${roleLabel(item.role)}</span>${canCopy(item.role) ? html`<button type="button" class="btn sm team-copy" data-rep-id="${id}" title="Copy to my account">Copy</button>` : ""}`;
+          : html`<span class="team-role-badge share-role-badge" title="${roleAllows(item.role)}">${roleLabel(item.role)}</span>${canCopy(item.role) ? html`<button type="button" class="btn tool team-copy" data-rep-id="${id}">${toolFace("copy", "Copy to Library")}</button>` : ""}`;
         return html`
         <div class="mem-row team-shared-rep-row" data-repertoire-id="${id}">
           ${positionThumbnail(item.fen, item.color, { parseFenBoard, pieceSvg }, item.last_move || "")}<span class="color-dot ${item.color}"></span>

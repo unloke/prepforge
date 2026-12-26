@@ -147,6 +147,6 @@ export function paintTrainPreviewLoading(busy, shape = null) {
   outlook.innerHTML = skeletonOutlookHtml(known.outlook);
   outlook.hidden = known.outlook === "none";
   meta.innerHTML = '<span class="skeleton-text" aria-hidden="true">0 moves</span>';
-  list.innerHTML = Array.from({ length: known.upcoming }, () => '<li aria-hidden="true"><button type="button" class="train-due-line" inert><span class="un-kind skeleton-text">New move</span><span class="train-due-rep"><span class="color-dot skeleton-dot"></span><span class="skeleton-text">Opening repertoire</span></span><span class="train-due-pos skeleton-text">1.e4 e5</span></button></li>').join("");
+  list.innerHTML = Array.from({ length: known.upcoming }, () => '<li aria-hidden="true" class="train-due-line" inert><span class="un-kind skeleton-text">New move</span><span class="train-due-rep"><span class="color-dot skeleton-dot"></span><span class="skeleton-text">Opening repertoire</span></span><span class="train-due-pos skeleton-text">1.e4 e5</span></li>').join("");
   list.hidden = !known.upcoming;
 }

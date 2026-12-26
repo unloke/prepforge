@@ -30,7 +30,7 @@ import { createBuildMastery } from "../build-mastery.js";
 
 import { activeViewName, api, BROWSER_ENGINE_UNAVAILABLE, currentOwnerId, downloadText, engineLifecycleMark, OUTBOX_TAB_ID, postJson, setStatus, setStatusError } from "../core/api.js";
 import { postBuildWrite } from "../build-write.js";
-import { LAST_BUILD_KEY, writeLayoutPref } from "../build-layout-prefs.js";
+import { LAST_BUILD_KEY, LAST_BUILD_SIDE_KEY, writeLayoutPref } from "../build-layout-prefs.js";
 import { appState, buildState, trainState, boards, notices, START_FEN } from "../core/state.js";
 import { boardAfterMove, boardInfo, optimisticBoardMove } from "../board/ui.js";
 import { buildDockFolded, buildDockTab, buildOpMatchesRepertoire, buildProvisionalNode, buildView, deleteBuildNodeLocal,
@@ -39,7 +39,9 @@ import { buildDockFolded, buildDockTab, buildOpMatchesRepertoire, buildProvision
 import { effectiveMaiaRating, effectiveStockfishDepth } from "../core/prefs.js";
 import { engineWidget, EXPLORER_EVAL_MAX_LINES } from "../core/engine.js";
 import { announceRepertoireChanged } from "../repertoire-changes.js";
-import { showInputModal } from "../core/modals.js";
+import { savePlan } from "../save-plan.js";
+import { classifySyncError } from "../sync-errors.js";
+import { showConfirmModal, showInputModal } from "../core/modals.js";
 import { repertoireLimitMessage } from "../repertoire-limit.js";
 import { ensureSession } from "../account-entry.js";
 import { hooks } from "../core/hooks.js";
@@ -104,6 +106,7 @@ async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = 
   buildState.build = payload;
   updateBuildReadOnlyUi(payload);
   writeLayoutPref(LAST_BUILD_KEY, payload.repertoire_id);
+  writeLayoutPref(LAST_BUILD_SIDE_KEY, payload.color);
   buildState.buildNodeById = indexBuildNodes(payload.nodes);
   if (!treeEdited || !buildState.buildMastery) void buildMastery.refresh();
   announceRepertoireChanged({ repertoireId: payload.repertoire_id, tree: payload });
@@ -120,8 +123,6 @@ async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = 
   );
   reapplyPendingBuildDeletes();
   renderBuildRepHeader();
-  // Derived analysis must include optimistic edits too.
-  coverageView?.sync();
   // The opening node must exist in this payload. A node that a concurrent edit
   // removed (an anchor passed in, or a stale selection) made selectBuildNode
   // return at once, so the tree was never painted and the skeleton stayed up.
@@ -137,6 +138,7 @@ async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = 
     ? resolveBuildId(buildState.buildBranchChoiceId) : null;
   await selectBuildNode(nextNodeId, { branchChoiceId: known(branchChoiceId) ? branchChoiceId : null, revealSelection });
   if (buildState.build !== payload) return;
+  coverageView?.sync();
   if (!buildState.buildFlushing && hasPendingBuildOpsFor(payload.repertoire_id)) {
     setBuildSync("dirty");
     scheduleBuildFlush();
@@ -229,6 +231,7 @@ async function selectBuildNode(nodeId, { branchChoiceId = null, revealSelection 
   const build = buildState.build;
   const back = !previous || previous.id !== node.parent_id;
   buildState.buildCurrentNodeId = nodeId;
+  coverageView?.selectionChanged();
   // Landing on a position resets the fork pick to the mainline continuation.
   buildState.buildBranchChoiceId = branchChoiceId;
   const info = await boardInfo(node.fen);
@@ -303,7 +306,9 @@ function buildDockMaxHeight() {
     if (child.id === "build-branchbar" || child.id === "build-undo") continue;
     others += child.getBoundingClientRect().height;
   }
-  return Math.max(BUILD_DOCK_MIN, panel.clientHeight - others - BUILD_DOCK_TREE_MIN);
+  // Short landscape windows still need a visible move above the branch row.
+  const available = panel.clientHeight - others;
+  return Math.max(90, available - BUILD_DOCK_TREE_MIN);
 }
 
 // The dock's natural height: its own contents, capped by the tree's minimum.
@@ -314,8 +319,6 @@ function buildDockMaxHeight() {
 function fitBuildDock() {
   const dock = document.getElementById("build-inspector");
   if (!dock) return;
-  // A height the user dragged is theirs: a repaint must not undo it.
-  if (dock.dataset.dockPinned) return;
   // Folded, the dock is its tab strip: a height left from an unfolded fit
   // would hold the tree short.
   if (dock.classList.contains("is-folded")) {
@@ -323,6 +326,11 @@ function fitBuildDock() {
     dock.style.minHeight = "";
     const tree = document.querySelector(".build-tree-region");
     if (tree) tree.style.flexGrow = "";
+    return;
+  }
+  // Preserve the requested height across rotations, within the current panel.
+  if (dock.dataset.dockPinned) {
+    applyBuildDockHeight(Number(dock.dataset.dockPinned), { pinned: true });
     return;
   }
   const max = buildDockMaxHeight();
@@ -352,7 +360,7 @@ function fitBuildDock() {
 function applyBuildDockHeight(px, { pinned = false } = {}) {
   const dock = document.getElementById("build-inspector");
   if (!dock) return null;
-  dock.dataset.dockPinned = pinned ? "1" : "";
+  dock.dataset.dockPinned = pinned ? String(px) : "";
   // The inspector keeps its fitted or pinned height; the tree takes the rest.
   const tree = document.querySelector(".build-tree-region");
   if (tree) tree.style.flexGrow = pinned ? "1" : "";
@@ -450,8 +458,7 @@ function initBuildDockLayout() {
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
   });
-  // The panel's height ceiling depends on the window, so a resize refits an
-  // unpinned dock (a pinned one keeps the height the user chose).
+  // Recompute the ceiling even when the user set a preferred height.
   window.addEventListener("resize", () => fitBuildDock());
   // The dock is its drawers' height, capped by what the panel's other bands leave
   // the tree. Any of them changing — an Explorer row, an engine line, the fork bar
@@ -1063,37 +1070,33 @@ async function createRepertoirePrompt({ title, defaultName, openAfter = true, de
       { name: "name", label: "Name", default: defaultName || "New repertoire" },
       repertoireColorField(defaultColor),
     ],
-    // The optimistic empty repertoire is already on screen, so the form has
-    // done its job the moment Enter lands: dismiss it and let the board/tree
-    // carry the wait. The promise still resolves when the server answers, so a
-    // first Build move can play onto the real repertoire.
-    dismissOnSubmit: true,
     onSubmit: async (result, close) => {
       const capError = repertoireLimitMessage();
-      if (capError) {
-        close(null);
-        setStatusError(capError);
-        return;
-      }
+      if (capError) throw new Error(capError);
       const name = (result.name || "").trim() || "New repertoire";
       const color = normalizeRepertoireColor(result.color);
-      if (!(await ensureSession())) return close(null);
+      if (!(await ensureSession())) throw new Error("Could not save. Try again.");
       // When opening it, show an empty repertoire on the tab's own temp id right away, so the
       // board and tree are there while the request runs. On failure the
       // optimistic tree is dropped and the previous repertoire is restored.
       const optimistic = openAfter ? optimisticEmptyRepertoire(name, color) : null;
+      let payload;
       try {
-        const payload = await postJson("/api/repertoires/create", { name, color });
-        await hydrateBuild(payload, payload.selected_node_id);
-        trainState.trainingRepertoireId = payload.repertoire_id;
-        close(payload);
-        setStatus(`Created ${name}`);
-        await repertoiresChanged();
+        payload = await postJson("/api/repertoires/create", { name, color });
       } catch (error) {
         if (optimistic) rollbackOptimisticRepertoire(optimistic);
-        close(null);
+        throw error;
+      }
+      // The create committed. A refresh error must never offer a second create.
+      try {
+        await hydrateBuild(payload, payload.selected_node_id);
+        trainState.trainingRepertoireId = payload.repertoire_id;
+        setStatus(`Created ${name}`);
+      } catch (error) {
         setStatusError(error.message);
       }
+      close(payload);
+      await repertoiresChanged();
     },
   });
   try {
@@ -1391,16 +1394,10 @@ async function generateFromCurrentNode() {
       message: "saving",
     });
     notices.lockJob("saving — finishing up");
-    const payload = await postBuildWrite(
-      "/api/build/generate/apply-plan",
-      {
-        repertoire_id: generatedRepertoireId,
-        root_node_id: nodeId,
-        plan,
-        ...(globalThis.crypto?.randomUUID ? { operation_id: globalThis.crypto.randomUUID() } : {}),
-      },
-      { timeoutMs: 180_000 },
-    );
+    const payload = await savePlan({
+      repertoire_id: generatedRepertoireId, root_node_id: nodeId, plan, operation_id: crypto.randomUUID(),
+    }, () => isCurrent() && buildState.build === generationBuild && !isBuildReadOnly(),
+    { postBuildWrite, showConfirmModal, classifySyncError }, { timeoutMs: 180_000 });
     if (isCurrent()) await hydrateBuild(payload, nodeId);
     const summary = payload.summary || {};
     const result = summary.added_nodes

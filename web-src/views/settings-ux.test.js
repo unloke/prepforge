@@ -151,7 +151,7 @@ describe("settings chess accounts loading state", () => {
     });
     await view.renderConnections();
     expect(api).not.toHaveBeenCalled();
-    expect(String(elements["settings-lichess-accounts"].innerHTML)).toContain("No Lichess account linked yet");
+    expect(String(elements["settings-link-lichess"].innerHTML)).toContain("Link a Lichess account");
   });
 });
 

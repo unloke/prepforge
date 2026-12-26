@@ -129,7 +129,7 @@ describe("Home rows", () => {
     expect(doc.getElementById("train-due-meta").textContent).toBe("2 moves left");
   });
 
-  it("the Due row lists its next cards, and each narrows the queue to its repertoire", async () => {
+  it("the Due row previews upcoming moves without changing scope", async () => {
     const { deps } = setup({ signedIn: true });
     deps.api.mockResolvedValue({
       next_session: {
@@ -142,7 +142,7 @@ describe("Home rows", () => {
     const list = doc.getElementById("train-due-next");
     expect(list.hidden).toBe(false);
     expect(String(list.innerHTML)).toContain("Italian");
-    expect(String(list.innerHTML)).toContain('data-repertoire-id="r1"');
+    expect(String(list.innerHTML)).not.toContain("<button");
     expect(String(list.innerHTML)).toContain("1...e5 2.Nf3");
   });
 

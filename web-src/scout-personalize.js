@@ -468,9 +468,9 @@ export async function scorePassiveExcess({ candidates, policyBatchFn, sfSingleFn
 let lastBuilt = null;
 
 /**
- * Scout plan runner called by views/scout.js: HPOS_HYB on the base model. Throws
- * OPPONENT_MODEL_UNAVAILABLE when the device cannot run it, so Scout shows a blocking
- * state instead of a guessed plan. `twinAvailable` says whether Practice can train a twin.
+ * Scout plan runner called by views/scout.js: HPOS_HYB on the base model. twinState ends
+ * "ready", "unavailable" (this browser has no WebGPU or WebGL) or "failed" (a load or an
+ * engine broke; a retry can work): never a guessed plan. `twinAvailable` says whether Practice can train a twin.
  */
 export async function runScoutPersonalization({
   scoutState,
@@ -525,7 +525,7 @@ export async function runScoutPersonalization({
     console.warn("[scout-personalize]", err?.message || err);
     // Settle this scope so renders don't reschedule the same run forever.
     scoutState.personalizeScopeKey = scopeKey;
-    scoutState.twinState = "unavailable";
+    scoutState.twinState = /WebGPU nor WebGL/.test(err?.message) ? "unavailable" : "failed";
   } finally {
     await sfClient?.close();
   }

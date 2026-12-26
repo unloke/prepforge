@@ -7,7 +7,7 @@ import { asSlices } from "./state/as-slices.fixture.js";
 
 const source = appSource();
 function compileLoad(deps) {
-  deps = { html, analysisHistoryResult, localDayOf: String, currentOwnerId: () => "owner", ...deps };
+  deps = { html, paintShape: () => false, rememberShape: () => {}, analysisHistoryResult, localDayOf: String, currentOwnerId: () => "owner", ...deps };
   const body = (marker) => { const start = source.indexOf(marker); return source.slice(start, source.indexOf("\n}\n", start) + 2); };
   return new Function(...Object.keys(deps), `let analysisHistorySeq = 0, historyFreshFor = null, historySaves = 0;
     ${body("export function refreshAnalysisHistoryIfOpen(").replace("export ", "")}

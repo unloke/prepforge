@@ -107,7 +107,7 @@ describe("Generate controller integration", () => {
     expect(generate).toContain("onClear: () => controller.abort()");
     const leftCheck = generate.lastIndexOf("if (!isCurrent() || buildState.build !== generationBuild) {");
     expect(leftCheck).toBeGreaterThan(generate.indexOf("await runBrowserBuildGenerate("));
-    expect(leftCheck).toBeLessThan(generate.indexOf('"/api/build/generate/apply-plan"'));
+    expect(leftCheck).toBeLessThan(generate.indexOf("await savePlan("));
     expect(generate).toContain('if (ev?.type === "change")');
     expect(generate).toMatch(/finally \{[\s\S]*preview.clear\(\)/);
   });

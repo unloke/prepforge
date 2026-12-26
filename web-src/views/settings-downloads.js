@@ -1,4 +1,5 @@
 import { html } from "../html.js";
+import { toolFace } from "../glyph.js";
 import { deleteDownload, downloadState, formatMB, refreshDownloads, startDownload, subscribeDownloads } from "../engine/engine-downloads.js";
 import { ENGINE_NAMES, meterHtml } from "../engine-unlock.js";
 
@@ -17,8 +18,8 @@ export function downloadRowHtml(s) {
   // While it downloads, the meter in the action's place says all of it.
   const pill = s.phase === "downloading" ? "" : s.phase === "ready" ? `${label} · ${s.version}` : label;
   const action = s.phase === "absent" ? html`<button type="button" class="btn sm primary" data-dl="get">Download</button>`
-    : s.phase === "error" ? html`<button type="button" class="btn sm" data-dl="get">Retry</button>`
-    : s.phase === "ready" ? html`<button type="button" class="btn sm danger" data-dl="delete">Delete</button>`
+    : s.phase === "error" ? html`<button type="button" class="btn tool" data-dl="get">${toolFace("again", "Try again")}</button>`
+    : s.phase === "ready" ? html`<button type="button" class="btn tool danger" data-dl="delete">${toolFace("bin", "Delete")}</button>`
     : s.phase === "downloading" ? meterHtml(ENGINE_NAMES[s.id], s)
     : "";
   const sub = s.phase === "error" ? html`<p class="dl-line is-err" role="alert">${s.error}</p>`

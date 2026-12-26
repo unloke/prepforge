@@ -48,21 +48,17 @@ where = ["src"]
 #   static/engine/*/*     the Stockfish engine (fast-web-stockfish) in its content-hashed folder
 #   static/engine/ort/*/* the vendored onnxruntime-web runtime (.asyncify.{mjs,wasm})
 #                          in its content-hashed folder
-#   static/maia3/maia3.manifest.json(.br)  ONLY the manifest (and its brotli twin). Listed by EXACT filename,
-#                          not a `static/maia3/*` glob: the 137 MB ONNX weights are
-#                          CDN-hosted and must NEVER enter the wheel. A glob would
-#                          repackage any .onnx that happens to sit in that dir if the
-#                          Vite trim plugin is skipped, a build half-fails, or a dev
-#                          drops weights there. The exact filename makes "wheel never
-#                          ships ONNX" structural, not dependent on the trim step.
+#   static/maia3/*.manifest.json(.br)  the model manifests (and their brotli twins), never
+#                          the weights beside them: those are CDN-hosted and must not enter
+#                          the wheel, even when a skipped trim or a dev leaves them there.
 "prepforge_chess.web" = [
     "static/*",
     "static/assets/*",
     "static/engine/*",
     "static/engine/*/*",
     "static/engine/ort/*/*",
-    "static/maia3/maia3.manifest.json",
-    "static/maia3/maia3.manifest.json.br",
+    "static/maia3/*.manifest.json",
+    "static/maia3/*.manifest.json.br",
 ]
 
 [tool.setuptools.exclude-package-data]

@@ -94,8 +94,8 @@
 .scout-results { display: flex; flex-direction: column; gap: var(--gap-card); }
 .scout-side { position: relative; align-self: start; max-height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow: auto; padding: 16px; container: scout-side / inline-size; }
 
-.scout-panel:not(:has(.scout-section)) .scout-grid { grid-template-columns: minmax(0, 1fr); }
-.scout-panel:not(:has(.scout-section)) .scout-side { display: none; }
+.scout-panel:not(:has(#scout-results .scout-section)) .scout-grid { grid-template-columns: minmax(0, 1fr); }
+.scout-panel:not(:has(#scout-results .scout-section)) .scout-side { display: none; }
 
 .scout-stream { display: none; align-items: center; gap: 14px; padding: 14px 18px; }
 .scout-stream > div:last-child { flex: 1; display: flex; flex-direction: column; gap: 3px; }
@@ -104,11 +104,11 @@
 .scout-panel.is-streaming .scout-stream { display: flex; }
 
 .scout-skeleton, .scout-loading-side { display: none; }
-.scout-skeleton { flex-direction: column; gap: 12px; }
+.scout-skeleton { flex-direction: column; gap: 8px; }
 .scout-loading-results { display: flex; flex-direction: column; gap: 12px; }
 .scout-panel.is-streaming:has(#scout-results:empty) .scout-skeleton { display: flex; }
 .scout-panel.is-streaming:has(#scout-results:empty) .scout-loading-side { display: flex; }
-.scout-panel.is-streaming:has(#scout-results:empty) .scout-grid { grid-template-columns: minmax(0, 1fr) clamp(304px, 26vw, 360px); }
+.scout-panel.is-streaming:has(#scout-results:empty) .scout-grid { grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 376px); }
 .scout-panel.is-streaming:has(#scout-results:empty) .scout-stream { position: absolute; bottom: 14px; left: 14px; right: 28px; z-index: 2; margin: 0; }
 .scout-panel.is-streaming:has(#scout-results:empty) #scout-results { display: none; }
 
@@ -116,12 +116,13 @@
   .review:has(> .scout-panel:not([hidden])),
   .scout-panel { height: auto; }
   .scout-grid,
-  .scout-panel:not(:has(.scout-section)) .scout-grid,
+  .scout-panel:not(:has(#scout-results .scout-section)) .scout-grid,
   .scout-panel.is-streaming:has(#scout-results:empty) .scout-grid { grid-template-columns: minmax(0, 1fr); }
   .scout-main { scrollbar-gutter: auto; }
   .scout-main,
   .scout-side { overflow: visible; }
   .scout-panel.is-streaming:has(#scout-results:empty) .scout-loading-side { display: none; }
+  .scout-panel.is-streaming:has(#scout-results:empty) .scout-stream { position: static; order: -1; }
 }
 
 

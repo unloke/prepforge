@@ -68,19 +68,41 @@
   .sheet-item { min-height: 48px; padding: 0 14px; font-size: 15px; }
 
   /* Pages use the height they have: a tighter frame, nothing hidden behind it. */
-  .workspace { padding: 10px 16px 16px; }
+  .workspace { padding: calc(10px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); }
   .workspace:has(> .view.is-active:is(#view-analyze, #view-build, #view-train)),
-  .workspace:has(> .view.is-active :not([hidden]) > .first-state.study:not([hidden])) { padding: 8px 12px 8px 8px; }
+  .workspace:has(> .view.is-active :not([hidden]) > .first-state.study:not([hidden])) { padding: calc(8px + env(safe-area-inset-top)) 12px calc(8px + env(safe-area-inset-bottom)) 8px; }
 
   /* Study screens: the board is as tall as the screen allows. */
   .study {
-    --study-h: calc(100dvh - 16px);
+    --study-h: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     --study-panel-min: 300px;
     --study-gap: 12px;
     --board-share: 1;
   }
+  /* A keyboard can make a narrow portrait window report landscape.
+     Give the editor the full remaining column instead of a zero-width board. */
+  @media (max-width: 520px) {
+    #view-analyze:has(#pgn-drawer[open]) .study { display: block; height: auto; }
+    #view-analyze:has(#pgn-drawer[open]) :is(.board-area, #analyze-main) { display: none; }
+    #view-analyze:has(#pgn-drawer[open]) #analyze-open { flex: none; }
+    #view-analyze:has(#pgn-drawer[open]) #analyze-sidebar { height: auto; overflow: visible; }
+  }
   .board-bar { min-height: 40px; }
   .board-bar .btn.icon { width: 40px; min-width: 40px; height: 40px; }
+  /* The board, and therefore its toolbar, can be narrower than six buttons. */
+  .study .board-bar { container: board-actions / inline-size; gap: 2px; }
+  #view-build #build-sync { display: none; }
+  #view-build #build-sync-head:not([hidden]) { display: inline-flex; }
+  @container board-actions (width < 320px) {
+    #view-analyze .board-bar .btn.icon { width: min(40px, 16cqi); min-width: 0; }
+    #view-analyze .board-caption { visibility: hidden; }
+  }
+  @container board-actions (width < 250px) {
+    #view-build .board-bar .btn.icon { width: min(40px, 19cqi); min-width: 0; }
+    #build-board-label { visibility: hidden; }
+  }
+  #view-build .forkbar { margin-block: 2px; padding-block: 0; max-height: 50%; overflow-y: auto; }
+  #view-build .tree-wrap { padding-block: 2px; }
   .mtree-move { position: relative; }
   .mtree-move::after { content: ""; position: absolute; inset: -6px -1px; }
   .dock-tabs button { min-height: 40px; }

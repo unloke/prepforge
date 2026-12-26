@@ -1,5 +1,4 @@
 import { html } from "./html.js";
-import { paintBuildSkeleton } from "./views/build-skeleton.js";
 import { describe, expect, it, vi } from "vitest";
 import { localBoardInfo } from "./chess-local.js";
 import { appSource } from "./test-app-source.js";
@@ -8,7 +7,7 @@ import { asSlices, sliceArgs } from "./state/as-slices.fixture.js";
 
 const source = appSource();
 function compile(marker, deps) {
-  deps = { html, paintBuildSkeleton, ...deps };
+  deps = { html, paintBuildSkeleton: vi.fn(), loadingSide: () => null, rememberBuildShape: vi.fn(), ...deps };
   const start = source.indexOf(marker);
   const end = source.indexOf("\n}\n", start) + 2;
   return new Function(...Object.keys(deps), `return (${source.slice(start, end)});`)(...Object.values(deps));
@@ -166,7 +165,7 @@ describe("repertoire load isolation", () => {
     };
     const syncWorkspaceUrl = vi.fn(), announceRepertoireChanged = vi.fn(), updateBuildReadOnlyUi = vi.fn();
     const hydrate = compile("async function hydrateBuild(", {
-      ...asSlices(appState), coverageView: null, clearTimeout: vi.fn(), boards: {}, announceRepertoireChanged, updateBuildReadOnlyUi, LAST_BUILD_KEY: "", writeLayoutPref: vi.fn(), buildMastery: { refresh: vi.fn() },
+      ...asSlices(appState), coverageView: null, clearTimeout: vi.fn(), boards: {}, announceRepertoireChanged, updateBuildReadOnlyUi, LAST_BUILD_KEY: "", LAST_BUILD_SIDE_KEY: "", writeLayoutPref: vi.fn(), buildMastery: { refresh: vi.fn() },
       renderBuildRepHeader: vi.fn(), selectBuildNode: vi.fn(async () => {}),
       reapplyPendingBuildNodes: vi.fn(), reapplyPendingBuildDeletes: vi.fn(),
       indexBuildNodes: (nodes) => new Map(nodes.map((node) => [node.id, node])),

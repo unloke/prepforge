@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Chess } from "chess.js";
+import { pgnHeaderTags } from "./analyze-pgn.js";
 
 import * as scoutModule from "./scout.js";
 import {
@@ -440,6 +441,8 @@ describe("scout-report rendering", () => {
     const pgn = buildScoutAnalyzePgn(line, "white", "rival");
     expect(pgn).toContain('[White "rival"]');
     expect(pgn).toContain('[Black "?"]');
+    expect(pgnHeaderTags(pgn).PrepForgeSide).toBe("black");
+    expect(pgnHeaderTags(buildScoutAnalyzePgn(line, "black", "rival")).PrepForgeSide).toBe("white");
     expect(pgn).toContain("1. e4 c5 2. Nf3");
   });
 
@@ -795,6 +798,12 @@ describe("scout-report interactions", () => {
     prepAllBtn.closest = (sel) => (sel === ".scout-prepare-all" ? prepAllBtn : null);
     await handleScoutResultsClick({ target: prepAllBtn }, ctx);
     expect(callbacks.scoutPrepareAll).toHaveBeenCalled();
+    const matching = { ucis: ["e2e4", "c7c5"] };
+    sectionData.prepTargets = [matching, { ...matching, prepared: true }, { ucis: ["d2d4"] }];
+    const section = { querySelector: () => ({ dataset: { firstFilter: "e2e4" } }) };
+    prepAllBtn.closest = sel => sel === ".scout-section" ? section : prepAllBtn;
+    await handleScoutResultsClick({ target: prepAllBtn }, ctx);
+    expect(callbacks.scoutPrepareAll).toHaveBeenLastCalledWith([matching], "white");
   });
 });
 

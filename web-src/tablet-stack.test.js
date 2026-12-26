@@ -44,7 +44,7 @@ it("every study rule uses the same split", () => {
 it("a stacked tablet gives the board the shared width, up to 58dvh, with the panel under it", () => {
   const block = css.slice(css.indexOf(`@media ${STACKED} {\n  /* Stacked: board over sidebar.`));
   expect(block).toMatch(/\.board-stack \{\s*max-width: min\(55vh, 560px\);/);
-  expect(block).toMatch(/@media \(min-width: 761px\) \{\s*\.study \{\s*--stack-w: min\(100%, 58dvh, calc\(var\(--study-h\) - 50px - 16px - 200px\)\);\s*grid-template-rows: auto minmax\(0, 1fr\);\s*height: var\(--study-h\);/);
+  expect(block).toMatch(/@media \(min-width: 761px\) \{\s*\.study \{\s*--stack-w: min\(100%, 58dvh, max\(220px, calc\(var\(--study-h\) - 50px - var\(--study-gap\) - 356px\)\)\);\s*grid-template-rows: auto minmax\(0, 1fr\);\s*height: var\(--study-h\);/);
   expect(block).toMatch(/\.board-area \{ width: var\(--stack-w\); justify-self: center; \}/);
   expect(block).toMatch(/\.study > \.sidebar \{\s*width: 100%;\s*min-height: 0;\s*height: auto;\s*max-height: none;\s*overflow: hidden;\s*align-self: stretch;/);
   expect(block).toMatch(/#view-build #build-sidebar > \.panel-body,\s*#view-train \.train-sidebar > \.panel-scroll \{[^}]*overflow-y: auto;/);

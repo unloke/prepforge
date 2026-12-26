@@ -676,6 +676,7 @@ ${black || ""}`;
 // White/Black tags, else the recalled analysis, matched against linked Lichess names.
 export function analysisSelfSide() {
   const tags = analyzeHeaderTags(analysisState.analysis?.pgn ?? document.getElementById("pgn-input")?.value ?? "");
+  if (tags.PrepForgeSide === "white" || tags.PrepForgeSide === "black") return tags.PrepForgeSide;
   const analysis = analysisState.analysis || {};
   return selfSide(tags.White || analysis.white, tags.Black || analysis.black, [
     appState.lichessUsername,

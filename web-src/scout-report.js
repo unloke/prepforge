@@ -5,10 +5,12 @@ function scoutPercent(value) {
 }
 
 function reachLabel(pm) {
-  return scoutPercent(pm.reachPct);
+  const estimated = Number.isFinite(pm.reachPct) && !pm.reachUcis;
+  return (estimated ? "≈" : "") + scoutPercent(pm.reachPct);
 }
 
 import { html } from "./html.js";
+import { toolFace } from "./glyph.js";
 import { detailBarHtml } from "./phone/detail-sheet.js";
 import { reveal } from "./list-enter.js";
 // Scout report rendering + delegated interaction handlers (testable without app.js).
@@ -34,7 +36,7 @@ import { formatLastSeenShort, scoutMetricsStripHtml, scoutWdlBar } from "./scout
 import { memoRankedOpeningBranches, memoScoutStats } from "./scout-section-memo.js";
 import { START_FEN, moveLineHtml, moveTokenHtml } from "./move-text.js";
 import { lineGap, prepGapText } from "./scout-prep-divergence.js";
-import { renderOpeningBarHtml } from "./scout-opening-bar.js";
+import { matchesOpening, renderOpeningBarHtml } from "./scout-opening-bar.js";
 import { renderScoutBoardHtml, scoutBoardNavHtml, scoutPositionAtPly } from "./views/scout-board.js";
 
 /** Empirical `{w,d,l}` of a line for its result bar. */
@@ -555,7 +557,7 @@ export function renderScoutProfile(profile, username, activeSpeed, { streaming =
   const analyzed = activeSpeed === "all" ? profile.total : (profile.speedCounts[activeSpeed] || 0);
   const skipped = profile.total - analyzed + (profile.skipped || 0);
   const practiceBtn = practice != null && !streaming
-    ? html`<button type="button" class="btn sm primary" id="scout-practice-btn" title="Play against a model of ${username}"${practice === "ready" ? "" : " disabled"}>${practice === "ready" ? "Practice" : `Learning ${practice}%`}</button>`
+    ? html`<button type="button" class="btn tool" id="scout-practice-btn"${practice === "ready" ? "" : " disabled"}>${toolFace("swords", practice === "ready" ? "Play them" : `Learning ${practice}%`)}</button>`
     : "";
   return html`
     <div class="prof-row">
@@ -566,8 +568,8 @@ export function renderScoutProfile(profile, username, activeSpeed, { streaming =
       </div>
       <span class="spacer"></span>
       ${practiceBtn}
-      <button type="button" class="btn sm" id="scout-share-btn" aria-label="Copy report">Copy</button>
-      <button type="button" class="btn sm" id="scout-deep-scan-btn" title="Find their mistakes with Stockfish"${streaming ? html` disabled` : ""}>Deep scan</button>
+      <button type="button" class="btn tool" id="scout-share-btn">${toolFace("copy", "Copy report")}</button>
+      <button type="button" class="btn tool" id="scout-deep-scan-btn"${streaming ? html` disabled` : ""}>${toolFace("scan", "Find mistakes")}</button>
     </div>`;
 }
 
@@ -682,8 +684,8 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
       ${stats}
       ${metaHtml}
       <div class="scout-line-action-row actions">
-        <button type="button" class="scout-action-add-prep btn primary" data-row-kind="${rowKind}" data-row-idx="${idx}" data-color="${oppColor}">Add to prep</button>
-        <button type="button" class="scout-action-analyze btn" data-row-kind="${rowKind}" data-row-idx="${idx}" data-color="${oppColor}">Analyze</button>
+        <button type="button" class="scout-action-add-prep btn tool" data-row-kind="${rowKind}" data-row-idx="${idx}" data-color="${oppColor}">${toolFace("branch", "Add to prep")}</button>
+        <button type="button" class="scout-action-analyze btn tool" data-row-kind="${rowKind}" data-row-idx="${idx}" data-color="${oppColor}">${toolFace("analyze", "Analyze")}</button>
       </div>
       <div class="line-title"><span class="line-title-moves">${moveLineHtml(START_FEN, line.sans, line.ucis)}</span></div>
       ${subLines}`;
@@ -691,7 +693,7 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
 
 export function buildScoutAnalyzePgn(line, oppColor, username) {
   const [white, black] = oppColor === "white" ? [username, "?"] : ["?", username];
-  const headers = `[Event "Scout: ${username}"]\n[White "${white}"]\n[Black "${black}"]\n[Result "*"]`;
+  const headers = `[Event "Scout: ${username}"]\n[PrepForgeSide "${oppColor === "white" ? "black" : "white"}"]\n[White "${white}"]\n[Black "${black}"]\n[Result "*"]`;
   return `${headers}\n\n${scoutLineText(legalScoutLineSans(line))} *`;
 }
 
@@ -744,13 +746,13 @@ function scoutLineRowHtml(line, i, oppColor, { renderBoard = null } = {}) {
   const habit = line.prepCategory === "habit";
   const pm = line.personalModel || {};
   return html`
-      <div class="scout-line scout-line-row line-row ${status.cls}" data-line-key="${scoutLineKey(line.ucis)}" data-row-kind="prep" data-row-idx="${i}" data-color="${oppColor}" style="--p:${Math.min(100, Math.max(0, pm.reachPct || 0)).toFixed(1)}%">
+      <div class="scout-line scout-line-row line-row ${status.cls}" role="listitem" data-line-key="${scoutLineKey(line.ucis)}" data-row-kind="prep" data-row-idx="${i}" data-color="${oppColor}" style="--p:${Math.min(100, Math.max(0, pm.reachPct || 0)).toFixed(1)}%">
         <div class="scout-lr-main lr-main">
           <span class="scout-line-moves scout-line-toggle" role="button" tabindex="0" aria-expanded="false">${scoutRowMovesHtml(line, oppColor)}</span>
           ${line.refutation ? renderInlineRefutationCard(line, oppColor, { renderBoard }) : ""}
         </div>
         <span class="lr-meta${habit ? " is-habit" : ""}">${habit ? "Habit" : formatLastSeenShort(line.lastSeen) || "New"}</span>
-        <span class="lr-chance">${reachLabel(pm)}</span>
+        <span class="lr-chance" title="${pm.reachUcis ? "Share of games reaching this position" : "Model estimate of reaching this line"}">${reachLabel(pm)}</span>
         <span class="lr-score${evalTone(pm.endCp)}">${formatYourEval(pm.endCp)}</span>
         <span class="scout-lr-action lr-flags">${engineFlag}<button type="button" class="scout-add-icon scout-action-add-prep add" title="Add to prep" aria-label="Add to prep" data-row-kind="prep" data-row-idx="${i}" data-color="${oppColor}">+</button></span>
       </div>`;
@@ -898,7 +900,7 @@ export function buildScoutSectionReport(
   const coverageLabel = myLookups.length ? `${covPct}% prepped` : "No repertoire";
   // Nothing to add when the plan has no rows: the button would open an empty prep.
   const prepareAll = prepTargets.some((line) => !line.prepared)
-    ? html`<button type="button" class="btn sm primary scout-prepare-all" data-color="${oppColor}">Add all gaps</button>`
+    ? html`<button type="button" class="btn tool scout-prepare-all" data-color="${oppColor}">${toolFace("branch", "Add all gaps")}</button>`
     : "";
 
   const distMoves = scoutDisplayDistribution(trie, scoutModule.moveDistribution);
@@ -966,10 +968,13 @@ export function buildScoutSectionReport(
 }
 
 // The plan has one shape from start to end: eight rows. Placeholders hold the space while it
-// is built; the device that cannot run the opponent model gets a blocking state instead.
+// is built. A browser that cannot run the opponent model says so; a run that broke is retried.
 function scoutPlanBodyHtml(planState, prepRows, listHead) {
   if (planState === "unavailable") {
-    return html`<div class="scout-plan-blocked muted hint" role="status">Open in Chrome or Edge on a computer.</div>`;
+    return html`<div class="scout-plan-blocked" role="status">The game plan needs Chrome or Edge</div>`;
+  }
+  if (planState === "failed") {
+    return html`<div class="scout-plan-blocked" role="alert">The game plan didn’t load<button type="button" class="btn" data-plan-retry>Try again</button></div>`;
   }
   if (planState === "ready") {
     return prepRows.length
@@ -1070,8 +1075,10 @@ export async function handleScoutResultsClick(event, ctx) {
     const color = prepAllBtn.dataset.color;
     const sectionData = state.sections[color];
     if (sectionData) {
-      const lines = (sectionData.prepTargets || sectionData.weaknessTargets || []).filter((l) => !l.prepared);
-      await callbacks.scoutPrepareAll(lines, color);
+      const prefix = prepAllBtn.closest(".scout-section")?.querySelector(".sob-seg.is-active")?.dataset.firstFilter;
+      const lines = (sectionData.prepTargets || sectionData.weaknessTargets || []).filter((line) =>
+        !line.prepared && matchesOpening(scoutLineKey(line.ucis), prefix));
+      if (lines.length) await callbacks.scoutPrepareAll(lines, color);
     }
     return;
   }

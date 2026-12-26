@@ -6,7 +6,7 @@ import { createSyncController } from "./controllers/sync.js";
 import "./styles/fonts.css";
 import "./styles.css";
 import { promptRenameRepertoire } from "./repertoire-rename.js";
-import { paintBuildSkeleton } from "./views/build-skeleton.js";
+import { loadingSide, paintBuildSkeleton, rememberBuildShape } from "./views/build-skeleton.js";
 import "./phone.css";
 import "./touch.css";
 import "./phone-kit.css";
@@ -52,7 +52,8 @@ import { paintDockOptions } from "./dock-options.js";
 
 const BUILD_PANE_KEY = "pf.buildPane";
 import { isPendingActionId, restoredAuthHref, stripSignedInParam, takeAuthReturn, takePendingAction } from "./auth-gate.js";
-import { paintDashboardSkeleton } from "./views/library-skeleton.js";
+import { paintShape } from "./shape.js";
+import { LIBRARY_REGIONS } from "./views/library-regions.js";
 import { clearTeamDetail, loadTeamsWithShell } from "./views/teams-loading.js";
 import { acceptRepertoireListing, cachedRepertoireList, finishRepertoireDelete, refreshRepertoireListing } from "./repertoire-listing.js";
 import { LAST_BUILD_KEY, readLayoutPref } from "./build-layout-prefs.js";
@@ -669,6 +670,7 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
     await hydrateBuild(payload, target || payload.selected_node_id, { revealSelection: !!target });
     if (loadSeq !== buildLoadSeq) return;
     setBuildLoading(false, { restore: false });
+    rememberBuildShape();
     trainState.trainingRepertoireId = payload.repertoire_id;
     // The rail remains usable during loading; the opening navigation already
     // owns the URL, so a late response must not rewrite it.
@@ -716,10 +718,12 @@ function setBuildLoading(on, { restore = true } = {}) {
   if (boards.build) {
     boards.build.setPosition({ fen: boards.build.fen, legalMoves: [], lastMove: null });
     boards.build.setAnnotations([], []);
+    const side = loadingSide(buildState.buildLoadTarget, appState.repertoireList);
+    if (side) boards.build.setOrientation(side);
   }
   if (appState.currentView !== "build") switchView("build", { fromUrl: true });
   paintBuildEmpty();
-  paintBuildSkeleton(document);
+  paintBuildSkeleton();
 }
 
 function updateBuildReadOnlyUi(payload) {
@@ -1487,7 +1491,7 @@ async function init() {
   // while the session is being read (and so a deep link's route is never
   // replaced by the static markup's dashboard default in anything the user sees).
   holdBootView();
-  paintDashboardSkeleton(document);
+  paintShape("library", LIBRARY_REGIONS);
   appState.prefs = loadPrefs();
   installSoundUnlock();
   bindUnlocks();

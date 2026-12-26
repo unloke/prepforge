@@ -1,4 +1,5 @@
 import { html } from "../html.js";
+import { toolFace } from "../glyph.js";
 import { pieceSvg } from "../board/ui.js";
 import { GRADE_WORD, retryStats } from "../analyze-retry.js";
 
@@ -40,9 +41,9 @@ function actionsHtml(session, total) {
   if (session.phase === "guess" || busy) {
     const canSkip = session.index + 1 < total;
     return html`
-      <button type="button" class="btn sm" data-review="hint"${session.hintLevel >= 1 || busy ? " disabled" : ""}>Hint</button>
-      <button type="button" class="btn sm" data-review="show-move"${busy ? " disabled" : ""}>Show move</button>
-      ${canSkip ? html`<button type="button" class="btn sm" data-review="skip"${busy ? " disabled" : ""}>Skip</button>` : ""}`;
+      <button type="button" class="btn tool" data-review="hint"${session.hintLevel >= 1 || busy ? " disabled" : ""}>${toolFace("hint", "Hint")}</button>
+      <button type="button" class="btn tool" data-review="show-move"${busy ? " disabled" : ""}>${toolFace("eye", "Show move")}</button>
+      ${canSkip ? html`<button type="button" class="btn tool" data-review="skip"${busy ? " disabled" : ""}>${toolFace("skip", "Skip")}</button>` : ""}`;
   }
   if (session.phase === "revealed") {
     const prepBtn = item.kind === "prep" && session.canTrainPrep && item.repId && item.prescribedNodeId ? prepActionHtml(session) : "";

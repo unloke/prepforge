@@ -218,7 +218,6 @@ function playChildren(nodeId) {
 
 function normalizePlayRepertoire(payload, meta = {}) {
   const nodes = Array.isArray(payload && payload.nodes) ? payload.nodes : [];
-  const byId = new Map(nodes.filter((node) => node && node.id).map((node) => [node.id, node]));
   const kids = new Map();
   for (const node of nodes) {
     if (!node || !node.parent_id || node.is_enabled === false || !node.uci) continue;
@@ -233,7 +232,7 @@ function normalizePlayRepertoire(payload, meta = {}) {
     const node = pending.pop();
     if (seen.has(node.id)) continue;
     seen.add(node.id);
-    const key = prepKey(node.fen);
+    const key = prepKey(node.fen_after);
     if (!key) continue;
     if (!byPosition.has(key)) byPosition.set(key, []);
     byPosition.get(key).push(node.id);
@@ -245,8 +244,6 @@ function normalizePlayRepertoire(payload, meta = {}) {
     color: payload?.color === "black" || meta.color === "black" ? "black" : "white",
     rootId: root ? root.id : null,
     byPosition,
-    nodes,
-    byId,
     kids,
   };
 }

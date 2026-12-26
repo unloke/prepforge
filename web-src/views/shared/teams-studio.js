@@ -500,7 +500,7 @@ export function mountShow({ host, board, clock, line, tell }) {
     scene.setAttribute("transform", `translate(${stack.left - box.left} ${stack.top - box.top}) scale(${square})`);
     const wide = box.right - stack.right > 200;
     seats = wide ? [[8.75, 1.5], [9.75, 0.8], [10.7, 1.75], [11.75, 0.95], [12.6, 1.85]].map(([x, y]) => ({ x: Math.min(x, (box.right - stack.left) / square - 0.9), y }))
-      : TEAM.map((_, i) => ({ x: 0.4 + i * 1.6, y: (host.querySelector(".first-ask").getBoundingClientRect().bottom - stack.top) / square + 0.75 + (i % 2) * 0.5 }));
+      : TEAM.map((_, i) => ({ x: 0.4 + i * 1.6, y: (host.querySelector(".first-ask").getBoundingClientRect().bottom - stack.top - (i % 2 ? 42 : 58)) / square }));
     for (const hand of team) if (!hand.busy) paintHand(Object.assign(hand, arrived ? seatOf(hand) : {}));
     marks.forEach(paintMark);
   };

@@ -1,89 +1,86 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-
-import { libraryRowsSkeleton } from "./views/library-skeleton.js";
-import { memberRowsSkeleton, sharedRepRowsSkeleton, teamRowsSkeleton } from "./views/team-skeleton.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { shapePrefix } from "./account-keys.js";
+import { paintShape, readShape, rememberShape } from "./shape.js";
 import { libraryCss } from "./test-styles-source.js";
 
-// Item 20: the panes used to disagree on how they said "loading" — the
-// directory and the members pane printed a dashed "Loading…" empty-state box,
-// the team name printed italic skeleton-text, and the shared-repertoires pane
-// showed nothing at all. All three now use one skeleton row style.
+// Loading: a page draws the boxes it had when it last settled (shape.js).
+// Where the boxes land is checked in a browser: scripts/smoke/ui-v2/library-viewport-smoke.mjs.
 
-describe("Teams loading skeleton", () => {
-  it("masks placeholder text and announces nothing while it loads", () => {
-    for (const markup of [teamRowsSkeleton(3), memberRowsSkeleton(3), sharedRepRowsSkeleton(2)]) {
-      const text = String(markup);
-      expect(text).not.toMatch(/Loading/);
-      expect(text).toContain('aria-hidden="true"');
-      expect(text).not.toContain("empty-state");
-      expect(text).toContain("skeleton-text");
+const text = (data) => ({ nodeType: 3, data });
+const element = (localName, attributes, childNodes = [], extra = {}) => ({
+  nodeType: 1, localName, childNodes, classList: (attributes.class || "").split(" "),
+  attributes: Object.entries(attributes).map(([name, value]) => ({ name, value })),
+  matches: (sel) => sel.split(", ").some((s) => (attributes.class || "").split(" ").includes(s.slice(1))),
+  getBoundingClientRect: () => ({ top: 0 }), ...extra,
+});
+const region = (childNodes, extra = {}) => ({ localName: "div", hidden: false, childNodes, closest: () => null, checkVisibility: () => true, querySelector: () => null, ...extra });
+
+function page(regions, user = "u1") {
+  const data = new Map(user ? [["prepforge.session", JSON.stringify({ id: user })]] : []);
+  vi.stubGlobal("localStorage", { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) });
+  vi.stubGlobal("document", { getElementById: (id) => regions[id] || null });
+  vi.stubGlobal("innerHeight", 800);
+  vi.stubGlobal("requestIdleCallback", (fn) => fn());
+  return data;
+}
+afterEach(() => vi.unstubAllGlobals());
+
+describe("a page's remembered shape", () => {
+  const row = () => element("div", { class: "row is-selected", "data-user-id": "42", "data-kind": "due", title: "Secret line", id: "x" }, [
+    element("b", { class: "name" }, [text("Mira Chen 7")]), element("div", { class: "position-thumbnail" }, [element("span", {})]),
+  ]);
+
+  it("keeps the structure and none of the words, ids or passing states", () => {
+    const data = page({ list: region([text("\n  "), row()]) });
+    rememberShape("p", ["list"]);
+    const stored = data.get(shapePrefix("u1") + "p");
+    expect(JSON.parse(stored).list).toEqual([false, [["div", [["class", "row"], ["data-kind", "due"]], [
+      ["b", [["class", "name"]], ["miin nnnn 0"]], ["div", [["class", "position-thumbnail skeleton-board"]], []],
+    ]]]]);
+    expect(stored).not.toMatch(/Mira|Secret|42/);
+  });
+
+  it("keeps the last good shape when the page is loading, failed or left", () => {
+    const list = region([row()]);
+    page({ list });
+    rememberShape("p", ["list"]);
+    const good = readShape("p");
+    for (const broken of [{ querySelector: () => ({}) }, { checkVisibility: () => false }]) {
+      Object.assign(list, { childNodes: [], querySelector: () => null, checkVisibility: () => true }, broken);
+      rememberShape("p", ["list"]);
+      expect(readShape("p")).toEqual(good);
     }
   });
 
-  it("renders one row per placeholder, each with masked text", () => {
-    expect(String(teamRowsSkeleton(3)).match(/is-skeleton/g)).toHaveLength(3);
-    expect(String(memberRowsSkeleton(3)).match(/is-skeleton/g)).toHaveLength(3);
-    expect(String(sharedRepRowsSkeleton(2)).match(/is-skeleton/g)).toHaveLength(2);
-    for (const markup of [teamRowsSkeleton(2), memberRowsSkeleton(2), sharedRepRowsSkeleton(2)]) {
-      const bars = String(markup).match(/skeleton-text/g) || [];
-      expect(bars.length).toBeGreaterThanOrEqual(2);
-    }
+  it("draws nothing on a device that has not seen the page, or with no account", () => {
+    page({});
+    expect(paintShape("p", ["list"])).toBe(false);
+    const data = page({ list: region([row()]) }, null);
+    rememberShape("p", ["list"]);
+    expect(data.size).toBe(0);
   });
-
-  it("uses the real rows' own classes, so the shape matches what replaces it", () => {
-    expect(String(teamRowsSkeleton(1))).toContain('class="team-row is-skeleton"');
-    // Members and shared repertoires are the same mem-row in both panes.
-    expect(String(memberRowsSkeleton(1))).toMatch(/class="mem-row is-skeleton[^\"]*member-skeleton/);
-    expect(String(sharedRepRowsSkeleton(1))).toMatch(/class="mem-row is-skeleton[^\"]*shared-skeleton/);
-    expect(String(memberRowsSkeleton(1))).not.toMatch(/class="skeleton-dot" style=/);
-  });
-
-
 });
 
 // The Account card's static "Loading account…" line is gone from index.html: the
-// identity is already in state once /api/auth/me lands, and the skeleton in its
-// place is the same bar style as the lists'.
+// identity is already in state once /api/auth/me lands.
 describe("Settings → Account loading", () => {
-  it("paints the account from state before the /api/settings read lands", async () => {
-    const { readFileSync } = await import("node:fs");
+  it("paints the account from state before the /api/settings read lands", () => {
     const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
     expect(html).not.toContain("Loading account…");
     expect(html).toMatch(/id="settings-account-body"[^>]*><\/div>/);
-    expect(html).not.toContain("acct-skeleton-avatar");
   });
 });
 
-// The Library's cold start used to sit on a spinner plus "Loading your
-// library…". It now paints skeleton rows at the real row geometry, so the list
-// appears at its final height and shape.
-describe("Library cold-start skeleton", () => {
-  it("paints skeleton rows, not a spinner, from one generator", () => {
-    const markup = readFileSync(new URL("./index.html", import.meta.url), "utf8");
-    const list = markup.match(/<div id="dashboard-repertoires"[^>]*>/)[0];
-    // The pane announces the load once, as a status, rather than per row.
+describe("Library cold start", () => {
+  it("announces the load once, on the pane", () => {
+    const list = readFileSync(new URL("./index.html", import.meta.url), "utf8").match(/<div id="dashboard-repertoires"[^>]*>/)[0];
     expect(list).toContain('role="status"');
     expect(list).toContain('aria-label="Loading your library"');
-    const rows = String(libraryRowsSkeleton());
-    expect(rows).not.toContain("spinner");
-    expect(rows).toContain("skeleton-text");
-    // Enough rows to read as a table, with the real row classes so the grid
-    // columns (and the phone layout) match the rows that replace them.
-    expect(rows.match(/lib-row is-skeleton" aria-hidden="true"/g)).toHaveLength(1);
-    for (const cell of ["lib-cell-rep", "lib-cell-mastery", "lib-cell-queue"]) expect(rows).toContain(cell);
-    expect(rows).toContain("row-menu-btn");
   });
 
-  it("gives the skeleton the same bar and pulse as the tree skeleton", () => {
-    const css = libraryCss;
-    // One definition of the bar and the keyframes, shared by every skeleton.
-    expect(css.match(/^\.skeleton-bar \{/gm)).toHaveLength(1);
-    expect(css.match(/@keyframes skeleton-pulse/g)).toHaveLength(1);
-    expect(css).not.toContain("tree-skeleton");
-    expect(css).not.toContain(".lib-loading");
-    // Every skeleton row is inert: no hover, no pointer, no focus.
-    expect(css).toMatch(/\.lib-row\.is-skeleton \{ cursor: default; \}/);
-    expect(css).toMatch(/\.lib-row\.is-skeleton:hover \{ background: none; \}/);
+  it("has one pulse, and its rows are inert", () => {
+    expect(libraryCss.match(/@keyframes skeleton-pulse/g)).toHaveLength(1);
+    expect(libraryCss).toMatch(/\.is-skeleton \{ pointer-events: none; \}/);
   });
 });

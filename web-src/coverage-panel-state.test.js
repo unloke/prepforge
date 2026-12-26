@@ -105,6 +105,33 @@ describe("Coverage panel state", () => {
   let h;
   beforeEach(() => { h = harness(); });
 
+  it("allows browsing a scanned subtree, invalidates on leaving it and resets across repertoires", async () => {
+    h.els.set("coverage-scope .is-active", { dataset: { scope: "branch" } });
+    Object.assign(h.context, {
+      build: { ...BUILD, nodes: LIVE_NODES }, nodeById: new Map(LIVE_NODES.map(n => [n.id, n])), selectedNodeId: "n1",
+    });
+    await h.controller.scan();
+    h.context.selectedNodeId = "n2";
+    h.controller.selectionChanged();
+    expect(h.controller.isValid()).toBe(true);
+    h.context.selectedNodeId = "n0";
+    expect(h.controller.isValid()).toBe(false);
+    h.controller.selectionChanged();
+    await vi.waitFor(() => expect(h.controller.isValid()).toBe(true));
+    const original = h.context.build;
+    h.context.build = { ...original, repertoire_id: "briefly-open" };
+    h.controller.sync();
+    h.context.build = original;
+    h.controller.sync();
+    await vi.waitFor(() => expect(h.controller.isValid()).toBe(true));
+    const root = { ...NODES[0], id: "other" };
+    Object.assign(h.context, { build: { ...BUILD, nodes: [root], repertoire_id: "other" },
+      nodeById: new Map([[root.id, root]]), selectedNodeId: root.id });
+    h.controller.sync();
+    expect(h.controller.isValid()).toBe(false);
+    await vi.waitFor(() => expect(h.controller.isValid()).toBe(true));
+  });
+
   it("scans by itself only with a warm model and reports each finished scan", async () => {
     const onScanned = vi.fn();
     const predictions = vi.fn(async () => [{ move_uci: "e7e5", probability: 0.7 }]);

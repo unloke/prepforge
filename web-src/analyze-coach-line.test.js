@@ -58,9 +58,9 @@ describe("the Coach line", () => {
     expect(rule(".coach-card")).toMatch(/grid-template-rows: var\(--coach-head\) minmax\(0, 1fr\) var\(--coach-foot\) auto/);
   });
 
-  it("keeps Last game readable as a word", () => {
+  it("names Last game on its tool", () => {
     // Last game is also a row in the phone's Games sheet.
-    expect(analyze).toMatch(/id="fetch-my-game"[^>]*>.*?<span class="bl">Last game<\/span>/);
+    expect(analyze).toMatch(/id="fetch-my-game"[^>]*>.*?<span class="tip">Last game<\/span>/);
     expect(phoneCss).toMatch(/#fetch-my-game \{ display: none; \}/);
   });
 

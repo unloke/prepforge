@@ -1,3 +1,4 @@
+import { paintShape, rememberShape } from "../shape.js";
 import { html } from "../html.js";
 import { appState, analysisState, boards } from "../core/state.js";
 import { api, currentOwnerId, localDayOf, setStatus, setStatusError } from "../core/api.js";
@@ -174,7 +175,7 @@ export async function loadAnalysisHistory({ ifStale = false } = {}) {
   const isCurrent = () => seq === analysisHistorySeq && owner === currentOwnerId() && generation === appState.ownerGeneration;
   const host = document.getElementById("analysis-history");
   if (!host) return;
-  if (!host.querySelector(".history-item")) host.innerHTML = html`<div class="history-item" aria-hidden="true"><span class="hi-open"><span class="hi-players skeleton-text">Player vs Opponent</span><span class="hi-meta skeleton-text">2026-11-02</span></span><span class="btn icon sm hi-delete skeleton-text"><span>×</span></span></div>`;
+  if (!host.querySelector(".history-item")) paintShape("history", ["analysis-history"]);
   host.setAttribute("aria-busy", "true");
   const rows = new Map();
   let cursor = null, loading = false;
@@ -197,15 +198,13 @@ export async function loadAnalysisHistory({ ifStale = false } = {}) {
       const resultOf = (a) => analysisHistoryResult(a, [appState.lichessUsername, ...(appState.lichessAccounts || []).map((account) => account.username)]);
       const meta = (a) => {
         const result = resultOf(a);
-        return html`<span class="hi-result ${result.tone}" title="${result.label}" aria-hidden="true">${result.mark}</span><span aria-hidden="true">${localDayOf(a.analyzed_at)}</span>`;
+        return html`<span class="hi-result ${result.tone}" title="${result.label}">${result.mark}</span> <span>${localDayOf(a.analyzed_at)}</span>`;
       };
-      // Read as one sentence, not "Untitled game2026-11-02".
-      const spoken = (a) => [label(a), resultOf(a).label, localDayOf(a.analyzed_at)].filter(Boolean).join(", ");
       // A row whose delete is still in its undo window stays gone: a refresh while
       // the window is open (a save lands, the drawer reopens) must not bring it back.
       const shown = [...rows.values()].filter((a) => !analysisState.pendingAnalysisDeletes.has(String(a.game_id)));
       host.innerHTML = shown.length ? html`${shown.map((a) =>
-        html`<div class="history-item" data-game-id="${a.game_id}"><button class="hi-open" type="button" aria-label="${spoken(a)}"><span class="hi-players">${label(a)}</span><span class="hi-meta">${meta(a)}</span></button><button class="btn icon sm hi-delete" type="button" data-history-delete="${a.game_id}" data-history-label="${label(a)}" title="Delete this analysis" aria-label="Delete analysis of ${label(a)}"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`
+        html`<div class="history-item" data-game-id="${a.game_id}"><button class="hi-open" type="button"><span class="hi-players">${label(a)}</span> <span class="hi-meta">${meta(a)}</span><span class="visually-hidden">${resultOf(a).label}</span></button><button class="btn icon sm hi-delete" type="button" data-history-delete="${a.game_id}" data-history-label="${label(a)}" title="Delete this analysis" aria-label="Delete analysis of ${label(a)}"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`
       )}` : html`<div class="muted hint">No saved analyses yet.</div>`;
       const drawer = document.getElementById("history-drawer");
       if (drawer?.dataset?.autoOpened === "1") {
@@ -214,6 +213,7 @@ export async function loadAnalysisHistory({ ifStale = false } = {}) {
       }
       if (cursor) host.innerHTML += html`<button class="btn sm" data-history-more>Load more</button>`;
       host.scrollTop = scroll;
+      rememberShape("history", ["analysis-history"]);
       host.querySelectorAll(".hi-open").forEach((open) => {
         open.addEventListener("click", () => {
           if (isCurrent()) recallAnalysis(open.closest(".history-item").dataset.gameId, rows.get(open.closest(".history-item").dataset.gameId));

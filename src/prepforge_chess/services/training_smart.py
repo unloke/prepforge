@@ -497,7 +497,7 @@ class SmartTrainingService:
     def _upcoming(self, owner_user_id: str, anchor: Repertoire, cards: List[TrainingCard], limit: int) -> List[dict]:
         """The line and position each card's first move is asked from, in queue order; cards that
         ask about the same position (several prepared moves there) are one row. Only the
-        path to that move is replayed: a list row needs no hints, replies or
+        path to that move is replayed: a row needs no hints, replies or
         transposition alternatives, which a Start builds per card."""
         session = SimpleNamespace(repertoire_id=anchor.id, owner_user_id=owner_user_id)
         cache: Dict[str, Optional[Repertoire]] = {anchor.id: anchor}
@@ -528,6 +528,7 @@ class SmartTrainingService:
                 "kind": card.kind,
                 "repertoire_id": card_rep.id,
                 "repertoire_name": card_rep.name,
+                "node_id": asked.id,
                 "color": card_rep.color.value,
                 "line": _numbered_line(path[:at]),
                 "fen": asked.fen,

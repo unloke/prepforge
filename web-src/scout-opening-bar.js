@@ -26,8 +26,7 @@ export function renderOpeningBarHtml(moves, { label = "", baseline = null, activ
     const active = activeUci === filterKey;
     const sharePct = sharePctText(m.share);
     const games = m.gameCount ?? m.count ?? 0;
-    const moveText = prefixLabel ? `${prefixLabel} ${m.san}` : `1.${m.san}`;
-    return html`<button type="button" class="sob-seg${heat}${active ? " is-active" : ""}" style="flex-grow:${Math.max(8, Math.round(m.share * 100))}" data-first-filter="${filterKey}" data-prefix="${prefixLabel}" data-san="${m.san}" data-share="${sharePct}" data-score="${m.scorePct}" data-games="${games}" aria-pressed="${active ? "true" : "false"}" aria-label="${moveText}, ${sharePct}, ${games} games"><b>${m.san}</b><small>${sharePct}</small></button>`;
+    return html`<button type="button" class="sob-seg${heat}${active ? " is-active" : ""}" style="flex-grow:${Math.max(8, Math.round(m.share * 100))}" data-first-filter="${filterKey}" data-prefix="${prefixLabel}" data-san="${m.san}" data-share="${sharePct}" data-score="${m.scorePct}" data-games="${games}" aria-pressed="${active ? "true" : "false"}" aria-label="${m.san} ${sharePct}, ${games} games"><b>${m.san}</b> <small>${sharePct}</small></button>`;
   });
   return html`<div class="scout-first-moves">
     <div class="scout-opening-bar">
@@ -46,18 +45,24 @@ function activeSeg(sectionEl) {
   return sectionEl.querySelector?.(".sob-seg.is-active") || null;
 }
 
+export function matchesOpening(key, prefix) {
+  return !prefix || key === prefix || key.startsWith(`${prefix}>`);
+}
+
 export function applyOpeningFilter(sectionEl, uci) {
   const seg = uci ? sectionEl.querySelector?.(`.sob-seg[data-first-filter="${uci}"]`) : null;
   const activeUci = seg ? uci : null;
   sectionEl.querySelectorAll?.(".scout-line[data-line-key]").forEach?.((row) => {
     const key = row.dataset.lineKey || "";
-    row.hidden = Boolean(activeUci) && key !== activeUci && !key.startsWith(`${activeUci}>`);
+    row.hidden = !matchesOpening(key, activeUci);
   });
   sectionEl.querySelectorAll?.(".sob-seg").forEach?.((el) => {
     const on = Boolean(activeUci) && el.dataset.firstFilter === activeUci;
     el.classList.toggle("is-active", on);
     el.setAttribute("aria-pressed", on ? "true" : "false");
   });
+  const addAll = sectionEl.querySelector?.(".scout-prepare-all");
+  if (addAll) addAll.disabled = !sectionEl.querySelector(".scout-line[data-line-key]:not([hidden], .is-prepared)");
   const clear = sectionEl.querySelector?.("[data-opening-clear]");
   if (clear) clear.hidden = !activeUci;
   paintReadout(sectionEl, seg ? readoutText(seg) : "");

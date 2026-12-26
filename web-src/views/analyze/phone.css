@@ -589,6 +589,15 @@
      competitors' sizes; small controls keep a 44px hit area through ::after. */
   #view-analyze { --phone-rail-h: 14px; --phone-strip-h: 32px; --phone-tabs-h: 36px; }
   #view-analyze .study { height: 100%; }
+  /* Keep the editor and its file action above the keyboard, including
+     browsers where only the visual viewport shrinks. */
+  #view-analyze:has(#pgn-drawer[open] #pgn-input:focus):not(:has(#analysis-results:not([hidden]))) .board-stack {
+    max-width: max(0px, calc(var(--viewport-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 340px));
+  }
+  #pgn-input { scroll-margin-block: 8px; }
+  @media (max-height: 520px) {
+    #view-analyze:has(#pgn-input:focus):not(:has(#analysis-results:not([hidden]))) .study :is(.board-stack, .board-caption, .eval-rail) { display: none; }
+  }
   /* The scrubber's target is the whole 44px strip: the 32px field plus the
      card's 6px padding above and below it (analyze.js scrubs on the band). */
   #view-analyze #analysis-eval-graph { touch-action: pan-y; }
@@ -753,14 +762,21 @@
   #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-retry:disabled {
     color: var(--label);
   }
-  @media (max-width: 359px) {
+  @media (max-width: 410px) {
+    #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-preview {
+      gap: 2px;
+      padding-inline: 4px;
+    }
+    #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review .cr-grade { display: none; }
+  }
+  @media (max-width: 389px) {
     #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review:not([hidden]) {
       left: 106px;
       right: 92px;
       gap: 3px;
     }
     #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-step {
-      flex: 0 0 22px;
+      flex: 0 0 26px;
     }
     #view-analyze:not([data-review-replay]) #analysis-explain > .coach-review > .cr-preview {
       padding: 0 4px 0 6px;

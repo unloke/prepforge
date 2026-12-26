@@ -1,8 +1,9 @@
 import { html } from "../html.js";
 import { countOf } from "../plural.js";
+import { glyph } from "../glyph.js";
 
 // The Scout History list: the runs this browser keeps (scout-history.js), each
-// with Open and Delete, and Clear all. A <details> disclosure beside the source
+// opened by its name or crossed out, and Clear all. A <details> disclosure beside the source
 // tray, so it opens and closes from the keyboard like any button; hidden while
 // the list is empty.
 
@@ -29,9 +30,8 @@ export function scoutHistoryRowsHtml(entries, now = Date.now()) {
     const name = runName(entry);
     const meta = `${COLOR_LABEL[entry.color] || entry.color} · ${countOf(entry.gameCount || 0, "game")} · ${relativeTime(entry.savedAt, now)}`;
     return html`<li class="scout-history-row">
-      <span class="scout-history-name"><b>${name}</b> <span class="muted">${meta}</span></span>
-      <button type="button" class="btn sm" data-scout-history-open="${entry.key}" aria-label="Open ${name}, ${meta}">Open</button>
-      <button type="button" class="btn sm" data-scout-history-delete="${entry.key}" aria-label="Delete ${name}, ${meta}">Delete</button>
+      <button type="button" class="scout-history-run" data-scout-history-open="${entry.key}" aria-label="Open ${name}, ${meta}"><span class="scout-history-name">${name}</span>${entry.color === "both" ? "" : html`<span class="color-dot ${entry.color}"></span>`}<span class="scout-history-meta">${countOf(entry.gameCount || 0, "game")} · ${relativeTime(entry.savedAt, now)}</span></button>
+      <button type="button" class="scout-strike" data-scout-history-delete="${entry.key}" aria-label="Delete ${name}, ${meta}" title="Delete">${glyph("cross")}</button>
     </li>`;
   });
 }

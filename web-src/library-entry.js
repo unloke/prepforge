@@ -87,7 +87,9 @@ const startActions = {
   library: () => switchView("dashboard"),
 };
 
+let starting = false;
 export async function startOpening({ name, color, sans }) {
+  if (starting) return;
   if (!sans.length) {
     if (await createRepertoirePrompt({ title: "New repertoire", defaultColor: color })) switchView("build");
     return;
@@ -95,10 +97,17 @@ export async function startOpening({ name, color, sans }) {
   const full = repertoireLimitMessage();
   if (full) return void setStatusError(full);
   try {
-    await importRepertoireFromPgnText(`${sans.join(" ")} *`, { name: name || "New repertoire", color, selectEnd: true });
-    await openTrain({ repertoireId: buildState.build.repertoire_id });
+    starting = true;
+    const payload = await importRepertoireFromPgnText(`${sans.join(" ")} *`, { name: name || "New repertoire", color, selectEnd: true });
+    if (payload.nodes.some(node => node.parent_id && node.move_side === color)) {
+      await openTrain({ repertoireId: payload.repertoire_id });
+    } else {
+      switchView("build");
+    }
   } catch (error) {
     setStatusError(error.message);
+  } finally {
+    starting = false;
   }
 }
 

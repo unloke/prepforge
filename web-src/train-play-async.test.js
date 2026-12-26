@@ -326,10 +326,10 @@ it("ends Practice on dead material, fifty moves or a third occurrence, respectin
 });
 
 it("rejoins an enabled Practice line through a different move order", () => {
-  const c = new Chess(), nodes = [{ id: "r", fen: c.fen() }];
+  const c = new Chess(), nodes = [{ id: "r", fen_after: c.fen() }];
   for (const san of "Nf3 d5 g3 c5 Bg2".split(" ")) {
     const move = c.move(san);
-    nodes.push({ id: "n" + nodes.length, fen: c.fen(), uci: move.lan, parent_id: nodes.at(-1).id });
+    nodes.push({ id: "n" + nodes.length, fen_after: c.fen(), uci: move.lan, parent_id: nodes.at(-1).id });
   }
   const normalize = compile("function normalizePlayRepertoire(", { prepKey });
   const cursors = compile("function playCursorsAtFen(", { prepKey });

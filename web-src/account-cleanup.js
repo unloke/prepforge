@@ -2,8 +2,8 @@ import { deleteOwnerCheckpoints } from "./analyze-checkpoint.js";
 import { clearScoutRuns } from "./scout-history.js";
 import { deleteOwnerOutbox } from "./outbox-db.js";
 import { storedSession, storeSession } from "./controllers/session-store.js";
-import { LAST_BUILD_KEY } from "./build-layout-prefs.js";
-import { historyKey, memoPrefix, rehearsalPrefix, previewPrefix, playKey, gamesKey,
+import { LAST_BUILD_KEY, LAST_BUILD_SIDE_KEY } from "./build-layout-prefs.js";
+import { historyKey, memoPrefix, rehearsalPrefix, previewPrefix, shapePrefix, playKey, gamesKey,
   caughtUpPrefix, tasksKey, returnPrefix, teamKey } from "./account-keys.js";
 
 function removeKeys(storage, keys, prefixes) {
@@ -20,11 +20,11 @@ export async function eraseAccountData(owner) {
     async () => {
       const keys = [historyKey(owner), playKey(owner), gamesKey(owner), tasksKey(owner)];
       if (storedSession()?.id === owner) {
-        keys.push(LAST_BUILD_KEY, "prepforge.lichess_username", "prepforge.maia_auto_rating");
+        keys.push(LAST_BUILD_KEY, LAST_BUILD_SIDE_KEY, "prepforge.lichess_username", "prepforge.maia_auto_rating");
         storeSession(null);
         if (storedSession()?.id === owner) throw new Error("Session removal failed");
       }
-      removeKeys(localStorage, keys, [memoPrefix(owner), rehearsalPrefix(owner), previewPrefix(owner), caughtUpPrefix(owner)]);
+      removeKeys(localStorage, keys, [memoPrefix(owner), rehearsalPrefix(owner), previewPrefix(owner), shapePrefix(owner), caughtUpPrefix(owner)]);
     },
     async () => removeKeys(sessionStorage, [teamKey(owner)], [returnPrefix(owner)]),
     () => deleteOwnerCheckpoints(owner),

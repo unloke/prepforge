@@ -347,8 +347,8 @@ describe("workspace chrome layout", () => {
     expect(session.match(/new ResizeObserver/g)).toHaveLength(1);
     expect(session).toMatch(/if \(!folded\) fitBuildDock\(\);/);
     // A height the user dragged is not overwritten by the next repaint.
-    expect(session).toContain('dock.dataset.dockPinned = pinned ? "1" : ""');
-    expect(session).toMatch(/if \(dock\.dataset\.dockPinned\) return;/);
+    expect(session).toContain('dock.dataset.dockPinned = pinned ? String(px) : ""');
+    expect(session).toContain("applyBuildDockHeight(Number(dock.dataset.dockPinned), { pinned: true })");
     expect(session).toMatch(/applyBuildDockHeight\(drag\.want, \{ pinned: true \}\)/);
   });
 
@@ -384,7 +384,7 @@ describe("workspace chrome layout", () => {
     expect(analyzeCss).toMatch(/#analyze-actions \{ flex-wrap: nowrap; \}/);
     expect(app).toContain("setBoardCaption(analysisGameName(");
     // The action says what it does ("Last game" was a bare download glyph).
-    expect(view).toMatch(/id="fetch-my-game"[^>]*>.*?<span class="bl">Last game<\/span>/);
+    expect(view).toMatch(/id="fetch-my-game"[^>]*>.*?<span class="tip">Last game<\/span>/);
     // Build's head is the panel's title and its menu, nothing else: Generate is
     // an occasional action and lives in the menu, so the head never changes
     // shape as the position does.

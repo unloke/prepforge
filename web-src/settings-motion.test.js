@@ -36,12 +36,6 @@ describe("settings motion", () => {
     expect(settings).toMatch(/@starting-style \{\s*\.conn-menu:popover-open \{[^}]*opacity: 0;/);
   });
 
-  it("draws the danger zone marker and turns it when the zone opens", () => {
-    expect(settings).toContain(".acct-danger-zone > summary::-webkit-details-marker { display: none; }");
-    expect(settings).toMatch(/\.acct-danger-zone > summary::before \{[^}]*border-left: 5px solid currentColor/);
-    expect(settings).toMatch(/\.acct-danger-zone\[open\] > summary::before \{ transform: rotate\(90deg\); \}/);
-  });
-
   it("presses the switch knob without losing its slide", () => {
     // scale is its own property, so it rides on top of the translateX.
     expect(css).toMatch(/\.pf-switch:active \.pf-knob \{\s*scale: 0\.9;/);

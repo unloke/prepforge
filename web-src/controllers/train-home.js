@@ -269,8 +269,7 @@ function paintRecent(el, runs, emptyText = "") {
     : html`<span class="faint">${emptyText}</span>`}`;
 }
 
-// The first due cards, each a row that narrows the Due queue to its repertoire
-// (the Start button then serves that narrowed queue).
+// The first due cards. The scope picker controls the queue.
 function paintDueNext(upcoming) {
   const list = document.getElementById("train-due-next");
   const rows = upcoming || [];
@@ -278,7 +277,7 @@ function paintDueNext(upcoming) {
   // One repertoire's name on every row says nothing; it shows only when the rows differ.
   const mixed = new Set(rows.map((row) => row.repertoire_id)).size > 1;
   const tails = distinctTails(rows.map((row) => row.line));
-  list.innerHTML = rows.map((row, i) => html`<li><button type="button" class="train-due-line" data-repertoire-id="${row.repertoire_id}" aria-label="Train ${row.repertoire_name}"><span class="un-kind" data-kind="${row.kind}">${KIND_NAMES[row.kind] || row.kind}</span>${mixed ? html`<span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span>` : ""}<span class="train-due-pos">${row.line ? tails[i] : row.line === "" ? "Move 1" : ""}</span></button></li>`).join("");
+  list.innerHTML = rows.map((row, i) => html`<li class="train-due-line" title="${row.repertoire_name}"><span class="un-kind" data-kind="${row.kind}">${KIND_NAMES[row.kind] || row.kind}</span>${mixed ? html`<span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span>` : ""}<span class="train-due-pos">${row.line ? tails[i] : row.line === "" ? "Move 1" : ""}</span></li>`).join("");
 }
 
 export async function paintTrainHome() {
@@ -310,7 +309,7 @@ export async function paintTrainHome() {
     const start = dueStartState(next, { expired, hasRepertoire: reps.length > 0 });
     paintDisc(due, start, activeAuth ? roundRing(next) : "");
     due.disabled = false;
-    document.getElementById("train-due-meta").textContent = activeAuth ? dueMeta(next, waitingMoves(inScope)) : "";
+    document.getElementById("train-due-meta").textContent = activeAuth ? dueMeta(next, inScope.length === 1 ? waitingMoves(inScope) : 0) : "";
     paintRowErrors();
   };
   const url = previewUrl();
@@ -372,7 +371,11 @@ export async function paintTrainHome() {
   const scope = trainState.trainScope?.repertoireId;
   paintTrainHomeLoading(false);
   paintTrainStartLoading(!currentPreview);
-  paintTrainPreviewLoading(!currentPreview, readTrainPreviewShape(owner, scope));
+  const shape = readTrainPreviewShape(owner, scope);
+  // Reserve up to two rows on first visit, never more than the repertoire
+  // can supply. A saved preview has the actual number of rows.
+  const available = inScope.reduce((n, rep) => n + (rep.health?.trainable || 0), 0);
+  paintTrainPreviewLoading(!currentPreview, shape || { outlook: "lead-rest", upcoming: Math.min(2, available) });
   await preview.load(url);
   if (trainScreenOf(trainState) !== "home" || previewUrl() !== url || !preview.current(url)) return;
   paintTrainPreviewLoading(false);
@@ -523,10 +526,6 @@ function bind() {
   $("restart-rehearse").addEventListener("click", () => openTrain({ mode: "all_lines", repertoireId: trainState.trainingRepertoireId, fresh: true }));
   $("start-play").addEventListener("click", () => openTrain({ mode: "play" }));
   $("train-due-retry").addEventListener("click", () => void loadTrainRepertoireOptions());
-  $("train-due-next").addEventListener("click", (e) => {
-    const line = e.target.closest(".train-due-line");
-    if (line) { setDueScope(line.dataset.repertoireId); void paintTrainHome(); }
-  });
   $("feeling-lucky").addEventListener("click", async () => { if (await openTrain({ mode: "play", autostart: false })) void session.onFeelingLucky(); });
   $("train-back").addEventListener("click", () => void leaveToHome());
   $("train-summary-home").addEventListener("click", () => void leaveToHome());

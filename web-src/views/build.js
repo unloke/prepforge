@@ -460,7 +460,7 @@ export function createBuildView({
     if (revealSelection || selectedId !== paintedSelectionId) revealCurrentPath(children);
     const treeHtml = moveTreeRenderer.renderMoveTree(treeRoot, options);
     renderBuildOpening();
-    const fromSkeleton = Boolean(container.querySelector?.(".build-skeleton"));
+    const fromSkeleton = Boolean(container.querySelector?.(".is-skeleton"));
     container.innerHTML = treeHtml;
     collaboration?.markMoves();
     // The arrival is over once the token has landed: drop the flag now so no

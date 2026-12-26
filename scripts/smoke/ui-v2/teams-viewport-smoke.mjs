@@ -132,6 +132,11 @@ async function runViewport(vp) {
     await page.screenshot({ path: join(process.env.UI_V2_SHOTS, `teams-${state}-${process.env.UI_V2_TAG || "after"}-${vp.name}.png`) });
   };
 
+  // A first visit, so the held load below has this page's shape to draw.
+  await page.goto(`${base}/#/teams`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => Object.keys(localStorage).some((key) => key.startsWith("prepforge.shape.") && key.endsWith(".teams")));
+  await page.goto("about:blank");
+
   let releaseChunks;
   const chunksReady = new Promise((resolve) => { releaseChunks = resolve; });
   await page.route(/\/assets\/teams[^/]*\.js$/, async (route) => {

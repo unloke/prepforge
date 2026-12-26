@@ -1,5 +1,6 @@
 import { endDeletedSession } from "../core/account-deletion.js";
 import { html } from "../html.js";
+import { glyph, toolFace } from "../glyph.js";
 import { modalDialog, openModal } from "../core/dialog.js";
 // Settings → Account: the self-service side of the account backend — profile,
 // password, data export and account deletion. The card reads top to bottom as
@@ -37,12 +38,8 @@ export function createAccountSection({
     return document.getElementById("settings-account-data");
   }
 
-  // Row detail is available on demand through its tooltip.
-  function row(label, action, note = "") {
-    return (
-      html`<div class="set-row acct-row"${note ? html` title="${note}"` : ""}><span class="acct-row-text"><span>${label}</span></span>${action}</div>`
-    );
-  }
+  // One row of the account's menu.
+  const item = (act, icon, label, tone = "") => html`<button type="button" class="btn acct-item ${tone}" data-acct="${act}">${glyph(icon)}${label}</button>`;
 
   // The avatar mark: first letter of the display name (or the email).
   function initialOf(text) {
@@ -56,7 +53,7 @@ export function createAccountSection({
     if (!el) return;
     if (!appState.signedIn || appState.guest) {
       el.innerHTML =
-        html`<div class="acct-guest"><div class="acct-actions"><button type="button" class="btn sm primary" data-acct="register">Create account</button><button type="button" class="btn sm" data-acct="signin">Sign in</button></div></div>`;
+        html`<div class="acct-guest"><button type="button" class="btn sm primary" data-acct="register">Create account</button><button type="button" class="btn sm" data-acct="signin">Sign in</button></div>`;
       if (data) data.innerHTML = appState.signedIn ? dataHtml() : "";
       return;
     }
@@ -67,27 +64,15 @@ export function createAccountSection({
     const shownName = displayName
       ? displayName
       : rawEmail.split("@")[0] || "Your account";
-    const method = account.hasPassword ? "Email sign-in" : "Google sign-in";
     el.innerHTML =
-      html`<div class="acct-id"><span class="acct-avatar" aria-hidden="true">${initialOf(displayName || rawEmail)}</span><div class="acct-id-text"><div class="acct-id-name"><b data-acct-name${displayName ? "" : html` class="is-placeholder"`}>${shownName}</b><button type="button" class="btn sm acct-edit" data-acct="rename" aria-label="Edit display name">Edit</button></div><div class="acct-id-email">${email}</div><div class="acct-id-meta"><span class="status-pill">${method}</span></div></div><button type="button" class="btn sm acct-signout" data-acct="signout">Sign out</button></div>${account.hasPassword
-        ? row(
-          "Password",
-          html`<button type="button" class="btn sm" data-acct="password">Change password</button>`,
-          "Signs out other devices",
-        )
-        : ""}`;
+      html`<div class="acct-id"><span class="acct-avatar" aria-hidden="true">${initialOf(displayName || rawEmail)}</span><div class="acct-id-text"><div class="acct-id-name"><b data-acct-name${displayName ? "" : html` class="is-placeholder"`}>${shownName}</b><button type="button" class="btn tool bare acct-edit" data-acct="rename">${toolFace("pen", "Edit name")}</button></div><div class="acct-id-email">${email}${account.hasPassword ? "" : " · Google"}</div></div></div>`;
     // Unit tests (and any host without the data slot) get everything in one place.
     if (data) data.innerHTML = dataHtml();
     else el.innerHTML += dataHtml();
   }
 
   function dataHtml() {
-    const word = appState.guest ? "data" : "account";
-    return html`<div class="acct-block-head"><b>Your data</b></div>${row(
-        "Download a copy",
-        html`<button type="button" class="btn sm" data-acct="export">Download</button>`,
-        "One JSON file",
-      )}<details class="acct-danger-zone"><summary>Delete ${word}</summary><div class="acct-danger"><button type="button" class="btn sm danger" data-acct="delete">Delete ${word}…</button></div></details>`;
+    return html`${appState.account?.hasPassword && !appState.guest ? item("password", "pen", "Change password") : ""}${item("export", "import", "Download your data")}${appState.guest ? "" : item("signout", "leave", "Sign out")}${item("delete", "bin", appState.guest ? "Delete data…" : "Delete account…", "danger")}`;
   }
 
   async function refresh() {
@@ -103,13 +88,15 @@ export function createAccountSection({
       title: "Display name",
       fields: [{ name: "display_name", label: "Shown on shared repertoires and teams", value: current, placeholder: fallback, maxLength: 120 }],
       okLabel: "Save",
+      async submit({ display_name }) {
+        const me = await api("/api/auth/me", {
+          method: "PATCH",
+          body: JSON.stringify({ display_name }),
+        });
+        appState.account = { ...(appState.account || {}), displayName: me.display_name || "" };
+      },
     });
     if (!values) return;
-    const me = await api("/api/auth/me", {
-      method: "PATCH",
-      body: JSON.stringify({ display_name: values.display_name }),
-    });
-    appState.account = { ...(appState.account || {}), displayName: me.display_name || "" };
     await refreshAuthStatus();
     render();
     setStatus("Display name saved");

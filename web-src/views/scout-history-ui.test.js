@@ -42,8 +42,8 @@ describe("scout history list", () => {
     const { ui, root, list } = mount(fakeHistory([entry("rival|white", NOW - 3 * 3600_000), entry("other|white", NOW - 2 * 86400_000)]));
     await ui.refresh();
     expect(root.hidden).toBe(false);
-    expect(list.innerHTML).toContain("<b>rival</b>");
-    expect(list.innerHTML).toContain("as White · 120 games · 3 h ago");
+    expect(list.innerHTML).toContain(">rival</span>");
+    expect(list.innerHTML).toContain("120 games · 3 h ago");
     expect(list.innerHTML).toContain('aria-label="Open rival, as White · 120 games · 3 h ago"');
     expect(list.innerHTML).toContain('aria-label="Delete other, as White · 120 games · 2 days ago"');
   });
@@ -70,8 +70,8 @@ describe("scout history list", () => {
     await view.ui.refresh();
     await view.press("data-scout-history-delete", { scoutHistoryDelete: "a|white" });
     expect(history.remove).toHaveBeenCalledWith("u1", "a|white");
-    expect(view.list.innerHTML).not.toContain("<b>a</b>");
-    expect(view.list.innerHTML).toContain("<b>b</b>");
+    expect(view.list.innerHTML).not.toContain(">a</span>");
+    expect(view.list.innerHTML).toContain(">b</span>");
     expect(view.summary.focus).toHaveBeenCalled();
 
     view.root.open = true;

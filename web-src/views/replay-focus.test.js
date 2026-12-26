@@ -245,14 +245,14 @@ describe("replay focus internals", () => {
     const html = String(elements["replay-results"].innerHTML);
     expect(html).not.toMatch(/In training/);
     expect(html).toContain('data-act="train"');
-    expect(html).toContain(">Drill my move</button>");
+    expect(html).toContain(">Drill my move</span>");
   });
 
   it("keeps Train and the queue note on the user's own games", () => {
     makeView(elements).renderReplayResults({ games: [userErrorGame], misses_recorded: 0 });
     const html = String(elements["replay-results"].innerHTML);
     expect(html).toContain("In training");
-    expect(html).toContain('data-index="0">Train</button>');
+    expect(html).toMatch(/data-index="0">.*?>Train<\/span>/);
     expect(html).not.toContain("Drill my move");
   });
 
@@ -583,12 +583,11 @@ describe("replay failure state", () => {
 });
 
 describe("games idle ledger", () => {
-  it("uses the shared empty state in the shipped markup and on a source reset", async () => {
+  it("claims nothing before the first read, then uses the shared empty state", async () => {
     const { readFileSync } = await import("node:fs");
     const index = readFileSync(new URL("../index.html", import.meta.url), "utf8");
     const controller = readFileSync(new URL("./games-controller.js", import.meta.url), "utf8");
-    for (const src of [index, controller]) {
-      expect(src).toContain('<div class="ledger-empty empty-state big"><h3>No games checked yet</h3>');
-    }
+    expect(index).toContain('<div id="replay-results" class="replay-results"></div>');
+    expect(controller).toContain('<div class="ledger-empty empty-state big"><h3>No games checked yet</h3>');
   });
 });

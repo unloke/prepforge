@@ -1,6 +1,8 @@
 import { html } from "../html.js";
+import { toolFace } from "../glyph.js";
 import { bindDetailSheet, onPhone, openDetailSheet } from "../phone/detail-sheet.js";
 import { paintSwap, reveal } from "../list-enter.js";
+import { paintShape, rememberShape } from "../shape.js";
 // Scout UI (Replay tab card) — lazy-loaded from app.js.
 // Pure fetch/parse logic stays in ../scout.js; rendering helpers in ../scout-report.js.
 
@@ -44,7 +46,7 @@ import {
 } from "../scout.js";
 
 import {
-  SCOUT_STREAM_BATCH, failedSources, recordStreamResults, renderSourceWarnings, scoutErrorHtml,
+  SCOUT_STREAM_BATCH, failedSources, recordStreamResults, scoutErrorHtml,
   scoutLabel, scoutSourceFailureMessage, scoutStreamCapNoteHtml, sourcesToStream, streamWindow,
 } from "./scout-sources.js";
 import { createScoutSession, createScoutState, noteRepeatedGame, restoreScoutRun, scoutRunSnapshot, settleRefresh } from "./scout-session.js";
@@ -54,6 +56,8 @@ const RENDER_DEBOUNCE_MS = 400;
 const RENDER_FORCE_EVERY_INITIAL = 25;
 
 /** Games between forced full rerenders while streaming — grows with history size. */
+const REPORT_REGIONS = ["scout-profile", "scout-results", "scout-side"];
+
 export function scoutRenderForceEvery(gameCount) {
   const n = Number(gameCount) || 0;
   if (n < 100) return RENDER_FORCE_EVERY_INITIAL;
@@ -204,7 +208,7 @@ export function createScoutView(deps) {
     lastPhaseKey = key;
     if (initializing) {
       phase.textContent = "Loading your repertoires…";
-      if (detail) detail.textContent = "Loading your repertoires";
+      if (detail) detail.textContent = "";
     } else if (fetched > 0) {
       phase.textContent = "Reading their games…";
       if (detail) detail.textContent = `${fetched} so far`;
@@ -252,18 +256,17 @@ export function createScoutView(deps) {
       // A full batch pauses on its own; the same button pulls the next, older one.
       const older = action === "resume" && scoutSession?.batchFull;
       const noSources = action === "start" && !scoutPickedUsernames().length;
-      btn.textContent = { start: "Start", stop: "Stop", resume: older ? "Load older" : "Resume" }[action];
-      if (action === "resume") btn.title = "";
-      else btn.title = noSources ? "Add a player" : "";
+      btn.innerHTML = toolFace(action === "stop" ? "stop" : "play", { start: "Start", stop: "Stop", resume: older ? "Load older" : "Resume" }[action]);
       btn.dataset.scoutAction = action;
       btn.disabled = initGuard.isInitializing || noSources;
       const headAction = document.getElementById("scout-head-action");
       if (headAction) {
-        headAction.textContent = btn.textContent;
-        headAction.title = btn.title;
+        headAction.innerHTML = btn.innerHTML;
         headAction.disabled = btn.disabled;
       }
     }
+    const retryBtn = document.getElementById("scout-retry-btn");
+    if (retryBtn) retryBtn.hidden = state === "running" || !scoutState?.games?.length || !failedSources(scoutSession || {}).length;
     if (resetBtn) {
       resetBtn.hidden = state === "idle" || state === "running";
     }
@@ -467,6 +470,7 @@ export function createScoutView(deps) {
     if (force) updateLiveCounter();
     patchEngineProgressUI();
     if (!isStreaming() && !planPipeline.inFlight) planPipeline.schedule();
+    if (scoutState.twinState === "ready") rememberShape("scout", REPORT_REGIONS);
   }
 
   function scheduleRender({ force = false } = {}) {
@@ -563,7 +567,7 @@ export function createScoutView(deps) {
       if (!isCurrent()) return;
       console.warn("[scout-plan]", err?.message || err);
       scoutState.personalizeScopeKey = scopeKey;
-      scoutState.twinState = "unavailable";
+      scoutState.twinState = "failed";
     } finally {
       planPipeline.settled(gen);
       if (gen === planPipeline.generation && scoutState) renderScoutReport();
@@ -582,7 +586,7 @@ export function createScoutView(deps) {
       const paint = (pct) => {
         state.practicePct = pct;
         const btn = document.getElementById("scout-practice-btn");
-        if (btn && scoutState === state) { btn.disabled = true; btn.textContent = `Learning ${pct}%`; }
+        if (btn && scoutState === state) { btn.disabled = true; btn.innerHTML = html`${toolFace("swords", `Learning ${pct}%`)}`; }
       };
       paint(0);
       try {
@@ -925,6 +929,11 @@ export function createScoutView(deps) {
           return;
         }
         if (e.target.closest?.("[data-scout-load-older]")) return void handleScoutAction();
+        if (e.target.closest?.("[data-plan-retry]")) {
+          invalidatePlanState();
+          planPipeline.flush();
+          return renderScoutReport();
+        }
         await handleScoutResultsClick(e, scoutClickCtx());
       });
 
@@ -1032,7 +1041,7 @@ export function createScoutView(deps) {
     session.emptyStateMessage = message;
     const failedUsers = failedSources(session);
     if (results) results.innerHTML = scoutErrorHtml(failedUsers.length ? "Couldn't scout this player" : "No games to scout", message, failedUsers.length > 0);
-    results?.querySelector?.("#scout-retry-failed")?.addEventListener("click", () => retryFailedSources(session));
+    results?.querySelector?.("[data-scout-retry]")?.addEventListener("click", () => retryFailedSources(session));
     const profile = getProfileEl();
     if (profile) profile.hidden = true;
   }
@@ -1101,10 +1110,6 @@ export function createScoutView(deps) {
         errorMessage: (reason) => scoutFetchErrorMessage(reason) || reason?.message || "failed",
       });
       settleRefresh(scoutState, session);
-      // R-05: partial failure with results — the report stands, but the gap is
-      // visible (persistent warning above the report, not just a toast).
-      renderSourceWarnings(session, { results: getResultsEl(), hasGames: Boolean(scoutState?.games?.length),
-        onRetry: () => retryFailedSources(session) });
       await onStreamEnd({ accepted: session.acceptedThisBatch }, session);
     } catch (error) {
       if (!isActiveSession(session)) return;
@@ -1152,7 +1157,6 @@ export function createScoutView(deps) {
     scoutState = null;
     scoutSession = null;
     scoutSourceNames = null;
-    document.getElementById("scout-source-warnings")?.remove();
     const results = getResultsEl();
     const profile = getProfileEl();
     if (results) {
@@ -1212,6 +1216,7 @@ export function createScoutView(deps) {
     // aggregation still in flight would otherwise publish into the new report.
     cancelScoutWork();
 
+    paintShape("scout", REPORT_REGIONS, "-wait");
     updateScoutControls();
 
     try {
@@ -1278,6 +1283,12 @@ export function createScoutView(deps) {
       resetBtn.addEventListener("click", resetScout);
     }
 
+    const retryBtn = document.getElementById("scout-retry-btn");
+    if (retryBtn && !retryBtn.dataset.scoutBound) {
+      retryBtn.dataset.scoutBound = "1";
+      retryBtn.addEventListener("click", () => scoutSession && retryFailedSources(scoutSession));
+    }
+
     bindScoutEvents();
     void loadScoutModule();
 
@@ -1288,6 +1299,8 @@ export function createScoutView(deps) {
     runScout: handleScoutAction, handleScoutAction, bindControls,
     // History → Open: a new Start of the sources and colour the controller just set.
     startScout,
+    // Each player's outcome in this run: "ok", "empty" or "failed".
+    sourceStatus: () => scoutSession?.sourceStatus || {},
     // From the list back to the report it came from; false when there is none.
     showReport() {
       if (scoutState) updateScoutControls();

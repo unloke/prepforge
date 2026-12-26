@@ -23,6 +23,7 @@ export function createCoverageController({
   let identity = null;
   let active = null;
   let scopeNodeId = null;
+  let scannedRepertoire = null;
   let rescanTimer = null;
   // Maia's reads, kept between scans of one model and rating (see runCoverageScan).
   const PREDICTION_CAP = 4000;
@@ -40,7 +41,19 @@ export function createCoverageController({
       c.build?.revision, c.rating, c.modelVersion, scope(), scopeNodeId, maxDepth(),
       coverageTreeKey(c.build?.nodes)]);
   }
-  function valid() { return !!result && !active && identity === key(); }
+  // Inspecting a gap can move down inside its branch without changing the scan.
+  function outsideScan() {
+    const c = getContext();
+    if (scannedRepertoire !== c.build?.repertoire_id) return true;
+    if (!scopeNodeId) return false;
+    let id = c.selectedNodeId;
+    while (id && id !== scopeNodeId) id = c.nodeById.get(id)?.parent_id;
+    return id !== scopeNodeId;
+  }
+  function selectionChanged() {
+    if (identity && outsideScan()) sync();
+  }
+  function valid() { return !!result && !active && !outsideScan() && identity === key(); }
   function invalidate() {
     scopeNodeId = scope() === "branch" ? getContext().selectedNodeId : null;
     sync();
@@ -48,6 +61,12 @@ export function createCoverageController({
   // A result follows the tree: once one scan has run, an edit or a changed
   // option scans again by itself, and the previous gaps stay until it lands.
   function sync() {
+    if (identity && getContext().build && outsideScan()) {
+      result = null;
+      // Returning to the same key during the debounce still needs a new result.
+      identity = "stale";
+      scopeNodeId = scope() === "branch" ? getContext().selectedNodeId : null;
+    }
     if (identity && identity !== key() && getContext().build) {
       if (active) active.controller.abort();
       paint();
@@ -249,6 +268,7 @@ export function createCoverageController({
       scopeNodeId = branch;
     }
     const c = getContext();
+    scannedRepertoire = c.build.repertoire_id;
     identity = key();
     if (!quiet) result = null;
     const model = `${c.rating}|${c.modelVersion}`;
@@ -297,7 +317,7 @@ export function createCoverageController({
       if (active !== run) return;
       // The gaps on screen belong to a tree that is gone: a rescan that cannot
       // finish leaves the panel at its Scan prompt.
-      if (run.key === key()) {
+      if (run.key === key() && identity === run.key) {
         result = null;
         identity = null;
       }
@@ -318,5 +338,5 @@ export function createCoverageController({
     clearTimeout(rescanTimer);
     rescanTimer = null;
   }
-  return { scan, sync, clear, paint, invalidate, scanIfWarm, stopAutomatic, isValid: valid };
+  return { scan, sync, selectionChanged, clear, paint, invalidate, scanIfWarm, stopAutomatic, isValid: valid };
 }

@@ -278,7 +278,7 @@ async function main() {
     await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
     await registerSession(page);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.locator("#dashboard-repertoires > *").first().waitFor({ timeout: TIMEOUT_MS });
+    await page.locator('[data-testid="library-start"]').waitFor({ timeout: TIMEOUT_MS });
 
     await page.click('[data-testid="nav-scout"]');
     await page.locator("#view-replay.is-active").waitFor({ timeout: 10_000 });

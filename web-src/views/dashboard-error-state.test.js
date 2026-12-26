@@ -183,7 +183,7 @@ describe("Library error state", () => {
     expect(String(container.innerHTML)).not.toContain("is-skeleton");
   });
 
-  it("a later successful load clears is-error and reports Ready", async () => {
+  it("a background refresh clears its own error card without dismissing unrelated notices", async () => {
     let fail = true;
     build(async (url) => {
       if (String(url).startsWith("/api/dashboard")) return DASHBOARD;
@@ -196,7 +196,7 @@ describe("Library error state", () => {
     expect(card.classList.contains("is-error")).toBe(false);
     expect(card.classList.contains("is-empty")).toBe(false);
     expect(String(container.innerHTML)).toContain('data-repertoire-id="rep-1"');
-    expect(statuses.at(-1)).toEqual(["status", "Ready"]);
+    expect(statuses).not.toContainEqual(["status", "Ready"]);
   });
 
   it("the Retry button reruns the load and surfaces a repeated failure as an error", async () => {

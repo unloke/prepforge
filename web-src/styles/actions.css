@@ -5,6 +5,7 @@
    .btn.disc       a round start; its ring is the work   Train's Start
    .btn.go         the arrow at the end of a field       Sign in, Scout
    .btn.meter      the line of a download, filling       28 of 46 MB
+   .btn.tool       a drawing that acts out what it does  Import, Copy, Scan
    .modal-footer   two ruled cells along a dialog's foot (overlays.css) */
 
 :root {
@@ -45,6 +46,7 @@
   mask: var(--arrow) center / contain no-repeat;
   transition: translate var(--dur) var(--ease-out);
 }
+.btn.onward.skeleton-text::after { position: static; translate: none; width: 1.25em; height: 1.25em; animation: none; }
 .btn.onward:hover:not(:disabled)::after { translate: 4px 0; }
 
 /* ---- The arrow at the end of a written line ---- */
@@ -73,6 +75,48 @@
   background: none;
   mask: none;
   animation: spin 600ms linear infinite;
+}
+
+/* ---- A tool: a drawing, its action in ink. --act plays the ink part. A <use>
+   copy sees single-class rules only, so no selector here has an ancestor. ---- */
+@property --act { syntax: "<number>"; inherits: true; initial-value: 0; }
+.glyph-sprite { position: absolute; }
+.glyph { flex: none; width: 26px; height: 26px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.g-solid { fill: currentColor; }
+.g-ink { color: var(--glyph-ink, currentColor); stroke: currentColor; }
+[class*="g-m-"] { transform-origin: var(--at, 12px 12px); }
+.g-m-down { translate: 0 calc(var(--act) * 2.5px); }
+.g-m-up { translate: calc(var(--act) * 1.5px) calc(var(--act) * -1.5px); }
+.g-m-out { translate: calc(var(--act) * 1.5px) calc(var(--act) * 1.5px); }
+.g-m-right { translate: calc(var(--act) * 2px) 0; }
+.g-m-turn { rotate: calc(var(--act) * 90deg); }
+.g-m-spin { rotate: calc(var(--act) * 360deg); }
+.g-m-back { rotate: calc(var(--act) * -360deg); }
+.g-m-grow { scale: calc(1 + var(--act) * 0.3); }
+.g-m-clash { rotate: calc(var(--act) * 9deg); }
+.g-m-clash-back { rotate: calc(var(--act) * -9deg); }
+.g-m-lid { --at: 5px 8px; rotate: calc(var(--act) * -16deg); }
+.g-m-draw { stroke-dasharray: 1; stroke-dashoffset: calc(var(--act) * -2); }
+
+.btn.tool { --h: 40px; --glyph-ink: var(--accent-text); --act: 0; flex: none; width: var(--h); transition: --act 460ms var(--ease-out), scale 260ms cubic-bezier(0.3, 1.8, 0.5, 1), color var(--dur-fast) var(--ease-out); }
+.btn.tool:not(:disabled):is(:hover, :focus-visible) { --act: 1; color: var(--text); }
+.btn.tool:active:not(:disabled) { scale: 0.86; transition-duration: 460ms, 60ms, 60ms; }
+.btn.tool + .btn.tool { margin-inline-start: 0; }
+.btn.tool::before { inset: 0; }
+.btn.tool.danger { --glyph-ink: var(--danger-strong); color: var(--text); }
+.btn.tool:disabled { --glyph-ink: currentColor; }
+.btn.tool.is-loading > * { visibility: hidden; }
+.tip { font: 500 12px/16px var(--font); white-space: nowrap; }
+@media (hover: hover) {
+  .btn.tool > .tip { position: absolute; z-index: 5; top: calc(100% - 3px); left: 50%; translate: -50% 0; padding: 2px 7px; border-radius: var(--radius-chip); background: var(--text); color: var(--bg); opacity: 0; pointer-events: none; transition: opacity 90ms linear; }
+  .btn.tool:is(:last-child, .danger, .bare) > .tip { right: 0; left: auto; translate: none; }
+  .btn.tool:is(:hover, :focus-visible) > .tip { opacity: 1; }
+}
+@media (hover: none) {
+  .btn.tool { flex-direction: column; gap: 1px; width: auto; min-width: 52px; height: 48px; }
+  .btn.tool > .tip { color: var(--muted); font-size: 11px; line-height: 13px; }
+  .btn.tool.bare { width: 44px; min-width: 0; }
+  .btn.tool.bare > .tip { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
 /* ---- The round start. --ring is painted from the session it opens. ---- */

@@ -368,6 +368,25 @@ async function runViewport(vp) {
   check(chips === 2, `fork bar should have 2 chips, got ${chips}`);
   const count = await page.locator("#build-branchbar .count").textContent().catch(() => "");
   check(count === "2 options", `fork count should read "2 options", got "${count}"`);
+  if (vp.width <= 760) {
+    for (const [width, height] of [[375, 550], [375, 620], [375, 550], [360, 600], [667, 310], [844, 390], [768, 910], [412, 685], [vp.width, vp.height]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(h => document.documentElement.style.getPropertyValue("--viewport-height") === h + "px", height);
+      const hits = await page.locator("#build-branchbar").evaluate(el => {
+        const bar = document.querySelector("#view-build .board-bar").getBoundingClientRect();
+        const rect = el.getBoundingClientRect();
+        const tree = document.querySelector("#view-build .tree-wrap");
+        const separate = rect.top >= bar.bottom || rect.left >= bar.right || rect.bottom <= bar.top;
+        return separate && bar.bottom <= visualViewport.height + 1 &&
+          tree.clientHeight >= 28 &&
+          [document.getElementById("build-flip"), ...el.querySelectorAll(".fork-chip, .fork-close")].every(button => {
+            const r = button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          });
+      });
+      check(hits, `branch controls must be reachable at ${width}x${height} without scrolling`);
+    }
+  }
   const bf5Chip = page.locator('#build-branchbar .fork-chip', { hasText: "Bf5" });
   const share = await bf5Chip.locator("small").textContent().catch(() => "");
   check(share === "48%", `Bf5 chip should show the real 48% practical share, got "${share}"`);
@@ -394,7 +413,7 @@ async function runViewport(vp) {
   await atlasEntry.click();
   const atlas = page.locator(".atlas-modal[open]");
   await atlas.waitFor();
-  check(await atlas.locator(".atlas-learned b").textContent() === "25", "learned must be 1 / 4 = 25");
+  check(await atlas.locator(".atlas-learned b").textContent() === "25%", "learned must be 1 / 4 = 25");
   await checkAtlas(atlas, check);
   check(await atlas.locator(".position-thumbnail").count() === 0, "Atlas should analyze routes rather than repeat boards");
   await page.waitForTimeout(750);

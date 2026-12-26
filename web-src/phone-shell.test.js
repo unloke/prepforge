@@ -10,7 +10,7 @@ const phone = cssSource("phone.css");
 const body = phone.slice(phone.indexOf("@media (max-width: 760px)"));
 
 it("keeps Analyze controls in flow and docks Key Moves + Retry in the bottom bar", () => {
-  expect(phone).toMatch(/#view-analyze \.board-bar \{ position: relative; bottom: auto; \}/);
+  expect(phone).toMatch(/\.study \.board-bar \{\s*position: relative;/);
   const analyze = cssSource("views/analyze-chart.css");
   expect(analyze).toMatch(/#view-analyze \.board-bar \{ anchor-name: --analyze-controls; \}/);
   expect(analyze).toMatch(/#view-analyze:not\(\[data-review-replay\]\) #analysis-explain > \.coach-review:not\(\[hidden\]\) \{[^}]*position-anchor: --analyze-controls;[^}]*bottom: calc\(anchor\(bottom\)/s);

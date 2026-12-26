@@ -23,7 +23,7 @@ describe("settings download rows", () => {
     expect(html).toContain("46 MB");
     expect(html).toContain('data-state="absent"');
     expect(html).not.toContain("Not downloaded");
-    expect(html).toContain('data-dl="get">Download');
+    expect(html).toMatch(/data-dl="get">.*Download/);
   });
 
   it("downloading: the percentage in the pill and a bar at the true ratio, no action", () => {
@@ -38,14 +38,14 @@ describe("settings download rows", () => {
     const html = String(downloadRowHtml({ id: "stockfish", phase: "ready", bytes: 99_065_439, version: "v19" }));
     expect(html).toContain("Ready · v19");
     expect(html).toContain("99 MB");
-    expect(html).toContain('data-dl="delete">Delete');
+    expect(html).toMatch(/data-dl="delete">.*Delete/);
   });
 
   it("error: the reason in words and Retry", () => {
     const html = row({ phase: "error", error: "Not enough storage: it needs 46 MB and 12 MB is free." });
     expect(html).toContain('role="alert"');
     expect(html).toContain("Not enough storage");
-    expect(html).toContain('data-dl="get">Retry');
+    expect(html).toMatch(/data-dl="get">.*Try again/);
   });
 
   it("a device that cannot hold the full net says so and offers nothing", () => {

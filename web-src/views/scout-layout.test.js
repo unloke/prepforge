@@ -20,17 +20,6 @@ function rule(selector) {
   return css.slice(open, css.indexOf("}", open));
 }
 
-it("a failed source is a panel block with a red edge, not a red slab", () => {
-  const error = rule(".scout-error");
-  expect(error).toMatch(/background:\s*var\(--panel\)/);
-  expect(error).not.toMatch(/danger-soft/);
-  expect(error).toMatch(/border-left:\s*2px solid var\(--danger\)/);
-});
-
-it("the retry action sits at the end of the error row", () => {
-  expect(rule(".scout-error .btn")).toMatch(/margin-left:\s*auto/);
-});
-
 // The identity is one line above the tabs, and the engine status takes no height
 // in that line: on the desktop it sits over the tabs' row, out of the flow.
 it("on a phone Scout puts Start in its existing page header", () => {

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parsePgn } from "./analyze-pgn.js";
 import { createAnalyzeView } from "./views/analyze.js";
 import { parseWorkspaceLocation } from "./workspace-url.js";
-import { paintBuildSkeleton } from "./views/build-skeleton.js";
 import { appSource } from "./test-app-source.js";
 import { createAnalysisSelection } from "./controllers/analyze-selection.js";
 import { asSlices } from "./state/as-slices.fixture.js";
@@ -197,7 +196,7 @@ describe("Recall source ownership", () => {
 describe("Boot route lifecycle", () => {
   it("a repertoire command picked during boot counts as navigation despite deferred URL sync", async () => {
     const appState = { currentView: "dashboard", signedIn: true };
-    const deps = { ...asSlices(appState), invalidateTrainEntries: vi.fn(), cancelActiveTrainStart: vi.fn(), paintBuildSkeleton, document: { getElementById: () => null }, boards: {}, takeBuildPreview: vi.fn(),
+    const deps = { ...asSlices(appState), invalidateTrainEntries: vi.fn(), cancelActiveTrainStart: vi.fn(), paintBuildSkeleton: vi.fn(), loadingSide: () => null, rememberBuildShape: vi.fn(), document: { getElementById: () => null }, boards: {}, takeBuildPreview: vi.fn(),
       hardFlushBuild: async () => {}, api: async () => ({ repertoire_id: "picked", nodes: [] }), hydrateBuild: vi.fn(),
       ensureMoveTreeRenderer: async () => {},
       loadReturnState: () => null, syncWorkspaceUrl: vi.fn(), updateBuildReadOnlyUi: vi.fn(), setStatusError: vi.fn(),

@@ -13,7 +13,7 @@ export async function checkGenerateValidation(page, check) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.keyboard.press("Home");
     let dialog = await open();
-    const parts = () => ({ trunk: dialog.getByRole("slider", { name: "Main line" }), replies: dialog.getByRole("slider", { name: "Replies answered" }) });
+    const parts = () => ({ trunk: dialog.getByRole("slider", { name: "Main line" }), replies: dialog.getByRole("slider", { name: "Reply target" }) });
     check(await parts().trunk.inputValue() === "10" && await parts().replies.inputValue() === "60", `${width}: default size`);
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 

@@ -56,9 +56,6 @@
   padding: 7px 14px;
 }
 #teams-list[data-ui] .team-row { border-top: 1px solid var(--line); }
-.team-row.is-skeleton { min-height: 54px; cursor: default; }
-.team-row.is-skeleton .tr-text { flex: 1; }
-.team-badge-skeleton { flex: none; width: 46px; height: 15px; border-radius: 10px; }
 .tr-text {
   display: flex;
   flex-direction: column;
@@ -88,25 +85,7 @@
 /* The same press as the Library rows: a row cannot scale, so it steps deeper
    into the surface. */
 .team-row:active { background: var(--surface-3); }
-/* Loading: the row's own geometry, bars where the values go. */
-.team-row.is-skeleton:hover { background: none; }
 
-.team-btn-skeleton { width: 52px; height: 24px; border-radius: var(--radius); }
-.mem-row.is-skeleton { cursor: default; }
-.mem-row.is-skeleton:hover { background: none; }
-.mem-row.is-skeleton .mem-id { flex: 1; min-width: 0; }
-.member-skeleton .skeleton-dot { width: 24px; height: 24px; margin-top: 0; }
-.member-skeleton .mem-id { flex-wrap: nowrap; align-items: center; gap: 6px; }
-.member-skeleton .member-role-skeleton { flex: none; width: 54px; height: 18px; border-radius: 10px; }
-.member-skeleton .member-action-skeleton { flex: none; width: 24px; height: 24px; border-radius: var(--radius); }
-.shared-skeleton .mem-id { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 1px; }
-.shared-skeleton .skeleton-dot { width: 11px; height: 11px; margin-top: 0; }
-.shared-skeleton .team-badge-skeleton { height: 18px; }
-.shared-skeleton .team-copy-skeleton { flex: none; width: 52px; height: 24px; }
-#team-shared-repertoires > .shared-skeleton { min-height: 47px; }
-#teams-shared > .shared-skeleton { min-height: 51px; }
-#teams-shared .shared-skeleton .team-badge-skeleton,
-#teams-shared .shared-skeleton .team-copy-skeleton { display: none; }
 .team-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The open team takes the app's one "you are here" fill. */
 .team-row.is-selected { background: var(--here); }
@@ -209,7 +188,6 @@
   #view-teams #team-members > .mem-row,
   .team-seat { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; min-height: 168px; padding: 0; border: 0; }
   .team-member-row .avatar,
-  .member-skeleton .skeleton-dot,
   .team-seat::before { width: 84px; height: 84px; font: 34px/1 var(--serif); }
   .team-seat::before { font: 200 34px/1 var(--font); }
   .team-member-row .mem-id { flex: none; flex-direction: column; flex-wrap: nowrap; gap: 0; max-width: 100%; }
@@ -399,7 +377,6 @@ select.team-role-select:hover { color: var(--text); }
     border-width: 2px 2px 0 0;
     transform: rotate(45deg);
   }
-  #view-teams .team-row.is-skeleton::after { visibility: hidden; }
   #view-teams .team-row .name { font-size: 15px; font-weight: 500; }
   #view-teams :is(.team-row, .mem-row) .sub {
     overflow: hidden;
@@ -437,8 +414,6 @@ select.team-role-select:hover { color: var(--text); }
     justify-items: end;
     align-items: center;
   }
-  #view-teams .member-skeleton .team-member-tail { gap: 0; }
-  #view-teams .member-skeleton .member-role-skeleton { margin-right: 10px; }
   #view-teams .team-member-row .team-role-badge { padding-right: 10px; }
   #view-teams select.team-role-select {
     width: auto;
@@ -458,8 +433,6 @@ select.team-role-select:hover { color: var(--text); }
   /* In the shared lists the role moves under the name ("Mira Chen · Can
      copy"); the row's right side keeps only what can be done. */
   #view-teams :is(.team-shared-rep-row, .shared-rep-row) .share-role-badge { display: none; }
-  #view-teams .shared-skeleton .team-badge-skeleton { display: none; }
-  #view-teams .shared-skeleton .team-copy-skeleton { width: 64px; }
   #view-teams .shared-rep-row,
   #view-teams .team-shared-rep-row { min-height: 60px; }
   #view-teams #team-shared-repertoires > .team-shared-rep-row { min-height: 60px; }

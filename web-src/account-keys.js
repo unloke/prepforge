@@ -3,6 +3,7 @@ export const historyKey = id => "pf.trainHistory:" + encodeURIComponent(id);
 export const memoPrefix = id => "pf.trainSessionMemo." + encodeURIComponent(id) + ".";
 export const rehearsalPrefix = id => "pf.rehearsal." + encodeURIComponent(id) + ".";
 export const previewPrefix = id => "prepforge.train-preview-shape." + encodeURIComponent(id) + ".";
+export const shapePrefix = id => "prepforge.shape." + encodeURIComponent(id) + ".";
 export const playKey = id => "prepforge.play_repertoires." + encodeURIComponent(id);
 export const gamesKey = id => "prepforge.games_check:" + id;
 export const caughtUpPrefix = id => "prepforge.lichessCaughtUp:" + id + ":";

@@ -9,7 +9,6 @@ import { createSettingsActions } from "./settings-actions.js";
 import { classifySyncError } from "./sync-errors.js";
 import { expect, it, vi } from "vitest";
 import { appSource } from "./test-app-source.js";
-import { memberRowsSkeleton, sharedRepRowsSkeleton } from "./views/team-skeleton.js";
 import { asSlices } from "./state/as-slices.fixture.js";
 const source = appSource();
 function compile(marker, deps, prelude = "", code = source) {
@@ -52,7 +51,7 @@ it("opening a repertoire retains and reapplies its durable pending deletes", asy
     expect(appState.buildPendingDeletes).toEqual([deletion]);
   });
   const run = compile("async function hydrateBuild(", {
-    ...asSlices(appState), coverageView: { sync: vi.fn() }, clearTimeout: vi.fn(), boards: {}, announceRepertoireChanged: vi.fn(), updateBuildReadOnlyUi: vi.fn(), LAST_BUILD_KEY: "", writeLayoutPref: vi.fn(), buildMastery: { refresh: vi.fn() }, renderBuildRepHeader: vi.fn(),
+    ...asSlices(appState), coverageView: { sync: vi.fn() }, clearTimeout: vi.fn(), boards: {}, announceRepertoireChanged: vi.fn(), updateBuildReadOnlyUi: vi.fn(), LAST_BUILD_KEY: "", LAST_BUILD_SIDE_KEY: "", writeLayoutPref: vi.fn(), buildMastery: { refresh: vi.fn() }, renderBuildRepHeader: vi.fn(),
     selectBuildNode: vi.fn(), reapplyPendingBuildNodes: vi.fn(), reapplyPendingBuildDeletes, indexBuildNodes,
     resolveBuildId: id => id,
     buildOpMatchesRepertoire: (op, id) => op.repertoire_id === id,
@@ -94,7 +93,7 @@ it("team detail B stays visible after slow A responds", async () => {
   const deps = { ...asSlices(appState), document, currentOwnerId: () => "owner", renderTeamsList: vi.fn(),
     api: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise),
     teamRoleLabel: (r) => r, teamsView: null,
-    renderTeamSharedRepertoires: vi.fn(), memberRowsSkeleton, sharedRepRowsSkeleton,
+    renderTeamSharedRepertoires: vi.fn(), paintShape: () => false, TEAM_PANELS: [],
     formatDay: () => "", renderTeamInviteFooter: () => {}, enterRows: () => {}, syncTeamActions: () => {} };
   const open = compile("async function openTeamDetail(", deps, "let teamDetailSeq = 0");
   const a = open("A"), b = open("B");
@@ -426,13 +425,14 @@ it("a Train sync response after changing owners cannot settle the new owner's ou
 
 
 it("a late Generate save response cannot hydrate the repertoire the user left", async () => {
-  const start = source.indexOf('    const payload = await postBuildWrite(', source.indexOf('    notices.lockJob("saving'));
+  const start = source.indexOf('    const payload = await savePlan(', source.indexOf('    notices.lockJob("saving'));
+  expect(start).toBeGreaterThan(0);
   const end = source.indexOf('    const summary = payload.summary', start);
   const response = deferred();
   let current = true;
   const hydrateBuild = vi.fn();
-  const run = new Function("postBuildWrite", "hydrateBuild", "isCurrent", "controller",
-    "generatedRepertoireId", "generatedBaseRevision", "nodeId", "anchorId", "plan",
+  const run = new Function("savePlan", "hydrateBuild", "isCurrent", "controller",
+    "generatedRepertoireId", "generatedBaseRevision", "nodeId", "anchorId", "plan", "postBuildWrite", "showConfirmModal", "classifySyncError",
     `return (async () => { ${source.slice(start, end)} })();`);
   const pending = run(() => response.promise, hydrateBuild, () => current,
     new AbortController(), "A", 1, "node", "node", {});

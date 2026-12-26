@@ -2,6 +2,7 @@ import "./scout-list.css";
 import { html } from "../html.js";
 import { currentOwnerId } from "../core/api.js";
 import { lookupLichessUser } from "./shared/source-composer.js";
+import { glyph } from "../glyph.js";
 
 // Scout's opening page: the players to scout, written one to a line like a
 // scoresheet. Enter writes a name and moves to the next line; the arrow at the
@@ -12,7 +13,7 @@ const SIDES = [["both", "Both colors"], ["white", "White"], ["black", "Black"]];
 
 export const scoutListHtml = () => html`<div class="first-ask scout-ask"><h2>Who’s next?</h2><form class="scout-list" novalidate><ol class="scout-names" aria-label="Players to scout"></ol><div class="written-line"><input type="text" name="username" aria-label="Lichess username" autocomplete="off" autocapitalize="none" spellcheck="false" /><button type="submit" class="btn go" title="Scout">Scout</button></div><p class="field-error" role="alert"></p></form><div class="scout-list-foot"><div class="seg" role="group" aria-label="Their color">${SIDES.map(([side, label]) => html`<button type="button" class="seg-btn" data-list-side="${side}">${side === "both" ? "" : html`<span class="color-dot ${side}"></span>`}${label}</button>`)}</div></div></div>`;
 
-const lineHtml = (name) => html`<li><span class="scout-name">${name}</span><button type="button" class="scout-strike" data-list-remove="${name}" aria-label="Remove ${name}" title="Remove"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></li>`;
+const lineHtml = (name) => html`<li><span class="scout-name">${name}</span><button type="button" class="scout-strike" data-list-remove="${name}" aria-label="Remove ${name}" title="Remove">${glyph("cross")}</button></li>`;
 
 export function createScoutList({ host, names, setNames, color, setColor, onStart, lookup = lookupLichessUser }) {
   const $ = (selector) => host.querySelector(selector);

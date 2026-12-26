@@ -23,7 +23,7 @@ describe("Recent analyses refresh ordering", () => {
     const old = deferred();
     const fresh = deferred();
     const host = { setAttribute() {}, get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); }, querySelectorAll: () => [], querySelector: () => null };
-    const deps = { ...asSlices({ pendingAnalysisDeletes: new Set() }), currentOwnerId: () => "owner", document: { getElementById: () => host }, localDayOf: (iso) => String(iso || "").slice(0, 10),
+    const deps = { paintShape: () => false, rememberShape: () => {}, ...asSlices({ pendingAnalysisDeletes: new Set() }), currentOwnerId: () => "owner", document: { getElementById: () => host }, localDayOf: (iso) => String(iso || "").slice(0, 10),
       api: vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise) };
     const load = compile("async function loadAnalysisHistory(", deps, "let analysisHistorySeq = 0, historyFreshFor = null, historySaves = 0;");
     const first = load();
@@ -109,12 +109,12 @@ describe("Library initial chunk failure", () => {
 });
 
 describe("Games asks for a name only while it has none", () => {
-  const paint = (state, selection) => {
+  const paint = (state, selection, shape = null) => {
     const tray = { get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); } };
     const paintFirstState = vi.fn();
     compile("function paintGamesSource(", {
       ...asSlices({ authKnown: true, ...state }), document: { getElementById: () => tray, querySelector: () => null }, selectionChips, normalizeSelection, lichessAccounts: () => [], gamesSourceSelection: () => ({ accountIds: [], external: [], ...selection }),
-      paintFirstState,
+      paintFirstState, rememberShape: vi.fn(), readShape: () => shape,
     })();
     return { kind: paintFirstState.mock.calls[0][1], tray: String(tray.innerHTML) };
   };
@@ -122,6 +122,10 @@ describe("Games asks for a name only while it has none", () => {
     const out = paint({ signedIn: true, lichessAccounts: [], settings: {} }, { linkedMode });
     expect(out.kind).toBe("name");
     expect(out.tray).not.toContain("Self · all linked");
+  });
+  it("a reload asks at once where the last visit asked, and waits where it showed games", () => {
+    expect(paint({ signedIn: true }, {}, {}).kind).toBe("name");
+    expect(paint({ signedIn: true }, {}, { "replay-results": [false, []] }).kind).toBe("");
   });
   it("external usernames stay usable without linking", () => {
     const out = paint({ signedIn: true }, { linkedMode: "all", external: ["Foe"] });

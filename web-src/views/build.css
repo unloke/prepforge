@@ -234,11 +234,11 @@
 }
 
 /* The move number is read, not decorated: it takes the chip's own size. */
-.fork-chip .mtree-num { padding: 0; margin: 0; font-size: inherit; font-weight: 500; }
+.fork-chip .mtree-num { color: inherit; padding: 0; margin: 0; font-size: inherit; font-weight: 500; }
 
 .fork-chip.is-main { font-weight: 600; }
 
-.fork-chip small { margin-left: 4px; color: var(--label); font-size: inherit; font-weight: 500; }
+.fork-chip small { margin-left: 4px; color: inherit; font-size: inherit; font-weight: 500; }
 
 .fork-chip:hover { background: var(--key-hover); }
 
@@ -446,6 +446,7 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 .dock-head > :is(.dock-engine-switch, .inspector-scan) { margin-left: auto; }
 
 .dock-head > .dock-fold { flex: none; }
+.dock-head > .btn.tool { --h: 32px; }
 
 /* The options popover: each setting on its own line, label over control, and
    the scope sentence under them. */
@@ -523,6 +524,7 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
    hands the wheel back to the page at its ends instead of trapping it. */
 @media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 521px), (max-width: 1100px) and (aspect-ratio < 5/6) {
   #view-build .sidebar { max-height: none; overflow: hidden; }
+  @media (min-width: 761px) { .build-tree-region { min-height: 120px; } }
   .tree-wrap { max-height: 60vh; overscroll-behavior: auto; }
   /* !important: beats the inline flex-basis a fit or drag left. */
   .dock { flex: none !important; }

@@ -58,15 +58,15 @@ describe("Atlas imprint follows the owner's mastery", () => {
     openBuildAtlas({ appState, buildState });
     const body = dialog.querySelector(".lineage-body");
     const content = body.querySelector("[data-atlas-content]");
-    expect(content.querySelector(".atlas-learned b").textContent).toBe("0");
+    expect(content.querySelector(".atlas-learned b").textContent).toBe("—");
 
     resolve({ repertoire_id: "r1", revision: 1, mastery: { a: "mastered" } });
     await read;
-    expect(content.querySelector(".atlas-learned b").textContent).toBe("100");
+    expect(content.querySelector(".atlas-learned b").textContent).toBe("100%");
 
     // The preparation result repaints the portrait; the imprint keeps the colour.
     preparation.onResult({ score: 40, facets: ["Replies", "Reach", "Depth", "Consistency", "Ease"].map((label) => ({ label, value: 40, definition: "" })) });
     delete content.children[".atlas-learned b"];
-    expect(content.querySelector(".atlas-learned b").textContent).toBe("100");
+    expect(content.querySelector(".atlas-learned b").textContent).toBe("100%");
   });
 });

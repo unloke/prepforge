@@ -49,14 +49,26 @@
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
   [data-first]:not(.has-report) > .first-state,
   .teams:not([data-empty="choose"]) > .first-state:not([hidden]) { display: flex; flex-direction: column; align-items: stretch; gap: 8px; height: auto; }
-  /* The same board as Analyze: as wide as the screen, under the page's head. */
-  .first-state > .first-board { display: block; width: auto; max-width: none; margin-top: 0; }
-  .first-state .first-board .board-stack { width: auto; margin-inline: -12px; }
-  .first-board .reel { height: 32px; }
-  .first-ask { align-self: stretch; gap: 14px; max-width: none; padding: 0; }
+  /* The board is as wide as the screen, or as tall as the browser's own bars
+     leave: --rest is every other row of the page, its head and the tab bar. */
+  .workspace:has(> .view:is(#view-replay, #view-teams).is-active :not([hidden]) > .first-state.study:not([hidden])) { padding-bottom: calc(var(--phone-bar-h) + 6px + env(safe-area-inset-bottom)); }
+  #view-teams { --rest: 246px; }
+  #view-teams .first-state.study { padding-top: 4px; }
+  .games-panel { --rest: 306px; }
+  .scout-panel { --rest: 284px; }
+  .first-state > .first-board { display: block; width: auto; height: auto; max-width: none; margin-top: 0; }
+  .first-state .first-board .board-stack { --side: min(100vw, 100dvh - var(--rest) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); width: var(--side); margin-inline: calc((100% - var(--side)) / 2); }
+  .first-board .first-line { height: 34px; padding-top: 6px; }
+  .first-board .reel { height: 28px; }
+  .first-ask { align-self: stretch; gap: 10px; max-width: none; padding: 0; }
+  .first-ask > .btn { --h: 36px; }
+  /* The five wait under the question. */
+  #view-teams .first-ask { flex-flow: row wrap; align-items: center; justify-content: space-between; padding-bottom: 64px; }
+  #view-teams .first-ask > .btn { font-size: 16px; }
+  .first-form .field-error { margin-top: 4px; }
+  .scout-panel[data-first]:not(.has-report) > .page-head { margin-bottom: calc(-1 * var(--phone-gap)); }
   #view-teams:has(.first-state.study:not([hidden])) > .page-head { margin-bottom: 0; }
-  #view-teams .first-state.study { padding: 4px 4px 0; }
-  .first-ask h2 { font-size: 26px; }
+  .first-ask h2 { font-size: clamp(22px, 6.4vw, 26px); }
   .written-line input:not([type="checkbox"]) { height: 46px; font-size: 21px; }
   .written-line .btn.go { --h: 46px; }
 }

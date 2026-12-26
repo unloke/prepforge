@@ -1,5 +1,6 @@
 import { html } from "../html.js";
-import { teamRowsSkeleton, memberRowsSkeleton } from "./team-skeleton.js";
+import { paintShape } from "../shape.js";
+import { TEAM_REGIONS } from "./team-regions.js";
 import { teamsState } from "../core/state.js";
 import { PHONE_QUERY } from "../phone-layout.js";
 import teamsStylesHref from "./teams.css?url";
@@ -22,22 +23,16 @@ void ensureStyles().catch(() => {});
 // Paint the entire workspace before either lazy module is available.
 function paintTeamsLoading() {
   const list = document.getElementById("teams-list");
-  list.innerHTML = teamRowsSkeleton(teamsState.teams.length || 1);
+  if (!paintShape("teams", TEAM_REGIONS)) {
+    list.innerHTML = html`<div class="team-row is-skeleton" inert aria-hidden="true"><span class="tr-text"><span class="name skeleton-text">Team name</span><span class="sub skeleton-text">Members</span></span></div>`;
+  }
   list.setAttribute("aria-busy", "true");
   document.querySelector("#view-teams .team-empty").hidden = true;
   const detail = document.getElementById("team-detail-card");
-  if (!globalThis.matchMedia(PHONE_QUERY).matches && detail.hidden) {
-    const known = teamsState.teams.find((team) => team.id === teamsState.selectedTeamId) || teamsState.teams[0];
+  if (!globalThis.matchMedia(PHONE_QUERY).matches && document.getElementById("team-members").children.length) {
     detail.hidden = false;
     detail.inert = true;
     detail.setAttribute("aria-busy", "true");
-    document.getElementById("team-detail-name").innerHTML = known ? html`${known.name}` : html`<span class="skeleton-text">Opening workshop</span>`;
-    document.getElementById("team-members").innerHTML = memberRowsSkeleton(known?.member_count ?? 1);
-    document.getElementById("team-add-member").hidden = !!known && !["owner", "admin"].includes(known.role);
-    document.getElementById("team-invite-foot").hidden = true;
-    document.getElementById("team-detail-invite").hidden = !!known && !["owner", "admin"].includes(known.role);
-    document.getElementById("team-detail-rename").hidden = !!known && !["owner", "admin"].includes(known.role);
-    document.getElementById("team-detail-delete").hidden = known?.role !== "owner";
   }
   document.getElementById("teams-search").disabled = true;
   document.getElementById("teams-new").disabled = true;

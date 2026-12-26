@@ -50,6 +50,7 @@
   }
   #view-dashboard .today-count {
     font: 600 68px/0.9 var(--font);
+    font-variant-numeric: tabular-nums;
     letter-spacing: -0.03em;
   }
   #view-dashboard .today-unit {

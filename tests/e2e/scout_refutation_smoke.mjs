@@ -110,7 +110,7 @@ async function waitForE2eHook(page) {
 
 async function activateScout(page) {
   await page
-    .locator("#dashboard-repertoires > *")
+    .locator('[data-testid="library-start"]')
     .first()
     .waitFor({ state: "attached", timeout: TIMEOUT_MS });
   await page.click('[data-testid="nav-scout"]');

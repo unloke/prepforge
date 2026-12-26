@@ -76,7 +76,7 @@
 @media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 521px), (max-width: 1100px) and (aspect-ratio < 5/6) {
   :is(#view-dashboard, #view-build)[data-start] > .study { display: flex; flex-direction: column; gap: 10px; height: auto; }
   :is(#view-dashboard, #view-build)[data-start] > .study :is(.board-area, .study-board-frame, #build-sidebar, #build-sidebar > .panel-body, .opening-start) { display: contents; }
-  [data-start] > .study .board-stack { order: 2; align-self: center; width: min(100%, 100dvh - 290px); max-width: none; margin: 0; }
+  [data-start] > .study .board-stack { order: 2; align-self: center; width: min(100%, var(--viewport-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 290px); max-width: none; margin: 0; }
   .start-head { order: 1; }
   .start-list { order: 3; }
   .start-foot { order: 4; }

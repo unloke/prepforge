@@ -9,7 +9,6 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { appSource } from "./test-app-source.js";
 import { buildCss as css } from "./test-styles-source.js";
-import { buildSkeleton } from "./views/build-skeleton.js";
 import { summarizeBuild } from "./build-tree.js";
 import { asSlices } from "./state/as-slices.fixture.js";
 
@@ -41,7 +40,7 @@ describe("Coverage gap board preview", () => {
     const appState = { build: {}, buildCurrentNodeId: "e4", buildNodeById: new Map([["e4", node]]) };
     const board = { setPosition() {}, setAnnotations() {}, setBranchArrows: vi.fn() };
     const { selectBuildNode } = compile(["async function selectBuildNode("], {
-      ...asSlices(appState), boards: { build: board }, boardInfo: async () => ({ legal_moves: [] }),
+      ...asSlices(appState), coverageView: null, boards: { build: board }, boardInfo: async () => ({ legal_moves: [] }),
       document: { getElementById: () => ({}) }, engineWidget: null, scheduleExplorerRefresh() {},
       buildView: { updateBuildTreeSelection: () => board.setBranchArrows(["e7e5", "c7c5"], "e7e5") },
     });
@@ -284,9 +283,7 @@ describe("Repertoire opens immediately with a loading state (P2-5)", () => {
     expect(edit.indexOf("setBuildLoading(true)")).toBeLessThan(edit.indexOf("await api("));
     const loading = extractByMarker("function setBuildLoading(on, { restore = true } = {}) {");
     expect(loading).toContain('switchView("build", { fromUrl: true })');
-    expect(loading).toContain("paintBuildSkeleton(document)");
-    expect(String(buildSkeleton())).toContain("mtree-line is-main");
-    expect(String(buildSkeleton())).toContain("skeleton-text");
+    expect(loading).toContain("paintBuildSkeleton()");
   });
 });
 

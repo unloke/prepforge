@@ -33,7 +33,7 @@ export function ensureCoverageView() {
       coverageView = createCoverageController({
         getContext: () => ({ build: buildState.build, ownerId: currentOwnerId(),
           ownerGeneration: appState.ownerGeneration, rating: effectiveMaiaRating(),
-          selectedNodeId: buildState.buildCurrentNodeId, readOnly: isBuildReadOnly() }),
+          nodeById: buildState.buildNodeById, selectedNodeId: buildState.buildCurrentNodeId, readOnly: isBuildReadOnly() }),
         getProvider: () => getSharedMaia3Provider(), selectNode: selectBuildNode,
         canAutoScan: () => buildDockTab === "coverage" && !buildDockFolded() &&
           appState.currentView === "build" && !document.hidden && !notices.isBusy() &&

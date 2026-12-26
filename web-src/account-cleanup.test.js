@@ -23,7 +23,7 @@ it("removes only the deleted owner's data, including indexes, drafts and pending
   const merge = (prior, incoming) => incoming ?? prior;
   const owners = ["abc", "abcd"];
   const local = id => [keys.historyKey(id), keys.memoPrefix(id) + "1", keys.rehearsalPrefix(id) + "1",
-    keys.previewPrefix(id) + "mixed", keys.playKey(id), keys.gamesKey(id), keys.caughtUpPrefix(id) + "me",
+    keys.previewPrefix(id) + "mixed", keys.shapePrefix(id) + "library", keys.playKey(id), keys.gamesKey(id), keys.caughtUpPrefix(id) + "me",
     keys.tasksKey(id)];
   storeSession({ id: owners[1] });
   for (const id of owners) {

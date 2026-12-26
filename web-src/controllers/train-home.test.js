@@ -354,8 +354,8 @@ describe("the Due row", () => {
     expect(doc.getElementById("train-outlook").hidden).toBe(false);
     expect(String(doc.getElementById("train-outlook").innerHTML)).toContain("skeleton-text");
     expect(String(doc.getElementById("train-due-meta").innerHTML)).toContain("skeleton-text");
-    expect(doc.getElementById("train-due-next").innerHTML).toBe("");
-    expect(doc.getElementById("train-due-next").hidden).toBe(true);
+    expect(doc.getElementById("train-due-next").innerHTML).toContain("skeleton-text");
+    expect(doc.getElementById("train-due-next").hidden).toBe(false);
     expect(doc.getElementById("train-due-next").getAttribute("aria-busy")).toBe("true");
     resolve({ next_session: { targets: 3, cards: 3, new: 3, upcoming: [] }, outlook: { now: 1, today: 2, week: 5 } });
     await pending;

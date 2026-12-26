@@ -262,7 +262,7 @@ describe("scout view initialization reentrancy", () => {
     // Failed to fetch." stacked two apologies in front of the same fact.
     expect(String(results.innerHTML)).toContain("Couldn&#39;t scout this player");
     expect(String(results.innerHTML)).toContain("rival: Could not reach Lichess");
-    expect(String(results.innerHTML)).toContain("Retry failed sources");
+    expect(String(results.innerHTML)).toContain("Try again");
     expect(String(results.innerHTML)).not.toContain("No games found");
   });
 
@@ -274,7 +274,7 @@ describe("scout view initialization reentrancy", () => {
     await view.runScout();
     const results = elements.get("scout-results");
     expect(String(results.innerHTML)).toContain("No games match these filters");
-    expect(String(results.innerHTML)).not.toContain("Retry failed sources");
+    expect(String(results.innerHTML)).not.toContain("Try again");
   });
 
   it("reports failed and empty sources separately when the run has no games", async () => {
@@ -286,7 +286,7 @@ describe("scout view initialization reentrancy", () => {
     await view.runScout();
     const results = elements.get("scout-results");
     expect(String(results.innerHTML)).toContain("failed: Could not reach Lichess");
-    expect(String(results.innerHTML)).toContain("Retry failed sources");
+    expect(String(results.innerHTML)).toContain("Try again");
   });
 
   it("repaints the existing report when Replay is shown after the results DOM was emptied", async () => {
@@ -327,21 +327,7 @@ describe("scout view initialization reentrancy", () => {
     expect(streamGames.mock.calls[2][1].until).toBe(9000);
     expect(streamGames.mock.calls[3][1].until).toBe(1000);
     // A full duplicate page still offers older history.
-    expect(elements.get("scout-btn").textContent).toBe("Load older");
-  });
-
-  it("discards the old report's source warnings and retry action", async () => {
-    await view.runScout();
-    const warning = makeEl("scout-source-warnings", {
-      get innerHTML() { return this._html ?? "Old rival failed · Retry failed sources"; }, set innerHTML(value) { this._html = String(value); },
-      remove: () => elements.delete("scout-source-warnings"),
-    });
-    elements.set(warning.id, warning);
-
-    view.discardReport();
-
-    expect(document.getElementById("scout-source-warnings")).toBeNull();
-    expect(elements.get("scout-live-count").textContent).toBe("0");
+    expect(String(elements.get("scout-btn").innerHTML)).toContain("Load older");
   });
 
   it("invalidates a report when Self resolves to different linked accounts on return", async () => {

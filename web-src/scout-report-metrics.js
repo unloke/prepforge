@@ -57,7 +57,7 @@ export function scoutWdlBar(w, d, l, { counts = true } = {}) {
   const nums = !counts
     ? ""
     : html`<span class="scout-wdlbar-nums" aria-hidden="true"><span class="n-w">${w}W</span><span class="n-d">${d}D</span><span class="n-l">${l}L</span></span>`;
-  return html`<span class="scout-wdlbar-wrap"><span class="scout-wdlbar" title="${title}" aria-label="${title}">
+  return html`<span class="scout-wdlbar-wrap"><span class="scout-wdlbar" role="img" title="${title}" aria-label="${title}">
     <span class="scout-wdlbar-w" style="width:${pct(w)}"></span>
     <span class="scout-wdlbar-d" style="width:${pct(d)}"></span>
     <span class="scout-wdlbar-l" style="width:${pct(l)}"></span>

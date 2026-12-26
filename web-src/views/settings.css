@@ -345,69 +345,31 @@
 }
 
 /* ---- Account ----------------------------------------------------------- */
-/* Identity header, then "Chess accounts" and "Your data" as blocks inside the
-   same card, then a folded danger zone. */
-
-.acct-id {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 6px 0 4px;
-}
-.acct-avatar {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  font-size: 20px;
-  font-weight: 600;
-}
-.acct-id-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.acct-id-name { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
+/* Who you are, then one menu: each row is a drawing and what it does. */
+#view-settings #set-account { padding-block: 16px 8px; }
+.acct-id { display: flex; align-items: center; gap: 14px; padding-bottom: 16px; }
+.acct-avatar { display: grid; flex: none; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); font: 400 26px/1 var(--serif); }
+.acct-id-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.acct-id-name { display: flex; align-items: center; gap: 2px; height: 32px; min-width: 0; }
+.acct-id-email { overflow: hidden; color: var(--muted); font-size: var(--fs-s); text-overflow: ellipsis; white-space: nowrap; }
+.acct-block { padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.acct-block:empty { display: none; }
+.acct-block-head { display: flex; align-items: center; gap: 6px; min-height: 36px; color: var(--muted); font-size: 13px; }
+.acct-block-head b { font-weight: 500; }
+.btn.acct-item { --glyph-ink: var(--accent-text); --act: 0; display: flex; justify-content: flex-start; gap: 14px; width: 100%; height: 48px; padding: 0; color: var(--text); font: 500 15px/1 var(--font); transition: --act 460ms var(--ease-out), translate var(--dur) var(--ease-out); }
+.btn.acct-item:is(:hover, :focus-visible) { --act: 1; translate: 4px 0; }
+.btn.acct-item.danger { --glyph-ink: var(--danger-strong); color: var(--danger-strong); }
+.btn.acct-item::before { content: none; }
+.btn.acct-item:not(.icon) + .btn.acct-item:not(.icon) { margin: 0; }
+.acct-guest { display: flex; gap: 8px; }
 .acct-id-name b {
   min-width: 0;
   overflow: hidden;
-  font: 400 18px/1.15 var(--serif);
+  font: 400 22px/1.3 var(--serif);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .acct-id-name b.is-placeholder { color: var(--muted); font-weight: 500; }
-.acct-id-email {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--fs-s);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.acct-id-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
-.acct-id-meta .status-pill { padding: 0; border: 0; background: transparent; color: var(--label); font-size: 12px; font-weight: 400; }
-.acct-id-meta .status-pill + .status-pill::before { content: "·"; margin-right: 6px; color: var(--line-strong); }
-.acct-signout { flex: none; align-self: flex-start; margin-top: 4px; }
-.acct-row-text { display: grid; gap: 1px; min-width: 0; }
-.acct-row > .btn { flex: none; white-space: nowrap; }
-.acct-block { margin-top: 14px; }
-.acct-block:empty { display: none; }
-#settings-account-data { padding-top: 4px; }
-.acct-block-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-bottom: 4px;
-  font-size: 13px;
-}
-.acct-block .pf-info-pop { margin: 0 0 6px; }
-.acct-block > .btn { margin-top: 8px; }
-.acct-guest p { margin: 2px 0 8px; }
-.acct-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 4px 0 2px;
-}
 /* The linked username is a link into Lichess: it reads as text but takes a
    thumb-sized box on a phone. */
 .conn-user {
@@ -418,52 +380,6 @@
 }
 
 .conn-user:hover { color: var(--accent-text); }
-.acct-danger-zone { margin-top: 14px; }
-.acct-danger-zone > summary {
-  width: max-content;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--danger);
-  font-size: var(--fs-s);
-  cursor: pointer;
-  list-style: none;
-  transition: color var(--dur-fast) var(--ease-out);
-}
-.acct-danger-zone > summary::-webkit-details-marker { display: none; }
-/* The native disclosure triangle is replaced by a drawn arrow that turns when
-   the zone opens. */
-.acct-danger-zone > summary::before {
-  content: "";
-  flex: none;
-  width: 0;
-  height: 0;
-  border-left: 5px solid currentColor;
-  border-top: 4px solid transparent;
-  border-bottom: 4px solid transparent;
-  transition: transform var(--dur-fast) var(--ease-out);
-}
-.acct-danger-zone[open] > summary::before { transform: rotate(90deg); }
-.acct-danger-zone > summary:hover { color: var(--danger-strong); }
-.acct-danger-zone[open] > summary { color: var(--danger-strong); }
-.acct-danger {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 8px;
-  padding: 10px 12px;
-  border-radius: var(--radius);
-  background: var(--danger-soft);
-}
-.acct-danger p { margin: 0; }
-.acct-danger .btn { white-space: nowrap; flex: none; }
-@media (max-width: 560px) {
-  .acct-id { flex-wrap: wrap; }
-  .acct-signout { margin-left: 62px; }
-  .acct-row { flex-wrap: wrap; }
-  .acct-danger { flex-direction: column; align-items: flex-start; }
-}
 
 /* ---- Engine: one status row, the Full download, then Advanced ---------- */
 /* The setup reads as one line (net · workers · speed) with the reason under it;
@@ -822,61 +738,6 @@
     background: var(--accent);
   }
 }
-@media (min-width: 761px) and (max-width: 1199px) {
-  #set-account #settings-account-data {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    padding-top: 10px;
-  }
-  #set-account #settings-account-data > .acct-block-head { grid-column: 1; grid-row: 1; padding: 0; }
-  #set-account #settings-account-data > .acct-row { grid-column: 2; grid-row: 1; padding: 4px 0; }
-  #set-account #settings-account-data > .acct-row > .acct-row-text { display: none; }
-  #set-account #settings-account-data > .acct-danger-zone { grid-column: 1 / -1; }
-}
-/* Account Desktop: align Password, Chess accounts, and Your data on one shared
-   200px left-label axis, with Delete account separated in its own bottom zone. */
-@media (min-width: 1200px) {
-  #set-account .acct-id { padding: 4px 0 18px; border-bottom: 1px solid var(--line); }
-  #set-account .acct-row { padding: 14px 0; border-bottom: 1px solid var(--line-soft); }
-  #set-account #set-connections {
-    display: grid;
-    grid-template-columns: 200px minmax(0, 1fr);
-    column-gap: 32px;
-    align-items: start;
-    margin-top: 0;
-    padding: 14px 0;
-    border-bottom: 1px solid var(--line-soft);
-  }
-  #set-account #set-connections > .acct-block-head { grid-column: 1; grid-row: 1; padding: 6px 0 0; font-weight: 500; color: var(--muted); }
-  #set-account #set-connections > :not(.acct-block-head) { grid-column: 2; justify-self: start; }
-  #set-account #set-connections > #settings-lichess-accounts { width: 100%; }
-  #set-account #settings-account-data {
-    display: grid;
-    grid-template-columns: 200px minmax(0, 1fr);
-    column-gap: 32px;
-    align-items: start;
-    margin-top: 0;
-    padding-top: 14px;
-  }
-  #set-account #settings-account-data > .acct-block-head { grid-column: 1; grid-row: 1; padding: 8px 0 0; font-weight: 500; color: var(--muted); }
-  #set-account #settings-account-data > .acct-row {
-    grid-column: 2;
-    grid-row: 1;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 4px 0 14px;
-    border-bottom: 0;
-  }
-  #set-account #settings-account-data > .acct-row > .acct-row-text { display: none; }
-  #set-account #settings-account-data > .acct-danger-zone {
-    grid-column: 1 / -1;
-    margin-top: 0;
-    padding-top: 14px;
-    border-top: 1px solid var(--line);
-  }
-}
 .board-square { width: 14px; height: 14px; }
 .board-square.light { background: var(--square-light); }
 .board-square.dark { background: var(--square-dark); }
@@ -979,7 +840,7 @@
     font-size: 14px;
     font-weight: 500;
   }
-  #view-settings :is(.set-row, .pf-row, .acct-row, .conn-row) {
+  #view-settings :is(.set-row, .pf-row, .conn-row) {
     flex-wrap: nowrap;
     min-height: 44px;
     padding: 6px 0;
@@ -1000,10 +861,7 @@
   #view-settings .status-pill { font-size: 13px; }
   #view-settings .set .faint,
   #view-settings .set .note { margin: 8px 0; font-size: 13px; }
-  /* Sign out takes its own line under the identity, on the name's own edge
-     (avatar 48px + the block's 12px gap): beside the name it cut the name to
-     "onlyformu…", and 8px short of that edge it read as a stray button. */
-  /* The linked account's ⋯ is a thumb target, and its menu is an action sheet
+    /* The linked account's ⋯ is a thumb target, and its menu is an action sheet
      at the thumb like every other phone menu, not a 132px popover over the
      row under it. */
   #view-settings .conn-menu-btn { min-width: 36px; height: 36px; font-size: 16px; }
@@ -1024,10 +882,6 @@
   #view-settings .conn-menu::backdrop { background: rgba(0, 0, 0, 0.45); }
   #view-settings .conn-menu-item { min-height: 44px; padding: 0 18px; border-radius: 0; font-size: 15px; }
   #view-settings .conn-menu-item + .conn-menu-item { border-top: 1px solid var(--line); /* taste-skill-ignore: a divider inside a menu */ }
-  #view-settings .acct-block { margin-top: 0; }
-  #view-settings .acct-block-head { color: var(--muted); font-size: 13px; font-weight: 500; }
-  #view-settings .acct-block > .btn { margin: 4px 0; }
-  #view-settings .acct-danger-zone { margin: 0; }
   /* Sliders: the label on its own line, the control under it full width. */
   #view-settings .set-row:has(.slider) { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 0; }
   #view-settings .slider { gap: 12px; }
@@ -1035,44 +889,6 @@
   #view-settings #piece-style-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0; border: 0; background: none; }
   #view-settings #piece-style-picker .piece-style-option { flex-direction: column; justify-content: center; gap: 5px; min-width: 0; min-height: 60px; height: auto; padding: 8px 6px; border-radius: var(--radius); background: var(--surface-3); font-size: 13px; }
 
-  /* Account: the identity heads the card, the rows follow, Sign out closes
-     the list as its own row (it hung under the email as an orphan button). */
-  #view-settings #settings-account-body { display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 12px; }
-  #view-settings #settings-account-body > :not(.acct-id) { grid-column: 1 / -1; }
-  #view-settings .acct-id { display: contents; }
-  #view-settings .acct-avatar { align-self: center; }
-  #view-settings .acct-id-text { padding: 14px 0; }
-  #view-settings .acct-id-name { gap: 4px; }
-  #view-settings .set .btn.acct-signout {
-    grid-column: 1 / -1;
-    margin: 0;
-    order: 9;
-    justify-content: flex-start;
-    width: 100%;
-  }
-  #view-settings :is(#settings-account-body, #settings-account-data) > .acct-row { min-height: 36px; box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */ }
-  #view-settings #settings-account-data {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    padding-top: 0;
-  }
-  #view-settings #settings-account-data > .acct-block-head { grid-column: 1; grid-row: 1; min-height: 44px; padding: 0; color: var(--text); font-size: 15px; font-weight: 400; }
-  #view-settings #settings-account-data > .acct-block-head b { font-weight: 400; }
-  #view-settings #settings-account-data > .acct-row { grid-column: 2; grid-row: 1; min-height: 44px; padding: 0; box-shadow: none; }
-  #view-settings #settings-account-data > .acct-row > .acct-row-text { display: none; }
-  #view-settings #settings-account-data > .acct-danger-zone { grid-column: 1 / -1; }
-  #view-settings .acct-row-text { min-width: 0; }
-  #view-settings #set-account .acct-block {
-    margin: 0 -16px;
-    padding: 0 16px;
-    border-top: 8px solid var(--bg); /* taste-skill-ignore: a band of the page ground splits two groups, not a line */
-  }
-  #view-settings .acct-block-head { display: flex; align-items: center; gap: 2px; min-height: 40px; padding: 8px 0 0; }
-  #view-settings #set-connections .hint { margin: 0 0 6px; color: var(--muted); font-size: 14px; line-height: 1.4; }
-  #view-settings .acct-danger-zone { padding: 0; box-shadow: inset 0 1px 0 var(--line); /* taste-skill-ignore: a rule between two rows of one grouped list */ }
-  #view-settings .acct-danger-zone > summary { display: flex; align-items: center; min-height: 44px; color: var(--danger-strong); font-size: 15px; font-weight: 500; }
-  #view-settings .acct-danger { padding: 0 0 12px; }
   /* Wide appearance controls sit below their labels on a phone. */
   #set-appearance { grid-template-columns: minmax(0, 1fr); }
   :is(#set-appearance, #set-board) .pf-row:has(> :is(.seg, .surface-swatches, .appearance-swatch-stack, .appearance-preset-actions)) {

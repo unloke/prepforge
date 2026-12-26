@@ -58,7 +58,7 @@ async function main() {
     await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
     const email = await registerSession(page);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.locator("#dashboard-repertoires > *").first().waitFor({ timeout: TIMEOUT_MS }).catch(() => {});
+    await page.locator('[data-testid="library-start"]').waitFor({ timeout: TIMEOUT_MS }).catch(() => {});
 
     const scan = async (name, run) => {
       console.error(`[axe-baseline] ${name}`);

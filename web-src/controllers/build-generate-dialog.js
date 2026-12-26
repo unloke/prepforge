@@ -34,7 +34,7 @@ export function showBuildGenerateDialog({ node, color, line }) {
         <svg aria-hidden="true"></svg>
       </div>
       <div class="generate-field">
-        <label for="generate-replies">Replies answered</label>
+        <label for="generate-replies" title="Weighted by playing strength, game history and engine analysis">Reply target</label>
         <output for="generate-replies"></output>
       </div>
       <input class="generate-replies" id="generate-replies" type="range" min="0" max="90" step="10" value="${start.coverage * 100}">

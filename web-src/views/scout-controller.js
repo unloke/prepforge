@@ -9,6 +9,8 @@ import { resolveFetchUsernames, sameFetchSources } from "./shared/source-compose
 import { createScoutList, scoutListHtml } from "./scout-list.js";
 import { readSourceStore, writeSourceStore } from "./shared/source-store.js";
 import { scoutHistory } from "../scout-history.js";
+import { html } from "../html.js";
+import { glyph } from "../glyph.js";
 import { createScoutHistoryUi } from "./scout-history-ui.js";
 
 // Scout: the list of players, the report, and the Start guard that covers the
@@ -46,11 +48,23 @@ function setScoutNames(names) {
 
 let list = null;
 
+let historyUi = null;
+
+// The report's players. One whose games are missing says so beside its name.
+const SOURCE_NOTE = { empty: "no games", failed: "didn’t load" };
+function sourceNamesHtml(names) {
+  const status = scoutView?.sourceStatus() || {};
+  return html`${glyph("back")}<span class="scout-source-names">${names.map((name, i) => {
+    const state = status[name]?.status;
+    return html`${i ? ", " : ""}<span class="scout-source-name" data-state="${state || ""}">${name}${SOURCE_NOTE[state] ? html` <small>${SOURCE_NOTE[state]}</small>` : ""}</span>`;
+  })}</span>`;
+}
+
 function paintScoutSource() {
   const tray = document.getElementById("scout-source");
   if (!tray) return;
   const names = scoutNames();
-  tray.textContent = names.join(", ");
+  tray.innerHTML = sourceNamesHtml(names);
   paintFirstState(panel(), appState.authKnown ? "list" : "", { page: "scout", body: scoutListHtml });
   // Saved runs open from the list and from the report's toolbar: one menu that
   // goes where the page is.
@@ -58,6 +72,7 @@ function paintScoutSource() {
   const foot = panel()?.querySelector(".scout-list-foot");
   if (history && foot) (panel().classList.contains("has-report") ? panel().querySelector(".toolbar") : foot).append(history);
   list?.paint();
+  void historyUi?.refresh();
 }
 
 function bindScoutSource() {
@@ -76,6 +91,10 @@ function bindScoutSource() {
       // Back to a report still on screen, or off with the list.
       if (!view.showReport()) await view.startScout();
     },
+  });
+  historyUi = createScoutHistoryUi({
+    root: document.getElementById("scout-history"), history: scoutHistory, owner: currentOwnerId,
+    onOpen: (entry) => { void openSavedRun(entry); },
   });
   document.getElementById("scout-source").addEventListener("click", () => {
     panel().classList.remove("has-report");
@@ -138,28 +157,14 @@ async function ensureScoutView() {
   return scoutView;
 }
 
-// ----- Scout history: the runs this browser keeps, opened from the toolbar ----
-let historyUi = null;
-
 // The saved run's players become the list, then its colour, then a Start, which
 // opens the saved report and reads only the games played since.
 async function openSavedRun(entry) {
   setScoutNames(entry.usernames || []);
   colorSelect().value = entry.color || "both";
   paintScoutSource();
-  const view = await ensureScoutView();
+  const view = await ensureScoutUi();
   await view.startScout();
-}
-
-function bindScoutHistory() {
-  if (historyUi) return historyUi;
-  historyUi = createScoutHistoryUi({
-    root: document.getElementById("scout-history"),
-    history: scoutHistory,
-    owner: currentOwnerId,
-    onOpen: (entry) => { void openSavedRun(entry); },
-  });
-  return historyUi;
 }
 
 
@@ -170,7 +175,6 @@ async function ensureScoutUi() {
   view.useHistory?.({ scoutHistory, currentOwnerId, onScoutHistorySaved: () => historyUi?.refresh() });
   view.bindControls();
   view.onShow?.();
-  bindScoutHistory();
   return view;
 }
 
@@ -182,8 +186,6 @@ function preloadScoutUi() {
       throw err;
     });
   }
-  // The History list is read each time Scout is shown (the account may have changed), never at boot.
-  scoutUiPromise.then(() => historyUi?.refresh()).catch(() => {});
   return scoutUiPromise;
 }
 
