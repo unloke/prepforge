@@ -25,10 +25,6 @@
   .teams > .card.incoming { grid-column: 1; align-self: start; }
 }
 
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
-  .workspace:has(> .view.is-active#view-teams) { padding: 8px 8px calc(64px + env(safe-area-inset-bottom)); }
-  #view-teams > .page-head { margin-inline: -8px; }
-}
 .teams .card {
   min-width: 0;
   padding: 0;
@@ -350,10 +346,6 @@ select.team-role-select:hover { color: var(--text); }
   /* The page title carries New team (+), the way Library carries New
      repertoire, so the directory needs no head of its own. */
   #view-teams:has(#teams-new[hidden]) .page-head-btn { display: none; }
-  /* With teams in the directory, a team opens by tapping it: the desktop's
-     "No team selected" pane has nothing to show here. (Signed out or with no
-     team it stays: there it carries the next step.) */
-  #view-teams .teams:has(.team-row:not(.is-skeleton)) .team-empty { display: none; }
   /* The open team is a pushed screen: back returns to the list, so the list
      and the shares are not stacked around it. */
   #view-teams .teams:has(> .team-detail:not([hidden])) > :is(.card.dir, .card.incoming) { display: none; }
@@ -528,9 +520,10 @@ select.team-role-select:hover { color: var(--text); }
 @media (min-width: 1021px) {
   .teams > .team-detail,
   .teams[data-empty="choose"] > .team-empty { grid-column: 2; grid-row: 1 / span 2; align-self: stretch; }
+  .teams[data-empty="choose"] > .team-empty:not([hidden]) { display: grid; place-items: center; }
+  .teams[data-empty="choose"] > .team-empty > :not(.first-ask) { display: none; }
+  .teams[data-empty="choose"] > .team-empty h2 { color: var(--muted); font: inherit; letter-spacing: 0; }
 }
-.teams[data-empty="choose"] > .team-empty:not([hidden]) { display: grid; place-items: center; min-height: 160px; }
-.teams[data-empty="choose"] > .team-empty h2 { color: var(--muted); font: inherit; letter-spacing: 0; }
 
 @media (max-width: 1020px) {
   .teams { grid-template-columns: minmax(0, 1fr); }

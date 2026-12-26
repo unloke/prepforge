@@ -48,23 +48,23 @@ export function showBuildGenerateDialog({ node, color, line }) {
   const [depth, share] = dialog.querySelectorAll("output");
   const tree = createGenerateTree(dialog.querySelector("svg"), { max, saved, first, from: node.uci ? node.san : "" });
   const clock = createClock(dialog);
-  let shown = { moves: min, coverage: 0 }, glide = 0;
+  let opening = true;
 
-  function update({ slow = false } = {}) {
+  function update() {
     if (trunk.valueAsNumber < min) trunk.value = min;
-    const to = { moves: trunk.valueAsNumber, coverage: replies.valueAsNumber / 100 }, from = shown, mine = ++glide;
+    const to = { moves: trunk.valueAsNumber, coverage: replies.valueAsNumber / 100 };
     depth.value = `to move ${first + to.moves - 1}`;
     trunk.setAttribute("aria-valuetext", depth.value);
     share.value = to.coverage ? `${replies.value}%` : "main line only";
     replies.setAttribute("aria-valuetext", share.value);
-    void clock.tween(slow ? 900 : 180, (k) => {
-      if (mine !== glide) return;
-      shown = { moves: from.moves + (to.moves - from.moves) * k, coverage: from.coverage + (to.coverage - from.coverage) * k };
-      tree.draw(shown);
+    // Once touched, the handle follows the range input on this very frame.
+    if (!opening) return tree.draw(to);
+    void clock.tween(900, (k) => {
+      if (opening) tree.draw({ moves: min + (to.moves - min) * k, coverage: to.coverage * k });
     }, { ease: out });
   }
-  dialog.addEventListener("input", () => update());
-  update({ slow: true });
+  dialog.addEventListener("input", () => { opening = false; update(); });
+  update();
 
   return new Promise((resolve) => {
     const close = openModal(dialog, { initialFocus: trunk, onDismiss: () => finish(null) });

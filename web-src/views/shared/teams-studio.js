@@ -9,7 +9,7 @@ import { centerOf, marksFor, nameOf, pickReply, repliesTo } from "./position-mar
 import { answersTo, soon, weigh } from "./sparring.js";
 import { TAU, back, inOut, lerp, out, stillMotion, svgEl } from "./stage.js";
 import { createTaken } from "./taken.js";
-import { TEAM, createTeam } from "./teams-hands.js";
+import { TEAM, createTeam, handScale } from "./teams-hands.js";
 import { alike, gap, knights, mid, north, planWork, rim, shapeOf, toLive, units } from "./teams-plan.js";
 
 // Teams' first screen: five people at one board. The visitor moves; one of the
@@ -92,13 +92,14 @@ export function mountShow({ host, board, clock, line, tell }) {
     marks = marks.filter(({ done }) => done);
     for (const hand of team) {
       hand.busy = false;
+      hand.level = 0;
+      paintHand(hand);
       letLoose(hand);
     }
     goHome(team, work.signal).catch(stopped);
   }
   const letLoose = (hand) => {
     if (hand.press) void press(hand, false).catch(stopped);
-    if (hand.level) { const { level } = hand; void tween(200, (k) => { hand.level = level * (1 - k); paintHand(hand); }); }
   };
 
   // ----- What a hand can do ---------------------------------------------------
@@ -183,7 +184,6 @@ export function mountShow({ host, board, clock, line, tell }) {
         });
       })]);
       finish(mark);
-      letLoose(hand);
     } finally {
       palettes.delete(tip);
       palette.close();
@@ -316,7 +316,17 @@ export function mountShow({ host, board, clock, line, tell }) {
   const seatOf = (hand) => seats[hand.seat] || hand;
   const stopped = (error) => { if (error?.name !== "AbortError") throw error; };
 
-  const goHome = (hands, signal) => Promise.all(hands.filter((hand) => !hand.busy && gap(hand, seatOf(hand)) > 0.05).map((hand) => go(hand, seatOf(hand), { signal })));
+  const goHome = (hands, signal) => Promise.all(hands.filter((hand) => !hand.busy).map(async (hand) => {
+    if (gap(hand, seatOf(hand)) > 0.05) await go(hand, seatOf(hand), { signal });
+    // Carry the color home. A new job takes the hand and its ink back.
+    if (!hand.level) return;
+    await wait(500, signal);
+    await tween(360, (k) => {
+      if (hand.busy) return;
+      hand.level = 1 - k;
+      paintHand(hand);
+    }, { signal });
+  }));
 
   async function redraw(wanted) {
     calm();
@@ -334,6 +344,8 @@ export function mountShow({ host, board, clock, line, tell }) {
     const pick = (spot) => {
       const near = team.filter((hand) => !hand.busy).sort((a, b) => gap(a, spot) - gap(b, spot))[0];
       near.busy = true;
+      near.level = 0;
+      paintHand(near);
       return near;
     };
     let turn = 0;
@@ -498,21 +510,28 @@ export function mountShow({ host, board, clock, line, tell }) {
     if (!stack.width) return;
     square = stack.width / 8;
     scene.setAttribute("transform", `translate(${stack.left - box.left} ${stack.top - box.top}) scale(${square})`);
-    const wide = box.right - stack.right > 200;
-    seats = wide ? [[8.75, 1.5], [9.75, 0.8], [10.7, 1.75], [11.75, 0.95], [12.6, 1.85]].map(([x, y]) => ({ x: Math.min(x, (box.right - stack.left) / square - 0.9), y }))
-      : TEAM.map((_, i) => ({ x: 0.4 + i * 1.6, y: (host.querySelector(".first-ask").getBoundingClientRect().bottom - stack.top - (i % 2 ? 42 : 58)) / square }));
+    const row = ask.getBoundingClientRect();
+    const size = handScale(square), inset = parseFloat(getComputedStyle(ask).paddingLeft);
+    const spread = row.width - 2 * inset - 50 * size;
+    // Keep each destination live if the phone rotates on the way home.
+    TEAM.forEach((_, i) => {
+      const seat = seats[i] ??= {};
+      seat.x = (row.left + inset + spread * i / (TEAM.length - 1) - stack.left) / square;
+      seat.y = (row.bottom - stack.top - (i % 2 ? 44 : 58) * size) / square;
+    });
     for (const hand of team) if (!hand.busy) paintHand(Object.assign(hand, arrived ? seatOf(hand) : {}));
     marks.forEach(paintMark);
   };
   let arrived = false;
-  new ResizeObserver(place).observe(board.board);
+  const ask = host.querySelector(".first-ask"), layout = new ResizeObserver(place);
+  for (const el of [board.board, ask, host]) layout.observe(el);
   show();
   place();
   void Promise.all(team.map(async (hand, i) => {
     Object.assign(hand, { x: seatOf(hand).x + 3 + i * 0.4, y: seatOf(hand).y + 1.5 });
     await wait(200 + i * 120);
     await go(hand, seatOf(hand), { ms: 760 });
-  })).catch(stopped).then(() => { arrived = true; });
+  })).catch(stopped).then(() => { arrived = true; place(); });
 
   // Everyone leans in when the visitor takes a piece.
   board.board.addEventListener("pointerdown", (event) => {

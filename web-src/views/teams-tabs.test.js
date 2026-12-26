@@ -290,14 +290,14 @@ describe("teams detail tabs (ui-prototype-v2)", () => {
     expect(String(byId("teams-list").innerHTML)).toContain('data-team-id="a"');
   });
 
-  it("the signed-out empty card offers a Sign in button (UX 2026-10-01 P2-10)", () => {
-    const calls = [];
-    const { view, byId } = makeHarness({ requireAccount: (reason) => calls.push(reason) });
+  it("the guest card opens Create account with its own title", () => {
+    const requireAccount = vi.fn();
+    const { view, byId } = makeHarness({ requireAccount });
     const button = byId("team-empty-signin");
     view.renderTeamEmptyCard("signed-out");
     expect(button.hidden).toBe(false);
     button.__listeners.click.forEach((fn) => fn());
-    expect(calls).toEqual(["Sign in to create or join a team"]);
+    expect(requireAccount).toHaveBeenCalledExactlyOnceWith();
 
     view.renderTeamEmptyCard("choose");
     expect(button.hidden).toBe(true);

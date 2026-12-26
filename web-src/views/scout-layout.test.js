@@ -28,5 +28,5 @@ it("on a phone Scout puts Start in its existing page header", () => {
   expect(phone).toMatch(/\.scout-panel \.page-head > \.scout-head-action \{[^}]*display: inline-flex;/);
   // Games and Scout share the pages' 44px title row (it docks as the nav bar).
   expect(phone).not.toMatch(/\.scout-panel > \.page-head \{ min-height: 0; \}/);
-  expect(phone).toMatch(/#view-replay \.review > section > \.page-head \{ display: flex; \}/);
+  expect(phone).toMatch(/\.page-head \{[^}]*display: flex;[^}]*min-height: calc\(44px/);
 });

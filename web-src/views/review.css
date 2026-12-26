@@ -130,12 +130,9 @@
   .review,
   .games-panel,
   .replay-results { height: auto; }
-  .review > section > .page-head { display: block; }
-  .review > section > .page-head h1 { margin: 0 0 2px; }
 }
 
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
-  .workspace:has(> .view.is-active#view-replay) { padding: 8px 8px calc(64px + env(safe-area-inset-bottom)); }
   .toolbar .spacer { display: none; }
   .sum-chips { width: 100%; }
   .toolbar .counter { margin-left: 0; }

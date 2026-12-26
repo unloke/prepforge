@@ -2,6 +2,7 @@ import { gap } from "./teams-plan.js";
 import { lerp, svgEl, stillMotion } from "./stage.js";
 
 // The five pointers and how they move. `scale` gives a square's width in pixels.
+export const handScale = (square) => Math.max(1, Math.min(1.25, square / 72));
 export const TEAM = ["Mia", "Kai", "Noor", "Leo", "Ana"];
 const POINTER = "M0 0L5.6 17.2 8.7 10 15.9 6.9Z";
 
@@ -26,7 +27,7 @@ export function createTeam({ scene, defs, clock, scale }) {
       hand.seen = { x: hand.x, y: hand.y, at: now, vx: pace(hand.x - x), vy: pace(hand.y - y) };
     }
     const square = scale();
-    const size = Math.max(1, Math.min(1.25, square / 72)) / square * (1 - hand.press * 0.16);
+    const size = handScale(square) / square * (1 - hand.press * 0.16);
     hand.el.setAttribute("transform", `translate(${hand.x.toFixed(3)} ${hand.y.toFixed(3)}) rotate(${hand.tilt.toFixed(1)}) scale(${size.toFixed(5)})`);
     hand.inkEl.setAttribute("height", (hand.level * 20).toFixed(1));
     hand.inkEl.setAttribute("class", `ink-${hand.ink}`);

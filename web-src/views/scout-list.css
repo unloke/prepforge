@@ -1,7 +1,7 @@
 /* Scout's list of players (scout-list.js): ruled lines, numbered like moves. */
 .scout-ask { width: 100%; }
 .scout-list { display: flex; flex-direction: column; width: 100%; counter-reset: player; }
-.scout-names { display: block; max-height: min(312px, calc(var(--study-h) - 330px)); margin: 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
+.scout-names { display: block; max-height: clamp(52px, var(--study-h) - 250px, 312px); margin: 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
 .scout-names li { display: flex; align-items: center; height: 52px; border-bottom: 1px solid var(--line); counter-increment: player; animation: start-write 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 /* The numbers wait for a second line: one name is an answer, not a list. */
 .scout-names:not(:empty) ~ .written-line { counter-increment: player; }
@@ -37,7 +37,7 @@
   .scout-panel > .toolbar { position: relative; }
   .scout-panel > .toolbar .scout-history { position: static; }
   .scout-panel > .toolbar .scout-history-panel { inset-inline: 0; width: auto; }
-  .scout-names { max-height: 220px; }
+  .scout-names { max-height: clamp(44px, 100dvh - 504px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 220px); }
   .scout-names li { height: 44px; }
   .scout-name { font-size: 20px; }
 }

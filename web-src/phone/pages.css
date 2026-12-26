@@ -144,10 +144,7 @@
   /* Games and Scout: the same grouped card — where the games come from, one
      choice row, with the run action in the page header. */
   #view-replay :is(.games-panel, .scout-panel):not([hidden]) { display: flex; flex-direction: column; gap: var(--phone-gap); height: auto; }
-  /* The ≤860px rule sets this title as a block; on a phone it is the pages'
-     title row, its title centred in the 44px bar. */
-  #view-replay .review > section > .page-head { display: flex; }
-  #view-replay .review > section > .page-head h1 { flex: 1; margin: 0; }
+  #view-replay .page-head h1 { flex: 1; }
   #view-replay :is(.games-panel, .scout-panel) > .toolbar {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);

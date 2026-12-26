@@ -178,20 +178,36 @@ async function clickTab(page, view) {
   }
   // A phone's browser keeps its own bars: what is left of the screen holds the
   // whole first page, down to the last control, above the tab bar.
-  for (const [width, height] of [[390, 664], [375, 630], [360, 640]]) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const [width, height] of [[390, 664], [375, 550], [360, 640], [667, 310], [820, 1040]]) {
     await page.setViewportSize({ width, height });
     for (const view of ["teams", "games", "scout"]) {
       await page.goto(`${base}#/${view}`);
-      await page.locator(`#first-board-${view}`).waitFor();
-      await page.waitForTimeout(1500);
-      const hidden = await page.evaluate(() => {
-        const floor = document.querySelector(".tabbar").getBoundingClientRect().top;
-        return [...document.querySelectorAll(".view.is-active .first-state :is(button, input, h2, .first-line, .board-stack, .studio-hand)")]
-          .filter((el) => el.checkVisibility() && el.getBoundingClientRect().bottom > floor).map((el) => el.id || el.getAttribute("class") || el.localName);
+      await page.locator({ teams: ".studio-hand", games: ".reel", scout: ".futures" }[view]).first().waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const issues = await page.locator(".view.is-active .first-state.study:visible").evaluate((root) => {
+        const box = (el) => el.getBoundingClientRect();
+        const phone = innerHeight > innerWidth && innerWidth <= 760;
+        const floor = phone ? box(document.querySelector(".tabbar")).top : innerHeight;
+        const board = box(root.querySelector(".chessboard")), issues = [];
+        if (board.width < 180 || Math.abs(board.width - board.height) > 1) issues.push("collapsed board");
+        if (phone) {
+          const title = box(document.querySelector(".view.is-active :not([hidden]) > .page-head h1, .view.is-active > .page-head h1"));
+          if (title.left !== 12 || title.top !== 8) issues.push(`title at ${title.left},${title.top}`);
+        } else if (innerHeight <= 520 && board.top > 10) issues.push("extra header above board");
+        for (const el of root.querySelectorAll("button, input, h2, .first-line, .board-stack, .studio-hand")) {
+          if (el.checkVisibility() && box(el).bottom > floor) issues.push(el.id || el.getAttribute("class") || el.localName);
+        }
+        const action = root.querySelector(".first-ask > button:not([hidden])");
+        for (const hand of root.querySelectorAll(".studio-hand")) {
+          if (box(hand).top < box(action).bottom || box(hand).right > innerWidth) issues.push(hand.textContent);
+        }
+        return issues;
       });
-      check(S, !hidden.length, `${view} at ${width}x${height} hides ${hidden.join(", ")} under the tab bar`);
+      check(S, !issues.length, `${view} at ${width}x${height}: ${issues.join(", ")}`);
     }
   }
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   // One board: the same place and size on every page, however low the window,
   // and nothing under it that would let the page scroll it away.
   for (const [width, height] of [[1280, 620], [390, 844]]) {
@@ -222,6 +238,14 @@ async function clickTab(page, view) {
   await page.waitForTimeout(350);
   check(S, (await drawing()) === 0, "a move on Teams should clear the marks still being drawn");
   await page.waitForFunction(() => document.querySelector(".studio-marks path"), null, { timeout: 15000 }).catch(() => failures.push(`${S}: Teams should draw again after an interruption`));
+  // At least one pointer should bring a fresh color back to its seat.
+  await page.waitForFunction(() => {
+    const row = document.querySelector("#team-empty-signin").getBoundingClientRect();
+    return [...document.querySelectorAll(".studio-hand > rect")].some((ink) => {
+      const box = ink.getBoundingClientRect();
+      return Number(ink.getAttribute("height")) >= 19 && box.left >= row.left - 24 && box.top > row.bottom;
+    });
+  }, null, { timeout: 15000 }).catch(() => failures.push(`${S}: the pointer lost its ink before arriving home`));
   check(S, errors.filter((t) => !/Failed to load resource/.test(t)).length === 0, `console errors: ${errors.join(" | ")}`);
   await page.close();
 }

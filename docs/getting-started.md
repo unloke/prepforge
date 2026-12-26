@@ -8,7 +8,7 @@
 
 第一次開啟 Library 會播放開局示範。選 Your own moves 可從頭走自己的開局。棋盤旁會依目前局面列出開局名稱和接下來的走法，點一列就會走出來。按 Start 就能練習，不必先註冊。只有對手走法時會先開啟編輯器。全對後按 Add moves 可以延長棋譜，有錯題時會優先顯示 Drill missed。
 想從空白開始時，選 Your own moves 再按 Start；之後新增棋譜用 New repertoire。
-沒有帳號時，資料會保留到最後一次使用後 30 天。隨時可以按 Sign up 建立帳號，原本的內容都會留下；登入既有帳號會合併伺服器上的棋譜和學習進度。本機 History 仍依原帳號分開保存。只有 Teams 和指定分享對象需要帳號。
+沒有帳號時，資料會保留到最後一次使用後 30 天。隨時可以按 Sign up 建立帳號，原本的內容都會留下；登入既有帳號會合併伺服器上的棋譜和學習進度。本機 History 仍依原帳號分開保存。建立或加入團隊、指定分享對象時需要帳號。
 已有棋譜時也可以用 Import PGN 匯入。系統會把 Lichess study 中能接入棋樹的章節合併成同一份棋譜，並列出未合併章節。若某章從中局開始，請一併匯入能走到該局面的章節。
 
 開啟棋譜，在棋盤上下幾手你想準備的開局。例如準備黑棋的 Caro-Kann，
@@ -125,7 +125,7 @@ With White／With Black 指對手的執子方。從 Scout 開啟 Analyze 時，�
 [在 3.Bb5 的局面開始討論](assets/repertoire-discussion.png)
 
 擁有者可從 More → Manage 改名、啟用、停用或刪除棋譜。擁有者及獲得 Can copy 或 Can edit 權限的登入成員可用 Export PGN 或 Export backup。唯讀成員與公開連結沒有匯出選項。
-Library 的棋譜選單也提供分享入口，Teams 管理團隊與共享棋譜。
+Library 的棋譜選單也提供分享入口。訪客可在 Teams 試走，模擬隊友會回棋並標出建議走法。登入後可管理團隊與共享棋譜。
 對個人與團隊可設定 View only、Can copy 或 Can edit。
 公開連結只提供瀏覽或複製；有複製權限時，接收者可選 Copy to my account，
 再編輯自己的副本。
