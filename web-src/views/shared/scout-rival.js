@@ -40,7 +40,7 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
   const note = stack.querySelector(".scout-note");
   const rival = createRival(host, { skin: bot ? "bot" : "moss", name });
   host.classList.add("has-rival");
-  let chess = new Chess(), step = 0, onScript = true, ticket = 0, busy = false, crackAt = null, easy = false;
+  let chess = new Chess(), step = 0, onScript = true, ticket = 0, busy = false, intro = false, crackAt = null, easy = false;
   // The crack moves to where the habit leaves it weak: from the pin to f7.
   function moveCrack(square) {
     if (!crackAt) return;
@@ -123,12 +123,14 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
   }
 
   // ----- Reading its games ------------------------------------------------------
+  // The reading never holds the board: a move made during it cuts it short.
   async function scout() {
-    busy = true;
+    intro = true;
     show();
     rival.mood("idle");
-    if (stillMotion()) { busy = false; show(); return reveal(); }
+    if (stillMotion()) return reveal();
     await wait(700);
+    if (!intro) return;
     // Its games fly out of it and across the board.
     const from = rival.el.getBoundingClientRect(), b = board.board.getBoundingClientRect(), sq = b.width / 8;
     const start = { x: (from.left + from.width / 2 - b.left) / sq, y: (from.top + from.height / 2 - b.top) / sq };
@@ -144,6 +146,7 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
       g.setAttribute("transform", `translate(${lerp(start.x, to.x, e)} ${lerp(start.y, to.y, e) - Math.sin(Math.PI * e) * 1.4}) rotate(${spin * e}) scale(${0.4 + 0.6 * e})`);
       g.style.opacity = String(Math.min(1, t * 3));
     }), { ease: (k) => k });
+    if (!intro) return;
     // The lens reads them, then goes over the board.
     const lens = svgEl("g", { class: "scout-lens" }, fx);
     svgEl("circle", { r: 0.95 }, lens);
@@ -154,15 +157,17 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
       lens.setAttribute("transform", `translate(${p.x} ${p.y})`);
       for (const { g, to } of cards) g.style.opacity = String(Math.hypot(to.x - p.x, to.y - p.y) < 1.1 ? 1 : 0.55 - k * 0.4);
     });
+    if (!intro) return;
     for (const { g } of cards) g.remove();
     // It stops on the pin.
     const pin = centerOf("g4");
     await tween(500, (k) => lens.setAttribute("transform", `translate(${lerp(6.5, pin.x, inOut(k))} ${lerp(0.5, pin.y, inOut(k))}) scale(${1 + 0.3 * inOut(k)})`));
+    if (!intro) return;
     lookAt("g4");
     rival.mood("worried");
     await wait(400);
     lens.remove();
-    busy = false;
+    if (!intro) return;
     await reveal();
   }
 
@@ -177,25 +182,42 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
       const t = svgEl("text", { x: b.x + 0.26, y: b.y - 0.2 }, g);
       t.textContent = String(i + 1);
     });
-    const crack = svgEl("g", { class: "scout-crack" }, fx), g4 = centerOf("g4");
-    svgEl("circle", { cx: g4.x, cy: g4.y, r: 0.46 }, crack);
-    svgEl("path", { d: `M${g4.x - 0.3} ${g4.y - 0.38} l0.18 0.26 -0.12 0.16 0.2 0.24 -0.08 0.2` }, crack);
+    drawCrack();
     say(`Scouted from its games: ${name} always pins with …Bg4, then loses its way after dxe5.`, 0);
-    crackAt = crack;
     rival.mood("idle");
     rival.look(0, 0);
     await wait(stillMotion() ? 0 : 3400);
+    if (!intro) return;
     marks.classList.add("is-going");
     await wait(stillMotion() ? 0 : 400);
+    if (!intro) return;
     marks.remove();
     note.hidden = true;
+    intro = false;
     suggest();
     show();
+  }
+  function drawCrack() {
+    if (crackAt) return;
+    const crack = svgEl("g", { class: "scout-crack" }, fx), g4 = centerOf("g4");
+    svgEl("circle", { cx: g4.x, cy: g4.y, r: 0.46 }, crack);
+    svgEl("path", { d: `M${g4.x - 0.3} ${g4.y - 0.38} l0.18 0.26 -0.12 0.16 0.2 0.24 -0.08 0.2` }, crack);
+    crackAt = crack;
+  }
+  // A move before the reading is done: it ends at once, with what it found.
+  function cutIntro() {
+    if (!intro) return;
+    intro = false;
+    fx.querySelectorAll(".scout-card, .scout-lens, .scout-plan").forEach((el) => el.remove());
+    drawCrack();
+    rival.look(0, 0);
+    say(`Scouted: ${name} always pins with …Bg4.`, 2600);
   }
 
   // ----- The game -------------------------------------------------------------
   async function play(uci) {
     if (busy) return;
+    cutIntro();
     const mine = ++ticket;
     chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     board.setBranchArrows([]);
