@@ -5,74 +5,133 @@ import { playSound } from "../../core/sound.js";
 import { createFinale } from "./finale.js";
 import { createWalk } from "./men.js";
 import { centerOf, nameOf } from "./position-marks.js";
-import { createForesight, eye, planFor } from "./scout-mind.js";
+import { ACTS } from "./scout-acts.js";
+import { createForesight, eye } from "./scout-mind.js";
+import { mannerOf, pickPressure } from "./scout-pressure.js";
 import { createSpring, curve, inOut, lerp, out, ribbon, stillMotion, svgEl } from "./stage.js";
 import { createTaken } from "./taken.js";
 
 // Scout's first screen: know the answer before you move. While the visitor holds
-// a man over a square, the very man that will answer steps out to where it will
-// go. Sure of itself, it marches there and stands; in doubt, it hesitates. Where
-// the answer loses a man it creeps, looks back and slides, its whole army shrinks
-// from the square, and the man that it costs shakes until the visitor has moved.
-// Let go, and that is what it plays. Distances are in squares.
+// a man over a square, its pressure runs across the board to the men it bears on,
+// they act out what it does to them, and the very man that will answer steps out
+// to where it will go. Let go, the pressure lands, and that is what it plays.
+// Distances are in squares.
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const RUN = 105; // ms the pressure takes over a square
+const WAVE = 1500; // and how often it comes
+const MULL = 1300; // how long a man put on a square with a tap waits there
+const BIG = 0.72; // what shakes the whole army
 const REST = 4000, AGAIN = 9000; // before a man is nudged for a visitor who sits still
 
 export function mountShow({ host, board, clock, stack, line, tell }) {
   const { tween, wait, every } = clock, finale = createFinale({ board, clock }), showTaken = createTaken({ board, line, clock }), walk = createWalk({ board, clock }), foresight = createForesight();
   const ground = svgEl("svg", { class: "ground", viewBox: "0 0 8 8", "aria-hidden": "true" });
-  const cord = svgEl("path", { class: "cord" }, ground), pit = svgEl("g", {}, ground);
+  const cord = svgEl("path", { class: "cord" }, ground), pit = svgEl("g", {}, ground), dim = svgEl("rect", { class: "dim", width: 0.96, height: 0.96, rx: 0.06 }, ground), waves = [0, 1, 2, 3].map(() => svgEl("path", { class: "wave" }, ground));
   stack.append(ground);
   let chess = new Chess(), over = false, work = new AbortController(), nudge = new AbortController(), rate = 1;
   let now = 0, touched = 0, under = null, holding = null, worth = null;
   let seen = null; // the move being weighed: { uci, plan }
+  let scene = null; // the pressure acted out: { kind, weight, by, on, ties, square, spots, since }
+  let tapped = null; // a man put on a square with a tap: { uci, since }
+  let feint = null; // a white man that the answer frightens: { square, by }
+  let recent = [], chosen = new Map(); // kinds of pressure shown, latest first; and by move, this turn's
   const stopped = (error) => { if (error?.name !== "AbortError") throw error; };
   const manOn = (at) => board.squares.get(at)?.querySelector(".piece:not(.piece-caught)");
 
   // ----- The army -------------------------------------------------------------
 
-  // Each black man: how far from its square it is, how frightened, and where it
-  // is off to, if it is: { to, worry, since, upto }.
+  // Each black man: how far from its square it is, how frightened, what part it
+  // has in the scene and how far it is in it, and where it is off to, if it is:
+  // { to, doubt, wrong, since, upto }.
   const army = new Map();
   function muster() {
     const men = chess.board().flat().filter((man) => man?.color === "b");
     for (const at of army.keys()) if (!men.some(({ square }) => square === at)) army.delete(at);
-    for (const { square, type } of men) if (army.get(square)?.type !== type) army.set(square, { square, type, home: centerOf(square), x: createSpring(0, 480, 38), y: createSpring(0, 480, 38), fear: createSpring(0, 150, 20), squash: createSpring(0, 700, 22), phase: square.charCodeAt(0) * 1.7 + square.charCodeAt(1) * 2.3, act: null });
+    for (const { square, type } of men) if (army.get(square)?.type !== type) army.set(square, { square, type, home: centerOf(square), x: createSpring(0, 480, 38), y: createSpring(0, 480, 38), fear: createSpring(0, 150, 20), squash: createSpring(0, 700, 22), phase: square.charCodeAt(0) * 1.7 + square.charCodeAt(1) * 2.3, act: null, part: null, mood: createSpring(0, 210, 25), pose: null });
   }
   const rookOf = (uci) => (army.get(uci.slice(0, 2))?.type === "k" && { e8g8: "h8f8", e8c8: "a8d8" }[uci]) || null;
   const acting = () => [...army.values()].find(({ act }) => act?.leads);
-  function send(uci, worry, options = {}) {
+  function send(uci, options = {}) {
     for (const [i, one] of [uci, rookOf(uci)].entries()) {
       const man = one && army.get(one.slice(0, 2));
-      if (man) man.act = { to: centerOf(one.slice(2, 4)), at: one.slice(2, 4), worry, since: now, upto: null, landed: false, leads: !i, ...options };
+      if (man) man.act = { to: centerOf(one.slice(2, 4)), at: one.slice(2, 4), doubt: 0, wrong: false, since: now, upto: null, landed: false, leads: !i, ...options };
     }
   }
   const recall = () => { for (const man of army.values()) man.act = null; };
 
   // How far along its way a man goes by itself: straight there, or in fits and starts.
-  function courage({ worry, since, upto }) {
+  function courage({ doubt, wrong, since, upto }) {
     if (upto !== null) return upto;
     const ms = now - since;
-    if (!worry) return 1;
-    if (stillMotion()) return 0.8;
-    if (ms < 280) return 0.55;
-    if (ms < 280 + 260 * worry) return 0.55 - 0.35 * worry;
-    return 0.92 + 0.08 * Math.sin(ms / 310) - 0.12 * worry * Math.max(0, Math.sin(ms / 620)) ** 3;
+    if (ms < 0) return 0;
+    if (stillMotion() || doubt < 0.25) return 1;
+    if (ms < 240) return 0.5;
+    if (ms < 240 + 380 * doubt) return 0.5 - 0.3 * doubt;
+    return wrong ? 0.9 + 0.08 * Math.sin(ms / 310) : 1;
   }
-  // The fear spreads from the square that the mistake is about; the king has most,
-  // but for the man that will be `lost`.
-  function frighten(worry, from, lost = null) {
+  // A fright runs through all its men, out from a square; the king has most.
+  function frighten(force, from) {
     const center = from && centerOf(from);
     for (const man of army.values()) {
       const far = center ? gap(man.home, center) : 0;
-      man.fear.to = worry && !man.act?.leads ? man.square === lost ? 1.7 : (0.45 + 0.65 * worry) * (man.type === "k" ? 1.5 : Math.max(0.45, 1.15 - far / 9)) : 0;
+      man.fear.to = force && !man.part && !man.act?.leads ? force * (man.type === "k" ? 1.4 : Math.max(0.45, 1.15 - far / 9)) : 0;
       man.fear.pull = 260 - 22 * far;
       man.from = center || man.from;
     }
   }
 
-  const swell = createSpring(0, 90, 19); // how far the board has given way under a worried man
+  // ----- The scene ------------------------------------------------------------
+
+  const press = createSpring(1, 120, 16), ease = createSpring(1, 60, 14); // how hard it lands, and what the answer takes off it
+  function cast(pressure) {
+    const same = pressure && scene && pressure.kind === scene.kind && pressure.on[0] === scene.on[0] && pressure.by === scene.by && pressure.square === scene.square;
+    if (same) return;
+    for (const man of army.values()) man.part = null;
+    ease.to = ease.at = 1;
+    ground.dataset.kind = pressure?.kind || ""; // review only
+    scene = pressure && { ...pressure, since: now, spots: { by: centerOf(pressure.by), on: pressure.on.map(centerOf), ties: pressure.ties.map(centerOf), square: pressure.square && centerOf(pressure.square) } };
+    if (!scene) return;
+    for (const role of ["ties", "on"]) scene[role].forEach((at, i) => { const man = army.get(at); if (man && ACTS[scene.kind][role]) { man.part = { role, i }; man.mood.at *= 0.3; } });
+  }
+  const strength = () => (0.72 + 0.6 * scene.weight) * press.at * ease.at;
+  // Where a man of the scene is now, or null before the pressure has reached it.
+  function poseOf({ role, i }, spot) {
+    const ms = now - scene.since - RUN * gap(scene.spots.by, spot);
+    return ms < 0 && !stillMotion() ? null : ACTS[scene.kind][role](spot, stillMotion() ? 330 : ms, strength(), scene.spots, i);
+  }
+  const css = ({ x, y, turn, tall }, square) => `translate(${(x * square).toFixed(2)}px, ${(y * square).toFixed(2)}px) rotate(${turn.toFixed(2)}deg) scale(${(1 / Math.sqrt(1 + tall)).toFixed(3)}, ${(1 + tall).toFixed(3)})`;
+
+  // White men take part too: one that pushes, or one that the answer frightens.
+  const dressed = new Map();
+  function dressWhite(square) {
+    const worn = new Map();
+    const dress = (el, pose) => { if (el) { worn.set(el, true); el.style.transform = css(pose, square); el.closest(".square")?.classList.add("is-out"); } };
+    if (scene && ACTS[scene.kind].by) dress(chess.turn() === "w" && scene.by === seen?.uci.slice(2, 4) ? board.ghost?.querySelector(".piece") || (tapped && manOn(tapped.uci.slice(0, 2))) : manOn(scene.by), poseOf({ role: "by", i: 0 }, scene.spots.by) || { x: 0, y: 0, turn: 0, tall: 0 });
+    if (feint) dress(manOn(feint.square), ACTS.hit.on(centerOf(feint.square), now, 0.8, { by: centerOf(feint.by) }));
+    for (const el of dressed.keys()) if (!worn.has(el)) { el.style.transform = ""; el.closest(".square")?.classList.remove("is-out"); }
+    dressed.clear();
+    for (const el of worn.keys()) dressed.set(el, true);
+  }
+
+  // The pressure itself: fronts that run from the man it comes from to those it
+  // bears on, like wind over the squares.
+  function blow() {
+    const goals = scene && !stillMotion() ? (scene.kind === "hit" || scene.kind === "pin" || scene.kind === "fork" || scene.kind === "clash" ? scene.spots.on : [scene.spots.square || scene.spots.on[0]]) : [];
+    waves.forEach((wave, i) => {
+      const goal = goals[Math.floor(i / 2) % Math.max(1, goals.length)], used = goal && (i < 2 * goals.length), long = goal ? gap(scene.spots.by, goal) : 0;
+      const ms = used ? (now - scene.since) % WAVE - (i % 2) * 130 : -1, k = long > 0.3 ? ms / (RUN * long) : 2;
+      if (!used || ms < 0 || k > 1) { wave.style.opacity = 0; return; }
+      const { by } = scene.spots, x = lerp(by.x, goal.x, k), y = lerp(by.y, goal.y, k), dx = (goal.x - by.x) / long, dy = (goal.y - by.y) / long, wide = 0.3 + 0.1 * k, bend = 0.17;
+      wave.setAttribute("d", `M${x - dy * wide - dx * bend} ${y + dx * wide - dy * bend}Q${x + dx * bend} ${y + dy * bend} ${x + dy * wide - dx * bend} ${y - dx * wide - dy * bend}`);
+      wave.style.opacity = 0.75 * Math.sin(Math.PI * Math.min(1, k * 0.9 + 0.1)) * Math.min(1.3, press.at) * (0.6 + 0.4 * ease.at);
+    });
+    const shut = scene?.square && /shut|loom/.test(scene.kind) && now - scene.since > RUN * gap(scene.spots.by, scene.spots.square);
+    if (shut) { dim.setAttribute("x", scene.spots.square.x - 0.48); dim.setAttribute("y", scene.spots.square.y - 0.48); }
+    dim.classList.toggle("is-on", !!shut);
+  }
+
+  const swell = createSpring(0, 90, 19); // how far the board has given way under a mistake
   let split = null, shoved = null;
   function breakUp(at) {
     if (split === at) return;
@@ -97,46 +156,56 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   function paint(ms) {
     const still = stillMotion(), square = board.board.clientWidth / 8, t = now;
     let tie = "";
+    for (const spring of [press, ease, swell]) spring.step(ms);
+    const strap = (from, to, tight, thin) => {
+      const long = gap(from, to) || 1, points = curve(from, to, 0, 18);
+      if (!still) points.forEach((point, i) => { const k = i / 18, wave = Math.sin(k * 11 + t / 60) * 0.1 * tight * Math.sin(Math.PI * k); point[0] += wave * (to.y - from.y) / long; point[1] -= wave * (to.x - from.x) / long; });
+      tie += ribbon(points, thin);
+    };
     for (const man of army.values()) {
-      const el = manOn(man.square), { x, y, fear, squash, act, home, phase } = man;
+      const el = manOn(man.square), { x, y, fear, squash, mood, act, home, phase } = man;
       if (!el) continue;
-      const on = act ? courage(act) : 0, goal = act ? { x: (act.to.x - home.x) * on, y: (act.to.y - home.y) * on } : { x: 0, y: 0 };
+      const on = act ? courage(act) : 0, goal = act ? { x: (act.to.x - home.x) * on, y: (act.to.y - home.y) * on } : { x: 0, y: 0 }, slow = act ? Math.max(act.wrong ? 0.9 : 0, act.doubt) : 0;
       // It stops short of a man the visitor still holds there.
       if (act?.leads && act.at === seen?.uci?.slice(2, 4) && chess.turn() === "w") { const far = gap(home, act.to), k = Math.max(0.2, 1 - 0.7 / far); goal.x *= k; goal.y *= k; }
       [x.to, y.to] = [goal.x, goal.y];
-      x.pull = y.pull = act?.worry ? 170 : 480;
-      x.drag = y.drag = act?.worry ? 21 : 38;
-      for (const spring of [x, y, fear, squash]) spring.step(ms);
-      const left = Math.hypot(goal.x - x.at, goal.y - y.at), out = Math.hypot(x.at, y.at);
-      if (act && !act.landed && left < 0.08 && !act.worry) { act.landed = true; squash.speed = -5; }
-      const f = Math.max(0, act?.leads ? act.worry * Math.min(1, out * 2) : fear.at), shake = still ? 0 : Math.sin(t / 23 + phase) * f;
-      // Those who watch lean away and duck.
-      let dx = x.at, dy = y.at, turn = shake * 4.5, tall = 1 + squash.at;
+      x.pull = y.pull = 480 - 300 * slow;
+      x.drag = y.drag = 38 - 15 * slow;
+      const part = man.part && scene ? poseOf(man.part, home) : null;
+      if (part) man.pose = part;
+      mood.to = part ? 1 : 0;
+      for (const spring of [x, y, fear, squash, mood]) spring.step(ms);
+      const left = Math.hypot(goal.x - x.at, goal.y - y.at), away = Math.hypot(x.at, y.at), f = Math.max(0, fear.at);
+      if (act && on > 0.9 && !act.landed && left < 0.08) { act.landed = true; squash.speed = -5; if (act.leads && !act.wrong) ease.to = act.relief; }
+      const pose = { x: x.at, y: y.at, turn: 0, tall: squash.at }, shake = still ? 0 : Math.sin(t / 23 + phase);
       if (act) {
-        dy -= Math.min(0.35, left * 0.3) + (out > 0.1 ? 0.05 : 0);
-        turn += act.worry * (still ? 14 : 13 * Math.sin(t / 190) + (on < 0.5 ? 10 * Math.sign(x.at || 1) : 0));
-        dx += shake * 0.035;
-        tall -= 0.1 * f;
-      } else if (man.from && f > 0.01) {
+        pose.y -= Math.min(0.35, left * 0.3) + (away > 0.1 ? 0.05 : 0);
+        if (act.wrong) { const w = Math.min(1, away * 2); pose.turn += shake * 4 * w + (still ? 12 : 12 * Math.sin(t / 190)) * w; pose.x += shake * 0.03 * w; pose.tall -= 0.08 * w; }
+      }
+      // What it is going through, less the farther it has gone from it.
+      const deep = mood.at * Math.max(0, 1 - 1.6 * away);
+      if (man.pose && deep > 0.01) for (const key of ["x", "y", "turn", "tall"]) pose[key] += man.pose[key] * deep;
+      if (man.from && f > 0.01) {
         const far = gap(man.from, home) || 1;
-        dx += ((home.x - man.from.x) / far) * 0.2 * f + shake * 0.02;
-        dy += ((home.y - man.from.y) / far) * 0.16 * f;
-        turn += 9 * f * Math.sign(home.x - man.from.x || 1);
-        tall -= 0.24 * Math.min(1.2, f);
+        pose.x += ((home.x - man.from.x) / far) * 0.2 * f + shake * 0.02 * f;
+        pose.y += ((home.y - man.from.y) / far) * 0.16 * f;
+        pose.turn += 9 * f * Math.sign(home.x - man.from.x || 1) + shake * 4 * f;
+        pose.tall -= 0.22 * Math.min(1.2, f);
       }
-      const busy = out > 0.02 || f > 0.01 || Math.abs(squash.at) > 0.004 || !!act;
-      board.squares.get(man.square).classList.toggle("is-out", busy);
-      board.squares.get(man.square).classList.toggle("is-carried", out > 0.05);
-      el.style.transform = busy ? `translate(${(dx * square).toFixed(2)}px, ${(dy * square).toFixed(2)}px) rotate(${turn.toFixed(2)}deg) scale(${(1 / Math.sqrt(tall)).toFixed(3)}, ${tall.toFixed(3)})` : "";
+      const busy = away > 0.02 || f > 0.01 || deep > 0.01 || Math.abs(squash.at) > 0.004 || !!act, { classList } = board.squares.get(man.square);
+      classList.toggle("is-out", busy);
+      classList.toggle("is-carried", away > 0.05);
+      classList.toggle("is-acting", deep > 0.05);
+      el.style.transform = busy ? css(pose, square) : "";
+      const end = { x: home.x + pose.x, y: home.y + pose.y + 0.12 };
       // What ties it to its square: taut while it is sure, slack and shaking when not.
-      if (out > 0.12) {
-        const end = { x: home.x + dx, y: home.y + dy + 0.12 }, points = curve(home, end, man.type === "n" ? 0.12 : 0, 18);
-        if (!still) points.forEach((point, i) => { const k = i / 18, wave = Math.sin(k * 11 + t / 60) * 0.11 * f * Math.sin(Math.PI * k); point[0] += wave * (end.y - home.y) / out; point[1] -= wave * (end.x - home.x) / out; });
-        tie += ribbon(points, (k) => lerp(0.42, act?.worry ? 0.07 : 0.2, out > 0.5 ? k : k * 2 * out));
-      }
+      if (away > 0.12) strap(home, end, act?.wrong ? 0.8 : 0, (k) => lerp(0.42, act?.wrong ? 0.07 : 0.2, away > 0.5 ? k : k * 2 * away));
+      // A pinned man and one that holds two are bound to the men they serve.
+      if (man.part?.role === "on" && part && ACTS[scene.kind].bound) for (const spot of scene.spots.ties) strap({ x: spot.x, y: spot.y + 0.12 }, end, 0, (k) => (0.2 - 0.1 * Math.sin(Math.PI * k)) * mood.at);
     }
     cord.setAttribute("d", tie);
-    swell.step(ms);
+    dressWhite(square);
+    blow();
     const open = Math.max(0, Math.min(1, swell.at));
     for (const crack of pit.children) crack.setAttribute("stroke-dashoffset", 1 - Math.min(1, open * 1.5));
     pit.style.opacity = open > 0.03 ? 0.3 + 0.7 * open : 0;
@@ -144,28 +213,37 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
 
   // ----- What it will do ------------------------------------------------------
 
+  // Shows what a move does to the other side at once, and the answer when it is known.
   function foresee(uci) {
-    if (seen?.uci === uci) return;
-    if (!uci && !seen) return;
+    if (seen?.uci === uci || (!uci && !seen)) return;
     seen = uci ? { uci, plan: undefined } : null;
-    if (!uci) return answer(null);
-    const mine = seen, fen = foresight.afterOf(chess, uci), known = planFor(fen);
+    if (!uci) { cast(null); return answer(null); }
+    if (!chosen.has(uci)) chosen.set(uci, pickPressure(foresight.pressures(uci), recent));
+    seen.pressure = chosen.get(uci);
+    cast(seen.pressure);
+    const mine = seen, known = foresight.known(uci);
     if (known !== undefined) return answer(known);
-    foresight.first([fen]);
-    void foresight.decide(fen).then((plan) => { if (seen === mine) answer(plan); });
+    recall();
+    feint = null;
+    foresight.first([uci]);
+    void foresight.ask(uci).then((plan) => { if (seen === mine) answer(plan); });
   }
   function answer(plan) {
     if (seen) seen.plan = plan;
-    const at = plan?.uci.slice(2, 4), old = acting();
-    // The same man on the same errand goes on with it.
-    if (!(plan && old?.square === plan.uci.slice(0, 2) && old.act.at === at && old.act.worry === plan.worry)) {
-      recall();
-      if (plan) send(plan.uci, plan.worry);
+    const at = plan?.uci.slice(2, 4), pressure = seen?.pressure, weight = pressure?.weight || 0;
+    recall();
+    feint = null;
+    if (plan) {
+      const { manner, other } = mannerOf(new Chess(foresight.fenOf(seen.uci)), plan.uci, pressure);
+      Object.assign(seen, { manner, other });
+      // First the pressure is felt, then the answer comes of it.
+      const reach = pressure ? RUN * Math.min(4, gap(centerOf(pressure.by), centerOf(pressure.on[0]))) + 260 : 0;
+      send(plan.uci, { doubt: weight > 0.25 ? weight : 0, wrong: plan.wrong, since: Math.max(now, (scene?.since ?? now) + reach), relief: { guard: 0.35, take: 0.4, counter: 0.6 }[manner] || 0.8 });
+      if (manner === "counter" && other !== seen.uci.slice(0, 2) && (other !== seen.uci.slice(2, 4) || chess.turn() === "b")) feint = { square: other, by: at };
     }
-    const wrong = plan?.loses ? plan.worry : 0;
-    frighten(wrong, at, plan?.loses);
-    if (wrong) breakUp(at);
-    swell.to = 0.75 * wrong;
+    frighten(weight >= BIG ? 0.8 * weight : 0, pressure?.by);
+    if (plan?.wrong) breakUp(at);
+    swell.to = plan?.wrong ? 0.5 : 0;
     if (chess.turn() === "w") shove(at && at !== seen?.uci.slice(2, 4) && chess.get(at)?.color === "w" ? at : null);
   }
 
@@ -184,45 +262,47 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   }
   const go = (uci, upto, ms, signal) => { for (const one of [uci, rookOf(uci)]) { const act = one && army.get(one.slice(0, 2))?.act; if (act) act.upto = upto; } return wait(ms / rate, signal); };
 
-  async function reply({ uci, worry, loses, instead }, signal) {
-    const to = uci.slice(2, 4), other = instead && instead.slice(0, 2) !== uci.slice(0, 2) ? instead : null;
-    if (loses) {
-      // It knows better: it goes back, another nearly goes, and still it goes.
-      await go(uci, 0.06, 300 + 200 * worry, signal);
-      if (other) {
-        send(other, worry * 0.6, { leads: false, upto: 0.5 });
-        await wait(340 / rate, signal);
-        await go(other, 0, 260, signal);
-        army.get(other.slice(0, 2)).act = null;
-      }
-      frighten(worry * 1.2, to, loses);
-      await go(uci, 0.6, 240 + 160 * worry, signal);
-      await go(uci, 0.4, 170 * worry, signal);
-      await go(uci, 1, 330, signal);
-    } else {
-      const man = acting();
-      if (worry) await go(uci, 0.6, 300, signal);
-      await go(uci, 1, 90 + 60 * Math.hypot(man.x.to - man.x.at, man.y.to - man.y.at), signal);
-      man.squash.to = 0.16;
-      await wait(90 / rate, signal);
+  async function reply({ uci, wrong, instead }, signal) {
+    const to = uci.slice(2, 4), other = instead && instead.slice(0, 2) !== uci.slice(0, 2) ? instead : null, weight = seen.pressure?.weight || 0, { manner } = seen;
+    // Hard pressed, another nearly goes; mistaken, it looks back once more.
+    if (other && (wrong || weight > 0.42)) {
+      await go(uci, 0.06, 160, signal);
+      send(other, { leads: false, upto: 0.45 });
+      await wait(300 / rate, signal);
+      await go(other, 0, 220, signal);
+      army.get(other.slice(0, 2)).act = null;
     }
+    if (wrong) {
+      await go(uci, 0.6, 380, signal);
+      await go(uci, 0.35, 190, signal);
+    }
+    const man = acting();
+    await go(uci, 1, 100 + (wrong ? 230 : 60 * gap({ x: man.x.at + man.home.x, y: man.y.at + man.home.y }, man.act.to)), signal);
+    man.squash.to = 0.16;
+    await wait(80 / rate, signal);
+    const struck = seen.other;
     chess.move({ from: uci.slice(0, 2), to, promotion: uci[4] });
     recall();
+    feint = null;
+    const last = scene;
     show({ lastMove: uci, carried: true });
-    const man = army.get(to);
-    if (!man) return;
-    strike(to, loses ? 0.7 + 0.7 * worry : 0.9);
-    man.squash.speed = loses ? -8 : -6;
-    if (!loses) return;
-    playSound("capture");
-    breakUp(to);
-    swell.to = 0.6 + 0.4 * worry;
-    board.squares.get(to).classList.add("is-shaken");
-    // The army calms down, all but the man that it costs.
-    frighten(worry * 1.3, to, loses);
-    if (loses !== to) man.fear.to = 0;
-    const cost = army.get(loses);
-    void wait(650, signal).then(() => { if (seen || !cost) return; frighten(0); cost.fear.to = 1.5; }).catch(stopped);
+    const landed = army.get(to);
+    if (!landed) return;
+    strike(to, wrong ? 1.3 : manner === "take" ? 1.15 : 0.85);
+    landed.squash.speed = wrong ? -8 : -6;
+    if (wrong) {
+      // What it overlooked goes on, and it stands badly.
+      playSound("capture");
+      breakUp(to);
+      swell.to = 1;
+      board.squares.get(to).classList.add("is-shaken");
+      if (last?.on.every((at) => army.has(at))) cast(last);
+      frighten(0.7, to);
+      landed.fear.to = 0;
+      void wait(600, signal).then(() => { if (!seen) frighten(0); }).catch(stopped);
+    } else if (manner === "guard") army.get(struck).squash.speed = 5; // relieved, it straightens up
+    else if (manner === "counter") manOn(struck)?.animate({ translate: ["0 0", "0 -16%", "0 0"], rotate: ["0deg", "-14deg", "9deg", "0deg"] }, { duration: 420, easing: "ease-out" });
+    else if (manner === "firm") for (const { square, home } of army.values()) if (square !== to && gap(home, landed.home) < 1.6) army.get(square).squash.speed = 2.5;
   }
 
   // ----- The game -------------------------------------------------------------
@@ -236,51 +316,68 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       seen = null;
       split = null;
       swell.to = 0;
+      chosen = new Map();
+      cast(null);
+      frighten(0);
     }
     touched = now;
     board.setPosition({ fen, legalMoves: mine && !over ? localBoardInfo(fen).legal_moves : [], ...options });
     muster();
     tell(chess);
     showTaken(chess);
-    if (mine) foresight.face(chess, worth);
+    if (mine) foresight.face(fen, worth);
     if (chess.isCheckmate()) void finale.mate(chess, { won: !mine }).catch(() => {});
     else if (chess.isCheck()) void finale.check(chess.board().flat().find((man) => man?.type === "k" && man.color === chess.turn()).square);
   }
   function calm() {
     work.abort();
     nudge.abort();
+    putDown();
+    press.to = 1;
     work = new AbortController();
     rate = 1;
     return work.signal;
   }
-  async function play(uci) {
-    const signal = calm(), known = seen?.uci === uci ? seen.plan : null, fen = foresight.afterOf(chess, uci);
+  async function play(uci, options = {}) {
+    foresee(uci);
+    const signal = calm(), { pressure } = seen, weight = pressure?.weight || 0, plan = foresight.ask(uci);
     chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-    show({ lastMove: uci });
-    strike(uci.slice(2, 4), 0.45);
+    recent = [pressure?.kind || null, ...recent].slice(0, 2);
+    show({ lastMove: uci, ...options });
+    // The pressure lands: harder than it felt in the hand, and it takes them longer.
+    strike(uci.slice(2, 4), 0.45 + 0.8 * weight);
     try {
-      const plan = await foresight.decide(fen);
-      if (signal.aborted || !plan) return;
-      worth = plan.score;
-      if (!known) {
-        seen = { uci, plan };
-        answer(plan);
-        await wait(plan.loses ? 850 : 260, signal);
+      if (pressure) {
+        for (const man of army.values()) if (man.act) man.act.upto = weight > 0.25 ? 0.05 : null;
+        scene.since = now;
+        ease.to = ease.at = 1;
+        press.to = 1.55;
+        if (weight > 0.4) frighten(0.35 + 0.6 * weight, pressure.by);
+        await wait((330 + 650 * weight + RUN * Math.min(4, gap(centerOf(pressure.by), centerOf(pressure.on[0])))) / rate, signal);
+        press.to = 1;
+        frighten(0);
       }
-      await reply(plan, signal);
+      const known = await plan;
+      if (signal.aborted || !known) return;
+      worth = known.score;
+      if (!seen.plan) { answer(known); await wait(300, signal); }
+      await reply(known, signal);
     } catch (error) { stopped(error); }
   }
   function rewind(plies) {
     calm();
     recall();
+    cast(null);
+    feint = null;
     frighten(0);
     worth = null;
+    recent = [];
     void walk(chess, plies, () => {
       finale.clear();
       for (let i = 0; i < plies; i++) chess.undo();
       const last = chess.history({ verbose: true }).at(-1);
       army.clear();
-      for (const cell of board.squares.values()) cell.classList.remove("is-out", "is-carried");
+      for (const cell of board.squares.values()) cell.classList.remove("is-out", "is-carried", "is-acting");
       for (const man of board.board.querySelectorAll(".piece")) man.style.transform = "";
       show({ back: true, lastMove: last ? last.from + last.to : null });
     });
@@ -295,11 +392,32 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   host.addEventListener("pointermove", (event) => { under = squareUnder(event); });
   host.addEventListener("pointerleave", () => { under = null; });
   host.addEventListener("pointerup", (event) => { if (event.pointerType === "touch") under = null; });
+  // A tap puts the man in hand over a square. It waits there, as a held one would,
+  // and comes down by itself, or at once with a second tap.
+  function putDown() {
+    if (!tapped) return;
+    const from = tapped.uci.slice(0, 2), man = manOn(from);
+    tapped = null;
+    if (man) man.style.translate = "";
+    board.squares.get(from).classList.remove("is-lifted");
+  }
+  function hover() {
+    const { uci, since } = tapped, a = centerOf(uci.slice(0, 2)), b = centerOf(uci.slice(2, 4)), k = stillMotion() ? 1 : inOut(Math.min(1, (now - since) / 230)), square = board.board.clientWidth / 8;
+    manOn(uci.slice(0, 2)).style.translate = `${lerp(0, b.x - a.x, k) * square}px ${(lerp(0, b.y - a.y, k) - 0.16 * Math.sin(Math.PI * k) - 0.1) * square}px`;
+    if (now - since > MULL) void play(uci, { carried: true });
+  }
   board.board.addEventListener("pointerdown", (event) => {
     under = squareUnder(event);
     nudge.abort();
     touched = now;
     if (chess.turn() === "b") rate = 2.4; // on with it
+    const uci = event.pointerType === "touch" && board.selected && board.legalMoves.find((it) => it === board.selected + under);
+    if (!uci) return putDown();
+    event.stopPropagation();
+    if (tapped?.uci === uci) return void play(uci, { carried: true });
+    putDown();
+    tapped = { uci, since: now };
+    board.squares.get(uci.slice(0, 2)).classList.add("is-lifted");
   }, true);
   // The visitor takes a man in hand: the other side looks up.
   function lookUp(from) {
@@ -308,8 +426,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   }
   // Someone who sits still sees one man picked at, until they touch the board.
   function rouse() {
-    const moves = board.legalMoves, uneasy = moves.find((uci) => planFor(foresight.afterOf(chess, uci))?.loses);
-    const at = !chess.history().length ? "e2" : (uneasy || eye(chess)[0].uci).slice(0, 2), man = manOn(at), cell = board.squares.get(at);
+    const at = !chess.history().length ? "e2" : (eye(chess)[1] || eye(chess)[0]).uci.slice(0, 2), man = manOn(at), cell = board.squares.get(at);
     nudge = new AbortController();
     const settle = () => { man.style.transform = ""; cell.classList.remove("is-out"); };
     nudge.signal.addEventListener("abort", settle, { once: true });
@@ -328,10 +445,10 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
         touched = t;
         if (held) {
           lookUp(held);
-          foresight.first(board.legalMoves.filter((uci) => uci.startsWith(held)).map((uci) => foresight.afterOf(chess, uci)));
+          foresight.first(board.legalMoves.filter((uci) => uci.startsWith(held)));
         }
       }
-      foresee((held && under && under !== held && board.legalMoves.find((uci) => uci.startsWith(held + under))) || null);
+      if (tapped) { foresee(tapped.uci); hover(); } else foresee((held && under && under !== held && board.legalMoves.find((uci) => uci.startsWith(held + under))) || null);
       if (held) touched = t;
       else if (t - touched > REST && !stillMotion()) { touched = t + AGAIN - REST; rouse(); }
     }
@@ -339,6 +456,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     return true;
   });
 
+  globalThis.scoutReview = (sans) => { chess = new Chess(); for (const san of sans.split(" ")) chess.move(san); show(); }; // review only
   show();
   return { play: (uci) => void play(uci), undo: () => rewind(chess.turn() === "b" ? 1 : 2), again: () => rewind(chess.history().length) };
 }

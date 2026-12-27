@@ -6,6 +6,7 @@ import { menOf, spotAt } from "./men.js";
 import { gainOn, marksFor, pickReply, repliesTo } from "./position-marks.js";
 import { shareSquares } from "./scout-futures.js";
 import { choose } from "./scout-mind.js";
+import { pickPressure, pressuresOf } from "./scout-pressure.js";
 import { planWork } from "./teams-plan.js";
 
 const after = (moves) => { const chess = new Chess(); for (const san of moves.split(" ")) chess.move(san); return chess; };
@@ -143,27 +144,38 @@ describe("a sparring move", () => {
   });
 });
 
+describe("the pressure that a move puts on the other side", () => {
+  const felt = (moves, uci) => pressuresOf(after(moves), uci);
+
+  it("finds each kind where it is, and only then", () => {
+    expect(felt("e4 e5", "g1f3")[0]).toMatchObject({ kind: "hit", by: "f3", on: ["e5"] });
+    expect(felt("d4 d5 c4 e6 Nc3 Nf6", "c1g5")[0]).toMatchObject({ kind: "pin", by: "g5", on: ["f6"], ties: ["d8"] });
+    expect(felt("e4 e5 Nf3 Nc6", "f1c4")[0]).toMatchObject({ kind: "king", by: "c4", on: ["e8"], square: "f7" });
+    expect(felt("d4 d5", "c2c4")[0]).toMatchObject({ kind: "clash", by: "c4", on: ["d5"] });
+    expect(felt("e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5", "g5f7").map(({ kind }) => kind)).toContain("fork");
+    expect(felt("e4 e5 Nf3 Nf6", "b1c3").find(({ kind }) => kind === "spoil")).toMatchObject({ on: ["f6"], square: "e4" });
+    expect(felt("e4 e6 d4 d5", "e4e5").map(({ kind }) => kind)).toEqual(expect.arrayContaining(["block", "shut"]));
+    expect(pressuresOf(new Chess(), "e2e4")).toEqual([]);
+  });
+
+  it("does not show one kind over and over where there is another", () => {
+    const found = [{ kind: "hit", weight: 0.3 }, { kind: "shut", weight: 0.2 }];
+    expect(pickPressure(found, []).kind).toBe("hit");
+    expect(pickPressure(found, ["hit"]).kind).toBe("shut");
+  });
+});
+
 describe("the answer Scout's opponent has ready", () => {
-  const lines = (...moves) => moves.map(([uci, score]) => ({ uci, score, line: [uci] }));
+  const lines = (...moves) => moves.map(([uci, score]) => ({ uci, score }));
 
-  it("plays what looks right, at ease where it is right", () => {
-    const plan = choose(after("e4 e5 Nf3"), lines(["b8c6", -0.2], ["g8f6", -0.3], ["a7a6", -0.4]));
-    expect(plan).toMatchObject({ uci: "b8c6", worry: 0 });
+  it("plays what looks right among the good moves", () => {
+    expect(choose(after("e4 e5 Nf3"), lines(["b8c6", -0.2], ["g8f6", -0.3], ["a7a6", -0.4]))).toMatchObject({ uci: "b8c6", wrong: false });
   });
 
-  it("names the man that a natural mistake costs", () => {
+  it("goes wrong only under pressure, and with a move that looks natural", () => {
     // Developing overlooks that e5 is attacked.
-    const chess = after("e4 e5 a3 Nf6 Nf3"), plan = choose(chess, [{ uci: "b8c6", line: ["b8c6"], score: 0 }, { uci: "f8c5", line: ["f8c5", "f3e5", "d7d6", "e5f3", "a7a6", "d2d3"], score: -1.1 }], 0);
-    expect(plan).toMatchObject({ uci: "f8c5", loses: "e5", instead: "b8c6" });
-    expect(plan.worry).toBeGreaterThan(0.6);
-  });
-
-  it("does not take fright where nothing is lost", () => {
-    const plan = choose(after("e4 e5 Nf3 Nc6 d3"), [{ uci: "g8f6", line: ["g8f6"], score: 0 }, { uci: "f8e7", line: ["f8e7", "b1c3", "g8f6"], score: -0.5 }], 0);
-    expect(plan.loses).toBe(null);
-  });
-
-  it("feels no worry after a move that gives something away", () => {
-    expect(choose(after("e4 e5 Nf3"), lines(["d7d6", 2], ["b8c6", 1.2]), 0).worry).toBe(0);
+    const answer = (pressure) => choose(after("e4 e5 a3 Nf6 Nf3"), lines(["b8c6", 0], ["f8c5", -1.1]), 0, pressure);
+    expect(answer(0)).toMatchObject({ uci: "b8c6", wrong: false });
+    expect(answer(0.4)).toMatchObject({ uci: "f8c5", wrong: true, instead: "b8c6" });
   });
 });
