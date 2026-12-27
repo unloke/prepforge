@@ -298,8 +298,8 @@ export function mountShow({ host, board, clock, line, tell }) {
   }
 
   async function answerScared(move, signal) {
-    const history = chess.history({ verbose: true }), ply = history.length, home = storyOf(history).homeOf(move.to);
-    const plan = rattledReply(chess, { passed: /[nbrq]/.test(move.captured || "") || [...passes].some(([at, who]) => at < ply && who === home) });
+    const history = chess.history({ verbose: true }), ply = history.length, { homeOf, dry } = storyOf(history), home = homeOf(move.to);
+    const plan = rattledReply(chess, { passed: /[nbrq]/.test(move.captured || "") || [...passes].some(([at, who]) => at < ply && who === home), dry });
     resting = "uneasy";
     if (plan.brave) {
       // Cornered, it shuts its eyes and does it.

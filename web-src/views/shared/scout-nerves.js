@@ -81,17 +81,18 @@ function forkAhead(chess) {
 // What the horses would find after a move, and how believable it is to have
 // missed it. Two men at once is what a frightened player does not see, and a pawn
 // may go. A man put where a horse simply takes it is not believable, and nor is a
-// queen left standing there.
-function missed(chess, move, [jump]) {
+// queen left standing there, unless the horses have been at it for a while (`dry`
+// jumps without a bite).
+function missed(move, [jump], dry) {
   if (!jump) return 0;
   if (jump.fork > 1) return 4 + Math.min(jump.worth, WORTH.q) * 0.35;
   if (!jump.taken || jump.taken === "p") return 1.1;
-  return (jump.to === move.to ? -5 : -1.5) - WORTH[jump.taken] * 0.4;
+  return (jump.to === move.to ? -5 : -1.5) - WORTH[jump.taken] * 0.4 + Math.min(4, dry) * 1.5;
 }
 
 // The carrot's reply to a scare. `shied` is a horse it could have taken and did
 // not dare to; `doubt` the sound move it lets go of.
-export function rattledReply(chess, { passed = false } = {}) {
+export function rattledReply(chess, { passed = false, dry = 0 } = {}) {
   const horses = horsesOf(chess), moves = chess.moves({ verbose: true });
   const free = moves.filter((move) => move.captured === "n" && gainOn(chess, move.to, "b") >= 2).sort((a, b) => WORTH[a.piece] - WORTH[b.piece])[0];
   const others = moves.filter((move) => move.captured !== "n");
@@ -102,7 +103,7 @@ export function rattledReply(chess, { passed = false } = {}) {
     const rest = over ? 0 : Math.max(0, ...menOf(chess, "b").filter(({ square, type }) => type !== "k" && chess.attackers(square, "w").some((at) => chess.get(at).type !== "n")).map(({ square }) => gainOn(chess, square, "w")));
     const ahead = over || jumps[0]?.fork > 1 ? 0 : Math.min(2.4, forkAhead(chess) * 0.45);
     chess.undo();
-    return { uci: move.lan, sound: look - ((jumps[0]?.worth || 0) + rest) * 2, score: look + missed(chess, move, jumps) + ahead - rest * 1.6 };
+    return { uci: move.lan, sound: look - ((jumps[0]?.worth || 0) + rest) * 2, score: look + missed(move, jumps, dry) + ahead - rest * 1.6 };
   }).sort((a, b) => b.score - a.score);
   const [pick] = rated, doubt = [...rated].sort((a, b) => b.sound - a.sound).find(({ uci }) => uci.slice(0, 2) !== pick.uci.slice(0, 2));
   return { uci: pick.uci, shied: free?.lan || null, doubt: doubt?.uci || null };
@@ -125,17 +126,18 @@ export function spares(chess, replies) {
 export const patience = (chess) => Math.max(3, 6 - Math.floor(chess.history().length / 16));
 
 // What the game so far has done to it: bites (men a horse has taken; a queen is
-// two), scares, and which horse each scare was about, by the square it began on.
+// two), how many jumps since the last, and where each horse began.
 export function storyOf(history) {
   const home = new Map([["b1", "b1"], ["g1", "g1"]]);
-  let bites = 0;
+  let bites = 0, dry = 0;
   for (const { color, piece, from, to, captured, promotion } of history) {
     if (color === "b") { home.delete(to); continue; }
     if (piece === "n") {
       home.set(to, home.get(from) || from);
       home.delete(from);
+      dry = captured ? 0 : dry + 1;
       if (captured) bites += captured === "q" ? 2 : 1;
     } else if (promotion === "n") home.set(to, to);
   }
-  return { bites, homeOf: (square) => home.get(square) };
+  return { bites, dry, homeOf: (square) => home.get(square) };
 }

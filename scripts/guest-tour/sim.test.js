@@ -23,7 +23,7 @@ it("plays", { timeout: 600000 }, () => {
     for (let g = 0; g < only; g++) {
       const c = new Chess(); let shaken = false, end = "40 moves", bite = null, fork = 0; const passes = new Set();
       while (c.history().length < 70) {
-        jumpsOfBefore = jumpsOf(c)[0], move = c.move(style(c));
+        const jumpsOfBefore = jumpsOf(c)[0], move = c.move(style(c));
         if (jumpsOfBefore?.fork > 1 && move.piece === "n") took++;
         if (move.captured && move.piece === "n" && bite === null) bite = Math.ceil(c.history().length / 2);
         if (c.isGameOver()) { end = c.isCheckmate() ? "win mate" : "draw"; break; }
@@ -31,7 +31,7 @@ it("plays", { timeout: 600000 }, () => {
         let uci;
         const wasScared = scares(c, move);
         if (wasScared) {
-          const home = storyOf(c.history({ verbose: true })).homeOf(move.to), t = performance.now(), r = rattledReply(c, { passed: /[nbrq]/.test(move.captured || '') || passes.has(home) });
+          const home = storyOf(c.history({ verbose: true })).homeOf(move.to), t = performance.now(), r = rattledReply(c, { passed: /[nbrq]/.test(move.captured || '') || passes.has(home), dry: storyOf(c.history({ verbose: true })).dry });
           slow.push(performance.now() - t);
           if (r.shied) passes.add(home);
           uci = r.uci;
