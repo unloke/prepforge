@@ -17,7 +17,7 @@ import { inOut, lerp, stillMotion } from "./stage.js";
 //   tell:  Moss's eyes give away the piece it is worried about; tap that one.
 
 const ROUNDS = 3;
-const EMPTY_FEN = "4k3/8/8/8/8/8/8/4K3 w - - 0 1";
+const EMPTY_FEN = "8/8/8/8/8/8/8/8 w - - 0 1";
 const at = (square) => ({ x: "abcdefgh".indexOf(square[0]), y: 8 - Number(square[1]) });
 const name = (x, y) => "abcdefgh"[x] + (8 - y);
 
@@ -28,7 +28,7 @@ export function mountShow({ host, board, clock, stack, tell, variant }) {
   host.classList.add("has-rival");
   host.dataset.mini = kind;
   board.setPosition({ fen: EMPTY_FEN, legalMoves: [] });
-  tell(new Chess(EMPTY_FEN));
+  tell(new Chess()); // no name under the board: this is not a game of chess
   const layer = document.createElement("div");
   layer.className = `mini mini-${kind}`;
   stack.append(layer);
