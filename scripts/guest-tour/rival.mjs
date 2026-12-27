@@ -123,6 +123,8 @@ function choose(fen, target, aim) {
   const safe = (m) => { const c = after(m); return c.isCheckmate() || c.attackers(m.to, "b").length <= c.attackers(m.to, "w").length || (m.captured && "qr".includes(m.captured)); };
   const mate = moves.find((m) => after(m).isCheckmate());
   if (mate) return mate.lan;
+  const grab = moves.filter((m) => m.captured && ["q", "r", "b", "n"].includes(m.captured) && safe(m));
+  if (aim && target && chess.get(target)?.type === "k" && grab.length) return grab[0].lan;
   if (aim && target) {
     const base = chess.attackers(target, "w").length, isKing = chess.get(target)?.type === "k";
     const hits = moves.filter((m) => { const c = after(m); return isKing ? c.isCheck() : c.attackers(target, "w").length > base || c.isCheck(); });
@@ -150,7 +152,7 @@ const real = (style) => async (ctx) => {
     await step(ctx, `m${String(i + 1).padStart(2, "0")}-${uci}${aim ? "-aim" : ""}`, [uci], { mid: aim ? 650 : 0, after: 500, ms: 9000 });
     ctx.log({ target });
   }
-  await ctx.wait(2500); await ctx.shot("end");
+  await ctx.wait(1500); await ctx.shot("end");
 };
 const ONLY = (process.env.TOUR_ONLY || "").split(",").filter(Boolean);
 const RUNS = [

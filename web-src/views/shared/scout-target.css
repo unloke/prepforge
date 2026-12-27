@@ -49,3 +49,7 @@
 .target.is-king .target-core { fill: none; stroke: #e0a412; }
 .target.is-king .target-lock path { stroke: #e0a412; stroke-width: 0.09; }
 .target.is-king .target-crack { display: none; }
+.target-end { position: absolute; left: 50%; top: 50%; z-index: 9; display: grid; justify-items: center; gap: 8px; padding: 22px 34px; translate: -50% -50%; border-radius: 16px; background: var(--panel); box-shadow: 0 14px 40px rgb(10 16 28 / 0.3); animation: rival-say 420ms cubic-bezier(.2,1.4,.4,1) 600ms both; }
+.target-end b { color: var(--k-mastered); font: 600 34px/1 var(--serif); }
+.target-end span { color: var(--muted); font: 500 14px/1.2 var(--font); }
+.target-end button { margin-top: 6px; }

@@ -4,7 +4,7 @@ import { Chess } from "chess.js";
 import { localBoardInfo } from "../../chess-local.js";
 import { createFinale } from "./finale.js";
 import { createWalk } from "./men.js";
-import { centerOf, pickReply, repliesTo } from "./position-marks.js";
+import { centerOf, gainOn, pickReply, repliesTo } from "./position-marks.js";
 import { createRival } from "./rival-figure.js";
 import { soon, weigh } from "./sparring.js";
 import { stillMotion, svgEl } from "./stage.js";
@@ -215,9 +215,21 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     g.remove();
   }
   // Hit: a move a person could play, worse than its best. Broken: its worst.
+  // Broken: it falls apart, and a piece is left hanging where one can be.
+  function collapse(moves, fen) {
+    const here = new Chess(fen), WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+    let pick = null, most = 1.5;
+    for (const move of here.moves({ verbose: true })) {
+      here.move(move);
+      const loose = Math.max(0, ...here.board().flat().filter((man) => man?.color === "b" && man.type !== "k").map((man) => Math.min(WORTH[man.type], gainOn(here, man.square, "w"))));
+      if (!here.isCheckmate() && loose > most) { most = loose; pick = move.lan; }
+      here.undo();
+    }
+    return pick || moves?.at(-1)?.uci || pickReply(repliesTo(fen)).uci;
+  }
   function worse(moves, fen, broken) {
+    if (broken) return collapse(moves, fen);
     if (!moves?.length) return pickReply(repliesTo(fen)).uci;
-    if (broken) return moves.at(-1).uci;
     const [best] = moves, aim = best.score - 1.6;
     const near = moves.filter(({ score }) => score <= best.score - 0.5 && score >= best.score - 3.5);
     return (near.sort((a, b) => Math.abs(a.score - aim) - Math.abs(b.score - aim))[0] || moves[1] || best).uci;
@@ -233,6 +245,12 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     show(uci);
     if (chess.isGameOver()) { busy = false; return; }
     const thinking = weigh(chess.fen());
+    if (hp <= 0) {
+      // So far behind that it gives up, as anyone would.
+      const now = await soon(thinking, 1800);
+      if (mine !== ticket) return;
+      if (now?.[0] && now[0].score < -6) return resign();
+    }
     // Did the move aim at the weak square? More attackers on it, or a check.
     const hitIt = aimed && (hp > 0 ? chess.attackers(aimed, "w").length > before.attackers(aimed, "w").length || chess.isCheck() : chess.isCheck());
     let reply;
@@ -290,13 +308,29 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     void weigh(chess.fen());
   }
 
+  function resign() {
+    busy = true;
+    drawTarget(null);
+    rival.mood("beaten");
+    rival.confidence(0);
+    rival.speak("I resign. You scouted me.", 4000);
+    jolt(true);
+    const king = kingOf();
+    if (king) { sparks(king, 26, "is-big"); float(king, "Resigns", "is-big"); }
+    const end = document.createElement("div");
+    end.className = "target-end";
+    end.innerHTML = '<b>You win</b><span>Moss resigned</span><button type="button" class="btn primary onward">Play again</button>';
+    end.querySelector("button").addEventListener("click", () => { end.remove(); busy = false; rewind(chess.history().length, true); });
+    stack.append(end);
+  }
+
   function rewind(plies, fresh = false) {
     ticket += 1;
     busy = false;
     void walk(chess, plies, () => {
       finale.clear();
       for (let i = 0; i < plies; i++) chess.undo();
-      if (fresh) { hp = HP; sure = 0.9; paintHearts(); rival.confidence(sure); target?.remove(); target = null; }
+      if (fresh) { hp = HP; sure = 0.9; paintHearts(); rival.confidence(sure); target?.remove(); target = null; stack.querySelector(".target-end")?.remove(); }
       follow();
       rival.mood("idle");
       const last = chess.history({ verbose: true }).at(-1);
