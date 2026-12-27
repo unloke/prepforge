@@ -3,16 +3,15 @@ import { WORTH, centerOf, gainOn, repliesTo, inBook } from "./position-marks.js"
 import { weigh } from "./sparring.js";
 
 // What Scout's opponent will answer to a move, decided before the move is made
-// and then kept to. It plays the named openings, then what looks right to a club
-// player's eye among the engine's moves. Now and then what looks right is wrong,
-// as with club players: that is a slip.
+// and then kept to. It plays what looks right to a club player's eye. Often that
+// is right; where it is not, it goes there all the same, and ill at ease: the
+// more it gives away, the greater its worry, from 0 to 1.
 
-const PAWN = 0.6; // what a slip gives away at least
-const WORSE = -0.5; // and where it leaves the opponent
-const EVEN = 0.5; // a visitor's move that already lost something invites no slip
-const WON = 2, MATE = 50;
-const TASTE = 1.7; // how much worse a move may look and still be the one it plays
-const SAFE = 0.35;
+const LEAST = 0.4, FULL = 1.2; // pawns given away: the first worry, and the greatest
+const MOST = 1.7; // more is a blunder, for one who is not far ahead
+const TASTE = 2.4; // how much worse a move may look and still be the one it plays
+const SOUND = 1; // a visitor's move that gives away more than this worries nobody
+const LOST = -3, MATE = 50, SAFE = 0.35, LINES = 10;
 const NEARBY = 8;
 const middle = (square) => { const { x, y } = centerOf(square); return 3.5 - Math.max(Math.abs(x - 4), Math.abs(y - 4)); };
 const menOf = (chess, color) => chess.board().flat().filter((man) => man?.color === color && man.type !== "k");
@@ -32,12 +31,20 @@ export function eye(chess) {
     else if (piece === "k" || piece === "r") looks -= 1;
     else if (piece === "q" && !move.captured) looks -= 0.8;
     if (piece === "n" && /[ah]/.test(to)) looks -= 2;
+    // What nobody does early: loosen the king's side, crowd the back ranks, or
+    // move the same man again for nothing.
+    if (piece === "p" && !move.captured && chess.moveNumber() < 12 && (from[0] === "f" || (from[0] === "g" && /[45]/.test(to)))) looks -= 2;
+    if (/[nb]/.test(piece) && to[1] === home) looks -= 1.5;
+    if (piece === "n" && from[1] === home && to[1] === (me === "w" ? "2" : "7")) looks -= 1.2;
     // A bishop in front of its own center pawn looks clumsy to anyone.
     if (piece === "b" && /[de]/.test(to[0]) && chess.get(to[0] + (me === "w" ? "2" : "7"))?.type === "p") looks -= 1.5;
     return { move, looks, wins };
   }).sort((a, b) => b.looks - a.looks).slice(0, NEARBY).map(({ move, looks, wins }) => {
+    const { piece, from } = move;
     chess.move(move);
-    const lost = loose(chess, me), sight = looks - 2 * lost + 0.6 * Math.min(3, loose(chess, foe)) + (chess.isCheck() ? 0.5 : 0), mate = chess.isCheckmate();
+    const lost = loose(chess, me), hits = Math.min(3, loose(chess, foe));
+    if (/[nb]/.test(piece) && from[1] !== home && !wins && !hits) looks -= 0.8;
+    const sight = looks - 2 * lost + 0.6 * hits + (chess.isCheck() ? 0.5 : 0), mate = chess.isCheckmate();
     chess.undo();
     return { uci: move.lan, looks: sight, wins, lost, mate };
   }).sort((a, b) => b.looks - a.looks);
@@ -47,38 +54,34 @@ export function eye(chess) {
 // the same position.
 const whim = (fen, uci) => 0.9 * (([...fen, ...uci].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9973, 7) % 100) / 100);
 
-// Chooses among the engine's `lines` ([{ uci, score }], best first).
-export function choose(chess, all) {
+// Chooses among the engine's `lines` ([{ uci, score }], best first). `was` is what
+// the opponent's position was worth before the visitor's move.
+export function choose(chess, all, was = null) {
   // It never goes for the visitor's king, and lets go of a game that it has won.
   const calm = all.filter(({ score }) => score < MATE), lines = calm.length ? calm : all.slice(-1);
-  const [best] = lines, scores = new Map(lines.map(({ uci, score }) => [uci, score])), seen = eye(chess).filter(({ mate }) => !mate);
-  const giveaway = ({ uci }) => best.score - (scores.get(uci) ?? lines.at(-1).score - 0.01);
-  const clean = seen.filter(({ lost }) => !lost), top = clean[0]?.looks ?? 0;
-  const slip = best.score >= -1.2 && (best.score > WON || (best.score <= EVEN && lines.at(-1).score <= WORSE)) && clean.slice(0, clean[0]?.wins ? 1 : 5).find((it) => it.looks >= top - TASTE && giveaway(it) >= PAWN && (best.score > WON || best.score - giveaway(it) <= WORSE));
-  const fen = chess.fen(), sound = seen.filter((it) => giveaway(it) <= SAFE).sort((a, b) => b.looks + whim(fen, b.uci) - a.looks - whim(fen, a.uci)), wise = sound[0]?.uci || best.uci;
-  const second = [...sound.map(({ uci }) => uci), ...lines.filter(({ score }) => score > best.score - 1).map(({ uci }) => uci)].find((uci) => uci !== wise);
-  // How sure it is: one good move, or several much alike.
-  const alike = lines.filter(({ score }) => score > best.score - SAFE).length;
-  return slip ? { uci: slip.uci, slip: true, fair: best.score <= EVEN, instead: wise, sure: 1 } : { uci: wise, slip: false, instead: second || null, sure: 1 / alike };
+  const [best] = lines, given = new Map(lines.map(({ uci, score }) => [uci, best.score - score])), seen = eye(chess).filter(({ mate }) => !mate);
+  const clean = seen.filter(({ lost }) => !lost), most = Math.max(MOST, 0.8 * best.score);
+  // Nobody overlooks a man that is there to be taken.
+  const drawn = best.score > LOST && (was === null || best.score - was < SOUND) && clean.slice(0, clean[0]?.wins ? 1 : 6).find(({ uci, looks }) => looks >= clean[0].looks - TASTE && given.get(uci) >= LEAST && given.get(uci) <= most);
+  const fen = chess.fen(), sound = seen.filter(({ uci }) => given.get(uci) <= SAFE).sort((a, b) => b.looks + whim(fen, b.uci) - a.looks - whim(fen, a.uci)), wise = sound[0]?.uci || best.uci;
+  const { uci } = drawn || { uci: wise }, gave = given.get(uci) ?? 0;
+  const instead = drawn ? wise : lines.find((line) => line.uci.slice(0, 2) !== uci.slice(0, 2))?.uci || null;
+  return { uci, worry: drawn ? Math.min(1, 0.35 + 0.65 * (gave - LEAST) / (FULL - LEAST)) : 0, instead, score: best.score - gave };
 }
 
 const plans = new Map(); // by position: the plan, or the promise of one
-export const planFor = (fen) => plans.get(fen);
+export const planFor = (fen) => { const plan = plans.get(fen); return plan instanceof Promise ? undefined : plan; };
 
 // Decides the answer to a position. Resolves to null where the game is over.
-export async function decide(fen) {
+export async function decide(fen, was) {
   if (plans.has(fen)) return plans.get(fen);
   const work = (async () => {
     const chess = new Chess(fen);
     if (chess.isGameOver()) return null;
-    if (inBook(fen)) {
-      const [first, second] = repliesTo(fen);
-      return { uci: first.uci, slip: false, instead: second?.uci || null, sure: 0.6 };
-    }
-    const lines = await weigh(fen);
-    if (lines?.length) return choose(chess, lines);
+    const lines = chess.moveNumber() === 1 && inBook(fen) ? null : await weigh(fen, LINES);
+    if (lines?.length) return choose(chess, lines, was);
     const [{ uci }, other] = repliesTo(fen);
-    return { uci, slip: false, instead: other?.uci || null, sure: 0.5 };
+    return { uci, worry: 0, instead: other?.uci || null, score: null };
   })();
   plans.set(fen, work);
   const plan = await work;
@@ -89,11 +92,11 @@ export async function decide(fen) {
 // Thinks ahead about every move the visitor could make, one at a time, those
 // asked about first.
 export function createForesight() {
-  let queue = [], busy = false;
+  let queue = [], busy = false, was = null;
   async function pump() {
     if (busy) return;
     busy = true;
-    while (queue.length) await decide(queue.shift());
+    while (queue.length) await decide(queue.shift(), was);
     busy = false;
   }
   const afterOf = (chess, uci) => {
@@ -104,8 +107,10 @@ export function createForesight() {
   };
   return {
     afterOf,
-    // The moves of a position, in the order worth thinking about.
-    face(chess) { queue = chess.isGameOver() ? [] : chess.moves({ verbose: true }).sort((a, b) => middle(b.to) + WORTH[a.piece] / 9 - middle(a.to) - WORTH[b.piece] / 9).map(({ lan }) => afterOf(chess, lan)).filter((fen) => !plans.has(fen)); void pump(); },
+    // The moves of a position that the opponent finds worth `score`, in the order
+    // worth thinking about.
+    face(chess, score) { was = score; queue = chess.isGameOver() ? [] : chess.moves({ verbose: true }).sort((a, b) => middle(b.to) + WORTH[a.piece] / 9 - middle(a.to) - WORTH[b.piece] / 9).map(({ lan }) => afterOf(chess, lan)).filter((fen) => !plans.has(fen)); void pump(); },
+    decide: (fen) => decide(fen, was),
     first(fens) { queue = [...fens.filter((fen) => !plans.has(fen)), ...queue.filter((fen) => !fens.includes(fen))]; void pump(); },
   };
 }

@@ -146,15 +146,19 @@ describe("a sparring move", () => {
 describe("the answer Scout's opponent has ready", () => {
   const lines = (...moves) => moves.map(([uci, score]) => ({ uci, score }));
 
-  it("plays what looks right among the good moves", () => {
+  it("plays what looks right, at ease where it is right", () => {
     const plan = choose(after("e4 e5 Nf3"), lines(["b8c6", -0.2], ["g8f6", -0.3], ["a7a6", -0.4]));
-    expect(plan).toMatchObject({ uci: "b8c6", slip: false });
+    expect(plan).toMatchObject({ uci: "b8c6", worry: 0 });
   });
 
-  it("walks into a fork that only the engine sees, and never hangs a man outright", () => {
-    // The bishop looks at home on d6 until e5 hits it and the knight.
-    const plan = choose(after("Nc3 d5 Nf3 Nf6 e3 Nbd7 d4 e6 Bd3 Be7 h3 O-O e4"), lines(["d5e4", 0], ["d7b8", -0.9], ["f8e8", -1.2], ["a7a6", -1.4], ["c7c5", -1.6]));
-    expect(plan.slip).toBe(true);
-    expect(plan.instead).toBe("d5e4");
+  it("is the more worried the more that gives away, and knows better", () => {
+    const at = (score) => choose(after("e4 e5 Nf3"), lines(["d7d6", 0.4], ["b8c6", score], ["a7a6", -2.5]), 0);
+    expect(at(-0.1)).toMatchObject({ uci: "b8c6", instead: "d7d6" });
+    expect(at(-0.1).worry).toBeGreaterThan(0.3);
+    expect(at(-0.8).worry).toBeGreaterThan(at(-0.1).worry);
+  });
+
+  it("feels no worry after a move that gives something away", () => {
+    expect(choose(after("e4 e5 Nf3"), lines(["d7d6", 2], ["b8c6", 1.2]), 0).worry).toBe(0);
   });
 });

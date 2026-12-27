@@ -6,20 +6,21 @@ import { inBook, repliesTo } from "./position-marks.js";
 // and a choice among its better moves, so the strongest one is only the
 // likeliest. Scores are in pawns for the side to move; a mate is near 100.
 
-const DEPTH = 10, LINES = 5, SLACK = 1, REACH = 3; // how far below the best a move may fall
+const DEPTH = 10, LINES = 5, MOST = 10, SLACK = 1, REACH = 3; // how far below the best a move may fall
 const MATE = 100;
 let engine = null, queue = Promise.resolve();
 
 const known = new Map();
 
 // Resolves to [{ uci, from, to, score }], best first, or null without an engine.
-export function weigh(fen) {
-  if (known.has(fen)) return known.get(fen);
+export function weigh(fen, lines = LINES) {
+  const key = `${lines} ${fen}`;
+  if (known.has(key)) return known.get(key);
   const look = async () => {
     const first = !engine;
-    engine ||= createEngineProvider({ maxDepth: DEPTH, maxMultipv: LINES });
+    engine ||= createEngineProvider({ maxDepth: DEPTH, maxMultipv: MOST });
     if (engine.kind === "unavailable") return null;
-    await engine[first ? "open" : "update"]({ fen, multipv: LINES });
+    await engine[first ? "open" : "update"]({ fen, multipv: lines });
     const { pvs } = await waitForEngineSearch(engine, { timeoutMs: 8000, fen });
     const turn = fen.split(" ")[1] === "w" ? 1 : -1;
     return pvs.filter((pv) => pv?.pv_uci?.length).map(({ pv_uci: [uci], score_cp: cp, mate_in: mate }) => ({
@@ -29,7 +30,7 @@ export function weigh(fen) {
   };
   const answer = queue.then(look).catch(() => null);
   queue = answer;
-  known.set(fen, answer);
+  known.set(key, answer);
   return answer;
 }
 
