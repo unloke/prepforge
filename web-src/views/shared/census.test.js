@@ -17,7 +17,7 @@ it("census", () => {
         const uci = chess.move(san).lan; chess.undo(); const mine = pickPressure(pressuresOf(chess, uci), recent), kind = mine ? mine.kind : "calm"; top[kind] = (top[kind] || 0) + 1; turns++; if (kind === recent[0]) repeats++; recent = [kind, ...recent].slice(0, 2); if (i < 5) kinds.add(kind);
         if (game.show) console.log(`${i + 1}. ${san}`, pressuresOf(chess, uci).slice(0, 4).map((p) => `${p.kind} ${p.weight.toFixed(2)} ${p.by}>${p.on} ${p.ties} ${p.square || ""}`).join(" | "));
         chess.move(uci);
-        const reply = game.reply ? game.reply(chess, i) : (inBook(chess.fen()) ? repliesTo(chess.fen())[0].uci : eye(chess)[0]?.uci); if (!reply) break; const did = chess.move(reply).lan; chess.undo(); const m = mannerOf(chess, did, mine).manner; how[m] = (how[m] || 0) + 1; chess.move(reply);
+        const reply = game.reply ? game.reply(chess, i) : (inBook(chess.fen()) ? repliesTo(chess.fen())[0].uci : eye(chess)[0]?.uci); if (!reply) break; const did = chess.move(reply).lan; chess.undo(); const m = mannerOf(chess, did, mine).manner; how[m] = (how[m] || 0) + 1; if (!mine && m === "firm") how.PLAIN = (how.PLAIN || 0) + 1; chess.move(reply);
       }
       early.push([...kinds].filter((k) => k !== "calm").length);
     }
