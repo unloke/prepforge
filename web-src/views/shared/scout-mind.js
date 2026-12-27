@@ -57,7 +57,7 @@ export function eye(chess) {
 const whim = (fen, uci) => 0.9 * (([...fen, ...uci].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9973, 7) % 100) / 100);
 
 // The man that a line costs the side that starts it, by the square it stands on
-// after its first move; null where the line gives up no material.
+// after its first move; null where it gives up nothing, or a pawn that it had won.
 function costOf(chess, line) {
   const { color } = chess.get(line[0].slice(0, 2)), play = new Chess(chess.fen()), stood = new Map(), balance = [];
   let taken = null, sum = 0;
@@ -69,7 +69,9 @@ function costOf(chess, line) {
     if (i) { sum += move.color === color ? -worth : worth; stood.set(move.to, was); }
     if (i && i % 2 === 0) balance.push(sum);
   }
-  return balance.length && Math.min(...balance.slice(-2)) >= 1 ? taken : null;
+  const cost = balance.length ? Math.min(...balance.slice(-2)) : 0;
+  const ahead = chess.board().flat().reduce((total, man) => total + (man && man.type !== "k" ? WORTH[man.type] * (man.color === color ? 1 : -1) : 0), 0);
+  return cost >= 3 || (cost >= 1 && cost > ahead) ? taken : null;
 }
 
 // Chooses among the engine's `lines` ([{ uci, line, score }], best first). `was` is
