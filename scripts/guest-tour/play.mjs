@@ -48,7 +48,7 @@ async function visit(kind, name, page0, script, options = {}) {
   const cards = () => page.locator(".old-game");
   const press = async (x, y) => { if (VIEW[kind].hasTouch) await page.touchscreen.tap(x, y); else { await page.mouse.move(x, y, { steps: 8 }); await page.mouse.down(); await page.mouse.up(); } };
   // Turns an old game over: where a card shows, as a finger would.
-  const turn = async (i) => { const b = await cards().nth(i).boundingBox(); await press(b.x + Math.min(12, b.width / 4), b.y + b.height * 0.4); };
+  const turn = async (i) => { const b = await cards().nth(i).boundingBox(); await press(b.x + b.width - Math.min(10, b.width / 5), b.y + b.height * 0.5); };
   // Until it has answered, or the game is over.
   const settled = async () => {
     const black = () => page.evaluate((id) => { const b = document.querySelector(id); return { men: [...b.querySelectorAll(".square")].map((s) => (/[a-z]/.test(s.dataset.piece || "") ? s.dataset.piece : ".")).join(""), busy: !!b.querySelector(".is-carried"), over: !!document.querySelector(".view.is-active .first-turns.is-over") }; }, id);
@@ -118,7 +118,7 @@ const look = async (v) => { await v.wait(1500); await v.shot("1-start"); await v
 const again = async (v) => {
   const press = (which) => v.page.locator(`.view.is-active .first-turns [data-turn="${which}"]:visible`).first().click();
   await v.wait(1200);
-  for (let i = 0; i < 5; i++) { const b = await v.cards().nth(i).boundingBox(); await v.page.mouse.move(b.x + 10, b.y + b.height * 0.4, { steps: 5 }); await v.wait(220); }
+  for (let i = 0; i < 5; i++) { const b = await v.cards().nth(i).boundingBox(); await v.page.mouse.move(b.x + b.width - 10, b.y + b.height * 0.5, { steps: 5 }); await v.wait(220); }
   await v.shot("01-swept"); v.say({ swept: (await v.read()).line });
   await v.move("g1", "f3"); await v.wait(500); await press("undo"); await v.wait(1500); await v.shot("02-undone");
   await v.move("b1", "c3"); await v.wait(1100); await press("again"); await v.wait(1600); await v.shot("03-restarted");

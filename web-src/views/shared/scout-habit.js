@@ -172,7 +172,9 @@ export function soundOnes(chess, replies) {
 }
 
 const leadOf = (chess) => chess.board().flat().reduce((sum, man) => sum + (!man || man.type === "k" ? 0 : man.color === "w" ? WORTH[man.type] : -WORTH[man.type]), 0);
+// It gives up with its queen, unless the queens were traded; or far behind.
 export const beaten = (chess) => {
+  if (!queenOf(chess) && chess.findPiece({ type: "q", color: "w" }).length) return true;
   const back = chess.turn() === "b" ? Math.max(0, ...chess.board().flat().filter((man) => man?.color === "w" && man.type !== "k").map(({ square }) => gainOn(chess, square, "b"))) : 0;
   return leadOf(chess) - back >= (queenOf(chess) ? 6 : 1);
 };

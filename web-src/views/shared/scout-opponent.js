@@ -513,6 +513,7 @@ export function mountShow({ host, board, clock, line, tell, title }) {
     // own; where there is no room, on the far edge of the board. The games are
     // to its right, or to its left at the edge of the page.
     const its = seat.getBoundingClientRect(), words = ask.getBoundingClientRect(), title2 = ask.querySelector("h2").getBoundingClientRect(), rule = ask.querySelector(".written-line").getBoundingClientRect();
+    const sides = Math.max(...[...ask.querySelectorAll(".seg-btn")].map((it) => it.getBoundingClientRect().right), words.left);
     let tall, spot, room;
     const right = (end, most) => { room = { left: spot.x + tall * 0.47, right: end, y: spot.y - tall * 0.44, most }; };
     if (its.height) {
@@ -522,19 +523,19 @@ export function mountShow({ host, board, clock, line, tell, title }) {
     } else if (words.bottom < area.top + 9) {
       tall = Math.min(96, area.top - rule.bottom - 1);
       spot = { x: words.right - tall * 0.42, y: area.top + 1 };
-      const most = Math.min(tall * 0.72, 52);
-      room = { left: spot.x - tall * 0.5 - most * 2.7, right: spot.x - tall * 0.5, y: spot.y - most * 0.62, most };
+      const right2 = spot.x - tall * 0.46, most = Math.min(tall * 0.74, 48);
+      room = { left: Math.max(right2 - most * 2.7, sides + 10), right: right2, y: spot.y - most * 0.62, most };
     } else if (title2.top > area.bottom) {
       tall = Math.min(170, title2.bottom - area.bottom - 30, (rule.bottom - area.bottom) * 0.9);
       const side = box.right - words.right;
       if (side > 90) { tall = Math.min(170, side * 0.95); spot = { x: words.right + side / 2, y: rule.bottom + 40 }; } else spot = { x: words.right - tall * 0.42, y: title2.bottom };
-      room = { left: spot.x - tall * 0.5 - 210, right: spot.x - tall * 0.5, y: spot.y - tall * 0.44, most: tall * 0.5 };
+      room = { left: spot.x - tall * 0.5 - 250, right: spot.x - tall * 0.5, y: title2.top + title2.height / 2 - 18, most: 84 };
     } else {
       tall = Math.min(270, title2.top - Math.max(0, box.top) - 60);
       spot = { x: title2.left + tall * 0.44, y: title2.top - 34 };
-      if (tall < 120) { tall = Math.max(70, Math.min(140, title2.bottom - box.top)); spot = { x: words.right - tall * 0.6, y: title2.bottom }; room = { left: spot.x - tall * 0.5 - 150, right: spot.x - tall * 0.5, y: spot.y - tall * 0.44, most: tall * 0.5 }; } else right(Math.min(box.right - 24, words.right + 90), Math.min(124, tall * 0.48));
+      if (tall < 120) { tall = Math.max(70, Math.min(140, title2.bottom - box.top)); spot = { x: words.right - tall * 0.6, y: title2.bottom }; const most = Math.min(tall * 0.5, title2.top - box.top - 12); room = { left: spot.x - tall * 0.5 - 170, right: spot.x - tall * 0.5, y: title2.top - 4 - most / 2, most }; } else right(Math.min(box.right - 24, words.right + 90), Math.min(124, tall * 0.48));
     }
-    const wide = room.right - room.left, many = Math.max(1, cards.length - 1), card = Math.min(room.most, wide * 0.36), step = Math.min(card * 1.04, (wide - card) / many);
+    const wide = room.right - room.left, many = Math.max(1, cards.length - 1), card = Math.min(room.most, Math.max(wide * 0.36, Math.min(44, wide * 0.6))), step = Math.min(card * 1.04, (wide - card) / many);
     hand.style.setProperty("--card", `${card}px`);
     hand.style.setProperty("--step", `${step}px`);
     hand.style.width = `${card + step * many}px`;
