@@ -6,7 +6,7 @@ import { pieceSvg } from "../../board/ui.js";
 import { localBoardInfo } from "../../chess-local.js";
 import { createFinale } from "./finale.js";
 import { createWalk } from "./men.js";
-import { centerOf, inBook, pickReply, repliesTo } from "./position-marks.js";
+import { centerOf, pickReply, repliesTo } from "./position-marks.js";
 import { createRival } from "./rival-figure.js";
 import { soon, weigh } from "./sparring.js";
 import { inOut, lerp, out, stillMotion, svgEl } from "./stage.js";
@@ -131,6 +131,26 @@ const MAP_LINES = [
   "e4 e5 Nf3 Nc6 Bb5 a6", "e4 e5 Nf3 Nc6 Bc4 Bc5", "e4 c5 Nf3 d6 d4 cxd4",
   "d4 d5 c4 e6 Nc3 Nf6", "d4 Nf6 c4 e6 Nf3 d5", "c4 e5 Nc3 Nf6", "Nf3 d5 g3 Nf6",
 ];
+// Its own map: each position its openings reach, and the moves it knows there.
+let known = null;
+function mapOf() {
+  if (known) return known;
+  known = new Map();
+  for (const line of MAP_LINES) {
+    const chess = new Chess();
+    for (const san of line.split(" ")) {
+      const at = chess.fen().split(" ").slice(0, 3).join(" "), uci = chess.move(san).lan, here = known.get(at) || new Map();
+      here.set(uci, (here.get(uci) || 0) + 1);
+      known.set(at, here);
+    }
+  }
+  return known;
+}
+const onMap = (fen) => mapOf().has(fen.split(" ").slice(0, 3).join(" "));
+const mapMoves = (fen) => {
+  const here = [...(mapOf().get(fen.split(" ").slice(0, 3).join(" ")) || [])], sum = here.reduce((t, [, n]) => t + n, 0);
+  return here.map(([uci, n]) => ({ uci, share: n / sum }));
+};
 function mapTrait(ctx) {
   const { fx, wait, rival } = ctx;
   let trail = null, mist = null, fog = 0;
@@ -142,8 +162,8 @@ function mapTrait(ctx) {
   function paintKnown(chess) {
     trail?.remove();
     trail = svgEl("g", { class: "map-known" }, fx);
-    if (fog || !inBook(chess.fen())) return;
-    for (const { uci, share } of repliesTo(chess.fen())) ribbonOf(uci, "map-path", trail).style.setProperty("--w", (0.06 + share * 0.2).toFixed(3));
+    if (fog || !onMap(chess.fen())) return;
+    for (const { uci, share } of mapMoves(chess.fen())) ribbonOf(uci, "map-path", trail).style.setProperty("--w", (0.06 + share * 0.2).toFixed(3));
   }
   function setFog(level) {
     fog = level;
@@ -182,7 +202,7 @@ function mapTrait(ctx) {
     ready(chess) { paintKnown(chess); },
     async judge(before, move, after) {
       if (fog) return { hit: true, power: fog };
-      if (!inBook(before.fen()) || inBook(after.fen())) return { hit: false, book: inBook(after.fen()) };
+      if (!onMap(before.fen()) || onMap(after.fen())) return { hit: false, book: onMap(after.fen()) };
       // It left the map. Only a sound move counts: a bad one is just punished.
       const moves = await soon(weigh(before.fen()), 1200), mine = moves?.find(({ uci }) => uci === move.lan);
       const hangs = after.attackers(move.to, "b").length > after.attackers(move.to, "w").length;
@@ -199,7 +219,7 @@ function mapTrait(ctx) {
       paintKnown(chess);
     },
     clear() { trail?.remove(); setFog(0); },
-    reply(chess, verdict) { return verdict.book ? pickReply(repliesTo(chess.fen())).uci : null; },
+    reply(chess, verdict) { return verdict.book ? pickReply(mapMoves(chess.fen())).uci : null; },
   };
 }
 
