@@ -84,6 +84,7 @@ function runsOf(chess) {
   });
 }
 
+const PATIENCE = 5;
 // Each chase wears it down, and so does a long game.
 const wornOut = (chess, times) => times >= 2 && times + chess.moveNumber() / 5 >= 5;
 
@@ -129,9 +130,11 @@ export function habitReply(chess, times) {
     const doubt = ranked.slice(1).sort((a, b) => b.outs - a.outs)[0];
     // Chased this often it no longer looks where it lands: it runs into a man
     // that was standing there all along, as far from the chaser as it can.
-    if (wornOut(chess, times) && (run.outs || !run.hits)) {
+    if (wornOut(chess, times) && (run.outs || !run.hits || times > PATIENCE)) {
       const [slip] = blunders(chess, queen);
       if (slip) return { uci: slip, chased: true, doubt: run.uci };
+      // Or it freezes where it is.
+      if (times > PATIENCE) return { uci: null, caught: true };
     }
     return { uci: run.uci, chased: true, doubt: doubt?.uci || null };
   }

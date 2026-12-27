@@ -3,27 +3,29 @@
 .ink-layer .octopus { pointer-events: auto; touch-action: manipulation; }
 .queen-trail { --ink: #3a2470; fill: var(--ink); opacity: 0.62; transition: opacity 300ms var(--ease-out); }
 .queen-trail .fell { fill: #c62f3b; }
-.is-playing .trails { opacity: 0.34; }
+.is-playing .trails { opacity: 0.26; }
 .trails { transition: opacity 400ms var(--ease-out); }
-.ink-drop { fill: #3a2470; }
+.queen-ink { fill: #3a2470; }
 .chase-aim { fill: #2f9a5b; opacity: 0.9; }
 /* The queen it always brings, before it has. */
 .omen { position: absolute; top: 0; left: 0; z-index: 4; pointer-events: none; opacity: 0; transition: opacity 220ms var(--ease-out); }
 .omen.is-on { opacity: 1; }
 .omen .piece { width: 100%; height: 100%; opacity: 0.42; }
-.omen b { position: absolute; top: -8%; right: -10%; display: grid; place-items: center; min-width: 40%; height: 40%; padding: 0 4px; box-sizing: border-box; border-radius: 99px; background: #3a2470; color: #fff; font: 700 clamp(12px, 1.5vw, 16px)/1 var(--font-ui, system-ui); }
+.omen b { position: absolute; top: -8%; right: -10%; display: grid; place-items: center; min-width: 40%; height: 40%; padding: 0 4px; box-sizing: border-box; border-radius: 99px; background: #3a2470; color: #fff; font-size: clamp(12px, 1.5vw, 16px); font-weight: 700; line-height: 1; }
 .omen.is-true .piece { opacity: 0; }
 /* The old games, held like a hand of cards. */
 .old-games { position: absolute; top: 0; left: 0; z-index: 6; height: 0; touch-action: none; }
-.old-game { position: absolute; top: 0; left: 0; width: var(--card); height: var(--card); padding: 0; border: 0; border-radius: 5px; background: none; cursor: pointer; transform-origin: 50% 130%; transform: translate(calc(var(--i) * var(--step)), calc(var(--off) * var(--off) * 1.1px)) rotate(calc(var(--off) * 4deg)); transition: transform 260ms cubic-bezier(0.3, 1.4, 0.5, 1); -webkit-tap-highlight-color: transparent; }
-.old-game .old-face { position: absolute; inset: 0; overflow: hidden; border: 2px solid #fffdf6; border-radius: 6px; background: #fffdf6; box-shadow: 0 1px 2px rgb(20 28 46 / 0.4), 0 4px 10px rgb(20 28 46 / 0.18); transition: translate 200ms cubic-bezier(0.3, 1.4, 0.5, 1), scale 200ms cubic-bezier(0.3, 1.4, 0.5, 1); }
+.old-game { position: absolute; top: 0; left: 0; width: var(--card); height: var(--card); padding: 0; border: 0; border-radius: 5px; background: none; cursor: pointer; z-index: calc(9 - var(--i)); transform-origin: 50% 130%; transform: translate(calc(var(--i) * var(--step)), calc(var(--off) * var(--off) * 1.1px)) rotate(calc(var(--off) * 4deg)); transition: transform 260ms cubic-bezier(0.3, 1.4, 0.5, 1); -webkit-tap-highlight-color: transparent; }
+.old-game .old-face { position: absolute; inset: 0; overflow: hidden; border: 2px solid #fffdf6; border-radius: 6px; background: #fffdf6; box-shadow: 0 0 0 1px rgb(20 28 46 / 0.28), 0 3px 9px rgb(20 28 46 / 0.3); transition: translate 200ms cubic-bezier(0.3, 1.4, 0.5, 1), scale 200ms cubic-bezier(0.3, 1.4, 0.5, 1); }
 .old-game .position-thumbnail { width: 100%; }
+.old-game .position-thumbnail svg { transition: opacity 240ms var(--ease-out); }
+.old-game.is-read .position-thumbnail svg { opacity: 0.22; }
 .old-game svg.old-trail { position: absolute; inset: 0; width: 100%; height: 100%; }
 .old-game .queen-trail { opacity: 0; }
-.old-game .queen-trail path { stroke: #3a2470; stroke-width: 0.2; }
-.old-game .queen-trail .fell { stroke: #c62f3b; stroke-width: 0.35; }
+.old-game .queen-trail path { stroke: #3a2470; stroke-width: 0.42; }
+.old-game .queen-trail .fell { stroke: #c62f3b; stroke-width: 0.6; }
 .old-game.is-read .queen-trail { opacity: 0.95; }
-.old-game:is(.is-open, :hover, :focus-visible) { z-index: 9; }
+.old-game:is(.is-open, :hover, :focus-visible) { z-index: 12; }
 .old-game:is(.is-open, :hover, :focus-visible) .old-face { translate: 0 -14%; scale: 1.12; }
 .old-game:focus-visible { outline: none; }
 .old-game:focus-visible .old-face { outline: 3px solid var(--accent); }

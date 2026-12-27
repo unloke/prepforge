@@ -58,8 +58,8 @@ export function mountShow({ host, board, clock, line, tell, title }) {
   reel.className = "reel-men";
   const layer = svgEl("svg", { class: "ink-layer", "aria-hidden": "true" });
   host.append(omen, layer, hand);
-  const scene = svgEl("g", {}, layer), trails = svgEl("g", { class: "trails" }, scene), drops = svgEl("g", {}, scene), aim = svgEl("g", { class: "chase-aim" }, scene), stand = svgEl("g", {}, scene);
-  const octopus = createOctopus({ parent: stand, clock }), arm = createArm(scene);
+  const scene = svgEl("g", {}, layer), trails = svgEl("g", { class: "trails" }, scene), drops = svgEl("g", {}, scene), aim = svgEl("g", { class: "chase-aim" }, scene), arm = createArm(scene), stand = svgEl("g", {}, scene);
+  const octopus = createOctopus({ parent: stand, clock });
   let chess = new Chess(), over = false, resting = "cool", square = 80, foot = { x: 9, y: 4 }, size = 0.01, rate = 1, scares = [];
   let work = new AbortController(), hint = null, reading = null, walking = null, held = null, hover = null, aims = [], own = null;
   const shivers = new Map(), stopped = (error) => { if (error?.name !== "AbortError") throw error; };
@@ -91,7 +91,7 @@ export function mountShow({ host, board, clock, line, tell, title }) {
   function count(more = null) {
     const { times, of, move } = countOf(more);
     omen.querySelector("b").textContent = `${times}×`;
-    if (times) title(`${move}…Qf6: ${times} of ${of} games`);
+    if (times) title(`${move}…Qf6 in ${times} of ${of} ${of === 1 ? "game" : "games"}`);
   }
   const pop = (el, by = 1.35) => stillMotion() || el.animate({ scale: ["1", String(by), "1"] }, { duration: 320, easing: "cubic-bezier(.3,1.5,.5,1)" });
   const showOmen = () => { const { times } = countOf(); omen.classList.toggle("is-on", times > 0 && !over && queenOf(chess) === "d8" && !chess.get("f6")); omen.classList.remove("is-true"); };
@@ -180,7 +180,7 @@ export function mountShow({ host, board, clock, line, tell, title }) {
   const nudge = (at) => stir(at, [{ translate: "0 0", rotate: "0deg" }, { translate: "0 -22%", rotate: "-9deg", offset: 0.22 }, { translate: "0 0", rotate: "6deg", offset: 0.45 }, { translate: "0 -13%", rotate: "-5deg", offset: 0.65 }, { translate: "0 0", rotate: "0deg" }], { duration: 760, easing: "ease-out" });
   function splash({ x, y }, many = 12, far = 1) {
     if (stillMotion()) return;
-    const bits = Array.from({ length: many }, (_, i) => ({ el: svgEl("circle", { class: "ink-drop", r: 0.05 + 0.035 * ((i * 5) % 4) }, drops), a: i * 2.4, far: far * (0.4 + 0.16 * ((i * 7) % 6)) }));
+    const bits = Array.from({ length: many }, (_, i) => ({ el: svgEl("circle", { class: "queen-ink", r: 0.05 + 0.035 * ((i * 5) % 4) }, drops), a: i * 2.4, far: far * (0.4 + 0.16 * ((i * 7) % 6)) }));
     void tween(620, (_, k) => bits.forEach(({ el, a, far: long }) => {
       el.setAttribute("transform", `translate(${x + Math.cos(a) * long * out(k)} ${y + Math.sin(a) * long * out(k) * 0.85 + 0.5 * k * k}) scale(${1 - 0.5 * k})`);
       el.style.opacity = Math.min(1, (1 - k) * 3);
@@ -249,7 +249,7 @@ export function mountShow({ host, board, clock, line, tell, title }) {
 
   // ----- Its arm --------------------------------------------------------------
 
-  const shoulder = () => ({ x: foot.x - 34 * size * (foot.x > 4 ? 1 : -1), y: foot.y - 66 * size });
+  const shoulder = () => ({ x: foot.x, y: foot.y - 80 * size });
   async function go(to, { signal, ms = 150 + 45 * gap(arm, to), shaky = 0 } = {}) {
     const from = { x: arm.x, y: arm.y }, bow = Math.min(0.7, gap(from, to) * 0.12);
     await tween(ms / rate, (k, raw) => Object.assign(arm, { x: lerp(from.x, to.x, k) + Math.sin(raw * 40) * 0.035 * shaky, y: lerp(from.y, to.y, k) - Math.sin(Math.PI * k) * bow }), { signal });
@@ -415,7 +415,12 @@ export function mountShow({ host, board, clock, line, tell, title }) {
     const { signal } = hint = new AbortController();
     void wait(ms, signal).then(async () => {
       if (over || chess.turn() !== "w" || held || reading) return;
-      if (fresh()) return void markNext(true);
+      if (fresh()) {
+        markNext(true);
+        if (countOf().of < 3) return;
+        nudge("e2");
+        return void rest(3800);
+      }
       const queen = queenOf(chess);
       if (!queen || queen === "d8") return;
       const grab = chess.moves({ verbose: true }).find(({ to }) => to === queen), best = grab || chasesOf(chess, queen).sort((a, b) => WORTH[a.piece] - WORTH[b.piece])[0];
@@ -461,7 +466,6 @@ export function mountShow({ host, board, clock, line, tell, title }) {
     own = null;
     place();
     const to = card.el.getBoundingClientRect(), big = box.width / (to.width || 1);
-    count();
     if (stillMotion()) return;
     await card.el.animate([
       { translate: `${box.left - to.left + (box.width - to.width) / 2}px ${box.top - to.top + (box.height - to.height) / 2}px`, scale: String(big), opacity: 0, zIndex: 20 },
@@ -528,9 +532,9 @@ export function mountShow({ host, board, clock, line, tell, title }) {
     } else {
       tall = Math.min(270, title2.top - Math.max(0, box.top) - 60);
       spot = { x: title2.left + tall * 0.44, y: title2.top - 34 };
-      if (tall < 120) { tall = Math.max(70, Math.min(140, title2.bottom - box.top)); spot = { x: words.right - tall * 0.6, y: title2.bottom }; room = { left: spot.x - tall * 0.5 - 150, right: spot.x - tall * 0.5, y: spot.y - tall * 0.44, most: tall * 0.5 }; } else right(words.right - 6, Math.min(112, tall * 0.42));
+      if (tall < 120) { tall = Math.max(70, Math.min(140, title2.bottom - box.top)); spot = { x: words.right - tall * 0.6, y: title2.bottom }; room = { left: spot.x - tall * 0.5 - 150, right: spot.x - tall * 0.5, y: spot.y - tall * 0.44, most: tall * 0.5 }; } else right(Math.min(box.right - 24, words.right + 90), Math.min(124, tall * 0.48));
     }
-    const wide = room.right - room.left, many = Math.max(1, cards.length - 1), card = Math.min(room.most, wide * 0.62), step = Math.min(card * 1.04, (wide - card) / many);
+    const wide = room.right - room.left, many = Math.max(1, cards.length - 1), card = Math.min(room.most, wide * 0.36), step = Math.min(card * 1.04, (wide - card) / many);
     hand.style.setProperty("--card", `${card}px`);
     hand.style.setProperty("--step", `${step}px`);
     hand.style.width = `${card + step * many}px`;
