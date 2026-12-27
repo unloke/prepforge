@@ -84,6 +84,21 @@ function runsOf(chess) {
   });
 }
 
+const PATIENCE = 4;
+
+// Queen's moves to squares a white man already attacks, the least obvious first.
+function blunders(chess, queen) {
+  const value = (at) => WORTH[chess.get(at).type], spread = ([ax, ay], [bx, by]) => Math.hypot(ax - bx, ay - by);
+  return chess.moves({ square: queen, verbose: true }).flatMap((move) => {
+    chess.move(move);
+    const hunters = attackedAt(chess, move.to) ? chess.attackers(move.to, "w").filter((at) => chess.get(at).type !== "k") : [];
+    const far = hunters.length ? Math.min(...hunters.map((at) => spread(xy(at), xy(move.to)))) : 0, check = chess.isCheck();
+    const worst = hunters.length ? Math.max(...hunters.map(value)) : 0;
+    chess.undo();
+    return hunters.length ? [{ uci: move.lan, score: far + (check ? 1.5 : 0) + (move.captured ? WORTH[move.captured] * 0.8 : 0) - (hunters.length - 1) * 0.5 - (worst === 9 ? 1 : 0) - (move.to[1] > "6" ? 2 : 0) }] : [];
+  }).sort((a, b) => b.score - a.score).map(({ uci }) => uci);
+}
+
 export const chased = (chess) => { const queen = queenOf(chess); return !!queen && queen !== HOME && attackedAt(chess, queen); };
 
 const safePawn = (chess, uci) => {
@@ -108,9 +123,15 @@ export function habitReply(chess, times) {
       const sales = chess.moves({ square: queen, verbose: true }).filter(({ captured }) => captured).sort((a, b) => WORTH[b.captured] - WORTH[a.captured]);
       return sales[0] ? { uci: sales[0].lan, caught: true } : { uci: null, caught: true };
     }
-    const rate = ({ to, takes, hits, outs }) => takes * 0.7 + (to === HOME ? -4 : 0) + (hits ? 1.5 : -1) - outs * 0.22 + (hits && !outs ? [-1, 1, 4, 6][Math.min(3, times)] : 0);
+    const rate = ({ to, takes, hits, outs }) => takes * 0.7 + (to === HOME ? -4 : to[1] > "6" ? -1.5 : 0) + (hits ? 1.5 : -1) - outs * 0.22 + (hits && !outs ? [-1, 1, 4, 6][Math.min(3, times)] : 0);
     const ranked = [...runs].sort((a, b) => rate(b) - rate(a)), [run] = ranked;
     const doubt = ranked.slice(1).sort((a, b) => b.outs - a.outs)[0];
+    // Chased this often it no longer looks where it lands: it runs into a man
+    // that was standing there all along, as far from the chaser as it can.
+    if (times >= PATIENCE && (run.outs || !run.hits)) {
+      const [slip] = blunders(chess, queen);
+      if (slip) return { uci: slip, chased: true, doubt: run.uci };
+    }
     return { uci: run.uci, chased: true, doubt: doubt?.uci || null };
   }
   if (chess.isCheck()) return null;
