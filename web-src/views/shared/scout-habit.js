@@ -84,7 +84,8 @@ function runsOf(chess) {
   });
 }
 
-const PATIENCE = 4;
+// Each chase wears it down, and so does a long game.
+const wornOut = (chess, times) => times >= 2 && times + chess.moveNumber() / 5 >= 5;
 
 // Queen's moves to squares a white man already attacks, the least obvious first.
 function blunders(chess, queen) {
@@ -128,7 +129,7 @@ export function habitReply(chess, times) {
     const doubt = ranked.slice(1).sort((a, b) => b.outs - a.outs)[0];
     // Chased this often it no longer looks where it lands: it runs into a man
     // that was standing there all along, as far from the chaser as it can.
-    if (times >= PATIENCE && (run.outs || !run.hits)) {
+    if (wornOut(chess, times) && (run.outs || !run.hits)) {
       const [slip] = blunders(chess, queen);
       if (slip) return { uci: slip, chased: true, doubt: run.uci };
     }
@@ -170,7 +171,7 @@ export function soundOnes(chess, replies) {
 const leadOf = (chess) => chess.board().flat().reduce((sum, man) => sum + (!man || man.type === "k" ? 0 : man.color === "w" ? WORTH[man.type] : -WORTH[man.type]), 0);
 export const beaten = (chess) => {
   const back = chess.turn() === "b" ? Math.max(0, ...chess.board().flat().filter((man) => man?.color === "w" && man.type !== "k").map(({ square }) => gainOn(chess, square, "b"))) : 0;
-  return leadOf(chess) - back >= (queenOf(chess) ? 6 : 3);
+  return leadOf(chess) - back >= (queenOf(chess) ? 6 : 1);
 };
 
 // The squares its queen stood on, in order, and where it fell.
