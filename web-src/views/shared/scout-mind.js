@@ -37,7 +37,7 @@ export function eye(chess) {
     if (/[nb]/.test(piece) && to[1] === home) looks -= 1.5;
     if (piece === "n" && from[1] === home && to[1] === (me === "w" ? "2" : "7")) looks -= 1.2;
     // A bishop in front of its own center pawn looks clumsy to anyone.
-    if (piece === "b" && /[de]/.test(to[0]) && chess.get(to[0] + (me === "w" ? "2" : "7"))?.type === "p") looks -= 1.5;
+    if (piece === "b" && /[de]/.test(to[0]) && chess.get(to[0] + (me === "w" ? "2" : "7"))?.type === "p") looks -= 3;
     return { move, looks, wins };
   }).sort((a, b) => b.looks - a.looks).slice(0, NEARBY).map(({ move, looks, wins }) => {
     const { piece, from } = move;
@@ -78,7 +78,7 @@ export async function decide(fen, was) {
   const work = (async () => {
     const chess = new Chess(fen);
     if (chess.isGameOver()) return null;
-    const lines = chess.moveNumber() === 1 && inBook(fen) ? null : await weigh(fen, LINES);
+    const lines = chess.moveNumber() <= 2 && inBook(fen) ? null : await weigh(fen, LINES);
     if (lines?.length) return choose(chess, lines, was);
     const [{ uci }, other] = repliesTo(fen);
     return { uci, worry: 0, instead: other?.uci || null, score: null };
