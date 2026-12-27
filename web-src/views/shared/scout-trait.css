@@ -1,0 +1,71 @@
+/* Prototype (?demo=scout-zone / scout-map / scout-nerve). */
+.trait-fx { z-index: 6; }
+
+/* The games Scout turns up, dealt onto the board. */
+.trait-deck { position: absolute; inset: 0; z-index: 7; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; gap: 2.5%; padding: 0 3%; pointer-events: none; }
+.trait-card { display: grid; gap: 6px; padding: 8px 8px 9px; border-radius: 10px; background: var(--panel); box-shadow: 0 10px 28px rgb(10 16 28 / 0.28); opacity: 0; }
+.trait-card.is-in { opacity: 1; }
+.trait-card-head { color: var(--muted); font: 600 11px/1 var(--font); letter-spacing: 0.06em; text-transform: uppercase; }
+.trait-card-stamp { justify-self: start; padding: 2px 8px 3px; border-radius: 999px; background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); font: 600 12px/1.3 var(--font); opacity: 0; }
+.trait-card.is-read .trait-card-stamp { animation: stamp-in 360ms cubic-bezier(.2,1.5,.4,1) 600ms both; }
+.trait-deck.is-leaving .trait-card { opacity: 0; transform: scale(0.9) !important; transition: opacity 400ms, transform 400ms; }
+.mini-board { position: relative; display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; border-radius: 4px; overflow: hidden; }
+.mini-board i { position: relative; display: grid; place-items: center; overflow: hidden; background: var(--square-light); }
+.mini-board i.is-dark { background: var(--square-dark); }
+.mini-board i > svg { position: static; display: block; width: 92%; height: 92%; }
+.mini-over { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.mini-over .heat { fill: color-mix(in srgb, var(--danger) 45%, transparent); stroke: var(--danger); stroke-width: 0.06; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.trait-card.is-read .heat { animation: heat-in 420ms cubic-bezier(.2,1.4,.4,1) calc(var(--i, 0) * 0ms + 200ms) both; opacity: 1; }
+.trait-deck.is-same .heat { animation: heat-pulse 600ms ease-in-out 2; }
+@keyframes heat-in { from { opacity: 0; transform: scale(0.2); } }
+@keyframes heat-pulse { 50% { transform: scale(1.25); } }
+.trait-fly { position: absolute; z-index: 9; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 12px var(--danger); pointer-events: none; }
+@media (max-width: 760px) { .trait-card { padding: 4px 4px 5px; gap: 3px; } .trait-card-head { font-size: 9px; } .trait-card-stamp { font-size: 9px; padding: 1px 5px 2px; } .trait-fly { width: 10px; height: 10px; margin: -5px 0 0 -5px; } }
+
+/* A: the zone in front of its king. */
+.zone-sq rect { fill: color-mix(in srgb, #e0a412 14%, transparent); stroke: color-mix(in srgb, #e0a412 70%, transparent); stroke-width: 0.03; }
+.zone-sq.is-hit rect { fill: color-mix(in srgb, var(--danger) calc(14% + var(--n) * 10%), transparent); stroke: var(--danger); }
+.zone-sq path { fill: none; stroke: var(--danger); stroke-width: 0.05; stroke-linecap: round; stroke-linejoin: round; }
+.zone-sq.is-fresh rect { animation: zone-hit 700ms ease-out both; }
+.zone-sq.is-fresh path { stroke-dasharray: 2; stroke-dashoffset: 2; animation: crack-draw 500ms 150ms ease-out forwards; }
+@keyframes zone-hit { 0% { fill: color-mix(in srgb, var(--danger) 70%, transparent); } }
+@keyframes crack-draw { to { stroke-dashoffset: 0; } }
+.zone-layer.is-born .zone-sq rect { animation: plan-in 600ms both; }
+
+/* B: the map of what it knows, and the mist past it. */
+.map-path { fill: none; stroke: var(--k-mastered); stroke-width: var(--w, 0.12); stroke-linecap: round; opacity: 0.55; }
+.map-known .map-path { opacity: 0.4; stroke-dasharray: 0.08 0.1; }
+.map-line .map-path { stroke-width: 0.1; stroke-dasharray: 4; stroke-dashoffset: 4; animation: map-draw 500ms ease-out forwards; animation-delay: calc(var(--i) * 120ms + var(--k) * 260ms); }
+.map-line .map-path.is-theirs { stroke: color-mix(in srgb, var(--k-mastered) 60%, var(--text)); }
+@keyframes map-draw { to { stroke-dashoffset: 0; } }
+.map-tree.is-going { opacity: 0; transition: opacity 500ms; }
+.map-mist { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 900ms; }
+.map-mist.is-on { opacity: calc(0.35 + var(--fog, 0) * 0.45); }
+.map-mist i { position: absolute; inset: -20%; background: radial-gradient(closest-side, rgb(255 255 255 / 0.75), transparent 70%) 0 0 / 46% 40%, radial-gradient(closest-side, rgb(235 240 245 / 0.7), transparent 70%) 30% 60% / 52% 44%; animation: mist-drift 9s ease-in-out infinite alternate; }
+.map-mist i:nth-child(2) { animation-duration: 12s; animation-direction: alternate-reverse; background-position: 60% 20%, 10% 80%; }
+.map-mist i:nth-child(3) { animation-duration: 15s; background-position: 80% 70%, 40% 10%; opacity: 0.7; }
+@keyframes mist-drift { to { transform: translate(8%, -6%) scale(1.1); } }
+:root[data-theme="dark"] .map-mist i { filter: invert(0.85); }
+
+/* C: what it feels threatened by, and its heartbeat. */
+.nerve-alarm circle:first-child { fill: none; stroke: var(--danger); stroke-width: 0.06; transform-box: fill-box; transform-origin: center; animation: alarm 900ms ease-in-out infinite; }
+.nerve-alarm .badge { fill: var(--danger); }
+.nerve-alarm text { fill: #fff; font: 800 0.26px/1 var(--font); text-anchor: middle; }
+@keyframes alarm { 50% { transform: scale(1.12); opacity: 0.6; } }
+.nerve-monitor { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; margin: 8px auto 0; width: 88%; }
+.nerve-monitor svg { height: 26px; width: 100%; overflow: visible; }
+.nerve-monitor path { fill: none; stroke: var(--k-mastered); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; transition: stroke 300ms; }
+.nerve-monitor span { color: var(--muted); font: 700 12px/1 var(--font); font-variant-numeric: tabular-nums; }
+.nerve-monitor.is-racing path { stroke: var(--danger); }
+.nerve-monitor.is-racing span { color: var(--danger); animation: alarm 500ms ease-in-out infinite; }
+.nerve-monitor.is-born { animation: plan-in 500ms both; }
+.rival.is-row .nerve-monitor { grid-column: 2; margin: 0; width: 100%; }
+.heart-card { width: 100%; aspect-ratio: 2 / 1; overflow: visible; }
+.heart-line { fill: none; stroke: var(--k-mastered); stroke-width: 2; stroke-linejoin: round; stroke-dasharray: 260; stroke-dashoffset: 260; }
+.trait-card.is-read .heart-line { animation: heart-draw 900ms ease-out forwards; }
+@keyframes heart-draw { 60% { stroke: var(--k-mastered); } to { stroke-dashoffset: 0; stroke: var(--danger); } }
+.heart-mark { stroke: var(--danger); stroke-width: 1.2; stroke-dasharray: 3 2; opacity: 0; }
+.heart-q { fill: var(--danger); font: 800 11px/1 var(--font); opacity: 0; }
+.trait-card.is-read :is(.heart-mark, .heart-q) { animation: plan-in 300ms 700ms both; opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) { .trait-deck *, .map-mist i, .nerve-alarm * { animation: none !important; } }

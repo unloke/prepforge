@@ -106,11 +106,18 @@ const tome = async (ctx) => {
   await page.locator('.view.is-active [data-start="again"]').click().catch(() => {}); await ctx.wait(1200); await ctx.shot("again");
   for (const [i, cands] of [["e2e4"], ["g1f3"], ["f1c4", "f1b5", "d2d4"], ["d2d3", "b1c3", "c2c3", "e1g1"]].entries()) await step(ctx, `g2-${i + 1}`, cands, { mid: 300, ms: 8000, after: 900 });
 };
+const free = (introShots, moves) => async (ctx) => {
+  let t = 0;
+  for (const at of introShots) { await ctx.wait(at - t); t = at; await ctx.shot(`intro-${Math.round(at / 100) / 10}s`); }
+  for (const [i, cands] of moves.entries()) await step(ctx, `m${i + 1}-${cands[0]}`, cands, { mid: 1100, after: 500, ms: 9000 });
+  await ctx.wait(1500); await ctx.shot("end");
+};
+const ATTACK = [["e2e4"], ["g1f3"], ["f1c4"], ["f3g5", "b1c3"], ["d1f3", "d1h5", "e1g1"], ["c4f7", "g5f7", "b1c3"], ["d2d3", "b1c3", "h2h3"], ["e1g1", "a2a3", "h2h3"]];
 const ONLY = (process.env.TOUR_ONLY || "").split(",").filter(Boolean);
 const RUNS = [
-  ["scout-rival", "scout", scoutPlan, ["desktop", "phone"]],
-  ["scout-bot", "scout", scoutPlan, ["desktop"]],
-  ["scout-rival-off", "scout", scoutOff, ["desktop"]],
+  ["scout-zone", "scout", free([1500, 3500, 5500, 7500, 9500], ATTACK), ["desktop", "phone"]],
+  ["scout-map", "scout", free([1200, 2600, 4200, 5500], [["e2e4"], ["g1f3"], ["d2d3", "b1c3"], ["g2g3", "c2c3"], ["f1g2", "b1d2"], ["e1g1", "h2h3"], ["a2a3", "h2h3"]]), ["desktop", "phone"]],
+  ["scout-nerve", "scout", free([1500, 3500, 5500, 7000, 8500], ATTACK), ["desktop", "phone"]],
 ];
 for (const [name, page0, steps, kinds] of RUNS) for (const kind of kinds) {
   if (ONLY.length && !ONLY.includes(name)) continue;

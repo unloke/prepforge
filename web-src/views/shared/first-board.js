@@ -26,6 +26,9 @@ const SHOWS = {
   "scout-rival": () => import("./scout-rival.js"),
   "games-ghost": () => import("./games-ghost.js"),
   "scout-bot": () => import("./scout-rival.js"),
+  "scout-zone": () => import("./scout-trait.js"),
+  "scout-map": () => import("./scout-trait.js"),
+  "scout-nerve": () => import("./scout-trait.js"),
 };
 
 // The last name the moves passed through.
