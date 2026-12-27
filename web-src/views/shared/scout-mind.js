@@ -8,7 +8,9 @@ import { weigh } from "./sparring.js";
 // as with club players: that is a slip.
 
 const PAWN = 0.8; // what a slip gives away at least
-const TASTE = 1.6; // how much worse a move may look and still be the one it plays
+const WORSE = -0.6; // and where it leaves the opponent
+const EVEN = 0.4; // a visitor's move that already lost something invites no slip
+const TASTE = 1.8; // how much worse a move may look and still be the one it plays
 const SAFE = 0.35;
 const NEARBY = 8;
 const middle = (square) => { const { x, y } = centerOf(square); return 3.5 - Math.max(Math.abs(x - 4), Math.abs(y - 4)); };
@@ -28,6 +30,8 @@ export function eye(chess) {
     else if (piece === "k" || piece === "r") looks -= 1;
     else if (piece === "q" && !move.captured) looks -= 0.8;
     if (piece === "n" && /[ah]/.test(to)) looks -= 2;
+    // A bishop in front of its own center pawn looks clumsy to anyone.
+    if (piece === "b" && /[de]/.test(to[0]) && chess.get(to[0] + (me === "w" ? "2" : "7"))?.type === "p") looks -= 1.5;
     return { move, looks };
   }).sort((a, b) => b.looks - a.looks).slice(0, NEARBY).map(({ move, looks }) => {
     chess.move(move);
@@ -42,7 +46,7 @@ export function choose(chess, lines) {
   const [best] = lines, scores = new Map(lines.map(({ uci, score }) => [uci, score])), seen = eye(chess).filter(({ mate }) => !mate);
   const giveaway = ({ uci }) => best.score - (scores.get(uci) ?? lines.at(-1).score - 0.01);
   const clean = seen.filter(({ lost }) => !lost), top = clean[0]?.looks ?? 0;
-  const slip = best.score >= -1.2 && clean.slice(0, 4).find((it) => it.looks >= top - TASTE && giveaway(it) >= PAWN);
+  const slip = best.score >= -1.2 && best.score <= EVEN && lines.at(-1).score <= WORSE && clean.slice(0, 4).find((it) => it.looks >= top - TASTE && giveaway(it) >= PAWN && best.score - giveaway(it) <= WORSE);
   const sound = seen.filter((it) => giveaway(it) <= SAFE), wise = sound[0]?.uci || best.uci;
   const second = [...sound.map(({ uci }) => uci), ...lines.filter(({ score }) => score > best.score - 1).map(({ uci }) => uci)].find((uci) => uci !== wise);
   // How sure it is: one good move, or several much alike.

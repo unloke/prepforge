@@ -6,7 +6,7 @@ import { playSound } from "../../core/sound.js";
 import { createFinale } from "./finale.js";
 import { boardTranslate, createWalk } from "./men.js";
 import { centerOf, nameOf } from "./position-marks.js";
-import { createForesight, decide, planFor } from "./scout-mind.js";
+import { createForesight, decide, eye, planFor } from "./scout-mind.js";
 import { createSpring, inOut, lerp, out, stillMotion, svgEl } from "./stage.js";
 import { createTaken } from "./taken.js";
 
@@ -30,7 +30,8 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   const shades = document.createElement("div"), impact = svgEl("svg", { class: "impact", viewBox: "0 0 8 8", "aria-hidden": "true" });
   shades.className = "shades";
   stack.append(impact, shades);
-  let chess = new Chess(), over = false, work = new AbortController(), rate = 1, under = null, touched = 0, tried = null;
+  let chess = new Chess(), over = false, work = new AbortController(), rate = 1, under = null, touched = 0, tried = null, looks = null; // the moves the board tries by itself
+  let now = 0;
   let seen = null; // the move being weighed: { uci, plan, ghost }
   const stopped = (error) => { if (error?.name !== "AbortError") throw error; };
   const manOn = (at) => board.squares.get(at)?.querySelector(".piece:not(.piece-caught)");
@@ -153,7 +154,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     const { x, y } = centerOf(at);
     if (stillMotion()) return;
     const ring = svgEl("circle", { cx: x, cy: y }, impact);
-    void tween(360 + 160 * force, (_, k) => { ring.setAttribute("r", 0.42 + 0.75 * force * out(k)); ring.setAttribute("stroke-width", 0.16 * force * (1 - k)); ring.style.opacity = 0.7 * (1 - k); }).then(() => ring.remove());
+    void tween(360 + 160 * force, (_, k) => { ring.setAttribute("r", 0.42 + 0.75 * force * out(k)); ring.setAttribute("stroke-width", 0.2 * force * (1 - k)); ring.style.opacity = 0.7 * (1 - k); }).then(() => ring.remove());
     for (const man of chess.board().flat()) if (man && man.square !== at) {
       const spot = centerOf(man.square), dx = spot.x - x, dy = spot.y - y, far = Math.hypot(dx, dy);
       if (far < 1.6 + force) stir(man.square, [{ translate: "0 0", rotate: "0deg" }, { translate: `${(dx / far) * 16 * force / far}% ${(dy / far) * 16 * force / far}%`, rotate: `${Math.sign(dx || 1) * 9 * force / far}deg`, offset: 0.3 }, { translate: "0 0", rotate: "0deg" }], { duration: 380, delay: far * 30, easing: "ease-out" });
@@ -228,7 +229,8 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     over = chess.isGameOver();
     for (const cell of board.squares.values()) cell.classList.remove("is-shaken");
     pale(null);
-    seen = tried = null;
+    seen = tried = looks = null;
+    touched = now;
     ghostly.to = 0;
     if (chess.turn() === "w") glow.to = 0;
     board.setPosition({ fen, legalMoves: chess.turn() === "w" && !over ? localBoardInfo(fen).legal_moves : [], ...options });
@@ -276,7 +278,6 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     const box = board.board.getBoundingClientRect(), x = Math.floor(((event.clientX - box.left) / box.width) * 8), y = Math.floor(((event.clientY - box.top) / box.height) * 8);
     return x >= 0 && x < 8 && y >= 0 && y < 8 ? nameOf(x, y) : null;
   };
-  let now = 0;
   host.addEventListener("pointermove", (event) => { const at = squareUnder(event); if (at !== under) { under = at; touched = now; } });
   host.addEventListener("pointerleave", () => { under = null; });
   board.board.addEventListener("pointerdown", (event) => {
@@ -288,9 +289,8 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   // rest the board tries moves.
   function tryNext(held) {
     const moves = board.legalMoves.filter((uci) => !uci[4] || uci[4] === "q");
-    let pool = held ? moves.filter((uci) => uci.startsWith(held)) : chess.history().length ? moves.filter((uci) => /[a-h][1-6]/.test(uci.slice(2, 4))) : OPENERS;
+    const pool = held ? moves.filter((uci) => uci.startsWith(held)) : chess.history().length ? looks ||= eye(chess).slice(0, 6).map(({ uci }) => uci) : OPENERS;
     if (!pool.length) return null;
-    if (!held && chess.history().length) pool = pool.sort((a, b) => ((a.charCodeAt(2) * 7 + a.charCodeAt(0) * 13 + a.charCodeAt(3) * 5) % 17) - ((b.charCodeAt(2) * 7 + b.charCodeAt(0) * 13 + b.charCodeAt(3) * 5) % 17));
     return pool[(pool.indexOf(seen?.uci) + 1) % pool.length];
   }
   let before = null, holding = null;
@@ -309,7 +309,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       const direct = held && under && under !== held ? board.legalMoves.find((uci) => uci.startsWith(held + under)) : null;
       if (direct) { tried = null; foresee(direct); }
       else if (held && under && under !== held) { tried = null; foresee(null); }
-      else if (tried === null ? t - touched > (held ? 130 : chess.history().length ? 4200 : 500) : t - tried > LOOK) { tried = t; foresee(tryNext(held), { ghost: true }); }
+      else if (tried === null ? t - touched > (held ? 130 : chess.history().length ? 1500 : 500) : t - tried > LOOK) { tried = t; foresee(tryNext(held), { ghost: true }); }
     }
     paint(t, ms);
     return true;
