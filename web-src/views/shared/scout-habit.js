@@ -174,13 +174,11 @@ export const beaten = (chess) => {
   return leadOf(chess) - back >= (queenOf(chess) ? 6 : 1);
 };
 
-// The squares its queen stood on, in order, and where it fell.
-export function trailOf(history) {
-  const stops = [HOME];
-  let fell = null, times = 0;
-  for (const { color, piece, from, to, captured } of history) {
-    if (color === "b" && piece === "q" && from === stops.at(-1)) stops.push(to);
-    else if (color === "w" && captured === "q" && to === stops.at(-1)) fell = to;
-  }
-  return { stops, fell, times };
-}
+// Games it lost, played by the code above against a chance opponent.
+export const OLD_GAMES = [
+  "e4 e5 Nc3 Qf6 Nd5 Qg5 Nf3 Qg4 d3 Bc5 Ne3 Qf4 Nd5 Qh6 Bxh6",
+  "d4 e6 e4 Qf6 e5 Qf5 Bd3 Qxd3 cxd3",
+  "c4 e5 Nc3 Qf6 Nd5 Qg5 Nf3 Qg4 Ne3 Qh5 g4 Qxg4 Nxg4",
+  "e4 e5 Nf3 Qf6 Nc3 Bc5 Nd5 Qe6 Nxc7+ Kf8 Nxe6+",
+  "d4 e6 Bf4 Qf6 Be5 Qh6 Qd2 Qh4 Bg3 Qg4 f3 Qxg3+ hxg3",
+];

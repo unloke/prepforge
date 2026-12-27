@@ -2,7 +2,7 @@
 import { Chess } from "chess.js";
 import { it } from "vitest";
 import { gainOn, marksFor, pickReply, repliesTo } from "../../web-src/views/shared/position-marks.js";
-import { beaten, chased, chasesOf, habitReply, queenOf, soundOnes, trailOf } from "../../web-src/views/shared/scout-habit.js";
+import { beaten, chased, chasesOf, habitReply, queenOf, soundOnes } from "../../web-src/views/shared/scout-habit.js";
 
 const rnd = (list) => list[Math.floor(Math.random() * list.length)];
 const safe = (chess, m) => { chess.move(m); const bad = Math.max(0, ...chess.board().flat().filter((x) => x?.color === "w" && x.type !== "k").map(({ square }) => gainOn(chess, square, "b"))); chess.undo(); return bad <= 0; };
@@ -20,6 +20,7 @@ const STYLES = {
   passive: (c) => { const no = new Set(chasesOf(c).map((m) => m.lan)); return takeQueen(c) || rnd(c.moves({ verbose: true }).filter((m) => !no.has(m.lan) && m.piece !== "k" && safe(c, m))) || quiet(c); },
   random: (c) => rnd(c.moves({ verbose: true })),
 };
+const trailOf = (history) => { const stops = ["d8"]; let fell = null; for (const m of history) { if (m.color === "b" && m.piece === "q" && m.from === stops.at(-1)) stops.push(m.to); else if (m.captured === "q" && m.color === "w") fell = m.to; } return { stops, fell }; };
 const only = process.env.STYLE;
 it("plays", { timeout: 100000 }, () => {
   const kept = [];

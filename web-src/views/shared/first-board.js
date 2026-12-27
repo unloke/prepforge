@@ -8,11 +8,11 @@ import { createClock } from "./stage.js";
 
 // The live board beside a page's first question. Each page has its own piece on
 // it: five people marking up a position (Teams), a game to run back and forth
-// (Games), an opponent afraid of horses (Scout).
+// (Games), an opponent and the games it lost (Scout).
 const SHOWS = {
   teams: () => import("./teams-studio.js"),
   games: () => import("./games-reel.js"),
-  scout: () => import("./scout-horses.js"),
+  scout: () => import("./scout-opponent.js"),
 };
 
 // The last name the moves passed through.

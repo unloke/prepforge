@@ -4,6 +4,7 @@ import { endingOf, netOf } from "./finale.js";
 import { sharesOf } from "./sparring.js";
 import { menOf, spotAt } from "./men.js";
 import { gainOn, marksFor, pickReply, repliesTo } from "./position-marks.js";
+import { OLD_GAMES, chased, habitReply, queenOf } from "./scout-habit.js";
 import { shareSquares } from "./scout-futures.js";
 import { planWork } from "./teams-plan.js";
 
@@ -139,5 +140,30 @@ describe("a sparring move", () => {
     expect(shares.reduce((sum, { share }) => sum + share, 0)).toBeCloseTo(1);
     expect(shares[0].share).toBeGreaterThan(shares[1].share);
     expect(sharesOf(moves(99, 98, 5))).toEqual([{ uci: "m0", share: 1 }]);
+  });
+});
+
+describe("the opponent of Scout's first screen", () => {
+  it("brings its queen to f6 on move two, whatever is played", () => {
+    for (const [first, second] of ["e4 Nf3", "d4 c4", "c4 Nc3", "a3 h3", "Nf3 g3"].map((line) => line.split(" "))) {
+      const chess = new Chess();
+      for (const san of [first, second]) { chess.move(san); chess.move(habitReply(chess, 0).uci); }
+      expect(queenOf(chess)).toBe("f6");
+    }
+  });
+
+  it("moves the queen on when it is chased, and does not take it home", () => {
+    const chess = after("e4 e5 Nc3 Qf6 Nd5");
+    expect(chased(chess)).toBe(true);
+    chess.move(habitReply(chess, 1).uci);
+    expect(["f6", "d8", null]).not.toContain(queenOf(chess));
+  });
+
+  it("lost its queen in every game on its record, after bringing it out at once", () => {
+    for (const moves of OLD_GAMES) {
+      const history = after(moves).history({ verbose: true });
+      expect(history[3].san).toBe("Qf6");
+      expect(history.at(-1).captured).toBe("q");
+    }
   });
 });

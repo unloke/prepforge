@@ -45,8 +45,10 @@ async function visit(kind, name, page0, script, options = {}) {
     for (const sq of [...via, to]) { const p = await at(sq); await page.mouse.move(p.x, p.y, { steps: 14 }); await wait(slow); }
     await page.mouse.up();
   };
-  // The jumps with a carrot on them, as a visitor would find them: lift each horse and look.
-  const treats = async (from) => page.evaluate(({ id }) => { const b = document.querySelector(id).getBoundingClientRect(); return [...document.querySelectorAll(".is-treat")].map((el) => { const r = el.getBoundingClientRect(); return "abcdefgh"[Math.floor(((r.left + r.width / 2 - b.left) / b.width) * 8)] + (8 - Math.floor(((r.top + r.height / 2 - b.top) / b.height) * 8)); }); }, { id, from });
+  const cards = () => page.locator(".old-game");
+  const press = async (x, y) => { if (VIEW[kind].hasTouch) await page.touchscreen.tap(x, y); else { await page.mouse.move(x, y, { steps: 8 }); await page.mouse.down(); await page.mouse.up(); } };
+  // Turns an old game over: where a card shows, as a finger would.
+  const turn = async (i) => { const b = await cards().nth(i).boundingBox(); await press(b.x + Math.min(12, b.width / 4), b.y + b.height * 0.4); };
   // Until it has answered, or the game is over.
   const settled = async () => {
     const black = () => page.evaluate((id) => { const b = document.querySelector(id); return { men: [...b.querySelectorAll(".square")].map((s) => (/[a-z]/.test(s.dataset.piece || "") ? s.dataset.piece : ".")).join(""), busy: !!b.querySelector(".is-carried"), over: !!document.querySelector(".view.is-active .first-turns.is-over") }; }, id);
@@ -58,85 +60,84 @@ async function visit(kind, name, page0, script, options = {}) {
   try {
     await page.goto(`${BASE}/#/${page0}`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector(`${id} .piece`);
-    await script({ page, shot, wait, read, at, move, treats, settled, say, kind });
+    await script({ page, shot, wait, read, at, move, turn, cards, press, settled, say, kind });
   } catch (e) { say({ error: e.message }); }
   say({ errors });
   await ctx.close();
 }
 
 const legal = (fen, right) => { for (const r of [right, "-"]) try { return new Chess(`${fen} w ${r} - 0 1`); } catch { /* next */ } return null; };
-// `style(chess, i)` answers { from, to } or "horse" to follow a horse's nose.
-const game = (style, { moves = 22, intro = 3400, shots = [] } = {}) => async (v) => {
+// `style(chess, i)` answers { from, to }. `turns` is how many old games are read first.
+const game = (style, { moves = 22, turns = 4, shots = [], intro = 1200 } = {}) => async (v) => {
   const t0 = Date.now();
   await v.wait(intro);
   await v.shot("00-ready");
+  if (turns) {
+    await v.wait(4500);
+    for (let i = 0; i < turns; i++) { await v.turn(Math.min(4, i + 1)); await v.wait(700); await v.shot(`00-turn${i + 1}a`); await v.wait(i < 2 ? 1900 : 900); await v.shot(`00-turn${i + 1}b`); }
+    await v.wait(1400);
+    await v.shot("00-turned");
+    v.say({ scouted: (await v.read()).line });
+  }
   for (let i = 0; i < moves; i++) {
     let { fen, right, over, line } = await v.read();
     if (over) break;
     const chess = legal(fen, right);
     if (!chess || !chess.moves().length) break;
-    let pick = style(chess, i);
-    if (pick === "horse") {
-      pick = null;
-      for (const horse of chess.findPiece({ type: "n", color: "w" })) {
-        const a = await v.at(horse);
-        if (VIEW[v.kind].hasTouch) await v.page.touchscreen.tap(a.x, a.y); else { await v.page.mouse.move(a.x, a.y, { steps: 4 }); await v.page.mouse.down(); await v.page.mouse.up(); }
-        await v.wait(420);
-        const [to] = await v.treats(horse);
-        if (shots.includes(i)) await v.shot(`${String(i + 1).padStart(2, "0")}-smell-${horse}`);
-        // A second tap puts it down again.
-        if (VIEW[v.kind].hasTouch) await v.page.touchscreen.tap(a.x, a.y); else { await v.page.mouse.down(); await v.page.mouse.up(); }
-        await v.wait(120);
-        if (to) { pick = { from: horse, to }; break; }
-      }
-      pick ||= quiet(chess, i, true);
-    }
-    await v.move(pick.from, pick.to, pick);
-    if (shots.includes(i)) { await v.wait(420); await v.shot(`${String(i + 1).padStart(2, "0")}-${pick.from}${pick.to}`); await v.wait(700); await v.shot(`${String(i + 1).padStart(2, "0")}-think`); }
+    const pick = style(chess, i), n = String(i + 1).padStart(2, "0");
+    if (shots.includes(i) && VIEW[v.kind].hasTouch) { const a = await v.at(pick.from), b = await v.at(pick.to); await v.page.touchscreen.tap(a.x, a.y); await v.wait(420); await v.shot(`${n}-lift`); await v.page.touchscreen.tap(b.x, b.y); } else await v.move(pick.from, pick.to, pick);
+    if (shots.includes(i)) { await v.wait(300); await v.shot(`${n}-${pick.from}${pick.to}`); await v.wait(600); await v.shot(`${n}-think`); }
     const ms = await v.settled();
+    if (shots.includes(i)) { await v.wait(350); await v.shot(`${n}-zanswer`); }
     ({ line } = await v.read());
     v.say({ i: i + 1, move: `${chess.get(pick.from)?.type}${pick.from}${pick.to}`, answered: ms, line });
-    await v.wait(500);
+    await v.wait(600);
   }
   const { line, over } = await v.read();
   v.say({ end: line, over, sec: Math.round((Date.now() - t0) / 1000) });
-  await v.wait(5200);
-  await v.shot("99-end");
+  await v.wait(700); await v.shot("99-enda"); await v.wait(900); await v.shot("99-endb"); await v.wait(2200);
+  await v.shot("99-endc");
   await v.wait(1200);
 };
 const safeOf = (chess, m) => { const c = new Chess(chess.fen()); c.move(m); const foes = c.attackers(m.to, "b"), least = Math.min(...foes.map((at) => WORTH[c.get(at).type])); return !foes.length || (c.attackers(m.to, "w").length && least >= WORTH[m.piece]) || (m.captured && WORTH[m.captured] >= WORTH[m.piece]); };
-const quiet = (chess, i, horses) => { const ms = chess.moves({ verbose: true }), ok = ms.filter((m) => safeOf(chess, m)), pool = ok.length ? ok : ms; const n = pool.filter((m) => m.piece === "n" && m.to[1] > m.from[1] && !/[ah]/.test(m.to[0])); return horses && n.length ? rnd(n) : rnd(pool.filter((m) => /[pnb]/.test(m.piece) && !/[ah]/.test(m.to[0]))) || rnd(pool); };
-const OPEN = [["e2", "e4"], ["d2", "d3"], ["f1", "e2"], ["c2", "c3"]];
+const grab = (chess) => chess.moves({ verbose: true }).find((m) => m.captured === "q");
+const chase = (chess) => { const [queen] = chess.findPiece({ type: "q", color: "b" }); if (!queen || queen === "d8") return null; return chess.moves({ verbose: true }).filter((m) => { const c = new Chess(chess.fen()); c.move(m); return safeOf(chess, m) && c.attackers(queen, "w").includes(m.to); }).sort((a, b) => WORTH[a.piece] - WORTH[b.piece] || /[nb]/.test(b.piece) - /[nb]/.test(a.piece))[0]; };
+const quiet = (chess) => { const ms = chess.moves({ verbose: true }), ok = ms.filter((m) => safeOf(chess, m)), pool = ok.length ? ok : ms; return rnd(pool.filter((m) => /[pnb]/.test(m.piece) && !/[ah]/.test(m.to[0]) && /[12]/.test(m.from[1]))) || rnd(pool.filter((m) => m.piece !== "k")) || rnd(pool); };
+const OPEN = [["e2", "e4"], ["b1", "c3"], ["g1", "f3"], ["d2", "d3"]];
+const opening = (chess, i) => { const o = OPEN[i]; return i < 2 && chess.moves({ square: o[0], verbose: true }).some((m) => m.to === o[1]) ? { from: o[0], to: o[1] } : null; };
 const STYLES = {
-  horses: () => "horse",
-  // Plays familiar pawn moves first, then notices the horses.
-  beginner: (chess, i) => { const o = OPEN[i]; if (i < 2 && o && chess.moves({ square: o[0], verbose: true }).some((m) => m.to === o[1])) return { from: o[0], to: o[1] }; return rand() < 0.65 ? "horse" : quiet(chess, i, rand() < 0.4); },
-  careless: (chess, i) => (rand() < 0.35 ? "horse" : rnd(chess.moves({ verbose: true }).filter((m) => m.piece !== "k")) || rnd(chess.moves({ verbose: true }))),
-  pawns: (chess, i) => { const o = OPEN[i]; if (o && chess.moves({ square: o[0], verbose: true }).some((m) => m.to === o[1])) return { from: o[0], to: o[1] }; const ms = chess.moves({ verbose: true }).filter((m) => m.piece !== "n"); return rnd(ms.filter((m) => safeOf(chess, m))) || rnd(ms) || rnd(chess.moves({ verbose: true })); },
+  hunter: (chess, i) => grab(chess) || chase(chess) || opening(chess, i) || quiet(chess),
+  casual: (chess, i) => grab(chess) || (rand() < 0.5 && chase(chess)) || opening(chess, i) || quiet(chess),
+  careless: (chess) => grab(chess) || (rand() < 0.3 && chase(chess)) || rnd(chess.moves({ verbose: true })),
+  passive: (chess, i) => { const o = OPEN[i]; return (o && chess.moves({ square: o[0], verbose: true }).some((m) => m.to === o[1]) && { from: o[0], to: o[1] }) || quiet(chess); },
 };
-const intro = async (v) => { for (const ms of [250, 500, 900, 700, 500, 700, 900, 1500]) { await v.wait(ms); await v.shot(`intro-${Math.round((v.t = (v.t || 0) + ms))}`); } };
-const look = async (v) => { await v.wait(3200); await v.shot("ready"); const a = await v.at("g1"); await (VIEW[v.kind].hasTouch ? v.page.touchscreen.tap(a.x, a.y) : v.page.mouse.click(a.x, a.y)); await v.wait(400); await v.shot("lifted"); const b = await v.at("f3"); await (VIEW[v.kind].hasTouch ? v.page.touchscreen.tap(b.x, b.y) : v.page.mouse.click(b.x, b.y)); await v.wait(450); await v.shot("landed"); await v.settled(); await v.wait(700); await v.shot("answered"); };
-// Takes moves back at awkward moments, then wins and plays again.
+const intro = async (v) => { for (const ms of [250, 500, 500, 700, 500, 500, 500, 700, 700, 900, 900]) { await v.wait(ms); await v.shot(`intro-${String(Math.round((v.t = (v.t || 0) + ms))).padStart(4, "0")}`); } };
+const tap = async (v, sq) => { const a = await v.at(sq); await v.press(a.x, a.y); };
+const look = async (v) => { await v.wait(1500); await v.shot("1-start"); await v.wait(4500); await v.turn(3); await v.wait(2600); await v.shot("2-read"); await tap(v, "e2"); await v.wait(300); await tap(v, "e4"); await v.settled(); await v.wait(500); await tap(v, "b1"); await v.wait(300); await tap(v, "c3"); await v.settled(); await v.wait(300); await v.shot("3-out"); await v.wait(1000); await tap(v, "c3"); await v.wait(450); await v.shot("4-lift"); await tap(v, "d5"); await v.wait(350); await v.shot("5-chase"); await v.settled(); await v.wait(500); await v.shot("6-fled"); };
+// Sweeps the cards, interrupts one with a move, takes moves back at awkward moments, then wins and plays again.
 const again = async (v) => {
   const press = (which) => v.page.locator(`.view.is-active .first-turns [data-turn="${which}"]:visible`).first().click();
-  await v.wait(900); await v.move("g1", "f3"); await v.wait(500); await press("undo"); await v.wait(1500); await v.shot("01-undone");
-  await v.move("b1", "c3"); await v.wait(1100); await press("again"); await v.wait(1600); await v.shot("02-restarted");
-  await game(STYLES.horses, { intro: 300, moves: 30 })(v);
+  await v.wait(1200);
+  for (let i = 0; i < 5; i++) { const b = await v.cards().nth(i).boundingBox(); await v.page.mouse.move(b.x + 10, b.y + b.height * 0.4, { steps: 5 }); await v.wait(220); }
+  await v.shot("01-swept"); v.say({ swept: (await v.read()).line });
+  await v.move("g1", "f3"); await v.wait(500); await press("undo"); await v.wait(1500); await v.shot("02-undone");
+  await v.move("b1", "c3"); await v.wait(1100); await press("again"); await v.wait(1600); await v.shot("03-restarted");
+  await game(STYLES.hunter, { intro: 300, moves: 30, turns: 0 })(v);
   await press("again"); await v.wait(2200); await v.shot("99-again"); await v.move("e2", "e4"); await v.settled(); await v.wait(900); await v.shot("99-again-e4");
   v.say({ again: (await v.read()).line });
 };
 const RUNS = [
   ["desktop", "intro", "scout", intro, { video: false }],
-  ["desktop", "horses", "scout", game(STYLES.horses, { shots: [0, 1, 2, 3, 4, 5] })],
-  ["desktop", "beginner", "scout", game(STYLES.beginner, { shots: [1, 3, 5] })],
-  ["desktop", "careless", "scout", game(STYLES.careless, { moves: 30 }), { seed: 11 }],
-  ["desktop", "pawns", "scout", game(STYLES.pawns, { moves: 9 })],
-  ["phone", "horses", "scout", game(STYLES.horses, { shots: [0, 1, 2, 3, 4, 5] })],
-  ["phone", "beginner", "scout", game(STYLES.beginner, { shots: [2, 4] }), { seed: 23 }],
-  ["phone", "careless", "scout", game(STYLES.careless), { seed: 5 }],
+  ["desktop", "scout", "scout", game(STYLES.hunter, { shots: [0, 1, 2, 3, 4, 5] })],
+  ["desktop", "casual", "scout", game(STYLES.casual, { turns: 1, shots: [1, 3, 5] })],
+  ["desktop", "careless", "scout", game(STYLES.careless, { turns: 0 }), { seed: 11 }],
+  ["desktop", "passive", "scout", game(STYLES.passive, { moves: 9, turns: 0 })],
+  ["phone", "scout", "scout", game(STYLES.hunter, { shots: [0, 1, 2, 3, 4] })],
+  ["phone", "casual", "scout", game(STYLES.casual, { turns: 2, shots: [2, 4] }), { seed: 23 }],
+  ["phone", "careless", "scout", game(STYLES.careless, { turns: 0 }), { seed: 5 }],
   ["small", "look", "scout", look, { video: false }], ["tablet", "look", "scout", look, { video: false }], ["laptop", "look", "scout", look, { video: false }], ["wide", "look", "scout", look, { video: false }], ["landscape", "look", "scout", look, { video: false }],
-  ["desktop", "again", "scout", again, { seed: 3 }], ["small", "beginner", "scout", game(STYLES.beginner, { shots: [2, 5] }), { seed: 40 }],
-  ["desktop", "teams", "teams", game((c, i) => quiet(c, i, true), { moves: 5 })], ["phone", "teams", "teams", game((c, i) => quiet(c, i, true), { moves: 5 })],
+  ["desktop", "again", "scout", again, { seed: 3 }], ["small", "casual", "scout", game(STYLES.casual, { shots: [2, 5] }), { seed: 40 }],
+  ["desktop", "teams", "teams", game((c, i) => quiet(c, i), { moves: 5, turns: 0 })], ["phone", "teams", "teams", game((c, i) => quiet(c, i), { moves: 5, turns: 0 })],
   ["desktop", "dark", "scout", look, { video: false, context: { colorScheme: "dark" } }], ["phone", "still", "scout", look, { video: false, context: { reducedMotion: "reduce" } }],
 ];
 const only = (process.env.ONLY || "").split(",").filter(Boolean);
