@@ -7,7 +7,7 @@ import { weigh } from "./sparring.js";
 // is right; where it is not, it goes there all the same, and ill at ease: the
 // more it gives away, the greater its worry, from 0 to 1.
 
-const LEAST = 0.4, FULL = 1.2; // pawns given away: the first worry, and the greatest
+const LEAST = 0.33, FULL = 1.2; // pawns given away: the first worry, and the greatest
 const MOST = 1.7; // more is a blunder, for one who is not far ahead
 const TASTE = 2.4; // how much worse a move may look and still be the one it plays
 const SOUND = 1; // a visitor's move that gives away more than this worries nobody

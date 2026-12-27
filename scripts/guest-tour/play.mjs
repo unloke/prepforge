@@ -148,7 +148,7 @@ const casual = ({ stay = false, moves = 7, pace = 620, shots = false, plan = nul
     const chess = legal(fen, right); if (!chess?.moves().length) break;
     const sane = plan && PLANS[plan].find(([a, b]) => chess.moves({ square: a, verbose: true }).some((m) => m.to === b && safeOf(chess, m)));
     const pick = sane ? { from: sane[0], to: sane[1] } : opening(chess, i) || quiet(chess), n = String(i + 1).padStart(2, "0"), before = (await v.read()).men;
-    const vias = chess.moves({ square: pick.from, verbose: true }).filter((m) => m.to !== pick.to && safeOf(chess, m) && !(plan && m.piece === "n" && /[ah]/.test(m.to))).map((m) => m.to).slice(0, 2);
+    const vias = chess.moves({ square: pick.from, verbose: true }).filter((m) => m.to !== pick.to && safeOf(chess, m) && !(plan && m.piece === "n" && /[ah]|[de]2/.test(m.to))).map((m) => m.to).slice(0, 2);
     let last = pick.to, seen = [];
     await v.hand.down(pick.from); await v.wait(180);
     for (const to of [...vias, pick.to]) {
