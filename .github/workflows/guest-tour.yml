@@ -1,0 +1,15 @@
+# Guest tour: review tool only (delete before any PR).
+name: Guest tour
+on:
+  push:
+    branches: [claude/scout-guest-demo-fresh-aqxp4i]
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm }
+      - run: npm ci
+      - run: npx vitest run scripts/guest-tour/sim.test.js --disable-console-intercept

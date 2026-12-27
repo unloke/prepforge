@@ -6,7 +6,7 @@ import { openingBook, positionOf } from "../../opening-start.js";
 // that run on behind a piece, squares both sides fight for. Only the moves to
 // play can come from an engine that has weighed the position.
 
-const WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 99 };
+export const WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 99 };
 const RAYS = { b: [[1, 1], [1, -1], [-1, 1], [-1, -1]], r: [[1, 0], [-1, 0], [0, 1], [0, -1]] };
 RAYS.q = [...RAYS.b, ...RAYS.r];
 const KEY_SQUARES = ["d4", "e4", "d5", "e5", "c4", "c5", "f4", "f5"];
