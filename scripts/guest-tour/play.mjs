@@ -47,7 +47,7 @@ async function visit(kind, name, page0, script, options = {}) {
   };
   const press = async (x, y) => { if (VIEW[kind].hasTouch) await page.touchscreen.tap(x, y); else { await page.mouse.move(x, y, { steps: 8 }); await page.mouse.down(); await page.mouse.up(); } };
   // What the shadows show now: how clearly, whether they fall, and where the answer stands.
-  const shadow = () => page.evaluate((id) => { const box = document.querySelector(id).getBoundingClientRect(), layer = document.querySelector(".shades"), el = layer.children[11], r = el.getBoundingClientRect(); const g = layer.children[12].getBoundingClientRect(); return { ghost: Number(layer.children[12].style.opacity) > 0.4 ? "abcdefgh"[Math.floor(((g.left + g.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((g.top + g.height / 2 - box.top) / box.height) * 8)) : null, light: Number(el.style.opacity), slip: layer.classList.contains("is-slip"), at: "abcdefgh"[Math.floor(((r.left + r.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((r.top + r.height / 2 - box.top) / box.height) * 8)) }; }, id);
+  const shadow = () => page.evaluate((id) => { const box = document.querySelector(id).getBoundingClientRect(), layer = document.querySelector(".shades"), el = layer.children[11], r = el.getBoundingClientRect(); const g = layer.children[12].getBoundingClientRect(); const same = [...document.querySelectorAll(`${id} .square`)].filter((sq) => sq.querySelector('.piece')?.innerHTML === layer.children[12].querySelector('.piece')?.innerHTML).map((sq) => sq.dataset.square); return { same, ghost: Number(layer.children[12].style.opacity) > 0.4 ? "abcdefgh"[Math.floor(((g.left + g.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((g.top + g.height / 2 - box.top) / box.height) * 8)) : null, light: Number(el.style.opacity), slip: layer.classList.contains("is-slip"), at: "abcdefgh"[Math.floor(((r.left + r.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((r.top + r.height / 2 - box.top) / box.height) * 8)) }; }, id);
   // Until it has answered, or the game is over.
   const settled = async () => {
     const black = () => page.evaluate((id) => { const b = document.querySelector(id); return { men: [...b.querySelectorAll(".square")].map((s) => (/[a-z]/.test(s.dataset.piece || "") ? s.dataset.piece : ".")).join(""), busy: !!b.querySelector(".is-carried"), over: !!document.querySelector(".view.is-active .first-turns.is-over") }; }, id);
@@ -145,7 +145,7 @@ const demo = async (v) => {
     const chess = legal(fen, right); let pick = null;
     for (let k = 0; k < 50 && i > 0 && slips < 3; k++) {
       const s = await v.shadow();
-      if (s.slip && s.ghost && s.light > 0.4) { await v.wait(500); const again = await v.shadow(); const m = chess.moves({ verbose: true }).filter((it) => it.to === again.ghost); if (again.slip && m.length) { pick = [m[0].from, m[0].to]; slips++; await v.shot(`slip${slips}-a`); break; } }
+      if (s.slip && s.ghost && s.light > 0.4) { await v.wait(500); const again = await v.shadow(); const m = chess.moves({ verbose: true }).filter((it) => it.to === again.ghost && again.same.includes(it.from)); if (again.slip && m.length) { pick = [m[0].from, m[0].to]; slips++; await v.shot(`slip${slips}-a`); break; } }
       await v.wait(130);
     }
     const all = chess.moves({ verbose: true }), planned = PLAN.find(([a, b]) => all.some((m) => m.from === a && m.to === b && safeOf(chess, m)));
