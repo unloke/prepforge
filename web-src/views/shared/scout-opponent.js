@@ -7,13 +7,14 @@ import { localBoardInfo } from "../../chess-local.js";
 import { playSound } from "../../core/sound.js";
 import { html } from "../../html.js";
 import { createFinale } from "./finale.js";
-import { MOVE, boardTranslate, createWalk, menOf, spotAt } from "./men.js";
+import { createWalk, spotAt } from "./men.js";
 import { WORTH, centerOf, nameOf, pickReply } from "./position-marks.js";
 import { positionThumbnail } from "./position-thumbnail.js";
 import { OLD_GAMES, beaten, chased, chasesOf, habitReply, queenOf, soundOnes } from "./scout-habit.js";
+import { createReel, createTrail, gameOf } from "./scout-games.js";
 import { createArm, createOctopus } from "./scout-octopus.js";
 import { answersTo } from "./sparring.js";
-import { TAU, curve, inOut, lerp, out, ribbon, stillMotion, svgEl } from "./stage.js";
+import { lerp, out, stillMotion, svgEl } from "./stage.js";
 import { createTaken } from "./taken.js";
 
 // Scout's first screen: read how an opponent plays, then meet it. An octopus
@@ -25,37 +26,15 @@ const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const mix = (a, b, k) => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) });
 const HAND = 7;
 
-const gameOf = (moves) => {
-  const { men, fens } = menOf(moves), queen = men.find(({ start }) => start === "d8");
-  return { moves, men, queen, fen: fens.at(-1), long: fens.length - 1, came: queen.stops[0] };
-};
-// The ink its queen has left by a time in the game, and a cross where it fell.
-function trailOf({ queen }, time = Infinity, lean = 0) {
-  let from = centerOf(queen.start), d = "";
-  queen.stops.forEach(({ ply, square }, i) => {
-    const to = centerOf(square), k = inOut(Math.max(0, Math.min(1, (time - ply) / MOVE)));
-    if (k > 0.02) d += ribbon(curve(from, to, lean + (i % 2 ? 0.05 : -0.05) * (i > 0), 14, k), (at) => 0.15 + 0.05 * Math.sin(at * 9 + i) - 0.05 * at);
-    if (k > 0.98) d += `M${to.x - 0.13} ${to.y}a.13 .13 0 1 0 .26 0a.13 .13 0 1 0-.26 0Z`;
-    from = to;
-  });
-  const fell = queen.fell !== null && time > queen.fell + MOVE * 0.7;
-  return { d, end: fell ? [[-1, -1], [1, -1]].map(([x, y]) => ribbon(curve({ x: from.x + x * 0.3, y: from.y + y * 0.3 }, { x: from.x - x * 0.3, y: from.y - y * 0.3 }, 0.06, 8), () => 0.15)).join("") : "", at: from };
-}
-function createTrail(parent, lean) {
-  const el = svgEl("g", { class: "queen-trail" }, parent), line = svgEl("path", {}, el), fell = svgEl("path", { class: "fell" }, el);
-  return { el, draw(game, time) { const { d, end } = trailOf(game, time, lean); line.setAttribute("d", d); fell.setAttribute("d", end); } };
-}
-
 export function mountShow({ host, board, clock, line, tell, title }) {
   const { tween, wait, every } = clock, stack = board.board.parentElement, panel = line.parentElement;
   const finale = createFinale({ board, clock }), showTaken = createTaken({ board, line, clock }), walk = createWalk({ board, clock });
-  const seat = document.createElement("div"), hand = document.createElement("div"), omen = document.createElement("div"), reel = document.createElement("div");
+  const seat = document.createElement("div"), hand = document.createElement("div"), omen = document.createElement("div"), reel = createReel(stack);
   seat.className = "octopus-seat";
   line.after(seat);
   hand.className = "old-games";
   omen.className = "omen";
-  omen.innerHTML = `${pieceSvg("q")}<b></b>`;
-  reel.className = "reel-men";
+  omen.innerHTML = html`${pieceSvg("q")}<b></b>`;
   const layer = svgEl("svg", { class: "ink-layer", "aria-hidden": "true" });
   host.append(omen, layer, hand);
   const scene = svgEl("g", {}, layer), trails = svgEl("g", { class: "trails" }, scene), drops = svgEl("g", {}, scene), aim = svgEl("g", { class: "chase-aim" }, scene), arm = createArm(scene), stand = svgEl("g", {}, scene);
@@ -112,23 +91,16 @@ export function mountShow({ host, board, clock, line, tell, title }) {
       card.el.classList.add("is-read");
       if (whole) { count(); if (card.came?.square === "f6") { omen.classList.add("is-on"); pop(omen.querySelector("b"), 1.6); } }
     };
-    const close = () => { reel.remove(); stack.classList.remove("is-walking"); card.el.classList.remove("is-open"); card.trail.draw(card); land(); reading = null; if (!over) octopus.feel(resting); };
+    const close = () => { reel.lift(); card.el.classList.remove("is-open"); card.trail.draw(card); land(); reading = null; if (!over) octopus.feel(resting); };
     reading = { card, stop: () => { stop.abort(); if (reading?.card === card) close(); } };
     markNext(false);
     card.el.classList.add("is-open");
-    reel.innerHTML = html`${card.men.map(({ piece }) => html`<span class="reel-man">${pieceSvg(piece)}</span>`)}`;
+    reel.lay(card);
     const pace = (time) => {
-      card.men.forEach((man, i) => {
-        const el = reel.children[i], { x, y, moving, fallen } = spotAt(man, time);
-        el.style.transform = `${boardTranslate(x, y)} scale(${(1 + (moving ? 0.1 : 0)) * (1 - 0.4 * fallen)})`;
-        el.style.zIndex = moving ? 2 : 1;
-        el.style.opacity = 1 - fallen;
-      });
+      reel.at(card, time);
       if (first) card.trail.draw(card, time);
     };
     pace(0);
-    stack.append(reel);
-    stack.classList.add("is-walking");
     if (first) octopus.feel("watch");
     lookAt({ x: foot.x + 2, y: foot.y - 60 * size });
     const plain = (k) => k, { ply } = card.came, seen = ply + 1;
