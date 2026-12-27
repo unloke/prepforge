@@ -1,19 +1,21 @@
 import { Chess } from "chess.js";
 import { WORTH, centerOf, gainOn, repliesTo, inBook } from "./position-marks.js";
+import { openingBook, positionOf } from "../../opening-start.js";
 import { weigh } from "./sparring.js";
 
 // What Scout's opponent will answer to a move, decided before the move is made
-// and then kept to. It plays what looks right to a club player's eye. Often that
-// is right; where it is not, it goes there all the same, and ill at ease: the
-// more it gives away, the greater its worry, from 0 to 1.
+// and then kept to. It plays what looks right to a club player's eye. Where that
+// drops something it goes there all the same, badly shaken: `loses` names the man
+// it costs. Where it is only a little loose, it hesitates.
 
-const LEAST = 0.33, FULL = 1.2; // pawns given away: the first worry, and the greatest
-const MOST = 1.7; // more is a blunder, for one who is not far ahead
-const TASTE = 2.4; // how much worse a move may look and still be the one it plays
-const SOUND = 1; // a visitor's move that gives away more than this worries nobody
-const LOST = -3, MATE = 50, SAFE = 0.35, LINES = 10;
+const WRONG = 0.8, BLUNDER = 3.5; // pawns given away by a mistake
+const LOOSE = 0.5, WAVER = 0.3; // and by a move that is only doubtful, and the worry over it
+const TASTE = 2.6; // how much worse a move may look and still be the one it plays
+const SOUND = 1; // a visitor's move that gives away more than this shakes nobody
+const LOST = -3, MATE = 50, SAFE = 0.35, LINES = 14;
 const NEARBY = 8;
 const middle = (square) => { const { x, y } = centerOf(square); return 3.5 - Math.max(Math.abs(x - 4), Math.abs(y - 4)); };
+const isNamed = (fen) => openingBook().names.has(positionOf(fen)) || inBook(fen);
 const menOf = (chess, color) => chess.board().flat().filter((man) => man?.color === color && man.type !== "k");
 const loose = (chess, color) => Math.max(0, ...menOf(chess, color).map(({ square }) => gainOn(chess, square, color === "w" ? "b" : "w")));
 
@@ -54,19 +56,46 @@ export function eye(chess) {
 // the same position.
 const whim = (fen, uci) => 0.9 * (([...fen, ...uci].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9973, 7) % 100) / 100);
 
-// Chooses among the engine's `lines` ([{ uci, score }], best first). `was` is what
-// the opponent's position was worth before the visitor's move.
+// The man that a line costs the side that starts it, by the square it stands on
+// after its first move; null where the line gives up no material.
+function costOf(chess, line) {
+  const { color } = chess.get(line[0].slice(0, 2)), play = new Chess(chess.fen()), stood = new Map(), balance = [];
+  let taken = null, sum = 0;
+  for (const [i, uci] of line.slice(0, 9).entries()) {
+    const move = play.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    const worth = move.captured ? WORTH[move.captured] : 0, was = stood.get(move.from) || move.from;
+    if (i && move.color !== color && move.captured) taken ||= stood.get(move.to) || move.to;
+    stood.delete(move.from);
+    if (i) { sum += move.color === color ? -worth : worth; stood.set(move.to, was); }
+    if (i && i % 2 === 0) balance.push(sum);
+  }
+  return balance.length && Math.min(...balance.slice(-2)) >= 1 ? taken : null;
+}
+
+// Chooses among the engine's `lines` ([{ uci, line, score }], best first). `was` is
+// what the opponent's position was worth before the visitor's move.
 export function choose(chess, all, was = null) {
   // It never goes for the visitor's king, and lets go of a game that it has won.
   const calm = all.filter(({ score }) => score < MATE), lines = calm.length ? calm : all.slice(-1);
   const [best] = lines, given = new Map(lines.map(({ uci, score }) => [uci, best.score - score])), seen = eye(chess).filter(({ mate }) => !mate);
-  const clean = seen.filter(({ lost }) => !lost), most = Math.max(MOST, 0.8 * best.score);
-  // Nobody overlooks a man that is there to be taken.
-  const drawn = best.score > LOST && (was === null || best.score - was < SOUND) && clean.slice(0, clean[0]?.wins ? 1 : 6).find(({ uci, looks }) => looks >= clean[0].looks - TASTE && given.get(uci) >= LEAST && given.get(uci) <= most);
+  const clean = seen.filter(({ lost }) => !lost), me = chess.turn(), foe = me === "w" ? "b" : "w", most = Math.max(BLUNDER, 0.8 * best.score);
+  const after = (uci, look) => { chess.move(uci); const found = look(); chess.undo(); return found; };
+  const strange = ({ uci }) => !after(uci, () => isNamed(chess.fen()));
+  // What it may play in error: a move that looks good, or one that overlooks what
+  // is attacked already. Nobody overlooks a man that is there to be taken.
+  const hanging = () => menOf(chess, me).filter(({ square }) => gainOn(chess, square, foe)).map(({ square }) => square), hit = chess.isCheck() ? [] : hanging();
+  const blind = seen.filter(({ uci, lost }) => lost && hit.length && !hit.includes(uci.slice(0, 2)) && after(uci, hanging).every((at) => hit.includes(at)));
+  const natural = [...clean.slice(0, clean[0]?.wins ? 1 : NEARBY).filter(({ looks }) => looks >= clean[0].looks - TASTE), ...(clean[0]?.wins ? [] : blind)];
+  const open = best.score > LOST && (was === null || best.score - was < SOUND);
+  const fits = (from, to) => ({ uci }) => given.get(uci) >= from && given.get(uci) <= to;
+  let loses = null;
+  const wrong = open && natural.filter(fits(WRONG, most)).filter(strange).find(({ uci }) => { loses = costOf(chess, lines.find((it) => it.uci === uci).line); return loses; });
+  const plain = ({ uci }) => { const { type } = chess.get(uci.slice(0, 2)); return type === "k" || (/[nb]/.test(type) && uci[1] === (me === "w" ? "1" : "8")) || (type === "p" && /[de]/.test(uci[0])); };
+  const doubtful = !wrong && open && clean.slice(0, clean[0]?.wins ? 1 : 4).filter(fits(LOOSE, WRONG)).filter(strange).find((it) => !plain(it));
   const fen = chess.fen(), sound = seen.filter(({ uci }) => given.get(uci) <= SAFE).sort((a, b) => b.looks + whim(fen, b.uci) - a.looks - whim(fen, a.uci)), wise = sound[0]?.uci || best.uci;
-  const { uci } = drawn || { uci: wise }, gave = given.get(uci) ?? 0;
-  const instead = drawn ? wise : lines.find((line) => line.uci.slice(0, 2) !== uci.slice(0, 2))?.uci || null;
-  return { uci, worry: drawn ? Math.min(1, 0.35 + 0.65 * (gave - LEAST) / (FULL - LEAST)) : 0, instead, score: best.score - gave };
+  const { uci } = wrong || doubtful || { uci: wise }, gave = given.get(uci) ?? 0;
+  const instead = uci !== wise ? wise : lines.find((line) => line.uci.slice(0, 2) !== uci.slice(0, 2))?.uci || null;
+  return { uci, worry: wrong ? Math.min(1, 0.6 + 0.2 * gave) : doubtful ? WAVER : 0, loses: wrong ? loses : null, instead, score: best.score - gave };
 }
 
 const plans = new Map(); // by position: the plan, or the promise of one
@@ -81,7 +110,7 @@ export async function decide(fen, was) {
     const lines = chess.moveNumber() <= 2 && inBook(fen) ? null : await weigh(fen, LINES);
     if (lines?.length) return choose(chess, lines, was);
     const [{ uci }, other] = repliesTo(fen);
-    return { uci, worry: 0, instead: other?.uci || null, score: null };
+    return { uci, worry: 0, loses: null, instead: other?.uci || null, score: null };
   })();
   plans.set(fen, work);
   const plan = await work;

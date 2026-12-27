@@ -11,8 +11,9 @@ import { createTaken } from "./taken.js";
 
 // Scout's first screen: know the answer before you move. While the visitor holds
 // a man over a square, the very man that will answer steps out to where it will
-// go. Sure of itself, it marches there and stands. Where the answer is a mistake
-// it creeps, looks back and slides, and its whole army shrinks from the square.
+// go. Sure of itself, it marches there and stands; in doubt, it hesitates. Where
+// the answer loses a man it creeps, looks back and slides, its whole army shrinks
+// from the square, and the man that it costs shakes until the visitor has moved.
 // Let go, and that is what it plays. Distances are in squares.
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -59,12 +60,13 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     if (ms < 280 + 260 * worry) return 0.55 - 0.35 * worry;
     return 0.92 + 0.08 * Math.sin(ms / 310) - 0.12 * worry * Math.max(0, Math.sin(ms / 620)) ** 3;
   }
-  // The fear spreads from the square that the mistake is about; the king has most.
-  function frighten(worry, from) {
+  // The fear spreads from the square that the mistake is about; the king has most,
+  // but for the man that will be `lost`.
+  function frighten(worry, from, lost = null) {
     const center = from && centerOf(from);
     for (const man of army.values()) {
       const far = center ? gap(man.home, center) : 0;
-      man.fear.to = worry && !man.act?.leads ? (0.45 + 0.65 * worry) * (man.type === "k" ? 1.5 : Math.max(0.45, 1.15 - far / 9)) : 0;
+      man.fear.to = worry && !man.act?.leads ? man.square === lost ? 1.7 : (0.45 + 0.65 * worry) * (man.type === "k" ? 1.5 : Math.max(0.45, 1.15 - far / 9)) : 0;
       man.fear.pull = 260 - 22 * far;
       man.from = center || man.from;
     }
@@ -160,9 +162,10 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       recall();
       if (plan) send(plan.uci, plan.worry);
     }
-    frighten(plan?.worry || 0, at);
-    if (plan?.worry) breakUp(at);
-    swell.to = 0.75 * (plan?.worry || 0);
+    const wrong = plan?.loses ? plan.worry : 0;
+    frighten(wrong, at, plan?.loses);
+    if (wrong) breakUp(at);
+    swell.to = 0.75 * wrong;
     if (chess.turn() === "w") shove(at && at !== seen?.uci.slice(2, 4) && chess.get(at)?.color === "w" ? at : null);
   }
 
@@ -181,9 +184,9 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   }
   const go = (uci, upto, ms, signal) => { for (const one of [uci, rookOf(uci)]) { const act = one && army.get(one.slice(0, 2))?.act; if (act) act.upto = upto; } return wait(ms / rate, signal); };
 
-  async function reply({ uci, worry, instead }, signal) {
+  async function reply({ uci, worry, loses, instead }, signal) {
     const to = uci.slice(2, 4), other = instead && instead.slice(0, 2) !== uci.slice(0, 2) ? instead : null;
-    if (worry) {
+    if (loses) {
       // It knows better: it goes back, another nearly goes, and still it goes.
       await go(uci, 0.06, 300 + 200 * worry, signal);
       if (other) {
@@ -192,12 +195,13 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
         await go(other, 0, 260, signal);
         army.get(other.slice(0, 2)).act = null;
       }
-      frighten(worry * 1.2, to);
+      frighten(worry * 1.2, to, loses);
       await go(uci, 0.6, 240 + 160 * worry, signal);
       await go(uci, 0.4, 170 * worry, signal);
       await go(uci, 1, 330, signal);
     } else {
       const man = acting();
+      if (worry) await go(uci, 0.6, 300, signal);
       await go(uci, 1, 90 + 60 * Math.hypot(man.x.to - man.x.at, man.y.to - man.y.at), signal);
       man.squash.to = 0.16;
       await wait(90 / rate, signal);
@@ -207,16 +211,18 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     show({ lastMove: uci, carried: true });
     const man = army.get(to);
     if (!man) return;
-    strike(to, worry ? 0.7 + 0.7 * worry : 0.9);
-    man.squash.speed = worry ? -8 : -6;
-    if (!worry) return;
+    strike(to, loses ? 0.7 + 0.7 * worry : 0.9);
+    man.squash.speed = loses ? -8 : -6;
+    if (!loses) return;
     playSound("capture");
     breakUp(to);
     swell.to = 0.6 + 0.4 * worry;
     board.squares.get(to).classList.add("is-shaken");
-    frighten(worry * 1.3, to);
-    man.fear.to = 0;
-    void wait(650, signal).then(() => { if (!seen) frighten(0); }).catch(stopped);
+    // The army calms down, all but the man that it costs.
+    frighten(worry * 1.3, to, loses);
+    if (loses !== to) man.fear.to = 0;
+    const cost = army.get(loses);
+    void wait(650, signal).then(() => { if (seen || !cost) return; frighten(0); cost.fear.to = 1.5; }).catch(stopped);
   }
 
   // ----- The game -------------------------------------------------------------
@@ -259,7 +265,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       if (!known) {
         seen = { uci, plan };
         answer(plan);
-        await wait(plan.worry ? 850 : 260, signal);
+        await wait(plan.loses ? 850 : 260, signal);
       }
       await reply(plan, signal);
     } catch (error) { stopped(error); }
@@ -302,7 +308,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   }
   // Someone who sits still sees one man picked at, until they touch the board.
   function rouse() {
-    const moves = board.legalMoves, uneasy = moves.find((uci) => planFor(foresight.afterOf(chess, uci))?.worry > 0.4);
+    const moves = board.legalMoves, uneasy = moves.find((uci) => planFor(foresight.afterOf(chess, uci))?.loses);
     const at = !chess.history().length ? "e2" : (uneasy || eye(chess)[0].uci).slice(0, 2), man = manOn(at), cell = board.squares.get(at);
     nudge = new AbortController();
     const settle = () => { man.style.transform = ""; cell.classList.remove("is-out"); };
