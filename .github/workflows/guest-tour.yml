@@ -14,7 +14,7 @@ jobs:
       - run: npm ci
       - run: npm run lint:js
       - if: always()
-        run: npx vitest run web-src
+        run: npx vitest run web-src --disable-console-intercept
   tour:
     runs-on: ubuntu-latest
     timeout-minutes: 30

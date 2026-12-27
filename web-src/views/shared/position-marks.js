@@ -57,7 +57,7 @@ function rankMoves(chess) {
 }
 
 // The pieces a line piece meets: the first in its way and the one behind it.
-function lines(chess, { square, type }) {
+export function linesOf(chess, { square, type }) {
   const { x, y } = centerOf(square);
   return (RAYS[type] || []).map(([dx, dy]) => {
     const met = [];
@@ -91,7 +91,7 @@ export function marksFor(fen, weighed = null) {
       else if (!mine && man.type === "p" && guards(man.square, foe) === "k") circle(2.6, "b", man.square);
       else if (!mine && /[nbq]/.test(man.type) && !chess.attackers(man.square, foe).length) circle(3.2, "y", man.square);
     }
-    for (const [front, behind] of lines(chess, man)) {
+    for (const [front, behind] of linesOf(chess, man)) {
       if (front?.color !== hunter) continue;
       const pinned = behind?.color === hunter && WORTH[behind.type] > WORTH[front.type] && WORTH[behind.type] > WORTH[man.type];
       const king = men.find((it) => it.type === "k" && it.color === hunter);
