@@ -41,13 +41,17 @@ export function eye(chess) {
   }).sort((a, b) => b.looks - a.looks);
 }
 
+// Between moves as good as each other it has its moods, always the same ones for
+// the same position.
+const whim = (fen, uci) => 0.9 * (([...fen, ...uci].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9973, 7) % 100) / 100);
+
 // Chooses among the engine's `lines` ([{ uci, score }], best first).
 export function choose(chess, lines) {
   const [best] = lines, scores = new Map(lines.map(({ uci, score }) => [uci, score])), seen = eye(chess).filter(({ mate }) => !mate);
   const giveaway = ({ uci }) => best.score - (scores.get(uci) ?? lines.at(-1).score - 0.01);
   const clean = seen.filter(({ lost }) => !lost), top = clean[0]?.looks ?? 0;
   const slip = best.score >= -1.2 && best.score <= EVEN && lines.at(-1).score <= WORSE && clean.slice(0, 4).find((it) => it.looks >= top - TASTE && giveaway(it) >= PAWN && best.score - giveaway(it) <= WORSE);
-  const sound = seen.filter((it) => giveaway(it) <= SAFE), wise = sound[0]?.uci || best.uci;
+  const fen = chess.fen(), sound = seen.filter((it) => giveaway(it) <= SAFE).sort((a, b) => b.looks + whim(fen, b.uci) - a.looks - whim(fen, a.uci)), wise = sound[0]?.uci || best.uci;
   const second = [...sound.map(({ uci }) => uci), ...lines.filter(({ score }) => score > best.score - 1).map(({ uci }) => uci)].find((uci) => uci !== wise);
   // How sure it is: one good move, or several much alike.
   const alike = lines.filter(({ score }) => score > best.score - SAFE).length;
