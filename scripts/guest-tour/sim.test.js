@@ -1,51 +1,48 @@
-// Review tool only: plays many games against the carrot's policy, without a browser.
+// Review tool only: plays many games against the habit, and prints games it lost for its record.
 import { Chess } from "chess.js";
 import { it } from "vitest";
 import { gainOn, marksFor, pickReply, repliesTo } from "../../web-src/views/shared/position-marks.js";
-import { beaten, cocky, horsesOf, jumpsOf, rattledReply, scares, spares, storyOf } from "../../web-src/views/shared/scout-nerves.js";
+import { beaten, chased, chasesOf, habitReply, queenOf, soundOnes, trailOf } from "../../web-src/views/shared/scout-habit.js";
 
 const rnd = (list) => list[Math.floor(Math.random() * list.length)];
-const safe = (chess, m) => { chess.move(m); const bad = gainOn(chess, m.to, "b"); chess.undo(); return bad <= 0; };
+const safe = (chess, m) => { chess.move(m); const bad = Math.max(0, ...chess.board().flat().filter((x) => x?.color === "w" && x.type !== "k").map(({ square }) => gainOn(chess, square, "b"))); chess.undo(); return bad <= 0; };
+const takeQueen = (c) => c.moves({ verbose: true }).find((m) => m.captured === "q" && gainOn(c, m.to, "w") > 0);
+const sound = (c) => { const g = marksFor(c.fen()).find((m) => m.ink === "g" && m.from); return c.moves({ verbose: true }).find((m) => m.from === g?.from && m.to === g?.to); };
+const hunt = (c) => { const good = chasesOf(c).filter((m) => safe(c, m)); return good.sort((a, b) => /[nb]/.test(b.piece) - /[nb]/.test(a.piece))[0]; };
+const quiet = (c) => { const ms = c.moves({ verbose: true }).filter((m) => m.piece !== "k" && safe(c, m)), dev = ms.filter((m) => (/[nb]/.test(m.piece) && m.from[1] === "1") || (m.piece === "p" && /[cdef]/.test(m.from[0]) && m.from[1] === "2")); return rnd(dev) || rnd(ms) || rnd(c.moves({ verbose: true })); };
 const STYLES = {
-  // Follows the horses' noses whenever a horse has something.
-  horses: (c) => { const j = jumpsOf(c)[0], ms = c.moves({ verbose: true }); return j ? ms.find((m) => m.from === j.from && m.to === j.to) : rnd(ms.filter((m) => m.piece === "n" && m.to[1] > m.from[1] && safe(c, m))) || rnd(ms.filter((m) => safe(c, m))) || rnd(ms); },
-  // A casual player: sees a horse's prize half of the time, moves horses now and then, sometimes hangs things.
-  casual: (c) => { const ms = c.moves({ verbose: true }), j = jumpsOf(c)[0], ok = ms.filter((m) => safe(c, m)); if (j && Math.random() < 0.6) return ms.find((m) => m.from === j.from && m.to === j.to); const n = ok.filter((m) => m.piece === "n" && m.to[1] > m.from[1]); if (n.length && Math.random() < 0.4) return rnd(n); return Math.random() < 0.2 ? rnd(ms) : rnd(ok.length ? ok : ms); },
-  // Plays the first sound move a teammate would draw.
-  sound: (c) => { const g = marksFor(c.fen()).find((m) => m.ink === "g" && m.from); return c.moves({ verbose: true }).find((m) => m.from === g?.from && m.to === g?.to) || rnd(c.moves({ verbose: true })); },
+  hunter: (c) => takeQueen(c) || hunt(c) || quiet(c),
+  casual: (c) => takeQueen(c) || (Math.random() < 0.55 && hunt(c)) || (Math.random() < 0.15 ? rnd(c.moves({ verbose: true })) : quiet(c)),
+  sound: (c) => takeQueen(c) || sound(c) || quiet(c),
+  passive: (c) => { const no = new Set(chasesOf(c).map((m) => m.lan)); return takeQueen(c) || rnd(c.moves({ verbose: true }).filter((m) => !no.has(m.lan) && m.piece !== "k" && safe(c, m))) || quiet(c); },
   random: (c) => rnd(c.moves({ verbose: true })),
-  noHorses: (c) => { const ms = c.moves({ verbose: true }).filter((m) => m.piece !== "n"), ok = ms.filter((m) => safe(c, m)); return rnd(ok) || rnd(ms) || rnd(c.moves({ verbose: true })); },
 };
-it("plays", { timeout: 600000 }, () => {
-  const only = process.env.SIM_N ? Number(process.env.SIM_N) : 40;
+it("plays", { timeout: 100000 }, () => {
+  const kept = [];
   for (const [name, style] of Object.entries(STYLES)) {
-    let took = 0; const ends = {}, lengths = [], first = [], forks = [], slow = [], samples = [];
-    for (let g = 0; g < only; g++) {
-      const c = new Chess(); let shaken = false, end = "40 moves", bite = null, fork = 0; const passes = new Set();
+    const ends = {}, len = [], out = [], hits = [], ms = [], sample = [], first = {};
+    for (let g = 0; g < 40; g++) {
+      const c = new Chess(); let end = "35 moves", times = 0, outAt = null;
       while (c.history().length < 70) {
-        const jumpsOfBefore = jumpsOf(c)[0], move = c.move(style(c));
-        if (jumpsOfBefore?.fork > 1 && move.piece === "n") took++;
-        if (move.captured && move.piece === "n" && bite === null) bite = Math.ceil(c.history().length / 2);
-        if (c.isGameOver()) { end = c.isCheckmate() ? "win mate" : "draw"; break; }
-        if (beaten(c)) { end = "win resign"; break; }
-        let uci;
-        const wasScared = scares(c, move);
-        if (wasScared) {
-          const home = storyOf(c.history({ verbose: true })).homeOf(move.to), t = performance.now(), r = rattledReply(c, { passed: /[nbrq]/.test(move.captured || '') || passes.has(home), dry: storyOf(c.history({ verbose: true })).dry });
-          slow.push(performance.now() - t);
-          if (r.shied) passes.add(home);
-          uci = r.uci;
-        } else uci = shaken || cocky(c) ? rattledReply(c).uci : pickReply(spares(c, repliesTo(c.fen()))).uci;
-        shaken = wasScared;
+        c.move(style(c));
+        if (c.isGameOver()) { end = c.isCheckmate() ? "win" : "draw"; break; }
+        if (beaten(c)) { end = "win"; break; }
+        if (chased(c)) times++;
+        const t = performance.now(), plan = habitReply(c, times); ms.push(performance.now() - t);
+        const uci = plan?.uci || pickReply(soundOnes(c, repliesTo(c.fen()))).uci;
         c.move(uci);
+        if (outAt === null && queenOf(c) !== "d8") { outAt = c.history().length / 2; first[queenOf(c)] = (first[queenOf(c)] || 0) + 1; }
         if (c.isGameOver()) { end = c.isCheckmate() ? "LOSS" : "draw"; break; }
-        const j = jumpsOf(c)[0]; if (j?.fork > 1) fork++;
+        if (beaten(c)) { end = "win"; break; }
       }
-      ends[end] = (ends[end] || 0) + 1; forks.push(fork); if (bite) first.push(bite);
-      if (end.startsWith("win")) lengths.push(Math.ceil(c.history().length / 2));
-      if (g < 6) samples.push(`${end}: ${c.pgn().split("\n").at(-1).slice(0, 330)}`);
+      const trail = trailOf(c.history({ verbose: true }));
+      ends[end] = (ends[end] || 0) + 1; hits.push(times); if (outAt) out.push(outAt); if (end === "win") len.push(Math.ceil(c.history().length / 2));
+      const text = `${end} ${trail.stops.join("-")}${trail.fell ? "x" : ""} | ${c.history().join(" ")}`;
+      if (g < 5) sample.push(text.slice(0, 300));
+      if (/hunter|sound/.test(name) && trail.fell && c.history().length <= 24 && trail.stops.length >= 3) kept.push(text);
     }
     const q = (a, k) => [...a].sort((x, y) => x - y)[Math.floor(a.length * k)];
-    console.log(`SIM ${name} ${JSON.stringify(ends)} win move median ${q(lengths, 0.5)} p90 ${q(lengths, 0.9)} | first bite median ${q(first, 0.5)} p90 ${q(first, 0.9)} (${first.length}/${only}) | forks offered ${(forks.reduce((a, b) => a + b, 0) / only).toFixed(1)} | fork jumps played ${(took / only).toFixed(1)} | think ms p50 ${q(slow, 0.5)?.toFixed(0)} max ${Math.max(0, ...slow).toFixed(0)}\n  ${samples.join("\n  ")}`);
+    console.log(`SIM ${name} ${JSON.stringify(ends)} win move ${q(len, 0.5)} / ${q(len, 0.9)} | queen out at ${q(out, 0.5)} / ${q(out, 0.95)} ${JSON.stringify(first)} (${out.length}) | chased ${q(hits, 0.5)} | ms ${q(ms, 0.5)?.toFixed(0)} / ${q(ms, 0.98)?.toFixed(0)}\n  ${sample.join("\n  ")}`);
   }
+  console.log(`KEPT\n${kept.slice(0, 40).map((x) => `  K ${x}`).join("\n")}`);
 });
