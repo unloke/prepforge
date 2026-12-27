@@ -32,8 +32,7 @@ export function mountShow({ host, board, clock, line, tell, title }) {
   const seat = document.createElement("div"), hand = document.createElement("div"), omen = document.createElement("div"), reel = createReel(stack);
   seat.className = "octopus-seat";
   line.after(seat);
-  hand.className = "old-games";
-  omen.className = "omen";
+  [hand.className, omen.className] = ["old-games", "omen"];
   omen.innerHTML = html`${pieceSvg("q")}<b></b>`;
   const layer = svgEl("svg", { class: "ink-layer", "aria-hidden": "true" });
   host.append(omen, layer, hand);
@@ -121,12 +120,13 @@ export function mountShow({ host, board, clock, line, tell, title }) {
       close();
     } catch (error) { stopped(error); }
   }
-  hand.addEventListener("click", (event) => { const card = cards.find(({ el }) => el === event.target.closest(".old-game")); if (card) { hint?.abort(); void read(card).then(() => rest(1200)); } });
+  const cardAt = (target) => cards.find(({ el }) => el.contains(target));
+  hand.addEventListener("click", (event) => { const card = cardAt(event.target); if (card) { hint?.abort(); void read(card).then(() => rest(1200)); } });
   // Sweeping over them turns them over one after another.
   let swept = null;
   hand.addEventListener("pointermove", (event) => {
     if (!fresh() || (event.pointerType !== "mouse" && !event.buttons)) return;
-    const el = document.elementFromPoint(event.clientX, event.clientY)?.closest(".old-game"), card = cards.find((it) => it.el === el);
+    const card = cardAt(document.elementFromPoint(event.clientX, event.clientY));
     if (!card || card === swept) return;
     swept = card;
     hint?.abort();
@@ -311,12 +311,10 @@ export function mountShow({ host, board, clock, line, tell, title }) {
     await wait(220, signal);
     const uci = plan?.uci || pickReply(soundOnes(chess, await asked)).uci;
     if (signal.aborted) return;
-    const known = plan?.out && countOf().times;
     await playOut(uci, { signal, slow: plan?.out ? 1.1 : 0.8 });
     octopus.jolt(0.4);
-    if (known && uci.endsWith("f6")) await comeTrue(signal);
-    else if (!plan?.out) return;
-    if (!held) octopus.feel("cool");
+    if (uci === "d8f6" && plan?.out && countOf().times) await comeTrue(signal);
+    if (!held && !plan?.meal) octopus.feel("cool");
   }
   // The queen lands where the ink said it would.
   async function comeTrue(signal) {
@@ -412,7 +410,6 @@ export function mountShow({ host, board, clock, line, tell, title }) {
     show({ lastMove: board.lastMove, carried: true, ending: `Won in ${Math.ceil(chess.history().length / 2)}` });
     const at = chess.board().flat().find((man) => man?.type === "k" && man.color === "b").square, man = manOn(at), spot = centerOf(at);
     octopus.feel(resting = "beaten");
-    aim.innerHTML = "";
     await wait(250, signal);
     arm.busy = true;
     await go({ x: spot.x + 0.3, y: spot.y - 0.3 }, { signal });
@@ -445,8 +442,6 @@ export function mountShow({ host, board, clock, line, tell, title }) {
     if (!signal.aborted) octopus.jolt(1);
   }
   async function end(signal) {
-    aim.innerHTML = "";
-    shiver();
     resting = "watch";
     if (!chess.isCheckmate()) return void octopus.feel("watch");
     const won = chess.turn() === "b";
@@ -503,7 +498,7 @@ export function mountShow({ host, board, clock, line, tell, title }) {
     } else {
       tall = Math.min(270, title2.top - Math.max(0, box.top) - 60);
       spot = { x: title2.left + tall * 0.44, y: title2.top - 34 };
-      if (tall < 120) { tall = Math.max(70, Math.min(140, title2.bottom - box.top)); spot = { x: words.right - tall * 0.6, y: title2.bottom }; const most = Math.min(tall * 0.5, title2.top - box.top - 12); room = { left: spot.x - tall * 0.5 - 170, right: spot.x - tall * 0.5, y: title2.top - 4 - most / 2, most }; } else right(Math.min(box.right - 24, words.right + 90), Math.min(124, tall * 0.48));
+      if (tall < 120) { tall = Math.max(70, Math.min(140, title2.bottom - box.top)); spot = { x: words.right - tall * 0.6, y: title2.bottom }; const most = Math.min(tall * 0.5, title2.top - box.top - 12); room = { left: spot.x - tall * 0.5 - 170, right: spot.x - tall * 0.5, y: title2.top - 4 - most / 2, most }; } else right(Math.min(box.right - 24, words.right + 160), Math.min(124, tall * 0.48));
     }
     const wide = room.right - room.left, many = Math.max(1, cards.length - 1), card = Math.min(room.most, Math.max(wide * 0.36, Math.min(44, wide * 0.6))), step = Math.min(card * 1.04, (wide - card) / many);
     hand.style.setProperty("--card", `${card}px`);
