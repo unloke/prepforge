@@ -58,7 +58,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     homeOf = at;
   };
 
-  const isTorn = ({ slip, sure, instead }) => !slip && sure < 0.4 && !!instead && chess.get(instead.slice(0, 2))?.color === "b";
+  const isTorn = ({ slip, sure, instead }) => !slip && sure < 0.3 && !!instead && chess.get(instead.slice(0, 2))?.color === "b";
 
   // Shows the answer to a move of the visitor's; `ghost` shows that move too.
   function foresee(uci, { ghost = false } = {}) {
@@ -311,8 +311,8 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   // time one that the opponent has no good feeling about.
   function toTry() {
     if (!chess.history().length) return OPENERS;
-    looks ||= { easy: eye(chess).slice(0, 5).map(({ uci }) => uci), fens: board.legalMoves.map((uci) => [uci, foresight.afterOf(chess, uci)]) };
-    const sore = looks.fens.filter(([, fen]) => planFor(fen)?.slip).map(([uci]) => uci).slice(0, 5);
+    looks ||= { easy: eye(chess).filter(({ lost }) => !lost).slice(0, 5).map(({ uci }) => uci), fens: board.legalMoves.map((uci) => [uci, foresight.afterOf(chess, uci)]) };
+    const sore = looks.fens.filter(([, fen]) => planFor(fen)?.fair).map(([uci]) => uci).slice(0, 5);
     return looks.easy.flatMap((uci, i) => (sore.length ? [uci, sore[i % sore.length]] : [uci]));
   }
   let before = null, holding = null;

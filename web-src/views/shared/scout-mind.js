@@ -58,7 +58,7 @@ export function choose(chess, all) {
   const second = [...sound.map(({ uci }) => uci), ...lines.filter(({ score }) => score > best.score - 1).map(({ uci }) => uci)].find((uci) => uci !== wise);
   // How sure it is: one good move, or several much alike.
   const alike = lines.filter(({ score }) => score > best.score - SAFE).length;
-  return slip ? { uci: slip.uci, slip: true, instead: wise, sure: 1 } : { uci: wise, slip: false, instead: second || null, sure: 1 / alike };
+  return slip ? { uci: slip.uci, slip: true, fair: best.score <= EVEN, instead: wise, sure: 1 } : { uci: wise, slip: false, instead: second || null, sure: 1 / alike };
 }
 
 const plans = new Map(); // by position: the plan, or the promise of one
@@ -72,7 +72,7 @@ export async function decide(fen) {
     if (chess.isGameOver()) return null;
     if (inBook(fen)) {
       const [first, second] = repliesTo(fen);
-      return { uci: first.uci, slip: false, instead: second?.uci || null, sure: first.share };
+      return { uci: first.uci, slip: false, instead: second?.uci || null, sure: 0.6 };
     }
     const lines = await weigh(fen);
     if (lines?.length) return choose(chess, lines);

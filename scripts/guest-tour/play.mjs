@@ -47,7 +47,7 @@ async function visit(kind, name, page0, script, options = {}) {
   };
   const press = async (x, y) => { if (VIEW[kind].hasTouch) await page.touchscreen.tap(x, y); else { await page.mouse.move(x, y, { steps: 8 }); await page.mouse.down(); await page.mouse.up(); } };
   // What the shadows show now: how clearly, whether they fall, and where the answer stands.
-  const shadow = () => page.evaluate((id) => { const box = document.querySelector(id).getBoundingClientRect(), layer = document.querySelector(".shades"), el = layer.children[11], r = el.getBoundingClientRect(); return { light: Number(el.style.opacity), slip: layer.classList.contains("is-slip"), at: "abcdefgh"[Math.floor(((r.left + r.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((r.top + r.height / 2 - box.top) / box.height) * 8)) }; }, id);
+  const shadow = () => page.evaluate((id) => { const box = document.querySelector(id).getBoundingClientRect(), layer = document.querySelector(".shades"), el = layer.children[11], r = el.getBoundingClientRect(); const g = layer.children[12].getBoundingClientRect(); return { ghost: Number(layer.children[12].style.opacity) > 0.4 ? "abcdefgh"[Math.floor(((g.left + g.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((g.top + g.height / 2 - box.top) / box.height) * 8)) : null, light: Number(el.style.opacity), slip: layer.classList.contains("is-slip"), at: "abcdefgh"[Math.floor(((r.left + r.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((r.top + r.height / 2 - box.top) / box.height) * 8)) }; }, id);
   // Until it has answered, or the game is over.
   const settled = async () => {
     const black = () => page.evaluate((id) => { const b = document.querySelector(id); return { men: [...b.querySelectorAll(".square")].map((s) => (/[a-z]/.test(s.dataset.piece || "") ? s.dataset.piece : ".")).join(""), busy: !!b.querySelector(".is-carried"), over: !!document.querySelector(".view.is-active .first-turns.is-over") }; }, id);
@@ -127,6 +127,36 @@ const STYLES = {
 const intro = async (v) => { for (let i = 0; i < 12; i++) { await v.wait(200); await v.shot(`intro-${String(i * 200).padStart(4, "0")}`); } };
 const tap = async (v, sq) => { const a = await v.at(sq); await v.press(a.x, a.y); };
 const look = async (v) => { await v.wait(1700); await v.shot("1-start"); await tap(v, "e2"); await v.wait(900); await v.shot("2-lift"); await tap(v, "e4"); await v.wait(350); await v.shot("3-drop"); await v.wait(1500); await v.shot("4-answered"); await tap(v, "g1"); await v.wait(1900); await v.shot("5-lift"); await tap(v, "f3"); await v.wait(2500); await v.shot("6-answered"); };
+// An unhurried visitor: carries a man about before letting go, watches what the board tries, and plays the move whose answer fell over.
+const demo = async (v) => {
+  const touch = VIEW[v.kind].hasTouch, PLAN = [["g1", "f3"], ["b1", "c3"], ["d2", "d4"], ["f1", "e2"], ["c1", "f4"], ["a2", "a3"]];
+  let slips = 0;
+  const hold = async (from, vias, to) => {
+    const a = await v.at(from), b = await v.at(to);
+    if (touch) { await v.page.touchscreen.tap(a.x, a.y); await v.wait(1900); await v.page.touchscreen.tap(b.x, b.y); return; }
+    await v.page.mouse.move(a.x, a.y, { steps: 20 }); await v.page.mouse.down(); await v.wait(150);
+    for (const sq of [...vias, to]) { const p = await v.at(sq); await v.page.mouse.move(p.x, p.y, { steps: 22 }); await v.wait(1000); }
+    await v.page.mouse.up(); await v.wait(300); await v.page.mouse.move(1300, 700, { steps: 25 });
+  };
+  await v.wait(4200);
+  await hold("e2", ["e3"], "e4"); await v.wait(2200);
+  for (let i = 0; i < 9; i++) {
+    const { fen, right, over } = await v.read(); if (over) break;
+    const chess = legal(fen, right); let pick = null;
+    for (let k = 0; k < 50 && i > 0 && slips < 3; k++) {
+      const s = await v.shadow();
+      if (s.slip && s.ghost && s.light > 0.4) { await v.wait(500); const again = await v.shadow(); const m = chess.moves({ verbose: true }).filter((it) => it.to === again.ghost); if (again.slip && m.length) { pick = [m[0].from, m[0].to]; slips++; await v.shot(`slip${slips}-a`); break; } }
+      await v.wait(130);
+    }
+    const all = chess.moves({ verbose: true }), planned = PLAN.find(([a, b]) => all.some((m) => m.from === a && m.to === b && safeOf(chess, m)));
+    const safe = quiet(chess), [from, to] = pick || planned || [safe.from, safe.to], other = all.filter((m) => m.from === from && m.to !== to && safeOf(chess, m)).slice(0, 2).map((m) => m.to);
+    await hold(from, pick ? [] : other, to);
+    if (pick) for (const [n, ms] of [["b", 250], ["c", 500], ["d", 500], ["e", 500], ["f", 400], ["g", 400], ["h", 500]]) { await v.wait(ms); await v.shot(`slip${slips}-${n}`); }
+    v.say({ i, move: from + to, answered: pick ? "slip" : 0, line: (await v.read()).line });
+    await v.wait(2300);
+  }
+  v.say({ end: (await v.read()).line, slips });
+};
 const again = async (v) => {
   const press = (which) => v.page.locator(`.view.is-active .first-turns [data-turn="${which}"]:visible`).first().click();
   await v.wait(600); await v.move("e2", "e4"); await v.wait(200); await press("undo"); await v.wait(1500); await v.shot("01-undone");
@@ -136,10 +166,10 @@ const again = async (v) => {
 const RUNS = [
   ["desktop", "intro", "scout", intro, { video: false }],
   ["desktop", "natural", "scout", game(STYLES.natural, { shots: [0, 1, 3], moves: 9, idle: [2, 4] })],
+  ["desktop", "demo", "scout", demo], ["phone", "demo", "scout", demo],
   ["desktop", "hunt", "scout", game(STYLES.natural, { hunt: true, shots: [2, 3, 4], moves: 9 }), { seed: 12 }],
   ["desktop", "careless", "scout", game(STYLES.careless, { quick: true, moves: 16, sweep: 3 }), { seed: 11 }],
   ["phone", "natural", "scout", game(STYLES.natural, { shots: [0, 1, 3], moves: 9, idle: [2, 4] })],
-  ["phone", "hunt", "scout", game(STYLES.natural, { hunt: true, moves: 9 }), { seed: 23 }],
   ["phone", "careless", "scout", game(STYLES.careless, { quick: true, moves: 14 }), { seed: 5 }],
   ["small", "look", "scout", look, { video: false }], ["tablet", "look", "scout", look, { video: false }], ["laptop", "look", "scout", look, { video: false }], ["landscape", "look", "scout", look, { video: false }],
   ["desktop", "again", "scout", again, { seed: 3 }],
