@@ -75,8 +75,28 @@ export function pressuresOf(before, uci) {
     const wish = gone.sort((a, b) => near(a, "d5") + near(a, "e5") - near(b, "d5") - near(b, "e5"))[0];
     if (wish) add("shut", 0.13 + 0.04 * Math.min(3, gone.length) + (left < 2 ? 0.14 : 0) + (man.type === "q" ? -0.08 : 0), least(chess, fresh(wish)), [man.square], { square: wish });
   }
+
+  // A square that one of White's men could not get to before, and from which it
+  // would attack something next.
+  const next = (board) => new Chess(board.fen().replace(/ [wb] (\S+) \S+/, " w $1 -"));
+  if (!chess.isCheck()) {
+    const could = new Set(before.moves({ verbose: true }).map((move) => move.from + move.to)), plan = next(chess);
+    for (const move of plan.moves({ verbose: true })) {
+      if (move.captured || move.piece === "k" || could.has(move.from + move.to) || (move.from === to && could.has(from + move.to)) || Number(move.to[1]) < 4) continue;
+      plan.move(move);
+      if (!gainOn(plan, move.to, "b")) {
+        const prey = men.filter(({ square, type }) => plan.attackers(square, "w").includes(move.to) && !chess.attackers(square, "w").length && (WORTH[type] > WORTH[move.piece] || gainOn(plan, square, "w") > 0)).sort((a, b) => WORTH[b.type] - WORTH[a.type])[0];
+        if (prey) add("loom", 0.14 + (WORTH[prey.type] > WORTH[move.piece] ? 0.05 : 0) + (move.from === to ? 0.02 : 0), move.from, [prey.square], { square: move.to });
+      }
+      plan.undo();
+    }
+  }
   return found.sort((a, b) => b.weight - a.weight);
 }
+
+// The pressure to show: the strongest, unless one of its kind was shown just now.
+// `recent` lists the kinds shown, latest first.
+export const pickPressure = (found, recent) => found.map((it) => ({ it, worth: it.weight - (it.kind === recent[0] ? 0.14 : 0) - (it.kind === recent[1] ? 0.06 : 0) })).sort((a, b) => b.worth - a.worth)[0]?.it || null;
 
 // What the answer to a pressure is: how it goes, and whom it concerns. `chess` is
 // the position it is played in.
