@@ -142,7 +142,7 @@ const real = (style) => async (ctx) => {
   await ctx.wait(1500); await ctx.shot("ready");
   for (let i = 0; i < 26; i++) {
     const { fen, target } = await page.evaluate(() => { const h = document.querySelector(".view.is-active [data-fen]"); return { fen: h?.dataset.fen, target: h?.dataset.target }; });
-    if (!fen) break;
+    if (!fen || await page.locator(".view.is-active .target-end").count()) break;
     const chess = new Chess(fen);
     if (chess.isGameOver()) break;
     if (chess.turn() !== "w") { await ctx.wait(500); continue; }
