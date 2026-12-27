@@ -175,8 +175,8 @@ const again = async (v) => {
   await game(STYLES.natural, { intro: 300, moves: 4, quick: true, sweep: 1 })(v);
 };
 const RUNS = [
-  ["desktop", "demo", "scout", casual({ plan: "king", stay: true, pace: 900, moves: 8 }), { seed: 9 }],
-  ["phone", "demo", "scout", casual({ plan: "queen", stay: true, pace: 900, moves: 8 }), { seed: 9 }],
+  ["desktop", "demo", "scout", casual({ plan: "king", stay: true, pace: 620, moves: 8 }), { seed: 9 }],
+  ["phone", "demo", "scout", casual({ plan: "queen", stay: true, pace: 620, moves: 8 }), { seed: 9 }],
   ["desktop", "stills", "scout", casual({ plan: "king", stay: true, shots: true, moves: 6 }), { video: false, seed: 9 }],
   ["phone", "stills", "scout", casual({ plan: "queen", stay: true, shots: true, moves: 5 }), { video: false, seed: 9 }],
   ...[21, 22, 23, 24, 25, 26].map((seed) => ["desktop", `casual${seed}`, "scout", casual(), { video: false, seed }]),
