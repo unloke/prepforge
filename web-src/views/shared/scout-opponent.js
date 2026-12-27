@@ -165,8 +165,7 @@ export function mountShow({ host, board, clock, line, tell, title }) {
   }
   // From where a man stands, or would, to the queen.
   function pointAt(from, to) {
-    const old = aim.querySelector(".is-line");
-    old?.remove();
+    aim.querySelector(".is-line")?.remove();
     if (!from) return;
     const el = svgEl("path", { class: "is-line", transform: "scale(.08)" }, aim), hop = Math.abs((centerOf(from).x - centerOf(to).x) * (centerOf(from).y - centerOf(to).y)) === 2;
     void tween(150, (k) => el.setAttribute("d", inkArrow({ from: squareCenter(from, "white"), to: squareCenter(to, "white"), elbow: hop ? 1 : 0, short: 3, upto: Math.max(0.02, k), scale: 0.95 })));
@@ -295,12 +294,12 @@ export function mountShow({ host, board, clock, line, tell, title }) {
       lookAt(move.to);
       if (move.captured === "q") await caught(move, signal);
       if (chess.isGameOver()) return void await end(signal);
-      if (beaten(chess)) return void await resign(signal);
+      if (beaten(chess, scares.length)) return void await resign(signal);
       if (chased(chess)) await answerChase(move, signal);
       else await answer(signal);
       if (signal.aborted) return;
       if (chess.isGameOver()) return void await end(signal);
-      if (beaten(chess)) return void await resign(signal);
+      if (beaten(chess, scares.length)) return void await resign(signal);
       rest(4200);
     } catch (error) { stopped(error); }
   }
@@ -343,7 +342,6 @@ export function mountShow({ host, board, clock, line, tell, title }) {
     if (plan?.caught && !plan.uci) {
       octopus.feel("oops");
       await wait(500 / rate, signal);
-      shiver();
       return void await answer(signal, null);
     }
     if (!plan?.uci) return void await answer(signal, null);
@@ -522,7 +520,7 @@ export function mountShow({ host, board, clock, line, tell, title }) {
     if (!arm.busy) Object.assign(arm, shoulder());
   }
   for (const moves of OLD_GAMES) deal(moves);
-  const layout = new ResizeObserver(place);
+  const layout = new ResizeObserver(() => requestAnimationFrame(place));
   for (const el of [board.board, ask, host, seat]) layout.observe(el);
   place();
   let before = null;

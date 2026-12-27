@@ -1,3 +1,4 @@
+import { Chess } from "chess.js";
 import { WORTH, centerOf, gainOn, nameOf } from "./position-marks.js";
 
 // The opponent of Scout's first screen and its one habit: its queen comes out
@@ -149,7 +150,12 @@ export function habitReply(chess, times) {
     return null;
   }
   const meal = runs.filter(({ takes }) => takes > 0).sort((a, b) => b.takes + (b.hits ? 0.5 : 0) - a.takes - (a.hits ? 0.5 : 0))[0];
-  return meal ? { uci: meal.uci, meal: true } : null;
+  if (meal) return { uci: meal.uci, meal: true };
+  // Out of everyone's reach it gets bored, and goes where there is something on.
+  const [, , castles] = chess.fen().split(" ");
+  if (chasesOf(new Chess(chess.fen().replace(/ b .*/, ` w ${castles} - 0 1`)), queen).length) return null;
+  const jaunt = runs.filter(({ hits }) => hits).sort((a, b) => a.outs - b.outs)[0];
+  return jaunt ? { uci: jaunt.uci, out: true } : null;
 }
 
 // Among sound moves: never a mate, never the queen's way home, and rather one
@@ -172,9 +178,10 @@ export function soundOnes(chess, replies) {
 }
 
 const leadOf = (chess) => chess.board().flat().reduce((sum, man) => sum + (!man || man.type === "k" ? 0 : man.color === "w" ? WORTH[man.type] : -WORTH[man.type]), 0);
-// It gives up with its queen, unless the queens were traded; or far behind.
-export const beaten = (chess) => {
-  if (!queenOf(chess) && chess.findPiece({ type: "q", color: "w" }).length) return true;
+// It gives up with its queen, unless the queens were traded before any chase; or
+// far behind.
+export const beaten = (chess, times) => {
+  if (!queenOf(chess) && (times || chess.findPiece({ type: "q", color: "w" }).length)) return true;
   const back = chess.turn() === "b" ? Math.max(0, ...chess.board().flat().filter((man) => man?.color === "w" && man.type !== "k").map(({ square }) => gainOn(chess, square, "b"))) : 0;
   return leadOf(chess) - back >= (queenOf(chess) ? 6 : 1);
 };

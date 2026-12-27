@@ -31,14 +31,14 @@ it("plays", { timeout: 100000 }, () => {
       while (c.history().length < 44) {
         c.move(style(c));
         if (c.isGameOver()) { end = c.isCheckmate() ? "win" : "draw"; break; }
-        if (beaten(c)) { end = "win"; break; }
+        if (beaten(c, times)) { end = "win"; break; }
         if (chased(c)) times++;
         const t = performance.now(), plan = habitReply(c, times); ms.push(performance.now() - t);
         const uci = plan?.uci || pickReply(soundOnes(c, repliesTo(c.fen()))).uci;
         c.move(uci);
         if (outAt === null && queenOf(c) !== "d8") { outAt = c.history().length / 2; first[queenOf(c)] = (first[queenOf(c)] || 0) + 1; }
         if (c.isGameOver()) { end = c.isCheckmate() ? "LOSS" : "draw"; break; }
-        if (beaten(c)) { end = "win"; break; }
+        if (beaten(c, times)) { end = "win"; break; }
       }
       const trail = trailOf(c.history({ verbose: true }));
       ends[end] = (ends[end] || 0) + 1; hits.push(times); if (outAt) out.push(outAt); if (end === "win") len.push(Math.ceil(c.history().length / 2));
