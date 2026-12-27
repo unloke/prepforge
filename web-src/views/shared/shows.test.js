@@ -175,7 +175,7 @@ describe("the carrot and the horses", () => {
     expect(jumpsOf(queen).some(({ taken }) => taken === "q")).toBe(false);
   });
 
-  it("counts its bites, and gives up after five", () => {
+  it("counts its bites, and gives up when there is little left", () => {
     const chess = after("Nf3 e5 Nxe5 Qf6 Nxf7 h6");
     expect([story(chess).bites, story(chess).homeOf("f7"), beaten(chess)]).toEqual([2, "g1", false]);
     chess.move("Nxh8"); chess.move("a6"); chess.move("Ng6"); chess.move("a5"); chess.move("Nxf8");

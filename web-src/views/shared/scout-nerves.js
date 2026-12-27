@@ -88,7 +88,7 @@ function missed(move, jumps, dry) {
   if (!jump) return 0;
   if (jumps.some(({ taken }) => taken === "q")) return Math.min(4, dry) - 7;
   if (jump.fork > 1) return 4 + Math.min(jump.worth, WORTH.q) * 0.35;
-  if (!jump.taken || jump.taken === "p") return 1.1;
+  if (!jump.taken || jump.taken === "p") return 1.6;
   return (jump.to === move.to ? -5 : -1.5) - WORTH[jump.taken] * 0.4 + Math.min(4, dry) * 1.5;
 }
 
@@ -143,5 +143,5 @@ export function storyOf(history) {
 
 // It gives up when it is well behind, sooner in a long game, or when the horses
 // have left nothing of it to bite.
-export const MOST = 5;
+const MOST = 4;
 export const beaten = (chess) => leadOf(chess) >= Math.max(3, 6 - Math.floor(chess.history().length / 16)) || storyOf(chess.history({ verbose: true })).bites >= MOST;
