@@ -36,7 +36,7 @@ export const ACTS = {
   fork: {
     on: (spot, ms, far, { by }, i) => { const away = unit(by, spot), k = Math.max(0, Math.sin((ms / 1100) * TAU + i * Math.PI)); return along(away, (0.08 + 0.26 * k) * far, { y: away.y * (0.08 + 0.26 * k) * far - 0.16 * k * far, turn: side(away.x) * (6 + 16 * k) * far + Math.sin(ms / 30) * 3 * far }); },
   },
-  // A square is no longer to be had, or something is there: it bumps against it.
+  // Nowhere to go, nothing to take, or something in the way: it bumps against it.
   shut: { on: (spot, ms, far, { square }) => bump(spot, square, ms, far, 0.62) },
   spoil: { on: (spot, ms, far, { square }) => bump(spot, square, ms, far, 0.55, 1700) },
   block: { on: (spot, ms, far, { square }) => bump(spot, square, ms, far, 0.3, 1100) },
@@ -56,6 +56,4 @@ export const ACTS = {
     on: (spot, ms, far, { by }) => { const k = Math.sin(ms / 300), way = unit(spot, by); return along(way, (0.2 + 0.09 * k) * far, { turn: side(way.x) * (9 + 5 * k) * far + Math.sin(ms / 26) * 1.6 * far, tall: -0.05 * far }); },
     by: (spot, ms, far, { on }) => { const k = Math.sin(ms / 300), way = unit(spot, on[0]); return along(way, (0.16 - 0.09 * k) * far, { turn: side(way.x) * (8 - 5 * k) * far + Math.sin(ms / 27) * 1.6 * far }); },
   },
-  // Something will come at it next: it turns to look, and edges off.
-  loom: { on: (spot, ms, far, { square }) => { const away = unit(square, spot), k = (ms % 1900) / 1900, look = hump(k, 0, 0.16, 0.4, 0.55), off = hump(k, 0.42, 0.58, 0.8, 1); return along(away, (0.2 * off - 0.1 * look) * far, { turn: side(away.x) * (12 * off - 15 * look) * far, tall: 0.1 * look * far }); } },
 };

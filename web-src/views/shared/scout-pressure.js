@@ -6,7 +6,7 @@ import { WORTH, centerOf, gainOn, linesOf, nameOf } from "./position-marks.js";
 // move and true of the position after it. A pressure is
 // { kind, weight, by, on, ties, square }: `by` is the white man it comes from,
 // `on` the black men it bears on, `ties` the men that stand by them, `square` one
-// that is no longer to be had. Weights run from 0 to 1.
+// that it is about. Weights run from 0 to 1.
 
 const CENTER = /[cdef]/;
 const near = (a, b) => { const p = centerOf(a), q = centerOf(b); return Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)); };
@@ -29,8 +29,9 @@ export function pressuresOf(before, uci) {
     const by = least(chess, fresh(square));
     if (!by || (bold && by === to)) continue;
     const gain = gainOn(chess, square, "w"), dear = WORTH[type] - WORTH[chess.get(by).type], guard = least(chess, guards(square)) || null;
+    if (!gain && dear <= 0 && type === "p") continue;
     if (gain || dear > 0) hits.push({ square, by });
-    add("hit", gain || dear > 0 ? 0.3 + 0.06 * Math.min(9, Math.max(gain, dear)) : type === "p" ? 0.12 : 0.24, by, [square], { ties: guard && guard !== king ? [guard] : [] });
+    add("hit", gain || dear > 0 ? 0.3 + 0.06 * Math.min(9, Math.max(gain, dear)) : 0.24, by, [square], { ties: guard && guard !== king ? [guard] : [] });
   }
   const both = hits.filter(({ by }) => by === to);
   if (both.length + (chess.isCheck() ? 1 : 0) > 1) add("fork", 0.72, to, [...(chess.isCheck() ? [king] : []), ...both.map(({ square }) => square)].slice(0, 2));
@@ -67,21 +68,15 @@ export function pressuresOf(before, uci) {
   const ahead = to[0] + (Number(to[1]) + 1), stopped = chess.get(ahead);
   if (stopped?.type === "p" && stopped.color === "b") add("block", chess.get(to).type === "p" ? 0.2 : 0.16, to, [ahead], { square: to });
 
-  // Squares that a man could have gone to before, and would be lost on now.
+  // A man out on the board that has next to nowhere left to go, and just lost a
+  // square that it had.
   const old = new Chess(before.fen().replace(/ w (\S+) \S+/, " b $1 -"));
-  const lostOn = (board, square, man) => {
-    const goes = board.moves({ square: man.square, verbose: true }).find((move) => move.to === square);
-    if (!goes) return false;
-    board.move(goes);
-    const lost = gainOn(board, square, "w") > 0;
-    board.undo();
-    return lost;
-  };
-  for (const man of men) if (/[nbqp]/.test(man.type) && !hits.some(({ square }) => square === man.square)) {
-    const goes = chess.moves({ square: man.square, verbose: true }).filter((move) => !move.captured).map((move) => move.to);
-    const gone = goes.filter((at) => at !== from && fresh(at).length && lostOn(chess, at, man) && !lostOn(old, at, man)), left = gone.length ? goes.filter((at) => !lostOn(chess, at, man)).length : 0;
-    const wish = gone.sort((a, b) => near(a, "d5") + near(a, "e5") - near(b, "d5") - near(b, "e5"))[0];
-    if (wish && man.type === "p") { if (CENTER.test(wish[0])) add("shut", /[de]/.test(wish[0]) ? 0.12 : 0.1, least(chess, fresh(wish)), [man.square], { square: wish }); } else if (wish) add("shut", 0.13 + 0.04 * Math.min(3, gone.length) + (left < 2 ? 0.14 : 0) + (man.type === "q" ? -0.08 : 0), least(chess, fresh(wish)), [man.square], { square: wish });
+  const holds = (board, { square: at }) => board.moves({ square: at, verbose: true }).map(({ lan }) => lan).filter((lan) => { board.move(lan); const safe = !gainOn(board, lan.slice(2, 4), "w"); board.undo(); return safe; }).map((lan) => lan.slice(2, 4));
+  for (const man of men) if (/[nbrq]/.test(man.type) && man.square[1] !== "8" && !chess.isCheck()) {
+    const left = holds(chess, man);
+    if (left.length > 1) continue;
+    const gone = holds(old, man).filter((at) => at !== from && !left.includes(at) && fresh(at).length)[0];
+    if (gone) add("shut", left.length ? 0.34 : 0.46, least(chess, fresh(gone)), [man.square], { square: gone });
   }
 
   // What a man was about to take, and now cannot: held after all, or gone.
@@ -91,22 +86,6 @@ export function pressuresOf(before, uci) {
     const eager = least(chess, before.attackers(square, "b").filter((at) => chess.get(at)?.color === "b" && chess.get(at).type !== "k"));
     if (eager && !(bold && square === from)) add("spoil", 0.2 + 0.03 * Math.min(5, worth), to, [eager], { square });
   }
-
-  // A square that one of White's men could not get to before, and from which it
-  // would attack something next.
-  const next = (board) => new Chess(board.fen().replace(/ [wb] (\S+) \S+/, " w $1 -"));
-  if (!chess.isCheck()) {
-    const could = new Set(before.moves({ verbose: true }).map((move) => move.from + move.to)), plan = next(chess);
-    for (const move of plan.moves({ verbose: true })) {
-      if (move.captured || move.piece === "k" || could.has(move.from + move.to) || (move.from === to && could.has(from + move.to)) || Number(move.to[1]) < 4) continue;
-      plan.move(move);
-      if (!gainOn(plan, move.to, "b")) {
-        const prey = men.filter(({ square, type }) => plan.attackers(square, "w").includes(move.to) && !chess.attackers(square, "w").length && (WORTH[type] > WORTH[move.piece] || gainOn(plan, square, "w") > 0)).sort((a, b) => WORTH[b.type] - WORTH[a.type])[0];
-        if (prey) add("loom", 0.14 + (WORTH[prey.type] > WORTH[move.piece] ? 0.05 : 0) + (move.from === to ? 0.02 : 0), move.from, [prey.square], { square: move.to });
-      }
-      plan.undo();
-    }
-  }
   return found.sort((a, b) => b.weight - a.weight);
 }
 
@@ -114,14 +93,32 @@ export function pressuresOf(before, uci) {
 // `recent` lists the kinds shown, latest first.
 export const pickPressure = (found, recent) => found.map((it) => ({ it, worth: it.weight - (it.kind === recent[0] ? 0.2 : 0) - (it.kind === recent[1] ? 0.08 : 0) })).sort((a, b) => b.worth - a.worth)[0]?.it || null;
 
-// What the answer to a pressure is: how it goes, and whom it concerns. `chess` is
-// the position it is played in.
+// Whether a pressure is off, in the position after the answer. `went` is where the
+// man that answered came from and stands now.
+function isOver(chess, { kind, on, by, square, ties }, [from, to]) {
+  if (chess.get(by)?.color !== "w" || on[0] === from) return true;
+  const helped = (at) => chess.attackers(at, "b").includes(to);
+  if (kind === "hit" || kind === "clash") return helped(on[0]) || !chess.attackers(on[0], "w").includes(by);
+  if (kind === "pin") return ties[0] === from || !linesOf(chess, { square: by, type: chess.get(by).type }).some(([front, behind]) => front?.square === on[0] && behind?.square === ties[0]);
+  if (kind === "king") return square === on[0] || helped(square) || !chess.attackers(square, "w").includes(by);
+  if (kind === "fork") return on.every((at) => at === from || !gainOn(chess, at, "w"));
+  return kind === "torn" && ties.some((at) => at === from || helped(at));
+}
+
+// How an answer goes, whom it concerns, and whether it takes the pressure off.
+// `chess` is the position it is played in.
 export function mannerOf(chess, uci, pressure) {
   const from = uci.slice(0, 2), to = uci.slice(2, 4), play = new Chess(chess.fen()), move = play.move({ from, to, promotion: uci[4] });
-  if (move.captured) return { manner: "take", other: to };
-  const struck = menOf(play, "w").filter(({ square, type }) => play.attackers(square, "b").some((at) => at === to || !chess.attackers(square, "b").includes(at)) && !chess.attackers(square, "b").includes(from) && (type === "k" || gainOn(play, square, "b") > 0 || WORTH[type] > WORTH[move.piece])).sort((a, b) => WORTH[b.type] - WORTH[a.type])[0];
-  if (pressure?.on.includes(from)) return { manner: "flee", other: struck?.square || null };
-  if (struck) return { manner: "counter", other: struck.square };
-  const held = pressure?.on.find((at) => play.get(at)?.color === "b" && play.attackers(at, "b").includes(to));
-  return held ? { manner: "guard", other: held } : { manner: "firm", other: null };
+  const solved = !!pressure && isOver(play, pressure, [from, to]), tell = (manner, other = null) => ({ manner, other, solved });
+  if (move.captured) return tell("take", to);
+  if (move.isKingsideCastle() || move.isQueensideCastle()) return tell("castle");
+  if (pressure?.on.includes(from)) return tell("flee");
+  const held = pressure && (pressure.kind === "king" ? [pressure.square] : pressure.on).find((at) => play.get(at)?.color === "b" && play.attackers(at, "b").includes(to));
+  if (held) return tell("guard", held);
+  const { y } = centerOf(to), foes = menOf(play, "w").filter(({ square }) => play.attackers(square, "b").includes(to) && !chess.attackers(square, "b").includes(from)).sort((a, b) => WORTH[b.type] - WORTH[a.type]);
+  // A pawn goes up to a pawn of yours, beside it or right in its way.
+  const met = move.piece === "p" && (foes.find(({ type, square }) => type === "p" && centerOf(square).y > y)?.square || (play.get(to[0] + (Number(to[1]) - 1))?.color === "w" && to[0] + (Number(to[1]) - 1)));
+  if (met && play.get(met).type === "p") return tell("meet", met);
+  const aimed = foes.find(({ type }) => type !== "k" && type !== "p") || foes.find(({ type }) => type !== "k");
+  return aimed ? tell("aim", aimed.square) : tell("firm");
 }

@@ -140,7 +140,7 @@ const PLANS = {
 };
 // A visitor who knows nothing of uneasy squares: takes a natural man, carries it over one or two squares, lets go.
 // `stay` lets the last square be one that upset the other side, if it met one.
-const casual = ({ stay = false, moves = 7, pace = 620, shots = false, plan = null } = {}) => async (v) => {
+const casual = ({ stay = false, moves = 7, pace = 620, shots = false, plan = null, taps = 99 } = {}) => async (v) => {
   const t0 = Date.now(), kinds = [], felt = []; let upset = 0, early = 0, over20 = 0, quickest = [];
   await v.wait(1200);
   for (let i = 0; i < moves; i++) {
@@ -150,15 +150,16 @@ const casual = ({ stay = false, moves = 7, pace = 620, shots = false, plan = nul
     const pick = sane ? { from: sane[0], to: sane[1] } : opening(chess, i) || quiet(chess), n = String(i + 1).padStart(2, "0"), before = (await v.read()).men;
     const vias = chess.moves({ square: pick.from, verbose: true }).filter((m) => m.to !== pick.to && safeOf(chess, m) && !(plan && m.piece === "n" && /[ah]|[de]2/.test(m.to))).map((m) => m.to).slice(0, 2);
     let last = pick.to, seen = [];
-    await v.hand.down(pick.from); await v.wait(180);
-    for (const to of [...vias, pick.to]) {
+    if (i >= taps) { const a = await v.at(pick.from), b = await v.at(pick.to); await v.page.touchscreen.tap(a.x, a.y); await v.wait(600); await v.page.touchscreen.tap(b.x, b.y); await v.wait(900); const now = await v.shadow(); felt.push(now.kind || "calm"); seen.push(`tap ${pick.to}>${now.at}(${now.kind})`); vias.length = 0; }
+    else { await v.hand.down(pick.from); await v.wait(180); }
+    for (const to of i >= taps ? [] : [...vias, pick.to]) {
       await v.hand.over(to); const t = Date.now(); let ms = null;
       while (Date.now() - t < pace) { const now = await v.shadow(); if (now.light && ms === null) ms = Date.now() - t; await v.wait(40); }
       const now = await v.shadow(); seen.push(`${to}>${now.at}${now.slip ? "!" : ""}(${now.kind})`); felt.push(now.kind || "calm"); if (now.kind && Date.now() - t0 < 20000 && !kinds.includes(now.kind)) kinds.push(now.kind); quickest.push(ms);
       if (shots) await v.shot(`${n}-a-${to}-${now.kind}`);
       if (now.slip || (stay && now.kind && /hit|king|pin|fork|clash|torn/.test(now.kind))) { upset++; if (Date.now() - t0 < 20000) early++; if (stay) { await v.wait(900); if (shots) await v.shot(`${n}-b-worry`); last = to; break; } }
     }
-    await v.hand.up();
+    if (i < taps) await v.hand.up();
     if (shots) for (const ms of [150, 250, 300, 300, 300, 300, 400]) { await v.wait(ms); await v.shot(`${n}-c${String(Date.now() - t0).padStart(6, "0")}`); }
     const start = Date.now(); let now;
     while (Date.now() - start < 9000) { now = await v.read(); if (now.over || Object.keys(before).some((sq) => /[a-z]/.test(before[sq]) && now.men[sq] !== before[sq] && !/[A-Z]/.test(now.men[sq]))) break; await v.wait(40); }
@@ -177,21 +178,21 @@ const again = async (v) => {
 // Each kind of pressure by itself, at a position made for it.
 const KINDS = {
   hit: ["e4 e5", "g1", "f3"], pin: ["d4 d5 c4 e6 Nc3 Nf6", "c1", "g5"], fork: ["e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 h6", "g5", "f7"], king: ["e4 e5 Nf3 Nc6", "f1", "c4"],
-  clash: ["d4 d5", "c2", "c4"], block: ["e4 e6 d4 d5", "e4", "e5"], shut: ["e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6", "c2", "c3"], spoil: ["e4 e5 Nf3 Nf6", "b1", "c3"], check: ["e4 d6 d4 Nf6 Nc3 g6", "f1", "b5"],
+  clash: ["d4 d5", "c2", "c4"], block: ["e4 e6 d4 d5", "e4", "e5"], torn: ["e4 e5 Nf3 d6 d4 Bg4 Bc4 Nc6", "c1", "e3"], meet: ["e4 e5", "a2", "a3"], aim: ["d4 d5", "h2", "h3"], castle: ["e4 e5 Nf3 Nc6 Bc4 Bc5 d3 Nf6", "e1", "g1"], spoil: ["e4 e5 Nf3 Nf6", "b1", "c3"], check: ["e4 d6 d4 Nf6 Nc3 g6", "f1", "b5"],
 };
 const clip = (kind) => async (v) => {
   const [line, from, to] = KINDS[kind];
   await v.wait(900); await v.page.evaluate((sans) => globalThis.scoutReview(sans), line); await v.wait(700);
   await v.hand.down(from); await v.wait(150); await v.hand.over(to);
-  for (const ms of [120, 200, 250, 250, 300, 300, 300, 300, 300]) { await v.wait(ms); await v.shot(`h${String(Math.round(performance.now()) % 1000000).padStart(6, "0")}`); }
+  for (const ms of [90, 90, 120, 200, 250, 250, 300, 300, 400]) { await v.wait(ms); await v.shot(`h${String(Math.round(performance.now()) % 1000000).padStart(6, "0")}`); }
   v.say({ seen: `${kind}: ${JSON.stringify(await v.shadow())}` });
   await v.wait(900); await v.hand.up();
   for (let i = 0; i < 10; i++) { await v.wait(190); await v.shot(`r${i}`); }
   await v.wait(800);
 };
 const RUNS = [
-  ["desktop", "demo", "scout", casual({ plan: "king", stay: true, pace: 620, moves: 8 }), { seed: 9 }],
-  ["phone", "demo", "scout", casual({ plan: "queen", stay: true, pace: 620, moves: 8 }), { seed: 9 }],
+  ["desktop", "demo", "scout", casual({ plan: "king", stay: true, pace: 1100, moves: 8 }), { seed: 9 }],
+  ["phone", "demo", "scout", casual({ plan: "queen", stay: true, pace: 1100, moves: 9, taps: 5 }), { seed: 9 }],
   ["desktop", "stills", "scout", casual({ plan: "king", stay: true, shots: true, moves: 6 }), { video: false, seed: 9 }],
   ["phone", "stills", "scout", casual({ plan: "queen", stay: true, shots: true, moves: 5 }), { video: false, seed: 9 }],
   ...[21, 22, 23, 24, 25, 26].map((seed) => ["desktop", `casual${seed}`, "scout", casual(), { video: false, seed }]),

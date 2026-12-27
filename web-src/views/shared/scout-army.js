@@ -19,7 +19,7 @@ import { createTaken } from "./taken.js";
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const RUN = 105; // ms the pressure takes over a square
-const WAVE = 1500; // and how often it comes
+const FELT = 560; // and how long it is felt before the answer comes
 const MULL = 1300; // how long a man put on a square with a tap waits there
 const BIG = 0.72; // what shakes the whole army
 const REST = 4000, AGAIN = 9000; // before a man is nudged for a visitor who sits still
@@ -27,14 +27,14 @@ const REST = 4000, AGAIN = 9000; // before a man is nudged for a visitor who sit
 export function mountShow({ host, board, clock, stack, line, tell }) {
   const { tween, wait, every } = clock, finale = createFinale({ board, clock }), showTaken = createTaken({ board, line, clock }), walk = createWalk({ board, clock }), foresight = createForesight();
   const ground = svgEl("svg", { class: "ground", viewBox: "0 0 8 8", "aria-hidden": "true" });
-  const cord = svgEl("path", { class: "cord" }, ground), pit = svgEl("g", {}, ground), dim = svgEl("rect", { class: "dim", width: 0.96, height: 0.96, rx: 0.06 }, ground), waves = [0, 1, 2, 3].map(() => svgEl("path", { class: "wave" }, ground));
+  const cord = svgEl("path", { class: "cord" }, ground), pit = svgEl("g", {}, ground), dim = svgEl("rect", { class: "dim", width: 0.96, height: 0.96, rx: 0.06 }, ground), gusts = [0, 1].map(() => svgEl("path", { class: "gust" }, ground));
   stack.append(ground);
   let chess = new Chess(), over = false, work = new AbortController(), nudge = new AbortController(), rate = 1;
   let now = 0, touched = 0, under = null, holding = null, worth = null;
   let seen = null; // the move being weighed: { uci, plan }
   let scene = null; // the pressure acted out: { kind, weight, by, on, ties, square, spots, since }
   let tapped = null; // a man put on a square with a tap: { uci, since }
-  let feint = null; // a white man that the answer frightens: { square, by }
+  let feint = null; // a white man that the answer goes up to: { square, by, act, far }
   let recent = [], chosen = new Map(); // kinds of pressure shown, latest first; and by move, this turn's
   const stopped = (error) => { if (error?.name !== "AbortError") throw error; };
   const manOn = (at) => board.squares.get(at)?.querySelector(".piece:not(.piece-caught)");
@@ -100,6 +100,11 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     const ms = now - scene.since - RUN * gap(scene.spots.by, spot);
     return ms < 0 && !stillMotion() ? null : ACTS[scene.kind][role](spot, stillMotion() ? 330 : ms, strength(), scene.spots, i);
   }
+  // The answer takes the pressure off: they straighten up.
+  function relieve() {
+    ease.to = 0;
+    for (const at of scene?.on || []) { const man = army.get(at); if (man && !man.act) man.squash.speed = 5.5; }
+  }
   const css = ({ x, y, turn, tall }, square) => `translate(${(x * square).toFixed(2)}px, ${(y * square).toFixed(2)}px) rotate(${turn.toFixed(2)}deg) scale(${(1 / Math.sqrt(1 + tall)).toFixed(3)}, ${(1 + tall).toFixed(3)})`;
 
   // White men take part too: one that pushes, or one that the answer frightens.
@@ -108,25 +113,23 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     const worn = new Map();
     const dress = (el, pose) => { if (el) { worn.set(el, true); el.style.transform = css(pose, square); el.closest(".square")?.classList.add("is-out"); } };
     if (scene && ACTS[scene.kind].by) dress(chess.turn() === "w" && scene.by === seen?.uci.slice(2, 4) ? board.ghost?.querySelector(".piece") || (tapped && manOn(tapped.uci.slice(0, 2))) : manOn(scene.by), poseOf({ role: "by", i: 0 }, scene.spots.by) || { x: 0, y: 0, turn: 0, tall: 0 });
-    if (feint) dress(manOn(feint.square), ACTS.hit.on(centerOf(feint.square), now, 0.8, { by: centerOf(feint.by) }));
+    if (feint && acting()?.act.landed) dress(manOn(feint.square), ACTS[feint.act].on(centerOf(feint.square), now, feint.far, { by: centerOf(feint.by) }));
     for (const el of dressed.keys()) if (!worn.has(el)) { el.style.transform = ""; el.closest(".square")?.classList.remove("is-out"); }
     dressed.clear();
     for (const el of worn.keys()) dressed.set(el, true);
   }
 
-  // The pressure itself: fronts that run from the man it comes from to those it
-  // bears on, like wind over the squares.
+  // The pressure itself: a gust that shoots from the white man to those it bears on,
+  // once as it arrives and once as it lands.
   function blow() {
-    const goals = scene && !stillMotion() ? (scene.kind === "hit" || scene.kind === "pin" || scene.kind === "fork" || scene.kind === "clash" ? scene.spots.on : [scene.spots.square || scene.spots.on[0]]) : [];
-    waves.forEach((wave, i) => {
-      const goal = goals[Math.floor(i / 2) % Math.max(1, goals.length)], used = goal && (i < 2 * goals.length), long = goal ? gap(scene.spots.by, goal) : 0;
-      const ms = used ? (now - scene.since) % WAVE - (i % 2) * 130 : -1, k = long > 0.3 ? ms / (RUN * long) : 2;
-      if (!used || ms < 0 || k > 1) { wave.style.opacity = 0; return; }
-      const { by } = scene.spots, x = lerp(by.x, goal.x, k), y = lerp(by.y, goal.y, k), dx = (goal.x - by.x) / long, dy = (goal.y - by.y) / long, wide = 0.3 + 0.1 * k, bend = 0.17;
-      wave.setAttribute("d", `M${x - dy * wide - dx * bend} ${y + dx * wide - dy * bend}Q${x + dx * bend} ${y + dy * bend} ${x + dy * wide - dx * bend} ${y - dx * wide - dy * bend}`);
-      wave.style.opacity = 0.75 * Math.sin(Math.PI * Math.min(1, k * 0.9 + 0.1)) * Math.min(1.3, press.at) * (0.6 + 0.4 * ease.at);
+    const goals = !scene || stillMotion() ? [] : /shut|spoil|king/.test(scene.kind) ? [scene.spots.square] : scene.spots.on;
+    gusts.forEach((gust, i) => {
+      const goal = goals[i], { by } = scene?.spots || {}, long = goal ? gap(by, goal) : 0, k = long > 0.3 ? (now - scene.since) / (RUN * long) : 9;
+      if (k > 1.9) { gust.setAttribute("d", ""); return; }
+      const at = (part) => ({ x: lerp(by.x, goal.x, part), y: lerp(by.y, goal.y, part) }), head = out(Math.min(1, k)), tail = Math.max(0, (k - 0.75) / 1.15);
+      gust.setAttribute("d", ribbon(curve(at(tail), at(head * 0.94), 0, 14), (part) => (0.1 + 0.34 * part) * (1 - 0.6 * tail)));
     });
-    const shut = scene?.square && /shut|loom/.test(scene.kind) && now - scene.since > RUN * gap(scene.spots.by, scene.spots.square);
+    const shut = scene?.kind === "shut" && now - scene.since > RUN * gap(scene.spots.by, scene.spots.square);
     if (shut) { dim.setAttribute("x", scene.spots.square.x - 0.48); dim.setAttribute("y", scene.spots.square.y - 0.48); }
     dim.classList.toggle("is-on", !!shut);
   }
@@ -176,8 +179,11 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       mood.to = part ? 1 : 0;
       for (const spring of [x, y, fear, squash, mood]) spring.step(ms);
       const left = Math.hypot(goal.x - x.at, goal.y - y.at), away = Math.hypot(x.at, y.at), f = Math.max(0, fear.at);
-      if (act && on > 0.9 && !act.landed && left < 0.08) { act.landed = true; squash.speed = -5; if (act.leads && !act.wrong) ease.to = act.relief; }
-      const pose = { x: x.at, y: y.at, turn: 0, tall: squash.at }, shake = still ? 0 : Math.sin(t / 23 + phase);
+      // One thing at a time: as the answer sets out, the men under pressure quiet down.
+      if (act?.leads && now > act.since) ease.to = Math.min(ease.to, 0.35);
+      if (act && on > 0.9 && !act.landed && left < 0.08) { act.landed = true; squash.speed = -5; if (act.leads && act.solved) relieve(); }
+      if (act?.landed && feint?.act === "clash") { const spot = centerOf(feint.square), push = ACTS.clash.by(act.to, now, 0.5, { on: [spot] }); man.push = push; } else man.push = null;
+      const pose = { x: x.at + (man.push?.x || 0), y: y.at + (man.push?.y || 0), turn: man.push?.turn || 0, tall: squash.at }, shake = still ? 0 : Math.sin(t / 23 + phase);
       if (act) {
         pose.y -= Math.min(0.35, left * 0.3) + (away > 0.1 ? 0.05 : 0);
         if (act.wrong) { const w = Math.min(1, away * 2); pose.turn += shake * 4 * w + (still ? 12 : 12 * Math.sin(t / 190)) * w; pose.x += shake * 0.03 * w; pose.tall -= 0.08 * w; }
@@ -234,12 +240,12 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     recall();
     feint = null;
     if (plan) {
-      const { manner, other } = mannerOf(new Chess(foresight.fenOf(seen.uci)), plan.uci, pressure);
-      Object.assign(seen, { manner, other });
+      const { manner, other, solved } = mannerOf(new Chess(foresight.fenOf(seen.uci)), plan.uci, pressure);
+      Object.assign(seen, { manner, other, solved });
       // First the pressure is felt, then the answer comes of it.
-      const reach = pressure ? RUN * Math.min(4, gap(centerOf(pressure.by), centerOf(pressure.on[0]))) + 260 : 0;
-      send(plan.uci, { doubt: weight > 0.25 ? weight : 0, wrong: plan.wrong, since: Math.max(now, (scene?.since ?? now) + reach), relief: { guard: 0.35, take: 0.4, counter: 0.6 }[manner] || 0.8 });
-      if (manner === "counter" && other !== seen.uci.slice(0, 2) && (other !== seen.uci.slice(2, 4) || chess.turn() === "b")) feint = { square: other, by: at };
+      const reach = pressure ? RUN * Math.min(4, gap(centerOf(pressure.by), centerOf(pressure.on[0]))) + FELT + 200 * weight : 0;
+      send(plan.uci, { doubt: weight > 0.25 ? weight : 0, wrong: plan.wrong, since: Math.max(now, (scene?.since ?? now) + reach), solved: solved && !plan.wrong });
+      if (/meet|aim/.test(manner) && other !== seen.uci.slice(0, 2) && (other !== seen.uci.slice(2, 4) || chess.turn() === "b")) feint = { square: other, by: at, act: manner === "meet" ? "clash" : "hit", far: manner === "meet" ? 0.55 : 0.75 };
     }
     frighten(weight >= BIG ? 0.8 * weight : 0, pressure?.by);
     if (plan?.wrong) breakUp(at);
@@ -263,7 +269,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   const go = (uci, upto, ms, signal) => { for (const one of [uci, rookOf(uci)]) { const act = one && army.get(one.slice(0, 2))?.act; if (act) act.upto = upto; } return wait(ms / rate, signal); };
 
   async function reply({ uci, wrong, instead }, signal) {
-    const to = uci.slice(2, 4), other = instead && instead.slice(0, 2) !== uci.slice(0, 2) ? instead : null, weight = seen.pressure?.weight || 0, { manner } = seen;
+    const to = uci.slice(2, 4), other = instead && instead.slice(0, 2) !== uci.slice(0, 2) ? instead : null, weight = seen.pressure?.weight || 0, { manner, solved } = seen;
     // Hard pressed, another nearly goes; mistaken, it looks back once more.
     if (other && (wrong || weight > 0.42)) {
       await go(uci, 0.06, 160, signal);
@@ -280,7 +286,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     await go(uci, 1, 100 + (wrong ? 230 : 60 * gap({ x: man.x.at + man.home.x, y: man.y.at + man.home.y }, man.act.to)), signal);
     man.squash.to = 0.16;
     await wait(80 / rate, signal);
-    const struck = seen.other;
+    const struck = seen.other, eased = solved ? seen.pressure.on.filter((at) => at !== uci.slice(0, 2)) : [];
     chess.move({ from: uci.slice(0, 2), to, promotion: uci[4] });
     recall();
     feint = null;
@@ -300,9 +306,14 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       frighten(0.7, to);
       landed.fear.to = 0;
       void wait(600, signal).then(() => { if (!seen) frighten(0); }).catch(stopped);
-    } else if (manner === "guard") army.get(struck).squash.speed = 5; // relieved, it straightens up
-    else if (manner === "counter") manOn(struck)?.animate({ translate: ["0 0", "0 -16%", "0 0"], rotate: ["0deg", "-14deg", "9deg", "0deg"] }, { duration: 420, easing: "ease-out" });
-    else if (manner === "firm") for (const { square, home } of army.values()) if (square !== to && gap(home, landed.home) < 1.6) army.get(square).squash.speed = 2.5;
+      return;
+    }
+    for (const at of eased) if (army.has(at)) army.get(at).squash.speed = 5.5;
+    const flinch = (at, far) => manOn(at)?.animate({ translate: ["0 0", `0 ${16 * far}%`, "0 0"], rotate: ["0deg", `${-16 * far}deg`, `${10 * far}deg`, "0deg"] }, { duration: 420, easing: "ease-out" });
+    if (manner === "aim") flinch(struck, 1);
+    else if (manner === "meet") { flinch(struck, 0.6); manOn(to)?.animate({ translate: ["0 0", "0 16%", "0 0"] }, { duration: 220, easing: "ease-out" }); }
+    // The door shuts: the men around the king close ranks.
+    else if (manner === "castle") for (const man of army.values()) if (man !== landed && gap(man.home, landed.home) < 2.3) { man.squash.speed = -5; manOn(man.square)?.animate({ translate: ["0 0", `${Math.sign(landed.home.x - man.home.x) * 14}% 0`, "0 0"] }, { duration: 300, easing: "ease-out" }); }
   }
 
   // ----- The game -------------------------------------------------------------
@@ -349,7 +360,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     manOn(uci.slice(2, 4))?.animate({ scale: ["1.16", "1.12 .8", ".97 1.05", "1"] }, { duration: 200 + 260 * weight, easing: "ease-out" });
     try {
       if (pressure) {
-        for (const man of army.values()) if (man.act) man.act.upto = weight > 0.25 ? 0.05 : null;
+        for (const man of army.values()) if (man.act) Object.assign(man.act, { upto: weight > 0.25 ? 0.05 : null, landed: false });
         scene.since = now;
         ease.to = ease.at = 1;
         press.to = 1.8;
