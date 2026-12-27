@@ -87,8 +87,9 @@ async function decide(fen, was, pressure) {
   const work = (async () => {
     const chess = new Chess(fen);
     if (chess.isGameOver()) return null;
-    const lines = chess.moveNumber() <= 2 && inBook(fen) ? null : await weigh(fen, LINES);
-    if (lines?.length) return choose(chess, lines, was, pressure);
+    // An opening it knows gets the usual reply, however hard it is pressed.
+    const lines = inBook(fen) ? null : await weigh(fen, LINES);
+    if (lines?.length) return choose(chess, lines, was, isNamed(fen) ? 0 : pressure);
     const [{ uci }, other] = repliesTo(fen);
     return { uci, wrong: false, instead: other?.uci || null, score: null };
   })();
