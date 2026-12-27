@@ -84,7 +84,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   }
 
   // ----- The target: one square, locked on ------------------------------------
-  function drawTarget(square, { born = false } = {}) {
+  function drawTarget(square, { born = false, king = false } = {}) {
     weak = square;
     if (!square) { target?.remove(); target = null; return; }
     const { x, y } = centerOf(square);
@@ -103,8 +103,11 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     target.setAttribute("transform", `translate(${x} ${y})`);
     target.dataset.hp = String(hp);
     target.classList.toggle("is-born", born);
+    target.classList.toggle("is-king", king);
   }
-  const follow = () => { if (hp > 0) drawTarget(weakSquare(chess)); };
+  // Once the square has broken, what is left to aim at is the king itself.
+  const kingOf = () => chess.board().flat().find((man) => man?.type === "k" && man.color === "b")?.square;
+  const follow = () => { if (hp > 0) drawTarget(weakSquare(chess)); else if (!chess.isGameOver()) drawTarget(kingOf(), { king: true }); };
 
   // ----- Scout reads Moss: a sweep over its side, a lock onto the square -------
   async function scout() {
@@ -231,10 +234,16 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     if (chess.isGameOver()) { busy = false; return; }
     const thinking = weigh(chess.fen());
     // Did the move aim at the weak square? More attackers on it, or a check.
-    const hitIt = hp > 0 && aimed && (chess.attackers(aimed, "w").length > before.attackers(aimed, "w").length || chess.isCheck());
+    const hitIt = aimed && (hp > 0 ? chess.attackers(aimed, "w").length > before.attackers(aimed, "w").length || chess.isCheck() : chess.isCheck());
     let reply;
     if (hitIt || hp <= 0) {
-      if (hitIt) {
+      if (hitIt && hp <= 0) {
+        // The king, in check: Moss has nothing left to hold it with.
+        beam(uci.slice(2, 4), aimed);
+        sparks(aimed, 14, "is-big");
+        jolt(true);
+        float(aimed, "Check!", "is-big");
+      } else if (hitIt) {
         hp -= 1;
         paintHearts();
         beam(uci.slice(2, 4), aimed);
@@ -244,8 +253,11 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
         float(aimed, hp ? "Hit!" : "Broken!", hp ? "" : "is-big");
         drawTarget(aimed);
         if (!hp) {
-          target?.classList.add("is-shattering");
-          void wait(700).then(() => { if (hp <= 0) drawTarget(null); });
+          const broken = target;
+          target = null;
+          broken?.classList.add("is-shattering");
+          void wait(700).then(() => broken?.remove());
+          void wait(800).then(() => { if (mine === ticket && hp <= 0 && !chess.isGameOver()) drawTarget(kingOf(), { king: true, born: true }); });
         }
       }
       sure = hp <= 0 ? 0.05 : Math.max(0.1, sure - 0.27);
@@ -284,8 +296,8 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     void walk(chess, plies, () => {
       finale.clear();
       for (let i = 0; i < plies; i++) chess.undo();
-      if (fresh) { hp = HP; sure = 0.9; paintHearts(); rival.confidence(sure); }
-      if (hp > 0) drawTarget(weakSquare(chess));
+      if (fresh) { hp = HP; sure = 0.9; paintHearts(); rival.confidence(sure); target?.remove(); target = null; }
+      follow();
       rival.mood("idle");
       const last = chess.history({ verbose: true }).at(-1);
       show(last ? last.from + last.to : null, { back: true });

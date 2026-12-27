@@ -119,23 +119,26 @@ const ATTACK = [["e2e4"], ["g1f3"], ["f1c4"], ["f3g5", "b1c3"], ["d1f3", "d1h5",
 const QUIET = ["d2d4", "e2e4", "g1f3", "b1c3", "c2c4", "f1e2", "c1f4", "e1g1", "h2h3", "a2a3"];
 function choose(fen, target, aim) {
   const chess = new Chess(fen), moves = chess.moves({ verbose: true });
+  const after = (m) => { const c = new Chess(fen); c.move(m); return c; };
+  const safe = (m) => { const c = after(m); return c.isCheckmate() || c.attackers(m.to, "b").length <= c.attackers(m.to, "w").length || (m.captured && "qr".includes(m.captured)); };
+  const mate = moves.find((m) => after(m).isCheckmate());
+  if (mate) return mate.lan;
   if (aim && target) {
-    const base = chess.attackers(target, "w").length;
-    const hits = moves.filter((m) => { const c = new Chess(fen); c.move(m); return c.isCheckmate() || c.attackers(target, "w").length > base || c.isCheck(); });
-    const safe = hits.filter((m) => { const c = new Chess(fen); c.move(m); return c.isCheckmate() || c.attackers(m.to, "b").length <= c.attackers(m.to, "w").length; });
-    const pick = safe.find((m) => new Chess(fen).move(m) && (() => { const c = new Chess(fen); c.move(m); return c.isCheckmate(); })()) || safe[0] || hits[0];
+    const base = chess.attackers(target, "w").length, isKing = chess.get(target)?.type === "k";
+    const hits = moves.filter((m) => { const c = after(m); return isKing ? c.isCheck() : c.attackers(target, "w").length > base || c.isCheck(); });
+    const pick = hits.find(safe) || (isKing ? null : hits[0]);
     if (pick) return pick.lan;
   }
-  const captures = moves.filter((m) => m.captured && ["q", "r", "b", "n"].includes(m.captured));
+  const captures = moves.filter((m) => m.captured && ["q", "r", "b", "n"].includes(m.captured) && safe(m));
   if (captures.length) return captures[0].lan;
-  return QUIET.find((uci) => moves.some((m) => m.lan === uci)) || moves[0]?.lan;
+  return QUIET.find((uci) => moves.some((m) => m.lan === uci && safe(m))) || (moves.find(safe) || moves[0])?.lan;
 }
 const real = (style) => async (ctx) => {
   const { page } = ctx;
   await ctx.wait(900); await ctx.shot("sweep");
   await ctx.wait(1500); await ctx.shot("lock");
   await ctx.wait(1500); await ctx.shot("ready");
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 26; i++) {
     const { fen, target } = await page.evaluate(() => { const h = document.querySelector(".view.is-active [data-fen]"); return { fen: h?.dataset.fen, target: h?.dataset.target }; });
     if (!fen) break;
     const chess = new Chess(fen);
@@ -144,7 +147,7 @@ const real = (style) => async (ctx) => {
     const aim = style === "aim" || (style === "late" && i >= 4) || (style === "mixed" && i % 2 === 1);
     const uci = choose(fen, target, aim);
     if (!uci) break;
-    await step(ctx, `m${i + 1}-${uci}${aim ? "-aim" : ""}`, [uci], { mid: aim ? 650 : 0, after: 600, ms: 9000 });
+    await step(ctx, `m${String(i + 1).padStart(2, "0")}-${uci}${aim ? "-aim" : ""}`, [uci], { mid: aim ? 650 : 0, after: 500, ms: 9000 });
     ctx.log({ target });
   }
   await ctx.wait(2500); await ctx.shot("end");
