@@ -68,7 +68,7 @@ async function visit(kind, name, page0, script, options = {}) {
 const legal = (fen, right) => { for (const r of [right, "-"]) try { return new Chess(`${fen} w ${r} - 0 1`); } catch { /* next */ } return null; };
 // `style(chess, i)` answers { from, to }. With a mouse the man is carried over its other squares first (`sweep` of them); `hunt` drops it where the answer falls over, if it finds such a square.
 const lit = [];
-const game = (style, { moves = 10, sweep = 2, hunt = false, shots = [], intro = 2600, quick = false } = {}) => async (v) => {
+const game = (style, { moves = 10, sweep = 2, hunt = false, shots = [], intro = 2600, quick = false, idle = [] } = {}) => async (v) => {
   const t0 = Date.now();
   await v.wait(intro);
   await v.shot("00-ready");
@@ -78,6 +78,7 @@ const game = (style, { moves = 10, sweep = 2, hunt = false, shots = [], intro = 
     if (over) break;
     const chess = legal(fen, right);
     if (!chess || !chess.moves().length) break;
+    if (idle.includes(i)) for (let k = 0; k < 5; k++) { await v.wait(1250); await v.shot(`${String(i + 1).padStart(2, "0")}-0-idle${k}`); const now = await v.shadow(); if (now.slip) slips++; }
     let pick = style(chess, i); const n = String(i + 1).padStart(2, "0"), touch = VIEW[v.kind].hasTouch, seen = [];
     const before = (await v.read()).men;
     if (touch) {
@@ -134,10 +135,10 @@ const again = async (v) => {
 };
 const RUNS = [
   ["desktop", "intro", "scout", intro, { video: false }],
-  ["desktop", "natural", "scout", game(STYLES.natural, { shots: [0, 1, 3], moves: 9 })],
+  ["desktop", "natural", "scout", game(STYLES.natural, { shots: [0, 1, 3], moves: 9, idle: [2, 4] })],
   ["desktop", "hunt", "scout", game(STYLES.natural, { hunt: true, shots: [2, 3, 4], moves: 9 }), { seed: 12 }],
   ["desktop", "careless", "scout", game(STYLES.careless, { quick: true, moves: 16, sweep: 3 }), { seed: 11 }],
-  ["phone", "natural", "scout", game(STYLES.natural, { shots: [0, 1, 3], moves: 9 })],
+  ["phone", "natural", "scout", game(STYLES.natural, { shots: [0, 1, 3], moves: 9, idle: [2, 4] })],
   ["phone", "hunt", "scout", game(STYLES.natural, { hunt: true, moves: 9 }), { seed: 23 }],
   ["phone", "careless", "scout", game(STYLES.careless, { quick: true, moves: 14 }), { seed: 5 }],
   ["small", "look", "scout", look, { video: false }], ["tablet", "look", "scout", look, { video: false }], ["laptop", "look", "scout", look, { video: false }], ["landscape", "look", "scout", look, { video: false }],

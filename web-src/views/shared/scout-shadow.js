@@ -30,7 +30,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   const shades = document.createElement("div"), impact = svgEl("svg", { class: "impact", viewBox: "0 0 8 8", "aria-hidden": "true" });
   shades.className = "shades";
   stack.append(impact, shades);
-  let chess = new Chess(), over = false, work = new AbortController(), rate = 1, under = null, touched = 0, tried = null, looks = null; // the moves the board tries by itself
+  let chess = new Chess(), over = false, work = new AbortController(), rate = 1, under = null, touched = 0, tried = null, looks = null, turn = {};
   let now = 0;
   let seen = null; // the move being weighed: { uci, plan, ghost }
   const stopped = (error) => { if (error?.name !== "AbortError") throw error; };
@@ -45,7 +45,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   const stream = Array.from({ length: COPIES }, (_, i) => ({ i, el: shade(), from: spring(420 - i * 18, 34), to: spring(360 - i * 20, 27), turn: (i * 0.618) % 1, a: i * 2.4 }));
   const landed = { el: shade(), to: spring(420, 26) }, visitor = { el: shade(" is-visitor"), at: spring(300, 28) };
   const glow = createSpring(0, 200, 28), ghostly = createSpring(0, 200, 28);
-  let drawn = "", since = 0, homeOf = null, merge = null, tall = 1;
+  let since = 0, homeOf = null, merge = null;
 
   const aim = (it, { x, y }, jump) => { it.x.to = x; it.y.to = y; if (jump) { it.x.at = x; it.y.at = y; it.x.speed = it.y.speed = 0; } };
   const put = (el, { x, y }, { size = 1, tilt = 0, opacity = 1 } = {}) => {
@@ -57,6 +57,8 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     for (const [square, value] of [[homeOf, ""], [at, 0.38]]) { const man = square && manOn(square); if (man && !board.squares.get(square).classList.contains("is-carried")) man.style.opacity = value; }
     homeOf = at;
   };
+
+  const isTorn = ({ slip, sure, instead }) => !slip && sure < 0.4 && !!instead && chess.get(instead.slice(0, 2))?.color === "b";
 
   // Shows the answer to a move of the visitor's; `ghost` shows that move too.
   function foresee(uci, { ghost = false } = {}) {
@@ -79,14 +81,19 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     seen.plan = plan;
     if (!plan) { glow.to = 0; pale(null); return; }
     const from = plan.uci.slice(0, 2), to = plan.uci.slice(2, 4), man = chess.get(from), jump = glow.at < 0.05;
-    const a = centerOf(from), b = centerOf(to), stray = plan.instead && !plan.slip && plan.sure < 0.6 && plan.instead.slice(0, 2) === from ? centerOf(plan.instead.slice(2, 4)) : null, spread = plan.slip ? 0.05 : 0.2 * (1 - plan.sure);
+    const a = centerOf(from), b = centerOf(to), other = isTorn(plan) && plan.instead, spread = plan.slip ? 0.05 : 0.2 * (1 - plan.sure);
     if (!man) return;
-    if (drawn !== man.type) { drawn = man.type; for (const { el } of [...stream, landed]) el.innerHTML = pieceSvg(drawn); }
+    for (const it of [...stream, landed]) {
+      // Unsure of itself, it sends some of its shadows another way.
+      it.stray = other && it.i % 5 > 2;
+      const type = it.stray ? chess.get(other.slice(0, 2)).type : man.type;
+      if (it.type !== type) { it.type = type; it.el.innerHTML = pieceSvg(type); }
+    }
     for (const it of stream) {
-      const goal = stray && it.i % 4 === 3 ? stray : { x: b.x + Math.cos(it.a) * spread * ((it.i % 3) / 2), y: b.y + Math.sin(it.a) * spread * ((it.i % 3) / 2) };
-      aim(it.from, a, jump);
+      const start = it.stray ? centerOf(other.slice(0, 2)) : a, goal = it.stray ? centerOf(other.slice(2, 4)) : { x: b.x + Math.cos(it.a) * spread * ((it.i % 3) / 2), y: b.y + Math.sin(it.a) * spread * ((it.i % 3) / 2) };
+      aim(it.from, start, jump);
       aim(it.to, goal, jump);
-      if (jump) { it.to.x.at = a.x; it.to.y.at = a.y; }
+      if (jump) { it.to.x.at = start.x; it.to.y.at = start.y; }
     }
     aim(landed.to, b, jump);
     if (jump) { landed.to.x.at = a.x; landed.to.y.at = a.y; }
@@ -112,8 +119,9 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     for (const part of [landed.to.x, landed.to.y, visitor.at.x, visitor.at.y, glow, ghostly]) part.step(ms);
     since += ms;
     const still = stillMotion(), light = Math.max(0, glow.at), slip = seen?.plan?.slip;
-    for (const { el, from, to, turn, i } of stream) {
-      const k = still ? (i + 1) / (COPIES + 1) : (t / RUN + turn) % 1, a = { x: from.x.at, y: from.y.at }, b = merge?.at || { x: to.x.at, y: to.y.at }, on = inOut(k * 0.5 + k * k * 0.5), at = mix(a, b, on);
+    for (const it of stream) {
+      const { el, from, to, turn, i } = it;
+      const k = still ? (i + 1) / (COPIES + 1) : (t / RUN + turn) % 1, a = { x: from.x.at, y: from.y.at }, b = !it.stray && merge?.at || { x: to.x.at, y: to.y.at }, on = inOut(k * 0.5 + k * k * 0.5), at = mix(a, b, on);
       const shown = light * 0.4 * Math.min(1, k * 5) * (0.35 + 0.65 * k) * Math.min(1, (1 - k) * 9) * (merge ? merge.left : 1);
       put(el, { x: at.x, y: at.y - hop(a, b, on) }, { tilt: slip ? 34 * k ** 4 * (i % 2 ? 1 : -0.6) : 0, opacity: shown });
     }
@@ -202,6 +210,11 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       }
       quake(uci.slice(0, 2), 1);
       await wait(260 / rate, signal);
+    } else if (isTorn(plan)) {
+      await carry(instead, { signal, upto: 0.4, ms: 260 });
+      await wait(130 / rate, signal);
+      await carry(instead, { signal, from: 0.4, upto: 0, ms: 200 });
+      letGo(instead);
     }
     merge = { at: null, left: 1 };
     await carry(uci, { signal, ms: slip ? 520 + 60 * far : 200 + 34 * far, shaky: slip ? 1 : 0 });
@@ -230,6 +243,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     for (const cell of board.squares.values()) cell.classList.remove("is-shaken");
     pale(null);
     seen = tried = looks = null;
+    turn = {};
     touched = now;
     ghostly.to = 0;
     if (chess.turn() === "w") glow.to = 0;
@@ -289,9 +303,17 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   // rest the board tries moves.
   function tryNext(held) {
     const moves = board.legalMoves.filter((uci) => !uci[4] || uci[4] === "q");
-    const pool = held ? moves.filter((uci) => uci.startsWith(held)) : chess.history().length ? looks ||= eye(chess).slice(0, 6).map(({ uci }) => uci) : OPENERS;
-    if (!pool.length) return null;
-    return pool[(pool.indexOf(seen?.uci) + 1) % pool.length];
+    const pool = held ? moves.filter((uci) => uci.startsWith(held)) : toTry();
+    turn = held === turn.held ? { held, i: turn.i + 1 } : { held, i: 0 };
+    return pool[turn.i % pool.length] || null;
+  }
+  // The moves the board tries by itself: what comes to mind, and every other
+  // time one that the opponent has no good feeling about.
+  function toTry() {
+    if (!chess.history().length) return OPENERS;
+    looks ||= { easy: eye(chess).slice(0, 5).map(({ uci }) => uci), fens: board.legalMoves.map((uci) => [uci, foresight.afterOf(chess, uci)]) };
+    const sore = looks.fens.filter(([, fen]) => planFor(fen)?.slip).map(([uci]) => uci).slice(0, 5);
+    return looks.easy.flatMap((uci, i) => (sore.length ? [uci, sore[i % sore.length]] : [uci]));
   }
   let before = null, holding = null;
   every((t) => {
