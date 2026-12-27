@@ -134,16 +134,21 @@ const STYLES = {
 };
 const tap = async (v, sq) => { const a = await v.at(sq); await v.press(a.x, a.y); };
 const look = async (v) => { await v.wait(1700); await v.shot("1-start"); await tap(v, "e2"); await v.wait(900); await v.shot("2-lift"); await tap(v, "e4"); await v.wait(350); await v.shot("3-drop"); await v.wait(1500); await v.shot("4-answered"); await tap(v, "g1"); await v.wait(1900); await v.shot("5-lift"); await tap(v, "f3"); await v.wait(2500); await v.shot("6-answered"); };
+const PLANS = {
+  king: [["e2", "e4"], ["g1", "f3"], ["d2", "d4"], ["b1", "c3"], ["f1", "c4"], ["f1", "e2"], ["e1", "g1"], ["c1", "e3"], ["c1", "g5"], ["h2", "h3"], ["f1", "e1"]],
+  queen: [["d2", "d4"], ["c1", "f4"], ["e2", "e3"], ["g1", "f3"], ["f1", "d3"], ["b1", "c3"], ["b1", "d2"], ["e1", "g1"], ["h2", "h3"], ["c2", "c3"], ["f1", "e1"]],
+};
 // A visitor who knows nothing of uneasy squares: takes a natural man, carries it over one or two squares, lets go.
 // `stay` lets the last square be one that upset the other side, if it met one.
-const casual = ({ stay = false, moves = 7, pace = 620, shots = false } = {}) => async (v) => {
+const casual = ({ stay = false, moves = 7, pace = 620, shots = false, plan = null } = {}) => async (v) => {
   const t0 = Date.now(); let upset = 0, early = 0, over20 = 0, quickest = [];
   await v.wait(1200);
   for (let i = 0; i < moves; i++) {
     const { fen, right, over } = await v.read(); if (over) break;
     const chess = legal(fen, right); if (!chess?.moves().length) break;
-    const pick = opening(chess, i) || quiet(chess), n = String(i + 1).padStart(2, "0"), before = (await v.read()).men;
-    const vias = chess.moves({ square: pick.from, verbose: true }).filter((m) => m.to !== pick.to && safeOf(chess, m)).map((m) => m.to).slice(0, 2);
+    const sane = plan && PLANS[plan].find(([a, b]) => chess.moves({ square: a, verbose: true }).some((m) => m.to === b && safeOf(chess, m)));
+    const pick = sane ? { from: sane[0], to: sane[1] } : opening(chess, i) || quiet(chess), n = String(i + 1).padStart(2, "0"), before = (await v.read()).men;
+    const vias = chess.moves({ square: pick.from, verbose: true }).filter((m) => m.to !== pick.to && safeOf(chess, m) && !(plan && m.piece === "n" && /[ah]/.test(m.to))).map((m) => m.to).slice(0, 2);
     let last = pick.to, seen = [];
     await v.hand.down(pick.from); await v.wait(180);
     for (const to of [...vias, pick.to]) {
@@ -170,10 +175,10 @@ const again = async (v) => {
   await game(STYLES.natural, { intro: 300, moves: 4, quick: true, sweep: 1 })(v);
 };
 const RUNS = [
-  ["desktop", "demo", "scout", casual({ stay: true, pace: 900, moves: 8 }), { seed: 9 }],
-  ["phone", "demo", "scout", casual({ stay: true, pace: 900, moves: 8 }), { seed: 9 }],
-  ["desktop", "stills", "scout", casual({ stay: true, shots: true, moves: 6 }), { video: false, seed: 9 }],
-  ["phone", "stills", "scout", casual({ stay: true, shots: true, moves: 5 }), { video: false, seed: 9 }],
+  ["desktop", "demo", "scout", casual({ plan: "king", stay: true, pace: 900, moves: 8 }), { seed: 9 }],
+  ["phone", "demo", "scout", casual({ plan: "queen", stay: true, pace: 900, moves: 8 }), { seed: 9 }],
+  ["desktop", "stills", "scout", casual({ plan: "king", stay: true, shots: true, moves: 6 }), { video: false, seed: 9 }],
+  ["phone", "stills", "scout", casual({ plan: "queen", stay: true, shots: true, moves: 5 }), { video: false, seed: 9 }],
   ...[21, 22, 23, 24, 25, 26].map((seed) => ["desktop", `casual${seed}`, "scout", casual(), { video: false, seed }]),
   ["desktop", "careless", "scout", game(STYLES.careless, { quick: true, moves: 16, sweep: 3 }), { seed: 11 }],
   ["phone", "taps", "scout", game(STYLES.natural, { shots: [1, 2], moves: 7, quick: true })],
