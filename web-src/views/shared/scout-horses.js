@@ -177,7 +177,7 @@ export function mountShow({ host, board, clock, line, tell }) {
   const gloveSize = () => Math.max(0.0074, 27 / square / 60 * 0.9);
   const idleSpot = (it) => {
     const side = it === glove ? -1 : 1, fear = { scared: 1, oops: 1, hurt: 1, uneasy: 0.55, think: 0.35 }[carrot.mood] || 0;
-    return { x: foot.x + side * lerp(58, 40, fear) * size, y: foot.y + lerp(-52, -78, fear) * size };
+    return { x: foot.x + side * lerp(58, 45, fear) * size, y: foot.y + lerp(-52, -72, fear) * size };
   };
   async function go(it, to, { signal, ms = 170 + 55 * gap(it, to), shaky = 0 } = {}) {
     const from = { x: it.x, y: it.y }, bow = Math.min(0.7, gap(from, to) * 0.12), span = ms / rate;
@@ -496,7 +496,7 @@ export function mountShow({ host, board, clock, line, tell }) {
         it.y = lerp(it.y, to.y + (stillMotion() ? 0 : Math.sin(t / 620 + (it === glove ? 0 : 1)) * 2 * size), k);
         it.tilt = lerp(it.tilt, it === glove ? 14 : -14, k);
       }
-      it.paint(Math.min(gloveSize(), it.busy ? 1 : 0.8 * size + 0.2 * gloveSize()));
+      it.paint(Math.min(gloveSize(), it.busy ? 1 : 0.78 * size));
     }
     smelt.forEach(({ el, to }, i) => { if (el && !stillMotion()) el.style.translate = `0 ${(Math.sin(t / 240 + i) * 0.03 - (to === hover ? 0.12 : 0)).toFixed(3)}px`; });
     return true;

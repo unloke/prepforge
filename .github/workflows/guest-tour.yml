@@ -13,6 +13,17 @@ jobs:
         with: { node-version: "22", cache: npm }
       - run: npm ci
       - run: npx vitest run scripts/guest-tour/sim.test.js --disable-console-intercept
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm }
+      - run: npm ci
+      - run: npm run lint:js
+      - if: always()
+        run: npx vitest run web-src
   tour:
     runs-on: ubuntu-latest
     timeout-minutes: 30

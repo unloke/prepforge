@@ -5,6 +5,7 @@ import { sharesOf } from "./sparring.js";
 import { menOf, spotAt } from "./men.js";
 import { gainOn, marksFor, pickReply, repliesTo } from "./position-marks.js";
 import { shareSquares } from "./scout-futures.js";
+import { beaten, jumpsOf, rattledReply, scares, spares, storyOf } from "./scout-nerves.js";
 import { planWork } from "./teams-plan.js";
 
 const after = (moves) => { const chess = new Chess(); for (const san of moves.split(" ")) chess.move(san); return chess; };
@@ -139,5 +140,45 @@ describe("a sparring move", () => {
     expect(shares.reduce((sum, { share }) => sum + share, 0)).toBeCloseTo(1);
     expect(shares[0].share).toBeGreaterThan(shares[1].share);
     expect(sharesOf(moves(99, 98, 5))).toEqual([{ uci: "m0", share: 1 }]);
+  });
+});
+
+describe("the carrot and the horses", () => {
+  const story = (chess) => storyOf(chess.history({ verbose: true }));
+
+  it("smells a fork, and not a jump that loses the horse", () => {
+    const [best] = jumpsOf(new Chess("r3kb1r/pp1ppppp/2n2n2/3N4/8/8/PPPPPPPP/R1BQKB1R w KQkq - 0 1"));
+    expect([best.from, best.to, best.fork]).toEqual(["d5", "c7", 5]);
+    expect(jumpsOf(after("Nf3 e5 h3 Nc6"))).toEqual([]);
+    expect(jumpsOf(after("Nf3 e5")).map(({ to, taken }) => to + taken)).toEqual(["e5p"]);
+  });
+
+  it("is scared by a horse that comes, not by one that goes home or by anyone else", () => {
+    const last = (moves) => { const chess = after(moves); return scares(chess, chess.history({ verbose: true }).at(-1)); };
+    expect([last("Nf3"), last("e4"), last("Nf3 e5 Ng1")]).toEqual([true, false, false]);
+  });
+
+  it("does not dare take a horse at first, dares the second time, and leaves the last one be", () => {
+    const chess = after("Nf3 Nc6 Ne5");
+    expect(rattledReply(chess).shied).toBe("c6e5");
+    expect(rattledReply(chess, { passed: true })).toEqual({ uci: "c6e5", brave: true });
+    const last = new Chess("r1bqkbnr/pppppppp/2n5/4N3/8/8/PPPPPPPP/R1BQKB1R b KQkq - 0 1");
+    expect(rattledReply(last, { passed: true }).brave).toBeUndefined();
+    expect(spares(last, [{ uci: "c6e5", share: 0.9 }, { uci: "e7e6", share: 0.1 }]).map(({ uci }) => uci)).toEqual(["e7e6"]);
+  });
+
+  it("never mates the visitor and never leaves its queen to a horse", () => {
+    const mate = after("f3 e5 g4"), replies = spares(mate, [{ uci: "d8h4", share: 1 }]);
+    expect(replies.map(({ uci }) => uci)).not.toContain("d8h4");
+    const queen = after("Nf3 e5 Nc3 Qf6 Nd5");
+    queen.move(rattledReply(queen).uci);
+    expect(jumpsOf(queen).some(({ taken }) => taken === "q")).toBe(false);
+  });
+
+  it("counts its bites, and gives up after five", () => {
+    const chess = after("Nf3 e5 Nxe5 Qf6 Nxf7 h6");
+    expect([story(chess).bites, story(chess).homeOf("f7"), beaten(chess)]).toEqual([2, "g1", false]);
+    chess.move("Nxh8"); chess.move("a6"); chess.move("Ng6"); chess.move("a5"); chess.move("Nxf8");
+    expect([story(chess).bites, beaten(chess)]).toEqual([5, true]);
   });
 });
