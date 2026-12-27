@@ -85,7 +85,7 @@ function forkAhead(chess) {
 function missed(chess, move, [jump]) {
   if (!jump) return 0;
   if (jump.fork > 1) return 4 + Math.min(jump.worth, WORTH.q) * 0.35;
-  if (jump.taken === "p") return 1.1;
+  if (!jump.taken || jump.taken === "p") return 1.1;
   return (jump.to === move.to ? -5 : -1.5) - WORTH[jump.taken] * 0.4;
 }
 
@@ -109,15 +109,20 @@ export function rattledReply(chess, { passed = false } = {}) {
 }
 
 // Well ahead, it stops paying attention: it plays on as carelessly as it does in
-// a fright, and does not even see a mate.
+// a fright.
 export const cocky = (chess) => leadOf(chess) <= -3;
 
-// Never the last horse: that one it will not touch.
-export function sparesLast(chess, replies) {
-  if (horsesOf(chess).length !== 1) return replies;
-  const at = horsesOf(chess)[0], left = replies.filter(({ uci }) => uci.slice(2, 4) !== at);
-  return left.length ? left : replies;
+// Its sound moves, but never the last horse, which it will not touch, nor a mate:
+// it is there to be beaten.
+export function spares(chess, replies) {
+  const last = horsesOf(chess).length === 1 ? horsesOf(chess)[0] : null, moves = chess.moves({ verbose: true });
+  const kind = ({ uci }) => uci.slice(2, 4) !== last && !moves.find(({ lan }) => lan === uci)?.san.endsWith("#");
+  const left = replies.filter(kind);
+  return left.length ? left : [{ uci: rattledReply(chess).uci, share: 1 }];
 }
+
+// How far behind it gives up, in pawns; the longer the game, the sooner.
+export const patience = (chess) => Math.max(3, 6 - Math.floor(chess.history().length / 16));
 
 // What the game so far has done to it: bites (men a horse has taken; a queen is
 // two), scares, and which horse each scare was about, by the square it began on.

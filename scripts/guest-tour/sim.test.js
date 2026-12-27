@@ -2,7 +2,7 @@
 import { Chess } from "chess.js";
 import { it } from "vitest";
 import { gainOn, marksFor, pickReply, repliesTo } from "../../web-src/views/shared/position-marks.js";
-import { cocky, horsesOf, jumpsOf, leadOf, rattledReply, scares, sparesLast, storyOf } from "../../web-src/views/shared/scout-nerves.js";
+import { cocky, horsesOf, jumpsOf, leadOf, patience, rattledReply, scares, spares, storyOf } from "../../web-src/views/shared/scout-nerves.js";
 
 const rnd = (list) => list[Math.floor(Math.random() * list.length)];
 const safe = (chess, m) => { chess.move(m); const bad = gainOn(chess, m.to, "b"); chess.undo(); return bad <= 0; };
@@ -21,20 +21,22 @@ it("plays", { timeout: 600000 }, () => {
   for (const [name, style] of Object.entries(STYLES)) {
     let took = 0; const ends = {}, lengths = [], first = [], forks = [], slow = [], samples = [];
     for (let g = 0; g < only; g++) {
-      const c = new Chess(); let end = "40 moves", bite = null, fork = 0; const passes = new Set();
+      const c = new Chess(); let shaken = false, end = "40 moves", bite = null, fork = 0; const passes = new Set();
       while (c.history().length < 70) {
-        const jumpsOfBefore = jumpsOf(c)[0], move = c.move(style(c));
+        jumpsOfBefore = jumpsOf(c)[0], move = c.move(style(c));
         if (jumpsOfBefore?.fork > 1 && move.piece === "n") took++;
         if (move.captured && move.piece === "n" && bite === null) bite = Math.ceil(c.history().length / 2);
         if (c.isGameOver()) { end = c.isCheckmate() ? "win mate" : "draw"; break; }
-        if (leadOf(c) >= 6) { end = "win resign"; break; }
+        if (leadOf(c) >= patience(c)) { end = "win resign"; break; }
         let uci;
-        if (scares(c, move)) {
-          const home = storyOf(c.history({ verbose: true })).homeOf(move.to), t = performance.now(), r = rattledReply(c, { passed: passes.has(home) });
+        const wasScared = scares(c, move);
+        if (wasScared) {
+          const home = storyOf(c.history({ verbose: true })).homeOf(move.to), t = performance.now(), r = rattledReply(c, { passed: /[nbrq]/.test(move.captured || '') || passes.has(home) });
           slow.push(performance.now() - t);
           if (r.shied) passes.add(home);
           uci = r.uci;
-        } else uci = cocky(c) ? rattledReply(c).uci : pickReply(sparesLast(c, repliesTo(c.fen()))).uci;
+        } else uci = shaken || cocky(c) ? rattledReply(c).uci : pickReply(spares(c, repliesTo(c.fen()))).uci;
+        shaken = wasScared;
         c.move(uci);
         if (c.isGameOver()) { end = c.isCheckmate() ? "LOSS" : "draw"; break; }
         const j = jumpsOf(c)[0]; if (j?.fork > 1) fork++;

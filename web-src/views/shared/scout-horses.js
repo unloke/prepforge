@@ -9,7 +9,7 @@ import { createFinale } from "./finale.js";
 import { createWalk } from "./men.js";
 import { centerOf, nameOf, pickReply } from "./position-marks.js";
 import { createCarrot, createGlove, drawTreat } from "./scout-carrot.js";
-import { cocky, horsesOf, jumpsOf, leadOf, preyFrom, rattledReply, scares, sparesLast, storyOf } from "./scout-nerves.js";
+import { cocky, horsesOf, jumpsOf, leadOf, patience, preyFrom, rattledReply, scares, spares, storyOf } from "./scout-nerves.js";
 import { answersTo } from "./sparring.js";
 import { TAU, lerp, out, stillMotion, svgEl } from "./stage.js";
 import { createTaken } from "./taken.js";
@@ -20,7 +20,6 @@ import { createTaken } from "./taken.js";
 // walks into a fork. Lift a horse and it smells what it can
 // take. Distances are in squares.
 
-const LOST = 6; // pawns behind, and it gives up
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const mix = (a, b, k) => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) });
 
@@ -34,7 +33,7 @@ export function mountShow({ host, board, clock, line, tell }) {
   const scene = svgEl("g", {}, layer), tracks = svgEl("g", {}, scene), reach = svgEl("g", { class: "horse-reach" }, scene), treats = svgEl("g", {}, scene), stand = svgEl("g", {}, scene), hands = svgEl("g", {}, scene);
   const carrot = createCarrot({ parent: stand, clock }), gloves = [createGlove(hands, 1), createGlove(hands, -1)], [glove, spare] = gloves;
   let chess = new Chess(), over = false, resting = "cool", square = 80, foot = { x: 9, y: 4 }, size = 0.01, work = new AbortController(), hint = null, rate = 1;
-  let held = null, hover = null, smelt = [], leaper = null;
+  let held = null, hover = null, smelt = [], leaper = null, shaken = false;
   const passes = new Map(), shivers = new Map(); // the horses that have scared it off once, by ply
   const stopped = (error) => { if (error?.name !== "AbortError") throw error; };
   const manOn = (at) => board.squares.get(at)?.querySelector(".piece:not(.piece-caught)");
@@ -128,7 +127,7 @@ export function mountShow({ host, board, clock, line, tell }) {
     treats.innerHTML = "";
     smelt = at ? jumpsOf(chess, at).slice(0, 3) : [];
     smelt.forEach((jump, i) => {
-      const { x, y } = centerOf(jump.to), el = drawTreat(treats), taken = !!jump.taken, big = taken ? 0.0024 : 0.0033;
+      const { x, y } = centerOf(jump.to), el = drawTreat(treats), taken = !!jump.taken, big = taken ? 0.0029 : 0.0033;
       jump.el = el;
       void wait(i * 60).then(() => tween(300, (_, k) => el.setAttribute("transform", `translate(${x + (taken ? 0.3 : 0)} ${y + (taken ? -0.05 : 0.26)}) rotate(${18 * (1 - k)}) scale(${big * Math.max(0.01, 1 + 2.4 * (k - 1) ** 3 + 1.4 * (k - 1) ** 2)})`)));
     });
@@ -272,24 +271,26 @@ export function mountShow({ host, board, clock, line, tell }) {
       if (move.piece === "n") await land(move, signal);
       else lookAt(move.to);
       if (chess.isGameOver()) return void await end(signal);
-      if (leadOf(chess) >= LOST) return void await resign(signal);
+      if (leadOf(chess) >= patience(chess)) return void await resign(signal);
       if (scared) await answerScared(move, signal);
-      else await answerCool(signal);
+      else await answerCool(signal, shaken);
+      shaken = scared;
       if (signal.aborted) return;
       if (chess.isGameOver()) return void await end(signal);
-      if (leadOf(chess) >= LOST) return void await resign(signal);
+      if (leadOf(chess) >= patience(chess)) return void await resign(signal);
       rest(scared ? 5200 : 6500);
     } catch (error) {
       stopped(error);
     }
   }
 
-  async function answerCool(signal) {
-    const careless = cocky(chess), asked = careless ? null : answersTo(chess.fen());
+  // A scare lasts one move longer than the horse does.
+  async function answerCool(signal, dazed) {
+    const careless = dazed || cocky(chess), asked = careless ? null : answersTo(chess.fen());
     resting = "cool";
-    carrot.feel(careless ? "proud" : "cool");
+    carrot.feel(dazed ? "uneasy" : careless ? "proud" : "cool");
     await wait(260, signal);
-    const { uci } = careless ? rattledReply(chess) : pickReply(sparesLast(chess, await asked));
+    const { uci } = careless ? rattledReply(chess) : pickReply(spares(chess, await asked));
     if (signal.aborted) return;
     await playOut(uci, { signal, slow: 0.8 });
     if (!held) carrot.feel("cool");
@@ -298,7 +299,7 @@ export function mountShow({ host, board, clock, line, tell }) {
 
   async function answerScared(move, signal) {
     const history = chess.history({ verbose: true }), ply = history.length, home = storyOf(history).homeOf(move.to);
-    const plan = rattledReply(chess, { passed: [...passes].some(([at, who]) => at < ply && who === home) });
+    const plan = rattledReply(chess, { passed: /[nbrq]/.test(move.captured || "") || [...passes].some(([at, who]) => at < ply && who === home) });
     resting = "uneasy";
     if (plan.brave) {
       // Cornered, it shuts its eyes and does it.
@@ -429,6 +430,7 @@ export function mountShow({ host, board, clock, line, tell }) {
   function rewind(plies) {
     const eaten = carrot.eaten;
     calm();
+    shaken = false;
     void walk(chess, plies, () => {
       leaper?.remove();
       leaper = null;
@@ -494,7 +496,7 @@ export function mountShow({ host, board, clock, line, tell }) {
         it.y = lerp(it.y, to.y + (stillMotion() ? 0 : Math.sin(t / 620 + (it === glove ? 0 : 1)) * 2 * size), k);
         it.tilt = lerp(it.tilt, it === glove ? 14 : -14, k);
       }
-      it.paint(Math.min(gloveSize(), it.busy ? 1 : 0.62 * size + 0.38 * gloveSize()));
+      it.paint(Math.min(gloveSize(), it.busy ? 1 : 0.8 * size + 0.2 * gloveSize()));
     }
     smelt.forEach(({ el, to }, i) => { if (el && !stillMotion()) el.style.translate = `0 ${(Math.sin(t / 240 + i) * 0.03 - (to === hover ? 0.12 : 0)).toFixed(3)}px`; });
     return true;

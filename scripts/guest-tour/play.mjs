@@ -111,7 +111,7 @@ const STYLES = {
   horses: () => "horse",
   // Plays familiar pawn moves first, then notices the horses.
   beginner: (chess, i) => { const o = OPEN[i]; if (i < 2 && o && chess.moves({ square: o[0], verbose: true }).some((m) => m.to === o[1])) return { from: o[0], to: o[1] }; return rand() < 0.65 ? "horse" : quiet(chess, i, rand() < 0.4); },
-  careless: (chess, i) => (rand() < 0.35 ? "horse" : rnd(chess.moves({ verbose: true }).filter((m) => m.piece !== "k"))),
+  careless: (chess, i) => (rand() < 0.35 ? "horse" : rnd(chess.moves({ verbose: true }).filter((m) => m.piece !== "k")) || rnd(chess.moves({ verbose: true }))),
   pawns: (chess, i) => { const o = OPEN[i]; if (o && chess.moves({ square: o[0], verbose: true }).some((m) => m.to === o[1])) return { from: o[0], to: o[1] }; const ms = chess.moves({ verbose: true }).filter((m) => m.piece !== "n"); return rnd(ms.filter((m) => safeOf(chess, m))) || rnd(ms) || rnd(chess.moves({ verbose: true })); },
 };
 const intro = async (v) => { for (const ms of [250, 500, 900, 700, 500, 700, 900, 1500]) { await v.wait(ms); await v.shot(`intro-${Math.round((v.t = (v.t || 0) + ms))}`); } };
