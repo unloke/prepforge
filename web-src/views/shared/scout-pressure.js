@@ -104,7 +104,7 @@ export function pressuresOf(before, uci) {
 
 // The pressure to show: the strongest, unless one of its kind was shown just now.
 // `recent` lists the kinds shown, latest first.
-export const pickPressure = (found, recent) => found.map((it) => ({ it, worth: it.weight - (it.kind === recent[0] ? 0.14 : 0) - (it.kind === recent[1] ? 0.06 : 0) })).sort((a, b) => b.worth - a.worth)[0]?.it || null;
+export const pickPressure = (found, recent) => found.map((it) => ({ it, worth: it.weight - (it.kind === recent[0] ? 0.2 : 0) - (it.kind === recent[1] ? 0.08 : 0) })).sort((a, b) => b.worth - a.worth)[0]?.it || null;
 
 // What the answer to a pressure is: how it goes, and whom it concerns. `chess` is
 // the position it is played in.
