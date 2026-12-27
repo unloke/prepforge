@@ -21,7 +21,7 @@ const REST = 4000, AGAIN = 9000; // before a man is nudged for a visitor who sit
 export function mountShow({ host, board, clock, stack, line, tell }) {
   const { tween, wait, every } = clock, finale = createFinale({ board, clock }), showTaken = createTaken({ board, line, clock }), walk = createWalk({ board, clock }), foresight = createForesight();
   const ground = svgEl("svg", { class: "ground", viewBox: "0 0 8 8", "aria-hidden": "true" });
-  const cord = svgEl("path", { class: "cord" }, ground), cracks = svgEl("g", {}, ground);
+  const cord = svgEl("path", { class: "cord" }, ground), pit = svgEl("g", {}, ground);
   stack.append(ground);
   let chess = new Chess(), over = false, work = new AbortController(), nudge = new AbortController(), rate = 1;
   let now = 0, touched = 0, under = null, holding = null, worth = null;
@@ -64,23 +64,25 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     const center = from && centerOf(from);
     for (const man of army.values()) {
       const far = center ? gap(man.home, center) : 0;
-      man.fear.to = worry && !man.act?.leads ? worry * (man.type === "k" ? 1.5 : Math.max(0.45, 1.15 - far / 9)) : 0;
+      man.fear.to = worry && !man.act?.leads ? (0.45 + 0.65 * worry) * (man.type === "k" ? 1.5 : Math.max(0.45, 1.15 - far / 9)) : 0;
       man.fear.pull = 260 - 22 * far;
       man.from = center || man.from;
     }
   }
 
-  const swell = createSpring(0, 90, 19); // the cracks under a worried man
+  const swell = createSpring(0, 90, 19); // how far the board has given way under a worried man
   let split = null, shoved = null;
-  function split7(at) {
+  function breakUp(at) {
     if (split === at) return;
     split = at;
-    cracks.replaceChildren();
+    pit.replaceChildren();
     swell.at = 0;
-    const { x, y } = centerOf(at);
-    for (let i = 0; i < 7; i++) {
-      const a = i * 0.9 + 0.3, long = 0.46 + 0.17 * ((i * 5) % 3), points = [0.1, 0.4, 0.7, 1].map((k, j) => [x + Math.cos(a + (j % 2 ? 0.2 : -0.16)) * long * k, y + Math.sin(a + (j % 2 ? 0.2 : -0.16)) * long * k]);
-      svgEl("path", { d: `M${points.map((point) => point.map((n) => n.toFixed(3)).join(" ")).join("L")}`, pathLength: 1, "stroke-dasharray": 1 }, cracks);
+    const { x, y } = centerOf(at), rim = (a) => 0.49 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+    svgEl("rect", { x: x - 0.5, y: y - 0.5, width: 1, height: 1 }, pit);
+    // Each crack runs from the middle to the square's edge, and forks once.
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.05 + 0.35 + 0.3 * Math.sin(i * 2.3), long = rim(a), point = (k, off) => `${(x + Math.cos(a + off) * long * k).toFixed(3)} ${(y + Math.sin(a + off) * long * k).toFixed(3)}`;
+      svgEl("path", { d: `M${x} ${y}L${point(0.38, 0.22)}L${point(0.62, -0.1)}L${point(1, 0)}M${point(0.62, -0.1)}L${point(0.86, -0.42)}`, pathLength: 1, "stroke-dasharray": 1 }, pit);
     }
   }
   // A white man in the way is shouldered aside.
@@ -115,10 +117,10 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
         tall -= 0.1 * f;
       } else if (man.from && f > 0.01) {
         const far = gap(man.from, home) || 1;
-        dx += ((home.x - man.from.x) / far) * 0.17 * f + shake * 0.02;
-        dy += ((home.y - man.from.y) / far) * 0.13 * f;
-        turn += 7 * f * Math.sign(home.x - man.from.x || 1);
-        tall -= 0.2 * Math.min(1.2, f);
+        dx += ((home.x - man.from.x) / far) * 0.2 * f + shake * 0.02;
+        dy += ((home.y - man.from.y) / far) * 0.16 * f;
+        turn += 9 * f * Math.sign(home.x - man.from.x || 1);
+        tall -= 0.24 * Math.min(1.2, f);
       }
       const busy = out > 0.02 || f > 0.01 || Math.abs(squash.at) > 0.004 || !!act;
       board.squares.get(man.square).classList.toggle("is-out", busy);
@@ -133,8 +135,9 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     }
     cord.setAttribute("d", tie);
     swell.step(ms);
-    for (const ray of cracks.children) ray.setAttribute("stroke-dashoffset", 1 - Math.max(0, Math.min(1, swell.at)));
-    cracks.style.opacity = swell.at > 0.03 ? 0.8 : 0;
+    const open = Math.max(0, Math.min(1, swell.at));
+    for (const crack of pit.children) crack.setAttribute("stroke-dashoffset", 1 - Math.min(1, open * 1.5));
+    pit.style.opacity = open > 0.03 ? 0.3 + 0.7 * open : 0;
   }
 
   // ----- What it will do ------------------------------------------------------
@@ -158,7 +161,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       if (plan) send(plan.uci, plan.worry);
     }
     frighten(plan?.worry || 0, at);
-    if (plan?.worry) split7(at);
+    if (plan?.worry) breakUp(at);
     swell.to = 0.75 * (plan?.worry || 0);
     if (chess.turn() === "w") shove(at && at !== seen?.uci.slice(2, 4) && chess.get(at)?.color === "w" ? at : null);
   }
@@ -189,7 +192,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
         await go(other, 0, 260, signal);
         army.get(other.slice(0, 2)).act = null;
       }
-      frighten(worry * 1.25, to);
+      frighten(worry * 1.2, to);
       await go(uci, 0.6, 240 + 160 * worry, signal);
       await go(uci, 0.4, 170 * worry, signal);
       await go(uci, 1, 330, signal);
@@ -208,7 +211,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     man.squash.speed = worry ? -8 : -6;
     if (!worry) return;
     playSound("capture");
-    split7(to);
+    breakUp(to);
     swell.to = 0.6 + 0.4 * worry;
     board.squares.get(to).classList.add("is-shaken");
     frighten(worry * 1.3, to);

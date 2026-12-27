@@ -28,8 +28,8 @@ export function eye(chess) {
     looks += 2 * wins;
     if (/[nb]/.test(piece) && from[1] === home) looks += 1.2;
     if (move.isKingsideCastle() || move.isQueensideCastle()) looks += 2.5;
-    else if (piece === "k" || piece === "r") looks -= 1;
-    else if (piece === "q" && !move.captured) looks -= 0.8;
+    else if (piece === "k" || piece === "r") looks -= piece === "k" ? 3 : 1;
+    else if (piece === "q" && !move.captured) looks -= chess.moveNumber() < 9 ? 2.5 : 0.8;
     if (piece === "n" && /[ah]/.test(to)) looks -= 2;
     // What nobody does early: loosen the king's side, crowd the back ranks, or
     // move the same man again for nothing.
