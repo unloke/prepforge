@@ -185,7 +185,8 @@ function mapTrait(ctx) {
       if (!inBook(before.fen()) || inBook(after.fen())) return { hit: false, book: inBook(after.fen()) };
       // It left the map. Only a sound move counts: a bad one is just punished.
       const moves = await soon(weigh(before.fen()), 1200), mine = moves?.find(({ uci }) => uci === move.lan);
-      if (moves && (!mine || mine.score < moves[0].score - 1)) return { hit: false, bad: true };
+      const hangs = after.attackers(move.to, "b").length > after.attackers(move.to, "w").length;
+      if ((mine && mine.score < moves[0].score - 1.5) || (!mine && hangs)) return { hit: false, bad: true };
       return { hit: true, power: 3, left: true };
     },
     onHit(verdict) {
@@ -235,7 +236,7 @@ function nerveTrait(ctx) {
       if (!by.length) continue;
       if (man.type === "k") { out.push(man.square); continue; }
       const cheapest = Math.min(...by.map((sq) => WORTH[chess.get(sq).type] || 99)), guards = chess.attackers(man.square, "b").length;
-      if (!guards || cheapest < WORTH[man.type] || by.length > guards) out.push(man.square);
+      if (!guards || cheapest < WORTH[man.type] || by.length >= guards) out.push(man.square);
     }
     return out;
   }
@@ -244,7 +245,7 @@ function nerveTrait(ctx) {
     return chess.board().flat().filter((man) => {
       if (!man || man.color !== "b" || man.type === "k") return false;
       const guards = chess.attackers(man.square, "b").length, by = chess.attackers(man.square, "w").length;
-      return (!guards && man.square[1] !== "8") || (by && by >= guards);
+      return !by && !guards && man.square[1] !== "8";
     }).map((man) => man.square);
   }
   function paint(squares, chess) {
