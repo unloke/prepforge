@@ -152,7 +152,7 @@ describe("the pressure that a move puts on the other side", () => {
     expect(felt("d4 d5 c4 e6 Nc3 Nf6", "c1g5")[0]).toMatchObject({ kind: "pin", by: "g5", on: ["f6"], ties: ["d8"] });
     expect(felt("e4 e5 Nf3 Nc6", "f1c4")[0]).toMatchObject({ kind: "king", by: "c4", on: ["e8"], square: "f7" });
     expect(felt("d4 d5", "c2c4")[0]).toMatchObject({ kind: "clash", by: "c4", on: ["d5"] });
-    expect(felt("e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5", "g5f7").map(({ kind }) => kind)).toContain("fork");
+    expect(felt("e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 h6", "g5f7").map(({ kind }) => kind)).toContain("fork");
     expect(felt("e4 e5 Nf3 Nf6", "b1c3").find(({ kind }) => kind === "spoil")).toMatchObject({ on: ["f6"], square: "e4" });
     expect(felt("e4 e6 d4 d5", "e4e5").map(({ kind }) => kind)).toEqual(expect.arrayContaining(["block", "shut"]));
     expect(pressuresOf(new Chess(), "e2e4")).toEqual([]);

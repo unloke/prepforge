@@ -199,7 +199,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       el.style.transform = busy ? css(pose, square) : "";
       const end = { x: home.x + pose.x, y: home.y + pose.y + 0.12 };
       // What ties it to its square: taut while it is sure, slack and shaking when not.
-      if (away > 0.12) strap(home, end, act?.wrong ? 0.8 : 0, (k) => lerp(0.42, act?.wrong ? 0.07 : 0.2, away > 0.5 ? k : k * 2 * away));
+      if (away > 0.12) strap(home, end, act?.wrong ? 0.8 : 0, (k) => lerp(0.32, act?.wrong ? 0.07 : 0.14, away > 0.5 ? k : k * 2 * away));
       // A pinned man and one that holds two are bound to the men they serve.
       if (man.part?.role === "on" && part && ACTS[scene.kind].bound) for (const spot of scene.spots.ties) strap({ x: spot.x, y: spot.y + 0.12 }, end, 0, (k) => (0.2 - 0.1 * Math.sin(Math.PI * k)) * mood.at);
     }
@@ -346,12 +346,13 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     show({ lastMove: uci, ...options });
     // The pressure lands: harder than it felt in the hand, and it takes them longer.
     strike(uci.slice(2, 4), 0.45 + 0.8 * weight);
+    manOn(uci.slice(2, 4))?.animate({ scale: ["1.16", "1.12 .8", ".97 1.05", "1"] }, { duration: 200 + 260 * weight, easing: "ease-out" });
     try {
       if (pressure) {
         for (const man of army.values()) if (man.act) man.act.upto = weight > 0.25 ? 0.05 : null;
         scene.since = now;
         ease.to = ease.at = 1;
-        press.to = 1.55;
+        press.to = 1.8;
         if (weight > 0.4) frighten(0.35 + 0.6 * weight, pressure.by);
         await wait((330 + 650 * weight + RUN * Math.min(4, gap(centerOf(pressure.by), centerOf(pressure.on[0])))) / rate, signal);
         press.to = 1;
