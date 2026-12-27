@@ -113,11 +113,30 @@ const free = (introShots, moves) => async (ctx) => {
   await ctx.wait(1500); await ctx.shot("end");
 };
 const ATTACK = [["e2e4"], ["g1f3"], ["f1c4"], ["f3g5", "b1c3"], ["d1f3", "d1h5", "e1g1"], ["c4f7", "g5f7", "b1c3"], ["d2d3", "b1c3", "h2h3"], ["e1g1", "a2a3", "h2h3"]];
+// A one-tap mini-game: shots while Scout shows and Moss hides, then a tap
+// (right, wrong, right), and the end.
+const mini = (reveal) => async (ctx) => {
+  const { page } = ctx;
+  for (const [r, pick] of ["right", "wrong", "right"].entries()) {
+    let t = 0;
+    for (const at of reveal) { await ctx.wait(at - t); t = at; await ctx.shot(`r${r + 1}-${Math.round(at / 100) / 10}s`); }
+    await page.waitForSelector(".view.is-active .mini.is-yours", { timeout: 20000 }).catch(() => {});
+    await ctx.shot(`r${r + 1}-your-turn`);
+    const sel = pick === "right" ? '.view.is-active .mini [data-mark="w"]' : '.view.is-active .mini :is(.mini-piece, .mini-spot):not([data-mark="w"])';
+    const n = await page.locator(sel).count();
+    await page.locator(sel).first().click({ timeout: 3000 }).catch((e) => ctx.log({ clickError: e.message }));
+    ctx.log({ step: `r${r + 1}-${pick}`, moved: n ? pick : null, answerMs: 1 });
+    await ctx.wait(450); await ctx.shot(`r${r + 1}-${pick}`);
+    await ctx.wait(1300); await ctx.shot(`r${r + 1}-${pick}-later`);
+    await page.waitForSelector(".view.is-active .mini:not(.is-yours) .mini-piece, .view.is-active .mini-end", { timeout: 8000 }).catch(() => {});
+  }
+  await ctx.wait(1200); await ctx.shot("end");
+};
 const ONLY = (process.env.TOUR_ONLY || "").split(",").filter(Boolean);
 const RUNS = [
-  ["scout-zone", "scout", free([1500, 3500, 5500, 7500, 9500], ATTACK), ["desktop", "phone"]],
-  ["scout-map", "scout", free([1200, 2600, 4200, 5500], [["e2e4"], ["g1f3"], ["d2d3", "b1c3"], ["g2g3", "c2c3"], ["f1g2", "b1d2"], ["e1g1", "h2h3"], ["a2a3", "h2h3"]]), ["desktop", "phone"]],
-  ["scout-nerve", "scout", free([1500, 3500, 5500, 7000, 8500], ATTACK), ["desktop", "phone"]],
+  ["scout-shell", "scout", mini([1000, 2500, 4200]), ["desktop", "phone"]],
+  ["scout-trail", "scout", mini([1200, 2200]), ["desktop", "phone"]],
+  ["scout-tell", "scout", mini([1600, 2600, 3400]), ["desktop", "phone"]],
 ];
 for (const [name, page0, steps, kinds] of RUNS) for (const kind of kinds) {
   if (ONLY.length && !ONLY.includes(name)) continue;

@@ -1,0 +1,58 @@
+/* Prototype (?demo=scout-shell / scout-trail / scout-tell): one-tap mini-games. */
+.mini { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+.mini-piece { position: absolute; left: calc(var(--x) * 12.5%); top: calc(var(--y) * 12.5%); width: 12.5%; height: 12.5%; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: default; pointer-events: auto; }
+.mini-piece > svg { width: 92%; height: 92%; filter: drop-shadow(0 3px 4px rgb(10 16 28 / 0.25)); transition: transform 200ms; }
+.mini.is-yours .mini-piece:not(:disabled) { cursor: pointer; }
+.mini.is-yours .mini-piece:not(:disabled) > svg { animation: mini-bob 1.2s ease-in-out infinite; }
+.mini.is-yours .mini-piece:not(:disabled):hover > svg { transform: scale(1.12); }
+@keyframes mini-bob { 50% { transform: translateY(-6%); } }
+.mini-crack { position: absolute; inset: 14%; opacity: 0; transition: opacity 200ms; pointer-events: none; }
+.mini-crack svg { width: 100%; height: 100%; overflow: visible; }
+.mini-crack path { fill: none; stroke: var(--danger); stroke-width: 0.7; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 1px #fff); }
+.mini-piece.is-weak .mini-crack { opacity: 1; }
+.mini-piece.is-weak > svg { animation: mini-shiver 180ms linear 6; }
+@keyframes mini-shiver { 25% { transform: translateX(-4%) rotate(-3deg); } 75% { transform: translateX(4%) rotate(3deg); } }
+.mini-piece.is-shown { outline: 3px solid var(--danger); outline-offset: -4px; border-radius: 8px; }
+.mini-piece.is-shown .mini-crack { opacity: 1; }
+.mini-piece.is-wrong > svg, .mini-piece.is-bonk > svg { animation: mini-bonk 360ms cubic-bezier(.2,1.6,.4,1); }
+.mini-piece.is-bonk::after, .mini-piece.is-guarded::after { content: ""; position: absolute; inset: 6%; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); pointer-events: none; }
+.mini-piece.is-broken.is-guarded::after { animation: shield-pop 400ms ease-out forwards; }
+@keyframes shield-pop { to { transform: scale(1.6); opacity: 0; } }
+@keyframes mini-bonk { 40% { transform: scale(0.86); } }
+/* Broken: the piece flies apart. */
+.mini-piece.is-broken > svg { animation: mini-break 520ms ease-in forwards; }
+@keyframes mini-break { 30% { transform: scale(1.2) rotate(-8deg); } 100% { transform: scale(0.2) rotate(30deg); opacity: 0; } }
+.mini-bit { position: absolute; left: 50%; top: 50%; width: 12%; height: 12%; border-radius: 2px; background: var(--danger); transform: rotate(var(--a)) translateX(0); animation: mini-bit 600ms cubic-bezier(.1,.8,.3,1) forwards; }
+@keyframes mini-bit { to { transform: rotate(var(--a)) translateX(320%) scale(0.3); opacity: 0; } }
+/* Scout's lens. */
+.mini-lens { position: absolute; left: calc(var(--x) * 12.5% - 3%); top: calc(var(--y) * 12.5% - 3%); width: 18.5%; height: 18.5%; border: 5px solid var(--text); border-radius: 50%; background: color-mix(in srgb, #fff 22%, transparent); box-shadow: 0 6px 18px rgb(10 16 28 / 0.3); transition: left 280ms cubic-bezier(.3,.8,.3,1), top 280ms cubic-bezier(.3,.8,.3,1); }
+.mini-lens::after { content: ""; position: absolute; right: -32%; bottom: -32%; width: 40%; height: 9px; border-radius: 9px; background: var(--text); transform: rotate(45deg); transform-origin: left center; }
+/* Trail: footprints and the trap. */
+.mini-piece.is-knight > svg { filter: drop-shadow(0 4px 6px rgb(10 16 28 / 0.35)); }
+.mini-print { position: absolute; left: calc(var(--x) * 12.5% + 3.5%); top: calc(var(--y) * 12.5% + 3.5%); width: 5.5%; height: 5.5%; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--text) 70%, transparent); color: var(--bg); font: 700 12px/1 var(--font); animation: plan-in 300ms both; }
+.mini-spot { position: absolute; left: calc(var(--x) * 12.5%); top: calc(var(--y) * 12.5%); width: 12.5%; height: 12.5%; padding: 0; border: 0; background: none; pointer-events: auto; }
+.mini-spot::before { content: ""; position: absolute; inset: 26%; border-radius: 50%; border: 3px dashed var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.mini.is-yours .mini-spot:not(:disabled) { cursor: pointer; }
+.mini.is-yours .mini-spot:not(:disabled)::before { animation: spot-pulse 1s ease-in-out infinite; }
+@keyframes spot-pulse { 50% { transform: scale(1.15); } }
+.mini-spot:disabled:not(.is-trap):not(.is-shown)::before { opacity: 0.25; }
+.mini-spot.is-trap::before { inset: 10%; border-style: solid; border-color: #e0a412; background: repeating-linear-gradient(45deg, color-mix(in srgb, #e0a412 30%, transparent) 0 6px, transparent 6px 12px); }
+.mini-spot.is-sprung::before { animation: trap-snap 420ms cubic-bezier(.2,1.6,.4,1) both; border-color: var(--danger); }
+@keyframes trap-snap { 0% { transform: scale(1.5); } 60% { transform: scale(0.8); } }
+.mini-spot.is-shown::before { border-color: var(--danger); border-style: solid; }
+/* Tell: the gaze. */
+.mini-gaze { position: absolute; z-index: 9; height: 0; border-top: 3px dotted var(--danger); transform-origin: 0 50%; opacity: 0; transition: opacity 120ms; pointer-events: none; }
+.mini-gaze.is-on { opacity: 0.9; }
+.rival.is-sweating .rival-sweat { opacity: 1; }
+/* Rounds, under Moss. */
+.mini-pips { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+.mini-pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-strong); }
+.mini-pips i.is-now { border-color: var(--accent); animation: spot-pulse 1s ease-in-out infinite; }
+.mini-pips i.is-hit { border-color: var(--k-mastered); background: var(--k-mastered); }
+.mini-pips i.is-miss { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 30%, transparent); }
+.rival.is-row .mini-pips { grid-column: 2; justify-content: flex-start; margin-top: 4px; }
+/* The end. */
+.mini-end { position: absolute; left: 50%; top: 50%; display: grid; justify-items: center; gap: 14px; padding: 22px 30px; translate: -50% -50%; border-radius: 16px; background: var(--panel); box-shadow: 0 14px 40px rgb(10 16 28 / 0.3); pointer-events: auto; animation: rival-say 360ms cubic-bezier(.2,1.4,.4,1) both; }
+.mini-end b { font: 600 34px/1 var(--serif); }
+.mini-end.is-won b { color: var(--k-mastered); }
+@media (prefers-reduced-motion: reduce) { .mini * { animation: none !important; } }

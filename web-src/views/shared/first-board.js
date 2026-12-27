@@ -29,6 +29,9 @@ const SHOWS = {
   "scout-zone": () => import("./scout-trait.js"),
   "scout-map": () => import("./scout-trait.js"),
   "scout-nerve": () => import("./scout-trait.js"),
+  "scout-shell": () => import("./scout-mini.js"),
+  "scout-trail": () => import("./scout-mini.js"),
+  "scout-tell": () => import("./scout-mini.js"),
 };
 
 // The last name the moves passed through.

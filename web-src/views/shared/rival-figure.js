@@ -75,8 +75,8 @@ export function createRival(host, { skin = "moss", name = "Moss" } = {}) {
   const face = FACES[skin === "bot" ? "bot" : "moss"];
   function mood(next) {
     current = next;
-    const shaken = el.classList.contains("is-shaken");
-    el.className = `rival rival-${skin} is-${next}${shaken ? " is-shaken" : ""}`;
+    const keep = ["is-shaken", "is-row", "is-sweating"].filter((it) => el.classList.contains(it)).join(" ");
+    el.className = `rival rival-${skin} is-${next}${keep ? ` ${keep}` : ""}`;
     const { mouth: d, brow: [l, r] } = face[next] || face.idle;
     mouth.setAttribute("d", d);
     brows[0].setAttribute("transform", `rotate(${l} 46 40)`);
