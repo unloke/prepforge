@@ -94,7 +94,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     if (!scene) return;
     for (const role of ["ties", "on"]) scene[role].forEach((at, i) => { const man = army.get(at); if (man && ACTS[scene.kind][role]) { man.part = { role, i }; man.mood.at *= 0.3; } });
   }
-  const strength = () => (0.72 + 0.6 * scene.weight) * press.at * ease.at;
+  const strength = () => (0.88 + 0.5 * scene.weight) * press.at * ease.at;
   // Where a man of the scene is now, or null before the pressure has reached it.
   function poseOf({ role, i }, spot) {
     const ms = now - scene.since - RUN * gap(scene.spots.by, spot);
