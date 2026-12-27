@@ -52,7 +52,8 @@ export function leadOf(chess) {
   return sum("w") - sum("b") - back;
 }
 
-const LEFT = [[1, 1], [1, 3], [3, 5], [5, 9]]; // what each scare leaves the horses, in pawns
+const LEFT = [[0, 1], [1, 3], [3, 5], [4, 9]]; // what each scare leaves the horses, in pawns; it falls into a
+// fork sooner than it hangs its queen
 
 // How natural a move looks when nobody mentions the horses.
 function looks(move) {
@@ -78,11 +79,11 @@ export function rattledReply(chess, scare, { passed = false } = {}) {
   const [low, high] = LEFT[Math.min(LEFT.length, scare) - 1];
   const rated = (others.length ? others : moves).map((move) => {
     chess.move(move);
-    const over = chess.isGameOver(), best = over ? 0 : jumpsOf(chess)[0]?.worth || 0;
+    const over = chess.isGameOver(), jump = over ? null : jumpsOf(chess)[0], best = jump?.worth || 0;
     const rest = over ? 0 : Math.max(0, ...menOf(chess, "b").filter(({ square, type }) => type !== "k" && chess.attackers(square, "w").some((at) => chess.get(at).type !== "n")).map(({ square }) => gainOn(chess, square, "w")));
     chess.undo();
     const leaves = Math.min(WORTH.q, best), fit = leaves < low ? (leaves - low) * 1.5 : leaves > high ? (high - leaves) * 2.5 : 3 + leaves * 0.2;
-    return { uci: move.lan, leaves, sound: looks(move) - (leaves + rest) * 2, score: looks(move) + fit - rest * 1.6 };
+    return { uci: move.lan, leaves, sound: looks(move) - (leaves + rest) * 2, score: looks(move) + fit - rest * 1.6 + (jump?.fork > 1 ? 2.5 : 0) - (jump?.taken === "q" ? 2.5 : 0) };
   }).sort((a, b) => b.score - a.score);
   const [pick] = rated, doubt = [...rated].sort((a, b) => b.sound - a.sound).find(({ uci }) => uci.slice(0, 2) !== pick.uci.slice(0, 2));
   return { uci: pick.uci, leaves: pick.leaves, shied: free?.lan || null, doubt: doubt?.uci || null };

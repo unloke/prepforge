@@ -8,11 +8,11 @@ import { createClock } from "./stage.js";
 
 // The live board beside a page's first question. Each page has its own piece on
 // it: five people marking up a position (Teams), a game to run back and forth
-// (Games), an opponent's answers all at once (Scout).
+// (Games), an opponent afraid of horses (Scout).
 const SHOWS = {
   teams: () => import("./teams-studio.js"),
   games: () => import("./games-reel.js"),
-  scout: () => import("./scout-futures.js"),
+  scout: () => import("./scout-horses.js"),
 };
 
 // The last name the moves passed through.
@@ -49,10 +49,10 @@ export async function mountFirstBoard(host, page) {
   show = mountShow({
     host, board, title, clock: createClock(board.board), stack: board.board.parentElement, line: name.parentElement,
     // Names the position, or how the game ended, and offers the way back.
-    tell(chess) {
-      title(endingOf(chess) || nameAt(chess));
+    tell(chess, ending = endingOf(chess)) {
+      title(ending || nameAt(chess));
       turns.hidden = !chess.history().length;
-      turns.classList.toggle("is-over", chess.isGameOver());
+      turns.classList.toggle("is-over", !!ending);
     },
   });
 }
