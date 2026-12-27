@@ -11,7 +11,7 @@ const PAWN = 0.6; // what a slip gives away at least
 const WORSE = -0.5; // and where it leaves the opponent
 const EVEN = 0.5; // a visitor's move that already lost something invites no slip
 const WON = 2, MATE = 50;
-const TASTE = 2.2; // how much worse a move may look and still be the one it plays
+const TASTE = 1.7; // how much worse a move may look and still be the one it plays
 const SAFE = 0.35;
 const NEARBY = 8;
 const middle = (square) => { const { x, y } = centerOf(square); return 3.5 - Math.max(Math.abs(x - 4), Math.abs(y - 4)); };
@@ -25,7 +25,8 @@ export function eye(chess) {
   return chess.moves({ verbose: true }).map((move) => {
     const { piece, from, to } = move, heavy = piece === "k" || piece === "q";
     let looks = (middle(to) - middle(from)) * (heavy ? -0.2 : 0.4);
-    if (move.captured) looks += 2 * (move.isEnPassant() ? 1 : gainOn(chess, to, me));
+    const wins = move.isEnPassant() ? 1 : move.captured ? gainOn(chess, to, me) : 0;
+    looks += 2 * wins;
     if (/[nb]/.test(piece) && from[1] === home) looks += 1.2;
     if (move.isKingsideCastle() || move.isQueensideCastle()) looks += 2.5;
     else if (piece === "k" || piece === "r") looks -= 1;
@@ -33,12 +34,12 @@ export function eye(chess) {
     if (piece === "n" && /[ah]/.test(to)) looks -= 2;
     // A bishop in front of its own center pawn looks clumsy to anyone.
     if (piece === "b" && /[de]/.test(to[0]) && chess.get(to[0] + (me === "w" ? "2" : "7"))?.type === "p") looks -= 1.5;
-    return { move, looks };
-  }).sort((a, b) => b.looks - a.looks).slice(0, NEARBY).map(({ move, looks }) => {
+    return { move, looks, wins };
+  }).sort((a, b) => b.looks - a.looks).slice(0, NEARBY).map(({ move, looks, wins }) => {
     chess.move(move);
     const lost = loose(chess, me), sight = looks - 2 * lost + 0.6 * Math.min(3, loose(chess, foe)) + (chess.isCheck() ? 0.5 : 0), mate = chess.isCheckmate();
     chess.undo();
-    return { uci: move.lan, looks: sight, lost, mate };
+    return { uci: move.lan, looks: sight, wins, lost, mate };
   }).sort((a, b) => b.looks - a.looks);
 }
 
@@ -53,7 +54,7 @@ export function choose(chess, all) {
   const [best] = lines, scores = new Map(lines.map(({ uci, score }) => [uci, score])), seen = eye(chess).filter(({ mate }) => !mate);
   const giveaway = ({ uci }) => best.score - (scores.get(uci) ?? lines.at(-1).score - 0.01);
   const clean = seen.filter(({ lost }) => !lost), top = clean[0]?.looks ?? 0;
-  const slip = best.score >= -1.2 && (best.score > WON || (best.score <= EVEN && lines.at(-1).score <= WORSE)) && clean.slice(0, 5).find((it) => it.looks >= top - TASTE && giveaway(it) >= PAWN && (best.score > WON || best.score - giveaway(it) <= WORSE));
+  const slip = best.score >= -1.2 && (best.score > WON || (best.score <= EVEN && lines.at(-1).score <= WORSE)) && clean.slice(0, clean[0]?.wins ? 1 : 5).find((it) => it.looks >= top - TASTE && giveaway(it) >= PAWN && (best.score > WON || best.score - giveaway(it) <= WORSE));
   const fen = chess.fen(), sound = seen.filter((it) => giveaway(it) <= SAFE).sort((a, b) => b.looks + whim(fen, b.uci) - a.looks - whim(fen, a.uci)), wise = sound[0]?.uci || best.uci;
   const second = [...sound.map(({ uci }) => uci), ...lines.filter(({ score }) => score > best.score - 1).map(({ uci }) => uci)].find((uci) => uci !== wise);
   // How sure it is: one good move, or several much alike.
