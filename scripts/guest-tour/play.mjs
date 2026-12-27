@@ -116,6 +116,15 @@ const STYLES = {
 };
 const intro = async (v) => { for (const ms of [250, 500, 900, 700, 500, 700, 900, 1500]) { await v.wait(ms); await v.shot(`intro-${Math.round((v.t = (v.t || 0) + ms))}`); } };
 const look = async (v) => { await v.wait(3200); await v.shot("ready"); const a = await v.at("g1"); await (VIEW[v.kind].hasTouch ? v.page.touchscreen.tap(a.x, a.y) : v.page.mouse.click(a.x, a.y)); await v.wait(400); await v.shot("lifted"); const b = await v.at("f3"); await (VIEW[v.kind].hasTouch ? v.page.touchscreen.tap(b.x, b.y) : v.page.mouse.click(b.x, b.y)); await v.wait(450); await v.shot("landed"); await v.settled(); await v.wait(700); await v.shot("answered"); };
+// Takes moves back at awkward moments, then wins and plays again.
+const again = async (v) => {
+  const press = (which) => v.page.locator(`.view.is-active .first-turns [data-turn="${which}"]:visible`).first().click();
+  await v.wait(900); await v.move("g1", "f3"); await v.wait(500); await press("undo"); await v.wait(1500); await v.shot("01-undone");
+  await v.move("b1", "c3"); await v.wait(1100); await press("again"); await v.wait(1600); await v.shot("02-restarted");
+  await game(STYLES.horses, { intro: 300, moves: 30 })(v);
+  await press("again"); await v.wait(2200); await v.shot("99-again"); await v.move("e2", "e4"); await v.settled(); await v.wait(900); await v.shot("99-again-e4");
+  v.say({ again: (await v.read()).line });
+};
 const RUNS = [
   ["desktop", "intro", "scout", intro, { video: false }],
   ["desktop", "horses", "scout", game(STYLES.horses, { shots: [0, 1, 2, 3, 4, 5] })],
@@ -126,6 +135,8 @@ const RUNS = [
   ["phone", "beginner", "scout", game(STYLES.beginner, { shots: [2, 4] }), { seed: 23 }],
   ["phone", "careless", "scout", game(STYLES.careless), { seed: 5 }],
   ["small", "look", "scout", look, { video: false }], ["tablet", "look", "scout", look, { video: false }], ["laptop", "look", "scout", look, { video: false }], ["wide", "look", "scout", look, { video: false }], ["landscape", "look", "scout", look, { video: false }],
+  ["desktop", "again", "scout", again, { seed: 3 }], ["small", "beginner", "scout", game(STYLES.beginner, { shots: [2, 5] }), { seed: 40 }],
+  ["desktop", "teams", "teams", game((c, i) => quiet(c, i, true), { moves: 5 })], ["phone", "teams", "teams", game((c, i) => quiet(c, i, true), { moves: 5 })],
   ["desktop", "dark", "scout", look, { video: false, context: { colorScheme: "dark" } }], ["phone", "still", "scout", look, { video: false, context: { reducedMotion: "reduce" } }],
 ];
 const only = (process.env.ONLY || "").split(",").filter(Boolean);

@@ -85,6 +85,7 @@ function forkAhead(chess) {
 // jumps without a bite).
 function missed(move, [jump], dry) {
   if (!jump) return 0;
+  if (jump.taken === "q") return Math.min(4, dry) - 7;
   if (jump.fork > 1) return 4 + Math.min(jump.worth, WORTH.q) * 0.35;
   if (!jump.taken || jump.taken === "p") return 1.1;
   return (jump.to === move.to ? -5 : -1.5) - WORTH[jump.taken] * 0.4 + Math.min(4, dry) * 1.5;
