@@ -393,7 +393,7 @@ export function mountShow({ host, board, clock, line, tell }) {
     shiver([]);
     const from = horsesOf(chess).sort((a, b) => gap(centerOf(a), foot) - gap(centerOf(b), foot))[0];
     if (!from) return;
-    const man = manOn(from), a = centerOf(from), big = Math.max(1, (118 * size)), b = { x: foot.x + 62 * size, y: foot.y - 0.42 * big };
+    const man = manOn(from), a = centerOf(from), big = Math.max(1, (118 * size)), b = { x: foot.x + 80 * size, y: foot.y - 0.42 * big };
     const ghost = leaper = document.createElement("div"), box = host.getBoundingClientRect(), stack = board.board.getBoundingClientRect();
     ghost.className = "horse-loose";
     ghost.style.width = ghost.style.height = `${square}px`;
@@ -412,7 +412,7 @@ export function mountShow({ host, board, clock, line, tell }) {
     }, { signal, ease: (k) => k });
     carrot.feel("hurt");
     for (const step of [1, 2]) {
-      await tween(300, (_, k) => put(b.x - 0.32 * big * Math.sin(Math.PI * k), b.y + 0.06 * Math.sin(Math.PI * k), big, -20 * Math.sin(Math.PI * k)), { signal });
+      await tween(300, (_, k) => put(b.x - 0.45 * big * Math.sin(Math.PI * k), b.y + 0.06 * Math.sin(Math.PI * k), big, -20 * Math.sin(Math.PI * k)), { signal });
       playSound("capture");
       await carrot.eat(step);
       await wait(180, signal);
@@ -455,16 +455,24 @@ export function mountShow({ host, board, clock, line, tell }) {
     if (!stack.width) return;
     square = stack.width / 8;
     scene.setAttribute("transform", `translate(${stack.left - box.left} ${stack.top - box.top}) scale(${square})`);
-    const own = seat.getBoundingClientRect(), title = ask.querySelector("h2").getBoundingClientRect();
+    // Beside the board it stands over the question; under it, on a seat of its
+    // own; where there is no room, on the far edge of the board.
+    const own = seat.getBoundingClientRect(), words = ask.getBoundingClientRect(), title = ask.querySelector("h2").getBoundingClientRect(), rule = ask.querySelector(".written-line").getBoundingClientRect();
     let tall, spot;
     if (own.height) {
       tall = own.height - 2;
-      spot = { x: own.left + own.width * 0.46, y: own.bottom - 5 };
+      spot = { x: own.left + own.width * 0.42, y: own.bottom - 5 };
+    } else if (words.bottom < stack.top + 9) {
+      tall = Math.min(96, stack.top - rule.bottom - 1);
+      spot = { x: words.right - tall * 0.42, y: stack.top + 1 };
+    } else if (title.top > stack.bottom) {
+      const side = box.right - words.right;
+      tall = side > 90 ? Math.min(220, side * 1.7, rule.bottom + 40 - stack.bottom - 44) : title.bottom - stack.bottom - 40;
+      spot = side > 90 ? { x: words.right + side / 2, y: rule.bottom + 40 } : { x: words.right - tall * 0.42, y: title.bottom };
     } else {
-      const above = title.top - Math.max(0, box.top);
-      tall = Math.min(300, above - 46);
+      tall = Math.min(300, title.top - Math.max(0, box.top) - 46);
       spot = { x: title.left + tall * 0.42, y: title.top - 30 };
-      if (tall < 120) { tall = Math.max(70, Math.min(150, title.bottom - box.top)); spot = { x: ask.getBoundingClientRect().right - tall * 0.6, y: title.bottom }; }
+      if (tall < 120) { tall = Math.max(70, Math.min(150, title.bottom - box.top)); spot = { x: words.right - tall * 0.6, y: title.bottom }; }
     }
     foot = { x: (spot.x - stack.left) / square, y: (spot.y - stack.top) / square };
     size = tall / 215 / square;

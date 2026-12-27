@@ -57,6 +57,7 @@ export function createCarrot({ parent, clock }) {
   svgEl("path", { class: "carrot-skin", d: BODY }, skin);
   svgEl("path", { class: "carrot-lines", d: "M-38-100l12 1M-33-84l7 0M37-88l-13 2M-26-60l10 1M27-58l-9 1M-14-34l8 0M20-138l10 2" }, skin);
   svgEl("path", { class: "carrot-edge", d: BODY, mask: `url(#${id}-flesh)` }, top);
+  const stump = svgEl("path", { class: "carrot-stump" }, top);
   const face = svgEl("g", {}, top);
   const eyes = [-19, 13].map((x) => {
     const white = svgEl("ellipse", { class: "carrot-eye", cx: x, cy: -116, rx: 13 }, face), pupil = svgEl("circle", { class: "carrot-pupil" }, face), shut = svgEl("path", { class: "carrot-shut" }, face);
@@ -167,6 +168,8 @@ export function createCarrot({ parent, clock }) {
         svgEl("rect", { x: -120, y: line - grow, width: 240, height: 300, fill: "#000", class: "is-eaten" }, mask);
         for (const cx of [-34, -17, 0, 17, 34]) svgEl("circle", { cx, cy: line + (cx % 2 ? 1 : -1), r: 10 + grow, fill: "#000", class: "is-eaten" }, mask);
       }
+      const half = step === 1 ? 30 : 43;
+      stump.setAttribute("d", `M${-half} ${line - 6}Q${-half * 0.75} ${line - 15} ${-half * 0.5} ${line - 6}T0 ${line - 6}T${half * 0.5} ${line - 6}T${half} ${line - 6}`);
       legs.style.opacity = 0;
       if (step > 1) mouth.style.opacity = tongue.style.opacity = 0;
       spray(20, line, 1, 18);
@@ -177,6 +180,7 @@ export function createCarrot({ parent, clock }) {
     },
     whole() {
       heal("is-eaten"); heal("is-bite");
+      stump.setAttribute("d", "");
       bites = eaten = sunk = 0;
       legs.style.opacity = mouth.style.opacity = "";
     },

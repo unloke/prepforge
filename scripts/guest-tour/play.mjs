@@ -30,7 +30,7 @@ async function visit(kind, name, page0, script, options = {}) {
   const shot = (label) => page.screenshot({ path: `${OUT}/${kind}-${name}-${label}.jpg`, type: "jpeg", quality: 72, scale: "css" });
   const wait = (ms) => page.waitForTimeout(ms);
   const read = async () => {
-    const got = await page.evaluate((id) => ({ men: Object.fromEntries([...document.querySelectorAll(`${id} .square`)].map((s) => [s.dataset.square, s.dataset.piece || ""])), line: document.querySelector(".view.is-active .first-line")?.innerText.replace(/\s+/g, " ").trim(), over: !!document.querySelector(".view.is-active .first-turns.is-over") }), id);
+    const got = await page.evaluate((id) => ({ men: Object.fromEntries([...document.querySelectorAll(`${id} .square`)].map((s) => [s.dataset.square, s.dataset.piece || ""])), line: document.querySelector(id).closest(".first-board").querySelector(".first-line")?.innerText.replace(/\s+/g, " ").trim(), over: !!document.querySelector(".view.is-active .first-turns.is-over") }), id);
     let fen = "";
     for (let r = 8; r > 0; r--) { let n = 0; for (const f of "abcdefgh") { const p = got.men[f + r]; if (!p) n++; else { fen += (n || "") + p; n = 0; } } fen += (n || "") + (r > 1 ? "/" : ""); }
     const right = `${got.men.e1 === "K" && got.men.h1 === "R" ? "K" : ""}${got.men.e1 === "K" && got.men.a1 === "R" ? "Q" : ""}` || "-";
@@ -47,9 +47,12 @@ async function visit(kind, name, page0, script, options = {}) {
   };
   // The jumps with a carrot on them, as a visitor would find them: lift each horse and look.
   const treats = async (from) => page.evaluate(({ id }) => { const b = document.querySelector(id).getBoundingClientRect(); return [...document.querySelectorAll(".is-treat")].map((el) => { const r = el.getBoundingClientRect(); return "abcdefgh"[Math.floor(((r.left + r.width / 2 - b.left) / b.width) * 8)] + (8 - Math.floor(((r.top + r.height / 2 - b.top) / b.height) * 8)); }); }, { id, from });
-  const settled = async () => { // until it is the visitor's move again, or over
-    const start = Date.now(); let last = "", same = 0;
-    while (Date.now() - start < 14000) { const now = await page.evaluate((id) => { const b = document.querySelector(id); return `${[...b.querySelectorAll(".square")].map((s) => s.dataset.piece || ".").join("")}${b.querySelector(".is-carried") ? Math.random() : ""}`; }, id); same = now === last ? same + 1 : 0; last = now; if (same >= 6) return Date.now() - start; await wait(80); }
+  // Until it has answered, or the game is over.
+  const settled = async () => {
+    const black = () => page.evaluate((id) => { const b = document.querySelector(id); return { men: [...b.querySelectorAll(".square")].map((s) => (/[a-z]/.test(s.dataset.piece || "") ? s.dataset.piece : ".")).join(""), busy: !!b.querySelector(".is-carried"), over: !!document.querySelector(".view.is-active .first-turns.is-over") }; }, id);
+    await wait(60);
+    const start = Date.now(), before = (await black()).men;
+    while (Date.now() - start < 12000) { const now = await black(); if (now.over || (now.men !== before && !now.busy)) return Date.now() - start; await wait(60); }
     return null;
   };
   try {
@@ -117,7 +120,7 @@ const RUNS = [
   ["desktop", "intro", "scout", intro, { video: false }],
   ["desktop", "horses", "scout", game(STYLES.horses, { shots: [0, 1, 2, 3, 4, 5] })],
   ["desktop", "beginner", "scout", game(STYLES.beginner, { shots: [1, 3, 5] })],
-  ["desktop", "careless", "scout", game(STYLES.careless), { seed: 11 }],
+  ["desktop", "careless", "scout", game(STYLES.careless, { moves: 30 }), { seed: 11 }],
   ["desktop", "pawns", "scout", game(STYLES.pawns, { moves: 9 })],
   ["phone", "horses", "scout", game(STYLES.horses, { shots: [0, 1, 2, 3, 4, 5] })],
   ["phone", "beginner", "scout", game(STYLES.beginner, { shots: [2, 4] }), { seed: 23 }],
@@ -126,6 +129,7 @@ const RUNS = [
   ["desktop", "dark", "scout", look, { video: false, context: { colorScheme: "dark" } }], ["phone", "still", "scout", look, { video: false, context: { reducedMotion: "reduce" } }],
 ];
 const only = (process.env.ONLY || "").split(",").filter(Boolean);
-await Promise.all([0, 1, 2].map(async (lane) => { for (const [i, [kind, name, page0, script, options]] of RUNS.entries()) if (i % 3 === lane && (!only.length || only.includes(`${kind}-${name}`))) await visit(kind, name, page0, script, options); }));
+const mine = RUNS.filter(([kind, name], i) => i % 6 === Number(process.env.SHARD || 0) && (!only.length || only.includes(`${kind}-${name}`)));
+await Promise.all([0, 1].map(async (lane) => { for (const [i, [kind, name, page0, script, options]] of mine.entries()) if (i % 2 === lane) await visit(kind, name, page0, script, options); }));
 await writeFile(`${OUT}/log.json`, log.map((x) => JSON.stringify(x)).join("\n"));
 await browser.close();

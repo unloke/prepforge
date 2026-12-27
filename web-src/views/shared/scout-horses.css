@@ -12,8 +12,8 @@
 .horse-loose { position: absolute; top: 0; left: 0; z-index: 6; pointer-events: none; }
 .horse-loose .piece { width: 100%; height: 100%; }
 .carrot-seat { display: none; }
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
-  /* On a phone it stands under the board. */
+@media (max-width: 760px) and (min-height: 780px) and (orientation: portrait) {
+  /* On a tall phone it stands under the board; on a short one the board keeps the room. */
   .scout-panel .first-state > .first-board { --carrot: clamp(76px, 100dvh - 706px, 150px); --foot: calc(44px + var(--carrot)); }
   .carrot-seat { display: block; height: var(--carrot); }
 }

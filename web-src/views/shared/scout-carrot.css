@@ -4,6 +4,9 @@
 .carrot :is(.carrot-skin) { fill: #ee8434; }
 .carrot-flesh { fill: #ffcf96; }
 .carrot-edge { fill: none; stroke: var(--ink-line); stroke-width: 3.2; }
+.carrot-stump { fill: none; stroke: var(--ink-line); stroke-width: 3; }
+:root[data-theme="dark"] .carrot-legs { --ink-line: #7f8fb2; }
+:root[data-theme="dark"] .carrot-shade { fill: rgb(0 0 0 / 0.45); }
 .carrot-lines { fill: none; stroke: #c9641b; stroke-width: 3; }
 .carrot-leaf { fill: #4b9a55; stroke: var(--ink-line); stroke-width: 3; }
 .carrot-legs path { fill: none; stroke: var(--ink-line); stroke-width: 4; }
