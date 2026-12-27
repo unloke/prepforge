@@ -181,6 +181,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       const left = Math.hypot(goal.x - x.at, goal.y - y.at), away = Math.hypot(x.at, y.at), f = Math.max(0, fear.at);
       // One thing at a time: as the answer sets out, the men under pressure quiet down.
       if (act?.leads && now > act.since) ease.to = Math.min(ease.to, 0.35);
+      if (act?.leads && act.wrong && away > 0.6) { breakUp(act.at); swell.to = 0.5; }
       if (act && on > 0.9 && !act.landed && left < 0.08) { act.landed = true; squash.speed = -5; if (act.leads && act.solved) relieve(); }
       if (act?.landed && feint?.act === "clash") { const spot = centerOf(feint.square), push = ACTS.clash.by(act.to, now, 0.5, { on: [spot] }); man.push = push; } else man.push = null;
       const pose = { x: x.at + (man.push?.x || 0), y: y.at + (man.push?.y || 0), turn: man.push?.turn || 0, tall: squash.at }, shake = still ? 0 : Math.sin(t / 23 + phase);
@@ -248,8 +249,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       if (/meet|aim/.test(manner) && other !== seen.uci.slice(0, 2) && (other !== seen.uci.slice(2, 4) || chess.turn() === "b")) feint = { square: other, by: at, act: manner === "meet" ? "clash" : "hit", far: manner === "meet" ? 0.55 : 0.75 };
     }
     frighten(weight >= BIG ? 0.8 * weight : 0, pressure?.by);
-    if (plan?.wrong) breakUp(at);
-    swell.to = plan?.wrong ? 0.5 : 0;
+    swell.to = 0;
     if (chess.turn() === "w") shove(at && at !== seen?.uci.slice(2, 4) && chess.get(at)?.color === "w" ? at : null);
   }
 
