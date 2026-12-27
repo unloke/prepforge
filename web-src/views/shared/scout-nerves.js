@@ -1,9 +1,8 @@
 import { WORTH, centerOf, gainOn, nameOf } from "./position-marks.js";
 
 // How the carrot loses its nerve. It plays sound moves until a horse comes at
-// it; then it stops seeing where horses can jump next, and its move leaves them
-// something to take or two men to attack at once. The more often it is scared,
-// the more it leaves. Everything here is read from the position and the moves.
+// it; then it stops seeing where horses can jump next, and walks into a fork.
+// Everything here is read from the position and the moves.
 
 const HOPS = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
 const hopsFrom = (square) => {
@@ -52,9 +51,6 @@ export function leadOf(chess) {
   return sum("w") - sum("b") - back;
 }
 
-const LEFT = [[0, 1], [1, 3], [3, 5], [4, 9]]; // what each scare leaves the horses, in pawns; it falls into a
-// fork sooner than it hangs its queen
-
 // How natural a move looks when nobody mentions the horses.
 function looks(move) {
   const middle = (square) => { const { x, y } = centerOf(square); return 3.5 - Math.max(Math.abs(x - 4), Math.abs(y - 4)); };
@@ -68,26 +64,53 @@ function looks(move) {
   return score;
 }
 
-// The carrot's reply to its nth scare. `shied` is a horse it could have taken and
-// did not dare to; `doubt` the sound move it lets go of.
-export function rattledReply(chess, scare, { passed = false } = {}) {
+// The best fork a horse could reach in two jumps if nobody answered the first.
+function forkAhead(chess) {
+  let best = 0;
+  for (const from of horsesOf(chess)) for (const via of hopsFrom(from)) {
+    if (chess.get(via) || chess.attackers(via, "b").some((at) => WORTH[chess.get(at).type] <= WORTH.n || !chess.attackers(via, "w").some((by) => by !== from))) continue;
+    for (const to of hopsFrom(via)) {
+      if (to === from || chess.get(to)?.color === "w") continue;
+      const { worth, fork } = jumpWorth(chess, from, to);
+      if (fork > 1) best = Math.max(best, worth);
+    }
+  }
+  return best;
+}
+
+// What the horses would find after a move, and how believable it is to have
+// missed it. Two men at once is what a frightened player does not see, and a pawn
+// may go. A man put where a horse simply takes it is not believable, and nor is a
+// queen left standing there.
+function missed(chess, move, [jump]) {
+  if (!jump) return 0;
+  if (jump.fork > 1) return 4 + Math.min(jump.worth, WORTH.q) * 0.35;
+  if (jump.taken === "p") return 1.1;
+  return (jump.to === move.to ? -5 : -1.5) - WORTH[jump.taken] * 0.4;
+}
+
+// The carrot's reply to a scare. `shied` is a horse it could have taken and did
+// not dare to; `doubt` the sound move it lets go of.
+export function rattledReply(chess, { passed = false } = {}) {
   const horses = horsesOf(chess), moves = chess.moves({ verbose: true });
-  const onHorse = moves.filter((move) => move.captured === "n");
-  const free = onHorse.filter((move) => gainOn(chess, move.to, "b") >= 2).sort((a, b) => WORTH[a.piece] - WORTH[b.piece])[0];
+  const free = moves.filter((move) => move.captured === "n" && gainOn(chess, move.to, "b") >= 2).sort((a, b) => WORTH[a.piece] - WORTH[b.piece])[0];
   const others = moves.filter((move) => move.captured !== "n");
   if (free && (!others.length || (passed && horses.length > 1))) return { uci: free.lan, brave: true };
-  const [low, high] = LEFT[Math.min(LEFT.length, scare) - 1];
   const rated = (others.length ? others : moves).map((move) => {
     chess.move(move);
-    const over = chess.isGameOver(), jump = over ? null : jumpsOf(chess)[0], best = jump?.worth || 0;
+    const over = chess.isGameOver(), jumps = over ? [] : jumpsOf(chess), look = looks(move) - (chess.isCheckmate() ? 20 : 0);
     const rest = over ? 0 : Math.max(0, ...menOf(chess, "b").filter(({ square, type }) => type !== "k" && chess.attackers(square, "w").some((at) => chess.get(at).type !== "n")).map(({ square }) => gainOn(chess, square, "w")));
+    const ahead = over || jumps[0]?.fork > 1 ? 0 : Math.min(2.4, forkAhead(chess) * 0.45);
     chess.undo();
-    const leaves = Math.min(WORTH.q, best), fit = leaves < low ? (leaves - low) * 1.5 : leaves > high ? (high - leaves) * 2.5 : 3 + leaves * 0.2;
-    return { uci: move.lan, leaves, sound: looks(move) - (leaves + rest) * 2, score: looks(move) + fit - rest * 1.6 + (jump?.fork > 1 ? 2.5 : 0) - (jump?.taken === "q" ? 2.5 : 0) };
+    return { uci: move.lan, sound: look - ((jumps[0]?.worth || 0) + rest) * 2, score: look + missed(chess, move, jumps) + ahead - rest * 1.6 };
   }).sort((a, b) => b.score - a.score);
   const [pick] = rated, doubt = [...rated].sort((a, b) => b.sound - a.sound).find(({ uci }) => uci.slice(0, 2) !== pick.uci.slice(0, 2));
-  return { uci: pick.uci, leaves: pick.leaves, shied: free?.lan || null, doubt: doubt?.uci || null };
+  return { uci: pick.uci, shied: free?.lan || null, doubt: doubt?.uci || null };
 }
+
+// Well ahead, it stops paying attention: it plays on as carelessly as it does in
+// a fright, and does not even see a mate.
+export const cocky = (chess) => leadOf(chess) <= -3;
 
 // Never the last horse: that one it will not touch.
 export function sparesLast(chess, replies) {

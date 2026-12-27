@@ -2,7 +2,7 @@
 import { Chess } from "chess.js";
 import { it } from "vitest";
 import { gainOn, marksFor, pickReply, repliesTo } from "../../web-src/views/shared/position-marks.js";
-import { horsesOf, jumpsOf, leadOf, rattledReply, scares, sparesLast, storyOf } from "../../web-src/views/shared/scout-nerves.js";
+import { cocky, horsesOf, jumpsOf, leadOf, rattledReply, scares, sparesLast, storyOf } from "../../web-src/views/shared/scout-nerves.js";
 
 const rnd = (list) => list[Math.floor(Math.random() * list.length)];
 const safe = (chess, m) => { chess.move(m); const bad = gainOn(chess, m.to, "b"); chess.undo(); return bad <= 0; };
@@ -19,31 +19,31 @@ const STYLES = {
 it("plays", { timeout: 600000 }, () => {
   const only = process.env.SIM_N ? Number(process.env.SIM_N) : 40;
   for (const [name, style] of Object.entries(STYLES)) {
-    const ends = {}, lengths = [], first = [], forks = [], slow = [], samples = [];
+    let took = 0; const ends = {}, lengths = [], first = [], forks = [], slow = [], samples = [];
     for (let g = 0; g < only; g++) {
-      const c = new Chess(); let scare = 0, end = "40 moves", bite = null, fork = 0; const passes = new Set();
-      while (c.history().length < 80) {
-        const move = c.move(style(c));
+      const c = new Chess(); let end = "40 moves", bite = null, fork = 0; const passes = new Set();
+      while (c.history().length < 70) {
+        const jumpsOfBefore = jumpsOf(c)[0], move = c.move(style(c));
+        if (jumpsOfBefore?.fork > 1 && move.piece === "n") took++;
         if (move.captured && move.piece === "n" && bite === null) bite = Math.ceil(c.history().length / 2);
         if (c.isGameOver()) { end = c.isCheckmate() ? "win mate" : "draw"; break; }
-        if (leadOf(c) >= 7) { end = "win resign"; break; }
+        if (leadOf(c) >= 6) { end = "win resign"; break; }
         let uci;
         if (scares(c, move)) {
-          scare++;
-          const home = storyOf(c.history({ verbose: true })).homeOf(move.to), t = performance.now(), r = rattledReply(c, scare, { passed: passes.has(home) });
+          const home = storyOf(c.history({ verbose: true })).homeOf(move.to), t = performance.now(), r = rattledReply(c, { passed: passes.has(home) });
           slow.push(performance.now() - t);
           if (r.shied) passes.add(home);
           uci = r.uci;
-        } else uci = pickReply(sparesLast(c, repliesTo(c.fen()))).uci;
+        } else uci = cocky(c) ? rattledReply(c).uci : pickReply(sparesLast(c, repliesTo(c.fen()))).uci;
         c.move(uci);
         if (c.isGameOver()) { end = c.isCheckmate() ? "LOSS" : "draw"; break; }
         const j = jumpsOf(c)[0]; if (j?.fork > 1) fork++;
       }
       ends[end] = (ends[end] || 0) + 1; forks.push(fork); if (bite) first.push(bite);
       if (end.startsWith("win")) lengths.push(Math.ceil(c.history().length / 2));
-      if (g < 5) samples.push(`${end}: ${c.pgn().split("\n").at(-1).slice(0, 330)}`);
+      if (g < 6) samples.push(`${end}: ${c.pgn().split("\n").at(-1).slice(0, 330)}`);
     }
     const q = (a, k) => [...a].sort((x, y) => x - y)[Math.floor(a.length * k)];
-    console.log(`SIM ${name} ${JSON.stringify(ends)} win move median ${q(lengths, 0.5)} p90 ${q(lengths, 0.9)} | first bite median ${q(first, 0.5)} p90 ${q(first, 0.9)} (${first.length}/${only}) | forks offered ${(forks.reduce((a, b) => a + b, 0) / only).toFixed(1)} | think ms p50 ${q(slow, 0.5)?.toFixed(0)} max ${Math.max(0, ...slow).toFixed(0)}\n  ${samples.join("\n  ")}`);
+    console.log(`SIM ${name} ${JSON.stringify(ends)} win move median ${q(lengths, 0.5)} p90 ${q(lengths, 0.9)} | first bite median ${q(first, 0.5)} p90 ${q(first, 0.9)} (${first.length}/${only}) | forks offered ${(forks.reduce((a, b) => a + b, 0) / only).toFixed(1)} | fork jumps played ${(took / only).toFixed(1)} | think ms p50 ${q(slow, 0.5)?.toFixed(0)} max ${Math.max(0, ...slow).toFixed(0)}\n  ${samples.join("\n  ")}`);
   }
 });

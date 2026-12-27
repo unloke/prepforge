@@ -9,7 +9,7 @@ import { createFinale } from "./finale.js";
 import { createWalk } from "./men.js";
 import { centerOf, nameOf, pickReply } from "./position-marks.js";
 import { createCarrot, createGlove, drawTreat } from "./scout-carrot.js";
-import { horsesOf, jumpsOf, leadOf, preyFrom, rattledReply, scares, sparesLast, storyOf } from "./scout-nerves.js";
+import { cocky, horsesOf, jumpsOf, leadOf, preyFrom, rattledReply, scares, sparesLast, storyOf } from "./scout-nerves.js";
 import { answersTo } from "./sparring.js";
 import { TAU, lerp, out, stillMotion, svgEl } from "./stage.js";
 import { createTaken } from "./taken.js";
@@ -17,10 +17,10 @@ import { createTaken } from "./taken.js";
 // Scout's first screen: know what your opponent cannot stand, and bring it. The
 // visitor plays a game against a carrot, and the visitor has two horses. It
 // plays well until a horse comes; then its glove dithers over the board and it
-// puts a man where a horse can get it. Lift a horse and it smells what it can
+// walks into a fork. Lift a horse and it smells what it can
 // take. Distances are in squares.
 
-const LOST = 7; // pawns behind, and it gives up
+const LOST = 6; // pawns behind, and it gives up
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const mix = (a, b, k) => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) });
 
@@ -285,21 +285,20 @@ export function mountShow({ host, board, clock, line, tell }) {
   }
 
   async function answerCool(signal) {
-    const asked = answersTo(chess.fen());
+    const careless = cocky(chess), asked = careless ? null : answersTo(chess.fen());
     resting = "cool";
-    carrot.feel("cool");
+    carrot.feel(careless ? "proud" : "cool");
     await wait(260, signal);
-    const { uci } = pickReply(sparesLast(chess, await asked));
+    const { uci } = careless ? rattledReply(chess) : pickReply(sparesLast(chess, await asked));
     if (signal.aborted) return;
     await playOut(uci, { signal, slow: 0.8 });
+    if (!held) carrot.feel("cool");
     carrot.jolt(0.4);
   }
 
   async function answerScared(move, signal) {
     const history = chess.history({ verbose: true }), ply = history.length, home = storyOf(history).homeOf(move.to);
-    const past = [], replay = new Chess();
-    for (const it of history) { replay.move(it); past.push(scares(replay, it)); }
-    const plan = rattledReply(chess, past.filter(Boolean).length, { passed: [...passes].some(([at, who]) => at < ply && who === home) });
+    const plan = rattledReply(chess, { passed: [...passes].some(([at, who]) => at < ply && who === home) });
     resting = "uneasy";
     if (plan.brave) {
       // Cornered, it shuts its eyes and does it.
