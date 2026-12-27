@@ -155,7 +155,9 @@ describe("the pressure that a move puts on the other side", () => {
     expect(felt("e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 h6", "g5f7").map(({ kind }) => kind)).toContain("fork");
     expect(felt("e4 e5 Nf3 Nf6", "b1c3").find(({ kind }) => kind === "spoil")).toMatchObject({ on: ["f6"], square: "e4" });
     expect(felt("e4 e6 d4 d5", "e4e5").map(({ kind }) => kind)).toEqual(expect.arrayContaining(["block", "shut"]));
-    expect(pressuresOf(new Chess(), "e2e4")).toEqual([]);
+    expect(pressuresOf(new Chess(), "d2d4")[0]).toMatchObject({ kind: "shut", on: ["e7"], square: "e5" });
+    expect(pressuresOf(new Chess(), "g1f3").every(({ kind }) => kind !== "hit")).toBe(true);
+    expect(felt("e4 e5 Nf3 Nc6 Bc4 Bc5", "e1g1")).toEqual([]);
   });
 
   it("does not show one kind over and over where there is another", () => {

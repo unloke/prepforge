@@ -42,7 +42,7 @@ export const ACTS = {
   block: { on: (spot, ms, far, { square }) => bump(spot, square, ms, far, 0.3, 1100) },
   // The king is looked in on: it ducks, and the men beside it close the gap.
   king: {
-    on: (spot, ms, far, { by }) => { const away = unit(by, spot), k = 0.75 + 0.25 * Math.sin(ms / 240); return along(away, 0.1 * k * far, { y: 0.06 * k * far, turn: Math.sin(ms / 40) * 4 * far, tall: -0.34 * k * far }); },
+    on: (spot, ms, far, { by }) => { const away = unit(by, spot), k = 0.75 + 0.25 * Math.sin(ms / 240); return along(away, 0.1 * k * far, { y: 0.06 * k * far, turn: Math.sin(ms / 40) * 4 * far, tall: -0.28 * k * far }); },
     ties: (spot, ms, far, { square, on }) => { const goal = square.x === on[0].x && square.y === on[0].y ? on[0] : square, way = unit(spot, goal), k = 0.7 + 0.3 * Math.sin(ms / 240); return along(way, 0.3 * k * far, { turn: side(way.x) * 9 * k * far }); },
   },
   // One man with two to hold: it is drawn to the one, then to the other.

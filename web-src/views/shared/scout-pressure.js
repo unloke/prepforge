@@ -69,11 +69,11 @@ export function pressuresOf(before, uci) {
 
   // Squares that a man could have gone to before, and would be lost on now.
   const lostOn = (board, square, man) => { const foes = board.attackers(square, "w").map((at) => WORTH[board.get(at).type]), own = board.attackers(square, "b").filter((at) => at !== man.square); return foes.length > 0 && (Math.min(...foes) < WORTH[man.type] || !own.length); };
-  for (const man of men) if (/[nbq]/.test(man.type) && !hits.some(({ square }) => square === man.square)) {
+  for (const man of men) if (/[nbqp]/.test(man.type) && !hits.some(({ square }) => square === man.square)) {
     const goes = chess.moves({ square: man.square, verbose: true }).filter((move) => !move.captured).map((move) => move.to);
     const gone = goes.filter((at) => at !== from && lostOn(chess, at, man) && !lostOn(before, at, man) && fresh(at).length), left = goes.filter((at) => !lostOn(chess, at, man)).length;
     const wish = gone.sort((a, b) => near(a, "d5") + near(a, "e5") - near(b, "d5") - near(b, "e5"))[0];
-    if (wish) add("shut", 0.13 + 0.04 * Math.min(3, gone.length) + (left < 2 ? 0.14 : 0) + (man.type === "q" ? -0.08 : 0), least(chess, fresh(wish)), [man.square], { square: wish });
+    if (wish && man.type === "p") { if (CENTER.test(wish[0])) add("shut", /[de]/.test(wish[0]) ? 0.12 : 0.1, least(chess, fresh(wish)), [man.square], { square: wish }); } else if (wish) add("shut", 0.13 + 0.04 * Math.min(3, gone.length) + (left < 2 ? 0.14 : 0) + (man.type === "q" ? -0.08 : 0), least(chess, fresh(wish)), [man.square], { square: wish });
   }
 
   // What a man was about to take, and now cannot: held after all, or gone.
