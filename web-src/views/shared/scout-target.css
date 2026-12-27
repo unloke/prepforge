@@ -1,0 +1,45 @@
+/* Prototype (?demo=scout-target): one weak square, locked on. */
+.target-fx { z-index: 6; }
+.target-glow { fill: color-mix(in srgb, var(--danger) 26%, transparent); animation: target-pulse 1.1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.target-core { fill: color-mix(in srgb, var(--danger) 18%, transparent); stroke: var(--danger); stroke-width: 0.06; }
+.target-lock path { fill: none; stroke: var(--danger); stroke-width: 0.07; stroke-linecap: round; }
+.target-lock { animation: lock-breathe 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes target-pulse { 50% { transform: scale(1.18); opacity: 0.55; } }
+@keyframes lock-breathe { 50% { transform: scale(1.08); } }
+.target.is-born .target-lock { animation: lock-on 700ms cubic-bezier(.2,1.2,.4,1) both; }
+.target.is-born .target-core, .target.is-born .target-glow { animation: lock-flash 700ms ease-out both; }
+@keyframes lock-on { from { transform: scale(3.2) rotate(45deg); opacity: 0; } }
+@keyframes lock-flash { 0% { fill: #fff; } }
+.target-crack path { fill: none; stroke: var(--danger); stroke-width: 0.06; stroke-linecap: round; stroke-linejoin: round; opacity: 0; stroke-dasharray: 1; stroke-dashoffset: 1; transition: opacity 200ms; }
+.target[data-hp="2"] .c1, .target[data-hp="1"] :is(.c1, .c2), .target[data-hp="0"] :is(.c1, .c2, .c3) { opacity: 1; animation: crack-draw 360ms ease-out forwards; }
+.target[data-hp="1"] .target-glow { animation-duration: 0.55s; }
+.target.is-shattering { animation: shatter 700ms ease-in forwards; transform-box: fill-box; transform-origin: center; }
+@keyframes shatter { 30% { opacity: 1; } 100% { opacity: 0; transform: scale(2.4); } }
+/* Scout's sweep over Moss's side of the board. */
+.target-sweep { position: absolute; inset: 0 0 50% 0; z-index: 6; overflow: hidden; pointer-events: none; }
+.target-sweep::before { content: ""; position: absolute; left: 50%; top: 100%; width: 220%; aspect-ratio: 1; translate: -50% -50%; background: conic-gradient(from 0deg, transparent 0 300deg, color-mix(in srgb, var(--accent) 45%, transparent) 350deg, transparent 360deg); border-radius: 50%; animation: sweep 1.5s linear both; }
+.target-sweep::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, transparent 0 11px, color-mix(in srgb, var(--accent) 12%, transparent) 11px 12px); animation: plan-in 400ms both; }
+@keyframes sweep { from { rotate: -90deg; } to { rotate: 90deg; } }
+/* A hit. */
+.target-beam line { stroke: var(--danger); stroke-width: 0.22; stroke-linecap: round; opacity: 0.45; filter: blur(0.04px); animation: beam 650ms ease-out forwards; }
+.target-beam line.core { stroke: #fff; stroke-width: 0.07; opacity: 1; }
+@keyframes beam { from { stroke-dasharray: 0 20; } 30% { stroke-dasharray: 20 0; } to { opacity: 0; } }
+.target-sparks circle { fill: #ffb020; animation: spark 800ms cubic-bezier(.1,.8,.3,1) forwards; }
+.target-sparks.is-big circle { fill: var(--danger); }
+@keyframes spark { to { transform: translate(var(--dx), var(--dy)); opacity: 0; } }
+.target-float { position: absolute; z-index: 9; translate: -10% 0; color: var(--danger); font: 800 22px/1 var(--font); text-shadow: 0 2px 0 var(--bg), 0 0 8px var(--bg); pointer-events: none; animation: float-up 1.1s ease-out forwards; }
+.target-float.is-big { font-size: 30px; }
+@keyframes float-up { 0% { transform: translateY(0) scale(0.6); opacity: 0; } 20% { transform: translateY(-10px) scale(1.15); opacity: 1; } 100% { transform: translateY(-46px); opacity: 0; } }
+.is-jolted { animation: jolt 320ms ease-in-out; }
+.is-jolted-hard { animation: jolt 260ms ease-in-out 2; }
+@keyframes jolt { 20% { translate: -6px 2px; } 40% { translate: 5px -3px; } 60% { translate: -4px 1px; } 80% { translate: 3px 0; } }
+/* A miss: the square is guarded. */
+.target-shield { fill: none; stroke: var(--accent); stroke-width: 0.06; animation: shield 760ms ease-out forwards; transform-box: fill-box; transform-origin: center; }
+@keyframes shield { from { transform: scale(0.6); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+/* Its defence, as hearts under its name. */
+.target-hp { display: flex; justify-content: center; gap: 6px; margin-top: 8px; }
+.target-hp i { width: 16px; height: 14px; background: var(--danger); clip-path: path("M8 14 L1.5 7.2 C-1 4.4 1 0 4.4 0 C6 0 7.2 1 8 2.2 C8.8 1 10 0 11.6 0 C15 0 17 4.4 14.5 7.2 Z"); transition: opacity 300ms, transform 300ms; }
+.target-hp i.is-gone { opacity: 0.18; transform: scale(0.7); }
+.rival.is-row .target-hp { grid-column: 2; justify-content: flex-start; margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .target-fx *, .target-sweep::before { animation: none !important; } }
+@keyframes crack-draw { to { stroke-dashoffset: 0; } }

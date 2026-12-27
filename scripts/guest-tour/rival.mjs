@@ -2,6 +2,7 @@
 // of the Library, Games and Scout first screens move by move, desktop and phone.
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium, webkit } from "playwright";
+import { Chess } from "chess.js";
 
 const BASE = (process.env.E2E_BASE_URL || "http://127.0.0.1:9876").replace(/\/$/, "");
 const BROWSER = process.env.SMOKE_BROWSER || "chromium";
@@ -19,7 +20,7 @@ const line = (page) => page.evaluate(() => [...document.querySelectorAll(".view.
 
 async function run(kind, demo, page0, steps) {
   const ctx = await browser.newContext({ ...VIEWPORTS[kind], serviceWorkers: "block", ...(VIDEO ? { recordVideo: { dir: `${OUT}/video/${kind}-${demo || page0}`, size: VIEWPORTS[kind].viewport } } : {}) });
-  await ctx.addInitScript((d) => { try { if (d) sessionStorage.setItem("pf.demo", d); else sessionStorage.removeItem("pf.demo"); } catch { /* none */ } }, demo.replace(/-off$/, ""));
+  await ctx.addInitScript((d) => { try { if (d) sessionStorage.setItem("pf.demo", d); else sessionStorage.removeItem("pf.demo"); } catch { /* none */ } }, demo.replace(/-(off|late|mixed)$/, ""));
   const page = await ctx.newPage();
   page.setDefaultTimeout(15000);
   const errors = [];
@@ -113,30 +114,46 @@ const free = (introShots, moves) => async (ctx) => {
   await ctx.wait(1500); await ctx.shot("end");
 };
 const ATTACK = [["e2e4"], ["g1f3"], ["f1c4"], ["f3g5", "b1c3"], ["d1f3", "d1h5", "e1g1"], ["c4f7", "g5f7", "b1c3"], ["d2d3", "b1c3", "h2h3"], ["e1g1", "a2a3", "h2h3"]];
-// A one-tap mini-game: shots while Scout shows and Moss hides, then a tap
-// (right, wrong, right), and the end.
-const mini = (reveal) => async (ctx) => {
-  const { page } = ctx;
-  for (const [r, pick] of ["right", "wrong", "right"].entries()) {
-    let t = 0;
-    for (const at of reveal) { await ctx.wait(at - t); t = at; await ctx.shot(`r${r + 1}-${Math.round(at / 100) / 10}s`); }
-    await page.waitForSelector(".view.is-active .mini.is-yours", { timeout: 20000 }).catch(() => {});
-    await ctx.shot(`r${r + 1}-your-turn`);
-    const sel = pick === "right" ? '.view.is-active .mini [data-mark="w"]' : '.view.is-active .mini :is(.mini-piece, .mini-spot):not([data-mark="w"])';
-    const n = await page.locator(sel).count();
-    await page.locator(sel).first().click({ timeout: 3000 }).catch((e) => ctx.log({ clickError: e.message }));
-    ctx.log({ step: `r${r + 1}-${pick}`, moved: n ? pick : null, answerMs: 1 });
-    await ctx.wait(450); await ctx.shot(`r${r + 1}-${pick}`);
-    await ctx.wait(1300); await ctx.shot(`r${r + 1}-${pick}-later`);
-    await page.waitForSelector(".view.is-active .mini:not(.is-yours) .mini-piece, .view.is-active .mini-end", { timeout: 8000 }).catch(() => {});
+// A visitor playing for real: reads the position from the page, and either
+// aims at Moss's marked square or plays an ordinary developing move.
+const QUIET = ["d2d4", "e2e4", "g1f3", "b1c3", "c2c4", "f1e2", "c1f4", "e1g1", "h2h3", "a2a3"];
+function choose(fen, target, aim) {
+  const chess = new Chess(fen), moves = chess.moves({ verbose: true });
+  if (aim && target) {
+    const base = chess.attackers(target, "w").length;
+    const hits = moves.filter((m) => { const c = new Chess(fen); c.move(m); return c.isCheckmate() || c.attackers(target, "w").length > base || c.isCheck(); });
+    const safe = hits.filter((m) => { const c = new Chess(fen); c.move(m); return c.isCheckmate() || c.attackers(m.to, "b").length <= c.attackers(m.to, "w").length; });
+    const pick = safe.find((m) => new Chess(fen).move(m) && (() => { const c = new Chess(fen); c.move(m); return c.isCheckmate(); })()) || safe[0] || hits[0];
+    if (pick) return pick.lan;
   }
-  await ctx.wait(1200); await ctx.shot("end");
+  const captures = moves.filter((m) => m.captured && ["q", "r", "b", "n"].includes(m.captured));
+  if (captures.length) return captures[0].lan;
+  return QUIET.find((uci) => moves.some((m) => m.lan === uci)) || moves[0]?.lan;
+}
+const real = (style) => async (ctx) => {
+  const { page } = ctx;
+  await ctx.wait(900); await ctx.shot("sweep");
+  await ctx.wait(1500); await ctx.shot("lock");
+  await ctx.wait(1500); await ctx.shot("ready");
+  for (let i = 0; i < 18; i++) {
+    const { fen, target } = await page.evaluate(() => { const h = document.querySelector(".view.is-active [data-fen]"); return { fen: h?.dataset.fen, target: h?.dataset.target }; });
+    if (!fen) break;
+    const chess = new Chess(fen);
+    if (chess.isGameOver()) break;
+    if (chess.turn() !== "w") { await ctx.wait(500); continue; }
+    const aim = style === "aim" || (style === "late" && i >= 4) || (style === "mixed" && i % 2 === 1);
+    const uci = choose(fen, target, aim);
+    if (!uci) break;
+    await step(ctx, `m${i + 1}-${uci}${aim ? "-aim" : ""}`, [uci], { mid: aim ? 650 : 0, after: 600, ms: 9000 });
+    ctx.log({ target });
+  }
+  await ctx.wait(2500); await ctx.shot("end");
 };
 const ONLY = (process.env.TOUR_ONLY || "").split(",").filter(Boolean);
 const RUNS = [
-  ["scout-shell", "scout", mini([1000, 2500, 4200]), ["desktop", "phone"]],
-  ["scout-trail", "scout", mini([1200, 2200]), ["desktop", "phone"]],
-  ["scout-tell", "scout", mini([1600, 2600, 3400]), ["desktop", "phone"]],
+  ["scout-target", "scout", real("aim"), ["desktop", "phone"]],
+  ["scout-target-late", "scout", real("late"), ["desktop"]],
+  ["scout-target-mixed", "scout", real("mixed"), ["desktop"]],
 ];
 for (const [name, page0, steps, kinds] of RUNS) for (const kind of kinds) {
   if (ONLY.length && !ONLY.includes(name)) continue;

@@ -32,6 +32,7 @@ const SHOWS = {
   "scout-shell": () => import("./scout-mini.js"),
   "scout-trail": () => import("./scout-mini.js"),
   "scout-tell": () => import("./scout-mini.js"),
+  "scout-target": () => import("./scout-target.js"),
 };
 
 // The last name the moves passed through.
