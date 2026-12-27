@@ -156,6 +156,8 @@ describe("the pressure that a move puts on the other side", () => {
     expect(felt("e4 e5 Nf3 Nf6", "b1c3").find(({ kind }) => kind === "spoil")).toMatchObject({ on: ["f6"], square: "e4" });
     expect(felt("e4 e6 d4 d5", "e4e5").map(({ kind }) => kind)).toEqual(expect.arrayContaining(["block", "shut"]));
     expect(pressuresOf(new Chess(), "d2d4")[0]).toMatchObject({ kind: "shut", on: ["e7"], square: "e5" });
+    // The pawn is traded on d5, not lost.
+    expect(pressuresOf(new Chess(), "e2e4").some(({ square }) => square === "d5")).toBe(false);
     expect(pressuresOf(new Chess(), "g1f3").every(({ kind }) => kind !== "hit")).toBe(true);
     expect(felt("e4 e5 Nf3 Nc6 Bc4 Bc5", "e1g1")).toEqual([]);
   });
@@ -176,7 +178,7 @@ describe("the answer Scout's opponent has ready", () => {
 
   it("goes wrong only under pressure, and with a move that looks natural", () => {
     // Developing overlooks that e5 is attacked.
-    const answer = (pressure) => choose(after("e4 e5 a3 Nf6 Nf3"), lines(["b8c6", 0], ["f8c5", -1.1]), 0, pressure);
+    const answer = (pressure) => choose(after("e4 e5 a3 Nf6 Nf3"), lines(["b8c6", 0], ["f8c5", -1.3]), 0, pressure);
     expect(answer(0)).toMatchObject({ uci: "b8c6", wrong: false });
     expect(answer(0.4)).toMatchObject({ uci: "f8c5", wrong: true, instead: "b8c6" });
   });

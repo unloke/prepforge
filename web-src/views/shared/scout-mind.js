@@ -9,7 +9,7 @@ import { weigh } from "./sparring.js";
 // are. The harder a move presses it, the less exact it is, and now and then what
 // looks right is a mistake.
 
-const WRONG = 0.8, BLUNDER = 3.5; // pawns given away by a mistake
+const WRONG = 1.1, BLUNDER = 3.5; // pawns given away by a mistake
 const HARD = 0.24; // the pressure that a mistake takes
 const TASTE = 2.6; // how much worse a move may look and still be the one it plays
 const SOUND = 1; // a visitor's move that gives away more than this misleads nobody
