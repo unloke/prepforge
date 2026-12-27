@@ -39,7 +39,7 @@ function rankMoves(chess) {
   const me = chess.turn(), book = bookCounts(chess.fen());
   const men = (color) => chess.board().flat().filter((man) => man?.color === color);
   return chess.moves({ verbose: true }).map((move) => {
-    const won = move.captured ? gainOn(chess, move.to, me) : 0;
+    const won = move.isEnPassant() ? 1 : move.captured ? gainOn(chess, move.to, me) : 0;
     chess.move(move);
     const lost = best(chess, men(me), other(me));
     let score = won * 2 - lost * 2 + best(chess, men(other(me)), me) * 0.5
