@@ -2,7 +2,7 @@
 import { Chess } from "chess.js";
 import { it } from "vitest";
 import { gainOn, marksFor, pickReply, repliesTo } from "../../web-src/views/shared/position-marks.js";
-import { cocky, horsesOf, jumpsOf, leadOf, patience, rattledReply, scares, spares, storyOf } from "../../web-src/views/shared/scout-nerves.js";
+import { beaten, cocky, horsesOf, jumpsOf, rattledReply, scares, spares, storyOf } from "../../web-src/views/shared/scout-nerves.js";
 
 const rnd = (list) => list[Math.floor(Math.random() * list.length)];
 const safe = (chess, m) => { chess.move(m); const bad = gainOn(chess, m.to, "b"); chess.undo(); return bad <= 0; };
@@ -27,7 +27,7 @@ it("plays", { timeout: 600000 }, () => {
         if (jumpsOfBefore?.fork > 1 && move.piece === "n") took++;
         if (move.captured && move.piece === "n" && bite === null) bite = Math.ceil(c.history().length / 2);
         if (c.isGameOver()) { end = c.isCheckmate() ? "win mate" : "draw"; break; }
-        if (leadOf(c) >= patience(c)) { end = "win resign"; break; }
+        if (beaten(c)) { end = "win resign"; break; }
         let uci;
         const wasScared = scares(c, move);
         if (wasScared) {

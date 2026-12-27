@@ -17,7 +17,6 @@ const BITES = [
   { x: -43, y: -86, way: -1, bits: [[-44, -94, 8], [-39, -80, 9], [-49, -86, 9]] },
   { x: 24, y: -36, way: 1, bits: [[25, -42, 8], [19, -31, 7]] },
 ];
-export const MOST = BITES.length;
 
 // Lids 1 is open; brow is its worry (+) or its scowl (-); smile -1..1; glasses 1
 // on its eyes, .5 down its nose, 0 up in its leaves.
@@ -153,7 +152,7 @@ export function createCarrot({ parent, clock }) {
     look(x, y) { const long = Math.hypot(x, y) || 1, far = Math.min(1, long); gazeX.to = (x / long) * far; gazeY.to = (y / long) * far; },
     // As many bites as the game says; a new one is felt.
     bitten(count) {
-      const next = Math.min(MOST, count);
+      const next = Math.min(BITES.length, count);
       if (next < bites) { heal("is-bite"); bites = 0; }
       const fresh = next - bites;
       for (; bites < next; bites++) hole(BITES[bites].bits, "is-bite");

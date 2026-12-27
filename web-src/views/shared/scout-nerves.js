@@ -83,9 +83,10 @@ function forkAhead(chess) {
 // may go. A man put where a horse simply takes it is not believable, and nor is a
 // queen left standing there, unless the horses have been at it for a while (`dry`
 // jumps without a bite).
-function missed(move, [jump], dry) {
+function missed(move, jumps, dry) {
+  const [jump] = jumps;
   if (!jump) return 0;
-  if (jump.taken === "q") return Math.min(4, dry) - 7;
+  if (jumps.some(({ taken }) => taken === "q")) return Math.min(4, dry) - 7;
   if (jump.fork > 1) return 4 + Math.min(jump.worth, WORTH.q) * 0.35;
   if (!jump.taken || jump.taken === "p") return 1.1;
   return (jump.to === move.to ? -5 : -1.5) - WORTH[jump.taken] * 0.4 + Math.min(4, dry) * 1.5;
@@ -123,11 +124,8 @@ export function spares(chess, replies) {
   return left.length ? left : [{ uci: rattledReply(chess).uci, share: 1 }];
 }
 
-// How far behind it gives up, in pawns; the longer the game, the sooner.
-export const patience = (chess) => Math.max(3, 6 - Math.floor(chess.history().length / 16));
-
-// What the game so far has done to it: bites (men a horse has taken; a queen is
-// two), how many jumps since the last, and where each horse began.
+// What the game so far has done to it: bites (men a horse has taken; a queen or
+// a rook is two), how many jumps since the last, and where each horse began.
 export function storyOf(history) {
   const home = new Map([["b1", "b1"], ["g1", "g1"]]);
   let bites = 0, dry = 0;
@@ -137,8 +135,13 @@ export function storyOf(history) {
       home.set(to, home.get(from) || from);
       home.delete(from);
       dry = captured ? 0 : dry + 1;
-      if (captured) bites += captured === "q" ? 2 : 1;
+      if (captured) bites += /[qr]/.test(captured) ? 2 : 1;
     } else if (promotion === "n") home.set(to, to);
   }
   return { bites, dry, homeOf: (square) => home.get(square) };
 }
+
+// It gives up when it is well behind, sooner in a long game, or when the horses
+// have left nothing of it to bite.
+export const MOST = 5;
+export const beaten = (chess) => leadOf(chess) >= Math.max(3, 6 - Math.floor(chess.history().length / 16)) || storyOf(chess.history({ verbose: true })).bites >= MOST;

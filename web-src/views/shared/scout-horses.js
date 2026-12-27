@@ -9,7 +9,7 @@ import { createFinale } from "./finale.js";
 import { createWalk } from "./men.js";
 import { centerOf, nameOf, pickReply } from "./position-marks.js";
 import { createCarrot, createGlove, drawTreat } from "./scout-carrot.js";
-import { cocky, horsesOf, jumpsOf, leadOf, patience, preyFrom, rattledReply, scares, spares, storyOf } from "./scout-nerves.js";
+import { beaten, cocky, horsesOf, jumpsOf, preyFrom, rattledReply, scares, spares, storyOf } from "./scout-nerves.js";
 import { answersTo } from "./sparring.js";
 import { TAU, lerp, out, stillMotion, svgEl } from "./stage.js";
 import { createTaken } from "./taken.js";
@@ -271,13 +271,13 @@ export function mountShow({ host, board, clock, line, tell }) {
       if (move.piece === "n") await land(move, signal);
       else lookAt(move.to);
       if (chess.isGameOver()) return void await end(signal);
-      if (leadOf(chess) >= patience(chess)) return void await resign(signal);
+      if (beaten(chess)) return void await resign(signal);
       if (scared) await answerScared(move, signal);
       else await answerCool(signal, shaken);
       shaken = scared;
       if (signal.aborted) return;
       if (chess.isGameOver()) return void await end(signal);
-      if (leadOf(chess) >= patience(chess)) return void await resign(signal);
+      if (beaten(chess)) return void await resign(signal);
       rest(scared ? 5200 : 6500);
     } catch (error) {
       stopped(error);
