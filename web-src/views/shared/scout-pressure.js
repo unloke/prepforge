@@ -76,6 +76,14 @@ export function pressuresOf(before, uci) {
     if (wish) add("shut", 0.13 + 0.04 * Math.min(3, gone.length) + (left < 2 ? 0.14 : 0) + (man.type === "q" ? -0.08 : 0), least(chess, fresh(wish)), [man.square], { square: wish });
   }
 
+  // What a man was about to take, and now cannot: held after all, or gone.
+  for (const { square, type } of menOf(before, "w")) {
+    const worth = type === "k" ? 0 : gainOn(before, square, "b");
+    if (!worth || (square !== from && (chess.get(square)?.color !== "w" || gainOn(chess, square, "b")))) continue;
+    const eager = least(chess, before.attackers(square, "b").filter((at) => chess.get(at)?.color === "b" && chess.get(at).type !== "k"));
+    if (eager && !(bold && square === from)) add("spoil", 0.2 + 0.03 * Math.min(5, worth), to, [eager], { square });
+  }
+
   // A square that one of White's men could not get to before, and from which it
   // would attack something next.
   const next = (board) => new Chess(board.fen().replace(/ [wb] (\S+) \S+/, " w $1 -"));

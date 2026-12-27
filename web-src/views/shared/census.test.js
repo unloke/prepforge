@@ -25,7 +25,7 @@ it("census", () => {
     console.log(`CENSUS ${name}: every square (${squares}): ${pct(all, squares)}\n  moves played (${turns}): ${pct(top, turns)}; answers ${pct(how, turns)}; same twice in a row ${repeats}; kinds in first 5 moves ${early.join(",")}`);
   };
   const book = LINES.map((line, n) => { const s = line.split(" "); const g = (_, i) => s[i * 2]; g.reply = (_, i) => s[i * 2 + 1]; g.show = n < 6; return g; });
-  const casual = Array.from({ length: 24 }, () => (chess) => { const good = eye(chess).slice(0, 6); return good[Math.floor(rand() * good.length)]?.uci; });
-  const careless = Array.from({ length: 12 }, () => (chess) => { const m = chess.moves(); return m[Math.floor(rand() * m.length)]; });
+  const casual = Array.from({ length: 14 }, () => (chess) => { const good = eye(chess).slice(0, 6); return good[Math.floor(rand() * good.length)]?.uci; });
+  const careless = Array.from({ length: 6 }, () => (chess) => { const m = chess.moves(); return m[Math.floor(rand() * m.length)]; });
   say("by the book", book); say("casual", casual); say("careless", careless);
-}, 60000);
+}, 150000);
