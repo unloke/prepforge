@@ -12,7 +12,7 @@ const WRONG = 0.8, BLUNDER = 3.5; // pawns given away by a mistake
 const LOOSE = 0.5, WAVER = 0.3; // and by a move that is only doubtful, and the worry over it
 const TASTE = 2.6; // how much worse a move may look and still be the one it plays
 const SOUND = 1; // a visitor's move that gives away more than this shakes nobody
-const LOST = -3, MATE = 50, SAFE = 0.35, LINES = 14;
+const LOST = -3, MATE = 50, SAFE = 0.35, LINES = 10;
 const NEARBY = 8;
 const middle = (square) => { const { x, y } = centerOf(square); return 3.5 - Math.max(Math.abs(x - 4), Math.abs(y - 4)); };
 const isNamed = (fen) => openingBook().names.has(positionOf(fen)) || inBook(fen);

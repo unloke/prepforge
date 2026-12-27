@@ -6,7 +6,7 @@ import { inBook, repliesTo } from "./position-marks.js";
 // and a choice among its better moves, so the strongest one is only the
 // likeliest. Scores are in pawns for the side to move; a mate is near 100.
 
-const DEPTH = 10, LINES = 5, MOST = 14, SLACK = 1, REACH = 3; // how far below the best a move may fall
+const DEPTH = 10, LINES = 5, MOST = 10, SLACK = 1, REACH = 3; // how far below the best a move may fall
 const MATE = 100;
 let engine = null, queue = Promise.resolve();
 
