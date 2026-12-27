@@ -33,7 +33,7 @@ export function eye(chess) {
     if (piece === "n" && /[ah]/.test(to)) looks -= 2;
     // What nobody does early: loosen the king's side, crowd the back ranks, or
     // move the same man again for nothing.
-    if (piece === "p" && !move.captured && chess.moveNumber() < 12 && (from[0] === "f" || (from[0] === "g" && /[45]/.test(to)))) looks -= 2;
+    if (piece === "p" && !move.captured && chess.moveNumber() < 12 && (from[0] === "f" || (/[agh]/.test(from[0]) && /[45]/.test(to)))) looks -= 2;
     if (/[nb]/.test(piece) && to[1] === home) looks -= 1.5;
     if (piece === "n" && from[1] === home && to[1] === (me === "w" ? "2" : "7")) looks -= 1.2;
     // A bishop in front of its own center pawn looks clumsy to anyone.
