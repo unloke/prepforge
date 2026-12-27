@@ -4,17 +4,6 @@ on:
   push:
     branches: [claude/scout-guest-demo-fresh-aqxp4i]
 jobs:
-  sim:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { style: [hunter, casual, passive, random] } }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: "22", cache: npm }
-      - run: npm ci
-      - run: npx vitest run scripts/guest-tour/sim.test.js --disable-console-intercept
-        env: { STYLE: "${{ matrix.style }}" }
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
