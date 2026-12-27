@@ -29,9 +29,8 @@ export function pressuresOf(before, uci) {
     const by = least(chess, fresh(square));
     if (!by || (bold && by === to)) continue;
     const gain = gainOn(chess, square, "w"), dear = WORTH[type] - WORTH[chess.get(by).type], guard = least(chess, guards(square)) || null;
-    if (!gain && dear <= 0 && type === "p") continue;
     if (gain || dear > 0) hits.push({ square, by });
-    add("hit", gain || dear > 0 ? 0.3 + 0.06 * Math.min(9, Math.max(gain, dear)) : 0.24, by, [square], { ties: guard && guard !== king ? [guard] : [] });
+    add("hit", gain || dear > 0 ? 0.3 + 0.06 * Math.min(9, Math.max(gain, dear)) : type === "p" ? 0.14 : 0.24, by, [square], { ties: guard && guard !== king ? [guard] : [] });
   }
   const both = hits.filter(({ by }) => by === to);
   if (both.length + (chess.isCheck() ? 1 : 0) > 1) add("fork", 0.72, to, [...(chess.isCheck() ? [king] : []), ...both.map(({ square }) => square)].slice(0, 2));

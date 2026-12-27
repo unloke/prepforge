@@ -154,7 +154,7 @@ describe("the pressure that a move puts on the other side", () => {
     expect(felt("d4 d5", "c2c4")[0]).toMatchObject({ kind: "clash", by: "c4", on: ["d5"] });
     expect(felt("e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 h6", "g5f7").map(({ kind }) => kind)).toContain("fork");
     expect(felt("e4 e5 Nf3 Nf6", "b1c3").find(({ kind }) => kind === "spoil")).toMatchObject({ on: ["f6"], square: "e4" });
-    expect(felt("e4 e6 d4 d5", "e4e5")[0]).toMatchObject({ kind: "block", on: ["e6"] });
+    expect(felt("e4 e6 d4 d5", "e4e5").find(({ kind }) => kind === "block")).toMatchObject({ on: ["e6"], square: "e5" });
     // The bishop is about to be shut in.
     expect(felt("e4 e5 Nf3 Nc6 Bb5 a6 Ba4 b5 Bb3 Bc5 a4 Bb6 axb5 axb5", "c2c3").every(({ kind }) => kind !== "shut")).toBe(true);
     expect(pressuresOf(new Chess(), "e2e4")).toEqual([]);
