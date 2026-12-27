@@ -164,7 +164,7 @@ function mapTrait(ctx) {
       for (const [i, line] of MAP_LINES.entries()) {
         const chess = new Chess(), ucis = line.split(" ").map((san) => chess.move(san).lan);
         const g = svgEl("g", { class: "map-line", style: `--i:${i}` }, tree);
-        ucis.forEach((uci, k) => ribbonOf(uci, `map-path is-${k % 2 ? "theirs" : "yours"}`, g).style.setProperty("--k", String(k)));
+        ucis.slice(0, 4).forEach((uci, k) => ribbonOf(uci, `map-path is-${k % 2 ? "theirs" : "yours"}`, g).style.setProperty("--k", String(k)));
         runners.push(ucis);
       }
       rival.mood("confident");
@@ -239,9 +239,21 @@ function nerveTrait(ctx) {
     }
     return out;
   }
-  function paint(squares) {
+  // What it worries about before you touch it: its pieces with too few guards.
+  function loose(chess) {
+    return chess.board().flat().filter((man) => {
+      if (!man || man.color !== "b" || man.type === "k") return false;
+      const guards = chess.attackers(man.square, "b").length, by = chess.attackers(man.square, "w").length;
+      return (!guards && man.square[1] !== "8") || (by && by >= guards);
+    }).map((man) => man.square);
+  }
+  function paint(squares, chess) {
     alarms?.remove();
     alarms = svgEl("g", { class: "nerve-alarms" }, fx);
+    for (const sq of chess ? loose(chess).filter((it) => !squares.includes(it)) : []) {
+      const { x, y } = centerOf(sq);
+      svgEl("circle", { class: "nerve-loose", cx: x, cy: y, r: 0.42 }, alarms);
+    }
     for (const sq of squares) {
       const { x, y } = centerOf(sq), g = svgEl("g", { class: "nerve-alarm" }, alarms);
       svgEl("circle", { cx: x, cy: y, r: 0.44 }, g);
@@ -267,14 +279,14 @@ function nerveTrait(ctx) {
       monitor.classList.add("is-born");
       for (let i = 0; i < 6; i++) { beat(62 + (i % 3)); await wait(120); }
     },
-    ready() { if (!monitor.isConnected) rival.el.append(monitor); },
+    ready(chess) { if (!monitor.isConnected) rival.el.append(monitor); paint(threats(chess), chess); },
     judge(before, move, after) {
       const was = new Set(threats(before)), now = threats(after), fresh = now.filter((sq) => !was.has(sq));
       const power = after.isCheck() ? 3 : Math.min(3, fresh.length + (fresh.some((sq) => WORTH[after.get(sq).type] >= 5) ? 1 : 0));
       return { hit: power > 0, power, squares: now };
     },
-    onHit(verdict) { paint(verdict.squares); for (let i = 0; i < 3; i++) void wait(i * 200).then(() => beat(80 + verdict.power * 16 + i * 6)); },
-    after(chess) { paint(threats(chess)); beat(63 + Math.random() * 3); },
+    onHit(verdict, chess) { paint(verdict.squares, chess); for (let i = 0; i < 3; i++) void wait(i * 200).then(() => beat(80 + verdict.power * 16 + i * 6)); },
+    after(chess) { paint(threats(chess), chess); beat(63 + Math.random() * 3); },
     calm() { beat(62 + Math.random() * 3); },
     clear() { alarms?.remove(); },
   };
@@ -296,7 +308,7 @@ export function mountShow({ host, board, clock, stack, line, tell, variant }) {
     const wide = box.right - b.right > 260;
     rival.el.classList.toggle("is-row", !wide);
     rival.el.style.setProperty("--rival-w", wide ? "180px" : "76px");
-    if (wide) Object.assign(rival.el.style, { left: `${b.right - box.left + 44}px`, top: `${b.top - box.top + b.height * 0.62}px`, right: "", bottom: "" });
+    if (wide) Object.assign(rival.el.style, { left: `${b.right - box.left + 44}px`, top: `${b.top - box.top + b.height * 0.72}px`, right: "", bottom: "" });
     else Object.assign(rival.el.style, { left: "14px", right: "", top: `${b.bottom - box.top + 46}px`, bottom: "" });
   };
   new ResizeObserver(place).observe(board.board);

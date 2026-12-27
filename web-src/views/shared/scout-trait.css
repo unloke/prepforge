@@ -34,13 +34,14 @@
 
 /* B: the map of what it knows, and the mist past it. */
 .map-path { fill: none; stroke: var(--k-mastered); stroke-width: var(--w, 0.12); stroke-linecap: round; opacity: 0.55; }
-.map-known .map-path { opacity: 0.4; stroke-dasharray: 0.08 0.1; }
+.map-known .map-path { opacity: 0.75; stroke-linecap: round; }
+.map-known { animation: plan-in 500ms both; }
 .map-line .map-path { stroke-width: 0.1; stroke-dasharray: 4; stroke-dashoffset: 4; animation: map-draw 500ms ease-out forwards; animation-delay: calc(var(--i) * 120ms + var(--k) * 260ms); }
 .map-line .map-path.is-theirs { stroke: color-mix(in srgb, var(--k-mastered) 60%, var(--text)); }
 @keyframes map-draw { to { stroke-dashoffset: 0; } }
 .map-tree.is-going { opacity: 0; transition: opacity 500ms; }
 .map-mist { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 900ms; }
-.map-mist.is-on { opacity: calc(0.35 + var(--fog, 0) * 0.45); }
+.map-mist.is-on { opacity: calc(0.45 + var(--fog, 0) * 0.5); }
 .map-mist i { position: absolute; inset: -20%; background: radial-gradient(closest-side, rgb(255 255 255 / 0.75), transparent 70%) 0 0 / 46% 40%, radial-gradient(closest-side, rgb(235 240 245 / 0.7), transparent 70%) 30% 60% / 52% 44%; animation: mist-drift 9s ease-in-out infinite alternate; }
 .map-mist i:nth-child(2) { animation-duration: 12s; animation-direction: alternate-reverse; background-position: 60% 20%, 10% 80%; }
 .map-mist i:nth-child(3) { animation-duration: 15s; background-position: 80% 70%, 40% 10%; opacity: 0.7; }
@@ -69,3 +70,4 @@
 .trait-card.is-read :is(.heart-mark, .heart-q) { animation: plan-in 300ms 700ms both; opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) { .trait-deck *, .map-mist i, .nerve-alarm * { animation: none !important; } }
+.nerve-loose { fill: none; stroke: #e0a412; stroke-width: 0.05; stroke-dasharray: 0.12 0.08; opacity: 0.9; animation: plan-in 400ms both; }
