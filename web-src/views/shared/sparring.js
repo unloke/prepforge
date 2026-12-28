@@ -1,3 +1,4 @@
+import { stockfishBudget } from "../../engine/compute-budget.js";
 import { createEngineProvider } from "../../engine/stockfish-provider.js";
 import { waitForEngineSearch } from "../../engine/engine-search-wait.js";
 import { inBook, repliesTo } from "./position-marks.js";
@@ -9,6 +10,7 @@ import { inBook, repliesTo } from "./position-marks.js";
 const DEPTH = 10, LINES = 5, MOST = 8, SLACK = 1, REACH = 3; // how far below the best a move may fall
 const MATE = 100;
 let engine = null, queue = Promise.resolve();
+let reserve = () => {}; // takes the engine back from those who may have it while no search runs
 
 const known = new Map();
 
@@ -18,6 +20,7 @@ export function weigh(fen, lines = LINES, depth = DEPTH) {
   if (known.has(key)) return known.get(key);
   const look = async () => {
     const first = !engine;
+    reserve();
     engine ||= createEngineProvider({ maxDepth: DEPTH, maxMultipv: MOST });
     if (engine.kind === "unavailable") return null;
     await engine[first ? "open" : "update"]({ fen, multipv: lines, depth });
@@ -28,7 +31,7 @@ export function weigh(fen, lines = LINES, depth = DEPTH) {
       score: turn * (mate == null ? cp / 100 : Math.sign(mate) * (MATE - Math.abs(mate))),
     }));
   };
-  const answer = queue.then(look).catch(() => null);
+  const answer = queue.then(look).catch(() => { known.delete(key); return null; }).finally(() => { if (engine) reserve = stockfishBudget.registerIdle(() => engine.close()); });
   queue = answer;
   known.set(key, answer);
   return answer;
