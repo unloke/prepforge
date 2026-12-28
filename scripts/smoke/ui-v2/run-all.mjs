@@ -52,6 +52,9 @@ const SUITE = [
   // fake lichess.org behind a proxy (CI also runs it in WebKit).
   ["Lichess network", "lichess-network-smoke.mjs"],
   ["Teams", "teams-viewport-smoke.mjs"],
+  // The visitor's Teams: five pointers come in from outside the window, however
+  // they are interrupted, and no other page's board is heard.
+  ["Teams entrance", "teams-entrance-smoke.mjs"],
   ["Settings", "settings-viewport-smoke.mjs"],
   // Nothing enters twice: re-renders, refreshes, returning to a view and the
   // view's own cross-fade never replay or stack an entrance; the Settings jump

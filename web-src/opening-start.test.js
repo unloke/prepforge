@@ -81,3 +81,40 @@ it("shows the whole line at once under reduced motion and leaves nothing running
   expect(vi.getTimerCount()).toBe(0);
   vi.useRealTimers();
 });
+
+it("waits for its page, stops with it, and starts the cut line over", () => {
+  vi.useFakeTimers();
+  let onScreen = false;
+  const board = vi.fn();
+  const line = mountOpeningStart(host, { show: board, point: vi.fn(), actions: { go }, active: () => onScreen, reducedMotion: () => false });
+  line.open();
+  vi.advanceTimersByTime(5000);
+  expect(board).toHaveBeenCalledTimes(1); // the start position
+  onScreen = true;
+  line.resume();
+  vi.advanceTimersByTime(1000);
+  expect(board.mock.lastCall[0].lastMove).toBe("e7e5");
+  line.resume(); // already playing: nothing starts over
+  onScreen = false;
+  line.stop();
+  const seen = board.mock.calls.length;
+  vi.advanceTimersByTime(5000);
+  expect(board).toHaveBeenCalledTimes(seen);
+  onScreen = true;
+  line.resume();
+  expect(board.mock.lastCall[0].fen).toContain(START);
+  vi.advanceTimersByTime(5000);
+  expect(board.mock.lastCall[0].lastMove).toBe("f1c4");
+  expect(board.mock.calls.every(([{ heard }]) => heard === false)).toBe(true);
+  const done = board.mock.calls.length;
+  line.resume(); // played to its end: it stays
+  expect(board).toHaveBeenCalledTimes(done);
+  vi.useRealTimers();
+});
+
+it("sounds the visitor's own moves and the line they pick", () => {
+  start.play("g8f6");
+  expect(show.mock.lastCall[0]).toMatchObject({ lastMove: "g8f6", heard: true, back: false });
+  click("[data-row]", { row: "1" });
+  expect(show.mock.lastCall[0].heard).toBe(true);
+});

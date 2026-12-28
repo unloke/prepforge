@@ -177,10 +177,10 @@ it.each([
   ["quiet confirmation", [[AFTER_E4, "e2e4", false], [AFTER_E4.replace("0 1", "0 2"), "e2e4"]], []],
   ["inferred rewind with last move", [[afterMoves("e4", "e5", "Nf3"), null, false], [afterMoves("e4", "e5"), "e7e5"]], []],
   ["promotion without check", [["8/P7/7k/8/8/8/8/7K w - - 0 1"], ["Q7/8/7k/8/8/8/8/7K b - - 0 1", "a7a8q"]], ["promotion"]],
-])("sound follows a forward transition: %s", (_name, steps, expected) => {
-  mount({ onMove: () => {} });
-  for (const [fen, lastMove = null, cue] of steps) board.setPosition({ fen, lastMove, cue });
-  expect(sounds).toEqual(expected);
+  ["page not on screen", [[AFTER_E4, "e2e4"]], [], true],
+])("sound follows a forward transition: %s", (_name, steps, expected, hidden) => {
+  mount({ onMove: () => {} }); if (hidden) boardEl.closest = () => ({});
+  for (const [fen, lastMove = null, cue] of steps) board.setPosition({ fen, lastMove, cue }); expect(sounds).toEqual(expected);
 });
 
 describe("preview move colours", () => {

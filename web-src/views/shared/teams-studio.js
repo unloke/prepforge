@@ -28,7 +28,7 @@ export function mountShow({ host, board, clock, line, tell }) {
   let square = 80, seats = [], marks = [], work = new AbortController();
   let chess = new Chess(), hint = null; // the errand to a piece the visitor has forgotten
   const palettes = new Set();
-  const { team, paintHand, dip, drain, go, press, flinch } = createTeam({ scene, defs, clock, scale: () => square });
+  const { team, paintHand, dip, drain, go, enter, press, flinch } = createTeam({ scene, defs, clock, scale: () => square });
 
   const paintMark = (mark) => {
     if (mark.done || mark.wet) return;
@@ -314,7 +314,7 @@ export function mountShow({ host, board, clock, line, tell }) {
   const seatOf = (hand) => seats[hand.seat] || hand;
   const stopped = (error) => { if (error?.name !== "AbortError") throw error; };
 
-  const goHome = (hands, signal) => Promise.all(hands.filter((hand) => !hand.busy).map(async (hand) => {
+  const goHome = (hands, signal) => Promise.all(hands.filter((hand) => !hand.busy && !hand.away && !hand.entering).map(async (hand) => {
     if (gap(hand, seatOf(hand)) > 0.05) await go(hand, seatOf(hand), { signal });
     drain(hand, 500);
   }));
@@ -509,18 +509,26 @@ export function mountShow({ host, board, clock, line, tell }) {
       seat.x = (row.left + inset + spread * i / (TEAM.length - 1) - stack.left) / square;
       seat.y = (row.bottom - stack.top - (i % 2 ? 44 : 58) * size) / square;
     });
-    for (const hand of team) if (!hand.busy) paintHand(Object.assign(hand, seatOf(hand)));
+    // A hand on its way keeps going: the seat it is headed for has moved. One
+    // that has not set out yet waits beyond the window's right edge.
+    for (const hand of team) {
+      if (hand.busy || hand.moving) continue;
+      const { x, y } = seatOf(hand);
+      paintHand(Object.assign(hand, hand.away ? { x: (innerWidth + 12 - stack.left) / square, y: y + 1.5, seen: null } : { x, y }));
+    }
     marks.forEach(paintMark);
   };
   const ask = host.querySelector(".first-ask"), layout = new ResizeObserver(place);
   for (const el of [board.board, ask, host]) layout.observe(el);
   show();
   place();
+  for (const hand of team) if (hand.away) void enter(hand, seatOf).catch(stopped);
+
   // Everyone leans in when the visitor takes a piece.
   board.board.addEventListener("pointerdown", (event) => {
     rest(11000);
     const box = board.board.getBoundingClientRect(), spot = { x: (event.clientX - box.left) / square, y: (event.clientY - box.top) / square };
-    for (const hand of team) if (!hand.busy && gap(hand, seatOf(hand)) < 0.6) void go(hand, { x: lerp(seatOf(hand).x, spot.x, 0.07), y: lerp(seatOf(hand).y, spot.y, 0.07) }, { ms: 260 }).catch(stopped);
+    for (const hand of team) if (!hand.busy && gap(hand, seatOf(hand)) < 0.6) void go(hand, { get x() { return lerp(seatOf(hand).x, spot.x, 0.07); }, get y() { return lerp(seatOf(hand).y, spot.y, 0.07); } }, { ms: 260 }).catch(stopped);
   });
   rest(4200);
 

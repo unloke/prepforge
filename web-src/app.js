@@ -556,6 +556,7 @@ function switchView(name, { fromUrl = false } = {}) {
   }
   appState.currentView = name;
   paintBuildEmpty();
+  libraryEntry?.followView(name);
   // Navigating is user activity; if the Lichess watch is running, switching to
   // Analyze (where a fresh game matters most) tightens the poll cadence briefly.
   noteLichessActivity();
