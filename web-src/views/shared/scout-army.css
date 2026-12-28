@@ -9,8 +9,8 @@
 /* Only the man moves: a raised square would cover its neighbors. */
 .chessboard .square:is(.is-out, .is-shoved, .is-shaken) { overflow: visible; }
 .chessboard .square:is(.is-out, .is-shaken) .piece { transform-origin: 50% 90%; }
-/* What moves is not in the dark. */
-.chessboard .square:is(.is-carried, .is-shaken) { z-index: 3; }
+/* What moves is not in the dark, and stands on the cracks. */
+.chessboard .square.is-cracked .piece { z-index: 4; }
 .chessboard .square:is(.is-carried, .is-shaken) .piece { z-index: 4; filter: drop-shadow(0 4px 5px rgb(10 16 28 / 0.35)); }
 .chessboard .square.is-shoved .piece { transition: rotate 160ms ease-out, translate 160ms ease-out; rotate: 24deg; translate: 26% 12%; }
 .chessboard .square.is-lifted { overflow: visible; }

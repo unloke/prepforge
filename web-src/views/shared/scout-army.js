@@ -237,6 +237,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     man.squash.speed = worry ? -8 : -6;
     if (!worry) return;
     // The crack that was seen coming runs on.
+    board.squares.get(to).classList.add("is-cracked");
     split = null;
     breakUp(to, worry);
     swell.at = 0.7;
@@ -256,7 +257,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     over = chess.isGameOver();
     shove(null);
     if (mine) {
-      for (const cell of board.squares.values()) cell.classList.remove("is-shaken");
+      for (const cell of board.squares.values()) cell.classList.remove("is-shaken", "is-cracked");
       seen = null;
       clear(null);
       split = null;
