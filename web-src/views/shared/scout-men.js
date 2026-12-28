@@ -115,7 +115,7 @@ export function createMen({ board, stack }) {
   // A man that the end of a game has laid down goes on from there.
   function rouse() {
     for (const man of men.values()) if (!man.gone) {
-      const el = elementOf(man), turn = Number(/rotate\((-?[\d.]+)deg/.exec(el.style.transform)?.[1] || 0);
+      const el = elementOf(man), turn = Number(/^rotate\((-?[\d.]+)deg/.exec(el.style.transform)?.[1] || 0); // which this file never writes alone
       man.fade.at = Number(getComputedStyle(el).opacity);
       man.still = false;
       if (!turn) continue;
