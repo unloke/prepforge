@@ -175,6 +175,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   }
   function answer(plan) {
     if (seen) seen.plan = plan;
+    if (tapped && plan) tapped.known ??= now; // review only
     const at = plan?.uci.slice(2, 4), old = acting();
     clear(null);
     // The same man on the same errand goes on with it.
@@ -279,6 +280,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     return work.signal;
   }
   async function play(uci, options = {}) {
+    const when = tapped && { known: Math.round(tapped.known - tapped.since), read: Math.round(tapped.read - tapped.since), played: Math.round(now - tapped.since) }, begun = now; // review only
     foresee(uci);
     clear(null);
     const known = seen.plan, plan = foresight.ask(uci), signal = calm();
@@ -296,7 +298,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       chess.undo();
       if (!known) { if (!seen.plan) answer(found); await wait(found.worry >= BROKEN ? 850 : 260, signal); }
       await wait(170, signal);
-      globalThis.scoutLog?.push({ fen: chess.fen(), white: uci, uci: found.uci, worry: found.worry, score: found.score, doubt: null }); // review only
+      globalThis.scoutLog?.push({ fen: chess.fen(), white: uci, uci: found.uci, worry: found.worry, when: when && { ...when, answer: Math.round(now - begun) }, score: found.score, doubt: null }); // review only
       await reply(found, signal);
     } catch (error) { stopped(error); }
   }

@@ -7,11 +7,11 @@ import { weigh } from "./sparring.js";
 // among those not always the best. What it gives up that way is its worry, from 0
 // to 1. It leaves nothing to be taken.
 
-const LEAST = 0.35, FULL = 1.1; // pawns given up: the first worry, and the greatest
-const DEPTH = 12; // deep enough for a worry to be true
+const LEAST = 0.4, FULL = 1.1; // pawns given up: the first worry, and the greatest
+const DEPTH = 11; // deep enough for a worry to be true
 const TIDY = 1; // what it gives up rather than leave a man to be taken, or all but a pawn's lead
-const LAX = 0.9; // how often it is content with a move that is only usual
-const TASTE = 2.6; // how much worse a move may look and still be one that it plays
+const LAX = 0.7; // how often it is content with a move that is only usual
+const TASTE = 2; // how much worse a move may look and still be one that it plays
 const SOUND = 1; // a visitor's move that gives away more than this is punished
 const LOST = -3, MATE = 50, LINES = 8;
 const NEARBY = 8;
