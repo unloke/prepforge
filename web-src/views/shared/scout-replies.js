@@ -81,6 +81,7 @@ export function mountShow({ board, clock, stack, tell }) {
     } else if (at === mine.uci.slice(2, 4) && !mine.made) {
       const held = tapped?.el || board.ghost;
       if (held) hide(held.classList, "is-clear");
+      if (cell(at).dataset.piece) hide(cell(at).classList, "is-covered"); // what it would take itself
       mine.cleared = true;
     } else if (cell(at).dataset.piece) hide(cell(at).classList, "is-covered");
   }
