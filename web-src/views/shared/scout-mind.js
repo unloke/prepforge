@@ -11,7 +11,7 @@ const LEAST = 0.35, FULL = 1.1; // pawns given up: the first worry, and the grea
 const DEPTH = 11, SURE = 13; // how deep it looks for a move, and before it shows a worry
 const TRUE = 0.25; // what it must still give up at the second look
 const TIDY = 1; // what it gives up rather than leave a man to be taken, or all but a pawn's lead
-const LAX = 0.5; // how often it is content with a move that is only usual, but where it has played well for a while
+const LAX = 0.6; // how often it is content with a move that is only usual, but where it has played well for a while
 const TASTE = 2.4; // how much worse a move may look and still be one that it plays
 const SOUND = 1; // a visitor's move that gives away more than this is punished
 const LOST = -3, MATE = 50, LINES = 8;
@@ -35,13 +35,13 @@ export function eye(chess, also = new Set()) {
     looks += 2 * wins;
     if (/[nb]/.test(piece) && from[1] === home) looks += 1.2;
     if (move.isKingsideCastle() || move.isQueensideCastle()) looks += 2.5;
-    else if (piece === "k" || piece === "r") looks -= piece === "k" ? 3 : 1;
+    else if (piece === "k" || piece === "r") looks -= 3;
     else if (piece === "q" && !move.captured) looks -= chess.moveNumber() < 9 ? 2.5 : 0.8;
     if (piece === "n" && /[ah]/.test(to)) looks -= 2;
     // What nobody does early: loosen the king's side, crowd the back ranks, or
     // move the same man again for nothing.
     if (piece === "p" && !move.captured && chess.moveNumber() < 12 && (from[0] === "f" || (/[agh]/.test(from[0]) && /[45]/.test(to)))) looks -= 2;
-    if (/[nb]/.test(piece) && to[1] === home) looks -= 1.5;
+    if (/[nb]/.test(piece) && to[1] === home) looks -= 4;
     if (piece === "n" && from[1] === home && to[1] === (me === "w" ? "2" : "7")) looks -= 1.2;
     // A bishop in front of its own center pawn looks clumsy to anyone.
     if (piece === "b" && /[de]/.test(to[0]) && chess.get(to[0] + (me === "w" ? "2" : "7"))?.type === "p") looks -= 3;
