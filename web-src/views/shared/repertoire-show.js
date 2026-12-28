@@ -175,18 +175,18 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     if (!focus?.answer) return places;
     const forks = [focus.kids, ...pathTo(focus).reverse().map((it) => (it.up ? it.up.kids : [it]))].filter(({ length }) => length);
     const tile = flat ? Math.min(72, (w - 56) / 6) : Math.min(88, (h / 3 - 12) / 1.4, (w - 170) / 4.3), shares = forks[0] === focus.kids ? [1, flat ? 0.74 : 0.64, flat ? 0.58 : 0.5] : [flat ? 0.9 : 0.8, 0.6, 0.5];
-    const deep = (share) => tile * share * (flat ? 1 + CAPTION / TILE : 2), gap = flat ? 28 : 54;
-    const show = [];
-    for (let i = 0, used = 0; i < Math.min(3, forks.length); i++) {
-      used += deep(shares[i]) + (i === 2 ? gap * 0.8 : gap);
-      if (i && used > (flat ? h : w - 24)) break;
+    const deep = (share) => tile * share * (flat ? 1 + CAPTION / TILE : 2), long = flat ? h : w - 24, least = flat ? 18 : 40, show = [];
+    let taken = 0; // by the branches themselves; the rest is the room between them
+    for (let i = 0; i < Math.min(3, forks.length); i++) {
+      if (i && taken + deep(shares[i]) + (i + 1) * least > long) break;
+      taken += deep(shares[i]);
       show.unshift({ fork: forks[i], share: shares[i] });
     }
+    const gap = Math.min(flat ? 40 : 76, (long - taken) / show.length);
     let along = 0;
-    const spare = (flat ? h : w) - show.reduce((sum, { share }) => sum + deep(share) + gap, 0), stretch = Math.max(0, Math.min(flat ? 14 : 26, spare / (show.length + 1)));
     for (const { fork, share } of show) {
       const size = tile * share, across = flat ? Math.min((w - 20) / fork.length, size * 2 + 24) : Math.min((h - 8) / fork.length, size * 1.4 + 18);
-      along += gap + stretch;
+      along += gap;
       fork.forEach((branch, i) => {
         const side = (i - (fork.length - 1) / 2) * across;
         places.set(branch, flat ? { x: w / 2 + side, y: along + size / 2, size: size / TILE } : { x: along + size * (branch.reply ? 1 : 0.5), y: h / 2 + side - size * 0.16, size: size / TILE });
@@ -459,9 +459,9 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     const ms = Math.min(64, t - (before ?? t));
     before = t;
     if (!tree?.isConnected) return true;
-    paintMen(ms);
     paintTree(ms);
-    paintFlyers(ms);
+    paintFlyers(ms); // before the men: one that lands is a man in the same frame
+    paintMen(ms);
     return true;
   };
 

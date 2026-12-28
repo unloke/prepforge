@@ -111,7 +111,7 @@ const cuts = (start = 5) => async (v) => {
     if (chess && chess.moves().length) {
       const uci = v.pick(chess), a = await v.at(uci.slice(0, 2)), b = await v.at(uci.slice(2, 4));
       if (v.touch) { await v.page.touchscreen.tap(a.x, a.y); await v.wait(30); await v.page.touchscreen.tap(b.x, b.y); }
-      else { await v.page.mouse.move(a.x, a.y); await v.page.mouse.down(); await v.page.mouse.move(b.x, b.y, { steps: 3 }); await v.page.evaluate(() => { globalThis.letGo = true; }); await v.page.mouse.up(); await v.wait(40); await v.page.evaluate(() => { globalThis.letGo = false; }); }
+      else { await v.page.mouse.move(a.x, a.y); await v.page.mouse.down(); await v.page.mouse.move(b.x, b.y, { steps: 3 }); await v.page.evaluate(() => { globalThis.letGo = true; }); await v.page.mouse.up(); await v.wait(110); await v.page.evaluate(() => { globalThis.letGo = false; }); }
       done.push(uci);
     }
     await v.wait(rand() * 1100);
