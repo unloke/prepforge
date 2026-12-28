@@ -102,32 +102,43 @@ export async function decide(fen, was = null, due = false) {
 // Thinks ahead about every move the visitor could make in a position, one at a
 // time, those asked about first.
 export function createForesight() {
-  let queue = [], busy = false, was = null, due = false, chess = null;
+  let queue = [], calls = [], busy = false, was = null, due = false, chess = null;
   const fenOf = (uci) => {
     chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     const fen = chess.fen();
     chess.undo();
     return fen;
   };
-  const ask = (uci) => decide(fenOf(uci), was, due);
+  // What is asked about comes before all that is only thought about, and the last asked first.
+  const ask = (uci) => {
+    const fen = fenOf(uci), plan = plans.get(fen);
+    if (plan !== undefined) return Promise.resolve(plan);
+    first([uci]);
+    return new Promise((resolve) => { calls.push([fen, resolve]); });
+  };
+  const first = (ucis) => { queue = [...ucis, ...queue.filter((uci) => !ucis.includes(uci))]; void pump(); };
   async function pump() {
     if (busy) return;
     busy = true;
-    while (queue.length) await ask(queue.shift());
+    while (queue.length) {
+      const fen = fenOf(queue.shift()), plan = await decide(fen, was, due);
+      calls = calls.filter(([asked, resolve]) => asked !== fen || resolve(plan));
+    }
     busy = false;
   }
   return {
     ask,
+    first,
     known: (uci) => { const plan = plans.get(fenOf(uci)); return plan instanceof Promise ? undefined : plan; },
     // Takes up a position that the opponent finds worth `score`, `late` with a mistake or not.
     face(fen, score, late) {
       chess = new Chess(fen);
       was = score;
       due = late;
+      calls = [];
       const value = (move) => middle(move.to) - middle(move.from) - WORTH[move.piece] / 9;
       queue = chess.isGameOver() ? [] : chess.moves({ verbose: true }).sort((a, b) => value(b) - value(a)).map(({ lan }) => lan);
       void pump();
     },
-    first(ucis) { queue = [...ucis, ...queue.filter((uci) => !ucis.includes(uci))]; void pump(); },
   };
 }

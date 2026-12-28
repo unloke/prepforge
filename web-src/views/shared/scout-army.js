@@ -108,7 +108,6 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     const mind = seen, known = foresight.known(uci);
     answer(known);
     if (known !== undefined) return;
-    foresight.first([uci]);
     void foresight.ask(uci).then((plan) => { if (seen === mind) answer(plan); });
   }
   function answer(plan) {
