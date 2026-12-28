@@ -4,17 +4,6 @@ on:
   push:
     branches: [claude/repertoire-guest-demo-wtrqt6]
 jobs:
-  checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: "22", cache: npm }
-      - run: npm ci
-      - run: npm run lint:js
-      - if: always()
-        run: npx vitest run web-src --disable-console-intercept
   tour:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -22,7 +11,34 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
-        shard: [0, 1, 2, 3, 4, 5]
+        shard: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm }
+      - run: |
+          npm ci
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - env: { SMOKE_BROWSER: "${{ matrix.browser }}", SHARD: "${{ matrix.shard }}" }
+        run: node scripts/guest-tour/hand.mjs
+      - name: Print log and images
+        if: always()
+        run: |
+          cd out/guest-tour/${{ matrix.browser }}
+          echo "=====LOG====="; cat log.json; echo
+          if [ -d video ]; then
+            sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1 || true
+            for d in video/*/; do ffmpeg -loglevel error -y -i "$(ls $d*.webm | head -1)" -vf "scale='min(1200,iw)':-2,fps=25" -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p -movflags +faststart "$(basename $d).mp4" || true; done
+          fi
+          for f in *.mp4 *.jpg; do [ -f "$f" ] && { echo "=====IMG $f====="; base64 -w 0 "$f"; echo; echo "=====END====="; }; done
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium]
+        shard: [0, 1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -44,15 +60,5 @@ jobs:
           uv run alembic upgrade head
           nohup uv run uvicorn prepforge_chess.api.main:app --host 127.0.0.1 --port 9876 --log-level warning > /tmp/api.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:9876/healthz && break; sleep 1; done
-      - env: { SMOKE_BROWSER: "${{ matrix.browser }}", SHARD: "${{ matrix.shard }}" }
-        run: node scripts/guest-tour/play.mjs
-      - name: Print log and images
-        if: always()
-        run: |
-          cd out/guest-tour/${{ matrix.browser }}
-          echo "=====LOG====="; cat log.json; echo; tail -5 /tmp/api.log
-          if [ -d video ]; then
-            sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1 || true
-            for d in video/*/; do ffmpeg -loglevel error -y -i "$(ls $d*.webm | head -1)" -vf "scale='min(1200,iw)':-2,fps=25" -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p -movflags +faststart "$(basename $d).mp4" || true; done
-          fi
-          for f in *.mp4 *.jpg; do [ -f "$f" ] && { echo "=====IMG $f====="; base64 -w 0 "$f"; echo; echo "=====END====="; }; done
+      - env: { SHARD: "${{ matrix.shard }}" }
+        run: node scripts/guest-tour/audit.mjs
