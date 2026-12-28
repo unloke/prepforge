@@ -203,6 +203,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       for (const man of men.all()) man.sunk = false;
     }
     board.setPosition({ fen, legalMoves: white && !over ? localBoardInfo(fen).legal_moves : [], carried: true, ...options });
+    men.paint(now, 0, direct); // the men that it draws anew, where they were
     tell(chess);
     showTaken(chess, (i) => men.spotOf(men.prize(i)));
     if (white) foresight.face(fen, worth, firm > 1);
@@ -246,6 +247,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   }
   function rewind(plies) {
     calm();
+    board.selectSquare(null);
     worth = null;
     scare = { ...scare, worry: 0 };
     men.rouse();
