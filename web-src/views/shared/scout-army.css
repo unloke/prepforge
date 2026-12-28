@@ -4,8 +4,8 @@
 .ground .dusk { fill: #0b1222; opacity: 0; transition: opacity 220ms ease-out var(--late, 0ms); }
 .ground .dusk.is-on { opacity: 0.4; }
 .ground circle { fill: none; stroke: #18233a; }
-.ground .crack { fill: #0b1222; }
-.ground .glint { fill: #fff; opacity: 0.55; translate: 0.02px 0.03px; }
+.ground .crack { fill: #344040; }
+.ground .glint { fill: #fff; opacity: 0.75; translate: 0.02px 0.025px; }
 /* Only the man moves: a raised square would cover its neighbors. */
 .chessboard .square:is(.is-out, .is-shoved, .is-shaken) { overflow: visible; }
 .chessboard .square:is(.is-out, .is-shaken) .piece { transform-origin: 50% 90%; }

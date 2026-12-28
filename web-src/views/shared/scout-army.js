@@ -6,7 +6,7 @@ import { createFinale } from "./finale.js";
 import { createWalk } from "./men.js";
 import { centerOf, nameOf } from "./position-marks.js";
 import { createForesight, decide } from "./scout-mind.js";
-import { TAU, createSpring, inOut, lerp, out, ribbon, stillMotion, svgEl } from "./stage.js";
+import { createSpring, inOut, lerp, out, ribbon, stillMotion, svgEl } from "./stage.js";
 import { createTaken } from "./taken.js";
 
 // Scout's first screen: know the answer before you move. While the visitor holds
@@ -18,7 +18,7 @@ import { createTaken } from "./taken.js";
 const FIRST = 1000, AGAIN = 5000; // before a man shows a visitor who has not touched anything that it can be moved
 const OPENERS = ["e2e4", "g1f3", "d2d4", "b1c3", "c2c4", "g2g3", "b2b3"];
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const BROKEN = 0.75; // the worry that shakes the whole army
+const WIDE = 0.5, BROKEN = 0.75; // the worry that splits a square, and that shakes the whole army
 const READ = 480, LONGEST = 1900; // how long an answer to a tap is there to see before the move is made, and how long it is waited for
 
 export function mountShow({ host, board, clock, stack, line, tell }) {
@@ -84,21 +84,22 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     split = at;
     pit.replaceChildren();
     swell.at = 0;
-    // They run in jags from where the man stands, thinner and thinner, over the edge of the square.
-    const { x, y } = centerOf(at), foot = { x, y: y + 0.16 }, count = Math.round(lerp(2.6, 7, worry)), reach = lerp(0.8, 1.4, worry), odd = (n) => Math.sin(n * 12.9 + x * 7.1 + y * 3.7);
+    // Faults run right across the square under the man's feet, in jags, thinner and
+    // thinner over its edge: one for a little given up, up to four for a lot.
+    const { x, y } = centerOf(at), foot = { x, y: y + 0.2 }, faults = worry < WIDE ? 1 : worry < BROKEN ? 2 : 4, reach = lerp(0.72, 1.1, worry), odd = (n) => Math.sin(n * 12.9 + x * 7.1 + y * 3.7), lean = 0.45 * (Math.sign(odd(1)) || 1);
     cracks = [];
     const crack = (from, angle, long, broad, late = 0) => {
       const points = [[from.x, from.y]], steps = 5;
       for (let i = 1, side = Math.sign(odd(angle)) || 1; i <= steps; i++, side = -side) {
-        const a = angle + side * (0.32 + 0.18 * odd(angle + i)), [px, py] = points.at(-1);
+        const a = angle + side * (0.45 + 0.35 * odd(angle + i * 1.7)), [px, py] = points.at(-1);
         points.push([px + Math.cos(a) * long / steps, py + Math.sin(a) * long / steps]);
       }
       cracks.push({ points, broad, late, glint: svgEl("path", { class: "glint" }, pit), el: svgEl("path", { class: "crack" }, pit) });
       return points;
     };
-    for (let i = 0; i < count; i++) {
-      const angle = 0.5 + i * TAU / count + 0.4 * odd(i), long = reach * (0.85 + 0.25 * odd(i + 9)), points = crack(foot, angle, long, lerp(0.08, 0.15, worry));
-      if (worry > 0.4 && i % 2 === 0) crack({ x: points[2][0], y: points[2][1] }, angle + (i % 4 ? 0.9 : -0.9), long * 0.4, lerp(0.05, 0.08, worry), 0.4);
+    for (let i = 0; i < 2 * faults; i++) {
+      const angle = lean + Math.floor(i / 2) * Math.PI / faults + i * Math.PI + 0.2 * odd(i), long = reach * (1 + 0.2 * odd(i + 9)), points = crack(foot, angle, long, lerp(0.055, 0.1, worry));
+      crack({ x: points[2 + i % 2][0], y: points[2 + i % 2][1] }, angle + (i % 4 < 2 ? 0.95 : -0.95), long * 0.3, lerp(0.03, 0.05, worry), 0.4);
     }
   }
   // A white man in the way is shouldered aside.
