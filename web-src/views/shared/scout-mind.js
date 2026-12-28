@@ -8,9 +8,9 @@ import { weigh } from "./sparring.js";
 // to 1. It leaves nothing to be taken.
 
 const LEAST = 0.35, FULL = 1.1; // pawns given up: the first worry, and the greatest
-const SURE = 13; // how deep it is looked into before a worry is shown
+const DEPTH = 12; // deep enough for a worry to be true
 const TIDY = 1; // what it gives up rather than leave a man to be taken, or all but a pawn's lead
-const LAX = 0.8; // how often it is content with a move that is only usual
+const LAX = 0.9; // how often it is content with a move that is only usual
 const TASTE = 2.6; // how much worse a move may look and still be one that it plays
 const SOUND = 1; // a visitor's move that gives away more than this is punished
 const LOST = -3, MATE = 50, LINES = 8;
@@ -60,8 +60,6 @@ export function eye(chess, also = new Set()) {
 // the same position.
 const whim = (...words) => ([...words.join("")].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9973, 7) % 100) / 100;
 
-const worryAt = (off) => (off < LEAST ? 0 : Math.min(1, 0.25 + 0.75 * (off - LEAST) / (FULL - LEAST)));
-
 // Chooses among the engine's `lines` ([{ uci, score }], best first). `was` is what
 // the opponent's position was worth before the visitor's move, and `usual` what the
 // named openings play here, most usual first.
@@ -72,12 +70,12 @@ export function choose(chess, all, was = null, usual = []) {
   const tidy = Math.max(TIDY, best.score - 1), seen = eye(chess, new Set(given.keys())).filter(({ mate }) => !mate), least = Math.min(...seen.filter(({ uci }) => gave(uci) <= tidy).map(({ lost }) => lost));
   const clean = seen.filter(({ lost }) => lost <= least), taste = ({ uci, looks }) => looks + 0.9 * whim(fen, uci);
   // What looks right, or is known to be played, best first.
-  const fit = usual.length ? usual.map((uci) => ({ uci })).filter(({ uci }) => gave(uci) <= FULL) : clean.filter(({ uci, looks }) => looks >= clean[0].looks - TASTE && gave(uci) <= tidy + LEAST).sort((a, b) => taste(b) - taste(a));
-  const firm = fit.find(({ uci }) => gave(uci) < LEAST)?.uci || clean.filter(({ uci }) => gave(uci) < LEAST).sort((a, b) => taste(b) - taste(a))[0]?.uci;
-  const tame = fit.filter(({ uci }) => clean.some((it) => it.uci === uci));
-  const lax = whim(fen) < LAX && best.score > LOST && !clean[0]?.wins && (was === null || best.score - was < SOUND) && tame.find(({ uci }) => gave(uci) >= LEAST)?.uci;
-  const uci = lax || firm || fit[0]?.uci || best.uci, off = gave(uci);
-  return { uci, worry: off === Infinity ? 0 : worryAt(off), score: best.score - (given.get(uci) ?? 0) };
+  const natural = clean.filter(({ uci, looks }) => looks >= clean[0].looks - TASTE && gave(uci) <= tidy + LEAST).sort((a, b) => taste(b) - taste(a)).map(({ uci }) => uci);
+  const known = usual.filter((uci) => gave(uci) <= FULL), fit = known.length ? known : natural, tame = [...known.filter((uci) => clean.some((it) => it.uci === uci)), ...natural];
+  const firm = fit.find((uci) => gave(uci) < LEAST) || clean.filter(({ uci }) => gave(uci) < LEAST).sort((a, b) => taste(b) - taste(a))[0]?.uci;
+  const lax = whim(fen) < LAX && best.score > LOST && !clean[0]?.wins && (was === null || best.score - was < SOUND) && tame.find((uci) => gave(uci) >= LEAST);
+  const uci = lax || firm || fit[0] || best.uci, off = gave(uci);
+  return { uci, worry: off < LEAST || off === Infinity ? 0 : Math.min(1, 0.25 + 0.75 * (off - LEAST) / (FULL - LEAST)), score: best.score - (given.get(uci) ?? 0) };
 }
 
 const plans = new Map(); // by position: the plan, or the promise of one
@@ -88,11 +86,8 @@ export async function decide(fen, was = null) {
   const work = (async () => {
     const chess = new Chess(fen);
     if (chess.isGameOver()) return null;
-    const usual = inBook(fen) ? repliesTo(fen).map(({ uci }) => uci) : [], lines = await weigh(fen, LINES);
-    if (!lines?.length) return { uci: repliesTo(fen)[0].uci, worry: 0, score: null };
-    const plan = choose(chess, lines, was, usual), closer = plan.worry && await weigh(fen, LINES, SURE);
-    if (closer?.length) plan.worry = worryAt(closer[0].score - (closer.find(({ uci }) => uci === plan.uci) || closer.at(-1)).score);
-    return plan;
+    const usual = inBook(fen) ? repliesTo(fen).map(({ uci }) => uci) : [], lines = await weigh(fen, LINES, DEPTH);
+    return lines?.length ? choose(chess, lines, was, usual) : { uci: repliesTo(fen)[0].uci, worry: 0, score: null };
   })();
   plans.set(fen, work);
   const plan = await work;

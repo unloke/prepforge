@@ -414,7 +414,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   globalThis.scoutDecide = decide; // review only
   globalThis.scoutChess = async () => ({ Chess }); // review only
   globalThis.scoutDeep = (fen) => import("./sparring.js").then((it) => it.weigh(fen, 8, 16)); // review only
-  globalThis.scoutReview = (sans) => { chess = new Chess(); for (const san of sans.split(" ")) chess.move(san); show(); }; // review only
+  globalThis.scoutReview = (sans) => { invites.abort(); endShow?.(); chess = new Chess(); for (const san of sans.split(" ")) chess.move(san); show(); }; // review only
   globalThis.scoutWeigh = (fen, lines = 10) => import("./sparring.js").then((it) => it.weigh(fen, lines)); // review only
   show();
   foresight.first(OPENERS);
