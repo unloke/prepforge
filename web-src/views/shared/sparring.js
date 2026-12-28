@@ -48,3 +48,16 @@ export async function answersTo(fen) {
   const moves = inBook(fen) ? null : await soon(weigh(fen), 2500);
   return moves?.length ? sharesOf(moves) : repliesTo(fen);
 }
+
+// Review only (delete before any PR): a look as deep as asked, for the recordings.
+export function weighDeep(fen, depth, lines) {
+  const answer = queue.then(async () => {
+    const first = !engine;
+    engine ||= createEngineProvider({ maxDepth: DEPTH, maxMultipv: LINES });
+    await engine[first ? "open" : "update"]({ fen, multipv: lines, depth });
+    const { pvs } = await waitForEngineSearch(engine, { timeoutMs: 20000, targetDepth: depth, fen });
+    return pvs.filter((pv) => pv?.pv_uci?.length).map(({ pv_uci: [uci], score_cp: cp, mate_in: mate, depth: at }) => ({ uci, at, score: mate == null ? cp / 100 : Math.sign(mate) * 100 }));
+  }).catch((error) => [{ error: error.message }]);
+  queue = answer;
+  return answer;
+}

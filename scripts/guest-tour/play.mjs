@@ -48,7 +48,7 @@ async function visit(kind, look, name, script, { video = true, context = {} } = 
   try {
     await page.goto(`${BASE}/#/build`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector(".rep-men .rep-man");
-    await script({ page, shot, wait, read, at, move, pick, settled, say, touch, look });
+    await Promise.race([script({ page, shot, wait, read, at, move, pick, settled, say, touch, look }), new Promise((_, no) => { setTimeout(() => no(new Error("took too long")), 100000); })]);
   } catch (e) { say({ error: e.message.slice(0, 400) }); await shot("error").catch(() => {}); }
   say({ errors });
   await ctx.close();
@@ -148,7 +148,7 @@ const recorded = mine.some(([, , name]) => name.startsWith("visit")) && [...new 
 if (recorded.length) await visit("laptop", "all", "audit", async (v) => {
   await v.wait(1500);
   for (const { fen, uci } of recorded) {
-    const c = new Chess(fen), [best] = await v.page.evaluate((f) => globalThis.repWeigh(f, 17, 1), fen), { san } = c.move(uci), [reply] = c.isGameOver() ? [] : await v.page.evaluate((f) => globalThis.repWeigh(f, 17, 1), c.fen());
+    const c = new Chess(fen), [best] = await v.page.evaluate((f) => globalThis.repWeigh(f, 16, 1), fen), { san } = c.move(uci), [reply] = c.isGameOver() ? [] : await v.page.evaluate((f) => globalThis.repWeigh(f, 16, 1), c.fen());
     v.say({ audit: san, fen, before: best.score, after: reply?.score, best: best.uci, answer: reply?.uci });
   }
 }, { video: false });
