@@ -102,6 +102,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
       if (goal) [flyer.x.to, flyer.y.to, flyer.size.to] = [goal.x, goal.y, goal.size];
       for (const it of [flyer.x, flyer.y, flyer.size, flyer.alpha]) it.step(ms);
       pose(flyer);
+      flyer.seen = true;
       if (flyer.landed && !flyer.waits && Math.hypot(flyer.x.to - flyer.x.at, flyer.y.to - flyer.y.at) < 5) { flyer.landed(); flyer.landed = null; flyer.done = true; }
       if (flyer.done || flyer.alpha.at < 0.02) { flyer.el.remove(); flyer.over = true; }
     }
@@ -120,13 +121,20 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   }
   // The man goes on from where its copy is.
   function claim(man) {
-    const box = boxOf(board.board), size = box.w / 8, { away } = man;
+    const { away } = man;
+    man.away = away.landed = null;
+    away.done = true;
+    man.rested = false;
+    if (!away.seen) { // nobody has seen it leave
+      away.leaving.done = true;
+      for (const axis of ["x", "y"]) Object.assign(man[axis], away.from[axis]);
+      man.alpha.at = away.from.alpha;
+      return;
+    }
+    const box = boxOf(board.board), size = box.w / 8;
     Object.assign(man.x, { at: (away.x.at + away.size.at / 2 - box.x) / size, speed: away.x.speed / size });
     Object.assign(man.y, { at: (away.y.at + away.size.at / 2 - box.y) / size, speed: away.y.speed / size });
     man.alpha.at = away.alpha.at;
-    man.rested = false;
-    man.away = away.landed = null;
-    away.done = true;
   }
   const appear = (man, square, alpha) => {
     const { x, y } = centerOf(square);
@@ -146,9 +154,10 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   function recall(branch) {
     const i = moverOf(branch.answer), man = men[i], { square } = branch.answer.men[i], leaving = fly(man.piece, spotBox({ x: man.x.at, y: man.y.at }), () => null, null);
     leaving.alpha.to = 0;
+    const from = { x: { at: man.x.at, speed: man.x.speed }, y: { at: man.y.at, speed: man.y.speed }, alpha: man.alpha.at };
     appear(man, square, 0);
     man.away = fly(man.piece, cellBox(branch, ANSWER), () => squareBox(square), () => claim(man));
-    man.away.square = square;
+    Object.assign(man.away, { square, from, leaving });
   }
 
   // ----- The tree -------------------------------------------------------------
@@ -458,6 +467,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   const frame = (t) => {
     const ms = Math.min(64, t - (before ?? t));
     before = t;
+    globalThis.repNow = t; // review only
     if (!tree?.isConnected) return true;
     paintTree(ms);
     paintFlyers(ms); // before the men: one that lands is a man in the same frame

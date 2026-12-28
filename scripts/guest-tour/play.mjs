@@ -91,10 +91,10 @@ const slow = async (v) => { await v.wait(300); await v.move("e2e4"); for (let i 
 // Cuts in at every sort of moment, and looks for a man that jumps between two frames.
 const cuts = (start = 5) => async (v) => {
   await v.page.evaluate(() => {
-    const last = new Map(), seen = (globalThis.jumps = []); let before = performance.now(), frames = 0; const t0 = before;
+    const last = new Map(), seen = (globalThis.jumps = []); let before = globalThis.repNow || 0, frames = 0; const t0 = performance.now();
     const spot = (el) => { const m = new DOMMatrix(getComputedStyle(el).transform), w = document.querySelector("#build-board").clientWidth / 8; return { x: m.e / w, y: m.f / w, o: Number(el.style.opacity || 1) }; };
     (function look() {
-      const now = performance.now(), dt = now - before; before = now; frames++;
+      const now = performance.now(), app = globalThis.repNow || now, dt = app - before; before = app; frames++;
       const held = document.querySelector("#build-board .dragging") || document.querySelector(".drag-ghost");
       const board = document.querySelector("#build-board").getBoundingClientRect(), air = [...document.querySelectorAll(".rep-flyer")].map((f) => { const b = f.getBoundingClientRect(); return { x: (b.left + b.width / 2 - board.left) / board.width * 8, y: (b.top + b.height / 2 - board.top) / board.width * 8 }; });
       [...document.querySelectorAll(".rep-man")].forEach((el, i) => { const p = spot(el), q = last.get(i); if (q && !held && !globalThis.letGo && q.o > 0.3 && p.o > 0.3) { const d = Math.hypot(p.x - q.x, p.y - q.y); if (now - t0 > 900 && d > 0.9 * Math.max(1, dt / 16.7)) seen.push({ i, d: +d.toFixed(2), dt: Math.round(dt) }); } if (q && !held && !globalThis.letGo && now - t0 > 900 && Math.abs(q.o - p.o) > 0.6 && dt < 60) { const s = q.o > p.o ? q : p; if (!air.concat(globalThis.air || []).some((f) => Math.hypot(f.x - s.x - 0.5, f.y - s.y - 0.5) < 1.1)) seen.push({ i, gone: +q.o.toFixed(2), now: +p.o.toFixed(2), dt: Math.round(dt) }); } last.set(i, p); });
