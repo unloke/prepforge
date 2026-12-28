@@ -85,8 +85,8 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     pit.replaceChildren();
     swell.at = 0;
     // Faults run right across the square under the man's feet, in jags, thinner and
-    // thinner over its edge: one for a little given up, up to four for a lot.
-    const { x, y } = centerOf(at), foot = { x, y: y + 0.2 }, faults = worry < WIDE ? 1 : worry < BROKEN ? 2 : 4, reach = lerp(0.72, 1.1, worry), odd = (n) => Math.sin(n * 12.9 + x * 7.1 + y * 3.7), lean = 0.45 * (Math.sign(odd(1)) || 1);
+    // thinner far over its edge: one for a little given up, up to four for a lot.
+    const { x, y } = centerOf(at), foot = { x, y: y + 0.2 }, faults = worry < WIDE ? 1 : worry < BROKEN ? 2 : 4, reach = lerp(1, 1.5, worry), thick = Math.max(1, 80 / (board.board.clientWidth / 8) * 0.9), odd = (n) => Math.sin(n * 12.9 + x * 7.1 + y * 3.7), lean = 0.45 * (Math.sign(odd(1)) || 1);
     cracks = [];
     const crack = (from, angle, long, broad, late = 0) => {
       const points = [[from.x, from.y]], steps = 5;
@@ -98,8 +98,8 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       return points;
     };
     for (let i = 0; i < 2 * faults; i++) {
-      const angle = lean + Math.floor(i / 2) * Math.PI / faults + i * Math.PI + 0.2 * odd(i), long = reach * (1 + 0.2 * odd(i + 9)), points = crack(foot, angle, long, lerp(0.055, 0.1, worry));
-      crack({ x: points[2 + i % 2][0], y: points[2 + i % 2][1] }, angle + (i % 4 < 2 ? 0.95 : -0.95), long * 0.3, lerp(0.03, 0.05, worry), 0.4);
+      const angle = lean + Math.floor(i / 2) * Math.PI / faults + i * Math.PI + 0.2 * odd(i), long = reach * (1 + 0.2 * odd(i + 9)), points = crack(foot, angle, long, thick * lerp(0.055, 0.09, worry));
+      crack({ x: points[2 + i % 2][0], y: points[2 + i % 2][1] }, angle + (i % 4 < 2 ? 0.95 : -0.95), long * 0.3, thick * lerp(0.03, 0.045, worry), 0.4);
     }
   }
   // A white man in the way is shouldered aside.
