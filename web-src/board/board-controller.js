@@ -105,11 +105,8 @@ class BoardController {
     if (!squareName || this.hasLegalFrom(squareName)) this._setSelected(squareName || null);
   }
 
-  // Takes the piece of a square in hand where it is drawn, wherever the press fell.
-  pickUp(squareName, event) {
-    this._setSelected(squareName);
-    this._beginDrag(squareName, event);
-  }
+  // Takes the piece of a square in hand, wherever the press fell.
+  pickUp(squareName, event) { this._setSelected(squareName); this._beginDrag(squareName, event); }
 
   setEngineArrow(uci) {
     this.setEngineArrows(uci ? [{ uci, scale: 1, rank: 1 }] : []);
@@ -269,8 +266,7 @@ class BoardController {
         // click (release on the same square) clears the legal-move dots, while
         // dragging it away still plays the move.
         const wasSelected = this.selected === squareName;
-        this._setSelected(squareName);
-        this._beginDrag(squareName, event);
+        this.pickUp(squareName, event);
         this._deselectOnRelease = wasSelected;
       } else {
         this._setSelected(null);
@@ -406,7 +402,7 @@ class BoardController {
     const flushDrag = (e) => { if (!this.dragFrom) return; this._moveGhost(e); this._hoverTarget(e); };
     const move = (e) => {
       if (e.pointerId !== event.pointerId) return; // another finger
-      if (typeof requestAnimationFrame !== "function") { flushDrag(e); return; }
+      if (typeof requestAnimationFrame !== "function") return flushDrag(e);
       this._dragPendingEvent = e;
       if (!this._dragRaf) this._dragRaf = requestAnimationFrame(() => { this._dragRaf = 0; const ev = this._dragPendingEvent; this._dragPendingEvent = null; if (ev) flushDrag(ev); });
     };
@@ -482,8 +478,7 @@ class BoardController {
   _cancelDrag() {
     if (this._dragRaf) { cancelAnimationFrame(this._dragRaf); this._dragRaf = 0; }
     this._dragPendingEvent = null;
-    this._dragOff?.();
-    this._dragOff = null;
+    this._dragOff = this._dragOff?.();
     if (this.dragFrom) this.squares.get(this.dragFrom)?.classList.remove("dragging");
     if (this._dragOverSquare) this.squares.get(this._dragOverSquare)?.classList.remove("drag-over");
     this.dragFrom = this._dragRect = this._dragOverSquare = null;

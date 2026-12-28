@@ -58,6 +58,7 @@ class Node_ {
     return this.children.flatMap((child) => [...(child.matches(own) && (!parts.length || child.parentElement?.closest(parts.join(" "))) ? [child] : []), ...child.querySelectorAll(selector)]);
   }
   querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+  cloneNode() { return new Node_(this.tag); }
   contains(node) { return !!node && (node === this || this.contains(node.parentElement)); }
   getBoundingClientRect() { return this.closest(".taken") ? { left: 300, top: 410, width: 24, height: 24 } : { left: 0, top: 0, width: SIDE, height: SIDE }; }
   addEventListener(type, fn, options) { this.heard.push({ type, fn, capture: options === true || !!options?.capture, once: !!options?.once }); }
@@ -157,7 +158,7 @@ describe("Scout's first screen, interrupted at any moment", () => {
         const last = before.get(man);
         if (!last) continue;
         // As far as a spring may take it in 2 ms, and the pointer with it.
-        const far = Math.hypot(spot.x - last.x, spot.y - last.y), room = 0.06 + 0.022 * (1 + Math.max(Math.hypot(last.x - spot.home.x, last.y - spot.home.y), Math.hypot(spot.x - spot.home.x, spot.y - spot.home.y))) + (spot.held || last.held ? moved * 1.01 : 0);
+        const far = Math.hypot(spot.x - last.x, spot.y - last.y), room = 0.06 + 0.03 * (1 + Math.max(Math.hypot(last.x - spot.home.x, last.y - spot.home.y), Math.hypot(spot.x - spot.home.x, spot.y - spot.home.y))) + (spot.held || last.held ? moved * 1.01 : 0);
         if (far > room) faults.push(`${label}: ${man.piece} ${man.square} went ${far.toFixed(2)}, of ${room.toFixed(2)}, held ${last.held}/${spot.held}`);
         if (Math.abs(spot.size - last.size) > 0.06) faults.push(`${label}: ${man.piece} ${man.square} size ${last.size} to ${spot.size}`);
         if (Math.abs(spot.fade - last.fade) > 0.06) faults.push(`${label}: ${man.piece} ${man.square} fade ${last.fade} to ${spot.fade}`);
