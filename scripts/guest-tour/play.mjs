@@ -225,7 +225,7 @@ const RUNS = [
   ["desktop", "old", "scout", club({ line: "e2e4 g1f3 d2d4 b1c3 f1d3 e1g1 c1d2 h2h3".split(" "), moves: 9, pace: 700 }), { video: false }],
   ["phone", "old", "scout", club({ line: "d2d4 c1f4 e2e3 g1f3 f1b5 b1c3 e1g1 h2h3 f1e1".split(" "), moves: 9, pace: 700 }), { video: false }],
   ...[21, 22, 23, 24, 25, 26].map((seed) => ["desktop", `casual${seed}`, "scout", casual(), { video: false, seed }]),
-  ...Object.keys(KINDS).map((kind) => ["desktop", `kind-${kind}`, "scout", clip(kind)]), ["phone", "kind-hit", "scout", clip("hit")],
+  ...Object.keys(KINDS).map((kind) => ["desktop", `kind-${kind}`, "scout", clip(kind)]), ["phone", "kind-pin", "scout", clip("pin")],
   ["desktop", "careless", "scout", game(STYLES.careless, { quick: true, moves: 16, sweep: 3 }), { seed: 11 }],
   ["phone", "taps", "scout", game(STYLES.natural, { shots: [1, 2], moves: 7, quick: true })],
   ["small", "look", "scout", look, { video: false }], ["tablet", "look", "scout", look, { video: false }], ["laptop", "look", "scout", look, { video: false }], ["landscape", "look", "scout", look, { video: false }],

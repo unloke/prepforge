@@ -9,7 +9,7 @@ import { weigh } from "./sparring.js";
 // are. It leaves nothing to be taken. The harder a move presses it, the less exact
 // it is, and now and then what looks right gives something away.
 
-const WRONG = 0.8, BLUNDER = 2; // pawns given away by a mistake
+const WRONG = 0.8, BLUNDER = 1.5; // pawns given away by a mistake
 const TIDY = 1; // what it gives up rather than leave a man to be taken
 const HARD = 0.24; // the pressure that a mistake takes
 const TASTE = 2.6; // how much worse a move may look and still be the one it plays
@@ -28,7 +28,7 @@ export function eye(chess, also = new Set()) {
   const me = chess.turn(), foe = me === "w" ? "b" : "w", home = me === "w" ? "1" : "8";
   return chess.moves({ verbose: true }).map((move) => {
     const { piece, from, to } = move, heavy = piece === "k" || piece === "q";
-    let looks = (middle(to) - middle(from)) * (heavy ? -0.2 : 0.4);
+    let looks = (middle(to) - middle(from)) * (heavy ? (piece === "q" && chess.moveNumber() < 10 ? -0.6 : -0.2) : 0.4);
     const wins = move.isEnPassant() ? 1 : move.captured ? gainOn(chess, to, me) : 0;
     looks += 2 * wins;
     if (/[nb]/.test(piece) && from[1] === home) looks += 1.2;
@@ -49,7 +49,7 @@ export function eye(chess, also = new Set()) {
     chess.move(move);
     const lost = leaves(chess, me, move), hits = Math.min(3, loose(chess, foe));
     if (/[nb]/.test(piece) && from[1] !== home && !wins && !hits) looks -= 0.8;
-    const sight = looks - 2 * lost + 0.6 * hits + (chess.isCheck() ? 0.5 : 0), mate = chess.isCheckmate();
+    const sight = looks - 2 * lost + 0.6 * hits + (chess.isCheck() && chess.moveNumber() > 9 ? 0.5 : 0), mate = chess.isCheckmate();
     chess.undo();
     return { uci: move.lan, looks: sight, wins, lost, mate };
   }).sort((a, b) => b.looks - a.looks);
@@ -78,12 +78,12 @@ export function choose(chess, all, was = null, pressure = 0) {
 
 const gainsBy = (chess, uci) => chess.get(uci.slice(2, 4)) && gainOn(chess, uci.slice(2, 4), "b") > 0;
 
-// How it comes to an answer: the man under pressure tries a square or two of its
-// own first. Only where the answer then sees to that man, and wins nothing.
+// How it comes to an answer: the man under pressure tries an empty square or two
+// first. Only where the answer then sees to that man, and wins nothing.
 export function doubts(chess, pressure, uci) {
   if (!pressure || !seesTo(chess, pressure, uci) || gainsBy(chess, uci)) return null;
-  const { at, weight } = pressure, own = chess.moves({ square: at, verbose: true }).map(({ lan }) => lan);
-  const tries = eye(chess, new Set(own)).filter((it) => own.includes(it.uci) && !it.wins && !it.mate && it.uci.slice(2, 4) !== uci.slice(2, 4)).slice(0, weight >= 0.45 ? 2 : 1);
+  const { at, weight } = pressure, own = chess.moves({ square: at, verbose: true }).filter(({ captured }) => !captured).map(({ lan }) => lan);
+  const tries = eye(chess, new Set(own)).filter((it) => own.includes(it.uci) && !it.mate && it.uci.slice(2, 4) !== uci.slice(2, 4)).slice(0, weight >= 0.45 ? 2 : 1);
   return { at, tries: tries.map((it) => it.uci.slice(2, 4)) };
 }
 
