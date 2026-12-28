@@ -3,6 +3,7 @@ name: Guest tour
 on:
   push:
     branches: [claude/scout-guest-demo-fresh-aqxp4i]
+concurrency: { group: guest-tour, cancel-in-progress: true }
 jobs:
   checks:
     runs-on: ubuntu-latest

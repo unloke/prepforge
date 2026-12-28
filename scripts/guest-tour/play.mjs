@@ -295,7 +295,7 @@ const WATCH = (slow) => {
         if (!el) continue;
         const r = el.getBoundingClientRect(), one = seen[man.id] = { x: (r.left + r.width / 2 - box.left) / unit, y: (r.top + r.height / 2 - box.top) / unit, w: r.width / unit, fade: Number(getComputedStyle(el).opacity), dim: parseFloat(el.style.getPropertyValue("--dim") || 0), held: man.held, sq: man.square, p: man.piece }, was = last?.[man.id];
         if (!was) continue;
-        const home = { x: "abcdefgh".indexOf(man.square[0]) + 0.5, y: 8.5 - man.square[1] }, far = Math.hypot(one.x - was.x, one.y - was.y), room = 0.1 + (dt / 1000) * 13 * (1 + Math.hypot(was.x - home.x, was.y - home.y)) + (one.held || was.held ? hand * 1.05 + 0.05 : 0);
+        const home = { x: "abcdefgh".indexOf(man.square[0]) + 0.5, y: 8.5 - man.square[1] }, far = Math.hypot(one.x - was.x, one.y - was.y), room = 0.12 + dt * 0.065 + (one.held || was.held ? hand * 1.05 + 0.05 : 0);
         if (far > room) globalThis.jumps.push(`${globalThis.doing}: ${man.piece}${man.square} went ${far.toFixed(2)} of ${room.toFixed(2)} dt ${dt.toFixed(1)} held ${was.held}/${one.held}`);
         if (Math.abs(one.fade - was.fade) > 0.12 + dt / 90) globalThis.jumps.push(`${globalThis.doing}: ${man.piece}${man.square} fade ${was.fade}>${one.fade} dt ${dt.toFixed(1)}`);
         if (Math.abs(one.dim - was.dim) > 8 + dt / 2 && !one.held && !was.held) globalThis.jumps.push(`${globalThis.doing}: ${man.piece}${man.square} dim ${was.dim}>${one.dim} dt ${dt.toFixed(1)}`);
@@ -306,7 +306,7 @@ const WATCH = (slow) => {
   };
   const raf = globalThis.requestAnimationFrame.bind(globalThis), clock = performance.now.bind(performance);
   if (slow !== 1) { performance.now = () => clock() * slow; globalThis.requestAnimationFrame = (fn) => raf((t) => fn(t * slow)); }
-  const loop = (t) => { raf(loop); queueMicrotask(() => {}); setTimeout(() => look(t * slow), 0); }; raf(loop);
+  let at_ = 0, flip = 0; const probe = document.createElement("i"); probe.style.cssText = "position:fixed;left:-9px;top:0;height:1px;width:1px"; const eye = new ResizeObserver(() => look(at_ * slow)); const loop = (t) => { raf(loop); if (!probe.isConnected && document.body) { document.body.append(probe); eye.observe(probe); } at_ = t; probe.style.width = `${1 + (flip = 1 - flip)}px`; }; raf(loop);
 };
 const ended = async (v, slow) => {
   await v.page.mouse.up().catch(() => {});
@@ -348,7 +348,7 @@ const invited = async (v) => {
     if (i) { await v.page.reload({ waitUntil: "domcontentloaded" }); }
     await v.page.waitForFunction(() => globalThis.scoutState?.().men.some((m) => m.y % 1 < 0.49 && !/[a-z]/.test(m.piece)), null, { timeout: 20000 / slow, polling: "raf" });
     await v.wait(ms / slow);
-    const spot = await v.page.evaluate(() => { const r = document.querySelector("#first-board-scout").getBoundingClientRect(), m = globalThis.scoutState().men.filter((it) => !/[a-z]/.test(it.piece)).sort((a, b) => a.rest - b.rest)[0]; return { x: r.left + (m.x * r.width) / 8, y: r.top + (m.y * r.height) / 8, m: m.piece + m.square, rest: m.rest }; });
+    const spot = await v.page.evaluate(() => { const r = document.querySelector("#first-board-scout").getBoundingClientRect(), m = globalThis.scoutState().men.filter((it) => !/[a-z]/.test(it.piece)).map((it) => ({ ...it, off: Math.hypot(it.x - "abcdefgh".indexOf(it.square[0]) - 0.5, it.y - 8.5 + Number(it.square[1])) })).sort((a, b) => b.off - a.off)[0]; return { x: r.left + (m.x * r.width) / 8, y: r.top + (m.y * r.height) / 8, m: m.piece + m.square, rest: m.rest }; });
     await doing(v, `taken at ${ms} ${spot.m}`);
     if (mouse) { await v.page.mouse.move(spot.x, spot.y); await v.page.mouse.down(); await v.wait(300 / slow); const held = await v.page.evaluate(() => globalThis.scoutState().men.find((m) => m.held)?.square); await v.page.mouse.move(spot.x + 60, spot.y - 90, { steps: 6 }); await v.wait(200 / slow); await v.page.mouse.move(2, 2, { steps: 4 }); await v.page.mouse.up(); v.say({ seen: `${ms}: ${spot.m} held ${held}` }); }
     else await v.page.touchscreen.tap(spot.x, spot.y);

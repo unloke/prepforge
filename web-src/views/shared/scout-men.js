@@ -32,7 +32,7 @@ export function createMen({ board, stack }) {
   function grasp() {
     const { ghost } = board;
     if (hand && hand.ghost !== ghost) {
-      const { man, x, y } = hand;
+      const { man, x, y } = follow();
       man.x.at += x - man.home.x;
       man.y.at += y - man.home.y;
       man.size.at /= SIZE;
