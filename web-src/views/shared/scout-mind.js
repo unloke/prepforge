@@ -16,6 +16,7 @@ const TASTE = 2.4; // how much worse a move may look and still be one that it pl
 const SOUND = 1; // a visitor's move that gives away more than this is punished
 const LOST = -3, MATE = 50, LINES = 8;
 const NEARBY = 8;
+const AWAY = 500; // ms without a look before it stops to think
 const middle = (square) => { const { x, y } = centerOf(square); return 3.5 - Math.max(Math.abs(x - 4), Math.abs(y - 4)); };
 const menOf = (chess, color) => chess.board().flat().filter((man) => man?.color === color && man.type !== "k");
 const loose = (chess, color) => Math.max(0, ...menOf(chess, color).map(({ square }) => gainOn(chess, square, color === "w" ? "b" : "w")));
@@ -102,7 +103,7 @@ export async function decide(fen, was = null, due = false) {
 // Thinks ahead about every move the visitor could make in a position, one at a
 // time, those asked about first.
 export function createForesight() {
-  let queue = [], calls = [], busy = true, was = null, due = false, chess = null;
+  let queue = [], calls = [], busy = false, looked = -Infinity, was = null, due = false, chess = null;
   const fenOf = (uci) => {
     chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     const fen = chess.fen();
@@ -120,7 +121,7 @@ export function createForesight() {
   async function pump() {
     if (busy) return;
     busy = true;
-    while (queue.length) {
+    while (queue.length && performance.now() - looked < AWAY) {
       const fen = fenOf(queue.shift()), plan = await decide(fen, was, due);
       calls = calls.filter(([asked, resolve]) => asked !== fen || resolve(plan));
     }
@@ -129,8 +130,8 @@ export function createForesight() {
   return {
     ask,
     first,
-    // Nothing is thought about, and no engine fetched, before somebody looks.
-    start() { busy = false; void pump(); },
+    // Called while somebody looks: else nothing is thought about, and no engine fetched.
+    look() { looked = performance.now(); if (queue.length) void pump(); },
     known: (uci) => { const plan = plans.get(fenOf(uci)); return plan instanceof Promise ? undefined : plan; },
     // Takes up a position that the opponent finds worth `score`, `late` with a mistake or not.
     face(fen, score, late) {
