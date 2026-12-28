@@ -220,8 +220,8 @@ const clip = (kind) => async (v) => {
   await v.wait(800);
 };
 const RUNS = [
-  ["desktop", "demo", "scout", club({ plan: ["e2e4", "g1f3", "f1c4", "d2d3", "e1g1", "c2c3", "b1c3", "c1g5", "h2h3", "f1e1"], moves: 10 })],
-  ["phone", "demo", "scout", club({ plan: ["d2d4", "c1f4", "e2e3", "g1f3", "f1d3", "e1g1", "c2c3", "b1d2", "h2h3"], moves: 10, taps: 5 })],
+  ["desktop", "demo", "scout", club({ plan: ["e2e4", "g1f3", "f1b5", "b5a4", "a4b3", "e1g1", "f1e1", "c2c3", "h2h3", "d2d4", "b1d2"], moves: 10 })],
+  ["phone", "demo", "scout", club({ plan: ["d2d4", "c2c4", "b1c3", "g1f3", "c1g5", "e2e3", "f1d3", "e1g1", "h2h3"], moves: 10, taps: 5 })],
   ["desktop", "old", "scout", club({ line: "e2e4 g1f3 d2d4 b1c3 f1d3 e1g1 c1d2 h2h3".split(" "), moves: 9, pace: 700 }), { video: false }],
   ["phone", "old", "scout", club({ line: "d2d4 c1f4 e2e3 g1f3 f1b5 b1c3 e1g1 h2h3 f1e1".split(" "), moves: 9, pace: 700 }), { video: false }],
   ...[21, 22, 23, 24, 25, 26].map((seed) => ["desktop", `casual${seed}`, "scout", casual(), { video: false, seed }]),

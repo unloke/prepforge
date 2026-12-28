@@ -75,7 +75,7 @@ export function choose(chess, all, was = null, pressure = 0) {
   const taste = ({ uci, looks }) => looks + whim(fen, uci), pick = (men, slack) => men.filter(({ uci }) => given.get(uci) <= slack).sort((a, b) => taste(b) - taste(a))[0];
   const { uci } = wrong || pick(clean, SAFE + 0.4 * pressure) || pick(clean, tidy) || best;
   // What it would have played, had it not looked twice.
-  const [first] = clean, tempted = !wrong && first.uci !== uci && !chess.get(first.uci.slice(2, 4)) && !((given.get(first.uci) ?? BLUNDER) < TRAP) ? first.uci : null;
+  const [first] = clean, tempted = !wrong && first.looks > 1 && first.uci !== uci && !chess.get(first.uci.slice(2, 4)) && !((given.get(first.uci) ?? BLUNDER) < TRAP) ? first.uci : null;
   return { uci, wrong: !!wrong, score: best.score - given.get(uci), tempted };
 }
 
