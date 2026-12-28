@@ -527,6 +527,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
       study.append(bars, air);
       muster();
       again();
+      paintMen(0); // before the first frame they would lie in the corner
       for (const kind of ["pointerdown", "keydown"]) document.addEventListener(kind, touched, true);
       for (const [kind, then] of hands) window.addEventListener(kind, then, true);
       stop = clock.every(frame);
