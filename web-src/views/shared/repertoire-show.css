@@ -1,0 +1,50 @@
+/* Repertoire's first screen: every move of the other side beside the visitor's
+   answer to it, on a tree that grows out of the board. */
+.rep-start { gap: 18px; }
+.rep-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rep-head .start-title { max-width: 12ch; }
+.rep-turns { display: flex; visibility: hidden; }
+.rep-turns.is-on { visibility: visible; }
+.rep-turns svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* It starts at the board's edge, and what has grown out of sight goes under it. */
+.rep-tree { position: relative; height: clamp(300px, 100dvh - 420px, 460px); margin-left: -40px; margin-right: -24px; overflow: clip; mask-image: linear-gradient(#0000, #000 22px calc(100% - 22px), #0000); }
+.rep-links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rep-links path { fill: var(--line-strong); }
+.rep-links .is-kept { fill: var(--accent); }
+.rep-pair { position: absolute; top: 0; left: 0; display: grid; grid-auto-flow: column; transform-origin: 0 0; will-change: transform; --tile: 52px; }
+.rep-cell { position: relative; display: grid; place-items: center; width: var(--tile); height: var(--tile); }
+.rep-cell.is-reply { background: var(--square-dark); }
+.rep-cell.is-answer { background: var(--square-light); }
+.rep-pair { box-shadow: 0 0 0 1px var(--board-frame); }
+.rep-pair .piece { transition: opacity 140ms var(--ease-out); }
+.rep-cell.is-open { background: none; }
+.rep-cell.is-open::before { content: ""; position: absolute; inset: 5px; border: 2px dashed var(--line-strong); border-radius: 4px; }
+.rep-pair.is-here { box-shadow: 0 0 0 3px var(--accent); }
+.rep-pair.is-here .is-open::before { border-color: var(--accent); animation: rep-wait 1.3s ease-in-out infinite; }
+@keyframes rep-wait { 50% { scale: 0.8; opacity: 0.45; } }
+.rep-cell.is-due .piece { opacity: 0; }
+.rep-cell b { position: absolute; top: calc(100% + 4px); left: 0; right: 0; color: var(--muted); font: 500 13px/1.2 var(--sans, inherit); text-align: center; white-space: nowrap; }
+.rep-cell.is-answer b { color: var(--accent-text); }
+
+/* The men, over the board's own squares, and what flies between board and tree. */
+.rep-men { position: absolute; inset: 0; z-index: 3; container-type: inline-size; pointer-events: none; }
+.rep-man { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 12.5%; height: 12.5%; will-change: transform; }
+.board-stack.is-tree .square .piece { visibility: hidden; }
+.rep-man.is-up .piece { filter: drop-shadow(0 6px 7px rgb(10 16 28 / 0.4)); }
+.rep-dusk { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
+.rep-dusk rect { fill: #0b1222; opacity: 0; transition: opacity 240ms ease-out; }
+.rep-dusk rect.is-on { opacity: 0.38; }
+.rep-air { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.rep-flyer { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 100px; height: 100px; transform-origin: 0 0; will-change: transform; }
+.rep-flyer .piece { filter: drop-shadow(0 5px 6px rgb(10 16 28 / 0.35)); }
+#view-build[data-start] > .study { position: relative; }
+
+@media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 521px), (max-width: 1100px) and (aspect-ratio < 5/6) {
+  .rep-head { order: 1; padding: 8px 4px 0 12px; }
+  .rep-head .start-title { max-width: none; font-size: clamp(20px, 6vw, 28px); }
+  .rep-tree { order: 3; flex: 1 1 150px; min-height: 150px; height: auto; margin: -10px 0 0; mask-image: none; }
+  .rep-pair { --tile: 46px; }
+}
+@media (prefers-reduced-motion: reduce) { .rep-pair.is-here .is-open::before { animation: none; } }
+:root[data-motion="reduce"] .rep-pair.is-here .is-open::before { animation: none; }

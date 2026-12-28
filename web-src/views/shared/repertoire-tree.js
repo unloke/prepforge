@@ -1,0 +1,59 @@
+import { Chess } from "chess.js";
+import { START_FEN } from "../../core/board-constants.js";
+import { inBook, repliesTo } from "./position-marks.js";
+import { soon, weigh } from "./sparring.js";
+
+// A repertoire as Repertoire's first screen plays with it: each branch is one
+// move of the other side and the visitor's answer to it. Every position knows
+// where each of the 32 men stands, so a board can go from any one to any other.
+
+const SLIP = 0.7, NEAR = 0.45; // pawns below the best: a usual move that still counts, and an unnamed one
+
+export function startPosition() {
+  const men = new Chess().board().flat().filter(Boolean);
+  return { fen: START_FEN, uci: null, san: "", men: men.map(({ square, color, type }) => ({ square, piece: color === "w" ? type.toUpperCase() : type, gone: false })) };
+}
+
+// The position after a move. A captured man stays on its square, gone.
+export function playOn(position, uci) {
+  const chess = new Chess(position.fen);
+  const move = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }), rank = move.from[1];
+  const fell = move.isEnPassant() ? move.to[0] + rank : move.captured ? move.to : null;
+  const went = { [move.from]: move.to, ...(move.isKingsideCastle() && { [`h${rank}`]: `f${rank}` }), ...(move.isQueensideCastle() && { [`a${rank}`]: `d${rank}` }) };
+  return {
+    fen: chess.fen(), uci: move.lan, san: move.san, over: chess.isGameOver(),
+    men: position.men.map((man) => {
+      if (man.gone) return man;
+      if (man.square === fell) return { ...man, gone: true };
+      const square = went[man.square];
+      return square ? { ...man, square, piece: move.promotion && man.square === move.from ? (move.color === "w" ? move.promotion.toUpperCase() : move.promotion) : man.piece } : man;
+    }),
+  };
+}
+
+export const createBranch = (up, reply) => ({ up, reply, answer: null, kids: [], depth: up ? up.depth + 1 : 0 });
+export const rootOf = (branch) => { while (branch.up) branch = branch.up; return branch; };
+export const pathTo = (branch) => (branch ? [...pathTo(branch.up), branch] : []);
+export const everyBranch = (branch) => [branch, ...branch.kids.flatMap(everyBranch)];
+
+// What the other side usually plays here, most usual first: the named openings'
+// moves that Stockfish can live with, then its own.
+export async function usualReplies(fen) {
+  const book = inBook(fen) ? repliesTo(fen, 8).map(({ uci }) => uci) : [], lines = await soon(weigh(fen), 2500);
+  if (!lines?.length) return book.length ? book : repliesTo(fen).map(({ uci }) => uci);
+  const [best] = lines, gave = (uci) => best.score - (lines.find((line) => line.uci === uci)?.score ?? -Infinity);
+  const known = book.filter((uci) => gave(uci) < SLIP), more = lines.filter(({ uci, score }) => !known.includes(uci) && best.score - score < NEAR).map(({ uci }) => uci);
+  return [...known, ...more];
+}
+
+// The tree as movetext, a variation for every branch but the first.
+export function movetext(root) {
+  const label = (ply) => `${(ply >> 1) + 1}${ply % 2 ? "..." : "."}`;
+  const line = (branch, ply) => {
+    const own = [branch.reply, branch.answer].filter(Boolean).map(({ san }, i) => `${label(ply + i)} ${san}`), next = ply + own.length, [first, ...rest] = branch.kids;
+    if (!first) return own;
+    const [head, ...tail] = line(first, next);
+    return [...own, head, ...rest.flatMap((kid) => ["(", ...line(kid, next), ")"]), ...tail];
+  };
+  return line(root, 0);
+}

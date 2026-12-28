@@ -128,20 +128,22 @@ function showLibraryStart(on, mount) {
   libraryStart.open();
 }
 
-// Repertoire with nothing open: the same list, drawing on Repertoire's board.
+// Repertoire with nothing open: a tree to grow (views/shared/repertoire-show.js),
+// on Repertoire's own board.
 let buildStart = null;
 let buildStartShown = false;
 export async function showBuildStart(on, board) {
   if (on === buildStartShown) return;
   buildStartShown = on;
-  if (!on) {
-    buildStart?.stop();
-    return board.setBranchArrows([]);
-  }
+  if (!on) return void buildStart?.stop();
+  const look = localStorage.getItem("rep-look") || "all"; // review only, and the next two lines
   const { mountOpeningStart } = await import("./opening-start.js");
+  if (look === "current") return void (buildStart ||= mountOpeningStart(document.getElementById("build-empty"), { ...drawOn(board), actions: startActions })).open();
+  const { mountRepertoireShow } = await import("./views/shared/repertoire-show.js");
   if (!buildStartShown) return;
-  buildStart ||= mountOpeningStart(document.getElementById("build-empty"), {
-    ...drawOn(board), actions: startActions, options: () => ({ library: (appState.repertoireList || []).length > 0 }),
+  buildStart ||= mountRepertoireShow(document.getElementById("build-empty"), {
+    board, actions: startActions, options: () => ({ library: (appState.repertoireList || []).length > 0 }),
+    mode: look,
   });
   buildStart.open();
 }
