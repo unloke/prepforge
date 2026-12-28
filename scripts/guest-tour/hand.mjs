@@ -38,7 +38,10 @@ async function visit(kind, name, script, { video = false, context = {} } = {}) {
     if (let_go) await up(points.at(-1));
   };
   const read = () => page.evaluate(() => { const h = globalThis.hand; return { n: h.now.n, k: h.now.k, goal: h.goal.n, line: ((n) => { const l = []; for (; n > 0; n = h.nodes[n].up) l.unshift(h.nodes[n].san); return l.join(" "); })(h.whole(h.goal)), name: document.querySelector("#name").textContent }; });
-  try { await page.goto(URL); await page.waitForFunction(() => globalThis.hand); await script({ page, shot, wait, drag, down, to, up, at, read, say, touch }); } catch (e) { say({ error: e.message.slice(0, 300) }); await shot("error").catch(() => {}); }
+  try { await page.goto(URL); await page.waitForFunction(() => globalThis.hand); if (video) await page.evaluate(() => { // the recording shows where the finger is
+    const dot = document.body.appendChild(document.createElement("i")); dot.style.cssText = "position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px;border-radius:50%;background:rgb(43 58 200/.28);border:2px solid rgb(43 58 200/.6);pointer-events:none;opacity:0;z-index:99;transition:opacity .15s";
+    const go = (e) => { dot.style.translate = `${e.clientX}px ${e.clientY}px`; }; addEventListener("pointerdown", (e) => { go(e); dot.style.opacity = 1; }, true); addEventListener("pointermove", go, true); for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => { dot.style.opacity = 0; }, true);
+  }); await script({ page, shot, wait, drag, down, to, up, at, read, say, touch }); } catch (e) { say({ error: e.message.slice(0, 300) }); await shot("error").catch(() => {}); }
   say({ errors });
   await ctx.close();
 }
@@ -86,7 +89,16 @@ const cuts = (start) => async (v) => v.say(await v.page.evaluate(async (start) =
   const end = h.whole(h.now), off = h.men.filter((m, i) => { const s = h.nodes[end].pos[i]; return s >= 0 && Math.hypot(m.x - (s % 8 + 0.5), m.y - (7.5 - (s >> 3))) > 0.02; }).length;
   return { jumps: jumps.slice(0, 8), count: jumps.length, frames, off };
 }, start));
-const RUNS = [["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "slow", slow], ["desktop", "slow", slow], ["phone", "invite", film(170, 20)], ["desktop", "routes", routes], ["phone", "cuts1", cuts(11)], ["desktop", "cuts2", cuts(5)],
+// Taps instead of drags, and draws the tree itself.
+const taps = async (v) => {
+  const tap = async (sq) => { const p = await v.at(sq); await v.down(p); await v.wait(60); await v.up(p); await v.wait(1300); v.say({ tap: sq, ...(await v.read()) }); };
+  await v.wait(300);
+  for (const sq of ["e2", "e4", "g1", "g1", "c7", "c5", "b8", "e5"]) await tap(sq);
+  await v.shot("tapped");
+  const t = await v.page.locator("#tree").boundingBox();
+  await v.drag(`${t.x + t.width * 0.5},${t.y + 20} ${t.x + t.width * 0.8},${t.y + t.height * 0.7} ${t.x + t.width * 0.15},${t.y + t.height * 0.6}`, { ms: 1200, let_go: false }); await v.shot("tree"); await v.up({ x: 0, y: 0 }); await tell(v, "tree");
+};
+const RUNS = [["phone", "taps", taps], ["desktop", "taps", taps], ["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "slow", slow], ["desktop", "slow", slow], ["phone", "invite", film(170, 20)], ["desktop", "routes", routes], ["phone", "cuts1", cuts(11)], ["desktop", "cuts2", cuts(5)],
   ...["tall", "small", "tablet", "landscape"].map((kind) => [kind, "look", async (v) => { await v.shot("start"); await v.drag("d2 d4", { ms: 500, let_go: false }); await v.shot("held"); }]), ["desktop", "dark", async (v) => { await v.drag("b1 c3", { ms: 500, let_go: false }); await v.shot("held"); }, { context: { colorScheme: "dark" } }]];
 const half = RUNS.filter((_, i) => i % 2 === Number(process.env.SHARD || 0));
 for (const [kind, name, script, options] of half) await visit(kind, name, script, options);
