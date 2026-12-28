@@ -366,7 +366,24 @@ const invited = async (v) => {
     v.say({ seen: `${ms} ${JSON.stringify(s)}`, some: jumps.slice(0, 5) });
   }
 };
+// For people to watch: one interruption after another, at a pace that can be followed.
+const cuts = async (v) => {
+  const { hand, wait } = v, turn = async (which) => { await v.page.locator(`.view.is-active .first-turns [data-turn="${which}"]:visible`).first().click().catch(() => {}); };
+  await v.page.waitForFunction(() => globalThis.scoutState?.().men.some((m) => m.y % 1 < 0.4 && !/[a-z]/.test(m.piece)), null, { timeout: 15000, polling: "raf" });
+  await wait(700);
+  const shown = await v.page.evaluate(() => globalThis.scoutState().men.filter((m) => !/[a-z]/.test(m.piece)).sort((a, b) => Math.abs((b.y % 1) - 0.5) - Math.abs((a.y % 1) - 0.5))[0].square);
+  await hand.down(shown); await wait(250); await hand.over(shown[0] + "4", 10); await wait(260); await hand.over(shown[0] + "3", 8); await wait(160); await hand.over(shown[0] + "4", 8); await wait(500);
+  await hand.over("h6", 12); await wait(350); await hand.up(); await wait(900);
+  await hand.down("e2"); await wait(200); await hand.over("e4", 10); await wait(180); await hand.up(); await wait(260);
+  await hand.down("g1"); await hand.over("f3", 8); await wait(700); await hand.over("h3", 8); await wait(400); await hand.over("f3", 8); await wait(150); await hand.up(); await wait(120);
+  await turn("undo"); await wait(220); await turn("undo"); await wait(1200);
+  for (const [a, b, c] of [["d2", "d4", "d3"], ["b1", "c3", "a3"], ["g1", "f3", "h3"]]) { await v.press(...Object.values(await v.at(a))); await wait(180); await v.press(...Object.values(await v.at(b))); await wait(420); await v.press(...Object.values(await v.at(c))); await wait(350); await v.press(...Object.values(await v.at(b))); await wait(200); await v.press(...Object.values(await v.at(b))); await wait(900); }
+  await hand.down("c1"); await hand.over("f4", 10); await wait(300); await hand.up(); await wait(160); await turn("again"); await wait(200);
+  await hand.down("c2"); await hand.over("c4", 8); await wait(900); await hand.up(); await wait(2500);
+  await doing(v, "ending"); await ended(v, 1);
+};
 const RUNS = [
+  ["desktop", "cuts", "scout", cuts, {}], ["phone", "cuts", "scout", cuts, {}],
   ["desktop", "wild", "scout", storm({ seed: 31, acts: 60, wild: true }), {}], ["phone", "wild", "scout", storm({ seed: 32, acts: 60, wild: true }), {}],
   ["desktop", "storm9", "scout", storm({ seed: 21, acts: 40 }), {}],
   ["desktop", "demo", "scout", club({ plan: ["e2e4", "g1f3", "f1c4", "d2d3", "e1g1", "c2c3", "b1c3", "h2h3", "f1e1", "c1e3"], moves: 9, pace: 1000, intro: 5200, hover: true })],

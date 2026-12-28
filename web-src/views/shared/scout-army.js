@@ -130,7 +130,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   let still = false;
   function lightUp(from = null) {
     const held = mine() ? holding || showing || tapped?.uci.slice(0, 2) : waiting, ways = seen ? [seen.uci, seen.plan?.uci] : [], lit = new Set([held, ...ways.flatMap((uci) => (uci ? [uci.slice(0, 2), uci.slice(2, 4)] : []))]);
-    const turns = from || !!held !== still, late = (name) => Math.round((held ? 60 : 0) + gap(centerOf(name), centerOf(from || held || "e4")) * (held ? 16 : 45));
+    const turns = from || !!held !== still, late = (name) => (stillMotion() ? 0 : 1) * Math.round((held ? 60 : 0) + gap(centerOf(name), centerOf(from || held || "e4")) * (held ? 16 : 45));
     still = !!held;
     for (const [name, shade] of dusk) {
       if (turns) shade.style.setProperty("--late", `${late(name)}ms`);
