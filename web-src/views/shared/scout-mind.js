@@ -87,7 +87,7 @@ const gainsBy = (chess, uci) => chess.get(uci.slice(2, 4)) && gainOn(chess, uci.
 export function doubts(chess, pressure, { uci, tempted = null }) {
   if (gainsBy(chess, uci)) return null;
   if (!pressure || !seesTo(chess, pressure, uci)) return tempted && tempted.slice(2, 4) !== uci.slice(2, 4) ? { at: tempted.slice(0, 2), tries: [tempted.slice(2, 4)] } : null;
-  const { at, weight } = pressure, own = chess.moves({ square: at, verbose: true }).filter(({ captured }) => !captured).map(({ lan }) => lan);
+  const { at, weight } = pressure, own = chess.moves({ square: at, verbose: true }).filter(({ captured, piece, to }) => !captured && !(piece === "p" && /[agh]/.test(to))).map(({ lan }) => lan);
   const tries = eye(chess, new Set(own)).filter((it) => own.includes(it.uci) && !it.mate && it.uci.slice(2, 4) !== uci.slice(2, 4)).slice(0, weight >= 0.45 ? 2 : 1);
   return { at, tries: tries.map((it) => it.uci.slice(2, 4)) };
 }
