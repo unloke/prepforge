@@ -139,7 +139,7 @@ const cuts = (start = 5) => async (v) => {
 };
 const keep = async (v) => { for (let i = 0; i < 4; i++) { const { up } = await v.turn(); await v.press(up || "e4"); } await v.turn(); await v.page.locator('#view-build [data-start="go"]').click(); await v.wait(3500); await v.shot("kept"); };
 const RUNS = [], still = { video: false };
-RUNS.push(["desktop", "mine", "visit", visitor({ after: 2 })], ["phone", "mine", "visit", visitor({ after: 2 }), { seed: 4242 }], ["desktop", "stump", "visit", stumper({ first: "c7c5" })], ["phone", "stump", "visit", stumper({ first: "e7e5" })]);
+RUNS.push(["desktop", "mine", "visit", visitor({ after: 2 }), { seed: 200003 }], ["phone", "mine", "visit", visitor({ after: 2 }), { seed: 1300021 }], ["desktop", "stump", "visit", stumper({ first: "c7c5" })], ["phone", "stump", "visit", stumper({ first: "e7e5" })]);
 RUNS.push(["desktop", "mine", "visit2", visitor({ idle: 1800, astray: { 0: { uci: "d2d4" }, 3: {}, 5: { poor: true } } }), { seed: 911 }], ["phone", "mine", "visit2", visitor({ idle: 1800, astray: { 2: {}, 4: { poor: true } } }), { seed: 31337 }]);
 RUNS.push(["desktop", "mine", "film", film(110, 24, 200), still], ["desktop", "stump", "film", film(140, 24, 800), still], ["phone", "mine", "burst", visitor({ idle: 300, moves: 3, shots: false, burst: 1 }), still], ["desktop", "mine", "burst", visitor({ idle: 300, moves: 3, shots: false, burst: 1 }), still]);
 for (const seed of [5, 11, 23]) RUNS.push(["desktop", "mine", `cuts${seed}`, cuts(seed), { ...still, seed }], ["phone", "mine", `cuts${seed}`, cuts(seed), { ...still, seed }]);

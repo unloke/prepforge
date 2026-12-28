@@ -303,7 +303,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   // time, then what a club player would, who gives a little up now and then. What
   // turns out to give up more at a second look, it does not play.
   async function choice(position, { list = [], usual = false, due = false } = {}) {
-    const { fen } = position, known = usual && inBook(fen) ? repliesTo(fen, 8).filter(({ uci }) => list.includes(uci)) : [], sum = known.reduce((all, { share }) => all + share, 0);
+    const { fen } = position, known = usual && inBook(fen) ? repliesTo(fen, 8).filter(({ uci }) => list.includes(uci)) .map(({ uci, share }) => ({ uci, share: share ** 2 })) : [], sum = known.reduce((all, { share }) => all + share, 0);
     const uci = known.length ? pickReply(known.map(({ uci, share }) => ({ uci, share: share / sum }))).uci : (await decide(fen, null, due))?.uci;
     if (!uci) return null;
     const next = playOn(position, uci), [best] = await weigh(fen, 1, 13) || [], [foe] = next.over ? [] : await weigh(next.fen, 1, 13) || [];
