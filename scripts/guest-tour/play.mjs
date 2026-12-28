@@ -19,6 +19,12 @@ const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return see
 const rnd = (list) => list[Math.floor(rand() * list.length)];
 const WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 99 };
 
+// What White could win at once on each black man, by its own count of exchanges.
+const gain = (c, sq) => { const men = (color) => c.attackers(sq, color).map((at) => WORTH[c.get(at).type]).sort((a, b) => a - b); const take = (w, [m, ...rest], foes) => (!m || (m === 99 && foes.length) ? 0 : Math.max(0, w - take(m, foes, rest))); return take(WORTH[c.get(sq).type], men("w"), men("b")); };
+const prey = (c) => c.board().flat().filter((m) => m?.color === "b" && m.type !== "k").map((m) => [m.square, gain(c, m.square)]).filter(([, g]) => g > 0);
+// `ignored`: attacked men that the reply leaves to be taken, less what it took itself.
+const judge = ({ fen, uci, doubt }) => { const c = new Chess(fen), before = prey(c), m = c.move(uci), left = prey(c).map(([sq, g]) => [sq, g - (m.captured ? WORTH[m.captured] : 0)]).filter(([, g]) => g > 0); return { san: m.san, before, left, shownLeft: !!doubt && left.some(([sq]) => sq === doubt.at) }; };
+
 async function visit(kind, name, page0, script, options = {}) {
   seed = options.seed || 7;
   const ctx = await browser.newContext({ ...VIEW[kind], serviceWorkers: "block", ...options.context, ...(VIDEO && options.video !== false ? { recordVideo: { dir: `${OUT}/video/${kind}-${name}`, size: VIEW[kind].viewport } } : {}) });
@@ -46,8 +52,8 @@ async function visit(kind, name, page0, script, options = {}) {
     await page.mouse.up();
   };
   const press = async (x, y) => { if (VIEW[kind].hasTouch) await page.touchscreen.tap(x, y); else { await page.mouse.move(x, y, { steps: 8 }); await page.mouse.down(); await page.mouse.up(); } };
-  // Which black man has stepped out, to where, and whether the ground cracks under it.
-  const shadow = () => page.evaluate((id) => { const root = document.querySelector(id), box = root.getBoundingClientRect(), cell = [...root.querySelectorAll(".square.is-carried")].find((sq) => /[a-z]/.test(sq.dataset.piece || "")), r = cell?.querySelector(".piece").getBoundingClientRect(); return { kind: document.querySelector(".ground").dataset.kind || "", light: cell ? 1 : 0, slip: Number(document.querySelector(".ground g").style.opacity || 0) > 0, at: r ? cell.dataset.square + "-" + "abcdefgh"[Math.floor(((r.left + r.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((r.top + r.height / 2 - box.top) / box.height) * 8)) : "none" }; }, id);
+  // Which black man is off its square, and over which.
+  const shadow = () => page.evaluate((id) => { const root = document.querySelector(id), box = root.getBoundingClientRect(), man = document.querySelector(".scout-hand .piece"), from = root.querySelector(".square.dragging:is([data-piece=p],[data-piece=n],[data-piece=b],[data-piece=r],[data-piece=q],[data-piece=k])")?.dataset.square, r = man?.getBoundingClientRect(); return { kind: "", light: man ? 1 : 0, slip: false, at: r ? from + "-" + "abcdefgh"[Math.floor(((r.left + r.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((r.top + r.height / 2 - box.top) / box.height) * 8)) : "none" }; }, id);
   // Carries a man over squares with a mouse, or with a finger where the browser can.
   const cdp = VIEW[kind].hasTouch && VIDEO ? await ctx.newCDPSession(page) : null;
   let spot = null;
@@ -58,7 +64,7 @@ async function visit(kind, name, page0, script, options = {}) {
   };
   // Until it has answered, or the game is over.
   const settled = async () => {
-    const black = () => page.evaluate((id) => { const b = document.querySelector(id); return { men: [...b.querySelectorAll(".square")].map((s) => (/[a-z]/.test(s.dataset.piece || "") ? s.dataset.piece : ".")).join(""), busy: !!b.querySelector(".is-carried"), over: !!document.querySelector(".view.is-active .first-turns.is-over") }; }, id);
+    const black = () => page.evaluate((id) => { const b = document.querySelector(id); return { men: [...b.querySelectorAll(".square")].map((s) => (/[a-z]/.test(s.dataset.piece || "") ? s.dataset.piece : ".")).join(""), busy: !!document.querySelector(".scout-hand .piece"), over: !!document.querySelector(".view.is-active .first-turns.is-over") }; }, id);
     await wait(60);
     const start = Date.now(), before = (await black()).men;
     while (Date.now() - start < 12000) { const now = await black(); if (now.over || (now.men !== before && !now.busy)) return Date.now() - start; await wait(60); }
@@ -67,8 +73,11 @@ async function visit(kind, name, page0, script, options = {}) {
   try {
     await page.goto(`${BASE}/#/${page0}`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector(`${id} .piece`);
+    if (page0 === "scout") await page.evaluate(() => { globalThis.scoutLog = []; });
     await script({ page, shot, wait, read, at, move, press, shadow, settled, say, kind, hand });
   } catch (e) { say({ error: e.message }); }
+  const told = await page.evaluate(() => globalThis.scoutLog || []).catch(() => []);
+  if (told.length) say({ told: told.map((x) => ({ ...x, ...judge(x) })) });
   say({ errors });
   await ctx.close();
 }
@@ -169,6 +178,27 @@ const casual = ({ stay = false, moves = 7, pace = 620, shots = false, plan = nul
   }
   v.say({ end: (await v.read()).line, upset, early, kinds: kinds.join("+"), felt: felt.join(" "), movesIn20: over20, ms: quickest.join(",") });
 };
+// A club player's White: its plan while that is sound, else the engine's move, and
+// recaptures. `line` plays given moves instead, while they are legal.
+const club = ({ plan = [], line = null, moves = 9, taps = 99, pace = 1300 } = {}) => async (v) => {
+  const played = [];
+  await v.wait(1300);
+  for (let i = 0; i < moves; i++) {
+    const { fen, right, over } = await v.read(); if (over) break;
+    const chess = legal(fen, right); if (!chess?.moves().length) break;
+    const legalAll = chess.moves({ verbose: true }), lines = (await v.page.evaluate((f) => globalThis.scoutWeigh(f), chess.fen())) || [], top = lines[0]?.score ?? 0;
+    const near = lines.filter(({ score }) => score > top - 0.45), fits = (uci) => near.some((it) => it.uci === uci);
+    const uci = line ? (legalAll.some((m) => m.lan === line[i]) ? line[i] : near[0].uci) : plan.find(fits) || near[0]?.uci || legalAll[0].lan;
+    const from = uci.slice(0, 2), to = uci.slice(2, 4), before = (await v.read()).men, via = line ? [] : near.map((it) => it.uci).filter((it) => it.startsWith(from) && it !== uci).map((it) => it.slice(2, 4)).slice(0, i % 2 ? 1 : 0);
+    if (i >= taps) { const a = await v.at(from), b = await v.at(to); await v.page.touchscreen.tap(a.x, a.y); await v.wait(650); await v.page.touchscreen.tap(b.x, b.y); }
+    else { await v.hand.down(from); await v.wait(200); for (const sq of [...via, to]) { await v.hand.over(sq); await v.wait(pace); } await v.hand.up(); }
+    const start = Date.now(); let now;
+    while (Date.now() - start < 9000) { now = await v.read(); if (now.over || Object.keys(before).some((sq) => /[a-z]/.test(before[sq]) && now.men[sq] !== before[sq] && !/[A-Z]/.test(now.men[sq]))) break; await v.wait(40); }
+    played.push(uci); v.say({ i: i + 1, move: uci, answered: Date.now() - start, line: now.line });
+    await v.wait(1100);
+  }
+  v.say({ end: (await v.read()).line, played: played.join(" ") });
+};
 const again = async (v) => {
   const press = (which) => v.page.locator(`.view.is-active .first-turns [data-turn="${which}"]:visible`).first().click();
   await v.wait(600); await v.move("e2", "e4"); await v.wait(200); await press("undo"); await v.wait(1500); await v.shot("01-undone");
@@ -177,24 +207,23 @@ const again = async (v) => {
 };
 // Each kind of pressure by itself, at a position made for it.
 const KINDS = {
-  hit: ["e4 e5", "g1", "f3"], pin: ["d4 d5 c4 e6 Nc3 Nf6", "c1", "g5"], fork: ["e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 h6", "g5", "f7"], king: ["e4 e5 Nf3 Nc6", "f1", "c4"],
-  clash: ["d4 d5", "c2", "c4"], block: ["e4 e6 d4 d5", "e4", "e5"], torn: ["e4 e5 Nf3 d6 d4 Bg4 Bc4 Nc6", "c1", "e3"], meet: ["e4 e5", "a2", "a3"], aim: ["d4 d5", "h2", "h3"], castle: ["e4 e5 Nf3 Nc6 Bc4 Bc5 d3 Nf6", "e1", "g1"], spoil: ["e4 e5 Nf3 Nf6", "b1", "c3"], check: ["e4 d6 d4 Nf6 Nc3 g6", "f1", "b5"],
+  bishop: ["e4 e5 Nf3 Nc6 d4 d5 Nc3 Bb4 Bd3 Bxc3+", "c1", "d2"], pin: ["d4 d5 c4 e6 Nc3 Nf6", "c1", "g5"], knight: ["e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 d6", "c1", "g5"], blocked: ["e4 e5", "g1", "f3"], quiet: ["e4 e5 Nf3 Nc6", "f1", "c4"], queen: ["e4 d5 exd5 Qxd5", "b1", "c3"], check: ["e4 d6 d4 Nf6 Nc3 g6", "f1", "b5"], clash: ["d4 d5", "c2", "c4"],
 };
 const clip = (kind) => async (v) => {
   const [line, from, to] = KINDS[kind];
   await v.wait(900); await v.page.evaluate((sans) => globalThis.scoutReview(sans), line); await v.wait(700);
   await v.hand.down(from); await v.wait(150); await v.hand.over(to);
-  for (const ms of [90, 90, 120, 200, 250, 250, 300, 300, 400]) { await v.wait(ms); await v.shot(`h${String(Math.round(performance.now()) % 1000000).padStart(6, "0")}`); }
+  for (const ms of [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 200, 200]) { await v.wait(ms); await v.shot(`h${String(Math.round(performance.now()) % 1000000).padStart(6, "0")}`); }
   v.say({ seen: `${kind}: ${JSON.stringify(await v.shadow())}` });
   await v.wait(900); await v.hand.up();
   for (let i = 0; i < 10; i++) { await v.wait(190); await v.shot(`r${i}`); }
   await v.wait(800);
 };
 const RUNS = [
-  ["desktop", "demo", "scout", casual({ plan: "king", stay: true, pace: 1100, moves: 8 }), { seed: 9 }],
-  ["phone", "demo", "scout", casual({ plan: "queen", stay: true, pace: 1100, moves: 9, taps: 5 }), { seed: 9 }],
-  ["desktop", "stills", "scout", casual({ plan: "king", stay: true, shots: true, moves: 6 }), { video: false, seed: 9 }],
-  ["phone", "stills", "scout", casual({ plan: "queen", stay: true, shots: true, moves: 5 }), { video: false, seed: 9 }],
+  ["desktop", "demo", "scout", club({ plan: ["e2e4", "g1f3", "f1c4", "d2d3", "e1g1", "c2c3", "b1c3", "c1g5", "h2h3", "f1e1"], moves: 10 })],
+  ["phone", "demo", "scout", club({ plan: ["d2d4", "c1f4", "e2e3", "g1f3", "f1d3", "e1g1", "c2c3", "b1d2", "h2h3"], moves: 10, taps: 5 })],
+  ["desktop", "old", "scout", club({ line: "e2e4 g1f3 d2d4 b1c3 f1d3 e1g1 c1d2 h2h3".split(" "), moves: 9, pace: 700 }), { video: false }],
+  ["phone", "old", "scout", club({ line: "d2d4 c1f4 e2e3 g1f3 f1b5 b1c3 e1g1 h2h3 f1e1".split(" "), moves: 9, pace: 700 }), { video: false }],
   ...[21, 22, 23, 24, 25, 26].map((seed) => ["desktop", `casual${seed}`, "scout", casual(), { video: false, seed }]),
   ...Object.keys(KINDS).map((kind) => ["desktop", `kind-${kind}`, "scout", clip(kind)]), ["phone", "kind-hit", "scout", clip("hit")],
   ["desktop", "careless", "scout", game(STYLES.careless, { quick: true, moves: 16, sweep: 3 }), { seed: 11 }],

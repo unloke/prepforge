@@ -5,8 +5,8 @@ import { sharesOf } from "./sparring.js";
 import { menOf, spotAt } from "./men.js";
 import { gainOn, marksFor, pickReply, repliesTo } from "./position-marks.js";
 import { shareSquares } from "./scout-futures.js";
-import { choose } from "./scout-mind.js";
-import { mannerOf, pickPressure, pressuresOf } from "./scout-pressure.js";
+import { choose, doubts } from "./scout-mind.js";
+import { leftHanging, pressureOf, seesTo } from "./scout-pressure.js";
 import { planWork } from "./teams-plan.js";
 
 const after = (moves) => { const chess = new Chess(); for (const san of moves.split(" ")) chess.move(san); return chess; };
@@ -144,39 +144,38 @@ describe("a sparring move", () => {
   });
 });
 
-describe("the pressure that a move puts on the other side", () => {
-  const felt = (moves, uci) => pressuresOf(after(moves), uci);
+describe("the man that a move presses", () => {
+  const felt = (moves, uci) => pressureOf(after(moves), uci);
 
-  it("finds each kind where it is, and only then", () => {
-    expect(felt("e4 e5", "g1f3")[0]).toMatchObject({ kind: "hit", by: "f3", on: ["e5"] });
-    expect(felt("d4 d5 c4 e6 Nc3 Nf6", "c1g5")[0]).toMatchObject({ kind: "pin", by: "g5", on: ["f6"], ties: ["d8"] });
-    expect(felt("e4 e5 Nf3 Nc6", "f1c4")[0]).toMatchObject({ kind: "king", by: "c4", on: ["e8"], square: "f7" });
-    expect(felt("d4 d5", "c2c4")[0]).toMatchObject({ kind: "clash", by: "c4", on: ["d5"] });
-    expect(felt("e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 h6", "g5f7").map(({ kind }) => kind)).toContain("fork");
-    expect(felt("e4 e5 Nf3 Nf6", "b1c3").find(({ kind }) => kind === "spoil")).toMatchObject({ on: ["f6"], square: "e4" });
-    expect(felt("e4 e6 d4 d5", "e4e5").find(({ kind }) => kind === "block")).toMatchObject({ on: ["e6"], square: "e5" });
-    // The bishop is about to be shut in.
-    expect(felt("e4 e5 Nf3 Nc6 Bb5 a6 Ba4 b5 Bb3 Bc5 a4 Bb6 axb5 axb5", "c2c3").every(({ kind }) => kind !== "shut")).toBe(true);
-    expect(pressuresOf(new Chess(), "e2e4")).toEqual([]);
-    expect(felt("e4 e5 Nf3 Nc6 Bc4 Bc5", "e1g1")).toEqual([]);
+  it("is attacked, faced or pinned by that very move", () => {
+    expect(felt("e4 e5", "g1f3")).toMatchObject({ at: "e5", by: "f3" });
+    expect(felt("e4 e5 Nf3 Nc6", "f1b5")).toMatchObject({ at: "c6", by: "b5" });
+    expect(felt("d4 d5 c4 e6 Nc3 Nf6", "c1g5")).toMatchObject({ at: "f6", by: "g5", tie: "d8" });
+    expect(felt("d4 d5", "c2c4")).toMatchObject({ at: "d5", by: "c4" });
+    expect(felt("e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 h6", "g5f7")).toMatchObject({ at: "d8", by: "f7" });
+    expect(pressureOf(new Chess(), "e2e4")).toBe(null);
+    expect(felt("e4 e5 Nf3 Nc6 Bc4 Bc5", "e1g1")).toBe(null);
+    // A knight that a pawn can take scares nobody.
+    expect(felt("e4 e5 Nf3 d6", "f3g5")).toBe(null);
   });
 
-  it("does not show one kind over and over where there is another", () => {
-    const found = [{ kind: "hit", weight: 0.3 }, { kind: "shut", weight: 0.2 }];
-    expect(pickPressure(found, []).kind).toBe("hit");
-    expect(pickPressure(found, ["hit"]).kind).toBe("shut");
+  it("is seen to by moving it, guarding it or driving the attacker off", () => {
+    const sees = (moves, uci, reply) => { const chess = after(moves), pressure = pressureOf(chess, uci); chess.move(uci); return seesTo(chess, pressure, reply); };
+    expect(sees("e4 e5", "g1f3", "b8c6")).toBe(true);
+    expect(sees("e4 e5", "g1f3", "a7a6")).toBe(false);
+    expect(sees("e4 e5 Nf3 Nc6", "f1b5", "a7a6")).toBe(true);
+    expect(sees("e4 e5 Nf3 Nc6", "f1b5", "h7h6")).toBe(false);
+    expect(sees("d4 d5 c4 e6 Nc3 Nf6", "c1g5", "f8e7")).toBe(true);
   });
-});
 
-describe("how an answer goes", () => {
-  const goes = (moves, uci, reply) => { const chess = after(moves), [pressure] = pressuresOf(chess, uci); chess.move(uci); return mannerOf(chess, reply, pressure); };
-
-  it("says whom it concerns, and whether the pressure is off", () => {
-    expect(goes("e4 e5", "g1f3", "b8c6")).toEqual({ manner: "guard", other: "e5", solved: true });
-    expect(goes("e4 e5", "g1f3", "g8f6")).toEqual({ manner: "aim", other: "e4", solved: false });
-    expect(goes("d4 d5 c4 e6 Nc3 Nf6", "c1g5", "f8e7")).toMatchObject({ solved: true });
-    expect(mannerOf(after("d4"), "d7d5", null)).toEqual({ manner: "meet", other: "d4", solved: false });
-    expect(mannerOf(after("e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3"), "e8g8", null).manner).toBe("castle");
+  it("tries its own squares, and only if the answer is about it", () => {
+    const chess = after("e4 e5 Nf3 Nc6 d4 d5 Nc3 Bb4 Bd3 Bxc3+"), pressure = pressureOf(chess, "c1d2");
+    chess.move("c1d2");
+    expect(doubts(chess, pressure, "d5e4")).toBe(null);
+    const doubt = doubts(chess, pressure, "c3d2");
+    expect(doubt.at).toBe("c3");
+    expect(doubt.tries.length).toBeGreaterThan(0);
+    expect(leftHanging(chess)).toBeGreaterThan(0);
   });
 });
 
@@ -187,10 +186,9 @@ describe("the answer Scout's opponent has ready", () => {
     expect(choose(after("e4 e5 Nf3"), lines(["b8c6", -0.2], ["g8f6", -0.3], ["a7a6", -0.4]))).toMatchObject({ uci: "b8c6", wrong: false });
   });
 
-  it("goes wrong only under pressure, and with a move that looks natural", () => {
-    // Developing overlooks that e5 is attacked.
-    const answer = (pressure) => choose(after("e4 e5 a3 Nf6 Nf3"), lines(["b8c6", 0], ["f8c5", -1.3]), 0, pressure);
-    expect(answer(0)).toMatchObject({ uci: "b8c6", wrong: false });
-    expect(answer(0.4)).toMatchObject({ uci: "f8c5", wrong: true, instead: "b8c6" });
+  it("does not leave a man to be taken, even for a little more", () => {
+    // Bishop on c3 attacked twice: it takes or goes, whatever d5xe4 promises.
+    const chess = after("e4 e5 Nf3 Nc6 d4 d5 Nc3 Bb4 Bd3 Bxc3+ Bd2");
+    expect(choose(chess, lines(["d5e4", 0.5], ["c3d2", 0.1], ["c3b2", -0.2]), 0, 0.5).uci).toMatch(/^c3/);
   });
 });

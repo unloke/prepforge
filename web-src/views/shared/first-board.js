@@ -13,7 +13,7 @@ import { createClock } from "./stage.js";
 const SHOWS = {
   teams: () => import("./teams-studio.js"),
   games: () => import("./games-reel.js"),
-  scout: () => import("./scout-army.js"),
+  scout: () => import("./scout-replies.js"),
 };
 
 // The last name the moves passed through.

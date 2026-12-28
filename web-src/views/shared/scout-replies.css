@@ -1,0 +1,5 @@
+/* Scout's first screen: the man that will answer goes to its square before the move is made. */
+.scout-hand { position: absolute; top: 0; left: 0; z-index: 2; width: 12.5%; height: 12.5%; pointer-events: none; }
+.scout-hand .piece { width: 100%; height: 100%; filter: drop-shadow(0 3px 5px rgb(0 0 0 / 0.35)); }
+/* A man that it stands on, as the answer would take it. */
+.chessboard .square.is-covered .piece { opacity: 0.25; }
