@@ -2,11 +2,12 @@
 import { createEngineProvider } from "../../engine/stockfish-provider.js";
 import { waitForEngineSearch } from "../../engine/engine-search-wait.js";
 
-let engine = null;
-globalThis.repWeigh = async (fen, depth = 16) => {
-  const first = !engine;
-  engine ||= createEngineProvider({ maxDepth: depth, maxMultipv: 5 });
-  await engine[first ? "open" : "update"]({ fen, multipv: 5 });
-  const { pvs } = await waitForEngineSearch(engine, { timeoutMs: 20000, fen });
+const engines = new Map();
+globalThis.repWeigh = async (fen, depth = 11, lines = 4) => {
+  const key = `${depth} ${lines}`, first = !engines.has(key);
+  if (first) engines.set(key, createEngineProvider({ maxDepth: depth, maxMultipv: lines }));
+  const engine = engines.get(key);
+  await engine[first ? "open" : "update"]({ fen, multipv: lines });
+  const { pvs } = await waitForEngineSearch(engine, { timeoutMs: 30000, targetDepth: depth, fen });
   return pvs.filter((pv) => pv?.pv_uci?.length).map(({ pv_uci: [uci], score_cp: cp, mate_in: mate }) => ({ uci, score: mate == null ? cp / 100 : Math.sign(mate) * 100 }));
 };

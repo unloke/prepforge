@@ -55,9 +55,11 @@ async function visit(kind, look, name, script, { video = true, context = {} } = 
 }
 
 // The move: the prepared one where Stockfish has nothing against it, else its own.
+const played = []; // looked at again, deeper, once the recordings are made
 const sound = async (v, chess, first) => {
   const lines = await v.page.evaluate((fen) => globalThis.repWeigh(fen), chess.fen()), top = lines[0].score, gave = (uci) => { const it = lines.find((l) => l.uci === uci); return it ? +(top - it.score).toFixed(2) : null; };
   const want = first || BOOK.get(chess.fen().split(" ")[0]), uci = want && (first || gave(want) !== null && gave(want) < 0.35) ? want : lines[0].uci;
+  played.push({ fen: chess.fen(), uci });
   v.say({ plays: chess.moves({ verbose: true }).find((m) => m.lan === uci).san, gave: gave(uci), wanted: want || "", best: lines[0] });
   return uci;
 };
@@ -142,5 +144,13 @@ for (const kind of ["small", "tablet", "laptop", "wide", "landscape"]) RUNS.push
 RUNS.push(["desktop", "all", "dark", visitor({ idle: 500, moves: 4 }), { video: false, context: { colorScheme: "dark" } }], ["phone", "all", "still", visitor({ idle: 500, moves: 4 }), { video: false, context: { reducedMotion: "reduce" } }]);
 const only = (process.env.ONLY || "").split(",").filter(Boolean), mine = RUNS.filter((_, i) => i % 6 === Number(process.env.SHARD || 0)).filter(([kind, look, name]) => !only.length || only.includes(`${kind}-${look}-${name}`));
 for (const [kind, look, name, script, options] of mine) await visit(kind, look, name, script, options);
+const recorded = mine.some(([, , name]) => name.startsWith("visit")) && [...new Map(played.map((it) => [it.fen + it.uci, it])).values()];
+if (recorded.length) await visit("laptop", "all", "audit", async (v) => {
+  await v.wait(1500);
+  for (const { fen, uci } of recorded) {
+    const c = new Chess(fen), [best] = await v.page.evaluate((f) => globalThis.repWeigh(f, 17, 1), fen), { san } = c.move(uci), [reply] = c.isGameOver() ? [] : await v.page.evaluate((f) => globalThis.repWeigh(f, 17, 1), c.fen());
+    v.say({ audit: san, fen, before: best.score, after: reply?.score, best: best.uci, answer: reply?.uci });
+  }
+}, { video: false });
 await writeFile(`${OUT}/log.json`, log.map((x) => JSON.stringify(x)).join("\n"));
 await browser.close();
