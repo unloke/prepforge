@@ -98,7 +98,16 @@ const taps = async (v) => {
   const t = await v.page.locator("#tree").boundingBox();
   await v.drag(`${t.x + t.width * 0.5},${t.y + 20} ${t.x + t.width * 0.8},${t.y + t.height * 0.7} ${t.x + t.width * 0.15},${t.y + t.height * 0.6}`, { ms: 1200, let_go: false }); await v.shot("tree"); await v.up({ x: 0, y: 0 }); await tell(v, "tree");
 };
-const RUNS = [["phone", "taps", taps], ["desktop", "taps", taps], ["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "slow", slow], ["desktop", "slow", slow], ["phone", "invite", film(170, 20)], ["desktop", "routes", routes], ["phone", "cuts1", cuts(11)], ["desktop", "cuts2", cuts(5)],
+// Taken at any moment of the showing, does a man go where it is drawn?
+const early = async (v) => {
+  for (let ms = 300; ms < 5200; ms += 350) {
+    await v.page.reload(); await v.page.waitForFunction(() => globalThis.hand); await v.wait(ms);
+    const p = await v.at("g1"); await v.down(p); const took = await v.page.evaluate(() => globalThis.hand.held?.man ?? null), f = await v.at("f3");
+    for (let i = 1; i <= 12; i++) { await v.to({ x: p.x + (f.x - p.x) * i / 12, y: p.y + (f.y - p.y) * i / 12 }); await v.wait(20); }
+    await v.up(f); await v.wait(1300); const { line } = await v.read(); v.say({ early: ms, took, line, good: took === null || line.endsWith("Nf3") });
+  }
+};
+const RUNS = [["phone", "early", early], ["desktop", "early", early], ["phone", "taps", taps], ["desktop", "taps", taps], ["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "slow", slow], ["desktop", "slow", slow], ["phone", "invite", film(170, 20)], ["desktop", "routes", routes], ["phone", "cuts1", cuts(11)], ["desktop", "cuts2", cuts(5)],
   ...["tall", "small", "tablet", "landscape"].map((kind) => [kind, "look", async (v) => { await v.shot("start"); await v.drag("d2 d4", { ms: 500, let_go: false }); await v.shot("held"); }]), ["desktop", "dark", async (v) => { await v.drag("b1 c3", { ms: 500, let_go: false }); await v.shot("held"); }, { context: { colorScheme: "dark" } }]];
 const half = RUNS.filter((_, i) => i % 2 === Number(process.env.SHARD || 0));
 for (const [kind, name, script, options] of half) await visit(kind, name, script, options);

@@ -248,10 +248,13 @@ function tap(taken) {
 const CLICK = 0.28; // squares: this near its middle, a man is on a square
 function grab(man, x, y, { touch = false, auto = false } = {}) {
   const it = men[man], here = whole(now), stands = xy(nodes[here].pos[man]);
-  held = { man, touch, auto, ox: it.x - x, oy: it.y - y, x: it.x, y: it.y, far: 0, from: { n: here, ...stands }, spots: reach(man, here), aim: null, u: 0, still: null, first: here };
+  held = { man, touch, auto, ox: it.x - x, oy: it.y - y, fx: x, fy: y, x: it.x, y: it.y, far: 0, from: { n: here, ...stands }, spots: reach(man, here), aim: null, u: 0, still: null, first: here };
   board.classList.toggle("is-held", !auto);
 }
 function pull(px, py) {
+  // A man taken by its edge comes to the middle of the finger on the way.
+  const eased = Math.exp(-1.6 * Math.hypot(px - held.fx, py - held.fy));
+  held.ox *= eased; held.oy *= eased; held.fx = px; held.fy = py;
   const { from } = held, x = Math.max(0.1, Math.min(7.9, px + held.ox)), y = Math.max(0.1, Math.min(7.9, py + held.oy));
   held.far = Math.max(held.far, Math.hypot(x - held.x, y - held.y));
   held.x = x; held.y = y;
