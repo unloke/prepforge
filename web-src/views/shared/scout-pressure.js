@@ -25,7 +25,7 @@ export function pressureOf(before, uci) {
     if (!by || (by === idle && !clash)) continue;
     if (type === "k") { found.push({ at, by, tie: null, weight: 0.6 }); continue; }
     const cost = Math.max(gainOn(chess, at, "w"), WORTH[type] - WORTH[chess.get(by).type]);
-    if (cost > 0 || clash || type !== "p") found.push({ at, by, tie: null, weight: cost > 0 ? 0.3 + 0.06 * Math.min(9, cost) : 0.25 });
+    found.push({ at, by, tie: null, weight: cost > 0 ? 0.3 + 0.06 * Math.min(9, cost) : clash || type !== "p" ? 0.25 : 0.2 });
   }
   const old = pinsIn(before);
   for (const pin of pinsIn(chess)) if (pin.by !== idle && !old.some(({ at, tie }) => at === pin.at && tie === pin.tie)) found.push({ ...pin, weight: 0.4 });

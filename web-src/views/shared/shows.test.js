@@ -171,8 +171,8 @@ describe("the man that a move presses", () => {
   it("tries its own squares, and only if the answer is about it", () => {
     const chess = after("e4 e5 Nf3 Nc6 d4 d5 Nc3 Bb4 Bd3 Bxc3+"), pressure = pressureOf(chess, "c1d2");
     chess.move("c1d2");
-    expect(doubts(chess, pressure, "d5e4")).toBe(null);
-    const doubt = doubts(chess, pressure, "c3d2");
+    expect(doubts(chess, pressure, { uci: "d5e4" })).toBe(null);
+    const doubt = doubts(chess, pressure, { uci: "c3b4" });
     expect(doubt.at).toBe("c3");
     expect(doubt.tries.length).toBeGreaterThan(0);
     expect(leftHanging(chess)).toBeGreaterThan(0);
@@ -184,6 +184,14 @@ describe("the answer Scout's opponent has ready", () => {
 
   it("plays what looks right among the good moves", () => {
     expect(choose(after("e4 e5 Nf3"), lines(["b8c6", -0.2], ["g8f6", -0.3], ["a7a6", -0.4]))).toMatchObject({ uci: "b8c6", wrong: false });
+  });
+
+  it("tries what looks right first, where that is wrong", () => {
+    const chess = after("e4 e5 a3 Nf6 Nf3"), plan = choose(chess, lines(["b8c6", 0], ["d7d6", -0.1]));
+    expect(plan.tempted).toBe(null);
+    const other = choose(chess, lines(["d7d6", 0], ["b8c6", -0.9]));
+    expect([other.uci, other.tempted]).toEqual(["d7d6", "b8c6"]);
+    expect(doubts(chess, null, other)).toEqual({ at: "b8", tries: ["c6"] });
   });
 
   it("does not leave a man to be taken, even for a little more", () => {
