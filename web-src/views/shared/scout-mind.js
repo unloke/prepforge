@@ -9,10 +9,10 @@ import { weigh } from "./sparring.js";
 
 const LEAST = 0.3, FULL = 1.1; // pawns given up: the first worry, and the greatest
 const TIDY = 1; // what it gives up rather than leave a man to be taken, or all but a pawn's lead
-const LAX = 0.5; // how often it is content with a move that is only usual
+const LAX = 0.8; // how often it is content with a move that is only usual
 const TASTE = 2.6; // how much worse a move may look and still be one that it plays
 const SOUND = 1; // a visitor's move that gives away more than this is punished
-const LOST = -3, MATE = 50, LINES = 10;
+const LOST = -3, MATE = 50, LINES = 8;
 const NEARBY = 8;
 const middle = (square) => { const { x, y } = centerOf(square); return 3.5 - Math.max(Math.abs(x - 4), Math.abs(y - 4)); };
 const menOf = (chess, color) => chess.board().flat().filter((man) => man?.color === color && man.type !== "k");

@@ -241,25 +241,24 @@ const cutIn = async (v) => {
 };
 // Whole games without the screen: how often Black gives something up, and whether a deeper look agrees.
 const census = (part) => async (v) => {
-  await v.wait(1500);
-  const got = await v.page.evaluate(async ({ part }) => {
-    let seed = 11 + part * 100; const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-    const { Chess } = await globalThis.scoutChess(), games = [], t0 = Date.now();
-    while (Date.now() - t0 < 200000 && games.length < 12) {
-      const c = new Chess(), turns = []; let was = null;
-      for (let i = 0; i < 10 && !c.isGameOver(); i++) {
-        const lines = await globalThis.scoutWeigh(c.fen()), near = lines.filter(({ score }) => score > lines[0].score - 0.5).slice(0, 6), would = [];
+  await v.wait(6000);
+  const t0 = Date.now(), CAP = 230000;
+  for (let g = 0; g < 9 && Date.now() - t0 < CAP; g++) {
+    const turns = await v.page.evaluate(async ({ seed, left }) => {
+      const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }, { Chess } = await globalThis.scoutChess(), c = new Chess(), turns = [], t0 = performance.now(); let was = null;
+      for (let i = 0; i < 9 && !c.isGameOver() && performance.now() - t0 < left; i++) {
+        const t1 = performance.now(), lines = await globalThis.scoutWeigh(c.fen()), weighed = performance.now() - t1; if (!lines) break;
+        const near = lines.filter(({ score }) => score > lines[0].score - 0.5).slice(0, 5), would = [];
         for (const { uci } of near) { c.move(uci); const p = c.isGameOver() ? null : await globalThis.scoutDecide(c.fen(), was); c.undo(); would.push(p?.worry || 0); }
-        const k = Math.floor(rand() * near.length); c.move(near[k].uci); if (c.isGameOver()) break;
+        const t2 = performance.now(), k = Math.floor(rand() * near.length); c.move(near[k].uci); if (c.isGameOver()) break;
         const plan = await globalThis.scoutDecide(c.fen(), was), fen = c.fen(), white = c.history().at(-1); was = plan.score;
-        const deep = plan.worry ? await globalThis.scoutDeep(fen) : null, best = deep?.[0], mine = deep?.find((l) => l.uci === plan.uci);
-        turns.push({ white, black: c.move(plan.uci).san, fen, uci: plan.uci, worry: plan.worry, near: near.length, would: would.filter(Boolean).length, deep: deep ? (mine ? best.score - mine.score : 9) : null });
+        const deep = plan.worry ? await Promise.race([globalThis.scoutDeep(fen).catch(() => null), new Promise((r) => setTimeout(r, 12000, null))]) : null, best = deep?.[0], mine = deep?.find((l) => l.uci === plan.uci);
+        turns.push({ white, black: c.move(plan.uci).san, fen, uci: plan.uci, worry: plan.worry, near: near.length, would: would.filter(Boolean).length, deep: deep ? (mine ? best.score - mine.score : 9) : null, weighed: Math.round(weighed), decided: Math.round((t2 - t1 - weighed) / near.length) });
       }
-      games.push(turns);
-    }
-    return games;
-  }, { part });
-  for (const turns of got) v.say({ game: turns.map((t) => ({ ...t, ...judge({ fen: t.fen, uci: t.uci }) })) });
+      return turns;
+    }, { seed: 11 + part * 100 + g * 17, left: CAP - (Date.now() - t0) });
+    v.say({ game: turns.map((t) => ({ ...t, ...judge({ fen: t.fen, uci: t.uci }) })) });
+  }
 };
 const RUNS = [
   ["desktop", "demo", "scout", club({ plan: ["e2e4", "g1f3", "f1c4", "d2d3", "e1g1", "c2c3", "b1c3", "h2h3", "f1e1", "c1e3"], moves: 9, pace: 1000, intro: 5200, hover: true })],
@@ -269,7 +268,7 @@ const RUNS = [
   ["desktop", "invite", "scout", async (v) => { for (let i = 0; i < 34; i++) { await v.shot(String(i).padStart(2, "0")); await v.wait(60); } }, { video: false }],
   ["phone", "cut", "scout", cutIn, { video: false }],
   ["desktop", "still", "scout", frames, { video: false }], ["desktop", "still-dark", "scout", frames, { video: false, context: { colorScheme: "dark" } }],
-  ["desktop", "census0", "scout", census(0), { video: false }], ["desktop", "census1", "scout", census(1), { video: false }],
+  ["desktop", "census0", "scout", census(0), { video: false }], ...[1, 2, 3].map((part) => ["desktop", `census${part}`, "scout", census(part), { video: false }]),
   ...[21, 22, 23, 24, 25, 26].map((seed) => ["desktop", `casual${seed}`, "scout", casual(), { video: false, seed }]),
   ["desktop", "careless", "scout", game(STYLES.careless, { quick: true, moves: 16, sweep: 3 }), { seed: 11 }],
   ["phone", "taps", "scout", game(STYLES.natural, { shots: [1, 2], moves: 7, quick: true })],
@@ -281,7 +280,7 @@ const RUNS = [
   ["desktop", "dark", "scout", look, { video: false, context: { colorScheme: "dark" } }], ["phone", "still", "scout", look, { video: false, context: { reducedMotion: "reduce" } }],
 ];
 const only = (process.env.ONLY || "").split(",").filter(Boolean);
-const mine = RUNS.filter(([kind, name], i) => i % 6 === Number(process.env.SHARD || 0) && (!only.length || only.includes(`${kind}-${name}`)));
+const mine = RUNS.filter(([kind, name], i) => !(name.startsWith("census") && process.env.SMOKE_BROWSER === "webkit") && i % 6 === Number(process.env.SHARD || 0) && (!only.length || only.includes(`${kind}-${name}`)));
 await Promise.all([0, 1].map(async (lane) => { for (const [i, [kind, name, page0, script, options]] of mine.entries()) if (i % 2 === lane) await visit(kind, name, page0, script, options); }));
 await writeFile(`${OUT}/log.json`, log.map((x) => JSON.stringify(x)).join("\n"));
 await browser.close();

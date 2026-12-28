@@ -16,7 +16,7 @@ import { createTaken } from "./taken.js";
 // Distances are in squares.
 
 const FIRST = 1000, AGAIN = 5000; // before a man shows a visitor who has not touched anything that it can be moved
-const OPENERS = ["e2e4", "g1f3", "d2d4", "b1c3", "c2c4", "f1c4", "g2g3", "b2b3"];
+const OPENERS = ["e2e4", "g1f3", "d2d4", "b1c3", "c2c4", "g2g3", "b2b3"];
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const BROKEN = 0.75; // the worry that shakes the whole army
 const READ = 480, LONGEST = 1900; // how long an answer to a tap is there to see before the move is made, and how long it is waited for
@@ -286,6 +286,10 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       const found = await plan;
       if (signal.aborted || !found) return;
       worth = found.score;
+      // While it answers, what may come next is thought about already.
+      chess.move({ from: found.uci.slice(0, 2), to: found.uci.slice(2, 4), promotion: found.uci[4] });
+      foresight.face(chess.fen(), worth);
+      chess.undo();
       if (!known) { if (!seen.plan) answer(found); await wait(found.worry >= BROKEN ? 850 : 260, signal); }
       await wait(170, signal);
       globalThis.scoutLog?.push({ fen: chess.fen(), white: uci, uci: found.uci, worry: found.worry, instead: found.instead, score: found.score, doubt: null }); // review only
@@ -409,13 +413,13 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   let deep = null; // review only
   globalThis.scoutDeep = async (fen) => { // review only
     const { createEngineProvider } = await import("../../engine/stockfish-provider.js"), { waitForEngineSearch } = await import("../../engine/engine-search-wait.js"), first = !deep;
-    deep ||= createEngineProvider({ maxDepth: 16, maxMultipv: 10 });
+    deep ||= createEngineProvider({ maxDepth: 15, maxMultipv: 10 });
     await deep[first ? "open" : "update"]({ fen, multipv: 10 });
-    const { pvs } = await waitForEngineSearch(deep, { timeoutMs: 20000, fen });
+    const { pvs } = await waitForEngineSearch(deep, { timeoutMs: 9000, fen, acceptShallowOnTimeout: true });
     return pvs.filter((pv) => pv?.pv_uci?.length).map((pv) => ({ uci: pv.pv_uci[0], score: -(pv.mate_in == null ? pv.score_cp / 100 : Math.sign(pv.mate_in) * 100) }));
   };
   globalThis.scoutReview = (sans) => { chess = new Chess(); for (const san of sans.split(" ")) chess.move(san); show(); }; // review only
-  globalThis.scoutWeigh = (fen) => import("./sparring.js").then((it) => it.weigh(fen, 10)); // review only
+  globalThis.scoutWeigh = (fen, lines = 10) => import("./sparring.js").then((it) => it.weigh(fen, lines)); // review only
   show();
   foresight.first(OPENERS);
   void invite(invites).catch(stopped);
