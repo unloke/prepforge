@@ -18,8 +18,8 @@ h1 { margin: 0; font: 400 26px/1.15 var(--serif); letter-spacing: -0.01em; white
 #board > * { position: absolute; top: 0; left: 0; width: 12.5%; height: 12.5%; pointer-events: none; }
 .last { background: rgb(224 184 24 / 0.62); opacity: 0; }
 .spot { opacity: 0; transition: opacity 160ms ease-out; }
-.spot::before { content: ""; position: absolute; inset: 36%; border-radius: 50%; background: rgb(23 32 48 / 0.34); }
-.spot.is-over::before { inset: 4%; border-radius: 6px; background: none; box-shadow: inset 0 0 0 3px rgb(23 32 48 / 0.26); }
+.spot::before { content: ""; position: absolute; inset: 39%; border-radius: 50%; background: rgb(23 32 48 / 0.26); }
+.spot.is-over::before { inset: 4%; border-radius: 6px; background: none; box-shadow: inset 0 0 0 2px rgb(23 32 48 / 0.2); }
 .spot.is-on { opacity: 1; }
 .spot.is-aim::before { inset: 0; border-radius: 0; background: none; box-shadow: inset 0 0 0 4px var(--accent); }
 .man { display: grid; place-items: center; will-change: transform; }
@@ -36,16 +36,16 @@ h1 { margin: 0; font: 400 26px/1.15 var(--serif); letter-spacing: -0.01em; white
 #tree { position: relative; width: var(--size); min-width: min(100vw, 340px); min-height: 0; align-self: stretch; touch-action: none; cursor: pointer; }
 #tree svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 #tree path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-#all { stroke: var(--line); stroke-width: 2; }
+#all path { stroke: var(--line); }
 #way { stroke: var(--accent); stroke-width: 3; opacity: 0.32; }
 #ink { stroke: var(--accent); stroke-width: 4; }
 #bead { fill: var(--accent); stroke: var(--bg); stroke-width: 3; }
 @media (min-aspect-ratio: 1/1) {
-  main { --size: min(100dvh - 40px, 58vw); grid-template: 1fr auto minmax(0, 2.6fr) 1fr / var(--size) minmax(0, 1fr); padding: 20px; height: 100dvh; }
+  main { --size: min(100dvh - 40px, 58vw); grid-template: minmax(0, 1fr) auto minmax(0, 5fr) minmax(0, 1fr) / var(--size) minmax(0, 1fr); padding: 20px; height: 100dvh; }
   #board { grid-area: 1 / 1 / 5 / 2; align-self: center; }
-  header { grid-area: 2 / 2; width: 100%; padding: 0 20px 18px 40px; }
+  header { grid-area: 2 / 2; width: 100%; min-width: 0; padding: 0 20px 18px 40px; }
   h1 { font-size: clamp(24px, 3vw, 44px); }
-  #tree { grid-area: 3 / 2; width: 100%; }
+  #tree { grid-area: 3 / 2; width: 100%; min-width: 0; }
 }
 </style>
 </head>
@@ -53,7 +53,7 @@ h1 { margin: 0; font: 400 26px/1.15 var(--serif); letter-spacing: -0.01em; white
 <main>
 <header><h1 id="name"></h1><span id="at"></span></header>
 <div id="board" aria-label="Chess board"></div>
-<div id="tree"><svg aria-hidden="true"><path id="all"/><path id="way"/><path id="ink"/><circle id="bead" r="8"/></svg></div>
+<div id="tree"><svg aria-hidden="true"><g id="all"></g><path id="way"/><path id="ink"/><circle id="bead" r="8"/></svg></div>
 </main>
 <script>
 "use strict";
@@ -167,7 +167,7 @@ function paintMen(dt) {
 }
 let dots = "";
 function paintSpots() {
-  const spots = held ? held.auto ? [] : held.spots : chosen ? chosen.spots : [], aim = held?.aim, key = `${spots.map(({ square }) => square)}|${aim?.square}|${whole(now)}`;
+  const spots = held ? held.auto ? [] : held.spots : chosen ? chosen.spots : [], lands = held && held.aim ? nodes[landing()].pos[held.man] : -1, aim = lands >= 0 ? { square: lands } : null, key = `${spots.map(({ square }) => square)}|${aim?.square}|${whole(now)}`;
   if (key === dots) return;
   dots = key;
   const { pos } = nodes[whole(now)], on = new Set(spots.map(({ square }) => square));
@@ -180,10 +180,10 @@ function paintSpots() {
 
 // ----- The tree
 const tree = $("tree"), leaves = [];
-(function visit(n) { const { kids } = nodes[n]; if (!kids.length) { nodes[n].row = leaves.length; leaves.push(n); return; } kids.forEach(visit); nodes[n].row = (nodes[kids[0]].row + nodes[kids.at(-1)].row) / 2; })(0);
+(function visit(n) { const { kids } = nodes[n]; if (!kids.length) { nodes[n].row = leaves.length; nodes[n].bears = 1; leaves.push(n); return; } kids.forEach(visit); nodes[n].bears = kids.reduce((sum, kid) => sum + nodes[kid].bears, 0); nodes[n].row = (nodes[kids[0]].row + nodes[kids.at(-1)].row) / 2; })(0);
 const deepest = Math.max(...nodes.map(({ depth }) => depth));
 let flat = false, size = "";
-const curve = (n) => { const a = nodes[nodes[n].up], b = nodes[n]; return flat ? [a.px, a.py, a.px, (a.py + b.py) / 2, b.px, (a.py + b.py) / 2, b.px, b.py] : [a.px, a.py, (a.px + b.px) / 2, a.py, (a.px + b.px) / 2, b.py, b.px, b.py]; };
+const curve = (n) => { const a = nodes[nodes[n].up], b = nodes[n], t = (b.along - a.along) / 3; return flat ? [a.px, a.py, a.px + a.lean * t, a.py + t, b.px - b.lean * t, b.py - t, b.px, b.py] : [a.px, a.py, a.px + t, a.py + a.lean * t, b.px - t, b.py - b.lean * t, b.px, b.py]; };
 const mix = (a, b, t) => a + (b - a) * t;
 function cut([x0, y0, x1, y1, x2, y2, x3, y3], t) { // the first part of a curve
   const ax = mix(x0, x1, t), ay = mix(y0, y1, t), bx = mix(x1, x2, t), by = mix(y1, y2, t), cx = mix(x2, x3, t), cy = mix(y2, y3, t), dx = mix(ax, bx, t), dy = mix(ay, by, t), ex = mix(bx, cx, t), ey = mix(by, cy, t);
@@ -196,9 +196,12 @@ function layTree() {
   size = key;
   dots = "";
   flat = h < w * 0.95 && matchMedia("(max-aspect-ratio: 1/1)").matches;
-  const pad = flat ? 18 : 40, across = (flat ? w : h) - 36, deep = (flat ? h : w) - (flat ? 34 : 64);
-  for (const node of nodes) { const a = 18 + across * node.row / (leaves.length - 1), b = pad * (flat ? 0.6 : 1) + deep * node.depth / deepest; [node.px, node.py] = flat ? [a, b] : [b, a]; }
-  $("all").setAttribute("d", draw(nodes.slice(1).map((_, i) => curve(i + 1))));
+  const across = (flat ? w : h) - 36, deep = (flat ? h : w) - (flat ? 30 : 74), from = flat ? 10 : 40;
+  // Each bough leaves the trunk by degrees, on its way to a place of its own.
+  for (const node of nodes) { const up = nodes[node.up]; node.side = up ? up.side + (node.row - up.side) * 0.3 : node.row; node.along = from + deep * node.depth / deepest; }
+  for (const node of nodes) { const s = 18 + across * node.side / (leaves.length - 1); [node.px, node.py] = flat ? [s, node.along] : [node.along, s]; }
+  for (const node of nodes) { const up = nodes[node.up], next = node.kids.length === 1 ? nodes[node.kids[0]] : node, back = up || node, run = next.along - back.along; node.lean = run ? (flat ? next.px - back.px : next.py - back.py) / run : 0; }
+  $("all").innerHTML = nodes.slice(1).map((_, i) => `<path d="${draw([curve(i + 1)])}" stroke-width="${(1.1 + 0.75 * Math.sqrt(nodes[i + 1].bears)).toFixed(2)}"/>`).join("");
 }
 let inked = "", wayed = "";
 function paintTree() {
@@ -245,7 +248,7 @@ function tap(taken) {
 const CLICK = 0.28; // squares: this near its middle, a man is on a square
 function grab(man, x, y, { touch = false, auto = false } = {}) {
   const it = men[man], here = whole(now), stands = xy(nodes[here].pos[man]);
-  held = { man, touch, auto, ox: it.x - x, oy: it.y - y, x: it.x, y: it.y, far: 0, from: { n: here, ...stands }, spots: reach(man, here), aim: null, first: here };
+  held = { man, touch, auto, ox: it.x - x, oy: it.y - y, x: it.x, y: it.y, far: 0, from: { n: here, ...stands }, spots: reach(man, here), aim: null, u: 0, still: null, first: here };
   board.classList.toggle("is-held", !auto);
 }
 function pull(px, py) {
@@ -253,30 +256,46 @@ function pull(px, py) {
   held.far = Math.max(held.far, Math.hypot(x - held.x, y - held.y));
   held.x = x; held.y = y;
   if (!held.far) return;
+  const { still } = held;
+  if (still && Math.hypot(x - still.x, y - still.y) > 0.6) held.still = null;
   let best = null, cost = Infinity;
-  for (const spot of held.spots) {
+  for (const spot of held.still ? [held.still] : held.spots) {
     const lx = spot.x - from.x, ly = spot.y - from.y, len = Math.hypot(lx, ly), t = ((x - from.x) * lx + (y - from.y) * ly) / len, on = Math.max(0, Math.min(len, t));
-    const off = Math.hypot(x - from.x - lx / len * on, y - from.y - ly / len * on) + 0.05 * len + 0.012 * spot.cost - (spot === held.aim ? 0.12 : 0);
+    // The way there that takes the fewest moves, unless the hand clearly means another.
+    const off = Math.hypot(x - from.x - lx / len * on, y - from.y - ly / len * on) + 0.022 * spot.cost - (spot.square === held.aim?.square ? 0.16 : 0);
     if (off < cost) { cost = off; best = { spot, u: Math.max(0, Math.min(1, t / (len - CLICK))) }; }
   }
   if (!best) return;
   const { spot, u } = best;
-  held.aim = spot; held.u = u;
-  goal = along(from.n, spot.n, u);
+  Object.assign(held, { aim: spot, u });
+  goal = along(from.n, spot.n, held.still ? 1 : u);
   if (Math.hypot(x - spot.x, y - spot.y) < CLICK) { // it is there, and may go on from there
-    held.from = { n: spot.n, x: spot.x, y: spot.y };
-    held.spots = reach(held.man, spot.n);
-    held.aim = { ...spot }; held.u = 1; held.on = spot;
-  } else held.on = null;
+    Object.assign(held, { from: { n: spot.n, x: spot.x, y: spot.y }, spots: reach(held.man, spot.n), aim: { ...spot }, u: 0, still: null });
+    goal = { n: spot.n, k: 1 };
+  }
+}
+// A hand that stops over a square means that one.
+function rest(dt) {
+  if (!held || held.auto || !held.far) return;
+  const { x, y, spots, from } = held, was = held.rest;
+  if (!was || Math.hypot(x - was.x, y - was.y) > 0.16) { held.rest = { x, y, ms: 0 }; return; }
+  if ((was.ms += dt) < 150 || held.still) return;
+  const near = nearest(x, y, spots, 0.45);
+  if (near && near.square !== held.aim?.square && Math.hypot(x - from.x, y - from.y) > 0.45) { held.still = near; pull(x - held.ox, y - held.oy); }
+}
+const nearest = (x, y, spots, far) => spots.reduce((best, spot) => { const d = Math.hypot(spot.x - x, spot.y - y); return d < (best ? best.d : far) ? { ...spot, d } : best; }, null);
+// Where the board would come to rest if the hand let go.
+function landing() {
+  const { x, y, from, aim, u } = held, near = nearest(x, y, held.spots, 0.55);
+  if (near && near.d < Math.hypot(x - from.x, y - from.y)) return near.n;
+  return aim && u > 0.9 ? aim.n : whole(goal);
 }
 const settle = (n) => { goal = { n, k: 1 }; };
 function drop() {
-  const { man, aim, u, x, y, on, from } = held;
-  let end = from.n;
-  if (on) end = on.n;
-  else if (aim) end = u > 0.9 || Math.hypot(x - aim.x, y - aim.y) < 0.6 ? aim.n : whole(goal);
+  const { man } = held;
+  let end = landing();
   // The other side's move brings the answer that is ready for it.
-  if (!held.auto && men[man].black && end !== held.first && nodes[end].depth % 2 === 0 && nodes[end].pos[man] === nodes[aim?.n ?? end].pos[man] && nodes[end].kids.length) end = nodes[end].kids[0];
+  if (!held.auto && men[man].black && end !== held.first && nodes[end].depth % 2 === 0 && nodes[end].pos[man] !== nodes[nodes[end].up]?.pos[man] && nodes[end].kids.length) end = nodes[end].kids[0];
   settle(end);
   held = null;
   board.classList.remove("is-held");
@@ -359,10 +378,11 @@ function frame(t) {
   const dt = Math.min(50, before ? t - before : 16);
   before = t;
   lead(dt);
+  rest(dt);
   const gap = apart(now, goal), n = now.n;
   if (gap > 1e-6) {
     const was = whole(now);
-    walk(now, goal, Math.min(gap, Math.max(2.5, Math.min(24, gap * 13)) * dt / 1000));
+    walk(now, goal, Math.min(gap, Math.max(2.5, Math.min(17, gap * 12)) * dt / 1000));
     if (whole(now) !== was && !(held?.auto)) tap(/x/.test(nodes[whole(now)].san));
   }
   paintMen(dt);

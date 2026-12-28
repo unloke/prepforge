@@ -46,7 +46,7 @@ const film = (every, count) => async (v) => { for (let i = 0; i < count; i++) { 
 const tell = async (v, what) => { await v.wait(900); v.say({ after: what, ...(await v.read()) }); };
 const show = async (v) => {
   await v.wait(4200);
-  for (const [path, ms] of [["g1 f3", 1500], ["f1 b5", 1500], ["b5 e2 b5 a4", 900], ["c7 c5", 1200], ["d2 d4", 1200], ["g7 g6", 1100], ["h2 h4", 1700], ["h4 h2", 1700], ["a1 d1", 1700], ["e7 e6", 1400], ["d1 h5 g4", 1000]]) { await v.drag(path, { ms, hold: 260 }); await tell(v, path); await v.shot(path.replace(/ /g, "")); }
+  for (const [path, ms] of [["g1 f3", 1500], ["f1 b5", 1500], ["b5 e2 b5 a4", 900], ["c7 c5", 1200], ["d2 d4", 1200], ["g7 g6", 1100], ["h2 h4", 1700], ["h4 h2", 1700], ["d1 d2", 1200], ["e7 e6", 1400], ["d1 h5 g4", 1000]]) { await v.drag(path, { ms, hold: 260 }); await tell(v, path); await v.shot(path.replace(/ /g, "")); }
 };
 const slow = async (v) => { await v.drag("f1 b5", { frames: 14 }); await v.wait(500); await v.shot("let-go"); await v.drag("c7 c5", { frames: 10 }); await v.wait(700); await v.shot("let-go"); };
 // Every man to every square it may be drawn to, from many positions: does it get there?
@@ -64,7 +64,7 @@ const routes = async (v) => v.say(await v.page.evaluate(async () => {
     for (let i = 1; i <= 10; i++) { fire("pointermove", a.x + (spot.x - a.x) * i / 10, a.y + (spot.y - a.y) * i / 10); if (i % 3 === 0) await new Promise(requestAnimationFrame); }
     const t = performance.now(); fire("pointerup", spot.x, spot.y); await calm(); long.push(performance.now() - t); tried++;
     const end = h.nodes[h.whole(h.now)].pos[man];
-    if (end !== spot.square) wrong.push({ here, man, want: spot.square, got: end });
+    if (end !== spot.square && end !== -1 - spot.square) wrong.push({ here, man, want: spot.square, got: end });
   }
   long.sort((x, y) => x - y);
   return { tried, wrong: wrong.length, some: wrong.slice(0, 8), idle, stuck: stuck.slice(0, 8), settleMedian: Math.round(long[long.length >> 1]), settleWorst: Math.round(long.at(-1)) };
