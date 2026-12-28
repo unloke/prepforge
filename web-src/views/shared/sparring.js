@@ -13,15 +13,15 @@ let engine = null, queue = Promise.resolve();
 const known = new Map();
 
 // Resolves to [{ uci, line, from, to, score }], best first, or null without an engine.
-export function weigh(fen, lines = LINES) {
-  const key = `${lines} ${fen}`;
+export function weigh(fen, lines = LINES, depth = DEPTH) {
+  const key = `${lines} ${depth} ${fen}`;
   if (known.has(key)) return known.get(key);
   const look = async () => {
     const first = !engine;
     engine ||= createEngineProvider({ maxDepth: DEPTH, maxMultipv: MOST });
     if (engine.kind === "unavailable") return null;
-    await engine[first ? "open" : "update"]({ fen, multipv: lines });
-    const { pvs } = await waitForEngineSearch(engine, { timeoutMs: 8000, fen });
+    await engine[first ? "open" : "update"]({ fen, multipv: lines, depth });
+    const { pvs } = await waitForEngineSearch(engine, { timeoutMs: 8000, targetDepth: depth, fen });
     const turn = fen.split(" ")[1] === "w" ? 1 : -1;
     return pvs.filter((pv) => pv?.pv_uci?.length).map(({ pv_uci: line, score_cp: cp, mate_in: mate }) => [line[0], line, cp, mate]).map(([uci, line, cp, mate]) => ({
       uci, line, from: uci.slice(0, 2), to: uci.slice(2, 4),

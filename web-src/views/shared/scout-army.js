@@ -6,7 +6,7 @@ import { createFinale } from "./finale.js";
 import { createWalk } from "./men.js";
 import { centerOf, nameOf } from "./position-marks.js";
 import { createForesight, decide } from "./scout-mind.js";
-import { TAU, createSpring, inOut, lerp, out, stillMotion, svgEl } from "./stage.js";
+import { TAU, createSpring, inOut, lerp, out, ribbon, stillMotion, svgEl } from "./stage.js";
 import { createTaken } from "./taken.js";
 
 // Scout's first screen: know the answer before you move. While the visitor holds
@@ -46,10 +46,10 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   }
   const rookOf = (uci) => (army.get(uci.slice(0, 2))?.type === "k" && { e8g8: "h8f8", e8c8: "a8d8" }[uci]) || null;
   const acting = () => [...army.values()].find(({ act }) => act?.leads);
-  function send(uci, worry, options = {}) {
+  function send(uci, worry) {
     for (const [i, one] of [uci, rookOf(uci)].entries()) {
       const man = one && army.get(one.slice(0, 2));
-      if (man) man.act = { to: centerOf(one.slice(2, 4)), at: one.slice(2, 4), worry, since: now, upto: null, landed: false, leads: !i, ...options };
+      if (man) man.act = { to: centerOf(one.slice(2, 4)), at: one.slice(2, 4), worry, since: now, upto: null, landed: false, leads: !i };
     }
   }
   const recall = () => { for (const man of army.values()) man.act = null; };
@@ -78,17 +78,27 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
 
   const swell = createSpring(0, 90, 19); // how far the board has given way under a worried man
   let split = null, shoved = null;
+  let cracks = [];
   function breakUp(at, worry) {
     if (split === at) return;
     split = at;
     pit.replaceChildren();
     swell.at = 0;
-    const { x, y } = centerOf(at), count = Math.round(lerp(2, 7, worry)), reach = lerp(0.95, 1.9, worry), rim = (a) => 0.49 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
-    pit.style.setProperty("--broad", lerp(0.035, 0.075, worry).toFixed(3));
-    // Each crack runs from the middle over the square's edge, and forks once.
+    // They run in jags from where the man stands, thinner and thinner, over the edge of the square.
+    const { x, y } = centerOf(at), foot = { x, y: y + 0.16 }, count = Math.round(lerp(2, 7, worry)), reach = lerp(0.62, 1.15, worry), odd = (n) => Math.sin(n * 12.9 + x * 7.1 + y * 3.7);
+    cracks = [];
+    const crack = (from, angle, long, broad, late = 0) => {
+      const points = [[from.x, from.y]], steps = 5;
+      for (let i = 1, side = Math.sign(odd(angle)) || 1; i <= steps; i++, side = -side) {
+        const a = angle + side * (0.32 + 0.18 * odd(angle + i)), [px, py] = points.at(-1);
+        points.push([px + Math.cos(a) * long / steps, py + Math.sin(a) * long / steps]);
+      }
+      cracks.push({ points, broad, late, glint: svgEl("path", { class: "glint" }, pit), el: svgEl("path", { class: "crack" }, pit) });
+      return points;
+    };
     for (let i = 0; i < count; i++) {
-      const a = i * TAU / count + 0.6 + 0.35 * Math.sin(i * 2.3 + x), long = rim(a) * reach * (0.85 + 0.15 * Math.sin(i * 4.1)), point = (k, off) => `${(x + Math.cos(a + off) * long * k).toFixed(3)} ${(y + Math.sin(a + off) * long * k).toFixed(3)}`;
-      svgEl("path", { d: `M${x} ${y}L${point(0.3, 0.26)}L${point(0.55, -0.12)}L${point(0.78, 0.09)}L${point(1, 0)}M${point(0.55, -0.12)}L${point(0.8, -0.4)}`, pathLength: 1, "stroke-dasharray": 1 }, pit);
+      const angle = 0.5 + i * TAU / count + 0.4 * odd(i), long = reach * (0.85 + 0.25 * odd(i + 9)), points = crack(foot, angle, long, lerp(0.05, 0.12, worry));
+      if (worry > 0.4 && i % 2 === 0) crack({ x: points[2][0], y: points[2][1] }, angle + (i % 4 ? 0.9 : -0.9), long * 0.4, lerp(0.03, 0.06, worry), 0.4);
     }
   }
   // A white man in the way is shouldered aside.
@@ -134,8 +144,10 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     }
     swell.step(ms);
     const open = Math.max(0, Math.min(1, swell.at));
-    for (const crack of pit.children) crack.setAttribute("stroke-dashoffset", 1 - open);
-    pit.style.opacity = open > 0.03 ? 1 : 0;
+    for (const { points, broad, late, el, glint } of cracks) {
+      const grown = (open - late) / (1 - late), d = grown > 0.02 ? ribbon(points, (k) => Math.max(0, broad * grown * (1 - k / Math.min(1, grown * 1.3)))) : "";
+      for (const path of [el, glint]) path.setAttribute("d", d);
+    }
   }
 
   // The visitor's man is raised clear of the one that would take it, and what it
@@ -203,20 +215,11 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   }
   const go = (uci, upto, ms, signal) => { for (const one of [uci, rookOf(uci)]) { const act = one && army.get(one.slice(0, 2))?.act; if (act) act.upto = upto; } return wait(ms / rate, signal); };
 
-  async function reply({ uci, worry, instead }, signal) {
-    const to = uci.slice(2, 4), took = to === seen.uci.slice(2, 4), other = instead && instead.slice(0, 2) !== uci.slice(0, 2) ? instead : null;
+  async function reply({ uci, worry }, signal) {
+    const to = uci.slice(2, 4), took = to === seen.uci.slice(2, 4);
     if (worry >= BROKEN) {
-      // It knows better: it goes back, another nearly goes, and still it goes.
-      await go(uci, 0.06, 300 + 200 * worry, signal);
-      if (other) {
-        send(other, worry * 0.6, { leads: false, upto: 0.5 });
-        await wait(340 / rate, signal);
-        await go(other, 0, 260, signal);
-        army.get(other.slice(0, 2)).act = null;
-      }
-      frighten(worry * 1.2, to);
-      await go(uci, 0.6, 240 + 160 * worry, signal);
-      await go(uci, 0.4, 170 * worry, signal);
+      // It knows better, and still it goes.
+      await go(uci, 0.35, 200 + 120 * worry, signal);
       await go(uci, 1, 330, signal);
     } else {
       const man = acting();
@@ -292,7 +295,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       chess.undo();
       if (!known) { if (!seen.plan) answer(found); await wait(found.worry >= BROKEN ? 850 : 260, signal); }
       await wait(170, signal);
-      globalThis.scoutLog?.push({ fen: chess.fen(), white: uci, uci: found.uci, worry: found.worry, instead: found.instead, score: found.score, doubt: null }); // review only
+      globalThis.scoutLog?.push({ fen: chess.fen(), white: uci, uci: found.uci, worry: found.worry, score: found.score, doubt: null }); // review only
       await reply(found, signal);
     } catch (error) { stopped(error); }
   }
@@ -410,14 +413,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
 
   globalThis.scoutDecide = decide; // review only
   globalThis.scoutChess = async () => ({ Chess }); // review only
-  let deep = null; // review only
-  globalThis.scoutDeep = async (fen) => { // review only
-    const { createEngineProvider } = await import("../../engine/stockfish-provider.js"), { waitForEngineSearch } = await import("../../engine/engine-search-wait.js"), first = !deep;
-    deep ||= createEngineProvider({ maxDepth: 15, maxMultipv: 10 });
-    await deep[first ? "open" : "update"]({ fen, multipv: 10 });
-    const { pvs } = await waitForEngineSearch(deep, { timeoutMs: 9000, fen, acceptShallowOnTimeout: true });
-    return pvs.filter((pv) => pv?.pv_uci?.length).map((pv) => ({ uci: pv.pv_uci[0], score: -(pv.mate_in == null ? pv.score_cp / 100 : Math.sign(pv.mate_in) * 100) }));
-  };
+  globalThis.scoutDeep = (fen) => import("./sparring.js").then((it) => it.weigh(fen, 8, 15)); // review only
   globalThis.scoutReview = (sans) => { chess = new Chess(); for (const san of sans.split(" ")) chess.move(san); show(); }; // review only
   globalThis.scoutWeigh = (fen, lines = 10) => import("./sparring.js").then((it) => it.weigh(fen, lines)); // review only
   show();

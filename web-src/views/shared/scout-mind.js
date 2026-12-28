@@ -7,7 +7,7 @@ import { weigh } from "./sparring.js";
 // among those not always the best. What it gives up that way is its worry, from 0
 // to 1. It leaves nothing to be taken.
 
-const LEAST = 0.3, FULL = 1.1; // pawns given up: the first worry, and the greatest
+const LEAST = 0.4, FULL = 1.1; // pawns given up: the first worry, and the greatest
 const TIDY = 1; // what it gives up rather than leave a man to be taken, or all but a pawn's lead
 const LAX = 0.8; // how often it is content with a move that is only usual
 const TASTE = 2.6; // how much worse a move may look and still be one that it plays
@@ -71,9 +71,10 @@ export function choose(chess, all, was = null, usual = []) {
   // What looks right, or is known to be played, best first.
   const fit = usual.length ? usual.map((uci) => ({ uci })).filter(({ uci }) => gave(uci) <= FULL) : clean.filter(({ uci, looks }) => looks >= clean[0].looks - TASTE && gave(uci) <= tidy + LEAST).sort((a, b) => taste(b) - taste(a));
   const firm = fit.find(({ uci }) => gave(uci) < LEAST)?.uci || clean.filter(({ uci }) => gave(uci) < LEAST).sort((a, b) => taste(b) - taste(a))[0]?.uci;
-  const lax = whim(fen) < LAX && best.score > LOST && !clean[0]?.wins && (was === null || best.score - was < SOUND) && fit.find(({ uci }) => gave(uci) >= LEAST)?.uci;
+  const tame = fit.filter(({ uci }) => clean.some((it) => it.uci === uci));
+  const lax = whim(fen) < LAX && best.score > LOST && !clean[0]?.wins && (was === null || best.score - was < SOUND) && tame.find(({ uci }) => gave(uci) >= LEAST)?.uci;
   const uci = lax || firm || fit[0]?.uci || best.uci, off = gave(uci);
-  return { uci, worry: off < LEAST || off === Infinity ? 0 : Math.min(1, 0.25 + 0.75 * (off - LEAST) / (FULL - LEAST)), instead: firm || best.uci, score: best.score - (given.get(uci) ?? 0) };
+  return { uci, worry: off < LEAST || off === Infinity ? 0 : Math.min(1, 0.25 + 0.75 * (off - LEAST) / (FULL - LEAST)), score: best.score - (given.get(uci) ?? 0) };
 }
 
 const plans = new Map(); // by position: the plan, or the promise of one
@@ -85,7 +86,7 @@ export async function decide(fen, was = null) {
     const chess = new Chess(fen);
     if (chess.isGameOver()) return null;
     const usual = inBook(fen) ? repliesTo(fen).map(({ uci }) => uci) : [], lines = await weigh(fen, LINES);
-    return lines?.length ? choose(chess, lines, was, usual) : { uci: repliesTo(fen)[0].uci, worry: 0, instead: null, score: null };
+    return lines?.length ? choose(chess, lines, was, usual) : { uci: repliesTo(fen)[0].uci, worry: 0, score: null };
   })();
   plans.set(fen, work);
   const plan = await work;

@@ -252,7 +252,7 @@ const census = (part) => async (v) => {
         for (const { uci } of near) { c.move(uci); const p = c.isGameOver() ? null : await globalThis.scoutDecide(c.fen(), was); c.undo(); would.push(p?.worry || 0); }
         const t2 = performance.now(), k = Math.floor(rand() * near.length); c.move(near[k].uci); if (c.isGameOver()) break;
         const plan = await globalThis.scoutDecide(c.fen(), was), fen = c.fen(), white = c.history().at(-1); was = plan.score;
-        const deep = plan.worry ? await Promise.race([globalThis.scoutDeep(fen).catch(() => null), new Promise((r) => setTimeout(r, 12000, null))]) : null, best = deep?.[0], mine = deep?.find((l) => l.uci === plan.uci);
+        const deep = plan.worry ? await Promise.race([globalThis.scoutDeep(fen).catch(() => null), new Promise((r) => setTimeout(r, 30000, null))]) : null, best = deep?.[0], mine = deep?.find((l) => l.uci === plan.uci);
         turns.push({ white, black: c.move(plan.uci).san, fen, uci: plan.uci, worry: plan.worry, near: near.length, would: would.filter(Boolean).length, deep: deep ? (mine ? best.score - mine.score : 9) : null, weighed: Math.round(weighed), decided: Math.round((t2 - t1 - weighed) / near.length) });
       }
       return turns;
