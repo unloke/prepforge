@@ -180,7 +180,7 @@ const casual = ({ stay = false, moves = 7, pace = 620, shots = false, plan = nul
 };
 // A club player's White: its plan while that is sound, else the engine's move, and
 // recaptures. `line` plays given moves instead, while they are legal.
-const club = ({ plan = [], line = null, moves = 9, taps = 99, pace = 1300 } = {}) => async (v) => {
+const club = ({ plan = [], line = null, moves = 9, taps = 99, pace = 2600 } = {}) => async (v) => {
   const played = [];
   await v.wait(1300);
   for (let i = 0; i < moves; i++) {
@@ -190,7 +190,7 @@ const club = ({ plan = [], line = null, moves = 9, taps = 99, pace = 1300 } = {}
     const near = lines.filter(({ score }) => score > top - 0.45), fits = (uci) => near.some((it) => it.uci === uci);
     const uci = line ? (legalAll.some((m) => m.lan === line[i]) ? line[i] : near[0].uci) : plan.find(fits) || near[0]?.uci || legalAll[0].lan;
     const from = uci.slice(0, 2), to = uci.slice(2, 4), before = (await v.read()).men, via = line ? [] : near.map((it) => it.uci).filter((it) => it.startsWith(from) && it !== uci).map((it) => it.slice(2, 4)).slice(0, i % 2 ? 1 : 0);
-    if (i >= taps) { const a = await v.at(from), b = await v.at(to); await v.page.touchscreen.tap(a.x, a.y); await v.wait(650); await v.page.touchscreen.tap(b.x, b.y); }
+    if (i >= taps) { const a = await v.at(from), b = await v.at(to); await v.page.touchscreen.tap(a.x, a.y); await v.wait(500); await v.page.touchscreen.tap(b.x, b.y); }
     else { await v.hand.down(from); await v.wait(200); for (const sq of [...via, to]) { await v.hand.over(sq); await v.wait(pace); } await v.hand.up(); }
     const start = Date.now(); let now;
     while (Date.now() - start < 9000) { now = await v.read(); if (now.over || Object.keys(before).some((sq) => /[a-z]/.test(before[sq]) && now.men[sq] !== before[sq] && !/[A-Z]/.test(now.men[sq]))) break; await v.wait(40); }
@@ -207,21 +207,21 @@ const again = async (v) => {
 };
 // Each kind of pressure by itself, at a position made for it.
 const KINDS = {
-  bishop: ["e4 e5 Nf3 Nc6 d4 d5 Nc3 Bb4 Bd3 Bxc3+", "c1", "d2"], pin: ["d4 d5 c4 e6 Nc3 Nf6", "c1", "g5"], knight: ["e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 d6", "c1", "g5"], blocked: ["e4 e5", "g1", "f3"], quiet: ["e4 e5 Nf3 Nc6", "f1", "c4"], queen: ["e4 d5 exd5 Qxd5", "b1", "c3"], check: ["e4 d6 d4 Nf6 Nc3 g6", "f1", "b5"], clash: ["d4 d5", "c2", "c4"],
+  quiet: ["e4 e5 Nf3 Nc6", "f1", "c4"], trade: ["e4 e5 Nf3 Nc6 Bc4 Nf6 d3 d5", "e4", "d5"], centre: ["e4 e5 Nf3 Nc6", "d2", "d4"], castle: ["e4 e5 Nf3 Nc6 Bc4 Bc5 d3 Nf6", "e1", "g1"], pin: ["d4 d5 c4 e6 Nc3 Nf6", "c1", "g5"], bishop: ["e4 e5 Nf3 Nc6 d4 d5 Nc3 Bb4 Bd3 Bxc3+", "c1", "d2"], first: ["d4 d5", "g1", "f3"], drift: ["e4 e5 Nc3 Nf6 f3 Nc6", "d2", "d3"],
 };
 const clip = (kind) => async (v) => {
   const [line, from, to] = KINDS[kind];
   await v.wait(900); await v.page.evaluate((sans) => globalThis.scoutReview(sans), line); await v.wait(700);
   await v.hand.down(from); await v.wait(150); await v.hand.over(to);
-  for (const ms of [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 200, 200]) { await v.wait(ms); await v.shot(`h${String(Math.round(performance.now()) % 1000000).padStart(6, "0")}`); }
+  for (let k = 0; k < 24; k++) { await v.wait(110); await v.shot(`h${String(k).padStart(2, "0")}`); }
   v.say({ seen: `${kind}: ${JSON.stringify(await v.shadow())}` });
   await v.wait(900); await v.hand.up();
-  for (let i = 0; i < 10; i++) { await v.wait(190); await v.shot(`r${i}`); }
+  for (let i = 0; i < 8; i++) { await v.wait(120); await v.shot(`r${i}`); }
   await v.wait(800);
 };
 const RUNS = [
   ["desktop", "demo", "scout", club({ plan: ["e2e4", "g1f3", "f1b5", "b5a4", "a4b3", "e1g1", "f1e1", "c2c3", "h2h3", "d2d4", "b1d2"], moves: 10 })],
-  ["phone", "demo", "scout", club({ plan: ["d2d4", "c2c4", "b1c3", "g1f3", "c1g5", "e2e3", "f1d3", "e1g1", "h2h3"], moves: 10, taps: 5 })],
+  ["phone", "demo", "scout", club({ plan: ["d2d4", "c2c4", "b1c3", "g1f3", "c1g5", "e2e3", "f1d3", "e1g1", "h2h3"], moves: 9, taps: 2 })],
   ["desktop", "old", "scout", club({ line: "e2e4 g1f3 d2d4 b1c3 f1d3 e1g1 c1d2 h2h3".split(" "), moves: 9, pace: 700 }), { video: false }],
   ["phone", "old", "scout", club({ line: "d2d4 c1f4 e2e3 g1f3 f1b5 b1c3 e1g1 h2h3 f1e1".split(" "), moves: 9, pace: 700 }), { video: false }],
   ...[21, 22, 23, 24, 25, 26].map((seed) => ["desktop", `casual${seed}`, "scout", casual(), { video: false, seed }]),

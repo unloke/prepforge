@@ -17,6 +17,7 @@ const TASTE = 2.6; // how much worse a move may look and still be the one it pla
 const SOUND = 1; // a visitor's move that gives away more than this misleads nobody
 const LOST = -3, MATE = 50, SAFE = 0.35, LINES = 10;
 const NEARBY = 8;
+const CLOSE = 0.4; // how much worse than the best a move that presses may be and still be the one to expect
 const middle = (square) => { const { x, y } = centerOf(square); return 3.5 - Math.max(Math.abs(x - 4), Math.abs(y - 4)); };
 const isNamed = (fen) => openingBook().names.has(positionOf(fen)) || inBook(fen);
 const menOf = (chess, color) => chess.board().flat().filter((man) => man?.color === color && man.type !== "k");
@@ -111,6 +112,17 @@ async function decide(fen, was, pressure) {
   return plan;
 }
 
+// What the visitor is likely to do next, on their move: what the opening does, or
+// a good move that takes something, checks or presses. Null where the game goes
+// quiet. The man on `held` is in their hand already.
+async function nextOf(chess, held) {
+  const fen = chess.fen(), free = ({ uci }) => uci.slice(0, 2) !== held && uci.length === 4;
+  if (chess.isGameOver()) return null;
+  if (inBook(fen)) return repliesTo(fen).find(free)?.uci || null;
+  const lines = (await weigh(fen, 6)) || [], sharp = ({ uci }) => { if (chess.get(uci.slice(2, 4))) return true; chess.move(uci); const check = chess.isCheck(); chess.undo(); return check || (pressureOf(chess, uci)?.weight || 0) >= HARD; };
+  return lines.find((line) => line.score > lines[0].score - CLOSE && free(line) && sharp(line))?.uci || null;
+}
+
 // Thinks ahead about every move the visitor could make in a position, one at a
 // time, those asked about first.
 export function createForesight() {
@@ -130,6 +142,13 @@ export function createForesight() {
   }
   return {
     ask,
+    // The future after an answer: `line` is a game that has got as far as that.
+    next: nextOf,
+    async reply(line) {
+      const last = line.undo().lan, pressure = pressureOf(line, last);
+      line.move(last);
+      return (await decide(line.fen(), null, pressure))?.uci || null;
+    },
     // Takes up a position that the opponent finds worth `score`.
     face(fen, score) {
       chess = new Chess(fen);
