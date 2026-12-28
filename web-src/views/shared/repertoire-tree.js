@@ -40,7 +40,7 @@ export const everyBranch = (branch) => [branch, ...branch.kids.flatMap(everyBran
 // What the other side usually plays here, most usual first: the named openings'
 // moves that Stockfish can live with, then its own.
 export async function usualReplies(fen) {
-  const book = inBook(fen) ? repliesTo(fen, 8).map(({ uci }) => uci) : [], lines = await soon(weigh(fen), 2500);
+  const book = inBook(fen) ? repliesTo(fen, 8).map(({ uci }) => uci) : [], lines = await soon(weigh(fen, 8, 11), 4000); // as decide() looks
   if (!lines?.length) return book.length ? book : repliesTo(fen).map(({ uci }) => uci);
   const [best] = lines, gave = (uci) => best.score - (lines.find((line) => line.uci === uci)?.score ?? -Infinity);
   const known = book.filter((uci) => gave(uci) < SLIP), more = lines.filter(({ uci, score }) => !known.includes(uci) && best.score - score < NEAR).map(({ uci }) => uci);

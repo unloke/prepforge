@@ -90,7 +90,7 @@ const stumper = ({ idle = 5200, moves = 9, think = 700, shots = true, wild = fal
   await v.wait(idle);
   for (let i = 0; i < moves; i++) {
     const got = await v.turn(false); const { chess } = await v.read(); if (!chess || !chess.moves().length) { v.say({ stopped: i }); break; }
-    const lines = await weighed(v, chess), good = lines.filter((l) => lines[0].score - l.score < 0.35), uci = (!i && first) || (wild ? v.pick(chess, rand()) : BLACK.find((m) => good.some((l) => l.uci === m)) || good[0].uci);
+    const lines = await weighed(v, chess), good = lines.filter((l) => l.score - lines[0].score < 0.35), uci = (!i && first) || (wild ? v.pick(chess, rand()) : BLACK.find((m) => good.some((l) => l.uci === m)) || good[0].uci);
     v.say({ i, waited: got.ms, uci, listed: await v.page.evaluate(() => [...document.querySelectorAll(".rep-pair:not(.is-small)")].map((p) => p.textContent).join(" ")), clocks: await v.clocks(), tree: (await v.wait(350), await whole(v)) });
     if (!wild) played.push({ fen: chess.fen(), uci });
     await v.wait(think); const t = Date.now(); await v.move(uci);
