@@ -7,11 +7,12 @@ import { weigh } from "./sparring.js";
 // among those not always the best. What it gives up that way is its worry, from 0
 // to 1. It leaves nothing to be taken.
 
-const LEAST = 0.4, FULL = 1.1; // pawns given up: the first worry, and the greatest
-const DEPTH = 11; // deep enough for a worry to be true
+const LEAST = 0.35, FULL = 1.1; // pawns given up: the first worry, and the greatest
+const DEPTH = 11, SURE = 14; // how deep it looks for a move, and before it shows a worry
+const TRUE = 0.25; // what it must still give up at the second look
 const TIDY = 1; // what it gives up rather than leave a man to be taken, or all but a pawn's lead
-const LAX = 0.7; // how often it is content with a move that is only usual
-const TASTE = 2; // how much worse a move may look and still be one that it plays
+const LAX = 0.65; // how often it is content with a move that is only usual
+const TASTE = 2.4; // how much worse a move may look and still be one that it plays
 const SOUND = 1; // a visitor's move that gives away more than this is punished
 const LOST = -3, MATE = 50, LINES = 8;
 const NEARBY = 8;
@@ -70,7 +71,7 @@ export function choose(chess, all, was = null, usual = []) {
   const tidy = Math.max(TIDY, best.score - 1), seen = eye(chess, new Set(given.keys())).filter(({ mate }) => !mate), least = Math.min(...seen.filter(({ uci }) => gave(uci) <= tidy).map(({ lost }) => lost));
   const clean = seen.filter(({ lost }) => lost <= least), taste = ({ uci, looks }) => looks + 0.9 * whim(fen, uci);
   // What looks right, or is known to be played, best first.
-  const natural = clean.filter(({ uci, looks }) => looks >= clean[0].looks - TASTE && gave(uci) <= tidy + LEAST).sort((a, b) => taste(b) - taste(a)).map(({ uci }) => uci);
+  const sound = clean.filter(({ uci }) => gave(uci) <= tidy + LEAST), natural = sound.filter(({ looks }) => looks >= sound[0].looks - TASTE).sort((a, b) => taste(b) - taste(a)).map(({ uci }) => uci);
   const known = usual.filter((uci) => gave(uci) <= FULL), fit = known.length ? known : natural, tame = [...known.filter((uci) => clean.some((it) => it.uci === uci)), ...natural];
   const firm = fit.find((uci) => gave(uci) < LEAST) || clean.filter(({ uci }) => gave(uci) < LEAST).sort((a, b) => taste(b) - taste(a))[0]?.uci;
   const lax = whim(fen) < LAX && best.score > LOST && !clean[0]?.wins && (was === null || best.score - was < SOUND) && tame.find((uci) => gave(uci) >= LEAST);
@@ -87,7 +88,10 @@ export async function decide(fen, was = null) {
     const chess = new Chess(fen);
     if (chess.isGameOver()) return null;
     const usual = inBook(fen) ? repliesTo(fen).map(({ uci }) => uci) : [], lines = await weigh(fen, LINES, DEPTH);
-    return lines?.length ? choose(chess, lines, was, usual) : { uci: repliesTo(fen)[0].uci, worry: 0, score: null };
+    if (!lines?.length) return { uci: repliesTo(fen)[0].uci, worry: 0, score: null };
+    const plan = choose(chess, lines, was, usual), closer = plan.worry && await weigh(fen, LINES, SURE);
+    if (closer?.length && closer[0].score - (closer.find(({ uci }) => uci === plan.uci) || closer.at(-1)).score < TRUE) plan.worry = 0;
+    return plan;
   })();
   plans.set(fen, work);
   const plan = await work;
