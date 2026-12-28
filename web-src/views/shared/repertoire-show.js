@@ -25,7 +25,7 @@ const PREPARED = 9; // the visitor's moves that the repertoire knows
 const TIME = 600; // seconds on each clock
 const LIFT = 0.17, GROW = 0.2; // squares that a waiting man is held up, and how much larger it looks
 const IDLE = 2600; // before a man that waits shows that it can be put down
-const SOUND = 1; // pawns: a visitor's move that gives away more leaves the repertoire
+const SOUND = 1; // pawns: a visitor's move that gives away more leaves the repertoire, and the other side makes none that does
 const TILE = 52, CAPTION = 20; // a branch as it is drawn, before it is scaled
 const PULL = 230, DRAG = 29;
 const spring = (at, pull = PULL, drag = DRAG) => createSpring(at, pull, drag);
@@ -300,13 +300,14 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   const pause = (ms, signal) => { const from = now; return until(() => rush || now - from >= ms, signal); };
 
   // What the other side plays: a usual move in the opening, a different one each
-  // time, then what a club player would, who gives a little up now and then.
-  async function choice({ depth }, { fen }, list) {
-    if (inBook(fen) && depth < 3) {
-      const usual = repliesTo(fen, 8).filter(({ uci }) => list.includes(uci)), sum = usual.reduce((all, { share }) => all + share, 0);
-      if (usual.length) return pickReply(usual.map(({ uci, share }) => ({ uci, share: share / sum }))).uci;
-    }
-    return (await decide(fen, null, depth % 2 === 0))?.uci;
+  // time, then what a club player would, who gives a little up now and then. What
+  // turns out to give up more at a second look, it does not play.
+  async function choice(position, { list = [], usual = false, due = false } = {}) {
+    const { fen } = position, known = usual && inBook(fen) ? repliesTo(fen, 8).filter(({ uci }) => list.includes(uci)) : [], sum = known.reduce((all, { share }) => all + share, 0);
+    const uci = known.length ? pickReply(known.map(({ uci, share }) => ({ uci, share: share / sum }))).uci : (await decide(fen, null, due))?.uci;
+    if (!uci) return null;
+    const next = playOn(position, uci), [best] = await weigh(fen, 1, 13) || [], [foe] = next.over ? [] : await weigh(next.fen, 1, 13) || [];
+    return best && foe && best.score + foe.score > SOUND ? best.uci : uci;
   }
   // The usual replies to a branch, each with its answer, and the one to come:
   // { kids, next }. The branch may have changed its mind meanwhile.
@@ -314,7 +315,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     const { answer } = branch;
     return branch.work ||= (async () => {
       if (answer.over || (!stump && branch.depth >= PREPARED - 1)) return { kids: [] };
-      const list = await usualReplies(answer.fen), uci = stump ? null : await choice(branch, answer, list), some = list.slice(0, 3);
+      const list = await usualReplies(answer.fen), uci = stump ? null : await choice(answer, { list, usual: branch.depth < 3, due: branch.depth % 2 === 0 }), some = list.slice(0, 3);
       if (uci && !some.includes(uci)) some[Math.min(some.length, 2)] = uci;
       const kids = await Promise.all(some.map((it) => answered(createBranch(branch, playOn(answer, it)))));
       return { kids, next: kids.find(({ reply }) => reply.uci === uci) };
@@ -332,21 +333,21 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     const from = now, thinks = 700 + 450 * Math.random(), spends = left.them * (0.05 + 0.07 * Math.random());
     pace = spends / thinks * 1000;
     if (!branch) { // the repertoire has ended, or the visitor has left it
-      const plan = await decide(at.fen);
-      if (signal.aborted || !plan) return;
+      const uci = await choice(at);
+      if (signal.aborted || !uci) return;
       await pause(thinks - (now - from), signal);
-      return face(playOn(at, plan.uci));
+      return face(playOn(at, uci));
     }
     const { kids, next } = await prepare(branch);
     if (signal.aborted) return;
     if (!kids.length) {
       if (at.over) return;
-      const score = await worth(at), plan = await decide(at.fen);
+      const score = await worth(at), uci = await choice(at);
       if (signal.aborted) return;
       if (score !== null) branch.kids = [{ ...createBranch(branch, null), leaf: Math.abs(score) < 0.25 ? "=" : `${score > 0 ? "+" : "−"}${Math.abs(score).toFixed(1)}` }];
       pace = left.them * 0.55 / 2.6;
       await pause(2600, signal); // nothing usual is left to play
-      return face(playOn(at, plan.uci));
+      return face(playOn(at, uci));
     }
     const shownAt = branch.kids.length ? -Infinity : now;
     branch.kids = kids;
@@ -365,8 +366,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     const line = lines?.find(({ uci }) => uci === answer.uci), lost = gave(line ? line.score : await worth(answer) ?? 0);
     if (signal.aborted || lost <= SOUND) return false;
     branch.work = (async () => {
-      const plan = await decide(answer.fen);
-      const next = plan && createBranch(branch, playOn(answer, plan.uci));
+      const uci = await choice(answer), next = uci && createBranch(branch, playOn(answer, uci));
       return { kids: next ? [next] : [], next };
     })();
     return true;
