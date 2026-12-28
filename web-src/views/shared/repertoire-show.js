@@ -7,7 +7,7 @@ import { playSound } from "../../core/sound.js";
 import { boardTranslate } from "./men.js";
 import { centerOf, nameOf, repliesTo } from "./position-marks.js";
 import { createBranch, everyBranch, movetext, pathTo, playOn, startPosition, usualReplies } from "./repertoire-tree.js";
-import { createClock, createSpring, curve, ribbon, svgEl } from "./stage.js";
+import { createClock, createSpring, ribbon, stillMotion, svgEl } from "./stage.js";
 
 // Repertoire's first screen. The other side's usual moves branch off, each waits
 // for the visitor's answer, and the answer stays on its branch.
@@ -60,6 +60,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
         Object.assign(man.x, { at: dropped.x, speed: 0 });
         Object.assign(man.y, { at: dropped.y, speed: 0 });
         man.alpha.at = 1;
+        man.rested = false;
         dropped = null;
       }
       const rest = [man.x, man.y, man.alpha, man.size].map((it) => it.step(ms)).every(Boolean);
@@ -143,10 +144,10 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     const focus = here?.up || shown(), group = (focus?.kids.length ? focus.kids : [focus]).map((it) => places.get(it)).filter(Boolean);
     if (group.length) {
       const all = [...places.values()], span = Math.max(...all.map((p) => p.across)) - Math.min(...all.map((p) => p.across)) + wide, need = Math.max(...group.map((p) => p.across)) - Math.min(...group.map((p) => p.across)) + wide;
-      const room = flat ? box.w : box.h - 24, middle = (Math.min(...group.map((p) => p.across)) + Math.max(...group.map((p) => p.across))) / 2, zoom = Math.min(flat ? 1 : 1.15, Math.max(room / span, Math.min(1, room / need), flat ? 0.8 : 0.72), room / need);
-      const far = group[0].along + deep, length = flat ? box.h : box.w;
+      const room = flat ? box.w : box.h - 24, middle = (Math.min(...group.map((p) => p.across)) + Math.max(...group.map((p) => p.across))) / 2, length = flat ? box.h : box.w, far = group[0].along + deep;
+      const zoom = Math.min(1.35, Math.max(room / span, 0.8), room / need, Math.max(0.8, length / (far + LEVEL * 0.5)));
       camera.zoom.to = zoom;
-      camera.x.to = Math.min(LEVEL * 0.9, length - far * zoom + (flat ? 6 : 10));
+      camera.x.to = Math.min(LEVEL * (flat ? 0.5 : 0.9), length - far * zoom + 14);
       camera.y.to = room / 2 + (flat ? 0 : 12) - (span * zoom <= room ? (Math.min(...all.map((p) => p.across)) + Math.max(...all.map((p) => p.across))) / 2 : middle) * zoom;
       if (!camera.set) for (const it of Object.values(camera)) if (it.to !== undefined) it.at = it.to;
       camera.set = true;
@@ -194,7 +195,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     return replies.get(position.fen);
   };
   // What may come next is looked at while the visitor thinks.
-  let ahead = 0;
+  let ahead = 0, pressed = { x: 0, y: 0 };
   async function think(position) {
     const mine = ++ahead;
     for (const { uci } of repliesTo(position.fen, 6)) {
@@ -280,6 +281,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
       board.legalMoves = [];
       await clock.wait(STEP + 170, signal);
       face(from.answer);
+      if (!stillMotion()) pairs.get(from)?.el.querySelector(".is-answer .piece")?.animate({ scale: [1, 1.35, 1] }, { duration: 420, easing: "ease-out" });
       await clock.wait(STEP, signal);
     } else await clock.wait(180, signal);
     here = null;
@@ -409,6 +411,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   }
   let invites = null;
   function touched(event) {
+    if (event.type === "pointerdown") pressed = { x: event.clientX, y: event.clientY };
     if (invites) {
       invites.abort();
       invites = null;
@@ -418,7 +421,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   }
   // Let go, a man goes on from under the finger.
   function released(event) {
-    if (!board.dragFrom) return;
+    if (!board.dragFrom || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < 8) return; // a tap leaves it where it is
     const box = board.board.getBoundingClientRect(), x = ((event.clientX - box.left) / box.width) * 8, y = ((event.clientY - box.top - (event.pointerType === "touch" ? 40 : 0)) / box.height) * 8;
     const over = { x: Math.floor(x), y: Math.floor(((event.clientY - box.top) / box.height) * 8) }, square = nameOf(over.x, over.y), legal = board.legalMoves.some((uci) => uci.startsWith(board.dragFrom + square));
     dropped = { square: legal ? square : board.dragFrom, x, y };

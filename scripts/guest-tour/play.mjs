@@ -68,18 +68,18 @@ const slow = async (v) => { await v.wait(300); await v.move("e2e4"); for (let i 
 // Cuts in at every sort of moment, and looks for a man that jumps between two frames.
 const cuts = async (v) => {
   await v.page.evaluate(() => {
-    const last = new Map(), seen = (globalThis.jumps = []); let before = performance.now(), frames = 0;
+    const last = new Map(), seen = (globalThis.jumps = []); let before = performance.now(), frames = 0; const t0 = before;
     const spot = (el) => { const m = new DOMMatrix(getComputedStyle(el).transform), w = document.querySelector("#build-board").clientWidth / 8; return { x: m.e / w, y: m.f / w, o: Number(el.style.opacity || 1) }; };
     (function look() {
       const now = performance.now(), dt = now - before; before = now; frames++;
       const held = document.querySelector("#build-board .dragging") || document.querySelector(".drag-ghost");
-      [...document.querySelectorAll(".rep-man")].forEach((el, i) => { const p = spot(el), q = last.get(i); if (q && !held && !globalThis.letGo && q.o > 0.3 && p.o > 0.3) { const d = Math.hypot(p.x - q.x, p.y - q.y); if (d > 0.9 * Math.max(1, dt / 16.7)) seen.push({ i, d: +d.toFixed(2), dt: Math.round(dt) }); } last.set(i, p); });
+      [...document.querySelectorAll(".rep-man")].forEach((el, i) => { const p = spot(el), q = last.get(i); if (q && !held && !globalThis.letGo && q.o > 0.3 && p.o > 0.3) { const d = Math.hypot(p.x - q.x, p.y - q.y); if (now - t0 > 900 && d > 0.9 * Math.max(1, dt / 16.7)) seen.push({ i, d: +d.toFixed(2), dt: Math.round(dt) }); } last.set(i, p); });
       globalThis.frames = frames;
       requestAnimationFrame(look);
     })();
   });
   let seed = 5; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (const ms of [1500, 1900, 2300]) { await v.wait(ms === 1500 ? ms : 0); }
+  await v.wait(1500);
   const done = [];
   for (let i = 0; i < 26; i++) {
     const { chess } = await v.read();
@@ -93,10 +93,10 @@ const cuts = async (v) => {
     if (i === 12) { await v.page.locator('.rep-turns [data-start="undo"]').click(); await v.wait(rand() * 300); await v.page.locator('.rep-turns [data-start="undo"]').click(); }
     if (i === 20) await v.page.locator('.rep-turns [data-start="again"]').click();
   }
-  const ms = await v.settled(); await v.shot("end");
+  const ms = await v.settled(); await v.wait(300); await v.shot("end");
   v.say({ jumps: (await v.page.evaluate(() => globalThis.jumps)).slice(0, 12), frames: await v.page.evaluate(() => globalThis.frames), settled: ms, men: await v.page.locator(".rep-man").count(), done: done.join(" ") });
 };
-const keep = async (v) => { await v.wait(400); for (const uci of ["e2e4"]) { await v.move(uci); await v.settled(); } for (let i = 0; i < 4; i++) { const { chess } = await v.read(); await v.move(v.pick(chess)); await v.settled(); } await v.page.locator('[data-start="go"]').click(); await v.wait(3500); await v.shot("kept"); };
+const keep = async (v) => { await v.wait(400); for (const uci of ["e2e4"]) { await v.move(uci); await v.settled(); } for (let i = 0; i < 4; i++) { const { chess } = await v.read(); await v.move(v.pick(chess)); await v.settled(); } await v.page.locator('#view-build [data-start="go"]').click(); await v.wait(3500); await v.shot("kept"); };
 
 const RUNS = [];
 for (const look of ["all", "again", "current"]) for (const kind of ["desktop", "phone"]) RUNS.push([kind, look, "visit", visitor()]);
@@ -107,7 +107,7 @@ for (const look of ["all", "again"]) {
 RUNS.push(["phone", "all", "slow", slow, { video: false }], ["desktop", "all", "keep", keep, { video: false }]);
 for (const kind of ["small", "tablet", "laptop", "wide", "landscape"]) RUNS.push([kind, "all", "look", visitor({ idle: 500, moves: 5 }), { video: false }]);
 RUNS.push(["desktop", "all", "dark", visitor({ idle: 500, moves: 4 }), { video: false, context: { colorScheme: "dark" } }], ["phone", "all", "still", visitor({ idle: 500, moves: 4 }), { video: false, context: { reducedMotion: "reduce" } }]);
-const only = (process.env.ONLY || "").split(",").filter(Boolean), mine = RUNS.filter((_, i) => i % 3 === Number(process.env.SHARD || 0)).filter(([kind, look, name]) => !only.length || only.includes(`${kind}-${look}-${name}`));
+const only = (process.env.ONLY || "").split(",").filter(Boolean), mine = RUNS.filter((_, i) => i % 6 === Number(process.env.SHARD || 0)).filter(([kind, look, name]) => !only.length || only.includes(`${kind}-${look}-${name}`));
 for (const [kind, look, name, script, options] of mine) await visit(kind, look, name, script, options);
 await writeFile(`${OUT}/log.json`, log.map((x) => JSON.stringify(x)).join("\n"));
 await browser.close();

@@ -32,7 +32,6 @@ export function playOn(position, uci) {
 }
 
 export const createBranch = (up, reply) => ({ up, reply, answer: null, kids: [], depth: up ? up.depth + 1 : 0 });
-export const rootOf = (branch) => { while (branch.up) branch = branch.up; return branch; };
 export const pathTo = (branch) => (branch ? [...pathTo(branch.up), branch] : []);
 export const everyBranch = (branch) => [branch, ...branch.kids.flatMap(everyBranch)];
 
