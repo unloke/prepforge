@@ -80,7 +80,7 @@ const visitor = ({ idle = 3400, moves = 9, think = 420, shots = true, astray = {
     last = null;
     if (shots) { await v.wait(420); await v.shot(`${i}-they-think`); }
   }
-  await v.wait(2600); await v.shot("last"); const { fen } = await v.read(); v.say({ end: fen, clocks: await v.clocks(), leaf: await v.page.evaluate(() => document.querySelector(".rep-leaf")?.textContent) });
+  await v.wait(3600); await v.shot("last"); const { fen } = await v.read(); v.say({ end: fen, clocks: await v.clocks(), leaf: await v.page.evaluate(() => document.querySelector(".rep-leaf")?.textContent) });
 };
 // Plays the other side: usual moves first, then whatever comes to mind.
 const stumper = ({ idle = 5200, moves = 9, think = 700, shots = true, wild = false, first = null } = {}) => async (v) => {
@@ -89,7 +89,7 @@ const stumper = ({ idle = 5200, moves = 9, think = 700, shots = true, wild = fal
   for (let i = 0; i < moves; i++) {
     const got = await v.turn(false); const { chess } = await v.read(); if (!chess || !chess.moves().length) { v.say({ stopped: i }); break; }
     const lines = await weighed(v, chess), good = lines.filter((l) => lines[0].score - l.score < 0.35), uci = (!i && first) || (wild ? v.pick(chess, rand()) : good[Math.floor(rand() * good.length)].uci);
-    v.say({ i, waited: got.ms, uci, listed: await v.page.evaluate(() => [...document.querySelectorAll(".rep-pair:not(.is-small)")].map((p) => p.textContent).join(" ")), clocks: await v.clocks(), tree: await whole(v) });
+    v.say({ i, waited: got.ms, uci, listed: await v.page.evaluate(() => [...document.querySelectorAll(".rep-pair:not(.is-small)")].map((p) => p.textContent).join(" ")), clocks: await v.clocks(), tree: (await v.wait(350), await whole(v)) });
     if (!wild) played.push({ fen: chess.fen(), uci });
     await v.wait(think); const t = Date.now(); await v.move(uci);
     if (shots) { await v.shot(`${i}-moved`); await v.shot(`${i}-rises`); }
@@ -109,7 +109,7 @@ const cuts = (start = 5) => async (v) => {
       const now = performance.now(), app = globalThis.repNow || now, dt = app - before; before = app; frames++;
       const held = document.querySelector("#build-board .dragging") || document.querySelector(".drag-ghost");
       const board = document.querySelector("#build-board").getBoundingClientRect(), air = [...document.querySelectorAll(".rep-flyer")].map((f) => { const b = f.getBoundingClientRect(); return { x: (b.left + b.width / 2 - board.left) / board.width * 8, y: (b.top + b.height / 2 - board.top) / board.width * 8 }; });
-      [...document.querySelectorAll(".rep-man")].forEach((el, i) => { const p = spot(el), q = last.get(i); if (q && !held && !globalThis.letGo && q.o > 0.3 && p.o > 0.3) { const d = Math.hypot(p.x - q.x, p.y - q.y); if (now - t0 > 900 && d > 0.9 * Math.max(1, dt / 16.7)) seen.push({ i, d: +d.toFixed(2), dt: Math.round(dt) }); } if (q && !held && !globalThis.letGo && now - t0 > 900 && Math.abs(q.o - p.o) > 0.6 && dt < 60) { const s = q.o > p.o ? q : p; if (!air.concat(globalThis.air || []).some((f) => Math.hypot(f.x - s.x - 0.5, f.y - s.y - 0.5) < 1.1)) seen.push({ i, gone: +q.o.toFixed(2), now: +p.o.toFixed(2), dt: Math.round(dt) }); } last.set(i, p); });
+      [...document.querySelectorAll(".rep-man")].forEach((el, i) => { const p = spot(el), q = last.get(i); if (q && !held && !globalThis.letGo && q.o > 0.3 && p.o > 0.3) { const d = Math.hypot(p.x - q.x, p.y - q.y); const quick = d / Math.max(1, dt / 16.7), was = q.quick || 0; p.quick = quick; if (now - t0 > 900 && quick > 0.9 && quick - was > 0.55) seen.push({ i, d: +d.toFixed(2), dt: Math.round(dt) }); } if (q && !held && !globalThis.letGo && now - t0 > 900 && Math.abs(q.o - p.o) > 0.6 && dt < 60) { const s = q.o > p.o ? q : p; if (!air.concat(globalThis.air || []).some((f) => Math.hypot(f.x - s.x - 0.5, f.y - s.y - 0.5) < 1.1)) seen.push({ i, gone: +q.o.toFixed(2), now: +p.o.toFixed(2), dt: Math.round(dt) }); } last.set(i, p); });
       globalThis.air = air;
       globalThis.frames = frames;
       requestAnimationFrame(look);

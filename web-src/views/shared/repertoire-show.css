@@ -34,7 +34,7 @@
 .rep-man { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 12.5%; height: 12.5%; will-change: transform; }
 .board-stack.is-tree .square .piece { visibility: hidden; }
 .rep-man > * { grid-area: 1 / 1; }
-.rep-man.is-up .piece { filter: drop-shadow(0 7px 6px rgb(10 16 28 / 0.42)); }
+.rep-man.is-up .piece { filter: drop-shadow(0 10px 7px rgb(10 16 28 / 0.45)); }
 /* Their time flies: every man is a sundial. */
 .rep-man > i { justify-self: start; align-self: end; width: 78%; height: 24%; margin: 0 0 5% 50%; border-radius: 50%; background: linear-gradient(90deg, rgb(10 16 28 / 0.5), rgb(10 16 28 / 0.06)); opacity: var(--long, 0); transform: rotate(var(--sun, 0deg)) scaleX(calc(0.35 + 0.65 * var(--long, 0))); transform-origin: 0 50%; }
 .rep-mark { position: absolute; top: 0; left: 0; z-index: 0; width: 12.5%; height: 12.5%; box-shadow: inset 0 0 0 4px var(--accent); opacity: 0; pointer-events: none; transition: opacity 160ms var(--ease-out); }

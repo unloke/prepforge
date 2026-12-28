@@ -23,7 +23,7 @@ import { createClock, createSpring, ribbon, stillMotion, svgEl } from "./stage.j
 
 const PREPARED = 9; // the visitor's moves that the repertoire knows
 const TIME = 600; // seconds on each clock
-const LIFT = 0.1, GROW = 0.14; // squares that a waiting man is held up, and how much larger it looks
+const LIFT = 0.17, GROW = 0.2; // squares that a waiting man is held up, and how much larger it looks
 const IDLE = 2600; // before a man that waits shows that it can be put down
 const SOUND = 1; // pawns: a visitor's move that gives away more leaves the repertoire
 const TILE = 52, CAPTION = 20; // a branch as it is drawn, before it is scaled
@@ -58,14 +58,14 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   const free = () => !board.dragFrom && !board.selected; // nothing else in hand
   const waiting = () => ready && (stump || free());
   // A man that waits breathes, and after a while shows how it is put down.
-  const sway = () => {
-    if (stillMotion()) return 0;
-    const idle = now - touchedAt - IDLE, dip = idle > 0 && !stump ? Math.max(0, Math.sin((idle / 2100) * Math.PI * 2 - 1.2)) ** 6 : 0;
-    return 0.025 * Math.sin(now / 340) + 0.13 * dip;
+  const height = (lift) => {
+    if (stillMotion() || stump) return lift;
+    const idle = now - touchedAt - IDLE, dip = idle > 0 ? Math.max(0, Math.sin((idle / 2100) * Math.PI * 2 - 1.2)) ** 6 : 0;
+    return lift * (1 - 0.12 * (1 + Math.sin(now / 340)) - 0.7 * dip);
   };
   const over = (square) => at.men.some((man) => man.square === square && !man.gone);
   const goalOf = ({ uci }) => { const { x, y } = centerOf(uci.slice(2, 4)); return { x, y: y - (over(uci.slice(2, 4)) ? 0.36 * way : 0) }; };
-  const raised = (lift) => (LIFT - sway()) * lift * way;
+  const raised = (lift) => LIFT * height(lift) * way;
 
   function paintMen(ms) {
     const waits = waiting() ? ready : null;
@@ -86,7 +86,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
       if (rest && man.rested) return;
       man.rested = rest;
       const far = Math.hypot(man.x.at - home.x, man.y.at - home.y), lift = man.lift.at;
-      man.el.style.transform = `${boardTranslate(flip(man.x.at), flip(man.y.at - raised(lift)))} scale(${(1 + (GROW - sway() * 0.8) * lift).toFixed(3)})`;
+      man.el.style.transform = `${boardTranslate(flip(man.x.at), flip(man.y.at - raised(lift)))} scale(${(1 + GROW * height(lift)).toFixed(3)})`;
       man.el.style.opacity = Math.max(0, Math.min(1, man.alpha.at)).toFixed(3);
       man.el.style.zIndex = up || lift > 0.1 ? 4 : far > 0.05 ? 3 : 1;
       man.el.classList.toggle("is-up", lift > 0.4);
@@ -301,23 +301,23 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
 
   // What the other side plays: a usual move in the opening, a different one each
   // time, then what a club player would, who gives a little up now and then.
-  async function choice(branch, list) {
-    const { fen } = branch.answer;
-    if (inBook(fen) && branch.depth < 3) {
+  async function choice({ depth }, { fen }, list) {
+    if (inBook(fen) && depth < 3) {
       const usual = repliesTo(fen, 8).filter(({ uci }) => list.includes(uci)), sum = usual.reduce((all, { share }) => all + share, 0);
       if (usual.length) return pickReply(usual.map(({ uci, share }) => ({ uci, share: share / sum }))).uci;
     }
-    return (await decide(fen, null, branch.depth % 2 === 0))?.uci;
+    return (await decide(fen, null, depth % 2 === 0))?.uci;
   }
-  // The usual replies to a branch, each with its answer.
+  // The usual replies to a branch, each with its answer, and the one to come:
+  // { kids, next }. The branch may have changed its mind meanwhile.
   function prepare(branch) {
+    const { answer } = branch;
     return branch.work ||= (async () => {
-      if (branch.answer.over || (!stump && branch.depth >= PREPARED - 1)) return [];
-      const list = await usualReplies(branch.answer.fen), uci = stump ? null : await choice(branch, list), some = list.slice(0, 3);
+      if (answer.over || (!stump && branch.depth >= PREPARED - 1)) return { kids: [] };
+      const list = await usualReplies(answer.fen), uci = stump ? null : await choice(branch, answer, list), some = list.slice(0, 3);
       if (uci && !some.includes(uci)) some[Math.min(some.length, 2)] = uci;
-      const kids = await Promise.all(some.map((it) => answered(createBranch(branch, playOn(branch.answer, it)))));
-      branch.next = kids.find(({ reply }) => reply.uci === uci);
-      return kids;
+      const kids = await Promise.all(some.map((it) => answered(createBranch(branch, playOn(answer, it)))));
+      return { kids, next: kids.find(({ reply }) => reply.uci === uci) };
     })();
   }
   async function answered(branch) {
@@ -337,7 +337,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
       await pause(thinks - (now - from), signal);
       return face(playOn(at, plan.uci));
     }
-    const kids = await prepare(branch);
+    const { kids, next } = await prepare(branch);
     if (signal.aborted) return;
     if (!kids.length) {
       if (at.over) return;
@@ -351,7 +351,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     const shownAt = branch.kids.length ? -Infinity : now;
     branch.kids = kids;
     await until(() => rush || (now - from >= thinks && now - shownAt >= 420), signal);
-    here = branch.next;
+    here = next;
     face(here.reply);
     if (!here.answer) return;
     void prepare(here);
@@ -366,8 +366,8 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     if (signal.aborted || lost <= SOUND) return false;
     branch.work = (async () => {
       const plan = await decide(answer.fen);
-      branch.next = plan && createBranch(branch, playOn(answer, plan.uci));
-      return plan ? [branch.next] : [];
+      const next = plan && createBranch(branch, playOn(answer, plan.uci));
+      return { kids: next ? [next] : [], next };
     })();
     return true;
   }
@@ -414,7 +414,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
       focus = branch;
       here = null;
       face(branch.answer);
-      const kids = await prepare(branch);
+      const { kids } = await prepare(branch);
       if (!signal.aborted) branch.kids = kids;
     });
   }
@@ -426,10 +426,10 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     const branch = last.at === start ? root : last.here;
     ({ here, focus } = last);
     Object.assign(left, { me: last.me, them: last.them });
-    if (!stump && branch && branch.answer !== branch.known) Object.assign(branch, { answer: branch.known, kids: [], work: null, next: null });
+    if (!stump && branch && branch.answer !== branch.known) Object.assign(branch, { answer: branch.known, kids: [], work: null });
     face(last.at, { quiet: true });
     if (stump) return;
-    if (branch?.answer) run(async (signal) => { void prepare(branch).then((kids) => { if (branch === root && !signal.aborted) root.kids = kids; }); await pause(200, signal); rise(branch); });
+    if (branch?.answer) run(async (signal) => { void prepare(branch).then(({ kids }) => { if (branch === root && !signal.aborted) root.kids = kids; }); await pause(200, signal); rise(branch); });
   }
   function again() {
     past = [];
@@ -443,7 +443,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     if (stump) running = null;
     touchedAt = now;
     run(async (signal) => {
-      void prepare(mine).then((kids) => { if (root === mine && !mine.kids.length) mine.kids = kids; });
+      void prepare(mine).then(({ kids }) => { if (root === mine && !mine.kids.length) mine.kids = kids; });
       if (stump) return invite(signal);
       await pause(650, signal);
       rise(mine);
