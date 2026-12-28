@@ -27,7 +27,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   const dusk = new Map(Array.from({ length: 64 }, (_, i) => [nameOf(i % 8, i >> 3), svgEl("rect", { class: "dusk", x: i % 8, y: i >> 3, width: 1.01, height: 1.01 }, ground)])), pit = svgEl("g", {}, ground);
   stack.append(ground);
   let chess = new Chess(), over = false, work = new AbortController(), rate = 1;
-  let now = 0, under = null, holding = null, worth = null;
+  let now = 0, under = null, holding = null, worth = null, firm = 0; // `firm`: answers in a row without a mistake
   let seen = null; // the move being weighed: { uci, plan }
   let tapped = null; // a man put on a square with a tap: { uci, since, from, at, read }, `shown` where nobody tapped
   let showing = null; // the square of a man that shows it can be moved
@@ -269,7 +269,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     muster();
     tell(chess);
     showTaken(chess);
-    if (mine) foresight.face(fen, worth);
+    if (mine) foresight.face(fen, worth, firm > 1);
     if (chess.isCheckmate()) void finale.mate(chess, { won: !mine }).catch(() => {});
     else if (chess.isCheck()) void finale.check(chess.board().flat().find((man) => man?.type === "k" && man.color === chess.turn()).square);
   }
@@ -293,9 +293,10 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       const found = await plan;
       if (signal.aborted || !found) return;
       worth = found.score;
+      firm = found.worry ? 0 : firm + 1;
       // While it answers, what may come next is thought about already.
       chess.move({ from: found.uci.slice(0, 2), to: found.uci.slice(2, 4), promotion: found.uci[4] });
-      foresight.face(chess.fen(), worth);
+      foresight.face(chess.fen(), worth, firm > 1);
       chess.undo();
       if (!known) { if (!seen.plan) answer(found); await wait(found.worry >= BROKEN ? 850 : 260, signal); }
       await wait(170, signal);

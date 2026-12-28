@@ -8,10 +8,10 @@ import { weigh } from "./sparring.js";
 // to 1. It leaves nothing to be taken.
 
 const LEAST = 0.35, FULL = 1.1; // pawns given up: the first worry, and the greatest
-const DEPTH = 11, SURE = 14; // how deep it looks for a move, and before it shows a worry
+const DEPTH = 11, SURE = 13; // how deep it looks for a move, and before it shows a worry
 const TRUE = 0.25; // what it must still give up at the second look
 const TIDY = 1; // what it gives up rather than leave a man to be taken, or all but a pawn's lead
-const LAX = 0.65; // how often it is content with a move that is only usual
+const LAX = 0.5; // how often it is content with a move that is only usual, but where it has played well for a while
 const TASTE = 2.4; // how much worse a move may look and still be one that it plays
 const SOUND = 1; // a visitor's move that gives away more than this is punished
 const LOST = -3, MATE = 50, LINES = 8;
@@ -63,8 +63,8 @@ const whim = (...words) => ([...words.join("")].reduce((sum, letter) => (sum * 3
 
 // Chooses among the engine's `lines` ([{ uci, score }], best first). `was` is what
 // the opponent's position was worth before the visitor's move, and `usual` what the
-// named openings play here, most usual first.
-export function choose(chess, all, was = null, usual = []) {
+// named openings play here, most usual first. `due`: it has long made no mistake.
+export function choose(chess, all, was = null, usual = [], due = false) {
   // It never goes for the visitor's king, and lets go of a game that it has won.
   const calm = all.filter(({ score }) => score < MATE), lines = calm.length ? calm : all.slice(-1), fen = chess.fen();
   const [best] = lines, given = new Map(lines.map(({ uci, score }) => [uci, best.score - score])), gave = (uci) => given.get(uci) ?? Infinity;
@@ -74,7 +74,7 @@ export function choose(chess, all, was = null, usual = []) {
   const sound = clean.filter(({ uci }) => gave(uci) <= tidy + LEAST), natural = sound.filter(({ looks }) => looks >= sound[0].looks - TASTE).sort((a, b) => taste(b) - taste(a)).map(({ uci }) => uci);
   const known = usual.filter((uci) => gave(uci) <= FULL), fit = known.length ? known : natural, tame = [...known.filter((uci) => clean.some((it) => it.uci === uci)), ...natural];
   const firm = fit.find((uci) => gave(uci) < LEAST) || clean.filter(({ uci }) => gave(uci) < LEAST).sort((a, b) => taste(b) - taste(a))[0]?.uci;
-  const lax = whim(fen) < LAX && best.score > LOST && !clean[0]?.wins && (was === null || best.score - was < SOUND) && tame.find((uci) => gave(uci) >= LEAST);
+  const lax = (due || whim(fen) < LAX) && best.score > LOST && !clean[0]?.wins && (was === null || best.score - was < SOUND) && tame.find((uci) => gave(uci) >= LEAST);
   const uci = lax || firm || fit[0] || best.uci, off = gave(uci);
   return { uci, worry: off < LEAST || off === Infinity ? 0 : Math.min(1, 0.25 + 0.75 * (off - LEAST) / (FULL - LEAST)), score: best.score - (given.get(uci) ?? 0) };
 }
@@ -82,14 +82,14 @@ export function choose(chess, all, was = null, usual = []) {
 const plans = new Map(); // by position: the plan, or the promise of one
 
 // Decides the answer to a position. Resolves to null where the game is over.
-export async function decide(fen, was = null) {
+export async function decide(fen, was = null, due = false) {
   if (plans.has(fen)) return plans.get(fen);
   const work = (async () => {
     const chess = new Chess(fen);
     if (chess.isGameOver()) return null;
     const usual = inBook(fen) ? repliesTo(fen).map(({ uci }) => uci) : [], lines = await weigh(fen, LINES, DEPTH);
     if (!lines?.length) return { uci: repliesTo(fen)[0].uci, worry: 0, score: null };
-    const plan = choose(chess, lines, was, usual), closer = plan.worry && await weigh(fen, LINES, SURE);
+    const plan = choose(chess, lines, was, usual, due), closer = plan.worry && await weigh(fen, LINES, SURE);
     if (closer?.length && closer[0].score - (closer.find(({ uci }) => uci === plan.uci) || closer.at(-1)).score < TRUE) plan.worry = 0;
     return plan;
   })();
@@ -102,14 +102,14 @@ export async function decide(fen, was = null) {
 // Thinks ahead about every move the visitor could make in a position, one at a
 // time, those asked about first.
 export function createForesight() {
-  let queue = [], busy = false, was = null, chess = null;
+  let queue = [], busy = false, was = null, due = false, chess = null;
   const fenOf = (uci) => {
     chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     const fen = chess.fen();
     chess.undo();
     return fen;
   };
-  const ask = (uci) => decide(fenOf(uci), was);
+  const ask = (uci) => decide(fenOf(uci), was, due);
   async function pump() {
     if (busy) return;
     busy = true;
@@ -119,10 +119,11 @@ export function createForesight() {
   return {
     ask,
     known: (uci) => { const plan = plans.get(fenOf(uci)); return plan instanceof Promise ? undefined : plan; },
-    // Takes up a position that the opponent finds worth `score`.
-    face(fen, score) {
+    // Takes up a position that the opponent finds worth `score`, `late` with a mistake or not.
+    face(fen, score, late) {
       chess = new Chess(fen);
       was = score;
+      due = late;
       const value = (move) => middle(move.to) - middle(move.from) - WORTH[move.piece] / 9;
       queue = chess.isGameOver() ? [] : chess.moves({ verbose: true }).sort((a, b) => value(b) - value(a)).map(({ lan }) => lan);
       void pump();

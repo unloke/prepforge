@@ -245,13 +245,13 @@ const census = (part) => async (v) => {
   const t0 = Date.now(), CAP = 230000;
   for (let g = 0; g < 9 && Date.now() - t0 < CAP; g++) {
     const turns = await v.page.evaluate(async ({ seed, left }) => {
-      const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }, { Chess } = await globalThis.scoutChess(), c = new Chess(), turns = [], t0 = performance.now(); let was = null;
+      const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }, { Chess } = await globalThis.scoutChess(), c = new Chess(), turns = [], t0 = performance.now(); let was = null, firm = 0;
       for (let i = 0; i < 9 && !c.isGameOver() && performance.now() - t0 < left; i++) {
         const t1 = performance.now(), lines = await globalThis.scoutWeigh(c.fen()), weighed = performance.now() - t1; if (!lines) break;
         const near = lines.filter(({ score }) => score > lines[0].score - 0.5).slice(0, 5), would = [];
-        for (const { uci } of near) { c.move(uci); const p = c.isGameOver() ? null : await globalThis.scoutDecide(c.fen(), was); c.undo(); would.push(p?.worry || 0); }
+        for (const { uci } of near) { c.move(uci); const p = c.isGameOver() ? null : await globalThis.scoutDecide(c.fen(), was, firm > 1); c.undo(); would.push(p?.worry || 0); }
         const t2 = performance.now(), k = Math.floor(rand() * near.length); c.move(near[k].uci); if (c.isGameOver()) break;
-        const plan = await globalThis.scoutDecide(c.fen(), was), fen = c.fen(), white = c.history().at(-1); was = plan.score;
+        const plan = await globalThis.scoutDecide(c.fen(), was, firm > 1), fen = c.fen(), white = c.history().at(-1); was = plan.score; firm = plan.worry ? 0 : firm + 1;
         const deep = plan.worry ? await Promise.race([globalThis.scoutDeep(fen).catch(() => null), new Promise((r) => setTimeout(r, 30000, null))]) : null, best = deep?.[0], mine = deep?.find((l) => l.uci === plan.uci);
         turns.push({ white, black: c.move(plan.uci).san, fen, uci: plan.uci, worry: plan.worry, near: near.length, would: would.filter(Boolean).length, deep: deep ? best.score - (mine || deep.at(-1)).score : null, out: !!deep && !mine, weighed: Math.round(weighed), decided: Math.round((t2 - t1 - weighed) / near.length) });
       }
