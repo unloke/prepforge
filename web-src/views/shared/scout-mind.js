@@ -1,7 +1,7 @@
 import { Chess } from "chess.js";
 import { WORTH, centerOf, gainOn, repliesTo, inBook } from "./position-marks.js";
 import { openingBook, positionOf } from "../../opening-start.js";
-import { leftHanging, pressureOf, seesTo } from "./scout-pressure.js";
+import { leftHanging, pressureOf } from "./scout-pressure.js";
 import { weigh } from "./sparring.js";
 
 // What Scout's opponent will answer to a move, decided before the move is made
@@ -11,7 +11,6 @@ import { weigh } from "./sparring.js";
 
 const WRONG = 0.8, BLUNDER = 1.5; // pawns given away by a mistake
 const TIDY = 1; // what it gives up rather than leave a man to be taken, or all but a pawn's lead
-const TRAP = 0.6; // how much worse a tempting move is that it tries and thinks better of
 const HARD = 0.24; // the pressure that a mistake takes
 const TASTE = 2.6; // how much worse a move may look and still be the one it plays
 const SOUND = 1; // a visitor's move that gives away more than this misleads nobody
@@ -72,24 +71,11 @@ export function choose(chess, all, was = null, pressure = 0) {
   // What it may play in error looks as good as anything, and hangs nothing.
   const misled = pressure >= HARD && best.score > LOST && (was === null || best.score - was < SOUND);
   const wrong = misled && !clean[0]?.wins && clean.slice(0, 3).find(({ uci, looks }) => looks >= clean[0].looks - TASTE && given.get(uci) >= WRONG && given.get(uci) <= most && !named(uci));
-  const taste = ({ uci, looks }) => looks + whim(fen, uci), pick = (men, slack) => men.filter(({ uci }) => given.get(uci) <= slack).sort((a, b) => taste(b) - taste(a))[0];
-  const { uci } = wrong || pick(clean, SAFE + 0.4 * pressure) || pick(clean, tidy) || best;
-  // What it would have played, had it not looked twice.
-  const [first] = clean, tempted = !wrong && first.looks > 1 && first.uci !== uci && !chess.get(first.uci.slice(2, 4)) && !((given.get(first.uci) ?? BLUNDER) < TRAP) ? first.uci : null;
-  return { uci, wrong: !!wrong, score: best.score - given.get(uci), tempted };
-}
-
-const gainsBy = (chess, uci) => chess.get(uci.slice(2, 4)) && gainOn(chess, uci.slice(2, 4), "b") > 0;
-
-// How it comes to an answer: the man under pressure tries an empty square or two
-// first, where the answer then sees to that man; or a move that looks right is
-// tried, and is wrong. Nobody hesitates to win something.
-export function doubts(chess, pressure, { uci, tempted = null }) {
-  if (gainsBy(chess, uci)) return null;
-  if (!pressure || !seesTo(chess, pressure, uci)) return tempted && tempted.slice(2, 4) !== uci.slice(2, 4) ? { at: tempted.slice(0, 2), tries: [tempted.slice(2, 4)], weight: 0.2 } : null;
-  const { at, weight } = pressure, own = chess.moves({ square: at, verbose: true }).filter(({ captured, piece, to }) => !captured && !(piece === "p" && /[agh]/.test(to))).map(({ lan }) => lan);
-  const tries = eye(chess, new Set(own)).filter((it) => own.includes(it.uci) && !it.mate && it.uci.slice(2, 4) !== uci.slice(2, 4)).slice(0, weight >= 0.45 ? 2 : 1);
-  return { at, tries: tries.map((it) => it.uci.slice(2, 4)), weight };
+  const taste = ({ uci, looks }) => looks + whim(fen, uci), rank = (slack) => clean.filter(({ uci }) => given.get(uci) <= slack).sort((a, b) => taste(b) - taste(a));
+  const close = rank(SAFE + 0.4 * pressure), fit = close.length ? close : rank(tidy), wise = fit[0]?.uci || best.uci, uci = wrong?.uci || wise, gave = given.get(uci);
+  // What it might do here, likeliest first, as shares of one.
+  const likely = [{ uci, looks: fit[0]?.looks ?? 0 }, ...rank(tidy).filter((it) => it.uci !== uci)].slice(0, 6).map((it, i, [top]) => ({ uci: it.uci, share: i ? Math.min(0.8, Math.exp((taste(it) - taste(top)) / 1.5)) : 1 })), sum = likely.reduce((total, { share }) => total + share, 0);
+  return { uci, worry: wrong ? Math.min(1, 0.35 + 0.65 * (gave - WRONG) / (BLUNDER - WRONG)) : 0, instead: wrong ? wise : null, score: best.score - gave, likely: likely.map((it) => ({ ...it, share: it.share / sum })) };
 }
 
 const plans = new Map(); // by position: the plan, or the promise of one
@@ -102,8 +88,9 @@ async function decide(fen, was, pressure) {
     if (chess.isGameOver()) return null;
     // An opening it knows gets the usual reply, however hard it is pressed.
     const lines = inBook(fen) ? null : await weigh(fen, LINES);
-    const plan = lines?.length ? choose(chess, lines, was, isNamed(fen) ? 0 : pressure?.weight) : { uci: repliesTo(fen)[0].uci, wrong: false, score: null };
-    return { ...plan, doubt: doubts(chess, pressure, plan) };
+    if (lines?.length) return choose(chess, lines, was, isNamed(fen) ? 0 : pressure?.weight);
+    const likely = repliesTo(fen);
+    return { uci: likely[0].uci, worry: 0, instead: null, score: null, likely };
   })();
   plans.set(fen, work);
   const plan = await work;
@@ -130,6 +117,7 @@ export function createForesight() {
   }
   return {
     ask,
+    known: (uci) => { const plan = plans.get(fenOf(uci)); return plan instanceof Promise ? undefined : plan; },
     // Takes up a position that the opponent finds worth `score`.
     face(fen, score) {
       chess = new Chess(fen);

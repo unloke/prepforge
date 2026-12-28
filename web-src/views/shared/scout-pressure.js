@@ -1,7 +1,7 @@
 import { Chess } from "chess.js";
-import { WORTH, centerOf, gainOn, linesOf } from "./position-marks.js";
+import { WORTH, gainOn, linesOf } from "./position-marks.js";
 
-// Which black man a move of White's presses, and whether an answer sees to it.
+// Which black man a move of White's presses.
 // Read from the board: a pressure is { at, by, tie, weight }, the man, the white
 // man that presses it, the one behind it if it is pinned, and how hard, from 0
 // to 1. Only what is new with the move counts.
@@ -35,16 +35,3 @@ export function pressureOf(before, uci) {
 // What White could win at once from the men that Black leaves standing: `took` is
 // what Black has just taken on `to`, which pays for a man lost there.
 export const leftHanging = (chess, to = null, took = null) => Math.max(0, ...menOf(chess, "b").map(({ square, type }) => (type === "k" ? 0 : gainOn(chess, square, "w") - (square === to && took ? WORTH[took] : 0))));
-
-// Whether an answer sees to the man under pressure: moves it, guards it, gets in
-// the way, takes what presses it or drives that away. `chess` is the position the
-// answer is played in.
-export function seesTo(chess, { at, by, tie }, uci) {
-  const from = uci.slice(0, 2), to = uci.slice(2, 4), play = new Chess(chess.fen());
-  play.move({ from, to, promotion: uci[4] });
-  if (chess.get(at).type === "k" || from === at || play.get(by)?.color !== "w") return true;
-  if (gainOn(play, at, "w")) return false;
-  if (gainOn(chess, at, "w") || from === tie || !play.attackers(at, "w").includes(by)) return true;
-  const helps = (square, color) => play.attackers(square, color).includes(to) && !chess.attackers(square, color).includes(from);
-  return helps(at, "b") || (helps(by, "b") && WORTH[play.get(to).type] <= WORTH[play.get(by).type]) || (!!tie && centerOf(to).x !== centerOf(from).x && !pinsIn(play).some((pin) => pin.at === at && pin.tie === tie));
-}

@@ -1,0 +1,26 @@
+/* Scout's first screen: the man that will answer steps out before the move is made. */
+.ground { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ground .cord { fill: #18233a; opacity: 0.62; }
+.ground circle { fill: none; stroke: #18233a; }
+.ground rect { fill: #18233a; opacity: 0.38; }
+.ground g path { fill: none; stroke: #0b1222; stroke-width: 0.04; stroke-linecap: round; stroke-linejoin: round; }
+/* Only the man moves: a raised square would cover its neighbors. */
+.chessboard .square:is(.is-out, .is-shoved, .is-shaken) { overflow: visible; }
+.chessboard .square:is(.is-out, .is-shaken) .piece { transform-origin: 50% 90%; }
+.chessboard .square:is(.is-carried, .is-shaken) .piece { z-index: 4; filter: drop-shadow(0 4px 5px rgb(10 16 28 / 0.35)); }
+.chessboard .square.is-shoved .piece { transition: rotate 160ms ease-out, translate 160ms ease-out; rotate: 24deg; translate: 26% 12%; }
+.chessboard .square.is-lifted { overflow: visible; }
+.chessboard .square.is-lifted .piece { z-index: 5; filter: drop-shadow(0 6px 7px rgb(10 16 28 / 0.4)); }
+.chessboard .square.is-covered .piece { opacity: 0; }
+.drag-ghost .piece { transition: translate 140ms ease-out; }
+.drag-ghost .piece.is-clear, .drag-ghost.is-clear .piece { translate: 0 -78%; }
+/* The moves it might make, run together into one. */
+.ground .fan path { fill: none; stroke: #18233a; stroke-width: 0.035; stroke-linecap: round; opacity: 0.5; }
+/* The present, standing still. */
+.chessboard[data-look="ahead"] .square { transition: filter 240ms ease-out var(--late, 0ms); }
+.chessboard[data-look="ahead"] .square.is-still { filter: brightness(0.5) saturate(0.7); }
+/* It came down where the board gave way, and stands crooked. */
+.chessboard .square.is-shaken .piece { animation: sinking 1.5s ease-in-out infinite; }
+@keyframes sinking { 0%, 100% { rotate: 9deg; translate: 0 6%; } 8% { rotate: 14deg; translate: 0 7%; } 16% { rotate: 6deg; translate: 0 6%; } 24% { rotate: 12deg; translate: 0 7%; } 34%, 80% { rotate: 9deg; translate: 0 6%; } }
+@media (prefers-reduced-motion: reduce) { .chessboard .square.is-shaken .piece { animation: none; rotate: 9deg; } }
+:root[data-motion="reduce"] .chessboard .square.is-shaken .piece { animation: none; rotate: 9deg; }

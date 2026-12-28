@@ -5,8 +5,8 @@ import { sharesOf } from "./sparring.js";
 import { menOf, spotAt } from "./men.js";
 import { gainOn, marksFor, pickReply, repliesTo } from "./position-marks.js";
 import { shareSquares } from "./scout-futures.js";
-import { choose, doubts } from "./scout-mind.js";
-import { leftHanging, pressureOf, seesTo } from "./scout-pressure.js";
+import { choose } from "./scout-mind.js";
+import { leftHanging, pressureOf } from "./scout-pressure.js";
 import { planWork } from "./teams-plan.js";
 
 const after = (moves) => { const chess = new Chess(); for (const san of moves.split(" ")) chess.move(san); return chess; };
@@ -158,45 +158,27 @@ describe("the man that a move presses", () => {
     // A knight that a pawn can take scares nobody.
     expect(felt("e4 e5 Nf3 d6", "f3g5")).toBe(null);
   });
-
-  it("is seen to by moving it, guarding it or driving the attacker off", () => {
-    const sees = (moves, uci, reply) => { const chess = after(moves), pressure = pressureOf(chess, uci); chess.move(uci); return seesTo(chess, pressure, reply); };
-    expect(sees("e4 e5", "g1f3", "b8c6")).toBe(true);
-    expect(sees("e4 e5", "g1f3", "a7a6")).toBe(false);
-    expect(sees("e4 e5 Nf3 Nc6", "f1b5", "a7a6")).toBe(true);
-    expect(sees("e4 e5 Nf3 Nc6", "f1b5", "h7h6")).toBe(false);
-    expect(sees("d4 d5 c4 e6 Nc3 Nf6", "c1g5", "f8e7")).toBe(true);
-  });
-
-  it("tries its own squares, and only if the answer is about it", () => {
-    const chess = after("e4 e5 Nf3 Nc6 d4 d5 Nc3 Bb4 Bd3 Bxc3+"), pressure = pressureOf(chess, "c1d2");
-    chess.move("c1d2");
-    expect(doubts(chess, pressure, { uci: "d5e4" })).toBe(null);
-    const doubt = doubts(chess, pressure, { uci: "c3b4" });
-    expect(doubt.at).toBe("c3");
-    expect(doubt.tries.length).toBeGreaterThan(0);
-    expect(leftHanging(chess)).toBeGreaterThan(0);
-  });
 });
 
 describe("the answer Scout's opponent has ready", () => {
   const lines = (...moves) => moves.map(([uci, score]) => ({ uci, score }));
 
   it("plays what looks right among the good moves", () => {
-    expect(choose(after("e4 e5 Nf3"), lines(["b8c6", -0.2], ["g8f6", -0.3], ["a7a6", -0.4]))).toMatchObject({ uci: "b8c6", wrong: false });
+    expect(choose(after("e4 e5 Nf3"), lines(["b8c6", -0.2], ["g8f6", -0.3], ["a7a6", -0.4]))).toMatchObject({ uci: "b8c6", worry: 0 });
   });
 
-  it("tries what looks right first, where that is wrong", () => {
-    const chess = after("e4 e5 a3 Nf6 Nf3"), plan = choose(chess, lines(["b8c6", 0], ["d7d6", -0.1]));
-    expect(plan.tempted).toBe(null);
-    const other = choose(chess, lines(["d7d6", 0], ["b8c6", -0.9]));
-    expect([other.uci, other.tempted]).toEqual(["d7d6", "b8c6"]);
-    expect(doubts(chess, null, other)).toMatchObject({ at: "b8", tries: ["c6"] });
+  it("says what else it might do, likeliest first", () => {
+    const { likely } = choose(after("e4 e5 Nf3"), lines(["b8c6", -0.2], ["g8f6", -0.3], ["d7d6", -0.4]));
+    expect(likely[0].uci).toBe("b8c6");
+    expect(likely.length).toBeGreaterThan(1);
+    expect(likely.every(({ share }) => share <= likely[0].share)).toBe(true);
+    expect(likely.reduce((sum, { share }) => sum + share, 0)).toBeCloseTo(1);
   });
 
   it("does not leave a man to be taken, even for a little more", () => {
     // Bishop on c3 attacked twice: it takes or goes, whatever d5xe4 promises.
     const chess = after("e4 e5 Nf3 Nc6 d4 d5 Nc3 Bb4 Bd3 Bxc3+ Bd2");
+    expect(leftHanging(chess)).toBeGreaterThan(0);
     expect(choose(chess, lines(["d5e4", 0.5], ["c3d2", 0.1], ["c3b2", -0.2]), 0, 0.5).uci).toMatch(/^c3/);
   });
 });

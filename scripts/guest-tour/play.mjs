@@ -28,6 +28,7 @@ const judge = ({ fen, uci, doubt }) => { const c = new Chess(fen), before = prey
 async function visit(kind, name, page0, script, options = {}) {
   seed = options.seed || 7;
   const ctx = await browser.newContext({ ...VIEW[kind], serviceWorkers: "block", ...options.context, ...(VIDEO && options.video !== false ? { recordVideo: { dir: `${OUT}/video/${kind}-${name}`, size: VIEW[kind].viewport } } : {}) });
+  if (options.look) await ctx.addInitScript((look) => localStorage.setItem("scout-look", look), options.look);
   const page = await ctx.newPage(), errors = [], t0 = Date.now();
   page.setDefaultTimeout(12000);
   page.on("pageerror", (e) => errors.push(e.message));
@@ -52,8 +53,8 @@ async function visit(kind, name, page0, script, options = {}) {
     await page.mouse.up();
   };
   const press = async (x, y) => { if (VIEW[kind].hasTouch) await page.touchscreen.tap(x, y); else { await page.mouse.move(x, y, { steps: 8 }); await page.mouse.down(); await page.mouse.up(); } };
-  // Which black man is off its square, and over which.
-  const shadow = () => page.evaluate((id) => { const root = document.querySelector(id), box = root.getBoundingClientRect(), man = document.querySelector(".scout-hand .piece"), from = root.querySelector(".square.dragging:is([data-piece=p],[data-piece=n],[data-piece=b],[data-piece=r],[data-piece=q],[data-piece=k])")?.dataset.square, r = man?.getBoundingClientRect(); return { kind: "", light: man ? 1 : 0, slip: false, at: r ? from + "-" + "abcdefgh"[Math.floor(((r.left + r.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((r.top + r.height / 2 - box.top) / box.height) * 8)) : "none" }; }, id);
+  // Which black man has stepped out, and to where.
+  const shadow = () => page.evaluate((id) => { const root = document.querySelector(id), box = root.getBoundingClientRect(), cell = [...root.querySelectorAll(".square.is-carried")].find((sq) => /[a-z]/.test(sq.dataset.piece || "")), r = cell?.querySelector(".piece").getBoundingClientRect(); return { kind: "", light: cell ? 1 : 0, slip: Number(document.querySelector(".ground > g:not(.fan)")?.style.opacity || 0) > 0, at: r ? cell.dataset.square + "-" + "abcdefgh"[Math.floor(((r.left + r.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((r.top + r.height / 2 - box.top) / box.height) * 8)) : "none" }; }, id);
   // Carries a man over squares with a mouse, or with a finger where the browser can.
   const cdp = VIEW[kind].hasTouch && VIDEO ? await ctx.newCDPSession(page) : null;
   let spot = null;
@@ -64,7 +65,7 @@ async function visit(kind, name, page0, script, options = {}) {
   };
   // Until it has answered, or the game is over.
   const settled = async () => {
-    const black = () => page.evaluate((id) => { const b = document.querySelector(id); return { men: [...b.querySelectorAll(".square")].map((s) => (/[a-z]/.test(s.dataset.piece || "") ? s.dataset.piece : ".")).join(""), busy: !!document.querySelector(".scout-hand .piece"), over: !!document.querySelector(".view.is-active .first-turns.is-over") }; }, id);
+    const black = () => page.evaluate((id) => { const b = document.querySelector(id); return { men: [...b.querySelectorAll(".square")].map((s) => (/[a-z]/.test(s.dataset.piece || "") ? s.dataset.piece : ".")).join(""), busy: !!b.querySelector(".is-carried"), over: !!document.querySelector(".view.is-active .first-turns.is-over") }; }, id);
     await wait(60);
     const start = Date.now(), before = (await black()).men;
     while (Date.now() - start < 12000) { const now = await black(); if (now.over || (now.men !== before && !now.busy)) return Date.now() - start; await wait(60); }
@@ -189,7 +190,7 @@ const club = ({ plan = [], line = null, moves = 9, taps = 99, pace = 2600 } = {}
     const legalAll = chess.moves({ verbose: true }), lines = (await v.page.evaluate((f) => globalThis.scoutWeigh(f), chess.fen())) || [], top = lines[0]?.score ?? 0;
     const near = lines.filter(({ score }) => score > top - 0.45), fits = (uci) => near.some((it) => it.uci === uci);
     const uci = line ? (legalAll.some((m) => m.lan === line[i]) ? line[i] : near[0].uci) : plan.find(fits) || near[0]?.uci || legalAll[0].lan;
-    const from = uci.slice(0, 2), to = uci.slice(2, 4), before = (await v.read()).men, via = line ? [] : near.map((it) => it.uci).filter((it) => it.startsWith(from) && it !== uci).map((it) => it.slice(2, 4)).slice(0, i % 2 ? 1 : 0);
+    const from = uci.slice(0, 2), to = uci.slice(2, 4), before = (await v.read()).men, via = line ? (i ? [] : ["e3"]) : near.map((it) => it.uci).filter((it) => it.startsWith(from) && it !== uci).map((it) => it.slice(2, 4)).slice(0, i % 2 ? 1 : 0);
     if (i >= taps) { const a = await v.at(from), b = await v.at(to); await v.page.touchscreen.tap(a.x, a.y); await v.wait(500); await v.page.touchscreen.tap(b.x, b.y); }
     else { await v.hand.down(from); await v.wait(200); for (const sq of [...via, to]) { await v.hand.over(sq); await v.wait(pace); } await v.hand.up(); }
     const start = Date.now(); let now;
@@ -225,16 +226,20 @@ const retap = async (v) => {
   await v.wait(1200); await tap("e2"); await v.wait(300); await tap("e3"); await v.wait(450); await state("1-e3"); await tap("e4"); await v.wait(550); await state("2-e4"); await tap("e3"); await v.wait(550); await state("3-e3again"); await tap("e4"); await v.wait(120); await tap("e4"); await v.wait(60); await state("4-down"); await v.wait(1500);
   await tap("g1"); await v.wait(300); await tap("f3"); await v.wait(250); await tap("d2"); await v.wait(500); await state("5-other"); await tap("d4"); await v.wait(600); await state("6-d4"); await v.wait(2500); await state("7-end");
 };
+// One move frame by frame: picked up, held over its square, let go.
+const frames = async (v) => {
+  await v.wait(1500); await v.page.evaluate(() => globalThis.scoutReview("e4 e5 Nf3 Nc6")); await v.wait(1500);
+  await v.hand.down("f1"); for (let i = 0; i < 3; i++) await v.shot(`a${i}`);
+  await v.hand.over("b5", 5); for (let i = 0; i < 13; i++) { await v.shot(`h${String(i).padStart(2, "0")}`); }
+  await v.wait(500); await v.hand.up(); for (let i = 0; i < 14; i++) await v.shot(`r${String(i).padStart(2, "0")}`);
+};
 const RUNS = [
-  ["desktop", "demo", "scout", club({ plan: ["e2e4", "g1f3", "d2d4", "f3d4", "b1c3", "d4c6", "f1d3", "e1g1", "e4d5", "c1g5", "f1e1"], moves: 10, pace: 1100 })],
-  ["phone", "demo", "scout", club({ plan: ["d2d4", "c2c4", "b1c3", "g1f3", "c1g5", "e2e3", "f1d3", "e1g1", "h2h3"], moves: 10, taps: 2, pace: 1100 })],
-  ["desktop", "old", "scout", club({ line: "e2e4 g1f3 d2d4 b1c3 f1d3 e1g1 c1d2 h2h3".split(" "), moves: 9, pace: 700 }), { video: false }],
-  ["phone", "old", "scout", club({ line: "d2d4 c1f4 e2e3 g1f3 f1b5 b1c3 e1g1 h2h3 f1e1".split(" "), moves: 9, pace: 700 }), { video: false }],
+  ...["base", "fan", "ahead"].flatMap((look) => [["desktop", 99], ["phone", 2]].map(([kind, taps]) => [kind, `first-${look}`, "scout", club({ line: ["e2e4", "g1f3", "f1b5", "b5c6"], moves: 4, taps, pace: 1500 }), { look }])),
+  ...["base", "fan", "ahead"].map((look) => ["desktop", `still-${look}`, "scout", frames, { look, video: false }]),
   ...[21, 22, 23, 24, 25, 26].map((seed) => ["desktop", `casual${seed}`, "scout", casual(), { video: false, seed }]),
-  ...Object.keys(KINDS).map((kind) => ["desktop", `kind-${kind}`, "scout", clip(kind)]), ["phone", "kind-pin", "scout", clip("pin")],
   ["desktop", "careless", "scout", game(STYLES.careless, { quick: true, moves: 16, sweep: 3 }), { seed: 11 }],
   ["phone", "taps", "scout", game(STYLES.natural, { shots: [1, 2], moves: 7, quick: true })],
-  ["phone", "retap", "scout", retap],
+  ["phone", "retap", "scout", retap, { look: "fan" }],
   ["small", "look", "scout", look, { video: false }], ["tablet", "look", "scout", look, { video: false }], ["laptop", "look", "scout", look, { video: false }], ["landscape", "look", "scout", look, { video: false }],
   ["desktop", "idle", "scout", async (v) => { for (let i = 0; i < 9; i++) { await v.wait(i ? 180 : 4100); await v.shot(`${i}`); } }, { video: false }],
   ["desktop", "again", "scout", again, { seed: 3 }],
