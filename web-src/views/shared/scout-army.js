@@ -5,32 +5,32 @@ import { playSound } from "../../core/sound.js";
 import { createFinale } from "./finale.js";
 import { createWalk } from "./men.js";
 import { centerOf, nameOf } from "./position-marks.js";
-import { createFan } from "./scout-fan.js";
-import { createForesight } from "./scout-mind.js";
-import { createSpring, curve, inOut, lerp, out, ribbon, stillMotion, svgEl } from "./stage.js";
+import { createForesight, decide } from "./scout-mind.js";
+import { TAU, createSpring, inOut, lerp, out, stillMotion, svgEl } from "./stage.js";
 import { createTaken } from "./taken.js";
 
 // Scout's first screen: know the answer before you move. While the visitor holds
-// a man over a square, the very man that will answer steps out to where it will
-// go. Sure of itself, it marches there and stands. Where the answer is a mistake
-// it creeps, looks back and slides, and its whole army shrinks from the square.
-// Let go, and that is what it plays. Distances are in squares.
+// a man the present stands still, in the dark, and the very man that will answer
+// steps out to where it will go. Where that gives something up the board cracks
+// under it, the more the wider. Let go, time goes on, and that is what it plays.
+// Distances are in squares.
 
+const FIRST = 1000, AGAIN = 5000; // before a man shows a visitor who has not touched anything that it can be moved
+const OPENERS = ["e2e4", "g1f3", "d2d4", "b1c3", "c2c4", "f1c4", "g2g3", "b2b3"];
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const BROKEN = 0.75; // the worry that shakes the whole army
 const READ = 480, LONGEST = 1900; // how long an answer to a tap is there to see before the move is made, and how long it is waited for
 
 export function mountShow({ host, board, clock, stack, line, tell }) {
   const { tween, wait, every } = clock, finale = createFinale({ board, clock }), showTaken = createTaken({ board, line, clock }), walk = createWalk({ board, clock }), foresight = createForesight();
   const ground = svgEl("svg", { class: "ground", viewBox: "0 0 8 8", "aria-hidden": "true" });
-  const cord = svgEl("path", { class: "cord" }, ground), pit = svgEl("g", {}, ground);
+  const dusk = new Map(Array.from({ length: 64 }, (_, i) => [nameOf(i % 8, i >> 3), svgEl("rect", { class: "dusk", x: i % 8, y: i >> 3, width: 1.01, height: 1.01 }, ground)])), pit = svgEl("g", {}, ground);
   stack.append(ground);
-  const look = localStorage.getItem("scout-look") || "base"; // review only: base, fan or ahead
-  board.board.dataset.look = look;
-  const fan = createFan(ground);
   let chess = new Chess(), over = false, work = new AbortController(), rate = 1;
   let now = 0, under = null, holding = null, worth = null;
   let seen = null; // the move being weighed: { uci, plan }
-  let tapped = null; // a man put on a square with a tap: { uci, since, read }
+  let tapped = null; // a man put on a square with a tap: { uci, since, from, at, read }, `shown` where nobody tapped
+  let showing = null; // the square of a man that shows it can be moved
   const stopped = (error) => { if (error?.name !== "AbortError") throw error; };
   const manOn = (at) => board.squares.get(at)?.querySelector(".piece:not(.piece-caught)");
 
@@ -59,7 +59,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     if (upto !== null) return upto;
     const ms = now - since;
     if (ms < 0) return 0;
-    if (!worry) return 1;
+    if (worry < BROKEN) return 1;
     if (stillMotion()) return 0.8;
     if (ms < 280) return 0.55;
     if (ms < 280 + 260 * worry) return 0.55 - 0.35 * worry;
@@ -78,17 +78,17 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
 
   const swell = createSpring(0, 90, 19); // how far the board has given way under a worried man
   let split = null, shoved = null;
-  function breakUp(at) {
+  function breakUp(at, worry) {
     if (split === at) return;
     split = at;
     pit.replaceChildren();
     swell.at = 0;
-    const { x, y } = centerOf(at), rim = (a) => 0.49 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
-    svgEl("rect", { x: x - 0.5, y: y - 0.5, width: 1, height: 1 }, pit);
-    // Each crack runs from the middle to the square's edge, and forks once.
-    for (let i = 0; i < 6; i++) {
-      const a = i * 1.05 + 0.35 + 0.3 * Math.sin(i * 2.3), long = rim(a), point = (k, off) => `${(x + Math.cos(a + off) * long * k).toFixed(3)} ${(y + Math.sin(a + off) * long * k).toFixed(3)}`;
-      svgEl("path", { d: `M${x} ${y}L${point(0.38, 0.22)}L${point(0.62, -0.1)}L${point(1, 0)}M${point(0.62, -0.1)}L${point(0.86, -0.42)}`, pathLength: 1, "stroke-dasharray": 1 }, pit);
+    const { x, y } = centerOf(at), count = Math.round(lerp(2, 7, worry)), reach = lerp(0.95, 1.9, worry), rim = (a) => 0.49 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+    pit.style.setProperty("--broad", lerp(0.035, 0.075, worry).toFixed(3));
+    // Each crack runs from the middle over the square's edge, and forks once.
+    for (let i = 0; i < count; i++) {
+      const a = i * TAU / count + 0.6 + 0.35 * Math.sin(i * 2.3 + x), long = rim(a) * reach * (0.85 + 0.15 * Math.sin(i * 4.1)), point = (k, off) => `${(x + Math.cos(a + off) * long * k).toFixed(3)} ${(y + Math.sin(a + off) * long * k).toFixed(3)}`;
+      svgEl("path", { d: `M${x} ${y}L${point(0.3, 0.26)}L${point(0.55, -0.12)}L${point(0.78, 0.09)}L${point(1, 0)}M${point(0.55, -0.12)}L${point(0.8, -0.4)}`, pathLength: 1, "stroke-dasharray": 1 }, pit);
     }
   }
   // A white man in the way is shouldered aside.
@@ -100,17 +100,17 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
 
   function paint(ms) {
     const still = stillMotion(), square = board.board.clientWidth / 8, t = now;
-    let tie = "";
     for (const man of army.values()) {
       const el = manOn(man.square), { x, y, fear, squash, act, home, phase } = man;
       if (!el) continue;
       const on = act ? courage(act) : 0, goal = act ? { x: (act.to.x - home.x) * on, y: (act.to.y - home.y) * on } : { x: 0, y: 0 };
       [x.to, y.to] = [goal.x, goal.y];
-      x.pull = y.pull = act?.worry ? 170 : 480;
-      x.drag = y.drag = act?.worry ? 21 : 38;
+      const broken = act?.worry >= BROKEN;
+      x.pull = y.pull = broken ? 170 : 480;
+      x.drag = y.drag = broken ? 21 : 38;
       for (const spring of [x, y, fear, squash]) spring.step(ms);
       const left = Math.hypot(goal.x - x.at, goal.y - y.at), out = Math.hypot(x.at, y.at);
-      if (act && on && !act.landed && left < 0.08 && !act.worry) { act.landed = true; squash.speed = -5; }
+      if (act && on && !act.landed && left < 0.08 && !broken) { act.landed = true; squash.speed = -5; }
       if (act?.leads && act.at === seen?.uci.slice(2, 4) && chess.turn() === "w" && on && left < 0.5) clear(act.at);
       const f = Math.max(0, act?.leads ? act.worry * Math.min(1, out * 2) : fear.at), shake = still ? 0 : Math.sin(t / 23 + phase) * f;
       // Those who watch lean away and duck.
@@ -131,20 +131,11 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       board.squares.get(man.square).classList.toggle("is-out", busy);
       board.squares.get(man.square).classList.toggle("is-carried", out > 0.05);
       el.style.transform = busy ? `translate(${(dx * square).toFixed(2)}px, ${(dy * square).toFixed(2)}px) rotate(${turn.toFixed(2)}deg) scale(${(1 / Math.sqrt(tall)).toFixed(3)}, ${tall.toFixed(3)})` : "";
-      // What ties it to its square: taut while it is sure, slack and shaking when not.
-      if (out > 0.12 && look === "base") {
-        const end = { x: home.x + dx, y: home.y + dy + 0.12 }, points = curve(home, end, man.type === "n" ? 0.12 : 0, 18);
-        if (!still) points.forEach((point, i) => { const k = i / 18, wave = Math.sin(k * 11 + t / 60) * 0.11 * f * Math.sin(Math.PI * k); point[0] += wave * (end.y - home.y) / out; point[1] -= wave * (end.x - home.x) / out; });
-        tie += ribbon(points, (k) => lerp(0.42, act?.worry ? 0.07 : 0.2, out > 0.5 ? k : k * 2 * out));
-      }
     }
-    cord.setAttribute("d", tie);
-    const leader = acting();
-    fan.paint(now, leader && { x: leader.home.x + leader.x.at, y: leader.home.y + leader.y.at });
     swell.step(ms);
     const open = Math.max(0, Math.min(1, swell.at));
-    for (const crack of pit.children) crack.setAttribute("stroke-dashoffset", 1 - Math.min(1, open * 1.5));
-    pit.style.opacity = open > 0.03 ? 0.3 + 0.7 * open : 0;
+    for (const crack of pit.children) crack.setAttribute("stroke-dashoffset", 1 - open);
+    pit.style.opacity = open > 0.03 ? 1 : 0;
   }
 
   // The visitor's man is raised clear of the one that would take it, and what it
@@ -177,15 +168,12 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     // The same man on the same errand goes on with it.
     if (!(plan && old?.square === plan.uci.slice(0, 2) && old.act.at === at && old.act.worry === plan.worry)) {
       recall();
-      // The moves it might make give way to the one it will, and it follows.
-      const lead = plan && look === "fan" && !stillMotion() ? fan.start(plan.likely, now) : 0;
-      if (plan) send(plan.uci, plan.worry, { since: now + lead });
+      if (plan) send(plan.uci, plan.worry);
     }
-    if (!plan) fan.stop();
     lightUp();
-    frighten(plan?.worry || 0, at);
-    if (plan?.worry) breakUp(at);
-    swell.to = 0.75 * (plan?.worry || 0);
+    frighten(plan?.worry >= BROKEN ? plan.worry : 0, at);
+    if (plan?.worry) breakUp(at, plan.worry);
+    swell.to = plan?.worry ? 0.55 : 0;
     if (chess.turn() === "w") shove(at && at !== seen?.uci.slice(2, 4) && chess.get(at)?.color === "w" ? at : null);
   }
 
@@ -194,11 +182,10 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   // square where the man comes down.
   let still = false;
   function lightUp(from = null) {
-    if (look !== "ahead") return;
-    const held = chess.turn() === "w" && !over ? holding || tapped?.uci.slice(0, 2) : null, ways = seen ? [seen.uci, seen.plan?.uci] : [], lit = new Set([held, ...ways.flatMap((uci) => (uci ? [uci.slice(0, 2), uci.slice(2, 4)] : []))]);
-    if (from || !!held !== still) for (const [name, cell] of board.squares) cell.style.setProperty("--late", `${Math.round(gap(centerOf(name), centerOf(from || held || "e4")) * (held ? 16 : 48))}ms`);
+    const held = chess.turn() === "w" && !over ? holding || showing || tapped?.uci.slice(0, 2) : null, ways = seen ? [seen.uci, seen.plan?.uci] : [], lit = new Set([held, ...ways.flatMap((uci) => (uci ? [uci.slice(0, 2), uci.slice(2, 4)] : []))]);
+    if (from || !!held !== still) for (const [name, shade] of dusk) shade.style.setProperty("--late", `${Math.round((held ? 60 : 0) + gap(centerOf(name), centerOf(from || held || "e4")) * (held ? 16 : 45))}ms`);
     still = !!held;
-    for (const [name, cell] of board.squares) cell.classList.toggle("is-still", still && !lit.has(name));
+    for (const [name, shade] of dusk) shade.classList.toggle("is-on", still && !lit.has(name));
   }
 
   // ----- It moves -------------------------------------------------------------
@@ -218,7 +205,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
 
   async function reply({ uci, worry, instead }, signal) {
     const to = uci.slice(2, 4), took = to === seen.uci.slice(2, 4), other = instead && instead.slice(0, 2) !== uci.slice(0, 2) ? instead : null;
-    if (worry) {
+    if (worry >= BROKEN) {
       // It knows better: it goes back, another nearly goes, and still it goes.
       await go(uci, 0.06, 300 + 200 * worry, signal);
       if (other) {
@@ -246,9 +233,13 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     strike(to, worry ? 0.7 + 0.7 * worry : 0.9);
     man.squash.speed = worry ? -8 : -6;
     if (!worry) return;
+    // The crack that was seen coming runs on.
+    split = null;
+    breakUp(to, worry);
+    swell.at = 0.55;
+    swell.to = 1;
+    if (worry < BROKEN) return;
     playSound("capture");
-    breakUp(to);
-    swell.to = 0.6 + 0.4 * worry;
     board.squares.get(to).classList.add("is-shaken");
     frighten(worry * 1.3, to);
     man.fear.to = 0;
@@ -295,11 +286,9 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       const found = await plan;
       if (signal.aborted || !found) return;
       worth = found.score;
-      if (!known) { if (!seen.plan) answer(found); await wait(found.worry ? 850 : 260, signal); }
-      // Let go early, the lines still settle first.
-      await wait(Math.max(0, (acting()?.act.since ?? now) - now), signal);
-      if (look === "ahead") await wait(170, signal);
-      globalThis.scoutLog?.push({ fen: chess.fen(), white: uci, uci: found.uci, wrong: !!found.worry, score: found.score, doubt: null }); // review only
+      if (!known) { if (!seen.plan) answer(found); await wait(found.worry >= BROKEN ? 850 : 260, signal); }
+      await wait(170, signal);
+      globalThis.scoutLog?.push({ fen: chess.fen(), white: uci, uci: found.uci, worry: found.worry, instead: found.instead, score: found.score, doubt: null }); // review only
       await reply(found, signal);
     } catch (error) { stopped(error); }
   }
@@ -307,7 +296,6 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     calm();
     recall();
     frighten(0);
-    fan.stop();
     clear(null);
     worth = null;
     void walk(chess, plies, () => {
@@ -343,8 +331,8 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     const { uci, since, from } = tapped, a = centerOf(uci.slice(0, 2)), b = centerOf(uci.slice(2, 4)), k = stillMotion() ? 1 : inOut(Math.min(1, (now - since) / 200)), square = board.board.clientWidth / 8, act = acting()?.act;
     tapped.at = { x: lerp(from.x, b.x - a.x, k), y: lerp(from.y, b.y - a.y, k) };
     manOn(uci.slice(0, 2)).style.translate = `${tapped.at.x * square}px ${(tapped.at.y - 0.16 * Math.sin(Math.PI * k) - 0.1 - (cleared ? 0.75 : 0)) * square}px`;
-    if (act && (act.landed || act.worry) && now > act.since) tapped.read ??= now + (act.worry ? 700 : 0);
-    if (now > (tapped.read ?? Infinity) + READ || now - since > LONGEST) void play(uci, { carried: true });
+    if (act && (act.landed || act.worry >= BROKEN)) tapped.read ??= now + (act.worry >= BROKEN ? 700 : 0);
+    if (!tapped.shown && (now > (tapped.read ?? Infinity) + READ || now - since > LONGEST)) void play(uci, { carried: true });
   }
   board.board.addEventListener("pointerdown", (event) => {
     under = squareUnder(event);
@@ -356,11 +344,48 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     tapped = { uci, since: now, from: tapped?.at || { x: 0, y: 0 }, read: null };
     board.squares.get(uci.slice(0, 2)).classList.add("is-lifted");
   }, true);
-  // The visitor takes a man in hand: the other side looks up.
-  function lookUp(from) {
-    if (stillMotion()) return;
-    for (const { square, home } of army.values()) manOn(square)?.animate({ translate: ["0 0", "0 -7%", "0 0"], scale: ["1", ".97 1.06", "1"] }, { duration: 260, delay: gap(home, centerOf(from)) * 22, easing: "ease-out" });
+  // Until the visitor first touches anything, a man of theirs shows what they can
+  // do: it is picked up, held over a square until the answer is seen, and put back
+  // as if nothing had been.
+  const invites = new AbortController();
+  let endShow = null;
+  async function lead(uci, signal) {
+    const from = uci.slice(0, 2), man = manOn(from), worn = [[from, "selected"], [from, "is-lifted"], ...board.legalMoves.filter((it) => it.startsWith(from)).map((it) => [it.slice(2, 4), "legal"])];
+    const lift = (x, y) => { man.style.translate = `${x * board.board.clientWidth / 8}px ${y * board.board.clientWidth / 8}px`; };
+    const hop = () => man.animate({ translate: ["0 0", "0 -16%", "0 0", "0 -9%", "0 0"] }, { duration: 620, easing: "ease-in-out" });
+    if (stillMotion()) return void hop();
+    endShow = () => {
+      endShow = showing = null;
+      if (tapped?.shown) tapped = null;
+      for (const [at, name] of worn) board.squares.get(at).classList.remove(name);
+      man.style.translate = "";
+      foresee(null);
+      lightUp();
+    };
+    for (const [at, name] of worn) board.squares.get(at).classList.add(name);
+    showing = from;
+    lightUp();
+    await tween(260, (k) => lift(0, -0.16 * k), { signal });
+    tapped = { uci, since: now, from: { x: 0, y: 0 }, read: null, shown: true };
+    await wait(1050, signal);
+    const { at } = tapped;
+    tapped = null;
+    await tween(300, (k) => lift(at.x * (1 - k), (at.y - 0.1) * (1 - k)), { signal });
+    endShow();
+    hop();
   }
+  async function invite({ signal }) {
+    await wait(FIRST, signal);
+    // Another man each time, sooner one whose move is answered badly.
+    for (let last = null, tries = 0; ; tries++) {
+      const worry = (uci) => foresight.known(uci).worry, [best] = OPENERS.filter((uci) => foresight.known(uci) && uci.slice(0, 2) !== last).sort((a, b) => worry(b) - worry(a)), ready = best && (worry(best) || tries > 6);
+      if (ready) await lead(best, signal);
+      if (ready) last = best.slice(0, 2);
+      await wait(ready ? AGAIN : 200, signal);
+    }
+  }
+  for (const kind of ["pointerdown", "keydown"]) document.addEventListener(kind, () => { invites.abort(); endShow?.(); }, { capture: true, once: true });
+
   let before = null;
   every((t) => {
     const ms = Math.min(64, t - (before ?? t));
@@ -371,10 +396,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       if (held !== holding) {
         holding = held;
         lightUp();
-        if (held) {
-          if (look !== "ahead") lookUp(held);
-          foresight.first(board.legalMoves.filter((uci) => uci.startsWith(held)));
-        }
+        if (held) foresight.first(board.legalMoves.filter((uci) => uci.startsWith(held)));
       }
       if (tapped) { foresee(tapped.uci); hover(); } else foresee((held && under && under !== held && board.legalMoves.find((uci) => uci.startsWith(held + under))) || null);
     }
@@ -382,8 +404,20 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     return true;
   });
 
+  globalThis.scoutDecide = decide; // review only
+  globalThis.scoutChess = async () => ({ Chess }); // review only
+  let deep = null; // review only
+  globalThis.scoutDeep = async (fen) => { // review only
+    const { createEngineProvider } = await import("../../engine/stockfish-provider.js"), { waitForEngineSearch } = await import("../../engine/engine-search-wait.js"), first = !deep;
+    deep ||= createEngineProvider({ maxDepth: 16, maxMultipv: 10 });
+    await deep[first ? "open" : "update"]({ fen, multipv: 10 });
+    const { pvs } = await waitForEngineSearch(deep, { timeoutMs: 20000, fen });
+    return pvs.filter((pv) => pv?.pv_uci?.length).map((pv) => ({ uci: pv.pv_uci[0], score: -(pv.mate_in == null ? pv.score_cp / 100 : Math.sign(pv.mate_in) * 100) }));
+  };
   globalThis.scoutReview = (sans) => { chess = new Chess(); for (const san of sans.split(" ")) chess.move(san); show(); }; // review only
   globalThis.scoutWeigh = (fen) => import("./sparring.js").then((it) => it.weigh(fen, 10)); // review only
   show();
+  foresight.first(OPENERS);
+  void invite(invites).catch(stopped);
   return { play: (uci) => void play(uci), undo: () => rewind(chess.turn() === "b" ? 1 : 2), again: () => rewind(chess.history().length) };
 }

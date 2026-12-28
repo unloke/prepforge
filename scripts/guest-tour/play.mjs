@@ -28,7 +28,6 @@ const judge = ({ fen, uci, doubt }) => { const c = new Chess(fen), before = prey
 async function visit(kind, name, page0, script, options = {}) {
   seed = options.seed || 7;
   const ctx = await browser.newContext({ ...VIEW[kind], serviceWorkers: "block", ...options.context, ...(VIDEO && options.video !== false ? { recordVideo: { dir: `${OUT}/video/${kind}-${name}`, size: VIEW[kind].viewport } } : {}) });
-  if (options.look) await ctx.addInitScript((look) => localStorage.setItem("scout-look", look), options.look);
   const page = await ctx.newPage(), errors = [], t0 = Date.now();
   page.setDefaultTimeout(12000);
   page.on("pageerror", (e) => errors.push(e.message));
@@ -54,7 +53,7 @@ async function visit(kind, name, page0, script, options = {}) {
   };
   const press = async (x, y) => { if (VIEW[kind].hasTouch) await page.touchscreen.tap(x, y); else { await page.mouse.move(x, y, { steps: 8 }); await page.mouse.down(); await page.mouse.up(); } };
   // Which black man has stepped out, and to where.
-  const shadow = () => page.evaluate((id) => { const root = document.querySelector(id), box = root.getBoundingClientRect(), cell = [...root.querySelectorAll(".square.is-carried")].find((sq) => /[a-z]/.test(sq.dataset.piece || "")), r = cell?.querySelector(".piece").getBoundingClientRect(); return { kind: "", light: cell ? 1 : 0, slip: Number(document.querySelector(".ground > g:not(.fan)")?.style.opacity || 0) > 0, at: r ? cell.dataset.square + "-" + "abcdefgh"[Math.floor(((r.left + r.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((r.top + r.height / 2 - box.top) / box.height) * 8)) : "none" }; }, id);
+  const shadow = () => page.evaluate((id) => { const root = document.querySelector(id), box = root.getBoundingClientRect(), cell = [...root.querySelectorAll(".square.is-carried")].find((sq) => /[a-z]/.test(sq.dataset.piece || "")), r = cell?.querySelector(".piece").getBoundingClientRect(); return { kind: "", light: cell ? 1 : 0, slip: Number(document.querySelector(".ground > g")?.style.opacity || 0) > 0, at: r ? cell.dataset.square + "-" + "abcdefgh"[Math.floor(((r.left + r.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((r.top + r.height / 2 - box.top) / box.height) * 8)) : "none" }; }, id);
   // Carries a man over squares with a mouse, or with a finger where the browser can.
   const cdp = VIEW[kind].hasTouch && VIDEO ? await ctx.newCDPSession(page) : null;
   let spot = null;
@@ -181,16 +180,16 @@ const casual = ({ stay = false, moves = 7, pace = 620, shots = false, plan = nul
 };
 // A club player's White: its plan while that is sound, else the engine's move, and
 // recaptures. `line` plays given moves instead, while they are legal.
-const club = ({ plan = [], line = null, moves = 9, taps = 99, pace = 2600 } = {}) => async (v) => {
+const club = ({ plan = [], line = null, moves = 9, taps = 99, pace = 2600, intro = 1300, hover = false } = {}) => async (v) => {
   const played = [];
-  await v.wait(1300);
+  await v.wait(intro);
   for (let i = 0; i < moves; i++) {
     const { fen, right, over } = await v.read(); if (over) break;
     const chess = legal(fen, right); if (!chess?.moves().length) break;
     const legalAll = chess.moves({ verbose: true }), lines = (await v.page.evaluate((f) => globalThis.scoutWeigh(f), chess.fen())) || [], top = lines[0]?.score ?? 0;
     const near = lines.filter(({ score }) => score > top - 0.45), fits = (uci) => near.some((it) => it.uci === uci);
     const uci = line ? (legalAll.some((m) => m.lan === line[i]) ? line[i] : near[0].uci) : plan.find(fits) || near[0]?.uci || legalAll[0].lan;
-    const from = uci.slice(0, 2), to = uci.slice(2, 4), before = (await v.read()).men, via = line ? (i ? [] : ["e3"]) : near.map((it) => it.uci).filter((it) => it.startsWith(from) && it !== uci).map((it) => it.slice(2, 4)).slice(0, i % 2 ? 1 : 0);
+    const from = uci.slice(0, 2), to = uci.slice(2, 4), before = (await v.read()).men, others = [...new Set(legalAll.filter((m) => m.from === from && m.to !== to && safeOf(chess, m)).map((m) => m.to))].slice(0, i % 2 ? 2 : 1), via = hover ? others : line ? (i ? [] : ["e3"]) : near.map((it) => it.uci).filter((it) => it.startsWith(from) && it !== uci).map((it) => it.slice(2, 4)).slice(0, i % 2 ? 1 : 0);
     if (i >= taps) { const a = await v.at(from), b = await v.at(to); await v.page.touchscreen.tap(a.x, a.y); await v.wait(500); await v.page.touchscreen.tap(b.x, b.y); }
     else { await v.hand.down(from); await v.wait(200); for (const sq of [...via, to]) { await v.hand.over(sq); await v.wait(pace); } await v.hand.up(); }
     const start = Date.now(); let now;
@@ -233,13 +232,48 @@ const frames = async (v) => {
   await v.hand.over("b5", 5); for (let i = 0; i < 13; i++) { await v.shot(`h${String(i).padStart(2, "0")}`); }
   await v.wait(500); await v.hand.up(); for (let i = 0; i < 14; i++) await v.shot(`r${String(i).padStart(2, "0")}`);
 };
+// Touches the board in the middle of the invitation: the same tap has to count.
+const cutIn = async (v) => {
+  await v.page.waitForSelector("#first-board-scout .square.is-lifted"); await v.wait(700); await v.shot("1-shown");
+  const a = await v.at("d2"); await v.page.touchscreen.tap(a.x, a.y); await v.wait(60); await v.shot("2-tapped");
+  v.say({ seen: `selected ${await v.page.locator("#first-board-scout .square.selected").getAttribute("data-square")}` });
+  const b = await v.at("d4"); await v.page.touchscreen.tap(b.x, b.y); await v.wait(2500); await v.shot("3-played"); v.say({ seen: `d4=${(await v.read()).men.d4}` });
+};
+// Whole games without the screen: how often Black gives something up, and whether a deeper look agrees.
+const census = (part) => async (v) => {
+  await v.wait(1500);
+  const got = await v.page.evaluate(async ({ part }) => {
+    let seed = 11 + part * 100; const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    const { Chess } = await globalThis.scoutChess(), games = [], t0 = Date.now();
+    while (Date.now() - t0 < 200000 && games.length < 12) {
+      const c = new Chess(), turns = []; let was = null;
+      for (let i = 0; i < 10 && !c.isGameOver(); i++) {
+        const lines = await globalThis.scoutWeigh(c.fen()), near = lines.filter(({ score }) => score > lines[0].score - 0.5).slice(0, 6), would = [];
+        for (const { uci } of near) { c.move(uci); const p = c.isGameOver() ? null : await globalThis.scoutDecide(c.fen(), was); c.undo(); would.push(p?.worry || 0); }
+        const k = Math.floor(rand() * near.length); c.move(near[k].uci); if (c.isGameOver()) break;
+        const plan = await globalThis.scoutDecide(c.fen(), was), fen = c.fen(), white = c.history().at(-1); was = plan.score;
+        const deep = plan.worry ? await globalThis.scoutDeep(fen) : null, best = deep?.[0], mine = deep?.find((l) => l.uci === plan.uci);
+        turns.push({ white, black: c.move(plan.uci).san, fen, uci: plan.uci, worry: plan.worry, near: near.length, would: would.filter(Boolean).length, deep: deep ? (mine ? best.score - mine.score : 9) : null });
+      }
+      games.push(turns);
+    }
+    return games;
+  }, { part });
+  for (const turns of got) v.say({ game: turns.map((t) => ({ ...t, ...judge({ fen: t.fen, uci: t.uci }) })) });
+};
 const RUNS = [
-  ...["base", "fan", "ahead"].flatMap((look) => [["desktop", 99], ["phone", 2]].map(([kind, taps]) => [kind, `first-${look}`, "scout", club({ line: ["e2e4", "g1f3", "f1b5", "b5c6"], moves: 4, taps, pace: 1500 }), { look }])),
-  ...["base", "fan", "ahead"].map((look) => ["desktop", `still-${look}`, "scout", frames, { look, video: false }]),
+  ["desktop", "demo", "scout", club({ plan: ["e2e4", "g1f3", "f1c4", "d2d3", "e1g1", "c2c3", "b1c3", "h2h3", "f1e1", "c1e3"], moves: 9, pace: 1000, intro: 5200, hover: true })],
+  ["phone", "demo", "scout", club({ plan: ["d2d4", "c2c4", "b1c3", "g1f3", "c1g5", "e2e3", "f1d3", "e1g1", "h2h3"], moves: 9, taps: 3, pace: 1000, intro: 5200, hover: true })],
+  ["desktop", "demo2", "scout", club({ plan: ["d2d4", "g1f3", "c1f4", "e2e3", "f1d3", "e1g1", "c2c3", "b1d2", "h2h3"], moves: 9, pace: 1000, intro: 5200, hover: true })],
+  ["phone", "demo2", "scout", club({ plan: ["e2e4", "g1f3", "b1c3", "f1b5", "e1g1", "d2d3", "c1g5", "h2h3", "f1e1"], moves: 9, taps: 3, pace: 1000, intro: 5200, hover: true })],
+  ["desktop", "invite", "scout", async (v) => { for (let i = 0; i < 34; i++) { await v.shot(String(i).padStart(2, "0")); await v.wait(60); } }, { video: false }],
+  ["phone", "cut", "scout", cutIn, { video: false }],
+  ["desktop", "still", "scout", frames, { video: false }], ["desktop", "still-dark", "scout", frames, { video: false, context: { colorScheme: "dark" } }],
+  ["desktop", "census0", "scout", census(0), { video: false }], ["desktop", "census1", "scout", census(1), { video: false }],
   ...[21, 22, 23, 24, 25, 26].map((seed) => ["desktop", `casual${seed}`, "scout", casual(), { video: false, seed }]),
   ["desktop", "careless", "scout", game(STYLES.careless, { quick: true, moves: 16, sweep: 3 }), { seed: 11 }],
   ["phone", "taps", "scout", game(STYLES.natural, { shots: [1, 2], moves: 7, quick: true })],
-  ["phone", "retap", "scout", retap, { look: "fan" }],
+  ["phone", "retap", "scout", retap],
   ["small", "look", "scout", look, { video: false }], ["tablet", "look", "scout", look, { video: false }], ["laptop", "look", "scout", look, { video: false }], ["landscape", "look", "scout", look, { video: false }],
   ["desktop", "idle", "scout", async (v) => { for (let i = 0; i < 9; i++) { await v.wait(i ? 180 : 4100); await v.shot(`${i}`); } }, { video: false }],
   ["desktop", "again", "scout", again, { seed: 3 }],

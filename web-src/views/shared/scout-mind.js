@@ -1,25 +1,25 @@
 import { Chess } from "chess.js";
 import { WORTH, centerOf, gainOn, repliesTo, inBook } from "./position-marks.js";
-import { openingBook, positionOf } from "../../opening-start.js";
-import { leftHanging, pressureOf } from "./scout-pressure.js";
 import { weigh } from "./sparring.js";
 
 // What Scout's opponent will answer to a move, decided before the move is made
-// and then kept to: what looks right to a club player's eye, among the moves that
-// are. It leaves nothing to be taken. The harder a move presses it, the less exact
-// it is, and now and then what looks right gives something away.
+// and then kept to. It answers as a club player would: with the usual moves, and
+// among those not always the best. What it gives up that way is its worry, from 0
+// to 1. It leaves nothing to be taken.
 
-const WRONG = 0.8, BLUNDER = 1.5; // pawns given away by a mistake
+const LEAST = 0.3, FULL = 1.1; // pawns given up: the first worry, and the greatest
 const TIDY = 1; // what it gives up rather than leave a man to be taken, or all but a pawn's lead
-const HARD = 0.24; // the pressure that a mistake takes
-const TASTE = 2.6; // how much worse a move may look and still be the one it plays
-const SOUND = 1; // a visitor's move that gives away more than this misleads nobody
-const LOST = -3, MATE = 50, SAFE = 0.35, LINES = 10;
+const LAX = 0.5; // how often it is content with a move that is only usual
+const TASTE = 2.6; // how much worse a move may look and still be one that it plays
+const SOUND = 1; // a visitor's move that gives away more than this is punished
+const LOST = -3, MATE = 50, LINES = 10;
 const NEARBY = 8;
 const middle = (square) => { const { x, y } = centerOf(square); return 3.5 - Math.max(Math.abs(x - 4), Math.abs(y - 4)); };
-const isNamed = (fen) => openingBook().names.has(positionOf(fen)) || inBook(fen);
 const menOf = (chess, color) => chess.board().flat().filter((man) => man?.color === color && man.type !== "k");
 const loose = (chess, color) => Math.max(0, ...menOf(chess, color).map(({ square }) => gainOn(chess, square, color === "w" ? "b" : "w")));
+// What White could win at once from the men that Black leaves standing: `took` is
+// what Black has just taken on `to`, which pays for a man lost there.
+export const leftHanging = (chess, to = null, took = null) => Math.max(0, ...menOf(chess, "b").map(({ square }) => gainOn(chess, square, "w") - (square === to && took ? WORTH[took] : 0)));
 const leaves = (chess, me, { to, captured }) => (me === "b" ? leftHanging(chess, to, captured) : loose(chess, me));
 
 // The moves that catch the eye, best looking first: develop, take, castle, hold
@@ -57,40 +57,35 @@ export function eye(chess, also = new Set()) {
 
 // Between moves as good as each other it has its moods, always the same ones for
 // the same position.
-const whim = (fen, uci) => 0.9 * (([...fen, ...uci].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9973, 7) % 100) / 100);
+const whim = (...words) => ([...words.join("")].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9973, 7) % 100) / 100;
 
 // Chooses among the engine's `lines` ([{ uci, score }], best first). `was` is what
-// the opponent's position was worth before the visitor's move, and `pressure` how
-// hard that move presses, from 0 to 1.
-export function choose(chess, all, was = null, pressure = 0) {
+// the opponent's position was worth before the visitor's move, and `usual` what the
+// named openings play here, most usual first.
+export function choose(chess, all, was = null, usual = []) {
   // It never goes for the visitor's king, and lets go of a game that it has won.
-  const calm = all.filter(({ score }) => score < MATE), lines = calm.length ? calm : all.slice(-1);
-  const [best] = lines, given = new Map(lines.map(({ uci, score }) => [uci, best.score - score])), tidy = Math.max(TIDY, best.score - 1), seen = eye(chess, new Set(given.keys())).filter(({ mate }) => !mate);
-  const least = Math.min(...seen.filter(({ uci }) => given.get(uci) <= tidy).map(({ lost }) => lost)), clean = seen.filter(({ lost }) => lost <= least), fen = chess.fen(), most = Math.max(BLUNDER, 0.8 * best.score);
-  const named = (uci) => { chess.move(uci); const is = isNamed(chess.fen()); chess.undo(); return is; };
-  // What it may play in error looks as good as anything, and hangs nothing.
-  const misled = pressure >= HARD && best.score > LOST && (was === null || best.score - was < SOUND);
-  const wrong = misled && !clean[0]?.wins && clean.slice(0, 3).find(({ uci, looks }) => looks >= clean[0].looks - TASTE && given.get(uci) >= WRONG && given.get(uci) <= most && !named(uci));
-  const taste = ({ uci, looks }) => looks + whim(fen, uci), rank = (slack) => clean.filter(({ uci }) => given.get(uci) <= slack).sort((a, b) => taste(b) - taste(a));
-  const close = rank(SAFE + 0.4 * pressure), fit = close.length ? close : rank(tidy), wise = fit[0]?.uci || best.uci, uci = wrong?.uci || wise, gave = given.get(uci);
-  // What it might do here, likeliest first, as shares of one.
-  const likely = [{ uci, looks: fit[0]?.looks ?? 0 }, ...rank(tidy).filter((it) => it.uci !== uci)].slice(0, 6).map((it, i, [top]) => ({ uci: it.uci, share: i ? Math.min(0.8, Math.exp((taste(it) - taste(top)) / 1.5)) : 1 })), sum = likely.reduce((total, { share }) => total + share, 0);
-  return { uci, worry: wrong ? Math.min(1, 0.35 + 0.65 * (gave - WRONG) / (BLUNDER - WRONG)) : 0, instead: wrong ? wise : null, score: best.score - gave, likely: likely.map((it) => ({ ...it, share: it.share / sum })) };
+  const calm = all.filter(({ score }) => score < MATE), lines = calm.length ? calm : all.slice(-1), fen = chess.fen();
+  const [best] = lines, given = new Map(lines.map(({ uci, score }) => [uci, best.score - score])), gave = (uci) => given.get(uci) ?? Infinity;
+  const tidy = Math.max(TIDY, best.score - 1), seen = eye(chess, new Set(given.keys())).filter(({ mate }) => !mate), least = Math.min(...seen.filter(({ uci }) => gave(uci) <= tidy).map(({ lost }) => lost));
+  const clean = seen.filter(({ lost }) => lost <= least), taste = ({ uci, looks }) => looks + 0.9 * whim(fen, uci);
+  // What looks right, or is known to be played, best first.
+  const fit = usual.length ? usual.map((uci) => ({ uci })).filter(({ uci }) => gave(uci) <= FULL) : clean.filter(({ uci, looks }) => looks >= clean[0].looks - TASTE && gave(uci) <= tidy + LEAST).sort((a, b) => taste(b) - taste(a));
+  const firm = fit.find(({ uci }) => gave(uci) < LEAST)?.uci || clean.filter(({ uci }) => gave(uci) < LEAST).sort((a, b) => taste(b) - taste(a))[0]?.uci;
+  const lax = whim(fen) < LAX && best.score > LOST && !clean[0]?.wins && (was === null || best.score - was < SOUND) && fit.find(({ uci }) => gave(uci) >= LEAST)?.uci;
+  const uci = lax || firm || fit[0]?.uci || best.uci, off = gave(uci);
+  return { uci, worry: off < LEAST || off === Infinity ? 0 : Math.min(1, 0.25 + 0.75 * (off - LEAST) / (FULL - LEAST)), instead: firm || best.uci, score: best.score - (given.get(uci) ?? 0) };
 }
 
 const plans = new Map(); // by position: the plan, or the promise of one
 
 // Decides the answer to a position. Resolves to null where the game is over.
-async function decide(fen, was, pressure) {
+export async function decide(fen, was = null) {
   if (plans.has(fen)) return plans.get(fen);
   const work = (async () => {
     const chess = new Chess(fen);
     if (chess.isGameOver()) return null;
-    // An opening it knows gets the usual reply, however hard it is pressed.
-    const lines = inBook(fen) ? null : await weigh(fen, LINES);
-    if (lines?.length) return choose(chess, lines, was, isNamed(fen) ? 0 : pressure?.weight);
-    const likely = repliesTo(fen);
-    return { uci: likely[0].uci, worry: 0, instead: null, score: null, likely };
+    const usual = inBook(fen) ? repliesTo(fen).map(({ uci }) => uci) : [], lines = await weigh(fen, LINES);
+    return lines?.length ? choose(chess, lines, was, usual) : { uci: repliesTo(fen)[0].uci, worry: 0, instead: null, score: null };
   })();
   plans.set(fen, work);
   const plan = await work;
@@ -108,7 +103,7 @@ export function createForesight() {
     chess.undo();
     return fen;
   };
-  const ask = (uci) => decide(fenOf(uci), was, pressureOf(chess, uci));
+  const ask = (uci) => decide(fenOf(uci), was);
   async function pump() {
     if (busy) return;
     busy = true;
