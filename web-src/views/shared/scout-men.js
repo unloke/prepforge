@@ -128,8 +128,9 @@ export function createMen({ board, stack }) {
   // One frame. `direct(man)` says where each man is to be, how it stands and
   // what makes it tremble; what it leaves out is as at rest.
   function paint(now, ms, direct) {
-    grasp();
     const square = board.board.clientWidth / 8;
+    if (!square) return; // on a page that is not shown, whose men are to be found as they were left
+    grasp();
     for (const man of men.values()) {
       if (man.gone && !man.el) continue;
       const goal = man.gone ? { fade: 0, size: 0.7 } : direct(man), held = hand?.man === man;

@@ -4,7 +4,7 @@
 import { Chess } from "chess.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-const world = { at: 0, frames: [], due: [], men: null, rand: Math.random };
+const world = { at: 0, frames: [], due: [], men: null, away: false, rand: Math.random };
 vi.mock("../../core/sound.js", () => ({ playSound: () => {} }));
 vi.mock("./scout-men.js", async (load) => { const real = await load(); return { ...real, createMen: (deps) => (world.men = real.createMen(deps)) }; });
 // An engine that finds something about every move, after a while.
@@ -29,7 +29,7 @@ class Node_ {
   set className(names) { this.classList.add(...String(names).split(/\s+/).filter(Boolean)); }
   get lastChild() { return this.children.at(-1) || null; }
   get firstChild() { return this.children[0] || null; }
-  get clientWidth() { return SIDE; }
+  get clientWidth() { return world.away ? 0 : SIDE; }
   set innerHTML(markup) { this.children = []; this.insertAdjacentHTML("beforeend", markup); }
   setAttribute(name, value) { if (name === "class") this.className = value; this.attributes[name] = String(value); }
   append(child) { child.remove(); child.parentElement = this; this.children.push(child); }
@@ -60,7 +60,7 @@ class Node_ {
   querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
   cloneNode() { return new Node_(this.tag); }
   contains(node) { return !!node && (node === this || this.contains(node.parentElement)); }
-  getBoundingClientRect() { return this.closest(".taken") ? { left: 300, top: 410, width: 24, height: 24 } : { left: 0, top: 0, width: SIDE, height: SIDE }; }
+  getBoundingClientRect() { return this.closest(".taken") ? { left: 300, top: 410, width: 24, height: 24 } : { left: 0, top: 0, width: this.clientWidth, height: this.clientWidth }; }
   addEventListener(type, fn, options) { this.heard.push({ type, fn, capture: options === true || !!options?.capture, once: !!options?.once }); }
   removeEventListener(type, fn) { this.heard = this.heard.filter((it) => it.fn !== fn); }
   hear(event, capture) { for (const it of [...this.heard]) if (it.type === event.type && it.capture === capture) { if (it.once) this.removeEventListener(it.type, it.fn); it.fn(event); } }
@@ -103,7 +103,7 @@ async function frame(ms = 2) {
 async function mount(seed) {
   let state = seed;
   world.rand = () => { state = (state * 1103515245 + 12345) % 2147483648; return state / 2147483648; };
-  Object.assign(world, { frames: [], due: [] });
+  Object.assign(world, { frames: [], due: [], away: false });
   const { createClock } = await import("./stage.js"), host = new Node_("div"), stack = new Node_("div"), grid = new Node_("div"), overlay = new Node_("svg"), line = new Node_("div");
   line.insertAdjacentHTML("beforeend", '<span class="first-turns"></span>');
   document.body.children = [];
@@ -149,6 +149,7 @@ describe("Scout's first screen, interrupted at any moment", () => {
       stray() { if (down) return; const man = world.men.all().find((it) => !it.black && Math.hypot(it.x.at, it.y.at) > 0.5); if (!man) return; const { x, y } = world.men.spotOf(man); goTo(x * 50, y * 50); if (pointer.x > 0 && pointer.x < 400 && pointer.y > 0 && pointer.y < 400) { send("pointerdown"); down = man.square + "a1"; } },
       finger() { send("pointerdown", { pointerId: 2, isPrimary: false }); send("pointermove", { pointerId: 2, isPrimary: false, clientX: 10, clientY: 10 }); send("pointerup", { pointerId: 2, isPrimary: false }); },
       blur() { if (!rnd(3)) { window.hear({ type: "blur" }, false); down = null; } },
+      leave() { world.away = true; },
       undo() { if (!rnd(3)) show.undo(); },
       again() { if (!rnd(8)) show.again(); },
     };
@@ -172,7 +173,7 @@ describe("Scout's first screen, interrupted at any moment", () => {
     for (let i = 0; i < 90; i++) {
       const name = Object.keys(acts)[rnd(Object.keys(acts).length)];
       if (!(name === "undo" && board.fen === new Chess().fen())) { acts[name](); done.push(name); }
-      for (let k = rnd(5) ? rnd(90) : rnd(500); k >= 0; k--) { await frame(); watch(`${i} ${done.slice(-3).join(" ")}`); }
+      for (let k = rnd(5) ? rnd(90) : rnd(500); k >= 0; k--) { await frame(); watch(`${i} ${done.slice(-3).join(" ")}`); world.away = false; }
     }
     expect(faults.slice(0, 12)).toEqual([]);
 
