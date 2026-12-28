@@ -253,12 +253,33 @@ const census = (part) => async (v) => {
         const t2 = performance.now(), k = Math.floor(rand() * near.length); c.move(near[k].uci); if (c.isGameOver()) break;
         const plan = await globalThis.scoutDecide(c.fen(), was), fen = c.fen(), white = c.history().at(-1); was = plan.score;
         const deep = plan.worry ? await Promise.race([globalThis.scoutDeep(fen).catch(() => null), new Promise((r) => setTimeout(r, 30000, null))]) : null, best = deep?.[0], mine = deep?.find((l) => l.uci === plan.uci);
-        turns.push({ white, black: c.move(plan.uci).san, fen, uci: plan.uci, worry: plan.worry, near: near.length, would: would.filter(Boolean).length, deep: deep ? (mine ? best.score - mine.score : 9) : null, weighed: Math.round(weighed), decided: Math.round((t2 - t1 - weighed) / near.length) });
+        turns.push({ white, black: c.move(plan.uci).san, fen, uci: plan.uci, worry: plan.worry, near: near.length, would: would.filter(Boolean).length, deep: deep ? best.score - (mine || deep.at(-1)).score : null, out: !!deep && !mine, weighed: Math.round(weighed), decided: Math.round((t2 - t1 - weighed) / near.length) });
       }
       return turns;
     }, { seed: 11 + part * 100 + g * 17, left: CAP - (Date.now() - t0) });
     v.say({ game: turns.map((t) => ({ ...t, ...judge({ fen: t.fen, uci: t.uci }) })) });
   }
+};
+// Every grade of crack: hunts for a held move that gives one, then lets go.
+const grades = async (v) => {
+  const found = {};
+  await v.wait(3000);
+  for (const line of ["d4 d5 c4 Nf6", "e4 c5 Nf3 d6 d4 cxd4", "e4 e5 Bc4 Bc5 d3 d6", "d4 Nf6 Bf4 e6 e3 d5", "e4 e6 d4 d5 e5 c5", "e4 d5 exd5 Qxd5 Nc3 Qa5", "e4 c6 d4 d5 Nc3 dxe4 Nxe4", "e4 e5 Nf3 Nc6 d4 exd4"]) {
+    if (Object.keys(found).length === 3) break;
+    await v.page.evaluate((l) => globalThis.scoutReview(l), line); await v.wait(600);
+    const chess = new Chess(); for (const san of line.split(" ")) chess.move(san);
+    if (chess.turn() === "b") continue;
+    const lines = await v.page.evaluate((f) => globalThis.scoutWeigh(f), chess.fen());
+    for (const { uci } of lines) {
+      const c = new Chess(chess.fen()); c.move(uci);
+      const plan = await v.page.evaluate((f) => globalThis.scoutDecide(f), c.fen()), grade = !plan?.worry ? null : plan.worry < 0.5 ? "a" : plan.worry < 0.75 ? "b" : "c";
+      if (!grade || found[grade]) continue;
+      found[grade] = `${line} ${uci} ${plan.uci} ${plan.worry.toFixed(2)}`;
+      await v.hand.down(uci.slice(0, 2)); await v.wait(150); await v.hand.over(uci.slice(2, 4)); await v.wait(1300); await v.shot(`${grade}1`);
+      await v.hand.up(); await v.wait(1500); await v.shot(`${grade}2`); break;
+    }
+  }
+  v.say({ seen: JSON.stringify(found) });
 };
 const RUNS = [
   ["desktop", "demo", "scout", club({ plan: ["e2e4", "g1f3", "f1c4", "d2d3", "e1g1", "c2c3", "b1c3", "h2h3", "f1e1", "c1e3"], moves: 9, pace: 1000, intro: 5200, hover: true })],
@@ -267,6 +288,7 @@ const RUNS = [
   ["phone", "demo2", "scout", club({ plan: ["e2e4", "g1f3", "b1c3", "f1b5", "e1g1", "d2d3", "c1g5", "h2h3", "f1e1"], moves: 9, taps: 3, pace: 1000, intro: 5200, hover: true })],
   ["desktop", "invite", "scout", async (v) => { for (let i = 0; i < 34; i++) { await v.shot(String(i).padStart(2, "0")); await v.wait(60); } }, { video: false }],
   ["phone", "cut", "scout", cutIn, { video: false }],
+  ["desktop", "grades", "scout", grades, { video: false }],
   ["desktop", "still", "scout", frames, { video: false }], ["desktop", "still-dark", "scout", frames, { video: false, context: { colorScheme: "dark" } }],
   ["desktop", "census0", "scout", census(0), { video: false }], ...[1, 2, 3].map((part) => ["desktop", `census${part}`, "scout", census(part), { video: false }]),
   ...[21, 22, 23, 24, 25, 26].map((seed) => ["desktop", `casual${seed}`, "scout", casual(), { video: false, seed }]),

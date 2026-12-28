@@ -85,7 +85,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     pit.replaceChildren();
     swell.at = 0;
     // They run in jags from where the man stands, thinner and thinner, over the edge of the square.
-    const { x, y } = centerOf(at), foot = { x, y: y + 0.16 }, count = Math.round(lerp(2, 7, worry)), reach = lerp(0.62, 1.15, worry), odd = (n) => Math.sin(n * 12.9 + x * 7.1 + y * 3.7);
+    const { x, y } = centerOf(at), foot = { x, y: y + 0.16 }, count = Math.round(lerp(2.6, 7, worry)), reach = lerp(0.8, 1.4, worry), odd = (n) => Math.sin(n * 12.9 + x * 7.1 + y * 3.7);
     cracks = [];
     const crack = (from, angle, long, broad, late = 0) => {
       const points = [[from.x, from.y]], steps = 5;
@@ -97,8 +97,8 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       return points;
     };
     for (let i = 0; i < count; i++) {
-      const angle = 0.5 + i * TAU / count + 0.4 * odd(i), long = reach * (0.85 + 0.25 * odd(i + 9)), points = crack(foot, angle, long, lerp(0.05, 0.12, worry));
-      if (worry > 0.4 && i % 2 === 0) crack({ x: points[2][0], y: points[2][1] }, angle + (i % 4 ? 0.9 : -0.9), long * 0.4, lerp(0.03, 0.06, worry), 0.4);
+      const angle = 0.5 + i * TAU / count + 0.4 * odd(i), long = reach * (0.85 + 0.25 * odd(i + 9)), points = crack(foot, angle, long, lerp(0.08, 0.15, worry));
+      if (worry > 0.4 && i % 2 === 0) crack({ x: points[2][0], y: points[2][1] }, angle + (i % 4 ? 0.9 : -0.9), long * 0.4, lerp(0.05, 0.08, worry), 0.4);
     }
   }
   // A white man in the way is shouldered aside.
@@ -185,7 +185,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     lightUp();
     frighten(plan?.worry >= BROKEN ? plan.worry : 0, at);
     if (plan?.worry) breakUp(at, plan.worry);
-    swell.to = plan?.worry ? 0.55 : 0;
+    swell.to = plan?.worry ? 0.7 : 0;
     if (chess.turn() === "w") shove(at && at !== seen?.uci.slice(2, 4) && chess.get(at)?.color === "w" ? at : null);
   }
 
@@ -239,7 +239,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     // The crack that was seen coming runs on.
     split = null;
     breakUp(to, worry);
-    swell.at = 0.55;
+    swell.at = 0.7;
     swell.to = 1;
     if (worry < BROKEN) return;
     playSound("capture");
@@ -385,7 +385,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     await wait(FIRST, signal);
     // Another man each time, sooner one whose move is answered badly.
     for (let last = null, tries = 0; ; tries++) {
-      const worry = (uci) => foresight.known(uci).worry, [best] = OPENERS.filter((uci) => foresight.known(uci) && uci.slice(0, 2) !== last).sort((a, b) => worry(b) - worry(a)), ready = best && (worry(best) || tries > 6);
+      const known = OPENERS.filter((uci) => foresight.known(uci) && uci.slice(0, 2) !== last), bad = known.find((uci) => foresight.known(uci).worry), best = bad || known[0], ready = bad || (best && tries > 6);
       if (ready) await lead(best, signal);
       if (ready) last = best.slice(0, 2);
       await wait(ready ? AGAIN : 200, signal);
@@ -413,7 +413,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
 
   globalThis.scoutDecide = decide; // review only
   globalThis.scoutChess = async () => ({ Chess }); // review only
-  globalThis.scoutDeep = (fen) => import("./sparring.js").then((it) => it.weigh(fen, 8, 15)); // review only
+  globalThis.scoutDeep = (fen) => import("./sparring.js").then((it) => it.weigh(fen, 8, 16)); // review only
   globalThis.scoutReview = (sans) => { chess = new Chess(); for (const san of sans.split(" ")) chess.move(san); show(); }; // review only
   globalThis.scoutWeigh = (fen, lines = 10) => import("./sparring.js").then((it) => it.weigh(fen, lines)); // review only
   show();
