@@ -147,10 +147,16 @@ RUNS.push(["desktop", "stump", "cuts7", cuts(7), still], ["phone", "stump", "cut
 for (const kind of ["small", "tablet", "laptop", "wide", "landscape"]) RUNS.push([kind, "mine", "look", visitor({ idle: 300, moves: 6, think: 60 }), still]);
 RUNS.push(["desktop", "mine", "dark", visitor({ idle: 300, moves: 4 }), { ...still, context: { colorScheme: "dark" } }], ["phone", "mine", "still", visitor({ idle: 300, moves: 4 }), { ...still, context: { reducedMotion: "reduce" } }], ["small", "stump", "look", stumper({ idle: 300, moves: 4, think: 60 }), still]);
 for (const seed of [2, 3, 4, 6, 8]) RUNS.push(["laptop", "mine", `game${seed}`, visitor({ idle: 300, think: 40, shots: false }), { ...still, seed: seed * 7919 }]);
-const only = (process.env.ONLY || "").split(",").filter(Boolean), mine = RUNS.filter((_, i) => i % 6 === Number(process.env.SHARD || 0)).filter(([kind, look, name]) => !only.length || only.includes(`${kind}-${look}-${name}`));
+const probe = async (v) => { await v.wait(800); for (const fen of [
+  "r1bqkb1r/pppp1pp1/3n3p/8/B2Q4/2N5/PPP2PPP/R1B2RK1 b kq - 0 9", "r1b1kb1r/pppp1pp1/3n1q1p/8/B2Q4/2N5/PPP2PPP/R1B2RK1 w kq - 1 10",
+  "r1b1kb1r/pppp1pp1/3n1q1p/8/B2Q4/2N5/PPP2PPP/R1B1R1K1 b kq - 2 10", "r1bk1b1r/pppp1pp1/3n1q1p/8/B2Q4/2N5/PPP2PPP/R1B1R1K1 w - - 3 11",
+  "r1b1k2r/ppppbpp1/3n1q1p/8/B2Q4/2N5/PPP2PPP/R1B1R1K1 w kq - 3 11"]) {
+  const c = new Chess(fen); v.say({ probe: fen, lines: (await v.page.evaluate((f) => globalThis.repWeigh(f, 15, 8), fen)).map(({ uci, score }) => `${c.moves({ verbose: true }).find((m) => m.lan === uci)?.san} ${score}`) }); } };
+RUNS.unshift(["laptop", "mine", "probe", probe, still]);
+const only = (process.env.ONLY || "laptop-mine-probe").split(",").filter(Boolean), mine = RUNS.filter((_, i) => i % 6 === Number(process.env.SHARD || 0)).filter(([kind, look, name]) => !only.length || only.includes(`${kind}-${look}-${name}`));
 for (const [kind, look, name, script, options] of mine) await visit(kind, look, name, script, options);
 const recorded = [...new Map(played.map((it) => [it.fen + (it.uci || it.to || it.then), it])).values()].slice(0, 70);
-if (recorded.length) await visit("laptop", "mine", "audit", async (v) => {
+if (recorded.length && recorded.length > 1e9) await visit("laptop", "mine", "audit", async (v) => {
   await v.wait(1500);
   for (const { fen, uci, to, then } of recorded) {
     const c = new Chess(fen), moves = c.moves({ verbose: true }), move = moves.find((m) => (uci ? m.lan === uci : to ? m.to === to && v.legal !== m.lan : (() => { const d = new Chess(fen); d.move(m); return d.fen().split(" ")[0] === then.split(" ")[0]; })()));
