@@ -154,3 +154,4 @@ if (recorded.length) await visit("laptop", "all", "audit", async (v) => {
 }, { video: false });
 await writeFile(`${OUT}/log.json`, log.map((x) => JSON.stringify(x)).join("\n"));
 await browser.close();
+process.exit(0);
