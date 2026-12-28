@@ -8,7 +8,7 @@
 .rep-turns svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
 /* It starts at the board's edge, and what has grown out of sight goes under it. */
-.rep-tree { position: relative; height: clamp(300px, 100dvh - 420px, 460px); margin-left: -40px; margin-right: -24px; overflow: clip; mask-image: linear-gradient(#0000, #000 22px calc(100% - 22px), #0000); }
+.rep-tree { position: relative; height: clamp(180px, 100dvh - 390px, 460px); margin-left: -40px; margin-right: -24px; overflow: clip; mask-image: linear-gradient(#0000, #000 22px calc(100% - 22px), #0000); }
 .rep-links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .rep-links path { fill: var(--line-strong); }
 .rep-links .is-kept { fill: var(--accent); }

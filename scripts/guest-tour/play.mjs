@@ -98,7 +98,17 @@ const cuts = async (v) => {
 };
 const keep = async (v) => { await v.wait(400); for (const uci of ["e2e4"]) { await v.move(uci); await v.settled(); } for (let i = 0; i < 4; i++) { const { chess } = await v.read(); await v.move(v.pick(chess)); await v.settled(); } await v.page.locator('#view-build [data-start="go"]').click(); await v.wait(3500); await v.shot("kept"); };
 
+// Unusual visitors: what the other side answers them, read off the branches.
+const odd = async (v) => {
+  for (const line of [["h2h4", "a2a3"], ["g2g4", "f2f3"], ["f2f3", "e2e4"], ["a2a4", "b1a3"], ["e2e4", "d1h5"], ["d2d4", "g1f3"], ["c2c4", "b1c3"], ["b2b3", "c1b2"]]) {
+    await v.move(line[0]); await v.settled();
+    for (let i = 0; i < 3; i++) { const { chess } = await v.read(); await v.move(chess.moves({ verbose: true }).some((m) => m.lan === line[1]) ? line[1] : v.pick(chess)); await v.settled(); }
+    v.say({ line: line.join(" "), tree: await v.page.evaluate(() => [...document.querySelectorAll(".rep-pair")].map((p) => [...p.querySelectorAll("b")].map((b) => b.textContent).join("/")).join("  ")) });
+    await v.page.locator('.rep-turns [data-start="again"]').click(); await v.wait(300);
+  }
+};
 const RUNS = [];
+RUNS.push(["desktop", "all", "odd", odd, { video: false }]);
 for (const look of ["all", "again", "current"]) for (const kind of ["desktop", "phone"]) RUNS.push([kind, look, "visit", visitor()]);
 for (const look of ["all", "again"]) {
   RUNS.push(["desktop", look, "invite", film(90, 34, 900), { video: false }], ["phone", look, "invite", film(160, 20, 900), { video: false }], ["desktop", look, "slow", slow, { video: false }]);

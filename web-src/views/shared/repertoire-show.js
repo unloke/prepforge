@@ -144,8 +144,8 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     const focus = here?.up || shown(), group = (focus?.kids.length ? focus.kids : [focus]).map((it) => places.get(it)).filter(Boolean);
     if (group.length) {
       const all = [...places.values()], span = Math.max(...all.map((p) => p.across)) - Math.min(...all.map((p) => p.across)) + wide, need = Math.max(...group.map((p) => p.across)) - Math.min(...group.map((p) => p.across)) + wide;
-      const room = flat ? box.w : box.h - 24, middle = (Math.min(...group.map((p) => p.across)) + Math.max(...group.map((p) => p.across))) / 2, length = flat ? box.h : box.w, far = group[0].along + deep;
-      const zoom = Math.min(1.35, Math.max(room / span, 0.8), room / need, Math.max(0.8, length / (far + LEVEL * 0.5)));
+      const room = flat ? box.w : box.h - 24, middle = (Math.min(...group.map((p) => p.across)) + Math.max(...group.map((p) => p.across))) / 2, length = flat ? box.h : box.w, floor = flat ? 0.85 : 1, far = group[0].along + deep;
+      const zoom = Math.min(1.35, Math.max(room / span, floor), room / need, Math.max(floor, length / (far + LEVEL * 0.5)));
       camera.zoom.to = zoom;
       camera.x.to = Math.min(LEVEL * (flat ? 0.5 : 0.9), length - far * zoom + 14);
       camera.y.to = room / 2 + (flat ? 0 : 12) - (span * zoom <= room ? (Math.min(...all.map((p) => p.across)) + Math.max(...all.map((p) => p.across))) / 2 : middle) * zoom;
