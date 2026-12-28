@@ -24,7 +24,7 @@ export function createLibrary(deps) {
     openAuthModal, parseFenBoard, pieceSvg } = deps);
   hooks.createBoard = deps.createBoard;
   return { preloadDashboardView, ensureDashboardView, loadDashboard, refreshDashboardRepertoires,
-    startOpening, showBuildStart, showBuildError, defaultRepertoireNameFromPgn, importRepertoireFromPgnText, promptImportRepertoireFromPgn,
+    startOpening, followView, showBuildStart, showBuildError, defaultRepertoireNameFromPgn, importRepertoireFromPgnText, promptImportRepertoireFromPgn,
     get dashboardView() { return dashboardView; } };
 }
 
@@ -74,9 +74,9 @@ export async function ensureDashboardView() {
 // ---- The opening start (opening-start.js) ----------------------------------
 
 const drawOn = (board) => ({
-  show({ fen, lastMove, side, back }) {
+  show({ fen, lastMove, side, back, heard }) {
     board.setOrientation(side);
-    board.setPosition({ fen, lastMove, legalMoves: localBoardInfo(fen).legal_moves, back });
+    board.setPosition({ fen, lastMove, legalMoves: localBoardInfo(fen).legal_moves, back, cue: heard ? undefined : false });
   },
   point: (ucis, pick) => board.setBranchArrows(ucis, pick),
 });
@@ -121,11 +121,19 @@ function showLibraryStart(on, mount) {
     view.insertAdjacentHTML("beforeend", html`<div class="study start-stage" data-testid="library-start"><div class="board-area"><div class="board-stack"><div class="chessboard" id="start-board"></div><svg class="annotations" id="start-annotations"></svg></div></div><section class="opening-start"></section></div>`);
     const board = hooks.createBoard({ boardId: "start-board", overlayId: "start-annotations", onMove: (uci) => libraryStart.play(uci) });
     libraryStart = mount(view.querySelector(".opening-start"), {
-      ...drawOn(board), actions: startActions,
+      ...drawOn(board), actions: startActions, active: () => appState.currentView === "dashboard",
     });
     document.getElementById("start-board").addEventListener("pointerdown", libraryStart.stop);
   }
   libraryStart.open();
+}
+
+// The Library loads behind whatever page the address names: its opening plays
+// while the Library is on screen, and stops when the visitor goes elsewhere.
+function followView(name) {
+  if (!document.getElementById("view-dashboard")?.hasAttribute("data-start")) return;
+  if (name === "dashboard") libraryStart?.resume();
+  else libraryStart?.stop();
 }
 
 // Repertoire with nothing open: the same list, drawing on Repertoire's board.

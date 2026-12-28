@@ -653,7 +653,8 @@ class BoardController {
     if (cue === undefined) {
       cue = inCheck ? "check" : mv.flags.includes("p") ? "promotion" : (mv.flags.includes("k") || mv.flags.includes("q")) ? "castle" : (mv.flags.includes("c") || mv.flags.includes("e")) ? "capture" : "move";
     }
-    if (cue) playSound(cue);
+    // A board on a page nobody is looking at makes no sound.
+    if (cue && !this.board.closest?.(".view:not(.is-active)")) playSound(cue);
     if (pref("lastMovePulse")) this._pulseSquare(lastMove.slice(2, 4));
   }
 
