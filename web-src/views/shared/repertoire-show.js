@@ -252,7 +252,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
       for (const it of [x, y, size, alpha, kept]) it.step(ms);
       if (!alive.has(branch) && alpha.at < 0.02) { el.remove(); pairs.delete(branch); continue; }
       const face = `${branch.leaf} ${branch.reply?.san} ${branch.answer?.san}`;
-      if (face !== pair.face) { pair.face = face; el.innerHTML = branch.leaf ? html`<span class="rep-leaf">${branch.leaf}</span>` : html`${branch.reply ? cell("reply", branch.reply) : ""}${cell("answer", branch.answer)}`; }
+      if (face !== pair.face) { pair.face = face; el.innerHTML = branch.leaf ? html`<span class="rep-leaf${branch.leaf[0] === "−" ? " is-worse" : ""}">${branch.leaf}</span>` : html`${branch.reply ? cell("reply", branch.reply) : ""}${cell("answer", branch.answer)}`; }
       el.classList.toggle("is-here", branch === here);
       el.classList.toggle("is-small", size.to < 0.7);
       const half = (branch.reply ? TILE : TILE / 2) * size.at;

@@ -25,6 +25,7 @@
 .rep-pair { box-shadow: 0 0 0 1px var(--board-frame); }
 .rep-pair.is-here { box-shadow: 0 0 0 3px var(--accent); }
 .rep-leaf { display: grid; place-items: center; width: var(--tile); height: var(--tile); background: var(--accent); color: var(--bg); font: 600 19px/1 var(--font); font-variant-numeric: tabular-nums; }
+.rep-leaf.is-worse { background: var(--muted); }
 .rep-cell b { position: absolute; top: calc(100% + 3px); left: 0; right: 0; color: var(--muted); font: 500 13px/1.2 var(--font); text-align: center; white-space: nowrap; }
 .rep-pair.is-small b { opacity: 0; }
 .rep-cell.is-answer b { color: var(--accent-text); }
@@ -48,7 +49,8 @@
   .rep-start .start-title { order: 1; max-width: none; padding: 12px 4px 4px 12px; font-size: clamp(20px, 6vw, 28px); }
   .rep-clock { right: 8px; }
   .rep-turns { left: 4px; }
-  .rep-tree { order: 3; flex: none; height: clamp(120px, 100dvh - min(100vw, 100dvh - 290px) - 236px, 270px); margin: 30px 0 0; }
+  .rep-tree { order: 3; flex: none; height: clamp(112px, 100dvh - min(100vw, 100dvh - 330px) - 236px, 270px); margin: 30px 0 0; }
+  #view-build[data-start] > .study .board-stack { width: min(100%, var(--viewport-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 330px); }
 }
 @media (min-width: 761px) and (max-width: 860px) and (min-height: 521px), (min-width: 761px) and (max-width: 1100px) and (aspect-ratio < 5/6) {
   .rep-tree { height: clamp(120px, 100dvh - 100vw - 100px, 320px); }
