@@ -1,3 +1,4 @@
+import { stockfishBudget } from "../../engine/compute-budget.js";
 import { createEngineProvider } from "../../engine/stockfish-provider.js";
 import { waitForEngineSearch } from "../../engine/engine-search-wait.js";
 import { inBook, repliesTo } from "./position-marks.js";
@@ -6,30 +7,33 @@ import { inBook, repliesTo } from "./position-marks.js";
 // and a choice among its better moves, so the strongest one is only the
 // likeliest. Scores are in pawns for the side to move; a mate is near 100.
 
-const DEPTH = 10, LINES = 5, SLACK = 1, REACH = 3; // how far below the best a move may fall
+const DEPTH = 10, LINES = 5, MOST = 8, SLACK = 1, REACH = 3; // how far below the best a move may fall
 const MATE = 100;
 let engine = null, queue = Promise.resolve();
+let reserve = () => {}; // takes the engine back from those who may have it while no search runs
 
 const known = new Map();
 
 // Resolves to [{ uci, from, to, score }], best first, or null without an engine.
-export function weigh(fen) {
-  if (known.has(fen)) return known.get(fen);
+export function weigh(fen, lines = LINES, depth = DEPTH) {
+  const key = `${lines} ${depth} ${fen}`;
+  if (known.has(key)) return known.get(key);
   const look = async () => {
     const first = !engine;
-    engine ||= createEngineProvider({ maxDepth: DEPTH, maxMultipv: LINES });
+    reserve();
+    engine ||= createEngineProvider({ maxDepth: DEPTH, maxMultipv: MOST });
     if (engine.kind === "unavailable") return null;
-    await engine[first ? "open" : "update"]({ fen, multipv: LINES });
-    const { pvs } = await waitForEngineSearch(engine, { timeoutMs: 8000, fen });
+    await engine[first ? "open" : "update"]({ fen, multipv: lines, depth });
+    const { pvs } = await waitForEngineSearch(engine, { timeoutMs: 8000, targetDepth: depth, fen });
     const turn = fen.split(" ")[1] === "w" ? 1 : -1;
     return pvs.filter((pv) => pv?.pv_uci?.length).map(({ pv_uci: [uci], score_cp: cp, mate_in: mate }) => ({
       uci, from: uci.slice(0, 2), to: uci.slice(2, 4),
       score: turn * (mate == null ? cp / 100 : Math.sign(mate) * (MATE - Math.abs(mate))),
     }));
   };
-  const answer = queue.then(look).catch(() => null);
+  const answer = queue.then(look).catch(() => { known.delete(key); return null; }).finally(() => { if (engine) reserve = stockfishBudget.registerIdle(() => engine.close()); });
   queue = answer;
-  known.set(fen, answer);
+  known.set(key, answer);
   return answer;
 }
 
@@ -47,17 +51,4 @@ export const soon = (answer, ms) => Promise.race([answer, new Promise((resolve) 
 export async function answersTo(fen) {
   const moves = inBook(fen) ? null : await soon(weigh(fen), 2500);
   return moves?.length ? sharesOf(moves) : repliesTo(fen);
-}
-
-// Review only (delete before any PR): a look as deep as asked, for the recordings.
-export function weighDeep(fen, depth, lines) {
-  const answer = queue.then(async () => {
-    const first = !engine;
-    engine ||= createEngineProvider({ maxDepth: DEPTH, maxMultipv: LINES });
-    await engine[first ? "open" : "update"]({ fen, multipv: lines, depth });
-    const { pvs } = await waitForEngineSearch(engine, { timeoutMs: 20000, targetDepth: depth, fen });
-    return pvs.filter((pv) => pv?.pv_uci?.length).map(({ pv_uci: [uci], score_cp: cp, mate_in: mate, depth: at }) => ({ uci, at, score: mate == null ? cp / 100 : Math.sign(mate) * 100 }));
-  }).catch((error) => [{ error: error.message }]);
-  queue = answer;
-  return answer;
 }

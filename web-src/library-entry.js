@@ -128,7 +128,7 @@ function showLibraryStart(on, mount) {
   libraryStart.open();
 }
 
-// Repertoire with nothing open: a tree to grow (views/shared/repertoire-show.js),
+// Repertoire with nothing open: one that is ready, put to use (views/shared/repertoire-show.js),
 // on Repertoire's own board.
 let buildStart = null;
 let buildStartShown = false;

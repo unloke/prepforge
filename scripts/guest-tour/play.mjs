@@ -12,16 +12,10 @@ const VIEW = {
   small: { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, hasTouch: true, ...(VIDEO ? { isMobile: true } : {}) },
   tablet: { viewport: { width: 820, height: 1180 }, hasTouch: true }, landscape: { viewport: { width: 844, height: 390 }, hasTouch: true },
 };
-// A club player's White, by what Black has just played or what is still to do.
-// What a prepared club player answers, by position.
-const BOOK = new Map();
-for (const line of ["e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O", "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4", "e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4", "e4 e5 Nf3 Nf6 Nxe5 Nxe4 Qe2", "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3", "e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3", "e4 c5 Nf3 e6 d4", "e4 e6 d4 d5 Nc3 Nf6 Bg5", "e4 e6 d4 d5 Nc3 Bb4 e5", "e4 c6 d4 d5 Nc3", "d4 d5 c4 e6 Nc3 Nf6 Nf3", "d4 d5 c4 c6 Nf3 Nf6 Nc3", "d4 d5 c4 dxc4 Nf3 Nf6 e3", "d4 Nf6 c4 e6 Nc3 Bb4 e3", "d4 Nf6 c4 g6 Nc3 Bg7 e4", "d4 e6 c4 d5 Nc3", "d4 Nf6 c4 c5 d5"]) {
-  const c = new Chess(); line.split(" ").forEach((san, i) => { const at = c.fen().split(" ")[0], m = c.move(san); if (i % 2 === 0) BOOK.set(at, m.lan); });
-}
-const PLAN = ["e2e4", "g1f3", "d2d4", "f3d4", "f1b5", "f1c4", "b1c3", "e1g1", "f1e2", "c1e3", "d2d3", "c2c3", "c1g5", "f1d3", "e4e5", "e4d5", "f1e1", "h2h3", "a2a4"];
-
-async function visit(kind, look, name, script, { video = true, context = {} } = {}) {
+async function visit(kind, look, name, script, { video = true, context = {}, seed = 77 } = {}) {
   const tag = `${kind}-${look}-${name}`, ctx = await browser.newContext({ ...VIEW[kind], serviceWorkers: "block", ...context, ...(VIDEO && video ? { recordVideo: { dir: `${OUT}/video/${tag}`, size: VIEW[kind].viewport } } : {}) });
+  // The same visit every time: which trial, and what the other side feels like.
+  await ctx.addInitScript(([look, seed]) => { try { localStorage.setItem("rep-look", look); } catch { /* none */ } let n = seed; Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647; }, [look, seed]);
   const page = await ctx.newPage(), errors = [], t0 = Date.now(), touch = VIEW[kind].hasTouch;
   page.setDefaultTimeout(12000);
   page.on("pageerror", (e) => errors.push(e.stack?.slice(0, 300) || e.message));
@@ -33,7 +27,8 @@ async function visit(kind, look, name, script, { video = true, context = {} } = 
   const read = async () => {
     const got = await men(); let fen = "";
     for (let r = 8; r > 0; r--) { let e = 0; for (const f of "abcdefgh") { const p = got[f + r]; if (!p) e++; else { fen += (e || "") + p; e = 0; } } fen += (e || "") + (r > 1 ? "/" : ""); }
-    for (const right of [`${got.e1 === "K" && got.h1 === "R" ? "K" : ""}${got.e1 === "K" && got.a1 === "R" ? "Q" : ""}` || "-", "-"]) try { return { fen, chess: new Chess(`${fen} w ${right} - 0 1`) }; } catch { /* next */ }
+    const black = `${got.e8 === "k" && got.h8 === "r" ? "k" : ""}${got.e8 === "k" && got.a8 === "r" ? "q" : ""}`;
+    for (const right of [`${got.e1 === "K" && got.h1 === "R" ? "K" : ""}${got.e1 === "K" && got.a1 === "R" ? "Q" : ""}${black}` || "-", "-"]) try { return { fen, chess: new Chess(`${fen} ${look === "stump" ? "b" : "w"} ${right} - 0 1`) }; } catch { /* next */ }
     return { fen };
   };
   const at = async (sq) => { const b = await page.locator(`${id} .square[data-square="${sq}"]`).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
@@ -42,27 +37,22 @@ async function visit(kind, look, name, script, { video = true, context = {} } = 
     if (touch) { await page.touchscreen.tap(a.x, a.y); await wait(hold); await page.touchscreen.tap(b.x, b.y); return; }
     await page.mouse.move(a.x, a.y, { steps: 6 }); await page.mouse.down(); await wait(hold / 2); await page.mouse.move(b.x, b.y, { steps: 14 }); await wait(hold / 2); await page.mouse.up();
   };
-  const pick = (chess) => { const legal = chess.moves({ verbose: true }).map((m) => m.lan); return PLAN.find((uci) => legal.includes(uci) && (() => { const c = new Chess(chess.fen()), m = c.move(uci); const foes = c.attackers(m.to, "b"); return !foes.length || m.captured || c.attackers(m.to, "w").length; })()) || legal[0]; };
-  // Until a branch waits for the visitor and nothing is on its way.
-  const settled = async () => { const s = Date.now(); while (Date.now() - s < 8000) { if (await page.evaluate(() => !!document.querySelector(".rep-pair.is-here .is-open") && !document.querySelector(".rep-flyer"))) return Date.now() - s; await wait(40); } return null; };
+  const pick = (chess, r = 0.5) => { const legal = chess.moves({ verbose: true }).filter((m) => { const c = new Chess(chess.fen()); c.move(m.lan); return m.captured || !c.isAttacked(m.to, m.color === "w" ? "b" : "w"); }); return (legal.length ? legal : chess.moves({ verbose: true }))[Math.floor(r * (legal.length || 1))].lan; };
+  // The visitor's turn, with nothing on its way: how long it took, and what waits.
+  const turn = async (waits = look === "mine") => { const s = Date.now(); while (Date.now() - s < 9000) { const got = await page.evaluate(() => ({ mine: !!document.querySelector(".rep-clock.is-me.is-on"), air: !!document.querySelector(".rep-flyer"), up: document.querySelector(".rep-mark.is-on") && (() => { const b = document.querySelector(".rep-mark").getBoundingClientRect(); return document.elementsFromPoint(b.left + b.width / 2, b.top + b.height / 2).find((e) => e.dataset?.square)?.dataset.square; })() })); if (got.mine && !got.air && (got.up || !waits)) return { ms: Date.now() - s, up: got.up }; await wait(30); if (waits && Date.now() - s > 5000 && got.mine) return { ms: null, up: null }; } return { ms: null, up: null }; };
+  const press = async (sq) => { const b = await at(sq); if (touch) return page.touchscreen.tap(b.x, b.y); await page.mouse.move(b.x, b.y, { steps: 8 }); await page.mouse.down(); await wait(70); await page.mouse.up(); };
+  const clocks = () => page.evaluate(() => [...document.querySelectorAll(".rep-clock")].map((c) => c.textContent).join(" / "));
   try {
     await page.goto(`${BASE}/#/build`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector(".rep-men .rep-man");
-    await Promise.race([script({ page, shot, wait, read, at, move, pick, settled, say, touch, look }), new Promise((_, no) => { setTimeout(() => no(new Error("took too long")), 100000); })]);
+    await Promise.race([script({ page, shot, wait, read, at, move, pick, turn, press, clocks, say, touch, look }), new Promise((_, no) => { setTimeout(() => no(new Error("took too long")), 100000); })]);
   } catch (e) { say({ error: e.message.slice(0, 400) }); await shot("error").catch(() => {}); }
   say({ errors });
   await ctx.close();
 }
 
-// The move: the prepared one where Stockfish has nothing against it, else its own.
-const played = []; // looked at again, deeper, once the recordings are made
-const sound = async (v, chess, first) => {
-  const lines = await v.page.evaluate((fen) => globalThis.repWeigh(fen), chess.fen()), top = lines[0].score, gave = (uci) => { const it = lines.find((l) => l.uci === uci); return it ? +(top - it.score).toFixed(2) : null; };
-  const want = first || BOOK.get(chess.fen().split(" ")[0]), uci = want && (first || gave(want) !== null && gave(want) < 0.35) ? want : lines[0].uci;
-  played.push({ fen: chess.fen(), uci });
-  v.say({ plays: chess.moves({ verbose: true }).find((m) => m.lan === uci).san, gave: gave(uci), wanted: want || "", best: lines[0] });
-  return uci;
-};
+const played = []; // every move of both sides, looked at again, deeper, once the recordings are made
+const weighed = (v, chess) => v.page.evaluate((fen) => globalThis.repWeigh(fen), chess.fen());
 // Every branch that shows, name and all, inside the tree's own room and clear of the others.
 const whole = (v) => v.page.evaluate(() => {
   const room = document.querySelector(".rep-tree").getBoundingClientRect(), pairs = [...document.querySelectorAll(".rep-pair")].filter((p) => p.style.visibility !== "hidden" && Number(p.style.opacity) > 0.5);
@@ -71,23 +61,45 @@ const whole = (v) => v.page.evaluate(() => {
   boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => { if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) over.push(`${a.name}|${b.name}`); }));
   return { shown: boxes.length, cut, over, tiles: [...new Set(boxes.map((b) => Math.round(b.tile)))].join("/"), room: `${Math.round(room.width)}x${Math.round(room.height)}` };
 });
-const visitor = ({ idle = 5600, moves = 10, think = 700, shots = true, first = "e2e4" } = {}) => async (v) => {
+// Takes what waits, at a person's pace. `astray`: at that move it plays something else, sound or poor.
+const visitor = ({ idle = 3400, moves = 9, think = 420, shots = true, astray = {}, after = 0, burst = -1 } = {}) => async (v) => {
+  let last = null; const jot = (chess) => { if (last) played.push({ fen: last, then: chess.fen() }); };
+  await v.wait(idle);
+  for (let i = 0; i < moves + after; i++) {
+    const got = await v.turn(i < moves && !astray[i - 1]?.poor);
+    const { chess } = await v.read(); if (!chess || !chess.moves().length) { v.say({ stopped: i }); break; }
+    jot(chess);
+    const way = astray[i], lines = !got.up || way ? await weighed(v, chess) : null, natural = lines && lines.filter((l) => lines[0].score - l.score < 0.4);
+    v.say({ i, waited: got.ms, up: got.up, clocks: await v.clocks(), tree: await whole(v) });
+    if (shots) await v.shot(`${i}-ready`);
+    if (got.up && !way) { await v.wait(think); if (burst === i) { void v.press(got.up); for (let k = 0; k < 14; k++) await v.shot("burst"); } else await v.press(got.up); v.say({ took: got.up, fen: chess.fen() }); played.push({ fen: chess.fen(), to: got.up }); }
+    else {
+      const other = way?.uci || (way?.poor ? v.pick(chess, 0.3) : natural.find((l) => l.uci.slice(2, 4) !== got.up)?.uci || lines[0].uci);
+      await v.wait(think * 1.6); await v.move(other); v.say({ plays: other, instead: got.up, fen: chess.fen() }); if (!way?.poor) played.push({ fen: chess.fen(), uci: other });
+    }
+    last = null;
+    if (shots) { await v.wait(420); await v.shot(`${i}-they-think`); }
+  }
+  await v.wait(2600); await v.shot("last"); const { fen } = await v.read(); v.say({ end: fen, clocks: await v.clocks(), leaf: await v.page.evaluate(() => document.querySelector(".rep-leaf")?.textContent) });
+};
+// Plays the other side: usual moves first, then whatever comes to mind.
+const stumper = ({ idle = 5200, moves = 9, think = 700, shots = true, wild = false, first = null } = {}) => async (v) => {
+  let seed = 9; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   await v.wait(idle);
   for (let i = 0; i < moves; i++) {
-    const { chess } = await v.read(); if (!chess) { v.say({ lost: i }); break; }
-    const uci = await sound(v, chess, i ? null : first);
-    await v.move(uci);
-    if (shots) { await v.wait(330); await v.shot(`${uci}-a`); }
-    const ms = await v.settled();
-    v.say({ i, uci, ms, fen: chess.fen().split(" ")[0] });
-    await v.wait(450);
-    const seen = await whole(v); v.say({ tree: seen });
-    if (shots) await v.shot(`${uci}-b`);
-    await v.wait(think);
+    const got = await v.turn(false); const { chess } = await v.read(); if (!chess || !chess.moves().length) { v.say({ stopped: i }); break; }
+    const lines = await weighed(v, chess), good = lines.filter((l) => lines[0].score - l.score < 0.35), uci = (!i && first) || (wild ? v.pick(chess, rand()) : good[Math.floor(rand() * good.length)].uci);
+    v.say({ i, waited: got.ms, uci, listed: await v.page.evaluate(() => [...document.querySelectorAll(".rep-pair:not(.is-small)")].map((p) => p.textContent).join(" ")), clocks: await v.clocks(), tree: await whole(v) });
+    if (!wild) played.push({ fen: chess.fen(), uci });
+    await v.wait(think); const t = Date.now(); await v.move(uci);
+    if (shots) { await v.shot(`${i}-moved`); await v.shot(`${i}-rises`); }
+    const s = await v.turn(false); v.say({ answered: Date.now() - t, s: s.ms });
+    const c = new Chess(chess.fen()); c.move(uci); const { chess: now } = await v.read(); if (now) played.push({ fen: c.fen(), then: now.fen() });
+    await v.wait(350); if (shots) await v.shot(`${i}-after`);
   }
+  await v.wait(900); await v.shot("last"); v.say({ clocks: await v.clocks(), end: (await v.read()).fen });
 };
 const film = (every, count, before = 0) => async (v) => { await v.wait(before); for (let i = 0; i < count; i++) { await v.shot("f"); await v.wait(every); } };
-const slow = async (v) => { await v.wait(300); await v.move("e2e4"); for (let i = 0; i < 9; i++) await v.shot("a"); await v.settled(); await v.move("g1f3"); for (let i = 0; i < 9; i++) await v.shot("b"); };
 // Cuts in at every sort of moment, and looks for a man that jumps between two frames.
 const cuts = (start = 5) => async (v) => {
   await v.page.evaluate(() => {
@@ -105,51 +117,46 @@ const cuts = (start = 5) => async (v) => {
   });
   let seed = start; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   await v.wait(1500);
-  const done = [];
-  for (let i = 0; i < 26; i++) {
-    const { chess } = await v.read();
-    if (chess && chess.moves().length) {
-      const uci = v.pick(chess), a = await v.at(uci.slice(0, 2)), b = await v.at(uci.slice(2, 4));
+  const done = [], letGo = (on) => v.page.evaluate((on) => { globalThis.letGo = on; }, on);
+  for (let i = 0; i < 30; i++) {
+    const { chess } = await v.read(), up = await v.page.evaluate(() => { const m = document.querySelector(".rep-mark.is-on")?.getBoundingClientRect(); return m && document.elementsFromPoint(m.left + m.width / 2, m.top + m.height / 2).find((e) => e.dataset?.square)?.dataset.square; });
+    if (up && rand() < 0.6) { await v.press(up); done.push(`!${up}`); }
+    else if (chess && chess.moves().length) {
+      const uci = v.pick(chess, rand()), a = await v.at(up && rand() < 0.5 ? up : uci.slice(0, 2)), b = await v.at(uci.slice(2, 4));
       if (v.touch) { await v.page.touchscreen.tap(a.x, a.y); await v.wait(30); await v.page.touchscreen.tap(b.x, b.y); }
-      else { await v.page.mouse.move(a.x, a.y); await v.page.mouse.down(); await v.page.mouse.move(b.x, b.y, { steps: 3 }); await v.page.evaluate(() => { globalThis.letGo = true; }); await v.page.mouse.up(); await v.wait(110); await v.page.evaluate(() => { globalThis.letGo = false; }); }
+      else { await v.page.mouse.move(a.x, a.y); await v.page.mouse.down(); await v.page.mouse.move(b.x, b.y, { steps: 3 }); await letGo(true); await v.page.mouse.up(); await v.wait(110); await letGo(false); }
       done.push(uci);
     }
-    await v.wait(rand() * 1100);
-    if (i === 12) { await v.page.locator('.rep-turns [data-start="undo"]').click(); await v.wait(rand() * 300); await v.page.locator('.rep-turns [data-start="undo"]').click(); }
-    if (i === 20) await v.page.locator('.rep-turns [data-start="again"]').click();
+    await v.wait(rand() * 1300);
+    const back = '.rep-turns.is-on [data-start="undo"]';
+    if (i % 9 === 8 && await v.page.locator(back).count()) { await v.page.locator(back).click(); await v.wait(rand() * 300); if (await v.page.locator(back).count()) await v.page.locator(back).click(); }
+    if (i === 22 && await v.page.locator('.rep-turns.is-on [data-start="again"]').count()) await v.page.locator('.rep-turns [data-start="again"]').click();
   }
-  const ms = await v.settled(); await v.wait(300); await v.shot("end");
-  v.say({ jumps: (await v.page.evaluate(() => globalThis.jumps)).slice(0, 12), frames: await v.page.evaluate(() => globalThis.frames), settled: ms, men: await v.page.locator(".rep-man").count(), done: done.join(" ") });
+  const got = await v.turn(false); await v.wait(500); await v.shot("end");
+  v.say({ jumps: (await v.page.evaluate(() => globalThis.jumps)).slice(0, 12), frames: await v.page.evaluate(() => globalThis.frames), settled: got.ms, clocks: await v.clocks(), men: await v.page.locator(".rep-man").count(), tree: await whole(v), done: done.join(" ") });
 };
-const keep = async (v) => { await v.wait(400); for (const uci of ["e2e4"]) { await v.move(uci); await v.settled(); } for (let i = 0; i < 4; i++) { const { chess } = await v.read(); await v.move(v.pick(chess)); await v.settled(); } await v.page.locator('#view-build [data-start="go"]').click(); await v.wait(3500); await v.shot("kept"); };
-
-// Unusual visitors: what the other side answers them, read off the branches.
-const odd = async (v) => {
-  for (const line of [["h2h4", "a2a3"], ["g2g4", "f2f3"], ["f2f3", "e2e4"], ["a2a4", "b1a3"], ["e2e4", "d1h5"], ["d2d4", "g1f3"], ["c2c4", "b1c3"], ["b2b3", "c1b2"]]) {
-    await v.move(line[0]); await v.settled();
-    for (let i = 0; i < 3; i++) { const { chess } = await v.read(); await v.move(chess.moves({ verbose: true }).some((m) => m.lan === line[1]) ? line[1] : v.pick(chess)); await v.settled(); }
-    v.say({ line: line.join(" "), tree: await v.page.evaluate(() => [...document.querySelectorAll(".rep-pair")].map((p) => [...p.querySelectorAll("b")].map((b) => b.textContent).join("/")).join("  ")) });
-    await v.page.locator('.rep-turns [data-start="again"]').click(); await v.wait(300);
-  }
-};
-const RUNS = [];
-RUNS.push(["desktop", "all", "odd", odd, { video: false }]);
-RUNS.push(["desktop", "all", "visit", visitor()], ["phone", "all", "visit", visitor({ first: "d2d4" })], ["phone", "all", "visit2", visitor({ idle: 900 })], ["desktop", "all", "visit2", visitor({ idle: 900, first: "d2d4" })]);
-for (const kind of ["desktop", "phone"]) {
-  RUNS.push([kind, "all", "invite", film(130, 26, 900), { video: false }], [kind, "all", "slow", slow, { video: false }]);
-  for (const seed of [5, 11, 23]) RUNS.push([kind, "all", `cuts${seed}`, cuts(seed), { video: false }]);
-}
-RUNS.push(["desktop", "all", "keep", keep, { video: false }]);
-for (const kind of ["small", "tablet", "laptop", "wide", "landscape"]) RUNS.push([kind, "all", "look", visitor({ idle: 500, moves: 7, think: 100 }), { video: false }]);
-RUNS.push(["desktop", "all", "dark", visitor({ idle: 500, moves: 4 }), { video: false, context: { colorScheme: "dark" } }], ["phone", "all", "still", visitor({ idle: 500, moves: 4 }), { video: false, context: { reducedMotion: "reduce" } }]);
+const keep = async (v) => { for (let i = 0; i < 4; i++) await v.press((await v.turn()).up); await v.turn(); await v.page.locator('#view-build [data-start="go"]').click(); await v.wait(3500); await v.shot("kept"); };
+const RUNS = [], still = { video: false };
+RUNS.push(["desktop", "mine", "visit", visitor({ after: 2 })], ["phone", "mine", "visit", visitor({ after: 2 }), { seed: 4242 }], ["desktop", "stump", "visit", stumper({ first: "c7c5" })], ["phone", "stump", "visit", stumper({ first: "e7e5" })]);
+RUNS.push(["desktop", "mine", "visit2", visitor({ idle: 1800, astray: { 0: { uci: "d2d4" }, 3: {}, 5: { poor: true } } }), { seed: 911 }], ["phone", "mine", "visit2", visitor({ idle: 1800, astray: { 2: {}, 4: { poor: true } } }), { seed: 31337 }]);
+RUNS.push(["desktop", "mine", "film", film(110, 24, 200), still], ["desktop", "stump", "film", film(140, 24, 800), still], ["phone", "mine", "burst", visitor({ idle: 300, moves: 3, shots: false, burst: 1 }), still], ["desktop", "mine", "burst", visitor({ idle: 300, moves: 3, shots: false, burst: 1 }), still]);
+for (const seed of [5, 11, 23]) RUNS.push(["desktop", "mine", `cuts${seed}`, cuts(seed), { ...still, seed }], ["phone", "mine", `cuts${seed}`, cuts(seed), { ...still, seed }]);
+RUNS.push(["desktop", "stump", "cuts7", cuts(7), still], ["phone", "stump", "cuts8", cuts(8), still], ["desktop", "stump", "wild", stumper({ wild: true, idle: 400, think: 100, moves: 12, shots: false }), still], ["desktop", "mine", "keep", keep, still]);
+for (const kind of ["small", "tablet", "laptop", "wide", "landscape"]) RUNS.push([kind, "mine", "look", visitor({ idle: 300, moves: 6, think: 60 }), still]);
+RUNS.push(["desktop", "mine", "dark", visitor({ idle: 300, moves: 4 }), { ...still, context: { colorScheme: "dark" } }], ["phone", "mine", "still", visitor({ idle: 300, moves: 4 }), { ...still, context: { reducedMotion: "reduce" } }], ["small", "stump", "look", stumper({ idle: 300, moves: 4, think: 60 }), still]);
+for (const seed of [2, 3, 4, 6, 8]) RUNS.push(["laptop", "mine", `game${seed}`, visitor({ idle: 300, think: 40, shots: false }), { ...still, seed: seed * 7919 }]);
 const only = (process.env.ONLY || "").split(",").filter(Boolean), mine = RUNS.filter((_, i) => i % 6 === Number(process.env.SHARD || 0)).filter(([kind, look, name]) => !only.length || only.includes(`${kind}-${look}-${name}`));
 for (const [kind, look, name, script, options] of mine) await visit(kind, look, name, script, options);
-const recorded = mine.some(([, , name]) => name.startsWith("visit")) && [...new Map(played.map((it) => [it.fen + it.uci, it])).values()];
-if (recorded.length) await visit("laptop", "all", "audit", async (v) => {
+const recorded = [...new Map(played.map((it) => [it.fen + (it.uci || it.to || it.then), it])).values()].slice(0, 70);
+if (recorded.length) await visit("laptop", "mine", "audit", async (v) => {
   await v.wait(1500);
-  for (const { fen, uci } of recorded) {
-    const c = new Chess(fen), [best] = await v.page.evaluate((f) => globalThis.repWeigh(f, 16, 1), fen), { san } = c.move(uci), [reply] = c.isGameOver() ? [] : await v.page.evaluate((f) => globalThis.repWeigh(f, 16, 1), c.fen());
-    v.say({ audit: san, fen, before: best.score, after: reply?.score, best: best.uci, answer: reply?.uci });
+  for (const { fen, uci, to, then } of recorded) {
+    const c = new Chess(fen), moves = c.moves({ verbose: true }), move = moves.find((m) => (uci ? m.lan === uci : to ? m.to === to && v.legal !== m.lan : (() => { const d = new Chess(fen); d.move(m); return d.fen().split(" ")[0] === then.split(" ")[0]; })()));
+    if (!move) continue;
+    const [best] = await v.page.evaluate((f) => globalThis.repWeigh(f, 14, 1), fen); c.move(move);
+    const [reply] = c.isGameOver() ? [] : await v.page.evaluate((f) => globalThis.repWeigh(f, 14, 1), c.fen());
+    if (to && moves.filter((m) => m.to === to).length > 1) { v.say({ unsure: to, fen }); continue; }
+    v.say({ audit: move.san, by: move.color, fen, before: best.score, after: reply?.score, best: best.uci });
   }
 }, { video: false });
 await writeFile(`${OUT}/log.json`, log.map((x) => JSON.stringify(x)).join("\n"));

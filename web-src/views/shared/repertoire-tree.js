@@ -1,12 +1,14 @@
 import { Chess } from "chess.js";
 import { START_FEN } from "../../core/board-constants.js";
 import { inBook, repliesTo } from "./position-marks.js";
+import { eye } from "./scout-mind.js";
 import { soon, weigh } from "./sparring.js";
 
 // A repertoire as Repertoire's first screen plays with it: each branch is one
 // move of the other side and the visitor's answer to it. Every position knows
 // where each of the 32 men stands, so a board can go from any one to any other.
 
+const TRUST = 0.3, CLOSE = 0.2; // pawns below the best: a named opening's move, and one that only looks natural
 const SLIP = 0.7, NEAR = 0.45; // pawns below the best: a usual move that still counts, and an unnamed one
 
 export function startPosition() {
@@ -45,11 +47,22 @@ export async function usualReplies(fen) {
   return [...known, ...more];
 }
 
+// The answer a repertoire would hold: the named openings' move if it is good, else
+// the most natural of the best.
+export async function prepared(fen) {
+  const lines = await soon(weigh(fen, 8), 4000), usual = inBook(fen) ? repliesTo(fen, 3).map(({ uci }) => uci) : [];
+  if (!lines?.length) return usual[0] || repliesTo(fen)[0].uci;
+  const near = (most) => lines.filter(({ score }) => lines[0].score - score <= most).map(({ uci }) => uci), known = usual.find((uci) => near(TRUST).includes(uci));
+  if (known) return known;
+  const good = near(CLOSE);
+  return eye(new Chess(fen), new Set(good)).find(({ uci }) => good.includes(uci))?.uci || lines[0].uci;
+}
+
 // The tree as movetext, a variation for every branch but the first.
 export function movetext(root) {
   const label = (ply) => `${(ply >> 1) + 1}${ply % 2 ? "..." : "."}`;
   const line = (branch, ply) => {
-    const own = [branch.reply, branch.answer].filter(Boolean).map(({ san }, i) => `${label(ply + i)} ${san}`), next = ply + own.length, [first, ...rest] = branch.kids;
+    const own = [branch.reply, branch.answer].filter(Boolean).map(({ san }, i) => `${label(ply + i)} ${san}`), next = ply + own.length, [first, ...rest] = branch.kids.filter(({ reply }) => reply);
     if (!first) return own;
     const [head, ...tail] = line(first, next);
     return [...own, head, ...rest.flatMap((kid) => ["(", ...line(kid, next), ")"]), ...tail];

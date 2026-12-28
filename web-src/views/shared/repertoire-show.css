@@ -1,9 +1,15 @@
-/* Repertoire's first screen: every move of the other side beside the visitor's
-   answer to it, on a tree that grows out of the board. */
+/* Repertoire's first screen: every move of the other side beside the answer that
+   is ready for it, on a tree that grows out of the board. */
 .rep-start { gap: 18px; }
-.rep-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.rep-head .start-title { max-width: 12ch; }
-.rep-turns { display: flex; visibility: hidden; }
+.rep-start .start-title { max-width: 12ch; }
+
+/* Both clocks stand at the board's right edge, the other side's above it. */
+.rep-bars { position: absolute; top: 0; left: 0; z-index: 5; pointer-events: none; }
+.rep-clock { position: absolute; right: 0; min-width: 66px; padding: 3px 10px; border-radius: 4px; background: var(--key); color: var(--muted); font: 500 19px/1.3 var(--font); font-variant-numeric: tabular-nums; text-align: center; transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out); }
+.rep-clock.is-them { bottom: calc(100% + 5px); }
+.rep-clock.is-me { top: calc(100% + 6px); }
+.rep-clock.is-on { background: var(--text); color: var(--bg); }
+.rep-turns { position: absolute; top: calc(100% + 2px); left: 0; display: flex; visibility: hidden; pointer-events: auto; }
 .rep-turns.is-on { visibility: visible; }
 .rep-turns svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -17,13 +23,8 @@
 .rep-cell.is-reply { background: var(--square-dark); }
 .rep-cell.is-answer { background: var(--square-light); }
 .rep-pair { box-shadow: 0 0 0 1px var(--board-frame); }
-.rep-pair .piece { transition: opacity 140ms var(--ease-out); }
-.rep-cell.is-open { background: none; }
-.rep-cell.is-open::before { content: ""; position: absolute; inset: 5px; border: 2px dashed var(--line-strong); border-radius: 4px; }
 .rep-pair.is-here { box-shadow: 0 0 0 3px var(--accent); }
-.rep-pair.is-here .is-open::before { border-color: var(--accent); animation: rep-wait 1.3s ease-in-out infinite; }
-@keyframes rep-wait { 50% { scale: 0.8; opacity: 0.45; } }
-.rep-cell.is-due :is(.piece, b) { opacity: 0; }
+.rep-leaf { display: grid; place-items: center; width: var(--tile); height: var(--tile); background: var(--accent); color: var(--bg); font: 600 19px/1 var(--font); font-variant-numeric: tabular-nums; }
 .rep-cell b { position: absolute; top: calc(100% + 3px); left: 0; right: 0; color: var(--muted); font: 500 13px/1.2 var(--font); text-align: center; white-space: nowrap; }
 .rep-pair.is-small b { opacity: 0; }
 .rep-cell.is-answer b { color: var(--accent-text); }
@@ -32,22 +33,23 @@
 .rep-men { position: absolute; inset: 0; z-index: 3; container-type: inline-size; pointer-events: none; }
 .rep-man { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 12.5%; height: 12.5%; will-change: transform; }
 .board-stack.is-tree .square .piece { visibility: hidden; }
-.rep-man.is-up .piece { filter: drop-shadow(0 6px 7px rgb(10 16 28 / 0.4)); }
-.rep-dusk { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
-.rep-dusk rect { fill: #0b1222; opacity: 0; transition: opacity 240ms ease-out; }
-.rep-dusk rect.is-on { opacity: 0.38; }
+.rep-man > * { grid-area: 1 / 1; }
+.rep-man.is-up .piece { filter: drop-shadow(0 7px 6px rgb(10 16 28 / 0.42)); }
+/* Their time flies: every man is a sundial. */
+.rep-man > i { justify-self: start; align-self: end; width: 78%; height: 24%; margin: 0 0 5% 50%; border-radius: 50%; background: linear-gradient(90deg, rgb(10 16 28 / 0.5), rgb(10 16 28 / 0.06)); opacity: var(--long, 0); transform: rotate(var(--sun, 0deg)) scaleX(calc(0.35 + 0.65 * var(--long, 0))); transform-origin: 0 50%; }
+.rep-mark { position: absolute; top: 0; left: 0; z-index: 0; width: 12.5%; height: 12.5%; box-shadow: inset 0 0 0 4px var(--accent); opacity: 0; pointer-events: none; transition: opacity 160ms var(--ease-out); }
+.rep-mark.is-on { opacity: 1; }
 .rep-air { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
 .rep-flyer { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 100px; height: 100px; transform-origin: 0 0; will-change: transform; }
 .rep-flyer .piece { filter: drop-shadow(0 5px 6px rgb(10 16 28 / 0.35)); }
-#view-build[data-start] > .study { position: relative; }
+#view-build[data-start] > .study { position: relative; --board-head-h: 36px; }
 
 @media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 521px), (max-width: 1100px) and (aspect-ratio < 5/6) {
-  .rep-head { order: 1; padding: 8px 4px 0 12px; }
-  .rep-head .start-title { max-width: none; font-size: clamp(20px, 6vw, 28px); }
-  .rep-tree { order: 3; flex: none; height: clamp(120px, 100dvh - min(100vw, 100dvh - 290px) - 196px, 270px); margin: -10px 0 0; }
+  .rep-start .start-title { order: 1; max-width: none; padding: 12px 4px 4px 12px; font-size: clamp(20px, 6vw, 28px); }
+  .rep-clock { right: 8px; }
+  .rep-turns { left: 4px; }
+  .rep-tree { order: 3; flex: none; height: clamp(120px, 100dvh - min(100vw, 100dvh - 290px) - 236px, 270px); margin: 30px 0 0; }
 }
 @media (min-width: 761px) and (max-width: 860px) and (min-height: 521px), (min-width: 761px) and (max-width: 1100px) and (aspect-ratio < 5/6) {
-  .rep-tree { height: clamp(120px, 100dvh - 100vw - 60px, 320px); }
+  .rep-tree { height: clamp(120px, 100dvh - 100vw - 100px, 320px); }
 }
-@media (prefers-reduced-motion: reduce) { .rep-pair.is-here .is-open::before { animation: none; } }
-:root[data-motion="reduce"] .rep-pair.is-here .is-open::before { animation: none; }
