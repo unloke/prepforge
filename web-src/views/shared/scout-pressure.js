@@ -17,13 +17,14 @@ export function pressureOf(before, uci) {
   const from = uci.slice(0, 2), to = uci.slice(2, 4), chess = new Chess(before.fen()), found = [];
   chess.move({ from, to, promotion: uci[4] });
   const fresh = (square) => { const was = before.attackers(square, "w"); return chess.attackers(square, "w").filter((by) => (by === to ? !was.includes(from) : !was.includes(by))); };
-  // A man that can simply be taken frightens nobody.
+  // A man that can simply be taken frightens nobody, unless pawn meets pawn.
   const idle = chess.get(to).type !== "k" && gainOn(chess, to, "b") > 0 ? to : null;
   for (const { square: at, type } of menOf(chess, "b")) {
     const by = least(chess, fresh(at));
-    if (!by || by === idle) continue;
+    const clash = type === "p" && by && chess.get(by).type === "p";
+    if (!by || (by === idle && !clash)) continue;
     if (type === "k") { found.push({ at, by, tie: null, weight: 0.6 }); continue; }
-    const cost = Math.max(gainOn(chess, at, "w"), WORTH[type] - WORTH[chess.get(by).type]), clash = type === "p" && chess.get(by).type === "p";
+    const cost = Math.max(gainOn(chess, at, "w"), WORTH[type] - WORTH[chess.get(by).type]);
     if (cost > 0 || clash || type !== "p") found.push({ at, by, tie: null, weight: cost > 0 ? 0.3 + 0.06 * Math.min(9, cost) : 0.25 });
   }
   const old = pinsIn(before);

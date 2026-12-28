@@ -66,7 +66,7 @@ export function choose(chess, all, was = null, pressure = 0) {
   // It never goes for the visitor's king, and lets go of a game that it has won.
   const calm = all.filter(({ score }) => score < MATE), lines = calm.length ? calm : all.slice(-1);
   const [best] = lines, given = new Map(lines.map(({ uci, score }) => [uci, best.score - score])), seen = eye(chess, new Set(given.keys())).filter(({ mate }) => !mate);
-  const clean = seen.filter(({ lost }) => !lost), fen = chess.fen(), most = Math.max(BLUNDER, 0.8 * best.score);
+  const least = Math.min(...seen.filter(({ uci }) => given.get(uci) <= TIDY).map(({ lost }) => lost)), clean = seen.filter(({ lost }) => lost <= least), fen = chess.fen(), most = Math.max(BLUNDER, 0.8 * best.score);
   const named = (uci) => { chess.move(uci); const is = isNamed(chess.fen()); chess.undo(); return is; };
   // What it may play in error looks as good as anything, and hangs nothing.
   const misled = pressure >= HARD && best.score > LOST && (was === null || best.score - was < SOUND);
@@ -76,10 +76,12 @@ export function choose(chess, all, was = null, pressure = 0) {
   return { uci, wrong: !!wrong, score: best.score - given.get(uci) };
 }
 
+const gainsBy = (chess, uci) => chess.get(uci.slice(2, 4)) && gainOn(chess, uci.slice(2, 4), "b") > 0;
+
 // How it comes to an answer: the man under pressure tries a square or two of its
-// own first. Only where the answer then sees to that man.
+// own first. Only where the answer then sees to that man, and wins nothing.
 export function doubts(chess, pressure, uci) {
-  if (!pressure || !seesTo(chess, pressure, uci)) return null;
+  if (!pressure || !seesTo(chess, pressure, uci) || gainsBy(chess, uci)) return null;
   const { at, weight } = pressure, own = chess.moves({ square: at, verbose: true }).map(({ lan }) => lan);
   const tries = eye(chess, new Set(own)).filter((it) => own.includes(it.uci) && !it.wins && !it.mate && it.uci.slice(2, 4) !== uci.slice(2, 4)).slice(0, weight >= 0.45 ? 2 : 1);
   return { at, tries: tries.map((it) => it.uci.slice(2, 4)) };
