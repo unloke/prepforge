@@ -345,7 +345,7 @@ const storm = ({ seed: from, acts }) => async (v) => {
 const invited = async (v) => {
   const slow = v.slow, mouse = !VIEW[v.kind].hasTouch;
   for (const [i, ms] of [0, 120, 260, 380, 520, 800, 1150, 1330, 1450, 1650, 1900].entries()) {
-    if (i) { await v.page.reload({ waitUntil: "domcontentloaded" }); }
+    if (i) { await v.wait(400); await v.page.reload({ waitUntil: "domcontentloaded" }).catch(() => v.page.reload({ waitUntil: "domcontentloaded" })); }
     await v.page.waitForFunction(() => globalThis.scoutState?.().men.some((m) => m.y % 1 < 0.49 && !/[a-z]/.test(m.piece)), null, { timeout: 20000 / slow, polling: "raf" });
     await v.wait(ms / slow);
     const spot = await v.page.evaluate(() => { const r = document.querySelector("#first-board-scout").getBoundingClientRect(), m = globalThis.scoutState().men.filter((it) => !/[a-z]/.test(it.piece)).map((it) => ({ ...it, off: Math.hypot(it.x - "abcdefgh".indexOf(it.square[0]) - 0.5, it.y - 8.5 + Number(it.square[1])) })).sort((a, b) => b.off - a.off)[0]; return { x: r.left + (m.x * r.width) / 8, y: r.top + (m.y * r.height) / 8, m: m.piece + m.square, rest: m.rest }; });
@@ -358,6 +358,7 @@ const invited = async (v) => {
   }
 };
 const RUNS = [
+  ["desktop", "storm9", "scout", storm({ seed: 21, acts: 40 }), {}],
   ["desktop", "demo", "scout", club({ plan: ["e2e4", "g1f3", "f1c4", "d2d3", "e1g1", "c2c3", "b1c3", "h2h3", "f1e1", "c1e3"], moves: 9, pace: 1000, intro: 5200, hover: true })],
   ["phone", "demo", "scout", club({ plan: ["d2d4", "c2c4", "b1c3", "g1f3", "c1g5", "e2e3", "f1d3", "e1g1", "h2h3"], moves: 9, taps: 3, pace: 1000, intro: 5200, hover: true })],
   ["desktop", "demo2", "scout", club({ plan: ["d2d4", "g1f3", "c1f4", "e2e3", "f1d3", "e1g1", "c2c3", "b1d2", "h2h3"], moves: 9, pace: 1000, intro: 5200, hover: true })],
@@ -375,7 +376,7 @@ const RUNS = [
   ["desktop", "idle", "scout", async (v) => { for (let i = 0; i < 9; i++) { await v.wait(i ? 180 : 4100); await v.shot(`${i}`); } }, { video: false }],
   ["desktop", "again", "scout", again, { seed: 3 }],
   ["desktop", "teams", "teams", async (v) => { await v.wait(1500); for (const [a, b] of [["e2", "e4"], ["g1", "f3"], ["d2", "d4"], ["b1", "c3"]]) { await v.move(a, b); await v.wait(3500); } await v.shot("99-end"); }],
-  ["desktop", "dark", "scout", look, { video: false, context: { colorScheme: "dark" } }], ["phone", "still", "scout", look, { video: false, context: { reducedMotion: "reduce" } }],
+  ["desktop", "dark", "scout", look, { video: false, context: { colorScheme: "dark" } }], ["phone", "still", "scout", async (v) => { for (let i = 0; i < 22; i++) { await v.shot(`i${String(i).padStart(2, "0")}`); await v.wait(40); } await v.page.evaluate(() => globalThis.scoutReview("e4 e5 Nf3 Nc6")); await v.wait(900); for (const [n, sq] of ["f1", "c4"].entries()) { const a = await v.at(sq); await v.page.touchscreen.tap(a.x, a.y); for (let i = 0; i < (n ? 16 : 4); i++) await v.shot(`${n ? "t" : "s"}${String(i).padStart(2, "0")}`); } }, { video: false, context: { reducedMotion: "reduce" } }],
 ];
 const only = (process.env.ONLY || "").split(",").filter(Boolean);
 const mine = RUNS.filter(([kind, name], i) => !(/census[012]/.test(name) && process.env.SMOKE_BROWSER === "webkit") && i % 6 === Number(process.env.SHARD || 0) && (!only.length || only.includes(`${kind}-${name}`)));

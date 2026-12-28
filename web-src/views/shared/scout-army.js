@@ -19,7 +19,7 @@ import { createTaken } from "./taken.js";
 
 const FIRST = 1000, AGAIN = 5000; // before a man shows a visitor who has not touched anything that it can be moved
 const OPENERS = ["e2e4", "g1f3", "d2d4", "b1c3", "c2c4", "g2g3", "b2b3"];
-const READ = 700, GLANCE = 240, GASP = 700; // how long a move made with a tap waits to be made: in all, once its answer stands there, and longer where that is a blunder
+const READ = 700, GLANCE = 240, GASP = 450; // how long a move made with a tap waits to be made: in all, once its answer stands there, and longer where that is a blunder
 const PATIENCE = 900; // how long it waits for an answer
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -269,8 +269,9 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     const { x, y } = spotUnder(event);
     return x >= 0 && x < 8 && y >= 0 && y < 8 ? nameOf(Math.floor(x), Math.floor(y)) : null;
   };
-  host.addEventListener("pointermove", (event) => { if (event.isPrimary) under = squareUnder(event); });
-  host.addEventListener("pointerleave", () => { under = null; });
+  let outside = false, carried = null; // a man carried off the board and let go there is no longer in hand
+  host.addEventListener("pointermove", (event) => { if (event.isPrimary) outside = !(under = squareUnder(event)); });
+  host.addEventListener("pointerleave", () => { under = null; outside = true; });
   host.addEventListener("pointerup", (event) => { if (event.pointerType === "touch") under = null; });
   // A tap puts the man in hand over a square. It waits there, as a held one would,
   // and comes down once the answer is seen, or at once with a second tap.
@@ -282,6 +283,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   board.board.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary) return event.stopPropagation();
     under = squareUnder(event);
+    outside = false;
     // A visitor who is ahead of the answer gets it at once.
     if (chess.turn() === "b" && !over) {
       if (coming) { const plan = coming; calm(); settle(plan); lightUp(); } else rate = 2.4;
@@ -343,6 +345,8 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   every((t) => {
     const ms = Math.min(64, t - (before ?? t));
     before = now = t;
+    if (carried && !board.dragFrom && outside && board.selected === carried) board.selectSquare(null);
+    carried = board.dragFrom;
     if (mine()) {
       const held = board.dragFrom || board.selected || null;
       if (held !== holding) {
