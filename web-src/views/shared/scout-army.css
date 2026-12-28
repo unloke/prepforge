@@ -14,11 +14,12 @@
 .chessboard .square.is-covered .piece { opacity: 0; }
 .drag-ghost .piece { transition: translate 140ms ease-out; }
 .drag-ghost .piece.is-clear, .drag-ghost.is-clear .piece { translate: 0 -78%; }
-/* The moves it might make, run together into one. */
-.ground .fan path { fill: none; stroke: #18233a; stroke-width: 0.035; stroke-linecap: round; opacity: 0.5; }
+/* The moves it might make, until one is left. */
+.ground .fan path { fill: #18233a; stroke: none; opacity: 0.62; }
 /* The present, standing still. */
 .chessboard[data-look="ahead"] .square { transition: filter 240ms ease-out var(--late, 0ms); }
-.chessboard[data-look="ahead"] .square.is-still { filter: brightness(0.5) saturate(0.7); }
+.chessboard[data-look="ahead"] .square.is-carried { position: relative; z-index: 3; }
+.chessboard[data-look="ahead"] .square.is-still { filter: brightness(0.58) saturate(0.7); }
 /* It came down where the board gave way, and stands crooked. */
 .chessboard .square.is-shaken .piece { animation: sinking 1.5s ease-in-out infinite; }
 @keyframes sinking { 0%, 100% { rotate: 9deg; translate: 0 6%; } 8% { rotate: 14deg; translate: 0 7%; } 16% { rotate: 6deg; translate: 0 6%; } 24% { rotate: 12deg; translate: 0 7%; } 34%, 80% { rotate: 9deg; translate: 0 6%; } }

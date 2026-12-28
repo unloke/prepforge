@@ -177,7 +177,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     // The same man on the same errand goes on with it.
     if (!(plan && old?.square === plan.uci.slice(0, 2) && old.act.at === at && old.act.worry === plan.worry)) {
       recall();
-      // The moves it might make run together into the one it will, and it follows.
+      // The moves it might make give way to the one it will, and it follows.
       const lead = plan && look === "fan" && !stillMotion() ? fan.start(plan.likely, now) : 0;
       if (plan) send(plan.uci, plan.worry, { since: now + lead });
     }
@@ -296,7 +296,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
       if (signal.aborted || !found) return;
       worth = found.score;
       if (!known) { if (!seen.plan) answer(found); await wait(found.worry ? 850 : 260, signal); }
-      // Let go early, the lines still run together first.
+      // Let go early, the lines still settle first.
       await wait(Math.max(0, (acting()?.act.since ?? now) - now), signal);
       if (look === "ahead") await wait(170, signal);
       globalThis.scoutLog?.push({ fen: chess.fen(), white: uci, uci: found.uci, wrong: !!found.worry, score: found.score, doubt: null }); // review only
