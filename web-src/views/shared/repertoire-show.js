@@ -77,6 +77,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   const squareBox = (name) => { const box = boxOf(board.board), size = box.w / 8, { x, y } = centerOf(name); return { x: box.x + (x - 0.5) * size, y: box.y + (y - 0.5) * size, size }; };
   const cellBox = (branch, which) => { const cell = pairs.get(branch)?.el.querySelector(which); if (!cell) return null; const { x, y, w } = boxOf(cell); return { x, y, size: w }; };
 
+  const pose = ({ el, x, y, size, alpha }) => { el.style.transform = `translate(${x.at.toFixed(1)}px, ${y.at.toFixed(1)}px) scale(${(size.at / 100).toFixed(4)})`; el.style.opacity = alpha.at.toFixed(3); };
   // A copy of a man that goes to where `to` says, wherever that has moved to.
   function fly(piece, from, to, landed = () => {}) {
     const el = document.createElement("span");
@@ -84,6 +85,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     el.innerHTML = pieceSvg(piece);
     air.append(el);
     const flyer = { el, to, landed, x: spring(from.x, 150, 23), y: spring(from.y, 150, 23), size: spring(from.size, 150, 23), alpha: spring(1, 200, 28), left: false };
+    pose(flyer); // before its first frame it would lie in the corner
     flyers.push(flyer);
     return flyer;
   }
@@ -92,8 +94,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
       const goal = flyer.to();
       if (goal) [flyer.x.to, flyer.y.to, flyer.size.to] = [goal.x, goal.y, goal.size];
       for (const it of [flyer.x, flyer.y, flyer.size, flyer.alpha]) it.step(ms);
-      flyer.el.style.transform = `translate(${flyer.x.at.toFixed(1)}px, ${flyer.y.at.toFixed(1)}px) scale(${(flyer.size.at / 100).toFixed(4)})`;
-      flyer.el.style.opacity = flyer.alpha.at.toFixed(3);
+      pose(flyer);
       if (flyer.landed && !flyer.waits && Math.hypot(flyer.x.to - flyer.x.at, flyer.y.to - flyer.y.at) < 5) { flyer.landed(); flyer.landed = null; flyer.done = true; }
       if (flyer.done || flyer.alpha.at < 0.02) { flyer.el.remove(); flyer.over = true; }
     }

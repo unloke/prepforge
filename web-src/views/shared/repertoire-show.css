@@ -23,7 +23,7 @@
 .rep-pair.is-here { box-shadow: 0 0 0 3px var(--accent); }
 .rep-pair.is-here .is-open::before { border-color: var(--accent); animation: rep-wait 1.3s ease-in-out infinite; }
 @keyframes rep-wait { 50% { scale: 0.8; opacity: 0.45; } }
-.rep-cell.is-due .piece { opacity: 0; }
+.rep-cell.is-due :is(.piece, b) { opacity: 0; }
 .rep-cell b { position: absolute; top: calc(100% + 4px); left: 0; right: 0; color: var(--muted); font: 500 13px/1.2 var(--font); text-align: center; white-space: nowrap; }
 .rep-cell.is-answer b { color: var(--accent-text); }
 
