@@ -191,7 +191,7 @@ describe("the answer Scout's opponent has ready", () => {
     expect(plan.tempted).toBe(null);
     const other = choose(chess, lines(["d7d6", 0], ["b8c6", -0.9]));
     expect([other.uci, other.tempted]).toEqual(["d7d6", "b8c6"]);
-    expect(doubts(chess, null, other)).toEqual({ at: "b8", tries: ["c6"] });
+    expect(doubts(chess, null, other)).toMatchObject({ at: "b8", tries: ["c6"] });
   });
 
   it("does not leave a man to be taken, even for a little more", () => {

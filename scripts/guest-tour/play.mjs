@@ -195,7 +195,7 @@ const club = ({ plan = [], line = null, moves = 9, taps = 99, pace = 2600 } = {}
     const start = Date.now(); let now;
     while (Date.now() - start < 9000) { now = await v.read(); if (now.over || Object.keys(before).some((sq) => /[a-z]/.test(before[sq]) && now.men[sq] !== before[sq] && !/[A-Z]/.test(now.men[sq]))) break; await v.wait(40); }
     played.push(uci); v.say({ i: i + 1, move: uci, answered: Date.now() - start, line: now.line });
-    await v.wait(1100);
+    await v.wait(900);
   }
   v.say({ end: (await v.read()).line, played: played.join(" ") });
 };
@@ -207,7 +207,7 @@ const again = async (v) => {
 };
 // Each kind of pressure by itself, at a position made for it.
 const KINDS = {
-  quiet: ["e4 e5 Nf3 Nc6", "f1", "c4"], trade: ["e4 e5 Nf3 Nc6 Bc4 Nf6 d3 d5", "e4", "d5"], centre: ["e4 e5 Nf3 Nc6", "d2", "d4"], castle: ["e4 e5 Nf3 Nc6 Bc4 Bc5 d3 Nf6", "e1", "g1"], pin: ["d4 d5 c4 e6 Nc3 Nf6", "c1", "g5"], bishop: ["e4 e5 Nf3 Nc6 d4 d5 Nc3 Bb4 Bd3 Bxc3+", "c1", "d2"], first: ["d4 d5", "g1", "f3"], drift: ["e4 e5 Nc3 Nf6 f3 Nc6", "d2", "d3"],
+  quiet: ["e4 e5 Nf3 Nc6", "f1", "c4"], trade: ["e4 e5 Nf3 Nc6 Bc4 Nf6 d3 d5", "e4", "d5"], keep: ["e4 e5 Nf3 Nc6 d4 exd4", "f3", "d4"], centre: ["e4 e5 Nf3 Nc6", "d2", "d4"], castle: ["e4 e5 Nf3 Nc6 Bc4 Bc5 d3 Nf6", "e1", "g1"], pin: ["d4 d5 c4 e6 Nc3 Nf6", "c1", "g5"], bishop: ["e4 e5 Nf3 Nc6 d4 d5 Nc3 Bb4 Bd3 Bxc3+", "c1", "d2"], first: ["d4 d5", "g1", "f3"], drift: ["e4 e5 Nc3 Nf6 f3 Nc6", "d2", "d3"],
 };
 const clip = (kind) => async (v) => {
   const [line, from, to] = KINDS[kind];
@@ -219,15 +219,22 @@ const clip = (kind) => async (v) => {
   for (let i = 0; i < 8; i++) { await v.wait(120); await v.shot(`r${i}`); }
   await v.wait(800);
 };
+// Changes its mind twice by tap, puts the man down with a second tap, then drops one and takes another.
+const retap = async (v) => {
+  const tap = async (sq) => { const a = await v.at(sq); await v.page.touchscreen.tap(a.x, a.y); }, state = async (label) => { v.say({ seen: `${label}: ${JSON.stringify(await v.shadow())} e4=${(await v.read()).men.e4} hands=${await v.page.locator(".scout-hand").count()}` }); await v.shot(label); };
+  await v.wait(1200); await tap("e2"); await v.wait(300); await tap("e3"); await v.wait(450); await state("1-e3"); await tap("e4"); await v.wait(550); await state("2-e4"); await tap("e3"); await v.wait(550); await state("3-e3again"); await tap("e4"); await v.wait(120); await tap("e4"); await v.wait(60); await state("4-down"); await v.wait(1500);
+  await tap("g1"); await v.wait(300); await tap("f3"); await v.wait(250); await tap("d2"); await v.wait(500); await state("5-other"); await tap("d4"); await v.wait(600); await state("6-d4"); await v.wait(2500); await state("7-end");
+};
 const RUNS = [
-  ["desktop", "demo", "scout", club({ plan: ["e2e4", "g1f3", "f1b5", "b5a4", "a4b3", "e1g1", "f1e1", "c2c3", "h2h3", "d2d4", "b1d2"], moves: 10 })],
-  ["phone", "demo", "scout", club({ plan: ["d2d4", "c2c4", "b1c3", "g1f3", "c1g5", "e2e3", "f1d3", "e1g1", "h2h3"], moves: 9, taps: 2 })],
+  ["desktop", "demo", "scout", club({ plan: ["e2e4", "g1f3", "d2d4", "f3d4", "b1c3", "d4c6", "f1d3", "e1g1", "e4d5", "c1g5", "f1e1"], moves: 10, pace: 1100 })],
+  ["phone", "demo", "scout", club({ plan: ["d2d4", "c2c4", "b1c3", "g1f3", "c1g5", "e2e3", "f1d3", "e1g1", "h2h3"], moves: 10, taps: 2, pace: 1100 })],
   ["desktop", "old", "scout", club({ line: "e2e4 g1f3 d2d4 b1c3 f1d3 e1g1 c1d2 h2h3".split(" "), moves: 9, pace: 700 }), { video: false }],
   ["phone", "old", "scout", club({ line: "d2d4 c1f4 e2e3 g1f3 f1b5 b1c3 e1g1 h2h3 f1e1".split(" "), moves: 9, pace: 700 }), { video: false }],
   ...[21, 22, 23, 24, 25, 26].map((seed) => ["desktop", `casual${seed}`, "scout", casual(), { video: false, seed }]),
   ...Object.keys(KINDS).map((kind) => ["desktop", `kind-${kind}`, "scout", clip(kind)]), ["phone", "kind-pin", "scout", clip("pin")],
   ["desktop", "careless", "scout", game(STYLES.careless, { quick: true, moves: 16, sweep: 3 }), { seed: 11 }],
   ["phone", "taps", "scout", game(STYLES.natural, { shots: [1, 2], moves: 7, quick: true })],
+  ["phone", "retap", "scout", retap],
   ["small", "look", "scout", look, { video: false }], ["tablet", "look", "scout", look, { video: false }], ["laptop", "look", "scout", look, { video: false }], ["landscape", "look", "scout", look, { video: false }],
   ["desktop", "idle", "scout", async (v) => { for (let i = 0; i < 9; i++) { await v.wait(i ? 180 : 4100); await v.shot(`${i}`); } }, { video: false }],
   ["desktop", "again", "scout", again, { seed: 3 }],
