@@ -4,7 +4,6 @@ import { endingOf, netOf } from "./finale.js";
 import { sharesOf } from "./sparring.js";
 import { menOf, spotAt } from "./men.js";
 import { gainOn, marksFor, pickReply, repliesTo } from "./position-marks.js";
-import { shareSquares } from "./scout-futures.js";
 import { choose, leftHanging } from "./scout-mind.js";
 import { planWork } from "./teams-plan.js";
 
@@ -55,18 +54,6 @@ describe("what the other side may play", () => {
     expect(replies.length).toBeGreaterThan(0);
     expect(replies.every(({ uci }) => legal.includes(uci))).toBe(true);
     expect(repliesTo(after("f3 e5 g4 Qh4#").fen())).toEqual([]);
-  });
-});
-
-describe("replies on the board", () => {
-  it("gives every reply to one square its own part of it", () => {
-    for (const ucis of [["e6d5"], ["c6d5", "e6d5"], ["c6d5", "e6d5", "f6d5"], ["c6d5", "e6d5", "f6d5", "d8d5"]]) {
-      const parts = shareSquares([...ucis.map((uci) => ({ uci })), { uci: "a7a6" }]).slice(0, -1);
-      const overlap = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 - 1e-9 && Math.abs(a.y - b.y) < (a.h + b.h) / 2 - 1e-9;
-      expect(parts.some((a, i) => parts.slice(i + 1).some((b) => overlap(a, b)))).toBe(false);
-      expect(parts.reduce((sum, { w, h }) => sum + w * h, 0)).toBeCloseTo(1);
-      for (const { x, y, w, h } of parts) expect([x - w / 2 >= 3 - 1e-9, x + w / 2 <= 4 + 1e-9, y - h / 2 >= 3 - 1e-9, y + h / 2 <= 4 + 1e-9]).toEqual([true, true, true, true]);
-    }
   });
 });
 

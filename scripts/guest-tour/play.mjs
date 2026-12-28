@@ -28,6 +28,7 @@ const judge = ({ fen, uci, doubt }) => { const c = new Chess(fen), before = prey
 async function visit(kind, name, page0, script, options = {}) {
   seed = options.seed || 7;
   const ctx = await browser.newContext({ ...VIEW[kind], serviceWorkers: "block", ...options.context, ...(VIDEO && options.video !== false ? { recordVideo: { dir: `${OUT}/video/${kind}-${name}`, size: VIEW[kind].viewport } } : {}) });
+  if (page0 === "scout") await ctx.addInitScript(WATCH, options.slow || 1);
   const page = await ctx.newPage(), errors = [], t0 = Date.now();
   page.setDefaultTimeout(12000);
   page.on("pageerror", (e) => errors.push(e.message));
@@ -53,7 +54,7 @@ async function visit(kind, name, page0, script, options = {}) {
   };
   const press = async (x, y) => { if (VIEW[kind].hasTouch) await page.touchscreen.tap(x, y); else { await page.mouse.move(x, y, { steps: 8 }); await page.mouse.down(); await page.mouse.up(); } };
   // Which black man has stepped out, and to where.
-  const shadow = () => page.evaluate((id) => { const root = document.querySelector(id), box = root.getBoundingClientRect(), cell = [...root.querySelectorAll(".square.is-carried")].find((sq) => /[a-z]/.test(sq.dataset.piece || "")), r = cell?.querySelector(".piece").getBoundingClientRect(); return { kind: "", light: cell ? 1 : 0, slip: Number(document.querySelector(".ground > g")?.style.opacity || 0) > 0, at: r ? cell.dataset.square + "-" + "abcdefgh"[Math.floor(((r.left + r.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((r.top + r.height / 2 - box.top) / box.height) * 8)) : "none" }; }, id);
+  const shadow = () => page.evaluate((id) => { const root = document.querySelector(id), box = root.getBoundingClientRect(), cell = [...root.querySelectorAll(".square.is-aloft")].find((sq) => /[a-z]/.test(sq.dataset.piece || "")), r = cell?.querySelector(".piece").getBoundingClientRect(); return { kind: "", light: cell ? 1 : 0, slip: !!document.querySelector(".ground .crack"), at: r ? cell.dataset.square + "-" + "abcdefgh"[Math.floor(((r.left + r.width / 2 - box.left) / box.width) * 8)] + (8 - Math.floor(((r.top + r.height / 2 - box.top) / box.height) * 8)) : "none" }; }, id);
   // Carries a man over squares with a mouse, or with a finger where the browser can.
   const cdp = VIEW[kind].hasTouch && VIDEO ? await ctx.newCDPSession(page) : null;
   let spot = null;
@@ -64,7 +65,7 @@ async function visit(kind, name, page0, script, options = {}) {
   };
   // Until it has answered, or the game is over.
   const settled = async () => {
-    const black = () => page.evaluate((id) => { const b = document.querySelector(id); return { men: [...b.querySelectorAll(".square")].map((s) => (/[a-z]/.test(s.dataset.piece || "") ? s.dataset.piece : ".")).join(""), busy: !!b.querySelector(".is-carried"), over: !!document.querySelector(".view.is-active .first-turns.is-over") }; }, id);
+    const black = () => page.evaluate((id) => { const b = document.querySelector(id); return { men: [...b.querySelectorAll(".square")].map((s) => (/[a-z]/.test(s.dataset.piece || "") ? s.dataset.piece : ".")).join(""), busy: !!b.querySelector(".is-aloft"), over: !!document.querySelector(".view.is-active .first-turns.is-over") }; }, id);
     await wait(60);
     const start = Date.now(), before = (await black()).men;
     while (Date.now() - start < 12000) { const now = await black(); if (now.over || (now.men !== before && !now.busy)) return Date.now() - start; await wait(60); }
@@ -74,7 +75,7 @@ async function visit(kind, name, page0, script, options = {}) {
     await page.goto(`${BASE}/#/${page0}`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector(`${id} .piece`);
     if (page0 === "scout") await page.evaluate(() => { globalThis.scoutLog = []; });
-    await script({ page, shot, wait, read, at, move, press, shadow, settled, say, kind, hand });
+    await script({ page, shot, wait, read, at, move, press, shadow, settled, say, kind, hand, slow: options.slow || 1 });
   } catch (e) { say({ error: e.message }); }
   const told = await page.evaluate(() => globalThis.scoutLog || []).catch(() => []);
   if (told.length) say({ told: told.map((x) => ({ ...x, ...judge(x) })) });
@@ -281,6 +282,81 @@ const grades = async (v) => {
   }
   v.say({ seen: JSON.stringify(found) });
 };
+// Notes on every frame where each man is drawn, how faint and how dark, and says what jumped.
+const WATCH = (slow) => {
+  const at = {}; globalThis.jumps = []; globalThis.doing = "start"; let last = null, then = 0, pointer = { x: 0, y: 0 }, before = null;
+  addEventListener("pointermove", (e) => { pointer = { x: e.clientX, y: e.clientY }; }, true); addEventListener("pointerdown", (e) => { pointer = { x: e.clientX, y: e.clientY }; }, true);
+  const look = (now) => {
+    const root = document.querySelector("#first-board-scout"), state = globalThis.scoutState?.();
+    if (root && state) {
+      const box = root.getBoundingClientRect(), unit = box.width / 8, seen = {}, dt = Math.min(64, (now - then)), hand = before ? Math.hypot(pointer.x - before.x, pointer.y - before.y) / unit : 0;
+      for (const man of state.men) {
+        const el = man.held ? document.querySelector(".drag-ghost .piece") : root.querySelector(`[data-square="${man.square}"] .piece`);
+        if (!el) continue;
+        const r = el.getBoundingClientRect(), one = seen[man.id] = { x: (r.left + r.width / 2 - box.left) / unit, y: (r.top + r.height / 2 - box.top) / unit, w: r.width / unit, fade: Number(getComputedStyle(el).opacity), dim: parseFloat(el.style.getPropertyValue("--dim") || 0), held: man.held, sq: man.square, p: man.piece }, was = last?.[man.id];
+        if (!was) continue;
+        const home = { x: "abcdefgh".indexOf(man.square[0]) + 0.5, y: 8.5 - man.square[1] }, far = Math.hypot(one.x - was.x, one.y - was.y), room = 0.1 + (dt / 1000) * 13 * (1 + Math.hypot(was.x - home.x, was.y - home.y)) + (one.held || was.held ? hand * 1.05 + 0.05 : 0);
+        if (far > room) globalThis.jumps.push(`${globalThis.doing}: ${man.piece}${man.square} went ${far.toFixed(2)} of ${room.toFixed(2)} dt ${dt.toFixed(1)} held ${was.held}/${one.held}`);
+        if (Math.abs(one.fade - was.fade) > 0.12 + dt / 90) globalThis.jumps.push(`${globalThis.doing}: ${man.piece}${man.square} fade ${was.fade}>${one.fade} dt ${dt.toFixed(1)}`);
+        if (Math.abs(one.dim - was.dim) > 8 + dt / 2 && !one.held && !was.held) globalThis.jumps.push(`${globalThis.doing}: ${man.piece}${man.square} dim ${was.dim}>${one.dim} dt ${dt.toFixed(1)}`);
+      }
+      last = seen; before = { ...pointer };
+    }
+    then = now;
+  };
+  const raf = globalThis.requestAnimationFrame.bind(globalThis), clock = performance.now.bind(performance);
+  if (slow !== 1) { performance.now = () => clock() * slow; globalThis.requestAnimationFrame = (fn) => raf((t) => fn(t * slow)); }
+  const loop = (t) => { raf(loop); queueMicrotask(() => {}); setTimeout(() => look(t * slow), 0); }; raf(loop);
+};
+const ended = async (v, slow) => {
+  await v.page.mouse.up().catch(() => {});
+  const turn = v.page.locator('.view.is-active .first-turns [data-turn="again"]:visible').first();
+  await v.wait(2600 / slow); if (await turn.count()) await turn.click().catch(() => {});
+  await v.wait(2200 / slow);
+  const left = await v.page.evaluate(() => { const root = document.querySelector("#first-board-scout").parentElement, s = globalThis.scoutState(); return { fen: s.fen, off: s.men.filter((m) => !m.rest).length, men: s.men.length, on: root.querySelectorAll(".dusk.is-on").length, crack: root.querySelectorAll(".crack").length, legal: root.querySelectorAll(".legal, .selected, .is-aloft, .dragging, .leaving-men .piece").length, ghost: document.querySelectorAll(".drag-ghost").length, styled: [...root.querySelectorAll(".square .piece")].filter((p) => p.style.transform || p.style.opacity || p.style.getPropertyValue("--dim")).length }; });
+  const jumps = await v.page.evaluate(() => globalThis.jumps);
+  v.say({ left: JSON.stringify(left), jumps: jumps.length, some: jumps.slice(0, 14) });
+};
+const doing = (v, what) => v.page.evaluate((what) => { globalThis.doing = what; }, what);
+const storm = ({ seed: from, acts }) => async (v) => {
+  let state = from; const rand = (n) => { state = (state * 1103515245 + 12345) % 2147483648; return Math.floor((state / 2147483648) * n); }, slow = v.slow, mouse = !VIEW[v.kind].hasTouch, tap = async (p) => (mouse ? (await v.page.mouse.move(p.x, p.y), await v.page.mouse.down(), await v.page.mouse.up()) : v.page.touchscreen.tap(p.x, p.y));
+  await v.wait(900 + rand(1500));
+  for (let i = 0; i < acts; i++) {
+    const { fen } = await v.page.evaluate(() => globalThis.scoutState()), chess = new Chess(fen), all = chess.turn() === "w" ? chess.moves({ verbose: true }) : [], m = all[rand(all.length)], kind = rand(8);
+    if (m && kind < 3 && mouse) {
+      const a = await v.at(m.from), b = await v.at(m.to), c = await v.at("abcdefgh"[rand(8)] + (1 + rand(8)));
+      await doing(v, `${i} carry ${m.san} way ${kind}`);
+      await v.page.mouse.move(a.x + rand(16) - 8, a.y + rand(16) - 8); await v.page.mouse.down(); await v.page.mouse.move(c.x, c.y, { steps: 3 + rand(8) }); await v.wait(rand(300) / slow);
+      if (kind) { await v.page.mouse.move(b.x + rand(20) - 10, b.y + rand(20) - 10, { steps: 3 + rand(8) }); await v.wait(rand(500) / slow); }
+      await v.page.mouse.up();
+    } else if (m && kind < 6) {
+      await doing(v, `${i} tap ${m.san}`);
+      await tap(await v.at(m.from)); await v.wait(rand(200) / slow); await tap(await v.at(m.to)); if (!rand(3)) { await v.wait(rand(400) / slow); await tap(await v.at(rand(2) ? m.to : "abcdefgh"[rand(8)] + (1 + rand(4)))); }
+    } else {
+      const which = rand(6) ? "undo" : "again", button = v.page.locator(`.view.is-active .first-turns [data-turn="${which}"]:visible`).first();
+      await doing(v, `${i} ${which}`);
+      if (await button.count()) await button.click({ timeout: 2000 }).catch(() => {});
+    }
+    await v.wait((rand(4) ? rand(500) : rand(1600)) / slow);
+  }
+  await doing(v, "ending"); await ended(v, slow);
+};
+// Takes the man that shows itself where it is seen, at every moment of the show.
+const invited = async (v) => {
+  const slow = v.slow, mouse = !VIEW[v.kind].hasTouch;
+  for (const [i, ms] of [0, 120, 260, 380, 520, 800, 1150, 1330, 1450, 1650, 1900].entries()) {
+    if (i) { await v.page.reload({ waitUntil: "domcontentloaded" }); }
+    await v.page.waitForFunction(() => globalThis.scoutState?.().men.some((m) => m.y % 1 < 0.49 && !/[a-z]/.test(m.piece)), null, { timeout: 20000 / slow, polling: "raf" });
+    await v.wait(ms / slow);
+    const spot = await v.page.evaluate(() => { const r = document.querySelector("#first-board-scout").getBoundingClientRect(), m = globalThis.scoutState().men.filter((it) => !/[a-z]/.test(it.piece)).sort((a, b) => a.rest - b.rest)[0]; return { x: r.left + (m.x * r.width) / 8, y: r.top + (m.y * r.height) / 8, m: m.piece + m.square, rest: m.rest }; });
+    await doing(v, `taken at ${ms} ${spot.m}`);
+    if (mouse) { await v.page.mouse.move(spot.x, spot.y); await v.page.mouse.down(); await v.wait(300 / slow); const held = await v.page.evaluate(() => globalThis.scoutState().men.find((m) => m.held)?.square); await v.page.mouse.move(spot.x + 60, spot.y - 90, { steps: 6 }); await v.wait(200 / slow); await v.page.mouse.move(2, 2, { steps: 4 }); await v.page.mouse.up(); v.say({ seen: `${ms}: ${spot.m} held ${held}` }); }
+    else await v.page.touchscreen.tap(spot.x, spot.y);
+    await v.wait(900 / slow);
+    const jumps = await v.page.evaluate(() => globalThis.jumps.splice(0)), s = await v.page.evaluate(() => { const t = globalThis.scoutState(); return { still: t.still, off: t.men.filter((m) => !m.rest).length }; });
+    v.say({ seen: `${ms} ${JSON.stringify(s)}`, some: jumps.slice(0, 5) });
+  }
+};
 const RUNS = [
   ["desktop", "demo", "scout", club({ plan: ["e2e4", "g1f3", "f1c4", "d2d3", "e1g1", "c2c3", "b1c3", "h2h3", "f1e1", "c1e3"], moves: 9, pace: 1000, intro: 5200, hover: true })],
   ["phone", "demo", "scout", club({ plan: ["d2d4", "c2c4", "b1c3", "g1f3", "c1g5", "e2e3", "f1d3", "e1g1", "h2h3"], moves: 9, taps: 3, pace: 1000, intro: 5200, hover: true })],
@@ -290,7 +366,7 @@ const RUNS = [
   ["phone", "cut", "scout", cutIn, { video: false }],
   ["desktop", "grades", "scout", grades, { video: false }],
   ["desktop", "still", "scout", frames, { video: false }], ["desktop", "still-dark", "scout", frames, { video: false, context: { colorScheme: "dark" } }],
-  ["desktop", "census0", "scout", census(0), { video: false }], ...[1, 2, 3].map((part) => ["desktop", `census${part}`, "scout", census(part), { video: false }]),
+  ...["desktop", "phone"].flatMap((kind) => [[kind, "storm", "scout", storm({ seed: 3, acts: 46 }), {}], [kind, "slow1", "scout", storm({ seed: 5, acts: 60 }), { video: false, slow: 0.25 }], [kind, "slow2", "scout", storm({ seed: 8, acts: 60 }), { video: false, slow: 0.25 }], [kind, "invited", "scout", invited, { video: false, slow: 0.25 }], [kind, "invited-real", "scout", invited, { video: false }]]),
   ...[21, 22, 23, 24, 25, 26].map((seed) => ["desktop", `casual${seed}`, "scout", casual(), { video: false, seed }]),
   ["desktop", "careless", "scout", game(STYLES.careless, { quick: true, moves: 16, sweep: 3 }), { seed: 11 }],
   ["phone", "taps", "scout", game(STYLES.natural, { shots: [1, 2], moves: 7, quick: true })],

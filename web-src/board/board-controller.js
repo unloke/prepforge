@@ -105,6 +105,12 @@ class BoardController {
     if (!squareName || this.hasLegalFrom(squareName)) this._setSelected(squareName || null);
   }
 
+  // Takes the piece of a square in hand where it is drawn, wherever the press fell.
+  pickUp(squareName, event) {
+    this._setSelected(squareName);
+    this._beginDrag(squareName, event);
+  }
+
   setEngineArrow(uci) {
     this.setEngineArrows(uci ? [{ uci, scale: 1, rank: 1 }] : []);
   }
@@ -399,12 +405,13 @@ class BoardController {
     this._moveGhost(event);
     const flushDrag = (e) => { if (!this.dragFrom) return; this._moveGhost(e); this._hoverTarget(e); };
     const move = (e) => {
+      if (e.pointerId !== event.pointerId) return; // another finger
       if (typeof requestAnimationFrame !== "function") { flushDrag(e); return; }
       this._dragPendingEvent = e;
       if (!this._dragRaf) this._dragRaf = requestAnimationFrame(() => { this._dragRaf = 0; const ev = this._dragPendingEvent; this._dragPendingEvent = null; if (ev) flushDrag(ev); });
     };
     const cancel = () => this._cancelDrag();
-    this._dragOff = follow({ pointermove: move, pointerup: (e) => this._endDrag(e), pointercancel: cancel, blur: cancel });
+    this._dragOff = follow({ pointermove: move, pointerup: (e) => { if (e.pointerId === event.pointerId) this._endDrag(e); }, pointercancel: cancel, blur: cancel });
   }
 
   _moveGhost(event) {
