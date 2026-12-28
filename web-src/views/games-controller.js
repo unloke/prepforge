@@ -58,7 +58,7 @@ async function runLichessCompare({ snapshot, revalidate } = {}) {
   // Paint the ledger's own rows as bars while the fetch runs, so the panel
   // shows what it will fill instead of the flat pre-check text.
   const skeletonHost = document.getElementById("replay-results");
-  void renderLedgerSkeleton(skeletonHost);
+  void renderLedgerSkeleton(skeletonHost, isCurrent);
   try {
     const { sources, sourceErrors } = snapshot || await lichessGames.recentSources(usernames, count);
     if (!isCurrent()) return;
@@ -172,7 +172,7 @@ function refreshGamesIfBehind() {
     if (gamesAutoChecked === mark) return;
     gamesAutoChecked = mark;
     void runLichessCompare();
-  }, 400);
+  }, replayState.replayResults ? 400 : 0);
 }
 
 
@@ -410,10 +410,10 @@ async function renderReplayResults(payload, isCurrent = () => true) {
   rememberShape("games", LEDGER_REGIONS);
 }
 
-async function renderLedgerSkeleton(host) {
+async function renderLedgerSkeleton(host, isCurrent) {
   if (!host || paintShape("games", LEDGER_REGIONS)) return;
   const view = await ensureReplayView();
-  host.innerHTML = view.renderLedgerSkeleton();
+  if (isCurrent() && replayState.replayCheckBusy) host.innerHTML = view.renderLedgerSkeleton();
 }
 
 async function renderReplayFailure(message) {

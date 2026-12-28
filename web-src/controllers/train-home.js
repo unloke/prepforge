@@ -278,6 +278,7 @@ function paintDueNext(upcoming) {
   const mixed = new Set(rows.map((row) => row.repertoire_id)).size > 1;
   const tails = distinctTails(rows.map((row) => row.line));
   list.innerHTML = rows.map((row, i) => html`<li class="train-due-line" title="${row.repertoire_name}"><span class="un-kind" data-kind="${row.kind}">${KIND_NAMES[row.kind] || row.kind}</span>${mixed ? html`<span class="train-due-rep"><span class="color-dot ${row.color === "black" ? "black" : "white"}"></span>${row.repertoire_name}</span>` : ""}<span class="train-due-pos">${row.line ? tails[i] : row.line === "" ? "Move 1" : ""}</span></li>`).join("");
+  return mixed;
 }
 
 export async function paintTrainHome() {
@@ -385,13 +386,13 @@ export async function paintTrainHome() {
   paintDue(resolved?.next_session);
   const outlookFromSkeleton = Boolean(outlook.querySelector?.(".skeleton-text"));
   const nextEl = document.getElementById("train-due-next"), nextFromSkeleton = Boolean(nextEl?.querySelector?.(".skeleton-text"));
-  paintDueNext(resolved?.next_session?.upcoming);
+  const mixed = paintDueNext(resolved?.next_session?.upcoming);
   const forecast = outlookHtml(resolved?.outlook);
   outlook.innerHTML = forecast ? html`<details><summary>Schedule</summary>${forecast}</details>` : "";
   outlook.hidden = !outlook.innerHTML;
   if (outlookFromSkeleton && !outlook.hidden) enterOnce(outlook);
   if (nextFromSkeleton && !nextEl.hidden) enterOnce(nextEl);
-  if (resolved) rememberTrainPreviewShape(owner, scope, { outlook: outlookShape(resolved.outlook), upcoming: resolved.next_session?.upcoming?.length || 0 });
+  if (resolved) rememberTrainPreviewShape(owner, scope, { outlook: outlookShape(resolved.outlook), mixed, upcoming: resolved.next_session?.upcoming?.length || 0 });
   trainState.trainHomeReady = true;
   paintTrainHomeLoading(false);
 }

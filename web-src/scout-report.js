@@ -943,8 +943,7 @@ export function buildScoutSectionReport(
     ? renderOpeningBarHtml(barMoves, { label: barLabel, baseline, prefixUci: barPrefixUci, prefixLabel: barPrefixLabel })
     : "";
   const metricsHtml = scoutMetricsStripHtml(games, oppColor, speedFilter, { trie, moveDistribution: scoutModule.moveDistribution, distMoves });
-  const listHead = html`<div class="col-head scout-lines-head" aria-hidden="true"><span>Line</span><span>Seen</span><span>Chance</span><span>Eval</span><span></span></div>`;
-  const planBody = scoutPlanBodyHtml(planState, prepRows, listHead);
+  const planBody = scoutPlanBodyHtml(planState, prepRows);
   const prepPanel = html`<div class="scout-game-plan plan">
           ${firstMovesHtml}
           ${planBody}
@@ -978,7 +977,8 @@ export function buildScoutSectionReport(
 
 // The plan has one shape from start to end: eight rows. Placeholders hold the space while it
 // is built. A browser that cannot run the opponent model says so; a run that broke is retried.
-function scoutPlanBodyHtml(planState, prepRows, listHead) {
+export function scoutPlanBodyHtml(planState, prepRows) {
+  const listHead = html`<div class="col-head scout-lines-head" aria-hidden="true"><span>Line</span><span>Seen</span><span>Chance</span><span>Eval</span><span></span></div>`;
   if (planState === "unavailable") {
     return html`<div class="scout-plan-blocked" role="status">The game plan needs Chrome or Edge</div>`;
   }

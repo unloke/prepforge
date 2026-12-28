@@ -245,3 +245,5 @@
   .rp-detail > summary, .rp-prep-jump { min-height: 44px; }
   .rp-error-key { width: 44px; height: 44px; margin: -8px 0; }
 }
+
+#view-analyze { --page-visibility: visible; }

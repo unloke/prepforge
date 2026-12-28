@@ -1,3 +1,4 @@
+import { html } from "../html.js";
 import { paintShape, rememberShape } from "../shape.js";
 import { LAST_BUILD_KEY, LAST_BUILD_SIDE_KEY, readLayoutPref } from "../build-layout-prefs.js";
 
@@ -9,7 +10,10 @@ export function paintBuildSkeleton() {
   if (paintShape("build", REGIONS)) return;
   for (const id of REGIONS) {
     const el = document.getElementById(id);
-    if (el) el.innerHTML = "";
+    if (!el) continue;
+    if (id === "build-rep-name") el.innerHTML = html`<span class="is-skeleton skeleton-text" aria-hidden="true">Opening repertoire</span>`;
+    else if (id === "builder-tree") el.innerHTML = html`<div class="is-skeleton" aria-hidden="true"><span class="skeleton-text">1. d4 Nf6 2. c4 e6</span></div>`;
+    else el.innerHTML = "";
   }
 }
 

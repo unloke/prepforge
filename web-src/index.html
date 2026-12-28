@@ -95,8 +95,7 @@
            unread session as "signed out", and a signed-in reload would flash that
            guess. app.js drops this hold once /api/auth/me answers. -->
       <div class="boot-hold" id="boot-hold" data-testid="boot-hold" role="status" hidden>
-        <div class="spinner" aria-hidden="true"></div>
-        <p>Loading your workspace…</p>
+        <p>Waking the server…</p>
       </div>
       <section class="view is-active" id="view-dashboard" data-testid="view-dashboard">
         <div class="lib">
@@ -632,12 +631,10 @@
             </div>
             <div class="scout-grid">
               <div class="scout-main">
-                <div class="scout-stream stream card"><div class="spinner" aria-hidden="true"></div><div><b id="scout-stream-phase" role="status">Loading your repertoire…</b><p id="scout-stream-detail" class="scout-stream-detail"></p></div></div>
+                <div class="scout-stream"><div><b id="scout-stream-phase" role="status">Loading your repertoires…</b><p id="scout-stream-detail" class="scout-stream-detail"></p></div></div>
                 <div class="scout-skeleton" aria-hidden="true" inert>
-                  <div class="scout-profile" id="scout-profile-wait">
-                    <div class="prof-row"><span class="scout-profile-games skeleton-text">000 games</span><div class="speed-chips"><span class="speed skeleton-text">All</span><span class="speed skeleton-text">Rapid 00</span></div></div>
-                  </div>
-                  <div class="scout-loading-results scout-results" id="scout-results-wait">
+                  <div class="scout-loading-results scout-results">
+                    <div class="scout-engine-progress is-idle"></div>
                     <div class="scout-color-tabs"><span class="scout-color-tab"><span class="color-dot white"></span><span class="scout-color-tab-label">With White</span></span><span class="scout-color-tab"><span class="color-dot black"></span><span class="scout-color-tab-label">With Black</span></span></div>
                     <section class="color-sec">
                       <div class="cs-head">
@@ -645,15 +642,14 @@
                         <span class="scout-wdlbar-wrap skeleton-text">W D L</span>
                         <span class="spacer"></span>
                         <span class="cov skeleton-text"><span class="scout-coverage-label">00% prepared</span></span>
-                        <span class="btn tool skeleton-control">Add all gaps</span>
+                        <span class="btn tool scout-prepare-all skeleton-control">Add all gaps</span>
                       </div>
                       <div class="plan">
                         <div class="scout-first-moves"><div class="scout-opening-bar">
                           <div class="sob-head"><span class="scout-sub-label skeleton-text">First moves</span></div>
                           <div class="sob-track"><span class="sob-seg skeleton-control"><b>e4</b><small>00%</small></span><span class="sob-seg skeleton-control"><b>d4</b><small>00%</small></span></div>
                         </div></div>
-                        <div class="scout-lines-head"><span>Line</span><span>Seen</span><span>Chance</span><span>Eval</span><span></span></div>
-                        <div class="lines"><div class="scout-line line-row"><span class="scout-plan-bar"></span></div><div class="scout-line line-row"><span class="scout-plan-bar"></span></div><div class="scout-line line-row"><span class="scout-plan-bar"></span></div></div>
+                        <div class="scout-plan-wait"></div>
                       </div>
                     </section>
                   </div>

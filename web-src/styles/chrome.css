@@ -292,6 +292,11 @@
 .is-view-entering { animation: view-enter var(--dur) var(--ease-out) both; }
 
 
+/* Static shells can become active before their view stylesheet arrives. */
+:is(#view-dashboard, #view-build, #view-settings, #view-analyze, #view-teams:not(:has([role="alert"]))),
+.games-panel, .scout-panel { visibility: var(--page-visibility, hidden); }
+.scout-panel:not([data-first]):not(.has-report) { visibility: hidden; }
+
 /* One loading state: until the hold leaves the DOM the default view stays
    hidden, also before JS shows the hold, so the view paints (and enters) once. */
 .boot-hold ~ .view.is-active {

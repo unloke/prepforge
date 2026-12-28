@@ -114,8 +114,8 @@ function loadSettingsActions() {
   return settingsActionsPromise;
 }
 
-export async function loadSettingsOnce() {
-  return (await loadSettingsActions()).loadSettingsOnce();
+export async function loadSettingsOnce(options) {
+  return (await loadSettingsActions()).loadSettingsOnce(options);
 }
 
 // Fold a /api/settings payload into state: the blob itself, the server-engine flag,

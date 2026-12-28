@@ -175,7 +175,9 @@ export async function loadAnalysisHistory({ ifStale = false } = {}) {
   const isCurrent = () => seq === analysisHistorySeq && owner === currentOwnerId() && generation === appState.ownerGeneration;
   const host = document.getElementById("analysis-history");
   if (!host) return;
-  if (!host.querySelector(".history-item")) paintShape("history", ["analysis-history"]);
+  if (!host.querySelector(".history-item") && !paintShape("history", ["analysis-history"])) {
+    host.innerHTML = html`<div class="history-item is-skeleton" inert aria-hidden="true"><button class="hi-open" type="button"><span class="hi-players skeleton-text">White vs Black</span><span class="hi-meta skeleton-text">Jan 01</span></button></div>`;
+  }
   host.setAttribute("aria-busy", "true");
   const rows = new Map();
   let cursor = null, loading = false;

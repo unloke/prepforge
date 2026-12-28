@@ -302,6 +302,11 @@ async function runViewport(vp, { plan = false } = {}) {
       body: PGN,
     }));
 
+  // Hold the demo module until the form is visible. Its board must already
+  // have a column, even on a cold navigation over a slow connection.
+  let releaseBoard;
+  const boardGate = new Promise((resolve) => { releaseBoard = resolve; });
+  await page.route(/first-board-[^/]+\.js$/, async (route) => { await boardGate; await route.continue(); });
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1000);
   if (vp.width > 760) {
@@ -331,6 +336,14 @@ async function runViewport(vp, { plan = false } = {}) {
     await page.waitForTimeout(250);
     await page.screenshot({ path: join(process.env.UI_V2_SHOTS, `scout-${state}-${process.env.UI_V2_TAG || "after"}-${vp.name}.png`) });
   };
+  const go = page.locator(".scout-list .go");
+  await go.waitFor();
+  const beforeBoard = await go.boundingBox();
+  releaseBoard();
+  await page.locator("#first-board-scout").waitFor();
+  const afterBoard = await go.boundingBox();
+  check(Math.abs(afterBoard.x - beforeBoard.x) < 1 && Math.abs(afterBoard.y - beforeBoard.y) < 1,
+    `Scout moved when the board arrived: ${JSON.stringify({ beforeBoard, afterBoard })}`);
   await shot("setup");
 
   // The remembered player is written on the list.
@@ -392,8 +405,20 @@ async function runViewport(vp, { plan = false } = {}) {
   check((await page.locator(".scout-list .scout-name").allTextContents()).join() === "scouttarget", "a struck name leaves the list");
 
   // Run the scout — streams the stubbed PGN and builds the report.
-  await page.locator(".scout-list .go").click();
-  await page.waitForTimeout(2500);
+  let releaseTrees;
+  const treeGate = new Promise((resolve) => { releaseTrees = resolve; });
+  await page.route("**/api/scout/trees", async (route) => { await treeGate; await route.continue(); });
+  await go.click();
+  const positions = (root) => page.locator(root).evaluate((el) =>
+    [".scout-color-tabs", ".scout-lines-head"].map((selector) => el.querySelector(selector).getBoundingClientRect().top));
+  await page.locator(".scout-skeleton .scout-lines-head").waitFor();
+  const pending = await positions(".scout-skeleton");
+  releaseTrees();
+  await page.locator("#scout-results .scout-lines-head").first().waitFor();
+  const loaded = await positions("#scout-results");
+  check(pending.every((y, i) => Math.abs(loaded[i] - y) <= 1),
+    `Scout report moved from ${pending} to ${loaded}`);
+  await page.waitForFunction((total) => Number(document.querySelector("#scout-live-count").textContent) === total, GAME_TOTAL);
 
   const title = await page.locator("#scout-source").textContent().catch(() => "");
   check(/scouttarget/.test(title || ""), `the toolbar should name the scouted player, got "${title}"`);

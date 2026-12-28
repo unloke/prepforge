@@ -506,3 +506,5 @@
   .lib-actions { width: 100%; }
 }
 
+
+#view-dashboard { --page-visibility: visible; }
