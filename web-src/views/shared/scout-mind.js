@@ -10,7 +10,7 @@ import { weigh } from "./sparring.js";
 // it is, and now and then what looks right gives something away.
 
 const WRONG = 0.8, BLUNDER = 1.5; // pawns given away by a mistake
-const TIDY = 1; // what it gives up rather than leave a man to be taken
+const TIDY = 1; // what it gives up rather than leave a man to be taken, or all but a pawn's lead
 const TRAP = 0.6; // how much worse a tempting move is that it tries and thinks better of
 const HARD = 0.24; // the pressure that a mistake takes
 const TASTE = 2.6; // how much worse a move may look and still be the one it plays
@@ -67,7 +67,7 @@ const whim = (fen, uci) => 0.9 * (([...fen, ...uci].reduce((sum, letter) => (sum
 export function choose(chess, all, was = null, pressure = 0) {
   // It never goes for the visitor's king, and lets go of a game that it has won.
   const calm = all.filter(({ score }) => score < MATE), lines = calm.length ? calm : all.slice(-1);
-  const [best] = lines, given = new Map(lines.map(({ uci, score }) => [uci, best.score - score])), tidy = Math.max(TIDY, 0.6 * best.score), seen = eye(chess, new Set(given.keys())).filter(({ mate }) => !mate);
+  const [best] = lines, given = new Map(lines.map(({ uci, score }) => [uci, best.score - score])), tidy = Math.max(TIDY, best.score - 1), seen = eye(chess, new Set(given.keys())).filter(({ mate }) => !mate);
   const least = Math.min(...seen.filter(({ uci }) => given.get(uci) <= tidy).map(({ lost }) => lost)), clean = seen.filter(({ lost }) => lost <= least), fen = chess.fen(), most = Math.max(BLUNDER, 0.8 * best.score);
   const named = (uci) => { chess.move(uci); const is = isNamed(chess.fen()); chess.undo(); return is; };
   // What it may play in error looks as good as anything, and hangs nothing.

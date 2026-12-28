@@ -5,4 +5,4 @@
 .scout-hand.is-taken, .chessboard .square.is-covered .piece { opacity: 0; }
 /* The visitor's own man is raised clear of the one that would take it. */
 :is(.drag-ghost, .scout-hand) .piece { transition: translate 140ms ease-out; }
-:is(.drag-ghost, .scout-hand).is-clear .piece { translate: 0 -62%; }
+:is(.drag-ghost, .scout-hand).is-clear .piece { translate: 0 -85%; }
