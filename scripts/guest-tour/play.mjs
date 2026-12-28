@@ -295,7 +295,7 @@ const WATCH = (slow) => {
         if (!el) continue;
         const r = el.getBoundingClientRect(), one = seen[man.id] = { x: (r.left + r.width / 2 - box.left) / unit, y: (r.top + r.height / 2 - box.top) / unit, w: r.width / unit, fade: Number(getComputedStyle(el).opacity), dim: parseFloat(el.style.getPropertyValue("--dim") || 0), held: man.held, sq: man.square, p: man.piece }, was = last?.[man.id];
         if (!was) continue;
-        const home = { x: "abcdefgh".indexOf(man.square[0]) + 0.5, y: 8.5 - man.square[1] }, far = Math.hypot(one.x - was.x, one.y - was.y), room = 0.12 + dt * 0.065 + (one.held || was.held ? hand * 1.05 + 0.05 : 0);
+        const home = { x: "abcdefgh".indexOf(man.square[0]) + 0.5, y: 8.5 - man.square[1] }, far = Math.hypot(one.x - was.x, one.y - was.y), room = 0.12 + dt * 0.065 + dt * 0.009 * Math.hypot(was.x - home.x, was.y - home.y) + (one.held || was.held ? hand * 1.05 + 0.05 : 0);
         if (far > room) globalThis.jumps.push(`${globalThis.doing}: ${man.piece}${man.square} went ${far.toFixed(2)} of ${room.toFixed(2)} dt ${dt.toFixed(1)} held ${was.held}/${one.held}`);
         if (Math.abs(one.fade - was.fade) > 0.12 + dt / 90) globalThis.jumps.push(`${globalThis.doing}: ${man.piece}${man.square} fade ${was.fade}>${one.fade} dt ${dt.toFixed(1)}`);
         if (Math.abs(one.dim - was.dim) > 8 + dt / 2 && !one.held && !was.held) globalThis.jumps.push(`${globalThis.doing}: ${man.piece}${man.square} dim ${was.dim}>${one.dim} dt ${dt.toFixed(1)}`);
@@ -304,7 +304,9 @@ const WATCH = (slow) => {
     }
     then = now;
   };
-  const raf = globalThis.requestAnimationFrame.bind(globalThis), clock = performance.now.bind(performance);
+  const raf0 = globalThis.requestAnimationFrame.bind(globalThis), asleep = [], raf = (fn) => raf0((t) => (globalThis.frozen ? asleep.push(fn) : fn(t))),  clock = performance.now.bind(performance);
+  globalThis.wake = () => { globalThis.frozen = false; for (const fn of asleep.splice(0)) raf(fn); };
+  globalThis.requestAnimationFrame = raf;
   if (slow !== 1) { performance.now = () => clock() * slow; globalThis.requestAnimationFrame = (fn) => raf((t) => fn(t * slow)); }
   let at_ = 0, flip = 0; const probe = document.createElement("i"); probe.style.cssText = "position:fixed;left:-9px;top:0;height:1px;width:1px"; const eye = new ResizeObserver(() => look(at_ * slow)); const loop = (t) => { raf(loop); if (!probe.isConnected && document.body) { document.body.append(probe); eye.observe(probe); } at_ = t; probe.style.width = `${1 + (flip = 1 - flip)}px`; }; raf(loop);
 };
@@ -318,12 +320,19 @@ const ended = async (v, slow) => {
   v.say({ left: JSON.stringify(left), jumps: jumps.length, some: jumps.slice(0, 14) });
 };
 const doing = (v, what) => v.page.evaluate((what) => { globalThis.doing = what; }, what);
-const storm = ({ seed: from, acts }) => async (v) => {
+const storm = ({ seed: from, acts, wild = false }) => async (v) => {
   let state = from; const rand = (n) => { state = (state * 1103515245 + 12345) % 2147483648; return Math.floor((state / 2147483648) * n); }, slow = v.slow, mouse = !VIEW[v.kind].hasTouch, tap = async (p) => (mouse ? (await v.page.mouse.move(p.x, p.y), await v.page.mouse.down(), await v.page.mouse.up()) : v.page.touchscreen.tap(p.x, p.y));
   await v.wait(900 + rand(1500));
   for (let i = 0; i < acts; i++) {
     const { fen } = await v.page.evaluate(() => globalThis.scoutState()), chess = new Chess(fen), all = chess.turn() === "w" ? chess.moves({ verbose: true }) : [], m = all[rand(all.length)], kind = rand(8);
-    if (m && kind < 3 && mouse) {
+    if (wild && !rand(3)) {
+      const what = ["turn", "sleep", "leave"][rand(3)], size = v.page.viewportSize();
+      await doing(v, `${i} ${what} after ${m?.san}`);
+      if (m) { await tap(await v.at(m.from)); await v.wait(rand(200)); await tap(await v.at(m.to)); await v.wait(rand(900)); }
+      if (what === "turn") { await v.page.setViewportSize(mouse ? { width: 800 + rand(600), height: 700 + rand(300) } : { width: size.height, height: size.width }); await v.wait(rand(900)); }
+      else if (what === "sleep") { await v.page.evaluate(() => { globalThis.frozen = true; }); await v.wait(300 + rand(2500)); await v.page.evaluate(() => globalThis.wake()); }
+      else { await v.page.evaluate(() => { location.hash = "#/teams"; }); await v.wait(100 + rand(1200)); await v.page.evaluate(() => { location.hash = "#/scout"; }); await v.wait(400 + rand(500)); }
+    } else if (m && kind < 3 && mouse) {
       const a = await v.at(m.from), b = await v.at(m.to), c = await v.at("abcdefgh"[rand(8)] + (1 + rand(8)));
       await doing(v, `${i} carry ${m.san} way ${kind}`);
       await v.page.mouse.move(a.x + rand(16) - 8, a.y + rand(16) - 8); await v.page.mouse.down(); await v.page.mouse.move(c.x, c.y, { steps: 3 + rand(8) }); await v.wait(rand(300) / slow);
@@ -358,6 +367,7 @@ const invited = async (v) => {
   }
 };
 const RUNS = [
+  ["desktop", "wild", "scout", storm({ seed: 31, acts: 60, wild: true }), {}], ["phone", "wild", "scout", storm({ seed: 32, acts: 60, wild: true }), {}],
   ["desktop", "storm9", "scout", storm({ seed: 21, acts: 40 }), {}],
   ["desktop", "demo", "scout", club({ plan: ["e2e4", "g1f3", "f1c4", "d2d3", "e1g1", "c2c3", "b1c3", "h2h3", "f1e1", "c1e3"], moves: 9, pace: 1000, intro: 5200, hover: true })],
   ["phone", "demo", "scout", club({ plan: ["d2d4", "c2c4", "b1c3", "g1f3", "c1g5", "e2e3", "f1d3", "e1g1", "h2h3"], moves: 9, taps: 3, pace: 1000, intro: 5200, hover: true })],

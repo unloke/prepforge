@@ -16,7 +16,7 @@ export function createCracks({ board, ground }) {
   function split(at, worry) {
     const el = svgEl("g", {}, pit), arms = [];
     const { x, y } = centerOf(at), foot = [x, y + 0.2], faults = worry < WIDE ? 1 : worry < BROKEN ? 2 : 4, reach = lerp(1.1, 1.5, worry);
-    const thick = Math.max(1, 640 / board.board.clientWidth), odd = (n) => Math.sin(n * 12.9 + x * 7.1 + y * 3.7), lean = 0.45 * (Math.sign(odd(1)) || 1);
+    const thick = Math.max(1, 820 / board.board.clientWidth), odd = (n) => Math.sin(n * 12.9 + x * 7.1 + y * 3.7), lean = 0.45 * (Math.sign(odd(1)) || 1);
     const arm = (from, angle, long, broad, late = 0) => {
       const points = [from];
       for (let i = 1, side = Math.sign(odd(angle)) || 1; i <= STEPS; i++, side = -side) {
