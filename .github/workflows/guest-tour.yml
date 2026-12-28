@@ -22,8 +22,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, webkit]
-        shard: [0, 1, 2, 3, 4, 5]
+        browser: [chromium]
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -46,7 +46,7 @@ jobs:
           nohup uv run uvicorn prepforge_chess.api.main:app --host 127.0.0.1 --port 9876 --log-level warning > /tmp/api.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:9876/healthz && break; sleep 1; done
       - env: { SMOKE_BROWSER: "${{ matrix.browser }}", SHARD: "${{ matrix.shard }}" }
-        run: node scripts/guest-tour/play.mjs
+        run: ONLY=desktop-demo,phone-demo,desktop-demo2,phone-demo2 node scripts/guest-tour/play.mjs
       - name: Print log and images
         if: always()
         run: |

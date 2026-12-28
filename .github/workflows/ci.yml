@@ -5,7 +5,7 @@ name: CI
 # a launch requirement (ROADMAP Phase 6 / Phase 3e guardrails).
 on:
   push:
-    branches: [main]
+    branches: [main, claude/scout-guest-demo-fresh-aqxp4i] # review only
   pull_request:
 
 concurrency:

@@ -6,7 +6,7 @@ import { createFinale } from "./finale.js";
 import { centerOf, nameOf } from "./position-marks.js";
 import { BROKEN, createCracks } from "./scout-cracks.js";
 import { createMen } from "./scout-men.js";
-import { createForesight, decide } from "./scout-mind.js";
+import { createForesight } from "./scout-mind.js";
 import { out, stillMotion, svgEl } from "./stage.js";
 import { createTaken } from "./taken.js";
 
@@ -361,14 +361,6 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
     return true;
   });
 
-  /* review:start */
-  globalThis.scoutDecide = decide;
-  globalThis.scoutChess = async () => ({ Chess });
-  globalThis.scoutDeep = (fen) => import("./sparring.js").then((it) => it.weigh(fen, 8, 16));
-  globalThis.scoutReview = (sans) => { invites.abort(); endShow?.(); calm(); chess = new Chess(); for (const san of sans.split(" ")) chess.move(san); show(); };
-  globalThis.scoutWeigh = (fen, lines = 10) => import("./sparring.js").then((it) => it.weigh(fen, lines));
-  globalThis.scoutState = () => ({ fen: chess.fen(), over, still, seen: seen?.uci, tapped: tapped?.uci, men: men.all().map((man) => ({ id: man.id, square: man.square, piece: man.piece, ...men.spotOf(man), fade: man.fade.at, dim: man.dim.at, size: man.size.at, turn: man.turn.at, held: men.held() === man, rest: man.still })) });
-  /* review:end */
   show();
   foresight.first(OPENERS);
   void invite(invites).catch(stopped);

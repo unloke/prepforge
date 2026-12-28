@@ -406,7 +406,7 @@ const RUNS = [
   ["desktop", "dark", "scout", look, { video: false, context: { colorScheme: "dark" } }], ["phone", "still", "scout", async (v) => { for (let i = 0; i < 22; i++) { await v.shot(`i${String(i).padStart(2, "0")}`); await v.wait(40); } await v.page.evaluate(() => globalThis.scoutReview("e4 e5 Nf3 Nc6")); await v.wait(900); for (const [n, sq] of ["f1", "c4"].entries()) { const a = await v.at(sq); await v.page.touchscreen.tap(a.x, a.y); for (let i = 0; i < (n ? 16 : 4); i++) await v.shot(`${n ? "t" : "s"}${String(i).padStart(2, "0")}`); } }, { video: false, context: { reducedMotion: "reduce" } }],
 ];
 const only = (process.env.ONLY || "").split(",").filter(Boolean);
-const mine = RUNS.filter(([kind, name], i) => !(/census[012]/.test(name) && process.env.SMOKE_BROWSER === "webkit") && i % 6 === Number(process.env.SHARD || 0) && (!only.length || only.includes(`${kind}-${name}`)));
+const mine = RUNS.filter(([kind, name], i) => !(/census[012]/.test(name) && process.env.SMOKE_BROWSER === "webkit") && i % 2 === Number(process.env.SHARD || 0) && (!only.length || only.includes(`${kind}-${name}`)));
 await Promise.all([0, 1].map(async (lane) => { for (const [i, [kind, name, page0, script, options]] of mine.entries()) if (i % 2 === lane) await visit(kind, name, page0, script, options); }));
 await writeFile(`${OUT}/log.json`, log.map((x) => JSON.stringify(x)).join("\n"));
 await browser.close();
