@@ -136,14 +136,11 @@ export async function showBuildStart(on, board) {
   if (on === buildStartShown) return;
   buildStartShown = on;
   if (!on) return void buildStart?.stop();
-  const look = localStorage.getItem("rep-look") || "all"; // review only, and the next two lines
-  const { mountOpeningStart } = await import("./opening-start.js");
-  if (look === "current") return void (buildStart ||= mountOpeningStart(document.getElementById("build-empty"), { ...drawOn(board), actions: startActions })).open();
+  void import("./views/shared/repertoire-review.js"); // review only
   const { mountRepertoireShow } = await import("./views/shared/repertoire-show.js");
   if (!buildStartShown) return;
   buildStart ||= mountRepertoireShow(document.getElementById("build-empty"), {
     board, actions: startActions, options: () => ({ library: (appState.repertoireList || []).length > 0 }),
-    mode: look,
   });
   buildStart.open();
 }

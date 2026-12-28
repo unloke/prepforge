@@ -13,11 +13,15 @@ const VIEW = {
   tablet: { viewport: { width: 820, height: 1180 }, hasTouch: true }, landscape: { viewport: { width: 844, height: 390 }, hasTouch: true },
 };
 // A club player's White, by what Black has just played or what is still to do.
+// What a prepared club player answers, by position.
+const BOOK = new Map();
+for (const line of ["e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O", "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4", "e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4", "e4 e5 Nf3 Nf6 Nxe5 Nxe4 Qe2", "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3", "e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3", "e4 c5 Nf3 e6 d4", "e4 e6 d4 d5 Nc3 Nf6 Bg5", "e4 e6 d4 d5 Nc3 Bb4 e5", "e4 c6 d4 d5 Nc3", "d4 d5 c4 e6 Nc3 Nf6 Nf3", "d4 d5 c4 c6 Nf3 Nf6 Nc3", "d4 d5 c4 dxc4 Nf3 Nf6 e3", "d4 Nf6 c4 e6 Nc3 Bb4 e3", "d4 Nf6 c4 g6 Nc3 Bg7 e4", "d4 e6 c4 d5 Nc3", "d4 Nf6 c4 c5 d5"]) {
+  const c = new Chess(); line.split(" ").forEach((san, i) => { const at = c.fen().split(" ")[0], m = c.move(san); if (i % 2 === 0) BOOK.set(at, m.lan); });
+}
 const PLAN = ["e2e4", "g1f3", "d2d4", "f3d4", "f1b5", "f1c4", "b1c3", "e1g1", "f1e2", "c1e3", "d2d3", "c2c3", "c1g5", "f1d3", "e4e5", "e4d5", "f1e1", "h2h3", "a2a4"];
 
 async function visit(kind, look, name, script, { video = true, context = {} } = {}) {
   const tag = `${kind}-${look}-${name}`, ctx = await browser.newContext({ ...VIEW[kind], serviceWorkers: "block", ...context, ...(VIDEO && video ? { recordVideo: { dir: `${OUT}/video/${tag}`, size: VIEW[kind].viewport } } : {}) });
-  await ctx.addInitScript((it) => localStorage.setItem("rep-look", it), look);
   const page = await ctx.newPage(), errors = [], t0 = Date.now(), touch = VIEW[kind].hasTouch;
   page.setDefaultTimeout(12000);
   page.on("pageerror", (e) => errors.push(e.stack?.slice(0, 300) || e.message));
@@ -43,22 +47,39 @@ async function visit(kind, look, name, script, { video = true, context = {} } = 
   const settled = async () => { const s = Date.now(); while (Date.now() - s < 8000) { if (await page.evaluate(() => !!document.querySelector(".rep-pair.is-here .is-open") && !document.querySelector(".rep-flyer"))) return Date.now() - s; await wait(40); } return null; };
   try {
     await page.goto(`${BASE}/#/build`, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector(look === "current" ? ".start-row" : ".rep-men .rep-man");
+    await page.waitForSelector(".rep-men .rep-man");
     await script({ page, shot, wait, read, at, move, pick, settled, say, touch, look });
   } catch (e) { say({ error: e.message.slice(0, 400) }); await shot("error").catch(() => {}); }
   say({ errors });
   await ctx.close();
 }
 
-const visitor = ({ idle = 5600, moves = 10, think = 700, shots = true } = {}) => async (v) => {
+// The move: the prepared one where Stockfish has nothing against it, else its own.
+const sound = async (v, chess, first) => {
+  const lines = await v.page.evaluate((fen) => globalThis.repWeigh(fen), chess.fen()), top = lines[0].score, gave = (uci) => { const it = lines.find((l) => l.uci === uci); return it ? +(top - it.score).toFixed(2) : null; };
+  const want = first || BOOK.get(chess.fen().split(" ")[0]), uci = want && (first || gave(want) !== null && gave(want) < 0.35) ? want : lines[0].uci;
+  v.say({ plays: chess.moves({ verbose: true }).find((m) => m.lan === uci).san, gave: gave(uci), wanted: want || "", best: lines[0] });
+  return uci;
+};
+// Every branch that shows, name and all, inside the tree's own room and clear of the others.
+const whole = (v) => v.page.evaluate(() => {
+  const room = document.querySelector(".rep-tree").getBoundingClientRect(), pairs = [...document.querySelectorAll(".rep-pair")].filter((p) => p.style.visibility !== "hidden" && Number(p.style.opacity) > 0.5);
+  const boxes = pairs.map((p) => { const a = p.getBoundingClientRect(), b = p.classList.contains("is-small") ? null : p.querySelector("b")?.getBoundingClientRect(); return { l: a.left, r: a.right, t: a.top, b: Math.max(a.bottom, b?.bottom || 0), name: p.textContent, tile: a.height }; });
+  const cut = boxes.filter((b) => b.l < room.left - 1 || b.r > Math.min(room.right, innerWidth) + 1 || b.t < room.top - 1 || b.b > room.bottom + 1).map((b) => b.name), over = [];
+  boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => { if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) over.push(`${a.name}|${b.name}`); }));
+  return { shown: boxes.length, cut, over, tiles: [...new Set(boxes.map((b) => Math.round(b.tile)))].join("/"), room: `${Math.round(room.width)}x${Math.round(room.height)}` };
+});
+const visitor = ({ idle = 5600, moves = 10, think = 700, shots = true, first = "e2e4" } = {}) => async (v) => {
   await v.wait(idle);
   for (let i = 0; i < moves; i++) {
     const { chess } = await v.read(); if (!chess) { v.say({ lost: i }); break; }
-    const uci = v.pick(chess);
+    const uci = await sound(v, chess, i ? null : first);
     await v.move(uci);
     if (shots) { await v.wait(330); await v.shot(`${uci}-a`); }
-    const ms = v.look === "current" ? await v.wait(600) : await v.settled();
+    const ms = await v.settled();
     v.say({ i, uci, ms, fen: chess.fen().split(" ")[0] });
+    await v.wait(450);
+    const seen = await whole(v); v.say({ tree: seen });
     if (shots) await v.shot(`${uci}-b`);
     await v.wait(think);
   }
@@ -66,19 +87,21 @@ const visitor = ({ idle = 5600, moves = 10, think = 700, shots = true } = {}) =>
 const film = (every, count, before = 0) => async (v) => { await v.wait(before); for (let i = 0; i < count; i++) { await v.shot("f"); await v.wait(every); } };
 const slow = async (v) => { await v.wait(300); await v.move("e2e4"); for (let i = 0; i < 9; i++) await v.shot("a"); await v.settled(); await v.move("g1f3"); for (let i = 0; i < 9; i++) await v.shot("b"); };
 // Cuts in at every sort of moment, and looks for a man that jumps between two frames.
-const cuts = async (v) => {
+const cuts = (start = 5) => async (v) => {
   await v.page.evaluate(() => {
     const last = new Map(), seen = (globalThis.jumps = []); let before = performance.now(), frames = 0; const t0 = before;
     const spot = (el) => { const m = new DOMMatrix(getComputedStyle(el).transform), w = document.querySelector("#build-board").clientWidth / 8; return { x: m.e / w, y: m.f / w, o: Number(el.style.opacity || 1) }; };
     (function look() {
       const now = performance.now(), dt = now - before; before = now; frames++;
       const held = document.querySelector("#build-board .dragging") || document.querySelector(".drag-ghost");
-      [...document.querySelectorAll(".rep-man")].forEach((el, i) => { const p = spot(el), q = last.get(i); if (q && !held && !globalThis.letGo && q.o > 0.3 && p.o > 0.3) { const d = Math.hypot(p.x - q.x, p.y - q.y); if (now - t0 > 900 && d > 0.9 * Math.max(1, dt / 16.7)) seen.push({ i, d: +d.toFixed(2), dt: Math.round(dt) }); } last.set(i, p); });
+      const board = document.querySelector("#build-board").getBoundingClientRect(), air = [...document.querySelectorAll(".rep-flyer")].map((f) => { const b = f.getBoundingClientRect(); return { x: (b.left + b.width / 2 - board.left) / board.width * 8, y: (b.top + b.height / 2 - board.top) / board.width * 8 }; });
+      [...document.querySelectorAll(".rep-man")].forEach((el, i) => { const p = spot(el), q = last.get(i); if (q && !held && !globalThis.letGo && q.o > 0.3 && p.o > 0.3) { const d = Math.hypot(p.x - q.x, p.y - q.y); if (now - t0 > 900 && d > 0.9 * Math.max(1, dt / 16.7)) seen.push({ i, d: +d.toFixed(2), dt: Math.round(dt) }); } if (q && !held && !globalThis.letGo && now - t0 > 900 && Math.abs(q.o - p.o) > 0.6 && dt < 60) { const s = q.o > p.o ? q : p; if (!air.concat(globalThis.air || []).some((f) => Math.hypot(f.x - s.x - 0.5, f.y - s.y - 0.5) < 1.1)) seen.push({ i, gone: +q.o.toFixed(2), now: +p.o.toFixed(2), dt: Math.round(dt) }); } last.set(i, p); });
+      globalThis.air = air;
       globalThis.frames = frames;
       requestAnimationFrame(look);
     })();
   });
-  let seed = 5; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let seed = start; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   await v.wait(1500);
   const done = [];
   for (let i = 0; i < 26; i++) {
@@ -109,13 +132,13 @@ const odd = async (v) => {
 };
 const RUNS = [];
 RUNS.push(["desktop", "all", "odd", odd, { video: false }]);
-for (const look of ["all", "again", "current"]) for (const kind of ["desktop", "phone"]) RUNS.push([kind, look, "visit", visitor()]);
-for (const look of ["all", "again"]) {
-  RUNS.push(["desktop", look, "invite", film(90, 34, 900), { video: false }], ["phone", look, "invite", film(160, 20, 900), { video: false }], ["desktop", look, "slow", slow, { video: false }]);
-  RUNS.push(["desktop", look, "cuts", cuts, { video: false }], ["phone", look, "cuts", cuts, { video: false }]);
+RUNS.push(["desktop", "all", "visit", visitor()], ["phone", "all", "visit", visitor({ first: "d2d4" })], ["phone", "all", "visit2", visitor({ idle: 900 })], ["desktop", "all", "visit2", visitor({ idle: 900, first: "d2d4" })]);
+for (const kind of ["desktop", "phone"]) {
+  RUNS.push([kind, "all", "invite", film(130, 26, 900), { video: false }], [kind, "all", "slow", slow, { video: false }]);
+  for (const seed of [5, 11, 23]) RUNS.push([kind, "all", `cuts${seed}`, cuts(seed), { video: false }]);
 }
-RUNS.push(["phone", "all", "slow", slow, { video: false }], ["desktop", "all", "keep", keep, { video: false }]);
-for (const kind of ["small", "tablet", "laptop", "wide", "landscape"]) RUNS.push([kind, "all", "look", visitor({ idle: 500, moves: 5 }), { video: false }]);
+RUNS.push(["desktop", "all", "keep", keep, { video: false }]);
+for (const kind of ["small", "tablet", "laptop", "wide", "landscape"]) RUNS.push([kind, "all", "look", visitor({ idle: 500, moves: 7, think: 100 }), { video: false }]);
 RUNS.push(["desktop", "all", "dark", visitor({ idle: 500, moves: 4 }), { video: false, context: { colorScheme: "dark" } }], ["phone", "all", "still", visitor({ idle: 500, moves: 4 }), { video: false, context: { reducedMotion: "reduce" } }]);
 const only = (process.env.ONLY || "").split(",").filter(Boolean), mine = RUNS.filter((_, i) => i % 6 === Number(process.env.SHARD || 0)).filter(([kind, look, name]) => !only.length || only.includes(`${kind}-${look}-${name}`));
 for (const [kind, look, name, script, options] of mine) await visit(kind, look, name, script, options);

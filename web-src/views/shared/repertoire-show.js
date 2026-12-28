@@ -7,7 +7,7 @@ import { playSound } from "../../core/sound.js";
 import { boardTranslate } from "./men.js";
 import { centerOf, nameOf, repliesTo } from "./position-marks.js";
 import { createBranch, everyBranch, movetext, pathTo, playOn, startPosition, usualReplies } from "./repertoire-tree.js";
-import { createClock, createSpring, ribbon, stillMotion, svgEl } from "./stage.js";
+import { createClock, createSpring, ribbon, svgEl } from "./stage.js";
 
 // Repertoire's first screen. The other side's usual moves branch off, each waits
 // for the visitor's answer, and the answer stays on its branch.
@@ -18,19 +18,19 @@ import { createClock, createSpring, ribbon, stillMotion, svgEl } from "./stage.j
 // scene only changes `at`; `hurry` puts it at the scene's end.
 
 const FIRST = 1100, AGAIN = 5200; // before the board shows a visitor who has not touched it what to do
-const LANDS = 430; // an answer's way to its branch, before the board turns to the next
-const SPREAD = 620; // how long the replies are all on the board at once
-const STEP = 330; // a move that is already in the tree
-const LEVEL = 56, ROW = 92; // between branches, along and across
+const TURNS = 200; // an answer stands on the board, before it goes to its branch and the board turns to the next
+const SPREAD = 440; // how long the replies are all on the board at once
+const STEP = 270; // a move that is already in the tree
+const TILE = 52, CAPTION = 20; // a branch as it is drawn, before it is scaled
 const OPENERS = [["e2e4", ["e7e5", "g1f3"], ["c7c5", "g1f3"], ["e7e6", "d2d4"]], ["d2d4", ["d7d5", "c2c4"], ["g8f6", "c2c4"], ["f7f5", "g2g3"]]];
-const PULL = 230, DRAG = 27;
+const PULL = 230, DRAG = 29;
 const spring = (at, pull = PULL, drag = DRAG) => createSpring(at, pull, drag);
 
-export function mountRepertoireShow(host, { board, actions, options = () => ({}), mode = "all" }) {
+export function mountRepertoireShow(host, { board, actions, options = () => ({}) }) {
   const stack = board.board.parentElement, study = board.board.closest(".study"), clock = createClock(board.board);
   let start = startPosition(), at = start, root = null, here = null; // `here`: the branch whose answer the board waits for
   let work = new AbortController(), end = null; // `end`: what the running scene comes to
-  let round = 0, showing = false, dropped = null, shownTree = null;
+  let showing = false, dropped = null, shownTree = null, opening = null; // `opening`: the branch whose replies are coming out
   const replies = new Map(); // by position, or the promise of them
   const stopped = (error) => { if (error?.name !== "AbortError") throw error; };
 
@@ -42,11 +42,10 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   const shades = new Map(Array.from({ length: 64 }, (_, i) => [nameOf(i % 8, i >> 3), svgEl("rect", { x: i % 8, y: i >> 3, width: 1.01, height: 1.01 }, dusk)]));
   const dim = (lit) => { for (const [name, shade] of shades) shade.classList.toggle("is-on", !!lit && !lit.includes(name)); };
   let men = [], flyers = [], pairs = new Map(), tree = null, links = null;
-  const camera = { x: spring(0, 120, 21), y: spring(0, 120, 21), zoom: spring(1, 120, 21) };
 
   function muster() {
     layer.innerHTML = html`${start.men.map(({ piece }) => html`<span class="rep-man">${pieceSvg(piece)}</span>`)}`;
-    men = start.men.map(({ square, piece }, i) => ({ el: layer.children[i], piece, x: spring(centerOf(square).x), y: spring(centerOf(square).y), alpha: spring(1, 300, 34), size: spring(1, 420, 30) }));
+    men = start.men.map(({ square, piece }, i) => ({ el: layer.children[i], piece, x: spring(centerOf(square).x), y: spring(centerOf(square).y), alpha: spring(1, 300, 34), size: spring(1, 420, 30), away: null })); // `away`: the copy that is on its way to be this man
   }
 
   let lifted = null; // a man that shows it can be moved
@@ -54,8 +53,9 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     const carried = board.dragFrom;
     men.forEach((man, i) => {
       const { square, piece, gone } = at.men[i], to = centerOf(square), held = !showing && !gone && square === carried;
+      if (held && man.away) claim(man);
       if (man.piece !== piece) { man.piece = piece; man.el.innerHTML = pieceSvg(piece); }
-      [man.x.to, man.y.to, man.alpha.to, man.size.to] = [to.x, to.y - (i === lifted ? 0.14 : 0), gone ? 0 : held ? 0.25 : 1, i === lifted ? 1.14 : 1];
+      [man.x.to, man.y.to, man.alpha.to, man.size.to] = [to.x, to.y - (i === lifted ? 0.14 : 0), gone || man.away ? 0 : held ? 0.25 : 1, i === lifted ? 1.14 : 1];
       if (dropped?.square === square && !gone) {
         Object.assign(man.x, { at: dropped.x, speed: 0 });
         Object.assign(man.y, { at: dropped.y, speed: 0 });
@@ -74,8 +74,15 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   }
 
   const boxOf = (el) => { const a = el.getBoundingClientRect(), b = study.getBoundingClientRect(); return { x: a.left - b.left, y: a.top - b.top, w: a.width }; };
-  const squareBox = (name) => { const box = boxOf(board.board), size = box.w / 8, { x, y } = centerOf(name); return { x: box.x + (x - 0.5) * size, y: box.y + (y - 0.5) * size, size }; };
-  const cellBox = (branch, which) => { const cell = pairs.get(branch)?.el.querySelector(which); if (!cell) return null; const { x, y, w } = boxOf(cell); return { x, y, size: w }; };
+  const spotBox = ({ x, y }) => { const box = boxOf(board.board), size = box.w / 8; return { x: box.x + (x - 0.5) * size, y: box.y + (y - 0.5) * size, size }; };
+  const squareBox = (name) => spotBox(centerOf(name));
+  const cellBox = (branch, side) => {
+    const pair = pairs.get(branch);
+    if (!pair) return null;
+    const box = boxOf(tree), size = TILE * pair.size.at;
+    return { x: box.x + pair.x.at + (branch.reply ? side : -0.5) * size, y: box.y + pair.y.at - size / 2, size };
+  };
+  const REPLY = -1, ANSWER = 0; // which half of a branch
 
   const pose = ({ el, x, y, size, alpha }) => { el.style.transform = `translate(${x.at.toFixed(1)}px, ${y.at.toFixed(1)}px) scale(${(size.at / 100).toFixed(4)})`; el.style.opacity = alpha.at.toFixed(3); };
   // A copy of a man that goes to where `to` says, wherever that has moved to.
@@ -84,7 +91,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     el.className = "rep-flyer";
     el.innerHTML = pieceSvg(piece);
     air.append(el);
-    const flyer = { el, to, landed, x: spring(from.x, 150, 23), y: spring(from.y, 150, 23), size: spring(from.size, 150, 23), alpha: spring(1, 200, 28), left: false };
+    const flyer = { el, to, landed, x: spring(from.x, 170, 25), y: spring(from.y, 170, 25), size: spring(from.size, 420, 41), alpha: spring(1, 200, 28), left: false };
     pose(flyer); // before its first frame it would lie in the corner
     flyers.push(flyer);
     return flyer;
@@ -102,12 +109,46 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   }
   // What is in the air fades there; what it carried is on its branch.
   function land() {
+    for (const man of men) if (man.away) claim(man);
     for (const flyer of flyers) {
       flyer.landed?.();
       flyer.landed = null;
       flyer.to = () => null;
       flyer.alpha.to = 0;
     }
+    for (const { due } of pairs.values()) due.reply = due.answer = false;
+  }
+  // The man goes on from where its copy is.
+  function claim(man) {
+    const box = boxOf(board.board), size = box.w / 8, { away } = man;
+    Object.assign(man.x, { at: (away.x.at + away.size.at / 2 - box.x) / size, speed: away.x.speed / size });
+    Object.assign(man.y, { at: (away.y.at + away.size.at / 2 - box.y) / size, speed: away.y.speed / size });
+    man.alpha.at = away.alpha.at;
+    man.rested = false;
+    man.away = away.landed = null;
+    away.done = true;
+  }
+  const appear = (man, square, alpha) => {
+    const { x, y } = centerOf(square);
+    Object.assign(man.x, { at: x, speed: 0 });
+    Object.assign(man.y, { at: y, speed: 0 });
+    Object.assign(man.alpha, { at: alpha, speed: 0 });
+    man.rested = false;
+  };
+  const moverOf = (position) => position.men.findIndex(({ square, gone }) => square === position.uci.slice(2, 4) && !gone);
+  // The man just moved goes to its branch, and stands at home again for `next`.
+  function send(branch, next) {
+    const i = moverOf(branch.answer), man = men[i], home = next.men[i];
+    fly(man.piece, spotBox({ x: man.x.at, y: man.y.at }), () => cellBox(branch, ANSWER), () => { const pair = pairs.get(branch); if (pair) pair.due.answer = false; });
+    if (home.square !== at.men[i].square && !home.gone) appear(man, home.square, 0);
+  }
+  // An answer that is in the tree comes out of it.
+  function recall(branch) {
+    const i = moverOf(branch.answer), man = men[i], { square } = branch.answer.men[i], leaving = fly(man.piece, spotBox({ x: man.x.at, y: man.y.at }), () => null, null);
+    leaving.alpha.to = 0;
+    appear(man, square, 0);
+    man.away = fly(man.piece, cellBox(branch, ANSWER), () => squareBox(square), () => claim(man));
+    man.away.square = square;
   }
 
   // ----- The tree -------------------------------------------------------------
@@ -120,65 +161,77 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     const from = pairs.get(branch.up), el = document.createElement("div");
     el.className = "rep-pair";
     tree.append(el);
-    pair = { el, x: spring(from?.x.at ?? 0, 170, 25), y: spring(from?.y.at ?? 0, 170, 25), alpha: spring(0, 200, 28), kept: spring(0, 90, 19), due: { reply: false, answer: false }, face: "" };
+    pair = { el, x: spring(from?.x.at ?? 0, 190, 26), y: spring(from?.y.at ?? 0, 190, 26), size: spring(from ? from.size.at * 0.5 : 0.4, 190, 26), alpha: spring(0, 260, 32), kept: spring(0, 90, 19), due: { reply: false, answer: false }, face: "" };
     pairs.set(branch, pair);
     return pair;
   }
   const cell = (kind, position, due) => html`<span class="rep-cell is-${kind}${position ? "" : " is-open"}${due ? " is-due" : ""}">${position ? pieceSvg(position.men.find(({ square, gone }) => square === position.uci.slice(2, 4) && !gone).piece) : ""}${position ? html`<b>${position.san}</b>` : ""}</span>`;
 
-  // Where every branch goes: along the tree by depth, across it by its leaves.
-  function plan(flat) {
-    const places = new Map(), tile = flat ? 46 : 52, wide = flat ? tile * 2 + 26 : ROW, deep = flat ? tile + LEVEL - 8 : tile * 2 + LEVEL;
-    let leaf = 0;
-    const place = (branch) => {
-      const spots = branch.kids.map(place), across = spots.length ? (spots[0] + spots.at(-1)) / 2 : leaf++ * wide, along = branch.depth ? (flat ? tile : tile + LEVEL) + (flat ? LEVEL - 14 : 0) + (branch.depth - 1) * deep : 0;
-      places.set(branch, { across, along, long: flat ? tile : branch.depth ? tile * 2 : tile, broad: flat ? (branch.depth ? tile * 2 : tile) : tile });
-      return across;
-    };
-    if (shown()?.answer) place(shown());
-    return { places, tile, wide, deep };
+  // What there is room for, the fork in play largest: its replies, the fork it
+  // came from, and the one before that. Everything shown is shown whole; the rest
+  // of the tree is folded into the board or into the branch it grows from.
+  function plan(flat, w, h) {
+    const places = new Map(), focus = opening || here?.up || shown();
+    if (!focus?.answer) return places;
+    const forks = [focus.kids, ...pathTo(focus).reverse().map((it) => (it.up ? it.up.kids : [it]))].filter(({ length }) => length);
+    const tile = flat ? Math.min(72, (w - 56) / 6) : Math.min(88, (h / 3 - 12) / 1.4, (w - 170) / 4.3), shares = forks[0] === focus.kids ? [1, flat ? 0.74 : 0.64, flat ? 0.58 : 0.5] : [flat ? 0.9 : 0.8, 0.6, 0.5];
+    const deep = (share) => tile * share * (flat ? 1 + CAPTION / TILE : 2), gap = flat ? 28 : 54;
+    const show = [];
+    for (let i = 0, used = 0; i < Math.min(3, forks.length); i++) {
+      used += deep(shares[i]) + (i === 2 ? gap * 0.8 : gap);
+      if (i && used > (flat ? h : w - 24)) break;
+      show.unshift({ fork: forks[i], share: shares[i] });
+    }
+    let along = 0;
+    const spare = (flat ? h : w) - show.reduce((sum, { share }) => sum + deep(share) + gap, 0), stretch = Math.max(0, Math.min(flat ? 14 : 26, spare / (show.length + 1)));
+    for (const { fork, share } of show) {
+      const size = tile * share, across = flat ? Math.min((w - 20) / fork.length, size * 2 + 24) : Math.min((h - 8) / fork.length, size * 1.4 + 18);
+      along += gap + stretch;
+      fork.forEach((branch, i) => {
+        const side = (i - (fork.length - 1) / 2) * across;
+        places.set(branch, flat ? { x: w / 2 + side, y: along + size / 2, size: size / TILE } : { x: along + size * (branch.reply ? 1 : 0.5), y: h / 2 + side - size * 0.16, size: size / TILE });
+      });
+      along += flat ? deep(share) : size * (fork[0].reply ? 2 : 1);
+    }
+    return places;
   }
 
   function paintTree(ms) {
-    const flat = down(), { places, wide, deep } = plan(flat), box = { w: tree.clientWidth, h: tree.clientHeight }, drawn = [];
-    // The camera: the fork in play in the middle, and as much of the rest as there is room for.
-    const focus = here?.up || shown(), group = (focus?.kids.length ? focus.kids : [focus]).map((it) => places.get(it)).filter(Boolean);
-    if (group.length) {
-      const all = [...places.values()], span = Math.max(...all.map((p) => p.across)) - Math.min(...all.map((p) => p.across)) + wide, need = Math.max(...group.map((p) => p.across)) - Math.min(...group.map((p) => p.across)) + wide;
-      const room = flat ? box.w : box.h - 24, middle = (Math.min(...group.map((p) => p.across)) + Math.max(...group.map((p) => p.across))) / 2, length = flat ? box.h : box.w, floor = flat ? 0.85 : 1, far = group[0].along + deep;
-      const zoom = Math.min(1.35, Math.max(room / span, floor), room / need, Math.max(floor, length / (far + LEVEL * 0.5)));
-      camera.zoom.to = zoom;
-      camera.x.to = Math.min(LEVEL * (flat ? 0.5 : 0.9), length - far * zoom + 14);
-      camera.y.to = room / 2 + (flat ? 0 : 12) - (span * zoom <= room ? (Math.min(...all.map((p) => p.across)) + Math.max(...all.map((p) => p.across))) / 2 : middle) * zoom;
-      if (!camera.set) for (const it of Object.values(camera)) if (it.to !== undefined) it.at = it.to;
-      camera.set = true;
-    }
-    for (const it of [camera.x, camera.y, camera.zoom]) it.step(ms);
-    const zoom = camera.zoom.at, screen = (along, across) => (flat ? [camera.y.at + across * zoom, camera.x.at + along * zoom] : [camera.x.at + along * zoom, camera.y.at + across * zoom]);
-    for (const [branch, place] of places) pairOf(branch).place = place;
+    const flat = down(), w = tree.clientWidth, h = tree.clientHeight, trunk = flat ? { x: w / 2, y: 0 } : { x: 0, y: h / 2 }, places = plan(flat, w, h), alive = new Set(shown() ? everyBranch(shown()) : []), drawn = [];
+    for (const branch of alive) pairOf(branch);
     for (const [branch, pair] of pairs) {
-      const place = places.get(branch), { x, y, alpha, kept, el } = pair;
+      const { x, y, size, alpha, kept, el } = pair, place = places.get(branch);
+      let near = branch;
+      while (near && !places.has(near)) near = near.up;
+      const goal = place || (near ? { ...places.get(near), size: 0.3 } : { ...trunk, size: 0.3 });
+      if (alive.has(branch)) [x.to, y.to, size.to] = [goal.x, goal.y, goal.size];
+      if (!pair.set && !branch.up) for (const it of [x, y, size]) it.at = it.to;
+      pair.set = true;
       alpha.to = place ? 1 : 0;
-      if (place) [x.to, y.to] = [place.along, place.across];
       kept.to = branch.answer && !pair.due.answer ? 1 : 0;
-      for (const it of [x, y, alpha, kept]) it.step(ms);
-      if (!place && alpha.at < 0.02) { el.remove(); pairs.delete(branch); continue; }
+      for (const it of [x, y, size, alpha, kept]) it.step(ms);
+      if (!alive.has(branch) && alpha.at < 0.02) { el.remove(); pairs.delete(branch); continue; }
       const face = `${branch.reply?.san} ${branch.answer?.san} ${pair.due.reply} ${pair.due.answer}`;
       if (face !== pair.face) { pair.face = face; el.innerHTML = html`${branch.reply ? cell("reply", branch.reply, pair.due.reply) : ""}${cell("answer", branch.answer, pair.due.answer)}`; }
       el.classList.toggle("is-here", branch === here && !pair.due.reply);
-      const [left, top] = screen(x.at, y.at), { broad } = pair.place;
-      el.style.transform = flat ? `translate(${(left - broad * zoom / 2).toFixed(1)}px, ${top.toFixed(1)}px) scale(${zoom.toFixed(3)})` : `translate(${left.toFixed(1)}px, ${(top - broad * zoom / 2).toFixed(1)}px) scale(${zoom.toFixed(3)})`;
-      el.style.opacity = alpha.at.toFixed(3);
-      const up = pairs.get(branch.up), [ax, ay] = up ? screen(up.x.at + up.place.long, up.y.at) : flat ? [box.w / 2, 0] : [0, box.h / 2];
-      drawn.push({ from: [ax, ay], to: [left, top], alpha: alpha.at, kept: Math.max(0, Math.min(1, kept.at)), on: branch.answer ? 1 : 0 });
+      el.classList.toggle("is-small", size.to < 0.7);
+      const half = (branch.reply ? TILE : TILE / 2) * size.at;
+      el.style.visibility = alpha.at < 0.02 ? "hidden" : "";
+      el.style.transform = `translate(${(x.at - half).toFixed(1)}px, ${(y.at - TILE / 2 * size.at).toFixed(1)}px) scale(${size.at.toFixed(3)})`;
+      el.style.opacity = Math.min(1, alpha.at).toFixed(3);
+    }
+    for (const [branch, { x, y, size, alpha, kept }] of pairs) {
+      if (alpha.at < 0.02) continue;
+      const up = pairs.get(branch.up), wide = (branch.reply ? TILE : TILE / 2) * size.at, from = !up || up.alpha.at < 0.02 ? trunk : flat ? { x: up.x.at, y: up.y.at + (TILE / 2 + CAPTION) * up.size.at } : { x: up.x.at + (branch.up.reply ? TILE : TILE / 2) * up.size.at, y: up.y.at };
+      drawn.push({ from, to: flat ? { x: x.at, y: y.at - TILE / 2 * size.at } : { x: x.at - wide, y: y.at }, alpha: alpha.at, kept: Math.max(0, Math.min(1, kept.at)) });
     }
     while (links.children.length > drawn.length * 2) links.lastChild.remove();
     while (links.children.length < drawn.length * 2) svgEl("path", { class: links.children.length % 2 ? "is-kept" : "" }, links);
-    drawn.forEach(({ from: [ax, ay], to: [bx, by], alpha, kept }, i) => {
-      const points = Array.from({ length: 15 }, (_, n) => { const t = n / 14, s = t * t * (3 - 2 * t); return flat ? [ax + (bx - ax) * s, ay + (by - ay) * t] : [ax + (bx - ax) * t, ay + (by - ay) * s]; });
-      links.children[i * 2].setAttribute("d", ribbon(points, () => 2.4 * alpha));
+    drawn.forEach(({ from: a, to: b, alpha, kept }, i) => {
+      const along = Math.max(0, flat ? b.y - a.y : b.x - a.x), points = Array.from({ length: 15 }, (_, n) => { const t = n / 14, s = t * t * (3 - 2 * t); return flat ? [a.x + (b.x - a.x) * s, a.y + along * t] : [a.x + along * t, a.y + (b.y - a.y) * s]; });
+      links.children[i * 2].setAttribute("d", along > 1 ? ribbon(points, () => 2.4 * alpha) : "");
       const upto = Math.round(kept * 14);
-      links.children[i * 2 + 1].setAttribute("d", upto > 1 ? ribbon(points.slice(0, upto + 1), () => 4 * alpha) : "");
+      links.children[i * 2 + 1].setAttribute("d", upto > 1 && along > 1 ? ribbon(points.slice(0, upto + 1), () => 4 * alpha) : "");
     });
   }
 
@@ -186,6 +239,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
 
   // The position the visitor plays on, and what they may do there.
   function face(position, { quiet = false, carried = false } = {}) {
+    for (const [i, man] of men.entries()) if (man.away && (position.men[i].gone || position.men[i].square !== man.away.square)) claim(man);
     at = position;
     const mine = position.fen.split(" ")[1] === "w" && !position.over;
     board.setPosition({ fen: position.fen, lastMove: position.uci, legalMoves: mine ? localBoardInfo(position.fen).legal_moves : [], back: quiet, carried });
@@ -207,6 +261,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   }
   function waitFor(branch) {
     here = branch;
+    opening = null;
     face(branch.reply);
     void think(branch.reply);
   }
@@ -226,120 +281,84 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     work.abort();
     dim(null);
     last();
-    land();
+    release();
   }
+  const release = () => { for (const flyer of flyers) if (flyer.waits) { flyer.waits = false; flyer.to = () => cellBox(flyer.branch, REPLY); } };
 
   // The replies come out together, then each goes to its branch; the first one
   // is played.
   async function spread(group, signal) {
-    const copies = group.map((branch) => {
+    for (const branch of group) {
       const { uci, men: after } = branch.reply, [a, b] = [uci.slice(0, 2), uci.slice(2, 4)], piece = after.find(({ square, gone }) => square === b && !gone).piece;
       pairOf(branch).due.reply = true;
       const copy = fly(piece, squareBox(a), () => squareBox(b), () => { pairOf(branch).due.reply = false; });
       copy.waits = true;
-      return copy;
-    });
+      copy.branch = branch;
+    }
     dim(group.flatMap(({ reply: { uci } }) => [uci.slice(0, 2), uci.slice(2, 4)]));
     playSound("move");
     await clock.wait(SPREAD, signal);
-    copies.forEach((copy, i) => { copy.waits = false; copy.to = () => cellBox(group[i], ".is-reply"); });
+    release();
     dim(null);
   }
 
   const kid = (branch, uci) => { const it = createBranch(branch, playOn(branch.answer, uci)); branch.kids.push(it); return it; };
-  const lands = (branch) => () => { const pair = pairs.get(branch); if (pair) pair.due.answer = false; };
-
-  // A. All the usual replies at once; each answer goes to its branch, and the
+  // All the usual replies at once; each answer goes to its branch, and the
   // board turns to the next reply that has none.
   const width = (branch) => (branch.depth ? 2 : 3);
-  const open = (branch, list) => { for (const uci of list.slice(0, width(branch))) kid(branch, uci); };
   const ready = (branch) => branch.answer && !branch.answer.over && !branch.kids.length;
   function frontier(done) {
     const free = [...done.kids, ...everyBranch(root)].filter(ready);
     return free.find(({ depth }) => depth < 4) || free[0];
   }
-  async function answerAll(branch, signal) {
+  async function carryOn(branch, signal) {
     const next = branch.up?.kids.find(({ answer }) => !answer);
     if (next) {
-      end = () => waitFor(next);
-      await clock.wait(LANDS, signal);
+      const turn = () => { send(branch, next.reply); waitFor(next); };
+      end = turn;
+      await clock.wait(TURNS, signal);
       playSound("move");
-      return waitFor(next);
+      return turn();
     }
-    const from = branch.up ? frontier(branch.up) : branch;
-    if (!from) return;
-    const known = replies.get(from.answer.fen), list = Array.isArray(known) ? known : await ask(from.answer);
-    if (signal.aborted || !list.length) return;
-    open(from, list);
-    const group = from.kids;
+    const from = branch.up ? frontier(branch.up) : branch, known = from && replies.get(from.answer.fen), list = !from ? [] : Array.isArray(known) ? known : await ask(from.answer);
+    if (signal.aborted) return;
+    if (!list.length) return branch.up && send(branch, at);
+    const group = list.slice(0, width(from)).map((uci) => kid(from, uci));
     for (const it of group) pairOf(it).due.reply = true;
-    end = () => { for (const it of group) pairOf(it).due.reply = false; waitFor(group[0]); };
+    let sent = !branch.up;
+    const leave = (position) => { if (!sent) send(branch, position); sent = true; };
+    end = () => {
+      leave(group[0].reply);
+      for (const it of group) if (!flyers.some((flyer) => flyer.branch === it)) pairOf(it).due.reply = false;
+      waitFor(group[0]);
+    };
+    await clock.wait(from.up ? TURNS : 110, signal);
     if (from !== branch) {
       // It plays one that has its answer already, and the answer comes by itself.
-      await clock.wait(LANDS, signal);
-      here = from;
+      leave(from.reply);
+      opening = here = from;
       face(from.reply);
       board.legalMoves = [];
-      await clock.wait(STEP + 170, signal);
-      face(from.answer);
-      if (!stillMotion()) pairs.get(from)?.el.querySelector(".is-answer .piece")?.animate({ scale: [1, 1.35, 1] }, { duration: 420, easing: "ease-out" });
       await clock.wait(STEP, signal);
-    } else await clock.wait(180, signal);
+      recall(from);
+      face(from.answer);
+      await clock.wait(STEP, signal);
+    } else leave(from.answer);
+    opening = from;
     here = null;
     await spread(group, signal);
     waitFor(group[0]);
   }
 
-  // B. One game after another. What is in the tree plays itself, up to the first
-  // move that is not.
-  const unused = (branch, list) => list.find((uci) => !branch.kids.some(({ reply }) => reply.uci === uci));
-  async function playAgain(branch, signal) {
-    round--;
-    let from = branch, list = await ask(branch.answer);
-    if (signal.aborted) return;
-    if (round <= 0 || !list.length) {
-      round = 2;
-      const open = [];
-      for (const it of everyBranch(root)) if (it !== branch && it.answer && !it.answer.over && it.kids.length < 3) { const more = await ask(it.answer); if (unused(it, more)) open.push(it); }
-      if (signal.aborted) return;
-      from = open.sort((a, b) => a.kids.length - b.kids.length || a.depth - b.depth)[0] || branch;
-      list = await ask(from.answer);
-    }
-    const uci = unused(from, list);
-    if (!uci) return;
-    const next = kid(from, uci), pair = pairOf(next);
-    pair.due.reply = true;
-    end = () => { pair.due.reply = false; waitFor(next); };
-    if (from !== branch) {
-      await clock.wait(LANDS, signal);
-      here = null;
-      face(start);
-      board.legalMoves = [];
-      await clock.wait(420, signal);
-      for (const it of pathTo(from)) for (const position of [it.reply, it.answer].filter(Boolean)) {
-        here = it;
-        face(position);
-        if (position === it.reply) board.legalMoves = [];
-        await clock.wait(STEP * 0.8, signal);
-      }
-    } else await clock.wait(LANDS * 0.7, signal);
-    pair.due.reply = false;
-    waitFor(next);
-  }
-
   function answer(uci) {
-    const from = at, branch = here || createBranch(null, null);
-    const next = playOn(from, uci), box = squareBox(uci.slice(2, 4));
-    if (!root) { root = branch; round = 2; }
+    const branch = here || createBranch(null, null), next = playOn(at, uci);
+    root ||= branch;
     branch.answer = next;
     branch.kids = [];
     ahead++;
-    const pair = pairOf(branch);
-    pair.due.answer = true;
+    pairOf(branch).due.answer = !!branch.up;
     face(next, { carried: !!dropped });
-    if (branch.up) fly(next.men.find(({ square, gone }) => square === uci.slice(2, 4) && !gone).piece, box, () => cellBox(branch, ".is-answer"), lands(branch));
-    else pair.due.answer = false;
-    run((signal) => (mode === "again" ? playAgain : answerAll)(branch, signal), null);
+    run((signal) => carryOn(branch, signal), null);
   }
 
   const answered = [];
@@ -358,15 +377,14 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     land();
     branch.answer = null;
     branch.kids = [];
-    // B's branches come one by one: those after this one go with it.
-    if (branch.up) { if (mode === "again") branch.up.kids.length = branch.up.kids.indexOf(branch) + 1; waitFor(branch); } else again();
+    if (branch.up) waitFor(branch); else again();
   }
   function again() {
     work.abort();
     end = null;
     land();
     dim(null);
-    root = here = null;
+    root = here = opening = null;
     answered.length = 0;
     face(start, { quiet: true });
     void think(start);
@@ -383,21 +401,21 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
       await step(first);
       const trunk = shownTree = createBranch(null, null);
       trunk.answer = at;
-      const group = mode === "again" ? [] : lines.map(([uci]) => kid(trunk, uci));
-      if (group.length) await spread(group, signal);
-      for (const [i, [uci, mine]] of lines.slice(0, 2).entries()) {
-        const branch = group[i] || kid(trunk, uci);
-        if (mode === "again" && i) { at = start; await clock.wait(420, signal); at = trunk.answer; await clock.wait(STEP, signal); }
-        here = branch;
+      const group = lines.map(([uci]) => kid(trunk, uci));
+      await spread(group, signal);
+      for (const [i, [, mine]] of lines.slice(0, 2).entries()) {
+        const branch = here = group[i];
         at = branch.reply;
-        await clock.wait(480, signal);
+        await clock.wait(400, signal);
         await step(mine);
         pairOf(branch).due.answer = true;
         branch.answer = at;
-        fly(at.men[manAt(at, mine.slice(2, 4))].piece, squareBox(mine.slice(2, 4)), () => cellBox(branch, ".is-answer"), lands(branch));
-        await clock.wait(LANDS + 150, signal);
+        await clock.wait(TURNS, signal);
+        send(branch, group[i + 1].reply);
+        at = group[i + 1].reply;
       }
-      await clock.wait(500, signal);
+      here = group[2];
+      await clock.wait(650, signal);
       rest();
       await clock.wait(AGAIN, signal);
     }
@@ -405,10 +423,10 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   // As if nothing had been: the men go home from where they are.
   function rest() {
     showing = false;
-    lifted = shownTree = here = null;
+    land();
+    lifted = shownTree = here = opening = null;
     at = start;
     dim(null);
-    land();
   }
   let invites = null;
   function touched(event) {
@@ -455,7 +473,6 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
       tree = host.querySelector(".rep-tree");
       links = host.querySelector(".rep-links");
       pairs = new Map();
-      camera.set = false;
       board.setOrientation("white");
       stack.classList.add("is-tree");
       stack.append(dusk, layer);

@@ -8,7 +8,7 @@
 .rep-turns svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
 /* It starts at the board's edge, and what has grown out of sight goes under it. */
-.rep-tree { position: relative; height: clamp(180px, 100dvh - 390px, 460px); margin-left: -40px; margin-right: -24px; overflow: clip; mask-image: linear-gradient(#0000, #000 22px calc(100% - 22px), #0000); }
+.rep-tree { position: relative; height: clamp(180px, 100dvh - 390px, 540px); margin-left: -40px; margin-right: -24px; overflow: clip; }
 .rep-links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .rep-links path { fill: var(--line-strong); }
 .rep-links .is-kept { fill: var(--accent); }
@@ -24,7 +24,8 @@
 .rep-pair.is-here .is-open::before { border-color: var(--accent); animation: rep-wait 1.3s ease-in-out infinite; }
 @keyframes rep-wait { 50% { scale: 0.8; opacity: 0.45; } }
 .rep-cell.is-due :is(.piece, b) { opacity: 0; }
-.rep-cell b { position: absolute; top: calc(100% + 4px); left: 0; right: 0; color: var(--muted); font: 500 13px/1.2 var(--font); text-align: center; white-space: nowrap; }
+.rep-cell b { position: absolute; top: calc(100% + 3px); left: 0; right: 0; color: var(--muted); font: 500 13px/1.2 var(--font); text-align: center; white-space: nowrap; }
+.rep-pair.is-small b { opacity: 0; }
 .rep-cell.is-answer b { color: var(--accent-text); }
 
 /* The men, over the board's own squares, and what flies between board and tree. */
@@ -43,8 +44,10 @@
 @media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 521px), (max-width: 1100px) and (aspect-ratio < 5/6) {
   .rep-head { order: 1; padding: 8px 4px 0 12px; }
   .rep-head .start-title { max-width: none; font-size: clamp(20px, 6vw, 28px); }
-  .rep-tree { order: 3; flex: none; height: clamp(120px, 100dvh - min(100vw, 100dvh - 290px) - 196px, 270px); margin: -10px 0 0; mask-image: none; }
-  .rep-pair { --tile: 46px; }
+  .rep-tree { order: 3; flex: none; height: clamp(120px, 100dvh - min(100vw, 100dvh - 290px) - 196px, 270px); margin: -10px 0 0; }
+}
+@media (min-width: 761px) and (max-width: 860px) and (min-height: 521px), (min-width: 761px) and (max-width: 1100px) and (aspect-ratio < 5/6) {
+  .rep-tree { height: clamp(120px, 100dvh - 100vw - 60px, 320px); }
 }
 @media (prefers-reduced-motion: reduce) { .rep-pair.is-here .is-open::before { animation: none; } }
 :root[data-motion="reduce"] .rep-pair.is-here .is-open::before { animation: none; }
