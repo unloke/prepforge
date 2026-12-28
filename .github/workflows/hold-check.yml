@@ -1,0 +1,53 @@
+# Review only, deleted before the pull request: does a demo's engine keep a real scout waiting?
+name: Hold check
+on:
+  push:
+    branches: [claude/scout-guest-demo-fresh-aqxp4i]
+jobs:
+  hold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [main, claude/scout-guest-demo-fresh-aqxp4i]
+        demo: [none, scout, teams]
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.ref }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - env: { DEMO: "${{ matrix.demo }}" }
+        run: |
+          python3 - <<'PY'
+          p = "scripts/smoke/ui-v2/scout-viewport-smoke.mjs"
+          s = open(p).read()
+          a = '  await shot("setup");\n'
+          assert a in s
+          s = s.replace(a, a + '''
+            const demo = process.env.DEMO;
+            if (demo !== "none") {
+              await page.evaluate((d) => { location.hash = `#/${d}`; }, demo);
+              await page.locator(`#first-board-${demo} .piece`).first().waitFor({ timeout: 15000 });
+              await page.waitForTimeout(1500);
+              for (const [from, to] of [["h2", "h4"], ["a2", "a4"], ["h4", "h5"]]) {
+                for (const sq of [from, to]) { await page.locator(`#first-board-${demo} .square[data-square="${sq}"]`).click({ force: true }); await page.waitForTimeout(150); }
+                await page.waitForTimeout(6000);
+                console.log("HOLD played", from + to, "workers", page.workers().map((w) => w.url().split("/").pop()).join() || "none");
+              }
+              await page.evaluate(() => { location.hash = "#/scout"; });
+              await page.waitForTimeout(1500);
+            }
+          ''', 1)
+          b = '  await page.locator("#scout-results .scout-plan-pending").first().waitFor('
+          assert b in s
+          s = s.replace(b, '  const t0 = Date.now(); process.on("exit", () => console.log("HOLD plan waited s", Math.round((Date.now() - t0) / 1000)));\n  page.locator("#scout-results .scout-plan-pending").first().waitFor({ state: "detached", timeout: 180000 }).then(() => console.log("HOLD plan READY after s", Math.round((Date.now() - t0) / 1000)), () => console.log("HOLD plan NEVER came in 180 s"));\n' + b, 1)
+          c = 'for (const vp of PLAN_VIEWPORTS.slice(1)) await runViewport(vp);'
+          assert c in s
+          s = s.replace(c, "", 1)
+          open(p, "w").write(s)
+          PY
+          node scripts/smoke/ui-v2/scout-viewport-smoke.mjs 2>&1 | tail -40 || true
