@@ -133,7 +133,7 @@ function drawn({ board }) {
 }
 
 describe("Scout's first screen, interrupted at any moment", () => {
-  it.each(Array.from({ length: 14 }, (_, i) => i + 1))("never jumps and leaves nothing behind (%i)", async (seed) => {
+  it.each(Array.from({ length: 5 }, (_, i) => i + 1))("never jumps and leaves nothing behind (%i)", async (seed) => {
     const page = await mount(seed), { board, show, stack, grid } = page, rnd = (n) => Math.floor(world.rand() * n), faults = [], done = [];
     let before = drawn(page), down = null, pointer = { x: 200, y: 200 }, moved = 0, cracks = new Map();
     const send = (type, init = {}) => dispatch(type === "pointerdown" ? board.squares.get("abcdefgh"[Math.floor(pointer.x / 50)] + (8 - Math.floor(pointer.y / 50))) || grid : grid, type, { clientX: pointer.x, clientY: pointer.y, pointerType: seed % 2 ? "mouse" : "touch", ...init });

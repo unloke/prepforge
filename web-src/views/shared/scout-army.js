@@ -343,6 +343,7 @@ export function mountShow({ host, board, clock, stack, line, tell }) {
   let before = null;
   every((t) => {
     const ms = Math.min(64, t - (before ?? t));
+    if (before === null) foresight.start();
     before = now = t;
     if (carried && !board.dragFrom && outside && board.selected === carried) board.selectSquare(null);
     carried = board.dragFrom;

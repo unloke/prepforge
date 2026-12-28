@@ -102,7 +102,7 @@ export async function decide(fen, was = null, due = false) {
 // Thinks ahead about every move the visitor could make in a position, one at a
 // time, those asked about first.
 export function createForesight() {
-  let queue = [], calls = [], busy = false, was = null, due = false, chess = null;
+  let queue = [], calls = [], busy = true, was = null, due = false, chess = null;
   const fenOf = (uci) => {
     chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     const fen = chess.fen();
@@ -129,6 +129,8 @@ export function createForesight() {
   return {
     ask,
     first,
+    // Nothing is thought about, and no engine fetched, before somebody looks.
+    start() { busy = false; void pump(); },
     known: (uci) => { const plan = plans.get(fenOf(uci)); return plan instanceof Promise ? undefined : plan; },
     // Takes up a position that the opponent finds worth `score`, `late` with a mistake or not.
     face(fen, score, late) {
