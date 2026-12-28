@@ -64,7 +64,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
     return 0.025 * Math.sin(now / 340) + 0.13 * dip;
   };
   const over = (square) => at.men.some((man) => man.square === square && !man.gone);
-  const goalOf = ({ uci }) => { const { x, y } = centerOf(uci.slice(2, 4)); return { x, y: y - (over(uci.slice(2, 4)) ? 0.24 * way : 0) }; };
+  const goalOf = ({ uci }) => { const { x, y } = centerOf(uci.slice(2, 4)); return { x, y: y - (over(uci.slice(2, 4)) ? 0.36 * way : 0) }; };
   const raised = (lift) => (LIFT - sway()) * lift * way;
 
   function paintMen(ms) {
@@ -248,7 +248,7 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
       if (!pair.set && !branch.up) for (const it of [x, y, size]) it.at = it.to;
       pair.set = true;
       alpha.to = place ? 1 : 0;
-      kept.to = inked.has(branch) ? 1 : 0;
+      kept.to = inked.has(branch) || (branch.leaf && inked.has(branch.up)) ? 1 : 0;
       for (const it of [x, y, size, alpha, kept]) it.step(ms);
       if (!alive.has(branch) && alpha.at < 0.02) { el.remove(); pairs.delete(branch); continue; }
       const face = `${branch.leaf} ${branch.reply?.san} ${branch.answer?.san}`;
@@ -361,12 +361,12 @@ export function mountRepertoireShow(host, { board, actions, options = () => ({})
   // A move that gives too much away was in nobody's repertoire: the visitor is on
   // their own for a move.
   async function strayed(branch, signal) {
-    const lines = await weigh((branch.reply || start).fen, 8), gave = (score) => (lines?.length ? lines[0].score - score : 0);
-    const line = lines?.find(({ uci }) => uci === branch.answer.uci), lost = gave(line ? line.score : await worth(branch.answer) ?? 0);
+    const { answer } = branch, lines = await weigh((branch.reply || start).fen, 8), gave = (score) => (lines?.length ? lines[0].score - score : 0);
+    const line = lines?.find(({ uci }) => uci === answer.uci), lost = gave(line ? line.score : await worth(answer) ?? 0);
     if (signal.aborted || lost <= SOUND) return false;
     branch.work = (async () => {
-      const plan = await decide(branch.answer.fen);
-      branch.next = plan && createBranch(branch, playOn(branch.answer, plan.uci));
+      const plan = await decide(answer.fen);
+      branch.next = plan && createBranch(branch, playOn(answer, plan.uci));
       return plan ? [branch.next] : [];
     })();
     return true;
