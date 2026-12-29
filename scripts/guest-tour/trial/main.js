@@ -8,7 +8,7 @@ import { createBoardController } from "../../../web-src/board/board-controller.j
 import * as ui from "../../../web-src/board/ui.js";
 import { pref } from "../../../web-src/core/prefs.js";
 import { installSoundUnlock, moveCue, playSound } from "../../../web-src/core/sound.js";
-import { mountRepertoireCards } from "../../../web-src/views/shared/repertoire-cards.js";
+import { mountRepertoireSetup } from "../../../web-src/views/shared/repertoire-setup.js";
 import "../../../web-src/views/build.css";
 import { files, START_FEN } from "../../../web-src/core/state.js";
 import { localBoardInfo } from "../../../web-src/chess-local.js";
@@ -22,7 +22,7 @@ board.setPosition({ fen: START_FEN, legalMoves: localBoardInfo(START_FEN).legal_
 const note = document.body.appendChild(document.createElement("p"));
 note.className = "trial-note";
 const later = () => { note.textContent = "This button works in the app"; note.classList.add("is-on"); clearTimeout(later.timer); later.timer = setTimeout(() => note.classList.remove("is-on"), 1600); };
-show = mountRepertoireCards(document.getElementById("build-empty"), { board, actions: { go: later, import: later } });
+show = mountRepertoireSetup(document.getElementById("build-empty"), { board, actions: { go: later, import: later }, ...Object.fromEntries([...new URLSearchParams(location.search)].map(([k, v]) => [k, Number(v)])) });
 show.open();
 document.addEventListener("contextmenu", (event) => event.preventDefault());
 globalThis.repertoire = show; // for checking

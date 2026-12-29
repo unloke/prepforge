@@ -1,0 +1,12 @@
+/* Repertoire's first screen: the army's coming places, as faint men on the board. */
+.rep-start .start-title { max-width: none; }
+.setup { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.setup span { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 12.5%; height: 12.5%; opacity: 0; will-change: transform; }
+.is-army .square { overflow: visible; }
+.is-army .piece { z-index: 3; }
+.is-army .square.is-aloft .piece { z-index: 4; filter: drop-shadow(0 4px 5px rgb(10 16 28 / 0.35)); }
+.is-army .square.is-lifted .piece { z-index: 5; }
+/* Any square may do: none is marked. */
+.is-army .square.legal::after { display: none; }
+.is-army .square.dragging .piece { opacity: 0; }
+.rep-tip { position: absolute; top: 0; left: 0; z-index: 90; width: 38px; height: 38px; margin: -19px; border-radius: 50%; background: rgb(42 60 194 / 0.3); box-shadow: 0 0 0 2px rgb(42 60 194 / 0.55); opacity: 0; pointer-events: none; }
