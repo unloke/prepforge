@@ -22,8 +22,11 @@ import { lichessProfileUrl } from "../../lichess-profile.js";
 // names) · partial linked + external · partial linked only · no sources.
 //
 
+// A pasted profile address or @name is the name in it.
 export function normalizeUsername(name) {
-  return String(name || "").trim();
+  return String(name || "").trim()
+    .replace(/^(?:https?:\/\/)?(?:www\.)?lichess\.org\/@\/([\w-]+).*$/i, "$1")
+    .replace(/^@/, "");
 }
 
 function uniqueStrings(values) {

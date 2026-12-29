@@ -1,7 +1,7 @@
 import "./scout-list.css";
 import { html } from "../html.js";
 import { currentOwnerId } from "../core/api.js";
-import { lookupLichessUser } from "./shared/source-composer.js";
+import { lookupLichessUser, normalizeUsername } from "./shared/source-composer.js";
 import { glyph } from "../glyph.js";
 
 // Scout's opening page: one opponent, by every account they play on, written one
@@ -36,7 +36,7 @@ export function createScoutList({ host, names, setNames, color, setColor, onStar
   // that name stays in the field, under the reason.
   async function write() {
     const input = $("input"), arrow = $(".btn.go"), error = $(".field-error");
-    const typed = input.value.split(/[\s,;]+/).filter(Boolean);
+    const typed = input.value.split(/[\s,;]+/).map(normalizeUsername).filter(Boolean);
     if (arrow.disabled) return false;
     error.textContent = "";
     if (!typed.length) return true;

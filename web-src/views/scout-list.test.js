@@ -68,3 +68,9 @@ it("asks for the same player's other account once a name is written", async () =
   await f.submit();
   expect(f.input.placeholder).toBe("Their other account");
 });
+
+it("takes a pasted profile address or @name as the name in it", async () => {
+  const f = form("https://lichess.org/@/Bob, @Carol", async (name) => name);
+  await f.submit();
+  expect(f.setNames).toHaveBeenCalledExactlyOnceWith(["Alice", "Bob", "Carol"]);
+});

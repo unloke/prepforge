@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   normalizeSelection,
+  normalizeUsername,
   selfGroupState,
   selectSelf,
   deselectSelf,
@@ -29,6 +30,13 @@ describe("source composer selection model", () => {
       accountIds: [],
       external: [],
     });
+  });
+
+  it("reads the name out of a pasted profile address or @name", () => {
+    for (const typed of ["Zed_1", " @Zed_1", "https://lichess.org/@/Zed_1", "lichess.org/@/Zed_1/all?page=2", "https://www.lichess.org/@/Zed_1#games"]) {
+      expect(normalizeUsername(typed)).toBe("Zed_1");
+    }
+    expect(normalizeUsername(null)).toBe("");
   });
 
   it("models Self explicitly: all / subset / none", () => {
