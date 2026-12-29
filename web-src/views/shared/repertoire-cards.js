@@ -145,7 +145,8 @@ export function mountRepertoireCards(host, { board, actions }) {
     for (const card of hand) if (card.state === "hand" && card.fits && card.dealt === deal) card.rises = now + 80 * i++;
     show({ lastMove: chess.history({ verbose: true }).at(-1).lan });
   }
-  // The other side gives up: its king lies down, and the whole hand comes back.
+  // The other side gives up: its king lies down, then its whole army around it,
+  // and the whole hand comes back.
   function win() {
     stage = "won";
     const king = men.all().find((man) => man.piece === "k");
@@ -386,10 +387,15 @@ export function mountRepertoireCards(host, { board, actions }) {
     const san = card.sans[chess.history().length - base];
     if (stirs?.san !== san) stirs = { san, from: chess.moves({ verbose: true }).find((it) => it.san === san)?.from };
   }
+  const reach = (man) => 60 + 70 * Math.hypot(man.home.x - fallen.king.home.x, man.home.y - fallen.king.home.y);
   function direct(man) {
     if (fallen?.king === man && now >= fallen.at) {
-      if (!fallen.hit && man.turn.at * fallen.way > 60) { fallen.hit = true; if (!quiet) playSound("capture"); for (const it of men.all()) if (!it.black) it.hop = now + 60 + 45 * Math.hypot(it.home.x - man.home.x, it.home.y - man.home.y); }
+      if (!fallen.hit && man.turn.at * fallen.way > 60) { fallen.hit = now; if (!quiet) playSound("capture"); for (const it of men.all()) if (!it.black) it.hop = now + reach(it); }
       return { turn: 86 * fallen.way, x: 0.1 * fallen.way, slow: true };
+    }
+    if (fallen?.hit && man.black && now >= fallen.hit + reach(man)) {
+      const { x } = man.home, way = x < 1 ? 1 : x > 7 ? -1 : Math.sign(x - fallen.king.home.x) || fallen.way;
+      return { turn: 86 * way, x: 0.1 * way };
     }
     if (stirs?.from === man.square) return { lift: 0.24 };
     return {};
@@ -397,7 +403,7 @@ export function mountRepertoireCards(host, { board, actions }) {
   function measure() {
     const all = study.getBoundingClientRect(), a = board.board.getBoundingClientRect(), b = slot.getBoundingClientRect();
     if (!a.width || !b.width) return;
-    const cw = Math.round(clamp(Math.min(b.width / 3.3, b.height / 1.62), 78, 172));
+    const cw = Math.round(clamp(Math.min(b.width / 3.3, b.height / 1.5), 78, 172));
     lie = { x: a.left - all.left, y: a.top - all.top, s: a.width, hand: { x: b.left - all.left, y: b.top - all.top, w: b.width, h: b.height }, cw };
     table.style.setProperty("--cw", `${cw}px`);
   }

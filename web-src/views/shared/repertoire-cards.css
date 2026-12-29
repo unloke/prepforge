@@ -1,7 +1,9 @@
 /* Repertoire's first screen: the openings are a hand of cards beside the board. */
 .rep-start { gap: 18px; }
 .rep-start .start-title { max-width: none; white-space: nowrap; }
-.rep-hand { position: relative; height: clamp(230px, 100dvh - 420px, 420px); }
+.rep-hand { height: clamp(230px, 100dvh - 420px, 420px); margin-inline: -24px -12px; }
+/* The hand reaches down behind the buttons. */
+.rep-start .start-foot { position: relative; z-index: 7; background: var(--bg); }
 #view-build[data-start] > .study { position: relative; }
 .rep-table { position: absolute; inset: 0; z-index: 6; overflow: clip; overflow-clip-margin: 40px; pointer-events: none; }
 .rep-card {
@@ -35,7 +37,10 @@
 
 /* Where the study screens stack (opening-start.css): the hand lies under the board. */
 @media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 521px), (max-width: 1100px) and (aspect-ratio < 5/6) {
-  .rep-hand { order: 3; flex: none; height: clamp(150px, 100dvh - min(100vw, 100dvh - 300px) - 130px, 300px); }
+  #view-build[data-start] > .study { --below: calc(var(--phone-bar-h, 0px) + env(safe-area-inset-top) + env(safe-area-inset-bottom)); --board: min(100vw, var(--viewport-height) - var(--below) - 252px); }
+  .rep-hand { order: 3; flex: none; height: clamp(138px, var(--viewport-height) - var(--below) - var(--board) - 122px, 300px); margin: 0; }
+  .rep-start .start-head { min-height: 38px; }
   .rep-start .start-title { font-size: clamp(20px, 6vw, 28px); }
-  #view-build[data-start] > .study .board-stack { width: min(100%, var(--viewport-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 300px); }
+  .rep-start .start-foot { padding-bottom: 4px; }
+  #view-build[data-start] > .study .board-stack { width: min(100%, var(--board)); }
 }
