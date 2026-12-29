@@ -218,3 +218,20 @@ def test_revert_restores_compact_op_delta_and_cleans_up_generated_adds(world):
     reverted_add = _revert(w, applied2.json()["revision"])
     assert reverted_add.status_code == 200, reverted_add.text
     assert all(n["uci"] != "g1f3" for n in reverted_add.json()["nodes"])
+
+
+def test_the_library_marks_what_someone_else_changed(world):
+    w = world
+    rows = lambda who: {r["id"]: r["unread"] for key in ("repertoires", "shared")  # noqa: E731
+                        for r in w["c"][who].get("/api/repertoires").json()[key]}
+    seen = lambda who, rev: _post(w["c"][who], "/api/build/activity/seen", {"repertoire_id": w["rep"], "revision": rev})  # noqa: E731
+    # A share nobody has looked at yet is new to them, never to its owner.
+    assert (rows("owner"), rows("view")) == ({w["rep"]: False}, {w["rep"]: True})
+    rev = _load(w["c"]["view"], w["rep"]).json()["revision"]
+    seen("view", rev)
+    assert rows("view") == {w["rep"]: False}
+    fen = next(n["fen_after"] for n in _load(w["c"]["view"], w["rep"]).json()["nodes"] if n["id"] == w["e4"])
+    question = _post(w["c"]["view"], "/api/build/discussions", {"repertoire_id": w["rep"], "fen": fen, "body": "Why not c5?"})
+    assert (rows("owner"), rows("view")) == ({w["rep"]: True}, {w["rep"]: False})
+    seen("owner", question.json()["revision"])
+    assert rows("owner") == {w["rep"]: False}

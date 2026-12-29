@@ -6,14 +6,17 @@ its revision, so devices catching up see discussions and reverts like any edit.
 from __future__ import annotations
 
 import json
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import Connection
 
 from prepforge_chess.storage import sa_tables as t
+from prepforge_chess.storage.repositories.common import _json_load
 from prepforge_chess.storage.repositories.repertoires import RepertoireRepository, expand_op_node_row
 
+# The setting that holds the revision a user last marked read, per repertoire.
+ACTIVITY_SEEN = "activity.seen."
 _REVERT_CHUNK = 400
 _REVERT_INSERT_CHUNK = 40
 
@@ -37,6 +40,21 @@ class CollaborationRepository(RepertoireRepository):
             ).where(t.repertoire_ops.c.repertoire_id == repertoire_id).order_by(
                 t.repertoire_ops.c.revision.desc()
             )).mappings().all()
+
+    def unread_repertoires(self, user_id: str, repertoire_ids: List[str]) -> Set[str]:
+        """Which of these somebody else wrote in after the revision ``user_id`` last
+        marked read (never: from the start), as Activity counts it."""
+        if not repertoire_ids:
+            return set()
+        ops, settings = t.repertoire_ops.c, t.user_settings.c
+        with self.engine.connect() as conn:
+            seen = {key.rpartition(".")[2]: _json_load(value, 0) for key, value in conn.execute(
+                select(settings.key, settings.value_json).where(
+                    settings.user_id == user_id, settings.key.in_([ACTIVITY_SEEN + rid for rid in repertoire_ids])))}
+            latest = conn.execute(select(ops.repertoire_id, func.max(ops.revision)).where(
+                ops.repertoire_id.in_(repertoire_ids), ops.actor_user_id != user_id,
+            ).group_by(ops.repertoire_id)).all()
+        return {rid for rid, revision in latest if revision > (seen.get(rid) or 0)}
 
     def revert_op(
         self,

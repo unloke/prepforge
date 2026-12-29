@@ -199,7 +199,7 @@ def test_shared_with_me_listing(world):
     shared = c["edit"].get("/api/repertoires").json()["shared"]
     assert shared == [{
         "id": rep, "name": "KP", "color": "white", "role": "edit",
-        "team_id": None, "owner_display_name": "Coach",
+        "team_id": None, "owner_display_name": "Coach", "unread": True,
     }]
     assert c["outsider"].get("/api/repertoires").json()["shared"] == []
     assert c["owner"].get("/api/repertoires").json()["repertoires"][0]["shared"] is True

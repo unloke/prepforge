@@ -211,6 +211,8 @@ def list_repertoires(
     rows = repo.list_owner_repertoire_listings(owner_user_id=owner)
     practiced = [row["id"] for row in rows if row["health"]
                  and row["health"]["trainable"] > row["health"]["untrained"]]
+    shared_with_me = repo.list_shared_with(owner)
+    unread = repo.unread_repertoires(owner, [row["id"] for row in rows if row["shared"]] + [r["id"] for r in shared_with_me])
     recall = recall_percentages(repo.recall_rows(owner, practiced), datetime.now(timezone.utc)) if practiced else {}
     return {
         "repertoires": [
@@ -222,13 +224,15 @@ def list_repertoires(
                 "recall_pct": recall.get(row["id"], 0),
                 "is_active": row["is_active"],
                 "shared": row["shared"],
+                "unread": row["id"] in unread,
             }
             for row in rows
         ],
         "shared": [
             {**{key: item[key] for key in ("id", "name", "color", "role", "team_id")},
-             "owner_display_name": member_name(item["owner_display_name"], item["owner_email"])}
-            for item in repo.list_shared_with(owner)
+             "owner_display_name": member_name(item["owner_display_name"], item["owner_email"]),
+             "unread": item["id"] in unread}
+            for item in shared_with_me
         ],
     }
 

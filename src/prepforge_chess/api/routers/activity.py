@@ -11,7 +11,7 @@ from prepforge_chess.api.access import require_access
 from prepforge_chess.services.workflows import (
     build_payload_for_viewer, refresh_health_badge_after_tree_edit, revert_repertoire_edit,
 )
-from prepforge_chess.storage.repositories.collaboration import EditNotFound, RevertConflict
+from prepforge_chess.storage.repositories.collaboration import ACTIVITY_SEEN, EditNotFound, RevertConflict
 from prepforge_chess.storage.ports import ActivityRoutes
 
 router = APIRouter(prefix="/api/build", tags=["activity"])
@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/build", tags=["activity"])
 def activity(repertoire_id: str, owner: str = Depends(current_owner),
              repo: ActivityRoutes = Depends(get_repository)):
     meta = require_access(repo, repertoire_id, owner)
-    seen = repo.get_user_setting(owner, f"activity.seen.{repertoire_id}", 0)
+    seen = repo.get_user_setting(owner, ACTIVITY_SEEN + repertoire_id, 0)
     rows = repo.activity_rows(repertoire_id)
     reversed_revisions = {json.loads(row["op_json"]).get("reverted_revision") for row in rows}
     entries, unread_nodes = [], set()
@@ -59,7 +59,7 @@ def activity_seen(body: SeenBody, owner: str = Depends(current_owner),
                   repo: ActivityRoutes = Depends(get_repository)):
     meta = require_access(repo, body.repertoire_id, owner)
     revision = min(body.revision, meta["revision"])
-    seen = repo.mutate_user_setting(owner, f"activity.seen.{body.repertoire_id}",
+    seen = repo.mutate_user_setting(owner, ACTIVITY_SEEN + body.repertoire_id,
                                    lambda value: max(value or 0, revision))
     return {"seen": seen}
 

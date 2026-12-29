@@ -15,6 +15,14 @@ import { bindLongPress } from "../phone/sheet.js";
 // Selection is deliberately not part of a row's key: applySelectionHighlight
 // toggles it in place, so moving the selection is not a content change.
 
+// `unread`: somebody else edited or wrote in it since the caller last marked its
+// Activity read. The same dot as on Build's More menu, where Activity is.
+function sharedChip(item) {
+  return item.unread
+    ? html`<span class="lib-chip is-shared has-unseen" title="New activity">shared<span class="visually-hidden">, new activity</span></span>`
+    : html`<span class="lib-chip is-shared">shared</span>`;
+}
+
 // Repertoires others shared with the caller, beside the own ones, at the
 // caller's role; an editor opens one to edit it.
 function sharedRowHtml(item) {
@@ -26,7 +34,7 @@ function sharedRowHtml(item) {
         <span class="lib-cell-rep">
           <span role="img" class="color-dot ${item.color}" title="${side}" aria-label="${side}"></span>
           <span class="lib-name">
-            <span class="lib-name-line"><b class="name">${item.name}</b><span class="lib-chip is-shared">shared</span></span>
+            <span class="lib-name-line"><b class="name">${item.name}</b>${sharedChip(item)}</span>
             <small class="rep-sub">${roleLabel(item.role)}${from}</small>
           </span>
         </span>
@@ -49,7 +57,7 @@ function ownRowHtml(item, { selected, repSubline }) {
     .join(" ");
   const chipsHtml =
     html`${active ? "" : html`<span class="lib-chip">disabled</span>`}${item.shared
-      ? html`<span class="lib-chip is-shared">shared</span>`
+      ? sharedChip(item)
       : ""}`;
   const health = item.health;
   let mastery = html`<span class="lib-mastery" title="Untrained"><span class="lib-mbar"></span><span class="visually-hidden">untrained</span></span>`;

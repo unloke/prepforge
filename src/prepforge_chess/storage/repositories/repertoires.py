@@ -252,6 +252,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         one is saved. The count runs inside the write transaction, after the
         insert, so two concurrent creates cannot both pass a stale count."""
         now = datetime.now(timezone.utc)
+        self.op_actor = self.op_actor or owner_user_id
         with self.engine.begin() as conn:
             if max_owned is not None and conn.dialect.name == "postgresql":
                 # SQLite already serialises writers; Postgres needs a per-owner lock.
