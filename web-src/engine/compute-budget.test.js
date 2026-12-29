@@ -80,7 +80,7 @@ describe("app-wide Stockfish allocation", () => {
 
   it("never reclaims a busy worker for detection, and reclaims only its idle registration", async () => {
     let idle;
-    const budget = createComputeBudget({ scheduleIdle: fn => { idle = fn; return 1; } });
+    const budget = createComputeBudget({ settleMs: 0, scheduleIdle: fn => { idle = fn; return 1; } });
     const reclaim = vi.fn();
     const release = await budget.acquire({ reclaim });
     const probing = budget.acquireProbe({ onDemand: vi.fn() });
@@ -89,6 +89,30 @@ describe("app-wide Stockfish allocation", () => {
     budget.registerIdle(release);
     idle();
     (await probing)();
+  });
+  it("leaves a warm worker alone between two searches, and probes once it stays unused", async () => {
+    vi.useFakeTimers();
+    try {
+      const budget = createComputeBudget({ limit: 1, backgroundLimit: 1, scheduleIdle: fn => setTimeout(fn, 0) });
+      const release = await budget.acquire();
+      const reclaim = vi.fn(release), started = vi.fn();
+      void budget.acquireProbe({ onDemand: vi.fn() }).then(started);
+      // Ten searches in a row on the same engine, resting a moment after each.
+      for (let i = 0; i < 10; i++) {
+        const unregister = budget.registerIdle(reclaim);
+        await vi.advanceTimersByTimeAsync(200);
+        unregister();
+        await vi.advanceTimersByTimeAsync(300);
+      }
+      expect(reclaim).not.toHaveBeenCalled();
+      expect(started).not.toHaveBeenCalled();
+      budget.registerIdle(reclaim);
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(reclaim).toHaveBeenCalledOnce();
+      expect(started).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("reserves interactive capacity across unrelated background consumers", async () => {
     const budget = createComputeBudget();
