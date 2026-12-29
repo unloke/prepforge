@@ -1141,6 +1141,41 @@ describe("createScoutClient", () => {
     expect(url).not.toContain("bullet");
   });
 
+  it("reads a bullet-only player by their bullet games, and nobody else's", async () => {
+    const bullet = pgn({ moves: "1. e4 e5", white: "Foe" });
+    const asked = [];
+    const client = createScoutClient({ fetchImpl: async (url) => {
+      asked.push(new URL(url).searchParams.get("perfType"));
+      return new Response(/bullet/.test(asked.at(-1)) ? bullet : "");
+    } });
+    expect((await client.streamGames("Foe", { onGame: () => true })).accepted).toBe(1);
+    expect(asked).toEqual(["blitz,rapid,classical", "bullet,blitz,rapid,classical"]);
+    // An empty page past the first one is just the end.
+    asked.length = 0;
+    await client.streamGames("Foe", { until: 5, onGame: () => true });
+    expect(asked).toHaveLength(1);
+  });
+
+  it.each(["the answer", "the rest of the games"])("gives up when Lichess goes silent before %s", async (what) => {
+    vi.useFakeTimers();
+    try {
+      const { createLichessQueue } = await import("./lichess-queue.js");
+      const queue = createLichessQueue();
+      const body = new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode(`${pgn({ moves: "1. e4 e5", white: "Foe" })}\n\n[Event "x"]`)) });
+      const client = createScoutClient({ queue, fetchImpl: () => what === "the answer" ? new Promise(() => {}) : Promise.resolve(new Response(body)) });
+      const onGame = vi.fn();
+      const stalled = client.streamGames("Foe", { onGame });
+      const next = queue(async () => "next");
+      stalled.catch(() => {});
+      await vi.advanceTimersByTimeAsync(15_000);
+      await expect(stalled).rejects.toThrow("Lichess did not answer");
+      expect(onGame).toHaveBeenCalledTimes(what === "the answer" ? 0 : 1);
+      await expect(next).resolves.toBe("next");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("streams PGN chunks split mid-game and emits complete games", async () => {
     const g1 = pgn({ moves: "1. e4 e5", utcDate: "2026.06.12", white: "Foe" });
     const g2 = pgn({ moves: "1. d4 d5", utcDate: "2026.06.11", white: "Foe" });

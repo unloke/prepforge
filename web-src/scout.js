@@ -1249,17 +1249,16 @@ export function opponentProfile(games) {
 // ---------------------------------------------------------------------------
 
 /** Streaming export URL — adds colour filter and since/until for resume pagination. */
-export function scoutStreamUrl(username, { color = "both", since, until, max } = {}) {
+export function scoutStreamUrl(username, { color = "both", since, until, max, bullet = false } = {}) {
   const safe = encodeURIComponent(String(username || "").trim());
   const params = new URLSearchParams({
     moves: "true",
     clocks: "true",
     evals: "false",
     opening: "false",
-    // Bullet is dropped at the source: its think-times are too compressed to
-    // separate a real preparation gap from a mouse-slip, and bullet openings are
-    // noisy prep signal. The production scout streams blitz/rapid/classical only.
-    perfType: "blitz,rapid,classical",
+    // Bullet is noisy prep signal (its think-times are too compressed to separate a
+    // preparation gap from a mouse-slip), so it is read only when it is all there is.
+    perfType: bullet ? "bullet,blitz,rapid,classical" : "blitz,rapid,classical",
     variant: "standard",
   });
   const maxN = Number(max);
@@ -1275,7 +1274,7 @@ export function scoutStreamUrl(username, { color = "both", since, until, max } =
 // Lichess exports separate games by a blank line before the next [Event tag.
 export const PGN_BLOCK_BOUNDARY = /\n\s*\n(?=\[Event )/;
 
-async function streamPgn(resp, username, onGame, signal) {
+async function streamPgn(resp, username, onGame, signal, onBytes) {
   const reader = resp.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -1310,6 +1309,7 @@ async function streamPgn(resp, username, onGame, signal) {
         throw error;
       }
       if (chunk.done) break;
+      onBytes();
       buffer += decoder.decode(chunk.value, { stream: true });
       const parts = buffer.split(PGN_BLOCK_BOUNDARY);
       buffer = parts.pop() || "";
@@ -1325,6 +1325,9 @@ async function streamPgn(resp, username, onGame, signal) {
   }
   return { accepted, emitted: accepted, received, lastDatestamp };
 }
+
+// Lichess sends games as it finds them; this long without a byte and the read is dead.
+const STREAM_SILENCE_MS = 15_000;
 
 export function createScoutClient({ fetchImpl, queue = queueLichess } = {}) {
   const doFetch = fetchImpl || ((...args) => fetch(...args));
@@ -1348,16 +1351,47 @@ export function createScoutClient({ fetchImpl, queue = queueLichess } = {}) {
     return new Error(`Lichess did not export ${username}'s games. Try again.`);
   }
 
-  // streamGames(username, {color, since, until, onGame, signal}) -> {accepted, lastDatestamp}
+  // streamGames(username, {color, since, until, max, bullet, onGame, signal}) -> {accepted, lastDatestamp}
   function streamGames(username, options = {}) {
-    return queue(check => readStream(username, options, check), options.signal).catch(error => {
+    return queue(check => readStream(username, options, check), options.signal, { long: true }).catch(error => {
       if (error.name !== "AbortError") throw error;
       return { accepted: 0, emitted: 0, received: 0, lastDatestamp: null };
     });
   }
 
-  async function readStream(username, { color, since, until, max, onGame, signal }, check) {
-    const resp = await doFetch(scoutStreamUrl(username, { color, since, until, max }), {
+  // The slot this holds is the whole page's: a read gone silent gives it back.
+  async function readStream(username, options, check) {
+    const { signal } = options;
+    const own = new AbortController();
+    const cancel = () => own.abort();
+    signal?.addEventListener("abort", cancel, { once: true });
+    let timer, giveUp;
+    const silence = new Promise((_, reject) => {
+      giveUp = () => { reject(new Error("Lichess did not answer.")); own.abort(); };
+    });
+    const alive = () => {
+      clearTimeout(timer);
+      timer = setTimeout(giveUp, STREAM_SILENCE_MS);
+    };
+    try {
+      return await Promise.race([silence, readGames(username, { ...options, signal: own.signal }, check, alive)]);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+    }
+  }
+
+  async function readGames(username, options, check, alive) {
+    const result = await exportGames(username, options, check, alive);
+    const { since, until, bullet, signal } = options;
+    // Nothing at all: a player of bullet only is better read by it than not at all.
+    if (result.received || bullet || since != null || until != null || signal.aborted) return result;
+    return exportGames(username, { ...options, bullet: true }, check, alive);
+  }
+
+  async function exportGames(username, { onGame, signal, ...query }, check, alive) {
+    alive();
+    const resp = await doFetch(scoutStreamUrl(username, query), {
       headers: { Accept: "application/x-chess-pgn" },
       signal,
     });
@@ -1367,7 +1401,7 @@ export function createScoutClient({ fetchImpl, queue = queueLichess } = {}) {
     }
     check(resp);
     if (!resp.ok) throw new Error(`Lichess responded ${resp.status}`);
-    return streamPgn(resp, username, onGame, signal);
+    return streamPgn(resp, username, onGame, signal, alive);
   }
 
   return { streamGames };

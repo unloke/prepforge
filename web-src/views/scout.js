@@ -45,7 +45,7 @@ import {
 
 import {
   SCOUT_STREAM_BATCH, failedSources, recordStreamResults, scoutErrorHtml,
-  scoutLabel, scoutSourceFailureMessage, scoutStreamCapNoteHtml, sourcesToStream, streamWindow,
+  bulletOnly, scoutLabel, scoutSourceFailureMessage, scoutStreamCapNoteHtml, sourcesToStream, streamWindow,
 } from "./scout-sources.js";
 import { createScoutSession, createScoutState, noteRepeatedGame, restoreScoutRun, scoutRunSnapshot, settleRefresh } from "./scout-session.js";
 import { captureScoutViewState, restoreScoutViewState, scoutEngineProgressLabel, scoutEngineProgressPct } from "./scout-render-state.js";
@@ -1084,6 +1084,7 @@ export function createScoutView(deps) {
             // Big accounts (thousands of games) arrive in batches instead of one
             // unbounded stream that locks the page.
             max: SCOUT_STREAM_BATCH,
+            bullet: bulletOnly(scoutState.games, username),
             onGame: (game) => {
               game.scoutUsername = username;
               return onScoutGame(game, session);

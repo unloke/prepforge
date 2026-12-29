@@ -202,7 +202,7 @@ it("holds the export slot across Scout streaming, Games and aborted requests", a
   const stream = new ReadableStream({ start(controller) { finish = () => controller.close(); } });
   const fetchImpl = vi.fn(async () => new Response(stream));
   const scout = createScoutClient({ fetchImpl });
-  const waiting = scout.streamGames("other");
+  const waiting = scout.streamGames("other", { bullet: true });
   const read = vi.fn(async () => text(""));
   const client = createLichessGames({ fetchImpl: read });
   const stop = new AbortController();

@@ -58,6 +58,12 @@ export function streamWindow(session, username) {
   return { until: session.oldestDatestampByUser[username] ?? undefined };
 }
 
+/** Whether bullet is all this source plays: its older and newer games are read with it too. */
+export function bulletOnly(games, username) {
+  const theirs = games.filter((game) => game.scoutUsername === username);
+  return theirs.length > 0 && theirs.every((game) => game.speed === "bullet");
+}
+
 /**
  * Folds one stream's settled results into the session. `aborted[i]` says the
  * source was stopped before its end. Sets each source's cursor, outcome and
