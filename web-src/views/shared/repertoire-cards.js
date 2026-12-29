@@ -8,7 +8,7 @@ import { playSound } from "../../core/sound.js";
 import { START_FEN } from "../../core/board-constants.js";
 import { positionOf } from "../../opening-start.js";
 import { centerOf } from "./position-marks.js";
-import { OPENINGS, cardsAfter, lineAfter } from "./repertoire-deck.js";
+import { OPENINGS, cardsAfter, learn, lineAfter } from "./repertoire-deck.js";
 import { answer, ideas } from "./repertoire-mind.js";
 import { createMen } from "./scout-men.js";
 import { createClock, createSpring, stillMotion } from "./stage.js";
@@ -93,24 +93,28 @@ export function mountRepertoireCards(host, { board, actions }) {
     Object.assign(card, { state: "thrown", since: now, aim: { x: x + (goal.x * s) / 8, y: y + (goal.y * s) / 8 } });
     due = null;
     stage = "run";
+    settle(card);
     run = card.sans.slice(from).map((san, i) => ({ san, at: now + FIRST + i * PACE, card }));
-    for (const other of hand) if (other !== card && other.state !== "thrown") other.up = false;
     call(card.name);
     if (card.opening) for (const other of hand) if (!other.opening) drop(other);
     if (!run.length) arrive(card);
+  }
+  // Nothing in hand can be played but what `kept` holds.
+  function settle(...kept) {
+    for (const card of hand) if (!kept.includes(card)) Object.assign(card, { up: false, rises: null });
   }
   function arrive(card) {
     stage = "play";
     if (!card.end) keep = chess.history().length;
     if (card.end) return win();
-    pass();
+    void pass(card.plans);
   }
   // White has moved. The other side replies, and what is ready for it is drawn.
-  async function pass() {
+  async function pass(ready = null) {
     const mine = turn, since = now, fen = chess.fen();
     base = chess.history().length + 1;
     if (chess.isGameOver()) return chess.isCheckmate() ? win() : again();
-    let plans = cardsAfter(fen);
+    let plans = ready?.length ? ready : cardsAfter(fen);
     if (!plans) {
       const uci = await answer(fen);
       if (turn !== mine || stage !== "play") return;
@@ -122,23 +126,23 @@ export function mountRepertoireCards(host, { board, actions }) {
     }
     const pick = plans[Math.random() < 0.6 ? 0 : Math.floor(Math.random() * plans.length)];
     draw(plans, pick, fen);
-    due = { at: Math.max(now + 260, since + REPLY), san: pick.san, then: () => rise(pick) };
+    due = { at: Math.max(now + 260, since + REPLY), san: pick.san, then: () => rise(mine) };
   }
   // The new cards come into the hand. Those not played stay in it, a few of them.
   function draw(plans, pick, fen) {
-    const fresh = [];
+    const fresh = [], mine = turn;
     for (const plan of [pick, ...plans.filter((it) => it !== pick)]) {
       const next = new Chess(fen);
       next.move(plan.san);
-      for (const it of plan.cards) if (!fresh.some((card) => card.name === it.name) && (plan === pick || fresh.length < 5)) fresh.push({ ...it, fen: next.fen(), fits: plan === pick });
+      for (const it of plan.cards) if (!fresh.some((card) => card.name === it.name) && (plan === pick || fresh.length < 5)) fresh.push({ ...it, fen: next.fen(), dealt: mine, fits: plan === pick });
     }
     const old = hand.filter((card) => !card.opening && card.state === "hand");
     for (const [i, card] of old.reverse().entries()) if (i >= 5 - fresh.length || fresh.some((it) => it.name === card.name)) drop(card);
     fresh.forEach((it, i) => { add(it, { x: lie.hand.x + (lie.hand.w * (i + 1)) / (fresh.length + 1), y: lie.hand.y + lie.hand.h + lie.cw * (1 + 0.12 * i) }); });
   }
-  function rise({ cards }) {
+  function rise(deal) {
     let i = 0;
-    for (const card of hand) if (card.state !== "thrown" && card.fits && cards.some((it) => it.name === card.name)) card.rises = now + 80 * i++;
+    for (const card of hand) if (card.state === "hand" && card.fits && card.dealt === deal) card.rises = now + 80 * i++;
     show({ lastMove: chess.history({ verbose: true }).at(-1).lan });
   }
   // The other side gives up: its king lies down, and the whole hand comes back.
@@ -217,23 +221,23 @@ export function mountRepertoireCards(host, { board, actions }) {
       list.forEach((card, i) => { const k = i - (list.length - 1) / 2; card.to = { x: mid + k * gap, y: floor + Math.abs(k) ** 1.7 * cw * 0.028 + low, r: k * lean, s: size, z: i }; });
     };
     if (whole) {
-      const size = clamp((w - 14) / 5.12 / cw, LARGE * 0.7, LARGE * 1.12);
+      const size = clamp((w - 14) / 4.4 / cw, LARGE * 0.7, 1);
       fan(openings, { size, mid: x + w / 2, floor: y + h / 2 });
       for (const card of openings) if (!card.up) card.to.y += cw * 0.45;
       for (const card of others) card.to ||= { x: x + w / 2, y: y + h + ch, r: 0, s: LARGE, z: 0 };
       return;
     }
-    openings.forEach((card, i) => { card.to = { x: x + cw * 0.2 + i * cw * 0.055, y: y + h - cw * 0.16, r: -10 + i * 5, s: 0.46, z: i, pile: true }; });
+    openings.forEach((card, i) => { card.to = { x: x + cw * 0.24 + i * cw * 0.055, y: y + h - cw * 0.36, r: -10 + i * 5, s: 0.46, z: i, pile: true }; });
     const ups = others.filter((card) => card.up), downs = others.filter((card) => !card.up);
     fan(others, { size: LARGE, mid: x + w / 2 + cw * 0.18, floor: y + h / 2, most: 0.9, low: ch * (ups.length ? 0.5 : 0.32) });
     const kept = downs.map((card) => card.to);
-    if (ups.length) fan(ups, { size: Math.min(1, (w - 18) / (ups.length * cw * 1.06)), mid: x + w / 2, floor: y + h / 2 - ch * 0.04, lean: 1.8, most: 1.07 });
+    if (ups.length) fan(ups, { size: Math.min(1, (w - 16) / (ups.length * cw * 1.1)), mid: x + w / 2, floor: y + h / 2 - ch * 0.04, lean: 1.8, most: 1.07 });
     downs.forEach((card, i) => { card.to = kept[i]; });
     ups.forEach((card) => { card.to.z += 20; });
   }
 
   function paintCards(ms) {
-    for (const card of hand) if (card.rises && now >= card.rises && card.state === "hand") { if (!card.up && !stillMotion()) card.y.speed -= lie.cw * 2.4; card.up = true; card.rises = null; }
+    for (const card of hand) if (card.rises !== null && now >= card.rises && card.state === "hand") { if (!card.up && !stillMotion()) card.y.speed -= lie.cw * 2.4; card.up = true; card.rises = null; }
     place();
     for (const card of [...hand]) {
       const { state, el } = card, age = now - card.since;
@@ -316,7 +320,6 @@ export function mountRepertoireCards(host, { board, actions }) {
   // A man moved by hand.
   function play(uci) {
     if (!free()) return;
-    const before = stage;
     quiet = false;
     const could = hand.filter((card) => card.state !== "thrown" && ready(card)), move = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     turn++;
@@ -327,13 +330,12 @@ export function mountRepertoireCards(host, { board, actions }) {
       if (card.state === "held") card.state = "hand";
       return commit(card, sans.length, { landed: true });
     }
-    for (const card of could) if (!fit.includes(card)) card.up = false;
+    settle(...fit);
     if (fit.length) {
       const { sans: line } = fit[Math.floor(Math.random() * fit.length)];
-      due = { at: now + REPLY, san: line[sans.length], then: () => { for (const card of fit) card.up = starts(card); show({ lastMove: chess.history({ verbose: true }).at(-1).lan }); } };
+      due = { at: now + REPLY, san: line[sans.length], then: () => { for (const card of fit) card.up = card.sans[sans.length] === chess.history().at(-1); show({ lastMove: chess.history({ verbose: true }).at(-1).lan }); } };
       return;
     }
-    if (before === "start") for (const card of hand) card.up = false;
     stage = "play";
     keep = chess.history().length;
     void pass();
@@ -377,16 +379,19 @@ export function mountRepertoireCards(host, { board, actions }) {
 
   // ----- Every frame ----------------------------------------------------------
 
+  let stirs = null; // the man that a card held over the board would move
+  function aim() {
+    const card = finger?.card || demo?.card;
+    if (card?.state !== "held" || !ready(card) || !over({ x: card.finger.x + card.off.x, y: card.finger.y + card.off.y }) || stage === "won") return void (stirs = null);
+    const san = card.sans[chess.history().length - base];
+    if (stirs?.san !== san) stirs = { san, from: chess.moves({ verbose: true }).find((it) => it.san === san)?.from };
+  }
   function direct(man) {
     if (fallen?.king === man && now >= fallen.at) {
       if (!fallen.hit && man.turn.at * fallen.way > 60) { fallen.hit = true; if (!quiet) playSound("capture"); for (const it of men.all()) if (!it.black) it.hop = now + 60 + 45 * Math.hypot(it.home.x - man.home.x, it.home.y - man.home.y); }
       return { turn: 86 * fallen.way, x: 0.1 * fallen.way, slow: true };
     }
-    const card = finger?.card || demo?.card;
-    if (card?.state === "held" && ready(card) && over({ x: card.finger.x + card.off.x, y: card.finger.y + card.off.y })) {
-      const next = card.opening && stage !== "start" ? null : chess.moves({ verbose: true }).find(({ san }) => san === card.sans[chess.history().length - base]);
-      if (next?.from === man.square) return { lift: 0.24 };
-    }
+    if (stirs?.from === man.square) return { lift: 0.24 };
     return {};
   }
   function measure() {
@@ -411,7 +416,9 @@ export function mountRepertoireCards(host, { board, actions }) {
       then();
     }
     paintCards(ms);
+    aim();
     men.paint(now, ms, direct);
+    learn();
   }
 
   const doc = new AbortController();
@@ -423,6 +430,7 @@ export function mountRepertoireCards(host, { board, actions }) {
     study.addEventListener("pointerdown", () => { touch(); if (run.length || due) hurry(); }, { capture: true, signal });
     study.addEventListener("keydown", touch, { capture: true, signal });
     host.addEventListener("click", (event) => {
+      if (stage === "off") return;
       const act = event.target.closest("[data-start]")?.dataset.start, sans = chess.history().slice(0, keep);
       if (act === "go") void actions.go({ name: sans.length ? OPENINGS.find((it) => it.sans.every((san, i) => san === sans[i]))?.name || "" : "", color: "white", sans });
       else if (act) actions[act]?.();
@@ -443,6 +451,7 @@ export function mountRepertoireCards(host, { board, actions }) {
       board.board.classList.add("is-dealt");
       measure();
       quiet = true;
+      name = "";
       again();
       quiet = !touched;
       halt?.();

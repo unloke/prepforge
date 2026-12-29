@@ -83,23 +83,20 @@ function read() {
 }
 export const OPENINGS = read();
 
-// Worked out as far as a game has come.
-let known = false;
-function index() {
-  if (known) return;
-  known = true;
-  const walk = (fen, card) => {
-    const after = fenAfter(fen, card.sans);
-    if (card.end) return void byReply.set(positionOf(after), []);
-    byReply.set(positionOf(after), card.plans);
-    for (const plan of card.plans) {
-      const next = fenAfter(after, [plan.san]);
-      byLine.set(positionOf(next), plan.cards);
-      for (const it of plan.cards) walk(next, it);
-    }
-  };
-  const start = new Chess().fen();
-  for (const card of OPENINGS) walk(start, card);
+// Every position is worked out a card at a time, while nothing else goes on, so a
+// visitor who comes back to a prepared line by another way finds it.
+const START = new Chess().fen(), left = OPENINGS.map((card) => [START, card]);
+export function learn() {
+  const next = left.shift();
+  if (!next) return;
+  const [fen, card] = next, after = fenAfter(fen, card.sans);
+  if (!card.plans.length) return;
+  byReply.set(positionOf(after), card.plans);
+  for (const plan of card.plans) {
+    const then = fenAfter(after, [plan.san]);
+    byLine.set(positionOf(then), plan.cards);
+    left.push(...plan.cards.map((it) => [then, it]));
+  }
 }
-export const cardsAfter = (fen) => { index(); const plans = byReply.get(positionOf(fen)); return plans?.length ? plans : null; };
-export const lineAfter = (fen) => { index(); return byLine.get(positionOf(fen)) || null; };
+export const cardsAfter = (fen) => byReply.get(positionOf(fen)) || null;
+export const lineAfter = (fen) => byLine.get(positionOf(fen)) || null;

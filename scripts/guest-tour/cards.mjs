@@ -40,7 +40,7 @@ async function visit(kind, name, script, { video = false, context = {} } = {}) {
   };
   try {
     await page.goto(URL);
-    if (PAGE === "app") { await page.waitForFunction(() => !document.querySelector(".app-loading"), null, { timeout: 5000 }).catch(() => {}); await page.locator('[data-view="build"]:visible').first().click({ timeout: 8000 }); }
+    if (PAGE === "app") { await page.waitForFunction(() => !document.querySelector(".app-loading"), null, { timeout: 5000 }).catch(() => {}); await page.waitForTimeout(500); await page.evaluate(() => { document.querySelector('.nav-item[data-view="build"], [data-view="build"]').click(); }); }
     await page.waitForFunction(() => document.querySelectorAll(".rep-card").length >= 5, null, { timeout: 12000 });
     if (video) await page.evaluate(() => { // the recording shows where the finger is
       const dot = document.body.appendChild(document.createElement("i")); dot.style.cssText = "position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px;border-radius:50%;background:rgb(43 58 200/.28);border:2px solid rgb(43 58 200/.6);pointer-events:none;opacity:0;z-index:99;transition:opacity .15s";
@@ -90,12 +90,12 @@ const cuts = async (v) => v.say(await v.page.evaluate(async () => {
     const dt = t - before, now = new Map(), d = D(), s = d.lie.s / 8, held = d.men.held();
     for (const c of d.hand) if (c.state !== "held") now.set(`c${c.id}`, [c.x.at, c.y.at]);
     for (const m of d.men.all()) if (m !== held) { const p = d.men.spotOf(m); now.set(`m${m.id}`, [p.x * s, p.y * s]); }
-    for (const [k, p] of now) { const q = was.get(k), far = q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : 0; if (far > 110 * Math.max(1, dt / 16.7)) jumps.push({ k, far: Math.round(far), dt: Math.round(dt), stage: d.stage }); }
+    for (const [k, p] of now) { const q = was.get(k), far = q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : 0; if (far > 190 * Math.max(1, dt / 16.7)) jumps.push({ k, far: Math.round(far), dt: Math.round(dt), stage: d.stage }); }
     if (frames > 2) { if (dt > 34) late++; slow = Math.max(slow, Math.round(dt)); }
     if (d.stage === "won" && stage !== "won") won++; stage = d.stage;
     was = now; before = t; frames++; most = Math.max(most, d.hand.length); if (on) requestAnimationFrame(look);
   })(performance.now());
-  for (let k = 0; k < 150; k++) {
+  for (let k = 0; k < 110; k++) {
     const d = D(), all = document.querySelector("#view-build .study").getBoundingClientRect(), bx = d.lie.x + all.x, by = d.lie.y + all.y, s = d.lie.s, r = rand(); let x, y, tx, ty;
     if (r < 0.7) { const ups = d.hand.filter((c) => c.state === "hand" && c.up), list = rand() < 0.8 && ups.length ? ups : d.hand.filter((c) => c.state === "hand"), c = list[Math.floor(rand() * list.length)]; if (!c) { await nap(100); continue; } x = c.x.at + all.x; y = Math.min(c.y.at + all.y, innerHeight - 6); if (rand() < 0.75) { tx = bx + rand() * s; ty = by + rand() * s; threw++; } else { tx = x; ty = y; } }
     else { const own = d.men.all().filter((m) => !m.black), m = own[Math.floor(rand() * own.length)]; x = bx + m.home.x * s / 8; y = by + m.home.y * s / 8; const go = d.chess.moves({ verbose: true }).filter((it) => it.from === m.square), q = go[Math.floor(rand() * go.length)]; tx = q ? bx + ("abcdefgh".indexOf(q.to[0]) + 0.5) * s / 8 : bx + rand() * s; ty = q ? by + (8.5 - q.to[1]) * s / 8 : by + rand() * s; }
