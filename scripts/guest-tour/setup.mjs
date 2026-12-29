@@ -63,7 +63,30 @@ const show = async (v) => {
   await carry(v, "d2 d4", { rest: 1000, drop: false }); await v.wait(350); await carry(v, "e2 e4", { rest: 1000 }); await v.wait(300); await mine(v); await v.wait(1300);
   await carry(v, "g1 h3 f3", { rest: 800 }); await v.wait(300); await mine(v); await v.wait(1300); await carry(v, "f1 e2 c4 b5", { rest: 800 }); await v.wait(300); await mine(v); await v.wait(1300); await carry(v, "b1 c3", { rest: 700 }); await v.wait(300); await mine(v); await v.wait(1800); v.say(await v.read());
 };
-const RUNS = [["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "all", looks], ["phone", "four", looks, { context: { ask: "?most=4&faint=0.5" } }], ["phone", "six", looks, { context: { ask: "?most=6&faint=0.4" } }], ["desktop", "all", looks], ["phone", "dark", looks, { context: { dark: true } }]];
+// Lifts, carries, drops and taps at every sort of moment, and watches every man and shadow.
+const cuts = async (v) => v.say(await v.page.evaluate(async () => {
+  const D = () => globalThis.repertoire.peek(); let seed = 23; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647, nap = (ms) => new Promise((done) => { setTimeout(done, ms); });
+  const fire = (type, x, y) => { const el = type === "pointerdown" ? document.elementFromPoint(x, y) || document.body : document.body; el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 5, clientX: x, clientY: y, pointerType: "mouse", button: 0 })); };
+  const jumps = [], errors = []; let was = new Map(), before = 0, frames = 0, late = 0, slow = 0, on = true, played = 0, most = 0; addEventListener("error", (e) => errors.push(e.message));
+  (function look(t) {
+    const d = D(), held = d.men.held(), s = document.querySelector("#build-board").clientWidth / 8, now = new Map(), dt = t - before;
+    for (const m of d.men.all()) if (m !== held) { const p = d.men.spotOf(m); now.set(`m${m.id}`, [p.x * s, p.y * s, m.fade.at]); }
+    for (const [m, g] of d.shadows) if (g.el) now.set(`g${m.id}`, [g.x.at * s, g.y.at * s, g.show.at]);
+    for (const [k, p] of now) { const q = was.get(k); if (!q) continue; const far = Math.hypot(p[0] - q[0], p[1] - q[1]) * Math.min(1, Math.max(p[2], q[2])), n = Math.max(1, dt / 16.7); if (far > 60 * n || Math.abs(p[2] - q[2]) > 0.32 * n) jumps.push({ k, far: Math.round(far), fade: +(p[2] - q[2]).toFixed(2), dt: Math.round(dt) }); }
+    if (frames > 2) { if (dt > 34) late++; slow = Math.max(slow, Math.round(dt)); } was = now; before = t; frames++; most = Math.max(most, d.setup.length); if (on) requestAnimationFrame(look);
+  })(performance.now());
+  let games = 0;
+  for (let k = 0; k < 90; k++) {
+    const d = D(), box = document.querySelector("#build-board").getBoundingClientRect(), s = box.width / 8, own = d.men.all().filter((m) => !m.black), m = own[Math.floor(rand() * own.length)], x = box.x + m.home.x * s, y = box.y + m.home.y * s, ply = d.chess.history().length;
+    fire("pointerdown", x, y); await nap(16); let px = x, py = y;
+    for (let h = 0; h < 1 + Math.floor(rand() * 3); h++) { const go = d.chess.moves({ verbose: true }).filter((it) => it.from === m.square), q = go[Math.floor(rand() * go.length)], tx = q ? box.x + ("abcdefgh".indexOf(q.to[0]) + 0.5) * s : box.x + rand() * box.width, ty = q ? box.y + (8.5 - q.to[1]) * s : box.y + rand() * box.width, n = 1 + Math.floor(rand() * 9); for (let j = 1; j <= n; j++) { fire("pointermove", px + (tx - px) * j / n, py + (ty - py) * j / n); await nap(16); } px = tx; py = ty; await nap(rand() * 260); }
+    fire(rand() < 0.06 ? "pointercancel" : "pointerup", px, py); await nap(rand() * 700); if (D().chess.history().length > ply) played++; if (D().chess.history().length < ply) games++;
+  }
+  await nap(4000); on = false; const d = D(), off = d.men.all().filter((m) => Math.hypot(m.x.at, m.y.at) > 0.03 || m.fade.at < 0.99).length;
+  return { errors, jumps: jumps.slice(0, 6), count: jumps.length, frames, late, slow, off, left: document.querySelectorAll(".setup span").length, most, played, games, ghosts: document.querySelectorAll(".drag-ghost").length, moves: d.chess.history().join(" ").slice(0, 200) };
+}));
+const odd = async (v) => { await v.wait(400); for (const p of ["f2 f3", "e1 f2", "d1 e1", "h2 h4", "h1 h3"]) { await carry(v, p, { label: p.replace(" ", ""), rest: 700 }); await v.wait(300); await mine(v); await v.wait(900); v.say(await v.read()); } await v.shot("end"); };
+const RUNS = [["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "all", looks], ["phone", "five", looks, { context: { ask: "?most=5" } }], ["phone", "full", looks, { context: { ask: "?pale=1&faint=0.5" } }], ["desktop", "all", looks], ["phone", "dark", looks, { context: { dark: true } }], ["phone", "odd", odd], ["phone", "cuts", cuts], ["desktop", "cuts", cuts]];
 await Promise.all([0, 1].map(async (lane) => { for (const [i, [kind, name, script, options]] of RUNS.entries()) if (i % 2 === lane) await visit(kind, name, script, options); }));
 await writeFile(`${OUT}/log.json`, log.map((x) => JSON.stringify(x)).join("\n"));
 await browser.close();

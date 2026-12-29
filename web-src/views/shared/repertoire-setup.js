@@ -21,12 +21,12 @@ import { createClock, createSpring, stillMotion } from "./stage.js";
 // be now, so whatever interrupts them they go on from where they are.
 
 const REPLY = 420, LINGER = 1500; // the other side's thinking time, at least, and how long the setup stays when nothing is held
-const FAINT = 0.5, MOST = 8; // how strong a shadow is, and how many there are
+const FAINT = 0.66, MOST = 7, PALE = 0.26; // how strong a shadow is, how many there are, and what is left of a man that casts one
 const IDLE = 900, SHOWS = 6; // before a man shows that it can be moved, and how often
-const DEMO = ["d2d4", "e2e4", "g2g3", "g1f3", "c2c4", "b2b3"];
+const DEMO = ["e2e4", "d2d4", "g2g3", "b2b3", "f2f4", "c2c4"];
 const TITLE = "Repertoire";
 
-export function mountRepertoireSetup(host, { board, actions, faint = FAINT, most = MOST }) {
+export function mountRepertoireSetup(host, { board, actions, faint = FAINT, most = MOST, pale = PALE }) {
   const stack = board.board.parentElement, study = board.board.closest(".study"), clock = createClock(board.board);
   const layer = document.createElement("div"), tip = document.createElement("i");
   layer.className = "setup";
@@ -171,7 +171,10 @@ export function mountRepertoireSetup(host, { board, actions, faint = FAINT, most
     lead = null;
     tip.style.opacity = 0;
   }
-  const direct = (man) => (lead?.from === man.square ? { x: lead.x, y: lead.y, lift: 0.14 } : {});
+  function direct(man) {
+    if (lead?.from === man.square) return { x: lead.x, y: lead.y, lift: 0.14 };
+    return (holding() || now < until) && setup.some((it) => it.man === man) ? { fade: pale } : {};
+  }
 
   let before = null;
   function frame(t) {

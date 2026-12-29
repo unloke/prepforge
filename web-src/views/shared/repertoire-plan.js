@@ -8,7 +8,7 @@
 // Squares are 0 (a1) to 63 (h8). A board is an array of letters, as in a FEN.
 
 const WALK = 6, WIDE = 14; // how many moves ahead, and how many walks it keeps
-const STEP = 11, AGAIN = 26, STAY = 9; // a move's cost, a second move's of the same man, and what a man is worth where it was already headed
+const STEP = 11, STAY = 9; // a move's cost, and what a man is worth where it was already headed
 const WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 99 };
 const JUMPS = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]], ASLANT = [[1, 1], [1, -1], [-1, -1], [-1, 1]], ALONG = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const at = (file, rank) => (file >= 0 && file < 8 && rank >= 0 && rank < 8 ? rank * 8 + file : -1);
@@ -60,6 +60,13 @@ function worthOf(board, { castled, feared }) {
   else if (c4) sum += d4 ? 22 : e4 ? -4 : 20;
   if (f4) sum += e4 && !d4 ? 12 : 4;
   for (const name of ["e5", "d5"]) if (pawn(name)) sum += 58;
+  // What a man already out asks of the pawns.
+  const stands = (man, ...names) => names.some((name) => board["abcdefgh".indexOf(name[0]) + (name[1] - 1) * 8] === man);
+  if (f4 && stands("N", "e2", "h3")) sum += 34;
+  if (f4 && e4 && stands("N", "c3") && !stands("N", "f3")) sum += 10;
+  if (stands("N", "d2", "a3") && (c4 || pawn("c3"))) sum += 18;
+  if (stands("B", "b5") && pawn("c3")) sum += 24;
+  if (stands("B", "d3", "e2") && c4) sum += 10;
   sum += (flank ? -14 : 0) + (wing ? -14 : 0) + (pawn("f3") ? -34 : 0) + (pawn("h3") || pawn("h4") ? -13 : 0) + (pawn("a3") || pawn("a4") ? -13 : 0);
   for (let square = 0; square < 64; square++) {
     const man = board[square];
@@ -89,7 +96,8 @@ function worthOf(board, { castled, feared }) {
 }
 
 // White's quiet moves that can belong to a setup: no queen's outings, no king's walks.
-function movesOf(board, { may, moved }) {
+const home = (man, square) => (man === "P" ? square >> 3 === 1 : square >> 3 === 0);
+function movesOf(board, { may, moved, feared }) {
   const moves = [];
   for (let square = 0; square < 64; square++) {
     const man = board[square];
@@ -106,7 +114,8 @@ function movesOf(board, { may, moved }) {
     const way = side === "K" ? [5, 6] : [3, 2, 1];
     if (board[4] === "K" && way.every((to) => !board[to]) && ![4, ...way.slice(0, 2)].some((to) => hitters(board, to, false).length)) moves.push([4, side === "K" ? 6 : 2, side === "K" ? [7, 5] : [0, 3]]);
   }
-  return moves.filter(([from]) => (moved.get(from) || 0) < 2);
+  // A man that stands somewhere already was put there: it stays, unless it is in danger.
+  return moves.filter(([from]) => !moved.has(from) && (home(board[from], from) || risk(board, from, feared) > 0));
 }
 
 // The setup from a position: [{ from, to, piece }], the first moves first. `was` is the
@@ -135,7 +144,7 @@ export function* think(fen, was = []) {
       const key = board.join("|") + (rook ? "c" : "");
       // The e pawn does not go where nobody holds it, nor beside the d pawn unasked.
       const bold = to === 28 && !hitters(path.board, 28, true).length ? 30 : 0, late = to === 28 && path.board[27] === "P" ? 26 : 0;
-      const cost = path.cost + bold + late + STEP + (moved.get(to) > 1 ? AGAIN : 0), it = { board, origin: now, moved, order, cost, castled: path.castled || !!rook, feared: path.feared, may: rook || path.castled ? [] : path.may.filter((side) => board[side === "K" ? 7 : 0] === "R") };
+      const cost = path.cost + bold + late + STEP, it = { board, origin: now, moved, order, cost, castled: path.castled || !!rook, feared: path.feared, may: rook || path.castled ? [] : path.may.filter((side) => board[side === "K" ? 7 : 0] === "R") };
       it.score = worthOf(board, it) + kept(board) - cost;
       if (!next.has(key) || next.get(key).score < it.score) next.set(key, it);
     }
