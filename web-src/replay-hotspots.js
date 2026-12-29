@@ -9,6 +9,9 @@ const KINDS = {
   opponent_unprepared_branch: "left-prep",
 };
 
+// One game is a game, not a pattern.
+const HOTSPOT_MIN_GAMES = 2;
+
 export function replayOutcome(result, color) {
   if (result === "1/2-1/2") return "draw";
   if (result === "1-0") return color === "white" ? "win" : "loss";
@@ -58,7 +61,7 @@ export function aggregateReplayHotspots(games = []) {
     else if (result === "draw") group.draws += 1;
     group.entries.push({ game, index });
   });
-  const hotspots = [...groups.values()];
+  const hotspots = [...groups.values()].filter((group) => group.count >= HOTSPOT_MIN_GAMES);
   for (const group of hotspots) {
     group.finished = group.wins + group.draws + group.losses;
     group.scorePct = group.finished ? Math.round(((group.wins + group.draws * 0.5) / group.finished) * 100) : null;
