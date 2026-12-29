@@ -50,7 +50,7 @@ it.each([false,true])('Settings reads wait for pending write (failure=%s)', asyn
 it.each(['success','failure'])('History ignores old owner %s responses',async(outcome)=>{
   const response=deferred(),appState={ownerGeneration:1,pendingAnalysisDeletes:new Set()};let owner='A';
   const host={setAttribute() {}, get innerHTML() { return this._html ?? ''; }, set innerHTML(value) { this._html = String(value); },querySelector:()=>null,querySelectorAll:()=>[]};
-  const load=compile('async function loadAnalysisHistory(',{...asSlices(appState), currentOwnerId:()=>owner,document:{getElementById:()=>host},api:()=>response.promise,localDayOf:String,paintShape:()=>false,rememberShape:()=>{}},'let analysisHistorySeq=0,historyFreshFor=null,historySaves=0;');
+  const load=compile('async function loadAnalysisHistory(',{...asSlices(appState), currentOwnerId:()=>owner,document:{getElementById:()=>host},api:()=>response.promise,shortDate:String,paintShape:()=>false,rememberShape:()=>{}},'let analysisHistorySeq=0,historyFreshFor=null,historySaves=0;');
   const pending=load();owner='B';appState.ownerGeneration++;host.innerHTML='';
   if(outcome==='success') response.resolve({analyses:[{game_id:'A',white:'Private'}]});else response.reject(Error('A error'));
   await pending;expect(String(host.innerHTML)).toBe('');
@@ -59,7 +59,7 @@ it('History follows cursors, deduplicates games and retains scroll',async()=>{
   let click;const button={addEventListener:(_t,fn)=>{click=fn;}};
   const host={setAttribute() {}, get innerHTML() { return this._html ?? ''; }, set innerHTML(value) { this._html = String(value); },scrollTop:77,querySelector:()=>button,querySelectorAll:()=>[]};
   const api=vi.fn().mockResolvedValueOnce({analyses:[{game_id:'one'}],next_cursor:'next'}).mockResolvedValueOnce({analyses:[{game_id:'one'},{game_id:'two'}]});
-  const load=compile('async function loadAnalysisHistory(',{...asSlices({pendingAnalysisDeletes:new Set()}), currentOwnerId:()=> 'A',document:{getElementById:()=>host},api,localDayOf:String,paintShape:()=>false,rememberShape:()=>{}},'let analysisHistorySeq=0,historyFreshFor=null,historySaves=0;');
+  const load=compile('async function loadAnalysisHistory(',{...asSlices({pendingAnalysisDeletes:new Set()}), currentOwnerId:()=> 'A',document:{getElementById:()=>host},api,shortDate:String,paintShape:()=>false,rememberShape:()=>{}},'let analysisHistorySeq=0,historyFreshFor=null,historySaves=0;');
   await load();expect(String(host.innerHTML)).toContain('Load more');await click();
   expect(api).toHaveBeenLastCalledWith('/api/analyses?cursor=next');
   expect(host.innerHTML.match(/data-game-id="one"/g)).toHaveLength(1);
@@ -68,7 +68,7 @@ it('History follows cursors, deduplicates games and retains scroll',async()=>{
 it('switching Teams removes old action handlers even when the new detail fails',async()=>{
   const elements=new Map();const el=id=>{if(!elements.has(id))elements.set(id,{get innerHTML() { return this._html ?? ''; }, set innerHTML(value) { this._html = String(value); },querySelectorAll:()=>[]});return elements.get(id);};
   el('team-detail-delete').onclick=vi.fn();const response=deferred();
-  const open=compile('async function openTeamDetail(',{...asSlices({teams:[{id:'B',name:'Knights',role:'admin',member_count:2}]}), teamRoleLabel:r=>r,currentOwnerId:()=> 'owner',document:{getElementById:el},renderTeamsList:noop,api:()=>response.promise,teamsView:null,paintShape:()=>false,memberPlaces:()=>'',TEAM_PANELS:[],formatDay:()=> '',renderTeamInviteFooter:()=>{},syncTeamActions:()=>{}},'let teamDetailSeq=0;');
+  const open=compile('async function openTeamDetail(',{...asSlices({teams:[{id:'B',name:'Knights',role:'admin',member_count:2}]}), teamRoleLabel:r=>r,currentOwnerId:()=> 'owner',document:{getElementById:el},renderTeamsList:noop,api:()=>response.promise,teamsView:null,paintShape:()=>false,memberPlaces:()=>'',TEAM_PANELS:[],renderTeamInviteFooter:()=>{},syncTeamActions:()=>{}},'let teamDetailSeq=0;');
   const pending=open('B');expect(el('team-detail-delete').onclick).toBeNull();expect(el('team-detail-delete').hidden).toBe(true);
   expect(el('team-detail-name').textContent).toBe('Knights');
   expect(el('team-add-member').hidden).toBe(false);expect(el('team-add-member').disabled).toBe(true);

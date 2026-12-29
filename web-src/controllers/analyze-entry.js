@@ -1,7 +1,8 @@
 import { paintShape, rememberShape } from "../shape.js";
 import { html } from "../html.js";
+import { shortDate } from "../dates.js";
 import { appState, analysisState, boards, replayState } from "../core/state.js";
-import { api, currentOwnerId, localDayOf, setStatus, setStatusError } from "../core/api.js";
+import { api, currentOwnerId, setStatus, setStatusError } from "../core/api.js";
 import { holdNewGameNudge, lastGameNames, latestLichessGame, markLichessSeen, orientAnalysisForSelf,
   orientAnalysisFromPgn } from "../account-entry.js";
 import { analysisHistoryResult } from "../analyze-orient.js";
@@ -202,7 +203,7 @@ export async function loadAnalysisHistory({ ifStale = false } = {}) {
       const resultOf = (a) => analysisHistoryResult(a, [appState.lichessUsername, ...(appState.lichessAccounts || []).map((account) => account.username)]);
       const meta = (a) => {
         const result = resultOf(a);
-        return html`<span class="hi-result ${result.tone}" title="${result.label}">${result.mark}</span> <span>${localDayOf(a.analyzed_at)}</span>`;
+        return html`<span class="hi-result ${result.tone}" title="${result.label}">${result.mark}</span> <span>${shortDate(a.analyzed_at)}</span>`;
       };
       // A row whose delete is still in its undo window stays gone: a refresh while
       // the window is open (a save lands, the drawer reopens) must not bring it back.

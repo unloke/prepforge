@@ -35,6 +35,7 @@ import { formatLastSeenShort, scoutMetricsStripHtml, scoutWdlBar } from "./scout
 import { memoRankedOpeningBranches, memoScoutStats } from "./scout-section-memo.js";
 import { START_FEN, moveLineHtml, moveTokenHtml } from "./move-text.js";
 import { lineGap, plyMoveLabel, prepGapText } from "./scout-prep-divergence.js";
+import { shortDate } from "./dates.js";
 import { matchesOpening, renderOpeningBarHtml } from "./scout-opening-bar.js";
 import { renderScoutBoardHtml, scoutBoardNavHtml, scoutPositionAtPly } from "./views/scout-board.js";
 
@@ -284,7 +285,7 @@ function scoutWeeklyColumns(buckets, { weeks = 12, bucketDays = 7 } = {}) {
   const cols = slots
     .map((s) => {
       const h = s.count ? Math.max(6, Math.round((s.count / max) * 100)) : 0;
-      return html`<i style="height:${h}%" title="${countOf(s.count, "game")} · week of ${formatShortDate(s.datestamp)}"></i>`;
+      return html`<i style="height:${h}%" title="${countOf(s.count, "game")} · week of ${shortDate(s.datestamp)}"></i>`;
     });
   return {
     html: html`<span class="scout-columns">${cols}</span>`,
@@ -292,15 +293,6 @@ function scoutWeeklyColumns(buckets, { weeks = 12, bucketDays = 7 } = {}) {
     start: slots[0].datestamp,
     end: slots[slots.length - 1].datestamp,
   };
-}
-
-// A date outside the current year carries its year: "Oct 30" on a 2014 history
-// read as last week.
-function formatShortDate(ms) {
-  const d = new Date(ms);
-  if (Number.isNaN(d.getTime())) return "";
-  const year = d.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
-  return d.toLocaleDateString("en", { month: "short", day: "numeric", year });
 }
 
 export function scoutSvgBar(
@@ -450,8 +442,8 @@ export function renderScoutIntelChartsStrip(stats, { engineAgg = null } = {}) {
         ${weekly ? html`<div class="chart"><h3 class="scout-col-label">Games per week</h3>${scoutAxisChart(weekly.html, {
           yTop: `${weekly.max}`,
           yBottom: "0",
-          xStart: formatShortDate(weekly.start),
-          xEnd: formatShortDate(weekly.end),
+          xStart: shortDate(weekly.start),
+          xEnd: shortDate(weekly.end),
         })}</div>` : ""}
       </div>`;
 }

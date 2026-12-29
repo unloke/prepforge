@@ -188,16 +188,6 @@ export function localDateString(d = new Date()) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-// A server timestamp (UTC ISO) as the player's local calendar day. Timestamps
-// without an offset are UTC too.
-export function localDayOf(iso) {
-  const raw = String(iso || "");
-  if (!raw.includes("T")) return raw.slice(0, 10); // already a calendar day
-  const stamp = /[zZ]$|[+-]\d\d:?\d\d$/.test(raw) ? raw : `${raw}Z`;
-  const d = new Date(stamp);
-  return Number.isNaN(d.getTime()) ? raw.slice(0, 10) : localDateString(d);
-}
-
 // A JSON POST. Feature rules about ordering or side effects belong to the
 // feature: Build's tree writes go through build-write.js.
 export async function postJson(path, body, options = {}) {

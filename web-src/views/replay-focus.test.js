@@ -4,7 +4,6 @@ import { html as safeHtml } from "../html.js";
 import {
   createReplayView,
   displayReplayResult,
-  formatReplayDate,
   isDifferentOpening,
   moveNumberLabel,
   plyMoveLabel,
@@ -410,15 +409,10 @@ describe("replay focus internals", () => {
     expect(calls).toEqual([{ block: "nearest", behavior: "smooth" }]);
   });
 
-  it("formats results and dates for display only", () => {
+  it("formats results for display only", () => {
     expect(displayReplayResult("1/2-1/2")).toBe("½–½");
     expect(displayReplayResult("1-0")).toBe("1-0");
     expect(displayReplayResult(null)).toBe("*");
-    const now = new Date("2026-09-30T12:00:00Z");
-    expect(formatReplayDate("2026-09-28T12:00:00Z", now)).toBe("Sep 28");
-    expect(formatReplayDate("2025-03-02T12:00:00Z", now)).toBe("Mar 2, 2025");
-    expect(formatReplayDate("", now)).toBe("");
-    expect(formatReplayDate("not a date", now)).toBe("");
   });
 
   it("drops the arrow when the payload expected move is illegal on the derived position", () => {

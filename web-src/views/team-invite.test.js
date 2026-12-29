@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  formatDay,
   inviteDialogBodyHtml,
   inviteDialogModel,
   paintTeamInviteFooter,
@@ -73,11 +72,6 @@ function makeDeps({ status, actions, confirmAnswers = [] }) {
 }
 
 describe("invite line formatting", () => {
-  it("dates in English whatever the browser locale", () => {
-    expect(formatDay("2030-10-04T12:00:00Z")).toBe("Oct 4");
-    expect(formatDay(null)).toBe("");
-  });
-
   it("resolves active invite URLs from status payloads across reloads", () => {
     expect(resolveInviteUrl("https://app.test", { exists: true, url: "/?join=KEEP" })).toBe("https://app.test/?join=KEEP");
     expect(resolveInviteUrl("https://app.test", { exists: false })).toBeNull();

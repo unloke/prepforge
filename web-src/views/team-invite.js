@@ -1,13 +1,6 @@
 import { html } from "../html.js";
+import { shortDate } from "../dates.js";
 import { modalDialog, openModal } from "../core/dialog.js";
-
-export function formatDay(iso) {
-  if (!iso) return "";
-  const s = String(iso);
-  const d = new Date(/T.*(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : `${s}Z`);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
 
 export function resolveInviteUrl(origin, status) {
   if (!status || !status.exists || !status.url) return null;
@@ -16,9 +9,9 @@ export function resolveInviteUrl(origin, status) {
 }
 
 function inviteNote(status) {
-  const expires = formatDay(status?.expires_at);
+  const expires = shortDate(status?.expires_at);
   if (expires) return `Invite link active · expires ${expires}`;
-  const since = formatDay(status?.created_at);
+  const since = shortDate(status?.created_at);
   return since ? `Invite link active · created ${since}` : "Invite link active";
 }
 
@@ -71,7 +64,7 @@ export function paintTeamInviteFooter(foot, status, { origin = "", copyText = nu
     return;
   }
   const url = resolveInviteUrl(origin, status);
-  const expiresDay = formatDay(status.expires_at);
+  const expiresDay = shortDate(status.expires_at);
   const when = expiresDay ? ` · expires ${expiresDay}` : "";
   foot.innerHTML = url
     ? html`<span class="tif-meta"><i class="tif-dot" aria-hidden="true"></i><span>Invite link active${when}</span><code class="tif-url">${url}</code></span><span class="tif-actions"><button type="button" class="btn sm" data-invite-foot-copy>Copy link</button>${onManage ? html`<button type="button" class="btn sm" data-invite-foot-manage>Manage</button>` : ""}</span>`
