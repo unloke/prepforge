@@ -5,7 +5,7 @@
 #view-train[data-train-screen="home"] .train-sidebar { position: relative; padding: clamp(8px, 7vh, 72px) 24px 24px; }
 #view-train[data-train-screen="home"] .panel-scroll { margin-inline: -8px; padding: 0 8px 4px; }
 #view-train[data-train-screen="home"] .train-head { position: absolute; z-index: 1; inset: clamp(8px, 7vh, 72px) 24px auto auto; min-height: 0; padding: 8px 0 0; }
-#view-train[data-train-screen="home"] .train-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+#view-train .train-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
 .train-home { container: train-home / inline-size; display: flex; flex-direction: column; gap: 32px; }
 .train-home[hidden] { display: none; }

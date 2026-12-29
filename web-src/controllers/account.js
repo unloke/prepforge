@@ -289,7 +289,10 @@ export function createAccountController({
     // Dismissing hands focus back to whatever opened the modal.
     const opener = existing ? null : document.activeElement;
     // A manual popover, not a modal: the rail and tab bar stay usable through
-    // its dim (styles.css), so it keeps its own Escape and outside press.
+    // its dim (styles.css), so it keeps its own Escape and outside press. The
+    // page behind it is out of reach, by Tab and by screen reader alike.
+    const page = document.getElementById?.("workspace-main");
+    if (page) page.inert = true;
     const overlay = modalDialog("auth-modal", { popover: "manual", "aria-labelledby": "auth-modal-title" });
     const providers = appState.authProviders || { google: false, password: true };
     let token = resetToken;
@@ -368,6 +371,7 @@ export function createAccountController({
     const close = ({ signedIn = false, replaced = false } = {}) => {
       if (closed) return;
       closed = true;
+      if (page) page.inert = false;
       requestController?.abort();
       requestController = null;
       document.removeEventListener("keydown", onKey);

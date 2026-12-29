@@ -129,6 +129,20 @@ it("a docked job replaces the previous card and Analyze's leaves on completion",
   expect(vi.getTimerCount()).toBe(0);
 });
 
+it("a screen reader hears that a job ended, not its every count", () => {
+  const spoken = fakeEl();
+  document.getElementById = (id) => (id === "spoken" ? spoken : null);
+  const dock = fakeEl();
+  dock.id = "analysis-job-dock";
+  const live = [];
+  const make = document.createElement;
+  document.createElement = () => { const el = make(); el.querySelector(".notice-text").setAttribute = (k, v) => live.push([k, v]); return el; };
+  notices.startJob({ title: "Stockfish", message: "0/17", dock });
+  expect(live).toEqual([["aria-live", "off"]]);
+  notices.completeJob({ title: "Analysis ready", message: "16 plies classified" });
+  expect(spoken.textContent).toBe("Analysis ready. 16 plies classified");
+});
+
 it("a failed docked job leaves the dock so the next card is visible and reachable", () => {
   const dock = fakeEl();
   dock.id = "analysis-job-dock";

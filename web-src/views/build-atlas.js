@@ -149,7 +149,7 @@ export function profileGlyph(facets, targetOf = () => "") {
     return `${(150 + Math.cos(angle) * 100 * scale).toFixed(2)},${(150 + Math.sin(angle) * 100 * scale).toFixed(2)}`;
   };
   const known = facets.map(({ value }, i) => value == null ? null : point(i, value / 100)).filter(Boolean);
-  return html`<svg class="atlas-fingerprint" viewBox="-10 -2 320 284">${[0.5, 1].map((s) => html`<polygon class="atlas-grid" points="${facets.map((_, i) => point(i, s)).join(" ")}"/>`)}<path class="atlas-grid" d="${facets.map((_, i) => `M150,150L${point(i, 1)}`).join("")}"/>${known.length >= 3 ? html`<polygon class="atlas-envelope" points="${known.join(" ")}"/>` : ""}${known.map((p) => { const [cx, cy] = p.split(","); return html`<circle class="atlas-vertex" cx="${cx}" cy="${cy}" r="3.5"/>`; })}${facets.map((facet, i) => { const [x, y] = point(i, 1.3).split(","); return html`<g class="atlas-facet"${targetOf(facet)}><circle cx="${x}" cy="${y}" r="28"/><text class="atlas-facet-value" x="${x}" y="${Number(y) + 3}" text-anchor="middle">${percent(facet.value)}</text><text x="${x}" y="${Number(y) + 20}" text-anchor="middle">${facet.label}</text></g>`; })}</svg>`;
+  return html`<svg class="atlas-fingerprint" viewBox="-10 -2 320 284">${[0.5, 1].map((s) => html`<polygon class="atlas-grid" points="${facets.map((_, i) => point(i, s)).join(" ")}"/>`)}<path class="atlas-grid" d="${facets.map((_, i) => `M150,150L${point(i, 1)}`).join("")}"/>${known.length >= 3 ? html`<polygon class="atlas-envelope" points="${known.join(" ")}"/>` : ""}${known.map((p) => { const [cx, cy] = p.split(","); return html`<circle class="atlas-vertex" cx="${cx}" cy="${cy}" r="3.5"/>`; })}${facets.map((facet, i) => { const [x, y] = point(i, 1.3).split(","); return html`<g class="atlas-facet"${targetOf(facet)}><circle cx="${x}" cy="${y}" r="28"/><text class="atlas-facet-value" x="${x}" y="${Number(y) + 3}" text-anchor="middle">${percent(facet.value)}</text> <text x="${x}" y="${Number(y) + 20}" text-anchor="middle">${facet.label}</text></g>`; })}</svg>`;
 }
 
 const percent = (value) => value == null ? "—" : String(Math.round(value));
@@ -208,8 +208,8 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
       const pending = !result && !error;
       const facets = result?.facets || facetLabels.map((label) => ({ label, value: null }));
       const canScan = onScanCoverage && !appState.sharedToken;
-      const targetOf = ({ key, label, nodeId }) => key === "replies" && canScan ? html` data-facet="replies" tabindex="0" role="button" aria-label="${label}"`
-        : nodeId && selectBuildNode ? html` data-node-id="${nodeId}" tabindex="0" role="button" aria-label="${label}"` : "";
+      const targetOf = ({ key, label, value, nodeId }) => key === "replies" && canScan ? html` data-facet="replies" tabindex="0" role="button" aria-label="${percent(value)} ${label}"`
+        : nodeId && selectBuildNode ? html` data-node-id="${nodeId}" tabindex="0" role="button" aria-label="${percent(value)} ${label}"` : "";
       content.setAttribute("aria-busy", String(pending));
       content.innerHTML = html`<div class="atlas-portrait"><div class="atlas-seal"><section class="atlas-index" aria-label="Preparation"><strong>${atlasScoreText(result)}</strong><span${error ? html` role="alert"` : ""}>${error || "Preparation"}</span></section>
       ${profileGlyph(facets, targetOf)}</div>

@@ -40,8 +40,8 @@
 #view-train .train-sidebar, #view-train .train-sidebar :is(.panel-scroll, .train-progress-panel, .tcard) { background: none; box-shadow: none; }
 
 #view-train[data-train-screen="home"] :is(.train-back, .train-head-main, .train-head-prog, .train-coach),
-#view-train[data-train-screen="session"] :is(.train-title, .train-history-btn),
-#view-train[data-train-screen="result"] :is(.train-title, .train-head-prog, .train-coach, .train-count) { display: none; }
+#view-train[data-train-screen="session"] .train-history-btn,
+#view-train[data-train-screen="result"] :is(.train-head-prog, .train-coach, .train-count) { display: none; }
 
 /* ---- the shared picker -------------------------------------------------- */
 .train-picker {

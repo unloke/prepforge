@@ -171,7 +171,7 @@
                    on the board, named. With no game loaded it stays empty: the
                    board shows a start position, and a label saying so is a
                    standing explanation of the obvious. -->
-              <h1 class="board-label board-caption" id="analysis-board-caption" data-testid="analysis-game-name"></h1>
+              <h1 class="board-label board-caption" id="analysis-board-caption" aria-label="Analyze" data-testid="analysis-game-name"></h1>
               <div class="bb-right">
                 <button class="btn icon bb-views" type="button" data-phone-nav title="Views" aria-label="Views" aria-expanded="false" aria-controls="app-tabbar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span class="bl">Menu</span></button>
                 <button class="btn icon bb-sheet" type="button" data-sheet-open="analyze-open" title="Open game / PGN" aria-label="Open game / PGN" aria-expanded="false" aria-controls="analyze-open"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5H10l2 2h6.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/></svg></button>
@@ -343,7 +343,7 @@
                 <button class="btn icon" id="build-next" title="Next move" aria-label="Next move"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
                 <button class="btn icon" id="build-end" title="To end of line" aria-label="Go to end of line"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 6v12M7 6l6 6-6 6"/></svg></button>
               </div>
-              <span class="board-label" id="build-board-label"></span>
+              <span class="board-label" id="build-board-label" aria-live="polite"></span>
               <div class="bb-right">
                 <span class="build-sync" id="build-sync" aria-live="polite" hidden></span>
                 <button class="btn icon bb-views" type="button" data-phone-nav title="Views" aria-label="Views" aria-expanded="false" aria-controls="app-tabbar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span class="bl">Menu</span></button>
@@ -356,7 +356,7 @@
             <div class="engine-banner" id="build-engine-banner" data-testid="build-engine-banner" hidden></div>
             <div class="panel-head" id="build-rep-header">
               <button class="btn icon phone-back" type="button" data-mirror='.nav-item[data-view="dashboard"]' aria-label="Library" title="Library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-              <div class="rep-title"><h1 class="rep-name" id="build-rep-name" data-testid="build-rep-name">No repertoire open</h1><button type="button" id="build-atlas" class="rep-route-mark" aria-label="Open repertoire atlas" title="Open repertoire atlas" aria-haspopup="dialog" hidden></button><span class="build-opening" id="build-opening" hidden></span><span class="build-sync" id="build-sync-head" aria-live="polite" hidden></span><span class="build-ply" id="build-head-ply"></span></div>
+              <div class="rep-title"><h1 class="rep-name" id="build-rep-name" data-testid="build-rep-name">No repertoire open</h1><button type="button" id="build-atlas" class="rep-route-mark" aria-label="Open repertoire atlas" title="Open repertoire atlas" aria-haspopup="dialog" hidden></button><span class="build-opening" id="build-opening" hidden></span><span class="build-sync" id="build-sync-head" aria-live="polite" hidden></span><span class="build-ply" id="build-head-ply" aria-live="polite"></span></div>
               <button class="btn icon row-menu-btn rep-menu-btn" id="build-menu" data-testid="build-menu" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><span class="bm-dots" aria-hidden="true">⋯</span><span class="bl">More</span></button>
             </div>
             <!-- A phone's sheet under the board: its tabs end in the engine switch, and
@@ -506,7 +506,7 @@
                   <button type="button" class="train-tab" data-pane="play" aria-pressed="false" data-testid="train-tab-play">Practice</button>
                 </div>
                 <section class="train-row" data-row="smart">
-                  <h3 class="visually-hidden">Due queue</h3>
+                  <h3 class="visually-hidden" aria-level="2">Due queue</h3>
                   <button class="btn disc train-row-go skeleton-control" id="start-train" data-testid="start-train" data-action="start" type="button" inert>Start</button>
                   <div class="train-row-text">
                     <span class="train-row-title" id="train-due-meta"><span class="skeleton-text" aria-hidden="true">0 moves</span></span>
@@ -526,7 +526,7 @@
                 <section class="train-row" data-row="all_lines">
                   <button class="btn disc train-row-go skeleton-control" id="start-rehearse" data-testid="start-rehearse" type="button" inert>Start</button>
                   <div class="train-row-text">
-                    <h3 class="train-row-title">Rehearse</h3>
+                    <h3 class="train-row-title" aria-level="2">Rehearse</h3>
                     <span class="train-row-meta" id="train-rehearse-meta"><span class="skeleton-text" aria-hidden="true">0 moves</span></span>
                   </div>
                   <div class="train-row-opts">
@@ -536,7 +536,7 @@
                   <p class="train-row-error" id="train-rehearse-error" role="alert" hidden></p>
                 </section>
                 <section class="train-row" data-row="play">
-                  <h3 class="visually-hidden">Practice</h3>
+                  <h3 class="visually-hidden" aria-level="2">Practice</h3>
                   <button class="btn disc train-row-go skeleton-control" id="start-play" title="Play" data-testid="start-play" type="button" inert>Play</button>
                   <div class="train-sides" id="train-play-color" role="group" aria-label="Your color">
                     <button type="button" class="train-side is-active" data-color="white" aria-label="White" data-testid="play-color-white"></button>
@@ -781,7 +781,7 @@
               <div class="acct-block" id="settings-account-data" data-testid="settings-account-data"></div>
             </section>
             <section class="card set sw-grid" id="set-appearance" data-area="appearance" hidden>
-              <h3 class="set-group">Color</h3>
+              <h3 class="set-group" aria-level="2">Color</h3>
               <div class="pf-row">
                 <span class="pf-row-text">
                   <span class="pf-row-label" id="settings-theme-label">Theme</span>
@@ -826,7 +826,7 @@
                   </div>
                 </div>
               </div>
-              <h3 class="set-group">Type and spacing</h3>
+              <h3 class="set-group" aria-level="2">Type and spacing</h3>
               <div class="pf-row">
                 <span class="pf-row-text">
                   <span class="pf-row-label" id="settings-ui-font-label">Font</span>
@@ -882,7 +882,7 @@
             </section>
             <section class="card set" id="set-board" data-area="board" hidden>
               <div class="sw-grid">
-                <h3 class="set-group">Look</h3>
+                <h3 class="set-group" aria-level="2">Look</h3>
                 <div class="pf-row">
                   <span class="pf-row-text">
                     <span class="pf-row-label" id="settings-board-colors-label">Colors</span>
@@ -1154,6 +1154,7 @@
     </div>
 
     <p id="board-keys" hidden>Type a square, such as e2, and press Enter to pick up its piece. Type the square it goes to and press Enter.</p>
+    <p id="spoken" class="visually-hidden" role="status"></p>
     <div class="notices" id="notices" data-testid="notices" role="region" aria-label="Notifications">
       <div class="undo-toast" id="build-undo" data-testid="build-undo" role="status" aria-live="polite" hidden></div>
     </div>
