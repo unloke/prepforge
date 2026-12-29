@@ -791,7 +791,7 @@ function openRepertoireContextMenu(event, repertoireId, isActive) {
       { action: "share", label: "Share...", group: 1 },
       { action: "export", label: "Export PGN", group: 1 },
       { action: "toggle-active", label: isActive ? "Disable" : "Enable", group: 1 },
-      { action: "delete", label: "Delete...", danger: true, group: 2 },
+      { action: "delete", label: "Delete", danger: true, group: 2 },
     ],
     onPick: (action) => handleRepertoireContextAction(action, repertoireId, isActive),
   });
