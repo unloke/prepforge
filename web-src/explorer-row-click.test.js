@@ -205,7 +205,7 @@ describe("Explorer add / mutation integration", () => {
     const parent = { id: "parent", fen, depth: 0 };
     const appState = {
       build: { repertoire_id: "rep", nodes: [parent] }, buildCurrentNodeId: parent.id,
-      buildNodeById: new Map([[parent.id, parent]]), buildPending: [], buildUndoCommitByMove: new Map(), buildAddedIds: [],
+      buildNodeById: new Map([[parent.id, parent]]), buildOps: [],
     };
     const board = {
       fen, legalMoves: [], setPosition(next) { Object.assign(this, next); },
@@ -218,8 +218,8 @@ describe("Explorer add / mutation integration", () => {
       ...asSlices(appState), boards: { build: board }, boardAfterMove: async (f, u) => localBoardAfterMove(f, u),
       normalizeUci, localBoardInfo, setStatus: status,
       isBuildReadOnly: () => false, optimisticBoardMove: async () => false, selectBuildNode,
-      setBuildSync: vi.fn(), scheduleBuildFlush: vi.fn(),
-      queueBuildAdd: (node) => appState.buildPending.push({ uci: node.uci, node, repertoire_id: appState.build.repertoire_id }),
+      renderBuilderTree: vi.fn(),
+      editBuild: ({ do: kind, shown }) => appState.buildOps.push({ do: kind, uci: shown.uci, shown }),
       buildProvisionalNode: (p, u, after) => ({ id: "new", parent_id: p.id, uci: u, fen: after.board.fen }),
     };
     const make = new Function(...Object.keys(deps), `
@@ -240,9 +240,9 @@ describe("Explorer add / mutation integration", () => {
       const expected = localBoardAfterMove(fen, canonical).board.fen;
       await h.add();
       expect(h.status).not.toHaveBeenCalledWith("Illegal move");
-      expect(h.buildState.buildPending).toHaveLength(1);
-      expect(h.buildState.buildPending[0]).toMatchObject({ repertoire_id: "rep", uci: canonical });
-      expect(h.buildState.buildPending[0].node.fen).toBe(expected);
+      expect(h.buildState.buildOps).toHaveLength(1);
+      expect(h.buildState.buildOps[0]).toMatchObject({ do: "add", uci: canonical });
+      expect(h.buildState.buildOps[0].shown.fen).toBe(expected);
       expect(h.selectBuildNode).toHaveBeenCalledWith("new");
     });
   }
@@ -250,7 +250,7 @@ describe("Explorer add / mutation integration", () => {
     const fen = "k7/8/8/8/8/8/8/K3R3 w - - 0 1";
     const h = makeAddHarness(fen, "e1h1");
     await h.add();
-    expect(h.buildState.buildPending[0].uci).toBe("e1h1");
-    expect(h.buildState.buildPending[0].node.fen).toBe(localBoardAfterMove(fen, "e1h1").board.fen);
+    expect(h.buildState.buildOps[0].uci).toBe("e1h1");
+    expect(h.buildState.buildOps[0].shown.fen).toBe(localBoardAfterMove(fen, "e1h1").board.fen);
   });
 });

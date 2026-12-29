@@ -87,8 +87,7 @@ class TrainingRepository(SettingsRepository):
     ) -> Dict[str, Dict[str, int]]:
         """All exclusive mastery buckets in one owner-scoped statement/snapshot.
 
-        Match node_mastery precedence over reachable own-side nodes. Only static
-        tree coverage (shallow_lines) remains cached in the listing.
+        Match node_mastery precedence over reachable own-side nodes.
         """
         tp = t.training_progress
         nodes = t.opening_nodes
@@ -165,8 +164,6 @@ class TrainingRepository(SettingsRepository):
             if due_until is not None:
                 counts["due_until"] = int(row["due_until"])
             counts["trainable"] = sum(counts[name] for name in states)
-            counts["mastery_pct"] = (round(counts["mastered"] / counts["trainable"] * 100)
-                                     if counts["trainable"] else 0)
             out[row["scope"]] = counts
         return out
 

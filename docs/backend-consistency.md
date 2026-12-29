@@ -42,10 +42,10 @@ loads active trees and personal progress in batches; start and preview reuse tha
 request's snapshots. Preview performs no writes. See [training flow and I/O](training-flow.md)
 for the measured query counts and presentation choices.
 
-Library listings compute all exclusive mastery buckets and `mastery_pct` in one
+Library listings compute all exclusive mastery buckets in one
 grouped owner-scoped statement. The SQL follows the same untrained, weak, due,
 mastered, learning precedence as `node_mastery`, including enabled ancestry and
-own-side trainability. Cached tree coverage such as `shallow_lines` remains static.
+own-side trainability. Nothing of it is stored.
 
 `tests/test_backend_consistency.py` covers out-of-order analysis saves, delayed
 and duplicate sync, lost responses, unversioned requests, rollback/retry, expiry,
@@ -61,8 +61,8 @@ connection, so competing editors read the committed predecessor without
 exhausting optimistic retries. `tests/test_coedit_sync.py` covers concurrent
 writers and rollback when receipt persistence fails.
 
-The browser reconciles a saved repertoire by merging its pending moves and
-deletions before selecting or painting a position. Temporary selections and
+The browser reconciles a saved repertoire by showing its queued edits on it again
+before selecting or painting a position. Temporary selections and
 branch choices resolve through the acknowledged ID map; a removed selection
 lands on its nearest surviving ancestor. A superseded asynchronous selection
 cannot repaint the board. Queued children resolve an acknowledged parent even
@@ -74,15 +74,16 @@ while the original context is still current. The API checks the owner's receipt.
 Matching requests return the saved summary and IDs. A different payload with
 the same ID returns HTTP 409.
 
-Local branch deletion registers its pending tombstone and rebuilds the tree before
-awaiting position selection. Undo restores and renders the subtree before its
-selection await too. The deletion commits after the undo window, or when pending
-edits are explicitly flushed. The floating Undo control occupies no layout space.
+Local branch deletion queues its edit and rebuilds the tree before awaiting position
+selection. Undo restores and renders the subtree before its selection await too. The
+delete goes out when the undo window closes, or when what follows needs the server's
+tree (Export, Generate, Train) or the page goes away. The floating Undo control
+occupies no layout space.
 
 Outbox recovery uses a read-only IndexedDB transaction. Successful saves retain
 their settlement records without an extra write or a cleanup read. A local
 100-save probe using the real sync controller and fake-indexeddb counted 300
 writes, down from 600; each save still checkpoints its queue before sending and
 persists the server acknowledgement. This measures storage operations, not
-network latency. `web-src/build-save-reconcile.test.js` covers the write count
+network latency. `web-src/build-ops.test.js` covers the write count
 and edits made while a save is in flight.

@@ -28,7 +28,7 @@ function queueFlush(marker, deps) {
     state: () => train ? trainState.trainSync : buildQueueState, owner: deps.currentOwnerId,
     generation: () => deps.appState.ownerGeneration, idleMs: train ? 4000 : 2000,
     hasWork: () => train ? trainState.trainSync.pending.length || trainState.trainSync.dirty
-      : build.buildPending.length || build.buildPendingDeletes.length,
+      : build.buildOps.length,
     persist: () => deps.persistOutbox(), flush: (checkpoint, isCurrent) => compile(marker, deps)(checkpoint, isCurrent),
   });
   deps[train ? "trainQueue" : "buildQueue"] = queue;
@@ -43,24 +43,6 @@ function deferred() {
   const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 }
-
-it("opening a repertoire retains and reapplies its durable pending deletes", async () => {
-  const deletion = { id: "B-node", repertoire_id: "B" };
-  const appState = { build: { repertoire_id: "A" }, buildPendingDeletes: [deletion], buildPending: [], buildIdMap: {} };
-  const reapplyPendingBuildDeletes = vi.fn(() => {
-    expect(appState.buildPendingDeletes).toEqual([deletion]);
-  });
-  const run = compile("async function hydrateBuild(", {
-    ...asSlices(appState), coverageView: { sync: vi.fn() }, clearTimeout: vi.fn(), boards: {}, announceRepertoireChanged: vi.fn(), updateBuildReadOnlyUi: vi.fn(), LAST_BUILD_KEY: "", LAST_BUILD_SIDE_KEY: "", writeLayoutPref: vi.fn(), buildMastery: { refresh: vi.fn() }, renderBuildRepHeader: vi.fn(),
-    selectBuildNode: vi.fn(), reapplyPendingBuildNodes: vi.fn(), reapplyPendingBuildDeletes, indexBuildNodes,
-    resolveBuildId: id => id,
-    buildOpMatchesRepertoire: (op, id) => op.repertoire_id === id,
-    renderBuildSync: vi.fn(), syncWorkspaceUrl: vi.fn(), hasPendingBuildOpsFor: () => true, setBuildSync: vi.fn(), scheduleBuildFlush: vi.fn(),
-  });
-  await run({ repertoire_id: "B", revision: 5, nodes: [{ id: "B-root" }] });
-  expect(appState.buildPendingDeletes).toEqual([deletion]);
-  expect(reapplyPendingBuildDeletes).toHaveBeenCalled();
-});
 
 
 it("an invalidated book load cannot publish or clear its replacement load", async () => {
@@ -184,35 +166,13 @@ it("the application wires Scout's handoff recorder", async () => {
     "createRepertoirePrompt", "editRepertoire", "boardAfterMove", "buildProvisionalNode", "hardFlushBuild",
     "selectBuildNode", "resolveBuildId", "setBuildSync", "notices", "parseFenBoard", "pieceSvg",
     "startLichessOAuth", "openAnalyzeGame", "openTrainPlayTwin", "effectiveMaiaRating", "maiaAnalysisEnabled",
-    "scoutPickedUsernames", "ensureSession", "effectiveStockfishDepth", "queueBuildAdd"].map((key) => [key, noop]));
+    "scoutPickedUsernames", "ensureSession", "effectiveStockfishDepth", "queueBuildAdd", "queueBuildOp"].map((key) => [key, noop]));
   const run = compile("async function ensureScoutView(", { ...deps, scoutNames: noop, paintScoutSource: noop, rememberHandoff,
     preloadScoutView: async () => ({ createScoutView }) }, "let scoutView = null");
   await run();
   expect(rememberHandoff).toHaveBeenCalledWith({ source: "scout" });
 });
 
-
-function buildFlushHarness() {
-  const op = { tempId: "tmp-a", parentRef: "root", uci: "e2e4", repertoire_id: "r" };
-  const appState = { build: { repertoire_id: "r", revision: 1 }, buildPending: [op], buildPendingDeletes: [],
-    buildSyncRetry: 0, buildIdMap: {}, buildNodeById: new Map([["tmp-a", {}]]), buildCurrentNodeId: "tmp-a" };
-  const deps = { ...asSlices(appState), currentOwnerId: () => "owner", captureBuildContext: () => () => true,
-    resolveBuildId: (id) => id, acquireFlushLock: () => true, OUTBOX_TAB_ID: "tab", clearTimeout: vi.fn(), setBuildSync: vi.fn(),
-    buildOpMatchesRepertoire: (op, id) => op.repertoire_id === id, setStatus: vi.fn(),
-    postJson: vi.fn(async () => ({ repertoire_id: "r", revision: 2, id_map: { "tmp-a": "real" }, nodes: [{ id: "real" }] })),
-    buildAddId: (op) => op.tempId, buildDeleteId: (op) => op.id,
-    persistOutbox: vi.fn(), hydrateBuild: vi.fn(async () => { throw new Error("render failed"); }),
-    setStatusError: vi.fn(), hasPendingBuildOpsFor: () => false, clearOutboxWhenQuiescent: vi.fn(),
-    releaseFlushLock: vi.fn(), classifySyncError: () => ({ kind: "network" }), describeSyncError: () => "error",
-    setTimeout: vi.fn(), BUILD_FLUSH_MAX_BACKOFF_MS: 30000, scheduleBuildFlush: vi.fn(),
-    reapplyPendingBuildNodes: vi.fn(), reapplyPendingBuildDeletes: vi.fn(),
-    selectBuildNode: vi.fn(),
-    // build-flush.js, reduced to the whole-payload answer these tests send back.
-    flushSince: () => 1, applyFlushReply: (reply, hydrate) => hydrate(reply, appState.buildCurrentNodeId),
-    postBuildAdds: (rep, batch, since) => deps.postJson("/api/build/add-moves", { repertoire_id: rep, since, moves: batch.map(({ tempId, parentRef, uci }) => ({ tempId, parentRef, uci })) }),
-  };
-  return { op, ...asSlices(appState), appState, deps, run: queueFlush("function flushBuildMoves(", deps) };
-}
 
 it("deleting a saved analysis hides the row and only calls the server after the undo window", async () => {
   const appState = { pendingAnalysisDeletes: new Set() };
@@ -278,59 +238,6 @@ it("a failed analysis delete restores the row and says why", async () => {
   expect(statuses[0][1]).toEqual({ severity: "error" });
   expect(deps.loadAnalysisHistory).toHaveBeenCalled();
   delete globalThis.document;
-});
-
-// Production 2026-10-14: one edit made elsewhere moved the server revision and
-// every queued edit then hit 409 on each flush. The server now rebases each edit
-// onto the current tree, so a queued edit carries no revision and just lands.
-// (``since`` only asks for the changes after the tab's revision in the answer.)
-it("a queued Build edit carries no base revision and lands after edits made elsewhere", async () => {
-  const h = buildFlushHarness();
-  h.deps.hydrateBuild.mockResolvedValue(undefined);
-  expect(await h.run()).toBe(true);
-  expect(h.deps.postJson).toHaveBeenCalledWith("/api/build/add-moves", {
-    repertoire_id: "r", since: 1, moves: [{ tempId: "tmp-a", parentRef: "root", uci: "e2e4" }] });
-  expect(h.buildState.buildPending).toEqual([]);
-});
-
-it("moves whose line was deleted elsewhere are settled with one notice", async () => {
-  const h = buildFlushHarness();
-  h.deps.hydrateBuild.mockResolvedValue(undefined);
-  h.deps.postJson.mockResolvedValueOnce({ repertoire_id: "r", revision: 3, id_map: {}, dropped: ["tmp-a"], nodes: [{ id: "root" }] });
-  expect(await h.run()).toBe(true);
-  expect(h.buildState.buildPending).toEqual([]);
-  expect(h.deps.persistOutbox).toHaveBeenCalledWith(expect.objectContaining({ adds: ["tmp-a"] }));
-  expect(h.deps.setStatus).toHaveBeenCalledWith("1 move not saved: line deleted elsewhere", { severity: "warning" });
-});
-
-it("passes the selected line to hydration to resolve against surviving and pending nodes", async () => {
-  const h = buildFlushHarness();
-  h.deps.hydrateBuild.mockResolvedValue(undefined);
-  h.buildState.buildNodeById = new Map([["tmp-a", { parent_id: "c5" }], ["c5", { parent_id: "e4" }], ["e4", { parent_id: "root" }]]);
-  h.deps.postJson.mockResolvedValueOnce({ repertoire_id: "r", revision: 3, id_map: {}, dropped: ["tmp-a"],
-    nodes: [{ id: "root" }, { id: "e4" }] });
-  expect(await h.run()).toBe(true);
-  expect(h.deps.hydrateBuild).toHaveBeenCalledWith(expect.objectContaining({ revision: 3 }), "tmp-a");
-});
-
-it("queued edits for a repertoire that is not open still save", async () => {
-  const h = buildFlushHarness();
-  h.buildState.build = null;
-  h.deps.captureBuildContext = () => () => false;
-  expect(await h.run()).toBe(true);
-  expect(h.deps.postJson.mock.calls[0][1].repertoire_id).toBe("r");
-  expect(h.deps.hydrateBuild).not.toHaveBeenCalled();
-  expect(h.buildState.buildPending).toEqual([]);
-  expect(h.deps.persistOutbox).toHaveBeenCalledWith(expect.objectContaining({ adds: ["tmp-a"] }));
-});
-
-it("Build render failure after commit does not requeue confirmed adds", async () => {
-  const { run, appState, deps } = buildFlushHarness();
-  expect(await run()).toBe(true);
-  expect(appState.buildPending).toEqual([]);
-  expect(appState.buildIdMap["tmp-a"]).toBe("real");
-  expect(deps.persistOutbox).toHaveBeenCalledWith(expect.objectContaining({ adds: ["tmp-a"] }));
-  expect(deps.postJson).toHaveBeenCalledTimes(1);
 });
 
 
@@ -442,32 +349,6 @@ it("a late Generate save response cannot hydrate the repertoire the user left", 
 });
 
 
-it("a lost Build response retains deleted in-flight adds until their IDs can be recovered", async () => {
-  const h = buildFlushHarness();
-  const response = deferred();
-  h.deps.postJson.mockImplementationOnce(() => response.promise);
-  const pending = h.run();
-  h.buildState.buildNodeById.delete("tmp-a");
-  h.buildState.buildPendingDeletes.push({ id: "tmp-a", repertoire_id: "r" });
-  response.reject(new Error("response lost"));
-  expect(await pending).toBe(false);
-  expect(h.buildState.buildPending).toEqual([h.op]);
-  expect(h.buildState.buildPendingDeletes).toHaveLength(1);
-  h.deps.hydrateBuild.mockResolvedValue(undefined);
-  h.deps.hasPendingBuildOpsFor = () => true;
-  // Use the real ID lookup; queued deletion must wait while the add retries.
-  h.deps.resolveBuildId = (entry) => {
-    const id = entry?.id || entry;
-    return h.buildState.buildIdMap[id] || id;
-  };
-  const retry = queueFlush("function flushBuildMoves(", h.deps);
-  expect(await retry()).toBe(true);
-  expect(h.deps.postJson.mock.calls[1][0]).toBe("/api/build/add-moves");
-  expect(h.deps.postJson.mock.calls[1][1].moves[0].tempId).toBe("tmp-a");
-  expect(h.buildState.buildPendingDeletes).toHaveLength(1);
-  expect(h.deps.resolveBuildId(h.buildState.buildPendingDeletes[0])).toBe("real");
-});
-
 
 it("an older Settings GET cannot repaint state after a newer save", async () => {
   const get = deferred(), post = deferred();
@@ -488,15 +369,3 @@ it("an older Settings GET cannot repaint state after a newer save", async () => 
   expect(view.renderSettings).not.toHaveBeenCalled();
 });
 
-it("a Scout line queued into the open repertoire is flushed by that repertoire", () => {
-  // 2026-10-08 audit: Scout pushed untagged ops, so every flush deferred them as
-  // "edits for another repertoire" and Add to prep never saved.
-  const appState = { build: { repertoire_id: "rep", revision: 3, nodes: [] }, buildNodeById: new Map(), buildPending: [] };
-  const queueBuildAdd = compile("function queueBuildAdd(", { ...asSlices(appState), resolveBuildId: id => id });
-  const matches = compile("function buildOpMatchesRepertoire(", {});
-  queueBuildAdd({ id: "tmp-1", parent_id: "root", uci: "e2e4" });
-  expect(appState.buildPending[0]).toMatchObject({ tempId: "tmp-1", parentRef: "root", uci: "e2e4" });
-  expect(matches(appState.buildPending[0], "rep")).toBe(true);
-  const scout = readFileSync(new URL("./views/scout.js", import.meta.url), "utf8");
-  expect(scout).not.toMatch(/buildPending/);
-});

@@ -1,7 +1,7 @@
-// Build's adapter on the durable outbox (outbox.js): its live queue
-// (buildState.buildPending / buildPendingDeletes / buildIdMap), how a flush
-// sends it (deletes first, then adds, one repertoire at a time), how the answer
-// lands on the open tree, and the keepalive beacon at unload.
+// Build's adapter on the durable outbox (outbox.js): sends the edit queue
+// (build-ops.js) in order, one repertoire at a time, and lands the answer on the
+// open tree. The server answers every edit by its id, so a refused one is told
+// once and dropped without holding the others back.
 
 import { appState, buildState } from "../core/state.js";
 import { hooks } from "../core/hooks.js";
@@ -9,19 +9,23 @@ import { reportGivenUp } from "../core/problem-report.js";
 import { currentOwnerId, keepaliveHeaders, setStatus, setStatusError } from "../core/api.js";
 import { classifySyncError, describeSyncError } from "../sync-errors.js";
 import { commitPendingUndos } from "../undo.js";
-import { buildOpMatchesRepertoire, hasPendingBuildOpsFor, resolveBuildId, setBuildSync } from "../build-entry.js";
-import { invalidateBuildTree } from "../build-tree.js";
+import { reloadOpenBuildTree, setBuildSync } from "../build-entry.js";
+import { buildOpMatchesRepertoire, dropBuildOps, hasPendingBuildOpsFor, readyBuildOps, releaseBuildDelete, wireBuildOp } from "../build-ops.js";
 import { scheduleReplyMeasure } from "../coverage-entry.js";
-import { applyFlushReply, flushSince, postBuildAdds } from "../build-flush.js";
-import { isolateRejectedBuildOps } from "../build-isolate.js";
-import { buildAddId, buildDeleteId, buildOutbox } from "../build-outbox.js";
+import { applyFlushReply, flushSince, NO_TREE_SINCE } from "../build-flush.js";
+import { buildOutbox } from "../build-outbox.js";
 import { postBuildWrite } from "../build-write.js";
+import { MAX_BUILD_EDITS } from "../generated/shared-constants.js";
+import { countOf } from "../plural.js";
 
 // Set once the outbox attaches this domain.
 let buildQueue, persistBuildOutbox;
 // The Build session's hydrate and its load-generation check, handed in by the
 // shell through createSyncController.
 let captureBuildContext, hydrateBuild;
+// How many edits go in one request. A request refused as a whole is sent again one
+// edit at a time, so only the edit at fault is given up.
+let batchSize = MAX_BUILD_EDITS;
 
 export function bindBuildSession(build) {
   ({ captureBuildContext, hydrateBuild } = build);
@@ -36,22 +40,24 @@ const buildQueueState = {
   set retry(value) { buildState.buildSyncRetry = value; },
 };
 
-const hasBuildPending = () => buildState.buildPending.length || buildState.buildPendingDeletes.length;
-
 export const buildSync = {
   ...buildOutbox,
   idleMs: 2000,
   state: () => buildQueueState,
-  hasWork: hasBuildPending,
-  pendingCount: () => buildState.buildPending.length + buildState.buildPendingDeletes.length,
-  flush: flushBuildMoves,
-  snapshot: () => ({ pending: buildState.buildPending, pendingDeletes: buildState.buildPendingDeletes,
-    idMap: buildState.buildIdMap }),
+  hasWork: () => readyBuildOps().length > 0,
+  pendingCount: () => buildState.buildOps.length,
+  flush: flushBuildOps,
+  snapshot: () => ({ ops: buildState.buildOps, idMap: buildState.buildIdMap, settled: buildState.buildSettled }),
   restore(stored) {
-    buildState.buildPending = stored.pending.concat(buildState.buildPending);
-    buildState.buildPendingDeletes = stored.pendingDeletes.concat(buildState.buildPendingDeletes);
+    const here = new Set(buildState.buildOps.map((op) => op.id));
+    const back = stored.ops.filter((op) => !here.has(op.id));
+    // The card that held a delete is gone, or open in another tab until ``until``.
+    for (const op of back) delete op.held;
+    buildState.buildOps = back.concat(buildState.buildOps);
     Object.assign(buildState.buildIdMap, stored.idMap);
-    return buildState.buildPending.length + buildState.buildPendingDeletes.length;
+    const waits = Math.max(0, ...back.map((op) => (op.until || 0) - Date.now()));
+    if (waits) setTimeout(scheduleBuildFlush, waits);
+    return buildState.buildOps.length;
   },
   attach({ queue, persist }) {
     buildQueue = queue;
@@ -63,295 +69,166 @@ export function syncBuildNow() {
   return buildQueue.flush();
 }
 
-// A deleted repertoire's queued edits go with it, tombstoned so the durable
-// outbox can't bring them back.
+// A deleted repertoire's queued edits go with it.
 export function discardBuildOps(repertoireId) {
-  const adds = buildState.buildPending.filter((m) => buildOpMatchesRepertoire(m, repertoireId));
-  const deletes = buildState.buildPendingDeletes.filter((entry) => buildOpMatchesRepertoire(entry, repertoireId));
-  buildState.buildPending = buildState.buildPending.filter((m) => !adds.includes(m));
-  buildState.buildPendingDeletes = buildState.buildPendingDeletes.filter((entry) => !deletes.includes(entry));
-  return persistBuildOutbox({ adds: adds.map(buildAddId), deletes: deletes.map(buildDeleteId) });
+  dropBuildOps(buildState.buildOps.filter((op) => buildOpMatchesRepertoire(op, repertoireId)));
+  return persistBuildOutbox();
 }
 
 export function scheduleBuildFlush() {
   buildQueue.schedule();
 }
 
-function flushBuildMoves(durableCheckpoint, ownsQueue) {
+// Nothing left, or more to send: a delete whose Undo card is still open reads as
+// unsaved without being sent.
+function settleSyncState() {
+  if (!buildState.buildOps.length) {
+    setBuildSync("saved");
+    scheduleReplyMeasure();
+    return;
+  }
+  setBuildSync("dirty");
+  if (readyBuildOps().length) scheduleBuildFlush();
+}
+
+async function flushBuildOps(durableCheckpoint, ownsQueue) {
   // The open tree first, then any other repertoire's queued edits, which save
-  // without being shown. Edits made during the request stay queued.
+  // without being shown. Edits stay in the queue until the server has them.
+  const ready = readyBuildOps();
   const open = buildState.build?.repertoire_id;
-  const repertoireId = hasPendingBuildOpsFor(open)
-    ? open
-    : (buildState.buildPending[0] || buildState.buildPendingDeletes[0]).repertoire_id;
+  const repertoireId = (ready.find((op) => buildOpMatchesRepertoire(op, open)) || ready[0]).repertoire_id;
+  const batch = ready.filter((op) => buildOpMatchesRepertoire(op, repertoireId)).slice(0, batchSize);
   const buildCurrent = captureBuildContext();
   const isCurrent = () => ownsQueue() && buildCurrent() && buildState.build?.repertoire_id === repertoireId;
-  const batch = buildState.buildPending.filter((m) => buildOpMatchesRepertoire(m, repertoireId));
-  buildState.buildPending = buildState.buildPending.filter(
-    (m) => !buildOpMatchesRepertoire(m, repertoireId),
-  );
-  const deleteBatch = buildState.buildPendingDeletes.filter((entry) =>
-    buildOpMatchesRepertoire(entry, repertoireId),
-  );
-  buildState.buildPendingDeletes = buildState.buildPendingDeletes.filter(
-    (entry) => !buildOpMatchesRepertoire(entry, repertoireId),
-  );
-  // A delete of an in-flight add needs that add's acknowledged real ID.
-  // Recover the add first; leaving the delete queued prevents tmp-only pruning
-  // from silently settling a deletion whose server commit is still uncertain.
-  const inFlightAdds = new Set(batch.map((op) => op.tempId));
-  for (let i = deleteBatch.length - 1; i >= 0; i--) {
-    if (inFlightAdds.has(resolveBuildId(deleteBatch[i]))) {
-      buildState.buildPendingDeletes.push(...deleteBatch.splice(i, 1));
-    }
-  }
-  const hasBuildWork = () => buildState.buildPending.length || buildState.buildPendingDeletes.length;
+  buildState.buildSending = new Set(batch.map((op) => op.id));
   setBuildSync("syncing");
-  const since = flushSince(repertoireId); // one ``since`` for both requests: the last answer covers both
-
-  return (async () => {
-    let acknowledged = false;
-    try {
-      await durableCheckpoint;
-      if (!ownsQueue()) return false;
-      // Deletes go FIRST: replaying a just-deleted move must create a fresh
-      // node, not dedupe against the dying server one. A still-tmp id means the
-      // node never reached the server (its pending add was cancelled) — drop it.
-      const deleteIds = [
-        ...new Set(deleteBatch.map(resolveBuildId).filter((id) => !String(id).startsWith("tmp-"))),
-      ];
-      let payload = null;
-      if (deleteIds.length) {
-        payload = await postBuildWrite("/api/build/delete-nodes", {
-          repertoire_id: repertoireId, since,
-          node_ids: deleteIds,
-        });
-        if (!ownsQueue()) return false;
-        await persistBuildOutbox({ deletes: deleteBatch.map(buildDeleteId) });
-        deleteBatch.length = 0;
-      }
-      // The add answer supersedes the delete's: it reports both.
-      if (batch.length) payload = await postBuildAdds(repertoireId, batch, since, { owns: ownsQueue });
-      // Another account took over mid-flush: what was not sent stays in this
-      // account's durable outbox.
-      if (!ownsQueue()) return false;
-      // Both batches can drain to nothing (e.g. deletes of never-flushed tmp
-      // nodes): nothing reached the server, so there's nothing to reconcile.
-      if (!payload) {
-        buildQueue.resetRetry();
-        // Those tmp-only deletes are resolved either way — tombstone them so a
-        // second tab can't put them back in the durable queue.
-        await persistBuildOutbox({ deletes: deleteBatch.map(buildDeleteId) });
-        if (!ownsQueue()) return false;
-        if (hasBuildWork()) {
-          setBuildSync("dirty");
-          scheduleBuildFlush();
-        } else {
-          setBuildSync("saved");
-        }
-        return true;
-      }
-      if (!ownsQueue()) return false;
-      acknowledged = true;
-      const idMap = payload.id_map || {};
-      Object.assign(buildState.buildIdMap, idMap);
-      // Tombstone confirmed identities against stale-tab replay.
-      const settled = {
-        adds: batch.map(buildAddId),
-        deletes: deleteIds,
-      };
-      await persistBuildOutbox(settled);
-      if (!ownsQueue()) return false;
-
-      // Re-point this repertoire's queued children through acknowledged parent IDs.
-      for (const m of buildState.buildPending) {
-        if (buildOpMatchesRepertoire(m, repertoireId) && idMap[m.parentRef]) {
-          m.parentRef = idMap[m.parentRef];
-          m.node.parent_id = m.parentRef;
-          invalidateBuildTree(buildState.build);
-        }
-      }
-
-      // Hydration merges queued edits before selecting, so an unsaved child
-      // remains visible throughout reconciliation.
-      if (isCurrent()) {
-        await applyFlushReply(payload, hydrateBuild);
-      }
-      if (!ownsQueue()) return false;
-      // Moves whose line another device deleted first: the delete won.
-      const dropped = payload.dropped?.length || 0;
-      if (dropped) {
-        setStatus(`${dropped} move${dropped === 1 ? "" : "s"} not saved: line deleted elsewhere`, { severity: "warning" });
-      }
-      buildQueue.resetRetry();
-      if (hasBuildWork()) {
-        setBuildSync("dirty");
-        scheduleBuildFlush();
-      } else {
-        setBuildSync("saved");
-        scheduleReplyMeasure();
-      }
+  const since = flushSince(repertoireId);
+  let saved = false;
+  try {
+    await durableCheckpoint;
+    if (!ownsQueue()) return false;
+    const reply = await postBuildWrite("/api/build/edits", { repertoire_id: repertoireId, since, ops: batch.map(wireBuildOp) });
+    // Another account took over meanwhile: its queue is not this one's to change.
+    if (!ownsQueue()) return false;
+    saved = true;
+    Object.assign(buildState.buildIdMap, reply.id_map);
+    Object.assign(buildState.buildRevisions, reply.revisions);
+    dropBuildOps(batch);
+    buildQueue.resetRetry();
+    batchSize = MAX_BUILD_EDITS;
+    await persistBuildOutbox();
+    if (!ownsQueue()) return false;
+    const failed = [...reply.dropped, ...reply.rejected.map((entry) => entry.op)];
+    if (isCurrent()) {
+      // An edit that did not land still shows here: read the tree as it is. A
+      // provisional move goes by itself.
+      if (batch.some((op) => op.do !== "add" && failed.includes(op.id))) await reloadOpenBuildTree();
+      else await applyFlushReply(reply, hydrateBuild);
+    }
+    if (!ownsQueue()) return false;
+    if (reply.rejected.length) giveUp(reply.rejected, reply.rejected[0].message);
+    else if (reply.dropped.length) {
+      setStatus(`${countOf(reply.dropped.length, "edit")} not saved: line deleted elsewhere`, { severity: "warning" });
+    }
+    settleSyncState();
+    return true;
+  } catch (error) {
+    if (!ownsQueue()) return false;
+    if (saved) {
+      // Only showing it failed. Never send it again or call it unsaved.
+      setStatusError(`Edits saved. Reload the repertoire to refresh it: ${error.message}`);
+      settleSyncState();
       return true;
-    } catch (error) {
-      if (!ownsQueue()) return false;
-      if (acknowledged) {
-        // Rendering failed after the server confirmed persistence. Never replay
-        // confirmed operations or misreport this as a failed network commit.
-        persistBuildOutbox();
-        setStatusError(`Edits saved. Reload the repertoire to refresh it: ${error.message}`);
-        if (hasBuildWork()) {
-          setBuildSync("dirty");
-          scheduleBuildFlush();
-        } else {
-          setBuildSync("saved");
-        }
-        return true;
-      }
-      const info = classifySyncError(error);
-      const inFlightCount = batch.length + deleteBatch.length;
-      if (info.kind === "validation" || info.kind === "conflict" || info.kind === "forbidden") {
-        // Drop what the server refused without rejecting a legal parent/child chain.
-        const { rejected, settled, idMap, payload } = await isolateRejectedBuildOps(
-          batch, deleteBatch, repertoireId, error, since, ownsQueue,
-        );
-        if (!ownsQueue()) return false;
-        if (idMap && Object.keys(idMap).length) {
-          // Ops that landed mid-isolation have real ids now; the local tree and
-          // any queued children must be reconciled against them (R-05).
-          Object.assign(buildState.buildIdMap, idMap);
-          const stillPending = buildState.buildPending;
-          for (const m of stillPending) {
-            if (idMap[m.parentRef]) {
-              m.parentRef = idMap[m.parentRef];
-              m.node.parent_id = m.parentRef;
-              invalidateBuildTree(buildState.build);
-            }
-          }
-          if (payload && isCurrent()) await applyFlushReply(payload, hydrateBuild);
-        }
-        // Rejected edits are reported here once and dropped: the server will
-        // never accept them, and there is nothing to review them with.
-        await persistBuildOutbox(settled);
-        if (rejected.length) reportGivenUp("edit-refused", error, { count: rejected.length });
-        if (!ownsQueue()) return false;
-        setStatusError(
-          rejected.length
-            ? `${rejected.length} edit${rejected.length === 1 ? "" : "s"} could not be saved: ${rejected[0].message}`
-            : error.message,
-        );
-        if (hasBuildWork()) {
-          setBuildSync("dirty");
-          scheduleBuildFlush();
-        } else {
-          setBuildSync("saved");
-        }
-        return false;
-      }
-      // Requeue unconfirmed operations ahead of newer work, identities intact.
-      buildState.buildPending = batch.concat(buildState.buildPending);
-      buildState.buildPendingDeletes = deleteBatch.concat(buildState.buildPendingDeletes);
-      persistBuildOutbox();
-      setStatus(describeSyncError(info, { count: inFlightCount }));
-      if (info.pauseForAuth) {
-        // R-04: 401 needs a sign-in, not a backoff timer. Stop sending until
-        // loadSignedInWorkspace re-arms the flush after sign-in.
-        appState.syncPausedForAuth = true;
-        setBuildSync("blocked");
-        hooks.authRequired?.();
-        return false;
-      }
-      setBuildSync("error");
-      buildQueue.retry(info);
+    }
+    return refusedOrLater(error, batch, isCurrent);
+  } finally {
+    if (ownsQueue()) buildState.buildSending = new Set();
+  }
+}
+
+function giveUp(refused, message) {
+  reportGivenUp("edit-refused", new Error(message), { count: refused.length });
+  setStatusError(`${countOf(refused.length, "edit")} could not be saved: ${message}`);
+}
+
+async function refusedOrLater(error, batch, isCurrent) {
+  const info = classifySyncError(error);
+  if (info.retriable) {
+    void persistBuildOutbox();
+    setStatus(describeSyncError(info, { count: batch.length }));
+    if (info.pauseForAuth) {
+      // R-04: 401 needs a sign-in, not a backoff timer. Stop sending until
+      // loadSignedInWorkspace re-arms the flush after sign-in.
+      appState.syncPausedForAuth = true;
+      setBuildSync("blocked");
+      hooks.authRequired?.();
       return false;
     }
-  })();
+    setBuildSync("error");
+    buildQueue.retry(info);
+    return false;
+  }
+  // Lost edit rights, or the repertoire is gone: none of its edits can land.
+  const all = info.kind === "forbidden" || info.status === 404;
+  if (batch.length > 1 && !all) {
+    batchSize = 1;
+    settleSyncState();
+    return false;
+  }
+  const refused = all ? buildState.buildOps.filter((op) => buildOpMatchesRepertoire(op, batch[0].repertoire_id)) : batch;
+  dropBuildOps(refused);
+  await persistBuildOutbox();
+  giveUp(refused, error.message);
+  if (isCurrent()) await reloadOpenBuildTree();
+  settleSyncState();
+  return false;
 }
 
 export async function settleBuildOutbox() {
-  if (!buildState.build) return;
   try {
     if (buildState.buildFlushing) await buildState.buildFlushing;
-    if (buildState.buildPending.length || buildState.buildPendingDeletes.length) {
-      clearTimeout(buildState.buildFlushTimer);
-      buildState.buildFlushTimer = null;
-      await buildQueue.flush();
-    }
+    if (readyBuildOps().length) await buildQueue.flush();
   } catch (_) {
     // the outbox retries on its own; the Library just shows server truth
   }
 }
 
+// Everything done to the open repertoire is on the server when this resolves, an
+// open Undo card included: what follows (Export, Generate, Train) reads it there.
 export async function hardFlushBuild() {
-  // Open undo windows must close first: server truth has to include those
-  // deletes (or the undone restore) before any operation depends on it.
   commitPendingUndos();
   if (!buildState.build) return;
   const repId = buildState.build.repertoire_id;
   const ownerId = currentOwnerId();
   if (buildState.buildFlushing) await buildState.buildFlushing.catch(() => {});
-  // R-02: drain THIS repertoire's ops. Ops queued for another tree are not
-  // part of this request (and must not spin the loop) — they stay on the
-  // device until their own repertoire is open.
-  const hasWorkForThisRep = () =>
-    buildState.buildPending.some((m) => buildOpMatchesRepertoire(m, repId)) ||
-    buildState.buildPendingDeletes.some((entry) => buildOpMatchesRepertoire(entry, repId));
-  while (hasWorkForThisRep()) {
+  while (hasPendingBuildOpsFor(repId)) {
     if (ownerId !== currentOwnerId() || buildState.build?.repertoire_id !== repId) {
       throw new Error("Repertoire changed. Reopen it and try again.");
     }
     const ok = await buildQueue.flush();
     if (buildState.buildFlushing) await buildState.buildFlushing.catch(() => {});
-    if (!ok) {
-      throw new Error("Moves not synced. Check your connection.");
-    }
+    if (!ok && batchSize > 1) throw new Error("Moves not synced. Check your connection.");
   }
 }
 
+// The page is going away: everything queued goes in one last request per repertoire,
+// deletes still open to Undo too. What does not arrive is on the device.
 export function beaconFlushBuild() {
-  // Close undo windows so their deletes ride this last-ditch flush (the rep
-  // delete commit is itself keepalive-safe).
   commitPendingUndos();
-  void persistBuildOutbox(); // Best effort only at unload; normal flush checkpoints first.
-  if (!buildState.build) return;
-  const repId = buildState.build.repertoire_id;
-  // R-02: only this repertoire's ops — a queued op for another tree must not
-  // ride this keepalive into the open tree.
-  const pending = buildState.buildPending.filter((m) => buildOpMatchesRepertoire(m, repId));
-  const pendingDeletes = buildState.buildPendingDeletes.filter((entry) =>
-    buildOpMatchesRepertoire(entry, repId),
-  );
-  if (!pending.length && !pendingDeletes.length) return;
-  const send = (path, payload) => {
+  for (const op of buildState.buildOps) if (op.held) releaseBuildDelete(op);
+  void persistBuildOutbox();
+  for (const repertoireId of new Set(buildState.buildOps.map((op) => op.repertoire_id))) {
+    const ops = buildState.buildOps.filter((op) => op.repertoire_id === repertoireId).slice(0, MAX_BUILD_EDITS);
     try {
-      fetch(path, {
+      fetch("/api/build/edits", {
         method: "POST",
         credentials: "same-origin",
         keepalive: true,
         headers: keepaliveHeaders(),
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ repertoire_id: repertoireId, since: NO_TREE_SINCE, ops: ops.map(wireBuildOp) }),
       }).catch(() => {});
     } catch (_) {
       /* best-effort */
     }
-  };
-  // Same order as the real flush: deletes before adds. Both fire-and-forget;
-  // the next page load re-hydrates from server truth regardless.
-  const deleteIds = [
-    ...new Set(
-      pendingDeletes.map(resolveBuildId).filter((id) => !String(id).startsWith("tmp-"))
-    ),
-  ];
-  if (deleteIds.length) {
-    send("/api/build/delete-nodes", { repertoire_id: repId, node_ids: deleteIds });
-  }
-  if (pending.length) {
-    send("/api/build/add-moves", {
-      repertoire_id: repId,
-      moves: pending.map((m) => ({
-        tempId: m.tempId,
-        parentRef: m.parentRef,
-        uci: m.uci,
-      })),
-    });
   }
 }

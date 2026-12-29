@@ -143,8 +143,8 @@ Reviewed on 2026-10-30:
 Repertoire choices now overlay the tree with a border and dismiss button, without
 resizing it. Local deletion rebuilds the tree immediately. The compact
 Undo control restores the entire subtree immediately; hover or keyboard focus
-pauses its countdown. Database deletion waits for the undo window or an explicit
-flush of pending changes.
+pauses its countdown. The delete is sent when that window closes; see
+[the edit queue](repertoire-collaboration.md).
 
 ## Measured database work
 
@@ -162,8 +162,7 @@ the small local fixture, not production latency or a network speed guarantee.
 | Sync 8 attempts | 92 | 49 | 21.4 ms | 10.0 ms |
 | Sync 12 attempts | 128 | 69 | 26.9 ms | 14.3 ms |
 
-Queue creation batches tree and progress reads and avoids redundant health
-writes. Sync fetches receipt IDs once and writes the session once per batch.
+Queue creation batches tree and progress reads. Sync fetches receipt IDs once and writes the session once per batch.
 Each attempt retains its receipt, locked progress update and review record in
 the same transaction. No schema changes or additional cache were needed.
 

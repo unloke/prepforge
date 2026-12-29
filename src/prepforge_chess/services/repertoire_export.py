@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from prepforge_chess.core import pgn as pgn_format
 from prepforge_chess.core.board import STARTING_FEN, Board
+from prepforge_chess.core.limits import MAX_LINE_PLIES
 from prepforge_chess.core.text import UNSTORABLE_TEXT, is_storable
 from prepforge_chess.services.scheduler import path_to_node
 from prepforge_chess.core.models import (
@@ -25,8 +26,6 @@ PACKAGE_SCHEMA_VERSION = 2
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
 _TAG_PATTERN = re.compile(r"^[A-Za-z0-9 _\-]{1,40}$")
 _NAME_MAX = 200
-# The tree code recurses once per move. No real line comes near this.
-MAX_LINE_PLIES = 600
 
 # A move's NAGs have no column: they open its note, spelled as people type them.
 _SPELLED = {nag: text for text, nag in reversed(pgn_format.SYMBOLS.items())}

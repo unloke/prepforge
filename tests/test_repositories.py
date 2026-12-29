@@ -513,7 +513,6 @@ def _same_repertoire(a, b) -> bool:
         and a.notes == b.notes
         and a.tags == b.tags
         and a.is_active == b.is_active
-        and a._cached_health == b._cached_health
         and _tree_signature(a.root_node) == _tree_signature(b.root_node)
     )
 

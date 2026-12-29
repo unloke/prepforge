@@ -46,9 +46,10 @@ import { activateWorkspaceTab, opensElsewhere, parseWorkspaceLocation, serialize
 import { createAnalyzeRestore } from "./controllers/analyze-restore.js";
 import { bindCommandPalette, closePalette, createPalette, dismissTransientOverlays, openPalette, paletteIsOpen } from "./palette.js";
 import { BUILD_DOCK_TABS, buildDockFolded, buildDockTab, buildProvisionalNode,
-  isBuildReadOnly, explorerDrawerOpen, explorerEvalEngine, undoLastBuildAdd, queueBuildAdd,
-  reloadOpenBuildTree, renderBuilderTree, renderBuildSync, resolveBuildId, setBuildInspector, setBuildSync,
+  isBuildReadOnly, explorerDrawerOpen, explorerEvalEngine, undoBuildEdit, queueBuildAdd,
+  reloadOpenBuildTree, renderBuilderTree, renderBuildSync, setBuildInspector, setBuildSync,
   setBuildView, setExplorerDb, startBuildLive, buildView, explorerDb, storedBuildDockTab } from "./build-entry.js";
+import { resolveBuildId } from "./build-ops.js";
 
 import { paintDockOptions } from "./dock-options.js";
 
@@ -867,10 +868,6 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
       const meta = await fetchRepertoireMeta(repertoireId).catch(() => null);
       appState.pendingRepDeletes.add(repKey);
       announceRepertoireChanged({ repertoireId: repKey });
-      // Its queued edits go too, tombstoned so the durable outbox can't bring
-      // them back. This happens at delete time (not commit time) so the doomed
-      // tree can't keep taking edits.
-      void discardBuildOps(repKey);
       if (String(trainState.trainingRepertoireId) === repKey) {
         trainState.trainingRepertoireId = null;
       }
@@ -900,6 +897,8 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
               // Gone on the server: the cached listing and the count drop it as
               // the pending mark that hid it is lifted.
               finishRepertoireDelete(appState, repKey, { committed: response.ok });
+              // Its unsaved edits wait until now, so Undo brings those back too.
+              if (response.ok) void discardBuildOps(repKey);
               if (!response.ok) {
                 setStatus("Delete failed — repertoire restored", { severity: "error" });
                 refreshDashboardRepertoires();
@@ -930,8 +929,7 @@ function leaveGoneBuild() {
 // The open repertoire went away (deleted): Build shows the empty start position,
 // not the deleted tree's name, board and legal moves under "No repertoire".
 function closeOpenBuild() {
-  buildState.buildUndoDeletes = new Set();
-  buildState.buildUndoCommitByMove = new Map();
+  buildState.buildUndoCard?.();
   buildState.buildSyncState = "saved";
   buildState.build = null;
   buildState.buildNodeById = new Map();
@@ -1216,7 +1214,8 @@ function bindEvents() {
   // the foreground cancels it so an active session is never torn down under the user.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {
-      hardFlushBuild().catch(() => {});
+      // Only what is ready: an open Undo card keeps its time.
+      settleBuildOutbox();
       flushTrainSync().catch(() => {});
       scheduleMaiaIdleTeardown();
     } else {
@@ -1448,10 +1447,10 @@ function bindEvents() {
       active.isContentEditable === true);
     if (inEditable) return;
     const view = activeViewName();
-    // Ctrl/Cmd+Z takes back the last move added here (its Undo card restores it).
+    // Ctrl/Cmd+Z takes back the last change made here.
     if (view === "build" && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
       event.preventDefault();
-      return void undoLastBuildAdd();
+      return void undoBuildEdit();
     }
     // Every key below is a bare (or Shift) press. With Ctrl, Cmd or Alt held it is
     // the browser's: Ctrl/Cmd+F finds in the page, Alt+← goes back. AltGr (which
@@ -1810,7 +1809,7 @@ async function loadSignedInWorkspace() {
   appState.syncPausedForAuth = false;
   await restoreOutbox();
   if (!isCurrent()) return;
-  if (buildState.buildPending.length || buildState.buildPendingDeletes.length) {
+  if (buildState.buildOps.length) {
     setBuildSync("dirty");
     scheduleBuildFlush();
   }

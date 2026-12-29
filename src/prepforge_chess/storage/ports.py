@@ -110,7 +110,7 @@ class GameStore(Protocol):
 
 
 class RepertoireReader(Protocol):
-    """Reads of repertoire trees and their metadata, plus the cached health badge."""
+    """Reads of repertoire trees and their metadata."""
     def load_repertoire(
         self,
         repertoire_id: str,
@@ -120,6 +120,10 @@ class RepertoireReader(Protocol):
         hydrate: bool = True,
         include_evaluations: bool = True,
     ) -> Optional[Repertoire]: ...
+    def load_lines(
+        self, repertoire_id: str, node_ids: Iterable[str], *, below: Iterable[str] = (), beside: bool = True,
+    ) -> tuple[Repertoire, set[str]]: ...
+    def count_nodes(self, repertoire_id: str) -> int: ...
     def training_scope(self, user_id: str) -> List[tuple[str, bool]]: ...
     def list_repertoires(
         self,
@@ -143,14 +147,6 @@ class RepertoireReader(Protocol):
         self, conn: Connection, repertoire_ids: Optional[Iterable[str]], node_ids: Iterable[Optional[str]], *,
         keep: bool = False,
     ) -> Dict[str, str]: ...
-    def set_repertoire_health(
-        self,
-        repertoire_id: str,
-        health: Optional[Dict[str, Any]],
-        *,
-        expected_cache: Optional[Dict[str, Any]] = None,
-        cache_snapshot: bool = False,
-    ) -> None: ...
 
 
 class EditAttribution(Protocol):
@@ -195,10 +191,6 @@ class RepertoireWriter(UnitOfWork, RepertoireReader, EditAttribution, Protocol):
     ) -> dict[str, float] | None: ...
     def reply_odds_state(self, owner_user_id: str) -> List[Dict[str, Any]]: ...
 
-    def update_opening_nodes(self, repertoire_id: str, changes: List[Dict[str, Any]]) -> None: ...
-    def set_node_annotations(
-        self, repertoire_id: str, node_id: str, arrows: List[str], circles: List[str],
-    ) -> None: ...
     def set_repertoire_active(self, repertoire_id: str, active: bool) -> None: ...
     def claim_repertoire(self, repertoire_id: str, owner_user_id: str) -> None: ...
     def remove_opening_nodes(
@@ -408,10 +400,16 @@ class MaintenanceStore(Protocol):
 
 
 class TrainingColourStore(RepertoireReader, TrainingProgressReader, Protocol):
-    """Train's projection over a tree: the owner's mastery and health badge."""
+    """Train's projection over a tree: the owner's mastery."""
 
 
-class BuildStore(RepertoireWriter, TrainingCleanupStore, SettingsStore, Protocol):
+class EditStore(RepertoireWriter, SettingsStore, Protocol):
+    """Build's edit queue: tree writes and the receipts of what they did."""
+    def edit_receipts(self, conn: Connection, user_id: str) -> Dict[str, Any]: ...
+    def write_edit_receipt(self, conn: Connection, user_id: str, did: Dict[str, Any]) -> None: ...
+
+
+class BuildStore(EditStore, TrainingCleanupStore, Protocol):
     """Build edits, and deleting a repertoire."""
 
 

@@ -15,26 +15,21 @@ export const buildState = {
   // The node a move just created, so the tree can show it arriving once. Cleared
   // on the next add (or on a fresh tree), never persisted: it is a cue, not state.
   buildJustAddedId: null,
-  // Moves this tab added, newest last, for Ctrl/Cmd+Z ({ repertoireId, id }).
-  buildAddedIds: [],
+  // Changes made here, newest last, for Ctrl/Cmd+Z: { op, inverse }.
+  buildEdits: [],
   // Opening names the Explorer reported, by position (FEN without the clocks).
   buildOpeningByFen: new Map(),
-  // ---- Local-first Build sync (Phase 1) --------------------------------------
-  // Moves land in the local tree instantly (no per-move round-trip) and flush to
-  // the server in debounced batches via POST /api/build/add-moves.
-  buildPending: [], // queued { tempId, parentRef, uci, node } awaiting a flush
-  buildPendingDeletes: [], // queued subtree-root node ids awaiting a delete flush
+  // ---- The edit queue (build-ops.js) ------------------------------------------
+  buildOps: [], // edits not saved yet, in the order they were made
+  buildSending: new Set(), // ids of the edits a request is carrying now
+  buildSettled: [], // ids of edits that left the queue in this session
+  buildCuts: new Map(), // queued delete's id -> the nodes it took out of the open tree
+  buildRevisions: {}, // saved delete's id -> the logged write that did it
+  buildUndoCard: null, // closes the open Undo card, letting its delete go out
   buildTmpCounter: 0, // monotonic source of `tmp-N` provisional ids
   buildIdMap: {}, // tmp -> real id, accumulated across reconciles this session
   buildFlushTimer: null, // idle-debounce handle
   buildFlushing: null, // in-flight flush promise (hard flush awaits it)
   buildSyncState: "saved", // saved | dirty | syncing | error
   buildSyncRetry: 0, // exponential-backoff attempt counter
-  // Subtree-root ids pruned locally but still inside their undo window — not yet
-  // queued for the server. A reconcile re-hydrate must re-prune these too.
-  buildUndoDeletes: new Set(),
-  // `${parentId}:${uci}` -> commit fn for a parked subtree delete. Lets a replay of
-  // the SAME move force its delete to flush first (server still has the old node,
-  // so an add ahead of the delete would dedupe into the doomed node).
-  buildUndoCommitByMove: new Map(),
 };

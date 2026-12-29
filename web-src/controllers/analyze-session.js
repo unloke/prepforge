@@ -49,7 +49,7 @@ import { hideAnalysisRetrySave, refreshAnalyzeRecovery, showAnalysisRetrySave } 
 import { accountService, analysisSelfSide, ensureSession, orientAnalysisFromPgn } from "../account-entry.js";
 import { handoffs, persistence, shell } from "../core/app-context.js";
 import { extractAnalysisLine, saveAnalysisLineToRepertoire as writeAnalysisLine } from "../analyze-repertoire-handoff.js";
-import { buildProvisionalNode, queueBuildAdd, resolveBuildId } from "../build-entry.js";
+import { buildProvisionalNode, queueBuildAdd } from "../build-entry.js";
 const { switchView, syncViewHeads, syncWorkspaceUrl } = shell, { defaultRepertoireNameFromPgn } = handoffs, { hardFlushBuild } = persistence;
 
 async function openLocalReport(payload, seq) {
@@ -1414,7 +1414,7 @@ async function saveAnalysisLineToRepertoire({ targetPly = null, preferredRepId =
       defaultRepertoireNameFromPgn,
       boardAfterMove, buildProvisionalNode, hardFlushBuild,
       selectBuildNode: handoffs.selectBuildNode,
-      resolveBuildId, queueBuildAdd,
+      queueBuildAdd,
       getBuildState: () => buildState.build,
       switchView, setStatus, setStatusError,
     },

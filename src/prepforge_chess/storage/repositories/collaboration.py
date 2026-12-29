@@ -75,6 +75,10 @@ class CollaborationRepository(RepertoireRepository):
         if not delta and not metadata:
             raise RevertConflict("This event has no reversible tree edit.")
         current = self._node_rows(conn, rid, delta)
+        # A sibling that only moved up or down for this edit may be gone by now.
+        delta = {node_id: change for node_id, change in delta.items()
+                 if node_id in current or change["before"] is None or change["after"] is None
+                 or not set(change["after"]) <= set(_PLACE)}
         for node_id, change in delta.items():
             before_raw, after_raw = change["before"], change["after"]
             after = (

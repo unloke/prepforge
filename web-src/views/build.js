@@ -1,3 +1,4 @@
+import { isBuildNodeOff } from "../build-ops.js";
 import { html } from "../html.js";
 import { enterOnce, reveal } from "../list-enter.js";
 import { countOf } from "../plural.js";
@@ -307,7 +308,7 @@ export function createBuildView({
         const classes = [];
         const mastery = masteryOf(buildState, b.id);
         if (mastery) classes.push(`m-${mastery}`);
-        if (!b.is_enabled) classes.push("is-disabled");
+        if (isBuildNodeOff(b)) classes.push("is-disabled");
         const opp = b.move_side !== buildState.build.color;
         if (opp) classes.push("is-opp");
         // The one gap the tree marks: the opponent has just moved here and

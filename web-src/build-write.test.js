@@ -30,8 +30,8 @@ describe("postBuildWrite", () => {
   it("sends each write only after the one before it, without a base revision", async () => {
     const first = deferred();
     postJson.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ revision: 6 });
-    const a = postBuildWrite("/api/build/annotations", { repertoire_id: "r" });
-    const b = postBuildWrite("/api/build/add-moves", { repertoire_id: "r" });
+    const a = postBuildWrite("/api/build/edits", { repertoire_id: "r" });
+    const b = postBuildWrite("/api/build/generate/apply-plan", { repertoire_id: "r" });
     await Promise.resolve();
     expect(postJson).toHaveBeenCalledTimes(1);
     expect(postJson.mock.calls[0][1]).not.toHaveProperty("base_revision");
@@ -45,7 +45,7 @@ describe("postBuildWrite", () => {
 
   it("leaves a revision gap for the change feed to fill", async () => {
     postJson.mockResolvedValueOnce({ revision: 7 }); // someone else wrote 5 and 6
-    await postBuildWrite("/api/build/action", { repertoire_id: "r" });
+    await postBuildWrite("/api/build/edits", { repertoire_id: "r" });
     expect(buildState.build.revision).toBe(4);
     expect(announceBuildWrite).toHaveBeenCalledWith("r");
   });
@@ -64,16 +64,16 @@ describe("postBuildWrite", () => {
 
   it("a failed write does not block the next one", async () => {
     postJson.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ revision: 5 });
-    await expect(postBuildWrite("/api/build/annotations", { repertoire_id: "r" })).rejects.toThrow("offline");
-    await postBuildWrite("/api/build/annotations", { repertoire_id: "r" });
+    await expect(postBuildWrite("/api/build/edits", { repertoire_id: "r" })).rejects.toThrow("offline");
+    await postBuildWrite("/api/build/edits", { repertoire_id: "r" });
     expect(buildState.build.revision).toBe(5);
   });
 
   it("drops a queued write once the account changed", async () => {
     const first = deferred();
     postJson.mockReturnValueOnce(first.promise);
-    const a = postBuildWrite("/api/build/annotations", { repertoire_id: "r" });
-    const b = postBuildWrite("/api/build/annotations", { repertoire_id: "r" });
+    const a = postBuildWrite("/api/build/edits", { repertoire_id: "r" });
+    const b = postBuildWrite("/api/build/edits", { repertoire_id: "r" });
     appState.ownerGeneration += 1;
     first.resolve({ revision: 5 });
     await a;

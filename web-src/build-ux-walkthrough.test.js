@@ -230,8 +230,9 @@ describe("Coverage uses explicit operation consent", () => {
 });
 
 describe("Move delete shows one notice (P1-1)", () => {
+  const del = extractByMarker("async function deleteBuildNodeLocal(nodeId, { isUndo = false } = {}) {");
+
   it("uses the Undo card in the notice stack and no extra status toast", () => {
-    const del = extractByMarker("async function deleteBuildNodeLocal(nodeId, { isUndo = false } = {}) {");
     expect(del).toContain('host: document.getElementById("build-undo")');
     expect(del).not.toMatch(/setStatus\(`Deleted/);
     // In the fixed stack: a notice stands beside it, never on it, and scrolling
@@ -239,19 +240,6 @@ describe("Move delete shows one notice (P1-1)", () => {
     expect(html).toMatch(/id="notices"[^>]*>\s*<div class="undo-toast" id="build-undo"/);
   });
 
-  it("takes the deleted comment out of the position trail with the move", () => {
-    // The trail under the breadcrumbs shows the current move's comment. A delete
-    // that lands on the current move selects its parent, so the stale paragraph
-    // has to go with it: the path repaint alone left the removed move's comment
-    // on screen (and a delete button click stays on the button, so nothing else
-    // repainted the trail either).
-    const del = extractByMarker("async function deleteBuildNodeLocal(nodeId, { isUndo = false } = {}) {");
-    // Parent selection and the view-heads repaint both go through hooks.build
-    // (the shell creates them after build-entry.js binds).
-    const parentSelect = del.indexOf("await hooks.build.selectBuildNode(parentId);");
-    expect(parentSelect).toBeGreaterThan(-1);
-    expect(del.indexOf("hooks.build.syncViewHeads()", parentSelect)).toBeGreaterThan(parentSelect);
-  });
 });
 
 describe("Notices report finished work in past tense", () => {

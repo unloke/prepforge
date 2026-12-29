@@ -107,7 +107,8 @@ class _Writers:
         until = time.monotonic() + seconds
         jobs = [(self.add, self.owner), (self.add, self.owner), (self.add, self.editor),
                 (self.delete_and_restore, self.owner), (self.delete_and_restore, self.owner),
-                (self.edit, self.owner), (self.edit, self.editor), (self.train, self.owner), (self.train, self.owner)]
+                (self.edit, self.owner), (self.edit, self.editor),
+                (self.queue, self.owner), (self.queue, self.editor), (self.train, self.owner), (self.train, self.owner)]
 
         def work(index, job, person):
             rng, tab = random.Random(f"{self.seed}-{index}"), self._tab(person)
@@ -159,10 +160,30 @@ class _Writers:
     def edit(self, tab, person, rng):
         moves = [n for n in self._load(tab)["nodes"] if n["parent_id"]]
         if moves:
-            action = rng.choice(["set_mainline", "mark_prepared", "disable_branch", "enable_branch",
+            action = rng.choice(["set_mainline", "disable_branch", "enable_branch",
                                  "enable_branch", "enable_path", "add_comment"])
             self.note(action, tab.post("/api/build/action", json={
                 "repertoire_id": self.rep, "node_id": rng.choice(moves)["id"], "action": action, "value": "x"}))
+
+    def queue(self, tab, person, rng):
+        """What a tab sends after a pause: a few edits of different kinds, sometimes twice."""
+        tree = self._load(tab)
+        moves = [n for n in tree["nodes"] if n["parent_id"]]
+        if not moves:
+            return
+        name, parent, gone = "tmp-" + uuid.uuid4().hex[:8], rng.choice(moves), rng.choice(moves)
+        board = Board(parent["fen_after"])
+        ops = [{"id": name + "o", "do": "enable", "node": parent["id"], "on": rng.random() < 0.6},
+               {"id": name + "n", "do": "note", "node": parent["id"], "value": name, "was": parent.get("comment") or ""},
+               {"id": name + "m", "do": "mainline", "node": parent["id"]},
+               {"id": name + "d", "do": "delete", "node": gone["id"]}]
+        if board.legal_moves():
+            ops.insert(rng.randrange(4), {"id": name, "do": "add", "parent": parent["id"],
+                                          "uci": rng.choice(sorted(board.legal_moves()))})
+        body = {"repertoire_id": self.rep, "ops": ops, "since": tree["revision"]}
+        answers = [reply for reply in (self.note("queue", r) for r in self._twice(person, "/api/build/edits", body)) if reply]
+        if len(answers) == 2 and any(answers[0][key] != answers[1][key] for key in ("id_map", "revisions")):
+            self.problems.append("one request answered in two ways")
 
     def train(self, tab, person, rng):
         session = self.note("start", tab.post("/api/train/smart/start", json={

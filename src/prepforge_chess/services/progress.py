@@ -159,32 +159,9 @@ class RepertoireHealth:
     due: int
     learning: int
     untrained: int
-    mastery_pct: int
-    shallow_lines: int
 
     def to_dict(self) -> Dict[str, int]:
         return asdict(self)
-
-
-def _count_shallow_lines(root: OpeningNode, color: Color) -> int:
-    """Leaf lines with fewer than two own-side prepared moves — i.e. branches
-    that peter out too early to be real preparation."""
-    shallow = 0
-
-    def visit(node: OpeningNode, own_moves: int) -> None:
-        nonlocal shallow
-        enabled = [c for c in node.children if c.is_enabled]
-        own = own_moves + (1 if _is_trainable(node, color) else 0)
-        if not enabled:
-            if own < 2:
-                shallow += 1
-            return
-        for child in enabled:
-            visit(child, own)
-
-    for child in (c for c in root.children if c.is_enabled):
-        visit(child, 0)
-    return shallow
 
 
 def compute_health(
@@ -193,16 +170,13 @@ def compute_health(
     progress_by_id: Dict[str, TrainingProgress],
     *,
     now: Optional[datetime] = None,
-    states: Optional[Dict[str, str]] = None,
     seen: Optional[set[str]] = None,
 ) -> RepertoireHealth:
     now = now or _now()
     counts = {state: 0 for state in MASTERY_STATES}
     for node in _unique_cards(root, color, seen):
-        state = states[node.id] if states is not None else node_mastery(progress_by_id.get(node.id), now=now)
-        counts[state] += 1
+        counts[node_mastery(progress_by_id.get(node.id), now=now)] += 1
     trainable = sum(counts.values())
-    mastery_pct = round(counts[MASTERY_MASTERED] / trainable * 100) if trainable else 0
     return RepertoireHealth(
         trainable=trainable,
         mastered=counts[MASTERY_MASTERED],
@@ -210,8 +184,6 @@ def compute_health(
         due=counts[MASTERY_DUE],
         learning=counts[MASTERY_LEARNING],
         untrained=counts[MASTERY_UNTRAINED],
-        mastery_pct=mastery_pct,
-        shallow_lines=_count_shallow_lines(root, color),
     )
 
 

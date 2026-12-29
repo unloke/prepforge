@@ -285,7 +285,7 @@ def test_health_and_scheduler_agree_on_disabled_ancestor_trees():
 # ---- D-01 + D-02 + D-05: listings freshness, revision, paging --------------
 
 
-def test_listing_due_counts_track_the_clock_not_the_cache(client):
+def test_listing_due_counts_track_the_clock(client):
     from prepforge_chess.api import db
     from prepforge_chess.storage import sa_tables as t
     from sqlalchemy import update
@@ -326,8 +326,7 @@ def test_listing_due_counts_track_the_clock_not_the_cache(client):
     row = next(r for r in listing if r["id"] == rep_id)
     assert row["health"]["due"] == 0
 
-    # Move the stored due_at into the past WITHOUT touching health_json: the
-    # next listing must still show it as due (the cached blob cannot know).
+    # Time passes: the next listing shows it as due.
     with db.make_engine().begin() as conn:
         conn.execute(
             update(t.training_progress).where(
@@ -337,8 +336,6 @@ def test_listing_due_counts_track_the_clock_not_the_cache(client):
     listing2 = client.get("/api/repertoires").json()["repertoires"]
     row2 = next(r for r in listing2 if r["id"] == rep_id)
     assert row2["health"]["due"] == 1
-    # And the cache carries its provenance.
-    assert row2["health"]["computed_at"]
 
 
 def test_concurrent_writers_both_land_by_server_rebase(client):

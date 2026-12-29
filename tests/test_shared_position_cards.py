@@ -2,6 +2,7 @@
 from dataclasses import replace
 from datetime import timedelta
 
+from api_helpers import drop_nodes, store_node
 from ids import tid
 from test_lichess_departure_misses import _summary
 from test_training_smart import NOW, _claim, _due, _repository
@@ -14,7 +15,7 @@ from prepforge_chess.services.repertoire_export import RepertoireExportService
 from prepforge_chess.services.scheduler import decode_card
 from prepforge_chess.services.training_smart import SmartTrainingService
 from prepforge_chess.services.workflows import (
-    delete_repertoire_subtree, record_forgotten_move_as_training_miss, record_game_training_evidence,
+    record_forgotten_move_as_training_miss, record_game_training_evidence,
 )
 
 
@@ -53,7 +54,7 @@ def test_sync_shares_one_state_and_history_across_orders_and_deletion():
     assert len(list(repo.iter_owner_training_progress(OWNER))) == 1
     assert [r["card_key"] for r in repo.iter_owner_train_reviews(OWNER)] == [left.card_key] * 2
     for rep, node in (a, b):
-        delete_repertoire_subtree(repo, rep, [node])
+        drop_nodes(repo, rep, [node])
     recreated = _line(repo, FIRST)
     assert repo.load_training_progress(*recreated, owner_user_id=OWNER).attempts == 2
 
@@ -113,7 +114,7 @@ def test_same_tree_transposition_uses_enabled_path_and_ignores_prepared_labels()
             opponent = node.id
     repo.save_training_progress(rep, _due(first), owner_user_id=OWNER)
     assert repo.mastery_counts_by_repertoire(OWNER)[rep]["trainable"] == 5
-    builder.disable_branch(rep, first)
+    store_node(repo, first, is_enabled=0)
     assert repo.mastery_counts_by_repertoire(OWNER)[rep]["due"] == 1
     service = SmartTrainingService(repo, OWNER)
     session = service.start_or_resume(rep, session_size=1)

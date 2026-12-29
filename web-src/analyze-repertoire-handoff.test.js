@@ -76,7 +76,6 @@ function saveDeps(overrides = {}) {
     })),
     hardFlushBuild: vi.fn(async () => {}),
     selectBuildNode: vi.fn(async () => {}),
-    resolveBuildId: (id) => id,
     queueBuildAdd: vi.fn((node) => { calls.queued.push(node.uci); }),
     getBuildState: () => build,
     switchView: vi.fn(),

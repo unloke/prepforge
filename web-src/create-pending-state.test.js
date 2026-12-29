@@ -274,7 +274,7 @@ describe("createRepertoirePrompt opens the new repertoire optimistically", () =>
   function repHarness(create) {
     const appState = {
       build: null, buildNodeById: new Map(), buildCurrentNodeId: null,
-      buildPending: [], buildPendingDeletes: [], buildSyncState: "saved", trainingRepertoireId: null,
+      buildOps: [], buildSyncState: "saved", trainingRepertoireId: null,
     };
     const board = { setOrientation: vi.fn(), setPosition: vi.fn() };
     const views = [];
@@ -349,13 +349,10 @@ describe("createRepertoirePrompt opens the new repertoire optimistically", () =>
 
   it("keeps other repertoires' queued edits while the new one is created", async () => {
     const h = repHarness(async () => ({ repertoire_id: "rep-1", selected_node_id: "root-1", revision: 1, nodes: [] }));
-    const queued = { repertoire_id: "rep-0", node_id: "n1", uci: "e2e4" };
-    const deleted = { repertoire_id: "rep-0", node_id: "n2" };
-    h.buildState.buildPending = [queued];
-    h.buildState.buildPendingDeletes = [deleted];
+    const queued = [{ id: "a", repertoire_id: "rep-0", do: "add" }, { id: "b", repertoire_id: "rep-0", do: "delete" }];
+    h.buildState.buildOps = [...queued];
     await h.prompt({});
-    expect(h.buildState.buildPending).toEqual([queued]);
-    expect(h.buildState.buildPendingDeletes).toEqual([deleted]);
+    expect(h.buildState.buildOps).toEqual(queued);
   });
 
   it("a failed create returns to the move that was selected, on a playable board", async () => {

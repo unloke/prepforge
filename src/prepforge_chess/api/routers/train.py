@@ -134,8 +134,7 @@ def _clamp(value: int | None, low: int, high: int) -> int | None:
 
 
 def _smart_summary_payload(
-    service: SmartTrainingService, repertoire: Repertoire, *,
-    owned: bool = True, persist_health: bool = False,
+    service: SmartTrainingService, repertoire: Repertoire,
 ) -> dict[str, Any]:
     """Repertoire health — the smart session's
     bookends. Shipped with ``/smart/start`` (the before snapshot) and from
@@ -144,34 +143,21 @@ def _smart_summary_payload(
     health = compute_health(
         repertoire.root_node, repertoire.color, progress_by_id
     ).to_dict()
-    # Keep the owner's cached Library badge in step with their mastery gains. The
-    # badge is the owner's alone: a shared repertoire's trainee never writes it.
-    if owned and persist_health:
-        health_data = dict(health)
-        health_data["computed_at"] = datetime.now(timezone.utc).isoformat()
-        health_data["revision"] = service.repository.repertoire_reply_revision(repertoire.id)
-        service.repository.set_repertoire_health(repertoire.id, health_data)
     return {"health": health}
 
 
 def _mixed_summary_payload(
-    service: SmartTrainingService, reps: list[Repertoire], *, persist_health: bool = False,
+    service: SmartTrainingService, reps: list[Repertoire],
 ) -> dict[str, Any]:
-    """Count each card once while keeping individual Library badges separate."""
+    """Count each card once, also one that two repertoires share."""
     health: dict[str, int] = {}
     counted = set()
     now = datetime.now(timezone.utc)
     for rep in reps:
         progress = service.progress_by_id(rep.id)
-        if persist_health and rep.id not in service.shared_ids:
-            _smart_summary_payload(service, rep, persist_health=True)
         part = compute_health(rep.root_node, rep.color, progress, seen=counted, now=now)
         for key, value in part.to_dict().items():
             health[key] = health.get(key, 0) + value
-    trainable = health.get("trainable", 0)
-    health["mastery_pct"] = (
-        round(health.get("mastered", 0) / trainable * 100) if trainable else 0
-    )
     return {"health": health}
 
 
@@ -185,7 +171,6 @@ def smart_start(
     plus the first card prompt. ``mixed=True`` builds one interleaved queue
     over ALL of the caller's active repertoires and those shared with them."""
     service = SmartTrainingService(repo, owner)
-    owned = True
     try:
         if body.mixed:
             if body.branch_node_id is not None or body.rehearse:
@@ -204,7 +189,7 @@ def smart_start(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="repertoire_id is required unless mixed=true",
                 )
-            owned = _trainable_repertoire(repo, body.repertoire_id, owner)["role"] == "owner"
+            _trainable_repertoire(repo, body.repertoire_id, owner)
             session = service.start_or_resume(
                 body.repertoire_id,
                 target_node_ids=body.target_node_ids,
@@ -232,7 +217,7 @@ def smart_start(
     summary = (
         _mixed_summary_payload(service, service.active_repertoires(owner))
         if body.mixed
-        else _smart_summary_payload(service, repertoire, owned=owned)
+        else _smart_summary_payload(service, repertoire)
     )
     return {
         "repertoire_id": repertoire.id,
@@ -313,7 +298,7 @@ def smart_summary(
     service = SmartTrainingService(repo, owner)
     if mixed:
         reps = service.active_repertoires(owner)
-        payload = _mixed_summary_payload(service, reps, persist_health=not preview)
+        payload = _mixed_summary_payload(service, reps)
         scope_id = None
     elif not repertoire_id:
         raise HTTPException(
@@ -321,13 +306,12 @@ def smart_summary(
             detail="repertoire_id is required unless mixed=true",
         )
     else:
-        owned = _trainable_repertoire(repo, repertoire_id, owner)["role"] == "owner"
+        _trainable_repertoire(repo, repertoire_id, owner)
         repertoire = service.repertoire(repertoire_id)
         if repertoire is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="repertoire not found")
         reps = [repertoire]
-        payload = _smart_summary_payload(service, repertoire, owned=owned,
-                                         persist_health=not preview)
+        payload = _smart_summary_payload(service, repertoire)
         scope_id = repertoire_id
     if preview:
         payload["next_session"] = service.preview(owner, scope_id, upcoming=5)

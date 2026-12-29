@@ -161,10 +161,10 @@ describe("createBuildLive", () => {
   it("leaves a tree that was deleted or is no longer shared, once its edits have reported", async () => {
     const gone = () => Promise.reject(Object.assign(new Error("unknown repertoire"), { status: 404 }));
     const h = harness({ changes: gone });
-    h.buildState.buildPending = [{ uci: "a2a4" }];
+    h.buildState.buildOps = [{ do: "add", uci: "a2a4" }];
     await h.live.tick();
     expect(h.deps.onGone).not.toHaveBeenCalled();
-    h.buildState.buildPending = [];
+    h.buildState.buildOps = [];
     await h.live.tick();
     expect(h.deps.onGone).toHaveBeenCalledTimes(1);
     const offline = harness({ changes: () => Promise.reject(new Error("offline")) });

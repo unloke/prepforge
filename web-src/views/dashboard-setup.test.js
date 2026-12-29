@@ -153,7 +153,7 @@ describe("dashboard first read", () => {
     mockDashboard(
       { repertoires: 1, streak: { current: 2, best: 2, trained_today: true } },
       [
-        { id: "rep-1", name: "anti caro", color: "black", is_active: true, health: { untrained: 41, due: 0, weak: 0, mastery_pct: 0 } },
+        { id: "rep-1", name: "anti caro", color: "black", is_active: true, health: { untrained: 41, due: 0, weak: 0 } },
         { id: "rep-2", name: "off", color: "white", is_active: false, health: { untrained: 9 } },
       ],
     );

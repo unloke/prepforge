@@ -1,16 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
+import { IDBFactory } from "fake-indexeddb";
 import { indexBuildNodes } from "./build-tree.js";
 import { createSyncController } from "./controllers/sync.js";
-import { loadDurableOutbox } from "./outbox-db.js";
-import { composeOutboxMerge } from "./outbox-state.js";
-import { buildOutbox } from "./build-outbox.js";
-import { trainOutbox } from "./train-outbox.js";
+import { hasPendingBuildOpsFor, queueBuildOp, reapplyBuildOps, resolveBuildId } from "./build-ops.js";
 import { appSource } from "./test-app-source.js";
 import { appState as sharedState, buildState, trainState } from "./core/state.js";
 import { resetState } from "./state/state-view.fixture.js";
 import { postJson, setStatus, setStatusError } from "./core/api.js";
-import { setBuildSync } from "./build-entry.js";
 
 vi.mock("./core/api.js", async (orig) => ({ ...await orig(), currentOwnerId: () => "owner", OUTBOX_TAB_ID: "save-test",
   postJson: vi.fn(), setStatus: vi.fn(), setStatusError: vi.fn() }));
@@ -40,24 +36,19 @@ function harness() {
     build: { repertoire_id: "r", nodes: [root, saved, pending] },
     buildNodeById: new Map([root, saved, pending].map(n => [n.id, n])),
     buildCurrentNodeId: pending.id, buildIdMap: {},
-    buildPending: [{ tempId: pending.id, parentRef: saved.id, node: pending, repertoire_id: "r" }],
-    buildPendingDeletes: [], buildUndoDeletes: new Set(),
+    buildOps: [{ id: pending.id, repertoire_id: "r", do: "add", parent: saved.id, uci: pending.uci, shown: pending }],
+    buildCuts: new Map(), buildSending: new Set(), buildSettled: [],
   });
   const positions = [];
   const deps = {
     appState: sharedState, buildState, trainState, coverageView: null, indexBuildNodes, announceRepertoireChanged: vi.fn(), updateBuildReadOnlyUi: vi.fn(), LAST_BUILD_KEY: "", LAST_BUILD_SIDE_KEY: "", writeLayoutPref: vi.fn(), buildMastery: { refresh: vi.fn() }, renderBuildRepHeader: vi.fn(),
     boards: { build: { setPosition: vi.fn(p => positions.push(p.fen)), setAnnotations: vi.fn() } },
-    buildOpMatchesRepertoire: (op, id) => op.repertoire_id === id,
-    resolveBuildId: ref => { const id = ref && typeof ref === "object" ? ref.id : ref; return buildState.buildIdMap[id] || id; },
-    hasPendingBuildOpsFor: () => buildState.buildPending.length > 0,
+    resolveBuildId, hasPendingBuildOpsFor, reapplyBuildOps,
     setBuildSync: vi.fn(), scheduleBuildFlush: vi.fn(), scheduleReplyMeasure: vi.fn(), renderBuildSync: vi.fn(), syncWorkspaceUrl: vi.fn(),
     boardInfo: vi.fn(async () => ({ legal_moves: [] })),
     document: { getElementById: () => ({}) }, buildView: { updateBuildTreeSelection: vi.fn() },
     renderBuilderTree: vi.fn(), engineWidget: { onBoardChanged: vi.fn() }, scheduleExplorerRefresh: vi.fn(),
   };
-  deps.pruneLocalBuildSubtree = compile("pruneLocalBuildSubtree", deps);
-  deps.reapplyPendingBuildNodes = compile("reapplyPendingBuildNodes", deps);
-  deps.reapplyPendingBuildDeletes = compile("reapplyPendingBuildDeletes", deps);
   deps.selectBuildNode = compile("selectBuildNode", deps);
   return { appState, deps, positions, hydrate: compile("hydrateBuild", deps),
     payload: { repertoire_id: "r", nodes: [root, saved] } };
@@ -76,15 +67,14 @@ describe("repertoire save reconciliation", () => {
 
   it("chooses the nearest surviving ancestor when the selected line was removed", async () => {
     const h = harness();
-    h.appState.buildPending = [];
+    h.appState.buildOps = [];
     await h.hydrate(h.payload, "tmp-next");
     expect(h.positions).toEqual(["saved"]);
   });
 
   it("prunes pending deletions before painting the selected position", async () => {
     const h = harness();
-    h.appState.buildPending = [];
-    h.appState.buildPendingDeletes = [{ id: "saved", repertoire_id: "r" }];
+    h.appState.buildOps = [{ id: "d", repertoire_id: "r", do: "delete", node: "saved" }];
     await h.hydrate(h.payload, "saved");
     expect(h.positions).toEqual(["root"]);
   });
@@ -110,84 +100,33 @@ describe("repertoire save reconciliation", () => {
     expect(h.appState.buildBranchChoiceId).toBe("tmp-next");
   });
 
-  it("queues the real parent if it was acknowledged during local move calculation", () => {
-    const h = harness();
-    const queue = compile("queueBuildAdd", h.deps);
-    h.appState.buildIdMap["tmp-parent"] = "saved";
-    queue(node("tmp-child", "tmp-parent", 2));
-    expect(h.appState.buildPending.at(-1).parentRef).toBe("saved");
-  });
 });
 
 function syncHarness() {
   const h = harness();
-  Object.assign(h.appState, { ownerGeneration: 1, trainSync: { pending: [] }, buildPending: [] });
+  Object.assign(h.appState, { ownerGeneration: 1, trainSync: { pending: [] }, buildOps: [] });
   postJson.mockReset();
   setStatus.mockReset();
   setStatusError.mockReset();
-  setBuildSync.mockImplementation(state => { h.appState.buildSyncState = state; });
-  const deps = { ...h.deps, currentOwnerId: () => "owner", OUTBOX_TAB_ID: "save-test",
-    hydrateBuild: h.hydrate, setStatus, setStatusError, postJson, setBuildSync };
   const controller = createSyncController({ captureBuildContext: () => () => true, hydrateBuild: h.hydrate });
-  const queue = compile("queueBuildAdd", deps);
-  return { ...h, deps, controller, queue };
+  return { ...h, controller };
 }
 
 describe("repertoire durable save", () => {
-  it("saves once with three durable writes and restores the acknowledged IDs", async () => {
-    const h = syncHarness();
-    const writes = vi.spyOn(IDBObjectStore.prototype, "put");
-    h.queue(node("tmp-first", "root", 1));
-    h.appState.buildCurrentNodeId = "tmp-first";
-    h.deps.postJson.mockResolvedValue({ repertoire_id: "r", id_map: { "tmp-first": "first" },
-      nodes: [node("root", null, 0), node("first", "root", 1)] });
-    h.controller.scheduleBuildFlush();
-    expect(await h.controller.flushBuildMoves()).toBe(true);
-    expect(h.deps.postJson).toHaveBeenCalledOnce();
-    expect(writes).toHaveBeenCalledTimes(3);
-    expect(h.appState.buildSyncState).toBe("saved");
-    const restored = await loadDurableOutbox("owner", composeOutboxMerge([buildOutbox, trainOutbox]));
-    expect(restored.build.pending).toEqual([]);
-    expect(restored.build.idMap["tmp-first"]).toBe("first");
-    expect(restored.build.settled.adds).toContain("tmp-first");
-  });
-
-  it("keeps a move played during the request selected and queued with its real parent", async () => {
-    const h = syncHarness();
-    let finish;
-    h.deps.postJson.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
-    h.queue(node("tmp-first", "root", 1));
-    h.appState.buildCurrentNodeId = "tmp-first";
-    const saving = h.controller.flushBuildMoves();
-    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
-    h.queue(node("tmp-second", "tmp-first", 2));
-    h.appState.buildCurrentNodeId = "tmp-second";
-    h.controller.scheduleBuildFlush();
-    finish({ repertoire_id: "r", id_map: { "tmp-first": "first" },
-      nodes: [node("root", null, 0), node("first", "root", 1)] });
-    expect(await saving).toBe(true);
-    clearTimeout(h.appState.buildFlushTimer);
-    expect(h.positions).toEqual(["tmp-second"]);
-    expect(h.appState.buildPending).toMatchObject([{ tempId: "tmp-second", parentRef: "first" }]);
-    expect(h.appState.buildSyncState).toBe("dirty");
-    expect(h.deps.setStatusError).not.toHaveBeenCalled();
-    expect(h.deps.engineWidget.onBoardChanged).toHaveBeenCalledOnce();
-  });
-
   // Review of #325: an autosave that failed after the account changed put the
   // old account's moves back on the queue, which now belonged to the new
   // account. They stay in the old account's durable outbox instead.
   it("does not requeue a failed save into another account's queue", async () => {
     const h = syncHarness();
     let fail;
-    h.deps.postJson.mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
-    h.queue(node("tmp-old", "root", 1));
+    postJson.mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
+    queueBuildOp({ id: "tmp-old", do: "add", parent: "root", uci: "e2e4" });
     const saving = h.controller.flushBuildMoves();
     await vi.waitFor(() => expect(fail).toBeTypeOf("function"));
     h.appState.ownerGeneration += 1; // someone else signed in while the save was in flight
-    h.appState.buildPending = [];
+    h.appState.buildOps = [];
     fail(Object.assign(new Error("Service unavailable"), { status: 503 }));
     expect(await saving).toBe(false);
-    expect(h.appState.buildPending).toEqual([]);
+    expect(h.appState.buildOps).toEqual([]);
   });
 });

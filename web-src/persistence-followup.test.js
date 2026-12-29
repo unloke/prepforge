@@ -11,23 +11,6 @@ function compile(marker, deps, prelude = '') {
 }
 function deferred() { let resolve, reject; const promise = new Promise((a,b) => {resolve=a; reject=b;}); return {promise,resolve,reject}; }
 const noop = () => {};
-it('production annotation wrapper advances the open revision only past its own write', async () => {
-  const node = {arrows: [], circles: []};
-  const appState = {build: {repertoire_id: 'r',revision:4},buildCurrentNodeId:'n',buildNodeById:new Map([['n',node]]),buildPending:[],buildPendingDeletes:[]};
-  const replies = [{revision:5},{revision:7}]; // another device wrote revision 6 in between
-  const api = vi.fn(async (_path, options) => {
-    expect(JSON.parse(options.body)).not.toHaveProperty('base_revision');
-    return replies.shift();
-  });
-  const postJson = (path, body, options) => api(path, { method: 'POST', body: JSON.stringify(body || {}), ...options });
-  const postBuildWrite = compile('async function postBuildWrite(', {...asSlices(appState), postJson,announceBuildWrite:noop,currentOwnerId:()=> "owner"});
-  const save = compile('async function saveBuildAnnotations(', {...asSlices(appState), postBuildWrite,currentOwnerId:()=> 'owner',activeViewName:()=> 'build',isBuildReadOnly:()=>false,
-    hardFlushBuild:async()=>{},resolveBuildId:id=>id,boards:{build:{setAnnotations:noop}},setStatusError:vi.fn(),pokeBuildLive:noop});
-  await save(['Ga1a2'],[]);
-  expect(appState.build.revision).toBe(5);
-  await save(['Ga1a3'],[]);
-  expect(appState.build.revision).toBe(5); // revision 6 is unseen: the change feed fills it
-});
 it.each([false,true])('Settings reads wait for pending write (failure=%s)', async (failure) => {
   const post = deferred(); const appState = {signedIn:true,settings:{stockfish_depth:12}};
   const depthChanged = vi.fn(async()=>{});
@@ -113,26 +96,13 @@ it('recovery rechecks server confirmation after reload when local cleanup failed
   await refresh();expect(showAnalysisRetrySave).toHaveBeenCalledWith(expect.objectContaining({serverSaved:true}));
 });
 it('workspace restores local work before remote settings or dashboard resolve',async()=>{
-  const settings=deferred(),dashboard=deferred();const appState={buildPending:[],buildPendingDeletes:[]};
+  const settings=deferred(),dashboard=deferred();const appState={buildOps:[]};
   const restoreOutbox=vi.fn();const recovery=vi.fn(async()=>{});
   const run=compile('async function loadSignedInWorkspace(',{...asSlices(appState), currentOwnerId:()=> 'owner',settingsLazy:{load:async()=>({loadSettingsOnce:()=>settings.promise})},loadDashboard:()=>dashboard.promise,
     getStoredLichessUsername:()=>null,scheduleReplyMeasure:noop,refreshLichessStatus:async()=>{},syncTrainPickerVisibility:noop,syncReplayControls:noop,syncAnalysisHistoryDrawer:noop,renderBuilderTree:noop,restoreOutbox,refreshAnalyzeRecovery:recovery,
     paintGamesSource:noop,paintScoutSource:noop,activeViewName:()=>"dashboard",setStatusError:noop});
   const pending=run();expect(restoreOutbox).toHaveBeenCalledOnce();await Promise.resolve();expect(recovery).toHaveBeenCalledOnce();
   settings.resolve();dashboard.resolve();await pending;
-});
-it('annotations send in-flight plus latest snapshot and never replay earlier drawings',async()=>{
-  const first=deferred(),last=deferred(),node={arrows:[],circles:[]},board={setAnnotations:vi.fn()};
-  const appState={build:{repertoire_id:'r',revision:1},buildCurrentNodeId:'n',buildNodeById:new Map([['n',node]])};
-  const postJson=vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(last.promise);
-  const save=compile('async function saveBuildAnnotations(',{...asSlices(appState), currentOwnerId:()=> 'owner',activeViewName:()=> 'build',isBuildReadOnly:()=>false,hardFlushBuild:async()=>{},resolveBuildId:id=>id,postBuildWrite:postJson,boards:{build:board},setStatusError:noop,pokeBuildLive:noop});
-  const a=save(['Ga1a2'],[]);await vi.waitFor(()=>expect(postJson).toHaveBeenCalledTimes(1));
-  const b=save(['Ga1a3'],[]),c=save(['Ga1a4'],[]);expect(node.arrows).toEqual(['Ga1a4']);
-  first.resolve({revision:2});await vi.waitFor(()=>expect(postJson).toHaveBeenCalledTimes(2));
-  expect(postJson.mock.calls[1][1]).toEqual({repertoire_id:'r',node_id:'n',arrows:['Ga1a4'],circles:[]});
-  expect(board.setAnnotations).not.toHaveBeenCalledWith(['Ga1a2'],[]);
-  last.reject(Error('offline'));await Promise.all([a,b,c]);
-  expect(node.arrows).toEqual(['Ga1a2']);expect(board.setAnnotations).toHaveBeenLastCalledWith(['Ga1a2'],[]);
 });
 it('download responses become Blob directly without text parsing',async()=>{
   const blob=new Blob(['{"large":true}']),text=vi.fn();

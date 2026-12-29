@@ -22,7 +22,7 @@ describe("the page's account on each request", () => {
 
   it("goes with every write, and with the last requests of a closing page", async () => {
     appState.accountUserId = "ann";
-    await postJson("/api/build/add-moves", {});
+    await postJson("/api/build/edits", {});
     expect(sent()[ACCOUNT_HEADER]).toBe("ann");
     expect(keepaliveHeaders()).toEqual({ "Content-Type": "application/json", "X-CSRF-Token": "token", [ACCOUNT_HEADER]: "ann" });
   });
@@ -35,7 +35,7 @@ describe("the page's account on each request", () => {
   it("a refusal pauses for sign-in and keeps the edit", async () => {
     appState.accountUserId = "ann";
     globalThis.fetch = vi.fn(async () => reply(401, { detail: "not authenticated" }));
-    const error = await api("/api/build/add-moves", { method: "POST" }).catch((e) => e);
+    const error = await api("/api/build/edits", { method: "POST" }).catch((e) => e);
     expect(classifySyncError(error)).toMatchObject({ kind: "auth", pauseForAuth: true, retriable: true });
   });
 });

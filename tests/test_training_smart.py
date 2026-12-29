@@ -17,10 +17,9 @@ from prepforge_chess.services.opening_builder import CreateRepertoireRequest, Op
 from prepforge_chess.services import scheduler
 from prepforge_chess.services.scheduler import CARD_DUE, decode_card
 from prepforge_chess.services.training_smart import QUEUE_LIFETIME, SmartTrainingService
-from prepforge_chess.services.workflows import delete_repertoire_subtree
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
-from api_helpers import insert_users
+from api_helpers import drop_nodes, insert_users, store_node
 from ids import tid
 
 
@@ -226,7 +225,7 @@ def test_deleted_node_releases_cursor_but_keeps_personal_memory():
     repository = _repository()
     repertoire, ids = _build(repository)
     _seed_progress(repository, repertoire.id, [_due(ids["bb5"])])
-    delete_repertoire_subtree(repository, repertoire.id, [ids["bb5"]])
+    drop_nodes(repository, repertoire.id, [ids["bb5"]])
     assert ids["bb5"] not in {n.id for n in repository.load_repertoire(repertoire.id).root_node.walk()}
     assert repository.load_training_progress(repertoire.id, ids["bb5"], owner_user_id=tid("t-owner")) is None
     assert len(list(repository.iter_owner_training_progress(tid("t-owner")))) == 1
@@ -246,9 +245,9 @@ def test_dashboard_due_matches_trainable_personal_reviews(excluded):
     _seed_progress(repository, repertoire.id, [progress],
                    owner=tid("other") if excluded == "other-owner" else tid("t-owner"))
     if excluded == "disabled":
-        repository.update_opening_nodes(repertoire.id, [{"id": ids["bb5"], "is_enabled": False}])
+        store_node(repository, ids["bb5"], is_enabled=0)
     if excluded == "disabled-ancestor":
-        repository.update_opening_nodes(repertoire.id, [{"id": ids["nf3"], "is_enabled": False}])
+        store_node(repository, ids["nf3"], is_enabled=0)
     if excluded == "inactive":
         repository.set_repertoire_active(repertoire.id, False)
     else:
@@ -414,7 +413,7 @@ def test_stale_card_is_skipped():
     assert len(session.line_order) == 2
     # Build deletes the first card's target out from under the session.
     first_card = decode_card(session.line_order[0])
-    delete_repertoire_subtree(repository, repertoire.id, [first_card.last_target_id])
+    drop_nodes(repository, repertoire.id, [first_card.last_target_id])
     # The Build edit and the resumed read are separate HTTP requests in
     # production, each with its own service (a service caches the repertoire tree
     # for one request's lifetime). A fresh service reads the post-edit tree and
@@ -1287,7 +1286,7 @@ def test_due_windows_equal_two_mastery_queries_in_one_statement():
     rows[3].correct_attempts = 0  # weak takes priority over due
     rows[3].stability = 0.5
     _seed_progress(repository, repertoire.id, rows)
-    repository.update_opening_nodes(repertoire.id, [{"id": ids["d5"], "is_enabled": False}])
+    store_node(repository, ids["d5"], is_enabled=0)
     expected_now = repository.due_counts_by_repertoire(tid("t-owner"), now=NOW)
     until = NOW + timedelta(hours=24)
     expected_until = repository.due_counts_by_repertoire(tid("t-owner"), now=until)

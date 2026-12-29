@@ -10,19 +10,18 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, List, Optional
 
 from fsrs import Rating
 
-from prepforge_chess.core.models import Color, Repertoire, TrainingProgress
+from prepforge_chess.core.models import Color, TrainingProgress
 from prepforge_chess.core.sr_config import STATE_NEW
 from prepforge_chess.services.lichess_games import GameMatchSummary, determine_user_color, game_finish
 from prepforge_chess.services.progress import scheduling_reach
 from prepforge_chess.services.srs import is_flagged_miss, review
-from prepforge_chess.services.training_colour import owner_training_colour
 from prepforge_chess.services.workspace_view import build_workspace_payload
 from prepforge_chess.storage.ports import (
-    BuildStore, MissStore, RepertoireReader, RevertStore, TrainingColourStore,
+    BuildStore, MissStore, RepertoireReader, RevertStore,
 )
 from prepforge_chess.storage.repositories.repertoires import ROLE_RANK
 
@@ -44,43 +43,7 @@ def build_payload_for_viewer(
     return payload
 
 
-def refresh_health_badge_after_tree_edit(
-    store: TrainingColourStore, meta: Dict[str, Any], repertoire: Optional[Repertoire] = None
-) -> None:
-    """A tree edit changes what the owner has to train, so the owner's cached
-    Library badge is recomputed against the owner's progress, whoever edited.
-    ``repertoire`` is the tree the edit left, when the caller already holds it."""
-    repertoire = repertoire or store.load_repertoire(
-        meta["id"], hydrate=False, include_evaluations=False
-    )
-    if repertoire is None:
-        return
-    owner_training_colour(
-        store, repertoire, store.repertoire_reply_revision(meta["id"]), meta["owner_user_id"]
-    )
-
-
 # ------------------------------------------------------- Tree deletes and training
-
-
-def delete_repertoire_subtree(
-    store: BuildStore,
-    repertoire_id: str,
-    node_ids: List[str],
-    *,
-    receipt: Optional[tuple] = None,
-    promoted: Iterable[str] = (),
-) -> None:
-    """Delete nodes. The cards on them belong to the trainer and stay."""
-    if not node_ids:
-        if receipt is not None:
-            with store.edit_transaction() as conn:
-                store.write_user_setting(conn, *receipt)
-        return
-    with store.edit_transaction() as conn:
-        store.remove_opening_nodes(conn, repertoire_id, node_ids, promoted=promoted)
-        if receipt is not None:
-            store.write_user_setting(conn, *receipt)
 
 
 def delete_repertoire_and_archive_training(store: BuildStore, repertoire_id: str) -> None:

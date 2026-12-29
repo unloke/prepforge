@@ -17,9 +17,26 @@ as unread. Mark read advances monotonically and never acknowledges future writes
 Mutations capture the touched node rows before and after their write in the same
 transaction. Updates retain only changed fields; additions and deletions retain
 complete rows. This costs two batched point reads, independent of tree size.
-Measured SQLite route statement counts: load 8, mark prepared 12, annotations 9,
-disable branch 12. SQL regression tests distinguish these point reads from a
-complete tree hydration.
+SQL regression tests hold each route to a small number of point reads and tell
+them apart from a complete tree hydration.
+
+Every change made in Build is one edit in one queue, in the order the player made
+them: add, delete, note, draw, enable, mainline (`web-src/build-ops.js`). It shows at
+once, is kept on the device, and `POST /api/build/edits` applies the queue in that
+order under the repertoire's write lock (`services/build_edits.py`), reading only the
+lines the edits touch. Each edit is answered by its own id: a refused one is told once
+and holds nothing else back, one on a move deleted elsewhere is dropped, and a repeated
+request finds its receipts and changes nothing. Consecutive edits of one kind are one
+entry in Activity; every delete is its own, so each can be restored by itself.
+
+- A note carries the text the player started from. When somebody else changed it
+  meanwhile both texts stand.
+- Switching a line off marks the move itself; Train, Analyze, Scout, export and Atlas
+  leave out everything under a move that is off. Switching it on brings back what is
+  under it, except lines that were switched off by themselves.
+- A delete waits while its Undo card is open, also across a reload or another
+  repertoire. Ctrl/Cmd+Z takes back the last edit, whatever it was; a delete that is
+  already saved is restored the way Activity does it.
 
 Owners can invert an operation with a recorded difference. Restoration checks
 that the affected fields still equal the operation's result; unrelated later

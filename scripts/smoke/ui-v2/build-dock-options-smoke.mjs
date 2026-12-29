@@ -24,7 +24,7 @@ const NODES = [
   { id: "n0", parent_id: null, depth: 0, san: null, uci: null, fen: START, fen_before: null, fen_after: START, move_number: 1, ply: 0, move_side: "white", is_mainline: false, is_enabled: true, is_prepared: false, mastery: null, maia_probability: null },
   { id: "n1", parent_id: "n0", depth: 1, san: "e4", uci: "e2e4", fen: E4, fen_before: START, fen_after: E4, move_number: 1, ply: 1, move_side: "white", side_to_move: "black", source: "manual", is_mainline: true, is_enabled: true, is_prepared: false, mastery: null, maia_probability: null, arrows: [], circles: [] },
 ];
-const REP = { id: "rep-1", name: "Caro-Kann: Advance", color: "black", root_fen: START, notes: "", tags: [], is_active: true, team_id: null, visibility: "private", health: { trainable: 1, mastered: 0, weak: 0, due: 0, learning: 0, untrained: 1, mastery_pct: 0, shallow_lines: 0 } };
+const REP = { id: "rep-1", name: "Caro-Kann: Advance", color: "black", root_fen: START, notes: "", tags: [], is_active: true, team_id: null, visibility: "private", health: { trainable: 1, mastered: 0, weak: 0, due: 0, learning: 0, untrained: 1 } };
 const api = (path) => {
   if (path.startsWith("/api/build/activity")) return { revision: 1, entries: [], unread_nodes: [], truncated: false };
   if (path.startsWith("/api/build/discussions")) return { threads: [] };
@@ -44,12 +44,16 @@ const server = createServer(async (req, res) => {
   res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
   const url = new URL(req.url, "http://x");
   if (url.pathname.startsWith("/api/")) {
-    if (url.pathname === "/api/build/annotations") {
+    if (url.pathname === "/api/build/edits") {
       let body = "";
       for await (const chunk of req) body += chunk;
-      const saved = JSON.parse(body);
-      annotationWrites.push(saved);
-      Object.assign(NODES.find((node) => node.id === saved.node_id), { arrows: saved.arrows, circles: saved.circles });
+      for (const { node, arrows, circles } of JSON.parse(body).ops) {
+        annotationWrites.push({ arrows, circles });
+        Object.assign(NODES.find((stored) => stored.id === node), { arrows, circles });
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ revision: 1, role: "owner", nodes: [], removed: [], id_map: {}, revisions: {}, dropped: [], rejected: [] }));
+      return;
     }
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify(api(url.pathname)));
@@ -125,7 +129,7 @@ try {
   await page.mouse.up();
   await page.waitForTimeout(400);
   check(await arrow.count() > 0 && annotationWrites.length === 0, "a tap or a short hold must keep the marks");
-  const write = page.waitForResponse((response) => response.url().endsWith("/api/build/annotations"));
+  const write = page.waitForResponse((response) => response.url().endsWith("/api/build/edits"));
   await page.mouse.down();
   await write;
   await page.mouse.up();

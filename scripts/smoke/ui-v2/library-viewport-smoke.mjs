@@ -33,7 +33,7 @@ const FIXTURE_REPS = {
       color: "black",
       root_fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       notes: "", tags: [], is_active: true, team_id: null, visibility: "private",
-      recall_pct: 74, health: { trainable: 40, mastered: 20, weak: 6, due: 9, learning: 3, untrained: 2, mastery_pct: 50, shallow_lines: 1 },
+      recall_pct: 74, health: { trainable: 40, mastered: 20, weak: 6, due: 9, learning: 3, untrained: 2 },
     },
     {
       id: "rep-2",
@@ -41,7 +41,7 @@ const FIXTURE_REPS = {
       color: "white",
       root_fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       notes: "", tags: [], is_active: true, team_id: null, visibility: "private",
-      recall_pct: 93, health: { trainable: 30, mastered: 28, weak: 0, due: 0, learning: 2, untrained: 0, mastery_pct: 93, shallow_lines: 0 },
+      recall_pct: 93, health: { trainable: 30, mastered: 28, weak: 0, due: 0, learning: 2, untrained: 0 },
     },
     {
       id: "rep-3",

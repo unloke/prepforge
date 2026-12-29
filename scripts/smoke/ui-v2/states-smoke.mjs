@@ -91,7 +91,7 @@ const REPS = {
     id: "rep-1", name: "Caro-Kann: Advance", color: "black",
     root_fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
     notes: "", tags: [], is_active: true, team_id: null, visibility: "private",
-    health: { trainable: 10, mastered: 5, weak: 1, due: 2, learning: 1, untrained: 1, mastery_pct: 50, shallow_lines: 0 },
+    health: { trainable: 10, mastered: 5, weak: 1, due: 2, learning: 1, untrained: 1 },
   }],
   shared: [],
 };

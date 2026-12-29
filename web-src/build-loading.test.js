@@ -25,7 +25,7 @@ function harness() {
   const appState = {
     currentView: "dashboard", buildLoading: false,
     build: { repertoire_id: "A", nodes: [parent] },
-    buildCurrentNodeId: parent.id, buildNodeById: new Map([[parent.id, parent]]), buildPending: [],
+    buildCurrentNodeId: parent.id, buildNodeById: new Map([[parent.id, parent]]), buildOps: [],
   };
   const elements = new Map();
   const getElementById = (id) => {
@@ -104,7 +104,7 @@ describe("repertoire load isolation", () => {
     expect(h.board.legalMoves).toEqual([]);
     await h.move("e2e4");
     expect(h.optimisticBoardMove).not.toHaveBeenCalled();
-    expect(h.buildState.buildPending).toEqual([]);
+    expect(h.buildState.buildOps).toEqual([]);
     h.requests.get("B").resolve(payload("B"));
     await load;
     expect(h.buildState.build.repertoire_id).toBe("B");
@@ -176,15 +176,15 @@ describe("repertoire load isolation", () => {
   it("hydration applies the current sharing role without rewriting the Build URL", async () => {
     const appState = {
       buildLoading: true, build: null, buildNodeById: new Map(),
-      buildPending: [], buildPendingDeletes: [], buildIdMap: {},
+      buildOps: [], buildIdMap: {},
     };
     const syncWorkspaceUrl = vi.fn(), announceRepertoireChanged = vi.fn(), updateBuildReadOnlyUi = vi.fn();
     const hydrate = compile("async function hydrateBuild(", {
       ...asSlices(appState), coverageView: null, clearTimeout: vi.fn(), boards: {}, announceRepertoireChanged, updateBuildReadOnlyUi, LAST_BUILD_KEY: "", LAST_BUILD_SIDE_KEY: "", writeLayoutPref: vi.fn(), buildMastery: { refresh: vi.fn() },
       renderBuildRepHeader: vi.fn(), selectBuildNode: vi.fn(async () => {}),
-      reapplyPendingBuildNodes: vi.fn(), reapplyPendingBuildDeletes: vi.fn(),
+      reapplyBuildOps: vi.fn(),
       indexBuildNodes: (nodes) => new Map(nodes.map((node) => [node.id, node])),
-      resolveBuildId: (id) => id, buildOpMatchesRepertoire: () => true,
+      resolveBuildId: (id) => id, 
       renderBuildSync: vi.fn(), scheduleReplyMeasure: vi.fn(), syncWorkspaceUrl, hasPendingBuildOpsFor: () => false,
       setBuildSync: vi.fn(), scheduleBuildFlush: vi.fn(),
     });
@@ -219,12 +219,12 @@ describe("repertoire load isolation", () => {
 
   it("keeps unsaved cached-tree edits when their flush fails", async () => {
     const h = harness();
-    const pending = { tempId: "tmp-e4", parentRef: "A-root", node: { id: "tmp-e4" }, repertoire_id: "A" };
-    h.buildState.buildPending.push(pending);
+    const pending = { id: "tmp-e4", do: "add", parent: "A-root", uci: "e2e4", repertoire_id: "A" };
+    h.buildState.buildOps.push(pending);
     h.deps.hardFlushBuild.mockRejectedValueOnce(new Error("flush offline"));
     await h.edit("B");
     expect(h.deps.api).not.toHaveBeenCalled();
-    expect(h.buildState.buildPending).toEqual([pending]);
+    expect(h.buildState.buildOps).toEqual([pending]);
     expect(h.buildState.build.repertoire_id).toBe("A");
     expect(h.deps.setStatusError).toHaveBeenCalledWith("flush offline");
     expect(h.urlOperations).toEqual([

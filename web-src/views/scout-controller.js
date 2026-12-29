@@ -1,3 +1,4 @@
+import { queueBuildOp } from "../build-ops.js";
 import { appState, buildState, notices } from "../core/state.js";
 import { api, currentOwnerId, setStatus } from "../core/api.js";
 import { showInputModal } from "../core/modals.js";
@@ -143,6 +144,7 @@ async function ensureScoutView() {
       getBuildState: () => buildState.build,
       getBuildNodeById: (id) => buildState.buildNodeById.get(id),
       queueBuildAdd,
+      queueBuildOp,
       connectLichess: startLichessOAuth,
       openAnalyzeGame,
       openTrainPlayTwin,

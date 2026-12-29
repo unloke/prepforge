@@ -26,7 +26,7 @@ export function createScoutPrepWriter(deps) {
   const {
     api, setStatus, switchView, showInputModal, createRepertoirePrompt, editRepertoire,
     boardAfterMove, buildProvisionalNode, hardFlushBuild, selectBuildNode, resolveBuildId,
-    setBuildSync, notices, getBuildState, getBuildNodeById, queueBuildAdd,
+    setBuildSync, notices, getBuildState, getBuildNodeById, queueBuildAdd, queueBuildOp,
     rememberHandoff = () => {}, loadScoutModule, getScoutState, onPrepWritten = null,
   } = deps;
   // Covers the write too: a second click while the first line is still being
@@ -168,10 +168,8 @@ export function createScoutPrepWriter(deps) {
         if (existing.is_enabled === false) {
           // Enable this move and its ancestors only: the other lines you switched
           // off below it stay off.
-          try {
-            await api("/api/build/action", { method: "POST", body: { repertoire_id: repId, action: "enable_path", node_id: existing.id } });
-            existing.is_enabled = true;
-          } catch { complete = false; break; }
+          queueBuildOp({ do: "enable", node: existing.id, on: true, alone: true });
+          setBuildSync("dirty");
         }
         parentId = existing.id;
         parent = getBuildNodeById?.(parentId) || existing;

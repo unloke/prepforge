@@ -14,6 +14,7 @@
 // announces a write over BroadcastChannel — which is all a tree only its owner
 // writes ever needs (their other device catches up when they turn to it).
 
+import { uncutBuild } from "./build-ops.js";
 import { buildRole } from "./share-roles.js";
 
 export const LIVE_POLL_MS = 3000;
@@ -110,7 +111,7 @@ export function createBuildLive(deps) {
   let checkNow = false;
 
   const busy = () => !!(buildState.buildFlushing || buildState.buildMutationSaving
-    || buildState.buildAnnotationsSaving || buildState.buildLoading);
+    || buildState.buildLoading);
 
   function schedule(ms) {
     timers.clearTimeout(timer);
@@ -138,8 +139,7 @@ export function createBuildLive(deps) {
       );
     } catch (error) {
       // Queued edits report their own refusal first.
-      if (error?.status === 404 && buildState.build === build && !busy() && !buildState.buildPending?.length
-        && !buildState.buildPendingDeletes?.length) deps.onGone();
+      if (error?.status === 404 && buildState.build === build && !busy() && !buildState.buildOps?.length) deps.onGone();
       return;
     }
     // This tab wrote, navigated or started saving meanwhile: its own reply (or
@@ -155,7 +155,7 @@ export function createBuildLive(deps) {
     if (!(changes.revision > since)) return;
     lastChange = now();
     const selected = buildState.buildCurrentNodeId;
-    const { payload, selection } = applyBuildChanges(build, changes, selected);
+    const { payload, selection } = applyBuildChanges(uncutBuild(build), changes, selected);
     await hydrate(payload, String(selected).startsWith("tmp-") ? selected : selection);
     const text = remoteChangeNotice(changes, {
       tabId,

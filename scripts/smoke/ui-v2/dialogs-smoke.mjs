@@ -74,7 +74,7 @@ const check = (scenario, ok, label) => { if (!ok) failures.push(`${scenario}: ${
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const REP_ID = "rep-1";
 const ROOT_NODE = "node-root";
-const HEALTH = { trainable: 0, mastered: 0, weak: 0, due: 0, learning: 0, untrained: 0, mastery_pct: 0, shallow_lines: 0 };
+const HEALTH = { trainable: 0, mastered: 0, weak: 0, due: 0, learning: 0, untrained: 0 };
 const ME = { id: "u1", email: "dialogs@x.test", display_name: null, has_password: true };
 const FIXTURES = {
   "/api/build/activity": { revision: 1, entries: [], unread_nodes: [], truncated: false },

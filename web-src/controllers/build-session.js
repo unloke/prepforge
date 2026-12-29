@@ -17,7 +17,6 @@ import { ensureExplorerClient, explorerClient, explorerModule } from "../explore
 // outbox and its flushes) stays in app.js so it can run before this loads and on unload.
 
 import { coverageView, scheduleReplyMeasure } from "../coverage-entry.js";
-import { pokeBuildLive } from "../build-live.js";
 import { localBoardInfo } from "../chess-local.js";
 import { getSharedMaia3Provider } from "../engine/maia3-provider.js";
 import { isBrowserEngineAvailable } from "../engine/stockfish-provider.js";
@@ -34,9 +33,10 @@ import { postBuildWrite } from "../build-write.js";
 import { LAST_BUILD_KEY, LAST_BUILD_SIDE_KEY, writeLayoutPref } from "../build-layout-prefs.js";
 import { appState, buildState, trainState, boards, notices, START_FEN } from "../core/state.js";
 import { boardAfterMove, boardInfo, optimisticBoardMove } from "../board/ui.js";
-import { buildDockFolded, buildDockTab, buildOpMatchesRepertoire, buildProvisionalNode, buildView, deleteBuildNodeLocal,
-  explorerDb, explorerDrawerOpen, explorerEvalEngine, hasPendingBuildOpsFor, isBuildReadOnly, normalizeUci, queueBuildAdd,
-  reapplyPendingBuildDeletes, reapplyPendingBuildNodes, renderBuilderTree, renderBuildSync, resolveBuildId, sameFenPosition, setBuildInspector, storedBuildDockTab, setBuildSync } from "../build-entry.js";
+import { hasPendingBuildOpsFor, isBuildNodeOff, reapplyBuildOps, resolveBuildId } from "../build-ops.js";
+import { buildDockFolded, buildDockTab, buildProvisionalNode, buildView, deleteBuildNodeLocal, drawOnBuildNode, editBuild, enableBuildNode,
+  explorerDb, explorerDrawerOpen, explorerEvalEngine, isBuildReadOnly, makeBuildMainline, normalizeUci, noteBuildNode,
+  renderBuilderTree, renderBuildSync, sameFenPosition, setBuildInspector, storedBuildDockTab, setBuildSync } from "../build-entry.js";
 import { effectiveMaiaRating, effectiveStockfishDepth } from "../core/prefs.js";
 import { engineWidget, EXPLORER_EVAL_MAX_LINES } from "../core/engine.js";
 import { announceRepertoireChanged } from "../repertoire-changes.js";
@@ -89,10 +89,8 @@ async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = 
     // for ANOTHER tree (restored after a reload, or left by a failed flush)
     // stay on the device for their own repertoire; ops for THIS tree are
     // re-applied onto the fresh payload below.
-    // Stale undo windows from the old repertoire become no-ops (their commit
-    // guards on repertoire id), but their ids must not prune the new tree.
-    buildState.buildUndoDeletes = new Set();
-    buildState.buildUndoCommitByMove = new Map();
+    // An open Undo card belongs to the tree that is leaving: its delete goes out.
+    buildState.buildUndoCard?.();
     // buildIdMap is additive and tmp ids are tab-unique, so it stays: another
     // tree's queued children still need their parent translated.
     buildState.buildSyncState = "saved";
@@ -118,11 +116,7 @@ async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = 
   }
   // Merge local edits before selecting or painting anything. Selecting a server
   // ancestor first briefly moved the board backwards on every in-flight add.
-  reapplyPendingBuildNodes(
-    buildState.buildPending.filter((m) => buildOpMatchesRepertoire(m, payload.repertoire_id)),
-    buildState.buildIdMap,
-  );
-  reapplyPendingBuildDeletes();
+  reapplyBuildOps();
   renderBuildRepHeader();
   // The opening node must exist in this payload. A node that a concurrent edit
   // removed (an anchor passed in, or a stale selection) made selectBuildNode
@@ -912,66 +906,10 @@ function renderBuildBranchBar(options) {
   void ensureBuildView().then((view) => view.renderBuildBranchBar(options)).catch(() => {});
 }
 
-async function saveBuildAnnotations(arrows, circles) {
+function saveBuildAnnotations(arrows, circles) {
   if (activeViewName() !== "build" || isBuildReadOnly()) return;
-  if (!buildState.build || !buildState.buildCurrentNodeId) return;
-  const ownerId = currentOwnerId();
-  const generation = appState.ownerGeneration;
-  const isOwner = () => ownerId === currentOwnerId() && generation === appState.ownerGeneration;
-  const repertoireId = buildState.build.repertoire_id;
-  const selectedId = buildState.buildCurrentNodeId;
-  const idMap = buildState.buildIdMap;
-  const resolvedId = () => idMap?.[selectedId] || selectedId;
-  const slots = buildState.buildAnnotationSlots ||= new Map();
-  const key = JSON.stringify([ownerId, generation, repertoireId, resolvedId()]);
-  let slot = slots.get(key);
-  const node = buildState.buildNodeById.get(resolvedId());
-  if (!slot) {
-    slot = { confirmed: { arrows: (node?.arrows || []).slice(), circles: (node?.circles || []).slice() }, latest: null, task: null };
-    slots.set(key, slot);
-  }
-  slot.latest = { arrows: arrows.slice(), circles: circles.slice() };
-  if (node) Object.assign(node, slot.latest);
-  if (slot.task) return slot.task;
-  const previousSave = buildState.buildAnnotationsSaving;
-  const task = (async () => {
-    if (previousSave) await previousSave;
-    while (slot.latest && isOwner()) {
-      let snapshot;
-      try {
-        await hardFlushBuild();
-        if (!isOwner()) return;
-        snapshot = slot.latest;
-        slot.latest = null;
-        await postBuildWrite("/api/build/annotations", {
-          repertoire_id: repertoireId, node_id: resolvedId(), ...snapshot,
-        });
-        slot.confirmed = snapshot;
-      } catch (error) {
-        if (!isOwner()) return;
-        if (error.detail?.error === "node_deleted") pokeBuildLive();
-        setStatusError(`Annotations not saved: ${error.message}`);
-        // A failed prerequisite flush has not consumed latest yet.
-        if (!snapshot) slot.latest = null;
-      }
-      if (!isOwner()) return;
-      // Only the newest visible draft can repaint this position. An earlier
-      // success advances confirmation/revision without replaying an old drawing.
-      if (buildState.build?.repertoire_id === repertoireId) {
-        const visible = slot.latest || slot.confirmed;
-        const currentNode = buildState.buildNodeById.get(resolvedId());
-        if (currentNode) Object.assign(currentNode, visible);
-        if (resolveBuildId(buildState.buildCurrentNodeId) === resolvedId()) boards.build.setAnnotations(visible.arrows, visible.circles);
-      }
-    }
-  })();
-  slot.task = task;
-  buildState.buildAnnotationsSaving = task;
-  try { await task; }
-  finally {
-    slots.delete(key);
-    if (buildState.buildAnnotationsSaving === task) buildState.buildAnnotationsSaving = null;
-  }
+  const node = buildState.build && buildState.buildNodeById.get(buildState.buildCurrentNodeId);
+  if (node) drawOnBuildNode(node, arrows.slice(), circles.slice());
 }
 
 function canonicalBuildUci(fen, uci) {
@@ -1010,15 +948,6 @@ async function onBuildBoardMove(moveUci) {
     return;
   }
 
-  // Replaying a move whose old subtree is still inside its undo window: that delete
-  // hasn't reached the server yet, so the server still has the old child. Commit the
-  // delete NOW so it flushes BEFORE this re-add lands in the same batch — otherwise
-  // add-moves dedupes the replay into the still-living old node, and the queued
-  // delete then destroys it (taking the replayed move with it). This is the
-  // delete-before-add invariant, enforced across the undo-window boundary.
-  const parkedDeleteCommit = buildState.buildUndoCommitByMove.get(`${parentId}:${moveUci}`);
-  if (parkedDeleteCommit) parkedDeleteCommit();
-
   // Dedupe (parity with the server): replaying an existing line just navigates to
   // the child — no provisional node, no dirty state.
   const existing = (typeof buildChildrenOf === "function" ? buildChildrenOf(parentId) : buildState.build.nodes).find(
@@ -1040,11 +969,8 @@ async function onBuildBoardMove(moveUci) {
 
   const node = buildProvisionalNode(parent, moveUci, after);
   buildState.buildJustAddedId = node.id;
-  buildState.buildAddedIds.push({ repertoireId: buildState.build.repertoire_id, id: node.id });
-  queueBuildAdd(node);
+  editBuild({ do: "add", shown: node });
   await selectBuildNode(node.id);
-  setBuildSync("dirty");
-  scheduleBuildFlush();
 }
 
 // A move played in a few of many games is rare, not absent: "<1%", never "0%".
@@ -1246,7 +1172,7 @@ async function generateFromCurrentNode() {
     setStatusError("Select a position before generating moves.");
     return;
   }
-  if (selected.is_enabled === false) {
+  if (isBuildNodeOff(selected)) {
     setStatusError("Enable this branch before generating moves.");
     return;
   }
@@ -1445,7 +1371,7 @@ function openNodeContextMenu(event, nodeId) {
     [...trainBranchMenuItem(buildState.build?.nodes, nodeId, buildState.build?.color), ["generate", "Generate moves…"]],
     [
       ...(node.is_mainline || !node.parent_id ? [] : [["set_mainline", "Set as mainline"]]),
-      node.is_enabled ? ["disable_branch", "Disable branch"] : ["enable_branch", "Re-enable branch"],
+      isBuildNodeOff(node) ? ["enable_branch", "Re-enable branch"] : ["disable_branch", "Disable branch"],
     ],
     [["add_comment", node.comment ? "Edit note…" : "Add note…"]],
     [["copy_fen", "Copy FEN"], ["copy_line_pgn", "Copy line PGN"]],
@@ -1487,40 +1413,38 @@ function openNodeContextMenu(event, nodeId) {
 
 async function handleNodeContextAction(action, nodeId) {
   closeNodeContextMenu();
-  let node = buildState.buildNodeById.get(nodeId);
+  const node = buildState.buildNodeById.get(nodeId);
   if (!node) return;
-  // Delete is local-first (and confirmation-free): prune the subtree from the
-  // client tree immediately and let the debounced flush tell the server. No
-  // hard flush — the delete queue handles tmp/real resolution itself.
-  if (action === "delete") {
-    await deleteBuildNodeLocal(nodeId);
+  // Edits show at once and save by themselves, offline too (build-ops.js).
+  if (action === "delete") return deleteBuildNodeLocal(nodeId);
+  const edit = {
+    set_mainline: () => makeBuildMainline(node),
+    disable_branch: () => enableBuildNode(node, false),
+    enable_branch: () => enableBuildNode(node, true),
+  }[action];
+  if (edit) {
+    edit();
+    return renderBuilderTree();
+  }
+  if (action === "add_comment") {
+    await showInputModal({
+      title: `Note on ${nodeMenuHeading(node)}`,
+      okLabel: "Save",
+      fields: [
+        { name: "comment", label: "Note", type: "textarea", default: node.comment || "" },
+      ],
+      onSubmit: (result, close) => {
+        const now = buildState.buildNodeById.get(resolveBuildId(nodeId));
+        if (!now) throw new Error("This move was deleted elsewhere.");
+        // What the note said when the dialog opened: a teammate's text since then stays.
+        noteBuildNode(now, result.comment, node.comment || "");
+        close(result);
+        renderBuilderTree();
+      },
+    });
     return;
   }
-  // Every other action references the node by id on the server (or, for generate,
-  // anchors apply-plan on it). Drain pending local moves so a tmp id is real, then
-  // resolve this node's id (it may have just been minted locally) + re-read it.
   try {
-    await hardFlushBuild();
-  } catch (error) {
-    setStatusError(error.message);
-    return;
-  }
-  nodeId = resolveBuildId(nodeId);
-  node = buildState.buildNodeById.get(nodeId) || node;
-  try {
-    if (action === "train_branch") return trainBranchFromNode(nodeId);
-    if (action === "generate") {
-      // The flush above may have reconciled/removed this node. Never anchor Generate
-      // on a node that no longer exists (it would open a modal that silently can't
-      // apply). Select through the normal path so board + tree + current id stay in sync.
-      if (!buildState.buildNodeById.has(nodeId)) {
-        setStatus("That position is gone. Pick another.");
-        return;
-      }
-      await selectBuildNode(nodeId);
-      await generateFromCurrentNode();
-      return;
-    }
     if (action === "copy_fen") {
       await navigator.clipboard.writeText(node.fen);
       setStatus("FEN copied");
@@ -1532,33 +1456,20 @@ async function handleNodeContextAction(action, nodeId) {
       setStatus("Line PGN copied");
       return;
     }
-    if (action === "add_comment") {
-      const repertoireId = buildState.build.repertoire_id;
-      await showInputModal({
-        title: `Note on ${nodeMenuHeading(node)}`,
-        okLabel: "Save",
-        fields: [
-          { name: "comment", label: "Note", type: "textarea", default: node.comment || "" },
-        ],
-        onSubmit: async (result, close) => {
-          const payload = await postBuildWrite("/api/build/action", {
-            repertoire_id: repertoireId, node_id: nodeId, action, value: result.comment,
-          });
-          if (buildState.build?.repertoire_id === repertoireId) await hydrateBuild(payload, nodeId);
-          close(result);
-          setStatus("Note saved");
-        },
-      });
+    // Train and Generate work on what the server has.
+    await hardFlushBuild();
+    nodeId = resolveBuildId(nodeId);
+    if (action === "train_branch") return trainBranchFromNode(nodeId);
+    // The flush above may have reconciled/removed this node. Never anchor Generate
+    // on a node that no longer exists (it would open a modal that silently can't
+    // apply). Select through the normal path so board + tree + current id stay in sync.
+    if (!buildState.buildNodeById.has(nodeId)) {
+      setStatus("That position is gone. Pick another.");
       return;
     }
-    const repertoireId = buildState.build.repertoire_id;
-    const payload = await postBuildWrite("/api/build/action", { repertoire_id: repertoireId, node_id: nodeId, action, value: null });
-    // Another repertoire opened meanwhile: this answer must not reopen the old one.
-    if (buildState.build?.repertoire_id !== repertoireId) return;
-    await hydrateBuild(payload, nodeId);
-    setStatus("Node updated");
+    await selectBuildNode(nodeId);
+    await generateFromCurrentNode();
   } catch (error) {
-    if (error.detail?.error === "node_deleted") pokeBuildLive();
     setStatusError(error.message);
   }
 }
@@ -1600,7 +1511,7 @@ export async function exportBuild(repertoireId = buildState.build?.repertoire_id
     return;
   }
   if (repertoireId !== buildState.build?.repertoire_id &&
-      [buildState.buildPending, buildState.buildPendingDeletes].some((ops) => ops?.some((op) => buildOpMatchesRepertoire(op, repertoireId)))) {
+      hasPendingBuildOpsFor(repertoireId)) {
     setStatusError("Open this repertoire to sync your latest moves, then export.");
     return;
   }

@@ -9,7 +9,8 @@ honest without a type checker:
   with a port, never with the whole repository;
 * a function or class may use only its port's members on that parameter, and
   may pass it on only to a callee whose port asks for no more;
-* a tree delete reaches training state only through ``services.workflows``.
+* deleting a repertoire, with the training totals it keeps, happens only in
+  ``services.workflows``.
 """
 from __future__ import annotations
 
@@ -221,12 +222,12 @@ def test_consumers_use_only_their_port():
     assert found == []
 
 
-# Tree deletes and the training cleanup they need meet only in the named
-# workflows, so no router or service can delete nodes and skip the cleanup.
-WORKFLOW_ONLY = set(_members("TrainingCleanupStore")) | {"remove_opening_nodes", "remove_repertoire", "revert_op"}
+# Deleting a repertoire and the training cleanup it needs meet only in the named
+# workflows, so no router or service can do one without the other.
+WORKFLOW_ONLY = set(_members("TrainingCleanupStore")) | {"remove_repertoire", "revert_op"}
 
 
-def test_tree_deletes_and_training_cleanup_meet_only_in_workflows():
+def test_repertoire_deletes_and_training_cleanup_meet_only_in_workflows():
     stray = [
         f"{module}:{node.lineno} .{node.attr}"
         for module, tree in _modules().items() if module != "prepforge_chess.services.workflows"

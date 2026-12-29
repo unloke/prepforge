@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 PLAYED_SESSIONS_KEY = "recap.replaced_sessions"
 BUILD_RECEIPT_PREFIX = "build-receipt:"
+EDIT_RECEIPT_PREFIX = BUILD_RECEIPT_PREFIX + "edits:"
 BUILD_RECEIPTS_KEPT = 32
 
 
@@ -79,6 +80,19 @@ class SettingsRepository(Repository):
                     t.user_settings.c.key.in_(stale_keys),
                 )
             )
+
+    def edit_receipts(self, conn: Connection, user_id: str) -> Dict[str, Any]:
+        """What the kept requests of Build's edit queue did: edit id to the revision
+        it is part of and the node it made."""
+        settings = t.user_settings
+        rows = conn.scalars(select(settings.c.value_json).where(
+            settings.c.user_id == user_id, settings.c.key.like(f"{EDIT_RECEIPT_PREFIX}%"),
+        )).all()
+        return {edit_id: did for value in rows for edit_id, did in _json_load(value, {}).items()}
+
+    def write_edit_receipt(self, conn: Connection, user_id: str, did: Dict[str, Any]) -> None:
+        if did:
+            self.write_user_setting(conn, user_id, EDIT_RECEIPT_PREFIX + next(iter(did)), did)
 
     def lock_user_setting(
         self, conn: Connection, user_id: str, key: str, default: Any = None

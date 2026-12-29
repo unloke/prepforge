@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from api_helpers import csrf_headers
+from api_helpers import csrf_headers, store_node
 
 
 def _answered_now() -> str:
@@ -119,7 +119,7 @@ def test_new_user_sees_empty_owner_scoped_workspace(client):
 def test_repertoire_listing_carries_only_what_a_row_draws(client):
     """The listing is the most-fetched API response (several times per boot), so
     it ships the row's fields and nothing else. root_fen/notes/tags were never
-    read by the app; the health badge keeps its counts but not its cache
+    read by the app; the health badge is its counts and nothing
     bookkeeping (computed_at/revision) or the undrawn shallow-line count."""
     _register(client, "trim@example.com", display_name="Trim")
     client.post(
@@ -131,8 +131,7 @@ def test_repertoire_listing_carries_only_what_a_row_draws(client):
     assert set(rep) == {"id", "name", "color", "health", "recall_pct", "is_active", "shared", "unread"}
     health = rep["health"]
     if health is not None:
-        assert set(health) == {"trainable", "untrained", "learning", "weak", "due", "mastered", "computed_at"}
-        assert "revision" not in health and "shallow_lines" not in health
+        assert set(health) == {"trainable", "untrained", "learning", "weak", "due", "mastered"}
 
 
 def test_dashboard_recap_counts_this_weeks_reviews(client):
@@ -213,7 +212,7 @@ def test_dashboard_recap_uses_library_mastery_buckets(client):
     library = client.get("/api/repertoires").json()["repertoires"][0]["health"]
     assert (library["mastered"], library["weak"]) == (1, 0)
 
-    repo.update_opening_nodes(rep_id, [{"id": added["selected_node_id"], "is_enabled": False}])
+    store_node(repo, added["selected_node_id"], is_enabled=0)
     recap = client.get("/api/dashboard").json()["recap"]
     assert (recap["mastered_now"], recap["weak_now"]) == (0, 0)
 
@@ -721,7 +720,6 @@ def test_add_moves_appends_batch_and_returns_id_map(client):
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["nodes_total"] == 3  # root + 2 moves
-    assert body["summary"]["added_nodes"] == 2
     id_map = body["id_map"]
     assert set(id_map) == {"tmp-1", "tmp-2"}
     by_id = {n["id"]: n for n in body["nodes"]}

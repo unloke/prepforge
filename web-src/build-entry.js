@@ -8,7 +8,9 @@ import { stockfishBudget } from "./engine/compute-budget.js";
 import { EXPLORER_EVAL_MAX_LINES, engineWantedIn, engineWidget } from "./core/engine.js";
 import { hooks } from "./core/hooks.js";
 import { renderSyncChip } from "./sync-chip.js";
-import { showUndoToast } from "./undo.js";
+import { UNDO_TOAST_MS, showUndoToast } from "./undo.js";
+import { buildOpMatchesRepertoire, cancelBuildDelete, queueBuildOp, releaseBuildDelete, resolveBuildId } from "./build-ops.js";
+import { postBuildWrite } from "./build-write.js";
 import { createBuildLive } from "./build-live.js";
 import { enterOnce } from "./list-enter.js";
 
@@ -350,49 +352,9 @@ export function someEnabledChildOf(parentId) {
   return buildState.build.nodes.some((n) => n.parent_id === parentId && n.is_enabled);
 }
 
-// Resolve a possibly-stale `tmp-` id to its real id once a flush has reconciled
-// the tree. Queued deletes are `{ id, repertoire_id }` entries (see
-// queueBuildDelete) so they carry their target too; plain ids still work.
-export function resolveBuildId(ref) {
-  const id = ref && typeof ref === "object" ? ref.id : ref;
-  return (id && buildState.buildIdMap[id]) || id;
-}
-
-// R-02: every queued op records WHICH repertoire it belongs to. A flush may
-// only send ops for the repertoire it is flushing; anything else stays queued
-// for its own tree, so restored work can never land in the wrong opening.
-export function buildOpMatchesRepertoire(entry, repertoireId) {
-  return String(entry.repertoire_id) === String(repertoireId);
-}
-
-export function queueBuildDelete(nodeId) {
-  buildState.buildPendingDeletes.push({
-    id: nodeId,
-    repertoire_id: buildState.build ? buildState.build.repertoire_id : null,
-  });
-}
-
-// Insert a provisional node and queue its add. R-02: the target repertoire
-// travels with the op, so a restored queue never lands in another tree.
+// Show a provisional move and queue its add under its own temporary id.
 export function queueBuildAdd(node) {
-  // A save can acknowledge the parent while local move calculation awaits.
-  node.parent_id = resolveBuildId(node.parent_id);
-  buildState.build.nodes.push(node);
-  buildState.buildNodeById.set(node.id, node);
-  buildState.buildPending.push({
-    tempId: node.id,
-    parentRef: node.parent_id,
-    uci: node.uci,
-    node,
-    repertoire_id: buildState.build.repertoire_id,
-  });
-}
-
-export function hasPendingBuildOpsFor(repertoireId) {
-  return (
-    buildState.buildPending.some((m) => buildOpMatchesRepertoire(m, repertoireId)) ||
-    buildState.buildPendingDeletes.some((entry) => buildOpMatchesRepertoire(entry, repertoireId))
-  );
+  return queueBuildOp({ id: node.id, do: "add", parent: node.parent_id, uci: node.uci, shown: node });
 }
 
 // Re-read the open repertoire's tree from the server. This is the one hydrateBuild
@@ -478,95 +440,99 @@ export function buildProvisionalNode(parent, uci, after) {
   };
 }
 
-// Re-insert still-pending provisional nodes onto the freshly hydrated tree (which
-// dropped them when it rebuilt buildNodeById from the server payload). Insertion
-// order preserves parent-before-child, so a tmp parent re-inserted earlier in the
-// loop is already present for its child.
-export function reapplyPendingBuildNodes(pending, idMap) {
-  if (!pending.length) return;
-  for (const entry of pending) {
-    const node = entry.node;
-    // A restored queue may already have materialised this node.
-    if (!node || buildState.buildNodeById.has(node.id)) continue;
-    const realParent = idMap[entry.parentRef] || entry.parentRef;
-    entry.parentRef = realParent;
-    node.parent_id = realParent;
-    const parent = buildState.buildNodeById.get(realParent);
-    if (parent) node.depth = (parent.depth || 0) + 1;
-    // Dedupe: the server may have already materialised this child (e.g. the same
-    // line existed). If so, adopt the real id and drop the provisional.
-    const dup = buildState.build.nodes.find(
-      (n) => n.parent_id === realParent && n.uci === node.uci && n.id !== node.id
-    );
-    if (dup) {
-      buildState.buildIdMap[node.id] = dup.id;
+// An edit the player made here: shown, saved with the next flush, and first in line
+// for Ctrl/Cmd+Z. ``inverse`` are the edits that take it back; an add and a delete
+// need none.
+export function editBuild(fields, inverse = []) {
+  const op = fields.do === "add" ? queueBuildAdd(fields.shown) : queueBuildOp(fields);
+  buildState.buildEdits.push({ op, inverse });
+  if (buildState.buildEdits.length > 100) buildState.buildEdits.shift();
+  setBuildSync("dirty");
+  hooks.build.scheduleBuildFlush();
+  return op;
+}
+
+// ``was`` is the text the player started from.
+export function noteBuildNode(node, text, was) {
+  // No database keeps a NUL or half of a surrogate pair, and one refuses the save.
+  const value = text.replaceAll("\0", "").replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "");
+  if (value === was) return;
+  editBuild({ do: "note", node: node.id, value, was }, [{ do: "note", node: node.id, value: was, was: value }]);
+}
+
+export function drawOnBuildNode(node, arrows, circles) {
+  editBuild({ do: "draw", node: node.id, arrows, circles },
+    [{ do: "draw", node: node.id, arrows: node.arrows || [], circles: node.circles || [] }]);
+}
+
+export function enableBuildNode(node, on, { alone = false } = {}) {
+  const undo = [];
+  if (!on) undo.push({ do: "enable", node: node.id, on: true, alone: true });
+  else for (let n = node; n; n = buildState.buildNodeById.get(n.parent_id)) {
+    if (n.is_enabled === false) undo.push({ do: "enable", node: n.id, on: false });
+  }
+  editBuild({ do: "enable", node: node.id, on, alone }, undo);
+}
+
+export function makeBuildMainline(node) {
+  const before = buildState.build.nodes.find((n) => n.parent_id === node.parent_id && n.is_mainline);
+  editBuild({ do: "mainline", node: node.id }, before ? [{ do: "mainline", node: before.id }] : []);
+}
+
+// Ctrl/Cmd+Z in Repertoire: take back the last change made here to the open
+// repertoire, whatever it was. Changes that are gone or in another tree are skipped.
+export async function undoBuildEdit() {
+  if (!buildState.build || isBuildReadOnly()) return;
+  const edits = buildState.buildEdits;
+  while (edits.length) {
+    const { op, inverse } = edits.pop();
+    if (!buildOpMatchesRepertoire(op, buildState.build.repertoire_id)) continue;
+    if (op.do === "delete") {
+      if (await undoBuildDelete(op)) return;
       continue;
     }
-    buildState.build.nodes.push(node);
-    buildState.buildNodeById.set(node.id, node);
-  }
-}
-
-// Collect a subtree (the flat list keys children by parent_id) and remove it
-// from the local tree. Returns the removed ids; rendering is the caller's job.
-export function pruneLocalBuildSubtree(rootId) {
-  const byParent = new Map();
-  for (const n of buildState.build.nodes) {
-    if (n.parent_id == null) continue;
-    const list = byParent.get(n.parent_id);
-    if (list) list.push(n.id); else byParent.set(n.parent_id, [n.id]);
-  }
-  const doomed = new Set([rootId]), stack = [rootId];
-  while (stack.length) for (const cid of byParent.get(stack.pop()) || []) if (!doomed.has(cid)) { doomed.add(cid); stack.push(cid); }
-  buildState.build.nodes = buildState.build.nodes.filter((n) => !doomed.has(n.id));
-  for (const id of doomed) buildState.buildNodeById.delete(id);
-  return doomed;
-}
-
-// Re-prune subtrees whose delete is still queued after a hydrate resurrected
-// them (the server hasn't seen the delete yet). Mirrors reapplyPendingBuildNodes
-// for the delete half of the local-first queue.
-export function reapplyPendingBuildDeletes() {
-  // Undo-window prunes count too: the server still has those subtrees, so a
-  // hydrate resurrects them just like queued-but-unflushed deletes.
-  const ids = [
-    ...buildState.buildPendingDeletes.filter((entry) =>
-      buildOpMatchesRepertoire(entry, buildState.build.repertoire_id),
-    ),
-    ...buildState.buildUndoDeletes,
-  ];
-  if (!buildState.build || !ids.length) return;
-  for (const id of ids) {
-    const resolved = resolveBuildId(id);
-    const node = buildState.buildNodeById.get(resolved);
+    const node = buildState.buildNodeById.get(resolveBuildId(op.do === "add" ? op.id : op.node));
     if (!node) continue;
-    pruneLocalBuildSubtree(resolved);
-  }
-}
-
-// Ctrl/Cmd+Z in Repertoire: take back the newest move this tab added to the
-// open repertoire through the ordinary local-first delete below (its Undo card
-// puts it back). Moves already gone, or another repertoire's, are skipped.
-export async function undoLastBuildAdd() {
-  if (!buildState.build || isBuildReadOnly()) return;
-  const host = document.getElementById("build-undo");
-  if (host && !host.hidden && host.dataset.undoKind === "delete") { host.querySelector("[data-inline-undo]")?.click(); return; }
-  const added = buildState.buildAddedIds;
-  while (added.length) {
-    const entry = added.pop();
-    const id = resolveBuildId(entry.id);
-    if (entry.repertoireId !== buildState.build.repertoire_id || !buildState.buildNodeById.has(id)) continue;
-    await deleteBuildNodeLocal(id, { isUndo: true });
+    if (op.do === "add") return deleteBuildNodeLocal(node.id, { isUndo: true });
+    if (!inverse.length) continue;
+    for (const fields of inverse) queueBuildOp(fields);
+    setBuildSync("dirty");
+    hooks.build.scheduleBuildFlush();
+    renderBuilderTree();
+    await hooks.build.selectBuildNode(node.id);
     return;
   }
   setStatus("Nothing to undo");
 }
 
-// Local-first delete (no confirmation by design — pruning lines is a routine
-// Build edit, and the flush model makes it cheap): drop the subtree from the
-// client tree immediately, cancel any pending adds inside it, and queue the
-// subtree root for the debounced delete flush. A node that never reached the
-// server (its add is still pending) is cancelled outright — no server op at all.
+// While the Undo card shows, Ctrl+Z is that button. A delete waiting for a connection
+// is simply not sent; a saved one is restored by the server, as Activity does it.
+async function undoBuildDelete(op) {
+  if (op.held) {
+    document.querySelector("#build-undo [data-inline-undo]")?.click();
+    return true;
+  }
+  await buildState.buildFlushing?.catch(() => {});
+  if (cancelBuildDelete(op)) {
+    renderBuilderTree();
+    hooks.build.syncViewHeads();
+    return true;
+  }
+  const revision = buildState.buildRevisions[op.id];
+  if (!revision) return false;
+  const { repertoire_id } = op;
+  try {
+    const payload = await postBuildWrite("/api/build/activity/revert", { repertoire_id, revision });
+    if (buildState.build?.repertoire_id === repertoire_id) await hooks.build.session.hydrateBuild(payload, buildState.buildCurrentNodeId);
+  } catch (error) {
+    setStatusError(error.message);
+  }
+  return true;
+}
+
+// Delete a move and its line at once, without a question: the card offers Undo, and
+// the delete waits in the queue until that card closes. Leaving the tab, opening
+// another repertoire or losing the connection does not close it early or forget it.
 export async function deleteBuildNodeLocal(nodeId, { isUndo = false } = {}) {
   const node = buildState.buildNodeById.get(nodeId);
   if (!node || !buildState.build) return;
@@ -574,86 +540,39 @@ export async function deleteBuildNodeLocal(nodeId, { isUndo = false } = {}) {
     setStatus("Can't delete the starting position");
     return;
   }
-  const repId = buildState.build.repertoire_id;
-  const parentId = node.parent_id;
-  const prevSelection = buildState.buildCurrentNodeId;
-  const prevBranchChoice = buildState.buildBranchChoiceId;
-  const nodesBefore = buildState.build.nodes;
-  const doomed = pruneLocalBuildSubtree(nodeId);
-  const removedNodes = nodesBefore.filter((n) => doomed.has(n.id));
-  // Park pending adds inside the subtree with the undo entry. If the root itself
-  // was one of them the server never saw it, so no delete needs to flush for it;
-  // descendants of a real root are deleted server-side by the subtree delete anyway.
-  const rootWasLocalOnly = buildState.buildPending.some((m) => m.tempId === nodeId);
-  const parkedAdds = buildState.buildPending.filter((m) => doomed.has(m.tempId));
-  buildState.buildPending = buildState.buildPending.filter((m) => !doomed.has(m.tempId));
-  if (buildState.buildBranchChoiceId && doomed.has(buildState.buildBranchChoiceId)) {
-    buildState.buildBranchChoiceId = null;
-  }
-  // Publish the tombstone and rebuild before selecting: selection only moves
-  // the existing DOM mark, and its board lookup can yield to a save response.
-  buildState.buildUndoDeletes.add(nodeId);
+  const before = { selection: buildState.buildCurrentNodeId, branch: buildState.buildBranchChoiceId };
+  buildState.buildUndoCard?.();
+  const op = queueBuildOp({ do: "delete", node: nodeId, held: true, until: Date.now() + UNDO_TOAST_MS });
+  if (!isUndo) buildState.buildEdits.push({ op, inverse: [] });
+  const moves = buildState.buildCuts.get(op.id)?.length || 1;
+  if (!buildState.buildNodeById.has(buildState.buildBranchChoiceId)) buildState.buildBranchChoiceId = null;
+  setBuildSync("dirty");
+  hooks.build.scheduleBuildFlush();
+  // Rebuild before selecting: selection only moves the existing mark, and its board
+  // lookup can yield to a save's answer.
   renderBuilderTree();
   hooks.build.syncViewHeads();
-  if (doomed.has(buildState.buildCurrentNodeId)) {
-    await hooks.build.selectBuildNode(parentId);
-  }
-  // The delete doesn't queue for the server until the undo window closes; until
-  // then it lives in buildUndoDeletes so a reconcile re-hydrate re-prunes it.
-  // Keyed by the deleted move's slot so a replay of the SAME move can commit this
-  // delete first (see onBuildBoardMove). The slot is freed in both settle paths.
-  const undoMoveKey = `${parentId}:${node.uci}`;
-  const extra = doomed.size > 1 ? `${doomed.size} moves` : "";
-  const title = isUndo ? `Undid ${node.san || "move"}` : `${node.san || "Move"} deleted`;
-  const undoCommit = showUndoToast({
+  if (!buildState.buildNodeById.has(buildState.buildCurrentNodeId)) await hooks.build.selectBuildNode(node.parent_id);
+  buildState.buildUndoCard = showUndoToast({
     host: document.getElementById("build-undo"),
-    title,
-    message: extra,
+    title: isUndo ? `Undid ${node.san || "move"}` : `${node.san || "Move"} deleted`,
+    message: moves > 1 ? `${moves} moves` : "",
     onCommit: () => {
-      buildState.buildUndoCommitByMove.delete(undoMoveKey);
-      buildState.buildUndoDeletes.delete(nodeId);
-      if (!buildState.build || buildState.build.repertoire_id !== repId) return;
-      if (!rootWasLocalOnly) queueBuildDelete(nodeId);
-      if (buildState.buildPending.length || buildState.buildPendingDeletes.length) {
-        hooks.build.setBuildSync("dirty");
-        hooks.build.scheduleBuildFlush();
-      }
+      buildState.buildUndoCard = null;
+      releaseBuildDelete(op);
+      hooks.build.scheduleBuildFlush();
     },
     onUndo: async () => {
-      buildState.buildUndoCommitByMove.delete(undoMoveKey);
-      buildState.buildUndoDeletes.delete(nodeId);
-      if (!buildState.build || buildState.build.repertoire_id !== repId) return;
-      for (const n of removedNodes) {
-        if (!buildState.buildNodeById.has(n.id)) {
-          buildState.build.nodes.push(n);
-          buildState.buildNodeById.set(n.id, n);
-        }
-      }
-      for (const m of parkedAdds) {
-        // The parent may have reconciled tmp -> real while the add was parked.
-        m.parentRef = resolveBuildId(m.parentRef);
-        m.node.parent_id = m.parentRef;
-        buildState.buildPending.push(m);
-      }
-      if (
-        !buildState.buildBranchChoiceId &&
-        prevBranchChoice &&
-        buildState.buildNodeById.has(prevBranchChoice)
-      ) {
-        buildState.buildBranchChoiceId = prevBranchChoice;
-      }
+      buildState.buildUndoCard = null;
+      buildState.buildEdits = buildState.buildEdits.filter((edit) => edit.op !== op);
+      if (isUndo) buildState.buildEdits.push({ op: { ...op, id: nodeId, do: "add" }, inverse: [] });
+      const back = cancelBuildDelete(op);
+      hooks.build.scheduleBuildFlush();
+      if (!back) return;
+      if (buildState.buildNodeById.has(before.branch)) buildState.buildBranchChoiceId ||= before.branch;
       renderBuilderTree();
       hooks.build.syncViewHeads();
-      if (prevSelection && buildState.buildNodeById.has(prevSelection)) {
-        await hooks.build.selectBuildNode(prevSelection);
-      }
-      if (parkedAdds.length) {
-        hooks.build.setBuildSync("dirty");
-        hooks.build.scheduleBuildFlush();
-      }
+      if (buildState.buildNodeById.has(before.selection)) await hooks.build.selectBuildNode(before.selection);
     },
   });
-  const host = document.getElementById("build-undo");
-  if (host) host.dataset.undoKind = isUndo ? "add" : "delete";
-  buildState.buildUndoCommitByMove.set(undoMoveKey, undoCommit);
 }
