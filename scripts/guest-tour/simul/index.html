@@ -146,7 +146,7 @@ const Chess = (() => {
     }
     v += mob + (wb > 1 ? 25 : 0) - (bb > 1 ? 25 : 0);
     for (let f = 0; f < 8; f++) { if (wf[f] > 1) v -= 14; if (bf[f] > 1) v += 14; if (wf[f] && !wf[f - 1] && !wf[f + 1]) v -= 12; if (bf[f] && !bf[f - 1] && !bf[f + 1]) v += 12; }
-    return (side ? -v : v) + 12;
+    return Math.round(side ? -v : v) + 12;
   }
   const SIZE = 1 << 17, tk = new Uint32Array(SIZE), tm = new Int32Array(SIZE), ts = new Int16Array(SIZE), td = new Int8Array(SIZE), tf = new Uint8Array(SIZE), hist = new Int32Array(1 << 14), kill = new Int32Array(64);
   let count = 0, cap = Infinity;
@@ -207,17 +207,17 @@ const Chess = (() => {
   // The outside speaks of moves as { from, to, pro } on 64 squares.
   const wrap = (m) => ({ m, from: out64(m & 127), to: out64((m >> 7) & 127), pro: m >> 14 }), unwrap = ({ from, to, pro = 0 }) => in88(from) | in88(to) << 7 | pro << 14;
   // The best move, and for every legal one whether it gives away less than each margin.
-  function weigh({ nodes = 40000, depth = 6, margin = 65, tight = 28 } = {}) {
+  function weigh({ nodes = 40000, depth = 7, margin = 65, tight = 28 } = {}) {
     const all = legal(); if (!all.length) return { best: null, score: inCheck() ? -30000 : 0, sound: [], close: [] };
     hist.fill(0); kill.fill(0);
     let best = all[0], score = 0, reached = 0; count = 0;
     for (let d = 1; d <= depth; d++) {
-      cap = d < 4 ? Infinity : nodes; if (d >= 4 && count > nodes / 3) break;
+      cap = d < 6 ? Infinity : nodes; if (d >= 6 && count > nodes / 4) break;
       let a = -30001, top = 0; const list = [best, ...all.filter((m) => m !== best)];
       for (const m of list) { make(m); let s = a > -30001 ? -search(d - 1, -a - 1, -a, 1, true) : 1e9; if (s > a && count <= cap) s = -search(d - 1, -30001, -a, 1, true); undo(); if (count > cap) break; if (s > a) { a = s; top = m; } }
       if (count > cap) break; best = top; score = a; reached = d;
     }
-    cap = Infinity; const spent = count, d = Math.min(4, reached), sound = [], close = [];
+    cap = Infinity; const spent = count, d = Math.min(5, reached), sound = [], close = [];
     const holds = (m, floor) => { make(m); const s = -search(d - 1, -floor, -floor + 1, 1, true); undo(); return s >= floor; };
     for (const m of all) if (m === best || holds(m, score - margin)) { sound.push(m); if (m === best || holds(m, score - tight)) close.push(m); }
     return { best: wrap(best), score, depth: reached, spent, nodes: count, sound: sound.map(wrap), close: close.map(wrap) };
@@ -270,7 +270,7 @@ function makeCore(C, BOOK, seed0) {
   // An opponent's answer. `not` = what others answered to the very same position.
   function reply(fen, not = [], calm = 0) {
     C.load(fen);
-    const { best, sound, close } = C.weigh({ nodes: 20000, margin: 50, tight: calm ? 32 : 22 }); if (!best) return null;
+    const { best, sound, close } = C.weigh({ nodes: 60000, margin: 45, tight: calm ? 22 : 14 }); if (!best) return null;
     const named = firsts.get(C.key());
     if (named) { const all = C.legal(), next = named.map((n) => all.find((m) => C.san(m) === n)).find((m) => !not.some((n) => same(m, n))); if (next) return next; }
     const known = usual(), fresh = (list) => list.filter((m) => !not.some((n) => same(m, n))), normal = fresh(close).filter((m) => known[id(m)] > 1);
@@ -281,7 +281,7 @@ function makeCore(C, BOOK, seed0) {
   // White here: the prepared move, and every move that is good enough to follow.
   function ready(fen, wants = []) {
     C.load(fen);
-    const { best, sound, close, score } = C.weigh({ nodes: 20000, margin: 85, tight: 28 }); if (!best) return { own: null, fits: [], close: [], score };
+    const { best, sound, close, score } = C.weigh({ nodes: 60000, margin: 55, tight: 20 }); if (!best) return { own: null, fits: [], close: [], score };
     const known = usual(), normal = sound.filter((m) => known[id(m)] > 1).sort((x, y) => known[id(y)] - known[id(x)]);
     // What stands on the board in hand and not here yet comes first.
     const alike = close.filter((m) => wants.some((w) => same(w, m)));
@@ -325,25 +325,24 @@ const clamp = (v, a, z) => Math.max(a, Math.min(z, v)), xy = (s) => ({ x: (s & 7
 
 // ----- Thinking: a worker, or in small bites here where a page may not have one.
 const thinker = (() => {
-  const queue = []; let busy = null, worker = null, core = null, ticket = 0;
-  const here = () => { core ||= makeCore(Chess, BOOK); return core; };
+  const queue = [], crew = []; let core = null, ticket = 0, lone = false;
+  const here = { busy: null, up: false, run: (job) => setTimeout(() => { core ||= makeCore(Chess, BOOK); const fen = Chess.fen(), value = core[job.name](...job.args); Chess.load(fen); done(here, job.id, value); }, 0) };
   const next = () => {
-    if (busy || !queue.length) return;
-    let k = 0; queue.forEach((job, i) => { if (job.first() > queue[k].first()) k = i; });
-    [busy] = queue.splice(k, 1);
-    if (worker) worker.postMessage({ id: busy.id, name: busy.name, args: busy.args });
-    else setTimeout(() => { if (busy) finish(busy.id, here()[busy.name](...busy.args)); }, 0);
+    const free = crew.filter((w) => w.up && !w.busy); if (!crew.some((w) => w.up) && lone && !here.busy) free.push(here);
+    for (const w of free) { if (!queue.length) return; let k = 0; queue.forEach((job, i) => { if (job.first() > queue[k].first()) k = i; }); [w.busy] = queue.splice(k, 1); w.run(w.busy); }
   };
-  const finish = (id, value) => { if (busy?.id !== id) return; const { done } = busy; busy = null; done(value); next(); };
-  const alone = () => { if (!worker) return; worker = null; if (busy) { queue.unshift(busy); busy = null; } next(); };
+  const done = (w, id, value) => { if (w.busy?.id !== id) return; const { give } = w.busy; w.busy = null; give(value); next(); };
+  const alone = () => { if (crew.some((w) => w.up)) return; lone = true; next(); };
   try {
-    const text = `${$("brain").textContent};const core = makeCore(Chess, ${JSON.stringify(BOOK)});onmessage = ({ data: { id, name, args } }) => postMessage({ id, value: core[name](...args) });postMessage({ up: true });`;
-    worker = new Worker(URL.createObjectURL(new Blob([text], { type: "text/javascript" })));
-    const late = setTimeout(alone, 2500);
-    worker.onmessage = ({ data }) => { if (data.up) clearTimeout(late); else finish(data.id, data.value); };
-    worker.onerror = () => { clearTimeout(late); alone(); };
-  } catch { worker = null; }
-  return { ask: (name, args, first = () => 0) => new Promise((done) => { queue.push({ id: ++ticket, name, args, first, done }); next(); }), kind: () => (worker ? "worker" : "page") };
+    const text = `${$("brain").textContent};const core = makeCore(Chess, ${JSON.stringify(BOOK)});onmessage = ({ data: { id, name, args } }) => postMessage({ id, value: core[name](...args) });postMessage({ up: true });`, url = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+    for (let i = 0; i < Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)); i++) {
+      const worker = new Worker(url), w = { busy: null, up: false, run: ({ id, name, args }) => worker.postMessage({ id, name, args }) }; crew.push(w);
+      worker.onmessage = ({ data }) => { if (data.up) { w.up = true; next(); } else done(w, data.id, data.value); };
+      worker.onerror = () => { w.up = false; if (w.busy) { queue.unshift(w.busy); w.busy = null; } alone(); next(); };
+    }
+    setTimeout(alone, 2500);
+  } catch { alone(); }
+  return { ask: (name, args, first = () => 0) => new Promise((give) => { queue.push({ id: ++ticket, name, args, first, give }); next(); }), kind: () => crew.filter((w) => w.up).length };
 })();
 
 // ----- Names, by position, so that another order of moves finds them too.

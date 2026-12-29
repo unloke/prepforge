@@ -23,7 +23,7 @@ function makeCore(C, BOOK, seed0) {
   // An opponent's answer. `not` = what others answered to the very same position.
   function reply(fen, not = [], calm = 0) {
     C.load(fen);
-    const { best, sound, close } = C.weigh({ nodes: 20000, margin: 50, tight: calm ? 32 : 22 }); if (!best) return null;
+    const { best, sound, close } = C.weigh({ nodes: 60000, margin: 45, tight: calm ? 22 : 14 }); if (!best) return null;
     const named = firsts.get(C.key());
     if (named) { const all = C.legal(), next = named.map((n) => all.find((m) => C.san(m) === n)).find((m) => !not.some((n) => same(m, n))); if (next) return next; }
     const known = usual(), fresh = (list) => list.filter((m) => !not.some((n) => same(m, n))), normal = fresh(close).filter((m) => known[id(m)] > 1);
@@ -34,7 +34,7 @@ function makeCore(C, BOOK, seed0) {
   // White here: the prepared move, and every move that is good enough to follow.
   function ready(fen, wants = []) {
     C.load(fen);
-    const { best, sound, close, score } = C.weigh({ nodes: 20000, margin: 85, tight: 28 }); if (!best) return { own: null, fits: [], close: [], score };
+    const { best, sound, close, score } = C.weigh({ nodes: 60000, margin: 55, tight: 20 }); if (!best) return { own: null, fits: [], close: [], score };
     const known = usual(), normal = sound.filter((m) => known[id(m)] > 1).sort((x, y) => known[id(y)] - known[id(x)]);
     // What stands on the board in hand and not here yet comes first.
     const alike = close.filter((m) => wants.some((w) => same(w, m)));
