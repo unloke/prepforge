@@ -498,11 +498,11 @@ class SmartTrainingService:
         else:
             cards = list(self._plan_single(reps[0]).cards if repertoire_id else self._plan_mixed(reps).cards)
             resumed = 0
-        counts = card_counts(cards)
+        cards = [card for card in cards if card.role != "spacer"]
         return {
-            **counts,
+            **card_counts(cards),
             "resumed": resumed,
-            "targets": sum(len(card.target_ids) for card in cards),
+            "targets": len({target for card in cards for target in card.target_ids}),
             "upcoming": self._upcoming(owner_user_id, anchor, cards, upcoming),
         }
 

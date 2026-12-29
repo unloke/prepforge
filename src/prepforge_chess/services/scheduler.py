@@ -26,7 +26,7 @@ strings in ``TrainingSession.line_order``.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -492,7 +492,15 @@ def _plan_session(
         own_card = frozenset() if only_target_nodes else leading
         cards = _group_into_lines(cands, selected[rep_id], max_targets_per_card, rep_id, own_card)
         plans.append((rep_id, SessionPlan(cards=cards, counts=card_counts(cards), leading=leading), order))
-    return mix_plans(plans, requested)
+    plan = mix_plans(plans, requested)
+    # One new move and nothing else would be asked right after it was shown. A move
+    # that is not due stands between, ungraded.
+    taught_at = {cand.node.parent_id for _, cand, _ in new if cand.node.id in selected_ids}
+    between = next((it for it in polish if it[1].node.parent_id not in taught_at), None)
+    if len(selected_ids) == 1 and taught_at and between:
+        spacer = TrainingCard(CARD_POLISH, between[0], (between[1].node.id,), "spacer")
+        plan = replace(plan, cards=[*plan.cards, spacer])
+    return plan
 
 
 def _lead_rank(card: TrainingCard, requested: Set[str], leading: FrozenSet[str]) -> int:

@@ -96,6 +96,16 @@ function pickTailSpacer(smart, target) {
   return null;
 }
 
+// Anti-echo at the queue tail: if no cards remain between here and the re-test,
+// interleave one earlier position so the board switches context before it.
+function spaceTail(smart, target, insertAt) {
+  const spacer = insertAt <= smart.cardIndex + 1 ? pickTailSpacer(smart, target) : null;
+  if (!spacer) return insertAt;
+  smart.queue.splice(insertAt, 0, spacer);
+  smart.counts[spacer.kind] = (smart.counts[spacer.kind] || 0) + 1;
+  return insertAt + 1;
+}
+
 export function requeueMissedTarget(smart, target, options = {}) {
   const card = smart?.queue?.[smart.cardIndex];
   if (!card || !target) return { added: false, pending: false };
@@ -110,11 +120,12 @@ export function requeueMissedTarget(smart, target, options = {}) {
     });
   }
 
-  if (options.scored !== false && card.kind !== "new" && !card.retry) {
+  const severity = options.severity || (smart.attempt >= 2 ? "reveal" : "miss");
+  // Found with a hint is not a miss: it comes back, and that is all.
+  if (options.scored !== false && severity !== "hint" && card.kind !== "new" && !card.retry) {
     noteMiss(smart, card, target);
   }
 
-  const severity = options.severity || (smart.attempt >= 2 ? "reveal" : "miss");
   const desiredGap = gapForSeverity(smart.requeueGap, severity);
   const existingOffset = smart.queue
     .slice(smart.cardIndex + 1)
@@ -177,16 +188,7 @@ function scheduleRetryCard(smart, card, target, { severity, stage, stages }) {
     Math.max(smart.cardIndex + desiredGap, minOrderIndex(smart, card, target)),
     smart.queue.length,
   );
-  // Anti-echo at the queue tail: if no cards remain between here and the retry,
-  // interleave one earlier position so the board switches context before re-testing.
-  if (insertAt <= smart.cardIndex + 1) {
-    const spacer = pickTailSpacer(smart, target);
-    if (spacer) {
-      smart.queue.splice(insertAt, 0, spacer);
-      smart.counts[spacer.kind] = (smart.counts[spacer.kind] || 0) + 1;
-      insertAt += 1;
-    }
-  }
+  insertAt = spaceTail(smart, target, insertAt);
   smart.queue.splice(insertAt, 0, retry);
   smart.totalCards = smart.queue.length;
   smart.counts[kind] = (smart.counts[kind] || 0) + 1;
@@ -204,9 +206,12 @@ export function scheduleRecallCard(smart) {
   const recall = {
     ...card,
     kind: "due",
+    justLearned: true,
     encoded: `due:${repertoire}:${card.targets.map((target) => target.node_id).join(",")}`,
   };
-  smart.queue.splice(Math.min(smart.cardIndex + gapForSeverity(smart.requeueGap, "miss"), smart.queue.length), 0, recall);
+  let insertAt = Math.min(smart.cardIndex + gapForSeverity(smart.requeueGap, "miss"), smart.queue.length);
+  if (card.targets.length === 1) insertAt = spaceTail(smart, card.targets[0], insertAt);
+  smart.queue.splice(insertAt, 0, recall);
   smart.totalCards = smart.queue.length;
   smart.counts.due = (smart.counts.due || 0) + 1;
   return { added: true };

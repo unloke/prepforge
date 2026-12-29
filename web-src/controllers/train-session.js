@@ -1035,7 +1035,7 @@ function smartLocalPrompt(smart) {
     session_id: smart.sessionId,
     card_index: smart.cardIndex,
     total_cards: smart.queue.length,
-    kind: card.kind, retry: !!card.retry,
+    kind: card.kind, retry: !!card.retry, justLearned: !!card.justLearned,
     target_index: smart.targetIndex,
     targets_total: card.targets.length,
     expected_node_id: target.node_id,
@@ -1121,7 +1121,7 @@ async function presentSmartPrompt(prompt, { attempt = 1 } = {}) {
     setTrainBanner(
       "move",
       others.length ? `Your move · except ${others.join(", ")}` : "Your move",
-      `${prompt.retry ? "Retry" : smart.cardKinds[prompt.kind]?.label || "Review"} · ${cueSan ? `answer ${cueSan}` : "play your prep"}`,
+      `${prompt.retry ? "Retry" : smart.cardKinds[prompt.justLearned ? "new" : prompt.kind]?.label || "Review"} · ${cueSan ? `answer ${cueSan}` : "play your prep"}`,
     );
     if (smart.blitz && smart.attempt === 1) startBlitzTimer(smart, prompt);
     else clearBlitzTimer();
@@ -1430,5 +1430,5 @@ async function finishSmartSession() {
   // The user may have moved on while the summary loaded.
   if (trainState.smart !== smart || trainState.trainResult?.mode !== (smart.rehearse ? "all_lines" : "smart")) return;
   trainState.smart = null;
-  showTrainResult({ ...smartResult(smart, stats, after, appState.dayStreak), runId: `${smart.sessionId}:${smart.generation}` });
+  showTrainResult({ ...smartResult(smart, stats, after, after ? appState.dayStreak : streakAfterToday(appState.dayStreak)), runId: `${smart.sessionId}:${smart.generation}` });
 }

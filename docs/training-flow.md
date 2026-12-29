@@ -102,7 +102,9 @@ probability of forgetting. They come first. New moves take the room they leave,
 up to twelve minus those still in Learning, so one miss holds back one new move and
 the next session teaches the next batch instead of re-drilling the moves that were
 just learned. Moves that are not
-due join only when there is nothing else to train.
+due join only when there is nothing else to train. A session of one new move also
+gets one ungraded move that is not due, so its recall is not asked in the position
+it was just shown in.
 
 A session counts moves. A new move's demonstration and its recall, and a missed
 move's retry, are cards that ask the same move again: Train home, the header and

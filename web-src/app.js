@@ -1104,16 +1104,8 @@ async function refreshRepertoireHead() {
 // The handoff a feature sends after it changed what the repertoire listing shows
 // (a new repertoire, trained moves): every reader repaints from a fresh list.
 function repertoiresChanged({ trained = false } = {}) {
-  if (trained) void refreshRepertoireHead().catch(() => {});
-  return refreshDashboardRepertoires();
+  return trained ? refreshRepertoireHead() : refreshDashboardRepertoires();
 }
-
-// Soft drain for read-only refreshes (Library counts): sends whatever is queued
-// without closing undo windows, and never throws.
-
-// Drain every pending move before an operation that needs server truth or a real
-// node id (Generate anchor, export, node actions, repertoire switch). Throws if a
-// move can't be synced so the caller can abort rather than 400 on a tmp id.
 
 function bindDropZone(element, onFile) {
   if (!element) return;
