@@ -69,7 +69,7 @@ const playOut = async (v, name, pick, { slow = 0, ...how } = {}) => {
 };
 const show = async (v) => {
   await v.wait(5600); await whole(v); await v.wait(250);
-  v.say(await playOut(v, "Italian Game", (i) => (i === 1 ? 1 : 0), { ms: 520, slow: 500 }));
+  v.say(await playOut(v, "Italian Game", (i) => (i === 2 ? 1 : 0), { ms: 520, slow: 500 }));
   await v.shot("won"); await v.wait(700); await v.toss("Vienna Game", { ms: 520 }); await v.wait(700); await cardsUp(v); await v.wait(1100); await v.shot("next");
 };
 const steps = async (v) => { await v.wait(300); await v.shot("start"); const t0 = Date.now(); void v.toss("King's Gambit", { ms: 450 }); for (let i = 0; i < 22; i++) { await v.shot(`t${Date.now() - t0}`); await v.wait(90); } };
