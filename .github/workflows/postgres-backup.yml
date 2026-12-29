@@ -87,7 +87,7 @@ jobs:
           python-version: "3.11"
           enable-cache: true
       - name: Install (server extra)
-        run: uv sync --frozen --extra server
+        run: uv sync --locked --extra server
       - name: Reclaim rows nothing refers to
         env:
           DATABASE_URL: ${{ secrets.PROD_DATABASE_EXTERNAL_URL }}

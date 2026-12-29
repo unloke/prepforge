@@ -51,6 +51,15 @@ COPY --from=spa /app/src/prepforge_chess/web/static ./src/prepforge_chess/web/st
 COPY --from=nets /out/ ./src/prepforge_chess/web/static/engine/
 RUN python -m pip install --no-cache-dir --no-deps --target /pkg .
 
+# --- Third-party packages, exactly as uv.lock pins them -----------------------
+# The versions the tests ran on, checked by hash. Resolving pyproject.toml's ranges
+# here instead put combinations in production that nothing had run.
+FROM python:3.11-slim AS lock
+WORKDIR /lock
+RUN python -m pip install --no-cache-dir uv==0.11.32
+COPY pyproject.toml uv.lock ./
+RUN uv export --frozen --no-dev --extra server --no-emit-project --output-file requirements.txt
+
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
@@ -58,18 +67,10 @@ ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-# --- Dependency layer (cached across app/asset changes) -----------------------
-# Install the heavy third-party deps against a STUB package so this slow layer is
-# keyed on pyproject.toml alone. Without the stub, "COPY src" — which holds the
-# frequently-rebuilt SPA under web/static — would invalidate this layer and force a
-# full reinstall of fastapi/sqlalchemy/psycopg/cryptography on every deploy. The
-# stub itself and its build leftovers are removed in the same layer.
-COPY pyproject.toml README.md ./
-RUN mkdir -p src/prepforge_chess \
-    && touch src/prepforge_chess/__init__.py \
-    && python -m pip install --no-cache-dir ".[server]" \
-    && python -m pip uninstall --yes prepforge-chess \
-    && rm -rf src build
+# --- Dependency layer (rebuilt only when uv.lock's server packages change) -----
+COPY --from=lock /lock/requirements.txt /tmp/requirements.txt
+RUN python -m pip install --no-cache-dir --no-deps --require-hashes -r /tmp/requirements.txt \
+    && rm /tmp/requirements.txt
 
 # --- Application layer (rebuilt only when src/ or migrations change) -----------
 COPY alembic.ini ./

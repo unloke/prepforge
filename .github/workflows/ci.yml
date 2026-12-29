@@ -26,7 +26,7 @@ jobs:
           node-version: "22"
           cache: npm
       - name: Install (server + dev extras)
-        run: uv sync --extra server --extra dev
+        run: uv sync --locked --extra server --extra dev
       - name: Install JS deps (cross-language classification contract)
         run: npm ci
       # The static tree is build output now. test_api_static.py reads the served
@@ -73,7 +73,7 @@ jobs:
           python-version: "3.11"
           enable-cache: true
       - name: Install (server + dev extras)
-        run: uv sync --extra server --extra dev
+        run: uv sync --locked --extra server --extra dev
       - name: Alembic upgrade head + drift check on PostgreSQL
         # The d4e5f6a7b8c9 backfill passed SQLite CI while failing on PostgreSQL
         # (integer literal into a boolean column). This job runs the same
@@ -231,7 +231,7 @@ jobs:
           node-version: "22"
           cache: npm
       - name: Install (server + dev extras)
-        run: uv sync --extra server --extra dev
+        run: uv sync --locked --extra server --extra dev
       - name: Install JS + Playwright Chromium
         run: |
           npm ci
@@ -263,6 +263,20 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: smoke
+          POSTGRES_PASSWORD: smoke-only
+          POSTGRES_DB: prepforge_smoke
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U smoke -d prepforge_smoke"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - name: Build the production image
@@ -289,3 +303,30 @@ jobs:
             test -n "$(find engine/ort -mindepth 2 -name ort-wasm-simd-threaded.asyncify.wasm -size +1k)"
             test -n "$(find engine -mindepth 2 -name "nn-*.nnue" -size +1k)"
           '
+      - name: The image starts on PostgreSQL, answers and stops
+        # The image as production runs it: its own packages, migrations and command.
+        # The route under test creates a guest, reads the repertoires and writes one.
+        timeout-minutes: 5
+        env:
+          APP: http://127.0.0.1:8000
+        run: |
+          set -eu
+          trap 'docker logs app; docker rm -f app' EXIT
+          docker run -d --name app --network host \
+            -e PORT=8000 -e PREPFORGE_ENV=development \
+            -e DATABASE_URL=postgresql://smoke:smoke-only@127.0.0.1:5432/prepforge_smoke \
+            prepforge-chess:ci
+          for attempt in $(seq 1 60); do
+            if curl -fs "$APP/readyz"; then break; fi
+            docker inspect -f '{{.State.Running}}' app | grep -q true
+            sleep 1
+          done
+          curl -fsS "$APP/healthz"
+          curl -fsS -c jar -b jar "$APP/api/csrf" -o /dev/null
+          token=$(awk '$6 == "pf_csrf" { print $7 }' jar)
+          post() { curl -fsS -c jar -b jar -H "X-CSRF-Token: $token" -H 'Content-Type: application/json' -d "$2" "$APP$1"; }
+          post /api/auth/guest '{}' > /dev/null
+          post /api/repertoires/create '{"name":"Smoke","color":"white"}' > /dev/null
+          curl -fsS -b jar "$APP/api/repertoires" | grep -q '"name":"Smoke"'
+          docker stop -t 20 app
+          docker logs app 2>&1 | grep -q 'Application shutdown complete'
