@@ -60,7 +60,7 @@ export function mountRepertoireSetup(host, { board, actions, faint = FAINT, most
   const after = (uci) => { chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }); const fen = chess.fen(); chess.undo(); return fen; };
   // The setup in mind: that of the move in the hand, or of the position as it is.
   function mind() {
-    const held = board.dragFrom || board.selected || lead?.from, over = lead ? lead.over : under, uci = held && over && over !== held && (ucis().find((it) => it.startsWith(held + over)) || null);
+    const held = board.dragFrom || board.selected || lead?.from, over = lead ? lead.over : under, uci = (held && over && ucis().find((it) => it.startsWith(held + over))) || null;
     const fen = uci ? after(uci) : chess.fen(), found = ask(fen);
     if (!found) return;
     const rook = uci && men.on(held)?.piece === "K" && { e1g1: ["f1", "h1"], e1c1: ["d1", "a1"] }[uci];
