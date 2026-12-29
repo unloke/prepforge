@@ -139,7 +139,8 @@ const cost = (slow, bare) => async (v) => {
 // Plays on through the opening, and tells how often another square means another setup.
 const deep = async (v) => { for (const p of ["d2 d3 d4", "c1 e3 f4", "e2 e4 e3", "g1 h3 f3", "f1 e2 d3", "b1 c3 d2", "a2 a4 a3"]) { await carry(v, p, { label: p.replaceAll(" ", ""), rest: 500 }); await mine(v); await v.wait(300); } await v.shot("end"); };
 const spy = { context: {}, watch: true };
-const V = { bare: true, full: "", still: ".setup span{transition:none!important}", stay: ".is-away .piece{visibility:visible!important}", solid: ".setup span.is-far{opacity:1!important}", hide: ".setup{display:none}", nosolid: ".setup span{will-change:transform!important}.setup span.is-far{opacity:1!important}", keep: ".is-army .is-away .piece{visibility:visible!important;opacity:0!important}.is-army .piece{will-change:opacity}" };
+const TOP = ".is-army .piece{z-index:auto!important}.is-army .is-aloft .piece{z-index:4!important}.setup{z-index:60!important}", KEEP = ".is-army .is-away .piece{visibility:visible!important;opacity:0!important}.is-army .piece{will-change:opacity}", BOX = ".setup{contain:strict;overflow:hidden}";
+const V = { bare: true, full: "", top: TOP, box: TOP + BOX, topkeep: TOP + KEEP, all: TOP + KEEP + BOX, alone: TOP + BOX + ".setup{will-change:transform}", hush: TOP + ".is-army .drag-over{box-shadow:none!important;outline:none!important}.start-title{visibility:hidden}" };
 const RUNS = OLD ? [["phone", "old", cost(1), spy]] : [0, 1, 2].flatMap((k) => Object.entries(V).map(([name, css]) => ["phone", `v-${name}`, cost(1, css), spy]));
 for (const [kind, name, script, options] of RUNS) await visit(kind, name, script, options); // one at a time: they are timed
 await writeFile(`${OUT}/${OLD ? "old" : "log"}.json`, log.map((x) => JSON.stringify(x)).join("\n"));
