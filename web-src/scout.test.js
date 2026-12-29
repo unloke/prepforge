@@ -26,6 +26,7 @@ import {
   moveDistribution,
   movetextSans,
   opponentColorStats,
+  currentOpeningGames,
   opponentProfile,
   parseClkToSeconds,
   parseGameBlock,
@@ -888,32 +889,17 @@ describe("opponentProfile", () => {
     expect(profile.colorStats.white.w + profile.colorStats.white.d + profile.colorStats.white.l).toBe(4);
     expect(profile.colorStats.white.scorePct).toBeGreaterThanOrEqual(0);
   });
-  it("detects recent opening changes when both windows have enough games", () => {
-    const recent = Array.from({ length: 20 }, () => ({
-      color: "white",
-      ucis: ["d2d4"],
-      rating: 0,
-      speed: "blitz",
-    }));
-    const older = Array.from({ length: 20 }, () => ({
-      color: "white",
-      ucis: ["e2e4"],
-      rating: 0,
-      speed: "blitz",
-    }));
-    const profile = opponentProfile([...recent, ...older]);
-    expect(profile.recentlyChanged.white).toBe(true);
+});
+
+describe("the games that show what they open with now", () => {
+  const run = (n, uci) => Array.from({ length: n }, () => ({ color: "white", ucis: [uci], speed: "blitz" }));
+  it("are the newest 20 after a change of opening, however long the old one was played", () => {
+    expect(currentOpeningGames([...run(20, "d2d4"), ...run(20, "e2e4")], "white")).toHaveLength(20);
+    expect(currentOpeningGames([...run(45, "d2d4"), ...run(150, "e2e4")], "white")).toHaveLength(20);
   });
-  it("does not flag recent change without a baseline window", () => {
-    const recent = Array.from({ length: 4 }, () => ({
-      color: "white",
-      ucis: ["d2d4"],
-      rating: 0,
-      speed: "blitz",
-    }));
-    const older = [{ color: "white", ucis: ["e2e4"], rating: 0, speed: "blitz" }];
-    const profile = opponentProfile([...recent, ...older]);
-    expect(profile.recentlyChanged.white).toBe(false);
+  it("are all of them when nothing changed, or there is too little to compare", () => {
+    expect(currentOpeningGames(run(60, "e2e4"), "white")).toHaveLength(60);
+    expect(currentOpeningGames([...run(20, "d2d4"), ...run(1, "e2e4")], "white")).toHaveLength(21);
   });
 });
 

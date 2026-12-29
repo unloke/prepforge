@@ -16,6 +16,7 @@ import { openingBook, positionOf } from "./opening-start.js";
 
 import { markMistakes, planWithMistakes } from "./scout-mistakes.js";
 import {
+  currentOpeningGames,
   GAME_PLAN_MIN_GAMES,
   PREPARED_PLIES,
   SCOUT_BRANCH_HARD_CEILING,
@@ -832,7 +833,10 @@ export function buildScoutSectionReport(
     ? html`<button type="button" class="btn tool scout-prepare-all" data-color="${oppColor}">${toolFace("branch", "Add all gaps")}</button>`
     : "";
 
-  const distMoves = scoutDisplayDistribution(trie, scoutModule.moveDistribution);
+  // What they open with now: after a change of opening the old games would outvote it.
+  const current = currentOpeningGames(games, oppColor, { speedFilter });
+  const openings = current.length < trie.gameCount ? scoutModule.buildOpeningTrie(current, oppColor, { maxPlies: 2 }) : trie;
+  const distMoves = scoutDisplayDistribution(openings, scoutModule.moveDistribution);
 
   const prepRows = prepTargets.map((t, i) => scoutLineRowHtml(t, i, oppColor));
   // With Black the distribution is White's (your) first moves, not theirs.
@@ -842,27 +846,28 @@ export function buildScoutSectionReport(
   let barLabel = "First moves";
   let barPrefixUci = null;
   let barPrefixLabel = "";
-  if (distMoves.length && (distMoves[0].share || 0) >= 0.85 && trie?.children?.size) {
+  if (distMoves.length && (distMoves[0].share || 0) >= 0.85) {
     const dom = distMoves[0];
     let childNode = null;
-    for (const [key, node] of trie.children) {
+    for (const [key, node] of openings.children) {
       if (key.startsWith(`${dom.uci}|`)) {
         childNode = node;
         break;
       }
     }
     const subMoves = childNode ? scoutDisplayDistribution(childNode, scoutModule.moveDistribution, { limit: 6 }) : [];
-    if (subMoves.length >= 2) {
+    if (subMoves.length) {
       barMoves = subMoves;
       barLabel = `After 1. ${dom.san} (${Math.round(dom.share * 100)}%)`;
       barPrefixUci = dom.uci;
       barPrefixLabel = `1. ${dom.san}`;
     }
   }
+  if (openings !== trie) barLabel += ` · last ${current.length} games`;
   const firstMovesHtml = barMoves.length
     ? renderOpeningBarHtml(barMoves, { label: barLabel, baseline, prefixUci: barPrefixUci, prefixLabel: barPrefixLabel })
     : "";
-  const metricsHtml = scoutMetricsStripHtml(games, oppColor, speedFilter, { trie, moveDistribution: scoutModule.moveDistribution, distMoves, baseline });
+  const metricsHtml = scoutMetricsStripHtml(games, oppColor, speedFilter, { trie: openings, moveDistribution: scoutModule.moveDistribution, distMoves, baseline });
   const planBody = scoutPlanBodyHtml(planState, prepRows);
   const prepPanel = html`<div class="scout-game-plan plan">
           ${firstMovesHtml}

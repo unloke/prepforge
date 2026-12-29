@@ -1190,23 +1190,24 @@ export function fenAfterLine(ucis) {
 }
 
 export const RECENT_CHANGE_MIN_GAMES = 3;
-// The recent favourite must have gained this much share for the badge: with a
+// The recent favourite must have gained this much share to count as a change: with a
 // near 50/50 split between two openings, the "most common" one flips between
-// windows by chance, which used to light the badge up for no reason.
+// windows by chance.
 export const RECENT_CHANGE_MIN_SHIFT = 0.3;
 export const RECENT_CHANGE_WINDOW = 20;
 
-// Their newest 20 games of each colour against the 20 before (windows per colour, so a
-// mostly-White history still gives Black a real sample). With Black the favourite reply
-// is compared against the same first move, so a change in what their opponents open
-// with is not read as a change in their repertoire.
-function detectRecentChange(analyzed) {
-  const changed = (color) => {
-    const own = analyzed.filter((g) => g.color === color);
-    return decisionShifted(own.slice(0, RECENT_CHANGE_WINDOW), own.slice(RECENT_CHANGE_WINDOW, 2 * RECENT_CHANGE_WINDOW),
-      color, { minGames: RECENT_CHANGE_MIN_GAMES, minShift: RECENT_CHANGE_MIN_SHIFT });
-  };
-  return { white: changed("white"), black: changed("black") };
+/**
+ * The games (newest first) that say what they open with now: their newest 20 when the
+ * favourite in those differs from the one before them, else all of them. With Black the
+ * favourite reply is compared against the same first move, so a change in what their
+ * opponents open with is not read as a change in their repertoire.
+ */
+export function currentOpeningGames(games, color, { speedFilter = "all" } = {}) {
+  const own = analyzedGames(games, color, { speedFilter });
+  const recent = own.slice(0, RECENT_CHANGE_WINDOW);
+  const changed = decisionShifted(recent, own.slice(RECENT_CHANGE_WINDOW), color,
+    { minGames: RECENT_CHANGE_MIN_GAMES, minShift: RECENT_CHANGE_MIN_SHIFT });
+  return changed ? recent : own;
 }
 
 function colorResultStats(games, color) {
@@ -1236,7 +1237,6 @@ export function opponentProfile(games) {
     ratingMax: ratingsSeen.length ? Math.max(...ratingsSeen) : null,
     ratingLast: analyzed[0]?.rating || null,
     speedCounts,
-    recentlyChanged: detectRecentChange(analyzed),
     colorStats: {
       white: colorResultStats(analyzed, "white"),
       black: colorResultStats(analyzed, "black"),

@@ -170,7 +170,7 @@ describe("captureScoutExpanded / restoreScoutExpanded", () => {
       scoutModule,
       {
         games: GAMES,
-        profile: { recentlyChanged: { white: false, black: false } },
+        profile: {},
       },
       "white",
       LOOKUPS.black,
@@ -251,7 +251,7 @@ describe("captureScoutExpanded / restoreScoutExpanded", () => {
       scoutModule,
       {
         games: GAMES,
-        profile: { recentlyChanged: { white: false, black: false } },
+        profile: {},
       },
       "white",
       LOOKUPS.black,
@@ -323,7 +323,7 @@ describe("captureScoutExpanded / restoreScoutExpanded", () => {
       scoutModule,
       {
         games: GAMES,
-        profile: { recentlyChanged: { white: false, black: false } },
+        profile: {},
       },
       "white",
       LOOKUPS.black,
@@ -348,7 +348,7 @@ describe("captureScoutExpanded / restoreScoutExpanded", () => {
       scoutModule,
       {
         games: [...GAMES, { ...GAMES[0], datestamp: 4000 }],
-        profile: { recentlyChanged: { white: false, black: false } },
+        profile: {},
       },
       "white",
       LOOKUPS.black,
@@ -406,7 +406,6 @@ describe("scout-report rendering", () => {
       {
         games: PLAN_GAMES,
         profile: {
-          recentlyChanged: { white: false, black: false },
         },
       },
       "white",
@@ -422,7 +421,6 @@ describe("scout-report rendering", () => {
       {
         games: PLAN_GAMES,
         profile: {
-          recentlyChanged: { white: false, black: false },
         },
       },
       "white",
@@ -533,7 +531,6 @@ describe("scout-report rendering", () => {
       {
         games: mixed,
         profile: {
-          recentlyChanged: { white: false, black: false },
           colorStats: {
             white: { games: 4, w: 2, d: 0, l: 2, scorePct: 50 },
             black: { games: 0, w: 0, d: 0, l: 0, scorePct: 0 },
@@ -593,7 +590,6 @@ describe("scout-report rendering", () => {
       {
         games: GAMES,
         profile: {
-          recentlyChanged: { white: false, black: false },
           colorStats: {
             white: { games: 3, w: 1, d: 0, l: 2, scorePct: 55 },
             black: { games: 0, w: 0, d: 0, l: 0, scorePct: 0 },
@@ -613,7 +609,6 @@ describe("scout-report rendering", () => {
       {
         games: PLAN_GAMES,
         profile: {
-          recentlyChanged: { white: false, black: false },
           colorStats: {
             white: { games: 15, w: 7, d: 0, l: 8, scorePct: 47 },
             black: { games: 0, w: 0, d: 0, l: 0, scorePct: 0 },
@@ -641,7 +636,7 @@ describe("scout-report interactions", () => {
     const state = {
       username: "rival",
       games: GAMES,
-      profile: { total: 3, speedCounts: {}, recentlyChanged: { white: false, black: false } },
+      profile: { total: 3, speedCounts: {} },
       lookups: LOOKUPS,
       activeSpeed: "all",
       sections: {},
@@ -676,7 +671,7 @@ describe("scout-report interactions", () => {
       scoutModule,
       {
         games: PLAN_GAMES,
-        profile: { recentlyChanged: { white: false, black: false } },
+        profile: {},
       },
       "white",
       LOOKUPS.black,
@@ -731,7 +726,7 @@ describe("scout-report interactions", () => {
       scoutModule,
       {
         games: PLAN_GAMES,
-        profile: { recentlyChanged: { white: false, black: false } },
+        profile: {},
       },
       "white",
       LOOKUPS.black,
@@ -814,7 +809,7 @@ describe("scout intelligence panel", () => {
       {
         games: PLAN_GAMES,
         username: "rival",
-        profile: { recentlyChanged: { white: false, black: false } },
+        profile: {},
       },
       "white",
       LOOKUPS.black,
@@ -935,7 +930,7 @@ it("keeps a missing engine reply actionable and hides Add all gaps once it exist
     personalModel: { endCp: 30, reachPct: 40, played: true } };
   const nodes = [{ id: "root", depth: 0 }, { id: "a", depth: 1, parent_id: "root", uci: "e2e4" }];
   const render = () => buildScoutSectionReport(scoutModule,
-    { games: GAMES, profile: { recentlyChanged: {} } }, "white",
+    { games: GAMES, profile: {} }, "white",
     [{ rep: { id: "rep", name: "Black" }, lookup: scoutModule.repertoireChildLookup(nodes) }],
     { planState: "ready", personalizedPlan: { lines: [line] } });
   const missing = render();
