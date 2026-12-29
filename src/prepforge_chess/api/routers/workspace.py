@@ -846,7 +846,8 @@ def build_delete_nodes(
 ) -> dict[str, Any]:
     meta = editable_repertoire(repo, body.repertoire_id, owner, "delete_nodes")
     return _apply_edits(repo, owner, meta, [
-        {"id": "del-" + node_id, "do": "delete", "node": node_id} for node_id in body.node_ids
+        # A new id each time: the same move may be restored and deleted again.
+        {"id": "del-" + str(uuid.uuid4()), "do": "delete", "node": node_id} for node_id in body.node_ids
     ], body.since)
 
 

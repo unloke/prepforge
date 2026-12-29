@@ -84,6 +84,16 @@ def test_deleted_tree_is_restored_in_parent_order(world):
     assert _revert(w, deleted["revision"]).status_code == 409
 
 
+def test_a_restored_move_can_be_deleted_again_by_a_tab_of_the_release_before(world):
+    w = world
+    gone = {"repertoire_id": w["rep"], "node_ids": [w["e4"]]}
+    for _ in range(2):
+        deleted = _post(w["c"]["owner"], "/api/build/delete-nodes", gone).json()
+        assert w["e4"] not in {node["id"] for node in deleted["nodes"]}
+        assert _post(w["c"]["owner"], "/api/build/activity/revert", {
+            "repertoire_id": w["rep"], "revision": deleted["revision"]}).status_code == 200
+
+
 def test_reverting_large_plan_preserves_personal_reviews(world, monkeypatch):
     from datetime import datetime, timezone
     from types import SimpleNamespace
