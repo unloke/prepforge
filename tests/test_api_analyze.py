@@ -102,6 +102,16 @@ def test_prepare_returns_archive_metadata_without_engine_inputs(client):
     assert '[White "Alice"]' in body["pgn"]
 
 
+def test_a_batch_names_the_word_it_cannot_read_and_stores_only_whole_games(client):
+    _register(client, "a@example.com")
+    r = client.post("/api/analyze/prepare", headers=csrf_headers(client), json={"mode": "multi", "pgn": (
+        '[White "A"]\n\n1. e4 e5 2. Sf3 *\n\n[White "B"]\n\n1. e4 e5 (1... c5 2. --) 2. Nf3 *')})
+    assert r.status_code == 200, r.text
+    first, second = r.json()["import_summary"]["games"]
+    assert (first["status"], first["error"]) == ("failed", "Unreadable move 2. Sf3")
+    assert (second["status"], second["left_out"]) == ("imported", ["2. --"])
+
+
 def test_prepare_names_the_saved_analysis_a_repeat_run_can_reopen(client):
     _register(client, "repeat@example.com")
     first = _prepare(client)

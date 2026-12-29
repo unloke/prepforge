@@ -41,6 +41,7 @@ import { _coachReady, loadPhaseCoach, preloadCoach } from "../coach/coach-loader
 import { showInputModal } from "../core/modals.js";
 import { updateBookline } from "../analyze-book-state.js";
 import { startReviewArchive } from "../analyze-saved-run.js";
+import { leftOutNote } from "../plural.js";
 import { noteTriedGrade, noteUngraded } from "../analyze-tried-grade.js";
 import { hideAnalysisRetrySave, refreshAnalyzeRecovery, showAnalysisRetrySave } from "../analyze-recovery.js";
 import { accountService, analysisSelfSide, ensureSession } from "../account-entry.js";
@@ -1113,7 +1114,7 @@ async function runAnalysis(options = {}) {
           }
           notices.completeJob({
             title: saveError ? "Report not saved" : visible || !analysisOwnerId ? "Analysis ready" : "Analysis saved",
-            message: `${payload.moves.length} plies classified`,
+            message: `${payload.moves.length} plies classified${leftOutNote(game.left_out)}`,
             onClick: visible ? () => switchView("analyze") : null,
           });
           return visible;
@@ -1265,7 +1266,7 @@ function renderImportPicker(summary, mode) {
   }
   const games = summary.games || [];
   const label = (g) =>
-    `Game ${g.index + 1}: ${g.white || "?"} vs ${g.black || "?"}, ${g.review || g.status}${g.error ? ` (${g.error})` : ""}`;
+    `Game ${g.index + 1}: ${g.white || "?"} vs ${g.black || "?"}, ${g.review || g.status}${g.error ? ` (${g.error})` : ""}${leftOutNote(g.left_out)}`;
   host.hidden = false;
   host.setAttribute("aria-busy", "false");
   host.innerHTML =

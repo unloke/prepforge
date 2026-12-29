@@ -78,3 +78,9 @@ it("keeps a headers-only first game as its own failed slot", () => {
   expect(batch.import_summary).toMatchObject({ selected_index: 1,
     games: [{ status: "failed", white: "A" }, { status: "local", white: "B" }] });
 });
+
+it("reviews a game whose side line breaks off, and names the spot", () => {
+  const { moves, import_summary } = prepareLocalReview("1. e4 e5 (1... c5 2. --) 2. Nf3 *", "single", 0, 10);
+  expect(moves.map((move) => move.san)).toEqual(["e4", "e5", "Nf3"]);
+  expect(import_summary.games[0].left_out).toEqual(["2. --"]);
+});

@@ -7,7 +7,7 @@ import { evaluationToWin } from "../explain.js";
 import "./analyze-chart.css";
 import "./analyze-report.css";
 import { createMoveTreeRenderer } from "./shared/movetree.js";
-import { escapePgnValue, extractHeaders, pgnHeaderTags, treeToMovetext } from "../analyze-pgn.js";
+import { escapePgnValue, pgnHeaderTags, treeToMovetext } from "../analyze-pgn.js";
 import { paintFindGreat, renderReportBlock, reportGradeOf } from "./analyze-report.js";
 import { createAnalyzePlates } from "./analyze-plates.js";
 import { paintSavedLine } from "./analyze-saved-line.js";
@@ -362,7 +362,7 @@ export function createAnalyzeView({
     sourcePgn = analysis?.pgn ?? sourcePgn;
     const movetext = treeToMovetext(buildAnalysisTree(analysis?.moves || []).root, sourcePgn);
     if (!movetext) return "";
-    let header = Object.entries(extractHeaders(String(sourcePgn || "")).headers)
+    let header = Object.entries(pgnHeaderTags(sourcePgn))
       .map(([name, value]) => `[${name} "${escapePgnValue(value)}"]`).join("\n");
     if (!header && analysis?.game_id) {
       // A recall has no source PGN. Keep its known tags and starting FEN so

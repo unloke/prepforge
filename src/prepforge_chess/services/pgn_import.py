@@ -171,7 +171,7 @@ class PgnImportService:
             if game.errors:
                 out.append(
                     ParsedGame(index=index, white=game.headers.get("White"), black=game.headers.get("Black"),
-                               error="parse error: {0}".format(game.errors[0]))
+                               error=game.errors[0])
                 )
             else:
                 out.append(

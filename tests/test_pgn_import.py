@@ -104,7 +104,7 @@ def test_import_service_rejects_garbage_text():
 
     assert result.imported_count == 0
     assert result.errors  # a clear error, not a silent success
-    assert "valid PGN" in result.errors[0]
+    assert result.errors == ["Game 1: Unreadable move 1. this"]
 
 
 def test_import_service_rejects_headers_without_moves():

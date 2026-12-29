@@ -43,6 +43,6 @@ describe("Library PGN import dialog", () => {
     expect(setStatus).toHaveBeenCalledWith("Imported “Imported game”");
     postJson.mockResolvedValueOnce({ ...payload, left_out: ["Endgame"] });
     await form.onSubmit({ pgn: "1. e4 *", color: "white", name: "Imported game" }, close);
-    expect(setStatus).toHaveBeenLastCalledWith("Imported “Imported game” · 1 chapter left out: Endgame");
+    expect(setStatus).toHaveBeenLastCalledWith("Imported “Imported game” · Left out 1: Endgame");
   });
 });

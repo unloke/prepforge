@@ -83,6 +83,7 @@ def _import_pgn_for_analysis(
             "white": s.white,
             "black": s.black,
             "error": s.error,
+            "left_out": parsed[s.index].game.cut if parsed[s.index].game else [],
         }
         for s in statuses
     ]

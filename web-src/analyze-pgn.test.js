@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 
 import { parsePgn, pgnHeaderTags, splitPgnGames, treeToMovetext } from "./analyze-pgn.js";
@@ -229,6 +230,7 @@ $1 2. Nf3 $15 Nc6`;
       expect(result).toEqual({
         ok: true,
         root: { san: null, children: [] },
+        cut: [],
         headers: {},
       });
     }
@@ -324,4 +326,34 @@ it("isolates an unclosed variation and reads escaped tags without splitting comm
   expect(parsePgn(games[0]).ok).toBe(false);
   expect(parsePgn(games[1])).toMatchObject({ ok: true, headers: { Event: 'Round "A"' } });
   expect(pgnHeaderTags(games[1])).toEqual({ Event: 'Round "A"' });
+});
+
+// A line as UCI moves, their NAGs, and its variations in parentheses.
+const NAGS = { "!": 1, "?": 2, "!!": 3, "??": 4, "!?": 5, "?!": 6 };
+function tree(parent) {
+  const out = [];
+  for (let node = parent; node.children.length; node = node.children[0]) {
+    const [main, ...sides] = node.children;
+    out.push(main.uci + (main.annotations || []).filter((note) => /^[$!?]/.test(note))
+      .map((note) => (note.startsWith("$") ? note : `$${NAGS[note]}`)).join(""));
+    for (const side of sides) out.push(`(${tree({ children: [side] })})`);
+  }
+  return out.join(" ");
+}
+
+describe("the PGN rules shared with the server", () => {
+  // tests/test_board_pgn.py runs the same cases through the server's reader.
+  const cases = JSON.parse(readFileSync(new URL("../tests/fixtures/pgn_cases.json", import.meta.url), "utf8"));
+  it.each(cases)("$name", ({ pgn, tree: expected, cut, error }) => {
+    const parsed = parsePgn(pgn);
+    if (error) expect(parsed).toMatchObject({ ok: false, error });
+    else expect({ ...parsed, tree: parsed.ok && tree(parsed.root) }).toMatchObject({ ok: true, tree: expected, cut });
+  });
+
+  it("keeps the text around a result with its own game", () => {
+    const games = splitPgnGames('{ intro }\n[Event "a"]\n\n1. e4 1-0 { resigned }\n\n[Event "b"]\n\n1. d4 ½');
+    expect(games.map((game) => pgnHeaderTags(game).Event)).toEqual(["a", "b"]);
+    expect(games[0]).toContain("intro");
+    expect(games[0]).toContain("resigned");
+  });
 });

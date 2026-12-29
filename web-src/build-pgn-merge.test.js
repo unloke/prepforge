@@ -123,7 +123,13 @@ describe("planPgnMerge", () => {
       '[Event "Typo"]\n\n1. e4 e4 *',
     ].join("\n\n"));
     expect(plan.leftOut).toEqual(["Endgame", "Typo"]);
-    expect(pgnMergeSummary(plan)).toBe("Added 1 move from PGN · 2 chapters left out: Endgame, Typo");
+    expect(pgnMergeSummary(plan)).toBe("Added 1 move from PGN · Left out 2: Endgame, Typo");
+  });
+
+  it("keeps the rest of a game whose variation breaks off, and names the spot", () => {
+    const plan = planPgnMerge(tree([]), "1. e4 e5 (1... c5 2. Nf3 --) 2. Nf3 *");
+    expect(addedLines(plan, tree([]))).toEqual(["e4", "e4 e5", "e4 e5 Nf3", "e4 c5", "e4 c5 Nf3"]);
+    expect(pgnMergeSummary(plan)).toBe("Added 5 moves from PGN · Left out 1: 2... --");
   });
 
   it("skips new moves more than the depth limit below the last saved node", () => {

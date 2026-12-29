@@ -1,4 +1,7 @@
 """Rules and PGN edge cases for ``core.board`` and ``core.pgn``."""
+import json
+from pathlib import Path
+
 import pytest
 
 from prepforge_chess.storage.codec import pack_position, rebuild_moves, unpack_position
@@ -61,9 +64,42 @@ def test_read_game_uses_movetext_result_when_header_is_undecided(text, result):
     assert str(game).endswith(" " + result)
 
 
+def _tree(node):
+    """A line as UCI moves, their NAGs, and its variations in parentheses."""
+    out = []
+    while node.variations:
+        main, *sides = node.variations
+        out.append(main.move + "".join(f"${nag}" for nag in main.nags))
+        for side in sides:
+            branch = pgn.GameNode()
+            branch.variations = [side]
+            out.append(f"({_tree(branch)})")
+        node = main
+    return " ".join(out)
+
+
+_CASES = json.loads((Path(__file__).parent / "fixtures/pgn_cases.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", _CASES, ids=[case["name"] for case in _CASES])
+def test_reads_pgn_by_the_rules_the_browser_shares(case):
+    """web-src/analyze-pgn.test.js runs the same cases through the browser's reader."""
+    (game,) = pgn.read_games(case["pgn"])
+    if "error" in case:
+        assert game.errors == [case["error"]]
+    else:
+        assert (_tree(game), game.cut, game.errors) == (case["tree"], case["cut"], [])
+
+
+def test_text_around_a_result_stays_with_its_own_game():
+    first, second = pgn.read_games('{ intro }\n[Event "a"]\n\n1. e4 1-0 { resigned }\n\n[Event "b"]\n\n1. d4 ½')
+    assert (first.headers["Event"], first.comment, first.variations[0].comment) == ("a", "intro", "resigned")
+    assert (second.headers["Event"], second.headers["Result"], second.mainline_moves()) == ("b", "1/2-1/2", ["d2d4"])
+
+
 def test_read_games_keeps_each_games_errors_to_itself():
     games = list(pgn.read_games("1. e4 e5 2. Ke3 *\n\n1. d4 d5 *\n\nnot a game"))
-    assert [bool(game.errors) for game in games] == [True, False, False]
+    assert [game.errors for game in games] == [["Illegal move 2. Ke3"], [], ["Unreadable move 1. not"]]
     assert games[0].mainline_moves() == ["e2e4", "e7e5"]
     assert games[1].mainline_moves() == ["d2d4", "d7d5"]
     assert games[2].mainline_moves() == []
