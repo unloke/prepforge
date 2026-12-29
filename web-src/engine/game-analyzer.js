@@ -376,10 +376,10 @@ async function analyzePositionsPass({
             continue;
           }
           if (!opened) {
-            await startRead(() => provider.open({ fen, multipv, depth: targetDepth }));
+            await startRead(() => provider.open({ fen, multipv, depth: targetDepth, nodes: maxNodes }));
             opened = true;
           } else {
-            await startRead(() => provider.update({ fen, multipv, depth: targetDepth }));
+            await startRead(() => provider.update({ fen, multipv, depth: targetDepth, nodes: maxNodes }));
           }
           record(key, await waitForEval(provider, fen, targetDepth, cancelled));
         }

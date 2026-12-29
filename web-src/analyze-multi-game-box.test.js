@@ -23,6 +23,7 @@ import { appSource } from "./test-app-source.js";
 import { html } from "./html.js";
 import { parsePgn } from "./analyze-pgn.js";
 import { sameLines } from "./analyze-node-path.js";
+import { doubtfulPositions } from "./analyze-live-grades.js";
 import { createAnalyzeView } from "./views/analyze.js";
 import { createBatchSwitcher } from "./analyze-batch.js";
 import { asSlices } from "./state/as-slices.fixture.js";
@@ -214,7 +215,7 @@ function harness() {
     }),
     ensureAnalyzeView: async () => view,
     createEngineAnalysisRun: () => ({ profile: () => ({ net: "big" }), done: vi.fn(), error: null }),
-    readyForRun: async () => {}, sameLines, keepRun: async () => ({ reads: new Map(), add: vi.fn(), end: vi.fn(async () => {}) }), renderInstantCoach: vi.fn(),
+    readyForRun: async () => {}, sameLines, doubtfulPositions, ANALYSIS_MAX_NODES: 100, keepRun: async () => ({ reads: new Map(), add: vi.fn(), end: vi.fn(async () => {}) }), renderInstantCoach: vi.fn(),
     engineIdentity: () => "sf-test", startReviewArchive, api: vi.fn(),
     saveCheckpoint: vi.fn(async () => true),
     refreshAnalysisHistoryIfOpen: vi.fn(),

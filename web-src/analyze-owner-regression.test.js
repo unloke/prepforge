@@ -1,5 +1,6 @@
 import { parsePgn } from "./analyze-pgn.js";
 import { sameLines } from "./analyze-node-path.js";
+import { doubtfulPositions } from "./analyze-live-grades.js";
 import { startReviewArchive } from "./analyze-saved-run.js";
 import { prepareReview } from "./local-review.js";
 import { leftOutNote } from "./plural.js";
@@ -133,7 +134,7 @@ it("switching accounts during save releases the analysis job without repainting"
     analysisStore: async () => ({ passStart: () => () => {}, analyzeGame: async () => new Map([["fen", { score_cp: 0 }]]) }),
     prepareReview, leftOutNote, effectiveStockfishDepth: () => 12,
     createEngineAnalysisRun: () => ({ profile: () => ({ net: "big" }), done: vi.fn() }),
-    readyForRun: async () => {}, parsePgn, sameLines, renderInstantCoach: vi.fn(), keepRun: async () => ({ reads: new Map(), add: vi.fn(), end: vi.fn(async () => {}) }),
+    readyForRun: async () => {}, parsePgn, sameLines, doubtfulPositions, ANALYSIS_MAX_NODES: 100, renderInstantCoach: vi.fn(), keepRun: async () => ({ reads: new Map(), add: vi.fn(), end: vi.fn(async () => {}) }),
     engineIdentity: () => "sf-test", startReviewArchive, api: vi.fn(),
     ensureAnalyzeView: async () => ({ liveEvalChart: () => () => {} }),
     engineModule: { analyzeGamePositions: async () => new Map([["fen", { score_cp: 0 }]]) },

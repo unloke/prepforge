@@ -1,5 +1,6 @@
 import { parsePgn } from "./analyze-pgn.js";
 import { sameLines } from "./analyze-node-path.js";
+import { doubtfulPositions } from "./analyze-live-grades.js";
 import { startReviewArchive } from "./analyze-saved-run.js";
 import { prepareReview } from "./local-review.js";
 import { leftOutNote } from "./plural.js";
@@ -18,7 +19,7 @@ const positions = [
   "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
 ];
 
-function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === positions[1], cancel = false, save, assess } = {}) {
+function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === positions[1], cancel = false, save, assess, score = () => 25, best = "e2e4" } = {}) {
   const data = new Map();
   const manager = createEngineProfileManager({ assetState: () => ({ phase: "ready" }), beginSession: () => () => {},
     // A real desktop reports both signals; the no-memory-signal (phone-safe) case
@@ -27,14 +28,15 @@ function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === posit
     subscribeAsset: () => () => {}, storage: () => ({ getItem: k => data.get(k) ?? null,
     setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) }) });
   manager.setEngineProfile({ net: "big", workers: 2 });
-  const searches = [];
+  const searches = [], limits = [];
   const createProvider = ({ net }) => {
     let snapshot;
-    const read = async ({ fen }) => {
+    const read = async ({ fen, depth, nodes }) => {
       searches.push([net, fen]);
+      limits.push([depth, nodes]);
       if (fail(net, fen, manager.engineProfile().workers)) throw new Error("Aborted(OOM)");
-      snapshot = { running: false, fen, current_depth: 12,
-        pvs: [{ score_cp: 25, mate_in: null, pv_uci: ["e2e4"] }] };
+      snapshot = { running: false, fen, current_depth: depth,
+        pvs: [{ score_cp: score(fen, depth), mate_in: null, pv_uci: [best] }] };
     };
     return { open: read, update: read, snapshot: () => snapshot, close: async () => {} };
   };
@@ -46,7 +48,7 @@ function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === posit
   const kept = { reads: new Map(), add: vi.fn(), end: vi.fn(async () => {}) };
   const keepRun = vi.fn(async () => kept);
   const deps = {
-    isBrowserEngineAvailable: () => true, reviewGame: () => ({ moves: [], quality: { maia: {} } }),
+    isBrowserEngineAvailable: () => true, reviewGame: vi.fn(() => ({ moves: [], quality: { maia: {} } })),
     document: { getElementById: id => id === "pgn-input" ? { value: "1. e4" } : button },
     notices: { isBusy: () => false, queueJob: () => false, startJob: vi.fn(job => { if (cancel) job.onCancel(); }),
       updateJob: vi.fn(), lockJob: vi.fn(), completeJob: vi.fn(), cancelJob: vi.fn(), failJob: vi.fn() },
@@ -62,7 +64,7 @@ function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === posit
     }) }),
     analysisStore: async () => store, ensureAnalyzeView: async () => ({ liveEvalChart: () => vi.fn() }),
     createEngineAnalysisRun: manager.createEngineAnalysisRun, readyForRun: manager.readyForRun,
-    parsePgn, sameLines, keepRun, renderInstantCoach: vi.fn(),
+    parsePgn, sameLines, keepRun, doubtfulPositions, ANALYSIS_MAX_NODES: 100, renderInstantCoach: vi.fn(),
     engineIdentity, startReviewArchive, api: vi.fn(),
     saveCheckpoint: vi.fn(async () => true), finishAnalyzeCheckpoint: vi.fn(async () => {}),
     refreshAnalysisHistoryIfOpen: vi.fn(), resetAnalysisVariations: vi.fn(), showAnalysisPly: vi.fn(),
@@ -73,7 +75,7 @@ function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === posit
     setCoachProse: vi.fn(),
   };
   const run = new Function(...Object.keys(deps), `${code}\nreturn runAnalysis;`)(...Object.values(deps));
-  return { run, deps, kept, manager, data, searches, button, store };
+  return { run, deps, kept, manager, data, searches, limits, button, store };
 }
 
 it("retries a whole-game engine failure using finished positions on the same net", async () => {
@@ -96,6 +98,18 @@ it("starts from the positions an earlier run of the game kept, and keeps each ne
   expect(f.searches).toEqual([["big", positions[1]]]);
   expect(f.kept.add).toHaveBeenCalledWith(positions[1], expect.objectContaining({ score_cp: 25 }), "sf-big");
   expect(f.kept.end).toHaveBeenCalledExactlyOnceWith("done");
+});
+
+it("looks a second time, deeper, at a move that comes out just short of a mistake", async () => {
+  // 1.e4 costs 9 points of win chance at first and 14 when the engine looks longer.
+  const f = fixture({ fail: () => false, best: "d2d4", score: (fen, depth) => fen === positions[0] ? 25 : depth > 12 ? -130 : -75 });
+  f.deps.reviewGame.mockReturnValue({ moves: [], quality: { maia: {} } });
+  await f.run();
+  expect(f.searches.map(([, fen]) => fen)).toEqual([...positions, ...positions]);
+  expect(f.limits.map(([depth]) => depth)).toEqual([12, 12, 15, 15]);
+  expect(f.limits[3][1]).toBe(200);
+  expect(f.deps.reviewGame.mock.calls[0][1].get(positions[1])).toMatchObject({ score_cp: -130, depth: 15 });
+  expect(f.kept.add).toHaveBeenLastCalledWith(positions[1], expect.objectContaining({ depth: 15 }), "sf-big", 15);
 });
 
 it("renders before a slow single-game import and uses its id to save", async () => {

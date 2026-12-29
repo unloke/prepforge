@@ -19,7 +19,7 @@ import { isAuthError } from "../auth-gate.js";
 import { localBoardAfterMove, localGameOver, pvSan } from "../chess-local.js";
 import { buildGameSummary, hasClassifiedMoves } from "../coach/game-summary.js";
 import { getSharedMaia3Provider } from "../engine/maia3-provider.js";
-import { isBrowserEngineAvailable, ENGINE_ID, engineIdentity } from "../engine/stockfish-provider.js";
+import { ANALYSIS_MAX_NODES, isBrowserEngineAvailable, ENGINE_ID, engineIdentity } from "../engine/stockfish-provider.js";
 import { createEngineAnalysisRun, readyForRun } from "../engine/engine-profile.js";
 import { isHandheld } from "../engine/engine-ladder.js";
 import { describeMove } from "../explain.js";
@@ -42,6 +42,7 @@ import { _coachReady, loadPhaseCoach, preloadCoach } from "../coach/coach-loader
 import { showInputModal } from "../core/modals.js";
 import { updateBookline } from "../analyze-book-state.js";
 import { startReviewArchive } from "../analyze-saved-run.js";
+import { doubtfulPositions } from "../analyze-live-grades.js";
 import { leftOutNote } from "../plural.js";
 import { noteTriedGrade, noteUngraded } from "../analyze-tried-grade.js";
 import { hideAnalysisRetrySave, refreshAnalyzeRecovery, showAnalysisRetrySave } from "../analyze-recovery.js";
@@ -964,6 +965,21 @@ async function runAnalysis(options = {}) {
             title: "Stockfish", message: `${done}/${total}` }),
           shouldCancel,
         }));
+        // The few grades one search leaves in doubt get a longer one, on the same workers. A
+        // longer look can put the move next door in doubt: go on until the grades settle, so
+        // that reviewing the game again gives the same report.
+        const looked = new Set(), deeper = prep.depth + 3;
+        for (;;) {
+          const doubtful = doubtfulPositions(prep.moves, evals).filter((fen) => !looked.has(fen));
+          if (!doubtful.length) break;
+          doubtful.forEach((fen) => looked.add(fen));
+          const again = await timed("second-look", () => store.analyzeGame({
+            engineRun, saved: savedReads, positions: doubtful, depth: deeper, maxNodes: 2 * ANALYSIS_MAX_NODES, shouldCancel,
+            onResult: (fen, ev) => kept.add(fen, ev, engineIdentity(engineRun.profile().net), deeper),
+            onProgress: (done, total) => job({ current: done, total, phase: "stockfish", title: "Key moves", message: `${done}/${total}` }),
+          }));
+          for (const [fen, ev] of again) if (ev.depth > evals.get(fen).depth) evals.set(fen, ev);
+        }
         if (wantsMaia && !overlapMaia) engineRun.closePool?.();
         engineLifecycleMark("analyze-stockfish-done", tAnalyze);
         if (wantsMaia && !overlapMaia) {

@@ -70,14 +70,14 @@ export async function keepRun({ ownerId, pgn, mode = "single", depth, positions 
   await write();
   return {
     reads,
-    add(fen, ev, engine) {
-      if (ended || reads.has(fen)) return;
-      reads.set(fen, ev);
+    add(fen, ev, engine, target = depth) {
+      if (ended || reads.get(fen)?.target >= target) return;
+      reads.set(fen, { ...ev, target });
       record.evals.push([fen, {
         score_cp: ev.score_cp ?? null, mate_in: ev.mate_in ?? null, best_move_uci: ev.best_move_uci ?? null,
         pv: ev.pv || [], depth: ev.depth, nodes: ev.nodes ?? null, engine: ev.engine || engine,
         // A search that met its node budget first reports less than the depth it was asked for.
-        target: depth,
+        target,
       }]);
       timer ??= setTimeout(write, WRITE_EVERY_MS);
     },

@@ -414,7 +414,7 @@ export function createStockfishWasmProvider({
 
   // Start a fresh search for `fen`. A search still in flight is stopped first (see
   // stopRunning), so none of its output can land on the new FEN.
-  async function startSearch(fen, multipv, gen, searchmoves, depth, newGame = false) {
+  async function startSearch(fen, multipv, gen, { searchmoves, depth, nodes, newGame = false }) {
     stopRunning();
     // A generation bump means this op is stale — do not recreate a worker or launch on a
     // torn-down provider (that resurrects a hidden worker and makes the widget re-poll a closed
@@ -435,8 +435,8 @@ export function createStockfishWasmProvider({
     state.fen = fen;
     state.side_to_move = fen.split(" ")[1] === "b" ? "black" : "white";
     state.multipv = Math.max(1, Math.min(maxMultipv, multipv || 1));
-    // A per-search depth (a pooled whole-game worker serves batches of different depths)
-    // overrides the provider's own limit for this search only.
+    // A per-search depth, and node budget below (a pooled whole-game worker serves batches
+    // of different depths), overrides the provider's own limit for this search only.
     state.max_depth = Number.isFinite(depth) && depth > 0 ? Math.floor(depth) : maxDepth;
     state.current_depth = 0;
     state.nodes = 0;
@@ -459,8 +459,8 @@ export function createStockfishWasmProvider({
     const restrict = Array.isArray(searchmoves)
       ? searchmoves.filter((m) => /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m))
       : [];
-    const nodeLimit =
-      Number.isFinite(maxNodes) && maxNodes > 0 ? " nodes " + Math.floor(maxNodes) : "";
+    const budget = nodes ?? maxNodes;
+    const nodeLimit = Number.isFinite(budget) && budget > 0 ? " nodes " + Math.floor(budget) : "";
     searchGen += 1;
     worker.postMessage({
       type: "uci",
@@ -481,18 +481,18 @@ export function createStockfishWasmProvider({
     // open/update both run through serialize() so a search-switch never overlaps another (see
     // opChain). update() inlines the no-worker fallback rather than delegating to open(), since
     // re-entering serialize() from within a serialized op would deadlock on opChain.
-    open({ fen, multipv, searchmoves, depth, newGame }) {
+    open({ fen, multipv, ...limits }) {
       const gen = generation; // capture at call time, before this op queues behind opChain
       return serialize(async () => {
         if (gen !== generation) return this.snapshot(); // a close() landed after this call
         await ensureWorker();
         if (gen !== generation) return this.snapshot();
         state.session_id = state.session_id || uid();
-        await startSearch(fen, multipv, gen, searchmoves, depth, newGame);
+        await startSearch(fen, multipv, gen, limits);
         return this.snapshot();
       });
     },
-    update({ fen, multipv, searchmoves, depth, newGame }) {
+    update({ fen, multipv, ...limits }) {
       const gen = generation; // capture at call time, before this op queues behind opChain
       return serialize(async () => {
         if (gen !== generation) return this.snapshot(); // a close() landed after this call
@@ -503,7 +503,7 @@ export function createStockfishWasmProvider({
           await readyPromise;
         }
         if (gen !== generation) return this.snapshot();
-        await startSearch(fen, multipv, gen, searchmoves, depth, newGame);
+        await startSearch(fen, multipv, gen, limits);
         return this.snapshot();
       });
     },
