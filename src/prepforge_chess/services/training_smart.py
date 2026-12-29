@@ -275,7 +275,7 @@ class SmartTrainingService:
         like an own repertoire). Decides "which" from lightweight metas and
         loads each tree through the per-request cache, so the second call in a
         request (the mixed summary) reuses the trees the first call loaded.
-        ``shared_ids`` names the shared ones (their health badge is not ours)."""
+        ``shared_ids`` names the shared ones."""
         if self._active_reps is not None:
             return self._active_reps
         scope = self.repository.training_scope(owner_user_id)

@@ -99,10 +99,9 @@ is its own row beside the repertoire's Due session, and Start over rebuilds it.
 
 Due and urgent weak moves are one pool, ordered by reach multiplied by the FSRS
 probability of forgetting. They come first. New moves take the room they leave,
-up to twelve minus the unsettled ones: cards still in Learning and, while any
-card is in Learning, cards first recalled within the last 24 hours. A batch whose
-first recalls all went cleanly has settled, so the next session teaches the next
-batch instead of re-drilling the same moves on the same day. Moves that are not
+up to twelve minus those still in Learning, so one miss holds back one new move and
+the next session teaches the next batch instead of re-drilling the moves that were
+just learned. Moves that are not
 due join only when there is nothing else to train.
 
 A session counts moves. A new move's demonstration and its recall, and a missed

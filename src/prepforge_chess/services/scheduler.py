@@ -11,9 +11,8 @@ was scheduled, so the UI can show the queue's composition and teach new moves:
                the chance of meeting the move times the chance of having
                forgotten it, and they come before anything else.
 - ``new``    — never attempted; introduced by reach, then depth, in whatever room
-               the reviews leave, as long as fewer than ``MAX_UNSETTLED`` moves are
-               unsettled: in Learning, or recalled for the first time today beside
-               one that is.
+               the reviews leave, as long as fewer than ``MAX_IN_LEARNING`` moves
+               are being learned already.
 - ``polish`` — learning/mastered material that is not due. It only makes a session
                when there is nothing else to train, moves not reviewed within the
                last day first: FSRS gains nothing from a second same-day success.
@@ -59,10 +58,9 @@ _KIND_PRIORITY = {kind["key"]: index for index, kind in enumerate(CARD_KINDS)}
 
 DEFAULT_SESSION_SIZE = 12
 DEFAULT_MAX_TARGETS_PER_CARD = 4
-# Cards in Learning or within 24h of their first review are the next sessions'
-# work. A session introduces new moves only while fewer than this many are
-# pending, so the next session is at most one session of retests.
-MAX_UNSETTLED = DEFAULT_SESSION_SIZE
+# Moves in Learning come back within minutes. A session teaches new ones only
+# while fewer than this many wait, so there is at most one session of them.
+MAX_IN_LEARNING = DEFAULT_SESSION_SIZE
 
 _FAR_FUTURE = datetime.max.replace(tzinfo=timezone.utc)
 # A polish review this soon after the last one leaves the FSRS state as it was.
@@ -478,7 +476,8 @@ def _plan_session(
     leading = frozenset(node_id for node_id in requested | flagged if node_id in selected_ids)
     taught = sum(kind_of[node_id] == CARD_NEW for node_id in selected_ids)
     take(reviews, session_size)
-    take(new, MAX_UNSETTLED - _unsettled(progress_of.values(), eval_now) - taught)
+    learning = sum(prog is not None and prog.state == STATE_LEARNING for prog in progress_of.values())
+    take(new, MAX_IN_LEARNING - learning - taught)
     if not selected_ids:
         rested = [it for it in polish if _rested(progress_of[it[1].node.id], eval_now)]
         take(rested or polish, session_size)
@@ -494,22 +493,6 @@ def _plan_session(
         cards = _group_into_lines(cands, selected[rep_id], max_targets_per_card, rep_id, own_card)
         plans.append((rep_id, SessionPlan(cards=cards, counts=card_counts(cards), leading=leading), order))
     return mix_plans(plans, requested)
-
-
-def _unsettled(progress: Iterable[TrainingProgress], now: datetime) -> int:
-    """Moves still waiting to settle: those in Learning, plus today's first
-    recalls while any of those is in Learning. A batch recalled cleanly the
-    first time has settled, so the next session teaches the next batch instead
-    of re-drilling it the same day; one that went wrong holds new moves back."""
-    learning = fresh = 0
-    for prog in progress:
-        if prog is None or not prog.attempts:
-            continue
-        if prog.state == STATE_LEARNING:
-            learning += 1
-        elif prog.attempts == 1 and not _rested(prog, now):
-            fresh += 1
-    return learning + fresh if learning else 0
 
 
 def _lead_rank(card: TrainingCard, requested: Set[str], leading: FrozenSet[str]) -> int:

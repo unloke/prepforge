@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from prepforge_chess.core.models import Color, TrainingProgress
 from prepforge_chess.services.opening_builder import CreateRepertoireRequest, OpeningBuilderService
 from prepforge_chess.services import scheduler
@@ -28,6 +30,7 @@ from prepforge_chess.services.scheduler import (
     mix_plans,
     preorder_index,
 )
+from prepforge_chess.services.srs import Rating, review
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 
@@ -285,7 +288,7 @@ def test_new_moves_take_the_room_reviews_leave():
 
 
 def test_moves_still_in_learning_hold_back_new_ones(monkeypatch):
-    monkeypatch.setattr(scheduler, "MAX_UNSETTLED", 4)
+    monkeypatch.setattr(scheduler, "MAX_IN_LEARNING", 4)
     repertoire, ids = _build_tree()
     progress = {ids["e4"]: replace(_progress(ids["e4"], **LEARNING), state=1)}
     plan = build_session_plan(repertoire.root_node, Color.WHITE, progress, now=NOW)
@@ -723,8 +726,7 @@ def test_unknown_opponent_replies_share_residual_mass_and_exclude_disabled():
 def test_a_clean_first_recall_opens_the_next_batch_of_new_moves(monkeypatch):
     """Today's first Good settles a move: with nothing in Learning, the next
     session teaches new moves instead of re-drilling it the same day."""
-    from prepforge_chess.services.srs import Rating, review
-    monkeypatch.setattr(scheduler, "MAX_UNSETTLED", 1)
+    monkeypatch.setattr(scheduler, "MAX_IN_LEARNING", 1)
     rep, ids = _build_tree()
     good = review(TrainingProgress(node_id=ids["e4"]), Rating.Good, now=NOW)
     assert good.state == 2
@@ -733,14 +735,14 @@ def test_a_clean_first_recall_opens_the_next_batch_of_new_moves(monkeypatch):
     assert plan.counts["new_targets"] == 1
 
 
-def test_a_first_recall_beside_a_miss_stays_unsettled_for_24_hours():
-    """A batch that went wrong is not settled: its clean recalls count with the
-    miss until they rest, so they keep holding new moves back."""
-    from prepforge_chess.services.srs import Rating, review
+@pytest.mark.parametrize("minutes", [1, 12])
+def test_one_miss_in_a_batch_holds_back_one_new_move_not_the_batch(minutes):
+    """The other moves of the batch were just learned. Asking them again teaches
+    nothing, and a session of only the missed one would be too short."""
     rep, ids = _build_tree()
-    good = review(TrainingProgress(node_id=ids["e4"]), Rating.Good, now=NOW)
+    good = [review(TrainingProgress(node_id=ids[key]), Rating.Good, now=NOW) for key in ("e4", "nf3")]
     missed = review(TrainingProgress(node_id=ids["d4"]), Rating.Again, now=NOW)
-    assert missed.state == 1
-    assert scheduler._unsettled([good], NOW + timedelta(hours=1)) == 0
-    assert scheduler._unsettled([good, missed], NOW + timedelta(hours=23)) == 2
-    assert scheduler._unsettled([good, missed], NOW + timedelta(hours=24)) == 1
+    plan = build_session_plan(rep.root_node, Color.WHITE, {p.node_id: p for p in [*good, missed]},
+                              now=NOW + timedelta(minutes=minutes))
+    asked = {target for card in plan.cards for target in card.target_ids}
+    assert asked == {ids["bb5"], ids["c4"]} | ({ids["d4"]} if minutes > 10 else set())

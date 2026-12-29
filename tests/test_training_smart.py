@@ -470,7 +470,7 @@ def test_mixed_session_keeps_each_repertoire_together():
 def test_mixed_session_new_limit_counts_moves_not_cards(monkeypatch):
     # Each repertoire teaches its two new moves as one card; counting cards
     # let three repertoires introduce six moves under a limit of four.
-    monkeypatch.setattr(scheduler, "MAX_UNSETTLED", 4)
+    monkeypatch.setattr(scheduler, "MAX_IN_LEARNING", 4)
     repository = _repository()
     reps = [_build_black(repository, first=m) for m in ("e2e4", "d2d4", "g2g3")]
     owner = tid("owner-cap")
