@@ -11,7 +11,7 @@ import "./phone.css";
 import "./touch.css";
 import "./phone-kit.css";
 import { keepViewScroll, resetViewScroll, restoreViewScroll } from "./view-scroll.js";
-import { bindHoldToEnd, bindSheet } from "./phone/sheet.js";
+import { bindSheet } from "./phone/sheet.js";
 import { lowerSheetOnBack } from "./phone/detail-sheet.js";
 import { swapView } from "./view-swap.js";
 import { reloadOnReconnect } from "./reconnect.js";
@@ -1313,8 +1313,6 @@ function bindEvents() {
   // Phones show one of the line tree, Explorer or Coverage under the board.
   const panes = document.getElementById("build-panes");
   bindSheet(document.getElementById("view-build"), panes, document.getElementById("build-sheet-grab"));
-  bindHoldToEnd(document.getElementById("build-parent"), document.getElementById("build-root"));
-  bindHoldToEnd(document.getElementById("build-next"), document.getElementById("build-end"));
   const selectBuildPane = (button) => {
     const pane = button.dataset.pane;
     const view = document.getElementById("view-build");

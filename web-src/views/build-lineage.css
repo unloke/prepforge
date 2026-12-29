@@ -55,7 +55,7 @@
   #build-panes [role="tab"]::after { content: ""; position: absolute; inset: 0 0 -8px; }
   #build-pane-db::after { content: " \25BE"; color: var(--accent-text); }
   #build-panes .pane-engine { flex: none; width: var(--sw); display: flex; align-items: center; justify-content: flex-end; gap: 8px; color: var(--muted); font-size: 13px; }
-  #build-panes .sheet-grab { position: absolute; top: 3px; left: 50%; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--line-strong); }
+  #build-panes .sheet-grab { position: absolute; z-index: 1; top: 3px; left: 50%; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--line-strong); }
   #build-panes .sheet-grab::after { content: ""; position: absolute; inset: -6px -20px; }
   #build-panes::after {
     content: "";
