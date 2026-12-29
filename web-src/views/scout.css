@@ -584,7 +584,7 @@
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out);
 }
-.sob-other { background: none; color: var(--muted); cursor: default; }
+.sob-other { min-width: max-content; background: none; color: var(--muted); cursor: default; }
 .sob-seg > b, .sob-other > b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sob-seg > small, .sob-other > small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .sob-seg.is-up { background: color-mix(in srgb, var(--good) 16%, var(--surface-3)); }
