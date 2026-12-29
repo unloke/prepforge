@@ -167,7 +167,7 @@ const Chess = (() => {
       for (const m of list) { make(m); let s = a > -30001 ? -search(d - 1, -a - 1, -a, 1, true) : 1e9; if (s > a && count <= cap) s = -search(d - 1, -30001, -a, 1, true); undo(); if (count > cap) break; if (s > a) { a = s; top = m; } }
       if (count > cap) break; best = top; score = a; reached = d;
     }
-    cap = Infinity; const spent = count, d = Math.min(5, reached), sound = [], close = [];
+    cap = Infinity; const spent = count, d = Math.min(6, reached), sound = [], close = [];
     const holds = (m, floor) => { make(m); const s = -search(d - 1, -floor, -floor + 1, 1, true); undo(); return s >= floor; };
     for (const m of all) if (m === best || holds(m, score - margin)) { sound.push(m); if (m === best || holds(m, score - tight)) close.push(m); }
     return { best: wrap(best), score, depth: reached, spent, nodes: count, sound: sound.map(wrap), close: close.map(wrap) };

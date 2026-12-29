@@ -37,7 +37,7 @@ async function visit(kind, name, script, { video = false, context = {} } = {}) {
     }
     if (let_go) await up(points.at(-1));
   };
-  const read = () => page.evaluate(() => { const { tables, main, thinker } = globalThis.simul; return { brain: thinker.kind(), main: main.i, boards: tables.map((t) => `${t.name || "-"} ${t.ply} ${t.how || ""}`) }; });
+  const read = () => page.evaluate(() => { const { tables, main, thinker } = globalThis.simul; return { fresh: globalThis.simul.fresh, brain: thinker.kind(), main: main.i, boards: tables.map((t) => `${t.name || "-"} ${t.ply} ${t.how || ""}`) }; });
   try { await page.goto(URL + (context.query || "")); await page.waitForFunction(() => globalThis.simul); if (video) await page.evaluate(() => { // the recording shows where the finger is
     const dot = document.body.appendChild(document.createElement("i")); dot.style.cssText = "position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px;border-radius:50%;background:rgb(43 58 200/.28);border:2px solid rgb(43 58 200/.6);pointer-events:none;opacity:0;z-index:99;transition:opacity .15s";
     const go = (e) => { dot.style.translate = `${e.clientX}px ${e.clientY}px`; }; addEventListener("pointerdown", (e) => { go(e); dot.style.opacity = 1; }, true); addEventListener("pointermove", go, true); for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => { dot.style.opacity = 0; }, true);
@@ -82,7 +82,7 @@ const cuts = async (v) => v.say(await v.page.evaluate(async () => {
   }
   await nap(5000); on = false; let off = 0, wrong = 0;
   for (const t of S.tables) { t.men.forEach((man, i) => { const q = t.at[i]; if (q >= 0 && Math.hypot(man.x - (q & 7) - 0.5, man.y - 7.5 + (q >> 3)) > 0.02) off++; }); Chess.load(t.fen); t.at.forEach((q, i) => { if (q >= 0 && !Chess.piece(q)) wrong++; }); }
-  return { jumps: jumps.slice(0, 8), count: jumps.length, frames, late, off, wrong, plies: S.tables.map((t) => t.ply), waits: S.tables.filter((t) => t.wish || t.due).length, over: S.tables.filter((t) => t.over).length };
+  return { jumps: jumps.slice(0, 8), count: jumps.length, frames, late, off, wrong, fresh: S.fresh, plies: S.tables.map((t) => t.ply), waits: S.tables.filter((t) => t.wish || t.due).length, over: S.tables.filter((t) => t.over).length };
 }));
 const q = (n) => ({ context: { query: `?n=${n}` } });
 const RUNS = [["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "steps", steps], ["desktop", "steps", steps], ["phone", "invite", film(200, 18)], ["phone", "count", count], ["desktop", "count", count], ["phone", "cuts", cuts], ["desktop", "cuts", cuts],

@@ -217,7 +217,7 @@ const Chess = (() => {
       for (const m of list) { make(m); let s = a > -30001 ? -search(d - 1, -a - 1, -a, 1, true) : 1e9; if (s > a && count <= cap) s = -search(d - 1, -30001, -a, 1, true); undo(); if (count > cap) break; if (s > a) { a = s; top = m; } }
       if (count > cap) break; best = top; score = a; reached = d;
     }
-    cap = Infinity; const spent = count, d = Math.min(5, reached), sound = [], close = [];
+    cap = Infinity; const spent = count, d = Math.min(6, reached), sound = [], close = [];
     const holds = (m, floor) => { make(m); const s = -search(d - 1, -floor, -floor + 1, 1, true); undo(); return s >= floor; };
     for (const m of all) if (m === best || holds(m, score - margin)) { sound.push(m); if (m === best || holds(m, score - tight)) close.push(m); }
     return { best: wrap(best), score, depth: reached, spent, nodes: count, sound: sound.map(wrap), close: close.map(wrap) };
@@ -270,7 +270,7 @@ function makeCore(C, BOOK, seed0) {
   // An opponent's answer. `not` = what others answered to the very same position.
   function reply(fen, not = [], calm = 0) {
     C.load(fen);
-    const { best, sound, close } = C.weigh({ nodes: 60000, margin: 45, tight: calm ? 22 : 14 }); if (!best) return null;
+    const { best, sound, close } = C.weigh({ nodes: 110000, margin: 45, tight: calm ? 22 : 14 }); if (!best) return null;
     const named = firsts.get(C.key());
     if (named) { const all = C.legal(), next = named.map((n) => all.find((m) => C.san(m) === n)).find((m) => !not.some((n) => same(m, n))); if (next) return next; }
     const known = usual(), fresh = (list) => list.filter((m) => !not.some((n) => same(m, n))), normal = fresh(close).filter((m) => known[id(m)] > 1);
@@ -281,7 +281,7 @@ function makeCore(C, BOOK, seed0) {
   // White here: the prepared move, and every move that is good enough to follow.
   function ready(fen, wants = []) {
     C.load(fen);
-    const { best, sound, close, score } = C.weigh({ nodes: 60000, margin: 55, tight: 20 }); if (!best) return { own: null, fits: [], close: [], score };
+    const { best, sound, close, score } = C.weigh({ nodes: 110000, margin: 55, tight: 20 }); if (!best) return { own: null, fits: [], close: [], score };
     const known = usual(), normal = sound.filter((m) => known[id(m)] > 1).sort((x, y) => known[id(y)] - known[id(x)]);
     // What stands on the board in hand and not here yet comes first.
     const alike = close.filter((m) => wants.some((w) => same(w, m)));
@@ -290,7 +290,13 @@ function makeCore(C, BOOK, seed0) {
   }
   // Six answers to one first move, all different.
   const split = (fen, count) => { const out = []; for (let i = 0; i < count; i++) out.push(reply(fen, out)); return out; };
-  return { reply, split, ready, usual, rand, same, id };
+  // Another good answer to the same position, or none.
+  function rival(fen, not) {
+    C.load(fen); const { sound, close } = C.weigh({ nodes: 110000, margin: 38, tight: 18 }), known = usual();
+    const fresh = (list) => list.filter((m) => !not.some((n) => same(m, n))), normal = fresh(sound).filter((m) => known[id(m)] > 1), list = normal.length ? normal : fresh(close).length ? fresh(close) : fresh(sound);
+    return list.length ? plain(list, (m) => (loud(m) ? -4 : 0)) : null;
+  }
+  return { reply, rival, split, ready, usual, rand, same, id };
 }
 // Where the 32 men stand (-1 = taken), man by man: 0-15 White, 16-31 Black.
 const START = Array.from({ length: 32 }, (_, i) => (i < 16 ? i : 32 + i));
@@ -369,6 +375,7 @@ let held = null, chosen = null, touched = false;
 
 const legal = (t) => { Chess.load(t.fen); return Chess.legal(); };
 function play(t, m) {
+  t.before = { fen: t.fen, at: t.at, name: t.name, ply: t.ply, side: t.side, move: t.move, san: t.san, types: t.men.map((it) => it.type) };
   Chess.load(t.fen); t.san = Chess.san(m); Chess.play(m);
   t.fen = Chess.fen(); t.name = named.get(Chess.key()) || t.name; t.side ^= 1; t.ply++; t.turn++; t.plan = null; t.due = null; t.move = m; t.over = !Chess.legal().length;
   const { at, took, man } = shift(t.at, m); t.at = at;
@@ -390,7 +397,23 @@ function answer(t) { // Black to move
 }
 function white(t, m, loud) { const took = play(t, m); if (loud) tap(took, 0.5); answer(t); }
 // Another board does its part of the move that the hand made.
-function join(t, man, to) { const f = t.plan && follow(t, man, to); if (f) { t.how = f.how; white(t, f.move); } }
+function join(t, man, to) { const f = t.plan && follow(t, man, to); if (f) { t.how = f.how; t.stray = f.how === "own" ? (t.stray || 0) + 1 : 0; white(t, f.move); } }
+// A board that has gone its own way gives up its place: from the board in hand
+// comes a new one, where the opponent answered your last move in another way.
+let fresh = 0;
+function renew() {
+  if (held || main.over || main.ply < 8) return;
+  const { before, ply } = main, i = main.i, not = [main.move, ...tables.filter((t) => t !== main && t.before?.fen === before.fen).map((t) => t.move)];
+  const gone = tables.filter((t) => t !== main && !t.wish && !t.leave && (t.over || t.stray >= (t.known ? 3 : 1))).sort((a, b) => (b.over ? 9 : b.stray) - (a.over ? 9 : a.stray)).slice(0, 2);
+  void gone.reduce((wait, t) => wait.then(() => thinker.ask("rival", [before.fen, not])).then((m) => { if (!m || held || main.i !== i || main.ply !== ply || t === main) return; not.push(m); t.leave = { t: 0, before, m, ply }; }), Promise.resolve());
+}
+function reseat(t) {
+  const { before, m } = t.leave; t.leave = null; fresh++;
+  Object.assign(t, { fen: before.fen, at: before.at, name: before.name, ply: before.ply, side: before.side, move: before.move, san: before.san, before: null, plan: null, wish: null, how: "", stray: 0, known: false, over: false, turn: t.turn + 1, due: { m, at: performance.now() + 560 } });
+  const s = main.s * 0.5; Object.assign(t, { s, x: main.x + (main.s - s) / 2, y: main.y + (main.s - s) / 2, vx: 0, vy: 0, vs: 0, front: null });
+  t.men.forEach((it, k) => { const q = t.at[k]; if (it.type !== before.types[k]) { it.type = before.types[k]; it.box.firstChild.innerHTML = PIECES[it.type.toLowerCase()]; } Object.assign(it, q < 0 ? { alpha: 0 } : { ...xy(q), alpha: 1 }, { vx: 0, vy: 0, lift: 0 }); });
+  t.tag.textContent = t.name;
+}
 function commit(man, to) {
   const from = main.at[man], m = legal(main).find((x) => x.from === from && x.to === to && (!x.pro || x.pro === 5));
   if (!m) return false;
@@ -508,7 +531,7 @@ function release(e) {
 }
 function bring(t) { // this one comes to hand
   if (t === main) return; chosen = null;
-  [t.place, main.place] = [main.place, t.place]; const old = main; main = t; t.front = performance.now(); old.front = 0;
+  [t.place, main.place] = [main.place, t.place]; const old = main; main = t; t.known = old.known = true; for (const o of tables) o.stray = 0; t.leave = null; t.front = performance.now(); old.front = 0;
   if (old.side === 0 && !old.over) prepare(old);
   for (const o of tables) if (o !== main && o !== old && o.side === 0 && !o.wish) prepare(o);
 }
@@ -540,6 +563,7 @@ function paint(t, dt, now) {
   spring(t, "x", "vx", g.x, k, c, dt); spring(t, "y", "vy", g.y, k, c, dt); spring(t, "s", "vs", g.s, k, c, dt);
   const s = Math.max(20, t.s), laid = `${t.x.toFixed(2)} ${t.y.toFixed(2)} ${s.toFixed(2)}`, mine = t === main;
   if (laid !== t.laid) { t.laid = laid; t.el.style.width = t.el.style.height = `${s.toFixed(2)}px`; t.el.style.transform = `translate(${t.x.toFixed(2)}px, ${t.y.toFixed(2)}px)`; }
+  const see = t.leave ? clamp(1 - t.leave.t / 170, 0, 1).toFixed(2) : "1"; if (t.see !== see) { t.see = see; t.el.style.opacity = see; }
   t.el.style.zIndex = mine ? (stage && t.front && now - t.front < 700 ? 30 : 10) : t.s > g.s * 1.2 && stage && t.front === 0 ? 20 : 5;
   const seen = mine || stage || apart > 0.002 ? 1 : 0; if (t.seen !== seen) { t.seen = seen; t.el.style.visibility = seen ? "" : "hidden"; }
   const tagged = !mine && t.ply > 1 ? 1 : 0; if (t.tagged !== tagged) { t.tagged = tagged; t.tag.style.opacity = tagged; t.tag.style.transition = "opacity 250ms"; }
@@ -575,7 +599,8 @@ let before = 0, said = "";
 function frame(now) {
   const dt = Math.min(50, before ? now - before : 16); before = now;
   lay(); lead(dt); if (held) aim();
-  for (const t of tables) if (t.due && now >= t.due.at) { const { m } = t.due, took = play(t, m); tap(took, t === main ? 0.45 : 0.14); if (held && t === main) { if (t.at[held.man] < 0) held = null; else held.to = targets(held.man); } prepare(t); }
+  for (const t of tables) if (t.due && now >= t.due.at) { const { m } = t.due, took = play(t, m); tap(took, t === main ? 0.45 : 0.14); if (held && t === main) { if (t.at[held.man] < 0) held = null; else held.to = targets(held.man); } prepare(t); if (t === main && stage) renew(); }
+  for (const t of tables) if (t.leave) { if (held || main.ply !== t.leave.ply) t.leave = null; else if ((t.leave.t += dt) > 170) reseat(t); }
   // the first man drawn out brings the other boards out with him
   let out = stage; if (!stage && held?.far) { const h = xy(main.at[held.man]); out = clamp(Math.hypot(held.x - h.x, held.y - h.y) / 2, 0, 1) * 0.6; }
   if (apart !== out) { apart += (out - apart) * Math.min(1, dt / 70); if (Math.abs(out - apart) < 0.002) apart = out; }
@@ -585,7 +610,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.simul = { tables, thinker, get main() { return main; }, get held() { return held; }, get stage() { return stage; } }; // for checking
+window.simul = { get fresh() { return fresh; }, tables, thinker, get main() { return main; }, get held() { return held; }, get stage() { return stage; } }; // for checking
 </script>
 </body>
 </html>
