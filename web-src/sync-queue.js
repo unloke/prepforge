@@ -3,6 +3,8 @@
 // never send the same owner's queue. A flush snapshots synchronously, then
 // awaits ``persist`` (the durable checkpoint, outbox.js) before sending.
 // Payload and reconcile policy stay with the feature's ``flush``.
+import { NO_ANSWER } from "./api-errors.js";
+
 export function createSyncQueue({ key, state, owner, generation, flush, hasWork, idleMs, persist, tabId }) {
   function cancel() {
     const sync = state();
@@ -64,7 +66,7 @@ export async function withRequestDeadline(run, { signal, timeoutMs = 30_000, met
   if (signal?.aborted) forwardAbort();
   else signal?.addEventListener("abort", forwardAbort, { once: true });
   const timer = setTimeout(() => {
-    const error = new Error(method === "GET" ? "Request timed out — try again" : "Save timed out. Keep this tab open.");
+    const error = new Error(method === "GET" ? NO_ANSWER : "Save timed out. Keep this tab open.");
     error.name = "RequestTimeoutError";
     error.resultUnconfirmed = method !== "GET";
     controller.abort(error);

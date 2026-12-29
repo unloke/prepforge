@@ -115,7 +115,7 @@ async function openTeamDetail(teamId) {
     card.setAttribute?.("aria-busy", "false");
     for (const panel of [membersEl, shares]) {
       if (!panel) continue;
-      panel.innerHTML = html`<div class="empty-state" role="alert">${error.message} <button type="button" class="btn sm">Retry</button></div>`;
+      panel.innerHTML = html`<div class="empty-state" role="alert">${error.message} <button type="button" class="btn sm" data-reload>Retry</button></div>`;
       panel.querySelector?.("button")?.addEventListener("click", () => openTeamDetail(teamId));
     }
     return;
@@ -606,8 +606,8 @@ async function loadSharedRepertoires() {
     });
   } catch (error) {
     if (!isCurrent()) return;
-    if (card) card.hidden = false;
-    container.innerHTML = html`<div class="empty-state" role="alert">${error.message} <button type="button" class="btn sm">Retry</button></div>`;
+    if (card) card.hidden = !!document.querySelector?.('#teams-list [role="alert"]');
+    container.innerHTML = html`<div class="empty-state" role="alert">${error.message} <button type="button" class="btn sm" data-reload>Retry</button></div>`;
     container.querySelector?.("button")?.addEventListener("click", loadSharedRepertoires);
   }
 }

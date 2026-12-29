@@ -148,7 +148,10 @@ export function createTeamsView({
       if (!isCurrent()) return;
       hideTeamDetail();
       // A failure says what went wrong and how to retry, like the Library's.
-      list.innerHTML = html`<div role="alert" class="empty-state">${error.message} <button class="btn sm" type="button">Retry</button></div>`;
+      // It reads the shared list again too, so that card does not repeat it.
+      const shared = document.querySelector?.("#view-teams .incoming");
+      if (shared) shared.hidden = true;
+      list.innerHTML = html`<div role="alert" class="empty-state">${error.message} <button class="btn sm" type="button" data-reload>Retry</button></div>`;
       list.querySelector("button")?.addEventListener("click", loadTeams);
     }
     if (isCurrent()) {

@@ -4,6 +4,7 @@ import { api, postJson, setStatus, setStatusError } from "./core/api.js";
 import { normalizeRepertoireColor, repertoireColorField } from "./repertoire-color.js";
 import { repertoireLimitMessage } from "./repertoire-limit.js";
 import { hooks } from "./core/hooks.js";
+import { plainError } from "./api-errors.js";
 import { showInputModal } from "./core/modals.js";
 import { localDateString } from "./core/api.js";
 import { leftOutNote } from "./plural.js";
@@ -158,7 +159,7 @@ export async function showBuildStart(on, board) {
 // Repertoire says so and asks again.
 export function showBuildError(retry) {
   const host = document.getElementById("build-empty");
-  host.innerHTML = html`<div class="empty-state" role="alert"><p>Could not load your repertoire.</p><button type="button" class="btn">Try again</button></div>`;
+  host.innerHTML = html`<div class="empty-state" role="alert"><p>Could not load your repertoire.</p><button type="button" class="btn" data-reload>Try again</button></div>`;
   host.querySelector("button").addEventListener("click", () => retry());
 }
 // A move on Repertoire's board while the list is up belongs to the list.
@@ -179,11 +180,12 @@ export async function loadDashboard() {
       }
       const host = document.getElementById("dashboard-repertoires");
       if (host) {
-        host.innerHTML = html`<div class="empty-state" role="alert"><h3>Could not load your library.</h3><p>${error.message}</p><button type="button" class="btn" data-library-retry>Try again</button></div>`;
+        host.innerHTML = html`<div class="empty-state" role="alert"><h3>Could not load your library.</h3><p>${plainError(error.message)}</p><button type="button" class="btn" data-library-retry data-reload>Try again</button></div>`;
         host.querySelector("[data-library-retry]")?.addEventListener("click", loadDashboard);
       }
     }
-    setStatusError(error.message);
+    // The page shows the failure itself; an ended session needs the sign-in dialog.
+    if (error.authRequired) setStatusError(error.message);
   }
 }
 

@@ -401,10 +401,11 @@ for (const failing of ["/api/dashboard", "/api/repertoires"]) {
   }
   check(S, await page.locator("#dashboard-today").isVisible(), "statistics or its error should stay independent of the list");
   check(S, (await page.locator("#dashboard-repertoires .lib-row").count()) === (statisticsFailed ? 1 : 0), "statistics failure should retain usable rows");
-  // Let any trailing status write land, then confirm the error was not replaced.
+  // The page says it once: no toast repeats what the card already names.
   await page.waitForTimeout(500);
   const st = await statusOf(page);
-  check(S, st.severity === "error" && st.text.includes("exploded"), `status should stay the error, got [${st.severity}] "${st.text}"`);
+  check(S, !st.text.includes("exploded"), `the failure should be told once, got a toast too: "${st.text}"`);
+  check(S, (await text(card)).includes("exploded"), "the card should still carry the server message");
 
   down = false;
   const before = apiCalls.length;

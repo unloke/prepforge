@@ -62,14 +62,16 @@ function repertoireListingKnown(state = appState) {
 }
 
 function paintRowErrors() {
+  const dueError = !isSignedIn() ? ""
+    : !repertoireListingKnown() && trainState.trainRepertoireOptionsError ? "Couldn't load your repertoires."
+      : allTrainable().length > 0 && preview?.failed(previewUrl()) ? "Couldn't load the queue. Start still works." : "";
   for (const [mode, id] of Object.entries(ROW_ERROR_IDS)) {
     const el = document.getElementById(id);
-    const optionsError = mode === "smart" && isSignedIn() && !repertoireListingKnown() && trainState.trainRepertoireOptionsError ? "Couldn't load your repertoires." : "";
-    const text = rowErrors[mode] || optionsError || (mode === "smart" && isSignedIn() && allTrainable().length > 0 && preview?.failed(previewUrl()) ? "Couldn't load the queue. Start still works." : "");
+    const text = rowErrors[mode] || (mode === "smart" ? dueError : "");
     el.hidden = !text;
     el.textContent = text;
   }
-  const retry = document.getElementById("train-due-retry"); if (retry) retry.hidden = !(isSignedIn() && !repertoireListingKnown() && trainState.trainRepertoireOptionsError);
+  const retry = document.getElementById("train-due-retry"); if (retry) retry.hidden = !dueError;
 }
 
 export function createTrainHome(sessionEntries) {
@@ -479,7 +481,8 @@ export async function loadTrainRepertoireOptions() {
       }
     } catch (error) {
       if (current() && !repertoireListingKnown(state)) trainState.trainRepertoireOptionsError = error.message || "Could not load repertoires";
-      if (current()) setStatusError(error.message);
+      // The row says so; an ended session needs the sign-in dialog.
+      if (current() && error.authRequired) setStatusError(error.message);
     }
   }
   if (!current()) return; const key = playRepertoireStorageKey();

@@ -14,6 +14,7 @@ import { resetViewScroll } from "./view-scroll.js";
 import { bindHoldToEnd, bindSheet } from "./phone/sheet.js";
 import { lowerSheetOnBack } from "./phone/detail-sheet.js";
 import { swapView } from "./view-swap.js";
+import { reloadOnReconnect } from "./reconnect.js";
 import { prefetchViews } from "./view-prefetch.js";
 import { paintPhoneTabs } from "./phone-tabs.js";
 import { oauthErrorFromUrl } from "./oauth-errors.js";
@@ -689,7 +690,7 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
       && String(loc.repertoireId) === String(repertoireId)) {
       syncWorkspaceUrl();
     }
-    setStatusError(error.message);
+    if (!buildState.buildFailed || error.authRequired) setStatusError(error.message);
   } finally {
     if (buildState.buildLoadRequest === request) buildState.buildLoadRequest = null;
   }
@@ -1609,6 +1610,7 @@ async function init() {
     onCancel: () => { if (trainState.play) trainState.play.premove = null; },
   });
   notices.bind();
+  reloadOnReconnect(notices);
   document.getElementById("coach-maia")?.addEventListener("click", (event) => {
     const pill = event.target.closest(".hp[data-uci]");
     if (!pill) return;

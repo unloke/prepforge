@@ -1,4 +1,5 @@
 import { html } from "../html.js";
+import { plainError } from "../api-errors.js";
 import { createGeneratePreview } from "./generate-preview.js";
 import { showBuildGenerateDialog } from "./build-generate-dialog.js";
 import { openBuildOverflowMenu as openOverflowMenu } from "./build-overflow-menu.js";
@@ -700,7 +701,7 @@ async function refreshExplorerPanel() {
         openSettingsSection("set-connections").catch(() => {});
       });
     } else {
-      showExplorerHint(rows, html`${label} explorer unavailable: ${error.message} <button type="button" class="btn sm" data-explorer-retry>Retry</button>`);
+      showExplorerHint(rows, html`${label} explorer unavailable: ${plainError(error.message)} <button type="button" class="btn sm" data-explorer-retry data-reload>Retry</button>`);
       rows.querySelector("[data-explorer-retry]")?.addEventListener("click", () => refreshExplorerPanel());
     }
   }

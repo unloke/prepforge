@@ -233,7 +233,7 @@ export async function loadAnalysisHistory({ ifStale = false } = {}) {
         if (button) button.textContent = "Retry load more";
         setStatusError(error.message);
       } else {
-        host.innerHTML = html`<div class="empty-state">${error.message} <button class="btn sm" type="button" data-history-retry>Retry</button></div>`;
+        host.innerHTML = html`<div class="empty-state">${error.message} <button class="btn sm" type="button" data-history-retry data-reload>Retry</button></div>`;
         host.querySelector("[data-history-retry]")?.addEventListener("click", () => void loadAnalysisHistory());
       }
     } finally {

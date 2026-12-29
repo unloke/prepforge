@@ -95,12 +95,13 @@ describe("Library initial chunk failure", () => {
     const card = { classList: { toggle: (name, on) => on ? classes.add(name) : classes.delete(name) } };
     const view = { renderSignedOut: vi.fn(), loadDashboard: vi.fn() };
     const ensureDashboardView = vi.fn().mockRejectedValueOnce(new Error("chunk missing")).mockResolvedValue(view);
-    const deps = { ...asSlices({ signedIn: false }), ensureDashboardView, setStatusError: vi.fn(),
+    const deps = { ...asSlices({ signedIn: false }), ensureDashboardView, setStatusError: vi.fn(), plainError: String,
       document: { getElementById: () => host, querySelector: () => card } };
     const load = compile("async function loadDashboard(", deps);
     await load();
     expect(classes.has("is-loading")).toBe(false);
     expect(String(host.innerHTML)).toMatch(/Could not load your library/);
+    expect(deps.setStatusError).not.toHaveBeenCalled(); // the page says it, once
     expect(retry.addEventListener).toHaveBeenCalledWith("click", expect.any(Function));
     await retry.addEventListener.mock.calls[0][1]();
     expect(view.renderSignedOut).toHaveBeenCalled();

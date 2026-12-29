@@ -139,11 +139,10 @@ export function createDashboardView({
       const status = document.getElementById("library-refresh-status");
       if (status) {
         status.hidden = false;
-        status.innerHTML = html`${message} <button class="btn sm" type="button">Retry</button>`;
+        status.innerHTML = html`${message} <button class="btn sm" type="button" data-reload>Retry</button>`;
         status.querySelector("button")?.addEventListener("click", loadDashboardRepertoires);
       }
     }
-    setStatusError(message);
   }
 
   // The colour dot already shows White/Black on list rows, so the subline
@@ -228,20 +227,21 @@ export function createDashboardView({
   }
 
   let lastTodayPayload = null;
+  let todayWaits = false; // Today failed along with the list, whose retry reads both
 
   // A failed statistics read owns the strip's slot: the message once, with the
   // retry that fixes it. Re-entering the Library (boot starts two reads) must
   // not wipe this card, so it is only replaced by success or another failure.
   function retryDashboard() {
     setStatus("Ready");
-    return loadDashboard().catch(error => setStatusError(error.message));
+    return loadDashboard().catch(() => {}); // the page shows the new failure
   }
 
   function renderTodayError(message) {
     const card = document.getElementById("dashboard-today");
     if (!card) return;
     reveal(card);
-    const written = paint(card, html`<div class="today-error" role="alert" data-testid="today-error"><span>Today is unavailable: ${message}</span><button type="button" class="btn sm" data-today-retry title="Reload today's counts">Try again</button></div>`);
+    const written = paint(card, html`<div class="today-error" role="alert" data-testid="today-error"><span>Today is unavailable: ${message}</span><button type="button" class="btn sm" data-today-retry data-reload title="Reload today's counts">Try again</button></div>`);
     lastTodayPayload = null;
     if (written) card.querySelector("[data-today-retry]")?.addEventListener("click", retryDashboard);
   }
@@ -361,7 +361,7 @@ export function createDashboardView({
         <h3>Could not refresh your repertoires.</h3>
         <p>${String(message || "The server did not respond.")}</p>
         <div class="row gap">
-          <button type="button" class="btn primary" data-lib-action="retry-list">Try again</button>
+          <button type="button" class="btn primary" data-lib-action="retry-list" data-reload>Try again</button>
         </div>
       </div>`);
     selectedRepId = null;
@@ -562,8 +562,8 @@ export function createDashboardView({
     if (lastTodayPayload) renderDashboardToday(lastTodayPayload);
   }
 
-  // Either endpoint failing leaves the error card and rethrows, so the caller
-  // reports it via setStatusError. A background success must not clear other errors.
+  // Either endpoint failing leaves its error card and rethrows. Both failing is
+  // one failure, told once: the list names it and its retry reads both again.
   async function loadDashboard() {
     paintGuestNote();
     const seq = ++loadSeq;
@@ -583,10 +583,6 @@ export function createDashboardView({
         renderDashboardToday(payload);
       } catch (error) {
         if (!isCurrent()) return;
-        // The strip shows the failure and its retry; the caller adds the status
-        // line for the view, so the message is named in both places at most once
-        // each (the old raw markup rendered it twice in the strip itself).
-        renderTodayError(error.message);
         throw error;
       }
     })();
@@ -596,7 +592,13 @@ export function createDashboardView({
     });
     const results = await Promise.allSettled([statistics, listing]);
     if (!isCurrent()) return;
-    if (repListCache.own.length) {
+    const [stats, reps] = results;
+    todayWaits = stats.status === "rejected" && reps.status === "rejected";
+    if (todayWaits) today.hidden = !lastTodayPayload;
+    else if (stats.status === "rejected") renderTodayError(stats.reason.message);
+    if (reps.status === "rejected") {
+      if (!lastTodayPayload) next.clear();
+    } else if (repListCache.own.length) {
       void next.load(isCurrent, () => rememberShape("library", LIBRARY_REGIONS));
     } else next.clear();
     const failure = results.find((result) => result.status === "rejected");
@@ -689,6 +691,7 @@ export function createDashboardView({
       } else if (action === "retry") {
         void retryDashboard();
       } else if (action === "retry-list") {
+        if (todayWaits) return void retryDashboard();
         loadDashboardRepertoires().then((ok) => {
           if (ok) setStatus("Ready");
         });

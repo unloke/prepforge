@@ -34,7 +34,7 @@ export function createLibraryNext({ api, localDateString, editRepertoire, render
       const el = host();
       if (!isCurrent() || !el) return;
       el.hidden = false;
-      el.innerHTML = html`<div role="alert">Preview unavailable <button type="button" class="btn sm">Retry</button></div>`;
+      el.innerHTML = html`<div role="alert">Preview unavailable <button type="button" class="btn sm" data-reload>Retry</button></div>`;
       el.querySelector("button").onclick = (event) => {
         event.currentTarget.disabled = true;
         void load(isCurrent, onLoaded);

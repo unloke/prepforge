@@ -414,7 +414,7 @@ describe("the Due row", () => {
     deps.api.mockRejectedValueOnce(new Error("offline"));
     await createTrainHome(deps).paintTrainHome();
     expect(doc.getElementById("train-due-error").textContent).toContain("Couldn't load the queue");
-    expect(doc.getElementById("train-outlook").hidden).toBe(true);
+    expect(["train-due-retry", "train-outlook"].map((id) => doc.getElementById(id).hidden)).toEqual([false, true]);
     trainRowError("smart", "");
     const zero = setup();
     zero.deps.localDateString.mockReturnValue("2099-01-03");

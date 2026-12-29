@@ -209,7 +209,7 @@ export function createEngineDownloads({
 
 export function errorText(id, error) {
   if (error instanceof DownloadBlocked) return error.message;
-  const message = String(error?.message || error || "");
+  const message = [error?.message || error, error?.cause?.message].filter(Boolean).join(" ");
   if (error?.name === "QuotaExceededError" || /quota/i.test(message)) return "Not enough storage. Free some space and retry.";
   if (id === "maia") return maiaErrorText(error);
   const status = /HTTP (\d{3})/.exec(message)?.[1];

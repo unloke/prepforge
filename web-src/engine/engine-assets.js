@@ -3,7 +3,8 @@ const CACHE_NAME = "prepforge-stockfish";
 
 export class EngineAssetError extends Error {
   constructor(cause) {
-    super(`Engine asset failed: ${cause.message}`, { cause });
+    // Read by the player wherever the engine is asked for; the cause keeps the detail.
+    super("The engine didn't load. Check your connection.", { cause });
     this.name = "EngineAssetError";
   }
 }

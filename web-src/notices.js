@@ -1,4 +1,5 @@
 import { html, raw } from "./html.js";
+import { plainError } from "./api-errors.js";
 
 // The app's one notification system. Every message, job card and undo window
 // is a Notice in one stack: bottom-right on desktop, one card at a time at the
@@ -347,7 +348,7 @@ class Notice {
   }
 
   fail(message) {
-    this._finish("failed", "error", "Job failed", message || "Unknown error");
+    this._finish("failed", "error", "Job failed", plainError(message) || "Unknown error");
   }
 
   cancelled(message) {
@@ -448,6 +449,13 @@ class Notices {
       return;
     }
     show();
+  }
+
+  // The connection is back: what it broke is no longer true.
+  resolveStatus(texts) {
+    for (const card of this._statusCards()) {
+      if (texts.some((text) => card.textEl.textContent.includes(text))) card.dismiss();
+    }
   }
 
   // Status lines belong to the page they were raised on.
