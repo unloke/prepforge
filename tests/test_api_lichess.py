@@ -89,7 +89,47 @@ def test_cannot_link_account_owned_by_another_user(client):
 
 def test_link_requires_auth(client):
     assert client.get("/api/lichess").status_code == 401
-    assert client.get("/api/lichess/login", follow_redirects=False).status_code == 401
+    # A page, not a request: it goes back to the app, which says why.
+    for path in ("login", "callback?code=abc&state=x"):
+        r = client.get(f"/api/lichess/{path}", follow_redirects=False)
+        assert (r.status_code, r.headers["location"]) == (303, "/?oauth_error=lichess_signed_out")
+
+
+def test_declining_at_lichess_is_a_cancel_not_a_failed_check(client):
+    register_user(client, "coach@example.com")
+    client.get("/api/lichess/login", follow_redirects=False)
+    r = client.get("/api/lichess/callback?error=access_denied&state=x", follow_redirects=False)
+    assert r.headers["location"] == "/?oauth_error=lichess_cancelled"
+
+
+def test_unlinking_and_deleting_the_account_end_the_token_at_lichess(client, revoked_tokens):
+    register_user(client, "coach@example.com")
+    run_lichess_link(client)
+    link = client.get("/api/lichess").json()["accounts"][0]["id"]
+    assert client.delete(f"/api/lichess/{link}", headers=csrf_headers(client)).status_code == 204
+    assert revoked_tokens == ["lichess-tok"]
+    run_lichess_link(client)
+    client.delete("/api/lichess", headers=csrf_headers(client))
+    assert len(revoked_tokens) == 2
+    run_lichess_link(client)
+    me = client.get("/api/auth/me").json()["id"]
+    gone = client.request("DELETE", "/api/account", json={"account_id": me, "confirm": "DELETE"}, headers=csrf_headers(client))
+    assert gone.status_code == 200
+    assert len(revoked_tokens) == 3
+
+
+def test_an_unreachable_lichess_does_not_stop_an_unlink(monkeypatch):
+    from prepforge_chess.services import lichess_oauth
+
+    asked = []
+
+    def refuse(request, timeout):
+        asked.append((request.get_method(), request.full_url, request.headers["Authorization"]))
+        raise OSError("down")
+
+    monkeypatch.setattr(lichess_oauth.urllib.request, "urlopen", refuse)
+    lichess_oauth.revoke_token("tok")
+    assert asked == [("DELETE", "https://lichess.org/api/token", "Bearer tok")]
 
 
 def test_second_identity_links_alongside_first_and_can_become_primary(client, monkeypatch):

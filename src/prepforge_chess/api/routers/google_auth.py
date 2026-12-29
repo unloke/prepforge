@@ -84,12 +84,15 @@ def callback(
     request: Request,
     code: str = "",
     state: str = "",
+    error: str = "",
     current: User | None = Depends(current_user_optional),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> Response:
     if not settings.google_oauth_enabled:
         return _oauth_failure("google_not_configured")
+    if error == "access_denied":
+        return _oauth_failure("google_cancelled")
     raw = request.cookies.get(_FLOW_COOKIE)
     if not raw:
         return _oauth_failure("google_flow_expired")

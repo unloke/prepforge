@@ -51,6 +51,7 @@ export function createAccountController({
   onGuestStarted = async () => {},
   // Strength picked on this device before there was a session to keep it.
   saveDeviceStrength = async () => {},
+  onAccountKnown = () => {},
 }) {
   function getStoredLichessUsername() {
     try {
@@ -706,6 +707,7 @@ export function createAccountController({
       email: me.email || "", displayName: me.display_name || "", hasPassword: !!me.has_password,
       repertoireLimit: me.repertoire_limit ?? null, repertoireCount: me.repertoire_count ?? null,
     } : null;
+    if (me.email) onAccountKnown(id);
   }
 
   // A reload opens on the last confirmed session; refreshAuthStatus confirms it.

@@ -1,7 +1,7 @@
 import { html } from "./html.js";
 import { appState, analysisState, buildState, settingsState, teamsState, boards, notices } from "./core/state.js";
 import { api, currentOwnerId, postJson, setStatus } from "./core/api.js";
-import { refreshAutoMaiaRating, saveDeviceStrength } from "./core/prefs.js";
+import { claimEnginePrefs, refreshAutoMaiaRating, saveDeviceStrength } from "./core/prefs.js";
 import { createGameRecorder, lichessGames } from "./lichess-games.js";
 import { showConfirmModal } from "./core/modals.js";
 import { loadReturnState, saveReturnState, setHandoffOwner } from "./handoff-context.js";
@@ -98,6 +98,7 @@ export function initAccountController() {
       return loadSignedInWorkspace();
     },
     saveDeviceStrength: () => saveDeviceStrength(postJson),
+    onAccountKnown: claimEnginePrefs,
     onOwnerChanged: () => {
       setHandoffOwner(currentOwnerId());
       if (appState.keepAnalyzeOnSessionEnd) {

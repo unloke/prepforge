@@ -86,8 +86,9 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="PrepForge Chess API",
         version="0.1.0",
-        # Hide interactive docs in production; keep them in dev.
+        # Hide interactive docs and the schema behind them in production; keep them in dev.
         docs_url=None if settings.is_production else "/docs",
+        openapi_url=None if settings.is_production else "/openapi.json",
         redoc_url=None,
         lifespan=_lifespan,
     )

@@ -47,7 +47,8 @@ def test_hsts_in_production(tmp_path, monkeypatch):
     r = TestClient(prod_app).get("/healthz")
     assert r.headers["Strict-Transport-Security"] == "max-age=31536000; includeSubDomains"
     # docs are hidden in production.
-    assert TestClient(prod_app).get("/docs").status_code == 404
+    for path in ("/docs", "/openapi.json"):
+        assert TestClient(prod_app).get(path).status_code == 404
 
 
 def test_csrf_required_on_post(client):

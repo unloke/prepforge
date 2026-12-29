@@ -18,7 +18,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import delete, select
@@ -36,6 +36,7 @@ from prepforge_chess.api.models import (
     User,
 )
 from prepforge_chess.api.ratelimit import limiter
+from prepforge_chess.api.routers.lichess import revoke_later
 from prepforge_chess.api.routers.teams import hand_over, successor
 from prepforge_chess.services.repertoire_export import RepertoireExportService
 from prepforge_chess.storage.ports import AccountDataStore
@@ -132,6 +133,7 @@ def delete_account(
     request: Request,
     body: DeleteAccountBody,
     response: Response,
+    tasks: BackgroundTasks,
     user: User = Depends(current_user),
     repo: AccountDataStore = Depends(get_repository),
     db: Session = Depends(get_db),
@@ -170,6 +172,8 @@ def delete_account(
             rows = db.scalars(select(model).where(model.user_id == user.id)).all()
             counts[key] = len(rows)
             for row in rows:
+                if model is LinkedAccount:
+                    revoke_later(tasks, row)
                 db.delete(row)
         # A team this user owns goes on under another member, and ends with its last one.
         counts["teams"] = 0

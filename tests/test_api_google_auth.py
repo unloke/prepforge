@@ -121,6 +121,12 @@ def test_callback_state_mismatch_rejected(google_client):
     )
 
 
+def test_cancelling_at_google_is_a_cancel_not_a_failed_check(google_client):
+    google_client.get("/api/auth/google/login", follow_redirects=False)
+    r = google_client.get("/api/auth/google/callback?error=access_denied&state=x", follow_redirects=False)
+    assert r.headers["location"] == "/?oauth_error=google_cancelled"
+
+
 def test_callback_provider_failure_redirects_without_raw_error(google_client, monkeypatch):
     def fail(**kwargs):
         raise GoogleOAuthError("upstream secret detail")

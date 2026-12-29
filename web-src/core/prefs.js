@@ -88,6 +88,8 @@ const DEFAULT_PREFS = {
   // Replaces the old "Detect brilliant moves" toggle: with Maia analysis ON,
   // brilliant signals ride the analysis pipeline.
   maiaAnalysis: false,
+  // The account the live-engine and Maia switches were set by.
+  engineOwner: null,
   // A guest's strength settings (an account's are server settings).
   maiaRating: null,
   stockfishDepth: null,
@@ -282,7 +284,21 @@ export function effectiveStockfishDepth() {
 export async function saveDeviceStrength(postJson) {
   const depth = pref("stockfishDepth"), rating = pref("maiaRating");
   const patch = { ...(Number.isFinite(depth) && { stockfish_depth: depth }), ...(Number.isFinite(rating) && { maia_rating: rating }) };
-  if (Object.keys(patch).length) await postJson("/api/settings", patch).catch(() => {});
+  if (!Object.keys(patch).length) return;
+  // Handed over once: the next person to sign up here starts from the defaults.
+  await postJson("/api/settings", patch).then(() => {
+    setPref("stockfishDepth", null);
+    setPref("maiaRating", null);
+  }).catch(() => {});
+}
+
+// Which engines run is one person's choice, kept on the device: another account
+// signing in here starts from the defaults.
+export function claimEnginePrefs(accountId) {
+  const owner = pref("engineOwner");
+  if (!appState.prefs || owner === accountId) return;
+  if (owner) for (const name of ["engineBuild", "engineAnalyze", "maiaAnalysis"]) setPref(name, DEFAULT_PREFS[name]);
+  setPref("engineOwner", accountId);
 }
 
 // Best-effort: resolve the player's strength from the linked Lichess account's public
