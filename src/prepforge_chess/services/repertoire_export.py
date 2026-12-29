@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from prepforge_chess.core import pgn as pgn_format
 from prepforge_chess.core.board import STARTING_FEN, Board
+from prepforge_chess.core.text import UNSTORABLE_TEXT, is_storable
 from prepforge_chess.services.scheduler import path_to_node
 from prepforge_chess.core.models import (
     Color,
@@ -208,7 +209,10 @@ class RepertoireExportService:
 
     def import_package_json(self, text: str) -> Repertoire:
         try:
-            return self.import_package(json.loads(text))
+            package = json.loads(text)
+            if not is_storable(package):
+                raise ValueError(UNSTORABLE_TEXT)
+            return self.import_package(package)
         except (AttributeError, KeyError, RecursionError, TypeError) as exc:
             raise ValueError("This backup file is damaged") from exc
 

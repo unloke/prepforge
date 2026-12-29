@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,6 +20,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from prepforge_chess.api import db
 from prepforge_chess.api.config import get_settings
+from prepforge_chess.api.deps import storable_text
 from prepforge_chess.api.middleware import BodySizeLimitMiddleware, CSRFMiddleware, SecurityHeadersMiddleware
 from prepforge_chess.api.observability import SlowRequestLog, configure_logging, log_release
 from prepforge_chess.api.ratelimit import limiter, too_many_requests
@@ -91,6 +92,7 @@ def create_app() -> FastAPI:
         openapi_url=None if settings.is_production else "/openapi.json",
         redoc_url=None,
         lifespan=_lifespan,
+        dependencies=[Depends(storable_text)],
     )
 
     # Rate limiting (slowapi): the limiter lives on app.state and raises

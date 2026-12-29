@@ -11,12 +11,29 @@ from prepforge_chess.api.config import Settings, get_settings
 from prepforge_chess.api.db import get_db, get_engine
 from prepforge_chess.api.models import AuthSession, User
 from prepforge_chess.api.security import hash_session_token
+from prepforge_chess.core.text import UNSTORABLE_TEXT, is_storable
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 
 # Only refresh a session's last_seen_at at most this often. Without it, every
 # authenticated request issues a write transaction (a real Postgres bottleneck
 # under load); the field only needs minute-granularity for idle-expiry.
 _LAST_SEEN_REFRESH = timedelta(minutes=5)
+
+
+async def storable_text(request: Request) -> None:
+    """Every route's text rule: a character PostgreSQL cannot store is the caller's
+    400, not a failed INSERT. JSON can only spell one as an escape, so a body
+    without ``\\u0000`` or ``\\ud`` is not decoded a second time."""
+    if "\x00" in "".join(request.query_params.values()):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=UNSTORABLE_TEXT)
+    body = (await request.body()).lower()
+    if b"\\u0000" in body or b"\\ud" in body:
+        try:
+            stored = is_storable(await request.json())
+        except ValueError:
+            return  # not JSON: the route answers that
+        if not stored:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=UNSTORABLE_TEXT)
 
 
 def current_user_optional(

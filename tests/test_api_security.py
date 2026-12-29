@@ -3,15 +3,15 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-import pytest
 from starlette.requests import Request
 
 from prepforge_chess.api.ratelimit import address_key, limiter, login_blocked, record_login_failure
 from prepforge_chess.storage import sa_tables
 
+import pytest
 from fastapi.testclient import TestClient
 
-from api_helpers import csrf_headers
+from api_helpers import csrf_headers, register_user
 
 
 def test_security_headers_present(client):
@@ -347,3 +347,37 @@ def test_an_invalid_request_does_not_get_its_values_back(client):
     assert r.status_code == 422
     assert "hunter2" not in r.text and "not-an-address" not in r.text
     assert {e["loc"][-1] for e in r.json()["detail"]} == {"email", "password"}
+
+
+@pytest.mark.parametrize("path, body", [
+    ("/api/analyze/prepare", '{"pgn": "[White \\"a\\u0000b\\"]\\n\\n1. e4 *"}'),
+    ("/api/repertoires/import-pgn", '{"pgn": "1. e4 {a\\u0000b} *", "name": "x", "color": "white"}'),
+    ("/api/repertoires/create", '{"name": "half an emoji \\uD83D", "color": "white"}'),
+    ("/api/repertoires/import", '{"package_json": "{\\"kind\\": \\"a\\\\u0000\\"}"}'),
+])
+def test_text_the_database_cannot_store_is_refused_in_plain_words(client, path, body):
+    register_user(client, "nul@example.com")
+    headers = {**csrf_headers(client), "Content-Type": "application/json"}
+    r = client.post(path, content=body, headers=headers)
+    assert (r.status_code, r.json()) == (400, {"detail": "This text contains characters that cannot be saved"})
+
+
+def test_an_escaped_backslash_and_a_whole_emoji_are_ordinary_text(client):
+    register_user(client, "text@example.com")
+    headers = {**csrf_headers(client), "Content-Type": "application/json"}
+    r = client.post("/api/repertoires/create", headers=headers,
+                    content='{"name": "\\\\u0000 \\uD83D\\uDE00", "color": "white"}')
+    assert (r.status_code, r.json()["name"]) == (200, "\\u0000 \U0001f600")
+
+
+def test_a_failed_insert_never_shows_its_statement(client, monkeypatch):
+    from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("INSERT INTO games (id, white) VALUES (...)")
+
+    monkeypatch.setattr(WorkspaceRepository, "save_imported_game", fail)
+    register_user(client, "insert@example.com")
+    r = client.post("/api/analyze/prepare", json={"pgn": "1. e4 *"}, headers=csrf_headers(client))
+    assert r.status_code == 400
+    assert r.json()["detail"] == "Game 1 could not be imported: The game could not be saved. Try again."
