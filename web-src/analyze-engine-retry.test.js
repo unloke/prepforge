@@ -122,7 +122,7 @@ it("releases the pass feed and guard when cloud persistence fails", async () => 
   expect(f.store.passing).toBe(false);
   expect(f.data.has(CRASH_KEY)).toBe(false);
   expect(f.deps.revealAnalysisResults).toHaveBeenCalled();
-  expect(f.deps.showAnalysisRetrySave).toHaveBeenCalledWith(expect.objectContaining({ gameId: "game" }), "offline");
+  expect(f.deps.showAnalysisRetrySave).toHaveBeenCalledWith(expect.objectContaining({ gameId: "game" }), expect.objectContaining({ message: "offline" }));
 });
 
 it("keeps the pass feed through a phone's Maia work and every follow-up", async () => {

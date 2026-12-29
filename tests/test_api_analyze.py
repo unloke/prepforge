@@ -285,6 +285,19 @@ def test_analysis_lookup_by_lichess_id_filters_before_paging_and_is_owner_scoped
     assert [row["game_id"] for row in client.get(query).json()["analyses"]] == [prepared["game_id"]]
 
 
+def test_a_game_that_runs_past_move_fifty_without_a_capture_is_saved(client):
+    # The browser counts the halfmove clock on past 100; the server's board stops there.
+    _register(client, "fifty@x.com")
+    shuffle = ["Nf3", "Nf6", "Ng1", "Ng8"]
+    prepared = _prepare(client, " ".join(shuffle[i % 4] for i in range(110)))
+    assert len(prepared["positions"]) == 111
+    prepared["positions"] = [" ".join([*fen.split()[:4], str(ply), fen.split()[5]])
+                             for ply, fen in enumerate(prepared["positions"])]
+    saved = _classify_save(client, prepared)
+    assert saved.status_code == 200, saved.text
+    assert len(saved.json()["moves"]) == 110
+
+
 def test_classify_save_rejects_missing_game_id(client):
     _register(client, "a@example.com")
     r = client.post(

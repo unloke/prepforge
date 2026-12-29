@@ -78,7 +78,7 @@ function fileHarness() {
   const input={value:''},appState={}; let seq=0;
   const pgnOpenDeps={};
   const deps={...asSlices(appState), currentOwnerId:()=> 'owner',invalidateAnalysisSource:()=>++seq,
-    document:{getElementById:()=>input},pgnOpenDeps,openPgnInput:vi.fn(async()=>{}),setStatusError:vi.fn()};
+    document:{getElementById:()=>input},pgnOpenDeps,readTextFile:file=>file.text(),openPgnInput:vi.fn(async()=>{}),setStatusError:vi.fn()};
   const run=compile('async function fillPgnInputFromFile(',deps);
   return {run,input,deps};
 }

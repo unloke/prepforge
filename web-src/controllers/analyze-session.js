@@ -1101,7 +1101,7 @@ async function runAnalysis(options = {}) {
           }
           if (saveError && !saveError.cancelled && seq === analysisRecallSeq) {
             analysisState.analysisUnsavedCheckpoint = inMemoryCheckpoint;
-            showAnalysisRetrySave(inMemoryCheckpoint || completedCheckpoint, saveError.message);
+            showAnalysisRetrySave(inMemoryCheckpoint || completedCheckpoint, saveError);
           }
           const visible = current && seq === analysisRecallSeq;
           if (saveError?.cancelled) return false;
@@ -1220,7 +1220,7 @@ async function runAnalysis(options = {}) {
       // Keep the in-memory-only variant reachable for Retry save — the device
       // copy doesn't exist in that case.
       analysisState.analysisUnsavedCheckpoint = checkpoint.inMemoryOnly ? checkpoint : null;
-      showAnalysisRetrySave(checkpoint, error.message);
+      showAnalysisRetrySave(checkpoint, error);
     }
   } finally {
     if (current() && activeSummary?.total_games > 1 && cancelled) {
@@ -1376,7 +1376,7 @@ async function retryAnalyzeSave() {
     if (isAuthError(error)) {
       accountService().handleAuthRequired("Kept on this device. Sign in to save.");
     }
-    showAnalysisRetrySave(checkpoint, error.message);
+    showAnalysisRetrySave(checkpoint, error);
   } finally {
     analysisState.analysisSaveInFlight = false;
     if (retryButton) retryButton.disabled = false;
