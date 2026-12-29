@@ -4,6 +4,7 @@ from prepforge_chess.core import pgn as pgn_format
 from prepforge_chess.core.models import Color, MoveSource
 from prepforge_chess.services.opening_builder import CreateRepertoireRequest, OpeningBuilderService
 from prepforge_chess.services.repertoire_export import (
+    MAX_LINE_PLIES,
     PACKAGE_SCHEMA_VERSION,
     RepertoireExportService,
 )
@@ -206,7 +207,7 @@ def test_every_study_chapter_joins_one_tree():
 """
     repertoire, left_out = RepertoireExportService().import_tree_pgn(pgn, name="Study", color=Color.WHITE)
 
-    assert left_out == []
+    assert left_out == ["Study: Intro"]  # its text has no move to hang from
     assert _moves(repertoire.root_node) == {
         "e4": {"c5": {"Nf3": {"d6": {"d4": {"cxd4": {}}}}, "c3": {}}},
     }
@@ -270,9 +271,58 @@ def test_chapters_that_cannot_join_are_named():
 
 
 @pytest.mark.parametrize("pgn, message", [
-    ("1. e4 e4 *", "parse errors"),
+    ("1. e4 e4 *", "Illegal move 1... e4"),
     ('[Event "a"]\n\n{ Text only. } *\n\n[Event "b"]\n\n*', "at least one legal move"),
 ])
 def test_a_pgn_with_nothing_to_import_is_refused(pgn, message):
     with pytest.raises(ValueError, match=message):
         RepertoireExportService().import_tree_pgn(pgn, name="None", color=Color.WHITE)
+
+
+def test_annotation_marks_open_the_note_and_survive_an_export():
+    pgn = "1. e4! e5 $14 2. Nf3 f6?? { The trap. } 3. Nxe5!! $220 (3. Bc4 { Slow. [%csl Gf7] } $6) 3... fxe5 N *"
+    exporter = RepertoireExportService()
+    first, left_out = exporter.import_tree_pgn(pgn, name="Traps", color=Color.WHITE)
+    exported = exporter.export_tree_pgn(first)
+    assert left_out == []
+    assert "1. e4 $1 e5 $14 2. Nf3 f6 $4 { The trap. } 3. Nxe5 $3 ( 3. Bc4 $6 { Slow." in exported
+    for repertoire in (first, exporter.import_tree_pgn(exported, name="Back", color=Color.WHITE)[0]):
+        notes = {node.move.san: node.comment for node in repertoire.root_node.walk() if node.move}
+        assert notes == {"e4": "!", "e5": "\u2a72", "Nf3": None, "f6": "?? The trap.", "Nxe5": "!!",
+                         "Bc4": "?! Slow.", "fxe5": "N"}
+
+
+def test_chapters_that_mark_the_same_move_keep_one_set_of_marks():
+    pgn = '[Event "a"]\n\n1. e4! { Best by test. } *\n\n[Event "b"]\n\n1. e4! $13 { So said Fischer. } *'
+    repertoire, _ = RepertoireExportService().import_tree_pgn(pgn, name="Study", color=Color.WHITE)
+    assert repertoire.root_node.children[0].comment == "! \u221e Best by test.\n\nSo said Fischer."
+
+
+def test_a_brace_in_a_note_survives_an_export():
+    exporter = RepertoireExportService()
+    repertoire, _ = exporter.import_tree_pgn("1. e4 e5 *", name="Braces", color=Color.WHITE)
+    repertoire.root_node.children[0].comment = "Plans {a} and {b}"
+    back, _ = exporter.import_tree_pgn(exporter.export_tree_pgn(repertoire), name="Back", color=Color.WHITE)
+    assert _moves(back.root_node) == {"e4": {"e5": {}}}
+    assert back.root_node.children[0].comment == "Plans {a} and {b}"
+
+
+def test_a_line_that_breaks_off_keeps_the_rest_and_is_named():
+    exporter = RepertoireExportService()
+    repertoire, left_out = exporter.import_tree_pgn(
+        "1. e4 e5 (1... c5 2. Nf3 d6 3. --) 2. Nf3 (2. Sc3 Sf6) 2... Nc6 *", name="Study", color=Color.WHITE)
+    assert _moves(repertoire.root_node) == {
+        "e4": {"e5": {"Nf3": {"Nc6": {}}}, "c5": {"Nf3": {"d6": {}}}},
+    }
+    assert left_out == ["3. --", "2. Sc3"]
+    _, named = exporter.import_tree_pgn(
+        '[Event "Main"]\n\n1. e4 *\n\n[Event "Side"]\n\n1. d4 d5 (1... --) *', name="Study", color=Color.WHITE)
+    assert named == ["Side 1... --"]
+
+
+def test_an_endless_line_is_cut_where_the_tree_can_still_be_read():
+    shuffle = " ".join(["Nf3 Nf6 Ng1 Ng8"] * 400)
+    exporter = RepertoireExportService()
+    repertoire, left_out = exporter.import_tree_pgn(shuffle, name="Long", color=Color.WHITE)
+    assert sum(1 for _ in repertoire.root_node.walk()) == MAX_LINE_PLIES + 1
+    assert left_out == ["301. Nf3"]

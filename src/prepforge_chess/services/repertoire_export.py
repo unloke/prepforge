@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from prepforge_chess.core import pgn as pgn_format
 from prepforge_chess.core.board import STARTING_FEN, Board
@@ -25,6 +25,16 @@ PACKAGE_SCHEMA_VERSION = 2
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
 _TAG_PATTERN = re.compile(r"^[A-Za-z0-9 _\-]{1,40}$")
 _NAME_MAX = 200
+# The tree code recurses once per move. No real line comes near this.
+MAX_LINE_PLIES = 600
+
+# A move's NAGs have no column: they open its note, spelled as people type them.
+_SPELLED = {nag: text for text, nag in reversed(pgn_format.SYMBOLS.items())}
+_NOT_MARKS = (0, 220, 221)  # "no annotation" and print-a-diagram: nothing about the move
+# A letter is not read back as an annotation: a note may begin with that word.
+_MARKS_PATTERN = re.compile(r"(?:(?:{0}|\$\d+)(?:\s+|$))*".format(
+    "|".join(re.escape(text) for text in sorted(pgn_format.SYMBOLS, key=len, reverse=True) if text != "N")
+))
 
 _DRAWING_PATTERN = re.compile(r"\[%(cal|csl)\s+([^\]]*)\]")
 # Any other comment command: [%clk ...], [%eval ...]. Data about a game, not a note.
@@ -56,6 +66,16 @@ def valid_arrows(tokens: Any) -> List[str]:
 
 def valid_circles(tokens: Any) -> List[str]:
     return [token for token in tokens or [] if isinstance(token, str) and _normalize_circle_token(token)]
+
+
+def _split_marks(note: str) -> Tuple[List[int], str]:
+    """The annotations a note begins with ("!? \u00b1 The point"), as NAGs, and the rest."""
+    marks = _MARKS_PATTERN.match(note).group(0)
+    return [int(mark[1:]) if mark[0] == "$" else pgn_format.SYMBOLS[mark] for mark in marks.split()], note[len(marks):]
+
+
+def _with_marks(nags: List[int], note: str) -> str:
+    return " ".join([*(_SPELLED.get(nag, "${0}".format(nag)) for nag in nags), *([note] if note else [])])
 
 
 def _position_key(board: Board) -> str:
@@ -287,8 +307,9 @@ class RepertoireExportService:
             board = Board()
         game.setup(board)
 
-        def annotation(node):
-            parts = [node.comment] if node.comment else []
+        def annotate(pgn_node, node):
+            pgn_node.nags, note = _split_marks(node.comment or "")
+            parts = [note] if note else []
             cal = [t for raw in node.arrows if (t := _normalize_arrow_token(raw))]
             csl = [t for raw in node.circles if (t := _normalize_circle_token(raw))]
             if cal:
@@ -299,9 +320,9 @@ class RepertoireExportService:
                 parts.append(_DISABLED_MARKER)
             if node.tags:
                 parts.append(_tags_marker(node.tags))
-            return " ".join(parts)
+            pgn_node.comment = " ".join(parts)
 
-        game.comment = annotation(repertoire.root_node)
+        annotate(game, repertoire.root_node)
 
         def add_subtree(parent_pgn_node, opening_node):
             children = sorted(
@@ -313,7 +334,7 @@ class RepertoireExportService:
                     new_node = parent_pgn_node.add_main_variation(child.move.uci)
                 else:
                     new_node = parent_pgn_node.add_variation(child.move.uci)
-                new_node.comment = annotation(child)
+                annotate(new_node, child)
                 add_subtree(new_node, child)
 
         add_subtree(game, repertoire.root_node)
@@ -326,12 +347,13 @@ class RepertoireExportService:
         name: str,
         color: Color,
     ) -> Tuple[Repertoire, List[str]]:
-        """One Repertoire from every game in a PGN, plus the names of the games left out.
+        """One Repertoire from every game in a PGN, plus what was left out: the games by
+        name, and each variation that breaks off at the move it could not read.
 
         A Lichess study is one game per chapter. Chapters merge into one tree; one
         that starts from a position hangs from that position once another chapter
-        reaches it. A chapter of text alone has no moves to add. One that cannot be
-        read, or whose position no chapter reaches, is left out and named."""
+        reaches it. One that cannot be read, that is text alone, or whose position no
+        chapter reaches is left out and named."""
         if not pgn_text or not pgn_text.strip():
             raise ValueError("PGN text is empty")
 
@@ -340,7 +362,7 @@ class RepertoireExportService:
         playable = [game for game in games if not game.errors and game.variations]
         if not playable:
             if broken:
-                raise ValueError("PGN has parse errors: {0}".format(broken[0].errors[0]))
+                raise ValueError("Couldn't read this PGN: {0}".format(broken[0].errors[0]))
             raise ValueError("PGN must contain at least one legal move.")
 
         # The tree starts where the first chapter from the initial position does.
@@ -362,24 +384,33 @@ class RepertoireExportService:
         # The first node to reach each position, where a later chapter may start.
         reached = {_position_key(first.board()): root}
 
-        def annotate(node: OpeningNode, texts: List[str], *, ours: bool) -> bool:
-            """Add a chapter's comments and drawings; True when it marks the move disabled."""
+        def annotate(node: OpeningNode, texts: List[str], nags: Sequence[int] = (), *, ours: bool) -> bool:
+            """Add a chapter's annotations; True when it marks the move disabled."""
             disabled = False
+            marks, body = _split_marks(node.comment or "")
+            marks += [nag for nag in dict.fromkeys(nags) if nag not in (*marks, *_NOT_MARKS)]
             for text in texts:
                 note, arrows, circles = _extract_drawings(text)
                 if ours:
                     note, marked, tags = _extract_markers(note)
                     disabled = disabled or marked
                     node.tags += [tag for tag in tags if tag not in node.tags]
+                    note = (note or "").replace("\uff5d", "}")  # core.pgn writes "}" so
                 note = _COMMAND_PATTERN.sub("", note or "").strip()
-                if note and note not in (node.comment or ""):
-                    node.comment = "\n\n".join(part for part in (node.comment, note) if part)
+                if note and note not in body:
+                    body = "\n\n".join(part for part in (body, note) if part)
                 node.arrows += [arrow for arrow in arrows if arrow not in node.arrows]
                 node.circles += [circle for circle in circles if circle not in node.circles]
+            node.comment = _with_marks(marks, body) or None
             return disabled
 
-        def attach(pgn_node, parent: OpeningNode, board: Board, ours: bool) -> None:
+        def attach(pgn_node, parent: OpeningNode, board: Board, chapter: pgn_format.Game, depth: int = 1) -> None:
+            ours = "PrepForgeColor" in chapter.headers
             for variation in pgn_node.variations:
+                if depth > MAX_LINE_PLIES:
+                    chapter.cut.append("{0}.{1} {2}".format(
+                        board.fullmove_number, "" if board.turn else "..", board.san(variation.move)))
+                    continue
                 node = next((c for c in parent.children if c.move.uci == variation.move), None)
                 after = board.copy()
                 after.push(variation.move)
@@ -410,10 +441,10 @@ class RepertoireExportService:
                     parent.children.append(node)
                     reached.setdefault(_position_key(after), node)
                 # The introduction stays with its branch, ahead of the move's own note.
-                disabled = annotate(node, [variation.starting_comment, variation.comment], ours=ours)
+                disabled = annotate(node, [variation.starting_comment, variation.comment], variation.nags, ours=ours)
                 if not known:
                     node.is_enabled = not disabled
-                attach(variation, node, after, ours)
+                attach(variation, node, after, chapter, depth + 1)
 
         waiting = sorted(playable, key=lambda game: game is not first)
         progress = True
@@ -433,7 +464,7 @@ class RepertoireExportService:
                 if anchor is not root:
                     # Continue this tree's move numbers, not the chapter's.
                     board = Board(anchor.fen)
-                attach(game, anchor, board, ours)
+                attach(game, anchor, board, game)
             waiting = rest
 
         repertoire = Repertoire(
@@ -446,8 +477,14 @@ class RepertoireExportService:
             tags=[],
             is_active=True,
         )
-        left_out = [game for game in games if game in broken or game in waiting]
-        return repertoire, [game.headers.get("ChapterName") or game.headers["Event"] for game in left_out]
+        left_out = []
+        for game in games:
+            chapter = game.headers.get("ChapterName") or game.headers["Event"]
+            if game in broken or game in waiting or (game.comment and not game.variations):
+                left_out.append(chapter)
+            else:
+                left_out += ["{0} {1}".format(chapter, line) if len(games) > 1 else line for line in game.cut]
+        return repertoire, left_out
 
     def _node_to_dict(self, node: OpeningNode, depth: int) -> Dict[str, Any]:
         return {
