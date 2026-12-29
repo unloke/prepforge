@@ -37,6 +37,7 @@ The live deploy runs on Render's **free tier**.
    | `PREPFORGE_MAIA3_ASSET_BASE` | Recommended | Base URL for ~45 MB Maia3 ONNX weights (Hugging Face). Without it, Brilliant detection and human-like Build branches are unavailable; Analyze/Train core still work. |
    | `GOOGLE_CLIENT_ID` | Optional | Google OAuth sign-in. |
    | `GOOGLE_CLIENT_SECRET` | Optional | Google OAuth sign-in. |
+   | `PREPFORGE_REPERTOIRE_LIMIT` | Optional | Repertoires one account may own; 5 by default. |
    | `PREPFORGE_PUBLIC_BASE_URL` | For password recovery | Public HTTPS origin used in reset links. |
    | `PREPFORGE_SMTP_HOST` / `PREPFORGE_SMTP_PORT` | For password recovery | SMTP service with STARTTLS; port defaults to 587. |
    | `PREPFORGE_SMTP_FROM` | For password recovery | Verified sender address. |

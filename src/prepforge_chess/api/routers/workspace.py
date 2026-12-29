@@ -441,7 +441,6 @@ def set_repertoire_active(
 ) -> dict[str, Any]:
     """Toggle a repertoire's active flag (drives trainer eligibility in the SPA)."""
     meta = owned_repertoire(repo, body.repertoire_id, owner)
-    repo.op_kind = "set_active"
     repo.set_repertoire_active(body.repertoire_id, body.active)
     return {"id": body.repertoire_id, "name": meta["name"], "is_active": body.active}
 

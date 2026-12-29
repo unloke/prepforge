@@ -114,7 +114,7 @@ function harnessInputs() {
   };
 }
 
-// The Python server (web/server.py) serves the built app: index.html at "/"
+// The Python server (api/static.py) serves the built app: index.html at "/"
 // and every other asset under "/static/*". So Vite builds into the package's
 // static dir and prefixes built asset URLs with /static/.
 //

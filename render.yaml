@@ -4,6 +4,9 @@
 # Free-tier deployments: set DATABASE_URL + PREPFORGE_ALLOWED_ORIGINS manually
 # in the dashboard. Migrations run via the Dockerfile CMD (migrations/upgrade.py
 # before uvicorn), so no preDeployCommand is needed.
+#
+# The live site's database is on Neon (docs/DEPLOYMENT.md, Database backups); the one
+# below is what a new deploy from this blueprint starts with.
 databases:
   - name: prepforge-chess-db
     plan: free
@@ -35,6 +38,18 @@ services:
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      # Password recovery by e-mail: all of them, or "Forgot password?" is not offered.
+      # The base URL is this service's public https address, without a trailing slash.
+      - key: PREPFORGE_PUBLIC_BASE_URL
+        sync: false
+      - key: PREPFORGE_SMTP_HOST
+        sync: false
+      - key: PREPFORGE_SMTP_FROM
+        sync: false
+      - key: PREPFORGE_SMTP_USERNAME
+        sync: false
+      - key: PREPFORGE_SMTP_PASSWORD
         sync: false
       # Placeholder — the live deploy overrides this in the Render dashboard with
       # its actual service URL (e.g. https://prepforge-w0c5.onrender.com). Update
