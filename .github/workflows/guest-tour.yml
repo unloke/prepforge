@@ -14,6 +14,7 @@ jobs:
         page: [trial]
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - if: matrix.page == 'app'
         uses: astral-sh/setup-uv@v5
         with: { python-version: "3.11", enable-cache: true }
@@ -25,6 +26,7 @@ jobs:
       - if: matrix.page == 'trial'
         run: |
           npx vite build -c scripts/guest-tour/trial/vite.config.mjs
+          git worktree add old 48d8858 && (cd old && ../node_modules/.bin/vite build -c scripts/guest-tour/trial/vite.config.mjs)
           npx vitest run web-src/views/shared web-src/opening-start.test.js 2>&1 | tail -40 || true
           npx eslint web-src/views/shared/repertoire-*.js web-src/library-entry.js web-src/views/shared/scout-men.js 2>&1 | tail -40 || true
       - if: matrix.page == 'app'
@@ -40,12 +42,14 @@ jobs:
           nohup uv run uvicorn prepforge_chess.api.main:app --host 127.0.0.1 --port 9876 --log-level warning > /tmp/api.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:9876/healthz && break; sleep 1; done
       - env: { SMOKE_BROWSER: "${{ matrix.browser }}", PAGE: "${{ matrix.page }}" }
-        run: node scripts/guest-tour/setup.mjs
+        run: |
+          TRIAL=old/out/trial/index.html node scripts/guest-tour/setup.mjs
+          node scripts/guest-tour/setup.mjs
       - name: Print log and images
         if: always()
         run: |
           cd out/guest-tour/${{ matrix.browser }}-${{ matrix.page }}
-          echo "=====LOG====="; cat log.json; echo
+          echo "=====LOG====="; cat old.json; echo; echo "=====NEW====="; cat log.json; echo
           if [ -d video ]; then
             sudo apt-get install -y -qq ffmpeg > /dev/null 2>&1 || true
             for d in video/*/; do ffmpeg -loglevel error -y -i "$(ls $d*.webm | head -1)" -vf "scale='min(1200,iw)':-2,fps=25" -c:v libx264 -crf 27 -preset veryfast -pix_fmt yuv420p -movflags +faststart "$(basename $d).mp4" || true; done
