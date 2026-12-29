@@ -24,10 +24,11 @@ import {
   lineUcisToWrite,
   fenAfterLine,
   opponentColorStats,
+  playedChance,
   PLAN_ROWS,
   scoutLineText,
 } from "./scout.js";
-import { preparedMoves } from "./prep-answers.js";
+import { fitsPreparation, preparedMoves } from "./prep-answers.js";
 import { lineLastSeen } from "./scout-stats.js";
 import { formatLastSeenShort, scoutMetricsStripHtml, scoutWdlBar } from "./scout-report-metrics.js";
 import { memoRankedOpeningBranches, memoScoutStats } from "./scout-section-memo.js";
@@ -757,6 +758,22 @@ export function scoutGameCoverage(games, oppColor, myLookups, { speedFilter = "a
   return { reached, answered };
 }
 
+// The plan's rows without the opponent model: the lines they have played most, as far as
+// three games go together, the ones your repertoires allow first.
+function mostPlayedRows(openingLines, games, myLookups, oppColor) {
+  const lines = new Map();
+  for (const { anchorUcis, anchorSans, routeSupportGames } of openingLines) {
+    if (routeSupportGames >= GAME_PLAN_MIN_GAMES) lines.set(scoutLineKey(anchorUcis), { ucis: anchorUcis, sans: anchorSans, games: routeSupportGames });
+  }
+  const keys = [...lines.keys()];
+  const side = oppColor === "white" ? "black" : "white";
+  return [...lines].filter(([key]) => !keys.some((other) => other.startsWith(`${key}>`)))
+    .map(([, line]) => ({ ...line, fits: fitsPreparation(myLookups, line.ucis, side) }))
+    .sort((a, b) => Number(b.fits) - Number(a.fits) || b.games - a.games)
+    .slice(0, PLAN_ROWS)
+    .map(({ ucis, sans }) => ({ ucis, sans, prepCategory: "main", personalModel: { reachPct: playedChance(games, ucis, oppColor) * 100, played: true } }));
+}
+
 export function buildScoutSectionReport(
   scoutModule,
   { games, profile, username },
@@ -807,7 +824,8 @@ export function buildScoutSectionReport(
     oppColor,
     { speedFilter, trie, baselineScorePct: baseline, limit: SCOUT_BRANCH_HARD_CEILING },
   );
-  const plan = planWithMistakes(personalizedPlan?.lines || [], enginePatterns, { games, lookups: myLookups, oppColor });
+  const planned = personalizedPlan?.lines || (planState === "failed" || planState === "unavailable" ? mostPlayedRows(openingLines, games, myLookups, oppColor) : []);
+  const plan = planWithMistakes(planned, enginePatterns, { games, lookups: myLookups, oppColor });
   graded = markMistakes(graded, enginePatterns);
   for (const target of plan) {
     target.lastSeen = lineLastSeen(games, target.ucis, { color: oppColor, speedFilter });
@@ -911,20 +929,17 @@ export function buildScoutSectionReport(
 }
 
 // The plan has one shape from start to end: eight rows. Placeholders hold the space while it
-// is built. A browser that cannot run the opponent model says so; a run that broke is retried.
+// is built. Where the opponent model cannot run, or broke, their most played lines fill it.
 export function scoutPlanBodyHtml(planState, prepRows) {
   const listHead = html`<div class="col-head scout-lines-head" aria-hidden="true"><span>Line</span><span>Seen</span><span>Chance</span><span>Eval</span><span></span></div>`;
+  const list = prepRows?.length ? html`${listHead}<div class="scout-lines scout-ranked-list lines" role="list" data-ui>${prepRows}</div>` : "";
   if (planState === "unavailable") {
-    return html`<div class="scout-plan-blocked" role="status">The game plan needs Chrome or Edge</div>`;
+    return html`<div class="scout-plan-blocked" role="status">The game plan needs Chrome or Edge</div>${list}`;
   }
   if (planState === "failed") {
-    return html`<div class="scout-plan-blocked" role="alert">The game plan didn’t load<button type="button" class="btn" data-plan-retry>Try again</button></div>`;
+    return html`<div class="scout-plan-blocked" role="alert">The game plan didn’t load<button type="button" class="btn" data-plan-retry>Try again</button></div>${list}`;
   }
-  if (planState === "ready") {
-    return prepRows.length
-      ? html`${listHead}<div class="scout-lines scout-ranked-list lines" role="list" data-ui>${prepRows}</div>`
-      : html`<div class="muted hint">Too few games for a plan</div>`;
-  }
+  if (planState === "ready") return list || html`<div class="muted hint">Too few games for a plan</div>`;
   const placeholders = Array.from({ length: PLAN_ROWS }, () => html`<div class="scout-line line-row scout-plan-placeholder" aria-hidden="true"><span class="scout-plan-bar"></span></div>`);
   return html`${listHead}<div class="scout-lines lines scout-plan-pending" aria-busy="true">${placeholders}</div>`;
 }

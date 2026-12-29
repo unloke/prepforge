@@ -44,7 +44,9 @@ opening prefix and colour. **Find mistakes** checks both colours for the
 selected time control.
 
 A missing GPU backend makes the plan unavailable. Model or engine failures
-offer a retry. The report does not substitute guessed lines.
+offer a retry. Either way the rows show the lines they have played most, without
+an evaluation. **Find mistakes** puts each mistake they repeat (three games, one
+in ten at that position) at the top of the plan (`scout-mistakes.js`).
 
 ## Anchors
 
