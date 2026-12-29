@@ -58,13 +58,16 @@ uvicorn runs with `--proxy-headers --forwarded-allow-ips "*"` (Dockerfile CMD), 
 the request scheme and host follow Render's proxy. The rate limiter does not use
 the address uvicorn derives from `X-Forwarded-For`: Render's edge is Cloudflare,
 which appends to that header and keeps whatever the client wrote in front of it.
-In production the limiter keys on `CF-Connecting-IP`, which Cloudflare sets
-itself (`api/ratelimit.py`). Behind a different edge, change `client_ip` to the
+In production the limiter reads `CF-Connecting-IP`, which Cloudflare sets
+itself (`api/ratelimit.py`), and counts an IPv6 visitor by its /64. Signed-in
+accounts are counted by account, so a class behind one school address does not share
+one allowance; guests, sign-in and sign-up are counted by address. Behind a different edge, change `client_ip` to the
 header that edge guarantees.
 
 Sign-in also caps failed attempts per account: 10 per 15 minutes from one
 address, and 200 a day from all addresses together, so a single address cannot
-lock the owner out. A completed password reset clears the daily count.
+lock the owner out. Guesses from many addresses can, so a browser that has signed in
+to the account before skips the daily cap. A completed password reset clears the daily count.
 
 ### Schema upgrades
 

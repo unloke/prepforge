@@ -33,8 +33,10 @@ from prepforge_chess.api.session_cookie import set_session_cookie
 from prepforge_chess.storage import sa_tables as t
 from prepforge_chess.storage.repositories.lifecycle import adopt_owner_data
 from prepforge_chess.api.ratelimit import (
+    KNOWN_DEVICE_COOKIE,
+    address_key,
     clear_account_login_failures,
-    client_ip,
+    known_device,
     limiter,
     login_blocked,
     record_login_failure,
@@ -177,10 +179,16 @@ def _open_session(
     _purge_lost_guests(db)
     db.commit()
     set_session_cookie(response, settings, token)
+    if user.email is not None:
+        response.set_cookie(
+            key=KNOWN_DEVICE_COOKIE, value=known_device(user.email), max_age=365 * 24 * 3600,
+            httponly=True, secure=settings.is_production, samesite="lax", path="/api/auth",
+        )
 
 
+# A school shares one address: a class signs up within one lesson.
 @router.post("/guest", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-@limiter.limit("30/hour")
+@limiter.limit("100/hour", key_func=address_key)
 def start_guest(
     request: Request,
     response: Response,
@@ -198,7 +206,7 @@ def start_guest(
 
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-@limiter.limit("30/hour")
+@limiter.limit("100/hour", key_func=address_key)
 def register(
     request: Request,
     body: RegisterRequest,
@@ -228,7 +236,7 @@ def register(
 
 
 @router.post("/login", response_model=UserOut)
-@limiter.limit("30/minute")
+@limiter.limit("60/minute", key_func=address_key)
 def login(
     request: Request,
     body: LoginRequest,
@@ -238,8 +246,7 @@ def login(
     settings: Settings = Depends(get_settings),
 ) -> User:
     email = body.email.lower()
-    address = client_ip(request)
-    if login_blocked(email, address):
+    if login_blocked(request, email):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="too many failed sign-ins for this account; try again later",
@@ -250,7 +257,7 @@ def login(
     # which half failed.
     valid = verify_password(body.password, user.password_hash if user else None)
     if user is None or not valid:
-        record_login_failure(email, address)
+        record_login_failure(request, email)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid email or password"
         )
@@ -449,7 +456,7 @@ def _deliver_mail(user: User, subject: str, body: str, settings: Settings) -> No
 
 
 @router.post("/password/forgot")
-@limiter.limit("5/hour")
+@limiter.limit("5/hour", key_func=address_key)
 def forgot_password(
     request: Request,
     body: ForgotPasswordRequest,
@@ -505,7 +512,7 @@ def forgot_password(
 
 
 @router.post("/password/reset", status_code=status.HTTP_204_NO_CONTENT)
-@limiter.limit("10/hour")
+@limiter.limit("10/hour", key_func=address_key)
 def reset_password(
     request: Request,
     body: ResetPasswordRequest,

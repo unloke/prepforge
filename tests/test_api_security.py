@@ -3,7 +3,10 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from prepforge_chess.api.ratelimit import login_blocked, record_login_failure
+import pytest
+from starlette.requests import Request
+
+from prepforge_chess.api.ratelimit import address_key, limiter, login_blocked, record_login_failure
 from prepforge_chess.storage import sa_tables
 
 from fastapi.testclient import TestClient
@@ -85,7 +88,7 @@ def test_login_rate_limited(client):
         )
         creds = {"email": "rl@example.com", "password": "longpassword1"}
         statuses = [
-            client.post("/api/auth/login", json=creds, headers=h).status_code for _ in range(32)
+            client.post("/api/auth/login", json=creds, headers=h).status_code for _ in range(62)
         ]
         assert 429 in statuses, statuses
     finally:
@@ -112,6 +115,71 @@ def test_production_rate_limit_keys_on_cloudflare_address(monkeypatch):
     assert ratelimit.client_ip(request(spoofed)) == "10.0.0.1"
 
 
+def from_address(address):
+    return Request({"type": "http", "headers": [], "client": (address, 1234)})
+
+
+@pytest.fixture
+def limits():
+    limiter.enabled = True
+    limiter.reset()
+    yield
+    limiter.enabled = False
+
+
+@pytest.mark.parametrize("address, key", [
+    ("203.0.113.9", "203.0.113.9"),
+    ("2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
+    ("2001:db8:1:2:bbbb::9", "2001:db8:1:2::/64"),
+    ("::ffff:203.0.113.9", "203.0.113.9"),
+    ("testclient", "testclient"),
+])
+def test_one_visitor_is_one_network(address, key):
+    assert address_key(from_address(address)) == key
+
+
+def test_accounts_behind_one_address_have_their_own_allowance(client, limits):
+    def teams(name):
+        with TestClient(client.app) as c:
+            h = csrf_headers(c)
+            c.post("/api/auth/register", json={"email": f"{name}@example.com", "password": "longpassword1"}, headers=h)
+            return [c.post("/api/teams", json={"name": f"T{i}"}, headers=h).status_code for i in range(11)]
+
+    assert teams("first") == [200] * 10 + [429]
+    assert teams("second") == [200] * 10 + [429]
+
+
+def test_guests_behind_one_address_share_an_allowance(client, limits):
+    """Anyone can start another guest, so a guest is no more than its address."""
+    def imports(count):
+        with TestClient(client.app) as c:
+            h = csrf_headers(c)
+            assert c.post("/api/auth/guest", headers=h).status_code == 201
+            return {c.post("/api/repertoires/import", json={"package_json": " "}, headers=h).status_code
+                    for _ in range(count)}
+
+    assert 429 in imports(12)
+    assert imports(1) == {429}
+
+
+def test_a_class_can_sign_up_from_one_school(client, limits):
+    for i in range(40):
+        with TestClient(client.app) as c:
+            made = c.post("/api/auth/register", headers=csrf_headers(c),
+                          json={"email": f"pupil{i}@example.com", "password": "longpassword1"})
+        assert made.status_code == 201
+
+
+def test_a_refused_request_says_when_to_try_again(client, limits):
+    h = csrf_headers(client)
+    for _ in range(5):
+        client.post("/api/auth/password/forgot", json={"email": "who@example.com"}, headers=h)
+    refused = client.post("/api/auth/password/forgot", json={"email": "who@example.com"}, headers=h)
+    assert refused.status_code == 429
+    assert refused.json()["detail"] == "Too many requests. Try again in 60 minutes."
+    assert 3500 < int(refused.headers["Retry-After"]) <= 3601
+
+
 def test_login_failures_capped_per_address_and_per_account(client):
     from prepforge_chess.api.ratelimit import ACCOUNT_LOGIN_FAILURES, limiter
 
@@ -127,19 +195,24 @@ def test_login_failures_capped_per_address_and_per_account(client):
         right = {"email": "cap@example.com", "password": "longpassword1"}
         # Another address's failures never lock this one out...
         for _ in range(10):
-            record_login_failure("cap@example.com", "198.51.100.1")
-        assert login_blocked("cap@example.com", "198.51.100.1")
+            record_login_failure(from_address("198.51.100.1"), "cap@example.com")
+        assert login_blocked(from_address("198.51.100.1"), "cap@example.com")
         assert client.post("/api/auth/login", json=right, headers=h).status_code == 200
         # ...but this address's own failures do.
         for _ in range(10):
-            record_login_failure("cap@example.com", "testclient")
+            record_login_failure(from_address("testclient"), "cap@example.com")
         assert client.post("/api/auth/login", json=right, headers=h).status_code == 429
-        assert not login_blocked("other@example.com", "testclient")
+        assert not login_blocked(from_address("testclient"), "other@example.com")
         # Many addresses together hit the daily account cap everywhere.
         limiter.reset()
         for i in range(ACCOUNT_LOGIN_FAILURES.amount):
-            record_login_failure("cap@example.com", f"203.0.113.{i % 250}.{i}")
-        assert login_blocked("cap@example.com", "192.0.2.9")
+            record_login_failure(from_address(f"addr-{i}"), "cap@example.com")
+        assert login_blocked(from_address("192.0.2.9"), "cap@example.com")
+        # ...except in a browser that has signed in to the account before.
+        assert client.post("/api/auth/login", json=right, headers=h).status_code == 200
+        with TestClient(client.app) as stranger:
+            blocked = stranger.post("/api/auth/login", json=right, headers=csrf_headers(stranger))
+        assert blocked.status_code == 429
     finally:
         limiter.enabled = False
 
@@ -156,13 +229,13 @@ def test_password_reset_clears_the_account_failure_count(client, monkeypatch):
     limiter.reset()
     try:
         for i in range(ACCOUNT_LOGIN_FAILURES.amount):
-            record_login_failure("reset@example.com", f"addr-{i}")
-        assert login_blocked("reset@example.com", "192.0.2.9")
+            record_login_failure(from_address(f"addr-{i}"), "reset@example.com")
+        assert login_blocked(from_address("192.0.2.9"), "reset@example.com")
         token = client.post("/api/auth/password/forgot", json={"email": "reset@example.com"},
                             headers=h).json()["dev_reset_token"]
         assert client.post("/api/auth/password/reset", json={"token": token, "password": "newpassword1"},
                            headers=h).status_code == 204
-        assert not login_blocked("reset@example.com", "192.0.2.9")
+        assert not login_blocked(from_address("192.0.2.9"), "reset@example.com")
     finally:
         limiter.enabled = False
 

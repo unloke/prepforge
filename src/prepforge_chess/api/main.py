@@ -14,7 +14,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
-from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from sqlalchemy.exc import SQLAlchemyError, StatementError
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -23,7 +22,7 @@ from prepforge_chess.api import db
 from prepforge_chess.api.config import get_settings
 from prepforge_chess.api.middleware import BodySizeLimitMiddleware, CSRFMiddleware, SecurityHeadersMiddleware
 from prepforge_chess.api.observability import SlowRequestLog, configure_logging, log_release
-from prepforge_chess.api.ratelimit import limiter
+from prepforge_chess.api.ratelimit import limiter, too_many_requests
 from prepforge_chess.api.session_sliding import SlidingSessionMiddleware
 from prepforge_chess.api.routers import (
     account,
@@ -96,7 +95,7 @@ def create_app() -> FastAPI:
     # Rate limiting (slowapi): the limiter lives on app.state and raises
     # RateLimitExceeded, which this handler turns into a 429.
     app.state.limiter = limiter
-    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+    app.add_exception_handler(RateLimitExceeded, too_many_requests)
 
     @app.exception_handler(RevisionConflict)
     async def revision_conflict(request: Request, exc: RevisionConflict):
