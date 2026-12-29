@@ -141,6 +141,7 @@ export function mountRepertoireCards(host, { board, actions }) {
     fresh.forEach((it, i) => { add(it, { x: lie.hand.x + (lie.hand.w * (i + 1)) / (fresh.length + 1), y: lie.hand.y + lie.hand.h + lie.cw * (1 + 0.12 * i) }); });
   }
   function rise(deal) {
+    if (chess.isGameOver()) return again();
     let i = 0;
     for (const card of hand) if (card.state === "hand" && card.fits && card.dealt === deal) card.rises = now + 80 * i++;
     show({ lastMove: chess.history({ verbose: true }).at(-1).lan });

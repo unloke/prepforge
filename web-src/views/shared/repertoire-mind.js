@@ -36,7 +36,7 @@ export function ideaOf(fen, san) {
   if (piece === "n") return y < 4.5 ? "Knight Outpost" : /[cdef]/.test(to[0]) ? "Guard the Center" : "Knight Tour";
   if (piece === "b") return /[bg]2/.test(to) ? "Long Diagonal" : "Open Diagonal";
   if (piece === "r") return open(chess, to[0]) ? "Open File" : "Rook Lift";
-  if (piece === "q") return Math.abs(x - 4) < 2 ? "Queen in the Middle" : "Queen Joins in";
+  if (piece === "q") return Math.abs(x - 4) < 2 ? "Queen in the Middle" : "Queen Joins In";
   return "Step Aside";
 }
 
