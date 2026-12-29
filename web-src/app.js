@@ -1809,6 +1809,7 @@ async function loadSignedInWorkspace() {
 // The seams the core modules use to reach the views and the lazily loaded
 // sessions they must not import: each one is a live read of the shell's own
 // binding, so it is registered once here, after every binding exists.
+hooks.saveSettings = viaSettings("saveSettings");
 hooks.settingsPainted = () => settingsLazy.current?.renderThemeControl();
 hooks.strengthPainted = () => settingsLazy.current?.renderStrengthControls();
 // The handler lives on the account service, not on the entry object: calling

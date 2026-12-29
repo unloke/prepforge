@@ -4,7 +4,7 @@ import { createScoutList } from "./scout-list.js";
 const account = vi.hoisted(() => ({ id: "one" }));
 vi.mock("../core/api.js", () => ({ currentOwnerId: () => account.id }));
 
-function form(value, lookup) {
+function form(value, lookup, ensureSession = async () => true) {
   account.id = "one";
   const input = { value, focus() {} };
   const elements = { input, ".btn.go": {}, ".field-error": {}, ".scout-names": { dataset: {} } };
@@ -15,7 +15,7 @@ function form(value, lookup) {
     addEventListener: (key, handler) => { events[key] = handler; },
   };
   const setNames = vi.fn(), onStart = vi.fn();
-  createScoutList({ host, names: () => ["Alice"], setNames, onStart, lookup });
+  createScoutList({ host, names: () => ["Alice"], setNames, onStart, ensureSession, lookup });
   return { input, setNames, onStart, submit: () => events.submit({ preventDefault() {} }) };
 }
 
@@ -39,4 +39,25 @@ it("discards a pending lookup when the signed-in account changes", async () => {
   expect(f.onStart).not.toHaveBeenCalled();
   expect(f.input.value).toBe("");
   expect(f.input.readOnly).toBe(false);
+});
+
+it("keeps a visitor's first name: it is written once the guest session it belongs to exists", async () => {
+  const order = [];
+  const f = form("Bob", async (name) => name, async () => {
+    account.id = "guest";
+    order.push("session");
+    return true;
+  });
+  f.setNames.mockImplementation(() => order.push(`write as ${account.id}`));
+  await f.submit();
+  expect(order).toEqual(["session", "write as guest"]);
+  expect(f.onStart).toHaveBeenCalledOnce();
+});
+
+it("leaves the name in the field when no session could be started", async () => {
+  const f = form("Bob", async (name) => name, async () => false);
+  await f.submit();
+  expect(f.setNames).not.toHaveBeenCalled();
+  expect(f.onStart).not.toHaveBeenCalled();
+  expect(f.input.value).toBe("Bob");
 });

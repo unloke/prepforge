@@ -15,7 +15,7 @@ export const scoutListHtml = () => html`<div class="first-ask scout-ask"><h2>Who
 
 const lineHtml = (name) => html`<li><span class="scout-name">${name}</span><button type="button" class="scout-strike" data-list-remove="${name}" aria-label="Remove ${name}" title="Remove">${glyph("cross")}</button></li>`;
 
-export function createScoutList({ host, names, setNames, color, setColor, onStart, lookup = lookupLichessUser }) {
+export function createScoutList({ host, names, setNames, color, setColor, onStart, ensureSession, lookup = lookupLichessUser }) {
   const $ = (selector) => host.querySelector(selector);
 
   function paint() {
@@ -59,7 +59,10 @@ export function createScoutList({ host, names, setNames, color, setColor, onStar
         return false;
       }
     }
+    // The list is the owner's: a visitor needs one before a name can be kept.
+    const kept = !valid.length || await ensureSession();
     input.readOnly = arrow.disabled = false;
+    if (!kept || $("input") !== input) return false;
     const current = names(), next = [...current];
     for (const name of valid) {
       if (!next.some((other) => other.toLowerCase() === name.toLowerCase())) next.push(name);

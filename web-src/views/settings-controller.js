@@ -132,5 +132,4 @@ export function applySettingsPayload(payload) {
 export async function saveSettings(patch) {
   return (await loadSettingsActions()).saveSettings(patch);
 }
-hooks.saveSettings = saveSettings;
 

@@ -287,7 +287,9 @@ function bindGamesSource() {
   });
   bindFirstState(document.querySelector(".games-panel"), {
     onLink: () => { openSettingsSection("set-connections").catch(() => {}); },
-    onName: (name) => {
+    onName: async (name) => {
+      // The name is the owner's: a visitor needs one before it can be kept.
+      if (!(await ensureSession())) return;
       writeGamesSelection(addExternal(gamesSourceSelection(), name));
       clearGamesResults();
       return runLichessCompare();

@@ -81,7 +81,7 @@ function bindScoutSource() {
   const host = panel()?.querySelector(".first-state");
   if (!host) return;
   list = createScoutList({
-    host, names: scoutNames, setNames: setScoutNames,
+    host, names: scoutNames, setNames: setScoutNames, ensureSession,
     color: () => colorSelect().value,
     setColor: (side) => {
       if (side === colorSelect().value) return;
