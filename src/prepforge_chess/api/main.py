@@ -20,7 +20,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from prepforge_chess.api import db
 from prepforge_chess.api.config import get_settings
 from prepforge_chess.api.middleware import CSRFMiddleware, SecurityHeadersMiddleware
-from prepforge_chess.api.observability import configure_logging, init_sentry
+from prepforge_chess.api.observability import SlowRequestLog, configure_logging, log_release
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.session_sliding import SlidingSessionMiddleware
 from prepforge_chess.api.routers import (
@@ -69,6 +69,7 @@ class _TextGZipMiddleware(GZipMiddleware):
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     # Startup: the engine builds lazily on first request.
+    log_release()
     yield
     # Graceful shutdown: dispose the SQLAlchemy pool so in-flight connections close
     # cleanly when uvicorn receives SIGTERM (Render sends it on deploy/scale-down).
@@ -80,7 +81,6 @@ def create_app() -> FastAPI:
     settings = get_settings()
     settings.require_production_secret()
     configure_logging(settings)
-    init_sentry(settings)
 
     app = FastAPI(
         title="PrepForge Chess API",
@@ -148,6 +148,8 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    app.add_middleware(SlowRequestLog)
 
     app.include_router(auth.router)
     app.include_router(account.router)

@@ -5,6 +5,7 @@
 
 import { appState, trainState } from "../core/state.js";
 import { hooks } from "../core/hooks.js";
+import { reportGivenUp } from "../core/problem-report.js";
 import { keepaliveHeaders, localDateString, postJson, setStatus } from "../core/api.js";
 import { classifySyncError } from "../sync-errors.js";
 import { setTrainSyncState } from "../train-entry.js";
@@ -116,6 +117,7 @@ function flushTrainSync(durableCheckpoint, isCurrent) {
     if (settledAttempts.length) await persistTrainOutbox(settledAttempts);
     if (!isCurrent()) return false;
     const info = lastError ? classifySyncError(lastError) : null;
+    if (rejectedCount) reportGivenUp("answer-refused", lastError, { count: rejectedCount });
     const failedCount = outcome.failedGroups
       ? outcome.failedGroups.reduce((n, [, attempts]) => n + attempts.length, 0)
       : 0;

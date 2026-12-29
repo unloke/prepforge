@@ -5,6 +5,7 @@
 
 import { appState, buildState } from "../core/state.js";
 import { hooks } from "../core/hooks.js";
+import { reportGivenUp } from "../core/problem-report.js";
 import { currentOwnerId, keepaliveHeaders, setStatus, setStatusError } from "../core/api.js";
 import { classifySyncError, describeSyncError } from "../sync-errors.js";
 import { commitPendingUndos } from "../undo.js";
@@ -231,6 +232,7 @@ function flushBuildMoves(durableCheckpoint, ownsQueue) {
         // Rejected edits are reported here once and dropped: the server will
         // never accept them, and there is nothing to review them with.
         await persistBuildOutbox(settled);
+        if (rejected.length) reportGivenUp("edit-refused", error, { count: rejected.length });
         if (!ownsQueue()) return false;
         setStatusError(
           rejected.length

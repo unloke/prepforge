@@ -100,8 +100,6 @@ class Settings(BaseSettings):
     # A real storage limit: max repertoires a user may own. There is no paid tier.
     repertoire_limit: int = Field(default=5)
 
-    # Observability. Sentry stays dark until a DSN is set (no-op otherwise).
-    sentry_dsn: str = Field(default="")
     log_level: str = Field(default="INFO")
 
     @property

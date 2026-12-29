@@ -37,7 +37,6 @@ The live deploy runs on Render's **free tier**.
    | `PREPFORGE_MAIA3_ASSET_BASE` | Recommended | Base URL for ~45 MB Maia3 ONNX weights (Hugging Face). Without it, Brilliant detection and human-like Build branches are unavailable; Analyze/Train core still work. |
    | `GOOGLE_CLIENT_ID` | Optional | Google OAuth sign-in. |
    | `GOOGLE_CLIENT_SECRET` | Optional | Google OAuth sign-in. |
-   | `PREPFORGE_SENTRY_DSN` | Optional | Error reporting (dark-by-default). |
    | `PREPFORGE_PUBLIC_BASE_URL` | For password recovery | Public HTTPS origin used in reset links. |
    | `PREPFORGE_SMTP_HOST` / `PREPFORGE_SMTP_PORT` | For password recovery | SMTP service with STARTTLS; port defaults to 587. |
    | `PREPFORGE_SMTP_FROM` | For password recovery | Verified sender address. |
@@ -240,14 +239,18 @@ monitor for alerts even if keep-warm runs.
 
 ### Client error observability (`/api/clientlog`)
 
-The SPA beacons uncaught errors to `POST /api/clientlog` (CSRF-exempt, `sendBeacon`).
+The SPA beacons uncaught errors to `POST /api/clientlog` (CSRF-exempt, `sendBeacon`), and
+what it gives up on for good: `edit-refused` and `answer-refused` (the server would not take
+a move or a training answer), `engine-failed`, `chunk-missing`. Each names the `build` the
+page runs; the `prepforge.ops` line `release: commit … serves index-….js`, logged when a
+release starts, says which commit that is. The same logger warns `slow request: …` for an
+answer that took 3 seconds or more.
 Logs appear in the Render log stream under the `prepforge.clientlog` logger at WARNING.
 
 **Verify after deploy:**
 
 1. Open prod → DevTools → Console → `throw new Error("clientlog smoke")`
 2. Render dashboard → your web service → **Logs** → filter for `clientlog` or the message
-3. Optional: set `PREPFORGE_SENTRY_DSN` for structured error reporting
 
 Use clientlog volume to decide engine graceful-failure priority (stability plan D2).
 

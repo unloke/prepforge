@@ -139,6 +139,30 @@ def test_clientlog_accepts_beacon_without_csrf(client, caplog):
     assert "boom" in caplog.text
 
 
+def test_clientlog_keeps_what_was_given_up_and_by_which_build(client, caplog):
+    import logging
+
+    with caplog.at_level(logging.WARNING, logger="prepforge.clientlog"):
+        client.post("/api/clientlog", json={
+            "kind": "edit-refused", "message": "Illegal move.", "status": 422, "count": 2, "build": "index-Ab12.js"})
+    for part in ('"kind": "edit-refused"', '"status": 422', '"count": 2', '"build": "index-Ab12.js"'):
+        assert part in caplog.text
+
+
+def test_a_slow_answer_is_logged_by_route_without_its_secrets(client, caplog, monkeypatch):
+    import logging
+
+    from prepforge_chess.api import observability
+
+    with caplog.at_level(logging.WARNING, logger="prepforge.ops"):
+        client.get("/api/teams/join/secret-code")
+        assert "slow request" not in caplog.text
+        monkeypatch.setattr(observability, "SLOW_SECONDS", 0)
+        client.get("/api/teams/join/secret-code")
+    assert "slow request: GET /api/teams/join/{code} 401 took" in caplog.text
+    assert "secret-code" not in caplog.text.split("prepforge.ops")[-1]
+
+
 def test_clientlog_drops_oversized_body(client):
     # A body past the 8KB cap is dropped silently (still 204, nothing logged).
     huge = {"kind": "error", "message": "x" * (9 * 1024)}
