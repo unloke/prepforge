@@ -8,8 +8,9 @@ signed-in account. Public links expose Atlas. A copy link lets the recipient
 sign in and use Copy to my account, then export the resulting repertoire. The same menu supports keyboard navigation and phone action sheets.
 
 Build uses the existing revision log for synchronization and its recent activity
-list. It retains 500 operations, trimmed every 100 revisions; Activity is recent
-history, not a permanent audit archive. A per-user repertoire cursor records the
+list. It retains the last 100 edits and, apart from them, the last 100 discussion
+events, trimmed every 20 revisions; Activity is recent history, not a permanent
+audit archive. A per-user repertoire cursor records the
 last explicitly acknowledged revision. Only another user's operations mark moves
 as unread. Mark read advances monotonically and never acknowledges future writes.
 
@@ -33,7 +34,8 @@ and legal en-passant; move counters are excluded. The original full FEN renders
 the board even when its path is deleted. This identifies a board position for
 conversation, not a game's repetition or fifty-move adjudication state.
 
-Authenticated readers can participate, including members who have access through
+An author can delete their own message and the repertoire's owner any; a discussion
+ends with its last message. Authenticated readers can participate, including members who have access through
 a team. Thread authors and repertoire owners can resolve/reopen. Editors and
 owners can reattach to a position in the current tree. A conflicting existing
 discussion is reported rather than silently merged. Public-token views expose

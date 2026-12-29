@@ -282,7 +282,8 @@ def _changes_reply(
     if since >= revision:
         return {"revision": revision, "role": role}
     ops = repo.repertoire_ops_since(repertoire_id, since)
-    if not ops or ops[0]["revision"] != since + 1 or any(op.get("reset") for op in ops):
+    # The log may lack old conversation between the edits it keeps: any gap reloads.
+    if not ops or len(ops) != ops[-1]["revision"] - since or any(op.get("reset") for op in ops):
         return {"revision": revision, "role": role, "reset": True}
     removed = {node_id for op in ops for node_id in op.get("removed", ())}
     written = {node_id for op in ops for node_id in op.get("nodes", ())} - removed

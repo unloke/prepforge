@@ -42,6 +42,9 @@ class RepertoireQuotaExceeded(RuntimeError):
 # this reloads the tree instead of catching up op by op.
 OPS_KEPT = 100
 OPS_TRIM_EVERY = 20
+# Conversation is logged beside the edits but counted apart, so that a busy one
+# never pushes an edit out of what its owner can still restore.
+DISCUSSION_OPS = ("discussion", "discussion_update")
 
 _NODE_IN_CHUNK = 400
 _NODE_UPSERT_CHUNK = 40
@@ -191,10 +194,11 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             created_at=datetime.now(timezone.utc),
         ))
         if current % OPS_TRIM_EVERY == 0:
-            conn.execute(delete(t.repertoire_ops).where(
-                t.repertoire_ops.c.repertoire_id == repertoire_id,
-                t.repertoire_ops.c.revision <= current - OPS_KEPT,
-            ))
+            ops = t.repertoire_ops.c
+            for one_sort in (ops.kind.in_(DISCUSSION_OPS), ops.kind.not_in(DISCUSSION_OPS)):
+                mine = (ops.repertoire_id == repertoire_id) & one_sort
+                beyond = select(ops.revision).where(mine).order_by(ops.revision.desc()).offset(OPS_KEPT).limit(1)
+                conn.execute(delete(t.repertoire_ops).where(mine, ops.revision <= beyond.scalar_subquery()))
         return current
 
     @staticmethod

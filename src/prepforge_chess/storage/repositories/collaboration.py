@@ -157,5 +157,18 @@ class CollaborationRepository(RepertoireRepository):
     def add_discussion_message(self, conn: Connection, **values: Any) -> None:
         conn.execute(t.position_messages.insert().values(**values))
 
+    def discussion_message(self, conn: Connection, repertoire_id: str, message_id: str) -> Optional[Mapping[str, Any]]:
+        messages, threads = t.position_messages, t.position_threads
+        return conn.execute(select(messages.c.author_id, messages.c.thread_id).join(
+            threads, threads.c.id == messages.c.thread_id,
+        ).where(threads.c.repertoire_id == repertoire_id, messages.c.id == message_id)).mappings().first()
+
+    def delete_discussion_message(self, conn: Connection, thread_id: str, message_id: str) -> None:
+        """A discussion ends with its last message."""
+        messages, threads = t.position_messages, t.position_threads
+        conn.execute(delete(messages).where(messages.c.id == message_id))
+        conn.execute(delete(threads).where(
+            threads.c.id == thread_id, threads.c.id.not_in(select(messages.c.thread_id))))
+
     def update_discussion_thread(self, conn: Connection, thread_id: str, values: Dict[str, Any]) -> None:
         conn.execute(update(t.position_threads).where(t.position_threads.c.id == thread_id).values(**values))

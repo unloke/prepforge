@@ -47,4 +47,13 @@ describe("Build collaboration empty states", () => {
     await collaboration({ threads }).openDiscussion();
     expect(dialogs[0].body.innerHTML).toContain("No messages yet.");
   });
+
+  it("offers Delete on the messages the reader may delete", async () => {
+    const message = { author: "Ann", body: "Hm.", created_at: "2026-12-01T00:00:00Z" };
+    const threads = [{ id: "t1", position_key: START.split(" ").slice(0, 4).join(" "), fen: START, resolved: false,
+      messages: [{ ...message, id: "mine", can_delete: true }, { ...message, id: "theirs", can_delete: false }] }];
+    await collaboration({ threads }).openDiscussion();
+    expect(dialogs[0].body.innerHTML).toContain('data-delete="mine"');
+    expect(dialogs[0].body.innerHTML).not.toContain('data-delete="theirs"');
+  });
 });

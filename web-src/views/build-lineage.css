@@ -145,6 +145,7 @@
 .discussion-position h3 { font: 500 22px var(--serif); margin: 0 0 10px; }
 .discussion-position .btn { margin: 2px 4px 2px 0; }
 .discussion-detached { display: block; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+.discussion-messages header .btn { margin-left: auto; }
 .discussion-messages li { padding: 16px 0; border-bottom: 1px solid var(--line); }
 .discussion-messages p { margin: 7px 0 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .discussion-compose { display: grid; justify-items: start; gap: 8px; padding-top: 18px; }

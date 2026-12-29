@@ -79,3 +79,42 @@ def test_reading_discussions_never_loads_the_tree(world, monkeypatch):
                         lambda self, *a, **k: loads.append(a) or real(self, *a, **k))
     assert _list(w).status_code == 200
     assert loads == []
+
+
+def test_a_busy_conversation_leaves_every_edit_restorable(world):
+    w = world
+    since = _load(w["c"]["owner"], w["rep"]).json()["revision"]
+    deleted = _post(w["c"]["edit"], "/api/build/delete-nodes", {"repertoire_id": w["rep"], "node_ids": [w["e4"]]}).json()
+    root = next(n for n in _load(w["c"]["owner"], w["rep"]).json()["nodes"] if n["id"] == w["root"])["fen_after"]
+    say = lambda **where: _post(w["c"]["view"], "/api/build/discussions", {"repertoire_id": w["rep"], "body": "Hm.", **where})  # noqa: E731
+    thread = say(fen=root).json()["thread_id"]
+    for _ in range(150):
+        assert say(thread_id=thread).status_code == 200
+    # A device behind by all of that is told to reload, not shown a feed with holes.
+    changes = lambda n: w["c"]["owner"].get(f'/api/build/changes?repertoire_id={w["rep"]}&since={n}').json()  # noqa: E731
+    assert changes(since)["reset"] is True
+    latest = changes(0)["revision"]
+    assert [op["kind"] for op in changes(latest - 2)["ops"]] == ["discussion", "discussion"]
+    restored = _post(w["c"]["owner"], "/api/build/activity/revert", {"repertoire_id": w["rep"], "revision": deleted["revision"]})
+    assert restored.status_code == 200, restored.text
+    assert w["e4"] in [n["id"] for n in restored.json()["nodes"]]
+    rows = w["c"]["owner"].get(f'/api/build/activity?repertoire_id={w["rep"]}').json()["entries"]
+    assert len(rows) <= 100 + 20 + 5
+
+
+def test_the_author_and_the_owner_can_delete_a_message(world):
+    w = world
+    thread = _start(w).json()["thread_id"]
+    _start(w, "edit", thread_id=thread, body="Because of d4.")
+    delete = lambda who, message: _post(w["c"][who], "/api/build/discussions/delete", {  # noqa: E731
+        "repertoire_id": w["rep"], "message_id": message["id"]}).status_code
+    first, second = _list(w).json()["threads"][0]["messages"]
+    assert [m["can_delete"] for m in _list(w, "view").json()["threads"][0]["messages"]] == [True, False]
+    assert delete("view", second) == 403
+    assert delete("outsider", first) == 404
+    assert delete("view", first) == 200
+    assert delete("view", first) == 404
+    assert [m["body"] for m in _list(w).json()["threads"][0]["messages"]] == ["Because of d4."]
+    # The repertoire's owner can remove anyone's; with the last message the discussion goes.
+    assert delete("owner", second) == 200
+    assert _list(w).json()["threads"] == []
