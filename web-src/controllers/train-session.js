@@ -627,7 +627,7 @@ async function playOpponentReply() {
 }
 
 const submitPlayMove = createPlayMoveHandler({
-  trainState, boards, advanceNode: playAdvanceNode, recordPly: recordPlayPly,
+  trainState, boards, preparedMoves: playRepertoireReplies, advanceNode: playAdvanceNode, recordPly: recordPlayPly,
   cursorSnapshot: playCursorSnapshot, endGame: endPlayGame, opponentReply: playOpponentReply,
 });
 

@@ -80,6 +80,14 @@ export function healthDelta(before, now) {
   return html`${rows.map((r) => html`<span class="tsum-item"><i class="k-${r.key === "untrained" ? "new" : r.key}"></i>${r.label} ${r.value} <b class="${r.tone}">${r.diff > 0 ? "+" : "−"}${Math.abs(r.diff)}</b></span>`)}`;
 }
 
+// Where you left your own preparation: "2.d4, your prep is Nf3".
+function leftPrep(history) {
+  const ply = history.find(({ prep }) => prep?.length);
+  if (!ply) return "";
+  const [, side, , , , number] = ply.fenBefore.split(" ");
+  return `${number}${side === "w" ? "." : "..."}${ply.san}, your prep is ${ply.prep.join(" or ")}`;
+}
+
 // A finished game: how it ended, how far it went, which side you had.
 export function playResult(play) {
   const moves = (play.history || []).filter((ply) => ply.by === "user").length;
@@ -89,6 +97,6 @@ export function playResult(play) {
     title: play.ended || "Game over",
     cells: [...score, [moves, nounOf(moves, "move")], [play.userColor === "black" ? "Black" : "White", "you played"]],
     delta: null,
-    foot: play.failure || "",
+    foot: [play.failure, leftPrep(play.history || [])].filter(Boolean).join(" · "),
   };
 }
