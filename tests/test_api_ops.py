@@ -123,6 +123,16 @@ def test_privacy_page_served(client):
     assert "Privacy Policy" in r.text
 
 
+def test_the_app_offers_the_source_it_runs(client, monkeypatch):
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "abc123")
+    page = client.get("/source").text
+    assert "/tree/abc123" in page and "/blob/abc123/LICENSE" in page
+    assert "Template" not in page
+    notices = client.get("/static/third-party-notices.txt")
+    assert notices.headers["content-type"].startswith("text/plain")
+    assert "Maia3 (AGPL-3.0)" in notices.text and "psycopg" in notices.text
+
+
 # ---- client error beacon (stability plan #1) -------------------------------
 
 

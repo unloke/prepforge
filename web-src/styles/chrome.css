@@ -209,6 +209,7 @@
   gap: 12px;
   min-width: 0;
 }
+.settings-source { align-self: flex-start; }
 
 
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {

@@ -7,6 +7,8 @@ advice. Served as plain documents (not under the SPA's cross-origin-isolation he
 """
 from __future__ import annotations
 
+import os
+
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
@@ -22,11 +24,27 @@ a{{color:#1a5fb4}}</style></head>
 <body>
 <p><a href="/">&larr; PrepForge Chess</a></p>
 <h1>{title}</h1>
+{body}
+<p><a href="/terms">Terms of Service</a> · <a href="/privacy">Privacy Policy</a> ·
+<a href="/source">Source and licences</a></p>
+</body></html>
+"""
+
+_TEMPLATE_NOTICE = """
 <p class="notice"><strong>Template — not yet legal advice.</strong> This is placeholder
 text. Replace it with a version reviewed by counsel.</p>
-{body}
-<p><a href="/terms">Terms of Service</a> · <a href="/privacy">Privacy Policy</a></p>
-</body></html>
+"""
+
+REPOSITORY = "https://github.com/unloke/prepforge"
+
+# What the AGPL asks a hosted copy to offer its users: the source it runs.
+_SOURCE = """
+<p>PrepForge Chess is free software under the
+<a href="{repository}/blob/{version}/LICENSE">AGPL-3.0-or-later</a>.</p>
+<ul>
+<li><a href="{repository}/tree/{version}">Source code of this version</a></li>
+<li><a href="/static/third-party-notices.txt">Third-party notices</a></li>
+</ul>
 """
 
 _TERMS = """
@@ -47,9 +65,17 @@ personal data.</p>
 
 @router.get("/terms", response_class=HTMLResponse, include_in_schema=False)
 def terms() -> HTMLResponse:
-    return HTMLResponse(_PAGE.format(title="Terms of Service", body=_TERMS))
+    return HTMLResponse(_PAGE.format(title="Terms of Service", body=_TEMPLATE_NOTICE + _TERMS))
 
 
 @router.get("/privacy", response_class=HTMLResponse, include_in_schema=False)
 def privacy() -> HTMLResponse:
-    return HTMLResponse(_PAGE.format(title="Privacy Policy", body=_PRIVACY))
+    return HTMLResponse(_PAGE.format(title="Privacy Policy", body=_TEMPLATE_NOTICE + _PRIVACY))
+
+
+@router.get("/source", response_class=HTMLResponse, include_in_schema=False)
+def source() -> HTMLResponse:
+    # Render sets RENDER_GIT_COMMIT on every deploy.
+    version = os.getenv("RENDER_GIT_COMMIT", "main")
+    return HTMLResponse(_PAGE.format(
+        title="Source and licences", body=_SOURCE.format(repository=REPOSITORY, version=version)))
