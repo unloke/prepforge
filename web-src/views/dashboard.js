@@ -16,6 +16,7 @@ import { acceptRepertoireListing, fetchRepertoireListing, refreshRepertoireListi
 import {
   isPackageJsonFilename,
   MALFORMED_JSON_IMPORT_ERROR,
+  repertoirePackages,
 } from "./import-format.js";
 
 function bindDropZone(element, onFile) {
@@ -639,11 +640,22 @@ export function createDashboardView({
           throw new Error(MALFORMED_JSON_IMPORT_ERROR);
         }
         if (!(await ensureSession())) return;
-        const payload = await postJson("/api/repertoires/import", { package_json: text });
+        const packages = repertoirePackages(pkg);
+        if (!packages.length) throw new Error("No repertoires in this file.");
+        let payload;
+        for (const [done, one] of packages.entries()) {
+          try {
+            payload = await postJson("/api/repertoires/import", { package_json: JSON.stringify(one) });
+          } catch (error) {
+            if (!done) throw error;
+            await loadDashboardRepertoires();
+            throw new Error(`Imported ${done} of ${packages.length} repertoires. ${error.message}`);
+          }
+        }
         await hydrateBuild(payload, payload.selected_node_id);
         trainState.trainingRepertoireId = payload.repertoire_id;
         await loadDashboardRepertoires();
-        setStatus(`Imported ${payload.name}`);
+        setStatus(packages.length > 1 ? `Imported ${packages.length} repertoires` : `Imported ${payload.name}`);
       } catch (error) {
         setStatus(error.message);
       }

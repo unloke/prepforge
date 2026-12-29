@@ -14,5 +14,11 @@ export function isPackageJsonFilename(filename) {
     .endsWith(".json");
 }
 
+// The repertoires a .json file holds: a saved package is one, and an account's own
+// export ("Download your data") carries one package each.
+export function repertoirePackages(file) {
+  return Array.isArray(file?.repertoires) && file.account ? file.repertoires : [file];
+}
+
 export const MALFORMED_JSON_IMPORT_ERROR =
   "Not a PrepForge file. Import PGNs as .pgn.";

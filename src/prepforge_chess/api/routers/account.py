@@ -1,8 +1,9 @@
 """Account data management (F-05): self-service export and deletion.
 
 Export bundles everything the account owns (profile, linked identities,
-settings, games with PGN, repertoires as packages, training progress and
-sessions) into one JSON document whose scope matches what deletion removes.
+settings, games with PGN and analysis, repertoires as packages and who they are
+shared with, messages, teams, training progress and sessions) into one JSON document
+whose scope matches what deletion removes. The Library's Import takes the file back.
 
 Deletion is a complete flow, not a policy paragraph: it takes an explicit
 confirmation, removes owned data with per-table counts, kills every session and
@@ -39,9 +40,35 @@ from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.routers.lichess import revoke_later
 from prepforge_chess.api.routers.teams import hand_over, successor
 from prepforge_chess.services.repertoire_export import RepertoireExportService
+from prepforge_chess.core.models import AnalysisResult
 from prepforge_chess.storage.ports import AccountDataStore
 
 router = APIRouter(prefix="/api/account", tags=["account"])
+
+
+def _analysis(result: AnalysisResult | None) -> dict[str, Any] | None:
+    if result is None:
+        return None
+    return {
+        "analyzed_at": result.analyzed_at.isoformat(),
+        "engine": result.engine,
+        "depth": result.depth,
+        "summary": result.summary,
+        "critical_ply": result.critical_ply,
+        "moves": [
+            {
+                "ply": move.ply,
+                "san": move.san,
+                "classification": move.classification.value,
+                "best_move_uci": move.best_move_uci,
+                "score_cp": move.engine_eval_after and move.engine_eval_after.score_cp,
+                "mate_in": move.engine_eval_after and move.engine_eval_after.mate_in,
+                "comment": move.comment,
+                "generated_comment": move.generated_comment,
+            }
+            for move in result.move_results
+        ],
+    }
 
 
 @router.get("/export")
@@ -78,6 +105,15 @@ def export_account(
             for row in linked
         ],
         "settings": settings_rows,
+        "teams": [
+            {"name": name, "role": role.value, "joined_at": joined.isoformat()}
+            for name, role, joined in db.execute(
+                select(Team.name, TeamMember.role, TeamMember.created_at)
+                .join(Team, Team.id == TeamMember.team_id)
+                .where(TeamMember.user_id == user.id)
+                .order_by(TeamMember.created_at)
+            )
+        ],
     }
 
     def games():
@@ -91,6 +127,7 @@ def export_account(
                 "played_at": game.played_at.isoformat() if game.played_at else None,
                 "lichess_id": game.lichess_id,
                 "pgn": game.pgn,
+                "analysis": _analysis(repo.load_latest_analysis_result(game.id, owner_user_id=user.id)),
             }
 
     def repertoires():
@@ -99,11 +136,25 @@ def export_account(
             if rep is not None:
                 yield json.loads(exporter.export_package_json(rep))
 
+    def shares():
+        for row in repo.list_repertoire_metas(owner_user_id=user.id):
+            meta = repo.repertoire_meta(row["id"]) or {}
+            grants = repo.repertoire_grants(row["id"])
+            link = {key: meta.get(key) for key in ("share_role", "share_expires_at")} if meta.get("share_enabled") else None
+            if grants or link:
+                yield {
+                    "repertoire_id": row["id"],
+                    "link": link,
+                    "with": [{"team" if g.get("team_id") else "person": g["name"], "role": g["role"]} for g in grants],
+                }
+
     def stream():
         yield json.dumps(metadata, ensure_ascii=True)[:-1]
         for key, entries in [
             ("games", games()),
             ("repertoires", repertoires()),
+            ("shares", shares()),
+            ("messages", repo.iter_messages_by(user.id)),
             ("training_progress", repo.iter_owner_training_progress(user.id)),
             ("train_reviews", repo.iter_owner_train_reviews(user.id)),
             ("training_sessions", repo.iter_owner_training_sessions(user.id)),

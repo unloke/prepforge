@@ -160,6 +160,19 @@ class CollaborationRepository(RepertoireRepository):
                 t.position_messages.c.created_at, t.position_messages.c.id)).mappings().all()
         return threads, messages
 
+    def iter_messages_by(self, user_id: str):
+        """What one user wrote in any repertoire's discussions, oldest first (account export)."""
+        msg, thread, rep = t.position_messages, t.position_threads, t.repertoires
+        with self.engine.connect() as conn:
+            for row in conn.execute(
+                select(rep.c.name.label("repertoire"), thread.c.fen, msg.c.body, msg.c.created_at)
+                .select_from(msg.join(thread, thread.c.id == msg.c.thread_id).join(rep, rep.c.id == thread.c.repertoire_id))
+                .where(msg.c.author_id == user_id)
+                .order_by(msg.c.created_at, msg.c.id)
+                .execution_options(yield_per=100)
+            ).mappings():
+                yield dict(row)
+
     def discussion_thread(self, conn: Connection, repertoire_id: str, thread_id: str) -> Optional[Mapping[str, Any]]:
         return conn.execute(select(t.position_threads).where(
             t.position_threads.c.repertoire_id == repertoire_id, t.position_threads.c.id == thread_id)).mappings().first()
