@@ -206,10 +206,6 @@
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out);
 }
-.line-row:has(.scout-refutation-card) {
-  height: auto;
-  min-height: 44px;
-}
 .line-row[hidden] { display: none; }
 .line-row { margin-inline: -10px; padding-inline: 10px; background-origin: content-box; }
 .scout-lines[data-ui] .line-row { border-bottom: 1px solid var(--line-soft); }
@@ -284,18 +280,6 @@
 .scout-plan-placeholder:nth-child(3n) .scout-plan-bar { width: 63%; }
 .scout-plan-blocked { display: flex; align-items: center; gap: 8px; min-height: 48px; font: 400 19px/1.3 var(--serif); }
 .scout-cap-note { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--muted); font-size: var(--fs-s); }
-.scout-refutation-card {
-  margin-top: 8px;
-  padding: 8px 12px;
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--good) 8%, var(--panel-soft));
-  font-size: var(--fs-s);
-}
-.scout-refutation-card-copy { line-height: 1.45; }
-.scout-refutation-swing { color: var(--danger); font-weight: 500; }
-.scout-refutation-card-board { width: 104px; height: 104px; margin-top: 8px; }
-.scout-refutation-card-board .scout-miniboard { border-color: var(--board-frame); border-radius: 4px; }
-
 /* ---- Chart cards ---- */
 .scout-intel-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 32px; }
 .chart { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }

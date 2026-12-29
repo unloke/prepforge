@@ -33,8 +33,6 @@ import {
   parseTimeControlHeader,
   parseScoutDatestamp,
   parseSpeedBucket,
-  mergeEngineIntoTargets,
-
   rankedOpeningBranches,
   normalizeToOpponentTerminal,
   terminalMoveIsOpponent,
@@ -778,19 +776,6 @@ describe("rankedOpeningBranches", () => {
     expect(branchPathKey(ucis).length).toBeGreaterThan(triePathKey(ucis).length);
   });
 
-  it("does not stamp a deeper engine pattern onto a shorter sibling", () => {
-    const targets = [
-      { ucis: ["e2e4", "c7c5"], sans: ["e4", "c5"] },
-      { ucis: ["e2e4", "c7c5", "g1f3"], sans: ["e4", "c5", "Nf3"] },
-    ];
-    const patterns = new Map([
-      ["e2e4>c7c5>g1f3", { playedSan: "Qxd5", occurrences: 2, avgCpLoss: 200 }],
-    ]);
-    const merged = mergeEngineIntoTargets(targets, patterns);
-    expect(merged[0].hasEngineMistake).toBeUndefined();
-    expect(merged[1].hasEngineMistake).toBe(true);
-  });
-
   it("keeps distinct branches that share only the first MAX_PLIES", () => {
     const shared = Array.from({ length: 16 }, (_, i) => `p${i}`);
     const branchA = [...shared, "a16"];
@@ -1001,20 +986,20 @@ describe("repertoire coverage", () => {
     const lookup = repertoireChildLookup(nodes);
     const [target] = attachPrepReplies(
       [{ sans: ["e4"], ucis: ["e2e4"], games: 10, scorePct: 40, share: 0.5 }],
-      { lookups: [{ lookup }], refutations: [], oppColor: "white" },
+      { lookups: [{ lookup }], oppColor: "white" },
     );
     expect(target.suggestedReply).toMatchObject({ uci: "g8f6", source: "repertoire" });
   });
 
   it("attachPrepReplies flags a missing answer only when there is a prep to look in", () => {
     const line = { sans: ["d4"], ucis: ["d2d4"], games: 4, scorePct: 40, share: 0.2 };
-    const [noRep] = attachPrepReplies([line], { lookups: [], refutations: [], oppColor: "white" });
+    const [noRep] = attachPrepReplies([line], { lookups: [], oppColor: "white" });
     expect(noRep.needsPrep).toBe(false);
     const lookup = repertoireChildLookup([
       { id: "root", depth: 0, parent_id: null, uci: null },
       { id: "n1", depth: 1, parent_id: "root", uci: "e2e4" },
     ]);
-    const [gap] = attachPrepReplies([line], { lookups: [{ lookup }], refutations: [], oppColor: "white" });
+    const [gap] = attachPrepReplies([line], { lookups: [{ lookup }], oppColor: "white" });
     expect(gap.needsPrep).toBe(true);
   });
 

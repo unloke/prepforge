@@ -11,7 +11,6 @@ import {
   handleScoutProfileClick,
   handleScoutResultsClick,
   renderScoutEnginePanel,
-  renderInlineRefutationCard,
   legalScoutLineSans,
   renderScoutProfile,
   scoutAnalyzedLabel,
@@ -868,25 +867,6 @@ describe("scout intelligence panel", () => {
     expect(String(html)).toContain("has-n");
     expect(String(html)).toContain(">5</span>");
     expect(String(html)).toContain(">12</span>");
-  });
-
-  it("renderInlineRefutationCard shows positive swing for a black opponent blunder", () => {
-    const html = renderInlineRefutationCard(
-      {
-        ucis: ["e2e4", "c7c5"],
-        refutation: {
-          playedSan: "c5",
-          cpLoss: 40,
-          suggestedUci: "b1c3",
-          suggestedSan: "Nc3",
-        },
-      },
-      "black",
-    );
-    expect(String(html)).toContain("scout-refutation-card");
-    expect(String(html)).toContain("+0.4");
-    expect(String(html)).not.toContain("-0.4");
-    expect(String(html)).toContain("Nc3");
   });
 });
 

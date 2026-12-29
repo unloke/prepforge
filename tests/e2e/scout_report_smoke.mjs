@@ -1,4 +1,4 @@
-// Playwright smoke: deterministic Scout prep-row refutation fixtures (real report HTML).
+// Playwright smoke: deterministic Scout report fixtures (real report HTML).
 // Invoked by tests/e2e/test_scout_smoke.py after uvicorn boots locally.
 //
 // Requires an E2E build (VITE_ENABLE_SCOUT_E2E=1) and ?scout_e2e=1 query opt-in.
@@ -10,27 +10,18 @@ const TIMEOUT_MS = Number(process.env.E2E_SCOUT_TIMEOUT_MS || 120_000);
 
 const SCENARIOS = [
   {
-    id: "confirmedHit",
+    id: "recurringMistake",
     async assert(page) {
-      const prepLine = page.locator("#scout-results .scout-line").first();
-      await prepLine.waitFor({ timeout: TIMEOUT_MS });
-      const path = prepLine.locator(".scout-line-moves");
-      if (!(await path.isVisible()) || !/^1\.\s*e4\s+c5$/.test((await path.textContent()).trim())) {
-        fail("the prep row should show the e4 c5 position");
-      }
-      const card = prepLine.getByTestId("scout-refutation-card");
-      await card.waitFor({ timeout: TIMEOUT_MS });
-      const cardText = await card.textContent();
-      if (!cardText || !/You answer/i.test(cardText)) {
-        fail(`inline refutation card missing punishment copy (${cardText || "(empty)"})`);
-      }
-      if (!cardText.includes("+")) {
-        fail(`refutation card eval swing should be positive for the player (${cardText})`);
-      }
+      const row = page.locator("#scout-results .scout-line").first();
+      await row.waitFor({ timeout: TIMEOUT_MS });
+      const line = (await row.locator(".scout-line-moves").textContent()).trim();
+      if (!/^1\.\s*e4\s+c5$/.test(line)) fail(`the repeated mistake should be the first row, got ${line}`);
+      await row.locator(".scout-err-marker").waitFor({ timeout: TIMEOUT_MS });
+      if (!(await row.textContent()).includes("+0.9")) fail("the mistake's row should show what it is worth to you");
     },
   },
   {
-    id: "deepScanGap",
+    id: "noScan",
     async assert(page) {
       const deepScan = page.locator("#scout-deep-scan-btn");
       await deepScan.click({ timeout: TIMEOUT_MS });
@@ -42,33 +33,22 @@ const SCENARIOS = [
       }
     },
   },
-  {
-    id: "oauthGap",
-    async assert(page) {
-      const card = page.locator('[data-testid="scout-refutation-card"]').first();
-      await card.waitFor({ timeout: TIMEOUT_MS });
-      const cardText = await card.textContent();
-      if (!cardText || !/You answer/i.test(cardText)) {
-        fail(`engine refutation card missing in OAuth-gap fixture (${cardText || "(empty)"})`);
-      }
-    },
-  },
 ];
 
 function fail(msg) {
-  console.error(`[scout-refutation-smoke] FAIL: ${msg}`);
+  console.error(`[scout-report-smoke] FAIL: ${msg}`);
   process.exit(1);
 }
 
 async function registerSession(page) {
-  const email = `scout-refute-e2e-${Date.now()}@example.com`;
-  const password = "scout-refute-e2e-pass-12";
+  const email = `scout-report-e2e-${Date.now()}@example.com`;
+  const password = "scout-report-e2e-pass-12";
   await page.request.get(`${BASE}/api/csrf`);
   const csrfCookie = (await page.context().cookies()).find((c) => c.name === "pf_csrf");
   const csrf = csrfCookie?.value || "";
   const reg = await page.request.post(`${BASE}/api/auth/register`, {
     headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-    data: { email, password, display_name: "Scout Refutation E2E" },
+    data: { email, password, display_name: "Scout Report E2E" },
   });
   if (!reg.ok()) fail(`register failed: ${reg.status()} ${await reg.text()}`);
 }
@@ -76,11 +56,11 @@ async function registerSession(page) {
 async function mountScenario(page, scenarioId) {
   const mounted = await page.evaluate(async (id) => {
     const hook = window.__prepforgeScoutE2e;
-    if (!hook?.mountRefutationScenario) {
-      return { ok: false, error: "window.__prepforgeScoutE2e.mountRefutationScenario missing" };
+    if (!hook?.mountScenario) {
+      return { ok: false, error: "window.__prepforgeScoutE2e.mountScenario missing" };
     }
     try {
-      const result = await hook.mountRefutationScenario(id);
+      const result = await hook.mountScenario(id);
       return { ok: true, result };
     } catch (err) {
       return { ok: false, error: err?.message || String(err) };
@@ -89,7 +69,7 @@ async function mountScenario(page, scenarioId) {
   if (!mounted?.ok) {
     fail(`fixture mount failed for ${scenarioId}: ${mounted?.error || "unknown error"}`);
   }
-  await page.locator(`[data-e2e-refutation="${scenarioId}"]`).waitFor({ timeout: TIMEOUT_MS });
+  await page.locator(`[data-e2e-scenario="${scenarioId}"]`).waitFor({ timeout: TIMEOUT_MS });
 }
 
 async function waitForE2eHook(page) {
@@ -100,12 +80,12 @@ async function waitForE2eHook(page) {
   const deadline = Date.now() + TIMEOUT_MS;
   while (Date.now() < deadline) {
     const ready = await page.evaluate(
-      () => typeof window.__prepforgeScoutE2e?.mountRefutationScenario === "function",
+      () => typeof window.__prepforgeScoutE2e?.mountScenario === "function",
     );
     if (ready) return;
     await sleep(100);
   }
-  throw new Error("timed out waiting for Scout E2E refutation hook");
+  throw new Error("timed out waiting for Scout E2E hook");
 }
 
 async function activateScout(page) {
@@ -158,11 +138,11 @@ async function main() {
       }
       await mountScenario(page, scenario.id);
       await scenario.assert(page);
-      console.log(`[scout-refutation-smoke] ${scenario.id} passed.`);
+      console.log(`[scout-report-smoke] ${scenario.id} passed.`);
       await sleep(300);
     }
 
-    console.log("[scout-refutation-smoke] passed.");
+    console.log("[scout-report-smoke] passed.");
   } finally {
     await browser.close();
   }

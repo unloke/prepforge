@@ -14,8 +14,7 @@ import { Chess } from "chess.js";
 import { countOf } from "./plural.js";
 import { openingBook, positionOf } from "./opening-start.js";
 
-import { engineScanPatterns } from "./scout-engine.js";
-import { buildRefutations } from "./scout-refutation.js";
+import { markMistakes, planWithMistakes } from "./scout-mistakes.js";
 import {
   GAME_PLAN_MIN_GAMES,
   PREPARED_PLIES,
@@ -24,7 +23,6 @@ import {
   attachPrepReplies,
   lineUcisToWrite,
   fenAfterLine,
-  mergeEngineIntoTargets,
   opponentColorStats,
   PLAN_ROWS,
   scoutLineText,
@@ -34,7 +32,7 @@ import { lineLastSeen } from "./scout-stats.js";
 import { formatLastSeenShort, scoutMetricsStripHtml, scoutWdlBar } from "./scout-report-metrics.js";
 import { memoRankedOpeningBranches, memoScoutStats } from "./scout-section-memo.js";
 import { START_FEN, moveLineHtml, moveTokenHtml } from "./move-text.js";
-import { lineGap, prepGapText } from "./scout-prep-divergence.js";
+import { lineGap, plyMoveLabel, prepGapText } from "./scout-prep-divergence.js";
 import { matchesOpening, renderOpeningBarHtml } from "./scout-opening-bar.js";
 import { renderScoutBoardHtml, scoutBoardNavHtml, scoutPositionAtPly } from "./views/scout-board.js";
 
@@ -58,7 +56,7 @@ export function captureScoutExpanded(resultsEl) {
 function findLineByKey(sections, color, lineKey) {
   const section = sections?.[color];
   if (!section || !lineKey) return null;
-  for (const line of section.prepTargets || section.weaknessTargets || []) {
+  for (const line of section.prepTargets || []) {
     if (scoutLineKey(line.ucis) === lineKey) return { line, rowKind: "prep" };
   }
   for (const line of section.gradedLines || []) {
@@ -356,37 +354,10 @@ export function renderScoutEnginePanel(engineAgg) {
   return html`<div class="scout-engine-panel">${bars}</div>`;
 }
 
-function formatPlayerSwingFromCpLoss(cpLoss) {
-  if (cpLoss == null || !Number.isFinite(cpLoss)) return null;
-  const val = cpLoss / 100;
-  return `${val > 0 ? "+" : ""}${val.toFixed(1)}`;
-}
-
 function formatReplyLabel(reply) {
   if (!reply) return "?";
   if (typeof reply === "string") return reply;
   return reply.san || reply.uci || "?";
-}
-
-export function renderInlineRefutationCard(line, oppColor, { renderBoard } = {}) {
-  const ref = line.refutation;
-  if (!ref?.suggestedUci) return "";
-  const playerColor = oppColor === "white" ? "black" : "white";
-  const theirMove = ref.playedSan || ref.playedUci || "?";
-  const cpSwing = ref.cpLoss != null ? formatPlayerSwingFromCpLoss(ref.cpLoss) : null;
-  const replyLabel = ref.suggestedSan || line.suggestedReply?.san || ref.suggestedUci;
-  const recurrence = line.enginePattern?.occurrences || line.refutationGames || null;
-  const recurrenceNote =
-    recurrence != null ? `In ${countOf(recurrence, "game")} here they played …${theirMove}` : `They played …${theirMove}`;
-  const swingNote = cpSwing ? html` <span class="scout-refutation-swing">(${cpSwing})</span>` : "";
-  const replyFen = fenAfterLine([...(line.ucis || []), ref.suggestedUci].filter(Boolean));
-  const boardHtml = renderBoard
-    ? html`<div class="scout-refutation-card-board">${renderBoard(replyFen, playerColor)}</div>`
-    : "";
-  return html`<div class="scout-refutation-card" data-testid="scout-refutation-card">
-    <div class="scout-refutation-card-copy">${recurrenceNote}${swingNote}. You answer <strong class="scout-refutation-reply-san">${moveTokenHtml(START_FEN, [...(line.ucis || []), ref.suggestedUci], line.ucis?.length || 0, replyLabel)}</strong>.</div>
-    ${boardHtml}
-  </div>`;
 }
 
 // A masters comparison that failed says so; one with nothing to compare stays quiet.
@@ -642,7 +613,7 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
   // The board sits on the preparing player's side (opposite the scouted colour).
   const viewColor = oppColor === "white" ? "black" : "white";
   const status = scoutPrepStatus(line);
-  const stats = rowKind === "prep" || rowKind === "weakness" ? scoutPlanStatsHtml(line, oppColor) : "";
+  const stats = rowKind === "prep" ? scoutPlanStatsHtml(line, oppColor) : "";
   // With renderers the board is the interactive inspector: the suggested reply
   // is already an arrow on it, and the step bar walks the line. Without them
   // the static board fallback keeps the pre-inspector rendering.
@@ -667,10 +638,10 @@ export function scoutLineDetailHtml(line, idx, oppColor, rowKind, { fenAfterLine
   } else if (line.needsPrep && !status.text) {
     meta.push(html`<div class="scout-line-status warn"><span>Your prep</span><strong>No reply</strong></div>`);
   }
-  if (line.enginePattern && line.hasEngineMistake) {
-    meta.push(html`<span class="scout-engine-note">Often errs: ${moveTokenHtml(START_FEN, [...String(line.enginePattern.pathKey || "").split(">").filter(Boolean), line.enginePattern.playedUci], String(line.enginePattern.pathKey || "").split(">").filter(Boolean).length, `…${line.enginePattern.playedSan}`)} (−${(line.enginePattern.avgCpLoss / 100).toFixed(1)}) in ${countOf(line.enginePattern.occurrences, "game")}</span>`);
-  } else if (line.hasEngineMistake || line.refutation) {
-    meta.push(html`<span class="scout-engine-note">Refutation found</span>`);
+  if (line.enginePattern) {
+    const { ucis, playedUci, playedSan, avgCpLoss, occurrences, visits } = line.enginePattern;
+    const move = moveTokenHtml(START_FEN, [...ucis, playedUci], ucis.length, plyMoveLabel(ucis.length, playedSan));
+    meta.push(html`<span class="scout-engine-note">${move} loses ${(avgCpLoss / 100).toFixed(1)} · ${occurrences} of ${countOf(visits, "game")}</span>`);
   }
   const metaHtml = meta.length ? html`<div class="scout-side-meta">${meta}</div>` : "";
   const subLines =
@@ -744,9 +715,9 @@ function scoutRowMovesHtml(line, oppColor) {
   return html`${cut ? html`<span class="scout-line-head">${part(0, cut)}</span>` : ""}<span class="scout-line-tail">${part(cut, line.sans.length)}</span>`;
 }
 
-function scoutLineRowHtml(line, i, oppColor, { renderBoard = null } = {}) {
+function scoutLineRowHtml(line, i, oppColor) {
   const status = scoutPrepStatus(line);
-  const engineFlag = line.hasEngineMistake || line.refutation
+  const engineFlag = line.enginePattern
     ? html`<i class="scout-err-marker eng" title="They go wrong here"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.6 20h18.8L12 4Z"/><path d="M12 10v4.2"/><path d="M12 17.4v.01"/></svg></i>`
     : "";
   const habit = line.prepCategory === "habit" ? html`<span class="lr-tag" title="They play this more than players at their level">Habit</span>` : "";
@@ -755,7 +726,6 @@ function scoutLineRowHtml(line, i, oppColor, { renderBoard = null } = {}) {
       <div class="scout-line scout-line-row line-row ${status.cls}" role="listitem" data-line-key="${scoutLineKey(line.ucis)}" data-row-kind="prep" data-row-idx="${i}" data-color="${oppColor}" style="--p:${Math.min(100, Math.max(0, pm.reachPct || 0)).toFixed(1)}%">
         <div class="scout-lr-main lr-main">
           <span class="scout-line-moves scout-line-toggle" role="button" tabindex="0" aria-expanded="false">${scoutRowMovesHtml(line, oppColor)}${habit}</span>
-          ${line.refutation ? renderInlineRefutationCard(line, oppColor, { renderBoard }) : ""}
         </div>
         <span class="lr-meta">${formatLastSeenShort(line.lastSeen) || "New"}</span>
         <span class="lr-chance" title="How likely they are to play this against your moves">${scoutPercent(pm.reachPct)}</span>
@@ -797,7 +767,6 @@ export function buildScoutSectionReport(
     enginePatterns = null,
     explorerReads = null,
     engineAgg = null,
-    engineScan = null,
     personalizedPlan = null,
     planState = "idle",
     trie: prebuiltTrie = null,
@@ -838,34 +807,12 @@ export function buildScoutSectionReport(
     oppColor,
     { speedFilter, trie, baselineScorePct: baseline, limit: SCOUT_BRANCH_HARD_CEILING },
   );
-  let weaknessTargets = (planState === "ready" || personalizedPlan?.lines?.length) && personalizedPlan?.lines?.length
-    ? personalizedPlan.lines.map(gradeTarget)
-    : [];
-  if (enginePatterns instanceof Map) {
-    weaknessTargets = mergeEngineIntoTargets(weaknessTargets, enginePatterns);
-    graded = mergeEngineIntoTargets(graded, enginePatterns);
-  }
-
-  const refutations = buildRefutations({
-    weaknessTargets,
-    color: oppColor,
-    speedFilter,
-    baselineScorePct: baseline,
-    explorerReads,
-    mastersByFen: explorerReads?.mastersByFen,
-    engineAgg,
-    engineScan,
-  });
-
-  const lookups = myLookups.map(({ lookup }) => ({ lookup }));
-  for (const target of weaknessTargets) {
+  const plan = planWithMistakes(personalizedPlan?.lines || [], enginePatterns, { games, lookups: myLookups, oppColor });
+  graded = markMistakes(graded, enginePatterns);
+  for (const target of plan) {
     target.lastSeen = lineLastSeen(games, target.ucis, { color: oppColor, speedFilter });
   }
-  const prepTargets = attachPrepReplies(weaknessTargets, {
-    lookups,
-    refutations,
-    oppColor,
-  }).map(gradeTarget);
+  const prepTargets = attachPrepReplies(plan, { lookups: myLookups, oppColor }).map(gradeTarget);
 
   const intelSummary = renderScoutIntelSummary(stats, { explorerReads });
   const intelCharts = renderScoutIntelChartsStrip(stats, { engineAgg });
@@ -880,7 +827,6 @@ export function buildScoutSectionReport(
     // Lines they have played, ranked: the plan reads them to tell played lines from novelties.
     openingLines,
     gradedLines: graded,
-    weaknessTargets: prepTargets,
     prepTargets,
     trie,
     oppColor,
@@ -889,7 +835,6 @@ export function buildScoutSectionReport(
     stats,
     explorerReads,
     engineAgg,
-    refutations,
   };
 
   const coverage = scoutGameCoverage(games, oppColor, myLookups, { speedFilter });
@@ -984,19 +929,6 @@ export function scoutPlanBodyHtml(planState, prepRows) {
   return html`${listHead}<div class="scout-lines lines scout-plan-pending" aria-busy="true">${placeholders}</div>`;
 }
 
-export function mergeEnginePatternsIntoSections(sections, engineByColor, { speedFilter = "all" } = {}) {
-  for (const color of ["white", "black"]) {
-    const section = sections[color];
-    const scan = engineByColor?.[color];
-    const patterns = engineScanPatterns(scan);
-    if (!section || !patterns) continue;
-    if (scan?.speedFilter && scan.speedFilter !== speedFilter) continue;
-    section.enginePatterns = patterns;
-    section.weaknessTargets = mergeEngineIntoTargets(section.weaknessTargets, patterns);
-    section.gradedLines = mergeEngineIntoTargets(section.gradedLines, patterns);
-  }
-}
-
 export function buildScoutShareText({ username, profile, sections, activeSpeed }) {
   const analyzed = Object.values(sections || {}).reduce((n, s) => n + (s?.gameCount || 0), 0);
   const lines = [`# Scout: ${username}`, "", `${countOf(analyzed, "game")} · filter: ${activeSpeed}`, ""];
@@ -1009,16 +941,17 @@ export function buildScoutShareText({ username, profile, sections, activeSpeed }
     if (stats) {
       lines.push(`Overall: ${stats.scorePct}% (W${stats.w}/D${stats.d}/L${stats.l}, n=${stats.games})`);
     }
-    const prep = section.prepTargets || section.weaknessTargets;
+    const prep = section.prepTargets;
     if (prep?.length) {
       lines.push("", "**Your game plan:**");
       for (const t of prep) {
         const their = scoutLineText(t.sans);
-        const reply = t.suggestedReply?.uci ? ` → your move ${t.suggestedReply.uci}` : t.needsPrep ? " → no answer in your prep" : "";
+        const reply = t.suggestedReply?.uci ? ` → your move ${formatReplyLabel(t.suggestedReply)}` : t.needsPrep ? " → no answer in your prep" : "";
         const pm = t.personalModel || {};
         let row = `- ${their}${reply}: your position ${formatYourEval(pm.endCp) || "?"}, ${scoutPercent(pm.reachPct)}${t.prepCategory === "novelty" ? " (novelty)" : t.prepCategory === "habit" ? " (their habit)" : ""}`;
         if (t.enginePattern) {
-          row += `; often …${t.enginePattern.playedSan}`;
+          const { playedSan, occurrences, visits } = t.enginePattern;
+          row += `; goes wrong with ${playedSan} in ${occurrences} of ${visits}`;
         }
         lines.push(row);
       }
@@ -1058,8 +991,8 @@ export function handleScoutProfileClick(event, { getState, onSpeedChange, callba
 function resolveRow(state, rowKind, color, idx) {
   const sectionData = state.sections[color];
   if (!sectionData) return null;
-  if (rowKind === "weakness" || rowKind === "prep") {
-    return sectionData.prepTargets?.[idx] || sectionData.weaknessTargets?.[idx] || null;
+  if (rowKind === "prep") {
+    return sectionData.prepTargets?.[idx] || null;
   }
   return sectionData.gradedLines?.[idx] || null;
 }
@@ -1075,7 +1008,7 @@ export async function handleScoutResultsClick(event, ctx) {
     const sectionData = state.sections[color];
     if (sectionData) {
       const prefix = prepAllBtn.closest(".scout-section")?.querySelector(".sob-seg.is-active")?.dataset.firstFilter;
-      const lines = (sectionData.prepTargets || sectionData.weaknessTargets || []).filter((line) =>
+      const lines = (sectionData.prepTargets || []).filter((line) =>
         !line.prepared && matchesOpening(scoutLineKey(line.ucis), prefix));
       if (lines.length) await callbacks.scoutPrepareAll(lines, color);
     }

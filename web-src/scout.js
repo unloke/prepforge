@@ -37,8 +37,6 @@ export const ANALYZE_PLIES = 24; // deeper capture for weakness / engine scan
 export const GAME_PLAN_MIN_GAMES = 3;
 /** Max game-plan rows per colour; fewer supported targets are allowed. */
 export const SCOUT_GAME_PLAN_LIMIT = 12;
-/** Floor for recommendTargets / refutation repertoire gates. */
-export const WEAKNESS_MIN_GAMES = 7;
 export const SLIP_MIN_GAMES = 3;
 
 export const SCOUT_RECENCY_HALF_LIFE_DAYS = 90;
@@ -139,28 +137,6 @@ export function scoutLineText(sans) {
     parts.push(san);
   });
   return parts.join(" ");
-}
-
-export function mergeEngineIntoTargets(targets, enginePatterns) {
-  if (!enginePatterns?.size) return targets;
-  return targets.map((target) => {
-    // Scan patterns are keyed by the full path (scans reach 24 plies).
-    const pathKey = branchPathKey(target.ucis);
-    let pattern = enginePatterns.get(pathKey);
-    if (!pattern) {
-      // Pattern may annotate a prefix of this target, not a descendant or sibling;
-      // the deepest such prefix is the most specific.
-      let best = -1;
-      for (const [key, value] of enginePatterns) {
-        if (key.length > best && pathKey.startsWith(`${key}>`)) {
-          pattern = value;
-          best = key.length;
-        }
-      }
-    }
-    if (!pattern) return target;
-    return { ...target, enginePattern: pattern, hasEngineMistake: true };
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -854,6 +830,18 @@ export function triePrefixStats(trie, ucis) {
   return out;
 }
 
+/** How likely they are to play a line when you play your moves in it: their shares, turn by turn. */
+export function playedChance(games, ucis, oppColor) {
+  let there = analyzedGames(games, oppColor);
+  let chance = 1;
+  for (const [ply, uci] of ucis.entries()) {
+    const next = there.filter((g) => g.ucis?.[ply] === uci);
+    if ((ply % 2 === 0 ? "white" : "black") === oppColor) chance *= there.length ? next.length / there.length : 0;
+    there = next;
+  }
+  return chance;
+}
+
 /** The weakest sample-aware opponent choice determines route plausibility. */
 export function opponentRoutePlausibility(trie, ucis, opponentColor, prefixStats = null) {
   const empty = { complete: false, weakestEstimatedProbability: 0, decisionCount: 0,
@@ -982,36 +970,14 @@ export function suggestReplyFromRepertoire(lookups, lineUcis) {
   return uci ? { uci, source: "repertoire" } : null;
 }
 
-/** Attach a recommended player reply from repertoire coverage or engine refutation. */
-export function attachPrepReplies(targets, { lookups = [], refutations = [], oppColor } = {}) {
-  const refByKey = new Map();
-  for (const item of refutations || []) {
-    const key = branchPathKey(item.candidate?.pathUcis || []);
-    if (key && item.refutation) refByKey.set(key, item.refutation);
-  }
+/** Attach your reply to each line: your repertoire's, or the engine answer it was checked with. */
+export function attachPrepReplies(targets, { lookups = [], oppColor } = {}) {
   return (targets || []).map((target) => {
-    const pathKey = branchPathKey(target.ucis || []);
     // The plan score belongs to the verified move. Never substitute a
     // different, unchecked book move under that score.
     const fromRep = suggestReplyFromRepertoire(lookups, target.ucis || []);
     let suggestedReply = fromRep && (!target.engineAnswer || target.engineAnswer.uci === fromRep.uci) ? fromRep : null;
-    // A plan row carries the engine answer it was checked with.
     if (!suggestedReply && target.engineAnswer?.uci) suggestedReply = { ...target.engineAnswer, source: "engine" };
-    if (!suggestedReply) {
-      const ref = refByKey.get(pathKey);
-      if (ref?.suggestedUci) {
-        const replyFen = fenAfterLine([...(target.ucis || [])]);
-        suggestedReply = {
-          uci: ref.suggestedUci,
-          san: ref.suggestedSan || uciToSan(replyFen, ref.suggestedUci),
-          source: "engine",
-          cpLoss: ref.cpLoss,
-          ourReplyPv: ref.ourReplyPv,
-          playedSan: ref.playedSan,
-          playedUci: ref.playedUci,
-        };
-      }
-    }
     if (suggestedReply?.uci && !suggestedReply.san) {
       const replyFen = fenAfterLine([...(target.ucis || [])]);
       suggestedReply = {
@@ -1019,14 +985,12 @@ export function attachPrepReplies(targets, { lookups = [], refutations = [], opp
         san: uciToSan(replyFen, suggestedReply.uci),
       };
     }
-    const refutation = refByKey.get(pathKey) || null;
     return {
       ...target,
       suggestedReply,
       // "No answer in your prep" only means something when there is a prep to look in;
       // with no repertoire for this side every row would say it.
       needsPrep: !suggestedReply && (lookups || []).length > 0,
-      refutation,
       oppColor,
     };
   });

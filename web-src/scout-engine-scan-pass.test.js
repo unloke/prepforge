@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
 
-import { mergeEngineIntoTargets } from "./scout.js";
+import { markMistakes } from "./scout-mistakes.js";
 import { createScanEvalCache, runScoutDeepScan } from "./scout-engine.js";
-import { inferRefutation, pathEngineMoves } from "./scout-refutation.js";
 
 const RUY = ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "e1g1", "f8e7",
   "f1e1", "b7b5", "a4b3", "d7d6", "c2c3", "e8g8", "h2h3", "c6b8", "d2d4", "b8d7",
@@ -102,24 +101,19 @@ describe("deep scan engine pass", () => {
     // White (the scouted side) throws away 3 pawns with 10.d4 (ply 18) and 12.cxb5 (ply 22).
     const cpByFen = new Map([[fens[19], -300], [fens[23], -300]]);
     const engine = countingEngine(cpByFen, new Map([[fens[23], "a6b5"]]));
-    const games = [game("x1", RUY), game("x2", RUY)];
-    const { patterns, scanRecords } = await runScoutDeepScan({ games, oppColor: "white",
+    const games = [game("x1", RUY), game("x2", RUY), game("x3", RUY)];
+    const { patterns } = await runScoutDeepScan({ games, oppColor: "white",
       storage: memoryStore(), createProvider: engine.createProvider });
     const key18 = RUY.slice(0, 18).join(">");
     const key22 = RUY.slice(0, 22).join(">");
     expect([...patterns.keys()].sort()).toEqual([key18, key22].sort());
-    expect(patterns.get(key18)).toMatchObject({ playedUci: "d2d4", occurrences: 2 });
-    expect(patterns.get(key22)).toMatchObject({ playedUci: "c4b5", occurrences: 2 });
+    expect(patterns.get(key18)).toMatchObject({ playedUci: "d2d4", occurrences: 3, visits: 3 });
+    expect(patterns.get(key22)).toMatchObject({ playedUci: "c4b5", occurrences: 3, replyUci: "a6b5", yourCp: 300 });
 
     // A target through ply 22 takes the ply-22 pattern, one through ply 20 the ply-18 one.
-    const [deep, mid] = mergeEngineIntoTargets(
+    const [deep, mid] = markMistakes(
       [{ ucis: RUY.slice(0, 23) }, { ucis: RUY.slice(0, 20) }], patterns);
     expect(deep.enginePattern.playedUci).toBe("c4b5");
     expect(mid.enginePattern.playedUci).toBe("d2d4");
-
-    // The refutation rebuilds the full 22-ply path, so its reply is read on the right board.
-    const moves = pathEngineMoves(scanRecords, RUY.slice(0, 23));
-    expect(moves.map((m) => m.pathKey)).toEqual([key22, key22]);
-    expect(inferRefutation(moves).refutation).toMatchObject({ suggestedUci: "a6b5", suggestedSan: "axb5" });
   });
 });
