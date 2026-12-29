@@ -322,7 +322,7 @@ export function createAccountController({
         : html`${field("email", "Email", html`type="email" autocomplete="email" value="${email}"`, currentMode === "forgot")}${currentMode === "register" ? password("password", "Password (8+ characters)", "new-password", true)
           : currentMode === "login" ? password("password", "Password", "current-password", true) : ""}`;
       const forgotLink =
-        currentMode === "login"
+        currentMode === "login" && providers.password_reset !== false
           ? html`<button class="auth-link" data-action="forgot" type="button">Forgot password?</button>`
           : "";
       const secondary =
@@ -461,7 +461,9 @@ export function createAccountController({
         // slate; the pending action (if any) resumes after it.
         onReload();
       } catch (error) {
-        if (isCurrent()) showError(authRequestError(error));
+        if (!isCurrent()) return;
+        if (currentMode === "reset" && error?.status === 400) resetExpired();
+        else showError(authRequestError(error));
       } finally {
         clearTimeout(slowNote);
         const note = overlay.querySelector('[data-auth="notice"]');
@@ -476,6 +478,18 @@ export function createAccountController({
         }
       }
     };
+    const resetExpired = () => {
+      clearResetParam();
+      render("forgot", { message: "That link has expired. Get a new one." });
+    };
+    // Ask before a new password is typed twice, not after. Any other failure
+    // leaves the form up: the reset itself will say.
+    if (mode === "reset" && token) {
+      const seq = renderSeq;
+      Promise.resolve(postJson("/api/auth/password/reset/check", { token })).catch((error) => {
+        if (error?.status === 400 && !closed && seq === renderSeq) resetExpired();
+      });
+    }
     const openedAt = typeof performance !== "undefined" ? performance.now() : 0;
     const onKey = (event) => {
       if (isOpeningKeystroke(event, openedAt)) return;

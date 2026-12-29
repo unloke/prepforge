@@ -13,6 +13,7 @@ import {
   markAuthReturn,
   restoredAuthHref,
   savePendingAction,
+  signInNotice,
   stripSignedInParam,
   takeAuthReturn,
   takePendingAction,
@@ -83,6 +84,12 @@ describe("sign-in return URL", () => {
     expect(stripSignedInParam("https://x.test/?signed_in=1")).toBe("/");
     expect(stripSignedInParam("https://x.test/?signed_in=1&join=abc#/teams")).toBe("/?join=abc#/teams");
     expect(stripSignedInParam("https://x.test/#/train")).toBeNull();
+  });
+
+  it("says when Google sign-in ended the account's password", () => {
+    expect(stripSignedInParam("https://x.test/?signed_in=password_ended#/train")).toBe("/#/train");
+    expect(signInNotice("https://x.test/?signed_in=password_ended#/train")).toMatch(/old password no longer works/);
+    expect(signInNotice("https://x.test/?signed_in=1")).toBe("");
   });
 
   it("remembers the route and invite code across the Google redirect", () => {

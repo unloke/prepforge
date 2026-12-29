@@ -50,7 +50,7 @@ import { BUILD_DOCK_TABS, buildDockFolded, buildDockTab, buildProvisionalNode,
 import { paintDockOptions } from "./dock-options.js";
 
 const BUILD_PANE_KEY = "pf.buildPane";
-import { isPendingActionId, restoredAuthHref, stripSignedInParam, takeAuthReturn, takePendingAction } from "./auth-gate.js";
+import { isPendingActionId, restoredAuthHref, signInNotice, stripSignedInParam, takeAuthReturn, takePendingAction } from "./auth-gate.js";
 import { paintShape } from "./shape.js";
 import { LIBRARY_REGIONS } from "./views/library-regions.js";
 import { clearTeamDetail, loadTeamsWithShell } from "./views/teams-loading.js";
@@ -1687,6 +1687,8 @@ function handleOAuthErrorFromUrl() {
 // ?signed_in=1, restores the hash route / ?join= the Google redirect dropped,
 // and takes (read-and-remove) the allowlisted pending action.
 function prepareSignInReturn() {
+  const notice = signInNotice(window.location.href);
+  if (notice) notices.show(notice, { key: "sign-in", duration: 0 });
   try {
     const cleaned = stripSignedInParam(window.location.href);
     if (cleaned) window.history.replaceState(window.history.state, "", cleaned);

@@ -120,7 +120,8 @@ def callback(
     # someone else, so binding ends its password, sessions and reset links: from
     # here on the account signs in with Google only.
     user = db.scalar(select(User).where(User.email == email))
-    if user is not None and user.password_hash is not None:
+    password_ended = user is not None and user.password_hash is not None
+    if password_ended:
         user.password_hash = None
         if not user.display_name and info.get("name"):
             user.display_name = info["name"]
@@ -138,7 +139,8 @@ def callback(
         adopt_guest(db, current, user)
 
     # 303 so the browser issues a GET to the SPA shell after the OAuth round-trip.
-    response = RedirectResponse("/?signed_in=1", status_code=status.HTTP_303_SEE_OTHER)
+    # The app says so when a password stopped working on the way.
+    response = RedirectResponse(f"/?signed_in={'password_ended' if password_ended else 1}", status_code=status.HTTP_303_SEE_OTHER)
     _open_session(db, request, response, settings, user)
     response.delete_cookie(_FLOW_COOKIE, path="/")
     return response

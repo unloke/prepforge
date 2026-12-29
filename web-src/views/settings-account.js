@@ -2,6 +2,7 @@ import { endDeletedSession } from "../core/account-deletion.js";
 import { html } from "../html.js";
 import { glyph, toolFace } from "../glyph.js";
 import { modalDialog, openModal } from "../core/dialog.js";
+import { authInputError } from "../auth-form.js";
 // Settings → Account: the self-service side of the account backend — profile,
 // password, data export and account deletion. The card reads top to bottom as
 // "who you are → the chess accounts that are you → your data":
@@ -65,7 +66,7 @@ export function createAccountSection({
       ? displayName
       : rawEmail.split("@")[0] || "Your account";
     el.innerHTML =
-      html`<div class="acct-id"><span class="acct-avatar" aria-hidden="true">${initialOf(displayName || rawEmail)}</span><div class="acct-id-text"><div class="acct-id-name"><b data-acct-name${displayName ? "" : html` class="is-placeholder"`}>${shownName}</b><button type="button" class="btn tool bare acct-edit" data-acct="rename">${toolFace("pen", "Edit name")}</button></div><div class="acct-id-email">${email}${account.hasPassword ? "" : " · Google"}</div></div></div>`;
+      html`<div class="acct-id"><span class="acct-avatar" aria-hidden="true">${initialOf(displayName || rawEmail)}</span><div class="acct-id-text"><div class="acct-id-name"><b data-acct-name${displayName ? "" : html` class="is-placeholder"`}>${shownName}</b><button type="button" class="btn tool bare acct-edit" data-acct="rename">${toolFace("pen", account.hasPassword ? "Edit name and email" : "Edit name")}</button></div><div class="acct-id-email">${email}${account.hasPassword ? "" : " · Google"}</div></div></div>`;
     // Unit tests (and any host without the data slot) get everything in one place.
     if (data) data.innerHTML = dataHtml();
     else el.innerHTML += dataHtml();
@@ -83,12 +84,29 @@ export function createAccountSection({
 
   async function rename() {
     const current = (appState.account && appState.account.displayName) || "";
-    const fallback = (appState.account?.email || "").split("@")[0] || "";
+    const email = appState.account?.email || "";
+    // A Google account's address is Google's to change.
+    const own = !!appState.account?.hasPassword;
+    const moved = (v) => own && v.email.trim().toLowerCase() !== email;
     const values = await formModal({
-      title: "Display name",
-      fields: [{ name: "display_name", label: "Shown on shared repertoires and teams", value: current, placeholder: fallback, maxLength: 120 }],
+      title: own ? "Name and email" : "Display name",
+      fields: [
+        { name: "display_name", label: "Shown on shared repertoires and teams", value: current, maxLength: 120 },
+        ...(own ? [
+          { name: "email", label: "Email", type: "email", value: email, autocomplete: "email", maxLength: 254 },
+          { name: "current_password", label: "Current password", type: "password", autocomplete: "current-password", maxLength: PASSWORD_MAX, when: moved },
+        ] : []),
+      ],
       okLabel: "Save",
-      async submit({ display_name }) {
+      validate: (v) => {
+        if (!moved(v)) return "";
+        return authInputError("forgot", { email: v.email.trim() }) || (v.current_password ? "" : "Enter your current password.");
+      },
+      async submit({ display_name, ...v }) {
+        if (moved(v)) {
+          const me = await postJson("/api/auth/email", { email: v.email.trim(), current_password: v.current_password });
+          appState.account = { ...(appState.account || {}), email: me.email };
+        }
         const me = await api("/api/auth/me", {
           method: "PATCH",
           body: JSON.stringify({ display_name }),
@@ -99,7 +117,7 @@ export function createAccountSection({
     if (!values) return;
     await refreshAuthStatus();
     render();
-    setStatus("Display name saved");
+    setStatus("Saved");
   }
 
   async function changePassword() {
@@ -216,7 +234,7 @@ export function createAccountSection({
         html`<h2 class="modal-title">${title}</h2><div class="modal-body">${fields
           .map(
             (f) =>
-              html`<label class="modal-field"><span>${f.label}</span><input name="${f.name}" type="${f.type === "password" ? "password" : "text"}" value="${f.value || ""}"${f.maxLength ? html` maxlength="${f.maxLength}"` : ""} autocomplete="${f.autocomplete || "off"}" /></label>`,
+              html`<label class="modal-field"${f.when ? " hidden" : ""}><span>${f.label}</span><input name="${f.name}" type="${f.type || "text"}" value="${f.value || ""}"${f.maxLength ? html` maxlength="${f.maxLength}"` : ""} autocomplete="${f.autocomplete || "off"}" /></label>`,
           )}<p class="auth-error" data-form-error role="alert" hidden></p></div><div class="modal-footer"><button class="btn" data-form="cancel" type="button">Cancel</button><button class="btn ${tone === "danger" ? "danger" : "primary"}" data-form="ok" type="button">${okLabel}</button></div>`;
       const first = overlay.querySelector("input");
       const close = openModal(overlay, { initialFocus: first, onDismiss: () => finish(null) });
@@ -256,6 +274,12 @@ export function createAccountSection({
           okBtn.disabled = false;
         }
       };
+      // A field asked for only when the others call for it.
+      const conditional = fields.filter((f) => f.when);
+      if (conditional.length) overlay.addEventListener("input", () => {
+        const values = collect();
+        for (const f of conditional) overlay.querySelector(`input[name="${f.name}"]`).closest("label").hidden = !f.when(values);
+      });
       overlay.addEventListener("keydown", (event) => {
         if (event.key === "Enter" && event.target.tagName === "INPUT") {
           event.preventDefault();

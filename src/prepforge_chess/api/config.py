@@ -108,6 +108,11 @@ class Settings(BaseSettings):
         return bool(self.google_client_id and self.google_client_secret)
 
     @property
+    def password_reset_enabled(self) -> bool:
+        """Whether a reset link can reach its owner. Development answers with it."""
+        return not self.is_production or bool(self.smtp_host and self.smtp_from and self.public_base_url)
+
+    @property
     def is_production(self) -> bool:
         return self.env.lower() == "production"
 
