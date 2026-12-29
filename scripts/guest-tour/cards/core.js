@@ -1,4 +1,6 @@
 // What both sides know. Speaks in moves { from, to, pro } and positions as FEN.
+// Moves that a deeper look (Stockfish) found wanting, by position.
+const WANTING = new Set(/*WANTING*/[]);
 function makeCore(C, BOOK, seed0) {
   const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", book = new Map();
   let seed = seed0 || (Date.now() % 1e9) + 1; const rand = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
@@ -16,8 +18,9 @@ function makeCore(C, BOOK, seed0) {
   const usual = () => book.get(C.key()) || {};
   const draw = (list, weight) => { let sum = 0; const w = list.map((m) => { const x = weight(m); sum += x; return x; }); let r = rand() * sum; for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) return list[i]; } return list.at(-1); };
   // Black's usual or best answers here, the likeliest first; at most `most`.
+  const spot = (fen) => fen.split(" ").slice(0, 2).join(" "), fine = (fen, list) => { const left = list.filter((m) => !WANTING.has(`${spot(fen)} ${m.from}-${m.to}`)); return left; };
   function answers(fen, most = 3) {
-    C.load(fen); const { best, sound, close } = C.weigh({ nodes: 60000, margin: 40, tight: 10 }); if (!best) return [];
+    C.load(fen); let { best, sound, close } = C.weigh({ nodes: 60000, margin: 40, tight: 10 }); sound = fine(fen, sound); close = fine(fen, close); if (best && !fine(fen, [best]).length) best = close[0] || sound[0] || best; if (!close.length) close = [best]; if (!best) return [];
     const known = usual(), out = [], add = (m) => { if (m && out.length < most && !out.some((o) => same(o, m))) out.push(m); };
     const normal = sound.filter((m) => known[id(m)] > 1).sort((x, y) => known[id(y)] - known[id(x)]);
     normal.forEach(add); if (!out.length) { add(close.length > 1 ? close.slice().sort((x, y) => C.natural(y) - C.natural(x))[0] : best); add(best); close.slice().sort((x, y) => C.natural(y) - C.natural(x)).forEach(add); }
@@ -25,7 +28,7 @@ function makeCore(C, BOOK, seed0) {
   }
   // White's weapons here: good moves that differ from one another; the best one is always among them.
   function options(fen, most = 3) {
-    C.load(fen); const { best, sound } = C.weigh({ nodes: 90000, margin: 38, tight: 0 }); if (!best) return [];
+    C.load(fen); let { best, sound } = C.weigh({ nodes: 90000, margin: 24, tight: 0 }); sound = fine(fen, sound); if (best && !fine(fen, [best]).length) best = sound[0] || best; if (!best) return [];
     const known = usual(), out = [], men = new Set(), add = (m) => { if (m && out.length < most && !out.some((o) => same(o, m)) && !men.has(m.from)) { out.push(m); men.add(m.from); } };
     const sharp = (m) => (C.piece(m.to) ? 1 : 0) + (m.to > 31 ? 1 : 0) + ((C.piece(m.from) & 7) === 1 && m.to > 23 ? 1 : 0);
     const by = (score) => sound.slice().sort((x, y) => score(y) - score(x));

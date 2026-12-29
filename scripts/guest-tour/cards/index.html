@@ -243,6 +243,8 @@ const Chess = (() => {
 if (typeof module !== "undefined") module.exports = Chess;
 
 // What both sides know. Speaks in moves { from, to, pro } and positions as FEN.
+// Moves that a deeper look (Stockfish) found wanting, by position.
+const WANTING = new Set([]);
 function makeCore(C, BOOK, seed0) {
   const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", book = new Map();
   let seed = seed0 || (Date.now() % 1e9) + 1; const rand = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
@@ -260,8 +262,9 @@ function makeCore(C, BOOK, seed0) {
   const usual = () => book.get(C.key()) || {};
   const draw = (list, weight) => { let sum = 0; const w = list.map((m) => { const x = weight(m); sum += x; return x; }); let r = rand() * sum; for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) return list[i]; } return list.at(-1); };
   // Black's usual or best answers here, the likeliest first; at most `most`.
+  const spot = (fen) => fen.split(" ").slice(0, 2).join(" "), fine = (fen, list) => { const left = list.filter((m) => !WANTING.has(`${spot(fen)} ${m.from}-${m.to}`)); return left; };
   function answers(fen, most = 3) {
-    C.load(fen); const { best, sound, close } = C.weigh({ nodes: 60000, margin: 40, tight: 10 }); if (!best) return [];
+    C.load(fen); let { best, sound, close } = C.weigh({ nodes: 60000, margin: 40, tight: 10 }); sound = fine(fen, sound); close = fine(fen, close); if (best && !fine(fen, [best]).length) best = close[0] || sound[0] || best; if (!close.length) close = [best]; if (!best) return [];
     const known = usual(), out = [], add = (m) => { if (m && out.length < most && !out.some((o) => same(o, m))) out.push(m); };
     const normal = sound.filter((m) => known[id(m)] > 1).sort((x, y) => known[id(y)] - known[id(x)]);
     normal.forEach(add); if (!out.length) { add(close.length > 1 ? close.slice().sort((x, y) => C.natural(y) - C.natural(x))[0] : best); add(best); close.slice().sort((x, y) => C.natural(y) - C.natural(x)).forEach(add); }
@@ -269,7 +272,7 @@ function makeCore(C, BOOK, seed0) {
   }
   // White's weapons here: good moves that differ from one another; the best one is always among them.
   function options(fen, most = 3) {
-    C.load(fen); const { best, sound } = C.weigh({ nodes: 90000, margin: 38, tight: 0 }); if (!best) return [];
+    C.load(fen); let { best, sound } = C.weigh({ nodes: 90000, margin: 24, tight: 0 }); sound = fine(fen, sound); if (best && !fine(fen, [best]).length) best = sound[0] || best; if (!best) return [];
     const known = usual(), out = [], men = new Set(), add = (m) => { if (m && out.length < most && !out.some((o) => same(o, m)) && !men.has(m.from)) { out.push(m); men.add(m.from); } };
     const sharp = (m) => (C.piece(m.to) ? 1 : 0) + (m.to > 31 ? 1 : 0) + ((C.piece(m.from) & 7) === 1 && m.to > 23 ? 1 : 0);
     const by = (score) => sound.slice().sort((x, y) => score(y) - score(x));
@@ -339,7 +342,7 @@ const named = new Map();
 }
 const legal = (fen) => { Chess.load(fen); return Chess.legal(); };
 const bare = (san) => san.replace(/[+#]/, ""), bySan = (fen, san) => legal(fen).find((m) => bare(Chess.san(m)) === san), after = (fen, m) => { Chess.load(fen); Chess.play(m); return Chess.fen(); };
-const nameAt = (fen) => { Chess.load(fen); return named.get(Chess.key()); };
+const nameAt = (fen) => { Chess.load(fen); const name = named.get(Chess.key()); return name && !/Defen[cs]e|Counter|Declined|Accepted|Variation$|Game$/.test(name) ? name : undefined; };
 const MAN = ["", "pawn", "knight", "bishop", "rook", "queen", "king"];
 // What a move is called when no opening book has a name for it.
 function describe(fen, m) {
@@ -361,7 +364,7 @@ const pos = { fen: Chess.start, at: START.slice(), side: 0, ply: 0, move: null, 
 let main = { x: 0, y: 0, s: 300 }; // the board on the screen
 let opening = null, run = [], due = null, held = null, chosen = null, drag = null, touched = false, stage = "start";
 function play(m) {
-  const took = shift(pos.at, m); pos.fen = after(pos.fen, m); pos.at = took.at; pos.side ^= 1; pos.ply++; pos.turn++; pos.move = m; pos.over = !legal(pos.fen).length; pos.name = nameAt(pos.fen) || pos.name;
+  const took = shift(pos.at, m); pos.fen = after(pos.fen, m); pos.at = took.at; pos.side ^= 1; pos.ply++; pos.turn++; pos.move = m; pos.over = !legal(pos.fen).length;
   if (took.took >= 0) men[took.took].gone = performance.now() + 60;
   if (m.pro) { const it = men[took.man]; it.type = took.man < 16 ? "Q" : "q"; it.box.innerHTML = art(it.type); }
   tap(took.took >= 0, 0.5);
@@ -375,12 +378,13 @@ function reset() {
 // ----- The cards. Each is { name, moves (from where it is held), up, ... }.
 const hand = []; let CW = 104, CH = 140, serial = 0;
 const picture = (fen, m, at0) => { // a small window on the board, with what the card does writ large
-  Chess.load(fen); const from = m && xy(m.from), to = m && xy(m.to), H = 0.875; let x0 = 0, y0 = 1, w = 8;
+  Chess.load(fen); const from = m && xy(m.from), to = m && xy(m.to), H = 0.875; let x0 = 1.1, y0 = 3.05, w = 5.7;
+  if (at0) { const p = at0.map(xy), mid = (p.reduce((a, q) => a + q.x, 0)) / p.length; x0 = clamp(mid - w / 2, 0, 8 - w); }
   if (m) { w = clamp(Math.max(Math.abs(from.x - to.x) + 2.4, (Math.abs(from.y - to.y) + 2.2) / H), 4.4, 8); x0 = clamp((from.x + to.x) / 2 - w / 2, 0, 8 - w); y0 = clamp((from.y + to.y) / 2 - w * H / 2, 0, 8 - w * H); }
   let out = ""; for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) out += `<rect x="${f}" y="${r}" width="1.02" height="1.02" fill="${(r + f) % 2 ? "#a9b9b6" : "#dfe5df"}"/>`;
   const mover = m ? Chess.piece(m.from) : 0; if (m) out += `<rect x="${from.x - 0.5}" y="${from.y - 0.5}" width="1" height="1" fill="#e2c04a" opacity=".75"/><path d="M${from.x} ${from.y}L${to.x} ${to.y}" style="stroke:#2a3cc2;stroke-width:.2;stroke-linecap:round;opacity:.8"/>`;
   if (m) Chess.play(m); const big = [];
-  for (let s = 0; s < 64; s++) { const p = Chess.piece(s); if (!p) continue; const { x, y } = xy(s), main = m ? s === m.to || (mover === 6 && Math.abs(m.to - m.from) === 2 && s === (m.from + m.to) / 2) : at0 && at0.includes(s), z = main ? (m ? 1.35 : 1.5) : 0.92, el = `<g class="${p & 8 ? "k" : "w"}" opacity="${main || m ? 1 : 0.55}" transform="translate(${x - z / 2} ${y - z / 2 - (main ? 0.08 : 0)}) scale(${z / 45})">${PIECES[" pnbrqk"[p & 7]]}</g>`; if (main) big.push(el); else out += el; }
+  for (let s = 0; s < 64; s++) { const p = Chess.piece(s); if (!p) continue; const { x, y } = xy(s), main = m ? s === m.to || (mover === 6 && Math.abs(m.to - m.from) === 2 && s === (m.from + m.to) / 2) : at0 && at0.includes(s), z = main ? (m ? 1.35 : 1.4) : 0.92, el = `<g class="${p & 8 ? "k" : "w"}" opacity="${main || m ? 1 : 0.72}" transform="translate(${x - z / 2} ${y - z / 2 - (main ? 0.08 : 0)}) scale(${z / 45})">${PIECES[" pnbrqk"[p & 7]]}</g>`; if (main) big.push(el); else out += el; }
   return `<svg viewBox="${x0} ${y0} ${w} ${w * H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${out}${big.join("")}</svg>`;
 };
 function card(data, x, y) {
@@ -407,7 +411,7 @@ async function onwards() {
   const rich = plans.filter((p) => p.cards.length > 1), pool = rich.length ? rich : plans, r = Math.random(), plan = pool[pool.length > 1 && r > 0.55 ? 1 + Math.floor(Math.random() * (pool.length - 1)) : 0];
   const all = []; for (const p of [plan, ...plans.filter((q) => q !== plan)]) for (const c of p.cards) if (!all.some((o) => same(o.m, c.m)) && (p === plan || all.length < 5)) all.push({ ...c, next: p.next });
   all.sort((a, b) => a.m.from - b.m.from || a.m.to - b.m.to);
-  const taken = new Set(); all.forEach((c, i) => { let name = c.name || nameAt(after(c.next, c.m)); if (!name || name === pos.name || taken.has(name)) name = describe(c.next, c.m); taken.add(name); const it = card({ kind: "move", m: c.m, name, art: picture(c.next, c.m) }, main.x + main.s / 2 + 40, box.H + 80 + i * 14); it.order = i; });
+  const taken = new Set(); all.forEach((c, i) => { let name = c.name || nameAt(after(c.next, c.m)), title = true; if (!name || name === pos.name || taken.has(name)) { title = false; name = describe(c.next, c.m); if (taken.has(name)) { Chess.load(c.next); name = `${MAN[Chess.piece(c.m.from) & 7]} takes`; name = name[0].toUpperCase() + name.slice(1); } if (taken.has(name)) { Chess.load(c.next); name = Chess.san(c.m); } } taken.add(name); const it = card({ kind: "move", m: c.m, name, title, art: picture(c.next, c.m) }, main.x + main.s / 2 + 40, box.H + 80 + i * 14); it.order = i; });
   due = { m: plan.m, turn: pos.turn, at: Math.max(performance.now() + 420, t0 + 760), then: () => { let k = 0; const now = performance.now(); for (const c of hand) if (c.kind === "move" && c.state === "hand") { const hit = plan.cards.some((x) => same(x.m, c.m)); if (hit) c.pop = now + 90 * k++; } } };
 }
 function whiteDone() { for (const c of hand) if (c.kind === "move") leave(c); stage = "play"; void onwards(); }
@@ -420,7 +424,7 @@ function throwCard(c, x = null) {
   if (c.kind === "opening") {
     opening = c; stage = "running"; c.aim = { x: main.x + main.s / 2, y: main.y + main.s * 0.6 }; const from = pos.ply; run = c.moves.slice(from).map((m, i) => ({ m, at: now + 120 + i * 165 }));
     for (const o of hand) if (o !== c && o.kind === "opening") o.up = false;
-  } else { const p = xy(c.m.to); c.aim = { x: main.x + p.x * main.s / 8, y: main.y + p.y * main.s / 8 }; run = [{ m: c.m, at: now + 110 }]; for (const o of hand) if (o !== c && o.kind === "move") leave(o); stage = "running"; }
+  } else { if (c.title) pos.name = c.name; const p = xy(c.m.to); c.aim = { x: main.x + p.x * main.s / 8, y: main.y + p.y * main.s / 8 }; run = [{ m: c.m, at: now + 110 }]; for (const o of hand) if (o !== c && o.kind === "move") leave(o); stage = "running"; }
 }
 function arrived() { stage = "play"; if (opening && pos.fen === opening.fen && pos.ply === opening.moves.length) pos.name = opening.name; whiteDone(); }
 function byHand(man, to) { // the men may be moved as ever
@@ -433,6 +437,7 @@ function byHand(man, to) { // the men may be moved as ever
     if (on.length) { const o = on[Math.floor(Math.random() * on.length)]; due = { m: o.moves[pos.ply], turn: pos.turn, at: performance.now() + 520, then: () => { const still = leads(); for (const c of hand) if (c.kind === "opening") c.up = still.some((q) => q.name === c.name); } }; return true; }
     for (const c of hand) if (c.kind === "opening") c.up = false; whiteDone(); return true;
   }
+  if (mine?.title) pos.name = mine.name;
   if (mine) { mine.state = "thrown"; mine.t = 0; const p = xy(m.to); mine.aim = { x: main.x + p.x * main.s / 8, y: main.y + p.y * main.s / 8 }; }
   put(m); whiteDone(); return true;
 }
@@ -577,7 +582,7 @@ function frame(now) {
   if (run.length && now >= run[0].at) { put(run.shift().m); if (!run.length) arrived(); }
   if (due && now >= due.at) { const d = due; due = null; if (d.turn === pos.turn) { put(d.m); d.then?.(); if (held) { if (pos.at[held.man] < 0) held = null; else held.to = targets(held.man); } } }
   paintCards(dt, now); paintMen(dt, now); paintSpots();
-  const title = pos.name && stage !== "start" ? pos.name : pos.ply && pos.name ? pos.name : "My openings"; if (said !== title) { said = title; $("name").textContent = title; }
+  const title = stage === "running" && opening && pos.ply <= opening.moves.length ? opening.name : pos.name || "My openings"; if (said !== title) { said = title; $("name").textContent = title; }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
