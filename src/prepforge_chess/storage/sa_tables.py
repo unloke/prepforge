@@ -389,7 +389,7 @@ training_sessions = Table(
     Column("scope", Text, nullable=False, server_default="repertoire"),
     Column("line_order_json", Text, nullable=False),
     Column("current_index", Integer, nullable=False),
-    Column("current_node_id", Id(), ForeignKey("opening_nodes.id")),
+    Column("current_node_id", Id(), ForeignKey("opening_nodes.id", ondelete="SET NULL", name="training_sessions_current_node_id_fkey")),
     Column("mistakes_json", Text, nullable=False),
     Column("mastered_nodes_json", Text, nullable=False),
     Column("seed", Integer),

@@ -458,15 +458,6 @@ class TrainingRepository(SettingsRepository):
             grouped.setdefault(row["repertoire_id"], []).append(self._training_progress_from_row(row))
         return grouped
 
-    def release_session_cursors(self, conn: Connection, node_ids: List[str]) -> None:
-        """Clear live sessions' ``current_node_id`` on these nodes: the reference
-        does not cascade, so it would block deleting them."""
-        conn.execute(
-            update(t.training_sessions)
-            .where(t.training_sessions.c.current_node_id.in_(node_ids))
-            .values(current_node_id=None)
-        )
-
     def archive_repertoire_training(self, conn: Connection, repertoire_id: str) -> None:
         """Only sessions cascade with the repertoire. Personal cards survive."""
         ts = t.training_sessions

@@ -6,7 +6,7 @@ its revision, so devices catching up see discussions and reverts like any edit.
 from __future__ import annotations
 
 import json
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import Connection
@@ -56,19 +56,10 @@ class CollaborationRepository(RepertoireRepository):
             ).group_by(ops.repertoire_id)).all()
         return {rid for rid, revision in latest if revision > (seen.get(rid) or 0)}
 
-    def revert_op(
-        self,
-        conn: Connection,
-        rid: str,
-        revision: int,
-        *,
-        before_delete: Callable[[Connection, List[str]], None],
-    ) -> List[str]:
+    def revert_op(self, conn: Connection, rid: str, revision: int) -> List[str]:
         """Apply the inverse of op ``revision`` on the locked connection and log it.
 
-        Raises ``EditNotFound`` or ``RevertConflict``. ``before_delete`` runs on
-        each chunk of node ids right before they are deleted, so the caller can
-        release what other domains hold on them. Returns the removed node ids."""
+        Raises ``EditNotFound`` or ``RevertConflict``. Returns the removed node ids."""
         encoded = conn.scalar(select(t.repertoire_ops.c.op_json).where(
             t.repertoire_ops.c.repertoire_id == rid, t.repertoire_ops.c.revision == revision))
         if encoded is None:
@@ -130,8 +121,6 @@ class CollaborationRepository(RepertoireRepository):
             if change["before"] is not None and change["after"] is not None:
                 conn.execute(update(t.opening_nodes).where(t.opening_nodes.c.id == node_id).values(**change["before"]))
         if removing:
-            for offset in range(0, len(removing_list), _REVERT_CHUNK):
-                before_delete(conn, removing_list[offset:offset + _REVERT_CHUNK])
             # Deleting a parent can cascade into nodes in any later batch.
             for offset in range(0, len(removing_list), _REVERT_CHUNK):
                 chunk = removing_list[offset:offset + _REVERT_CHUNK]

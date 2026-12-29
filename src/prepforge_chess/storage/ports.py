@@ -140,7 +140,8 @@ class RepertoireReader(Protocol):
     def repertoire_reply_revision(self, repertoire_id: str) -> Optional[int]: ...
     def repertoire_ops_since(self, repertoire_id: str, since: int) -> List[Dict[str, Any]]: ...
     def node_repertoire_ids(
-        self, conn: Connection, repertoire_ids: Optional[Iterable[str]], node_ids: Iterable[Optional[str]],
+        self, conn: Connection, repertoire_ids: Optional[Iterable[str]], node_ids: Iterable[Optional[str]], *,
+        keep: bool = False,
     ) -> Dict[str, str]: ...
     def set_repertoire_health(
         self,
@@ -306,9 +307,7 @@ class TrainingStore(UnitOfWork, TrainingProgressReader, Protocol):
 
 
 class TrainingCleanupStore(Protocol):
-    """What a tree delete must do to training state first. Only the workflows in
-    ``services.workflows`` use it."""
-    def release_session_cursors(self, conn: Connection, node_ids: List[str]) -> None: ...
+    """What deleting a repertoire keeps of its training."""
     def archive_repertoire_training(
         self, conn: Connection, repertoire_id: str,
     ) -> None: ...
@@ -328,14 +327,7 @@ class ReceiptStore(Protocol):
 class CollaborationStore(Protocol):
     """The activity feed, inverse edits and position discussions."""
     def activity_rows(self, repertoire_id: str) -> Sequence[Mapping[str, Any]]: ...
-    def revert_op(
-        self,
-        conn: Connection,
-        rid: str,
-        revision: int,
-        *,
-        before_delete: Callable[[Connection, List[str]], None],
-    ) -> List[str]: ...
+    def revert_op(self, conn: Connection, rid: str, revision: int) -> List[str]: ...
     def discussions(
         self, repertoire_id: str,
     ) -> Tuple[Sequence[Mapping[str, Any]], Sequence[Mapping[str, Any]]]: ...
@@ -420,10 +412,10 @@ class TrainingColourStore(RepertoireReader, TrainingProgressReader, Protocol):
 
 
 class BuildStore(RepertoireWriter, TrainingCleanupStore, SettingsStore, Protocol):
-    """Build edits, including the deletes that must release training state."""
+    """Build edits, and deleting a repertoire."""
 
 
-class RevertStore(RepertoireWriter, CollaborationStore, TrainingCleanupStore, Protocol):
+class RevertStore(RepertoireWriter, CollaborationStore, Protocol):
     """Inverse edits from the activity feed, which may delete nodes."""
 
 

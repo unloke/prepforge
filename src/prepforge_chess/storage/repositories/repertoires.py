@@ -937,10 +937,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         conn.execute(delete(t.repertoires).where(t.repertoires.c.id == repertoire_id))
 
     def remove_opening_nodes(self, conn: Connection, repertoire_id: str, node_ids: List[str]) -> None:
-        """Delete nodes (their subtrees and progress cascade) and log the op.
-        References that don't cascade must be released first, or the delete
-        trips a FOREIGN KEY constraint
-        (``services.workflows.delete_repertoire_subtree``)."""
+        """Delete nodes (their subtrees cascade) and log the op."""
         before = self._node_rows(conn, repertoire_id, node_ids)
         conn.execute(
             delete(t.opening_nodes).where(
@@ -951,16 +948,20 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         self.bump_revision(conn, repertoire_id, removed=node_ids, before=before)
 
     def node_repertoire_ids(
-        self, conn: Connection, repertoire_ids: Optional[Iterable[str]], node_ids: Iterable[Optional[str]]
+        self, conn: Connection, repertoire_ids: Optional[Iterable[str]], node_ids: Iterable[Optional[str]],
+        *, keep: bool = False,
     ) -> Dict[str, str]:
         """Which repertoire each live node belongs to (node id -> repertoire id),
-        limited to ``repertoire_ids`` unless that is None."""
+        limited to ``repertoire_ids`` unless that is None. ``keep`` holds them in
+        place until the caller's transaction ends: a delete waits for it."""
         stmt = select(t.opening_nodes.c.id, t.opening_nodes.c.repertoire_id).where(
             t.opening_nodes.c.id.in_(list(node_ids)),
             t.opening_nodes.c.card_key.is_not(None),
         )
         if repertoire_ids is not None:
             stmt = stmt.where(t.opening_nodes.c.repertoire_id.in_(list(repertoire_ids)))
+        if keep:
+            stmt = stmt.with_for_update(read=True, key_share=True)
         return dict(conn.execute(stmt).all())
 
     @staticmethod

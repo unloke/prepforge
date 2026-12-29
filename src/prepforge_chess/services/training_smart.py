@@ -937,6 +937,10 @@ class SmartTrainingService:
         reach = scheduling_reach(self.repository.scheduling_rows(session_owner)) if attempts else {}
 
         with self.repository.engine.begin() as conn:
+            # Moves before the session, the order a delete takes them in: a line
+            # deleted meanwhile is either gone here or waits for this batch.
+            rep_of_node = self.repository.node_repertoire_ids(
+                conn, trainable, node_ids, keep=True) if node_ids else {}
             session = self.repository.lock_training_session(conn, session_id=session_id) or session
             # A Start elsewhere rebuilt this row: its answers still grade, but
             # the old queue's position and session marks never touch the new one.
@@ -944,8 +948,6 @@ class SmartTrainingService:
             # Receipts merge independently; an obsolete client must never
             # replace the current queue/position, even with new attempt UUIDs.
             state_applied = current and state_version is not None and state_version == session.state_version
-            # Sync needs live node identities, not hydrated chess trees/evaluations.
-            rep_of_node = self.repository.node_repertoire_ids(conn, trainable, node_ids) if node_ids else {}
             if pending not in rep_of_node:
                 pending = None
             receipts = self.repository.attempt_receipts(

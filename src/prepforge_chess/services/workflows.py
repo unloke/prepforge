@@ -70,14 +70,13 @@ def delete_repertoire_subtree(
     *,
     receipt: Optional[tuple] = None,
 ) -> None:
-    """Release session cursors before deleting nodes. Cards belong to the trainer."""
+    """Delete nodes. The cards on them belong to the trainer and stay."""
     if not node_ids:
         if receipt is not None:
             with store.edit_transaction() as conn:
                 store.write_user_setting(conn, *receipt)
         return
     with store.edit_transaction() as conn:
-        store.release_session_cursors(conn, node_ids)
         store.remove_opening_nodes(conn, repertoire_id, node_ids)
         if receipt is not None:
             store.write_user_setting(conn, *receipt)
@@ -93,10 +92,9 @@ def delete_repertoire_and_archive_training(store: BuildStore, repertoire_id: str
 def revert_repertoire_edit(store: RevertStore, repertoire_id: str, revision: int) -> None:
     """Apply the inverse of one logged edit under the repertoire's write lock.
 
-    Nodes the inverse removes give up their training state first, exactly like a
-    Build delete. Raises the store's ``EditNotFound`` / ``RevertConflict``."""
+    Raises the store's ``EditNotFound`` / ``RevertConflict``."""
     with store.repertoire_edit(repertoire_id) as conn:
-        store.revert_op(conn, repertoire_id, revision, before_delete=store.release_session_cursors)
+        store.revert_op(conn, repertoire_id, revision)
 
 
 # ---------------------------------------------------------- Recall misses (Train)

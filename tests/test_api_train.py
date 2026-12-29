@@ -53,7 +53,7 @@ def _white_repertoire_with_e4(client: TestClient) -> str:
     return created["repertoire_id"]
 
 
-def _white_repertoire_with_e4_then_nf3(client: TestClient) -> str:
+def _white_repertoire_with_e4_then_nf3(client: TestClient, ucis=("e2e4", "e7e5", "g1f3")) -> str:
     """White repertoire 1.e4 e5 2.Nf3: two own moves, so a graded correct answer
     advances the session to a second prompt."""
     created = client.post(
@@ -62,7 +62,7 @@ def _white_repertoire_with_e4_then_nf3(client: TestClient) -> str:
         headers=csrf_headers(client),
     ).json()
     parent = created["selected_node_id"]
-    for uci in ("e2e4", "e7e5", "g1f3"):
+    for uci in ucis:
         added = client.post(
             "/api/build/add-move",
             json={
@@ -882,3 +882,51 @@ def test_mixed_cards_accept_another_same_colour_repertoires_answer(client):
     single = _smart_start(client, main, fresh=True).json()
     assert all(not t["alternatives"] for c in single["cards"] for t in c["targets"])
     assert white and backup
+
+
+def _pause_mixed_on_its_second_move(client, repertoire: str) -> dict:
+    """An "All repertoires" session left standing inside ``repertoire``'s line."""
+    started = client.post("/api/train/smart/start", json={"mixed": True, "seed": 5}, headers=csrf_headers(client)).json()
+    at = next(i for i, card in enumerate(started["cards"])
+              if card["repertoire_id"] == repertoire and len(card["targets"]) > 1)
+    synced = _smart_sync(client, started["session_id"], state_version=started["state_version"], card_index=at,
+                         target_index=1, queue=[card["encoded"] for card in started["cards"]])
+    assert synced.json()["state_applied"], synced.text
+    return started
+
+
+def test_deleting_a_repertoire_releases_an_all_repertoires_session_paused_in_it(client):
+    _register(client, "a@example.com")
+    # The session is filed under the smallest id; the other one goes.
+    kept, going = sorted(
+        _white_repertoire_with_e4_then_nf3(client, line)
+        for line in (("e2e4", "e7e5", "g1f3"), ("d2d4", "d7d5", "c2c4")))
+    _pause_mixed_on_its_second_move(client, going)
+    deleted = client.post("/api/repertoires/delete", json={"repertoire_id": going}, headers=csrf_headers(client))
+    assert deleted.status_code == 200, deleted.text
+    left = {rep["id"] for rep in client.get("/api/repertoires").json()["repertoires"]}
+    assert left == {kept}
+    assert client.post("/api/train/smart/start", json={"mixed": True}, headers=csrf_headers(client)).status_code == 200
+
+
+def test_a_line_deleted_while_an_answer_syncs_is_skipped_not_an_error(client, monkeypatch):
+    from prepforge_chess.api import db
+    from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
+
+    _register(client, "a@example.com")
+    rep = _white_repertoire_with_e4(client)
+    start = _smart_start(client, rep, seed=5).json()
+    node = start["cards"][0]["targets"][0]["node_id"]
+    lookup, calls = WorkspaceRepository.node_repertoire_ids, []
+
+    def deleted_between_the_two_reads(repo, *args, **kwargs):
+        calls.append(kwargs)
+        if len(calls) == 2:  # the check before the batch has passed
+            args[0].exec_driver_sql("DELETE FROM opening_nodes WHERE parent_id IS NOT NULL")
+        return lookup(repo, *args, **kwargs)
+
+    monkeypatch.setattr(WorkspaceRepository, "node_repertoire_ids", deleted_between_the_two_reads)
+    synced = _smart_sync(client, start["session_id"], attempts=[
+        {"node_id": node, "correct": True, "attempt_uuid": "gone", "answered_at": _answered_now()}])
+    assert (synced.status_code, synced.json()["synced"]) == (200, 0), synced.text
+    assert db.get_engine() is not None and calls[1]["keep"]
