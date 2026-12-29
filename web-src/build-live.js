@@ -88,7 +88,7 @@ export function remoteChangeNotice(changes, { tabId, selectionLost, name }) {
 }
 
 // deps: api, appState, hydrate(payload, selection), reload(),
-// activeView() (the shown view's name), notify(text), tabId; tests also pass
+// onGone() (the tree was deleted, or is no longer shared with this account), activeView() (the shown view's name), notify(text), tabId; tests also pass
 // isOpen, now, timers ({ setTimeout, clearTimeout }) and doc (document).
 export function createBuildLive(deps) {
   const { api, appState, buildState, hydrate, reload, notify, tabId } = deps;
@@ -130,9 +130,17 @@ export function createBuildLive(deps) {
   async function pull() {
     const build = buildState.build;
     const since = build.revision;
-    const changes = await api(
-      `/api/build/changes?repertoire_id=${encodeURIComponent(build.repertoire_id)}&since=${since}`,
-    );
+    let changes;
+    try {
+      changes = await api(
+        `/api/build/changes?repertoire_id=${encodeURIComponent(build.repertoire_id)}&since=${since}`,
+      );
+    } catch (error) {
+      // Queued edits report their own refusal first.
+      if (error?.status === 404 && buildState.build === build && !busy() && !buildState.buildPending?.length
+        && !buildState.buildPendingDeletes?.length) deps.onGone();
+      return;
+    }
     // This tab wrote, navigated or started saving meanwhile: its own reply (or
     // the next tick) carries newer truth than this delta.
     if (buildState.build !== build || build.revision !== since || busy()) return;

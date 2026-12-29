@@ -901,6 +901,15 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
   }
 }
 
+// Deleted on another device, or its owner stopped sharing it.
+function leaveGoneBuild() {
+  const { name } = buildState.build;
+  closeOpenBuild();
+  switchView("dashboard");
+  void refreshDashboardRepertoires();
+  setStatusError(`${name} is no longer available`);
+}
+
 // The open repertoire went away (deleted): Build shows the empty start position,
 // not the deleted tree's name, board and legal moves under "No repertoire".
 function closeOpenBuild() {
@@ -1200,7 +1209,7 @@ function bindEvents() {
     beaconFlushBuild();
     beaconFlushTrain();
   });
-  startBuildLive();
+  startBuildLive({ onGone: leaveGoneBuild });
   settleEntrances();
 
   // Account chip (folds in the old standalone Sign out button as a menu action)

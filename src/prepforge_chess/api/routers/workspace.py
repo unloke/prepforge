@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Callable, Literal, TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -46,7 +46,7 @@ from prepforge_chess.services.workflows import (
     delete_repertoire_and_archive_training,
     refresh_health_badge_after_tree_edit,
 )
-from prepforge_chess.services.repertoire_export import RepertoireExportService
+from prepforge_chess.services.repertoire_export import RepertoireExportService, valid_arrows, valid_circles
 from prepforge_chess.services.workspace_view import build_workspace_changes, build_workspace_payload
 from prepforge_chess.storage.repositories.settings import PLAYED_SESSIONS_KEY
 from prepforge_chess.storage.repositories.repertoires import NodeGone
@@ -1064,8 +1064,10 @@ def build_action(
 class AnnotationsBody(BaseModel):
     repertoire_id: str
     node_id: str
-    arrows: list[str] = Field(default_factory=list, max_length=MAX_ANNOTATIONS_PER_KIND)
-    circles: list[str] = Field(default_factory=list, max_length=MAX_ANNOTATIONS_PER_KIND)
+    arrows: Annotated[list[str], AfterValidator(valid_arrows)] = Field(
+        default_factory=list, max_length=MAX_ANNOTATIONS_PER_KIND)
+    circles: Annotated[list[str], AfterValidator(valid_circles)] = Field(
+        default_factory=list, max_length=MAX_ANNOTATIONS_PER_KIND)
 
 
 @router.post("/build/annotations")

@@ -260,6 +260,17 @@ def test_annotations_persist_and_echo(client):
     assert node["circles"] == ["d4"]
 
 
+def test_a_drawing_no_board_can_show_is_not_stored(client):
+    _register(client, "a@example.com")
+    rep_id, _root, node_id = _create_with_move(client)
+    drawn = client.post("/api/build/annotations", headers=csrf_headers(client), json={
+        "repertoire_id": rep_id, "node_id": node_id,
+        "arrows": ["Gzz", "G<img src=x>", "Re2e4"], "circles": ["Gz9", "Yd4"]}).json()
+    assert (drawn["arrows"], drawn["circles"]) == (["Re2e4"], ["Yd4"])
+    node = next(n for n in client.get("/api/build/load", params={"repertoire_id": rep_id}).json()["nodes"] if n["id"] == node_id)
+    assert (node["arrows"], node["circles"]) == (["Re2e4"], ["Yd4"])
+
+
 def test_annotations_owner_gated(client):
     _register(client, "a@example.com", display_name="A")
     rep_id, _root, node_id = _create_with_move(client)

@@ -438,9 +438,9 @@ export async function reloadOpenBuildTree() {
 }
 
 // The open repertoire follows edits made on other devices and tabs.
-export function startBuildLive() {
+export function startBuildLive({ onGone }) {
   createBuildLive({
-    api, appState, buildState, reload: reloadOpenBuildTree, activeView: activeViewName, notify: setStatus, tabId: OUTBOX_TAB_ID,
+    api, appState, onGone, buildState, reload: reloadOpenBuildTree, activeView: activeViewName, notify: setStatus, tabId: OUTBOX_TAB_ID,
     hydrate: (payload, selection) => hooks.build.session.hydrateBuild(payload, selection),
   }).start();
 }

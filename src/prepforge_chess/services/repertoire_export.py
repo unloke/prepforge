@@ -49,6 +49,15 @@ def _normalize_circle_token(token: str) -> Optional[str]:
     return f"{brush}{match.group(2)}"
 
 
+def valid_arrows(tokens: Any) -> List[str]:
+    """The arrows a board can draw; anything else in the list is dropped."""
+    return [token for token in tokens or [] if isinstance(token, str) and _normalize_arrow_token(token)]
+
+
+def valid_circles(tokens: Any) -> List[str]:
+    return [token for token in tokens or [] if isinstance(token, str) and _normalize_circle_token(token)]
+
+
 def _position_key(board: Board) -> str:
     """The position without its move clocks."""
     return " ".join(board.fen().split()[:4])
@@ -480,8 +489,8 @@ class RepertoireExportService:
             is_enabled=payload.get("is_enabled", True),
             comment=payload.get("comment"),
             tags=list(payload.get("tags", [])),
-            arrows=list(payload.get("arrows", [])),
-            circles=list(payload.get("circles", [])),
+            arrows=valid_arrows(payload.get("arrows")),
+            circles=valid_circles(payload.get("circles")),
             tactical_warning=payload.get("tactical_warning"),
             strategic_idea=payload.get("strategic_idea"),
             typical_plan=payload.get("typical_plan"),
