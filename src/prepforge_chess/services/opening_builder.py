@@ -10,6 +10,7 @@ from prepforge_chess.core.limits import (
     MAX_EVAL_DEPTH,
     MAX_EVAL_MATE_IN,
     MAX_EVAL_SCORE_CP,
+    MAX_PLAN_CHANGES,
     MAX_PLAN_DEPTH,
     MAX_PLAN_PV_LENGTH,
 )
@@ -21,7 +22,7 @@ from prepforge_chess.core.models import (
     OpeningNode,
     Repertoire,
 )
-from prepforge_chess.services.browser_compute import validate_int
+from prepforge_chess.services.browser_compute import MAX_EVAL_ENGINE_LENGTH, validate_int
 from prepforge_chess.services.scheduler import path_to_node
 from prepforge_chess.storage.ports import BuildStore
 from prepforge_chess.storage.repositories.repertoires import NodeGone
@@ -143,6 +144,8 @@ def _engine_eval_from_payload(data) -> Optional[EngineEvaluation]:
     engine = data.get("engine")
     if not isinstance(engine, str) or not engine.strip():
         raise ValueError("engineEvaluation.engine is required")
+    if len(engine) > MAX_EVAL_ENGINE_LENGTH:
+        raise ValueError("engineEvaluation.engine is too long")
 
     return EngineEvaluation(
         engine=engine.strip(),
@@ -297,6 +300,8 @@ class OpeningBuilderService:
         changes = plan.get("changes")
         if not isinstance(changes, list):
             raise ValueError("plan.changes must be a list")
+        if len(changes) > MAX_PLAN_CHANGES:
+            raise ValueError("plan has more than {0} changes".format(MAX_PLAN_CHANGES))
 
         repertoire = self._load_repertoire_or_raise(repertoire_id)
         anchor = self._find_node_or_raise(repertoire.root_node, root_node_id)
@@ -307,6 +312,10 @@ class OpeningBuilderService:
         # or hostile plan from mutating nodes elsewhere in the repertoire. Depths
         # are tracked alongside so a new node's depth-from-anchor can be capped.
         nodes_by_id, depth_by_id = self._index_subtree(anchor)
+        answered = {
+            node.id for node in nodes_by_id.values()
+            if node.side_to_move is repertoire.color and any(c.is_enabled for c in node.children)
+        }
         above = path_to_node(repertoire.root_node, anchor.id)
         if not all(node.is_enabled for node in above):
             raise ValueError("Enable the branch before generating continuations")
@@ -315,6 +324,8 @@ class OpeningBuilderService:
         # plan is emitted with parents first, so a single forward pass
         # resolves every reference. tempIds are validated unique + 'tmp-'-prefixed
         # so a forged/duplicate id can't silently rebind a later parentRef.
+        # A position answered elsewhere since the plan was made keeps that answer:
+        # the planned one and the line behind it are left out (None).
         temp_to_node: dict = {}
         seen_temp_ids: set = set()
 
@@ -329,6 +340,7 @@ class OpeningBuilderService:
                     repertoire,
                     nodes_by_id,
                     depth_by_id,
+                    answered,
                     temp_to_node,
                     seen_temp_ids,
                     summary,
@@ -338,7 +350,7 @@ class OpeningBuilderService:
             else:
                 raise ValueError("unknown plan change action: {0!r}".format(action))
 
-        self.applied_plan_id_map = {ref: node.id for ref, node in temp_to_node.items()}
+        self.applied_plan_id_map = {ref: node.id for ref, node in temp_to_node.items() if node}
         receipt = None
         if receipt_target:
             owner, key, digest = receipt_target
@@ -376,7 +388,7 @@ class OpeningBuilderService:
 
     def _resolve_plan_parent(
         self, parent_ref, nodes_by_id: dict, temp_to_node: dict
-    ) -> OpeningNode:
+    ) -> Optional[OpeningNode]:
         if not parent_ref or not isinstance(parent_ref, str):
             raise ValueError("planned_add requires a parentRef string")
         # A same-run tempId wins over a node id (they never collide: tmp- prefix).
@@ -415,6 +427,7 @@ class OpeningBuilderService:
         repertoire: Repertoire,
         nodes_by_id: dict,
         depth_by_id: dict,
+        answered: set,
         temp_to_node: dict,
         seen_temp_ids: set,
         summary: PlanSummary,
@@ -430,6 +443,9 @@ class OpeningBuilderService:
         parent = self._resolve_plan_parent(
             change.get("parentRef"), nodes_by_id, temp_to_node
         )
+        if parent is None:
+            temp_to_node[temp_id] = None
+            return
         if self._is_off(parent, nodes_by_id):
             raise ValueError("Enable the branch before generating continuations")
         evaluation = _engine_eval_from_payload(change.get("engineEvaluation"))
@@ -446,6 +462,9 @@ class OpeningBuilderService:
                 raise ValueError("Generate cannot extend a disabled move")
             self._merge_plan_fields(existing, evaluation, probability, source, summary)
             temp_to_node[temp_id] = existing
+            return
+        if parent.id in answered:
+            temp_to_node[temp_id] = None
             return
 
         child_depth = depth_by_id[parent.id] + 1

@@ -10,12 +10,14 @@ from prepforge_chess.core.models import (
     MoveSource,
 )
 from prepforge_chess.core.limits import (
+    MAX_PLAN_CHANGES,
     MAX_PLAN_DEPTH,
     MAX_PLAN_PV_LENGTH,
 )
 from prepforge_chess.services.opening_builder import (
     CreateRepertoireRequest,
     OpeningBuilderService,
+    _engine_eval_from_payload,
 )
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
@@ -391,10 +393,36 @@ def test_apply_plan_persists_large_legal_tree():
             board.pop()
 
     add_branches(root_id, 7)
+    assert len(changes) > MAX_PLAN_CHANGES
+    with pytest.raises(ValueError, match="more than"):
+        builder.apply_generation_plan(rep.id, root_id, {"changes": changes})
+    del changes[MAX_PLAN_CHANGES:]
     _, summary = builder.apply_generation_plan(rep.id, root_id, {"changes": changes})
-    assert summary.added_nodes == len(changes) > 2000
+    assert summary.added_nodes == MAX_PLAN_CHANGES
     root = repository.load_repertoire(rep.id).root_node
     assert len(builder._index_subtree(root)[0]) == len(changes) + 1
+
+
+def test_apply_plan_keeps_the_answer_another_device_gave_meanwhile():
+    repository, builder = _builder()
+    rep = _white_repertoire(builder)
+    root_id = rep.root_node.id
+    e4 = builder.add_move(rep.id, root_id, "e2e4")
+    nc6 = builder.add_move(rep.id, e4.id, "b8c6")
+    builder.add_move(rep.id, nc6.id, "g1f3")
+    _, summary = builder.apply_generation_plan(rep.id, root_id, {"changes": [
+        _planned_add("tmp-1", e4.id, "b8c6"),
+        _planned_add("tmp-2", "tmp-1", "d2d4"),
+        _planned_add("tmp-3", "tmp-2", "d7d5"),
+        _planned_add("tmp-4", e4.id, "e7e5"),
+        _planned_add("tmp-5", "tmp-4", "g1f3"),
+    ]})
+    e4 = repository.load_repertoire(rep.id).root_node.children[0]
+    assert {reply.move.uci: [n.move.uci for n in reply.children] for reply in e4.children} == {
+        "b8c6": ["g1f3"], "e7e5": ["g1f3"],
+    }
+    assert summary.added_nodes == 2
+    assert builder.applied_plan_id_map.keys() == {"tmp-1", "tmp-4", "tmp-5"}
 
 
 def test_apply_plan_rejects_too_deep_temp_chain_without_persisting():
@@ -475,6 +503,8 @@ def test_apply_plan_rejects_malformed_engine_eval():
     root_id = rep.root_node.id
 
     # pv too long.
+    with pytest.raises(ValueError, match="too long"):
+        _engine_eval_from_payload({"engine": "x" * 121, "depth": 1, "score_cp": 1})
     long_pv = {"engine": "x", "pv": ["e2e4"] * (MAX_PLAN_PV_LENGTH + 1)}
     with pytest.raises(ValueError):
         builder.apply_generation_plan(
