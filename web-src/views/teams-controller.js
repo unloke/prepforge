@@ -158,16 +158,18 @@ async function openTeamDetail(teamId) {
     const isOwner = m.role === "owner";
     const uid = m.user_id;
     // Owner row is fixed. Managers get an inline role control on every other row
-    // (incl. their own, so an admin can step down) plus remove; a plain member only
+    // (incl. their own, so an admin can step down; the owner can hand the team over)
+    // plus remove; a plain member only
     // sees a read-only badge and a Leave button on their own row. The server
     // enforces all of this too.
     let tail;
     if (isOwner) {
       tail = html`<span class="team-role-badge r-owner">${teamRoleLabel("owner")}</span>`;
     } else if (canManage) {
-      const opts = ["member", "admin"].map((r) => html`<option value="${r}"${m.role === r ? " selected" : ""}>${teamRoleLabel(r)}</option>`);
+      const roles = myRole === "owner" ? ["member", "admin", "owner"] : ["member", "admin"];
+      const opts = roles.map((r) => html`<option value="${r}"${m.role === r ? " selected" : ""}>${teamRoleLabel(r)}</option>`);
       const removeBtn = html`<button type="button" class="btn icon team-remove" data-user-id="${uid}" data-user-name="${name}" data-self="${isMe ? "1" : "0"}"${isMe ? "" : html` title="Remove member" aria-label="Remove ${name}"`}>${isMe ? "Leave" : "×"}</button>`;
-      tail = html`<select class="team-role-select" data-user-id="${uid}" aria-label="Role for ${name}">${opts}</select>${removeBtn}`;
+      tail = html`<select class="team-role-select" data-user-id="${uid}" data-user-name="${name}" aria-label="Role for ${name}">${opts}</select>${removeBtn}`;
     } else {
       const leaveBtn = isMe ? html`<button type="button" class="btn icon team-remove" data-user-id="${uid}" data-user-name="${name}" data-self="1">Leave</button>` : "";
       tail = html`<span class="team-role-badge r-${m.role}">${teamRoleLabel(m.role)}</span>${leaveBtn}`;
@@ -175,10 +177,10 @@ async function openTeamDetail(teamId) {
     return html`<div class="mem-row team-member-row"><span class="avatar sm" aria-hidden="true">${initial}</span><span class="mem-id"><span class="name">${name}${isMe ? html` <span class="sub">(you)</span>` : ""}</span>${sub}</span><span class="team-member-tail">${tail}</span></div>`;
   })}`;
   membersEl.querySelectorAll(".team-role-select").forEach((sel) => {
-    sel.addEventListener("change", () => updateMemberRole(teamId, sel.dataset.userId, sel.value));
+    sel.addEventListener("change", () => updateMemberRole(teamId, sel.dataset.userId, sel.value, sel.dataset.userName));
   });
   membersEl.querySelectorAll(".team-remove").forEach((btn) => {
-    btn.addEventListener("click", () => removeTeamMember(teamId, btn.dataset.userId, btn.dataset.userName, btn.dataset.self === "1"));
+    btn.addEventListener("click", () => removeTeamMember(teamId, btn.dataset.userId, btn.dataset.userName, btn.dataset.self === "1", !!detail.invite?.exists));
   });
   renderTeamSharedRepertoires(teamId, detail.shared_repertoires || []);
   syncTeamActions();
@@ -400,13 +402,18 @@ async function addTeamMember(teamId) {
   if (openInvite) await teamInvite(teamId);
 }
 
-async function updateMemberRole(teamId, userId, role) {
+async function updateMemberRole(teamId, userId, role, name) {
   try {
+    if (role === "owner" && !await showConfirmModal({
+      title: `Make ${name} the owner?`,
+      body: "You become an admin. Only the new owner can undo this.",
+      okLabel: "Hand over", cancelLabel: "Cancel", tone: "danger",
+    })) return await openTeamDetail(teamId);
     await api(
       `/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`,
       { method: "PATCH", body: JSON.stringify({ role }) }
     );
-    setStatus(role === "admin" ? "Promoted to admin" : "Set to member");
+    setStatus({ owner: `${name} owns the team now`, admin: "Promoted to admin", member: "Set to member" }[role]);
   } catch (error) {
     setStatusError(error.message);
   }
@@ -415,12 +422,12 @@ async function updateMemberRole(teamId, userId, role) {
   await openTeamDetail(teamId);
 }
 
-async function removeTeamMember(teamId, userId, label, isSelf) {
+async function removeTeamMember(teamId, userId, label, isSelf, hasInvite) {
   const confirmed = await showConfirmModal({
     title: isSelf ? "Leave team?" : "Remove member?",
     body: isSelf
       ? "You lose access to its repertoires, and it loses access to yours."
-      : `${label} loses access to its repertoires, and the team to theirs.`,
+      : `${label} loses access to its repertoires, and the team to theirs.${hasInvite ? " The invite link changes." : ""}`,
     okLabel: isSelf ? "Leave" : "Remove",
     cancelLabel: "Cancel",
     tone: "danger",

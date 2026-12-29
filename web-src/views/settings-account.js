@@ -142,7 +142,7 @@ export function createAccountSection({
     const first = await showConfirmModal({
       title: appState.guest ? "Delete your data?" : "Delete your account?",
       body:
-        "Your repertoires, games, training history and the teams you own are deleted. This can't be undone.",
+        "Your repertoires, games and training history are deleted. Teams you own pass to another member, and messages you left on others' repertoires stay without your name. This can't be undone.",
       okLabel: "Continue",
       cancelLabel: "Keep my account",
       tone: "danger",

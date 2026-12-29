@@ -21,7 +21,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from prepforge_chess.api.config import Settings, get_settings
@@ -32,11 +32,11 @@ from prepforge_chess.api.models import (
     LinkedAccount,
     PasswordResetToken,
     Team,
-    TeamInvite,
     TeamMember,
     User,
 )
 from prepforge_chess.api.ratelimit import limiter
+from prepforge_chess.api.routers.teams import hand_over, successor
 from prepforge_chess.services.repertoire_export import RepertoireExportService
 from prepforge_chess.storage.ports import AccountDataStore
 
@@ -171,23 +171,17 @@ def delete_account(
             counts[key] = len(rows)
             for row in rows:
                 db.delete(row)
-        # Teams this user owns die with the account; memberships elsewhere end too
-        # (a removed member can no longer read anything shared to that team).
-        owned_teams = db.scalars(select(Team).where(Team.owner_user_id == user.id)).all()
-        counts["teams"] = len(owned_teams)
-        for team in owned_teams:
-            for member in db.scalars(
-                select(TeamMember).where(TeamMember.team_id == team.id)
-            ).all():
-                db.delete(member)
-            invite = db.scalar(select(TeamInvite).where(TeamInvite.team_id == team.id))
-            if invite is not None:
-                db.delete(invite)
-            db.delete(team)
-        memberships = db.scalars(select(TeamMember).where(TeamMember.user_id == user.id)).all()
-        counts["team_memberships"] = len(memberships)
-        for row in memberships:
-            db.delete(row)
+        # A team this user owns goes on under another member, and ends with its last one.
+        counts["teams"] = 0
+        for team in db.scalars(select(Team).where(Team.owner_user_id == user.id)).all():
+            heir = successor(db, team)
+            if heir is not None:
+                hand_over(db, team, heir)
+                continue
+            counts["teams"] += 1
+            db.delete(team)  # with its last membership and its invite
+        db.flush()
+        counts["team_memberships"] = db.execute(delete(TeamMember).where(TeamMember.user_id == user.id)).rowcount
 
         db.delete(user)
         db.commit()
