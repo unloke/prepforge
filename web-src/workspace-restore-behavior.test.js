@@ -22,6 +22,7 @@ function runtime(extra = {}) {
     navigatedDuringBoot: false, workspaceNavigationSeq: 0, trainRouteSeq: 0, deferTrainEntry: false,
     window: { location: { href: "http://local/#/analyze" } },
     parseWorkspaceLocation, loadReturnState: () => null,
+    resumeAnalysis: vi.fn(async () => {}), analysisRecallSeq: 0,
     switchView: vi.fn((view) => { state.currentView = view; }), syncWorkspaceUrl: vi.fn(), openTrain: vi.fn(async () => {}),
     loadTrainSession: vi.fn(async () => ({ syncTrainControls: vi.fn() })),
     loadTrainRepertoireOptions: vi.fn(async () => {}), retryTrainEntry, trainRouteMatches: null, invalidateTrainEntries: vi.fn(),

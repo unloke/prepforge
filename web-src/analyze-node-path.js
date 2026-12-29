@@ -74,3 +74,19 @@ export function isAnalysisNodePath(raw) {
   const ucis = value.split(PATH_SEPARATOR);
   return ucis.length > 0 && ucis.every((uci) => UCI_RE.test(uci));
 }
+
+// Whether a parsed game (analyze-pgn.js) is the one a move tree already shows: the same
+// moves from the same position, with the same branches.
+export function sameLines(parsed, shown) {
+  const pairs = [[parsed, shown]];
+  while (pairs.length) {
+    const [a, b] = pairs.pop();
+    const moves = a?.children || [], others = b?.children || [];
+    if (!a || !b || moves.length !== others.length) return false;
+    for (const [i, move] of moves.entries()) {
+      if (move.uci !== others[i].uci || move.fenBefore !== others[i].fenBefore) return false;
+      pairs.push([move, others[i]]);
+    }
+  }
+  return true;
+}

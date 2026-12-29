@@ -348,7 +348,7 @@ async function restoreWorkspaceLocation() {
     replayState.replaySection = loc.replaySection;
   }
   deferTrainEntry = loc.view === "train"; switchView(loc.view, { fromUrl: true }); deferTrainEntry = false;
-  if (loc.view === "analyze") await restoreAnalyzeSession(loc.ply, loc.node);
+  if (loc.view === "analyze") { await restoreAnalyzeSession(loc.ply, loc.node); void resumeAnalysis(analysisRecallSeq).catch(() => {}); }
   // #/train is Train Home; a link that names a repertoire opens its Due queue,
   // with that scope on the session's chip. A failed chunk leaves a retry instead of an inert skeleton.
   if (loc.view === "train" && (loc.repertoireId || loc.trainMode === "smart")) trainState.trainPendingRoute = { repertoireId: loc.repertoireId || null, trainMode: loc.trainMode || "smart" }; const enterTrain = async (stillActive) => { if (!stillActive()) return; (await loadTrainSession()).syncTrainControls(); if (!stillActive()) return; void loadTrainRepertoireOptions().catch(() => {}); if (appState.signedIn && (loc.repertoireId || loc.trainMode === "smart")) await openTrain({ mode: loc.trainMode || "smart", repertoireId: loc.repertoireId, isCurrent: stillActive }); };
@@ -574,6 +574,7 @@ function switchView(name, { fromUrl = false } = {}) {
   if (name === "analyze") {
     preloadCoach().catch(() => {});
     preloadAnalyzeView().catch(() => {});
+    if (!fromUrl) void resumeAnalysis(analysisRecallSeq).catch(() => {});
   }
   if (name !== "build") coverageEntry?.coverageView?.stopAutomatic();
   if (name === "build") {
@@ -954,6 +955,7 @@ const selectAnalysisNode = viaAnalyzeSession("selectAnalysisNode");
 const selectAnalysisNodePath = viaAnalyzeSession("selectAnalysisNodePath");
 const selectedNodePath = viaAnalyzeSession("selectedNodePath");
 const showAnalysisPly = viaAnalyzeSession("showAnalysisPly");
+const resumeAnalysis = viaAnalyzeSession("resumeAnalysis");
 
 // Restoring the Analyze position a link or session names lives in its own module
 // (controllers/analyze-restore.js); this binds it to the session's entry points.

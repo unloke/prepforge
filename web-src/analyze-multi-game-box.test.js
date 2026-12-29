@@ -22,6 +22,7 @@ import { describe, expect, it, vi } from "vitest";
 import { appSource } from "./test-app-source.js";
 import { html } from "./html.js";
 import { parsePgn } from "./analyze-pgn.js";
+import { sameLines } from "./analyze-node-path.js";
 import { createAnalyzeView } from "./views/analyze.js";
 import { createBatchSwitcher } from "./analyze-batch.js";
 import { asSlices } from "./state/as-slices.fixture.js";
@@ -213,7 +214,7 @@ function harness() {
     }),
     ensureAnalyzeView: async () => view,
     createEngineAnalysisRun: () => ({ profile: () => ({ net: "big" }), done: vi.fn(), error: null }),
-    readyForRun: async () => {},
+    readyForRun: async () => {}, sameLines, keepRun: async () => ({ reads: new Map(), add: vi.fn(), end: vi.fn(async () => {}) }), renderInstantCoach: vi.fn(),
     engineIdentity: () => "sf-test", startReviewArchive, api: vi.fn(),
     saveCheckpoint: vi.fn(async () => true),
     refreshAnalysisHistoryIfOpen: vi.fn(),
@@ -390,6 +391,25 @@ describe("a multi-game paste analyzes one game at a time", () => {
     expect(h.posts.at(-1).pgn).not.toContain('Event "G1"');
     expect(sansOf(h.posts.at(-1).pgn)).toEqual(["d4", "d5", "c4", "e6"]);
     expect(h.analysisState.analysis.moves.map((m) => m.san)).toEqual(["d4", "d5", "c4", "e6"]);
+  });
+
+  it("keeps the report on screen while the same game is reviewed again", async () => {
+    const h = harness();
+    h.input.value = G1;
+    await h.runAnalysis();
+    const shown = h.analysisState.analysis;
+    expect(shown.moves[0].classification).toBeTruthy();
+    h.analysisState.analysisTree = { root: parsePgn(h.input.value).root };
+    let during = null;
+    h.deps.notices.startJob.mockImplementation(() => { during = h.analysisState.analysis; });
+    await h.runAnalysis();
+    expect(during).toBe(shown);
+    expect(h.analysisState.analysis).not.toBe(shown);
+
+    // Another game replaces it at once.
+    h.input.value = G2;
+    await h.runAnalysis();
+    expect(during.moves.map((m) => m.san)).toEqual(["d4", "d5", "c4", "e6"]);
   });
 
   it("a picker left on screen cannot post an index into a box that no longer holds the paste", async () => {

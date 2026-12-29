@@ -89,8 +89,8 @@ describe("PositionCoach async continuation ownership", () => {
     const appState = { explainContext: { prevFen: fen, lastUci: "e2e4" } };
     const start = source.indexOf("function paintMaiaCoachFromRead(");
     const end = source.indexOf("function refreshAnalysisExplain(", start);
-    const run = new Function("loadPhaseCoach", "effectiveMaiaRating", "paintMaiaCoachLine", "appState", "analysisState", "buildState", "trainState", "replayState", "teamsState", "settingsState",
-      `${source.slice(start, end)}; return paintMaiaCoachFromRead;`)(() => gate.promise, () => 1500, paint, ...sliceArgs(appState));
+    const run = new Function("monotonicPhaseForCurrentNode", "loadPhaseCoach", "effectiveMaiaRating", "paintMaiaCoachLine", "appState", "analysisState", "buildState", "trainState", "replayState", "teamsState", "settingsState",
+      `${source.slice(start, end)}; return paintMaiaCoachFromRead;`)(() => null, () => gate.promise, () => 1500, paint, ...sliceArgs(appState));
     const read = { predictions: [{ move_uci: "e2e4", probability: 0.6 }] };
     run(fen, read, { playedUci: "e2e4" });
     // A sibling variation has the same before-FEN but a different played move.
@@ -381,20 +381,26 @@ it("does not invite a move while a loaded game's review is still running", () =>
   const document = { getElementById: (id) => (id === "coach-prose" ? prose : null), createElement: () => ({ addEventListener() {} }) };
   const start = source.indexOf("function renderInstantCoach(");
   const end = source.indexOf("\nasync function runAnalysis(", start);
+  const running = { analysis: { moves: [{ ply: 1, san: "e4" }] }, analysisBusy: true, explainContext: {} };
   const run = new Function("analysisState", "document", "hasClassifiedMoves", "buildGameSummary", "analysisSelfSide",
-    "START_FEN", "paintPhaseChip", "paintMaiaCoachLine", "setCoachProse", "describeMove", "showAnalysisPly", "savedCoachQuality", "COACH_QUALITY_GROUP",
+    "START_FEN", "paintPhaseChip", "paintMaiaCoachLine", "setCoachProse", "describeMove", "showAnalysisPly", "savedCoachQuality", "classGroup",
     "COACH_TONES",
-    `${source.slice(start, end)}; return renderInstantCoach;`)({ analysis: { moves: [{ ply: 1, san: "e4" }] }, explainContext: {} },
+    `${source.slice(start, end)}; return renderInstantCoach;`)(running,
       document, () => false, () => null, () => "white", "startfen", () => {}, () => {},
       (text) => { prose.textContent = text; }, () => "", () => {}, () => null, {}, []);
 
   run();
   expect(prose.textContent).toBe("Reading the game…");
 
+  // A game nothing is reading (stopped, or typed in) must not claim that something is.
+  running.analysisBusy = false;
+  run();
+  expect(prose.textContent).toBe("Your move.");
+
   // Nothing loaded: the invitation is the right empty state.
   const empty = { analysis: null, explainContext: {} };
   const runEmpty = new Function("appState", "analysisState", "buildState", "trainState", "replayState", "teamsState", "settingsState", "document", "hasClassifiedMoves", "buildGameSummary", "analysisSelfSide",
-    "START_FEN", "paintPhaseChip", "paintMaiaCoachLine", "setCoachProse", "describeMove", "showAnalysisPly", "savedCoachQuality", "COACH_QUALITY_GROUP",
+    "START_FEN", "paintPhaseChip", "paintMaiaCoachLine", "setCoachProse", "describeMove", "showAnalysisPly", "savedCoachQuality", "classGroup",
     "COACH_TONES",
     `${source.slice(start, end)}; return renderInstantCoach;`)(...sliceArgs(empty),
       document, () => false, () => null, () => "white", "startfen", () => {}, () => {},

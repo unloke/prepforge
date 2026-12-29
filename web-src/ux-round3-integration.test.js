@@ -1,3 +1,4 @@
+import { sameLines } from "./analyze-node-path.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parsePgn } from "./analyze-pgn.js";
 import { createAnalyzeView } from "./views/analyze.js";
@@ -29,7 +30,7 @@ function harness(realBoard = false) {
   view.adaptParsedTree = realView.adaptParsedTree;
   const doc = { getElementById: () => input, querySelector: () => null, activeElement: null };
   const deps = {
-    ...asSlices(appState), analyzeView: null, document: doc, START_FEN, parsePgn,
+    ...asSlices(appState), analyzeView: null, document: doc, START_FEN, parsePgn, sameLines, renderInstantCoach: vi.fn(),
     analysisStudy: { flush: async () => {} },
     api: () => pending.promise, ensureAnalyzeView: vi.fn(async () => view),
     hideAnalysisHandoff: vi.fn(), showAnalysisPly: vi.fn(async () => {}),

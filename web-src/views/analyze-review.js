@@ -214,7 +214,8 @@ export function createReviewBar({
     if (!bar) return;
     const report = getReport();
     const moments = report?.moments || [];
-    if (!report) {
+    // A game with no review has no key moves to speak of yet.
+    if (!report || (!report.graded && !moments.length)) {
       if (retry.session) retry.exit({ repaint: false, restore: false });
       setBlind(false);
       bar.hidden = true;

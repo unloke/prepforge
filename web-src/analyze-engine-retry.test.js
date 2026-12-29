@@ -1,3 +1,5 @@
+import { parsePgn } from "./analyze-pgn.js";
+import { sameLines } from "./analyze-node-path.js";
 import { startReviewArchive } from "./analyze-saved-run.js";
 import { prepareReview } from "./local-review.js";
 import { leftOutNote } from "./plural.js";
@@ -41,6 +43,8 @@ function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === posit
   manager.subscribeEngineProfile(() => store.clear());
   const engineIdentity = (net = manager.engineProfile().net) => `sf-${net}`;
   const button = { disabled: false };
+  const kept = { reads: new Map(), add: vi.fn(), end: vi.fn(async () => {}) };
+  const keepRun = vi.fn(async () => kept);
   const deps = {
     isBrowserEngineAvailable: () => true, reviewGame: () => ({ moves: [], quality: { maia: {} } }),
     document: { getElementById: id => id === "pgn-input" ? { value: "1. e4" } : button },
@@ -58,6 +62,7 @@ function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === posit
     }) }),
     analysisStore: async () => store, ensureAnalyzeView: async () => ({ liveEvalChart: () => vi.fn() }),
     createEngineAnalysisRun: manager.createEngineAnalysisRun, readyForRun: manager.readyForRun,
+    parsePgn, sameLines, keepRun, renderInstantCoach: vi.fn(),
     engineIdentity, startReviewArchive, api: vi.fn(),
     saveCheckpoint: vi.fn(async () => true), finishAnalyzeCheckpoint: vi.fn(async () => {}),
     refreshAnalysisHistoryIfOpen: vi.fn(), resetAnalysisVariations: vi.fn(), showAnalysisPly: vi.fn(),
@@ -68,7 +73,7 @@ function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === posit
     setCoachProse: vi.fn(),
   };
   const run = new Function(...Object.keys(deps), `${code}\nreturn runAnalysis;`)(...Object.values(deps));
-  return { run, deps, manager, data, searches, button, store };
+  return { run, deps, kept, manager, data, searches, button, store };
 }
 
 it("retries a whole-game engine failure using finished positions on the same net", async () => {
@@ -81,6 +86,16 @@ it("retries a whole-game engine failure using finished positions on the same net
   expect(f.deps.notices.failJob).not.toHaveBeenCalled();
   expect(f.data.has(CRASH_KEY)).toBe(false);
   expect(f.button.disabled).toBe(false);
+});
+
+it("starts from the positions an earlier run of the game kept, and keeps each new one", async () => {
+  const f = fixture({ fail: () => false });
+  f.kept.reads.set(positions[0], { score_cp: 30, mate_in: null, pv: [], depth: 9, target: 12, engine: "sf-big" });
+  await f.run();
+  expect(f.deps.keepRun).toHaveBeenCalledWith(expect.objectContaining({ ownerId: "owner", pgn: "1. e4", mode: "single", depth: 12 }));
+  expect(f.searches).toEqual([["big", positions[1]]]);
+  expect(f.kept.add).toHaveBeenCalledWith(positions[1], expect.objectContaining({ score_cp: 25 }), "sf-big");
+  expect(f.kept.end).toHaveBeenCalledExactlyOnceWith("done");
 });
 
 it("renders before a slow single-game import and uses its id to save", async () => {
@@ -144,6 +159,10 @@ it.each([false, true])("ends the analysis guard on a second failure or clean can
   await f.run();
   expect(f.searches).toHaveLength(cancel ? 0 : 2);
   expect(cancel ? f.deps.notices.cancelJob : f.deps.notices.failJob).toHaveBeenCalled();
+  // A reload goes on with a review whose engine died, never with one the reader stopped.
+  expect(f.kept.end).toHaveBeenCalledExactlyOnceWith(cancel ? "stopped" : "interrupted");
+  if (!cancel) expect(f.deps.setCoachProse).toHaveBeenCalledWith(
+    "The analysis failed: The engine stopped twice. Reload the page to go on.", "danger", "error");
   expect(f.deps.saveCheckpoint).not.toHaveBeenCalled();
   expect(f.data.has(CRASH_KEY)).toBe(false);
   expect(f.button.disabled).toBe(false);
