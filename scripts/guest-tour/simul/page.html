@@ -60,7 +60,7 @@ const clamp = (v, a, z) => Math.max(a, Math.min(z, v)), xy = (s) => ({ x: (s & 7
 // ----- Thinking: a worker, or in small bites here where a page may not have one.
 const thinker = (() => {
   const queue = [], crew = []; let core = null, ticket = 0, lone = false;
-  const here = { busy: null, up: false, run: (job) => setTimeout(() => { core ||= makeCore(Chess, BOOK); const fen = Chess.fen(), value = core[job.name](...job.args); Chess.load(fen); done(here, job.id, value); }, 0) };
+  const here = { busy: null, up: false, run: (job) => setTimeout(() => { if (!core) { core = makeCore(Chess, BOOK); Chess.lighten(); } const fen = Chess.fen(), value = core[job.name](...job.args); Chess.load(fen); done(here, job.id, value); }, 0) };
   const next = () => {
     const free = crew.filter((w) => w.up && !w.busy); if (!crew.some((w) => w.up) && lone && !here.busy) free.push(here);
     for (const w of free) { if (!queue.length) return; let k = 0; queue.forEach((job, i) => { if (job.first() > queue[k].first()) k = i; }); [w.busy] = queue.splice(k, 1); w.run(w.busy); }
@@ -74,7 +74,7 @@ const thinker = (() => {
       worker.onmessage = ({ data }) => { if (data.up) { w.up = true; next(); } else done(w, data.id, data.value); };
       worker.onerror = () => { w.up = false; if (w.busy) { queue.unshift(w.busy); w.busy = null; } alone(); next(); };
     }
-    setTimeout(alone, 2500);
+    setTimeout(alone, 1500);
   } catch { alone(); }
   return { ask: (name, args, first = () => 0) => new Promise((give) => { queue.push({ id: ++ticket, name, args, first, give }); next(); }), kind: () => crew.filter((w) => w.up).length };
 })();

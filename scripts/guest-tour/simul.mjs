@@ -15,6 +15,7 @@ const VIEW = {
 };
 async function visit(kind, name, script, { video = false, context = {} } = {}) {
   const tag = `${kind}-${name}`, ctx = await browser.newContext({ ...VIEW[kind], colorScheme: context.colorScheme, ...(video && CH ? { recordVideo: { dir: `${OUT}/video/${tag}`, size: VIEW[kind].viewport } } : {}) }), page = await ctx.newPage(), errors = [], t0 = Date.now();
+  if (context.alone) await page.addInitScript(() => { globalThis.Worker = class { constructor() { throw new Error("no worker here"); } }; });
   page.on("pageerror", (e) => errors.push(e.stack?.slice(0, 300) || e.message));
   page.on("request", (r) => { if (!/^(file|data|blob):/.test(r.url())) errors.push(`asked for ${r.url()}`); });
   const say = (x) => log.push({ v: tag, t: Date.now() - t0, ...x }), wait = (ms) => page.waitForTimeout(ms), touch = VIEW[kind].hasTouch && CH;
@@ -70,8 +71,8 @@ const count = async (v) => {
 // Grabs, throws, lets go and swaps at every sort of moment: do men jump, do boards and squares end right?
 const cuts = async (v) => v.say(await v.page.evaluate(async () => {
   const S = globalThis.simul; let seed = 11; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647, fire = (type, x, y) => document.body.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 5, clientX: x, clientY: y, pointerType: "mouse" })), nap = (ms) => new Promise((done) => { setTimeout(done, ms); });
-  const jumps = []; let was = null, before = 0, frames = 0, late = 0, on = true;
-  (function look(t) { const dt = t - before, at = S.tables.flatMap((b) => b.men.map(({ x, y }, i) => ({ x: b.x + x * b.s / 8, y: b.y + y * b.s / 8, i, b }))); if (was) at.forEach((p, k) => { const q = was[k], d = Math.hypot(p.x - q.x, p.y - q.y) / 45; if (!(p.b === S.main && S.held?.man === p.i) && d > 1.8 * Math.max(1, dt / 16.7)) jumps.push({ i: p.i, d: +d.toFixed(2), dt: Math.round(dt) }); }); if (dt > 34) late++; was = at; before = t; frames++; if (on) requestAnimationFrame(look); })(performance.now());
+  const jumps = []; let was = null, before = 0, frames = 0, late = 0, slow = 0, on = true;
+  (function look(t) { const dt = t - before, at = S.tables.flatMap((b) => b.men.map(({ x, y }, i) => ({ x: b.x + x * b.s / 8, y: b.y + y * b.s / 8, i, b }))); if (was) at.forEach((p, k) => { const q = was[k], d = Math.hypot(p.x - q.x, p.y - q.y) / 45; if (!(p.b === S.main && S.held?.man === p.i) && d > 1.8 * Math.max(1, dt / 16.7)) jumps.push({ i: p.i, d: +d.toFixed(2), dt: Math.round(dt) }); }); if (dt > 34) late++; if (frames > 2) slow = Math.max(slow, Math.round(dt)); was = at; before = t; frames++; if (on) requestAnimationFrame(look); })(performance.now());
   for (let k = 0; k < 110; k++) {
     const m = S.main, u = m.s / 8;
     if (S.stage && rand() < 0.2) { const t = S.tables[Math.floor(rand() * S.tables.length)]; fire("pointerdown", t.x + t.s / 2, t.y + t.s / 2); await nap(rand() * 60); fire("pointerup", t.x + t.s / 2, t.y + t.s / 2); await nap(rand() * 400); continue; }
@@ -82,10 +83,11 @@ const cuts = async (v) => v.say(await v.page.evaluate(async () => {
   }
   await nap(5000); on = false; let off = 0, wrong = 0;
   for (const t of S.tables) { t.men.forEach((man, i) => { const q = t.at[i]; if (q >= 0 && Math.hypot(man.x - (q & 7) - 0.5, man.y - 7.5 + (q >> 3)) > 0.02) off++; }); Chess.load(t.fen); t.at.forEach((q, i) => { if (q >= 0 && !Chess.piece(q)) wrong++; }); }
-  return { jumps: jumps.slice(0, 8), count: jumps.length, frames, late, off, wrong, fresh: S.fresh, plies: S.tables.map((t) => t.ply), waits: S.tables.filter((t) => t.wish || t.due).length, over: S.tables.filter((t) => t.over).length };
+  return { jumps: jumps.slice(0, 8), count: jumps.length, frames, late, slow, brain: S.thinker.kind(), off, wrong, fresh: S.fresh, plies: S.tables.map((t) => t.ply), waits: S.tables.filter((t) => t.wish || t.due).length, over: S.tables.filter((t) => t.over).length };
 }));
 const q = (n) => ({ context: { query: `?n=${n}` } });
-const RUNS = [["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "steps", steps], ["desktop", "steps", steps], ["phone", "invite", film(200, 18)], ["phone", "count", count], ["desktop", "count", count], ["phone", "cuts", cuts], ["desktop", "cuts", cuts],
+const alone = { context: { query: "", alone: true } };
+const RUNS = [["phone", "alone", cuts, alone], ["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "steps", steps], ["desktop", "steps", steps], ["phone", "invite", film(200, 18)], ["phone", "count", count], ["desktop", "count", count], ["phone", "cuts", cuts], ["desktop", "cuts", cuts],
   ...[6, 4].flatMap((n) => [["phone", `n${n}`, look, q(n)], ["phone", `steps${n}`, steps, q(n)]]), ...["tall", "tablet", "landscape"].map((kind) => [kind, "look", look]), ["desktop", "dark", look, { context: { colorScheme: "dark" } }]];
 const half = RUNS.filter((_, i) => i % 2 === Number(process.env.SHARD || 0));
 for (const [kind, name, script, options] of half) await visit(kind, name, script, options);

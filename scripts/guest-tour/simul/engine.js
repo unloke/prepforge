@@ -157,17 +157,19 @@ const Chess = (() => {
   // The outside speaks of moves as { from, to, pro } on 64 squares.
   const wrap = (m) => ({ m, from: out64(m & 127), to: out64((m >> 7) & 127), pro: m >> 14 }), unwrap = ({ from, to, pro = 0 }) => in88(from) | in88(to) << 7 | pro << 14;
   // The best move, and for every legal one whether it gives away less than each margin.
+  let light = false; // on the page itself, where a long thought would be felt
   function weigh({ nodes = 40000, depth = 7, margin = 65, tight = 28 } = {}) {
+    if (light) nodes = 12000;
     const all = legal(); if (!all.length) return { best: null, score: inCheck() ? -30000 : 0, sound: [], close: [] };
     hist.fill(0); kill.fill(0);
     let best = all[0], score = 0, reached = 0; count = 0;
     for (let d = 1; d <= depth; d++) {
-      cap = d < 6 ? Infinity : nodes; if (d >= 6 && count > nodes / 4) break;
+      cap = d < (light ? 4 : 6) ? Infinity : nodes; if (d >= (light ? 4 : 6) && count > nodes / 4) break;
       let a = -30001, top = 0; const list = [best, ...all.filter((m) => m !== best)];
       for (const m of list) { make(m); let s = a > -30001 ? -search(d - 1, -a - 1, -a, 1, true) : 1e9; if (s > a && count <= cap) s = -search(d - 1, -30001, -a, 1, true); undo(); if (count > cap) break; if (s > a) { a = s; top = m; } }
       if (count > cap) break; best = top; score = a; reached = d;
     }
-    cap = Infinity; const spent = count, d = Math.min(6, reached), sound = [], close = [];
+    cap = Infinity; const spent = count, d = Math.min(light ? 4 : 6, reached), sound = [], close = [];
     const holds = (m, floor) => { make(m); const s = -search(d - 1, -floor, -floor + 1, 1, true); undo(); return s >= floor; };
     for (const m of all) if (m === best || holds(m, score - margin)) { sound.push(m); if (m === best || holds(m, score - tight)) close.push(m); }
     return { best: wrap(best), score, depth: reached, spent, nodes: count, sound: sound.map(wrap), close: close.map(wrap) };
@@ -191,6 +193,6 @@ const Chess = (() => {
     else { const twins = legal().map(wrap).filter((o) => o.to === to && o.from !== from && b[in88(o.from)] === p); let who = ""; if (twins.length) who = twins.every((o) => (o.from & 7) !== (from & 7)) ? file[from & 7] : twins.every((o) => o.from >> 3 !== from >> 3) ? String((from >> 3) + 1) : name(from); out = " NBRQK"[t - 1] + who + (takes ? "x" : "") + name(to); }
     play(m); if (inCheck()) out += legal().length ? "+" : "#"; undo(); return out;
   }
-  return { start, load, fen, key, play, undo, weigh, natural, san, legal: () => legal().map(wrap), piece: (s) => b[in88(s)], side: () => side, check: inCheck, count: () => count };
+  return { lighten: () => { light = true; }, start, load, fen, key, play, undo, weigh, natural, san, legal: () => legal().map(wrap), piece: (s) => b[in88(s)], side: () => side, check: inCheck, count: () => count };
 })();
 if (typeof module !== "undefined") module.exports = Chess;
