@@ -205,7 +205,7 @@ function places() {
   const fan = (set, centre, room_, low) => { const n = set.length, gap = n > 1 ? Math.min(CW * 1.06, (room_ - CW - 12) / (n - 1)) : 0; set.forEach((c, i) => { const k = i - (n - 1) / 2; c.to = { x: centre + k * gap, y: floor + Math.abs(k) ** 1.7 * 3.2 + (c.up ? 0 : low), r: k * 2.6, s: 1 }; c.z = 10 + i; }); };
   if (!away) fan(ops, mid, width, CH * 0.5);
   else { // the other openings wait in a small pile, to be taken up again
-    ops.forEach((c, i) => { c.to = { x: left + CW * 0.3 + i * 7, y: box.H + CH * 0.02 - 0 * i, r: -9 + i * 5, s: 0.62 }; c.z = 2 + i; });
+    ops.forEach((c, i) => { c.to = { x: (box.wide ? left : Math.max(0, main.x - CW)) + CW * 0.3 + i * 7, y: box.H + CH * 0.02 - 0 * i, r: -9 + i * 5, s: 0.62 }; c.z = 2 + i; });
     fan(moves, mid + (ops.length ? 12 : 0), width - (ops.length ? 30 : 0), CH * 0.66);
     const ups = moves.filter((c) => c.up); ups.forEach((c, i) => { const n = ups.length, gap = Math.min(CW * 1.1, (width - CW - 16) / Math.max(1, n - 1)), k = i - (n - 1) / 2; c.to = { x: mid + k * gap, y: floor - CH * 0.05, r: k * 2, s: 1.06 }; c.z = 30 + i; });
   }

@@ -244,7 +244,7 @@ if (typeof module !== "undefined") module.exports = Chess;
 
 // What both sides know. Speaks in moves { from, to, pro } and positions as FEN.
 // Moves that a deeper look (Stockfish) found wanting, by position.
-const WANTING = new Set([]);
+const WANTING = new Set(["r1bqk1nr/ppp2ppp/2n5/2bpp3/1PB1P3/5N2/P1PP1PPP/RNBQK2R w 25-34", "r1bqk1nr/pppp1ppp/2n5/4p3/1bB1P3/5N2/P1PP1PPP/RNBQK2R w 2-9", "r1bqkb1r/pppp1ppp/2n2n2/4p3/4P3/2N3P1/PPPP1P1P/R1BQKBNR w 5-19", "r1bqkb1r/pppp1ppp/2n2n2/8/2BpP3/5N2/PPP2PPP/RNBQK2R w 2-38", "r1bqkb1r/pppp1ppp/2n2n2/8/2BpP3/5N2/PPP2PPP/RNBQK2R w 3-12", "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR w 13-29", "rnbqk1nr/ppp2ppp/3p4/2b1p3/4PP2/2N5/PPPP2PP/R1BQKBNR w 5-26", "rnbqk1nr/ppp2ppp/3p4/2b1p3/4PP2/5N2/PPPP2PP/RNBQKB1R w 11-27", "rnbqkb1r/pp2pppp/2p2n2/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w 2-29", "rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/5N2/PP2PPPP/RNBQKB1R w 26-34", "rnbqkb1r/pppp1ppp/5n2/8/2B1Pp2/8/PPPP2PP/RNBQK1NR w 6-21", "rnbqkb1r/pppp1ppp/5n2/8/4Pp2/5N2/PPPP2PP/RNBQKB1R w 11-27", "rnbqkbnr/pp3ppp/2p1p3/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w 2-29", "rnbqkbnr/ppp2ppp/8/3p4/2B1Pp2/8/PPPP2PP/RNBQK1NR w 28-35", "rnbqkbnr/ppp2ppp/8/3p4/4Pp2/5N2/PPPP2PP/RNBQKB1R w 28-36"]);
 function makeCore(C, BOOK, seed0) {
   const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", book = new Map();
   let seed = seed0 || (Date.now() % 1e9) + 1; const rand = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
@@ -465,7 +465,7 @@ function places() {
   const fan = (set, centre, room_, low) => { const n = set.length, gap = n > 1 ? Math.min(CW * 1.06, (room_ - CW - 12) / (n - 1)) : 0; set.forEach((c, i) => { const k = i - (n - 1) / 2; c.to = { x: centre + k * gap, y: floor + Math.abs(k) ** 1.7 * 3.2 + (c.up ? 0 : low), r: k * 2.6, s: 1 }; c.z = 10 + i; }); };
   if (!away) fan(ops, mid, width, CH * 0.5);
   else { // the other openings wait in a small pile, to be taken up again
-    ops.forEach((c, i) => { c.to = { x: left + CW * 0.3 + i * 7, y: box.H + CH * 0.02 - 0 * i, r: -9 + i * 5, s: 0.62 }; c.z = 2 + i; });
+    ops.forEach((c, i) => { c.to = { x: (box.wide ? left : Math.max(0, main.x - CW)) + CW * 0.3 + i * 7, y: box.H + CH * 0.02 - 0 * i, r: -9 + i * 5, s: 0.62 }; c.z = 2 + i; });
     fan(moves, mid + (ops.length ? 12 : 0), width - (ops.length ? 30 : 0), CH * 0.66);
     const ups = moves.filter((c) => c.up); ups.forEach((c, i) => { const n = ups.length, gap = Math.min(CW * 1.1, (width - CW - 16) / Math.max(1, n - 1)), k = i - (n - 1) / 2; c.to = { x: mid + k * gap, y: floor - CH * 0.05, r: k * 2, s: 1.06 }; c.z = 30 + i; });
   }
