@@ -154,10 +154,19 @@ B2 bucket. B2's first 10 GB is free; monitor usage so the account remains within
 allowance.
 
 The job validates every archive with `pg_restore --list`, restores it into an isolated
-PostgreSQL 16 service, checks the restored schema and Alembic revision, uploads the dated
-object, verifies it with `head-object`, and retains approximately 14 days. The private
+PostgreSQL 18 service, checks the restored schema and Alembic revision, uploads the dated
+object to `postgres/daily/`, verifies its size, and retains approximately 14 days. The first
+backup of each month is also copied to `postgres/monthly/` and kept for a year. The private
 bucket also contains `postgres/latest.json`, whose key and SHA-256 identify the latest
 verified snapshot. Dumps are never uploaded as GitHub artifacts or committed to Git.
+
+The job fails, without uploading or deleting anything, when the restored copy holds no
+registered user, or when users, repertoires, games or training reviews dropped by more than
+30% since the last backup. Look at the live database before anything else. If the drop was
+intended, run the workflow by hand with **Accept fewer rows**.
+
+GitHub switches scheduled workflows off after 60 days without repository activity and says
+so by e-mail; re-enable the workflow under Actions.
 
 #### One-time setup
 
@@ -165,7 +174,8 @@ verified snapshot. Dumps are never uploaded as GitHub artifacts or committed to 
    immutable retention; the workflow must be able to delete expired objects.
 2. Create a bucket-scoped B2 application key with list, read, write, and delete access.
    Do not use the account master key. Optionally add a bucket lifecycle rule as a second
-   guardrail that deletes `postgres/daily/` objects after 14 days.
+   guardrail that deletes `postgres/daily/` objects after 14 days (never the whole bucket:
+   `postgres/monthly/` stays a year).
 3. Copy the production database's externally reachable connection URL. The live service
    currently uses a Neon PostgreSQL pooler URL; a Render Internal Database URL would be
    unreachable from GitHub-hosted runners.
@@ -199,6 +209,11 @@ pg_restore --exit-on-error --no-owner --no-privileges \
   --dbname "$EMPTY_DATABASE_URL" prepforge.dump
 psql "$EMPTY_DATABASE_URL" -c "SELECT version_num FROM alembic_version;"
 ```
+
+The dump needs the same `PREPFORGE_TOKEN_KEY` and `PREPFORGE_SECRET_KEY` as before: linked
+Lichess accounts and team invite links are encrypted with the first, and share links are
+signed with the second. Without them those stop working; the rest is readable. Keep both
+somewhere other than the hosting dashboard.
 
 Never restore over the live database. Restore into a newly created empty database,
 verify user/table counts and application startup, then update `DATABASE_URL`. Rotate a
@@ -266,7 +281,8 @@ The daily backup workflow runs the same command after each verified backup once 
 repository variable `DATA_LIFECYCLE` is set (Settings → Secrets and variables →
 Actions → Variables): `report` prints the dry run, `apply` deletes. It never trims
 analyses. Without the variable nothing runs. Set `report` first, read one run's
-counts, then change it to `apply`.
+counts, then change it to `apply`. The counts appear in the Actions log, which is
+public on a public repository.
 
 ## Local Docker check
 
