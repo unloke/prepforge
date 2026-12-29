@@ -33,6 +33,17 @@ def test_activity_authors_and_unread_cursor_are_per_user(world):
     assert _revert(w, rev, "outsider").status_code == 404
 
 
+def test_a_delete_names_the_move_it_cut(world):
+    w = world
+    e5 = _post(w["c"]["owner"], "/api/build/add-move", {
+        "repertoire_id": w["rep"], "parent_node_id": w["e4"], "move_uci": "e7e5"}).json()["selected_node_id"]
+    _post(w["c"]["owner"], "/api/build/add-move", {"repertoire_id": w["rep"], "parent_node_id": e5, "move_uci": "g1f3"})
+    assert _post(w["c"]["owner"], "/api/build/delete-nodes", {"repertoire_id": w["rep"], "node_ids": [e5]}).status_code == 200
+    entry = w["c"]["owner"].get(f'/api/build/activity?repertoire_id={w["rep"]}').json()["entries"][0]
+    assert entry["deleted"] == 2
+    assert entry["cut"] == {"parent_id": w["e4"], "uci": "e7e5"}
+
+
 def test_inverse_only_touches_its_fields_and_refuses_a_newer_edit(world):
     w = world
     rev = _edit(w, "edit", "Compare c5")

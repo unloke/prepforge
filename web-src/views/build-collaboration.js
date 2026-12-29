@@ -1,5 +1,6 @@
 import { html } from "../html.js";
 import { postBuildWrite } from "../build-write.js";
+import { sanOf } from "../chess-local.js";
 import { modalDialog, openModal } from "../core/dialog.js";
 
 const ACTIONS = {
@@ -26,7 +27,13 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
   };
   const label = (id) => {
     const n = buildState.buildNodeById.get(id);
-    return n?.san ? `${n.move_number}${n.move_side === "black" ? "…" : "."} ${n.san}` : "Start";
+    return n?.uci ? `${n.move_number}${n.move_side === "black" ? "…" : "."} ${n.san}` : "Start";
+  };
+  // A deleted move, named from the position it was played in; that one may be gone too.
+  const cutLabel = ({ parent_id, uci }) => {
+    const fen = buildState.buildNodeById.get(parent_id)?.fen;
+    const [, side, , , , number] = String(fen).split(" ");
+    return fen ? `${number}${side === "b" ? "…" : "."} ${sanOf(fen, uci)}` : "";
   };
 
   function markMoves() {
@@ -110,7 +117,7 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
       if (!dialog.open || rid() !== repertoireId) return;
       body.innerHTML = html`<div class="activity-tools"><span>${data.truncated ? "Recent edits" : "All recent edits"}</span><button type="button" class="btn sm" data-refresh>Refresh</button><button type="button" class="btn sm" data-seen>Mark read</button></div><ol class="activity-list">${data.entries.length ? data.entries.map((entry) => {
         const target = entry.nodes.find((id) => buildState.buildNodeById.has(id));
-        const counts = [entry.added ? `+${entry.added}` : "", entry.deleted ? `−${entry.deleted}` : "", entry.edited ? `${entry.edited} edited` : ""].filter(Boolean).join(" · ");
+        const counts = [entry.cut ? cutLabel(entry.cut) : "", entry.added ? `+${entry.added}` : "", entry.deleted ? `−${entry.deleted}` : "", entry.edited ? `${entry.edited} edited` : ""].filter(Boolean).join(" · ");
         return html`<li class="activity-entry${entry.unread ? " is-unread" : ""}"><span class="person-initial" aria-hidden="true">${entry.actor.slice(0, 1)}</span><div><header><b>${entry.actor}</b><time datetime="${entry.created_at}" title="${stamp(entry.created_at)}">${stamp(entry.created_at)}</time></header><span class="activity-action">${ACTIONS[entry.kind] || "Updated repertoire"}</span>${counts ? html`<span class="activity-count">${counts}</span>` : ""}<div class="activity-actions">${target ? html`<button class="btn sm" type="button" data-jump="${target}">${label(target)} →</button>` : ""}${entry.discussion_id ? html`<button class="btn sm" type="button" data-thread="${entry.discussion_id}">Discussion →</button>` : ""}${entry.can_revert ? html`<button class="btn sm" type="button" data-revert="${entry.revision}">Restore edit</button>` : entry.reverted ? html`<span class="muted">Restored</span>` : ""}</div></div><span class="activity-revision">r${entry.revision}</span></li>`;
       }) : html`<li class="muted">No edits yet.</li>`}</ol>`;
       body.querySelector("[data-refresh]").onclick = refresh;

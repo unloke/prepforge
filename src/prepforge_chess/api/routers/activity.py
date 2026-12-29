@@ -17,6 +17,14 @@ from prepforge_chess.storage.ports import ActivityRoutes
 router = APIRouter(prefix="/api/build", tags=["activity"])
 
 
+def _first_cut(delta):
+    """Where a delete cut the tree: the move and the node it hung from. The node
+    itself is gone, so without this the feed cannot say which move went."""
+    gone = {node_id: change["before"] for node_id, change in delta.items() if change["after"] is None}
+    return next(({"parent_id": row.get("parent_id"), "uci": row.get("uci")}
+                 for row in gone.values() if row.get("parent_id") not in gone), None)
+
+
 @router.get("/activity")
 def activity(repertoire_id: str, owner: str = Depends(current_owner),
              repo: ActivityRoutes = Depends(get_repository)):
@@ -39,6 +47,7 @@ def activity(repertoire_id: str, owner: str = Depends(current_owner),
             "added": sum(change["before"] is None for change in delta.values()),
             "edited": sum(change["before"] is not None and change["after"] is not None for change in delta.values()),
             "deleted": len(op.get("removed", [])),
+            "cut": _first_cut(delta),
             "can_revert": meta["role"] == "owner" and bool(delta or op.get("metadata"))
                           and row["revision"] not in reversed_revisions,
             "reverted": row["revision"] in reversed_revisions,

@@ -123,7 +123,7 @@ describe("Settings → Engine Refresh", () => {
     // Getting the net fills the first half of the one setup bar.
     expect(bar.firstElementChild.style.props["--progress"]).toBe("0.125");
     expect(elements["settings-engine-line"].textContent).toBe("Downloading full engine…");
-    expect(elements["settings-profile-status"].textContent).toContain("1 / 4 MB");
+    expect(elements["settings-profile-status"].textContent).toContain("1 of 4 MB");
     await view.refreshEngineCard();
     const fetches = globalThis.fetch.mock.calls.length;
     shared.setup = { ...shared.setup, fraction: 0.75, loaded: 3145728 };

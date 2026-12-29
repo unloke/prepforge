@@ -57,6 +57,10 @@ describe("remoteChangeNotice", () => {
     const ctx = { tabId: "me", name: "Kings pawn" };
     expect(remoteChangeNotice(ops({ client_id: "b", actor_user_id: "u1", kind: "add_moves" }), ctx))
       .toBe("Updated elsewhere");
+    expect(remoteChangeNotice(ops({ client_id: "b", actor_user_id: "u1", kind: "discussion" }), ctx))
+      .toBe("New comment");
+    expect(remoteChangeNotice(ops({ client_id: "b", kind: "discussion" }, { client_id: "b", kind: "add_moves" }), ctx))
+      .toBe("Updated elsewhere");
     expect(remoteChangeNotice(ops({ client_id: "b", actor_user_id: "u1", kind: "rename" }), ctx))
       .toBe("Renamed to Kings pawn elsewhere");
     expect(remoteChangeNotice(ops({ client_id: "b", actor_user_id: "u2", kind: "delete_nodes" }),

@@ -84,6 +84,7 @@ export function remoteChangeNotice(changes, { tabId, selectionLost, name }) {
   if (!foreign.length) return null;
   if (selectionLost) return "Line deleted elsewhere";
   if (foreign.some((op) => op.kind === "rename") && name) return `Renamed to ${name} elsewhere`;
+  if (foreign.every((op) => String(op.kind).startsWith("discussion"))) return "New comment";
   return "Updated elsewhere";
 }
 

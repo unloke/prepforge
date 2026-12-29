@@ -34,7 +34,7 @@ describe("Engine card summary", () => {
     expect(engineSummary({ profile: { net: "lite", workers: 1, source: "fallback" }, detection: det("lite", 1),
       setup: { phase: "probe", label: "Measuring Full ×2…", done: 4, probeTotal: 9 } })).toMatchObject({ line: "Measuring Full ×2…", detail: "Step 5 of 9" });
     expect(engineSummary({ profile: { net: "lite", workers: 1, source: "fallback" }, detection: det("lite", 1),
-      setup: { phase: "download", label: "Downloading full engine…", loaded: 10485760, total: 99614720 } }).detail).toBe("10 / 95 MB");
+      setup: { phase: "download", label: "Downloading full engine…", loaded: 10485760, total: 99614720 } }).detail).toBe("10 of 100 MB");
   });
 
   it("explains a run that closed the tab in words, keeping the dev phase in the tooltip", () => {
