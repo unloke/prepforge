@@ -20,7 +20,7 @@ jobs:
           npm ci
           npx playwright install --with-deps ${{ matrix.browser }}
       - env: { SMOKE_BROWSER: "${{ matrix.browser }}", SHARD: "${{ matrix.shard }}" }
-        run: node scripts/guest-tour/simul.mjs
+        run: node scripts/guest-tour/cards.mjs
       - name: Print log and images
         if: always()
         run: |
