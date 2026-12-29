@@ -1,9 +1,9 @@
 import { paintShape, rememberShape } from "../shape.js";
 import { html } from "../html.js";
-import { appState, analysisState, boards } from "../core/state.js";
+import { appState, analysisState, boards, replayState } from "../core/state.js";
 import { api, currentOwnerId, localDayOf, setStatus, setStatusError } from "../core/api.js";
-import { holdNewGameNudge, latestLichessGame, lichessAccounts, markLichessSeen, orientAnalysisForSelf, orientAnalysisFromPgn,
-  startLichessOAuth } from "../account-entry.js";
+import { holdNewGameNudge, lastGameNames, latestLichessGame, markLichessSeen, orientAnalysisForSelf,
+  orientAnalysisFromPgn } from "../account-entry.js";
 import { analysisHistoryResult } from "../analyze-orient.js";
 import { parsePgn } from "../analyze-pgn.js";
 import { createAnalysisStudySaver } from "../analyze-study.js";
@@ -44,9 +44,11 @@ function latestGameHandoff() {
 }
 
 export async function fetchMyLichessGame(accountId = null) {
-  if (!appState.lichessUsername && !lichessAccounts().length) {
-    setStatus("Connect a Lichess account first");
-    startLichessOAuth();
+  if (!lastGameNames().length) {
+    // Games asks for the name; it is then known here too.
+    replayState.replaySection = "games";
+    switchView("replay");
+    document.querySelector(".games-panel .first-form input")?.focus();
     return;
   }
   const handoff = latestGameHandoff();

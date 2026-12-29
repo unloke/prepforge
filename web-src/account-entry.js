@@ -2,6 +2,7 @@ import { html } from "./html.js";
 import { appState, analysisState, buildState, settingsState, teamsState, boards, notices } from "./core/state.js";
 import { api, currentOwnerId, postJson, setStatus } from "./core/api.js";
 import { claimEnginePrefs, refreshAutoMaiaRating, saveDeviceStrength } from "./core/prefs.js";
+import { readSourceStore } from "./views/shared/source-store.js";
 import { createGameRecorder, lichessGames } from "./lichess-games.js";
 import { showConfirmModal } from "./core/modals.js";
 import { loadReturnState, saveReturnState, setHandoffOwner } from "./handoff-context.js";
@@ -555,13 +556,18 @@ export function dismissNewGameNudge(lichessId = null) {
   card.dismiss();
 }
 
-// The newest game across the linked identities, or the one `accountId` names,
-// read from Lichess by this browser. Without moves it is the watcher's probe:
+export function lastGameNames() {
+  const linked = watchUsernames();
+  return linked.length ? linked : readSourceStore("games").external;
+}
+
+// The newest game across the linked identities (with none, the names typed into
+// Games), or the one `accountId` names, read from Lichess by this browser. Without moves it is the watcher's probe:
 // `is_new` says the game is not the one this account last acknowledged.
 export async function latestLichessGame({ accountId = null, moves = true } = {}) {
   const names = accountId
     ? lichessAccounts().filter((account) => account.id === accountId).map((account) => account.username)
-    : watchUsernames();
+    : lastGameNames();
   if (!names.length) throw new Error("link your Lichess account first");
   return moves ? lichessGames.newest(names, { moves }) : lichessGames.probe(names, api);
 }
