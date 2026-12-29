@@ -231,7 +231,8 @@ export function mountRepertoireCards(host, { board, actions }) {
     }
     openings.forEach((card, i) => { card.to = { x: x + cw * 0.24 + i * cw * 0.055, y: y + h - cw * 0.36, r: -10 + i * 5, s: 0.46, z: i, pile: true }; });
     const ups = others.filter((card) => card.up), downs = others.filter((card) => !card.up);
-    fan(others, { size: LARGE, mid: x + w / 2 + cw * 0.18, floor: y + h / 2, most: 0.9, low: ch * (ups.length ? 0.5 : 0.32) });
+    const deep = h / 2 - (ch * LARGE) / 2 - 10; // as far down as the hand has room, or else behind the buttons
+    fan(others, { size: LARGE, mid: x + w / 2 + cw * 0.18, floor: y + h / 2, most: 0.9, low: Math.min(ch * (ups.length ? 0.5 : 0.32), deep > ch * 0.3 ? deep : Infinity) });
     const kept = downs.map((card) => card.to);
     if (ups.length) fan(ups, { size: Math.min(1, (w - 16) / (ups.length * cw * 1.1)), mid: x + w / 2, floor: y + h / 2 - ch * 0.04, lean: 1.8, most: 1.07 });
     downs.forEach((card, i) => { card.to = kept[i]; });

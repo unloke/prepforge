@@ -2,8 +2,6 @@
 .rep-start { gap: 18px; }
 .rep-start .start-title { max-width: none; white-space: nowrap; }
 .rep-hand { height: clamp(230px, 100dvh - 420px, 420px); margin-inline: -24px -12px; }
-/* The hand reaches down behind the buttons. */
-.rep-start .start-foot { position: relative; z-index: 7; background: var(--bg); }
 #view-build[data-start] > .study { position: relative; }
 .rep-table { --cw: 120px; position: absolute; inset: 0; z-index: 6; overflow: clip; overflow-clip-margin: 40px; pointer-events: none; }
 .rep-card {
@@ -40,6 +38,7 @@
   .rep-hand { order: 3; flex: none; height: clamp(138px, var(--viewport-height) - var(--below) - var(--board) - 122px, 300px); margin: 0; }
   .rep-start .start-head { min-height: 38px; }
   .rep-start .start-title { font-size: clamp(20px, 6vw, 28px); }
-  .rep-start .start-foot { padding-bottom: 4px; }
+  /* The hand reaches down behind the buttons. */
+  .rep-start .start-foot { position: relative; z-index: 7; padding-bottom: 4px; background: var(--bg); }
   #view-build[data-start] > .study .board-stack { width: min(100%, var(--board)); }
 }
