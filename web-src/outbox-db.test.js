@@ -111,3 +111,18 @@ it("an attempt keeps the time it was answered through grouping and a failed flus
   expect(groups[0][1][0]).toMatchObject({ answered_at: attempt.answered_at, utc_offset: 480 });
   expect(ungroupAttempts(groups)[0]).toEqual(attempt);
 });
+
+it("a guest's unsent work moves to the account they sign in to, settled work stays settled", async () => {
+  await saveDurableOutbox("guest", sample());
+  await saveDurableOutbox("guest", { train: { pending: [{ attempt_uuid: "sent" }] } }, { train: ["attempt"] });
+  await saveDurableOutbox("ann", { train: { pending: [{ attempt_uuid: "hers" }] } });
+  await db.moveOwnerOutbox("guest", "ann", merge);
+  const ann = await loadDurableOutbox("ann");
+  expect(ann.build.pending.map((op) => op.tempId)).toEqual(["tmp-a"]);
+  expect(ann.train.pending.map((op) => op.attempt_uuid)).toEqual(["hers", "sent"]);
+  await saveDurableOutbox("ann", sample());
+  expect((await loadDurableOutbox("ann")).train.pending).toHaveLength(2);
+  expect((await loadDurableOutbox("guest")).build.pending).toEqual([]);
+  await db.moveOwnerOutbox("nobody", "ann", merge);
+  expect((await loadDurableOutbox("ann")).train.pending).toHaveLength(2);
+});

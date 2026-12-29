@@ -17,7 +17,7 @@ import { pgnPlayers, selfSide, sideIsOpen, taggedSide, withSide } from "./analyz
 // analysis history and the recovery bar for an unsaved run. Loaded at boot by
 // the shell; createAccountEntry binds the shell's state and helpers, once.
 
-let switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox,
+let switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox, moveOutbox,
   paintGamesSource, paintScoutSource, clearCoverage, hideAnalysisRetrySave;
 // These arrive as getters: the shell creates them after this module binds (a
 // view chunk, the app-ready promise), so each read must be live.
@@ -32,7 +32,7 @@ let analyzeEntry = null;
 
 export function createAccountEntry(deps) {
   shell = deps;
-  ({ switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox,
+  ({ switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox, moveOutbox,
     paintGamesSource, paintScoutSource, clearCoverage, hideAnalysisRetrySave } = deps);
   // The functions below are module level; the factory binds the state and the
   // shell helpers they share, once.
@@ -71,7 +71,7 @@ export function initAccountController() {
       loadSettings();
     },
     onOpenAccount: () => void openSettingsSection("set-account"),
-    beforeSignOut: flushAllPendingForSignOut,
+    beforeSignOut: flushAllPendingForSignOut, onGuestAdopted: moveOutbox,
     beforeSessionEnd: async () => {
       const ok = await persistOutbox();
       if (ok !== false) {

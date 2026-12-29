@@ -255,7 +255,7 @@ const syncController = createSyncController({ captureBuildContext, hydrateBuild 
 const {
   scheduleBuildFlush, settleBuildOutbox, hardFlushBuild, beaconFlushBuild, discardBuildOps, queueTrainAttempt,
   markTrainPositionDirty, beaconFlushTrain, flushTrainSync,
-  persistOutbox, restoreOutbox, flushAllPendingForSignOut,
+  persistOutbox, restoreOutbox, moveOutbox, flushAllPendingForSignOut,
 } = syncController;
 
 
@@ -1531,7 +1531,7 @@ async function init() {
   // The account entry and the Analyze entry points are needed before the first
   // paint (the chip, the auth gate, the PGN drawer), so both binds happen here.
   accountEntry = createAccountEntry({
-    switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox, loadTeams,
+    switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox, moveOutbox, loadTeams,
     clearCoverage: () => coverageEntry?.coverageView?.clear(),
     get dashboardView() { return libraryEntry?.dashboardView; },
     get scoutController() { return scoutLazy.current; },

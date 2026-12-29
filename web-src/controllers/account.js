@@ -40,14 +40,12 @@ export function createAccountController({
   // work could NOT be saved ({ pending }). Drafts are always kept locally under
   // this owner's key — never sent as another account.
   beforeSignOut = null,
-  // An expired session cannot flush: this only writes the owner's outbox.
-  beforeSessionEnd = null,
+  beforeSessionEnd = null, // an expired session cannot flush: this only writes the owner's outbox
   onOwnerChanged = () => {},
-  // A visitor just became a guest: load their (empty) workspace around them.
-  onGuestStarted = async () => {},
-  // Strength picked on this device before there was a session to keep it.
-  saveDeviceStrength = async () => {},
+  onGuestStarted = async () => {}, // a visitor became a guest: load their (empty) workspace
+  saveDeviceStrength = async () => {}, // picked on this device before there was a session to keep it
   onAccountKnown = () => {},
+  onGuestAdopted = async () => {}, // the server moved a guest's work into the account they signed in to
 }) {
   function getStoredLichessUsername() {
     try {
@@ -453,7 +451,7 @@ export function createAccountController({
         if (!isCurrent()) return;
         authSignedInPendingReload = true;
         appState.sessionExpired = false;
-        applySession(me);
+        await applySession(me);
         authDismissedAt = Date.now();
         markAuthReturn({ href: window.location.href });
         close({ signedIn: true });
@@ -700,7 +698,7 @@ export function createAccountController({
   }
 
   function applySession(me) {
-    const id = me.id || null;
+    const id = me.id || null, guest = appState.guest && appState.accountUserId;
     if (appState.accountUserId !== id) explorerClient?.resetAccount();
     Object.assign(appState, { signedIn: !!id, accountUserId: id, guest: !!id && !me.email, accountUsername: me.display_name || me.email || null });
     appState.account = id ? {
@@ -708,6 +706,7 @@ export function createAccountController({
       repertoireLimit: me.repertoire_limit ?? null, repertoireCount: me.repertoire_count ?? null,
     } : null;
     if (me.email) onAccountKnown(id);
+    return guest && me.email && guest !== id ? onGuestAdopted(guest, id).catch(() => {}) : null;
   }
 
   // A reload opens on the last confirmed session; refreshAuthStatus confirms it.
@@ -743,7 +742,7 @@ export function createAccountController({
       }
     }
     appState.sessionExpired = false;
-    applySession(me);
+    await applySession(me);
     storeSession(me);
     appState.authKnown = true;
     authRetry = 0;

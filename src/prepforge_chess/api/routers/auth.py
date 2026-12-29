@@ -32,7 +32,7 @@ from prepforge_chess.api.middleware import CSRF_COOKIE
 from prepforge_chess.api.models import AuthSession, LinkedAccount, PasswordResetToken, User
 from prepforge_chess.api.session_cookie import set_session_cookie
 from prepforge_chess.storage import sa_tables as t
-from prepforge_chess.storage.repositories.lifecycle import adopt_owner_data
+from prepforge_chess.services.adoption import adopt_owner
 from prepforge_chess.api.ratelimit import (
     KNOWN_DEVICE_COOKIE,
     address_key,
@@ -148,7 +148,7 @@ def adopt_guest(db: Session, guest: User | None, user: User) -> None:
     work: it moves to the account. Does NOT commit."""
     if guest is None or guest.email is not None:
         return
-    adopt_owner_data(db.connection(), guest.id, user.id)
+    adopt_owner(db.connection(), guest.id, user.id)
     main = db.scalar(select(LinkedAccount.id).where(LinkedAccount.user_id == user.id, LinkedAccount.is_primary))
     links = update(LinkedAccount).where(LinkedAccount.user_id == guest.id)
     db.execute(links.values(user_id=user.id, **({"is_primary": False} if main else {})))

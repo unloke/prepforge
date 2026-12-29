@@ -374,6 +374,19 @@ class TrainingRepository(SettingsRepository):
             ),
         )
 
+    def shared_cards(
+        self, conn: Connection, first: str, second: str,
+    ) -> Dict[str, tuple[TrainingProgress, TrainingProgress]]:
+        """The cards both players have a memory of, each player's in that order."""
+        tp = t.training_progress
+        sides = []
+        for owner, other in ((first, second), (second, first)):
+            theirs = select(tp.c.card_key).where(tp.c.owner_user_id == other)
+            rows = conn.execute(select(tp, literal("").label("node_id")).where(
+                tp.c.owner_user_id == owner, tp.c.card_key.in_(theirs))).mappings()
+            sides.append({row["card_key"]: self._training_progress_from_row(row) for row in rows})
+        return {key: (progress, sides[1][key]) for key, progress in sides[0].items()}
+
     def card_reviews(self, conn: Connection, owner_user_id: str, card_key: str):
         r = t.train_reviews.c
         return conn.execute(select(r.reviewed_at, r.rating).where(
