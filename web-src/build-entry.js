@@ -100,8 +100,8 @@ export function buildDockFolded() {
 // own line count, so its best line reaches full depth as fast as a single-PV
 // search; the row evals cost one extra worker, only while Build's Explorer is
 // showing with the engine on. A device that runs one engine (a phone) has no
-// second worker to give: the row evals come from the engine's own lines, else
-// this worker would hold the only engine and the lines would never start.
+// second worker to give: this one would hold the only engine and the lines would
+// never start. Its Explorer has no Eval column; the lines above it are the evals.
 const oneEngine = () => stockfishBudget.snapshot().limit < 2;
 
 class ExplorerEvalEngine {
@@ -243,12 +243,11 @@ class ExplorerEvalEngine {
     }
   }
 
+  // The Eval column stands only while an engine fills it.
   repaint() {
+    document.getElementById("explorer-rows")?.classList.toggle("has-eval", engineWantedIn("build") && !oneEngine());
     // The Explorer rows exist only once the Build editor has loaded.
-    if (hooks.build?.session) {
-      const main = engineWidget.isOpen() ? engineWidget.lastSnapshot : null;
-      hooks.build.paintExplorerEvals(oneEngine() ? main : this.snapshot, main);
-    }
+    if (hooks.build?.session) hooks.build.paintExplorerEvals(this.snapshot, engineWidget.isOpen() ? engineWidget.lastSnapshot : null);
   }
 }
 export const explorerEvalEngine = new ExplorerEvalEngine();
