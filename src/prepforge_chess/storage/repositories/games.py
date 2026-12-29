@@ -7,7 +7,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from sqlalchemy import or_, and_, delete, func, select, update
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
-from prepforge_chess.core.models import AnalysisResult, Game, GameResult, MoveRecord, MoveSource
+from prepforge_chess.core.models import AnalysisResult, Game, GameResult, MoveClassification, MoveSource
 from prepforge_chess.storage import codec
 from prepforge_chess.storage import sa_tables as t
 from prepforge_chess.storage.repositories.common import _insert, _json_dump, _json_load, _parse_critical_ply, _upsert
@@ -15,94 +15,28 @@ from prepforge_chess.storage.repositories.evaluations import EvaluationRepositor
 
 
 class GameRepository(EvaluationRepository):
-    def _save_moves_batched(self, conn: Connection, game: Game, result) -> None:
-        """Bulk portion of ``save_game`` (moves, positions, evals,
-        analysis row). Runs inside the caller's transaction; the game-metadata
-        upsert already happened in ``save_game``."""
-        annotated: List[MoveRecord] = [
-            move for move in game.moves if codec.move_needs_row(move)
-        ]
-
-        # 1. Positions and evaluations in bounded chunks. Evaluations are
-        # immutable snapshots deduped by their content fingerprint, so a
-        # re-analysis never rewrites a row another game references (D-01).
-        eval_ids = self.save_engine_evaluations_batched(
-            conn,
-            (
-                ((move.ply, slot), evaluation, fen)
-                for move in annotated
-                for slot, evaluation, fen in (
-                    ("before", move.engine_eval_before, move.fen_before),
-                    ("after", move.engine_eval_after, move.fen_after),
-                    ("best", move.best_move_eval, move.fen_before),
-                )
-            ),
-        )
-
-        # 2. Deterministic upsert of move rows by (game_id, ply) in one
-        # bulk statement. It replaces annotations on re-analysis; plies
-        # that no longer need a row (unclassified, uncommented) are
-        # deleted so the game never keeps stale annotations.
-        move_rows = [
+    def _save_move_notes(self, conn: Connection, game: Game) -> None:
+        """The notes an imported PGN carries on its mainline, one row per noted ply."""
+        rows = [
             {
                 "game_id": game.id,
                 "ply": move.ply,
-                "engine_eval_before_id": eval_ids.get((move.ply, "before")),
-                "engine_eval_after_id": eval_ids.get((move.ply, "after")),
-                "best_move_uci": move.best_move_uci,
-                "best_move_eval_id": eval_ids.get((move.ply, "best")),
-                "classification": move.classification.value,
+                "classification": MoveClassification.UNKNOWN.value,
                 "comment": move.comment,
-                "generated_comment": move.generated_comment,
                 "tags_json": _json_dump(move.tags) if move.tags else None,
                 "source": move.source.value,
             }
-            for move in annotated
+            for move in game.moves
+            if move.comment or move.tags
         ]
-        if move_rows:
-            # executemany-with-upsert is rejected on SQLite, so chunk the
-            # multi-row VALUES (12 columns per row; a 40-row chunk is 480
-            # variables, safely under the 999 cap on SQLite and trivially
-            # under the Postgres parameter cap). An 80-ply game is 2
-            # chunks — O(1) round-trips, not O(ply) — on both backends.
-            MOVE_CHUNK = 40
-            for chunk_start in range(0, len(move_rows), MOVE_CHUNK):
-                chunk = move_rows[chunk_start : chunk_start + MOVE_CHUNK]
-                stmt = _insert(conn, t.moves).values(chunk)
-                stmt = stmt.on_conflict_do_update(
-                    index_elements=["game_id", "ply"],
-                    set_={col: stmt.excluded[col] for col in chunk[0] if col not in ("game_id", "ply")},
-                )
-                conn.execute(stmt)
-        conn.execute(
-            delete(t.moves).where(
-                t.moves.c.game_id == game.id,
-                t.moves.c.ply.not_in(sorted({move.ply for move in annotated})),
-            )
-        )
-
-        if result is not None:
-            analysis_id = self._analysis_result_id(result)
-            _upsert(
-                conn,
-                t.analysis_results,
-                {
-                    "id": analysis_id,
-                    "game_id": result.game_id,
-                    "analyzed_at": result.analyzed_at,
-                    "engine": result.engine,
-                    "depth": result.depth,
-                    "summary_json": _json_dump(result.summary),
-                    "critical_ply": ",".join(str(p) for p in result.critical_ply),
-                    "quality_json": _json_dump(result.quality) if result.quality else None,
-                    "move_results": codec.encode_analysis_moves(result.move_results),
-                },
-                conflict=[t.analysis_results.c.id],
-                update_cols=(
-                    "analyzed_at", "engine", "depth", "summary_json", "critical_ply",
-                    "quality_json", "move_results",
-                ),
-            )
+        # executemany-with-upsert is rejected on SQLite, so the multi-row VALUES go in
+        # chunks well under its variable cap.
+        for start in range(0, len(rows), 100):
+            stmt = _insert(conn, t.moves).values(rows[start : start + 100])
+            conn.execute(stmt.on_conflict_do_update(
+                index_elements=["game_id", "ply"],
+                set_={col: stmt.excluded[col] for col in ("comment", "tags_json", "source")},
+            ))
 
     def save_game(
         self,
@@ -110,12 +44,11 @@ class GameRepository(EvaluationRepository):
         result: Optional[AnalysisResult] = None,
         owner_user_id: Optional[str] = None,
     ) -> None:
-        """Persist a game (+ the analysis result when given) in one transaction.
+        """Persist a game, or the analysis of a stored one, in one transaction.
 
-        The statement count stays near-constant in game length instead of
-        scaling per ply (see ``_save_moves_batched``). SQLite and PostgreSQL
-        share this path (``_insert`` picks the dialect). A re-save never
-        reassigns an existing owner.
+        An analysis is one row: the snapshot holds every grade, comment and
+        evaluation the app reads back, so nothing is written per move or per
+        position. A re-save never reassigns an existing owner.
         """
         now = datetime.now(timezone.utc)
         uci_blob = codec.game_uci_blob(game)
@@ -149,7 +82,10 @@ class GameRepository(EvaluationRepository):
                 ),
                 coalesce_cols=("owner_user_id",),
             )
-            self._save_moves_batched(conn, game, result)
+            if result is None:
+                self._save_move_notes(conn, game)
+            else:
+                self._save_analysis(conn, result)
 
     def save_imported_game(
         self, game: Game, owner_user_id: Optional[str], signature: str,
@@ -188,38 +124,46 @@ class GameRepository(EvaluationRepository):
             if owner_user_id is not None and row["owner_user_id"] != owner_user_id:
                 return None
 
-            move_rows = conn.execute(
-                select(t.moves).where(t.moves.c.game_id == game_id).order_by(t.moves.c.ply)
-            ).mappings().all()
-            eval_ids: List[Optional[int]] = []
-            for move_row in move_rows:
-                eval_ids.extend(
-                    [
-                        move_row["engine_eval_before_id"],
-                        move_row["engine_eval_after_id"],
-                        move_row["best_move_eval_id"],
-                    ]
-                )
-            evals = self._load_evaluations(conn, eval_ids)
-        return self._game_from_rows(row, move_rows, evals, render_pgn=render_pgn)
+            notes = self._move_notes(conn, [game_id], explained=render_pgn)
+        return self._game_from_rows(row, notes[game_id], render_pgn=render_pgn)
 
-    def _game_from_rows(self, row, move_rows, evals, *, render_pgn: bool = False) -> Game:
-        uci_list = codec.decode_uci_sequence(row["uci_blob"])
-        annotations: Dict[int, Dict[str, Any]] = {}
-        for move_row in move_rows:
-            annotations[int(move_row["ply"])] = {
-                "source": move_row["source"],
-                "classification": move_row["classification"],
-                "comment": move_row["comment"],
-                "generated_comment": move_row["generated_comment"],
-                "tags": _json_load(move_row["tags_json"], []),
-                "engine_eval_before": evals.get(move_row["engine_eval_before_id"]),
-                "engine_eval_after": evals.get(move_row["engine_eval_after_id"]),
-                "best_move_uci": move_row["best_move_uci"],
-                "best_move_eval": evals.get(move_row["best_move_eval_id"]),
+    def _move_notes(self, conn: Connection, game_ids: List[str], *, explained: bool) -> Dict[str, Dict[int, Dict[str, Any]]]:
+        """Each game's stored notes by ply, with the latest analysis' explanations when
+        ``explained``. Analyses saved before the snapshot was the only copy also have their
+        explanations here; those stand in where no snapshot can be read."""
+        m, ar = t.moves, t.analysis_results
+        notes: Dict[str, Dict[int, Dict[str, Any]]] = {game_id: {} for game_id in game_ids}
+        for row in conn.execute(
+            select(m.c.game_id, m.c.ply, m.c.source, m.c.comment, m.c.generated_comment, m.c.tags_json)
+            .where(m.c.game_id.in_(game_ids))
+        ).mappings():
+            notes[row["game_id"]][int(row["ply"])] = {
+                "source": row["source"], "comment": row["comment"], "tags": _json_load(row["tags_json"], []),
+                "generated_comment": row["generated_comment"] if explained else None,
             }
-        for ply in range(1, len(uci_list) + 1):
-            annotations.setdefault(ply, {"source": row["source"]})
+        if not explained:
+            return notes
+        ranked = select(
+            ar.c.game_id, ar.c.move_results,
+            func.row_number().over(
+                partition_by=ar.c.game_id, order_by=(ar.c.analyzed_at.desc(), ar.c.id.desc())
+            ).label("rn"),
+        ).where(ar.c.game_id.in_(game_ids)).subquery()
+        for game_id, snapshot in conn.execute(
+            select(ranked.c.game_id, ranked.c.move_results).where(ranked.c.rn == 1)
+        ).all():
+            try:
+                moves = codec.decode_analysis_moves(snapshot)
+            except ValueError:
+                continue
+            for move in moves:
+                note = notes[game_id].setdefault(move.ply, {"source": move.source.value})
+                note["generated_comment"] = move.generated_comment
+        return notes
+
+    def _game_from_rows(self, row, notes: Dict[int, Dict[str, Any]], *, render_pgn: bool = False) -> Game:
+        uci_list = codec.decode_uci_sequence(row["uci_blob"])
+        annotations = {ply: notes.get(ply) or {"source": row["source"]} for ply in range(1, len(uci_list) + 1)}
         moves = codec.rebuild_moves(row["initial_fen"], uci_list, annotations)
 
         game = Game(
@@ -266,15 +210,9 @@ class GameRepository(EvaluationRepository):
                 if not rows:
                     return
                 ids = [row["id"] for row in rows]
-                move_rows = conn.execute(select(t.moves).where(t.moves.c.game_id.in_(ids))
-                                         .order_by(t.moves.c.ply)).mappings().all()
-                evals = self._load_evaluations(conn, (move[key] for move in move_rows for key in
-                    ("engine_eval_before_id", "engine_eval_after_id", "best_move_eval_id")))
-            by_game = {game_id: [] for game_id in ids}
-            for move in move_rows:
-                by_game[move["game_id"]].append(move)
+                notes = self._move_notes(conn, ids, explained=render_pgn)
             for row in rows:
-                yield self._game_from_rows(row, by_game[row["id"]], evals, render_pgn=render_pgn)
+                yield self._game_from_rows(row, notes[row["id"]], render_pgn=render_pgn)
             cursor = (rows[-1]["created_at"], rows[-1]["id"])
 
     def list_games(self, owner_user_id: Optional[str] = None) -> List[Game]:
@@ -324,28 +262,30 @@ class GameRepository(EvaluationRepository):
             return int(result.rowcount or 0)
 
     def save_analysis_result(self, result: AnalysisResult) -> None:
-        analysis_id = self._analysis_result_id(result)
         with self.engine.begin() as conn:
-            _upsert(
-                conn,
-                t.analysis_results,
-                {
-                    "id": analysis_id,
-                    "game_id": result.game_id,
-                    "analyzed_at": result.analyzed_at,
-                    "engine": result.engine,
-                    "depth": result.depth,
-                    "summary_json": _json_dump(result.summary),
-                    "critical_ply": ",".join(str(p) for p in result.critical_ply),
-                    "quality_json": _json_dump(result.quality) if result.quality else None,
-                    "move_results": codec.encode_analysis_moves(result.move_results),
-                },
-                conflict=[t.analysis_results.c.id],
-                update_cols=(
-                    "analyzed_at", "engine", "depth", "summary_json", "critical_ply",
-                    "quality_json", "move_results",
-                ),
-            )
+            self._save_analysis(conn, result)
+
+    def _save_analysis(self, conn: Connection, result: AnalysisResult) -> None:
+        _upsert(
+            conn,
+            t.analysis_results,
+            {
+                "id": self._analysis_result_id(result),
+                "game_id": result.game_id,
+                "analyzed_at": result.analyzed_at,
+                "engine": result.engine,
+                "depth": result.depth,
+                "summary_json": _json_dump(result.summary),
+                "critical_ply": ",".join(str(p) for p in result.critical_ply),
+                "quality_json": _json_dump(result.quality) if result.quality else None,
+                "move_results": codec.encode_analysis_moves(result.move_results),
+            },
+            conflict=[t.analysis_results.c.id],
+            update_cols=(
+                "analyzed_at", "engine", "depth", "summary_json", "critical_ply",
+                "quality_json", "move_results",
+            ),
+        )
 
     def list_analyzed_games(
         self,

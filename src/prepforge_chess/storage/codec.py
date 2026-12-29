@@ -512,21 +512,6 @@ def stored_move_signature(initial_fen: Optional[str], uci_blob: str) -> bytes:
     return move_signature_digest(signature)
 
 
-def move_needs_row(move: MoveRecord) -> bool:
-    """True when a ply carries anything that cannot be rebuilt from UCI + FEN."""
-    return bool(
-        move.classification is not MoveClassification.UNKNOWN
-        or move.comment
-        or move.generated_comment
-        or move.tags
-        or move.engine_eval_before is not None
-        or move.engine_eval_after is not None
-        or move.best_move_eval is not None
-        or move.best_move_uci
-        or move.source not in (MoveSource.IMPORTED_PGN, MoveSource.LICHESS_GAME, MoveSource.HUMAN_GAME)
-    )
-
-
 def export_pgn(game: Game) -> str:
     """Keep the imported tree, overlaying authoritative mainline annotations."""
     board = Board(game.initial_fen)
