@@ -556,6 +556,14 @@ describe("eval chart helpers", () => {
     ).toContain("+M");
   });
 
+  it("numbers the moves of a game that starts from a position as the game does", () => {
+    const { view, analysisState } = setup();
+    analysisState.analysis = { moves: [
+      { ply: 1, move_number: 40, side: "black", san: "Kd7" }, { ply: 2, move_number: 41, side: "white", san: "e4" }] };
+    expect(String(view.evalChartTooltipHtml({ ply: 1, san: "Kd7", score_cp: 0 }))).toContain("40… <b>Kd7</b>");
+    expect(String(view.evalChartTooltipHtml({ ply: 2, san: "e4", score_cp: 0 }))).toContain("41. <b>e4</b>");
+  });
+
   it("names the mate distance and a checkmate on the board", () => {
     const { view } = setup();
     expect(

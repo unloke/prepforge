@@ -169,6 +169,11 @@ describe("phases", () => {
     expect(phases[0].white).toBeGreaterThan(phases[0].black);
     expect(phases[0].errors).toEqual({ white: 0, black: 1 });
   });
+
+  it("counts from the game's own first move", () => {
+    const later = MOVES.map((move) => ({ ...move, move_number: move.move_number + 40 }));
+    expect(phaseBreakdown(GRAPH, later)[0].moves).toBe("41–43");
+  });
 });
 
 // The shape analyze-book.js caches: one child per (parent node, uci).

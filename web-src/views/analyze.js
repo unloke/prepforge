@@ -8,7 +8,7 @@ import "./analyze-chart.css";
 import "./analyze-report.css";
 import { createMoveTreeRenderer } from "./shared/movetree.js";
 import { escapePgnValue, pgnHeaderTags, treeToMovetext } from "../analyze-pgn.js";
-import { paintFindGreat, renderReportBlock, reportGradeOf } from "./analyze-report.js";
+import { moveRef, paintFindGreat, renderReportBlock, reportGradeOf } from "./analyze-report.js";
 import { createAnalyzePlates } from "./analyze-plates.js";
 import { paintSavedLine } from "./analyze-saved-line.js";
 import { createReviewBar } from "./analyze-review.js";
@@ -190,9 +190,9 @@ export function createAnalyzeView({
     const raw = String(point.classification || "").toLowerCase();
     const label = raw ? raw.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : "";
     const glyph = raw ? classBadgeSymbol(point.classification) : "";
-    const san = String(point.san || "?");
-    const moveNo = point.ply > 0 ? `${Math.ceil(point.ply / 2)}${point.ply % 2 ? "." : "…"} ` : "";
-    return html`${moveNo}<b>${san}</b> · ${formatPointEval(point)}${label ? ` · ${glyph} ${label}` : ""}${isCurrent ? " · current" : ""}`;
+    // The game's own numbering: one that starts from a FEN need not start at move 1.
+    const [number, san] = moveRef((analysisState.analysis?.moves || [])[point.ply - 1], point.ply, point.san || "?");
+    return html`${point.ply > 0 ? `${number} ` : ""}<b>${san}</b> · ${formatPointEval(point)}${label ? ` · ${glyph} ${label}` : ""}${isCurrent ? " · current" : ""}`;
   }
 
   // The report's jumps: a move of the game, or the next move of one grade by one
