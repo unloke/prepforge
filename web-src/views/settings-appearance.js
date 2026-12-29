@@ -60,7 +60,6 @@ const SEG_BINDINGS = [
   ["settings-board-radius-seg", "boardRadius"],
   ["settings-mark-style-seg", "markStyle"],
   ["settings-ui-font-seg", "uiFont"],
-  ["settings-font-scale-seg", "fontScale"],
   ["settings-density-seg", "density"],
   ["settings-radius-seg", "radius"],
   ["settings-motion-seg", "motion"],
