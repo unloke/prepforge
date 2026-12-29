@@ -10,6 +10,7 @@
 // reads the edit from the device meanwhile.
 
 import { buildState } from "./core/state.js";
+import { positionKey } from "./board/move-motion.js";
 import { OUTBOX_TAB_ID } from "./core/api.js";
 import { getBuildTree, invalidateBuildTree } from "./build-tree.js";
 
@@ -198,4 +199,15 @@ function insertNode(node) {
 export function isBuildNodeOff(node) {
   for (let n = node; n; n = buildState.buildNodeById.get(n.parent_id)) if (n.is_enabled === false) return true;
   return false;
+}
+
+// Whether some line goes on from the node's position, whatever order of moves
+// reached it. The positions are read once, at the first question.
+export function continuedElsewhere(children) {
+  let keys = null;
+  const read = () => new Set([...children].flatMap(([id, moves]) => {
+    const node = moves.some((move) => !isBuildNodeOff(move)) && buildState.buildNodeById.get(id);
+    return node ? [positionKey(node.fen)] : [];
+  }));
+  return (node) => (keys ??= read()).has(positionKey(node.fen));
 }

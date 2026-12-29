@@ -9,7 +9,7 @@ import { resetState } from "./state/state-view.fixture.js";
 import { indexBuildNodes } from "./build-tree.js";
 import { deleteBuildNodeLocal, drawOnBuildNode, editBuild, enableBuildNode, makeBuildMainline, noteBuildNode, queueBuildAdd,
   undoBuildEdit } from "./build-entry.js";
-import { hasPendingBuildOpsFor, isBuildNodeOff, queueBuildOp, reapplyBuildOps, resolveBuildId } from "./build-ops.js";
+import { continuedElsewhere, hasPendingBuildOpsFor, isBuildNodeOff, queueBuildOp, reapplyBuildOps, resolveBuildId } from "./build-ops.js";
 import { createSyncController } from "./controllers/sync.js";
 import { composeOutboxMerge } from "./outbox-state.js";
 import { buildOutbox } from "./build-outbox.js";
@@ -358,6 +358,16 @@ describe("notes, drawings and switches", () => {
     for (const id of ["e5", "nf3"]) at(id).is_enabled = false;
     enableBuildNode(at("e5"), true);
     expect(isBuildNodeOff(at("nf3"))).toBe(false);
+  });
+
+  it("know a position the opponent reaches by another order of moves", () => {
+    // The clocks differ between the two orders; the position is the same.
+    const children = new Map([[at("e5").id, [at("nf3")]]]);
+    const answered = (fen) => continuedElsewhere(children)({ fen });
+    expect(answered(at("e5").fen.replace(/ \d+ \d+$/, " 7 9"))).toBe(true);
+    expect(answered(at("nf3").fen)).toBe(false);
+    enableBuildNode(at("nf3"), false);
+    expect(answered(at("e5").fen)).toBe(false);
   });
 
   it("leave out characters no database keeps", async () => {

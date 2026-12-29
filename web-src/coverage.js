@@ -2,7 +2,7 @@ import { positionOutcome } from "./chess-local.js";
 import { Chess } from "chess.js";
 import { prepKey as fenPosKey } from "./prep-match.js";
 
-export const COVERAGE_ALGORITHM_VERSION = "coverage-first-gap-v5";
+export const COVERAGE_ALGORITHM_VERSION = "coverage-first-gap-v6";
 export const DEFAULT_MAX_DEPTH = 16;
 export const DEFAULT_MAX_NODES = 200;
 export const DEFAULT_MIN_REACH = 0.005;
@@ -102,16 +102,11 @@ function ownReplies(walk, nodeId, validatedEdges) {
   return [];
 }
 
-function opponentChild(walk, node, uci) {
-  const direct = (walk.children.get(node.id) || []).find((n) => n.uci === uci);
-  if (direct) return { parent: node, child: direct, viaTransposition: false };
-  if (!node?.fen || !walk.byPosKey) return null;
-  for (const alt of walk.byPosKey.get(fenPosKey(node.fen)) || []) {
-    if (alt.id === node.id) continue;
-    const found = (walk.children.get(alt.id) || []).find((n) => n.uci === uci);
-    if (found) return { parent: alt, child: found, viaTransposition: true };
-  }
-  return null;
+// Where the repertoire stands after this move: its own node, or the same
+// position reached by another order of moves.
+function opponentChild(walk, node, uci, fenAfter) {
+  return (walk.children.get(node.id) || []).find((n) => n.uci === uci)
+    || walk.byPosKey.get(fenPosKey(fenAfter))?.[0] || null;
 }
 
 function pathTo(walk, nodeId) {
@@ -219,9 +214,8 @@ export async function runCoverageScan({
     for (const [uci, rawProb] of probabilities) {
       const prob = rawProb * scale;
       if (!prob) continue;
-      const found = opponentChild(walk, node, uci);
-      const child = found?.child || null;
-      if (child) validateChild(found.parent, child, validatedEdges);
+      const child = opponentChild(walk, node, uci, legal.get(uci).after);
+      if (child?.uci) validateChild(walk.byId.get(child.parent_id), child, validatedEdges);
       const impact = reach * prob;
       // The played edge determines the clocks, even for a transposed child.
       if (recordTerminal(position(legal.get(uci).after).terminal, impact)) continue;
@@ -236,7 +230,6 @@ export async function runCoverageScan({
           const gapId = `${nodeId}:${uci}`;
           const gap = {
             gapId, nodeId, scopeId: rootNodeId, fen: node.fen, depth: node.depth || 0,
-            existingOpponentNodeId: child?.id ?? null,
             kind: child ? "missing_reply" : "missing_branch",
             reach, prob, impact, moveUci: uci, moveSan: legal.get(uci).san,
             pathUcis: path.map((n) => n.uci), pathSans: path.map((n) => n.san || n.uci),
@@ -245,7 +238,7 @@ export async function runCoverageScan({
           gaps.push(gap);
         }
       } else {
-        enqueue(child.id, impact, ply + 1, transposed || found.viaTransposition);
+        enqueue(child.id, impact, ply + 1, transposed || child.parent_id !== nodeId);
       }
     }
     scannedNodes += 1;
@@ -268,13 +261,9 @@ export async function runCoverageScan({
       const node = walk.byId.get(nodeId);
       const info = position(node.fen);
       if (recordTerminal(info.terminal, reach)) continue;
-      if (ply >= maxDepth) {
+      // Answered up to here, and at the end of the range or too rare to follow further.
+      if (ply && (ply >= maxDepth || reach < minReach)) {
         coveredMass += reach;
-        continue;
-      }
-      if (reach < minReach) {
-        unknownMass += reach;
-        reasons.add("reach");
         continue;
       }
       if (info.side === myColor) {
