@@ -151,13 +151,12 @@ async function openTeamDetail(teamId) {
     renderTeamInviteFooter(detail.invite);
   }
   membersEl.innerHTML = html`${members.map((m) => {
-    const name = m.display_name || m.lichess_username || "Member";
+    const name = m.display_name;
     const sub = m.lichess_username ? html`<span class="sub">${m.lichess_username}</span>` : "";
-    const initial = Array.from(m.display_name || m.lichess_username || "M")[0].toUpperCase();
+    const initial = Array.from(name)[0].toUpperCase();
     const isMe = m.user_id === appState.accountUserId;
     const isOwner = m.role === "owner";
     const uid = m.user_id;
-    const uname = m.display_name || m.lichess_username || "Member";
     // Owner row is fixed. Managers get an inline role control on every other row
     // (incl. their own, so an admin can step down) plus remove; a plain member only
     // sees a read-only badge and a Leave button on their own row. The server
@@ -167,10 +166,10 @@ async function openTeamDetail(teamId) {
       tail = html`<span class="team-role-badge r-owner">${teamRoleLabel("owner")}</span>`;
     } else if (canManage) {
       const opts = ["member", "admin"].map((r) => html`<option value="${r}"${m.role === r ? " selected" : ""}>${teamRoleLabel(r)}</option>`);
-      const removeBtn = html`<button type="button" class="btn icon team-remove" data-user-id="${uid}" data-user-name="${uname}" data-self="${isMe ? "1" : "0"}"${isMe ? "" : html` title="Remove member" aria-label="Remove ${uname}"`}>${isMe ? "Leave" : "×"}</button>`;
-      tail = html`<select class="team-role-select" data-user-id="${uid}" aria-label="Role for ${uname}">${opts}</select>${removeBtn}`;
+      const removeBtn = html`<button type="button" class="btn icon team-remove" data-user-id="${uid}" data-user-name="${name}" data-self="${isMe ? "1" : "0"}"${isMe ? "" : html` title="Remove member" aria-label="Remove ${name}"`}>${isMe ? "Leave" : "×"}</button>`;
+      tail = html`<select class="team-role-select" data-user-id="${uid}" aria-label="Role for ${name}">${opts}</select>${removeBtn}`;
     } else {
-      const leaveBtn = isMe ? html`<button type="button" class="btn icon team-remove" data-user-id="${uid}" data-user-name="${uname}" data-self="1">Leave</button>` : "";
+      const leaveBtn = isMe ? html`<button type="button" class="btn icon team-remove" data-user-id="${uid}" data-user-name="${name}" data-self="1">Leave</button>` : "";
       tail = html`<span class="team-role-badge r-${m.role}">${teamRoleLabel(m.role)}</span>${leaveBtn}`;
     }
     return html`<div class="mem-row team-member-row"><span class="avatar sm" aria-hidden="true">${initial}</span><span class="mem-id"><span class="name">${name}${isMe ? html` <span class="sub">(you)</span>` : ""}</span>${sub}</span><span class="team-member-tail">${tail}</span></div>`;

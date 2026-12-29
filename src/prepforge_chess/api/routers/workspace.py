@@ -28,7 +28,7 @@ from prepforge_chess.api.conditional import conditional_get
 from prepforge_chess.api.access import ACCESS_DENIED, editable_repertoire, owned_repertoire, require_access
 from prepforge_chess.api.config import Settings, get_settings
 from prepforge_chess.api.db import get_db
-from prepforge_chess.api.deps import current_owner, get_repository, registered_user
+from prepforge_chess.api.deps import current_owner, get_repository, member_name, registered_user
 from prepforge_chess.api.models import LinkedAccount, User
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.routers.teams import user_team_ids
@@ -226,7 +226,8 @@ def list_repertoires(
             for row in rows
         ],
         "shared": [
-            {key: item[key] for key in ("id", "name", "color", "role", "team_id", "owner_display_name")}
+            {**{key: item[key] for key in ("id", "name", "color", "role", "team_id")},
+             "owner_display_name": member_name(item["owner_display_name"], item["owner_email"])}
             for item in repo.list_shared_with(owner)
         ],
     }

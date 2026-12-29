@@ -30,7 +30,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from prepforge_chess.api.db import get_db
-from prepforge_chess.api.deps import current_user, get_repository, registered_user
+from prepforge_chess.api.deps import current_user, get_repository, member_name, registered_user
 from prepforge_chess.api.models import LinkedAccount, Team, TeamInvite, TeamMember, User
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.security import decrypt_token, encrypt_token
@@ -272,6 +272,9 @@ def team_detail(
         .where(TeamMember.team_id == team_id)
         .order_by(TeamMember.created_at)
     ).all()
+    # Repertoires are shared here only while their owner is a member, so this names
+    # those too.
+    names = {u.id: member_name(u.display_name, u.email) for _, u in members}
     # A member with several linked identities shows their primary one: it is
     # ordered last, so it is the value the dict keeps.
     lichess_by_user = {
@@ -284,16 +287,11 @@ def team_detail(
         ).scalars()
     }
     shared = repo.list_repertoires_shared_to_team(team_id)
-    owner_ids = {item["owner_user_id"] for item in shared}
-    owners_by_id = {}
-    if owner_ids:
-        owners = db.execute(select(User).where(User.id.in_(owner_ids))).scalars().all()
-        owners_by_id = {u.id: u for u in owners}
     out = _team_out(db, team, me.role, len(members))
     out["members"] = [
         {
             "user_id": u.id,
-            "display_name": u.display_name,
+            "display_name": names[u.id],
             "lichess_username": lichess_by_user.get(u.id),
             "role": m.role.value,
         }
@@ -308,9 +306,7 @@ def team_detail(
             "role": item["role"],
             "fen": item["fen"],
             "last_move": item["last_move"],
-            "owner_display_name": owners_by_id[item["owner_user_id"]].display_name
-            if item["owner_user_id"] in owners_by_id
-            else None,
+            "owner_display_name": names.get(item["owner_user_id"]),
         }
         for item in shared
     ]
@@ -378,7 +374,7 @@ def add_member(
     target = db.get(User, target_link.user_id)
     return {
         "user_id": target_link.user_id,
-        "display_name": target.display_name if target else None,
+        "display_name": member_name(target.display_name, target.email) if target else None,
         "lichess_username": target_link.provider_user_id,
         "role": role.value,
     }

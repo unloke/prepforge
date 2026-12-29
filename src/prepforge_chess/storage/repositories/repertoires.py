@@ -864,7 +864,8 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         with self.engine.connect() as conn:
             rows = conn.execute(
                 select(reps.c.id, reps.c.name, reps.c.color, reps.c.owner_user_id,
-                       t.users.c.display_name.label("owner_name"), acc.c.team_id, acc.c.role)
+                       t.users.c.display_name.label("owner_name"), t.users.c.email.label("owner_email"),
+                       acc.c.team_id, acc.c.role)
                 .select_from(acc.join(reps, reps.c.id == acc.c.repertoire_id)
                              .outerjoin(t.users, t.users.c.id == reps.c.owner_user_id))
                 .where(granted_to(user_id))
@@ -878,6 +879,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 best[r["id"]] = {
                     "id": r["id"], "name": r["name"], "color": r["color"],
                     "owner_user_id": r["owner_user_id"], "owner_display_name": r["owner_name"],
+                    "owner_email": r["owner_email"],
                     "team_id": r["team_id"], "role": r["role"],
                 }
         return list(best.values())

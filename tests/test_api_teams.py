@@ -131,6 +131,20 @@ def test_add_member_by_lichess_and_list(client):
     assert next(m for m in detail["members"] if m["user_id"] == member_id)["lichess_username"] == "MemberHandle"
 
 
+def test_members_without_a_chosen_name_are_told_apart(client):
+    """An e-mail sign-up never asks for a name. The team, the shared repertoire and
+    the Library call each person what discussions already call them."""
+    member_client = _new_client()
+    team_id, _member_id = _setup_owner_and_member(client, member_client)
+    rep_id = _create_rep(client, "Shared")
+    client.post("/api/repertoires/access", headers=csrf_headers(client),
+                json={"repertoire_id": rep_id, "team_id": team_id, "role": "view"})
+    detail = member_client.get(f"/api/teams/{team_id}").json()
+    assert [m["display_name"] for m in detail["members"]] == ["owner", "member"]
+    assert detail["shared_repertoires"][0]["owner_display_name"] == "owner"
+    assert member_client.get("/api/repertoires").json()["shared"][0]["owner_display_name"] == "owner"
+
+
 def test_add_member_case_insensitive_handle(client):
     _register(client, "owner@example.com")
     team_id = _create_team(client)

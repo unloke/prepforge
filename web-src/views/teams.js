@@ -265,7 +265,7 @@ export function createTeamsView({
         const id = item.id;
         const name = item.name;
         const isMine = item.owner_user_id === appState.accountUserId;
-        const owner = isMine ? "You" : item.owner_display_name || "Member";
+        const owner = isMine ? "You" : item.owner_display_name;
         // Your own share: its role is a control. Someone else's: the role as a
         // badge (what it allows on hover), and Copy where it is allowed. Stop
         // sharing is the owner's and the team's managers' (server-enforced).
