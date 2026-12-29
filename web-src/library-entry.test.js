@@ -32,6 +32,24 @@ describe("Library PGN import dialog", () => {
     expect(hydrateBuild).not.toHaveBeenCalled();
     expect(setStatus).not.toHaveBeenCalled();
   });
+  it("opens on the side and name of a repertoire this app exported", async () => {
+    const own = '[Event "PrepForge Repertoire"]\n[White "Opponent"]\n[Black "My Sicilian"]\n[PrepForgeColor "black"]\n\n1. e4 c5 *';
+    await promptImportRepertoireFromPgn(own, { defaultName: "my-sicilian" });
+    expect(form.fields.slice(0, 2).map((field) => field.default)).toEqual(["My Sicilian", "black"]);
+    await promptImportRepertoireFromPgn('[Event "Najdorf"]\n[Black "Repertoire"]\n[PrepForgeColor "black"]\n\n1. e4 c5 *');
+    expect(form.fields.slice(0, 2).map((field) => field.default)).toEqual(["Najdorf", "black"]);
+  });
+  it("names a study from its file as it does from a paste, and any other file by its file name", async () => {
+    await promptImportRepertoireFromPgn('[Event "Italian: Chapter 1"]\n[StudyName "Italian"]\n\n1. e4 *', { defaultName: "lichess_study_italian" });
+    expect(form.fields.slice(0, 2).map((field) => field.default)).toEqual(["Italian", "white"]);
+    await promptImportRepertoireFromPgn('[Event "Rated game"]\n\n1. e4 *', { defaultName: "my games" });
+    expect(form.fields[0].default).toBe("my games");
+  });
+  it("refuses a PGN over the size limit without uploading it", async () => {
+    await promptImportRepertoireFromPgn();
+    await expect(form.onSubmit({ pgn: "x".repeat(1_000_001) }, vi.fn())).rejects.toThrow("over 1 MB");
+    expect(postJson).not.toHaveBeenCalled();
+  });
   it("imports valid PGN, closes on success and quotes the name in the toast", async () => {
     await promptImportRepertoireFromPgn();
     const payload = { repertoire_id: "imported", name: "Imported game", selected_node_id: "root" };

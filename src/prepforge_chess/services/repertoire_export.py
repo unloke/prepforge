@@ -588,6 +588,7 @@ class RepertoireExportService:
             ("White", "Repertoire" if repertoire.color is Color.WHITE else "?"),
             ("Black", "Repertoire" if repertoire.color is Color.BLACK else "?"),
             ("Result", "*"),
+            ("PrepForgeColor", repertoire.color.value),
         ]
         if repertoire.root_fen != STARTING_FEN:
             headers.append(("SetUp", "1"))

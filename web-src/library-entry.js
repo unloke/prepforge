@@ -7,6 +7,7 @@ import { hooks } from "./core/hooks.js";
 import { showInputModal } from "./core/modals.js";
 import { localDateString } from "./core/api.js";
 import { leftOutNote } from "./plural.js";
+import { MAX_PGN_CHARS } from "./generated/shared-constants.js";
 import { localBoardInfo } from "./chess-local.js";
 
 // The Library (dashboard) page: its lazy chunk, the listing load, and importing
@@ -193,10 +194,22 @@ export function refreshDashboardRepertoires() {
   return dashboardView.loadDashboardRepertoires();
 }
 
+const pgnTag = (pgn, name) => new RegExp(`^\\[${name}\\s+"([^"]+)"`, "im").exec(pgn)?.[1].trim();
+// The side this app's own export names; null for any other PGN.
+const exportedColor = (pgn) => /^(?:white|black)$/.exec(pgnTag(pgn, "PrepForgeColor"))?.[0] || null;
+
+// The name a study or this app's own export carries, null for other PGNs.
+function titleFromPgn(pgn) {
+  const color = exportedColor(pgn);
+  // A whole tree names it in the player's tag, a single line in the event.
+  const own = color && [pgnTag(pgn, "Event"), pgnTag(pgn, color)].find((tag) => tag && !/^(?:PrepForge )?Repertoire$/.test(tag));
+  return (pgnTag(pgn, "StudyName") || own)?.slice(0, 80) || null;
+}
+
 export function defaultRepertoireNameFromPgn(pgnText) {
   const pgn = String(pgnText || "");
-  const study = pgn.match(/\[StudyName\s+"([^"]+)"/i);
-  if (study) return study[1].trim().slice(0, 80);
+  const title = titleFromPgn(pgn);
+  if (title) return title;
   const event = pgn.match(/\[Event\s+"([^"]+)"/i);
   if (event) return event[1].trim().slice(0, 80);
   const white = pgn.match(/\[White\s+"([^"]+)"/i);
@@ -206,6 +219,7 @@ export function defaultRepertoireNameFromPgn(pgnText) {
 }
 
 export async function importRepertoireFromPgnText(pgnText, { name, color, selectEnd = false }) {
+  if (pgnText.length > MAX_PGN_CHARS) throw new Error(`This PGN is over ${MAX_PGN_CHARS / 1e6} MB. Split it.`);
   if (!(await ensureSession())) throw new Error("Could not save. Try again.");
   const payload = await postJson("/api/repertoires/import-pgn", {
     pgn: pgnText,
@@ -250,8 +264,8 @@ export async function promptImportRepertoireFromPgn(pgnText = "", {
       );
     },
     fields: [
-      { name: "name", label: "Name", default: defaultName },
-      repertoireColorField(defaultColor),
+      { name: "name", label: "Name", default: titleFromPgn(initialPgn) || defaultName },
+      repertoireColorField(exportedColor(initialPgn) || defaultColor),
       ...(fromGame ? [{ type: "note", name: "position", label: initialPgn.slice(0, -1).trim() || "Starting position" }] : []),
       ...(initialPgn ? [] : [{ name: "pgn", label: "PGN", type: "textarea", default: "" }]),
     ],
@@ -264,6 +278,12 @@ export async function promptImportRepertoireFromPgn(pgnText = "", {
       if (!customName && nameInput && values.pgn?.trim()) {
         const guessed = defaultRepertoireNameFromPgn(values.pgn);
         if (guessed !== "Imported game") nameInput.value = guessed;
+      }
+      const color = exportedColor(values.pgn || "");
+      const colorInput = overlay.querySelector('[name="color"]');
+      if (color && colorInput && colorInput.dataset.pgnColor !== color) {
+        colorInput.dataset.pgnColor = color; // once: the user may still change it
+        colorInput.value = color;
       }
       const input = typeof document !== "undefined" ? document.getElementById("dashboard-import-input") : null;
       const footer = overlay.querySelector(".modal-footer");

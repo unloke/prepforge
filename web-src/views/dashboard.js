@@ -9,6 +9,7 @@ export { mountOpeningStart } from "../opening-start.js";
 import { repertoireLimitMessage } from "../repertoire-limit.js";
 import { loadTeamDirectory } from "../team-directory.js";
 import { reveal } from "../list-enter.js";
+import { readTextFile } from "../read-text-file.js";
 import { createLibraryRows } from "./library-rows.js";
 import { acceptRepertoireListing, fetchRepertoireListing, refreshRepertoireListing } from "../repertoire-listing.js";
 // Dashboard tab rendering (lazy-loaded from app.js).
@@ -49,10 +50,14 @@ function bindDropZone(element, onFile) {
 // repertoire name search): a pure client-side predicate over the cached
 // /api/repertoires listing. Own rows match on their production fields (name,
 // color, shared, is_active); received shared rows carry `sharedRow`. Filtering never refetches or reshapes a row.
+// "caro kann" finds "Caro-Kann", "grunfeld" finds "Grünfeld".
+const foldText = (text) => String(text || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
 export function filterLibraryRows(rows, { filter = "all", query = "" } = {}) {
-  const q = query.trim().toLowerCase();
+  const q = foldText(query);
   return (rows || []).filter((item) => {
-    if (q && !String(item.name || "").toLowerCase().includes(q)) return false;
+    if (q && !foldText(item.name).includes(q)) return false;
     if (filter === "all") return true;
     if (filter === "shared") return item.sharedRow === true || item.shared === true;
     if (filter === "disabled") return item.is_active === false;
@@ -620,7 +625,7 @@ export function createDashboardView({
     }
     let text;
     try {
-      text = await file.text();
+      text = await readTextFile(file);
     } catch (_) {
       setStatus("Could not read file");
       return;

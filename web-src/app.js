@@ -78,6 +78,7 @@ import { preloadCoach } from "./coach/coach-loader.js";
 import { createAccountEntry } from "./account-entry.js";
 import { bindEvalChart, createAnalyzeView, ensureAnalyzeView, ensureMoveTreeRenderer, preloadAnalyzeView,
   renderAnalysisTree, analyzeView, refreshReportFromBook } from "./views/analyze-loader.js";
+import { readTextFile } from "./read-text-file.js";
 import { createAnalyzeEntry, analysisRecallSeq } from "./controllers/analyze-entry.js";
 
 // A controller chunk loaded on first use. `via(name)` calls straight through once it
@@ -1136,7 +1137,7 @@ async function fillPgnInputFromFile(file) {
   analysisState.analysisFileSeq = sourceSeq;
   const isCurrent = () => analysisState.analysisFileSeq === sourceSeq && ownerId === currentOwnerId();
   try {
-    const text = await file.text();
+    const text = await readTextFile(file);
     if (!isCurrent()) return;
     document.getElementById("pgn-input").value = text;
     await openPgnInput(pgnOpenDeps);
