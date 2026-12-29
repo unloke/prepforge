@@ -351,7 +351,10 @@ async function ensureReplayView() {
       boardRenderers: { parseFenBoard, pieceSvg },
       isOwnAccount: (account) => {
         const name = String(account || "").toLowerCase();
-        return lichessAccounts().some((linked) => String(linked.username || "").toLowerCase() === name);
+        // With no linked account, the one name typed into Games is the player's own.
+        const typed = gamesSourceSelection().external;
+        const own = lichessAccounts().length ? lichessAccounts().map((linked) => linked.username) : typed.length === 1 ? typed : [];
+        return own.some((mine) => String(mine || "").toLowerCase() === name);
       },
       getReplayFilter: () => replayState.replayFilter,
       getOpenGameIndex: () => replayState.replayOpenIndex,

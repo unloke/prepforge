@@ -265,7 +265,7 @@ export function createReplayView({
     return html`<span class="res ${cls}" title="${word}">${displayReplayResult(game.result)}</span>`;
   }
 
-  // "You" only for games fetched from one of the user's own linked accounts;
+  // "You" only for games fetched from one of the user's own accounts;
   // an external player's games name that player.
   function subjectName(game) {
     return isOwnAccount(game.source_account) ? "You" : game[game.user_color] || "?";
@@ -285,7 +285,7 @@ export function createReplayView({
   }
 
   function accountTitle(account) {
-    return isOwnAccount(account) ? "Fetched from this linked account" : "Fetched from this Lichess player";
+    return isOwnAccount(account) ? "Fetched from your account" : "Fetched from this Lichess player";
   }
 
   function renderReplayRow(game, index, selectedIndex, { showAccount = true } = {}) {

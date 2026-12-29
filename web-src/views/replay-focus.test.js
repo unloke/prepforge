@@ -224,7 +224,7 @@ describe("replay focus internals", () => {
     expect(html).not.toContain("<b>You</b>");
     expect(html).not.toContain("You 2…");
     expect(html).toContain('title="Fetched from this Lichess player">Zhigalko_Sergei');
-    expect(html).not.toContain("Fetched from this linked account");
+    expect(html).not.toContain("Fetched from your account");
     expect(html).toContain('<i class="kind-badge t-bad">Player left prep</i>');
     expect(html).toContain('<span class="dep-note t-bad">Player left prep</span>');
     expect(html).not.toMatch(/you left prep/i);
