@@ -1,5 +1,5 @@
 // Scout-ML v4 (v12) Personalization Pipeline for PrepForge Scout: HPOS_HYB (their opening
-// statistics over the Maia3 base) + B4 Discounted Expectimax Prep Tree + B2 Passive Excess.
+// statistics over the Maia3 base) + B4 Discounted Expectimax Prep Tree + their habits.
 // The WebGPU Track B twin (TB_M2_FINAL) trains only for Practice, when it is asked for: on
 // the plan's path it cost minutes on a few hundred games for the same rows.
 
@@ -9,25 +9,12 @@ import { waitForEngineSearch } from "./engine/engine-search-wait.js";
 import { usableEngineProfile } from "./engine/engine-profile.js";
 import { isHandheld } from "./engine/engine-ladder.js";
 import { SCOUT_ENGINE_DEPTH } from "./scout-engine.js";
-import {
-  PREP_REPLY_CAP,
-  PREP_REPLY_MASS,
-  buildScoutPrepTree,
-  keptReplyIndices,
-  normalizedSubsetProbs,
-  sfEvalToStmWinProb,
-  terminalStmWinProb,
-} from "./scout-prep-tree.js";
-import {
-  encodeBoardInt8,
-  packHistory8,
-  posKey,
-  pawnFileKey,
-  legalColsAndUcis,
-  applyUciMove,
-} from "./engine/opponent-model-encoding.js";
+import { buildScoutPrepTree, terminalStmWinProb } from "./scout-prep-tree.js";
+import { findHabits, observedChance, observedPositions } from "./scout-habits.js";
+import { fitsPreparation, preparedMoves } from "./prep-answers.js";
+import { applyUciMove } from "./engine/opponent-model-encoding.js";
 import { getOpponentModelProvider } from "./engine/opponent-model-provider.js";
-import { PLAN_ROWS } from "./scout.js";
+import { GAME_PLAN_MIN_GAMES, PLAN_ROWS } from "./scout.js";
 
 const SF_TREE_DEPTH = 10;
 const SF_TREE_NODES = 40000;
@@ -194,135 +181,113 @@ export function createPrepTreeSfClient({
   };
 }
 
-/** Collect top frequent opponent-turn positions from observed opening lines for B2 Excess. */
-function collectObservedPassiveCandidates(observedLines, oppColor, limit = 16) {
-  const out = [];
-  const seen = new Set();
-  const oppTurn = oppColor === "white" ? "w" : "b";
-  for (const line of observedLines || []) {
-    if (out.length >= limit) break;
-    const ucis = line.ucis || [];
-    if (!ucis.length) continue;
-    const chess = new Chess();
-    const frames = [encodeBoardInt8(chess)];
-    let lastOppPos = null;
-    for (let ply = 0; ply < Math.min(ucis.length, 10); ply++) {
-      if (chess.turn() === oppTurn && ply >= 1) {
-        const key = posKey(chess);
-        lastOppPos = {
-          ucis: ucis.slice(0, ply),
-          fen: chess.fen(),
-          key,
-          boards: packHistory8(frames),
-          kpf: pawnFileKey(chess),
-          reach: line.conditionalReach ?? line.routeReach ?? (line.share || 0.1),
-          games: line.routeSupportGames ?? line.games ?? 1,
-          line,
-        };
-      }
-      if (!applyUciMove(chess, ucis[ply])) break;
-      frames.push(encodeBoardInt8(chess));
-    }
-    if (lastOppPos && !seen.has(lastOppPos.key)) {
-      seen.add(lastOppPos.key);
-      out.push(lastOppPos);
-    }
-  }
-  return out;
-}
-
 /**
- * Run B4 Discounted Expectimax Prep Tree + B2 Passive Excess for one opponent colour.
+ * Run B4 Discounted Expectimax Prep Tree + their habits for one opponent colour.
+ * `observedRows` are the opponent model's opening rows for that colour; `lookups` your
+ * repertoires for the other one. At your turns the plan keeps to them while the move is
+ * sound, and asks the engine only where they have none.
  */
 export async function buildPersonalizedPlanForColor({
   oppColor,
   provider,
   hposModel,
   medianElo = 1500,
-  observedLines = [],
+  observedRows = [],
+  lookups = [],
   sfClient,
   maxPly = 10,
   maxYouNodes = 18,
-  budget = 10,
   shouldCancel = () => false,
   onProgress = null,
 }) {
+  const myColor = oppColor === "white" ? "black" : "white";
   const policyBatchFn = (items) => provider.predictHPos(hposModel, items, { oppoElo: medianElo });
+  const sfSingleFn = (fen) => sfClient.evalSingle(fen);
+  const ownMovesFn = (fen) => soundPreparedMoves(lookups, fen, sfClient);
+  const positions = observedPositions(observedRows, { maxPly });
+  const supported = [...positions.values()].filter((at) => at.games >= GAME_PLAN_MIN_GAMES && fitsPreparation(lookups, at.ucis, myColor))
+    .sort((a, b) => b.games - a.games || a.ply - b.ply);
 
   const tree = await buildScoutPrepTree({
     oppColor,
     policyBatchFn,
     sfMultiPvFn: (fen, mpv) => sfClient.evalMultiPv(fen, mpv),
-    sfSingleFn: (fen) => sfClient.evalSingle(fen),
+    sfSingleFn,
+    ownMovesFn,
+    metFn: (key) => (positions.get(key)?.games || 0) >= GAME_PLAN_MIN_GAMES,
     maxPly,
     maxYouNodes,
     gamma: 0.5,
     soundness: "sound",
-    budget,
     sfConcurrency: sfClient.concurrency || 1,
     shouldCancel,
     onProgress,
   });
   if (!tree || shouldCancel()) return null;
 
-  // B2 Passive Excess on opponent's most frequently reached positions
-  const passiveCandidates = collectObservedPassiveCandidates(observedLines, oppColor, 12);
-  const passiveScored = passiveCandidates.length
-    ? await scorePassiveExcess({
-        candidates: passiveCandidates,
-        policyBatchFn,
-        sfSingleFn: (fen) => sfClient.evalSingle(fen),
-        shouldCancel,
-      })
-    : [];
+  const habits = await findHabits({ positions: supported.slice(0, HABIT_POSITIONS), policyBatchFn, sfSingleFn, shouldCancel });
   if (shouldCancel()) return null;
 
-  // A prefix of a line they have actually played is not unseen, whatever the model's counts say.
-  const playedPrefixes = new Set();
-  for (const obs of observedLines || []) {
-    const u = obs.ucis || [];
-    for (let k = 1; k <= u.length; k++) playedPrefixes.add(u.slice(0, k).join(">"));
-  }
+  const played = new Set();
+  for (const { line } of observedRows) for (let k = 1; k <= Math.min(line.length, maxPly); k++) played.add(line.slice(0, k).join(">"));
+  const chanceOf = (ucis) => observedChance(positions, ucis, oppColor);
+  // Where the tree runs short: what they have played most, at the ends of the lines they repeat.
+  const mostPlayed = supported
+    .map((at) => ({ ...at, reply: [...at.moves].sort((a, b) => b[1] - a[1])[0] }))
+    .filter((at) => at.reply[1] >= GAME_PLAN_MIN_GAMES && !supported.some((other) => startsWith(other.ucis, [...at.ucis, at.reply[0]])));
 
-  // Their own lines: the reply they would give at a position they reach often. A reply
-  // that suits you is a habit; the rest fill the plan as their main lines.
-  const observedRow = (p) => planRow({
-    ucis: [...p.ucis, p.topReplyUci], oppColor, category: p.excessWp >= HABIT_EXCESS ? "habit" : "main",
-    reach: null, replyProb: p.topReplyProb, played: true, reachUcis: p.ucis,
-  });
-  const observed = passiveScored.filter((p) => p.topReplyUci);
-  const treeRows = tree.allLines.map((line) => {
-    const played = playedPrefixes.has(line.ucis.join(">"));
-    const gain = Math.max(line.gainVsSfWp, line.excessWp);
-    const category = line.isNovelty && !played ? "novelty" : gain >= 0.01 ? "habit" : "main";
-    return planRow({ ucis: line.ucis, oppColor, category, reach: line.reach, replyProb: line.lastReplyProb, played });
-  });
+  const candidates = [
+    ...habits.slice(0, PLAN_HABIT_ROWS).map(({ ucis, prob }) => planRow({ ucis, category: "habit", chance: chanceOf(ucis.slice(0, -1)) * prob, replyProb: prob, played: true })),
+    ...tree.allLines.map((line) => {
+      const seen = played.has(line.ucis.join(">"));
+      return planRow({ ucis: line.ucis, category: line.isNovelty && !seen ? "novelty" : "main", chance: line.reach, replyProb: line.lastReplyProb, played: seen });
+    }),
+    ...mostPlayed.map(({ ucis, reply: [uci, n], games }) => planRow({ ucis: [...ucis, uci], category: "main", chance: chanceOf([...ucis, uci]), replyProb: n / games, played: true })),
+  ];
 
-  // Their habits carry most of a plan's value, so they go first; every candidate must
-  // survive the user-move check, and the plan stops once it has enough that do.
-  const habits = observed.filter((p) => p.excessWp >= HABIT_EXCESS).map(observedRow);
-  const fills = observed.filter((p) => p.excessWp < HABIT_EXCESS).map(observedRow);
-  const lines = [];
-  const seen = new Set();
-  let habitRows = 0;
-  for (const row of [...habits, ...treeRows, ...fills]) {
+  // Every row must survive the check of your moves, and the plan stops once it has enough
+  // to prepare; rows your repertoire already answers only fill what is left.
+  const lines = [], prepared = [], seen = new Set();
+  for (const row of candidates) {
     if (lines.length >= PLAN_ROWS || shouldCancel()) break;
     const key = row.ucis.join(">");
     if (seen.has(key)) continue;
     seen.add(key);
-    const isHabit = habits.includes(row);
-    if (isHabit && habitRows >= PLAN_HABIT_ROWS) continue;
-    const checked = await verifyPlanRow(row, { oppColor, sfClient });
-    if (!checked) continue;
-    if (isHabit) habitRows++;
-    lines.push(checked);
+    const checked = await verifyPlanRow(row, { oppColor, sfClient, ownMovesFn });
+    if (checked) (isPrepared(lookups, checked, myColor) ? prepared : lines).push(checked);
   }
   if (shouldCancel()) return null;
-  return { oppColor, nNodes: tree.nNodes, lines };
+  return { oppColor, nNodes: tree.nNodes, lines: [...lines, ...prepared].slice(0, PLAN_ROWS) };
+}
+
+const startsWith = (ucis, prefix) => prefix.every((uci, i) => ucis[i] === uci);
+
+/** Whether your repertoires hold every move of yours in the row and an answer at its end. */
+function isPrepared(lookups, row, myColor) {
+  const line = row.engineAnswer ? [...row.ucis, row.engineAnswer.uci] : row.ucis;
+  const chess = new Chess();
+  for (const uci of line) {
+    const mine = (chess.turn() === "w" ? "white" : "black") === myColor;
+    if (mine && !preparedMoves(lookups, chess.fen())?.includes(uci)) return false;
+    applyUciMove(chess, uci);
+  }
+  return true;
+}
+
+/** Your repertoires' moves in a position that hold the plan's floor, for the prep tree. */
+async function soundPreparedMoves(lookups, fen, sfClient) {
+  const moves = [];
+  for (const uci of preparedMoves(lookups, fen) || []) {
+    const chess = new Chess(fen);
+    const cp = applyUciMove(chess, uci) ? await yourCpAfterYourMove(sfClient, chess) : null;
+    if (cp != null && cp >= PLAN_USER_FLOOR_CP) moves.push({ uci, cp });
+  }
+  return moves;
 }
 
 const PLAN_HABIT_ROWS = 3;
-const HABIT_EXCESS = 0.015;
+// Their most reached positions, read for habits: one model batch.
+const HABIT_POSITIONS = 24;
 // A row is dropped once any of your moves leaves you below this (your view). The browser's
 // lite Stockfish reads about 15 cp worse for you than full Stockfish 19 does, whose −75 cp
 // marks a bad opening position; −90 here lands on that line.
@@ -338,12 +303,12 @@ async function yourCpAfterYourMove(sfClient, chess) {
 }
 
 /**
- * Check every one of your moves on a plan row and add your engine answer when the row
- * ends on their move. Returns null when a move of yours leaves you below the floor, so a
+ * Check every one of your moves on a plan row and add your answer when the row ends on
+ * their move: your repertoire's when it is sound, else the engine's. Returns null when a move of yours leaves you below the floor, so a
  * row copied from someone else's game can't walk you into a bad position. The row's
  * score is the position it ends in, never an average over other branches.
  */
-export async function verifyPlanRow(row, { oppColor, sfClient }) {
+export async function verifyPlanRow(row, { oppColor, sfClient, ownMovesFn = async () => [] }) {
   const yourTurn = oppColor === "white" ? "b" : "w";
   const chess = new Chess();
   let endCp = null;
@@ -357,7 +322,8 @@ export async function verifyPlanRow(row, { oppColor, sfClient }) {
   let engineAnswer = null;
   if (chess.turn() === yourTurn) {
     if (chess.isGameOver()) return null;
-    const uci = (await sfClient.evalSingle(chess.fen()))?.uci;
+    const own = (await ownMovesFn(chess.fen())).sort((a, b) => b.cp - a.cp)[0];
+    const uci = own?.uci || (await sfClient.evalSingle(chess.fen()))?.uci;
     const mv = uci && applyUciMove(chess, uci);
     if (!mv) return null;
     endCp = await yourCpAfterYourMove(sfClient, chess);
@@ -370,20 +336,15 @@ export async function verifyPlanRow(row, { oppColor, sfClient }) {
 // base model (maia4all E30: the cold-start knee is 200-400 moves); HPOS_HYB serves them.
 export const TWIN_MIN_MOVES = 400;
 
-function planRow({ ucis, oppColor, category, reach, replyProb, played, reachUcis = null }) {
+function planRow({ ucis, category, chance, replyProb, played }) {
   return {
     ucis,
     sans: sansForUcis(ucis),
-    oppColor,
     prepCategory: category,
-    isNovelty: category === "novelty",
     personalModel: {
-      // Positions from their games take their real share of games in the report (reach null):
-      // how often they reach `reachUcis`, the position before the reply.
-      reachPct: reach == null ? null : reach * 100,
-      reachUcis,
+      // How likely they are to play this line when you play your moves in it.
+      reachPct: chance * 100,
       replyProb: replyProb == null ? null : replyProb * 100,
-      replyUci: ucis.at(-1),
       played,
     },
   };
@@ -398,70 +359,6 @@ function sansForUcis(ucis) {
     sans.push(mv.san);
   }
   return sans;
-}
-
-/** B2 Passive Personal Excess: reach * (E_TB[V_SF(yourPov)] - E_BASE[V_SF(yourPov)]). */
-export async function scorePassiveExcess({ candidates, policyBatchFn, sfSingleFn, shouldCancel = () => false }) {
-  if (!candidates?.length) return [];
-  const items = [];
-  for (const c of candidates) {
-    const chess = new Chess(c.fen);
-    if (chess.isGameOver()) continue;
-    const { cols, ucis } = legalColsAndUcis(chess);
-    if (cols.length) items.push({ ...c, cols, legalUcis: ucis });
-  }
-  if (!items.length) return [];
-  const preds = await policyBatchFn(items);
-  if (shouldCancel()) return [];
-  const sfCache = new Map();
-  async function evalChildYourPov(parentFen, moveUci) {
-    const ch = new Chess(parentFen);
-    if (!applyUciMove(ch, moveUci)) return null;
-    const cfen = ch.fen();
-    if (sfCache.has(cfen)) return sfCache.get(cfen);
-    const term = terminalStmWinProb(ch);
-    const stmWp = term !== null ? term : sfEvalToStmWinProb(await sfSingleFn(cfen));
-    sfCache.set(cfen, stmWp);
-    return stmWp;
-  }
-  const scored = [];
-  for (let i = 0; i < items.length; i++) {
-    if (shouldCancel()) return [];
-    const it = items[i], pred = preds[i];
-    if (!pred?.lpFinal) continue;
-    const lpPers = pred.lpFinal, lpBase = pred.lpBase || lpPers;
-    const kept = [...new Set([
-      ...keptReplyIndices(lpPers, { mass: PREP_REPLY_MASS, cap: PREP_REPLY_CAP }),
-      ...keptReplyIndices(lpBase, { mass: PREP_REPLY_MASS, cap: PREP_REPLY_CAP }),
-    ])];
-    const pPers = normalizedSubsetProbs(lpPers, kept);
-    const pBase = normalizedSubsetProbs(lpBase, kept);
-    let topReplyUci = it.legalUcis[kept[0]], topReplyProb = -1, l1 = 0;
-    for (let j = 0; j < kept.length; j++) {
-      l1 += Math.abs(pPers[j] - pBase[j]);
-      const prob = Math.exp(lpPers[kept[j]]);
-      if (prob > topReplyProb) { topReplyProb = prob; topReplyUci = it.legalUcis[kept[j]]; }
-    }
-    let ePers = 0, eBase = 0;
-    // Since wpYou ∈ [0, 1], |E_pers[wp] - E_base[wp]| <= 0.5 * L1(pPers, pBase): skip SF when too small to be a habit.
-    if (0.5 * l1 >= HABIT_EXCESS) {
-      const wps = await Promise.all(
-        kept.map((idx) => evalChildYourPov(it.fen, it.legalUcis[idx])),
-      );
-      if (shouldCancel()) return [];
-      if (wps.some(wp => wp == null)) continue;
-      for (let j = 0; j < kept.length; j++) {
-        ePers += pPers[j] * wps[j];
-        eBase += pBase[j] * wps[j];
-      }
-    }
-    const excessWp = ePers - eBase;
-    scored.push({
-      ...it, excessWp, passiveScore: (Number(it.reach) || 0) * excessWp,
-      topReplyUci, topReplyProb, nPos: pred.nPos || 0,
-    });
-  }
-  return scored.sort((a, b) => b.passiveScore - a.passiveScore || b.excessWp - a.excessWp);
 }
 
 // The habit model of the last plan run, so Practice trains its twin on the same read.
@@ -505,7 +402,8 @@ export async function runScoutPersonalization({
         oppColor, provider,
         hposModel: oppColor === "white" ? built.hposWhite : built.hposBlack,
         medianElo: built.medianElo,
-        observedLines: scoutState.sections?.[oppColor]?.openingLines || [],
+        observedRows: built.dataset.openingRows[oppColor],
+        lookups: scoutState.lookups?.[oppColor === "white" ? "black" : "white"] || [],
         sfClient, shouldCancel: () => !isCurrent(),
         onProgress: (p) => {
           if (isCurrent()) setEngineProgress({ ...p, done: ci * p.total + p.done, total: p.total * activeColors.length });

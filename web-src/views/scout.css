@@ -224,7 +224,7 @@
 /* Your moves in pen, theirs in ink. */
 .scout-line:not(.is-expanded) .move-inline.is-yours { color: var(--pen); }
 .lr-meta { overflow: hidden; color: var(--muted); font-size: var(--fs-s); text-overflow: ellipsis; white-space: nowrap; }
-.lr-meta.is-habit { color: var(--good-text); }
+.lr-tag { flex: none; margin-left: 0.4em; color: var(--good-text); font-size: var(--fs-s); }
 .lr-chance,
 .lr-score { text-align: right; font-variant-numeric: tabular-nums; }
 .lr-chance { color: var(--muted); }

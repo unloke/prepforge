@@ -8,6 +8,9 @@ import {
 } from "./scout-personalize.js";
 import { createScanEvalCache, SCOUT_ENGINE_DEPTH } from "./scout-engine.js";
 import { normalizeLogProbs } from "./engine/opponent-hpos.js";
+import { extractOpponentDataset } from "./engine/opponent-model-encoding.js";
+import { observedPositions } from "./scout-habits.js";
+import { book, uciLine } from "./prep-book.fixture.js";
 import { renderScoutProfile, scoutPlanStatsHtml } from "./scout-report.js";
 
 describe("scout-personalize", () => {
@@ -46,11 +49,9 @@ describe("scout-personalize", () => {
       provider: mockProvider,
       hposModel: null,
       medianElo: 1750,
-      observedLines: [],
       sfClient,
       maxPly: 2,
       maxYouNodes: 4,
-      budget: 6,
     });
 
     expect(plan.lines.length).toBeGreaterThan(0);
@@ -62,13 +63,54 @@ describe("scout-personalize", () => {
     expect(String(scoutPlanStatsHtml(first, "white"))).toContain("<dt>Eval</dt>");
 
     // Practice shows once a twin can be trained; while it trains it reads its progress.
-    const profile = { total: 10, speedCounts: { blitz: 10 }, skipped: 0 };
+    const profile = { total: 10, speedCounts: { blitz: 10 } };
     const ready = String(renderScoutProfile(profile, "rival", "all", { practice: "ready", streaming: false }));
     expect(ready).toContain("scout-practice-btn");
     expect(ready).toMatch(/>Play them</);
     const training = String(renderScoutProfile(profile, "rival", "all", { practice: 42, streaming: false }));
     expect(training).toMatch(/disabled>.*Learning 42%</);
     expect(String(renderScoutProfile(profile, "rival", "all", { practice: null }))).not.toContain("scout-practice-btn");
+  });
+
+  describe("with a repertoire", () => {
+    // Twenty games, all 1.e4 c5; every other reply and every eval is level.
+    const rows = extractOpponentDataset(Array.from({ length: 20 }, () => ({ color: "white", ucis: uciLine("e4 c5 Nf3 d6 d4"), rating: 1800, datestamp: 1 })),
+      { openingOnly: true }).openingRows.white;
+    const provider = { predictHPos: async (_model, items) => items.map((it) => {
+      const at = observedPositions(rows).get(it.key);
+      const lp = normalizeLogProbs(Float64Array.from(it.legalUcis, (u, i) => (at ? (at.moves.has(u) ? 4 : -6) : -i)));
+      return { lpBase: lp, lpFinal: lp, nPos: at?.games || 0 };
+    }) };
+    const legal = (fen) => new Chess(fen).moves({ verbose: true }).map((m) => m.lan);
+    const sfClient = {
+      evalMultiPv: async (fen) => [{ uci: legal(fen).includes("e7e5") ? "e7e5" : legal(fen)[0], cp: 0 }],
+      evalSingle: async (fen) => ({ cp: 0, uci: legal(fen)[0] }),
+    };
+    const planWith = (lookups, client = sfClient) => buildPersonalizedPlanForColor({
+      oppColor: "white", provider, hposModel: null, observedRows: rows, lookups, sfClient: client, maxPly: 4, maxYouNodes: 6 });
+
+    it("plays your moves, not the engine's", async () => {
+      const plan = await planWith([book("e4 c5 Nf3 Nc6")]);
+      const afterE4 = plan.lines.filter((l) => l.ucis[0] === "e2e4" && l.ucis.length > 1);
+      expect(afterE4.length).toBeGreaterThan(0);
+      expect(new Set(afterE4.map((l) => l.ucis[1]))).toEqual(new Set(["c7c5"]));
+      const engineOnly = await planWith([]);
+      expect(engineOnly.lines.some((l) => l.ucis[1] === "e7e5")).toBe(true);
+    });
+
+    it("puts lines you already answer after the ones you do not", async () => {
+      const plan = await planWith([book("e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6")]);
+      const known = plan.lines.map((l) => l.ucis.join().startsWith(uciLine("e4 c5 Nf3").join()) && l.engineAnswer?.uci === "b8c6");
+      expect(known).toContain(true);
+      expect(known.indexOf(true)).toBeGreaterThan(known.lastIndexOf(false));
+    });
+
+    it("leaves a repertoire move that loses to the engine", async () => {
+      const bad = { ...sfClient, evalSingle: async (fen) => ({ cp: fen.includes("6p1/4P3") ? 400 : 0, uci: legal(fen)[0] }) };
+      const plan = await planWith([book("e4 g5")], bad);
+      expect(plan.lines.some((l) => l.ucis[1] === "g7g5")).toBe(false);
+      expect(plan.lines.length).toBeGreaterThan(0);
+    });
   });
 
   describe("verifyPlanRow", () => {

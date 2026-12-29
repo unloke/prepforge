@@ -4,11 +4,6 @@ function scoutPercent(value) {
   return value < 1 ? "<1%" : Math.round(value) + "%";
 }
 
-function reachLabel(pm) {
-  const estimated = Number.isFinite(pm.reachPct) && !pm.reachUcis;
-  return (estimated ? "≈" : "") + scoutPercent(pm.reachPct);
-}
-
 import { html } from "./html.js";
 import { glyph, toolFace } from "./glyph.js";
 import { detailBarHtml } from "./phone/detail-sheet.js";
@@ -754,16 +749,16 @@ function scoutLineRowHtml(line, i, oppColor, { renderBoard = null } = {}) {
   const engineFlag = line.hasEngineMistake || line.refutation
     ? html`<i class="scout-err-marker eng" title="They go wrong here"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.6 20h18.8L12 4Z"/><path d="M12 10v4.2"/><path d="M12 17.4v.01"/></svg></i>`
     : "";
-  const habit = line.prepCategory === "habit";
+  const habit = line.prepCategory === "habit" ? html`<span class="lr-tag" title="They play this more than players at their level">Habit</span>` : "";
   const pm = line.personalModel || {};
   return html`
       <div class="scout-line scout-line-row line-row ${status.cls}" role="listitem" data-line-key="${scoutLineKey(line.ucis)}" data-row-kind="prep" data-row-idx="${i}" data-color="${oppColor}" style="--p:${Math.min(100, Math.max(0, pm.reachPct || 0)).toFixed(1)}%">
         <div class="scout-lr-main lr-main">
-          <span class="scout-line-moves scout-line-toggle" role="button" tabindex="0" aria-expanded="false">${scoutRowMovesHtml(line, oppColor)}</span>
+          <span class="scout-line-moves scout-line-toggle" role="button" tabindex="0" aria-expanded="false">${scoutRowMovesHtml(line, oppColor)}${habit}</span>
           ${line.refutation ? renderInlineRefutationCard(line, oppColor, { renderBoard }) : ""}
         </div>
-        <span class="lr-meta${habit ? " is-habit" : ""}">${habit ? "Habit" : formatLastSeenShort(line.lastSeen) || "New"}</span>
-        <span class="lr-chance" title="${pm.reachUcis ? "Share of games reaching this position" : "Model estimate of reaching this line"}">${reachLabel(pm)}</span>
+        <span class="lr-meta">${formatLastSeenShort(line.lastSeen) || "New"}</span>
+        <span class="lr-chance" title="How likely they are to play this against your moves">${scoutPercent(pm.reachPct)}</span>
         <span class="lr-score${evalTone(pm.endCp)}">${formatYourEval(pm.endCp)}</span>
         <span class="scout-lr-action lr-flags">${engineFlag}<button type="button" class="scout-add-icon scout-action-add-prep add" title="Add to prep" aria-label="Add to prep" data-row-kind="prep" data-row-idx="${i}" data-color="${oppColor}">+</button></span>
       </div>`;
@@ -865,11 +860,6 @@ export function buildScoutSectionReport(
   const lookups = myLookups.map(({ lookup }) => ({ lookup }));
   for (const target of weaknessTargets) {
     target.lastSeen = lineLastSeen(games, target.ucis, { color: oppColor, speedFilter });
-    const pm = target.personalModel;
-    if (pm?.reachUcis && trie.gameCount) {
-      const reached = lineLastSeen(games, pm.reachUcis, { color: oppColor, speedFilter }).games;
-      pm.reachPct = (reached / trie.gameCount) * 100;
-    }
   }
   const prepTargets = attachPrepReplies(weaknessTargets, {
     lookups,
@@ -1026,7 +1016,7 @@ export function buildScoutShareText({ username, profile, sections, activeSpeed }
         const their = scoutLineText(t.sans);
         const reply = t.suggestedReply?.uci ? ` → your move ${t.suggestedReply.uci}` : t.needsPrep ? " → no answer in your prep" : "";
         const pm = t.personalModel || {};
-        let row = `- ${their}${reply}: your position ${formatYourEval(pm.endCp) || "?"}, ${reachLabel(pm)}${t.prepCategory === "novelty" ? " (novelty)" : t.prepCategory === "habit" ? " (their habit)" : ""}`;
+        let row = `- ${their}${reply}: your position ${formatYourEval(pm.endCp) || "?"}, ${scoutPercent(pm.reachPct)}${t.prepCategory === "novelty" ? " (novelty)" : t.prepCategory === "habit" ? " (their habit)" : ""}`;
         if (t.enginePattern) {
           row += `; often …${t.enginePattern.playedSan}`;
         }

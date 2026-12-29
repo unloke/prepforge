@@ -52,7 +52,7 @@ export const SCOUT_MIN_ROUTE_REACH = 0.1;
 import { opponentMoveProbability } from "./scout-probability.js";
 export const SCOUT_STOCKFISH_DEPTH = 8;
 export const SCOUT_MAIA_LIMIT = 12;
-export const SCOUT_SCORING_VERSION = 12;
+export const SCOUT_SCORING_VERSION = 13;
 /** Rows in a Scout game plan, from the placeholders to the finished plan. */
 export const PLAN_ROWS = 8;
 export const SCOUT_THINK_TIME_CLAMP_MIN = 0.7;
