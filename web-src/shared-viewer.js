@@ -3,6 +3,8 @@ import { api, postJson, setStatus, setStatusError } from "./core/api.js";
 import { showConfirmModal } from "./core/modals.js";
 import { repertoireLimitMessage } from "./repertoire-limit.js";
 import { buildRole, canCopy, roleLabel } from "./share-roles.js";
+import { buildNodeAt } from "./build-path.js";
+import { parseWorkspaceLocation } from "./workspace-url.js";
 
 // The shared-repertoire viewer (?shared=<token>): a guest-readable, mutation-free
 // Build view of someone else's repertoire, the role banner every shared state
@@ -33,7 +35,8 @@ export async function maybeOpenSharedView() {
   try {
     const payload = await api(`/api/shared/${encodeURIComponent(token)}`);
     appState.sharedToken = token;
-    await hydrateBuild(payload, payload.selected_node_id);
+    const { node } = parseWorkspaceLocation(window.location.href);
+    await hydrateBuild(payload, buildNodeAt(payload.nodes, node) || payload.selected_node_id);
     renderReadOnlyBanner(payload);
     switchView("build");
     syncCoverageReadOnlyState();

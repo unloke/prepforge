@@ -260,6 +260,7 @@ async function selectBuildNode(nodeId, { branchChoiceId = null, revealSelection 
   if (previewUci) boards.build.setBranchArrows([previewUci], previewUci);
   if (engineWidget) engineWidget.onBoardChanged();
   scheduleExplorerRefresh();
+  syncWorkspaceUrl();
 }
 let explorerTimer = null;
 let explorerSeq = 0;

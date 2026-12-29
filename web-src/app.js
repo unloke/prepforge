@@ -37,6 +37,7 @@ import { analysisGameName } from "./analyze-name.js";
 import { setBoardCaption } from "./board-caption.js";
 import { localBoardInfo } from "./chess-local.js";
 import { getBuildTree, summarizeBuild } from "./build-tree.js";
+import { buildNodeAt, buildNodePath } from "./build-path.js";
 import { bindUnlocks } from "./engine-unlock.js";
 import { createBoardController } from "./board/board-controller.js";
 import { hideAnalysisRetrySave, refreshAnalyzeRecovery } from "./analyze-recovery.js";
@@ -259,6 +260,11 @@ const {
 
 
 let workspaceUrlReady = false;
+// Stepping through a line rewrites the address on every move, and a browser takes
+// only so many of those (Safari throws after 100): fast steps share one write.
+const URL_WRITE_GAP_MS = 300;
+let urlWrittenAt = 0;
+let urlWriteTimer = null;
 let workspaceNavigationSeq = 0;
 let deferTrainEntry = false; function invalidateTrainEntries() { trainState.trainEntryVersion = (trainState.trainEntryVersion || 0) + 1; }
 // Set when the user picks a page while boot is still awaiting auth / the
@@ -270,12 +276,21 @@ let navigatedDuringBoot = false;
 function syncWorkspaceUrl({ push = false } = {}) {
   if (!workspaceUrlReady || typeof window === "undefined") return;
   // The location reads the shell's view and the train, replay, build and analysis slices.
-  const { training, smart, trainResult, trainPendingRoute, trainingRepertoireId } = trainState, { buildLoading, buildLoadTarget, build } = buildState, loc = workspaceLocationFromState({ currentView: appState.currentView, training, smart, trainResult, trainPendingRoute, trainingRepertoireId, replaySection: replayState.replaySection, buildLoading, buildLoadTarget, build, analysisPly: analysisState.analysisPly, analysisNodePath: analysisState.analysisNodePath });
+  const { training, smart, trainResult, trainPendingRoute, trainingRepertoireId } = trainState, { buildLoading, buildLoadTarget, build } = buildState, loc = workspaceLocationFromState({ currentView: appState.currentView, training, smart, trainResult, trainPendingRoute, trainingRepertoireId, replaySection: replayState.replaySection, buildLoading, buildLoadTarget, build, analysisPly: analysisState.analysisPly, analysisNodePath: analysisState.analysisNodePath, analysis: analysisState.analysis, buildNodePath: buildLoading ? null : buildNodePath(buildState.buildNodeById, buildState.buildCurrentNodeId) });
+  // Until its tree lands, an address keeps the position it asked for.
+  const asked = parseWorkspaceLocation(window.location.href);
+  if (buildLoading && loc.view === "build" && asked.view === "build" && asked.repertoireId === String(loc.repertoireId)) loc.node = asked.node;
   const href = serializeWorkspaceLocation(loc, window.location.href);
   const current = window.location.pathname + window.location.search + window.location.hash;
   if (current === href) return;
-  if (push) history.pushState(loc, "", href);
-  else history.replaceState(loc, "", href);
+  if (push) return history.pushState(loc, "", href);
+  const wait = urlWrittenAt + URL_WRITE_GAP_MS - Date.now();
+  if (wait > 0) {
+    urlWriteTimer ??= setTimeout(() => { urlWriteTimer = null; syncWorkspaceUrl(); }, wait);
+    return;
+  }
+  urlWrittenAt = Date.now();
+  history.replaceState(loc, "", href);
 }
 
 
@@ -337,7 +352,7 @@ async function restoreWorkspaceLocation() {
   // Each page shows its own loading state from here on, instead of a blank one. Two
   // wait a moment: Analyze for the game it puts back, a drill for its board below.
   if (loc.view !== "analyze" && !queueLink) releaseBootView();
-  if (loc.view === "analyze") { await restoreAnalyzeSession(loc.ply, loc.node); void resumeAnalysis(analysisRecallSeq).catch(() => {}); }
+  if (loc.view === "analyze") { await restoreAnalyzeSession(loc.ply, loc.node, appState.signedIn && loc.gameId); void resumeAnalysis(analysisRecallSeq).catch(() => {}); }
   // #/train is Train Home; a link that names a repertoire opens its Due queue,
   // with that scope on the session's chip. A failed chunk leaves a retry instead of an inert skeleton.
   if (loc.view === "train" && (loc.repertoireId || loc.trainMode === "smart")) trainState.trainPendingRoute = { repertoireId: loc.repertoireId || null, trainMode: loc.trainMode || "smart" }; const enterTrain = async (stillActive) => { if (!stillActive()) return; (await loadTrainSession()).syncTrainControls(); if (!stillActive()) return; void loadTrainRepertoireOptions().catch(() => {}); if (!queueLink) return; const opening = openTrain({ mode: loc.trainMode || "smart", repertoireId: loc.repertoireId, isCurrent: stillActive }); setTimeout(releaseBootView); await opening; };
@@ -430,8 +445,13 @@ async function handleWorkspacePopstate() {
   // internal id, so a history entry is the same fact on both sides.
   if (loc.view === "analyze") {
     const current = selectedNodePath();
-    if (loc.node && loc.node !== current) await restoreAnalysisNodePath(loc.node);
+    if (appState.signedIn && loc.gameId && loc.gameId !== analysisState.analysis?.game_id) await restoreAnalyzeSession(loc.ply, loc.node, loc.gameId);
+    else if (loc.node && loc.node !== current) await restoreAnalysisNodePath(loc.node);
     else if (!loc.node && loc.ply && loc.ply !== analysisState.analysisPly) await showAnalysisPly(loc.ply);
+  }
+  // The same tree at another position: a link pasted over this one, or Back.
+  if (loc.view === "build" && loc.node && !buildState.buildLoading && loc.node !== buildNodePath(buildState.buildNodeById, buildState.buildCurrentNodeId)) {
+    await selectBuildNode(buildNodeAt(buildState.build?.nodes || [], loc.node), { revealSelection: true });
   }
   if (loc.view === "train" && !loc.repertoireId && !loc.trainMode) { invalidateTrainEntries(); delete trainState.trainPendingRoute; }
   if (trainNeedsQueue) await retryTrainEntry(() => appState.currentView === "train" && trainRouteMatches(loc), async (stillActive) => { void loadTrainRepertoireOptions().catch(() => {}); const opening = openTrain({ mode: trainMode, repertoireId: loc.repertoireId, isCurrent: stillActive }), entryVersion = trainState.trainEntryVersion; if ((await opening) === false && entryVersion === trainState.trainEntryVersion && stillActive()) syncWorkspaceUrl(); });
@@ -515,6 +535,8 @@ function syncViewHeads() {
   const nameEl = document.getElementById("build-rep-name");
   if (!nameEl) return;
   const build = buildState.build;
+  // Two repertoires open in two tabs tell apart by name.
+  if (build?.name && !buildState.buildLoading && appState.currentView === "build") document.title = `${build.name} · PrepForge Chess`;
   if (!build || isBuildReadOnly()) { nameEl.title = ""; return; }
   const tree = getBuildTree(build);
   let title = buildHeadTitles.get(tree);
@@ -641,6 +663,7 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
   // previous tree, so a route back to that tree must not read as "already open".
   buildState.buildLoadTarget = repertoireId;
   buildState.buildFailed = false;
+  const path = fromUrl ? parseWorkspaceLocation(window.location.href).node : null;
   setBuildLoading(true);
   if (!fromUrl) syncWorkspaceUrl({ push: true });
   let request = null;
@@ -657,14 +680,15 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
       { signal: request.signal, responseType: "large-json" },
     );
     if (loadSeq !== buildLoadSeq) return;
-    const target = nodeId && payload.nodes.some((n) => n.id === nodeId) ? nodeId : null;
+    const target = nodeId ? payload.nodes.find((n) => n.id === nodeId)?.id : buildNodeAt(payload.nodes, path);
     await hydrateBuild(payload, target || payload.selected_node_id, { revealSelection: !!target });
     if (loadSeq !== buildLoadSeq) return;
     setBuildLoading(false, { restore: false });
     rememberBuildShape();
     trainState.trainingRepertoireId = payload.repertoire_id;
-    // The rail remains usable during loading; the opening navigation already
-    // owns the URL, so a late response must not rewrite it.
+    // The rail remains usable during loading: a tree that lands behind another
+    // page leaves that page's address alone.
+    if (appState.currentView === "build") syncWorkspaceUrl();
   } catch (error) {
     if (loadSeq !== buildLoadSeq) return;
     buildState.buildFailed = !buildState.build;

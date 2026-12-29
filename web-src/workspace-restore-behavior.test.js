@@ -311,6 +311,17 @@ it("recalls a saved review by id so its grades come back, with the session's bra
   expect(ctx.showAnalysisPly).toHaveBeenCalledWith(3);
 });
 
+it("opens the saved game an address names in a browser that never had it", async () => {
+  const appState = { signedIn: true, currentView: "dashboard" };
+  const ctx = runtime({
+    appState, window: { location: { href: "http://local/#/analyze?game=g2&ply=2" } },
+    recallAnalysis: vi.fn(async () => { ctx.analysisState.analysis = { game_id: "g2", moves: [{}, {}] }; return true; }),
+  });
+  await ctx.run();
+  expect(ctx.recallAnalysis).toHaveBeenCalledWith("g2");
+  expect(ctx.showAnalysisPly).toHaveBeenCalledWith(2);
+});
+
 it("falls back to the bare PGN when the saved review is gone", async () => {
   const ctx = runtime({
     loadReturnState: () => ({ pgn: "1. e4 e5", ply: 0, gameId: "gone" }),

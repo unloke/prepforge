@@ -201,7 +201,7 @@ describe("Boot route lifecycle", () => {
       hardFlushBuild: async () => {}, api: async () => ({ repertoire_id: "picked", nodes: [] }), hydrateBuild: vi.fn(),
       ensureMoveTreeRenderer: async () => {},
       loadReturnState: () => null, syncWorkspaceUrl: vi.fn(), updateBuildReadOnlyUi: vi.fn(), setStatusError: vi.fn(),
-      window: { location: { href: "http://x/#/dashboard" } }, parseWorkspaceLocation,
+      window: { location: { href: "http://x/#/dashboard" } }, parseWorkspaceLocation, buildNodeAt: () => null,
       paintBuildEmpty: vi.fn(), renderBuildRepHeader: vi.fn(), renderBuilderTree: vi.fn(),
       syncViewHeads: vi.fn(), switchView: vi.fn(), localBoardInfo: () => ({ legal_moves: [] }) };
     const start = source.indexOf("function switchView(");
@@ -223,7 +223,8 @@ describe("Boot route lifecycle", () => {
     const appState = { currentView: "dashboard", signedIn: true };
     const deps = { ...asSlices(appState), hardFlushBuild: async () => {}, ensureMoveTreeRenderer: async () => {}, rememberBuildShape: vi.fn(),
       setBuildLoading: vi.fn(() => { if (deps.buildState.buildLoading !== true) appState.currentView = "build"; deps.buildState.buildLoading = true; }),
-      api: () => rep.promise, hydrateBuild: vi.fn(), setStatusError: vi.fn(), syncWorkspaceUrl: vi.fn() };
+      api: () => rep.promise, hydrateBuild: vi.fn(), setStatusError: vi.fn(), syncWorkspaceUrl: vi.fn(),
+      window: { location: { href: "http://x/#/build?rep=old" } }, parseWorkspaceLocation, buildNodeAt: () => null };
     const { editRepertoire } = new Function(...Object.keys(deps), `
       let navigatedDuringBoot = false, workspaceUrlReady = true, workspaceNavigationSeq = 0, buildLoadSeq = 0;
       ${body("async function editRepertoire(")}

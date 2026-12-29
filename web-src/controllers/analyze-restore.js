@@ -42,13 +42,17 @@ export function createAnalyzeRestore(deps) {
     setStatus("That line is not in this game any more", { severity: "warning" });
   }
 
-  async function restoreAnalyzeSession(urlPly, urlNode = null) {
+  // `urlGame`: the saved review the address names. The session slot is this
+  // browser's own, so another browser (or a link) has only the id to go by.
+  async function restoreAnalyzeSession(urlPly, urlNode = null, urlGame = null) {
+    const saved = loadReturnState("analyze");
+    const other = urlGame && urlGame !== (analysisState.analysis ? analysisState.analysis.game_id : saved?.gameId);
+    if (other && !(await recallAnalysis(urlGame))) return;
     if (analysisState.analysis) {
       if (urlNode) await restoreAnalysisNodePath(urlNode);
       else if (urlPly) await showAnalysisPly(urlPly);
       return;
     }
-    const saved = loadReturnState("analyze");
     const pgn = typeof saved?.pgn === "string" ? saved.pgn : "";
     if (!pgn.trim()) return;
     const recalled = saved?.gameId ? await recallSavedReview(saved.gameId, pgn) : false;
