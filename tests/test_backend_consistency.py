@@ -176,8 +176,9 @@ def test_expired_mastery_listing_recomputes_all_categories(repo):
     _seed_progress(repo, rep.id, [progress])
     live = compute_health(rep.root_node, rep.color, {progress.node_id: progress}).to_dict()
     listed = repo.list_owner_repertoire_listings(tid("t-owner"))[0]["health"]
-    assert sum(listed[k] for k in ["mastered", "learning", "due", "weak", "untrained"]) == 5
-    assert listed["mastered"] == live["mastered"] == 0
+    # Its review came up: it is due, and no less mastered for that.
+    assert sum(listed[k] for k in ["learning", "due", "weak", "untrained"]) == listed["trainable"] == 5
+    assert listed["mastered"] == live["mastered"] == listed["due"] == 1
     for key in live:
         assert listed[key] == live[key]
 

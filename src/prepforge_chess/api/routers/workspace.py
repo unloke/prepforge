@@ -92,13 +92,12 @@ def dashboard(
     streak (is it alive? trained today?) in the player's timezone."""
     now = datetime.now(timezone.utc)
     stored = repo.owner_activity_counts(owner, now=now)
-    games, repertoires, active_ids = stored["games"], stored["repertoires"], stored["active_ids"]
+    games, repertoires = stored["games"], stored["repertoires"]
     sessions, reviews_7d = stored["sessions"], stored["reviews_7d"]
     # Today and the recap describe what the Smart queue can schedule now: the
-    # Library's buckets (effective-enabled own moves, weak before due before
-    # mastered) over active repertoires.
+    # caller's active repertoires and those shared with them.
     counts = repo.active_card_counts(
-        owner, repertoire_ids=active_ids, now=now, until=now + timedelta(hours=24),
+        owner, repertoire_ids=stored["training_ids"], now=now, until=now + timedelta(hours=24),
     )
 
     due_reviews = counts.get("due", 0)
@@ -118,6 +117,8 @@ def dashboard(
         "training_sessions": sessions,
         "due_reviews": due_reviews,
         "due_soon": due_soon,
+        "weak": weak_now,
+        "new_moves": counts.get("untrained", 0),
         "streak": streak.as_view(
             settings.get(streak.STREAK_KEY),
             local_day,

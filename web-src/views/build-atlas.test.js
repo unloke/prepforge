@@ -14,6 +14,8 @@ const nodes = [
   { id: "nf3", parent_id: "e5", is_mainline: true },
 ];
 
+const from = (mastery) => ({ practised: (id) => mastery.has(id), learned: (id) => mastery.get(id) === "mastered" });
+
 describe("Repertoire atlas", () => {
   it("keeps the Atlas control beside the repertoire title", () => {
     const shell = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -46,23 +48,30 @@ describe("Repertoire atlas", () => {
       { id: "e", parent_id: "d", move_side: "white", ply: 2 },
     ];
     const mastery = new Map([["a", "mastered"], ["b", "weak"], ["c", "due"], ["e", "weak"]]);
-    const result = atlasAnalysis(tree, "white", (id) => mastery.get(id));
+    const result = atlasAnalysis(tree, "white", from(mastery));
     expect(result.score).toBe(50);
     expect(result.trainable).toBe(2);
-    expect(result.review).toBe(1);
     expect(result.deepest).toBe(2);
     expect(result.leaves.map((n) => n.id)).toEqual(["c"]);
-    expect([...result.depths.values()].reduce((a, b) => a + b, 0)).toBe(result.leaves.length);
   });
 
   it("distinguishes untrained from a trained score of zero, including empty trees", () => {
     const mastery = new Map();
-    const stateOf = (id) => mastery.get(id);
-    expect(atlasAnalysis([], "white", stateOf).score).toBeNull();
+    const training = from(mastery);
+    expect(atlasAnalysis([], "white", training).score).toBeNull();
     const tree = [{ id: "r", parent_id: null }, { id: "a", parent_id: "r", move_side: "white", ply: 1 }];
-    expect(atlasAnalysis(tree, "white", stateOf).score).toBeNull();
+    expect(atlasAnalysis(tree, "white", training).score).toBeNull();
     mastery.set("a", "learning");
-    expect(atlasAnalysis(tree, "white", stateOf).score).toBe(0);
+    expect(atlasAnalysis(tree, "white", training).score).toBe(0);
+  });
+
+  it("counts a move that two move orders reach once, as the Library does", () => {
+    const at = (id, parent_id, move_side, uci, fen) => ({ id, parent_id, move_side, uci, fen, ply: 1 });
+    const same = "rnbqkb1r/pppp1ppp/4pn2/8/2PP4/8/PP2PPPP/RNBQKBNR w KQkq -";
+    const tree = [at("r", null), at("a", "r", "black", "g8f6", `${same} 0 3`), at("b", "r", "black", "e7e6", `${same} 1 3`),
+      at("a3", "a", "white", "b1c3"), at("b3", "b", "white", "b1c3"), at("b4", "b", "white", "g1f3")];
+    const result = atlasAnalysis(tree, "white", from(new Map([["a3", "mastered"], ["b3", "mastered"]])));
+    expect([result.trainable, result.score]).toEqual([2, 50]);
   });
   it("focus keeps the selected branch and all its continuations, excluding siblings", () => {
     const branch = subtreeNodes(nodes[1], indexTree(nodes));

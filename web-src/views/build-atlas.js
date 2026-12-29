@@ -3,8 +3,9 @@ import { toolFace } from "../glyph.js";
 import { modalDialog, openModal } from "../core/dialog.js";
 import { startAtlasPreparation } from "../atlas-preparation-client.js";
 import { indexTree } from "../build-tree.js";
-import { masteryOf, onMasteryLanded } from "../build-mastery.js";
+import { isLearned, masteryOf, onMasteryLanded } from "../build-mastery.js";
 import { nounOf } from "../plural.js";
+import { prepKey } from "../prep-match.js";
 import { openingBook, positionOf } from "../opening-start.js";
 
 export function subtreeNodes(root, children) {
@@ -78,12 +79,13 @@ export function routeGlyph(nodes, rootId, currentId, indexes = null) {
   return html`<svg class="route-glyph" viewBox="0 0 320 96" aria-hidden="true">${ink}</svg>`;
 }
 
-// Own-side training only; disabled ancestors exclude their entire subtree.
-// `stateOf(id)` is the owner's mastery of a node (build-mastery.js); none is untrained.
-export function atlasAnalysis(nodes, color, stateOf) {
-  const children = indexTree(nodes), ids = new Set(nodes.map((n) => n.id));
-  const counts = { mastered: 0, learning: 0, due: 0, weak: 0, untrained: 0 }, enabled = [], leaves = [];
-  const stack = nodes.filter((n) => !ids.has(n.parent_id));
+// Own-side training only; disabled ancestors exclude their entire subtree. Like the
+// Library, one move in one position counts once however many lines reach it.
+// `practised(id)` and `learned(id)` are the owner's (build-mastery.js).
+export function atlasAnalysis(nodes, color, { practised, learned }) {
+  const children = indexTree(nodes), byId = new Map(nodes.map((n) => [n.id, n]));
+  const cards = new Map(), enabled = [], leaves = [];
+  const stack = nodes.filter((n) => !byId.has(n.parent_id));
   while (stack.length) {
     const node = stack.pop();
     if (node.is_enabled === false) continue;
@@ -91,14 +93,16 @@ export function atlasAnalysis(nodes, color, stateOf) {
     const kids = (children.get(node.id) || []).filter((n) => n.is_enabled !== false);
     if (node.parent_id && !kids.length) leaves.push(node);
     stack.push(...kids);
-    if (node.parent_id && node.move_side === color) { const state = stateOf(node.id); counts[Object.hasOwn(counts, state) ? state : "untrained"]++; }
+    if (node.parent_id && node.move_side === color) {
+      const from = byId.get(node.parent_id)?.fen;
+      cards.set(from ? `${prepKey(from)} ${node.uci}` : node.id, node.id);
+    }
   }
-  const trainable = Object.values(counts).reduce((a, b) => a + b, 0), trained = trainable - counts.untrained;
+  const mine = [...cards.values()], trainable = mine.length;
   const depths = new Map();
   for (const node of leaves) { const move = Math.ceil(node.ply / 2); depths.set(move, (depths.get(move) || 0) + 1); }
-  return { counts, trainable, trained, score: trained ? Math.round(counts.mastered / trainable * 100) : null,
-    review: counts.due + counts.weak, nodes: enabled, leaves, depths,
-    forks: enabled.filter((n) => (children.get(n.id) || []).filter((c) => c.is_enabled !== false).length > 1).length,
+  return { trainable, score: mine.some(practised) ? Math.round(mine.filter(learned).length / trainable * 100) : null,
+    nodes: enabled, leaves,
     deepest: Math.max(0, ...depths.keys()) };
 }
 
@@ -194,11 +198,12 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
     const scope = scopeMode === "branch" && canScope ? buildState.buildCurrentNodeId : root.id;
     const start = scopeMode === "branch" && canScope ? buildState.buildNodeById.get(scope) || root : root;
     const scoped = subtreeNodes(start, children);
-    const data = atlasAnalysis(scoped, build.color, (id) => masteryOf(buildState, id));
+    const training = { practised: (id) => ![null, "untrained"].includes(masteryOf(buildState, id)), learned: (id) => isLearned(buildState, id) };
+    const data = atlasAnalysis(scoped, build.color, training);
     // What is learned is read when painted, not when opened: the owner's colour is
     // its own read and can land while the Atlas is open.
     const learned = () => {
-      const { score } = atlasAnalysis(scoped, build.color, (id) => masteryOf(buildState, id));
+      const { score } = atlasAnalysis(scoped, build.color, training);
       return score == null ? "—" : `${score}%`;
     };
     const branches = mainBranches(start, children), names = branchNames(branches, buildState.buildNodeById);

@@ -153,6 +153,8 @@ def due_outlook(
 
 @dataclass(frozen=True)
 class RepertoireHealth:
+    """Each card is weak, due, learning, untrained or none of these. ``mastered``
+    is about memory alone: a mastered move whose review came up is also ``due``."""
     trainable: int
     mastered: int
     weak: int
@@ -174,12 +176,14 @@ def compute_health(
 ) -> RepertoireHealth:
     now = now or _now()
     counts = {state: 0 for state in MASTERY_STATES}
+    mastered = 0
     for node in _unique_cards(root, color, seen):
-        counts[node_mastery(progress_by_id.get(node.id), now=now)] += 1
-    trainable = sum(counts.values())
+        progress = progress_by_id.get(node.id)
+        counts[node_mastery(progress, now=now)] += 1
+        mastered += progress is not None and is_mastered(progress)
     return RepertoireHealth(
-        trainable=trainable,
-        mastered=counts[MASTERY_MASTERED],
+        trainable=sum(counts.values()),
+        mastered=mastered,
         weak=counts[MASTERY_WEAK],
         due=counts[MASTERY_DUE],
         learning=counts[MASTERY_LEARNING],

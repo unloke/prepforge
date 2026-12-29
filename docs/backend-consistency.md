@@ -42,10 +42,11 @@ loads active trees and personal progress in batches; start and preview reuse tha
 request's snapshots. Preview performs no writes. See [training flow and I/O](training-flow.md)
 for the measured query counts and presentation choices.
 
-Library listings compute all exclusive mastery buckets in one
-grouped owner-scoped statement. The SQL follows the same untrained, weak, due,
-mastered, learning precedence as `node_mastery`, including enabled ancestry and
-own-side trainability. Nothing of it is stored.
+The Library's rows and Today count cards in one grouped statement that follows
+`node_mastery` over enabled own moves: untrained, weak, due, learning. `mastered`
+is about memory alone, so a mastered move whose review came up is also due. Today
+counts what Train would ask, the caller's active repertoires and those shared with
+them, each card once. Nothing of it is stored.
 
 `tests/test_backend_consistency.py` covers out-of-order analysis saves, delayed
 and duplicate sync, lost responses, unversioned requests, rollback/retry, expiry,

@@ -37,9 +37,9 @@ describe("dashboard first read", () => {
     training_sessions: 0,
     ...extra,
   });
-  const mockDashboard = (extra, repertoires = []) =>
+  const mockDashboard = (extra, repertoires = [], shared = []) =>
     api.mockImplementation(async (url) =>
-      String(url).startsWith("/api/dashboard") ? dashboardPayload(extra) : { repertoires },
+      String(url).startsWith("/api/dashboard") ? dashboardPayload(extra) : { repertoires, shared },
     );
 
   beforeEach(() => {
@@ -112,11 +112,28 @@ describe("dashboard first read", () => {
 
   it("brings the strip and the list in as soon as the first repertoire is listed", async () => {
     await view.loadDashboard();
-    api.mockResolvedValue({ repertoires: [{ id: "rep-1", name: "e4", color: "white", is_active: true, health: { untrained: 3 } }] });
+    mockDashboard({ repertoires: 1, new_moves: 3 }, [{ id: "rep-1", name: "e4", color: "white", is_active: true }]);
     await view.loadDashboardRepertoires();
     expect(showStart).toHaveBeenLastCalledWith(false);
+    await vi.waitFor(() => expect(String(todayCard.innerHTML)).toContain("3 new moves to learn"));
     expect(todayCard.hidden).toBe(false);
-    expect(String(todayCard.innerHTML)).toContain("3 new moves to learn");
+  });
+
+  it("shows what is due in a repertoire somebody else shares, to a player with none of their own", async () => {
+    mockDashboard({ repertoires: 0, due_reviews: 4 }, [], [{ id: "team-1", name: "Coach Sicilian", color: "black" }]);
+    await view.loadDashboard();
+    expect(todayCard.hidden).toBe(false);
+    expect(String(todayCard.innerHTML)).toContain('<p class="today-queue">4 due now</p>');
+    expect(String(todayCard.innerHTML)).toContain("dashboard-train-now");
+  });
+
+  it("keeps a streak in sight in an empty library, with nothing to train", async () => {
+    mockDashboard({ repertoires: 0, streak: { current: 6, best: 9, trained_today: true } });
+    await view.loadDashboard();
+    expect(todayCard.hidden).toBe(false);
+    expect(String(todayCard.innerHTML)).toContain('<span class="today-count">6</span>');
+    expect(String(todayCard.innerHTML)).not.toContain("dashboard-train-now");
+    expect(String(todayCard.innerHTML)).not.toContain("Queue is clear");
   });
 
   it("shows a streak only once there has been one", async () => {
@@ -151,11 +168,8 @@ describe("dashboard first read", () => {
 
   it("Today strip separates clear reviews from new moves still to learn (P1-4)", async () => {
     mockDashboard(
-      { repertoires: 1, streak: { current: 2, best: 2, trained_today: true } },
-      [
-        { id: "rep-1", name: "anti caro", color: "black", is_active: true, health: { untrained: 41, due: 0, weak: 0 } },
-        { id: "rep-2", name: "off", color: "white", is_active: false, health: { untrained: 9 } },
-      ],
+      { repertoires: 1, new_moves: 41, streak: { current: 2, best: 2, trained_today: true } },
+      [{ id: "rep-1", name: "anti caro", color: "black", is_active: true }],
     );
     await view.loadDashboard();
     expect(String(todayCard.innerHTML)).toContain('<p class="today-queue">41 new moves to learn</p>');
@@ -164,9 +178,8 @@ describe("dashboard first read", () => {
   });
 
   it("Today strip does not call reviews clear while a weak spot waits (UX 2026-10-01 P1-1)", async () => {
-    mockDashboard({ repertoires: 1, due_reviews: 0 }, [
-      { id: "rep-1", name: "anti caro", color: "white", is_active: true, health: { untrained: 33, due: 0, weak: 1 } },
-      { id: "rep-2", name: "off", color: "white", is_active: false, health: { untrained: 0, weak: 4 } },
+    mockDashboard({ repertoires: 1, due_reviews: 0, new_moves: 33, weak: 1 }, [
+      { id: "rep-1", name: "anti caro", color: "white", is_active: true },
     ]);
     await view.loadDashboard();
     expect(String(todayCard.innerHTML)).not.toContain("Reviews clear");
@@ -201,44 +214,6 @@ describe("dashboard first read", () => {
     expect(String(todayCard.innerHTML)).not.toContain('data-lib-action="new"');
   });
 
-  it("the Today strip counts an unopened repertoire's moves as unknown, not zero", async () => {
-    // The coverage badge is written the first time a repertoire is opened or
-    // trained. Until then the listing knows nothing about it, so the strip
-    // must not claim a clear queue beside a row that says "no moves trained
-    // yet" - the queue holds that repertoire's whole tree.
-    mockDashboard({ repertoires: 1, due_reviews: 0, due_soon: 0 }, [
-      { id: "rep-1", name: "imported", color: "black", is_active: true, health: null },
-    ]);
-    await view.loadDashboard();
-    const today = String(todayCard.innerHTML);
-    expect(today).toContain("1 repertoire not opened yet");
-    expect(today).not.toContain("Queue is clear");
-    // There is a repertoire to train, so Train stays the action.
-    expect(today).toContain("dashboard-train-now");
-  });
-
-  it("an unopened repertoire does not hide the moves of the other ones", async () => {
-    mockDashboard({ repertoires: 2, due_reviews: 0, due_soon: 0 }, [
-      { id: "rep-1", name: "known", color: "white", is_active: true, health: { untrained: 7, due: 0, weak: 0 } },
-      { id: "rep-2", name: "imported", color: "black", is_active: true, health: null },
-    ]);
-    await view.loadDashboard();
-    const today = String(todayCard.innerHTML);
-    expect(today).toContain("1 repertoire not opened yet");
-    expect(today).toContain("7 new moves");
-    expect(today).not.toContain("Queue is clear");
-  });
-
-  it("a disabled repertoire is not counted as an unopened one", async () => {
-    mockDashboard({ repertoires: 1, due_reviews: 0, due_soon: 0 }, [
-      { id: "rep-1", name: "off", color: "white", is_active: false, health: null },
-    ]);
-    await view.loadDashboard();
-    const today = String(todayCard.innerHTML);
-    expect(today).not.toContain("not opened yet");
-    expect(today).toContain("Queue is clear");
-  });
-
   it("Today strip only says the queue is clear when nothing is due or new", async () => {
     mockDashboard({ repertoires: 1 }, [
       { id: "rep-1", name: "e4", color: "white", is_active: true, health: { untrained: 0, due: 0 } },
@@ -249,8 +224,8 @@ describe("dashboard first read", () => {
   });
 
   it("due reviews stay the headline, with new moves as a secondary count", async () => {
-    mockDashboard({ repertoires: 1, due_reviews: 3 }, [
-      { id: "rep-1", name: "e4", color: "white", is_active: true, health: { untrained: 5, due: 3 } },
+    mockDashboard({ repertoires: 1, due_reviews: 3, new_moves: 5 }, [
+      { id: "rep-1", name: "e4", color: "white", is_active: true },
     ]);
     await view.loadDashboard();
     expect(String(todayCard.innerHTML)).toContain('<p class="today-queue">3 due now</p>');
@@ -266,7 +241,8 @@ describe("dashboard first read", () => {
     const oldRep = { id: "old", name: "Old repertoire", color: "white", health: { weak: 4, untrained: 9 } };
     const newRep = { id: "new", name: "Current repertoire", color: "black", health: { weak: 1, untrained: 2 } };
     appState.teams = [{ id: "team" }];
-    api.mockImplementationOnce(() => oldRequest).mockResolvedValue({ repertoires: [newRep] });
+    api.mockImplementationOnce(() => oldRequest).mockImplementation(async (url) => (String(url).startsWith("/api/dashboard")
+      ? dashboardPayload({ repertoires: 1, weak: 1, new_moves: 2 }) : { repertoires: [newRep] }));
     const oldLoad = view.loadDashboardRepertoires();
     await view.loadDashboardRepertoires();
     if (outcome === "resolve") resolve({ repertoires: [oldRep] });
@@ -275,7 +251,7 @@ describe("dashboard first read", () => {
     expect(appState.repertoireList).toEqual([newRep]);
     expect(String(container.innerHTML)).toContain("Current repertoire");
     expect(String(container.innerHTML)).not.toContain("Old load failed");
-    expect(String(todayCard.innerHTML)).toContain("1 weak spot to review");
+    await vi.waitFor(() => expect(String(todayCard.innerHTML)).toContain("1 weak spot to review"));
     expect(String(todayCard.innerHTML)).toContain("2 new moves");
   });
 

@@ -158,8 +158,10 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         expected = self._expected_revisions.get(repertoire_id)
         if expected is not None:
             stmt = stmt.where(t.repertoires.c.revision == expected)
+        # The Library lists what was edited last first; a message is not an edit.
+        edited = {} if discussion_id else {"updated_at": datetime.now(timezone.utc)}
         current = conn.scalar(
-            stmt.values(revision=t.repertoires.c.revision + 1).returning(t.repertoires.c.revision)
+            stmt.values(revision=t.repertoires.c.revision + 1, **edited).returning(t.repertoires.c.revision)
         )
         if expected is not None:
             if current is None:
@@ -404,7 +406,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             conn.execute(
                 update(t.repertoires)
                 .where(t.repertoires.c.id == repertoire_id)
-                .values(**fields, updated_at=datetime.now(timezone.utc))
+                .values(**fields)
             )
             self.bump_revision(conn, repertoire_id, meta=True, metadata_before=before)
 

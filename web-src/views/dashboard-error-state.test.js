@@ -272,7 +272,7 @@ describe("Library error state", () => {
       expect(String(steps.innerHTML)).toBe(stepsHtml);
     });
 
-    it("the scoped Retry reloads only the listing and reports Ready on success", async () => {
+    it("the scoped Retry reloads the listing, then what is due, and reports Ready on success", async () => {
       let failList = true;
       build(async (url) => {
         if (String(url).startsWith("/api/dashboard")) return DASHBOARD;
@@ -287,8 +287,7 @@ describe("Library error state", () => {
       onClick({ target: { closest: () => retryBtn } });
       await vi.waitFor(() => expect(statuses.at(-1)).toEqual(["status", "Ready"]));
       expect(String(container.innerHTML)).toContain('data-repertoire-id="rep-1"');
-      expect(api.mock.calls.some(([u]) => String(u).startsWith("/api/dashboard"))).toBe(false);
-      expect(today.hidden).toBe(false);
+      await vi.waitFor(() => expect(today.hidden).toBe(false));
     });
 
     it("a full-load /api/repertoires failure still uses the full error composition", async () => {
