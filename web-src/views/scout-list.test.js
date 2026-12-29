@@ -61,3 +61,10 @@ it("leaves the name in the field when no session could be started", async () => 
   expect(f.onStart).not.toHaveBeenCalled();
   expect(f.input.value).toBe("Bob");
 });
+
+// Names on the list make one report: two rivals written here would be read as one.
+it("asks for the same player's other account once a name is written", async () => {
+  const f = form("Bob", async (name) => name);
+  await f.submit();
+  expect(f.input.placeholder).toBe("Their other account");
+});
