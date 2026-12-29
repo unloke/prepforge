@@ -16,7 +16,7 @@ The live deploy runs on Render's **free tier**.
   need to create the Postgres database separately in the dashboard and wire
   `DATABASE_URL` manually on the web service.
 - `preDeployCommand` requires a paid plan. Migrations instead run inside the
-  Dockerfile `CMD` (`alembic upgrade head` before uvicorn), so a failed migration
+  Dockerfile `CMD` (`migrations/upgrade.py` before uvicorn), so a failed migration
   aborts the deploy before traffic is served.
 
 ### Deploy steps
@@ -68,10 +68,22 @@ lock the owner out. A completed password reset clears the daily count.
 
 ### Schema upgrades
 
-The container runs `alembic upgrade head` before starting the API. Check
-`alembic current` and `alembic heads` before upgrading an existing database.
-Verify a restorable backup first. Revision `c7e8f9a0b1c2` rebuilds the chess
-tables and discards their previous contents. Later revisions follow it.
+The container runs `migrations/upgrade.py` before starting the API: `alembic
+upgrade head`, giving up when a table's lock is not free within 10 seconds, so a
+migration never queues the live release's requests behind it. A failed start keeps
+the previous release serving; deploy again.
+
+The previous release serves while the new one migrates, and a rollback starts it on
+the migrated database (`upgrade.py` leaves a database that is ahead alone). So a
+migration only adds, and removing something takes two deploys: one that stops using
+it, a later one that drops it. The rule is in [AGENTS.md](../AGENTS.md).
+
+Before deploying a migration that removes or rewrites rows, run Actions → PostgreSQL
+backup → Run workflow and wait for it to pass. Rolling back past such a migration
+means restoring that backup.
+
+A rollback can only go to a release that has `migrations/upgrade.py`; older images
+stop at `Can't locate revision`.
 
 ### Post-deploy checklist
 

@@ -80,9 +80,11 @@ EXPOSE 8000
 
 # Run migrations then start the server. Baked into CMD because Render's
 # preDeployCommand is a paid feature; this gives the same fail-fast behaviour
-# (migration error aborts startup before serving traffic).
+# (migration error aborts startup before serving traffic). A database ahead of this
+# image (a rollback) is left alone. `exec` makes uvicorn the container's process, so
+# Render's SIGTERM reaches it and running requests finish.
 # --proxy-headers --forwarded-allow-ips "*": scheme and host follow Render's proxy,
 # its only ingress. The client address derived from X-Forwarded-For is client-
 # controlled, so the rate limiter keys on Cloudflare's CF-Connecting-IP instead
 # (api/ratelimit.py, docs/DEPLOYMENT.md).
-CMD ["sh", "-c", "alembic upgrade head && uvicorn prepforge_chess.api.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips '*'"]
+CMD ["sh", "-c", "python migrations/upgrade.py && exec uvicorn prepforge_chess.api.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips '*'"]
