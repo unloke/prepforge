@@ -103,3 +103,14 @@ once per recency half-life (30, 90, 180 days, none). Maia does not run in
 Node, so the base policy is uniform there: it measures what history adds,
 which is what the half-life tunes. Change the half-life only on what it shows
 across several players.
+
+With `--stockfish <binary>` (any UCI build) it also checks the plan: it builds
+the page's plan from the older games and counts how many of the newest games
+came to its first row, its first three and all of them, beside the lines the
+player had repeated most. A row's percentage is held against the games in which
+the other side did play your moves of it: how often the player then played
+theirs. No repertoire is read, so your moves are the engine's, and the newest
+games are against people who chose their own; few games testing a row says
+little about it. With the uniform base policy the percentages past the player's
+own games are far too flat. Compare two versions of the plan on the same files,
+several players at once, not the numbers on their own.
