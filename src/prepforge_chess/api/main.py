@@ -9,6 +9,8 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
@@ -19,7 +21,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from prepforge_chess.api import db
 from prepforge_chess.api.config import get_settings
-from prepforge_chess.api.middleware import CSRFMiddleware, SecurityHeadersMiddleware
+from prepforge_chess.api.middleware import BodySizeLimitMiddleware, CSRFMiddleware, SecurityHeadersMiddleware
 from prepforge_chess.api.observability import SlowRequestLog, configure_logging, log_release
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.session_sliding import SlidingSessionMiddleware
@@ -102,6 +104,12 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=503, headers={"Retry-After": "1"}, content={
             "detail": "This repertoire is busy with other edits. Retrying."})
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError):
+        # Say what is wrong, not the whole value back: it may be megabytes or a password.
+        return JSONResponse(status_code=422, content={"detail": jsonable_encoder(
+            [{key: value for key, value in error.items() if key != "input"} for error in exc.errors()])})
+
     @app.exception_handler(StatementError)
     async def unknown_id(request: Request, exc: StatementError):
         # An id that is not a UUID names no row (ids are native uuid columns).
@@ -136,6 +144,9 @@ def create_app() -> FastAPI:
     # still enforces idle expiry from last_seen_at, so this cannot extend a
     # session the user has abandoned.
     app.add_middleware(SlidingSessionMiddleware)
+    # The largest ordinary body is a 1M-character PGN; a repertoire package may hold
+    # 5M characters, and its quotes and accents each take more than a byte.
+    app.add_middleware(BodySizeLimitMiddleware, limit=6_000_000, paths={"/api/repertoires/import": 12_000_000})
     app.add_middleware(SecurityHeadersMiddleware)
     # The client-error beacon can't set a CSRF header (sendBeacon) and only
     # writes a log line, so it is exempt. Inject exempt paths here rather than

@@ -252,3 +252,24 @@ def test_token_ciphertext_carries_version_prefix(client):
 
     with _pytest.raises(ValueError, match="unsupported token format"):
         decrypt_token("legacy-ciphertext-without-prefix")
+
+
+def test_an_oversized_body_is_refused_unread(client):
+    from api_helpers import csrf_headers
+
+    headers = {**csrf_headers(client), "Content-Type": "application/json"}
+    body = b'{"email": "' + b"a" * 6_000_000 + b'", "password": "x"}'
+    declared = client.post("/api/auth/login", content=body, headers=headers)
+    streamed = client.post("/api/auth/login", content=iter([body[:3_000_000], body[3_000_000:]]), headers=headers)
+    for reply in (declared, streamed):
+        assert (reply.status_code, reply.json()["detail"]) == (413, "This is too large to upload.")
+        assert reply.headers["x-content-type-options"] == "nosniff"
+
+
+def test_an_invalid_request_does_not_get_its_values_back(client):
+    from api_helpers import csrf_headers
+
+    r = client.post("/api/auth/login", json={"email": "not-an-address", "password": "hunter2" * 50}, headers=csrf_headers(client))
+    assert r.status_code == 422
+    assert "hunter2" not in r.text and "not-an-address" not in r.text
+    assert {e["loc"][-1] for e in r.json()["detail"]} == {"email", "password"}
