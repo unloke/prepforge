@@ -28,7 +28,7 @@ function makeCore(C, BOOK, seed0) {
   }
   // White's weapons here: good moves that differ from one another; the best one is always among them.
   function options(fen, most = 3) {
-    C.load(fen); let { best, sound: wide, close: sound } = C.weigh({ nodes: 90000, margin: 45, tight: 24 }); sound = fine(fen, sound); wide = fine(fen, wide); if (best && !fine(fen, [best]).length) best = sound[0] || best; if (!best) return [];
+    C.load(fen); let { best, sound: wide, close: sound } = C.weigh({ nodes: 90000, margin: 45, tight: 24 }); sound = fine(fen, sound); wide = fine(fen, wide); if (best && !fine(fen, [best]).length) best = sound[0] || wide[0] || best; if (!sound.length) sound = best ? [best] : []; if (!best) return [];
     const known = usual(), out = [], men = new Set(), add = (m) => { if (m && out.length < most && !out.some((o) => same(o, m)) && !men.has(m.from)) { out.push(m); men.add(m.from); } };
     const sharp = (m) => (C.piece(m.to) ? 1 : 0) + (m.to > 31 ? 1 : 0) + ((C.piece(m.from) & 7) === 1 && m.to > 23 ? 1 : 0);
     const by = (score) => sound.slice().sort((x, y) => score(y) - score(x));

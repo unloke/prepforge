@@ -236,7 +236,7 @@ let finger = null, down = null;
 function finish() { while (run.length) put(run.shift().m); if (stage === "running") arrived(); } // no one has to wait for the men
 function press(e) {
   if (finger !== null || (e.button || 0) > 0) return; wakeSound(); lay();
-  if (show) { stopShow(); } touched = true; tip.style.opacity = 0;
+  if (show) { const { c } = show; show = null; if (c.state === "held") { c.state = "hand"; c.hx = c.hy = null; } } touched = true; // from here it is yours tip.style.opacity = 0;
   const px = e.clientX, py = e.clientY; down = { x: px, y: py, went: 0, c: null, at: performance.now() };
   const c = hand.filter((o) => o.state === "hand" && Math.abs(px - o.x) < CW * o.s / 2 + 3 && Math.abs(py - o.y) < CH * o.s / 2 + 3).sort((a, b) => b.z - a.z)[0];
   if (c && (py > main.y + main.s || box.wide || c.up)) { finger = e.pointerId; down.c = c; if (c.kind === "opening" && stage !== "start") { down.pile = true; return; } if (run.length) finish(); if (c.state !== "hand") return; c.state = "held"; c.ox = c.x - px; c.oy = c.y - py; c.fx = px; c.fy = py; c.speed = 0; chosen = null; return; }
