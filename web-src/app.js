@@ -1811,16 +1811,9 @@ appReadyPromise = (reportLichessLink() ? Promise.resolve() : init())
   .then(() => {
     document.documentElement.dataset.appReady = "true";
     if (import.meta.env.PROD && "serviceWorker" in navigator && location.pathname === "/") {
-      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then(registration => {
-        const ready = () => notices.show("Update ready. Close all PrepForge tabs and reopen.", { key: "shell-update" });
-        if (registration.waiting) ready();
-        registration.addEventListener("updatefound", () => {
-          const worker = registration.installing;
-          worker?.addEventListener("statechange", () => {
-            if (worker.state === "installed" && registration.active) ready();
-          });
-        });
-      }).catch(() => {}); // Storage can be disabled.
+      // A waiting worker needs nothing from the player: pages come from the network
+      // first, so the next reload already runs the new release.
+      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {}); // Storage can be disabled.
     }
   })
   // A boot failure must not leave the hold up for good: the views underneath are
