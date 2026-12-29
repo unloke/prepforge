@@ -2,9 +2,9 @@
    headed stands there, faint, and nowhere else. */
 .rep-start .start-title { max-width: none; }
 .setup { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
-.setup span { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 12.5%; height: 12.5%; visibility: hidden; will-change: transform, opacity; transition: transform 150ms cubic-bezier(0.2, 0.8, 0.25, 1), opacity 110ms linear; }
+.setup span { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 12.5%; height: 12.5%; visibility: hidden; will-change: transform, opacity; transition: transform 170ms cubic-bezier(0.3, 0.7, 0.3, 1), opacity 110ms linear; }
 .setup span.is-out { visibility: visible; }
-.setup span.is-far { opacity: 0.6; }
+.setup span.is-far { opacity: 0.7; }
 .is-army .square { overflow: visible; }
 .is-army .piece { z-index: 3; }
 .is-army .square.is-away .piece { visibility: hidden; }

@@ -24,7 +24,7 @@ import { createClock, stillMotion } from "./stage.js";
 // the browser glides the men there without the page's help.
 
 const REPLY = 420, PATIENCE = 260; // the other side's thinking time, at least, and how long its move waits for the setups
-const HOME = 170, ASTRAY = 220; // ms until a man that goes home is there, and that a square of no use is passed over
+const HOME = 190, ASTRAY = 220; // ms until a man that goes home is there, and that a square of no use is passed over
 const IDLE = 900, SHOWS = 6, DWELL = 1050; // before a man shows that it can be moved, how often, and how long it stays over a square
 const DEMO = [["e2", "e3", "e4"], ["g2", "g3"], ["d2", "d3", "d4"], ["f2", "f3"], ["c2", "c4"], ["b2", "b3"]];
 const TITLE = "Repertoire";

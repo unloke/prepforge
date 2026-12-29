@@ -218,7 +218,11 @@ function cast(board, held, all, castled) {
   }
   const n = all.size, kinds = [0, 0.4, 4, 4, 1.5, 3];
   const rank = (it) => { const most = Math.max(n - it.times, ...it.places.values()); return kinds[board[it.from]] + 9 * Math.min(0.5, 1 - most / n) - 0.5 * (it.when / it.times); };
-  const chosen = new Set([...men.values()].sort((a, b) => rank(b) - rank(a)).slice(0, CAST).map(({ from }) => from));
+  const steady = (it) => { const most = Math.max(...it.places.values()); return kinds[board[it.from]] + 9 * (most / n) - 0.5 * (it.when / it.times); };
+  // Those whose place hangs on the square, and others that go to the same one whatever it is: the difference stands out against them.
+  const by = (rate) => [...men.values()].filter((it) => !chosen.has(it.from)).sort((a, b) => rate(b) - rate(a)), chosen = new Set();
+  for (const { from } of by(rank).slice(0, 1)) chosen.add(from);
+  for (const { from } of by(steady).slice(0, CAST - chosen.size)) chosen.add(from);
   const shown = {};
   for (const [square, setup] of all) {
     const going = new Map(setup.map(([from, to]) => [from, to])), show = new Set([...chosen].filter((from) => going.has(from)));

@@ -65,8 +65,8 @@ const looks = async (v) => {
 };
 const show = async (v) => {
   await v.wait(6400);
-  await carry(v, "d2 d4", { rest: 1000, drop: false }); await v.wait(350); await carry(v, "e2 e4", { rest: 1000 }); await v.wait(300); await mine(v); await v.wait(1300);
-  await carry(v, "g1 h3 f3", { rest: 800 }); await v.wait(300); await mine(v); await v.wait(1300); await carry(v, "f1 e2 c4 b5", { rest: 800 }); await v.wait(300); await mine(v); await v.wait(1300); await carry(v, "b1 c3", { rest: 700 }); await v.wait(300); await mine(v); await v.wait(1800); v.say(await v.read());
+  await carry(v, "d2 d4", { rest: 1000, drop: false }); await v.wait(350); await carry(v, "e2 e3 e4", { rest: 800 }); await v.wait(300); await mine(v); await v.wait(1300);
+  await carry(v, "g1 h3 f3", { rest: 800 }); await v.wait(300); await mine(v); await v.wait(1300); await carry(v, "f1 e2 d3 c4 b5 c4 d3 e2 d3 c4 b5", { rest: 260, ms: 140 }); await v.wait(300); await mine(v); await v.wait(1300); await carry(v, "b1 c3", { rest: 700 }); await v.wait(300); await mine(v); await v.wait(1800); v.say(await v.read());
 };
 // Lifts, carries, drops and taps at every sort of moment, and watches every man and shadow.
 const cuts = async (v) => v.say(await v.page.evaluate(async () => {
