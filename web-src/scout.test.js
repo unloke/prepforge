@@ -969,24 +969,24 @@ describe("repertoire coverage", () => {
       nodes.push({ id: String(nodes.length), depth: nodes.length, parent_id: nodes.at(-1).id, uci });
     const lookup = repertoireChildLookup(nodes);
     const ucis = ["g2g3", "d7d5", "g1f3", "c7c5"];
-    expect(suggestReplyFromRepertoire(lookup, ucis)?.uci).toBe("f1g2");
+    expect(suggestReplyFromRepertoire([{ lookup }], ucis)?.uci).toBe("f1g2");
     expect(lineCoverage(lookup, ucis).covered).toBe(0);
     const [row] = attachPrepReplies([{ ucis, engineAnswer: { uci: "d2d3" } }], { lookups: [{ lookup }] });
     expect(row.suggestedReply.uci).toBe("d2d3");
     nodes[1].is_enabled = false;
-    expect(suggestReplyFromRepertoire(repertoireChildLookup(nodes), ucis)).toBeNull();
+    expect(suggestReplyFromRepertoire([{ lookup: repertoireChildLookup(nodes) }], ucis)).toBeNull();
   });
 
   it("suggestReplyFromRepertoire picks enabled mainline over insertion order", () => {
     const nodes = [
       { id: "root", depth: 0, parent_id: null, uci: null },
       { id: "n1", depth: 1, parent_id: "root", uci: "e2e4" },
-      { id: "n-alt", depth: 2, parent_id: "n1", uci: "b1c3", is_mainline: false, is_enabled: true },
-      { id: "n-main", depth: 2, parent_id: "n1", uci: "g1f3", is_mainline: true, is_enabled: true },
+      { id: "n-alt", depth: 2, parent_id: "n1", uci: "b8c6", is_mainline: false, is_enabled: true },
+      { id: "n-main", depth: 2, parent_id: "n1", uci: "g8f6", is_mainline: true, is_enabled: true },
     ];
     const lookup = repertoireChildLookup(nodes);
-    expect(suggestReplyFromRepertoire(lookup, ["e2e4"])).toEqual({
-      uci: "g1f3",
+    expect(suggestReplyFromRepertoire([{ lookup }], ["e2e4"])).toEqual({
+      uci: "g8f6",
       source: "repertoire",
     });
   });
@@ -995,15 +995,15 @@ describe("repertoire coverage", () => {
     const nodes = [
       { id: "root", depth: 0, parent_id: null, uci: null },
       { id: "n1", depth: 1, parent_id: "root", uci: "e2e4" },
-      { id: "n-alt", depth: 2, parent_id: "n1", uci: "b1c3", is_mainline: false, is_enabled: true },
-      { id: "n-main", depth: 2, parent_id: "n1", uci: "g1f3", is_mainline: true, is_enabled: true },
+      { id: "n-alt", depth: 2, parent_id: "n1", uci: "b8c6", is_mainline: false, is_enabled: true },
+      { id: "n-main", depth: 2, parent_id: "n1", uci: "g8f6", is_mainline: true, is_enabled: true },
     ];
     const lookup = repertoireChildLookup(nodes);
     const [target] = attachPrepReplies(
       [{ sans: ["e4"], ucis: ["e2e4"], games: 10, scorePct: 40, share: 0.5 }],
       { lookups: [{ lookup }], refutations: [], oppColor: "white" },
     );
-    expect(target.suggestedReply).toMatchObject({ uci: "g1f3", source: "repertoire" });
+    expect(target.suggestedReply).toMatchObject({ uci: "g8f6", source: "repertoire" });
   });
 
   it("attachPrepReplies flags a missing answer only when there is a prep to look in", () => {
@@ -1022,12 +1022,12 @@ describe("repertoire coverage", () => {
     const nodes = [
       { id: "root", depth: 0, parent_id: null, uci: null },
       { id: "n1", depth: 1, parent_id: "root", uci: "e2e4" },
-      { id: "n-b", depth: 2, parent_id: "n1", uci: "b1c3", is_mainline: false, is_enabled: true },
-      { id: "n-g", depth: 2, parent_id: "n1", uci: "g1f3", is_mainline: false, is_enabled: true },
+      { id: "n-b", depth: 2, parent_id: "n1", uci: "b8c6", is_mainline: false, is_enabled: true },
+      { id: "n-g", depth: 2, parent_id: "n1", uci: "g8f6", is_mainline: false, is_enabled: true },
     ];
     const lookup = repertoireChildLookup(nodes);
-    expect(suggestReplyFromRepertoire(lookup, ["e2e4"])).toEqual({
-      uci: "b1c3",
+    expect(suggestReplyFromRepertoire([{ lookup }], ["e2e4"])).toEqual({
+      uci: "b8c6",
       source: "repertoire",
     });
   });
@@ -1040,15 +1040,15 @@ describe("repertoire coverage", () => {
         id: "n-disabled-main",
         depth: 2,
         parent_id: "n1",
-        uci: "b1c3",
+        uci: "b8c6",
         is_mainline: true,
         is_enabled: false,
       },
-      { id: "n-enabled-alt", depth: 2, parent_id: "n1", uci: "g1f3", is_mainline: false, is_enabled: true },
+      { id: "n-enabled-alt", depth: 2, parent_id: "n1", uci: "g8f6", is_mainline: false, is_enabled: true },
     ];
     const lookup = repertoireChildLookup(nodes);
-    expect(suggestReplyFromRepertoire(lookup, ["e2e4"])).toEqual({
-      uci: "g1f3",
+    expect(suggestReplyFromRepertoire([{ lookup }], ["e2e4"])).toEqual({
+      uci: "g8f6",
       source: "repertoire",
     });
   });
@@ -1057,11 +1057,11 @@ describe("repertoire coverage", () => {
     const nodes = [
       { id: "root", depth: 0, parent_id: null, uci: null },
       { id: "n1", depth: 1, parent_id: "root", uci: "e2e4" },
-      { id: "n-alt", depth: 2, parent_id: "n1", uci: "b1c3", is_mainline: false, is_enabled: false },
-      { id: "n-main", depth: 2, parent_id: "n1", uci: "g1f3", is_mainline: true, is_enabled: false },
+      { id: "n-alt", depth: 2, parent_id: "n1", uci: "b8c6", is_mainline: false, is_enabled: false },
+      { id: "n-main", depth: 2, parent_id: "n1", uci: "g8f6", is_mainline: true, is_enabled: false },
     ];
     const lookup = repertoireChildLookup(nodes);
-    expect(suggestReplyFromRepertoire(lookup, ["e2e4"])).toBeNull();
+    expect(suggestReplyFromRepertoire([{ lookup }], ["e2e4"])).toBeNull();
   });
 
   it("lineCoverage stops at a disabled node and does not mark the line prepared", () => {
@@ -1069,15 +1069,15 @@ describe("repertoire coverage", () => {
       { id: "root", depth: 0, parent_id: null, uci: null },
       { id: "n1", depth: 1, parent_id: "root", uci: "e2e4" },
       { id: "n2", depth: 2, parent_id: "n1", uci: "c7c5", is_enabled: false },
-      { id: "n3", depth: 3, parent_id: "n2", uci: "g1f3" },
+      { id: "n3", depth: 3, parent_id: "n2", uci: "g8f6" },
     ];
     const lookup = repertoireChildLookup(nodes);
-    expect(lineCoverage(lookup, ["e2e4", "c7c5", "g1f3"])).toEqual({
+    expect(lineCoverage(lookup, ["e2e4", "c7c5", "g8f6"])).toEqual({
       covered: 1,
       deepestNodeId: "n1",
     });
     const [graded] = gradeLines(lookup, [
-      { sans: ["e4", "c5", "Nf3"], ucis: ["e2e4", "c7c5", "g1f3"], count: 3 },
+      { sans: ["e4", "c5", "Nf3"], ucis: ["e2e4", "c7c5", "g8f6"], count: 3 },
     ]);
     expect(graded.prepared).toBe(false);
     expect(graded.covered).toBe(1);

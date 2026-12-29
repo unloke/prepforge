@@ -22,7 +22,10 @@ import { openingBook, positionOf } from "./opening-start.js";
 import { engineScanPatterns } from "./scout-engine.js";
 import { buildRefutations } from "./scout-refutation.js";
 import {
+  GAME_PLAN_MIN_GAMES,
+  PREPARED_PLIES,
   SCOUT_BRANCH_HARD_CEILING,
+  analyzedGames,
   attachPrepReplies,
   lineUcisToWrite,
   fenAfterLine,
@@ -31,6 +34,7 @@ import {
   PLAN_ROWS,
   scoutLineText,
 } from "./scout.js";
+import { preparedMoves } from "./prep-answers.js";
 import { lineLastSeen } from "./scout-stats.js";
 import { formatLastSeenShort, scoutMetricsStripHtml, scoutWdlBar } from "./scout-report-metrics.js";
 import { memoRankedOpeningBranches, memoScoutStats } from "./scout-section-memo.js";
@@ -765,27 +769,27 @@ function scoutLineRowHtml(line, i, oppColor, { renderBoard = null } = {}) {
       </div>`;
 }
 
-// How many of their games your repertoires follow move for move through the
-// first PREPARED_PLIES plies (or the whole game, if shorter). Best repertoire
-// per game. Counts the analysed set, like every other number in the section.
-export function scoutGameCoverage(games, oppColor, myLookups, scoutModule, { speedFilter = "all" } = {}) {
-  const depth = scoutModule.PREPARED_PLIES || 8;
-  if (typeof scoutModule.lineCoverage !== "function") return { games: 0, followed: 0 };
-  let total = 0;
-  let followed = 0;
-  for (const game of scoutModule.analyzedGames(games, oppColor, { speedFilter })) {
-    if (!game.ucis?.length) continue;
-    total += 1;
-    const need = Math.min(depth, game.ucis.length);
-    const path = game.ucis.slice(0, need);
-    for (const { lookup } of myLookups || []) {
-      if (scoutModule.lineCoverage(lookup, path).covered >= need) {
-        followed += 1;
-        break;
-      }
+/**
+ * Whether you have an answer to what they play: of their games that reach a position
+ * of your repertoires with them to move, how many got no reply you have nothing
+ * against in your first moves (PREPARED_PLIES). By position, so another move order into
+ * your book counts, and a game their rival opened another way says nothing about you.
+ */
+export function scoutGameCoverage(games, oppColor, myLookups, { speedFilter = "all" } = {}) {
+  let reached = 0;
+  let answered = 0;
+  if (!myLookups?.length) return { reached, answered };
+  for (const { ucis } of analyzedGames(games, oppColor, { speedFilter })) {
+    let met = false, missed = false;
+    for (let ply = oppColor === "white" ? 0 : 1; ply + 1 < PREPARED_PLIES && ply < (ucis?.length || 0) && !missed; ply += 2) {
+      if (!preparedMoves(myLookups, fenAfterLine(ucis.slice(0, ply)))) continue;
+      met = true;
+      missed = !preparedMoves(myLookups, fenAfterLine(ucis.slice(0, ply + 1)))?.length;
     }
+    if (met) reached += 1;
+    if (met && !missed) answered += 1;
   }
-  return { games: total, followed };
+  return { reached, answered };
 }
 
 export function buildScoutSectionReport(
@@ -898,12 +902,10 @@ export function buildScoutSectionReport(
     refutations,
   };
 
-  // Coverage over their actual games, not over a handful of summary lines ("0 of
-  // 2 lines" said little): the share of games whose opening your repertoire
-  // follows move for move to move 4 (or to the end of a shorter game).
-  const coverage = scoutGameCoverage(games, oppColor, myLookups, scoutModule, { speedFilter });
-  const covPct = coverage.games ? Math.round((coverage.followed / coverage.games) * 100) : 0;
-  const covTone = scoutCoverageTone(coverage.followed, coverage.games);
+  const coverage = scoutGameCoverage(games, oppColor, myLookups, { speedFilter });
+  const covPct = coverage.reached ? Math.round((coverage.answered / coverage.reached) * 100) : 0;
+  // Under three games that reach your repertoire there is nothing to claim.
+  const showCoverage = !myLookups.length || coverage.reached >= GAME_PLAN_MIN_GAMES;
   const coverageLabel = myLookups.length ? `${covPct}% prepped` : "No repertoire";
   // Nothing to add when the plan has no rows: the button would open an empty prep.
   const prepareAll = prepTargets.some((line) => !line.prepared)
@@ -957,9 +959,9 @@ export function buildScoutSectionReport(
           ${scoutWdlBar(colorWdl.w, colorWdl.d, colorWdl.l)}
           ${metricsHtml}
           <span class="spacer"></span>
-          <div class="scout-coverage-bar-row cov"${coverage.games ? "" : " hidden"}>
+          <div class="scout-coverage-bar-row cov"${showCoverage ? "" : " hidden"}${myLookups.length ? html` title="You have an answer in ${coverage.answered} of the ${coverage.reached} games that reach your repertoire"` : ""}>
             ${myLookups.length ? html`<div class="scout-coverage-bar hbar">
-              <div class="scout-coverage-fill ${covTone}" style="width:${covPct}%"></div>
+              <div class="scout-coverage-fill ${scoutCoverageTone(coverage.answered, coverage.reached)}" style="width:${covPct}%"></div>
             </div>` : ""}
             <span class="scout-coverage-label">${coverageLabel}</span>
           </div>

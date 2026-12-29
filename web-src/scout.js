@@ -10,7 +10,7 @@
 // Pure functions + an injected-deps fetcher, unit-testable without network/DOM.
 
 import { queueLichess } from "./lichess-queue.js";
-import { prepKey, positions } from "./prep-match.js";
+import { preparedMoves } from "./prep-answers.js";
 import { START_FEN } from "./core/board-constants.js";
 import { Chess } from "chess.js";
 import { preparationValue, routeKey, opponentOnlyReach } from "./scout-preparation-value.js";
@@ -975,25 +975,10 @@ export function rankedOpeningBranches(
 }
 
 
-/** Prefer an enabled mainline child; otherwise pick deterministically by UCI. */
-function pickRepertoireReplyUci(children) {
-  const enabled = [...(children || [])]
-    .filter(([, meta]) => meta.is_enabled !== false)
-    .sort(([a], [b]) => a.localeCompare(b));
-  return (enabled.find(([, meta]) => meta.is_mainline) || enabled[0])?.[0] || null;
-}
-
-/** Next move in the player's repertoire after the opponent line (mainline-aware). */
-export function suggestReplyFromRepertoire(lookup, lineUcis) {
-  const { covered, deepestNodeId } = lineCoverage(lookup, lineUcis);
-  let uci = covered === lineUcis.length && deepestNodeId && pickRepertoireReplyUci(lookup.childUci.get(deepestNodeId));
-  // A suggestion can borrow an answer from a transposition. Keep lineCoverage
-  // exact for the editor, which must append at the actual missing edge.
-  if (!uci && lookup.rootId && lookup.kids) {
-    const fen = replayUcis(lineUcis, true);
-    const peers = fen && positions(lookup).get(prepKey(fen));
-    if (peers) uci = pickRepertoireReplyUci(peers.flatMap(peer => [...(lookup.childUci.get(peer.nodeId) || [])]));
-  }
+/** Your repertoire's move after the opponent line, by position; null when it has none. */
+export function suggestReplyFromRepertoire(lookups, lineUcis) {
+  const fen = replayUcis(lineUcis, true);
+  const uci = fen && preparedMoves(lookups, fen)?.[0];
   return uci ? { uci, source: "repertoire" } : null;
 }
 
@@ -1006,16 +991,10 @@ export function attachPrepReplies(targets, { lookups = [], refutations = [], opp
   }
   return (targets || []).map((target) => {
     const pathKey = branchPathKey(target.ucis || []);
-    let suggestedReply = null;
-    for (const { lookup } of lookups || []) {
-      const fromRep = suggestReplyFromRepertoire(lookup, target.ucis);
-      // The plan score belongs to the verified move. Never substitute a
-      // different, unchecked book move under that score.
-      if (fromRep && (!target.engineAnswer || target.engineAnswer.uci === fromRep.uci)) {
-        suggestedReply = fromRep;
-        break;
-      }
-    }
+    // The plan score belongs to the verified move. Never substitute a
+    // different, unchecked book move under that score.
+    const fromRep = suggestReplyFromRepertoire(lookups, target.ucis || []);
+    let suggestedReply = fromRep && (!target.engineAnswer || target.engineAnswer.uci === fromRep.uci) ? fromRep : null;
     // A plan row carries the engine answer it was checked with.
     if (!suggestedReply && target.engineAnswer?.uci) suggestedReply = { ...target.engineAnswer, source: "engine" };
     if (!suggestedReply) {
@@ -1178,7 +1157,7 @@ export function lineUcisToWrite(line) {
   return ucis;
 }
 
-// Fixed sample depth for the game statistic only.
+// Your first four moves: how far the "prepped" share looks.
 export const PREPARED_PLIES = 8;
 
 export function gradeLines(lookup, lines) {
