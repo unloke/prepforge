@@ -862,7 +862,7 @@ export function buildScoutSectionReport(
   const firstMovesHtml = barMoves.length
     ? renderOpeningBarHtml(barMoves, { label: barLabel, baseline, prefixUci: barPrefixUci, prefixLabel: barPrefixLabel })
     : "";
-  const metricsHtml = scoutMetricsStripHtml(games, oppColor, speedFilter, { trie, moveDistribution: scoutModule.moveDistribution, distMoves });
+  const metricsHtml = scoutMetricsStripHtml(games, oppColor, speedFilter, { trie, moveDistribution: scoutModule.moveDistribution, distMoves, baseline });
   const planBody = scoutPlanBodyHtml(planState, prepRows);
   const prepPanel = html`<div class="scout-game-plan plan">
           ${firstMovesHtml}

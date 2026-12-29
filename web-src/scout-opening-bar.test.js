@@ -32,12 +32,21 @@ describe("renderOpeningBarHtml", () => {
     expect(html).not.toContain('style="flex-grow:0"');
   });
 
-  it("heats segments by score against the baseline", () => {
-    // Baseline 55: hot at >= 60, cold at <= 40.
-    const html = String(renderOpeningBarHtml(MOVES, { baseline: 55 }));
-    expect(html).toMatch(/sob-seg is-hot[^>]*data-first-filter="d2d4"/);
-    expect(html).toMatch(/sob-seg is-cold[^>]*data-first-filter="g1f3"/);
-    expect(html).not.toMatch(/sob-seg is-hot[^>]*data-first-filter="e2e4"/);
+  it("tints a segment for you, and only once its games prove it", () => {
+    const moves = [
+      { uci: "e2e4", san: "e4", share: 0.5, scorePct: 80, gameCount: 60, w: 48, d: 0, l: 12 },
+      { uci: "d2d4", san: "d4", share: 0.45, scorePct: 20, gameCount: 54, w: 11, d: 0, l: 43 },
+      { uci: "g1f3", san: "Nf3", share: 0.05, scorePct: 100, gameCount: 3, w: 3, d: 0, l: 0 },
+    ];
+    const html = String(renderOpeningBarHtml(moves, { baseline: 52 }));
+    expect(html).toMatch(/sob-seg is-down[^>]*data-first-filter="e2e4"/); // they win there
+    expect(html).toMatch(/sob-seg is-up[^>]*data-first-filter="d2d4"/);
+    expect(html).toMatch(/sob-seg"[^>]*data-first-filter="g1f3"/);
+  });
+
+  it("says how much the listed moves leave out", () => {
+    expect(String(renderOpeningBarHtml(MOVES))).not.toContain("Other");
+    expect(String(renderOpeningBarHtml(MOVES.slice(0, 2)))).toMatch(/sob-other[^>]*><b>Other<\/b> <small>12%/);
   });
 
   it("marks the active filter segment", () => {

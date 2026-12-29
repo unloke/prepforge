@@ -179,7 +179,7 @@
 .sm-item { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 .sm-item > small { color: var(--label); font-size: 12px; font-weight: 400; }
 .sm-item > b { color: var(--muted); font-weight: 500; }
-.sm-item.is-target > b { color: var(--danger-strong); font-weight: 600; }
+.sm-item.is-target > b { color: var(--good-text); font-weight: 600; }
 
 .plan { display: flex; flex-direction: column; gap: 16px; }
 .scout-col-label { font-size: 13px; font-weight: 600; }
@@ -566,7 +566,8 @@
   width: 100%;
   min-height: 34px;
 }
-.sob-seg {
+.sob-seg,
+.sob-other {
   flex: 1 1 0;
   display: flex;
   flex-direction: column;
@@ -583,12 +584,13 @@
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out);
 }
-.sob-seg > b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sob-seg > small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.sob-seg.is-hot { background: color-mix(in srgb, var(--good) 16%, var(--surface-3)); }
-.sob-seg.is-hot > small { color: var(--good-text); }
-.sob-seg.is-cold { background: color-mix(in srgb, var(--danger) 12%, var(--surface-3)); }
-.sob-seg.is-cold > small { color: var(--danger-strong); }
+.sob-other { background: none; color: var(--muted); cursor: default; }
+.sob-seg > b, .sob-other > b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sob-seg > small, .sob-other > small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sob-seg.is-up { background: color-mix(in srgb, var(--good) 16%, var(--surface-3)); }
+.sob-seg.is-up > small { color: var(--good-text); }
+.sob-seg.is-down { background: color-mix(in srgb, var(--danger) 12%, var(--surface-3)); }
+.sob-seg.is-down > small { color: var(--danger-strong); }
 .sob-seg:hover { background: color-mix(in srgb, var(--accent) 14%, var(--surface-3)); }
 .sob-seg.is-active {
   background: color-mix(in srgb, var(--accent) 18%, var(--panel-soft));

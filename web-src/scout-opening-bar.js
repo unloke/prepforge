@@ -1,9 +1,10 @@
-// The visual opening bar: one proportional segment per first move, hot/cold by
-// score against the section baseline. Hovering a segment reads out its numbers
+// The visual opening bar: one proportional segment per first move, tinted for you
+// (green: they do badly there) once the games prove it against their overall score. Hovering a segment reads out its numbers
 // (the way Analyze's chart does), clicking one filters the game-plan rows to
 // the lines that start with it. Pure rendering plus one binder.
 
 import { html } from "./html.js";
+import { scoreStandsOut } from "./scout-report-metrics.js";
 
 function sharePctText(share) {
   const pct = (share || 0) * 100;
@@ -18,20 +19,23 @@ function readoutText(seg) {
 
 export function renderOpeningBarHtml(moves, { label = "", baseline = null, activeUci = null, prefixUci = null, prefixLabel = "" } = {}) {
   if (!moves?.length) return "";
-  const hotAt = (baseline ?? 55) + 5;
-  const coldAt = (baseline ?? 45) - 5;
   const segments = moves.map((m) => {
-    const heat = m.scorePct >= hotAt ? " is-hot" : m.scorePct <= coldAt ? " is-cold" : "";
+    const heat = ["", " is-down", " is-up"].at(scoreStandsOut(m, baseline));
     const filterKey = prefixUci ? `${prefixUci}>${m.uci}` : m.uci;
     const active = activeUci === filterKey;
     const sharePct = sharePctText(m.share);
     const games = m.gameCount ?? m.count ?? 0;
     return html`<button type="button" class="sob-seg${heat}${active ? " is-active" : ""}" style="flex-grow:${Math.max(8, Math.round(m.share * 100))}" data-first-filter="${filterKey}" data-prefix="${prefixLabel}" data-san="${m.san}" data-share="${sharePct}" data-score="${m.scorePct}" data-games="${games}" aria-pressed="${active ? "true" : "false"}" aria-label="${m.san} ${sharePct}, ${games} games"><b>${m.san}</b> <small>${sharePct}</small></button>`;
   });
+  // Moves too rare for a segment of their own still add up to the whole.
+  const rest = 1 - moves.reduce((sum, m) => sum + (m.share || 0), 0);
+  const other = rest >= 0.005
+    ? html`<span class="sob-other" style="flex-grow:${Math.max(8, Math.round(rest * 100))}"><b>Other</b> <small>${sharePctText(rest)}</small></span>`
+    : "";
   return html`<div class="scout-first-moves">
     <div class="scout-opening-bar">
       <div class="sob-head"><span class="scout-sub-label">${label}</span><output class="scout-opening-readout"></output><button type="button" class="scout-filter-clear" data-opening-clear hidden>All</button></div>
-      <div class="sob-track" role="group" aria-label="${label}">${segments}</div>
+      <div class="sob-track" role="group" aria-label="${label}">${segments}${other}</div>
     </div>
   </div>`;
 }
