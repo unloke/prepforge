@@ -1,90 +1,125 @@
-// Review tool only (delete before any PR): plays with the trial page by hand.
+// Review tool only (delete before any PR): plays with the Repertoire cards by hand.
 import { mkdir, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { chromium, webkit } from "playwright";
 
-const BROWSER = process.env.SMOKE_BROWSER || "chromium", OUT = `out/guest-tour/${BROWSER}`, CH = BROWSER === "chromium", log = [];
-const URL = pathToFileURL("scripts/guest-tour/cards/index.html").href;
+const BROWSER = process.env.SMOKE_BROWSER || "chromium", PAGE = process.env.PAGE || "trial", OUT = `out/guest-tour/${BROWSER}-${PAGE}`, CH = BROWSER === "chromium", log = [];
+const URL = PAGE === "trial" ? pathToFileURL("out/trial/index.html").href : "http://127.0.0.1:9876/";
 await mkdir(OUT, { recursive: true });
 const browser = await (CH ? chromium : webkit).launch({ headless: true });
+const touchy = { deviceScaleFactor: 2, hasTouch: true, ...(CH ? { isMobile: true } : {}) };
 const VIEW = {
-  phone: { viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, ...(CH ? { isMobile: true } : {}) },
-  tall: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, ...(CH ? { isMobile: true } : {}) },
-  small: { viewport: { width: 375, height: 553 }, deviceScaleFactor: 2, hasTouch: true, ...(CH ? { isMobile: true } : {}) },
-  desktop: { viewport: { width: 1280, height: 760 } }, tablet: { viewport: { width: 820, height: 1080 }, hasTouch: true }, landscape: { viewport: { width: 750, height: 342 }, hasTouch: true },
+  phone: { viewport: { width: 390, height: 664 }, ...touchy }, tall: { viewport: { width: 390, height: 844 }, ...touchy }, small: { viewport: { width: 375, height: 553 }, ...touchy }, android: { viewport: { width: 360, height: 640 }, ...touchy },
+  desktop: { viewport: { width: 1280, height: 760 } }, wide: { viewport: { width: 1600, height: 950 } }, laptop: { viewport: { width: 1024, height: 680 } }, tablet: { viewport: { width: 820, height: 1080 }, hasTouch: true }, landscape: { viewport: { width: 750, height: 342 }, hasTouch: true },
 };
 async function visit(kind, name, script, { video = false, context = {} } = {}) {
-  const tag = `${kind}-${name}`, ctx = await browser.newContext({ ...VIEW[kind], colorScheme: context.colorScheme, ...(video && CH ? { recordVideo: { dir: `${OUT}/video/${tag}`, size: VIEW[kind].viewport } } : {}) }), page = await ctx.newPage(), errors = [], t0 = Date.now();
+  const tag = `${kind}-${name}`, ctx = await browser.newContext({ ...VIEW[kind], colorScheme: context.dark ? "dark" : "light", reducedMotion: context.still ? "reduce" : "no-preference", ...(video && CH ? { recordVideo: { dir: `${OUT}/video/${tag}`, size: VIEW[kind].viewport } } : {}) }), page = await ctx.newPage(), errors = [], t0 = Date.now();
   if (context.alone) await page.addInitScript(() => { globalThis.Worker = class { constructor() { throw new Error("no worker here"); } }; });
-  page.on("pageerror", (e) => errors.push(e.stack?.slice(0, 300) || e.message));
-  page.on("request", (r) => { if (!/^(file|data|blob):/.test(r.url())) errors.push(`asked for ${r.url()}`); });
+  const asked = new Set();
+  page.on("pageerror", (e) => errors.push(e.stack?.slice(0, 400) || e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 200)); });
+  page.on("request", (r) => { if (PAGE === "trial" && !/^(file|data|blob):/.test(r.url())) errors.push(`asked for ${r.url()}`); if (/\/api\/|stockfish|opening-start/.test(r.url())) asked.add(r.url().replace(/^.*9876/, "").slice(0, 90)); });
   const say = (x) => log.push({ v: tag, t: Date.now() - t0, ...x }), wait = (ms) => page.waitForTimeout(ms), touch = VIEW[kind].hasTouch && CH;
   let n = 0;
   const shot = (label) => page.screenshot({ path: `${OUT}/${tag}-${String(n++).padStart(2, "0")}-${label}.jpg`, type: "jpeg", quality: 72, scale: "css" });
   const cdp = touch ? await ctx.newCDPSession(page) : null;
-  const at = async (sq) => { const b = await page.evaluate(() => { const { x, y, s } = globalThis.deck.main; return { x, y, s: s / 8 }; }); return { x: b.x + ("abcdefgh".indexOf(sq[0]) + 0.5) * b.s, y: b.y + (8.5 - Number(sq[1])) * b.s }; };
+  const at = async (sq) => { const b = await page.locator("#build-board").boundingBox(); return { x: b.x + ("abcdefgh".indexOf(sq[0]) + 0.5) * b.width / 8, y: b.y + (8.5 - Number(sq[1])) * b.width / 8 }; };
   const send = (type, p) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: p.x, y: p.y, id: 1 }] });
   const down = async (p) => { if (touch) return send("touchStart", p); await page.mouse.move(p.x, p.y); await page.mouse.down(); };
   const to = async (p) => (touch ? send("touchMove", p) : page.mouse.move(p.x, p.y));
   const up = async (p) => (touch ? send("touchEnd", p) : page.mouse.up());
-  // Draws a man over squares, `ms` for each leg, letting go at the end.
-  const drag = async (path, { ms = 900, hold = 150, frames = 0, let_go = true } = {}) => {
-    const points = await Promise.all(path.split(" ").map((sq) => (sq.includes(",") ? { x: Number(sq.split(",")[0]), y: Number(sq.split(",")[1]) } : at(sq))));
-    await down(points[0]); await wait(90);
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1], b = points[i], count = frames || Math.max(6, Math.round(ms / 22)), start = Date.now();
-      for (let k = 1; k <= count; k++) { const u = k / count, e = u < 0.5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2; await to({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e }); if (frames) await shot(`${path.replace(/[ ,.]/g, "")}`); else await wait(Math.max(0, start + ms * u - Date.now())); }
-      await wait(hold);
-    }
-    if (let_go) await up(points.at(-1));
-  };
-  const read = () => page.evaluate(() => { const { pos, hand, stage, thinker } = globalThis.deck; return { name: document.querySelector("#name").textContent, ply: pos.ply, side: pos.side, stage, brain: thinker.kind(), up: hand.filter((c) => c.kind === "move" && c.up).map((c) => c.name), low: hand.filter((c) => c.kind === "move" && !c.up).map((c) => c.name) }; });
-  // Throws the card with this name, or the nth that is up; answers with what it was.
+  const glide = async (a, b, ms) => { await down(a); await wait(60); const n = Math.max(6, Math.round(ms / 22)), t = Date.now(); for (let k = 1; k <= n; k++) { const u = k / n, e = u < 0.5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2; await to({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e }); await wait(Math.max(0, t + ms * u - Date.now())); } await up(b); };
+  const drag = async (path, ms = 420) => { const [a, b] = await Promise.all(path.split(" ").map(at)); await glide(a, b, ms); };
+  const read = () => page.evaluate(() => { const all = [...document.querySelectorAll(".rep-card")], nameOf = (el) => el.querySelector("b").textContent, live = all.filter((el) => Number(el.style.opacity) > 0.5); return { title: document.querySelector("#build-empty .start-title")?.textContent, up: live.filter((el) => el.classList.contains("is-ready")).map(nameOf), low: live.filter((el) => el.disabled).map(nameOf), rest: live.filter((el) => !el.disabled && !el.classList.contains("is-ready")).map(nameOf) }; });
+  // Throws the card with this name, or the nth of those that may be played.
   const toss = async (which, { ms = 520, tap = false } = {}) => {
-    const c = await page.evaluate((w) => { const D = globalThis.deck, up = D.hand.filter((x) => D.ready(x) && x.state === "hand"), x = typeof w === "string" ? up.find((o) => o.name === w) : up[Math.min(w, up.length - 1)]; return x ? { name: x.name, x: x.x, y: x.y + D.size[1] * 0.15, to: { x: D.main.x + D.main.s / 2, y: D.main.y + D.main.s * 0.6 } } : null; }, which); if (!c) return null;
-    await down(c); if (tap) { await wait(50); await up(c); return c.name; }
-    const n = Math.max(6, Math.round(ms / 22)), t0 = Date.now(); for (let k = 1; k <= n; k++) { const u = k / n, e = u < 0.5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2; await to({ x: c.x + (c.to.x - c.x) * e, y: c.y + (c.to.y - c.y) * e }); await wait(Math.max(0, t0 + ms * u - Date.now())); }
-    await up(c.to); return c.name;
+    const c = await page.evaluate((w) => { const all = [...document.querySelectorAll(".rep-card")].filter((el) => !el.disabled && Number(el.style.opacity) > 0.5), ups = all.filter((el) => el.classList.contains("is-ready")), pick = typeof w === "string" ? all.find((el) => el.querySelector("b").textContent === w) : ups[Math.min(w, ups.length - 1)]; if (!pick) return null; const r = pick.getBoundingClientRect(), b = document.querySelector("#build-board").getBoundingClientRect(); return { name: pick.querySelector("b").textContent, x: r.x + r.width / 2, y: r.y + r.height * 0.6, to: { x: b.x + b.width / 2, y: b.y + b.width * 0.6 } }; }, which);
+    if (!c) { say({ missing: which, ...(await read()) }); return null; }
+    if (tap) { await down(c); await wait(50); await up(c); } else await glide(c, c.to, ms);
+    return c.name;
   };
-  try { await page.goto(URL + (context.query || "")); await page.waitForFunction(() => globalThis.deck?.hand.length); if (video) await page.evaluate(() => { // the recording shows where the finger is
-    const dot = document.body.appendChild(document.createElement("i")); dot.style.cssText = "position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px;border-radius:50%;background:rgb(43 58 200/.28);border:2px solid rgb(43 58 200/.6);pointer-events:none;opacity:0;z-index:99;transition:opacity .15s";
-    const go = (e) => { dot.style.translate = `${e.clientX}px ${e.clientY}px`; }; addEventListener("pointerdown", (e) => { go(e); dot.style.opacity = 1; }, true); addEventListener("pointermove", go, true); for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => { dot.style.opacity = 0; }, true);
-  }); await script({ toss, page, shot, wait, drag, down, to, up, at, read, say, touch }); } catch (e) { say({ error: e.message.slice(0, 300) }); await shot("error").catch(() => {}); }
-  say({ errors });
+  try {
+    await page.goto(URL);
+    if (PAGE === "app") { await page.waitForFunction(() => !document.querySelector(".app-loading"), null, { timeout: 5000 }).catch(() => {}); await page.locator('[data-view="build"]:visible').first().click({ timeout: 8000 }); }
+    await page.waitForFunction(() => document.querySelectorAll(".rep-card").length >= 5, null, { timeout: 12000 });
+    if (video) await page.evaluate(() => { // the recording shows where the finger is
+      const dot = document.body.appendChild(document.createElement("i")); dot.style.cssText = "position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px;border-radius:50%;background:rgb(43 58 200/.28);border:2px solid rgb(43 58 200/.6);pointer-events:none;opacity:0;z-index:99;transition:opacity .15s";
+      const go = (e) => { dot.style.translate = `${e.clientX}px ${e.clientY}px`; }; addEventListener("pointerdown", (e) => { go(e); dot.style.opacity = 1; }, true); addEventListener("pointermove", go, true); for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => { dot.style.opacity = 0; }, true);
+    });
+    await script({ toss, page, shot, wait, drag, glide, down, to, up, at, read, say, touch });
+  } catch (e) { say({ error: e.message.slice(0, 300) }); await shot("error").catch(() => {}); }
+  say({ errors, asked: [...asked] });
   await ctx.close();
 }
+const cardsUp = (v, k = 1) => v.page.waitForFunction((n) => document.querySelectorAll(".rep-card.is-ready").length >= n, k, { timeout: 12000 }).catch(async () => v.say({ stuck: true, ...(await v.read()) }));
 const film = (every, count) => async (v) => { for (let i = 0; i < count; i++) { await v.shot("f"); await v.wait(every); } };
-const risen = (v) => v.page.waitForFunction(() => { const D = globalThis.deck; return !D.pos.side && !D.run.length && D.stage === "play" && D.hand.some((c) => c.kind === "move" && c.up); }, null, { timeout: 9000 }).catch(() => v.say({ stuck: true }));
+const whole = (v) => v.page.waitForFunction(() => { const all = [...document.querySelectorAll(".rep-card")]; return all.length === 5 && all.every((el) => !el.disabled); }, null, { timeout: 12000 });
 const show = async (v) => {
-  await v.wait(6000); await v.page.waitForFunction(() => { const D = globalThis.deck; return D.stage === "start" && !D.pos.ply && D.hand.length === 5; }, null, { timeout: 6000 }); await v.wait(300); const names = [await v.toss("Italian Game", { ms: 620 })]; await v.wait(500); await v.shot("runs"); await risen(v); await v.wait(1100); await v.shot("up"); v.say(await v.read());
-  for (let i = 0; i < 4; i++) { names.push(await v.toss(i % 2, { ms: 560 })); await risen(v); await v.wait(1200); await v.shot("up"); v.say({ threw: names.at(-1), ...(await v.read()) }); }
+  await v.wait(5600); await whole(v); await v.wait(250);
+  const threw = [await v.toss("Italian Game", { ms: 560 })];
+  for (let i = 0; i < 3; i++) { await v.wait(500); await cardsUp(v); await v.wait(900); await v.shot("up"); v.say(await v.read()); threw.push(await v.toss(i === 1 ? 1 : 0, { ms: 520 })); }
+  await v.wait(1500); await v.shot("run"); await v.wait(2600); await v.shot("won"); await v.wait(600); threw.push(await v.toss("Queen's Gambit", { ms: 520 })); await v.wait(700); await cardsUp(v); await v.wait(900); await v.shot("next"); v.say({ threw, ...(await v.read()) });
 };
-const steps = async (v) => { await v.shot("start"); const t0 = Date.now(); void v.toss("King's Gambit", { ms: 500 }); for (let i = 0; i < 26; i++) { await v.shot(`t${Date.now() - t0}`); await v.wait(90); } };
-const looks = async (v) => { await v.shot("start"); await v.wait(800); await v.toss("Queen's Gambit", { tap: true }); await risen(v); await v.wait(700); await v.shot("up"); v.say(await v.read()); };
-const byhand = async (v) => { for (const p of ["e2 e4", "g1 f3", "f1 c4"]) { await v.drag(p, { ms: 420 }); await v.wait(250); await v.shot(p.replace(" ", "")); await v.wait(1100); v.say({ moved: p, ...(await v.read()) }); await v.shot("then"); } await risen(v); const m = await v.page.evaluate(() => { const c = globalThis.deck.hand.find((x) => x.up && x.kind === "move"), q = (s) => "abcdefgh"[s & 7] + ((s >> 3) + 1); return `${q(c.m.from)} ${q(c.m.to)}`; }); await v.drag(m, { ms: 420 }); await v.wait(120); await v.shot("card-flies"); await risen(v); v.say({ moved: m, ...(await v.read()) }); };
-// Every opening, a few cards deep: how many real choices, how long a wait, what the cards are called.
-const deep = async (v) => { await v.wait(800); const rows = []; for (const n of ["Italian Game", "King's Gambit", "London System", "Queen's Gambit", "Vienna Game"]) { await v.toss(n, { tap: true }); const row = [n]; for (let i = 0; i < 4; i++) { const t0 = Date.now(); await risen(v); await v.wait(350); const r = await v.read(); row.push(`${Date.now() - t0 - 350}ms ${r.up.join(" / ")} (${r.low.join(" / ")})`); await v.toss(i % 3, { tap: true }); } await risen(v); rows.push(row); const p = await v.page.evaluate(() => { const c = globalThis.deck.hand.find((x) => x.kind === "opening" && x.state === "hand"); return { x: c.x, y: Math.min(c.y, innerHeight - 8) }; }); await v.down(p); await v.wait(50); await v.up(p); await v.wait(900); } v.say({ rows }); await v.shot("back"); };
+const steps = async (v) => { await v.wait(300); await v.shot("start"); const t0 = Date.now(); void v.toss("King's Gambit", { ms: 450 }); for (let i = 0; i < 22; i++) { await v.shot(`t${Date.now() - t0}`); await v.wait(90); } };
+const looks = async (v) => { await v.wait(700); await v.shot("start"); await v.toss("Queen's Gambit", { tap: true }); await v.wait(500); await cardsUp(v); await v.wait(800); await v.shot("up"); v.say(await v.read()); await v.toss(0, { tap: true }); await v.wait(600); await cardsUp(v); await v.wait(700); await v.toss(0, { tap: true }); await v.wait(5200); await v.shot("won"); v.say(await v.read()); };
+const byhand = async (v) => {
+  for (const p of ["e2 e4", "g1 f3"]) { await v.drag(p); await v.wait(260); await v.shot(p.replace(" ", "")); await v.wait(1100); v.say({ moved: p, ...(await v.read()) }); }
+  await v.wait(900); await cardsUp(v); await v.wait(600); await v.shot("italian"); v.say(await v.read());
+  await v.drag("a2 a3"); await v.wait(900); await cardsUp(v); await v.wait(700); await v.shot("off"); v.say({ moved: "a3", ...(await v.read()) });
+  for (let i = 0; i < 4; i++) { const threw = await v.toss(i % 2, { tap: true }); const t0 = Date.now(); await v.wait(420); await cardsUp(v); v.say({ threw, ms: Date.now() - t0, ...(await v.read()) }); await v.wait(500); }
+  await v.shot("later");
+  await v.toss("Vienna Game", { tap: true }); await v.wait(1400); await v.shot("back"); v.say(await v.read());
+};
+// Every opening to its end, by the nth card each time.
+const deep = (nth) => async (v) => {
+  await v.wait(500); const rows = [];
+  for (const n of ["Italian Game", "King's Gambit", "London System", "Queen's Gambit", "Vienna Game"]) {
+    await v.toss(n, { tap: true }); const row = [n];
+    for (let i = 0; i < 3; i++) { await v.wait(300); await cardsUp(v); await v.wait(550); const r = await v.read(); row.push(`${r.up.join(" / ")} (${r.low.join(" / ")})`); row.push(`> ${await v.toss(nth(i), { tap: true })}`); }
+    await v.wait(4600); await v.shot("won"); await whole(v).catch(async () => row.push(`no hand: ${JSON.stringify(await v.read())}`)); rows.push(row);
+  }
+  v.say({ rows });
+};
 // Grabs, throws, taps and lets go at every sort of moment.
 const cuts = async (v) => v.say(await v.page.evaluate(async () => {
-  const D = globalThis.deck; let seed = 17; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647, fire = (type, x, y) => document.body.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 5, clientX: x, clientY: y, pointerType: "mouse" })), nap = (ms) => new Promise((done) => { setTimeout(done, ms); });
-  const jumps = []; let was = new Map(), before = 0, frames = 0, late = 0, slow = 0, on = true, threw = 0, most = 0;
-  (function look(t) { const dt = t - before, now = new Map(); for (const c of D.hand) now.set(c.id, [c.x, c.y, "card"]); D.men.forEach((m, i) => { if (m.alpha > 0.9) now.set(`m${i}`, [m.x * D.main.s / 8, m.y * D.main.s / 8, "man"]); }); for (const [k, p] of now) { const q = was.get(k); if (!q || k === `m${D.held?.man}` || D.hand.some((c) => c.id === k && c.state === "held")) continue; const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d > 95 * Math.max(1, dt / 16.7)) jumps.push({ k, d: Math.round(d) }); } if (frames > 2) { if (dt > 34) late++; slow = Math.max(slow, Math.round(dt)); } was = now; before = t; frames++; most = Math.max(most, D.hand.length); if (on) requestAnimationFrame(look); })(performance.now());
-  for (let k = 0; k < 130; k++) {
-    const { x: bx, y: by, s } = D.main, r = rand(); let x, y, tx, ty;
-    if (r < 0.62) { const list = D.hand.filter((c) => c.state === "hand"), c = list[Math.floor(rand() * list.length)]; if (!c) { await nap(100); continue; } x = c.x; y = Math.min(c.y, innerHeight - 6); if (rand() < 0.75) { tx = bx + rand() * s; ty = by + rand() * s; threw++; } else { tx = x; ty = y; } }
-    else { const alive = D.men.filter((_, i) => i < 16 && D.pos.at[i] >= 0), m = alive[Math.floor(rand() * alive.length)]; x = bx + m.x * s / 8; y = by + m.y * s / 8; tx = bx + rand() * s; ty = by + rand() * s; }
-    fire("pointerdown", x, y); await nap(16); const to = D.held?.to; if (to?.length && rand() < 0.8) { const q = to[Math.floor(rand() * to.length)]; tx = bx + ((q & 7) + 0.5) * s / 8; ty = by + (7.5 - (q >> 3)) * s / 8; }
+  const D = () => globalThis.repertoire.peek(); let seed = 17; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647, nap = (ms) => new Promise((done) => { setTimeout(done, ms); });
+  const fire = (type, x, y) => { const el = type === "pointerdown" ? document.elementFromPoint(x, y) || document.body : document.body; el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 5, clientX: x, clientY: y, pointerType: "mouse", button: 0 })); };
+  const errors = [], jumps = []; let was = new Map(), before = 0, frames = 0, late = 0, slow = 0, on = true, threw = 0, most = 0, won = 0, stage = "";
+  addEventListener("error", (e) => errors.push(e.message));
+  (function look(t) {
+    const dt = t - before, now = new Map(), d = D(), s = d.lie.s / 8, held = d.men.held();
+    for (const c of d.hand) if (c.state !== "held") now.set(`c${c.id}`, [c.x.at, c.y.at]);
+    for (const m of d.men.all()) if (m !== held) { const p = d.men.spotOf(m); now.set(`m${m.id}`, [p.x * s, p.y * s]); }
+    for (const [k, p] of now) { const q = was.get(k), far = q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : 0; if (far > 110 * Math.max(1, dt / 16.7)) jumps.push({ k, far: Math.round(far), dt: Math.round(dt), stage: d.stage }); }
+    if (frames > 2) { if (dt > 34) late++; slow = Math.max(slow, Math.round(dt)); }
+    if (d.stage === "won" && stage !== "won") won++; stage = d.stage;
+    was = now; before = t; frames++; most = Math.max(most, d.hand.length); if (on) requestAnimationFrame(look);
+  })(performance.now());
+  for (let k = 0; k < 150; k++) {
+    const d = D(), all = document.querySelector("#view-build .study").getBoundingClientRect(), bx = d.lie.x + all.x, by = d.lie.y + all.y, s = d.lie.s, r = rand(); let x, y, tx, ty;
+    if (r < 0.7) { const ups = d.hand.filter((c) => c.state === "hand" && c.up), list = rand() < 0.8 && ups.length ? ups : d.hand.filter((c) => c.state === "hand"), c = list[Math.floor(rand() * list.length)]; if (!c) { await nap(100); continue; } x = c.x.at + all.x; y = Math.min(c.y.at + all.y, innerHeight - 6); if (rand() < 0.75) { tx = bx + rand() * s; ty = by + rand() * s; threw++; } else { tx = x; ty = y; } }
+    else { const own = d.men.all().filter((m) => !m.black), m = own[Math.floor(rand() * own.length)]; x = bx + m.home.x * s / 8; y = by + m.home.y * s / 8; const go = d.chess.moves({ verbose: true }).filter((it) => it.from === m.square), q = go[Math.floor(rand() * go.length)]; tx = q ? bx + ("abcdefgh".indexOf(q.to[0]) + 0.5) * s / 8 : bx + rand() * s; ty = q ? by + (8.5 - q.to[1]) * s / 8 : by + rand() * s; }
+    fire("pointerdown", x, y); await nap(16);
     const n = 1 + Math.floor(rand() * 9); if (tx !== x) for (let j = 1; j <= n; j++) { fire("pointermove", x + (tx - x) * j / n, y + (ty - y) * j / n); await nap(16); }
-    fire(rand() < 0.06 ? "pointercancel" : "pointerup", tx, ty); await nap(rand() * 800);
+    fire(rand() < 0.06 ? "pointercancel" : "pointerup", tx, ty); await nap(rand() * 900);
   }
-  await nap(5000); on = false; let off = 0, wrong = 0; Chess.load(D.pos.fen); D.pos.at.forEach((q, i) => { if (q < 0) return; const m = D.men[i]; if (Math.hypot(m.x - (q & 7) - 0.5, m.y - 7.5 + (q >> 3)) > 0.02 || m.alpha < 0.99) off++; if (!Chess.piece(q)) wrong++; });
-  return { jumps: jumps.slice(0, 6), count: jumps.length, frames, late, slow, off, wrong, most, threw, brain: D.thinker.kind(), stage: D.stage, side: D.pos.side, cards: D.hand.map((c) => `${c.name}${c.up ? "+" : ""}`) };
+  await nap(6000); on = false; const d = D(); let off = 0, wrong = 0;
+  for (const m of d.men.all()) { if (d.stage !== "won" && (Math.hypot(m.x.at, m.y.at) > 0.03 || m.fade.at < 0.99)) off++; if (!d.chess.get(m.square)) wrong++; }
+  const drawn = [...document.querySelectorAll("#build-board .square")].filter((el) => el.dataset.piece).length;
+  return { errors, jumps: jumps.slice(0, 6), count: jumps.length, frames, late, slow, off, wrong, men: d.men.all().length, drawn, ghosts: document.querySelectorAll(".drag-ghost").length, leaving: document.querySelectorAll(".leaving-men span").length, most, threw, won, stage: d.stage, side: d.chess.turn(), cards: d.hand.map((c) => `${c.name}${c.up ? "+" : ""}`) };
 }));
-const alone = { context: { query: "", alone: true } };
-const RUNS = [["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "steps", steps], ["desktop", "steps", steps], ["phone", "invite", film(210, 26)], ["phone", "deep", deep], ["phone", "cuts", cuts], ["desktop", "cuts", cuts], ["phone", "byhand", byhand], ["phone", "alone", cuts, alone],
-  ...["small", "tall", "tablet", "landscape", "desktop"].map((kind) => [kind, "look", looks]), ["phone", "dark", looks, { context: { colorScheme: "dark" } }]];
-const half = RUNS.filter((_, i) => i % 2 === Number(process.env.SHARD || 0));
-for (const [kind, name, script, options] of half) await visit(kind, name, script, options);
+// The page beside the others: the way there and back, its buttons, and what it leaves running.
+const around = async (v) => {
+  await v.wait(900); await v.shot("start"); await v.toss("London System", { tap: true }); await v.wait(1400); await cardsUp(v); await v.wait(600); v.say(await v.read()); await v.shot("up");
+  await v.page.evaluate(() => { document.querySelector('[data-view="dashboard"]').click(); }); await v.wait(900); v.say({ left: await v.page.evaluate(() => ({ cards: document.querySelectorAll(".rep-card").length, dealt: !!document.querySelector(".is-dealt") })) });
+  await v.page.evaluate(() => { document.querySelector('[data-view="build"]').click(); }); await v.wait(1300); await v.shot("again"); v.say(await v.read());
+  await v.toss("Italian Game", { tap: true }); await v.wait(1600); await cardsUp(v); await v.drag("a2 a3"); await v.wait(600); await cardsUp(v); await v.wait(600); v.say({ off: true, ...(await v.read()) }); await v.shot("off");
+  await v.page.locator('[data-start="go"]:visible').click(); await v.wait(1500); await v.shot("go"); v.say({ go: await v.page.evaluate(() => [...document.querySelectorAll("dialog[open], [role=dialog]:not([hidden]), .modal")].filter((el) => el.offsetParent !== null || el.open).map((el) => el.textContent.trim().slice(0, 120))) });
+};
+const RUNS = PAGE === "trial" ? [["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "steps", steps], ["phone", "deep", deep(() => 0)], ["desktop", "deep", deep((i) => 1 + (i % 2))], ["phone", "cuts", cuts], ["desktop", "cuts", cuts], ["phone", "byhand", byhand], ["phone", "alone", cuts, { context: { alone: true } }], ["phone", "still", looks, { context: { still: true } }],
+  ...["small", "tall", "android", "tablet", "landscape"].map((kind) => [kind, "look", looks]), ["phone", "dark", looks, { context: { dark: true } }]]
+  : [["phone", "around", around], ["desktop", "around", around], ["phone", "byhand", byhand], ...["small", "tall", "laptop", "wide", "tablet", "landscape", "desktop"].map((kind) => [kind, "look", looks]), ["phone", "dark", looks, { context: { dark: true } }], ["desktop", "dark", looks, { context: { dark: true } }]];
+await Promise.all([0, 1].map(async (lane) => { for (const [i, [kind, name, script, options]] of RUNS.entries()) if (i % 2 === lane) await visit(kind, name, script, options); }));
 await writeFile(`${OUT}/log.json`, log.map((x) => JSON.stringify(x)).join("\n"));
 await browser.close();
 process.exit(0);

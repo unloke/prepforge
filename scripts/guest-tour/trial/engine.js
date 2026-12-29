@@ -174,6 +174,16 @@ const Chess = (() => {
     for (const m of all) if (m === best || holds(m, score - margin)) { sound.push(m); if (m === best || holds(m, score - tight)) close.push(m); }
     return { best: wrap(best), score, depth: reached, spent, nodes: count, sound: sound.map(wrap), close: close.map(wrap) };
   }
+  // The best `n` moves with their scores.
+  function lines(n) {
+    const all = legal(); hist.fill(0); kill.fill(0); count = 0; cap = Infinity; let out = all.map((m) => ({ m, s: 0 }));
+    for (let d = 1; d <= (light ? 4 : 6); d++) {
+      if (d > 4 && count > 150000) break; const next = []; let floor = -30001;
+      for (const { m } of out) { make(m); const s = -search(d - 1, -30001, floor > -30001 ? -(floor - 1) : 30001, 1, true); undo(); next.push({ m, s }); next.sort((x, y) => y.s - x.s); if (next.length >= n) floor = next[n - 1].s; }
+      out = next;
+    }
+    return out.slice(0, n).map(({ m, s }) => ({ ...wrap(m), score: s }));
+  }
   // How ordinary a move looks to a person, whatever the count says.
   function natural({ from, to, pro }) {
     const f = in88(from), g = in88(to), t = b[f] & 7, up = side ? 7 - (from >> 3) : from >> 3, on = side ? 7 - (to >> 3) : to >> 3, file = from & 7, takes = b[g] ? 1.5 : 0, early = phase > 20;
@@ -193,6 +203,6 @@ const Chess = (() => {
     else { const twins = legal().map(wrap).filter((o) => o.to === to && o.from !== from && b[in88(o.from)] === p); let who = ""; if (twins.length) who = twins.every((o) => (o.from & 7) !== (from & 7)) ? file[from & 7] : twins.every((o) => o.from >> 3 !== from >> 3) ? String((from >> 3) + 1) : name(from); out = " NBRQK"[t - 1] + who + (takes ? "x" : "") + name(to); }
     play(m); if (inCheck()) out += legal().length ? "+" : "#"; undo(); return out;
   }
-  return { lighten: () => { light = true; }, start, load, fen, key, play, undo, weigh, natural, san, legal: () => legal().map(wrap), piece: (s) => b[in88(s)], side: () => side, check: inCheck, count: () => count };
+  return { lines, lighten: () => { light = true; }, start, load, fen, key, play, undo, weigh, natural, san, legal: () => legal().map(wrap), piece: (s) => b[in88(s)], side: () => side, check: inCheck, count: () => count };
 })();
 if (typeof module !== "undefined") module.exports = Chess;

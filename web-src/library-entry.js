@@ -136,21 +136,30 @@ function followView(name) {
   else libraryStart?.stop();
 }
 
-// Repertoire with nothing open: the same list, drawing on Repertoire's board.
-let buildStart = null;
-let buildStartShown = false;
-export async function showBuildStart(on, board) {
-  if (on === buildStartShown) return;
-  buildStartShown = on;
-  if (!on) {
-    buildStart?.stop();
-    return board.setBranchArrows([]);
-  }
-  const { mountOpeningStart } = await import("./opening-start.js");
-  if (!buildStartShown) return;
-  buildStart ||= mountOpeningStart(document.getElementById("build-empty"), {
+// Repertoire with nothing open: the same list, drawing on Repertoire's board. A
+// visitor who has not signed in gets a hand of openings to play with instead.
+const buildStarts = {
+  list: () => import("./opening-start.js").then(({ mountOpeningStart }) => (host, board) => mountOpeningStart(host, {
     ...drawOn(board), actions: startActions, options: () => ({ library: (appState.repertoireList || []).length > 0 }),
-  });
+  })),
+  cards: () => import("./views/shared/repertoire-cards.js").then(({ mountRepertoireCards }) => (host, board) => mountRepertoireCards(host, { board, actions: startActions })),
+};
+const builtStarts = {};
+let buildStart = null, buildStartShown = "";
+export async function showBuildStart(on, board) {
+  const kind = on ? (appState.signedIn ? "list" : "cards") : "";
+  if (kind === buildStartShown) return;
+  buildStartShown = kind;
+  buildStart?.stop();
+  buildStart = null;
+  if (!kind) return board.setBranchArrows([]);
+  const mount = await buildStarts[kind]();
+  if (buildStartShown !== kind || buildStart) return;
+  // Each has a panel of its own, so neither hears the other's buttons.
+  const panel = document.getElementById("build-empty"), start = builtStarts[kind] ||= { host: panel.cloneNode(false) };
+  start.host.hidden = panel.hidden;
+  if (panel !== start.host) panel.replaceWith(start.host);
+  buildStart = start.view ||= mount(start.host, board);
   buildStart.open();
 }
 // The account's repertoires, or the one being opened, could not be read:

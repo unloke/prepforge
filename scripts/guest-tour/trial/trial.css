@@ -1,0 +1,7 @@
+/* The page alone: no rail, no tab bar. */
+html, body { height: 100%; margin: 0; overscroll-behavior: none; }
+.main { margin: 0; padding: 0; }
+#view-build { display: block; padding: 0 0 0 24px; }
+.trial-note { position: fixed; left: 50%; bottom: 14px; z-index: 99; margin: 0; padding: 8px 14px; border-radius: 7px; background: var(--text); color: var(--bg); translate: -50% 80px; transition: translate 200ms; }
+.trial-note.is-on { translate: -50% 0; }
+@media (max-width: 760px) { #view-build { padding: 0; } #view-build[data-start] > .study { width: auto; margin: 0; } }
