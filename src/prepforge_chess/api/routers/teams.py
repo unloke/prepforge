@@ -25,7 +25,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
@@ -34,6 +34,7 @@ from prepforge_chess.api.deps import current_user, get_repository, registered_us
 from prepforge_chess.api.models import LinkedAccount, Team, TeamInvite, TeamMember, User
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.security import decrypt_token, encrypt_token
+from prepforge_chess.storage import sa_tables as t
 from prepforge_chess.storage.ports import SharingStore
 from prepforge_chess.storage.types import TeamRole
 
@@ -393,7 +394,7 @@ def remove_member(
     db: Session = Depends(get_db),
 ) -> dict[str, bool]:
     """Remove a member. Owner/admin can remove anyone (except the owner); any member
-    may remove themselves (leave)."""
+    may remove themselves (leave). What they shared with the team goes with them."""
     target = _membership(db, team_id, user_id)
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not a member")
@@ -405,7 +406,35 @@ def remove_member(
         _require_manager(db, team_id, user)  # removing someone else needs manage rights
     else:
         _require_member(db, team_id, user)  # self-leave still requires being a member
+    _unshare(db, team_id, t.repertoires.c.owner_user_id == user_id)
     db.delete(target)
+    db.commit()
+    return {"removed": True}
+
+
+def _unshare(db: Session, team_id: str, which) -> None:
+    db.execute(delete(t.repertoire_access).where(
+        t.repertoire_access.c.team_id == team_id,
+        t.repertoire_access.c.repertoire_id.in_(select(t.repertoires.c.id).where(which)),
+    ))
+
+
+@router.delete("/{team_id}/repertoires/{repertoire_id}")
+@limiter.limit("30/minute")
+def unshare_repertoire(
+    request: Request,
+    team_id: str,
+    repertoire_id: str,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, bool]:
+    """Take a repertoire out of the team: its owner, or a team manager. The
+    repertoire and its other shares stay as they are."""
+    member = _require_member(db, team_id, user)
+    owner = db.scalar(select(t.repertoires.c.owner_user_id).where(t.repertoires.c.id == repertoire_id))
+    if owner != user.id and member.role not in _MANAGER_ROLES:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="owner or admin role required")
+    _unshare(db, team_id, t.repertoires.c.id == repertoire_id)
     db.commit()
     return {"removed": True}
 

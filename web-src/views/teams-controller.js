@@ -247,10 +247,7 @@ async function unshareRepertoireFromTeam(teamId, repertoireId, name) {
   });
   if (!confirmed) return;
   try {
-    await postJson("/api/repertoires/access/revoke", {
-      repertoire_id: repertoireId,
-      team_id: teamId,
-    });
+    await api(`/api/teams/${encodeURIComponent(teamId)}/repertoires/${encodeURIComponent(repertoireId)}`, { method: "DELETE" });
     setStatus(`Stopped sharing "${name}" with the team`);
     await refreshDashboardRepertoires();
     await openTeamDetail(teamId);
@@ -423,8 +420,8 @@ async function removeTeamMember(teamId, userId, label, isSelf) {
   const confirmed = await showConfirmModal({
     title: isSelf ? "Leave team?" : "Remove member?",
     body: isSelf
-      ? "You lose access to its repertoires."
-      : `Remove ${label}? They lose access to its repertoires.`,
+      ? "You lose access to its repertoires, and it loses access to yours."
+      : `${label} loses access to its repertoires, and the team to theirs.`,
     okLabel: isSelf ? "Leave" : "Remove",
     cancelLabel: "Cancel",
     tone: "danger",
@@ -439,6 +436,7 @@ async function removeTeamMember(teamId, userId, label, isSelf) {
     if (isSelf) {
       hideTeamDetail();
       teamsView?.selectTeamPane?.("members");
+      await refreshDashboardRepertoires();
     }
     await loadTeams();
   } catch (error) {

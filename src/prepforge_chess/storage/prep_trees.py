@@ -15,18 +15,18 @@ from sqlalchemy.engine import Connection, Engine
 
 from prepforge_chess.core.board import Board
 from prepforge_chess.storage import sa_tables as t
+from prepforge_chess.storage.grants import granted_to
 
 
 def prep_scope(user_id: str, *, shared: bool):
     """Owned active trees plus direct/team grants for personal training.
     Public tokens confer no account grant. Scout writes target owned trees only.
     """
-    reps, access, members = t.repertoires, t.repertoire_access, t.team_members
+    reps = t.repertoires
     owned = (reps.c.owner_user_id == user_id) & (reps.c.is_active == 1)
     if not shared:
         return owned
-    teams = select(members.c.team_id).where(members.c.user_id == user_id)
-    grants = select(access.c.repertoire_id).where((access.c.user_id == user_id) | access.c.team_id.in_(teams))
+    grants = select(t.repertoire_access.c.repertoire_id).where(granted_to(user_id))
     return owned | (reps.c.owner_user_id.is_distinct_from(user_id) & reps.c.id.in_(grants))
 
 

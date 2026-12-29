@@ -371,10 +371,7 @@ def grant_access(
     if sum(bool(v) for v in (body.team_id, body.user_id, body.person and body.person.strip())) != 1:
         raise HTTPException(status_code=400, detail="name one team or one person")
     if body.team_id:
-        # A new team grant needs the owner in the team; a role change does not,
-        # so a share outlives the owner leaving and stays manageable.
-        shared = any(g.get("team_id") == body.team_id for g in repo.repertoire_grants(body.repertoire_id))
-        if not shared and body.team_id not in user_team_ids(db, user.id):
+        if body.team_id not in user_team_ids(db, user.id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="team not found")
         repo.set_grant(body.repertoire_id, team_id=body.team_id, role=body.role, created_by=owner)
     elif body.user_id:  # a role change for someone already on the list

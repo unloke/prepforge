@@ -10,6 +10,7 @@ from sqlalchemy.engine import Connection
 from prepforge_chess.core.models import TrainingMode, TrainingProgress, TrainingSession
 from prepforge_chess.core.sr_config import SR_CONFIG, STATE_RELEARNING, STATE_REVIEW
 from prepforge_chess.storage import sa_tables as t
+from prepforge_chess.storage.grants import granted_to
 from prepforge_chess.storage.repositories.common import _insert, _json_dump, _json_load, _upsert
 from prepforge_chess.storage.repositories.settings import PLAYED_SESSIONS_KEY, SettingsRepository
 
@@ -47,10 +48,8 @@ class TrainingRepository(SettingsRepository):
 
     def scheduling_rows(self, owner_user_id: str, *, conn: Optional[Connection] = None):
         """The same active and shared trees for every entry point into training."""
-        rep, grant, teams = t.repertoires.c, t.repertoire_access.c, t.team_members.c
-        memberships = select(teams.team_id).where(teams.user_id == owner_user_id)
-        shared = select(grant.repertoire_id).where(
-            (grant.user_id == owner_user_id) | grant.team_id.in_(memberships))
+        rep = t.repertoires.c
+        shared = select(t.repertoire_access.c.repertoire_id).where(granted_to(owner_user_id))
         ids = select(rep.id).where(
             ((rep.owner_user_id == owner_user_id) & (rep.is_active == 1))
             | (rep.owner_user_id.is_distinct_from(owner_user_id) & rep.id.in_(shared)))

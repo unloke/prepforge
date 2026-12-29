@@ -186,6 +186,18 @@ describe("teams detail tabs (ui-prototype-v2)", () => {
     expect(theirs).toContain('title="Open and read"');
   });
 
+  it("a team manager can stop sharing someone else's repertoire", () => {
+    for (const [role, offered] of [["owner", true], ["admin", true], ["member", false]]) {
+      const { view, byId } = makeHarness({
+        ...asSlices({ signedIn: true, authKnown: true, teams: [{ id: "t1", role }], selectedTeamId: "t1", accountUserId: "u1" }),
+      });
+      view.renderTeamSharedRepertoires("t1", [
+        { id: "r2", name: "KID", color: "black", owner_user_id: "u2", owner_display_name: "Sam", role: "view", fen: "8/8/8/8/8/8/8/K1k5 w - - 0 1", last_move: "a2a1" },
+      ]);
+      expect(String(byId("team-shared-repertoires").innerHTML).includes('aria-label="Stop sharing KID"'), role).toBe(offered);
+    }
+  });
+
   it("opens the first team beside the directory", async () => {
     const opened = [];
     const { view } = makeHarness({

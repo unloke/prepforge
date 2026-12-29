@@ -10,6 +10,7 @@ from sqlalchemy.engine import Connection
 from prepforge_chess.core.models import Color, EngineEvaluation, MoveSource, OpeningNode, Repertoire
 from prepforge_chess.storage import codec
 from prepforge_chess.storage import sa_tables as t
+from prepforge_chess.storage.grants import grant_holds, granted_to
 from prepforge_chess.storage.prep_trees import first_choices, prep_scope
 from prepforge_chess.storage.repositories.common import _bool_to_int, _insert, _int_to_bool, _json_dump, _json_load, _upsert
 from prepforge_chess.storage.repositories.evaluations import EvaluationRepository
@@ -592,7 +593,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 t.repertoires.c.health_json,
                 t.repertoires.c.revision,
                 or_(t.repertoires.c.share_enabled == 1, select(t.repertoire_access.c.id).where(
-                    t.repertoire_access.c.repertoire_id == t.repertoires.c.id
+                    t.repertoire_access.c.repertoire_id == t.repertoires.c.id, grant_holds(),
                 ).exists()).label("shared"),
             )
             .where(t.repertoires.c.owner_user_id == owner_user_id)
@@ -791,11 +792,9 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         if meta["owner_user_id"] is not None and meta["owner_user_id"] == user_id:
             return meta, "owner"
         acc = t.repertoire_access
-        my_teams = select(t.team_members.c.team_id).where(t.team_members.c.user_id == user_id)
         with self.engine.connect() as conn:
             roles = conn.scalars(select(acc.c.role).where(
-                acc.c.repertoire_id == repertoire_id,
-                (acc.c.user_id == user_id) | acc.c.team_id.in_(my_teams),
+                acc.c.repertoire_id == repertoire_id, granted_to(user_id),
             )).all()
         return meta, max(roles, key=ROLE_RANK.__getitem__, default=None)
 
@@ -808,7 +807,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                        t.users.c.display_name, t.users.c.email)
                 .select_from(acc.outerjoin(t.teams, t.teams.c.id == acc.c.team_id)
                              .outerjoin(t.users, t.users.c.id == acc.c.user_id))
-                .where(acc.c.repertoire_id == repertoire_id)
+                .where(acc.c.repertoire_id == repertoire_id, grant_holds())
                 .order_by(acc.c.team_id.is_(None), acc.c.created_at)
             ).mappings().all()
             user_ids = [r["user_id"] for r in rows if r["user_id"]]
@@ -862,14 +861,13 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         role comes from (``None`` for a direct grant), newest first."""
         acc = t.repertoire_access
         reps = t.repertoires
-        my_teams = select(t.team_members.c.team_id).where(t.team_members.c.user_id == user_id)
         with self.engine.connect() as conn:
             rows = conn.execute(
                 select(reps.c.id, reps.c.name, reps.c.color, reps.c.owner_user_id,
                        t.users.c.display_name.label("owner_name"), acc.c.team_id, acc.c.role)
                 .select_from(acc.join(reps, reps.c.id == acc.c.repertoire_id)
                              .outerjoin(t.users, t.users.c.id == reps.c.owner_user_id))
-                .where((acc.c.user_id == user_id) | acc.c.team_id.in_(my_teams))
+                .where(granted_to(user_id))
                 .where(reps.c.owner_user_id.is_distinct_from(user_id))
                 .order_by(reps.c.updated_at.desc(), acc.c.team_id.is_not(None))
             ).mappings().all()
@@ -893,7 +891,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 select(t.repertoires.c.id, t.repertoires.c.name, t.repertoires.c.color,
                        t.repertoires.c.owner_user_id, acc.c.role, t.repertoires.c.root_fen)
                 .select_from(acc.join(t.repertoires, t.repertoires.c.id == acc.c.repertoire_id))
-                .where(acc.c.team_id == team_id)
+                .where(acc.c.team_id == team_id, grant_holds())
                 .order_by(t.repertoires.c.updated_at.desc())
             ).mappings().all()
             covers = first_choices(conn, {r["id"]: r["root_fen"] for r in rows})
