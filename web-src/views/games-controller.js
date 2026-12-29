@@ -157,6 +157,8 @@ function refreshGamesIfBehind() {
     const usernames = resolveFetchUsernames({ selection, linkedAccounts: lichessAccounts(), includeExternal: true });
     if (!usernames.length) return;
     const cached = restoreGamesCheck(selection, usernames);
+    // The control names the sample on screen, and the one a newer game is added to.
+    if (cached) document.getElementById("replay-count").value = String(cached.count);
     // The linked-account watch cannot vouch for external sources or a
     // partially failed snapshot. Re-read those selections on each visit.
     if (cached && (selection.external?.length || cached.sourceErrors?.length)) {
@@ -282,6 +284,7 @@ function bindGamesSource() {
     event.currentTarget.setAttribute("aria-expanded", String(open));
     event.currentTarget.closest(".games-panel").toggleAttribute("data-setup", open);
   });
+  document.getElementById("replay-count")?.addEventListener("change", () => void runLichessCompare());
   document.getElementById("games-source-add")?.addEventListener("click", (event) => {
     openGamesComposer(event?.currentTarget || document.getElementById("games-source-add"));
   });

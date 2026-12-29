@@ -434,7 +434,7 @@ export function createScoutView(deps) {
     });
     const sections = [whiteReport.html, blackReport.html].filter(Boolean);
     const progressHtml = html`<div id="scout-engine-progress" class="scout-engine-progress is-idle"></div>${
-      scoutStreamCapNoteHtml(scoutSession)}`;
+      scoutStreamCapNoteHtml(scoutSession, scoutState.games.length)}`;
     if (results) {
       const shownBefore = planRowKeys(results);
       paintSwap(results, sections.length

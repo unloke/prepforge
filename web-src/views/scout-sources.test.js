@@ -111,12 +111,20 @@ describe("scout per-source paging", () => {
     expect(streamGames.mock.calls.map(([u]) => u)).toEqual(["a", "b", "a", "a"]);
   });
 
-  it("states the batch cap with a Load older action while older games are left", async () => {
-    fullAndFailing();
+  it("says how many of the newest games it read while older ones are left", async () => {
+    let batch = 0;
+    streamGames.mockImplementation(async (username, opts) => {
+      if (username !== "a") return { accepted: 0, received: 0, lastDatestamp: null };
+      const from = 2_000_000 - batch * 600_000;
+      batch += 1;
+      for (let i = 0; i < SCOUT_STREAM_BATCH; i++) opts.onGame(game(`a${batch}-`, i, from - i * 1000));
+      return { accepted: SCOUT_STREAM_BATCH, received: SCOUT_STREAM_BATCH, lastDatestamp: from - 499_000 };
+    });
     await view.runScout();
-    const results = elements.get("scout-results").innerHTML;
-    expect(results).toContain(`Newest ${SCOUT_STREAM_BATCH} games`);
-    expect(results).toContain("data-scout-load-older");
+    expect(elements.get("scout-results").innerHTML).toContain("Newest 500 games");
+    expect(elements.get("scout-results").innerHTML).toContain("data-scout-load-older");
+    await view.runScout();
+    expect(elements.get("scout-results").innerHTML).toContain("Newest 1000 games");
   });
 });
 

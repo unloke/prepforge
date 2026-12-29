@@ -1,4 +1,5 @@
 import { html } from "../html.js";
+import { countOf } from "../plural.js";
 
 // Scout's per-source fetch state: the cursor, whether more history is left, and the
 // outcome each source reports. A merged report must say which sources it covers,
@@ -115,8 +116,8 @@ export function recordStreamResults(session, usernames, settled, { aborted = [],
 }
 
 // The batch cap is a choice the report has to state: a paused report of the
-// newest 500 games per account otherwise reads as the player's whole history.
-export function scoutStreamCapNoteHtml(session) {
+// newest games otherwise reads as the player's whole history.
+export function scoutStreamCapNoteHtml(session, games) {
   if (session?.state !== "paused" || !session.batchFull) return "";
-  return html`<p class="scout-cap-note muted hint" id="scout-cap-note">Newest ${SCOUT_STREAM_BATCH} games <button type="button" class="btn sm" data-scout-load-older>Load older</button></p>`;
+  return html`<p class="scout-cap-note muted hint" id="scout-cap-note">Newest ${countOf(games, "game")} <button type="button" class="btn sm" data-scout-load-older>Load older</button></p>`;
 }
