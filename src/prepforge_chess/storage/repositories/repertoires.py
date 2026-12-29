@@ -924,6 +924,9 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         Activity snapshots in other repertoires may still use shared evaluations.
         Callers archive what the dashboard counts first
         (``services.workflows.delete_repertoire_and_archive_training``)."""
+        conn.execute(delete(t.train_attempt_receipts).where(t.train_attempt_receipts.c.session_id.in_(
+            select(t.training_sessions.c.id).where(t.training_sessions.c.repertoire_id == repertoire_id)
+        )))
         conn.execute(delete(t.repertoires).where(t.repertoires.c.id == repertoire_id))
 
     def remove_opening_nodes(self, conn: Connection, repertoire_id: str, node_ids: List[str]) -> None:

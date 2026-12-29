@@ -13,7 +13,7 @@ Covers the acceptance paths the review named explicitly:
 * D-01  listing due counts track the clock, not the cached health blob
 * D-02  concurrent writers both land (server-side rebase)
 * D-05  keyset paging has no gaps or repeats at equal timestamps
-* D-06  reclaim is dry-run first and receipts outlive the offline retry window
+* D-06  reclaim is dry-run first
 * F-01  share links: revoke / rotate / expire kill old links, team share is
         independent
 * F-02  password recovery: single-use, expiring, OAuth-only accounts told the
@@ -395,10 +395,8 @@ def test_analyses_pagination_has_no_gaps_or_repeats(client):
 # ---- D-06: lifecycle -------------------------------------------------------
 
 
-def test_reclaim_is_dry_run_first_and_receipts_outlive_offline_retry():
+def test_reclaim_is_dry_run_first():
     from prepforge_chess.services import data_lifecycle
-
-    assert data_lifecycle.RECEIPT_RETENTION_DAYS > data_lifecycle.OFFLINE_RETRY_DAYS
 
     from prepforge_chess.storage.database import apply_schema, connect_database
     from prepforge_chess.storage.repositories.workspace import WorkspaceRepository

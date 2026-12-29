@@ -221,15 +221,17 @@ uv run python -m prepforge_chess.services.data_lifecycle --apply --trim-analyses
 ```
 
 The first command is a dry run. `--apply` removes unreferenced evaluation
-snapshots and positions. Analysis trimming runs before orphan reclamation.
-Dry-run counts describe currently orphaned rows; deleting evaluations can make
-additional positions reclaimable during the apply pass.
+snapshots and positions, and the receipts of training answers that can no longer
+be sent twice: those older than 90 days (the server skips an answer given before
+that) and those of deleted sessions. Analysis trimming runs before orphan
+reclamation. Dry-run counts describe currently orphaned rows; deleting evaluations
+can make additional positions reclaimable during the apply pass.
 
-Receipts remain retained: the server has no enforced replay horizon yet, so
-removing old receipts would let a stale offline attempt score twice. The report
-counts receipts older than the proposed 90-day window but reports
-`receipt_cleanup_enabled: false`. No periodic job is enabled by this command;
-operators can run or schedule the apply command after reviewing its dry run.
+The daily backup workflow runs the same command after each verified backup once the
+repository variable `DATA_LIFECYCLE` is set (Settings → Secrets and variables →
+Actions → Variables): `report` prints the dry run, `apply` deletes. It never trims
+analyses. Without the variable nothing runs. Set `report` first, read one run's
+counts, then change it to `apply`.
 
 ## Local Docker check
 

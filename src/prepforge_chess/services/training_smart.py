@@ -65,6 +65,7 @@ from prepforge_chess.services.training_hints import (
 )
 from prepforge_chess.storage.codec import hydrate_opening_paths
 from prepforge_chess.storage.ports import SmartTrainerStore
+from prepforge_chess.storage.repositories.receipts import receipt_cutoff
 
 # A re-queued card comes back after this many other cards — soon enough that
 # the position is still warm, far enough that it's recall rather than echo.
@@ -162,6 +163,11 @@ def _find_position_moves(
 
 class AttemptConflict(ValueError):
     """An attempt UUID already landed with a different payload."""
+
+
+def _answered_before(item: dict, cutoff: datetime) -> bool:
+    at = item.get("answered_at")
+    return at is not None and (at if at.tzinfo else at.replace(tzinfo=timezone.utc)) < cutoff
 
 
 def _check_receipt(stored: Tuple[str, object], node_id: str, correct: bool, attempt_uuid: str) -> None:
@@ -863,7 +869,8 @@ class SmartTrainingService:
         way under ``lock_training_session``, so parallel syncs keep every session
         update (mistakes, mastered nodes, position) instead of the last
         full-row write clobbering the others.
-        Attempts on nodes edited out of the tree are skipped, not errors.
+        Attempts on nodes edited out of the tree, and those older than their
+        receipts are kept (``RECEIPT_DAYS``), are skipped, not errors.
         Returns how many attempts were newly applied.
 
         Trust note: the client grades its own answers, so a tampered client can
@@ -879,6 +886,8 @@ class SmartTrainingService:
         for item in attempts:
             if not item.get("attempt_uuid"):
                 raise ValueError("each attempt requires an attempt_uuid")
+        cutoff = receipt_cutoff()
+        attempts = [item for item in attempts if not _answered_before(item, cutoff)]
         session = self._load_session_or_raise(session_id)
         if session_generation is not None and session_generation != session.created_at.isoformat():
             # Only answers survive a rebuild, regardless of the old queue's size.

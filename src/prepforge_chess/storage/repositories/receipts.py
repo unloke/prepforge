@@ -1,13 +1,22 @@
 """Receipts persistence."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.engine import Connection
 from prepforge_chess.storage import sa_tables as t
 from prepforge_chess.storage.repositories.common import _bool_to_int, _insert
 from prepforge_chess.storage.repositories.base import Repository
+
+
+# How long an answer may wait on a device before it is sent. A receipt older than
+# that guards nothing: the sync no longer takes an answer from before it.
+RECEIPT_DAYS = 90
+
+
+def receipt_cutoff(now: Optional[datetime] = None) -> datetime:
+    return (now or datetime.now(timezone.utc)) - timedelta(days=RECEIPT_DAYS)
 
 
 class ReceiptRepository(Repository):
@@ -69,12 +78,16 @@ class ReceiptRepository(Repository):
             )
         ).one()
 
-    def count_receipts_before(self, cutoff: datetime) -> int:
+    @staticmethod
+    def _spent(cutoff: datetime):
+        """Too old to be repeated, or of a session that is gone (a sync to it is 404)."""
+        r = t.train_attempt_receipts.c
+        return or_(r.created_at < cutoff, r.session_id.not_in(select(t.training_sessions.c.id)))
+
+    def count_spent_receipts(self, cutoff: datetime) -> int:
         with self.engine.connect() as conn:
-            return int(
-                conn.execute(
-                    select(func.count()).select_from(t.train_attempt_receipts).where(
-                        t.train_attempt_receipts.c.created_at < cutoff
-                    )
-                ).scalar_one()
-            )
+            return conn.scalar(select(func.count()).select_from(t.train_attempt_receipts).where(self._spent(cutoff)))
+
+    def delete_spent_receipts(self, cutoff: datetime) -> int:
+        with self.engine.begin() as conn:
+            return conn.execute(delete(t.train_attempt_receipts).where(self._spent(cutoff))).rowcount
