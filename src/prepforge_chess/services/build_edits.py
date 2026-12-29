@@ -19,6 +19,9 @@ from prepforge_chess.services.opening_builder import child_by_uci, cut_subtree, 
 from prepforge_chess.services.repertoire_export import valid_arrows, valid_circles
 from prepforge_chess.storage.ports import EditStore
 
+# In a receipt, in place of the revision (which starts at 1).
+_DROPPED = 0
+
 _NodeRef = Annotated[str, Field(min_length=1, max_length=120)]
 
 
@@ -94,14 +97,19 @@ class _Batch:
                     self.id_map[ref] = node_id
                 if revision and ref == edit.id:
                     self.revisions[ref] = revision
+                if revision == _DROPPED and ref == edit.id:
+                    self.dropped.append(ref)
         self.todo = [edit for edit in edits if edit.id not in done]
         self._read()
         for edit in self.todo:
             self._apply(edit)
         self._save()
+        # Kept for an edit that changed nothing too: a repeat of it must not act on
+        # what somebody else did in between.
+        refused = {entry["op"] for entry in self.rejected}
         self.repo.write_edit_receipt(self.conn, self.owner, {
-            edit.id: (self.revisions.get(edit.id), self.id_map.get(edit.id)) for edit in self.todo
-            if edit.id in self.revisions or edit.id in self.id_map
+            edit.id: (_DROPPED if edit.id in self.dropped else self.revisions.get(edit.id), self.id_map.get(edit.id))
+            for edit in self.todo if edit.id not in refused
         })
 
     def _stored(self, edit: BuildEdit) -> str:

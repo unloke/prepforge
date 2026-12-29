@@ -66,6 +66,19 @@ def test_a_repeated_request_changes_nothing_and_answers_the_same(world):
     assert moves(w, first["id_map"]["tmp-2"]) == ["d7d5"] and more["dropped"] == []
 
 
+def test_a_repeat_does_not_act_on_what_somebody_did_in_between(world):
+    w = world
+    move = send(w, add("tmp-1", w["e4"], "e7e5"))["id_map"]["tmp-1"]
+    ops = [{"id": "op-on", "do": "enable", "node": move, "on": True},
+           {"id": "op-lost", "do": "note", "node": str(uuid.uuid4()), "value": "x", "was": ""}]
+    first = send(w, *ops)
+    assert first["dropped"] == ["op-lost"] and not first["revisions"]  # it was on already
+    send(w, {"do": "enable", "node": move, "on": False}, who="edit")
+    again = send(w, *ops)
+    assert again["dropped"] == ["op-lost"] and not again["revisions"]
+    assert not tree(w)[move]["is_enabled"]
+
+
 def test_a_refused_edit_names_itself_and_holds_nothing_else_back(world):
     w = world
     reply = send(w, add("tmp-bad", w["e4"], "e2e5"), add("tmp-under", "tmp-bad", "g1f3"), add("tmp-1", w["e4"], "e7e5"),
