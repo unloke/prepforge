@@ -180,7 +180,7 @@ function openBuildMenu(event) {
       item("build-export-pgn", "Export PGN"),
       item("build-export-backup", "Export backup"),
       ...(editable ? [item("build-add-pgn", "Add lines from PGN…")] : []),
-      ...(owner ? [item("toggle-active", isActive ? "Disable" : "Enable"), item("delete", "Delete…", { group: 1, danger: true })] : []),
+      ...(owner ? [item("toggle-active", isActive ? "Disable" : "Enable"), item("delete", "Delete", { group: 1, danger: true })] : []),
     ] })] : []),
     item("build-new-rep", "New repertoire…", { group: 2 }),
   ];

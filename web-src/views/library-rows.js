@@ -24,7 +24,8 @@ function sharedChip(item) {
 }
 
 // Repertoires others shared with the caller, beside the own ones, at the
-// caller's role; an editor opens one to edit it.
+// caller's role; an editor opens one to edit it. The line under the name says
+// whose it is, so the "shared" tag stands here only to carry the dot.
 function sharedRowHtml(item) {
   const side = String(item.color) === "black" ? "Black" : "White";
   const from = item.owner_display_name ? ` · ${item.owner_display_name}` : "";
@@ -34,7 +35,7 @@ function sharedRowHtml(item) {
         <span class="lib-cell-rep">
           <span role="img" class="color-dot ${item.color}" title="${side}" aria-label="${side}"></span>
           <span class="lib-name">
-            <span class="lib-name-line"><b class="name">${item.name}</b>${sharedChip(item)}</span>
+            <span class="lib-name-line"><b class="name">${item.name}</b>${item.unread ? sharedChip(item) : ""}</span>
             <small class="rep-sub">${roleLabel(item.role)}${from}</small>
           </span>
         </span>

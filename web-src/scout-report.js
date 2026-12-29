@@ -510,7 +510,7 @@ export function renderScoutProfile(profile, username, activeSpeed, { streaming =
       <span class="spacer"></span>
       ${practiceBtn}
       <button type="button" class="btn tool" id="scout-share-btn">${toolFace("copy", "Copy report")}</button>
-      <button type="button" class="btn tool" id="scout-deep-scan-btn"${streaming ? html` disabled` : ""}>${toolFace("scan", "Find mistakes")}</button>
+      <button type="button" class="btn tool" id="scout-deep-scan-btn"${streaming ? html` disabled` : ""}>${toolFace("analyze", "Find mistakes")}</button>
     </div>`;
 }
 
@@ -827,7 +827,7 @@ export function buildScoutSectionReport(
   const covPct = coverage.reached ? Math.round((coverage.answered / coverage.reached) * 100) : 0;
   // Under three games that reach your repertoire there is nothing to claim.
   const showCoverage = !myLookups.length || coverage.reached >= GAME_PLAN_MIN_GAMES;
-  const coverageLabel = myLookups.length ? `${covPct}% prepped` : "No repertoire";
+  const coverageLabel = myLookups.length ? `${covPct}% prepared` : "No repertoire";
   // Nothing to add when the plan has no rows: the button would open an empty prep.
   const prepareAll = prepTargets.some((line) => !line.prepared)
     ? html`<button type="button" class="btn tool scout-prepare-all" data-color="${oppColor}">${toolFace("branch", "Add all gaps")}</button>`
