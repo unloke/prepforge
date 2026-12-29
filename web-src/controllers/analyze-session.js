@@ -109,8 +109,6 @@ export function createAnalyzeSession() {
 const COACH_RAPID_STEP_MS = 120;
 const COACH_RAPID_SETTLE_MS = 160;
 
-const SAVED_ERROR_GRADES = new Set(["inaccuracy", "mistake", "blunder"]);
-
 // Shallowest interrupted/borrowed search the coach reuses as a position read.
 const COACH_MIN_REUSE_DEPTH = 10;
 
@@ -472,7 +470,7 @@ class PositionCoach {
   // named a better one the live read does not lead with: the line is that move, then the
   // read of the position it reaches (White-POV like every coach read).
   async _savedBestLine(saved, before, token) {
-    const best = saved && SAVED_ERROR_GRADES.has(saved.classification) ? saved.best_move_uci : null;
+    const best = saved && BETTER_ARROW_GRADES.has(saved.classification) ? saved.best_move_uci : null;
     if (!best || before.lines[0]?.uci === best) return null;
     let move;
     try {

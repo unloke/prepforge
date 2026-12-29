@@ -8,7 +8,7 @@ export const RETRY_ERROR_GRADES = new Set(["mistake", "blunder", "missed"]);
 
 export const GRADE_WORD = {
   brilliant: "Brilliant", great: "Great", excellent: "Good", good: "Good",
-  inaccuracy: "Inaccuracy", mistake: "Mistake", blunder: "Blunder", missed: "Missed win",
+  inaccuracy: "Inaccuracy", mistake: "Mistake", blunder: "Blunder", missed: "Missed win", missed_win: "Missed win",
 };
 
 const PIECE_WORD = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };

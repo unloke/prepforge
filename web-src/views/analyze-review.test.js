@@ -278,7 +278,7 @@ describe("ahead-only retry sessions", () => {
     expect(h.renderBoard).toHaveBeenLastCalledWith(expect.objectContaining({ lastMove: "a2a3", badge: expect.objectContaining({ classification: "great" }) }));
   });
 
-  it("ordinary good is accepted as equivalent, and an ungraded read ends without hanging", async () => {
+  it("ordinary good is accepted, but not called as good as the best move", async () => {
     const h = setup([firstEngine()], { selfSide: null });
     h.at("root", 0);
     await h.click("retry");
@@ -286,7 +286,7 @@ describe("ahead-only retry sessions", () => {
     h.review.tryReviewMove("g2g3", preFen);
     noteTriedGrade(preFen, "g2g3", "good");
     await tick();
-    expect(h.bar.innerHTML).toContain("As good as d4");
+    expect(h.bar.innerHTML).toContain("Good, but d4 is better");
     expect(h.bar.innerHTML).toContain('data-state="correct"');
   });
 

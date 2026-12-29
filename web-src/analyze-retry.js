@@ -341,7 +341,7 @@ export function createAnalyzeRetry({
     }
     const grade = triedGrade(attempt.fenBefore, attempt.uci);
     if (grade && grade !== UNGRADED) {
-      if (FOUND_GRADES.has(grade)) succeed(session, `As good as ${best.san}`, attempt.uci, attempt.san, grade);
+      if (FOUND_GRADES.has(grade)) succeed(session, grade === "good" ? `Good, but ${best.san} is better` : `As good as ${best.san}`, attempt.uci, attempt.san, grade);
       else wrong(session, "What else would you try?", wrongGradeDetail(attempt.san, grade), grade);
       return;
     }

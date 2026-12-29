@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 const source = appSource();
+import { BETTER_ARROW_GRADES } from "./analyze-saved-coach.js";
 import * as phaseCoach from "./coach/phase-coach.js";
 import { appSource } from "./test-app-source.js";
 import { localBoardAfterMove, pvSan } from "./chess-local.js";
@@ -53,7 +54,7 @@ function harness({ reviewed = true, saved = { classification: "good" } } = {}) {
     previousAnalysisMove: () => null, localBoardInfo: () => ({ status: {}, legal_moves: ["a2a3", "e2e4"] }),
     localGameOver: () => gameOver, pvSan,
     renderCoachProse: render, maiaAnalysisEnabled: () => false,
-    COACH_MIN_REUSE_DEPTH: 10, SAVED_ERROR_GRADES: new Set(["inaccuracy", "mistake", "blunder"]),
+    COACH_MIN_REUSE_DEPTH: 10, BETTER_ARROW_GRADES,
     localBoardAfterMove,
     COACH_RAPID_STEP_MS: 120, COACH_RAPID_SETTLE_MS: 160, noteTriedGrade, noteUngraded,
   };

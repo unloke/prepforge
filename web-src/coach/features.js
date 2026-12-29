@@ -19,7 +19,7 @@ import {
   GREAT_MIN_TWO_MOVE_GAP,
   GREAT_MIN_WIN,
   GREAT_MAX_WIN_BEFORE,
-  EXCELLENT_MAX_LOSS, GOOD_MAX_LOSS, INACCURACY_MAX_LOSS, MISTAKE_MAX_LOSS,
+  EXCELLENT_MAX_LOSS, GOOD_MAX_LOSS, INACCURACY_MAX_LOSS, MISTAKE_MAX_LOSS, MISSED_MATE_MAX,
 } from "../grade-thresholds.js";
 import { safeChess } from "../chess-local.js";
 import { evaluationToWin as winWhite, moveAccuracy } from "../explain.js";
@@ -176,7 +176,7 @@ export function buildMoveFeatures(input) {
 
   const hangingOwn = after ? captureTargets(after, oppLetter) : [];
   const hangingOwnTop = hangingOwn[0] || null;
-  const missedMate = hadMateBefore && !hasMateAfter && winDelta > 5;
+  const missedMate = hadMateBefore && !hasMateAfter && (winDelta > GOOD_MAX_LOSS || Math.abs(mateBefore) <= MISSED_MATE_MAX);
 
   const phase = gamePhase(fenBefore);
   const materialBefore = before ? materialBalance(before) : 0;
@@ -190,7 +190,7 @@ export function buildMoveFeatures(input) {
   // NB: Brilliant is NOT decided here. It needs Maia (a human-move model): a move
   // is brilliant only when the engine loves it but humans wouldn't find/like it.
   // The orchestration runs that check async and upgrades via markBrilliant().
-  const classification = classifyMoveRich({ winDelta, winAfterMover, isBest, onlyMove, forced });
+  const classification = classifyMoveRich({ winDelta, isBest, forced, missedMate });
 
   // Independent searches can disagree by more than two points on a sharp
   // line. The first choice still qualifies for a Maia check.
@@ -372,7 +372,10 @@ export function markGreat(features, maia) {
 
 const GRADES = {
   forced: { code: "forced", label: "Forced", tone: "info" },
+  book: { code: "book", label: "Book", tone: "info" },
+  missed_win: { code: "missed_win", label: "Missed win", tone: "warn" },
   best: { code: "best", label: "Best move", tone: "good" },
+  excellent: { code: "excellent", label: "Good move", tone: "good" },
   good: { code: "good", label: "Good move", tone: "good" },
   inaccuracy: { code: "inaccuracy", label: "Inaccuracy", tone: "warn" },
   mistake: { code: "mistake", label: "Mistake", tone: "warn" },
@@ -382,17 +385,17 @@ const GRADES = {
 // A saved full-game grade is authoritative on its mainline move: the review bar, the move
 // list and the board badge show it, so the coach's verdict follows it rather than its own
 // shallower live read (which called a saved blunder a mistake). A saved grade the live
-// classifier has no tier for (book, brilliant) only stops a live Great.
+// classifier has no tier for (brilliant) only stops a live Great.
 export function applySavedGrade(features, code) {
   if (features.forced && (code === "best" || code === "excellent")) return;
-  const grade = GRADES[code === "excellent" ? "best" : code];
+  const grade = GRADES[code];
   if (grade) features.classification = { ...grade };
   else if (features.classification?.code === "great") features.classification = { ...GRADES.best };
 }
 
 // Grade the move from the win% drop (Lichess/chess.com style). Great is the only
 // in-here upgrade; Brilliant is decided separately via the Maia check (isBrilliantByMaia).
-export function classifyMoveRich({ winDelta, winAfterMover, isBest, onlyMove, forced }) {
+export function classifyMoveRich({ winDelta, isBest, forced, missedMate = false }) {
   // Forced: only one legal move existed. The player had no decision to make, so we neither
   // praise it as a find nor blame it as an error — we just note that it was forced. This
   // must come first: a forced move is "best" by default (it's the only line the engine has)
@@ -401,7 +404,10 @@ export function classifyMoveRich({ winDelta, winAfterMover, isBest, onlyMove, fo
   // An only move alone is not Great: like the server, Great needs the Maia read (a hard or
   // critical find, see gradeByMaia) and the shared sanity gates, so an obvious recapture
   // that happens to be the only move stays Best.
-  if (isBest || winDelta <= EXCELLENT_MAX_LOSS) return { ...GRADES.best };
+  // Only the engine's own first choice is "best"; a move as good as it is not.
+  if (isBest) return { ...GRADES.best };
+  if (missedMate && winDelta <= MISTAKE_MAX_LOSS) return { ...GRADES.missed_win };
+  if (winDelta <= EXCELLENT_MAX_LOSS) return { ...GRADES.excellent };
   if (winDelta <= GOOD_MAX_LOSS) return { ...GRADES.good };
   // Losses are in percentage points of winning chances.
   if (winDelta <= INACCURACY_MAX_LOSS) return { ...GRADES.inaccuracy };

@@ -1,5 +1,5 @@
 import {
-  CP_CLAMP, EXCELLENT_MAX_LOSS, GOOD_MAX_LOSS, INACCURACY_MAX_LOSS, MISTAKE_MAX_LOSS, WC_SIGMOID_SCALE,
+  CP_CLAMP, EXCELLENT_MAX_LOSS, GOOD_MAX_LOSS, INACCURACY_MAX_LOSS, MISSED_MATE_MAX, MISTAKE_MAX_LOSS, WC_SIGMOID_SCALE,
 } from "./grade-thresholds.js";
 
 // Move grades while the whole-game pass is still running. A move is gradable as
@@ -17,6 +17,10 @@ export function liveGrade(move, before, after) {
   if (before.best_move_uci && before.best_move_uci === move.uci) return "best";
   const mover = (ev) => (move.side === "black" ? 1 - whiteWin(ev) : whiteWin(ev));
   const loss = Math.max(0, mover(before) - mover(after)) * 100;
+  // The evaluation is capped, so a mate let go for a won position costs next to nothing.
+  const mate = (ev) => (move.side === "black" ? -1 : 1) * (Number(ev.mate_in) || 0);
+  const mated = Number(after.depth) === 0 && loss === 0; // the move itself mates
+  if (mate(before) > 0 && mate(before) <= MISSED_MATE_MAX && !(mate(after) > 0) && !mated && loss <= MISTAKE_MAX_LOSS) return "missed_win";
   if (loss <= EXCELLENT_MAX_LOSS) return "excellent";
   if (loss <= GOOD_MAX_LOSS) return "good";
   if (loss <= INACCURACY_MAX_LOSS) return "inaccuracy";

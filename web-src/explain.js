@@ -1,6 +1,6 @@
 import {
   CP_CLAMP, WC_SIGMOID_SCALE,
-  EXCELLENT_MAX_LOSS, GOOD_MAX_LOSS, INACCURACY_MAX_LOSS, MISTAKE_MAX_LOSS,
+  GOOD_MAX_LOSS, INACCURACY_MAX_LOSS, MISTAKE_MAX_LOSS,
 } from "./grade-thresholds.js";
 
 // Plain-language position coach — the "explanatory" layer for Analyze.
@@ -269,7 +269,7 @@ export function describePosition(fen, opts = {}) {
 // ---------------------------------------------------------------------------
 
 // winBefore / winAfter are White-POV win %; `mover` is "white" | "black".
-// `isBest` short-circuits to Best when the move equals the engine's top choice.
+// Only the engine's own top choice (`isBest`) is Best.
 export function classifyMove({ winBefore, winAfter, mover, isBest }) {
   if (winBefore === null || winBefore === undefined) return null;
   if (winAfter === null || winAfter === undefined) return null;
@@ -277,9 +277,7 @@ export function classifyMove({ winBefore, winAfter, mover, isBest }) {
   const afterMover = mover === "white" ? winAfter : 100 - winAfter;
   const drop = beforeMover - afterMover; // positive = position got worse
 
-  if (isBest || drop <= EXCELLENT_MAX_LOSS) {
-    return { label: "Best move", glyph: "✓", tone: "good" };
-  }
+  if (isBest) return { label: "Best move", glyph: "✓", tone: "good" };
   if (drop <= GOOD_MAX_LOSS) return { label: "Good move", glyph: "✓", tone: "good" };
   // Error tiers match Lichess's judgment cutoffs (5 / 10 / 15 win% lost) and the Coach's
   // classifyMoveRich so the three surfaces agree. Blunder was >20 here — laxer than

@@ -1,6 +1,6 @@
 [
  {
-  "prose": "Blunder. Bxd4 allows 16...e5, when the pawn on e5 attacks the bishop on d4. Nxd4 was the move.",
+  "prose": "Blunder. Bxd4 loses a bishop and a knight for three pawns after 16...e5 17.Qc2 exd4 18.Bxh7+ Kh8 19.Nxd4 Bxd4. Nxd4 was the move.",
   "input": {
    "ply": 31,
    "mover": "white",
@@ -118,7 +118,7 @@
   }
  },
  {
-  "prose": "Blunder. Bxd4 misses e5, which attacks the bishop on d4.",
+  "prose": "Blunder. Bxd4 misses e5, which wins a bishop for a pawn (16...e5 17.Qc2 exd4 18.Bxh7+).",
   "input": {
    "ply": 32,
    "mover": "black",
@@ -334,7 +334,7 @@
   }
  },
  {
-  "prose": "Rd3 is the right move.",
+  "prose": "Rd3 is a good move.",
   "input": {
    "ply": 49,
    "mover": "white",
@@ -1092,7 +1092,7 @@
   }
  },
  {
-  "prose": "Exactly right. Rxc4 wins a pawn and hits the rook on c2 and the bishop on f4.",
+  "prose": "Good move. Rxc4 wins a pawn and hits the rook on c2 and the bishop on f4.",
   "input": {
    "ply": 50,
    "mover": "black",
@@ -1420,7 +1420,7 @@
   }
  },
  {
-  "prose": "Kg7 is accurate.",
+  "prose": "Kg7 is a good move.",
   "input": {
    "ply": 62,
    "mover": "black",
