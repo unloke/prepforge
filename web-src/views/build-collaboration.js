@@ -17,6 +17,8 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
   let scope = null, generation = appState.ownerGeneration, hadMarkedMoves = false;
   const dialogs = new Set();
   const drafts = new Map();
+  // Shows what others wrote in the open discussion, once a sync has read it.
+  let showNews = null;
   const rid = () => buildState.build?.repertoire_id;
   const node = () => buildState.buildNodeById.get(buildState.buildCurrentNodeId);
   // The move a thread sits on: the first node of the open tree at its position,
@@ -157,11 +159,10 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
     const repertoireId = rid(), position = node();
     if (!position) return;
     const { dialog, body, close } = shell("Position discussion", "discussion-modal");
-    let activeId = threadId, first = true;
+    let activeId = threadId;
     const paint = () => {
       if (!dialog.open || rid() !== repertoireId) return;
-      if (first && !activeId) activeId = discussions.find((thread) => thread.position_key === keyOf(position.fen))?.id;
-      first = false;
+      activeId ||= discussions.find((thread) => thread.position_key === keyOf(position.fen))?.id;
       const active = discussions.find((thread) => thread.id === activeId);
       const activeNode = active ? placedAt(active) : null;
       const draftKey = `${repertoireId}:${active?.id || keyOf(position.fen)}`;
@@ -169,7 +170,7 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
       body.innerHTML = html`<div class="discussion-layout"><nav class="discussion-index" aria-label="Discussions"><button type="button" class="discussion-link${!active ? " is-active" : ""}" data-current>Current position</button>${discussions.map((thread) => html`<button type="button" class="discussion-link${thread.id === activeId ? " is-active" : ""}" data-discussion="${thread.id}"><span>${placedAt(thread) ? label(placedAt(thread)) : "Detached position"}</span><small>${thread.messages.length} · ${thread.resolved ? "Resolved" : "Open"}</small></button>`)}</nav><section class="discussion-content"><header class="discussion-position">${miniBoard(fen)}<div><h3>${active ? (activeNode ? label(activeNode) : "Position outside tree") : label(position.id)}</h3>${activeNode || !active ? html`<button class="btn sm" type="button" data-show>Show position</button>` : html`<span class="discussion-detached">Original line deleted</span>${active.can_reanchor ? html`<button class="btn sm" type="button" data-anchor title="${`Attach to ${label(position.id)}`}">Attach here</button>` : ""}`}${active?.can_resolve ? html`<button class="btn sm" type="button" data-resolve>${active.resolved ? "Reopen" : "Resolve"}</button>` : active?.resolved ? html`<span>Resolved</span>` : ""}</div></header><ol class="discussion-messages">${active?.messages.length ? active.messages.map((message) => html`<li><header><b>${message.author}</b><time datetime="${message.created_at}">${shortMoment(message.created_at)}</time>${message.can_delete ? html`<button class="btn sm" type="button" data-delete="${message.id}">Delete</button>` : ""}</header><p>${message.body}</p></li>`) : html`<li class="muted">No messages yet.</li>`}</ol><form class="discussion-compose"><label for="discussion-reply">${active ? "Reply" : "Start a discussion"}</label><textarea id="discussion-reply" required maxlength="5000">${drafts.get(draftKey) || ""}</textarea><div class="lineage-error" role="alert" hidden></div><button class="btn primary" type="submit">Send</button></form></section></div>`;
       const errorEl = body.querySelector(".lineage-error");
       const fail = (error) => { errorEl.textContent = error.message; errorEl.hidden = false; };
-      body.querySelector("[data-current]").onclick = () => { activeId = discussions.find((thread) => thread.position_key === keyOf(position.fen))?.id; paint(); };
+      body.querySelector("[data-current]").onclick = () => { activeId = null; paint(); };
       body.querySelectorAll("[data-discussion]").forEach((button) => { button.onclick = () => { activeId = button.dataset.discussion; paint(); }; });
       body.querySelector("[data-show]")?.addEventListener("click", () => { close(); void selectBuildNode(activeNode || position.id); });
       const changeThread = async (button, fields) => {
@@ -222,6 +223,22 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
         } catch (error) { fail(error); button.disabled = false; input.disabled = false; input.focus(); }
       };
     };
+    // A reply being written keeps its text and the caret; one being sent paints by itself.
+    showNews = () => {
+      const input = dialog.open && body.querySelector("textarea");
+      if (!input || input.disabled) return;
+      const { value, selectionStart, selectionEnd } = input, writing = document.activeElement === input;
+      paint();
+      const next = body.querySelector("textarea");
+      if (value && next !== input) {
+        next.value = value;
+        next.dispatchEvent(new Event("input"));
+      }
+      if (writing) {
+        next.focus({ preventScroll: true });
+        next.setSelectionRange(selectionStart, selectionEnd);
+      }
+    };
     body.innerHTML = html`<div class="lineage-loading" role="status">Loading discussions…</div>`;
     try { await load(true); paint(); } catch (error) {
       body.innerHTML = html`<div class="lineage-error" role="alert">${error.message}<button class="btn" type="button" data-retry>Retry</button></div>`;
@@ -245,7 +262,8 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
     const available = !!(rid() && !appState.sharedToken && appState.signedIn);
     if (!available) { paintButtons(); return; }
     paintButtons();
-    void load().catch(() => {});
+    const known = discussions;
+    void load().then(() => { if (discussions !== known) showNews?.(); }).catch(() => {});
   }
   return { sync, markMoves, openActivity, openDiscussion, activityLabel, discussionLabel };
 }
