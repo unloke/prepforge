@@ -21,7 +21,7 @@ describe("share dialog model and markup", () => {
       { key: "user:u1", name: "Kim", sub: "kimchess", role: "view" },
     ]);
     expect(model.teams).toEqual([{ value: "team:t2", label: "Juniors" }]);
-    expect(model.link).toEqual({ on: false, role: "view", url: null });
+    expect(model.link).toEqual({ on: false, role: "view", url: null, copied: false });
   });
 
   it("renders a role select per grant and the link only while it is on", () => {
@@ -64,7 +64,6 @@ function deps(ui, overrides = {}) {
     origin: "https://pf.test",
     copyText: vi.fn(async () => {}),
     confirm: vi.fn(async () => true),
-    setStatus: vi.fn(),
     setStatusError: vi.fn(),
     loadTeams: async () => TEAMS,
     ui,
@@ -138,8 +137,26 @@ describe("runShareDialog", () => {
   it("selects the link for a manual copy when the clipboard is blocked", async () => {
     const ui = fakeUi([{ type: "copy" }, null]);
     const d = deps(ui, { api: vi.fn(async () => LINK_ON), copyText: vi.fn(async () => { throw new Error("blocked"); }) });
+    ui.selectUrl.mockImplementation(() => expect(ui.renders).toHaveLength(2)); // a later render would undo it
     await runShareDialog("r1", d);
-    expect(ui.selectUrl).toHaveBeenCalled();
+    expect(ui.selectUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it("says Copied on the button, until the next change", async () => {
+    const ui = fakeUi([{ type: "copy" }, { type: "link-role", role: "view" }, null]);
+    await runShareDialog("r1", deps(ui, { api: vi.fn(async () => LINK_ON) }));
+    expect(ui.renders.map((model) => model.link.copied)).toEqual([false, true, false]);
+    expect(String(shareDialogBodyHtml(ui.renders[1]))).toContain(">Copied</button>");
+  });
+
+  it("keeps a refusal until a render has shown it", async () => {
+    const ui = fakeUi([{ type: "role", key: "user:u1", role: "edit" }, { type: "role", key: "team:t1", role: "view" }, null]);
+    const { render } = ui;
+    let calls = 0;
+    ui.render = (model) => (++calls === 2 ? false : render(model)); // another change is queued
+    const postJson = vi.fn().mockRejectedValueOnce(new Error("Not now")).mockResolvedValue(STATE);
+    await runShareDialog("r1", deps(ui, { postJson }));
+    expect(ui.renders.map((model) => model.error)).toEqual(["", "Not now"]);
   });
 
   it("closes and reports when the owner's access state can't be read", async () => {

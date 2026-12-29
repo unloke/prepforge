@@ -798,7 +798,6 @@ async function openShareDialog(repertoireId) {
     origin: window.location.origin,
     copyText: (text) => navigator.clipboard.writeText(text),
     confirm: showConfirmModal,
-    setStatus,
     setStatusError,
     loadTeams: async () => {
       if (!teamsState.teams.length) teamsState.teams = (await api("/api/teams")).teams || [];
