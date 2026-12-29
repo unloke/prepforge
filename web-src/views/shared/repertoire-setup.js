@@ -20,7 +20,7 @@ import { createClock, createSpring, stillMotion } from "./stage.js";
 // `chess` is the game. Men and shadows are springs that head for where they are to
 // be now, so whatever interrupts them they go on from where they are.
 
-const REPLY = 420, LINGER = 1500; // the other side's thinking time, at least, and how long the setup stays when nothing is held
+const REPLY = 420, LINGER = 1100; // the other side's thinking time, at least, and how long the setup stays when nothing is held
 const FAINT = 0.66, MOST = 7, PALE = 0.26; // how strong a shadow is, how many there are, and what is left of a man that casts one
 const IDLE = 900, SHOWS = 6; // before a man shows that it can be moved, and how often
 const DEMO = ["e2e4", "d2d4", "g2g3", "b2b3", "f2f4", "c2c4"];
@@ -173,7 +173,8 @@ export function mountRepertoireSetup(host, { board, actions, faint = FAINT, most
   }
   function direct(man) {
     if (lead?.from === man.square) return { x: lead.x, y: lead.y, lift: 0.14 };
-    return (holding() || now < until) && setup.some((it) => it.man === man) ? { fade: pale } : {};
+    // It goes pale where it stands, and makes room for a shadow that comes there.
+    return (holding() || now < until) && setup.some((it) => it.man === man) ? { fade: setup.some((it) => it.to === man.square) ? 0.04 : pale } : {};
   }
 
   let before = null;

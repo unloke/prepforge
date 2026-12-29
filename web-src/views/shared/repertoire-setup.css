@@ -10,3 +10,6 @@
 .is-army .square.legal::after { display: none; }
 .is-army .square.dragging .piece { opacity: 0; }
 .rep-tip { position: absolute; top: 0; left: 0; z-index: 90; width: 38px; height: 38px; margin: -19px; border-radius: 50%; background: rgb(42 60 194 / 0.3); box-shadow: 0 0 0 2px rgb(42 60 194 / 0.55); opacity: 0; pointer-events: none; }
+@media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 521px), (max-width: 1100px) and (aspect-ratio < 5/6) {
+  #view-build[data-start] > .study { justify-content: center; align-content: center; }
+}
