@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Repertoire</title>
+<style>
+:root { color-scheme: light dark; --bg: #f3f4f0; --text: #1a1e21; --muted: #535d64; --line: #bcc4c2; --accent: #2a3cc2; --light: #e8ebe5; --dark: #91a4a3; --frame: #586b6c; --serif: "Source Serif 4", Georgia, "Times New Roman", serif; --font: system-ui, -apple-system, "Segoe UI", sans-serif; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0f1114; --text: #e4e7e9; --muted: #98a1a9; --line: #363d45; --accent: #6d7cf5; } }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--text); font: 16px/1.4 var(--font); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+main { position: fixed; inset: 0; touch-action: none; }
+header { position: absolute; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+h1 { margin: 0; font: 400 26px/1.15 var(--serif); letter-spacing: -0.01em; white-space: nowrap; }
+#at { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.board { position: absolute; top: 0; left: 0; container-type: inline-size; cursor: pointer; will-change: transform; }
+.board.is-main { cursor: grab; }
+.board.is-main.is-held { cursor: grabbing; }
+.wood { position: absolute; inset: 0; background: conic-gradient(var(--dark) 25%, var(--light) 0 50%, var(--dark) 0 75%, var(--light) 0) 0 0 / 25% 25%; }
+.board > .cell { position: absolute; top: 0; left: 0; width: 12.5cqw; height: 12.5cqw; pointer-events: none; }
+.tag { position: absolute; top: 100%; left: 0; right: 0; padding-top: 3px; font-size: 11.5px; line-height: 15px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.last { background: rgb(224 184 24 / 0.62); }
+.spot { opacity: 0; transition: opacity 140ms ease-out; }
+.spot::before { content: ""; position: absolute; inset: 39%; border-radius: 50%; background: rgb(23 32 48 / 0.26); }
+.spot.is-over::before { inset: 4%; border-radius: 6px; background: none; box-shadow: inset 0 0 0 2px rgb(23 32 48 / 0.25); }
+.spot.is-on { opacity: 1; }
+.spot.is-aim::before { inset: 0; border-radius: 0; background: none; box-shadow: inset 0 0 0 4px var(--accent); }
+.man { display: grid; place-items: center; will-change: transform; }
+.man svg { width: 86%; height: 86%; overflow: visible; }
+.man path, .man circle { fill: currentColor; stroke: #1b2638; stroke-width: 1.35; stroke-linejoin: round; }
+.man .piece-line { fill: none; stroke: #425368; stroke-width: 1.45; stroke-linecap: round; }
+.man.is-white { color: #f9fbff; }
+.man.is-black { color: #253247; }
+.man.is-black .piece-line { stroke: #91a9c4; }
+.man .piece-cut { fill: #33435a; stroke: none; }
+.man.is-black .piece-cut { fill: #b8cce5; }
+.man.is-up svg { filter: drop-shadow(0 1.6cqw 1.3cqw rgb(10 16 28 / 0.45)); }
+#tip { position: absolute; top: 0; left: 0; width: 38px; height: 38px; margin: -19px; border-radius: 50%; background: rgb(42 60 194 / 0.3); box-shadow: 0 0 0 2px rgb(42 60 194 / 0.55); opacity: 0; pointer-events: none; z-index: 60; }
+</style>
+</head>
+<body>
+<main id="room"><header id="head"><h1 id="name"></h1><span id="at"></span></header><div id="tip"></div></main>
+<script id="brain">/*ENGINE*/
+/*CORE*/</script>
+<script>
+"use strict";
+const PIECES = /*PIECES*/, SOUNDS = /*SOUNDS*/, BOOK = /*BOOK*/, NAMES = /*NAMES*/;
+const COUNT = Math.max(2, Math.min(8, Number(new URLSearchParams(location.search).get("n")) || /*COUNT*/6));
+const $ = (id) => document.getElementById(id), room = $("room"), tip = $("tip");
+const clamp = (v, a, z) => Math.max(a, Math.min(z, v)), xy = (s) => ({ x: (s & 7) + 0.5, y: 7.5 - (s >> 3) });
+
+// ----- Thinking: a worker, or in small bites here where a page may not have one.
+const thinker = (() => {
+  const queue = []; let busy = null, worker = null, core = null, ticket = 0;
+  const here = () => { core ||= makeCore(Chess, BOOK); return core; };
+  const next = () => {
+    if (busy || !queue.length) return;
+    let k = 0; queue.forEach((job, i) => { if (job.first() > queue[k].first()) k = i; });
+    [busy] = queue.splice(k, 1);
+    if (worker) worker.postMessage({ id: busy.id, name: busy.name, args: busy.args });
+    else setTimeout(() => { if (busy) finish(busy.id, here()[busy.name](...busy.args)); }, 0);
+  };
+  const finish = (id, value) => { if (busy?.id !== id) return; const { done } = busy; busy = null; done(value); next(); };
+  const alone = () => { if (!worker) return; worker = null; if (busy) { queue.unshift(busy); busy = null; } next(); };
+  try {
+    const text = `${$("brain").textContent};const core = makeCore(Chess, ${JSON.stringify(BOOK)});onmessage = ({ data: { id, name, args } }) => postMessage({ id, value: core[name](...args) });postMessage({ up: true });`;
+    worker = new Worker(URL.createObjectURL(new Blob([text], { type: "text/javascript" })));
+    const late = setTimeout(alone, 2500);
+    worker.onmessage = ({ data }) => { if (data.up) clearTimeout(late); else finish(data.id, data.value); };
+    worker.onerror = () => { clearTimeout(late); alone(); };
+  } catch { worker = null; }
+  return { ask: (name, args, first = () => 0) => new Promise((done) => { queue.push({ id: ++ticket, name, args, first, done }); next(); }), kind: () => (worker ? "worker" : "page") };
+})();
+
+// ----- Names, by position, so that another order of moves finds them too.
+const named = new Map();
+for (const line of NAMES.trim().split("\n")) {
+  const [moves, name] = line.split(" | "); Chess.load(Chess.start);
+  for (const san of moves.trim().split(/\s+/)) { const m = Chess.legal().find((x) => Chess.san(x).replace(/[+#]/, "") === san); if (!m) break; Chess.play(m); }
+  named.set(Chess.key(), name);
+}
+const TITLE = "One repertoire, every opponent";
+
+// ----- The boards. All six begin as one.
+const TYPES = "RNBQKBNRPPPPPPPPpppppppprnbqkbnr", tables = [];
+const make = (cls, into) => { const el = document.createElement("div"); el.className = cls; into.append(el); return el; };
+for (let i = 0; i < COUNT; i++) {
+  const el = make("board", room); make("wood", el);
+  const last = [make("cell last", el), make("cell last", el)], spots = Array.from({ length: 64 }, () => make("cell spot", el));
+  const men = [...TYPES].map((type, k) => { const box = make(`cell man ${k < 16 ? "is-white" : "is-black"}`, el), { x, y } = xy(START[k]); box.innerHTML = `<svg viewBox="0 0 45 45" aria-hidden="true">${PIECES[type.toLowerCase()]}</svg>`; return { box, type, x, y, vx: 0, vy: 0, lift: 0, alpha: 1, was: "" }; });
+  spots.forEach((box, s) => { const { x, y } = xy(s); box.style.transform = `translate(${(x - 0.5) * 100}%, ${(y - 0.5) * 100}%)`; });
+  tables.push({ i, el, last, spots, men, tag: make("tag", el), fen: Chess.start, at: START.slice(), side: 0, name: "", move: null, san: "", ply: 0, plan: null, wish: null, due: null, turn: 0, over: false, place: i, x: 0, y: 0, s: 0, vx: 0, vy: 0, vs: 0, laid: "" });
+}
+let main = tables[0], apart = 0, stage = 0; // 0: one board, 1: many
+let held = null, chosen = null, touched = false;
+
+const legal = (t) => { Chess.load(t.fen); return Chess.legal(); };
+function play(t, m) {
+  Chess.load(t.fen); t.san = Chess.san(m); Chess.play(m);
+  t.fen = Chess.fen(); t.name = named.get(Chess.key()) || t.name; t.side ^= 1; t.ply++; t.turn++; t.plan = null; t.due = null; t.move = m; t.over = !Chess.legal().length;
+  const { at, took, man } = shift(t.at, m); t.at = at;
+  if (took >= 0) t.men[took].gone = performance.now() + 70;
+  if (m.pro) { const it = t.men[man]; it.type = man < 16 ? "Q" : "q"; it.box.firstChild.innerHTML = PIECES[" nbrq"[m.pro - 1]]; }
+  t.tag.textContent = t.name;
+  return took >= 0;
+}
+const first = (t) => () => (t === main ? 9 : t.wish ? 5 : 0);
+function prepare(t) { // White to move: what is ready here, and what may follow the hand
+  if (t.over) return;
+  const { turn } = t; t.asked = JSON.stringify(main.at.slice(0, 16));
+  void thinker.ask("ready", [t.fen, t === main ? [] : wanted(t.at, main.at)], first(t)).then((plan) => { if (t.turn !== turn) return; t.plan = plan; if (t.wish) { const { man, to } = t.wish; t.wish = null; join(t, man, to); } });
+}
+function answer(t) { // Black to move
+  if (t.over) return;
+  const { turn } = t;
+  void thinker.ask("reply", [t.fen, [], t === main ? 0 : 4], first(t)).then((m) => { if (t.turn !== turn || !m) return; t.due = { m, at: performance.now() + (t === main ? 380 : 420 + Math.random() * 900) }; if (held || t.wish) t.due.at = 0; });
+}
+function white(t, m, loud) { const took = play(t, m); if (loud) tap(took, 0.5); answer(t); }
+// Another board does its part of the move that the hand made.
+function join(t, man, to) { const f = t.plan && follow(t, man, to); if (f) { t.how = f.how; white(t, f.move); } }
+function commit(man, to) {
+  const from = main.at[man], m = legal(main).find((x) => x.from === from && x.to === to && (!x.pro || x.pro === 5));
+  if (!m) return false;
+  if (!stage) {
+    stage = 1;
+    for (const t of tables) play(t, m);
+    tap(false, 0.5);
+    const turns = tables.map((t) => t.turn);
+    void thinker.ask("split", [main.fen, COUNT]).then((list) => { const order = tables.filter((t) => t !== main).sort(() => Math.random() - 0.5), now = performance.now(); list.forEach((x, i) => { const t = tables[i]; if (t.turn === turns[i] && x) t.due = { m: x, at: now + (t === main ? 420 : 560 + order.indexOf(t) * 210 + Math.random() * 90) }; }); });
+    return true;
+  }
+  for (const t of tables) if (t !== main && !t.over) { if (t.side === 0 && t.plan) join(t, man, to); else t.wish = { man, to }; }
+  white(main, m, true);
+  return true;
+}
+
+// ----- Where the boards lie
+let box = { W: 0, H: 0 };
+function lay() {
+  const W = room.clientWidth, H = room.clientHeight, others = COUNT - 1; if (!W || (W === box.W && H === box.H)) return;
+  const slots = []; let big, head;
+  if (W < H) {
+    const top = 50, cols = others <= 3 ? others : others === 4 ? 4 : 3, rows = Math.ceil(others / cols), gap = 10, edge = 10, foot = 20;
+    let s = Math.min((W - 2 * edge - (cols - 1) * gap) / cols, 190); big = Math.min(W, H - top - rows * (s + foot) - 12);
+    if (big < W * 0.86) { big = Math.min(W * 0.86, H - top - rows * (70 + foot) - 12); s = Math.min(s, (H - top - big - 12) / rows - foot); }
+    const x = (W - big) / 2, room2 = H - top - big, y0 = top + big + Math.max(10, (room2 - rows * (s + foot)) / 2.2);
+    slots.push({ x, y: top, s: big });
+    for (let i = 0; i < others; i++) { const r = Math.floor(i / cols), n = Math.min(cols, others - r * cols), wide = n * s + (n - 1) * gap; slots.push({ x: (W - wide) / 2 + (i % cols) * (s + gap), y: y0 + r * (s + foot), s }); }
+    head = { x: Math.max(12, x), y: 11, w: Math.min(W - 24, big - (x ? 0 : 24)) };
+  } else {
+    const edge = Math.max(14, Math.min(32, H * 0.04)); big = Math.min(H - 2 * edge, W * 0.56); const left = big + edge * 2.2, wide = W - left - edge, top = 64, gap = 18, foot = 22; let s = 0, cols = 1;
+    for (let c = 1; c <= others; c++) { const r = Math.ceil(others / c), z = Math.min((wide - (c - 1) * gap) / c, (big - top - r * foot - (r - 1) * 8) / r); if (z > s) { s = z; cols = c; } }
+    const y = (H - big) / 2; slots.push({ x: edge, y, s: big });
+    for (let i = 0; i < others; i++) slots.push({ x: left + (i % cols) * (s + gap), y: y + top + Math.floor(i / cols) * (s + foot + 8), s });
+    head = { x: left, y: y + 4, w: wide };
+  }
+  box = { W, H, slots };
+  Object.assign($("head").style, { left: `${head.x}px`, top: `${head.y}px`, width: `${head.w}px` });
+  for (const t of tables) { const g = goal(t); Object.assign(t, { x: g.x, y: g.y, s: g.s, vx: 0, vy: 0, vs: 0 }); }
+}
+function goal(t) { const a = box.slots[0], b = box.slots[t.place], k = t.place ? apart : 0; return k >= 1 ? b : { x: a.x + (b.x - a.x) * k + (a.s - b.s) * 0.5 * k * (1 - k), y: a.y + (b.y - a.y) * k, s: a.s + (b.s - a.s) * k }; }
+const spring = (o, p, v, to, k, c, dt) => { let left = dt; while (left > 0) { const h = Math.min(4, left) / 1000; o[v] += ((to - o[p]) * k - o[v] * c) * h; o[p] += o[v] * h; left -= 4; } if (Math.abs(to - o[p]) < 0.002 && Math.abs(o[v]) < 0.02) { o[p] = to; o[v] = 0; } };
+
+// ----- Sound
+let audio = null, clips = [], heard = 0;
+function wakeSound() {
+  try {
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state !== "running") void audio.resume();
+    if (!clips.length) { clips = [null, null]; SOUNDS.forEach((src, i) => { const raw = Uint8Array.from(atob(src.split(",")[1]), (c) => c.charCodeAt(0)); audio.decodeAudioData(raw.buffer, (clip) => { clips[i] = clip; }, () => {}); }); }
+  } catch { /* silent */ }
+}
+function tap(taken, loud) {
+  const clip = clips[taken ? 1 : 0], t = performance.now();
+  if (!clip || audio.state !== "running" || t - heard < 40) return;
+  heard = t; const source = audio.createBufferSource(), gain = audio.createGain();
+  source.buffer = clip; gain.gain.value = loud; source.connect(gain).connect(audio.destination); source.start();
+}
+
+// ----- The hand
+const spot = (e) => ({ x: (e.clientX - main.x) / main.s * 8, y: (e.clientY - main.y) / main.s * 8 });
+const targets = (man) => { const from = main.at[man]; return main.side || from < 0 ? [] : [...new Set(legal(main).filter((m) => m.from === from).map((m) => m.to))]; };
+const hurry = () => { let k = 0; const now = performance.now(); for (const t of [main, ...tables.filter((o) => o !== main)]) if (t.due) t.due.at = Math.min(t.due.at, now + 45 * k++); };
+function grab(man, x, y, { touch = false, auto = false } = {}) {
+  const it = main.men[man];
+  held = { man, touch, auto, ox: it.x - x, oy: it.y - y, fx: x, fy: y, x: it.x, y: it.y, to: targets(man), aim: -1, went: 0 };
+  if (!auto) hurry();
+}
+function pull(px, py) {
+  const eased = Math.exp(-1.6 * Math.hypot(px - held.fx, py - held.fy)); held.ox *= eased; held.oy *= eased; held.fx = px; held.fy = py;
+  held.x = clamp(px + held.ox, 0.1, 7.9); held.y = clamp(py + held.oy, 0.1, 7.9); held.far = true;
+}
+function aim() { // the square it would land on
+  if (!held.to.length && !main.side) held.to = targets(held.man);
+  let best = -1, far = 0.72;
+  if (held.far) for (const s of held.to) { const p = xy(s), d = Math.max(Math.abs(p.x - held.x), Math.abs(p.y - held.y)) - (s === held.aim ? 0.1 : 0); if (d < far) { far = d; best = s; } }
+  held.aim = best;
+  if (best < 0 && held.far) { let near = 99; held.next = -1; for (const s of held.to) { const p = xy(s), d = Math.hypot(p.x - held.x, p.y - held.y); if (d < near) { near = d; held.next = s; } } } else held.next = best;
+}
+function drop() {
+  const { man, aim: to, auto } = held; held = null;
+  if (!auto && to >= 0) commit(man, to);
+}
+let hand = null, down = null;
+function press(e) {
+  if (hand !== null || (e.button || 0) > 0) return;
+  touched = true; if (held) held = null; tip.style.opacity = 0; wakeSound(); lay();
+  const { x, y } = spot(e); down = { x: e.clientX, y: e.clientY, t: null };
+  if (x < 0 || y < 0 || x > 8 || y > 8) {
+    const t = stage && tables.find((o) => o !== main && e.clientX > o.x - 5 && e.clientX < o.x + o.s + 5 && e.clientY > o.y - 5 && e.clientY < o.y + o.s + 18);
+    if (t) { hand = e.pointerId; down.t = t; } return;
+  }
+  const square = Math.floor(x) + 8 * (7 - Math.floor(y));
+  if (chosen !== null) { const man = chosen, ok = targets(man).includes(square); chosen = null; if (ok) { commit(man, square); return; } down.was = man; }
+  let near = -1, far = 0.7;
+  main.men.forEach((it, i) => { if (i > 15 || main.at[i] < 0) return; const d = Math.max(Math.abs(it.x - x), Math.abs(it.y - y)); if (d < far) { far = d; near = i; } });
+  if (near < 0 || main.over) return;
+  hand = e.pointerId; grab(near, x, y, { touch: e.pointerType === "touch" });
+}
+function follow_(e) {
+  if (e.pointerId !== hand || !held) return;
+  held.went = Math.max(held.went, Math.hypot(e.clientX - down.x, e.clientY - down.y));
+  if (held.went > 3) { const { x, y } = spot(e); pull(x, y); }
+}
+function release(e) {
+  if (e.pointerId !== hand) return; hand = null;
+  if (down.t) { if (e.type === "pointerup" && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 24) bring(down.t); return; }
+  if (!held) return;
+  if (e.type === "pointercancel") { held = null; return; }
+  if (held.went < 6) { const { man } = held; held = null; if (down.was !== man) chosen = man; return; }
+  aim(); drop();
+}
+function bring(t) { // this one comes to hand
+  if (t === main) return; chosen = null;
+  [t.place, main.place] = [main.place, t.place]; const old = main; main = t; t.front = performance.now(); old.front = 0;
+  if (old.side === 0 && !old.over) prepare(old);
+  for (const o of tables) if (o !== main && o !== old && o.side === 0 && !o.wish) prepare(o);
+}
+addEventListener("pointerdown", press); addEventListener("pointermove", follow_); addEventListener("pointerup", release); addEventListener("pointercancel", release);
+for (const kind of ["touchstart", "touchmove"]) addEventListener(kind, (e) => e.preventDefault(), { passive: false });
+addEventListener("contextmenu", (e) => e.preventDefault());
+
+// ----- Nobody has touched it yet: a man is drawn out, the boards come after it, and all goes back.
+const SHOWS = [[12, 28], [6, 21], [11, 27]]; let show = null, waited = 0, shows = 0;
+function lead(dt) {
+  if (touched || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  waited += dt;
+  if (!show) { if (waited < (shows ? 1900 : 800)) return; const [a, b] = SHOWS[shows++ % SHOWS.length]; show = { a: xy(START[a]), b: xy(b), t: 0 }; grab(a, show.a.x, show.a.y, { auto: true }); }
+  show.t += dt; const { a, b, t } = show, inOut = (v) => (v < 0.5 ? 2 * v * v : 1 - (2 - 2 * v) ** 2 / 2), part = (from, ms) => inOut(clamp((t - from) / ms, 0, 1)), u = part(250, 900) - part(2100, 800), x = a.x + (b.x - a.x) * u, y = a.y + (b.y - a.y) * u;
+  tip.style.opacity = Math.min(1, t / 200, Math.max(0, (3100 - t) / 200)); tip.style.transform = `translate(${main.x + x * main.s / 8}px, ${main.y + y * main.s / 8 + 6}px)`;
+  if (t < 2900) { if (t > 250) pull(x, y); } else held = null;
+  if (t > 3200) { show = null; waited = 0; tip.style.opacity = 0; }
+}
+
+// ----- Every frame
+let marks = "";
+function paintSpots() {
+  const man = held && !held.auto ? held.man : chosen, to = man === null ? [] : held ? held.to : targets(man), on = held ? held.aim : -1, key = `${main.i} ${main.turn} ${to} ${held?.auto ? -1 : on}`;
+  if (key === marks) return; marks = key;
+  for (const t of tables) t.spots.forEach((el, s) => { const mine = t === main; el.classList.toggle("is-on", mine && (to.includes(s) || (on === s && !held?.auto))); el.classList.toggle("is-aim", mine && on === s && !held?.auto); if (mine) el.classList.toggle("is-over", t.at.includes(s)); });
+}
+function paint(t, dt, now) {
+  const g = goal(t), k = 190, c = 27;
+  spring(t, "x", "vx", g.x, k, c, dt); spring(t, "y", "vy", g.y, k, c, dt); spring(t, "s", "vs", g.s, k, c, dt);
+  const s = Math.max(20, t.s), laid = `${t.x.toFixed(2)} ${t.y.toFixed(2)} ${s.toFixed(2)}`, mine = t === main;
+  if (laid !== t.laid) { t.laid = laid; t.el.style.width = t.el.style.height = `${s.toFixed(2)}px`; t.el.style.transform = `translate(${t.x.toFixed(2)}px, ${t.y.toFixed(2)}px)`; }
+  t.el.style.zIndex = mine ? (stage && t.front && now - t.front < 700 ? 30 : 10) : t.s > g.s * 1.2 && stage && t.front === 0 ? 20 : 5;
+  const seen = mine || stage || apart > 0.002 ? 1 : 0; if (t.seen !== seen) { t.seen = seen; t.el.style.visibility = seen ? "" : "hidden"; }
+  const tagged = mine ? 0 : stage ? 1 : 0; if (t.tagged !== tagged) { t.tagged = tagged; t.tag.style.opacity = tagged; t.tag.style.transition = "opacity 250ms"; }
+  t.el.classList.toggle("is-main", mine); t.el.classList.toggle("is-held", mine && !!held);
+  // which man stirs, and where he stands
+  let who = -1, to = null, up = 0;
+  if (held) {
+    if (mine) { who = held.man; to = { x: held.x, y: held.y }; up = 1; }
+    else if (!stage) { who = held.man; to = { x: held.x, y: held.y }; up = 1; }
+    else if (t.side === 0 && t.plan) {
+      const target = held.next ?? -1, f = target >= 0 ? follow(t, held.man, target) : null, from = t.at[held.man];
+      if (f?.how === "same" || (!f && from >= 0 && t.plan.fits.some((m) => m.from === from))) { who = held.man; to = { x: held.x, y: held.y }; up = 1; }
+      else { const own = f || { move: t.plan.own, man: t.plan.own ? t.at.indexOf(t.plan.own.from) : -1 }; if (own.man >= 0) { const a = xy(own.move.from), b = xy(own.move.to), h = xy(main.at[held.man]); let u = 0; if (target >= 0) { const p = xy(target); u = clamp(Math.hypot(held.x - h.x, held.y - h.y) / Math.max(0.01, Math.hypot(p.x - h.x, p.y - h.y)), 0, 1) * 0.86; } who = own.man; to = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; up = 1; } }
+    }
+  } else if (chosen !== null) {
+    if (mine) { who = chosen; up = 0.55; } else if (t.side === 0 && t.plan && t.at[chosen] >= 0 && t.plan.fits.some((m) => m.from === t.at[chosen])) { who = chosen; up = 0.55; }
+  }
+  for (let i = 0; i < 32; i++) {
+    const it = t.men[i], sq = t.at[i], stir = i === who, inHand = stir && mine && held && !held.auto;
+    if (sq < 0) { if (it.alpha > 0 && now > it.gone) it.alpha = Math.max(0, it.alpha - dt / 110); }
+    const home = sq < 0 ? it : xy(sq), want = stir && to ? to : home, high = stir ? up : 0;
+    it.lift += (high - it.lift) * Math.min(1, dt / 60);
+    if (inHand) { it.x = want.x; it.y = want.y; it.vx = it.vy = 0; } else if (it.x !== want.x || it.y !== want.y || it.vx || it.vy) { const stiff = stir ? 1500 : 480, soft = stir ? 74 : 40; spring(it, "x", "vx", want.x, stiff, soft, dt); spring(it, "y", "vy", want.y, stiff, soft, dt); }
+    if (it.lift < 0.002) it.lift = 0;
+    const raise = held?.touch || it.raised ? 0.6 * it.lift : 0; if (held?.touch && stir) it.raised = true; else if (!it.lift) it.raised = false;
+    const grow = 1 + it.lift * (mine ? 0.2 : 0.42), css = `translate(${((it.x - 0.5) * 100).toFixed(1)}%, ${((it.y - raise * (mine ? 1 : 0.25) - 0.5) * 100).toFixed(1)}%) scale(${grow.toFixed(3)})|${it.alpha.toFixed(2)}`;
+    if (css !== it.was) { it.was = css; const [a, b] = css.split("|"); it.box.style.transform = a; it.box.style.opacity = b; it.box.style.zIndex = it.lift > 0.05 ? 9 : it.vx || it.vy ? 6 : sq < 0 ? 2 : 3; it.box.classList.toggle("is-up", it.lift > 0.25); }
+  }
+  if (t.shown !== t.turn) { t.shown = t.turn; t.last.forEach((el, j) => { el.style.opacity = t.move ? 1 : 0; if (t.move) { const p = xy(j ? t.move.to : t.move.from); el.style.transform = `translate(${(p.x - 0.5) * 100}%, ${(p.y - 0.5) * 100}%)`; } }); }
+}
+let before = 0, said = "";
+function frame(now) {
+  const dt = Math.min(50, before ? now - before : 16); before = now;
+  lay(); lead(dt); if (held) aim();
+  for (const t of tables) if (t.due && now >= t.due.at) { const { m } = t.due, took = play(t, m); tap(took, t === main ? 0.45 : 0.14); if (held && t === main) { if (t.at[held.man] < 0) held = null; else held.to = targets(held.man); } prepare(t); }
+  // the first man drawn out brings the other boards out with him
+  let out = stage; if (!stage && held?.far) { const h = xy(main.at[held.man]); out = clamp(Math.hypot(held.x - h.x, held.y - h.y) / 2, 0, 1) * 0.55; }
+  if (apart !== out) { apart += (out - apart) * Math.min(1, dt / 70); if (Math.abs(out - apart) < 0.002) apart = out; }
+  for (const t of tables) paint(t, dt, now);
+  paintSpots();
+  const title = main.ply ? main.name || "Your own way" : TITLE, at = main.ply ? `${Math.ceil(main.ply / 2)}.${main.ply % 2 ? "" : ".."} ${main.san}` : ""; if (said !== title + at) { said = title + at; $("name").textContent = title; $("at").textContent = at; }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.simul = { tables, thinker, get main() { return main; }, get held() { return held; }, get stage() { return stage; } }; // for checking
+</script>
+</body>
+</html>

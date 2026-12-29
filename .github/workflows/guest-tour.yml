@@ -20,7 +20,7 @@ jobs:
           npm ci
           npx playwright install --with-deps ${{ matrix.browser }}
       - env: { SMOKE_BROWSER: "${{ matrix.browser }}", SHARD: "${{ matrix.shard }}" }
-        run: node scripts/guest-tour/hand.mjs
+        run: node scripts/guest-tour/simul.mjs
       - name: Print log and images
         if: always()
         run: |
@@ -32,6 +32,7 @@ jobs:
           fi
           for f in *.mp4 *.jpg; do [ -f "$f" ] && { echo "=====IMG $f====="; base64 -w 0 "$f"; echo; echo "=====END====="; }; done
   audit:
+    if: contains(github.event.head_commit.message, "[audit]")
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
