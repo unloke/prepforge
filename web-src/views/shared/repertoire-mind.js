@@ -13,9 +13,9 @@ const MOST = 3;
 
 export const answer = async (fen) => (await decide(fen))?.uci || null;
 
-const TRADE = { p: "Trade pawns", n: "Trade pieces", b: "Trade pieces", r: "Trade rooks", q: "Trade queens" };
-const WIN = { p: "Win a pawn", n: "Win a piece", b: "Win a piece", r: "Win a rook", q: "Win the queen" };
-const HUNT = { n: "Chase the knight", b: "Chase the bishop", r: "Chase the rook", q: "Chase the queen" };
+const TRADE = { p: "Trade Pawns", n: "Trade Pieces", b: "Trade Pieces", r: "Trade Rooks", q: "Trade Queens" };
+const WIN = { p: "Win a Pawn", n: "Win a Piece", b: "Win a Piece", r: "Win a Rook", q: "Win the Queen" };
+const HUNT = { n: "Chase the Knight", b: "Chase the Bishop", r: "Chase the Rook", q: "Chase the Queen" };
 const open = (chess, file) => ![1, 2, 3, 4, 5, 6, 7, 8].some((rank) => { const man = chess.get(file + rank); return man?.type === "p" && man.color === "w"; });
 
 // The idea of a move, in a few words.
@@ -24,20 +24,20 @@ export function ideaOf(fen, san) {
   const book = openingBook().names.get(positionOf(chess.fen()));
   if (book && !/Defen[cs]e|Game|Pawn|Opening|System/.test(book)) return book;
   if (chess.isCheckmate()) return "Checkmate";
-  if (move.isKingsideCastle()) return "King to safety";
-  if (move.isQueensideCastle()) return "Castle and attack";
-  if (move.promotion) return "New queen";
+  if (move.isKingsideCastle()) return "King to Safety";
+  if (move.isQueensideCastle()) return "Castle and Attack";
+  if (move.promotion) return "New Queen";
   if (captured) return gainOn(before, to, "w") >= (captured === "p" ? 1 : 2) ? WIN[captured] : TRADE[captured];
-  if (chess.isCheck()) return "Check first";
+  if (chess.isCheck()) return "Check First";
   const prey = chess.board().flat().filter((man) => man?.color === "b" && man.type !== "k" && man.type !== "p" && chess.attackers(man.square, "w").includes(to) && (WORTH[man.type] > WORTH[piece] || !chess.attackers(man.square, "b").length));
   if (prey.length) return HUNT[prey.sort((a, b) => WORTH[b.type] - WORTH[a.type])[0].type];
   if (piece !== "p" && chess.attackers("f7", "w").includes(to) && ["p", "k"].includes(chess.get("f7")?.type)) return "Eye on f7";
-  if (piece === "p") return /[de]/.test(to[0]) ? (y < 4 ? "Break through" : "Big center") : /[cf]/.test(to[0]) ? (y < 5 ? "Hit the center" : "Hold the center") : /[ah]/.test(to[0]) && y < 5 ? "Flank attack" : "Make room";
-  if (piece === "n") return y < 4.5 ? "Knight outpost" : /[cdef]/.test(to[0]) ? "Guard the center" : "Knight tour";
-  if (piece === "b") return /[bg]2/.test(to) ? "Long diagonal" : "Open diagonal";
-  if (piece === "r") return open(chess, to[0]) ? "Open file" : "Rook lift";
-  if (piece === "q") return Math.abs(x - 4) < 2 ? "Queen in the middle" : "Queen joins in";
-  return "Step aside";
+  if (piece === "p") return /[de]/.test(to[0]) ? (y < 4 ? "Break Through" : "Big Center") : /[cf]/.test(to[0]) ? (y < 5 ? "Hit the Center" : "Hold the Center") : /[ah]/.test(to[0]) && y < 5 ? "Flank Attack" : "Make Room";
+  if (piece === "n") return y < 4.5 ? "Knight Outpost" : /[cdef]/.test(to[0]) ? "Guard the Center" : "Knight Tour";
+  if (piece === "b") return /[bg]2/.test(to) ? "Long Diagonal" : "Open Diagonal";
+  if (piece === "r") return open(chess, to[0]) ? "Open File" : "Rook Lift";
+  if (piece === "q") return Math.abs(x - 4) < 2 ? "Queen in the Middle" : "Queen Joins in";
+  return "Step Aside";
 }
 
 // White's good moves in a position, unlike one another, as cards.

@@ -54,11 +54,23 @@ async function visit(kind, name, script, { video = false, context = {} } = {}) {
 const cardsUp = (v, k = 1) => v.page.waitForFunction((n) => document.querySelectorAll(".rep-card.is-ready").length >= n, k, { timeout: 12000 }).catch(async () => v.say({ stuck: true, ...(await v.read()) }));
 const film = (every, count) => async (v) => { for (let i = 0; i < count; i++) { await v.shot("f"); await v.wait(every); } };
 const whole = (v) => v.page.waitForFunction(() => { const all = [...document.querySelectorAll(".rep-card")]; return all.length === 5 && all.every((el) => !el.disabled); }, null, { timeout: 12000 });
+const OPEN = ["Italian Game", "King's Gambit", "London System", "Queen's Gambit", "Vienna Game"];
+// One opening from its card to its end; pick says which of the cards that spring up.
+const playOut = async (v, name, pick, { slow = 0, ...how } = {}) => {
+  const threw = [await v.toss(name, how)], choices = [];
+  for (let i = 0; i < 5; i++) {
+    await v.wait(420); await cardsUp(v); await v.wait(500 + slow); const r = await v.read();
+    if (r.up.some((it) => OPEN.includes(it)) || !r.up.length) break;
+    if (slow) await v.shot("up"); choices.push(r.up.length); threw.push(await v.toss(pick(i), how));
+    if (slow) { await v.wait(500); await v.shot("run"); }
+  }
+  await whole(v).catch(async () => v.say({ late: name, ...(await v.read()) }));
+  return { threw, choices };
+};
 const show = async (v) => {
   await v.wait(5600); await whole(v); await v.wait(250);
-  const threw = [await v.toss("Italian Game", { ms: 560 })];
-  for (let i = 0; i < 3; i++) { await v.wait(500); await cardsUp(v); await v.wait(900); await v.shot("up"); v.say(await v.read()); threw.push(await v.toss(i === 1 ? 1 : 0, { ms: 520 })); }
-  await v.wait(1500); await v.shot("run"); await v.wait(2600); await v.shot("won"); await v.wait(600); threw.push(await v.toss("Queen's Gambit", { ms: 520 })); await v.wait(700); await cardsUp(v); await v.wait(900); await v.shot("next"); v.say({ threw, ...(await v.read()) });
+  v.say(await playOut(v, "Italian Game", (i) => (i === 1 ? 1 : 0), { ms: 520, slow: 500 }));
+  await v.shot("won"); await v.wait(700); await v.toss("Vienna Game", { ms: 520 }); await v.wait(700); await cardsUp(v); await v.wait(1100); await v.shot("next");
 };
 const steps = async (v) => { await v.wait(300); await v.shot("start"); const t0 = Date.now(); void v.toss("King's Gambit", { ms: 450 }); for (let i = 0; i < 22; i++) { await v.shot(`t${Date.now() - t0}`); await v.wait(90); } };
 const looks = async (v) => { await v.wait(700); await v.shot("start"); await v.toss("Queen's Gambit", { tap: true }); await v.wait(500); await cardsUp(v); await v.wait(800); await v.shot("up"); v.say(await v.read()); await v.toss(0, { tap: true }); await v.wait(600); await cardsUp(v); await v.wait(700); await v.toss(0, { tap: true }); await v.wait(5200); await v.shot("won"); v.say(await v.read()); };
@@ -72,13 +84,8 @@ const byhand = async (v) => {
 };
 // Every opening to its end, by the nth card each time.
 const deep = (nth) => async (v) => {
-  await v.wait(500); const rows = [];
-  for (const n of ["Italian Game", "King's Gambit", "London System", "Queen's Gambit", "Vienna Game"]) {
-    await v.toss(n, { tap: true }); const row = [n];
-    for (let i = 0; i < 3; i++) { await v.wait(300); await cardsUp(v); await v.wait(550); const r = await v.read(); row.push(`${r.up.join(" / ")} (${r.low.join(" / ")})`); row.push(`> ${await v.toss(nth(i), { tap: true })}`); }
-    await v.wait(4600); await v.shot("won"); await whole(v).catch(async () => row.push(`no hand: ${JSON.stringify(await v.read())}`)); rows.push(row);
-  }
-  v.say({ rows });
+  await v.wait(500);
+  for (const n of OPEN) { v.say(await playOut(v, n, nth, { tap: true })); await v.shot("won"); await v.wait(300); }
 };
 // Grabs, throws, taps and lets go at every sort of moment.
 const cuts = async (v) => v.say(await v.page.evaluate(async () => {

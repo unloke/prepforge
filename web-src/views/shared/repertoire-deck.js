@@ -22,7 +22,7 @@ Italian Game: e4 e5 Nf3 Nc6 Bc4
       * Queen Trap: dxe5 dxe5 Qb3 Qe7 Ba3 b5 Bxe7 bxc4 Qxc4
   Giuoco Piano: c3 Nf6 d4 exd4 cxd4
    > Bb6
-    * Steamroller: d5 Ne7 e5 Ne4 d6 Nxf2 Qb3 Kf8 dxe7+ Kg8 Bxf7#
+    * Pawn Roller: d5 Ne7 e5 Ne4 d6 Nxf2 Qb3 Kf8 dxe7+ Kg8 Bxf7#
     * Center Break: e5 Ne4 Bd5 f5 Nc3 a5 Bxe4 fxe4 Bg5 O-O Bxd8
  > Nf6
   Knight Attack: Ng5 d5 exd5
@@ -54,12 +54,12 @@ King's Gambit: e4 e5 f4
   Bishop's Gambit: Bc4 Nf6 Nc3
    > Bc5
     * Slow Squeeze: Nf3 d6 d4 Bb6 Bxf4 c6 e5 Nh5 Bg5 Qd7 exd6
-    * Steamroller: d4 Bb6 e5 Nc6 exf6 Qxf6 Nd5
+    * Pawn Roller: d4 Bb6 e5 Nc6 exf6 Qxf6 Nd5
  > Bc5
   Knight First: Nf3
    > Nc6
     * Center Fork: fxe5 Nh6 Nc3 d5 Nxd5 Nxe5 d4 O-O dxc5
-    * Steamroller: c3 Bb6 fxe5 f6 d4 d6 exd6 Be6 d5
+    * Pawn Roller: c3 Bb6 fxe5 f6 d4 d6 exd6 Be6 d5
   Vienna Style: Nc3 d6 Nf3
    > Bg4
     * Open File: fxe5 Bxf3 Qxf3 Qd7 exd6 Nc6 dxc7 Nge7 Qh5 Bb4 b3 g6 Qg5
