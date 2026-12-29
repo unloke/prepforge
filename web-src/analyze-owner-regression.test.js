@@ -131,7 +131,7 @@ it("switching accounts during save releases the analysis job without repainting"
     analysisStore: async () => ({ passStart: () => () => {}, analyzeGame: async () => new Map([["fen", { score_cp: 0 }]]) }),
     prepareReview, leftOutNote, effectiveStockfishDepth: () => 12,
     createEngineAnalysisRun: () => ({ profile: () => ({ net: "big" }), done: vi.fn() }),
-    readyIfCached: async () => {},
+    readyForRun: async () => {},
     engineIdentity: () => "sf-test", startReviewArchive, api: vi.fn(),
     ensureAnalyzeView: async () => ({ liveEvalChart: () => () => {} }),
     engineModule: { analyzeGamePositions: async () => new Map([["fen", { score_cp: 0 }]]) },

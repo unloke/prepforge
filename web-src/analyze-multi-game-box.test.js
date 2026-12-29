@@ -213,7 +213,7 @@ function harness() {
     }),
     ensureAnalyzeView: async () => view,
     createEngineAnalysisRun: () => ({ profile: () => ({ net: "big" }), done: vi.fn(), error: null }),
-    readyIfCached: async () => {},
+    readyForRun: async () => {},
     engineIdentity: () => "sf-test", startReviewArchive, api: vi.fn(),
     saveCheckpoint: vi.fn(async () => true),
     refreshAnalysisHistoryIfOpen: vi.fn(),

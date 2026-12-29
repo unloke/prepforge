@@ -1,7 +1,7 @@
 import { Chess } from "../chess.js";
 import { pvSan } from "../chess-local.js";
 import { ANALYSIS_MAX_NODES, createEngineProvider } from "./stockfish-provider.js";
-import { waitForEngineSearch } from "./engine-search-wait.js";
+import { isEngineSearchComplete, waitForEngineSearch } from "./engine-search-wait.js";
 import { stockfishBudget } from "./compute-budget.js";
 import { loadEngineNet, EngineAssetError } from "./engine-assets.js";
 import { usableEngineProfile, createEngineAnalysisRun } from "./engine-profile.js";
@@ -16,6 +16,9 @@ import { usableEngineProfile, createEngineAnalysisRun } from "./engine-profile.j
 
 // Hard ceiling per position so a stuck search can't hang the whole run.
 const PER_POSITION_TIMEOUT_MS = 30000;
+// A search reports its first depth within milliseconds, so this long without a word
+// means the worker died without saying so.
+const SILENT_WORKER_MS = 10000;
 // Instantiation and handshake only; assets finish before this deadline starts.
 const STARTUP_TIMEOUT_MS = 60000;
 // Node budget per position (see ANALYSIS_MAX_NODES), applied with the depth limit.
@@ -105,19 +108,22 @@ function lineAt(snapshot, index) {
 // `bestmove` the engine emits in response to the `stop` that precedes each new
 // search. Throws AnalysisCancelled if `cancelled()` flips while we wait.
 async function waitForEval(provider, fen, targetDepth, cancelled) {
-  const snapshot = await waitForEngineSearch(provider, {
+  const wait = (timeoutMs) => waitForEngineSearch(provider, {
     targetDepth,
     cancelled,
-    timeoutMs: PER_POSITION_TIMEOUT_MS,
+    timeoutMs,
     acceptShallowOnTimeout: true,
     fen,
     onCancel: () => new AnalysisCancelled(),
   });
+  // Throws when nothing at all has come back: that worker is gone.
+  let snapshot = await wait(SILENT_WORKER_MS);
+  if (!isEngineSearchComplete(snapshot, targetDepth)) snapshot = await wait(PER_POSITION_TIMEOUT_MS - SILENT_WORKER_MS);
   return evalFromSnapshot(fen, snapshot);
 }
 
-const isEngineFailure = error => !(error instanceof EngineAssetError) && !error.cancelled && (error instanceof RangeError ||
-  /\bOOM\b|out of memory|abort|could not start|timed out starting|startup timed out|worker.*(?:failed|crash|load)/i.test(error.message));
+// Whatever a provider throws, except a cancel or a net that would not load, means its worker is lost.
+const isEngineFailure = error => !(error instanceof EngineAssetError) && !error.cancelled;
 
 /**
  * Analyze every FEN in `positions` to `depth`, returning a Map<fen, evalResult>.
@@ -164,8 +170,8 @@ export async function analyzeGamePositions(options) {
           onResult: (fen, ev) => { completed.set(fenPosKey(fen), ev); options.onResult?.(fen, ev); },
         });
       } catch (error) {
-        // A clean cancel or per-position search timeout is not an allocation crash.
-        if (!isEngineFailure(error) || options.shouldCancel?.() || !run?.retry(error)) throw error;
+        if (!run || !isEngineFailure(error) || options.shouldCancel?.()) throw error;
+        if (!run.retry(error)) throw run.error;
       }
     }
   } finally {

@@ -347,8 +347,8 @@ describe("analysis crash guard and single retry", () => {
     const f = managedRun({ net: "big", workers: 1 });
     const createProvider = vi.fn(() => ({ open: async () => { throw new Error("OOM"); }, close: async () => {} }));
     await expect(analyzeGamePositions({ positions: [START_FEN], depth: 12, engineRun: f.engineRun,
-      createProvider })).rejects.toThrow("OOM");
-    expect(createProvider).toHaveBeenCalledTimes(1);
+      createProvider })).rejects.toThrow("The engine stopped twice");
+    expect(createProvider.mock.calls.map(([o]) => o.net)).toEqual(["big", "big"]);
     expect(f.engineRun.profile().net).toBe("big");
     f.engineRun.done();
     expect(f.manager.usableEngineProfile()).toMatchObject({ net: "lite", workers: 1 });
@@ -371,10 +371,10 @@ describe("analysis crash guard and single retry", () => {
     const close = vi.fn(async () => {});
     const createProvider = vi.fn(() => ({ open: async () => { throw failure; }, close }));
     await expect(analyzeGamePositions({ positions: [START_FEN], depth: 12, concurrency: 1,
-      engineRun: f.engineRun, createProvider })).rejects.toBe(failure);
+      engineRun: f.engineRun, createProvider })).rejects.toMatchObject({ engineStopped: true, cause: failure });
     expect(createProvider).toHaveBeenCalledTimes(2);
     expect(close).toHaveBeenCalledTimes(2);
-    expect(f.engineRun.error).toBe(failure);
+    expect(f.engineRun.error.cause).toBe(failure);
     expect(f.manager.engineProfile()).toMatchObject({ net: "big", workers: 1 });
     f.engineRun.done();
     expect(f.data.has(CRASH_KEY)).toBe(false);
@@ -389,7 +389,7 @@ describe("analysis crash guard and single retry", () => {
     });
     await analyzeGamePositions({ positions: [START_FEN], depth: 12, concurrency: 1, engineRun: f.engineRun, createProvider });
     await expect(analyzeGamePositions({ positions: [START_FEN], depth: 14, concurrency: 1,
-      engineRun: f.engineRun, createProvider })).rejects.toThrow("OOM");
+      engineRun: f.engineRun, createProvider })).rejects.toThrow("The engine stopped twice");
     expect(createProvider).toHaveBeenCalledTimes(3);
     f.engineRun.done();
   });
@@ -423,23 +423,54 @@ describe("analysis crash guard and single retry", () => {
       const result = analyzeGamePositions({ positions: [START_FEN], depth: 12,
         engineRun: f.engineRun, createProvider }).catch(error => error);
       await vi.advanceTimersByTimeAsync(120000);
-      expect((await result).message).toMatch(/startup timed out/);
+      expect((await result).cause.message).toMatch(/startup timed out/);
       expect(createProvider).toHaveBeenCalledTimes(2);
       expect(close).toHaveBeenCalled();
     } finally { f.engineRun.done(); vi.useRealTimers(); }
     expect(f.data.has(CRASH_KEY)).toBe(false);
   });
 
-  it.each(["cancel", "ordinary error", "lite baseline"])("does not retry %s", async kind => {
-    const f = managedRun(kind === "lite baseline" ? { net: "lite", workers: 1 } : undefined);
-    const failure = new Error(kind === "ordinary error" ? "bad position" : "OOM");
-    const createProvider = vi.fn(() => ({ open: async () => { throw failure; }, close: async () => {} }));
-    const result = analyzeGamePositions({ positions: [START_FEN], depth: 12, engineRun: f.engineRun,
-      createProvider, shouldCancel: () => kind === "cancel" });
-    await expect(result).rejects.toBeInstanceOf(kind === "cancel" ? AnalysisCancelled : Error);
+  it("does not retry a cancel", async () => {
+    const f = managedRun();
+    const createProvider = vi.fn(() => ({ open: async () => { throw new Error("OOM"); }, close: async () => {} }));
+    await expect(analyzeGamePositions({ positions: [START_FEN], depth: 12, engineRun: f.engineRun,
+      createProvider, shouldCancel: () => true })).rejects.toBeInstanceOf(AnalysisCancelled);
     expect(createProvider).toHaveBeenCalledTimes(1);
     f.engineRun.done();
     expect(f.data.has(CRASH_KEY)).toBe(false);
+  });
+
+  // A phone runs one worker: whatever killed it, a fresh one goes on from the finished positions.
+  it.each(["memory access out of bounds", "silence"])("goes on with a fresh single worker after %s", async death => {
+    vi.useFakeTimers();
+    const f = managedRun({ net: "lite", workers: 1 });
+    try {
+      const good = makeFakeProviderFactory({ order: NON_TERMINAL });
+      const searched = [];
+      let created = 0;
+      const createProvider = vi.fn(() => {
+        const provider = good(), first = ++created === 1;
+        const { open, update, snapshot } = provider;
+        let dead = false;
+        const search = run => async o => {
+          searched.push(o.fen);
+          if (first && o.fen === NON_TERMINAL[1]) {
+            if (death !== "silence") throw new Error(death);
+            dead = true;
+            return undefined;
+          }
+          return run.call(provider, o);
+        };
+        return Object.assign(provider, { open: search(open), update: search(update), waitForSearchComplete: undefined,
+          snapshot: () => dead ? { running: true, current_depth: 0, pvs: [] } : snapshot.call(provider) });
+      });
+      const result = analyzeGamePositions({ positions: NON_TERMINAL.slice(0, 3), depth: 12,
+        engineRun: f.engineRun, createProvider });
+      await vi.advanceTimersByTimeAsync(12000);
+      expect((await result).size).toBe(3);
+      expect(searched).toEqual([NON_TERMINAL[0], NON_TERMINAL[1], NON_TERMINAL[1], NON_TERMINAL[2]]);
+      expect(createProvider).toHaveBeenCalledTimes(2);
+    } finally { f.engineRun.done(); vi.useRealTimers(); }
   });
 
   it("deduplicates positions by 5-field key and short-circuits forced 1-legal-move plies", async () => {

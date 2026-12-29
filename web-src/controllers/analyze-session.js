@@ -19,7 +19,7 @@ import { localBoardAfterMove, localGameOver, pvSan } from "../chess-local.js";
 import { buildGameSummary, hasClassifiedMoves } from "../coach/game-summary.js";
 import { getSharedMaia3Provider } from "../engine/maia3-provider.js";
 import { isBrowserEngineAvailable, ENGINE_ID, engineIdentity } from "../engine/stockfish-provider.js";
-import { createEngineAnalysisRun, readyIfCached } from "../engine/engine-profile.js";
+import { createEngineAnalysisRun, readyForRun } from "../engine/engine-profile.js";
 import { isHandheld } from "../engine/engine-ladder.js";
 import { describeMove } from "../explain.js";
 import { moveTextHtml, moveTokenHtml } from "../move-text.js";
@@ -911,7 +911,7 @@ async function runAnalysis(options = {}) {
           },
         });
         started = true;
-        await readyIfCached();
+        await readyForRun();
         engineRun = createEngineAnalysisRun();
 
         // Start the shared Maia init (worker spawn + weight fetch + ORT session) NOW,

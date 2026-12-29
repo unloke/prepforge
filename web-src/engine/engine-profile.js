@@ -21,6 +21,8 @@ const FALLBACK = { net: "lite", workers: 1, source: "fallback" };
 const valid = p => p && ["big", "lite"].includes(p.net) && Number.isInteger(p.workers) && p.workers >= 1 && p.workers <= MAX_WORKERS;
 // What this device can hold, applied to any profile that is loaded or written.
 const fitWorkers = (p, limit) => ({ ...p, workers: Math.min(p.workers, limit) });
+// A failure that says the device ran out of room for its engines (or could not start them).
+const OUT_OF_MEMORY = /\bRangeError\b|\bOOM\b|out of memory|abort|could not start|timed out starting|startup timed out|worker.*(?:failed|crash|load)/i;
 // Workers this device completed on each net in its last Detect ({lite, big}).
 const validProven = p => !!p && ["lite", "big"].every(net => Number.isInteger(p[net]) && p[net] >= 0 && p[net] <= MAX_WORKERS);
 
@@ -265,19 +267,22 @@ export function createEngineProfileManager({
         if (!mark) mark = guard(attempt);
         return { ...attempt };
       },
+      // One fresh start per run, whatever lost the engine. A run out of memory starts
+      // with one worker fewer when it can; anything else, and a device already on its
+      // smallest step, starts again as it was: finished positions are kept either way.
       retry(failed) {
         closePool();
-        if (!mark) { error ||= failed; return false; }
-        const next = mark.fail();
+        if (error) return false;
+        const outOfMemory = OUT_OF_MEMORY.test(`${failed.name}: ${failed.message}`);
+        const next = outOfMemory && mark ? mark.fail() : attempt;
+        mark?.done();
         mark = null;
-        const previous = stepDownProfile(attempt);
-        if (retried || next.net !== attempt.net || next.source !== "fallback" || next.net !== previous.net || next.workers !== previous.workers ||
-            (next.net === attempt.net && next.workers === attempt.workers)) {
-          error = failed;
+        if (retried) {
+          error = Object.assign(new Error("The engine stopped twice", { cause: failed }), { engineStopped: true });
           return false;
         }
         retried = true;
-        attempt = next;
+        if (next.net === attempt.net && next.workers < attempt.workers) attempt = next;
         return true;
       },
       takeWorker: () => pool.pop() || null,
@@ -520,12 +525,14 @@ export function createEngineProfileManager({
     if (was !== consent) emit();
     return current();
   }
-  // A return visit has the chosen net's bytes in Cache Storage: reading them is quick, so a
-  // run waits for that instead of starting on lite. A download is never waited for.
-  async function readyIfCached() {
+  // A run fixes its net and workers when it starts, and only a net whose bytes are here
+  // counts, so the chosen one is loaded first. The full net is waited for when this device
+  // has it in Cache Storage (a quick read), never as a download: that run starts on lite.
+  async function readyForRun() {
     load();
     const p = current();
-    if (p.net !== "big" || !(p.source === "user" || detected) || device().connection?.saveData) return;
+    if (p.net !== "big") { await loadNet("lite").catch(() => {}); return; }
+    if (!(p.source === "user" || detected) || device().connection?.saveData) return;
     const ready = prepareFull();
     let off = null;
     const phase = await Promise.race([
@@ -543,7 +550,7 @@ export function createEngineProfileManager({
     subscribeEngineSetup(fn) { watchAssets(); setupListeners.add(fn); fn({ ...setup }); return () => setupListeners.delete(fn); },
     subscribeUsableEngineProfile(fn) { watchAssets(); lastUsable ??= `${usable().net}:${usable().workers}`; usableListeners.add(fn); return () => usableListeners.delete(fn); },
     prepareFullEngine: prepareFull,
-    readyIfCached,
+    readyForRun,
     engineStarted() {
       if (started) return;
       started = true;
@@ -587,7 +594,7 @@ export function createEngineProfileManager({
 const manager = createEngineProfileManager();
 export const { engineProfile, engineMeasurements, lastEngineCrash, engineDetection, cancelEngineDetect, engineWorkerChoices, setEngineProfile, resetEngineProfile, detectEngineProfile,
   usableEngineProfile, subscribeUsableEngineProfile, engineSetupState, subscribeEngineSetup, prepareFullEngine, engineStarted,
-  readyIfCached, fullEngineChoice, fullEngineFits, chooseFullEngine,
+  readyForRun, fullEngineChoice, fullEngineFits, chooseFullEngine,
   subscribeEngineProfile, guardEngineStartup, reportEngineFailure, createEngineAnalysisRun } = manager;
 stockfishBudget.configure(usableEngineProfile().workers);
 subscribeUsableEngineProfile(p => stockfishBudget.configure(p.workers));
