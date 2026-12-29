@@ -303,7 +303,7 @@ function buildDockMaxHeight() {
   let others = 0;
   for (const child of panel.children) {
     if (child === dock || child.classList.contains("build-tree-region")) continue;
-    if (child.id === "build-branchbar" || child.id === "build-undo") continue;
+    if (child.id === "build-branchbar") continue;
     others += child.getBoundingClientRect().height;
   }
   // Short landscape windows still need a visible move above the branch row.

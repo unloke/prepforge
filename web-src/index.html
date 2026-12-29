@@ -379,7 +379,6 @@
               </div>
             </div>
             <div class="opening-start" id="build-empty"></div>
-            <div class="undo-toast" id="build-undo" data-testid="build-undo" role="status" aria-live="polite" hidden></div>
             <div class="job-dock" id="build-job-dock" data-testid="build-job-dock"></div>
             <nav class="build-focus" id="build-focus" aria-label="Focused line" hidden></nav>
             <div class="build-tree-region">
@@ -1159,7 +1158,9 @@
       </div>
     </div>
 
-    <div class="notices" id="notices" data-testid="notices" role="region" aria-label="Notifications"></div>
+    <div class="notices" id="notices" data-testid="notices" role="region" aria-label="Notifications">
+      <div class="undo-toast" id="build-undo" data-testid="build-undo" role="status" aria-live="polite" hidden></div>
+    </div>
 
     <dialog class="palette" id="command-palette" data-testid="command-palette" aria-label="Command palette">
       <input class="palette-input" id="palette-input" data-testid="palette-input" type="text" role="combobox" aria-autocomplete="list" aria-controls="palette-results" aria-expanded="false" autocomplete="off" spellcheck="false" placeholder="Go to a view, repertoire, or action…" aria-label="Filter commands" />

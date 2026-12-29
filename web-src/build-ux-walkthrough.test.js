@@ -229,20 +229,14 @@ describe("Coverage uses explicit operation consent", () => {
   });
 });
 
-describe("Move delete shows one notice, beside the tree (P1-1)", () => {
-  it("uses the inline Undo card and no extra status toast", () => {
+describe("Move delete shows one notice (P1-1)", () => {
+  it("uses the Undo card in the notice stack and no extra status toast", () => {
     const del = extractByMarker("async function deleteBuildNodeLocal(nodeId, { isUndo = false } = {}) {");
     expect(del).toContain('host: document.getElementById("build-undo")');
     expect(del).not.toMatch(/setStatus\(`Deleted/);
-    expect(html).toContain('id="build-undo"');
-    // The undo card sits in the tree column, before the Explorer dock.
-    expect(html.indexOf('id="build-undo"')).toBeLessThan(html.indexOf('id="build-inspector"'));
-  });
-
-  it("keeps the phone undo inside the viewport while the tree is scrolled", () => {
-    const mobile = css.slice(css.indexOf("@media (max-width: 760px)", css.indexOf(".undo-toast")));
-    expect(mobile).toMatch(/\.undo-toast \{[^}]*position: fixed/);
-    expect(mobile).toMatch(/\.undo-toast \{[^}]*bottom:/);
+    // In the fixed stack: a notice stands beside it, never on it, and scrolling
+    // the tree does not take it out of the viewport.
+    expect(html).toMatch(/id="notices"[^>]*>\s*<div class="undo-toast" id="build-undo"/);
   });
 
   it("takes the deleted comment out of the position trail with the move", () => {

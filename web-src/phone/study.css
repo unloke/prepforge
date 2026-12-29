@@ -554,10 +554,15 @@
     left: 8px;
     bottom: calc(var(--viewport-bottom) + var(--phone-bar-h) + 8px + env(safe-area-inset-bottom));
     width: auto;
+    /* A press on it also closes the sheet: the stack stays under the finger. */
+    transition: top 0s 0.3s allow-discrete, bottom 0s 0.3s allow-discrete;
   }
-  body:has(#view-replay.is-active [data-detail-open]) .notices {
+  /* Clear of an open action sheet too: an Undo keeps counting under it. */
+  body:has(#view-replay.is-active [data-detail-open]) .notices,
+  body:has(.context-menu:popover-open) .notices {
     top: calc(var(--viewport-top) + env(safe-area-inset-top) + 8px);
     bottom: auto;
+    transition-delay: 0s;
   }
   .notices > .notice:not(:last-child) { display: none; }
   .notice {

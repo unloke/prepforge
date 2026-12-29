@@ -52,17 +52,14 @@
 }
 
 
+/* The move-delete Undo: the first item of the notice stack, so a notice stands
+   above it and never on it. */
 .undo-toast {
-  position: absolute;
-  z-index: 8;
-  bottom: 12px;
-  right: 12px;
   display: flex;
   align-items: center;
   gap: 8px;
-  width: max-content;
-  max-width: calc(100% - 24px);
-  margin: 0;
+  align-self: flex-end;
+  max-width: 100%;
   padding: 6px 8px 6px 14px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
@@ -70,6 +67,7 @@
   box-shadow: var(--shadow-2);
   font-size: var(--fs-s);
   color: var(--text);
+  pointer-events: auto;
 }
 
 
@@ -80,20 +78,6 @@
 
 
 .undo-toast .btn { flex: none; }
-
-
-@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
-  .undo-toast {
-    position: fixed;
-    z-index: 90;
-    top: auto;
-    right: auto;
-    left: 50%;
-    bottom: calc(76px + env(safe-area-inset-bottom));
-    transform: translateX(-50%);
-    max-width: calc(100vw - 32px);
-  }
-}
 
 
 
@@ -585,9 +569,6 @@
   width: min(360px, calc(100vw - 32px));
   pointer-events: none;
 }
-
-
-.notices:empty { display: none; }
 
 
 .notice {
