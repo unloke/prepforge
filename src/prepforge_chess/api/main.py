@@ -5,6 +5,7 @@ middleware (headers, CSRF, rate limiting) and the built SPA. Run locally with::
 """
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -13,9 +14,10 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from sqlalchemy.exc import StatementError
+from sqlalchemy.exc import SQLAlchemyError, StatementError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from prepforge_chess.api import db
 from prepforge_chess.api.config import get_settings
 from prepforge_chess.api.middleware import CSRFMiddleware, SecurityHeadersMiddleware
 from prepforge_chess.api.observability import configure_logging, init_sentry
@@ -40,6 +42,9 @@ from prepforge_chess.api.routers import settings as settings_router
 from prepforge_chess.api.static import GZIP_SKIP_EXT, register_static
 from prepforge_chess.storage.id_type import UnknownId
 from prepforge_chess.storage.repositories.repertoires import NodeGone, RepertoireQuotaExceeded, RevisionConflict
+
+
+READY_SECONDS = 5
 
 
 class _TextGZipMiddleware(GZipMiddleware):
@@ -67,8 +72,6 @@ async def _lifespan(app: FastAPI):
     yield
     # Graceful shutdown: dispose the SQLAlchemy pool so in-flight connections close
     # cleanly when uvicorn receives SIGTERM (Render sends it on deploy/scale-down).
-    from prepforge_chess.api import db
-
     if db._engine is not None:
         db._engine.dispose()
 
@@ -161,13 +164,33 @@ def create_app() -> FastAPI:
     app.include_router(legal.router)
     app.include_router(clientlog.router)
 
+    # Async, so it needs no worker thread: requests waiting on a slow database can
+    # hold every one of those, and an answer that never comes gets a server that
+    # only waits restarted.
     @app.get("/healthz", tags=["ops"])
-    def healthz() -> dict[str, str]:
-        """Liveness probe for the load balancer / Render health check."""
+    async def healthz() -> dict[str, str]:
+        """Liveness probe for the load balancer / Render health check: the process
+        runs. It says nothing about the database (``/readyz`` does)."""
         return {"status": "ok"}
 
+    app.state.database_check = None
+
+    @app.get("/readyz", tags=["ops"])
+    async def readyz() -> JSONResponse:
+        """For the monitor that alerts: 503 when the database does not answer within
+        ``READY_SECONDS``. Callers share one check, so this costs one ``SELECT 1``
+        however often it is asked."""
+        check = app.state.database_check
+        if check is None or check.done():
+            check = app.state.database_check = asyncio.ensure_future(asyncio.to_thread(db.ping))
+        try:
+            await asyncio.wait_for(asyncio.shield(check), READY_SECONDS)
+        except (SQLAlchemyError, asyncio.TimeoutError):
+            return JSONResponse({"status": "database unavailable"}, status_code=503)
+        return JSONResponse({"status": "ok"})
+
     @app.get("/api/csrf", tags=["auth"])
-    def csrf(request: Request) -> dict[str, str]:
+    async def csrf(request: Request) -> dict[str, str]:
         """Bootstrap endpoint: ensures the pf_csrf cookie is set and returns the
         token so the SPA can send it back in the X-CSRF-Token header."""
         return {"csrf_token": request.state.csrf_token}

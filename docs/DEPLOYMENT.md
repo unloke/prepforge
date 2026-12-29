@@ -117,6 +117,22 @@ github:unloke/fast-web-stockfish#<commit>`), run `npm run sync-engine`, and comm
 commit and verifies their sha256 against the manifest. The changed engine identity
 invalidates device probes; saved analysis identities stay as recorded.
 
+### Database timeouts
+
+The server gives up on a database that does not accept a connection within 10
+seconds. How long one statement may run or wait for a lock is set on the database
+role, because a transaction pooler (Neon's `-pooler` host) refuses these as
+connection options. Run once, as the role's owner, with the role from `DATABASE_URL`:
+
+```sql
+ALTER ROLE prepforge SET statement_timeout = '60s';
+ALTER ROLE prepforge SET lock_timeout = '10s';
+ALTER ROLE prepforge SET idle_in_transaction_session_timeout = '60s';
+```
+
+New connections use them; restart the service to renew its pool. A backup dump that
+runs under the same role sets its own `statement_timeout = 0`.
+
 ### Database backups
 
 Render **free-tier Postgres** does not include automatic point-in-time recovery. As of
@@ -178,11 +194,18 @@ key immediately if it is exposed; secret values must not appear in docs or logs.
 
 ### External uptime monitoring
 
-Point a free external monitor at the public health endpoint:
+Two endpoints answer different questions:
 
-- **URL:** `https://prepforge-w0c5.onrender.com/healthz` (replace with your service URL)
-- **Interval:** 5–10 minutes (enough to reduce cold starts without burning Render hours)
-- **Expected:** HTTP 200, body `{"status":"ok"}`
+| Endpoint | Says | Use it for |
+|----------|------|------------|
+| `/healthz` | The process runs. It never touches the database, so a slow one cannot get the server restarted. | Render's health check, keep-warm |
+| `/readyz` | The database answers too: 503 `database unavailable` within 5 seconds otherwise. | The monitor that alerts you |
+
+Point a free external monitor at `https://prepforge-w0c5.onrender.com/readyz`
+(replace with your service URL) and expect HTTP 200, body `{"status":"ok"}`. Each
+check runs one `SELECT 1`. On a database that sleeps when idle and bills its waking
+hours, such as Neon, a 5-minute interval keeps it awake around the clock: check every
+30 minutes there, and leave the 5–10 minute pings to `/healthz`.
 
 [UptimeRobot](https://uptimerobot.com/) free tier works well. Alternatively, the repo's
 `.github/workflows/keep-warm.yml` pings `/healthz` on a schedule — keep one external

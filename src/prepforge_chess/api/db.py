@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from threading import Lock
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from prepforge_chess.api.config import Settings, get_settings
@@ -36,7 +36,13 @@ def make_engine(settings: Settings | None = None):
         return engine
     # Postgres: a pooled engine. Sizes are conservative defaults for a small
     # Render instance; tune once load is known.
-    return create_engine(url, pool_size=10, max_overflow=20, pool_pre_ping=True)
+    # The timeouts are the client's own, never sent to the server: a transaction
+    # pooler refuses statement_timeout as a connection option (docs/DEPLOYMENT.md,
+    # Database timeouts, sets that on the role).
+    return create_engine(url, pool_size=10, max_overflow=20, pool_pre_ping=True, connect_args={
+        "connect_timeout": 10,  # an unreachable host; libpq would wait minutes
+        "tcp_user_timeout": 30_000,  # a host that vanished mid-query, in ms
+    })
 
 
 _engine = None
@@ -65,6 +71,12 @@ def get_engine():
     """
     _ensure_session_factory()
     return _engine
+
+
+def ping() -> None:
+    """One round trip; raises when the database does not answer."""
+    with get_engine().connect() as conn:
+        conn.execute(select(1))
 
 
 def get_db() -> Iterator[Session]:
