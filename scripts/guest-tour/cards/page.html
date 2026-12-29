@@ -92,7 +92,7 @@ function describe(fen, m) {
   if (hits.length) return `Chase the ${MAN[Math.max(...hits)]}`;
   if (p === 3 && file === "g" && m.to >> 3 === 4 && (Chess.piece(45) & 7) === 2) return "Pin the knight"; if (p === 3 && file === "b" && m.to >> 3 === 4 && (Chess.piece(42) & 7) === 2) return "Pin the knight";
   if (p === 1) return (m.to & 7) > 2 && (m.to & 7) < 5 ? (m.to >> 3 > 3 ? "Push on" : m.to >> 3 === 3 ? "Take the centre" : "Hold firm") : `Pawn to ${sq}`;
-  return m.from < 8 && p < 4 ? `Bring the ${MAN[p]}` : `${MAN[p][0].toUpperCase()}${MAN[p].slice(1)} to ${sq}`;
+  return m.from < 8 && p < 4 ? `Bring out the ${MAN[p]}` : `${MAN[p][0].toUpperCase()}${MAN[p].slice(1)} to ${sq}`;
 }
 
 // ----- The board
