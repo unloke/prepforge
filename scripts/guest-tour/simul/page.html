@@ -109,7 +109,6 @@ function play(t, m) {
   const { at, took, man } = shift(t.at, m); t.at = at;
   if (took >= 0) t.men[took].gone = performance.now() + 70;
   if (m.pro) { const it = t.men[man]; it.type = man < 16 ? "Q" : "q"; it.box.firstChild.innerHTML = PIECES[" nbrq"[m.pro - 1]]; }
-  t.tag.textContent = t.name;
   return took >= 0;
 }
 const first = (t) => () => (t === main ? 9 : t.wish ? 5 : 0);
@@ -140,7 +139,6 @@ function reseat(t) {
   Object.assign(t, { fen: before.fen, at: before.at, name: before.name, ply: before.ply, side: before.side, move: before.move, san: before.san, before: null, plan: null, wish: null, how: "", stray: 0, known: false, over: false, turn: t.turn + 1, due: { m, at: performance.now() + 560 } });
   const s = main.s * 0.5; Object.assign(t, { s, x: main.x + (main.s - s) / 2, y: main.y + (main.s - s) / 2, vx: 0, vy: 0, vs: 0, front: null });
   t.men.forEach((it, k) => { const q = t.at[k]; if (it.type !== before.types[k]) { it.type = before.types[k]; it.box.firstChild.innerHTML = PIECES[it.type.toLowerCase()]; } Object.assign(it, q < 0 ? { alpha: 0 } : { ...xy(q), alpha: 1 }, { vx: 0, vy: 0, lift: 0 }); });
-  t.tag.textContent = t.name;
 }
 function commit(man, to) {
   const from = main.at[man], m = legal(main).find((x) => x.from === from && x.to === to && (!x.pro || x.pro === 5));
@@ -334,6 +332,8 @@ function frame(now) {
   if (apart !== out) { apart += (out - apart) * Math.min(1, dt / 70); if (Math.abs(out - apart) < 0.002) apart = out; }
   for (const t of tables) paint(t, dt, now);
   paintSpots();
+  // A small board goes by its opening, or by how it differs once several share one.
+  for (const t of tables) if (t !== main && t.ply) { const alike = tables.some((o) => o !== t && o.name === t.name), text = alike && t.side === 0 ? `${t.ply / 2}... ${t.san}` : alike ? t.said || t.name : t.name; if (t.said !== text) { t.said = text; t.tag.textContent = text; } }
   const title = main.ply ? main.name || "Your own way" : TITLE, at = main.ply ? `${Math.ceil(main.ply / 2)}.${main.ply % 2 ? "" : ".."} ${main.san}` : ""; if (said !== title + at) { said = title + at; $("name").textContent = title; $("at").textContent = at; }
   requestAnimationFrame(frame);
 }
