@@ -23,6 +23,7 @@ function runtime(extra = {}) {
     window: { location: { href: "http://local/#/analyze" } },
     parseWorkspaceLocation, loadReturnState: () => null,
     resumeAnalysis: vi.fn(async () => {}), analysisRecallSeq: 0,
+    releaseBootView: vi.fn(), setTimeout, URL,
     switchView: vi.fn((view) => { state.currentView = view; }), syncWorkspaceUrl: vi.fn(), openTrain: vi.fn(async () => {}),
     loadTrainSession: vi.fn(async () => ({ syncTrainControls: vi.fn() })),
     loadTrainRepertoireOptions: vi.fn(async () => {}), retryTrainEntry, trainRouteMatches: null, invalidateTrainEntries: vi.fn(),
@@ -93,9 +94,23 @@ it("a guest's Train link only opens Train", async () => {
   expect(ctx.openTrain).not.toHaveBeenCalled();
 });
 
-it("does not navigate after a newer navigation supersedes a pending load", async () => {
+it("opens Repertoire at once: its own skeleton stands while the tree is read", async () => {
   const ctx = runtime({ window: { location: { href: "http://local/#/build?rep=r" } } });
-  ctx.api.mockImplementation(async () => { ctx.workspaceNavigationSeq++; return {}; });
+  ctx.api.mockImplementation(() => new Promise(() => {})); // the server never answers
+  await ctx.run();
+  expect(ctx.switchView).toHaveBeenCalledWith("build", { fromUrl: true });
+  expect(ctx.releaseBootView).toHaveBeenCalled();
+});
+
+it("shows a drill's board while its queue is built", async () => {
+  const ctx = runtime({ window: { location: { href: "http://local/#/train?rep=r2" } }, openTrain: vi.fn(() => new Promise(() => {})) });
+  void ctx.run();
+  await vi.waitFor(() => expect(ctx.releaseBootView).toHaveBeenCalled());
+  expect(ctx.openTrain).toHaveBeenCalled();
+});
+
+it("leaves a share link's tree to the shared viewer", async () => {
+  const ctx = runtime({ window: { location: { href: "http://local/?shared=t#/build?rep=theirs" } } });
   await ctx.run();
   expect(ctx.switchView).not.toHaveBeenCalled();
 });

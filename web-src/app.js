@@ -315,7 +315,8 @@ async function restoreWorkspaceLocation() {
     return;
   }
   const loc = parseWorkspaceLocation(window.location.href);
-  const seq = workspaceNavigationSeq;
+  // A share link opens Repertoire itself (shared-viewer.js), on its own tree.
+  if (loc.view === "build" && new URL(window.location.href).searchParams.has("shared")) return;
   // F-06 return state: coming back to Games (even after a reload) restores the
   // selected game and the active filter, so the source page is where you left it.
   const replayReturn = loadReturnState("replay");
@@ -327,34 +328,19 @@ async function restoreWorkspaceLocation() {
       replayState.replayOpenIndex = replayReturn.openIndex;
     }
   }
-  // Only Build's link names the repertoire its editor shows; Train's names the
-  // queue's, which startTraining below loads for itself.
-  if (loc.view === "build" && loc.repertoireId && appState.signedIn) {
-    try {
-      const payload = await api(
-        `/api/build/load?repertoire_id=${encodeURIComponent(loc.repertoireId)}`,
-        { responseType: "large-json" },
-      );
-      if (seq === workspaceNavigationSeq) {
-        await hydrateBuild(payload, payload.selected_node_id);
-        if (seq === workspaceNavigationSeq) trainState.trainingRepertoireId = payload.repertoire_id;
-      }
-    } catch (_) {
-      /* stale id — still restore the view */
-    }
-  }
-  if (seq !== workspaceNavigationSeq) {
-    syncWorkspaceUrl();
-    return;
-  }
   if (loc.view === "replay" && loc.replaySection) {
     replayState.replaySection = loc.replaySection;
   }
+  const queueLink = loc.view === "train" && appState.signedIn && (loc.repertoireId || loc.trainMode === "smart");
+  // Entering Repertoire opens what the address names behind its own skeleton.
   deferTrainEntry = loc.view === "train"; switchView(loc.view, { fromUrl: true }); deferTrainEntry = false;
+  // Each page shows its own loading state from here on, instead of a blank one. Two
+  // wait a moment: Analyze for the game it puts back, a drill for its board below.
+  if (loc.view !== "analyze" && !queueLink) releaseBootView();
   if (loc.view === "analyze") { await restoreAnalyzeSession(loc.ply, loc.node); void resumeAnalysis(analysisRecallSeq).catch(() => {}); }
   // #/train is Train Home; a link that names a repertoire opens its Due queue,
   // with that scope on the session's chip. A failed chunk leaves a retry instead of an inert skeleton.
-  if (loc.view === "train" && (loc.repertoireId || loc.trainMode === "smart")) trainState.trainPendingRoute = { repertoireId: loc.repertoireId || null, trainMode: loc.trainMode || "smart" }; const enterTrain = async (stillActive) => { if (!stillActive()) return; (await loadTrainSession()).syncTrainControls(); if (!stillActive()) return; void loadTrainRepertoireOptions().catch(() => {}); if (appState.signedIn && (loc.repertoireId || loc.trainMode === "smart")) await openTrain({ mode: loc.trainMode || "smart", repertoireId: loc.repertoireId, isCurrent: stillActive }); };
+  if (loc.view === "train" && (loc.repertoireId || loc.trainMode === "smart")) trainState.trainPendingRoute = { repertoireId: loc.repertoireId || null, trainMode: loc.trainMode || "smart" }; const enterTrain = async (stillActive) => { if (!stillActive()) return; (await loadTrainSession()).syncTrainControls(); if (!stillActive()) return; void loadTrainRepertoireOptions().catch(() => {}); if (!queueLink) return; const opening = openTrain({ mode: loc.trainMode || "smart", repertoireId: loc.repertoireId, isCurrent: stillActive }); setTimeout(releaseBootView); await opening; };
   if (loc.view === "train") await retryTrainEntry(() => appState.currentView === "train" && trainRouteMatches(loc), enterTrain);
 }
 
@@ -683,7 +669,8 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
     if (loadSeq !== buildLoadSeq) return;
     buildState.buildFailed = !buildState.build;
     setBuildLoading(false);
-    if (buildState.buildFailed) libraryEntry.showBuildError(() => editRepertoire(repertoireId, nodeId, { fromUrl: true }));
+    const gone = error.status === 404 || error.status === 403;
+    if (buildState.buildFailed) libraryEntry.showBuildError(gone ? null : () => editRepertoire(repertoireId, nodeId, { fromUrl: true }));
     const loc = typeof window === "undefined"
       ? {} : parseWorkspaceLocation(window.location.href);
     if (buildState.build?.repertoire_id && appState.currentView === "build" && loc.view === "build"
@@ -1662,14 +1649,12 @@ async function init() {
   if (scoutLazy.current || activeViewName() === "replay") paintScoutSource();
   workspaceUrlReady = true;
   await restoreWorkspaceLocation();
-  // The URL route is live and the session is known: nothing left to guess, so
-  // the hold can go and the real view shows. Drop it in its own frame so the
-  // paint above and the reveal never land in the same one.
-  releaseBootView();
-  prefetchViews();
   // A share URL opens the read-only viewer last, so it lands on top of whatever
   // workspace state loaded — and works for signed-out visitors too.
   await sharedViewer.maybeOpenSharedView();
+  // Whatever the route was still waiting for, the hold does not outlive it.
+  releaseBootView();
+  prefetchViews();
   // A join URL (/?join=<code>) redeems a team invite (requires sign-in).
   await sharedViewer.maybeHandleJoinLink();
   // A password-reset link (/?reset_password=<token>) opens the reset form.

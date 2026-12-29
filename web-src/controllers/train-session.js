@@ -937,7 +937,8 @@ async function startSmartTraining(options = {}) {
       accountService().handleAuthRequired("Sign in to start training");
       return;
     }
-    failed(isNothingToTrainError(error) ? "Nothing to train here. Add lines in Repertoire." : "Couldn't build your queue. Try again.");
+    failed(isNothingToTrainError(error) ? "Nothing to train here. Add lines in Repertoire."
+      : error.status === 404 ? "That repertoire was deleted, or isn't shared with you." : "Couldn't build your queue. Try again.");
     return;
   }
   if (!isCurrent()) return cancelStaleTrainStart(options);

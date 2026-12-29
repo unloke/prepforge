@@ -156,9 +156,14 @@ export async function showBuildStart(on, board) {
   buildStart.open();
 }
 // The account's repertoires, or the one being opened, could not be read:
-// Repertoire says so and asks again.
+// Repertoire says so and asks again. Without `retry` it is not there to read:
+// deleted, or its share was withdrawn.
 export function showBuildError(retry) {
   const host = document.getElementById("build-empty");
+  if (!retry) {
+    host.innerHTML = html`<div class="empty-state" role="alert"><p>This repertoire was deleted, or isn't shared with you.</p><button type="button" class="btn">Library</button></div>`;
+    return void host.querySelector("button").addEventListener("click", () => switchView("dashboard"));
+  }
   host.innerHTML = html`<div class="empty-state" role="alert"><p>Could not load your repertoire.</p><button type="button" class="btn" data-reload>Try again</button></div>`;
   host.querySelector("button").addEventListener("click", () => retry());
 }

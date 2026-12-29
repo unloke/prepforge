@@ -218,25 +218,37 @@ describe("Boot route lifecycle", () => {
     expect(appState.currentView).toBe("build");
   });
 
-  it("a page picked while the URL repertoire loads supersedes that restore", async () => {
+  it("a page picked while the URL's repertoire loads stays: the tree lands behind it", async () => {
     const rep = deferred();
     const appState = { currentView: "dashboard", signedIn: true };
-    const deps = { ...asSlices(appState), invalidateTrainEntries: vi.fn(), cancelActiveTrainStart: vi.fn(), api: () => rep.promise, hydrateBuild: vi.fn(), loadReturnState: () => null,
-      syncWorkspaceUrl: vi.fn(), window: { location: { href: "http://x/#/build?rep=old" } }, parseWorkspaceLocation };
-    const start = source.indexOf("function switchView(");
-    const navigation = source.slice(start, source.indexOf("  if (appState.currentView", start));
-    const actions = new Function(...Object.keys(deps), `
-      let navigatedDuringBoot = false, workspaceUrlReady = true, workspaceNavigationSeq = 0;
-      ${navigation}\nappState.currentView = name; }
-      ${body("async function restoreWorkspaceLocation(")}
-      return { restoreWorkspaceLocation, switchView };
+    const deps = { ...asSlices(appState), hardFlushBuild: async () => {}, ensureMoveTreeRenderer: async () => {}, rememberBuildShape: vi.fn(),
+      setBuildLoading: vi.fn(() => { if (deps.buildState.buildLoading !== true) appState.currentView = "build"; deps.buildState.buildLoading = true; }),
+      api: () => rep.promise, hydrateBuild: vi.fn(), setStatusError: vi.fn(), syncWorkspaceUrl: vi.fn() };
+    const { editRepertoire } = new Function(...Object.keys(deps), `
+      let navigatedDuringBoot = false, workspaceUrlReady = true, workspaceNavigationSeq = 0, buildLoadSeq = 0;
+      ${body("async function editRepertoire(")}
+      return { editRepertoire };
     `)(...Object.values(deps));
-    const restore = actions.restoreWorkspaceLocation();
-    actions.switchView("teams");
-    rep.resolve({ repertoire_id: "old" });
-    await restore;
+    const opening = editRepertoire("old", null, { fromUrl: true });
+    appState.currentView = "teams";
+    rep.resolve({ repertoire_id: "old", nodes: [] });
+    await opening;
     expect(appState.currentView).toBe("teams");
-    expect(deps.hydrateBuild).not.toHaveBeenCalled();
+    expect(deps.hydrateBuild).toHaveBeenCalled();
+  });
+
+  it.each([[404, false], [403, false], [500, true], [undefined, true]])("a repertoire that answers %s offers another try: %s", async (status, again) => {
+    const deps = { ...asSlices({ currentView: "build", signedIn: true }), hardFlushBuild: async () => {}, ensureMoveTreeRenderer: async () => {},
+      setBuildLoading: vi.fn(), api: async () => { throw Object.assign(new Error("no"), { status }); }, libraryEntry: { showBuildError: vi.fn() },
+      setStatusError: vi.fn(), syncWorkspaceUrl: vi.fn(), window: { location: { href: "http://x/#/build?rep=gone" } }, parseWorkspaceLocation };
+    const { editRepertoire } = new Function(...Object.keys(deps), `
+      let navigatedDuringBoot = false, workspaceUrlReady = true, workspaceNavigationSeq = 0, buildLoadSeq = 0;
+      ${body("async function editRepertoire(")}
+      return { editRepertoire };
+    `)(...Object.values(deps));
+    await editRepertoire("gone", null, { fromUrl: true });
+    expect(deps.libraryEntry.showBuildError).toHaveBeenCalledWith(again ? expect.any(Function) : null);
+    expect(deps.setStatusError).not.toHaveBeenCalled(); // the page says it
   });
 
   it.each([true, false])("Train picked during boot lands on Train Home and starts nothing (%s)", async (signedIn) => {

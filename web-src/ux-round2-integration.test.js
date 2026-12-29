@@ -164,7 +164,7 @@ describe("Navigation during boot", () => {
     const deps = {
       ...asSlices(appState), switchView: vi.fn(), syncWorkspaceUrl: vi.fn(),
       parseWorkspaceLocation: vi.fn(() => ({ view: "teams" })), loadReturnState: vi.fn(),
-      window: { location: { href: "http://x/#/teams" } },
+      window: { location: { href: "http://x/#/teams" } }, releaseBootView: vi.fn(),
     };
     const restore = compile("async function restoreWorkspaceLocation(", deps, "let navigatedDuringBoot = false, workspaceNavigationSeq = 0, trainRouteSeq = 0, deferTrainEntry = false;");
     await restore();
