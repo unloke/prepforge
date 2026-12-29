@@ -2,6 +2,7 @@ import { appState, buildState, notices } from "./core/state.js";
 import { BROWSER_ENGINE_UNAVAILABLE, currentOwnerId, setStatusError } from "./core/api.js";
 import { postBuildWrite } from "./build-write.js";
 import { effectiveMaiaRating, effectiveStockfishDepth } from "./core/prefs.js";
+import { importInBackground } from "./core/chunk-reload.js";
 import { showConfirmModal } from "./core/modals.js";
 import { isHandheld } from "./engine/engine-ladder.js";
 import { buildDockFolded, buildDockTab, hasPendingBuildOpsFor, isBuildReadOnly } from "./build-entry.js";
@@ -53,7 +54,7 @@ let replyMeasureTimer = null;
 export function scheduleReplyMeasure(delay = 3000) {
   clearTimeout(replyMeasureTimer);
   replyMeasureTimer = setTimeout(() => {
-    void import("./reply-measure.js")
+    void importInBackground(() => import("./reply-measure.js"))
       .then((m) => m.fillReplyOdds({ hasPending: hasPendingBuildOpsFor, retry: scheduleReplyMeasure })).catch(() => {});
   }, delay);
 }
