@@ -39,6 +39,7 @@ import {
   storeTheme,
 } from "../theme.js";
 import { fetchLichessProfile } from "../lichess-profile.js";
+import { queueLichess } from "../lichess-queue.js";
 
 export const APPEARANCE_DEFAULTS = Object.freeze({
   theme: "system",
@@ -320,7 +321,8 @@ export async function refreshAutoMaiaRating() {
     }
   } catch (_) { /* corrupt cache — refetch */ }
   try {
-    const profile = await fetchLichessProfile(username);
+    // In line with the page's other Lichess reads, which asks for one at a time.
+    const profile = await queueLichess(() => fetchLichessProfile(username, { signal: AbortSignal.timeout(10_000) }));
     if (!Number.isFinite(profile.maiaRating)) return;
     appState.maiaAutoRating = profile.maiaRating;
     try {

@@ -1,11 +1,12 @@
 // Linking Lichess runs in a popup that ends on our own page (/?lichess=linked or
-// /?oauth_error=lichess_*). Lichess serves Cross-Origin-Opener-Policy:
+// /?lichess=cancelled or /?oauth_error=lichess_*). Lichess serves Cross-Origin-Opener-Policy:
 // same-origin, which severs the popup from its opener (no window.opener, and
 // popup.closed reads true at once), so the result travels on a same-origin
 // BroadcastChannel instead.
 export const LICHESS_LINK_CHANNEL = "prepforge-lichess-link";
 
-// The link result a landing URL carries, or null: { ok: true } or { ok: false, code }.
+// The link result a landing URL carries, or null: { ok: true }, { ok: false, cancelled }
+// or { ok: false, code }.
 export function lichessLinkResult(href) {
   let url;
   try {
@@ -13,7 +14,9 @@ export function lichessLinkResult(href) {
   } catch {
     return null;
   }
-  if (url.searchParams.get("lichess") === "linked") return { ok: true };
+  const outcome = url.searchParams.get("lichess");
+  if (outcome === "linked") return { ok: true };
+  if (outcome === "cancelled") return { ok: false, cancelled: true };
   const code = url.searchParams.get("oauth_error") || "";
   return code.startsWith("lichess_") ? { ok: false, code } : null;
 }
@@ -29,7 +32,7 @@ export function reportLichessLink(win = window) {
   channel.close();
   win.close();
   if (win.closed === true) return true;
-  if (result.ok) {
+  if (!result.code) {
     // Staying open: drop the marker so a reload does not report it again.
     const url = new URL(win.location.href);
     url.searchParams.delete("lichess");

@@ -864,6 +864,8 @@ export function createAccountController({
       if (linkChannel === channel) linkChannel = null;
       if (event.data?.ok) {
         finishLichessLink().catch((error) => setStatus(error.message, { severity: "error" }));
+      } else if (event.data?.cancelled) {
+        setStatus("");
       } else {
         setStatus(OAUTH_ERROR_MESSAGES[event.data?.code] || "Lichess connection failed. Try again.", { severity: "error" });
       }

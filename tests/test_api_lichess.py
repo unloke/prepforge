@@ -87,6 +87,37 @@ def test_cannot_link_account_owned_by_another_user(client):
     assert r.headers["location"] == "/?oauth_error=lichess_account_taken"
 
 
+def _lichess_name(monkeypatch, name):
+    monkeypatch.setattr(
+        "prepforge_chess.api.routers.lichess.fetch_username", lambda token, **kw: name
+    )
+
+
+def test_the_same_account_in_other_capitals_is_not_a_second_identity(client, monkeypatch):
+    register_user(client, "a@example.com")
+    run_lichess_link(client)
+    _lichess_name(monkeypatch, "TESTUSER")
+    assert run_lichess_link(client).headers["location"] == "/?lichess=linked"
+    accounts = client.get("/api/lichess").json()["accounts"]
+    assert [a["username"] for a in accounts] == ["TESTUSER"]
+
+    client.post("/api/auth/logout", headers=csrf_headers(client))
+    register_user(client, "b@example.com")
+    _lichess_name(monkeypatch, "testuser")
+    r = run_lichess_link(client)
+    assert r.headers["location"] == "/?oauth_error=lichess_account_taken"
+
+
+def test_cancelling_on_lichess_is_not_an_error(client):
+    register_user(client, "coach@example.com")
+    client.get("/api/lichess/login", follow_redirects=False)
+    r = client.get(
+        "/api/lichess/callback?error=access_denied&state=x", follow_redirects=False
+    )
+    assert r.headers["location"] == "/?lichess=cancelled"
+    assert client.get("/api/lichess").json()["linked"] is False
+
+
 def test_link_requires_auth(client):
     assert client.get("/api/lichess").status_code == 401
     # A page, not a request: it goes back to the app, which says why.

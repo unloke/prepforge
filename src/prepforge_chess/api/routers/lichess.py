@@ -18,7 +18,7 @@ from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -221,7 +221,7 @@ def callback(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     if error == "access_denied":
-        return _oauth_failure("lichess_cancelled")
+        return _end_flow("/?lichess=cancelled")
     if user is None:
         return _oauth_failure("lichess_signed_out")
     raw = request.cookies.get(_FLOW_COOKIE)
@@ -247,30 +247,31 @@ def callback(
 
     # External requests finish before taking the database mutation lock.
     _lock_linked_accounts(db, user.id)
+    # Lichess names are one account in any capitalisation, and Lichess lets a player
+    # change theirs.
+    same_name = (
+        LinkedAccount.provider == PROVIDER,
+        func.lower(LinkedAccount.provider_user_id) == username.lower(),
+    )
     # Refuse to attach a Lichess identity already linked to a different account.
     # A guest's hold on it gives way: that browser may never come back.
-    existing = db.scalar(
-        select(LinkedAccount).where(
-            LinkedAccount.provider == PROVIDER, LinkedAccount.provider_user_id == username
-        )
-    )
-    if existing is not None and existing.user_id != user.id:
-        if db.get(User, existing.user_id).email is not None:
-            return _oauth_failure("lichess_account_taken")
-        db.delete(existing)
-        db.flush()
+    others = db.scalars(
+        select(LinkedAccount).where(*same_name, LinkedAccount.user_id != user.id)
+    ).all()
+    if any(db.get(User, other.user_id).email is not None for other in others):
+        return _oauth_failure("lichess_account_taken")
+    for other in others:
+        db.delete(other)
+    db.flush()
 
     encrypted = encrypt_token(json.dumps(token))
     same_identity = db.scalar(
-        select(LinkedAccount).where(
-            LinkedAccount.user_id == user.id,
-            LinkedAccount.provider == PROVIDER,
-            LinkedAccount.provider_user_id == username,
-        )
+        select(LinkedAccount).where(*same_name, LinkedAccount.user_id == user.id)
     )
     if same_identity is not None:
         # Relinking an identity refreshes its token and makes it primary.
         link = same_identity
+        link.provider_user_id = username
         link.encrypted_token = encrypted
         link.is_primary = True
     else:
