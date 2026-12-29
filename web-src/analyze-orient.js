@@ -43,3 +43,18 @@ export function pgnPlayers(text) {
   };
   return { white: header("White"), black: header("Black") };
 }
+
+// The side a game's own tags give the reader: Scout writes it, and so does turning the
+// board of a game between two strangers (account-entry.js claimAnalysisSide).
+export const taggedSide = (tags) => ["white", "black"].includes(tags.PrepForgeSide) ? tags.PrepForgeSide : null;
+
+// Whether a turned board says who the reader is: in a real game between named players,
+// not in a Scout line (which already says so) or a line somebody is only trying out.
+export const sideIsOpen = (tags) => !/^Scout:/.test(tags.Event || "") &&
+  [tags.White, tags.Black].some((name) => /[^?*.\s]/.test(name || ""));
+
+/** `pgn` with the reader's side as the last of its tags. */
+export function withSide(pgn, side) {
+  const [, tags, rest] = pgn.replace(/^\[PrepForgeSide\b.*\]\r?\n/m, "").match(/^((?:\s*\[.*\][^\S\n]*(?:\n|$))*)([^]*)$/);
+  return `${tags}[PrepForgeSide "${side}"]\n${rest}`;
+}

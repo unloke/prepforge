@@ -41,6 +41,52 @@ export function positions(rep) {
   return index;
 }
 
+// The plies one side played as its own repertoire for that colour has them. A repertoire
+// that starts later counts from the position it starts at.
+function preparedPlies(moves, reps, side) {
+  const plies = new Set();
+  if (!moves.length || !reps.length) return plies;
+  const keys = moves.map((move) => prepKey(move.fen_before));
+  for (const rep of reps) {
+    if (side && rep.color !== side) continue;
+    const start = keys.indexOf(prepKey(rep.rootFen));
+    if (start < 0) continue;
+    const index = positions(rep);
+    for (const [i, move] of moves.entries()) {
+      if (i < start || move.side !== rep.color) continue;
+      if (index.get(keys[i])?.some((entry) => entry.moves.some(({ child }) => child.uci === move.uci))) plies.add(Number(move.ply));
+    }
+  }
+  return plies;
+}
+
+// What the engine calls a move that is no more than playable. Best, great and brilliant say more.
+const BOOK_OVER = new Set(["excellent", "good", "inaccuracy", "mistake", "blunder", "missed_win"]);
+
+/**
+ * Show the reader's prepared moves as book: a gambit from their own repertoire is a
+ * choice, not a mistake. Only what the page shows changes: the evaluation stays, the
+ * engine's grade is kept beside it (`engine_grade`) and comes back when the move leaves
+ * the book. Returns whether any grade changed.
+ */
+export function gradePrepared(analysis, reps, side) {
+  const moves = analysis?.moves || [];
+  const prepared = preparedPlies(moves, reps, side);
+  const points = new Map((analysis?.eval_graph || []).map((point) => [Number(point.ply), point]));
+  let changed = false;
+  for (const move of moves) {
+    const engineGrade = move.engine_grade ?? move.classification;
+    const grade = prepared.has(Number(move.ply)) && BOOK_OVER.has(engineGrade) ? "book" : engineGrade;
+    if (grade === move.classification) continue;
+    changed = true;
+    move.engine_grade = engineGrade;
+    move.classification = grade;
+    const point = points.get(Number(move.ply));
+    if (point) point.classification = grade;
+  }
+  return changed;
+}
+
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 
 // The final prepared position determines the departure. Earlier detours

@@ -134,7 +134,7 @@ describe("Recall source ownership", () => {
     const h = harness();
     h.pending.resolve(saved("black-self"));
     await h.recallAnalysis("black-self", { white: "Opponent", black: "Self" });
-    expect(h.deps.orientAnalysisForSelf).toHaveBeenCalledWith("Opponent", "Self");
+    expect(h.deps.orientAnalysisForSelf).toHaveBeenCalledWith("Opponent", "Self", [], undefined);
   });
 
   it("retrying the displayed review preserves the current variation and batch", async () => {

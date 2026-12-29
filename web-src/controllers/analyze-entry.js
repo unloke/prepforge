@@ -316,7 +316,7 @@ export async function recallAnalysis(gameId, listItem = null, { sourceSeq = inva
     analysisState.analysis = payload;
     const pgnInput = document.getElementById("pgn-input");
     if (pgnInput) pgnInput.value = payload.pgn || "";
-    orientAnalysisForSelf(payload.white, payload.black);
+    orientAnalysisForSelf(payload.white, payload.black, [], payload.pgn);
     resetAnalysisVariations();
     if (payload.pgn) {
       const parsed = parsePgn(payload.pgn);

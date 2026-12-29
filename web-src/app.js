@@ -77,7 +77,7 @@ import { engineWidget, setEngineOn, syncEngineForView, engineWantedIn,
 import { preloadCoach } from "./coach/coach-loader.js";
 import { createAccountEntry } from "./account-entry.js";
 import { bindEvalChart, createAnalyzeView, ensureAnalyzeView, ensureMoveTreeRenderer, preloadAnalyzeView,
-  renderAnalysisTree, analyzeView, refreshReportFromBook } from "./views/analyze-loader.js";
+  renderAnalysisTree, analyzeView, refreshReportFromBook, repaintAnalysisSide } from "./views/analyze-loader.js";
 import { readTextFile } from "./read-text-file.js";
 import { createAnalyzeEntry, analysisRecallSeq } from "./controllers/analyze-entry.js";
 
@@ -146,6 +146,7 @@ const noteLichessActivity = viaAccount("noteLichessActivity");
 const lichessAccounts = viaAccount("lichessAccounts");
 const orientAnalysisForSelf = viaAccount("orientAnalysisForSelf");
 const analysisSelfSide = viaAccount("analysisSelfSide");
+const claimAnalysisSide = viaAccount("claimAnalysisSide");
 const orientAnalysisFromPgn = viaAccount("orientAnalysisFromPgn");
 
 let analyzeEntry = null;
@@ -961,7 +962,7 @@ const resumeAnalysis = viaAnalyzeSession("resumeAnalysis");
 // (controllers/analyze-restore.js); this binds it to the session's entry points.
 const { restoreAnalyzeSession, restoreAnalysisNodePath } = createAnalyzeRestore({
   analysisState, loadReturnState, loadPgnIntoAnalyze, showAnalysisPly,
-  selectAnalysisNodePath, setStatus, recallAnalysis: viaAnalyzeEntry("recallAnalysis"),
+  selectAnalysisNodePath, setStatus, orientAnalysisFromPgn, recallAnalysis: viaAnalyzeEntry("recallAnalysis"),
   rebuildAnalysisVariations: viaAnalyzeSession("rebuildAnalysisVariations"),
 });
 
@@ -1410,7 +1411,7 @@ function bindEvents() {
   }
 
   // Board flip + skip
-  document.getElementById("analysis-flip").addEventListener("click", () => boards.analysis.flip());
+  document.getElementById("analysis-flip").addEventListener("click", () => flipBoard(boards.analysis));
   document.getElementById("build-flip").addEventListener("click", () => boards.build.flip());
   document.getElementById("train-flip").addEventListener("click", () => boards.train.flip());
 
@@ -1490,10 +1491,17 @@ function bindEvents() {
       const board = activeBoardController();
       if (board) {
         event.preventDefault();
-        board.flip();
+        flipBoard(board);
       }
     }
   });
+}
+
+// Turning an Analyze game round can also say whose side the reader is on.
+function flipBoard(board) {
+  board.flip();
+  const drilling = document.getElementById("view-analyze").hasAttribute("data-review-replay");
+  if (board === boards.analysis && !drilling && claimAnalysisSide(board.orientation)) void repaintAnalysisSide().catch(() => {});
 }
 
 async function init() {

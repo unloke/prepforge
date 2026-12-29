@@ -19,7 +19,7 @@ import { parsePgn } from "../analyze-pgn.js";
 export function createAnalyzeRestore(deps) {
   const {
     analysisState, loadReturnState, loadPgnIntoAnalyze, showAnalysisPly,
-    selectAnalysisNodePath, setStatus, recallAnalysis, rebuildAnalysisVariations,
+    selectAnalysisNodePath, setStatus, orientAnalysisFromPgn, recallAnalysis, rebuildAnalysisVariations,
   } = deps;
 
   // A saved review comes back by id (grades, eval chart, report), with the
@@ -57,6 +57,7 @@ export function createAnalyzeRestore(deps) {
       if (input) input.value = pgn;
       const loaded = await loadPgnIntoAnalyze(pgn, { goToEnd: false, quiet: true }).catch(() => false);
       if (!loaded) return;
+      orientAnalysisFromPgn(pgn);
     }
     const node = urlNode || saved?.node;
     if (node && node !== ANALYSIS_ROOT_PATH) {

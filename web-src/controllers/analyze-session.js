@@ -1104,7 +1104,7 @@ async function runAnalysis(options = {}) {
         const nodePath = (!userSelectedPath || userSelectedPath === ANALYSIS_ROOT_PATH) && payload.moves?.length
           ? null
           : (userSelectedPath || ANALYSIS_ROOT_PATH);
-        analysisState.analysis = Object.assign(payload, { pgn: gamePgn });
+        analysisState.analysis = Object.assign(payload, { pgn: analysisState.analysis?.pgn || gamePgn });
         analysisState.analysisTree = analysisState.liveGrades = null;
         engineLifecycleMark("analyze-render-start", tAnalyze);
         await timed("render", () => renderAnalysis(payload, { sourceSeq: seq }));

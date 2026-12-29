@@ -483,11 +483,12 @@ def import_signature(game: Game) -> str:
     """A provider game or a canonical local PGN, independent of engine analysis.
 
     The PGN reader has already serialized the movetext (including annotations
-    and variations). Sort headers separately so tag order does not matter.
+    and variations). Sort headers separately so tag order does not matter. The start
+    position is compared on its own, and which side the reader took is not the game.
     """
     if game.lichess_id:
         return "lichess:" + game.lichess_id
-    headers = {k: v for k, v in game.tags.items() if k not in ("FEN", "SetUp")}
+    headers = {k: v for k, v in game.tags.items() if k not in ("FEN", "SetUp", "PrepForgeSide")}
     body = (game.pgn or "").partition("\n\n")[2]
     return json.dumps([game.initial_fen, headers, body, game_uci_blob(game)], sort_keys=True)
 

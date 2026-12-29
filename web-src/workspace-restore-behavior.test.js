@@ -37,7 +37,7 @@ function runtime(extra = {}) {
     ...asSlices(context.appState), loadReturnState: context.loadReturnState,
     loadPgnIntoAnalyze: context.loadPgnIntoAnalyze, showAnalysisPly: context.showAnalysisPly,
     selectAnalysisNodePath: context.selectAnalysisNodePath || (async () => false),
-    setStatus: context.setStatus || vi.fn(),
+    setStatus: context.setStatus || vi.fn(), orientAnalysisFromPgn: context.orientAnalysisFromPgn || vi.fn(),
     recallAnalysis: context.recallAnalysis || vi.fn(async () => false),
     rebuildAnalysisVariations: context.rebuildAnalysisVariations || vi.fn(async () => true),
   }));

@@ -128,6 +128,16 @@ export function refreshReportFromBook(force = false) {
   }).catch(() => {});
 }
 
+// The reader's side changed under the open game: the report, the book and the coach follow it.
+export async function repaintAnalysisSide() {
+  const view = await ensureAnalyzeView();
+  const moves = analysisState.analysis?.moves;
+  if (!moves) return;
+  view.renderAnalysisTree(moves);
+  view.renderReport(moves);
+  await selectAnalysisNode(analysisState.analysisCurrentNodeId || "root");
+}
+
 function analysisTreeHasContent(movesArg) {
   const moves = movesArg || (analysisState.analysis ? analysisState.analysis.moves : []);
   if (moves && moves.length) return true;
