@@ -258,8 +258,9 @@ function harness() {
     let analysisRecallSeq = 0;
     // The real rule: a new source ends the batch and bumps the epoch.
     const invalidateAnalysisSource = () => { analysisState.analysisMultiPgn = null; return ++analysisRecallSeq; };
-    const switchBatchAnalysis = createBatchSwitcher({ analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource,
-      sourceIsCurrent: seq => seq === analysisRecallSeq, isBusy: () => notices.isBusy(), setStatus });
+    let batchRun = null;
+    const switchBatchAnalysis = createBatchSwitcher({ running: () => batchRun, openLocalReport: async () => true, analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource,
+      sourceIsCurrent: seq => seq === analysisRecallSeq, isBusy: () => analysisState.analysisBusy || notices.isBusy(), setStatus });
     ${functions}
     return { runAnalysis, renderImportPicker, rebuildAnalysisVariations, loadPgnIntoAnalyze };
   `);
@@ -410,6 +411,28 @@ describe("a multi-game paste analyzes one game at a time", () => {
     h.input.value = G2;
     await h.runAnalysis();
     expect(during.moves.map((m) => m.san)).toEqual(["d4", "d5", "c4", "e6"]);
+  });
+
+  it("opens a finished game while the rest of the batch is reviewed", async () => {
+    const h = harness();
+    h.input.value = PASTE;
+    let opened = false;
+    h.deps.notices.updateJob.mockImplementation(() => {
+      const options = String(h.pickerHost.innerHTML);
+      if (opened || !options.includes("Alice vs Bob, ready")) return;
+      opened = true; // game 2 is being searched
+      h.select.value = "1";
+      h.select.listeners.change();
+      expect(h.deps.setStatus).toHaveBeenLastCalledWith("Game 2 is not reviewed yet");
+      h.deps.recallAnalysis.mockResolvedValueOnce(true);
+      h.select.value = "0";
+      h.select.listeners.change();
+      expect(h.deps.recallAnalysis).toHaveBeenCalledWith("game-1", expect.objectContaining({ white: "Alice" }), expect.any(Object));
+    });
+    await h.runAnalysis({ mode: "multi" });
+    expect(opened).toBe(true);
+    expect(h.deps.notices.completeJob).toHaveBeenCalledWith({ title: "Batch finished", message: "2/2 ready" });
+    expect(h.posts.filter((post) => post.mode === "multi")).toHaveLength(1);
   });
 
   it("a picker left on screen cannot post an index into a box that no longer holds the paste", async () => {

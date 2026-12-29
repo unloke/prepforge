@@ -63,7 +63,10 @@ async function openLocalReport(payload, seq) {
   return seq === analysisRecallSeq;
 }
 
-const switchBatchAnalysis = createBatchSwitcher({ openLocalReport, analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource,
+// The batch being reviewed: whether its picker may open a finished game meanwhile, and the
+// source it goes on under once it has.
+let batchRun = null;
+const switchBatchAnalysis = createBatchSwitcher({ running: () => batchRun, openLocalReport, analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource,
   sourceIsCurrent: (seq) => seq === analysisRecallSeq,
   isBusy: () => analysisState.analysisBusy || notices.isBusy(), setStatus });
 
@@ -763,7 +766,7 @@ async function runAnalysis(options = {}) {
     const source = options.fromBatch ? analysisState.analysisMultiPgn : document.getElementById("pgn-input").value;
     if (analysisOwnerId === currentOwnerId() && source?.trim() === pgn) return runAnalysis(options);
   })) return;
-  const seq = invalidateAnalysisSource();
+  let seq = invalidateAnalysisSource();
   // Keep the batch this run belongs to (a picker switch re-posts it): the
   // invalidation above dropped it because a new source normally ends it.
   analysisState.analysisMultiPgn = batchPgn || (importMode === "multi" ? pgn : null);
@@ -831,6 +834,8 @@ async function runAnalysis(options = {}) {
     const batch = summary?.total_games > 1;
     const selected = summary.games[summary.selected_index];
     const queue = [selected];
+    // Only the selected game draws on the page; the rest are reviewed behind whatever is open.
+    batchRun = batch ? { free: () => !!selected.review, follow: (next) => { seq = next; } } : null;
     if (batch && !options.fromBatch) {
       queue.push(...summary.games.filter((g) => g !== selected && g.status !== "failed"));
     }
@@ -1208,6 +1213,7 @@ async function runAnalysis(options = {}) {
       renderImportPicker(activeSummary, importMode);
     }
     analysisState.analysisBusy = false;
+    if (current()) batchRun = null;
     if (batchNext) void runAnalysis({ mode: "multi" });
   }
 }
