@@ -149,7 +149,7 @@
                 </div>
               </div>
               <div class="board-stack">
-                <div class="chessboard" id="analysis-board" data-testid="analysis-board"></div>
+                <div class="chessboard" id="analysis-board" data-testid="analysis-board" role="group" aria-label="Chessboard" aria-describedby="board-keys"></div>
                 <svg class="annotations" id="analysis-annotations"></svg>
               </div>
             </div>
@@ -326,7 +326,7 @@
                 </div>
               </div>
               <div class="board-stack">
-                <div class="chessboard" id="build-board" data-testid="build-board"></div>
+                <div class="chessboard" id="build-board" data-testid="build-board" role="group" aria-label="Chessboard" aria-describedby="board-keys"></div>
                 <svg class="annotations" id="build-annotations"></svg>
               </div>
             </div>
@@ -452,7 +452,7 @@
             </div>
             <div class="study-board-frame">
               <div class="board-stack">
-                <div class="chessboard" id="train-board" data-testid="train-board"></div>
+                <div class="chessboard" id="train-board" data-testid="train-board" role="group" aria-label="Chessboard" aria-describedby="board-keys"></div>
                 <svg class="annotations" id="train-annotations"></svg>
               </div>
             </div>
@@ -1147,6 +1147,7 @@
       </div>
     </div>
 
+    <p id="board-keys" hidden>Type a square, such as e2, and press Enter to pick up its piece. Type the square it goes to and press Enter.</p>
     <div class="notices" id="notices" data-testid="notices" role="region" aria-label="Notifications">
       <div class="undo-toast" id="build-undo" data-testid="build-undo" role="status" aria-live="polite" hidden></div>
     </div>

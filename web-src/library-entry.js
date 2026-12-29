@@ -120,7 +120,7 @@ function showLibraryStart(on, mount) {
   view.toggleAttribute("data-start", on);
   if (!on) return void libraryStart?.stop();
   if (!libraryStart) {
-    view.insertAdjacentHTML("beforeend", html`<div class="study start-stage" data-testid="library-start"><div class="board-area"><div class="board-stack"><div class="chessboard" id="start-board"></div><svg class="annotations" id="start-annotations"></svg></div></div><section class="opening-start"></section></div>`);
+    view.insertAdjacentHTML("beforeend", html`<div class="study start-stage" data-testid="library-start"><div class="board-area"><div class="board-stack"><div class="chessboard" id="start-board" role="group" aria-label="Chessboard" aria-describedby="board-keys"></div><svg class="annotations" id="start-annotations"></svg></div></div><section class="opening-start"></section></div>`);
     const board = hooks.createBoard({ boardId: "start-board", overlayId: "start-annotations", onMove: (uci) => libraryStart.play(uci) });
     libraryStart = mount(view.querySelector(".opening-start"), {
       ...drawOn(board), actions: startActions, active: () => appState.currentView === "dashboard",
