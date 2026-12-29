@@ -23,6 +23,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     PrimaryKeyConstraint,
+    SmallInteger,
     Table,
     Text,
     UniqueConstraint,
@@ -329,6 +330,8 @@ opening_nodes = Table(
     Column("card_key", Text),
     Column("engine_evaluation_id", Integer, ForeignKey("engine_evaluations.id")),
     Column("maia_probability", Float),
+    # Place among the moves of the same position; empty means first.
+    Column("sibling_order", SmallInteger),
     Column("is_mainline", Integer, nullable=False),
     Column("is_user_prepared_move", Integer, nullable=False),
     Column("is_enabled", Integer, nullable=False),

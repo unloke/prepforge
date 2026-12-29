@@ -59,6 +59,7 @@ def opening_node_to_json(node: OpeningNode, depth: int) -> Dict[str, Any]:
         "comment": node.comment,
         "arrows": list(node.arrows),
         "circles": list(node.circles),
+        **({"order": node.sibling_order} if node.sibling_order else {}),
     }
 
 

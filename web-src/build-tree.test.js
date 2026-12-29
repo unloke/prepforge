@@ -126,3 +126,11 @@ it("finds the main line that runs on from a position", () => {
   // From a sideline it follows that line, not the trunk.
   expect(ids("side")).toEqual(["s1"]);
 });
+
+it("keeps the stored order of replies, the main one first and an unsaved one last", () => {
+  const at = (id, extra) => ({ id, parent_id: "root", ...extra });
+  const order = (...children) => indexTree([{ id: "root", parent_id: null }, ...children]).get("root").map((n) => n.id);
+  // A restored or changed move arrives at the end of the list.
+  expect(order(at("tmp-1"), at("c", { order: 2 }), at("b", { order: 1 }), at("a"))).toEqual(["a", "b", "c", "tmp-1"]);
+  expect(order(at("a"), at("b", { order: 1 }), at("c", { order: 2, is_mainline: true }))).toEqual(["c", "a", "b"]);
+});

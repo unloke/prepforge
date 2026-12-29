@@ -6,17 +6,23 @@ its revision, so devices catching up see discussions and reverts like any edit.
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import Connection
 
 from prepforge_chess.storage import sa_tables as t
+from prepforge_chess.storage.sa_tables import opening_nodes
 from prepforge_chess.storage.repositories.common import _json_load
 from prepforge_chess.storage.repositories.repertoires import RepertoireRepository, expand_op_node_row
 
 # The setting that holds the revision a user last marked read, per repertoire.
 ACTIVITY_SEEN = "activity.seen."
+# Which sibling is the main move and where a move stands among them follow later
+# edits beside it; neither stops an older edit from being undone.
+_PLACE = ("is_mainline", "sibling_order")
+# What a restored move hands to the one that was played again in its place.
+_NOTES = ("comment", "arrows_json", "circles_json", "tactical_warning", "strategic_idea", "typical_plan")
 _REVERT_CHUNK = 400
 _REVERT_INSERT_CHUNK = 40
 
@@ -80,59 +86,114 @@ class CollaborationRepository(RepertoireRepository):
             if after is None:
                 if row is not None:
                     raise RevertConflict("A deleted move has been restored or replaced. Refresh activity.")
-            elif row is None or any(row[key] != value for key, value in after.items()):
+            elif row is None or any(row[key] != value for key, value in after.items() if key not in _PLACE):
                 raise RevertConflict("These moves were edited again. Review the newer edit first.")
         rep = conn.execute(select(t.repertoires).where(t.repertoires.c.id == rid)).mappings().one()
         for key, change in metadata.items():
             if rep[key] != change["after"]:
                 raise RevertConflict("The repertoire was renamed or changed again. Review the newer edit first.")
-        removing = {node_id for node_id, change in delta.items() if change["before"] is None}
+        removing = sorted(node_id for node_id, change in delta.items() if change["before"] is None)
+        gone = set(removing)
+        if any(child["id"] not in gone for child in self._children_of(conn, removing)):
+            raise RevertConflict("New moves continue this line. Remove those continuations first.")
         restoring = {
             node_id: expand_op_node_row(change["before"], rid, node_id)
             for node_id, change in delta.items()
             if change["after"] is None
         }
-        removing_list = sorted(removing)
-        if removing:
-            for offset in range(0, len(removing_list), _REVERT_CHUNK):
-                chunk = removing_list[offset:offset + _REVERT_CHUNK]
-                child_ids = conn.scalars(
-                    select(t.opening_nodes.c.id).where(t.opening_nodes.c.parent_id.in_(chunk))
-                ).all()
-                if any(cid not in removing for cid in child_ids):
-                    raise RevertConflict("New moves continue this line. Remove those continuations first.")
-        for row in restoring.values():
-            parent = row["parent_id"]
-            if parent not in restoring and not conn.scalar(select(t.opening_nodes.c.id).where(
-                t.opening_nodes.c.id == parent, t.opening_nodes.c.repertoire_id == rid)):
-                raise RevertConflict("The parent line is missing. Restore its deletion first.")
-        # Inserts follow parents; partial updates only undo the fields this op wrote.
-        pending = dict(restoring)
-        while pending:
-            ready = [node_id for node_id, row in pending.items() if row["parent_id"] not in pending]
-            if not ready:
-                raise RevertConflict("This edit cannot restore a valid move tree.")
-            for offset in range(0, len(ready), _REVERT_INSERT_CHUNK):
-                conn.execute(
-                    t.opening_nodes.insert(),
-                    [pending.pop(node_id) for node_id in ready[offset:offset + _REVERT_INSERT_CHUNK]],
-                )
+        nodes = opening_nodes
+        # Partial updates only undo the fields this op wrote.
         for node_id, change in delta.items():
             if change["before"] is not None and change["after"] is not None:
-                conn.execute(update(t.opening_nodes).where(t.opening_nodes.c.id == node_id).values(**change["before"]))
-        if removing:
-            # Deleting a parent can cascade into nodes in any later batch.
-            for offset in range(0, len(removing_list), _REVERT_CHUNK):
-                chunk = removing_list[offset:offset + _REVERT_CHUNK]
-                conn.execute(delete(t.opening_nodes).where(t.opening_nodes.c.id.in_(chunk)))
+                undo = {key: value for key, value in change["before"].items()
+                        if key not in _PLACE or current[node_id][key] == change["after"][key]}
+                if undo:
+                    conn.execute(update(nodes).where(nodes.c.id == node_id).values(**undo))
+        restored = self._restore_rows(conn, rid, restoring, current)
+        # Deleting a parent can cascade into nodes in any later batch.
+        for offset in range(0, len(removing), _REVERT_CHUNK):
+            conn.execute(delete(nodes).where(nodes.c.id.in_(removing[offset:offset + _REVERT_CHUNK])))
+        placed = self._node_rows(conn, rid, restored)
+        self._settle_main_moves(
+            conn, {row["parent_id"] for row in (*current.values(), *placed.values())} - {None}, restored, current)
         old_meta = {key: rep[key] for key in metadata}
         if metadata:
             conn.execute(update(t.repertoires).where(t.repertoires.c.id == rid).values(
                 **{key: change["before"] for key, change in metadata.items()}))
-        self.bump_revision(conn, rid, nodes=set(delta) - removing, removed=removing,
+        self.bump_revision(conn, rid, nodes=(set(current) | restored) - gone, removed=removing,
                            before=current, meta=bool(metadata), metadata_before=old_meta,
                            reverted_revision=revision)
-        return removing_list
+        return removing
+
+    @staticmethod
+    def _children_of(conn: Connection, parents: Iterable[str]) -> List[Dict[str, Any]]:
+        ids, rows = list(parents), []
+        for offset in range(0, len(ids), _REVERT_CHUNK):
+            rows.extend(dict(row) for row in conn.execute(select(opening_nodes).where(
+                opening_nodes.c.parent_id.in_(ids[offset:offset + _REVERT_CHUNK]))).mappings())
+        return rows
+
+    def _restore_rows(
+        self, conn: Connection, rid: str, rows: Dict[str, Dict[str, Any]], touched: Dict[str, Dict[str, Any]],
+    ) -> Set[str]:
+        """Put deleted moves back, parents first. A move played again since joins the
+        one that is there now: its notes fill what that one lacks and its line goes
+        on from it. Returns the ids put back; ``touched`` gets the joined rows as
+        they were."""
+        nodes, below = opening_nodes, {}
+        for node_id, row in rows.items():
+            below.setdefault(row["parent_id"], []).append(node_id)
+        roots = [parent for parent in below if parent not in rows]
+        if len(self._node_rows(conn, rid, roots)) != len(roots):
+            raise RevertConflict("The parent line is missing. Restore its deletion first.")
+        now_at: Dict[str, str] = {}
+        put_back: Set[str] = set()
+        level = [node_id for parent in roots for node_id in below[parent]]
+        while level:
+            placed = [{**rows[node_id], "parent_id": now_at.get(rows[node_id]["parent_id"], rows[node_id]["parent_id"])}
+                      for node_id in level]
+            there = {(child["parent_id"], child["uci"]): child
+                     for child in self._children_of(conn, {row["parent_id"] for row in placed} - put_back)}
+            fresh = []
+            for row in placed:
+                twin = there.get((row["parent_id"], row["uci"]))
+                if twin is None:
+                    fresh.append(row)
+                    continue
+                now_at[row["id"]] = twin["id"]
+                joined = {key: row[key] for key in _NOTES if row[key] is not None and twin[key] is None}
+                if row["comment"] and twin["comment"] and row["comment"] != twin["comment"]:
+                    joined["comment"] = f"{twin['comment']}\n\n{row['comment']}"
+                if row["is_user_prepared_move"] and not twin["is_user_prepared_move"]:
+                    joined["is_user_prepared_move"] = 1
+                if joined:
+                    touched.setdefault(twin["id"], twin)
+                    conn.execute(update(nodes).where(nodes.c.id == twin["id"]).values(**joined))
+            for offset in range(0, len(fresh), _REVERT_INSERT_CHUNK):
+                conn.execute(nodes.insert(), fresh[offset:offset + _REVERT_INSERT_CHUNK])
+            put_back.update(row["id"] for row in fresh)
+            level = [child for node_id in level for child in below.get(node_id, ())]
+        return put_back
+
+    def _settle_main_moves(
+        self, conn: Connection, parents: Set[str], restored: Set[str], touched: Dict[str, Dict[str, Any]],
+    ) -> None:
+        """Leave one main move per position: the one chosen since stands before a
+        restored one."""
+        by_parent: Dict[str, List[Dict[str, Any]]] = {}
+        for child in self._children_of(conn, parents):
+            by_parent.setdefault(child["parent_id"], []).append(child)
+        for children in by_parent.values():
+            children.sort(key=lambda row: (row["sibling_order"] or 0, row["id"]))
+            main = min(children, key=lambda row: (
+                not row["is_enabled"], not row["is_mainline"], row["id"] in restored))
+            for child in children:
+                wanted = int(child is main)
+                if child["is_mainline"] != wanted and (child["is_mainline"] or child["is_enabled"]):
+                    if child["id"] not in restored:
+                        touched.setdefault(child["id"], child)
+                    conn.execute(update(opening_nodes).where(
+                        opening_nodes.c.id == child["id"]).values(is_mainline=wanted))
 
     # -------------------------------------------------------------- discussions
 

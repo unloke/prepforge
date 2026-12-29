@@ -25,8 +25,14 @@ Owners can invert an operation with a recorded difference. Restoration checks
 that the affected fields still equal the operation's result; unrelated later
 fields survive. Removing an added node is refused if a later continuation would
 be cascaded away. Deleted parents are restored before children, and a missing
-parent blocks restoration. The inverse is itself logged. Training history is
+parent blocks restoration. A deleted move that was played again since joins the
+one that is there now: the two notes stand together and the restored line goes on
+from it. The inverse is itself logged. Training history is
 not reconstructed. Events without a stored inverse have no Restore action.
+
+The moves of one position keep the order they were added in: `sibling_order` counts
+from the second move on, and empty means first. One of them at most is the main
+move; when it is deleted the next enabled one takes over in the same edit.
 
 `position_threads` is scoped by repertoire and canonical position, and has no
 node foreign key. The key uses piece placement, side to move, castling rights

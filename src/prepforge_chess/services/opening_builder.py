@@ -55,6 +55,22 @@ class PlanSummary:
     high_probability_unprepared: int = 0
 
 
+def make_main(parent: OpeningNode, node: OpeningNode) -> None:
+    """``node`` is the main move of its position, and the only one."""
+    for child in parent.children:
+        child.is_mainline = child is node
+
+
+def cut_subtree(parent: OpeningNode, node: OpeningNode) -> Optional[OpeningNode]:
+    """Take ``node`` out of the tree. Where it was the main move the next one takes
+    over and is returned, so the trunk never depends on the order rows are read in."""
+    parent.children = [child for child in parent.children if child is not node]
+    heir = next((child for child in parent.children if child.is_enabled), None) if node.is_mainline else None
+    if heir is not None:
+        make_main(parent, heir)
+    return heir
+
+
 def child_by_uci(node: OpeningNode, move_uci: str) -> Optional[OpeningNode]:
     return next((child for child in node.children if child.move and child.move.uci == move_uci), None)
 
@@ -249,8 +265,11 @@ class OpeningBuilderService:
             tags=tags or [],
             source=source,
         )
+        before = self._node_snapshot(parent)
         parent.children.append(child)
-        self.repository.save_changed_nodes(repertoire, [child])
+        if is_mainline:
+            make_main(parent, child)
+        self.repository.save_changed_nodes(repertoire, self._changed_nodes(parent, before))
         return child
 
     def apply_generation_plan(
@@ -330,7 +349,7 @@ class OpeningBuilderService:
                 "digest": digest, "id_map": self.applied_plan_id_map, "summary": asdict(summary),
             })
         self.repository.save_changed_nodes(
-            repertoire, self._changed_nodes(repertoire, before), receipt=receipt
+            repertoire, self._changed_nodes(repertoire.root_node, before), receipt=receipt
         )
         return repertoire, summary
 
@@ -453,6 +472,8 @@ class OpeningBuilderService:
                     source=MoveSource.MANUAL,
                 )
                 parent.children.append(child)
+                if is_mainline:
+                    make_main(parent, child)
                 nodes_by_id[child.id] = child
                 temp_to_node[temp_id] = child
                 temp_depth[temp_id] = child_depth
@@ -466,7 +487,8 @@ class OpeningBuilderService:
             raise
 
         receipt = (*receipt_target, {"id_map": id_map}) if receipt_target else None
-        self.repository.save_changed_nodes(repertoire, self._changed_nodes(repertoire, before), receipt=receipt)
+        self.repository.save_changed_nodes(
+            repertoire, self._changed_nodes(repertoire.root_node, before), receipt=receipt)
         return repertoire, summary, id_map
 
     @staticmethod
@@ -480,10 +502,10 @@ class OpeningBuilderService:
             for node in root.walk()
         }
 
-    def _changed_nodes(self, repertoire: Repertoire, before: dict) -> List[OpeningNode]:
-        """Nodes added or edited since ``before`` was snapshotted."""
-        after = self._node_snapshot(repertoire.root_node)
-        return [node for node in repertoire.root_node.walk() if before.get(node.id) != after[node.id]]
+    def _changed_nodes(self, root: OpeningNode, before: dict) -> List[OpeningNode]:
+        """Nodes under ``root`` added or edited since ``before`` was snapshotted."""
+        after = self._node_snapshot(root)
+        return [node for node in root.walk() if before.get(node.id) != after[node.id]]
 
     @staticmethod
     def _index_subtree(anchor: OpeningNode) -> Tuple[dict, dict]:
@@ -661,9 +683,7 @@ class OpeningBuilderService:
             node.is_mainline = True
         else:
             parent = self._find_node_or_raise(repertoire.root_node, node.parent_id)
-            for child in parent.children:
-                child.is_mainline = child.id == node.id
-            node.is_mainline = True
+            make_main(parent, node)
         self.repository.update_opening_nodes(repertoire_id, [
             {"id": child.id, "is_mainline": child.is_mainline}
             for child in (parent.children if node.parent_id is not None else [node])
@@ -749,8 +769,8 @@ class OpeningBuilderService:
             raise ValueError("cannot delete the root position")
         parent = self._find_node_or_raise(repertoire.root_node, node.parent_id)
         removed_ids = [target.id for target in node.walk()]
-        parent.children = [child for child in parent.children if child.id != node_id]
-        delete_repertoire_subtree(self.repository, repertoire_id, removed_ids)
+        heir = cut_subtree(parent, node)
+        delete_repertoire_subtree(self.repository, repertoire_id, removed_ids, promoted=[heir.id] if heir else [])
         return parent.id
 
     def delete_nodes_batch(self, repertoire_id: str, node_ids: List[str], *, receipt_target: Optional[tuple] = None) -> List[str]:
@@ -772,6 +792,7 @@ class OpeningBuilderService:
             )
         repertoire = self._load_repertoire_or_raise(repertoire_id)
         removed_ids: List[str] = []
+        heirs: List[OpeningNode] = []
         for node_id in node_ids:
             if not node_id or not isinstance(node_id, str):
                 raise ValueError("each node id must be a non-empty string")
@@ -784,11 +805,12 @@ class OpeningBuilderService:
             if parent is None:
                 continue
             removed_ids.extend(target.id for target in node.walk())
-            parent.children = [c for c in parent.children if c.id != node_id]
+            heirs.append(cut_subtree(parent, node))
 
         receipt = (*receipt_target, {"removed_node_ids": removed_ids}) if receipt_target else None
         delete_repertoire_subtree(
-            self.repository, repertoire_id, removed_ids, receipt=receipt
+            self.repository, repertoire_id, removed_ids, receipt=receipt,
+            promoted=sorted({heir.id for heir in heirs if heir and heir.is_mainline} - set(removed_ids)),
         )
         return removed_ids
 

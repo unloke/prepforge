@@ -39,16 +39,15 @@ def adopt_owner(conn: Connection, source: str, target: str) -> None:
         return
     reach = scheduling_reach(repo.scheduling_rows(target, conn=conn))
     for key, (theirs, ours) in both.items():
-        joined = _join_card(repo, conn, target, ours, theirs, reach.get(key))
+        joined = _join_card(repo.card_reviews(conn, target, key), ours, theirs, reach.get(key))
         if joined is not ours:
             repo.write_training_progress(conn, progress=joined, owner_user_id=target)
 
 
-def _join_card(repo, conn, target, ours: TrainingProgress, theirs: TrainingProgress, reach) -> TrainingProgress:
+def _join_card(reviews: list, ours: TrainingProgress, theirs: TrainingProgress, reach) -> TrainingProgress:
     """One memory from both review logs, replayed in the order they were given. A
     log that does not reach back to the first answer can't be replayed; then the
     side that knows the move better stands."""
-    reviews = repo.card_reviews(conn, target, ours.card_key)
     if len(reviews) == ours.attempts + theirs.attempts:
         joined = TrainingProgress(node_id="", card_key=ours.card_key)
         for reviewed_at, rating in reviews:

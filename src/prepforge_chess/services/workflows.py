@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 from fsrs import Rating
 
@@ -69,6 +69,7 @@ def delete_repertoire_subtree(
     node_ids: List[str],
     *,
     receipt: Optional[tuple] = None,
+    promoted: Iterable[str] = (),
 ) -> None:
     """Delete nodes. The cards on them belong to the trainer and stay."""
     if not node_ids:
@@ -77,7 +78,7 @@ def delete_repertoire_subtree(
                 store.write_user_setting(conn, *receipt)
         return
     with store.edit_transaction() as conn:
-        store.remove_opening_nodes(conn, repertoire_id, node_ids)
+        store.remove_opening_nodes(conn, repertoire_id, node_ids, promoted=promoted)
         if receipt is not None:
             store.write_user_setting(conn, *receipt)
 

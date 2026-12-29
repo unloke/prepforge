@@ -55,6 +55,7 @@ _OP_NODE_DEFAULTS: Dict[str, Any] = {
     "card_key": None,
     "engine_evaluation_id": None,
     "maia_probability": None,
+    "sibling_order": None,
     "is_mainline": 0,
     "is_user_prepared_move": 0,
     "is_enabled": 1,
@@ -67,6 +68,18 @@ _OP_NODE_DEFAULTS: Dict[str, Any] = {
     "typical_plan": None,
     "source": "manual",
 }
+
+
+def _number_children(root: OpeningNode, parents: Optional[set] = None) -> None:
+    """Give each child that has no place yet the one after the sibling before it."""
+    for node in root.walk():
+        if parents is not None and node.id not in parents:
+            continue
+        last = -1
+        for child in node.children:
+            if child.sibling_order is None and last >= 0:
+                child.sibling_order = last + 1
+            last = max(last, child.sibling_order or 0)
 
 
 def compact_op_node_row(row: Mapping[str, Any]) -> Dict[str, Any]:
@@ -288,6 +301,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             ).scalar_one() > max_owned:
                 raise RepertoireQuotaExceeded(max_owned)  # rolls the insert back
             pos_cache: Dict[str, int] = {}
+            _number_children(repertoire.root_node)
             rows = self._build_opening_node_rows(
                 conn, repertoire.root_node.walk(), repertoire.color, pos_cache
             )
@@ -386,8 +400,9 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
     def save_changed_nodes(
         self, repertoire: Repertoire, nodes: List[OpeningNode], *, receipt: Optional[tuple] = None,
     ) -> None:
+        """Persist changed or new nodes; a new one takes the place after its siblings."""
         repertoire_id = repertoire.id
-        """Persist changed or new nodes without walking the rest of the tree."""
+        _number_children(repertoire.root_node, {node.parent_id for node in nodes if node.sibling_order is None})
         if not nodes:
             if receipt is not None:
                 with self.edit_transaction() as conn:
@@ -445,7 +460,9 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         """
         nodes: Dict[str, OpeningNode] = {}
         arriving_uci: Dict[str, Optional[str]] = {}
-        for row in node_rows:
+        main: Dict[str, OpeningNode] = {}
+        # Reading in no order let an updated row change places on PostgreSQL.
+        for row in sorted(node_rows, key=lambda row: (row["sibling_order"] or 0, -row["is_mainline"], row["id"])):
             arriving_uci[row["id"]] = row["uci"]
             nodes[row["id"]] = OpeningNode(
                 id=row["id"],
@@ -456,6 +473,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 side_to_move=Color.WHITE,
                 engine_evaluation=evals.get(row["engine_evaluation_id"]),
                 maia_probability=row["maia_probability"],
+                sibling_order=row["sibling_order"],
                 stored_card_key=row["card_key"],
                 is_mainline=_int_to_bool(row["is_mainline"]),
                 is_user_prepared_move=_int_to_bool(row["is_user_prepared_move"]),
@@ -469,6 +487,15 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 typical_plan=row["typical_plan"],
                 source=MoveSource(row["source"]),
             )
+            # One main move per position, an enabled one if there is any.
+            node, rival = nodes[row["id"]], main.get(row["parent_id"])
+            if node.is_mainline and node.parent_id:
+                if rival is None or node.is_enabled and not rival.is_enabled:
+                    main[node.parent_id] = node
+                    if rival is not None:
+                        rival.is_mainline = False
+                else:
+                    node.is_mainline = False
 
         if hydrate:
             root_node = codec.hydrate_opening_tree(rep_row["root_fen"], nodes, arriving_uci)
@@ -936,16 +963,22 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         )))
         conn.execute(delete(t.repertoires).where(t.repertoires.c.id == repertoire_id))
 
-    def remove_opening_nodes(self, conn: Connection, repertoire_id: str, node_ids: List[str]) -> None:
-        """Delete nodes (their subtrees cascade) and log the op."""
-        before = self._node_rows(conn, repertoire_id, node_ids)
+    def remove_opening_nodes(
+        self, conn: Connection, repertoire_id: str, node_ids: List[str], *, promoted: Iterable[str] = (),
+    ) -> None:
+        """Delete nodes (their subtrees cascade) and log the op. ``promoted`` take
+        over as the main move where the deleted one was it."""
+        promoted = list(promoted)
+        before = self._node_rows(conn, repertoire_id, [*node_ids, *promoted])
         conn.execute(
             delete(t.opening_nodes).where(
                 t.opening_nodes.c.repertoire_id == repertoire_id,
                 t.opening_nodes.c.id.in_(node_ids),
             )
         )
-        self.bump_revision(conn, repertoire_id, removed=node_ids, before=before)
+        if promoted:
+            conn.execute(update(t.opening_nodes).where(t.opening_nodes.c.id.in_(promoted)).values(is_mainline=1))
+        self.bump_revision(conn, repertoire_id, nodes=promoted, removed=node_ids, before=before)
 
     def node_repertoire_ids(
         self, conn: Connection, repertoire_ids: Optional[Iterable[str]], node_ids: Iterable[Optional[str]],
@@ -977,6 +1010,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             "card_key": node.card_key if node.move and node.move.side_to_move is color else None,
             "engine_evaluation_id": engine_evaluation_id,
             "maia_probability": node.maia_probability,
+            "sibling_order": node.sibling_order,
             "is_mainline": _bool_to_int(node.is_mainline),
             "is_user_prepared_move": _bool_to_int(node.is_user_prepared_move),
             "is_enabled": _bool_to_int(node.is_enabled),
