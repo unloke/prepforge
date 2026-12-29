@@ -12,6 +12,7 @@ import "./touch.css";
 import "./phone-kit.css";
 import { resetViewScroll } from "./view-scroll.js";
 import { bindHoldToEnd, bindSheet } from "./phone/sheet.js";
+import { lowerSheetOnBack } from "./phone/detail-sheet.js";
 import { swapView } from "./view-swap.js";
 import { prefetchViews } from "./view-prefetch.js";
 import { paintPhoneTabs } from "./phone-tabs.js";
@@ -1391,8 +1392,8 @@ function bindEvents() {
     editBuildNote: (id) => buildLazy.current?.handleNodeContextAction("add_comment", id) });
   bindCommandPalette();
   installMoveLinks({ selectBuildNode, selectAnalysisNode, playAnalysisLine: viaAnalyzeSession("playAnalysisLine") });
-  window.addEventListener("popstate", () => {
-    void handleWorkspacePopstate();
+  window.addEventListener("popstate", (event) => {
+    if (!lowerSheetOnBack(event.state)) void handleWorkspacePopstate();
   });
   // Analyze takes a PGN file as well as a paste (Library imports from a file too).
   bindPgnInput(pgnOpenDeps);
