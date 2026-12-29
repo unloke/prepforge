@@ -49,7 +49,7 @@ const film = (every, count) => async (v) => { for (let i = 0; i < count; i++) { 
 const tell = async (v, what) => { await v.wait(1500); v.say({ after: what, ...(await v.read()) }); };
 // A man that may go there now, by square: the first of the wishes that the board in hand allows.
 const can = (v, wishes) => v.page.evaluate((list) => { const { main } = globalThis.simul; if (main.side || main.over) return null; Chess.load(main.fen); const all = Chess.legal(), sq = (s) => "abcdefgh"[s & 7] + ((s >> 3) + 1); Chess.weigh({ nodes: 9000 }); const ok = Chess.weigh({ nodes: 9000, margin: 60 }).sound; for (const w of list) if (ok.some((m) => `${sq(m.from)} ${sq(m.to)}` === w)) return w; const best = ok.map((m) => [Chess.natural(m), `${sq(m.from)} ${sq(m.to)}`]).sort((a, b) => b[0] - a[0])[0]; return best ? best[1] : null; }, wishes);
-const other = async (v, k) => { const p = await v.page.evaluate((n) => { const { tables, main } = globalThis.simul, t = tables.filter((o) => o !== main)[n]; return { x: t.x + t.s / 2, y: t.y + t.s / 2 }; }, k); await v.down(p); await v.wait(60); await v.up(p); };
+const other = async (v, k) => { const p = await v.page.evaluate((n) => { const { tables, main } = globalThis.simul, t = tables.filter((o) => o !== main).at(n % (tables.length - 1)); return { x: t.x + t.s / 2, y: t.y + t.s / 2 }; }, k); await v.down(p); await v.wait(60); await v.up(p); };
 const WANT = ["g1 f3", "f1 c4", "f1 b5", "e1 g1", "d2 d4", "b1 c3", "c1 g5", "c1 f4", "f1 e1", "a1 c1", "d1 e2"];
 const show = async (v) => {
   await v.wait(4300); await v.drag("e2 e4", { ms: 1100, hold: 300 }); await v.shot("split"); await v.wait(2300); await v.shot("answers");

@@ -15,9 +15,11 @@ function makeCore(C, BOOK, seed0) {
   const same = (a, b) => a.from === b.from && a.to === b.to && (a.pro || 0) === (b.pro || 0), id = (m) => m.from | m.to << 6;
   const usual = () => book.get(C.key()) || {};
   const draw = (list, weight) => { let sum = 0; const w = list.map((m) => { const x = weight(m); sum += x; return x; }); let r = rand() * sum; for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) return list[i]; } return list.at(-1); };
-  const FIRST = { e4: "e5 c5 e6 c6 Nf6 d6 g6", d4: "d5 Nf6 f5 e6 g6 d6 c6", c4: "e5 c5 Nf6 e6 c6 g6", Nf3: "d5 Nf6 c5 g6 e6 d6" }, firsts = new Map();
+  const FIRST = { e4: "e5 c5 g6 e6 d6 c6 Nf6", d4: "d5 Nf6 f5 e6 g6 d6 c6", c4: "e5 c5 Nf6 e6 c6 g6", Nf3: "d5 Nf6 c5 g6 e6 d6" }, firsts = new Map();
   for (const [m, list] of Object.entries(FIRST)) { C.load(C.start); C.play(C.legal().find((x) => C.san(x) === m)); firsts.set(C.key(), list.split(" ")); }
   const plain = (list, by) => list.reduce((top, m) => { const v = C.natural(m) + by(m) + rand() * 1.5; return !top || v > top.v ? { m, v } : top; }, null).m;
+  // A move that starts a quarrel: it takes, comes over the middle, or strikes at a man.
+  const loud = (m) => { const p = C.piece(m.from) & 7; if (C.piece(m.to) || m.to < 32) return true; const f = m.to & 7, hits = p === 1 ? [f > 0 ? m.to - 9 : -1, f < 7 ? m.to - 7 : -1] : []; return hits.some((s) => { const q = s >= 0 ? C.piece(s) : 0; return q > 1 && q < 8; }); };
   // An opponent's answer. `not` = what others answered to the very same position.
   function reply(fen, not = [], calm = 0) {
     C.load(fen);
@@ -25,14 +27,14 @@ function makeCore(C, BOOK, seed0) {
     const named = firsts.get(C.key());
     if (named) { const all = C.legal(), next = named.map((n) => all.find((m) => C.san(m) === n)).find((m) => !not.some((n) => same(m, n))); if (next) return next; }
     const known = usual(), fresh = (list) => list.filter((m) => !not.some((n) => same(m, n))), normal = fresh(close).filter((m) => known[id(m)] > 1);
-    if (normal.length) return draw(normal, (m) => known[id(m)]);
+    if (normal.length) return draw(normal, (m) => known[id(m)] * (calm && loud(m) ? 0.12 : 1));
     const list = fresh(close).length ? fresh(close) : fresh(sound);
-    return list.length ? plain(list, (m) => (same(m, best) ? 1.5 : 0) - (calm && (C.piece(m.to) || m.to < 32) ? calm : 0)) : best;
+    return list.length ? plain(list, (m) => (same(m, best) ? 1.5 : 0) - (calm && loud(m) ? calm : 0)) : best;
   }
   // White here: the prepared move, and every move that is good enough to follow.
   function ready(fen, wants = []) {
     C.load(fen);
-    const { best, sound, close, score } = C.weigh({ nodes: 20000, margin: 65, tight: 28 }); if (!best) return { own: null, fits: [], close: [], score };
+    const { best, sound, close, score } = C.weigh({ nodes: 20000, margin: 85, tight: 28 }); if (!best) return { own: null, fits: [], close: [], score };
     const known = usual(), normal = sound.filter((m) => known[id(m)] > 1).sort((x, y) => known[id(y)] - known[id(x)]);
     // What stands on the board in hand and not here yet comes first.
     const alike = close.filter((m) => wants.some((w) => same(w, m)));

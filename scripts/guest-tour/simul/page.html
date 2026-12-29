@@ -148,7 +148,7 @@ function lay() {
   const W = room.clientWidth, H = room.clientHeight, others = COUNT - 1; if (!W || (W === box.W && H === box.H)) return;
   const slots = []; let big, head;
   if (W < H) {
-    const top = 50, cols = others <= 3 ? others : others === 4 ? 4 : 3, rows = Math.ceil(others / cols), gap = 10, edge = 10, foot = 20;
+    const top = 50, cols = others <= 3 ? others : others === 4 ? 4 : 3, rows = Math.ceil(others / cols), gap = 8, edge = 8, foot = 20;
     let s = Math.min((W - 2 * edge - (cols - 1) * gap) / cols, 190); big = Math.min(W, H - top - rows * (s + foot) - 12);
     if (big < W * 0.86) { big = Math.min(W * 0.86, H - top - rows * (70 + foot) - 12); s = Math.min(s, (H - top - big - 12) / rows - foot); }
     const x = (W - big) / 2, room2 = H - top - big, y0 = top + big + Math.max(10, (room2 - rows * (s + foot)) / 2.2);
@@ -168,7 +168,7 @@ function lay() {
 }
 function goal(t) { // from under the board in hand to its own place, by its middle
   const a = box.slots[0], b = box.slots[t.place], k = t.place ? apart : 0; if (k >= 1) return b;
-  const size = a.s + (b.s - a.s) * Math.sqrt(k), x = a.x + a.s / 2 + (b.x + b.s / 2 - a.x - a.s / 2) * k, y = a.y + a.s / 2 + (b.y + b.s / 2 - a.y - a.s / 2) * k; return { x: x - size / 2, y: y - size / 2, s: size };
+  const size = a.s + (b.s - a.s) * k ** 0.3, x = a.x + a.s / 2 + (b.x + b.s / 2 - a.x - a.s / 2) * k, y = a.y + a.s / 2 + (b.y + b.s / 2 - a.y - a.s / 2) * k; return { x: x - size / 2, y: y - size / 2, s: size };
 }
 const spring = (o, p, v, to, k, c, dt) => { let left = dt; while (left > 0) { const h = Math.min(4, left) / 1000; o[v] += ((to - o[p]) * k - o[v] * c) * h; o[p] += o[v] * h; left -= 4; } if (Math.abs(to - o[p]) < 0.002 && Math.abs(o[v]) < 0.02) { o[p] = to; o[v] = 0; } };
 
@@ -277,8 +277,8 @@ function paint(t, dt, now) {
   if (laid !== t.laid) { t.laid = laid; t.el.style.width = t.el.style.height = `${s.toFixed(2)}px`; t.el.style.transform = `translate(${t.x.toFixed(2)}px, ${t.y.toFixed(2)}px)`; }
   t.el.style.zIndex = mine ? (stage && t.front && now - t.front < 700 ? 30 : 10) : t.s > g.s * 1.2 && stage && t.front === 0 ? 20 : 5;
   const seen = mine || stage || apart > 0.002 ? 1 : 0; if (t.seen !== seen) { t.seen = seen; t.el.style.visibility = seen ? "" : "hidden"; }
-  const tagged = mine ? 0 : stage ? 1 : 0; if (t.tagged !== tagged) { t.tagged = tagged; t.tag.style.opacity = tagged; t.tag.style.transition = "opacity 250ms"; }
-  t.el.classList.toggle("is-main", mine); t.el.classList.toggle("is-small", !mine && !!stage); t.el.classList.toggle("is-held", mine && !!held);
+  const tagged = !mine && t.ply > 1 ? 1 : 0; if (t.tagged !== tagged) { t.tagged = tagged; t.tag.style.opacity = tagged; t.tag.style.transition = "opacity 250ms"; }
+  t.el.classList.toggle("is-main", mine); t.el.classList.toggle("is-small", !mine); t.el.classList.toggle("is-held", mine && !!held);
   // which man stirs, and where he stands
   let who = -1, to = null, up = 0, plan = null; // plan: what this board means to do with the hand's move
   if (held) {
