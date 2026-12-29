@@ -171,13 +171,13 @@ def test_smart_summary_preview_counts_the_next_queue(client):
     assert counts == {
         "weak": 0, "due": 0, "new": 1, "polish": 0, "cards": 1, "resumed": 0, "targets": 1,
     }
-    assert body["outlook"] == {"now": 0, "today": 0, "week": 0, "next": None}
+    assert body["outlook"] == {"now": 0, "today": 0, "tomorrow": 0, "week": 0, "next": None}
     # Home lists the queue's first cards: the move each one asks for, its kind.
     [first] = body["next_session"]["upcoming"]
     assert (first["kind"], first["color"]) == ("new", "white")
     assert set(first) == {"kind", "repertoire_id", "repertoire_name", "color", "line", "fen", "last_move", "node_id"}
     plain = client.get("/api/train/smart/summary?mixed=true").json()
-    assert "next_session" not in plain and "outlook" not in plain
+    assert "next_session" not in plain and plain["outlook"] == body["outlook"]
 
 
 def test_smart_summary_preview_is_per_scope(client):
@@ -221,8 +221,10 @@ def test_outlook_counts_reviews_due_now_today_and_this_week(client):
     outlook = client.get(
         f"/api/train/smart/summary?repertoire_id={rep}&preview=true&utc_offset={noon}"
     ).json()["outlook"]
-    # A miss relearns within minutes: due today and this week, not yet now.
-    assert {k: outlook[k] for k in ("now", "today", "week")} == {"now": 0, "today": 1, "week": 1}
+    # A miss relearns within minutes: due today and this week, not yet now, and
+    # not "tomorrow", which the Result once called it.
+    assert {k: outlook[k] for k in ("now", "today", "tomorrow", "week")} == {
+        "now": 0, "today": 1, "tomorrow": 0, "week": 1}
     soon = datetime.fromisoformat(outlook["next"]) - utc
     assert 0 < soon.total_seconds() < 3600
 
@@ -333,19 +335,18 @@ def test_smart_start_on_empty_repertoire_is_400(client):
 
 
 def test_smart_start_ships_health_snapshot(client):
-    """The start payload carries the pre-session health + tomorrow forecast so
-    the client can diff them against /smart/summary at the end."""
+    """The start payload carries the pre-session health so
+    the client can diff it against /smart/summary at the end."""
     _register(client, "a@example.com")
     rep = _white_repertoire_with_e4(client)
     body = _smart_start(client, rep, seed=5).json()
     assert body["health"]["trainable"] == 1
     assert body["health"]["untrained"] == 1
-    assert body["due_tomorrow"] == 0
 
 
 def test_smart_summary_reflects_graded_session(client):
     """After a graded correct answer the node leaves "untrained". Every game
-    reaches the first move, so it is checked again tomorrow."""
+    reaches the first move, so it is checked again within a day."""
     _register(client, "a@example.com")
     rep = _white_repertoire_with_e4(client)
     _smart_answer(client, _smart_start(client, rep, seed=5).json())
@@ -354,7 +355,7 @@ def test_smart_summary_reflects_graded_session(client):
     body = r.json()
     assert body["health"]["untrained"] == 0
     assert body["health"]["learning"] == 1
-    assert body["due_tomorrow"] == 1
+    assert body["outlook"]["tomorrow"] == 1
 
 
 def test_library_listing_counts_learning_moves(client):
@@ -460,7 +461,7 @@ def test_smart_sync_replays_graded_attempts(client):
     summary = client.get(f"/api/train/smart/summary?repertoire_id={rep}").json()
     assert summary["health"]["untrained"] == 0
     assert summary["health"]["learning"] == 1
-    assert summary["due_tomorrow"] == 1
+    assert summary["outlook"]["tomorrow"] == 1
     assert _reviews(node_id) == [3]
 
 
@@ -697,6 +698,49 @@ def test_streak_is_idempotent_within_a_day_and_extends_next_day(client):
         "best": 2,
         "trained_today": True,
     }
+
+
+def _answer_on(client: TestClient, session: dict, at, *, offset: int, synced=None):
+    """One answer given at ``at`` on a clock ``offset`` minutes east of UTC."""
+    from uuid import uuid4
+
+    node = session["cards"][0]["targets"][0]["node_id"]
+    return _smart_sync(client, session["session_id"], local_date=(synced or at).date().isoformat(), attempts=[
+        {"node_id": node, "correct": True, "attempt_uuid": str(uuid4()), "answered_at": at.isoformat(), "utc_offset": offset},
+    ]).json()["day_streak"]
+
+
+def test_an_answer_counts_for_the_day_it_was_given_not_the_day_it_synced(client):
+    """Four days in a row; the fifth played offline and synced a day later."""
+    from datetime import datetime, timedelta, timezone
+
+    _register(client, "a@example.com")
+    session = _smart_start(client, _white_repertoire_with_e4(client), seed=5).json()
+    now = datetime.now(timezone.utc)
+    for ago in (5, 4, 3, 2):
+        _answer_on(client, session, now - timedelta(days=ago), offset=0)
+    late = _answer_on(client, session, now - timedelta(days=1), offset=0, synced=now)
+    assert late == {"current": 5, "best": 5, "trained_today": False}
+    today = _answer_on(client, session, now, offset=0)
+    assert today == {"current": 6, "best": 6, "trained_today": True}
+
+
+def test_one_sync_counts_both_sides_of_midnight(client):
+    from datetime import datetime, timedelta, timezone
+
+    _register(client, "a@example.com")
+    session = _smart_start(client, _white_repertoire_with_e4(client), seed=5).json()
+    node = session["cards"][0]["targets"][0]["node_id"]
+    now = datetime.now(timezone.utc)
+    # The player's clock reads 00:00, west or east of UTC.
+    minutes = now.hour * 60 + now.minute
+    offset = -minutes if minutes < 720 else 1440 - minutes
+    today = (now + timedelta(minutes=offset)).date()
+    answers = [{"node_id": node, "correct": True, "attempt_uuid": f"m-{back}", "utc_offset": offset,
+                "answered_at": (now - timedelta(minutes=back)).isoformat()} for back in (5, 0)]
+    body = _smart_sync(client, session["session_id"], attempts=answers,
+                       local_date=today.isoformat()).json()
+    assert body["day_streak"] == {"current": 2, "best": 2, "trained_today": True}
 
 
 def test_streak_falls_back_to_utc_on_garbage_local_date(client):

@@ -6,7 +6,7 @@ import { repertoireLimitMessage } from "./repertoire-limit.js";
 import { hooks } from "./core/hooks.js";
 import { plainError } from "./api-errors.js";
 import { showInputModal } from "./core/modals.js";
-import { localDateString } from "./core/api.js";
+import { playerDayQuery } from "./core/api.js";
 import { leftOutNote } from "./plural.js";
 import { MAX_PGN_CHARS } from "./generated/shared-constants.js";
 import { localBoardInfo } from "./chess-local.js";
@@ -52,7 +52,7 @@ export async function ensureDashboardView() {
       postJson,
       setStatus,
       setStatusError,
-      localDateString,
+      playerDayQuery,
       openTrain,
       editRepertoire,
       openRepertoireContextMenu,

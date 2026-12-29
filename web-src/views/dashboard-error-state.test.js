@@ -65,7 +65,7 @@ describe("Library error state", () => {
       postJson: vi.fn(),
       setStatus: (m) => statuses.push(["status", m]),
       setStatusError: (m) => statuses.push(["error", m]),
-      localDateString: () => "2026-09-29",
+      playerDayQuery: () => "local_date=2026-09-29&utc_offset=0",
       openTrain: vi.fn(),
       editRepertoire: vi.fn(),
       openRepertoireContextMenu: vi.fn(),

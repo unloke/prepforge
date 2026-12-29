@@ -11,7 +11,7 @@ function lastMove(line = "") {
 
 // The positions the next round opens with, set out like a page of diagrams.
 // Each one opens its repertoire at that position.
-export function createLibraryNext({ api, localDateString, editRepertoire, renderers }) {
+export function createLibraryNext({ api, playerDayQuery, editRepertoire, renderers }) {
   const host = () => document.getElementById("library-next");
   function paint(rows) {
     const el = host();
@@ -27,7 +27,7 @@ export function createLibraryNext({ api, localDateString, editRepertoire, render
   }
   async function load(isCurrent, onLoaded) {
     try {
-      const summary = await api(`/api/train/smart/summary?mixed=true&preview=true&local_date=${encodeURIComponent(localDateString())}&utc_offset=${-new Date().getTimezoneOffset()}`);
+      const summary = await api(`/api/train/smart/summary?mixed=true&preview=true&${playerDayQuery()}`);
       if (!isCurrent()) return;
       paint((summary.next_session?.upcoming || []).filter((row) => row.fen));
     } catch {

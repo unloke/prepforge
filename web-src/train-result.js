@@ -19,7 +19,19 @@ export function missedRecapHtml(items = []) {
   })}`;
 }
 
-export function smartResult(smart, stats, after = null) {
+// The day streak once today counts, before the server has said so.
+export function streakAfterToday(streak) {
+  return streak && { ...streak, current: streak.current + (streak.trained_today ? 0 : 1), trained_today: true };
+}
+
+// The reviews still to come today, and tomorrow's.
+function outlookLine({ now = 0, today = 0, tomorrow = 0 } = {}) {
+  const later = today - now;
+  if (!later) return tomorrow ? `${countOf(tomorrow, "review")} due tomorrow` : "Nothing due tomorrow";
+  return `${countOf(later, "review")} due later today${tomorrow ? ` · ${tomorrow} tomorrow` : ""}`;
+}
+
+export function smartResult(smart, stats, after = null, dayStreak = null) {
   // Moves reached, skipped ones included: the same unit as Train home and the header.
   const served = sessionMoves(smart.queue, smart.cardIndex).done;
   const firstTries = (stats.correct || 0) + (stats.mistakes || 0);
@@ -29,7 +41,7 @@ export function smartResult(smart, stats, after = null) {
   const cells = onlyNew ? [] : [[served, nounOf(served, "move")]];
   if (firstTries) cells.push([pct(stats.correct || 0, stats.mistakes || 0), "first try"]);
   if (stats.learned) cells.push([stats.learned, onlyNew ? `new ${nounOf(stats.learned, "move")} learned` : "learned"]);
-  if (firstTries) cells.push([stats.best || 0, "best streak"]);
+  if (dayStreak?.current) cells.push([dayStreak.current, "day streak"]);
   if (stats.skipped) cells.push([stats.skipped, "skipped"]);
   const missedTargets = (smart.mixed || smart.repertoireId) && smart.missedNodeIds?.length
     ? { repertoireId: smart.mixed ? null : smart.repertoireId, targets: [...smart.missedNodeIds] }
@@ -41,7 +53,7 @@ export function smartResult(smart, stats, after = null) {
     cells: cells.slice(0, 4),
     delta: after?.health && smart.healthBefore && !onlyLearnedMoved(smart.healthBefore, after.health, stats.learned)
       ? healthDelta(smart.healthBefore, after.health) : null,
-    foot: after ? (after.due_tomorrow > 0 ? `${countOf(after.due_tomorrow, "review")} due tomorrow` : "Nothing due tomorrow") : "",
+    foot: after ? outlookLine(after.outlook) : "",
     missedDrill: missedTargets,
     missedItems,
     recapHtml: missedRecapHtml(missedItems),

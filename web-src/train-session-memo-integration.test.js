@@ -3,7 +3,7 @@ import { mapTrainUiSession } from "./train-resume.js";
 import { clearSessionMemo, loadSessionMemo, saveSessionMemo } from "./train-session-memo.js";
 import * as trainSessionMemo from "./train-session-memo.js";
 import { readTrainingHistory } from './train-history.js';
-import { smartResult } from "./train-result.js";
+import { smartResult, streakAfterToday } from "./train-result.js";
 import { appSource } from "./test-app-source.js";
 import { asSlices } from "./state/as-slices.fixture.js";
 
@@ -225,11 +225,12 @@ describe("Smart memo integration at Start", () => {
     const node = { style: {}, innerHTML: "", textContent: "", setAttribute: vi.fn(), hidden: false, className: "", appendChild() {}, remove() {}, scrollIntoView() {} };
     const fakeDoc = { getElementById: () => node, createElement: () => node };
     h.deps.celebrate = compile("function celebrate(", { ...h.deps, document: fakeDoc, window: { setTimeout: () => {} } });
-    const after = { health: { new: 16, learning: 2 }, due_tomorrow: 2 };
+    const after = { health: { new: 16, learning: 2 }, outlook: { now: 0, today: 0, tomorrow: 2 } };
     const finish = compile("async function finishSmartSession(", {
+      streakAfterToday,
       ...h.deps, document: fakeDoc,
       boards: { train: { setEngineArrow: vi.fn(), setPosition: vi.fn() } },
-      updateTrainTurnBadge: vi.fn(), localDateString: () => "2026-10-01", api: async () => after,
+      updateTrainTurnBadge: vi.fn(), playerDayQuery: () => "local_date=2026-10-01&utc_offset=0", api: async () => after,
     });
     await h.start();
     h.trainState.smart.blitz = false;
@@ -250,15 +251,16 @@ describe("Smart memo integration at Start", () => {
     const h = harness();
     const late = deferred();
     const finish = compile("async function finishSmartSession(", {
+      streakAfterToday,
       ...h.deps, document: { getElementById: () => ({ style: {}, textContent: "" }) },
       boards: { train: { setEngineArrow: vi.fn(), setPosition: vi.fn() } }, celebrate: vi.fn(),
-      updateTrainTurnBadge: vi.fn(), localDateString: () => "2026-10-01", api: () => late.promise,
+      updateTrainTurnBadge: vi.fn(), playerDayQuery: () => "local_date=2026-10-01&utc_offset=0", api: () => late.promise,
     });
     await h.start();
     const done = finish();
     await vi.waitFor(() => expect(h.deps.showTrainResult).toHaveBeenCalledTimes(1));
     h.trainState.trainResult = null; // ‹ Train
-    late.resolve({ due_tomorrow: 1 });
+    late.resolve({ outlook: { tomorrow: 1 } });
     await done;
     expect(h.deps.showTrainResult).toHaveBeenCalledTimes(1);
     // The counts this session changed still refresh after the player has left.
@@ -270,9 +272,10 @@ describe("Smart memo integration at Start", () => {
     await h.start();
     saveSessionMemo("bob", "session", memo);
     const finish = compile("async function finishSmartSession(", {
+      streakAfterToday,
       ...h.deps, document: { getElementById: () => ({ style: {}, innerHTML: "", scrollIntoView() {} }) },
       boards: { train: { setEngineArrow: vi.fn(), setPosition: vi.fn() } },
-      celebrate: vi.fn(), updateTrainTurnBadge: vi.fn(), localDateString: () => "2026-10-01", api: async () => null,
+      celebrate: vi.fn(), updateTrainTurnBadge: vi.fn(), playerDayQuery: () => "local_date=2026-10-01&utc_offset=0", api: async () => null,
     });
     h.trainState.smart.cardIndex = h.trainState.smart.queue.length;
     h.trainState.smart.cardsDone = 3;

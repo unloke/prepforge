@@ -118,7 +118,7 @@ describe("library filter wiring", () => {
       api,
       postJson: vi.fn(),
       setStatus: vi.fn(),
-      localDateString: () => "2026-09-28",
+      playerDayQuery: () => "local_date=2026-09-28&utc_offset=0",
       openTrain: vi.fn(),
       editRepertoire: vi.fn(),
       openRepertoireContextMenu: vi.fn(),

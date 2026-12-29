@@ -188,6 +188,12 @@ export function localDateString(d = new Date()) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+// The player's clock now, in minutes east of UTC.
+export const utcOffset = () => -new Date().getTimezoneOffset();
+
+// What a read needs to talk about the player's own day.
+export const playerDayQuery = () => `local_date=${localDateString()}&utc_offset=${utcOffset()}`;
+
 // A JSON POST. Feature rules about ordering or side effects belong to the
 // feature: Build's tree writes go through build-write.js.
 export async function postJson(path, body, options = {}) {

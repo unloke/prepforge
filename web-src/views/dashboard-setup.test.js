@@ -85,7 +85,7 @@ describe("dashboard first read", () => {
       api,
       postJson: noop,
       setStatus: noop,
-      localDateString: () => "2026-09-25",
+      playerDayQuery: () => "local_date=2026-09-25&utc_offset=0",
       openTrain: noop,
       editRepertoire: noop,
       openRepertoireContextMenu: noop,

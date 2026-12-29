@@ -106,8 +106,8 @@ it("recovery reads work even when storage refuses new writes", async () => {
 });
 
 it("an attempt keeps the time it was answered through grouping and a failed flush", () => {
-  const attempt = { session_id: "s", node_id: "n", correct: true, attempt_uuid: "u", answered_at: "2026-12-01T10:00:00.000Z" };
+  const attempt = { session_id: "s", node_id: "n", correct: true, attempt_uuid: "u", answered_at: "2026-12-01T10:00:00.000Z", utc_offset: 480 };
   const groups = groupAttempts([attempt], "s", null);
-  expect(groups[0][1][0].answered_at).toBe(attempt.answered_at);
-  expect(ungroupAttempts(groups)[0].answered_at).toBe(attempt.answered_at);
+  expect(groups[0][1][0]).toMatchObject({ answered_at: attempt.answered_at, utc_offset: 480 });
+  expect(ungroupAttempts(groups)[0]).toEqual(attempt);
 });

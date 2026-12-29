@@ -435,8 +435,9 @@ class TrainerStore(RepertoireReader, TrainingStore, Protocol):
     """The line trainer."""
 
 
-class SmartTrainerStore(TrainerStore, AccessStore, ReceiptStore, Protocol):
-    """The smart queue, which also trains shared repertoires and dedupes attempts."""
+class SmartTrainerStore(TrainerStore, AccessStore, ReceiptStore, SettingsStore, Protocol):
+    """The smart queue, which also trains shared repertoires, dedupes attempts and
+    keeps the day streak."""
 
 
 # ---------------------------------------------------------------- router ports

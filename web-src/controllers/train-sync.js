@@ -6,7 +6,7 @@
 import { appState, trainState } from "../core/state.js";
 import { hooks } from "../core/hooks.js";
 import { reportGivenUp } from "../core/problem-report.js";
-import { keepaliveHeaders, localDateString, postJson, setStatus } from "../core/api.js";
+import { keepaliveHeaders, localDateString, postJson, setStatus, utcOffset } from "../core/api.js";
 import { classifySyncError } from "../sync-errors.js";
 import { setTrainSyncState } from "../train-entry.js";
 import { flushGroups, groupAttempts, trainAttemptId, trainOutbox, ungroupAttempts } from "../train-outbox.js";
@@ -50,6 +50,7 @@ export function queueTrainAttempt(smart, nodeId, correct, hinted = false) {
     ...(hinted ? { hinted: true } : {}),
     attempt_uuid: crypto.randomUUID(),
     answered_at: new Date().toISOString(),
+    utc_offset: utcOffset(),
   });
   setTrainSyncState("dirty");
   scheduleTrainSync();

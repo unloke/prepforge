@@ -39,6 +39,7 @@ from prepforge_chess.core.models import (
     TrainingProgress,
     TrainingSession,
 )
+from prepforge_chess.services import streak
 from prepforge_chess.services.progress import scheduling_reach, walk_effective
 from prepforge_chess.services.scheduler import (
     SessionPlan,
@@ -165,9 +166,13 @@ class AttemptConflict(ValueError):
     """An attempt UUID already landed with a different payload."""
 
 
+def _as_utc(at: Optional[datetime]) -> Optional[datetime]:
+    return at if at is None or at.tzinfo else at.replace(tzinfo=timezone.utc)
+
+
 def _answered_before(item: dict, cutoff: datetime) -> bool:
-    at = item.get("answered_at")
-    return at is not None and (at if at.tzinfo else at.replace(tzinfo=timezone.utc)) < cutoff
+    at = _as_utc(item.get("answered_at"))
+    return at is not None and at < cutoff
 
 
 def _check_receipt(stored: Tuple[str, object], node_id: str, correct: bool, attempt_uuid: str) -> None:
@@ -182,6 +187,7 @@ class SmartTrainingService:
         self.repository = repository
         self.owner_user_id = owner_user_id
         self.resumed = False
+        self.day_state: Optional[dict] = None  # the streak after a sync that graded something
         self.leading: List[str] = []  # cards a resume moved up for recorded misses
         self.shared_ids: set[str] = set()  # set by active_repertoires
         # Per-request caches. A service instance is created fresh per request
@@ -853,6 +859,7 @@ class SmartTrainingService:
         owner_user_id: Optional[str] = None,
         session_generation: Optional[str] = None,
         state_version: Optional[int] = None,
+        local_date: Optional[str] = None,
     ) -> int:
         """Persist a batch of locally graded first attempts plus the session's
         position — the local-first Train flush. Exactly-once per
@@ -861,7 +868,8 @@ class SmartTrainingService:
         with an identical payload is a no-op (returns the original outcome);
         a UUID reused with a different ``(node_id, correct)`` is a 409-class
         ``ValueError``. Receipt insert + SR progress + session update commit in
-        ONE transaction, so the streak only advances on genuinely new attempts.
+        ONE transaction with the days they were trained on, so ``day_state``
+        (the owner's streak) only advances on genuinely new attempts.
         The SR progress row is read-modify-written INSIDE that transaction under
         a row lock (``lock_training_progress``), so attempts with different UUIDs
         on the same card — parallel tabs/devices — serialise instead of losing
@@ -944,6 +952,8 @@ class SmartTrainingService:
                 conn, session_id, [item["attempt_uuid"] for item in attempts],
             ) if attempts else {}
             written = 0
+            now = _utc_now()
+            answers = []
             for item in attempts:
                 node_id = item.get("node_id")
                 correct = bool(item.get("correct"))
@@ -966,8 +976,11 @@ class SmartTrainingService:
                 graded, _ = grade_attempt(
                     self.repository, conn, session, rep_id, node_id,
                     correct=correct, hinted=bool(item.get("hinted")), owner_user_id=session_owner,
-                    answered_at=item.get("answered_at"), reach=reach,
+                    answered_at=item.get("answered_at"), utc_offset=item.get("utc_offset"), reach=reach,
                 )
+                at = _as_utc(item.get("answered_at")) or now
+                at = min(at, now)
+                answers.append((streak.answer_day(at, item.get("utc_offset"), local_date), at))
                 if current:
                     session = graded
                 written += 1
@@ -980,6 +993,11 @@ class SmartTrainingService:
                     clamped = max(0, min(int(card_index), len(session.line_order)))
                     session = replace(session, current_index=clamped, current_node_id=pending)
                 session = replace(session, updated_at=_utc_now())
+            if answers:
+                stored_days = self.repository.lock_user_setting(conn, session_owner, streak.STREAK_KEY)
+                self.day_state = streak.advance(stored_days, answers)
+                if self.day_state != stored_days:
+                    self.repository.write_user_setting(conn, session_owner, streak.STREAK_KEY, self.day_state)
             if current and written or state_applied and moves_position:
                 self.repository.write_training_session(conn, session)
             self.sync_state_version = session.state_version

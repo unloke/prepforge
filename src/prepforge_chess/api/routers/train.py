@@ -10,10 +10,10 @@ can still read. The owner's progress is never read or written for anyone else.
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta, timezone
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from prepforge_chess.api.deps import current_owner, get_repository
 from prepforge_chess.api.access import require_access
@@ -26,7 +26,7 @@ from prepforge_chess.core.models import (
     TrainingSession,
 )
 from prepforge_chess.services import streak, workflows
-from prepforge_chess.services.progress import compute_health, due_forecast, due_outlook
+from prepforge_chess.services.progress import compute_health, due_outlook
 from prepforge_chess.services.training_colour import repertoire_mastery
 from prepforge_chess.services.scheduler import CARD_KINDS
 from prepforge_chess.services.training_smart import (
@@ -37,7 +37,7 @@ from prepforge_chess.services.training_smart import (
 from prepforge_chess.services.training_view import (
     smart_prompt_to_json,
 )
-from prepforge_chess.storage.ports import AccessStore, SettingsStore, SmartTrainerStore, TrainRoutes
+from prepforge_chess.storage.ports import AccessStore, SmartTrainerStore, TrainRoutes
 
 router = APIRouter(prefix="/api/train", tags=["train"])
 
@@ -133,29 +133,11 @@ def _clamp(value: int | None, low: int, high: int) -> int | None:
     return None if value is None else max(low, min(high, value))
 
 
-def _touch_streak(
-    repo: SettingsStore, owner: str, local_date: str | None
-) -> dict[str, Any]:
-    """Mark "trained today" on the owner's daily streak and return the view the
-    client renders. Called from the graded move endpoints — submitting any move
-    is what counts as training, so one call per day actually changes state and
-    the rest no-op (skipping the settings write).
-
-    The read->advance->write is one atomic mutation (row-locked) so a concurrent
-    settings write -- e.g. the dashboard's weekly recap snapshot -- can't read
-    the pre-advance blob and clobber the streak back to yesterday (lost update)."""
-    day = streak.resolve_day(local_date)
-    advanced = repo.mutate_user_setting(
-        owner, streak.STREAK_KEY, lambda stored: streak.advance(stored, day)
-    )
-    return streak.as_view(advanced, day)
-
-
 def _smart_summary_payload(
     service: SmartTrainingService, repertoire: Repertoire, *,
     owned: bool = True, persist_health: bool = False,
 ) -> dict[str, Any]:
-    """Repertoire health + tomorrow's due forecast — the smart session's
+    """Repertoire health — the smart session's
     bookends. Shipped with ``/smart/start`` (the before snapshot) and from
     ``/smart/summary`` (the after, for the end-of-session mastery delta)."""
     progress_by_id = service.progress_by_id(repertoire.id)
@@ -169,12 +151,7 @@ def _smart_summary_payload(
         health_data["computed_at"] = datetime.now(timezone.utc).isoformat()
         health_data["revision"] = service.repository.repertoire_reply_revision(repertoire.id)
         service.repository.set_repertoire_health(repertoire.id, health_data)
-    return {
-        "health": health,
-        "due_tomorrow": due_forecast(
-            repertoire.root_node, repertoire.color, progress_by_id
-        ),
-    }
+    return {"health": health}
 
 
 def _mixed_summary_payload(
@@ -182,8 +159,7 @@ def _mixed_summary_payload(
 ) -> dict[str, Any]:
     """Count each card once while keeping individual Library badges separate."""
     health: dict[str, int] = {}
-    due_tomorrow = 0
-    counted, forecast = set(), set()
+    counted = set()
     now = datetime.now(timezone.utc)
     for rep in reps:
         progress = service.progress_by_id(rep.id)
@@ -192,12 +168,11 @@ def _mixed_summary_payload(
         part = compute_health(rep.root_node, rep.color, progress, seen=counted, now=now)
         for key, value in part.to_dict().items():
             health[key] = health.get(key, 0) + value
-        due_tomorrow += due_forecast(rep.root_node, rep.color, progress, seen=forecast, now=now)
     trainable = health.get("trainable", 0)
     health["mastery_pct"] = (
         round(health.get("mastered", 0) / trainable * 100) if trainable else 0
     )
-    return {"health": health, "due_tomorrow": due_tomorrow}
+    return {"health": health}
 
 
 @router.post("/smart/start")
@@ -293,13 +268,14 @@ def smart_start(
 
 
 def _outlook(service: SmartTrainingService, reps: list[Repertoire], utc_offset: int) -> dict[str, Any]:
-    """Due now / by the end of the player's local day / this week, over the
-    scope, and ``next``: when the soonest later review falls due (ISO, or None)."""
+    """Due now / by the end of the player's local day / the day after / this week,
+    over the scope, and ``next``: when the soonest later review falls due (ISO, or
+    None)."""
     now = datetime.now(timezone.utc)
-    offset = timedelta(minutes=max(-840, min(840, utc_offset)))
+    offset = timedelta(minutes=streak.clamp_offset(utc_offset))
     local = now + offset
     day_end = datetime.combine(local.date() + timedelta(days=1), time.min, timezone.utc) - offset
-    total: dict[str, Any] = {"now": 0, "today": 0, "week": 0}
+    total: dict[str, Any] = {"now": 0, "today": 0, "tomorrow": 0, "week": 0}
     soonest = None
     seen = set()
     for rep in reps:
@@ -323,12 +299,12 @@ def smart_summary(
     owner: str = Depends(current_owner),
     repo: TrainRoutes = Depends(get_repository),
 ) -> dict[str, Any]:
-    """Fresh health + tomorrow's due forecast for the end-of-session screen.
+    """Fresh health and ``outlook`` — reviews due now / today / tomorrow / this
+    week (``utc_offset`` = the player's minutes east of UTC, for "today") — for
+    Train Home and the end-of-session screen.
     ``mixed=true`` aggregates over all the caller's active repertoires.
     ``preview=true`` (Train Home) adds ``next_session`` — the card counts a
-    Start of the same scope serves, and whether it resumes — and ``outlook``,
-    reviews due now / today / this week (``utc_offset`` = the player's minutes
-    east of UTC, for "today").
+    Start of the same scope serves, and whether it resumes.
 
     Carries the authoritative ``day_streak`` so the summary screen renders the
     server's truth rather than a possibly-stale client cache: the final sync
@@ -355,7 +331,7 @@ def smart_summary(
         scope_id = repertoire_id
     if preview:
         payload["next_session"] = service.preview(owner, scope_id, upcoming=5)
-        payload["outlook"] = _outlook(service, reps, utc_offset)
+    payload["outlook"] = _outlook(service, reps, utc_offset)
     day = streak.resolve_day(local_date)
     payload["day_streak"] = streak.as_view(
         repo.get_user_setting(owner, streak.STREAK_KEY), day
@@ -389,6 +365,9 @@ class SmartSyncAttempt(BaseModel):
     attempt_uuid: str = Field(min_length=1, max_length=64)
     # When the player answered; the sync may arrive much later (offline play).
     answered_at: datetime
+    # The player's clock then, in minutes east of UTC. A broken clock is clamped,
+    # never refused: a refusal would lose the answer.
+    utc_offset: Annotated[int, AfterValidator(streak.clamp_offset)] | None = None
 
 
 class SmartSyncBody(BaseModel):
@@ -415,8 +394,8 @@ def smart_sync(
     the local-first Train flush.
     Exactly-once per ``(session_id, attempt_uuid)``: retries reuse the UUID,
     identical redeliveries no-op, and UUID collisions with different payloads
-    are rejected. Touches the daily streak once per batch that graded
-    something NEW (duplicate retries never re-touch it)."""
+    are rejected. Each newly graded answer counts for the local day it was given
+    on, however late it syncs."""
     _owned_session(repo, body.session_id, owner)
     if body.session_generation is None:
         raise HTTPException(status_code=status.HTTP_410_GONE, detail="missing session generation")
@@ -431,6 +410,7 @@ def smart_sync(
             owner_user_id=owner,
             session_generation=body.session_generation,
             state_version=body.state_version,
+            local_date=body.local_date,
         )
     except AttemptConflict as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
@@ -440,5 +420,5 @@ def smart_sync(
         "synced": written,
         "state_version": service.sync_state_version,
         "state_applied": service.sync_state_applied,
-        "day_streak": _touch_streak(repo, owner, body.local_date) if written else None,
+        "day_streak": streak.as_view(service.day_state, streak.resolve_day(body.local_date)) if written else None,
     }

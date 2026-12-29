@@ -31,9 +31,8 @@ export function groupAttempts(pending, currentSessionId, currentGeneration) {
   for (const item of pending) {
     const k = key(item.session_id, item.session_generation);
     if (!bySession.has(k)) bySession.set(k, [item.session_id, []]);
-    bySession.get(k)[1].push({ node_id: item.node_id, correct: item.correct, attempt_uuid: item.attempt_uuid, answered_at: item.answered_at,
-      ...(item.hinted ? { hinted: true } : {}),
-      ...(item.session_generation != null ? { session_generation: item.session_generation } : {}) });
+    const { session_id: _session, ...attempt } = item;
+    bySession.get(k)[1].push(attempt);
   }
   const currentKey = key(currentSessionId, currentGeneration);
   if (currentSessionId && !bySession.has(currentKey)) bySession.set(currentKey, [currentSessionId, []]);
@@ -70,13 +69,5 @@ export async function flushGroups(groups, postGroup) {
 }
 
 export function ungroupAttempts(groups) {
-  const flat = [];
-  for (const [sessionId, attempts] of groups) {
-    for (const a of attempts) {
-      flat.push({ session_id: sessionId, node_id: a.node_id, correct: a.correct, attempt_uuid: a.attempt_uuid, answered_at: a.answered_at,
-        ...(a.hinted ? { hinted: true } : {}),
-        ...(a.session_generation != null ? { session_generation: a.session_generation } : {}) });
-    }
-  }
-  return flat;
+  return groups.flatMap(([sessionId, attempts]) => attempts.map((attempt) => ({ session_id: sessionId, ...attempt })));
 }

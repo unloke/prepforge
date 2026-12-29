@@ -13,7 +13,7 @@ import { createTrainPreview, paintTrainHomeLoading, paintTrainListingLoading, pa
 import { dueMeta, dueStartState, outlookHtml, outlookShape, paintDisc, roundRing, waitingMoves } from "./train-due.js";
 export { dueIn, dueMeta, dueStartState, outlookHtml, outlookShape } from "./train-due.js";
 import { appState, trainState, boards } from "../core/state.js";
-import { api, currentOwnerId, localDateString, setStatusError } from "../core/api.js";
+import { api, currentOwnerId, playerDayQuery, setStatusError } from "../core/api.js";
 import { showConfirmModal } from "../core/modals.js";
 import { acceptRepertoireListing, fetchRepertoireListing } from "../repertoire-listing.js";
 import { ensureSession, lichessAccounts } from "../account-entry.js";
@@ -250,7 +250,7 @@ export function invalidateTrainPreview() {
 function previewUrl() {
   const id = trainState.trainScope?.repertoireId;
   const scope = id ? `repertoire_id=${encodeURIComponent(id)}` : "mixed=true";
-  return `/api/train/smart/summary?${scope}&preview=true&local_date=${encodeURIComponent(localDateString())}&utc_offset=${-new Date().getTimezoneOffset()}`;
+  return `/api/train/smart/summary?${scope}&preview=true&${playerDayQuery()}`;
 }
 
 function setChip(id, text, disabled = false) {

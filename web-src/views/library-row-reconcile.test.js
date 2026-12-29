@@ -242,7 +242,7 @@ describe("Library row reconciliation", () => {
       }),
       postJson: vi.fn(),
       setStatus: vi.fn(),
-      localDateString: () => "2026-10-08",
+      playerDayQuery: () => "local_date=2026-10-08&utc_offset=0",
       openTrain,
       editRepertoire: vi.fn(),
       openRepertoireContextMenu: vi.fn(),

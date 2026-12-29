@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("./core/api.js", () => ({ api: vi.fn(), currentOwnerId: vi.fn(), postJson: vi.fn(), setStatus: vi.fn(), setStatusError: vi.fn(), localDateString: vi.fn() }));
+vi.mock("./core/api.js", () => ({ api: vi.fn(), currentOwnerId: vi.fn(), postJson: vi.fn(), setStatus: vi.fn(), setStatusError: vi.fn(), playerDayQuery: vi.fn() }));
 vi.mock("./core/modals.js", () => ({ showInputModal: vi.fn() }));
 vi.mock("./repertoire-limit.js", () => ({ repertoireLimitMessage: () => "" }));
 import { postJson, setStatus } from "./core/api.js";

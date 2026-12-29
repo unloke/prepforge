@@ -30,6 +30,7 @@ _STEP = (timedelta(minutes=SR_CONFIG.learning_step_minutes),)
 @lru_cache(maxsize=None)  # at most one per whole percent
 def _scheduler(retention: float) -> Scheduler:
     return Scheduler(
+        maximum_interval=SR_CONFIG.max_interval_days,
         desired_retention=retention,
         learning_steps=_STEP,
         relearning_steps=_STEP,
@@ -73,12 +74,29 @@ def _card(progress: TrainingProgress) -> Card:
     )
 
 
+def _day_start(at: datetime, utc_offset: int) -> datetime:
+    """When the player's training day around ``at`` began (UTC)."""
+    to_local = timedelta(minutes=utc_offset) - timedelta(hours=SR_CONFIG.day_starts_at_hour)
+    return (at + to_local).replace(hour=0, minute=0, second=0, microsecond=0) - to_local
+
+
 def review(
     progress: TrainingProgress, rating: Rating, *,
-    now: Optional[datetime] = None, reach: Optional[float] = None,
+    now: Optional[datetime] = None, reach: Optional[float] = None, utc_offset: Optional[int] = None,
 ) -> TrainingProgress:
+    """One graded answer. With the player's ``utc_offset`` (minutes east of UTC)
+    spacing is counted in their days, not to the minute: someone who trains every
+    evening at about the same time meets each review that evening, not the next."""
     timestamp = _utc(now) or datetime.now(timezone.utc)
-    card, _ = _scheduler(target_retention(reach)).review_card(_card(progress), rating, review_datetime=timestamp)
+    before = _card(progress)
+    if utc_offset is not None and before.last_review is not None:
+        days = (_day_start(timestamp, utc_offset) - _day_start(before.last_review, utc_offset)).days
+        if days > (timestamp - before.last_review).days:
+            before.last_review = timestamp - timedelta(days=days)
+    card, _ = _scheduler(target_retention(reach)).review_card(before, rating, review_datetime=timestamp)
+    if utc_offset is not None and card.state == State.Review:
+        rested = timestamp + timedelta(hours=SR_CONFIG.min_rest_hours)
+        card.due = min(card.due, max(_day_start(card.due, utc_offset), rested))
     lapsed = rating == Rating.Again and progress.state == STATE_REVIEW
     return replace(
         progress,

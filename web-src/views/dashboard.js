@@ -73,7 +73,7 @@ export function createDashboardView({
   postJson,
   setStatus,
   setStatusError = (message) => setStatus(message),
-  localDateString,
+  playerDayQuery,
   openTrain,
   editRepertoire,
   openRepertoireContextMenu,
@@ -88,7 +88,7 @@ export function createDashboardView({
   showStart = () => {},
 }) {
   let eventsBound = false;
-  const next = createLibraryNext({ api, localDateString, editRepertoire, renderers: previewRenderers });
+  const next = createLibraryNext({ api, playerDayQuery, editRepertoire, renderers: previewRenderers });
 
   // Library preview selection. The prototype's preview pane is driven by real
   // listing data only: root_fen draws the mini board and the cached health
@@ -577,7 +577,7 @@ export function createDashboardView({
     }
     const statistics = (async () => {
       try {
-        const payload = await api(`/api/dashboard?local_date=${localDateString()}`);
+        const payload = await api(`/api/dashboard?${playerDayQuery()}`);
         if (!isCurrent()) return;
         if (payload.streak) appState.dayStreak = payload.streak;
         renderDashboardToday(payload);

@@ -60,10 +60,20 @@ It weights FSRS retrievability by reach and counts each position and move
 once at its highest reach within the repertoire. Unseen moves contribute
 zero. Only practiced repertoires need a batched read of the node links and
 memory fields. Train shows the target move count for Start or Resume.
-The Schedule disclosure shows the due forecast. Sync includes the target index
+The Schedule disclosure and the Result's last line read one due forecast, cut at
+the end of the player's day. Sync includes the target index
 within the current card so a second device can continue a partially played
 line. The server validates the target against the live, accessible nodes
 before saving its ID.
+
+## The player's day
+
+Each answer carries its time and the UTC offset of the clock it was given under.
+The day streak is worked out from those local days, inside the sync's transaction,
+so an answer that syncs late counts for the day it was given and fills its own gap
+(`services/streak.py`). Spacing is counted in the same days, which start at 04:00:
+a review is due from the start of its day, not from the minute of the last answer,
+and never within six hours of it. No review waits longer than 180 days.
 
 ## Preview and recall
 
