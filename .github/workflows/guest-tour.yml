@@ -32,7 +32,7 @@ jobs:
           fi
           for f in *.mp4 *.jpg; do [ -f "$f" ] && { echo "=====IMG $f====="; base64 -w 0 "$f"; echo; echo "=====END====="; }; done
   audit:
-    if: contains(github.event.head_commit.message, "[audit]")
+    if: ${{ contains(github.event.head_commit.message, '[audit]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
