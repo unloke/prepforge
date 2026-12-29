@@ -5,5 +5,5 @@ b64=lambda f:"data:audio/mpeg;base64,"+base64.b64encode(open("/home/user/prepfor
 page=open("page.html").read()
 for k,v in dict(ENGINE=open("engine.js").read(),CORE=open("core.js").read(),PIECES=json.dumps(PIECES),SOUNDS=json.dumps([b64("move.mp3"),b64("capture.mp3")]),BOOK=json.dumps(open("book.txt").read()),NAMES=json.dumps(open("names.txt").read(),ensure_ascii=False)).items():
     assert page.count("/*%s*/"%k)==1,k; page=page.replace("/*%s*/"%k,v)
-page=page.replace("/*COUNT*/",""); out="/home/user/prepforge/scripts/guest-tour/simul"; os.makedirs(out,exist_ok=True)
+out="/home/user/prepforge/scripts/guest-tour/simul"; os.makedirs(out,exist_ok=True)
 open(out+"/index.html","w").write(page); print(len(page))

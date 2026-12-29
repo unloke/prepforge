@@ -17,9 +17,17 @@ h1 { margin: 0; font: 400 26px/1.15 var(--serif); letter-spacing: -0.01em; white
 .board.is-main { cursor: grab; }
 .board.is-main.is-held { cursor: grabbing; }
 .wood { position: absolute; inset: 0; background: conic-gradient(var(--dark) 25%, var(--light) 0 50%, var(--dark) 0 75%, var(--light) 0) 0 0 / 25% 25%; }
+.wood::after { content: ""; position: absolute; inset: 0; background: #8a9f9d; opacity: 0; transition: opacity 260ms ease-out; }
+.is-small .wood::after { opacity: 0.86; }
+.is-small .man svg { width: 104%; height: 104%; }
+.is-small .man path, .is-small .man circle { stroke-width: 1.9; }
+.is-small .man .piece-line { stroke-width: 1.2; }
 .board > .cell { position: absolute; top: 0; left: 0; width: 12.5cqw; height: 12.5cqw; pointer-events: none; }
-.tag { position: absolute; top: 100%; left: 0; right: 0; padding-top: 3px; font-size: 11.5px; line-height: 15px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tag { position: absolute; top: 100%; left: 0; right: 0; padding-top: 3px; font-size: 12px; line-height: 15px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .last { background: rgb(224 184 24 / 0.62); }
+.is-small .last { background: rgb(240 205 70 / 0.8); }
+.is-small .last.is-ours { background: rgb(62 84 226 / 0.62); }
+.is-small.is-lit { box-shadow: 0 0 0 2px var(--accent); }
 .spot { opacity: 0; transition: opacity 140ms ease-out; }
 .spot::before { content: ""; position: absolute; inset: 39%; border-radius: 50%; background: rgb(23 32 48 / 0.26); }
 .spot.is-over::before { inset: 4%; border-radius: 6px; background: none; box-shadow: inset 0 0 0 2px rgb(23 32 48 / 0.25); }
@@ -45,7 +53,7 @@ h1 { margin: 0; font: 400 26px/1.15 var(--serif); letter-spacing: -0.01em; white
 <script>
 "use strict";
 const PIECES = /*PIECES*/, SOUNDS = /*SOUNDS*/, BOOK = /*BOOK*/, NAMES = /*NAMES*/;
-const COUNT = Math.max(2, Math.min(8, Number(new URLSearchParams(location.search).get("n")) || /*COUNT*/6));
+const COUNT = Math.max(2, Math.min(8, Number(new URLSearchParams(location.search).get("n")) || (innerWidth < 700 && innerHeight > innerWidth ? 4 : 6)));
 const $ = (id) => document.getElementById(id), room = $("room"), tip = $("tip");
 const clamp = (v, a, z) => Math.max(a, Math.min(z, v)), xy = (s) => ({ x: (s & 7) + 0.5, y: 7.5 - (s >> 3) });
 
@@ -158,7 +166,10 @@ function lay() {
   Object.assign($("head").style, { left: `${head.x}px`, top: `${head.y}px`, width: `${head.w}px` });
   for (const t of tables) { const g = goal(t); Object.assign(t, { x: g.x, y: g.y, s: g.s, vx: 0, vy: 0, vs: 0 }); }
 }
-function goal(t) { const a = box.slots[0], b = box.slots[t.place], k = t.place ? apart : 0; return k >= 1 ? b : { x: a.x + (b.x - a.x) * k + (a.s - b.s) * 0.5 * k * (1 - k), y: a.y + (b.y - a.y) * k, s: a.s + (b.s - a.s) * k }; }
+function goal(t) { // from under the board in hand to its own place, by its middle
+  const a = box.slots[0], b = box.slots[t.place], k = t.place ? apart : 0; if (k >= 1) return b;
+  const size = a.s + (b.s - a.s) * Math.sqrt(k), x = a.x + a.s / 2 + (b.x + b.s / 2 - a.x - a.s / 2) * k, y = a.y + a.s / 2 + (b.y + b.s / 2 - a.y - a.s / 2) * k; return { x: x - size / 2, y: y - size / 2, s: size };
+}
 const spring = (o, p, v, to, k, c, dt) => { let left = dt; while (left > 0) { const h = Math.min(4, left) / 1000; o[v] += ((to - o[p]) * k - o[v] * c) * h; o[p] += o[v] * h; left -= 4; } if (Math.abs(to - o[p]) < 0.002 && Math.abs(o[v]) < 0.02) { o[p] = to; o[v] = 0; } };
 
 // ----- Sound
@@ -267,16 +278,16 @@ function paint(t, dt, now) {
   t.el.style.zIndex = mine ? (stage && t.front && now - t.front < 700 ? 30 : 10) : t.s > g.s * 1.2 && stage && t.front === 0 ? 20 : 5;
   const seen = mine || stage || apart > 0.002 ? 1 : 0; if (t.seen !== seen) { t.seen = seen; t.el.style.visibility = seen ? "" : "hidden"; }
   const tagged = mine ? 0 : stage ? 1 : 0; if (t.tagged !== tagged) { t.tagged = tagged; t.tag.style.opacity = tagged; t.tag.style.transition = "opacity 250ms"; }
-  t.el.classList.toggle("is-main", mine); t.el.classList.toggle("is-held", mine && !!held);
+  t.el.classList.toggle("is-main", mine); t.el.classList.toggle("is-small", !mine && !!stage); t.el.classList.toggle("is-held", mine && !!held);
   // which man stirs, and where he stands
-  let who = -1, to = null, up = 0;
+  let who = -1, to = null, up = 0, plan = null; // plan: what this board means to do with the hand's move
   if (held) {
     if (mine) { who = held.man; to = { x: held.x, y: held.y }; up = 1; }
     else if (!stage) { who = held.man; to = { x: held.x, y: held.y }; up = 1; }
     else if (t.side === 0 && t.plan) {
       const target = held.next ?? -1, f = target >= 0 ? follow(t, held.man, target) : null, from = t.at[held.man];
-      if (f?.how === "same" || (!f && from >= 0 && t.plan.fits.some((m) => m.from === from))) { who = held.man; to = { x: held.x, y: held.y }; up = 1; }
-      else { const own = f || { move: t.plan.own, man: t.plan.own ? t.at.indexOf(t.plan.own.from) : -1 }; if (own.man >= 0) { const a = xy(own.move.from), b = xy(own.move.to), h = xy(main.at[held.man]); let u = 0; if (target >= 0) { const p = xy(target); u = clamp(Math.hypot(held.x - h.x, held.y - h.y) / Math.max(0.01, Math.hypot(p.x - h.x, p.y - h.y)), 0, 1) * 0.86; } who = own.man; to = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; up = 1; } }
+      if (f?.how === "same" || (!f && from >= 0 && t.plan.fits.some((m) => m.from === from))) { who = held.man; to = { x: held.x, y: held.y }; up = 1; plan = f ? f.move : { from, to: -1 }; }
+      else { const own = f || { move: t.plan.own, man: t.plan.own ? t.at.indexOf(t.plan.own.from) : -1 }; if (own.man >= 0) { const a = xy(own.move.from), b = xy(own.move.to), h = xy(main.at[held.man]); let u = 0; if (target >= 0) { const p = xy(target); u = clamp(Math.hypot(held.x - h.x, held.y - h.y) / Math.max(0.01, Math.hypot(p.x - h.x, p.y - h.y)), 0, 1) * 0.86; } who = own.man; plan = own.move; to = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; up = 1; } }
     }
   } else if (chosen !== null) {
     if (mine) { who = chosen; up = 0.55; } else if (t.side === 0 && t.plan && t.at[chosen] >= 0 && t.plan.fits.some((m) => m.from === t.at[chosen])) { who = chosen; up = 0.55; }
@@ -289,10 +300,11 @@ function paint(t, dt, now) {
     if (inHand) { it.x = want.x; it.y = want.y; it.vx = it.vy = 0; } else if (it.x !== want.x || it.y !== want.y || it.vx || it.vy) { const stiff = stir ? 1500 : 480, soft = stir ? 74 : 40; spring(it, "x", "vx", want.x, stiff, soft, dt); spring(it, "y", "vy", want.y, stiff, soft, dt); }
     if (it.lift < 0.002) it.lift = 0;
     const raise = held?.touch || it.raised ? 0.6 * it.lift : 0; if (held?.touch && stir) it.raised = true; else if (!it.lift) it.raised = false;
-    const grow = 1 + it.lift * (mine ? 0.2 : 0.42), css = `translate(${((it.x - 0.5) * 100).toFixed(1)}%, ${((it.y - raise * (mine ? 1 : 0.25) - 0.5) * 100).toFixed(1)}%) scale(${grow.toFixed(3)})|${it.alpha.toFixed(2)}`;
+    const grow = 1 + it.lift * (mine ? 0.2 : 0.55), css = `translate(${((it.x - 0.5) * 100).toFixed(1)}%, ${((it.y - raise * (mine ? 1 : 0.25) - 0.5) * 100).toFixed(1)}%) scale(${grow.toFixed(3)})|${it.alpha.toFixed(2)}`;
     if (css !== it.was) { it.was = css; const [a, b] = css.split("|"); it.box.style.transform = a; it.box.style.opacity = b; it.box.style.zIndex = it.lift > 0.05 ? 9 : it.vx || it.vy ? 6 : sq < 0 ? 2 : 3; it.box.classList.toggle("is-up", it.lift > 0.25); }
   }
-  if (t.shown !== t.turn) { t.shown = t.turn; t.last.forEach((el, j) => { el.style.opacity = t.move ? 1 : 0; if (t.move) { const p = xy(j ? t.move.to : t.move.from); el.style.transform = `translate(${(p.x - 0.5) * 100}%, ${(p.y - 0.5) * 100}%)`; } }); }
+  const mark = !mine && stage && held && plan ? plan : t.move, mk = `${t.turn} ${mark?.from} ${mark?.to} ${mine}`;
+  if (t.shown !== mk) { t.shown = mk; t.last.forEach((el, j) => { const sq = mark && (j ? mark.to : mark.from); el.classList.toggle("is-ours", mark !== t.move || t.side === 1); el.style.opacity = mark && sq >= 0 ? 1 : 0; if (mark && sq >= 0) { const p = xy(sq); el.style.transform = `translate(${(p.x - 0.5) * 100}%, ${(p.y - 0.5) * 100}%)`; } }); }
 }
 let before = 0, said = "";
 function frame(now) {
@@ -300,7 +312,7 @@ function frame(now) {
   lay(); lead(dt); if (held) aim();
   for (const t of tables) if (t.due && now >= t.due.at) { const { m } = t.due, took = play(t, m); tap(took, t === main ? 0.45 : 0.14); if (held && t === main) { if (t.at[held.man] < 0) held = null; else held.to = targets(held.man); } prepare(t); }
   // the first man drawn out brings the other boards out with him
-  let out = stage; if (!stage && held?.far) { const h = xy(main.at[held.man]); out = clamp(Math.hypot(held.x - h.x, held.y - h.y) / 2, 0, 1) * 0.55; }
+  let out = stage; if (!stage && held?.far) { const h = xy(main.at[held.man]); out = clamp(Math.hypot(held.x - h.x, held.y - h.y) / 2, 0, 1) * 0.6; }
   if (apart !== out) { apart += (out - apart) * Math.min(1, dt / 70); if (Math.abs(out - apart) < 0.002) apart = out; }
   for (const t of tables) paint(t, dt, now);
   paintSpots();

@@ -86,7 +86,7 @@ const cuts = async (v) => v.say(await v.page.evaluate(async () => {
 }));
 const q = (n) => ({ context: { query: `?n=${n}` } });
 const RUNS = [["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "steps", steps], ["desktop", "steps", steps], ["phone", "invite", film(200, 18)], ["phone", "count", count], ["desktop", "count", count], ["phone", "cuts", cuts], ["desktop", "cuts", cuts],
-  ...[6, 5, 4].flatMap((n) => [["phone", `n${n}`, look, q(n)], ["small", `n${n}`, look, q(n)]]), ...["tall", "tablet", "landscape"].map((kind) => [kind, "look", look]), ["desktop", "dark", look, { context: { colorScheme: "dark" } }]];
+  ...[6, 4].flatMap((n) => [["phone", `n${n}`, look, q(n)], ["phone", `steps${n}`, steps, q(n)]]), ...["tall", "tablet", "landscape"].map((kind) => [kind, "look", look]), ["desktop", "dark", look, { context: { colorScheme: "dark" } }]];
 const half = RUNS.filter((_, i) => i % 2 === Number(process.env.SHARD || 0));
 for (const [kind, name, script, options] of half) await visit(kind, name, script, options);
 await writeFile(`${OUT}/log.json`, log.map((x) => JSON.stringify(x)).join("\n"));
