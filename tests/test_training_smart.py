@@ -155,6 +155,30 @@ def test_fresh_rebuilds_queue():
     assert rebuilt.seed == 6
 
 
+def test_a_queue_another_device_finished_is_planned_again():
+    """Two devices hold one queue. The one behind used to put it back, and the
+    next start asked moves that were answered minutes ago."""
+    repo, owner = _repository(), tid("t-owner")
+    rep, ids = _build(repo)
+    _seed_progress(repo, rep.id, [_due(ids["e4"]), _due(ids["nf3"]), _due(ids["bb5"])])
+    service = SmartTrainingService(repo, owner)
+    session = service.start_or_resume(rep.id, session_size=3)
+    phone_queue, version = session.line_order, session.state_version
+
+    def answer(keys, **state):
+        service.sync_progress(session.id, [
+            {"node_id": ids[key], "correct": True, "attempt_uuid": key} for key in keys], owner_user_id=owner, **state)
+
+    answer(["e4", "nf3"], card_index=0, target_index=2, queue=phone_queue, state_version=version)
+    assert SmartTrainingService(repo, owner).start_or_resume(rep.id).created_at == session.created_at
+    answer(["bb5"])  # the other device, whose place in the queue is not taken
+    again = SmartTrainingService(repo, owner)
+    replanned = again.start_or_resume(rep.id)
+    assert not again.resumed and replanned.created_at > session.created_at
+    asked = {target for raw in replanned.line_order for target in decode_card(raw).target_ids}
+    assert asked == {ids["d4"], ids["c4"]}
+
+
 def test_sync_resumes_at_pending_move_and_preview_excludes_completed_targets():
     repo = _repository()
     rep, ids = _build(repo)

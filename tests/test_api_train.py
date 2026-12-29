@@ -829,7 +829,8 @@ def test_analyze_train_it_merges_a_competing_progress_update(client, monkeypatch
 
 def test_smart_sync_generation_is_required_and_old_one_grades_without_moving_rebuild(client):
     _register(client, "generation@example.com")
-    rep = _white_repertoire_with_e4(client)
+    rep = client.post("/api/repertoires/import-pgn", json={"pgn": "1. e4 e5 2. Nf3 *", "name": "KP", "color": "white"},
+                      headers=csrf_headers(client)).json()["repertoire_id"]
     old = _smart_start(client, rep).json()
     rebuilt = _smart_start(client, rep, fresh=True).json()
     assert old["session_id"] == rebuilt["session_id"]
@@ -843,7 +844,7 @@ def test_smart_sync_generation_is_required_and_old_one_grades_without_moving_reb
     assert synced.status_code == 200, synced.text
     assert synced.json()["synced"] == 1
     assert synced.json()["state_applied"] is False
-    assert client.get(f"/api/train/smart/summary?repertoire_id={rep}").json()["health"]["untrained"] == 0
+    assert client.get(f"/api/train/smart/summary?repertoire_id={rep}").json()["health"]["untrained"] == 1
     resumed = _smart_start(client, rep).json()
     assert resumed["session_generation"] == rebuilt["session_generation"]
     assert resumed["total_cards"] == rebuilt["total_cards"]

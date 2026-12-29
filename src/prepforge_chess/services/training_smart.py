@@ -550,7 +550,8 @@ class SmartTrainingService:
 
     def _resumable(self, session: TrainingSession, reps: List[Repertoire]) -> bool:
         """An unfinished, recent session whose every card still resolves to enabled,
-        reachable nodes of the scope's repertoires (preventing card_index shifts)."""
+        reachable nodes of the scope's repertoires (preventing card_index shifts).
+        One whose moves were all answered since, on another device, is finished."""
         if not session.line_order or session.current_index >= len(session.line_order):
             return False
         if session.scope != SCOPE_REHEARSE and _utc_now() - session.updated_at > QUEUE_LIFETIME:
@@ -563,7 +564,14 @@ class SmartTrainingService:
             node_ids = enabled_by_rep.get(card.repertoire_id)
             if node_ids is None or any(target not in node_ids for target in card.target_ids):
                 return False
-        return True
+        ahead = [card for card in map(decode_card, session.line_order[session.current_index:]) if card.role is None]
+        return session.scope == SCOPE_REHEARSE or not ahead or any(
+            not self._answered_since(card.repertoire_id, target, session.created_at)
+            for card in ahead for target in card.target_ids)
+
+    def _answered_since(self, repertoire_id: str, node_id: str, start: datetime) -> bool:
+        progress = self.progress_by_id(repertoire_id).get(node_id)
+        return progress is not None and progress.last_reviewed_at is not None and progress.last_reviewed_at >= start
 
     def _card_repertoire(
         self,
