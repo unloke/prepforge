@@ -121,6 +121,10 @@ def test_privacy_page_served(client):
     r = client.get("/privacy")
     assert r.status_code == 200
     assert "Privacy Policy" in r.text
+    assert "Template" in r.text
+    # Every outside service the browser or the server hands something to.
+    for service in ("Google", "Lichess", "Hugging Face"):
+        assert service in r.text
 
 
 def test_the_app_offers_the_source_it_runs(client, monkeypatch):
