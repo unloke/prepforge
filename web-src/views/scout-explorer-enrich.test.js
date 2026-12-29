@@ -17,7 +17,6 @@ function explorerRead(label) {
           mastersSharePct: 10,
           gapPct: 40,
           games: 4,
-          bookStatus: "mainline",
         },
       ],
       confidence: { level: "low", label: "low confidence", n: 4 },
@@ -26,8 +25,6 @@ function explorerRead(label) {
     },
     poolComparison: { available: false, items: [], confidence: { level: "none", label: "no data", n: 0 } },
     rareWeapons: { available: false, items: [], confidence: { level: "none", label: "no data", n: 0 } },
-    offBook: { available: false, items: [], sharePct: 0, games: 0, confidence: { level: "none", n: 0 } },
-    lowPopularity: { available: false, items: [], confidence: { level: "none", n: 0 } },
     probes: 1,
     mastersFens: 1,
   };

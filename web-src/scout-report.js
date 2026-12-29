@@ -387,14 +387,6 @@ function renderScoutExplorerReads(explorerReads) {
     );
   }
 
-  if (explorerReads.offBook?.available && explorerReads.offBook.sharePct > 0) {
-    const top = explorerReads.offBook.items?.[0];
-    const move = top ? ` · ${top.label}` : "";
-    chips.push(
-      readChip("Off-book", `${explorerReads.offBook.sharePct}%${move}`),
-    );
-  }
-
   if (!chips.length) return "";
   return html`<div class="scout-repertoire-reads scout-explorer-reads">${chips}</div>`;
 }
@@ -402,15 +394,6 @@ function renderScoutExplorerReads(explorerReads) {
 function readChip(label, value) {
   return html`<span class="scout-read-chip"><small>${label}</small>${value}</span>`;
 }
-
-const AGGRESSION_WORD = { aggressive: "attacking", passive: "quiet", balanced: "balanced" };
-const CASTLING_WORD = {
-  uncastled: "often uncastled",
-  late: "castles late",
-  kingside: "castles short",
-  queenside: "castles long",
-};
-const TRADE_WORD = { simplifier: "trades queens early", complicator: "keeps queens on", balanced: "trades queens midgame" };
 
 function renderScoutRepertoireReads(stats) {
   const chips = [];
@@ -439,22 +422,6 @@ function renderScoutRepertoireReads(stats) {
     // Only worth a chip when it moved; "stable" is the default expectation.
     const label = shift.trend === "up" ? "Narrowing" : "Widening";
     chips.push(readChip("Opening mix", label));
-  }
-  const persona = stats?.personaTags;
-  if (persona?.systemSetup?.detected && persona.systemSetup.label) {
-    chips.push(
-      readChip(
-        "System",
-        persona.systemSetup.name || persona.systemSetup.label,
-      ),
-    );
-  } else if (persona?.games >= 5) {
-    const parts = [
-      AGGRESSION_WORD[persona.aggression?.label] || persona.aggression?.label,
-      CASTLING_WORD[persona.castling?.label] || persona.castling?.label,
-      TRADE_WORD[persona.tradeSpeed?.label] || persona.tradeSpeed?.label,
-    ].filter(Boolean);
-    chips.push(readChip("Style", parts.join(" · ")));
   }
   if (!chips.length) return "";
   return html`<div class="scout-repertoire-reads">${chips}</div>`;

@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { buildOpeningTrie, fenAfterLine } from "./scout.js";
 import {
-  OFF_BOOK_MAX_MASTERS_SHARE,
   THEORY_DEVIATION_MIN_GAP,
   THEORY_DEVIATION_MIN_GAMES,
   buildExplorerReads,
-  classifyBookStatus,
   collectExplorerProbePositions,
   fetchExplorerReads,
   isAuthExplorerError,
@@ -44,14 +42,6 @@ function mockMastersStats(moves, totalGames = 10_000) {
     })),
   };
 }
-
-describe("classifyBookStatus", () => {
-  it("labels off-book, low-popularity, and mainline at thresholds", () => {
-    expect(classifyBookStatus(OFF_BOOK_MAX_MASTERS_SHARE - 0.01)).toBe("off-book");
-    expect(classifyBookStatus(OFF_BOOK_MAX_MASTERS_SHARE + 0.01)).toBe("low-popularity");
-    expect(classifyBookStatus(0.2)).toBe("mainline");
-  });
-});
 
 describe("collectExplorerProbePositions", () => {
   it("collects first moves and replies under the top branch", () => {
@@ -164,28 +154,6 @@ describe("buildExplorerReads", () => {
     });
     expect(reads.rareWeapons.available).toBe(true);
     expect(reads.rareWeapons.items[0].moveSan).toBe("Nc3");
-  });
-
-  it("marks off-book moves below the masters share floor", () => {
-    const startFen = fenAfterLine([]);
-    const positions = [
-      {
-        fen: startFen,
-        parentUcis: [],
-        moveUci: "g2g4",
-        moveSan: "g4",
-        opponentShare: 0.2,
-        opponentGames: 3,
-        opponentScorePct: 40,
-        ply: 1,
-      },
-    ];
-    const masters = mockMastersStats([{ uci: "g2g4", san: "g4", share: 0.01 }]);
-    const reads = buildExplorerReads(positions, {
-      mastersByFen: new Map([[startFen, masters]]),
-    });
-    expect(reads.offBook.available).toBe(true);
-    expect(classifyBookStatus(mastersShareForMove(masters, "g2g4"))).toBe("off-book");
   });
 
   it("keeps masters reads without a player pool comparison", () => {

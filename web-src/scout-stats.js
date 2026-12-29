@@ -27,8 +27,7 @@ export const FRESHNESS_MAX_PREVIOUS_SHARE = 0.02;
 export const BRANCH_MAX_PLIES = 8;
 export const MAIN_PATH_MIN_SHARE = 0.1;
 export const MAIN_PATH_MIN_GAMES = 5;
-export const SYSTEM_TAG_MIN_GAMES = 3;
-export const SYSTEM_TAG_MIN_SHARE = 0.3;
+
 export function confidence(n) {
   if (!n || n <= 0) return { level: "none", label: "no data", n: 0 };
   if (n < 5) return { level: "low", label: "low confidence", n };
@@ -70,101 +69,6 @@ function linePathKey(game, depth = PET_LINE_DEPTH) {
   const plies = Math.min(depth, game.ucis?.length || 0);
   if (!plies) return "";
   return game.ucis.slice(0, plies).join(">");
-}
-
-function opponentSans(game) {
-  const start = game.color === "white" ? 0 : 1;
-  const out = [];
-  for (let i = start; i < (game.sans?.length || 0); i += 2) out.push(game.sans[i]);
-  return out;
-}
-
-function castlingPly(sans, color) {
-  const start = color === "white" ? 0 : 1;
-  for (let i = start; i < sans.length; i += 2) {
-    const san = sans[i].replace(/[+#?!]+$/, "");
-    if (san === "O-O-O") return { side: "queenside", ply: Math.floor(i / 2) + 1 };
-    if (san === "O-O") return { side: "kingside", ply: Math.floor(i / 2) + 1 };
-  }
-  return { side: "uncastled", ply: null };
-}
-
-// Full move at which both queens are gone, or null. Tracks the queens' squares
-// straight from the UCI moves (a queen leaves only by moving or by being
-// captured on its square; one appears only by promotion) instead of replaying
-// every game through chess.js — that replay was ~70% of each Scout render.
-function queensTradedPly(game) {
-  const ucis = game.ucis || [];
-  if (!ucis.length) return null;
-  const queens = new Map([["d1", "w"], ["d8", "b"]]);
-  for (let i = 0; i < ucis.length; i += 1) {
-    const uci = ucis[i];
-    if (typeof uci !== "string" || uci.length < 4) break;
-    const from = uci.slice(0, 2);
-    const to = uci.slice(2, 4);
-    const mover = queens.get(from);
-    queens.delete(to);
-    if (mover) {
-      queens.delete(from);
-      queens.set(to, mover);
-    } else if (uci[4] === "q") {
-      queens.set(to, i % 2 === 0 ? "w" : "b");
-    }
-    if (!queens.size) return Math.floor(i / 2) + 1;
-  }
-  return null;
-}
-
-function aggressionScore(opponentMoves) {
-  const window = opponentMoves.slice(0, 8);
-  if (!window.length) return 0;
-  let raw = 0;
-  for (const san of window) {
-    if (/\+/.test(san)) raw += 2;
-    if (/x/.test(san)) raw += 1;
-    if (/^[a-h][45]/.test(san)) raw += 1;
-  }
-  return Math.min(100, Math.round((raw / window.length) * 18));
-}
-
-// Display names for the detected setup ids ("kia" read as a typo in the report).
-const SYSTEM_SETUP_NAMES = {
-  london: "London",
-  kia: "King's Indian Attack",
-  colle: "Colle",
-  hippo: "Hippopotamus",
-};
-
-export function systemSetupName(id) {
-  if (!id) return null;
-  return SYSTEM_SETUP_NAMES[id] || String(id).charAt(0).toUpperCase() + String(id).slice(1);
-}
-
-function detectSystemSetup(sans, color) {
-  const moves = opponentSans({ sans, color }).slice(0, 8).map((s) => s.replace(/[+#]/g, "").toLowerCase());
-  const tokens = new Set(moves);
-  if (color === "white") {
-    if (tokens.has("d4") && (tokens.has("bf4") || tokens.has("nf3")) && tokens.has("e3")) {
-      return "london";
-    }
-    if (tokens.has("nf3") && tokens.has("g3") && tokens.has("bg2")) return "kia";
-    if (tokens.has("d4") && tokens.has("e3") && tokens.has("bd3")) return "colle";
-  } else {
-    const qsideFianchetto = tokens.has("b6") && tokens.has("bb7");
-    const ksideFianchetto = tokens.has("g6") && tokens.has("bg7");
-    const closedCenter = tokens.has("d6") && tokens.has("e6");
-    const avoidsOpenBreaks = !tokens.has("e5") && !tokens.has("c5") && !tokens.has("d5");
-    if (qsideFianchetto && ksideFianchetto && closedCenter && avoidsOpenBreaks) return "hippo";
-  }
-  return null;
-}
-
-function modeLabel(counts) {
-  let best = null;
-  for (const [label, count] of counts) {
-    if (!best || count > best.count) best = { label, count };
-  }
-  return best;
 }
 
 export function activitySeries(
@@ -433,107 +337,6 @@ export function repertoireChangeTrend(
   };
 }
 
-function aggressionLabel(score) {
-  if (score >= 60) return "aggressive";
-  if (score <= 25) return "passive";
-  return "balanced";
-}
-
-function tradeSpeedLabel(ply) {
-  if (ply == null) return "complicator";
-  if (ply <= 8) return "simplifier";
-  if (ply >= 14) return "complicator";
-  return "balanced";
-}
-
-function castlingLabel(side, ply) {
-  if (side === "uncastled") return "uncastled";
-  if (ply != null && ply >= 12) return "late";
-  return side;
-}
-
-export function personaTags(games, color, { speedFilter = "all" } = {}) {
-  const filtered = filterGames(games, { color, speedFilter }).filter((g) => g.sans?.length);
-  if (!filtered.length) {
-    return {
-      aggression: { score: 0, label: "balanced" },
-      tradeSpeed: { label: "balanced", queenOffPly: null },
-      castling: { label: "uncastled", side: "uncastled", ply: null },
-      systemSetup: { label: null, detected: false },
-      games: 0,
-      confidence: confidence(0),
-    };
-  }
-
-  let aggressionTotal = 0;
-  const castlingCounts = new Map();
-  const tradeCounts = new Map();
-  const systemCounts = new Map();
-  let castlingPlySum = 0;
-  let castlingPlyCount = 0;
-  let queenPlySum = 0;
-  let queenPlyCount = 0;
-
-  for (const game of filtered) {
-    const oppMoves = opponentSans(game);
-    const agg = aggressionScore(oppMoves);
-    aggressionTotal += agg;
-
-    const castle = castlingPly(game.sans, game.color);
-    const castleLabel = castlingLabel(castle.side, castle.ply);
-    castlingCounts.set(castleLabel, (castlingCounts.get(castleLabel) || 0) + 1);
-    if (castle.ply != null) {
-      castlingPlySum += castle.ply;
-      castlingPlyCount += 1;
-    }
-
-    const queenPly = queensTradedPly(game);
-    const tradeLabel = tradeSpeedLabel(queenPly);
-    tradeCounts.set(tradeLabel, (tradeCounts.get(tradeLabel) || 0) + 1);
-    if (queenPly != null) {
-      queenPlySum += queenPly;
-      queenPlyCount += 1;
-    }
-
-    const system = detectSystemSetup(game.sans, game.color);
-    if (system) systemCounts.set(system, (systemCounts.get(system) || 0) + 1);
-  }
-
-  const aggressionScoreAvg = Math.round(aggressionTotal / filtered.length);
-  const topCastle = modeLabel(castlingCounts);
-  const topTrade = modeLabel(tradeCounts);
-  const topSystem = modeLabel(systemCounts);
-  const systemDetected =
-    topSystem &&
-    topSystem.count >= SYSTEM_TAG_MIN_GAMES &&
-    topSystem.count / filtered.length >= SYSTEM_TAG_MIN_SHARE;
-
-  return {
-    aggression: {
-      score: aggressionScoreAvg,
-      label: aggressionLabel(aggressionScoreAvg),
-    },
-    tradeSpeed: {
-      label: topTrade?.label || "balanced",
-      queenOffPly: queenPlyCount ? Math.round(queenPlySum / queenPlyCount) : null,
-    },
-    castling: {
-      label: topCastle?.label || "uncastled",
-      side: topCastle?.label === "late" || topCastle?.label === "uncastled"
-        ? topCastle.label
-        : topCastle?.label || "uncastled",
-      ply: castlingPlyCount ? Math.round(castlingPlySum / castlingPlyCount) : null,
-    },
-    systemSetup: {
-      label: systemDetected ? topSystem.label : null,
-      name: systemDetected ? systemSetupName(topSystem.label) : null,
-      detected: Boolean(systemDetected),
-    },
-    games: filtered.length,
-    confidence: confidence(filtered.length),
-  };
-}
-
 export function buildScoutStats(games, { color, speedFilter = "all" } = {}) {
   // Same analysed set as the section header and the colour tab.
   const analyzed = analyzedGames(games, color, { speedFilter });
@@ -542,7 +345,6 @@ export function buildScoutStats(games, { color, speedFilter = "all" } = {}) {
     activitySeries: activitySeries(analyzed, { color, speedFilter }),
     repertoireFreshness: repertoireFreshness(analyzed, color, { speedFilter }),
     repertoireChangeTrend: repertoireChangeTrend(analyzed, color, { speedFilter }),
-    personaTags: personaTags(analyzed, color, { speedFilter }),
     mainPath: mainPath(analyzed),
   };
 }
