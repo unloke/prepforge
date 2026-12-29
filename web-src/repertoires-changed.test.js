@@ -15,10 +15,10 @@ describe("repertoiresChanged", () => {
     expect(deps.refreshRepertoireHead).not.toHaveBeenCalled();
   });
 
-  it("also refreshes the repertoire head after training, without waiting on it", async () => {
-    const deps = { refreshDashboardRepertoires: vi.fn(async () => {}), refreshRepertoireHead: vi.fn(() => new Promise(() => {})) };
+  it("after training refreshes the repertoire head, which reads the listing once itself", async () => {
+    const deps = { refreshDashboardRepertoires: vi.fn(async () => {}), refreshRepertoireHead: vi.fn(async () => {}) };
     await fn(deps)({ trained: true });
     expect(deps.refreshRepertoireHead).toHaveBeenCalledOnce();
-    expect(deps.refreshDashboardRepertoires).toHaveBeenCalledOnce();
+    expect(deps.refreshDashboardRepertoires).not.toHaveBeenCalled();
   });
 });
