@@ -491,8 +491,26 @@ async function runViewport(vp) {
   await page.close();
 }
 
+// 1024x768 zoomed to 200%: every name is readable and the head's controls do not
+// lie on one another.
+async function runZoomed() {
+  const page = await browser.newPage({ viewport: { width: 512, height: 384 } });
+  await page.goto(base, { waitUntil: "domcontentloaded" });
+  await page.locator('#dashboard-repertoires .lib-row[data-repertoire-id="rep-1"]').waitFor({ timeout: 30_000 });
+  const seen = await page.evaluate(() => {
+    const box = (sel) => document.querySelector(sel).getBoundingClientRect();
+    const filter = box(".lib-list .search-field"), actions = box(".lib-list .lib-actions");
+    return { name: box("#dashboard-repertoires .lib-row .name").width,
+      apart: actions.right <= filter.left || actions.left >= filter.right || actions.bottom <= filter.top || actions.top >= filter.bottom };
+  });
+  if (seen.name < 60) failures.push(`zoomed-512: a repertoire name is ${Math.round(seen.name)}px wide`);
+  if (!seen.apart) failures.push("zoomed-512: Import and New lie on the filter field");
+  await page.close();
+}
+
 try {
   for (const vp of VIEWPORTS) await runViewport(vp);
+  await runZoomed();
 } finally {
   await browser.close();
   server.close();

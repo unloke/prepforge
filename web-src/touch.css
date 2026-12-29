@@ -75,7 +75,7 @@
   /* Study screens: the board is as tall as the screen allows. */
   .study {
     --study-h: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    --study-panel-min: 300px;
+    --study-panel-min: min(300px, 50vw);
     --study-gap: 12px;
     --board-share: 1;
   }
