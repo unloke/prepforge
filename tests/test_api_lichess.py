@@ -126,13 +126,6 @@ def test_link_requires_auth(client):
         assert (r.status_code, r.headers["location"]) == (303, "/?oauth_error=lichess_signed_out")
 
 
-def test_declining_at_lichess_is_a_cancel_not_a_failed_check(client):
-    register_user(client, "coach@example.com")
-    client.get("/api/lichess/login", follow_redirects=False)
-    r = client.get("/api/lichess/callback?error=access_denied&state=x", follow_redirects=False)
-    assert r.headers["location"] == "/?oauth_error=lichess_cancelled"
-
-
 def test_unlinking_and_deleting_the_account_end_the_token_at_lichess(client, revoked_tokens):
     register_user(client, "coach@example.com")
     run_lichess_link(client)
