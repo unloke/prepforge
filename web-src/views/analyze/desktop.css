@@ -45,44 +45,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  #view-analyze .an-plate-meta {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 7px;
-    flex: none;
-    font-size: 12px;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-  #view-analyze .an-plate-acc {
-    color: var(--text);
-    font-family: var(--font);
-    font-size: 18px;
-    font-weight: 500;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-  }
-  #view-analyze .an-plate-errs {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 4px;
-    font-size: 11px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-  #view-analyze .an-err {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 1px;
-  }
-  #view-analyze .an-err .rp-glyph { font-style: normal; }
-  #view-analyze .an-err.g-blunder { color: var(--danger); }
-  #view-analyze .an-err.g-mistake { color: var(--warn-text); }
-  #view-analyze .an-err.g-inaccuracy { color: var(--inaccuracy-text); }
-  #view-analyze .an-err.g-missed { color: var(--missed); }
-  #view-analyze .an-err-sep { color: var(--label); }
-
-  /* Bottom bar: [• Player] | [« ‹ › » ⇅ 📁] | [87% ??3·?1] — exact board edge symmetry */
+  /* Bottom bar: [• Player] | [« ‹ › » ⇅ 📁], the buttons centred under the board */
   #view-analyze .board-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr);
@@ -116,11 +79,6 @@
     justify-self: start;
   }
   #view-analyze .board-bar .bb-views { display: none; }
-  #view-analyze #analysis-plate-bot-right {
-    grid-column: 5;
-    grid-row: 1;
-    justify-self: end;
-  }
   #view-analyze #analysis-board-caption { grid-area: 1 / 1; text-align: start; }
   #view-analyze .board-bar:has(.an-plate-bot-left:not([hidden])) #analysis-board-caption {
     position: absolute;
@@ -548,9 +506,14 @@
   }
   #view-analyze #analysis-summary .rp-phases > .rp-h,
   #view-analyze #analysis-summary .rp-errors,
-  #view-analyze #analysis-summary .rp-opening,
-  #view-analyze #analysis-find-great {
+  #view-analyze #analysis-summary .rp-opening {
     display: none;
+  }
+  #view-analyze #analysis-find-great:not([hidden]) {
+    margin-top: 4px;
+    padding-inline: 0;
+    font: 400 12px var(--font);
+    color: var(--accent-text);
   }
   #view-analyze #analysis-summary .rp-detail > summary { display: none; }
   #view-analyze #analysis-summary .rp-detail::details-content {
