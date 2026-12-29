@@ -93,7 +93,7 @@ it("team detail B stays visible after slow A responds", async () => {
   const deps = { ...asSlices(appState), document, currentOwnerId: () => "owner", renderTeamsList: vi.fn(),
     api: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise),
     teamRoleLabel: (r) => r, teamsView: null,
-    renderTeamSharedRepertoires: vi.fn(), paintShape: () => false, TEAM_PANELS: [],
+    renderTeamSharedRepertoires: vi.fn(), paintShape: () => false, memberPlaces: () => "", TEAM_PANELS: [],
     formatDay: () => "", renderTeamInviteFooter: () => {}, enterRows: () => {}, syncTeamActions: () => {} };
   const open = compile("async function openTeamDetail(", deps, "let teamDetailSeq = 0");
   const a = open("A"), b = open("B");

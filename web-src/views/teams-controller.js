@@ -5,7 +5,7 @@ import { appState, teamsState } from "../core/state.js";
 import { api, currentOwnerId, postJson, setStatus, setStatusError } from "../core/api.js";
 import { showConfirmModal, showInputModal } from "../core/modals.js";
 import { paintShape } from "../shape.js";
-import { TEAM_PANELS } from "./team-regions.js";
+import { memberPlaces, TEAM_PANELS } from "./team-regions.js";
 import { enterRows } from "../list-enter.js";
 import { createInviteDialogUi, paintTeamInviteFooter, runInviteDialog } from "./team-invite.js";
 import { GRANT_ROLES, canCopy, roleAllows, roleLabel } from "../share-roles.js";
@@ -106,7 +106,10 @@ async function openTeamDetail(teamId) {
   card.inert = false;
   card.hidden = false;
   card.setAttribute?.("aria-busy", "true");
-  if (!paintShape("teams", TEAM_PANELS)) for (const el of [membersEl, shares]) if (el) el.innerHTML = "";
+  if (!paintShape("teams", TEAM_PANELS)) {
+    membersEl.innerHTML = memberPlaces(known?.member_count);
+    if (shares) shares.innerHTML = "";
+  }
   let detail;
   try {
     detail = await api(`/api/teams/${encodeURIComponent(teamId)}`);
