@@ -119,12 +119,13 @@
 .train-due-line > .un-kind + .train-due-pos { grid-column: 2 / -1; color: var(--text); }
 .train-due-pos:empty { display: none; }
 
-.train-row[data-row="all_lines"] { padding-top: 20px; border-top: 1px solid var(--line); }
+.train-row[data-row="all_lines"] { grid-template-columns: var(--go) auto minmax(0, 1fr); padding-top: 20px; border-top: 1px solid var(--line); }
 #start-rehearse { --d: 48px; justify-self: center; }
 .train-row[data-row="all_lines"] .train-row-text { flex-flow: row wrap; align-items: baseline; gap: 2px 10px; }
 .train-row[data-row="all_lines"] .train-row-title { font-size: 20px; }
+.train-row[data-row="all_lines"] > .train-row-opts { justify-content: flex-end; }
 @container train-home (max-width: 440px) {
-  .train-row[data-row="all_lines"] > :is(.train-row-text, .train-row-opts) { grid-column: 2 / -1; }
+  .train-row[data-row="all_lines"] > :is(.train-row-text, .train-row-opts) { grid-column: 2 / -1; justify-content: flex-start; }
   #start-rehearse { grid-row: 1 / span 2; }
 }
 

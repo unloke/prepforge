@@ -134,10 +134,9 @@
     gap: 12px;
     padding: 8px 0;
   }
-  .set-row > span:first-child,
-  .set .pf-row-text {
-    min-width: 0;
-  }
+  .set-row > span:first-child { min-width: 0; }
+  /* The choices wrap, the label keeps its words. */
+  .set .pf-row-text { flex: none; max-width: 50%; }
 }
 /* Dim the disabled control, not the whole row: dimming the row also dims the
    value readout, which drops it under the WCAG AA 4.5:1 contrast floor and
@@ -202,6 +201,8 @@
   display: grid;
   gap: 2px;
 }
+/* Wide choices wrap inside the card at 320px; the page stays put. */
+.sw-grid > * { min-width: 0; }
 .sw-grid .pf-row { padding: 4px 0; }
 .pf-volume input { width: 160px; max-width: 50%; }
 .pf-volume[hidden] { display: none; }
@@ -738,6 +739,13 @@
     background: var(--accent);
   }
 }
+/* A tablet draws the same small options; the thumb gets 44px around each. */
+@media (min-width: 761px) and (pointer: coarse) {
+  #set-appearance :is(.accent-swatches, .surface-swatches) { row-gap: 20px; }
+  #set-appearance :is(.accent-swatch, .surface-swatch)::before,
+  .set .pf-info::before { content: ""; position: absolute; inset: -10px; }
+  .set .pf-info { position: relative; }
+}
 .board-square { width: 14px; height: 14px; }
 .board-square.light { background: var(--square-light); }
 .board-square.dark { background: var(--square-dark); }
@@ -910,6 +918,10 @@
   #view-settings .set-row:has(> .set-row-value) > span:first-child { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
   #view-settings .set-row-value { display: contents; }
   #view-settings .set-row-value > b { min-width: 0; font-size: 14px; font-weight: 500; text-align: left; text-wrap: balance; }
+}
+
+@media (max-width: 359px) {
+  #view-settings #settings-board-colors { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 /* A group head inside a settings card: a short label over its rows, with a
