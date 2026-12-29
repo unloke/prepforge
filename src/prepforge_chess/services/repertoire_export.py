@@ -11,7 +11,6 @@ from prepforge_chess.services.scheduler import path_to_node
 from prepforge_chess.core.models import (
     Color,
     EngineEvaluation,
-    MoveClassification,
     MoveRecord,
     MoveSource,
     OpeningNode,
@@ -170,12 +169,25 @@ def _validate_text(value: Any, label: str, max_len: Optional[int] = None) -> str
     return value
 
 
+def _validate_number(value: Any, label: str, *, integer: bool = False) -> Any:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int if integer else (int, float)) or abs(value) >= 2**31:
+        raise ValueError("{0} is not a valid number".format(label))
+    return value
+
+
+def _filled(fields: Dict[str, Any]) -> Dict[str, Any]:
+    """The fields that say something."""
+    return {key: value for key, value in fields.items() if value or value == 0 and value is not False}
+
+
 class RepertoireExportService:
     def export_package(self, repertoire: Repertoire) -> Dict[str, Any]:
-        nodes = [
-            self._node_to_dict(node, depth)
-            for node, depth in repertoire.root_node.walk_with_depth()
-        ]
+        """The backup file: what cannot be derived from the moves, and no default
+        values, so a backup stays far below the size an import accepts."""
+        nodes = list(repertoire.root_node.walk())
+        ids = {node.id: str(index) for index, node in enumerate(nodes)}
         return {
             "kind": PACKAGE_KIND,
             "schema_version": PACKAGE_SCHEMA_VERSION,
@@ -184,84 +196,78 @@ class RepertoireExportService:
                 "name": repertoire.name,
                 "color": repertoire.color.value,
                 "root_fen": repertoire.root_fen,
-                "root_node_id": repertoire.root_node.id,
+                "root_node_id": ids[repertoire.root_node.id],
                 "notes": repertoire.notes,
                 "tags": list(repertoire.tags),
             },
-            "nodes": nodes,
+            "nodes": [self._node_to_dict(node, ids) for node in nodes],
         }
 
-    def export_package_json(self, repertoire: Repertoire, *, indent: int = 2) -> str:
-        return json.dumps(
-            self.export_package(repertoire),
-            ensure_ascii=True,
-            indent=indent,
-            sort_keys=True,
-        )
+    def export_package_json(self, repertoire: Repertoire) -> str:
+        return json.dumps(self.export_package(repertoire), ensure_ascii=False, separators=(",", ":"))
 
     def import_package_json(self, text: str) -> Repertoire:
-        return self.import_package(json.loads(text))
+        try:
+            return self.import_package(json.loads(text))
+        except (AttributeError, KeyError, RecursionError, TypeError) as exc:
+            raise ValueError("This backup file is damaged") from exc
 
     def import_package(self, package: Dict[str, Any]) -> Repertoire:
-        if package.get("kind") != PACKAGE_KIND:
+        """Reads the older backups too, which spelled out every field of a node."""
+        if not isinstance(package, dict) or package.get("kind") != PACKAGE_KIND:
             raise ValueError("not a PrepForge repertoire package")
         if package.get("schema_version") != PACKAGE_SCHEMA_VERSION:
             raise ValueError("unsupported repertoire package schema")
 
         repertoire_payload = package["repertoire"]
         repertoire_id = _validate_id(repertoire_payload.get("id"), "repertoire id")
+        root_fen = _validate_text(repertoire_payload["root_fen"], "root_fen")
         nodes: Dict[str, OpeningNode] = {}
-
-        for payload in package.get("nodes", []):
-            node_id = _validate_id(payload.get("id"), "node id")
-            payload = dict(payload)
-            payload["id"] = node_id
-            if payload.get("parent_id") is not None:
-                payload["parent_id"] = _validate_id(payload["parent_id"], "node parent_id")
-            payload["tags"] = _validate_tags(payload.get("tags"))
-            payload["comment"] = _validate_text(payload.get("comment"), "comment")
-            nodes[node_id] = self._node_from_dict(payload, repertoire_id)
-
-        for payload in package.get("nodes", []):
-            parent = nodes[payload["id"]]
-            for child_id in payload.get("children", []):
-                if not isinstance(child_id, str):
-                    continue
-                child = nodes.get(child_id)
-                if child is not None and child.parent_id == parent.id:
-                    parent.children.append(child)
-
-        root_node_id = _validate_id(repertoire_payload.get("root_node_id"), "root_node_id")
-        root_node = nodes.get(root_node_id)
+        ucis: Dict[str, str] = {}
+        for payload in package["nodes"]:
+            node = self._node_from_dict(payload, repertoire_id)
+            nodes[node.id] = node
+            ucis[node.id] = payload.get("uci") or (payload.get("move") or {}).get("uci")
+        root_node = nodes.get(_validate_id(repertoire_payload.get("root_node_id"), "root_node_id"))
         if root_node is None:
             raise ValueError("package root node is missing")
+        root_node.parent_id = None
+        # Both formats list a parent's children in their order.
+        for node in nodes.values():
+            if node.parent_id in nodes:
+                nodes[node.parent_id].children.append(node)
 
-        # Training keys must come from the played position, even when an
-        # imported package has inconsistent derived FEN or mover fields.
-        stack = [(root_node, Board(repertoire_payload["root_fen"]))]
-        visited = set()
+        # Positions and training keys come from the played moves alone.
+        stack = [(root_node, Board(root_fen), 0)]
         while stack:
-            parent, board = stack.pop()
-            if parent.id in visited:
-                raise ValueError("duplicate node in repertoire tree")
-            visited.add(parent.id)
+            parent, board, depth = stack.pop()
             parent.fen = board.fen()
             parent.side_to_move = Color.WHITE if board.turn else Color.BLACK
+            if parent.children and depth >= MAX_LINE_PLIES:
+                raise ValueError("a line runs past {0} half-moves".format(MAX_LINE_PLIES))
             for child in parent.children:
-                if child.move is None:
+                uci = ucis[child.id]
+                if not uci:
                     raise ValueError("missing move in repertoire tree")
                 after = board.copy()
-                after.push(child.move.uci)
-                child.move.fen_before = parent.fen
-                child.move.fen_after = after.fen()
-                child.move.side_to_move = parent.side_to_move
-                stack.append((child, after))
+                san = after.san_and_push(uci)
+                child.move = MoveRecord(
+                    uci=uci,
+                    san=san,
+                    fen_before=parent.fen,
+                    fen_after=after.fen(),
+                    move_number=board.fullmove_number,
+                    ply=board.ply() + 1,
+                    side_to_move=parent.side_to_move,
+                    source=child.source,
+                )
+                stack.append((child, after, depth + 1))
 
         return Repertoire(
             id=repertoire_id,
             name=_validate_text(repertoire_payload.get("name"), "name", _NAME_MAX) or "Untitled",
             color=Color(repertoire_payload["color"]),
-            root_fen=repertoire_payload["root_fen"],
+            root_fen=root_fen,
             root_node=root_node,
             notes=_validate_text(repertoire_payload.get("notes"), "notes") or None,
             tags=_validate_tags(repertoire_payload.get("tags")),
@@ -486,20 +492,16 @@ class RepertoireExportService:
                 left_out += ["{0} {1}".format(chapter, line) if len(games) > 1 else line for line in game.cut]
         return repertoire, left_out
 
-    def _node_to_dict(self, node: OpeningNode, depth: int) -> Dict[str, Any]:
-        return {
-            "id": node.id,
-            "repertoire_id": node.repertoire_id,
-            "parent_id": node.parent_id,
-            "depth": depth,
-            "fen": node.fen,
-            "side_to_move": node.side_to_move.value,
-            "move": self._move_to_dict(node.move),
-            "engine_evaluation": self._evaluation_to_dict(node.engine_evaluation),
+    def _node_to_dict(self, node: OpeningNode, ids: Dict[str, str]) -> Dict[str, Any]:
+        evaluation = node.engine_evaluation
+        fields = {
+            "id": ids[node.id],
+            "parent_id": ids.get(node.parent_id),
+            "uci": node.move.uci if node.move else None,
+            "engine_evaluation": evaluation and _filled(vars(evaluation)),
             "maia_probability": node.maia_probability,
             "is_mainline": node.is_mainline,
             "is_user_prepared_move": node.is_user_prepared_move,
-            "is_enabled": node.is_enabled,
             "comment": node.comment,
             "tags": list(node.tags),
             "arrows": list(node.arrows),
@@ -507,111 +509,54 @@ class RepertoireExportService:
             "tactical_warning": node.tactical_warning,
             "strategic_idea": node.strategic_idea,
             "typical_plan": node.typical_plan,
-            "source": node.source.value,
-            "children": [child.id for child in node.children],
+        }
+        return {
+            **_filled(fields),
+            **({} if node.is_enabled else {"is_enabled": False}),
+            **({} if node.source is MoveSource.MANUAL else {"source": node.source.value}),
         }
 
     def _node_from_dict(self, payload: Dict[str, Any], repertoire_id: str) -> OpeningNode:
+        parent_id = payload.get("parent_id")
         return OpeningNode(
-            id=payload["id"],
+            id=_validate_id(payload.get("id"), "node id"),
             repertoire_id=repertoire_id,
-            parent_id=payload.get("parent_id"),
-            move=self._move_from_dict(payload.get("move")),
-            fen=payload["fen"],
-            side_to_move=Color(payload["side_to_move"]),
+            parent_id=None if parent_id is None else _validate_id(parent_id, "node parent_id"),
+            fen="",  # filled in from the moves, like the side to move
+            side_to_move=Color.WHITE,
             engine_evaluation=self._evaluation_from_dict(payload.get("engine_evaluation")),
-            maia_probability=payload.get("maia_probability"),
-            is_mainline=payload.get("is_mainline", False),
-            is_user_prepared_move=payload.get("is_user_prepared_move", False),
-            is_enabled=payload.get("is_enabled", True),
-            comment=payload.get("comment"),
-            tags=list(payload.get("tags", [])),
-            arrows=valid_arrows(payload.get("arrows")),
-            circles=valid_circles(payload.get("circles")),
-            tactical_warning=payload.get("tactical_warning"),
-            strategic_idea=payload.get("strategic_idea"),
-            typical_plan=payload.get("typical_plan"),
+            maia_probability=_validate_number(payload.get("maia_probability"), "maia_probability"),
+            is_mainline=payload.get("is_mainline", False) is True,
+            is_user_prepared_move=payload.get("is_user_prepared_move", False) is True,
+            is_enabled=payload.get("is_enabled", True) is not False,
+            comment=_validate_text(payload.get("comment"), "comment") or None,
+            tags=_validate_tags(payload.get("tags")),
+            arrows=[_normalize_arrow_token(token) for token in valid_arrows(payload.get("arrows"))],
+            circles=[_normalize_circle_token(token) for token in valid_circles(payload.get("circles"))],
+            tactical_warning=_validate_text(payload.get("tactical_warning"), "tactical_warning") or None,
+            strategic_idea=_validate_text(payload.get("strategic_idea"), "strategic_idea") or None,
+            typical_plan=_validate_text(payload.get("typical_plan"), "typical_plan") or None,
             source=MoveSource(payload.get("source", MoveSource.MANUAL.value)),
         )
-
-    def _move_to_dict(self, move: Optional[MoveRecord]) -> Optional[Dict[str, Any]]:
-        if move is None:
-            return None
-        return {
-            "uci": move.uci,
-            "san": move.san,
-            "fen_before": move.fen_before,
-            "fen_after": move.fen_after,
-            "move_number": move.move_number,
-            "ply": move.ply,
-            "side_to_move": move.side_to_move.value,
-            "source": move.source.value,
-            "engine_eval_before": self._evaluation_to_dict(move.engine_eval_before),
-            "engine_eval_after": self._evaluation_to_dict(move.engine_eval_after),
-            "best_move_uci": move.best_move_uci,
-            "best_move_eval": self._evaluation_to_dict(move.best_move_eval),
-            "classification": move.classification.value,
-            "comment": move.comment,
-            "tags": list(move.tags),
-        }
-
-    def _move_from_dict(self, payload: Optional[Dict[str, Any]]) -> Optional[MoveRecord]:
-        if payload is None:
-            return None
-        return MoveRecord(
-            uci=payload["uci"],
-            san=payload["san"],
-            fen_before=payload["fen_before"],
-            fen_after=payload["fen_after"],
-            move_number=payload["move_number"],
-            ply=payload["ply"],
-            side_to_move=Color(payload["side_to_move"]),
-            source=MoveSource(payload.get("source", MoveSource.MANUAL.value)),
-            engine_eval_before=self._evaluation_from_dict(payload.get("engine_eval_before")),
-            engine_eval_after=self._evaluation_from_dict(payload.get("engine_eval_after")),
-            best_move_uci=payload.get("best_move_uci"),
-            best_move_eval=self._evaluation_from_dict(payload.get("best_move_eval")),
-            classification=MoveClassification(
-                payload.get("classification", MoveClassification.UNKNOWN.value)
-            ),
-            comment=payload.get("comment"),
-            tags=list(payload.get("tags", [])),
-        )
-
-    def _evaluation_to_dict(
-        self,
-        evaluation: Optional[EngineEvaluation],
-    ) -> Optional[Dict[str, Any]]:
-        if evaluation is None:
-            return None
-        return {
-            "engine": evaluation.engine,
-            "depth": evaluation.depth,
-            "nodes": evaluation.nodes,
-            "time_ms": evaluation.time_ms,
-            "score_cp": evaluation.score_cp,
-            "mate_in": evaluation.mate_in,
-            "best_move_uci": evaluation.best_move_uci,
-            "pv": list(evaluation.pv),
-            "wdl": dict(evaluation.wdl) if evaluation.wdl is not None else None,
-        }
 
     def _evaluation_from_dict(
         self,
         payload: Optional[Dict[str, Any]],
     ) -> Optional[EngineEvaluation]:
-        if payload is None:
+        if not payload:
             return None
+        numbers = {
+            key: _validate_number(payload.get(key), key, integer=True)
+            for key in ("depth", "nodes", "time_ms", "score_cp", "mate_in")
+        }
         return EngineEvaluation(
-            engine=payload["engine"],
-            depth=payload.get("depth"),
-            nodes=payload.get("nodes"),
-            time_ms=payload.get("time_ms"),
-            score_cp=payload.get("score_cp"),
-            mate_in=payload.get("mate_in"),
-            best_move_uci=payload.get("best_move_uci"),
-            pv=list(payload.get("pv", [])),
-            wdl=payload.get("wdl"),
+            engine=_validate_text(payload["engine"], "engine"),
+            best_move_uci=_validate_text(payload.get("best_move_uci"), "best_move_uci") or None,
+            pv=[_validate_text(move, "pv") for move in payload.get("pv") or []],
+            wdl=payload.get("wdl") and {
+                key: _validate_number(value, "wdl") for key, value in payload["wdl"].items()
+            },
+            **numbers,
         )
 
     def _mainline_nodes(

@@ -7,6 +7,7 @@ from test_lichess_departure_misses import _summary
 from test_training_smart import NOW, _claim, _due, _repository
 
 from prepforge_chess.api.routers.train import smart_summary
+from prepforge_chess.api.routers.workspace import _reassign_ids
 from prepforge_chess.core.models import Color, training_card_key
 from prepforge_chess.services.opening_builder import CreateRepertoireRequest, OpeningBuilderService
 from prepforge_chess.services.repertoire_export import RepertoireExportService
@@ -146,11 +147,16 @@ def test_imported_pgn_and_package_derive_the_card_from_the_played_line():
     exporter = RepertoireExportService()
     pgn, _ = exporter.import_tree_pgn("1. d4 Nf6 2. Nf3 d5 3. c4 *", name="Imported", color=Color.WHITE)
     package = exporter.export_package(pgn)
-    last = next(n for n in package["nodes"] if n["move"] and n["move"]["uci"] == "c2c4")
-    last["move"].update(fen_before=pgn.root_fen, side_to_move="black")
+    # An older backup spelled out positions; wrong ones must not count.
+    package["nodes"][-1].update(
+        fen=pgn.root_fen, side_to_move="black",
+        move={"uci": package["nodes"][-1].pop("uci"), "fen_before": pgn.root_fen, "side_to_move": "black"},
+    )
     restored = exporter.import_package(package)
+    _reassign_ids(restored)
     repo.save_repertoire(restored, owner_user_id=OWNER)
-    progress = repo.load_training_progress(restored.id, last["id"], owner_user_id=OWNER)
+    (last,) = [n for n in restored.root_node.walk() if n.move and n.move.uci == "c2c4"]
+    progress = repo.load_training_progress(restored.id, last.id, owner_user_id=OWNER)
     assert progress.attempts == 3
     assert progress.card_key == repo.load_training_progress(*a, owner_user_id=OWNER).card_key
 
