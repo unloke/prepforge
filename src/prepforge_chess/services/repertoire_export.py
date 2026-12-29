@@ -212,7 +212,7 @@ class RepertoireExportService:
             if not is_storable(package):
                 raise ValueError(UNSTORABLE_TEXT)
             return self.import_package(package)
-        except (AttributeError, KeyError, RecursionError, TypeError) as exc:
+        except (AttributeError, KeyError, json.JSONDecodeError, RecursionError, TypeError) as exc:
             raise ValueError("This backup file is damaged") from exc
 
     def import_package(self, package: Dict[str, Any]) -> Repertoire:

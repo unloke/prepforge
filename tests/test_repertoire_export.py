@@ -176,6 +176,13 @@ def test_a_damaged_backup_is_refused_with_a_reason(damage):
         exporter.import_package_json(json.dumps(damage(package)))
 
 
+def test_a_backup_cut_short_says_so():
+    exporter = RepertoireExportService()
+    text = json.dumps(exporter.export_package(_sample_repertoire()[0]))
+    with pytest.raises(ValueError, match="This backup file is damaged"):
+        exporter.import_package_json(text[:-20])
+
+
 def test_export_mainline_pgn_uses_prepared_mainline():
     repertoire, _ = _sample_repertoire()
     pgn = RepertoireExportService().export_mainline_pgn(repertoire)
