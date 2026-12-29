@@ -10,6 +10,7 @@ import {
   markAuthReturn,
   savePendingAction,
 } from "../auth-gate.js";
+import { ACCOUNT_HEADER } from "../core/api.js";
 import { LICHESS_LINK_CHANNEL } from "../lichess-link.js";
 import { OAUTH_ERROR_MESSAGES } from "../oauth-errors.js";
 
@@ -711,7 +712,8 @@ export function createAccountController({
     const unconfirmed = () => !appState.authKnown || sessionFromCache;
     let me = {};
     try {
-      me = await api("/api/auth/me");
+      // Whoever the browser is signed in as, not whether it is still this page's account.
+      me = await api("/api/auth/me", { headers: { [ACCOUNT_HEADER]: "" } });
     } catch (error) {
       if (error?.status !== 401) {
         // A server waking up or a dropped request is not an answer: the chip

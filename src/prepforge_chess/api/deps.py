@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from prepforge_chess.api.config import Settings, get_settings
@@ -47,10 +48,30 @@ def current_user_optional(
     return user
 
 
-def current_user(user: User | None = Depends(current_user_optional)) -> User:
-    if user is None:
+# The account the page was opened for. Tabs share the session cookie, so after a
+# sign-in in another tab a page still showing Ann would act as Bob.
+PAGE_ACCOUNT_HEADER = "X-PF-Account"
+
+
+def current_user(
+    request: Request,
+    user: User | None = Depends(current_user_optional),
+    db: Session = Depends(get_db),
+) -> User:
+    if user is None or _another_accounts_page(request, user, db):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="not authenticated")
     return user
+
+
+def _another_accounts_page(request: Request, user: User, db: Session) -> bool:
+    page = request.headers.get(PAGE_ACCOUNT_HEADER)
+    if not page or page == user.id:
+        return False
+    # An id with no row is a guest that has since signed in: its work moved to
+    # the account, and its other tabs go on with it there.
+    exists = db.scalar(select(User.id).where(User.id == page)) is not None
+    db.commit()
+    return exists
 
 
 def registered_user(user: User = Depends(current_user)) -> User:

@@ -1,6 +1,7 @@
 import { html } from "./html.js";
 import { analysisHistoryResult } from "./analyze-orient.js";
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { api } from './core/api.js';
 import { createSettingsActions } from './settings-actions.js';
 const source = appSource();
 function compile(marker, deps, prelude = '') {
@@ -135,7 +136,7 @@ it('annotations send in-flight plus latest snapshot and never replay earlier dra
 });
 it('download responses become Blob directly without text parsing',async()=>{
   const blob=new Blob(['{"large":true}']),text=vi.fn();
-  const api=compile('async function api(',{withRequestDeadline:async fn=>fn(new AbortController().signal),headersWithCsrf:async()=>({}),getCsrfToken:noop,CLIENT_ID_HEADER:'X-PF-Client',OUTBOX_TAB_ID:'tab',fetch:async()=>({ok:true,blob:async()=>blob,text})});
+  vi.stubGlobal('fetch',async()=>({ok:true,blob:async()=>blob,text}));onTestFinished(()=>vi.unstubAllGlobals());
   expect(await api('/api/account/export',{responseType:'blob',timeoutMs:300000})).toBe(blob);expect(text).not.toHaveBeenCalled();
 });
 it('a Settings read still runs after a write during lazy view loading',async()=>{

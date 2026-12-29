@@ -5,8 +5,7 @@
 
 import { appState, trainState } from "../core/state.js";
 import { hooks } from "../core/hooks.js";
-import { localDateString, postJson, setStatus } from "../core/api.js";
-import { CSRF_HEADER, readCsrfCookie } from "../csrf.js";
+import { keepaliveHeaders, localDateString, postJson, setStatus } from "../core/api.js";
 import { classifySyncError } from "../sync-errors.js";
 import { setTrainSyncState } from "../train-entry.js";
 import { flushGroups, groupAttempts, trainAttemptId, trainOutbox, ungroupAttempts } from "../train-outbox.js";
@@ -171,7 +170,6 @@ export function beaconFlushTrain() {
   const sync = trainState.trainSync;
   void persistTrainOutbox(); // Unload cannot guarantee completion of an IDB transaction.
   if (!sync.pending.length && !sync.dirty) return;
-  const token = readCsrfCookie();
   const smart = trainState.smart;
   const groups = groupAttempts(sync.pending, smart ? smart.sessionId : null, smart?.generation);
   for (const [sessionId, attempts] of groups) {
@@ -185,7 +183,7 @@ export function beaconFlushTrain() {
         method: "POST",
         credentials: "same-origin",
         keepalive: true,
-        headers: { "Content-Type": "application/json", ...(token ? { [CSRF_HEADER]: token } : {}) },
+        headers: keepaliveHeaders(),
         body: JSON.stringify(body),
       }).catch(() => {});
     } catch (_) {

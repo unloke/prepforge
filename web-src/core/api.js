@@ -1,6 +1,6 @@
 import { appState, boards, notices } from "./state.js";
 import { hooks } from "./hooks.js";
-import { createCsrfTokenSource, headersWithCsrf } from "../csrf.js";
+import { CSRF_HEADER, createCsrfTokenSource, headersWithCsrf, readCsrfCookie } from "../csrf.js";
 import { withRequestDeadline } from "../sync-queue.js";
 import { apiErrorMessage } from "../api-errors.js";
 import { AUTH_REQUIRED_MESSAGE, isAuthRequiredMessage, isSessionAuthFailure } from "../auth-gate.js";
@@ -70,7 +70,7 @@ export async function api(path, options = {}) {
   // FastAPI backend 403s any unsafe request that doesn't echo the cookie.
   const headers = await headersWithCsrf(
     method,
-    { "Content-Type": "application/json", [CLIENT_ID_HEADER]: OUTBOX_TAB_ID, ...(options.headers || {}) },
+    { ...jsonHeaders(), [CLIENT_ID_HEADER]: OUTBOX_TAB_ID, ...(options.headers || {}) },
     getCsrfToken,
   );
   signal.throwIfAborted();
@@ -137,9 +137,23 @@ export async function api(path, options = {}) {
 export const OUTBOX_TAB_ID = Math.random().toString(36).slice(2);
 // Sent on every request, so the server can tell which tab made each write.
 const CLIENT_ID_HEADER = "X-PF-Client";
+// The account this page shows. Another tab can sign someone else in under the
+// same cookie; the server then answers 401 and the work waits for its owner.
+export const ACCOUNT_HEADER = "X-PF-Account";
 
 export function currentOwnerId() {
   return appState.accountUserId || null;
+}
+
+function jsonHeaders() {
+  const owner = currentOwnerId();
+  return { "Content-Type": "application/json", ...(owner ? { [ACCOUNT_HEADER]: owner } : {}) };
+}
+
+// For the requests a closing page sends with fetch's keepalive, outside api().
+export function keepaliveHeaders() {
+  const token = readCsrfCookie();
+  return { ...jsonHeaders(), ...(token ? { [CSRF_HEADER]: token } : {}) };
 }
 
 export function downloadText(filename, mime, content) {

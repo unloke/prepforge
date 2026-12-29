@@ -5,8 +5,7 @@
 
 import { appState, buildState } from "../core/state.js";
 import { hooks } from "../core/hooks.js";
-import { currentOwnerId, setStatus, setStatusError } from "../core/api.js";
-import { CSRF_HEADER, readCsrfCookie } from "../csrf.js";
+import { currentOwnerId, keepaliveHeaders, setStatus, setStatusError } from "../core/api.js";
 import { classifySyncError, describeSyncError } from "../sync-errors.js";
 import { commitPendingUndos } from "../undo.js";
 import { buildOpMatchesRepertoire, hasPendingBuildOpsFor, resolveBuildId, setBuildSync } from "../build-entry.js";
@@ -320,14 +319,13 @@ export function beaconFlushBuild() {
     buildOpMatchesRepertoire(entry, repId),
   );
   if (!pending.length && !pendingDeletes.length) return;
-  const token = readCsrfCookie();
   const send = (path, payload) => {
     try {
       fetch(path, {
         method: "POST",
         credentials: "same-origin",
         keepalive: true,
-        headers: { "Content-Type": "application/json", ...(token ? { [CSRF_HEADER]: token } : {}) },
+        headers: keepaliveHeaders(),
         body: JSON.stringify(payload),
       }).catch(() => {});
     } catch (_) {

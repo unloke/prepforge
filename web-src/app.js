@@ -33,7 +33,6 @@ import { cancelLuckyDiscovery } from "./train-lucky-control.js";
 import { showUndoToast } from "./undo.js";
 import { analysisGameName } from "./analyze-name.js";
 import { setBoardCaption } from "./board-caption.js";
-import { readCsrfCookie, CSRF_HEADER } from "./csrf.js";
 import { localBoardInfo } from "./chess-local.js";
 import { getBuildTree, summarizeBuild } from "./build-tree.js";
 import { bindUnlocks } from "./engine-unlock.js";
@@ -61,7 +60,7 @@ import { retryTrainEntry, trainRouteMatches } from "./train-route-failure.js";
 
 import { START_FEN, files, appState, analysisState, buildState, replayState, teamsState, trainState, boards, notices } from "./core/state.js";
 import { provideApp } from "./core/app-context.js";
-import { activeBoardController, activeViewName, api, currentOwnerId, postJson, setStatus, setStatusError } from "./core/api.js";
+import { activeBoardController, activeViewName, api, currentOwnerId, keepaliveHeaders, postJson, setStatus, setStatusError } from "./core/api.js";
 import { applyAllAppearancePrefs, loadPrefs, pref, syncThemeToggle, toggleTheme } from "./core/prefs.js";
 import { applyTheme } from "./theme.js";
 import { enterOnce, settleEntrances } from "./list-enter.js";
@@ -873,15 +872,11 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
         },
         onCommit: () => {
           // keepalive so a commit forced by beforeunload still reaches the server.
-          const token = readCsrfCookie();
           fetch("/api/repertoires/delete", {
             method: "POST",
             credentials: "same-origin",
             keepalive: true,
-            headers: {
-              "Content-Type": "application/json",
-              ...(token ? { [CSRF_HEADER]: token } : {}),
-            },
+            headers: keepaliveHeaders(),
             body: JSON.stringify({ repertoire_id: repertoireId }),
           })
             .then((response) => {

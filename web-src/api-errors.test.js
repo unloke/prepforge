@@ -1,8 +1,7 @@
-import { withRequestDeadline } from "./sync-queue.js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiErrorMessage } from "./api-errors.js";
-import { AUTH_REQUIRED_MESSAGE, isSessionAuthFailure } from "./auth-gate.js";
-import { appSource } from "./test-app-source.js";
+import { AUTH_REQUIRED_MESSAGE } from "./auth-gate.js";
+import { api } from "./core/api.js";
 
 const EMAIL_DETAIL = [{
   type: "value_error", loc: ["body", "email"],
@@ -33,19 +32,12 @@ describe("API error messages", () => {
 // Run the real shared adapter as well: both messages and recovery metadata
 // must survive the boundary to the auth modal / sync callers.
 describe("shared API adapter", () => {
-  const source = appSource();
-  const start = source.indexOf("async function api(path, options = {}) {");
-  const end = source.indexOf("\n}\n", start) + 2;
+  beforeEach(() => vi.stubGlobal("document", { cookie: "pf_csrf=csrf" }));
+  afterEach(() => vi.unstubAllGlobals());
   function responseAdapter(response, scheduler = {}) {
-    const yieldStart = source.indexOf("async function yieldToBrowser(");
-    const yieldEnd = source.indexOf("\n}\n", yieldStart) + 2;
-    return new Function("fetch", "headersWithCsrf", "getCsrfToken", "isSessionAuthFailure",
-      "AUTH_REQUIRED_MESSAGE", "apiErrorMessage", "withRequestDeadline", "CLIENT_ID_HEADER", "OUTBOX_TAB_ID", "globalThis",
-      `${source.slice(yieldStart, yieldEnd)}; return (${source.slice(start, end)});`)(
-      async () => response,
-      async (_method, headers) => headers, () => "csrf", isSessionAuthFailure, AUTH_REQUIRED_MESSAGE, apiErrorMessage, withRequestDeadline,
-      "X-PF-Client", "tab", { scheduler },
-    );
+    vi.stubGlobal("fetch", async () => response);
+    vi.stubGlobal("scheduler", scheduler);
+    return api;
   }
   function adapter(status, detail) {
     return responseAdapter(new Response(JSON.stringify({ detail }), { status, headers: { "retry-after": "4" } }));
