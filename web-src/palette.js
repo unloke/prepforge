@@ -3,6 +3,7 @@ import { activeViewName, api, currentOwnerId } from "./core/api.js";
 import { acceptRepertoireListing, fetchRepertoireListing } from "./repertoire-listing.js";
 import { isBuildReadOnly } from "./build-entry.js";
 import { openModal } from "./core/dialog.js";
+import { isSubmitEnter } from "./enter-key.js";
 import { buildPaletteItems, filterPaletteItems, paletteScrollTop, renderPaletteItems } from "./command-palette.js";
 
 // The command palette (Ctrl/Cmd-K): the item list, its highlight and scrolling,
@@ -204,6 +205,7 @@ export function bindCommandPalette() {
       paintPalette();
     });
     input.addEventListener("keydown", (event) => {
+      if (event.isComposing) return; // the arrows and Enter pick characters
       if (event.key === "ArrowDown") {
         event.preventDefault();
         paletteActive = Math.min(paletteItems.length - 1, paletteActive + 1);
@@ -212,7 +214,7 @@ export function bindCommandPalette() {
         event.preventDefault();
         paletteActive = Math.max(0, paletteActive - 1);
         paintPalette({ selectionOnly: true });
-      } else if (event.key === "Enter") {
+      } else if (isSubmitEnter(event)) {
         event.preventDefault();
         // The item may open a dialog with its own document keydown handler
         // (sign-in submits on Enter); this keystroke must not reach it.

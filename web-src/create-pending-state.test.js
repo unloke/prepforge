@@ -7,6 +7,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { html } from "./html.js";
 import { localBoardInfo } from "./chess-local.js";
+import { isSubmitEnter } from "./enter-key.js";
 import { appSource } from "./test-app-source.js";
 import { asSlices } from "./state/as-slices.fixture.js";
 
@@ -56,7 +57,7 @@ function modalHarness() {
   const body = fakeEl();
   let document_ = { body, createElement: () => overlay, addEventListener() {}, removeEventListener() {} };
   const showInputModal = compileFunction("function showInputModal(", {
-    html, document: document_, modalDialog: () => overlay,
+    html, document: document_, modalDialog: () => overlay, isSubmitEnter,
     openModal: (el) => { body.appendChild(el); return () => el.remove(); },
   });
   return { overlay, okBtn, cancelBtn, nameField, colorField, errorEl, showInputModal };
@@ -119,6 +120,19 @@ describe("create dialogs hold a pending state while the request runs", () => {
     await flush();
     expect(onSubmit).toHaveBeenCalledTimes(1);
     release();
+    await expect(show).resolves.toMatchObject({ name: "Najdorf" });
+  });
+
+  it("the Enter that picks characters in an input method does not submit", async () => {
+    const h = modalHarness();
+    const onSubmit = vi.fn(async (values, close) => close(values));
+    const show = h.showInputModal({ title: "Rename", fields: [{ name: "name" }], onSubmit });
+    const enter = (event) => h.overlay.fire("keydown", { key: "Enter", target: h.nameField, preventDefault() {}, ...event });
+    h.nameField.tagName = "INPUT";
+    enter({ isComposing: true });
+    await flush();
+    expect(onSubmit).not.toHaveBeenCalled();
+    enter({});
     await expect(show).resolves.toMatchObject({ name: "Najdorf" });
   });
 
@@ -193,7 +207,7 @@ describe("input modal renders group labels and stat rows", () => {
     };
     let document_ = { body, createElement: () => overlay, addEventListener() {}, removeEventListener() {} };
     const showInputModal = compileFunction("function showInputModal(", {
-      html, document: document_, modalDialog: () => overlay,
+      html, document: document_, modalDialog: () => overlay, isSubmitEnter,
       openModal: (el) => { body.appendChild(el); return () => el.remove(); },
     });
     return { show: showInputModal({ title: "T", fields }), overlay };

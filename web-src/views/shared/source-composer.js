@@ -1,5 +1,6 @@
 import { html } from "../../html.js";
 import { lichessProfileUrl } from "../../lichess-profile.js";
+import { isSubmitEnter } from "../../enter-key.js";
 // Shared Source Composer selection model — one selection system for Games and
 // Scout ("pick recipients like an email"), identical on both pages. The only
 // page difference is what happens AFTER picking: Games fetches recent games
@@ -547,7 +548,7 @@ export function openSourceComposer({
   });
 
   overlay.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && event.target?.matches?.("[data-src-add]")) {
+    if (isSubmitEnter(event) && event.target?.matches?.("[data-src-add]")) {
       event.preventDefault();
       void commitExternalFromInput();
     }

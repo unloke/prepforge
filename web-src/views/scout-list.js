@@ -3,6 +3,7 @@ import { html } from "../html.js";
 import { currentOwnerId } from "../core/api.js";
 import { lookupLichessUser, normalizeUsername } from "./shared/source-composer.js";
 import { glyph } from "../glyph.js";
+import { isSubmitEnter } from "../enter-key.js";
 
 // Scout's opening page: one opponent, by every account they play on, written one
 // to a line like a scoresheet. Enter writes a name and moves to the next line; the
@@ -81,7 +82,7 @@ export function createScoutList({ host, names, setNames, color, setColor, onStar
     if ((await write()) && names().length) onStart();
   });
   host.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.isComposing || event.target.name !== "username" || !event.target.value.trim()) return;
+    if (!isSubmitEnter(event) || event.target.name !== "username" || !event.target.value.trim()) return;
     event.preventDefault();
     void write();
   });

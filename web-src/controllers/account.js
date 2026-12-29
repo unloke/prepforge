@@ -12,6 +12,7 @@ import {
 } from "../auth-gate.js";
 import { ACCOUNT_HEADER } from "../core/api.js";
 import { LICHESS_LINK_CHANNEL } from "../lichess-link.js";
+import { isSubmitEnter } from "../enter-key.js";
 import { OAUTH_ERROR_MESSAGES } from "../oauth-errors.js";
 
 const LICHESS_KEY = "prepforge.lichess_username";
@@ -493,12 +494,12 @@ export function createAccountController({
     }
     const openedAt = typeof performance !== "undefined" ? performance.now() : 0;
     const onKey = (event) => {
-      if (isOpeningKeystroke(event, openedAt)) return;
+      if (isOpeningKeystroke(event, openedAt) || event.isComposing) return;
       if (event.key === "Tab") return cycleAuthFocus(overlay, event);
       if (event.key === "Escape") {
         event.preventDefault();
         close();
-      } else if (event.key === "Enter" && !event.target?.closest?.("button")) {
+      } else if (isSubmitEnter(event) && !event.target?.closest?.("button")) {
         event.preventDefault();
         submit();
       }

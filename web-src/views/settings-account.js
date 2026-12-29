@@ -3,6 +3,7 @@ import { html } from "../html.js";
 import { glyph, toolFace } from "../glyph.js";
 import { modalDialog, openModal } from "../core/dialog.js";
 import { authInputError } from "../auth-form.js";
+import { isSubmitEnter } from "../enter-key.js";
 // Settings → Account: the self-service side of the account backend — profile,
 // password, data export and account deletion. The card reads top to bottom as
 // "who you are → the chess accounts that are you → your data":
@@ -281,7 +282,7 @@ export function createAccountSection({
         for (const f of conditional) overlay.querySelector(`input[name="${f.name}"]`).closest("label").hidden = !f.when(values);
       });
       overlay.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" && event.target.tagName === "INPUT") {
+        if (isSubmitEnter(event) && event.target.tagName === "INPUT") {
           event.preventDefault();
           confirm();
         }
