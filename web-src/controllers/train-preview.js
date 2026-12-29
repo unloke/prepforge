@@ -1,3 +1,4 @@
+import { html } from "../html.js";
 import { wasDeleted } from "../core/account-deletion.js";
 import { previewPrefix } from "../account-keys.js";
 import { hooks } from "../core/hooks.js";
@@ -115,7 +116,7 @@ const OUTLOOK_SHAPES = new Set(["none", "quiet", "lead", "lead-rest"]);
 function cleanShape(shape) {
   const upcoming = Number(shape?.upcoming);
   return Number.isInteger(upcoming) && upcoming >= 0 && upcoming <= 5 && OUTLOOK_SHAPES.has(shape?.outlook)
-    ? { outlook: shape.outlook, upcoming } : null;
+    ? { outlook: shape.outlook, upcoming, mixed: shape.mixed === true } : null;
 }
 
 export function readTrainPreviewShape(owner, scope) {
@@ -147,6 +148,7 @@ export function paintTrainPreviewLoading(busy, shape = null) {
   outlook.innerHTML = skeletonOutlookHtml(known.outlook);
   outlook.hidden = known.outlook === "none";
   meta.innerHTML = '<span class="skeleton-text" aria-hidden="true">0 moves</span>';
-  list.innerHTML = Array.from({ length: known.upcoming }, () => '<li aria-hidden="true" class="train-due-line" inert><span class="un-kind skeleton-text">New move</span><span class="train-due-rep"><span class="color-dot skeleton-dot"></span><span class="skeleton-text">Opening repertoire</span></span><span class="train-due-pos skeleton-text">1.e4 e5</span></li>').join("");
+  const rep = known.mixed ? html`<span class="train-due-rep"><span class="color-dot skeleton-dot"></span><span class="skeleton-text">Opening repertoire</span></span>` : "";
+  list.innerHTML = html`${Array.from({ length: known.upcoming }, () => html`<li aria-hidden="true" class="train-due-line" inert><span class="un-kind skeleton-text">New move</span>${rep}<span class="train-due-pos skeleton-text">1.e4 e5</span></li>`)}`;
   list.hidden = !known.upcoming;
 }

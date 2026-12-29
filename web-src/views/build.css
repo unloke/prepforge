@@ -970,3 +970,5 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 }
 
 .coverage-reply { grid-column: 2; padding-bottom: 8px; }
+
+#view-build { --page-visibility: visible; }

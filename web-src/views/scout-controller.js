@@ -69,7 +69,9 @@ function paintScoutSource() {
   // Saved runs open from the list and from the report's toolbar: one menu that
   // goes where the page is.
   const history = document.getElementById("scout-history");
-  const foot = panel()?.querySelector(".scout-list-foot");
+  const ask = panel()?.querySelector(".scout-ask");
+  if (ask) ask.inert = appState.signedIn && appState.sourcesPending === appState.ownerGeneration;
+  const foot = ask?.querySelector(".scout-list-foot");
   if (history && foot) (panel().classList.contains("has-report") ? panel().querySelector(".toolbar") : foot).append(history);
   list?.paint();
   void historyUi?.refresh();

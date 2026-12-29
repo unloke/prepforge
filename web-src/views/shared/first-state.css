@@ -11,6 +11,15 @@
   display: grid;
   height: var(--study-h);
 }
+/* Reserve the board column before the interactive board module arrives. */
+.first-state.study:not(:has(> .first-board))::before {
+  content: "";
+  align-self: start;
+  width: 100%;
+  aspect-ratio: 1;
+  background: var(--surface-3);
+  animation: skeleton-pulse 1.8s ease-in-out infinite alternate;
+}
 .first-board { padding-inline-start: var(--board-rail-w); gap: 0; }
 #view-replay [data-first]:not(.has-report) > :is(.toolbar, .replay-results, .scout-grid) { display: none; }
 @media (min-width: 761px) {
@@ -67,6 +76,7 @@
   .workspace:has(> .view:is(#view-replay, #view-teams).is-active :not([hidden]) > .first-state.study:not([hidden])) { padding-bottom: calc(var(--phone-bar-h) + 6px + env(safe-area-inset-bottom)); }
   /* Let the actual form, including saved players and errors, take its space
      before sizing the square. Only the board column can shrink. */
+  .first-state.study:not(:has(> .first-board))::before { display: none; }
   .first-state.study > .first-board {
     --foot: 44px;
     display: block;

@@ -406,3 +406,5 @@
   .moveline:has(> .moveline-more) > .move-pair.is-far { display: none; }
   .moveline > .moveline-more { display: inline-flex; }
 }
+
+.games-panel { --page-visibility: visible; }

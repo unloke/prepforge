@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createTeamsView } from "./views/teams.js";
 import { asSlices } from "./state/as-slices.fixture.js";
@@ -153,7 +153,7 @@ describe("app boot holds auth-dependent state until the session is known", () =>
   const src = readFileSync(new URL("./app.js", import.meta.url), "utf8");
   const markup = readFileSync(new URL("./index.html", import.meta.url), "utf8");
 
-  it("ships the hold in the markup and shows it before anything else in init()", () => {
+  it("ships the silent hold in the markup and sets it before anything else in init()", () => {
     // The hold starts hidden: JS may be slow, but nothing auth-dependent may
     // paint a guess while it is still loading.
     expect(markup).toMatch(/<div[^>]*id="boot-hold"[^>]*\bhidden\b/);
@@ -236,7 +236,7 @@ describe("app boot holds auth-dependent state until the session is known", () =>
     // Nothing before JS runs: the markup ships it hidden.
     expect(el.hidden).toBe(true);
     holdBootView();
-    expect(el.hidden).toBe(false);
+    expect(el.hidden).toBe(true);
     expect(isHeld()).toBe(true);
     releaseBootView();
     // Removed, so the workspace underneath is a real subtree and nothing stale
@@ -246,6 +246,23 @@ describe("app boot holds auth-dependent state until the session is known", () =>
     // A second release (the catch path after the happy path) is a no-op.
     releaseBootView();
     expect(removed).toEqual(["boot-hold"]);
+  });
+
+  it("only shows the server status when boot is still pending after six seconds", () => {
+    vi.useFakeTimers();
+    try {
+      const fast = bootHoldHarness(), slow = bootHoldHarness();
+      fast.holdBootView();
+      slow.holdBootView();
+      fast.releaseBootView();
+      vi.advanceTimersByTime(5999);
+      expect(slow.el.hidden).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(fast.el.hidden).toBe(true);
+      expect(slow.el.hidden).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("with no hold element the workspace is never signalled as held", () => {

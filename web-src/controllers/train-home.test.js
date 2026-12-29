@@ -195,9 +195,9 @@ describe("the Due row", () => {
 
   it("paints the remembered preview shape as soon as the options load starts", async () => {
     const { deps } = setup({ repertoireList: [], sharedRepertoireList: [], repertoireListGeneration: -1 });
-    rememberTrainPreviewShape("u1", null, { outlook: "none", upcoming: 2 });
+    rememberTrainPreviewShape("u1", null, { outlook: "none", upcoming: 2, mixed: true });
     const pending = loadTrainRepertoireOptions();
-    expect(String(doc.getElementById("train-due-next").innerHTML).match(/train-due-line/g)).toHaveLength(2);
+    expect(String(doc.getElementById("train-due-next").innerHTML).match(/train-due-rep/g)).toHaveLength(2);
     expect(doc.getElementById("train-outlook").hidden).toBe(true);
     await pending;
     expect(deps.api).toHaveBeenCalledWith("/api/repertoires");
@@ -354,7 +354,8 @@ describe("the Due row", () => {
     expect(doc.getElementById("train-outlook").hidden).toBe(false);
     expect(String(doc.getElementById("train-outlook").innerHTML)).toContain("skeleton-text");
     expect(String(doc.getElementById("train-due-meta").innerHTML)).toContain("skeleton-text");
-    expect(doc.getElementById("train-due-next").innerHTML).toContain("skeleton-text");
+    expect(String(doc.getElementById("train-due-next").innerHTML)).toContain("skeleton-text");
+    expect(String(doc.getElementById("train-due-next").innerHTML)).not.toContain("train-due-rep");
     expect(doc.getElementById("train-due-next").hidden).toBe(false);
     expect(doc.getElementById("train-due-next").getAttribute("aria-busy")).toBe("true");
     resolve({ next_session: { targets: 3, cards: 3, new: 3, upcoming: [] }, outlook: { now: 1, today: 2, week: 5 } });
@@ -382,7 +383,7 @@ describe("the Due row", () => {
     expect(String(doc.getElementById("train-due-next").innerHTML).match(/train-due-line/g)).toHaveLength(2);
     resolve({ next_session: { targets: 1, cards: 1, new: 0, upcoming: [{ repertoire_id: "r1", kind: "reinforce", repertoire_name: "Italian", color: "white", line: ["e4", "e5"] }] }, outlook: null });
     await pending;
-    expect(readTrainPreviewShape("u1", null)).toEqual({ outlook: "none", upcoming: 1 });
+    expect(readTrainPreviewShape("u1", null)).toEqual({ outlook: "none", upcoming: 1, mixed: false });
     expect(String(doc.getElementById("train-due-next").innerHTML).match(/train-due-line/g)).toHaveLength(1);
     localStorage.removeItem("prepforge.train-preview-shape.u1.mixed");
   });

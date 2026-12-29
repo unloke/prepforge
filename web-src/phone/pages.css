@@ -184,7 +184,7 @@
   #view-replay .scout-panel > .toolbar > .src { display: flex; gap: 6px; }
   /* Once the run starts its colour is locked. Keep the source on the
      same row throughout and let the progress card report the count. */
-  #view-replay .scout-panel.is-streaming > .toolbar > .inline-field,
+  #view-replay .scout-panel.has-report > .toolbar > .inline-field,
   #view-replay .scout-panel.is-streaming:has(#scout-results:empty) > .toolbar > .counter { display: none; }
   #view-replay .scout-panel:is(.is-streaming, .has-report) > .toolbar { display: flex; gap: 16px; padding: 0; background: none; }
   #view-replay .scout-panel:is(.is-streaming, .has-report) > .toolbar > .src { flex: 1; min-width: 0; }

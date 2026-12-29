@@ -64,13 +64,11 @@ export function readShape(name) {
   try { return JSON.parse(localStorage.getItem(keyOf(name) || "") || "null"); } catch { return null; }
 }
 
-// False when this device has not seen the page settle yet. `suffix` draws into
-// a stand-in beside the region instead.
-export function paintShape(name, ids, suffix = "") {
+export function paintShape(name, ids) {
   const shape = readShape(name);
   if (!shape || !ids.some(id => shape[id])) return false;
   for (const id of ids) {
-    const host = document.getElementById(id + suffix);
+    const host = document.getElementById(id);
     if (!host || !shape[id]) continue;
     const [hidden, nodes] = shape[id];
     host.hidden = hidden;

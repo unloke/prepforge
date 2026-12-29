@@ -281,19 +281,17 @@ function syncWorkspaceUrl({ push = false } = {}) {
 // first paint — never a route the user is sent to. What a deep link DOES need is
 // for that default to be invisible, so hold the boot shell until the real view is
 // painted. The hold ships hidden in index.html (nothing flashes before JS runs)
-// and is shown at the top of init().
+// and only shows a status for a slow server.
 let bootHold = null;
 let bootHeld = false;
 
 function holdBootView() {
   bootHold = document.getElementById("boot-hold");
-  if (bootHold) bootHold.hidden = false;
   bootHeld = !!bootHold;
   // A server that was asleep takes a while to answer: past a few seconds the
   // hold says so, instead of a spinner that reads as stuck.
   if (bootHeld) globalThis.setTimeout(() => {
-    const text = bootHeld && bootHold?.querySelector?.("p");
-    if (text) text.textContent = "Waking the server…";
+    if (bootHeld) bootHold.hidden = false;
   }, 6000);
 }
 
@@ -556,6 +554,7 @@ function switchView(name, { fromUrl = false } = {}) {
   }
   appState.currentView = name;
   paintBuildEmpty();
+  libraryEntry?.followView(name);
   // Navigating is user activity; if the Lichess watch is running, switching to
   // Analyze (where a fresh game matters most) tightens the poll cadence briefly.
   noteLichessActivity();
@@ -1492,7 +1491,7 @@ function bindEvents() {
 }
 
 async function init() {
-  // First thing: show the boot hold so nothing auth-dependent paints a guess
+  // First thing: set the boot hold so nothing auth-dependent paints a guess
   // while the session is being read (and so a deep link's route is never
   // replaced by the static markup's dashboard default in anything the user sees).
   holdBootView();
@@ -1748,10 +1747,16 @@ async function loadSignedInWorkspace() {
   const isCurrent = () => owner === currentOwnerId() && generation === appState.ownerGeneration;
   // The settings carry the Games/Scout sources: repaint their chips, and the
   // last Check's ledger for those sources, once they land.
+  appState.sourcesPending = generation;
   settingsLazy.load().then((settings) =>
     isCurrent() ? settings.loadSettingsOnce({ render: false }) : null
-  ).then(() => { if (isCurrent()) { paintGamesSource(); paintScoutSource(); if (activeViewName() === "replay") refreshGamesIfBehind(); } })
-    .catch((error) => { if (isCurrent()) setStatusError(error.message); });
+  ).catch((error) => { if (isCurrent()) setStatusError(error.message); }).then(() => {
+    if (!isCurrent()) return;
+    delete appState.sourcesPending;
+    paintGamesSource();
+    paintScoutSource();
+    if (activeViewName() === "replay") refreshGamesIfBehind();
+  });
   // The Library paints itself when its read lands (and shows its own failure);
   // the route restore must not wait for it.
   loadDashboard().catch(() => {});

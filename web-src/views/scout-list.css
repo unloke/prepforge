@@ -1,5 +1,9 @@
 /* Scout's list of players (scout-list.js): ruled lines, numbered like moves. */
 .scout-ask { width: 100%; }
+/* The number of saved players is unknown until settings arrive. */
+.scout-ask[inert] :is(.written-line > *, .scout-list-foot > *) { visibility: hidden; }
+.scout-ask[inert] .written-line { position: relative; border-color: var(--line); }
+.scout-ask[inert] .written-line::after { content: ""; position: absolute; width: 45%; height: 14px; border-radius: 5px; background: var(--surface-3); animation: skeleton-pulse 1.8s ease-in-out infinite alternate; }
 .scout-list { display: flex; flex-direction: column; width: 100%; counter-reset: player; }
 .scout-names { display: block; max-height: clamp(52px, var(--study-h) - 250px, 312px); margin: 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
 .scout-names li { display: flex; align-items: center; height: 52px; border-bottom: 1px solid var(--line); counter-increment: player; animation: start-write 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }

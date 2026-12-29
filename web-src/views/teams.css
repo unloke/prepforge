@@ -538,3 +538,5 @@ select.team-role-select:hover { color: var(--text); }
 #team-members > .mem-row { min-height: 47px; }
 /* D: the open team's name is the detail's title, in serif. */
 .teams .card-head .team-title h2 { font: 400 22px/1.2 var(--serif); }
+
+#view-teams { --page-visibility: visible; }

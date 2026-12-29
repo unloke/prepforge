@@ -183,7 +183,7 @@ async function clickTab(page, view) {
     await page.setViewportSize({ width, height });
     for (const view of ["teams", "games", "scout"]) {
       await page.goto(`${base}#/${view}`);
-      await page.locator({ teams: ".studio-hand", games: ".reel", scout: ".futures" }[view]).first().waitFor();
+      await page.locator({ teams: ".studio-hand", games: ".reel", scout: ".ground" }[view]).first().waitFor();
       await page.evaluate(() => document.fonts.ready);
       const issues = await page.locator(".view.is-active .first-state.study:visible").evaluate((root) => {
         const box = (el) => el.getBoundingClientRect();

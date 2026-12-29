@@ -2,7 +2,6 @@ import { html } from "../html.js";
 import { toolFace } from "../glyph.js";
 import { bindDetailSheet, onPhone, openDetailSheet } from "../phone/detail-sheet.js";
 import { paintSwap, reveal } from "../list-enter.js";
-import { paintShape, rememberShape } from "../shape.js";
 // Scout UI (Replay tab card) — lazy-loaded from app.js.
 // Pure fetch/parse logic stays in ../scout.js; rendering helpers in ../scout-report.js.
 
@@ -28,6 +27,7 @@ import {
   restoreScoutExpanded,
   ensureScoutLineSelection,
   scoutLineDetailHtml,
+  scoutPlanBodyHtml,
 } from "../scout-report.js";
 import { createScoutInitGuard, scoutStateCarryover } from "../scout-init-guard.js";
 import { createScoutPrepWriter } from "./scout-prep-writer.js";
@@ -56,8 +56,6 @@ const RENDER_DEBOUNCE_MS = 400;
 const RENDER_FORCE_EVERY_INITIAL = 25;
 
 /** Games between forced full rerenders while streaming — grows with history size. */
-const REPORT_REGIONS = ["scout-profile", "scout-results", "scout-side"];
-
 export function scoutRenderForceEvery(gameCount) {
   const n = Number(gameCount) || 0;
   if (n < 100) return RENDER_FORCE_EVERY_INITIAL;
@@ -436,9 +434,7 @@ export function createScoutView(deps) {
     // Built after the sections so a tab's count is the section's gameCount: the
     // raw per-colour total ignores the speed filter and counts games the trie
     // skips, which left the tab and the heading quoting different numbers.
-    // Hidden while streaming (both sections build live).
     const tabsHtml = renderScoutColorTabsHtml(scoutState.profile, {
-      hidden: isStreaming(),
       counts: {
         white: scoutState.sections.white?.gameCount ?? 0,
         black: scoutState.sections.black?.gameCount ?? 0,
@@ -470,7 +466,6 @@ export function createScoutView(deps) {
     if (force) updateLiveCounter();
     patchEngineProgressUI();
     if (!isStreaming() && !planPipeline.inFlight) planPipeline.schedule();
-    if (scoutState.twinState === "ready") rememberShape("scout", REPORT_REGIONS);
   }
 
   function scheduleRender({ force = false } = {}) {
@@ -1216,7 +1211,8 @@ export function createScoutView(deps) {
     // aggregation still in flight would otherwise publish into the new report.
     cancelScoutWork();
 
-    paintShape("scout", REPORT_REGIONS, "-wait");
+    const plan = document.querySelector(".scout-plan-wait");
+    if (plan) plan.innerHTML = scoutPlanBodyHtml("streaming");
     updateScoutControls();
 
     try {

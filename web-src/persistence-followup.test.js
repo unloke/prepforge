@@ -116,7 +116,7 @@ it('workspace restores local work before remote settings or dashboard resolve',a
   const restoreOutbox=vi.fn();const recovery=vi.fn(async()=>{});
   const run=compile('async function loadSignedInWorkspace(',{...asSlices(appState), currentOwnerId:()=> 'owner',settingsLazy:{load:async()=>({loadSettingsOnce:()=>settings.promise})},loadDashboard:()=>dashboard.promise,
     getStoredLichessUsername:()=>null,scheduleReplyMeasure:noop,refreshLichessStatus:async()=>{},syncTrainPickerVisibility:noop,syncReplayControls:noop,syncAnalysisHistoryDrawer:noop,renderBuilderTree:noop,restoreOutbox,refreshAnalyzeRecovery:recovery,
-    paintGamesSource:noop,paintScoutSource:noop,restoreGamesCheck:noop,setStatusError:noop});
+    paintGamesSource:noop,paintScoutSource:noop,activeViewName:()=>"dashboard",setStatusError:noop});
   const pending=run();expect(restoreOutbox).toHaveBeenCalledOnce();await Promise.resolve();expect(recovery).toHaveBeenCalledOnce();
   settings.resolve();dashboard.resolve();await pending;
 });

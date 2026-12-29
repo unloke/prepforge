@@ -72,21 +72,21 @@ export function openingStartHtml({ side, rows, picked, depth = 0, library = fals
 // `show` draws a position on the board beside the list and `point` its arrows
 // (all of them, and the one to stress); a move made there comes back through
 // play(uci), and stop() holds the playback while a piece is in hand. `actions` holds one function per button: go({ name,
-// color, sans }), import, library.
-export function mountOpeningStart(host, { show, point, actions, options = () => ({}), reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "reduce" }) {
+// color, sans }), import, library. The line plays only while `active()` says its
+// page is the one on screen; resume() starts a line that was held back or cut
+// short over. What plays before the visitor has asked for anything is not
+// `heard`: only their own moves and the line they pick sound.
+export function mountOpeningStart(host, { show, point, actions, options = () => ({}), active = () => true, reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "reduce" }) {
   let side = localStorage.getItem(SIDE_KEY) === "black" ? "black" : "white";
   let game = new Chess(); // the moves played on the board
   let title = ""; // the last name those moves passed through
   let rows = [];
   let picked = 0;
   let timer = 0;
+  let left = []; // what the board has still to play of the picked line
   let shown = START_FEN; // the position on the board
   const tree = createOpeningTree(host);
 
-  const put = (position) => {
-    shown = position.fen;
-    show({ ...position, side });
-  };
   const stop = () => { clearTimeout(timer); timer = 0; };
 
   function read({ first = false } = {}) {
@@ -115,16 +115,20 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
 
   // The board plays the picked line out from the position the player reached;
   // the arrows are the first moves of the others.
-  function draw() {
+  function draw({ heard = true, landed = false } = {}) {
     stop();
     const { sans } = rows[picked];
+    left = [...sans];
+    const put = (position) => {
+      shown = position.fen;
+      show({ ...position, side, heard });
+    };
     const line = new Chess(game.fen());
     const arrows = rows.filter((row) => row.ucis.length).map((row) => row.ucis[0]);
     const lastPlayed = game.history({ verbose: true }).at(-1);
-    put({ fen: game.fen(), lastMove: lastPlayed ? lastPlayed.from + lastPlayed.to : null, back: true });
+    put({ fen: game.fen(), lastMove: lastPlayed ? lastPlayed.from + lastPlayed.to : null, back: !landed });
     point(sans.length ? [] : arrows);
-    if (!sans.length) return;
-    const left = [...sans];
+    if (!sans.length || !active()) return;
     const step = () => {
       const move = line.move(left.shift());
       put({ fen: line.fen(), lastMove: move.from + move.to });
@@ -160,7 +164,7 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
     }
     read();
     paint();
-    draw();
+    draw({ landed: true });
   }
 
   host.addEventListener("click", (event) => {
@@ -209,9 +213,12 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
       rows = [];
       read({ first: !options().library });
       paint();
-      draw();
+      draw({ heard: false });
     },
     play,
     stop,
+    resume() {
+      if (left.length && !timer) draw({ heard: false });
+    },
   };
 }
