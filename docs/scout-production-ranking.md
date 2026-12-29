@@ -56,8 +56,8 @@ side. Whole-game results never enter the utility directly, so two lines with the
 same reach and the same engine safety are ordered only by what Maia expects of
 them there.
 
-The colour/speed-filtered cohort excludes early-resignation collapses. Each
-full prefix carries raw W/D/L, raw support `n`, and selection-weighted W/D/L.
+The colour/speed-filtered cohort holds every game. A quick resignation counts:
+falling into the same trap again looks exactly like one. Each full prefix carries raw W/D/L, raw support `n`, and selection-weighted W/D/L.
 Weights have a 90-day half-life anchored at the newest eligible game. Undated
 games have weight one. Streaming display tries are rebuilt for selection when
 their anchor or depth differs; a fixed-strength prior requires normalized counts.

@@ -10,7 +10,6 @@ import {
   createOpeningTrie,
   insertGameIntoTrie,
   trieAnchorTs,
-  isEarlyResignCollapse,
   triePrefixStats,
   opponentRoutePlausibility,
   opponentRouteReach,
@@ -26,6 +25,7 @@ import {
   lineCoverage,
   moveDistribution,
   movetextSans,
+  opponentColorStats,
   opponentProfile,
   parseClkToSeconds,
   parseGameBlock,
@@ -361,7 +361,7 @@ describe("incremental opening trie (streaming path)", () => {
     expectTrieDisplayEqual(incremental, oneShot);
   });
 
-  it("skips wrong-colour games and early-resign collapses like the batch build", () => {
+  it("skips wrong-colour games like the batch build", () => {
     const anchorTs = trieAnchorTs(GAMES);
     const incremental = createOpeningTrie();
     for (const g of GAMES) insertGameIntoTrie(incremental, g, "black", { anchorTs, recency: true });
@@ -1084,97 +1084,30 @@ describe("repertoire coverage", () => {
   });
 });
 
-describe("isEarlyResignCollapse (opening-collapse down-weight)", () => {
-  // White resigns on move 3 holding ~91% of a 180s clock: the textbook one-off collapse.
-  const base = {
-    color: "white",
-    score: 0,
-    status: "resign",
-    totalPly: 6,
-    timeControl: { baseSeconds: 180, incrementSeconds: 0 },
-    clockAfterPly: [175, 178, 172, 176, 165, 174], // White = even indices; last own = 165s
-  };
+describe("quick resignations", () => {
+  // Twelve losses to one trap, each resigned by move 6 with a full clock, beside
+  // eighteen ordinary games: dropping them hid the trap and read 40% as 67%.
+  const game = (i, line, won) => parseGameBlock(`[White "rival"]
+[Black "Zed"]
+[Result "${won ? "0-1" : "1-0"}"]
+[GameId "game${i}"]
+[TimeControl "300+3"]
+[Termination "Normal"]
 
-  it("flags a lost, early resignation made with a healthy clock", () => {
-    expect(isEarlyResignCollapse(base)).toBe(true);
-  });
+${line.split(" ").map((san) => `${san} { [%clk 0:04:50] }`).join(" ")}`, "Zed");
+  const games = [
+    ...Array.from({ length: 12 }, (_, i) => game(i, "e4 e5 Nf3 d6 Bc4 Bg4 Nc3 h6 Nxe5 Bxd1", false)),
+    ...Array.from({ length: 18 }, (_, i) => game(12 + i, "e4 e5 Nf3 d6 d4 exd4", i < 12)),
+  ];
+  const trap = games[0].ucis;
 
-  it("keeps games the opponent did not lose", () => {
-    expect(isEarlyResignCollapse({ ...base, score: 1 })).toBe(false);
-    expect(isEarlyResignCollapse({ ...base, score: 0.5 })).toBe(false);
-  });
-
-  it("keeps checkmates and time forfeits — only resignations count", () => {
-    expect(isEarlyResignCollapse({ ...base, status: "mate" })).toBe(false);
-    expect(isEarlyResignCollapse({ ...base, status: "outoftime" })).toBe(false);
-  });
-
-  it("keeps long games (a played-out line, not a snap collapse)", () => {
-    expect(isEarlyResignCollapse({ ...base, totalPly: 40 })).toBe(false);
-  });
-
-  it("keeps resignations made in a time scramble (little clock left)", () => {
-    // White's last own reading (index 4) is 4s of 180 → ~2%, well below the healthy floor.
-    expect(isEarlyResignCollapse({ ...base, clockAfterPly: [40, 178, 20, 176, 4, 174] })).toBe(false);
-  });
-
-  it("abstains when the clock can't be read", () => {
-    expect(
-      isEarlyResignCollapse({ ...base, clockAfterPly: [], timeControl: null }),
-    ).toBe(false);
-  });
-
-  it("reads Black's clock at odd plies", () => {
-    const g = {
-      color: "black",
-      score: 0,
-      status: "resign",
-      totalPly: 5,
-      timeControl: { baseSeconds: 300, incrementSeconds: 0 },
-      clockAfterPly: [295, 280, 290, 270, 285], // Black = odd; last own (idx 3) = 270s
-    };
-    expect(isEarlyResignCollapse(g)).toBe(true);
-  });
-});
-
-describe("buildOpeningTrie / aggregateOpeningBranches collapse exclusion", () => {
-  const line = (over) => ({
-    color: "white",
-    speed: "blitz",
-    sans: ["e4", "e5", "Nf3"],
-    ucis: ["e2e4", "e7e5", "g1f3"],
-    totalPly: 3,
-    ...over,
-  });
-  const collapse = line({
-    score: 0,
-    status: "resign",
-    timeControl: { baseSeconds: 180, incrementSeconds: 0 },
-    clockAfterPly: [176, 178, 170],
-  });
-  const realLoss = line({
-    score: 0,
-    status: "mate", // mated in the opening: a repeatable trap, kept
-    timeControl: { baseSeconds: 180, incrementSeconds: 0 },
-    clockAfterPly: [60, 55, 40],
-  });
-
-  it("drops an early-resign collapse from the trie so it can't inflate struggle", () => {
-    const trie = buildOpeningTrie([collapse, realLoss], "white");
-    expect(trie.gameCount).toBe(1); // collapse excluded, mate kept
-    const e4 = [...trie.children.values()][0];
-    expect(e4.l).toBe(1); // exactly one counted loss (the mate), not two
-  });
-
-  it("keeps the collapse when excludeCollapse:false", () => {
-    const trie = buildOpeningTrie([collapse, realLoss], "white", { excludeCollapse: false });
-    expect(trie.gameCount).toBe(2);
-  });
-
-  it("also drops the collapse from branch aggregation", () => {
-    const { branches } = aggregateOpeningBranches([collapse, realLoss], "white");
-    const totalGames = branches.reduce((s, b) => s + b.games, 0);
-    expect(totalGames).toBe(1);
+  it("count in the score, the trie and the ranked lines like any other game", () => {
+    expect(opponentColorStats(games, "black")).toMatchObject({ games: 30, w: 12, l: 18, scorePct: 40 });
+    const trie = buildOpeningTrie(games, "black");
+    expect(trie.gameCount).toBe(30);
+    expect(triePrefixStats(trie, trap).at(-1)).toMatchObject({ gameCount: 12, scorePct: 0 });
+    expect(aggregateOpeningBranches(games, "black").branches.reduce((n, b) => n + b.games, 0)).toBe(30);
+    expect(rankedOpeningBranches(games, "black").branches.map((b) => b.line)).toContain(trap.join(">"));
   });
 });
 

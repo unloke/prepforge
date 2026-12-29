@@ -526,21 +526,9 @@ export function parseGameBlock(block, username) {
     color,
   );
 
-  // Coarse end-state, for the collapse down-weight rule. Lichess PGN marks resign and
-  // checkmate alike as [Termination "Normal"]; the trailing "#" separates mate from a
-  // resignation, and time forfeits carry their own termination.
-  const termination = (headerValue(block, "Termination") || "").toLowerCase();
-  const lastSan = replayedSans[replayedSans.length - 1] || "";
-  let status = null;
-  if (termination.includes("time")) status = "outoftime";
-  else if (result === "1/2-1/2") status = "draw";
-  else if (lastSan.endsWith("#")) status = "mate";
-  else if (termination === "normal") status = "resign";
-
   return {
     color,
     score,
-    status,
     sans: replayedSans,
     ucis,
     rating,
@@ -609,16 +597,15 @@ export function createOpeningTrie() {
 }
 
 // Fold one game into a persistent per-color trie. The caller supplies a fixed `anchorTs`
-// (see trieRecencyWeight). Wrong-colour games and early-resign collapses are skipped, so
-// this is safe to call blindly on every streamed game. Returns the root for chaining.
+// (see trieRecencyWeight). Wrong-colour games are skipped, so this is safe to call
+// blindly on every streamed game. Returns the root for chaining.
 export function insertGameIntoTrie(
   root,
   game,
   color,
-  { maxPlies = MAX_PLIES, anchorTs = null, recency = true, excludeCollapse = true } = {},
+  { maxPlies = MAX_PLIES, anchorTs = null, recency = true } = {},
 ) {
   if (!game || game.color !== color) return root;
-  if (excludeCollapse && isEarlyResignCollapse(game)) return root;
   const anchor = anchorTs ?? (game.datestamp && game.datestamp > 0 ? game.datestamp : Date.now());
   const w = trieRecencyWeight(game, anchor, recency);
   const selectionWeight = recencyDecay(game, anchor, SCOUT_RECENCY_HALF_LIFE_DAYS, 1);
@@ -647,64 +634,16 @@ function nodeScorePct(node) {
 }
 
 /**
- * Transparent down-weight for non-representative games. A game the scouted opponent LOST
- * by early resignation while still holding a healthy share of their clock is a one-off
- * collapse — a mouse-slip, or a snap blunder they instantly gave up on — not a signal of
- * their real opening prep. Counting it lets a single disaster inflate a line's empirical
- * "struggle" and make it look artificially exploitable, so scout drops such games from the
- * opening trie and branch aggregation.
- *
- * The gate is deliberately narrow (resign + short game + healthy clock) to bias hard toward
- * precision: it removes clear collapses and essentially never a genuine prep game. Getting
- * mated in the opening is intentionally NOT caught — that can be a repeatable trap the
- * opponent keeps walking into, i.e. a real, exploitable weakness worth keeping.
- */
-export const SCOUT_COLLAPSE_MAX_PLY = 24; // resigned by ~move 12 → still in / near the opening
-export const SCOUT_COLLAPSE_MIN_CLOCK_FRAC = 0.5; // ≥ half the clock left → not a time scramble
-
-// The scouted player's remaining-clock fraction (0..1) at their last recorded move, or
-// null when it can't be determined (the collapse rule then abstains rather than guesses).
-function opponentEndClockFraction(game) {
-  const initial = game?.timeControl?.baseSeconds;
-  if (!(initial > 0)) return null;
-  const clocks = game.clockAfterPly || [];
-  const parity = game.color === "white" ? 0 : 1; // clocks[p] is after ply p: even = White
-  for (let p = clocks.length - 1; p >= 0; p -= 1) {
-    if (p % 2 === parity && Number.isFinite(clocks[p])) return clocks[p] / initial;
-  }
-  return null;
-}
-
-/**
- * True when `game` matches the early-resign collapse fingerprint (see SCOUT_COLLAPSE_*).
- * Pure and cheap — no engine, only the result / status / length / clock already on the
- * record — so it can gate the no-engine trie and branch aggregation.
- */
-export function isEarlyResignCollapse(
-  game,
-  { maxPly = SCOUT_COLLAPSE_MAX_PLY, minClockFrac = SCOUT_COLLAPSE_MIN_CLOCK_FRAC } = {},
-) {
-  if (!game || game.score !== 0) return false; // the opponent must have lost
-  if (String(game.status || "").toLowerCase() !== "resign") return false; // resignation only
-  const totalPly = game.totalPly ?? game.ucis?.length ?? 0;
-  if (!totalPly || totalPly > maxPly) return false; // short game (opening / early middlegame)
-  const frac = opponentEndClockFraction(game);
-  if (frac == null) return false; // can't confirm a healthy clock → keep the game
-  return frac >= minClockFrac;
-}
-
-/**
- * The games the report actually analyses: inside the speed filter, minus the
- * early-resign collapses. Pass a `color` to narrow to one side; omit it for both.
- * Every count on screen (colour tab, section W/D/L, profile total, speed chips,
- * coverage) reads this one set, so they add up.
+ * The games the report analyses: inside the speed filter, every one of them. A quick
+ * resignation stays: falling into the same trap again looks exactly like one. Pass a
+ * `color` to narrow to one side; omit it for both. Every count on screen (colour tab,
+ * section W/D/L, profile total, speed chips, coverage) reads this one set, so they add up.
  */
 export function analyzedGames(games, color = null, { speedFilter = "all" } = {}) {
   return (games || []).filter(
     (g) =>
       (!color || g.color === color) &&
-      (speedFilter === "all" || g.speed === speedFilter) &&
-      !isEarlyResignCollapse(g),
+      (speedFilter === "all" || g.speed === speedFilter),
   );
 }
 
@@ -713,18 +652,16 @@ export function analyzedGames(games, color = null, { speedFilter = "all" } = {})
 export function buildOpeningTrie(
   games,
   color,
-  { maxPlies = MAX_PLIES, speedFilter = "all", recency = true, excludeCollapse = true } = {},
+  { maxPlies = MAX_PLIES, speedFilter = "all", recency = true } = {},
 ) {
   const root = createOpeningTrie();
-  const filtered =
-    speedFilter !== "all" ? games.filter((g) => g.speed === speedFilter) : games;
+  const eligible = analyzedGames(games, color, { speedFilter });
   // Anchor recency to the newest game ONCE (not per game — that was the O(N²)). Feeding
   // the same anchor to every insert reproduces the old gameWeight output exactly.
-  const eligible = filtered.filter(g => g.color === color && (!excludeCollapse || !isEarlyResignCollapse(g)));
   const anchorTs = trieAnchorTs(eligible);
   Object.defineProperties(root, { selectionAnchorTs: { value: anchorTs }, selectionMaxPlies: { value: maxPlies } });
-  for (const game of filtered) {
-    insertGameIntoTrie(root, game, color, { maxPlies, anchorTs, recency, excludeCollapse });
+  for (const game of eligible) {
+    insertGameIntoTrie(root, game, color, { maxPlies, anchorTs, recency });
   }
   return root;
 }
@@ -752,11 +689,9 @@ export function enrichPrepTarget(g, baselineScorePct, { maiaScorePct = null } = 
 export function aggregateOpeningBranches(
   games,
   color,
-  { speedFilter = "all", now = Date.now(), excludeCollapse = true } = {},
+  { speedFilter = "all", now = Date.now() } = {},
 ) {
-  const filtered = (
-    speedFilter !== "all" ? games.filter((g) => g.speed === speedFilter) : games
-  ).filter((g) => g.color === color && !(excludeCollapse && isEarlyResignCollapse(g)));
+  const filtered = analyzedGames(games, color, { speedFilter });
 
   const stamps = filtered.map((g) => g.datestamp).filter((d) => d > 0);
   const newestTs = stamps.length ? Math.max(...stamps) : now;
@@ -1025,7 +960,7 @@ export function rankedOpeningBranches(
   color,
   { speedFilter = "all", limit = SCOUT_BRANCH_SCORE_CAP, now = Date.now(), trie = null, baselineScorePct = 50, plausibleOnly = true } = {},
 ) {
-  const eligibleGames = games.filter(g => g.color === color && (speedFilter === "all" || g.speed === speedFilter) && !isEarlyResignCollapse(g));
+  const eligibleGames = analyzedGames(games, color, { speedFilter });
   // Streaming display tries use a session anchor. Fixed-strength priors require the newest eligible game.
   if (!trie || trie.selectionAnchorTs !== trieAnchorTs(eligibleGames) || trie.selectionMaxPlies !== Infinity)
     trie = batchSelectionTrie(games, color, speedFilter);
@@ -1344,10 +1279,8 @@ function colorResultStats(games, color) {
 }
 
 export function opponentProfile(games) {
-  // Only the games the report analyses: collapses are dropped everywhere they are
-  // counted, so the profile total equals the two colour sections' counts. The speed
-  // filter is deliberately not applied here — the speed chips have to keep counting
-  // the other speeds so the user can switch to them.
+  // The speed filter is deliberately not applied here: the speed chips have to keep
+  // counting the other speeds so the user can switch to them.
   const analyzed = analyzedGames(games);
   const ratingsSeen = analyzed.map((g) => g.rating).filter((r) => r > 0);
   const speedCounts = { bullet: 0, blitz: 0, rapid: 0, classical: 0, unknown: 0 };
@@ -1356,9 +1289,6 @@ export function opponentProfile(games) {
   });
   return {
     total: analyzed.length,
-    // Games fetched but not analysed (early resignations), so the report label can
-    // account for every game the toolbar counter counted.
-    skipped: (games || []).length - analyzed.length,
     ratingMin: ratingsSeen.length ? Math.min(...ratingsSeen) : null,
     ratingMax: ratingsSeen.length ? Math.max(...ratingsSeen) : null,
     ratingLast: analyzed[0]?.rating || null,

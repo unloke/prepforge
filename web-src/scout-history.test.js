@@ -9,7 +9,7 @@ beforeEach(() => { vi.stubGlobal("indexedDB", new IDBFactory()); vi.stubGlobal("
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const game = (id, datestamp = 1000) => ({
-  gameId: id, color: "white", score: 1, status: "mate", ucis: ["e2e4", "e7e5", "g1f3"], sans: ["e4", "e5", "Nf3"],
+  gameId: id, color: "white", score: 1, ucis: ["e2e4", "e7e5", "g1f3"], sans: ["e4", "e5", "Nf3"],
   openingUcis: ["e2e4", "e7e5"], openingSans: ["e4", "e5"], openingEndPly: 2, totalPly: 3,
   rating: 1800, opponentRating: 1700, datestamp, speed: "blitz", timeControl: { baseSeconds: 180, incrementSeconds: 2 },
   clockAfterPly: [180, 179, 175], nextOwnThinkSeconds: [1, 4], scoutUsername: "Rival", sourceAccount: "Rival",

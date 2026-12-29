@@ -26,7 +26,6 @@ export function compactScoutGame(game) {
     gameId: game.gameId ?? null,
     color: game.color,
     score: game.score,
-    status: game.status ?? null,
     ucis: (game.ucis || []).join(" "),
     sans: (game.sans || []).join(" "),
     rating: game.rating || 0,

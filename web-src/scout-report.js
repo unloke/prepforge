@@ -536,8 +536,8 @@ export function renderMiniBoardHtml(fen, orientation, { parseFenBoard, pieceSvg 
   return html`<div class="scout-miniboard" data-ui aria-hidden="true">${squares}</div>`;
 }
 
-// The games the report reads, out of all that were fetched: it leaves out early
-// resignations (see isEarlyResignCollapse) and speeds outside the filter.
+// The games the report reads, out of all that were fetched: it leaves out speeds
+// outside the filter.
 export function scoutAnalyzedLabel(analyzed, skipped = 0, { streaming = false } = {}) {
   const a = Number(analyzed) || 0, s = Number(skipped) || 0;
   if (streaming) return `${countOf(a, "game")}…`;
@@ -555,11 +555,9 @@ export function renderScoutProfile(profile, username, activeSpeed, { streaming =
         html`<button type="button" class="scout-speed-chip speed${activeSpeed === s ? " is-on" : ""}" data-speed="${s}" aria-pressed="${activeSpeed === s}">${s.charAt(0).toUpperCase() + s.slice(1)} <small class="scout-speed-n">${profile.speedCounts[s]}</small></button>`,
     );
   // The chips count the whole analysed history (so the other speeds stay reachable),
-  // while the analysed total and the colour tabs follow the active filter. "Skipped"
-  // is every fetched game the report leaves out: other speeds, plus the early
-  // resignations dropped from the analysis entirely.
+  // while the analysed total and the colour tabs follow the active filter.
   const analyzed = activeSpeed === "all" ? profile.total : (profile.speedCounts[activeSpeed] || 0);
-  const skipped = profile.total - analyzed + (profile.skipped || 0);
+  const skipped = profile.total - analyzed;
   const practiceBtn = practice != null && !streaming
     ? html`<button type="button" class="btn tool" id="scout-practice-btn"${practice === "ready" ? "" : " disabled"}>${toolFace("swords", practice === "ready" ? "Play them" : `Learning ${practice}%`)}</button>`
     : "";
