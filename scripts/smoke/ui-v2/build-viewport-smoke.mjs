@@ -417,6 +417,8 @@ async function runViewport(vp) {
   await checkAtlas(atlas, check);
   check(await atlas.locator(".position-thumbnail").count() === 0, "Atlas should analyze routes rather than repeat boards");
   await page.waitForTimeout(750);
+  // A long name is cut with an ellipsis; it used to widen the whole dialog.
+  await atlas.locator(".modal-title").evaluate((el) => { el.textContent = "Sicilian Najdorf English Attack against 6...e5 and 6...Ng4"; });
   check(await atlas.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "Atlas must fit the viewport");
   if (process.env.UI_V2_SHOTS) await page.screenshot({ path: join(process.env.UI_V2_SHOTS, `atlas-${vp.name}.png`) });
   await page.keyboard.press("Escape");
