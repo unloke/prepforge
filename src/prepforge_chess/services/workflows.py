@@ -157,6 +157,10 @@ def record_game_training_evidence(
     """Apply matched moves and departures in game order. Return only the number
     of misses for the Games UI. A correct move must postdate the last review.
 
+    Nothing teaches the move between two games of one batch, so a card takes at
+    most one miss from it, the newest, and none while an earlier miss still
+    waits to be trained.
+
     Only identities verified for this authenticated owner may supply automatic
     evidence. Callers must obtain verified_usernames server-side, never from the
     request selection. Missing provenance fails closed. Filter before locking
@@ -217,20 +221,28 @@ def record_game_training_evidence(
 
         reach = None
         now = datetime.now(timezone.utc)
-        games = [(game_finish(game.finished_at), game) for game in summaries]
-        for finished, summary in sorted(games, key=lambda pair: pair[0] or now):
+        games = []
+        newest_miss = {}
+        for finished, summary in sorted(
+            ((game_finish(game.finished_at), game) for game in summaries), key=lambda pair: pair[0] or now
+        ):
             summary.training_recorded = summary.training_queued = summary.reviewed_since = False
             if not summary.lichess_id or not summary.repertoire_id or not finished or finished > now:
                 continue
-            miss = summary.expected_node_id if summary.departure_reason == "user_left_preparation" else None
-            if miss:
-                key = key_for(summary.repertoire_id, miss)
-                departures.append((summary, key, finished))
+            missed = None
+            if summary.departure_reason == "user_left_preparation" and summary.expected_node_id:
+                missed = key_for(summary.repertoire_id, summary.expected_node_id)
+                departures.append((summary, missed, finished))
+            if summary.lichess_id not in seen:
+                games.append((finished, summary, missed))
+                if missed:
+                    newest_miss[missed] = summary.lichess_id
+        for finished, summary, missed in games:
             if summary.lichess_id in seen:
                 continue
             targets = {key_for(rid, n): Rating.Good for rid, n in summary.recalled}
-            if miss:
-                targets[key] = Rating.Again
+            if missed:
+                targets[missed] = Rating.Again
             changed = False
             for target, rating in targets.items():
                 progress = updates[target]
@@ -238,6 +250,9 @@ def record_game_training_evidence(
                 # not erase that newer flag on a later import.
                 last = progress.last_reviewed_at or progress.due_at
                 if last and finished <= last:
+                    continue
+                changed = True
+                if rating == Rating.Again and (newest_miss[target] != summary.lichess_id or is_flagged_miss(progress)):
                     continue
                 dirty.add(target)
                 if rating == Rating.Good:
@@ -252,7 +267,6 @@ def record_game_training_evidence(
                     updates[target] = _write_miss(store, conn, owner_user_id, progress, now=finished)
                     summary.training_recorded = True
                     recorded += 1
-                changed = True
             if changed:
                 seen.add(summary.lichess_id)
                 ingested.append(summary.lichess_id)

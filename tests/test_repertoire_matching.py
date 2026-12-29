@@ -188,7 +188,7 @@ def test_reentry_still_validates_candidate_positions_and_en_passant():
     rep, moves = _legal_rep_and_moves(["e2e4"], ["b2b4"])
     candidate = rep.root_node.children[0]
     candidate.fen = moves[0].fen_after.replace(" b KQkq", " x KQkq")
-    assert match_game_to_repertoire(moves, rep, Color.WHITE).reentry_ply is None
+    assert match_game_to_repertoire(moves, rep, Color.WHITE) is None
     # An uncapturable EP square canonicalizes away, as in the server FEN.
     candidate.fen = moves[0].fen_after.replace(" - 0 1", " b3 0 1")
     assert match_game_to_repertoire(moves, rep, Color.WHITE).reentry_node_ids == (candidate.id,)
@@ -205,7 +205,7 @@ def test_reentry_supports_custom_roots_without_matching_castling_rights_away():
     assert result.reentry_node_ids == ("legal-4",)
     leaf = rep.root_node.children[0].children[0].children[0].children[0]
     leaf.fen = leaf.fen.replace(" w - -", " w KQkq -")
-    assert match_game_to_repertoire(moves, rep, Color.WHITE).reentry_ply is None
+    assert match_game_to_repertoire(moves, rep, Color.WHITE) is None
 
 
 def test_matching_selects_deepest_repertoire():
@@ -276,12 +276,13 @@ def test_rooted_repertoire_matches_the_users_first_move():
 
 
 def test_rooted_repertoire_departure_is_the_movers_with_the_root_move_expected():
-    rep = _rooted_rep("r", "Rooted", "e2e4", 1, ["e7e5"])
-    # The user (White) plays 1.d4 instead of the prepared root move 1.e4.
-    result = match_game_to_repertoire([_move("d2d4", 1, Color.WHITE)], rep, Color.WHITE)
-    assert result.departure_ply == 1
+    rep = _rooted_rep("r", "Rooted", "g1f3", 3, ["g8f6"])
+    # The user (White) plays 2.d4 instead of the prepared root move 2.Nf3.
+    game = [_move("e2e4", 1, Color.WHITE), _move("e7e5", 2, Color.BLACK), _move("d2d4", 3, Color.WHITE)]
+    result = match_game_to_repertoire(game, rep, Color.WHITE)
+    assert result.departure_ply == 3
     assert result.departure_reason == "user_left_preparation"
-    assert result.expected_move_uci == "e2e4"
+    assert result.expected_move_uci == "g1f3"
     assert result.expected_node_id == "r-root"
 
     # An OPPONENT departure off the root move is never blamed on the user.
@@ -441,3 +442,22 @@ def test_cross_book_reentry_uses_stable_answer_and_only_credits_played_moves():
         assert sorted(result.recalled) == [("a", "legal-1"), ("a", "legal-3"), ("b", "legal-5")]
     first.root_node.children[0].is_enabled = False
     assert match_game_against_repertoires(miss, [first, other], Color.WHITE).expected_move_uci == "g2g3"
+
+
+def test_another_first_move_is_another_opening_not_a_departure():
+    """A 1.d4 book says nothing about a game the player chose to open 1.e4."""
+    rep, moves = _legal_rep_and_moves(["d2d4", "d7d5", "c2c4"], ["e2e4", "c7c5", "g1f3"])
+    assert match_game_to_repertoire(moves, rep, Color.WHITE) is None
+    # The second own move is a choice inside the opening: that one is a departure.
+    rep, moves = _legal_rep_and_moves(["d2d4", "d7d5", "c2c4"], ["d2d4", "d7d5", "g1f3"])
+    left = match_game_to_repertoire(moves, rep, Color.WHITE)
+    assert (left.departure_reason, left.departure_ply) == ("user_left_preparation", 3)
+
+
+def test_black_s_first_reply_chooses_the_opening_too():
+    rep, moves = _legal_rep_and_moves(["e2e4", "c7c5", "g1f3", "d7d6"], ["e2e4", "e7e5", "g1f3", "b8c6"])
+    rep.color = Color.BLACK
+    assert match_game_to_repertoire(moves, rep, Color.BLACK) is None
+    # An opponent's first move outside the book is still theirs to report.
+    _, moves = _legal_rep_and_moves(["e2e4"], ["d2d4", "g8f6"])
+    assert match_game_to_repertoire(moves, rep, Color.BLACK).departure_reason == "opponent_unprepared_branch"
