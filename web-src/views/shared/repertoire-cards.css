@@ -5,9 +5,8 @@
 /* The hand reaches down behind the buttons. */
 .rep-start .start-foot { position: relative; z-index: 7; background: var(--bg); }
 #view-build[data-start] > .study { position: relative; }
-.rep-table { position: absolute; inset: 0; z-index: 6; overflow: clip; overflow-clip-margin: 40px; pointer-events: none; }
+.rep-table { --cw: 120px; position: absolute; inset: 0; z-index: 6; overflow: clip; overflow-clip-margin: 40px; pointer-events: none; }
 .rep-card {
-  --cw: 120px;
   position: absolute; top: 0; left: 0; width: var(--cw); height: calc(var(--cw) * 1.42); padding: 0; border: 0; border-radius: calc(var(--cw) * 0.085);
   overflow: hidden; background: #fdfdfa; color: #1a1e21; text-align: left; cursor: grab; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
   box-shadow: 0 0 0 1px rgb(26 34 48 / 0.18), 0 5px 14px rgb(16 24 40 / 0.2); will-change: transform; transition: box-shadow 160ms var(--ease-out);

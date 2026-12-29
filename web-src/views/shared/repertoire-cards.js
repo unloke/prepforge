@@ -42,7 +42,7 @@ function viewOf(fen, sans) {
     if (move.isKingsideCastle()) by.set("f1", "h1");
     if (move.isQueensideCastle()) by.set("d1", "a1");
   }
-  const ends = [...by].slice(-3), at = ends.flatMap((pair) => pair.map(centerOf)), xs = at.map(({ x }) => x), ys = at.map(({ y }) => y);
+  const ends = [...by].slice(sans.length > 5 ? -2 : -3), at = ends.flatMap((pair) => pair.map(centerOf)), xs = at.map(({ x }) => x), ys = at.map(({ y }) => y);
   const wide = clamp(Math.max(Math.max(...xs) - Math.min(...xs) + 1.7, Math.max(...ys) - Math.min(...ys) + 1.7), 4.3, 8);
   const left = clamp((Math.max(...xs) + Math.min(...xs)) / 2 - wide / 2, 0, 8 - wide), top = clamp((Math.max(...ys) + Math.min(...ys)) / 2 - wide / 2, 0, 8 - wide);
   const men = chess.board().flat().filter((man) => { const { x, y } = man ? centerOf(man.square) : {}; return man && x > left - 0.5 && x < left + wide + 0.5 && y > top - 0.5 && y < top + wide + 0.5; });

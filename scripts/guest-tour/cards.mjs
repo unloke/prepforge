@@ -51,7 +51,7 @@ async function visit(kind, name, script, { video = false, context = {} } = {}) {
   say({ errors, asked: [...asked] });
   await ctx.close();
 }
-const cardsUp = (v, k = 1) => v.page.waitForFunction((n) => document.querySelectorAll(".rep-card.is-ready").length >= n, k, { timeout: 12000 }).catch(async () => v.say({ stuck: true, ...(await v.read()) }));
+const cardsUp = (v, k = 1) => v.page.waitForFunction((n) => document.querySelectorAll(".rep-card.is-ready").length >= n || (document.querySelectorAll(".rep-card").length === 5 && [...document.querySelectorAll(".rep-card")].every((el) => !el.disabled)), k, { timeout: 12000 }).catch(async () => v.say({ stuck: true, ...(await v.read()) }));
 const film = (every, count) => async (v) => { for (let i = 0; i < count; i++) { await v.shot("f"); await v.wait(every); } };
 const whole = (v) => v.page.waitForFunction(() => { const all = [...document.querySelectorAll(".rep-card")]; return all.length === 5 && all.every((el) => !el.disabled); }, null, { timeout: 12000 });
 const OPEN = ["Italian Game", "King's Gambit", "London System", "Queen's Gambit", "Vienna Game"];
