@@ -10,7 +10,7 @@ import { loadingSide, paintBuildSkeleton, rememberBuildShape } from "./views/bui
 import "./phone.css";
 import "./touch.css";
 import "./phone-kit.css";
-import { resetViewScroll } from "./view-scroll.js";
+import { keepViewScroll, resetViewScroll, restoreViewScroll } from "./view-scroll.js";
 import { bindHoldToEnd, bindSheet } from "./phone/sheet.js";
 import { lowerSheetOnBack } from "./phone/detail-sheet.js";
 import { swapView } from "./view-swap.js";
@@ -42,7 +42,7 @@ import { bindUnlocks } from "./engine-unlock.js";
 import { createBoardController } from "./board/board-controller.js";
 import { hideAnalysisRetrySave, refreshAnalyzeRecovery } from "./analyze-recovery.js";
 import { loadReturnState, setHandoffOwner } from "./handoff-context.js";
-import { activateWorkspaceTab, parseWorkspaceLocation, serializeWorkspaceLocation, trainQueueRepertoireId, workspaceLocationFromState } from "./workspace-url.js";
+import { activateWorkspaceTab, opensElsewhere, parseWorkspaceLocation, serializeWorkspaceLocation, trainQueueRepertoireId, workspaceLocationFromState } from "./workspace-url.js";
 import { createAnalyzeRestore } from "./controllers/analyze-restore.js";
 import { bindCommandPalette, closePalette, createPalette, dismissTransientOverlays, openPalette, paletteIsOpen } from "./palette.js";
 import { BUILD_DOCK_TABS, buildDockFolded, buildDockTab, buildProvisionalNode,
@@ -425,7 +425,7 @@ function syncAnalysisHistoryDrawer({ entering = false } = {}) {
 // repertoire. Without this, ?rep= only took effect on a full reload. Coming
 // back to the repertoire the queue already drills keeps the live session.
 async function handleWorkspacePopstate() {
-  const loc = parseWorkspaceLocation(window.location.href);
+  const loc = parseWorkspaceLocation(window.location.href), from = appState.currentView;
   if (loc.view === "replay" && loc.replaySection) {
     replayState.replaySection = loc.replaySection;
   }
@@ -437,6 +437,7 @@ async function handleWorkspacePopstate() {
     return;
   }
   const trainMode = loc.trainMode || "smart", trainNeedsQueue = loc.view === "train" && appState.signedIn && (loc.repertoireId ? loc.repertoireId !== trainQueueRepertoireId(trainState) || trainMode !== trainState.trainMode : loc.trainMode === "smart" && (!trainState.smart?.mixed || trainState.trainResult)); deferTrainEntry = trainNeedsQueue; switchView(loc.view, { fromUrl: true }); deferTrainEntry = false;
+  if (from !== loc.view) restoreViewScroll(loc.view, () => appState.currentView === loc.view);
   // An unknown route lands on the Library: the address says so too.
   if (loc.view === "dashboard") syncWorkspaceUrl();
   // Back/forward to an Analyze position puts the board there, the same way boot does.
@@ -552,6 +553,7 @@ function switchView(name, { fromUrl = false } = {}) {
   workspaceNavigationSeq += 1;
   const previousView = appState.currentView;
   if (!fromUrl && !workspaceUrlReady) navigatedDuringBoot = true;
+  if (previousView !== name) keepViewScroll(previousView);
   if (name !== "train" || name === "train" && !trainState.trainEntering) {
     invalidateTrainEntries();
     delete trainState.trainPendingRoute;
@@ -1183,11 +1185,13 @@ function bindEvents() {
   // only real keyboard navigation (Tab) shows the ring.
   document.getElementById("app-rail")?.addEventListener("click", (event) => {
     if (event.detail === 0) return; // keyboard activation keeps its focus
-    const control = event.target.closest("button");
+    const control = event.target.closest("button, a");
     if (control && control.id !== "account-chip") control.blur();
   });
   document.querySelectorAll(".tab[data-view]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", (event) => {
+      if (opensElsewhere(event)) return;
+      event.preventDefault();
       dismissTransientOverlays();
       // Picking Analyze or Settings while it is shown only scrolls it back to the
       // top; switchView would read the history list or the settings again.

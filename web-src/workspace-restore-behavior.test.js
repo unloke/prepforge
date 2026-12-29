@@ -121,7 +121,7 @@ function popstateRuntime(extra = {}) {
     window: { location: { href: "http://local/#/train?rep=r2" } },
     parseWorkspaceLocation,
     trainQueueRepertoireId,
-    switchView: vi.fn(),
+    switchView: vi.fn(), restoreViewScroll: vi.fn(),
     openTrain: vi.fn(async () => {}), retryTrainEntry, trainRouteMatches: null, loadTrainRepertoireOptions: vi.fn(async () => {}), invalidateTrainEntries: vi.fn(), deferTrainEntry: false,
     // The Analyze branch compares the current position's stable path.
     selectedNodePath: () => null,

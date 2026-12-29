@@ -54,6 +54,7 @@
    Icons never move between states; labels fade in when the rail overlays. */
 .tab {
   position: relative;
+  text-decoration: none;
   height: 38px;
   display: inline-flex;
   align-items: center;

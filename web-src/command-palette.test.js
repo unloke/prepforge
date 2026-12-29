@@ -49,7 +49,7 @@ describe("command palette filter", () => {
     const { readFileSync } = await import("node:fs");
     const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
     const rail = String(html).slice(String(html).indexOf('<nav class="rail"'), String(html).indexOf("</nav>"));
-    const railOrder = [...rail.matchAll(/class="tab nav-item[^"]*" data-view="([^"]+)"(?: data-replay-section="([^"]+)")?/g)]
+    const railOrder = [...rail.matchAll(/class="tab nav-item[^"]*" href="[^"]*" data-view="([^"]+)"(?: data-replay-section="([^"]+)")?/g)]
       .map((m) => (m[2] ? `${m[1]}:${m[2]}` : m[1]));
     const paletteOrder = PALETTE_VIEWS.map((v) => (v.section ? `${v.id}:${v.section}` : v.id));
     expect(railOrder.slice(0, 3)).toEqual(["dashboard", "build", "analyze"]);

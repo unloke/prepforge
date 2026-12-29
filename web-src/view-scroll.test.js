@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resetViewScroll } from "./view-scroll.js";
+import { keepViewScroll, resetViewScroll, restoreViewScroll } from "./view-scroll.js";
 
 function fakeWindow(offset, height = 660) {
   const top = {
@@ -26,5 +26,18 @@ describe("resetViewScroll", () => {
   it("survives a window without a document", () => {
     expect(resetViewScroll({})).toBe(0);
     expect(resetViewScroll()).toBe(0);
+  });
+});
+
+describe("Back to a page", () => {
+  it("returns to the offset the page was left at", () => {
+    const win = { ...fakeWindow(270), requestAnimationFrame: (run) => run() };
+    keepViewScroll("dashboard", win);
+    resetViewScroll(win);
+    restoreViewScroll("dashboard", () => true, win);
+    expect(win.top.scrollTop).toBe(270);
+    resetViewScroll(win);
+    restoreViewScroll("dashboard", () => false, win); // another page opened meanwhile
+    expect(win.top.scrollTop).toBe(0);
   });
 });

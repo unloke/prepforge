@@ -139,6 +139,11 @@ export function dismissTransientOverlays() {
   if (paletteIsOpen()) closePalette();
 }
 
+// The page that opened takes the focus the palette gave back to nothing.
+function focusWorkspace() {
+  if (document.activeElement === document.body) document.getElementById("workspace-main")?.focus({ preventScroll: true });
+}
+
 async function runPaletteItem(item) {
   closePalette();
   if (!item) return;
@@ -147,10 +152,12 @@ async function runPaletteItem(item) {
     switchView(item.view);
     if (item.section) setReplaySection(item.section);
     if (item.view === "settings") loadSettings();
+    focusWorkspace();
     return;
   }
   if (item.kind === "repertoire" && item.repertoireId) {
     editRepertoire(item.repertoireId);
+    focusWorkspace();
     return;
   }
   if (item.action === "add-note") {
@@ -185,6 +192,7 @@ async function runPaletteItem(item) {
   }
   if (item.action === "analyze") {
     switchView("analyze");
+    focusWorkspace();
     return;
   }
   if (item.action === "toggle-theme") toggleTheme();

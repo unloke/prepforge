@@ -389,6 +389,10 @@
 
 .lib-name .name {
   overflow: hidden;
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  -webkit-touch-callout: none; /* a long press opens the row's menu */
   text-overflow: ellipsis;
   white-space: nowrap;
 }

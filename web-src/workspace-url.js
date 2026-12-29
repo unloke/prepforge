@@ -31,6 +31,9 @@ export function activateWorkspaceTab(
   switchView(view);
 }
 
+// A link opened with a modifier belongs to the browser: a new tab or window.
+export const opensElsewhere = (event) => !!event && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey);
+
 const VIEW_SET = new Set(WORKSPACE_VIEWS);
 
 function asReplaySection(raw) {
