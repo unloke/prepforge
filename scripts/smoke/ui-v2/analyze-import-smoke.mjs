@@ -95,7 +95,7 @@ try {
     };
     await restore();
     await paste(rejected);
-    assert.match(await page.locator("#pgn-error").innerText(), /Invalid move: Qh9/);
+    assert.match(await page.locator("#pgn-error").innerText(), /Unreadable move 1\. Qh9/);
     if (!baseline) assert.match(await page.locator("#analysis-board-caption").innerText(), /^Morphy vs Duke/);
     await capture(1);
     await page.locator('[data-copy="pgn"]').evaluate((el) => el.click());
