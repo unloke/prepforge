@@ -36,4 +36,11 @@ describe("Again keeps the finished run's scope", () => {
     await doc.getElementById("train-summary-new").click();
     await vi.waitFor(() => expect(deps.startTraining).toHaveBeenCalledWith("all_lines", expect.objectContaining({ repertoireId: "rep-2" })));
   });
+
+  it("finds another random position after a Random game", async () => {
+    const { deps } = setup({ currentView: "train", trainMode: "play", play: { active: false, luckyReason: "titled-game" }, trainResult: { mode: "play" } });
+    await doc.getElementById("train-summary-new").click();
+    await vi.waitFor(() => expect(deps.onFeelingLucky).toHaveBeenCalledOnce());
+    expect(deps.startPlaySessionTracked).not.toHaveBeenCalled();
+  });
 });

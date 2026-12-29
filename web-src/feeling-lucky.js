@@ -12,7 +12,8 @@ import { balancedPracticeEval, createLuckyBalanceCheck } from "./train-lucky-bal
 import { cancellationError, isCancellation, throwIfCancelled } from "./cancellation.js";
 
 const FINDING = "Finding a position…";
-const TRANSPORT = /rate limit|Lichess is busy|429|too many requests|responded 4\d\d|responded 5\d\d|network|failed to fetch|load failed|timeout|timed out|timeouterror|aborterror|offline|enotfound|econn|dns|unavailable|link your lichess/i;
+const TRANSPORT = /rate limit|Lichess is busy|429|too many requests|responded 4\d\d|responded 5\d\d|network|failed to fetch|load failed|timeout|timed out|timeouterror|aborterror|offline|enotfound|econn|dns|unavailable/i;
+const UNLINKED = /link your lichess/i;
 const NO_QUALITY = /no sharp (?:database|titled) game|try again/i;
 const messageOf = (error) => error?.message || String(error);
 
@@ -136,7 +137,8 @@ async function runFeelingLuckySelection({
       if (picked) return beginSession(picked);
     } catch (error) {
       rethrow(error);
-      dbError = error;
+      // Without a linked account there is no second place to look: the feeds' answer stands.
+      if (!UNLINKED.test(messageOf(error))) dbError = error;
       if (TRANSPORT.test(messageOf(error))) {
         return unavailable(error, "Lichess is busy. Try again.");
       }

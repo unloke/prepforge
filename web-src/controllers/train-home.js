@@ -527,10 +527,12 @@ function bind() {
   $("restart-rehearse").addEventListener("click", () => openTrain({ mode: "all_lines", repertoireId: trainState.trainingRepertoireId, fresh: true }));
   $("start-play").addEventListener("click", () => openTrain({ mode: "play" }));
   $("train-due-retry").addEventListener("click", () => void loadTrainRepertoireOptions());
-  $("feeling-lucky").addEventListener("click", async () => { if (await openTrain({ mode: "play", autostart: false })) void session.onFeelingLucky(); });
+  const openRandom = async () => { if (await openTrain({ mode: "play", autostart: false })) void session.onFeelingLucky(); };
+  $("feeling-lucky").addEventListener("click", openRandom);
   $("train-back").addEventListener("click", () => void leaveToHome());
   $("train-summary-home").addEventListener("click", () => void leaveToHome());
   $("train-summary-new").addEventListener("click", () => {
+    if (trainState.play?.luckyReason) return openRandom();
     const mode = trainState.trainMode || "smart";
     void openTrain({ mode, repertoireId: mode === "smart" ? trainState.trainScope?.repertoireId : trainState.trainingRepertoireId });
   });
