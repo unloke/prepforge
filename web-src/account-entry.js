@@ -70,9 +70,7 @@ export function initAccountController() {
       switchView("settings");
       loadSettings();
     },
-    onOpenAccount: () => {
-      void openSettingsSection("set-account");
-    },
+    onOpenAccount: () => void openSettingsSection("set-account"),
     beforeSignOut: flushAllPendingForSignOut,
     beforeSessionEnd: async () => {
       const ok = await persistOutbox();

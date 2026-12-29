@@ -43,15 +43,16 @@ export function createAnalyzeRestore(deps) {
   }
 
   // `urlGame`: the saved review the address names. The session slot is this
-  // browser's own, so another browser (or a link) has only the id to go by.
+  // browser's own, so another browser (or a link) has only the id to go by. Answers
+  // true when that is another game than the one this browser had open.
   async function restoreAnalyzeSession(urlPly, urlNode = null, urlGame = null) {
     const saved = loadReturnState("analyze");
     const other = urlGame && urlGame !== (analysisState.analysis ? analysisState.analysis.game_id : saved?.gameId);
-    if (other && !(await recallAnalysis(urlGame))) return;
+    if (other && !(await recallAnalysis(urlGame))) return true;
     if (analysisState.analysis) {
       if (urlNode) await restoreAnalysisNodePath(urlNode);
       else if (urlPly) await showAnalysisPly(urlPly);
-      return;
+      return Boolean(other);
     }
     const pgn = typeof saved?.pgn === "string" ? saved.pgn : "";
     if (!pgn.trim()) return;

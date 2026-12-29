@@ -1,4 +1,5 @@
 import { isChess960 } from "../chess.js";
+import { reportGivenUp } from "../core/problem-report.js";
 import { stockfishBudget } from "./compute-budget.js";
 import { loadEngineNet, EngineAssetError } from "./engine-assets.js";
 
@@ -151,6 +152,7 @@ export function createStockfishWasmProvider({
     startupGuard = null;
     state.error = message;
     state.running = false;
+    reportGivenUp("engine-failed", message);
     // A worker error / startup timeout is a HARD failure of this worker. Bump the generation so an
     // op awaiting (or queued behind) this worker bails on its post-await generation check instead of silently recreating a worker and masking the error — that op then resolves
     // with the error snapshot, which the caller (waitForEval / the widget) surfaces. Also reset

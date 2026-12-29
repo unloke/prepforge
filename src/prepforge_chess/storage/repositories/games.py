@@ -447,23 +447,18 @@ class GameRepository(EvaluationRepository):
                 t.games.c.owner_user_id == owner_user_id,
             )) is not None
 
-    def delete_analysis_results(self, game_id: str, owner_user_id: Optional[str] = None) -> int:
-      """Drop every saved analysis snapshot for one game. Analyses are owned
-      transitively through their game, so scoping joins on ``games.owner_user_id``
-      exactly like the reads do: a foreign game matches nothing and reports 0.
-      The game row itself stays (the PGN is the user's, the analysis is ours)."""
-      stmt = delete(t.analysis_results).where(
-          t.analysis_results.c.game_id == game_id
-      )
-      if owner_user_id is not None:
-          stmt = stmt.where(
-              t.analysis_results.c.game_id.in_(
-                  select(t.games.c.id).where(t.games.c.owner_user_id == owner_user_id)
-              )
-          )
-      with self.engine.begin() as conn:
-          result = conn.execute(stmt)
-      return int(result.rowcount or 0)
+    def delete_analyzed_game(self, game_id: str, owner_user_id: str) -> int:
+        """Drop one of this owner's analyzed games: its PGN and every saved review,
+        so nothing of it stays in the database. Returns how many reviews went; 0 when
+        the game is not theirs or was never analyzed, and then nothing is deleted."""
+        g, a = t.games, t.analysis_results
+        with self.engine.begin() as conn:
+            removed = conn.execute(delete(a).where(a.c.game_id.in_(
+                select(g.c.id).where(g.c.id == game_id, g.c.owner_user_id == owner_user_id)
+            ))).rowcount
+            if removed:
+                conn.execute(delete(g).where(g.c.id == game_id))
+        return removed
 
     @staticmethod
     def _analysis_from_row(row) -> AnalysisResult:

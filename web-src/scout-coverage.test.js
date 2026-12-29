@@ -14,7 +14,7 @@ it("asks only the games that reach your repertoire: rivals who opened 1.e4 say n
     ...games(4, "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7"), ...games(4, "d4 Nf6 Nf3 e6 c4 Bb4+ Bd2 O-O")];
   expect(scoutGameCoverage(met, "black", D4)).toEqual({ reached: 20, answered: 20 });
   const { html } = buildScoutSectionReport(scoutModule, { games: met, profile: {} }, "black", D4, {});
-  expect(String(html)).toContain("100% prepped");
+  expect(String(html)).toContain("100% prepared");
 });
 
 it("follows positions, so your book reached by 1.c4 counts", () => {

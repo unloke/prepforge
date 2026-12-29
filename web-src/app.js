@@ -352,7 +352,7 @@ async function restoreWorkspaceLocation() {
   // Each page shows its own loading state from here on, instead of a blank one. Two
   // wait a moment: Analyze for the game it puts back, a drill for its board below.
   if (loc.view !== "analyze" && !queueLink) releaseBootView();
-  if (loc.view === "analyze") { await restoreAnalyzeSession(loc.ply, loc.node, appState.signedIn && loc.gameId); void resumeAnalysis(analysisRecallSeq).catch(() => {}); }
+  if (loc.view === "analyze") { const linked = await restoreAnalyzeSession(loc.ply, loc.node, appState.signedIn && loc.gameId); if (!linked) void resumeAnalysis(analysisRecallSeq).catch(() => {}); }
   // #/train is Train Home; a link that names a repertoire opens its Due queue,
   // with that scope on the session's chip. A failed chunk leaves a retry instead of an inert skeleton.
   if (loc.view === "train" && (loc.repertoireId || loc.trainMode === "smart")) trainState.trainPendingRoute = { repertoireId: loc.repertoireId || null, trainMode: loc.trainMode || "smart" }; const enterTrain = async (stillActive) => { if (!stillActive()) return; (await loadTrainSession()).syncTrainControls(); if (!stillActive()) return; void loadTrainRepertoireOptions().catch(() => {}); if (!queueLink) return; const opening = openTrain({ mode: loc.trainMode || "smart", repertoireId: loc.repertoireId, isCurrent: stillActive }); setTimeout(releaseBootView); await opening; };

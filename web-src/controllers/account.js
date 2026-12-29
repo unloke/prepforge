@@ -4,12 +4,7 @@ import { createGuestSession } from "./guest-session.js";
 import { storeSession, storedSession } from "./session-store.js";
 import { authInputError, authReasonFor, authRequestError, cycleAuthFocus, isOpeningKeystroke, markInvalidFields, SLOW_SERVER_NOTE } from "../auth-form.js";
 import { isPopoverOpen, menuKeys, modalDialog, openPopover } from "../core/dialog.js";
-import {
-  clearPendingAction,
-  isPendingActionId,
-  markAuthReturn,
-  savePendingAction,
-} from "../auth-gate.js";
+import { clearPendingAction, isPendingActionId, markAuthReturn, savePendingAction } from "../auth-gate.js";
 import { ACCOUNT_HEADER } from "../core/api.js";
 import { LICHESS_LINK_CHANNEL } from "../lichess-link.js";
 import { isSubmitEnter } from "../enter-key.js";

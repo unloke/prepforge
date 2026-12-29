@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
 import { bookRepFromTree } from "./analyze-book-tree.js";
-import { gradePrepared } from "./prep-match.js";
+import { gradePrepared, matchPreparation } from "./prep-match.js";
 
 const START = new Chess().fen();
 function rep(ucis, color = "white", root = START) {
@@ -56,5 +56,20 @@ describe("prepared moves are book", () => {
     const other = review("e4 e5 f4:mistake");
     gradePrepared(other, [rep(["f2f4"], "white", later)], "white");
     expect(grades(other)).toEqual(["best", "best", "book"]);
+  });
+});
+
+describe("where the player left their preparation", () => {
+  const at = (text, reps, side) => matchPreparation(review(text).moves, reps, side)?.index ?? null;
+
+  it("is nowhere when their own first move chose another opening", () => {
+    expect(at("d4 d5 c4", [GAMBIT], "white")).toBe(null);
+    expect(at("e4 c5 Nf3", [rep(["e2e4", "e7e5"], "black")], "black")).toBe(null);
+  });
+
+  it("is the first own move off the line after that, and the opponent's from the start", () => {
+    expect(at("e4 e5 Nf3", [GAMBIT], "white")).toBe(2);
+    expect(at("e4 c5", [GAMBIT], "white")).toBe(1);
+    expect(at("d4 d5", [rep(["e2e4", "e7e5"], "black")], "black")).toBe(0);
   });
 });

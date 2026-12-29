@@ -23,8 +23,7 @@ import { confirmAbandonGame } from "../train-play.js";
 import { cancelLuckyDiscovery, cancelLuckyPractice } from "../train-lucky-control.js";
 import { applyPlayBookPick, refreshCachedOpponentTwins } from "../train-twin.js";
 
-const { switchView, syncWorkspaceUrl } = shell;
-const { flushTrainSync } = persistence;
+const { switchView, syncWorkspaceUrl } = shell, { flushTrainSync } = persistence;
 
 // Train is one loop, Home → Session → Result, shared by the Due queue, line
 // rehearsal and practice games. This module owns the loop's chrome: which
@@ -41,9 +40,8 @@ export const PLAY_COLOR_KEY = "prepforge.play_color";
 
 const MODE_NAMES = { smart: "Due queue", all_lines: "Rehearse", play: "Practice" };
 const BOOK_NAMES = { explorer: "Lichess explorer", maia: "Maia", repertoire: "my repertoires", twin: "scouted opponent" };
-let cachedOpponentTwins = [];
 const KIND_NAMES = { weak: "Weak", due: "Due", new: "New", polish: "Polish" };
-let preview;
+let preview, cachedOpponentTwins = [];
 const ROW_ERROR_IDS = { smart: "train-due-error", all_lines: "train-rehearse-error", play: "train-play-error" };
 const rowErrors = {};
 

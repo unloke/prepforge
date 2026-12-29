@@ -87,10 +87,15 @@ export function gradePrepared(analysis, reps, side) {
   return changed;
 }
 
+// White's first move and Black's reply to it choose the opening
+// (services/repertoire_matching.py).
+const FIRST_CHOICE_PLIES = 2;
+
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 
 // The final prepared position determines the departure. Earlier detours
-// disappear on reentry. A custom root must have been reached by this ply.
+// disappear on reentry. A custom root must have been reached by this ply. The
+// player's own first move leaves nothing: it chose another opening.
 export function matchPreparation(moves, reps, side) {
   if (!moves.length || !reps.length) return null;
   const keys = moves.map((move) => prepKey(move.fen_before));
@@ -115,6 +120,7 @@ export function matchPreparation(moves, reps, side) {
     candidates.sort((a, b) => Number(!!b.child.is_mainline) - Number(!!a.child.is_mainline)
       || compare(a.rep.id, b.rep.id) || (a.rep === b.rep ? compare(a.child.id, b.child.id) : 0));
     const best = candidates[0] || peers.sort((a, b) => compare(a.rep.id, b.rep.id) || compare(a.nodeId, b.nodeId))[0];
+    if (candidates.length && moves[i].side === best.rep.color && Number(moves[i].ply) <= FIRST_CHOICE_PLIES) return null;
     return { index: i, best, candidates };
   }
   return null;

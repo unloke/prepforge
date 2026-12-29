@@ -8,10 +8,13 @@ the workspace tests: FastAPI user -> ``current_owner`` bridge -> SQLAlchemy repo
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
 from review_fixture import review_inputs
 
 from api_helpers import csrf_headers
+from prepforge_chess.api.db import make_engine
 from prepforge_chess.core import pgn as pgn_format
+from prepforge_chess.storage import sa_tables as t
 
 
 def test_analyze_prepare_rejects_oversized_pgn(client):
@@ -333,6 +336,9 @@ def test_delete_analysis_removes_it_from_history_and_recall(client):
         ).status_code
         == 404
     )
+    # Nothing of the game stays behind in the database.
+    with make_engine().connect() as conn:
+        assert conn.scalar(select(func.count()).select_from(t.games)) == 0
 
 
 def test_delete_analysis_requires_csrf(client):
@@ -358,16 +364,14 @@ def test_delete_analysis_is_owner_scoped(client):
     assert client.get("/api/analyses").json()["analyses"] == []
 
 
-def test_delete_analysis_keeps_the_game_row(client):
-    """The PGN is the user's; only the server-side analysis is removed. A later
-    analyze of the same PGN re-imports onto the same game rather than forking
-    a new row."""
+def test_a_deleted_game_can_be_analyzed_again(client):
     _register(client, "a@example.com")
     prepared = _prepare(client)
     _classify_save(client, prepared)
     client.delete(f"/api/analyses/{prepared['game_id']}", headers=csrf_headers(client))
     again = _prepare(client)
-    assert again["game_id"] == prepared["game_id"]
+    assert _classify_save(client, again).status_code == 200
+    assert [a["game_id"] for a in client.get("/api/analyses").json()["analyses"]] == [again["game_id"]]
 
 
 def test_classify_save_rejects_empty_positions(client):
