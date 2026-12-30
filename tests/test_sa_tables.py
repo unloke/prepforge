@@ -36,6 +36,7 @@ def _expected_tables() -> set[str]:
         "analysis_results",
         "repertoires",
         "repertoire_access",
+        "trained_shares",
         "opening_nodes",
         "repertoire_ops",
         "position_threads",

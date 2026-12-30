@@ -298,6 +298,16 @@ repertoire_access = Table(
     Index("ix_repertoire_access_user_id", "user_id"),
 )
 
+# The repertoires shared with a user that they chose to train. A share opens the
+# repertoire; only its receiver puts it among their own training and preparation.
+trained_shares = Table(
+    "trained_shares",
+    metadata,
+    Column("user_id", Id(), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column("repertoire_id", Id(), ForeignKey("repertoires.id", ondelete="CASCADE"), primary_key=True),
+    Index("ix_trained_shares_repertoire_id", "repertoire_id"),
+)
+
 # One row per repertoire write, keyed by the revision it produced: who wrote it,
 # from which client, what kind of edit, and which nodes it touched. Devices
 # viewing the repertoire read it (``/api/build/changes``) to catch up without a

@@ -38,7 +38,7 @@ def _moves(target: str):
 NOT_ADOPTED = frozenset({
     "auth_sessions.user_id", "password_reset_tokens.user_id", "linked_accounts.user_id",
     "teams.owner_user_id", "team_members.user_id", "team_invites.created_by_user_id",
-    "repertoire_access.user_id",
+    "repertoire_access.user_id", "trained_shares.user_id",
 })
 
 
@@ -94,6 +94,8 @@ class LifecycleRepository(Repository):
             ("opening_nodes", t.opening_nodes.c.repertoire_id.in_(reps)),
             ("repertoire_access", t.repertoire_access.c.repertoire_id.in_(reps)
              | (t.repertoire_access.c.user_id == owner_user_id)),
+            ("trained_shares", t.trained_shares.c.repertoire_id.in_(reps)
+             | (t.trained_shares.c.user_id == owner_user_id)),
             ("repertoires", t.repertoires.c.owner_user_id == owner_user_id),
             ("user_settings", t.user_settings.c.user_id == owner_user_id),
         )

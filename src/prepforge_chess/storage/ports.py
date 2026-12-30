@@ -226,6 +226,7 @@ class SharingStore(AccessStore, Protocol):
     def delete_grant(
         self, repertoire_id: str, *, team_id: Optional[str] = None, user_id: Optional[str] = None,
     ) -> bool: ...
+    def set_share_trained(self, repertoire_id: str, user_id: str, trained: bool) -> None: ...
     def set_share_state(
         self,
         repertoire_id: str,

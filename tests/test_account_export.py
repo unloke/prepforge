@@ -25,6 +25,7 @@ EXPORTED = {
 NOT_EXPORTED = {
     "auth_sessions": "a key to the account", "password_reset_tokens": "a key to the account",
     "team_invites": "a key to a team", "train_attempt_receipts": "dedupes retries",
+    "trained_shares": "a choice about other people's repertoires",
     "repertoire_ops": "catches other devices up", "positions": "shared by every account",
     "engine_evaluations": "shared by every account", "moves": "the games' PGN and analysis",
 }

@@ -240,6 +240,8 @@ def test_today_counts_what_train_would_ask_shared_repertoires_included_and_a_sha
     assert player.get("/api/dashboard").json()["new_moves"] == 0
     assert client.post("/api/repertoires/access", json={
         "repertoire_id": ids[0], "person": "player@example.com", "role": "view"}, headers=csrf_headers(client)).status_code == 200
+    assert player.get("/api/dashboard").json()["new_moves"] == 0
+    player.post("/api/repertoires/set-active", json={"repertoire_id": ids[0], "active": True}, headers=csrf_headers(player))
     home = player.get("/api/dashboard").json()
     assert (home["repertoires"], home["new_moves"], home["weak"]) == (0, 2, 0)
     summary = player.get("/api/train/smart/summary", params={"mixed": True, "preview": True}).json()

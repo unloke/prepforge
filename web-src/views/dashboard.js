@@ -60,7 +60,7 @@ export function filterLibraryRows(rows, { filter = "all", query = "" } = {}) {
     if (q && !foldText(item.name).includes(q)) return false;
     if (filter === "all") return true;
     if (filter === "shared") return item.sharedRow === true || item.shared === true;
-    if (filter === "disabled") return item.is_active === false;
+    if (filter === "disabled") return !item.sharedRow && item.is_active === false;
     return String(item.color || "") === filter;
   });
 }
@@ -457,12 +457,9 @@ export function createDashboardView({
     appState.sharedRepertoireList = payload.shared || [];
     appState.repertoireListGeneration = appState.ownerGeneration || 0;
     if (appState.account) appState.account.repertoireCount = appState.repertoireList.length;
-    const visible = (payload.repertoires || []).filter(
-      (item) => !appState.pendingRepDeletes.has(String(item.id)),
-    );
-    const sharedRows = (Array.isArray(payload.shared) ? payload.shared : []).map(
-      (item) => ({ ...item, sharedRow: true }),
-    );
+    const stays = (item) => !appState.pendingRepDeletes.has(String(item.id));
+    const visible = (payload.repertoires || []).filter(stays);
+    const sharedRows = (payload.shared || []).filter(stays).map((item) => ({ ...item, sharedRow: true }));
     // The count badge counts the full listing — never the filtered view.
     countBadge(visible.length + sharedRows.length);
     repListCache = { own: visible, shared: sharedRows };

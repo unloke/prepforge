@@ -152,7 +152,6 @@ def test_owner_only_actions(world):
     ids = world["ids"]
     owner_only = [
         ("/api/build/rename", {"repertoire_id": rep, "name": "Mine now"}),
-        ("/api/repertoires/set-active", {"repertoire_id": rep, "active": False}),
         ("/api/repertoires/delete", {"repertoire_id": rep}),
         ("/api/repertoires/share-link", {"repertoire_id": rep}),
         ("/api/repertoires/share-link/revoke", {"repertoire_id": rep}),
@@ -199,10 +198,43 @@ def test_shared_with_me_listing(world):
     shared = c["edit"].get("/api/repertoires").json()["shared"]
     assert shared == [{
         "id": rep, "name": "KP", "color": "white", "role": "edit",
-        "team_id": None, "owner_display_name": "Coach", "unread": True,
+        "team_id": None, "is_active": False, "removable": True, "owner_display_name": "Coach", "unread": True,
     }]
     assert c["outsider"].get("/api/repertoires").json()["shared"] == []
     assert c["owner"].get("/api/repertoires").json()["repertoires"][0]["shared"] is True
+
+
+def _shared(client):
+    return client.get("/api/repertoires").json()["shared"]
+
+
+def test_a_share_is_trained_and_kept_only_as_its_receiver_likes(world):
+    rep, c = world["rep"], world["c"]
+    new_moves = lambda: c["view"].get("/api/dashboard").json()["new_moves"]  # noqa: E731
+    book = lambda: c["view"].get("/api/analyze/book").json()["repertoires"]  # noqa: E731
+    assert (new_moves(), book(), _shared(c["view"])[0]["is_active"]) == (0, [], False)
+    for active in (True, True, False):  # twice on is still on
+        assert _post(c["view"], "/api/repertoires/set-active", {"repertoire_id": rep, "active": active}).status_code == 200
+        assert (new_moves(), len(book()), _shared(c["view"])[0]["is_active"]) == (int(active), int(active), active)
+    # One receiver's choice is nobody else's, the owner's least of all.
+    _post(c["view"], "/api/repertoires/set-active", {"repertoire_id": rep, "active": True})
+    assert _shared(c["edit"])[0]["is_active"] is False
+    assert c["owner"].get("/api/repertoires").json()["repertoires"][0]["is_active"] is True
+    # Given up: gone from the Library and the queue; shared again, it starts over.
+    leave = lambda who: _post(c[who], "/api/repertoires/access/leave", {"repertoire_id": rep}).status_code  # noqa: E731
+    assert leave("view") == 200
+    assert (_shared(c["view"]), new_moves(), _load(c["view"], rep).status_code) == ([], 0, 404)
+    assert (leave("view"), leave("outsider")) == (404, 404)
+    _grant(c["owner"], rep, "view", person="view@example.com")
+    assert _shared(c["view"])[0]["is_active"] is False
+
+
+def test_a_teams_repertoire_goes_with_the_team(world):
+    rep, c = world["rep"], world["c"]
+    _shared_through_a_team(world)
+    assert _shared(c["outsider"])[0]["removable"] is False
+    assert _post(c["outsider"], "/api/repertoires/access/leave", {"repertoire_id": rep}).status_code == 400
+    assert _load(c["outsider"], rep).status_code == 200
 
 
 def test_team_role_and_direct_role_take_the_highest(world):
@@ -317,6 +349,7 @@ def _shared_through_a_team(world):
         assert _add_member(c["edit"], team, handle).status_code == 200
     _grant(c["owner"], world["rep"], "edit", team_id=team)
     assert _load(c["outsider"], world["rep"]).status_code == 200
+    _post(c["outsider"], "/api/repertoires/set-active", {"repertoire_id": world["rep"], "active": True})
     return team
 
 

@@ -209,7 +209,7 @@ def list_repertoires(
             for row in rows
         ],
         "shared": [
-            {**{key: item[key] for key in ("id", "name", "color", "role", "team_id")},
+            {**{key: item[key] for key in ("id", "name", "color", "role", "team_id", "is_active", "removable")},
              "owner_display_name": member_name(item["owner_display_name"], item["owner_email"]),
              "unread": item["id"] in unread}
             for item in shared_with_me
@@ -398,13 +398,28 @@ def revoke_access(
     return _access_state(repo, meta, settings.secret_key)
 
 
-class DeleteRepertoireRequest(BaseModel):
+class RepertoireBody(BaseModel):
     repertoire_id: str
+
+
+@router.post("/repertoires/access/leave")
+def leave_access(
+    body: RepertoireBody,
+    owner: str = Depends(current_owner),
+    repo: WorkspaceRoutes = Depends(get_repository),
+) -> dict[str, Any]:
+    """Give up a repertoire somebody shared with the caller. One that comes through a
+    team stays until they leave the team."""
+    meta = require_access(repo, body.repertoire_id, owner)
+    if not repo.delete_grant(meta["id"], user_id=owner):
+        raise HTTPException(status_code=400, detail="Shared through a team. Leave the team to remove it.")
+    repo.set_share_trained(meta["id"], owner, False)
+    return {"removed": meta["id"]}
 
 
 @router.post("/repertoires/delete")
 def delete_repertoire(
-    body: DeleteRepertoireRequest,
+    body: RepertoireBody,
     owner: str = Depends(current_owner),
     repo: WorkspaceRoutes = Depends(get_repository),
 ) -> dict[str, Any]:
@@ -425,9 +440,13 @@ def set_repertoire_active(
     owner: str = Depends(current_owner),
     repo: WorkspaceRoutes = Depends(get_repository),
 ) -> dict[str, Any]:
-    """Toggle a repertoire's active flag (drives trainer eligibility in the SPA)."""
-    meta = owned_repertoire(repo, body.repertoire_id, owner)
-    repo.set_repertoire_active(body.repertoire_id, body.active)
+    """Put a repertoire in the caller's training or take it out: their own for everyone,
+    one shared with them for themselves alone."""
+    meta = require_access(repo, body.repertoire_id, owner)
+    if meta["role"] == "owner":
+        repo.set_repertoire_active(body.repertoire_id, body.active)
+    else:
+        repo.set_share_trained(body.repertoire_id, owner, body.active)
     return {"id": body.repertoire_id, "name": meta["name"], "is_active": body.active}
 
 

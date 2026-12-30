@@ -839,10 +839,22 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         with self.engine.begin() as conn:
             return bool(conn.execute(delete(acc).where(acc.c.repertoire_id == repertoire_id, target)).rowcount)
 
+    def set_share_trained(self, repertoire_id: str, user_id: str, trained: bool) -> None:
+        """Put a repertoire shared with ``user_id`` in their training, or take it out."""
+        mine = t.trained_shares
+        with self.engine.begin() as conn:
+            if trained:
+                conn.execute(_insert(conn, mine).values(user_id=user_id, repertoire_id=repertoire_id)
+                             .on_conflict_do_nothing())
+            else:
+                conn.execute(delete(mine).where(mine.c.user_id == user_id, mine.c.repertoire_id == repertoire_id))
+
     def list_shared_with(self, user_id: str) -> List[Dict[str, Any]]:
         """Repertoires others shared with ``user_id`` directly or through a team,
         one row each at the user's effective role. ``team_id`` names the team the
-        role comes from (``None`` for a direct grant), newest first."""
+        role comes from (``None`` for a direct grant), ``is_active`` says whether the
+        user trains it and ``removable`` whether it is theirs alone to give up (a
+        team's stays while they are in the team). Newest first."""
         acc = t.repertoire_access
         reps = t.repertoires
         with self.engine.connect() as conn:
@@ -856,6 +868,10 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 .where(reps.c.owner_user_id.is_distinct_from(user_id))
                 .order_by(reps.c.updated_at.desc(), acc.c.team_id.is_not(None))
             ).mappings().all()
+            trained = set(conn.scalars(
+                select(t.trained_shares.c.repertoire_id).where(t.trained_shares.c.user_id == user_id)
+            ))
+        by_team = {r["id"] for r in rows if r["team_id"]}
         best: Dict[str, Dict[str, Any]] = {}
         for r in rows:
             seen = best.get(r["id"])
@@ -865,6 +881,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                     "owner_user_id": r["owner_user_id"], "owner_display_name": r["owner_name"],
                     "owner_email": r["owner_email"],
                     "team_id": r["team_id"], "role": r["role"],
+                    "is_active": r["id"] in trained, "removable": r["id"] not in by_team,
                 }
         return list(best.values())
 
