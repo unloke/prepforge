@@ -139,8 +139,19 @@ const cost = (slow, bare) => async (v) => {
 // Plays on through the opening, and tells how often another square means another setup.
 const deep = async (v) => { for (const p of ["d2 d3 d4", "c1 e3 f4", "e2 e4 e3", "g1 h3 f3", "f1 e2 d3", "b1 c3 d2", "a2 a4 a3"]) { await carry(v, p, { label: p.replaceAll(" ", ""), rest: 500 }); await mine(v); await v.wait(300); } await v.shot("end"); };
 const spy = { context: {}, watch: true };
-const RUNS = OLD ? [["phone", "cost1", cost(1), spy], ["phone", "cost1", cost(1), spy], ["phone", "cost5", cost(5), spy]]
-  : [["phone", "bare", cost(1, true), spy], ["phone", "cost1", cost(1), spy], ["phone", "bare", cost(1, true), spy], ["phone", "cost1", cost(1), spy], ["phone", "cost5", cost(5), spy], ["phone", "lag5", lag(5), spy], ["small", "all", looks], ["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "all", looks], ["desktop", "all", looks], ["phone", "dark", looks, { context: { dark: true } }], ["tablet", "all", looks], ["phone", "cuts", cuts], ["desktop", "cuts", cuts]];
+// Goes away and comes back, then starts a repertoire from the game.
+const state = (v) => v.page.evaluate(() => { const b = document.querySelector("#build-board"); return { hash: location.hash, army: b.classList.contains("is-army"), away: b.querySelectorAll(".is-away,.is-aloft,.is-lifted").length, bent: [...b.querySelectorAll(".piece")].filter((p) => p.style.transform || p.style.opacity).length, layers: document.querySelectorAll("#view-build .setup, #view-build .rep-tip").length, panels: document.querySelectorAll("#build-empty").length, men: b.querySelectorAll(".piece").length, x: document.documentElement.scrollWidth - innerWidth, y: document.documentElement.scrollHeight - innerHeight, text: document.querySelector("#view-build .panel-body")?.innerText.slice(0, 200) }; });
+const trip = async (v) => {
+  const go = (name) => v.page.evaluate((n) => { [...document.querySelectorAll(`[data-view="${n}"]`)].find((el) => el.offsetParent)?.click(); }, name);
+  await v.wait(1500); await v.shot("open"); v.say(await state(v));
+  await go("scout"); await v.wait(1500); await v.shot("scout"); v.say(await state(v)); await go("build"); await v.wait(800); await v.shot("back"); v.say(await state(v));
+  await carry(v, "e2 e4", { rest: 300 }); await mine(v); await carry(v, "g1 f3", { rest: 300 }); await mine(v); await v.wait(600); await v.shot("played"); v.say(await v.read());
+  await v.page.locator('[data-testid="start-go"]:visible').click(); await v.wait(4500); await v.shot("started"); v.say(await state(v)); v.say({ started: await v.page.evaluate(() => document.body.innerText.slice(0, 400)) });
+  await go("build"); await v.wait(1500); await v.shot("its-page"); v.say(await state(v));
+};
+const RUNS = PAGE === "app"
+  ? [["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "trip", trip], ["desktop", "trip", trip], ["phone", "all", looks], ["tall", "all", looks], ["small", "all", looks], ["desktop", "all", looks], ["laptop", "all", looks], ["tablet", "all", looks], ["landscape", "all", looks], ["phone", "dark", looks, { context: { dark: true } }], ["phone", "cuts", cuts], ["desktop", "cuts", cuts], ["phone", "cost1", cost(1), spy], ["phone", "cost5", cost(5), spy], ["phone", "lag5", lag(5), spy]]
+  : [["phone", "cost1", cost(1), spy]];
 for (const [kind, name, script, options] of RUNS) await visit(kind, name, script, options); // one at a time: they are timed
 await writeFile(`${OUT}/${OLD ? "old" : "log"}.json`, log.map((x) => JSON.stringify(x)).join("\n"));
 await browser.close();

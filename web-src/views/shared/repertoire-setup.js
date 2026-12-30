@@ -293,6 +293,7 @@ export function mountRepertoireSetup(host, { board, actions }) {
       halt = lead = due = hold = slow = plan = null;
       worker?.terminate();
       worker = null;
+      for (let k = 0; k < 60; k++) men?.paint(now, 64, () => ({})); // whoever was on its way is there: the board may show something else next
       for (const from of [...shadows.keys()]) forget(from);
       layer.remove();
       tip.remove();
