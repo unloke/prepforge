@@ -26,13 +26,13 @@ const TIGHT = 20; // thousandths of an em taken out between letters
 const LETTERS = LINES.map(({ text }) => [...text].filter((ch) => ch !== " "));
 const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
-export function mountLibraryIntro(host, { board, title, titleAt = () => null, black = () => false, onCall = () => {}, onWay = () => {}, onBoard = () => {}, onLeave = () => {} }) {
+export function mountLibraryIntro(host, { board, title, titleAt = () => null, black = () => false, onCall = () => {}, onWay = () => {}, onBoard = () => {}, onLeave = () => {}, seed = 1 + Math.floor(Math.random() * 2e9) }) {
   const root = document.createElement("div");
   root.className = "intro";
   root.innerHTML = html`<h1 class="visually-hidden">${LINES.map(({ text }) => text).join(". ")}</h1><canvas aria-hidden="true"></canvas><button type="button" class="intro-go" data-testid="intro-go" aria-label="${title}"></button><span class="intro-title" aria-hidden="true">${title}<svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></span><span class="intro-name" aria-hidden="true"></span>`;
   host.append(root);
   const canvas = root.querySelector("canvas"), ctx = canvas.getContext("2d"), go = root.querySelector(".intro-go"), label = root.querySelector(".intro-title"), arrow = label.querySelector("svg"), named = root.querySelector(".intro-name");
-  const clock = createClock(canvas), rand = seeded(20261230);
+  const clock = createClock(canvas), rand = seeded(seed);
 
   // ----- Shapes ---------------------------------------------------------------
 
@@ -50,7 +50,7 @@ export function mountLibraryIntro(host, { board, title, titleAt = () => null, bl
   const lines = LINES.map((_, l) => LETTERS[l].map((ch, i) => {
     const piece = l === 0 ? WHITE[i] : l === 3 ? BLACK[i].toLowerCase() : null, coord = l === 4 ? "abcdefgh12345678"[i] : null;
     const other = piece ? men[piece].body : coord ? flatten(COORDS[coord], (x, y) => [(x - 280) / 1000, y / 1000]) : block;
-    const t = { l, i, ch, word: words(l, i), shift: 0, glyph: glyphs[ch], piece, man: piece && men[piece], coord, morph: morphOf(glyphs[ch].lines, other), x: 0, y: 0, r: 0, s: 1, m: 0, z: 1, vx: 0, vy: 0, vr: 0, vs: 0, vm: 0, vz: 0, hx: 0, hy: 0, walk: 0, tint: 0, post: null, tile: false, roam: false, known: 0, back: 0, wait: 0, delay: 0, seed: rand() };
+    const t = { l, i, ch, word: words(l, i), shift: 0, glyph: glyphs[ch], piece, man: piece && men[piece], coord, morph: morphOf(glyphs[ch].lines, other), x: 0, y: 0, r: 0, s: 1, m: 0, z: 1, vx: 0, vy: 0, vr: 0, vs: 0, vm: 0, vz: 0, hx: 0, hy: 0, walk: 0, tint: 0, post: null, grab: null, face: 1, tile: false, roam: false, known: 0, back: 0, wait: 0, delay: 0, seed: rand() };
     tokens.push(t);
     return t;
   }));
@@ -74,7 +74,7 @@ export function mountLibraryIntro(host, { board, title, titleAt = () => null, bl
   const rowAt = (y) => rows.reduce((a, b) => (Math.abs(b.y - page.F * 0.32 - y) < Math.abs(a.y - page.F * 0.32 - y) ? b : a));
 
   // What the parts of the intro share: its size, the letters and the hand.
-  const page = { W: 0, H: 0, F: 60, dpr: 1, grid: null, text: null, now: 0, ms: 16, still: 0, way: 0, tokens, lines, rows, ptr, rand, rowAt };
+  const page = { W: 0, H: 0, F: 60, dpr: 1, grid: null, text: null, now: 0, ms: 16, way: 0, turn: { by: 0, spin: 1 }, tokens, lines, rows, ptr, rand, rowAt };
   const acts = createActs(page), [army, , snap, lens, crew] = acts, quiet = createRest(page, acts, named);
   const { draw, pose, paintLabel, readInks } = createPaint(page, { ctx, acts, label, arrow });
 
@@ -157,7 +157,7 @@ export function mountLibraryIntro(host, { board, title, titleAt = () => null, bl
     if (entering) entrance(ms);
     acts.forEach((act, l) => act.step(ms, line === l));
     if (!entering && !page.way && !ptr.down && !stillMotion()) quiet.step();
-    quiet.walk();
+    quiet.walk(ms);
     // Whoever is carried through the text parts it.
     const carried = tokens.filter((t) => !t.roam && (t.piece < "a" && t.piece ? t.m > 0.5 : t.held) && Math.hypot(t.x, t.y) > page.F * 0.45);
     if (carried.length) for (const t of tokens) {
@@ -182,7 +182,7 @@ export function mountLibraryIntro(host, { board, title, titleAt = () => null, bl
         if (!it.soft && !it.ty && wasUp && it.y > 0) { it.y = 0; kick(it, clamp(it.vy / page.F * 1.5, 0, 13)); it.vy *= -0.24; }
       }
       spring(it, "s", "vs", 1, 520, 17, ms); it.s = clamp(it.s, 0.45, 1.6);
-      if (it.roam && !it.post && Math.hypot(it.x, it.y) < page.F * 0.3 && it.m < 0.05) it.roam = false;
+      if (it.roam && !it.post && !it.grab && Math.hypot(it.x, it.y) < page.F * 0.3 && it.m < 0.05) it.roam = it.airy = false;
       if (it.piece || it.tile || it.m > 0) {
         if ((it.l === 0 || it.roam) && !it.tm && Math.hypot(it.x, it.y) > page.F * 0.5) it.tm = 1; // still out: a man until it is home
         spring(it, "m", "vm", it.tm, 330, 34, ms); it.m = clamp(it.m, 0, 1);
@@ -193,7 +193,6 @@ export function mountLibraryIntro(host, { board, title, titleAt = () => null, bl
       moving += Math.abs(it.vx) + Math.abs(it.vy) + Math.abs(it.vs) * 8 + Math.abs(it.vr) * 8 + Math.abs(it.vm) * 8 + (it.m > 0.01 && it.m < 0.99 ? 1 : 0);
     }
     const busy = moving > 6 || page.way !== toward || page.way > 0 || lens.size > 0.01 || lens.dark > 0 || snap.chips.length || crew.hands.some((h) => !h.home) || [...snap.beams.values()].some((b) => b.broken || b.due || Math.abs(b.vsag) + Math.abs(b.sag) > 0.2);
-    page.still = busy ? 0 : page.still + ms; // how long everything has been at rest
     if (busy) restful = 0; else restful++;
     if (restful < 3) { draw(); if (lens.dark || page.way) paintLabel(); }
   }
@@ -271,7 +270,9 @@ export function mountLibraryIntro(host, { board, title, titleAt = () => null, bl
     root.classList.add("is-done");
     onBoard({ focus });
   }
-  function leave() { hurry(); toward = 1; scroll.on = false; scroll.far = 0; ptr.on = ptr.down = false; acts.forEach((act) => act.release?.(false, 0, 0)); }
+  // The board is laid from another corner every time, or from the middle.
+  const deal = () => { if (!page.way) page.turn = { by: (page.turn.by + 1 + Math.floor(rand() * 4)) % 5, spin: rand() < 0.5 ? -1 : 1 }; };
+  function leave() { hurry(); deal(); toward = 1; scroll.on = false; scroll.far = 0; ptr.on = ptr.down = false; acts.forEach((act) => act.release?.(false, 0, 0)); }
   function back() {
     if (arrived) { arrived = false; root.classList.remove("is-done"); quiet.stop(1800); layout(); readInks(); onLeave(); }
     toward = 0;
@@ -288,12 +289,12 @@ export function mountLibraryIntro(host, { board, title, titleAt = () => null, bl
   canvas.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button || toward) return;
     hurry();
-    quiet.stop();
     scroll.on = false;
     ptr.on = false;
     track(event);
     canvas.setPointerCapture?.(event.pointerId);
     Object.assign(ptr, { down: true, line: rowAt(ptr.y).l, sx: ptr.x, sy: ptr.y, since: event.timeStamp, vx: 0, vy: 0 });
+    quiet.stop(3200, ptr.line);
     acts[ptr.line].press(ptr.x, ptr.y);
   });
   canvas.addEventListener("pointermove", (event) => {
@@ -335,6 +336,7 @@ export function mountLibraryIntro(host, { board, title, titleAt = () => null, bl
     scroll.far = clamp(scroll.far + by, 0, REACH);
     if (entering) { if (scroll.far < 400) return; hurry(); }
     if (ptr.down) { ptr.down = false; acts[ptr.line].release(false, ptr.x, ptr.y); }
+    if (!scroll.on) deal();
     scroll.on = true;
     quiet.at = Math.max(quiet.at, page.now + 1500);
   }, { passive: false });

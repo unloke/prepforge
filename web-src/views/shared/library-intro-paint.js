@@ -13,12 +13,13 @@ export function createPaint(page, { ctx, acts: [, , snap, lens, crew], label, ar
   const { tokens, lines } = page, hand = new Path2D(POINTER);
 
   // A letter's own part of the way, and what is left of it after it has landed.
+  const steps = (c, r) => { const { by } = page.turn; return by === 4 ? Math.max(Math.abs(c - 3.5), Math.abs(r - 3.5)) * 4 : (by % 2 ? 7 - c : c) + (by > 1 ? r : 7 - r); };
   function partOf(t) {
     const at = page.way * WAY_MS;
     let from, span;
-    if (t.l === 1 || t.l === 2) { from = 40 + (t.spot[0] + (7 - t.spot[1])) * 34; span = 620; }
-    else if (t.l === 4) { from = 700 + t.i * 22; span = 600; }
-    else { const pawn = /p/i.test(t.piece); from = 330 + (pawn ? 0 : 180) + t.spot[0] * 34; span = 680; }
+    if (t.l === 1 || t.l === 2) { from = 40 + steps(...t.spot) * 34; span = 620; }
+    else if (t.l === 4) { from = 700 + (page.turn.by % 2 ? 15 - t.i : t.i) * 22; span = 600; }
+    else { const pawn = /p/i.test(t.piece); from = 330 + (pawn ? 0 : 180) + steps(t.spot[0], page.turn.by > 1 ? 0 : 7) * 34; span = 680; }
     return { k: clamp((at - from) / span, 0, 1), over: (at - from - span) / 1000 };
   }
   function goalOf(t) {
@@ -97,7 +98,7 @@ export function createPaint(page, { ctx, acts: [, , snap, lens, crew], label, ar
     const goal = goalOf(t), e = k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2, high = Math.sin(Math.PI * k), square = !t.piece && !t.coord;
     p.x = lerp(p.x, goal.x, e);
     p.y = lerp(p.y, goal.y, e) - high * page.F * (square ? 0.5 : 1.3) * (t.piece ? 1 : 0.7);
-    p.r = lerp(p.r, 0, e) + (square ? (1 - e) * e * 4 * (t.seed < 0.5 ? -1 : 1) * 0.9 : high * (t.seed - 0.5) * 0.9);
+    p.r = lerp(p.r, 0, e) + (square ? (1 - e) * e * 4 * (t.seed < 0.5 ? -1 : 1) * page.turn.spin * 0.9 : high * (t.seed - 0.5) * 0.9);
     p.size = lerp(p.size, goal.size, square ? smooth(k) : e) * (1 + high * (square ? 0.12 : 0.22));
     p.m = Math.max(p.m, smooth((k - 0.12) / 0.6));
     p.s = lerp(p.s, 1, e);
@@ -134,7 +135,7 @@ export function createPaint(page, { ctx, acts: [, , snap, lens, crew], label, ar
       ctx.fill(t.glyph.path);
       ctx.globalAlpha = 1;
     }
-    const order = page.way > 0 ? [...lines[1], ...lines[2]].filter((t) => poses.get(t).k > 0).concat(lines[4].filter((t) => poses.get(t).k > 0), tokens.filter((t) => !poses.get(t).k), [...lines[0], ...lines[3]].filter((t) => poses.get(t).k > 0).sort((a, b) => poses.get(a).y - poses.get(b).y)) : [...lines[3].filter((t) => !t.roam), ...lines[2], ...lines[4], ...lines[1], ...lines[3].filter((t) => t.roam), ...[...lines[0]].sort((a, b) => (a.m > 0.5) - (b.m > 0.5) || a.y + a.hy - b.y - b.hy)];
+    const order = page.way > 0 ? [...lines[1], ...lines[2]].filter((t) => poses.get(t).k > 0).concat(lines[4].filter((t) => poses.get(t).k > 0), tokens.filter((t) => !poses.get(t).k).sort((a, b) => a.roam - b.roam), [...lines[0], ...lines[3]].filter((t) => poses.get(t).k > 0).sort((a, b) => poses.get(a).y - poses.get(b).y)) : [...lines[3].filter((t) => !t.roam), ...lines[2], ...lines[4], ...lines[1], ...lines[3].filter((t) => t.roam), ...[...lines[0]].sort((a, b) => (a.m > 0.5) - (b.m > 0.5) || a.y + a.hy - b.y - b.hy)];
     for (const t of order) {
       const p = poses.get(t), plain = t.l === 3 ? scouted : t.l === 1 ? mixed(letter, inks.accent, smooth(t.tint) * (1 - smooth(night))) : t.l === 4 && p.k ? mixed(letter, who[crewOf(t)], crew.hands[crewOf(t)].ink) : letter;
       if (p.size < 0.5) continue;
@@ -144,7 +145,7 @@ export function createPaint(page, { ctx, acts: [, , snap, lens, crew], label, ar
       at(p.x, p.y, p.r, p.size * wide, p.size * p.s);
       if (t.l === 3 && lens.wipe < page.W * 2 && !p.k) { ctx.save(); ctx.setTransform(page.dpr, 0, 0, page.dpr, 0, 0); ctx.beginPath(); ctx.rect(0, 0, lens.wipe, t.row.y + page.F * 0.3); ctx.clip(); at(p.x, p.y, p.r, p.size * wide, p.size * p.s); }
       if (p.m < 0.004) drawLetter(t, ink);
-      else if (p.m > 0.996) { if (t.piece) drawMan(t); else drawBetween(t, 1, ink); }
+      else if (p.m > 0.996) { if (t.piece) { if (t.face < 0.99) ctx.scale(Math.abs(t.face) < 0.08 ? 0.08 : t.face, 1); drawMan(t); } else drawBetween(t, 1, ink); }
       else drawBetween(t, p.m, ink);
       if (t.l === 4 && !p.k) pour(t, p, wide);
       if (t.l === 3 && lens.wipe < page.W * 2 && !p.k) ctx.restore();
@@ -161,7 +162,7 @@ export function createPaint(page, { ctx, acts: [, , snap, lens, crew], label, ar
   function drawBroken(t, crack, ink) {
     const row = t.row, beam = snap.of(row);
     for (const [side, path] of [[-1, crack.left], [1, crack.right]]) {
-      const shut = Math.abs(beam.left) + Math.abs(beam.right) < 1e-4, a = side < 0 ? beam.left : -beam.right, pivot = side < 0 ? row.x0 : row.x1, dx = t.hx - pivot;
+      const shut = Math.abs(beam.left) + Math.abs(beam.right) < 1e-4, a = side < 0 ? beam.left : -beam.right, pivot = side < 0 ? row.x0 : row.x1, dx = t.hx + t.shift - pivot;
       if (shut) at(t.hx + t.x, t.hy + t.y, t.r, page.F / Math.sqrt(t.s), page.F * t.s); else at(pivot + dx * Math.cos(a), row.y + dx * Math.sin(a), a, page.F);
       ctx.save();
       ctx.clip(path);
@@ -206,9 +207,9 @@ export function createPaint(page, { ctx, acts: [, , snap, lens, crew], label, ar
     ctx.fill();
     ctx.clip();
     for (const t of tokens) {
-      const x = t.hx + t.x + (t.l === 3 ? t.even : 0), y = t.hy + t.y, off = Math.hypot(x - lens.x, y - page.F * 0.35 - lens.y) / size;
+      const x = t.hx + t.x + (t.l === 3 && !t.roam ? t.even : 0), y = t.hy + t.y, off = Math.hypot(x - lens.x, y - page.F * 0.35 - lens.y) / size;
       if (off > 1.7) continue;
-      if (t.l !== 3) { at(x, y, t.r, page.F * t.z); if (t.m > 0.9 && t.piece) drawMan(t); else drawLetter(t, inks.text); continue; }
+      if (t.l !== 3 || t.roam) { at(x, y, t.r, page.F * t.z); if (t.m > 0.9 && t.piece) drawMan(t); else if (t.m > 0.5) drawBetween(t, 1, inks.text); else drawLetter(t, inks.text); continue; }
       // Found: whoever is in the middle starts and rises.
       const found = smooth(1.15 - off * 1.3), jump = found * 0.16, shy = clamp((x - lens.x) / size, -1, 1) * 0.12;
       at(x, y - jump * page.F, shy + Math.sin(page.now / 38 + t.i * 2) * 0.018 * found, page.F * (0.92 + 0.12 * found));
@@ -231,7 +232,7 @@ export function createPaint(page, { ctx, acts: [, , snap, lens, crew], label, ar
       at(h.x, h.y, lean, size * (1 - h.grip * 0.14));
       ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.strokeStyle = "#15181b"; ctx.stroke(hand);
       ctx.fillStyle = "#fff"; ctx.fill(hand);
-      ctx.save(); ctx.clip(hand); ctx.fillStyle = WHO[h.i]; ctx.fillRect(-2, 18 - 19 * h.ink, 22, 22); ctx.restore();
+      ctx.save(); ctx.clip(hand); ctx.fillStyle = WHO[h.i]; ctx.fillRect(-2, 18 - 19 * (h.job ? h.grip : h.ink), 22, 22); ctx.restore();
       ctx.font = "500 12px 'Geist Variable', system-ui, sans-serif";
       const wide = ctx.measureText(h.name).width + 14;
       ctx.fillStyle = WHO[h.i];

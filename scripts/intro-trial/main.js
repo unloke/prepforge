@@ -37,6 +37,7 @@ const call = (name) => {
   (pick(document.getElementById("app-tabbar")) || document.getElementById("more-nav-btn")).classList.add("is-called");
 };
 const intro = mountLibraryIntro(view, {
+  seed: Number(new URLSearchParams(location.search).get("seed")) || undefined,
   board: document.getElementById("start-board"), title: "Play your opening", titleAt: () => panel.querySelector(".start-title"), onCall: call,
   onBoard() { root.classList.remove("is-intro"); start.resume(); },
   onLeave() { root.classList.add("is-intro"); start.stop(); start.open(); },
