@@ -36,6 +36,7 @@ export function mountRepertoireSetup(host, { board, actions }) {
   layer.setAttribute("aria-hidden", "true");
   tip.className = "rep-tip";
   let men = null, title = null, halt = null, chess = new Chess(), on = false, now = 0, turn = 0, name = "", quiet = true;
+  let restartAt = 0;
   let due = null; // the other side's answer: { at, uci, wait }
 
   const free = () => chess.turn() === "w" && !chess.isGameOver();
@@ -58,7 +59,12 @@ export function mountRepertoireSetup(host, { board, actions }) {
     if (fen === START_FEN) return void Object.assign(plan, { by: first, base: FIRST_BASE, done: true });
     const ucis = localBoardInfo(fen).legal_moves;
     try {
-      worker ||= Object.assign(new PlanWorker(), { onmessage: ({ data }) => take(data), onerror: () => { worker = null; slow = planFor(fen, ucis, was); } });
+      worker ||= Object.assign(new PlanWorker(), { onmessage: ({ data }) => take(data) });
+      worker.onerror = () => {
+        worker?.terminate();
+        worker = null;
+        if (plan?.fen === fen) slow = planFor(fen, ucis, was);
+      };
       worker.postMessage({ id: serial, fen, ucis, was });
     } catch { slow = planFor(fen, ucis, was); }
   }
@@ -161,13 +167,14 @@ export function mountRepertoireSetup(host, { board, actions }) {
     const move = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     turn++;
     show({ lastMove: move.lan });
+    if (chess.isGameOver()) restartAt = now + 1600;
   }
   async function play(uci) {
     if (!free()) return;
     quiet = false;
     hold = null;
     put(uci);
-    if (chess.isGameOver()) return void setTimeout(again, 1600);
+    if (restartAt) return;
     const mine = turn, since = now, fen = chess.fen(), found = await decide(fen);
     if (turn !== mine || !on || !found) return;
     // What comes after its move is worked out before it is made.
@@ -180,12 +187,11 @@ export function mountRepertoireSetup(host, { board, actions }) {
     const { uci } = due;
     due = null;
     put(uci);
-    if (chess.isGameOver()) setTimeout(again, 1600);
-    else prepare(chess.fen());
+    if (!restartAt) prepare(chess.fen());
     if (board.dragFrom) lift(board.dragFrom);
   }
   function again() {
-    if (!on) return;
+    restartAt = 0;
     chess = new Chess();
     turn++;
     due = null;
@@ -232,6 +238,7 @@ export function mountRepertoireSetup(host, { board, actions }) {
   function frame(t) {
     const ms = Math.min(64, t - (before ?? t));
     before = now = t;
+    if (restartAt && now >= restartAt) again();
     if (due && now >= due.at && (plan.done || now >= due.wait)) answer();
     invite(ms);
     if (astray && now > astray) { astray = 0; if (hold) { home(); call(name); } }
@@ -296,6 +303,8 @@ export function mountRepertoireSetup(host, { board, actions }) {
       for (let k = 0; k < 60; k++) men?.paint(now, 64, () => ({})); // whoever was on its way is there: the board may show something else next
       for (const from of [...shadows.keys()]) forget(from);
       layer.remove();
+      tip.style.opacity = 0;
+      waited = astray = 0;
       tip.remove();
       host.classList.remove("rep-start");
       board.board.classList.remove("is-army");

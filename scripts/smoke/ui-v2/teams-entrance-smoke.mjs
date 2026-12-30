@@ -126,6 +126,10 @@ const scenarios = {
     await goTo(page, "teams");
     await page.waitForTimeout(1500);
     check(await heard(page) === 0, "Repertoire's showing should not be heard, there or on Teams");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await goTo(page, "build");
+    await page.locator(".rep-tip").waitFor({ state: "attached" });
+    check(await page.locator(".rep-tip").evaluate((el) => getComputedStyle(el).opacity === "0"), "an interrupted demonstration must leave no pointer behind");
     await page.close();
   },
   async "empty account"(size, check) {
