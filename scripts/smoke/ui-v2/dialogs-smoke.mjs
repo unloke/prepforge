@@ -230,8 +230,10 @@ for (const vp of VIEWPORTS) {
     await page.waitForTimeout(400);
     check(`${vp.name} more-sheet`, await page.locator("#more-sheet [data-nav-mirror='settings']").isVisible(), "More lists its destinations");
     check(`${vp.name} more-sheet`, await page.locator("#sheet-palette").isHidden(), "a touch screen's More offers no command palette");
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(450);
+    await page.click("#more-sheet [data-nav-mirror='build']");
+    await page.waitForTimeout(600);
+    check(`${vp.name} more-sheet`, await page.evaluate(() => location.hash.startsWith("#/build") && document.getElementById("more-nav-btn").getAttribute("aria-current") === "page"), "More leads to Repertoire and stays lit there");
+    await go("#/dashboard");
     await overlay(vp, page, "palette", { open: () => page.keyboard.press("Control+k") });
   } else {
     await overlay(vp, page, "palette", { opener: "#open-palette", open: () => page.keyboard.press("Enter") });
