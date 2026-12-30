@@ -8,13 +8,16 @@ consecutive days as ``[first, last]`` ISO dates, oldest first; ``current``,
 ``best`` and ``last_day`` are the figures read off them, and ``last_at`` is when
 the newest answer was given.
 
-Day boundaries are the *player's* calendar: an answer carries the UTC offset of
-the clock it was given under. Pure module (no DB).
+A day is the player's own, and starts at the hour reviews fall due
+(``SR_CONFIG.day_starts_at_hour``): an answer carries the UTC offset of the clock
+it was given under. Pure module (no DB).
 """
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+from prepforge_chess.core.sr_config import SR_CONFIG
 
 STREAK_KEY = "training_streak"
 
@@ -60,8 +63,8 @@ def clamp_offset(minutes: int) -> int:
 
 
 def resolve_day(local_date: Optional[str], *, now: Optional[datetime] = None) -> date:
-    """The player's calendar day at ``now``: the client-reported local date when
-    sane, else the UTC date."""
+    """The player's day at ``now``: the one the client reports when sane, else the
+    UTC date."""
     now = now or datetime.now(timezone.utc)
     today_utc = now.astimezone(timezone.utc).date()
     claimed = _parse_day(local_date)
@@ -77,7 +80,8 @@ def answer_day(
     names the day it synced, which counts when the answer can be from then."""
     if utc_offset is None:
         return resolve_day(local_date, now=answered_at)
-    return (answered_at.astimezone(timezone.utc) + timedelta(minutes=clamp_offset(utc_offset))).date()
+    to_local = timedelta(minutes=clamp_offset(utc_offset)) - timedelta(hours=SR_CONFIG.day_starts_at_hour)
+    return (answered_at.astimezone(timezone.utc) + to_local).date()
 
 
 def _runs(state: Dict[str, Any]) -> List[Run]:

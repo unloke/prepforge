@@ -9,6 +9,7 @@ export { mountOpeningStart } from "../opening-start.js";
 import { repertoireLimitMessage } from "../repertoire-limit.js";
 import { loadTeamDirectory } from "../team-directory.js";
 import { reveal } from "../list-enter.js";
+import { msLeftToday } from "../player-day.js";
 import { readTextFile } from "../read-text-file.js";
 import { createLibraryRows } from "./library-rows.js";
 import { acceptRepertoireListing, fetchRepertoireListing, refreshRepertoireListing } from "../repertoire-listing.js";
@@ -225,10 +226,8 @@ export function createDashboardView({
     // figure beside it and the button under it.
     let warningHtml = "";
     if (!streak.trained_today && streak.current > 0) {
-      const now = new Date();
-      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      const msLeft = midnight - now;
-      if (msLeft < 5 * 60 * 60 * 1000) {
+      const msLeft = msLeftToday();
+      if (msLeft < 9 * 60 * 60 * 1000) { // from 7 in the evening
         const h = Math.floor(msLeft / 3600000);
         const m = Math.floor((msLeft % 3600000) / 60000);
         const left = h > 0 ? `${h}h ${m}m` : `${m}m`;
