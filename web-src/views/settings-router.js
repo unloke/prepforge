@@ -2,8 +2,7 @@
 // (#/settings/engine; the workspace codec reads the view and ignores the rest).
 // The nav link and the hash name the same area; the view's title stays
 // "Settings". The app
-// rewrites the hash to #/settings on a view switch, so the last area is kept in
-// memory and the hash wins only when it names one.
+// opens the view at #/settings: the last area shown, which then goes in the hash.
 
 import { enterOnce } from "../list-enter.js";
 
@@ -24,6 +23,8 @@ export function createSettingsRouter({ showArea, navEl }) {
   function show(area) {
     const changed = current && current !== area;
     current = area;
+    // The address names the area shown, so Back has a page to come back to.
+    if (location.hash === "#/settings") history.replaceState(history.state, "", `#/settings/${area}`);
     navEl.querySelectorAll(".settings-nav-link").forEach((link) => {
       const active = link.dataset.area === area;
       link.classList.toggle("is-active", active);
