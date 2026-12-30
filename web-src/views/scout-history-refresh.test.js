@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const streamGames = vi.fn();
 
 vi.mock("../engine/maia3-provider.js", () => ({
-  getSharedMaia3Provider: () => ({ wdlRead: vi.fn(async () => ({ wdl: { win: 300, draw: 300, loss: 400 } })), state: "ready" }),
+  getSharedMaia3Provider: () => ({ state: "ready" }),
 }));
 vi.mock("../scout-explorer.js", async (importOriginal) => ({
   ...(await importOriginal()),
