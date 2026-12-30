@@ -578,15 +578,11 @@ class RepertoireExportService:
             candidates = [
                 child for child in node.children if include_disabled or child.is_enabled
             ]
-            mainline = [child for child in candidates if child.is_mainline]
-            if mainline:
-                node = mainline[0]
-            elif len(candidates) == 1:
-                node = candidates[0]
-            else:
-                break
+            if not candidates:
+                return path
+            # With the main move switched off, the next one stands in for it.
+            node = next((child for child in candidates if child.is_mainline), candidates[0])
             path.append(node)
-        return path
 
     def _format_pgn(self, repertoire: Repertoire, nodes: List[OpeningNode]) -> str:
         headers = [

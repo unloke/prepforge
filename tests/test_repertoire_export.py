@@ -1,6 +1,7 @@
 import json
 import uuid
 
+from build_edit import add_move
 import pytest
 
 from prepforge_chess.core import pgn as pgn_format
@@ -32,8 +33,7 @@ def _sample_repertoire():
         )
     )
 
-    e4 = builder.add_move(
-        repertoire.id,
+    e4 = add_move(builder, repertoire.id,
         repertoire.root_node.id,
         "e2e4",
         is_mainline=True,
@@ -41,16 +41,14 @@ def _sample_repertoire():
         comment="Main move",
         tags=["prepared"],
     )
-    e5 = builder.add_move(
-        repertoire.id,
+    e5 = add_move(builder, repertoire.id,
         e4.id,
         "e7e5",
         source=MoveSource.GENERATED_MAIA3,
         is_mainline=True,
     )
-    builder.add_move(repertoire.id, e5.id, "g1f3", is_mainline=True)
-    d4 = builder.add_move(
-        repertoire.id,
+    add_move(builder, repertoire.id, e5.id, "g1f3", is_mainline=True)
+    d4 = add_move(builder, repertoire.id,
         repertoire.root_node.id,
         "d2d4",
         tags=["branch"],
@@ -315,6 +313,13 @@ def test_every_study_chapter_joins_one_tree():
     # The chapter's own numbering starts at 1; the tree's goes on.
     assert (nodes["d4"].move.move_number, nodes["d4"].move.ply) == (3, 5)
     assert nodes["Nf3"].is_mainline and not nodes["c3"].is_mainline
+
+
+def test_the_mainline_goes_on_where_its_move_is_switched_off():
+    exporter = RepertoireExportService()
+    repertoire, _ = exporter.import_tree_pgn("1. e4 e5 (1... c5 2. Nf3) (1... e6) 2. Nc3 *", name="R", color=Color.WHITE)
+    repertoire.root_node.children[0].children[0].is_enabled = False
+    assert exporter.export_mainline_pgn(repertoire).split("\n\n")[1].strip() == "1. e4 c5 2. Nf3 *"
 
 
 def test_a_package_reads_back_the_long_note_a_study_brought():
