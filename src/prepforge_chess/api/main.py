@@ -187,7 +187,7 @@ def create_app() -> FastAPI:
     # Async, so it needs no worker thread: requests waiting on a slow database can
     # hold every one of those, and an answer that never comes gets a server that
     # only waits restarted.
-    @app.get("/healthz", tags=["ops"])
+    @app.api_route("/healthz", methods=["GET", "HEAD"], tags=["ops"])
     async def healthz() -> dict[str, str]:
         """Liveness probe for the load balancer / Render health check: the process
         runs. It says nothing about the database (``/readyz`` does)."""
