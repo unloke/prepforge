@@ -175,5 +175,7 @@ describe("Analyze keyboard: Home / End and ↑ / ↓", () => {
     expect(shortcutRows("analyze").map(([k]) => k)).toContain("↑ ↓ · Home End");
     expect(shortcutRows("build").map(([k]) => k)).toContain("↑ ↓ · J K");
     expect(shortcutRows("library").map(([k]) => k)).toEqual(["Ctrl K", "?"]);
+    // Every board plays by typed squares (board-navigation.js); the list says how.
+    for (const view of ["analyze", "build", "train"]) expect(shortcutRows(view).map(([k]) => k)).toContain("e2 Enter e4 Enter");
   });
 });

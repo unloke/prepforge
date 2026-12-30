@@ -139,6 +139,17 @@ describe("workspace URL codec", () => {
     ).toEqual({ view: "build", replaySection: null, repertoireId: "r2", ply: null, node: null });
   });
 
+  it("names Repertoire's position and Analyze's saved game, and reads both back", () => {
+    const build = workspaceLocationFromState({ currentView: "build", build: { repertoire_id: "r2" }, buildNodePath: "e2e4-c7c5" });
+    expect(formatWorkspaceHash(build)).toBe("#/build?rep=r2&node=e2e4-c7c5");
+    expect(parseWorkspaceHash(formatWorkspaceHash(build))).toEqual(build);
+    const analyze = workspaceLocationFromState({ currentView: "analyze", analysisPly: 7, analysis: { game_id: "g1" }, buildNodePath: "e2e4" });
+    expect(formatWorkspaceHash(analyze)).toBe("#/analyze?game=g1&ply=7");
+    expect(parseWorkspaceHash(formatWorkspaceHash(analyze))).toEqual(analyze);
+    // Neither leaks into another page's address.
+    expect(formatWorkspaceHash(workspaceLocationFromState({ currentView: "teams", analysis: { game_id: "g1" }, buildNodePath: "e2e4" }))).toBe("#/teams");
+  });
+
   it("names the repertoire Build is loading rather than the tree it replaces", () => {
     expect(
       workspaceLocationFromState({

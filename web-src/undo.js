@@ -5,7 +5,7 @@ import { notices } from "./core/state.js";
 // the undo window closes — no type-to-confirm friction, and a mid-window Undo
 // costs zero server requests. Commits are forced (commitPendingUndos) before
 // anything that needs server truth or before the page goes away.
-const UNDO_TOAST_MS = 5000;
+export const UNDO_TOAST_MS = 5000;
 const pendingUndoCommits = new Set();
 
 export function showUndoToast({ title, message, onUndo, onCommit, host = null }) {

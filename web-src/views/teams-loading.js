@@ -44,7 +44,7 @@ function paintTeamsLoadError(retry) {
   document.querySelector("#view-teams .incoming").hidden = true;
   const list = document.getElementById("teams-list");
   list.setAttribute("aria-busy", "false");
-  list.innerHTML = html`<div role="alert" class="empty-state">Teams could not load. <button class="btn sm" type="button">Retry</button></div>`;
+  list.innerHTML = html`<div role="alert" class="empty-state">Teams could not load. <button class="btn sm" type="button" data-reload>Retry</button></div>`;
   list.querySelector("button").onclick = retry;
 }
 

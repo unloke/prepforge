@@ -247,12 +247,12 @@ describe("hydrateBuild payload contract", () => {
   function hydrate(appState) {
     return new Function(
       "appState", "coverageView", "announceRepertoireChanged", "boards",
-      "renderBuildRepHeader", "selectBuildNode", "reapplyPendingBuildNodes",
-      "reapplyPendingBuildDeletes", "hasPendingBuildOpsFor", "setBuildSync",
+      "renderBuildRepHeader", "selectBuildNode", "reapplyBuildOps",
+      "hasPendingBuildOpsFor", "setBuildSync",
       "scheduleBuildFlush", "renderBuildSync", "syncWorkspaceUrl",
       `${extract(sessionSource, "async function hydrateBuild(")} return hydrateBuild;`,
     )(
-      appState, null, () => {}, {}, () => {}, async () => {}, () => {}, () => {},
+      appState, null, () => {}, {}, () => {}, async () => {}, () => {},
       () => false, () => {}, () => {}, () => {}, () => {},
     );
   }
@@ -260,7 +260,7 @@ describe("hydrateBuild payload contract", () => {
   it("refuses anything that is not a /api/build/load payload", async () => {
     const appState = {
       build: { repertoire_id: "rep-1", nodes: [] }, buildNodeById: new Map(),
-      buildPending: [], buildPendingDeletes: [], buildIdMap: {},
+      buildOps: [], buildIdMap: {},
     };
     const hydrateBuild = hydrate(appState);
     const before = appState.build;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isReviewedMove, pgnPlayers, selfSide } from "./analyze-orient.js";
+import { pgnHeaderTags } from "./analyze-pgn.js";
+import { isReviewedMove, pgnPlayers, selfSide, sideIsOpen, taggedSide, withSide } from "./analyze-orient.js";
 
 describe("selfSide", () => {
   it("picks the side that matches a linked identity, case-insensitively", () => {
@@ -16,6 +17,25 @@ describe("selfSide", () => {
     expect(selfSide("me", "me", ["me"])).toBeNull();
     expect(selfSide("", "", ["me"])).toBeNull();
     expect(selfSide("a", "b", [])).toBeNull();
+  });
+});
+
+describe("the side a turned board gives the reader", () => {
+  const game = '[White "Opponent"]\n[Black "Me"]\n\n1. e4 c5 *';
+
+  it("is kept in the game's own tags and replaced when the board turns again", () => {
+    const black = withSide(game, "black");
+    expect(black).toBe('[White "Opponent"]\n[Black "Me"]\n[PrepForgeSide "black"]\n\n1. e4 c5 *');
+    expect(taggedSide(pgnHeaderTags(black))).toBe("black");
+    expect(withSide(black, "white")).toBe(game.replace("\n\n", '\n[PrepForgeSide "white"]\n\n'));
+    expect(withSide(game.replaceAll("\n", "\r\n"), "black")).toContain('[PrepForgeSide "black"]');
+  });
+
+  it("is only taken from a game between named players", () => {
+    expect(sideIsOpen({ White: "Opponent", Black: "?" })).toBe(true);
+    expect(sideIsOpen({})).toBe(false);
+    expect(sideIsOpen({ White: "?", Black: "?" })).toBe(false);
+    expect(sideIsOpen({ Event: "Scout: rival", White: "You", Black: "rival" })).toBe(false);
   });
 });
 

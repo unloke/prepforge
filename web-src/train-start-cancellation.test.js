@@ -4,7 +4,7 @@ import { openTrain, syncTrainScreen } from "./controllers/train-home.js";
 import { appState, analysisState, buildState, replayState, settingsState, teamsState, trainState } from "./core/state.js";
 import { appSource } from "./test-app-source.js";
 
-vi.mock("./core/api.js", async (orig) => ({ ...await orig(), api: vi.fn(), localDateString: vi.fn() }));
+vi.mock("./core/api.js", async (orig) => ({ ...await orig(), api: vi.fn(), playerDayQuery: vi.fn() }));
 vi.mock("./train-play.js", async (orig) => ({ ...await orig(), confirmAbandonGame: vi.fn() }));
 vi.mock("./controllers/train-session.js", () => import("./controllers/train-session.fixture.js"));
 vi.mock("./account-entry.js", async (orig) => ({ ...await orig(), ensureSession: vi.fn(async () => true) }));

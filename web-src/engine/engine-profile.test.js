@@ -21,7 +21,7 @@ describe("device engine profile", () => {
         loadNet: vi.fn(() => new Promise(resolve => { finish = resolve; })) });
       f.setEngineProfile({ net: "big", workers: 2 });
       let done = false;
-      const wait = f.readyIfCached().then(() => { done = true; });
+      const wait = f.readyForRun().then(() => { done = true; });
       await new Promise(r => setTimeout(r, 0));
       expect(done).toBe(!waits);
       finish({});
@@ -29,6 +29,27 @@ describe("device engine profile", () => {
       expect(done).toBe(true);
     }
   });
+  it("loads the lite net before a run counts its workers", async () => {
+    let phase = "idle";
+    const f = fixture({ assetState: () => ({ phase }), loadNet: vi.fn(async () => { phase = "ready"; return {}; }) });
+    f.setEngineProfile({ net: "lite", workers: 3 });
+    await f.readyForRun();
+    const run = f.createEngineAnalysisRun();
+    expect(run.start()).toMatchObject({ net: "lite", workers: 3 });
+    run.done();
+  });
+
+  it("starts a run again without fewer workers when a worker died of something other than memory", () => {
+    const f = fixture();
+    f.setEngineProfile({ net: "big", workers: 3 });
+    const run = f.createEngineAnalysisRun();
+    run.start();
+    expect(run.retry(new Error("memory access out of bounds"))).toBe(true);
+    expect(run.start()).toMatchObject({ net: "big", workers: 3 });
+    run.done();
+    expect(f.engineProfile()).toMatchObject({ net: "big", workers: 3 });
+  });
+
   it("pins lite until the session ends even if the full asset becomes ready", () => {
     let phase = "download", notify;
     const f = fixture({ assetState: () => ({ phase }),
@@ -346,7 +367,7 @@ describe("device engine profile", () => {
     expect(f.data.has(CRASH_KEY)).toBe(false);
   });
 
-  it("shares one retry budget across batches and cannot retry below lite 1", () => {
+  it("shares one retry budget across batches, and the smallest step gets its fresh start too", () => {
     const f = fixture();
     f.setEngineProfile({ net: "big", workers: 3 });
     const run = f.createEngineAnalysisRun();
@@ -355,12 +376,14 @@ describe("device engine profile", () => {
     expect(run.start()).toMatchObject({ net: "big", workers: 2 });
     const error = new Error("Aborted");
     expect(run.retry(error)).toBe(false);
-    expect(run.error).toBe(error);
+    expect(run.error).toMatchObject({ engineStopped: true, cause: error });
     expect(f.engineProfile()).toMatchObject({ net: "big", workers: 1 });
     expect(f.data.has(CRASH_KEY)).toBe(false);
     const smallest = fixture();
     const listener = vi.fn(); smallest.subscribeEngineProfile(listener);
     const baseline = smallest.createEngineAnalysisRun(); baseline.start();
+    expect(baseline.retry(error)).toBe(true);
+    expect(baseline.start()).toMatchObject({ net: "lite", workers: 1 });
     expect(baseline.retry(error)).toBe(false);
     expect(listener).not.toHaveBeenCalled();
     run.done(); baseline.done();

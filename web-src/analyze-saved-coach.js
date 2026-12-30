@@ -94,3 +94,25 @@ export function savedCoachQuality(ctx) {
   const saved = savedMainlineMove(ctx.ply, ctx.prevFen, ctx.lastUci, ctx.fen);
   return saved ? saved.classification || null : null;
 }
+
+// The game phase at the position on the board; a game that reached the endgame stays there.
+export function monotonicPhaseForCurrentNode(gamePhaseFn) {
+  const tree = analysisState.analysisTree;
+  const nodeId = analysisState.analysisCurrentNodeId;
+  if (!tree?.byId || !nodeId || typeof gamePhaseFn !== "function") return null;
+  const order = ["opening", "middlegame", "endgame"];
+  const chain = [];
+  let cur = tree.byId.get(nodeId);
+  while (cur) {
+    chain.push(cur);
+    cur = cur.parentId ? tree.byId.get(cur.parentId) : null;
+  }
+  let at = 0;
+  for (let i = chain.length - 1; i >= 0; i -= 1) {
+    const f = chain[i].fenAfter;
+    if (!f) continue;
+    const idx = order.indexOf(gamePhaseFn(f));
+    if (idx > at) at = idx;
+  }
+  return order[at];
+}

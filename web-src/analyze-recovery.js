@@ -5,7 +5,11 @@ import { appState, analysisState } from "./core/state.js";
 import { api, currentOwnerId } from "./core/api.js";
 import { clearCheckpoint, loadCheckpoint } from "./analyze-checkpoint.js";
 
-export function showAnalysisRetrySave(checkpoint, message) {
+// The server read this review and will not take it: sending the same one again cannot work.
+const refused = (error) => error?.status >= 400 && error.status < 500 && ![401, 408, 425, 429].includes(error.status);
+
+// `error` is what the save failed with (or a plain reason).
+export function showAnalysisRetrySave(checkpoint, error) {
   analysisState.analysisRetryCheckpoint = checkpoint;
   const bar = document.getElementById("analysis-retry-save");
   if (!bar) return;
@@ -16,10 +20,13 @@ export function showAnalysisRetrySave(checkpoint, message) {
     const game = white || black ? `${white || "?"} vs ${black || "?"}` : checkpoint.gameId;
     text.textContent = checkpoint.serverSaved
       ? `${game} · Analysis saved. Device cleanup failed, retry cleanup.`
-      : `${game} · ${message || "Unsaved analysis"} · ${checkpoint.inMemoryOnly ? "Kept in this page only" : "Kept on this device"}`;
+      : `${game} · ${error?.message ?? error ?? "Unsaved analysis"}${refused(error) ? "" : checkpoint.inMemoryOnly ? " · Kept in this page only" : " · Kept on this device"}`;
   }
   const button = document.getElementById("analysis-retry-save-btn");
-  if (button) button.textContent = checkpoint.serverSaved ? "Retry cleanup" : "Retry save";
+  if (button) {
+    button.textContent = checkpoint.serverSaved ? "Retry cleanup" : "Retry save";
+    button.hidden = !checkpoint.serverSaved && refused(error);
+  }
   bar.hidden = false;
 }
 

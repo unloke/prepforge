@@ -11,7 +11,7 @@ function runtime(hash, { signedIn = true, smart = null } = {}) {
     ...asSlices({ signedIn, currentView: "train", smart }), 
     parseWorkspaceLocation, trainQueueRepertoireId, loadReturnState: () => null,
     switchView: vi.fn(), openTrain: vi.fn(async () => {}),
-    loadTrainSession: vi.fn(async () => ({ syncTrainControls: vi.fn() })), loadTrainRepertoireOptions: vi.fn(async () => {}), retryTrainEntry, trainRouteMatches: null, invalidateTrainEntries: vi.fn(),
+    loadTrainSession: vi.fn(async () => ({ syncTrainControls: vi.fn() })), loadTrainRepertoireOptions: vi.fn(async () => {}), retryTrainEntry, trainRouteMatches: null, invalidateTrainEntries: vi.fn(), releaseBootView: vi.fn(),
   };
   deps.trainRouteMatches = (loc) => trainRouteMatches(loc, deps.window.location.href);
   const compile = marker => {

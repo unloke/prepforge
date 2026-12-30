@@ -29,6 +29,7 @@ import { motifPhrase, participle } from "./motifs.js";
 import { Chess, isChess960 } from "../chess.js";
 import { why } from "./why/index.js";
 import { PIECE_VALUE } from "./material.js";
+import { GOOD_MAX_LOSS } from "../grade-thresholds.js";
 import { soundReason, reasonPhrase } from "./reasons.js";
 
 function capturedBy(fen, uci) {
@@ -171,7 +172,10 @@ export function goodPoint(f, x, words) {
   if (capture && x.own && x.own.quiet) {
     const ownNet = netFor(x.own, x.m);
     const value = netValue(ownNet);
-    if (value >= 1 && !x.prevWasCapture) return withThreat(f, `wins ${gainPhrase(ownNet)}`);
+    // A pawn the engine line soon gives back was only taken, not won.
+    const returned = value === 1 && lineOutcome(f.fenBefore, f.playedPvUci, { maxPlies: 16 });
+    const kept = !returned || !returned.quiet || netValue(netFor(returned, x.m)) >= 1;
+    if (value >= 1 && kept && !x.prevWasCapture) return withThreat(f, `wins ${gainPhrase(ownNet)}`);
     if (value === 0 && hasCaptures(x.own)) {
       const trade = tradePhrase(x.own, x.m);
       if (trade) {
@@ -185,7 +189,7 @@ export function goodPoint(f, x, words) {
     }
   }
   // A quiet move that wins real material by force within a few moves.
-  const strong = ["best", "great", "brilliant"].includes(f.classification.code);
+  const strong = ["best", "excellent", "great", "brilliant"].includes(f.classification.code);
   // Skipped when the mover is worse after it: a line that "wins a queen" for the side that
   // is losing is the other side's sacrifice, not a win.
   if (strong && !capture && !x.prevWasCapture && bucket(f.winAfterMover) >= 0) {
@@ -211,6 +215,25 @@ function bestProse(f, x) {
   }
   if (point) return `${pick(f, "best", ["Best move.", "Accurate.", "Exactly right.", "Good move."])} ${f.san} ${point}.`;
   return `${f.san} ${pick(f, "best-bare", ["is the best move here", "is spot on", "is exactly right", "is accurate", "is the right move"])}.`;
+}
+
+// As good as the engine's choice, but not its choice: never "best" or "exactly right".
+function excellentProse(f, x) {
+  const point = goodPoint(f, x);
+  return point ? `Good move. ${f.san} ${point}.` : `${f.san} is a good move.`;
+}
+
+// A move from the user's own repertoire. The engine's taste is said, not held against it.
+function bookProse(f) {
+  const alt = f.bestSan && !f.isBest && f.winDelta > GOOD_MAX_LOSS ? ` The engine prefers ${f.bestSan}.` : "";
+  return `${f.san} is in your repertoire.${alt}`;
+}
+
+function missedWinProse(f) {
+  const n = Math.abs(Number(f.mateBefore) || 0);
+  if (!f.bestSan) return `Missed win. ${f.san} lets a forced mate go.`;
+  const line = mateLine(f.fenBefore, f.bestPvUci, f.mateBefore);
+  return `Missed win. ${f.bestSan} was ${n <= 1 ? "mate" : `mate in ${n}`}${n > 1 && line ? `: ${line}` : ""}.`;
 }
 
 function goodProse(f, x) {
@@ -278,6 +301,8 @@ function buildProse(f, opts) {
   if (/#/.test(f.san || "")) return v.me === "you" ? "Checkmate. Well played." : "Checkmate.";
   if (code === "forced") return `${f.san} was the only legal move.`;
   if (lostAnyway(f)) return `Nothing helps here: ${mateCount(f.mateAfter)} is coming whatever ${v.me === "you" ? "you play" : `${v.me} plays`}.`;
+  if (code === "book") return bookProse(f);
+  if (code === "missed_win") return missedWinProse(f);
   const x = readFacts(f);
   if (f.inMateNet && !["inaccuracy", "mistake", "blunder"].includes(code)) {
     const line = mateLine(f.fenAfter, (f.playedPvUci || []).slice(1), f.mateAfter);
@@ -287,6 +312,7 @@ function buildProse(f, opts) {
   if (code === "brilliant") return brilliantProse(f, x);
   if (code === "great") return greatProse(f, x);
   if (code === "best") return bestProse(f, x);
+  if (code === "excellent") return excellentProse(f, x);
   if (code === "good") return goodProse(f, x);
   const prose = errorProse(f);
   if (!/mate/i.test(prose)) {
@@ -322,7 +348,7 @@ export function buildCommentary(features, opts = {}) {
 // that leaves them, said the way a coach beside the board would say it: "you", "they",
 // never a colour name. Same facts as the user's own read: the engine line and the board.
 
-const SLIPS = new Set(["inaccuracy", "mistake", "blunder"]);
+const SLIPS = new Set(["inaccuracy", "mistake", "blunder", "missed_win"]);
 const EDGE = { 3: "winning", 2: "clearly better", 1: "slightly better" };
 
 // Pieces the opponent's move hits, takes, pins or skewers belong to the user:
@@ -401,7 +427,11 @@ function opponentSlip(f) {
   }
   if (f.missedMate && f.bestSan) return { text: `They had mate with ${f.bestSan} and missed it.`, named: false };
   const text = errorProse(f);
-  return { text, named: !!reply && text.includes(reply) };
+  if (!reply || !text.includes(reply)) return { text, named: false };
+  // The reply is said already: only a fork it makes is worth saying again, else where it leaves you.
+  if (/^forking/.test(replyPoint(f))) return { text, named: false };
+  const standing = standingClause(bucket(100 - f.winAfterMover));
+  return { text: `${text} ${standing[0].toUpperCase()}${standing.slice(1)}.`, named: true };
 }
 
 // What a sound move by the opponent does, said for the user: the same point the user's
@@ -426,6 +456,7 @@ function soundLead(f, san, point) {
       ? pick(f, "opp-best", [`Good move by them. ${san} ${point}.`, `Well played by them. ${san} ${point}.`, `Nice one from them. ${san} ${point}.`])
       : pick(f, "opp-best-bare", [`${san} is accurate.`, `${san} is the best move here.`, `${san} is a good move by them.`]);
   }
+  if (code === "excellent") return point ? `Good move by them. ${san} ${point}.` : `${san} is a good move by them.`;
   if (code === "good") return point ? `${san} ${point}.` : `${san} is a reasonable move.`;
   return point ? `${san} ${point}.` : `${san} is playable.`;
 }
@@ -442,8 +473,8 @@ function opponentProse(f) {
   }
   // Their position is already lost: even their best try changes nothing, so the read is
   // the reply that keeps the win, not a grade of their defence.
-  if (["best", "great", "good"].includes(code) && bucket(f.winAfterMover) <= -3) {
-    const lead = code === "good" ? `${san} doesn't change much` : `${san} is their most stubborn try`;
+  if (["best", "great", "excellent", "good"].includes(code) && bucket(f.winAfterMover) <= -3) {
+    const lead = ["excellent", "good"].includes(code) ? `${san} doesn't change much` : `${san} is their most stubborn try`;
     const reply = f.replySan ? numberLine(f.fenAfter, [f.replySan]) : "";
     const mate = Number.isFinite(f.mateAfter) && f.inMateNet ? answerSentence(f, false) : "";
     const tail = mate || (reply ? `Keep going with ${reply}.` : "");

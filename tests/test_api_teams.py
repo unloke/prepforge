@@ -131,6 +131,20 @@ def test_add_member_by_lichess_and_list(client):
     assert next(m for m in detail["members"] if m["user_id"] == member_id)["lichess_username"] == "MemberHandle"
 
 
+def test_members_without_a_chosen_name_are_told_apart(client):
+    """An e-mail sign-up never asks for a name. The team, the shared repertoire and
+    the Library call each person what discussions already call them."""
+    member_client = _new_client()
+    team_id, _member_id = _setup_owner_and_member(client, member_client)
+    rep_id = _create_rep(client, "Shared")
+    client.post("/api/repertoires/access", headers=csrf_headers(client),
+                json={"repertoire_id": rep_id, "team_id": team_id, "role": "view"})
+    detail = member_client.get(f"/api/teams/{team_id}").json()
+    assert [m["display_name"] for m in detail["members"]] == ["owner", "member"]
+    assert detail["shared_repertoires"][0]["owner_display_name"] == "owner"
+    assert member_client.get("/api/repertoires").json()["shared"][0]["owner_display_name"] == "owner"
+
+
 def test_add_member_case_insensitive_handle(client):
     _register(client, "owner@example.com")
     team_id = _create_team(client)
@@ -247,15 +261,53 @@ def test_cannot_change_owner_role(client):
     assert r.status_code == 400
 
 
-def test_cannot_set_role_owner(client):
+def _roles(client, team_id):
+    return {m["display_name"]: m["role"] for m in client.get(f"/api/teams/{team_id}").json()["members"]}
+
+
+def _set_role(client, team_id, user_id, role):
+    return client.patch(f"/api/teams/{team_id}/members/{user_id}", json={"role": role}, headers=csrf_headers(client))
+
+
+def test_the_owner_hands_the_team_over_and_can_then_leave(client):
     member_client = _new_client()
-    team_id, member_id = _setup_owner_and_member(client, member_client)
-    r = client.patch(
-        f"/api/teams/{team_id}/members/{member_id}",
-        json={"role": "owner"},
-        headers=csrf_headers(client),
-    )
-    assert r.status_code == 422
+    team_id, member_id = _setup_owner_and_member(client, member_client, role="admin")
+    owner_id = client.get("/api/auth/me").json()["id"]
+    # Only the owner gives the team away.
+    assert _set_role(member_client, team_id, member_id, "owner").status_code == 403
+    assert _set_role(client, team_id, owner_id, "owner").status_code == 200  # nothing to do
+    assert _set_role(client, team_id, member_id, "owner").status_code == 200
+    assert _roles(client, team_id) == {"owner": "admin", "member": "owner"}
+    assert client.delete(f"/api/teams/{team_id}", headers=csrf_headers(client)).status_code == 403
+    assert client.delete(f"/api/teams/{team_id}/members/{owner_id}", headers=csrf_headers(client)).status_code == 200
+    assert member_client.delete(f"/api/teams/{team_id}", headers=csrf_headers(member_client)).status_code == 200
+
+
+def _delete_account(client):
+    me = client.get("/api/auth/me").json()["id"]
+    r = client.request("DELETE", "/api/account", json={"confirm": "DELETE", "account_id": me}, headers=csrf_headers(client))
+    assert r.status_code == 200, r.text
+    return r.json()["deleted"]
+
+
+def test_a_team_outlives_its_owners_account(client):
+    first, admin = _new_client(), _new_client()
+    team_id, _ = _setup_owner_and_member(client, first)
+    admin_id = _register(admin, "admin@example.com")
+    _link_lichess(admin_id, "AdminHandle")
+    assert _add_member(client, team_id, "AdminHandle", role="admin").status_code == 200
+    rep_id = _create_rep(first, "Shared")
+    first.post("/api/repertoires/access", headers=csrf_headers(first),
+               json={"repertoire_id": rep_id, "team_id": team_id, "role": "view"})
+
+    assert _delete_account(client)["teams"] == 0
+    # An admin comes before a longer-standing member; what others shared stays.
+    assert _roles(first, team_id) == {"member": "member", "admin": "owner"}
+    assert admin.get("/api/build/load", params={"repertoire_id": rep_id}).status_code == 200
+    _delete_account(admin)
+    assert _roles(first, team_id) == {"member": "owner"}
+    # The last one out: the team goes with them.
+    assert _delete_account(first)["teams"] == 1
 
 
 def test_plain_member_cannot_change_roles(client):
@@ -337,6 +389,20 @@ def test_invite_rotate_invalidates_old_code(client):
     _register(joiner, "joiner@example.com")
     assert joiner.get(f"/api/teams/join/{first}").status_code == 404
     assert joiner.get(f"/api/teams/join/{second}").status_code == 200
+
+
+def test_a_removed_member_cannot_come_back_with_the_old_link(client):
+    member_client = _new_client()
+    team_id, member_id = _setup_owner_and_member(client, member_client)
+    code = _mint_invite(client, team_id)
+    assert client.delete(f"/api/teams/{team_id}/members/{member_id}", headers=csrf_headers(client)).status_code == 200
+    assert member_client.post(f"/api/teams/join/{code}", headers=csrf_headers(member_client)).status_code == 404
+    # The team still has a link, a new one; whoever leaves by themselves changes nothing.
+    renewed = client.get(f"/api/teams/{team_id}/invite").json()["code"]
+    assert renewed != code
+    assert member_client.post(f"/api/teams/join/{renewed}", headers=csrf_headers(member_client)).status_code == 200
+    member_client.delete(f"/api/teams/{team_id}/members/{member_id}", headers=csrf_headers(member_client))
+    assert client.get(f"/api/teams/{team_id}/invite").json()["code"] == renewed
 
 
 def test_invite_revoke_disables_link(client):

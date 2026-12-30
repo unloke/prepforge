@@ -2,7 +2,7 @@
 
 Snapshot storage grows with every analysis: ``positions`` is a FEN catalog,
 ``engine_evaluations`` holds immutable fingerprinted snapshots, and
-``train_attempt_receipts`` keep exactly-once history. This module answers
+``train_attempt_receipts`` keep each answer from being scored twice. This module answers
 "what is referenced by what" and offers a **dry-run-first** reclaim for rows
 nothing points at any more:
 
@@ -12,9 +12,8 @@ nothing points at any more:
   owners' identical analyses can share one snapshot row);
 * orphan ``positions`` — no evaluation references them (safe: a later save
   re-inserts the FEN);
-* old train attempt receipts — inventoried but retained until the server
-  enforces a replay horizon. A client can still replay an arbitrarily old UUID;
-  deleting its receipt would allow it to score twice;
+* spent train attempt receipts — older than ``RECEIPT_DAYS`` (the sync takes no
+  answer from before that, so none can be repeated), or of a deleted session;
 * analysis history — optionally trimmed to the newest
   ``ANALYSIS_KEEP_PER_GAME`` per game (off unless a caller opts in).
 
@@ -27,20 +26,15 @@ and leaves shared snapshots for this module.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from prepforge_chess.storage.ports import MaintenanceStore
+from prepforge_chess.storage.repositories.receipts import RECEIPT_DAYS, receipt_cutoff
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 
-# Proposed windows, not currently enforced by the server or SPA. Do not enable
-# receipt pruning until an authenticated replay epoch/horizon fences old clients.
-OFFLINE_RETRY_DAYS = 30
-RECEIPT_RETENTION_DAYS = 90
 # Analysis rows are immutable snapshots; trimming is opt-in per call site.
 ANALYSIS_KEEP_PER_GAME = 10
-
-assert RECEIPT_RETENTION_DAYS > OFFLINE_RETRY_DAYS  # noqa: S101 - contract guard
 
 
 def lifecycle_report(
@@ -50,16 +44,13 @@ def lifecycle_report(
 ) -> Dict[str, Any]:
     """Count reclaimable rows without touching anything (the dry-run view)."""
     now = now or datetime.now(timezone.utc)
-    receipt_cutoff = now - timedelta(days=RECEIPT_RETENTION_DAYS)
     return {
         "orphan_evaluations": repository.count_orphan_evaluations(),
         "orphan_positions": repository.count_orphan_positions(),
-        "expired_receipts": repository.count_receipts_before(receipt_cutoff),
+        "spent_receipts": repository.count_spent_receipts(receipt_cutoff(now)),
         "analysis_snapshots": repository.count_analysis_snapshots(),
         "retention": {
-            "receipt_days": None,
-            "offline_retry_days": None,
-            "receipt_cleanup_enabled": False,
+            "receipt_days": RECEIPT_DAYS,
             "analysis_keep_per_game": ANALYSIS_KEEP_PER_GAME,
         },
         "generated_at": now.isoformat(),
@@ -89,7 +80,7 @@ def reclaim_orphans(
     if dry_run:
         deleted["evaluations"] = repository.count_orphan_evaluations()
         deleted["positions"] = repository.count_orphan_positions()
-        deleted["receipts"] = 0
+        deleted["receipts"] = report["before"]["spent_receipts"]
         if trim_analyses:
             deleted["analyses"] = repository.count_trimable_analyses(ANALYSIS_KEEP_PER_GAME)
         else:
@@ -102,7 +93,7 @@ def reclaim_orphans(
         )
         deleted["evaluations"] = repository.delete_orphan_evaluations()
         deleted["positions"] = repository.delete_orphan_positions()
-        deleted["receipts"] = 0
+        deleted["receipts"] = repository.delete_spent_receipts(receipt_cutoff(now))
     report["after"] = lifecycle_report(repository, now=now)
     return report
 

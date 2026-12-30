@@ -5,7 +5,7 @@ import { fakeDocument, setup } from "./train-home.fixture.js";
 import { createTrainHome } from "./train-home.js";
 import { provideApp } from "../core/app-context.js";
 import { notices } from "../core/state.js";
-vi.mock("../core/api.js", async (orig) => ({ ...await orig(), api: vi.fn(), localDateString: vi.fn() }));
+vi.mock("../core/api.js", async (orig) => ({ ...await orig(), api: vi.fn(), playerDayQuery: vi.fn() }));
 vi.mock("../train-play.js", async (orig) => ({ ...await orig(), confirmAbandonGame: vi.fn() }));
 vi.mock("./train-session.js", () => import("./train-session.fixture.js"));
 vi.mock("../account-entry.js", async (orig) => ({ ...await orig(), ensureSession: vi.fn(async () => true) }));

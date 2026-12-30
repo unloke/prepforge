@@ -8,6 +8,10 @@ from prepforge_chess.core.board import Board
 from prepforge_chess.core.models import Color, MoveRecord, OpeningNode, Repertoire
 
 
+# White's first move and Black's reply to it choose the opening.
+FIRST_CHOICE_PLIES = 2
+
+
 @dataclass(frozen=True)
 class RepertoireMatchResult:
     repertoire_id: str
@@ -85,7 +89,10 @@ def _match_game_path(
     A repertoire answers "what do I play here", so a move order the tree does
     not hold is not a departure when it reaches a prepared position: matching
     resumes there, at every node holding that position. The departure reported
-    is the first move after which the game never returns to the tree."""
+    is the first move after which the game never returns to the tree.
+
+    None when the repertoire says nothing about this game: it never reached the
+    root, or the player's own first move chose another opening."""
     node = repertoire.root_node
     if not node.is_enabled or (not node.move and not any(c.is_enabled and c.move for c in node.children)):
         return None
@@ -148,6 +155,8 @@ def _match_game_path(
             continue
         found = positions.reentry(pending, index)
         if found is None:
+            if expected is not None and move.side_to_move is user_color and move.ply <= FIRST_CHOICE_PLIES:
+                return None
             return replace(
                 _departure_result(repertoire, node, expected, move, matched_plies, user_color),
                 reentry_ply=reentry_ply, reentry_node_ids=reentry_ids, matched_own_ids=tuple(own_ids),

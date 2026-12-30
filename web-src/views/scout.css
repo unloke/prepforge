@@ -179,7 +179,7 @@
 .sm-item { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 .sm-item > small { color: var(--label); font-size: 12px; font-weight: 400; }
 .sm-item > b { color: var(--muted); font-weight: 500; }
-.sm-item.is-target > b { color: var(--danger-strong); font-weight: 600; }
+.sm-item.is-target > b { color: var(--good-text); font-weight: 600; }
 
 .plan { display: flex; flex-direction: column; gap: 16px; }
 .scout-col-label { font-size: 13px; font-weight: 600; }
@@ -206,10 +206,6 @@
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out);
 }
-.line-row:has(.scout-refutation-card) {
-  height: auto;
-  min-height: 44px;
-}
 .line-row[hidden] { display: none; }
 .line-row { margin-inline: -10px; padding-inline: 10px; background-origin: content-box; }
 .scout-lines[data-ui] .line-row { border-bottom: 1px solid var(--line-soft); }
@@ -224,7 +220,7 @@
 /* Your moves in pen, theirs in ink. */
 .scout-line:not(.is-expanded) .move-inline.is-yours { color: var(--pen); }
 .lr-meta { overflow: hidden; color: var(--muted); font-size: var(--fs-s); text-overflow: ellipsis; white-space: nowrap; }
-.lr-meta.is-habit { color: var(--good-text); }
+.lr-tag { flex: none; margin-left: 0.4em; color: var(--good-text); font-size: var(--fs-s); }
 .lr-chance,
 .lr-score { text-align: right; font-variant-numeric: tabular-nums; }
 .lr-chance { color: var(--muted); }
@@ -284,18 +280,6 @@
 .scout-plan-placeholder:nth-child(3n) .scout-plan-bar { width: 63%; }
 .scout-plan-blocked { display: flex; align-items: center; gap: 8px; min-height: 48px; font: 400 19px/1.3 var(--serif); }
 .scout-cap-note { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--muted); font-size: var(--fs-s); }
-.scout-refutation-card {
-  margin-top: 8px;
-  padding: 8px 12px;
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--good) 8%, var(--panel-soft));
-  font-size: var(--fs-s);
-}
-.scout-refutation-card-copy { line-height: 1.45; }
-.scout-refutation-swing { color: var(--danger); font-weight: 500; }
-.scout-refutation-card-board { width: 104px; height: 104px; margin-top: 8px; }
-.scout-refutation-card-board .scout-miniboard { border-color: var(--board-frame); border-radius: 4px; }
-
 /* ---- Chart cards ---- */
 .scout-intel-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 32px; }
 .chart { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
@@ -582,7 +566,8 @@
   width: 100%;
   min-height: 34px;
 }
-.sob-seg {
+.sob-seg,
+.sob-other {
   flex: 1 1 0;
   display: flex;
   flex-direction: column;
@@ -599,12 +584,13 @@
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out);
 }
-.sob-seg > b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sob-seg > small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.sob-seg.is-hot { background: color-mix(in srgb, var(--good) 16%, var(--surface-3)); }
-.sob-seg.is-hot > small { color: var(--good-text); }
-.sob-seg.is-cold { background: color-mix(in srgb, var(--danger) 12%, var(--surface-3)); }
-.sob-seg.is-cold > small { color: var(--danger-strong); }
+.sob-other { min-width: max-content; background: none; color: var(--muted); cursor: default; }
+.sob-seg > b, .sob-other > b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sob-seg > small, .sob-other > small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sob-seg.is-up { background: color-mix(in srgb, var(--good) 16%, var(--surface-3)); }
+.sob-seg.is-up > small { color: var(--good-text); }
+.sob-seg.is-down { background: color-mix(in srgb, var(--danger) 12%, var(--surface-3)); }
+.sob-seg.is-down > small { color: var(--danger-strong); }
 .sob-seg:hover { background: color-mix(in srgb, var(--accent) 14%, var(--surface-3)); }
 .sob-seg.is-active {
   background: color-mix(in srgb, var(--accent) 18%, var(--panel-soft));

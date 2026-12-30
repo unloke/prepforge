@@ -7,6 +7,7 @@ describe("auth request rate limiting", () => {
   });
   it("uses Retry-After seconds and HTTP dates", () => {
     expect(authRequestError({ status: 429, retryAfter: "60" })).toBe("Try again in 60 seconds.");
+    expect(authRequestError({ status: 429, retryAfter: "3570" })).toBe("Try again in 60 minutes.");
     expect(authRequestError({ status: 429, retryAfter: "Wed, 21 Oct 2015 07:28:00 GMT" }, Date.parse("2015-10-21T07:27:30Z"))).toBe("Try again in 30 seconds.");
   });
   it.each(["", "bad", "-1", "0", null])("handles absent or unusable Retry-After %s", (retryAfter) => {

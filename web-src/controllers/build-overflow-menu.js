@@ -14,7 +14,8 @@ export function openBuildOverflowMenu(menu, options) {
     document.addEventListener("pointerdown", (event) => {
       dismissing = false;
       if (!document.getElementById("view-build")?.classList.contains("is-active")
-        || !menu.matches(":popover-open") || menu.contains(event.target)) return;
+        || !menu.matches(":popover-open") || menu.contains(event.target)
+        || event.target.closest?.("#notices")) return; // an Undo beside the menu takes its press
       dismissing = true;
       consume(event);
       menu.hidePopover();

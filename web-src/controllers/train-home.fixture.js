@@ -1,7 +1,7 @@
 // Test fixture for train-home.js: a fake document that hands out one plain
 // element per id, and a Home bound to mocked app deps. Test files using setup()
 // declare these mocks (vi.mock is hoisted per test file):
-//   vi.mock("./core/api.js", async (orig) => ({ ...await orig(), api: vi.fn(), localDateString: vi.fn() }));
+//   vi.mock("./core/api.js", async (orig) => ({ ...await orig(), api: vi.fn(), playerDayQuery: vi.fn() }));
 //   vi.mock("./train-play.js", async (orig) => ({ ...await orig(), confirmAbandonGame: vi.fn() }));
 //   vi.mock("./controllers/train-session.js", () => import("./controllers/train-session.fixture.js"));
 //   vi.mock("./account-entry.js", async (orig) => ({ ...await orig(), ensureSession: vi.fn() }));
@@ -10,7 +10,7 @@ import { vi } from "vitest";
 import { createTrainHome } from "./train-home.js";
 import * as session from "./train-session.js";
 import { resetState, stateView as appState } from "../state/state-view.fixture.js";
-import { api, localDateString } from "../core/api.js";
+import { api, playerDayQuery } from "../core/api.js";
 import { provideApp } from "../core/app-context.js";
 import { confirmAbandonGame } from "../train-play.js";
 
@@ -88,11 +88,11 @@ export function setup(state = {}) {
   ], sharedRepertoireList: [{ id: "s1", name: "Coach QGD", color: "black" }], ...state });
   vi.clearAllMocks();
   api.mockImplementation(async () => ({ next_session: { cards: 3, new: 3 }, outlook: { now: 1, today: 2, week: 5 } }));
-  localDateString.mockReturnValue("2026-10-22");
+  playerDayQuery.mockReturnValue("local_date=2026-10-22&utc_offset=0");
   confirmAbandonGame.mockResolvedValue(true);
   const switchView = vi.fn((view) => { appState.currentView = view; });
   provideApp({ shell: { switchView, syncWorkspaceUrl: vi.fn() }, persistence: { flushTrainSync: vi.fn(async () => true) } });
-  const deps = { api, localDateString, confirmAbandonGame, switchView, ...session };
+  const deps = { api, playerDayQuery, confirmAbandonGame, switchView, ...session };
   createTrainHome(session);
   return { appState, deps };
 }

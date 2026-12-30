@@ -41,3 +41,26 @@ describe("Generate on a prepared line", () => {
     ]);
   });
 });
+
+it("answers one position the same way in both move orders, though their 50-move clocks differ", async () => {
+  const chess = createChessAdapter();
+  const nodes = [...build.nodes];
+  const add = (parentId, uci) => {
+    const parent = nodes.find((node) => node.id === parentId), id = `${parentId === "anchor" ? "" : `${parentId} `}${uci}`;
+    nodes.push({ id, parent_id: parentId, uci, fen: chess.applyUci(parent.fen, uci).fenAfter,
+      is_prepared: parent.fen.includes(" w "), is_mainline: !nodes.some((node) => node.parent_id === parentId) });
+    return id;
+  };
+  const d4 = add("anchor", "d2d4");
+  const [pawnLast, knightLast] = [["g8f6", "g1f3", "e7e6"], ["e7e6", "g1f3", "g8f6"]].map((line) => line.reduce(add, d4));
+  const fen = (id) => nodes.find((node) => node.id === id).fen;
+  expect(fen(pawnLast)).not.toBe(fen(knightLast));
+  const plan = await runBrowserBuildGenerate({
+    build: { ...build, nodes }, rootNodeId: "anchor", maiaRating: 1500, coverage: 1, moves: 3,
+    createEngine: () => fakeEngineProvider({ [fen(pawnLast)]: [pv(1, ["c2c4"], 20)], [fen(knightLast)]: [pv(1, ["b1c3"], 20)] }),
+    createMaia: () => fakeMaiaProvider({ [fen(d4)]: [{ move_uci: "g8f6", probability: 0.5 }, { move_uci: "e7e6", probability: 0.5 }] }), isEngineAvailable: () => true,
+  });
+  const answers = [pawnLast, knightLast].map((id) => plan.changes.find((change) => change.parentRef === id)?.moveUci);
+  expect(answers).toEqual([answers[0], answers[0]]);
+  expect(answers[0]).toBeTruthy();
+});

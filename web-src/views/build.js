@@ -1,3 +1,4 @@
+import { continuedElsewhere, isBuildNodeOff } from "../build-ops.js";
 import { html } from "../html.js";
 import { enterOnce, reveal } from "../list-enter.js";
 import { countOf } from "../plural.js";
@@ -284,7 +285,7 @@ export function createBuildView({
     return buildState.buildNodeById.get(id) || buildState.buildGenerationPreview?.node(id);
   }
 
-  function moveTreeOptions(children) {
+  function moveTreeOptions(children, continues = continuedElsewhere(children)) {
     const preview = buildState.buildGenerationPreview;
     const orderedChildren = (node) => {
       if (node.children) return node.children;
@@ -307,12 +308,12 @@ export function createBuildView({
         const classes = [];
         const mastery = masteryOf(buildState, b.id);
         if (mastery) classes.push(`m-${mastery}`);
-        if (!b.is_enabled) classes.push("is-disabled");
+        if (isBuildNodeOff(b)) classes.push("is-disabled");
         const opp = b.move_side !== buildState.build.color;
         if (opp) classes.push("is-opp");
         // The one gap the tree marks: the opponent has just moved here and
         // no answer is recorded. A line that ends on our own move is finished.
-        const gap = opp && !children.has(b.id);
+        const gap = opp && !children.has(b.id) && !continues(b);
         if (gap) classes.push("is-gap");
         // The move this session just made: one rise, once, so a line the user
         // added is distinguishable from the seventy already there.

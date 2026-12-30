@@ -6,6 +6,7 @@ import { buildState } from "../core/state.js";
 import { setStatus } from "../core/api.js";
 import { buildProvisionalNode, isBuildReadOnly, queueBuildAdd, renderBuilderTree, setBuildSync } from "../build-entry.js";
 import { commitPendingUndos } from "../undo.js";
+import { readTextFile } from "../read-text-file.js";
 import { persistence } from "../core/app-context.js";
 import { planPgnMerge, pgnMergeSummary } from "../build-pgn-merge.js";
 
@@ -45,7 +46,7 @@ function addFilePicker(overlay) {
     if (!file || !area) return;
     const errorEl = overlay.querySelector("[data-form-error]");
     try {
-      area.value = await file.text();
+      area.value = await readTextFile(file);
       if (errorEl) errorEl.hidden = true;
     } catch {
       if (errorEl) {

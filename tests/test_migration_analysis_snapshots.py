@@ -8,6 +8,8 @@ import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
 
+from legacy_rows import stored_evaluations, write_analysis_rows
+
 from prepforge_chess.api.config import get_settings
 from prepforge_chess.core.chess_core import ChessCore
 from prepforge_chess.core.models import AnalysisResult, EngineEvaluation
@@ -71,6 +73,7 @@ def test_existing_positions_and_pvs_survive_the_packing_migration(migrated):
     for move in game.moves:
         move.engine_eval_after = EngineEvaluation(engine="sf", depth=12, score_cp=30, pv=["e7e5", "g1f3", "b8c6"])
     repo.save_game(game)
+    write_analysis_rows(repo, game)
 
     command.downgrade(cfg, "a1c3e5f7b9d2")
     with engine.connect() as conn:
@@ -80,9 +83,7 @@ def test_existing_positions_and_pvs_survive_the_packing_migration(migrated):
     assert pvs == {"e7e5 g1f3 b8c6"}
 
     command.upgrade(cfg, "head")
-    loaded = repo.load_game(game.id)
-    assert [move.engine_eval_after.pv for move in loaded.moves] == [["e7e5", "g1f3", "b8c6"]] * 3
-    repo.save_game(game)
+    assert [read.pv for read in stored_evaluations(repo, "engine_eval_after")] == [["e7e5", "g1f3", "b8c6"]] * 3
     with engine.connect() as conn:
         assert conn.exec_driver_sql("SELECT count(*) FROM positions").scalar_one() == 3
         assert conn.exec_driver_sql("SELECT count(*) FROM engine_evaluations").scalar_one() == 3
@@ -97,6 +98,7 @@ def test_pv_packing_refreshes_fingerprints_and_remaps_duplicates(migrated):
     move.engine_eval_before = EngineEvaluation(engine="sf", depth=12, score_cp=900, pv=["a7a8q"])
     move.best_move_eval = EngineEvaluation(engine="sf", depth=12, score_cp=875, pv=["a7a8q"])
     repo.save_game(game)
+    write_analysis_rows(repo, game)
 
     command.downgrade(cfg, "a1c3e5f7b9d2")
     with engine.begin() as conn:
@@ -123,10 +125,8 @@ def test_pv_packing_refreshes_fingerprints_and_remaps_duplicates(migrated):
                 ))
 
     command.upgrade(cfg, "head")
-    loaded = repo.load_game(game.id)
-    assert loaded.moves[0].engine_eval_before.pv == ["a7a8q"]
-    assert loaded.moves[0].best_move_eval.pv == ["a7a8q"]
-    repo.save_game(loaded)
+    assert stored_evaluations(repo, "engine_eval_before")[0].pv == ["a7a8q"]
+    assert stored_evaluations(repo, "best_move_eval")[0].pv == ["a7a8q"]
     with engine.connect() as conn:
         assert conn.execute(sa.text(
             "SELECT score_cp FROM engine_evaluations ORDER BY score_cp",

@@ -21,6 +21,7 @@ function fakeWindow(href, { closes = true } = {}) {
 describe("Lichess link handoff", () => {
   it("reads the landing result", () => {
     expect(lichessLinkResult("http://x/?lichess=linked#/dashboard")).toEqual({ ok: true });
+    expect(lichessLinkResult("http://x/?lichess=cancelled")).toEqual({ ok: false, cancelled: true });
     expect(lichessLinkResult("http://x/?oauth_error=lichess_account_taken")).toEqual({ ok: false, code: "lichess_account_taken" });
     expect(lichessLinkResult("http://x/?oauth_error=google_flow_expired")).toBeNull();
     expect(lichessLinkResult("http://x/#/analyze")).toBeNull();

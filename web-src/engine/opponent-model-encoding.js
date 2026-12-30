@@ -204,6 +204,7 @@ export function extractOpponentDataset(games, { maxMoves = 3200, openingPly = 24
               boards: packed,
               played: playedId,
               uci,
+              line: game.ucis,
               cols,
               own: prev[turn],
               opp: prev[turn === "w" ? "b" : "w"],

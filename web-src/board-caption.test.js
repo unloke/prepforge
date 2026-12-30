@@ -12,7 +12,7 @@ function stubDocument(ids) {
   return ids;
 }
 
-const el = () => ({ textContent: "", title: "" });
+const el = () => ({ textContent: "", title: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } });
 
 describe("the game named under the board", () => {
   it("names the accepted game rather than an uncommitted PGN edit", () => {
@@ -59,9 +59,20 @@ describe("the caption slots", () => {
     expect(caption.textContent).toBe("me_user vs opp_one · 0-1");
     // A long name is cut by the layout, so the whole of it is the tooltip.
     expect(caption.title).toBe("me_user vs opp_one · 0-1");
+    expect(caption.attrs).toEqual({});
     setBoardCaption("");
     expect(caption.textContent).toBe("");
     expect(caption.title).toBe("");
+    // The page's heading is never nameless.
+    expect(caption.attrs["aria-label"]).toBe("Analyze");
+    delete globalThis.document;
+  });
+
+  it("tells a screen reader which position a step reached", () => {
+    const spoken = el();
+    stubDocument({ spoken });
+    setPositionCaption("3... a6");
+    expect(spoken.textContent).toBe("3... a6");
     delete globalThis.document;
   });
 

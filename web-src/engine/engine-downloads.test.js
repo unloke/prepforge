@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 const { createEngineDownloads, errorText, formatMB } = await import("./engine-downloads.js");
+const { EngineAssetError } = await import("./engine-assets.js");
 
 // A store wired to fakes: the full net's asset manager, the device fit, the Maia
 // provider and its weight cache, and the browser's network and storage signals.
@@ -170,7 +171,7 @@ describe("engine downloads", () => {
 
 describe("download error text", () => {
   it("says what failed and what clears it", () => {
-    expect(errorText("stockfish", new Error("Engine asset failed: HTTP 404 loading /x"))).toBe("The download failed (HTTP 404). Retry.");
+    expect(errorText("stockfish", new EngineAssetError(new Error("HTTP 404 loading /x")))).toBe("The download failed (HTTP 404). Retry.");
     expect(errorText("stockfish", new TypeError("Failed to fetch"))).toBe("Download failed. Check your connection.");
     expect(errorText("maia", Object.assign(new Error("quota"), { name: "QuotaExceededError" }))).toMatch(/Not enough storage/);
     expect(errorText("maia", new Error("Maia3 weight download stalled"))).toBe("The Maia download stopped part-way. Retry.");

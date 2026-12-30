@@ -5,7 +5,7 @@ import { appState, teamsState } from "../core/state.js";
 import { api, currentOwnerId, postJson, setStatus, setStatusError } from "../core/api.js";
 import { showConfirmModal, showInputModal } from "../core/modals.js";
 import { paintShape } from "../shape.js";
-import { TEAM_PANELS } from "./team-regions.js";
+import { memberPlaces, TEAM_PANELS } from "./team-regions.js";
 import { enterRows } from "../list-enter.js";
 import { createInviteDialogUi, paintTeamInviteFooter, runInviteDialog } from "./team-invite.js";
 import { GRANT_ROLES, canCopy, roleAllows, roleLabel } from "../share-roles.js";
@@ -106,7 +106,10 @@ async function openTeamDetail(teamId) {
   card.inert = false;
   card.hidden = false;
   card.setAttribute?.("aria-busy", "true");
-  if (!paintShape("teams", TEAM_PANELS)) for (const el of [membersEl, shares]) if (el) el.innerHTML = "";
+  if (!paintShape("teams", TEAM_PANELS)) {
+    membersEl.innerHTML = memberPlaces(known?.member_count);
+    if (shares) shares.innerHTML = "";
+  }
   let detail;
   try {
     detail = await api(`/api/teams/${encodeURIComponent(teamId)}`);
@@ -115,7 +118,7 @@ async function openTeamDetail(teamId) {
     card.setAttribute?.("aria-busy", "false");
     for (const panel of [membersEl, shares]) {
       if (!panel) continue;
-      panel.innerHTML = html`<div class="empty-state" role="alert">${error.message} <button type="button" class="btn sm">Retry</button></div>`;
+      panel.innerHTML = html`<div class="empty-state" role="alert">${error.message} <button type="button" class="btn sm" data-reload>Retry</button></div>`;
       panel.querySelector?.("button")?.addEventListener("click", () => openTeamDetail(teamId));
     }
     return;
@@ -151,35 +154,36 @@ async function openTeamDetail(teamId) {
     renderTeamInviteFooter(detail.invite);
   }
   membersEl.innerHTML = html`${members.map((m) => {
-    const name = m.display_name || m.lichess_username || "Member";
+    const name = m.display_name;
     const sub = m.lichess_username ? html`<span class="sub">${m.lichess_username}</span>` : "";
-    const initial = Array.from(m.display_name || m.lichess_username || "M")[0].toUpperCase();
+    const initial = Array.from(name)[0].toUpperCase();
     const isMe = m.user_id === appState.accountUserId;
     const isOwner = m.role === "owner";
     const uid = m.user_id;
-    const uname = m.display_name || m.lichess_username || "Member";
     // Owner row is fixed. Managers get an inline role control on every other row
-    // (incl. their own, so an admin can step down) plus remove; a plain member only
+    // (incl. their own, so an admin can step down; the owner can hand the team over)
+    // plus remove; a plain member only
     // sees a read-only badge and a Leave button on their own row. The server
     // enforces all of this too.
     let tail;
     if (isOwner) {
       tail = html`<span class="team-role-badge r-owner">${teamRoleLabel("owner")}</span>`;
     } else if (canManage) {
-      const opts = ["member", "admin"].map((r) => html`<option value="${r}"${m.role === r ? " selected" : ""}>${teamRoleLabel(r)}</option>`);
-      const removeBtn = html`<button type="button" class="btn icon team-remove" data-user-id="${uid}" data-user-name="${uname}" data-self="${isMe ? "1" : "0"}"${isMe ? "" : html` title="Remove member" aria-label="Remove ${uname}"`}>${isMe ? "Leave" : "×"}</button>`;
-      tail = html`<select class="team-role-select" data-user-id="${uid}" aria-label="Role for ${uname}">${opts}</select>${removeBtn}`;
+      const roles = myRole === "owner" ? ["member", "admin", "owner"] : ["member", "admin"];
+      const opts = roles.map((r) => html`<option value="${r}"${m.role === r ? " selected" : ""}>${teamRoleLabel(r)}</option>`);
+      const removeBtn = html`<button type="button" class="btn icon team-remove" data-user-id="${uid}" data-user-name="${name}" data-self="${isMe ? "1" : "0"}"${isMe ? "" : html` title="Remove member" aria-label="Remove ${name}"`}>${isMe ? "Leave" : "×"}</button>`;
+      tail = html`<select class="team-role-select" data-user-id="${uid}" data-user-name="${name}" aria-label="Role for ${name}">${opts}</select>${removeBtn}`;
     } else {
-      const leaveBtn = isMe ? html`<button type="button" class="btn icon team-remove" data-user-id="${uid}" data-user-name="${uname}" data-self="1">Leave</button>` : "";
+      const leaveBtn = isMe ? html`<button type="button" class="btn icon team-remove" data-user-id="${uid}" data-user-name="${name}" data-self="1">Leave</button>` : "";
       tail = html`<span class="team-role-badge r-${m.role}">${teamRoleLabel(m.role)}</span>${leaveBtn}`;
     }
     return html`<div class="mem-row team-member-row"><span class="avatar sm" aria-hidden="true">${initial}</span><span class="mem-id"><span class="name">${name}${isMe ? html` <span class="sub">(you)</span>` : ""}</span>${sub}</span><span class="team-member-tail">${tail}</span></div>`;
   })}`;
   membersEl.querySelectorAll(".team-role-select").forEach((sel) => {
-    sel.addEventListener("change", () => updateMemberRole(teamId, sel.dataset.userId, sel.value));
+    sel.addEventListener("change", () => updateMemberRole(teamId, sel.dataset.userId, sel.value, sel.dataset.userName));
   });
   membersEl.querySelectorAll(".team-remove").forEach((btn) => {
-    btn.addEventListener("click", () => removeTeamMember(teamId, btn.dataset.userId, btn.dataset.userName, btn.dataset.self === "1"));
+    btn.addEventListener("click", () => removeTeamMember(teamId, btn.dataset.userId, btn.dataset.userName, btn.dataset.self === "1", !!detail.invite?.exists));
   });
   renderTeamSharedRepertoires(teamId, detail.shared_repertoires || []);
   syncTeamActions();
@@ -247,10 +251,7 @@ async function unshareRepertoireFromTeam(teamId, repertoireId, name) {
   });
   if (!confirmed) return;
   try {
-    await postJson("/api/repertoires/access/revoke", {
-      repertoire_id: repertoireId,
-      team_id: teamId,
-    });
+    await api(`/api/teams/${encodeURIComponent(teamId)}/repertoires/${encodeURIComponent(repertoireId)}`, { method: "DELETE" });
     setStatus(`Stopped sharing "${name}" with the team`);
     await refreshDashboardRepertoires();
     await openTeamDetail(teamId);
@@ -404,13 +405,18 @@ async function addTeamMember(teamId) {
   if (openInvite) await teamInvite(teamId);
 }
 
-async function updateMemberRole(teamId, userId, role) {
+async function updateMemberRole(teamId, userId, role, name) {
   try {
+    if (role === "owner" && !await showConfirmModal({
+      title: `Make ${name} the owner?`,
+      body: "You become an admin. Only the new owner can undo this.",
+      okLabel: "Hand over", cancelLabel: "Cancel", tone: "danger",
+    })) return await openTeamDetail(teamId);
     await api(
       `/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(userId)}`,
       { method: "PATCH", body: JSON.stringify({ role }) }
     );
-    setStatus(role === "admin" ? "Promoted to admin" : "Set to member");
+    setStatus({ owner: `${name} owns the team now`, admin: "Promoted to admin", member: "Set to member" }[role]);
   } catch (error) {
     setStatusError(error.message);
   }
@@ -419,12 +425,12 @@ async function updateMemberRole(teamId, userId, role) {
   await openTeamDetail(teamId);
 }
 
-async function removeTeamMember(teamId, userId, label, isSelf) {
+async function removeTeamMember(teamId, userId, label, isSelf, hasInvite) {
   const confirmed = await showConfirmModal({
     title: isSelf ? "Leave team?" : "Remove member?",
     body: isSelf
-      ? "You lose access to its repertoires."
-      : `Remove ${label}? They lose access to its repertoires.`,
+      ? "You lose access to its repertoires, and it loses access to yours."
+      : `${label} loses access to its repertoires, and the team to theirs.${hasInvite ? " The invite link changes." : ""}`,
     okLabel: isSelf ? "Leave" : "Remove",
     cancelLabel: "Cancel",
     tone: "danger",
@@ -439,6 +445,7 @@ async function removeTeamMember(teamId, userId, label, isSelf) {
     if (isSelf) {
       hideTeamDetail();
       teamsView?.selectTeamPane?.("members");
+      await refreshDashboardRepertoires();
     }
     await loadTeams();
   } catch (error) {
@@ -602,8 +609,8 @@ async function loadSharedRepertoires() {
     });
   } catch (error) {
     if (!isCurrent()) return;
-    if (card) card.hidden = false;
-    container.innerHTML = html`<div class="empty-state" role="alert">${error.message} <button type="button" class="btn sm">Retry</button></div>`;
+    if (card) card.hidden = !!document.querySelector?.('#teams-list [role="alert"]');
+    container.innerHTML = html`<div class="empty-state" role="alert">${error.message} <button type="button" class="btn sm" data-reload>Retry</button></div>`;
     container.querySelector?.("button")?.addEventListener("click", loadSharedRepertoires);
   }
 }

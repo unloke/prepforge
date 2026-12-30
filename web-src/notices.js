@@ -1,4 +1,6 @@
 import { html, raw } from "./html.js";
+import { plainError } from "./api-errors.js";
+import { say } from "./say.js";
 
 // The app's one notification system. Every message, job card and undo window
 // is a Notice in one stack: bottom-right on desktop, one card at a time at the
@@ -106,6 +108,8 @@ class Notice {
     this.iconEl = el.querySelector(".notice-icon");
     this.titleEl = el.querySelector(".notice-title");
     this.textEl = el.querySelector(".notice-text");
+    // The count is for the eye; read out, "3/17, 4/17…" buries everything else.
+    if (this.job) this.textEl.setAttribute("aria-live", "off");
     this.fillEl = el.querySelector(".notice-fill");
     this.stopBtn = el.querySelector(".notice-stop");
     this.actionsEl = el.querySelector(".notice-actions");
@@ -246,7 +250,7 @@ class Notice {
   // ---- Jobs ----------------------------------------------------------------
   update({ current, total, message, phase, title }) {
     if (this.state !== "running") return;
-    if (title !== undefined) this._paint(title);
+    if (title !== undefined && title !== this.titleEl.textContent) this._paint(title); // a repaint would be read out again
     if (phase && phase !== this._phase) {
       // A new phase may have a smaller denominator: adopt it and restart the bar.
       this._phase = phase;
@@ -331,10 +335,11 @@ class Notice {
     this.tone = tone;
     this._clearProgressFlush();
     this._dropStop();
+    if (this.job) this.textEl.setAttribute("aria-live", "polite");
     this._paint(title, message);
     // A docked card lives next to the panel it reports on; a finish still ends
     // the job, so it leaves the dock instead of sitting there as "Job failed".
-    if (this.dock) this.dismiss(true);
+    if (this.dock) { say([title, message].filter(Boolean).join(". ")); this.dismiss(true); }
   }
 
   complete({ title, message, onClick } = {}) {
@@ -347,7 +352,7 @@ class Notice {
   }
 
   fail(message) {
-    this._finish("failed", "error", "Job failed", message || "Unknown error");
+    this._finish("failed", "error", "Job failed", plainError(message) || "Unknown error");
   }
 
   cancelled(message) {
@@ -448,6 +453,13 @@ class Notices {
       return;
     }
     show();
+  }
+
+  // The connection is back: what it broke is no longer true.
+  resolveStatus(texts) {
+    for (const card of this._statusCards()) {
+      if (texts.some((text) => card.textEl.textContent.includes(text))) card.dismiss();
+    }
   }
 
   // Status lines belong to the page they were raised on.

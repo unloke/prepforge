@@ -24,12 +24,12 @@ afterEach(() => {
 
 const make = (api) => {
   const appState = { signedIn: false, accountUsername: null, accountUserId: null, lichessUsername: null };
-  const onOwnerChanged = vi.fn();
+  const onOwnerChanged = vi.fn(), onGuestAdopted = vi.fn().mockResolvedValue();
   const controller = createAccountController({
     appState, api, postJson: vi.fn(), setStatus: vi.fn(), showConfirmModal: vi.fn(),
-    refreshAutoMaiaRating: vi.fn(), onOwnerChanged,
+    refreshAutoMaiaRating: vi.fn(), onOwnerChanged, onGuestAdopted,
   });
-  return { appState, controller, onOwnerChanged };
+  return { appState, controller, onOwnerChanged, onGuestAdopted };
 };
 
 it("remembers a confirmed session and opens on it before the server answers", async () => {
@@ -67,4 +67,22 @@ it("a remembered session the server no longer holds is forgotten and the app sta
   await controller.refreshAuthStatus();
   expect(store.has("prepforge.session")).toBe(false);
   expect(window.location.reload).toHaveBeenCalledOnce();
+});
+
+it("a guest who comes back from signing in brings the edits not sent yet, before the reload", async () => {
+  store.set("prepforge.session", JSON.stringify({ id: "guest", email: null }));
+  const { controller, onGuestAdopted } = make(vi.fn().mockResolvedValue({ id: "ann", email: "ann@example.com" }));
+  onGuestAdopted.mockImplementation(async () => expect(window.location.reload).not.toHaveBeenCalled());
+  controller.useStoredSession();
+  await controller.refreshAuthStatus();
+  expect(onGuestAdopted).toHaveBeenCalledExactlyOnceWith("guest", "ann");
+  expect(window.location.reload).toHaveBeenCalledOnce();
+});
+
+it("signing up as the same guest moves nothing", async () => {
+  store.set("prepforge.session", JSON.stringify({ id: "guest", email: null }));
+  const { controller, onGuestAdopted } = make(vi.fn().mockResolvedValue({ id: "guest", email: "ann@example.com" }));
+  controller.useStoredSession();
+  await controller.refreshAuthStatus();
+  expect(onGuestAdopted).not.toHaveBeenCalled();
 });

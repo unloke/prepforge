@@ -78,7 +78,7 @@ function resolveNextExplorerFetch(marker) {
   });
 }
 
-describe("scout refutation render sync", () => {
+describe("scout stale render", () => {
   let elements;
   let view;
   let streamOnGame;
@@ -175,7 +175,7 @@ describe("scout refutation render sync", () => {
     expect(pendingExplorerFetches).toHaveLength(1);
   }
 
-  it("drops a stale explorer generation before refutation gap hints render", async () => {
+  it("drops a stale explorer generation before it renders", async () => {
     await startScoutAndBeginExplorerFetch();
 
     elements.get("scout-reset-btn").addEventListener.mock.calls[0][1]();

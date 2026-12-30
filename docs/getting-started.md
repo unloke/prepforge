@@ -22,10 +22,10 @@
 Coverage 的 Whole repertoire 會掃描整份棋譜，包含旁支。選 Current branch 時，掃描、預覽與儲存都限於選定節點和它的子分支。即使其他路線走到相同局面，也不會借用那邊的走法。
 勾選缺口後按 Preview 查看建議棋路。按 Add 儲存，或選 Add & practice 儲存後只練勾選的回應。
 切到其他分支或棋譜時，原本勾選的缺口會清除。若儲存時斷線，按 **Retry same save** 可重送同一份計畫。
-刪除走法時，該步與後續分支會立即從畫面移除；底部的 [Undo](assets/repertoire-undo.png) 可立即還原。
+刪除走法時，該步與後續分支會立即從畫面移除；底部的 [Undo](assets/repertoire-undo.png) 可立即還原。Ctrl+Z（Mac 為 ⌘Z）可逐一收回剛才的改動，包括走法、刪除、註解、箭頭和停用。
 點棋譜名稱旁的小樹圖開啟 [Atlas](assets/repertoire-atlas.png)。選定起始局面以外的棋步後，可以在 Whole repertoire 和 Current position 間切換，查看最多五個主要分支、Preparation index 與 Replies、Reach、Depth、Consistency、Ease 五項雷達圖；切換範圍會立即更新。Consistency、Ease 沒有可比較局面時顯示破折號。learned 為已熟練的招法比例，尚未練習時顯示破折號。
 若只想練目前分支，在 Atlas 選 Current position → Train，或從棋步選單選 Train this branch。
-註解或改名儲存失敗時，可在原對話框重試。
+走法、註解和箭頭會先存在這台裝置，沒有連線時也能編輯，連上後自動儲存。改名儲存失敗時，可在原對話框重試。
 
 ![在 2.Nf3 後用 Coverage 找出尚未準備的應手](assets/repertoire-desktop.png)
 

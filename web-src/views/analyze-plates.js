@@ -3,35 +3,10 @@ import { reportGradeLabel, reportGradeOf } from "./analyze-report.js";
 import { classBadgeSymbol } from "../move-grades.js";
 import { nodeGrade } from "../analyze-tried-grade.js";
 
-const ERROR_TIERS = [
-  ["blunder", "??", "Blunder"],
-  ["mistake", "?", "Mistake"],
-  ["missed", "×", "Missed win"],
-  ["inaccuracy", "?!", "Inaccuracy"],
-];
-
-
 function plateNameHtml(sideKey, sideData) {
   const fallback = sideKey === "white" ? "White" : "Black";
   const name = sideData?.name || fallback;
   return html`<span class="an-plate-who"><i class="rp-disc rp-${sideKey}" aria-hidden="true"></i><span class="an-plate-name" title="${name}">${name}</span></span>`;
-}
-
-// Compact error breakdown for the broadcast plates: "?? 3 · ? 1" (up to two
-// worst error tiers so both plates stay clean and flush right).
-function plateErrorsHtml(counts = {}) {
-  const shown = ERROR_TIERS.filter(([key]) => counts[key] > 0).slice(0, 2);
-  if (!shown.length) return "";
-  const title = shown.map(([key, , label]) => `${counts[key]} ${label}`).join(", ");
-  return html`<span class="an-plate-errs" title="${title}">${shown.map(
-    ([key, glyph], idx) => html`${idx ? html`<span class="an-err-sep" aria-hidden="true">·</span>` : ""}<span class="an-err g-${key}"><i class="rp-glyph" aria-hidden="true">${glyph}</i>${counts[key]}</span>`,
-  )}</span>`;
-}
-
-function plateStatHtml(sideData, graded) {
-  if (!graded || !sideData) return "";
-  const acc = sideData.accuracy == null ? "" : html`<b class="an-plate-acc">${sideData.accuracy}%</b>`;
-  return html`<span class="an-plate-meta">${acc}${plateErrorsHtml(sideData.counts)}</span>`;
 }
 
 const cleanTag = (value) => {
@@ -73,19 +48,16 @@ export function createAnalyzePlates({ getReport, onFlip }) {
   function paintPlates(headers = {}) {
     const topEl = typeof document !== "undefined" && document.getElementById("analysis-plate-top");
     const botLeftEl = typeof document !== "undefined" && document.getElementById("analysis-plate-bot-left");
-    const botRightEl = typeof document !== "undefined" && document.getElementById("analysis-plate-bot-right");
     const report = getReport();
     paintOpeningHead(headers, report);
-    if (!topEl || !botLeftEl || !botRightEl) return;
+    if (!topEl || !botLeftEl) return;
     orientation = readOrientation();
     const hasGame = Boolean(report && (report.graded || report.sides?.white?.name || report.sides?.black?.name));
     if (!hasGame) {
       topEl.hidden = true;
       botLeftEl.hidden = true;
-      botRightEl.hidden = true;
       topEl.innerHTML = "";
       botLeftEl.innerHTML = "";
-      botRightEl.innerHTML = "";
       return;
     }
     const topSide = orientation === "black" ? "white" : "black";
@@ -94,10 +66,8 @@ export function createAnalyzePlates({ getReport, onFlip }) {
     const botData = report.sides[botSide];
     topEl.hidden = false;
     botLeftEl.hidden = false;
-    botRightEl.hidden = false;
-    topEl.innerHTML = html`${plateNameHtml(topSide, topData)}${plateStatHtml(topData, report.graded)}`;
+    topEl.innerHTML = plateNameHtml(topSide, topData);
     botLeftEl.innerHTML = plateNameHtml(botSide, botData);
-    botRightEl.innerHTML = plateStatHtml(botData, report.graded);
   }
 
   function paintMoveHead(analysisState) {

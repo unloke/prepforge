@@ -3,8 +3,9 @@ import { toolFace } from "../glyph.js";
 import { modalDialog, openModal } from "../core/dialog.js";
 import { startAtlasPreparation } from "../atlas-preparation-client.js";
 import { indexTree } from "../build-tree.js";
-import { masteryOf, onMasteryLanded } from "../build-mastery.js";
+import { isLearned, masteryOf, onMasteryLanded } from "../build-mastery.js";
 import { nounOf } from "../plural.js";
+import { prepKey } from "../prep-match.js";
 import { openingBook, positionOf } from "../opening-start.js";
 
 export function subtreeNodes(root, children) {
@@ -78,12 +79,13 @@ export function routeGlyph(nodes, rootId, currentId, indexes = null) {
   return html`<svg class="route-glyph" viewBox="0 0 320 96" aria-hidden="true">${ink}</svg>`;
 }
 
-// Own-side training only; disabled ancestors exclude their entire subtree.
-// `stateOf(id)` is the owner's mastery of a node (build-mastery.js); none is untrained.
-export function atlasAnalysis(nodes, color, stateOf) {
-  const children = indexTree(nodes), ids = new Set(nodes.map((n) => n.id));
-  const counts = { mastered: 0, learning: 0, due: 0, weak: 0, untrained: 0 }, enabled = [], leaves = [];
-  const stack = nodes.filter((n) => !ids.has(n.parent_id));
+// Own-side training only; disabled ancestors exclude their entire subtree. Like the
+// Library, one move in one position counts once however many lines reach it.
+// `practised(id)` and `learned(id)` are the owner's (build-mastery.js).
+export function atlasAnalysis(nodes, color, { practised, learned }) {
+  const children = indexTree(nodes), byId = new Map(nodes.map((n) => [n.id, n]));
+  const cards = new Map(), enabled = [], leaves = [];
+  const stack = nodes.filter((n) => !byId.has(n.parent_id));
   while (stack.length) {
     const node = stack.pop();
     if (node.is_enabled === false) continue;
@@ -91,14 +93,16 @@ export function atlasAnalysis(nodes, color, stateOf) {
     const kids = (children.get(node.id) || []).filter((n) => n.is_enabled !== false);
     if (node.parent_id && !kids.length) leaves.push(node);
     stack.push(...kids);
-    if (node.parent_id && node.move_side === color) { const state = stateOf(node.id); counts[Object.hasOwn(counts, state) ? state : "untrained"]++; }
+    if (node.parent_id && node.move_side === color) {
+      const from = byId.get(node.parent_id)?.fen;
+      cards.set(from ? `${prepKey(from)} ${node.uci}` : node.id, node.id);
+    }
   }
-  const trainable = Object.values(counts).reduce((a, b) => a + b, 0), trained = trainable - counts.untrained;
+  const mine = [...cards.values()], trainable = mine.length;
   const depths = new Map();
   for (const node of leaves) { const move = Math.ceil(node.ply / 2); depths.set(move, (depths.get(move) || 0) + 1); }
-  return { counts, trainable, trained, score: trained ? Math.round(counts.mastered / trainable * 100) : null,
-    review: counts.due + counts.weak, nodes: enabled, leaves, depths,
-    forks: enabled.filter((n) => (children.get(n.id) || []).filter((c) => c.is_enabled !== false).length > 1).length,
+  return { trainable, score: mine.some(practised) ? Math.round(mine.filter(learned).length / trainable * 100) : null,
+    nodes: enabled, leaves,
     deepest: Math.max(0, ...depths.keys()) };
 }
 
@@ -149,7 +153,7 @@ export function profileGlyph(facets, targetOf = () => "") {
     return `${(150 + Math.cos(angle) * 100 * scale).toFixed(2)},${(150 + Math.sin(angle) * 100 * scale).toFixed(2)}`;
   };
   const known = facets.map(({ value }, i) => value == null ? null : point(i, value / 100)).filter(Boolean);
-  return html`<svg class="atlas-fingerprint" viewBox="-10 -2 320 284">${[0.5, 1].map((s) => html`<polygon class="atlas-grid" points="${facets.map((_, i) => point(i, s)).join(" ")}"/>`)}<path class="atlas-grid" d="${facets.map((_, i) => `M150,150L${point(i, 1)}`).join("")}"/>${known.length >= 3 ? html`<polygon class="atlas-envelope" points="${known.join(" ")}"/>` : ""}${known.map((p) => { const [cx, cy] = p.split(","); return html`<circle class="atlas-vertex" cx="${cx}" cy="${cy}" r="3.5"/>`; })}${facets.map((facet, i) => { const [x, y] = point(i, 1.3).split(","); return html`<g class="atlas-facet"${targetOf(facet)}><circle cx="${x}" cy="${y}" r="28"/><text class="atlas-facet-value" x="${x}" y="${Number(y) + 3}" text-anchor="middle">${percent(facet.value)}</text><text x="${x}" y="${Number(y) + 20}" text-anchor="middle">${facet.label}</text></g>`; })}</svg>`;
+  return html`<svg class="atlas-fingerprint" viewBox="-10 -2 320 284">${[0.5, 1].map((s) => html`<polygon class="atlas-grid" points="${facets.map((_, i) => point(i, s)).join(" ")}"/>`)}<path class="atlas-grid" d="${facets.map((_, i) => `M150,150L${point(i, 1)}`).join("")}"/>${known.length >= 3 ? html`<polygon class="atlas-envelope" points="${known.join(" ")}"/>` : ""}${known.map((p) => { const [cx, cy] = p.split(","); return html`<circle class="atlas-vertex" cx="${cx}" cy="${cy}" r="3.5"/>`; })}${facets.map((facet, i) => { const [x, y] = point(i, 1.3).split(","); return html`<g class="atlas-facet"${targetOf(facet)}><circle cx="${x}" cy="${y}" r="28"/><text class="atlas-facet-value" x="${x}" y="${Number(y) + 3}" text-anchor="middle">${percent(facet.value)}</text> <text x="${x}" y="${Number(y) + 20}" text-anchor="middle">${facet.label}</text></g>`; })}</svg>`;
 }
 
 const percent = (value) => value == null ? "—" : String(Math.round(value));
@@ -194,11 +198,12 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
     const scope = scopeMode === "branch" && canScope ? buildState.buildCurrentNodeId : root.id;
     const start = scopeMode === "branch" && canScope ? buildState.buildNodeById.get(scope) || root : root;
     const scoped = subtreeNodes(start, children);
-    const data = atlasAnalysis(scoped, build.color, (id) => masteryOf(buildState, id));
+    const training = { practised: (id) => ![null, "untrained"].includes(masteryOf(buildState, id)), learned: (id) => isLearned(buildState, id) };
+    const data = atlasAnalysis(scoped, build.color, training);
     // What is learned is read when painted, not when opened: the owner's colour is
     // its own read and can land while the Atlas is open.
     const learned = () => {
-      const { score } = atlasAnalysis(scoped, build.color, (id) => masteryOf(buildState, id));
+      const { score } = atlasAnalysis(scoped, build.color, training);
       return score == null ? "—" : `${score}%`;
     };
     const branches = mainBranches(start, children), names = branchNames(branches, buildState.buildNodeById);
@@ -208,8 +213,8 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
       const pending = !result && !error;
       const facets = result?.facets || facetLabels.map((label) => ({ label, value: null }));
       const canScan = onScanCoverage && !appState.sharedToken;
-      const targetOf = ({ key, label, nodeId }) => key === "replies" && canScan ? html` data-facet="replies" tabindex="0" role="button" aria-label="${label}"`
-        : nodeId && selectBuildNode ? html` data-node-id="${nodeId}" tabindex="0" role="button" aria-label="${label}"` : "";
+      const targetOf = ({ key, label, value, nodeId }) => key === "replies" && canScan ? html` data-facet="replies" tabindex="0" role="button" aria-label="${percent(value)} ${label}"`
+        : nodeId && selectBuildNode ? html` data-node-id="${nodeId}" tabindex="0" role="button" aria-label="${percent(value)} ${label}"` : "";
       content.setAttribute("aria-busy", String(pending));
       content.innerHTML = html`<div class="atlas-portrait"><div class="atlas-seal"><section class="atlas-index" aria-label="Preparation"><strong>${atlasScoreText(result)}</strong><span${error ? html` role="alert"` : ""}>${error || "Preparation"}</span></section>
       ${profileGlyph(facets, targetOf)}</div>

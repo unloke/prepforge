@@ -8,6 +8,7 @@
 
 import { ownMoveDivergence, bestCoveringRepertoireId, divergenceNote, sameDivergence } from "./scout-prep-divergence.js";
 import { repertoireChildLookup, lineCoverage } from "./scout.js";
+import { resolveBuildId } from "./build-ops.js";
 
 const STANDARD_PLACEMENT = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 
@@ -79,7 +80,7 @@ export function extractAnalysisLine(analysisState, { targetPly = null, fallbackP
 export async function saveAnalysisLineToRepertoire({ line, preferredRepId = null, selfSide = null, pgn = "", deps }) {
   const {
     api, showInputModal, createRepertoirePrompt, editRepertoire, defaultRepertoireNameFromPgn,
-    boardAfterMove, buildProvisionalNode, hardFlushBuild, selectBuildNode, resolveBuildId,
+    boardAfterMove, buildProvisionalNode, hardFlushBuild, selectBuildNode,
     queueBuildAdd, getBuildState, switchView, setStatus, setStatusError,
   } = deps;
   if (!line?.ucis?.length) return null;

@@ -30,6 +30,20 @@ def insert_users(engine, *ids: str) -> None:
             conn.execute(users.insert(), new)
 
 
+def store_node(repo, node_id: str, **columns) -> None:
+    """Change a stored move behind the app's back."""
+    from prepforge_chess.storage.sa_tables import opening_nodes
+
+    with repo.engine.begin() as conn:
+        assert conn.execute(opening_nodes.update().where(opening_nodes.c.id == node_id).values(**columns)).rowcount == 1
+
+
+def drop_nodes(repo, repertoire_id: str, node_ids: list[str]) -> None:
+    """Delete stored moves as Build does, without a request."""
+    with repo.edit_transaction() as conn:
+        repo.remove_opening_nodes(conn, repertoire_id, node_ids)
+
+
 def register_user(client, email):
     client.post(
         "/api/auth/register",

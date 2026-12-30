@@ -60,7 +60,7 @@ describe("classification golden contract (browser side)", () => {
         mover: testCase.side_to_move,
         isBest: testCase.played.uci === testCase.best.uci,
       });
-      expect(verdict.label).toBe({ best: "Best move", good: "Good move",
+      expect(verdict.label).toBe({ best: "Best move", excellent: "Good move", good: "Good move", missed_win: "Good move",
         inaccuracy: "Inaccuracy", mistake: "Mistake", blunder: "Blunder" }[testCase.expected.browser]);
       if (testCase.expected.loss_pct !== null) {
         // Shared numeric contract: the same evals must yield the same mover-POV
@@ -85,8 +85,8 @@ describe("classification golden contract (browser side)", () => {
     // Belt-and-suspenders: the pure grader sees the same tiers at the shared
     // loss values, independent of the eval→win% conversion.
     const tiers = [
-      [0, "best"],
-      [GOLDEN.thresholds_pct.excellent_max_loss, "best"],
+      [0, "excellent"],
+      [GOLDEN.thresholds_pct.excellent_max_loss, "excellent"],
       [GOLDEN.thresholds_pct.good_max_loss, "good"],
       [GOLDEN.thresholds_pct.inaccuracy_max_loss, "inaccuracy"],
       [GOLDEN.thresholds_pct.mistake_max_loss, "mistake"],
@@ -96,9 +96,7 @@ describe("classification golden contract (browser side)", () => {
       expect(
         classifyMoveRich({
           winDelta,
-          winAfterMover: 50,
           isBest: false,
-          onlyMove: false,
           forced: false,
         }).code,
       ).toBe(code);
@@ -117,10 +115,9 @@ describe("classification golden contract (browser side)", () => {
   });
 
   it("keeps forced as a browser presentation tier; an only move alone is Best", () => {
-    const base = { winDelta: 0, winAfterMover: 50, isBest: true, onlyMove: true };
+    const base = { winDelta: 0, isBest: true };
     expect(classifyMoveRich({ ...base, forced: true }).code).toBe("forced");
     // Great needs the Maia read (gradeByMaia), as on the server.
     expect(classifyMoveRich({ ...base, forced: false }).code).toBe("best");
-    expect(classifyMoveRich({ ...base, forced: false, winAfterMover: 24 }).code).toBe("best");
   });
 });

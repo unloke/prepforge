@@ -51,7 +51,58 @@ def test_run_surfaces_captured_stderr_without_echoing_command(monkeypatch, capsy
     assert "secret-argument" not in captured.err
 
 
-def test_backup_validates_restores_uploads_and_prunes(monkeypatch, tmp_path):
+COUNTS = {"users": 40, "repertoires": 90, "games": 300, "train_reviews": 5000}
+
+
+class _Tools:
+    """pg_dump, pg_restore, psql and the bucket, as the script sees them."""
+
+    def __init__(self, counts=COUNTS, previous=None, wrong_size=False):
+        self.commands, self.dump_env = [], {}
+        self.counts, self.wrong_size = counts, wrong_size
+        now = datetime.now(timezone.utc)
+        self.bucket = {
+            "postgres/daily/old.dump": (b"old", now - timedelta(days=20)),
+            "postgres/daily/new.dump": (b"new", now - timedelta(days=1)),
+            "postgres/monthly/ancient.dump": (b"ancient", now - timedelta(days=400)),
+            "postgres/monthly/recent.dump": (b"recent", now - timedelta(days=200)),
+        }
+        if previous is not None:
+            self.bucket["postgres/latest.json"] = (json.dumps({"counts": previous}).encode(), now)
+
+    def __call__(self, command, *, capture=False, env=None):
+        self.commands.append(command)
+        out = ""
+        if command[0] == "pg_dump":
+            self.dump_env = env or {}
+            Path(next(c.removeprefix("--file=") for c in command if c.startswith("--file="))).write_bytes(b"dump")
+        elif command[0] == "psql":
+            out = {"information_schema": "12\n", "alembic_version": "c7e8f9a0b1c2\n"}.get(
+                next((k for k in ("information_schema", "alembic_version") if k in command[-1]), ""),
+                json.dumps(self.counts))
+        elif "list-objects-v2" in command:
+            prefix = command[command.index("--prefix") + 1]
+            out = json.dumps({"Contents": [
+                {"Key": key, "Size": len(body) + self.wrong_size, "LastModified": at.isoformat()}
+                for key, (body, at) in self.bucket.items() if key.startswith(prefix)]})
+        elif "delete-object" in command:
+            del self.bucket[command[command.index("--key") + 1]]
+        elif "cp" in command:
+            source, target = command[command.index("cp") + 1:command.index("cp") + 3]
+            key = lambda uri: uri.removeprefix("s3://private-backups/")  # noqa: E731
+            body = self.bucket[key(source)][0] if source.startswith("s3:") else Path(source).read_bytes()
+            if target.startswith("s3:"):
+                self.bucket[key(target)] = (body, datetime.now(timezone.utc))
+            else:
+                Path(target).write_bytes(body)
+        return subprocess.CompletedProcess(command, 0, out, "")
+
+    def names(self, folder):
+        return sorted(key.split("/")[-1] for key in self.bucket if key.startswith(f"postgres/{folder}/"))
+
+
+@pytest.fixture()
+def run_backup(monkeypatch, tmp_path):
     monkeypatch.setattr(postgres_backup.tempfile, "TemporaryDirectory", lambda **_: _Temp(tmp_path))
     for name, value in {
         "BACKUP_DATABASE_URL": "postgresql+psycopg://user:secret@db.example/prod",
@@ -61,68 +112,56 @@ def test_backup_validates_restores_uploads_and_prunes(monkeypatch, tmp_path):
     }.items():
         monkeypatch.setenv(name, value)
 
-    commands = []
-    pg_dump_env = {}
+    def start(tools, **options):
+        monkeypatch.setattr(postgres_backup, "run", tools)
+        return postgres_backup.backup(
+            retention_days=14, restore_url="postgresql://restore:local@localhost/restore", **options)
 
-    def fake_run(command, *, capture=False, env=None):
-        commands.append(command)
-        if command[0] == "pg_dump":
-            pg_dump_env.update(env or {})
-            output = next(part.removeprefix("--file=") for part in command if part.startswith("--file="))
-            Path(output).write_bytes(b"valid custom-format dump")
-        if command[0] == "psql" and "count(*)" in command[-1]:
-            return subprocess.CompletedProcess(command, 0, "12\n", "")
-        if command[0] == "psql":
-            return subprocess.CompletedProcess(command, 0, "c7e8f9a0b1c2\n", "")
-        if "list-objects-v2" in command:
-            prefix = command[command.index("--prefix") + 1]
-            if prefix != f"{postgres_backup.BACKUP_PREFIX}/":
-                return subprocess.CompletedProcess(
-                    command,
-                    0,
-                    json.dumps(
-                        {
-                            "Contents": [
-                                {
-                                    "Key": prefix,
-                                    "Size": len(b"valid custom-format dump"),
-                                }
-                            ]
-                        }
-                    ),
-                    "",
-                )
-            old = (datetime.now(timezone.utc) - timedelta(days=20)).isoformat()
-            fresh = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
-            payload = {
-                "Contents": [
-                    {"Key": "postgres/daily/old.dump", "LastModified": old},
-                    {"Key": "postgres/daily/new.dump", "LastModified": fresh},
-                ]
-            }
-            return subprocess.CompletedProcess(command, 0, json.dumps(payload), "")
-        return subprocess.CompletedProcess(command, 0, "", "")
+    return start
 
-    monkeypatch.setattr(postgres_backup, "run", fake_run)
-    manifest = postgres_backup.backup(
-        retention_days=14,
-        restore_url="postgresql://restore:local@localhost/restore",
-    )
+
+def test_backup_validates_restores_uploads_and_prunes(run_backup):
+    tools = _Tools()
+    manifest = run_backup(tools)
 
     assert manifest["bucket"] == "private-backups"
     assert manifest["format"] == "pg_dump-custom"
+    assert manifest["counts"] == COUNTS
     assert len(manifest["sha256"]) == 64
-    flattened = [part for command in commands for part in command]
-    assert "pg_restore" in [command[0] for command in commands]
-    assert "list-objects-v2" in flattened
-    assert "postgres/latest.json" in " ".join(flattened)
-    deletes = [command for command in commands if "delete-object" in command]
-    assert len(deletes) == 1
-    assert "postgres/daily/old.dump" in deletes[0]
-    assert not any("user:secret" in part for command in commands for part in command)
-    assert pg_dump_env["PGHOST"] == "db.example"
-    assert pg_dump_env["PGDATABASE"] == "prod"
-    assert pg_dump_env["PGPASSWORD"] == "secret"
+    assert "pg_restore" in [command[0] for command in tools.commands]
+    assert json.loads(tools.bucket["postgres/latest.json"][0]) == manifest
+    assert tools.names("daily") == sorted(["new.dump", manifest["key"].split("/")[-1]])
+    month = f"prepforge-{datetime.now(timezone.utc):%Y-%m}.dump"
+    assert tools.names("monthly") == sorted(["recent.dump", month])
+    assert not any("user:secret" in part for command in tools.commands for part in command)
+    assert (tools.dump_env["PGHOST"], tools.dump_env["PGDATABASE"], tools.dump_env["PGPASSWORD"]) == (
+        "db.example", "prod", "secret")
+
+    # The month keeps its first backup.
+    first = tools.bucket[f"postgres/monthly/{month}"]
+    tools.counts = {**COUNTS, "users": 41}
+    run_backup(tools)
+    assert tools.bucket[f"postgres/monthly/{month}"] is first
+
+
+@pytest.mark.parametrize("counts", [
+    {**COUNTS, "users": 0, "repertoires": 0, "games": 0, "train_reviews": 0},
+    {**COUNTS, "train_reviews": 2000},
+    {**COUNTS, "repertoires": 0},
+])
+def test_a_database_that_lost_its_data_replaces_no_good_backup(run_backup, counts):
+    tools = _Tools(counts=counts, previous=COUNTS)
+    before = dict(tools.bucket)
+    with pytest.raises(RuntimeError, match="shrank|no registered users"):
+        run_backup(tools)
+    assert tools.bucket == before  # nothing uploaded, nothing pruned
+
+
+def test_an_ordinary_day_and_an_expected_drop_pass(run_backup):
+    run_backup(_Tools(counts={**COUNTS, "users": 38, "games": 250}, previous=COUNTS))
+    run_backup(_Tools(counts={**COUNTS, "games": 10}, previous=COUNTS), accept_fewer_rows=True)
+    with pytest.raises(RuntimeError, match="no registered users"):  # never on purpose
+        run_backup(_Tools(counts={**COUNTS, "users": 0}, previous=COUNTS), accept_fewer_rows=True)
 
 
 def test_backup_stops_before_upload_when_archive_is_empty(monkeypatch, tmp_path):
@@ -140,36 +179,9 @@ def test_backup_stops_before_upload_when_archive_is_empty(monkeypatch, tmp_path)
         postgres_backup.backup(retention_days=14, restore_url="postgresql://restore")
 
 
-def test_remote_size_mismatch_fails_verification(monkeypatch, tmp_path):
-    monkeypatch.setattr(postgres_backup.tempfile, "TemporaryDirectory", lambda **_: _Temp(tmp_path))
-    for name, value in {
-        "BACKUP_DATABASE_URL": "postgresql://prod",
-        "B2_ENDPOINT": "https://s3.example.invalid",
-        "B2_REGION": "us-test-001",
-        "B2_BUCKET": "private-backups",
-    }.items():
-        monkeypatch.setenv(name, value)
-
-    def fake_run(command, **_):
-        if command[0] == "pg_dump":
-            output = next(part.removeprefix("--file=") for part in command if part.startswith("--file="))
-            Path(output).write_bytes(b"dump")
-        if command[0] == "psql" and "count(*)" in command[-1]:
-            return subprocess.CompletedProcess(command, 0, "1\n", "")
-        if command[0] == "psql":
-            return subprocess.CompletedProcess(command, 0, "head\n", "")
-        if "list-objects-v2" in command:
-            prefix = command[command.index("--prefix") + 1]
-            payload = {"Contents": [{"Key": prefix, "Size": 3}]}
-            return subprocess.CompletedProcess(command, 0, json.dumps(payload), "")
-        return subprocess.CompletedProcess(command, 0, "", "")
-
-    monkeypatch.setattr(postgres_backup, "run", fake_run)
+def test_remote_size_mismatch_fails_verification(run_backup):
     with pytest.raises(RuntimeError, match="size mismatch"):
-        postgres_backup.backup(
-            retention_days=14,
-            restore_url="postgresql://restore:local@localhost/restore",
-        )
+        run_backup(_Tools(wrong_size=True))
 
 
 class _Temp:

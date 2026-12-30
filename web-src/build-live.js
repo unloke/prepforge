@@ -14,6 +14,7 @@
 // announces a write over BroadcastChannel — which is all a tree only its owner
 // writes ever needs (their other device catches up when they turn to it).
 
+import { uncutBuild } from "./build-ops.js";
 import { buildRole } from "./share-roles.js";
 
 export const LIVE_POLL_MS = 3000;
@@ -84,11 +85,12 @@ export function remoteChangeNotice(changes, { tabId, selectionLost, name }) {
   if (!foreign.length) return null;
   if (selectionLost) return "Line deleted elsewhere";
   if (foreign.some((op) => op.kind === "rename") && name) return `Renamed to ${name} elsewhere`;
+  if (foreign.every((op) => String(op.kind).startsWith("discussion"))) return "New comment";
   return "Updated elsewhere";
 }
 
 // deps: api, appState, hydrate(payload, selection), reload(),
-// activeView() (the shown view's name), notify(text), tabId; tests also pass
+// onGone() (the tree was deleted, or is no longer shared with this account), activeView() (the shown view's name), notify(text), tabId; tests also pass
 // isOpen, now, timers ({ setTimeout, clearTimeout }) and doc (document).
 export function createBuildLive(deps) {
   const { api, appState, buildState, hydrate, reload, notify, tabId } = deps;
@@ -109,7 +111,7 @@ export function createBuildLive(deps) {
   let checkNow = false;
 
   const busy = () => !!(buildState.buildFlushing || buildState.buildMutationSaving
-    || buildState.buildAnnotationsSaving || buildState.buildLoading);
+    || buildState.buildLoading);
 
   function schedule(ms) {
     timers.clearTimeout(timer);
@@ -130,9 +132,16 @@ export function createBuildLive(deps) {
   async function pull() {
     const build = buildState.build;
     const since = build.revision;
-    const changes = await api(
-      `/api/build/changes?repertoire_id=${encodeURIComponent(build.repertoire_id)}&since=${since}`,
-    );
+    let changes;
+    try {
+      changes = await api(
+        `/api/build/changes?repertoire_id=${encodeURIComponent(build.repertoire_id)}&since=${since}`,
+      );
+    } catch (error) {
+      // Queued edits report their own refusal first.
+      if (error?.status === 404 && buildState.build === build && !busy() && !buildState.buildOps?.length) deps.onGone();
+      return;
+    }
     // This tab wrote, navigated or started saving meanwhile: its own reply (or
     // the next tick) carries newer truth than this delta.
     if (buildState.build !== build || build.revision !== since || busy()) return;
@@ -146,7 +155,7 @@ export function createBuildLive(deps) {
     if (!(changes.revision > since)) return;
     lastChange = now();
     const selected = buildState.buildCurrentNodeId;
-    const { payload, selection } = applyBuildChanges(build, changes, selected);
+    const { payload, selection } = applyBuildChanges(uncutBuild(build), changes, selected);
     await hydrate(payload, String(selected).startsWith("tmp-") ? selected : selection);
     const text = remoteChangeNotice(changes, {
       tabId,

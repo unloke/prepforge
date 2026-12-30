@@ -148,7 +148,10 @@ export function createTeamsView({
       if (!isCurrent()) return;
       hideTeamDetail();
       // A failure says what went wrong and how to retry, like the Library's.
-      list.innerHTML = html`<div role="alert" class="empty-state">${error.message} <button class="btn sm" type="button">Retry</button></div>`;
+      // It reads the shared list again too, so that card does not repeat it.
+      const shared = document.querySelector?.("#view-teams .incoming");
+      if (shared) shared.hidden = true;
+      list.innerHTML = html`<div role="alert" class="empty-state">${error.message} <button class="btn sm" type="button" data-reload>Retry</button></div>`;
       list.querySelector("button")?.addEventListener("click", loadTeams);
     }
     if (isCurrent()) {
@@ -259,18 +262,20 @@ export function createTeamsView({
       container.innerHTML = document.getElementById("team-share-rep")?.hidden === false ? "" : html`<div class="empty-state">No repertoires shared yet.</div>`;
       return;
     }
+    const manages = ["owner", "admin"].includes(teamsState.teams?.find((team) => team.id === teamId)?.role);
     container.innerHTML = html`${sharedReps
       .map((item) => {
         const id = item.id;
         const name = item.name;
         const isMine = item.owner_user_id === appState.accountUserId;
-        const owner = isMine ? "You" : item.owner_display_name || "Member";
-        // Your own share: its role is a control, and Stop sharing. Someone
-        // else's: the role as a badge (what it allows on hover), and Copy where
-        // it is allowed. Only the repertoire's owner changes either (server-enforced).
+        const owner = isMine ? "You" : item.owner_display_name;
+        // Your own share: its role is a control. Someone else's: the role as a
+        // badge (what it allows on hover), and Copy where it is allowed. Stop
+        // sharing is the owner's and the team's managers' (server-enforced).
+        const unshare = isMine || manages ? html`<button type="button" class="btn icon team-remove team-unshare" data-rep-id="${id}" data-rep-name="${name}" title="Stop sharing" aria-label="Stop sharing ${name}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>` : "";
         const tail = isMine
-          ? html`<select class="team-role-select team-share-role" data-rep-id="${id}" aria-label="Role for ${name}">${GRANT_ROLES.map((r) => html`<option value="${r}"${r === item.role ? " selected" : ""}>${roleLabel(r)}</option>`)}</select><button type="button" class="btn icon team-remove team-unshare" data-rep-id="${id}" data-rep-name="${name}" title="Stop sharing" aria-label="Stop sharing ${name}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>`
-          : html`<span class="team-role-badge share-role-badge" title="${roleAllows(item.role)}">${roleLabel(item.role)}</span>${canCopy(item.role) ? html`<button type="button" class="btn tool team-copy" data-rep-id="${id}">${toolFace("copy", "Copy to Library")}</button>` : ""}`;
+          ? html`<select class="team-role-select team-share-role" data-rep-id="${id}" aria-label="Role for ${name}">${GRANT_ROLES.map((r) => html`<option value="${r}"${r === item.role ? " selected" : ""}>${roleLabel(r)}</option>`)}</select>${unshare}`
+          : html`<span class="team-role-badge share-role-badge" title="${roleAllows(item.role)}">${roleLabel(item.role)}</span>${canCopy(item.role) ? html`<button type="button" class="btn tool team-copy" data-rep-id="${id}">${toolFace("copy", "Copy to Library")}</button>` : ""}${unshare}`;
         return html`
         <div class="mem-row team-shared-rep-row" data-repertoire-id="${id}">
           ${positionThumbnail(item.fen, item.color, { parseFenBoard, pieceSvg }, item.last_move || "")}<span class="color-dot ${item.color}"></span>

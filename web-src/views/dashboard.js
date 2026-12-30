@@ -9,6 +9,7 @@ export { mountOpeningStart } from "../opening-start.js";
 import { repertoireLimitMessage } from "../repertoire-limit.js";
 import { loadTeamDirectory } from "../team-directory.js";
 import { reveal } from "../list-enter.js";
+import { readTextFile } from "../read-text-file.js";
 import { createLibraryRows } from "./library-rows.js";
 import { acceptRepertoireListing, fetchRepertoireListing, refreshRepertoireListing } from "../repertoire-listing.js";
 // Dashboard tab rendering (lazy-loaded from app.js).
@@ -16,6 +17,7 @@ import { acceptRepertoireListing, fetchRepertoireListing, refreshRepertoireListi
 import {
   isPackageJsonFilename,
   MALFORMED_JSON_IMPORT_ERROR,
+  repertoirePackages,
 } from "./import-format.js";
 
 function bindDropZone(element, onFile) {
@@ -48,10 +50,14 @@ function bindDropZone(element, onFile) {
 // repertoire name search): a pure client-side predicate over the cached
 // /api/repertoires listing. Own rows match on their production fields (name,
 // color, shared, is_active); received shared rows carry `sharedRow`. Filtering never refetches or reshapes a row.
+// "caro kann" finds "Caro-Kann", "grunfeld" finds "Grünfeld".
+const foldText = (text) => String(text || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
 export function filterLibraryRows(rows, { filter = "all", query = "" } = {}) {
-  const q = query.trim().toLowerCase();
+  const q = foldText(query);
   return (rows || []).filter((item) => {
-    if (q && !String(item.name || "").toLowerCase().includes(q)) return false;
+    if (q && !foldText(item.name).includes(q)) return false;
     if (filter === "all") return true;
     if (filter === "shared") return item.sharedRow === true || item.shared === true;
     if (filter === "disabled") return item.is_active === false;
@@ -67,7 +73,7 @@ export function createDashboardView({
   postJson,
   setStatus,
   setStatusError = (message) => setStatus(message),
-  localDateString,
+  playerDayQuery,
   openTrain,
   editRepertoire,
   openRepertoireContextMenu,
@@ -82,7 +88,7 @@ export function createDashboardView({
   showStart = () => {},
 }) {
   let eventsBound = false;
-  const next = createLibraryNext({ api, localDateString, editRepertoire, renderers: previewRenderers });
+  const next = createLibraryNext({ api, playerDayQuery, editRepertoire, renderers: previewRenderers });
 
   // Library preview selection. The prototype's preview pane is driven by real
   // listing data only: root_fen draws the mini board and the cached health
@@ -133,11 +139,10 @@ export function createDashboardView({
       const status = document.getElementById("library-refresh-status");
       if (status) {
         status.hidden = false;
-        status.innerHTML = html`${message} <button class="btn sm" type="button">Retry</button>`;
+        status.innerHTML = html`${message} <button class="btn sm" type="button" data-reload>Retry</button>`;
         status.querySelector("button")?.addEventListener("click", loadDashboardRepertoires);
       }
     }
-    setStatusError(message);
   }
 
   // The colour dot already shows White/Black on list rows, so the subline
@@ -162,43 +167,6 @@ export function createDashboardView({
     el.textContent = n == null ? "" : String(n);
   }
 
-  // The listing is the live source for the repertoire count: create, import,
-  // delete and set-active all refresh it, and none of them re-read
-  // /api/dashboard. Same rows the Library table shows (pending deletes gone).
-  function ownRepertoireCount() {
-    return repListLoaded ? repListCache.own.length : null;
-  }
-
-  // Never-trained moves across the caller's active repertoires, from the
-  // listing's per-repertoire health. null until the listing has loaded.
-  function newMovesToLearn() {
-    if (!repListLoaded) return null;
-    return repListCache.own.reduce((sum, item) => {
-      if (item.is_active === false || !item.health) return sum;
-      return sum + (Number(item.health.untrained) || 0);
-    }, 0);
-  }
-
-  // Weak moves across the caller's active repertoires. The Smart queue trains
-  // them as reviews ("1 review move ready"), so the Today strip must not call
-  // reviews clear while one is waiting (UX walkthrough 2026-10-01 P1-1).
-  function weakMovesToReview() {
-    if (!repListLoaded) return 0;
-    return repListCache.own.reduce((sum, item) => {
-      if (item.is_active === false || !item.health) return sum;
-      return sum + (Number(item.health.weak) || 0);
-    }, 0);
-  }
-
-  // Active repertoires the listing knows nothing about yet: the coverage badge
-  // is written the first time a repertoire is opened or trained, so until then
-  // its new and weak moves are unknown, not zero. The strip must not report a
-  // clear queue while a repertoire's size is still unknown.
-  function unopenedRepertoireCount() {
-    if (!repListLoaded) return 0;
-    return repListCache.own.filter((item) => item.is_active !== false && !item.health).length;
-  }
-
   // Queue line for the Today strip. "Queue is clear" next to a "41 new" row
   // read as a contradiction (UX walkthrough P1-4): reviews and never-trained
   // moves are reported separately.
@@ -207,11 +175,10 @@ export function createDashboardView({
   // fact is its headline and the rest is one quieter line under it. Run as a
   // single 13px sentence, the fact the Train button turns on was the third item
   // in a list of four.
-  function todayQueue(due, soon, newMoves, weak = 0, unopened = 0) {
+  function todayQueue(due, soon, newMoves, weak) {
     let primary;
     if (due > 0) primary = `${due} due now`;
     else if (weak > 0) primary = `${weak} weak spot${weak === 1 ? "" : "s"} to review`;
-    else if (unopened > 0) primary = `${unopened} repertoire${unopened === 1 ? "" : "s"} not opened yet`;
     else if (newMoves > 0) primary = `${newMoves} new move${newMoves === 1 ? "" : "s"} to learn`;
     else primary = "Reviews clear";
     const more = [];
@@ -222,20 +189,21 @@ export function createDashboardView({
   }
 
   let lastTodayPayload = null;
+  let todayWaits = false; // Today failed along with the list, whose retry reads both
 
   // A failed statistics read owns the strip's slot: the message once, with the
   // retry that fixes it. Re-entering the Library (boot starts two reads) must
   // not wipe this card, so it is only replaced by success or another failure.
   function retryDashboard() {
     setStatus("Ready");
-    return loadDashboard().catch(error => setStatusError(error.message));
+    return loadDashboard().catch(() => {}); // the page shows the new failure
   }
 
   function renderTodayError(message) {
     const card = document.getElementById("dashboard-today");
     if (!card) return;
     reveal(card);
-    const written = paint(card, html`<div class="today-error" role="alert" data-testid="today-error"><span>Today is unavailable: ${message}</span><button type="button" class="btn sm" data-today-retry title="Reload today's counts">Try again</button></div>`);
+    const written = paint(card, html`<div class="today-error" role="alert" data-testid="today-error"><span>Today is unavailable: ${message}</span><button type="button" class="btn sm" data-today-retry data-reload title="Reload today's counts">Try again</button></div>`);
     lastTodayPayload = null;
     if (written) card.querySelector("[data-today-retry]")?.addEventListener("click", retryDashboard);
   }
@@ -244,9 +212,11 @@ export function createDashboardView({
     const card = document.getElementById("dashboard-today");
     if (!card) return;
     lastTodayPayload = payload;
-    // An account with no repertoire gets the opening start, not a strip of zeros.
-    if (ownRepertoireCount() === 0) return void (card.hidden = true);
     const streak = payload.streak || { current: 0, best: 0, trained_today: false };
+    // A library with nothing in it shows the opening start, not a strip of zeros.
+    // A streak stays in sight.
+    const empty = repListLoaded && !repListCache.own.length && !repListCache.shared.length;
+    if (empty && !streak.current && !streak.best) return void (card.hidden = true);
     const due = payload.due_reviews || 0;
     const soon = payload.due_soon || 0;
     // A streak-at-risk notice is the one line here that asks for something
@@ -266,11 +236,9 @@ export function createDashboardView({
       }
     }
     const best = streak.best > 1 ? html`<small>best ${streak.best}</small>` : "";
-    const newMoves = newMovesToLearn();
-    const weak = weakMovesToReview();
-    const unopened = unopenedRepertoireCount();
-    const queuePending = ownRepertoireCount() === null;
-    const queue = todayQueue(due, soon, newMoves, weak, unopened);
+    const newMoves = payload.new_moves || 0;
+    const weak = payload.weak || 0;
+    const queue = empty ? { primary: "", more: [] } : todayQueue(due, soon, newMoves, weak);
     // Nothing due but new moves waiting: the smart queue teaches them, so say so.
     const learnNew = due === 0 && weak === 0 && newMoves > 0;
     const recap = payload.recap || null;
@@ -290,19 +258,16 @@ export function createDashboardView({
       <span class="today-unit"><svg class="today-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 3.5c.6 3.2-1.8 5-1.8 7.5 0 1.4 1 2.4 2.2 2.4 1.5 0 2.5-1.3 2.5-3.1 2.1 1.7 3.1 4 3.1 6.2A6.5 6.5 0 0 1 12 22a6.5 6.5 0 0 1-6.5-6.5c0-4 2.9-7.1 7-12Z"/></svg>day streak</span>
     </div>` : ""}
     <div class="today-body">
-      ${queuePending
-        ? html`<p class="today-queue skeleton-text" aria-hidden="true">Loading queue</p>`
-        : queue.primary ? html`<p class="today-queue">${queue.primary}</p>` : ""}
+      ${queue.primary ? html`<p class="today-queue">${queue.primary}</p>` : ""}
       ${warningHtml || (queue.more.length
         ? html`<p class="today-more">${queue.more.map((bit, i) => html`${i ? html` &middot; ` : ""}${bit}`)}</p>`
         : best || html`<p class="today-more" aria-hidden="true"></p>`)}
     </div>
     <div class="today-aside">${recapHtml}</div>
-    <button class="btn primary onward" id="dashboard-train-now" data-testid="dashboard-train-now"${learnNew ? html` aria-label="Learn new moves"` : ""}>${learnNew ? "Learn" : "Train"}</button>
+    ${empty ? "" : html`<button class="btn primary onward" id="dashboard-train-now" data-testid="dashboard-train-now"${learnNew ? html` aria-label="Learn new moves"` : ""}>${learnNew ? "Learn" : "Train"}</button>`}
   `);
     reveal(card);
-    if (!written) return;
-    document.getElementById("dashboard-train-now").addEventListener("click", () => openTrain({ mode: "smart" }));
+    if (written) card.querySelector("#dashboard-train-now")?.addEventListener("click", () => openTrain({ mode: "smart" }));
   }
 
   // ---- Library list rendering ----------------------------------------------
@@ -355,7 +320,7 @@ export function createDashboardView({
         <h3>Could not refresh your repertoires.</h3>
         <p>${String(message || "The server did not respond.")}</p>
         <div class="row gap">
-          <button type="button" class="btn primary" data-lib-action="retry-list">Try again</button>
+          <button type="button" class="btn primary" data-lib-action="retry-list" data-reload>Try again</button>
         </div>
       </div>`);
     selectedRepId = null;
@@ -503,11 +468,8 @@ export function createDashboardView({
     repListCache = { own: visible, shared: sharedRows };
     repListLoaded = true;
     renderRepertoireList();
-    // The Today strip's "new moves" depends on this listing.
-    const today = document.getElementById("dashboard-today");
-    if (lastTodayPayload && today) renderDashboardToday(lastTodayPayload);
-    // A first-run strip (no dashboard read yet) still learns it has none.
-    else refreshFirstRunAction();
+    // Whether the strip shows at all depends on this listing.
+    if (lastTodayPayload) renderDashboardToday(lastTodayPayload);
     return true;
   }
 
@@ -518,7 +480,10 @@ export function createDashboardView({
     const seq = ++loadSeq;
     const isCurrent = currentLoad(seq);
     try {
-      return await fetchDashboardRepertoires(seq, isCurrent, true);
+      const listed = await fetchDashboardRepertoires(seq, isCurrent, true);
+      // What is due and new changed with the list.
+      if (listed) void loadToday(isCurrent).catch(() => {});
+      return listed;
     } catch (error) {
       if (!isCurrent()) return false;
       reportListFailure(error.message);
@@ -546,18 +511,15 @@ export function createDashboardView({
     showStart(true);
   }
 
-  // A listing refresh can land before the first dashboard read; a first-run
-  // strip only follows the count once it is known.
-  function refreshFirstRunAction() {
-    const card = document.getElementById("dashboard-today");
-    if (!card || card.hidden) return;
-    const train = card.querySelector('[data-testid="dashboard-train-now"]');
-    if (!train || !ownRepertoireCount()) return;
-    if (lastTodayPayload) renderDashboardToday(lastTodayPayload);
+  async function loadToday(isCurrent) {
+    const payload = await api(`/api/dashboard?${playerDayQuery()}`);
+    if (!isCurrent()) return;
+    if (payload.streak) appState.dayStreak = payload.streak;
+    renderDashboardToday(payload);
   }
 
-  // Either endpoint failing leaves the error card and rethrows, so the caller
-  // reports it via setStatusError. A background success must not clear other errors.
+  // Either endpoint failing leaves its error card and rethrows. Both failing is
+  // one failure, told once: the list names it and its retry reads both again.
   async function loadDashboard() {
     paintGuestNote();
     const seq = ++loadSeq;
@@ -569,28 +531,20 @@ export function createDashboardView({
       today.innerHTML = html`<div class="today-streak is-skeleton" aria-hidden="true"><span class="today-count skeleton-text">0</span><span class="today-unit skeleton-text">day streak</span></div><div class="today-body is-skeleton" aria-hidden="true"><p class="today-queue skeleton-text">Today's queue</p></div>`;
       list.innerHTML = html`<div class="lib-row is-skeleton" inert aria-hidden="true"><span class="lib-opt"><span class="lib-cell-rep"><span class="color-dot skeleton-dot"></span><span class="lib-name"><span class="lib-name-line"><b class="name skeleton-text">Opening repertoire</b></span><small class="rep-sub skeleton-text">Moves</small></span></span></span></div>`;
     }
-    const statistics = (async () => {
-      try {
-        const payload = await api(`/api/dashboard?local_date=${localDateString()}`);
-        if (!isCurrent()) return;
-        if (payload.streak) appState.dayStreak = payload.streak;
-        renderDashboardToday(payload);
-      } catch (error) {
-        if (!isCurrent()) return;
-        // The strip shows the failure and its retry; the caller adds the status
-        // line for the view, so the message is named in both places at most once
-        // each (the old raw markup rendered it twice in the strip itself).
-        renderTodayError(error.message);
-        throw error;
-      }
-    })();
+    const statistics = loadToday(isCurrent);
     const listing = fetchDashboardRepertoires(seq, isCurrent).catch((error) => {
       if (isCurrent()) reportListFailure(error.message);
       throw error;
     });
     const results = await Promise.allSettled([statistics, listing]);
     if (!isCurrent()) return;
-    if (repListCache.own.length) {
+    const [stats, reps] = results;
+    todayWaits = stats.status === "rejected" && reps.status === "rejected";
+    if (todayWaits) today.hidden = !lastTodayPayload;
+    else if (stats.status === "rejected") renderTodayError(stats.reason.message);
+    if (reps.status === "rejected") {
+      if (!lastTodayPayload) next.clear();
+    } else if (repListCache.own.length) {
       void next.load(isCurrent, () => rememberShape("library", LIBRARY_REGIONS));
     } else next.clear();
     const failure = results.find((result) => result.status === "rejected");
@@ -619,7 +573,7 @@ export function createDashboardView({
     }
     let text;
     try {
-      text = await file.text();
+      text = await readTextFile(file);
     } catch (_) {
       setStatus("Could not read file");
       return;
@@ -639,11 +593,22 @@ export function createDashboardView({
           throw new Error(MALFORMED_JSON_IMPORT_ERROR);
         }
         if (!(await ensureSession())) return;
-        const payload = await postJson("/api/repertoires/import", { package_json: text });
+        const packages = repertoirePackages(pkg);
+        if (!packages.length) throw new Error("No repertoires in this file.");
+        let payload;
+        for (const [done, one] of packages.entries()) {
+          try {
+            payload = await postJson("/api/repertoires/import", { package_json: JSON.stringify(one) });
+          } catch (error) {
+            if (!done) throw error;
+            await loadDashboardRepertoires();
+            throw new Error(`Imported ${done} of ${packages.length} repertoires. ${error.message}`);
+          }
+        }
         await hydrateBuild(payload, payload.selected_node_id);
         trainState.trainingRepertoireId = payload.repertoire_id;
         await loadDashboardRepertoires();
-        setStatus(`Imported ${payload.name}`);
+        setStatus(packages.length > 1 ? `Imported ${packages.length} repertoires` : `Imported ${payload.name}`);
       } catch (error) {
         setStatus(error.message);
       }
@@ -672,6 +637,7 @@ export function createDashboardView({
       } else if (action === "retry") {
         void retryDashboard();
       } else if (action === "retry-list") {
+        if (todayWaits) return void retryDashboard();
         loadDashboardRepertoires().then((ok) => {
           if (ok) setStatus("Ready");
         });

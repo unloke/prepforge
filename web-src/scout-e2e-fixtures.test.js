@@ -1,55 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
+import { buildE2ePrepSection } from "./scout-e2e-fixtures.js";
 
-import {
-  SCOUT_E2E_REFUTATION_SCENARIOS,
-  buildE2ePrepSection,
-  scoutE2eSeedGames,
-} from "./scout-e2e-fixtures.js";
-import { collectActionableRefutationGapActions } from "./scout-refutation.js";
-
-
-
-describe("scout-e2e-fixtures", () => {
-  it("confirmedHit always produces a refutation with Play suggestion", () => {
-    const { refutations } = SCOUT_E2E_REFUTATION_SCENARIOS.confirmedHit;
-    const hits = refutations.filter((r) => r.refutation);
-    expect(hits.length).toBeGreaterThan(0);
-    expect(hits[0].refutation.suggestedUci).toBe("b1c3");
-    expect(collectActionableRefutationGapActions(refutations)).toEqual([]);
-  });
-
-  it("deepScanGap always surfaces the deep-scan CTA", () => {
-    const { refutations } = SCOUT_E2E_REFUTATION_SCENARIOS.deepScanGap;
-    expect(refutations.every((r) => !r.refutation)).toBe(true);
-    const actions = collectActionableRefutationGapActions(refutations);
-    expect(actions.map((a) => a.id)).toEqual(["deep-scan"]);
-    expect(actions[0].testId).toBe("scout-refutation-gap-deep-scan");
-  });
-
-  it("oauthGap refutations still produce engine replies without explorer", () => {
-    const { refutations } = SCOUT_E2E_REFUTATION_SCENARIOS.oauthGap;
-    const hits = refutations.filter((r) => r.refutation);
-    expect(hits.length).toBeGreaterThan(0);
-    expect(collectActionableRefutationGapActions(refutations)).toEqual([]);
-  });
-
-  it("seed games satisfy deep-scan guard", () => {
-    const games = scoutE2eSeedGames();
-    expect(games.length).toBeGreaterThanOrEqual(10);
-    expect(games.some((g) => g.color === "black")).toBe(true);
-  });
-
-  it("buildE2ePrepSection renders inline refutation card without OAuth", () => {
-    const { html, sectionData } = buildE2ePrepSection("enginePrepCard");
-    expect(String(html)).toContain("scout-lines-head");
-    expect(String(html)).toContain("scout-refutation-card");
-    expect(String(html)).toContain("You answer");
-    expect(sectionData.prepTargets?.some((t) => t.refutation)).toBe(true);
-  });
-
-  it("buildE2ePrepSection deepScanGap keeps the deep-scan CTA in the profile header, not duplicated in the plan", () => {
-    const { html } = buildE2ePrepSection("deepScanGap");
-    expect(String(html)).not.toContain("scout-refutation-gap-deep-scan");
-    expect(String(html)).not.toContain("scout-refutation-card");
-  });
+it("a repeated mistake is the plan's first row; without a scan only the plan shows", () => {
+  const { html, sectionData } = buildE2ePrepSection("recurringMistake");
+  expect(sectionData.prepTargets.map((t) => t.sans.join(" "))).toEqual(["e4 c5", "e4 e5"]);
+  expect(String(html).match(/scout-err-marker/g)).toHaveLength(1);
+  const plain = buildE2ePrepSection("noScan");
+  expect(plain.sectionData.prepTargets.map((t) => t.sans.join(" "))).toEqual(["e4 e5"]);
+  expect(String(plain.html)).not.toContain("scout-err-marker");
 });

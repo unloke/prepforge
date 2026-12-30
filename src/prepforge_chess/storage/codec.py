@@ -483,11 +483,12 @@ def import_signature(game: Game) -> str:
     """A provider game or a canonical local PGN, independent of engine analysis.
 
     The PGN reader has already serialized the movetext (including annotations
-    and variations). Sort headers separately so tag order does not matter.
+    and variations). Sort headers separately so tag order does not matter. The start
+    position is compared on its own, and which side the reader took is not the game.
     """
     if game.lichess_id:
         return "lichess:" + game.lichess_id
-    headers = {k: v for k, v in game.tags.items() if k not in ("FEN", "SetUp")}
+    headers = {k: v for k, v in game.tags.items() if k not in ("FEN", "SetUp", "PrepForgeSide")}
     body = (game.pgn or "").partition("\n\n")[2]
     return json.dumps([game.initial_fen, headers, body, game_uci_blob(game)], sort_keys=True)
 
@@ -509,21 +510,6 @@ def stored_move_signature(initial_fen: Optional[str], uci_blob: str) -> bytes:
     except ValueError:
         signature = "{0}|{1}".format(initial_fen, uci_blob)
     return move_signature_digest(signature)
-
-
-def move_needs_row(move: MoveRecord) -> bool:
-    """True when a ply carries anything that cannot be rebuilt from UCI + FEN."""
-    return bool(
-        move.classification is not MoveClassification.UNKNOWN
-        or move.comment
-        or move.generated_comment
-        or move.tags
-        or move.engine_eval_before is not None
-        or move.engine_eval_after is not None
-        or move.best_move_eval is not None
-        or move.best_move_uci
-        or move.source not in (MoveSource.IMPORTED_PGN, MoveSource.LICHESS_GAME, MoveSource.HUMAN_GAME)
-    )
 
 
 def export_pgn(game: Game) -> str:

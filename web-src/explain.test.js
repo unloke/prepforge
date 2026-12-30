@@ -114,10 +114,11 @@ describe("describePosition", () => {
 });
 
 describe("classifyMove", () => {
-  it("grades a near-best move as Best", () => {
+  it("keeps Best for the engine's own choice", () => {
     const v = classifyMove({ winBefore: 60, winAfter: 59, mover: "white" });
-    expect(v.label).toBe("Best move");
+    expect(v.label).toBe("Good move");
     expect(v.tone).toBe("good");
+    expect(classifyMove({ winBefore: 60, winAfter: 59, mover: "white", isBest: true }).label).toBe("Best move");
   });
 
   it("grades a big win-% drop as a Blunder", () => {

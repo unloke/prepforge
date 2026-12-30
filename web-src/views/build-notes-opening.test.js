@@ -80,20 +80,11 @@ describe("Build tree notes, opening and move menu", () => {
 });
 
 describe("Ctrl/Cmd+Z in Repertoire", () => {
-  const session = readFileSync(new URL("../controllers/build-session.js", import.meta.url), "utf8");
   const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
-  const entry = readFileSync(new URL("../build-entry.js", import.meta.url), "utf8");
-
-  it("takes back the newest move this tab added through the ordinary delete", () => {
-    expect(session).toContain("buildState.buildAddedIds.push({ repertoireId: buildState.build.repertoire_id, id: node.id });");
-    const undo = entry.slice(entry.indexOf("export async function undoLastBuildAdd("), entry.indexOf("export async function deleteBuildNodeLocal("));
-    expect(undo).toContain("if (entry.repertoireId !== buildState.build.repertoire_id || !buildState.buildNodeById.has(id)) continue;");
-    expect(undo).toContain("await deleteBuildNodeLocal(id, { isUndo: true });");
-  });
 
   it("answers only on the Repertoire view and not while typing", () => {
     const keys = app.slice(app.indexOf("const inEditable"), app.indexOf("const inBuild = view"));
     expect(keys).toMatch(/view === "build" && \(event\.ctrlKey \|\| event\.metaKey\) && !event\.shiftKey/);
-    expect(keys).toContain("return void undoLastBuildAdd();");
+    expect(keys).toContain("return void undoBuildEdit();");
   });
 });

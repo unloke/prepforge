@@ -5,8 +5,8 @@
 
 import { appState, trainState } from "../core/state.js";
 import { hooks } from "../core/hooks.js";
-import { localDateString, postJson, setStatus } from "../core/api.js";
-import { CSRF_HEADER, readCsrfCookie } from "../csrf.js";
+import { reportGivenUp } from "../core/problem-report.js";
+import { keepaliveHeaders, localDateString, postJson, setStatus, utcOffset } from "../core/api.js";
 import { classifySyncError } from "../sync-errors.js";
 import { setTrainSyncState } from "../train-entry.js";
 import { flushGroups, groupAttempts, trainAttemptId, trainOutbox, ungroupAttempts } from "../train-outbox.js";
@@ -50,6 +50,7 @@ export function queueTrainAttempt(smart, nodeId, correct, hinted = false) {
     ...(hinted ? { hinted: true } : {}),
     attempt_uuid: crypto.randomUUID(),
     answered_at: new Date().toISOString(),
+    utc_offset: utcOffset(),
   });
   setTrainSyncState("dirty");
   scheduleTrainSync();
@@ -117,6 +118,7 @@ function flushTrainSync(durableCheckpoint, isCurrent) {
     if (settledAttempts.length) await persistTrainOutbox(settledAttempts);
     if (!isCurrent()) return false;
     const info = lastError ? classifySyncError(lastError) : null;
+    if (rejectedCount) reportGivenUp("answer-refused", lastError, { count: rejectedCount });
     const failedCount = outcome.failedGroups
       ? outcome.failedGroups.reduce((n, [, attempts]) => n + attempts.length, 0)
       : 0;
@@ -171,7 +173,6 @@ export function beaconFlushTrain() {
   const sync = trainState.trainSync;
   void persistTrainOutbox(); // Unload cannot guarantee completion of an IDB transaction.
   if (!sync.pending.length && !sync.dirty) return;
-  const token = readCsrfCookie();
   const smart = trainState.smart;
   const groups = groupAttempts(sync.pending, smart ? smart.sessionId : null, smart?.generation);
   for (const [sessionId, attempts] of groups) {
@@ -185,7 +186,7 @@ export function beaconFlushTrain() {
         method: "POST",
         credentials: "same-origin",
         keepalive: true,
-        headers: { "Content-Type": "application/json", ...(token ? { [CSRF_HEADER]: token } : {}) },
+        headers: keepaliveHeaders(),
         body: JSON.stringify(body),
       }).catch(() => {});
     } catch (_) {

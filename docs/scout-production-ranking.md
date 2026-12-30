@@ -1,12 +1,12 @@
 # Scout production ranking
 
-Scoring version **12** (`SCOUT_SCORING_VERSION = 12`). Module B identity remains `scout-v2`.
+Scoring version **13** (`SCOUT_SCORING_VERSION = 13`). Module B identity remains `scout-v2`.
 
 The plan comes from the prep tree below. The opponent's observed opening lines are
 ranked separately by the evidence that follows (`rankedOpeningBranches`,
 `scout-preparation-value.js`).
 
-## Personalized Prep Tree and Path Guard (v12)
+## Personalized Prep Tree and Path Guard (v13)
 
 Production personalizes opening recommendations with Scout-ML v4 (`web-src/scout-personalize.js`
 and `web-src/scout-prep-tree.js`):
@@ -16,12 +16,21 @@ and `web-src/scout-prep-tree.js`):
    ordered by discounted reach priority (`reachEst * 0.75^floor(ply / 2)`), evaluating batches
    across a pooled browser Stockfish worker pool (`createPrepTreeSfClient`) that also reuses
    deeper depth-12 hits from `scoutState.scanEvalCache`. Phones keep that pool to one worker.
-3. **B2 Passive Excess**: scores frequent opponent positions for habits where the opponent
-   plays measurably worse than rating peers (`HABIT_EXCESS = 0.015`).
+   At your turns it plays your repertoires' moves while they hold the row floor below, asked
+   by position (`prep-answers.js`). Only where they have none does it take Stockfish's sound
+   choices, and among equal ones (20 cp) those that lead to a position at least three of their games
+   reached.
+3. **Habits** (`scout-habits.js`): a move they have played in at least three games from one
+   position, more often than the base policy gives their level, where the extra share is worth
+   at least `HABIT_GAIN = 0.015` win probability to you. Only positions your repertoires allow.
 4. **Row path guard (`verifyPlanRow`)**: every user move along a published plan row must hold
-   at or above `PLAN_USER_FLOOR_CP = -90`, and opponent-ending rows receive an engine answer. Missing or nonfinite scores withhold the row. A different book reply cannot replace a checked move under its score.
+   at or above `PLAN_USER_FLOOR_CP = -90`, and opponent-ending rows receive an answer: your
+   repertoire's when it is sound, else the engine's. Missing or nonfinite scores withhold the
+   row. A different book reply cannot replace a checked move under its score.
+5. **Order**: at most three habits, then the tree's lines by utility, then their most played
+   lines. Rows your repertoires already answer only fill what is left.
 
-The search normalizes its shortlist for expectimax. Reported reply probabilities use the full legal-move distribution. A displayed line multiplies those probabilities only on opponent turns, conditional on the specified player moves. If paths transpose, the report shows the most probable path with its own probability. Observed reach instead counts matching games in the filtered sample.
+The search normalizes its shortlist for expectimax. Reported reply probabilities use the full legal-move distribution. A displayed line multiplies those probabilities only on opponent turns, conditional on the specified player moves. If paths transpose, the report shows the most probable path with its own probability.
 
 The former `web-src/scout-path-guard.js` and `?scoutV13=1` experimental runtime were retired
 and moved to the `history` branch. Historical material on the `history` branch does not
@@ -29,14 +38,15 @@ constrain current production ranking.
 
 ## Reading the report
 
-**Chance** uses ≈ for model estimates. A historical percentage counts the
-filtered games reaching the position before the reply. A dash means the value
-is unavailable. **Add all gaps** takes unprepared lines matching the active
+**Chance** is one thing on every row: how likely they are to play their moves of
+the line when you play yours. A dash means the value is unavailable. **Add all gaps** takes unprepared lines matching the active
 opening prefix and colour. **Find mistakes** checks both colours for the
 selected time control.
 
 A missing GPU backend makes the plan unavailable. Model or engine failures
-offer a retry. The report does not substitute guessed lines.
+offer a retry. Either way the rows show the lines they have played most, without
+an evaluation. **Find mistakes** puts each mistake they repeat (three games, one
+in ten at that position) at the top of the plan (`scout-mistakes.js`).
 
 ## Anchors
 
@@ -56,8 +66,8 @@ side. Whole-game results never enter the utility directly, so two lines with the
 same reach and the same engine safety are ordered only by what Maia expects of
 them there.
 
-The colour/speed-filtered cohort excludes early-resignation collapses. Each
-full prefix carries raw W/D/L, raw support `n`, and selection-weighted W/D/L.
+The colour/speed-filtered cohort holds every game. A quick resignation counts:
+falling into the same trap again looks exactly like one. Each full prefix carries raw W/D/L, raw support `n`, and selection-weighted W/D/L.
 Weights have a 90-day half-life anchored at the newest eligible game. Undated
 games have weight one. Streaming display tries are rebuilt for selection when
 their anchor or depth differs; a fixed-strength prior requires normalized counts.
@@ -93,3 +103,14 @@ once per recency half-life (30, 90, 180 days, none). Maia does not run in
 Node, so the base policy is uniform there: it measures what history adds,
 which is what the half-life tunes. Change the half-life only on what it shows
 across several players.
+
+With `--stockfish <binary>` (any UCI build) it also checks the plan: it builds
+the page's plan from the older games and counts how many of the newest games
+came to its first row, its first three and all of them, beside the lines the
+player had repeated most. A row's percentage is held against the games in which
+the other side did play your moves of it: how often the player then played
+theirs. No repertoire is read, so your moves are the engine's, and the newest
+games are against people who chose their own; few games testing a row says
+little about it. With the uniform base policy the percentages past the player's
+own games are far too flat. Compare two versions of the plan on the same files,
+several players at once, not the numbers on their own.

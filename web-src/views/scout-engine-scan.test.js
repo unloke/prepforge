@@ -31,7 +31,6 @@ vi.mock("../scout-engine.js", async (importOriginal) => {
             });
         }),
     ),
-    engineScanPatterns: actual.engineScanPatterns,
     aggregateEngineByFamily: actual.aggregateEngineByFamily,
   };
 });

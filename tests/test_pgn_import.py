@@ -104,7 +104,7 @@ def test_import_service_rejects_garbage_text():
 
     assert result.imported_count == 0
     assert result.errors  # a clear error, not a silent success
-    assert "valid PGN" in result.errors[0]
+    assert result.errors == ["Game 1: Unreadable move 1. this"]
 
 
 def test_import_service_rejects_headers_without_moves():
@@ -215,6 +215,9 @@ def test_signature_read_covers_only_matching_move_sequences():
     # Re-pasting a stored game still resolves to the stored id.
     again = service.import_text('[Event "a"]\n\n1. e4 e5 *\n', owner_user_id=tid("sig-owner"))
     assert again.imported_count == 0 and again.skipped_count == 1
+    # The reader said which side they had: still the same game.
+    turned = service.import_text('[Event "a"]\n[PrepForgeSide "black"]\n\n1. e4 e5 *\n', owner_user_id=tid("sig-owner"))
+    assert turned.imported_count == 0 and turned.skipped_count == 1
 
 
 def test_import_identity_is_provider_id_or_canonical_annotated_pgn():

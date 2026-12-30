@@ -28,9 +28,9 @@ def _pgn(lichess_id="abc123", white="TestUser", black="Opponent", moves="1. e4 e
     )
 
 
-# The user (White, 1.e4 book) plays 1.d4.
+# The user (White, 1.d4 d5 2.c4 book) plays 2.Nf3.
 def _departure(**kw) -> str:
-    return _pgn(**{"lichess_id": "dep001", "moves": "1. d4 d5", "result": "0-1", **kw})
+    return _pgn(**{"lichess_id": "dep001", "moves": "1. d4 d5 2. Nf3", "result": "0-1", **kw})
 
 
 def _link(client):
@@ -80,6 +80,15 @@ def _add_line(client, rep, ucis):
             "repertoire_id": rep["repertoire_id"], "parent_node_id": parent, "move_uci": uci,
         }, headers=csrf_headers(client)).json()["selected_node_id"]
     return parent
+
+
+def _make_queens_gambit(client) -> dict:
+    """1.d4 d5 2.c4; ``node`` is 2.c4, the move ``_departure`` forgets."""
+    created = client.post("/api/repertoires/create", json={"name": "Queen's Gambit", "color": "white"},
+                          headers=csrf_headers(client)).json()
+    rep = {"repertoire_id": created["repertoire_id"], "node": created["selected_node_id"]}
+    rep["node"] = _add_line(client, rep, ["d2d4", "d7d5", "c2c4"])
+    return rep
 
 
 def _evidence_repo():
@@ -213,14 +222,14 @@ def test_compare_returns_the_newest_n_across_sources_deduped(client):
 def test_departure_on_a_trained_move_records_one_miss(client):
     register_user(client, "a@example.com")
     _link(client)
-    rep = _make_e4_repertoire(client)
+    rep = _make_queens_gambit(client)
     repo, owner = _evidence_repo()
     before = _train(repo, owner, rep, rep["node"], reviewed_at=datetime(2026, 6, 1, tzinfo=timezone.utc))
 
     body = _compare(client, {"TestUser": [_departure()]})
     game = body["games"][0]
     assert game["departure_reason"] == "user_left_preparation"
-    assert game["expected_move_san"] == "e4"
+    assert game["expected_move_san"] == "c4"
     assert game["training_recorded"] is True
     assert body["misses_recorded"] == 1
     after = repo.load_training_progress(rep["repertoire_id"], rep["node"], owner_user_id=owner)
@@ -240,7 +249,7 @@ def test_a_game_older_than_the_last_review_is_not_a_miss(client):
 
     register_user(client, "a@example.com")
     _link(client)
-    rep = _make_e4_repertoire(client)
+    rep = _make_queens_gambit(client)
     repo, owner = _evidence_repo()
     saved = _train(repo, owner, rep, rep["node"], reviewed_at=datetime(2026, 6, 10, tzinfo=timezone.utc))
 
@@ -249,13 +258,13 @@ def test_a_game_older_than_the_last_review_is_not_a_miss(client):
     assert body["games"][0]["reviewed_since"] is True
     assert body["games"][0]["training_recorded"] is False
     assert repo.load_training_progress(rep["repertoire_id"], rep["node"], owner_user_id=owner) == saved
-    assert repo.get_user_setting(owner, GAME_INGESTED_KEY) in (None, [])
+    assert repo.get_user_setting(owner, GAME_INGESTED_KEY) == ["dep001"]  # 1.d4 was recalled
 
 
 def test_departure_on_a_move_never_trained_queues_it_as_the_next_new_move(client):
     register_user(client, "a@example.com")
     _link(client)
-    rep = _make_e4_repertoire(client)
+    rep = _make_queens_gambit(client)
     body = _compare(client, {"TestUser": [_departure()]})
     assert body["misses_recorded"] == 1
     repo, owner = _evidence_repo()
@@ -288,7 +297,7 @@ def test_external_departure_never_writes_training(client, monkeypatch, linked):
     register_user(client, "external-evidence@example.com")
     if linked:
         _link_as(client, monkeypatch, "OtherSelf")
-    rep = _make_e4_repertoire(client)
+    rep = _make_queens_gambit(client)
     params = {"repertoire_id": rep["repertoire_id"]}
     before = client.get("/api/train/smart/summary", params=params).json()
     with patch.object(WorkspaceRepository, "lock_user_setting") as ledger, patch.object(
@@ -310,7 +319,7 @@ def test_compare_identity_mixed_and_shared(client, reverse, shared):
 
     register_user(client, "mixed-evidence@example.com")
     _link(client)
-    rep = _make_e4_repertoire(client)
+    rep = _make_queens_gambit(client)
     repo, owner = _evidence_repo()
     _train(repo, owner, rep, rep["node"], reviewed_at=datetime(2026, 6, 1, tzinfo=timezone.utc))
     # Shared: the same actual game, external perspective Black, self White.
@@ -340,7 +349,7 @@ def test_compare_identity_mixed_and_shared(client, reverse, shared):
 
 def test_external_then_linked_retry_is_not_poisoned(client):
     register_user(client, "later-linked@example.com")
-    _make_e4_repertoire(client)
+    _make_queens_gambit(client)
     assert _compare(client, {"testuser": [_departure()]})["misses_recorded"] == 0
     _link(client)
     assert _compare(client, {"testuser": [_departure()]})["misses_recorded"] == 1
@@ -351,7 +360,7 @@ def test_record_miss_is_explicit_adoption_without_link(client):
     from prepforge_chess.services.workflows import GAME_INGESTED_KEY
 
     register_user(client, "adopt-evidence@example.com")
-    rep = _make_e4_repertoire(client)
+    rep = _make_queens_gambit(client)
     repo, owner = _evidence_repo()
     _train(repo, owner, rep, rep["node"], reviewed_at=datetime(2026, 6, 1, tzinfo=timezone.utc))
     body = _compare(client, {"TestUser": [_departure()]})
@@ -509,7 +518,7 @@ def test_cached_games_are_rematched_without_grading(client):
         return client.post("/api/lichess/compare", headers=csrf_headers(client), json=data).json()["games"][0]
 
     assert refresh()["departure_reason"] == "no_repertoire_for_color"
-    rep = _make_e4_repertoire(client)
+    rep = _make_queens_gambit(client)
     game = refresh()
     assert game["departure_reason"] == "user_left_preparation"
     assert not game["training_queued"] and not game["training_recorded"]
@@ -517,3 +526,21 @@ def test_cached_games_are_rematched_without_grading(client):
     assert repo.load_training_progress(rep["repertoire_id"], rep["node"], owner_user_id=owner) is None
     assert _compare(client, {"TestUser": [_departure()]})["misses_recorded"] == 1
     assert refresh()["training_queued"]
+
+
+def test_games_opened_another_way_leave_the_first_move_s_card_alone(client):
+    """A 1.d4 player's casual 1.e4 games used to be one "forgot 1.d4" each."""
+    register_user(client, "a@example.com")
+    _link(client)
+    _make_queens_gambit(client)
+    first = _compare(client, {"TestUser": [_pgn("learn", moves="1. d4 d5 2. c4", date="2026.05.01")]})
+    assert first["misses_recorded"] == 0
+    repo, owner = _evidence_repo()
+    rows = list(repo.iter_owner_train_reviews(owner))
+    body = _compare(client, {"TestUser": [
+        _pgn(f"casual{i}", moves="1. e4 c5 2. Nf3", date=f"2026.06.0{i}") for i in range(8, 0, -1)
+    ]})
+    assert body["misses_recorded"] == 0
+    assert {g["departure_reason"] for g in body["games"]} == {"no_repertoire_for_color"}
+    assert not any(g["training_queued"] for g in body["games"])
+    assert list(repo.iter_owner_train_reviews(owner)) == rows

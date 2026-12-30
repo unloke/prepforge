@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { composeOutboxMerge } from "./outbox-state.js";
-import { buildAddId, buildDeleteId, buildOutbox } from "./build-outbox.js";
+import { buildOutbox } from "./build-outbox.js";
 import { trainAttemptId, trainOutbox } from "./train-outbox.js";
 import { acquireFlushLock, createSyncQueue, refreshFlushLock, releaseFlushLock } from "./sync-queue.js";
 
@@ -27,11 +27,11 @@ function fakeStorage() {
   };
 }
 
-const buildEntry = { tempId: "t1", parentRef: "root", uci: "e2e4" };
+const buildEntry = { id: "t1", do: "add", parent: "root", uci: "e2e4" };
+const ids = (ops) => ops.map((op) => op.id);
 
 const mergeOutboxState = composeOutboxMerge([buildOutbox, trainOutbox]);
-const hasWork = (state) => !!(state.build.pending.length || state.build.pendingDeletes.length
-  || state.train.pending.length);
+const hasWork = (state) => !!(state.build.ops.length || state.train.pending.length);
 const isQuiescent = (state) => !hasWork(state);
 
 // The merge applied by every durable write, without the IndexedDB transport.
@@ -47,8 +47,7 @@ describe("outbox state", () => {
   it("round-trips the queue", () => {
     const state = {
       build: {
-        pending: [buildEntry],
-        pendingDeletes: [{ tempId: "d1" }],
+        ops: [buildEntry, { id: "op-1", do: "delete", node: "d1" }],
         idMap: { t1: 11 },
       },
       train: { pending: [{ attempt: "u1" }] },
@@ -60,9 +59,8 @@ describe("outbox state", () => {
   });
 
   it("normalizes partial payloads instead of throwing", () => {
-    const partial = mergeOutboxState(null, { build: { pending: "nope" } });
-    expect(partial.build.pending).toEqual([]);
-    expect(partial.build.pendingDeletes).toEqual([]);
+    const partial = mergeOutboxState(null, { build: { ops: "nope" } });
+    expect(partial.build.ops).toEqual([]);
     expect(partial.build.idMap).toEqual({});
   });
 
@@ -70,10 +68,10 @@ describe("outbox state", () => {
     // A feature's merge sees only its own slice and its own settled ids: an id
     // that happens to match across features settles nothing in the other one.
     const merged = mergeOutboxState(null, {
-      build: { pending: [{ tempId: "same", uci: "e2e4" }] },
+      build: { ops: [{ id: "same", do: "add", uci: "e2e4" }] },
       train: { pending: [{ attempt_uuid: "same" }] },
     }, { train: ["same"] });
-    expect(merged.build.pending.map(buildAddId)).toEqual(["same"]);
+    expect(ids(merged.build.ops)).toEqual(["same"]);
     expect(merged.train.pending).toEqual([]);
     expect(Object.keys(merged)).toEqual(["build", "train"]);
   });
@@ -136,7 +134,7 @@ describe("cross-tab flush lock", () => {
 
 describe("outbox settling", () => {
   const empty = {
-    build: { pending: [], pendingDeletes: [], idMap: {} },
+    build: { ops: [], idMap: {} },
     train: { pending: [] },
   };
 
@@ -148,15 +146,15 @@ describe("outbox settling", () => {
   it("keeps Train work when Build drains (and the reverse)", () => {
     box.save({
       ...empty,
-      build: { ...empty.build, pending: [buildEntry] },
+      build: { ...empty.build, ops: [buildEntry] },
       train: { pending: [{ attempt_uuid: "u1" }] },
     });
     // Build's queue empties and is confirmed: only Build's op is tombstoned.
     box.save({ ...empty, train: { pending: [{ attempt_uuid: "u1" }] } },
-      { build: { adds: [buildAddId(buildEntry)] } },
+      { build: [buildEntry.id] },
     );
     let stored = box.load();
-    expect(stored.build.pending).toHaveLength(0);
+    expect(stored.build.ops).toHaveLength(0);
     expect(stored.train.pending).toHaveLength(1);
 
     // Train's queue drains too: only now is the owner's copy droppable.
@@ -169,30 +167,30 @@ describe("outbox settling", () => {
   it("merges a stale tab's write instead of overwriting newer ops (R-04)", () => {
     box.save({
       ...empty,
-      build: { ...empty.build, pending: [{ tempId: "t2", parentRef: "r", uci: "d2d4" }] },
+      build: { ...empty.build, ops: [{ id: "t2", do: "add", parent: "r", uci: "d2d4" }] },
     });
     // Tab B still believes the queue is empty and writes its own view.
     box.save(empty);
-    expect(box.load().build.pending.map(buildAddId)).toEqual(["t2"]);
+    expect(ids(box.load().build.ops)).toEqual(["t2"]);
 
     // Tab B's own op lands alongside it.
     box.save({
       ...empty,
-      build: { ...empty.build, pending: [{ tempId: "t9", parentRef: "r", uci: "g1f3" }] },
+      build: { ...empty.build, ops: [{ id: "t9", do: "add", parent: "r", uci: "g1f3" }] },
     });
-    expect(box.load().build.pending.map(buildAddId)).toEqual(["t2", "t9"]);
+    expect(ids(box.load().build.ops)).toEqual(["t2", "t9"]);
   });
 
-  it("settles deletes and train attempts by their own identities", () => {
+  it("settles Build edits and train attempts by their own identities", () => {
     const state = {
       ...empty,
-      build: { ...empty.build, pendingDeletes: [{ id: "n1" }, { id: "n2" }] },
+      build: { ...empty.build, ops: [{ id: "n1" }, { id: "n2" }] },
       train: { pending: [{ attempt_uuid: "u1" }, { attempt_uuid: "u2" }] },
     };
     box.save(state);
-    box.save(empty, { build: { deletes: ["n1"] }, train: ["u1"] });
+    box.save(empty, { build: ["n1"], train: ["u1"] });
     const stored = box.load();
-    expect(stored.build.pendingDeletes.map(buildDeleteId)).toEqual(["n2"]);
+    expect(ids(stored.build.ops)).toEqual(["n2"]);
     expect(stored.train.pending.map(trainAttemptId)).toEqual(["u2"]);
   });
 
@@ -211,20 +209,13 @@ describe("outbox settling", () => {
   it("mergeOutboxState drops settled ops from the STORED copy too", () => {
     const stored = {
       ...empty,
-      build: { ...empty.build, pending: [buildEntry] },
+      build: { ...empty.build, ops: [buildEntry] },
     };
-    const merged = mergeOutboxState(stored, empty, { build: { adds: [buildAddId(buildEntry)] } });
-    expect(merged.build.pending).toHaveLength(0);
-  });
-
-  it("drops stored rejected Build edits: they are reported once, not kept", () => {
-    box.save({ ...empty, build: { ...empty.build, rejected: [{ kind: "add", tempId: "bad" }] } });
-    expect(box.load().build.rejected).toBeUndefined();
-    expect(isQuiescent(box.load())).toBe(true);
+    const merged = mergeOutboxState(stored, empty, { build: [buildEntry.id] });
+    expect(merged.build.ops).toHaveLength(0);
   });
 
   it("requires attempt UUIDs rather than deriving identities from grades", () => {
-    expect(buildAddId({ uci: "e2e4" })).toBe("");
     expect(trainAttemptId({ session_id: "s", node_id: "n", correct: true })).toBe("");
   });
 
@@ -234,32 +225,32 @@ describe("outbox settling", () => {
   // second tab's brand-new move as the first tab's settled op and drops it from
   // the durable queue — the move is lost silently on close.
   it("keeps two tabs' identically-numbered moves apart (temp ids are tab-scoped)", () => {
-    const tabA = { tempId: "tmp-aaa-1", uci: "e2e4" };
-    const tabB = { tempId: "tmp-bbb-1", uci: "d2d4" };
+    const tabA = { id: "tmp-aaa-1", uci: "e2e4" };
+    const tabB = { id: "tmp-bbb-1", uci: "d2d4" };
 
     // Tab A flushes and settles its own op.
-    box.save(empty, { build: { adds: [buildAddId(tabA)] } });
-    expect(box.load().build.pending).toHaveLength(0);
+    box.save(empty, { build: [tabA.id] });
+    expect(box.load().build.ops).toHaveLength(0);
 
     // Tab B persists its own move; it must survive AND not resurrect A's.
     box.save({
       ...empty,
-      build: { ...empty.build, pending: [tabB] },
+      build: { ...empty.build, ops: [tabB] },
     });
     const stored = box.load();
-    expect(stored.build.pending.map(buildAddId)).toEqual(["tmp-bbb-1"]);
-    expect(stored.build.settled.adds).toContain("tmp-aaa-1");
+    expect(ids(stored.build.ops)).toEqual(["tmp-bbb-1"]);
+    expect(stored.build.settled).toContain("tmp-aaa-1");
   });
 
   it("would drop a colliding id — which is why app.js mints per-tab temp ids", () => {
     // Pins the failure mode the tab-scoped id prevents. If this ever starts
     // returning the entry again the merge semantics changed underneath us.
-    const collided = { tempId: "tmp-1", uci: "d2d4" };
+    const collided = { id: "tmp-1", uci: "d2d4" };
     const merged = mergeOutboxState(empty, {
       ...empty,
-      build: { ...empty.build, pending: [collided] },
-    }, { build: { adds: ["tmp-1"] } });
-    expect(merged.build.pending).toHaveLength(0);
+      build: { ...empty.build, ops: [collided] },
+    }, { build: ["tmp-1"] });
+    expect(merged.build.ops).toHaveLength(0);
   });
 });
 describe("flush lock and the page that took it", () => {

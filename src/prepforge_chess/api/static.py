@@ -80,6 +80,7 @@ _STATIC_MIME = {
     ".wasm": "application/wasm",
     ".onnx": "application/octet-stream",
     ".svg": "image/svg+xml",
+    ".txt": "text/plain; charset=utf-8",
     ".png": "image/png",
     ".woff2": "font/woff2",
 }
@@ -357,7 +358,7 @@ def register_static(app: FastAPI) -> None:
     """
 
     @app.get("/", include_in_schema=False)
-    def index(request: Request) -> Response:
+    async def index(request: Request) -> Response:
         return _render_index(request)
 
     @app.get("/sw.js", include_in_schema=False)

@@ -13,6 +13,7 @@ from typing import Any, Dict
 from sqlalchemy import func, select
 
 from prepforge_chess.storage import sa_tables as t
+from prepforge_chess.storage.prep_trees import prep_scope
 from prepforge_chess.storage.repositories.collaboration import CollaborationRepository
 from prepforge_chess.storage.repositories.games import GameRepository
 from prepforge_chess.storage.repositories.lifecycle import LifecycleRepository
@@ -32,9 +33,7 @@ class WorkspaceRepository(CollaborationRepository, GameRepository, ReceiptReposi
             repertoires = conn.execute(
                 select(func.count()).select_from(reps).where(reps.c.owner_user_id == owner_user_id)
             ).scalar_one()
-            active_ids = set(conn.scalars(select(reps.c.id).where(
-                reps.c.owner_user_id == owner_user_id, reps.c.is_active == 1,
-            )))
+            training_ids = set(conn.scalars(select(reps.c.id).where(prep_scope(owner_user_id, shared=True))))
             sessions = conn.execute(
                 select(func.count())
                 .select_from(t.training_sessions)
@@ -51,5 +50,5 @@ class WorkspaceRepository(CollaborationRepository, GameRepository, ReceiptReposi
                     tp.c.last_reviewed_at >= now - timedelta(days=7),
                 )
             ).scalar_one()
-        return {"games": games, "repertoires": repertoires, "active_ids": active_ids,
+        return {"games": games, "repertoires": repertoires, "training_ids": training_ids,
                 "sessions": sessions, "reviews_7d": reviews_7d}

@@ -18,6 +18,12 @@ class SRConfig:
     retention_per_decade: float = 0.05
     min_retention: float = 0.75
     max_retention: float = 0.97
+    # However well a move is known, it is asked again within half a year.
+    max_interval_days: int = 180
+    # Reviews fall due when the player's day starts (their local clock), yet never
+    # sooner than this after the last answer: a late night is not a new day.
+    day_starts_at_hour: int = 4
+    min_rest_hours: int = 6
     # A first miss (or a lapse) comes back after this many minutes.
     learning_step_minutes: int = 10
     # Review-state moves this stable (days) count as mastered.

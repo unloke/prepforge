@@ -14,7 +14,7 @@ function smartPayload(overrides = {}) {
     total_cards: 3,
     card_index: 0,
     counts: { new: 2, due: 1, weak: 0 },
-    health: { mastery_pct: 10 },
+    health: { trainable: 10 },
     cards: [
       { kind: "new", targets: [{ uci: "e2e4", san: "e4" }] },
       { kind: "due", targets: [{ uci: "g1f3", san: "Nf3" }] },

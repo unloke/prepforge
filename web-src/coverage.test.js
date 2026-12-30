@@ -149,14 +149,27 @@ describe("first-gap coverage", () => {
     expect(result.stopReasons).toContain("model-mass");
     mass(result);
   });
-  it("reports node and reach pruning as unknown", async () => {
+  it("reports the positions left when the budget runs out as unknown", async () => {
     const nodes = tree([["e4", "e5", "Nf3", "Nc6", "Bc4"]]);
-    for (const opts of [{ maxNodes: 1 }, { minReach: 0.9 }]) {
-      const result = await scan(nodes, { maxDepth: 5, ...opts });
-      expect(result.coverage).toBe(0);
-      expect(result.unknownMass).toBe(0.75);
+    const result = await scan(nodes, { maxDepth: 5, maxNodes: 1 });
+    expect(result.coverage).toBe(0);
+    expect(result.unknownMass).toBe(0.75);
+    mass(result);
+  });
+  it("counts a line that is answered until it gets too rare as prepared, at any range", async () => {
+    const nodes = tree([["e4", "e5", "Nf3", "Nc6", "Bc4"]]);
+    for (const maxDepth of [2, 5, 16]) {
+      const result = await scan(nodes, { maxDepth, minReach: 0.8 });
+      expect(result).toMatchObject({ coverage: 0.75, gapMass: 0.25, unknownMass: 0 });
       mass(result);
     }
+  });
+  it("finds the prepared position when the opponent reaches it by another order of moves", async () => {
+    const nodes = tree([["d4", "Nf6", "c4", "e6", "Nc3"], ["d4", "e6", "c4"]]);
+    const result = await scan(nodes, { maxDepth: 4, provider: provider((c) => c.moveNumber() === 1
+      ? [{ move_uci: "g8f6", probability: 0.5 }, { move_uci: "e7e6", probability: 0.5 }]
+      : [{ move_uci: c.get("e6") ? "g8f6" : "e7e6", probability: 1 }]) });
+    expect(result).toMatchObject({ coverage: 1, gaps: [] });
   });
   it("uses the same limited frontier when the mainline prediction is cached", async () => {
     const nodes = tree([["e4", "e5", "Nf3"], ["d4"]]);

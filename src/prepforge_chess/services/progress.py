@@ -122,29 +122,6 @@ def _unique_cards(root: OpeningNode, color: Color, seen: Optional[set[str]]) -> 
             yield node
 
 
-def due_forecast(
-    root: OpeningNode,
-    color: Color,
-    progress_by_id: Dict[str, TrainingProgress],
-    *,
-    now: Optional[datetime] = None,
-    horizon_hours: int = 24,
-    seen: Optional[set[str]] = None,
-) -> int:
-    """Trainable nodes that are not due yet but fall due within the next
-    ``horizon_hours`` — the session-summary "X reviews land tomorrow" line."""
-    now = now or _now()
-    count = 0
-    for node in _unique_cards(root, color, seen):
-        progress = progress_by_id.get(node.id)
-        if progress is None or progress.due_at is None:
-            continue
-        due_at = progress.due_at
-        if now < due_at and (due_at - now).total_seconds() <= horizon_hours * 3600:
-            count += 1
-    return count
-
-
 def due_outlook(
     root: OpeningNode,
     color: Color,
@@ -155,10 +132,11 @@ def due_outlook(
     seen: Optional[set[str]] = None,
 ) -> Dict[str, Any]:
     """Reviewed moves due by now, by the end of the player's day and within a
-    week (cumulative) — Train Home's FSRS outlook — plus ``next``, the soonest
-    review still ahead (None when none is scheduled)."""
-    week_end = now + timedelta(days=7)
-    out: Dict[str, Any] = {"now": 0, "today": 0, "week": 0, "next": None}
+    week (cumulative), those of the day after (``tomorrow``), and ``next``, the
+    soonest review still ahead (None when none is scheduled). Train Home and the
+    Result both read this."""
+    tomorrow_end, week_end = day_end + timedelta(days=1), now + timedelta(days=7)
+    out: Dict[str, Any] = {"now": 0, "today": 0, "tomorrow": 0, "week": 0, "next": None}
     for node in _unique_cards(root, color, seen):
         progress = progress_by_id.get(node.id)
         if progress is None or progress.attempts <= 0 or progress.due_at is None:
@@ -166,6 +144,7 @@ def due_outlook(
         due_at = progress.due_at
         out["now"] += due_at <= now
         out["today"] += due_at <= day_end
+        out["tomorrow"] += day_end < due_at <= tomorrow_end
         out["week"] += due_at <= week_end
         if due_at > now and (out["next"] is None or due_at < out["next"]):
             out["next"] = due_at
@@ -174,38 +153,17 @@ def due_outlook(
 
 @dataclass(frozen=True)
 class RepertoireHealth:
+    """Each card is weak, due, learning, untrained or none of these. ``mastered``
+    is about memory alone: a mastered move whose review came up is also ``due``."""
     trainable: int
     mastered: int
     weak: int
     due: int
     learning: int
     untrained: int
-    mastery_pct: int
-    shallow_lines: int
 
     def to_dict(self) -> Dict[str, int]:
         return asdict(self)
-
-
-def _count_shallow_lines(root: OpeningNode, color: Color) -> int:
-    """Leaf lines with fewer than two own-side prepared moves — i.e. branches
-    that peter out too early to be real preparation."""
-    shallow = 0
-
-    def visit(node: OpeningNode, own_moves: int) -> None:
-        nonlocal shallow
-        enabled = [c for c in node.children if c.is_enabled]
-        own = own_moves + (1 if _is_trainable(node, color) else 0)
-        if not enabled:
-            if own < 2:
-                shallow += 1
-            return
-        for child in enabled:
-            visit(child, own)
-
-    for child in (c for c in root.children if c.is_enabled):
-        visit(child, 0)
-    return shallow
 
 
 def compute_health(
@@ -214,25 +172,22 @@ def compute_health(
     progress_by_id: Dict[str, TrainingProgress],
     *,
     now: Optional[datetime] = None,
-    states: Optional[Dict[str, str]] = None,
     seen: Optional[set[str]] = None,
 ) -> RepertoireHealth:
     now = now or _now()
     counts = {state: 0 for state in MASTERY_STATES}
+    mastered = 0
     for node in _unique_cards(root, color, seen):
-        state = states[node.id] if states is not None else node_mastery(progress_by_id.get(node.id), now=now)
-        counts[state] += 1
-    trainable = sum(counts.values())
-    mastery_pct = round(counts[MASTERY_MASTERED] / trainable * 100) if trainable else 0
+        progress = progress_by_id.get(node.id)
+        counts[node_mastery(progress, now=now)] += 1
+        mastered += progress is not None and is_mastered(progress)
     return RepertoireHealth(
-        trainable=trainable,
-        mastered=counts[MASTERY_MASTERED],
+        trainable=sum(counts.values()),
+        mastered=mastered,
         weak=counts[MASTERY_WEAK],
         due=counts[MASTERY_DUE],
         learning=counts[MASTERY_LEARNING],
         untrained=counts[MASTERY_UNTRAINED],
-        mastery_pct=mastery_pct,
-        shallow_lines=_count_shallow_lines(root, color),
     )
 
 

@@ -2,18 +2,20 @@
 from dataclasses import replace
 from datetime import timedelta
 
+from api_helpers import drop_nodes, store_node
 from ids import tid
 from test_lichess_departure_misses import _summary
 from test_training_smart import NOW, _claim, _due, _repository
 
 from prepforge_chess.api.routers.train import smart_summary
+from prepforge_chess.api.routers.workspace import _reassign_ids
 from prepforge_chess.core.models import Color, training_card_key
 from prepforge_chess.services.opening_builder import CreateRepertoireRequest, OpeningBuilderService
 from prepforge_chess.services.repertoire_export import RepertoireExportService
 from prepforge_chess.services.scheduler import decode_card
 from prepforge_chess.services.training_smart import SmartTrainingService
 from prepforge_chess.services.workflows import (
-    delete_repertoire_subtree, record_forgotten_move_as_training_miss, record_game_training_evidence,
+    record_forgotten_move_as_training_miss, record_game_training_evidence,
 )
 
 
@@ -52,7 +54,7 @@ def test_sync_shares_one_state_and_history_across_orders_and_deletion():
     assert len(list(repo.iter_owner_training_progress(OWNER))) == 1
     assert [r["card_key"] for r in repo.iter_owner_train_reviews(OWNER)] == [left.card_key] * 2
     for rep, node in (a, b):
-        delete_repertoire_subtree(repo, rep, [node])
+        drop_nodes(repo, rep, [node])
     recreated = _line(repo, FIRST)
     assert repo.load_training_progress(*recreated, owner_user_id=OWNER).attempts == 2
 
@@ -112,7 +114,7 @@ def test_same_tree_transposition_uses_enabled_path_and_ignores_prepared_labels()
             opponent = node.id
     repo.save_training_progress(rep, _due(first), owner_user_id=OWNER)
     assert repo.mastery_counts_by_repertoire(OWNER)[rep]["trainable"] == 5
-    builder.disable_branch(rep, first)
+    store_node(repo, first, is_enabled=0)
     assert repo.mastery_counts_by_repertoire(OWNER)[rep]["due"] == 1
     service = SmartTrainingService(repo, OWNER)
     session = service.start_or_resume(rep, session_size=1)
@@ -146,11 +148,16 @@ def test_imported_pgn_and_package_derive_the_card_from_the_played_line():
     exporter = RepertoireExportService()
     pgn, _ = exporter.import_tree_pgn("1. d4 Nf6 2. Nf3 d5 3. c4 *", name="Imported", color=Color.WHITE)
     package = exporter.export_package(pgn)
-    last = next(n for n in package["nodes"] if n["move"] and n["move"]["uci"] == "c2c4")
-    last["move"].update(fen_before=pgn.root_fen, side_to_move="black")
+    # An older backup spelled out positions; wrong ones must not count.
+    package["nodes"][-1].update(
+        fen=pgn.root_fen, side_to_move="black",
+        move={"uci": package["nodes"][-1].pop("uci"), "fen_before": pgn.root_fen, "side_to_move": "black"},
+    )
     restored = exporter.import_package(package)
+    _reassign_ids(restored)
     repo.save_repertoire(restored, owner_user_id=OWNER)
-    progress = repo.load_training_progress(restored.id, last["id"], owner_user_id=OWNER)
+    (last,) = [n for n in restored.root_node.walk() if n.move and n.move.uci == "c2c4"]
+    progress = repo.load_training_progress(restored.id, last.id, owner_user_id=OWNER)
     assert progress.attempts == 3
     assert progress.card_key == repo.load_training_progress(*a, owner_user_id=OWNER).card_key
 

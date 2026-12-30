@@ -110,6 +110,50 @@ describe("Settings → Account", () => {
     expect(name).toMatch(/^prepforge-export-\d{4}-\d{2}-\d{2}\.json$/);
   });
 
+  it("asks for the password only when the email changes, and only of a password account", async () => {
+    const inputs = [];
+    const ok = nodeStub();
+    const overlay = {
+      set innerHTML(value) {
+        this.html = String(value);
+        inputs.push(...[...this.html.matchAll(/<input name="(\w+)"[^>]* value="([^"]*)"/g)]
+          .map(([, name, value]) => ({ ...nodeStub(), name, value })));
+      },
+      listeners: {},
+      querySelector: (sel) => (sel === '[data-form="ok"]' ? ok : inputs.find((i) => sel.includes(`"${i.name}"`)) || nodeStub()),
+      querySelectorAll: () => inputs,
+      addEventListener(name, fn) { this.listeners[name] = fn; },
+      removeEventListener: vi.fn(), setAttribute: vi.fn(), hasAttribute: () => true, showModal: vi.fn(), close: vi.fn(), remove: vi.fn(),
+    };
+    globalThis.document = {
+      getElementById: () => null, createElement: () => overlay, body: { append: vi.fn() },
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    };
+    const postJson = vi.fn().mockResolvedValue({ email: "typo@b.com" });
+    const appState = { signedIn: true, account: { email: "tpyo@b.com", displayName: "Al", hasPassword: true } };
+    const section = createAccountSection({
+      appState, postJson, api: async () => ({ display_name: "Al" }), setStatus: vi.fn(), showConfirmModal: vi.fn(),
+    });
+    const done = section.actions.rename();
+    const field = (name) => inputs.find((i) => i.name === name);
+    const label = { hidden: true };
+    field("current_password").closest = () => label;
+    field("email").value = "Tpyo@b.com";
+    overlay.listeners.input();
+    expect(label.hidden).toBe(true);
+    field("email").value = "typo@b.com";
+    overlay.listeners.input();
+    expect(label.hidden).toBe(false);
+    const press = ok.addEventListener.mock.calls[0][1];
+    await press();
+    expect(postJson).not.toHaveBeenCalled();
+    field("current_password").value = "audit-pass";
+    await press();
+    await done;
+    expect(postJson).toHaveBeenCalledWith("/api/auth/email", { email: "typo@b.com", current_password: "audit-pass" });
+    expect(appState.account.email).toBe("typo@b.com");
+  });
+
   // The API caps passwords at 200 chars (ChangePasswordRequest). Without the
   // matching maxlength, a long passphrase passed client validation and came back
   // as a bare "Request failed (422)" that names no field.

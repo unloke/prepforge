@@ -2,6 +2,7 @@ from itertools import islice
 
 import pytest
 
+from api_helpers import store_node
 from prepforge_chess.core.board import Board
 from prepforge_chess.core.chess_core import STARTING_FEN
 from prepforge_chess.core.models import (
@@ -9,13 +10,14 @@ from prepforge_chess.core.models import (
     MoveSource,
 )
 from prepforge_chess.core.limits import (
-    MAX_ADD_MOVES_BATCH,
+    MAX_PLAN_CHANGES,
     MAX_PLAN_DEPTH,
     MAX_PLAN_PV_LENGTH,
 )
 from prepforge_chess.services.opening_builder import (
     CreateRepertoireRequest,
     OpeningBuilderService,
+    _engine_eval_from_payload,
 )
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
@@ -67,7 +69,7 @@ def test_generate_cannot_override_a_selected_engine_mainline():
     root_id = rep.root_node.id
     a = builder.add_move(rep.id, root_id, "e2e4", source=MoveSource.GENERATED_STOCKFISH)
     b = builder.add_move(rep.id, root_id, "d2d4", source=MoveSource.GENERATED_STOCKFISH)
-    builder.set_as_mainline(rep.id, b.id)
+    store_node(repository, b.id, is_mainline=1)
     with pytest.raises(ValueError, match="unknown plan change"):
         builder.apply_generation_plan(rep.id, root_id, {
             "changes": [{"action": "set_mainline", "nodeRef": a.id}]
@@ -81,7 +83,7 @@ def test_generate_rejects_a_branch_disabled_since_preview():
     rep = builder.create_repertoire(CreateRepertoireRequest(name="Disabled", color=Color.WHITE))
     root = rep.root_node.id
     node = builder.add_move(rep.id, root, "e2e4")
-    builder.disable_branch(rep.id, node.id)
+    store_node(repository, node.id, is_enabled=0)
     for parent, move in [(root, "e2e4"), (node.id, "e7e5")]:
         with pytest.raises(ValueError, match="disabled|Enable the branch"):
             builder.apply_generation_plan(rep.id, root, {"changes": [{
@@ -89,41 +91,6 @@ def test_generate_rejects_a_branch_disabled_since_preview():
                 "source": "generated_stockfish", "tempId": "tmp-1",
             }]})
     assert not repository.load_repertoire(rep.id).root_node.children[0].children
-
-
-def test_node_operations_update_tree_metadata():
-    repository, builder = _builder()
-    repertoire = builder.create_repertoire(CreateRepertoireRequest(name="Ops", color=Color.WHITE))
-    first = builder.add_move(repertoire.id, repertoire.root_node.id, "e2e4")
-    second = builder.add_move(repertoire.id, repertoire.root_node.id, "d2d4")
-
-    builder.set_as_mainline(repertoire.id, second.id)
-    builder.mark_prepared(repertoire.id, second.id, True)
-    builder.add_comment(repertoire.id, second.id, "Preferred line")
-    builder.add_tag(repertoire.id, second.id, "demo")
-
-    loaded = repository.load_repertoire(repertoire.id)
-    assert loaded is not None
-    children = {child.id: child for child in loaded.root_node.children}
-    assert not children[first.id].is_mainline
-    assert children[second.id].is_mainline
-    assert children[second.id].is_user_prepared_move
-    assert children[second.id].comment == "Preferred line"
-    assert children[second.id].tags == ["demo"]
-
-
-def test_disable_branch_is_recursive():
-    repository, builder = _builder()
-    repertoire = builder.create_repertoire(CreateRepertoireRequest(name="Filters", color=Color.WHITE))
-    first = builder.add_move(repertoire.id, repertoire.root_node.id, "e2e4", is_mainline=True)
-    reply = builder.add_move(repertoire.id, first.id, "e7e5")
-    builder.add_move(repertoire.id, reply.id, "g1f3", tags=["trap"])
-
-    builder.disable_branch(repertoire.id, reply.id)
-
-    loaded = repository.load_repertoire(repertoire.id)
-    enabled = {node.move.san if node.move else "root": node.is_enabled for node in loaded.root_node.walk()}
-    assert enabled == {"root": True, "e4": True, "e5": False, "Nf3": False}
 
 
 # --- Phase 3c: apply_generation_plan (browser submits a plan, server applies) ---
@@ -426,10 +393,36 @@ def test_apply_plan_persists_large_legal_tree():
             board.pop()
 
     add_branches(root_id, 7)
+    assert len(changes) > MAX_PLAN_CHANGES
+    with pytest.raises(ValueError, match="more than"):
+        builder.apply_generation_plan(rep.id, root_id, {"changes": changes})
+    del changes[MAX_PLAN_CHANGES:]
     _, summary = builder.apply_generation_plan(rep.id, root_id, {"changes": changes})
-    assert summary.added_nodes == len(changes) > 2000
+    assert summary.added_nodes == MAX_PLAN_CHANGES
     root = repository.load_repertoire(rep.id).root_node
     assert len(builder._index_subtree(root)[0]) == len(changes) + 1
+
+
+def test_apply_plan_keeps_the_answer_another_device_gave_meanwhile():
+    repository, builder = _builder()
+    rep = _white_repertoire(builder)
+    root_id = rep.root_node.id
+    e4 = builder.add_move(rep.id, root_id, "e2e4")
+    nc6 = builder.add_move(rep.id, e4.id, "b8c6")
+    builder.add_move(rep.id, nc6.id, "g1f3")
+    _, summary = builder.apply_generation_plan(rep.id, root_id, {"changes": [
+        _planned_add("tmp-1", e4.id, "b8c6"),
+        _planned_add("tmp-2", "tmp-1", "d2d4"),
+        _planned_add("tmp-3", "tmp-2", "d7d5"),
+        _planned_add("tmp-4", e4.id, "e7e5"),
+        _planned_add("tmp-5", "tmp-4", "g1f3"),
+    ]})
+    e4 = repository.load_repertoire(rep.id).root_node.children[0]
+    assert {reply.move.uci: [n.move.uci for n in reply.children] for reply in e4.children} == {
+        "b8c6": ["g1f3"], "e7e5": ["g1f3"],
+    }
+    assert summary.added_nodes == 2
+    assert builder.applied_plan_id_map.keys() == {"tmp-1", "tmp-4", "tmp-5"}
 
 
 def test_apply_plan_rejects_too_deep_temp_chain_without_persisting():
@@ -504,169 +497,14 @@ def test_apply_plan_rejects_out_of_range_probability():
     assert repository.load_repertoire(rep.id).root_node.children == []
 
 
-# --- Phase 1: add_moves_batch (local-first Build flush, MANUAL moves) ---
-
-
-def _knight_chain_moves(root_id, length):
-    # A legal, arbitrarily deep line of {tempId, parentRef, uci} dicts: knights
-    # shuffle, each link parenting onto the previous tempId (one deep chain).
-    white = ["g1f3", "f3g1"]
-    black = ["g8f6", "f6g8"]
-    moves = []
-    parent = root_id
-    for i in range(length):
-        uci = white[(i // 2) % 2] if i % 2 == 0 else black[(i // 2) % 2]
-        temp = "tmp-{0}".format(i + 1)
-        moves.append({"tempId": temp, "parentRef": parent, "uci": uci})
-        parent = temp
-    return moves
-
-
-def test_add_moves_batch_chains_tempids_and_returns_id_map():
-    repository, builder = _builder()
-    rep = _white_repertoire(builder)
-    root_id = rep.root_node.id
-
-    moves = [
-        {"tempId": "tmp-1", "parentRef": root_id, "uci": "e2e4"},
-        {"tempId": "tmp-2", "parentRef": "tmp-1", "uci": "e7e5"},  # parents on sibling
-    ]
-    _rep, summary, id_map = builder.add_moves_batch(rep.id, moves)
-    assert summary.added_nodes == 2
-    assert set(id_map) == {"tmp-1", "tmp-2"}
-    assert not any(v.startswith("tmp-") for v in id_map.values())  # all real ids
-
-    loaded = repository.load_repertoire(rep.id)
-    e4 = loaded.root_node.children[0]
-    assert e4.id == id_map["tmp-1"]
-    assert e4.move.uci == "e2e4"
-    assert e4.source is MoveSource.MANUAL
-    assert e4.is_mainline is True
-    assert e4.is_user_prepared_move is True  # White move in a White repertoire
-    assert "prepared" in e4.tags
-    e5 = e4.children[0]
-    assert e5.id == id_map["tmp-2"]
-    assert e5.move.uci == "e7e5"
-    assert e5.source is MoveSource.MANUAL
-    assert e5.is_user_prepared_move is False  # Black move != White repertoire color
-    assert e5.tags == []
-
-
-def test_add_moves_batch_recomputes_first_enabled_child_as_mainline():
-    repository, builder = _builder()
-    rep = _white_repertoire(builder)
-    root_id = rep.root_node.id
-    moves = [
-        {"tempId": "tmp-1", "parentRef": root_id, "uci": "e2e4"},
-        {"tempId": "tmp-2", "parentRef": root_id, "uci": "d2d4"},
-    ]
-    builder.add_moves_batch(rep.id, moves)
-    loaded = repository.load_repertoire(rep.id)
-    mainline = {c.move.uci: c.is_mainline for c in loaded.root_node.children}
-    assert mainline == {"e2e4": True, "d2d4": False}
-
-
-def test_add_moves_batch_dedupes_existing_child_without_duplicate():
-    repository, builder = _builder()
-    rep = _white_repertoire(builder)
-    root_id = rep.root_node.id
-    manual = builder.add_move(
-        rep.id, root_id, "e2e4", is_mainline=True, is_user_prepared_move=True
-    )
-
-    _rep, summary, id_map = builder.add_moves_batch(
-        rep.id, [{"tempId": "tmp-1", "parentRef": root_id, "uci": "e2e4"}]
-    )
-    assert summary.added_nodes == 0
-    assert id_map == {"tmp-1": manual.id}  # tmp resolves to the existing node
-
-    loaded = repository.load_repertoire(rep.id)
-    assert len(loaded.root_node.children) == 1  # no duplicate
-
-
-def test_add_moves_batch_rejects_illegal_move_without_persisting():
-    repository, builder = _builder()
-    rep = _white_repertoire(builder)
-    root_id = rep.root_node.id
-    moves = [
-        {"tempId": "tmp-1", "parentRef": root_id, "uci": "e2e4"},
-        {"tempId": "tmp-2", "parentRef": "tmp-1", "uci": "e2e5"},  # illegal
-    ]
-    with pytest.raises(ValueError):
-        builder.add_moves_batch(rep.id, moves)
-    # All-or-nothing: the legal first move never lands either.
-    assert repository.load_repertoire(rep.id).root_node.children == []
-
-
-def test_add_moves_batch_drops_moves_under_a_missing_parent():
-    """A parent that is not in the tree was deleted by a write this batch was not
-    built on: the delete wins, the move and its batch children are skipped."""
-    repository, builder = _builder()
-    rep = _white_repertoire(builder)
-    _rep, _summary, id_map = builder.add_moves_batch(rep.id, [
-        {"tempId": "tmp-1", "parentRef": "does-not-exist", "uci": "e2e4"},
-        {"tempId": "tmp-2", "parentRef": "tmp-1", "uci": "e7e5"},
-    ])
-    assert id_map == {}
-    assert builder.dropped_temp_ids == ["tmp-1", "tmp-2"]
-    assert repository.load_repertoire(rep.id).root_node.children == []
-
-
-def test_add_moves_batch_rejects_too_many_without_persisting():
-    repository, builder = _builder()
-    rep = _white_repertoire(builder)
-    root_id = rep.root_node.id
-    moves = [
-        {"tempId": "tmp-{0}".format(i), "parentRef": root_id, "uci": "e2e4"}
-        for i in range(MAX_ADD_MOVES_BATCH + 1)
-    ]
-    with pytest.raises(ValueError):
-        builder.add_moves_batch(rep.id, moves)
-    assert repository.load_repertoire(rep.id).root_node.children == []
-
-
-def test_add_moves_batch_rejects_too_deep_chain_but_accepts_at_limit():
-    repository, builder = _builder()
-    rep = _white_repertoire(builder)
-    root_id = rep.root_node.id
-
-    over = _knight_chain_moves(root_id, MAX_PLAN_DEPTH + 1)
-    with pytest.raises(ValueError):
-        builder.add_moves_batch(rep.id, over)
-    assert repository.load_repertoire(rep.id).root_node.children == []
-
-    at_limit = _knight_chain_moves(root_id, MAX_PLAN_DEPTH)
-    _rep, summary, _id_map = builder.add_moves_batch(rep.id, at_limit)
-    assert summary.added_nodes == MAX_PLAN_DEPTH
-
-
-def test_add_moves_batch_requires_well_formed_temp_id():
-    repository, builder = _builder()
-    rep = _white_repertoire(builder)
-    root_id = rep.root_node.id
-    # tempId without the 'tmp-' prefix is rejected (parity with apply-plan).
-    with pytest.raises(ValueError):
-        builder.add_moves_batch(
-            rep.id, [{"tempId": "x-1", "parentRef": root_id, "uci": "e2e4"}]
-        )
-    # Duplicate tempId is rejected.
-    with pytest.raises(ValueError):
-        builder.add_moves_batch(
-            rep.id,
-            [
-                {"tempId": "tmp-1", "parentRef": root_id, "uci": "e2e4"},
-                {"tempId": "tmp-1", "parentRef": root_id, "uci": "d2d4"},
-            ],
-        )
-    assert repository.load_repertoire(rep.id).root_node.children == []
-
-
 def test_apply_plan_rejects_malformed_engine_eval():
     repository, builder = _builder()
     rep = _white_repertoire(builder)
     root_id = rep.root_node.id
 
     # pv too long.
+    with pytest.raises(ValueError, match="too long"):
+        _engine_eval_from_payload({"engine": "x" * 121, "depth": 1, "score_cp": 1})
     long_pv = {"engine": "x", "pv": ["e2e4"] * (MAX_PLAN_PV_LENGTH + 1)}
     with pytest.raises(ValueError):
         builder.apply_generation_plan(

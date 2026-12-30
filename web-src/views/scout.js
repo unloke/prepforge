@@ -20,7 +20,6 @@ import {
   handleScoutColorTabKeydown,
   handleScoutProfileClick,
   handleScoutResultsClick,
-  mergeEnginePatternsIntoSections,
   renderMiniBoardHtml as renderScoutMiniBoardHtml,
   renderScoutColorTabsHtml,
   renderScoutProfile,
@@ -37,7 +36,6 @@ import { bindScoutBoardScrub } from "./scout-board.js";
 import { sameFetchSources } from "./shared/source-composer.js";
 
 const SCOUT_E2E_BUILD_ENABLED = import.meta.env.VITE_ENABLE_SCOUT_E2E === "1";
-import { engineScanPatterns } from "../scout-engine.js";
 import {
   SCOUT_ERR_NO_GAMES,
   SCOUT_SCORING_VERSION,
@@ -47,7 +45,7 @@ import {
 
 import {
   SCOUT_STREAM_BATCH, failedSources, recordStreamResults, scoutErrorHtml,
-  scoutLabel, scoutSourceFailureMessage, scoutStreamCapNoteHtml, sourcesToStream, streamWindow,
+  bulletOnly, scoutLabel, scoutSourceFailureMessage, scoutStreamCapNoteHtml, sourcesToStream, streamWindow,
 } from "./scout-sources.js";
 import { createScoutSession, createScoutState, noteRepeatedGame, restoreScoutRun, scoutRunSnapshot, settleRefresh } from "./scout-session.js";
 import { captureScoutViewState, restoreScoutViewState, scoutEngineProgressLabel, scoutEngineProgressPct } from "./scout-render-state.js";
@@ -394,10 +392,9 @@ export function createScoutView(deps) {
       scoutState.lookups[oppColor === "white" ? "black" : "white"],
       {
         speedFilter: scoutState.activeSpeed,
-        enginePatterns: engineScanPatterns(scoutState.engineByColor?.[oppColor]),
+        enginePatterns: engineScanForColor(oppColor)?.patterns || null,
         explorerReads: scoutState.explorerByColor?.[oppColor] || null,
         engineAgg: engineAggForColor(oppColor),
-        engineScan: engineScanForColor(oppColor),
         personalizedPlan: scoutState.personalizedPlan?.[oppColor] || null,
         planState: isStreaming() ? "streaming" : scoutState.twinState,
         trie: liveTrieForColor(oppColor),
@@ -426,11 +423,6 @@ export function createScoutView(deps) {
     if (whiteReport.sectionData) scoutState.sections.white = whiteReport.sectionData;
     const blackReport = buildSectionReport("black");
     if (blackReport.sectionData) scoutState.sections.black = blackReport.sectionData;
-    if (scoutState.engineByColor && Object.keys(scoutState.engineByColor).length) {
-      mergeEnginePatternsIntoSections(scoutState.sections, scoutState.engineByColor, {
-        speedFilter: scoutState.activeSpeed,
-      });
-    }
     // Built after the sections so a tab's count is the section's gameCount: the
     // raw per-colour total ignores the speed filter and counts games the trie
     // skips, which left the tab and the heading quoting different numbers.
@@ -442,7 +434,7 @@ export function createScoutView(deps) {
     });
     const sections = [whiteReport.html, blackReport.html].filter(Boolean);
     const progressHtml = html`<div id="scout-engine-progress" class="scout-engine-progress is-idle"></div>${
-      scoutStreamCapNoteHtml(scoutSession)}`;
+      scoutStreamCapNoteHtml(scoutSession, scoutState.games.length)}`;
     if (results) {
       const shownBefore = planRowKeys(results);
       paintSwap(results, sections.length
@@ -798,9 +790,11 @@ export function createScoutView(deps) {
       renderScoutReport({ force: true });
       engineAgg.schedule();
       bindScoutEvents();
+      const found = Object.values(state.sections).flatMap((section) => section.prepTargets)
+        .filter((row) => row.prepCategory === "mistake").length;
       notices.completeJob({
         title: "Deep scan done",
-        message: `Engine patterns for ${countOf(done, "colour")}`,
+        message: found ? countOf(found, "recurring mistake") : "No recurring mistakes",
       });
     } catch (error) {
       if (!canApplyDeepScan(opGen, state)) {
@@ -819,12 +813,12 @@ export function createScoutView(deps) {
   }
 
   // Only exposed when SCOUT_E2E_BUILD_ENABLED (see the returned API).
-  async function mountE2eRefutationScenario(scenarioId) {
-    const { SCOUT_E2E_REFUTATION_SCENARIOS, scoutE2eSeedGames, buildE2ePrepSection } = await import(
+  async function mountE2eScenario(scenarioId) {
+    const { SCOUT_E2E_SCENARIOS, scoutE2eSeedGames, buildE2ePrepSection } = await import(
       "../scout-e2e-fixtures.js"
     );
-    if (!SCOUT_E2E_REFUTATION_SCENARIOS[scenarioId]) {
-      throw new Error(`Unknown scout E2E refutation scenario: ${scenarioId}`);
+    if (!SCOUT_E2E_SCENARIOS.includes(scenarioId)) {
+      throw new Error(`Unknown scout E2E scenario: ${scenarioId}`);
     }
 
     await loadScoutModule();
@@ -860,7 +854,7 @@ export function createScoutView(deps) {
     scoutState.sections = { black: sectionData };
     updateScoutControls();
     const root = results.querySelector(".scout-section[data-scout-color='black']");
-    if (root) root.dataset.e2eRefutation = scenarioId;
+    if (root) root.dataset.e2eScenario = scenarioId;
     return { scenarioId, normalizedId: scenarioId };
   }
 
@@ -1090,6 +1084,7 @@ export function createScoutView(deps) {
             // Big accounts (thousands of games) arrive in batches instead of one
             // unbounded stream that locks the page.
             max: SCOUT_STREAM_BATCH,
+            bullet: bulletOnly(scoutState.games, username),
             onGame: (game) => {
               game.scoutUsername = username;
               return onScoutGame(game, session);
@@ -1309,7 +1304,7 @@ export function createScoutView(deps) {
     // Sources changed under a finished or running report (app.js).
     discardReport: resetScout,
     syncSources,
-    ...(SCOUT_E2E_BUILD_ENABLED ? { mountE2eRefutationScenario } : {}),
+    ...(SCOUT_E2E_BUILD_ENABLED ? { mountE2eScenario } : {}),
     preload: () => import("../scout.js"),
   };
 }

@@ -142,15 +142,13 @@ export function mountShow({ board, clock, stack, line, title }) {
 
   load();
   if (stillMotion()) time = length + FALL;
-  const sized = new ResizeObserver(measure);
-  sized.observe(stack);
-  sized.observe(reel);
-  measure();
-  let last = null;
-  clock.every((now) => {
+  let last = null, running = false;
+  const step = (now) => {
+    // Reduced motion: nothing moves, so nothing ticks.
+    if (stillMotion()) return running = false;
     const passed = now - (last ?? now);
     last = now;
-    if (grip || focus || stillMotion()) return true;
+    if (grip || focus) return true;
     if (held > 0) { held -= passed; return true; }
     if (home) {
       home += passed / HOME_MS;
@@ -165,6 +163,17 @@ export function mountShow({ board, clock, stack, line, title }) {
     }
     paint();
     return true;
-  });
+  };
+  // Asked again whenever the board gets its size back, so the setting can change meanwhile.
+  function run() {
+    if (running || stillMotion()) return;
+    running = true;
+    last = null;
+    clock.every(step);
+  }
+  const sized = new ResizeObserver(() => { measure(); run(); });
+  sized.observe(stack);
+  sized.observe(reel);
+  measure();
   return { play() {} };
 }

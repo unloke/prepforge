@@ -4,12 +4,14 @@ from __future__ import annotations
 from contextlib import contextmanager, nullcontext
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
 from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.engine import Connection
 from prepforge_chess.core.models import Color, EngineEvaluation, MoveSource, OpeningNode, Repertoire
 from prepforge_chess.storage import codec
 from prepforge_chess.storage import sa_tables as t
+from prepforge_chess.storage.id_type import is_id
+from prepforge_chess.storage.grants import grant_holds, granted_to
 from prepforge_chess.storage.prep_trees import first_choices, prep_scope
 from prepforge_chess.storage.repositories.common import _bool_to_int, _insert, _int_to_bool, _json_dump, _json_load, _upsert
 from prepforge_chess.storage.repositories.evaluations import EvaluationRepository
@@ -41,6 +43,9 @@ class RepertoireQuotaExceeded(RuntimeError):
 # this reloads the tree instead of catching up op by op.
 OPS_KEPT = 100
 OPS_TRIM_EVERY = 20
+# Conversation is logged beside the edits but counted apart, so that a busy one
+# never pushes an edit out of what its owner can still restore.
+DISCUSSION_OPS = ("discussion", "discussion_update")
 
 _NODE_IN_CHUNK = 400
 _NODE_UPSERT_CHUNK = 40
@@ -51,6 +56,7 @@ _OP_NODE_DEFAULTS: Dict[str, Any] = {
     "card_key": None,
     "engine_evaluation_id": None,
     "maia_probability": None,
+    "sibling_order": None,
     "is_mainline": 0,
     "is_user_prepared_move": 0,
     "is_enabled": 1,
@@ -63,6 +69,18 @@ _OP_NODE_DEFAULTS: Dict[str, Any] = {
     "typical_plan": None,
     "source": "manual",
 }
+
+
+def _number_children(root: OpeningNode, parents: Optional[set] = None) -> None:
+    """Give each child that has no place yet the one after the sibling before it."""
+    for node in root.walk():
+        if parents is not None and node.id not in parents:
+            continue
+        last = -1
+        for child in node.children:
+            if child.sibling_order is None and last >= 0:
+                child.sibling_order = last + 1
+            last = max(last, child.sibling_order or 0)
 
 
 def compact_op_node_row(row: Mapping[str, Any]) -> Dict[str, Any]:
@@ -140,8 +158,10 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         expected = self._expected_revisions.get(repertoire_id)
         if expected is not None:
             stmt = stmt.where(t.repertoires.c.revision == expected)
+        # The Library lists what was edited last first; a message is not an edit.
+        edited = {} if discussion_id else {"updated_at": datetime.now(timezone.utc)}
         current = conn.scalar(
-            stmt.values(revision=t.repertoires.c.revision + 1).returning(t.repertoires.c.revision)
+            stmt.values(revision=t.repertoires.c.revision + 1, **edited).returning(t.repertoires.c.revision)
         )
         if expected is not None:
             if current is None:
@@ -190,10 +210,11 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             created_at=datetime.now(timezone.utc),
         ))
         if current % OPS_TRIM_EVERY == 0:
-            conn.execute(delete(t.repertoire_ops).where(
-                t.repertoire_ops.c.repertoire_id == repertoire_id,
-                t.repertoire_ops.c.revision <= current - OPS_KEPT,
-            ))
+            ops = t.repertoire_ops.c
+            for one_sort in (ops.kind.in_(DISCUSSION_OPS), ops.kind.not_in(DISCUSSION_OPS)):
+                mine = (ops.repertoire_id == repertoire_id) & one_sort
+                beyond = select(ops.revision).where(mine).order_by(ops.revision.desc()).offset(OPS_KEPT).limit(1)
+                conn.execute(delete(t.repertoire_ops).where(mine, ops.revision <= beyond.scalar_subquery()))
         return current
 
     @staticmethod
@@ -247,6 +268,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         one is saved. The count runs inside the write transaction, after the
         insert, so two concurrent creates cannot both pass a stale count."""
         now = datetime.now(timezone.utc)
+        self.op_actor = self.op_actor or owner_user_id
         with self.engine.begin() as conn:
             if max_owned is not None and conn.dialect.name == "postgresql":
                 # SQLite already serialises writers; Postgres needs a per-owner lock.
@@ -282,6 +304,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             ).scalar_one() > max_owned:
                 raise RepertoireQuotaExceeded(max_owned)  # rolls the insert back
             pos_cache: Dict[str, int] = {}
+            _number_children(repertoire.root_node)
             rows = self._build_opening_node_rows(
                 conn, repertoire.root_node.walk(), repertoire.color, pos_cache
             )
@@ -342,46 +365,12 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             ).mappings().all()
         return [dict(row) for row in rows]
 
-    def update_opening_nodes(self, repertoire_id: str, changes: List[Dict[str, Any]]) -> None:
-        """Update only the supplied fields on existing nodes in one transaction."""
-        if not changes:
-            return
-        with self.edit_transaction() as conn:
-            before = self._node_rows(conn, repertoire_id, [change["id"] for change in changes])
-            groups: Dict[str, Dict[str, Any]] = {}
-            for change in changes:
-                values = {key: value for key, value in change.items() if key != "id"}
-                key = _json_dump(values)
-                group = groups.setdefault(key, {"values": values, "ids": []})
-                group["ids"].append(change["id"])
-            for group in groups.values():
-                conn.execute(
-                    update(t.opening_nodes)
-                    .where(t.opening_nodes.c.id.in_(group["ids"]))
-                    .where(t.opening_nodes.c.repertoire_id == repertoire_id)
-                    .values(**group["values"])
-                )
-            self.bump_revision(conn, repertoire_id, nodes=[change["id"] for change in changes], before=before)
-
-    def set_node_annotations(self, repertoire_id: str, node_id: str, arrows: List[str], circles: List[str]) -> None:
-        with self.edit_transaction() as conn:
-            before = self._node_rows(conn, repertoire_id, [node_id])
-            changed = conn.execute(update(t.opening_nodes).where(
-                t.opening_nodes.c.id == node_id,
-                t.opening_nodes.c.repertoire_id == repertoire_id,
-            ).values(
-                arrows_json=_json_dump(arrows) if arrows else None,
-                circles_json=_json_dump(circles) if circles else None,
-            ))
-            if changed.rowcount != 1:
-                raise NodeGone(node_id)
-            self.bump_revision(conn, repertoire_id, nodes=[node_id], before=before)
-
     def save_changed_nodes(
         self, repertoire: Repertoire, nodes: List[OpeningNode], *, receipt: Optional[tuple] = None,
     ) -> None:
+        """Persist changed or new nodes; a new one takes the place after its siblings."""
         repertoire_id = repertoire.id
-        """Persist changed or new nodes without walking the rest of the tree."""
+        _number_children(repertoire.root_node, {node.parent_id for node in nodes if node.sibling_order is None})
         if not nodes:
             if receipt is not None:
                 with self.edit_transaction() as conn:
@@ -417,7 +406,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             conn.execute(
                 update(t.repertoires)
                 .where(t.repertoires.c.id == repertoire_id)
-                .values(**fields, updated_at=datetime.now(timezone.utc))
+                .values(**fields)
             )
             self.bump_revision(conn, repertoire_id, meta=True, metadata_before=before)
 
@@ -439,7 +428,9 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         """
         nodes: Dict[str, OpeningNode] = {}
         arriving_uci: Dict[str, Optional[str]] = {}
-        for row in node_rows:
+        main: Dict[str, OpeningNode] = {}
+        # Reading in no order let an updated row change places on PostgreSQL.
+        for row in sorted(node_rows, key=lambda row: (row["sibling_order"] or 0, -row["is_mainline"], row["id"])):
             arriving_uci[row["id"]] = row["uci"]
             nodes[row["id"]] = OpeningNode(
                 id=row["id"],
@@ -450,6 +441,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 side_to_move=Color.WHITE,
                 engine_evaluation=evals.get(row["engine_evaluation_id"]),
                 maia_probability=row["maia_probability"],
+                sibling_order=row["sibling_order"],
                 stored_card_key=row["card_key"],
                 is_mainline=_int_to_bool(row["is_mainline"]),
                 is_user_prepared_move=_int_to_bool(row["is_user_prepared_move"]),
@@ -463,6 +455,15 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 typical_plan=row["typical_plan"],
                 source=MoveSource(row["source"]),
             )
+            # One main move per position, an enabled one if there is any.
+            node, rival = nodes[row["id"]], main.get(row["parent_id"])
+            if node.is_mainline and node.parent_id:
+                if rival is None or node.is_enabled and not rival.is_enabled:
+                    main[node.parent_id] = node
+                    if rival is not None:
+                        rival.is_mainline = False
+                else:
+                    node.is_mainline = False
 
         if hydrate:
             root_node = codec.hydrate_opening_tree(rep_row["root_fen"], nodes, arriving_uci)
@@ -473,7 +474,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         if rep_row["root_node_id"] and rep_row["root_node_id"] in nodes:
             root_node = nodes[rep_row["root_node_id"]]
 
-        repertoire = Repertoire(
+        return Repertoire(
             id=rep_row["id"],
             name=rep_row["name"],
             color=Color(rep_row["color"]),
@@ -483,8 +484,6 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             tags=_json_load(rep_row["tags_json"], []),
             is_active=_int_to_bool(rep_row["is_active"]),
         )
-        repertoire._cached_health = _json_load(rep_row["health_json"], None)
-        return repertoire
 
     def load_repertoire(
         self, repertoire_id: str, owner_user_id: Optional[str] = None,
@@ -512,6 +511,47 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 if include_evaluations else {}
             )
         return self._repertoire_from_rows(rep_row, node_rows, evals, hydrate=hydrate)
+
+    def load_lines(
+        self, repertoire_id: str, node_ids: Iterable[str], *, below: Iterable[str] = (), beside: bool = True,
+    ) -> tuple[Repertoire, Set[str]]:
+        """The tree reduced to ``node_ids`` and what is above them; ``beside`` adds the
+        moves next to and right under each, ``below`` the whole line under its ids.
+        Also returns the ids whose replies were all read. The cost follows the lines
+        asked for, not the size of the tree. Raises ``ValueError`` if it is gone."""
+        nodes = t.opening_nodes
+        conn = self._edit_connection
+        with nullcontext(conn) if conn is not None else self.engine.connect() as conn:
+            rep_row = self._edit_repertoire_row if conn is self._edit_connection else conn.execute(
+                select(t.repertoires).where(t.repertoires.c.id == repertoire_id)).mappings().first()
+            if rep_row is None:
+                raise ValueError("repertoire not found: {0}".format(repertoire_id))
+            mine = nodes.c.repertoire_id == repertoire_id
+            asked = {node_id for node_id in node_ids if is_id(node_id)}
+            up = select(nodes.c.id, nodes.c.parent_id).where(
+                mine, nodes.c.id.in_({rep_row["root_node_id"], *asked})).cte(recursive=True)
+            up = up.union(select(nodes.c.id, nodes.c.parent_id).join(up, nodes.c.id == up.c.parent_id))
+            rows = {row["id"]: row for row in conn.execute(
+                select(nodes).where(nodes.c.id.in_(select(up.c.id)))).mappings()}
+            whole: Set[str] = set()
+            if beside:
+                whole = {near for node_id in asked & rows.keys() for near in (node_id, rows[node_id]["parent_id"]) if near}
+                rows.update((row["id"], row) for row in conn.execute(
+                    select(nodes).where(nodes.c.parent_id.in_(whole))).mappings())
+            roots = {node_id for node_id in below if node_id in rows}
+            if roots:
+                down = select(nodes.c.id).where(mine, nodes.c.id.in_(roots)).cte(recursive=True)
+                down = down.union(select(nodes.c.id).join(down, nodes.c.parent_id == down.c.id))
+                lines = conn.execute(select(nodes).where(nodes.c.id.in_(select(down.c.id)))).mappings().all()
+                rows.update((row["id"], row) for row in lines)
+                whole.update(row["id"] for row in lines)
+            evals = self._load_evaluations(conn, [row["engine_evaluation_id"] for row in rows.values()])
+        return self._repertoire_from_rows(rep_row, list(rows.values()), evals), whole
+
+    def count_nodes(self, repertoire_id: str) -> int:
+        nodes = t.opening_nodes.c
+        with self.engine.connect() as conn:
+            return conn.scalar(select(func.count()).where(nodes.repertoire_id == repertoire_id))
 
     def training_scope(self, user_id: str) -> List[tuple[str, bool]]:
         """(repertoire id, shared), preserving the scheduler's stable order."""
@@ -589,10 +629,9 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 t.repertoires.c.notes,
                 t.repertoires.c.tags_json,
                 t.repertoires.c.is_active,
-                t.repertoires.c.health_json,
                 t.repertoires.c.revision,
                 or_(t.repertoires.c.share_enabled == 1, select(t.repertoire_access.c.id).where(
-                    t.repertoire_access.c.repertoire_id == t.repertoires.c.id
+                    t.repertoire_access.c.repertoire_id == t.repertoires.c.id, grant_holds(),
                 ).exists()).label("shared"),
             )
             .where(t.repertoires.c.owner_user_id == owner_user_id)
@@ -600,17 +639,9 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         )
         with self.engine.connect() as conn:
             rows = conn.execute(stmt).mappings().all()
-            # Every mastery category can change at a due-time boundary.
             mastery_counts = self.mastery_counts_by_repertoire(owner_user_id, conn=conn)
         out = []
         for row in rows:
-            health = _json_load(row["health_json"], None)
-            if health is not None:
-                health = dict(health)
-                health.update(mastery_counts.get(row["id"], {
-                    "trainable": 0, "mastered": 0, "learning": 0, "due": 0,
-                    "weak": 0, "untrained": 0, "mastery_pct": 0,
-                }))
             out.append(
                 {
                     "id": row["id"],
@@ -621,59 +652,13 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                     "tags": _json_load(row["tags_json"], []),
                     "is_active": _int_to_bool(row["is_active"]),
                     "shared": bool(row["shared"]),
-                    # Cached coverage summary (NULL until the rep is first
-                    # opened/trained) with live mastery counts.
-                    "health": health,
+                    "health": mastery_counts.get(row["id"], {
+                        "trainable": 0, "mastered": 0, "learning": 0, "due": 0, "weak": 0, "untrained": 0,
+                    }),
                     "revision": int(row["revision"] or 0),
                 }
             )
         return out
-
-    def set_repertoire_health(
-        self, repertoire_id: str, health: Optional[Dict[str, Any]],
-        *, expected_cache: Optional[Dict[str, Any]] = None, cache_snapshot: bool = False,
-    ) -> None:
-        """Persist the denormalized health summary for the dashboard list. Called
-        from the spots that already compute health off a loaded tree (Build payload,
-        train summary), so it adds a single cheap UPDATE and no extra tree walk."""
-        if cache_snapshot:
-            # The loaded cache value is an optimistic fence: a later cache
-            # writer or tree mutation makes this update a no-op, in one SQL.
-            with self.engine.begin() as conn:
-                conn.execute(update(t.repertoires).where(
-                    t.repertoires.c.id == repertoire_id,
-                    t.repertoires.c.revision == health["revision"],
-                    t.repertoires.c.health_json.is_not_distinct_from(
-                        _json_dump(expected_cache) if expected_cache is not None else None
-                    ),
-                ).values(health_json=_json_dump(health)))
-            return
-        with self.engine.begin() as conn:
-            # Serialize cache writers on the same repertoire row. SQLite's no-op
-            # UPDATE takes its write lock; PostgreSQL locks this row until commit.
-            conn.execute(update(t.repertoires).where(
-                t.repertoires.c.id == repertoire_id
-            ).values(health_json=t.repertoires.c.health_json))
-            row = conn.execute(select(
-                t.repertoires.c.revision, t.repertoires.c.health_json
-            ).where(t.repertoires.c.id == repertoire_id)).first()
-            if row is None:
-                return
-            if health is not None and health.get("revision") is not None:
-                if health["revision"] != row[0]:
-                    return
-                previous = _json_load(row[1], {}) or {}
-                if (previous.get("revision") == health["revision"]
-                        and previous.get("computed_at", "") > health.get("computed_at", "")):
-                    return
-            conn.execute(
-                update(t.repertoires)
-                .where(t.repertoires.c.id == repertoire_id)
-                .where(t.repertoires.c.health_json.is_distinct_from(
-                    _json_dump(health) if health is not None else None
-                ))
-                .values(health_json=_json_dump(health) if health is not None else None)
-            )
 
     def list_repertoire_metas(
         self, owner_user_id: Optional[str] = None
@@ -791,11 +776,9 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         if meta["owner_user_id"] is not None and meta["owner_user_id"] == user_id:
             return meta, "owner"
         acc = t.repertoire_access
-        my_teams = select(t.team_members.c.team_id).where(t.team_members.c.user_id == user_id)
         with self.engine.connect() as conn:
             roles = conn.scalars(select(acc.c.role).where(
-                acc.c.repertoire_id == repertoire_id,
-                (acc.c.user_id == user_id) | acc.c.team_id.in_(my_teams),
+                acc.c.repertoire_id == repertoire_id, granted_to(user_id),
             )).all()
         return meta, max(roles, key=ROLE_RANK.__getitem__, default=None)
 
@@ -808,7 +791,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                        t.users.c.display_name, t.users.c.email)
                 .select_from(acc.outerjoin(t.teams, t.teams.c.id == acc.c.team_id)
                              .outerjoin(t.users, t.users.c.id == acc.c.user_id))
-                .where(acc.c.repertoire_id == repertoire_id)
+                .where(acc.c.repertoire_id == repertoire_id, grant_holds())
                 .order_by(acc.c.team_id.is_(None), acc.c.created_at)
             ).mappings().all()
             user_ids = [r["user_id"] for r in rows if r["user_id"]]
@@ -862,14 +845,14 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         role comes from (``None`` for a direct grant), newest first."""
         acc = t.repertoire_access
         reps = t.repertoires
-        my_teams = select(t.team_members.c.team_id).where(t.team_members.c.user_id == user_id)
         with self.engine.connect() as conn:
             rows = conn.execute(
                 select(reps.c.id, reps.c.name, reps.c.color, reps.c.owner_user_id,
-                       t.users.c.display_name.label("owner_name"), acc.c.team_id, acc.c.role)
+                       t.users.c.display_name.label("owner_name"), t.users.c.email.label("owner_email"),
+                       acc.c.team_id, acc.c.role)
                 .select_from(acc.join(reps, reps.c.id == acc.c.repertoire_id)
                              .outerjoin(t.users, t.users.c.id == reps.c.owner_user_id))
-                .where((acc.c.user_id == user_id) | acc.c.team_id.in_(my_teams))
+                .where(granted_to(user_id))
                 .where(reps.c.owner_user_id.is_distinct_from(user_id))
                 .order_by(reps.c.updated_at.desc(), acc.c.team_id.is_not(None))
             ).mappings().all()
@@ -880,6 +863,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 best[r["id"]] = {
                     "id": r["id"], "name": r["name"], "color": r["color"],
                     "owner_user_id": r["owner_user_id"], "owner_display_name": r["owner_name"],
+                    "owner_email": r["owner_email"],
                     "team_id": r["team_id"], "role": r["role"],
                 }
         return list(best.values())
@@ -893,7 +877,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 select(t.repertoires.c.id, t.repertoires.c.name, t.repertoires.c.color,
                        t.repertoires.c.owner_user_id, acc.c.role, t.repertoires.c.root_fen)
                 .select_from(acc.join(t.repertoires, t.repertoires.c.id == acc.c.repertoire_id))
-                .where(acc.c.team_id == team_id)
+                .where(acc.c.team_id == team_id, grant_holds())
                 .order_by(t.repertoires.c.updated_at.desc())
             ).mappings().all()
             covers = first_choices(conn, {r["id"]: r["root_fen"] for r in rows})
@@ -926,33 +910,43 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         Activity snapshots in other repertoires may still use shared evaluations.
         Callers archive what the dashboard counts first
         (``services.workflows.delete_repertoire_and_archive_training``)."""
+        conn.execute(delete(t.train_attempt_receipts).where(t.train_attempt_receipts.c.session_id.in_(
+            select(t.training_sessions.c.id).where(t.training_sessions.c.repertoire_id == repertoire_id)
+        )))
         conn.execute(delete(t.repertoires).where(t.repertoires.c.id == repertoire_id))
 
-    def remove_opening_nodes(self, conn: Connection, repertoire_id: str, node_ids: List[str]) -> None:
-        """Delete nodes (their subtrees and progress cascade) and log the op.
-        References that don't cascade must be released first, or the delete
-        trips a FOREIGN KEY constraint
-        (``services.workflows.delete_repertoire_subtree``)."""
-        before = self._node_rows(conn, repertoire_id, node_ids)
+    def remove_opening_nodes(
+        self, conn: Connection, repertoire_id: str, node_ids: List[str], *, promoted: Iterable[str] = (),
+    ) -> None:
+        """Delete nodes (their subtrees cascade) and log the op. ``promoted`` take
+        over as the main move where the deleted one was it."""
+        promoted = list(promoted)
+        before = self._node_rows(conn, repertoire_id, [*node_ids, *promoted])
         conn.execute(
             delete(t.opening_nodes).where(
                 t.opening_nodes.c.repertoire_id == repertoire_id,
                 t.opening_nodes.c.id.in_(node_ids),
             )
         )
-        self.bump_revision(conn, repertoire_id, removed=node_ids, before=before)
+        if promoted:
+            conn.execute(update(t.opening_nodes).where(t.opening_nodes.c.id.in_(promoted)).values(is_mainline=1))
+        self.bump_revision(conn, repertoire_id, nodes=promoted, removed=node_ids, before=before)
 
     def node_repertoire_ids(
-        self, conn: Connection, repertoire_ids: Optional[Iterable[str]], node_ids: Iterable[Optional[str]]
+        self, conn: Connection, repertoire_ids: Optional[Iterable[str]], node_ids: Iterable[Optional[str]],
+        *, keep: bool = False,
     ) -> Dict[str, str]:
         """Which repertoire each live node belongs to (node id -> repertoire id),
-        limited to ``repertoire_ids`` unless that is None."""
+        limited to ``repertoire_ids`` unless that is None. ``keep`` holds them in
+        place until the caller's transaction ends: a delete waits for it."""
         stmt = select(t.opening_nodes.c.id, t.opening_nodes.c.repertoire_id).where(
             t.opening_nodes.c.id.in_(list(node_ids)),
             t.opening_nodes.c.card_key.is_not(None),
         )
         if repertoire_ids is not None:
             stmt = stmt.where(t.opening_nodes.c.repertoire_id.in_(list(repertoire_ids)))
+        if keep:
+            stmt = stmt.with_for_update(read=True, key_share=True)
         return dict(conn.execute(stmt).all())
 
     @staticmethod
@@ -968,6 +962,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             "card_key": node.card_key if node.move and node.move.side_to_move is color else None,
             "engine_evaluation_id": engine_evaluation_id,
             "maia_probability": node.maia_probability,
+            "sibling_order": node.sibling_order,
             "is_mainline": _bool_to_int(node.is_mainline),
             "is_user_prepared_move": _bool_to_int(node.is_user_prepared_move),
             "is_enabled": _bool_to_int(node.is_enabled),

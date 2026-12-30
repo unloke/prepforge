@@ -9,7 +9,7 @@ function setup(upcoming) {
   const el = { hidden: true, innerHTML: "", querySelectorAll: () => (upcoming.length ? buttons : []) };
   vi.stubGlobal("document", { getElementById: () => el });
   const editRepertoire = vi.fn();
-  const next = createLibraryNext({ api: async () => ({ next_session: { upcoming } }), localDateString: () => "2026-01-01", editRepertoire, renderers });
+  const next = createLibraryNext({ api: async () => ({ next_session: { upcoming } }), playerDayQuery: () => "local_date=2026-01-01&utc_offset=0", editRepertoire, renderers });
   return { el, next, editRepertoire, buttons };
 }
 afterEach(() => vi.unstubAllGlobals());

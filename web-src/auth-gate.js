@@ -186,6 +186,13 @@ export function stripSignedInParam(href) {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
+// What the return from Google has to say, or "".
+export function signInNotice(href) {
+  return /[?&]signed_in=password_ended(?:[&#]|$)/.test(String(href))
+    ? "This account now signs in with Google. Its old password no longer works."
+    : "";
+}
+
 export function isAuthError(error) {
   return !!error && (error.status === 401 || error.authRequired === true);
 }

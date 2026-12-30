@@ -22,7 +22,8 @@ export function showTrainModuleLoadFailure(error, retry) {
       try { await retry(); } catch (retryError) { showTrainModuleLoadFailure(retryError, retry); }
     };
   }
-  setStatusError(error.message);
+  // The page says it; an ended session needs the sign-in dialog.
+  if (error.authRequired) setStatusError(error.message);
 }
 
 export function retryTrainEntry(isActive, enter, onFailure = showTrainModuleLoadFailure) {

@@ -1,9 +1,9 @@
 import { html } from '../html.js';
+import { shortMoment } from '../dates.js';
 import { modalDialog, openModal } from '../core/dialog.js';
 import { HISTORY_LIMITS, readTrainingHistory, runSummary } from '../train-history.js';
 import './train-history.css';
 
-const DATE = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const MODES = { smart: 'Due queue', all_lines: 'Rehearse', play: 'Practice' };
 const modeLabel = run => `${MODES[run.mode]}${run.blitz ? ' · Blitz' : ''}`;
 
@@ -29,7 +29,7 @@ function lead(run) {
   const figure = (value, label, attr, cls = '') =>
     html`<div class="th-figure ${cls}"><b ${attr}>${value}</b><span>${label}</span></div>`;
   return html`<section class="th-lead" aria-label="Latest run">
-    <div class="th-lead-head"><span class="th-lead-label">Latest</span><span class="th-when">${modeLabel(run)} · <time datetime="${run.finishedAt}">${DATE.format(new Date(run.finishedAt))}</time></span></div>
+    <div class="th-lead-head"><span class="th-lead-label">Latest</span><span class="th-when">${modeLabel(run)} · <time datetime="${run.finishedAt}">${shortMoment(run.finishedAt)}</time></span></div>
     <h3 class="th-name" title="${runName(run)}">${runName(run)}</h3>
     <div class="th-figures">
       <div class="th-figure is-lead"><b data-history-first-try>${pctText(run, scored)}</b><span>${scoreLabel(run, scored)}</span></div>
@@ -44,7 +44,7 @@ const row = run => {
   const scored = score(run);
   const tip = run.mode === 'play' ? scoreLabel(run, scored) : `${run.cards} moves · ${scoreLabel(run, scored)} · ${run.mistakes} missed · ${run.skipped} skipped`;
   const content = html`<span class="th-run-main"><b class="th-name" title="${runName(run)}">${runName(run)}</b>
-      <span class="th-when">${modeLabel(run)} · <time datetime="${run.finishedAt}">${DATE.format(new Date(run.finishedAt))}</time></span></span>
+      <span class="th-when">${modeLabel(run)} · <time datetime="${run.finishedAt}">${shortMoment(run.finishedAt)}</time></span></span>
     <span class="th-run-score"><b>${pctText(run, scored)}</b><span>${scoreLabel(run, scored)}</span></span>`;
   return html`<li>${run.mode === 'play' && typeof run.pgn === 'string' && run.pgn.trim()
     ? html`<button type="button" class="th-run th-open" title="${tip}" data-open-practice="${run.id}">${content}</button>`

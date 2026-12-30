@@ -13,7 +13,7 @@ import { createTrainPreview, paintTrainHomeLoading, paintTrainListingLoading, pa
 import { dueMeta, dueStartState, outlookHtml, outlookShape, paintDisc, roundRing, waitingMoves } from "./train-due.js";
 export { dueIn, dueMeta, dueStartState, outlookHtml, outlookShape } from "./train-due.js";
 import { appState, trainState, boards } from "../core/state.js";
-import { api, currentOwnerId, localDateString, setStatusError } from "../core/api.js";
+import { api, currentOwnerId, playerDayQuery, setStatusError } from "../core/api.js";
 import { showConfirmModal } from "../core/modals.js";
 import { acceptRepertoireListing, fetchRepertoireListing } from "../repertoire-listing.js";
 import { ensureSession, lichessAccounts } from "../account-entry.js";
@@ -23,8 +23,7 @@ import { confirmAbandonGame } from "../train-play.js";
 import { cancelLuckyDiscovery, cancelLuckyPractice } from "../train-lucky-control.js";
 import { applyPlayBookPick, refreshCachedOpponentTwins } from "../train-twin.js";
 
-const { switchView, syncWorkspaceUrl } = shell;
-const { flushTrainSync } = persistence;
+const { switchView, syncWorkspaceUrl } = shell, { flushTrainSync } = persistence;
 
 // Train is one loop, Home → Session → Result, shared by the Due queue, line
 // rehearsal and practice games. This module owns the loop's chrome: which
@@ -41,9 +40,8 @@ export const PLAY_COLOR_KEY = "prepforge.play_color";
 
 const MODE_NAMES = { smart: "Due queue", all_lines: "Rehearse", play: "Practice" };
 const BOOK_NAMES = { explorer: "Lichess explorer", maia: "Maia", repertoire: "my repertoires", twin: "scouted opponent" };
-let cachedOpponentTwins = [];
 const KIND_NAMES = { weak: "Weak", due: "Due", new: "New", polish: "Polish" };
-let preview;
+let preview, cachedOpponentTwins = [];
 const ROW_ERROR_IDS = { smart: "train-due-error", all_lines: "train-rehearse-error", play: "train-play-error" };
 const rowErrors = {};
 
@@ -62,14 +60,16 @@ function repertoireListingKnown(state = appState) {
 }
 
 function paintRowErrors() {
+  const dueError = !isSignedIn() ? ""
+    : !repertoireListingKnown() && trainState.trainRepertoireOptionsError ? "Couldn't load your repertoires."
+      : allTrainable().length > 0 && preview?.failed(previewUrl()) ? "Couldn't load the queue. Start still works." : "";
   for (const [mode, id] of Object.entries(ROW_ERROR_IDS)) {
     const el = document.getElementById(id);
-    const optionsError = mode === "smart" && isSignedIn() && !repertoireListingKnown() && trainState.trainRepertoireOptionsError ? "Couldn't load your repertoires." : "";
-    const text = rowErrors[mode] || optionsError || (mode === "smart" && isSignedIn() && allTrainable().length > 0 && preview?.failed(previewUrl()) ? "Couldn't load the queue. Start still works." : "");
+    const text = rowErrors[mode] || (mode === "smart" ? dueError : "");
     el.hidden = !text;
     el.textContent = text;
   }
-  const retry = document.getElementById("train-due-retry"); if (retry) retry.hidden = !(isSignedIn() && !repertoireListingKnown() && trainState.trainRepertoireOptionsError);
+  const retry = document.getElementById("train-due-retry"); if (retry) retry.hidden = !dueError;
 }
 
 export function createTrainHome(sessionEntries) {
@@ -250,7 +250,7 @@ export function invalidateTrainPreview() {
 function previewUrl() {
   const id = trainState.trainScope?.repertoireId;
   const scope = id ? `repertoire_id=${encodeURIComponent(id)}` : "mixed=true";
-  return `/api/train/smart/summary?${scope}&preview=true&local_date=${encodeURIComponent(localDateString())}&utc_offset=${-new Date().getTimezoneOffset()}`;
+  return `/api/train/smart/summary?${scope}&preview=true&${playerDayQuery()}`;
 }
 
 function setChip(id, text, disabled = false) {
@@ -479,7 +479,8 @@ export async function loadTrainRepertoireOptions() {
       }
     } catch (error) {
       if (current() && !repertoireListingKnown(state)) trainState.trainRepertoireOptionsError = error.message || "Could not load repertoires";
-      if (current()) setStatusError(error.message);
+      // The row says so; an ended session needs the sign-in dialog.
+      if (current() && error.authRequired) setStatusError(error.message);
     }
   }
   if (!current()) return; const key = playRepertoireStorageKey();
@@ -527,10 +528,12 @@ function bind() {
   $("restart-rehearse").addEventListener("click", () => openTrain({ mode: "all_lines", repertoireId: trainState.trainingRepertoireId, fresh: true }));
   $("start-play").addEventListener("click", () => openTrain({ mode: "play" }));
   $("train-due-retry").addEventListener("click", () => void loadTrainRepertoireOptions());
-  $("feeling-lucky").addEventListener("click", async () => { if (await openTrain({ mode: "play", autostart: false })) void session.onFeelingLucky(); });
+  const openRandom = async () => { if (await openTrain({ mode: "play", autostart: false })) void session.onFeelingLucky(); };
+  $("feeling-lucky").addEventListener("click", openRandom);
   $("train-back").addEventListener("click", () => void leaveToHome());
   $("train-summary-home").addEventListener("click", () => void leaveToHome());
   $("train-summary-new").addEventListener("click", () => {
+    if (trainState.play?.luckyReason) return openRandom();
     const mode = trainState.trainMode || "smart";
     void openTrain({ mode, repertoireId: mode === "smart" ? trainState.trainScope?.repertoireId : trainState.trainingRepertoireId });
   });

@@ -10,7 +10,6 @@ from __future__ import annotations
 from typing import Any, Dict, Iterable, Optional
 
 from prepforge_chess.core.models import EngineEvaluation, OpeningNode, Repertoire
-from prepforge_chess.storage import codec
 from prepforge_chess.storage.ports import RepertoireReader
 
 _EMPTY_SUMMARY = {"added_nodes": 0, "updated_nodes": 0, "high_probability_unprepared": 0}
@@ -59,6 +58,7 @@ def opening_node_to_json(node: OpeningNode, depth: int) -> Dict[str, Any]:
         "comment": node.comment,
         "arrows": list(node.arrows),
         "circles": list(node.circles),
+        **({"order": node.sibling_order} if node.sibling_order else {}),
     }
 
 
@@ -106,19 +106,15 @@ def build_workspace_changes(
     """The part of the Build payload a change feed needs: the current state of
     ``node_ids`` (those still in the tree) and the tree size.
 
-    Loads the tree structurally and replays SAN/FEN only along the paths to the
-    written nodes, so a catch-up after a one-move edit doesn't serialize (or
-    replay) the whole tree. Node JSON matches ``build_workspace_payload``.
-    Raises ``ValueError`` if the repertoire does not exist."""
+    Reads only the paths to the written nodes, so a catch-up after a one-move
+    edit costs the same in a small tree and a large one. Node JSON matches
+    ``build_workspace_payload``. Raises ``ValueError`` if the repertoire does not
+    exist."""
     revision = repository.repertoire_reply_revision(repertoire_id)
-    repertoire = repository.load_repertoire(repertoire_id, hydrate=False)
-    if repertoire is None:
-        raise ValueError("repertoire not found: {0}".format(repertoire_id))
-    walked = list(repertoire.root_node.walk_with_depth())
     wanted = set(node_ids)
-    codec.hydrate_opening_paths(repertoire.root_node, wanted)
+    repertoire, _ = repository.load_lines(repertoire_id, wanted, beside=False)
     return {
-        "nodes_total": len(walked),
+        "nodes_total": repository.count_nodes(repertoire_id),
         "revision": revision,
-        "nodes": [opening_node_to_json(node, depth) for node, depth in walked if node.id in wanted],
+        "nodes": [opening_node_to_json(node, depth) for node, depth in repertoire.root_node.walk_with_depth() if node.id in wanted],
     }

@@ -1,5 +1,6 @@
 // All export consumers on this page share one slot, held until the body
-// (including a streamed Scout export) is consumed, cancelled or timed out.
+// (including a streamed Scout export) is consumed, cancelled or timed out. A
+// `long` read (Scout's hundreds of games) lets every waiting short one go first.
 export class LichessRateLimited extends Error {
   constructor(retryInMs) {
     super("Lichess is busy. Try again shortly.");
@@ -10,7 +11,8 @@ export class LichessRateLimited extends Error {
 }
 
 export function createLichessQueue(now = Date.now) {
-  let turn = Promise.resolve(), cooldownUntil = 0;
+  const waiting = [];
+  let busy = false, cooldownUntil = 0;
   function check(response) {
     if (response.status === 429) {
       const seconds = Number(response.headers?.get?.("retry-after"));
@@ -20,16 +22,26 @@ export function createLichessQueue(now = Date.now) {
     }
     return response;
   }
-  return (task, signal) => {
-    const run = turn.then(() => {
-      signal?.throwIfAborted?.();
-      const remaining = cooldownUntil - now();
-      if (remaining > 0) throw new LichessRateLimited(remaining);
-      return task(check);
-    });
-    turn = run.catch(() => {});
-    return run;
-  };
+  async function run({ task, signal }) {
+    signal?.throwIfAborted?.();
+    const remaining = cooldownUntil - now();
+    if (remaining > 0) throw new LichessRateLimited(remaining);
+    return task(check);
+  }
+  async function drain() {
+    if (busy) return;
+    busy = true;
+    while (waiting.length) {
+      const job = waiting.shift();
+      await run(job).then(job.resolve, job.reject);
+    }
+    busy = false;
+  }
+  return (task, signal, { long = false } = {}) => new Promise((resolve, reject) => {
+    const ahead = long ? -1 : waiting.findIndex((job) => job.long);
+    waiting.splice(ahead < 0 ? waiting.length : ahead, 0, { task, signal, long, resolve, reject });
+    void drain();
+  });
 }
 
 export const queueLichess = createLichessQueue();

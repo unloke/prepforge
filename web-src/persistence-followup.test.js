@@ -1,6 +1,7 @@
 import { html } from "./html.js";
 import { analysisHistoryResult } from "./analyze-orient.js";
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { api } from './core/api.js';
 import { createSettingsActions } from './settings-actions.js';
 const source = appSource();
 function compile(marker, deps, prelude = '') {
@@ -10,23 +11,6 @@ function compile(marker, deps, prelude = '') {
 }
 function deferred() { let resolve, reject; const promise = new Promise((a,b) => {resolve=a; reject=b;}); return {promise,resolve,reject}; }
 const noop = () => {};
-it('production annotation wrapper advances the open revision only past its own write', async () => {
-  const node = {arrows: [], circles: []};
-  const appState = {build: {repertoire_id: 'r',revision:4},buildCurrentNodeId:'n',buildNodeById:new Map([['n',node]]),buildPending:[],buildPendingDeletes:[]};
-  const replies = [{revision:5},{revision:7}]; // another device wrote revision 6 in between
-  const api = vi.fn(async (_path, options) => {
-    expect(JSON.parse(options.body)).not.toHaveProperty('base_revision');
-    return replies.shift();
-  });
-  const postJson = (path, body, options) => api(path, { method: 'POST', body: JSON.stringify(body || {}), ...options });
-  const postBuildWrite = compile('async function postBuildWrite(', {...asSlices(appState), postJson,announceBuildWrite:noop,currentOwnerId:()=> "owner"});
-  const save = compile('async function saveBuildAnnotations(', {...asSlices(appState), postBuildWrite,currentOwnerId:()=> 'owner',activeViewName:()=> 'build',isBuildReadOnly:()=>false,
-    hardFlushBuild:async()=>{},resolveBuildId:id=>id,boards:{build:{setAnnotations:noop}},setStatusError:vi.fn(),pokeBuildLive:noop});
-  await save(['Ga1a2'],[]);
-  expect(appState.build.revision).toBe(5);
-  await save(['Ga1a3'],[]);
-  expect(appState.build.revision).toBe(5); // revision 6 is unseen: the change feed fills it
-});
 it.each([false,true])('Settings reads wait for pending write (failure=%s)', async (failure) => {
   const post = deferred(); const appState = {signedIn:true,settings:{stockfish_depth:12}};
   const depthChanged = vi.fn(async()=>{});
@@ -49,7 +33,7 @@ it.each([false,true])('Settings reads wait for pending write (failure=%s)', asyn
 it.each(['success','failure'])('History ignores old owner %s responses',async(outcome)=>{
   const response=deferred(),appState={ownerGeneration:1,pendingAnalysisDeletes:new Set()};let owner='A';
   const host={setAttribute() {}, get innerHTML() { return this._html ?? ''; }, set innerHTML(value) { this._html = String(value); },querySelector:()=>null,querySelectorAll:()=>[]};
-  const load=compile('async function loadAnalysisHistory(',{...asSlices(appState), currentOwnerId:()=>owner,document:{getElementById:()=>host},api:()=>response.promise,localDayOf:String,paintShape:()=>false,rememberShape:()=>{}},'let analysisHistorySeq=0,historyFreshFor=null,historySaves=0;');
+  const load=compile('async function loadAnalysisHistory(',{...asSlices(appState), currentOwnerId:()=>owner,document:{getElementById:()=>host},api:()=>response.promise,shortDate:String,paintShape:()=>false,rememberShape:()=>{}},'let analysisHistorySeq=0,historyFreshFor=null,historySaves=0;');
   const pending=load();owner='B';appState.ownerGeneration++;host.innerHTML='';
   if(outcome==='success') response.resolve({analyses:[{game_id:'A',white:'Private'}]});else response.reject(Error('A error'));
   await pending;expect(String(host.innerHTML)).toBe('');
@@ -58,7 +42,7 @@ it('History follows cursors, deduplicates games and retains scroll',async()=>{
   let click;const button={addEventListener:(_t,fn)=>{click=fn;}};
   const host={setAttribute() {}, get innerHTML() { return this._html ?? ''; }, set innerHTML(value) { this._html = String(value); },scrollTop:77,querySelector:()=>button,querySelectorAll:()=>[]};
   const api=vi.fn().mockResolvedValueOnce({analyses:[{game_id:'one'}],next_cursor:'next'}).mockResolvedValueOnce({analyses:[{game_id:'one'},{game_id:'two'}]});
-  const load=compile('async function loadAnalysisHistory(',{...asSlices({pendingAnalysisDeletes:new Set()}), currentOwnerId:()=> 'A',document:{getElementById:()=>host},api,localDayOf:String,paintShape:()=>false,rememberShape:()=>{}},'let analysisHistorySeq=0,historyFreshFor=null,historySaves=0;');
+  const load=compile('async function loadAnalysisHistory(',{...asSlices({pendingAnalysisDeletes:new Set()}), currentOwnerId:()=> 'A',document:{getElementById:()=>host},api,shortDate:String,paintShape:()=>false,rememberShape:()=>{}},'let analysisHistorySeq=0,historyFreshFor=null,historySaves=0;');
   await load();expect(String(host.innerHTML)).toContain('Load more');await click();
   expect(api).toHaveBeenLastCalledWith('/api/analyses?cursor=next');
   expect(host.innerHTML.match(/data-game-id="one"/g)).toHaveLength(1);
@@ -67,7 +51,7 @@ it('History follows cursors, deduplicates games and retains scroll',async()=>{
 it('switching Teams removes old action handlers even when the new detail fails',async()=>{
   const elements=new Map();const el=id=>{if(!elements.has(id))elements.set(id,{get innerHTML() { return this._html ?? ''; }, set innerHTML(value) { this._html = String(value); },querySelectorAll:()=>[]});return elements.get(id);};
   el('team-detail-delete').onclick=vi.fn();const response=deferred();
-  const open=compile('async function openTeamDetail(',{...asSlices({teams:[{id:'B',name:'Knights',role:'admin',member_count:2}]}), teamRoleLabel:r=>r,currentOwnerId:()=> 'owner',document:{getElementById:el},renderTeamsList:noop,api:()=>response.promise,teamsView:null,paintShape:()=>false,TEAM_PANELS:[],formatDay:()=> '',renderTeamInviteFooter:()=>{},syncTeamActions:()=>{}},'let teamDetailSeq=0;');
+  const open=compile('async function openTeamDetail(',{...asSlices({teams:[{id:'B',name:'Knights',role:'admin',member_count:2}]}), teamRoleLabel:r=>r,currentOwnerId:()=> 'owner',document:{getElementById:el},renderTeamsList:noop,api:()=>response.promise,teamsView:null,paintShape:()=>false,memberPlaces:()=>'',TEAM_PANELS:[],renderTeamInviteFooter:()=>{},syncTeamActions:()=>{}},'let teamDetailSeq=0;');
   const pending=open('B');expect(el('team-detail-delete').onclick).toBeNull();expect(el('team-detail-delete').hidden).toBe(true);
   expect(el('team-detail-name').textContent).toBe('Knights');
   expect(el('team-add-member').hidden).toBe(false);expect(el('team-add-member').disabled).toBe(true);
@@ -112,7 +96,7 @@ it('recovery rechecks server confirmation after reload when local cleanup failed
   await refresh();expect(showAnalysisRetrySave).toHaveBeenCalledWith(expect.objectContaining({serverSaved:true}));
 });
 it('workspace restores local work before remote settings or dashboard resolve',async()=>{
-  const settings=deferred(),dashboard=deferred();const appState={buildPending:[],buildPendingDeletes:[]};
+  const settings=deferred(),dashboard=deferred();const appState={buildOps:[]};
   const restoreOutbox=vi.fn();const recovery=vi.fn(async()=>{});
   const run=compile('async function loadSignedInWorkspace(',{...asSlices(appState), currentOwnerId:()=> 'owner',settingsLazy:{load:async()=>({loadSettingsOnce:()=>settings.promise})},loadDashboard:()=>dashboard.promise,
     getStoredLichessUsername:()=>null,scheduleReplyMeasure:noop,refreshLichessStatus:async()=>{},syncTrainPickerVisibility:noop,syncReplayControls:noop,syncAnalysisHistoryDrawer:noop,renderBuilderTree:noop,restoreOutbox,refreshAnalyzeRecovery:recovery,
@@ -120,22 +104,9 @@ it('workspace restores local work before remote settings or dashboard resolve',a
   const pending=run();expect(restoreOutbox).toHaveBeenCalledOnce();await Promise.resolve();expect(recovery).toHaveBeenCalledOnce();
   settings.resolve();dashboard.resolve();await pending;
 });
-it('annotations send in-flight plus latest snapshot and never replay earlier drawings',async()=>{
-  const first=deferred(),last=deferred(),node={arrows:[],circles:[]},board={setAnnotations:vi.fn()};
-  const appState={build:{repertoire_id:'r',revision:1},buildCurrentNodeId:'n',buildNodeById:new Map([['n',node]])};
-  const postJson=vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(last.promise);
-  const save=compile('async function saveBuildAnnotations(',{...asSlices(appState), currentOwnerId:()=> 'owner',activeViewName:()=> 'build',isBuildReadOnly:()=>false,hardFlushBuild:async()=>{},resolveBuildId:id=>id,postBuildWrite:postJson,boards:{build:board},setStatusError:noop,pokeBuildLive:noop});
-  const a=save(['Ga1a2'],[]);await vi.waitFor(()=>expect(postJson).toHaveBeenCalledTimes(1));
-  const b=save(['Ga1a3'],[]),c=save(['Ga1a4'],[]);expect(node.arrows).toEqual(['Ga1a4']);
-  first.resolve({revision:2});await vi.waitFor(()=>expect(postJson).toHaveBeenCalledTimes(2));
-  expect(postJson.mock.calls[1][1]).toEqual({repertoire_id:'r',node_id:'n',arrows:['Ga1a4'],circles:[]});
-  expect(board.setAnnotations).not.toHaveBeenCalledWith(['Ga1a2'],[]);
-  last.reject(Error('offline'));await Promise.all([a,b,c]);
-  expect(node.arrows).toEqual(['Ga1a2']);expect(board.setAnnotations).toHaveBeenLastCalledWith(['Ga1a2'],[]);
-});
 it('download responses become Blob directly without text parsing',async()=>{
   const blob=new Blob(['{"large":true}']),text=vi.fn();
-  const api=compile('async function api(',{withRequestDeadline:async fn=>fn(new AbortController().signal),headersWithCsrf:async()=>({}),getCsrfToken:noop,CLIENT_ID_HEADER:'X-PF-Client',OUTBOX_TAB_ID:'tab',fetch:async()=>({ok:true,blob:async()=>blob,text})});
+  vi.stubGlobal('fetch',async()=>({ok:true,blob:async()=>blob,text}));onTestFinished(()=>vi.unstubAllGlobals());
   expect(await api('/api/account/export',{responseType:'blob',timeoutMs:300000})).toBe(blob);expect(text).not.toHaveBeenCalled();
 });
 it('a Settings read still runs after a write during lazy view loading',async()=>{

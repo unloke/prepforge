@@ -9,9 +9,6 @@ from prepforge_chess.core.chess_core import STARTING_FEN, ChessCore
 from prepforge_chess.core.models import (
     Color,
     EngineEvaluation,
-    Game,
-    GameResult,
-    MoveClassification,
     MoveSource,
     OpeningNode,
     Repertoire,
@@ -47,14 +44,6 @@ def test_game_round_trip_persists_full_move_identity():
 1. d4 Nf6 2. c4 e6 3. Nc3 Bb4 1/2-1/2
 """
     game = core.import_single_pgn(pgn)
-    game.moves[0].classification = MoveClassification.BEST
-    game.moves[0].engine_eval_after = EngineEvaluation(
-        engine="stockfish",
-        depth=12,
-        score_cp=28,
-        best_move_uci="d2d4",
-        pv=["d2d4", "g8f6"],
-    )
     game.moves[0].tags.append("queen_pawn")
 
     repo.save_game(game)
@@ -72,9 +61,6 @@ def test_game_round_trip_persists_full_move_identity():
         "f8b4",
     ]
     assert loaded.moves[0].fen_before == STARTING_FEN
-    assert loaded.moves[0].classification is MoveClassification.BEST
-    assert loaded.moves[0].engine_eval_after is not None
-    assert loaded.moves[0].engine_eval_after.score_cp == 28
     assert loaded.moves[0].tags == ["queen_pawn"]
 
 
@@ -86,7 +72,6 @@ def test_game_listing_batches_large_owner_and_retains_annotations():
     openings = [(white, black) for white in white_moves for black in black_moves]
     for i, (white, black) in enumerate(openings[:201]):
         game = core.import_single_pgn(f"1. {white} {black} *")
-        game.moves[0].engine_eval_after = EngineEvaluation(engine="stockfish", score_cp=15)
         game.moves[0].comment = "saved comment"
         game.id = tid(f"game-{i:04}")
         repo.save_game(game, owner_user_id=tid("owner"))
@@ -106,7 +91,6 @@ def test_game_listing_batches_large_owner_and_retains_annotations():
     assert len(statements) <= 10  # three batches, not 2-3 queries per game
     assert len({g.id for g in games}) == 201
     assert all(g.moves[0].comment == "saved comment" for g in games)
-    assert all(g.moves[0].engine_eval_after.score_cp == 15 for g in games)
 
 
 def test_corrupt_setting_is_visible_without_logging_value(caplog):
@@ -385,68 +369,38 @@ def test_game_persist_keeps_compact_moves_and_imported_pgn():
     assert "e4" in loaded.pgn
 
 
+def _save_evaluations(repo, *evaluations):
+    """Each saved in a transaction of its own; ``(fen, evaluation)`` pairs in, stored reads out."""
+    ids = []
+    for fen, evaluation in evaluations:
+        with repo.engine.begin() as conn:
+            ids.append(repo.save_engine_evaluations_batched(conn, [("e", evaluation, fen)])["e"])
+    with repo.engine.connect() as conn:
+        found = repo._load_evaluations(conn, ids)
+    return [found[i] for i in ids]
+
+
 def test_engine_eval_dedup_and_position_uniqueness():
-    core = ChessCore()
     repo = _repository()
-    ev = EngineEvaluation(
-        engine="stockfish",
-        depth=16,
-        nodes=1000,
-        time_ms=50,
-        score_cp=12,
-        best_move_uci="e2e4",
-        pv=["e2e4", "e7e5"],
-        wdl={"win": 0.3, "draw": 0.5, "loss": 0.2},
+    search = {"engine": "stockfish", "depth": 16, "nodes": 1000, "time_ms": 50, "best_move_uci": "e2e4",
+              "wdl": {"win": 0.3, "draw": 0.5, "loss": 0.2}}
+    first, second, again = _save_evaluations(
+        repo,
+        (STARTING_FEN, EngineEvaluation(**search, score_cp=12, pv=["e2e4", "e7e5"])),
+        (STARTING_FEN, EngineEvaluation(**search, score_cp=99, pv=["e2e4"])),
+        (STARTING_FEN, EngineEvaluation(**search, score_cp=12, pv=["e2e4", "e7e5"])),
     )
-    g1 = core.import_single_pgn("1. e4 e5 *")
-    g1.id = tid("g-eval-1")
-    g1.moves[0].engine_eval_before = ev
-    g2 = core.import_single_pgn("1. e4 c5 *")
-    g2.id = tid("g-eval-2")
-    g2.moves[0].engine_eval_before = EngineEvaluation(
-        engine="stockfish",
-        depth=16,
-        nodes=1000,
-        time_ms=50,
-        score_cp=99,
-        best_move_uci="e2e4",
-        pv=["e2e4"],
-        wdl={"win": 0.3, "draw": 0.5, "loss": 0.2},
-    )
-    # A third game re-submits g1's evaluation byte-for-byte: identical content
-    # must dedupe onto the existing row, not add one.
-    g3 = core.import_single_pgn("1. d4 d5 *")
-    g3.id = tid("g-eval-3")
-    g3.moves[0].engine_eval_before = EngineEvaluation(
-        engine="stockfish",
-        depth=16,
-        nodes=1000,
-        time_ms=50,
-        score_cp=12,
-        best_move_uci="e2e4",
-        pv=["e2e4", "e7e5"],
-        wdl={"win": 0.3, "draw": 0.5, "loss": 0.2},
-    )
-    repo.save_game(g1)
-    repo.save_game(g2)
-    repo.save_game(g3)
     with repo.engine.connect() as conn:
         n_eval = conn.execute(text("SELECT COUNT(*) FROM engine_evaluations")).scalar_one()
         n_pos = conn.execute(text("SELECT COUNT(*) FROM positions")).scalar_one()
-    # Same starting FEN: one position row. Different RESULTS at the same
-    # search identity are distinct immutable snapshots (g1 score 12 vs g2
-    # score 99) — a later submission never rewrites the row an earlier
-    # analysis references (improvement review D-01) — while identical content
-    # (g3 == g1) still dedupes onto one cache row.
-    assert n_pos == 1
-    assert n_eval == 2
-    assert repo.load_game(tid("g-eval-1")).moves[0].engine_eval_before.score_cp == 12
-    assert repo.load_game(tid("g-eval-3")).moves[0].engine_eval_before.score_cp == 12
-    loaded = repo.load_game(tid("g-eval-2"))
-    assert loaded.moves[0].engine_eval_before.score_cp == 99
-    assert loaded.moves[0].engine_eval_before.wdl["draw"] == 0.5
-    # g1's snapshot keeps its own PV — g2's shorter line never replaced it.
-    assert repo.load_game(tid("g-eval-1")).moves[0].engine_eval_before.pv == ["e2e4", "e7e5"]
+    # One position row. Different RESULTS of the same search are distinct immutable
+    # snapshots: a later submission never rewrites the row an earlier one names
+    # (improvement review D-01), while identical content dedupes onto one row.
+    assert (n_pos, n_eval) == (1, 2)
+    assert first.score_cp == again.score_cp == 12
+    assert first.pv == ["e2e4", "e7e5"]
+    assert second.score_cp == 99
+    assert second.wdl["draw"] == 0.5
 
 
 def test_default_config_eval_null_limits_are_distinct_snapshots():
@@ -454,79 +408,34 @@ def test_default_config_eval_null_limits_are_distinct_snapshots():
 
     SQL UNIQUE treats those NULLs as distinct, so the writer persists a
     NULL-safe identity. Two saves of the same FEN/engine/depth with the SAME
-    result collapse to one cache row; with DIFFERENT results each keeps its own
-    immutable snapshot and the older game keeps reading its own score (never a
-    silent last-write-wins overwrite — improvement review D-01).
+    result collapse to one row; with DIFFERENT results each keeps its own.
     """
-    core = ChessCore()
     repo = _repository()
-    first = EngineEvaluation(engine="stockfish", depth=10, nodes=None, time_ms=None, score_cp=5)
-    latest = EngineEvaluation(engine="stockfish", depth=10, nodes=None, time_ms=None, score_cp=42)
-    g1 = core.import_single_pgn("1. e4 e5 *")
-    g1.id = tid("g-null-1")
-    g1.moves[0].engine_eval_before = first
-    g2 = core.import_single_pgn("1. e4 c5 *")
-    g2.id = tid("g-null-2")
-    g2.moves[0].engine_eval_before = latest
-    g3 = core.import_single_pgn("1. d4 d5 *")
-    g3.id = tid("g-null-3")
-    g3.moves[0].engine_eval_before = EngineEvaluation(
-        engine="stockfish", depth=10, nodes=None, time_ms=None, score_cp=5
-    )
-    repo.save_game(g1)
-    repo.save_game(g2)
-    repo.save_game(g3)
+    reads = [EngineEvaluation(engine="stockfish", depth=10, nodes=None, time_ms=None, score_cp=cp) for cp in (5, 42, 5)]
+    loaded = _save_evaluations(repo, *((STARTING_FEN, read) for read in reads))
     with repo.engine.connect() as conn:
-        n_eval = conn.execute(text("SELECT COUNT(*) FROM engine_evaluations")).scalar_one()
         stored = conn.execute(
-            text(
-                "SELECT depth, nodes, time_ms, score_cp FROM engine_evaluations"
-                " ORDER BY score_cp"
-            )
-        ).mappings().all()
-    # g3 is byte-identical to g1 and deduped onto its row: 2 snapshots, not 3.
-    assert n_eval == 2
-    assert [(r["depth"], r["nodes"], r["time_ms"]) for r in stored] == [(10, -1, -1)] * 2
-    assert [r["score_cp"] for r in stored] == [5, 42]
-    loaded = repo.load_game(tid("g-null-2"))
-    assert loaded.moves[0].engine_eval_before is not None
-    assert loaded.moves[0].engine_eval_before.score_cp == 42
-    assert loaded.moves[0].engine_eval_before.nodes is None
-    assert loaded.moves[0].engine_eval_before.time_ms is None
-    assert loaded.moves[0].engine_eval_before.depth == 10
-    older = repo.load_game(tid("g-null-1"))
-    assert older.moves[0].engine_eval_before.score_cp == 5
-    assert repo.load_game(tid("g-null-3")).moves[0].engine_eval_before.score_cp == 5
+            text("SELECT depth, nodes, time_ms, score_cp FROM engine_evaluations ORDER BY score_cp")
+        ).all()
+    assert [tuple(row) for row in stored] == [(10, -1, -1, 5), (10, -1, -1, 42)]
+    assert [(read.score_cp, read.nodes, read.time_ms, read.depth) for read in loaded] == [
+        (5, None, None, 10), (42, None, None, 10), (5, None, None, 10)]
 
 
 def test_distinct_castling_and_ep_get_distinct_position_rows():
     repo = _repository()
-    core = ChessCore()
     ev = EngineEvaluation(engine="stockfish", depth=8, nodes=10, time_ms=1, score_cp=0)
-    castle_both = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"
-    castle_none = "r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1"
-    ep = "rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3"
-    no_ep = "rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3"
-    stm_w = STARTING_FEN
-    stm_b = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
-    for i, fen in enumerate((castle_both, castle_none, ep, no_ep, stm_w, stm_b)):
-        rec = core.apply_uci(fen, list(core.legal_moves(fen))[0])
-        rec.engine_eval_before = ev
-        rec.ply = 1
-
-        repo.save_game(
-            Game(
-                id=tid(f"id-{i}"),
-                source=MoveSource.MANUAL,
-                initial_fen=fen,
-                moves=[rec],
-                result=GameResult.UNKNOWN,
-            )
-        )
+    _save_evaluations(repo, *((fen, ev) for fen in (
+        "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+        "r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1",
+        "rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3",
+        "rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3",
+        STARTING_FEN,
+        "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+    )))
     with repo.engine.connect() as conn:
         fens = [codec.unpack_position(r[0]) for r in conn.execute(text("SELECT key FROM positions"))]
-    assert len(fens) == 6
-    assert len(set(fens)) == 6
+    assert len(fens) == len(set(fens)) == 6
 
 
 # ---- list_repertoires: batched listing (no N+1 load_repertoire) -------------
@@ -604,7 +513,6 @@ def _same_repertoire(a, b) -> bool:
         and a.notes == b.notes
         and a.tags == b.tags
         and a.is_active == b.is_active
-        and a._cached_health == b._cached_health
         and _tree_signature(a.root_node) == _tree_signature(b.root_node)
     )
 

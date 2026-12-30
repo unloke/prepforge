@@ -352,6 +352,19 @@ async function runViewport(vp) {
     check(boardActive.trim() === "Board", `the Board link should open the Board area, got "${boardActive}"`);
     check(await page.locator("#set-board").isVisible(), "the Board area should show its card");
     check(!(await page.locator("#set-engine").isVisible()), "other areas' cards should be hidden");
+    if (vp.name === "desktop-1440") {
+      // The narrowest phone and a tablet, in the page's own font.
+      for (const width of [320, 768]) {
+        await page.setViewportSize({ width, height: 900 });
+        const fit = await page.evaluate(() => {
+          const colors = document.querySelector("#settings-board-colors").getBoundingClientRect();
+          const label = document.querySelector("#settings-board-colors-label").getBoundingClientRect();
+          return { over: colors.right - document.querySelector("#set-board").getBoundingClientRect().right, covered: label.bottom > colors.top && label.right > colors.left };
+        });
+        check(fit.over <= 0 && !fit.covered, `the board colors at ${width}px should fit beside or under their label: ${JSON.stringify(fit)}`);
+      }
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+    }
     await page.locator(".settings-nav .settings-nav-link", { hasText: "Account" }).click();
   await page.waitForTimeout(300);
     await shot("connections");

@@ -57,13 +57,16 @@ def _run_login_flow(client):
 
 def test_providers_disabled_without_creds(client):
     # Shared client has no Google creds -> google disabled, password always on.
-    assert client.get("/api/auth/providers").json() == {"google": False, "password": True}
+    assert client.get("/api/auth/providers").json() == {
+        "google": False, "password": True, "password_reset": True,
+    }
 
 
 def test_providers_enabled_with_creds(google_client):
     assert google_client.get("/api/auth/providers").json() == {
         "google": True,
         "password": True,
+        "password_reset": True,
     }
 
 
@@ -118,6 +121,12 @@ def test_callback_state_mismatch_rejected(google_client):
     )
 
 
+def test_cancelling_at_google_is_a_cancel_not_a_failed_check(google_client):
+    google_client.get("/api/auth/google/login", follow_redirects=False)
+    r = google_client.get("/api/auth/google/callback?error=access_denied&state=x", follow_redirects=False)
+    assert r.headers["location"] == "/?oauth_error=google_cancelled"
+
+
 def test_callback_provider_failure_redirects_without_raw_error(google_client, monkeypatch):
     def fail(**kwargs):
         raise GoogleOAuthError("upstream secret detail")
@@ -167,7 +176,8 @@ def test_binding_a_password_account_ends_its_password_and_sessions(google_client
     assert r.status_code == 201
     assert squatter.get("/api/auth/me").status_code == 200
 
-    assert _run_login_flow(google_client).headers["location"] == "/?signed_in=1"
+    # The app tells the owner that the password no longer works.
+    assert _run_login_flow(google_client).headers["location"] == "/?signed_in=password_ended"
     me = google_client.get("/api/auth/me").json()
     assert me["has_password"] is False
     assert me["display_name"] == "Player One"

@@ -1,4 +1,5 @@
 import { html } from "../html.js";
+import { shortDate } from "../dates.js";
 import { countOf } from "../plural.js";
 import { glyph } from "../glyph.js";
 
@@ -18,7 +19,7 @@ export function relativeTime(then, now = Date.now()) {
   const days = Math.round(hours / 24);
   if (days === 1) return "yesterday";
   if (days < 30) return `${days} days ago`;
-  return new Date(then).toLocaleDateString();
+  return shortDate(then, new Date(now));
 }
 
 function runName(entry) {

@@ -1,4 +1,4 @@
-import { BETTER_ARROW_GRADES, savedBetterMove, savedMainlineMove, savedPositionEvalRead, savedCoachQuality } from "../analyze-saved-coach.js";
+import { BETTER_ARROW_GRADES, monotonicPhaseForCurrentNode, savedBetterMove, savedMainlineMove, savedPositionEvalRead, savedCoachQuality } from "../analyze-saved-coach.js";
 import { prepareReview, reviewGame } from "../local-review.js";
 import { html } from "../html.js";
 // Analyze: whole-game analysis runs, the move list and variations, the position coach
@@ -12,20 +12,21 @@ import { isReviewedMove } from "../analyze-orient.js";
 import { parsePgn } from "../analyze-pgn.js";
 import { createBatchSwitcher } from "../analyze-batch.js";
 import { analysisRecallSeq, invalidateAnalysisSource, recallAnalysis, refreshAnalysisHistoryIfOpen, syncPgnFromTree } from "./analyze-entry.js";
-import { ANALYSIS_ROOT_PATH } from "../analyze-node-path.js";
+import { ANALYSIS_ROOT_PATH, sameLines } from "../analyze-node-path.js";
+import { interruptedRun, keepRun } from "../analyze-progress.js";
 import { setPositionCaption } from "../board-caption.js";
 import { isAuthError } from "../auth-gate.js";
 import { localBoardAfterMove, localGameOver, pvSan } from "../chess-local.js";
 import { buildGameSummary, hasClassifiedMoves } from "../coach/game-summary.js";
 import { getSharedMaia3Provider } from "../engine/maia3-provider.js";
-import { isBrowserEngineAvailable, ENGINE_ID, engineIdentity } from "../engine/stockfish-provider.js";
-import { createEngineAnalysisRun, readyIfCached } from "../engine/engine-profile.js";
+import { ANALYSIS_MAX_NODES, isBrowserEngineAvailable, ENGINE_ID, engineIdentity } from "../engine/stockfish-provider.js";
+import { createEngineAnalysisRun, readyForRun } from "../engine/engine-profile.js";
 import { isHandheld } from "../engine/engine-ladder.js";
 import { describeMove } from "../explain.js";
 import { moveTextHtml, moveTokenHtml } from "../move-text.js";
 import { clearPeek } from "../line-preview.js";
 import { analysisTextContext } from "../move-links.js";
-import { classBadgeSymbol } from "../move-grades.js";
+import { classBadgeSymbol, classGroup } from "../move-grades.js";
 import { clearReturnState, saveReturnState } from "../handoff-context.js";
 import { createAnalysisSelection } from "./analyze-selection.js";
 
@@ -41,12 +42,14 @@ import { _coachReady, loadPhaseCoach, preloadCoach } from "../coach/coach-loader
 import { showInputModal } from "../core/modals.js";
 import { updateBookline } from "../analyze-book-state.js";
 import { startReviewArchive } from "../analyze-saved-run.js";
+import { doubtfulPositions } from "../analyze-live-grades.js";
+import { leftOutNote } from "../plural.js";
 import { noteTriedGrade, noteUngraded } from "../analyze-tried-grade.js";
 import { hideAnalysisRetrySave, refreshAnalyzeRecovery, showAnalysisRetrySave } from "../analyze-recovery.js";
-import { accountService, analysisSelfSide, ensureSession } from "../account-entry.js";
+import { accountService, analysisSelfSide, ensureSession, orientAnalysisFromPgn } from "../account-entry.js";
 import { handoffs, persistence, shell } from "../core/app-context.js";
 import { extractAnalysisLine, saveAnalysisLineToRepertoire as writeAnalysisLine } from "../analyze-repertoire-handoff.js";
-import { buildProvisionalNode, queueBuildAdd, resolveBuildId } from "../build-entry.js";
+import { buildProvisionalNode, queueBuildAdd } from "../build-entry.js";
 const { switchView, syncViewHeads, syncWorkspaceUrl } = shell, { defaultRepertoireNameFromPgn } = handoffs, { hardFlushBuild } = persistence;
 
 async function openLocalReport(payload, seq) {
@@ -61,7 +64,10 @@ async function openLocalReport(payload, seq) {
   return seq === analysisRecallSeq;
 }
 
-const switchBatchAnalysis = createBatchSwitcher({ openLocalReport, analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource,
+// The batch being reviewed: whether its picker may open a finished game meanwhile, and the
+// source it goes on under once it has.
+let batchRun = null;
+const switchBatchAnalysis = createBatchSwitcher({ running: () => batchRun, openLocalReport, analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource,
   sourceIsCurrent: (seq) => seq === analysisRecallSeq,
   isBusy: () => analysisState.analysisBusy || notices.isBusy(), setStatus });
 
@@ -85,7 +91,7 @@ export function createAnalyzeSession() {
     analysisTreeNav, discardAnalyzeCheckpoint, loadPgnIntoAnalyze, onAnalysisBoardMove,
     playHumanPick, playAnalysisLine, saveAnalysisLineToRepertoire,
     positionCoach, gradeReviewPosition: (fen, ctx) => positionCoach.update(fen, { ...ctx, immediate: true, force: true }),
-    rebuildAnalysisVariations, resetAnalysisVariations, retryAnalyzeSave, revealAnalysisResults, runAnalysis,
+    rebuildAnalysisVariations, resetAnalysisVariations, resumeAnalysis, retryAnalyzeSave, revealAnalysisResults, runAnalysis,
     selectAnalysisNode, selectAnalysisNodePath, selectedNodePath, showAnalysisPly,
     reviewNav: (kind) => ensureAnalyzeView().then((view) => view.reviewStep(kind)),
   };
@@ -107,8 +113,6 @@ export function createAnalyzeSession() {
 // the coach then reads only once they have paused this long.
 const COACH_RAPID_STEP_MS = 120;
 const COACH_RAPID_SETTLE_MS = 160;
-
-const SAVED_ERROR_GRADES = new Set(["inaccuracy", "mistake", "blunder"]);
 
 // Shallowest interrupted/borrowed search the coach reuses as a position read.
 const COACH_MIN_REUSE_DEPTH = 10;
@@ -471,7 +475,7 @@ class PositionCoach {
   // named a better one the live read does not lead with: the line is that move, then the
   // read of the position it reaches (White-POV like every coach read).
   async _savedBestLine(saved, before, token) {
-    const best = saved && SAVED_ERROR_GRADES.has(saved.classification) ? saved.best_move_uci : null;
+    const best = saved && BETTER_ARROW_GRADES.has(saved.classification) ? saved.best_move_uci : null;
     if (!best || before.lines[0]?.uci === best) return null;
     let move;
     try {
@@ -529,23 +533,6 @@ let analysisTreeNav, onAnalysisBoardMove, selectAnalysisNode, selectAnalysisNode
 
 const COACH_TONES = ["good", "warn", "danger", "info", "brilliant"];
 
-// A grade (the saved analysis' classification or the live read's code) as the move
-// list's colour group, for the coach's left rule.
-const COACH_QUALITY_GROUP = {
-  brilliant: "brilliant",
-  great: "great",
-  best: "good",
-  excellent: "good",
-  good: "good",
-  book: "good",
-  forced: "good",
-  inaccuracy: "inaccuracy",
-  mistake: "mistake",
-  blunder: "blunder",
-  missed_win: "missed",
-  missed_tactic: "missed",
-};
-
 // Draw (or clear) the better-move arrow on the Analyze board; with ``fen``, only while
 // the board still shows that position.
 function setAnalysisBetterArrow(uci, fen = null) {
@@ -571,7 +558,7 @@ function setCoachProse(text, tone = "info", state = "instant", quality = null) {
   clearPeek(el);
   el.innerHTML = moveTextHtml(text || "", analysisTextContext());
   el.dataset.state = state;
-  el.dataset.quality = COACH_QUALITY_GROUP[String(quality || "").toLowerCase()] || "";
+  el.dataset.quality = classGroup(quality) || "";
   for (const t of COACH_TONES) el.classList.toggle(`is-${t}`, t === tone);
 }
 
@@ -673,27 +660,6 @@ async function playMoveAt(nodeId, uci) {
   await onAnalysisBoardMove(uci, from.fenAfter);
 }
 
-function monotonicPhaseForCurrentNode(gamePhaseFn) {
-  const tree = analysisState.analysisTree;
-  const nodeId = analysisState.analysisCurrentNodeId;
-  if (!tree?.byId || !nodeId || typeof gamePhaseFn !== "function") return null;
-  const order = ["opening", "middlegame", "endgame"];
-  const chain = [];
-  let cur = tree.byId.get(nodeId);
-  while (cur) {
-    chain.push(cur);
-    cur = cur.parentId ? tree.byId.get(cur.parentId) : null;
-  }
-  let at = 0;
-  for (let i = chain.length - 1; i >= 0; i -= 1) {
-    const f = chain[i].fenAfter;
-    if (!f) continue;
-    const idx = order.indexOf(gamePhaseFn(f));
-    if (idx > at) at = idx;
-  }
-  return order[at];
-}
-
 function paintPhaseFromFen(fen) {
   if (!fen) return;
   const ctx = analysisState.explainContext;
@@ -710,9 +676,7 @@ function paintPhaseFromFen(fen) {
 function paintMaiaCoachFromRead(fen, read, extra = {}) {
   loadPhaseCoach()
     .then((m) => {
-      const phase = typeof monotonicPhaseForCurrentNode === "function"
-        ? monotonicPhaseForCurrentNode(m.gamePhase) || undefined
-        : undefined;
+      const phase = monotonicPhaseForCurrentNode(m.gamePhase) || undefined;
       m.paintAnalysisCoach({
         fen,
         phase,
@@ -759,7 +723,7 @@ function renderInstantCoach() {
       : null;
     // A game is on the board but its review hasn't landed yet: the coach has nothing
     // to grade, and "make a move" would invite one in a game the user is reviewing.
-    const loaded = analysisState.analysis?.moves?.length > 0;
+    const loaded = analysisState.analysisBusy && analysisState.analysis?.moves?.length > 0;
     setCoachProse(
       summary?.text || (loaded ? "Reading the game…" : "Your move."),
       "info",
@@ -803,7 +767,7 @@ async function runAnalysis(options = {}) {
     const source = options.fromBatch ? analysisState.analysisMultiPgn : document.getElementById("pgn-input").value;
     if (analysisOwnerId === currentOwnerId() && source?.trim() === pgn) return runAnalysis(options);
   })) return;
-  const seq = invalidateAnalysisSource();
+  let seq = invalidateAnalysisSource();
   // Keep the batch this run belongs to (a picker switch re-posts it): the
   // invalidation above dropped it because a new source normally ends it.
   analysisState.analysisMultiPgn = batchPgn || (importMode === "multi" ? pgn : null);
@@ -814,9 +778,13 @@ async function runAnalysis(options = {}) {
   // A picker switch names a game inside a paste that is not one game: the selected
   // game's text arrives with `prepare`, and loading the paste first would only show
   // the other games' moves for the duration of the run.
+  // The same game already on screen (opened by the paste, or reviewed before) stays as it
+  // is, with the report it has until the new one lands.
+  const parsed = batchPgn ? null : parsePgn(pgn);
+  const onScreen = parsed?.ok && analysisState.analysis?.moves?.length && sameLines(parsed.root, analysisState.analysisTree?.root);
   const listed = batchPgn
     ? false
-    : await loadPgnIntoAnalyze(pgn, { goToEnd: false, quiet: true, sourceSeq: seq }).catch(() => false);
+    : onScreen || await loadPgnIntoAnalyze(pgn, { goToEnd: false, quiet: true, sourceSeq: seq }).catch(() => false);
   if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
   // A batch switch keeps the game already on screen (box, list and board all still
   // name it) until `prepare` names the selected one.
@@ -826,6 +794,7 @@ async function runAnalysis(options = {}) {
     if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
   }
   analysisState.analysisBusy = true;
+  if (listed && !analysisState.analysisPly) renderInstantCoach();
   let batchNext = false;
   let activeSummary;
   // Lifecycle origin for the timing marks below (click → stockfish/maia starts).
@@ -866,11 +835,14 @@ async function runAnalysis(options = {}) {
     const batch = summary?.total_games > 1;
     const selected = summary.games[summary.selected_index];
     const queue = [selected];
+    // Only the selected game draws on the page; the rest are reviewed behind whatever is open.
+    batchRun = batch ? { free: () => !!selected.review, follow: (next) => { seq = next; } } : null;
     if (batch && !options.fromBatch) {
       queue.push(...summary.games.filter((g) => g !== selected && g.status !== "failed"));
     }
     renderImportPicker(summary, importMode);
     async function reviewOne(prep, game, visibleGame) {
+      let kept = null, outcome = "interrupted";
       let engineRun = null;
       let endPass = null;
       try {
@@ -912,8 +884,13 @@ async function runAnalysis(options = {}) {
           },
         });
         started = true;
-        await readyIfCached();
+        await readyForRun();
         engineRun = createEngineAnalysisRun();
+        // What this game still has to do, should the page go away: itself and the batch after it.
+        const left = queue.slice(queue.indexOf(game)).map((g) => g === game ? gamePgn : g.pgn);
+        kept = await keepRun({ ownerId: analysisOwnerId, pgn: left.join("\n\n"), mode: left.length > 1 ? "multi" : "single",
+          depth: prep.depth, positions });
+        for (const [fen, ev] of kept.reads) if (!savedReads.has(fen)) savedReads.set(fen, ev);
 
         // Start the shared Maia init (worker spawn + weight fetch + ORT session) NOW,
         // in parallel with the Stockfish pass below — but only when this run can
@@ -979,6 +956,7 @@ async function runAnalysis(options = {}) {
           positions,
           depth: prep.depth,
           onResult: (fen, ev) => {
+            kept.add(fen, ev, engineIdentity(engineRun.profile().net));
             live(fen, ev);
             if (assessor) assessor.push(fen, ev);
             else if (wantsMaia) pendingEvals.push([fen, ev]);
@@ -987,6 +965,21 @@ async function runAnalysis(options = {}) {
             title: "Stockfish", message: `${done}/${total}` }),
           shouldCancel,
         }));
+        // The few grades one search leaves in doubt get a longer one, on the same workers. A
+        // longer look can put the move next door in doubt: go on until the grades settle, so
+        // that reviewing the game again gives the same report.
+        const looked = new Set(), deeper = prep.depth + 3;
+        for (;;) {
+          const doubtful = doubtfulPositions(prep.moves, evals).filter((fen) => !looked.has(fen));
+          if (!doubtful.length) break;
+          doubtful.forEach((fen) => looked.add(fen));
+          const again = await timed("second-look", () => store.analyzeGame({
+            engineRun, saved: savedReads, positions: doubtful, depth: deeper, maxNodes: 2 * ANALYSIS_MAX_NODES, shouldCancel,
+            onResult: (fen, ev) => kept.add(fen, ev, engineIdentity(engineRun.profile().net), deeper),
+            onProgress: (done, total) => job({ current: done, total, phase: "stockfish", title: "Key moves", message: `${done}/${total}` }),
+          }));
+          for (const [fen, ev] of again) if (ev.depth > evals.get(fen).depth) evals.set(fen, ev);
+        }
         if (wantsMaia && !overlapMaia) engineRun.closePool?.();
         engineLifecycleMark("analyze-stockfish-done", tAnalyze);
         if (wantsMaia && !overlapMaia) {
@@ -1058,7 +1051,8 @@ async function runAnalysis(options = {}) {
         if (analysisOwnerId !== currentOwnerId()) throw Object.assign(new Error("Account changed"), { cancelled: true });
         let saveError = null;
         let saving;
-        if (analysisOwnerId) {
+        if (!analysisOwnerId) outcome = "done";
+        else {
           const checkpoint = {
             gameId: prep.game_id || crypto.randomUUID(), needsImport: !prep.game_id,
             requestId: crypto.randomUUID(), savedAt: Date.now(), ownerId: analysisOwnerId,
@@ -1072,6 +1066,7 @@ async function runAnalysis(options = {}) {
           const stored = await saveCheckpoint(checkpoint);
           engineLifecycleMark("analyze-checkpoint-done", tAnalyze);
           if (!stored) inMemoryCheckpoint = { ...checkpoint, inMemoryOnly: true };
+          outcome = "done";
           if (analysisOwnerId !== currentOwnerId()) throw Object.assign(new Error("Account changed"), { cancelled: true });
           notices.updateJob({ current: positions.length, total: positions.length, phase: "saving", title: "Saving", message: "Report" });
           engineLifecycleMark("analyze-save-start", tAnalyze);
@@ -1102,7 +1097,7 @@ async function runAnalysis(options = {}) {
           }
           if (saveError && !saveError.cancelled && seq === analysisRecallSeq) {
             analysisState.analysisUnsavedCheckpoint = inMemoryCheckpoint;
-            showAnalysisRetrySave(inMemoryCheckpoint || completedCheckpoint, saveError.message);
+            showAnalysisRetrySave(inMemoryCheckpoint || completedCheckpoint, saveError);
           }
           const visible = current && seq === analysisRecallSeq;
           if (saveError?.cancelled) return false;
@@ -1113,7 +1108,7 @@ async function runAnalysis(options = {}) {
           }
           notices.completeJob({
             title: saveError ? "Report not saved" : visible || !analysisOwnerId ? "Analysis ready" : "Analysis saved",
-            message: `${payload.moves.length} plies classified`,
+            message: `${payload.moves.length} plies classified${leftOutNote(game.left_out)}`,
             onClick: visible ? () => switchView("analyze") : null,
           });
           return visible;
@@ -1130,7 +1125,7 @@ async function runAnalysis(options = {}) {
         const nodePath = (!userSelectedPath || userSelectedPath === ANALYSIS_ROOT_PATH) && payload.moves?.length
           ? null
           : (userSelectedPath || ANALYSIS_ROOT_PATH);
-        analysisState.analysis = Object.assign(payload, { pgn: gamePgn });
+        analysisState.analysis = Object.assign(payload, { pgn: analysisState.analysis?.pgn || gamePgn });
         analysisState.analysisTree = analysisState.liveGrades = null;
         engineLifecycleMark("analyze-render-start", tAnalyze);
         await timed("render", () => renderAnalysis(payload, { sourceSeq: seq }));
@@ -1159,9 +1154,14 @@ async function runAnalysis(options = {}) {
             actions: [{ label: "Open", primary: true, onClick: () => switchView("analyze") }],
           });
         }
+      } catch (error) {
+        // Stopped, or left for another game: nothing goes on with it by itself.
+        if (error.cancelled) outcome = "stopped";
+        throw error;
       } finally {
         endPass?.();
         engineRun?.done();
+        await kept?.end(outcome);
       }
     }
 
@@ -1209,7 +1209,7 @@ async function runAnalysis(options = {}) {
       if (current) {
         setStatusError(error.message);
         // The coach must not go on reading a game that could not be read.
-        setCoachProse(`The analysis failed: ${error.message}`, "danger", "error");
+        setCoachProse(`The analysis failed: ${error.message}${error.engineStopped ? ". Reload the page to go on." : ""}`, "danger", "error");
       }
       notices.failJob(error.message);
     }
@@ -1221,7 +1221,7 @@ async function runAnalysis(options = {}) {
       // Keep the in-memory-only variant reachable for Retry save — the device
       // copy doesn't exist in that case.
       analysisState.analysisUnsavedCheckpoint = checkpoint.inMemoryOnly ? checkpoint : null;
-      showAnalysisRetrySave(checkpoint, error.message);
+      showAnalysisRetrySave(checkpoint, error);
     }
   } finally {
     if (current() && activeSummary?.total_games > 1 && cancelled) {
@@ -1229,8 +1229,22 @@ async function runAnalysis(options = {}) {
       renderImportPicker(activeSummary, importMode);
     }
     analysisState.analysisBusy = false;
+    if (current()) batchRun = null;
     if (batchNext) void runAnalysis({ mode: "multi" });
   }
+}
+
+// Go on with the review that was running when its page went away, unless another game
+// has been opened since (`seq` is the source this visit to Analyze began with).
+async function resumeAnalysis(seq) {
+  const ownerId = currentOwnerId();
+  const run = analysisState.analysisBusy ? null : await interruptedRun(ownerId);
+  if (!run || seq !== analysisRecallSeq || ownerId !== currentOwnerId() || analysisState.analysisBusy) return;
+  const input = document.getElementById("pgn-input");
+  if (run.mode === "single" && input.value.trim() && !sameLines(parsePgn(run.pgn).root, parsePgn(input.value).root)) return;
+  input.value = run.pgn;
+  orientAnalysisFromPgn(run.pgn);
+  await runAnalysis({ mode: run.mode });
 }
 
 // The save body's per-position evaluations. `depth` is the depth actually
@@ -1265,7 +1279,7 @@ function renderImportPicker(summary, mode) {
   }
   const games = summary.games || [];
   const label = (g) =>
-    `Game ${g.index + 1}: ${g.white || "?"} vs ${g.black || "?"}, ${g.review || g.status}${g.error ? ` (${g.error})` : ""}`;
+    `Game ${g.index + 1}: ${g.white || "?"} vs ${g.black || "?"}, ${g.review || g.status}${g.error ? ` (${g.error})` : ""}${leftOutNote(g.left_out)}`;
   host.hidden = false;
   host.setAttribute("aria-busy", "false");
   host.innerHTML =
@@ -1377,7 +1391,7 @@ async function retryAnalyzeSave() {
     if (isAuthError(error)) {
       accountService().handleAuthRequired("Kept on this device. Sign in to save.");
     }
-    showAnalysisRetrySave(checkpoint, error.message);
+    showAnalysisRetrySave(checkpoint, error);
   } finally {
     analysisState.analysisSaveInFlight = false;
     if (retryButton) retryButton.disabled = false;
@@ -1400,7 +1414,7 @@ async function saveAnalysisLineToRepertoire({ targetPly = null, preferredRepId =
       defaultRepertoireNameFromPgn,
       boardAfterMove, buildProvisionalNode, hardFlushBuild,
       selectBuildNode: handoffs.selectBuildNode,
-      resolveBuildId, queueBuildAdd,
+      queueBuildAdd,
       getBuildState: () => buildState.build,
       switchView, setStatus, setStatusError,
     },

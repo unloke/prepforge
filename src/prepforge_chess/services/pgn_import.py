@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
@@ -8,6 +9,8 @@ from prepforge_chess.core.chess_core import ChessCore
 from prepforge_chess.core.models import Game, MoveSource
 from prepforge_chess.storage import codec
 from prepforge_chess.storage.ports import GameStore
+
+_log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -136,9 +139,10 @@ class PgnImportService:
 
             try:
                 saved_id = self.repository.save_imported_game(game, owner_user_id, signature)
-            except Exception as exc:
-                label = game.lichess_id or game.id
-                result.errors.append("{0}: {1}".format(label, exc))
+            except Exception:
+                # Its text is the SQL statement with the game in it: for the log only.
+                _log.exception("could not store an imported game")
+                result.errors.append("The game could not be saved. Try again.")
                 continue
 
             if saved_id == game.id:
@@ -171,7 +175,7 @@ class PgnImportService:
             if game.errors:
                 out.append(
                     ParsedGame(index=index, white=game.headers.get("White"), black=game.headers.get("Black"),
-                               error="parse error: {0}".format(game.errors[0]))
+                               error=game.errors[0])
                 )
             else:
                 out.append(

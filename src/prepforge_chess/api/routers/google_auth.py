@@ -84,12 +84,15 @@ def callback(
     request: Request,
     code: str = "",
     state: str = "",
+    error: str = "",
     current: User | None = Depends(current_user_optional),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> Response:
     if not settings.google_oauth_enabled:
         return _oauth_failure("google_not_configured")
+    if error == "access_denied":
+        return _oauth_failure("google_cancelled")
     raw = request.cookies.get(_FLOW_COOKIE)
     if not raw:
         return _oauth_failure("google_flow_expired")
@@ -120,7 +123,8 @@ def callback(
     # someone else, so binding ends its password, sessions and reset links: from
     # here on the account signs in with Google only.
     user = db.scalar(select(User).where(User.email == email))
-    if user is not None and user.password_hash is not None:
+    password_ended = user is not None and user.password_hash is not None
+    if password_ended:
         user.password_hash = None
         if not user.display_name and info.get("name"):
             user.display_name = info["name"]
@@ -138,7 +142,8 @@ def callback(
         adopt_guest(db, current, user)
 
     # 303 so the browser issues a GET to the SPA shell after the OAuth round-trip.
-    response = RedirectResponse("/?signed_in=1", status_code=status.HTTP_303_SEE_OTHER)
+    # The app says so when a password stopped working on the way.
+    response = RedirectResponse(f"/?signed_in={'password_ended' if password_ended else 1}", status_code=status.HTTP_303_SEE_OTHER)
     _open_session(db, request, response, settings, user)
     response.delete_cookie(_FLOW_COOKIE, path="/")
     return response

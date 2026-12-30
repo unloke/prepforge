@@ -4,7 +4,7 @@ import { sideToMove } from "./train-play.js";
 
 // A player's move lands synchronously. Only the opponent's reply is async, so
 // a second gesture cannot race a half-applied move or mutate a replaced game.
-export function createPlayMoveHandler({ trainState, boards, advanceNode, recordPly, cursorSnapshot, endGame, opponentReply }) {
+export function createPlayMoveHandler({ trainState, boards, preparedMoves, advanceNode, recordPly, cursorSnapshot, endGame, opponentReply }) {
   return async function submitPlayMove(playedUci) {
     const play = trainState.play;
     if (!play?.active || !playedUci) return;
@@ -19,6 +19,7 @@ export function createPlayMoveHandler({ trainState, boards, advanceNode, recordP
     const info = localBoardInfo(fen);
     if (!info.legal_moves.includes(playedUci)) return;
     const nodeIdBefore = play.nodeId;
+    const prepared = preparedMoves(play, info.legal_moves);
     const after = localBoardAfterMove(fen, playedUci);
     play.fen = after.board.fen;
     play.ply += 1;
@@ -26,6 +27,8 @@ export function createPlayMoveHandler({ trainState, boards, advanceNode, recordP
     recordPly({
       uci: playedUci, san: after.move.san,
       fenBefore: info.fen, fenAfter: after.board.fen, by: "user",
+      // What you prepare here, when you played something else: the Result says so.
+      prep: prepared.some((node) => node.uci === playedUci) ? [] : [...new Set(prepared.map((node) => node.san))],
       nodeIdBefore, nodeIdAfter: play.nodeId,
       repertoireCursorsBefore, repertoireCursorsAfter: cursorSnapshot(play),
     });

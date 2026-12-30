@@ -10,7 +10,6 @@ import {
   createOpeningTrie,
   insertGameIntoTrie,
   trieAnchorTs,
-  isEarlyResignCollapse,
   triePrefixStats,
   opponentRoutePlausibility,
   opponentRouteReach,
@@ -26,6 +25,8 @@ import {
   lineCoverage,
   moveDistribution,
   movetextSans,
+  opponentColorStats,
+  currentOpeningGames,
   opponentProfile,
   parseClkToSeconds,
   parseGameBlock,
@@ -33,8 +34,6 @@ import {
   parseTimeControlHeader,
   parseScoutDatestamp,
   parseSpeedBucket,
-  mergeEngineIntoTargets,
-
   rankedOpeningBranches,
   normalizeToOpponentTerminal,
   terminalMoveIsOpponent,
@@ -361,7 +360,7 @@ describe("incremental opening trie (streaming path)", () => {
     expectTrieDisplayEqual(incremental, oneShot);
   });
 
-  it("skips wrong-colour games and early-resign collapses like the batch build", () => {
+  it("skips wrong-colour games like the batch build", () => {
     const anchorTs = trieAnchorTs(GAMES);
     const incremental = createOpeningTrie();
     for (const g of GAMES) insertGameIntoTrie(incremental, g, "black", { anchorTs, recency: true });
@@ -778,19 +777,6 @@ describe("rankedOpeningBranches", () => {
     expect(branchPathKey(ucis).length).toBeGreaterThan(triePathKey(ucis).length);
   });
 
-  it("does not stamp a deeper engine pattern onto a shorter sibling", () => {
-    const targets = [
-      { ucis: ["e2e4", "c7c5"], sans: ["e4", "c5"] },
-      { ucis: ["e2e4", "c7c5", "g1f3"], sans: ["e4", "c5", "Nf3"] },
-    ];
-    const patterns = new Map([
-      ["e2e4>c7c5>g1f3", { playedSan: "Qxd5", occurrences: 2, avgCpLoss: 200 }],
-    ]);
-    const merged = mergeEngineIntoTargets(targets, patterns);
-    expect(merged[0].hasEngineMistake).toBeUndefined();
-    expect(merged[1].hasEngineMistake).toBe(true);
-  });
-
   it("keeps distinct branches that share only the first MAX_PLIES", () => {
     const shared = Array.from({ length: 16 }, (_, i) => `p${i}`);
     const branchA = [...shared, "a16"];
@@ -903,32 +889,17 @@ describe("opponentProfile", () => {
     expect(profile.colorStats.white.w + profile.colorStats.white.d + profile.colorStats.white.l).toBe(4);
     expect(profile.colorStats.white.scorePct).toBeGreaterThanOrEqual(0);
   });
-  it("detects recent opening changes when both windows have enough games", () => {
-    const recent = Array.from({ length: 20 }, () => ({
-      color: "white",
-      ucis: ["d2d4"],
-      rating: 0,
-      speed: "blitz",
-    }));
-    const older = Array.from({ length: 20 }, () => ({
-      color: "white",
-      ucis: ["e2e4"],
-      rating: 0,
-      speed: "blitz",
-    }));
-    const profile = opponentProfile([...recent, ...older]);
-    expect(profile.recentlyChanged.white).toBe(true);
+});
+
+describe("the games that show what they open with now", () => {
+  const run = (n, uci) => Array.from({ length: n }, () => ({ color: "white", ucis: [uci], speed: "blitz" }));
+  it("are the newest 20 after a change of opening, however long the old one was played", () => {
+    expect(currentOpeningGames([...run(20, "d2d4"), ...run(20, "e2e4")], "white")).toHaveLength(20);
+    expect(currentOpeningGames([...run(45, "d2d4"), ...run(150, "e2e4")], "white")).toHaveLength(20);
   });
-  it("does not flag recent change without a baseline window", () => {
-    const recent = Array.from({ length: 4 }, () => ({
-      color: "white",
-      ucis: ["d2d4"],
-      rating: 0,
-      speed: "blitz",
-    }));
-    const older = [{ color: "white", ucis: ["e2e4"], rating: 0, speed: "blitz" }];
-    const profile = opponentProfile([...recent, ...older]);
-    expect(profile.recentlyChanged.white).toBe(false);
+  it("are all of them when nothing changed, or there is too little to compare", () => {
+    expect(currentOpeningGames(run(60, "e2e4"), "white")).toHaveLength(60);
+    expect(currentOpeningGames([...run(20, "d2d4"), ...run(1, "e2e4")], "white")).toHaveLength(21);
   });
 });
 
@@ -969,24 +940,24 @@ describe("repertoire coverage", () => {
       nodes.push({ id: String(nodes.length), depth: nodes.length, parent_id: nodes.at(-1).id, uci });
     const lookup = repertoireChildLookup(nodes);
     const ucis = ["g2g3", "d7d5", "g1f3", "c7c5"];
-    expect(suggestReplyFromRepertoire(lookup, ucis)?.uci).toBe("f1g2");
+    expect(suggestReplyFromRepertoire([{ lookup }], ucis)?.uci).toBe("f1g2");
     expect(lineCoverage(lookup, ucis).covered).toBe(0);
     const [row] = attachPrepReplies([{ ucis, engineAnswer: { uci: "d2d3" } }], { lookups: [{ lookup }] });
     expect(row.suggestedReply.uci).toBe("d2d3");
     nodes[1].is_enabled = false;
-    expect(suggestReplyFromRepertoire(repertoireChildLookup(nodes), ucis)).toBeNull();
+    expect(suggestReplyFromRepertoire([{ lookup: repertoireChildLookup(nodes) }], ucis)).toBeNull();
   });
 
   it("suggestReplyFromRepertoire picks enabled mainline over insertion order", () => {
     const nodes = [
       { id: "root", depth: 0, parent_id: null, uci: null },
       { id: "n1", depth: 1, parent_id: "root", uci: "e2e4" },
-      { id: "n-alt", depth: 2, parent_id: "n1", uci: "b1c3", is_mainline: false, is_enabled: true },
-      { id: "n-main", depth: 2, parent_id: "n1", uci: "g1f3", is_mainline: true, is_enabled: true },
+      { id: "n-alt", depth: 2, parent_id: "n1", uci: "b8c6", is_mainline: false, is_enabled: true },
+      { id: "n-main", depth: 2, parent_id: "n1", uci: "g8f6", is_mainline: true, is_enabled: true },
     ];
     const lookup = repertoireChildLookup(nodes);
-    expect(suggestReplyFromRepertoire(lookup, ["e2e4"])).toEqual({
-      uci: "g1f3",
+    expect(suggestReplyFromRepertoire([{ lookup }], ["e2e4"])).toEqual({
+      uci: "g8f6",
       source: "repertoire",
     });
   });
@@ -995,26 +966,26 @@ describe("repertoire coverage", () => {
     const nodes = [
       { id: "root", depth: 0, parent_id: null, uci: null },
       { id: "n1", depth: 1, parent_id: "root", uci: "e2e4" },
-      { id: "n-alt", depth: 2, parent_id: "n1", uci: "b1c3", is_mainline: false, is_enabled: true },
-      { id: "n-main", depth: 2, parent_id: "n1", uci: "g1f3", is_mainline: true, is_enabled: true },
+      { id: "n-alt", depth: 2, parent_id: "n1", uci: "b8c6", is_mainline: false, is_enabled: true },
+      { id: "n-main", depth: 2, parent_id: "n1", uci: "g8f6", is_mainline: true, is_enabled: true },
     ];
     const lookup = repertoireChildLookup(nodes);
     const [target] = attachPrepReplies(
       [{ sans: ["e4"], ucis: ["e2e4"], games: 10, scorePct: 40, share: 0.5 }],
-      { lookups: [{ lookup }], refutations: [], oppColor: "white" },
+      { lookups: [{ lookup }], oppColor: "white" },
     );
-    expect(target.suggestedReply).toMatchObject({ uci: "g1f3", source: "repertoire" });
+    expect(target.suggestedReply).toMatchObject({ uci: "g8f6", source: "repertoire" });
   });
 
   it("attachPrepReplies flags a missing answer only when there is a prep to look in", () => {
     const line = { sans: ["d4"], ucis: ["d2d4"], games: 4, scorePct: 40, share: 0.2 };
-    const [noRep] = attachPrepReplies([line], { lookups: [], refutations: [], oppColor: "white" });
+    const [noRep] = attachPrepReplies([line], { lookups: [], oppColor: "white" });
     expect(noRep.needsPrep).toBe(false);
     const lookup = repertoireChildLookup([
       { id: "root", depth: 0, parent_id: null, uci: null },
       { id: "n1", depth: 1, parent_id: "root", uci: "e2e4" },
     ]);
-    const [gap] = attachPrepReplies([line], { lookups: [{ lookup }], refutations: [], oppColor: "white" });
+    const [gap] = attachPrepReplies([line], { lookups: [{ lookup }], oppColor: "white" });
     expect(gap.needsPrep).toBe(true);
   });
 
@@ -1022,12 +993,12 @@ describe("repertoire coverage", () => {
     const nodes = [
       { id: "root", depth: 0, parent_id: null, uci: null },
       { id: "n1", depth: 1, parent_id: "root", uci: "e2e4" },
-      { id: "n-b", depth: 2, parent_id: "n1", uci: "b1c3", is_mainline: false, is_enabled: true },
-      { id: "n-g", depth: 2, parent_id: "n1", uci: "g1f3", is_mainline: false, is_enabled: true },
+      { id: "n-b", depth: 2, parent_id: "n1", uci: "b8c6", is_mainline: false, is_enabled: true },
+      { id: "n-g", depth: 2, parent_id: "n1", uci: "g8f6", is_mainline: false, is_enabled: true },
     ];
     const lookup = repertoireChildLookup(nodes);
-    expect(suggestReplyFromRepertoire(lookup, ["e2e4"])).toEqual({
-      uci: "b1c3",
+    expect(suggestReplyFromRepertoire([{ lookup }], ["e2e4"])).toEqual({
+      uci: "b8c6",
       source: "repertoire",
     });
   });
@@ -1040,15 +1011,15 @@ describe("repertoire coverage", () => {
         id: "n-disabled-main",
         depth: 2,
         parent_id: "n1",
-        uci: "b1c3",
+        uci: "b8c6",
         is_mainline: true,
         is_enabled: false,
       },
-      { id: "n-enabled-alt", depth: 2, parent_id: "n1", uci: "g1f3", is_mainline: false, is_enabled: true },
+      { id: "n-enabled-alt", depth: 2, parent_id: "n1", uci: "g8f6", is_mainline: false, is_enabled: true },
     ];
     const lookup = repertoireChildLookup(nodes);
-    expect(suggestReplyFromRepertoire(lookup, ["e2e4"])).toEqual({
-      uci: "g1f3",
+    expect(suggestReplyFromRepertoire([{ lookup }], ["e2e4"])).toEqual({
+      uci: "g8f6",
       source: "repertoire",
     });
   });
@@ -1057,11 +1028,11 @@ describe("repertoire coverage", () => {
     const nodes = [
       { id: "root", depth: 0, parent_id: null, uci: null },
       { id: "n1", depth: 1, parent_id: "root", uci: "e2e4" },
-      { id: "n-alt", depth: 2, parent_id: "n1", uci: "b1c3", is_mainline: false, is_enabled: false },
-      { id: "n-main", depth: 2, parent_id: "n1", uci: "g1f3", is_mainline: true, is_enabled: false },
+      { id: "n-alt", depth: 2, parent_id: "n1", uci: "b8c6", is_mainline: false, is_enabled: false },
+      { id: "n-main", depth: 2, parent_id: "n1", uci: "g8f6", is_mainline: true, is_enabled: false },
     ];
     const lookup = repertoireChildLookup(nodes);
-    expect(suggestReplyFromRepertoire(lookup, ["e2e4"])).toBeNull();
+    expect(suggestReplyFromRepertoire([{ lookup }], ["e2e4"])).toBeNull();
   });
 
   it("lineCoverage stops at a disabled node and does not mark the line prepared", () => {
@@ -1069,112 +1040,45 @@ describe("repertoire coverage", () => {
       { id: "root", depth: 0, parent_id: null, uci: null },
       { id: "n1", depth: 1, parent_id: "root", uci: "e2e4" },
       { id: "n2", depth: 2, parent_id: "n1", uci: "c7c5", is_enabled: false },
-      { id: "n3", depth: 3, parent_id: "n2", uci: "g1f3" },
+      { id: "n3", depth: 3, parent_id: "n2", uci: "g8f6" },
     ];
     const lookup = repertoireChildLookup(nodes);
-    expect(lineCoverage(lookup, ["e2e4", "c7c5", "g1f3"])).toEqual({
+    expect(lineCoverage(lookup, ["e2e4", "c7c5", "g8f6"])).toEqual({
       covered: 1,
       deepestNodeId: "n1",
     });
     const [graded] = gradeLines(lookup, [
-      { sans: ["e4", "c5", "Nf3"], ucis: ["e2e4", "c7c5", "g1f3"], count: 3 },
+      { sans: ["e4", "c5", "Nf3"], ucis: ["e2e4", "c7c5", "g8f6"], count: 3 },
     ]);
     expect(graded.prepared).toBe(false);
     expect(graded.covered).toBe(1);
   });
 });
 
-describe("isEarlyResignCollapse (opening-collapse down-weight)", () => {
-  // White resigns on move 3 holding ~91% of a 180s clock: the textbook one-off collapse.
-  const base = {
-    color: "white",
-    score: 0,
-    status: "resign",
-    totalPly: 6,
-    timeControl: { baseSeconds: 180, incrementSeconds: 0 },
-    clockAfterPly: [175, 178, 172, 176, 165, 174], // White = even indices; last own = 165s
-  };
+describe("quick resignations", () => {
+  // Twelve losses to one trap, each resigned by move 6 with a full clock, beside
+  // eighteen ordinary games: dropping them hid the trap and read 40% as 67%.
+  const game = (i, line, won) => parseGameBlock(`[White "rival"]
+[Black "Zed"]
+[Result "${won ? "0-1" : "1-0"}"]
+[GameId "game${i}"]
+[TimeControl "300+3"]
+[Termination "Normal"]
 
-  it("flags a lost, early resignation made with a healthy clock", () => {
-    expect(isEarlyResignCollapse(base)).toBe(true);
-  });
+${line.split(" ").map((san) => `${san} { [%clk 0:04:50] }`).join(" ")}`, "Zed");
+  const games = [
+    ...Array.from({ length: 12 }, (_, i) => game(i, "e4 e5 Nf3 d6 Bc4 Bg4 Nc3 h6 Nxe5 Bxd1", false)),
+    ...Array.from({ length: 18 }, (_, i) => game(12 + i, "e4 e5 Nf3 d6 d4 exd4", i < 12)),
+  ];
+  const trap = games[0].ucis;
 
-  it("keeps games the opponent did not lose", () => {
-    expect(isEarlyResignCollapse({ ...base, score: 1 })).toBe(false);
-    expect(isEarlyResignCollapse({ ...base, score: 0.5 })).toBe(false);
-  });
-
-  it("keeps checkmates and time forfeits — only resignations count", () => {
-    expect(isEarlyResignCollapse({ ...base, status: "mate" })).toBe(false);
-    expect(isEarlyResignCollapse({ ...base, status: "outoftime" })).toBe(false);
-  });
-
-  it("keeps long games (a played-out line, not a snap collapse)", () => {
-    expect(isEarlyResignCollapse({ ...base, totalPly: 40 })).toBe(false);
-  });
-
-  it("keeps resignations made in a time scramble (little clock left)", () => {
-    // White's last own reading (index 4) is 4s of 180 → ~2%, well below the healthy floor.
-    expect(isEarlyResignCollapse({ ...base, clockAfterPly: [40, 178, 20, 176, 4, 174] })).toBe(false);
-  });
-
-  it("abstains when the clock can't be read", () => {
-    expect(
-      isEarlyResignCollapse({ ...base, clockAfterPly: [], timeControl: null }),
-    ).toBe(false);
-  });
-
-  it("reads Black's clock at odd plies", () => {
-    const g = {
-      color: "black",
-      score: 0,
-      status: "resign",
-      totalPly: 5,
-      timeControl: { baseSeconds: 300, incrementSeconds: 0 },
-      clockAfterPly: [295, 280, 290, 270, 285], // Black = odd; last own (idx 3) = 270s
-    };
-    expect(isEarlyResignCollapse(g)).toBe(true);
-  });
-});
-
-describe("buildOpeningTrie / aggregateOpeningBranches collapse exclusion", () => {
-  const line = (over) => ({
-    color: "white",
-    speed: "blitz",
-    sans: ["e4", "e5", "Nf3"],
-    ucis: ["e2e4", "e7e5", "g1f3"],
-    totalPly: 3,
-    ...over,
-  });
-  const collapse = line({
-    score: 0,
-    status: "resign",
-    timeControl: { baseSeconds: 180, incrementSeconds: 0 },
-    clockAfterPly: [176, 178, 170],
-  });
-  const realLoss = line({
-    score: 0,
-    status: "mate", // mated in the opening: a repeatable trap, kept
-    timeControl: { baseSeconds: 180, incrementSeconds: 0 },
-    clockAfterPly: [60, 55, 40],
-  });
-
-  it("drops an early-resign collapse from the trie so it can't inflate struggle", () => {
-    const trie = buildOpeningTrie([collapse, realLoss], "white");
-    expect(trie.gameCount).toBe(1); // collapse excluded, mate kept
-    const e4 = [...trie.children.values()][0];
-    expect(e4.l).toBe(1); // exactly one counted loss (the mate), not two
-  });
-
-  it("keeps the collapse when excludeCollapse:false", () => {
-    const trie = buildOpeningTrie([collapse, realLoss], "white", { excludeCollapse: false });
-    expect(trie.gameCount).toBe(2);
-  });
-
-  it("also drops the collapse from branch aggregation", () => {
-    const { branches } = aggregateOpeningBranches([collapse, realLoss], "white");
-    const totalGames = branches.reduce((s, b) => s + b.games, 0);
-    expect(totalGames).toBe(1);
+  it("count in the score, the trie and the ranked lines like any other game", () => {
+    expect(opponentColorStats(games, "black")).toMatchObject({ games: 30, w: 12, l: 18, scorePct: 40 });
+    const trie = buildOpeningTrie(games, "black");
+    expect(trie.gameCount).toBe(30);
+    expect(triePrefixStats(trie, trap).at(-1)).toMatchObject({ gameCount: 12, scorePct: 0 });
+    expect(aggregateOpeningBranches(games, "black").branches.reduce((n, b) => n + b.games, 0)).toBe(30);
+    expect(rankedOpeningBranches(games, "black").branches.map((b) => b.line)).toContain(trap.join(">"));
   });
 });
 
@@ -1235,6 +1139,41 @@ describe("createScoutClient", () => {
     const url = scoutStreamUrl("Foe", { color: "both" });
     expect(url).toContain("perfType=blitz%2Crapid%2Cclassical");
     expect(url).not.toContain("bullet");
+  });
+
+  it("reads a bullet-only player by their bullet games, and nobody else's", async () => {
+    const bullet = pgn({ moves: "1. e4 e5", white: "Foe" });
+    const asked = [];
+    const client = createScoutClient({ fetchImpl: async (url) => {
+      asked.push(new URL(url).searchParams.get("perfType"));
+      return new Response(/bullet/.test(asked.at(-1)) ? bullet : "");
+    } });
+    expect((await client.streamGames("Foe", { onGame: () => true })).accepted).toBe(1);
+    expect(asked).toEqual(["blitz,rapid,classical", "bullet,blitz,rapid,classical"]);
+    // An empty page past the first one is just the end.
+    asked.length = 0;
+    await client.streamGames("Foe", { until: 5, onGame: () => true });
+    expect(asked).toHaveLength(1);
+  });
+
+  it.each(["the answer", "the rest of the games"])("gives up when Lichess goes silent before %s", async (what) => {
+    vi.useFakeTimers();
+    try {
+      const { createLichessQueue } = await import("./lichess-queue.js");
+      const queue = createLichessQueue();
+      const body = new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode(`${pgn({ moves: "1. e4 e5", white: "Foe" })}\n\n[Event "x"]`)) });
+      const client = createScoutClient({ queue, fetchImpl: () => what === "the answer" ? new Promise(() => {}) : Promise.resolve(new Response(body)) });
+      const onGame = vi.fn();
+      const stalled = client.streamGames("Foe", { onGame });
+      const next = queue(async () => "next");
+      stalled.catch(() => {});
+      await vi.advanceTimersByTimeAsync(15_000);
+      await expect(stalled).rejects.toThrow("Lichess did not answer");
+      expect(onGame).toHaveBeenCalledTimes(what === "the answer" ? 0 : 1);
+      await expect(next).resolves.toBe("next");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("streams PGN chunks split mid-game and emits complete games", async () => {

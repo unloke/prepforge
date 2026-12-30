@@ -4,22 +4,11 @@ import { appSource } from "./test-app-source.js";
 import { asSlices } from "./state/as-slices.fixture.js";
 const source = appSource();
 function compile(marker, deps) {
-  if (marker === 'async function exportBuild(') deps = {canExport, buildOpMatchesRepertoire: compile('function buildOpMatchesRepertoire(', {}), ...deps};
+  if (marker === 'async function exportBuild(') deps = {canExport, hasPendingBuildOpsFor: id => (deps.buildState?.buildOps || []).some(op => op.repertoire_id === id), ...deps};
   const start = source.indexOf(marker), end = source.indexOf('\n}\n', start) + 2;
   return new Function(...Object.keys(deps), `return (${source.slice(start, end)});`)(...Object.values(deps));
 }
 function deferred() { let resolve, reject; const promise = new Promise((a,b) => { resolve=a; reject=b; }); return {promise,resolve,reject}; }
-it('annotations keep the clicked node while a flush is pending', async () => {
-  const flush = deferred();
-  const nodeA = {arrows: [], circles: []}, nodeB = {arrows: [], circles: []};
-  const appState = {build: {repertoire_id:'A', revision:1}, buildCurrentNodeId:'a', buildNodeById:new Map([['a',nodeA],['b',nodeB]])};
-  const postJson = vi.fn(async () => ({}));
-  const save = compile('async function saveBuildAnnotations(', {...asSlices(appState), activeViewName:()=> 'build', isBuildReadOnly:()=>false,
-    currentOwnerId:()=> 'owner', hardFlushBuild:()=>flush.promise, resolveBuildId:id=>id, postBuildWrite:postJson, setStatusError:vi.fn(), boards:{build:{setAnnotations:vi.fn()}}});
-  const pending=save(['Ge2e4'],[]); appState.buildCurrentNodeId='b'; flush.resolve(); await pending;
-  expect(postJson).toHaveBeenCalledWith('/api/build/annotations',expect.objectContaining({repertoire_id:'A',node_id:'a'}));
-  expect(nodeB.arrows).toEqual([]);
-});
 it('export keeps the clicked repertoire during sync', async () => {
   const flush=deferred(), appState={build:{repertoire_id:'A'}}, api=vi.fn(async()=>({filename:'A.pgn'}));
   const run=compile('async function exportBuild(', {...asSlices(appState), currentOwnerId:()=> 'owner', hardFlushBuild:()=>flush.promise,
@@ -41,23 +30,21 @@ it('export without a repertoire requests nothing', async () => {
   const run=compile('async function exportBuild(', {...asSlices({}), api,setStatus});
   await run();expect(api).not.toHaveBeenCalled();expect(setStatus).toHaveBeenCalledWith('Open a repertoire first');
 });
-for (const queue of ['buildPending', 'buildPendingDeletes']) {
-  it(`Library export refuses stale PGN with queued ${queue} for a non-open repertoire`, async () => {
-    const appState={build:{repertoire_id:'open'},buildPending:[],buildPendingDeletes:[]};
-    const api=vi.fn(),downloadText=vi.fn(),setStatusError=vi.fn();
-    const hardFlushBuild=vi.fn(async()=>{appState[queue].push({repertoire_id:'library',id:'move'});});
-    const run=compile('async function exportBuild(', {...asSlices(appState), currentOwnerId:()=> 'owner',hardFlushBuild,api,downloadText,setStatus:vi.fn(),setStatusError});
-    await run('library');
-    expect(hardFlushBuild).toHaveBeenCalledOnce();
-    expect(api).not.toHaveBeenCalled();expect(downloadText).not.toHaveBeenCalled();
-    expect(setStatusError).toHaveBeenCalledWith('Open this repertoire to sync your latest moves, then export.');
-    appState[queue]=[{repertoire_id:'other',id:'unrelated'}];
-    hardFlushBuild.mockImplementation(async()=>{});
-    api.mockResolvedValue({filename:'Library.pgn',mime:'application/x-chess-pgn',content:'1. e4 *'});
-    await run('library');
-    expect(downloadText).toHaveBeenCalledOnce();
-  });
-}
+it('Library export refuses stale PGN with queued edits for a non-open repertoire', async () => {
+  const appState={build:{repertoire_id:'open'},buildOps:[]};
+  const api=vi.fn(),downloadText=vi.fn(),setStatusError=vi.fn();
+  const hardFlushBuild=vi.fn(async()=>{appState.buildOps.push({repertoire_id:'library',id:'move'});});
+  const run=compile('async function exportBuild(', {...asSlices(appState), currentOwnerId:()=> 'owner',hardFlushBuild,api,downloadText,setStatus:vi.fn(),setStatusError});
+  await run('library');
+  expect(hardFlushBuild).toHaveBeenCalledOnce();
+  expect(api).not.toHaveBeenCalled();expect(downloadText).not.toHaveBeenCalled();
+  expect(setStatusError).toHaveBeenCalledWith('Open this repertoire to sync your latest moves, then export.');
+  appState.buildOps=[{repertoire_id:'other',id:'unrelated'}];
+  hardFlushBuild.mockImplementation(async()=>{});
+  api.mockResolvedValue({filename:'Library.pgn',mime:'application/x-chess-pgn',content:'1. e4 *'});
+  await run('library');
+  expect(downloadText).toHaveBeenCalledOnce();
+});
 it('Library export stops on failed sync or an account switch', async () => {
   const api=vi.fn(async()=>({})),downloadText=vi.fn(),setStatusError=vi.fn();let owner='owner';
   const deps={...asSlices({}), currentOwnerId:()=>owner,hardFlushBuild:async()=>{throw Error('offline');},api,downloadText,setStatus:vi.fn(),setStatusError};
@@ -67,18 +54,11 @@ it('Library export stops on failed sync or an account switch', async () => {
   await compile('async function exportBuild(',deps)('library');
   expect(downloadText).not.toHaveBeenCalled();
 });
-it('a failed annotation save restores the confirmed node and visible board', async()=>{
-  const node={arrows:['Ga1a2'],circles:[]}, board={setAnnotations:vi.fn()};
-  const appState={build:{repertoire_id:'r',revision:1},buildCurrentNodeId:'a',buildNodeById:new Map([['a',node]])};
-  const run=compile('async function saveBuildAnnotations(',{...asSlices(appState), currentOwnerId:()=> 'owner',activeViewName:()=> 'build',isBuildReadOnly:()=>false,
-    hardFlushBuild:async()=>{},resolveBuildId:id=>id,postBuildWrite:async()=>{throw Error('offline');},setStatusError:vi.fn(),boards:{build:board}});
-  await run(['Ge2e4'],[]); expect(node.arrows).toEqual(['Ga1a2']); expect(board.setAnnotations).toHaveBeenCalledWith(['Ga1a2'],[]);
-});
 function fileHarness() {
   const input={value:''},appState={}; let seq=0;
   const pgnOpenDeps={};
   const deps={...asSlices(appState), currentOwnerId:()=> 'owner',invalidateAnalysisSource:()=>++seq,
-    document:{getElementById:()=>input},pgnOpenDeps,openPgnInput:vi.fn(async()=>{}),setStatusError:vi.fn()};
+    document:{getElementById:()=>input},pgnOpenDeps,readTextFile:file=>file.text(),openPgnInput:vi.fn(async()=>{}),setStatusError:vi.fn()};
   const run=compile('async function fillPgnInputFromFile(',deps);
   return {run,input,deps};
 }
@@ -108,23 +88,4 @@ it('Retry save has only one request in flight',async()=>{
     document:{getElementById:()=>null},evalMapFrom:()=>new Map(),classifyPositions:compile('function classifyPositions(',{}),postJson,finishAnalyzeCheckpoint:vi.fn(),clearCheckpoint:vi.fn(),hideAnalysisRetrySave:vi.fn(),
     refreshAnalysisHistoryIfOpen:vi.fn(),isAuthError:()=>false,showAnalysisRetrySave:vi.fn()});
   const a=run(),b=run(); expect(postJson).toHaveBeenCalledTimes(1);response.resolve({});await Promise.all([a,b]);
-});
-it('annotation saves serialize so a failed first drawing cannot poison a later rollback',async()=>{
-  const first=deferred(),node={arrows:['Ga1a2'],circles:[]};
-  const appState={build:{repertoire_id:'r',revision:1},buildCurrentNodeId:'a',buildNodeById:new Map([['a',node]])};
-  const postJson=vi.fn().mockReturnValueOnce(first.promise).mockResolvedValueOnce({});
-  const run=compile('async function saveBuildAnnotations(',{...asSlices(appState), currentOwnerId:()=> 'owner',activeViewName:()=> 'build',isBuildReadOnly:()=>false,
-    hardFlushBuild:async()=>{},resolveBuildId:id=>id,postBuildWrite:postJson,setStatusError:vi.fn(),boards:{build:{setAnnotations:vi.fn()}}});
-  const a=run(['Ge2e4'],[]);
-  await vi.waitFor(()=>expect(postJson).toHaveBeenCalledTimes(1));
-  const b=run(['Gd2d4'],[]);
-  first.reject(Error('offline'));await Promise.all([a,b]);
-  expect(postJson).toHaveBeenCalledTimes(2);expect(node.arrows).toEqual(['Gd2d4']);
-});
-it('failed prerequisite sync restores the visible confirmed annotation',async()=>{
-  const board={setAnnotations:vi.fn()},node={arrows:['Ga1a2'],circles:[]};
-  const appState={build:{repertoire_id:'r'},buildCurrentNodeId:'a',buildNodeById:new Map([['a',node]])};
-  const run=compile('async function saveBuildAnnotations(',{...asSlices(appState), currentOwnerId:()=> 'owner',activeViewName:()=> 'build',isBuildReadOnly:()=>false,
-    hardFlushBuild:async()=>{throw Error('offline');},resolveBuildId:id=>id,postBuildWrite:vi.fn(),setStatusError:vi.fn(),boards:{build:board}});
-  await run(['Ge2e4'],[]);expect(board.setAnnotations).toHaveBeenCalledWith(['Ga1a2'],[]);
 });

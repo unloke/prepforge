@@ -171,6 +171,7 @@ class OpeningNode:
     children: List["OpeningNode"] = field(default_factory=list)
     engine_evaluation: Optional[EngineEvaluation] = None
     maia_probability: Optional[float] = None
+    sibling_order: Optional[int] = None
     is_mainline: bool = False
     is_user_prepared_move: bool = False
     is_enabled: bool = True

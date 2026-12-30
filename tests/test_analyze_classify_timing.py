@@ -3,11 +3,13 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from sqlalchemy import event
+from sqlalchemy import delete, event, update
 
 from prepforge_chess.core.chess_core import ChessCore
-from prepforge_chess.core.models import MoveSource
+from prepforge_chess.core.models import AnalysisResult, MoveSource, utc_now
+from legacy_rows import write_analysis_rows
 from review_fixture import sample_review
+from prepforge_chess.storage import sa_tables as t
 from prepforge_chess.storage.database import initialize_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 
@@ -20,18 +22,7 @@ def _game_two_moves(core: ChessCore):
 
 
 def _classified_game(core):
-    """Deterministic 80-annotation fixture with per-move client evals.
-
-    Persistence shape under test is "80 annotated plies sharing 21 FENs".
-    The fixture keeps the REAL 20-ply legal game for identity AND uses its
-    uci_blob for both saves (load_game replays the blob through the board, so
-    both sides reload to the same 20 legal plies). The 80-annotation set —
-    the legal 20 plus 60 in-memory repetitions of the same FEN chain —
-    exercises the statement-count shape; both save paths persist the same
-    annotation set, and the equivalence check compares raw move-row fields
-    (no board replay). sample_review is NOT run on the 80-set
-    (only the legal 20 are classifiable); annotations are stamped by the
-    20-ply classification and repeated across plies."""
+    """A 20-ply game with one deterministic client evaluation per position."""
     from prepforge_chess.core.models import MoveSource as _MS
 
     base = core.import_single_pgn(
@@ -52,8 +43,7 @@ def _classified_game(core):
 
 
 def _annotated_80(game, result):
-    """Repeat the 20 classified annotations to 80 plies (statement-count
-    shape). FENs cycle with the same 20-ply chain so dedup is exercised."""
+    """The 20 classified moves four times over: the shape of a long game's save."""
     out = []
     ply = 0
     while len(out) < 80:
@@ -108,10 +98,9 @@ def _repo_with_counter(tmp_path, name="timing.sqlite3"):
     return repo, counter
 
 
-def test_save_game_statement_count_near_constant(tmp_path):
-    """save_game issues a small constant number of statements (game + positions
-    + evals + moves + analysis), not a per-ply loop, and an 80-annotation save
-    costs at most one extra move chunk. The saved game reloads intact."""
+def test_an_analysis_is_saved_as_its_snapshot_alone(tmp_path):
+    """Two statements whatever the game's length, and nothing per move, evaluation
+    or position. The snapshot gives back all of it."""
     core = ChessCore()
     game, fens = _classified_game(core)
     result = sample_review(
@@ -120,25 +109,49 @@ def test_save_game_statement_count_near_constant(tmp_path):
     assert len(result.move_results) == 20
 
     repo, counter = _repo_with_counter(tmp_path, "batched.sqlite3")
+    repo.save_game(game)
     counter.reset()
-    classified = deepcopy(game)
-    classified.moves = deepcopy(list(result.move_results))
-    repo.save_game(classified, result)
-    statements = counter.count
-    assert statements <= 16, statements
+    repo.save_game(game, result)
+    assert counter.count == 2
 
-    loaded = repo.load_game(game.id)
-    assert loaded is not None
-    assert _snapshot(loaded.moves) == _snapshot(result.move_results)
-    assert repo.load_latest_analysis_result(game.id) is not None
+    saved = repo.load_latest_analysis_result(game.id)
+    assert _snapshot(saved.move_results) == _snapshot(result.move_results)
+    with repo.engine.connect() as conn:
+        for table in ("moves", "engine_evaluations", "positions"):
+            assert conn.exec_driver_sql(f"SELECT COUNT(*) FROM {table}").scalar_one() == 0, table
 
-    # The 80-set reuses the 20-ply FEN chain for annotations (statement shape
-    # only; it is not loaded back through the board).
-    wide_game = deepcopy(game)
-    wide_game.moves = deepcopy(_annotated_80(game, result))
+    wide = deepcopy(result)
+    wide.move_results = _annotated_80(game, result)
     counter.reset()
-    repo.save_game(wide_game, result)
-    assert counter.count <= statements + 4, counter.count
+    repo.save_game(game, wide)
+    assert counter.count == 2
+
+
+def test_the_account_export_explains_each_move_from_the_latest_analysis(tmp_path):
+    """An analysis saved before the snapshot was the only copy left its explanations in
+    ``moves``. They still export where no snapshot can be read; the latest run wins."""
+    core = ChessCore()
+    repo, _ = _repo_with_counter(tmp_path, "export.sqlite3")
+    games = [core.import_single_pgn(f"1. e4 {{Mine}} {reply} *") for reply in ("e5", "c5", "e6")]
+    for game in games:
+        repo.save_game(game)
+        with repo.engine.begin() as conn:
+            conn.execute(delete(t.moves).where(t.moves.c.game_id == game.id))
+        for move in game.moves:
+            move.generated_comment = "old"
+        write_analysis_rows(repo, game)
+    analysed, unreadable, untouched = games
+    for game in (analysed, unreadable):
+        for move in game.moves:
+            move.generated_comment = "new"
+        repo.save_game(game, AnalysisResult(
+            game_id=game.id, analyzed_at=utc_now(), engine="t", depth=10, move_results=game.moves,
+            summary={}, critical_ply=[]))
+    with repo.engine.begin() as conn:
+        conn.execute(update(t.analysis_results).where(t.analysis_results.c.game_id == unreadable.id).values(move_results=None))
+    comments = {game.id: [move.generated_comment for move in game.moves] for game in repo.iter_games(render_pgn=True)}
+    assert comments == {analysed.id: ["new"] * 2, unreadable.id: ["old"] * 2, untouched.id: ["old"] * 2}
+    assert "new" in repo.load_game(analysed.id, render_pgn=True).pgn
 
 
 def test_reanalysis_replaces_annotations_without_dupes(tmp_path):
@@ -172,7 +185,7 @@ def test_reanalysis_replaces_annotations_without_dupes(tmp_path):
     repo.save_game(first_game, first)
     loaded = repo.load_game(legal.id)
     assert loaded is not None
-    before = _snapshot(loaded.moves)
+    before = _snapshot(repo.load_latest_analysis_result(legal.id).move_results)
     assert len(before) == 20
 
     altered_fens = dict(legal_fens)
@@ -192,5 +205,6 @@ def test_reanalysis_replaces_annotations_without_dupes(tmp_path):
     assert after_game is not None
     assert len(after_game.moves) == 20
     assert [m.ply for m in after_game.moves] == list(range(1, 21))
-    assert _snapshot(after_game.moves) != before
-    assert _snapshot(after_game.moves) == _snapshot(second.move_results)
+    latest = repo.load_latest_analysis_result(legal.id).move_results
+    assert _snapshot(latest) != before
+    assert _snapshot(latest) == _snapshot(second.move_results)

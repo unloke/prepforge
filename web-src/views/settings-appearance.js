@@ -5,14 +5,22 @@
 
 import {
   ACCENT_MODES,
+  BOARD_FRAME_MODES,
   BOARD_MODES,
+  BOARD_RADIUS_MODES,
+  CONTRAST_MODES,
   DEFAULT_ARROW_OPACITY,
   DEFAULT_BOARD_THEME,
   DEFAULT_CUSTOM_ACCENT,
   DEFAULT_CUSTOM_BOARD_DARK,
   DEFAULT_CUSTOM_BOARD_LIGHT,
   DEFAULT_SURFACE,
+  DENSITY_MODES,
+  MOTION_MODES,
+  RADIUS_MODES,
   SURFACE_MODES,
+  THEME_MODES,
+  UI_FONT_MODES,
   normalizeHex,
 } from "../theme.js";
 import { APPEARANCE_DEFAULTS, resetAppearancePrefs } from "../core/prefs.js";
@@ -60,11 +68,29 @@ const SEG_BINDINGS = [
   ["settings-board-radius-seg", "boardRadius"],
   ["settings-mark-style-seg", "markStyle"],
   ["settings-ui-font-seg", "uiFont"],
-  ["settings-font-scale-seg", "fontScale"],
   ["settings-density-seg", "density"],
   ["settings-radius-seg", "radius"],
   ["settings-motion-seg", "motion"],
 ];
+
+// What a pasted preset may hold. Anything else would leave its control with
+// nothing chosen, so it is left out; a preset with nothing usable is no preset.
+const hex = (value) => /^#[0-9a-f]{6}$/i.test(value);
+const oneOf = (modes) => (value) => modes.includes(value);
+const PRESET_VALUES = {
+  theme: oneOf(THEME_MODES), surface: oneOf(SURFACE_MODES), contrast: oneOf(CONTRAST_MODES), accent: oneOf(ACCENT_MODES),
+  customAccent: hex, boardTheme: oneOf(BOARD_MODES), customBoardLight: hex, customBoardDark: hex,
+  boardFrame: oneOf(BOARD_FRAME_MODES), boardRadius: oneOf(BOARD_RADIUS_MODES),
+  arrowOpacity: (value) => Number.isInteger(value) && value >= 35 && value <= 95,
+  markStyle: oneOf(["ink", "plain"]), uiFont: oneOf(UI_FONT_MODES), density: oneOf(DENSITY_MODES),
+  radius: oneOf(RADIUS_MODES), motion: oneOf(MOTION_MODES), pieceStyle: (value) => Object.hasOwn(PIECE_SETS, value),
+};
+export function readPreset(raw) {
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { return null; }
+  const entries = Object.entries(parsed || {}).filter(([key, value]) => Object.hasOwn(PRESET_VALUES, key) && PRESET_VALUES[key](value));
+  return entries.length ? Object.fromEntries(entries) : null;
+}
 
 export function createAppearanceSection({ pref, setPref, setStatus = () => {} }) {
   let bound = false;
@@ -228,23 +254,15 @@ export function createAppearanceSection({ pref, setPref, setStatus = () => {} })
   }
 
   function importPreset(raw) {
-    let parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      setStatus("Invalid appearance preset JSON.", { severity: "error" });
-      return false;
-    }
-    if (!parsed || typeof parsed !== "object") {
-      setStatus("Invalid appearance preset JSON.", { severity: "error" });
+    const preset = readPreset(raw);
+    if (!preset) {
+      setStatus("That is not an appearance preset.", { severity: "error" });
       return false;
     }
     for (const key of Object.keys(APPEARANCE_DEFAULTS)) {
-      if (parsed[key] !== undefined) setPref(key, parsed[key]);
+      if (preset[key] !== undefined) setPref(key, preset[key]);
     }
-    if (typeof parsed.pieceStyle === "string" && PIECE_SETS[parsed.pieceStyle]) {
-      setPieceStyle(parsed.pieceStyle);
-    }
+    if (preset.pieceStyle) setPieceStyle(preset.pieceStyle);
     renderAll();
     setStatus("Appearance preset applied.", { severity: "success" });
     return true;

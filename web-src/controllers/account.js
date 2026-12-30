@@ -4,13 +4,10 @@ import { createGuestSession } from "./guest-session.js";
 import { storeSession, storedSession } from "./session-store.js";
 import { authInputError, authReasonFor, authRequestError, cycleAuthFocus, isOpeningKeystroke, markInvalidFields, SLOW_SERVER_NOTE } from "../auth-form.js";
 import { isPopoverOpen, menuKeys, modalDialog, openPopover } from "../core/dialog.js";
-import {
-  clearPendingAction,
-  isPendingActionId,
-  markAuthReturn,
-  savePendingAction,
-} from "../auth-gate.js";
+import { clearPendingAction, isPendingActionId, markAuthReturn, savePendingAction } from "../auth-gate.js";
+import { ACCOUNT_HEADER } from "../core/api.js";
 import { LICHESS_LINK_CHANNEL } from "../lichess-link.js";
+import { isSubmitEnter } from "../enter-key.js";
 import { OAUTH_ERROR_MESSAGES } from "../oauth-errors.js";
 
 const LICHESS_KEY = "prepforge.lichess_username";
@@ -43,13 +40,12 @@ export function createAccountController({
   // work could NOT be saved ({ pending }). Drafts are always kept locally under
   // this owner's key — never sent as another account.
   beforeSignOut = null,
-  // An expired session cannot flush: this only writes the owner's outbox.
-  beforeSessionEnd = null,
+  beforeSessionEnd = null, // an expired session cannot flush: this only writes the owner's outbox
   onOwnerChanged = () => {},
-  // A visitor just became a guest: load their (empty) workspace around them.
-  onGuestStarted = async () => {},
-  // Strength picked on this device before there was a session to keep it.
-  saveDeviceStrength = async () => {},
+  onGuestStarted = async () => {}, // a visitor became a guest: load their (empty) workspace
+  saveDeviceStrength = async () => {}, // picked on this device before there was a session to keep it
+  onAccountKnown = () => {},
+  onGuestAdopted = async () => {}, // the server moved a guest's work into the account they signed in to
 }) {
   function getStoredLichessUsername() {
     try {
@@ -286,7 +282,10 @@ export function createAccountController({
     // Dismissing hands focus back to whatever opened the modal.
     const opener = existing ? null : document.activeElement;
     // A manual popover, not a modal: the rail and tab bar stay usable through
-    // its dim (styles.css), so it keeps its own Escape and outside press.
+    // its dim (styles.css), so it keeps its own Escape and outside press. The
+    // page behind it is out of reach, by Tab and by screen reader alike.
+    const page = document.getElementById?.("workspace-main");
+    if (page) page.inert = true;
     const overlay = modalDialog("auth-modal", { popover: "manual", "aria-labelledby": "auth-modal-title" });
     const providers = appState.authProviders || { google: false, password: true };
     let token = resetToken;
@@ -321,7 +320,7 @@ export function createAccountController({
         : html`${field("email", "Email", html`type="email" autocomplete="email" value="${email}"`, currentMode === "forgot")}${currentMode === "register" ? password("password", "Password (8+ characters)", "new-password", true)
           : currentMode === "login" ? password("password", "Password", "current-password", true) : ""}`;
       const forgotLink =
-        currentMode === "login"
+        currentMode === "login" && providers.password_reset !== false
           ? html`<button class="auth-link" data-action="forgot" type="button">Forgot password?</button>`
           : "";
       const secondary =
@@ -365,6 +364,7 @@ export function createAccountController({
     const close = ({ signedIn = false, replaced = false } = {}) => {
       if (closed) return;
       closed = true;
+      if (page) page.inert = false;
       requestController?.abort();
       requestController = null;
       document.removeEventListener("keydown", onKey);
@@ -451,7 +451,7 @@ export function createAccountController({
         if (!isCurrent()) return;
         authSignedInPendingReload = true;
         appState.sessionExpired = false;
-        applySession(me);
+        await applySession(me);
         authDismissedAt = Date.now();
         markAuthReturn({ href: window.location.href });
         close({ signedIn: true });
@@ -460,7 +460,9 @@ export function createAccountController({
         // slate; the pending action (if any) resumes after it.
         onReload();
       } catch (error) {
-        if (isCurrent()) showError(authRequestError(error));
+        if (!isCurrent()) return;
+        if (currentMode === "reset" && error?.status === 400) resetExpired();
+        else showError(authRequestError(error));
       } finally {
         clearTimeout(slowNote);
         const note = overlay.querySelector('[data-auth="notice"]');
@@ -475,14 +477,26 @@ export function createAccountController({
         }
       }
     };
+    const resetExpired = () => {
+      clearResetParam();
+      render("forgot", { message: "That link has expired. Get a new one." });
+    };
+    // Ask before a new password is typed twice, not after. Any other failure
+    // leaves the form up: the reset itself will say.
+    if (mode === "reset" && token) {
+      const seq = renderSeq;
+      Promise.resolve(postJson("/api/auth/password/reset/check", { token })).catch((error) => {
+        if (error?.status === 400 && !closed && seq === renderSeq) resetExpired();
+      });
+    }
     const openedAt = typeof performance !== "undefined" ? performance.now() : 0;
     const onKey = (event) => {
-      if (isOpeningKeystroke(event, openedAt)) return;
+      if (isOpeningKeystroke(event, openedAt) || event.isComposing) return;
       if (event.key === "Tab") return cycleAuthFocus(overlay, event);
       if (event.key === "Escape") {
         event.preventDefault();
         close();
-      } else if (event.key === "Enter" && !event.target?.closest?.("button")) {
+      } else if (isSubmitEnter(event) && !event.target?.closest?.("button")) {
         event.preventDefault();
         submit();
       }
@@ -684,13 +698,15 @@ export function createAccountController({
   }
 
   function applySession(me) {
-    const id = me.id || null;
+    const id = me.id || null, guest = appState.guest && appState.accountUserId;
     if (appState.accountUserId !== id) explorerClient?.resetAccount();
     Object.assign(appState, { signedIn: !!id, accountUserId: id, guest: !!id && !me.email, accountUsername: me.display_name || me.email || null });
     appState.account = id ? {
       email: me.email || "", displayName: me.display_name || "", hasPassword: !!me.has_password,
       repertoireLimit: me.repertoire_limit ?? null, repertoireCount: me.repertoire_count ?? null,
     } : null;
+    if (me.email) onAccountKnown(id);
+    return guest && me.email && guest !== id ? onGuestAdopted(guest, id).catch(() => {}) : null;
   }
 
   // A reload opens on the last confirmed session; refreshAuthStatus confirms it.
@@ -711,7 +727,8 @@ export function createAccountController({
     const unconfirmed = () => !appState.authKnown || sessionFromCache;
     let me = {};
     try {
-      me = await api("/api/auth/me");
+      // Whoever the browser is signed in as, not whether it is still this page's account.
+      me = await api("/api/auth/me", { headers: { [ACCOUNT_HEADER]: "" } });
     } catch (error) {
       if (error?.status !== 401) {
         // A server waking up or a dropped request is not an answer: the chip
@@ -725,7 +742,7 @@ export function createAccountController({
       }
     }
     appState.sessionExpired = false;
-    applySession(me);
+    await applySession(me);
     storeSession(me);
     appState.authKnown = true;
     authRetry = 0;
@@ -846,6 +863,8 @@ export function createAccountController({
       if (linkChannel === channel) linkChannel = null;
       if (event.data?.ok) {
         finishLichessLink().catch((error) => setStatus(error.message, { severity: "error" }));
+      } else if (event.data?.cancelled) {
+        setStatus("");
       } else {
         setStatus(OAUTH_ERROR_MESSAGES[event.data?.code] || "Lichess connection failed. Try again.", { severity: "error" });
       }

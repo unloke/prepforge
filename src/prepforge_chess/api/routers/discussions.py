@@ -4,11 +4,12 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from prepforge_chess.api.deps import current_owner, get_repository, member_name
 from prepforge_chess.api.access import require_access
+from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.core.board import Board
 from prepforge_chess.storage.ports import CollaborationStore, DiscussionRoutes, RepertoireReader
 
@@ -54,6 +55,7 @@ def discussions(repertoire_id: str, owner: str = Depends(current_owner),
         by_thread.setdefault(message["thread_id"], []).append({
             "id": message["id"], "author": member_name(message["display_name"], message["email"]),
             "body": message["body"], "created_at": message["created_at"].isoformat(),
+            "can_delete": meta["role"] == "owner" or message["author_id"] == owner,
         })
     return {"threads": [{
         "id": row["id"], "fen": row["fen"], "position_key": row["position_key"],
@@ -80,7 +82,8 @@ class MessageBody(BaseModel):
 
 
 @router.post("")
-def add_message(body: MessageBody, owner: str = Depends(current_owner),
+@limiter.limit("20/minute")
+def add_message(request: Request, body: MessageBody, owner: str = Depends(current_owner),
                 repo: DiscussionRoutes = Depends(get_repository)):
     require_access(repo, body.repertoire_id, owner)
     repo.op_actor, repo.op_kind = owner, "discussion"
@@ -102,6 +105,27 @@ def add_message(body: MessageBody, owner: str = Depends(current_owner),
             conn, id=str(uuid.uuid4()), thread_id=thread_id, author_id=owner, body=body.body, created_at=now)
         revision = repo.bump_revision(conn, body.repertoire_id, discussion_id=thread_id)
     return {"thread_id": thread_id, "revision": revision}
+
+
+class DeleteBody(BaseModel):
+    repertoire_id: str
+    message_id: str
+
+
+@router.post("/delete")
+def delete_message(body: DeleteBody, owner: str = Depends(current_owner),
+                   repo: DiscussionRoutes = Depends(get_repository)):
+    meta = require_access(repo, body.repertoire_id, owner)
+    repo.op_actor, repo.op_kind = owner, "discussion_update"
+    with repo.repertoire_edit(body.repertoire_id) as conn:
+        message = repo.discussion_message(conn, body.repertoire_id, body.message_id)
+        if message is None:
+            raise HTTPException(404, detail="Message not found.")
+        if meta["role"] != "owner" and message["author_id"] != owner:
+            raise HTTPException(403, detail="Only the author or repertoire owner can delete this message.")
+        repo.delete_discussion_message(conn, message["thread_id"], body.message_id)
+        revision = repo.bump_revision(conn, body.repertoire_id, discussion_id=message["thread_id"])
+    return {"revision": revision}
 
 
 class ThreadBody(BaseModel):

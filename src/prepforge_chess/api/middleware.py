@@ -16,6 +16,7 @@ from __future__ import annotations
 import secrets
 from collections.abc import Iterable
 
+from fastapi import HTTPException
 from starlette.datastructures import MutableHeaders
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse, Response
@@ -25,6 +26,7 @@ from prepforge_chess.api.config import get_settings
 
 CSRF_COOKIE = "pf_csrf"
 CSRF_HEADER = "X-CSRF-Token"
+_TOO_LARGE = "This is too large to upload."
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS", "TRACE"}
 
 # Hosts the Maia3 ONNX weights are fetched from at runtime (the worker downloads
@@ -105,6 +107,37 @@ class SecurityHeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+
+class BodySizeLimitMiddleware:
+    """Refuse a request body above ``limit`` bytes before it is held in memory:
+    field limits only apply once the whole body has been read and parsed. ``paths``
+    gives the routes that take more their own limit."""
+
+    def __init__(self, app: ASGIApp, limit: int, paths: dict[str, int] | None = None) -> None:
+        self.app, self.limit, self.paths = app, limit, paths or {}
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] in _SAFE_METHODS:
+            await self.app(scope, receive, send)
+            return
+        limit = self.paths.get(scope["path"], self.limit)
+        declared = HTTPConnection(scope).headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > limit:
+            await JSONResponse({"detail": _TOO_LARGE}, status_code=413)(scope, receive, send)
+            return
+        received = 0
+
+        async def counted() -> Message:
+            # A proxy may stream the body without saying how long it is.
+            nonlocal received
+            message = await receive()
+            received += len(message.get("body", b""))
+            if received > limit:
+                raise HTTPException(status_code=413, detail=_TOO_LARGE)
+            return message
+
+        await self.app(scope, counted, send)
 
 
 def set_cookie_header(message: Message, set_cookie) -> None:

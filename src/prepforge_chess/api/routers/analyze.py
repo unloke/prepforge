@@ -83,6 +83,7 @@ def _import_pgn_for_analysis(
             "white": s.white,
             "black": s.black,
             "error": s.error,
+            "left_out": parsed[s.index].game.cut if parsed[s.index].game else [],
         }
         for s in statuses
     ]
@@ -389,10 +390,10 @@ def delete_analyses(
     owner: str = Depends(current_owner),
     repo: GameStore = Depends(get_repository),
 ) -> dict[str, bool]:
-    """Delete every saved analysis for one of this owner's games. A foreign or
-    unanalyzed game is 404, so a stale row in the UI reports rather than
-    silently lying about what it removed. The game row itself is kept."""
-    removed = repo.delete_analysis_results(game_id, owner_user_id=owner)
+    """Delete one of this owner's analyzed games with every saved analysis of it.
+    A foreign or unanalyzed game is 404, so a stale row in the UI reports rather
+    than silently lying about what it removed."""
+    removed = repo.delete_analyzed_game(game_id, owner)
     if not removed:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

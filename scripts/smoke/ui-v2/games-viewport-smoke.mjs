@@ -55,7 +55,7 @@ const api = (path) => {
   if (path.startsWith("/api/csrf")) return { csrf_token: "x" };
   if (path.startsWith("/api/repertoires")) {
     return { repertoires: [
-      { id: "rep-1", name: "Caro-Kann: Advance", color: "black", is_active: true, health: { trainable: 10, mastered: 3, weak: 2, due: 4, learning: 1, untrained: 0, mastery_pct: 30 } },
+      { id: "rep-1", name: "Caro-Kann: Advance", color: "black", is_active: true, health: { trainable: 10, mastered: 3, weak: 2, due: 4, learning: 1, untrained: 0 } },
     ], shared: [] };
   }
   if (path.startsWith("/api/dashboard")) return { games: 0, repertoires: 1, training_sessions: 0, open_mistakes: 0, due_reviews: 5, due_soon: 1, streak: { current: 3, best: 9, trained_today: false }, recap: {}, recommendations: [] };
@@ -289,7 +289,7 @@ async function runViewport(vp) {
   check(sourceNotices === 0, `Check should raise no "Fetched N games for …" notice over the results, got ${sourceNotices}`);
 
   // Add reply acts on the row it sits in: the opponent's departure move is
-  // played into the matched repertoire (POST /api/build/add-moves), not just
+  // played into the matched repertoire (POST /api/build/edits), not just
   // opened. The fixture has no build tree, so answer the load and the write.
   await page.route("**/api/build/load**", (route) => {
     return route.fulfill({
@@ -306,9 +306,9 @@ async function runViewport(vp) {
   });
   page.on("request", (request) => {
   });
-  await page.route("**/api/build/add-moves", (route) => route.fulfill({
+  await page.route("**/api/build/edits", (route) => route.fulfill({
     contentType: "application/json",
-    body: JSON.stringify({ revision: 2, nodes: [{ id: "n1", parent_id: null, san: null, uci: null, fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", children: ["n2"] },
+    body: JSON.stringify({ revision: 2, removed: [], id_map: {}, revisions: {}, dropped: [], rejected: [], nodes: [{ id: "n1", parent_id: null, san: null, uci: null, fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", children: ["n2"] },
       { id: "n2", parent_id: "n1", san: "e4", uci: "e2e4", fen: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", children: ["n3"] },
       { id: "n3", parent_id: "n2", san: "Nf6", uci: "g8f6", fen: "rnbqkb1r/pppppppp/5n2/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2", children: [] }] }),
   }));
@@ -317,7 +317,7 @@ async function runViewport(vp) {
   const addReply = page.locator('#replay-results .focus [data-act="build"]');
   const addReplyLog = [];
   page.on("request", (request) => {
-    if (request.url().includes("/api/build/add-moves")) addReplyLog.push(request.postData() || "");
+    if (request.url().includes("/api/build/edits")) addReplyLog.push(request.postData() || "");
   });
   check((await addReply.count()) === 1, "the opponent-departure row should offer Add reply");
   if (await addReply.count()) {

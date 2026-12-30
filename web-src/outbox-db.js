@@ -65,6 +65,26 @@ export async function deleteOwnerOutbox(owner) {
   });
 }
 
+/** A guest who signs in to an account keeps the edits not sent yet: the server
+ * moved the repertoires and sessions they belong to. */
+export async function moveOwnerOutbox(from, to, merge) {
+  const db = await openDatabase();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    const store = tx.objectStore(STORE);
+    tx.oncomplete = () => resolve();
+    tx.onabort = tx.onerror = () => reject(tx.error);
+    store.get(ownerKey(from)).onsuccess = ({ target: { result: left } }) => {
+      if (!left) return;
+      store.get(ownerKey(to)).onsuccess = ({ target: { result: kept } }) => {
+        const settled = Object.fromEntries(Object.entries(left.state).map(([key, slice]) => [key, slice.settled]));
+        store.put({ version: 1, state: merge(kept?.state ?? null, left.state, settled) }, ownerKey(to));
+        store.delete(ownerKey(from));
+      };
+    };
+  });
+}
+
 export function loadDurableOutbox(owner, merge) { return update(owner, null, null, merge); }
 
 export function saveDurableOutbox(owner, state, settled, merge, { cloned = false } = {}) {

@@ -57,6 +57,10 @@ describe("remoteChangeNotice", () => {
     const ctx = { tabId: "me", name: "Kings pawn" };
     expect(remoteChangeNotice(ops({ client_id: "b", actor_user_id: "u1", kind: "add_moves" }), ctx))
       .toBe("Updated elsewhere");
+    expect(remoteChangeNotice(ops({ client_id: "b", actor_user_id: "u1", kind: "discussion" }), ctx))
+      .toBe("New comment");
+    expect(remoteChangeNotice(ops({ client_id: "b", kind: "discussion" }, { client_id: "b", kind: "add_moves" }), ctx))
+      .toBe("Updated elsewhere");
     expect(remoteChangeNotice(ops({ client_id: "b", actor_user_id: "u1", kind: "rename" }), ctx))
       .toBe("Renamed to Kings pawn elsewhere");
     expect(remoteChangeNotice(ops({ client_id: "b", actor_user_id: "u2", kind: "delete_nodes" }),
@@ -80,6 +84,7 @@ function harness({ changes = { revision: 5 }, open = true, defaultOpen = false }
     }),
     select: vi.fn(async (id) => { appState.buildCurrentNodeId = id; }),
     reload: vi.fn(async () => true),
+    onGone: vi.fn(),
     isOpen: vi.fn(() => open),
     notify: vi.fn(),
     tabId: "me",
@@ -151,6 +156,20 @@ describe("createBuildLive", () => {
     });
     await h.live.tick();
     expect(h.deps.hydrate).not.toHaveBeenCalled();
+  });
+
+  it("leaves a tree that was deleted or is no longer shared, once its edits have reported", async () => {
+    const gone = () => Promise.reject(Object.assign(new Error("unknown repertoire"), { status: 404 }));
+    const h = harness({ changes: gone });
+    h.buildState.buildOps = [{ do: "add", uci: "a2a4" }];
+    await h.live.tick();
+    expect(h.deps.onGone).not.toHaveBeenCalled();
+    h.buildState.buildOps = [];
+    await h.live.tick();
+    expect(h.deps.onGone).toHaveBeenCalledTimes(1);
+    const offline = harness({ changes: () => Promise.reject(new Error("offline")) });
+    await offline.live.tick();
+    expect(offline.deps.onGone).not.toHaveBeenCalled();
   });
 
   it("waits while a save is in flight instead of racing it", async () => {

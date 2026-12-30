@@ -85,6 +85,7 @@ button {
 /* Controls are tapped, not read: a long press must not select their label, and
    touch browsers must not flash their own highlight over ours. */
 button,
+a.tab,
 [role="button"],
 .mtree-move {
   -webkit-user-select: none;

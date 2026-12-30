@@ -119,6 +119,10 @@ class Board:
         parts += ["w", "-", "-", "0", "1"][len(parts) - 1:]
         if parts[1] not in ("w", "b"):
             raise ValueError("invalid FEN turn: {0!r}".format(fen))
+        # cozy_chess counts the halfmove clock up to 100 and refuses to read more; a game
+        # can run on past move fifty, and the browser then writes the real number.
+        if parts[4].isdigit() and int(parts[4]) > 100:
+            parts[4] = "100"
         parts[2], self.chess960 = _castling(parts[0], parts[2])
         try:
             board = _cz.Board.from_fen(" ".join(parts), self.chess960)

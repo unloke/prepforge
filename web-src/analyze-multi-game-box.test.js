@@ -1,5 +1,6 @@
 import { startReviewArchive } from "./analyze-saved-run.js";
 import { prepareReview, reviewGame } from "./local-review.js";
+import { leftOutNote } from "./plural.js";
 // A multi-game paste stays multi-game only until the user picks a game: from then
 // on the box, the move tree and the saved checkpoint must all name the SAME game.
 //
@@ -21,6 +22,8 @@ import { describe, expect, it, vi } from "vitest";
 import { appSource } from "./test-app-source.js";
 import { html } from "./html.js";
 import { parsePgn } from "./analyze-pgn.js";
+import { sameLines } from "./analyze-node-path.js";
+import { doubtfulPositions } from "./analyze-live-grades.js";
 import { createAnalyzeView } from "./views/analyze.js";
 import { createBatchSwitcher } from "./analyze-batch.js";
 import { asSlices } from "./state/as-slices.fixture.js";
@@ -188,7 +191,7 @@ function harness() {
       isBusy: () => false, queueJob: () => false, startJob: vi.fn(), updateJob: vi.fn(), lockJob: vi.fn(),
       completeJob: vi.fn(), cancelJob: vi.fn(), failJob: vi.fn(), show: vi.fn(),
     },
-    reviewGame, prepareReview, effectiveStockfishDepth: () => 4,
+    reviewGame, prepareReview, leftOutNote, effectiveStockfishDepth: () => 4,
     currentOwnerId: () => "owner",
     hideAnalysisHandoff: vi.fn(), hideAnalysisResults: vi.fn(), revealAnalysisResults: vi.fn(),
     engineLifecycleMark: vi.fn(),
@@ -212,7 +215,7 @@ function harness() {
     }),
     ensureAnalyzeView: async () => view,
     createEngineAnalysisRun: () => ({ profile: () => ({ net: "big" }), done: vi.fn(), error: null }),
-    readyIfCached: async () => {},
+    readyForRun: async () => {}, sameLines, doubtfulPositions, ANALYSIS_MAX_NODES: 100, keepRun: async () => ({ reads: new Map(), add: vi.fn(), end: vi.fn(async () => {}) }), renderInstantCoach: vi.fn(),
     engineIdentity: () => "sf-test", startReviewArchive, api: vi.fn(),
     saveCheckpoint: vi.fn(async () => true),
     refreshAnalysisHistoryIfOpen: vi.fn(),
@@ -256,8 +259,9 @@ function harness() {
     let analysisRecallSeq = 0;
     // The real rule: a new source ends the batch and bumps the epoch.
     const invalidateAnalysisSource = () => { analysisState.analysisMultiPgn = null; return ++analysisRecallSeq; };
-    const switchBatchAnalysis = createBatchSwitcher({ analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource,
-      sourceIsCurrent: seq => seq === analysisRecallSeq, isBusy: () => notices.isBusy(), setStatus });
+    let batchRun = null;
+    const switchBatchAnalysis = createBatchSwitcher({ running: () => batchRun, openLocalReport: async () => true, analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource,
+      sourceIsCurrent: seq => seq === analysisRecallSeq, isBusy: () => analysisState.analysisBusy || notices.isBusy(), setStatus });
     ${functions}
     return { runAnalysis, renderImportPicker, rebuildAnalysisVariations, loadPgnIntoAnalyze };
   `);
@@ -389,6 +393,47 @@ describe("a multi-game paste analyzes one game at a time", () => {
     expect(h.posts.at(-1).pgn).not.toContain('Event "G1"');
     expect(sansOf(h.posts.at(-1).pgn)).toEqual(["d4", "d5", "c4", "e6"]);
     expect(h.analysisState.analysis.moves.map((m) => m.san)).toEqual(["d4", "d5", "c4", "e6"]);
+  });
+
+  it("keeps the report on screen while the same game is reviewed again", async () => {
+    const h = harness();
+    h.input.value = G1;
+    await h.runAnalysis();
+    const shown = h.analysisState.analysis;
+    expect(shown.moves[0].classification).toBeTruthy();
+    h.analysisState.analysisTree = { root: parsePgn(h.input.value).root };
+    let during = null;
+    h.deps.notices.startJob.mockImplementation(() => { during = h.analysisState.analysis; });
+    await h.runAnalysis();
+    expect(during).toBe(shown);
+    expect(h.analysisState.analysis).not.toBe(shown);
+
+    // Another game replaces it at once.
+    h.input.value = G2;
+    await h.runAnalysis();
+    expect(during.moves.map((m) => m.san)).toEqual(["d4", "d5", "c4", "e6"]);
+  });
+
+  it("opens a finished game while the rest of the batch is reviewed", async () => {
+    const h = harness();
+    h.input.value = PASTE;
+    let opened = false;
+    h.deps.notices.updateJob.mockImplementation(() => {
+      const options = String(h.pickerHost.innerHTML);
+      if (opened || !options.includes("Alice vs Bob, ready")) return;
+      opened = true; // game 2 is being searched
+      h.select.value = "1";
+      h.select.listeners.change();
+      expect(h.deps.setStatus).toHaveBeenLastCalledWith("Game 2 is not reviewed yet");
+      h.deps.recallAnalysis.mockResolvedValueOnce(true);
+      h.select.value = "0";
+      h.select.listeners.change();
+      expect(h.deps.recallAnalysis).toHaveBeenCalledWith("game-1", expect.objectContaining({ white: "Alice" }), expect.any(Object));
+    });
+    await h.runAnalysis({ mode: "multi" });
+    expect(opened).toBe(true);
+    expect(h.deps.notices.completeJob).toHaveBeenCalledWith({ title: "Batch finished", message: "2/2 ready" });
+    expect(h.posts.filter((post) => post.mode === "multi")).toHaveLength(1);
   });
 
   it("a picker left on screen cannot post an index into a box that no longer holds the paste", async () => {

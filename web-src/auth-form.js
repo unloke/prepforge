@@ -23,7 +23,7 @@ export function authRequestError(error, now = Date.now()) {
     : /^\d+$/.test(String(retry).trim()) ? Number(retry)
       : Math.ceil((Date.parse(retry) - now) / 1000);
   return Number.isFinite(seconds) && seconds > 0
-    ? `Try again in ${seconds} seconds.`
+    ? `Try again in ${seconds < 120 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`}.`
     : "Too many tries. Try again later.";
 }
 

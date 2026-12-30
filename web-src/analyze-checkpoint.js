@@ -4,6 +4,8 @@ import { wasDeleted } from "./core/account-deletion.js";
 const DATABASE = "prepforge-analysis-checkpoints";
 const PAYLOADS = "payloads";
 const METADATA = "metadata";
+// The review still running (analyze-progress.js): not finished work waiting to be saved.
+export const RUNNING_SLOT = "running";
 
 export function checkpointKey(gameId, ownerId) {
   return [ownerId || "", gameId];
@@ -70,6 +72,7 @@ export async function loadCheckpoint(gameId, ownerId) {
       const cursor = metadata.index("owner_saved").openCursor(IDBKeyRange.bound([ownerId || ""], [ownerId || "", []]), "prev");
       cursor.onsuccess = () => {
         if (!cursor.result) return;
+        if (cursor.result.primaryKey[1] === RUNNING_SLOT) { cursor.result.continue(); return; }
         const payload = payloads.get(cursor.result.primaryKey);
         payload.onsuccess = () => { result.result = payload.result; };
       };

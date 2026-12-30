@@ -146,7 +146,7 @@ const api = (path) => {
       repertoires: REPERTOIRES.map((rep, index) => ({
         id: rep.repertoire_id, name: rep.name, color: rep.color, root_fen: rep.root_fen,
         notes: "", tags: [], is_active: index === 0, team_id: null, visibility: "private",
-        health: { trainable: 3, mastered: 1, weak: 1, due: 1, learning: 0, untrained: 0, mastery_pct: 33, shallow_lines: 0 },
+        health: { trainable: 3, mastered: 1, weak: 1, due: 1, learning: 0, untrained: 0 },
       })),
       shared: [],
     };

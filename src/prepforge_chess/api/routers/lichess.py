@@ -15,17 +15,17 @@ from __future__ import annotations
 import json
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from prepforge_chess.core.limits import MAX_FETCH, MAX_IDENTITIES
 from prepforge_chess.api.config import Settings, get_settings
 from prepforge_chess.api.db import get_db
-from prepforge_chess.api.deps import current_owner, current_user, get_repository
+from prepforge_chess.api.deps import current_owner, current_user, current_user_optional, get_repository
 from prepforge_chess.api.models import LinkedAccount, User
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.security import decrypt_token, encrypt_token
@@ -38,6 +38,7 @@ from prepforge_chess.services.lichess_oauth import (
     fetch_username,
     generate_code_verifier,
     generate_state,
+    revoke_token,
 )
 from prepforge_chess.storage.ports import CompareRoutes, SettingsStore
 
@@ -76,6 +77,22 @@ def _end_flow(url: str) -> RedirectResponse:
 
 def _oauth_failure(error: str) -> RedirectResponse:
     return _end_flow(f"/?oauth_error={error}")
+
+
+def _access_token(link: LinkedAccount) -> str | None:
+    if not link.encrypted_token:
+        return None
+    try:
+        return json.loads(decrypt_token(link.encrypted_token)).get("access_token")
+    except Exception:  # noqa: BLE001 - a rotated key: this token is unusable
+        return None
+
+
+def revoke_later(tasks: BackgroundTasks, link: LinkedAccount) -> None:
+    """Forgetting a token leaves it working at Lichess, so end it there too, after the reply."""
+    token = _access_token(link)
+    if token:
+        tasks.add_task(revoke_token, token)
 
 
 def _links_for(db: Session, user_id: str) -> list[LinkedAccount]:
@@ -167,9 +184,11 @@ def set_primary(
 @router.get("/login")
 def login(
     request: Request,
-    user: User = Depends(current_user),
+    user: User | None = Depends(current_user_optional),
     settings: Settings = Depends(get_settings),
 ) -> Response:
+    if user is None:
+        return _oauth_failure("lichess_signed_out")
     verifier = generate_code_verifier()
     state = generate_state()
     url = build_authorize_url(
@@ -196,10 +215,15 @@ def callback(
     request: Request,
     code: str = "",
     state: str = "",
-    user: User = Depends(current_user),
+    error: str = "",
+    user: User | None = Depends(current_user_optional),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> Response:
+    if error == "access_denied":
+        return _end_flow("/?lichess=cancelled")
+    if user is None:
+        return _oauth_failure("lichess_signed_out")
     raw = request.cookies.get(_FLOW_COOKIE)
     if not raw:
         return _oauth_failure("lichess_flow_expired")
@@ -223,30 +247,31 @@ def callback(
 
     # External requests finish before taking the database mutation lock.
     _lock_linked_accounts(db, user.id)
+    # Lichess names are one account in any capitalisation, and Lichess lets a player
+    # change theirs.
+    same_name = (
+        LinkedAccount.provider == PROVIDER,
+        func.lower(LinkedAccount.provider_user_id) == username.lower(),
+    )
     # Refuse to attach a Lichess identity already linked to a different account.
     # A guest's hold on it gives way: that browser may never come back.
-    existing = db.scalar(
-        select(LinkedAccount).where(
-            LinkedAccount.provider == PROVIDER, LinkedAccount.provider_user_id == username
-        )
-    )
-    if existing is not None and existing.user_id != user.id:
-        if db.get(User, existing.user_id).email is not None:
-            return _oauth_failure("lichess_account_taken")
-        db.delete(existing)
-        db.flush()
+    others = db.scalars(
+        select(LinkedAccount).where(*same_name, LinkedAccount.user_id != user.id)
+    ).all()
+    if any(db.get(User, other.user_id).email is not None for other in others):
+        return _oauth_failure("lichess_account_taken")
+    for other in others:
+        db.delete(other)
+    db.flush()
 
     encrypted = encrypt_token(json.dumps(token))
     same_identity = db.scalar(
-        select(LinkedAccount).where(
-            LinkedAccount.user_id == user.id,
-            LinkedAccount.provider == PROVIDER,
-            LinkedAccount.provider_user_id == username,
-        )
+        select(LinkedAccount).where(*same_name, LinkedAccount.user_id == user.id)
     )
     if same_identity is not None:
         # Relinking an identity refreshes its token and makes it primary.
         link = same_identity
+        link.provider_user_id = username
         link.encrypted_token = encrypted
         link.is_primary = True
     else:
@@ -273,11 +298,12 @@ def callback(
 
 @router.delete("/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
 def unlink_one(
-    account_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)
+    account_id: str, tasks: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)
 ) -> Response:
     _lock_linked_accounts(db, user.id)
     link = _owned_link(db, user.id, account_id)
     was_primary = bool(link.is_primary)
+    revoke_later(tasks, link)
     db.delete(link)
     db.flush()
     if was_primary:
@@ -289,10 +315,13 @@ def unlink_one(
 
 
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT)
-def unlink(user: User = Depends(current_user), db: Session = Depends(get_db)) -> Response:
+def unlink(
+    tasks: BackgroundTasks, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> Response:
     _lock_linked_accounts(db, user.id)
     link = _link_for(db, user.id)
     if link is not None:
+        revoke_later(tasks, link)
         db.delete(link)
         db.flush()
         remaining = _links_for(db, user.id)
@@ -321,12 +350,7 @@ def explorer_token(
     response.headers["Cache-Control"] = "no-store"
     links = _self_links(db, user.id)
     for link in links:
-        if not link.encrypted_token:
-            continue
-        try:
-            token = json.loads(decrypt_token(link.encrypted_token)).get("access_token")
-        except Exception:  # noqa: BLE001 - try the next identity
-            continue
+        token = _access_token(link)
         if token:
             return {"token": token}
     raise HTTPException(

@@ -3,7 +3,7 @@
 // it works out which moves are new, in the order the Build outbox must queue them
 // (a parent before its children). Nothing here touches the DOM, the outbox or the
 // network.
-import { extractHeaders, parsePgn, splitPgnGames } from "./analyze-pgn.js";
+import { parsePgn, splitPgnGames } from "./analyze-pgn.js";
 import { localBoardAfterMove } from "./chess-local.js";
 import { normalizeUci, sameFenPosition } from "./build-entry.js";
 import { START_FEN } from "./core/board-constants.js";
@@ -52,11 +52,13 @@ function pendingRun(node, byId) {
 //   or { ok: false, error }. A move's parent is an existing node (parentId) or an
 //   earlier entry of `moves` (parentIndex). `existing` counts the PGN's moves the
 //   tree already has; `skipped` the new moves left out for running too deep;
-//   `leftOut` names the chapters that could not be read or placed.
+//   `leftOut` names the chapters that could not be read or placed, and the
+//   variations that break off at a move that could not be read.
 export function planPgnMerge(nodes, pgnText, { maxMoves = MAX_PLAN_CHANGES, maxDepth = MAX_PLAN_DEPTH } = {}) {
   const games = splitPgnGames(pgnText).map((text) => {
-    const { headers } = extractHeaders(text);
-    return { name: headers.ChapterName || headers.Event || "Untitled", startFen: headers.FEN || START_FEN, parsed: parsePgn(text) };
+    const parsed = parsePgn(text);
+    const { headers } = parsed;
+    return { name: headers.ChapterName || headers.Event || "Untitled", startFen: headers.FEN || START_FEN, parsed };
   });
   const broken = games.filter((game) => !game.parsed.ok);
   // A chapter of text alone has no moves to add.
@@ -157,7 +159,8 @@ export function planPgnMerge(nodes, pgnText, { maxMoves = MAX_PLAN_CHANGES, maxD
   }
   if (!placed) return { ok: false, error: "This PGN starts outside the repertoire" };
   const lost = new Set([...broken, ...waiting]);
-  return { ok: true, moves, existing: existing.size, skipped, leftOut: games.filter((game) => lost.has(game)).map((game) => game.name) };
+  return { ok: true, moves, existing: existing.size, skipped, leftOut: games.flatMap((game) => (lost.has(game) ? [game.name]
+    : game.parsed.cut.map((line) => (games.length > 1 ? `${game.name} ${line}` : line)))) };
 }
 
 // One line for the status bar once the plan is queued.

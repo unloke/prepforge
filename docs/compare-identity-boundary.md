@@ -77,6 +77,12 @@ linked-account credit.
   prepared position, and matching resumes there. The departure is the first
   move after which the game never returns to the tree; `reentry_ply` names the
   last transposition before it.
+- The player's own first move (White's first, or Black's reply to it) chooses the
+  opening. A book that holds another first move says nothing about that game:
+  Games shows it as not covered, and nothing is recorded.
+- Nothing teaches the move between two games, so a move takes at most one miss
+  from a comparison, the newest, and none while an earlier miss still waits to
+  be trained.
 - If no enabled continuation exists at any matching node, Games reports
   `line_ended` for either side. Extend line opens the last matched position.
   This event adds no miss or hotspot. Earlier matched moves can still earn Good.

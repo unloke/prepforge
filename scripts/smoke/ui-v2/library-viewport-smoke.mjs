@@ -33,7 +33,7 @@ const FIXTURE_REPS = {
       color: "black",
       root_fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       notes: "", tags: [], is_active: true, team_id: null, visibility: "private",
-      recall_pct: 74, health: { trainable: 40, mastered: 20, weak: 6, due: 9, learning: 3, untrained: 2, mastery_pct: 50, shallow_lines: 1 },
+      recall_pct: 74, health: { trainable: 40, mastered: 20, weak: 6, due: 9, learning: 3, untrained: 2 },
     },
     {
       id: "rep-2",
@@ -41,7 +41,7 @@ const FIXTURE_REPS = {
       color: "white",
       root_fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       notes: "", tags: [], is_active: true, team_id: null, visibility: "private",
-      recall_pct: 93, health: { trainable: 30, mastered: 28, weak: 0, due: 0, learning: 2, untrained: 0, mastery_pct: 93, shallow_lines: 0 },
+      recall_pct: 93, health: { trainable: 30, mastered: 28, weak: 0, due: 0, learning: 2, untrained: 0 },
     },
     {
       id: "rep-3",
@@ -491,8 +491,26 @@ async function runViewport(vp) {
   await page.close();
 }
 
+// 1024x768 zoomed to 200%: every name is readable and the head's controls do not
+// lie on one another.
+async function runZoomed() {
+  const page = await browser.newPage({ viewport: { width: 512, height: 384 } });
+  await page.goto(base, { waitUntil: "domcontentloaded" });
+  await page.locator('#dashboard-repertoires .lib-row[data-repertoire-id="rep-1"]').waitFor({ timeout: 30_000 });
+  const seen = await page.evaluate(() => {
+    const box = (sel) => document.querySelector(sel).getBoundingClientRect();
+    const filter = box(".lib-list .search-field"), actions = box(".lib-list .lib-actions");
+    return { name: box("#dashboard-repertoires .lib-row .name").width,
+      apart: actions.right <= filter.left || actions.left >= filter.right || actions.bottom <= filter.top || actions.top >= filter.bottom };
+  });
+  if (seen.name < 60) failures.push(`zoomed-512: a repertoire name is ${Math.round(seen.name)}px wide`);
+  if (!seen.apart) failures.push("zoomed-512: Import and New lie on the filter field");
+  await page.close();
+}
+
 try {
   for (const vp of VIEWPORTS) await runViewport(vp);
+  await runZoomed();
 } finally {
   await browser.close();
   server.close();

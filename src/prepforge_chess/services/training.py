@@ -29,6 +29,7 @@ def grade_attempt(
     hinted: bool,
     owner_user_id: Optional[str],
     answered_at: Optional[datetime] = None,
+    utc_offset: Optional[int] = None,
     reach: Mapping[str, float],
 ) -> Tuple[TrainingSession, TrainingProgress]:
     """Grade a first attempt inside ``conn``'s transaction: read-modify-write the
@@ -56,11 +57,11 @@ def grade_attempt(
                                     rating=Rating.Again, reviewed_at=last)
         updated_progress = TrainingProgress(node_id=node_id, card_key=key)
         for timestamp, score in repository.card_reviews(conn, owner_user_id, key):
-            updated_progress = review(updated_progress, Rating(score), now=timestamp, reach=reach.get(key))
+            updated_progress = review(updated_progress, Rating(score), now=timestamp, reach=reach.get(key), utc_offset=utc_offset)
         if flagged:
             updated_progress = replace(updated_progress, due_at=last)
     else:
-        updated_progress = review(stored, rating, now=at, reach=reach.get(key))
+        updated_progress = review(stored, rating, now=at, reach=reach.get(key), utc_offset=utc_offset)
     repository.write_training_progress(conn, progress=updated_progress, owner_user_id=owner_user_id)
     recalled = correct and not hinted
     mistakes = list(session.mistakes)

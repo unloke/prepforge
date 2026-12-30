@@ -59,6 +59,13 @@ def run_migrations_online() -> None:
             include_object=include_object,
         )
         with context.begin_transaction():
+            if not is_sqlite:
+                # The previous release is still serving. A migration that waits for a
+                # table's lock holds up every query behind it, so give up and retry
+                # the deploy instead. Statistics and backups are the usual holders.
+                context.execute("SET LOCAL lock_timeout = '10s'")
+                # The role's own statement_timeout is for requests, not for this.
+                context.execute("SET LOCAL statement_timeout = 0")
             context.run_migrations()
 
 

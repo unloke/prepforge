@@ -1,8 +1,9 @@
 """Account data management (F-05): self-service export and deletion.
 
 Export bundles everything the account owns (profile, linked identities,
-settings, games with PGN, repertoires as packages, training progress and
-sessions) into one JSON document whose scope matches what deletion removes.
+settings, games with PGN and analysis, repertoires as packages and who they are
+shared with, messages, teams, training progress and sessions) into one JSON document
+whose scope matches what deletion removes. The Library's Import takes the file back.
 
 Deletion is a complete flow, not a policy paragraph: it takes an explicit
 confirmation, removes owned data with per-table counts, kills every session and
@@ -18,10 +19,10 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from prepforge_chess.api.config import Settings, get_settings
@@ -32,15 +33,42 @@ from prepforge_chess.api.models import (
     LinkedAccount,
     PasswordResetToken,
     Team,
-    TeamInvite,
     TeamMember,
     User,
 )
 from prepforge_chess.api.ratelimit import limiter
+from prepforge_chess.api.routers.lichess import revoke_later
+from prepforge_chess.api.routers.teams import hand_over, successor
 from prepforge_chess.services.repertoire_export import RepertoireExportService
+from prepforge_chess.core.models import AnalysisResult
 from prepforge_chess.storage.ports import AccountDataStore
 
 router = APIRouter(prefix="/api/account", tags=["account"])
+
+
+def _analysis(result: AnalysisResult | None) -> dict[str, Any] | None:
+    if result is None:
+        return None
+    return {
+        "analyzed_at": result.analyzed_at.isoformat(),
+        "engine": result.engine,
+        "depth": result.depth,
+        "summary": result.summary,
+        "critical_ply": result.critical_ply,
+        "moves": [
+            {
+                "ply": move.ply,
+                "san": move.san,
+                "classification": move.classification.value,
+                "best_move_uci": move.best_move_uci,
+                "score_cp": move.engine_eval_after and move.engine_eval_after.score_cp,
+                "mate_in": move.engine_eval_after and move.engine_eval_after.mate_in,
+                "comment": move.comment,
+                "generated_comment": move.generated_comment,
+            }
+            for move in result.move_results
+        ],
+    }
 
 
 @router.get("/export")
@@ -77,6 +105,15 @@ def export_account(
             for row in linked
         ],
         "settings": settings_rows,
+        "teams": [
+            {"name": name, "role": role.value, "joined_at": joined.isoformat()}
+            for name, role, joined in db.execute(
+                select(Team.name, TeamMember.role, TeamMember.created_at)
+                .join(Team, Team.id == TeamMember.team_id)
+                .where(TeamMember.user_id == user.id)
+                .order_by(TeamMember.created_at)
+            )
+        ],
     }
 
     def games():
@@ -90,6 +127,7 @@ def export_account(
                 "played_at": game.played_at.isoformat() if game.played_at else None,
                 "lichess_id": game.lichess_id,
                 "pgn": game.pgn,
+                "analysis": _analysis(repo.load_latest_analysis_result(game.id, owner_user_id=user.id)),
             }
 
     def repertoires():
@@ -98,11 +136,25 @@ def export_account(
             if rep is not None:
                 yield json.loads(exporter.export_package_json(rep))
 
+    def shares():
+        for row in repo.list_repertoire_metas(owner_user_id=user.id):
+            meta = repo.repertoire_meta(row["id"]) or {}
+            grants = repo.repertoire_grants(row["id"])
+            link = {key: meta.get(key) for key in ("share_role", "share_expires_at")} if meta.get("share_enabled") else None
+            if grants or link:
+                yield {
+                    "repertoire_id": row["id"],
+                    "link": link,
+                    "with": [{"team" if g.get("team_id") else "person": g["name"], "role": g["role"]} for g in grants],
+                }
+
     def stream():
         yield json.dumps(metadata, ensure_ascii=True)[:-1]
         for key, entries in [
             ("games", games()),
             ("repertoires", repertoires()),
+            ("shares", shares()),
+            ("messages", repo.iter_messages_by(user.id)),
             ("training_progress", repo.iter_owner_training_progress(user.id)),
             ("train_reviews", repo.iter_owner_train_reviews(user.id)),
             ("training_sessions", repo.iter_owner_training_sessions(user.id)),
@@ -132,6 +184,7 @@ def delete_account(
     request: Request,
     body: DeleteAccountBody,
     response: Response,
+    tasks: BackgroundTasks,
     user: User = Depends(current_user),
     repo: AccountDataStore = Depends(get_repository),
     db: Session = Depends(get_db),
@@ -170,24 +223,20 @@ def delete_account(
             rows = db.scalars(select(model).where(model.user_id == user.id)).all()
             counts[key] = len(rows)
             for row in rows:
+                if model is LinkedAccount:
+                    revoke_later(tasks, row)
                 db.delete(row)
-        # Teams this user owns die with the account; memberships elsewhere end too
-        # (a removed member can no longer read anything shared to that team).
-        owned_teams = db.scalars(select(Team).where(Team.owner_user_id == user.id)).all()
-        counts["teams"] = len(owned_teams)
-        for team in owned_teams:
-            for member in db.scalars(
-                select(TeamMember).where(TeamMember.team_id == team.id)
-            ).all():
-                db.delete(member)
-            invite = db.scalar(select(TeamInvite).where(TeamInvite.team_id == team.id))
-            if invite is not None:
-                db.delete(invite)
-            db.delete(team)
-        memberships = db.scalars(select(TeamMember).where(TeamMember.user_id == user.id)).all()
-        counts["team_memberships"] = len(memberships)
-        for row in memberships:
-            db.delete(row)
+        # A team this user owns goes on under another member, and ends with its last one.
+        counts["teams"] = 0
+        for team in db.scalars(select(Team).where(Team.owner_user_id == user.id)).all():
+            heir = successor(db, team)
+            if heir is not None:
+                hand_over(db, team, heir)
+                continue
+            counts["teams"] += 1
+            db.delete(team)  # with its last membership and its invite
+        db.flush()
+        counts["team_memberships"] = db.execute(delete(TeamMember).where(TeamMember.user_id == user.id)).rowcount
 
         db.delete(user)
         db.commit()

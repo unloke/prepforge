@@ -15,6 +15,7 @@ import {
   replayFocusPosition,
   replayTimelineHtml,
 } from "./replay-board.js";
+import { shortDate, shortMoment } from "../dates.js";
 import "./replay.css";
 
 export { moveNumberLabel, plyMoveLabel } from "./replay-board.js";
@@ -94,17 +95,6 @@ export function displayReplayResult(result) {
 function gamePlyHtml(game, ply, text) {
   const history = game.move_san_history || [];
   return Number(ply) >= 1 && Number(ply) <= history.length ? moveTokenHtml(START_FEN, history, Number(ply) - 1, text) : text;
-}
-
-// Short local date for a game's ISO finish time ("Sep 28"; the year only when
-// it is not the current one). Empty when the payload has no usable date.
-export function formatReplayDate(iso, now = new Date()) {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const options = { month: "short", day: "numeric" };
-  if (date.getFullYear() !== now.getFullYear()) options.year = "numeric";
-  return date.toLocaleDateString("en-US", options);
 }
 
 // Bring an element into view when less than half of it (or of the viewport,
@@ -265,7 +255,7 @@ export function createReplayView({
     return html`<span class="res ${cls}" title="${word}">${displayReplayResult(game.result)}</span>`;
   }
 
-  // "You" only for games fetched from one of the user's own linked accounts;
+  // "You" only for games fetched from one of the user's own accounts;
   // an external player's games name that player.
   function subjectName(game) {
     return isOwnAccount(game.source_account) ? "You" : game[game.user_color] || "?";
@@ -285,7 +275,7 @@ export function createReplayView({
   }
 
   function accountTitle(account) {
-    return isOwnAccount(account) ? "Fetched from this linked account" : "Fetched from this Lichess player";
+    return isOwnAccount(account) ? "Fetched from your account" : "Fetched from this Lichess player";
   }
 
   function renderReplayRow(game, index, selectedIndex, { showAccount = true } = {}) {
@@ -294,7 +284,7 @@ export function createReplayView({
     // Second line: the finish date, plus the source account only when the
     // list mixes several accounts (one account repeated on every row is noise;
     // the ledger header names it once instead).
-    const date = formatReplayDate(game.finished_at);
+    const date = shortDate(game.finished_at);
     const subParts = [];
     if (date) subParts.push(html`<time class="lr-date" datetime="${game.finished_at}">${date}</time>`);
     if (showAccount && game.source_account) {
@@ -378,7 +368,7 @@ export function createReplayView({
     const move = hotspotMoveLabel(hotspot);
     const wdl = `${hotspot.wins}W · ${hotspot.draws}D · ${hotspot.losses}L`;
     const entries = hotspot.entries.map(({ game: entry, index }) => {
-      const date = formatReplayDate(entry.finished_at);
+      const date = shortDate(entry.finished_at);
       const played = plyMoveLabel(entry.departure_ply, entry.move_san_history);
       return html`<button type="button" class="hs-game" data-index="${index}"><span class="pl"><b>${playerName(entry, "white")}</b> vs <b>${playerName(entry, "black")}</b>${played ? html` · ${played}` : ""}</span><span class="res ${replayResultClass(entry)}">${displayReplayResult(entry.result)}</span>${date ? html`<time class="lr-date" datetime="${entry.finished_at}">${date}</time>` : ""}</button>`;
     });
@@ -489,7 +479,7 @@ export function createReplayView({
       ? html`<span class="seg replay-mode-seg" role="group" aria-label="Review mode"><button type="button" class="seg-btn${mode === "games" ? " is-active" : ""}" data-replay-mode="games" aria-pressed="${mode === "games"}">Games ${rows.length}</button><button type="button" class="seg-btn${mode === "hotspots" ? " is-active" : ""}" data-replay-mode="hotspots" aria-pressed="${mode === "hotspots"}">Hotspots ${hotspots.length}</button></span>`
       : "";
     const checked = payload.checked_at ? new Date(payload.checked_at) : null;
-    const countPrefix = html`<span class="ledger-count"${checked ? html` title="Checked ${checked.toLocaleString()}"` : ""}>${rows.length} ${nounOf(rows.length, "game")}${filter ? ` · ${bucketMeta(filter, payload.games).label}` : ""}${singleAccount ? " · " : ""}</span>`;
+    const countPrefix = html`<span class="ledger-count"${checked ? html` title="Checked ${shortMoment(checked)}"` : ""}>${rows.length} ${nounOf(rows.length, "game")}${filter ? ` · ${bucketMeta(filter, payload.games).label}` : ""}${singleAccount ? " · " : ""}</span>`;
     const accountChip = singleAccount
       ? html`<i class="acct" title="${accountTitle(singleAccount)}">${singleAccount}</i>`
       : "";

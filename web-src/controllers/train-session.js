@@ -29,12 +29,12 @@ import { isNothingToTrainError } from "../train-start.js";
 import { planTrainRunIn, playTrainRunIn } from "../train-flow.js";
 import { requeueMissedTarget, scheduleRecallCard } from "../train-retry.js";
 import { createTrainHome, invalidateTrainPreview, loadTrainRepertoireOptions, openTrain, playBook, playPickerColor, playRepertoireMeta, selectedTrainRepertoireIds, setPlayPickerColor, showTrainResult, syncTrainScreen, trainRowError, trainScopeLabel } from "./train-home.js";
-import { playResult, smartResult } from "../train-result.js";
+import { playResult, smartResult, streakAfterToday } from "../train-result.js";
 import { saveRun } from "../train-history.js";
 import { sessionMoves } from "../train-moves.js";
 import { clearRehearsal, saveRehearsal } from "../train-rehearsal.js";
 import { appState, buildState, trainState, boards, notices, START_FEN } from "../core/state.js";
-import { api, currentOwnerId, localDateString, postJson, setStatus, sleep } from "../core/api.js";
+import { api, currentOwnerId, playerDayQuery, postJson, setStatus, sleep } from "../core/api.js";
 import { effectiveMaiaRating } from "../core/prefs.js";
 import { playSound } from "../core/sound.js";
 import { boardAfterMove, boardInfo, optimisticBoardMove } from "../board/ui.js";
@@ -138,7 +138,6 @@ function tallyAnswer(stats, recalled) {
   if (recalled) {
     stats.correct += 1;
     stats.streak += 1;
-    stats.best = Math.max(stats.best, stats.streak);
   } else {
     stats.mistakes += 1;
     stats.streak = 0;
@@ -147,7 +146,7 @@ function tallyAnswer(stats, recalled) {
 }
 
 function trainStatsReset() {
-  trainState.trainStats = { correct: 0, mistakes: 0, skipped: 0, streak: 0, best: 0, history: [], lastStreak: 0, learned: 0, learnedRetry: 0, startedAt: Date.now() };
+  trainState.trainStats = { correct: 0, mistakes: 0, skipped: 0, streak: 0, history: [], lastStreak: 0, learned: 0, learnedRetry: 0, startedAt: Date.now() };
 }
 
 function cancelStaleTrainStart(options) { if (!trainState.trainStarting || trainState.trainStartToken !== options.entryToken) return; trainState.trainStarting = false; trainState.trainStartToken = null; setTrainBanner("move", "", ""); syncTrainSessionControls(); }
@@ -628,7 +627,7 @@ async function playOpponentReply() {
 }
 
 const submitPlayMove = createPlayMoveHandler({
-  trainState, boards, advanceNode: playAdvanceNode, recordPly: recordPlayPly,
+  trainState, boards, preparedMoves: playRepertoireReplies, advanceNode: playAdvanceNode, recordPly: recordPlayPly,
   cursorSnapshot: playCursorSnapshot, endGame: endPlayGame, opponentReply: playOpponentReply,
 });
 
@@ -937,7 +936,8 @@ async function startSmartTraining(options = {}) {
       accountService().handleAuthRequired("Sign in to start training");
       return;
     }
-    failed(isNothingToTrainError(error) ? "Nothing to train here. Add lines in Repertoire." : "Couldn't build your queue. Try again.");
+    failed(isNothingToTrainError(error) ? "Nothing to train here. Add lines in Repertoire."
+      : error.status === 404 ? "That repertoire was deleted, or isn't shared with you." : "Couldn't build your queue. Try again.");
     return;
   }
   if (!isCurrent()) return cancelStaleTrainStart(options);
@@ -1035,7 +1035,7 @@ function smartLocalPrompt(smart) {
     session_id: smart.sessionId,
     card_index: smart.cardIndex,
     total_cards: smart.queue.length,
-    kind: card.kind, retry: !!card.retry,
+    kind: card.kind, retry: !!card.retry, justLearned: !!card.justLearned,
     target_index: smart.targetIndex,
     targets_total: card.targets.length,
     expected_node_id: target.node_id,
@@ -1121,7 +1121,7 @@ async function presentSmartPrompt(prompt, { attempt = 1 } = {}) {
     setTrainBanner(
       "move",
       others.length ? `Your move · except ${others.join(", ")}` : "Your move",
-      `${prompt.retry ? "Retry" : smart.cardKinds[prompt.kind]?.label || "Review"} · ${cueSan ? `answer ${cueSan}` : "play your prep"}`,
+      `${prompt.retry ? "Retry" : smart.cardKinds[prompt.justLearned ? "new" : prompt.kind]?.label || "Review"} · ${cueSan ? `answer ${cueSan}` : "play your prep"}`,
     );
     if (smart.blitz && smart.attempt === 1) startBlitzTimer(smart, prompt);
     else clearBlitzTimer();
@@ -1411,19 +1411,15 @@ async function finishSmartSession() {
     });
   }
   document.getElementById("train-board-label").textContent = finalFen ? "Final position" : "";
-  showTrainResult({ ...smartResult(smart, stats), runId: `${smart.sessionId}:${smart.generation}` });
+  showTrainResult({ ...smartResult(smart, stats, null, streakAfterToday(appState.dayStreak)), runId: `${smart.sessionId}:${smart.generation}` });
   invalidateTrainPreview();
   celebrate();
   // Flush the graded attempts FIRST so the "after" health includes this session.
   await flushTrainSync().catch(() => {});
   let after = null;
   try {
-    const ld = encodeURIComponent(localDateString());
-    after = await api(
-      smart.mixed
-        ? `/api/train/smart/summary?mixed=true&local_date=${ld}`
-        : `/api/train/smart/summary?repertoire_id=${encodeURIComponent(smart.repertoireId)}&local_date=${ld}`
-    );
+    const scope = smart.mixed ? "mixed=true" : `repertoire_id=${encodeURIComponent(smart.repertoireId)}`;
+    after = await api(`/api/train/smart/summary?${scope}&${playerDayQuery()}`);
   } catch {
     // The summary is a bonus — never block the finish on it.
   }
@@ -1434,5 +1430,5 @@ async function finishSmartSession() {
   // The user may have moved on while the summary loaded.
   if (trainState.smart !== smart || trainState.trainResult?.mode !== (smart.rehearse ? "all_lines" : "smart")) return;
   trainState.smart = null;
-  showTrainResult({ ...smartResult(smart, stats, after), runId: `${smart.sessionId}:${smart.generation}` });
+  showTrainResult({ ...smartResult(smart, stats, after, after ? appState.dayStreak : streakAfterToday(appState.dayStreak)), runId: `${smart.sessionId}:${smart.generation}` });
 }

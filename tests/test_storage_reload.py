@@ -33,8 +33,8 @@ print(json.dumps({
     "san": [m.san for m in game.moves],
     "fen_before0": game.moves[0].fen_before,
     "fen_after_last": game.moves[-1].fen_after,
-    "classification0": game.moves[0].classification.value,
-    "score": game.moves[0].engine_eval_after.score_cp,
+    "classification0": analysis.move_results[0].classification.value,
+    "score": analysis.move_results[0].engine_eval_after.score_cp,
     "summary": analysis.summary,
     "critical": analysis.critical_ply,
     "pgn_has_e4": "e4" in (game.pgn or ""),
@@ -95,9 +95,9 @@ def test_reload_from_fresh_engine(tmp_path):
     assert loaded is not None
     assert [m.uci for m in loaded.moves] == [m.uci for m in game.moves]
     assert loaded.moves[0].fen_before == STARTING_FEN
-    assert loaded.moves[0].classification is MoveClassification.BEST
-    assert loaded.moves[0].engine_eval_after.score_cp == 28
     assert analysis is not None
+    assert analysis.move_results[0].classification is MoveClassification.BEST
+    assert analysis.move_results[0].engine_eval_after.score_cp == 28
     assert analysis.summary == {"best": 1}
     assert analysis.critical_ply == [3]
     engine2.dispose()
@@ -155,19 +155,21 @@ def test_reload_preserves_pgn_tree_and_current_annotations(tmp_path):
         '[Result "*"]\n\n{Before the game} 1. e4 $1 {Original} '
         '(1. d4 {Branch} d5 (1... Nf6 $2)) e5 *'
     )
-    for save in (repo.save_game, repo.save_game):
-        save(game)
+    repo.save_game(game)
+    for run in (1, 2):
         loaded = repo.load_game(game.id, render_pgn=True)
         tree = pgn_format.read_game(loaded.pgn)
         assert tree.comment == "Before the game"
         assert tree.variations[0].nags == [1]
         assert tree.variations[1].comment == "Branch"
         assert tree.variations[1].variations[1].nags == [2]
-        loaded.moves[0].generated_comment = "Engine explanation"
-        save(loaded)
-        loaded = repo.load_game(game.id, render_pgn=True)
-        tree = pgn_format.read_game(loaded.pgn)
-        assert tree.variations[0].comment == "Original\nEngine explanation"
+        loaded = repo.load_game(game.id)
+        loaded.moves[0].generated_comment = f"Engine explanation {run}"
+        repo.save_game(loaded, AnalysisResult(
+            game_id=game.id, analyzed_at=utc_now(), engine="stockfish", depth=12, move_results=loaded.moves,
+            summary={}, critical_ply=[]))
+        tree = pgn_format.read_game(repo.load_game(game.id, render_pgn=True).pgn)
+        # The reader's own note, then the latest run's explanation, once.
+        assert tree.variations[0].comment == f"Original\nEngine explanation {run}"
         assert len(tree.variations) == 2
-        game = loaded
     engine.dispose()

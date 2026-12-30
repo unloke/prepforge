@@ -4,9 +4,11 @@ import { api, postJson, setStatus, setStatusError } from "./core/api.js";
 import { normalizeRepertoireColor, repertoireColorField } from "./repertoire-color.js";
 import { repertoireLimitMessage } from "./repertoire-limit.js";
 import { hooks } from "./core/hooks.js";
+import { plainError } from "./api-errors.js";
 import { showInputModal } from "./core/modals.js";
-import { localDateString } from "./core/api.js";
+import { playerDayQuery } from "./core/api.js";
 import { leftOutNote } from "./plural.js";
+import { MAX_PGN_CHARS } from "./generated/shared-constants.js";
 import { localBoardInfo } from "./chess-local.js";
 
 // The Library (dashboard) page: its lazy chunk, the listing load, and importing
@@ -50,7 +52,7 @@ export async function ensureDashboardView() {
       postJson,
       setStatus,
       setStatusError,
-      localDateString,
+      playerDayQuery,
       openTrain,
       editRepertoire,
       openRepertoireContextMenu,
@@ -118,7 +120,7 @@ function showLibraryStart(on, mount) {
   view.toggleAttribute("data-start", on);
   if (!on) return void libraryStart?.stop();
   if (!libraryStart) {
-    view.insertAdjacentHTML("beforeend", html`<div class="study start-stage" data-testid="library-start"><div class="board-area"><div class="board-stack"><div class="chessboard" id="start-board"></div><svg class="annotations" id="start-annotations"></svg></div></div><section class="opening-start"></section></div>`);
+    view.insertAdjacentHTML("beforeend", html`<div class="study start-stage" data-testid="library-start"><div class="board-area"><div class="board-stack"><div class="chessboard" id="start-board" role="group" aria-label="Chessboard" aria-describedby="board-keys"></div><svg class="annotations" id="start-annotations"></svg></div></div><section class="opening-start"></section></div>`);
     const board = hooks.createBoard({ boardId: "start-board", overlayId: "start-annotations", onMove: (uci) => libraryStart.play(uci) });
     libraryStart = mount(view.querySelector(".opening-start"), {
       ...drawOn(board), actions: startActions, active: () => appState.currentView === "dashboard",
@@ -165,10 +167,15 @@ export async function showBuildStart(on, board) {
   buildStart.open();
 }
 // The account's repertoires, or the one being opened, could not be read:
-// Repertoire says so and asks again.
+// Repertoire says so and asks again. Without `retry` it is not there to read:
+// deleted, or its share was withdrawn.
 export function showBuildError(retry) {
   const host = document.getElementById("build-empty");
-  host.innerHTML = html`<div class="empty-state" role="alert"><p>Could not load your repertoire.</p><button type="button" class="btn">Try again</button></div>`;
+  if (!retry) {
+    host.innerHTML = html`<div class="empty-state" role="alert"><p>This repertoire was deleted, or isn't shared with you.</p><button type="button" class="btn">Library</button></div>`;
+    return void host.querySelector("button").addEventListener("click", () => switchView("dashboard"));
+  }
+  host.innerHTML = html`<div class="empty-state" role="alert"><p>Could not load your repertoire.</p><button type="button" class="btn" data-reload>Try again</button></div>`;
   host.querySelector("button").addEventListener("click", () => retry());
 }
 // A move on Repertoire's board while a start is up belongs to it.
@@ -189,11 +196,12 @@ export async function loadDashboard() {
       }
       const host = document.getElementById("dashboard-repertoires");
       if (host) {
-        host.innerHTML = html`<div class="empty-state" role="alert"><h3>Could not load your library.</h3><p>${error.message}</p><button type="button" class="btn" data-library-retry>Try again</button></div>`;
+        host.innerHTML = html`<div class="empty-state" role="alert"><h3>Could not load your library.</h3><p>${plainError(error.message)}</p><button type="button" class="btn" data-library-retry data-reload>Try again</button></div>`;
         host.querySelector("[data-library-retry]")?.addEventListener("click", loadDashboard);
       }
     }
-    setStatusError(error.message);
+    // The page shows the failure itself; an ended session needs the sign-in dialog.
+    if (error.authRequired) setStatusError(error.message);
   }
 }
 
@@ -204,10 +212,22 @@ export function refreshDashboardRepertoires() {
   return dashboardView.loadDashboardRepertoires();
 }
 
+const pgnTag = (pgn, name) => new RegExp(`^\\[${name}\\s+"([^"]+)"`, "im").exec(pgn)?.[1].trim();
+// The side this app's own export names; null for any other PGN.
+const exportedColor = (pgn) => /^(?:white|black)$/.exec(pgnTag(pgn, "PrepForgeColor"))?.[0] || null;
+
+// The name a study or this app's own export carries, null for other PGNs.
+function titleFromPgn(pgn) {
+  const color = exportedColor(pgn);
+  // A whole tree names it in the player's tag, a single line in the event.
+  const own = color && [pgnTag(pgn, "Event"), pgnTag(pgn, color)].find((tag) => tag && !/^(?:PrepForge )?Repertoire$/.test(tag));
+  return (pgnTag(pgn, "StudyName") || own)?.slice(0, 80) || null;
+}
+
 export function defaultRepertoireNameFromPgn(pgnText) {
   const pgn = String(pgnText || "");
-  const study = pgn.match(/\[StudyName\s+"([^"]+)"/i);
-  if (study) return study[1].trim().slice(0, 80);
+  const title = titleFromPgn(pgn);
+  if (title) return title;
   const event = pgn.match(/\[Event\s+"([^"]+)"/i);
   if (event) return event[1].trim().slice(0, 80);
   const white = pgn.match(/\[White\s+"([^"]+)"/i);
@@ -217,6 +237,7 @@ export function defaultRepertoireNameFromPgn(pgnText) {
 }
 
 export async function importRepertoireFromPgnText(pgnText, { name, color, selectEnd = false }) {
+  if (pgnText.length > MAX_PGN_CHARS) throw new Error(`This PGN is over ${MAX_PGN_CHARS / 1e6} MB. Split it.`);
   if (!(await ensureSession())) throw new Error("Could not save. Try again.");
   const payload = await postJson("/api/repertoires/import-pgn", {
     pgn: pgnText,
@@ -261,8 +282,8 @@ export async function promptImportRepertoireFromPgn(pgnText = "", {
       );
     },
     fields: [
-      { name: "name", label: "Name", default: defaultName },
-      repertoireColorField(defaultColor),
+      { name: "name", label: "Name", default: titleFromPgn(initialPgn) || defaultName },
+      repertoireColorField(exportedColor(initialPgn) || defaultColor),
       ...(fromGame ? [{ type: "note", name: "position", label: initialPgn.slice(0, -1).trim() || "Starting position" }] : []),
       ...(initialPgn ? [] : [{ name: "pgn", label: "PGN", type: "textarea", default: "" }]),
     ],
@@ -275,6 +296,12 @@ export async function promptImportRepertoireFromPgn(pgnText = "", {
       if (!customName && nameInput && values.pgn?.trim()) {
         const guessed = defaultRepertoireNameFromPgn(values.pgn);
         if (guessed !== "Imported game") nameInput.value = guessed;
+      }
+      const color = exportedColor(values.pgn || "");
+      const colorInput = overlay.querySelector('[name="color"]');
+      if (color && colorInput && colorInput.dataset.pgnColor !== color) {
+        colorInput.dataset.pgnColor = color; // once: the user may still change it
+        colorInput.value = color;
       }
       const input = typeof document !== "undefined" ? document.getElementById("dashboard-import-input") : null;
       const footer = overlay.querySelector(".modal-footer");

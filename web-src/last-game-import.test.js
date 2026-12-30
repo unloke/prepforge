@@ -20,6 +20,7 @@ function deferred() {
 
 // ---- importLatestGame ------------------------------------------------------
 function importHarness({ pgn = '[White "me"]\n[Black "them"]\n\n1. e4 e5 *', white = "me", black = "them", id = "g1", source_account = null, loadFails = false } = {}) {
+  const nameField = { focus: vi.fn() };
   const input = { value: "" }, button = { dataset: {}, disabled: false };
   const game = { has_game: true, lichess_id: id, white, black, source_account, pgn };
   const order = [], appState = { accountUserId: 'u1', ownerGeneration: 0, lichessUsername: 'me' };
@@ -28,7 +29,7 @@ function importHarness({ pgn = '[White "me"]\n[Black "them"]\n\n1. e4 e5 *', whi
     ...asSlices(appState),
     currentOwnerId: () => appState.accountUserId,
     holdNewGameNudge: vi.fn(() => vi.fn()),
-    ensureSession: async () => true, lichessAccounts: () => [], startLichessOAuth: vi.fn(),
+    lastGameNames: vi.fn(() => ["me"]), switchView: vi.fn(),
     api, latestLichessGame: api,
     setStatus: vi.fn(),
     setStatusError: vi.fn(),
@@ -36,7 +37,7 @@ function importHarness({ pgn = '[White "me"]\n[Black "them"]\n\n1. e4 e5 *', whi
     orientAnalysisForSelf: vi.fn((w, b, extra) => { order.push(`orient:${w}/${b}:${extra[0] || ""}`); }),
     loadPgnIntoAnalyze: vi.fn(async () => { order.push("load"); return !loadFails; }),
     runAnalysis: vi.fn(async () => { order.push("run"); }),
-    document: { getElementById: id => id === 'pgn-input' ? input : button },
+    document: { getElementById: id => id === 'pgn-input' ? input : button, querySelector: () => nameField },
   };
   const actions = new Function(...Object.keys(deps), `let analysisRecallSeq = 0;
     function invalidateAnalysisSource() { return ++analysisRecallSeq; }
@@ -44,7 +45,7 @@ function importHarness({ pgn = '[White "me"]\n[Black "them"]\n\n1. e4 e5 *', whi
     ${body('export async function importLatestGame(').replace('export ', '')}
     ${body('export async function fetchMyLichessGame(').replace('export ', '')}
     return { run: importLatestGame, fetch: fetchMyLichessGame, supersede: invalidateAnalysisSource };`)(...Object.values(deps));
-  return { ...actions, input, button, deps, order, game };
+  return { ...actions, nameField, input, button, deps, order, game };
 }
 
 describe("importLatestGame", () => {
@@ -81,6 +82,16 @@ describe("importLatestGame", () => {
     await h.run(h.game);
     expect(h.deps.api).toHaveBeenCalledWith();
     expect(h.input.value).toContain("[White");
+  });
+
+  it("asks for a name in Games when it knows none, instead of a Lichess sign-in", async () => {
+    const h = importHarness();
+    h.deps.lastGameNames.mockReturnValue([]);
+    await h.fetch();
+    expect(h.deps.switchView).toHaveBeenCalledWith("replay");
+    expect(h.deps.replayState.replaySection).toBe("games");
+    expect(h.nameField.focus).toHaveBeenCalledOnce();
+    expect(h.deps.latestLichessGame).not.toHaveBeenCalled();
   });
 
   it("never acknowledges a game it could not load", async () => {

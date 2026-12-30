@@ -14,11 +14,12 @@ from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 import logging
 import smtplib
+import ssl
 
 # F-02: password recovery lives here next to login/logout so the auth contract
 # (hashing, session lifetime, enumeration safety) stays in one file.
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -31,10 +32,12 @@ from prepforge_chess.api.middleware import CSRF_COOKIE
 from prepforge_chess.api.models import AuthSession, LinkedAccount, PasswordResetToken, User
 from prepforge_chess.api.session_cookie import set_session_cookie
 from prepforge_chess.storage import sa_tables as t
-from prepforge_chess.storage.repositories.lifecycle import adopt_owner_data
+from prepforge_chess.services.adoption import adopt_owner
 from prepforge_chess.api.ratelimit import (
+    KNOWN_DEVICE_COOKIE,
+    address_key,
     clear_account_login_failures,
-    client_ip,
+    known_device,
     limiter,
     login_blocked,
     record_login_failure,
@@ -145,7 +148,7 @@ def adopt_guest(db: Session, guest: User | None, user: User) -> None:
     work: it moves to the account. Does NOT commit."""
     if guest is None or guest.email is not None:
         return
-    adopt_owner_data(db.connection(), guest.id, user.id)
+    adopt_owner(db.connection(), guest.id, user.id)
     main = db.scalar(select(LinkedAccount.id).where(LinkedAccount.user_id == user.id, LinkedAccount.is_primary))
     links = update(LinkedAccount).where(LinkedAccount.user_id == guest.id)
     db.execute(links.values(user_id=user.id, **({"is_primary": False} if main else {})))
@@ -177,10 +180,20 @@ def _open_session(
     _purge_lost_guests(db)
     db.commit()
     set_session_cookie(response, settings, token)
+    if user.email is not None:
+        _remember_device(response, settings, user.email)
 
 
+def _remember_device(response: Response, settings: Settings, email: str) -> None:
+    response.set_cookie(
+        key=KNOWN_DEVICE_COOKIE, value=known_device(email), max_age=365 * 24 * 3600,
+        httponly=True, secure=settings.is_production, samesite="lax", path="/api/auth",
+    )
+
+
+# A school shares one address: a class signs up within one lesson.
 @router.post("/guest", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-@limiter.limit("30/hour")
+@limiter.limit("100/hour", key_func=address_key)
 def start_guest(
     request: Request,
     response: Response,
@@ -198,7 +211,7 @@ def start_guest(
 
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-@limiter.limit("30/hour")
+@limiter.limit("100/hour", key_func=address_key)
 def register(
     request: Request,
     body: RegisterRequest,
@@ -228,7 +241,7 @@ def register(
 
 
 @router.post("/login", response_model=UserOut)
-@limiter.limit("30/minute")
+@limiter.limit("60/minute", key_func=address_key)
 def login(
     request: Request,
     body: LoginRequest,
@@ -238,8 +251,7 @@ def login(
     settings: Settings = Depends(get_settings),
 ) -> User:
     email = body.email.lower()
-    address = client_ip(request)
-    if login_blocked(email, address):
+    if login_blocked(request, email):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="too many failed sign-ins for this account; try again later",
@@ -250,7 +262,7 @@ def login(
     # which half failed.
     valid = verify_password(body.password, user.password_hash if user else None)
     if user is None or not valid:
-        record_login_failure(email, address)
+        record_login_failure(request, email)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid email or password"
         )
@@ -384,28 +396,69 @@ def change_password(
     for session in db.scalars(select(AuthSession).where(AuthSession.user_id == user.id)):
         if session.token_hash != keep:
             db.delete(session)
-    for pending in db.scalars(
-        select(PasswordResetToken).where(
-            PasswordResetToken.user_id == user.id,
-            PasswordResetToken.used_at.is_(None),
-        )
-    ):
-        pending.used_at = now
+    _spend_reset_links(db, user.id, now)
     db.commit()
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
 
 
+def _spend_reset_links(db: Session, user_id: str, now: datetime) -> None:
+    db.execute(update(PasswordResetToken).where(
+        PasswordResetToken.user_id == user_id, PasswordResetToken.used_at.is_(None),
+    ).values(used_at=now).execution_options(synchronize_session=False))
+
+
+class ChangeEmailRequest(BaseModel):
+    email: EmailStr
+    current_password: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/email", response_model=UserOut)
+@limiter.limit("10/hour")
+def change_email(
+    request: Request,
+    body: ChangeEmailRequest,
+    response: Response,
+    tasks: BackgroundTasks,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> User:
+    """Correct the address an email/password account signs in with, or a typo at
+    sign-up could never be recovered. A Google account's address is Google's."""
+    if user.password_hash is None:
+        raise HTTPException(status_code=400, detail="this account signs in with Google")
+    if not verify_password(body.current_password, user.password_hash):
+        raise HTTPException(status_code=400, detail="current password is incorrect")
+    email, previous = body.email.lower(), user.email
+    if email == previous:
+        return user
+    # Reset links went to the old address.
+    _spend_reset_links(db, user.id, datetime.now(timezone.utc))
+    user.email = email
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="email already registered") from exc
+    db.refresh(user)
+    _remember_device(response, settings, email)
+    tasks.add_task(_deliver_mail, previous, "Your PrepForge email changed",
+                   "Your PrepForge account no longer uses this address.", settings)
+    return user
+
+
 class AuthProviders(BaseModel):
     google: bool
     password: bool = True
+    password_reset: bool = True
 
 
 @router.get("/providers", response_model=AuthProviders)
 def providers(settings: Settings = Depends(get_settings)) -> AuthProviders:
     """Public: which sign-in methods the deployment offers, so the SPA can show the
     right buttons (Google when configured; email/password always available)."""
-    return AuthProviders(google=settings.google_oauth_enabled, password=True)
+    return AuthProviders(google=settings.google_oauth_enabled, password_reset=settings.password_reset_enabled)
 
 
 # ---- Password recovery (F-02) ----------------------------------------------
@@ -424,19 +477,19 @@ class ResetPasswordRequest(BaseModel):
     password: str = Field(min_length=8, max_length=200)
 
 
-def _deliver_mail(user: User, subject: str, body: str, settings: Settings) -> None:
+def _deliver_mail(to: str, subject: str, body: str, settings: Settings) -> None:
     """SMTP with STARTTLS; development can instead expose the link in its response."""
     if not settings.smtp_host:
         return  # Development responses can expose the link; never log a reset token.
     message = EmailMessage()
     message["From"] = settings.smtp_from
-    message["To"] = user.email
+    message["To"] = to
     message["Subject"] = subject
     message.set_content(body)
     try:
         with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as smtp:
             smtp.ehlo()
-            smtp.starttls()
+            smtp.starttls(context=ssl.create_default_context())
             smtp.ehlo()
             if settings.smtp_username:
                 smtp.login(settings.smtp_username, settings.smtp_password)
@@ -444,15 +497,15 @@ def _deliver_mail(user: User, subject: str, body: str, settings: Settings) -> No
     except (OSError, smtplib.SMTPException):
         # Keep the public response identical for known and unknown addresses.
         # Log no message body, token, address, or provider exception text.
-        logging.getLogger(__name__).error("Password recovery mail delivery failed")
-
+        logging.getLogger(__name__).error("Account mail delivery failed")
 
 
 @router.post("/password/forgot")
-@limiter.limit("5/hour")
+@limiter.limit("5/hour", key_func=address_key)
 def forgot_password(
     request: Request,
     body: ForgotPasswordRequest,
+    tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> dict:
@@ -460,17 +513,18 @@ def forgot_password(
     the address has an account — so the endpoint cannot be used to enumerate
     users. What the account OWNER receives differs honestly: a reset link for
     email/password accounts, a "you use Google sign-in" note for OAuth-only
-    accounts."""
+    accounts. The mail goes out after the reply, or the wait would tell."""
     now = datetime.now(timezone.utc)
     email = body.email.lower()
-    if settings.is_production and not (settings.smtp_host and settings.smtp_from and settings.public_base_url):
+    if not settings.password_reset_enabled:
         raise HTTPException(status_code=503, detail="Password recovery is unavailable. Try again later.")
     user = db.scalar(select(User).where(User.email == email))
     response: dict = {"status": "sent"}
     if user is not None:
         if user.password_hash is None:
-            _deliver_mail(
-                user,
+            tasks.add_task(
+                _deliver_mail,
+                user.email,
                 "How you sign in",
                 "This account signs in with Google — no password to reset. "
                 "Use the Google button on the login page.",
@@ -489,8 +543,9 @@ def forgot_password(
             )
             db.commit()
             link = "{0}/?reset_password={1}".format(settings.public_base_url.rstrip("/"), raw)
-            _deliver_mail(
-                user,
+            tasks.add_task(
+                _deliver_mail,
+                user.email,
                 "Reset your PrepForge password",
                 "Open {0} within {1} minutes to choose a new password. "
                 "The link works once.".format(link, settings.password_reset_ttl_minutes),
@@ -504,8 +559,27 @@ def forgot_password(
     return response
 
 
+def _live_reset_link(db: Session, token: str) -> PasswordResetToken:
+    """One answer for a wrong, used and expired link."""
+    row = db.scalar(select(PasswordResetToken).where(PasswordResetToken.token_hash == hash_session_token(token)))
+    if row is None or row.used_at is not None or row.expires_at <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="this reset link is invalid or has expired")
+    return row
+
+
+class ResetLink(BaseModel):
+    token: str = Field(min_length=1, max_length=400)
+
+
+@router.post("/password/reset/check", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit("30/hour", key_func=address_key)
+def check_reset_link(request: Request, body: ResetLink, db: Session = Depends(get_db)) -> None:
+    """Whether a link still works, asked before its owner types a new password twice."""
+    _live_reset_link(db, body.token)
+
+
 @router.post("/password/reset", status_code=status.HTTP_204_NO_CONTENT)
-@limiter.limit("10/hour")
+@limiter.limit("10/hour", key_func=address_key)
 def reset_password(
     request: Request,
     body: ResetPasswordRequest,
@@ -520,16 +594,7 @@ def reset_password(
     change is a session-invalidation event) and consumes any other outstanding
     reset tokens, so recovery ends with a clean, explicit re-login."""
     now = datetime.now(timezone.utc)
-    row = db.scalar(
-        select(PasswordResetToken).where(
-            PasswordResetToken.token_hash == hash_session_token(body.token)
-        )
-    )
-    if row is None or row.used_at is not None or row.expires_at <= now:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="this reset link is invalid or has expired",
-        )
+    row = _live_reset_link(db, body.token)
     user = db.get(User, row.user_id)
     if user is None:
         raise HTTPException(
@@ -549,9 +614,7 @@ def reset_password(
         db.rollback()
         raise HTTPException(status_code=400, detail="this reset link is invalid or has expired")
     user.password_hash = hashed
-    db.execute(update(PasswordResetToken).where(
-        PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None),
-    ).values(used_at=now).execution_options(synchronize_session=False))
+    _spend_reset_links(db, user.id, now)
     db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
     db.commit()
     clear_account_login_failures(user.email)

@@ -19,23 +19,22 @@ from sqlalchemy.orm import Session
 from prepforge_chess.core.limits import (
     MAX_REPERTOIRE_PACKAGE_CHARS,
     MAX_ANNOTATIONS_PER_KIND,
-    MAX_ADD_MOVES_BATCH,
+    MAX_BUILD_EDITS,
     MAX_PLAN_CHANGES,
-    MAX_DELETE_NODES_BATCH,
     PGN_LIMITS,
 )
 from prepforge_chess.api.conditional import conditional_get
 from prepforge_chess.api.access import ACCESS_DENIED, editable_repertoire, owned_repertoire, require_access
 from prepforge_chess.api.config import Settings, get_settings
 from prepforge_chess.api.db import get_db
-from prepforge_chess.api.deps import current_owner, get_repository, registered_user
+from prepforge_chess.api.deps import current_owner, get_repository, member_name, registered_user
 from prepforge_chess.api.models import LinkedAccount, User
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.routers.teams import user_team_ids
 from prepforge_chess.core.models import Color, MoveSource, Repertoire
+from prepforge_chess.services.build_edits import apply_edits
 from prepforge_chess.services.opening_builder import (
     CreateRepertoireRequest,
-    MoveRejected,
     OpeningBuilderService,
     PlanSummary,
 )
@@ -44,7 +43,6 @@ from prepforge_chess.services import streak
 from prepforge_chess.services.workflows import (
     build_payload_for_viewer,
     delete_repertoire_and_archive_training,
-    refresh_health_badge_after_tree_edit,
 )
 from prepforge_chess.services.repertoire_export import RepertoireExportService
 from prepforge_chess.services.workspace_view import build_workspace_changes, build_workspace_payload
@@ -63,9 +61,6 @@ def _rebased(repo: RepertoireWriter, meta: dict[str, Any], apply: Callable[[], T
     try:
         with repo.repertoire_edit(meta["id"]):
             return apply()
-    except MoveRejected as exc:
-        detail = {"error": "move_rejected", "temp_id": exc.temp_id, "message": str(exc)}
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -97,13 +92,12 @@ def dashboard(
     streak (is it alive? trained today?) in the player's timezone."""
     now = datetime.now(timezone.utc)
     stored = repo.owner_activity_counts(owner, now=now)
-    games, repertoires, active_ids = stored["games"], stored["repertoires"], stored["active_ids"]
+    games, repertoires = stored["games"], stored["repertoires"]
     sessions, reviews_7d = stored["sessions"], stored["reviews_7d"]
     # Today and the recap describe what the Smart queue can schedule now: the
-    # Library's buckets (effective-enabled own moves, weak before due before
-    # mastered) over active repertoires.
+    # caller's active repertoires and those shared with them.
     counts = repo.active_card_counts(
-        owner, repertoire_ids=active_ids, now=now, until=now + timedelta(hours=24),
+        owner, repertoire_ids=stored["training_ids"], now=now, until=now + timedelta(hours=24),
     )
 
     due_reviews = counts.get("due", 0)
@@ -123,6 +117,8 @@ def dashboard(
         "training_sessions": sessions,
         "due_reviews": due_reviews,
         "due_soon": due_soon,
+        "weak": weak_now,
+        "new_moves": counts.get("untrained", 0),
         "streak": streak.as_view(
             settings.get(streak.STREAK_KEY),
             local_day,
@@ -183,21 +179,6 @@ def _weekly_recap(
     }
 
 
-_LISTING_HEALTH_FIELDS = ("trainable", "untrained", "learning", "weak", "due", "mastered", "computed_at")
-
-
-def _listing_health(health: dict[str, Any] | None) -> dict[str, Any] | None:
-    """The cached badge reduced to what a Library row draws, plus its provenance.
-
-    ``computed_at`` says how fresh the cached counts are (the ``due`` count is
-    recomputed live, so the two can differ). ``revision`` and ``shallow_lines``
-    are drawn nowhere.
-    """
-    if health is None:
-        return None
-    return {key: health[key] for key in _LISTING_HEALTH_FIELDS if key in health}
-
-
 @router.get("/repertoires")
 def list_repertoires(
     owner: str = Depends(current_owner),
@@ -209,8 +190,9 @@ def list_repertoires(
     fields. Shared rows never include the other owner's training history.
     """
     rows = repo.list_owner_repertoire_listings(owner_user_id=owner)
-    practiced = [row["id"] for row in rows if row["health"]
-                 and row["health"]["trainable"] > row["health"]["untrained"]]
+    practiced = [row["id"] for row in rows if row["health"]["trainable"] > row["health"]["untrained"]]
+    shared_with_me = repo.list_shared_with(owner)
+    unread = repo.unread_repertoires(owner, [row["id"] for row in rows if row["shared"]] + [r["id"] for r in shared_with_me])
     recall = recall_percentages(repo.recall_rows(owner, practiced), datetime.now(timezone.utc)) if practiced else {}
     return {
         "repertoires": [
@@ -218,16 +200,19 @@ def list_repertoires(
                 "id": row["id"],
                 "name": row["name"],
                 "color": row["color"],
-                "health": _listing_health(row["health"]),
+                "health": row["health"],
                 "recall_pct": recall.get(row["id"], 0),
                 "is_active": row["is_active"],
                 "shared": row["shared"],
+                "unread": row["id"] in unread,
             }
             for row in rows
         ],
         "shared": [
-            {key: item[key] for key in ("id", "name", "color", "role", "team_id", "owner_display_name")}
-            for item in repo.list_shared_with(owner)
+            {**{key: item[key] for key in ("id", "name", "color", "role", "team_id")},
+             "owner_display_name": member_name(item["owner_display_name"], item["owner_email"]),
+             "unread": item["id"] in unread}
+            for item in shared_with_me
         ],
     }
 
@@ -281,7 +266,8 @@ def _changes_reply(
     if since >= revision:
         return {"revision": revision, "role": role}
     ops = repo.repertoire_ops_since(repertoire_id, since)
-    if not ops or ops[0]["revision"] != since + 1 or any(op.get("reset") for op in ops):
+    # The log may lack old conversation between the edits it keeps: any gap reloads.
+    if not ops or len(ops) != ops[-1]["revision"] - since or any(op.get("reset") for op in ops):
         return {"revision": revision, "role": role, "reset": True}
     removed = {node_id for op in ops for node_id in op.get("removed", ())}
     written = {node_id for op in ops for node_id in op.get("nodes", ())} - removed
@@ -371,10 +357,7 @@ def grant_access(
     if sum(bool(v) for v in (body.team_id, body.user_id, body.person and body.person.strip())) != 1:
         raise HTTPException(status_code=400, detail="name one team or one person")
     if body.team_id:
-        # A new team grant needs the owner in the team; a role change does not,
-        # so a share outlives the owner leaving and stays manageable.
-        shared = any(g.get("team_id") == body.team_id for g in repo.repertoire_grants(body.repertoire_id))
-        if not shared and body.team_id not in user_team_ids(db, user.id):
+        if body.team_id not in user_team_ids(db, user.id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="team not found")
         repo.set_grant(body.repertoire_id, team_id=body.team_id, role=body.role, created_by=owner)
     elif body.user_id:  # a role change for someone already on the list
@@ -444,7 +427,6 @@ def set_repertoire_active(
 ) -> dict[str, Any]:
     """Toggle a repertoire's active flag (drives trainer eligibility in the SPA)."""
     meta = owned_repertoire(repo, body.repertoire_id, owner)
-    repo.op_kind = "set_active"
     repo.set_repertoire_active(body.repertoire_id, body.active)
     return {"id": body.repertoire_id, "name": meta["name"], "is_active": body.active}
 
@@ -510,10 +492,7 @@ def create_repertoire(
 def _new_repertoire_payload(
     repo: WorkspaceRoutes, repertoire: Repertoire, owner: str, **kwargs: Any
 ) -> dict[str, Any]:
-    """A just-saved repertoire's Build payload, its Library badge computed once."""
-    refresh_health_badge_after_tree_edit(
-        repo, {"id": repertoire.id, "owner_user_id": owner}, repertoire=repertoire
-    )
+    """A just-saved repertoire's Build payload."""
     return build_workspace_payload(repo, repertoire.id, selected_node_id=repertoire.root_node.id, **kwargs)
 
 
@@ -775,20 +754,50 @@ def build_add_move(
         return repertoire, node
 
     repertoire, node = _rebased(repo, meta, apply)
-    refresh_health_badge_after_tree_edit(repo, meta, repertoire)
     return build_payload_for_viewer(
         repo, meta, selected_node_id=node.id, repertoire=repertoire,
         summary=asdict(PlanSummary(added_nodes=1)),
     )
 
 
-# ---- Build local-first: batched manual moves (Phase 1) ----------------------
-# The manual sibling of apply-plan. The SPA plays moves locally (optimistic
-# render) and flushes a batch of `{tempId, parentRef, uci}` on idle/hard-flush;
-# the server runs NO engine. It re-validates legality + parentage, forces
-# MANUAL source, recomputes the persisted flags, and persists all-or-nothing.
-# The refreshed payload carries `id_map` (tmp -> real) so the client reconciles
-# its optimistic nodes. Owner-gated like every other Build mutation.
+# ---- Build's edit queue ------------------------------------------------------
+
+
+class EditsBody(BaseModel):
+    repertoire_id: str
+    ops: list[dict[str, Any]] = Field(max_length=MAX_BUILD_EDITS)
+    # The revision the client's tree is at: answer with the changes after it.
+    since: int = Field(ge=0)
+
+
+def _apply_edits(
+    repo: WorkspaceRoutes, owner: str, meta: dict[str, Any], ops: list[dict[str, Any]], since: int | None,
+) -> dict[str, Any]:
+    """The changes after ``since`` (else the whole payload) with what became of each edit."""
+    outcome = apply_edits(repo, owner, meta["id"], ops)
+    if since is None:
+        return {**build_payload_for_viewer(repo, meta), **outcome}
+    return {**_changes_reply(repo, meta, since, revision=repo.repertoire_reply_revision(meta["id"])), **outcome}
+
+
+@router.post("/build/edits")
+@limiter.limit("60/minute")
+def build_edits(
+    request: Request,
+    body: EditsBody,
+    owner: str = Depends(current_owner),
+    repo: WorkspaceRoutes = Depends(get_repository),
+) -> dict[str, Any]:
+    """Apply queued edits in the order they were made (``services.build_edits``).
+
+    The browser shows an edit at once and sends it when the player pauses, so the
+    answer is the change feed after ``since`` with ``id_map``, ``revisions``,
+    ``dropped`` and ``rejected``. A repeated request changes nothing."""
+    meta = editable_repertoire(repo, body.repertoire_id, owner, "add_moves")
+    return _apply_edits(repo, owner, meta, body.ops, body.since)
+
+
+# ---- Edits as tabs opened before /build/edits still send them ----------------
 
 
 class AddMovesItem(BaseModel):
@@ -797,33 +806,9 @@ class AddMovesItem(BaseModel):
     uci: str
 
 
-def _batch_receipt(
-    repo: WorkspaceRoutes, owner: str, kind: str, body: BaseModel, meta: dict[str, Any]
-) -> tuple[str, dict[str, Any] | None]:
-    """The batch's receipt key, and the payload to answer a retry with when this
-    exact request (its complete body is the retry identity) already landed."""
-    # ``since`` only shapes the answer, so a retry from a tab that caught up
-    # meanwhile is still the same request.
-    digest = hashlib.sha256(json.dumps(body.model_dump(exclude={"since"}), sort_keys=True).encode()).hexdigest()
-    key = "build-receipt:" + kind + ":" + digest
-    receipt = repo.get_user_setting(owner, key)
-    return key, None if receipt is None else {**_edit_reply(repo, meta, body.since), **receipt}
-
-
-def _edit_reply(
-    repo: WorkspaceRoutes, meta: dict[str, Any], since: int | None, **kwargs: Any
-) -> dict[str, Any]:
-    """What a local-first flush gets back: the change feed after ``since`` when the
-    client sent it (its tree already shows its own edit), else the whole payload."""
-    if since is None:
-        return build_payload_for_viewer(repo, meta, **kwargs)
-    return _changes_reply(repo, meta, since, revision=repo.repertoire_reply_revision(meta["id"]))
-
-
 class AddMovesBody(BaseModel):
     repertoire_id: str
-    moves: list[AddMovesItem] = Field(default_factory=list, max_length=MAX_ADD_MOVES_BATCH)
-    # The revision the client's tree is at: answer with the changes after it.
+    moves: list[AddMovesItem] = Field(default_factory=list, max_length=MAX_BUILD_EDITS)
     since: int | None = Field(default=None, ge=0)
 
 
@@ -835,32 +820,19 @@ def build_add_moves(
     owner: str = Depends(current_owner),
     repo: WorkspaceRoutes = Depends(get_repository),
 ) -> dict[str, Any]:
-    """Apply a batch of manual moves (local-first Build flush) and return the
-    refreshed Build payload plus an ``id_map`` of ``tempId -> real node id``.
-
-    No compute: the service re-validates legality + parentage and recomputes the
-    persisted flags itself, so a malformed batch raises ``ValueError`` → 400
-    before anything lands. Owner-gated so a user can't flush onto another's tree."""
     meta = editable_repertoire(repo, body.repertoire_id, owner, "add_moves")
-    key, replay = _batch_receipt(repo, owner, "adds", body, meta)
-    if replay is not None:
-        return replay
-    service = OpeningBuilderService(repo)
-    repertoire, summary, id_map = _rebased(repo, meta, lambda: service.add_moves_batch(
-        body.repertoire_id,
-        [item.model_dump() for item in body.moves],
-        receipt_target=(owner, key),
-    ))
-    refresh_health_badge_after_tree_edit(repo, meta, repertoire)
-    payload = _edit_reply(repo, meta, body.since, repertoire=repertoire, summary=asdict(summary))
-    payload["id_map"] = id_map
-    payload["dropped"] = service.dropped_temp_ids
-    return payload
+    reply = _apply_edits(repo, owner, meta, [
+        {"id": move.tempId, "do": "add", "parent": move.parentRef, "uci": move.uci} for move in body.moves
+    ], body.since)
+    for refused in reply["rejected"]:
+        detail = {"error": "move_rejected", "temp_id": refused["op"], "message": refused["message"]}
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+    return reply
 
 
 class DeleteNodesBody(BaseModel):
     repertoire_id: str
-    node_ids: list[str] = Field(default_factory=list, max_length=MAX_DELETE_NODES_BATCH)
+    node_ids: list[str] = Field(default_factory=list, max_length=MAX_BUILD_EDITS)
     since: int | None = Field(default=None, ge=0)
 
 
@@ -872,26 +844,74 @@ def build_delete_nodes(
     owner: str = Depends(current_owner),
     repo: WorkspaceRoutes = Depends(get_repository),
 ) -> dict[str, Any]:
-    """Delete a batch of subtrees (local-first Build flush) and return the
-    refreshed Build payload.
-
-    The sibling of ``/build/add-moves`` for the delete half of the local-first
-    queue: the SPA prunes the subtree from its tree immediately and flushes the
-    subtree-root ids on the same debounce. Idempotent per id (an id deleted by
-    an earlier subtree in the batch, or by a previous flush, is skipped) so an
-    optimistic over-delete can't fail the whole flush. Owner-gated."""
     meta = editable_repertoire(repo, body.repertoire_id, owner, "delete_nodes")
-    key, replay = _batch_receipt(repo, owner, "deletes", body, meta)
-    if replay is not None:
-        return replay
-    service = OpeningBuilderService(repo)
-    removed = _rebased(repo, meta, lambda: service.delete_nodes_batch(
-        body.repertoire_id, list(body.node_ids), receipt_target=(owner, key)
-    ))
-    refresh_health_badge_after_tree_edit(repo, meta, service.loaded_repertoire)
-    payload = _edit_reply(repo, meta, body.since, repertoire=service.loaded_repertoire)
-    payload["removed_node_ids"] = removed
-    return payload
+    return _apply_edits(repo, owner, meta, [
+        # A new id each time: the same move may be restored and deleted again.
+        {"id": "del-" + str(uuid.uuid4()), "do": "delete", "node": node_id} for node_id in body.node_ids
+    ], body.since)
+
+
+class NodeActionBody(BaseModel):
+    repertoire_id: str
+    node_id: str
+    action: Literal["set_mainline", "disable_branch", "enable_branch", "enable_path", "delete", "add_comment"]
+    value: str | None = None
+
+
+_ACTION_EDITS: dict[str, dict[str, Any]] = {
+    "set_mainline": {"do": "mainline"},
+    "disable_branch": {"do": "enable", "on": False},
+    "enable_branch": {"do": "enable"},
+    "enable_path": {"do": "enable"},
+    "delete": {"do": "delete"},
+    "add_comment": {"do": "note"},
+}
+
+
+def _apply_one(
+    repo: WorkspaceRoutes, owner: str, repertoire_id: str, node_id: str, edit: dict[str, Any],
+) -> dict[str, Any]:
+    """One edit on a stored move, for a caller that waits: refused is a 400, a move
+    deleted elsewhere a 409."""
+    meta = editable_repertoire(repo, repertoire_id, owner, "add_moves")
+    outcome = apply_edits(repo, owner, repertoire_id, [{"id": str(uuid.uuid4()), "node": node_id, **edit}])
+    if outcome["dropped"]:
+        raise NodeGone(node_id)
+    if outcome["rejected"]:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=outcome["rejected"][0]["message"])
+    return meta
+
+
+@router.post("/build/action")
+def build_action(
+    body: NodeActionBody,
+    owner: str = Depends(current_owner),
+    repo: WorkspaceRoutes = Depends(get_repository),
+) -> dict[str, Any]:
+    edit = dict(_ACTION_EDITS[body.action], value=body.value or "")
+    meta = _apply_one(repo, owner, body.repertoire_id, body.node_id, edit)
+    return build_payload_for_viewer(
+        repo, meta, selected_node_id=None if body.action == "delete" else body.node_id)
+
+
+class AnnotationsBody(BaseModel):
+    repertoire_id: str
+    node_id: str
+    arrows: list[str] = Field(default_factory=list, max_length=MAX_ANNOTATIONS_PER_KIND)
+    circles: list[str] = Field(default_factory=list, max_length=MAX_ANNOTATIONS_PER_KIND)
+
+
+@router.post("/build/annotations")
+@limiter.limit("60/minute")
+def build_annotations(
+    request: Request,
+    body: AnnotationsBody,
+    owner: str = Depends(current_owner),
+    repo: WorkspaceRoutes = Depends(get_repository),
+) -> dict[str, Any]:
+    _apply_one(repo, owner, body.repertoire_id, body.node_id,
+               {"do": "draw", "arrows": body.arrows, "circles": body.circles})
+    return {"node_id": body.node_id, "revision": repo.repertoire_reply_revision(body.repertoire_id)}
 
 
 # ---- Build generate: apply-plan (2b-2d-ii) ----------------------------------
@@ -978,7 +998,6 @@ def build_apply_plan(
     repertoire, summary = _rebased(repo, meta, lambda: builder.apply_generation_plan(
         body.repertoire_id, body.root_node_id, body.plan, receipt_target=receipt_target
     ))
-    refresh_health_badge_after_tree_edit(repo, meta, repertoire)
     payload = build_payload_for_viewer(
         repo, meta, selected_node_id=body.root_node_id, repertoire=repertoire,
         summary=asdict(summary),
@@ -987,105 +1006,7 @@ def build_apply_plan(
     return payload
 
 
-# ---- Build node actions / annotations / export (2b-2e) ----------------------
-# Pure data operations on the stored tree (no engine) use the Maia-free builder.
-# Owner-gated via `owned_repertoire`; the node-action/annotation handlers return
-# the shared Build payload, export returns a downloadable blob.
-
-
-class NodeActionBody(BaseModel):
-    repertoire_id: str
-    node_id: str
-    # Each action states its result (disable vs enable), never "toggle": a
-    # rebased edit must mean the same thing on whatever tree it lands on.
-    action: Literal[
-        "set_mainline",
-        "mark_prepared",
-        "disable_branch",
-        "enable_branch",
-        "enable_path",
-        "delete",
-        "add_comment",
-        "add_tag",
-        "add_training_queue",
-        "mark_critical",
-    ]
-    value: str | None = None
-
-
-@router.post("/build/action")
-def build_action(
-    body: NodeActionBody,
-    owner: str = Depends(current_owner),
-    repo: WorkspaceRoutes = Depends(get_repository),
-) -> dict[str, Any]:
-    """Apply a node action (set-mainline / prepared / disable / enable / delete /
-    comment / tag / queue / critical) and return the refreshed Build payload.
-    Scalar edits are last-writer-wins; an action on a node deleted elsewhere is 409."""
-    action = body.action
-    meta = editable_repertoire(repo, body.repertoire_id, owner, action)
-    builder = OpeningBuilderService(repo)
-    rid, node_id = body.repertoire_id, body.node_id
-
-    def apply() -> str | None:
-        if action == "set_mainline":
-            builder.set_as_mainline(rid, node_id)
-        elif action == "mark_prepared":
-            builder.mark_prepared(rid, node_id, body.value != "false")
-        elif action == "disable_branch":
-            builder.disable_branch(rid, node_id)
-        elif action == "enable_branch":
-            builder.enable_branch(rid, node_id)
-        elif action == "enable_path":
-            builder.enable_path(rid, node_id)
-        elif action == "delete":
-            return builder.delete_node(rid, node_id)
-        elif action == "add_comment":
-            builder.add_comment(rid, node_id, body.value or "")
-        elif action == "add_tag":
-            if not body.value:
-                raise ValueError("tag is required")
-            builder.add_tag(rid, node_id, body.value)
-        elif action == "add_training_queue":
-            builder.add_tag(rid, node_id, "training-queue")
-        else:  # mark_critical
-            builder.add_tag(rid, node_id, "critical")
-        return node_id
-
-    selected = _rebased(repo, meta, apply)
-    refresh_health_badge_after_tree_edit(repo, meta, builder.loaded_repertoire)
-    return build_payload_for_viewer(
-        repo, meta, selected_node_id=selected, repertoire=builder.loaded_repertoire
-    )
-
-
-class AnnotationsBody(BaseModel):
-    repertoire_id: str
-    node_id: str
-    arrows: list[str] = Field(default_factory=list, max_length=MAX_ANNOTATIONS_PER_KIND)
-    circles: list[str] = Field(default_factory=list, max_length=MAX_ANNOTATIONS_PER_KIND)
-
-
-@router.post("/build/annotations")
-@limiter.limit("60/minute")
-def build_annotations(
-    request: Request,
-    body: AnnotationsBody,
-    owner: str = Depends(current_owner),
-    repo: WorkspaceRoutes = Depends(get_repository),
-) -> dict[str, Any]:
-    """Persist a node's arrows/circles and echo them back (the SPA ignores the rest of
-    a Build payload here, so no full reserialization)."""
-    meta = editable_repertoire(repo, body.repertoire_id, owner, "annotate")
-    _rebased(repo, meta, lambda: OpeningBuilderService(repo).set_annotations(
-        body.repertoire_id, body.node_id, body.arrows, body.circles
-    ))
-    return {
-        "node_id": body.node_id,
-        "arrows": list(body.arrows),
-        "circles": list(body.circles),
-        "revision": repo.repertoire_reply_revision(body.repertoire_id),
-    }
+# ---- Export ------------------------------------------------------------------
 
 
 class ExportBody(BaseModel):

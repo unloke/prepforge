@@ -17,10 +17,9 @@ from prepforge_chess.services.opening_builder import CreateRepertoireRequest, Op
 from prepforge_chess.services import scheduler
 from prepforge_chess.services.scheduler import CARD_DUE, decode_card
 from prepforge_chess.services.training_smart import QUEUE_LIFETIME, SmartTrainingService
-from prepforge_chess.services.workflows import delete_repertoire_subtree
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
-from api_helpers import insert_users
+from api_helpers import drop_nodes, insert_users, store_node
 from ids import tid
 
 
@@ -156,6 +155,30 @@ def test_fresh_rebuilds_queue():
     assert rebuilt.seed == 6
 
 
+def test_a_queue_another_device_finished_is_planned_again():
+    """Two devices hold one queue. The one behind used to put it back, and the
+    next start asked moves that were answered minutes ago."""
+    repo, owner = _repository(), tid("t-owner")
+    rep, ids = _build(repo)
+    _seed_progress(repo, rep.id, [_due(ids["e4"]), _due(ids["nf3"]), _due(ids["bb5"])])
+    service = SmartTrainingService(repo, owner)
+    session = service.start_or_resume(rep.id, session_size=3)
+    phone_queue, version = session.line_order, session.state_version
+
+    def answer(keys, **state):
+        service.sync_progress(session.id, [
+            {"node_id": ids[key], "correct": True, "attempt_uuid": key} for key in keys], owner_user_id=owner, **state)
+
+    answer(["e4", "nf3"], card_index=0, target_index=2, queue=phone_queue, state_version=version)
+    assert SmartTrainingService(repo, owner).start_or_resume(rep.id).created_at == session.created_at
+    answer(["bb5"])  # the other device, whose place in the queue is not taken
+    again = SmartTrainingService(repo, owner)
+    replanned = again.start_or_resume(rep.id)
+    assert not again.resumed and replanned.created_at > session.created_at
+    asked = {target for raw in replanned.line_order for target in decode_card(raw).target_ids}
+    assert asked == {ids["d4"], ids["c4"]}
+
+
 def test_sync_resumes_at_pending_move_and_preview_excludes_completed_targets():
     repo = _repository()
     rep, ids = _build(repo)
@@ -226,7 +249,7 @@ def test_deleted_node_releases_cursor_but_keeps_personal_memory():
     repository = _repository()
     repertoire, ids = _build(repository)
     _seed_progress(repository, repertoire.id, [_due(ids["bb5"])])
-    delete_repertoire_subtree(repository, repertoire.id, [ids["bb5"]])
+    drop_nodes(repository, repertoire.id, [ids["bb5"]])
     assert ids["bb5"] not in {n.id for n in repository.load_repertoire(repertoire.id).root_node.walk()}
     assert repository.load_training_progress(repertoire.id, ids["bb5"], owner_user_id=tid("t-owner")) is None
     assert len(list(repository.iter_owner_training_progress(tid("t-owner")))) == 1
@@ -246,9 +269,9 @@ def test_dashboard_due_matches_trainable_personal_reviews(excluded):
     _seed_progress(repository, repertoire.id, [progress],
                    owner=tid("other") if excluded == "other-owner" else tid("t-owner"))
     if excluded == "disabled":
-        repository.update_opening_nodes(repertoire.id, [{"id": ids["bb5"], "is_enabled": False}])
+        store_node(repository, ids["bb5"], is_enabled=0)
     if excluded == "disabled-ancestor":
-        repository.update_opening_nodes(repertoire.id, [{"id": ids["nf3"], "is_enabled": False}])
+        store_node(repository, ids["nf3"], is_enabled=0)
     if excluded == "inactive":
         repository.set_repertoire_active(repertoire.id, False)
     else:
@@ -414,7 +437,7 @@ def test_stale_card_is_skipped():
     assert len(session.line_order) == 2
     # Build deletes the first card's target out from under the session.
     first_card = decode_card(session.line_order[0])
-    delete_repertoire_subtree(repository, repertoire.id, [first_card.last_target_id])
+    drop_nodes(repository, repertoire.id, [first_card.last_target_id])
     # The Build edit and the resumed read are separate HTTP requests in
     # production, each with its own service (a service caches the repertoire tree
     # for one request's lifetime). A fresh service reads the post-edit tree and
@@ -471,7 +494,7 @@ def test_mixed_session_keeps_each_repertoire_together():
 def test_mixed_session_new_limit_counts_moves_not_cards(monkeypatch):
     # Each repertoire teaches its two new moves as one card; counting cards
     # let three repertoires introduce six moves under a limit of four.
-    monkeypatch.setattr(scheduler, "MAX_UNSETTLED", 4)
+    monkeypatch.setattr(scheduler, "MAX_IN_LEARNING", 4)
     repository = _repository()
     reps = [_build_black(repository, first=m) for m in ("e2e4", "d2d4", "g2g3")]
     owner = tid("owner-cap")
@@ -1287,7 +1310,7 @@ def test_due_windows_equal_two_mastery_queries_in_one_statement():
     rows[3].correct_attempts = 0  # weak takes priority over due
     rows[3].stability = 0.5
     _seed_progress(repository, repertoire.id, rows)
-    repository.update_opening_nodes(repertoire.id, [{"id": ids["d5"], "is_enabled": False}])
+    store_node(repository, ids["d5"], is_enabled=0)
     expected_now = repository.due_counts_by_repertoire(tid("t-owner"), now=NOW)
     until = NOW + timedelta(hours=24)
     expected_until = repository.due_counts_by_repertoire(tid("t-owner"), now=until)

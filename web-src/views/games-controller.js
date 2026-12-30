@@ -157,6 +157,8 @@ function refreshGamesIfBehind() {
     const usernames = resolveFetchUsernames({ selection, linkedAccounts: lichessAccounts(), includeExternal: true });
     if (!usernames.length) return;
     const cached = restoreGamesCheck(selection, usernames);
+    // The control names the sample on screen, and the one a newer game is added to.
+    if (cached) document.getElementById("replay-count").value = String(cached.count);
     // The linked-account watch cannot vouch for external sources or a
     // partially failed snapshot. Re-read those selections on each visit.
     if (cached && (selection.external?.length || cached.sourceErrors?.length)) {
@@ -282,12 +284,15 @@ function bindGamesSource() {
     event.currentTarget.setAttribute("aria-expanded", String(open));
     event.currentTarget.closest(".games-panel").toggleAttribute("data-setup", open);
   });
+  document.getElementById("replay-count")?.addEventListener("change", () => void runLichessCompare());
   document.getElementById("games-source-add")?.addEventListener("click", (event) => {
     openGamesComposer(event?.currentTarget || document.getElementById("games-source-add"));
   });
   bindFirstState(document.querySelector(".games-panel"), {
     onLink: () => { openSettingsSection("set-connections").catch(() => {}); },
-    onName: (name) => {
+    onName: async (name) => {
+      // The name is the owner's: a visitor needs one before it can be kept.
+      if (!(await ensureSession())) return;
       writeGamesSelection(addExternal(gamesSourceSelection(), name));
       clearGamesResults();
       return runLichessCompare();
@@ -346,7 +351,10 @@ async function ensureReplayView() {
       boardRenderers: { parseFenBoard, pieceSvg },
       isOwnAccount: (account) => {
         const name = String(account || "").toLowerCase();
-        return lichessAccounts().some((linked) => String(linked.username || "").toLowerCase() === name);
+        // With no linked account, the one name typed into Games is the player's own.
+        const typed = gamesSourceSelection().external;
+        const own = lichessAccounts().length ? lichessAccounts().map((linked) => linked.username) : typed.length === 1 ? typed : [];
+        return own.some((mine) => String(mine || "").toLowerCase() === name);
       },
       getReplayFilter: () => replayState.replayFilter,
       getOpenGameIndex: () => replayState.replayOpenIndex,

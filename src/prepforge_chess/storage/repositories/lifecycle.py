@@ -8,24 +8,45 @@ from prepforge_chess.storage import sa_tables as t
 from prepforge_chess.storage.repositories.base import Repository
 
 
-def adopt_owner_data(conn: Connection, source: str, target: str) -> None:
-    """Move what ``source`` owns to ``target``. Where both have the same game or
-    training card, ``target`` keeps its own and the other stays behind."""
-    def absent(table, *keys):
-        return and_(*(
-            table.c[key].not_in(select(table.c[key]).where(table.c.owner_user_id == target, table.c[key].is_not(None)))
-            | table.c[key].is_(None)
-            for key in keys
-        ))
+def _absent(table, target: str, owner, *keys):
+    """Rows whose ``keys`` the target has none of yet (unique per owner)."""
+    return and_(*(
+        table.c[key].not_in(select(table.c[key]).where(owner == target, table.c[key].is_not(None)))
+        | table.c[key].is_(None)
+        for key in keys
+    ))
 
-    for column, where in (
+
+def _moves(target: str):
+    """Every column that says whose a row is, and which of its rows move. A guest
+    has no teams, invites or sign-in of its own to bring; ``NOT_ADOPTED`` names those."""
+    progress, games, settings, access = t.training_progress, t.games, t.user_settings, t.repertoire_access
+    return (
         (t.repertoires.c.owner_user_id, true()),
         (t.repertoire_ops.c.actor_user_id, true()),
+        (t.position_threads.c.created_by, true()),
+        (t.position_messages.c.author_id, true()),
+        (access.c.created_by, true()),
         (t.training_sessions.c.owner_user_id, true()),
         (t.train_reviews.c.owner_user_id, true()),
-        (t.training_progress.c.owner_user_id, absent(t.training_progress, "card_key")),
-        (t.games.c.owner_user_id, absent(t.games, "lichess_id", "move_signature")),
-    ):
+        (progress.c.owner_user_id, _absent(progress, target, progress.c.owner_user_id, "card_key")),
+        (games.c.owner_user_id, _absent(games, target, games.c.owner_user_id, "lichess_id", "move_signature")),
+        (settings.c.user_id, _absent(settings, target, settings.c.user_id, "key")),
+    )
+
+
+NOT_ADOPTED = frozenset({
+    "auth_sessions.user_id", "password_reset_tokens.user_id", "linked_accounts.user_id",
+    "teams.owner_user_id", "team_members.user_id", "team_invites.created_by_user_id",
+    "repertoire_access.user_id",
+})
+
+
+def adopt_owner_data(conn: Connection, source: str, target: str) -> None:
+    """Move what ``source`` owns to ``target``. Where both have the same game,
+    setting or training card, ``target`` keeps its own and the other stays behind;
+    ``services.adoption`` joins the ones that hold a history."""
+    for column, where in _moves(target):
         conn.execute(update(column.table).where(column == source, where).values({column: target}))
 
 

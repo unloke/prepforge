@@ -16,7 +16,7 @@ it("the head's ⋯ is the app's shared icon button, not a bare button", () => {
 it("the board bar adds no second caption to the empty screen", () => {
   // The head says "No repertoire open" and the panel asks for an opening;
   // a third "No repertoire" under the board said nothing new.
-  const label = /<span class="board-label" id="build-board-label">([^<]*)<\/span>/.exec(html);
+  const label = /<span class="board-label" id="build-board-label"[^>]*>([^<]*)<\/span>/.exec(html);
   expect(label, "the Build board label").not.toBeNull();
   expect(label[1]).toBe("");
 });

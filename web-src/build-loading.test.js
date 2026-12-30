@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { localBoardInfo } from "./chess-local.js";
 import { appSource } from "./test-app-source.js";
 import { parseWorkspaceLocation, serializeWorkspaceLocation, workspaceLocationFromState } from "./workspace-url.js";
+import { buildNodeAt } from "./build-path.js";
 import { asSlices, sliceArgs } from "./state/as-slices.fixture.js";
 
 const source = appSource();
@@ -24,7 +25,7 @@ function harness() {
   const appState = {
     currentView: "dashboard", buildLoading: false,
     build: { repertoire_id: "A", nodes: [parent] },
-    buildCurrentNodeId: parent.id, buildNodeById: new Map([[parent.id, parent]]), buildPending: [],
+    buildCurrentNodeId: parent.id, buildNodeById: new Map([[parent.id, parent]]), buildOps: [],
   };
   const elements = new Map();
   const getElementById = (id) => {
@@ -62,8 +63,8 @@ function harness() {
   };
   const syncStart = source.indexOf("function syncWorkspaceUrl(");
   const syncBody = source.slice(syncStart, source.indexOf("\n}\n", syncStart) + 2);
-  const syncWorkspaceUrl = new Function("window", "history", "workspaceLocationFromState", "serializeWorkspaceLocation", "appState", "analysisState", "buildState", "trainState", "replayState", "teamsState", "settingsState",
-    `let workspaceUrlReady = true; return (${syncBody});`)(window, history, workspaceLocationFromState, serializeWorkspaceLocation, ...sliceArgs(appState));
+  const syncWorkspaceUrl = new Function("buildNodePath", "parseWorkspaceLocation", "window", "history", "workspaceLocationFromState", "serializeWorkspaceLocation", "appState", "analysisState", "buildState", "trainState", "replayState", "teamsState", "settingsState",
+    `const URL_WRITE_GAP_MS = 0; let workspaceUrlReady = true, urlWrittenAt = 0, urlWriteTimer = null; return (${syncBody});`)(() => null, parseWorkspaceLocation, window, history, workspaceLocationFromState, serializeWorkspaceLocation, ...sliceArgs(appState));
   const deps = {
     ...common, setBuildLoading: loading, hardFlushBuild: vi.fn(async () => {}),
     ensureMoveTreeRenderer: vi.fn(async () => {}),
@@ -72,7 +73,7 @@ function harness() {
       const request = { ...deferred(), signal }; requests.set(id, request); return request.promise;
     }),
     hydrateBuild, setStatusError: vi.fn(), syncWorkspaceUrl, updateBuildReadOnlyUi: vi.fn(),
-    parseWorkspaceLocation, window,
+    parseWorkspaceLocation, buildNodeAt, window,
   };
   // Keep the real request sequence in one closure, like the application.
   const start = source.indexOf("async function editRepertoire(");
@@ -103,7 +104,7 @@ describe("repertoire load isolation", () => {
     expect(h.board.legalMoves).toEqual([]);
     await h.move("e2e4");
     expect(h.optimisticBoardMove).not.toHaveBeenCalled();
-    expect(h.buildState.buildPending).toEqual([]);
+    expect(h.buildState.buildOps).toEqual([]);
     h.requests.get("B").resolve(payload("B"));
     await load;
     expect(h.buildState.build.repertoire_id).toBe("B");
@@ -131,6 +132,20 @@ describe("repertoire load isolation", () => {
     h.requests.get("B").resolve(payload("B"));
     await load;
     expect(h.urlOperations).toEqual([]);
+  });
+
+  it("opens the position the address names, and keeps naming it while the tree loads", async () => {
+    const h = harness();
+    const hash = "#/build?rep=B&node=e2e4-c7c5";
+    Object.assign(h.window.location, { href: `http://test/${hash}`, hash });
+    const load = h.edit("B", null, { fromUrl: true });
+    await waitForRequest(h, "B");
+    h.deps.syncWorkspaceUrl();
+    expect(h.urlOperations).toEqual([]);
+    const tree = { ...payload("B"), nodes: [{ id: "r", parent_id: null }, { id: "a", parent_id: "r", uci: "e2e4" }, { id: "b", parent_id: "a", uci: "c7c5" }] };
+    h.requests.get("B").resolve(tree);
+    await load;
+    expect(h.hydrateBuild).toHaveBeenCalledWith(tree, "b", { revealSelection: true });
   });
 
   it("does not touch the URL when a load finishes after leaving Build", async () => {
@@ -161,15 +176,15 @@ describe("repertoire load isolation", () => {
   it("hydration applies the current sharing role without rewriting the Build URL", async () => {
     const appState = {
       buildLoading: true, build: null, buildNodeById: new Map(),
-      buildPending: [], buildPendingDeletes: [], buildIdMap: {},
+      buildOps: [], buildIdMap: {},
     };
     const syncWorkspaceUrl = vi.fn(), announceRepertoireChanged = vi.fn(), updateBuildReadOnlyUi = vi.fn();
     const hydrate = compile("async function hydrateBuild(", {
       ...asSlices(appState), coverageView: null, clearTimeout: vi.fn(), boards: {}, announceRepertoireChanged, updateBuildReadOnlyUi, LAST_BUILD_KEY: "", LAST_BUILD_SIDE_KEY: "", writeLayoutPref: vi.fn(), buildMastery: { refresh: vi.fn() },
       renderBuildRepHeader: vi.fn(), selectBuildNode: vi.fn(async () => {}),
-      reapplyPendingBuildNodes: vi.fn(), reapplyPendingBuildDeletes: vi.fn(),
+      reapplyBuildOps: vi.fn(),
       indexBuildNodes: (nodes) => new Map(nodes.map((node) => [node.id, node])),
-      resolveBuildId: (id) => id, buildOpMatchesRepertoire: () => true,
+      resolveBuildId: (id) => id,
       renderBuildSync: vi.fn(), scheduleReplyMeasure: vi.fn(), syncWorkspaceUrl, hasPendingBuildOpsFor: () => false,
       setBuildSync: vi.fn(), scheduleBuildFlush: vi.fn(),
     });
@@ -204,12 +219,12 @@ describe("repertoire load isolation", () => {
 
   it("keeps unsaved cached-tree edits when their flush fails", async () => {
     const h = harness();
-    const pending = { tempId: "tmp-e4", parentRef: "A-root", node: { id: "tmp-e4" }, repertoire_id: "A" };
-    h.buildState.buildPending.push(pending);
+    const pending = { id: "tmp-e4", do: "add", parent: "A-root", uci: "e2e4", repertoire_id: "A" };
+    h.buildState.buildOps.push(pending);
     h.deps.hardFlushBuild.mockRejectedValueOnce(new Error("flush offline"));
     await h.edit("B");
     expect(h.deps.api).not.toHaveBeenCalled();
-    expect(h.buildState.buildPending).toEqual([pending]);
+    expect(h.buildState.buildOps).toEqual([pending]);
     expect(h.buildState.build.repertoire_id).toBe("A");
     expect(h.deps.setStatusError).toHaveBeenCalledWith("flush offline");
     expect(h.urlOperations).toEqual([

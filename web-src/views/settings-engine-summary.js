@@ -45,7 +45,7 @@ function reason(profile, m, { ceiling, cap }) {
 export function engineSummary({ profile, setup, measurements: m, crash, detection, available = true }) {
   if (BUSY.includes(setup.phase)) {
     const bytes = setup.phase === "download" && setup.total
-      ? `${Math.round(setup.loaded / 1048576)} / ${Math.round(setup.total / 1048576)} MB` : "";
+      ? `${Math.round(setup.loaded / 1e6)} of ${Math.round(setup.total / 1e6)} MB` : "";
     const steps = setup.phase === "probe" && setup.probeTotal ? `Step ${Math.min(setup.done + 1, setup.probeTotal)} of ${setup.probeTotal}` : "";
     return { line: setup.label || "Detecting…", detail: bytes || steps, title: "" };
   }

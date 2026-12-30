@@ -39,6 +39,7 @@ from prepforge_chess.core.models import (
     TrainingProgress,
     TrainingSession,
 )
+from prepforge_chess.services import streak
 from prepforge_chess.services.progress import scheduling_reach, walk_effective
 from prepforge_chess.services.scheduler import (
     SessionPlan,
@@ -65,6 +66,7 @@ from prepforge_chess.services.training_hints import (
 )
 from prepforge_chess.storage.codec import hydrate_opening_paths
 from prepforge_chess.storage.ports import SmartTrainerStore
+from prepforge_chess.storage.repositories.receipts import receipt_cutoff
 
 # A re-queued card comes back after this many other cards — soon enough that
 # the position is still warm, far enough that it's recall rather than echo.
@@ -164,6 +166,15 @@ class AttemptConflict(ValueError):
     """An attempt UUID already landed with a different payload."""
 
 
+def _as_utc(at: Optional[datetime]) -> Optional[datetime]:
+    return at if at is None or at.tzinfo else at.replace(tzinfo=timezone.utc)
+
+
+def _answered_before(item: dict, cutoff: datetime) -> bool:
+    at = _as_utc(item.get("answered_at"))
+    return at is not None and at < cutoff
+
+
 def _check_receipt(stored: Tuple[str, object], node_id: str, correct: bool, attempt_uuid: str) -> None:
     if stored[0] != node_id or bool(stored[1]) != correct:
         raise AttemptConflict(
@@ -176,6 +187,7 @@ class SmartTrainingService:
         self.repository = repository
         self.owner_user_id = owner_user_id
         self.resumed = False
+        self.day_state: Optional[dict] = None  # the streak after a sync that graded something
         self.leading: List[str] = []  # cards a resume moved up for recorded misses
         self.shared_ids: set[str] = set()  # set by active_repertoires
         # Per-request caches. A service instance is created fresh per request
@@ -263,7 +275,7 @@ class SmartTrainingService:
         like an own repertoire). Decides "which" from lightweight metas and
         loads each tree through the per-request cache, so the second call in a
         request (the mixed summary) reuses the trees the first call loaded.
-        ``shared_ids`` names the shared ones (their health badge is not ours)."""
+        ``shared_ids`` names the shared ones."""
         if self._active_reps is not None:
             return self._active_reps
         scope = self.repository.training_scope(owner_user_id)
@@ -486,11 +498,11 @@ class SmartTrainingService:
         else:
             cards = list(self._plan_single(reps[0]).cards if repertoire_id else self._plan_mixed(reps).cards)
             resumed = 0
-        counts = card_counts(cards)
+        cards = [card for card in cards if card.role != "spacer"]
         return {
-            **counts,
+            **card_counts(cards),
             "resumed": resumed,
-            "targets": sum(len(card.target_ids) for card in cards),
+            "targets": len({target for card in cards for target in card.target_ids}),
             "upcoming": self._upcoming(owner_user_id, anchor, cards, upcoming),
         }
 
@@ -538,7 +550,8 @@ class SmartTrainingService:
 
     def _resumable(self, session: TrainingSession, reps: List[Repertoire]) -> bool:
         """An unfinished, recent session whose every card still resolves to enabled,
-        reachable nodes of the scope's repertoires (preventing card_index shifts)."""
+        reachable nodes of the scope's repertoires (preventing card_index shifts).
+        One whose moves were all answered since, on another device, is finished."""
         if not session.line_order or session.current_index >= len(session.line_order):
             return False
         if session.scope != SCOPE_REHEARSE and _utc_now() - session.updated_at > QUEUE_LIFETIME:
@@ -551,7 +564,14 @@ class SmartTrainingService:
             node_ids = enabled_by_rep.get(card.repertoire_id)
             if node_ids is None or any(target not in node_ids for target in card.target_ids):
                 return False
-        return True
+        ahead = [card for card in map(decode_card, session.line_order[session.current_index:]) if card.role is None]
+        return session.scope == SCOPE_REHEARSE or not ahead or any(
+            not self._answered_since(card.repertoire_id, target, session.created_at)
+            for card in ahead for target in card.target_ids)
+
+    def _answered_since(self, repertoire_id: str, node_id: str, start: datetime) -> bool:
+        progress = self.progress_by_id(repertoire_id).get(node_id)
+        return progress is not None and progress.last_reviewed_at is not None and progress.last_reviewed_at >= start
 
     def _card_repertoire(
         self,
@@ -847,6 +867,7 @@ class SmartTrainingService:
         owner_user_id: Optional[str] = None,
         session_generation: Optional[str] = None,
         state_version: Optional[int] = None,
+        local_date: Optional[str] = None,
     ) -> int:
         """Persist a batch of locally graded first attempts plus the session's
         position — the local-first Train flush. Exactly-once per
@@ -855,7 +876,8 @@ class SmartTrainingService:
         with an identical payload is a no-op (returns the original outcome);
         a UUID reused with a different ``(node_id, correct)`` is a 409-class
         ``ValueError``. Receipt insert + SR progress + session update commit in
-        ONE transaction, so the streak only advances on genuinely new attempts.
+        ONE transaction with the days they were trained on, so ``day_state``
+        (the owner's streak) only advances on genuinely new attempts.
         The SR progress row is read-modify-written INSIDE that transaction under
         a row lock (``lock_training_progress``), so attempts with different UUIDs
         on the same card — parallel tabs/devices — serialise instead of losing
@@ -863,7 +885,8 @@ class SmartTrainingService:
         way under ``lock_training_session``, so parallel syncs keep every session
         update (mistakes, mastered nodes, position) instead of the last
         full-row write clobbering the others.
-        Attempts on nodes edited out of the tree are skipped, not errors.
+        Attempts on nodes edited out of the tree, and those older than their
+        receipts are kept (``RECEIPT_DAYS``), are skipped, not errors.
         Returns how many attempts were newly applied.
 
         Trust note: the client grades its own answers, so a tampered client can
@@ -879,6 +902,8 @@ class SmartTrainingService:
         for item in attempts:
             if not item.get("attempt_uuid"):
                 raise ValueError("each attempt requires an attempt_uuid")
+        cutoff = receipt_cutoff()
+        attempts = [item for item in attempts if not _answered_before(item, cutoff)]
         session = self._load_session_or_raise(session_id)
         if session_generation is not None and session_generation != session.created_at.isoformat():
             # Only answers survive a rebuild, regardless of the old queue's size.
@@ -920,6 +945,10 @@ class SmartTrainingService:
         reach = scheduling_reach(self.repository.scheduling_rows(session_owner)) if attempts else {}
 
         with self.repository.engine.begin() as conn:
+            # Moves before the session, the order a delete takes them in: a line
+            # deleted meanwhile is either gone here or waits for this batch.
+            rep_of_node = self.repository.node_repertoire_ids(
+                conn, trainable, node_ids, keep=True) if node_ids else {}
             session = self.repository.lock_training_session(conn, session_id=session_id) or session
             # A Start elsewhere rebuilt this row: its answers still grade, but
             # the old queue's position and session marks never touch the new one.
@@ -927,14 +956,14 @@ class SmartTrainingService:
             # Receipts merge independently; an obsolete client must never
             # replace the current queue/position, even with new attempt UUIDs.
             state_applied = current and state_version is not None and state_version == session.state_version
-            # Sync needs live node identities, not hydrated chess trees/evaluations.
-            rep_of_node = self.repository.node_repertoire_ids(conn, trainable, node_ids) if node_ids else {}
             if pending not in rep_of_node:
                 pending = None
             receipts = self.repository.attempt_receipts(
                 conn, session_id, [item["attempt_uuid"] for item in attempts],
             ) if attempts else {}
             written = 0
+            now = _utc_now()
+            answers = []
             for item in attempts:
                 node_id = item.get("node_id")
                 correct = bool(item.get("correct"))
@@ -957,8 +986,11 @@ class SmartTrainingService:
                 graded, _ = grade_attempt(
                     self.repository, conn, session, rep_id, node_id,
                     correct=correct, hinted=bool(item.get("hinted")), owner_user_id=session_owner,
-                    answered_at=item.get("answered_at"), reach=reach,
+                    answered_at=item.get("answered_at"), utc_offset=item.get("utc_offset"), reach=reach,
                 )
+                at = _as_utc(item.get("answered_at")) or now
+                at = min(at, now)
+                answers.append((streak.answer_day(at, item.get("utc_offset"), local_date), at))
                 if current:
                     session = graded
                 written += 1
@@ -971,6 +1003,11 @@ class SmartTrainingService:
                     clamped = max(0, min(int(card_index), len(session.line_order)))
                     session = replace(session, current_index=clamped, current_node_id=pending)
                 session = replace(session, updated_at=_utc_now())
+            if answers:
+                stored_days = self.repository.lock_user_setting(conn, session_owner, streak.STREAK_KEY)
+                self.day_state = streak.advance(stored_days, answers)
+                if self.day_state != stored_days:
+                    self.repository.write_user_setting(conn, session_owner, streak.STREAK_KEY, self.day_state)
             if current and written or state_applied and moves_position:
                 self.repository.write_training_session(conn, session)
             self.sync_state_version = session.state_version

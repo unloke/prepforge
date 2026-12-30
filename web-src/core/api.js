@@ -1,8 +1,8 @@
 import { appState, boards, notices } from "./state.js";
 import { hooks } from "./hooks.js";
-import { createCsrfTokenSource, headersWithCsrf } from "../csrf.js";
+import { CSRF_HEADER, createCsrfTokenSource, headersWithCsrf, readCsrfCookie } from "../csrf.js";
 import { withRequestDeadline } from "../sync-queue.js";
-import { apiErrorMessage } from "../api-errors.js";
+import { apiErrorMessage, plainError, reachServer } from "../api-errors.js";
 import { AUTH_REQUIRED_MESSAGE, isAuthRequiredMessage, isSessionAuthFailure } from "../auth-gate.js";
 import { ENGINE_PHASE_KEY } from "../engine/engine-ladder.js";
 
@@ -34,7 +34,7 @@ let routingAuthStatus = false;
 // The status line of the notification stack (notices.js). "" or "Ready"
 // clears it and resolves any status error.
 export function setStatus(message, { severity = "info" } = {}) {
-  const text = String(message || "");
+  const text = plainError(message);
   // A guest (or expired session) hit an account-only endpoint: the sign-in
   // modal with an explanation replaces the backend's "not authenticated".
   if (!routingAuthStatus && hooks.authRequired && isAuthRequiredMessage(text)) {
@@ -68,28 +68,28 @@ export async function api(path, options = {}) {
   // Merge caller headers over the JSON default, then attach the CSRF token on
   // unsafe methods (bootstrapping /api/csrf if the cookie isn't set yet). The
   // FastAPI backend 403s any unsafe request that doesn't echo the cookie.
-  const headers = await headersWithCsrf(
+  const headers = await reachServer(headersWithCsrf(
     method,
-    { "Content-Type": "application/json", [CLIENT_ID_HEADER]: OUTBOX_TAB_ID, ...(options.headers || {}) },
+    { ...jsonHeaders(), [CLIENT_ID_HEADER]: OUTBOX_TAB_ID, ...(options.headers || {}) },
     getCsrfToken,
-  );
+  ));
   signal.throwIfAborted();
-  const response = await fetch(path, {
+  const response = await reachServer(fetch(path, {
     credentials: "same-origin",
     ...fetchOptions,
     signal,
     headers,
-  });
-  if (response.ok && responseType === "blob") return response.blob();
+  }));
+  if (response.ok && responseType === "blob") return reachServer(response.blob());
   const largeJson = response.ok && responseType === "large-json";
   const encodedSize = largeJson ? Number(response.headers.get("content-length")) : 0;
   // A small transfer doesn't need the extra Blob read; unknown sizes still use it.
   const blob = largeJson && !(encodedSize > 0 && encodedSize <= 32 * 1024)
-    ? await response.blob() : null;
+    ? await reachServer(response.blob()) : null;
   // Read as text first so a non-JSON body (a 500 "Internal Server Error", a 502
-  // from the proxy, an HTML error page) surfaces a clear message instead of a raw
+  // from the proxy, an HTML error page) gets a plain message instead of a raw
   // "Unexpected token 'I' ... is not valid JSON" from response.json().
-  const raw = await (blob ?? response).text();
+  const raw = await reachServer((blob ?? response).text());
   // Large Build loads leave room for paint/input between decoding, parsing,
   // and hydrating the tree. Use the decompressed body, not its transfer size.
   const yieldBytes = 1024 * 1024;
@@ -102,11 +102,11 @@ export async function api(path, options = {}) {
       payload = JSON.parse(raw);
     } catch (_) {
       if (!response.ok) {
-        const err = new Error(`Server error ${response.status} ${response.statusText}`.trim());
+        const err = new Error(apiErrorMessage(response.status));
         err.status = response.status;
         throw err;
       }
-      throw new Error("Unexpected non-JSON response from server");
+      throw new Error("The server sent something unreadable.");
     }
   }
   // Keep structured FastAPI detail for conflict recovery and flatten it for display.
@@ -137,9 +137,23 @@ export async function api(path, options = {}) {
 export const OUTBOX_TAB_ID = Math.random().toString(36).slice(2);
 // Sent on every request, so the server can tell which tab made each write.
 const CLIENT_ID_HEADER = "X-PF-Client";
+// The account this page shows. Another tab can sign someone else in under the
+// same cookie; the server then answers 401 and the work waits for its owner.
+export const ACCOUNT_HEADER = "X-PF-Account";
 
 export function currentOwnerId() {
   return appState.accountUserId || null;
+}
+
+function jsonHeaders() {
+  const owner = currentOwnerId();
+  return { "Content-Type": "application/json", ...(owner ? { [ACCOUNT_HEADER]: owner } : {}) };
+}
+
+// For the requests a closing page sends with fetch's keepalive, outside api().
+export function keepaliveHeaders() {
+  const token = readCsrfCookie();
+  return { ...jsonHeaders(), ...(token ? { [CSRF_HEADER]: token } : {}) };
 }
 
 export function downloadText(filename, mime, content) {
@@ -174,15 +188,11 @@ export function localDateString(d = new Date()) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-// A server timestamp (UTC ISO) as the player's local calendar day. Timestamps
-// without an offset are UTC too.
-export function localDayOf(iso) {
-  const raw = String(iso || "");
-  if (!raw.includes("T")) return raw.slice(0, 10); // already a calendar day
-  const stamp = /[zZ]$|[+-]\d\d:?\d\d$/.test(raw) ? raw : `${raw}Z`;
-  const d = new Date(stamp);
-  return Number.isNaN(d.getTime()) ? raw.slice(0, 10) : localDateString(d);
-}
+// The player's clock now, in minutes east of UTC.
+export const utcOffset = () => -new Date().getTimezoneOffset();
+
+// What a read needs to talk about the player's own day.
+export const playerDayQuery = () => `local_date=${localDateString()}&utc_offset=${utcOffset()}`;
 
 // A JSON POST. Feature rules about ordering or side effects belong to the
 // feature: Build's tree writes go through build-write.js.

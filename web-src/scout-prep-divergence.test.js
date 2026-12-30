@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { repertoireChildLookup } from "./scout.js";
+import { preparedMoves } from "./prep-answers.js";
+import { fenAfterLine, repertoireChildLookup } from "./scout.js";
 import {
   bestCoveringRepertoireId,
   divergenceNote,
@@ -8,6 +9,7 @@ import {
   ownMoveDivergence,
   plyMoveLabel,
   prepGapText,
+  withLine,
 } from "./scout-prep-divergence.js";
 
 // Black repertoire: 1.e4 c5 (your prepared reply), 1.d4 Nf6.
@@ -55,5 +57,13 @@ describe("own-move divergence", () => {
     const lines = [{ ucis: ["e2e4", "c7c5", "g1f3"] }, { ucis: ["e2e4", "e7e5"] }];
     expect(bestCoveringRepertoireId(reps, lookups, lines)).toBe("sicilian");
     expect(bestCoveringRepertoireId(reps, lookups, [{ ucis: ["c2c4"] }])).toBeNull();
+  });
+
+  it("a written line is in the copy, by path and by position, and the original stays", () => {
+    const after = withLine(lookup, ["c2c4", "e7e5"]);
+    expect(ownMoveDivergence(after, ["c2c4", "g8f6"], "black")).toMatchObject({ yourLabel: "1…e5" });
+    const english = fenAfterLine(["c2c4"]);
+    expect(preparedMoves([{ lookup: after }], english)).toEqual(["e7e5"]);
+    expect(preparedMoves([{ lookup }], english)).toBeNull();
   });
 });

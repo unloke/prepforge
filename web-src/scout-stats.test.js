@@ -11,10 +11,7 @@ import {
   confidence,
   FRESHNESS_MIN_RECENT,
   mainPath,
-  personaTags,
   repertoireFreshness,
-  SYSTEM_TAG_MIN_GAMES,
-  SYSTEM_TAG_MIN_SHARE,
 } from "./scout-stats.js";
 
 function game({
@@ -199,146 +196,6 @@ describe("repertoireFreshness", () => {
   });
 });
 
-describe("personaTags", () => {
-  it("returns neutral defaults for empty sample", () => {
-    const out = personaTags([], "white");
-    expect(out.games).toBe(0);
-    expect(out.aggression.label).toBe("balanced");
-    expect(out.confidence.level).toBe("none");
-  });
-
-  it(`suppresses system tags below ${SYSTEM_TAG_MIN_GAMES} games`, () => {
-    const london = {
-      sans: ["d4", "Nf6", "Bf4", "e6", "e3"],
-      ucis: ["d2d4", "g8f6", "c1f4", "e7e6", "e2e3"],
-    };
-    const games = [game({ ...london, gameId: "l1" })];
-    const out = personaTags(games, "white");
-    expect(out.systemSetup.detected).toBe(false);
-    expect(out.systemSetup.label).toBeNull();
-    expect(out.confidence.level).toBe("low");
-  });
-
-  it(`detects a London system when count and share clear thresholds`, () => {
-    const london = {
-      sans: ["d4", "Nf6", "Bf4", "e6", "e3"],
-      ucis: ["d2d4", "g8f6", "c1f4", "e7e6", "e2e3"],
-    };
-    const other = {
-      sans: ["e4", "e5", "Nf3"],
-      ucis: ["e2e4", "e7e5", "g1f3"],
-    };
-    const games = [
-      ...Array.from({ length: SYSTEM_TAG_MIN_GAMES }, (_, i) => game({ ...london, gameId: `l${i}` })),
-      game({ ...other, gameId: "o1" }),
-      game({ ...other, gameId: "o2" }),
-    ];
-    const out = personaTags(games, "white");
-    expect(out.games).toBe(5);
-    expect(out.systemSetup.detected).toBe(true);
-    expect(out.systemSetup.label).toBe("london");
-    expect(SYSTEM_TAG_MIN_GAMES / 5).toBeGreaterThanOrEqual(SYSTEM_TAG_MIN_SHARE);
-  });
-
-  it("does not tag a system when matches are too rare in a large sample", () => {
-    const london = {
-      sans: ["d4", "Nf6", "Bf4", "e6", "e3"],
-      ucis: ["d2d4", "g8f6", "c1f4", "e7e6", "e2e3"],
-    };
-    const other = {
-      sans: ["e4", "e5", "Nf3"],
-      ucis: ["e2e4", "e7e5", "g1f3"],
-    };
-    const games = [
-      ...Array.from({ length: SYSTEM_TAG_MIN_GAMES }, (_, i) => game({ ...london, gameId: `l${i}` })),
-      ...Array.from({ length: 97 }, (_, i) => game({ ...other, gameId: `o${i}` })),
-    ];
-    const out = personaTags(games, "white");
-    expect(out.games).toBe(100);
-    expect(out.systemSetup.detected).toBe(false);
-    expect(out.systemSetup.label).toBeNull();
-    expect(SYSTEM_TAG_MIN_GAMES / 100).toBeLessThan(SYSTEM_TAG_MIN_SHARE);
-  });
-
-  it("does not treat Qxd5 recapture as an early queen trade", () => {
-    const games = [
-      game({
-        color: "black",
-        sans: ["e4", "d5", "exd5", "Qxd5", "Nc3", "Qa5"],
-        ucis: ["e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5a5"],
-        gameId: "recapture",
-      }),
-    ];
-    const out = personaTags(games, "black");
-    expect(out.tradeSpeed.queenOffPly).toBeNull();
-    expect(out.tradeSpeed.label).toBe("complicator");
-  });
-
-  it("detects a true queen trade after both queens leave the board", () => {
-    const games = [
-      game({
-        color: "white",
-        sans: ["e4", "e5", "Qh5", "Nc6", "Qxe5+", "Qe7", "Qxe7+", "Nxe7"],
-        ucis: ["e2e4", "e7e5", "d1h5", "b8c6", "h5e5", "d8e7", "e5e7", "c6e7"],
-        gameId: "trade",
-      }),
-    ];
-    const out = personaTags(games, "white");
-    expect(out.tradeSpeed.label).toBe("simplifier");
-    expect(out.tradeSpeed.queenOffPly).toBe(4);
-    expect(out.castling.label).toBe("uncastled");
-    expect(out.aggression.score).toBeGreaterThan(0);
-  });
-
-  it("does not label Pirc/Modern structures as Hippo", () => {
-    const games = [
-      game({
-        color: "black",
-        sans: ["e4", "d6", "Nf3", "g6", "d4", "Bg7", "Nc3", "Nf6"],
-        ucis: ["e2e4", "d7d6", "g1f3", "g7g6", "d2d4", "f8g7", "b1c3", "g8f6"],
-        gameId: "pirc",
-      }),
-    ];
-    const out = personaTags(games, "black");
-    expect(out.systemSetup.label).toBeNull();
-    expect(out.systemSetup.detected).toBe(false);
-  });
-
-  it("detects a paired-fianchetto Hippo after enough samples", () => {
-    const hippo = {
-      sans: ["d4", "b6", "e4", "Bb7", "Nf3", "g6", "Bd3", "Bg7", "c4", "d6", "Nc3", "e6"],
-      ucis: [
-        "d2d4", "b7b6", "e2e4", "c8b7", "g1f3", "g7g6", "f1d3", "f8g7",
-        "c2c4", "d7d6", "b1c3", "e7e6",
-      ],
-    };
-    const games = Array.from({ length: SYSTEM_TAG_MIN_GAMES }, (_, i) =>
-      game({ color: "black", ...hippo, gameId: `h${i}` }),
-    );
-    const out = personaTags(games, "black");
-    expect(out.systemSetup.detected).toBe(true);
-    expect(out.systemSetup.label).toBe("hippo");
-  });
-
-  it("filters by White/Black", () => {
-    const games = [
-      game({
-        color: "white",
-        sans: ["d4", "Nf6", "Bf4", "e6", "e3"],
-        ucis: ["d2d4", "g8f6", "c1f4", "e7e6", "e2e3"],
-      }),
-      game({
-        color: "black",
-        sans: ["e4", "e5", "Nf3"],
-        ucis: ["e2e4", "e7e5", "g1f3"],
-        gameId: "b1",
-      }),
-    ];
-    expect(personaTags(games, "white").systemSetup.detected).toBe(false);
-    expect(personaTags(games, "black").systemSetup.detected).toBe(false);
-  });
-});
-
 function branchGame({
   color = "white",
   ucis,
@@ -506,7 +363,6 @@ describe("buildScoutStats", () => {
     expect(stats.activitySeries.games).toBe(1);
     expect(stats.repertoireFreshness.games).toBe(1);
     expect(stats.repertoireChangeTrend.games).toBe(1);
-    expect(stats.personaTags.games).toBe(1);
     expect(stats.formTrend).toBeUndefined();
     expect(stats.ratingTrajectory).toBeUndefined();
     expect(stats.scoreVsStronger).toBeUndefined();

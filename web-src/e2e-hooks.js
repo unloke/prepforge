@@ -2,7 +2,7 @@ import { appState, analysisState, boards } from "./core/state.js";
 import { boardInfo } from "./board/ui.js";
 
 // E2E acceptance hooks. Three deterministic hooks for the Playwright suites:
-// Scout (mounted refutation scenarios + captured OAuth popups), Polish (seeded
+// Scout (mounted report scenarios + captured OAuth popups), Polish (seeded
 // linked identities driving the real per-action chooser) and Analyze (a seeded
 // finished analysis, no browser engine). Each is gated by a build flag AND a
 // query parameter, so a production page never exposes one.
@@ -47,11 +47,11 @@ function installScoutE2eHook() {
     }
   };
   window.__prepforgeScoutE2e = {
-    async mountRefutationScenario(scenarioId) {
+    async mountScenario(scenarioId) {
       switchView("replay");
       const view = await ensureScoutView();
       view.bindControls();
-      return view.mountE2eRefutationScenario(scenarioId);
+      return view.mountE2eScenario(scenarioId);
     },
     getOauthOpens() {
       return oauthOpens.map((entry) => ({ ...entry }));

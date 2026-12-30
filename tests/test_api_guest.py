@@ -135,3 +135,76 @@ def test_a_guest_nobody_can_return_to_is_deleted(client):
     with Session(get_engine()) as db:
         assert db.scalars(select(User.id)).all() == [fresh["id"]]
         assert db.scalar(select(func.count()).select_from(t.repertoires)) == 0
+
+
+def test_a_guests_training_joins_the_accounts(client):
+    """The streak, the finished sessions and the memory of a card both had."""
+    from prepforge_chess.services.streak import STREAK_KEY
+    from prepforge_chess.storage.repositories.settings import PLAYED_SESSIONS_KEY
+    from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
+
+    body = {"email": "old@example.com", "password": "longpassword1"}
+    owner = post(client, "/api/auth/register", body).json()["id"]
+    post(client, "/api/auth/logout")
+    guest = start(client)["id"]
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    yesterday, today = (now - timedelta(days=1)).date().isoformat(), now.date().isoformat()
+    repo = WorkspaceRepository(get_engine())
+    repo.set_user_setting(owner, STREAK_KEY, {"current": 40, "best": 40, "last_day": yesterday})
+    repo.set_user_setting(guest, STREAK_KEY, {"current": 1, "best": 1, "last_day": today})
+    repo.set_user_setting(owner, PLAYED_SESSIONS_KEY, 5)
+    repo.set_user_setting(guest, PLAYED_SESSIONS_KEY, 2)
+    repo.set_user_setting(owner, "stockfish.depth", 20)
+    repo.set_user_setting(guest, "stockfish.depth", 8)
+    repo.set_user_setting(guest, "maia3.rating", 1500)
+    # The account met "replayed" once, long ago; the guest has known it well since.
+    # The account's log of "partial" does not reach back to its first answer.
+    answers = {owner: [("replayed", 400), ("partial", 10)],
+               guest: [("replayed", 60), ("replayed", 40), ("replayed", 5), ("partial", 1)]}
+    with get_engine().begin() as conn:
+        for user, given in answers.items():
+            for card, ago in given:
+                repo.write_review(conn, owner_user_id=user, card_key=card, rating=3,
+                                  reviewed_at=now - timedelta(days=ago))
+        for user, card, attempts, stability, ago in (
+            (owner, "replayed", 1, 0.2, 400), (guest, "replayed", 3, 90.0, 5),
+            (owner, "partial", 9, 50.0, 10), (guest, "partial", 1, 2.3, 1),
+        ):
+            conn.execute(t.training_progress.insert().values(
+                owner_user_id=user, card_key=card, attempts=attempts, correct_attempts=attempts, state=2,
+                stability=stability, difficulty=5.0, last_reviewed_at=now - timedelta(days=ago), due_at=now))
+    assert post(client, "/api/auth/login", body).status_code == 200
+    streak = client.get(f"/api/dashboard?local_date={today}").json()["streak"]
+    assert streak == {"current": 41, "best": 41, "trained_today": True}
+    settings = repo.list_owner_settings(owner)
+    assert (settings[PLAYED_SESSIONS_KEY], settings["stockfish.depth"], settings["maia3.rating"]) == (7, 20, 1500)
+    with get_engine().connect() as conn:
+        rows = {row.card_key: row for row in conn.execute(
+            select(t.training_progress).where(t.training_progress.c.owner_user_id == owner))}
+    assert rows["replayed"].attempts == 4 and rows["replayed"].stability > 20
+    assert rows["partial"].attempts == 9 and rows["partial"].stability == 50.0
+
+
+def test_a_guests_notes_keep_their_author(client):
+    body = {"email": "old@example.com", "password": "longpassword1"}
+    owner = post(client, "/api/auth/register", body).json()["id"]
+    post(client, "/api/auth/logout")
+    start(client)
+    add_repertoire(client)
+    rep = client.get("/api/repertoires").json()["repertoires"][0]["id"]
+    START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    sent = post(client, "/api/build/discussions", {"repertoire_id": rep, "fen": START, "body": "Why not d4?"})
+    assert sent.status_code == 200, sent.text
+    assert post(client, "/api/auth/login", body).status_code == 200
+    with get_engine().connect() as conn:
+        assert conn.scalars(select(t.position_messages.c.author_id)).all() == [owner]
+        assert conn.scalars(select(t.position_threads.c.created_by)).all() == [owner]
+
+
+def test_every_table_that_names_a_user_is_adopted_or_left_on_purpose():
+    from prepforge_chess.storage.repositories.lifecycle import NOT_ADOPTED, _moves
+
+    named = {f"{table.name}.{column.name}" for table in t.metadata.tables.values() for column in table.columns
+             if any(key.target_fullname == "users.id" for key in column.foreign_keys)}
+    moved = {f"{column.table.name}.{column.name}" for column, _ in _moves("x")}
+    assert moved | NOT_ADOPTED == named and not moved & NOT_ADOPTED
