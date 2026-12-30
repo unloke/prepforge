@@ -368,4 +368,3 @@ it("an older Settings GET cannot repaint state after a newer save", async () => 
   expect(appState.settings.maia_rating).toBe(2000);
   expect(view.renderSettings).not.toHaveBeenCalled();
 });
-

@@ -184,7 +184,7 @@ describe("repertoire load isolation", () => {
       renderBuildRepHeader: vi.fn(), selectBuildNode: vi.fn(async () => {}),
       reapplyBuildOps: vi.fn(),
       indexBuildNodes: (nodes) => new Map(nodes.map((node) => [node.id, node])),
-      resolveBuildId: (id) => id, 
+      resolveBuildId: (id) => id,
       renderBuildSync: vi.fn(), scheduleReplyMeasure: vi.fn(), syncWorkspaceUrl, hasPendingBuildOpsFor: () => false,
       setBuildSync: vi.fn(), scheduleBuildFlush: vi.fn(),
     });

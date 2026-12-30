@@ -81,7 +81,15 @@ const libraryMoves = (page) => page.evaluate(() => globalThis.libraryShows.filte
 const goTo = (page, view) => page.evaluate((name) => document.querySelector(`[data-testid="nav-${name}"]`).click(), view);
 // The first pointer is well inside the window, the last has not set out.
 const midway = (page) => page.waitForFunction(() => globalThis.frames.at(-1)?.hands[0][0] < innerWidth - 60);
-const seats = async (page) => { await page.waitForTimeout(2600); return (await frames(page)).at(-1).hands; };
+// Start the observation window on the first visible Teams frame. Loading the
+// app (or returning from Library) can otherwise use up the animation time.
+async function seats(page, first = 0) {
+  await page.waitForFunction((i) => {
+    const list = globalThis.frames;
+    return list[i] && list.at(-1).at - list[i].at >= 2600;
+  }, first);
+  return (await frames(page)).at(-1).hands;
+}
 const near = (a, b, by = 2) => a.length === b.length && a.every(([x, y], i) => Math.hypot(x - b[i][0], y - b[i][1]) <= by);
 // The farthest a pointer went in one frame beyond what its time allows. A frame
 // is read before the page draws it, so it shows the time and the layout of the
@@ -161,7 +169,7 @@ const scenarios = {
     await page.waitForTimeout(1800); // longer than the whole entrance
     const before = (await frames(page)).length;
     await goTo(page, "teams");
-    const home = await seats(page), list = await frames(page), { width } = page.viewportSize();
+    const home = await seats(page, before), list = await frames(page), { width } = page.viewportSize();
     check(!near(list[before].hands, home, 20), "back on Teams, the pointers should still be on their way");
     check(jump(list.slice(before)) < 30, "coming back made a pointer jump");
     check(home.every(([x]) => x > 0 && x < width), "and they should still arrive");
