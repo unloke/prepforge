@@ -20,7 +20,7 @@ import ssl
 # (hashing, session lifetime, enumeration safety) stays in one file.
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+from pydantic import BaseModel, EmailStr, Field, model_validator
 from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -324,19 +324,6 @@ def me(
 class ProfileUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
 
-    @field_validator("display_name")
-    @classmethod
-    def _reject_control_chars(cls, value: str | None) -> str | None:
-        # PostgreSQL text columns cannot store NUL: the insert fails at the
-        # driver and surfaces as a 500. SQLite accepts it, so a SQLite-only
-        # suite never caught this. Reject NUL outright and drop the other C0
-        # controls, which are never intentional in a displayed name.
-        if value is None:
-            return None
-        if "\x00" in value:
-            raise ValueError("display_name cannot contain NUL characters")
-        return "".join(ch for ch in value if ch >= " " or ch == "\t")
-
 
 @router.patch("/me", response_model=UserOut)
 def update_me(
@@ -352,8 +339,7 @@ def update_me(
     """
     if "display_name" not in body.model_fields_set:
         return user
-    name = (body.display_name or "").strip()
-    user.display_name = name or None
+    user.display_name = body.display_name
     db.commit()
     db.refresh(user)
     return user
