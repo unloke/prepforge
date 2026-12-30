@@ -12,6 +12,10 @@ import { THRESHOLD, features, score } from "./select.js";
 // rest still speaks when these don't hold.
 const RANK = { mate: 2, material: 1, promotion: 1 };
 const PAWN_LOSS_CP = 250;
+// True, but not why a mistake loses: a check or a piece moved twice says nothing about
+// what follows, and pieces still at home do not cost two pawns at once.
+const EMPTY = new Set(["check", "twice"]);
+const SLOW_LOSS_CP = 200;
 
 /**
  * card: {fen, grade ("inaccuracy" | "mistake" | "blunder"), played: [uci of the move, ...its engine line],
@@ -40,7 +44,8 @@ export function why(card) {
   const deciding = order.filter(rank).map((i) => cands[i]);
   // A pawn is the point of an error that costs about that much.
   if (loss != null && loss <= PAWN_LOSS_CP) deciding.push(...pawns);
-  const rest = order.filter((i) => !rank(i) && s[i] >= THRESHOLD).map((i) => cands[i]);
+  const says = ({ type }) => (c.grade === "inaccuracy" || !EMPTY.has(type)) && !(type === "undeveloped" && loss >= SLOW_LOSS_CP);
+  const rest = order.filter((i) => !rank(i) && s[i] >= THRESHOLD).map((i) => cands[i]).filter(says);
   for (const fact of [...deciding, ...rest]) {
     const text = speak(fact);
     if (text) return text;

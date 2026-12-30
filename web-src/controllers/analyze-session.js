@@ -262,7 +262,7 @@ class PositionCoach {
       const saved = savedMainlineMove(ctx.ply, prevFen, ctx.lastUci, fen);
       const wide = !saved?.classification && before.lines[0].uci === ctx.lastUci ? await this._eval(prevFen, token, 2) : null;
       // The saved grade wins (below), so its best move must too: a shallower live read that
-      // still prefers the played move would word "Nbd6 is not the best move. Nbd6 was the move."
+      // still prefers the played move would answer Nbd6 with "Mistake. Nbd6 was the move."
       const savedBest = await this._savedBestLine(saved, before, token);
       if (token !== this.token || fen !== this.fen) return;
       const features = c.buildMoveFeatures({
