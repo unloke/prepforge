@@ -27,10 +27,10 @@ async function ensureBookLoaded(refresh = false) {
         .filter((tree) => !appState.pendingRepDeletes.has(String(tree.id)))
         .map(bookRepFromTree)
         .filter(Boolean);
-    } catch {
+    } catch (error) {
       if (generation === bookState.generation && owner === currentOwnerId()) {
         bookState.reps = [];
-        setStatusError?.("Could not load preparation");
+        setStatusError?.(`Could not load preparation. ${error.message}`);
       }
       return;
     } finally {

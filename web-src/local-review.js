@@ -14,7 +14,8 @@ export function prepareLocalReview(text, mode, index, depth) {
   const games = parsedGames.map((parsed, i) => {
     const valid = !!parsed.root?.children.length;
     return { index: i, pgn: blocks[i], white: parsed.headers?.White, black: parsed.headers?.Black,
-      status: valid ? "local" : "failed", error: valid ? null : parsed.error || "No moves to review" };
+      status: valid ? "local" : "failed", error: valid ? null : parsed.error || "No moves to review",
+      left_out: parsed.cut || [] };
   });
   if (mode === "multi" && (index == null || index === 0 && games[0]?.status === "failed")) {
     index = games.findIndex((game) => game.status !== "failed");

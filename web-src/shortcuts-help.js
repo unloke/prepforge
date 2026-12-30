@@ -2,6 +2,8 @@ import { html } from "./html.js";
 import { modalDialog, openModal } from "./core/dialog.js";
 import "./shortcuts-help.css";
 
+const PLAY = ["e2 Enter e4 Enter", "Play a move (Tab to the board first)"];
+
 // The keyboard list `?` opens, as Lichess's does (loaded on the first `?`): the keys of the board on
 // screen, then the app's own. One table, so the list and the handlers in
 // app.js are read side by side when either changes.
@@ -11,6 +13,7 @@ export const SHORTCUTS = {
     ["↑ ↓ · Home End", "First / last move"],
     ["Shift ← →", "Previous / next key moment"],
     ["F", "Flip the board"],
+    PLAY,
   ],
   build: [
     ["← →", "Previous / next move"],
@@ -18,8 +21,9 @@ export const SHORTCUTS = {
     ["↑ ↓ · J K", "Pick the next prepared move"],
     ["F", "Flip the board"],
     ["Ctrl Z", "Take back the last move added"],
+    PLAY,
   ],
-  train: [["F", "Flip the board"]],
+  train: [["F", "Flip the board"], PLAY],
   any: [
     ["Ctrl K", "Search and jump"],
     ["?", "This list"],

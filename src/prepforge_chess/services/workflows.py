@@ -14,15 +14,14 @@ from typing import Any, Dict, List, Optional
 
 from fsrs import Rating
 
-from prepforge_chess.core.models import Color, Repertoire, TrainingProgress
+from prepforge_chess.core.models import Color, TrainingProgress
 from prepforge_chess.core.sr_config import STATE_NEW
 from prepforge_chess.services.lichess_games import GameMatchSummary, determine_user_color, game_finish
 from prepforge_chess.services.progress import scheduling_reach
 from prepforge_chess.services.srs import is_flagged_miss, review
-from prepforge_chess.services.training_colour import owner_training_colour
 from prepforge_chess.services.workspace_view import build_workspace_payload
 from prepforge_chess.storage.ports import (
-    BuildStore, MissStore, RepertoireReader, RevertStore, TrainingColourStore,
+    BuildStore, MissStore, RepertoireReader, RevertStore,
 )
 from prepforge_chess.storage.repositories.repertoires import ROLE_RANK
 
@@ -44,43 +43,7 @@ def build_payload_for_viewer(
     return payload
 
 
-def refresh_health_badge_after_tree_edit(
-    store: TrainingColourStore, meta: Dict[str, Any], repertoire: Optional[Repertoire] = None
-) -> None:
-    """A tree edit changes what the owner has to train, so the owner's cached
-    Library badge is recomputed against the owner's progress, whoever edited.
-    ``repertoire`` is the tree the edit left, when the caller already holds it."""
-    repertoire = repertoire or store.load_repertoire(
-        meta["id"], hydrate=False, include_evaluations=False
-    )
-    if repertoire is None:
-        return
-    owner_training_colour(
-        store, repertoire, store.repertoire_reply_revision(meta["id"]), meta["owner_user_id"]
-    )
-
-
 # ------------------------------------------------------- Tree deletes and training
-
-
-def delete_repertoire_subtree(
-    store: BuildStore,
-    repertoire_id: str,
-    node_ids: List[str],
-    *,
-    receipt: Optional[tuple] = None,
-) -> None:
-    """Release session cursors before deleting nodes. Cards belong to the trainer."""
-    if not node_ids:
-        if receipt is not None:
-            with store.edit_transaction() as conn:
-                store.write_user_setting(conn, *receipt)
-        return
-    with store.edit_transaction() as conn:
-        store.release_session_cursors(conn, node_ids)
-        store.remove_opening_nodes(conn, repertoire_id, node_ids)
-        if receipt is not None:
-            store.write_user_setting(conn, *receipt)
 
 
 def delete_repertoire_and_archive_training(store: BuildStore, repertoire_id: str) -> None:
@@ -93,10 +56,9 @@ def delete_repertoire_and_archive_training(store: BuildStore, repertoire_id: str
 def revert_repertoire_edit(store: RevertStore, repertoire_id: str, revision: int) -> None:
     """Apply the inverse of one logged edit under the repertoire's write lock.
 
-    Nodes the inverse removes give up their training state first, exactly like a
-    Build delete. Raises the store's ``EditNotFound`` / ``RevertConflict``."""
+    Raises the store's ``EditNotFound`` / ``RevertConflict``."""
     with store.repertoire_edit(repertoire_id) as conn:
-        store.revert_op(conn, repertoire_id, revision, before_delete=store.release_session_cursors)
+        store.revert_op(conn, repertoire_id, revision)
 
 
 # ---------------------------------------------------------- Recall misses (Train)
@@ -156,6 +118,10 @@ def record_game_training_evidence(
 ) -> int:
     """Apply matched moves and departures in game order. Return only the number
     of misses for the Games UI. A correct move must postdate the last review.
+
+    Nothing teaches the move between two games of one batch, so a card takes at
+    most one miss from it, the newest, and none while an earlier miss still
+    waits to be trained.
 
     Only identities verified for this authenticated owner may supply automatic
     evidence. Callers must obtain verified_usernames server-side, never from the
@@ -217,20 +183,28 @@ def record_game_training_evidence(
 
         reach = None
         now = datetime.now(timezone.utc)
-        games = [(game_finish(game.finished_at), game) for game in summaries]
-        for finished, summary in sorted(games, key=lambda pair: pair[0] or now):
+        games = []
+        newest_miss = {}
+        for finished, summary in sorted(
+            ((game_finish(game.finished_at), game) for game in summaries), key=lambda pair: pair[0] or now
+        ):
             summary.training_recorded = summary.training_queued = summary.reviewed_since = False
             if not summary.lichess_id or not summary.repertoire_id or not finished or finished > now:
                 continue
-            miss = summary.expected_node_id if summary.departure_reason == "user_left_preparation" else None
-            if miss:
-                key = key_for(summary.repertoire_id, miss)
-                departures.append((summary, key, finished))
+            missed = None
+            if summary.departure_reason == "user_left_preparation" and summary.expected_node_id:
+                missed = key_for(summary.repertoire_id, summary.expected_node_id)
+                departures.append((summary, missed, finished))
+            if summary.lichess_id not in seen:
+                games.append((finished, summary, missed))
+                if missed:
+                    newest_miss[missed] = summary.lichess_id
+        for finished, summary, missed in games:
             if summary.lichess_id in seen:
                 continue
             targets = {key_for(rid, n): Rating.Good for rid, n in summary.recalled}
-            if miss:
-                targets[key] = Rating.Again
+            if missed:
+                targets[missed] = Rating.Again
             changed = False
             for target, rating in targets.items():
                 progress = updates[target]
@@ -238,6 +212,9 @@ def record_game_training_evidence(
                 # not erase that newer flag on a later import.
                 last = progress.last_reviewed_at or progress.due_at
                 if last and finished <= last:
+                    continue
+                changed = True
+                if rating == Rating.Again and (newest_miss[target] != summary.lichess_id or is_flagged_miss(progress)):
                     continue
                 dirty.add(target)
                 if rating == Rating.Good:
@@ -252,7 +229,6 @@ def record_game_training_evidence(
                     updates[target] = _write_miss(store, conn, owner_user_id, progress, now=finished)
                     summary.training_recorded = True
                     recorded += 1
-                changed = True
             if changed:
                 seen.add(summary.lichess_id)
                 ingested.append(summary.lichess_id)

@@ -2,6 +2,7 @@ import { html } from "../html.js";
 import { enterRows } from "../list-enter.js";
 import { roleLabel } from "../share-roles.js";
 import { bindLongPress } from "../phone/sheet.js";
+import { formatWorkspaceHash, opensElsewhere } from "../workspace-url.js";
 
 // The Library table's rows and the painter that keeps them in place.
 //
@@ -15,8 +16,20 @@ import { bindLongPress } from "../phone/sheet.js";
 // Selection is deliberately not part of a row's key: applySelectionHighlight
 // toggles it in place, so moving the selection is not a content change.
 
+// `unread`: somebody else edited or wrote in it since the caller last marked its
+// Activity read. The same dot as on Build's More menu, where Activity is.
+function sharedChip(item) {
+  return item.unread
+    ? html`<span class="lib-chip is-shared has-unseen" title="New activity">shared<span class="visually-hidden">, new activity</span></span>`
+    : html`<span class="lib-chip is-shared">shared</span>`;
+}
+
+// The row is the tab stop; the name is its address, so a new tab can open it.
+const nameLink = (item) => html`<a class="name" href="${formatWorkspaceHash({ view: "build", repertoireId: item.id })}" tabindex="-1" draggable="false">${item.name}</a>`;
+
 // Repertoires others shared with the caller, beside the own ones, at the
-// caller's role; an editor opens one to edit it.
+// caller's role; an editor opens one to edit it. The line under the name says
+// whose it is, so the "shared" tag stands here only to carry the dot.
 function sharedRowHtml(item) {
   const side = String(item.color) === "black" ? "Black" : "White";
   const from = item.owner_display_name ? ` · ${item.owner_display_name}` : "";
@@ -26,7 +39,7 @@ function sharedRowHtml(item) {
         <span class="lib-cell-rep">
           <span role="img" class="color-dot ${item.color}" title="${side}" aria-label="${side}"></span>
           <span class="lib-name">
-            <span class="lib-name-line"><b class="name">${item.name}</b><span class="lib-chip is-shared">shared</span></span>
+            <span class="lib-name-line">${nameLink(item)}${item.unread ? sharedChip(item) : ""}</span>
             <small class="rep-sub">${roleLabel(item.role)}${from}</small>
           </span>
         </span>
@@ -49,7 +62,7 @@ function ownRowHtml(item, { selected, repSubline }) {
     .join(" ");
   const chipsHtml =
     html`${active ? "" : html`<span class="lib-chip">disabled</span>`}${item.shared
-      ? html`<span class="lib-chip is-shared">shared</span>`
+      ? sharedChip(item)
       : ""}`;
   const health = item.health;
   let mastery = html`<span class="lib-mastery" title="Untrained"><span class="lib-mbar"></span><span class="visually-hidden">untrained</span></span>`;
@@ -75,7 +88,7 @@ function ownRowHtml(item, { selected, repSubline }) {
         <span class="lib-cell-rep">
           <span role="img" class="color-dot ${item.color}" title="${String(item.color) === "black" ? "Black" : "White"}" aria-label="${String(item.color) === "black" ? "Black" : "White"}"></span>
           <span class="lib-name">
-            <span class="lib-name-line"><b class="name">${item.name}</b>${chipsHtml}</span>
+            <span class="lib-name-line">${nameLink(item)}${chipsHtml}</span>
             ${sub ? html`<small class="rep-sub">${sub}</small>` : ""}
           </span>
         </span>
@@ -101,7 +114,11 @@ export function createLibraryRows({ openOwn, openShared, openRepertoireContextMe
     const repId = row.dataset.repertoireId;
     if (row.dataset.shared) {
       const openSharedRow = () => openShared(repId);
-      row.addEventListener("click", openSharedRow);
+      row.addEventListener("click", (event) => {
+        if (opensElsewhere(event)) return;
+        event.preventDefault?.();
+        openSharedRow();
+      });
       row.addEventListener("keydown", (event) => {
         if (event.target !== row) return;
         if (event.key === "Enter" || event.key === " ") {
@@ -113,7 +130,8 @@ export function createLibraryRows({ openOwn, openShared, openRepertoireContextMe
     }
     const open = () => openOwn(repId);
     row.addEventListener("click", (event) => {
-      if (event.target.closest(".row-menu-btn")) return;
+      if (opensElsewhere(event) || event.target.closest(".row-menu-btn")) return;
+      event.preventDefault?.();
       const chip = event.target.closest("[data-train-repertoire]");
       if (chip && trainRepertoire) return trainRepertoire(repId, chip);
       open();

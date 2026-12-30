@@ -134,6 +134,14 @@ describe("I'm Feeling Lucky entry", () => {
     expect(h.calls.banner.at(-1).join(" ")).toMatch(/Database unavailable/);
   });
 
+  it("does not call Lichess busy when the feeds were empty and no account is linked", async () => {
+    const h = harness({ failsWith: new Error("link your Lichess account to use the opening explorer") });
+    expect(await runFeelingLucky({ ...h.deps, ensureExplorer: async () => ({ fetchStats: vi.fn() }) })).toBeNull();
+    expect(h.luckyDbStartFn).toHaveBeenCalledOnce();
+    expect(h.calls.banner.at(-1)).toEqual(["idle", "No balanced position found", "Try again."]);
+    expect(h.calls.status.join(" ")).not.toMatch(/link your/i);
+  });
+
   it("does not open the Explorer fallback after cancellation", async () => {
     const controller = new AbortController();
     const h = harness({ picked: PICKED });

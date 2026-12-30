@@ -6,8 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const dialogs = [];
 vi.mock("../core/dialog.js", () => ({
   modalDialog: () => {
-    const stub = () => ({ addEventListener() {}, focus() {}, value: "", disabled: false });
-    const body = { get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); }, querySelector: stub, querySelectorAll: () => [] };
+    const stub = () => ({ addEventListener() {}, dispatchEvent() {}, focus() {}, value: "", disabled: false });
+    let field, painted;
+    const body = { get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); }, querySelectorAll: () => [],
+      // The reply box is a new one after each paint.
+      querySelector(selector) {
+        if (selector !== "textarea") return stub();
+        if (painted !== this.innerHTML) [field, painted] = [stub(), this.innerHTML];
+        return field;
+      } };
     const dialog = { open: true, innerHTML: "", querySelector: (sel) => (sel === ".lineage-body" ? body : stub()), body };
     dialogs.push(dialog);
     return dialog;
@@ -30,11 +37,28 @@ function collaboration({ entries = [], threads = [] } = {}) {
   const api = vi.fn(async (url) => (url.includes("/activity")
     ? { entries, unread_nodes: [], revision: 3, truncated: false }
     : { threads }));
-  return createBuildCollaboration({ ...asSlices(appState), api, postJson: vi.fn(), hydrateBuild: vi.fn(), selectBuildNode: vi.fn(), showInputModal: vi.fn(), miniBoard: () => "" });
+  const collab = createBuildCollaboration({ ...asSlices(appState), api, postJson: vi.fn(), hydrateBuild: vi.fn(), selectBuildNode: vi.fn(), showInputModal: vi.fn(), miniBoard: () => "" });
+  return { ...collab, appState };
 }
 
 beforeEach(() => { dialogs.length = 0; vi.stubGlobal("document", { getElementById: () => null, querySelectorAll: () => [] }); });
 afterEach(() => vi.unstubAllGlobals());
+
+it("an open discussion shows what somebody else wrote, and keeps the reply being typed", async () => {
+  const threads = [{ id: "t1", position_key: START.split(" ").slice(0, 4).join(" "), fen: START, resolved: false,
+    messages: [{ id: "m1", author: "Ann", body: "First", created_at: "2026-12-01T00:00:00Z" }] }];
+  const entries = [{ revision: 3, kind: "discussion" }];
+  const { openDiscussion, sync, appState } = collaboration({ threads, entries });
+  await openDiscussion();
+  const { body } = dialogs[0];
+  body.querySelector("textarea").value = "half a sentence";
+  threads[0].messages.push({ id: "m2", author: "Bob", body: "Second", created_at: "2026-12-01T00:01:00Z" });
+  appState.build.revision = 4;
+  entries.unshift({ revision: 4, kind: "discussion" });
+  sync();
+  await vi.waitFor(() => expect(body.innerHTML).toContain("Second"));
+  expect(body.querySelector("textarea").value).toBe("half a sentence");
+});
 
 describe("Build collaboration empty states", () => {
   it("Activity with no edits says so", async () => {
@@ -46,5 +70,14 @@ describe("Build collaboration empty states", () => {
     const threads = [{ id: "t1", position_key: START.split(" ").slice(0, 4).join(" "), fen: START, messages: [], resolved: false }];
     await collaboration({ threads }).openDiscussion();
     expect(dialogs[0].body.innerHTML).toContain("No messages yet.");
+  });
+
+  it("offers Delete on the messages the reader may delete", async () => {
+    const message = { author: "Ann", body: "Hm.", created_at: "2026-12-01T00:00:00Z" };
+    const threads = [{ id: "t1", position_key: START.split(" ").slice(0, 4).join(" "), fen: START, resolved: false,
+      messages: [{ ...message, id: "mine", can_delete: true }, { ...message, id: "theirs", can_delete: false }] }];
+    await collaboration({ threads }).openDiscussion();
+    expect(dialogs[0].body.innerHTML).toContain('data-delete="mine"');
+    expect(dialogs[0].body.innerHTML).not.toContain('data-delete="theirs"');
   });
 });

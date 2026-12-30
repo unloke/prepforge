@@ -3,7 +3,8 @@ const CACHE_NAME = "prepforge-stockfish";
 
 export class EngineAssetError extends Error {
   constructor(cause) {
-    super(`Engine asset failed: ${cause.message}`, { cause });
+    // Read by the player wherever the engine is asked for; the cause keeps the detail.
+    super("The engine didn't load. Check your connection.", { cause });
     this.name = "EngineAssetError";
   }
 }
@@ -60,7 +61,7 @@ export function createEngineAssetManager({
       response = await cache?.match(url);
     } catch { /* denied, private mode or eviction: use the network */ }
     const cached = !!response;
-    if (!cached) emit(entry, { phase: "download" });
+    if (!cached) emit(entry, { phase: "download", loaded: 0, error: null });
     if (!response) response = await fetchAsset(url);
     if (!response.ok) throw new Error(`HTTP ${response.status} loading ${url}`);
     if (!live()) throw new Error(`net ${entry.state.net} removed`);
@@ -145,7 +146,11 @@ export function createEngineAssetManager({
         const error = new EngineAssetError(cause);
         // A load stopped by remove() is not this net's failure: the entry is
         // already back to idle, and the next yes downloads again.
-        if (entry.generation === generation) emit(entry, { phase: "error", error });
+        if (entry.generation === generation) {
+          // Kept, the rejection would answer every later try without a request.
+          entry.promise = null;
+          emit(entry, { phase: "error", error });
+        }
         throw error;
       });
       return entry.promise;

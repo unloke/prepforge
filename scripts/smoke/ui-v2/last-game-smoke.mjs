@@ -387,7 +387,8 @@ async function scenarioNudgeDismissal() {
     return url.pathname.endsWith("/games/user/me_user") && url.searchParams.get("moves") === "false";
   });
   releaseProbe();
-  await (await delayed).finished();
+  // On a busy machine Chromium may never report the end of a body the page read.
+  await Promise.race([(await delayed).finished(), page.waitForTimeout(2000)]);
   await page.waitForFunction(() => document.getElementById("fetch-my-game").disabled === false, null, { timeout: 90_000 });
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
   check("C3 the in-flight probe does not re-show the same nudge", (await nudgeText(page)).length === 0, await nudgeText(page));

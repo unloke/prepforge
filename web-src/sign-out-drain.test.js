@@ -18,7 +18,7 @@ beforeEach(() => {
   const locks = new Map();
   vi.stubGlobal("localStorage", { getItem: k => locks.get(k),
     setItem: (k, v) => locks.set(k, v), removeItem: k => locks.delete(k) });
-  resetState({ ownerGeneration: 1, buildPending: [], buildPendingDeletes: [], buildIdMap: {}, smart: null,
+  resetState({ ownerGeneration: 1, buildOps: [], buildIdMap: {}, smart: null,
     trainSync: { pending: [{ session_id: "s", session_generation: "g", node_id: "n", correct: true, attempt_uuid: "u1" }],
       dirty: false, timer: null, flushing: null, retry: 0 } });
   postJson.mockReset();

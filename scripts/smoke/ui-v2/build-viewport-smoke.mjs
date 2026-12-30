@@ -124,8 +124,8 @@ const api = (path) => {
   if (path.startsWith("/api/repertoires")) {
     return {
       repertoires: [
-        { id: "rep-1", name: "Caro-Kann: Advance", color: "black", root_fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", notes: "", tags: [], is_active: true, team_id: null, visibility: "private", health: { trainable: 3, mastered: 1, weak: 1, due: 1, learning: 1, untrained: 0, mastery_pct: 33, shallow_lines: 0 } },
-        { id: "rep-big", name: "Wide Repertoire", color: "black", root_fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", notes: "", tags: [], is_active: false, team_id: null, visibility: "private", health: { trainable: 3, mastered: 1, weak: 1, due: 1, learning: 1, untrained: 0, mastery_pct: 33, shallow_lines: 0 } },
+        { id: "rep-1", name: "Caro-Kann: Advance", color: "black", root_fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", notes: "", tags: [], is_active: true, team_id: null, visibility: "private", health: { trainable: 3, mastered: 1, weak: 1, due: 1, learning: 1, untrained: 0 } },
+        { id: "rep-big", name: "Wide Repertoire", color: "black", root_fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", notes: "", tags: [], is_active: false, team_id: null, visibility: "private", health: { trainable: 3, mastered: 1, weak: 1, due: 1, learning: 1, untrained: 0 } },
       ],
       shared: [],
     };
@@ -417,6 +417,8 @@ async function runViewport(vp) {
   await checkAtlas(atlas, check);
   check(await atlas.locator(".position-thumbnail").count() === 0, "Atlas should analyze routes rather than repeat boards");
   await page.waitForTimeout(750);
+  // A long name is cut with an ellipsis; it used to widen the whole dialog.
+  await atlas.locator(".modal-title").evaluate((el) => { el.textContent = "Sicilian Najdorf English Attack against 6...e5 and 6...Ng4"; });
   check(await atlas.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), "Atlas must fit the viewport");
   if (process.env.UI_V2_SHOTS) await page.screenshot({ path: join(process.env.UI_V2_SHOTS, `atlas-${vp.name}.png`) });
   await page.keyboard.press("Escape");

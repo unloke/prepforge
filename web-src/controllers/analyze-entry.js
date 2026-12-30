@@ -1,9 +1,10 @@
 import { paintShape, rememberShape } from "../shape.js";
 import { html } from "../html.js";
-import { appState, analysisState, boards } from "../core/state.js";
-import { api, currentOwnerId, localDayOf, setStatus, setStatusError } from "../core/api.js";
-import { holdNewGameNudge, latestLichessGame, lichessAccounts, markLichessSeen, orientAnalysisForSelf, orientAnalysisFromPgn,
-  startLichessOAuth } from "../account-entry.js";
+import { shortDate } from "../dates.js";
+import { appState, analysisState, boards, replayState } from "../core/state.js";
+import { api, currentOwnerId, setStatus, setStatusError } from "../core/api.js";
+import { holdNewGameNudge, lastGameNames, latestLichessGame, markLichessSeen, orientAnalysisForSelf,
+  orientAnalysisFromPgn } from "../account-entry.js";
 import { analysisHistoryResult } from "../analyze-orient.js";
 import { parsePgn } from "../analyze-pgn.js";
 import { createAnalysisStudySaver } from "../analyze-study.js";
@@ -44,9 +45,11 @@ function latestGameHandoff() {
 }
 
 export async function fetchMyLichessGame(accountId = null) {
-  if (!appState.lichessUsername && !lichessAccounts().length) {
-    setStatus("Connect a Lichess account first");
-    startLichessOAuth();
+  if (!lastGameNames().length) {
+    // Games asks for the name; it is then known here too.
+    replayState.replaySection = "games";
+    switchView("replay");
+    document.querySelector(".games-panel .first-form input")?.focus();
     return;
   }
   const handoff = latestGameHandoff();
@@ -200,7 +203,7 @@ export async function loadAnalysisHistory({ ifStale = false } = {}) {
       const resultOf = (a) => analysisHistoryResult(a, [appState.lichessUsername, ...(appState.lichessAccounts || []).map((account) => account.username)]);
       const meta = (a) => {
         const result = resultOf(a);
-        return html`<span class="hi-result ${result.tone}" title="${result.label}">${result.mark}</span> <span>${localDayOf(a.analyzed_at)}</span>`;
+        return html`<span class="hi-result ${result.tone}" title="${result.label}">${result.mark}</span> <span>${shortDate(a.analyzed_at)}</span>`;
       };
       // A row whose delete is still in its undo window stays gone: a refresh while
       // the window is open (a save lands, the drawer reopens) must not bring it back.
@@ -231,7 +234,7 @@ export async function loadAnalysisHistory({ ifStale = false } = {}) {
         if (button) button.textContent = "Retry load more";
         setStatusError(error.message);
       } else {
-        host.innerHTML = html`<div class="empty-state">${error.message} <button class="btn sm" type="button" data-history-retry>Retry</button></div>`;
+        host.innerHTML = html`<div class="empty-state">${error.message} <button class="btn sm" type="button" data-history-retry data-reload>Retry</button></div>`;
         host.querySelector("[data-history-retry]")?.addEventListener("click", () => void loadAnalysisHistory());
       }
     } finally {
@@ -316,7 +319,7 @@ export async function recallAnalysis(gameId, listItem = null, { sourceSeq = inva
     analysisState.analysis = payload;
     const pgnInput = document.getElementById("pgn-input");
     if (pgnInput) pgnInput.value = payload.pgn || "";
-    orientAnalysisForSelf(payload.white, payload.black);
+    orientAnalysisForSelf(payload.white, payload.black, [], payload.pgn);
     resetAnalysisVariations();
     if (payload.pgn) {
       const parsed = parsePgn(payload.pgn);

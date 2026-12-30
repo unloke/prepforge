@@ -33,6 +33,9 @@ export function indexBuildNodes(nodes) {
   return byId;
 }
 
+// The main move first, then the stored order; a move not saved yet comes last.
+const place = (node) => (node.is_mainline ? -1 : node.order ?? (String(node.id).startsWith("tmp-") ? 1e6 : 0));
+
 export function indexTree(nodes) {
   const children = new Map();
   for (const node of nodes) {
@@ -42,11 +45,8 @@ export function indexTree(nodes) {
   }
   for (const [parentId, siblings] of children) {
     if (siblings.length < 2) continue;
-    for (let i = 1; i < siblings.length; i++) {
-      if (siblings[i].is_mainline && !siblings[i - 1].is_mainline) {
-        siblings.sort((a, b) => Number(!!b.is_mainline) - Number(!!a.is_mainline));
-        break;
-      }
+    if (siblings.some((node, i) => i && place(node) < place(siblings[i - 1]))) {
+      siblings.sort((a, b) => place(a) - place(b));
     }
     // The index is read-only between rebuilds. Drop the spare capacity from push().
     children.set(parentId, siblings.slice());

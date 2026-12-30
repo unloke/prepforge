@@ -121,9 +121,9 @@ it("fails the check without posting when Lichess answers for no source", async (
 function autoHarness({ games, selection, snapshot, newest = null, view = "replay", section = "games", names = ["me"] } = {}) {
   const appState = { signedIn: true, accountUserId: "owner", currentView: view, lichessBaselineId: newest };
   const replayState = { replayCheckBusy: false, replaySection: section, replayResults: games ? { games } : null };
-  const timers = [];
+  const timers = [], sample = { value: "10" };
   const deps = {
-    appState, replayState, runLichessCompare: vi.fn(),
+    appState, replayState, runLichessCompare: vi.fn(), document: { getElementById: () => sample },
     restoreGamesCheck: () => snapshot || games && { ids: games.map(g => g.lichess_id) },
     gamesSourceSelection: () => selection || ({ linkedMode: "all", external: [], accountIds: [] }),
     lichessAccounts: () => [], resolveFetchUsernames: () => names,
@@ -134,7 +134,7 @@ function autoHarness({ games, selection, snapshot, newest = null, view = "replay
   const refresh = new Function(...Object.keys(deps), `${source.slice(start, end)}; return refreshGamesIfBehind;`)(...Object.values(deps));
   const flush = () => timers.splice(0).forEach((fn) => fn?.());
   const run = () => { refresh(); flush(); };
-  return { appState, replayState, deps, run, refresh, flush };
+  return { appState, replayState, deps, run, refresh, flush, sample };
 }
 
 it("never replaces a timeline selection with a refresh queued before a manual check", () => {
@@ -163,6 +163,13 @@ it("checks again only when the watch has seen a game the ledger lacks", () => {
   // A subset may exclude the watched game. Recheck its PGN without fetching it again.
   h.run();
   expect(h.deps.runLichessCompare).toHaveBeenLastCalledWith({ snapshot: { ids: ["old"] } });
+});
+
+it("shows the sample the ledger was read with, and keeps it for a newer game", () => {
+  const h = autoHarness({ snapshot: { ids: ["old"], count: 30 }, newest: "new" });
+  h.run();
+  expect(h.sample.value).toBe("30");
+  expect(h.deps.runLichessCompare).toHaveBeenCalledWith();
 });
 
 it("leaves the ledger alone away from Games, mid-check or with no source", () => {

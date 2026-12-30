@@ -97,7 +97,6 @@ def test_compute_health_counts_each_state():
     assert health.weak == 1
     assert health.due == 1
     assert health.untrained == 1
-    assert health.mastery_pct == 25
 
 
 def test_recall_uses_maximum_reach_per_card_and_ignores_disconnected_paths():

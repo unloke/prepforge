@@ -214,7 +214,7 @@ def test_build_reply_does_not_stamp_a_stale_tree_with_a_later_writer_revision(cl
         result = edit(repo, meta, apply)
         # The competing transaction can commit after this edit releases its lock,
         # before the response serializes the tree captured by this request.
-        WorkspaceRepository(get_engine()).update_opening_nodes(meta["id"], [{"id": result[1].id, "comment": "Other tab"}])
+        WorkspaceRepository(get_engine()).update_repertoire_fields(meta["id"], name="Other tab")
         return result
     monkeypatch.setattr(workspace, "_rebased", writer_interleaves)
     response = client.post("/api/build/add-move", headers=headers, json={

@@ -33,6 +33,6 @@ export function createSyncController(build) {
   return { scheduleBuildFlush, settleBuildOutbox, hardFlushBuild, beaconFlushBuild, discardBuildOps,
     queueTrainAttempt, markTrainPositionDirty, scheduleTrainSync, beaconFlushTrain,
     flushBuildMoves: syncBuildNow, flushTrainSync: syncTrainNow,
-    persistOutbox: () => outbox.persist(), restoreOutbox, flushAllPendingForSignOut: outbox.drain,
+    persistOutbox: () => outbox.persist(), restoreOutbox, moveOutbox: outbox.move, flushAllPendingForSignOut: outbox.drain,
   };
 }

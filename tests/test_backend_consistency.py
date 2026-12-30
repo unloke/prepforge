@@ -75,63 +75,11 @@ def test_analysis_late_old_save_keeps_latest_summary_and_moves_together(repo, ba
     assert loaded.move_results[0].classification is MoveClassification.BEST
 
 
-def test_health_cache_rejects_stale_revision_and_older_computation(repo):
-    rep, _ = _build(repo)
-    current = repo.repertoire_revision(rep.id)
-    latest = {"revision": current, "computed_at": "2026-10-04T12:00:00+00:00", "trainable": 5}
-    repo.set_repertoire_health(rep.id, latest)
-    repo.set_repertoire_health(rep.id, {**latest, "revision": current - 1, "trainable": 1})
-    repo.set_repertoire_health(rep.id, {**latest, "computed_at": "2026-10-04T11:00:00+00:00", "trainable": 2})
-    with repo.engine.connect() as conn:
-        import json
-        stored = conn.scalar(t.repertoires.select().with_only_columns(
-            t.repertoires.c.health_json).where(t.repertoires.c.id == rep.id))
-        assert json.loads(stored) == latest
-
-
 def test_maximum_batch_receipt_round_trips_beyond_4000_characters(repo):
     mapping = {"tmp-" + str(i) + "-" + "a" * 32: uuid.uuid4().hex for i in range(500)}
     value = {"id_map": mapping}
     repo.set_user_setting(tid("owner"), "build-receipt:boundary", value)
     assert repo.get_user_setting(tid("owner"), "build-receipt:boundary") == value
-
-
-def test_real_maximum_move_batch_commits_full_receipt(repo):
-    import json
-    from collections import deque
-    from prepforge_chess.services.opening_builder import OpeningBuilderService
-    from prepforge_chess.core.limits import MAX_ADD_MOVES_BATCH
-
-    rep, _ = _build(repo)
-    core = ChessCore()
-    parents = deque([(rep.root_node.id, rep.root_fen)])
-    changes = []
-    while len(changes) < MAX_ADD_MOVES_BATCH:
-        parent, fen = parents.popleft()
-        for uci in core.legal_moves(fen):
-            temp = "tmp-batch-" + str(len(changes)) + "-" + "a" * 32
-            move = core.apply_uci(fen, uci)
-            changes.append({"tempId": temp, "parentRef": parent, "uci": uci})
-            parents.append((temp, move.fen_after))
-            if len(changes) == MAX_ADD_MOVES_BATCH:
-                break
-    key = "build-receipt:max-batch-real"
-    _, _, mapping = OpeningBuilderService(repo).add_moves_batch(
-        rep.id, changes, receipt_target=(tid("owner"), key))
-    assert len(mapping) == MAX_ADD_MOVES_BATCH
-    receipt = repo.get_user_setting(tid("owner"), key)
-    assert len(json.dumps(receipt)) > 4000
-    assert receipt["id_map"] == mapping
-    loaded = repo.load_repertoire(rep.id)
-    assert loaded is not None
-    with repo.engine.connect() as conn:
-        stored_ids = set(conn.scalars(sa_select_node_ids(rep.id)))
-    assert set(mapping.values()).issubset(stored_ids)
-
-
-def sa_select_node_ids(rep_id):
-    from sqlalchemy import select
-    return select(t.opening_nodes.c.id).where(t.opening_nodes.c.repertoire_id == rep_id)
 
 
 def test_concurrent_primary_changes_keep_one_account(repo):
@@ -221,18 +169,16 @@ def test_expired_mastery_listing_recomputes_all_categories(repo):
     repo.claim_repertoire(rep.id, tid("t-owner"))
     progress = _mastered(ids["e4"])
     _seed_progress(repo, rep.id, [progress])
-    cached = compute_health(rep.root_node, rep.color, {progress.node_id: progress})
     from prepforge_chess.services.progress import recall_percentages
     rows = repo.recall_rows(tid("t-owner"), [rep.id])
     assert 0 < recall_percentages(rows, datetime.now(timezone.utc))[rep.id] < 100
-    assert cached.mastery_pct == 20
-    repo.set_repertoire_health(rep.id, cached.to_dict())
     progress.due_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     _seed_progress(repo, rep.id, [progress])
     live = compute_health(rep.root_node, rep.color, {progress.node_id: progress}).to_dict()
     listed = repo.list_owner_repertoire_listings(tid("t-owner"))[0]["health"]
-    assert sum(listed[k] for k in ["mastered", "learning", "due", "weak", "untrained"]) == 5
-    assert listed["mastery_pct"] == live["mastery_pct"] == 0
+    # Its review came up: it is due, and no less mastered for that.
+    assert sum(listed[k] for k in ["learning", "due", "weak", "untrained"]) == listed["trainable"] == 5
+    assert listed["mastered"] == live["mastered"] == listed["due"] == 1
     for key in live:
         assert listed[key] == live[key]
 

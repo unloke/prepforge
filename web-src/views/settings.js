@@ -318,7 +318,7 @@ export function createSettingsView({
     const feedback = connectionsLoading
       ? html`<div class="conn-row is-skeleton" data-testid="settings-connections-loading" role="status" aria-label="Checking linked accounts" aria-busy="true"><span class="conn-name skeleton-text">Lichess username</span><span class="btn icon sm skeleton-control"></span></div>`
       : connectionsError
-        ? html`<div class="conn-feedback" role="status"><span>Couldn't load linked accounts.</span><button type="button" class="btn sm" data-conn-action="retry">Retry</button></div>`
+        ? html`<div class="conn-feedback" role="status"><span>Couldn't load linked accounts.</span><button type="button" class="btn sm" data-conn-action="retry" data-reload>Retry</button></div>`
         : "";
     if (connectionsLoading && paintShape("links", LINK_REGIONS)) return;
     list.innerHTML = html`${feedback}${accounts

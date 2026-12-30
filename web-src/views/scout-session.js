@@ -10,7 +10,7 @@ export function createScoutState({ usernames, color, lookups, carry }) {
     username: scoutLabel(usernames),
     color,
     games: [],
-    profile: { total: 0, speedCounts: {}, recentlyChanged: { white: false, black: false } },
+    profile: { total: 0, speedCounts: {} },
     lookups,
     activeSpeed: carry.activeSpeed,
     engineByColor: carry.engineByColor,

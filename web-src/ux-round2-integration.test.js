@@ -23,7 +23,7 @@ describe("Recent analyses refresh ordering", () => {
     const old = deferred();
     const fresh = deferred();
     const host = { setAttribute() {}, get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); }, querySelectorAll: () => [], querySelector: () => null };
-    const deps = { paintShape: () => false, rememberShape: () => {}, ...asSlices({ pendingAnalysisDeletes: new Set() }), currentOwnerId: () => "owner", document: { getElementById: () => host }, localDayOf: (iso) => String(iso || "").slice(0, 10),
+    const deps = { paintShape: () => false, rememberShape: () => {}, ...asSlices({ pendingAnalysisDeletes: new Set() }), currentOwnerId: () => "owner", document: { getElementById: () => host }, shortDate: (iso) => String(iso || "").slice(0, 10),
       api: vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise) };
     const load = compile("async function loadAnalysisHistory(", deps, "let analysisHistorySeq = 0, historyFreshFor = null, historySaves = 0;");
     const first = load();
@@ -95,12 +95,13 @@ describe("Library initial chunk failure", () => {
     const card = { classList: { toggle: (name, on) => on ? classes.add(name) : classes.delete(name) } };
     const view = { renderSignedOut: vi.fn(), loadDashboard: vi.fn() };
     const ensureDashboardView = vi.fn().mockRejectedValueOnce(new Error("chunk missing")).mockResolvedValue(view);
-    const deps = { ...asSlices({ signedIn: false }), ensureDashboardView, setStatusError: vi.fn(),
+    const deps = { ...asSlices({ signedIn: false }), ensureDashboardView, setStatusError: vi.fn(), plainError: String,
       document: { getElementById: () => host, querySelector: () => card } };
     const load = compile("async function loadDashboard(", deps);
     await load();
     expect(classes.has("is-loading")).toBe(false);
     expect(String(host.innerHTML)).toMatch(/Could not load your library/);
+    expect(deps.setStatusError).not.toHaveBeenCalled(); // the page says it, once
     expect(retry.addEventListener).toHaveBeenCalledWith("click", expect.any(Function));
     await retry.addEventListener.mock.calls[0][1]();
     expect(view.renderSignedOut).toHaveBeenCalled();
@@ -163,7 +164,7 @@ describe("Navigation during boot", () => {
     const deps = {
       ...asSlices(appState), switchView: vi.fn(), syncWorkspaceUrl: vi.fn(),
       parseWorkspaceLocation: vi.fn(() => ({ view: "teams" })), loadReturnState: vi.fn(),
-      window: { location: { href: "http://x/#/teams" } },
+      window: { location: { href: "http://x/#/teams" } }, releaseBootView: vi.fn(),
     };
     const restore = compile("async function restoreWorkspaceLocation(", deps, "let navigatedDuringBoot = false, workspaceNavigationSeq = 0, trainRouteSeq = 0, deferTrainEntry = false;");
     await restore();

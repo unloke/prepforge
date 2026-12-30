@@ -63,7 +63,7 @@ function makeTree() {
   return { byId, root };
 }
 
-function setup(moments = [firstEngine(), secondEngine()], { selfSide = "white", selectPane = null, moves } = {}) {
+function setup(moments = [firstEngine(), secondEngine()], { selfSide = "white", selectPane = null, moves, graded = true } = {}) {
   let markup = "";
   const listeners = [];
   const bar = {
@@ -86,7 +86,7 @@ function setup(moments = [firstEngine(), secondEngine()], { selfSide = "white", 
   const gradeAttempt = vi.fn();
   const review = createReviewBar({
     ...asSlices(appState),
-    getReport: () => ({ moments, selfSide }),
+    getReport: () => ({ moments, selfSide, graded }),
     previewPosition,
     gradeAttempt,
     sleepWalk,
@@ -197,13 +197,20 @@ describe("ordinary key navigation", () => {
     expect(h.calls.show).toEqual([3, 3]);
   });
 
-  it("keeps Retry visible but disabled in a loaded game with no retryable positions", () => {
+  it("keeps Retry visible but disabled in a reviewed game with no retryable positions", () => {
     const h = setup([]);
     h.at("root", 0);
     expect(h.bar.hidden).toBe(false);
     expect(h.bar.innerHTML).toContain("No key moves");
     expect(h.bar.innerHTML).toMatch(/data-review="retry"[^>]*disabled/);
     expect(h.bar.innerHTML).toContain("No retry positions in this game");
+  });
+
+  it("says nothing of key moves in a game that has not been reviewed", () => {
+    const h = setup([], { graded: false });
+    h.at("root", 0);
+    expect(h.bar.hidden).toBe(true);
+    expect(h.bar.innerHTML).toBe("");
   });
 });
 
@@ -278,7 +285,7 @@ describe("ahead-only retry sessions", () => {
     expect(h.renderBoard).toHaveBeenLastCalledWith(expect.objectContaining({ lastMove: "a2a3", badge: expect.objectContaining({ classification: "great" }) }));
   });
 
-  it("ordinary good is accepted as equivalent, and an ungraded read ends without hanging", async () => {
+  it("ordinary good is accepted, but not called as good as the best move", async () => {
     const h = setup([firstEngine()], { selfSide: null });
     h.at("root", 0);
     await h.click("retry");
@@ -286,7 +293,7 @@ describe("ahead-only retry sessions", () => {
     h.review.tryReviewMove("g2g3", preFen);
     noteTriedGrade(preFen, "g2g3", "good");
     await tick();
-    expect(h.bar.innerHTML).toContain("As good as d4");
+    expect(h.bar.innerHTML).toContain("Good, but d4 is better");
     expect(h.bar.innerHTML).toContain('data-state="correct"');
   });
 

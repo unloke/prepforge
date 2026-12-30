@@ -100,14 +100,17 @@ class Settings(BaseSettings):
     # A real storage limit: max repertoires a user may own. There is no paid tier.
     repertoire_limit: int = Field(default=5)
 
-    # Observability. Sentry stays dark until a DSN is set (no-op otherwise).
-    sentry_dsn: str = Field(default="")
     log_level: str = Field(default="INFO")
 
     @property
     def google_oauth_enabled(self) -> bool:
         """True once both Google OAuth credentials are configured."""
         return bool(self.google_client_id and self.google_client_secret)
+
+    @property
+    def password_reset_enabled(self) -> bool:
+        """Whether a reset link can reach its owner. Development answers with it."""
+        return not self.is_production or bool(self.smtp_host and self.smtp_from and self.public_base_url)
 
     @property
     def is_production(self) -> bool:

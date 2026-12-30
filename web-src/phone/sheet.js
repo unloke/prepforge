@@ -23,28 +23,7 @@ export function bindSheet(view, row, grab) {
   grab?.addEventListener("click", () => set(!view.classList.contains("is-raised")));
 }
 
-// A held arrow jumps to its end of the line (the first / last move), as on
-// Lichess mobile; a tap still steps one move.
 const HOLD_MS = 450;
-
-export function bindHoldToEnd(arrow, end) {
-  if (!arrow || !end) return;
-  let timer = 0;
-  let jumped = false;
-  const cancel = () => { clearTimeout(timer); timer = 0; };
-  arrow.addEventListener("pointerdown", () => {
-    jumped = false;
-    cancel();
-    timer = setTimeout(() => { jumped = true; end.click(); }, HOLD_MS);
-  });
-  for (const type of ["pointerup", "pointerleave", "pointercancel"]) arrow.addEventListener(type, cancel);
-  arrow.addEventListener("click", (event) => {
-    if (!jumped) return;
-    jumped = false;
-    event.stopImmediatePropagation();
-    event.preventDefault();
-  }, true);
-}
 
 // A held finger opens a row's menu, as on iOS lists: Safari never fires
 // `contextmenu` on touch, and where Android does, the first of the two wins.

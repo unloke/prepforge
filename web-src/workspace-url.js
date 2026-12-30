@@ -1,5 +1,5 @@
-// Workspace deep-link codec. The hash encodes the active view and, when
-// applicable, the open repertoire id and analysis ply. Query strings such as
+// Workspace deep-link codec. The hash encodes the active view and what it shows:
+// Repertoire's tree and position, Analyze's saved game and position. Query strings such as
 // ?join= stay untouched so invite links keep working.
 
 import { ANALYSIS_ROOT_PATH, isAnalysisNodePath } from "./analyze-node-path.js";
@@ -31,6 +31,9 @@ export function activateWorkspaceTab(
   switchView(view);
 }
 
+// A link opened with a modifier belongs to the browser: a new tab or window.
+export const opensElsewhere = (event) => !!event && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey);
+
 const VIEW_SET = new Set(WORKSPACE_VIEWS);
 
 function asReplaySection(raw) {
@@ -49,18 +52,19 @@ function asPly(raw) {
   return Math.floor(ply);
 }
 
-// Analyze's selected position. A mainline position is named by its ply alone, so the
+// A selected position, by its moves. Repertoire always names one this way. In
+// Analyze a mainline position is named by its ply alone, so the
 // node is only carried when it names a branch — an ordinary `#/analyze?ply=5` link
 // keeps its shape. The node value is the position's stable identity: `root` or the
 // root-to-node UCI path (`e2e4-d7d6`). A `v<seq>` id is NOT accepted: sequence
 // numbers come from creation order live but from depth-first order after a reload,
 // so a saved number can name a different branch (or none).
-function asAnalysisNode(raw) {
+function asNodePath(raw) {
   const node = String(raw || "").trim();
   return isAnalysisNodePath(node) && node !== ANALYSIS_ROOT_PATH ? node : null;
 }
 
-export function formatWorkspaceHash({ view, replaySection, repertoireId, ply, node, settingsArea, trainMode } = {}) {
+export function formatWorkspaceHash({ view, replaySection, repertoireId, ply, node, settingsArea, trainMode, gameId } = {}) {
   const rawView = String(view || "").toLowerCase();
   // Canonical form: replay + section always serializes to the section alias
   // (#/games or #/scout). Accepting a bare { view: "games"/"scout" } keeps
@@ -79,9 +83,10 @@ export function formatWorkspaceHash({ view, replaySection, repertoireId, ply, no
   const params = new URLSearchParams();
   if (repertoireId) params.set("rep", String(repertoireId));
   if (v === "train" && (trainMode === "all_lines" || trainMode === "smart")) params.set("mode", trainMode);
+  if (v === "analyze" && gameId) params.set("game", String(gameId));
   const plyNum = asPly(ply);
   if (plyNum && plyNum > 0) params.set("ply", String(plyNum));
-  const nodeId = asAnalysisNode(node);
+  const nodeId = asNodePath(node);
   if (nodeId) params.set("node", nodeId);
   const query = params.toString();
   return query ? `#/${hashView}?${query}` : `#/${hashView}`;
@@ -98,7 +103,7 @@ export function parseWorkspaceHash(hash) {
   const queryPart = qIndex >= 0 ? trimmed.slice(qIndex + 1) : "";
   const params = new URLSearchParams(queryPart);
   const ply = asPly(params.get("ply"));
-  const node = asAnalysisNode(params.get("node"));
+  const node = asNodePath(params.get("node"));
   const rep = params.get("rep");
   const slug = String(viewPart.split("/")[0] || "").toLowerCase();
   if (slug === "games" || slug === "scout" || slug === "replay") {
@@ -120,6 +125,7 @@ export function parseWorkspaceHash(hash) {
     repertoireId: rep ? String(rep) : null,
     ply: ply && ply > 0 ? ply : null,
     node,
+    ...(slug === "analyze" && params.get("game") ? { gameId: params.get("game") } : {}),
   };
 }
 
@@ -178,8 +184,10 @@ export function workspaceLocationFromState(state = {}) {
     // needs its node path to come back as the same position after a reload, a
     // shared link or Back/Forward.
     node:
-      (state.currentView || state.view) === "analyze"
-        ? asAnalysisNode(state.analysisNodePath)
-        : null,
+      view === "analyze"
+        ? asNodePath(state.analysisNodePath)
+        : view === "build" ? asNodePath(state.buildNodePath) : null,
+    // The saved review on the board, so the address opens it in any browser.
+    ...(view === "analyze" && state.analysis?.game_id ? { gameId: state.analysis.game_id } : {}),
   };
 }

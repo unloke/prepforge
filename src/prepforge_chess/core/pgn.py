@@ -1,10 +1,12 @@
 """PGN reading and writing: headers, mainline, variations, comments and NAGs.
 
 A game is a tree of ``GameNode`` (one per move, UCI-keyed). ``read_games`` collects
-problems on ``Game.errors`` instead of raising and drops the rest of a variation
-after its first bad move, so one typo never loses the rest of a paste. Text that
-does not look like a move is skipped. ``str(game)`` writes the seven-tag roster,
-the other headers, then the movetext on one line.
+problems instead of raising. A bad move or an unreadable word in a variation cuts
+that variation there and is named on ``Game.cut``; in the main line it makes the
+game unreadable and is named on ``Game.errors``. Nothing that could be a move is
+skipped in silence. The browser reads by the same rules (web-src/analyze-pgn.js);
+tests/fixtures/pgn_cases.json holds both to them. ``str(game)`` writes the
+seven-tag roster, the other headers, then the movetext on one line.
 """
 from __future__ import annotations
 
@@ -15,26 +17,43 @@ from prepforge_chess.core.board import STARTING_FEN, Board
 
 ROSTER = ("Event", "Site", "Date", "Round", "White", "Black", "Result")
 _ROSTER_DEFAULTS = ("?", "?", "????.??.??", "?", "?", "?", "*")
-_GLYPHS = {"!": 1, "?": 2, "!!": 3, "??": 4, "!?": 5, "?!": 6}
 _STANDARD = ("", "standard", "chess", "from position")
 _CHESS960 = ("chess960", "chess 960", "fischerandom", "fischer random", "chess960 (fischerandom)")
-_MOVE = re.compile(
-    r"^(?:[NBRQK]?[a-h]?[1-8]?x?-?[a-h][1-8](?:=?[nbrqNBRQ])?|[O0]-[O0](?:-[O0])?|--|Z0)[+#]?$"
-)
+# Each annotation as people type it, and its NAG. The first spelling of a NAG is
+# the one shown in a note.
+SYMBOLS = {
+    "!": 1, "?": 2, "!!": 3, "??": 4, "!?": 5, "?!": 6, "\u25a1": 7, "=": 10, "\u221e": 13,
+    "\u2a72": 14, "+=": 14, "+/=": 14, "\u2a71": 15, "=+": 15, "=/+": 15,
+    "\u00b1": 16, "+/-": 16, "\u2213": 17, "-/+": 17, "+-": 18, "-+": 19,
+    "\u2a00": 22, "\u27f3": 32, "\u2192": 36, "\u2191": 40, "\u21c6": 132, "N": 146,
+}
+_SAN = r"[NBRQK]?[a-h]?[1-8]?x?-?[a-h][1-8](?:=?[nbrqNBRQ])?|[O0]-[O0](?:-[O0])?"
+_SYMBOL = "|".join(re.escape(text) for text in sorted(SYMBOLS, key=len, reverse=True) if text != "N")
+_MOVE = re.compile(rf"^({_SAN})(?:\+\+?|#|mate|ch|e\.?p\.?)*?((?:{_SYMBOL})*)$")
+_ANNOTATION = re.compile(_SYMBOL)
+_ANNOTATIONS = re.compile(rf"^(?:N|(?:{_SYMBOL})+)$")
+_ASIDE = re.compile(r"^(?:e\.?p\.?|mate|ch|[^\w]*)$")  # said about a move already read
+_NULL = re.compile(r"^(?:--|Z0)[+#!?]*$")
+_RESULT = re.compile(r"^(.*?)(1-0|0-1|1/2(?:-1/2)?|\*)$")
+_NUMBER = re.compile(r"^\d*\.+|^\d+$")
+_SPELLING = str.maketrans({
+    "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2212": "-",
+    "\u00bd": "1/2", "\u2026": "...",
+    **dict(zip("\u2654\u2655\u2656\u2657\u2658\u2659", ("K", "Q", "R", "B", "N", ""))),
+    **dict(zip("\u265a\u265b\u265c\u265d\u265e\u265f", ("K", "Q", "R", "B", "N", ""))),
+})
 _TOKEN = re.compile(
     r"""
-      ^\[(?P<tag>[A-Za-z0-9][A-Za-z0-9_+\#=:-]*)\s+"(?P<value>[^\r\n]*)"\]\s*?$
-    | (?P<escape>^[%\[][^\n]*)
-    | \{(?P<comment>[^}]*)\}?
-    | ;[^\n]*
+      \[(?P<tag>[A-Za-z0-9][\w+\#=:-]*)[ \t]+"(?P<value>(?:[^"\\\r\n]|\\.)*)"[ \t]*\]
+    | ^[ \t]*\[(?P<tag2>[A-Za-z0-9][\w+\#=:-]*)[ \t]+"(?P<value2>[^\r\n]*)"\][ \t]*\r?$
+    | (?P<escape>^%[^\r\n]*|^[ \t]*\[[^\r\n]*\][ \t]*\r?$)
+    | \{(?P<comment>[^}]*)\}
+    | ;(?P<line>[^\r\n]*)
     | \$(?P<nag>\d+)
     | (?P<open>\()
     | (?P<close>\))
-    | (?P<result>1-0|0-1|1/2-1/2|\*)(?![\w/-])
-    | \d+\.+
-    | (?P<glyph>!!|\?\?|!\?|\?!|!|\?)
-    | (?P<word>[A-Za-z0-9][A-Za-z0-9=+\#/-]*|--)
-    | \S
+    | (?P<unclosed>\{)
+    | (?P<word>[^\s(){};$]+)
     """,
     re.MULTILINE | re.VERBOSE,
 )
@@ -87,12 +106,13 @@ class GameNode:
 
 
 class Game(GameNode):
-    __slots__ = ("headers", "errors")
+    __slots__ = ("headers", "errors", "cut")
 
     def __init__(self) -> None:
         super().__init__()
         self.headers: Dict[str, str] = dict(zip(ROSTER, _ROSTER_DEFAULTS))
-        self.errors: List[str] = []
+        self.errors: List[str] = []  # why the game cannot be read
+        self.cut: List[str] = []  # where a variation was cut short: "3... --"
 
     def board(self) -> Board:
         variant = self.headers.get("Variant", "").lower()
@@ -124,23 +144,29 @@ class _Reader:
         self.game = game
         self.node: GameNode = game
         self.board: Optional[Board] = None
-        self.stack: List[Tuple[GameNode, Board]] = []
+        self.stack: List[Tuple[GameNode, Board, Optional[GameNode]]] = []
         self.branch_from: Optional[GameNode] = None  # set just inside "(": the next move's parent
         self.starting: List[str] = []
         self.skip = 0  # >0 while dropping the rest of a broken line: its open-paren depth + 1
-        self.moved = False
+        self.tags: set = set()
+        self.done = False  # the result was read: only a trailing comment still belongs here
 
     def start(self) -> None:
         if self.board is None:
-            self.moved = True
             try:
                 self.board = self.game.board()
             except ValueError as exc:
-                self.fail(str(exc))
                 self.board = Board()
+                self.game.errors.append(str(exc))
+                self.skip = 1
 
-    def fail(self, message: str) -> None:
-        self.game.errors.append(message)
+    def fail(self, problem: str, token: str = "") -> None:
+        """Stop reading this line, at ``token`` when one is to blame."""
+        at = "{0}.{1} {2}".format(self.board.fullmove_number, "" if self.board.turn else "..", token)
+        if self.stack:
+            self.game.cut.append(at if token else problem)
+        else:
+            self.game.errors.append("{0} {1}".format(problem, at) if token else problem)
         self.skip = 1
         self.branch_from = None
         self.starting = []
@@ -150,31 +176,99 @@ class _Reader:
             self.game.errors.append("Unmatched opening parenthesis")
         return self.game
 
+    def open(self) -> None:
+        self.stack.append((self.node, self.board, self.branch_from))
+        if self.node is self.game or self.branch_from is not None:
+            self.fail("a line with no move before it")
+            return
+        self.board = self.board.before_last()
+        self.branch_from = self.node.parent
+
     def close(self) -> None:
         if self.stack:
-            self.node, self.board = self.stack.pop()
+            self.node, self.board, self.branch_from = self.stack.pop()
+            self.starting = []
+        else:
+            self.fail("Unmatched closing parenthesis")
+
+    def comment(self, body: str) -> None:
+        body = body.strip()
+        if self.branch_from is not None:
+            self.starting.append(body)
+        else:
+            self.node.comment = _join(self.node.comment, body)
+
+    def annotate(self, nag: int) -> None:
+        if self.node is not self.game and self.branch_from is None:
+            self.node.nags.append(nag)
+
+    def symbols(self, text: str) -> None:
+        for symbol in [text] if text == "N" else _ANNOTATION.findall(text):
+            self.annotate(SYMBOLS[symbol])
+
+    def word(self, token: str) -> None:
+        """A move, its number, an annotation, or something this cannot be."""
+        text = _NUMBER.sub("", token.translate(_SPELLING))
+        if _ANNOTATIONS.match(text):
+            self.symbols(text)
+            return
+        if _NULL.match(text):
+            self.fail("Null moves are not supported:", text)
+            return
+        move = _MOVE.match(text)
+        if move is None:
+            if not _ASIDE.match(text):
+                self.fail("Unreadable move", token)
+            return
+        san = move.group(1)
+        try:
+            uci = self.board.parse_san(san if san[0] in "O0" else san.replace("-", ""))
+        except ValueError as exc:
+            self.fail("Ambiguous move" if str(exc).startswith("ambiguous") else "Illegal move", san)
+            return
+        parent = self.branch_from if self.branch_from is not None else self.node
+        child = parent.add_variation(uci)
+        if self.starting:
+            child.starting_comment = " ".join(part for part in self.starting if part)
         self.branch_from = None
         self.starting = []
+        self.board.push(uci)
+        self.node = child
+        self.symbols(move.group(2))
 
 
 def read_games(text: str) -> Iterator[Game]:
     """Every game in ``text``, in order."""
     reader: Optional[_Reader] = None
     for match in _TOKEN.finditer((text or "").lstrip("\ufeff")):
-        token = match.group(0)
-        kind = "tag" if match.group("tag") is not None else match.lastgroup
-        if kind == "tag":
-            if reader is not None and reader.moved:
+        kind = match.lastgroup
+        if kind == "escape":
+            continue
+        if kind in ("value", "value2"):
+            name = match.group("tag") or match.group("tag2")
+            if reader is not None and (reader.board is not None or reader.done or name in reader.tags):
                 yield reader.finish()
                 reader = None
             if reader is None:
                 reader = _Reader(Game())
-            reader.game.headers[match.group("tag")] = re.sub(r'\\(["\\])', r'\1', match.group("value"))
+            reader.tags.add(name)
+            reader.game.headers[name] = re.sub(r'\\(["\\])', r'\1', match.group(kind))
             continue
-        if kind == "escape" or token.startswith(";") or token[0].isdigit() and token.endswith("."):
-            continue
+        said = match.group(kind) if kind in ("comment", "line") else None
+        if reader is not None and reader.done and said is None:
+            yield reader.finish()
+            reader = None
         if reader is None:
             reader = _Reader(Game())
+        if said is not None:
+            if not reader.skip:
+                reader.comment(said)
+            continue
+        token, result = match.group(0), None
+        if kind == "word":
+            ending = _RESULT.match(token.translate(_SPELLING))
+            if ending:
+                token, result = ending.groups()
         reader.start()
         if reader.skip:
             if kind == "open":
@@ -183,53 +277,21 @@ def read_games(text: str) -> Iterator[Game]:
                 reader.skip -= 1
                 if not reader.skip:
                     reader.close()
-            elif kind == "result" and not reader.stack:
-                yield reader.finish()
-                reader = None
-            continue
-        if kind == "comment":
-            body = match.group("comment").strip()
-            if reader.branch_from is not None:
-                reader.starting.append(body)
-            elif reader.node is reader.game:
-                reader.game.comment = _join(reader.game.comment, body)
-            else:
-                reader.node.comment = _join(reader.node.comment, body)
-        elif kind in ("nag", "glyph"):
-            if reader.node is not reader.game and reader.branch_from is None:
-                reader.node.nags.append(int(match.group("nag")) if kind == "nag" else _GLYPHS[token])
+        elif kind == "nag":
+            reader.annotate(int(match.group("nag")))
         elif kind == "open":
-            if reader.node is reader.game or reader.branch_from is not None:
-                reader.skip = 1  # nothing to branch from
-                continue
-            reader.stack.append((reader.node, reader.board))
-            reader.board = reader.board.before_last()
-            reader.branch_from = reader.node.parent
+            reader.open()
         elif kind == "close":
             reader.close()
-        elif kind == "result":
-            if not reader.stack:
-                if reader.game.headers["Result"] == "*":
-                    reader.game.headers["Result"] = token
-                yield reader.finish()
-                reader = None
-        elif kind == "word" and _MOVE.match(token):
-            if token.startswith(("--", "Z0")):
-                reader.fail("null moves are not supported")
-                continue
-            try:
-                uci = reader.board.parse_san(token)
-            except ValueError as exc:
-                reader.fail(str(exc))
-                continue
-            parent = reader.branch_from if reader.branch_from is not None else reader.node
-            child = parent.add_variation(uci)
-            if reader.starting:
-                child.starting_comment = " ".join(part for part in reader.starting if part)
-            reader.branch_from = None
-            reader.starting = []
-            reader.board.push(uci)
-            reader.node = child
+        elif kind == "unclosed":
+            reader.game.errors.append("Unclosed comment")
+            reader.skip = 1
+        elif token:
+            reader.word(token)
+        if result and not reader.stack:
+            if reader.game.headers["Result"] == "*":
+                reader.game.headers["Result"] = "1/2-1/2" if result == "1/2" else result
+            reader.done = True
     if reader is not None:
         yield reader.finish()
 
@@ -247,8 +309,9 @@ def read_game(text: str) -> Optional[Game]:
 # -- writing ------------------------------------------------------------------
 
 
+# PGN has no way to write "}" inside a comment: write the full-width brace.
 def _comment(text: str) -> str:
-    return "{ " + text.replace("}", "").strip() + " }"
+    return "{ " + text.replace("}", "\uff5d").strip() + " }"
 
 
 def _header(key: str, value: str) -> str:

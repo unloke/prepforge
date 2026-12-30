@@ -53,7 +53,7 @@ describe("sign-in modal ignores the keystroke that opened it (P0-3)", () => {
   });
 
   it("the palette also stops its Enter from bubbling to the document", () => {
-    const branch = app.slice(app.indexOf('} else if (event.key === "Enter") {', app.indexOf("paletteActive = Math.max")));
+    const branch = app.slice(app.indexOf('} else if (isSubmitEnter(event)) {', app.indexOf("paletteActive = Math.max")));
     const body = branch.slice(0, branch.indexOf("runPaletteItem"));
     expect(body).toMatch(/event\.stopPropagation\(\)/);
   });

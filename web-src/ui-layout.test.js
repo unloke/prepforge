@@ -581,8 +581,6 @@ describe("workspace chrome layout", () => {
     expect(app).toMatch(/async function fetchMyLichessGame\(accountId = null\)/);
     expect(app).toMatch(/latestLichessGame\(\{ accountId \}\)/);
     expect(app).not.toMatch(/\/api\/lichess\/(latest|explorer\/)/);
-    // It is never dead: without a linked account it asks for one.
-    expect(app).toMatch(/async function fetchMyLichessGame[\s\S]{0,300}?startLichessOAuth\(\)/);
     // A fetch in flight disables it for real, so two clicks cannot race two
     // analyses over the same PGN box.
     expect(app).toMatch(/button\.disabled = true;/);

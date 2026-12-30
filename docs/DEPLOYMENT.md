@@ -16,7 +16,7 @@ The live deploy runs on Render's **free tier**.
   need to create the Postgres database separately in the dashboard and wire
   `DATABASE_URL` manually on the web service.
 - `preDeployCommand` requires a paid plan. Migrations instead run inside the
-  Dockerfile `CMD` (`alembic upgrade head` before uvicorn), so a failed migration
+  Dockerfile `CMD` (`migrations/upgrade.py` before uvicorn), so a failed migration
   aborts the deploy before traffic is served.
 
 ### Deploy steps
@@ -37,7 +37,7 @@ The live deploy runs on Render's **free tier**.
    | `PREPFORGE_MAIA3_ASSET_BASE` | Recommended | Base URL for ~45 MB Maia3 ONNX weights (Hugging Face). Without it, Brilliant detection and human-like Build branches are unavailable; Analyze/Train core still work. |
    | `GOOGLE_CLIENT_ID` | Optional | Google OAuth sign-in. |
    | `GOOGLE_CLIENT_SECRET` | Optional | Google OAuth sign-in. |
-   | `PREPFORGE_SENTRY_DSN` | Optional | Error reporting (dark-by-default). |
+   | `PREPFORGE_REPERTOIRE_LIMIT` | Optional | Repertoires one account may own; 5 by default. |
    | `PREPFORGE_PUBLIC_BASE_URL` | For password recovery | Public HTTPS origin used in reset links. |
    | `PREPFORGE_SMTP_HOST` / `PREPFORGE_SMTP_PORT` | For password recovery | SMTP service with STARTTLS; port defaults to 587. |
    | `PREPFORGE_SMTP_FROM` | For password recovery | Verified sender address. |
@@ -58,20 +58,35 @@ uvicorn runs with `--proxy-headers --forwarded-allow-ips "*"` (Dockerfile CMD), 
 the request scheme and host follow Render's proxy. The rate limiter does not use
 the address uvicorn derives from `X-Forwarded-For`: Render's edge is Cloudflare,
 which appends to that header and keeps whatever the client wrote in front of it.
-In production the limiter keys on `CF-Connecting-IP`, which Cloudflare sets
-itself (`api/ratelimit.py`). Behind a different edge, change `client_ip` to the
+In production the limiter reads `CF-Connecting-IP`, which Cloudflare sets
+itself (`api/ratelimit.py`), and counts an IPv6 visitor by its /64. Signed-in
+accounts are counted by account, so a class behind one school address does not share
+one allowance; guests, sign-in and sign-up are counted by address. Behind a different edge, change `client_ip` to the
 header that edge guarantees.
 
 Sign-in also caps failed attempts per account: 10 per 15 minutes from one
 address, and 200 a day from all addresses together, so a single address cannot
-lock the owner out. A completed password reset clears the daily count.
+lock the owner out. Guesses from many addresses can, so a browser that has signed in
+to the account before skips the daily cap. A completed password reset clears the daily count.
 
 ### Schema upgrades
 
-The container runs `alembic upgrade head` before starting the API. Check
-`alembic current` and `alembic heads` before upgrading an existing database.
-Verify a restorable backup first. Revision `c7e8f9a0b1c2` rebuilds the chess
-tables and discards their previous contents. Later revisions follow it.
+The container runs `migrations/upgrade.py` before starting the API: `alembic
+upgrade head`, giving up when a table's lock is not free within 10 seconds, so a
+migration never queues the live release's requests behind it. A failed start keeps
+the previous release serving; deploy again.
+
+The previous release serves while the new one migrates, and a rollback starts it on
+the migrated database (`upgrade.py` leaves a database that is ahead alone). So a
+migration only adds, and removing something takes two deploys: one that stops using
+it, a later one that drops it. The rule is in [AGENTS.md](../AGENTS.md).
+
+Before deploying a migration that removes or rewrites rows, run Actions → PostgreSQL
+backup → Run workflow and wait for it to pass. Rolling back past such a migration
+means restoring that backup.
+
+A rollback can only go to a release that has `migrations/upgrade.py`; older images
+stop at `Can't locate revision`.
 
 ### Post-deploy checklist
 
@@ -117,6 +132,22 @@ github:unloke/fast-web-stockfish#<commit>`), run `npm run sync-engine`, and comm
 commit and verifies their sha256 against the manifest. The changed engine identity
 invalidates device probes; saved analysis identities stay as recorded.
 
+### Database timeouts
+
+The server gives up on a database that does not accept a connection within 10
+seconds. How long one statement may run or wait for a lock is set on the database
+role, because a transaction pooler (Neon's `-pooler` host) refuses these as
+connection options. Run once, as the role's owner, with the role from `DATABASE_URL`:
+
+```sql
+ALTER ROLE prepforge SET statement_timeout = '60s';
+ALTER ROLE prepforge SET lock_timeout = '10s';
+ALTER ROLE prepforge SET idle_in_transaction_session_timeout = '60s';
+```
+
+New connections use them; restart the service to renew its pool. A backup dump that
+runs under the same role sets its own `statement_timeout = 0`.
+
 ### Database backups
 
 Render **free-tier Postgres** does not include automatic point-in-time recovery. As of
@@ -126,10 +157,19 @@ B2 bucket. B2's first 10 GB is free; monitor usage so the account remains within
 allowance.
 
 The job validates every archive with `pg_restore --list`, restores it into an isolated
-PostgreSQL 16 service, checks the restored schema and Alembic revision, uploads the dated
-object, verifies it with `head-object`, and retains approximately 14 days. The private
+PostgreSQL 18 service, checks the restored schema and Alembic revision, uploads the dated
+object to `postgres/daily/`, verifies its size, and retains approximately 14 days. The first
+backup of each month is also copied to `postgres/monthly/` and kept for a year. The private
 bucket also contains `postgres/latest.json`, whose key and SHA-256 identify the latest
 verified snapshot. Dumps are never uploaded as GitHub artifacts or committed to Git.
+
+The job fails, without uploading or deleting anything, when the restored copy holds no
+registered user, or when users, repertoires, games or training reviews dropped by more than
+30% since the last backup. Look at the live database before anything else. If the drop was
+intended, run the workflow by hand with **Accept fewer rows**.
+
+GitHub switches scheduled workflows off after 60 days without repository activity and says
+so by e-mail; re-enable the workflow under Actions.
 
 #### One-time setup
 
@@ -137,7 +177,8 @@ verified snapshot. Dumps are never uploaded as GitHub artifacts or committed to 
    immutable retention; the workflow must be able to delete expired objects.
 2. Create a bucket-scoped B2 application key with list, read, write, and delete access.
    Do not use the account master key. Optionally add a bucket lifecycle rule as a second
-   guardrail that deletes `postgres/daily/` objects after 14 days.
+   guardrail that deletes `postgres/daily/` objects after 14 days (never the whole bucket:
+   `postgres/monthly/` stays a year).
 3. Copy the production database's externally reachable connection URL. The live service
    currently uses a Neon PostgreSQL pooler URL; a Render Internal Database URL would be
    unreachable from GitHub-hosted runners.
@@ -172,17 +213,29 @@ pg_restore --exit-on-error --no-owner --no-privileges \
 psql "$EMPTY_DATABASE_URL" -c "SELECT version_num FROM alembic_version;"
 ```
 
+The dump needs the same `PREPFORGE_TOKEN_KEY` and `PREPFORGE_SECRET_KEY` as before: linked
+Lichess accounts and team invite links are encrypted with the first, and share links are
+signed with the second. Without them those stop working; the rest is readable. Keep both
+somewhere other than the hosting dashboard.
+
 Never restore over the live database. Restore into a newly created empty database,
 verify user/table counts and application startup, then update `DATABASE_URL`. Rotate a
 key immediately if it is exposed; secret values must not appear in docs or logs.
 
 ### External uptime monitoring
 
-Point a free external monitor at the public health endpoint:
+Two endpoints answer different questions:
 
-- **URL:** `https://prepforge-w0c5.onrender.com/healthz` (replace with your service URL)
-- **Interval:** 5–10 minutes (enough to reduce cold starts without burning Render hours)
-- **Expected:** HTTP 200, body `{"status":"ok"}`
+| Endpoint | Says | Use it for |
+|----------|------|------------|
+| `/healthz` | The process runs. It never touches the database, so a slow one cannot get the server restarted. | Render's health check, keep-warm |
+| `/readyz` | The database answers too: 503 `database unavailable` within 5 seconds otherwise. | The monitor that alerts you |
+
+Point a free external monitor at `https://prepforge-w0c5.onrender.com/readyz`
+(replace with your service URL) and expect HTTP 200, body `{"status":"ok"}`. Each
+check runs one `SELECT 1`. On a database that sleeps when idle and bills its waking
+hours, such as Neon, a 5-minute interval keeps it awake around the clock: check every
+30 minutes there, and leave the 5–10 minute pings to `/healthz`.
 
 [UptimeRobot](https://uptimerobot.com/) free tier works well. Alternatively, the repo's
 `.github/workflows/keep-warm.yml` pings `/healthz` on a schedule — keep one external
@@ -190,14 +243,18 @@ monitor for alerts even if keep-warm runs.
 
 ### Client error observability (`/api/clientlog`)
 
-The SPA beacons uncaught errors to `POST /api/clientlog` (CSRF-exempt, `sendBeacon`).
+The SPA beacons uncaught errors to `POST /api/clientlog` (CSRF-exempt, `sendBeacon`), and
+what it gives up on for good: `edit-refused` and `answer-refused` (the server would not take
+a move or a training answer), `engine-failed`, `chunk-missing`. Each names the `build` the
+page runs; the `prepforge.ops` line `release: commit … serves index-….js`, logged when a
+release starts, says which commit that is. The same logger warns `slow request: …` for an
+answer that took 3 seconds or more.
 Logs appear in the Render log stream under the `prepforge.clientlog` logger at WARNING.
 
 **Verify after deploy:**
 
 1. Open prod → DevTools → Console → `throw new Error("clientlog smoke")`
 2. Render dashboard → your web service → **Logs** → filter for `clientlog` or the message
-3. Optional: set `PREPFORGE_SENTRY_DSN` for structured error reporting
 
 Use clientlog volume to decide engine graceful-failure priority (stability plan D2).
 
@@ -221,15 +278,18 @@ uv run python -m prepforge_chess.services.data_lifecycle --apply --trim-analyses
 ```
 
 The first command is a dry run. `--apply` removes unreferenced evaluation
-snapshots and positions. Analysis trimming runs before orphan reclamation.
-Dry-run counts describe currently orphaned rows; deleting evaluations can make
-additional positions reclaimable during the apply pass.
+snapshots and positions, and the receipts of training answers that can no longer
+be sent twice: those older than 90 days (the server skips an answer given before
+that) and those of deleted sessions. Analysis trimming runs before orphan
+reclamation. Dry-run counts describe currently orphaned rows; deleting evaluations
+can make additional positions reclaimable during the apply pass.
 
-Receipts remain retained: the server has no enforced replay horizon yet, so
-removing old receipts would let a stale offline attempt score twice. The report
-counts receipts older than the proposed 90-day window but reports
-`receipt_cleanup_enabled: false`. No periodic job is enabled by this command;
-operators can run or schedule the apply command after reviewing its dry run.
+The daily backup workflow runs the same command after each verified backup once the
+repository variable `DATA_LIFECYCLE` is set (Settings → Secrets and variables →
+Actions → Variables): `report` prints the dry run, `apply` deletes. It never trims
+analyses. Without the variable nothing runs. Set `report` first, read one run's
+counts, then change it to `apply`. The counts appear in the Actions log, which is
+public on a public repository.
 
 ## Local Docker check
 

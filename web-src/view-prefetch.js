@@ -1,3 +1,5 @@
+import { importInBackground } from "./core/chunk-reload.js";
+
 // Warms the lazily imported view chunks so a view switch never waits on the
 // network: every view's chunks once the browser is idle after first paint, and
 // a view's own as soon as the pointer (or focus) reaches its nav link. Same-
@@ -25,7 +27,9 @@ export function warmView(name) {
   if (!load || warmed.has(name)) return;
   warmed.add(name);
   // A failed warm-up is forgotten, so the real visit (or the next hover) retries.
-  Promise.all(load()).catch(() => warmed.delete(name));
+  importInBackground(() => Promise.allSettled(load()).then((all) => {
+    if (all.some((one) => one.status === "rejected")) warmed.delete(name);
+  }));
 }
 
 const chunkFor = (el) => {

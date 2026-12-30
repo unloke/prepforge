@@ -6,9 +6,8 @@ import {
   keptReplyIndices,
   buildScoutPrepTree,
 } from "./scout-prep-tree.js";
-import { scorePassiveExcess } from "./scout-personalize.js";
 import { normalizeLogProbs } from "./engine/opponent-hpos.js";
-import { encodeBoardInt8, packHistory8, posKey, pawnFileKey } from "./engine/opponent-model-encoding.js";
+import { posKey } from "./engine/opponent-model-encoding.js";
 
 describe("scout-prep-tree", () => {
   it("converts centipawns and mates cleanly to side-to-move win probability", () => {
@@ -96,42 +95,21 @@ describe("scout-prep-tree", () => {
     expect(tree.lines[0].userScorePct).toBeGreaterThan(65);
   });
 
-  it("B2 scorePassiveExcess ranks positions where opponent plays worse than rating peers highest", async () => {
-    const c1 = new Chess();
-    c1.move("e4");
-    const c2 = new Chess();
-    c2.move("d4");
-
-    const candidates = [
-      { ucis: ["e2e4"], fen: c1.fen(), key: posKey(c1), boards: packHistory8([encodeBoardInt8(c1)]), reach: 0.5, kpf: pawnFileKey(c1) },
-      { ucis: ["d2d4"], fen: c2.fen(), key: posKey(c2), boards: packHistory8([encodeBoardInt8(c2)]), reach: 0.5, kpf: pawnFileKey(c2) },
-    ];
-
-    const policyBatchFn = async (items) =>
-      items.map((it) => {
-        const lpB = new Float64Array(it.legalUcis.length).fill(-6);
-        const lpP = new Float64Array(it.legalUcis.length).fill(-6);
-        if (it.ucis[0] === "d2d4") {
-          lpB[it.legalUcis.indexOf("d7d5")] = 4;
-          lpP[it.legalUcis.indexOf("f7f5")] = 4; // opponent plays dubious move here
-        } else {
-          lpB[it.legalUcis.indexOf("e7e5")] = 4;
-          lpP[it.legalUcis.indexOf("e7e5")] = 4; // plays solidly here
-        }
-        return { lpBase: normalizeLogProbs(lpB), lpFinal: normalizeLogProbs(lpP), nPos: 5 };
-      });
-
-    const sfSingleFn = async (fen) => {
-      // After 1.d4 f5 -> White is +180cp
-      if (fen.includes("5p2/3P4")) return { cp: 180 };
-      return { cp: 15 };
+  it("plays your prepared moves at your turns, and prefers positions they have been in where you have none", async () => {
+    const reply = { e2e4: "c7c5", d2d4: "d7d5", g1f3: "d7d5" };
+    const args = {
+      oppColor: "black", maxPly: 2,
+      policyBatchFn: async (items) => items.map((it) => ({
+        lpFinal: normalizeLogProbs(Float64Array.from(it.legalUcis, (u) => (u === reply[it.ucis[0]] ? 6 : -6))), nPos: 0 })),
+      sfMultiPvFn: async () => [{ uci: "g1f3", cp: 30 }, { uci: "e2e4", cp: 25 }, { uci: "d2d4", cp: 20 }],
+      sfSingleFn: async () => ({ cp: 10 }),
     };
-
-    const ranked = await scorePassiveExcess({ candidates, policyBatchFn, sfSingleFn });
-    expect(ranked.length).toBe(2);
-    expect(ranked[0].ucis[0]).toBe("d2d4");
-    expect(ranked[0].excessWp).toBeGreaterThan(0.1);
-    expect(ranked[1].excessWp).toBeCloseTo(0, 4);
+    const firstMoves = async (more) => [...new Set((await buildScoutPrepTree({ ...args, ...more })).allLines.map((l) => l.ucis[0]))];
+    expect(await firstMoves({ ownMovesFn: async () => [{ uci: "d2d4", cp: 20 }] })).toEqual(["d2d4"]);
+    const afterE4 = new Chess();
+    afterE4.move("e4");
+    expect(await firstMoves({ metFn: (key) => key === posKey(afterE4) })).toEqual(["e2e4"]);
+    expect(await firstMoves({})).toHaveLength(1);
   });
 
   it("does not inflate YOU-layer transposition reachEst ahead of higher-probability branches", async () => {

@@ -1,4 +1,4 @@
-export function createBatchSwitcher({ openLocalReport, analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource, sourceIsCurrent, isBusy, setStatus }) {
+export function createBatchSwitcher({ openLocalReport, analysisState, recallAnalysis, runAnalysis, invalidateAnalysisSource, sourceIsCurrent, isBusy, setStatus, running = () => null }) {
   return async (summary, index, host) => {
     const batchPgn = analysisState.analysisMultiPgn;
     if (!batchPgn) {
@@ -10,14 +10,18 @@ export function createBatchSwitcher({ openLocalReport, analysisState, recallAnal
     const game = summary.games?.find(game => game.index === index);
     if (!game || game.status === "failed") return;
     const select = host.querySelector("select");
-    if (isBusy()) {
+    // A finished game opens at any time; the batch goes on with the others behind it.
+    const run = running();
+    const ready = game.review === "ready" || !!game.result;
+    if (isBusy() && !(ready && (!run || run.free()))) {
       if (select) select.value = String(summary.selected_index);
-      setStatus("Another job is already running");
+      setStatus(run && !ready ? `Game ${index + 1} is not reviewed yet` : "Another job is already running");
       return;
     }
     if (summary.local && !game.result) return runAnalysis({ mode: "multi", selectIndex: index, fromBatch: true, priorGames: summary.games });
     if (!game.game_id && !game.result) return;
     const seq = invalidateAnalysisSource();
+    run?.follow(seq);
     analysisState.analysisMultiPgn = batchPgn;
     host.setAttribute("aria-busy", "true");
     if (select) select.disabled = true;

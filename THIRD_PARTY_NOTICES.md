@@ -38,13 +38,21 @@ THE SOFTWARE.
 ### Maia3 (AGPL-3.0)
 
 `web-src/engine/maia3-tokenizer.js` and `web-src/engine/maia3-inference.js` port
-parts of [CSSLab/maia3](https://github.com/CSSLab/maia3), and the browser loads
+parts of [CSSLab/maia3](https://github.com/CSSLab/maia3), by the University of Toronto's
+Computational Social Science Lab, and the browser loads
 Maia3 model weights. This is why PrepForge Chess is AGPL-3.0-or-later today.
 
 ### Lichess accuracy method
 
 Win chances and move and game accuracy follow the method Lichess publishes at
 <https://lichess.org/page/accuracy>. The code is this project's own.
+
+## Installed on the server
+
+[psycopg](https://github.com/psycopg/psycopg) is LGPL-3.0 and
+[certifi](https://github.com/certifi/python-certifi) MPL-2.0, both used unmodified. The
+other Python packages (`uv.lock`) are under MIT, BSD, Apache-2.0, ISC, PSF or Unlicense
+terms.
 
 ## Bundled with the web app
 

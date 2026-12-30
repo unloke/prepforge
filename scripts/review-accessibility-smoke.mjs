@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 const root=fileURLToPath(new URL('..',import.meta.url));
 const staticDir=join(root,'src/prepforge_chess/web/static');
 const fen='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-const rep={id:'audit-rep',name:'Audit repertoire',color:'white',root_fen:fen,notes:'',tags:[],is_active:true,visibility:'private',health:{trainable:1,mastered:0,weak:0,due:0,learning:0,untrained:1,mastery_pct:0}};
+const rep={id:'audit-rep',name:'Audit repertoire',color:'white',root_fen:fen,notes:'',tags:[],is_active:true,visibility:'private',health:{trainable:1,mastered:0,weak:0,due:0,learning:0,untrained:1}};
 let repertoireCalls=0;
 let libraryMode='populated';
 const server=createServer(async(req,res)=>{

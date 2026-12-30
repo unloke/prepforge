@@ -199,7 +199,7 @@ def test_shared_with_me_listing(world):
     shared = c["edit"].get("/api/repertoires").json()["shared"]
     assert shared == [{
         "id": rep, "name": "KP", "color": "white", "role": "edit",
-        "team_id": None, "owner_display_name": "Coach",
+        "team_id": None, "owner_display_name": "Coach", "unread": True,
     }]
     assert c["outsider"].get("/api/repertoires").json()["shared"] == []
     assert c["owner"].get("/api/repertoires").json()["repertoires"][0]["shared"] is True
@@ -270,8 +270,8 @@ def test_deleting_the_repertoire_or_the_grantee_removes_grants(world):
 
 
 def test_only_the_repertoire_owner_manages_a_team_share(world):
-    """Team managers run the team, never someone else's repertoire: a team admin
-    or member can neither change a team grant's role nor stop it. The owner can,
+    """Team managers never set what a share allows: a team admin or member cannot
+    change a team grant's role or open its Share state. The owner can,
     and the change reaches every member on their next request (and in the open
     Build view, which reads ``role`` from ``/build/changes``)."""
     rep, c, ids = world["rep"], world["c"], world["ids"]
@@ -301,22 +301,83 @@ def test_only_the_repertoire_owner_manages_a_team_share(world):
     assert _load(member, rep).status_code == 404
 
 
-def test_owner_who_left_the_team_still_manages_its_share(world):
-    rep, c = world["rep"], world["c"]
-    other = c["edit"]
-    team = _create_team(other, "Club")
-    _link_lichess(world["ids"]["edit"], "EditHandle")
+def _leave(client: TestClient, team: str, user_id: str) -> None:
+    r = client.request("DELETE", f"/api/teams/{team}/members/{user_id}", headers=csrf_headers(client))
+    assert r.status_code == 200, r.text
+
+
+def _shared_through_a_team(world):
+    """The repertoire's owner joins the editor's team and shares there; the outsider
+    is a member who reads it only through the team."""
+    c, ids = world["c"], world["ids"]
+    team = _create_team(c["edit"], "Club")
     _link_lichess(_owner_id(c["owner"]), "OwnerHandle")
-    assert _add_member(other, team, "OwnerHandle").status_code == 200
-    _grant(c["owner"], rep, "copy", team_id=team)
-    me = _owner_id(c["owner"])
-    assert c["owner"].request("DELETE", f"/api/teams/{team}/members/{me}", headers=csrf_headers(c["owner"])).status_code == 200
-    # Still shared; the owner changes its role and stops it without rejoining.
-    state = _grant(c["owner"], rep, "view", team_id=team)
-    assert [(g.get("team_id"), g["role"]) for g in state["grants"] if g.get("team_id")] == [(team, "view")]
-    assert _post(c["owner"], "/api/repertoires/access/revoke", {"repertoire_id": rep, "team_id": team}).status_code == 200
-    # A new grant to a team the owner is not in is still refused.
+    _link_lichess(ids["outsider"], "MemberHandle")
+    for handle in ("OwnerHandle", "MemberHandle"):
+        assert _add_member(c["edit"], team, handle).status_code == 200
+    _grant(c["owner"], world["rep"], "edit", team_id=team)
+    assert _load(c["outsider"], world["rep"]).status_code == 200
+    return team
+
+
+def _reads_through_the_team(world):
+    """Every place the outsider could still find the repertoire."""
+    c, rep = world["c"], world["rep"]
+    train = _post(c["outsider"], "/api/train/smart/start", {"mixed": True, "fresh": True})
+    return {
+        "open": _load(c["outsider"], rep).status_code == 200,
+        "library": any(r["id"] == rep for r in c["outsider"].get("/api/repertoires").json()["shared"]),
+        "train": train.status_code == 200,
+    }
+
+
+@pytest.mark.parametrize("remover", ["owner", "edit"])
+def test_a_team_loses_the_repertoires_of_whoever_leaves_it(world, remover):
+    rep, c = world["rep"], world["c"]
+    team = _shared_through_a_team(world)
+    assert _reads_through_the_team(world) == {"open": True, "library": True, "train": True}
+    _leave(c[remover], team, _owner_id(c["owner"]))
+    assert _reads_through_the_team(world) == {"open": False, "library": False, "train": False}
+    assert c["edit"].get(f"/api/teams/{team}").json()["shared_repertoires"] == []
+    grants = c["owner"].get("/api/repertoires/access", params={"repertoire_id": rep}).json()["grants"]
+    assert not [g for g in grants if g.get("team_id")]
+    # Direct shares are not the team's: the editor keeps theirs.
+    assert _load(c["edit"], rep).status_code == 200
     assert _post(c["owner"], "/api/repertoires/access", {"repertoire_id": rep, "team_id": team, "role": "view"}).status_code == 404
+
+
+def test_a_share_left_behind_by_a_former_member_opens_nothing(world):
+    """Members who left before leaving took their shares along still have the row."""
+    from sqlalchemy import delete
+
+    from prepforge_chess.api.db import get_engine
+    from prepforge_chess.storage import sa_tables as t
+
+    c = world["c"]
+    team = _shared_through_a_team(world)
+    with get_engine().begin() as conn:
+        conn.execute(delete(t.team_members).where(
+            t.team_members.c.team_id == team, t.team_members.c.user_id == _owner_id(c["owner"])))
+        conn.execute(delete(t.repertoire_access).where(t.repertoire_access.c.user_id.is_not(None)))
+    assert _reads_through_the_team(world) == {"open": False, "library": False, "train": False}
+    assert c["edit"].get(f"/api/teams/{team}").json()["shared_repertoires"] == []
+    row = c["owner"].get("/api/repertoires").json()["repertoires"][0]
+    assert row["shared"] is False
+
+
+def test_a_manager_takes_a_repertoire_out_of_the_team(world):
+    rep, c = world["rep"], world["c"]
+    team = _shared_through_a_team(world)
+    unshare = lambda who: c[who].request(  # noqa: E731
+        "DELETE", f"/api/teams/{team}/repertoires/{rep}", headers=csrf_headers(c[who]))
+    assert unshare("outsider").status_code == 403  # a plain member
+    assert unshare("view").status_code == 404  # not in the team
+    assert unshare("edit").status_code == 200  # the team's owner
+    assert _reads_through_the_team(world) == {"open": False, "library": False, "train": False}
+    assert _load(c["owner"], rep).status_code == 200
+    # The member who shared it can take it out too.
+    _grant(c["owner"], rep, "view", team_id=team)
+    assert unshare("owner").status_code == 200
 
 
 def _owner_id(client: TestClient) -> str:

@@ -126,6 +126,21 @@ it("inserts an anti-echo spacer when missing on the final card of a multi-positi
   ]);
 });
 
+it("a move found with a hint comes back, and is not called missed", () => {
+  const smart = session();
+  expect(requeueMissedTarget(smart, target("t2"), { severity: "hint" }).added).toBe(true);
+  expect(smart.missedNodeIds).toBeUndefined();
+});
+
+it("a lone new move at the end is not asked in the position it was just shown in", () => {
+  const seen = { kind: "due", encoded: "due:rep:a", targets: [target("a", { fen_before: "A" })] };
+  const lesson = { kind: "new", encoded: "new:rep:n", targets: [target("n", { fen_before: "N" })] };
+  const smart = { queue: [seen, lesson], cardIndex: 1, requeueGap: 3, totalCards: 2, counts: { due: 1, new: 1 } };
+  scheduleRecallCard(smart);
+  expect(smart.queue.map((card) => card.encoded)).toEqual(["due:rep:a", "new:rep:n", "due:rep:a:spacer", "due:rep:n"]);
+  expect(smart.queue[3].justLearned).toBe(true);
+});
+
 describe("scheduleRecallCard", () => {
   const line = () => ({
     kind: "new", encoded: "new:rep1:n1,n2", repertoire_id: "rep1",

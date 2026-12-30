@@ -3,10 +3,6 @@
 
 import { confidence } from "./scout-stats.js";
 
-// Leaving the book: masters DB shows this move in <5% of games at the position.
-export const OFF_BOOK_MAX_MASTERS_SHARE = 0.05;
-// Low popularity: still in the book tree but under 10%.
-export const LOW_POPULARITY_MAX_MASTERS_SHARE = 0.1;
 export const THEORY_DEVIATION_MIN_GAP = 0.12;
 export const THEORY_DEVIATION_MIN_GAMES = 3;
 export const RARE_WEAPON_MIN_GAMES = 3;
@@ -24,12 +20,6 @@ function nodeScorePct(node) {
 export function mastersShareForMove(stats, uci) {
   const move = stats?.moves?.find((m) => m.uci === uci);
   return move ? move.share : 0;
-}
-
-export function classifyBookStatus(mastersShare) {
-  if (mastersShare < OFF_BOOK_MAX_MASTERS_SHARE) return "off-book";
-  if (mastersShare < LOW_POPULARITY_MAX_MASTERS_SHARE) return "low-popularity";
-  return "mainline";
 }
 
 export function isAuthExplorerError(error) {
@@ -123,7 +113,6 @@ function analyzeProbe(position, mastersStats) {
   }
 
   const mastersShare = mastersShareForMove(mastersStats, position.moveUci);
-  const bookStatus = classifyBookStatus(mastersShare);
   const label = lineLabel(position.parentUcis, position.moveSan);
 
   const deviation =
@@ -138,7 +127,6 @@ function analyzeProbe(position, mastersStats) {
           mastersSharePct: Math.round(mastersShare * 100),
           gapPct: Math.round((position.opponentShare - mastersShare) * 100),
           games: position.opponentGames,
-          bookStatus,
         }
       : null;
 
@@ -159,35 +147,11 @@ function analyzeProbe(position, mastersStats) {
         }
       : null;
 
-  const offBook =
-    bookStatus === "off-book" && position.opponentGames >= THEORY_DEVIATION_MIN_GAMES
-      ? {
-          label,
-          moveSan: position.moveSan,
-          games: position.opponentGames,
-          mastersSharePct: Math.round(mastersShare * 100),
-        }
-      : null;
-
-  const lowPopularity =
-    bookStatus === "low-popularity" && position.opponentGames >= THEORY_DEVIATION_MIN_GAMES
-      ? {
-          label,
-          moveSan: position.moveSan,
-          games: position.opponentGames,
-          mastersSharePct: Math.round(mastersShare * 100),
-          opponentSharePct: Math.round(position.opponentShare * 100),
-        }
-      : null;
-
   return {
     skipped: false,
     deviation,
     rareWeapon,
-    offBook,
-    lowPopularity,
     mastersShare,
-    bookStatus,
     games: position.opponentGames,
   };
 }
@@ -199,12 +163,8 @@ function topBy(items, key, limit = 3) {
 export function buildExplorerReads(positions, { mastersByFen = new Map() } = {}) {
   const deviations = [];
   const rareWeapons = [];
-  const offBookMoves = [];
-  const lowPopMoves = [];
   let mastersProbes = 0;
   let excludedLowSample = 0;
-  let offBookGames = 0;
-  let probedGames = 0;
 
   for (const position of positions) {
     const mastersStats = mastersByFen.get(position.fen);
@@ -214,14 +174,8 @@ export function buildExplorerReads(positions, { mastersByFen = new Map() } = {})
       continue;
     }
     mastersProbes += 1;
-    probedGames += position.opponentGames;
     if (result.deviation) deviations.push(result.deviation);
     if (result.rareWeapon) rareWeapons.push(result.rareWeapon);
-    if (result.offBook) {
-      offBookMoves.push(result.offBook);
-      offBookGames += position.opponentGames;
-    }
-    if (result.lowPopularity) lowPopMoves.push(result.lowPopularity);
   }
 
   const theoryDeviation = {
@@ -238,25 +192,9 @@ export function buildExplorerReads(positions, { mastersByFen = new Map() } = {})
     confidence: confidence(rareWeapons.reduce((n, d) => n + d.games, 0)),
   };
 
-  const offBook = {
-    available: offBookMoves.length > 0,
-    items: topBy(offBookMoves, "games"),
-    sharePct: probedGames > 0 ? Math.round((offBookGames / probedGames) * 100) : 0,
-    games: offBookGames,
-    confidence: confidence(offBookGames),
-  };
-
-  const lowPopularity = {
-    available: lowPopMoves.length > 0,
-    items: topBy(lowPopMoves, "opponentSharePct"),
-    confidence: confidence(lowPopMoves.reduce((n, d) => n + d.games, 0)),
-  };
-
   return {
     theoryDeviation,
     rareWeapons: rareWeaponRead,
-    offBook,
-    lowPopularity,
     probes: positions.length,
     mastersFens: mastersByFen.size,
   };

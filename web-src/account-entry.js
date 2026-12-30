@@ -1,14 +1,15 @@
 import { html } from "./html.js";
 import { appState, analysisState, buildState, settingsState, teamsState, boards, notices } from "./core/state.js";
 import { api, currentOwnerId, postJson, setStatus } from "./core/api.js";
-import { refreshAutoMaiaRating, saveDeviceStrength } from "./core/prefs.js";
+import { claimEnginePrefs, refreshAutoMaiaRating, saveDeviceStrength } from "./core/prefs.js";
+import { readSourceStore } from "./views/shared/source-store.js";
 import { createGameRecorder, lichessGames } from "./lichess-games.js";
 import { showConfirmModal } from "./core/modals.js";
 import { loadReturnState, saveReturnState, setHandoffOwner } from "./handoff-context.js";
 import { createAccountController } from "./controllers/account.js";
 import { modalDialog, openModal } from "./core/dialog.js";
 import { pgnHeaderTags as analyzeHeaderTags } from "./analyze-pgn.js";
-import { pgnPlayers, selfSide } from "./analyze-orient.js";
+import { pgnPlayers, selfSide, sideIsOpen, taggedSide, withSide } from "./analyze-orient.js";
 
 // Sign-in and the Lichess identity: the account controller, its shell-side
 // helpers, the "you just finished a game" watcher, the Analyze entry points
@@ -16,7 +17,7 @@ import { pgnPlayers, selfSide } from "./analyze-orient.js";
 // analysis history and the recovery bar for an unsaved run. Loaded at boot by
 // the shell; createAccountEntry binds the shell's state and helpers, once.
 
-let switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox,
+let switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox, moveOutbox,
   paintGamesSource, paintScoutSource, clearCoverage, hideAnalysisRetrySave;
 // These arrive as getters: the shell creates them after this module binds (a
 // view chunk, the app-ready promise), so each read must be live.
@@ -31,7 +32,7 @@ let analyzeEntry = null;
 
 export function createAccountEntry(deps) {
   shell = deps;
-  ({ switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox,
+  ({ switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox, moveOutbox,
     paintGamesSource, paintScoutSource, clearCoverage, hideAnalysisRetrySave } = deps);
   // The functions below are module level; the factory binds the state and the
   // shell helpers they share, once.
@@ -40,7 +41,7 @@ export function createAccountEntry(deps) {
     refreshAuthProviders, ensureSession, requireAccount, openAuthModal, onAccountChipClick, closeAccountMenu,
     isAccountMenuOpen, refreshAuthStatus, syncReplayControls,
     refreshLichessStatus, startLichessOAuth, startLichessGameWatch, noteLichessActivity,
-    lichessAccounts, orientAnalysisForSelf, analysisSelfSide, orientAnalysisFromPgn,
+    lichessAccounts, orientAnalysisForSelf, analysisSelfSide, claimAnalysisSide, orientAnalysisFromPgn,
     markLichessSeen, dismissNewGameNudge, finishedRecently,
   };
 }
@@ -69,10 +70,8 @@ export function initAccountController() {
       switchView("settings");
       loadSettings();
     },
-    onOpenAccount: () => {
-      void openSettingsSection("set-account");
-    },
-    beforeSignOut: flushAllPendingForSignOut,
+    onOpenAccount: () => void openSettingsSection("set-account"),
+    beforeSignOut: flushAllPendingForSignOut, onGuestAdopted: moveOutbox,
     beforeSessionEnd: async () => {
       const ok = await persistOutbox();
       if (ok !== false) {
@@ -98,6 +97,7 @@ export function initAccountController() {
       return loadSignedInWorkspace();
     },
     saveDeviceStrength: () => saveDeviceStrength(postJson),
+    onAccountKnown: claimEnginePrefs,
     onOwnerChanged: () => {
       setHandoffOwner(currentOwnerId());
       if (appState.keepAnalyzeOnSessionEnd) {
@@ -554,13 +554,18 @@ export function dismissNewGameNudge(lichessId = null) {
   card.dismiss();
 }
 
-// The newest game across the linked identities, or the one `accountId` names,
-// read from Lichess by this browser. Without moves it is the watcher's probe:
+export function lastGameNames() {
+  const linked = watchUsernames();
+  return linked.length ? linked : readSourceStore("games").external;
+}
+
+// The newest game across the linked identities (with none, the names typed into
+// Games), or the one `accountId` names, read from Lichess by this browser. Without moves it is the watcher's probe:
 // `is_new` says the game is not the one this account last acknowledged.
 export async function latestLichessGame({ accountId = null, moves = true } = {}) {
   const names = accountId
     ? lichessAccounts().filter((account) => account.id === accountId).map((account) => account.username)
-    : watchUsernames();
+    : lastGameNames();
   if (!names.length) throw new Error("link your Lichess account first");
   return moves ? lichessGames.newest(names, { moves }) : lichessGames.probe(names, api);
 }
@@ -657,31 +662,42 @@ let lastOrientedPgnPlayers = "";
 // Point Analyze's board at the user's side of a game they played: match either
 // player name against every linked Lichess identity (plus the account the game
 // came from). Leaves the orientation alone when neither side is recognisably Self.
-export function orientAnalysisForSelf(white, black, extraNames = []) {
+export function orientAnalysisForSelf(white, black, extraNames = [], pgn = "") {
   if (!boards.analysis) return;
   // Remember the pair here: every caller (a recall, a fetched game, a paste)
   // funnels through this, so the debounced re-parse of the same names never
   // undoes a manual flip.
   lastOrientedPgnPlayers = `${white || ""}
 ${black || ""}`;
-  const side = selfSide(white, black, [
-    appState.lichessUsername,
-    ...lichessAccounts().map((a) => a.username),
-    ...extraNames,
-  ]);
-  if (side) boards.analysis.setOrientation(side);
+  const side = selfSide(white, black, [...myNames(), ...extraNames]);
+  const bottom = side || taggedSide(analyzeHeaderTags(pgn));
+  if (bottom) boards.analysis.setOrientation(bottom);
 }
 
 // Which side of the Analyze game is the user ("white" | "black" | null): the PGN box's
 // White/Black tags, else the recalled analysis, matched against linked Lichess names.
 export function analysisSelfSide() {
   const tags = analyzeHeaderTags(analysisState.analysis?.pgn ?? document.getElementById("pgn-input")?.value ?? "");
-  if (tags.PrepForgeSide === "white" || tags.PrepForgeSide === "black") return tags.PrepForgeSide;
+  return taggedSide(tags) || linkedSide(tags);
+}
+
+function linkedSide(tags) {
   const analysis = analysisState.analysis || {};
-  return selfSide(tags.White || analysis.white, tags.Black || analysis.black, [
-    appState.lichessUsername,
-    ...lichessAccounts().map((a) => a.username),
-  ]);
+  return selfSide(tags.White || analysis.white, tags.Black || analysis.black, myNames());
+}
+
+const myNames = () => [appState.lichessUsername, ...lichessAccounts().map((a) => a.username)];
+
+// A game between names none of which is linked (chess.com, over the board): the side the
+// reader turns to the bottom is theirs. It is written into the game's own PGN, so it is
+// still theirs after a reload or from the history. Returns whether their side changed.
+export function claimAnalysisSide(side) {
+  const analysis = analysisState.analysis;
+  const tags = analyzeHeaderTags(analysis?.pgn || "");
+  if (!analysis?.moves?.length || linkedSide(tags) || !sideIsOpen(tags) || taggedSide(tags) === side) return false;
+  analysis.pgn = withSide(analysis.pgn, side);
+  analysisState.analysisPgnStale = true;
+  return true;
 }
 
 // Same, for a PGN the user pasted or dropped: read its White/Black headers.
@@ -694,5 +710,5 @@ ${black}`;
   if (!white && !black) return;
   if (key === lastOrientedPgnPlayers) return;
   lastOrientedPgnPlayers = key;
-  orientAnalysisForSelf(white, black);
+  orientAnalysisForSelf(white, black, [], text);
 }

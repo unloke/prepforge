@@ -159,8 +159,6 @@ export function syncEngineChrome() {
     analyzeBtn.classList.toggle("is-on", analyzeOn);
     analyzeBtn.setAttribute("aria-checked", String(analyzeOn));
   }
-  const rows = document.getElementById("explorer-rows");
-  if (rows) rows.classList.toggle("has-eval", buildOn);
   hooks.explorerEvals?.repaint();
   syncAnalysisEvalCard();
 }

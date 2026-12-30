@@ -92,5 +92,7 @@ export function createOutbox({ domains, owner, generation, tabId, onPersist }) {
     return outboxDatabase().then((db) => db.loadDurableOutbox(account, merge));
   }
 
-  return { persist, restore, drain, load };
+  const move = async (from, to) => (await outboxDatabase()).moveOwnerOutbox(from, to, merge);
+
+  return { persist, restore, drain, load, move };
 }

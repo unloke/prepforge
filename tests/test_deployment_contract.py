@@ -62,6 +62,24 @@ def test_deployment_docs_list_every_required_production_secret() -> None:
         )
 
 
+def test_every_setting_is_documented_with_its_real_default() -> None:
+    from prepforge_chess.api.config import Settings
+
+    env = _read(".env.example")
+    for name, field in Settings.model_fields.items():
+        variable = field.validation_alias or f"PREPFORGE_{name.upper()}"
+        example = re.search(rf"^#? ?{variable}=(.*)$", env, re.M)
+        assert example, f"{variable} is missing from .env.example"
+        if isinstance(field.default, int) and not isinstance(field.default, bool):
+            assert example[1] == str(field.default), f"{variable}: .env.example says {example[1]}"
+
+
+def test_a_blueprint_deploy_is_asked_for_everything_recovery_needs() -> None:
+    render = _read("render.yaml")
+    for key in re.findall(r"PREPFORGE_(?:PUBLIC_BASE_URL|SMTP_HOST|SMTP_FROM)", _read("docs/DEPLOYMENT.md")):
+        assert f"- key: {key}" in render, f"{key} is missing from render.yaml"
+
+
 def test_uvicorn_trusts_forwarded_headers_for_rate_limiting() -> None:
     # --proxy-headers without --forwarded-allow-ips keeps request.client.host at
     # the proxy IP (uvicorn trusts only localhost sources by default), so every

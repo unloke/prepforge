@@ -171,7 +171,8 @@ def test_display_name_rejects_nul_and_strips_other_control_chars(client):
     )
 
     r = client.patch("/api/auth/me", json={"display_name": "bad\x00name"}, headers=h)
-    assert r.status_code == 422, r.text
+    assert r.status_code == 400, r.text
+    assert r.json()["detail"] == "This text contains characters that cannot be saved"
     assert client.get("/api/auth/me").json()["display_name"] is None
 
     # Other C0 controls are stripped rather than rejected.

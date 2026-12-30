@@ -84,7 +84,7 @@ class ChessCore:
         for index, parsed in enumerate(pgn_format.read_games(pgn_text)):
             if parsed.errors:
                 raise ValueError(
-                    "PGN game {0} has parse errors: {1}".format(index + 1, parsed.errors[0])
+                    "Game {0}: {1}".format(index + 1, parsed.errors[0])
                 )
             games.append(self.game_from_pgn(parsed, source=source))
         return games

@@ -17,11 +17,16 @@ class UnknownId(ValueError):
     """An id that is not a canonical UUID: it names no row."""
 
 
+def is_id(value: object) -> bool:
+    """Whether ``value`` could name a row."""
+    return isinstance(value, str) and _CANONICAL.fullmatch(value) is not None
+
+
 class Id(TypeDecorator):
     impl = Uuid(as_uuid=False)
     cache_ok = True
 
     def process_bind_param(self, value, dialect):  # noqa: ANN001, ANN201
-        if value is None or (isinstance(value, str) and _CANONICAL.fullmatch(value)):
+        if value is None or is_id(value):
             return value
         raise UnknownId(value)

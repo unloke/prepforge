@@ -22,6 +22,8 @@ function runtime(extra = {}) {
     navigatedDuringBoot: false, workspaceNavigationSeq: 0, trainRouteSeq: 0, deferTrainEntry: false,
     window: { location: { href: "http://local/#/analyze" } },
     parseWorkspaceLocation, loadReturnState: () => null,
+    resumeAnalysis: vi.fn(async () => {}), analysisRecallSeq: 0,
+    releaseBootView: vi.fn(), setTimeout, URL,
     switchView: vi.fn((view) => { state.currentView = view; }), syncWorkspaceUrl: vi.fn(), openTrain: vi.fn(async () => {}),
     loadTrainSession: vi.fn(async () => ({ syncTrainControls: vi.fn() })),
     loadTrainRepertoireOptions: vi.fn(async () => {}), retryTrainEntry, trainRouteMatches: null, invalidateTrainEntries: vi.fn(),
@@ -36,7 +38,7 @@ function runtime(extra = {}) {
     ...asSlices(context.appState), loadReturnState: context.loadReturnState,
     loadPgnIntoAnalyze: context.loadPgnIntoAnalyze, showAnalysisPly: context.showAnalysisPly,
     selectAnalysisNodePath: context.selectAnalysisNodePath || (async () => false),
-    setStatus: context.setStatus || vi.fn(),
+    setStatus: context.setStatus || vi.fn(), orientAnalysisFromPgn: context.orientAnalysisFromPgn || vi.fn(),
     recallAnalysis: context.recallAnalysis || vi.fn(async () => false),
     rebuildAnalysisVariations: context.rebuildAnalysisVariations || vi.fn(async () => true),
   }));
@@ -92,9 +94,23 @@ it("a guest's Train link only opens Train", async () => {
   expect(ctx.openTrain).not.toHaveBeenCalled();
 });
 
-it("does not navigate after a newer navigation supersedes a pending load", async () => {
+it("opens Repertoire at once: its own skeleton stands while the tree is read", async () => {
   const ctx = runtime({ window: { location: { href: "http://local/#/build?rep=r" } } });
-  ctx.api.mockImplementation(async () => { ctx.workspaceNavigationSeq++; return {}; });
+  ctx.api.mockImplementation(() => new Promise(() => {})); // the server never answers
+  await ctx.run();
+  expect(ctx.switchView).toHaveBeenCalledWith("build", { fromUrl: true });
+  expect(ctx.releaseBootView).toHaveBeenCalled();
+});
+
+it("shows a drill's board while its queue is built", async () => {
+  const ctx = runtime({ window: { location: { href: "http://local/#/train?rep=r2" } }, openTrain: vi.fn(() => new Promise(() => {})) });
+  void ctx.run();
+  await vi.waitFor(() => expect(ctx.releaseBootView).toHaveBeenCalled());
+  expect(ctx.openTrain).toHaveBeenCalled();
+});
+
+it("leaves a share link's tree to the shared viewer", async () => {
+  const ctx = runtime({ window: { location: { href: "http://local/?shared=t#/build?rep=theirs" } } });
   await ctx.run();
   expect(ctx.switchView).not.toHaveBeenCalled();
 });
@@ -105,7 +121,7 @@ function popstateRuntime(extra = {}) {
     window: { location: { href: "http://local/#/train?rep=r2" } },
     parseWorkspaceLocation,
     trainQueueRepertoireId,
-    switchView: vi.fn(),
+    switchView: vi.fn(), restoreViewScroll: vi.fn(),
     openTrain: vi.fn(async () => {}), retryTrainEntry, trainRouteMatches: null, loadTrainRepertoireOptions: vi.fn(async () => {}), invalidateTrainEntries: vi.fn(), deferTrainEntry: false,
     // The Analyze branch compares the current position's stable path.
     selectedNodePath: () => null,
@@ -293,6 +309,17 @@ it("recalls a saved review by id so its grades come back, with the session's bra
   expect(ctx.loadPgnIntoAnalyze).not.toHaveBeenCalled();
   expect(input.value).toBe(pgn);
   expect(ctx.showAnalysisPly).toHaveBeenCalledWith(3);
+});
+
+it("opens the saved game an address names in a browser that never had it", async () => {
+  const appState = { signedIn: true, currentView: "dashboard" };
+  const ctx = runtime({
+    appState, window: { location: { href: "http://local/#/analyze?game=g2&ply=2" } },
+    recallAnalysis: vi.fn(async () => { ctx.analysisState.analysis = { game_id: "g2", moves: [{}, {}] }; return true; }),
+  });
+  await ctx.run();
+  expect(ctx.recallAnalysis).toHaveBeenCalledWith("g2");
+  expect(ctx.showAnalysisPly).toHaveBeenCalledWith(2);
 });
 
 it("falls back to the bare PGN when the saved review is gone", async () => {

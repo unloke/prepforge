@@ -103,11 +103,12 @@ def test_record_game_training_evidence_counts_each_game_exactly_once():
         repository, summaries, owner_user_id=owner, verified_usernames=frozenset({"Alice"})
     )
 
-    assert recorded == 2
-    assert [s.training_recorded for s in summaries] == [True, True]
+    # Two games, one gap, no training between them: the newest game is the miss.
+    assert recorded == 1
+    assert [s.training_recorded for s in summaries] == [True, False]
     progress = repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner)
     assert progress is not None
-    assert progress.attempts == 2
+    assert progress.attempts == 1
     assert progress.correct_attempts == 0
     # A miss from a real game lands in the very next session (due immediately).
     assert progress.due_at == progress.last_reviewed_at
@@ -125,7 +126,7 @@ def test_record_game_training_evidence_counts_each_game_exactly_once():
     assert all(not s.training_recorded for s in again)
     assert (
         repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner).attempts
-        == 2
+        == 1
     )
 
 
@@ -148,11 +149,11 @@ def test_batch_writes_each_target_once_and_deduplicates_games():
     event.listen(repository.engine, "before_cursor_execute", collect)
     try:
         assert record_game_training_evidence(repository, summaries, owner_user_id=tid("batch-owner"),
-                                      verified_usernames=frozenset({"Alice"})) == 3
+                                      verified_usernames=frozenset({"Alice"})) == 2
     finally:
         event.remove(repository.engine, "before_cursor_execute", collect)
     assert len(writes) == 2
-    assert repository.load_training_progress(repertoire.id, first, owner_user_id=tid("batch-owner")).attempts == 2
+    assert repository.load_training_progress(repertoire.id, first, owner_user_id=tid("batch-owner")).attempts == 1
     assert repository.load_training_progress(repertoire.id, second, owner_user_id=tid("batch-owner")).attempts == 1
 
 
@@ -309,7 +310,7 @@ def test_interleaved_compare_batches_never_double_count(tmp_path):
     assert main_recorded == 0  # the racing batch already recorded both games
     progress = repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner)
     assert progress is not None
-    assert progress.attempts == 2  # exactly once per game across both batches
+    assert progress.attempts == 1  # one miss across both batches
     assert sorted(repository.get_user_setting(owner, GAME_INGESTED_KEY, [])) == [
         "int1",
         "int2",
@@ -368,10 +369,10 @@ def test_postgres_concurrent_record_game_training_evidence_count_once():
         with ThreadPoolExecutor(max_workers=racers) as pool:
             futures = [pool.submit(run) for _ in range(racers)]
             results = [future.result(timeout=60) for future in futures]
-        assert sum(results) == 3, results
+        assert sum(results) == 1, results
         progress = repo.load_training_progress(repertoire.id, node_id, owner_user_id=owner)
         assert progress is not None
-        assert progress.attempts == 3  # each game deducted exactly once
+        assert progress.attempts == 1  # one gap, one miss, whoever records it
         assert sorted(repo.get_user_setting(owner, GAME_INGESTED_KEY, [])) == [
             "pgA",
             "pgB",
@@ -463,10 +464,55 @@ def test_a_move_never_trained_is_flagged_for_teaching_not_failed():
 
     assert record_game_training_evidence(
         repository, games, owner_user_id=owner, verified_usernames=frozenset({"Alice"})
-    ) == 2
+    ) == 1
     progress = repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner)
     assert (progress.attempts, progress.state, progress.lapses) == (0, 0, 0)
     assert progress.last_reviewed_at is None and progress.due_at is not None
     assert is_flagged_miss(progress)
     with repository.engine.connect() as conn:
         assert conn.execute(sa_tables.train_reviews.select()).all() == []
+
+
+def test_repeated_departures_before_the_move_is_trained_are_one_miss():
+    """Nothing was taught between these games, so the same gap costs one Again,
+    whether the games arrive together or one by one."""
+    repository = _repository()
+    repertoire, node_id = _repertoire_with_target(repository)
+    owner = tid("repeat-owner")
+    _learn(repository, repertoire, node_id, owner)
+    kwargs = {"owner_user_id": owner, "verified_usernames": frozenset({"Alice"})}
+    batch = [_summary(f"r{i}", repertoire.id, node_id) for i in range(8)]
+    assert record_game_training_evidence(repository, batch, **kwargs) == 1
+    assert all(game.training_queued for game in batch)
+    later = _summary("r8", repertoire.id, node_id)
+    assert record_game_training_evidence(repository, [later], **kwargs) == 0
+    assert later.training_queued is True
+    assert len(repository.get_user_setting(owner, GAME_INGESTED_KEY)) == 9
+    progress = repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner)
+    assert progress.attempts == 1
+
+    # Trained since: the next departure is a new miss.
+    _learn(repository, repertoire, node_id, owner, reviewed_at=progress.last_reviewed_at)
+    assert record_game_training_evidence(repository, [_summary("r9", repertoire.id, node_id)], **kwargs) == 1
+
+
+def test_a_batch_keeps_the_newest_answer_for_a_move():
+    """Missed, recalled, missed again: one Again, and the last game decides."""
+    from prepforge_chess.services.srs import is_flagged_miss
+
+    repository = _repository()
+    repertoire, node_id = _repertoire_with_target(repository)
+    owner = tid("order-owner")
+    _learn(repository, repertoire, node_id, owner)
+    recalled = _summary("ok", repertoire.id, None, reason="game_stayed_in_preparation")
+    first, last = _summary("m1", repertoire.id, node_id), _summary("m2", repertoire.id, node_id)
+    recalled.recalled = ((repertoire.id, node_id),)
+    first.finished_at, recalled.finished_at, last.finished_at = (
+        f"2026-02-0{day}T12:00:00Z" for day in (2, 3, 4))
+    assert record_game_training_evidence(
+        repository, [last, recalled, first], owner_user_id=owner, verified_usernames=frozenset({"Alice"})
+    ) == 1
+    assert (first.training_recorded, last.training_recorded) == (False, True)
+    progress = repository.load_training_progress(repertoire.id, node_id, owner_user_id=owner)
+    assert (progress.attempts, progress.correct_attempts) == (2, 1)
+    assert is_flagged_miss(progress)

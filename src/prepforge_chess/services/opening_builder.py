@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import math
 import re
 import uuid
@@ -11,10 +10,9 @@ from prepforge_chess.core.limits import (
     MAX_EVAL_DEPTH,
     MAX_EVAL_MATE_IN,
     MAX_EVAL_SCORE_CP,
+    MAX_PLAN_CHANGES,
     MAX_PLAN_DEPTH,
     MAX_PLAN_PV_LENGTH,
-    MAX_ADD_MOVES_BATCH,
-    MAX_DELETE_NODES_BATCH,
 )
 from prepforge_chess.core.chess_core import STARTING_FEN, ChessCore
 from prepforge_chess.core.models import (
@@ -24,8 +22,8 @@ from prepforge_chess.core.models import (
     OpeningNode,
     Repertoire,
 )
-from prepforge_chess.services.browser_compute import validate_int
-from prepforge_chess.services.workflows import delete_repertoire_subtree
+from prepforge_chess.services.browser_compute import MAX_EVAL_ENGINE_LENGTH, validate_int
+from prepforge_chess.services.scheduler import path_to_node
 from prepforge_chess.storage.ports import BuildStore
 from prepforge_chess.storage.repositories.repertoires import NodeGone
 
@@ -33,26 +31,39 @@ from prepforge_chess.storage.repositories.repertoires import NodeGone
 MAINLINE_THRESHOLD = 0.10
 
 
-class MoveRejected(ValueError):
-    """One move of an add-moves batch is invalid; ``temp_id`` names it. Nothing
-    of the batch landed. The API answers 400 ``move_rejected``."""
-
-    def __init__(self, temp_id: str, message: str):
-        super().__init__(message)
-        self.temp_id = temp_id
-
-
-class BatchTooDeep(ValueError):
-    """A batch's line runs past ``MAX_PLAN_DEPTH`` from an existing node. The
-    batch is at fault, not the move that crossed the limit, so no move is named:
-    the same move sent in a later batch lands."""
-
-
 @dataclass
 class PlanSummary:
     added_nodes: int = 0
     updated_nodes: int = 0
     high_probability_unprepared: int = 0
+
+
+def make_main(parent: OpeningNode, node: OpeningNode) -> None:
+    """``node`` is the main move of its position, and the only one."""
+    for child in parent.children:
+        child.is_mainline = child is node
+
+
+def cut_subtree(parent: OpeningNode, node: OpeningNode) -> Optional[OpeningNode]:
+    """Take ``node`` out of the tree. Where it was the main move the next one takes
+    over and is returned, so the trunk never depends on the order rows are read in."""
+    parent.children = [child for child in parent.children if child is not node]
+    heir = next((child for child in parent.children if child.is_enabled), None) if node.is_mainline else None
+    if heir is not None:
+        make_main(parent, heir)
+    return heir
+
+
+def node_snapshot(root: OpeningNode) -> dict:
+    """What an edit can change on each node, to tell afterwards which ones it did."""
+    return {
+        node.id: (
+            node.is_mainline, node.is_user_prepared_move, node.is_enabled,
+            node.maia_probability, node.engine_evaluation, node.source,
+            node.comment, tuple(node.tags), tuple(node.arrows), tuple(node.circles),
+        )
+        for node in root.walk()
+    }
 
 
 def child_by_uci(node: OpeningNode, move_uci: str) -> Optional[OpeningNode]:
@@ -133,6 +144,8 @@ def _engine_eval_from_payload(data) -> Optional[EngineEvaluation]:
     engine = data.get("engine")
     if not isinstance(engine, str) or not engine.strip():
         raise ValueError("engineEvaluation.engine is required")
+    if len(engine) > MAX_EVAL_ENGINE_LENGTH:
+        raise ValueError("engineEvaluation.engine is too long")
 
     return EngineEvaluation(
         engine=engine.strip(),
@@ -249,8 +262,11 @@ class OpeningBuilderService:
             tags=tags or [],
             source=source,
         )
+        before = node_snapshot(parent)
         parent.children.append(child)
-        self.repository.save_changed_nodes(repertoire, [child])
+        if is_mainline:
+            make_main(parent, child)
+        self.repository.save_changed_nodes(repertoire, self._changed_nodes(parent, before))
         return child
 
     def apply_generation_plan(
@@ -284,21 +300,32 @@ class OpeningBuilderService:
         changes = plan.get("changes")
         if not isinstance(changes, list):
             raise ValueError("plan.changes must be a list")
+        if len(changes) > MAX_PLAN_CHANGES:
+            raise ValueError("plan has more than {0} changes".format(MAX_PLAN_CHANGES))
 
         repertoire = self._load_repertoire_or_raise(repertoire_id)
         anchor = self._find_node_or_raise(repertoire.root_node, root_node_id)
-        before = self._node_snapshot(repertoire.root_node)
+        before = node_snapshot(repertoire.root_node)
 
         # parentRef / nodeId resolve ONLY within the anchor subtree: the browser
         # generated under this anchor, so scoping every write here stops a stray
         # or hostile plan from mutating nodes elsewhere in the repertoire. Depths
         # are tracked alongside so a new node's depth-from-anchor can be capped.
         nodes_by_id, depth_by_id = self._index_subtree(anchor)
+        answered = {
+            node.id for node in nodes_by_id.values()
+            if node.side_to_move is repertoire.color and any(c.is_enabled for c in node.children)
+        }
+        above = path_to_node(repertoire.root_node, anchor.id)
+        if not all(node.is_enabled for node in above):
+            raise ValueError("Enable the branch before generating continuations")
         # Freshly planned nodes are addressed by a same-run tempId so a child
         # change can parent onto a sibling added earlier in the same plan; the
         # plan is emitted with parents first, so a single forward pass
         # resolves every reference. tempIds are validated unique + 'tmp-'-prefixed
         # so a forged/duplicate id can't silently rebind a later parentRef.
+        # A position answered elsewhere since the plan was made keeps that answer:
+        # the planned one and the line behind it are left out (None).
         temp_to_node: dict = {}
         seen_temp_ids: set = set()
 
@@ -313,6 +340,7 @@ class OpeningBuilderService:
                     repertoire,
                     nodes_by_id,
                     depth_by_id,
+                    answered,
                     temp_to_node,
                     seen_temp_ids,
                     summary,
@@ -322,7 +350,7 @@ class OpeningBuilderService:
             else:
                 raise ValueError("unknown plan change action: {0!r}".format(action))
 
-        self.applied_plan_id_map = {ref: node.id for ref, node in temp_to_node.items()}
+        self.applied_plan_id_map = {ref: node.id for ref, node in temp_to_node.items() if node}
         receipt = None
         if receipt_target:
             owner, key, digest = receipt_target
@@ -330,160 +358,23 @@ class OpeningBuilderService:
                 "digest": digest, "id_map": self.applied_plan_id_map, "summary": asdict(summary),
             })
         self.repository.save_changed_nodes(
-            repertoire, self._changed_nodes(repertoire, before), receipt=receipt
+            repertoire, self._changed_nodes(repertoire.root_node, before), receipt=receipt
         )
         return repertoire, summary
 
-    def add_moves_batch(
-        self,
-        repertoire_id: str,
-        moves: list,
-        *, receipt_target: Optional[tuple] = None,
-    ) -> Tuple[Repertoire, PlanSummary, dict]:
-        """Append a batch of MANUAL moves in one all-or-nothing persist.
-
-        The manual sibling of ``apply_generation_plan``: the browser plays moves
-        locally (local-first Build) and flushes them as a debounced batch; the
-        server runs NO chess engine. It RE-VALIDATES every move's legality and
-        parentage, RECOMPUTES the persisted flags (``is_mainline`` /
-        ``is_user_prepared_move``) itself rather than trusting the client, FORCES
-        ``source = MANUAL``, dedupes against existing children, and persists once
-        at the very end (a single malformed move raises before anything lands).
-        Returns the repertoire, a summary, and the ``tmp- -> real`` id_map the
-        client uses to reconcile its optimistic nodes.
-
-        Differences from apply-plan, by design: these are hand-played moves, so
-        the source is always MANUAL (apply-plan forbids it as anti-spoof) and a
-        move may parent anywhere in the repertoire — ``parentRef`` resolves
-        against the WHOLE tree, not a single anchor subtree. Per-move flag rules
-        mirror the ``/api/build/add-move`` endpoint (prepared on the owner's
-        turn; the first enabled child of a parent becomes the mainline).
-        """
-        if not isinstance(moves, list):
-            raise ValueError("moves must be a list")
-        if len(moves) > MAX_ADD_MOVES_BATCH:
-            raise ValueError(
-                "too many moves in batch ({0} > {1})".format(
-                    len(moves), MAX_ADD_MOVES_BATCH
-                )
-            )
-
-        repertoire = self._load_repertoire_or_raise(repertoire_id)
-        before = self._node_snapshot(repertoire.root_node)
-        # parentRef / tempId resolve against the whole tree (manual moves can
-        # attach anywhere).
-        nodes_by_id, _ = self._index_subtree(repertoire.root_node)
-
-        temp_to_node: dict = {}
-        seen_temp_ids: set = set()
-        # Moves whose line was deleted by a write this batch was not built on
-        # (the parent is gone): the delete wins, they are skipped, not rejected.
-        self.dropped_temp_ids: list = []
-        # Batch-relative depth: every already-persisted node is a valid anchor at
-        # depth 0, so the cap bounds only how deep THIS batch extends a line. A
-        # long pre-existing repertoire line is never penalised, but a hostile
-        # 500-link chain still can't overrun the recursion limit on the next walk.
-        temp_depth: dict = {}
-
-        summary = PlanSummary()
-        id_map: dict = {}
-        current = None
-        try:
-            for move in moves:
-                current = move.get("tempId") if isinstance(move, dict) else None
-                if not isinstance(move, dict):
-                    raise ValueError("each move must be an object")
-                move_uci = move.get("uci")
-                if not move_uci or not isinstance(move_uci, str):
-                    raise ValueError("each move requires a uci string")
-                temp_id = self._validate_plan_temp_id(
-                    move.get("tempId"), seen_temp_ids, nodes_by_id
-                )
-                seen_temp_ids.add(temp_id)
-                parent_ref = move.get("parentRef")
-                if isinstance(parent_ref, str) and parent_ref not in temp_to_node and parent_ref not in nodes_by_id and (
-                    not parent_ref.startswith("tmp-") or parent_ref in self.dropped_temp_ids
-                ):
-                    self.dropped_temp_ids.append(temp_id)
-                    continue
-                parent = self._resolve_plan_parent(parent_ref, nodes_by_id, temp_to_node)
-
-                is_prepared = parent.side_to_move is repertoire.color
-                existing = child_by_uci(parent, move_uci)
-                if existing is not None:
-                    # Dedupe — parity with add_move's existing-child branch: prepared
-                    # is OR-merged and the prepared tag added once; no new node, no
-                    # added count. A real persisted node is a fresh anchor (depth 0).
-                    existing.is_user_prepared_move = (
-                        existing.is_user_prepared_move or is_prepared
-                    )
-                    if is_prepared and "prepared" not in existing.tags:
-                        existing.tags.append("prepared")
-                    temp_to_node[temp_id] = existing
-                    temp_depth[temp_id] = 0
-                    id_map[temp_id] = existing.id
-                    continue
-
-                child_depth = temp_depth.get(parent_ref, 0) + 1
-                if child_depth > MAX_PLAN_DEPTH:
-                    raise BatchTooDeep(
-                        "batch exceeds the max depth {0} from an existing node".format(
-                            MAX_PLAN_DEPTH
-                        )
-                    )
-
-                # New child — re-validate legality SERVER-SIDE. apply_uci raises on an
-                # illegal/unparseable move, aborting the whole batch before any save.
-                move_obj = self.chess_core.apply_uci(
-                    parent.fen, move_uci, source=MoveSource.MANUAL
-                )
-                # is_mainline / is_user_prepared_move are RECOMPUTED, never trusted
-                # from the client — same rule the add-move endpoint applies.
-                is_mainline = not any(child.is_enabled for child in parent.children)
-                child = OpeningNode(
-                    id=str(uuid.uuid4()),
-                    repertoire_id=repertoire.id,
-                    parent_id=parent.id,
-                    move=move_obj,
-                    fen=move_obj.fen_after,
-                    side_to_move=move_obj.side_to_move.opponent,
-                    is_mainline=is_mainline,
-                    is_user_prepared_move=is_prepared,
-                    tags=["prepared"] if is_prepared else [],
-                    source=MoveSource.MANUAL,
-                )
-                parent.children.append(child)
-                nodes_by_id[child.id] = child
-                temp_to_node[temp_id] = child
-                temp_depth[temp_id] = child_depth
-                id_map[temp_id] = child.id
-                summary.added_nodes += 1
-        except ValueError as exc:
-            # Name the move so the client drops it (and its line) and resends
-            # the rest in one batch instead of one request per move.
-            if isinstance(current, str) and current and not isinstance(exc, BatchTooDeep):
-                raise MoveRejected(current, str(exc)) from exc
-            raise
-
-        receipt = (*receipt_target, {"id_map": id_map}) if receipt_target else None
-        self.repository.save_changed_nodes(repertoire, self._changed_nodes(repertoire, before), receipt=receipt)
-        return repertoire, summary, id_map
+    def _changed_nodes(self, root: OpeningNode, before: dict) -> List[OpeningNode]:
+        """Nodes under ``root`` added or edited since ``before`` was snapshotted."""
+        after = node_snapshot(root)
+        return [node for node in root.walk() if before.get(node.id) != after[node.id]]
 
     @staticmethod
-    def _node_snapshot(root: OpeningNode) -> dict:
-        return {
-            node.id: (
-                node.is_mainline, node.is_user_prepared_move, node.is_enabled,
-                node.maia_probability, node.engine_evaluation, node.source,
-                node.comment, tuple(node.tags), tuple(node.arrows), tuple(node.circles),
-            )
-            for node in root.walk()
-        }
-
-    def _changed_nodes(self, repertoire: Repertoire, before: dict) -> List[OpeningNode]:
-        """Nodes added or edited since ``before`` was snapshotted."""
-        after = self._node_snapshot(repertoire.root_node)
-        return [node for node in repertoire.root_node.walk() if before.get(node.id) != after[node.id]]
+    def _is_off(node: Optional[OpeningNode], nodes_by_id: dict) -> bool:
+        """Switched off itself or under a move that is."""
+        while node is not None:
+            if not node.is_enabled:
+                return True
+            node = nodes_by_id.get(node.parent_id)
+        return False
 
     @staticmethod
     def _index_subtree(anchor: OpeningNode) -> Tuple[dict, dict]:
@@ -497,7 +388,7 @@ class OpeningBuilderService:
 
     def _resolve_plan_parent(
         self, parent_ref, nodes_by_id: dict, temp_to_node: dict
-    ) -> OpeningNode:
+    ) -> Optional[OpeningNode]:
         if not parent_ref or not isinstance(parent_ref, str):
             raise ValueError("planned_add requires a parentRef string")
         # A same-run tempId wins over a node id (they never collide: tmp- prefix).
@@ -536,6 +427,7 @@ class OpeningBuilderService:
         repertoire: Repertoire,
         nodes_by_id: dict,
         depth_by_id: dict,
+        answered: set,
         temp_to_node: dict,
         seen_temp_ids: set,
         summary: PlanSummary,
@@ -551,7 +443,10 @@ class OpeningBuilderService:
         parent = self._resolve_plan_parent(
             change.get("parentRef"), nodes_by_id, temp_to_node
         )
-        if not parent.is_enabled:
+        if parent is None:
+            temp_to_node[temp_id] = None
+            return
+        if self._is_off(parent, nodes_by_id):
             raise ValueError("Enable the branch before generating continuations")
         evaluation = _engine_eval_from_payload(change.get("engineEvaluation"))
         probability = _coerce_plan_probability(change.get("maiaProbability"))
@@ -567,6 +462,9 @@ class OpeningBuilderService:
                 raise ValueError("Generate cannot extend a disabled move")
             self._merge_plan_fields(existing, evaluation, probability, source, summary)
             temp_to_node[temp_id] = existing
+            return
+        if parent.id in answered:
+            temp_to_node[temp_id] = None
             return
 
         child_depth = depth_by_id[parent.id] + 1
@@ -653,144 +551,6 @@ class OpeningBuilderService:
             changed = True
         if changed:
             summary.updated_nodes += 1
-
-    def set_as_mainline(self, repertoire_id: str, node_id: str) -> OpeningNode:
-        repertoire = self._load_repertoire_or_raise(repertoire_id)
-        node = self._find_node_or_raise(repertoire.root_node, node_id)
-        if node.parent_id is None:
-            node.is_mainline = True
-        else:
-            parent = self._find_node_or_raise(repertoire.root_node, node.parent_id)
-            for child in parent.children:
-                child.is_mainline = child.id == node.id
-            node.is_mainline = True
-        self.repository.update_opening_nodes(repertoire_id, [
-            {"id": child.id, "is_mainline": child.is_mainline}
-            for child in (parent.children if node.parent_id is not None else [node])
-        ])
-        return node
-
-    def mark_prepared(self, repertoire_id: str, node_id: str, prepared: bool = True) -> OpeningNode:
-        repertoire = self._load_repertoire_or_raise(repertoire_id)
-        node = self._find_node_or_raise(repertoire.root_node, node_id)
-        node.is_user_prepared_move = prepared
-        self.repository.update_opening_nodes(repertoire_id, [
-            {"id": node.id, "is_user_prepared_move": prepared}
-        ])
-        return node
-
-    def disable_branch(self, repertoire_id: str, node_id: str) -> OpeningNode:
-        return self._set_branch_enabled(repertoire_id, node_id, False)
-
-    def enable_branch(self, repertoire_id: str, node_id: str) -> OpeningNode:
-        return self._set_branch_enabled(repertoire_id, node_id, True)
-
-    def enable_path(self, repertoire_id: str, node_id: str) -> OpeningNode:
-        """Enable one node and its ancestor chain, leaving its subtree as it is:
-        writing a line through a disabled move must not bring back the other
-        lines the user switched off below it."""
-        return self._set_branch_enabled(repertoire_id, node_id, True, subtree=False)
-
-    def _set_branch_enabled(
-        self, repertoire_id: str, node_id: str, enabled: bool, *, subtree: bool = True
-    ) -> OpeningNode:
-        repertoire = self._load_repertoire_or_raise(repertoire_id)
-        node = self._find_node_or_raise(repertoire.root_node, node_id)
-        changed = list(node.walk()) if subtree else ([node] if node.is_enabled != enabled else [])
-        if enabled:
-            # A-02: a node is only reachable through ENABLED ancestors, so
-            # re-enabling a branch also re-enables its ancestor chain. "Enabled"
-            # then means exactly one thing everywhere: the node is trainable again
-            # (health stats and the scheduler agree by construction).
-            current = node
-            while current.parent_id is not None:
-                current = self._find_node_or_raise(repertoire.root_node, current.parent_id)
-                if not current.is_enabled:
-                    changed.append(current)
-        if not changed:
-            return node
-        for target in changed:
-            target.is_enabled = enabled
-        self.repository.update_opening_nodes(
-            repertoire_id, [{"id": target.id, "is_enabled": enabled} for target in changed]
-        )
-        return node
-
-    def add_comment(self, repertoire_id: str, node_id: str, comment: str) -> OpeningNode:
-        repertoire = self._load_repertoire_or_raise(repertoire_id)
-        node = self._find_node_or_raise(repertoire.root_node, node_id)
-        node.comment = comment
-        self.repository.update_opening_nodes(repertoire_id, [{"id": node.id, "comment": comment}])
-        return node
-
-    def add_tag(self, repertoire_id: str, node_id: str, tag: str) -> OpeningNode:
-        repertoire = self._load_repertoire_or_raise(repertoire_id)
-        node = self._find_node_or_raise(repertoire.root_node, node_id)
-        if tag not in node.tags:
-            node.tags.append(tag)
-        self.repository.update_opening_nodes(repertoire_id, [
-            {"id": node.id, "tags_json": json.dumps(node.tags)}
-        ])
-        return node
-
-    def set_annotations(
-        self,
-        repertoire_id: str,
-        node_id: str,
-        arrows: List[str],
-        circles: List[str],
-    ) -> None:
-        self.repository.set_node_annotations(repertoire_id, node_id, list(arrows), list(circles))
-
-    def delete_node(self, repertoire_id: str, node_id: str) -> Optional[str]:
-        repertoire = self._load_repertoire_or_raise(repertoire_id)
-        node = self._find_node_or_raise(repertoire.root_node, node_id)
-        if node.parent_id is None:
-            raise ValueError("cannot delete the root position")
-        parent = self._find_node_or_raise(repertoire.root_node, node.parent_id)
-        removed_ids = [target.id for target in node.walk()]
-        parent.children = [child for child in parent.children if child.id != node_id]
-        delete_repertoire_subtree(self.repository, repertoire_id, removed_ids)
-        return parent.id
-
-    def delete_nodes_batch(self, repertoire_id: str, node_ids: List[str], *, receipt_target: Optional[tuple] = None) -> List[str]:
-        """Delete a batch of subtrees in one load + one persist (local-first flush).
-
-        Idempotent per id: an id that no longer exists — already deleted, or
-        removed as a descendant of an earlier id in the same batch — is skipped,
-        because the client queues deletes optimistically and an over-delete must
-        not fail the whole flush. The root position is never deletable. Returns
-        every removed node id (subtree roots plus their descendants).
-        """
-        if not isinstance(node_ids, list):
-            raise ValueError("node_ids must be a list")
-        if len(node_ids) > MAX_DELETE_NODES_BATCH:
-            raise ValueError(
-                "too many nodes in batch ({0} > {1})".format(
-                    len(node_ids), MAX_DELETE_NODES_BATCH
-                )
-            )
-        repertoire = self._load_repertoire_or_raise(repertoire_id)
-        removed_ids: List[str] = []
-        for node_id in node_ids:
-            if not node_id or not isinstance(node_id, str):
-                raise ValueError("each node id must be a non-empty string")
-            node = repertoire.root_node.find(node_id)
-            if node is None:
-                continue  # already gone — idempotent skip
-            if node.parent_id is None:
-                raise ValueError("cannot delete the root position")
-            parent = repertoire.root_node.find(node.parent_id)
-            if parent is None:
-                continue
-            removed_ids.extend(target.id for target in node.walk())
-            parent.children = [c for c in parent.children if c.id != node_id]
-
-        receipt = (*receipt_target, {"removed_node_ids": removed_ids}) if receipt_target else None
-        delete_repertoire_subtree(
-            self.repository, repertoire_id, removed_ids, receipt=receipt
-        )
-        return removed_ids
 
     def rename_repertoire(self, repertoire_id: str, new_name: str) -> Repertoire:
         cleaned = (new_name or "").strip()

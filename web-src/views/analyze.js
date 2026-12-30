@@ -7,8 +7,8 @@ import { evaluationToWin } from "../explain.js";
 import "./analyze-chart.css";
 import "./analyze-report.css";
 import { createMoveTreeRenderer } from "./shared/movetree.js";
-import { escapePgnValue, extractHeaders, pgnHeaderTags, treeToMovetext } from "../analyze-pgn.js";
-import { paintFindGreat, renderReportBlock, reportGradeOf } from "./analyze-report.js";
+import { escapePgnValue, pgnHeaderTags, treeToMovetext } from "../analyze-pgn.js";
+import { moveRef, paintFindGreat, renderReportBlock, reportGradeOf } from "./analyze-report.js";
 import { createAnalyzePlates } from "./analyze-plates.js";
 import { paintSavedLine } from "./analyze-saved-line.js";
 import { createReviewBar } from "./analyze-review.js";
@@ -16,6 +16,7 @@ import { onTriedGrade } from "../analyze-tried-grade.js";
 import { paintVariationGrade, moveDecoration } from "./analyze-variation-grade.js";
 import { installAnalyzePanes } from "./analyze-panes.js";
 import { startLiveGrades } from "../analyze-live-grades.js";
+import { gradePrepared } from "../prep-match.js";
 
 // The board, the move list, the eval display and the engine's controls are
 // real interface: they keep their own lines, sizes and borders. The marker is
@@ -190,9 +191,9 @@ export function createAnalyzeView({
     const raw = String(point.classification || "").toLowerCase();
     const label = raw ? raw.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : "";
     const glyph = raw ? classBadgeSymbol(point.classification) : "";
-    const san = String(point.san || "?");
-    const moveNo = point.ply > 0 ? `${Math.ceil(point.ply / 2)}${point.ply % 2 ? "." : "…"} ` : "";
-    return html`${moveNo}<b>${san}</b> · ${formatPointEval(point)}${label ? ` · ${glyph} ${label}` : ""}${isCurrent ? " · current" : ""}`;
+    // The game's own numbering: one that starts from a FEN need not start at move 1.
+    const [number, san] = moveRef((analysisState.analysis?.moves || [])[point.ply - 1], point.ply, point.san || "?");
+    return html`${point.ply > 0 ? `${number} ` : ""}<b>${san}</b> · ${formatPointEval(point)}${label ? ` · ${glyph} ${label}` : ""}${isCurrent ? " · current" : ""}`;
   }
 
   // The report's jumps: a move of the game, or the next move of one grade by one
@@ -212,6 +213,12 @@ export function createAnalyzeView({
   // Report and board peeks share the saved game's moves and repertoire cache.
   function renderReport(moves) {
     const analysis = analysisState.analysis || {};
+    // The book landed, or changed, under a review already on screen.
+    if (gradePrepared(analysis, bookReps(), selfSide()) && analysisState.analysisTree) {
+      renderAnalysisTree(analysis.moves);
+      renderEvalChart(analysis.eval_graph);
+      if (/^m/.test(analysisState.analysisCurrentNodeId)) void showAnalysisPly(analysisState.analysisPly);
+    }
     const headers = pgnHeaderTags(analysis.pgn ?? document.getElementById("pgn-input")?.value ?? "");
     report = renderReportBlock(document.getElementById("analysis-summary"), {
       moves,
@@ -362,7 +369,7 @@ export function createAnalyzeView({
     sourcePgn = analysis?.pgn ?? sourcePgn;
     const movetext = treeToMovetext(buildAnalysisTree(analysis?.moves || []).root, sourcePgn);
     if (!movetext) return "";
-    let header = Object.entries(extractHeaders(String(sourcePgn || "")).headers)
+    let header = Object.entries(pgnHeaderTags(sourcePgn))
       .map(([name, value]) => `[${name} "${escapePgnValue(value)}"]`).join("\n");
     if (!header && analysis?.game_id) {
       // A recall has no source PGN. Keep its known tags and starting FEN so
@@ -429,10 +436,6 @@ export function createAnalyzeView({
     if (typeof requestAnimationFrame !== "function") return follow();
     cancelAnimationFrame(followFrame);
     followFrame = requestAnimationFrame(follow);
-  }
-
-  function renderMovePairs(moves) {
-    renderAnalysisTree(moves);
   }
 
   // Stepping the game (a click on a move, ← / →, the chart, the report's key
@@ -918,14 +921,13 @@ export function createAnalyzeView({
   }
 
   function renderAnalysis(payload) {
-    renderMovePairs(payload.moves);
+    gradePrepared(payload, bookReps(), selfSide());
+    renderAnalysisTree(payload.moves);
     renderEvalChart(payload.eval_graph);
     renderReport(payload.moves);
     // The "left prep at" row reads the repertoire trees, which load lazily:
     // repaint once they land, so the report carries it without holding it up.
-    void ensureBookLoaded().then(() => {
-      if (analysisState.analysis === payload) renderReport(payload.moves);
-    }).catch(() => {});
+    void ensureBookLoaded().then(() => { if (analysisState.analysis === payload) renderReport(payload.moves); }).catch(() => {});
   }
 
   return {

@@ -50,6 +50,13 @@ describe("filterLibraryRows (pure predicate)", () => {
     ]);
   });
 
+  it("finds a name without its punctuation or accents", () => {
+    expect(filterLibraryRows(REPS, { query: "caro kann adv" }).map((r) => r.id)).toEqual(["rep-1"]);
+    expect(filterLibraryRows(REPS, { query: "1 d4" }).map((r) => r.id)).toEqual(["rep-3"]);
+    expect(filterLibraryRows([{ id: "g", name: "Grünfeld" }], { query: "grunfeld" })).toHaveLength(1);
+    expect(filterLibraryRows(REPS, { query: " - " })).toHaveLength(3);
+  });
+
   it("matches Shared on own shared rows and on rows shared with the caller", () => {
     const sharedRows = [{ id: "s1", name: "Team prep", color: "white", sharedRow: true }];
     expect(filterLibraryRows(REPS, { filter: "shared" }).map((r) => r.id)).toEqual(["rep-2"]);
@@ -111,7 +118,7 @@ describe("library filter wiring", () => {
       api,
       postJson: vi.fn(),
       setStatus: vi.fn(),
-      localDateString: () => "2026-09-28",
+      playerDayQuery: () => "local_date=2026-09-28&utc_offset=0",
       openTrain: vi.fn(),
       editRepertoire: vi.fn(),
       openRepertoireContextMenu: vi.fn(),

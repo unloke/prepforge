@@ -127,20 +127,28 @@ describe("shared engine assets", () => {
     expect(arrayBuffer).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["network", "http", "stream"])("replays %s errors without refetch", async boundary => {
+  it.each(["network", "http", "stream"])("reports a %s error, then asks again on the next load", async boundary => {
     const f = fixture(), states = [];
-    if (boundary === "network") f.fetchAsset.mockRejectedValue(new Error("offline"));
-    if (boundary === "http") f.fetchAsset.mockResolvedValue(new Response(null, { status: 503 }));
-    if (boundary === "stream") f.fetchAsset.mockResolvedValue(new Response(new ReadableStream({
-      start(controller) { controller.error(new Error("download interrupted")); },
-    })));
+    if (boundary === "network") f.fetchAsset.mockRejectedValueOnce(new Error("offline"));
+    if (boundary === "http") f.fetchAsset.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    if (boundary === "stream") f.fetchAsset.mockResolvedValueOnce(new Response(new ReadableStream({
+      start(controller) { controller.enqueue(bytes.slice(0, 4)); },
+      pull(controller) { controller.error(new Error("download interrupted")); },
+    }, { highWaterMark: 0 })));
+    // Every caller waiting on the same load hears of its failure from one request.
     const pending = f.loadEngineNet("big");
-    await expect(pending).rejects.toBeInstanceOf(EngineAssetError);
-    f.subscribeEngineAsset("big", state => states.push(state));
-    expect(states[0]).toMatchObject({ net: "big", phase: "error", total: 8, error: expect.any(EngineAssetError) });
     expect(f.loadEngineNet("big")).toBe(pending);
-    await expect(f.loadEngineNet("big")).rejects.toBeInstanceOf(EngineAssetError);
+    await expect(pending).rejects.toBeInstanceOf(EngineAssetError);
     expect(f.fetchAsset).toHaveBeenCalledTimes(1);
+    const unsubscribe = f.subscribeEngineAsset("big", state => states.push(state));
+    expect(states).toEqual([expect.objectContaining({ net: "big", phase: "error", total: 8, error: expect.any(EngineAssetError) })]);
+
+    same(await f.loadEngineNet("big"));
+    expect(f.fetchAsset).toHaveBeenCalledTimes(2);
+    // The second download counts from zero, not on top of the broken one's bytes.
+    expect(states.slice(1).map(s => [s.phase, s.loaded, s.error]))
+      .toEqual([["download", 0, null], ["download", 4, null], ["download", 8, null], ["ready", 8, null]]);
+    unsubscribe();
   });
 
   // A device that steps down from the full net keeps none of its 94 MB: the

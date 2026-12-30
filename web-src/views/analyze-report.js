@@ -57,12 +57,11 @@ function sideOfMove(move, ply) {
   return ply % 2 ? "white" : "black";
 }
 
-// "3.Bb5" / "2…Nc6", respecting custom starting positions.
-function moveRef(move, ply) {
-  const side = sideOfMove(move, ply);
-  const number = move?.move_number ?? Math.ceil(ply / 2);
-  return `${number}${side === "black" ? "…" : "."}${move?.san || ""}`;
+// ["3.", "Bb5"] / ["2…", "Nc6"], respecting custom starting positions.
+export function moveRef(move, ply, san = move?.san || "") {
+  return [`${move?.move_number ?? Math.ceil(ply / 2)}${sideOfMove(move, ply) === "black" ? "…" : "."}`, san];
 }
+const moveLabel = (move, ply) => moveRef(move, ply).join("");
 
 // "+1.3" / "−0.4" / "#3" / "1-0": a graph point as players read it (White's view).
 export function formatEval(point) {
@@ -134,7 +133,7 @@ export function reviewMoments(moves = [], evalGraph = [], reps = [], selfSide = 
       return {
         ply,
         side: sideOfMove(move, ply),
-        label: moveRef(move, ply),
+        label: moveLabel(move, ply),
         move,
         grade: marked,
         departure: ply === departure?.ply,
@@ -183,7 +182,7 @@ export function phaseBreakdown(evalGraph, moves = [], positionEvals = {}) {
       label,
       from: inPhase[0].ply,
       to: inPhase[inPhase.length - 1].ply,
-      moves: `${Math.ceil(inPhase[0].ply / 2)}–${Math.ceil(inPhase[inPhase.length - 1].ply / 2)}`,
+      moves: [inPhase[0], inPhase.at(-1)].map((r) => r.move?.move_number ?? Math.ceil(r.ply / 2)).join("–"),
       ...accuracyOf(inPhase),
       errors: Object.fromEntries(SIDES.map((side) => [side, inPhase.filter((r) => r.side === side && ERRORS.has(reportGradeOf(r.move?.classification))).length])),
     }));
@@ -219,7 +218,7 @@ export function prepDeparture(moves = [], reps = [], selfSide = null) {
   if (!preparedMoves.length && !deepest) return null;
   return {
     ply,
-    label: moveRef(move, ply),
+    label: moveLabel(move, ply),
     move,
     repName: best.rep.name || "",
     repId: best.rep.id || null,
@@ -256,7 +255,7 @@ export function buildGameReport({ moves = [], evalGraph = [], positionEvals = {}
   return {
     from: Number(moves[0].ply),
     to: Number(moves.at(-1).ply),
-    errors: plies(evalGraph, moves, positionEvals).filter((r) => ERRORS.has(reportGradeOf(r.move?.classification))).map((r) => ({ ply: r.ply, side: r.side, grade: reportGradeOf(r.move.classification), label: moveRef(r.move, r.ply), loss: r.loss })),
+    errors: plies(evalGraph, moves, positionEvals).filter((r) => ERRORS.has(reportGradeOf(r.move?.classification))).map((r) => ({ ply: r.ply, side: r.side, grade: reportGradeOf(r.move.classification), label: moveLabel(r.move, r.ply), loss: r.loss })),
     sides: Object.fromEntries(
       SIDES.map((side) => [side, {
         name: known(side === "white" ? headers.White || names.white : headers.Black || names.black),

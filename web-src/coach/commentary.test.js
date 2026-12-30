@@ -183,11 +183,11 @@ describe("buildCommentary", () => {
 describe("the opponent's move, read for the user", () => {
   const afterNf3 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2";
 
-  it("gives a slip the reason the user's own error would get, then the reply that punishes it", () => {
+  it("gives a slip the reason the user's own error would get, the punishing reply included", () => {
     const f = scenario({ fen: afterNf3, san: "Qh4", best: "Nc6", before: 30, after: 900, playedLine: ["Nxh4"] });
     const read = buildOpponentCommentary(f, { selfSide: "white" });
-    expect(read.prose).toBe(`${buildCommentary(f, { selfSide: "black" }).prose} Punish it with 3.Nxh4 and you're winning.`);
-    expect(read.prose).toBe("Blunder. Qh4 leaves the queen on h4 open to the knight on f3. Nc6 was the move. Punish it with 3.Nxh4 and you're winning.");
+    expect(read.prose).toBe(`${buildCommentary(f, { selfSide: "black" }).prose} You're winning.`);
+    expect(read.prose).toBe("Blunder. Qh4 loses the queen after 3.Nxh4. Nc6 was the move. You're winning.");
     expect(read.tone).toBe("good");
   });
 
@@ -225,7 +225,7 @@ describe("the opponent's move, read for the user", () => {
     const f = scenario({ fen: afterNf3, san: "a6", best: "Nc6", before: 30, after: 160, playedLine: ["Nxe5"] });
     const read = buildOpponentCommentary(f, { selfSide: "white" });
     expect(read.prose.startsWith(buildCommentary(f, { selfSide: "black" }).prose)).toBe(true);
-    expect(read.prose).toMatch(/ Punish it with 3\.Nxe5 and you're (slightly|clearly) better\.$/);
+    expect(read.prose).toMatch(/loses a pawn after 3\.Nxe5\. .* You're (slightly|clearly) better\.$/);
   });
 
   it("calls out a move that walks into mate", () => {
@@ -355,11 +355,26 @@ function fromRead(fen, uci, before, after) {
 }
 const read = (...a) => buildCommentary(fromRead(...a), { selfSide: "white" }).prose;
 
+it("does not call a pawn won that the line gives straight back", () => {
+  // 1.d4 d5 2.Nf3 c5 3.dxc5 e6 4.e4 Bxc5
+  const fen = "rnbqkbnr/pp2pppp/8/2pp4/3P4/5N2/PPP1PPPP/RNBQKB1R w KQkq - 0 3";
+  const best = { cp: 60, mate: null, pv: ["d4c5", "e7e6", "e2e4", "f8c5", "e4d5", "e6d5", "f1b5", "b8c6"] };
+  expect(read(fen, "d4c5", best, { cp: -60, mate: null, pv: best.pv.slice(1) })).not.toMatch(/wins/);
+  const kept = ["e7e6", "b2b4", "a7a5", "c2c3", "g8f6", "e2e3"];
+  expect(read(fen, "d4c5", { ...best, pv: ["d4c5", ...kept] }, { cp: -60, mate: null, pv: kept })).toMatch(/dxc5 wins a pawn/);
+});
+
 describe("mate lines", () => {
   it("writes out the whole missed mate", () => {
     const prose = read("r1bq1rk1/pppp2p1/2n4p/2bNppN1/2B5/8/PPPP1PPP/R1BQK2R w KQ - 0 9", "d5c7",
       { cp: null, mate: 2, pv: ["d5e7", "g8h8", "e7g6"] }, { cp: -425, mate: null, pv: ["g8h8", "d1h5", "d7d5", "c4d5"] });
-    expect(prose).toBe("Mistake. Nxc7+ misses mate in two: 9.Ne7+ Kh8 10.Ng6#.");
+    expect(prose).toBe("Missed win. Ne7+ was mate in 2: 9.Ne7+ Kh8 10.Ng6#.");
+  });
+
+  it("says a mate in one was missed instead of praising the move played", () => {
+    const prose = read("r6k/1p4pp/2pb4/p7/2RP2b1/1P4P1/P4rBK/5q2 b - - 0 1", "f2f5",
+      { cp: null, mate: 1, pv: ["f1g2"] }, { cp: -900, mate: null, pv: ["g2f1", "f5f1"] });
+    expect(prose).toBe("Missed win. Qxg2# was mate.");
   });
 
   it("writes out the whole mate an error allows, ahead of a higher-scored reason", () => {

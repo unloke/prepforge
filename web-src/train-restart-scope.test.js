@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeDocument, setup } from "./controllers/train-home.fixture.js";
-vi.mock("./core/api.js", async (orig) => ({ ...await orig(), api: vi.fn(), localDateString: vi.fn() }));
+vi.mock("./core/api.js", async (orig) => ({ ...await orig(), api: vi.fn(), playerDayQuery: vi.fn() }));
 vi.mock("./train-play.js", async (orig) => ({ ...await orig(), confirmAbandonGame: vi.fn() }));
 vi.mock("./controllers/train-session.js", () => import("./controllers/train-session.fixture.js"));
 vi.mock("./account-entry.js", async (orig) => ({ ...await orig(), ensureSession: vi.fn(async () => true) }));
@@ -35,5 +35,12 @@ describe("Again keeps the finished run's scope", () => {
     const { deps } = setup({ currentView: "train", trainMode: "all_lines", trainingRepertoireId: "rep-2", trainResult: { mode: "all_lines" } });
     await doc.getElementById("train-summary-new").click();
     await vi.waitFor(() => expect(deps.startTraining).toHaveBeenCalledWith("all_lines", expect.objectContaining({ repertoireId: "rep-2" })));
+  });
+
+  it("finds another random position after a Random game", async () => {
+    const { deps } = setup({ currentView: "train", trainMode: "play", play: { active: false, luckyReason: "titled-game" }, trainResult: { mode: "play" } });
+    await doc.getElementById("train-summary-new").click();
+    await vi.waitFor(() => expect(deps.onFeelingLucky).toHaveBeenCalledOnce());
+    expect(deps.startPlaySessionTracked).not.toHaveBeenCalled();
   });
 });

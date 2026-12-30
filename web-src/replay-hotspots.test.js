@@ -21,7 +21,16 @@ function game(extra = {}) {
   };
 }
 
+// A departure is a hotspot from its second game on.
+const twice = (...games) => games.flatMap((g) => [g, g]);
+
 describe("aggregateReplayHotspots", () => {
+  it("does not call a single game a hotspot", () => {
+    const alone = game({ lichess_id: "solo", expected_move_uci: "c6c5" });
+    expect(aggregateReplayHotspots([alone])).toEqual([]);
+    expect(aggregateReplayHotspots([alone, ...twice(game())]).map((spot) => spot.count)).toEqual([2]);
+  });
+
   it("ignores games that stayed in prep or had no repertoire", () => {
     const stayed = game({ departure_reason: "game_stayed_in_preparation" });
     const none = game({ departure_reason: "no_repertoire" });
@@ -63,9 +72,9 @@ describe("aggregateReplayHotspots", () => {
     const otherKind = game({ lichess_id: "k", departure_reason: "opponent_unprepared_branch" });
     const otherRep = game({ lichess_id: "r", repertoire_id: "rep-2" });
     const otherOpponentMove = { ...otherKind, departure_move_uci: "e7e6" };
-    const hotspots = aggregateReplayHotspots([base, otherMove, otherPosition, otherKind, otherOpponentMove, otherRep]);
+    const hotspots = aggregateReplayHotspots(twice(base, otherMove, otherPosition, otherKind, otherOpponentMove, otherRep));
     expect(hotspots).toHaveLength(5);
-    expect(hotspots[0].entries.map(({ game: entry }) => entry.lichess_id)).toEqual(["g1", "m"]);
+    expect(hotspots[0].entries.map(({ game: entry }) => entry.lichess_id)).toEqual(["g1", "g1", "m", "m"]);
   });
 
   it("merges transpositions through separate repertoire nodes", () => {
@@ -81,47 +90,46 @@ describe("aggregateReplayHotspots", () => {
     const b = game({ last_matched_node_id: null, departure_move_uci: null });
     expect(aggregateReplayHotspots([a, b])).toHaveLength(1);
     const c = game({ last_matched_node_id: null, departure_move_uci: null, departure_ply: 6 });
-    expect(aggregateReplayHotspots([a, c])).toHaveLength(2);
+    expect(aggregateReplayHotspots(twice(a, c))).toHaveLength(2);
   });
 
   it("sorts by count, then user errors before opponent departures, then worst score first", () => {
-    const solo = game({ lichess_id: "solo", expected_move_uci: "c6c5" });
+    const other = game({ lichess_id: "other", expected_move_uci: "c6c5" });
     const pairA = game({ lichess_id: "pa1" });
     const pairB = game({ lichess_id: "pa2" });
     const oppPairA = game({ lichess_id: "op1", departure_reason: "opponent_unprepared_branch", result: "1-0" });
     const oppPairB = game({ lichess_id: "op2", departure_reason: "opponent_unprepared_branch", result: "1-0" });
-    const hotspots = aggregateReplayHotspots([solo, oppPairA, pairA, oppPairB, pairB]);
-    expect(hotspots.map((h) => h.kind)).toEqual(["user-error", "left-prep", "user-error"]);
-    expect(hotspots[0].count).toBe(2);
-    expect(hotspots[2].count).toBe(1);
+    const hotspots = aggregateReplayHotspots([...twice(other), oppPairA, pairA, oppPairB, pairB, pairA]);
+    expect(hotspots.map((h) => h.kind)).toEqual(["user-error", "user-error", "left-prep"]);
+    expect(hotspots.map((h) => h.count)).toEqual([3, 2, 2]);
     // Same count and kind: the worse score comes first.
     const worse = game({ lichess_id: "w1", expected_move_uci: "e7e5", result: "1-0" }); // loss for black user
     const better = game({ lichess_id: "b1", expected_move_uci: "g8f6", result: "0-1" }); // win
-    const sorted = aggregateReplayHotspots([better, worse]);
+    const sorted = aggregateReplayHotspots(twice(better, worse));
     expect(sorted[0].scorePct).toBeLessThan(sorted[1].scorePct);
     expect(sorted[0].sampleGame.lichess_id).toBe("w1");
   });
 
   it("resolves results from the user's own colour", () => {
     const whiteWin = game({ user_color: "white", result: "1-0" });
-    const [hotspot] = aggregateReplayHotspots([whiteWin]);
-    expect(hotspot.wins).toBe(1);
+    const [hotspot] = aggregateReplayHotspots(twice(whiteWin));
+    expect(hotspot.wins).toBe(2);
     expect(hotspot.scorePct).toBe(100);
     const whiteLoss = game({ user_color: "white", result: "0-1" });
-    expect(aggregateReplayHotspots([whiteLoss])[0].losses).toBe(1);
+    expect(aggregateReplayHotspots(twice(whiteLoss))[0].losses).toBe(2);
   });
 });
 
 it("counts results per normalized player even for the same position", () => {
   const spots = aggregateReplayHotspots([game({ source_account: "Mine" }),
     game({ source_account: " mine ", lichess_id: "g2" }),
-    game({ source_account: "Guest", result: "1-0" })]);
-  expect(spots).toMatchObject([{ source: "Mine", wins: 2, count: 2 }, { source: "Guest", losses: 1, count: 1 }]);
+    ...twice(game({ source_account: "Guest", result: "1-0" }))]);
+  expect(spots).toMatchObject([{ source: "Guest", losses: 2, count: 2 }, { source: "Mine", wins: 2, count: 2 }]);
 });
 
 it("counts unfinished departures without awarding half a point", () => {
   const pending = game({ result: "*" });
-  expect(aggregateReplayHotspots([pending])[0]).toMatchObject({ count: 1, draws: 0, finished: 0, scorePct: null });
+  expect(aggregateReplayHotspots(twice(pending))[0]).toMatchObject({ count: 2, draws: 0, finished: 0, scorePct: null });
   expect(aggregateReplayHotspots([pending, game(), game({ result: "1/2-1/2" })])[0])
     .toMatchObject({ count: 3, draws: 1, wins: 1, finished: 2, scorePct: 75 });
 });

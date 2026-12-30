@@ -9,7 +9,7 @@ describe("overflow menu", () => {
     { action: "train", label: "Train this repertoire" },
     { action: "rename", label: "Rename...", group: 1 },
     { action: "share", label: "Share...", group: 1 },
-    { action: "delete", label: "Delete...", danger: true, group: 2 },
+    { action: "delete", label: "Delete", danger: true, group: 2 },
   ];
 
   it("heads the sheet with the object it acts on and splits groups", () => {

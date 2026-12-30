@@ -1,7 +1,8 @@
 // A phone runs one Stockfish. The Explorer's row evals used to start a second
 // worker at interactive priority: it took the only engine and kept it warm, so
 // the engine's own lines sat on "Calculating…" for as long as the Explorer had
-// rows. With one engine the rows read their evals from the engine's lines.
+// rows. Then the rows read their evals from the engine's lines, which score one
+// move of six: a column of dashes. With one engine there is no Eval column.
 import { beforeEach, expect, it, vi } from "vitest";
 
 const budget = { limit: 1 };
@@ -24,7 +25,9 @@ vi.mock("./undo.js", () => ({ showUndoToast: vi.fn() }));
 vi.mock("./build-live.js", () => ({ createBuildLive: () => ({}) }));
 
 const row = { dataset: { uci: "e2e4" } };
+const shown = new Set();
 const rows = {
+  classList: { toggle: (name, on) => (on ? shown.add(name) : shown.delete(name)) },
   dataset: { fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" },
   querySelectorAll: () => [row],
 };
@@ -42,16 +45,17 @@ beforeEach(() => {
   explorerEvalEngine.stop();
 });
 
-it("starts no second engine on a one-engine device and paints the rows from the engine's lines", async () => {
+it("starts no second engine on a one-engine device, and shows no Eval column there", async () => {
   budget.limit = 1;
   await explorerEvalEngine.sync();
   expect(createEngineProvider).not.toHaveBeenCalled();
-  expect(paintExplorerEvals).toHaveBeenLastCalledWith(lines, lines);
+  expect(shown.has("has-eval")).toBe(false);
 });
 
 it("keeps the row-eval worker where the device runs two engines", async () => {
   budget.limit = 2;
   await explorerEvalEngine.sync();
   expect(createEngineProvider).toHaveBeenCalledTimes(1);
+  expect(shown.has("has-eval")).toBe(true);
   expect(paintExplorerEvals.mock.calls.at(-1)[0]).not.toBe(lines);
 });

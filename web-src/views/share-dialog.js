@@ -17,7 +17,7 @@ const grantTarget = (key) => {
 const EMPTY_DRAFT = { target: "", person: "", role: "view" };
 
 // Pure view model: what the dialog shows for this access state.
-export function shareDialogModel({ name, state, teams = [], origin = "", error = "", draft = EMPTY_DRAFT }) {
+export function shareDialogModel({ name, state, teams = [], origin = "", error = "", copied = false, draft = EMPTY_DRAFT }) {
   const sharedTeams = new Set(state.grants.filter((g) => g.team_id).map((g) => g.team_id));
   const link = state.link || {};
   return {
@@ -33,6 +33,7 @@ export function shareDialogModel({ name, state, teams = [], origin = "", error =
       on: !!link.share_enabled,
       role: link.share_role || "view",
       url: link.share_enabled && link.url ? `${origin}${link.url}` : null,
+      copied,
     },
     error,
     draft,
@@ -75,7 +76,7 @@ export function shareDialogBodyHtml(model) {
         </div>
         ${link.url ? html`<div class="share-link-url">
           <input type="text" readonly value="${link.url}" data-link-url aria-label="Share link" />
-          <button class="btn" type="button" data-action="copy" data-focus="copy">Copy</button>
+          <button class="btn" type="button" data-action="copy" data-focus="copy">${link.copied ? "Copied" : "Copy"}</button>
         </div>` : ""}
       </div>
     </div>
@@ -89,7 +90,7 @@ export function shareDialogBodyHtml(model) {
 //   ui.render(model), ui.nextAction() -> Promise<{type, ...}|null>, ui.selectUrl(), ui.close()
 // Returns whether anything changed, so the caller can refresh the Library.
 export async function runShareDialog(repertoireId, {
-  name, api, postJson, origin, copyText, confirm, setStatus, setStatusError, loadTeams, ui,
+  name, api, postJson, origin, copyText, confirm, setStatusError, loadTeams, ui,
 }) {
   const statePath = `/api/repertoires/access?repertoire_id=${encodeURIComponent(repertoireId)}`;
   let state;
@@ -104,10 +105,11 @@ export async function runShareDialog(repertoireId, {
   let error = "";
   let draft = EMPTY_DRAFT;
   let changed = false;
+  let selectLink = false;
+  let copied = false; // said on the Copy button: a status line is under the dialog
   const send = async (path, body) => {
     try {
       const reply = await postJson(path, { repertoire_id: repertoireId, ...body });
-      error = "";
       changed = true;
       return reply;
     } catch (err) {
@@ -127,14 +129,19 @@ export async function runShareDialog(repertoireId, {
     if (!state.link?.url) return;
     try {
       await copyText(`${origin}${state.link.url}`);
-      setStatus("Link copied");
+      copied = true;
     } catch (_) {
-      ui.selectUrl?.(); // clipboard blocked: the link stays selected to copy by hand
+      selectLink = true; // clipboard blocked: the link is selected to copy by hand
     }
   };
   try {
     for (;;) {
-      ui.render(shareDialogModel({ name, state, teams, origin, error, draft }));
+      // What a render did not get to show waits for the next one.
+      if (ui.render(shareDialogModel({ name, state, teams, origin, error, copied, draft })) !== false) {
+        if (selectLink) ui.selectUrl?.();
+        error = "";
+        copied = selectLink = false;
+      }
       const action = await ui.nextAction();
       if (!action || action.type === "done") break;
       if (action.type === "add") {
@@ -196,16 +203,34 @@ export async function runShareDialog(repertoireId, {
 // DOM implementation of `ui` for runShareDialog.
 export function createShareDialogUi() {
   const dialog = modalDialog("share-modal", { "aria-label": "Share repertoire" });
-  let pending = null;
+  let waiting = null; // nextAction()'s resolver
+  let running = null; // the action being saved
+  const queue = []; // what was picked meanwhile
+  let shown = EMPTY_DRAFT; // the add row as last rendered or submitted
   let close = null;
   const resolveWith = (value) => {
-    const fn = pending;
-    pending = null;
-    fn?.(value);
+    if (waiting) {
+      running = value;
+      waiting(value);
+      waiting = null;
+    } else if (![running, ...queue].some((one) => JSON.stringify(one) === JSON.stringify(value))) {
+      queue.push(value); // a second press of the same control is not a second change
+    }
   };
   const field = (sel) => dialog.querySelector(sel);
+  const readDraft = () => (field("[data-share-person]") ? {
+    target: field("[data-share-target]")?.value || "",
+    person: field("[data-share-person]").value,
+    role: field("[data-share-add-role]").value,
+  } : null);
   return {
     render(model) {
+      // A queued change is still on screen; the reply to it brings the next render.
+      if (queue.length) return false;
+      // An address typed while something else was saving is not part of that reply.
+      const typed = readDraft();
+      if (typed && Object.keys(shown).some((key) => typed[key] !== shown[key])) model = { ...model, draft: typed };
+      shown = model.draft;
       // A re-render replaces the controls: keep focus on the same control.
       const focusKey = document.activeElement?.closest?.("[data-focus]")?.dataset.focus;
       dialog.innerHTML = shareDialogBodyHtml(model);
@@ -216,12 +241,8 @@ export function createShareDialogUi() {
       });
       field("[data-share-add]").addEventListener("submit", (event) => {
         event.preventDefault();
-        resolveWith({
-          type: "add",
-          target: target?.value || "",
-          person: person.value,
-          role: field("[data-share-add-role]").value,
-        });
+        shown = readDraft();
+        resolveWith({ type: "add", ...shown });
       });
       dialog.querySelectorAll("[data-grant-role]").forEach((sel) => {
         sel.addEventListener("change", () => resolveWith({ type: "role", key: sel.dataset.grantRole, role: sel.value }));
@@ -244,10 +265,16 @@ export function createShareDialogUi() {
       } else {
         ((keep && !keep.hidden && keep) || (person.hidden ? done : person)).focus();
       }
+      return true;
     },
     nextAction() {
+      running = null;
+      if (queue.length) {
+        running = queue.shift();
+        return Promise.resolve(running);
+      }
       return new Promise((resolve) => {
-        pending = resolve;
+        waiting = resolve;
       });
     },
     selectUrl() {

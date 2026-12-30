@@ -8,10 +8,13 @@ the workspace tests: FastAPI user -> ``current_owner`` bridge -> SQLAlchemy repo
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
 from review_fixture import review_inputs
 
 from api_helpers import csrf_headers
+from prepforge_chess.api.db import make_engine
 from prepforge_chess.core import pgn as pgn_format
+from prepforge_chess.storage import sa_tables as t
 
 
 def test_analyze_prepare_rejects_oversized_pgn(client):
@@ -100,6 +103,16 @@ def test_prepare_returns_archive_metadata_without_engine_inputs(client):
     assert body["game_id"]
     assert body["pgn"].strip().endswith("1. e4 e5 2. Nf3 Nc6 *")
     assert '[White "Alice"]' in body["pgn"]
+
+
+def test_a_batch_names_the_word_it_cannot_read_and_stores_only_whole_games(client):
+    _register(client, "a@example.com")
+    r = client.post("/api/analyze/prepare", headers=csrf_headers(client), json={"mode": "multi", "pgn": (
+        '[White "A"]\n\n1. e4 e5 2. Sf3 *\n\n[White "B"]\n\n1. e4 e5 (1... c5 2. --) 2. Nf3 *')})
+    assert r.status_code == 200, r.text
+    first, second = r.json()["import_summary"]["games"]
+    assert (first["status"], first["error"]) == ("failed", "Unreadable move 2. Sf3")
+    assert (second["status"], second["left_out"]) == ("imported", ["2. --"])
 
 
 def test_prepare_names_the_saved_analysis_a_repeat_run_can_reopen(client):
@@ -275,6 +288,19 @@ def test_analysis_lookup_by_lichess_id_filters_before_paging_and_is_owner_scoped
     assert [row["game_id"] for row in client.get(query).json()["analyses"]] == [prepared["game_id"]]
 
 
+def test_a_game_that_runs_past_move_fifty_without_a_capture_is_saved(client):
+    # The browser counts the halfmove clock on past 100; the server's board stops there.
+    _register(client, "fifty@x.com")
+    shuffle = ["Nf3", "Nf6", "Ng1", "Ng8"]
+    prepared = _prepare(client, " ".join(shuffle[i % 4] for i in range(110)))
+    assert len(prepared["positions"]) == 111
+    prepared["positions"] = [" ".join([*fen.split()[:4], str(ply), fen.split()[5]])
+                             for ply, fen in enumerate(prepared["positions"])]
+    saved = _classify_save(client, prepared)
+    assert saved.status_code == 200, saved.text
+    assert len(saved.json()["moves"]) == 110
+
+
 def test_classify_save_rejects_missing_game_id(client):
     _register(client, "a@example.com")
     r = client.post(
@@ -310,6 +336,9 @@ def test_delete_analysis_removes_it_from_history_and_recall(client):
         ).status_code
         == 404
     )
+    # Nothing of the game stays behind in the database.
+    with make_engine().connect() as conn:
+        assert conn.scalar(select(func.count()).select_from(t.games)) == 0
 
 
 def test_delete_analysis_requires_csrf(client):
@@ -335,16 +364,14 @@ def test_delete_analysis_is_owner_scoped(client):
     assert client.get("/api/analyses").json()["analyses"] == []
 
 
-def test_delete_analysis_keeps_the_game_row(client):
-    """The PGN is the user's; only the server-side analysis is removed. A later
-    analyze of the same PGN re-imports onto the same game rather than forking
-    a new row."""
+def test_a_deleted_game_can_be_analyzed_again(client):
     _register(client, "a@example.com")
     prepared = _prepare(client)
     _classify_save(client, prepared)
     client.delete(f"/api/analyses/{prepared['game_id']}", headers=csrf_headers(client))
     again = _prepare(client)
-    assert again["game_id"] == prepared["game_id"]
+    assert _classify_save(client, again).status_code == 200
+    assert [a["game_id"] for a in client.get("/api/analyses").json()["analyses"]] == [again["game_id"]]
 
 
 def test_classify_save_rejects_empty_positions(client):

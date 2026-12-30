@@ -33,9 +33,9 @@ const api = (path) => {
   if (path.startsWith("/api/csrf")) return { csrf_token: "x" };
   if (path.startsWith("/api/repertoires")) {
     return { repertoires: [
-      { id: "rep-1", name: "Caro-Kann: Advance", color: "black", is_active: true, health: { trainable: 10, mastered: 3, weak: 2, due: 4, learning: 1, untrained: 0, mastery_pct: 30 } },
-      { id: "rep-2", name: "London System", color: "white", is_active: true, health: { trainable: 8, mastered: 5, weak: 1, due: 1, learning: 1, untrained: 0, mastery_pct: 62 } },
-      { id: "rep-empty", name: "Just started", color: "black", is_active: true, health: { trainable: 0, mastered: 0, weak: 0, due: 0, learning: 0, untrained: 0, mastery_pct: 0 } },
+      { id: "rep-1", name: "Caro-Kann: Advance", color: "black", is_active: true, health: { trainable: 10, mastered: 3, weak: 2, due: 4, learning: 1, untrained: 0 } },
+      { id: "rep-2", name: "London System", color: "white", is_active: true, health: { trainable: 8, mastered: 5, weak: 1, due: 1, learning: 1, untrained: 0 } },
+      { id: "rep-empty", name: "Just started", color: "black", is_active: true, health: { trainable: 0, mastered: 0, weak: 0, due: 0, learning: 0, untrained: 0 } },
     ], shared: [] };
   }
   if (path.startsWith("/api/train/smart/summary")) {
@@ -266,7 +266,7 @@ async function runViewport(vp) {
       { key: "polish", label: "Polish", title: "Kept warm with an occasional rep" },
     ],
     counts: { weak: 1, due: 1, new: 1, polish: 1 },
-    health: { trainable: 4, mastered: 0, weak: 1, due: 1, learning: 0, untrained: 2, mastery_pct: 0 },
+    health: { trainable: 4, mastered: 0, weak: 1, due: 1, learning: 0, untrained: 2 },
     cards: CARDS,
   });
   await page.route("**/api/train/smart/start", (route) => {

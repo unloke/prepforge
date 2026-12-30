@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from api_helpers import csrf_headers
+from api_helpers import csrf_headers, store_node
 
 
 def _answered_now() -> str:
@@ -119,7 +119,7 @@ def test_new_user_sees_empty_owner_scoped_workspace(client):
 def test_repertoire_listing_carries_only_what_a_row_draws(client):
     """The listing is the most-fetched API response (several times per boot), so
     it ships the row's fields and nothing else. root_fen/notes/tags were never
-    read by the app; the health badge keeps its counts but not its cache
+    read by the app; the health badge is its counts and nothing
     bookkeeping (computed_at/revision) or the undrawn shallow-line count."""
     _register(client, "trim@example.com", display_name="Trim")
     client.post(
@@ -128,11 +128,10 @@ def test_repertoire_listing_carries_only_what_a_row_draws(client):
         headers=csrf_headers(client),
     )
     rep = client.get("/api/repertoires").json()["repertoires"][0]
-    assert set(rep) == {"id", "name", "color", "health", "recall_pct", "is_active", "shared"}
+    assert set(rep) == {"id", "name", "color", "health", "recall_pct", "is_active", "shared", "unread"}
     health = rep["health"]
     if health is not None:
-        assert set(health) == {"trainable", "untrained", "learning", "weak", "due", "mastered", "computed_at"}
-        assert "revision" not in health and "shallow_lines" not in health
+        assert set(health) == {"trainable", "untrained", "learning", "weak", "due", "mastered"}
 
 
 def test_dashboard_recap_counts_this_weeks_reviews(client):
@@ -213,9 +212,49 @@ def test_dashboard_recap_uses_library_mastery_buckets(client):
     library = client.get("/api/repertoires").json()["repertoires"][0]["health"]
     assert (library["mastered"], library["weak"]) == (1, 0)
 
-    repo.update_opening_nodes(rep_id, [{"id": added["selected_node_id"], "is_enabled": False}])
+    # A holiday later its review is due. That is not forgetting it.
+    repo.save_training_progress(rep_id, replace(
+        progress, attempts=20, correct_attempts=8, state=2, stability=30.0, difficulty=5.0,
+        due_at=datetime.now(timezone.utc) - timedelta(days=3),
+    ), owner_user_id=owner)
+    home = client.get("/api/dashboard").json()
+    assert (home["recap"]["mastered_now"], home["due_reviews"]) == (1, 1)
+    colour = client.get("/api/train/mastery", params={"repertoire_id": rep_id}).json()
+    assert colour["mastery"] == {added["selected_node_id"]: "due"}
+    assert colour["solid"] == [added["selected_node_id"]]
+
+    store_node(repo, added["selected_node_id"], is_enabled=0)
     recap = client.get("/api/dashboard").json()["recap"]
     assert (recap["mastered_now"], recap["weak_now"]) == (0, 0)
+
+
+def test_today_counts_what_train_would_ask_shared_repertoires_included_and_a_shared_move_once(client):
+    _register(client, "coach-shares@example.com", display_name="Coach")
+    ids = [client.post("/api/repertoires/import-pgn", json={"pgn": "1. e4 e5 2. Nf3 *", "name": name, "color": "white"},
+                       headers=csrf_headers(client)).json()["repertoire_id"] for name in ("One", "Two")]
+    assert client.get("/api/dashboard").json()["new_moves"] == 2  # the same two moves in both
+    from prepforge_chess.api import main
+
+    player = TestClient(main.app)
+    _register(player, "player@example.com", display_name="Player")
+    assert player.get("/api/dashboard").json()["new_moves"] == 0
+    assert client.post("/api/repertoires/access", json={
+        "repertoire_id": ids[0], "person": "player@example.com", "role": "view"}, headers=csrf_headers(client)).status_code == 200
+    home = player.get("/api/dashboard").json()
+    assert (home["repertoires"], home["new_moves"], home["weak"]) == (0, 2, 0)
+    summary = player.get("/api/train/smart/summary", params={"mixed": True, "preview": True}).json()
+    assert summary["health"]["untrained"] == home["new_moves"]
+
+
+def test_the_library_lists_the_repertoire_edited_last_first(client):
+    _register(client, "order@example.com", display_name="Order")
+    made = [client.post("/api/repertoires/create", json={"name": name, "color": "white"},
+                        headers=csrf_headers(client)).json() for name in ("Older", "Newer")]
+    names = lambda: [row["name"] for row in client.get("/api/repertoires").json()["repertoires"]]  # noqa: E731
+    assert names() == ["Newer", "Older"]
+    client.post("/api/build/edits", json={"repertoire_id": made[0]["repertoire_id"], "since": 0, "ops": [
+        {"id": "tmp-1", "do": "add", "parent": made[0]["selected_node_id"], "uci": "e2e4"}]}, headers=csrf_headers(client))
+    assert names() == ["Older", "Newer"]
 
 
 def test_dashboard_recap_keeps_reviews_of_deleted_moves(client):
@@ -721,7 +760,6 @@ def test_add_moves_appends_batch_and_returns_id_map(client):
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["nodes_total"] == 3  # root + 2 moves
-    assert body["summary"]["added_nodes"] == 2
     id_map = body["id_map"]
     assert set(id_map) == {"tmp-1", "tmp-2"}
     by_id = {n["id"]: n for n in body["nodes"]}

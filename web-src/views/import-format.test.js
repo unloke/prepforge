@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import {
   isPackageJsonFilename,
   MALFORMED_JSON_IMPORT_ERROR,
+  repertoirePackages,
 } from "./import-format.js";
 
 describe("isPackageJsonFilename", () => {
@@ -39,6 +40,13 @@ describe("isPackageJsonFilename", () => {
     // Even a file literally named after its content cannot flip the decision: only the
     // extension matters, so the malformed-JSON error below can only come from .json files.
     expect(isPackageJsonFilename("looks-like-json")).toBe(false);
+  });
+
+  it("finds the packages inside an account's own export", () => {
+    const one = { kind: "prepforge.repertoire", nodes: [] };
+    expect(repertoirePackages(one)).toEqual([one]);
+    expect(repertoirePackages({ account: { id: "u" }, repertoires: [one, one] })).toEqual([one, one]);
+    expect(repertoirePackages({ account: { id: "u" }, repertoires: [] })).toEqual([]);
   });
 
   it("exposes a clear malformed-package message", () => {

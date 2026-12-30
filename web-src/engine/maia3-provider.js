@@ -7,6 +7,7 @@
 //
 // Deliberately imports NO onnxruntime-web here — only the worker does — so the provider
 // (and its request/recovery logic) is unit-testable in node against a fake worker.
+import { reportGivenUp } from "../core/problem-report.js";
 import { assertManifestContract } from "./maia3-tokenizer.js";
 
 // The manifest is small and ships in-image; the .onnx weights are CDN/object-store
@@ -527,8 +528,9 @@ class Maia3Provider {
     this._failAllPending(err);
   }
 
-  // Capture a failure for Settings to surface. Best-effort and never throws.
+  // Capture a failure for Settings and the server log. Best-effort and never throws.
   _recordError(err, phase) {
+    reportGivenUp("engine-failed", err);
     this._lastError = {
       message: (err && err.message) || String(err) || "unknown error",
       phase,

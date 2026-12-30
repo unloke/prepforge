@@ -33,6 +33,17 @@ def test_activity_authors_and_unread_cursor_are_per_user(world):
     assert _revert(w, rev, "outsider").status_code == 404
 
 
+def test_a_delete_names_the_move_it_cut(world):
+    w = world
+    e5 = _post(w["c"]["owner"], "/api/build/add-move", {
+        "repertoire_id": w["rep"], "parent_node_id": w["e4"], "move_uci": "e7e5"}).json()["selected_node_id"]
+    _post(w["c"]["owner"], "/api/build/add-move", {"repertoire_id": w["rep"], "parent_node_id": e5, "move_uci": "g1f3"})
+    assert _post(w["c"]["owner"], "/api/build/delete-nodes", {"repertoire_id": w["rep"], "node_ids": [e5]}).status_code == 200
+    entry = w["c"]["owner"].get(f'/api/build/activity?repertoire_id={w["rep"]}').json()["entries"][0]
+    assert entry["deleted"] == 2
+    assert entry["cut"] == {"parent_id": w["e4"], "uci": "e7e5"}
+
+
 def test_inverse_only_touches_its_fields_and_refuses_a_newer_edit(world):
     w = world
     rev = _edit(w, "edit", "Compare c5")
@@ -71,6 +82,16 @@ def test_deleted_tree_is_restored_in_parent_order(world):
     assert nodes[w["e4"]]["comment"] == "Keep this note"
     assert moved["selected_node_id"] in nodes
     assert _revert(w, deleted["revision"]).status_code == 409
+
+
+def test_a_restored_move_can_be_deleted_again_by_a_tab_of_the_release_before(world):
+    w = world
+    gone = {"repertoire_id": w["rep"], "node_ids": [w["e4"]]}
+    for _ in range(2):
+        deleted = _post(w["c"]["owner"], "/api/build/delete-nodes", gone).json()
+        assert w["e4"] not in {node["id"] for node in deleted["nodes"]}
+        assert _post(w["c"]["owner"], "/api/build/activity/revert", {
+            "repertoire_id": w["rep"], "revision": deleted["revision"]}).status_code == 200
 
 
 def test_reverting_large_plan_preserves_personal_reviews(world, monkeypatch):
@@ -218,3 +239,20 @@ def test_revert_restores_compact_op_delta_and_cleans_up_generated_adds(world):
     reverted_add = _revert(w, applied2.json()["revision"])
     assert reverted_add.status_code == 200, reverted_add.text
     assert all(n["uci"] != "g1f3" for n in reverted_add.json()["nodes"])
+
+
+def test_the_library_marks_what_someone_else_changed(world):
+    w = world
+    rows = lambda who: {r["id"]: r["unread"] for key in ("repertoires", "shared")  # noqa: E731
+                        for r in w["c"][who].get("/api/repertoires").json()[key]}
+    seen = lambda who, rev: _post(w["c"][who], "/api/build/activity/seen", {"repertoire_id": w["rep"], "revision": rev})  # noqa: E731
+    # A share nobody has looked at yet is new to them, never to its owner.
+    assert (rows("owner"), rows("view")) == ({w["rep"]: False}, {w["rep"]: True})
+    rev = _load(w["c"]["view"], w["rep"]).json()["revision"]
+    seen("view", rev)
+    assert rows("view") == {w["rep"]: False}
+    fen = next(n["fen_after"] for n in _load(w["c"]["view"], w["rep"]).json()["nodes"] if n["id"] == w["e4"])
+    question = _post(w["c"]["view"], "/api/build/discussions", {"repertoire_id": w["rep"], "fen": fen, "body": "Why not c5?"})
+    assert (rows("owner"), rows("view")) == ({w["rep"]: True}, {w["rep"]: False})
+    seen("owner", question.json()["revision"])
+    assert rows("owner") == {w["rep"]: False}

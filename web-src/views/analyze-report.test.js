@@ -169,6 +169,11 @@ describe("phases", () => {
     expect(phases[0].white).toBeGreaterThan(phases[0].black);
     expect(phases[0].errors).toEqual({ white: 0, black: 1 });
   });
+
+  it("counts from the game's own first move", () => {
+    const later = MOVES.map((move) => ({ ...move, move_number: move.move_number + 40 }));
+    expect(phaseBreakdown(GRAPH, later)[0].moves).toBe("41–43");
+  });
 });
 
 // The shape analyze-book.js caches: one child per (parent node, uci).
@@ -232,10 +237,9 @@ describe("opening and prep", () => {
     expect(prepDeparture(MOVES, [repertoire([])])).toBeNull();
   });
 
-  it("marks a known player's first-move miss only when the book root is the game root", () => {
+  it("takes a known player's other first move as another opening, not as a miss", () => {
     const d4 = branchedRepertoire([["d2d4"]]);
-    expect(prepDeparture(MOVES, [d4], "white")).toMatchObject({ ply: 1, by: "you", prepared: true });
-    expect(prepDeparture(MOVES, [d4], "white").preparedMoves).toEqual([{ uci: "d2d4", san: "d4" }]);
+    expect(prepDeparture(MOVES, [d4], "white")).toBeNull();
     expect(prepDeparture(MOVES, [d4], null)).toBeNull();
     expect(prepDeparture(MOVES, [{ ...d4, color: "black" }], "black")).toMatchObject({ ply: 1, by: "opponent" });
     expect(prepDeparture(MOVES, [{ ...d4, rootFen: MOVES[0].fen_after }], "white")).toBeNull();

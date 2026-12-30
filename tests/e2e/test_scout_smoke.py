@@ -5,7 +5,7 @@ browser, and verifies the Scout report and Analyze hand-off. The Node smoke
 uses a deterministic, browser-local PGN upstream fixture by default; set
 ``E2E_SCOUT_UPSTREAM=live`` for an opt-in live Lichess check.
 
-Refutation smoke needs an E2E build first::
+The report smoke needs an E2E build first::
 
     npm run build:e2e
 
@@ -24,7 +24,7 @@ from e2e_harness import run_e2e_script
 
 ROOT = Path(__file__).resolve().parents[2]
 SCOUT_SCRIPT = ROOT / "tests" / "e2e" / "scout_smoke.mjs"
-SCOUT_REFUTATION_SCRIPT = ROOT / "tests" / "e2e" / "scout_refutation_smoke.mjs"
+SCOUT_REPORT_SCRIPT = ROOT / "tests" / "e2e" / "scout_report_smoke.mjs"
 
 
 @pytest.mark.e2e
@@ -33,5 +33,5 @@ def test_scout_smoke(tmp_path, monkeypatch):
 
 
 @pytest.mark.e2e
-def test_scout_refutation_smoke(tmp_path, monkeypatch):
-    run_e2e_script(SCOUT_REFUTATION_SCRIPT, tmp_path)
+def test_scout_report_smoke(tmp_path, monkeypatch):
+    run_e2e_script(SCOUT_REPORT_SCRIPT, tmp_path)

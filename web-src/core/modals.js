@@ -1,5 +1,6 @@
 import { html } from "../html.js";
 import { modalDialog, openModal } from "./dialog.js";
+import { isSubmitEnter } from "../enter-key.js";
 
 export function showInputModal({ title, fields, okLabel = "OK", onInput = null, onSubmit = null, cancel = true, disabled = false, error = "" }) {
   return new Promise((resolve) => {
@@ -137,7 +138,7 @@ export function showInputModal({ title, fields, okLabel = "OK", onInput = null, 
         .then(idle);
     };
     overlay.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && event.target.tagName !== "TEXTAREA" && event.target.tagName !== "BUTTON") {
+      if (isSubmitEnter(event) && event.target.tagName !== "TEXTAREA" && event.target.tagName !== "BUTTON") {
         event.preventDefault();
         submit();
       }

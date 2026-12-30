@@ -10,6 +10,7 @@ from sqlalchemy.engine import Connection
 from prepforge_chess.core.models import TrainingMode, TrainingProgress, TrainingSession
 from prepforge_chess.core.sr_config import SR_CONFIG, STATE_RELEARNING, STATE_REVIEW
 from prepforge_chess.storage import sa_tables as t
+from prepforge_chess.storage.grants import granted_to
 from prepforge_chess.storage.repositories.common import _insert, _json_dump, _json_load, _upsert
 from prepforge_chess.storage.repositories.settings import PLAYED_SESSIONS_KEY, SettingsRepository
 
@@ -47,10 +48,8 @@ class TrainingRepository(SettingsRepository):
 
     def scheduling_rows(self, owner_user_id: str, *, conn: Optional[Connection] = None):
         """The same active and shared trees for every entry point into training."""
-        rep, grant, teams = t.repertoires.c, t.repertoire_access.c, t.team_members.c
-        memberships = select(teams.team_id).where(teams.user_id == owner_user_id)
-        shared = select(grant.repertoire_id).where(
-            (grant.user_id == owner_user_id) | grant.team_id.in_(memberships))
+        rep = t.repertoires.c
+        shared = select(t.repertoire_access.c.repertoire_id).where(granted_to(owner_user_id))
         ids = select(rep.id).where(
             ((rep.owner_user_id == owner_user_id) & (rep.is_active == 1))
             | (rep.owner_user_id.is_distinct_from(owner_user_id) & rep.id.in_(shared)))
@@ -69,7 +68,7 @@ class TrainingRepository(SettingsRepository):
     def active_card_counts(
         self, owner_user_id: str, *, repertoire_ids: set[str], now: datetime, until: datetime,
     ) -> Dict[str, int]:
-        """One count per card across the dashboard's active repertoires."""
+        """One count per card across these repertoires, the caller's or shared with them."""
         groups = self._progress_counts(
             owner_user_id, now=now, due_until=until, repertoire_ids=repertoire_ids,
         )
@@ -86,23 +85,17 @@ class TrainingRepository(SettingsRepository):
         conn: Optional[Connection] = None, due_until: Optional[datetime] = None,
         repertoire_ids: Optional[set[str]] = None,
     ) -> Dict[str, Dict[str, int]]:
-        """All exclusive mastery buckets in one owner-scoped statement/snapshot.
-
-        Match node_mastery precedence over reachable own-side nodes. Only static
-        tree coverage (shallow_lines) remains cached in the listing.
+        """What ``compute_health`` counts, in one statement: per repertoire of the
+        owner, or once over ``repertoire_ids``.
         """
         tp = t.training_progress
         nodes = t.opening_nodes
         now = now or datetime.now(timezone.utc)
-        # The walk is scoped to THIS owner's repertoires. The outer query already
-        # scopes progress to owner_user_id and node ids are globally unique, so the
-        # scope cannot change the counts — it only keeps the recursion off
-        # every other tenant's trees (the Library listing runs this per owner).
-        owner_reps = select(t.repertoires.c.id).where(
-            t.repertoires.c.owner_user_id == owner_user_id
-        )
-        if repertoire_ids is not None:
-            owner_reps = owner_reps.where(t.repertoires.c.id.in_(repertoire_ids))
+        # Progress is scoped to the owner below; this keeps the walk off every
+        # other tenant's trees.
+        reps = t.repertoires.c
+        trees = select(reps.id).where(
+            reps.owner_user_id == owner_user_id if repertoire_ids is None else reps.id.in_(repertoire_ids))
         # A node is blocked once a DISABLED ancestor is on its path (its own
         # disabled flag is checked separately below, matching _is_trainable).
         # Walk down from the disabled nodes only, not from every root: disabled
@@ -112,7 +105,7 @@ class TrainingRepository(SettingsRepository):
         blocked = (
             select(nodes.c.id.label("id"))
             .where(nodes.c.is_enabled == 0)
-            .where(nodes.c.repertoire_id.in_(owner_reps))
+            .where(nodes.c.repertoire_id.in_(trees))
             .cte("blocked_nodes", recursive=True)
         )
         blocked = blocked.union_all(
@@ -136,8 +129,9 @@ class TrainingRepository(SettingsRepository):
             )
 
         state = state_at(now)
-        states = ("mastered", "learning", "due", "weak", "untrained")
+        states = ("learning", "due", "weak", "untrained")
         aggregates = [func.sum(case((state == name, 1), else_=0)).label(name) for name in states]
+        aggregates += [func.count().label("trainable"), func.sum(case((is_mastered, 1), else_=0)).label("mastered")]
         if due_until is not None:
             aggregates.append(func.sum(case((state_at(due_until) == "due", 1), else_=0)).label("due_until"))
         # Library groups per repertoire. Dashboard groups the union of
@@ -145,7 +139,7 @@ class TrainingRepository(SettingsRepository):
         scope = nodes.c.repertoire_id if repertoire_ids is None else literal("all")
         cards = (
             select(scope.label("scope"), nodes.c.card_key)
-            .where(nodes.c.repertoire_id.in_(owner_reps))
+            .where(nodes.c.repertoire_id.in_(trees))
             .where(nodes.c.id.not_in(select(blocked.c.id)))
             .where(nodes.c.is_enabled == 1)
             .where(nodes.c.card_key.is_not(None))
@@ -160,16 +154,7 @@ class TrainingRepository(SettingsRepository):
         )
         with nullcontext(conn) if conn is not None else self.engine.connect() as conn:
             rows = conn.execute(stmt).mappings().all()
-        out = {}
-        for row in rows:
-            counts = {name: int(row[name]) for name in states}
-            if due_until is not None:
-                counts["due_until"] = int(row["due_until"])
-            counts["trainable"] = sum(counts[name] for name in states)
-            counts["mastery_pct"] = (round(counts["mastered"] / counts["trainable"] * 100)
-                                     if counts["trainable"] else 0)
-            out[row["scope"]] = counts
-        return out
+        return {row["scope"]: {name: int(row[name]) for name in row if name != "scope"} for row in rows}
 
     def iter_owner_training_progress(self, owner_user_id: str):
         """Raw progress rows across all repertoires (account export, F-05)."""
@@ -375,6 +360,19 @@ class TrainingRepository(SettingsRepository):
             ),
         )
 
+    def shared_cards(
+        self, conn: Connection, first: str, second: str,
+    ) -> Dict[str, tuple[TrainingProgress, TrainingProgress]]:
+        """The cards both players have a memory of, each player's in that order."""
+        tp = t.training_progress
+        sides = []
+        for owner, other in ((first, second), (second, first)):
+            theirs = select(tp.c.card_key).where(tp.c.owner_user_id == other)
+            rows = conn.execute(select(tp, literal("").label("node_id")).where(
+                tp.c.owner_user_id == owner, tp.c.card_key.in_(theirs))).mappings()
+            sides.append({row["card_key"]: self._training_progress_from_row(row) for row in rows})
+        return {key: (progress, sides[1][key]) for key, progress in sides[0].items()}
+
     def card_reviews(self, conn: Connection, owner_user_id: str, card_key: str):
         r = t.train_reviews.c
         return conn.execute(select(r.reviewed_at, r.rating).where(
@@ -445,15 +443,6 @@ class TrainingRepository(SettingsRepository):
         for row in rows:
             grouped.setdefault(row["repertoire_id"], []).append(self._training_progress_from_row(row))
         return grouped
-
-    def release_session_cursors(self, conn: Connection, node_ids: List[str]) -> None:
-        """Clear live sessions' ``current_node_id`` on these nodes: the reference
-        does not cascade, so it would block deleting them."""
-        conn.execute(
-            update(t.training_sessions)
-            .where(t.training_sessions.c.current_node_id.in_(node_ids))
-            .values(current_node_id=None)
-        )
 
     def archive_repertoire_training(self, conn: Connection, repertoire_id: str) -> None:
         """Only sessions cascade with the repertoire. Personal cards survive."""

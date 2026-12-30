@@ -42,24 +42,24 @@ export function ownMoveDivergence(lookup, lineUcis, myColor) {
   return gap?.yourUci ? gap : null;
 }
 
-/** A copy of `lookup` that the batch check can grow without touching the original. */
-export function copyLookup(lookup) {
-  return { rootId: lookup.rootId, childUci: new Map([...lookup.childUci].map(([id, kids]) => [id, new Map(kids)])) };
-}
-
 /**
- * Adds a line to `lookup` in place, as if written: each move the tree lacks becomes a
- * child of the one before it. A batch checks each line against the lines before it.
+ * `lookup` as if the line were written: each move it lacks becomes a child of the one
+ * before it. A copy, so everything read from a lookup (prep-match.js positions) holds.
+ * A batch checks each line against the lines before it.
  */
-export function addLineToLookup(lookup, lineUcis) {
-  let nodeId = lookup.rootId;
+export function withLine(lookup, lineUcis) {
+  const next = { ...lookup, childUci: new Map(lookup.childUci), kids: new Map(lookup.kids) };
+  let nodeId = next.rootId;
   (lineUcis || []).forEach((uci, i) => {
-    if (!lookup.childUci.has(nodeId)) lookup.childUci.set(nodeId, new Map());
-    const kids = lookup.childUci.get(nodeId);
-    if (!kids.has(uci)) kids.set(uci, { id: `queued:${nodeId}:${i}:${uci}`, is_mainline: kids.size === 0, is_enabled: true });
-    nodeId = kids.get(uci).id;
+    const siblings = next.childUci.get(nodeId) || new Map();
+    if (!siblings.has(uci)) {
+      const node = { id: `queued:${nodeId}:${i}:${uci}`, is_mainline: siblings.size === 0, is_enabled: true };
+      next.childUci.set(nodeId, new Map(siblings).set(uci, node));
+      next.kids.set(nodeId, [...(next.kids.get(nodeId) || []), { ...node, parent_id: nodeId, uci }]);
+    }
+    nodeId = next.childUci.get(nodeId).get(uci).id;
   });
-  return lookup;
+  return next;
 }
 
 /** Whether two divergences are the same branch: same place, same move of yours, same new move. */

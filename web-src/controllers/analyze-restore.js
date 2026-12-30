@@ -19,7 +19,7 @@ import { parsePgn } from "../analyze-pgn.js";
 export function createAnalyzeRestore(deps) {
   const {
     analysisState, loadReturnState, loadPgnIntoAnalyze, showAnalysisPly,
-    selectAnalysisNodePath, setStatus, recallAnalysis, rebuildAnalysisVariations,
+    selectAnalysisNodePath, setStatus, orientAnalysisFromPgn, recallAnalysis, rebuildAnalysisVariations,
   } = deps;
 
   // A saved review comes back by id (grades, eval chart, report), with the
@@ -42,13 +42,18 @@ export function createAnalyzeRestore(deps) {
     setStatus("That line is not in this game any more", { severity: "warning" });
   }
 
-  async function restoreAnalyzeSession(urlPly, urlNode = null) {
+  // `urlGame`: the saved review the address names. The session slot is this
+  // browser's own, so another browser (or a link) has only the id to go by. Answers
+  // true when that is another game than the one this browser had open.
+  async function restoreAnalyzeSession(urlPly, urlNode = null, urlGame = null) {
+    const saved = loadReturnState("analyze");
+    const other = urlGame && urlGame !== (analysisState.analysis ? analysisState.analysis.game_id : saved?.gameId);
+    if (other && !(await recallAnalysis(urlGame))) return true;
     if (analysisState.analysis) {
       if (urlNode) await restoreAnalysisNodePath(urlNode);
       else if (urlPly) await showAnalysisPly(urlPly);
-      return;
+      return Boolean(other);
     }
-    const saved = loadReturnState("analyze");
     const pgn = typeof saved?.pgn === "string" ? saved.pgn : "";
     if (!pgn.trim()) return;
     const recalled = saved?.gameId ? await recallSavedReview(saved.gameId, pgn) : false;
@@ -57,6 +62,7 @@ export function createAnalyzeRestore(deps) {
       if (input) input.value = pgn;
       const loaded = await loadPgnIntoAnalyze(pgn, { goToEnd: false, quiet: true }).catch(() => false);
       if (!loaded) return;
+      orientAnalysisFromPgn(pgn);
     }
     const node = urlNode || saved?.node;
     if (node && node !== ANALYSIS_ROOT_PATH) {

@@ -1,7 +1,6 @@
 import { positionOutcome } from "./chess-local.js";
 // Scout-ML v4 Prep Engine:
 //   - B4 Bottom-Up Discounted Expectimax Opening Prep Tree (gamma=0.50, cap=4, mass=0.90)
-//   - B2 Passive Personal Excess scorer (E_TB[V_SF] - E_BASE[V_SF])
 //
 // Pure JS (only chess.js + opponent-model-encoding.js). Works identically with either
 // the instant HPOS_HYB policy or the WebGPU Track B TB_M2_FINAL / TB_M1_FINAL policy.
@@ -23,6 +22,7 @@ export const PREP_REPLY_CAP = 4;
 export const PREP_REPLY_MASS = 0.9;
 export const SOUND_WP_LOSS = 0.045; // ~45 cp
 export const SHARP_WP_LOSS = 0.075; // ~75 cp
+const EQUAL_WP_LOSS = 0.02; // ~20 cp
 const EXPANSION_DEPTH_DISCOUNT = 0.75;
 
 /** Lichess win-probability curve: centipawns (side-to-move) -> [0, 1]. */
@@ -60,6 +60,15 @@ export function keptReplyIndices(logProbs, { mass = PREP_REPLY_MASS, cap = PREP_
     if (acc >= mass) break;
   }
   return kept;
+}
+
+/** Engine moves with their win probability for the side to move, best first. */
+function byWin(moves) {
+  return (moves || [])
+    .filter((m) => m?.uci)
+    .map((m) => ({ uci: m.uci, cp: m.cp ?? null, mate: m.mate ?? null, wp: sfEvalToStmWinProb(m) }))
+    .filter((m) => m.wp != null)
+    .sort((a, b) => b.wp - a.wp);
 }
 
 export function normalizedSubsetProbs(logProbs, indices) {
@@ -112,6 +121,10 @@ function childState(parentNode, uci) {
  * @param {Function} opts.policyBatchFn - async (items) => [{ lpBase, lpFinal, nPos }]
  * @param {Function} opts.sfMultiPvFn - async (fen, multipv) => [{ uci, cp?, mate?, wp? }] (sorted best-first, STM POV)
  * @param {Function} opts.sfSingleFn - async (fen) => { cp?, mate?, wp? } (STM POV)
+ * @param {Function} [opts.ownMovesFn] - async (fen) => your prepared, sound moves there, in
+ *   sfMultiPvFn's form; the engine's own choice is searched only where it has none
+ * @param {Function} [opts.metFn] - (key) => whether their games hold the position; among
+ *   the engine's equal moves, those that lead to one are the ones searched
  * @param {number} [opts.maxPly=6]
  * @param {number} [opts.maxYouNodes=20]
  * @param {number} [opts.gamma=0.5]
@@ -125,6 +138,8 @@ export async function buildScoutPrepTree({
   policyBatchFn,
   sfMultiPvFn,
   sfSingleFn,
+  ownMovesFn = async () => null,
+  metFn = () => false,
   maxPly = 6,
   maxYouNodes = 20,
   gamma = PREP_TREE_GAMMA,
@@ -198,18 +213,21 @@ export async function buildScoutPrepTree({
     if (sfMpvCache.has(fen)) return sfMpvCache.get(fen);
     if (sfMpvInFlight.has(fen)) return sfMpvInFlight.get(fen);
     const p = (async () => {
-      const lines = (await sfMultiPvFn(fen, multipv)) || [];
-      const norm = lines
-        .filter((l) => l?.uci)
-        .map((l) => ({ uci: l.uci, cp: l.cp ?? null, mate: l.mate ?? null, wp: sfEvalToStmWinProb(l) }))
-        .filter(l => l.wp != null)
-        .sort((a, b) => b.wp - a.wp);
+      const norm = byWin(await sfMultiPvFn(fen, multipv));
       sfMpvCache.set(fen, norm);
       if (norm.length && !sfSingleCache.has(fen)) sfSingleCache.set(fen, norm[0].wp);
       return norm;
     })().finally(() => sfMpvInFlight.delete(fen));
     sfMpvInFlight.set(fen, p);
     return p;
+  }
+
+  // Moves whose win probability is within the tolerance of the best; where some that are as
+  // good lead to a position they have been in, only those.
+  function soundMoves(nd, moves) {
+    const sound = moves.filter((m) => m.wp >= moves[0].wp - wpTol).slice(0, 3);
+    const met = sound.filter((m) => m.wp >= moves[0].wp - EQUAL_WP_LOSS && metFn(childState(nd, m.uci)?.key));
+    return met.length ? met : sound;
   }
 
   const nodePriority = (nd) => nd.reachEst * Math.pow(EXPANSION_DEPTH_DISCOUNT, Math.floor(nd.ply / 2));
@@ -290,27 +308,24 @@ export async function buildScoutPrepTree({
     }
     if (!batch.length) continue;
 
-    const mpvs = await Promise.all(
+    const choices = await Promise.all(
       batch.map(async (nd) => {
         if (shouldCancel()) return null;
-        const mpv = await evalMultiPv(nd.fen, 5);
+        const own = byWin(await ownMovesFn(nd.fen));
+        const choices = own.length ? own : soundMoves(nd, await evalMultiPv(nd.fen, 5));
         youExpanded += 1;
         onProgress?.({ phase: "prep-tree", done: youExpanded, total: maxYouNodes });
-        return mpv;
+        return choices;
       }),
     );
     if (shouldCancel()) return null;
 
     for (let bi = 0; bi < batch.length; bi++) {
       const nd = batch[bi];
-      const mpv = mpvs[bi];
-      if (!mpv?.length) continue;
-      const bestWp = mpv[0].wp;
-      const picked = mpv.filter((m) => m.wp >= bestWp - wpTol).slice(0, 3);
-      const chosenCands = picked.length ? picked : [mpv[0]];
-      nd.youCands = chosenCands;
+      if (!choices[bi]?.length) continue;
+      nd.youCands = choices[bi];
 
-      for (const cand of chosenCands) {
+      for (const cand of nd.youCands) {
         const ch = childState(nd, cand.uci);
         if (!ch) continue;
         upsertChild(nd, cand.uci, ch, {

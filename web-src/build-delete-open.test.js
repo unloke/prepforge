@@ -23,7 +23,7 @@ describe("closing the open repertoire", () => {
     const appState = {
       build: { repertoire_id: "R", name: "Doomed", nodes: [node] },
       buildNodeById: new Map([["n1", node]]), buildCurrentNodeId: "n1",
-      buildUndoDeletes: new Set(["x"]), buildUndoCommitByMove: new Map([["k", () => {}]]), buildSyncState: "dirty",
+      buildSyncState: "dirty",
     };
     const board = { setPosition: vi.fn(), setAnnotations: vi.fn() };
     const label = { textContent: "1... c5" };
@@ -37,7 +37,6 @@ describe("closing the open repertoire", () => {
     compile("function closeOpenBuild(", deps)();
     expect(appState.build).toBe(null);
     expect(appState.buildCurrentNodeId).toBe(null);
-    expect(appState.buildUndoDeletes.size).toBe(0);
     const position = board.setPosition.mock.calls.at(-1)[0];
     expect(position.fen).toBe(START_FEN);
     expect(position.legalMoves).toContain("e2e4");

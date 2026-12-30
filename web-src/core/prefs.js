@@ -14,13 +14,11 @@ import {
   DEFAULT_CUSTOM_BOARD_DARK,
   DEFAULT_CUSTOM_BOARD_LIGHT,
   DEFAULT_DENSITY,
-  DEFAULT_FONT_SCALE,
   DEFAULT_MOTION,
   DEFAULT_RADIUS,
   DEFAULT_SURFACE,
   DEFAULT_UI_FONT,
   DENSITY_MODES,
-  FONT_SCALE_MODES,
   MOTION_MODES,
   PREFS_KEY,
   RADIUS_MODES,
@@ -39,6 +37,7 @@ import {
   storeTheme,
 } from "../theme.js";
 import { fetchLichessProfile } from "../lichess-profile.js";
+import { queueLichess } from "../lichess-queue.js";
 
 export const APPEARANCE_DEFAULTS = Object.freeze({
   theme: "system",
@@ -54,7 +53,6 @@ export const APPEARANCE_DEFAULTS = Object.freeze({
   arrowOpacity: DEFAULT_ARROW_OPACITY,
   markStyle: "ink", // the player's own arrows and circles: "ink" brush strokes or "plain"
   uiFont: DEFAULT_UI_FONT,
-  fontScale: DEFAULT_FONT_SCALE,
   density: DEFAULT_DENSITY,
   radius: DEFAULT_RADIUS,
   motion: DEFAULT_MOTION,
@@ -88,6 +86,8 @@ const DEFAULT_PREFS = {
   // Replaces the old "Detect brilliant moves" toggle: with Maia analysis ON,
   // brilliant signals ride the analysis pipeline.
   maiaAnalysis: false,
+  // The account the live-engine and Maia switches were set by.
+  engineOwner: null,
   // A guest's strength settings (an account's are server settings).
   maiaRating: null,
   stockfishDepth: null,
@@ -198,7 +198,6 @@ export function applyPref(name) {
   if (name === "boardFrame") applyAppearanceAttr("boardFrame", pref("boardFrame"), BOARD_FRAME_MODES, DEFAULT_BOARD_FRAME);
   if (name === "boardRadius") applyAppearanceAttr("boardRadius", pref("boardRadius"), BOARD_RADIUS_MODES, DEFAULT_BOARD_RADIUS);
   if (name === "uiFont") applyAppearanceAttr("uiFont", pref("uiFont"), UI_FONT_MODES, DEFAULT_UI_FONT);
-  if (name === "fontScale") applyAppearanceAttr("fontScale", pref("fontScale"), FONT_SCALE_MODES, DEFAULT_FONT_SCALE);
   if (name === "density") applyAppearanceAttr("density", pref("density"), DENSITY_MODES, DEFAULT_DENSITY);
   if (name === "radius") applyAppearanceAttr("radius", pref("radius"), RADIUS_MODES, DEFAULT_RADIUS);
   if (name === "motion") applyAppearanceAttr("motion", pref("motion"), MOTION_MODES, DEFAULT_MOTION);
@@ -282,7 +281,21 @@ export function effectiveStockfishDepth() {
 export async function saveDeviceStrength(postJson) {
   const depth = pref("stockfishDepth"), rating = pref("maiaRating");
   const patch = { ...(Number.isFinite(depth) && { stockfish_depth: depth }), ...(Number.isFinite(rating) && { maia_rating: rating }) };
-  if (Object.keys(patch).length) await postJson("/api/settings", patch).catch(() => {});
+  if (!Object.keys(patch).length) return;
+  // Handed over once: the next person to sign up here starts from the defaults.
+  await postJson("/api/settings", patch).then(() => {
+    setPref("stockfishDepth", null);
+    setPref("maiaRating", null);
+  }).catch(() => {});
+}
+
+// Which engines run is one person's choice, kept on the device: another account
+// signing in here starts from the defaults.
+export function claimEnginePrefs(accountId) {
+  const owner = pref("engineOwner");
+  if (!appState.prefs || owner === accountId) return;
+  if (owner) for (const name of ["engineBuild", "engineAnalyze", "maiaAnalysis"]) setPref(name, DEFAULT_PREFS[name]);
+  setPref("engineOwner", accountId);
 }
 
 // Best-effort: resolve the player's strength from the linked Lichess account's public
@@ -304,7 +317,8 @@ export async function refreshAutoMaiaRating() {
     }
   } catch (_) { /* corrupt cache — refetch */ }
   try {
-    const profile = await fetchLichessProfile(username);
+    // In line with the page's other Lichess reads, which asks for one at a time.
+    const profile = await queueLichess(() => fetchLichessProfile(username, { signal: AbortSignal.timeout(10_000) }));
     if (!Number.isFinite(profile.maiaRating)) return;
     appState.maiaAutoRating = profile.maiaRating;
     try {

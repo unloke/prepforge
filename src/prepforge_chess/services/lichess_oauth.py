@@ -5,6 +5,7 @@ import base64
 import hashlib
 import http.client
 import json
+import logging
 import secrets
 import urllib.error
 import urllib.request
@@ -104,6 +105,17 @@ def fetch_account(access_token: str, *, timeout: float = DEFAULT_TIMEOUT) -> dic
         raise LichessOAuthError("Could not reach Lichess: {0}".format(getattr(exc, "reason", exc))) from exc
     except ValueError as exc:  # a non-JSON body
         raise LichessOAuthError("Lichess returned malformed JSON") from exc
+
+
+def revoke_token(access_token: str, *, timeout: float = DEFAULT_TIMEOUT) -> None:
+    """End a token at Lichess. Best-effort: an unreachable Lichess stops no unlink."""
+    request = urllib.request.Request(
+        LICHESS_TOKEN_URL, method="DELETE", headers={"Authorization": "Bearer {0}".format(access_token)},
+    )
+    try:
+        urllib.request.urlopen(request, timeout=timeout).close()
+    except (OSError, http.client.HTTPException):
+        logging.getLogger(__name__).warning("Could not revoke a Lichess token")
 
 
 def fetch_username(access_token: str, *, timeout: float = DEFAULT_TIMEOUT) -> str:

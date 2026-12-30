@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
 
-import { mergeEngineIntoTargets, triePathKey } from "./scout.js";
+import { triePathKey } from "./scout.js";
 import {
   aggregateEngineByFamily,
-  aggregateEngineByTriePath,
   classifyOpponentMove,
   cpLossFromEvals,
   ENGINE_AGG_MIN_ANALYZED_GAMES,
   ENGINE_AGG_MIN_COVERAGE_PCT,
   ENGINE_CACHE_SCHEMA,
-  engineScanPatterns,
   isCompleteScanCacheEntry,
   readGameCache,
   writeGameCache,
@@ -18,7 +16,6 @@ import {
   ENGINE_CACHE_MAX_ENTRIES,
   ENGINE_CACHE_MAX_BYTES,
   ENGINE_CACHE_TTL_MS,
-  SCOUT_ENGINE_MIN_RECURRENCE,
   selectEngineScope,
 } from "./scout-engine.js";
 
@@ -82,54 +79,6 @@ describe("scout-engine helpers", () => {
 
   it("builds stable trie path keys", () => {
     expect(triePathKey(["e2e4", "c7c5"])).toBe("e2e4>c7c5");
-  });
-
-  it("only surfaces recurring mistake patterns", () => {
-    const patterns = aggregateEngineByTriePath([
-      [
-        {
-          pathKey: "e2e4>c7c5",
-          pathSans: ["e4", "c5"],
-          playedUci: "g8f6",
-          playedSan: "Nf6",
-          cpLoss: 140,
-          classification: "Mistake",
-          gameId: "a",
-        },
-      ],
-      [
-        {
-          pathKey: "e2e4>c7c5",
-          pathSans: ["e4", "c5"],
-          playedUci: "g8f6",
-          playedSan: "Nf6",
-          cpLoss: 120,
-          classification: "Mistake",
-          gameId: "b",
-        },
-      ],
-    ]);
-    expect(patterns.size).toBe(1);
-    expect(patterns.get("e2e4>c7c5").occurrences).toBeGreaterThanOrEqual(
-      SCOUT_ENGINE_MIN_RECURRENCE,
-    );
-  });
-
-  it("ignores one-off mistakes", () => {
-    const patterns = aggregateEngineByTriePath([
-      [
-        {
-          pathKey: "d2d4",
-          pathSans: ["d4"],
-          playedUci: "d7d5",
-          playedSan: "d5",
-          cpLoss: 200,
-          classification: "Blunder",
-          gameId: "a",
-        },
-      ],
-    ]);
-    expect(patterns.size).toBe(0);
   });
 
   it("aggregates ACPL and first-inaccuracy ply by first-move family", () => {
@@ -398,32 +347,5 @@ describe("scout-engine helpers", () => {
     expect(agg.sufficient).toBe(false);
     expect(agg.minAnalyzedGames).toBe(ENGINE_AGG_MIN_ANALYZED_GAMES);
     expect(agg.minCoveragePct).toBe(ENGINE_AGG_MIN_COVERAGE_PCT);
-  });
-
-  it("extracts trie patterns from legacy map or scan result object", () => {
-    const map = new Map([["a", { playedSan: "Nf6" }]]);
-    expect(engineScanPatterns(map)).toBe(map);
-    expect(engineScanPatterns({ patterns: map })).toBe(map);
-    expect(engineScanPatterns(null)).toBeNull();
-  });
-
-  it("merges engine patterns into weakness targets", () => {
-    const targets = [
-      { sans: ["e4", "c5"], ucis: ["e2e4", "c7c5"], games: 8, scorePct: 30, share: 0.4 },
-    ];
-    const patterns = new Map([
-      [
-        "e2e4>c7c5",
-        {
-          pathKey: "e2e4>c7c5",
-          playedSan: "Nf6",
-          occurrences: 3,
-          avgCpLoss: 130,
-        },
-      ],
-    ]);
-    const merged = mergeEngineIntoTargets(targets, patterns);
-    expect(merged[0].hasEngineMistake).toBe(true);
-    expect(merged[0].enginePattern.playedSan).toBe("Nf6");
   });
 });

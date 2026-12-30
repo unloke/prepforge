@@ -877,7 +877,6 @@ function detectFacts(fen, played, best) {
 
 // --- why/cut.py --------------------------------------------------------------
 
-const CUT_VAL = { ...VAL, k: 0 };
 
 /** Value of the man on candidate c's first square at its ply (null when it names no occupied square). */
 export function man(c, fen, lines) {
@@ -885,18 +884,19 @@ export function man(c, fen, lines) {
   let b = new Board(fen);
   for (const u of lines[c.line].slice(0, c.ply || 0)) b = b.push(move(u)) || b;
   const p = b.pieceAt(parse(c.at[0]));
-  return p ? CUT_VAL[p.type] : null;
+  return p ? VAL[p.type] || 0 : null;
 }
 
 function cut(c, m) {
-  const ply = c.ply || 0;
+  const { ply = 0 } = c;
   return (c.type === "exchange" && ply > 1) || (["enter", "piece_harassed"].includes(c.type) && ply > 4)
     || (c.type === "center" && ply > 2) || (["loose", "pawn_weakness"].includes(c.type) && c.line === "best")
     || (c.type === "pin" && m === 1) || (c.type === "material" && (c.net || 0) < 2);
 }
 
-/** The frozen candidates of a card: fen, the played line (the move and the after-read PV) and the best line. */
+/** A card's frozen candidates, and the single pawns won or lost, which the selector was trained without. */
 export function cardFacts(fen, played, best) {
-  const lines = { played, best };
-  return [...candidates(fen, played, best), ...detectFacts(fen, played, best)].filter((c) => !cut(c, man(c, fen, lines)));
+  const found = candidates(fen, played, best);
+  const facts = [...found, ...detectFacts(fen, played, best)].filter((c) => !cut(c, man(c, fen, { played, best })));
+  return { facts, pawns: found.filter((c) => c.type === "material" && c.net === 1) };
 }

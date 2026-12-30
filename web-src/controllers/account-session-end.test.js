@@ -7,11 +7,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAccountController } from "./account.js";
 
-function makeController({ api = vi.fn(), onReload = vi.fn(), beforeSessionEnd = null, onOwnerChanged = vi.fn() } = {}) {
+function makeController({ api = vi.fn(), postJson = vi.fn(), onReload = vi.fn(), beforeSessionEnd = null, onOwnerChanged = vi.fn() } = {}) {
   const appState = { signedIn: false, accountUsername: null, accountUserId: null, authProviders: null, lichessUsername: null };
   const setStatus = vi.fn();
   const controller = createAccountController({
-    appState, api, postJson: vi.fn(), setStatus, showConfirmModal: vi.fn(), refreshAutoMaiaRating: vi.fn(),
+    appState, api, postJson, setStatus, showConfirmModal: vi.fn(), refreshAutoMaiaRating: vi.fn(),
     onReload, beforeSessionEnd, onOwnerChanged,
   });
   return { appState, controller, setStatus, onReload, onOwnerChanged };
@@ -105,6 +105,40 @@ describe("session ended", () => {
     await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
     expect(overlays).toHaveLength(0);
     expect(appState.signedIn).toBe(false);
+  });
+
+  it("says a reset link has expired before a new password is typed", async () => {
+    const expired = Object.assign(new Error("this reset link is invalid or has expired"), { status: 400 });
+    const postJson = vi.fn().mockRejectedValue(expired);
+    globalThis.window.location.href = "https://x.test/?reset_password=old-token";
+    globalThis.window.history = { state: null, replaceState: vi.fn() };
+    const { controller } = makeController({ postJson });
+    controller.openResetFromUrl();
+    expect(overlays[0].dataset.mode).toBe("reset");
+    await vi.waitFor(() => expect(overlays[0].dataset.mode).toBe("forgot"));
+    expect(postJson).toHaveBeenCalledWith("/api/auth/password/reset/check", { token: "old-token" });
+    expect(String(overlays[0].innerHTML)).toContain("That link has expired");
+    expect(window.history.replaceState).toHaveBeenCalledWith(null, "", "/");
+  });
+
+  it("keeps the reset form up when the check itself fails", async () => {
+    const postJson = vi.fn().mockRejectedValue(new Error("offline"));
+    globalThis.window.location.href = "https://x.test/?reset_password=token";
+    const { controller } = makeController({ postJson });
+    controller.openResetFromUrl();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(overlays[0].dataset.mode).toBe("reset");
+  });
+
+  it("offers a password reset only where a link can be mailed", () => {
+    const { appState, controller } = makeController();
+    for (const [password_reset, offered] of [[true, true], [undefined, true], [false, false]]) {
+      appState.authProviders = { google: false, password: true, password_reset };
+      controller.openAuthModal("login");
+      expect(String(overlays.at(-1).innerHTML).includes("Forgot password?")).toBe(offered);
+      overlays.at(-1).removed = true;
+    }
   });
 
   it("ignores straggling 401s after sign-in succeeds so the modal stays closed", async () => {

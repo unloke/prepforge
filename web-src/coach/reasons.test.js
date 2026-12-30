@@ -49,6 +49,6 @@ describe("wording", () => {
     expect(read("AgjLtJi2/45")).toBe("Mistake. Rxe3 leaves the bishop on f7 open to the king. Bh5 was the move.");
     expect(read("iIbxaesL/94")).toBe("Blunder. Qf8 is not the best move. h5 was the move: it stops 48.h5.");
     expect(read("Qgb5C4uK/54")).toBe("Mistake. Qc7 misses f5, which attacks the pawn on e4. Punish it with 28.f5 and you're slightly better.");
-    expect(read("AgjLtJi2/65")).toBe("Rxe7 leaves the pawn on a4 open to the bishop on d7. Kb3 was the move.");
+    expect(read("AgjLtJi2/65")).toBe("Rxe7 misses Kb3, which wins a bishop (33.Kb3 Bf5 34.exf5 Nxf5 35.Rxb7).");
   });
 });

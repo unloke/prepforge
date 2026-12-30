@@ -32,7 +32,7 @@ export function bindFirstState(panel, { onName, onLink }) {
     error.hidden = button.disabled = true;
     try {
       const name = await lookupLichessUser(typed);
-      if (name) return onName(name);
+      if (name) return await onName(name);
       error.textContent = `No Lichess account named ${typed}`;
     } catch {
       error.textContent = "Lichess did not answer. Try again.";

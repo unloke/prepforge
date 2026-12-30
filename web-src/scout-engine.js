@@ -1,5 +1,5 @@
 // Opt-in Stockfish deep scan for Scout: evaluate the opponent's opening moves,
-// cache per game, and aggregate recurring mistake patterns by trie path.
+// cache per game, and hand the records to scout-mistakes.js.
 
 import { Chess } from "chess.js";
 import { createEngineProvider, ANALYSIS_MAX_NODES, ENGINE_ID } from "./engine/stockfish-provider.js";
@@ -9,6 +9,7 @@ import { classifyMove, evaluationToWin } from "./explain.js";
 import { confidence } from "./scout-stats.js";
 import { ANALYZE_PLIES, branchPathKey, triePathKey } from "./scout.js";
 import { readGameCache, writeGameCache } from "./scout-engine-cache.js";
+import { recurringMistakes } from "./scout-mistakes.js";
 
 export { triePathKey };
 export {
@@ -17,7 +18,6 @@ export {
 } from "./scout-engine-cache.js";
 
 export const SCOUT_ENGINE_DEPTH = 12;
-export const SCOUT_ENGINE_MIN_RECURRENCE = 2;
 export const SCOUT_ENGINE_DEFAULT_GAMES = 60;
 export const ENGINE_AGG_MIN_ANALYZED_GAMES = 3;
 export const ENGINE_AGG_MIN_COVERAGE_PCT = 60;
@@ -27,7 +27,7 @@ export const SCAN_EVAL_CACHE_MAX = 4000;
 export function scoutCacheProvenance(game, oppColor) {
   return JSON.stringify({
     engine: ENGINE_ID,
-    classifier: "shared-win-mate-v1",
+    classifier: "shared-win-mate-v2",
     maxNodes: ANALYSIS_MAX_NODES,
     opponent: oppColor,
     ucis: game.ucis,
@@ -117,7 +117,7 @@ function buildAnalyzedMoveResults(positions, evalMap) {
     if (!afterEval) continue;
     const beforeCp = beforeEval.score_cp ?? 0;
     const afterCp = afterEval.score_cp ?? 0;
-    const { cpLoss, classification } = classifyOpponentMove({
+    const { cpLoss, classification, mover } = classifyOpponentMove({
       fenBefore: pos.fenBefore,
       playedUci: pos.playedUci,
       bestUci: beforeEval.best_move_uci,
@@ -138,6 +138,8 @@ function buildAnalyzedMoveResults(positions, evalMap) {
       opponentBestAlternativeUci: beforeEval.best_move_uci,
       ourReplyUci: afterEval.best_move_uci,
       ourReplyPv: afterEval.pv?.length ? afterEval.pv.slice() : null,
+      // Where it leaves you, in the plan's centipawns.
+      yourCp: (mover === "white" ? -1 : 1) * (afterEval.mate_in ? Math.sign(afterEval.mate_in) * 10000 : afterCp),
     });
   }
   return moves;
@@ -213,12 +215,6 @@ function finishGameScan(plan, evalMap, { depth, storage, provenance }) {
   const record = buildGameScanRecord(plan.game, plan.positions, analyzedMoves);
   writeGameCache(storage, plan.game.gameId, depth, ANALYZE_PLIES, { record, at: Date.now(), provenance });
   return { mistakes: record.mistakes, record };
-}
-
-export function engineScanPatterns(scanResult) {
-  if (!scanResult) return null;
-  if (scanResult instanceof Map) return scanResult;
-  return scanResult.patterns || null;
 }
 
 export function selectEngineScope(
@@ -360,62 +356,6 @@ export function aggregateEngineByFamily(
   };
 }
 
-export function aggregateEngineByTriePath(allGameMoves) {
-  const byPath = new Map();
-
-  for (const gameMoves of allGameMoves) {
-    for (const move of gameMoves) {
-      if (!byPath.has(move.pathKey)) {
-        byPath.set(move.pathKey, {
-          pathKey: move.pathKey,
-          pathSans: move.pathSans,
-          mistakes: [],
-          totalCpLoss: 0,
-          mistakeCount: 0,
-          blunderCount: 0,
-          gamesSeen: new Set(),
-        });
-      }
-      const bucket = byPath.get(move.pathKey);
-      bucket.mistakes.push(move);
-      bucket.totalCpLoss += move.cpLoss;
-      bucket.mistakeCount += 1;
-      if (move.classification === "Blunder") bucket.blunderCount += 1;
-      if (move.gameId) bucket.gamesSeen.add(move.gameId);
-    }
-  }
-
-  const patterns = new Map();
-  for (const [pathKey, bucket] of byPath) {
-    const moveCounts = new Map();
-    for (const m of bucket.mistakes) {
-      const key = `${m.playedUci}|${m.playedSan}`;
-      moveCounts.set(key, (moveCounts.get(key) || 0) + 1);
-    }
-    let top = null;
-    for (const [key, count] of moveCounts) {
-      if (count < SCOUT_ENGINE_MIN_RECURRENCE) continue;
-      if (!top || count > top.count) top = { key, count };
-    }
-    if (!top) continue;
-    const [playedUci, playedSan] = top.key.split("|");
-    const avgCpLoss = bucket.mistakeCount
-      ? bucket.totalCpLoss / bucket.mistakeCount
-      : 0;
-    patterns.set(pathKey, {
-      pathKey,
-      pathSans: bucket.pathSans,
-      playedUci,
-      playedSan,
-      occurrences: top.count,
-      mistakeGames: bucket.mistakeCount,
-      avgCpLoss,
-      blunderRate: bucket.mistakeCount ? bucket.blunderCount / bucket.mistakeCount : 0,
-    });
-  }
-  return patterns;
-}
-
 export async function runScoutDeepScan({
   games,
   oppColor,
@@ -509,12 +449,10 @@ export async function runScoutDeepScan({
   // A game whose record failed to build in the callback is built from what is known.
   for (const plan of plans) if (!results[plan.index]) finish(plan);
 
-  const allGameMoves = results.map((result, i) =>
-    result.mistakes.map((m) => ({ ...m, gameId: filtered[i].gameId })));
   const scanRecords = results.map((result) => result.record);
 
   return {
-    patterns: aggregateEngineByTriePath(allGameMoves),
+    patterns: recurringMistakes(scanRecords),
     scanRecords,
     gameIds: scope.gameIds,
     speedFilter,

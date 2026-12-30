@@ -50,11 +50,11 @@ const BUILD_NODES = [
   node("n2", "n1", 2, "c6", "c7c6", F2, F1, "black", { mastery: "learning" }),
   node("n3", "n2", 3, "d4", "d2d4", F3, F2, "white"),
 ];
-const HEALTH = { trainable: 10, mastered: 3, weak: 2, due: 4, learning: 1, untrained: 0, mastery_pct: 30, shallow_lines: 0 };
+const HEALTH = { trainable: 10, mastered: 3, weak: 2, due: 4, learning: 1, untrained: 0 };
 const REPS = {
   repertoires: [
     { id: "rep-1", name: "Caro-Kann: Advance", color: "black", root_fen: START, notes: "", tags: [], is_active: true, team_id: null, visibility: "private", health: HEALTH },
-    { id: "rep-2", name: "London System", color: "white", root_fen: START, notes: "", tags: [], is_active: true, team_id: null, visibility: "private", health: { ...HEALTH, mastered: 6, mastery_pct: 60 } },
+    { id: "rep-2", name: "London System", color: "white", root_fen: START, notes: "", tags: [], is_active: true, team_id: null, visibility: "private", health: { ...HEALTH, mastered: 6 } },
   ],
   shared: [{ id: "rep-8", name: "French Fort", color: "white", role: "view", team_id: "t1", owner_user_id: "u2" }],
 };

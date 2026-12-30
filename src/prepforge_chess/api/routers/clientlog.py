@@ -3,8 +3,8 @@
 The SPA has no server-side window into browser crashes: a white screen on an
 unsupported device is invisible to us. This endpoint receives best-effort
 ``navigator.sendBeacon`` POSTs from a global ``error``/``unhandledrejection``
-handler and writes them to the structured log, where Sentry (dark by default)
-picks them up.
+handler, and from the few places where the page gives up on something the user asked
+for (``web-src/core/problem-report.js``), and writes them to the log.
 
 Design notes:
 
@@ -46,6 +46,9 @@ _MAX_FIELD_CHARS = 2000
 _ALLOWED_KEYS = (
     "kind",
     "message",
+    "status",
+    "count",
+    "build",
     "src",
     "line",
     "col",

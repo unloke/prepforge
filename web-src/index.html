@@ -6,6 +6,11 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="supported-color-schemes" content="light dark" />
     <title>PrepForge Chess</title>
+    <meta name="description" content="Build your chess openings, drill them until they stick, and see where your own games leave them." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PrepForge Chess" />
+    <meta property="og:title" content="PrepForge Chess" />
+    <meta property="og:description" content="Build your chess openings, drill them until they stick, and see where your own games leave them." />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%232a3dc4'/%3E%3Cpath fill='%23fff' d='M33 6a9.5 9.5 0 0 1 5.8 17H43v4h-4.5c.4 3.5 1.7 5 3.5 7H24c1.8-2 3.1-3.5 3.5-7H23v-4h4.2A9.5 9.5 0 0 1 33 6zM5 38h54v6c-10 0-15.5 2-16.5 6.5L48 54v4H18v-4l5.5-3.5C22.5 46.5 19 45.5 14.5 45 8.5 44.3 5 42.5 5 38z'/%3E%3C/svg%3E" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
@@ -15,6 +20,7 @@
       <symbol id="g-pawn"><path class="g-solid" d="M10 3.2a3.3 3.3 0 0 1 2 5.9h1.9v1.7h-2c.2 2.7 1.1 4.2 3.6 6.2v3.2H4.5V17c2.5-2 3.4-3.5 3.6-6.2h-2V9.1H8a3.3 3.3 0 0 1 2-5.9z"/><path class="g-ink g-m-turn" style="--at: 19px 7px" d="M19 4v6M16 7h6"/></symbol>
       <symbol id="g-import"><path d="M4 14.5v3.7A1.8 1.8 0 0 0 5.8 20h12.4a1.8 1.8 0 0 0 1.8-1.8v-3.7"/><path class="g-ink g-m-down" d="M12 3.5v11M7.5 10.3l4.5 4.5 4.5-4.5"/></symbol>
       <symbol id="g-scan"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.2" opacity=".55"/><g class="g-ink g-m-spin"><path class="g-solid" opacity=".28" stroke="none" d="M12 12V3.5A8.5 8.5 0 0 1 19.4 7.75z"/><path d="M12 12V3.5"/></g><circle class="g-ink g-solid" cx="12" cy="12" r=".9"/></symbol>
+      <symbol id="g-paste"><path d="M9 5.5H6.5A1.5 1.5 0 0 0 5 7v12a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V7a1.5 1.5 0 0 0-1.5-1.5H15"/><rect x="9" y="3.5" width="6" height="4" rx="1"/><path class="g-ink g-m-down" d="M12 10.5V17M9.3 14.4 12 17l2.7-2.6"/></symbol>
       <symbol id="g-copy"><path d="M8.5 16.5H6A1.5 1.5 0 0 1 4.5 15V6A1.5 1.5 0 0 1 6 4.5h7A1.5 1.5 0 0 1 14.5 6v1"/><g class="g-ink g-m-out"><rect x="9" y="8" width="10.5" height="12" rx="1.5"/><path d="M12 12h4.5M12 15.5h4.5"/></g></symbol>
       <symbol id="g-again"><g class="g-ink g-m-spin"><path d="M18.9 9.2A7.5 7.5 0 1 0 19.5 12"/><path d="M19.7 4.7v4.6h-4.6"/></g></symbol>
       <symbol id="g-play"><path class="g-ink g-solid g-m-right" d="M7.5 5v14L19 12z"/></symbol>
@@ -41,34 +47,34 @@
       <div class="brand">
         <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="15"/><path d="M33 6a9.5 9.5 0 0 1 5.8 17H43v4h-4.5c.4 3.5 1.7 5 3.5 7H24c1.8-2 3.1-3.5 3.5-7H23v-4h4.2A9.5 9.5 0 0 1 33 6zM5 38h54v6c-10 0-15.5 2-16.5 6.5L48 54v4H18v-4l5.5-3.5C22.5 46.5 19 45.5 14.5 45 8.5 44.3 5 42.5 5 38z"/></svg>
       </div>
-      <button class="tab nav-item is-active" data-view="dashboard" data-testid="nav-dashboard" aria-label="Library" aria-current="page">
+      <a class="tab nav-item is-active" href="#/" data-view="dashboard" data-testid="nav-dashboard" aria-label="Library" aria-current="page">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4zM16.5 4.8l3.7-1 3.3 15.4-3.7.9z" transform="scale(.92) translate(1 1)"/></svg>
         <span class="nav-label">Library</span>
-      </button>
-      <button class="tab nav-item" data-view="build" data-testid="nav-build" aria-label="Repertoire" aria-current="false">
+      </a>
+      <a class="tab nav-item" href="#/build" data-view="build" data-testid="nav-build" aria-label="Repertoire" aria-current="false">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M6 12h4a6 6 0 0 0 6 0"/></svg>
         <span class="nav-label">Repertoire</span>
-      </button>
-      <button class="tab nav-item" data-view="analyze" data-testid="nav-analyze" aria-label="Analyze" aria-current="false">
+      </a>
+      <a class="tab nav-item" href="#/analyze" data-view="analyze" data-testid="nav-analyze" aria-label="Analyze" aria-current="false">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="M5 16l4-5 3 3 6-8"/><circle cx="18" cy="6" r="1.2"/></svg>
         <span class="nav-label">Analyze</span>
-      </button>
-      <button class="tab nav-item" data-view="train" data-testid="nav-train" aria-label="Train" aria-current="false">
+      </a>
+      <a class="tab nav-item" href="#/train" data-view="train" data-testid="nav-train" aria-label="Train" aria-current="false">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/></svg>
         <span class="nav-label">Train</span>
-      </button>
-      <button class="tab nav-item" data-view="replay" data-replay-section="games" data-testid="nav-replay" aria-label="Games" aria-current="false">
+      </a>
+      <a class="tab nav-item" href="#/games" data-view="replay" data-replay-section="games" data-testid="nav-replay" aria-label="Games" aria-current="false">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
         <span class="nav-label">Games</span>
-      </button>
-      <button class="tab nav-item" data-view="replay" data-replay-section="scout" data-testid="nav-scout" aria-label="Scout" aria-current="false">
+      </a>
+      <a class="tab nav-item" href="#/scout" data-view="replay" data-replay-section="scout" data-testid="nav-scout" aria-label="Scout" aria-current="false">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2M11 8v6M8 11h6"/></svg>
         <span class="nav-label">Scout</span>
-      </button>
-      <button class="tab nav-item" data-view="teams" data-testid="nav-teams" aria-label="Teams" aria-current="false">
+      </a>
+      <a class="tab nav-item" href="#/teams" data-view="teams" data-testid="nav-teams" aria-label="Teams" aria-current="false">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14c2.4 0 4 1.4 4.5 4"/></svg>
         <span class="nav-label">Teams</span>
-      </button>
+      </a>
       <div class="rail-foot">
         <button class="rail-btn palette-open" id="open-palette" data-testid="open-palette" type="button" title="Search (Ctrl+K)" aria-label="Search">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></svg><span class="nav-label">Search</span>
@@ -78,10 +84,10 @@
           <svg class="ic theme-ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
           <span class="nav-label">Theme</span>
         </button>
-        <button class="tab nav-item" data-view="settings" data-testid="rail-settings" aria-label="Settings" aria-current="false">
+        <a class="tab nav-item" href="#/settings" data-view="settings" data-testid="rail-settings" aria-label="Settings" aria-current="false">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
           <span class="nav-label">Settings</span>
-        </button>
+        </a>
         <button class="account-btn" id="account-chip" data-testid="account-chip" type="button" aria-expanded="false" title="">
           <span class="avatar" id="account-avatar" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="9" r="3.5"/><path d="M5 19.5c1.2-3.4 3.8-5 7-5s5.8 1.6 7 5"/></svg></span>
           <span class="nav-label" id="account-label"></span>
@@ -101,7 +107,7 @@
         <div class="lib">
           <header class="page-head">
             <h1>Library</h1>
-            <p class="guest-note" id="guest-note" data-testid="guest-note" hidden><button type="button" class="auth-link" id="guest-note-signup" title="Guest work is kept for 30 days">Keep your work</button><button type="button" class="guest-note-x" id="guest-note-x" aria-label="Dismiss">×</button></p>
+            <p class="guest-note" id="guest-note" data-testid="guest-note" hidden><button type="button" class="auth-link" id="guest-note-signup">Keep past 30 days</button><button type="button" class="guest-note-x" id="guest-note-x" aria-label="Dismiss">×</button></p>
             <button type="button" class="page-head-btn" id="library-search-toggle" aria-controls="lib-filter-search" aria-expanded="false" aria-label="Search repertoires" title="Search repertoires"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></svg></button>
             <button type="button" class="page-head-btn" id="library-add" aria-haspopup="menu" aria-label="Add to library" title="Add to library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
           </header>
@@ -149,7 +155,7 @@
                 </div>
               </div>
               <div class="board-stack">
-                <div class="chessboard" id="analysis-board" data-testid="analysis-board"></div>
+                <div class="chessboard" id="analysis-board" data-testid="analysis-board" role="group" aria-label="Chessboard" aria-describedby="board-keys"></div>
                 <svg class="annotations" id="analysis-annotations"></svg>
               </div>
             </div>
@@ -165,9 +171,8 @@
                    on the board, named. With no game loaded it stays empty: the
                    board shows a start position, and a label saying so is a
                    standing explanation of the obvious. -->
-              <h1 class="board-label board-caption" id="analysis-board-caption" data-testid="analysis-game-name"></h1>
+              <h1 class="board-label board-caption" id="analysis-board-caption" aria-label="Analyze" data-testid="analysis-game-name"></h1>
               <div class="bb-right">
-                <div class="an-plate-slot an-plate-bot-right" id="analysis-plate-bot-right" hidden></div>
                 <button class="btn icon bb-views" type="button" data-phone-nav title="Views" aria-label="Views" aria-expanded="false" aria-controls="app-tabbar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span class="bl">Menu</span></button>
                 <button class="btn icon bb-sheet" type="button" data-sheet-open="analyze-open" title="Open game / PGN" aria-label="Open game / PGN" aria-expanded="false" aria-controls="analyze-open"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5H10l2 2h6.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/></svg></button>
                 <button class="btn icon" id="analysis-flip" title="Flip board" aria-label="Flip board"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v15M4.5 7.5 8 4l3.5 3.5M16 20V5M12.5 16.5 16 20l3.5-3.5"/></svg><span class="bl">Flip</span></button>
@@ -327,7 +332,7 @@
                 </div>
               </div>
               <div class="board-stack">
-                <div class="chessboard" id="build-board" data-testid="build-board"></div>
+                <div class="chessboard" id="build-board" data-testid="build-board" role="group" aria-label="Chessboard" aria-describedby="board-keys"></div>
                 <svg class="annotations" id="build-annotations"></svg>
               </div>
             </div>
@@ -338,7 +343,7 @@
                 <button class="btn icon" id="build-next" title="Next move" aria-label="Next move"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
                 <button class="btn icon" id="build-end" title="To end of line" aria-label="Go to end of line"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 6v12M7 6l6 6-6 6"/></svg></button>
               </div>
-              <span class="board-label" id="build-board-label"></span>
+              <span class="board-label" id="build-board-label" aria-live="polite"></span>
               <div class="bb-right">
                 <span class="build-sync" id="build-sync" aria-live="polite" hidden></span>
                 <button class="btn icon bb-views" type="button" data-phone-nav title="Views" aria-label="Views" aria-expanded="false" aria-controls="app-tabbar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span class="bl">Menu</span></button>
@@ -351,7 +356,7 @@
             <div class="engine-banner" id="build-engine-banner" data-testid="build-engine-banner" hidden></div>
             <div class="panel-head" id="build-rep-header">
               <button class="btn icon phone-back" type="button" data-mirror='.nav-item[data-view="dashboard"]' aria-label="Library" title="Library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-              <div class="rep-title"><h1 class="rep-name" id="build-rep-name" data-testid="build-rep-name">No repertoire open</h1><button type="button" id="build-atlas" class="rep-route-mark" aria-label="Open repertoire atlas" title="Open repertoire atlas" aria-haspopup="dialog" hidden></button><span class="build-opening" id="build-opening" hidden></span><span class="build-sync" id="build-sync-head" aria-live="polite" hidden></span><span class="build-ply" id="build-head-ply"></span></div>
+              <div class="rep-title"><h1 class="rep-name" id="build-rep-name" data-testid="build-rep-name">No repertoire open</h1><button type="button" id="build-atlas" class="rep-route-mark" aria-label="Open repertoire atlas" title="Open repertoire atlas" aria-haspopup="dialog" hidden></button><span class="build-opening" id="build-opening" hidden></span><span class="build-sync" id="build-sync-head" aria-live="polite" hidden></span><span class="build-ply" id="build-head-ply" aria-live="polite"></span></div>
               <button class="btn icon row-menu-btn rep-menu-btn" id="build-menu" data-testid="build-menu" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><span class="bm-dots" aria-hidden="true">⋯</span><span class="bl">More</span></button>
             </div>
             <!-- A phone's sheet under the board: its tabs end in the engine switch, and
@@ -380,7 +385,6 @@
               </div>
             </div>
             <div class="opening-start" id="build-empty"></div>
-            <div class="undo-toast" id="build-undo" data-testid="build-undo" role="status" aria-live="polite" hidden></div>
             <div class="job-dock" id="build-job-dock" data-testid="build-job-dock"></div>
             <nav class="build-focus" id="build-focus" aria-label="Focused line" hidden></nav>
             <div class="build-tree-region">
@@ -454,7 +458,7 @@
             </div>
             <div class="study-board-frame">
               <div class="board-stack">
-                <div class="chessboard" id="train-board" data-testid="train-board"></div>
+                <div class="chessboard" id="train-board" data-testid="train-board" role="group" aria-label="Chessboard" aria-describedby="board-keys"></div>
                 <svg class="annotations" id="train-annotations"></svg>
               </div>
             </div>
@@ -502,7 +506,7 @@
                   <button type="button" class="train-tab" data-pane="play" aria-pressed="false" data-testid="train-tab-play">Practice</button>
                 </div>
                 <section class="train-row" data-row="smart">
-                  <h3 class="visually-hidden">Due queue</h3>
+                  <h3 class="visually-hidden" aria-level="2">Due queue</h3>
                   <button class="btn disc train-row-go skeleton-control" id="start-train" data-testid="start-train" data-action="start" type="button" inert>Start</button>
                   <div class="train-row-text">
                     <span class="train-row-title" id="train-due-meta"><span class="skeleton-text" aria-hidden="true">0 moves</span></span>
@@ -517,12 +521,12 @@
                   </div>
                   <ul class="train-due-next" id="train-due-next" data-testid="train-due-next" aria-label="Next due cards" hidden></ul>
                   <p class="train-row-error" id="train-due-error" role="alert" hidden></p>
-                  <button type="button" class="btn sm train-row-retry" id="train-due-retry" hidden>Retry</button>
+                  <button type="button" class="btn sm train-row-retry" id="train-due-retry" data-reload hidden>Retry</button>
                 </section>
                 <section class="train-row" data-row="all_lines">
                   <button class="btn disc train-row-go skeleton-control" id="start-rehearse" data-testid="start-rehearse" type="button" inert>Start</button>
                   <div class="train-row-text">
-                    <h3 class="train-row-title">Rehearse</h3>
+                    <h3 class="train-row-title" aria-level="2">Rehearse</h3>
                     <span class="train-row-meta" id="train-rehearse-meta"><span class="skeleton-text" aria-hidden="true">0 moves</span></span>
                   </div>
                   <div class="train-row-opts">
@@ -532,7 +536,7 @@
                   <p class="train-row-error" id="train-rehearse-error" role="alert" hidden></p>
                 </section>
                 <section class="train-row" data-row="play">
-                  <h3 class="visually-hidden">Practice</h3>
+                  <h3 class="visually-hidden" aria-level="2">Practice</h3>
                   <button class="btn disc train-row-go skeleton-control" id="start-play" title="Play" data-testid="start-play" type="button" inert>Play</button>
                   <div class="train-sides" id="train-play-color" role="group" aria-label="Your color">
                     <button type="button" class="train-side is-active" data-color="white" aria-label="White" data-testid="play-color-white"></button>
@@ -609,7 +613,7 @@
               <div class="src">
                 <button type="button" class="btn" id="scout-source" data-testid="scout-source" title="Change players"></button>
                 <details class="scout-history" id="scout-history" data-testid="scout-history" hidden>
-                  <summary class="btn tool"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-last"/></svg><span class="tip">History</span></summary>
+                  <summary class="btn tool"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="tip">History</span></summary>
                   <div class="scout-history-panel" role="group" aria-label="Saved Scout runs">
                     <ul class="scout-history-list"></ul>
                     <button type="button" class="btn sm" data-scout-history-clear>Clear all</button>
@@ -777,7 +781,7 @@
               <div class="acct-block" id="settings-account-data" data-testid="settings-account-data"></div>
             </section>
             <section class="card set sw-grid" id="set-appearance" data-area="appearance" hidden>
-              <h3 class="set-group">Color</h3>
+              <h3 class="set-group" aria-level="2">Color</h3>
               <div class="pf-row">
                 <span class="pf-row-text">
                   <span class="pf-row-label" id="settings-theme-label">Theme</span>
@@ -822,7 +826,7 @@
                   </div>
                 </div>
               </div>
-              <h3 class="set-group">Type and spacing</h3>
+              <h3 class="set-group" aria-level="2">Type and spacing</h3>
               <div class="pf-row">
                 <span class="pf-row-text">
                   <span class="pf-row-label" id="settings-ui-font-label">Font</span>
@@ -832,17 +836,6 @@
                   <button type="button" class="seg-btn" data-pref-value="system">System</button>
                   <button type="button" class="seg-btn" data-pref-value="serif">Serif</button>
                   <button type="button" class="seg-btn" data-pref-value="mono">Mono</button>
-                </div>
-              </div>
-              <div class="pf-row">
-                <span class="pf-row-text">
-                  <span class="pf-row-label" id="settings-font-scale-label">Text size</span>
-                </span>
-                <div class="seg" role="group" aria-labelledby="settings-font-scale-label" id="settings-font-scale-seg">
-                  <button type="button" class="seg-btn" data-pref-value="sm">Small</button>
-                  <button type="button" class="seg-btn" data-pref-value="md">Default</button>
-                  <button type="button" class="seg-btn" data-pref-value="lg">Large</button>
-                  <button type="button" class="seg-btn" data-pref-value="xl">XL</button>
                 </div>
               </div>
               <div class="pf-row">
@@ -882,14 +875,14 @@
                 </span>
                 <div class="appearance-preset-actions">
                   <button type="button" class="btn tool" id="settings-appearance-copy"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-copy"/></svg><span class="tip">Copy</span></button>
-                  <button type="button" class="btn tool" id="settings-appearance-import"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-import"/></svg><span class="tip">Paste</span></button>
+                  <button type="button" class="btn tool" id="settings-appearance-import"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-paste"/></svg><span class="tip">Paste</span></button>
                   <button type="button" class="btn tool" id="settings-appearance-reset"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-again"/></svg><span class="tip">Reset</span></button>
                 </div>
               </div>
             </section>
             <section class="card set" id="set-board" data-area="board" hidden>
               <div class="sw-grid">
-                <h3 class="set-group">Look</h3>
+                <h3 class="set-group" aria-level="2">Look</h3>
                 <div class="pf-row">
                   <span class="pf-row-text">
                     <span class="pf-row-label" id="settings-board-colors-label">Colors</span>
@@ -1066,28 +1059,29 @@
                 <button type="button" class="pf-switch" id="settings-engine-analyze" role="switch" aria-checked="false" aria-labelledby="settings-engine-analyze-label"><span class="pf-knob"></span></button>
               </div>
             </section>
+            <a class="auth-link settings-source" href="/source" target="_blank" rel="noopener">Source and licences</a>
           </div>
         </div>
       </section>
     </main>
 
     <nav class="tabbar" id="app-tabbar" aria-label="Primary">
-      <button class="tab tabbar-item" data-view="dashboard" data-testid="bottom-dashboard" aria-current="page">
+      <a class="tab tabbar-item" href="#/" data-view="dashboard" data-testid="bottom-dashboard" aria-current="page">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4zM16.5 4.8l3.7-1 3.3 15.4-3.7.9z" transform="scale(.92) translate(1 1)"/></svg>
         <span>Library</span>
-      </button>
-      <button class="tab tabbar-item" data-view="train" data-testid="bottom-train" aria-current="false">
+      </a>
+      <a class="tab tabbar-item" href="#/train" data-view="train" data-testid="bottom-train" aria-current="false">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/></svg>
         <span>Train</span>
-      </button>
-      <button class="tab tabbar-item" data-view="analyze" data-testid="bottom-analyze" aria-current="false">
+      </a>
+      <a class="tab tabbar-item" href="#/analyze" data-view="analyze" data-testid="bottom-analyze" aria-current="false">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="M5 16l4-5 3 3 6-8"/><circle cx="18" cy="6" r="1.2"/></svg>
         <span>Analyze</span>
-      </button>
-      <button class="tab tabbar-item" data-view="replay" data-replay-section="games" data-review-tab data-testid="bottom-review" aria-current="false">
+      </a>
+      <a class="tab tabbar-item" href="#/games" data-view="replay" data-replay-section="games" data-review-tab data-testid="bottom-review" aria-current="false">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
         <span>Games</span>
-      </button>
+      </a>
       <button class="tab tabbar-item" id="more-nav-btn" data-testid="bottom-more" aria-haspopup="dialog" aria-expanded="false" aria-controls="more-sheet" aria-current="false">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>
         <span>More</span>
@@ -1159,7 +1153,11 @@
       </div>
     </div>
 
-    <div class="notices" id="notices" data-testid="notices" role="region" aria-label="Notifications"></div>
+    <p id="board-keys" hidden>Type a square, such as e2, and press Enter to pick up its piece. Type the square it goes to and press Enter.</p>
+    <p id="spoken" class="visually-hidden" role="status"></p>
+    <div class="notices" id="notices" data-testid="notices" role="region" aria-label="Notifications">
+      <div class="undo-toast" id="build-undo" data-testid="build-undo" role="status" aria-live="polite" hidden></div>
+    </div>
 
     <dialog class="palette" id="command-palette" data-testid="command-palette" aria-label="Command palette">
       <input class="palette-input" id="palette-input" data-testid="palette-input" type="text" role="combobox" aria-autocomplete="list" aria-controls="palette-results" aria-expanded="false" autocomplete="off" spellcheck="false" placeholder="Go to a view, repertoire, or action…" aria-label="Filter commands" />

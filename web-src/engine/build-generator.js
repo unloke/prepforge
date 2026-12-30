@@ -98,9 +98,10 @@ export async function generateBuildPlan({
     }
     return reps.size ? reps : null;
   };
+  // One position gets one answer: the 50-move clock differs between move orders.
   const scopedKey = (node, disabled) => {
     const rk = repKeysOf(node.historyFens),
-      base = searchKey(node.fen),
+      base = posKey(node.fen),
       d = disabled.size ? [...disabled].sort().join(",") : "",
       r = rk ? [...rk].sort().join(",") : "";
     return d || r ? `${base}|${d}|${r}` : base;

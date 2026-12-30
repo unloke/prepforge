@@ -1,5 +1,4 @@
 import { describe, it, expect, vi } from "vitest";
-import { appSource } from "./test-app-source.js";
 
 import {
   readCsrfCookie,
@@ -61,35 +60,6 @@ describe("headersWithCsrf", () => {
       "X-CSRF-Token": "unlink-token",
     });
     expect(getCsrfToken).toHaveBeenCalledOnce();
-  });
-
-  it("builds the keepalive unload header set synchronously from the cookie", async () => {
-    // beforeunload/pagehide cannot await the async CSRF bootstrap — the fire-
-    // and-forget keepalive path reads the cookie synchronously instead. This
-    // pins that contract: cookie present → header set; cookie absent → omit
-    // the header (same as headersWithCsrf's "no token" branch) rather than
-    // throwing a ReferenceError on an unimported constant.
-    const { readFileSync } = await import("node:fs");
-    const { fileURLToPath } = await import("node:url");
-    const { dirname, join } = await import("node:path");
-    const root = dirname(fileURLToPath(import.meta.url));
-    const app = appSource();
-    // The api wrapper (core/api.js) owns the CSRF bootstrap and reads the
-    // cookie synchronously where the unload path needs it.
-    expect(app).toContain('import { createCsrfTokenSource, headersWithCsrf } from "../csrf.js"');
-    expect(app).toContain('import { readCsrfCookie, CSRF_HEADER } from "./csrf.js"');
-    for (const site of ["beaconFlushBuild", "beaconFlushTrain"]) {
-      expect(app).toContain(`function ${site}(`);
-    }
-    const headerFor = (cookieString) => {
-      const token = readCsrfCookie(cookieString);
-      return { "Content-Type": "application/json", ...(token ? { [CSRF_HEADER]: token } : {}) };
-    };
-    expect(headerFor("pf_csrf=abc")).toEqual({
-      "Content-Type": "application/json",
-      "X-CSRF-Token": "abc",
-    });
-    expect(headerFor("")).toEqual({ "Content-Type": "application/json" });
   });
 });
 

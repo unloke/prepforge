@@ -10,7 +10,7 @@
 // Pure functions + an injected-deps fetcher, unit-testable without network/DOM.
 
 import { queueLichess } from "./lichess-queue.js";
-import { prepKey, positions } from "./prep-match.js";
+import { preparedMoves } from "./prep-answers.js";
 import { START_FEN } from "./core/board-constants.js";
 import { Chess } from "chess.js";
 import { preparationValue, routeKey, opponentOnlyReach } from "./scout-preparation-value.js";
@@ -37,8 +37,6 @@ export const ANALYZE_PLIES = 24; // deeper capture for weakness / engine scan
 export const GAME_PLAN_MIN_GAMES = 3;
 /** Max game-plan rows per colour; fewer supported targets are allowed. */
 export const SCOUT_GAME_PLAN_LIMIT = 12;
-/** Floor for recommendTargets / refutation repertoire gates. */
-export const WEAKNESS_MIN_GAMES = 7;
 export const SLIP_MIN_GAMES = 3;
 
 export const SCOUT_RECENCY_HALF_LIFE_DAYS = 90;
@@ -52,7 +50,7 @@ export const SCOUT_MIN_ROUTE_REACH = 0.1;
 import { opponentMoveProbability } from "./scout-probability.js";
 export const SCOUT_STOCKFISH_DEPTH = 8;
 export const SCOUT_MAIA_LIMIT = 12;
-export const SCOUT_SCORING_VERSION = 12;
+export const SCOUT_SCORING_VERSION = 13;
 /** Rows in a Scout game plan, from the placeholders to the finished plan. */
 export const PLAN_ROWS = 8;
 export const SCOUT_THINK_TIME_CLAMP_MIN = 0.7;
@@ -139,28 +137,6 @@ export function scoutLineText(sans) {
     parts.push(san);
   });
   return parts.join(" ");
-}
-
-export function mergeEngineIntoTargets(targets, enginePatterns) {
-  if (!enginePatterns?.size) return targets;
-  return targets.map((target) => {
-    // Scan patterns are keyed by the full path (scans reach 24 plies).
-    const pathKey = branchPathKey(target.ucis);
-    let pattern = enginePatterns.get(pathKey);
-    if (!pattern) {
-      // Pattern may annotate a prefix of this target, not a descendant or sibling;
-      // the deepest such prefix is the most specific.
-      let best = -1;
-      for (const [key, value] of enginePatterns) {
-        if (key.length > best && pathKey.startsWith(`${key}>`)) {
-          pattern = value;
-          best = key.length;
-        }
-      }
-    }
-    if (!pattern) return target;
-    return { ...target, enginePattern: pattern, hasEngineMistake: true };
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -526,21 +502,9 @@ export function parseGameBlock(block, username) {
     color,
   );
 
-  // Coarse end-state, for the collapse down-weight rule. Lichess PGN marks resign and
-  // checkmate alike as [Termination "Normal"]; the trailing "#" separates mate from a
-  // resignation, and time forfeits carry their own termination.
-  const termination = (headerValue(block, "Termination") || "").toLowerCase();
-  const lastSan = replayedSans[replayedSans.length - 1] || "";
-  let status = null;
-  if (termination.includes("time")) status = "outoftime";
-  else if (result === "1/2-1/2") status = "draw";
-  else if (lastSan.endsWith("#")) status = "mate";
-  else if (termination === "normal") status = "resign";
-
   return {
     color,
     score,
-    status,
     sans: replayedSans,
     ucis,
     rating,
@@ -609,16 +573,15 @@ export function createOpeningTrie() {
 }
 
 // Fold one game into a persistent per-color trie. The caller supplies a fixed `anchorTs`
-// (see trieRecencyWeight). Wrong-colour games and early-resign collapses are skipped, so
-// this is safe to call blindly on every streamed game. Returns the root for chaining.
+// (see trieRecencyWeight). Wrong-colour games are skipped, so this is safe to call
+// blindly on every streamed game. Returns the root for chaining.
 export function insertGameIntoTrie(
   root,
   game,
   color,
-  { maxPlies = MAX_PLIES, anchorTs = null, recency = true, excludeCollapse = true } = {},
+  { maxPlies = MAX_PLIES, anchorTs = null, recency = true } = {},
 ) {
   if (!game || game.color !== color) return root;
-  if (excludeCollapse && isEarlyResignCollapse(game)) return root;
   const anchor = anchorTs ?? (game.datestamp && game.datestamp > 0 ? game.datestamp : Date.now());
   const w = trieRecencyWeight(game, anchor, recency);
   const selectionWeight = recencyDecay(game, anchor, SCOUT_RECENCY_HALF_LIFE_DAYS, 1);
@@ -647,64 +610,16 @@ function nodeScorePct(node) {
 }
 
 /**
- * Transparent down-weight for non-representative games. A game the scouted opponent LOST
- * by early resignation while still holding a healthy share of their clock is a one-off
- * collapse — a mouse-slip, or a snap blunder they instantly gave up on — not a signal of
- * their real opening prep. Counting it lets a single disaster inflate a line's empirical
- * "struggle" and make it look artificially exploitable, so scout drops such games from the
- * opening trie and branch aggregation.
- *
- * The gate is deliberately narrow (resign + short game + healthy clock) to bias hard toward
- * precision: it removes clear collapses and essentially never a genuine prep game. Getting
- * mated in the opening is intentionally NOT caught — that can be a repeatable trap the
- * opponent keeps walking into, i.e. a real, exploitable weakness worth keeping.
- */
-export const SCOUT_COLLAPSE_MAX_PLY = 24; // resigned by ~move 12 → still in / near the opening
-export const SCOUT_COLLAPSE_MIN_CLOCK_FRAC = 0.5; // ≥ half the clock left → not a time scramble
-
-// The scouted player's remaining-clock fraction (0..1) at their last recorded move, or
-// null when it can't be determined (the collapse rule then abstains rather than guesses).
-function opponentEndClockFraction(game) {
-  const initial = game?.timeControl?.baseSeconds;
-  if (!(initial > 0)) return null;
-  const clocks = game.clockAfterPly || [];
-  const parity = game.color === "white" ? 0 : 1; // clocks[p] is after ply p: even = White
-  for (let p = clocks.length - 1; p >= 0; p -= 1) {
-    if (p % 2 === parity && Number.isFinite(clocks[p])) return clocks[p] / initial;
-  }
-  return null;
-}
-
-/**
- * True when `game` matches the early-resign collapse fingerprint (see SCOUT_COLLAPSE_*).
- * Pure and cheap — no engine, only the result / status / length / clock already on the
- * record — so it can gate the no-engine trie and branch aggregation.
- */
-export function isEarlyResignCollapse(
-  game,
-  { maxPly = SCOUT_COLLAPSE_MAX_PLY, minClockFrac = SCOUT_COLLAPSE_MIN_CLOCK_FRAC } = {},
-) {
-  if (!game || game.score !== 0) return false; // the opponent must have lost
-  if (String(game.status || "").toLowerCase() !== "resign") return false; // resignation only
-  const totalPly = game.totalPly ?? game.ucis?.length ?? 0;
-  if (!totalPly || totalPly > maxPly) return false; // short game (opening / early middlegame)
-  const frac = opponentEndClockFraction(game);
-  if (frac == null) return false; // can't confirm a healthy clock → keep the game
-  return frac >= minClockFrac;
-}
-
-/**
- * The games the report actually analyses: inside the speed filter, minus the
- * early-resign collapses. Pass a `color` to narrow to one side; omit it for both.
- * Every count on screen (colour tab, section W/D/L, profile total, speed chips,
- * coverage) reads this one set, so they add up.
+ * The games the report analyses: inside the speed filter, every one of them. A quick
+ * resignation stays: falling into the same trap again looks exactly like one. Pass a
+ * `color` to narrow to one side; omit it for both. Every count on screen (colour tab,
+ * section W/D/L, profile total, speed chips, coverage) reads this one set, so they add up.
  */
 export function analyzedGames(games, color = null, { speedFilter = "all" } = {}) {
   return (games || []).filter(
     (g) =>
       (!color || g.color === color) &&
-      (speedFilter === "all" || g.speed === speedFilter) &&
-      !isEarlyResignCollapse(g),
+      (speedFilter === "all" || g.speed === speedFilter),
   );
 }
 
@@ -713,18 +628,16 @@ export function analyzedGames(games, color = null, { speedFilter = "all" } = {})
 export function buildOpeningTrie(
   games,
   color,
-  { maxPlies = MAX_PLIES, speedFilter = "all", recency = true, excludeCollapse = true } = {},
+  { maxPlies = MAX_PLIES, speedFilter = "all", recency = true } = {},
 ) {
   const root = createOpeningTrie();
-  const filtered =
-    speedFilter !== "all" ? games.filter((g) => g.speed === speedFilter) : games;
+  const eligible = analyzedGames(games, color, { speedFilter });
   // Anchor recency to the newest game ONCE (not per game — that was the O(N²)). Feeding
   // the same anchor to every insert reproduces the old gameWeight output exactly.
-  const eligible = filtered.filter(g => g.color === color && (!excludeCollapse || !isEarlyResignCollapse(g)));
   const anchorTs = trieAnchorTs(eligible);
   Object.defineProperties(root, { selectionAnchorTs: { value: anchorTs }, selectionMaxPlies: { value: maxPlies } });
-  for (const game of filtered) {
-    insertGameIntoTrie(root, game, color, { maxPlies, anchorTs, recency, excludeCollapse });
+  for (const game of eligible) {
+    insertGameIntoTrie(root, game, color, { maxPlies, anchorTs, recency });
   }
   return root;
 }
@@ -752,11 +665,9 @@ export function enrichPrepTarget(g, baselineScorePct, { maiaScorePct = null } = 
 export function aggregateOpeningBranches(
   games,
   color,
-  { speedFilter = "all", now = Date.now(), excludeCollapse = true } = {},
+  { speedFilter = "all", now = Date.now() } = {},
 ) {
-  const filtered = (
-    speedFilter !== "all" ? games.filter((g) => g.speed === speedFilter) : games
-  ).filter((g) => g.color === color && !(excludeCollapse && isEarlyResignCollapse(g)));
+  const filtered = analyzedGames(games, color, { speedFilter });
 
   const stamps = filtered.map((g) => g.datestamp).filter((d) => d > 0);
   const newestTs = stamps.length ? Math.max(...stamps) : now;
@@ -919,6 +830,18 @@ export function triePrefixStats(trie, ucis) {
   return out;
 }
 
+/** How likely they are to play a line when you play your moves in it: their shares, turn by turn. */
+export function playedChance(games, ucis, oppColor) {
+  let there = analyzedGames(games, oppColor);
+  let chance = 1;
+  for (const [ply, uci] of ucis.entries()) {
+    const next = there.filter((g) => g.ucis?.[ply] === uci);
+    if ((ply % 2 === 0 ? "white" : "black") === oppColor) chance *= there.length ? next.length / there.length : 0;
+    there = next;
+  }
+  return chance;
+}
+
 /** The weakest sample-aware opponent choice determines route plausibility. */
 export function opponentRoutePlausibility(trie, ucis, opponentColor, prefixStats = null) {
   const empty = { complete: false, weakestEstimatedProbability: 0, decisionCount: 0,
@@ -1025,7 +948,7 @@ export function rankedOpeningBranches(
   color,
   { speedFilter = "all", limit = SCOUT_BRANCH_SCORE_CAP, now = Date.now(), trie = null, baselineScorePct = 50, plausibleOnly = true } = {},
 ) {
-  const eligibleGames = games.filter(g => g.color === color && (speedFilter === "all" || g.speed === speedFilter) && !isEarlyResignCollapse(g));
+  const eligibleGames = analyzedGames(games, color, { speedFilter });
   // Streaming display tries use a session anchor. Fixed-strength priors require the newest eligible game.
   if (!trie || trie.selectionAnchorTs !== trieAnchorTs(eligibleGames) || trie.selectionMaxPlies !== Infinity)
     trie = batchSelectionTrie(games, color, speedFilter);
@@ -1040,64 +963,21 @@ export function rankedOpeningBranches(
 }
 
 
-/** Prefer an enabled mainline child; otherwise pick deterministically by UCI. */
-function pickRepertoireReplyUci(children) {
-  const enabled = [...(children || [])]
-    .filter(([, meta]) => meta.is_enabled !== false)
-    .sort(([a], [b]) => a.localeCompare(b));
-  return (enabled.find(([, meta]) => meta.is_mainline) || enabled[0])?.[0] || null;
-}
-
-/** Next move in the player's repertoire after the opponent line (mainline-aware). */
-export function suggestReplyFromRepertoire(lookup, lineUcis) {
-  const { covered, deepestNodeId } = lineCoverage(lookup, lineUcis);
-  let uci = covered === lineUcis.length && deepestNodeId && pickRepertoireReplyUci(lookup.childUci.get(deepestNodeId));
-  // A suggestion can borrow an answer from a transposition. Keep lineCoverage
-  // exact for the editor, which must append at the actual missing edge.
-  if (!uci && lookup.rootId && lookup.kids) {
-    const fen = replayUcis(lineUcis, true);
-    const peers = fen && positions(lookup).get(prepKey(fen));
-    if (peers) uci = pickRepertoireReplyUci(peers.flatMap(peer => [...(lookup.childUci.get(peer.nodeId) || [])]));
-  }
+/** Your repertoire's move after the opponent line, by position; null when it has none. */
+export function suggestReplyFromRepertoire(lookups, lineUcis) {
+  const fen = replayUcis(lineUcis, true);
+  const uci = fen && preparedMoves(lookups, fen)?.[0];
   return uci ? { uci, source: "repertoire" } : null;
 }
 
-/** Attach a recommended player reply from repertoire coverage or engine refutation. */
-export function attachPrepReplies(targets, { lookups = [], refutations = [], oppColor } = {}) {
-  const refByKey = new Map();
-  for (const item of refutations || []) {
-    const key = branchPathKey(item.candidate?.pathUcis || []);
-    if (key && item.refutation) refByKey.set(key, item.refutation);
-  }
+/** Attach your reply to each line: your repertoire's, or the engine answer it was checked with. */
+export function attachPrepReplies(targets, { lookups = [], oppColor } = {}) {
   return (targets || []).map((target) => {
-    const pathKey = branchPathKey(target.ucis || []);
-    let suggestedReply = null;
-    for (const { lookup } of lookups || []) {
-      const fromRep = suggestReplyFromRepertoire(lookup, target.ucis);
-      // The plan score belongs to the verified move. Never substitute a
-      // different, unchecked book move under that score.
-      if (fromRep && (!target.engineAnswer || target.engineAnswer.uci === fromRep.uci)) {
-        suggestedReply = fromRep;
-        break;
-      }
-    }
-    // A plan row carries the engine answer it was checked with.
+    // The plan score belongs to the verified move. Never substitute a
+    // different, unchecked book move under that score.
+    const fromRep = suggestReplyFromRepertoire(lookups, target.ucis || []);
+    let suggestedReply = fromRep && (!target.engineAnswer || target.engineAnswer.uci === fromRep.uci) ? fromRep : null;
     if (!suggestedReply && target.engineAnswer?.uci) suggestedReply = { ...target.engineAnswer, source: "engine" };
-    if (!suggestedReply) {
-      const ref = refByKey.get(pathKey);
-      if (ref?.suggestedUci) {
-        const replyFen = fenAfterLine([...(target.ucis || [])]);
-        suggestedReply = {
-          uci: ref.suggestedUci,
-          san: ref.suggestedSan || uciToSan(replyFen, ref.suggestedUci),
-          source: "engine",
-          cpLoss: ref.cpLoss,
-          ourReplyPv: ref.ourReplyPv,
-          playedSan: ref.playedSan,
-          playedUci: ref.playedUci,
-        };
-      }
-    }
     if (suggestedReply?.uci && !suggestedReply.san) {
       const replyFen = fenAfterLine([...(target.ucis || [])]);
       suggestedReply = {
@@ -1105,14 +985,12 @@ export function attachPrepReplies(targets, { lookups = [], refutations = [], opp
         san: uciToSan(replyFen, suggestedReply.uci),
       };
     }
-    const refutation = refByKey.get(pathKey) || null;
     return {
       ...target,
       suggestedReply,
       // "No answer in your prep" only means something when there is a prep to look in;
       // with no repertoire for this side every row would say it.
       needsPrep: !suggestedReply && (lookups || []).length > 0,
-      refutation,
       oppColor,
     };
   });
@@ -1243,7 +1121,7 @@ export function lineUcisToWrite(line) {
   return ucis;
 }
 
-// Fixed sample depth for the game statistic only.
+// Your first four moves: how far the "prepped" share looks.
 export const PREPARED_PLIES = 8;
 
 export function gradeLines(lookup, lines) {
@@ -1312,23 +1190,24 @@ export function fenAfterLine(ucis) {
 }
 
 export const RECENT_CHANGE_MIN_GAMES = 3;
-// The recent favourite must have gained this much share for the badge: with a
+// The recent favourite must have gained this much share to count as a change: with a
 // near 50/50 split between two openings, the "most common" one flips between
-// windows by chance, which used to light the badge up for no reason.
+// windows by chance.
 export const RECENT_CHANGE_MIN_SHIFT = 0.3;
 export const RECENT_CHANGE_WINDOW = 20;
 
-// Their newest 20 games of each colour against the 20 before (windows per colour, so a
-// mostly-White history still gives Black a real sample). With Black the favourite reply
-// is compared against the same first move, so a change in what their opponents open
-// with is not read as a change in their repertoire.
-function detectRecentChange(analyzed) {
-  const changed = (color) => {
-    const own = analyzed.filter((g) => g.color === color);
-    return decisionShifted(own.slice(0, RECENT_CHANGE_WINDOW), own.slice(RECENT_CHANGE_WINDOW, 2 * RECENT_CHANGE_WINDOW),
-      color, { minGames: RECENT_CHANGE_MIN_GAMES, minShift: RECENT_CHANGE_MIN_SHIFT });
-  };
-  return { white: changed("white"), black: changed("black") };
+/**
+ * The games (newest first) that say what they open with now: their newest 20 when the
+ * favourite in those differs from the one before them, else all of them. With Black the
+ * favourite reply is compared against the same first move, so a change in what their
+ * opponents open with is not read as a change in their repertoire.
+ */
+export function currentOpeningGames(games, color, { speedFilter = "all" } = {}) {
+  const own = analyzedGames(games, color, { speedFilter });
+  const recent = own.slice(0, RECENT_CHANGE_WINDOW);
+  const changed = decisionShifted(recent, own.slice(RECENT_CHANGE_WINDOW), color,
+    { minGames: RECENT_CHANGE_MIN_GAMES, minShift: RECENT_CHANGE_MIN_SHIFT });
+  return changed ? recent : own;
 }
 
 function colorResultStats(games, color) {
@@ -1344,10 +1223,8 @@ function colorResultStats(games, color) {
 }
 
 export function opponentProfile(games) {
-  // Only the games the report analyses: collapses are dropped everywhere they are
-  // counted, so the profile total equals the two colour sections' counts. The speed
-  // filter is deliberately not applied here — the speed chips have to keep counting
-  // the other speeds so the user can switch to them.
+  // The speed filter is deliberately not applied here: the speed chips have to keep
+  // counting the other speeds so the user can switch to them.
   const analyzed = analyzedGames(games);
   const ratingsSeen = analyzed.map((g) => g.rating).filter((r) => r > 0);
   const speedCounts = { bullet: 0, blitz: 0, rapid: 0, classical: 0, unknown: 0 };
@@ -1356,14 +1233,10 @@ export function opponentProfile(games) {
   });
   return {
     total: analyzed.length,
-    // Games fetched but not analysed (early resignations), so the report label can
-    // account for every game the toolbar counter counted.
-    skipped: (games || []).length - analyzed.length,
     ratingMin: ratingsSeen.length ? Math.min(...ratingsSeen) : null,
     ratingMax: ratingsSeen.length ? Math.max(...ratingsSeen) : null,
     ratingLast: analyzed[0]?.rating || null,
     speedCounts,
-    recentlyChanged: detectRecentChange(analyzed),
     colorStats: {
       white: colorResultStats(analyzed, "white"),
       black: colorResultStats(analyzed, "black"),
@@ -1376,17 +1249,16 @@ export function opponentProfile(games) {
 // ---------------------------------------------------------------------------
 
 /** Streaming export URL — adds colour filter and since/until for resume pagination. */
-export function scoutStreamUrl(username, { color = "both", since, until, max } = {}) {
+export function scoutStreamUrl(username, { color = "both", since, until, max, bullet = false } = {}) {
   const safe = encodeURIComponent(String(username || "").trim());
   const params = new URLSearchParams({
     moves: "true",
     clocks: "true",
     evals: "false",
     opening: "false",
-    // Bullet is dropped at the source: its think-times are too compressed to
-    // separate a real preparation gap from a mouse-slip, and bullet openings are
-    // noisy prep signal. The production scout streams blitz/rapid/classical only.
-    perfType: "blitz,rapid,classical",
+    // Bullet is noisy prep signal (its think-times are too compressed to separate a
+    // preparation gap from a mouse-slip), so it is read only when it is all there is.
+    perfType: bullet ? "bullet,blitz,rapid,classical" : "blitz,rapid,classical",
     variant: "standard",
   });
   const maxN = Number(max);
@@ -1402,7 +1274,7 @@ export function scoutStreamUrl(username, { color = "both", since, until, max } =
 // Lichess exports separate games by a blank line before the next [Event tag.
 export const PGN_BLOCK_BOUNDARY = /\n\s*\n(?=\[Event )/;
 
-async function streamPgn(resp, username, onGame, signal) {
+async function streamPgn(resp, username, onGame, signal, onBytes) {
   const reader = resp.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -1437,6 +1309,7 @@ async function streamPgn(resp, username, onGame, signal) {
         throw error;
       }
       if (chunk.done) break;
+      onBytes();
       buffer += decoder.decode(chunk.value, { stream: true });
       const parts = buffer.split(PGN_BLOCK_BOUNDARY);
       buffer = parts.pop() || "";
@@ -1452,6 +1325,9 @@ async function streamPgn(resp, username, onGame, signal) {
   }
   return { accepted, emitted: accepted, received, lastDatestamp };
 }
+
+// Lichess sends games as it finds them; this long without a byte and the read is dead.
+const STREAM_SILENCE_MS = 15_000;
 
 export function createScoutClient({ fetchImpl, queue = queueLichess } = {}) {
   const doFetch = fetchImpl || ((...args) => fetch(...args));
@@ -1475,16 +1351,47 @@ export function createScoutClient({ fetchImpl, queue = queueLichess } = {}) {
     return new Error(`Lichess did not export ${username}'s games. Try again.`);
   }
 
-  // streamGames(username, {color, since, until, onGame, signal}) -> {accepted, lastDatestamp}
+  // streamGames(username, {color, since, until, max, bullet, onGame, signal}) -> {accepted, lastDatestamp}
   function streamGames(username, options = {}) {
-    return queue(check => readStream(username, options, check), options.signal).catch(error => {
+    return queue(check => readStream(username, options, check), options.signal, { long: true }).catch(error => {
       if (error.name !== "AbortError") throw error;
       return { accepted: 0, emitted: 0, received: 0, lastDatestamp: null };
     });
   }
 
-  async function readStream(username, { color, since, until, max, onGame, signal }, check) {
-    const resp = await doFetch(scoutStreamUrl(username, { color, since, until, max }), {
+  // The slot this holds is the whole page's: a read gone silent gives it back.
+  async function readStream(username, options, check) {
+    const { signal } = options;
+    const own = new AbortController();
+    const cancel = () => own.abort();
+    signal?.addEventListener("abort", cancel, { once: true });
+    let timer, giveUp;
+    const silence = new Promise((_, reject) => {
+      giveUp = () => { reject(new Error("Lichess did not answer.")); own.abort(); };
+    });
+    const alive = () => {
+      clearTimeout(timer);
+      timer = setTimeout(giveUp, STREAM_SILENCE_MS);
+    };
+    try {
+      return await Promise.race([silence, readGames(username, { ...options, signal: own.signal }, check, alive)]);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+    }
+  }
+
+  async function readGames(username, options, check, alive) {
+    const result = await exportGames(username, options, check, alive);
+    const { since, until, bullet, signal } = options;
+    // Nothing at all: a player of bullet only is better read by it than not at all.
+    if (result.received || bullet || since != null || until != null || signal.aborted) return result;
+    return exportGames(username, { ...options, bullet: true }, check, alive);
+  }
+
+  async function exportGames(username, { onGame, signal, ...query }, check, alive) {
+    alive();
+    const resp = await doFetch(scoutStreamUrl(username, query), {
       headers: { Accept: "application/x-chess-pgn" },
       signal,
     });
@@ -1494,7 +1401,7 @@ export function createScoutClient({ fetchImpl, queue = queueLichess } = {}) {
     }
     check(resp);
     if (!resp.ok) throw new Error(`Lichess responded ${resp.status}`);
-    return streamPgn(resp, username, onGame, signal);
+    return streamPgn(resp, username, onGame, signal, alive);
   }
 
   return { streamGames };

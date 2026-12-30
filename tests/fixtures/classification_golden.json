@@ -49,7 +49,7 @@
       "expected": {
         "loss_pct": 0,
         "server": "excellent",
-        "browser": "best",
+        "browser": "excellent",
         "brilliant_candidate": true
       }
     },
@@ -66,7 +66,7 @@
       "expected": {
         "loss_pct": 0.4602,
         "server": "excellent",
-        "browser": "best",
+        "browser": "excellent",
         "brilliant_candidate": true
       }
     },
@@ -83,7 +83,7 @@
       "expected": {
         "loss_pct": 1.9321,
         "server": "excellent",
-        "browser": "best",
+        "browser": "excellent",
         "brilliant_candidate": true
       }
     },
@@ -254,7 +254,7 @@
       "expected": {
         "loss_pct": 0,
         "server": "excellent",
-        "browser": "best",
+        "browser": "excellent",
         "brilliant_candidate": true
       }
     },
@@ -332,7 +332,7 @@
       "expected": {
         "loss_pct": 1.7343,
         "server": "excellent",
-        "browser": "best",
+        "browser": "excellent",
         "brilliant_candidate": true
       }
     },
@@ -358,8 +358,8 @@
       },
       "expected": {
         "loss_pct": 0,
-        "server": "excellent",
-        "browser": "best",
+        "server": "missed_win",
+        "browser": "missed_win",
         "brilliant_candidate": true
       }
     },
@@ -387,7 +387,7 @@
       "expected": {
         "loss_pct": 0,
         "server": "excellent",
-        "browser": "best",
+        "browser": "excellent",
         "brilliant_candidate": true
       }
     }

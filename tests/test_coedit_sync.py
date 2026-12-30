@@ -146,11 +146,11 @@ def test_add_under_a_line_deleted_elsewhere_is_dropped_not_rejected(client):
     assert _children(_load(client, rep), root) == ["d2d4"]
 
 
-def test_add_with_an_unknown_tmp_parent_is_still_malformed(client):
+def test_add_with_an_unknown_tmp_parent_is_dropped(client):
     rep, _root, _e4 = _setup(client)
     reply = _post(client, "/api/build/add-moves", {"repertoire_id": rep, "moves": [
         {"tempId": "tmp-b-9", "parentRef": "tmp-never-sent", "uci": "e7e5"}]})
-    assert reply.status_code == 400
+    assert reply.json()["dropped"] == ["tmp-b-9"]
 
 
 def test_both_devices_delete_the_same_line(client):
@@ -160,8 +160,6 @@ def test_both_devices_delete_the_same_line(client):
     # B's batch also names e4 (already gone): that part is a no-op, the rest lands.
     second = _post(client, "/api/build/delete-nodes", {"repertoire_id": rep, "node_ids": [e4, d4]}, device=B)
     assert first.status_code == second.status_code == 200
-    assert first.json()["removed_node_ids"] == [e4]
-    assert second.json()["removed_node_ids"] == [d4]
     assert _children(_load(client, rep), root) == []
 
 
@@ -207,11 +205,12 @@ def test_disable_and_enable_are_explicit_so_a_repeat_is_idempotent(client):
     assert next(n for n in _load(client, rep)["nodes"] if n["id"] == e4)["is_enabled"] is True
 
 
-def test_enable_path_keeps_the_switched_off_lines_below_it_off(client):
+def test_enable_path_keeps_the_lines_switched_off_by_themselves_off(client):
     rep, _root, e4 = _setup(client)
     c5 = _add(client, rep, e4, "c7c5", "tmp-p-1")["id_map"]["tmp-p-1"]
     e5 = _add(client, rep, e4, "e7e5", "tmp-p-2")["id_map"]["tmp-p-2"]
-    _post(client, "/api/build/action", {"repertoire_id": rep, "node_id": e4, "action": "disable_branch"})
+    for move in (e5, e4):
+        _post(client, "/api/build/action", {"repertoire_id": rep, "node_id": move, "action": "disable_branch"})
     _post(client, "/api/build/action", {"repertoire_id": rep, "node_id": c5, "action": "enable_path"})
     enabled = {n["id"]: n["is_enabled"] for n in _load(client, rep)["nodes"]}
     assert enabled[e4] is True and enabled[c5] is True
@@ -252,29 +251,29 @@ def test_waiting_writer_reads_tree_after_competitor_commit(client, monkeypatch):
     """Hold the first writer after its read; start the second lock acquisition."""
     from sqlalchemy import event
     from prepforge_chess.api import db, main
-    from prepforge_chess.services.opening_builder import OpeningBuilderService
+    from prepforge_chess.services.build_edits import _Batch
 
     rep, root, e4 = _setup(client)
     base = _load(client, rep)["revision"]
     first_read = threading.Event()
     second_lock = threading.Event()
-    original = OpeningBuilderService.add_moves_batch
+    original = _Batch.run
     replies, errors, observed = [], [], []
 
     def before_sql(conn, cursor, statement, parameters, context, executemany):
         if "SET revision=repertoires.revision WHERE" in statement and first_read.is_set():
             second_lock.set()
 
-    def apply(self, repertoire_id, moves, **kwargs):
-        if self.repository.op_client == A:
+    def apply(self, edits):
+        if self.repo.op_client == A:
             # The read must use the locked transaction's connection.
-            self.repository.load_repertoire(repertoire_id)
+            self.repo.load_repertoire(self.repertoire_id)
             first_read.set()
             assert second_lock.wait(5), "second writer did not attempt its lock"
         else:
-            tree = self.repository.load_repertoire(repertoire_id)
+            tree = self.repo.load_repertoire(self.repertoire_id)
             observed.append(sorted(n.move.uci for n in tree.root_node.children))
-        return original(self, repertoire_id, moves, **kwargs)
+        return original(self, edits)
 
     def writer(device, parent, uci):
         try:
@@ -285,7 +284,7 @@ def test_waiting_writer_reads_tree_after_competitor_commit(client, monkeypatch):
         except Exception as exc:
             errors.append(exc)
 
-    monkeypatch.setattr(OpeningBuilderService, "add_moves_batch", apply)
+    monkeypatch.setattr(_Batch, "run", apply)
     engine = db.get_engine()
     event.listen(engine, "before_cursor_execute", before_sql)
     threads = [threading.Thread(target=writer, args=(A, root, "d2d4")),

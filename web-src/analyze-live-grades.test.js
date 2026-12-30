@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { createLiveGrader, liveGrade } from "./analyze-live-grades.js";
+import { createLiveGrader, liveGrade, doubtfulPositions } from "./analyze-live-grades.js";
 
 const move = (ply, side, uci, before, after) => ({ ply, side, uci, fen_before: before, fen_after: after });
 
@@ -24,8 +24,20 @@ describe("liveGrade", () => {
   it("reads a mate as a saturated score, like the server", () => {
     const mated = liveGrade(move(1, "white", "a2a3"), { score_cp: 0, best_move_uci: "e2e4" }, { score_cp: null, mate_in: -3 });
     expect(mated).toBe("blunder");
-    const stillWinning = liveGrade(move(1, "white", "a2a3"), { mate_in: 2, best_move_uci: "e2e4" }, { score_cp: 100000 });
-    expect(stillWinning).toBe("excellent");
+    const otherMate = liveGrade(move(1, "white", "a2a3"), { mate_in: 2, best_move_uci: "e2e4" }, { score_cp: 100000, depth: 0 });
+    expect(otherMate).toBe("excellent");
+  });
+
+  it("calls a short forced mate let go a missed win, however won the game stays", () => {
+    const grade = (before, after, side = "white") =>
+      liveGrade(move(1, side, "a2a3"), { mate_in: before, best_move_uci: "e2e4" }, after);
+    expect(grade(1, { score_cp: 900 })).toBe("missed_win");
+    expect(grade(-5, { score_cp: -700 }, "black")).toBe("missed_win");
+    expect(grade(1, { mate_in: 4 })).toBe("excellent"); // still mating
+    expect(grade(6, { score_cp: 900 })).toBe("excellent"); // too long to blame
+    expect(grade(-3, { score_cp: 0 })).toBe("excellent"); // the other side's mate
+    expect(grade(2, { score_cp: 0 })).toBe("blunder");
+    expect(grade(2, { score_cp: 0, depth: 0 })).toBe("blunder"); // stalemate
   });
 
   it("gives the server's grade for every case of the shared classification fixture", () => {
@@ -55,5 +67,24 @@ describe("createLiveGrader", () => {
     grader.push("D", { score_cp: 280 });
     expect([...grader.grades]).toEqual([[1, "best"], [2, "blunder"], [3, "best"]]);
     expect(onGrade).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("which grades get a second look", () => {
+  const move = (n, side = "white") => ({ side, uci: "a2a3", fen_before: `p${n}`, fen_after: `p${n + 1}` });
+  const ev = (score_cp, extra = {}) => ({ score_cp, mate_in: null, best_move_uci: "h2h3", depth: 16, ...extra });
+  const look = (before, after) => doubtfulPositions([move(0)], new Map([["p0", before], ["p1", after]]));
+
+  it("those at or just short of a mistake, not the small ones or the hopeless", () => {
+    expect(look(ev(0), ev(-60))).toEqual([]); // 5.5 points
+    expect(look(ev(0), ev(-100))).toEqual(["p0", "p1"]); // 9.1
+    expect(look(ev(0), ev(-200))).toEqual(["p0", "p1"]); // 17.6
+    expect(look(ev(0), ev(-500))).toEqual([]);
+    expect(look(ev(0, { best_move_uci: "a2a3" }), ev(-200))).toEqual([]);
+  });
+
+  it("a mate let go, and never a finished game's last position", () => {
+    expect(look(ev(null, { mate_in: 2 }), ev(900))).toEqual(["p0", "p1"]);
+    expect(look(ev(120), ev(0, { depth: 0 }))).toEqual(["p0"]);
   });
 });

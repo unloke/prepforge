@@ -264,10 +264,10 @@ describe("Brilliant detection (Maia vs engine, no SEE)", () => {
     applySavedGrade(f, "blunder");
     expect(f.classification).toEqual({ code: "blunder", label: "Blunder", tone: "danger" });
     applySavedGrade(f, "excellent");
-    expect(f.classification.code).toBe("best");
-    // No live tier for a saved book move: the read stands, but never as Great.
+    expect(f.classification).toEqual({ code: "excellent", label: "Good move", tone: "good" });
+    // No live tier for a saved Brilliant: the read stands, but never as Great.
     const g = { classification: { code: "great", label: "Great move", tone: "good" } };
-    applySavedGrade(g, "book");
+    applySavedGrade(g, "brilliant");
     expect(g.classification.code).toBe("best");
   });
 

@@ -250,6 +250,7 @@
 
   #view-replay .games-panel > .page-head { gap: 4px; }
   #view-replay [data-first]:not(.has-report) #scout-head-action,
+  .games-panel[data-first] .page-head-btn,
   #view-teams:has(.teams[data-empty="no-teams"]) .page-head-btn { display: none; }
   #view-replay .games-refresh-btn { width: auto; padding-inline: 10px; white-space: nowrap; }
   #view-replay .games-panel:has(#games-source-chips:empty) .games-refresh-btn { display: none; }

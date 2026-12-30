@@ -25,15 +25,16 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from prepforge_chess.api.db import get_db
-from prepforge_chess.api.deps import current_user, get_repository, registered_user
+from prepforge_chess.api.deps import current_user, get_repository, member_name, registered_user
 from prepforge_chess.api.models import LinkedAccount, Team, TeamInvite, TeamMember, User
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.security import decrypt_token, encrypt_token
+from prepforge_chess.storage import sa_tables as t
 from prepforge_chess.storage.ports import SharingStore
 from prepforge_chess.storage.types import TeamRole
 
@@ -271,6 +272,9 @@ def team_detail(
         .where(TeamMember.team_id == team_id)
         .order_by(TeamMember.created_at)
     ).all()
+    # Repertoires are shared here only while their owner is a member, so this names
+    # those too.
+    names = {u.id: member_name(u.display_name, u.email) for _, u in members}
     # A member with several linked identities shows their primary one: it is
     # ordered last, so it is the value the dict keeps.
     lichess_by_user = {
@@ -283,16 +287,11 @@ def team_detail(
         ).scalars()
     }
     shared = repo.list_repertoires_shared_to_team(team_id)
-    owner_ids = {item["owner_user_id"] for item in shared}
-    owners_by_id = {}
-    if owner_ids:
-        owners = db.execute(select(User).where(User.id.in_(owner_ids))).scalars().all()
-        owners_by_id = {u.id: u for u in owners}
     out = _team_out(db, team, me.role, len(members))
     out["members"] = [
         {
             "user_id": u.id,
-            "display_name": u.display_name,
+            "display_name": names[u.id],
             "lichess_username": lichess_by_user.get(u.id),
             "role": m.role.value,
         }
@@ -307,9 +306,7 @@ def team_detail(
             "role": item["role"],
             "fen": item["fen"],
             "last_move": item["last_move"],
-            "owner_display_name": owners_by_id[item["owner_user_id"]].display_name
-            if item["owner_user_id"] in owners_by_id
-            else None,
+            "owner_display_name": names.get(item["owner_user_id"]),
         }
         for item in shared
     ]
@@ -377,7 +374,7 @@ def add_member(
     target = db.get(User, target_link.user_id)
     return {
         "user_id": target_link.user_id,
-        "display_name": target.display_name if target else None,
+        "display_name": member_name(target.display_name, target.email) if target else None,
         "lichess_username": target_link.provider_user_id,
         "role": role.value,
     }
@@ -393,7 +390,8 @@ def remove_member(
     db: Session = Depends(get_db),
 ) -> dict[str, bool]:
     """Remove a member. Owner/admin can remove anyone (except the owner); any member
-    may remove themselves (leave)."""
+    may remove themselves (leave). What they shared with the team goes with them.
+    Removing someone else renews the invite link they may still have."""
     target = _membership(db, team_id, user_id)
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not a member")
@@ -405,13 +403,63 @@ def remove_member(
         _require_manager(db, team_id, user)  # removing someone else needs manage rights
     else:
         _require_member(db, team_id, user)  # self-leave still requires being a member
+    _unshare(db, team_id, t.repertoires.c.owner_user_id == user_id)
+    if user_id != user.id and (invite := _invite(db, team_id)) is not None:
+        _new_code(invite, user)
     db.delete(target)
     db.commit()
     return {"removed": True}
 
 
+def _unshare(db: Session, team_id: str, which) -> None:
+    db.execute(delete(t.repertoire_access).where(
+        t.repertoire_access.c.team_id == team_id,
+        t.repertoire_access.c.repertoire_id.in_(select(t.repertoires.c.id).where(which)),
+    ))
+
+
+@router.delete("/{team_id}/repertoires/{repertoire_id}")
+@limiter.limit("30/minute")
+def unshare_repertoire(
+    request: Request,
+    team_id: str,
+    repertoire_id: str,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, bool]:
+    """Take a repertoire out of the team: its owner, or a team manager. The
+    repertoire and its other shares stay as they are."""
+    member = _require_member(db, team_id, user)
+    owner = db.scalar(select(t.repertoires.c.owner_user_id).where(t.repertoires.c.id == repertoire_id))
+    if owner != user.id and member.role not in _MANAGER_ROLES:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="owner or admin role required")
+    _unshare(db, team_id, t.repertoires.c.id == repertoire_id)
+    db.commit()
+    return {"removed": True}
+
+
 class UpdateMemberRoleBody(BaseModel):
-    role: Literal["admin", "member"]
+    role: Literal["owner", "admin", "member"]
+
+
+def hand_over(db: Session, team: Team, member: TeamMember) -> None:
+    """Make ``member`` the team's owner. Whoever was is an admin afterwards."""
+    before = _membership(db, team.id, team.owner_user_id)
+    if before is not None:
+        before.role = TeamRole.admin
+    member.role = TeamRole.owner
+    team.owner_user_id = member.user_id
+
+
+def successor(db: Session, team: Team) -> TeamMember | None:
+    """Who takes over a team whose owner deletes their account: the admin who has been
+    in it longest, else the member who has."""
+    return db.scalar(
+        select(TeamMember)
+        .where(TeamMember.team_id == team.id, TeamMember.user_id != team.owner_user_id)
+        .order_by((TeamMember.role == TeamRole.admin).desc(), TeamMember.created_at, TeamMember.id)
+        .limit(1)
+    )
 
 
 @router.patch("/{team_id}/members/{user_id}")
@@ -424,33 +472,52 @@ def update_member_role(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, object]:
-    """Promote/demote a member between admin and member. Owner/admin only. The owner
-    is immutable here (no demoting the sole owner, no minting a second owner); an
-    admin may demote themselves. A no-op (role unchanged) succeeds idempotently."""
-    _require_manager(db, team_id, user)
+    """Promote/demote a member between admin and member. Owner/admin only; an admin may
+    demote themselves. A team has one owner: only they can give the role away, and
+    become an admin by it. A no-op (role unchanged) succeeds idempotently."""
+    me = _require_manager(db, team_id, user)
     role = TeamRole(body.role)
     target = _membership(db, team_id, user_id)
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not a member")
-    if target.role == TeamRole.owner:
+    if target.role == role:
+        return {"user_id": user_id, "role": role.value}
+    if role == TeamRole.owner:
+        if me.role != TeamRole.owner:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="team owner role required")
+        hand_over(db, db.get(Team, team_id), target)
+    elif target.role == TeamRole.owner:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="cannot change the team owner's role",
         )
-    if target.role != role:
+    else:
         target.role = role
-        db.commit()
+    db.commit()
     return {"user_id": user_id, "role": role.value}
 
 
 # --- invite link: manage ----------------------------------------------------
 
 
+def _invite(db: Session, team_id: str) -> TeamInvite | None:
+    return db.scalar(select(TeamInvite).where(TeamInvite.team_id == team_id))
+
+
+def _new_code(invite: TeamInvite, user: User) -> str:
+    """Give the invite a fresh code; the link sent out before stops working."""
+    code = secrets.token_urlsafe(9)
+    invite.code_hash = _hash_invite_code(code)
+    invite.encrypted_code = encrypt_token(code)
+    invite.created_by_user_id = user.id
+    invite.created_at = datetime.now(timezone.utc)
+    invite.expires_at = None
+    return code
+
+
 def _invite_status(db: Session, team_id: str) -> dict[str, object]:
     """Return the active invite link details for team managers without rotating it."""
-    invite = db.execute(
-        select(TeamInvite).where(TeamInvite.team_id == team_id)
-    ).scalar_one_or_none()
+    invite = _invite(db, team_id)
     if invite is None:
         return {"exists": False}
     code = decrypt_token(invite.encrypted_code)
@@ -486,25 +553,9 @@ def create_invite(
 ) -> dict[str, object]:
     """Mint (or rotate) the team's invite link. Owner/admin only."""
     _require_manager(db, team_id, user)
-    code = secrets.token_urlsafe(9)
-    encrypted = encrypt_token(code)
-    invite = db.execute(
-        select(TeamInvite).where(TeamInvite.team_id == team_id)
-    ).scalar_one_or_none()
-    if invite is None:
-        invite = TeamInvite(
-            team_id=team_id,
-            code_hash=_hash_invite_code(code),
-            encrypted_code=encrypted,
-            created_by_user_id=user.id,
-        )
-        db.add(invite)
-    else:
-        invite.code_hash = _hash_invite_code(code)
-        invite.encrypted_code = encrypted
-        invite.created_by_user_id = user.id
-        invite.created_at = datetime.now(timezone.utc)
-        invite.expires_at = None
+    invite = _invite(db, team_id) or TeamInvite(team_id=team_id)
+    code = _new_code(invite, user)
+    db.add(invite)
     db.commit()
     return {"code": code, "url": f"/?join={code}", "expires_at": None}
 
@@ -519,9 +570,7 @@ def revoke_invite(
 ) -> Response:
     """Revoke the team's invite link (existing links stop working). Owner/admin only."""
     _require_manager(db, team_id, user)
-    invite = db.execute(
-        select(TeamInvite).where(TeamInvite.team_id == team_id)
-    ).scalar_one_or_none()
+    invite = _invite(db, team_id)
     if invite is not None:
         db.delete(invite)
         db.commit()

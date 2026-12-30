@@ -121,6 +121,20 @@ def test_privacy_page_served(client):
     r = client.get("/privacy")
     assert r.status_code == 200
     assert "Privacy Policy" in r.text
+    assert "Template" in r.text
+    # Every outside service the browser or the server hands something to.
+    for service in ("Google", "Lichess", "Hugging Face"):
+        assert service in r.text
+
+
+def test_the_app_offers_the_source_it_runs(client, monkeypatch):
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "abc123")
+    page = client.get("/source").text
+    assert "/tree/abc123" in page and "/blob/abc123/LICENSE" in page
+    assert "Template" not in page
+    notices = client.get("/static/third-party-notices.txt")
+    assert notices.headers["content-type"].startswith("text/plain")
+    assert "Maia3 (AGPL-3.0)" in notices.text and "psycopg" in notices.text
 
 
 # ---- client error beacon (stability plan #1) -------------------------------
@@ -137,6 +151,30 @@ def test_clientlog_accepts_beacon_without_csrf(client, caplog):
         )
     assert r.status_code == 204
     assert "boom" in caplog.text
+
+
+def test_clientlog_keeps_what_was_given_up_and_by_which_build(client, caplog):
+    import logging
+
+    with caplog.at_level(logging.WARNING, logger="prepforge.clientlog"):
+        client.post("/api/clientlog", json={
+            "kind": "edit-refused", "message": "Illegal move.", "status": 422, "count": 2, "build": "index-Ab12.js"})
+    for part in ('"kind": "edit-refused"', '"status": 422', '"count": 2', '"build": "index-Ab12.js"'):
+        assert part in caplog.text
+
+
+def test_a_slow_answer_is_logged_by_route_without_its_secrets(client, caplog, monkeypatch):
+    import logging
+
+    from prepforge_chess.api import observability
+
+    with caplog.at_level(logging.WARNING, logger="prepforge.ops"):
+        client.get("/api/teams/join/secret-code")
+        assert "slow request" not in caplog.text
+        monkeypatch.setattr(observability, "SLOW_SECONDS", 0)
+        client.get("/api/teams/join/secret-code")
+    assert "slow request: GET /api/teams/join/{code} 401 took" in caplog.text
+    assert "secret-code" not in caplog.text.split("prepforge.ops")[-1]
 
 
 def test_clientlog_drops_oversized_body(client):

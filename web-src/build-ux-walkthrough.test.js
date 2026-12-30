@@ -41,7 +41,7 @@ describe("Coverage gap board preview", () => {
     const board = { setPosition() {}, setAnnotations() {}, setBranchArrows: vi.fn() };
     const { selectBuildNode } = compile(["async function selectBuildNode("], {
       ...asSlices(appState), coverageView: null, boards: { build: board }, boardInfo: async () => ({ legal_moves: [] }),
-      document: { getElementById: () => ({}) }, engineWidget: null, scheduleExplorerRefresh() {},
+      document: { getElementById: () => ({}) }, engineWidget: null, scheduleExplorerRefresh() {}, syncWorkspaceUrl() {},
       buildView: { updateBuildTreeSelection: () => board.setBranchArrows(["e7e5", "c7c5"], "e7e5") },
     });
     return { selectBuildNode, board, ...asSlices(appState), appState, node };
@@ -229,35 +229,17 @@ describe("Coverage uses explicit operation consent", () => {
   });
 });
 
-describe("Move delete shows one notice, beside the tree (P1-1)", () => {
-  it("uses the inline Undo card and no extra status toast", () => {
-    const del = extractByMarker("async function deleteBuildNodeLocal(nodeId, { isUndo = false } = {}) {");
+describe("Move delete shows one notice (P1-1)", () => {
+  const del = extractByMarker("async function deleteBuildNodeLocal(nodeId, { isUndo = false } = {}) {");
+
+  it("uses the Undo card in the notice stack and no extra status toast", () => {
     expect(del).toContain('host: document.getElementById("build-undo")');
     expect(del).not.toMatch(/setStatus\(`Deleted/);
-    expect(html).toContain('id="build-undo"');
-    // The undo card sits in the tree column, before the Explorer dock.
-    expect(html.indexOf('id="build-undo"')).toBeLessThan(html.indexOf('id="build-inspector"'));
+    // In the fixed stack: a notice stands beside it, never on it, and scrolling
+    // the tree does not take it out of the viewport.
+    expect(html).toMatch(/id="notices"[^>]*>\s*<div class="undo-toast" id="build-undo"/);
   });
 
-  it("keeps the phone undo inside the viewport while the tree is scrolled", () => {
-    const mobile = css.slice(css.indexOf("@media (max-width: 760px)", css.indexOf(".undo-toast")));
-    expect(mobile).toMatch(/\.undo-toast \{[^}]*position: fixed/);
-    expect(mobile).toMatch(/\.undo-toast \{[^}]*bottom:/);
-  });
-
-  it("takes the deleted comment out of the position trail with the move", () => {
-    // The trail under the breadcrumbs shows the current move's comment. A delete
-    // that lands on the current move selects its parent, so the stale paragraph
-    // has to go with it: the path repaint alone left the removed move's comment
-    // on screen (and a delete button click stays on the button, so nothing else
-    // repainted the trail either).
-    const del = extractByMarker("async function deleteBuildNodeLocal(nodeId, { isUndo = false } = {}) {");
-    // Parent selection and the view-heads repaint both go through hooks.build
-    // (the shell creates them after build-entry.js binds).
-    const parentSelect = del.indexOf("await hooks.build.selectBuildNode(parentId);");
-    expect(parentSelect).toBeGreaterThan(-1);
-    expect(del.indexOf("hooks.build.syncViewHeads()", parentSelect)).toBeGreaterThan(parentSelect);
-  });
 });
 
 describe("Notices report finished work in past tense", () => {

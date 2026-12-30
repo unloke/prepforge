@@ -31,7 +31,7 @@ def _measured(engine, request):
     assert response.status_code == 200, response.text
     tree_reads = sum(
         statement.lstrip().upper().startswith("SELECT") and "opening_nodes.uci" in statement
-        and "opening_nodes.id IN" not in statement
+        and "opening_nodes.id IN" not in statement and "opening_nodes.parent_id IN" not in statement
         for statement in statements
     )
     return len(statements), tree_reads, response.json()
@@ -81,9 +81,10 @@ def _exercise_routes(client):
     load = _measured(engine, lambda: client.get(
         "/api/build/load", params={"repertoire_id": rep_id}
     ))
-    prepared = _measured(engine, lambda: client.post(
+    second_id = [n["id"] for n in load[2]["nodes"] if n["parent_id"] == node_id][1]
+    mainline = _measured(engine, lambda: client.post(
         "/api/build/action",
-        json={"repertoire_id": rep_id, "node_id": node_id, "action": "mark_prepared"},
+        json={"repertoire_id": rep_id, "node_id": second_id, "action": "set_mainline"},
         headers=csrf_headers(client),
     ))
     annotations = _measured(engine, lambda: client.post(
@@ -94,14 +95,14 @@ def _exercise_routes(client):
     ))
     branch = _measured(engine, lambda: client.post(
         "/api/build/action",
-        json={"repertoire_id": rep_id, "node_id": node_id, "action": "disable_branch"},
+        json={"repertoire_id": rep_id, "node_id": second_id, "action": "disable_branch"},
         headers=csrf_headers(client),
     ))
-    assert annotations[1] == 0  # point update never hydrates the opening tree
-    for count, reads, _payload in [load, prepared, branch]:
+    assert annotations[1] == 0  # an edit never hydrates the opening tree
+    for count, reads, _payload in [load, mainline, branch]:
         assert reads == 1, (count, reads)
-    assert prepared[2]["nodes"][0]["is_prepared"]
-    assert not branch[2]["nodes"][0]["is_enabled"]
+    assert next(n for n in mainline[2]["nodes"] if n["id"] == second_id)["is_mainline"]
+    assert not next(n for n in branch[2]["nodes"] if n["id"] == second_id)["is_enabled"]
     child_id = next(n["id"] for n in load[2]["nodes"] if n["parent_id"] == node_id)
     deleted = _measured(engine, lambda: client.post(
         "/api/build/delete-nodes",
@@ -109,9 +110,8 @@ def _exercise_routes(client):
         headers=csrf_headers(client),
     ))
     assert deleted[1] == 1, deleted[:2]
-    assert child_id in deleted[2]["removed_node_ids"]
     assert all(n["id"] != child_id for n in deleted[2]["nodes"])
-    return {"load": load[0], "mark_prepared": prepared[0],
+    return {"load": load[0], "set_mainline": mainline[0],
             "annotations": annotations[0], "disable_branch": branch[0]}
 
 
@@ -120,11 +120,11 @@ def test_build_route_sql_counts_sqlite(client):
     if os.getenv("BUILD_SQL_BENCHMARK"):
         print(f"SQLite route SQL counts: {counts}")
     assert counts["load"] <= 12, counts
-    assert counts["mark_prepared"] <= 12, counts
-    # Activity stores two bounded reads of touched rows (before/after);
-    # these are point reads, not a hydration of the complete tree.
-    assert counts["annotations"] <= 10, counts
-    assert counts["disable_branch"] <= 12, counts
+    assert counts["set_mainline"] <= 15, counts
+    # An edit reads the lines it touches, the rows as they were for Activity, and
+    # the receipts of earlier requests: point reads, never the complete tree.
+    assert counts["annotations"] <= 13, counts
+    assert counts["disable_branch"] <= 15, counts
 
 
 def test_build_route_sql_counts_postgres(monkeypatch):
@@ -145,8 +145,8 @@ def test_build_route_sql_counts_postgres(monkeypatch):
     if os.getenv("BUILD_SQL_BENCHMARK"):
         print(f"PostgreSQL route SQL counts: {counts}")
     assert counts["load"] <= 12, counts
-    assert counts["mark_prepared"] <= 12, counts
-    # Activity stores two bounded reads of touched rows (before/after);
-    # these are point reads, not a hydration of the complete tree.
-    assert counts["annotations"] <= 10, counts
-    assert counts["disable_branch"] <= 12, counts
+    assert counts["set_mainline"] <= 15, counts
+    # An edit reads the lines it touches, the rows as they were for Activity, and
+    # the receipts of earlier requests: point reads, never the complete tree.
+    assert counts["annotations"] <= 13, counts
+    assert counts["disable_branch"] <= 15, counts

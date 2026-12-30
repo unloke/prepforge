@@ -534,7 +534,7 @@ export function createPositionAnalysisStore({
         onProgress,
         shouldCancel,
         engineRun,
-        reuse: single ? (fen) => reusableGameEval(fen, depth) || (Number(saved?.get(fen)?.depth) >= depth ? saved.get(fen) : null) : null,
+        reuse: single ? (fen) => reusableGameEval(fen, depth) || (Number(saved?.get(fen)?.target ?? saved?.get(fen)?.depth) >= depth ? saved.get(fen) : null) : null,
         onResult: (fen, ev) => {
           if (single) publishGame(fen, ev, depth);
           if (typeof onResult === "function") onResult(fen, ev);

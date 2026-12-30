@@ -52,7 +52,7 @@ def test_first_good_graduates_with_fsrs_initial_values():
 
 def test_intervals_grow_with_each_good_review():
     intervals = [interval.days for _, interval in _play([Rating.Good] * 5)]
-    assert intervals == [2, 11, 46, 163, 497]
+    assert intervals == [2, 11, 46, 163, 180]  # capped at half a year
 
 
 def test_first_miss_retries_in_ten_minutes():
@@ -104,3 +104,29 @@ def test_weak_and_mastered_follow_the_memory_state():
     assert node_mastery(mastered[2], now=T0) == MASTERY_MASTERED
     assert node_mastery(mastered[0], now=T0) == MASTERY_LEARNING
     assert TrainingProgress(node_id="n").state == STATE_NEW
+
+
+def test_a_daily_player_meets_a_one_day_review_the_next_day():
+    # 20:03 in Taipei: due from the next morning, not from 20:03, and answering
+    # it at 19:50 counts as a day's rest rather than a second go the same day.
+    evening = datetime(2026, 6, 10, 12, 3, tzinfo=timezone.utc)
+    first = review(TrainingProgress("n"), Rating.Good, now=evening, reach=1.0, utc_offset=480)
+    first = review(first, Rating.Again, now=evening, reach=1.0, utc_offset=480)
+    first = review(first, Rating.Good, now=evening, reach=1.0, utc_offset=480)
+    assert (first.due_at - evening) < timedelta(hours=16) and first.state == STATE_REVIEW
+    assert first.due_at == datetime(2026, 6, 10, 20, 0, tzinfo=timezone.utc)  # 04:00 in Taipei
+    early = review(first, Rating.Good, now=evening + timedelta(hours=23, minutes=47), reach=1.0, utc_offset=480)
+    exact = review(first, Rating.Good, now=evening + timedelta(hours=24), reach=1.0)
+    assert early.stability == exact.stability
+
+
+def test_a_review_never_returns_within_hours_of_a_late_night():
+    night = datetime(2026, 6, 10, 2, 0, tzinfo=timezone.utc)
+    done = review(TrainingProgress("n"), Rating.Good, now=night, reach=1.0, utc_offset=0)
+    assert done.due_at >= night + timedelta(hours=6)
+
+
+def test_no_move_waits_longer_than_half_a_year():
+    known = TrainingProgress("n", attempts=9, state=STATE_REVIEW, stability=3000.0, difficulty=3.0,
+                             last_reviewed_at=T0 - timedelta(days=400), due_at=T0)
+    assert review(known, Rating.Good, now=T0, reach=0.001).due_at == T0 + timedelta(days=180)

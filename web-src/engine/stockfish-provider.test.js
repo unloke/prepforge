@@ -147,7 +147,7 @@ describe("provider compute allocation lifecycle", () => {
         expect(Worker).not.toHaveBeenCalled();
         expect(guardEngineStartup).not.toHaveBeenCalled();
         expect(reportEngineFailure).not.toHaveBeenCalled();
-        expect(provider.snapshot().error).toContain(cause.message);
+        expect(provider.snapshot().error).toBe("The engine didn't load. Check your connection.");
       } finally { await provider.close(); vi.unstubAllGlobals(); }
     });
 

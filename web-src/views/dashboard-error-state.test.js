@@ -7,8 +7,8 @@ import { asSlices } from "../state/as-slices.fixture.js";
 // Library load failures (/api/dashboard or /api/repertoires) share one
 // composition: the empty layout (is-empty + is-error on .lib-list, no filter
 // chips / column header / row hint), an explicit role=alert error card with a
-// Retry, no Today strip or steps — and the error is reported through
-// setStatusError and never overwritten by a trailing "Ready".
+// Retry, no Today strip or steps. The page says it once: no second message in a
+// toast, and none in the Today strip when the list failed too.
 
 function classList() {
   const set = new Set();
@@ -65,7 +65,7 @@ describe("Library error state", () => {
       postJson: vi.fn(),
       setStatus: (m) => statuses.push(["status", m]),
       setStatusError: (m) => statuses.push(["error", m]),
-      localDateString: () => "2026-09-29",
+      playerDayQuery: () => "local_date=2026-09-29&utc_offset=0",
       openTrain: vi.fn(),
       editRepertoire: vi.fn(),
       openRepertoireContextMenu: vi.fn(),
@@ -199,20 +199,29 @@ describe("Library error state", () => {
     expect(statuses).not.toContainEqual(["status", "Ready"]);
   });
 
-  it("the Retry button reruns the load and surfaces a repeated failure as an error", async () => {
+  it("the Retry button reruns the load and shows a repeated failure", async () => {
     build(async () => { throw new Error("still down"); });
     view.bind();
     await expect(view.loadDashboard()).rejects.toThrow();
     const onClick = container.addEventListener.mock.calls.find(([t]) => t === "click")[1];
     const retryBtn = { dataset: { libAction: "retry-list" } };
     onClick({ target: { closest: () => retryBtn } });
-    await vi.waitFor(() => expect(statuses).toContainEqual(["error", "still down"]));
-    expect(api.mock.calls.filter(([u]) => String(u).startsWith("/api/dashboard"))).toHaveLength(1);
+    // Both reads had failed, so the one Retry asks for both.
+    await vi.waitFor(() => expect(api.mock.calls.filter(([u]) => String(u).startsWith("/api/dashboard"))).toHaveLength(2));
+    await vi.waitFor(() => expectErrorComposition("still down"));
+  });
+
+  it("a lost connection is named once on the page, not in every panel and a toast", async () => {
+    build(async () => { throw new Error("You're offline."); });
+    await expect(view.loadDashboard()).rejects.toThrow();
+    const page = [container, today, refreshStatus].filter((el) => !el.hidden).map((el) => String(el.innerHTML)).join("");
+    expect(page.match(/You(?:'|&#39;)re offline/g)).toHaveLength(1);
+    expect(statuses.filter(([kind]) => kind === "error")).toEqual([]);
   });
   // Background refresh (loadDashboardRepertoires after CRUD elsewhere) keeps
   // the page composition: only the list shows a scoped error + Retry.
   describe("background refresh failure", () => {
-    it("keeps Today / Get started and shows a scoped list error + status error", async () => {
+    it("keeps Today / Get started and shows a scoped list error, without a toast", async () => {
       let failList = false;
       build(async (url) => {
         if (String(url).startsWith("/api/dashboard")) return { ...DASHBOARD, repertoires: 0 };
@@ -237,7 +246,7 @@ describe("Library error state", () => {
       expect(String(today.innerHTML)).toBe(todayHtml);
       expect(steps.hidden).toBe(false);
       expect(String(steps.innerHTML)).toBe(stepsHtml);
-      expect(statuses.at(-1)).toEqual(["error", "refresh 503"]);
+      expect(statuses.filter(([kind]) => kind === "error")).toEqual([]);
     });
 
     it("the next successful refresh restores the list without touching Today / steps", async () => {
@@ -263,7 +272,7 @@ describe("Library error state", () => {
       expect(String(steps.innerHTML)).toBe(stepsHtml);
     });
 
-    it("the scoped Retry reloads only the listing and reports Ready on success", async () => {
+    it("the scoped Retry reloads the listing, then what is due, and reports Ready on success", async () => {
       let failList = true;
       build(async (url) => {
         if (String(url).startsWith("/api/dashboard")) return DASHBOARD;
@@ -278,8 +287,7 @@ describe("Library error state", () => {
       onClick({ target: { closest: () => retryBtn } });
       await vi.waitFor(() => expect(statuses.at(-1)).toEqual(["status", "Ready"]));
       expect(String(container.innerHTML)).toContain('data-repertoire-id="rep-1"');
-      expect(api.mock.calls.some(([u]) => String(u).startsWith("/api/dashboard"))).toBe(false);
-      expect(today.hidden).toBe(false);
+      await vi.waitFor(() => expect(today.hidden).toBe(false));
     });
 
     it("a full-load /api/repertoires failure still uses the full error composition", async () => {

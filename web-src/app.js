@@ -10,9 +10,11 @@ import { loadingSide, paintBuildSkeleton, rememberBuildShape } from "./views/bui
 import "./phone.css";
 import "./touch.css";
 import "./phone-kit.css";
-import { resetViewScroll } from "./view-scroll.js";
-import { bindHoldToEnd, bindSheet } from "./phone/sheet.js";
+import { keepViewScroll, resetViewScroll, restoreViewScroll } from "./view-scroll.js";
+import { bindSheet } from "./phone/sheet.js";
+import { lowerSheetOnBack } from "./phone/detail-sheet.js";
 import { swapView } from "./view-swap.js";
+import { reloadOnReconnect } from "./reconnect.js";
 import { prefetchViews } from "./view-prefetch.js";
 import { paintPhoneTabs } from "./phone-tabs.js";
 import { oauthErrorFromUrl } from "./oauth-errors.js";
@@ -33,25 +35,26 @@ import { cancelLuckyDiscovery } from "./train-lucky-control.js";
 import { showUndoToast } from "./undo.js";
 import { analysisGameName } from "./analyze-name.js";
 import { setBoardCaption } from "./board-caption.js";
-import { readCsrfCookie, CSRF_HEADER } from "./csrf.js";
 import { localBoardInfo } from "./chess-local.js";
 import { getBuildTree, summarizeBuild } from "./build-tree.js";
+import { buildNodeAt, buildNodePath } from "./build-path.js";
 import { bindUnlocks } from "./engine-unlock.js";
 import { createBoardController } from "./board/board-controller.js";
 import { hideAnalysisRetrySave, refreshAnalyzeRecovery } from "./analyze-recovery.js";
 import { loadReturnState, setHandoffOwner } from "./handoff-context.js";
-import { activateWorkspaceTab, parseWorkspaceLocation, serializeWorkspaceLocation, trainQueueRepertoireId, workspaceLocationFromState } from "./workspace-url.js";
+import { activateWorkspaceTab, opensElsewhere, parseWorkspaceLocation, serializeWorkspaceLocation, trainQueueRepertoireId, workspaceLocationFromState } from "./workspace-url.js";
 import { createAnalyzeRestore } from "./controllers/analyze-restore.js";
 import { bindCommandPalette, closePalette, createPalette, dismissTransientOverlays, openPalette, paletteIsOpen } from "./palette.js";
 import { BUILD_DOCK_TABS, buildDockFolded, buildDockTab, buildProvisionalNode,
-  isBuildReadOnly, explorerDrawerOpen, explorerEvalEngine, undoLastBuildAdd, queueBuildAdd,
-  reloadOpenBuildTree, renderBuilderTree, renderBuildSync, resolveBuildId, setBuildInspector, setBuildSync,
+  isBuildReadOnly, explorerDrawerOpen, explorerEvalEngine, undoBuildEdit, queueBuildAdd,
+  reloadOpenBuildTree, renderBuilderTree, renderBuildSync, setBuildInspector, setBuildSync,
   setBuildView, setExplorerDb, startBuildLive, buildView, explorerDb, storedBuildDockTab } from "./build-entry.js";
+import { resolveBuildId } from "./build-ops.js";
 
 import { paintDockOptions } from "./dock-options.js";
 
 const BUILD_PANE_KEY = "pf.buildPane";
-import { isPendingActionId, restoredAuthHref, stripSignedInParam, takeAuthReturn, takePendingAction } from "./auth-gate.js";
+import { isPendingActionId, restoredAuthHref, signInNotice, stripSignedInParam, takeAuthReturn, takePendingAction } from "./auth-gate.js";
 import { paintShape } from "./shape.js";
 import { LIBRARY_REGIONS } from "./views/library-regions.js";
 import { clearTeamDetail, loadTeamsWithShell } from "./views/teams-loading.js";
@@ -61,7 +64,7 @@ import { retryTrainEntry, trainRouteMatches } from "./train-route-failure.js";
 
 import { START_FEN, files, appState, analysisState, buildState, replayState, teamsState, trainState, boards, notices } from "./core/state.js";
 import { provideApp } from "./core/app-context.js";
-import { activeBoardController, activeViewName, api, currentOwnerId, postJson, setStatus, setStatusError } from "./core/api.js";
+import { activeBoardController, activeViewName, api, currentOwnerId, keepaliveHeaders, postJson, setStatus, setStatusError } from "./core/api.js";
 import { applyAllAppearancePrefs, loadPrefs, pref, syncThemeToggle, toggleTheme } from "./core/prefs.js";
 import { applyTheme } from "./theme.js";
 import { enterOnce, settleEntrances } from "./list-enter.js";
@@ -78,7 +81,8 @@ import { engineWidget, setEngineOn, syncEngineForView, engineWantedIn,
 import { preloadCoach } from "./coach/coach-loader.js";
 import { createAccountEntry } from "./account-entry.js";
 import { bindEvalChart, createAnalyzeView, ensureAnalyzeView, ensureMoveTreeRenderer, preloadAnalyzeView,
-  renderAnalysisTree, analyzeView, refreshReportFromBook } from "./views/analyze-loader.js";
+  renderAnalysisTree, analyzeView, refreshReportFromBook, repaintAnalysisSide } from "./views/analyze-loader.js";
+import { readTextFile } from "./read-text-file.js";
 import { createAnalyzeEntry, analysisRecallSeq } from "./controllers/analyze-entry.js";
 
 // A controller chunk loaded on first use. `via(name)` calls straight through once it
@@ -146,6 +150,7 @@ const noteLichessActivity = viaAccount("noteLichessActivity");
 const lichessAccounts = viaAccount("lichessAccounts");
 const orientAnalysisForSelf = viaAccount("orientAnalysisForSelf");
 const analysisSelfSide = viaAccount("analysisSelfSide");
+const claimAnalysisSide = viaAccount("claimAnalysisSide");
 const orientAnalysisFromPgn = viaAccount("orientAnalysisFromPgn");
 
 let analyzeEntry = null;
@@ -251,11 +256,16 @@ const syncController = createSyncController({ captureBuildContext, hydrateBuild 
 const {
   scheduleBuildFlush, settleBuildOutbox, hardFlushBuild, beaconFlushBuild, discardBuildOps, queueTrainAttempt,
   markTrainPositionDirty, beaconFlushTrain, flushTrainSync,
-  persistOutbox, restoreOutbox, flushAllPendingForSignOut,
+  persistOutbox, restoreOutbox, moveOutbox, flushAllPendingForSignOut,
 } = syncController;
 
 
 let workspaceUrlReady = false;
+// Stepping through a line rewrites the address on every move, and a browser takes
+// only so many of those (Safari throws after 100): fast steps share one write.
+const URL_WRITE_GAP_MS = 300;
+let urlWrittenAt = 0;
+let urlWriteTimer = null;
 let workspaceNavigationSeq = 0;
 let deferTrainEntry = false; function invalidateTrainEntries() { trainState.trainEntryVersion = (trainState.trainEntryVersion || 0) + 1; }
 // Set when the user picks a page while boot is still awaiting auth / the
@@ -267,12 +277,21 @@ let navigatedDuringBoot = false;
 function syncWorkspaceUrl({ push = false } = {}) {
   if (!workspaceUrlReady || typeof window === "undefined") return;
   // The location reads the shell's view and the train, replay, build and analysis slices.
-  const { training, smart, trainResult, trainPendingRoute, trainingRepertoireId } = trainState, { buildLoading, buildLoadTarget, build } = buildState, loc = workspaceLocationFromState({ currentView: appState.currentView, training, smart, trainResult, trainPendingRoute, trainingRepertoireId, replaySection: replayState.replaySection, buildLoading, buildLoadTarget, build, analysisPly: analysisState.analysisPly, analysisNodePath: analysisState.analysisNodePath });
+  const { training, smart, trainResult, trainPendingRoute, trainingRepertoireId } = trainState, { buildLoading, buildLoadTarget, build } = buildState, loc = workspaceLocationFromState({ currentView: appState.currentView, training, smart, trainResult, trainPendingRoute, trainingRepertoireId, replaySection: replayState.replaySection, buildLoading, buildLoadTarget, build, analysisPly: analysisState.analysisPly, analysisNodePath: analysisState.analysisNodePath, analysis: analysisState.analysis, buildNodePath: buildLoading ? null : buildNodePath(buildState.buildNodeById, buildState.buildCurrentNodeId) });
+  // Until its tree lands, an address keeps the position it asked for.
+  const asked = parseWorkspaceLocation(window.location.href);
+  if (buildLoading && loc.view === "build" && asked.view === "build" && asked.repertoireId === String(loc.repertoireId)) loc.node = asked.node;
   const href = serializeWorkspaceLocation(loc, window.location.href);
   const current = window.location.pathname + window.location.search + window.location.hash;
   if (current === href) return;
-  if (push) history.pushState(loc, "", href);
-  else history.replaceState(loc, "", href);
+  if (push) return history.pushState(loc, "", href);
+  const wait = urlWrittenAt + URL_WRITE_GAP_MS - Date.now();
+  if (wait > 0) {
+    urlWriteTimer ??= setTimeout(() => { urlWriteTimer = null; syncWorkspaceUrl(); }, wait);
+    return;
+  }
+  urlWrittenAt = Date.now();
+  history.replaceState(loc, "", href);
 }
 
 
@@ -312,7 +331,8 @@ async function restoreWorkspaceLocation() {
     return;
   }
   const loc = parseWorkspaceLocation(window.location.href);
-  const seq = workspaceNavigationSeq;
+  // A share link opens Repertoire itself (shared-viewer.js), on its own tree.
+  if (loc.view === "build" && new URL(window.location.href).searchParams.has("shared")) return;
   // F-06 return state: coming back to Games (even after a reload) restores the
   // selected game and the active filter, so the source page is where you left it.
   const replayReturn = loadReturnState("replay");
@@ -324,34 +344,19 @@ async function restoreWorkspaceLocation() {
       replayState.replayOpenIndex = replayReturn.openIndex;
     }
   }
-  // Only Build's link names the repertoire its editor shows; Train's names the
-  // queue's, which startTraining below loads for itself.
-  if (loc.view === "build" && loc.repertoireId && appState.signedIn) {
-    try {
-      const payload = await api(
-        `/api/build/load?repertoire_id=${encodeURIComponent(loc.repertoireId)}`,
-        { responseType: "large-json" },
-      );
-      if (seq === workspaceNavigationSeq) {
-        await hydrateBuild(payload, payload.selected_node_id);
-        if (seq === workspaceNavigationSeq) trainState.trainingRepertoireId = payload.repertoire_id;
-      }
-    } catch (_) {
-      /* stale id — still restore the view */
-    }
-  }
-  if (seq !== workspaceNavigationSeq) {
-    syncWorkspaceUrl();
-    return;
-  }
   if (loc.view === "replay" && loc.replaySection) {
     replayState.replaySection = loc.replaySection;
   }
+  const queueLink = loc.view === "train" && appState.signedIn && (loc.repertoireId || loc.trainMode === "smart");
+  // Entering Repertoire opens what the address names behind its own skeleton.
   deferTrainEntry = loc.view === "train"; switchView(loc.view, { fromUrl: true }); deferTrainEntry = false;
-  if (loc.view === "analyze") await restoreAnalyzeSession(loc.ply, loc.node);
+  // Each page shows its own loading state from here on, instead of a blank one. Two
+  // wait a moment: Analyze for the game it puts back, a drill for its board below.
+  if (loc.view !== "analyze" && !queueLink) releaseBootView();
+  if (loc.view === "analyze") { const linked = await restoreAnalyzeSession(loc.ply, loc.node, appState.signedIn && loc.gameId); if (!linked) void resumeAnalysis(analysisRecallSeq).catch(() => {}); }
   // #/train is Train Home; a link that names a repertoire opens its Due queue,
   // with that scope on the session's chip. A failed chunk leaves a retry instead of an inert skeleton.
-  if (loc.view === "train" && (loc.repertoireId || loc.trainMode === "smart")) trainState.trainPendingRoute = { repertoireId: loc.repertoireId || null, trainMode: loc.trainMode || "smart" }; const enterTrain = async (stillActive) => { if (!stillActive()) return; (await loadTrainSession()).syncTrainControls(); if (!stillActive()) return; void loadTrainRepertoireOptions().catch(() => {}); if (appState.signedIn && (loc.repertoireId || loc.trainMode === "smart")) await openTrain({ mode: loc.trainMode || "smart", repertoireId: loc.repertoireId, isCurrent: stillActive }); };
+  if (loc.view === "train" && (loc.repertoireId || loc.trainMode === "smart")) trainState.trainPendingRoute = { repertoireId: loc.repertoireId || null, trainMode: loc.trainMode || "smart" }; const enterTrain = async (stillActive) => { if (!stillActive()) return; (await loadTrainSession()).syncTrainControls(); if (!stillActive()) return; void loadTrainRepertoireOptions().catch(() => {}); if (!queueLink) return; const opening = openTrain({ mode: loc.trainMode || "smart", repertoireId: loc.repertoireId, isCurrent: stillActive }); setTimeout(releaseBootView); await opening; };
   if (loc.view === "train") await retryTrainEntry(() => appState.currentView === "train" && trainRouteMatches(loc), enterTrain);
 }
 
@@ -421,7 +426,7 @@ function syncAnalysisHistoryDrawer({ entering = false } = {}) {
 // repertoire. Without this, ?rep= only took effect on a full reload. Coming
 // back to the repertoire the queue already drills keeps the live session.
 async function handleWorkspacePopstate() {
-  const loc = parseWorkspaceLocation(window.location.href);
+  const loc = parseWorkspaceLocation(window.location.href), from = appState.currentView;
   if (loc.view === "replay" && loc.replaySection) {
     replayState.replaySection = loc.replaySection;
   }
@@ -433,6 +438,7 @@ async function handleWorkspacePopstate() {
     return;
   }
   const trainMode = loc.trainMode || "smart", trainNeedsQueue = loc.view === "train" && appState.signedIn && (loc.repertoireId ? loc.repertoireId !== trainQueueRepertoireId(trainState) || trainMode !== trainState.trainMode : loc.trainMode === "smart" && (!trainState.smart?.mixed || trainState.trainResult)); deferTrainEntry = trainNeedsQueue; switchView(loc.view, { fromUrl: true }); deferTrainEntry = false;
+  if (from !== loc.view) restoreViewScroll(loc.view, () => appState.currentView === loc.view);
   // An unknown route lands on the Library: the address says so too.
   if (loc.view === "dashboard") syncWorkspaceUrl();
   // Back/forward to an Analyze position puts the board there, the same way boot does.
@@ -441,8 +447,13 @@ async function handleWorkspacePopstate() {
   // internal id, so a history entry is the same fact on both sides.
   if (loc.view === "analyze") {
     const current = selectedNodePath();
-    if (loc.node && loc.node !== current) await restoreAnalysisNodePath(loc.node);
+    if (appState.signedIn && loc.gameId && loc.gameId !== analysisState.analysis?.game_id) await restoreAnalyzeSession(loc.ply, loc.node, loc.gameId);
+    else if (loc.node && loc.node !== current) await restoreAnalysisNodePath(loc.node);
     else if (!loc.node && loc.ply && loc.ply !== analysisState.analysisPly) await showAnalysisPly(loc.ply);
+  }
+  // The same tree at another position: a link pasted over this one, or Back.
+  if (loc.view === "build" && loc.node && !buildState.buildLoading && loc.node !== buildNodePath(buildState.buildNodeById, buildState.buildCurrentNodeId)) {
+    await selectBuildNode(buildNodeAt(buildState.build?.nodes || [], loc.node), { revealSelection: true });
   }
   if (loc.view === "train" && !loc.repertoireId && !loc.trainMode) { invalidateTrainEntries(); delete trainState.trainPendingRoute; }
   if (trainNeedsQueue) await retryTrainEntry(() => appState.currentView === "train" && trainRouteMatches(loc), async (stillActive) => { void loadTrainRepertoireOptions().catch(() => {}); const opening = openTrain({ mode: trainMode, repertoireId: loc.repertoireId, isCurrent: stillActive }), entryVersion = trainState.trainEntryVersion; if ((await opening) === false && entryVersion === trainState.trainEntryVersion && stillActive()) syncWorkspaceUrl(); });
@@ -526,6 +537,8 @@ function syncViewHeads() {
   const nameEl = document.getElementById("build-rep-name");
   if (!nameEl) return;
   const build = buildState.build;
+  // Two repertoires open in two tabs tell apart by name.
+  if (build?.name && !buildState.buildLoading && appState.currentView === "build") document.title = `${build.name} · PrepForge Chess`;
   if (!build || isBuildReadOnly()) { nameEl.title = ""; return; }
   const tree = getBuildTree(build);
   let title = buildHeadTitles.get(tree);
@@ -541,6 +554,7 @@ function switchView(name, { fromUrl = false } = {}) {
   workspaceNavigationSeq += 1;
   const previousView = appState.currentView;
   if (!fromUrl && !workspaceUrlReady) navigatedDuringBoot = true;
+  if (previousView !== name) keepViewScroll(previousView);
   if (name !== "train" || name === "train" && !trainState.trainEntering) {
     invalidateTrainEntries();
     delete trainState.trainPendingRoute;
@@ -574,6 +588,7 @@ function switchView(name, { fromUrl = false } = {}) {
   if (name === "analyze") {
     preloadCoach().catch(() => {});
     preloadAnalyzeView().catch(() => {});
+    if (!fromUrl) void resumeAnalysis(analysisRecallSeq).catch(() => {});
   }
   if (name !== "build") coverageEntry?.coverageView?.stopAutomatic();
   if (name === "build") {
@@ -651,6 +666,7 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
   // previous tree, so a route back to that tree must not read as "already open".
   buildState.buildLoadTarget = repertoireId;
   buildState.buildFailed = false;
+  const path = fromUrl ? parseWorkspaceLocation(window.location.href).node : null;
   setBuildLoading(true);
   if (!fromUrl) syncWorkspaceUrl({ push: true });
   let request = null;
@@ -667,26 +683,28 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
       { signal: request.signal, responseType: "large-json" },
     );
     if (loadSeq !== buildLoadSeq) return;
-    const target = nodeId && payload.nodes.some((n) => n.id === nodeId) ? nodeId : null;
+    const target = nodeId ? payload.nodes.find((n) => n.id === nodeId)?.id : buildNodeAt(payload.nodes, path);
     await hydrateBuild(payload, target || payload.selected_node_id, { revealSelection: !!target });
     if (loadSeq !== buildLoadSeq) return;
     setBuildLoading(false, { restore: false });
     rememberBuildShape();
     trainState.trainingRepertoireId = payload.repertoire_id;
-    // The rail remains usable during loading; the opening navigation already
-    // owns the URL, so a late response must not rewrite it.
+    // The rail remains usable during loading: a tree that lands behind another
+    // page leaves that page's address alone.
+    if (appState.currentView === "build") syncWorkspaceUrl();
   } catch (error) {
     if (loadSeq !== buildLoadSeq) return;
     buildState.buildFailed = !buildState.build;
     setBuildLoading(false);
-    if (buildState.buildFailed) libraryEntry.showBuildError(() => editRepertoire(repertoireId, nodeId, { fromUrl: true }));
+    const gone = error.status === 404 || error.status === 403;
+    if (buildState.buildFailed) libraryEntry.showBuildError(gone ? null : () => editRepertoire(repertoireId, nodeId, { fromUrl: true }));
     const loc = typeof window === "undefined"
       ? {} : parseWorkspaceLocation(window.location.href);
     if (buildState.build?.repertoire_id && appState.currentView === "build" && loc.view === "build"
       && String(loc.repertoireId) === String(repertoireId)) {
       syncWorkspaceUrl();
     }
-    setStatusError(error.message);
+    if (!buildState.buildFailed || error.authRequired) setStatusError(error.message);
   } finally {
     if (buildState.buildLoadRequest === request) buildState.buildLoadRequest = null;
   }
@@ -773,7 +791,7 @@ function openRepertoireContextMenu(event, repertoireId, isActive) {
       { action: "share", label: "Share...", group: 1 },
       { action: "export", label: "Export PGN", group: 1 },
       { action: "toggle-active", label: isActive ? "Disable" : "Enable", group: 1 },
-      { action: "delete", label: "Delete...", danger: true, group: 2 },
+      { action: "delete", label: "Delete", danger: true, group: 2 },
     ],
     onPick: (action) => handleRepertoireContextAction(action, repertoireId, isActive),
   });
@@ -799,7 +817,6 @@ async function openShareDialog(repertoireId) {
     origin: window.location.origin,
     copyText: (text) => navigator.clipboard.writeText(text),
     confirm: showConfirmModal,
-    setStatus,
     setStatusError,
     loadTeams: async () => {
       if (!teamsState.teams.length) teamsState.teams = (await api("/api/teams")).teams || [];
@@ -851,10 +868,6 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
       const meta = await fetchRepertoireMeta(repertoireId).catch(() => null);
       appState.pendingRepDeletes.add(repKey);
       announceRepertoireChanged({ repertoireId: repKey });
-      // Its queued edits go too, tombstoned so the durable outbox can't bring
-      // them back. This happens at delete time (not commit time) so the doomed
-      // tree can't keep taking edits.
-      void discardBuildOps(repKey);
       if (String(trainState.trainingRepertoireId) === repKey) {
         trainState.trainingRepertoireId = null;
       }
@@ -873,21 +886,19 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
         },
         onCommit: () => {
           // keepalive so a commit forced by beforeunload still reaches the server.
-          const token = readCsrfCookie();
           fetch("/api/repertoires/delete", {
             method: "POST",
             credentials: "same-origin",
             keepalive: true,
-            headers: {
-              "Content-Type": "application/json",
-              ...(token ? { [CSRF_HEADER]: token } : {}),
-            },
+            headers: keepaliveHeaders(),
             body: JSON.stringify({ repertoire_id: repertoireId }),
           })
             .then((response) => {
               // Gone on the server: the cached listing and the count drop it as
               // the pending mark that hid it is lifted.
               finishRepertoireDelete(appState, repKey, { committed: response.ok });
+              // Its unsaved edits wait until now, so Undo brings those back too.
+              if (response.ok) void discardBuildOps(repKey);
               if (!response.ok) {
                 setStatus("Delete failed — repertoire restored", { severity: "error" });
                 refreshDashboardRepertoires();
@@ -906,11 +917,19 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
   }
 }
 
+// Deleted on another device, or its owner stopped sharing it.
+function leaveGoneBuild() {
+  const { name } = buildState.build;
+  closeOpenBuild();
+  switchView("dashboard");
+  void refreshDashboardRepertoires();
+  setStatusError(`${name} is no longer available`);
+}
+
 // The open repertoire went away (deleted): Build shows the empty start position,
 // not the deleted tree's name, board and legal moves under "No repertoire".
 function closeOpenBuild() {
-  buildState.buildUndoDeletes = new Set();
-  buildState.buildUndoCommitByMove = new Map();
+  buildState.buildUndoCard?.();
   buildState.buildSyncState = "saved";
   buildState.build = null;
   buildState.buildNodeById = new Map();
@@ -950,12 +969,13 @@ const selectAnalysisNode = viaAnalyzeSession("selectAnalysisNode");
 const selectAnalysisNodePath = viaAnalyzeSession("selectAnalysisNodePath");
 const selectedNodePath = viaAnalyzeSession("selectedNodePath");
 const showAnalysisPly = viaAnalyzeSession("showAnalysisPly");
+const resumeAnalysis = viaAnalyzeSession("resumeAnalysis");
 
 // Restoring the Analyze position a link or session names lives in its own module
 // (controllers/analyze-restore.js); this binds it to the session's entry points.
 const { restoreAnalyzeSession, restoreAnalysisNodePath } = createAnalyzeRestore({
   analysisState, loadReturnState, loadPgnIntoAnalyze, showAnalysisPly,
-  selectAnalysisNodePath, setStatus, recallAnalysis: viaAnalyzeEntry("recallAnalysis"),
+  selectAnalysisNodePath, setStatus, orientAnalysisFromPgn, recallAnalysis: viaAnalyzeEntry("recallAnalysis"),
   rebuildAnalysisVariations: viaAnalyzeSession("rebuildAnalysisVariations"),
 });
 
@@ -1084,16 +1104,8 @@ async function refreshRepertoireHead() {
 // The handoff a feature sends after it changed what the repertoire listing shows
 // (a new repertoire, trained moves): every reader repaints from a fresh list.
 function repertoiresChanged({ trained = false } = {}) {
-  if (trained) void refreshRepertoireHead().catch(() => {});
-  return refreshDashboardRepertoires();
+  return trained ? refreshRepertoireHead() : refreshDashboardRepertoires();
 }
-
-// Soft drain for read-only refreshes (Library counts): sends whatever is queued
-// without closing undo windows, and never throws.
-
-// Drain every pending move before an operation that needs server truth or a real
-// node id (Generate anchor, export, node actions, repertoire switch). Throws if a
-// move can't be synced so the caller can abort rather than 400 on a tmp id.
 
 function bindDropZone(element, onFile) {
   if (!element) return;
@@ -1133,7 +1145,7 @@ async function fillPgnInputFromFile(file) {
   analysisState.analysisFileSeq = sourceSeq;
   const isCurrent = () => analysisState.analysisFileSeq === sourceSeq && ownerId === currentOwnerId();
   try {
-    const text = await file.text();
+    const text = await readTextFile(file);
     if (!isCurrent()) return;
     document.getElementById("pgn-input").value = text;
     await openPgnInput(pgnOpenDeps);
@@ -1163,11 +1175,13 @@ function bindEvents() {
   // only real keyboard navigation (Tab) shows the ring.
   document.getElementById("app-rail")?.addEventListener("click", (event) => {
     if (event.detail === 0) return; // keyboard activation keeps its focus
-    const control = event.target.closest("button");
+    const control = event.target.closest("button, a");
     if (control && control.id !== "account-chip") control.blur();
   });
   document.querySelectorAll(".tab[data-view]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", (event) => {
+      if (opensElsewhere(event)) return;
+      event.preventDefault();
       dismissTransientOverlays();
       // Picking Analyze or Settings while it is shown only scrolls it back to the
       // top; switchView would read the history list or the settings again.
@@ -1192,7 +1206,8 @@ function bindEvents() {
   // the foreground cancels it so an active session is never torn down under the user.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {
-      hardFlushBuild().catch(() => {});
+      // Only what is ready: an open Undo card keeps its time.
+      settleBuildOutbox();
       flushTrainSync().catch(() => {});
       scheduleMaiaIdleTeardown();
     } else {
@@ -1205,7 +1220,7 @@ function bindEvents() {
     beaconFlushBuild();
     beaconFlushTrain();
   });
-  startBuildLive();
+  startBuildLive({ onGone: leaveGoneBuild });
   settleEntrances();
 
   // Account chip (folds in the old standalone Sign out button as a menu action)
@@ -1289,8 +1304,6 @@ function bindEvents() {
   // Phones show one of the line tree, Explorer or Coverage under the board.
   const panes = document.getElementById("build-panes");
   bindSheet(document.getElementById("view-build"), panes, document.getElementById("build-sheet-grab"));
-  bindHoldToEnd(document.getElementById("build-parent"), document.getElementById("build-root"));
-  bindHoldToEnd(document.getElementById("build-next"), document.getElementById("build-end"));
   const selectBuildPane = (button) => {
     const pane = button.dataset.pane;
     const view = document.getElementById("view-build");
@@ -1384,8 +1397,8 @@ function bindEvents() {
     editBuildNote: (id) => buildLazy.current?.handleNodeContextAction("add_comment", id) });
   bindCommandPalette();
   installMoveLinks({ selectBuildNode, selectAnalysisNode, playAnalysisLine: viaAnalyzeSession("playAnalysisLine") });
-  window.addEventListener("popstate", () => {
-    void handleWorkspacePopstate();
+  window.addEventListener("popstate", (event) => {
+    if (!lowerSheetOnBack(event.state)) void handleWorkspacePopstate();
   });
   // Analyze takes a PGN file as well as a paste (Library imports from a file too).
   bindPgnInput(pgnOpenDeps);
@@ -1404,7 +1417,7 @@ function bindEvents() {
   }
 
   // Board flip + skip
-  document.getElementById("analysis-flip").addEventListener("click", () => boards.analysis.flip());
+  document.getElementById("analysis-flip").addEventListener("click", () => flipBoard(boards.analysis));
   document.getElementById("build-flip").addEventListener("click", () => boards.build.flip());
   document.getElementById("train-flip").addEventListener("click", () => boards.train.flip());
 
@@ -1426,10 +1439,10 @@ function bindEvents() {
       active.isContentEditable === true);
     if (inEditable) return;
     const view = activeViewName();
-    // Ctrl/Cmd+Z takes back the last move added here (its Undo card restores it).
+    // Ctrl/Cmd+Z takes back the last change made here.
     if (view === "build" && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
       event.preventDefault();
-      return void undoLastBuildAdd();
+      return void undoBuildEdit();
     }
     // Every key below is a bare (or Shift) press. With Ctrl, Cmd or Alt held it is
     // the browser's: Ctrl/Cmd+F finds in the page, Alt+← goes back. AltGr (which
@@ -1484,10 +1497,17 @@ function bindEvents() {
       const board = activeBoardController();
       if (board) {
         event.preventDefault();
-        board.flip();
+        flipBoard(board);
       }
     }
   });
+}
+
+// Turning an Analyze game round can also say whose side the reader is on.
+function flipBoard(board) {
+  board.flip();
+  const drilling = document.getElementById("view-analyze").hasAttribute("data-review-replay");
+  if (board === boards.analysis && !drilling && claimAnalysisSide(board.orientation)) void repaintAnalysisSide().catch(() => {});
 }
 
 async function init() {
@@ -1502,7 +1522,7 @@ async function init() {
   // The account entry and the Analyze entry points are needed before the first
   // paint (the chip, the auth gate, the PGN drawer), so both binds happen here.
   accountEntry = createAccountEntry({
-    switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox, loadTeams,
+    switchView, loadSettings, loadSignedInWorkspace, openSettingsSection, flushAllPendingForSignOut, persistOutbox, moveOutbox, loadTeams,
     clearCoverage: () => coverageEntry?.coverageView?.clear(),
     get dashboardView() { return libraryEntry?.dashboardView; },
     get scoutController() { return scoutLazy.current; },
@@ -1594,6 +1614,7 @@ async function init() {
     onCancel: () => { if (trainState.play) trainState.play.premove = null; },
   });
   notices.bind();
+  reloadOnReconnect(notices);
   document.getElementById("coach-maia")?.addEventListener("click", (event) => {
     const pill = event.target.closest(".hp[data-uci]");
     if (!pill) return;
@@ -1645,14 +1666,12 @@ async function init() {
   if (scoutLazy.current || activeViewName() === "replay") paintScoutSource();
   workspaceUrlReady = true;
   await restoreWorkspaceLocation();
-  // The URL route is live and the session is known: nothing left to guess, so
-  // the hold can go and the real view shows. Drop it in its own frame so the
-  // paint above and the reveal never land in the same one.
-  releaseBootView();
-  prefetchViews();
   // A share URL opens the read-only viewer last, so it lands on top of whatever
   // workspace state loaded — and works for signed-out visitors too.
   await sharedViewer.maybeOpenSharedView();
+  // Whatever the route was still waiting for, the hold does not outlive it.
+  releaseBootView();
+  prefetchViews();
   // A join URL (/?join=<code>) redeems a team invite (requires sign-in).
   await sharedViewer.maybeHandleJoinLink();
   // A password-reset link (/?reset_password=<token>) opens the reset form.
@@ -1692,6 +1711,8 @@ function handleOAuthErrorFromUrl() {
 // ?signed_in=1, restores the hash route / ?join= the Google redirect dropped,
 // and takes (read-and-remove) the allowlisted pending action.
 function prepareSignInReturn() {
+  const notice = signInNotice(window.location.href);
+  if (notice) notices.show(notice, { key: "sign-in", duration: 0 });
   try {
     const cleaned = stripSignedInParam(window.location.href);
     if (cleaned) window.history.replaceState(window.history.state, "", cleaned);
@@ -1780,7 +1801,7 @@ async function loadSignedInWorkspace() {
   appState.syncPausedForAuth = false;
   await restoreOutbox();
   if (!isCurrent()) return;
-  if (buildState.buildPending.length || buildState.buildPendingDeletes.length) {
+  if (buildState.buildOps.length) {
     setBuildSync("dirty");
     scheduleBuildFlush();
   }
@@ -1793,6 +1814,7 @@ async function loadSignedInWorkspace() {
 // The seams the core modules use to reach the views and the lazily loaded
 // sessions they must not import: each one is a live read of the shell's own
 // binding, so it is registered once here, after every binding exists.
+hooks.saveSettings = viaSettings("saveSettings");
 hooks.settingsPainted = () => settingsLazy.current?.renderThemeControl();
 hooks.strengthPainted = () => settingsLazy.current?.renderStrengthControls();
 // The handler lives on the account service, not on the entry object: calling
@@ -1816,16 +1838,9 @@ appReadyPromise = (reportLichessLink() ? Promise.resolve() : init())
   .then(() => {
     document.documentElement.dataset.appReady = "true";
     if (import.meta.env.PROD && "serviceWorker" in navigator && location.pathname === "/") {
-      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then(registration => {
-        const ready = () => notices.show("Update ready. Close all PrepForge tabs and reopen.", { key: "shell-update" });
-        if (registration.waiting) ready();
-        registration.addEventListener("updatefound", () => {
-          const worker = registration.installing;
-          worker?.addEventListener("statechange", () => {
-            if (worker.state === "installed" && registration.active) ready();
-          });
-        });
-      }).catch(() => {}); // Storage can be disabled.
+      // A waiting worker needs nothing from the player: pages come from the network
+      // first, so the next reload already runs the new release.
+      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {}); // Storage can be disabled.
     }
   })
   // A boot failure must not leave the hold up for good: the views underneath are

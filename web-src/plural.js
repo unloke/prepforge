@@ -8,8 +8,9 @@ export function countOf(n, one, many = `${one}s`) {
   return `${n} ${nounOf(n, one, many)}`;
 }
 
-// What a PGN import says about the chapters it could not place; "" when all joined.
+// What a PGN import says about the chapters it could not place and the lines it
+// had to cut short; "" when it took everything.
 export function leftOutNote(names = []) {
   if (!names.length) return "";
-  return ` · ${countOf(names.length, "chapter")} left out: ${names.slice(0, 2).join(", ")}${names.length > 2 ? "…" : ""}`;
+  return ` · Left out ${names.length}: ${names.slice(0, 2).join(", ")}${names.length > 2 ? "…" : ""}`;
 }

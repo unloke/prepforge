@@ -10,7 +10,7 @@ import { lineUcisToWrite, scoutLineText } from "../scout.js";
 import { scoutLineKey } from "../scout-report.js";
 import { isStandardStartRepertoire } from "./scout-trees.js";
 import {
-  addLineToLookup, bestCoveringRepertoireId, copyLookup, divergenceNote, ownMoveDivergence, sameDivergence,
+  bestCoveringRepertoireId, divergenceNote, ownMoveDivergence, sameDivergence, withLine,
 } from "../scout-prep-divergence.js";
 
 const PREVIEW_MAX = 10;
@@ -26,7 +26,7 @@ export function createScoutPrepWriter(deps) {
   const {
     api, setStatus, switchView, showInputModal, createRepertoirePrompt, editRepertoire,
     boardAfterMove, buildProvisionalNode, hardFlushBuild, selectBuildNode, resolveBuildId,
-    setBuildSync, notices, getBuildState, getBuildNodeById, queueBuildAdd,
+    setBuildSync, notices, getBuildState, getBuildNodeById, queueBuildAdd, queueBuildOp,
     rememberHandoff = () => {}, loadScoutModule, getScoutState, onPrepWritten = null,
   } = deps;
   // Covers the write too: a second click while the first line is still being
@@ -102,12 +102,12 @@ export function createScoutPrepWriter(deps) {
   // lines that put different moves of yours at one position are caught too.
   async function resolveDivergences(lines, lookup, side) {
     const divergent = [];
-    const queued = copyLookup(lookup);
+    let queued = lookup;
     for (const line of lines) {
       const ucis = lineUcisToWrite(line);
       const divergence = ownMoveDivergence(queued, ucis, side);
       if (divergence) divergent.push({ line, divergence });
-      else addLineToLookup(queued, ucis);
+      else queued = withLine(queued, ucis);
     }
     if (!divergent.length) return { skip: new Set() };
     const single = lines.length === 1;
@@ -168,10 +168,8 @@ export function createScoutPrepWriter(deps) {
         if (existing.is_enabled === false) {
           // Enable this move and its ancestors only: the other lines you switched
           // off below it stay off.
-          try {
-            await api("/api/build/action", { method: "POST", body: { repertoire_id: repId, action: "enable_path", node_id: existing.id } });
-            existing.is_enabled = true;
-          } catch { complete = false; break; }
+          queueBuildOp({ do: "enable", node: existing.id, on: true });
+          setBuildSync("dirty");
         }
         parentId = existing.id;
         parent = getBuildNodeById?.(parentId) || existing;
@@ -205,7 +203,7 @@ export function createScoutPrepWriter(deps) {
     const scoutState = getScoutState();
     const bucket = side && scoutState?.lookups?.[side];
     const entry = Array.isArray(bucket) ? bucket.find((e) => e.rep?.id === repId) : null;
-    if (entry?.lookup) addLineToLookup(entry.lookup, ucisToWrite);
+    if (entry?.lookup) entry.lookup = withLine(entry.lookup, ucisToWrite);
     onPrepWritten?.({ repId, side, ucis: ucisToWrite });
     rememberHandoff({
       source: "scout",

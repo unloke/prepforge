@@ -55,7 +55,7 @@
   #build-panes [role="tab"]::after { content: ""; position: absolute; inset: 0 0 -8px; }
   #build-pane-db::after { content: " \25BE"; color: var(--accent-text); }
   #build-panes .pane-engine { flex: none; width: var(--sw); display: flex; align-items: center; justify-content: flex-end; gap: 8px; color: var(--muted); font-size: 13px; }
-  #build-panes .sheet-grab { position: absolute; top: 3px; left: 50%; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--line-strong); }
+  #build-panes .sheet-grab { position: absolute; z-index: 1; top: 3px; left: 50%; width: 32px; height: 4px; margin-left: -16px; border-radius: 2px; background: var(--line-strong); }
   #build-panes .sheet-grab::after { content: ""; position: absolute; inset: -6px -20px; }
   #build-panes::after {
     content: "";
@@ -114,7 +114,7 @@
 .build-focus b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
 #builder-tree .mtree-move.has-unseen .mtree-san::after { content: ""; display: inline-block; width: 4px; height: 4px; margin: 0 0 5px 4px; border-radius: 50%; background: var(--accent); }
 #builder-tree .mtree-move.has-unseen.is-current .mtree-san::after { background: currentColor; }
-.lineage-modal { width: min(900px, calc(100vw - 40px)); max-height: min(800px, calc(100dvh - min(14vh, 120px) - 24px)); padding: 0; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+.lineage-modal { width: min(900px, calc(100vw - 40px)); max-height: min(800px, calc(100dvh - min(14vh, 120px) - 24px)); padding: 0; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; }
 .lineage-modal .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px 12px; border-bottom: 1px solid var(--line); }
 .lineage-modal .modal-title { font: 500 26px/1.2 var(--serif); letter-spacing: -0.5px; }
 .lineage-body { min-height: 0; overflow: auto; padding: 20px 24px 24px; }
@@ -145,6 +145,7 @@
 .discussion-position h3 { font: 500 22px var(--serif); margin: 0 0 10px; }
 .discussion-position .btn { margin: 2px 4px 2px 0; }
 .discussion-detached { display: block; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+.discussion-messages header .btn { margin-left: auto; }
 .discussion-messages li { padding: 16px 0; border-bottom: 1px solid var(--line); }
 .discussion-messages p { margin: 7px 0 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .discussion-compose { display: grid; justify-items: start; gap: 8px; padding-top: 18px; }

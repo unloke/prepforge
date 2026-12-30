@@ -1,47 +1,44 @@
 import { html } from "./html.js";
-import { analyzedGames } from "./scout.js";
+import { countOf } from "./plural.js";
+import { analyzedGames, wilsonScorePct } from "./scout.js";
 
-function topReplyFromTrie(trie, firstUci, moveDistribution) {
-  if (!trie?.children?.size) return null;
-  for (const [key, node] of trie.children) {
-    if (key.startsWith(`${firstUci}|`) && (node.gameCount || 0) >= 3) {
-      const replies = moveDistribution(node);
-      if (replies.length) return { reply: replies[0], total: node.gameCount };
-    }
-  }
+// 1 or -1 when their score with this move is above or below `baseline` by more than
+// luck explains, else 0. The lowest of several moves is always low: singling one out
+// needs a wider margin (`z`) than reading one on its own.
+export function scoreStandsOut({ w = 0, d = 0, l = 0 } = {}, baseline, z = 1.96) {
+  if (baseline == null || !(w + d + l)) return 0;
+  if (wilsonScorePct(w, d, l, z) > baseline) return 1;
+  return 100 - wilsonScorePct(l, d, w, z) < baseline ? -1 : 0;
+}
+const SINGLED_OUT_Z = 2.5;
+
+function childOf(trie, uci) {
+  for (const [key, node] of trie?.children || []) if (key.startsWith(`${uci}|`)) return node;
   return null;
 }
 
-// Where they are softest: the reply White scores worst against, or Black's main defences.
-export function scoutMetricsStripHtml(games, oppColor, speedFilter, { trie, moveDistribution, distMoves = [] } = {}) {
-  const cg = analyzedGames(games || [], oppColor, { speedFilter });
-  if (cg.length < 5) return "";
-  const items = [];
+function metricHtml(label, move, target) {
+  return html`<span class="sm-item${target ? " is-target" : ""}"><small>${label}</small><b>1… ${move.san} ${move.scorePct}%</b><small>${countOf(move.gameCount, "game")}</small></span>`;
+}
 
+// Where they are softest: the reply White really scores worse against, or Black's main defences.
+export function scoutMetricsStripHtml(games, oppColor, speedFilter, { trie, moveDistribution, distMoves = [], baseline = null } = {}) {
+  const cg = analyzedGames(games || [], oppColor, { speedFilter });
+  if (cg.length < 5 || !trie || !moveDistribution) return "";
+  const replies = (uci) => {
+    const node = uci && childOf(trie, uci);
+    return node ? moveDistribution(node).filter((m) => m.gameCount >= 3) : [];
+  };
+  const isSoft = (m) => scoreStandsOut(m, baseline, SINGLED_OUT_Z) < 0;
+  let items;
   if (oppColor === "white") {
-    if (distMoves[0]?.uci && trie && moveDistribution) {
-      for (const [key, node] of trie.children) {
-        if (!key.startsWith(`${distMoves[0].uci}|`)) continue;
-        const replies = moveDistribution(node).filter((m) => (m.gameCount ?? m.count ?? 0) >= 3);
-        if (replies.length >= 2) {
-          const shrunk = (m) => { const n = m.gameCount ?? m.count ?? 0; return (m.scorePct * n + 3 * 50) / (n + 3); };
-          const soft = replies.reduce((best, m) => (shrunk(m) < shrunk(best) ? m : best), replies[0]);
-          items.push(html`<span class="sm-item is-target"><small>weakest</small><b>1… ${soft.san} ${soft.scorePct}%</b></span>`);
-        }
-        break;
-      }
-    }
+    const soft = replies(distMoves[0]?.uci).filter(isSoft).sort((a, b) => a.scorePct - b.scorePct)[0];
+    items = soft ? [metricHtml("weakest", soft, true)] : [];
   } else {
-    const e4 = trie && moveDistribution ? topReplyFromTrie(trie, "e2e4", moveDistribution) : null;
-    const d4 = trie && moveDistribution ? topReplyFromTrie(trie, "d2d4", moveDistribution) : null;
-    const e4Softer = e4 && d4 && e4.reply.scorePct + 5 <= d4.reply.scorePct;
-    const d4Softer = e4 && d4 && d4.reply.scorePct + 5 <= e4.reply.scorePct;
-    if (e4) {
-      items.push(html`<span class="sm-item${e4Softer ? " is-target" : ""}"><small>vs e4</small><b>1… ${e4.reply.san} ${e4.reply.scorePct}%</b></span>`);
-    }
-    if (d4) {
-      items.push(html`<span class="sm-item${d4Softer ? " is-target" : ""}"><small>vs d4</small><b>1… ${d4.reply.san} ${d4.reply.scorePct}%</b></span>`);
-    }
+    items = [["vs e4", "e2e4"], ["vs d4", "d2d4"]].flatMap(([label, uci]) => {
+      const top = replies(uci)[0];
+      return top ? [metricHtml(label, top, isSoft(top))] : [];
+    });
   }
   return items.length ? html`<div class="scout-metrics">${items}</div>` : "";
 }

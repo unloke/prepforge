@@ -123,7 +123,13 @@ describe("planPgnMerge", () => {
       '[Event "Typo"]\n\n1. e4 e4 *',
     ].join("\n\n"));
     expect(plan.leftOut).toEqual(["Endgame", "Typo"]);
-    expect(pgnMergeSummary(plan)).toBe("Added 1 move from PGN · 2 chapters left out: Endgame, Typo");
+    expect(pgnMergeSummary(plan)).toBe("Added 1 move from PGN · Left out 2: Endgame, Typo");
+  });
+
+  it("keeps the rest of a game whose variation breaks off, and names the spot", () => {
+    const plan = planPgnMerge(tree([]), "1. e4 e5 (1... c5 2. Nf3 --) 2. Nf3 *");
+    expect(addedLines(plan, tree([]))).toEqual(["e4", "e4 e5", "e4 e5 Nf3", "e4 c5", "e4 c5 Nf3"]);
+    expect(pgnMergeSummary(plan)).toBe("Added 5 moves from PGN · Left out 1: 2... --");
   });
 
   it("skips new moves more than the depth limit below the last saved node", () => {
@@ -159,17 +165,17 @@ describe("applyPgnMergePlan", () => {
     Object.assign(buildState, {
       build: { repertoire_id: "r1", color: "white", nodes: nodes.slice() },
       buildNodeById: new Map(nodes.map((n) => [n.id, n])),
-      buildPending: [],
+      buildOps: [],
     });
     const plan = planPgnMerge(buildState.build.nodes, "1. e4 e5 (1... c5) 2. Nf3 *");
     const added = applyPgnMergePlan(plan);
     expect(added.map((n) => n.san)).toEqual(["e5", "Nf3", "c5"]);
-    expect(buildState.buildPending.map((m) => [m.uci, m.parentRef])).toEqual([
+    expect(buildState.buildOps.map((op) => [op.uci, op.parent])).toEqual([
       ["e7e5", "n:e4"], ["g1f3", added[0].id], ["c7c5", "n:e4"],
     ]);
     expect(added.every((n) => n.id.startsWith("tmp-") && buildState.buildNodeById.get(n.id) === n)).toBe(true);
     // The first move under a parent is its mainline, as when moves are played.
     expect(added.map((n) => n.is_mainline)).toEqual([true, true, false]);
-    expect(buildState.buildPending.every((m) => m.repertoire_id === "r1")).toBe(true);
+    expect(buildState.buildOps.every((op) => op.do === "add" && op.repertoire_id === "r1")).toBe(true);
   });
 });

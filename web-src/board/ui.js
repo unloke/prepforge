@@ -139,7 +139,7 @@ export function renderPrefsToggles() {
     host.innerHTML = "";
     return;
   }
-  host.innerHTML = html`${PREF_GROUPS.map(([title, keys]) => html`<h3 class="set-group">${title}</h3>${keys.map((key) => {
+  host.innerHTML = html`${PREF_GROUPS.map(([title, keys]) => html`<h3 class="set-group" aria-level="2">${title}</h3>${keys.map((key) => {
       const on = pref(key) ? " is-on" : "";
       const label = PREF_LABELS[key] || key;
       // The volume rides under the sound switch, as Lichess sets its sound.

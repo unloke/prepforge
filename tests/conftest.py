@@ -35,7 +35,15 @@ def client(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def mock_lichess(monkeypatch):
+def revoked_tokens(monkeypatch):
+    """The tokens ended at Lichess, without asking it."""
+    ended: list[str] = []
+    monkeypatch.setattr("prepforge_chess.api.routers.lichess.revoke_token", ended.append)
+    return ended
+
+
+@pytest.fixture
+def mock_lichess(monkeypatch, revoked_tokens):
     monkeypatch.setattr(
         "prepforge_chess.api.routers.lichess.exchange_code",
         lambda **kw: {"access_token": "lichess-tok", "token_type": "Bearer"},

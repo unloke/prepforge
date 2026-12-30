@@ -4,6 +4,8 @@ export const EXCELLENT_MAX_LOSS = 2.0;
 export const GOOD_MAX_LOSS = 5.0;
 export const INACCURACY_MAX_LOSS = 10.0;
 export const MISTAKE_MAX_LOSS = 15.0;
+// Letting go of a forced mate this short is a missed win, however won the game stays.
+export const MISSED_MATE_MAX = 5;
 export const BRILLIANT_MAX_CANDIDATE_WIN_DELTA = EXCELLENT_MAX_LOSS;
 export const BRILLIANT_MAX_HUMAN_PROB = 0.1;
 export const BRILLIANT_MIN_WIN_GAP = 30.0;

@@ -1,8 +1,7 @@
-import { withRequestDeadline } from "./sync-queue.js";
-import { describe, expect, it, vi } from "vitest";
-import { apiErrorMessage } from "./api-errors.js";
-import { AUTH_REQUIRED_MESSAGE, isSessionAuthFailure } from "./auth-gate.js";
-import { appSource } from "./test-app-source.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { apiErrorMessage, plainError, reachServer } from "./api-errors.js";
+import { AUTH_REQUIRED_MESSAGE } from "./auth-gate.js";
+import { api } from "./core/api.js";
 
 const EMAIL_DETAIL = [{
   type: "value_error", loc: ["body", "email"],
@@ -22,30 +21,43 @@ describe("API error messages", () => {
       "Display name: Choose a name. Limit: Input should be greater than 0",
     );
     expect(apiErrorMessage(422, [{ input: "secret" }])).toBe("Request failed (422)");
-    expect(apiErrorMessage(500, null)).toBe("Request failed (500)");
+    expect(apiErrorMessage(500, null)).toBe("The server had a problem.");
+    expect(apiErrorMessage(502, undefined)).toBe("The server is unavailable.");
   });
-  it("keeps string and structured conflict messages", () => {
-    expect(apiErrorMessage(401, "invalid email or password")).toBe("invalid email or password");
+  it("keeps string and structured conflict messages, as sentences", () => {
+    expect(apiErrorMessage(401, "invalid email or password")).toBe("Invalid email or password");
     expect(apiErrorMessage(409, { message: "Repertoire changed", current_revision: 3 })).toBe("Repertoire changed");
+  });
+  it("names a lost connection in plain words, whatever the browser calls it", () => {
+    vi.stubGlobal("navigator", { onLine: false });
+    expect(plainError("Failed to fetch")).toBe("You're offline."); // Chrome
+    expect(plainError("Couldn't join: Load failed")).toBe("Couldn't join: You're offline."); // Safari
+    expect(plainError("NetworkError when attempting to fetch resource.")).toBe("You're offline."); // Firefox
+    expect(plainError("Failed to fetch dynamically imported module: https://x.test/static/assets/settings-a1.js")).toBe("You're offline.");
+    vi.stubGlobal("navigator", { onLine: true });
+    expect(plainError("Failed to fetch")).toBe("The server is unavailable.");
+    expect(plainError("Repertoire not found")).toBe("Repertoire not found");
+    vi.unstubAllGlobals();
+  });
+  it("rewords only a failed request, and leaves it without a status for the sync queues", async () => {
+    const cause = new TypeError("Failed to fetch");
+    const error = await reachServer(Promise.reject(cause)).catch((e) => e);
+    expect(error).toMatchObject({ message: "The server is unavailable.", cause });
+    expect(error.status).toBeUndefined();
+    const superseded = new Error("Superseded");
+    await expect(reachServer(Promise.reject(superseded))).rejects.toBe(superseded);
   });
 });
 
 // Run the real shared adapter as well: both messages and recovery metadata
 // must survive the boundary to the auth modal / sync callers.
 describe("shared API adapter", () => {
-  const source = appSource();
-  const start = source.indexOf("async function api(path, options = {}) {");
-  const end = source.indexOf("\n}\n", start) + 2;
+  beforeEach(() => vi.stubGlobal("document", { cookie: "pf_csrf=csrf" }));
+  afterEach(() => vi.unstubAllGlobals());
   function responseAdapter(response, scheduler = {}) {
-    const yieldStart = source.indexOf("async function yieldToBrowser(");
-    const yieldEnd = source.indexOf("\n}\n", yieldStart) + 2;
-    return new Function("fetch", "headersWithCsrf", "getCsrfToken", "isSessionAuthFailure",
-      "AUTH_REQUIRED_MESSAGE", "apiErrorMessage", "withRequestDeadline", "CLIENT_ID_HEADER", "OUTBOX_TAB_ID", "globalThis",
-      `${source.slice(yieldStart, yieldEnd)}; return (${source.slice(start, end)});`)(
-      async () => response,
-      async (_method, headers) => headers, () => "csrf", isSessionAuthFailure, AUTH_REQUIRED_MESSAGE, apiErrorMessage, withRequestDeadline,
-      "X-PF-Client", "tab", { scheduler },
-    );
+    vi.stubGlobal("fetch", async () => response);
+    vi.stubGlobal("scheduler", scheduler);
+    return api;
   }
   function adapter(status, detail) {
     return responseAdapter(new Response(JSON.stringify({ detail }), { status, headers: { "retry-after": "4" } }));
@@ -60,7 +72,7 @@ describe("shared API adapter", () => {
       message: AUTH_REQUIRED_MESSAGE, authRequired: true, status: 401,
     });
     await expect(adapter(401, "invalid email or password")("/api/auth/login")).rejects.toMatchObject({
-      message: "invalid email or password", status: 401,
+      message: "Invalid email or password", status: 401,
     });
   });
   const largeJsonOptions = { responseType: "large-json" };
@@ -79,7 +91,7 @@ describe("shared API adapter", () => {
     await expect(read("/api/build/load", largeJsonOptions)).resolves.toEqual({ nodes: [] });
     expect(blob).not.toHaveBeenCalled();
     const fail = responseAdapter(new Response("proxy offline", { status: 502 }), scheduler);
-    await expect(fail("/api/build/load", largeJsonOptions)).rejects.toMatchObject({ status: 502 });
+    await expect(fail("/api/build/load", largeJsonOptions)).rejects.toMatchObject({ status: 502, message: "The server is unavailable." });
     expect(scheduler.yield).not.toHaveBeenCalled();
   });
   it("still yields when a small compressed transfer contains a large Unicode body", async () => {

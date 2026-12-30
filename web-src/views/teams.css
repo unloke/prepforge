@@ -85,6 +85,7 @@
 .team-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The open team takes the app's one "you are here" fill. */
 .team-row.is-selected { background: var(--here); }
+.team-row.is-selected .sub { color: var(--text); }
 
 .team-row .name {
   overflow: hidden;

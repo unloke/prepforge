@@ -594,9 +594,23 @@
 .an-panes > .report-pane[open] > summary { margin-bottom: 10px; }
 #analysis-find-great { align-self: start; margin-top: 10px; }
 
-/* Nothing to report yet (no game analysed): the fold is not offered. */
+/* Nothing to report yet (no game analysed): the fold is not offered. Where the
+   report has a tab of its own, the open tab says so instead of staying blank. */
 .an-panes > .report-pane:has(#analysis-summary:empty) {
   display: none;
+}
+@media (max-width: 760px), (max-width: 960px) and (max-height: 520px) and (orientation: landscape), (min-width: 761px) and (max-width: 860px) and (orientation: portrait), (min-width: 761px) and (max-width: 860px) and (min-height: 521px), (min-width: 761px) and (max-width: 1100px) and (aspect-ratio < 5/6) {
+  #view-analyze #analysis-summary:empty { display: block; }
+  #analysis-summary:empty::before {
+    content: "No report yet";
+    display: block;
+    padding: 24px 12px;
+    color: var(--muted);
+    text-align: center;
+  }
+}
+@media (min-width: 761px) and (max-width: 860px) and (orientation: portrait), (min-width: 761px) and (max-width: 860px) and (min-height: 521px), (min-width: 761px) and (max-width: 1100px) and (aspect-ratio < 5/6) {
+  #view-analyze:has(#analysis-results:not([hidden])):not([data-pane="moves"]) .an-panes > .report-pane:has(#analysis-summary:empty) { display: flex; }
 }
 /* The engine pane: the live lines when the engine is on, the saved run's best
    line when it is off. One head row for both: the pane's name, the depth (the

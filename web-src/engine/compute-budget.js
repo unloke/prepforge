@@ -1,20 +1,25 @@
 // Worker-lifetime budget shared by every browser Stockfish consumer.
 export function createComputeBudget({ limit = 4, backgroundLimit = 3,
   scheduleIdle = fn => globalThis.requestIdleCallback ? requestIdleCallback(fn) : setTimeout(fn, 100),
+  settleMs = 1000,
   cancelIdle = id => globalThis.cancelIdleCallback ? cancelIdleCallback(id) : clearTimeout(id),
 } = {}) {
   let used = 0, background = 0;
   const queue = [];
-  const idle = new Set();
+  const idle = new Map(); // reclaim -> when it went idle
   const allocations = new Set();
   let batches = 0;
-  let sessions = 0, probe = null, idleTask = null;
+  let sessions = 0, probe = null, idleTask = null, settling = null;
   const probes = [];
   function demand() { probe?.onDemand?.(); }
   function drainProbe() {
     if (!probes.length || probe || sessions || batches || queue.length) return;
-    // Only warm, unused workers may be reclaimed for a probe.
-    for (const reclaim of [...idle]) { idle.delete(reclaim); reclaim(); }
+    // Only warm workers nobody has come back to may be reclaimed for a probe: one that
+    // rests between two searches would be started again at once, over and over.
+    clearTimeout(settling);
+    const rests = Math.max(0, ...[...idle.values()].map((since) => since + settleMs - Date.now()));
+    if (rests) { settling = setTimeout(drainProbe, rests); return; }
+    for (const reclaim of [...idle.keys()]) { idle.delete(reclaim); reclaim(); }
     if (used || idleTask !== null) return;
     idleTask = scheduleIdle(() => {
       idleTask = null;
@@ -27,7 +32,7 @@ export function createComputeBudget({ limit = 4, backgroundLimit = 3,
   }
   function reclaimIdle() {
     if (!queue.length) return;
-    const reclaim = idle.values().next().value;
+    const reclaim = idle.keys().next().value;
     if (reclaim) {
       idle.delete(reclaim);
       reclaim();
@@ -74,7 +79,7 @@ export function createComputeBudget({ limit = 4, backgroundLimit = 3,
     });
   }
   function registerIdle(reclaim) {
-    idle.add(reclaim);
+    idle.set(reclaim, Date.now());
     reclaimIdle();
     drainProbe();
     return () => idle.delete(reclaim);
@@ -83,7 +88,7 @@ export function createComputeBudget({ limit = 4, backgroundLimit = 3,
     batches++;
     demand();
     for (const entry of [...allocations]) if (!entry.batch) entry.reclaim?.();
-    for (const reclaim of [...idle]) reclaim();
+    for (const reclaim of [...idle.keys()]) reclaim();
     let ended = false;
     return () => { if (!ended) { ended = true; batches--; drain(); } };
   }

@@ -114,7 +114,7 @@ function harnessInputs() {
   };
 }
 
-// The Python server (web/server.py) serves the built app: index.html at "/"
+// The Python server (api/static.py) serves the built app: index.html at "/"
 // and every other asset under "/static/*". So Vite builds into the package's
 // static dir and prefixes built asset URLs with /static/.
 //
@@ -145,6 +145,14 @@ function shellWorker() {
   } };
 }
 
+// The licences this app must carry travel with it, as text a browser shows (/source links it).
+function shipNotices() {
+  return { name: "ship-notices", apply: "build", generateBundle() {
+    this.emitFile({ type: "asset", fileName: "third-party-notices.txt",
+      source: readFileSync(new URL("./THIRD_PARTY_NOTICES.md", import.meta.url), "utf8") });
+  } };
+}
+
 export default defineConfig({
   root: "web-src",
   base: "/static/",
@@ -152,7 +160,7 @@ export default defineConfig({
     "globalThis.__STOCKFISH__": JSON.stringify(stockfishIdentity()),
     "globalThis.__ORT_DIR__": JSON.stringify(`/static/engine/ort/${ortDir()}/`),
   },
-  plugins: [publicMjsPlugin(), trimDeployAssets(), shellWorker(), precompressPlugin(OUT_DIR)],
+  plugins: [publicMjsPlugin(), trimDeployAssets(), shipNotices(), shellWorker(), precompressPlugin(OUT_DIR)],
   build: {
     outDir: OUT_DIR,
     emptyOutDir: true,
