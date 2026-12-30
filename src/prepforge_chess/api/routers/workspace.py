@@ -339,8 +339,10 @@ def _find_person(db: Session, person: str) -> User | None:
     return db.get(User, link.user_id) if link is not None else None
 
 
+# Sharing says when nobody has that address, so a typo is noticed. A day's limit
+# keeps that from being a way to go through a list of them.
 @router.post("/repertoires/access")
-@limiter.limit("30/minute")
+@limiter.limit("30/minute;200/day")
 def grant_access(
     request: Request,
     body: GrantBody,
