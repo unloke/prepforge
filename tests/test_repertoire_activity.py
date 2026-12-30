@@ -257,3 +257,20 @@ def test_the_library_marks_what_someone_else_changed(world):
     assert (rows("owner"), rows("view")) == ({w["rep"]: True}, {w["rep"]: False})
     seen("owner", question.json()["revision"])
     assert rows("owner") == {w["rep"]: False}
+
+
+def test_what_people_marked_read_goes_with_the_repertoire(world):
+    from sqlalchemy import func, select
+
+    from prepforge_chess.api.db import get_engine
+    from prepforge_chess.storage import sa_tables as t
+
+    w = world
+    for who in ("owner", "view"):
+        assert _post(w["c"][who], "/api/build/activity/seen", {"repertoire_id": w["rep"], "revision": 2}).status_code == 200
+    marks = select(func.count()).where(t.user_settings.c.key.like("activity.seen.%"))
+    with get_engine().connect() as conn:
+        assert conn.scalar(marks) == 2
+    assert _post(w["c"]["owner"], "/api/repertoires/delete", {"repertoire_id": w["rep"]}).status_code == 200
+    with get_engine().connect() as conn:
+        assert conn.scalar(marks) == 0

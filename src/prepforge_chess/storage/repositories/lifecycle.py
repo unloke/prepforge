@@ -6,6 +6,7 @@ from sqlalchemy import and_, delete, select, true, update
 from sqlalchemy.engine import Connection
 from prepforge_chess.storage import sa_tables as t
 from prepforge_chess.storage.repositories.base import Repository
+from prepforge_chess.storage.repositories.settings import ACTIVITY_SEEN
 
 
 def _absent(table, target: str, owner, *keys):
@@ -80,6 +81,7 @@ class LifecycleRepository(Repository):
         an owner with any number of rows stays under the bind-parameter caps."""
         games = select(t.games.c.id).where(t.games.c.owner_user_id == owner_user_id)
         reps = select(t.repertoires.c.id).where(t.repertoires.c.owner_user_id == owner_user_id)
+        seen = [ACTIVITY_SEEN + rid for rid in conn.scalars(reps)]
         # The user's own sessions, and everyone's on the repertoires going away.
         mine = (t.training_sessions.c.owner_user_id == owner_user_id) | t.training_sessions.c.repertoire_id.in_(reps)
         sessions = select(t.training_sessions.c.id).where(mine)
@@ -97,7 +99,7 @@ class LifecycleRepository(Repository):
             ("trained_shares", t.trained_shares.c.repertoire_id.in_(reps)
              | (t.trained_shares.c.user_id == owner_user_id)),
             ("repertoires", t.repertoires.c.owner_user_id == owner_user_id),
-            ("user_settings", t.user_settings.c.user_id == owner_user_id),
+            ("user_settings", (t.user_settings.c.user_id == owner_user_id) | t.user_settings.c.key.in_(seen)),
         )
         return {
             name: int(conn.execute(delete(getattr(t, name)).where(where)).rowcount)

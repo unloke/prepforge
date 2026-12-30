@@ -16,6 +16,7 @@ from prepforge_chess.storage.grants import grant_holds, granted_to
 from prepforge_chess.storage.prep_trees import first_choices, prep_scope
 from prepforge_chess.storage.repositories.common import _bool_to_int, _insert, _int_to_bool, _json_dump, _json_load, _upsert
 from prepforge_chess.storage.repositories.evaluations import EvaluationRepository
+from prepforge_chess.storage.repositories.settings import ACTIVITY_SEEN
 from prepforge_chess.storage.repositories.training import TrainingRepository
 
 
@@ -943,6 +944,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         conn.execute(delete(t.train_attempt_receipts).where(t.train_attempt_receipts.c.session_id.in_(
             select(t.training_sessions.c.id).where(t.training_sessions.c.repertoire_id == repertoire_id)
         )))
+        conn.execute(delete(t.user_settings).where(t.user_settings.c.key == ACTIVITY_SEEN + repertoire_id))
         conn.execute(delete(t.repertoires).where(t.repertoires.c.id == repertoire_id))
 
     def remove_opening_nodes(
