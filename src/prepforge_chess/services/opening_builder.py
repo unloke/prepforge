@@ -556,8 +556,6 @@ class OpeningBuilderService:
         cleaned = (new_name or "").strip()
         if not cleaned:
             raise ValueError("name is empty")
-        if len(cleaned) > 200:
-            raise ValueError("name too long")
         repertoire = self._load_repertoire_or_raise(repertoire_id)
         repertoire.name = cleaned
         self.repository.update_repertoire_fields(repertoire_id, name=cleaned)

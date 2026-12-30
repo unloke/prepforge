@@ -14,6 +14,7 @@ import re
 from typing import Dict, Iterator, List, Optional, Tuple
 
 from prepforge_chess.core.board import STARTING_FEN, Board
+from prepforge_chess.core.limits import MAX_MOVES, check_size
 
 ROSTER = ("Event", "Site", "Date", "Round", "White", "Black", "Result")
 _ROSTER_DEFAULTS = ("?", "?", "????.??.??", "?", "?", "?", "*")
@@ -238,8 +239,9 @@ class _Reader:
 
 
 def read_games(text: str) -> Iterator[Game]:
-    """Every game in ``text``, in order."""
+    """Every game in ``text``, in order. ``TooLarge`` once it runs past ``MAX_MOVES``."""
     reader: Optional[_Reader] = None
+    moves = 0
     for match in _TOKEN.finditer((text or "").lstrip("\ufeff")):
         kind = match.lastgroup
         if kind == "escape":
@@ -287,7 +289,10 @@ def read_games(text: str) -> Iterator[Game]:
             reader.game.errors.append("Unclosed comment")
             reader.skip = 1
         elif token:
+            before = reader.node
             reader.word(token)
+            moves += reader.node is not before
+            check_size("A PGN", moves, MAX_MOVES, "moves")
         if result and not reader.stack:
             if reader.game.headers["Result"] == "*":
                 reader.game.headers["Result"] = "1/2-1/2" if result == "1/2" else result

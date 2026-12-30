@@ -8,7 +8,22 @@ class PgnLimits:
 
 
 PGN_LIMITS = PgnLimits()
+
+
+class TooLarge(ValueError):
+    """More than PrepForge keeps in one place; says what the limit is."""
+
+
+def check_size(what: str, size: int, limit: int, unit: str) -> None:
+    if size > limit:
+        raise TooLarge("{0} can hold up to {1:,} {2}.".format(what, limit, unit))
+
+
 MAX_REPERTOIRE_PACKAGE_CHARS = 5_000_000
+# Moves in one PGN, and in one repertoire: memory and time follow these, not characters.
+MAX_MOVES = 20_000
+MAX_NAME_CHARS = 200
+MAX_NOTE_CHARS = 50_000
 MAX_BUILD_EDITS = 500
 # The tree code recurses once per move. No real line comes near this.
 MAX_LINE_PLIES = 600

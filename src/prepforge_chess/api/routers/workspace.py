@@ -1116,7 +1116,7 @@ def import_repertoire(
 
 class ImportPgnBody(BaseModel):
     pgn: str = Field(default="", max_length=PGN_LIMITS.max_chars)
-    name: str = Field(default="Imported", max_length=200)
+    name: str = "Imported"
     color: Literal["white", "black"] = "white"
 
 

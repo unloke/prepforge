@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
 from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.engine import Connection
+from prepforge_chess.core.limits import MAX_MOVES, MAX_NAME_CHARS, MAX_NOTE_CHARS, check_size
 from prepforge_chess.core.models import Color, EngineEvaluation, MoveSource, OpeningNode, Repertoire
 from prepforge_chess.storage import codec
 from prepforge_chess.storage import sa_tables as t
@@ -267,6 +268,8 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         """``max_owned`` caps how many repertoires the owner may hold once this
         one is saved. The count runs inside the write transaction, after the
         insert, so two concurrent creates cannot both pass a stale count."""
+        check_size("A name", len(repertoire.name), MAX_NAME_CHARS, "characters")
+        check_size("A note", len(repertoire.notes or ""), MAX_NOTE_CHARS, "characters")
         now = datetime.now(timezone.utc)
         self.op_actor = self.op_actor or owner_user_id
         with self.engine.begin() as conn:
@@ -308,6 +311,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             rows = self._build_opening_node_rows(
                 conn, repertoire.root_node.walk(), repertoire.color, pos_cache
             )
+            check_size("A repertoire", len(rows) - 1, MAX_MOVES, "moves")
             self._upsert_opening_node_rows(conn, rows)
             self.bump_revision(conn, repertoire.id, reset=True)
 
@@ -381,6 +385,10 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             for node in nodes:
                 if node.repertoire_id != repertoire_id:
                     raise ValueError("node belongs to another repertoire")
+            if len(before) < len(nodes):  # new moves
+                stored = conn.scalar(select(func.count()).select_from(t.opening_nodes).where(
+                    t.opening_nodes.c.repertoire_id == repertoire_id))
+                check_size("A repertoire", stored + len(nodes) - len(before) - 1, MAX_MOVES, "moves")
             pos_cache: Dict[str, int] = {}
             rows = self._build_opening_node_rows(conn, nodes, repertoire.color, pos_cache)
             self._upsert_opening_node_rows(conn, rows)
@@ -400,6 +408,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             return
         if fields.keys() - {"name", "is_active"}:
             raise ValueError("unsupported repertoire fields")
+        check_size("A name", len(fields.get("name", "")), MAX_NAME_CHARS, "characters")
         with self.edit_transaction() as conn:
             row = conn.execute(select(t.repertoires).where(t.repertoires.c.id == repertoire_id)).mappings().one()
             before = {key: row[key] for key in fields}
@@ -971,6 +980,8 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         node: OpeningNode, engine_evaluation_id: Optional[int], color: Color
     ) -> Dict[str, Any]:
         arriving = node.move.uci if node.move is not None else None
+        for text in (node.comment, node.tactical_warning, node.strategic_idea, node.typical_plan):
+            check_size("A note", len(text or ""), MAX_NOTE_CHARS, "characters")
         return {
             "id": node.id,
             "repertoire_id": node.repertoire_id,

@@ -42,6 +42,7 @@ from prepforge_chess.api.routers import (
 )
 from prepforge_chess.api.routers import settings as settings_router
 from prepforge_chess.api.static import GZIP_SKIP_EXT, register_static
+from prepforge_chess.core.limits import TooLarge
 from prepforge_chess.storage.id_type import UnknownId
 from prepforge_chess.storage.repositories.repertoires import NodeGone, RepertoireQuotaExceeded, RevisionConflict
 
@@ -125,6 +126,10 @@ def create_app() -> FastAPI:
             "error": "node_deleted", "node_id": str(exc.args[0]) if exc.args else None,
             "message": "Line deleted elsewhere.",
         }})
+
+    @app.exception_handler(TooLarge)
+    async def too_large(request: Request, exc: TooLarge):
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
 
     @app.exception_handler(RepertoireQuotaExceeded)
     async def repertoire_quota(request: Request, exc: RepertoireQuotaExceeded):
