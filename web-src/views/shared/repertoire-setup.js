@@ -282,7 +282,7 @@ export function mountRepertoireSetup(host, { board, actions }) {
     open() {
       if (!men) { men = createMen({ board, stack, shelf: false }); listen(); }
       host.classList.add("rep-start");
-      host.innerHTML = html`<header class="start-head"><h2 class="start-title"></h2></header><footer class="start-foot"><button type="button" class="btn primary onward lg" data-start="go" data-testid="start-go">Start</button><button type="button" class="btn lg" data-start="import">Import PGN</button></footer>`;
+      host.innerHTML = html`<header class="start-head"><h2 class="start-title" aria-level="1"></h2></header><footer class="start-foot"><button type="button" class="btn primary onward lg" data-start="go" data-testid="start-go">Start</button><button type="button" class="btn lg" data-start="import">Import PGN</button></footer>`;
       title = host.querySelector(".start-title");
       stack.append(layer, tip);
       board.setOrientation("white");
