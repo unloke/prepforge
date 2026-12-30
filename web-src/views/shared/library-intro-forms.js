@@ -3,7 +3,11 @@
 // other and travels there. Lengths are in ems, a baseline at 0.
 
 export const MAN = 1.14; // a chessman's drawing is this many ems tall
+export const TILE = 0.78; // a square laid into the text, in ems
 const FOOT = 39; // where a chessman stands in its 45 unit drawing
+
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const smooth = (k) => { const v = clamp(k, 0, 1); return v * v * (3 - 2 * v); };
 
 // Any SVG path as closed polylines.
 export function flatten(d, map = (x, y) => [x, y]) {

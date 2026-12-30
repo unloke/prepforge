@@ -10,6 +10,7 @@ import { playerDayQuery } from "./core/api.js";
 import { leftOutNote } from "./plural.js";
 import { MAX_PGN_CHARS } from "./generated/shared-constants.js";
 import { localBoardInfo } from "./chess-local.js";
+import { createWelcome } from "./library-welcome.js";
 
 // The Library (dashboard) page: its lazy chunk, the listing load, and importing
 // a PGN as a repertoire. The view itself is views/dashboard.js.
@@ -114,26 +115,33 @@ export async function startOpening({ name, color, sans }) {
 }
 
 let libraryStart = null;
+const welcome = createWelcome({ start: () => libraryStart });
 function showLibraryStart(on, mount) {
   const view = document.getElementById("view-dashboard");
-  if (!view || view.hasAttribute("data-start") === on) return;
+  if (!view) return;
+  if (view.hasAttribute("data-start") === on) return void (libraryStart && welcome.want(on && !appState.signedIn));
   view.toggleAttribute("data-start", on);
-  if (!on) return void libraryStart?.stop();
+  if (!on) {
+    if (libraryStart) welcome.want(false);
+    return void libraryStart?.stop();
+  }
   if (!libraryStart) {
     view.insertAdjacentHTML("beforeend", html`<div class="study start-stage" data-testid="library-start"><div class="board-area"><div class="board-stack"><div class="chessboard" id="start-board" role="group" aria-label="Chessboard" aria-describedby="board-keys"></div><svg class="annotations" id="start-annotations"></svg></div></div><section class="opening-start"></section></div>`);
     const board = hooks.createBoard({ boardId: "start-board", overlayId: "start-annotations", onMove: (uci) => libraryStart.play(uci) });
     libraryStart = mount(view.querySelector(".opening-start"), {
-      ...drawOn(board), actions: startActions, active: () => appState.currentView === "dashboard",
+      ...drawOn(board), actions: startActions, active: () => appState.currentView === "dashboard" && !welcome.covered,
     });
     document.getElementById("start-board").addEventListener("pointerdown", libraryStart.stop);
   }
+  welcome.want(!appState.signedIn);
   libraryStart.open();
 }
 
 // The Library loads behind whatever page the address names: its opening plays
 // while the Library is on screen, and stops when the visitor goes elsewhere.
-function followView(name) {
+function followView(name, again = false) {
   if (!document.getElementById("view-dashboard")?.hasAttribute("data-start")) return;
+  if (libraryStart) welcome.follow(name, again);
   if (name === "dashboard") libraryStart?.resume();
   else libraryStart?.stop();
 }

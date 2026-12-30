@@ -31,7 +31,7 @@ for t in LINES:
 adv={ch:round(shape(f,ch)[1]*1000/u) for ch in glyphs}
 c=font("geist/files/geist-latin-wght-normal.woff2",600); uc=c["head"].unitsPerEm
 coord={ch:path(c,c.getBestCmap()[ord(ch)],uc) for ch in "abcdefgh12345678"}
-o=["// Outlines for the Library's intro, taken from the app's own fonts by scripts/intro-trial/shapes.py:","// Source Serif 4 at 400 for the words, Geist at 600 for the board's coordinates. 1000 units","// to the em, the baseline at 0. `x` is where each letter of a line stands, kerning included.","","export const LINES = ["]
+o=["// Outlines for the Library's intro, taken from the app's own fonts by scripts/library-intro-shapes.py:","// Source Serif 4 at 400 for the words, Geist at 600 for the board's coordinates. 1000 units","// to the em, the baseline at 0. `x` is where each letter of a line stands, kerning included.","","export const LINES = ["]
 for l in lines: o.append("  "+json.dumps({"text":l["text"],"x":l["x"]}).replace('"text"','text').replace('"x"','x')+",")
 o+=["];","export const ADVANCE = "+json.dumps(adv)+";","export const GLYPHS = {"]+[f'  {k}: "{v}",' for k,v in glyphs.items()]+["};","export const COORDS = {"]+[f'  {k}: "{v}",' for k,v in coord.items()]+["};"]
 open(os.path.join(ROOT,"web-src/views/shared/library-intro-shapes.js"),"w").write("\n".join(o)+"\n")

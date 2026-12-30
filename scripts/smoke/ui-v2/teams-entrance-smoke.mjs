@@ -110,8 +110,9 @@ const scenarios = {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the page must not scroll sideways");
     check(await heard(page) === 0, `${await heard(page)} cues sounded before the visitor did anything`);
     check(await libraryMoves(page) === 0, "the Library's opening played behind Teams");
-    // The Library plays from the start once it is on screen, without a sound.
+    // The Library plays from the start once its board is on screen, without a sound.
     await goTo(page, "dashboard");
+    await page.locator('[data-testid="intro-go"]').click();
     await page.waitForFunction(() => globalThis.libraryShows.at(-1).includes("e4P"));
     await goTo(page, "teams");
     const stopped = await libraryMoves(page);
