@@ -27,7 +27,7 @@ for (const who of ["visitor", "member"]) for (const [vp, opts] of Object.entries
   for (const v of VIEWS) {
     if (who === "visitor" && v.startsWith("#/settings/") && !v.endsWith("account")) continue;
     let hash = v;
-    if (ids && v === "#/build") hash = `#/build/${ids.w.repertoire_id}`;
+    if (ids && v === "#/build") hash = `#/build?rep=${ids.w.repertoire_id}`;
     const tag = v.replace(/[#/]/g, "_") || "home";
     await go(page, hash); await sleep(who === "visitor" ? 1600 : 900);
     const r = await page.evaluate(probe).catch((e) => ({ err: e.message }));
