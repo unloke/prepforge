@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
+from build_edit import add_move
 from prepforge_chess.core.models import Color, MoveSource, TrainingProgress
 from prepforge_chess.services.opening_builder import CreateRepertoireRequest, OpeningBuilderService
 from prepforge_chess.services.progress import (
@@ -27,24 +28,18 @@ def _repertoire_with_ids(repository):
     repertoire = builder.create_repertoire(
         CreateRepertoireRequest(name="Health Demo", color=Color.WHITE)
     )
-    e4 = builder.add_move(
-        repertoire.id, repertoire.root_node.id, "e2e4",
+    e4 = add_move(builder, repertoire.id, repertoire.root_node.id, "e2e4",
         is_mainline=True, is_user_prepared_move=True,
     )
-    e5 = builder.add_move(
-        repertoire.id, e4.id, "e7e5", source=MoveSource.GENERATED_MAIA3, is_mainline=True,
+    e5 = add_move(builder, repertoire.id, e4.id, "e7e5", source=MoveSource.GENERATED_MAIA3, is_mainline=True,
     )
-    nf3 = builder.add_move(
-        repertoire.id, e5.id, "g1f3", is_mainline=True, is_user_prepared_move=True,
+    nf3 = add_move(builder, repertoire.id, e5.id, "g1f3", is_mainline=True, is_user_prepared_move=True,
     )
-    d4 = builder.add_move(
-        repertoire.id, repertoire.root_node.id, "d2d4", is_user_prepared_move=True,
+    d4 = add_move(builder, repertoire.id, repertoire.root_node.id, "d2d4", is_user_prepared_move=True,
     )
-    d5 = builder.add_move(
-        repertoire.id, d4.id, "d7d5", source=MoveSource.GENERATED_MAIA3,
+    d5 = add_move(builder, repertoire.id, d4.id, "d7d5", source=MoveSource.GENERATED_MAIA3,
     )
-    builder.add_move(
-        repertoire.id, d5.id, "c2c4", is_user_prepared_move=True,
+    add_move(builder, repertoire.id, d5.id, "c2c4", is_user_prepared_move=True,
     )
     loaded = repository.load_repertoire(repertoire.id)
     assert loaded is not None

@@ -18,7 +18,6 @@ from sqlalchemy.orm import Session
 
 from prepforge_chess.core.limits import (
     MAX_REPERTOIRE_PACKAGE_CHARS,
-    MAX_ANNOTATIONS_PER_KIND,
     MAX_BUILD_EDITS,
     MAX_PLAN_CHANGES,
     PGN_LIMITS,
@@ -31,7 +30,7 @@ from prepforge_chess.api.deps import current_owner, get_repository, member_name,
 from prepforge_chess.api.models import LinkedAccount, User
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.routers.teams import user_team_ids
-from prepforge_chess.core.models import Color, MoveSource, Repertoire
+from prepforge_chess.core.models import Color, Repertoire
 from prepforge_chess.services.build_edits import apply_edits
 from prepforge_chess.services.opening_builder import (
     CreateRepertoireRequest,
@@ -47,7 +46,6 @@ from prepforge_chess.services.workflows import (
 from prepforge_chess.services.repertoire_export import RepertoireExportService
 from prepforge_chess.services.workspace_view import build_workspace_changes, build_workspace_payload
 from prepforge_chess.storage.repositories.settings import PLAYED_SESSIONS_KEY
-from prepforge_chess.storage.repositories.repertoires import NodeGone
 from prepforge_chess.storage.ports import RepertoireReader, RepertoireWriter, SettingsStore, SharingStore, WorkspaceRoutes
 
 router = APIRouter(prefix="/api", tags=["workspace"])
@@ -525,7 +523,7 @@ def _new_repertoire_payload(
 # F-01: the link is independently governable per repertoire:
 # - ``share_enabled`` off kills the link (without touching grants);
 # - ``share_rev`` rotation re-signs, so every previously minted link dies;
-# - ``share_expires_at`` is an optional deadline.
+# - ``share_expires_at`` closes a link that was given a deadline.
 
 
 def _share_signature(repertoire_id: str, secret: str, rev: int) -> str:
@@ -592,8 +590,6 @@ def _resolve_share_link(
 
 class ShareLinkBody(BaseModel):
     repertoire_id: str
-    # Optional deadline for the link (1–365 days). None = no expiry.
-    expires_in_days: int | None = Field(default=None, ge=1, le=365)
     # What anyone with the link may do. None keeps the current role.
     role: Literal["view", "copy"] | None = None
 
@@ -603,12 +599,8 @@ def _set_link(
 ) -> dict[str, Any]:
     """Update the link (rotating mints a fresh token and turns it on) and return
     its state with the current token and URL."""
-    expires_at = (
-        None if body.expires_in_days is None
-        else datetime.now(timezone.utc) + timedelta(days=body.expires_in_days)
-    )
     flags = {"enabled": True, "rotate": True} if rotate else {}
-    state = repo.set_share_state(body.repertoire_id, expires_at=expires_at, role=body.role, **flags)
+    state = repo.set_share_state(body.repertoire_id, role=body.role, **flags)
     token = mint_share_token(body.repertoire_id, settings.secret_key, state["share_rev"])
     return {"token": token, "url": "/?shared={0}".format(token), **state}
 
@@ -737,48 +729,6 @@ def build_rename(
     return build_payload_for_viewer(repo, meta)
 
 
-class AddMoveBody(BaseModel):
-    repertoire_id: str
-    parent_node_id: str
-    move_uci: str
-
-
-@router.post("/build/add-move")
-def build_add_move(
-    body: AddMoveBody,
-    owner: str = Depends(current_owner),
-    repo: WorkspaceRoutes = Depends(get_repository),
-) -> dict[str, Any]:
-    """Append a manual move under a parent node and return the refreshed Build payload.
-    Classifies ownership: a move played on the owner's turn is flagged
-    ``prepared``; the first enabled child of a parent becomes the mainline."""
-    meta = editable_repertoire(repo, body.repertoire_id, owner, "add_moves")
-
-    def apply():
-        repertoire = _load(repo, body.repertoire_id)
-        parent = repertoire.root_node.find(body.parent_node_id)
-        if parent is None:
-            raise NodeGone(body.parent_node_id)
-        is_prepared = parent.side_to_move is repertoire.color
-        node = OpeningBuilderService(repo).add_move(
-            body.repertoire_id,
-            body.parent_node_id,
-            body.move_uci,
-            source=MoveSource.MANUAL,
-            is_mainline=not any(child.is_enabled for child in parent.children),
-            is_user_prepared_move=is_prepared,
-            tags=["prepared"] if is_prepared else [],
-            repertoire=repertoire,
-        )
-        return repertoire, node
-
-    repertoire, node = _rebased(repo, meta, apply)
-    return build_payload_for_viewer(
-        repo, meta, selected_node_id=node.id, repertoire=repertoire,
-        summary=asdict(PlanSummary(added_nodes=1)),
-    )
-
-
 # ---- Build's edit queue ------------------------------------------------------
 
 
@@ -787,16 +737,6 @@ class EditsBody(BaseModel):
     ops: list[dict[str, Any]] = Field(max_length=MAX_BUILD_EDITS)
     # The revision the client's tree is at: answer with the changes after it.
     since: int = Field(ge=0)
-
-
-def _apply_edits(
-    repo: WorkspaceRoutes, owner: str, meta: dict[str, Any], ops: list[dict[str, Any]], since: int | None,
-) -> dict[str, Any]:
-    """The changes after ``since`` (else the whole payload) with what became of each edit."""
-    outcome = apply_edits(repo, owner, meta["id"], ops)
-    if since is None:
-        return {**build_payload_for_viewer(repo, meta), **outcome}
-    return {**_changes_reply(repo, meta, since, revision=repo.repertoire_reply_revision(meta["id"])), **outcome}
 
 
 @router.post("/build/edits")
@@ -813,124 +753,9 @@ def build_edits(
     answer is the change feed after ``since`` with ``id_map``, ``revisions``,
     ``dropped`` and ``rejected``. A repeated request changes nothing."""
     meta = editable_repertoire(repo, body.repertoire_id, owner, "add_moves")
-    return _apply_edits(repo, owner, meta, body.ops, body.since)
-
-
-# ---- Edits as tabs opened before /build/edits still send them ----------------
-
-
-class AddMovesItem(BaseModel):
-    tempId: str
-    parentRef: str
-    uci: str
-
-
-class AddMovesBody(BaseModel):
-    repertoire_id: str
-    moves: list[AddMovesItem] = Field(default_factory=list, max_length=MAX_BUILD_EDITS)
-    since: int | None = Field(default=None, ge=0)
-
-
-@router.post("/build/add-moves")
-@limiter.limit("30/minute")
-def build_add_moves(
-    request: Request,
-    body: AddMovesBody,
-    owner: str = Depends(current_owner),
-    repo: WorkspaceRoutes = Depends(get_repository),
-) -> dict[str, Any]:
-    meta = editable_repertoire(repo, body.repertoire_id, owner, "add_moves")
-    reply = _apply_edits(repo, owner, meta, [
-        {"id": move.tempId, "do": "add", "parent": move.parentRef, "uci": move.uci} for move in body.moves
-    ], body.since)
-    for refused in reply["rejected"]:
-        detail = {"error": "move_rejected", "temp_id": refused["op"], "message": refused["message"]}
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
-    return reply
-
-
-class DeleteNodesBody(BaseModel):
-    repertoire_id: str
-    node_ids: list[str] = Field(default_factory=list, max_length=MAX_BUILD_EDITS)
-    since: int | None = Field(default=None, ge=0)
-
-
-@router.post("/build/delete-nodes")
-@limiter.limit("30/minute")
-def build_delete_nodes(
-    request: Request,
-    body: DeleteNodesBody,
-    owner: str = Depends(current_owner),
-    repo: WorkspaceRoutes = Depends(get_repository),
-) -> dict[str, Any]:
-    meta = editable_repertoire(repo, body.repertoire_id, owner, "delete_nodes")
-    return _apply_edits(repo, owner, meta, [
-        # A new id each time: the same move may be restored and deleted again.
-        {"id": "del-" + str(uuid.uuid4()), "do": "delete", "node": node_id} for node_id in body.node_ids
-    ], body.since)
-
-
-class NodeActionBody(BaseModel):
-    repertoire_id: str
-    node_id: str
-    action: Literal["set_mainline", "disable_branch", "enable_branch", "enable_path", "delete", "add_comment"]
-    value: str | None = None
-
-
-_ACTION_EDITS: dict[str, dict[str, Any]] = {
-    "set_mainline": {"do": "mainline"},
-    "disable_branch": {"do": "enable", "on": False},
-    "enable_branch": {"do": "enable"},
-    "enable_path": {"do": "enable"},
-    "delete": {"do": "delete"},
-    "add_comment": {"do": "note"},
-}
-
-
-def _apply_one(
-    repo: WorkspaceRoutes, owner: str, repertoire_id: str, node_id: str, edit: dict[str, Any],
-) -> dict[str, Any]:
-    """One edit on a stored move, for a caller that waits: refused is a 400, a move
-    deleted elsewhere a 409."""
-    meta = editable_repertoire(repo, repertoire_id, owner, "add_moves")
-    outcome = apply_edits(repo, owner, repertoire_id, [{"id": str(uuid.uuid4()), "node": node_id, **edit}])
-    if outcome["dropped"]:
-        raise NodeGone(node_id)
-    if outcome["rejected"]:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=outcome["rejected"][0]["message"])
-    return meta
-
-
-@router.post("/build/action")
-def build_action(
-    body: NodeActionBody,
-    owner: str = Depends(current_owner),
-    repo: WorkspaceRoutes = Depends(get_repository),
-) -> dict[str, Any]:
-    edit = dict(_ACTION_EDITS[body.action], value=body.value or "")
-    meta = _apply_one(repo, owner, body.repertoire_id, body.node_id, edit)
-    return build_payload_for_viewer(
-        repo, meta, selected_node_id=None if body.action == "delete" else body.node_id)
-
-
-class AnnotationsBody(BaseModel):
-    repertoire_id: str
-    node_id: str
-    arrows: list[str] = Field(default_factory=list, max_length=MAX_ANNOTATIONS_PER_KIND)
-    circles: list[str] = Field(default_factory=list, max_length=MAX_ANNOTATIONS_PER_KIND)
-
-
-@router.post("/build/annotations")
-@limiter.limit("60/minute")
-def build_annotations(
-    request: Request,
-    body: AnnotationsBody,
-    owner: str = Depends(current_owner),
-    repo: WorkspaceRoutes = Depends(get_repository),
-) -> dict[str, Any]:
-    _apply_one(repo, owner, body.repertoire_id, body.node_id,
-               {"do": "draw", "arrows": body.arrows, "circles": body.circles})
-    return {"node_id": body.node_id, "revision": repo.repertoire_reply_revision(body.repertoire_id)}
+    outcome = apply_edits(repo, owner, meta["id"], body.ops)
+    revision = repo.repertoire_reply_revision(meta["id"])
+    return {**_changes_reply(repo, meta, body.since, revision=revision), **outcome}
 
 
 # ---- Build generate: apply-plan (2b-2d-ii) ----------------------------------

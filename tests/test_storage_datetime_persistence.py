@@ -1,6 +1,7 @@
 """UTC DateTime persistence and indexed range scans."""
 from datetime import datetime, timedelta, timezone
 
+from build_edit import add_move
 import pytest
 from sqlalchemy import Column, MetaData, Table, select
 from sqlalchemy.exc import StatementError
@@ -37,7 +38,7 @@ def test_training_progress_round_trips_aware_datetimes():
     builder_repo.save_repertoire(rep, owner_user_id=tid("user-dt"))
 
     from prepforge_chess.services.opening_builder import OpeningBuilderService
-    move = OpeningBuilderService(repo).add_move(rep.id, rep.root_node.id, "e2e4", is_user_prepared_move=True)
+    move = add_move(OpeningBuilderService(repo), rep.id, rep.root_node.id, "e2e4", is_user_prepared_move=True)
     reviewed = datetime(2026, 6, 11, 9, 30, 0, tzinfo=timezone.utc)
     due = reviewed + timedelta(days=3)
     progress = TrainingProgress(

@@ -1,12 +1,13 @@
 """Inverse edits must preserve subsequent work and the access boundary."""
 import test_repertoire_access as access
+from build_edit import build_edit
 from test_repertoire_access import _post, _load
 
 world = access.world
 
 
 def _edit(w, who, value):
-    result = _post(w["c"][who], "/api/build/action", {
+    result = build_edit(w["c"][who], "action", {
         "repertoire_id": w["rep"], "node_id": w["e4"], "action": "add_comment", "value": value,
     })
     assert result.status_code == 200, result.text
@@ -35,10 +36,10 @@ def test_activity_authors_and_unread_cursor_are_per_user(world):
 
 def test_a_delete_names_the_move_it_cut(world):
     w = world
-    e5 = _post(w["c"]["owner"], "/api/build/add-move", {
+    e5 = build_edit(w["c"]["owner"], "add-move", {
         "repertoire_id": w["rep"], "parent_node_id": w["e4"], "move_uci": "e7e5"}).json()["selected_node_id"]
-    _post(w["c"]["owner"], "/api/build/add-move", {"repertoire_id": w["rep"], "parent_node_id": e5, "move_uci": "g1f3"})
-    assert _post(w["c"]["owner"], "/api/build/delete-nodes", {"repertoire_id": w["rep"], "node_ids": [e5]}).status_code == 200
+    build_edit(w["c"]["owner"], "add-move", {"repertoire_id": w["rep"], "parent_node_id": e5, "move_uci": "g1f3"})
+    assert build_edit(w["c"]["owner"], "delete-nodes", {"repertoire_id": w["rep"], "node_ids": [e5]}).status_code == 200
     entry = w["c"]["owner"].get(f'/api/build/activity?repertoire_id={w["rep"]}').json()["entries"][0]
     assert entry["deleted"] == 2
     assert entry["cut"] == {"parent_id": w["e4"], "uci": "e7e5"}
@@ -47,7 +48,7 @@ def test_a_delete_names_the_move_it_cut(world):
 def test_inverse_only_touches_its_fields_and_refuses_a_newer_edit(world):
     w = world
     rev = _edit(w, "edit", "Compare c5")
-    assert _post(w["c"]["owner"], "/api/build/annotations", {
+    assert build_edit(w["c"]["owner"], "annotations", {
         "repertoire_id": w["rep"], "node_id": w["e4"], "arrows": ["e7e5"],
     }).status_code == 200
     undone = _revert(w, rev)
@@ -65,17 +66,17 @@ def test_inverse_only_touches_its_fields_and_refuses_a_newer_edit(world):
 
 def test_inverse_addition_does_not_cascade_a_later_continuation(world):
     w = world
-    moved = _post(w["c"]["edit"], "/api/build/add-move", {"repertoire_id": w["rep"], "parent_node_id": w["e4"], "move_uci": "e7e5"}).json()
+    moved = build_edit(w["c"]["edit"], "add-move", {"repertoire_id": w["rep"], "parent_node_id": w["e4"], "move_uci": "e7e5"}).json()
     e5 = moved["selected_node_id"]
-    _post(w["c"]["owner"], "/api/build/add-move", {"repertoire_id": w["rep"], "parent_node_id": e5, "move_uci": "g1f3"})
+    build_edit(w["c"]["owner"], "add-move", {"repertoire_id": w["rep"], "parent_node_id": e5, "move_uci": "g1f3"})
     assert _revert(w, moved["revision"]).status_code == 409
 
 
 def test_deleted_tree_is_restored_in_parent_order(world):
     w = world
     _edit(w, "edit", "Keep this note")
-    moved = _post(w["c"]["edit"], "/api/build/add-move", {"repertoire_id": w["rep"], "parent_node_id": w["e4"], "move_uci": "e7e5"}).json()
-    deleted = _post(w["c"]["edit"], "/api/build/delete-nodes", {"repertoire_id": w["rep"], "node_ids": [w["e4"]]}).json()
+    moved = build_edit(w["c"]["edit"], "add-move", {"repertoire_id": w["rep"], "parent_node_id": w["e4"], "move_uci": "e7e5"}).json()
+    deleted = build_edit(w["c"]["edit"], "delete-nodes", {"repertoire_id": w["rep"], "node_ids": [w["e4"]]}).json()
     undone = _revert(w, deleted["revision"])
     assert undone.status_code == 200, undone.text
     nodes = {n["id"]: n for n in undone.json()["nodes"]}
@@ -88,7 +89,7 @@ def test_a_restored_move_can_be_deleted_again_by_a_tab_of_the_release_before(wor
     w = world
     gone = {"repertoire_id": w["rep"], "node_ids": [w["e4"]]}
     for _ in range(2):
-        deleted = _post(w["c"]["owner"], "/api/build/delete-nodes", gone).json()
+        deleted = build_edit(w["c"]["owner"], "delete-nodes", gone).json()
         assert w["e4"] not in {node["id"] for node in deleted["nodes"]}
         assert _post(w["c"]["owner"], "/api/build/activity/revert", {
             "repertoire_id": w["rep"], "revision": deleted["revision"]}).status_code == 200
@@ -204,7 +205,7 @@ def test_revert_restores_compact_op_delta_and_cleans_up_generated_adds(world):
     assert copied.status_code == 200, copied.text
 
     # Deleting and reverting must expand defaults + restore eval/prob intact
-    deleted = _post(w["c"]["edit"], "/api/build/delete-nodes", {
+    deleted = build_edit(w["c"]["edit"], "delete-nodes", {
         "repertoire_id": w["rep"], "node_ids": [e5_node["id"]],
     })
     assert deleted.status_code == 200, deleted.text
@@ -222,7 +223,7 @@ def test_revert_restores_compact_op_delta_and_cleans_up_generated_adds(world):
     assert restored_e5["is_enabled"] is True
 
     # Delete the restored node again so undo-delete stays verified cleanly without conflict on app rev
-    _post(w["c"]["owner"], "/api/build/action", {
+    build_edit(w["c"]["owner"], "action", {
         "repertoire_id": w["rep"], "node_id": w["e4"], "action": "add_comment", "value": "x",
     })
     applied2 = _post(w["c"]["owner"], "/api/build/generate/apply-plan", {

@@ -2,6 +2,7 @@
 from sqlalchemy import delete, insert, select
 
 import test_repertoire_access as access
+from build_edit import build_edit
 from test_repertoire_access import _load, _post
 
 from prepforge_chess.api import db
@@ -11,20 +12,20 @@ world = access.world
 
 
 def _play(w, parent, uci):
-    reply = _post(w["c"]["owner"], "/api/build/add-move",
+    reply = build_edit(w["c"]["owner"], "add-move",
                   {"repertoire_id": w["rep"], "parent_node_id": parent, "move_uci": uci})
     assert reply.status_code == 200, reply.text
     return reply.json()["selected_node_id"]
 
 
 def _delete(w, *ids):
-    reply = _post(w["c"]["owner"], "/api/build/delete-nodes", {"repertoire_id": w["rep"], "node_ids": list(ids)})
+    reply = build_edit(w["c"]["owner"], "delete-nodes", {"repertoire_id": w["rep"], "node_ids": list(ids)})
     assert reply.status_code == 200, reply.text
     return reply.json()["revision"]
 
 
 def _note(w, node, value):
-    reply = _post(w["c"]["owner"], "/api/build/action",
+    reply = build_edit(w["c"]["owner"], "action",
                   {"repertoire_id": w["rep"], "node_id": node, "action": "add_comment", "value": value})
     assert reply.status_code == 200, reply.text
 

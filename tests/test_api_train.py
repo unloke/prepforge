@@ -13,6 +13,7 @@ import uuid
 from fastapi.testclient import TestClient
 
 from api_helpers import csrf_headers
+from build_edit import build_edit
 from ids import tid
 from prepforge_chess.core import pgn as pgn_format
 
@@ -41,8 +42,7 @@ def _white_repertoire_with_e4(client: TestClient) -> str:
         json={"name": "King's Pawn", "color": "white"},
         headers=csrf_headers(client),
     ).json()
-    client.post(
-        "/api/build/add-move",
+    build_edit(client, "add-move",
         json={
             "repertoire_id": created["repertoire_id"],
             "parent_node_id": created["selected_node_id"],
@@ -63,8 +63,7 @@ def _white_repertoire_with_e4_then_nf3(client: TestClient, ucis=("e2e4", "e7e5",
     ).json()
     parent = created["selected_node_id"]
     for uci in ucis:
-        added = client.post(
-            "/api/build/add-move",
+        added = build_edit(client, "add-move",
             json={
                 "repertoire_id": created["repertoire_id"],
                 "parent_node_id": parent,
@@ -425,13 +424,11 @@ def test_smart_start_fresh_rebuilds_from_current_tree(client):
     assert first["total_cards"] == 1
     # Grow the tree: 1.e4 e5 2.Nf3 adds a second own move.
     e4 = first["cards"][0]["targets"][0]["node_id"]
-    e5 = client.post(
-        "/api/build/add-move",
+    e5 = build_edit(client, "add-move",
         json={"repertoire_id": rep, "parent_node_id": e4, "move_uci": "e7e5"},
         headers=csrf_headers(client),
     ).json()["selected_node_id"]
-    client.post(
-        "/api/build/add-move",
+    build_edit(client, "add-move",
         json={"repertoire_id": rep, "parent_node_id": e5, "move_uci": "g1f3"},
         headers=csrf_headers(client),
     )
@@ -702,10 +699,12 @@ def test_streak_is_idempotent_within_a_day_and_extends_next_day(client):
 
 def _answer_on(client: TestClient, session: dict, at, *, offset: int, synced=None):
     """One answer given at ``at`` on a clock ``offset`` minutes east of UTC."""
+    from datetime import timedelta
     from uuid import uuid4
 
     node = session["cards"][0]["targets"][0]["node_id"]
-    return _smart_sync(client, session["session_id"], local_date=(synced or at).date().isoformat(), attempts=[
+    today = (synced or at) - timedelta(hours=4)  # the player's day starts at 04:00
+    return _smart_sync(client, session["session_id"], local_date=today.date().isoformat(), attempts=[
         {"node_id": node, "correct": True, "attempt_uuid": str(uuid4()), "answered_at": at.isoformat(), "utc_offset": offset},
     ]).json()["day_streak"]
 
@@ -725,17 +724,17 @@ def test_an_answer_counts_for_the_day_it_was_given_not_the_day_it_synced(client)
     assert today == {"current": 6, "best": 6, "trained_today": True}
 
 
-def test_one_sync_counts_both_sides_of_midnight(client):
+def test_one_sync_counts_both_sides_of_the_turn_of_the_day(client):
     from datetime import datetime, timedelta, timezone
 
     _register(client, "a@example.com")
     session = _smart_start(client, _white_repertoire_with_e4(client), seed=5).json()
     node = session["cards"][0]["targets"][0]["node_id"]
     now = datetime.now(timezone.utc)
-    # The player's clock reads 00:00, west or east of UTC.
-    minutes = now.hour * 60 + now.minute
+    # The player's clock reads 04:00, west or east of UTC.
+    minutes = (now.hour * 60 + now.minute - 240) % 1440
     offset = -minutes if minutes < 720 else 1440 - minutes
-    today = (now + timedelta(minutes=offset)).date()
+    today = (now + timedelta(minutes=offset - 240)).date()
     answers = [{"node_id": node, "correct": True, "attempt_uuid": f"m-{back}", "utc_offset": offset,
                 "answered_at": (now - timedelta(minutes=back)).isoformat()} for back in (5, 0)]
     body = _smart_sync(client, session["session_id"], attempts=answers,

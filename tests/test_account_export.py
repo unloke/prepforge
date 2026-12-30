@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api_helpers import csrf_headers, register_user
+from build_edit import build_edit
 from prepforge_chess.storage import sa_tables as t
 from test_api_analyze import _classify_save, _prepare
 
@@ -49,7 +50,8 @@ def bundle(client):
     prepared = _prepare(client)
     _classify_save(client, prepared)
     rep = post("/api/repertoires/create", name="Mine", color="white")
-    post("/api/build/add-move", repertoire_id=rep["repertoire_id"], parent_node_id=rep["selected_node_id"], move_uci="e2e4")
+    build_edit(client, "add-move", {
+        "repertoire_id": rep["repertoire_id"], "parent_node_id": rep["selected_node_id"], "move_uci": "e2e4"})
     team = post("/api/teams", name="Club")
     post("/api/repertoires/access", repertoire_id=rep["repertoire_id"], team_id=team["id"], role="view")
     post("/api/repertoires/access", repertoire_id=rep["repertoire_id"], person="friend@example.com", role="edit")

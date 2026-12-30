@@ -122,6 +122,10 @@ class _Writers:
     def _load(self, tab):
         return tab.get("/api/build/load", params={"repertoire_id": self.rep}).json()
 
+    def _edit(self, tab, tree, **op):
+        return tab.post("/api/build/edits", json={
+            "repertoire_id": self.rep, "since": tree["revision"], "ops": [{"id": str(uuid.uuid4()), **op}]})
+
     def _twice(self, person, path, body):
         """One request sent twice at once, as a retry after a lost answer would be."""
         with ThreadPoolExecutor(2) as pool:
@@ -136,12 +140,12 @@ class _Writers:
         first = rng.choice(sorted(board.legal_moves())[:4])
         board.push(first)
         name = f"tmp-{rng.getrandbits(48)}"
-        moves = [{"tempId": name, "parentRef": parent["id"], "uci": first}]
+        ops = [{"id": name, "do": "add", "parent": parent["id"], "uci": first}]
         if board.legal_moves():
-            moves.append({"tempId": name + "b", "parentRef": name, "uci": sorted(board.legal_moves())[0]})
-        body = {"repertoire_id": self.rep, "moves": moves, "since": tree["revision"]}
+            ops.append({"id": name + "b", "do": "add", "parent": name, "uci": sorted(board.legal_moves())[0]})
+        body = {"repertoire_id": self.rep, "ops": ops, "since": tree["revision"]}
         maps = [reply and reply["id_map"] for reply in
-                (self.note("add", r) for r in self._twice(person, "/api/build/add-moves", body))]
+                (self.note("add", r) for r in self._twice(person, "/api/build/edits", body))]
         if all(maps) and maps[0] != maps[1]:
             self.problems.append("one add answered with two sets of ids")
 
@@ -149,8 +153,7 @@ class _Writers:
         tree = self._load(tab)
         shallow = [n for n in tree["nodes"] if n["parent_id"] and n["depth"] <= 6]
         if shallow:
-            self.note("delete", tab.post("/api/build/delete-nodes", json={
-                "repertoire_id": self.rep, "node_ids": [rng.choice(shallow)["id"]], "since": tree["revision"]}))
+            self.note("delete", self._edit(tab, tree, do="delete", node=rng.choice(shallow)["id"]))
         activity = self.note("activity", tab.get("/api/build/activity", params={"repertoire_id": self.rep}))
         undo = [e for e in (activity or {}).get("entries", []) if e["kind"] == "delete_nodes" and e["can_revert"]]
         if undo and rng.random() < 0.7:
@@ -158,12 +161,12 @@ class _Writers:
                 "repertoire_id": self.rep, "revision": undo[0]["revision"]}))
 
     def edit(self, tab, person, rng):
-        moves = [n for n in self._load(tab)["nodes"] if n["parent_id"]]
+        tree = self._load(tab)
+        moves = [n for n in tree["nodes"] if n["parent_id"]]
         if moves:
-            action = rng.choice(["set_mainline", "disable_branch", "enable_branch",
-                                 "enable_branch", "enable_path", "add_comment"])
-            self.note(action, tab.post("/api/build/action", json={
-                "repertoire_id": self.rep, "node_id": rng.choice(moves)["id"], "action": action, "value": "x"}))
+            change = rng.choice([{"do": "mainline"}, {"do": "enable", "on": False}, {"do": "enable"},
+                                 {"do": "enable"}, {"do": "note", "value": "x"}])
+            self.note(change["do"], self._edit(tab, tree, node=rng.choice(moves)["id"], **change))
 
     def queue(self, tab, person, rng):
         """What a tab sends after a pause: a few edits of different kinds, sometimes twice."""

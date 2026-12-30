@@ -219,56 +219,6 @@ class OpeningBuilderService:
         self.repository.save_repertoire(repertoire, owner_user_id, max_owned=max_owned)
         return repertoire
 
-    def add_move(
-        self,
-        repertoire_id: str,
-        parent_node_id: str,
-        move_uci: str,
-        *,
-        source: MoveSource = MoveSource.MANUAL,
-        is_mainline: bool = False,
-        is_user_prepared_move: bool = False,
-        comment: Optional[str] = None,
-        tags: Optional[List[str]] = None,
-        repertoire: Optional[Repertoire] = None,
-    ) -> OpeningNode:
-        repertoire = repertoire or self._load_repertoire_or_raise(repertoire_id)
-        parent = self._find_node_or_raise(repertoire.root_node, parent_node_id)
-        existing = child_by_uci(parent, move_uci)
-        if existing is not None:
-            existing.is_mainline = existing.is_mainline or is_mainline
-            existing.is_user_prepared_move = (
-                existing.is_user_prepared_move or is_user_prepared_move
-            )
-            if comment and not existing.comment:
-                existing.comment = comment
-            for tag in tags or []:
-                if tag not in existing.tags:
-                    existing.tags.append(tag)
-            self.repository.save_changed_nodes(repertoire, [existing])
-            return existing
-
-        move = self.chess_core.apply_uci(parent.fen, move_uci, source=source)
-        child = OpeningNode(
-            id=str(uuid.uuid4()),
-            repertoire_id=repertoire.id,
-            parent_id=parent.id,
-            move=move,
-            fen=move.fen_after,
-            side_to_move=move.side_to_move.opponent,
-            is_mainline=is_mainline,
-            is_user_prepared_move=is_user_prepared_move,
-            comment=comment,
-            tags=tags or [],
-            source=source,
-        )
-        before = node_snapshot(parent)
-        parent.children.append(child)
-        if is_mainline:
-            make_main(parent, child)
-        self.repository.save_changed_nodes(repertoire, self._changed_nodes(parent, before))
-        return child
-
     def apply_generation_plan(
         self,
         repertoire_id: str,

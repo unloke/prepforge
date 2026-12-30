@@ -30,13 +30,13 @@ try {
     email: `rehearse-${Date.now()}@example.com`, password: "rehearse-local-test-123", display_name: "Rehearsal",
   });
   const created = await post("/api/repertoires/create", { name: "Open games · White", color: "white" });
-  const moves = [
+  const ops = [
     ["e4", created.selected_node_id, "e2e4"], ["e5", "tmp-e4", "e7e5"],
     ["nf3", "tmp-e5", "g1f3"], ["nc6", "tmp-nf3", "b8c6"], ["bb5", "tmp-nc6", "f1b5"],
     ["d6", "tmp-nf3", "d7d6"], ["d4b", "tmp-d6", "d2d4"],
     ["d4", created.selected_node_id, "d2d4"], ["d5", "tmp-d4", "d7d5"], ["c4", "tmp-d5", "c2c4"],
-  ].map(([id, parentRef, uci]) => ({ tempId: `tmp-${id}`, parentRef, uci }));
-  await post("/api/build/add-moves", { repertoire_id: created.repertoire_id, moves });
+  ].map(([id, parent, uci]) => ({ id: `tmp-${id}`, do: "add", parent, uci }));
+  await post("/api/build/edits", { repertoire_id: created.repertoire_id, since: 0, ops });
 
   let perMoveRequests = 0;
   page.on("request", request => {

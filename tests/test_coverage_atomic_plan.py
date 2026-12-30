@@ -2,6 +2,7 @@
 import uuid
 
 from api_helpers import csrf_headers
+from build_edit import build_edit
 from test_api_workspace import _register
 
 
@@ -10,7 +11,7 @@ def _fixture(client):
     created = client.post("/api/repertoires/create", headers=csrf_headers(client),
                           json={"name": "Coverage", "color": "white"}).json()
     root = created["selected_node_id"]
-    response = client.post("/api/build/add-move", headers=csrf_headers(client), json={
+    response = build_edit(client, "add-move", headers=csrf_headers(client), json={
         "repertoire_id": created["repertoire_id"], "parent_node_id": root, "move_uci": "e2e4",
     })
     assert response.status_code == 200, response.text

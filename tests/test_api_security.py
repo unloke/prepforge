@@ -292,7 +292,7 @@ def test_sensitive_team_explorer_and_annotation_routes_register_limits():
     expected.update(
         {
             f"{lichess.__name__}.compare",
-            f"{workspace.__name__}.build_annotations",
+            f"{workspace.__name__}.build_edits",
         }
     )
     assert expected <= set(limiter._route_limits)

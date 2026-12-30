@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from api_helpers import csrf_headers, register_user, run_lichess_link
+from build_edit import build_edit
 
 pytestmark = pytest.mark.usefixtures("mock_lichess")
 
@@ -61,8 +62,7 @@ def _make_e4_repertoire(client) -> dict:
         json={"name": "King's Pawn", "color": "white"},
         headers=csrf_headers(client),
     ).json()
-    add = client.post(
-        "/api/build/add-move",
+    add = build_edit(client, "add-move",
         json={
             "repertoire_id": created["repertoire_id"],
             "parent_node_id": created["selected_node_id"],
@@ -76,7 +76,7 @@ def _make_e4_repertoire(client) -> dict:
 def _add_line(client, rep, ucis):
     parent = rep["node"]
     for uci in ucis:
-        parent = client.post("/api/build/add-move", json={
+        parent = build_edit(client, "add-move", json={
             "repertoire_id": rep["repertoire_id"], "parent_node_id": parent, "move_uci": uci,
         }, headers=csrf_headers(client)).json()["selected_node_id"]
     return parent
