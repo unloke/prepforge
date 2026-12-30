@@ -392,7 +392,8 @@ export async function syncPgnFromTree() {
   if (!next) return;
   if (analysis?.game_id && analysisState.analysisPgnStale) analysisStudy.queue(analysis.game_id, next, currentOwnerId());
   if (analysis) analysis.pgn = next;
-  analysisState.analysisPgnStale = false;
+  // A review still being saved has no game to keep the branch on yet.
+  analysisState.analysisPgnStale = !!analysis?.reviewRequestId && !analysis.game_id;
   if (next !== input.value) {
     analyzePgnWriting = true;
     input.value = next;

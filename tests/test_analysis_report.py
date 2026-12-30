@@ -9,7 +9,8 @@ def _analysis_result():
     connection = connect_database()
     apply_schema(connection)
     repository = WorkspaceRepository(connection)
-    import_result = PgnImportService(repository).import_text(
+    service = PgnImportService(repository)
+    (parsed,) = service.look_up(service.parse_text(
         """
 [Event "Report"]
 [Site "https://lichess.org/report1"]
@@ -20,8 +21,8 @@ def _analysis_result():
 
 1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 1-0
 """
-    )
-    game = repository.load_game(import_result.imported_game_ids[0])
+    ))
+    game = repository.load_game(service.keep(parsed.game, None))
     positions = {fen: {"depth": 10, "score_cp": 20} for move in game.moves
                  for fen in (move.fen_before, move.fen_after)}
     return sample_review(game, positions, engine_name="test", depth=10)

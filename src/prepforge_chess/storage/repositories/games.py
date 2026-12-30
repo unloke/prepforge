@@ -286,6 +286,12 @@ class GameRepository(EvaluationRepository):
                 "quality_json", "move_results",
             ),
         )
+        # The app shows a game's latest review; the one before it goes.
+        conn.execute(delete(t.analysis_results).where(
+            t.analysis_results.c.game_id == result.game_id,
+            t.analysis_results.c.id != self._analysis_result_id(result),
+            t.analysis_results.c.analyzed_at <= result.analyzed_at,
+        ))
 
     def list_analyzed_games(
         self,

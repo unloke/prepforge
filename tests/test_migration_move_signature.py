@@ -108,8 +108,8 @@ def test_move_sequence_alone_cannot_identify_a_pgn(migrated):
     # A move-only digest cannot establish source identity. The first full
     # PGN establishes it and subsequent imports resolve to that exact game.
     text = '[Result "*"]\n\n1. e4 e5 2. Nf3 *'
-    first = service.import_text(text, owner_user_id=tid("u1"))
-    assert first.imported_count == 1 and tid("g-old") not in first.imported_game_ids
-    again = service.import_text(text, owner_user_id=tid("u1"))
-    assert again.imported_count == 0
-    assert again.skipped_game_ids == first.imported_game_ids
+    (first,) = service.look_up(service.parse_text(text), tid("u1"))
+    assert first.game_id is None
+    kept = service.keep(first.game, tid("u1"))
+    assert kept != tid("g-old")
+    assert service.look_up(service.parse_text(text), tid("u1"))[0].game_id == kept

@@ -23,7 +23,7 @@ function harness() {
 describe("completed batch analysis switching", () => {
   it("holds the local picker on the displayed game while Review is busy", async () => {
     const h = harness();
-    h.summary.local = true;
+    h.summary.games[1].game_id = null; // stored with its review, which it does not have yet
     h.deps.isBusy.mockReturnValue(true);
     await h.change(h.summary, 1, h.host);
     expect(h.select.value).toBe("0");

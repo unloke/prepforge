@@ -27,7 +27,7 @@ const reviews = pgns.map((pgn, index) => {
 });
 const repertoire = { id: "batch-prep", name: "Queen's Gambit", color: "white", is_active: true,
   health: { trainable: 3, mastered: 1, due: 2 } };
-const summary = { total_games: 2, imported_count: 0, existing_count: 2, failed_count: 0,
+const summary = { total_games: 2, new_count: 0, existing_count: 2, failed_count: 0,
   selected_index: 0, selected_game_id: "g1", games: reviews.map((review, index) => ({
     index, pgn: review.pgn, game_id: review.game_id, white: review.white, black: review.black, status: "existing",
   })) };
@@ -60,7 +60,7 @@ const server = createServer(async (req, res) => {
         if (payload.mode !== "multi") { status = 400; data = { detail: "Found 2 games in the PGN" }; }
         else data = { ...reviews[0], import_summary: summary, brilliant: { enabled: false },
           positions: [...new Set(reviews[0].moves.flatMap(move => [move.fen_before, move.fen_after]))] };
-      } else if (path === "/api/analyze/save") data = reviews[0];
+      } else if (path === "/api/analyze/save") data = reviews.find(review => review.game_id === payload.game_id);
     }
     if (holdRecall && path === "/api/analyses/g2") {
       recallStarted();

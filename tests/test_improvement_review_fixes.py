@@ -64,10 +64,13 @@ def _grades(prepared):
 
 def _classify_save(client: TestClient, prepared: dict, **overrides):
     positions = [{"depth": 10, "fen": f, "score_cp": 20} for f in prepared["positions"]]
-    body = {"engine": "sf-test", "game_id": prepared["game_id"], "positions": positions}
+    body = {"engine": "sf-test", "game_id": prepared["game_id"], "pgn": prepared["pgn"], "positions": positions}
     body["grades"] = _grades(prepared)
     body.update(overrides)
-    return client.post("/api/analyze/save", json=body, headers=csrf_headers(client))
+    saved = client.post("/api/analyze/save", json=body, headers=csrf_headers(client))
+    if saved.status_code == 200:
+        prepared["game_id"] = saved.json()["game_id"]
+    return saved
 
 
 # ---- D-03: bounded position payload ----------------------------------------
@@ -106,7 +109,7 @@ def test_classify_save_missing_position_is_400_and_writes_nothing(client):
     positions = [{"depth": 10, "fen": f, "score_cp": 20} for f in prepared["positions"][:-2]]
     r = client.post(
         "/api/analyze/save",
-        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "positions": positions},
+        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "pgn": prepared["pgn"], "positions": positions},
         headers=csrf_headers(client),
     )
     assert r.status_code == 400
@@ -122,7 +125,7 @@ def test_classify_save_terminal_depth_zero_still_works(client):
     ]
     r = client.post(
         "/api/analyze/save",
-        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "positions": positions},
+        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "pgn": prepared["pgn"], "positions": positions},
         headers=csrf_headers(client),
     )
     assert r.status_code == 200, r.text
@@ -162,7 +165,7 @@ def test_quality_metadata_labels_run_completeness(client):
     ]
     r = client.post(
         "/api/analyze/save",
-        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "positions": good},
+        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "pgn": prepared["pgn"], "positions": good},
         headers=csrf_headers(client),
     )
     assert r.status_code == 200, r.text
@@ -182,7 +185,7 @@ def test_quality_metadata_labels_run_completeness(client):
     ]
     r2 = client.post(
         "/api/analyze/save",
-        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "depth": 20, "positions": shallow},
+        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "pgn": prepared["pgn"], "depth": 20, "positions": shallow},
         headers=csrf_headers(client),
     )
     quality2 = r2.json()["quality"]
@@ -603,15 +606,15 @@ def test_multi_mode_reports_per_game_status_and_selection(client):
     assert r.status_code == 200, r.text
     summary = r.json()["import_summary"]
     assert summary["total_games"] == 2
-    assert summary["imported_count"] == 2
+    assert summary["new_count"] == 2
     assert summary["selected_index"] == 0
     statuses = [g["status"] for g in summary["games"]]
-    assert statuses == ["imported", "imported"]
+    assert statuses == ["new", "new"]
 
-    # A second paste: both games already exist — reported as such, not failed.
+    # A second paste, nothing reviewed in between: a paste stores nothing.
     again = _prepare(client, _PGN_TWO, mode="multi", select_index=1).json()
     summary2 = again["import_summary"]
-    assert summary2["existing_count"] == 2
+    assert (summary2["new_count"], summary2["existing_count"]) == (2, 0)
     assert summary2["selected_index"] == 1
 
     # A game without moves fails ITS slot only; the good one still imports.
@@ -622,7 +625,7 @@ def test_multi_mode_reports_per_game_status_and_selection(client):
     r3 = _prepare(client, mixed, mode="multi")
     assert r3.status_code == 200, r3.text
     summary3 = r3.json()["import_summary"]
-    assert summary3["games"][0]["status"] == "imported"
+    assert summary3["games"][0]["status"] == "new"
     assert summary3["games"][1]["status"] == "failed"
     assert summary3["failed_count"] == 1
 

@@ -173,10 +173,10 @@ function harness() {
       moves: skeleton,
       brilliant: { enabled: false },
       import_summary: {
-        mode, total_games: count, imported_count: count, existing_count: 0, failed_count: 0,
+        mode, total_games: count, new_count: count, existing_count: 0, failed_count: 0,
         selected_index: selectIndex, selected_game_id: `game-${selectIndex + 1}`,
         games: games.slice(0, count).map((_, index) => ({
-          index, pgn: games[index], game_id: `game-${index + 1}`, status: "imported",
+          index, pgn: games[index], game_id: `game-${index + 1}`, status: "new",
           white: index === 0 ? "Alice" : "Carol", black: index === 0 ? "Bob" : "Dave", error: null,
         })),
       },
@@ -218,7 +218,7 @@ function harness() {
     readyForRun: async () => {}, sameLines, doubtfulPositions, ANALYSIS_MAX_NODES: 100, keepRun: async () => ({ reads: new Map(), add: vi.fn(), end: vi.fn(async () => {}) }), renderInstantCoach: vi.fn(),
     engineIdentity: () => "sf-test", startReviewArchive, api: vi.fn(),
     saveCheckpoint: vi.fn(async () => true),
-    refreshAnalysisHistoryIfOpen: vi.fn(),
+    refreshAnalysisHistoryIfOpen: vi.fn(), persistAnalysisSession: vi.fn(async () => {}), syncWorkspaceUrl: vi.fn(),
     activeViewName: () => "analyze",
     switchView: vi.fn(),
     renderAnalysisTree: vi.fn(), renderAnalysisTreeEmptyState: vi.fn(),

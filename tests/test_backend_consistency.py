@@ -295,16 +295,15 @@ def test_concurrent_pgn_import_returns_one_game(repo, monkeypatch):
     monkeypatch.setattr(repo, "existing_move_signature_ids", synchronized_read)
 
     def import_game():
-        return PgnImportService(repo).import_text("1. e4 e5 *", owner_user_id=tid("owner"))
+        service = PgnImportService(repo)
+        (read,) = service.look_up(service.parse_text("1. e4 e5 *"), tid("owner"))
+        return service.keep(read.game, tid("owner"))
 
     with ThreadPoolExecutor(2) as pool:
         futures = [pool.submit(import_game) for _ in range(2)]
         results = [future.result() for future in futures]
-    assert all(not result.errors for result in results)
-    added = [gid for result in results for gid in result.imported_game_ids]
-    skipped = [gid for result in results for gid in result.skipped_game_ids]
-    assert len(added) == 1
-    assert skipped == added
+    assert results[0] == results[1]
+    assert [game.id for game in repo.list_games(tid("owner"))] == results[:1]
 
 
 def test_first_seen_from_concurrent_tabs_keeps_highest_revision(repo):
