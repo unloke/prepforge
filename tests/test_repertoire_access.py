@@ -288,7 +288,7 @@ def test_deleting_the_repertoire_or_the_grantee_removes_grants(world):
 
     rep, c = world["rep"], world["c"]
     deleted = c["edit"].request(
-        "DELETE", "/api/account", json={"confirm": "DELETE", "account_id": world["ids"]["edit"]},
+        "DELETE", "/api/account", json={"current_password": "longpassword1", "account_id": world["ids"]["edit"]},
         headers=csrf_headers(c["edit"]),
     )
     assert deleted.status_code == 200, deleted.text

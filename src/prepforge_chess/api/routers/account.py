@@ -21,7 +21,7 @@ from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -37,6 +37,7 @@ from prepforge_chess.api.models import (
     User,
 )
 from prepforge_chess.api.ratelimit import limiter
+from prepforge_chess.api.security import verify_password
 from prepforge_chess.api.routers.lichess import revoke_later
 from prepforge_chess.api.routers.teams import hand_over, successor
 from prepforge_chess.services.repertoire_export import RepertoireExportService
@@ -175,7 +176,9 @@ def export_account(
 
 class DeleteAccountBody(BaseModel):
     account_id: str
-    confirm: str
+    # An account with a password gives it; any other types DELETE.
+    current_password: str = Field(default="", max_length=200)
+    confirm: str = ""
 
 
 @router.delete("")
@@ -192,7 +195,7 @@ def delete_account(
 ) -> dict[str, Any]:
     """Delete the account and everything it owns — a completable flow (F-05).
 
-    Requires the confirmed account ID and ``confirm: "DELETE"``. Returns per-table
+    Requires the confirmed account ID and proof that its owner asks. Returns per-table
     counts so the user (and support) can see what happened. Every session and
     reset token dies with the account, and public share links stop resolving
     because their repertoire rows are gone. Already-made copies by other users
@@ -200,7 +203,10 @@ def delete_account(
     # A different tab may have replaced the session since the dialog opened.
     if body.account_id != user.id:
         raise HTTPException(status_code=409, detail="Account changed. Reload and try again.")
-    if body.confirm != "DELETE":
+    if user.password_hash is not None:
+        if not verify_password(body.current_password, user.password_hash):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="current password is incorrect")
+    elif body.confirm != "DELETE":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail='confirm must be exactly "DELETE"',

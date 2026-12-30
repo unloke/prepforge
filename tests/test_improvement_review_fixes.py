@@ -707,7 +707,7 @@ def test_account_export_scope_matches_deletion(client):
     assert no_confirm.status_code == 400
 
     deleted = client.request(
-        "DELETE", "/api/account", json={"account_id": owner, "confirm": "DELETE"}, headers=csrf_headers(client)
+        "DELETE", "/api/account", json={"account_id": owner, "current_password": "longpassword1"}, headers=csrf_headers(client)
     )
     assert deleted.status_code == 200, deleted.text
     counts = deleted.json()["deleted"]
@@ -1012,7 +1012,7 @@ def test_account_deletion_rolls_back_the_content_delete_when_identity_fails(
     monkeypatch.setattr(Session, "delete", explode)
     with pytest.raises(Boom):
         client.request(
-            "DELETE", "/api/account", json={"account_id": owner, "confirm": "DELETE"},
+            "DELETE", "/api/account", json={"account_id": owner, "current_password": "longpassword1"},
             headers=csrf_headers(client),
         )
     monkeypatch.undo()
