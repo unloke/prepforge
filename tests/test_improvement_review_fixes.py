@@ -30,6 +30,7 @@ from fastapi.testclient import TestClient
 from review_fixture import review_inputs
 
 from api_helpers import csrf_headers
+from build_edit import build_edit
 
 
 def _register(client: TestClient, email: str) -> str:
@@ -299,8 +300,7 @@ def test_listing_due_counts_track_the_clock(client):
     ).json()
     rep_id = create["repertoire_id"]
     root_id = create["selected_node_id"]
-    moved = client.post(
-        "/api/build/add-move",
+    moved = build_edit(client, "add-move",
         json={"repertoire_id": rep_id, "parent_node_id": root_id, "move_uci": "e2e4"},
         headers=csrf_headers(client),
     ).json()
@@ -350,8 +350,7 @@ def test_concurrent_writers_both_land_by_server_rebase(client):
     base = client.get("/api/build/load", params={"repertoire_id": rep_id}).json()["revision"]
     # Two writers that both last saw ``base``: each edit runs on the current tree.
     for move in ("e2e4", "d2d4"):
-        ok = client.post(
-            "/api/build/add-move",
+        ok = build_edit(client, "add-move",
             json={"repertoire_id": rep_id, "parent_node_id": root_id, "move_uci": move},
             headers=csrf_headers(client),
         )
@@ -493,6 +492,8 @@ def test_share_link_expiry_is_enforced(client):
             .values(share_expires_at=datetime.now(timezone.utc) - timedelta(days=1))
         )
     assert anon.get("/api/shared/{0}".format(token)).status_code == 404
+    fresh = client.post("/api/repertoires/share-link/rotate", json={"repertoire_id": rep_id}, headers=csrf_headers(client))
+    assert anon.get("/api/shared/{0}".format(fresh.json()["token"])).status_code == 200
 
 
 def main_app():
@@ -675,8 +676,7 @@ def test_account_export_scope_matches_deletion(client):
         json={"name": "Mine", "color": "white"},
         headers=csrf_headers(client),
     ).json()
-    client.post(
-        "/api/build/add-move",
+    build_edit(client, "add-move",
         json={
             "repertoire_id": create["repertoire_id"],
             "parent_node_id": create["selected_node_id"],
@@ -789,8 +789,7 @@ def test_listing_due_count_is_scoped_to_the_owning_account(client):
         headers=csrf_headers(client),
     ).json()
     rep_a = create_a["repertoire_id"]
-    own_a = client.post(
-        "/api/build/add-move",
+    own_a = build_edit(client, "add-move",
         json={
             "repertoire_id": rep_a,
             "parent_node_id": create_a["selected_node_id"],
@@ -810,8 +809,7 @@ def test_listing_due_count_is_scoped_to_the_owning_account(client):
         json={"name": "Theirs", "color": "white"},
         headers=csrf_headers(other),
     ).json()
-    own_b = other.post(
-        "/api/build/add-move",
+    own_b = build_edit(other, "add-move",
         json={
             "repertoire_id": create_b["repertoire_id"],
             "parent_node_id": create_b["selected_node_id"],
@@ -844,18 +842,15 @@ def test_listing_due_count_ignores_subtrees_behind_a_disabled_ancestor(client):
     ).json()
     rep_id = create["repertoire_id"]
     root_id = create["selected_node_id"]
-    own = client.post(
-        "/api/build/add-move",
+    own = build_edit(client, "add-move",
         json={"repertoire_id": rep_id, "parent_node_id": root_id, "move_uci": "e2e4"},
         headers=csrf_headers(client),
     ).json()["selected_node_id"]
-    reply = client.post(
-        "/api/build/add-move",
+    reply = build_edit(client, "add-move",
         json={"repertoire_id": rep_id, "parent_node_id": own, "move_uci": "e7e5"},
         headers=csrf_headers(client),
     ).json()["selected_node_id"]
-    buried = client.post(
-        "/api/build/add-move",
+    buried = build_edit(client, "add-move",
         json={"repertoire_id": rep_id, "parent_node_id": reply, "move_uci": "g1f3"},
         headers=csrf_headers(client),
     ).json()["selected_node_id"]
@@ -863,8 +858,7 @@ def test_listing_due_count_ignores_subtrees_behind_a_disabled_ancestor(client):
 
     assert _due_listing(client, rep_id)["health"]["due"] == 1
 
-    client.post(
-        "/api/build/action",
+    build_edit(client, "action",
         json={
             "repertoire_id": rep_id,
             "node_id": reply,
@@ -876,8 +870,7 @@ def test_listing_due_count_ignores_subtrees_behind_a_disabled_ancestor(client):
     assert after["health"]["due"] == 0
 
     # Re-enabling restores the same number — the boundary is not sticky.
-    client.post(
-        "/api/build/action",
+    build_edit(client, "action",
         json={
             "repertoire_id": rep_id,
             "node_id": reply,
@@ -898,8 +891,7 @@ def test_listing_due_count_respects_weak_before_due_precedence(client):
         headers=csrf_headers(client),
     ).json()
     rep_id = create["repertoire_id"]
-    node_id = client.post(
-        "/api/build/add-move",
+    node_id = build_edit(client, "add-move",
         json={
             "repertoire_id": rep_id,
             "parent_node_id": create["selected_node_id"],

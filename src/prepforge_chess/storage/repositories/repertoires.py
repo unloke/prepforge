@@ -744,14 +744,12 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         *,
         enabled: Optional[bool] = None,
         rotate: bool = False,
-        expires_at: Optional[datetime] = None,
-        clear_expiry: bool = False,
         role: Optional[str] = None,
     ) -> Dict[str, Any]:
         """F-01: public share-link governance. ``enabled`` toggles the link
-        independently of grants, ``rotate`` bumps ``share_rev`` (killing
-        every previously minted link), ``expires_at`` or ``clear_expiry`` set the
-        optional deadline, ``role`` what the link allows. Returns the fresh state."""
+        independently of grants, ``rotate`` bumps ``share_rev`` (killing every
+        previously minted link, and a deadline an old one had), ``role`` sets what
+        the link allows. Returns the fresh state."""
         values: Dict[str, Any] = {"updated_at": datetime.now(timezone.utc)}
         if role is not None:
             values["share_role"] = role
@@ -759,10 +757,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             values["share_enabled"] = 1 if enabled else 0
         if rotate:
             values["share_rev"] = t.repertoires.c.share_rev + 1
-        if clear_expiry:
             values["share_expires_at"] = None
-        elif expires_at is not None:
-            values["share_expires_at"] = expires_at
         with self.engine.begin() as conn:
             conn.execute(
                 update(t.repertoires)

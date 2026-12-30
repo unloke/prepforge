@@ -233,8 +233,6 @@ class SharingStore(AccessStore, Protocol):
         *,
         enabled: Optional[bool] = None,
         rotate: bool = False,
-        expires_at: Optional[datetime] = None,
-        clear_expiry: bool = False,
         role: Optional[str] = None,
     ) -> Dict[str, Any]: ...
     def list_repertoires_shared_to_team(self, team_id: str) -> List[Dict[str, Any]]: ...
