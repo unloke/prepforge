@@ -176,6 +176,25 @@ async function clickTab(page, view) {
     const st = await statusOf(page);
     check(S, st.severity !== "error", `signed-out ${view} should not raise an error status, got "${st.text}"`);
   }
+  // Repertoire: a man held over a square shows where others would go next, and
+  // letting go sends them home.
+  {
+    const before = apiCalls.length;
+    await page.goto(`${base}#/build`);
+    await page.locator("#view-build .rep-start [data-start='go']").waitFor({ timeout: 15000 });
+    const at = async (square) => { const { x, y, width, height } = await page.locator(`#build-board [data-square="${square}"]`).boundingBox(); return [x + width / 2, y + height / 2]; };
+    const shown = () => page.locator("#build-board .is-away").count();
+    await page.mouse.move(...(await at("e2")));
+    await page.mouse.down();
+    await page.mouse.move(...(await at("e4")), { steps: 4 });
+    await page.waitForFunction(() => document.querySelectorAll("#build-board .is-away").length > 1, null, { timeout: 3000 }).catch(() => {});
+    check(S, (await shown()) > 1, "a man over a square should show where others would go");
+    await page.mouse.up();
+    await page.waitForFunction(() => !document.querySelector("#build-board .is-away"), null, { timeout: 3000 }).catch(() => {});
+    check(S, (await shown()) === 0, "letting go should send every man home");
+    check(S, (await page.locator('#build-board [data-square="e4"] .piece').count()) === 1, "the move should be played");
+    check(S, ownerCalls(apiCalls.slice(before)).length === 0, "signed-out Repertoire should make no owner-scoped calls");
+  }
   // A phone's browser keeps its own bars: what is left of the screen holds the
   // whole first page, down to the last control, above the tab bar.
   await page.emulateMedia({ reducedMotion: "reduce" });

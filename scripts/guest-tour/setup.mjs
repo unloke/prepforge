@@ -90,7 +90,7 @@ const cuts = async (v) => v.say(await v.page.evaluate(async () => {
     fire(rand() < 0.06 ? "pointercancel" : "pointerup", px, py); await nap(rand() * 700); if (D().chess.history().length > ply) played++; if (D().chess.history().length < ply) games++;
   }
   await nap(4000); on = false; const d = D(), off = d.men.all().filter((m) => Math.hypot(m.x.at, m.y.at) > 0.03 || m.fade.at < 0.99).length;
-  return { errors, jumps: jumps.slice(0, 6), count: jumps.length, frames, late, slow, off, left: document.querySelectorAll(".is-away, .setup .is-out").length, most, played, games, ghosts: document.querySelectorAll(".drag-ghost").length, moves: d.chess.history().join(" ").slice(0, 200) };
+  return { errors, jumps: jumps.slice(0, 6), count: jumps.length, frames, late, slow, all: jumps.map((j) => [j.a, j.b, j.far, j.dt].join(' ')).join('|').slice(0, 300), off, left: document.querySelectorAll(".is-away, .setup .is-out").length, most, played, games, ghosts: document.querySelectorAll(".drag-ghost").length, moves: d.chess.history().join(" ").slice(0, 200) };
 }));
 const odd = async (v) => { await v.wait(400); for (const p of ["f2 f3", "e1 f2", "d1 e1", "h2 h4", "h1 h3"]) { await carry(v, p, { label: p.replace(" ", ""), rest: 700 }); await v.wait(300); await mine(v); await v.wait(900); v.say(await v.read()); } await v.shot("end"); };
 // How soon the setup answers, and what a frame costs, with the processor slowed down.
@@ -142,16 +142,14 @@ const spy = { context: {}, watch: true };
 // Goes away and comes back, then starts a repertoire from the game.
 const state = (v) => v.page.evaluate(() => { const b = document.querySelector("#build-board"); return { hash: location.hash, army: b.classList.contains("is-army"), away: b.querySelectorAll(".is-away,.is-aloft,.is-lifted").length, bent: [...b.querySelectorAll(".piece")].filter((p) => p.style.transform || p.style.opacity).length, layers: document.querySelectorAll("#view-build .setup, #view-build .rep-tip").length, panels: document.querySelectorAll("#build-empty").length, men: b.querySelectorAll(".piece").length, x: document.documentElement.scrollWidth - innerWidth, y: document.documentElement.scrollHeight - innerHeight, text: document.querySelector("#view-build .panel-body")?.innerText.slice(0, 200) }; });
 const trip = async (v) => {
-  const go = (name) => v.page.evaluate((n) => { [...document.querySelectorAll(`[data-view="${n}"]`)].find((el) => el.offsetParent)?.click(); }, name);
+  const go = (name) => v.page.evaluate((n) => { location.hash = `#/${n}`; }, name);
   await v.wait(1500); await v.shot("open"); v.say(await state(v));
   await go("scout"); await v.wait(1500); await v.shot("scout"); v.say(await state(v)); await go("build"); await v.wait(800); await v.shot("back"); v.say(await state(v));
   await carry(v, "e2 e4", { rest: 300 }); await mine(v); await carry(v, "g1 f3", { rest: 300 }); await mine(v); await v.wait(600); await v.shot("played"); v.say(await v.read());
   await v.page.locator('[data-testid="start-go"]:visible').click(); await v.wait(4500); await v.shot("started"); v.say(await state(v)); v.say({ started: await v.page.evaluate(() => document.body.innerText.slice(0, 400)) });
   await go("build"); await v.wait(1500); await v.shot("its-page"); v.say(await state(v));
 };
-const RUNS = PAGE === "app"
-  ? [["phone", "show", show, { video: true }], ["desktop", "show", show, { video: true }], ["phone", "trip", trip], ["desktop", "trip", trip], ["phone", "all", looks], ["tall", "all", looks], ["small", "all", looks], ["desktop", "all", looks], ["laptop", "all", looks], ["tablet", "all", looks], ["landscape", "all", looks], ["phone", "dark", looks, { context: { dark: true } }], ["phone", "cuts", cuts], ["desktop", "cuts", cuts], ["phone", "cost1", cost(1), spy], ["phone", "cost5", cost(5), spy], ["phone", "lag5", lag(5), spy]]
-  : [["phone", "cost1", cost(1), spy]];
+const RUNS = [["phone", "trip", trip], ["tablet", "trip", trip], ["desktop", "trip", trip], ["phone", "bare", cost(1, true), spy], ["phone", "cost1", cost(1), spy], ["phone", "bare", cost(1, true), spy], ["phone", "cost1", cost(1), spy], ["phone", "bare", cost(1, true), spy], ["phone", "cost1", cost(1), spy], ["desktop", "cuts", cuts], ["desktop", "cuts", cuts]];
 for (const [kind, name, script, options] of RUNS) await visit(kind, name, script, options); // one at a time: they are timed
 await writeFile(`${OUT}/${OLD ? "old" : "log"}.json`, log.map((x) => JSON.stringify(x)).join("\n"));
 await browser.close();
