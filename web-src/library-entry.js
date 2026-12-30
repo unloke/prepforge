@@ -163,7 +163,6 @@ export async function showBuildStart(on, board) {
   if (panel !== start.host) panel.replaceWith(start.host);
   buildStart = view;
   buildStart.open();
-  globalThis.repertoire = view; // REVIEW ONLY
 }
 // The account's repertoires, or the one being opened, could not be read:
 // Repertoire says so and asks again.

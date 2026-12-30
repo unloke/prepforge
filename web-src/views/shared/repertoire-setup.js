@@ -300,7 +300,5 @@ export function mountRepertoireSetup(host, { board, actions }) {
       host.classList.remove("rep-start");
       board.board.classList.remove("is-army");
     },
-    // For checking.
-    peek: () => ({ chess, plan, hold, shadows, men, due }),
   };
 }
