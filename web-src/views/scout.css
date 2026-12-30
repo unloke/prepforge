@@ -523,16 +523,6 @@
 }
 .cov[hidden] { display: none; }
 
-@keyframes scout-row-enter {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
-.scout-weakness-row.is-enter {
-  animation: scout-row-enter var(--dur) var(--ease-out) both;
-  animation-delay: calc(min(var(--enter-index, 0), 11) * 35ms);
-}
-
-
 /* The visual opening bar: proportional first-move segments, hot/cold by score
    against the section baseline. Hovering reads out the numbers, clicking
    filters the game-plan rows to the lines that start with the move. */
