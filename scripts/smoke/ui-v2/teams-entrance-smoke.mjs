@@ -112,12 +112,12 @@ const scenarios = {
     await goTo(page, "dashboard");
     await page.waitForFunction(() => globalThis.libraryShows.at(-1).includes("c4B"));
     check(await heard(page) === 0, "an opening that plays by itself should be silent");
-    // Repertoire plays the same opening on its own board.
+    // Repertoire shows by itself that its men can be lifted.
     await goTo(page, "build");
-    await page.waitForFunction(() => document.querySelector('#build-board .square[data-square="e4"]')?.dataset.piece === "P");
+    await page.waitForFunction(() => document.querySelector("#build-board .is-away"));
     await goTo(page, "teams");
     await page.waitForTimeout(1500);
-    check(await heard(page) === 0, "Repertoire's opening should not be heard on Teams");
+    check(await heard(page) === 0, "Repertoire's showing should not be heard, there or on Teams");
     await page.close();
   },
   async "empty account"(size, check) {
