@@ -141,6 +141,23 @@ describe("session ended", () => {
     }
   });
 
+  it("shows what was typed on request, and says at sign-up when nothing can reset it", () => {
+    const { appState, controller } = makeController();
+    for (const [password_reset, warned] of [[true, false], [false, true]]) {
+      appState.authProviders = { google: false, password: true, password_reset };
+      controller.openAuthModal("register");
+      expect(String(overlays.at(-1).innerHTML).includes("can't be reset by email")).toBe(warned);
+      overlays.at(-1).removed = true;
+    }
+    const overlay = overlays.at(-1), input = { type: "password" }, attrs = { "aria-pressed": "false" };
+    overlay.querySelectorAll = () => [input];
+    const button = { dataset: { action: "reveal" }, getAttribute: (name) => attrs[name], setAttribute: (name, v) => { attrs[name] = v; } };
+    overlay.listeners.click({ target: button });
+    expect([input.type, attrs["aria-pressed"], button.textContent]).toEqual(["text", "true", "Hide password"]);
+    overlay.listeners.click({ target: button });
+    expect(input.type).toBe("password");
+  });
+
   it("ignores straggling 401s after sign-in succeeds so the modal stays closed", async () => {
     const postJson = vi.fn().mockResolvedValue({ id: "u1", email: "alice@example.com", display_name: "Alice" });
     const onReload = vi.fn();

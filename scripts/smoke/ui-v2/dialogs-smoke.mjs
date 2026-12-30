@@ -330,6 +330,8 @@ for (const vp of [VIEWPORTS[0], VIEWPORTS[2], { name: "landscape-844", width: 84
     if (mode === "register") await page.locator('[data-action="toggle"]').click();
     await page.locator("#auth-email").fill("qa@example.com");
     await page.locator("#auth-password").fill("password123");
+    await page.locator('[data-action="reveal"]').click();
+    check(`${vp.name} ${mode} show password`, await page.locator("#auth-password").evaluate((el) => el.type === "text" && el.value === "password123"), "the typed password can be read back");
     await page.locator('[data-action="submit"]').click();
     await page.waitForFunction(() => document.querySelector('[data-auth="error"]').textContent.includes("Try again in"));
     check(`${vp.name} ${mode} rate limit`, /Try again in 60 seconds/.test(await page.locator('[data-auth="error"]').textContent()), "auth modes share rate-limit guidance");
