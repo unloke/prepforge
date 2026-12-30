@@ -17,5 +17,3 @@
 /* The faint man that keeps the place of the one in hand comes in under it. */
 .is-scout .square.dragging .piece { animation: keep-place 160ms ease-out; }
 @keyframes keep-place { from { opacity: 0; } }
-.leaving-men { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
-.leaving-men span { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 12.5%; height: 12.5%; }

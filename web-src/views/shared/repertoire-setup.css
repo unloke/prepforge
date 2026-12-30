@@ -1,0 +1,32 @@
+/* Repertoire's first screen: the army's coming places. A man that shows where it is
+   headed stands there, faint, and nowhere else. */
+.rep-start .start-title { max-width: none; }
+/* One layer over the board and sealed off from it: whatever is drawn above a moving man is
+   drawn anew in Safari whenever it sets off or stops. */
+.setup { position: absolute; inset: 0; z-index: 60; overflow: hidden; contain: strict; will-change: transform; pointer-events: none; }
+/* Drawn from the moment a man is lifted, so that to show one costs nothing. */
+.setup span { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 12.5%; height: 12.5%; opacity: 0; will-change: transform, opacity; transition: transform 170ms cubic-bezier(0.3, 0.7, 0.3, 1); }
+.setup span.is-out { opacity: 1; transition: transform 170ms cubic-bezier(0.3, 0.7, 0.3, 1), opacity 110ms linear; }
+.setup span.is-far { opacity: 0.7; transition: transform 170ms cubic-bezier(0.3, 0.7, 0.3, 1); }
+.is-army .square { overflow: visible; }
+.is-army .square.is-away .piece { visibility: hidden; }
+.is-army .square.is-aloft .piece { z-index: 4; }
+.is-army .square.is-lifted .piece { z-index: 5; }
+/* Any square may do: none is marked. */
+.is-army .square.legal::after { display: none; }
+.is-army .square.dragging .piece { opacity: 0; }
+.rep-tip { position: absolute; top: 0; left: 0; z-index: 90; width: 38px; height: 38px; margin: -19px; border-radius: 50%; background: rgb(42 60 194 / 0.3); box-shadow: 0 0 0 2px rgb(42 60 194 / 0.55); opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .setup span, .setup span.is-out { transition: none; } }
+
+/* On a phone the board stands in the middle and the buttons at the thumb. */
+@media (max-width: 860px) and (orientation: portrait), (max-width: 860px) and (min-height: 521px), (max-width: 1100px) and (aspect-ratio < 5/6) {
+  #view-build[data-start]:has(.rep-start) > .study { min-height: calc(var(--viewport-height) - var(--phone-bar-h, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .rep-start .start-head { justify-content: center; min-height: 56px; padding-inline: 12px; }
+  .rep-start .start-title { font-size: clamp(20px, 6.4vw, 30px); }
+  #view-build[data-start]:has(.rep-start) > .study .board-stack { margin-block: auto; }
+  .rep-start .start-foot { justify-content: center; padding-block: 12px 18px; }
+}
+/* A tablet has no bar at the bottom, and a rim round the page. */
+@media (min-width: 761px) and (max-width: 860px) and (min-height: 521px), (min-width: 761px) and (max-width: 1100px) and (aspect-ratio < 5/6) {
+  #view-build[data-start]:has(.rep-start) > .study { min-height: var(--study-h); }
+}

@@ -138,21 +138,32 @@ function followView(name) {
   else libraryStart?.stop();
 }
 
-// Repertoire with nothing open: the same list, drawing on Repertoire's board.
-let buildStart = null;
-let buildStartShown = false;
-export async function showBuildStart(on, board) {
-  if (on === buildStartShown) return;
-  buildStartShown = on;
-  if (!on) {
-    buildStart?.stop();
-    return board.setBranchArrows([]);
-  }
-  const { mountOpeningStart } = await import("./opening-start.js");
-  if (!buildStartShown) return;
-  buildStart ||= mountOpeningStart(document.getElementById("build-empty"), {
+// Repertoire with nothing open: the same list, drawing on Repertoire's board. A
+// visitor who has not signed in gets a game to play instead (repertoire-setup.js).
+const buildStarts = {
+  list: async (host, board) => (await import("./opening-start.js")).mountOpeningStart(host, {
     ...drawOn(board), actions: startActions, options: () => ({ library: (appState.repertoireList || []).length > 0 }),
-  });
+  }),
+  setup: async (host, board) => (await import("./views/shared/repertoire-setup.js")).mountRepertoireSetup(host, { board, actions: startActions }),
+};
+const builtStarts = {};
+let buildStart = null, buildStartShown = "";
+export async function showBuildStart(on, board) {
+  const kind = on ? (appState.signedIn ? "list" : "setup") : "";
+  if (kind === buildStartShown) return;
+  buildStartShown = kind;
+  buildStart?.stop();
+  buildStart = null;
+  board.setBranchArrows([]);
+  if (!kind) return;
+  // Each has a panel of its own, so neither hears the other's buttons.
+  const start = builtStarts[kind] ||= { host: document.getElementById("build-empty").cloneNode(false) };
+  const view = await (start.view ||= buildStarts[kind](start.host, board).catch((error) => { start.view = null; throw error; }));
+  if (buildStartShown !== kind || buildStart) return;
+  const panel = document.getElementById("build-empty");
+  start.host.hidden = panel.hidden;
+  if (panel !== start.host) panel.replaceWith(start.host);
+  buildStart = view;
   buildStart.open();
 }
 // The account's repertoires, or the one being opened, could not be read:
@@ -167,7 +178,7 @@ export function showBuildError(retry) {
   host.innerHTML = html`<div class="empty-state" role="alert"><p>Could not load your repertoire.</p><button type="button" class="btn" data-reload>Try again</button></div>`;
   host.querySelector("button").addEventListener("click", () => retry());
 }
-// A move on Repertoire's board while the list is up belongs to the list.
+// A move on Repertoire's board while a start is up belongs to it.
 hooks.startMove = (uci) => buildStart?.play(uci);
 
 export async function loadDashboard() {

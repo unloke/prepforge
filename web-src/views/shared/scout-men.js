@@ -1,3 +1,4 @@
+import "./scout-men.css";
 import { html } from "../../html.js";
 import { pieceSvg } from "../../board/ui.js";
 import { menOf } from "./men.js";
@@ -16,7 +17,8 @@ const RAISED = ["is-aloft", "is-lifted"];
 const HOP = 620;
 const hopAt = (ms) => (ms < 0 || ms > HOP ? 0 : ms < HOP / 2 ? 0.14 * Math.sin((TAU * ms) / HOP) : 0.07 * Math.sin((TAU * (ms - HOP / 2)) / HOP));
 
-export function createMen({ board, stack }) {
+// Black men that are taken lie under the board, or fade where `shelf` is false.
+export function createMen({ board, stack, shelf = true }) {
   const men = new Map(); // by their place in the starting line-up
   const lost = []; // the black men taken, in order, as they lie under the board
   const layer = document.createElement("div");
@@ -85,7 +87,7 @@ export function createMen({ board, stack }) {
   function take(man) {
     man.gone = true;
     man.act = null;
-    if (man.black) return void lost.push(man.id);
+    if (man.black && shelf) return void lost.push(man.id);
     layer.insertAdjacentHTML("beforeend", html`<span>${pieceSvg(man.piece)}</span>`);
     const cell = layer.lastChild;
     cell.style.translate = `${(man.home.x - 0.5) * 100}% ${(man.home.y - 0.5) * 100}%`;
@@ -95,7 +97,7 @@ export function createMen({ board, stack }) {
     man.gone = false;
     man.el?.parentElement.remove();
     man.el = null;
-    if (!man.black) return;
+    if (!man.black || !shelf) return;
     const prize = prizes[lost.indexOf(man.id)]?.getBoundingClientRect();
     lost.splice(lost.indexOf(man.id), 1);
     for (const name of Object.keys(SPRINGS)) Object.assign(man[name], { at: REST[name], speed: 0 });
