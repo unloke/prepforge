@@ -42,9 +42,8 @@ class BuildEdit(BaseModel):
         default_factory=list, max_length=MAX_ANNOTATIONS_PER_KIND)
     circles: Annotated[List[str], AfterValidator(valid_circles)] = Field(
         default_factory=list, max_length=MAX_ANNOTATIONS_PER_KIND)
-    # enable; ``alone`` leaves what was switched off below it
+    # enable
     on: bool = True
-    alone: bool = False
 
     @property
     def target(self) -> str:
@@ -82,12 +81,14 @@ class _Batch:
         self.unsaved: List[BuildEdit] = []
 
     def run(self, raw: Iterable[Dict[str, Any]]) -> None:
-        edits: List[BuildEdit] = []
+        unique: Dict[str, BuildEdit] = {}
         for item in raw:
             try:
-                edits.append(BuildEdit.model_validate(item))
+                edit = BuildEdit.model_validate(item)
+                unique.setdefault(edit.id, edit)
             except ValidationError as exc:
                 self._reject(str(item.get("id", "")), "Not a valid edit: " + exc.errors()[0]["msg"])
+        edits = unique.values()
         # What earlier requests already did: the answer to one of them may be lost.
         done = self.repo.edit_receipts(self.conn, self.owner)
         for edit in edits:
@@ -125,7 +126,7 @@ class _Batch:
         the ids whose replies were all read."""
         self.repertoire, self.whole = self.repo.load_lines(
             self.repertoire_id, {self._stored(edit) for edit in self.todo},
-            below={*whole_lines, *(self._stored(edit) for edit in self.todo if _needs_subtree(edit))},
+            below={*whole_lines, *(self._stored(edit) for edit in self.todo if edit.do == "delete")},
         )
         self.nodes = {node.id: node for node in self.repertoire.root_node.walk()}
         self.before = node_snapshot(self.repertoire.root_node)
@@ -230,14 +231,6 @@ class _Batch:
         if not edit.on:
             node.is_enabled = False
             return
-        if not edit.alone:
-            node = self._with_children(node, subtree=True)
-            parent = self.nodes[node.parent_id]
-            # Earlier releases switched a line off by marking every move below it too.
-            line = list(node.walk())
-            if not any(each.is_enabled for each in line):
-                for each in line:
-                    each.is_enabled = True
         if not any(child.is_enabled and child.is_mainline for child in parent.children):
             make_main(parent, node)
         above: Optional[OpeningNode] = node
@@ -258,7 +251,3 @@ class _Batch:
         while node.parent_id is not None:
             node, depth = self.nodes[node.parent_id], depth + 1
         return depth
-
-
-def _needs_subtree(edit: BuildEdit) -> bool:
-    return edit.do == "delete" or (edit.do == "enable" and edit.on and not edit.alone)

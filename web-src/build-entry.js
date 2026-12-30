@@ -465,13 +465,13 @@ export function drawOnBuildNode(node, arrows, circles) {
     [{ do: "draw", node: node.id, arrows: node.arrows || [], circles: node.circles || [] }]);
 }
 
-export function enableBuildNode(node, on, { alone = false } = {}) {
+export function enableBuildNode(node, on) {
   const undo = [];
-  if (!on) undo.push({ do: "enable", node: node.id, on: true, alone: true });
+  if (!on) undo.push({ do: "enable", node: node.id, on: true });
   else for (let n = node; n; n = buildState.buildNodeById.get(n.parent_id)) {
     if (n.is_enabled === false) undo.push({ do: "enable", node: n.id, on: false });
   }
-  editBuild({ do: "enable", node: node.id, on, alone }, undo);
+  editBuild({ do: "enable", node: node.id, on }, undo);
 }
 
 export function makeBuildMainline(node) {

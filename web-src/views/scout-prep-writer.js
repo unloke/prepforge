@@ -168,7 +168,7 @@ export function createScoutPrepWriter(deps) {
         if (existing.is_enabled === false) {
           // Enable this move and its ancestors only: the other lines you switched
           // off below it stay off.
-          queueBuildOp({ do: "enable", node: existing.id, on: true, alone: true });
+          queueBuildOp({ do: "enable", node: existing.id, on: true });
           setBuildSync("dirty");
         }
         parentId = existing.id;

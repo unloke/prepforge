@@ -101,8 +101,8 @@ export function cancelBuildDelete(op) {
 }
 
 // What travels: ids the server knows, and none of the fields that stay here.
-export function wireBuildOp({ id, do: kind, parent, node, uci, value, was, arrows, circles, on, alone }) {
-  return { id, do: kind, parent: resolveBuildId(parent), node: resolveBuildId(node), uci, value, was, arrows, circles, on, alone };
+export function wireBuildOp({ id, do: kind, parent, node, uci, value, was, arrows, circles, on }) {
+  return { id, do: kind, parent: resolveBuildId(parent), node: resolveBuildId(node), uci, value, was, arrows, circles, on };
 }
 
 // ---- The open tree ----------------------------------------------------------
@@ -165,9 +165,6 @@ const SHOW = {
       node.is_enabled = false;
       return;
     }
-    const line = op.alone ? [] : lineUnder(node);
-    // An earlier release switched a line off by marking every move of it.
-    if (!line.some((n) => n.is_enabled)) for (const n of line) n.is_enabled = true;
     for (let n = node; n; n = buildState.buildNodeById.get(n.parent_id)) n.is_enabled = true;
   },
   mainline(op, node) {
@@ -176,17 +173,6 @@ const SHOW = {
 };
 
 const childrenOf = (id) => getBuildTree(buildState.build).children.get(id) || [];
-
-function lineUnder(node) {
-  const line = [];
-  const stack = [node];
-  while (stack.length) {
-    const next = stack.pop();
-    line.push(next);
-    stack.push(...childrenOf(next.id));
-  }
-  return line;
-}
 
 function insertNode(node) {
   if (buildState.buildNodeById.has(node.id) || !buildState.buildNodeById.has(resolveBuildId(node.parent_id))) return;

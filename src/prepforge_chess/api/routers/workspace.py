@@ -862,7 +862,7 @@ _ACTION_EDITS: dict[str, dict[str, Any]] = {
     "set_mainline": {"do": "mainline"},
     "disable_branch": {"do": "enable", "on": False},
     "enable_branch": {"do": "enable"},
-    "enable_path": {"do": "enable", "alone": True},
+    "enable_path": {"do": "enable"},
     "delete": {"do": "delete"},
     "add_comment": {"do": "note"},
 }

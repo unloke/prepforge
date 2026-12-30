@@ -7,7 +7,6 @@ import test_repertoire_access as access
 from test_build_route_sql import _measured, _seed_tree
 from test_repertoire_access import _load, _post
 
-from api_helpers import store_node
 from prepforge_chess.api import db
 from prepforge_chess.core.limits import MAX_BUILD_EDITS, MAX_LINE_PLIES
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
@@ -64,6 +63,14 @@ def test_a_repeated_request_changes_nothing_and_answers_the_same(world):
     # A later request knows the names an earlier one gave, also without its answer.
     more = send(w, add("tmp-3", "tmp-2", "d7d5"))
     assert moves(w, first["id_map"]["tmp-2"]) == ["d7d5"] and more["dropped"] == []
+
+
+def test_an_edit_id_only_runs_once_even_in_one_request(world):
+    w = world
+    note = {"id": "op-n", "do": "note", "node": w["e4"], "value": "First", "was": ""}
+    later = {**note, "id": "op-later", "value": "Second", "was": "First"}
+    send(w, note, later, note)
+    assert tree(w)[w["e4"]]["comment"] == "Second"
 
 
 def test_a_repeat_does_not_act_on_what_somebody_did_in_between(world):
@@ -143,14 +150,13 @@ def test_switching_a_line_on_leaves_off_what_was_off_by_itself(world):
 
     # A move written into a line that is off brings back the way to it and nothing beside it.
     send(w, {"do": "enable", "node": ids["c5"], "on": False}, {"do": "enable", "node": ids["nf3"], "on": False})
-    send(w, {"do": "enable", "node": ids["nf3"], "alone": True})
+    send(w, {"do": "enable", "node": ids["nf3"]})
     assert switched_off() == ["e6"]
 
-    # Switched off by an earlier release: every move of the line carries the mark.
-    for k in off:
-        store_node(WorkspaceRepository(db.get_engine()), ids[k], is_enabled=0)
+    # Even if every child was individually disabled, enabling its parent leaves it off.
+    send(w, *({"do": "enable", "node": ids[k], "on": False} for k in reversed(off)))
     send(w, {"do": "enable", "node": ids["c5"]})
-    assert switched_off() == []
+    assert switched_off() == off[1:]
 
 
 def test_one_main_move_through_switching_off_and_on(world):

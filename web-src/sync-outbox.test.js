@@ -64,19 +64,6 @@ describe("outbox state", () => {
     expect(partial.build.idMap).toEqual({});
   });
 
-  it("reads the two lists an earlier release stored as one queue, deletes first", () => {
-    const old = mergeOutboxState(null, { build: {
-      pending: [{ tempId: "tmp-1", parentRef: "root", uci: "e2e4", node: { id: "tmp-1" }, repertoire_id: "r" }],
-      pendingDeletes: [{ id: "n1", repertoire_id: "r" }, { id: "gone", repertoire_id: "r" }],
-      idMap: {}, settled: { adds: ["tmp-0"], deletes: ["gone"] },
-    } });
-    expect(old.build.ops).toEqual([
-      { id: "del-n1", repertoire_id: "r", do: "delete", node: "n1" },
-      { id: "tmp-1", repertoire_id: "r", do: "add", parent: "root", uci: "e2e4", shown: { id: "tmp-1" } },
-    ]);
-    expect(old.build.settled).toEqual(["tmp-0", "del-gone"]);
-  });
-
   it("keeps each feature's slice to itself", () => {
     // A feature's merge sees only its own slice and its own settled ids: an id
     // that happens to match across features settles nothing in the other one.

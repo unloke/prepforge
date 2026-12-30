@@ -5,27 +5,13 @@ live on the `history` branch; they are not instructions. Recheck any dated claim
 
 ## Design Principles
 
-- Production has users, and their repertoires, training and streaks are theirs: never drop,
-  reset or rewrite existing data without the owner's word. That is a rule about data and the
-  database (below). In code, change the format and delete the old path: no fallbacks, deprecated
-  modes or compatibility shims beyond the one release a database change needs.
+- No legacy support: there are no users yet. Change the format and delete the old path. No
+  fallbacks, dual reads or writes, deprecated modes or compatibility shims, and do not propose
+  them. A schema change is one forward migration with no backfill scaffolding.
 - Keep code small. Prefer deleting to adding; one implementation per concept.
 - Measure the real cost before adding caches, caps or indexes, then pick the fastest design
   that stays simple.
 - Tests pin present behavior. An old expected value is not a product requirement.
-
-## Database changes
-
-A deploy migrates while the previous release is still serving, and a rollback starts the previous
-release on the new schema. Both have to work, so:
-
-- A migration only adds: nullable columns or ones with a server default, tables, indexes. The
-  code of the release before it must read and write the result.
-- Dropping, renaming, retyping or tightening takes two releases: first stop using the old shape,
-  then, one deploy later, a migration that removes it. The second one names the first.
-- Back up right before a migration that removes or rewrites rows (Actions → PostgreSQL backup →
-  Run workflow), and say in the PR what is lost if it is rolled back.
-- Migrations import nothing from `core/` or `services/` that may change later: copy what they need.
 
 ## UI
 

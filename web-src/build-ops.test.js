@@ -352,12 +352,12 @@ describe("notes, drawings and switches", () => {
     expect(isBuildNodeOff(at("nf3"))).toBe(false);
     expect(isBuildNodeOff(at("c5"))).toBe(true); // it was switched off by itself
     enableBuildNode(at("e4"), false);
-    enableBuildNode(at("nf3"), true, { alone: true });
+    enableBuildNode(at("nf3"), true);
     expect(isBuildNodeOff(at("nf3"))).toBe(false);
-    // A line an earlier release switched off, every move of it marked.
-    for (const id of ["e5", "nf3"]) at(id).is_enabled = false;
+    enableBuildNode(at("nf3"), false);
+    enableBuildNode(at("e5"), false);
     enableBuildNode(at("e5"), true);
-    expect(isBuildNodeOff(at("nf3"))).toBe(false);
+    expect(isBuildNodeOff(at("nf3"))).toBe(true);
   });
 
   it("know a position the opponent reaches by another order of moves", () => {
