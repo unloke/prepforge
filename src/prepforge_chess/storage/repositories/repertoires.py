@@ -49,7 +49,6 @@ OPS_TRIM_EVERY = 20
 DISCUSSION_OPS = ("discussion", "discussion_update")
 
 _NODE_IN_CHUNK = 400
-_NODE_UPSERT_CHUNK = 40
 
 _OP_NODE_DEFAULTS: Dict[str, Any] = {
     "parent_id": None,
@@ -1031,12 +1030,8 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         if not rows:
             return
         update_cols = [name for name in rows[0] if name not in {"id", "created_at"}]
-        # 18 columns per row -> 40-row chunks stay safely under SQLite's 999 bind limit.
-        for offset in range(0, len(rows), _NODE_UPSERT_CHUNK):
-            chunk = rows[offset:offset + _NODE_UPSERT_CHUNK]
-            stmt = _insert(conn, t.opening_nodes).values(chunk)
-            stmt = stmt.on_conflict_do_update(
-                index_elements=[t.opening_nodes.c.id],
-                set_={name: stmt.excluded[name] for name in update_cols},
-            )
-            conn.execute(stmt)
+        stmt = _insert(conn, t.opening_nodes)
+        conn.execute(stmt.on_conflict_do_update(
+            index_elements=[t.opening_nodes.c.id],
+            set_={name: stmt.excluded[name] for name in update_cols},
+        ), rows)
