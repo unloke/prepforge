@@ -31,8 +31,10 @@ function noteTarget() {
   return node?.parent_id ? node : null;
 }
 
-function paletteItemsNow(repertoires) {
-  return buildPaletteItems({ repertoires: repertoires || [], noteMove: noteTarget() });
+function paletteItemsNow() {
+  return buildPaletteItems({
+    repertoires: [...(appState.repertoireList || []), ...(appState.sharedRepertoireList || [])], noteMove: noteTarget(),
+  });
 }
 
 export function paletteIsOpen() {
@@ -90,7 +92,7 @@ export function openPalette() {
   if (!el || el.open) return;
   // Open from what is already here: the keypress must not wait on a network
   // round trip. Repertoires arrive (or stay missing) behind it.
-  paletteItems = filterPaletteItems(paletteItemsNow(appState.repertoireList), "");
+  paletteItems = filterPaletteItems(paletteItemsNow(), "");
   paletteActive = 0;
   const input = document.getElementById("palette-input");
   if (input) {
@@ -111,16 +113,16 @@ async function refreshPaletteRepertoires() {
     const listing = fetchRepertoireListing(api, currentOwnerId(), appState.ownerGeneration || 0);
     const payload = await listing;
     if (!payload || !acceptRepertoireListing(listing, currentOwnerId(), appState.ownerGeneration || 0)) return;
-    const repertoires = payload.repertoires || [];
-    appState.repertoireList = repertoires;
+    appState.repertoireList = payload.repertoires || [];
     appState.sharedRepertoireList = payload.shared || [];
     appState.repertoireListGeneration = appState.ownerGeneration || 0;
     if (!paletteIsOpen()) return;
-    // A query typed while the fetch was in flight must survive the refresh.
+    // What was typed and chosen while the fetch was in flight must survive it.
     const input = document.getElementById("palette-input");
     const query = input?.value || "";
-    paletteItems = filterPaletteItems(paletteItemsNow(repertoires), query);
-    paletteActive = 0;
+    const chosen = paletteItems[paletteActive]?.id;
+    paletteItems = filterPaletteItems(paletteItemsNow(), query);
+    paletteActive = Math.max(0, paletteItems.findIndex((item) => item.id === chosen));
     paintPalette();
   } catch (_) {
     /* keep the last cached list */
@@ -206,7 +208,7 @@ export function bindCommandPalette() {
   if (input) {
     input.addEventListener("input", () => {
       paletteItems = filterPaletteItems(
-        paletteItemsNow(appState.repertoireList),
+        paletteItemsNow(),
         input.value,
       );
       paletteActive = 0;
