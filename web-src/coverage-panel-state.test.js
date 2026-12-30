@@ -241,6 +241,16 @@ describe("Coverage scan progress", () => {
     };
   };
 
+  it("says how much of the prepared share was too rare to check", async () => {
+    const own = { id: "n3", parent_id: "n2", depth: 3, uci: "g1f3", san: "Nf3", is_enabled: true, is_prepared: true, is_mainline: true,
+      fen: "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2" };
+    const h = harness({ predictions: async () => [{ move_uci: "e7e5", probability: 0.004 }, { move_uci: "e7e6", probability: 0.996 }],
+      context: { build: { repertoire_id: "r", revision: 1, color: "white", nodes: [...LIVE_NODES, own] } } });
+    await h.controller.scan();
+    expect(String(h.gaps.innerHTML)).toContain("0.4% prepared");
+    expect(String(h.gaps.innerHTML)).toContain("incl. 0.4% too rare to check");
+  });
+
   it("prints the three shares as one whole that never exceeds 100%", async () => {
     const runs = [
       [[{ move_uci: "e7e5", probability: 0.99995 }], "a sliver of unaccounted mass"],

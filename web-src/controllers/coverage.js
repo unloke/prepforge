@@ -108,7 +108,7 @@ export function createCoverageController({
       masses[i] > 0 && masses[i] < 0.0005 ? "<0.1%" : `${(value / 10).toFixed(1)}%`);
     const hasUnknown = result.unknownMass > 0;
     return { prepared, missing, lost: result.checkmatedMass ? lost : "", unchecked: hasUnknown ? unchecked : "",
-      aria: `${prepared} prepared, ${missing} missing` + (hasUnknown ? `, ${unchecked} unchecked` : "") + (result.checkmatedMass ? `, ${lost} checkmated` : "") };
+      aria: `${prepared} prepared${result.rareMass ? ` including ${pct(result.rareMass)} too rare to check` : ""}, ${missing} missing` + (hasUnknown ? `, ${unchecked} unchecked` : "") + (result.checkmatedMass ? `, ${lost} checkmated` : "") };
   }
   // What the gaps are, in the same words the rows use: the number on the tab
   // is their total.
@@ -124,10 +124,11 @@ export function createCoverageController({
   function summary() {
     const status = result.scannedNodes ? countOf(result.scannedNodes, "position") : "No opponent positions";
     const s = shares();
+    const rare = result.rareMass ? html`<span>incl. ${pct(result.rareMass)} too rare to check</span>` : "";
     const unchecked = s.unchecked ? html`<span>${s.unchecked} unchecked</span>` : "";
     return html`<div class="coverage-summary" aria-live="polite"><div><b>${s.prepared} prepared</b><span>${status}</span></div>
-      <div class="coverage-mass" role="img" aria-label="${s.aria}"><i class="is-covered" style="width:${result.coveredMass * 100}%"></i><i class="is-gap" style="width:${result.gapMass * 100}%"></i><i class="is-gap" style="width:${(result.checkmatedMass || 0) * 100}%"></i><i class="is-unknown" style="width:${result.unknownMass * 100}%"></i></div>
-      <div class="coverage-totals"><span>${s.missing} missing</span>${s.lost ? html`<span>${s.lost} checkmated</span>` : ""}${unchecked}</div>
+      <div class="coverage-mass" role="img" aria-label="${s.aria}"><i class="is-covered" style="width:${(result.coveredMass - result.rareMass) * 100}%"></i><i class="is-rare" style="width:${result.rareMass * 100}%"></i><i class="is-gap" style="width:${result.gapMass * 100}%"></i><i class="is-gap" style="width:${(result.checkmatedMass || 0) * 100}%"></i><i class="is-unknown" style="width:${result.unknownMass * 100}%"></i></div>
+      <div class="coverage-totals"><span>${s.missing} missing</span>${s.lost ? html`<span>${s.lost} checkmated</span>` : ""}${rare}${unchecked}</div>
       ${result.totalGapCount ? html`<div class="coverage-kinds">${gapKinds()}</div>` : ""}</div>`;
   }
   function gapRows(readOnly) {
@@ -170,7 +171,7 @@ export function createCoverageController({
     else if (result) {
       body = summary();
       if (!result.gaps.length) {
-        body = html`${body}<div class="coverage-live" role="status">${result.checkmatedMass ? "Checkmate · revise an earlier move" : result.unknownMass > 0 ? "No gaps in checked positions" : "No gaps"}</div>`;
+        body = html`${body}<div class="coverage-live" role="status">${result.checkmatedMass ? "Checkmate · revise an earlier move" : result.unknownMass + result.rareMass > 0 ? "No gaps in checked positions" : "No gaps"}</div>`;
       } else body = html`${body}${gapRows(c.readOnly)}`;
     } else {
       body = "";

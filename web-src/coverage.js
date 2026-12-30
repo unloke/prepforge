@@ -166,6 +166,7 @@ export async function runCoverageScan({
   const gapByPosMove = new Map();
   const reasons = new Set();
   let coveredMass = 0;
+  let rareMass = 0; // the part of coveredMass whose lines were left before the end of the range
   let checkmatedMass = 0;
   function recordTerminal(outcome, mass) {
     if (!outcome) return false;
@@ -264,6 +265,7 @@ export async function runCoverageScan({
       // Answered up to here, and at the end of the range or too rare to follow further.
       if (ply && (ply >= maxDepth || reach < minReach)) {
         coveredMass += reach;
+        if (ply < maxDepth) rareMass += reach;
         continue;
       }
       if (info.side === myColor) {
@@ -319,7 +321,7 @@ export async function runCoverageScan({
   return {
     algorithmVersion: COVERAGE_ALGORITHM_VERSION,
     ownPolicy: "prepared-weighted", rootNodeId: root.id, maxDepth,
-    coverage: coveredMass, coveredMass, checkmatedMass, gapMass, unknownMass, scannedNodes,
+    coverage: coveredMass, coveredMass, rareMass, checkmatedMass, gapMass, unknownMass, scannedNodes,
     truncated: unknownMass > 0.00001, stopReasons: [...reasons],
     totalGapCount: gaps.length, omittedGapCount: Math.max(0, gaps.length - maxGaps),
     gaps: gaps.slice(0, maxGaps),
