@@ -174,7 +174,6 @@
 .set .note:empty,
 .set .note[hidden],
 .set .faint:empty { display: none; }
-.settings-error { word-break: break-word; }
 
 .slider {
   display: flex;
@@ -208,7 +207,6 @@
 .pf-volume[hidden] { display: none; }
 
 /* Connections: one row per identity — name + Primary tag, ⋯ overflow on the right. */
-.set .sub-head { padding: 8px 0 4px; }
 .set > .btn { margin-top: 8px; }
 .conn-feedback {
   min-height: 44px;

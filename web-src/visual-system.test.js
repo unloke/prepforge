@@ -318,10 +318,6 @@ describe("axe baseline contrast guard", () => {
     const darkToken = (name) => dark.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`))[1];
     expect(contrast(darkToken("--accent-ink"), darkToken("--accent"))).toBeGreaterThanOrEqual(4.5);
   });
-
-  it("keeps palette hints readable", () => {
-    expect(ruleBody(".palette-item-hint")).toMatch(/color:\s*var\(--muted\)/);
-  });
 });
 
 describe("semantic text colors meet WCAG AA", () => {

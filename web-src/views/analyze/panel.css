@@ -43,9 +43,8 @@
    eval chart and the board-side eval bar.
 
    Every colour comes from theme tokens (light/dark both work), and strokes use
-   non-scaling geometry so the stretched SVG never fattens the main line. Marker
-   classes carry a colour role only: .eval-dot fills with currentColor,
-   .eval-cliff strokes with it. */
+   non-scaling geometry so the stretched SVG never fattens the main line.
+   .eval-dot carries a colour role only: it fills with currentColor. */
 
 /* This page's own rules over the shared chrome --------------------- */
 
@@ -803,7 +802,6 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.eval-chart .eval-cliff { stroke-width: 1.5; stroke-linecap: round; stroke: currentColor; }
 .eval-chart .eval-dot { fill: currentColor; stroke: none; }
 .eval-chart .eval-cursor {
   stroke: var(--pen);
