@@ -16,7 +16,8 @@ rating it was read at (`repertoires.odds_rating`) and is read again once yours i
 raises `odds_rev`, so a browser's cached tree is replaced.
 
 Each review schedules the next one for when recall odds fall to that move's
-target. The target follows reach: `0.99 + 0.05 * log10(reach)`, kept between
+target, moved by up to a tenth of the wait (one day for a short one) so that an
+evening's new moves do not all come back together. The target follows reach: `0.99 + 0.05 * log10(reach)`, kept between
 0.75 and 0.97 (`srs.target_retention`). Common positions come back sooner and rare
 ones later. A move behind an unmeasured reply keeps the plain 0.90 target, since
 an even split is only a guess. In a simulation (random trees of 150 and 400 own
