@@ -166,7 +166,7 @@ class _Writers:
         if moves:
             change = rng.choice([{"do": "mainline"}, {"do": "enable", "on": False}, {"do": "enable"},
                                  {"do": "enable"}, {"do": "note", "value": "x"}])
-            self.note(change["do"], self._edit(tab, tree, node=rng.choice(moves)["id"], **change))
+            self.note("disable" if change.get("on") is False else change["do"], self._edit(tab, tree, node=rng.choice(moves)["id"], **change))
 
     def queue(self, tab, person, rng):
         """What a tab sends after a pause: a few edits of different kinds, sometimes twice."""
@@ -269,5 +269,5 @@ def test_parallel_writers_leave_a_sound_tree(postgres_app):
     print(f"seed {seed}: {dict(sorted(writers.replies.items()))}")
     assert not found and not writers.problems, (seed, found, Counter(writers.problems))
     # It did the work it claims to: every kind of write went through.
-    for what in ("add 200", "delete 200", "restore 200", "sync 200", "disable_branch 200"):
+    for what in ("add 200", "delete 200", "restore 200", "sync 200", "disable 200"):
         assert writers.replies[what], what
