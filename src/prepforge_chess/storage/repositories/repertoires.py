@@ -44,6 +44,8 @@ class RepertoireQuotaExceeded(RuntimeError):
 # this reloads the tree instead of catching up op by op.
 OPS_KEPT = 100
 OPS_TRIM_EVERY = 20
+# A deleted line is logged whole, so the log is held to a size as well.
+OPS_KEPT_CHARS = 500_000
 # Conversation is logged beside the edits but counted apart, so that a busy one
 # never pushes an edit out of what its owner can still restore.
 DISCUSSION_OPS = ("discussion", "discussion_update")
@@ -203,14 +205,22 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             op["discussion_id"] = discussion_id
         if reverted_revision is not None:
             op["reverted_revision"] = reverted_revision
+        op_json = _json_dump({key: value for key, value in op.items() if value})
         conn.execute(t.repertoire_ops.insert().values(
             repertoire_id=repertoire_id, revision=current, actor_user_id=self.op_actor,
             client_id=self.op_client, kind=self.op_kind,
-            op_json=_json_dump({key: value for key, value in op.items() if value}),
+            op_json=op_json,
             created_at=datetime.now(timezone.utc),
         ))
-        if current % OPS_TRIM_EVERY == 0:
+        if current % OPS_TRIM_EVERY == 0 or len(op_json) * OPS_TRIM_EVERY > OPS_KEPT_CHARS:
             ops = t.repertoire_ops.c
+            newer = select(
+                ops.revision, func.sum(func.length(ops.op_json)).over(order_by=ops.revision.desc()).label("size"),
+            ).where(ops.repertoire_id == repertoire_id).subquery()
+            conn.execute(delete(t.repertoire_ops).where(
+                ops.repertoire_id == repertoire_id, ops.revision < current,
+                ops.revision.in_(select(newer.c.revision).where(newer.c.size > OPS_KEPT_CHARS)),
+            ))
             for one_sort in (ops.kind.in_(DISCUSSION_OPS), ops.kind.not_in(DISCUSSION_OPS)):
                 mine = (ops.repertoire_id == repertoire_id) & one_sort
                 beyond = select(ops.revision).where(mine).order_by(ops.revision.desc()).offset(OPS_KEPT).limit(1)

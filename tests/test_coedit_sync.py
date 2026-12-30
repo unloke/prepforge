@@ -103,6 +103,18 @@ def test_feed_resets_when_the_log_no_longer_reaches_back(client, monkeypatch):
     assert _changes(client, rep, 0)["reset"] is True
 
 
+def test_the_log_is_held_to_a_size_and_always_keeps_the_last_edit(client, monkeypatch):
+    from prepforge_chess.storage.repositories import repertoires
+
+    rep, root, _e4 = _setup(client)
+    start = _load(client, rep)["revision"]
+    monkeypatch.setattr(repertoires, "OPS_KEPT_CHARS", 10)
+    _add(client, rep, root, "d2d4", "tmp-a-10")
+    _add(client, rep, root, "c2c4", "tmp-a-11")
+    assert _changes(client, rep, start)["reset"] is True
+    assert [node["uci"] for node in _changes(client, rep, start + 1)["nodes"]] == ["c2c4"]
+
+
 def test_feed_is_gated_by_read_access(client):
     rep, _root, _e4 = _setup(client)
     client.post("/api/auth/logout", headers=csrf_headers(client))
