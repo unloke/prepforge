@@ -20,6 +20,7 @@ from prepforge_chess.core.models import (
 )
 
 
+_DAMAGED = "This backup file is damaged"
 PACKAGE_KIND = "prepforge_repertoire_package"
 PACKAGE_SCHEMA_VERSION = 2
 
@@ -210,7 +211,7 @@ class RepertoireExportService:
                 raise ValueError(UNSTORABLE_TEXT)
             return self.import_package(package)
         except (AttributeError, KeyError, json.JSONDecodeError, RecursionError, TypeError) as exc:
-            raise ValueError("This backup file is damaged") from exc
+            raise ValueError(_DAMAGED) from exc
 
     def import_package(self, package: Dict[str, Any]) -> Repertoire:
         """Reads the older backups too, which spelled out every field of a node."""
@@ -227,7 +228,8 @@ class RepertoireExportService:
         check_size("A repertoire", len(package["nodes"]) - 1, MAX_MOVES, "moves")
         for payload in package["nodes"]:
             node = self._node_from_dict(payload, repertoire_id)
-            nodes[node.id] = node
+            if nodes.setdefault(node.id, node) is not node:
+                raise ValueError(_DAMAGED)
             ucis[node.id] = payload.get("uci") or (payload.get("move") or {}).get("uci")
         root_node = nodes.get(_validate_id(repertoire_payload.get("root_node_id"), "root_node_id"))
         if root_node is None:
@@ -240,8 +242,10 @@ class RepertoireExportService:
 
         # Positions and training keys come from the played moves alone.
         stack = [(root_node, Board(root_fen), 0)]
+        read = 0
         while stack:
             parent, board, depth = stack.pop()
+            read += 1
             parent.fen = board.fen()
             parent.side_to_move = Color.WHITE if board.turn else Color.BLACK
             if parent.children and depth >= MAX_LINE_PLIES:
@@ -263,6 +267,8 @@ class RepertoireExportService:
                     source=child.source,
                 )
                 stack.append((child, after, depth + 1))
+        if read != len(nodes):  # a move whose line does not lead back to the start
+            raise ValueError(_DAMAGED)
 
         return Repertoire(
             id=repertoire_id,

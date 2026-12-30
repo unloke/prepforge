@@ -168,6 +168,11 @@ def test_an_older_backup_with_every_field_spelled_out_still_imports():
     lambda package: {**package, "nodes": [*package["nodes"][:1], {**package["nodes"][1], "maia_probability": "x"}]},
     lambda package: {**package, "nodes": [*package["nodes"][:1], {
         **package["nodes"][1], "engine_evaluation": {"engine": "sf", "score_cp": 10**12}}]},
+    # A move that is there twice, one whose parent is gone, two that follow each other.
+    lambda package: {**package, "nodes": [*package["nodes"], package["nodes"][-1]]},
+    lambda package: {**package, "nodes": [node for node in package["nodes"] if node.get("uci") != "e2e4"]},
+    lambda package: {**package, "nodes": [*package["nodes"], {"id": "a", "parent_id": "b", "uci": "e2e4"},
+                                          {"id": "b", "parent_id": "a", "uci": "e7e5"}]},
 ])
 def test_a_damaged_backup_is_refused_with_a_reason(damage):
     exporter = RepertoireExportService()
