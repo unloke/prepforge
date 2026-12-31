@@ -243,6 +243,10 @@ def test_team_role_and_direct_role_take_the_highest(world):
     assert _load(c["view"], rep).json()["role"] == "edit"
     listing = c["view"].get("/api/repertoires").json()["shared"]
     assert [(s["role"], s["team_id"]) for s in listing] == [("edit", team)]
+    assert listing[0]["removable"] is False
+    assert _post(c["view"], "/api/repertoires/set-active", {"repertoire_id": rep, "active": True}).status_code == 200
+    assert _post(c["view"], "/api/repertoires/access/leave", {"repertoire_id": rep}).status_code == 400
+    assert _shared(c["view"])[0]["is_active"] is True
     detail = c["owner"].get(f"/api/teams/{team}").json()
     assert [(r["id"], r["role"]) for r in detail["shared_repertoires"]] == [(rep, "edit")]
     # Leaving the team drops back to the direct grant.

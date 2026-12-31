@@ -411,9 +411,8 @@ def leave_access(
     """Give up a repertoire somebody shared with the caller. One that comes through a
     team stays until they leave the team."""
     meta = require_access(repo, body.repertoire_id, owner)
-    if not repo.delete_grant(meta["id"], user_id=owner):
+    if not repo.leave_share(meta["id"], owner):
         raise HTTPException(status_code=400, detail="Shared through a team. Leave the team to remove it.")
-    repo.set_share_trained(meta["id"], owner, False)
     return {"removed": meta["id"]}
 
 

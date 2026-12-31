@@ -853,6 +853,21 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         with self.engine.begin() as conn:
             return bool(conn.execute(delete(acc).where(acc.c.repertoire_id == repertoire_id, target)).rowcount)
 
+    def leave_share(self, repertoire_id: str, user_id: str) -> bool:
+        """Remove the direct grant and training choice together, unless a team still shares it."""
+        acc = t.repertoire_access
+        mine = t.trained_shares
+        with self.engine.begin() as conn:
+            if conn.scalar(select(acc.c.id).where(
+                acc.c.repertoire_id == repertoire_id, acc.c.team_id.is_not(None), granted_to(user_id),
+            )):
+                return False
+            removed = conn.execute(delete(acc).where(acc.c.repertoire_id == repertoire_id, acc.c.user_id == user_id))
+            if not removed.rowcount:
+                return False
+            conn.execute(delete(mine).where(mine.c.user_id == user_id, mine.c.repertoire_id == repertoire_id))
+            return True
+
     def set_share_trained(self, repertoire_id: str, user_id: str, trained: bool) -> None:
         """Put a repertoire shared with ``user_id`` in their training, or take it out."""
         mine = t.trained_shares
