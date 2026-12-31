@@ -49,11 +49,9 @@ export function createActs(page) {
         const reach = mine ? 1 - Math.hypot(t.hx - ptr.x, (t.hy - page.F * 0.3 - ptr.y) * 1.2) / (page.F * 1.55) : 0;
         if (reach > 0) { t.tm = reach > 0.3 ? 1 : 0; t.ty = -page.F * 0.24 * smooth(reach * 1.2); t.k = 300; t.d = 17; }
         for (const wave of army.waves) {
-          const { size = 0.34, reach = Infinity } = wave, far = Math.hypot(t.hx - wave.x, t.hy - wave.y), since = page.now - wave.at - far / page.F * 85;
-          if (far > reach || t.post || t.grab || (far < 1 && wave.reach)) continue;
-          const man = wave.men ?? true;
-          if (since > 0 && since < 560) { t.tm = +man; t.ty = -page.F * size * (wave.reach ? 1 - far / reach * 0.6 : 1) * Math.sin(Math.PI * Math.min(1, since / 420)); t.k = 420; t.d = 24; }
-          else if (since >= 560 && since < 900) t.tm = +man;
+          const since = page.now - wave.at - Math.hypot(t.hx - wave.x, t.hy - wave.y) / page.F * 85;
+          if (since > 0 && since < 560) { t.tm = 1; t.ty = -page.F * 0.34 * Math.sin(Math.PI * Math.min(1, since / 420)); t.k = 420; t.d = 24; }
+          else if (since >= 560 && since < 900) t.tm = 1;
         }
       }
     },
@@ -64,7 +62,7 @@ export function createActs(page) {
   const drill = {
     knock(t, vx, vy, wait) {
       const hold = 1 - 0.86 * t.known;
-      t.free = true; t.light = false;
+      t.free = true;
       t.vx = vx * hold; t.vy = vy * hold; t.vr += (vx / page.F) * 1.4 * hold + (t.seed - 0.5) * 6 * hold;
       t.back = page.now + wait * lerp(1, 0.3, t.known);
     },
@@ -91,7 +89,7 @@ export function createActs(page) {
           t.own = true;
         } else {
           t.k = lerp(190, 420, t.known); t.d = 1.7 * Math.sqrt(t.k); t.r -= Math.round(t.r / (Math.PI * 2)) * Math.PI * 2;
-          if (Math.hypot(t.x, t.y) < page.F * 0.05 && Math.hypot(t.vx, t.vy) < page.F * 3) { t.free = false; if (!t.light) t.known = Math.min(1, t.known + 0.25); t.light = false; kick(t, 7); }
+          if (Math.hypot(t.x, t.y) < page.F * 0.05 && Math.hypot(t.vx, t.vy) < page.F * 3) { t.free = false; t.known = Math.min(1, t.known + 0.25); kick(t, 7); }
         }
       }
     },
@@ -109,7 +107,7 @@ export function createActs(page) {
       const row = rowAt(y), beam = snap.of(row.l === 2 ? row : rows.find(({ l }) => l === 2));
       if (beam.broken) { beam.until = Infinity; return; }
       beam.at = clamp(x, row.x0 + page.F * 0.3, row.x1 - page.F * 0.3);
-      beam.due = page.now + 130; beam.deep = 0;
+      beam.due = page.now + 130;
       beam.held = true;
     },
     release(tap) { for (const beam of snap.beams.values()) { beam.held = false; if (beam.broken) beam.until = page.now + (tap ? 900 : 420); } },
@@ -119,8 +117,7 @@ export function createActs(page) {
       const edge = [[cut - 0.05, -1.1], [cut + 0.07, -0.62], [cut - 0.06, -0.44], [cut + 0.06, -0.24], [cut - 0.05, -0.08], [cut + 0.03, 0.4]];
       beam.broken = { t, edge, x: t.hx + cut * page.F, left: pathOf([[[-2, -1.1], ...edge, [-2, 0.4]]]), right: pathOf([[[2, -1.1], ...edge, [2, 0.4]]]) };
       beam.seam = 1;
-      beam.until = page.now + (beam.held ? Infinity : beam.lasts || 900);
-      beam.lasts = 0;
+      beam.until = page.now + (beam.held ? Infinity : 900);
       beam.vleft = beam.vright = 5;
       for (let n = 0; n < 9; n++) snap.chips.push({ x: beam.broken.x + (rand() - 0.5) * page.F * 0.2, y: row.y - rand() * page.F * 0.6, vx: (rand() - 0.5) * page.F * 9, vy: -page.F * (2 + rand() * 7), r: rand() * 6, vr: (rand() - 0.5) * 24, size: page.F * (0.03 + rand() * 0.06), at: page.now });
       for (const it of tokens) {
@@ -147,7 +144,7 @@ export function createActs(page) {
           if (page.now >= beam.due) { beam.due = 0; snap.crack(row, beam); }
         } else spring(beam, "sag", "vsag", here && !beam.broken ? page.F * 0.17 : 0, 260, 9, ms);
         if (beam.broken) {
-          const open = page.now < beam.until, drop = !open ? 0 : beam.held && ptr.down ? clamp(ptr.y - row.y + page.F * 0.5, page.F * 0.12, page.F * 1.5) : page.F * (beam.deep || 0.6);
+          const open = page.now < beam.until, drop = !open ? 0 : beam.held && ptr.down ? clamp(ptr.y - row.y + page.F * 0.5, page.F * 0.12, page.F * 1.5) : page.F * 0.6;
           const lean = (long) => Math.asin(Math.min(0.62, drop / Math.max(page.F * 0.4, long)));
           spring(beam, "left", "vleft", lean(beam.broken.x - row.x0), open ? 150 : 210, open ? 7 : 20, ms);
           spring(beam, "right", "vright", lean(row.x1 - beam.broken.x), open ? 120 : 190, open ? 6 : 19, ms);
@@ -155,7 +152,7 @@ export function createActs(page) {
             beam.left = beam.right = beam.vleft = beam.vright = 0;
             if (!beam.shut) { beam.shut = true; for (const t of lines[2].slice(row.a, row.b)) kick(t, 5 * Math.exp(-Math.abs(t.hx - beam.broken.x) / page.F)); }
             beam.seam -= ms / 700;
-            if (beam.seam <= 0) { beam.broken = null; beam.shut = false; beam.deep = 0; }
+            if (beam.seam <= 0) { beam.broken = null; beam.shut = false; }
           } else if (open) beam.shut = false;
         }
         for (const t of lines[2].slice(row.a, row.b)) {
@@ -174,10 +171,10 @@ export function createActs(page) {
   // ----- Scout: the page goes dark, and a lens shows who the letters really are --
 
   const lens = {
-    x: 0, y: 0, vx: 0, vy: 0, size: 0, vsize: 0, dark: 0, trip: null, watch: null, until: 0, soft: false, wide: 1.2, held: false, wipe: 1e6,
+    x: 0, y: 0, vx: 0, vy: 0, size: 0, vsize: 0, dark: 0, trip: null, held: false, wipe: 1e6,
     press(x, y) { lens.trip = null; lens.held = true; lens.open(x, y); },
     release(tap, x, y) { lens.held = false; if (tap) lens.tap(x, y); },
-    open(x, y) { lens.soft = false; lens.wide = 1.2; if (lens.size < 0.05) Object.assign(lens, { x, y, vx: 0, vy: 0 }); },
+    open(x, y) { if (lens.size < 0.05) Object.assign(lens, { x, y, vx: 0, vy: 0 }); },
     tap(x, y) {
       const mine = rows.filter(({ l }) => l === 3), row = rowAt(y).l === 3 ? rowAt(y) : mine[0], other = mine.find((it) => it !== row), up = page.F * 0.34;
       lens.open(x, y);
@@ -193,54 +190,34 @@ export function createActs(page) {
         lens.vx = (tx - lens.x) * 9; lens.vy = (ty - lens.y) * 9;
         if (long < page.F * 0.7) lens.trip.shift();
         if (!lens.trip.length) lens.trip = null;
-      } else if (lens.watch) {
-        const t = lens.watch;
-        on = true;
-        spring(lens, "x", "vx", t.hx + t.x + (t.roam ? 0 : t.even), 70, 15, ms); spring(lens, "y", "vy", t.hy + t.y - page.F * 0.34, 70, 15, ms);
-        if (t.roam && page.now > lens.until) lens.watch = null;
       } else if (mine && (ptr.down || lens.size > 0.05 || page.now - ptr.came > 110)) {
         on = true; lens.open(ptr.x, ptr.y);
         [tx, ty] = [ptr.x, ptr.y - (ptr.touch ? page.F * 0.25 : 0)];
         if (ptr.down) pull = 420;
         spring(lens, "x", "vx", tx, pull, 1.5 * Math.sqrt(pull), ms); spring(lens, "y", "vy", ty, pull, 1.5 * Math.sqrt(pull), ms);
       } else { spring(lens, "x", "vx", lens.x, 0, 9, ms); spring(lens, "y", "vy", lens.y, 0, 9, ms); }
-      spring(lens, "size", "vsize", on ? (lens.held ? 1.55 : lens.wide) : 0, on ? 210 : 300, on ? 17 : 32, ms);
+      spring(lens, "size", "vsize", on ? (lens.held ? 1.55 : 1.2) : 0, on ? 210 : 300, on ? 17 : 32, ms);
       lens.size = Math.max(0, lens.size);
-      lens.dark = clamp(lens.dark + (on && !lens.soft ? ms / 260 : -ms / 380), 0, 1);
+      lens.dark = clamp(lens.dark + (on ? ms / 260 : -ms / 380), 0, 1);
     },
   };
 
   // ----- Teams: five pointers come in and carry the line between them -----------
 
   const crew = {
-    hands: TEAM.map((name, i) => ({ name, i, x: 0, y: 0, vx: 0, vy: 0, grip: 0, ink: 0, home: true, job: null, out: null })), who: null, until: 0, since: 0, px: 0, py: 0, grab: -1,
+    hands: TEAM.map((name, i) => ({ name, i, x: 0, y: 0, vx: 0, vy: 0, grip: 0, ink: 0, away: true, home: true })), until: 0, since: 0, px: 0, py: 0, grab: -1,
     call(ms) { if (page.now > crew.until) crew.since = page.now; crew.until = Math.max(crew.until, page.now + ms); },
     press(x, y) { crew.call(1e9); crew.px = x; crew.py = y; const t = nearest(4, x, y); crew.grab = CREW.findIndex(([a, b]) => t.i >= a && t.i <= b); },
     release(tap) { crew.until = page.now + (tap ? 1500 : 500); crew.grab = -1; },
     tap() { crew.call(1900); },
-    // One of them goes and gets a man, and takes him where he should go.
-    errand(h, ms) {
-      const { man, tile, then, pull, bow } = h.job, held = man.grab === h, to = !held ? { x: man.hx + man.x, y: man.hy + man.y - page.F * 0.3 } : tile ? { x: tile.hx + tile.shift, y: tile.hy - page.F * 0.36 } : { x: man.hx, y: man.hy - page.F * 0.3 };
-      const dx = to.x - h.x, dy = to.y - h.y, long = Math.hypot(dx, dy), side = bow * Math.min(1, long / page.F / 3);
-      spring(h, "x", "vx", to.x - dy * side, pull, 1.6 * Math.sqrt(pull), ms); spring(h, "y", "vy", to.y + dx * side, pull, 1.6 * Math.sqrt(pull), ms);
-      h.grip = clamp(h.grip + (held ? ms / 110 : -ms / 130), 0, 1);
-      if (!held) { if (long < page.F * 0.2) { man.grab = h; man.post = null; if (!tile) then(); } return; }
-      if (tile && long < page.F * 0.9) tile.tile = true;
-      if (long > page.F * 0.12 || Math.hypot(h.vx, h.vy) > page.F * 1.6) return;
-      man.grab = null;
-      man.post = tile ? { tile, down: true, at: 0, ms: 1 } : null;
-      if (tile) then(); else kick(man, 5);
-      h.job = null; h.leave = page.now;
-    },
     step(ms, mine) {
       if (mine && !ptr.down && page.now - ptr.came > 110) crew.call(500);
       const on = page.now < crew.until;
       crew.hands.forEach((h, n) => {
         const [a, b] = CREW[n], mineTokens = lines[4].slice(a, b + 1), at = mineTokens[(b - a) >> 1], spot = { x: at.hx + at.x + page.F * 0.06, y: at.hy + at.y - page.F * 0.16 };
-        const outside = h.out || { x: page.W + 60 + n * 50, y: page.H * (0.55 + n * 0.11) };
-        if (h.job) return void crew.errand(h, ms);
+        const outside = { x: page.W + 60 + n * 50, y: page.H * (0.55 + n * 0.11) };
         if (h.home) { h.x = outside.x; h.y = outside.y; h.vx = h.vy = 0; }
-        if (on && (!crew.who || crew.who.includes(n)) && page.now - crew.since > n * 70) { h.home = false; h.leave = 0; }
+        if (on && page.now - crew.since > n * 70) { h.home = false; h.leave = 0; }
         const busy = on && !h.home;
         if (h.home) return;
         const near = Math.hypot(h.x - spot.x, h.y - spot.y) < page.F * 0.32;
@@ -249,7 +226,7 @@ export function createActs(page) {
         h.ink = clamp(h.ink + (h.held ? ms / 420 : -ms / 760), 0, 1);
         const to = busy || page.now < h.leave ? spot : outside, pull = h.held ? 1400 : 95;
         spring(h, "x", "vx", to.x, pull, 1.7 * Math.sqrt(pull), ms); spring(h, "y", "vy", to.y, pull, 1.7 * Math.sqrt(pull), ms);
-        if (!busy && page.now > h.leave && Math.hypot(h.x - outside.x, h.y - outside.y) < 24) { h.home = true; h.out = null; }
+        if (!busy && page.now > h.leave && h.x > page.W + 40) h.home = true;
         if (!h.held) return;
         // Whoever holds letters lifts them, highest by the visitor's hand; drag one and all follow.
         const pulled = ptr.down && mine && crew.grab >= 0, far = Math.abs(n - crew.grab), tug = pulled ? 0.8 ** far : 0;
