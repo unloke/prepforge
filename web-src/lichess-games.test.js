@@ -20,6 +20,19 @@ describe("gameExportUrl", () => {
 });
 
 describe("createLichessGames", () => {
+  it("keeps a notice separate from a concurrent Last game read of the same account", async () => {
+    const fetchImpl = vi.fn(async () => text(
+      line({ id: "new", lastMoveAt: 2000, pgn: "1. d4 *" }) +
+      line({ id: "shown", lastMoveAt: 1000, pgn: "1. e4 *" })));
+    const games = createLichessGames({ fetchImpl });
+    const hint = { source_account: "me", lichess_id: "shown" };
+    const [notice, latest] = await Promise.all([games.forNotice(hint), games.newest(["me"], { moves: true })]);
+    expect(notice).toEqual({ ...hint, pgn: "1. e4 *" });
+    expect(latest.lichess_id).toBe("new");
+    expect(fetchImpl.mock.calls.every(([url]) => new URL(url).pathname.endsWith("/me"))).toBe(true);
+    await expect(games.forNotice({ ...hint, lichess_id: "missing" })).rejects.toThrow("Import its PGN");
+  });
+
   it("reads one identity's games as PGN", async () => {
     const fetchImpl = vi.fn(async () => text(line({ pgn: "1. e4 *", lastMoveAt: 1000 })));
     const games = createLichessGames({ fetchImpl });

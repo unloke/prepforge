@@ -6,6 +6,7 @@ import { api, currentOwnerId, setStatus, setStatusError } from "../core/api.js";
 import { holdNewGameNudge, lastGameNames, latestLichessGame, markLichessSeen, orientAnalysisForSelf,
   orientAnalysisFromPgn } from "../account-entry.js";
 import { analysisHistoryResult } from "../analyze-orient.js";
+import { lichessGames } from "../lichess-games.js";
 import { parsePgn } from "../analyze-pgn.js";
 import { createAnalysisStudySaver } from "../analyze-study.js";
 import { showUndoToast } from "../undo.js";
@@ -28,7 +29,7 @@ export function createAnalyzeEntry(session) {
   ({ loadPgnIntoAnalyze, resetAnalysisVariations, revealAnalysisResults, runAnalysis,
     showAnalysisPly } = session);
   return {
-    fetchMyLichessGame, fetchLatestGame, importLatestGame, loadAnalysisHistory, refreshAnalysisHistoryIfOpen,
+    fetchMyLichessGame, importLatestGame, loadAnalysisHistory, refreshAnalysisHistoryIfOpen,
     invalidateAnalysisSource, recallAnalysis, deleteSavedAnalysis, syncPgnFromTree, openAnalyzeGame,
     bindAnalyzePgnInput, invalidateHistory: () => { analysisHistorySeq++; },
   };
@@ -66,7 +67,7 @@ export async function fetchMyLichessGame(accountId = null) {
       setStatus("No recent games found", { severity: "warning" });
       return;
     }
-    return await importLatestGame(latest, handoff);
+    return await importLatestGame(latest, { handoff });
   } catch (error) {
     if (handoff.isCurrent()) setStatusError(error.message);
   } finally {
@@ -78,19 +79,16 @@ export async function fetchMyLichessGame(accountId = null) {
   }
 }
 
-// The full latest game (with PGN), or null when Lichess does not answer: the
-// import then fetches it itself.
-function fetchLatestGame() {
-  return latestLichessGame().catch(() => null);
-}
-
-// Both entry points import the same full response. A light hint can become
-// outdated while its PGN is fetched; players, identity and text must travel together.
-export async function importLatestGame(game, context = null) {
-  if (!game?.has_game) return false;
-  const handoff = context || latestGameHandoff();
+// Claim the source before awaiting the notice, so a newer choice wins.
+export async function importLatestGame(game, { handoff = latestGameHandoff(), prefetch } = {}) {
   try {
-    if (!game.pgn) game = await latestLichessGame();
+    if (!game?.has_game) return false;
+    if (prefetch) {
+      const ready = await prefetch;
+      if (!handoff.isCurrent()) return false;
+      if (ready) game = ready;
+    }
+    if (!game.pgn) game = await lichessGames.forNotice(game);
     if (!handoff.isCurrent()) return false;
     const pgn = game.pgn || "";
     if (!game.has_game || !pgn.trim()) {

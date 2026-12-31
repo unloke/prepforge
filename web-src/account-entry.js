@@ -497,7 +497,7 @@ function showNewGameWidget(game) {
     `${game.result ? " · " + game.result : ""}`;
   // The probe skipped the move text: fetch it while the card is up, so Analyze
   // opens on the game at once instead of waiting on Lichess after the click.
-  const full = analyzeEntry?.fetchLatestGame();
+  const full = lichessGames.forNotice(game).catch(() => null);
   // Auto-dismiss after ~45s of being ignored; hover keeps it alive. Closing it
   // any way marks the game seen so the watcher doesn't re-surface it.
   const card = notices.show(sub, {
@@ -519,7 +519,7 @@ function showNewGameWidget(game) {
           switchView("analyze");
           // The same import Analyze's "Last game" runs: one path, so the board is
           // oriented for this game and the game is acknowledged the same way.
-          await analyzeEntry?.importLatestGame((await full) || game);
+          await analyzeEntry?.importLatestGame(game, { prefetch: full });
         },
       },
     ],

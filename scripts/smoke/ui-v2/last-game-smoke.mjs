@@ -129,7 +129,10 @@ async function openPage() {
       const name = decodeURIComponent(url.pathname.split("/").pop());
       const light = url.searchParams.get("moves") === "false";
       if (light) state.lightCalls += 1;
-      else state.fullCalls += 1;
+      else if (Number(url.searchParams.get("max")) === 1 + VARIANT_SLACK) {
+        state.fullCalls += 1;
+        await state.fullGate;
+      }
       const fail = state.fail[name];
       if (fail?.count > 0 && (fail.light === undefined || fail.light === light)) {
         fail.count -= 1;
@@ -501,17 +504,22 @@ async function scenarioErrorRecovery() {
 
 async function scenarioCanonicalFullGame() {
   const { page, state, errors } = await openPage();
-  // Finished an hour ago: the silent baseline, not a just-finished game.
-  state.latest = game('ffbase01', 'me_user', 'old_opponent', 'me_user', 60);
+  state.fail = {};
+  state.accounts = { me_user: [game("ffbase01", "me_user", "old_opponent", "me_user", 60)] };
   await goAnalyze(page);
   await waitForBaseline(state);
-  state.latest = game('ffhint01', 'me_user', 'hint_opponent', 'me_user');
+  state.accounts.me_user.push(game("ffhint01", "me_user", "hint_opponent", "me_user", 1));
+  // Hold the export until the card is visible and a second game has finished.
+  // Both games remain in the feed, newest first, regardless of browser speed.
+  let release;
+  state.fullGate = new Promise(resolve => { release = resolve; });
   await returnToTab(page);
-  await page.locator('#notices .notice', { hasText: 'You just finished a game!' }).waitFor();
-  // The card fetched its game's moves when it appeared: a newer game finishing
-  // before the click does not swap what the card opens.
-  state.latest = game('ffnew002', 'new_opponent', 'alt_handle', 'alt_handle');
-  await clickNudgeAnalyze(page, 'ffhint01');
+  await waitForNudge(page);
+  await waitUntil(() => state.fullCalls > 0, 20_000, "card prefetch before click");
+  state.accounts.me_user.push(game("ffnew002", "new_opponent", "me_user", "me_user", 0));
+  release();
+  await clickNudgeAnalyze(page, "ffhint01");
+  await waitUntil(() => state.seenPosts.length > 0, 20_000, "card acknowledgement");
   check('F1 the card opens the game it names', (await page.locator('#pgn-input').inputValue()).includes('ffhint01'));
   check('F2 that game is oriented for White', await orientation(page) === ORIENT_FIRST.white, await orientation(page));
   check('F3 the card acknowledges its game exactly once', JSON.stringify(state.seenPosts) === JSON.stringify(['ffhint01']), state.seenPosts);
