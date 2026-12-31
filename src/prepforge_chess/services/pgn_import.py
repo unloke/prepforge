@@ -5,7 +5,7 @@ from typing import List, Optional
 
 from prepforge_chess.core import pgn as pgn_format
 from prepforge_chess.core.chess_core import ChessCore
-from prepforge_chess.core.models import Game, MoveSource
+from prepforge_chess.core.models import AnalysisResult, Game, MoveSource
 from prepforge_chess.storage import codec
 from prepforge_chess.storage.ports import GameStore
 
@@ -86,7 +86,7 @@ class PgnImportService:
             status.error = "No moves found. It doesn't look like a valid PGN."
         return status
 
-    def keep(self, game: Game, owner_user_id: Optional[str]) -> str:
+    def keep(self, game: Game, owner_user_id: Optional[str], result: Optional[AnalysisResult] = None) -> str:
         """Store a game and return its id, which is the stored one's when the owner
         has it already."""
-        return self.repository.save_imported_game(game, owner_user_id, codec.import_signature(game))
+        return self.repository.save_imported_game(game, owner_user_id, codec.import_signature(game), result)

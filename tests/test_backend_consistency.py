@@ -73,6 +73,7 @@ def test_analysis_late_old_save_keeps_latest_summary_and_moves_together(repo, ba
     loaded = repo.load_latest_analysis_result(game.id, owner_user_id=tid("owner"))
     assert loaded.summary == {"best": 1}
     assert loaded.move_results[0].classification is MoveClassification.BEST
+    assert repo.count_trimable_analyses(1) == 0
 
 
 def test_maximum_batch_receipt_round_trips_beyond_4000_characters(repo):
@@ -294,16 +295,24 @@ def test_concurrent_pgn_import_returns_one_game(repo, monkeypatch):
 
     monkeypatch.setattr(repo, "existing_move_signature_ids", synchronized_read)
 
-    def import_game():
+    now = datetime.now(timezone.utc)
+
+    def import_game(index):
         service = PgnImportService(repo)
         (read,) = service.look_up(service.parse_text("1. e4 e5 *"), tid("owner"))
-        return service.keep(read.game, tid("owner"))
+        game = read.game
+        result = AnalysisResult(game.id, now + timedelta(seconds=index), "engine", 12, game.moves, {"best": index})
+        kept = service.keep(game, tid("owner"), result)
+        assert kept == result.game_id
+        return kept
 
     with ThreadPoolExecutor(2) as pool:
-        futures = [pool.submit(import_game) for _ in range(2)]
+        futures = [pool.submit(import_game, i) for i in range(2)]
         results = [future.result() for future in futures]
     assert results[0] == results[1]
     assert [game.id for game in repo.list_games(tid("owner"))] == results[:1]
+    assert repo.count_analysis_snapshots() == 1
+    assert repo.load_latest_analysis_result(results[0], owner_user_id=tid("owner")).summary == {"best": 1}
 
 
 def test_first_seen_from_concurrent_tabs_keeps_highest_revision(repo):

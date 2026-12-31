@@ -81,6 +81,7 @@ class GameStore(Protocol):
     ) -> None: ...
     def save_imported_game(
         self, game: Game, owner_user_id: Optional[str], signature: str,
+        result: Optional[AnalysisResult] = None,
     ) -> str: ...
     def load_game(
         self, game_id: str, owner_user_id: Optional[str] = None, *, render_pgn: bool = False,

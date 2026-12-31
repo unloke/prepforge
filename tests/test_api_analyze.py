@@ -326,11 +326,12 @@ def test_a_failed_insert_never_shows_its_statement(client, monkeypatch):
     def fail(*_args, **_kwargs):
         raise RuntimeError("INSERT INTO games (id, white) VALUES (...)")
 
-    monkeypatch.setattr(WorkspaceRepository, "save_imported_game", fail)
+    monkeypatch.setattr(WorkspaceRepository, "_save_analysis", fail)
     monkeypatch.setattr(client._transport, "raise_server_exceptions", False)
     _register(client, "insert@example.com")
     r = _classify_save(client, _prepare(client))
     assert r.status_code == 500 and "INSERT" not in r.text
+    assert client.get("/api/account/export").json()["games"] == []
 
 
 def test_classify_save_needs_a_game(client):

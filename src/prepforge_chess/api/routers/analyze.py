@@ -276,10 +276,11 @@ def save_review(
         # readable-4xx contract (D-03).
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    if game_id is None:  # kept with its first review
-        game.id = result.game_id = archive.keep(game, owner)
     result.save_id = str(body.request_id)
-    repo.save_game(game, result, owner_user_id=owner)
+    if game_id is None:
+        archive.keep(game, owner, result)
+    else:
+        repo.save_game(game, result, owner_user_id=owner)
 
     payload = analysis_result_to_payload(result)
     return payload
