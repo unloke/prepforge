@@ -5,7 +5,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 import os, tempfile
-ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..")
+ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),"..")
 R=os.path.join(ROOT,"node_modules","@fontsource-variable","")
 TMP=os.path.join(tempfile.mkdtemp(),"x.ttf")
 def font(p,w):

@@ -24,15 +24,14 @@ export const WHITE = "BPPRQBPPRPPPNPNK", BLACK = "RPPQBPPRPPPPNBNK"; // who each
 const REACH = 1700, SURE = 0.5; // how far a scroll goes, in px, before it takes the visitor along, and where on the way that is
 const TIGHT = 20; // thousandths of an em taken out between letters
 const LETTERS = LINES.map(({ text }) => [...text].filter((ch) => ch !== " "));
-const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
-export function mountLibraryIntro(host, { board, title, titleAt = () => null, black = () => false, onCall = () => {}, onWay = () => {}, onBoard = () => {}, onLeave = () => {}, seed = 1 + Math.floor(Math.random() * 2e9) }) {
+export function mountLibraryIntro(host, { board, title, titleAt = () => null, black = () => false, onCall = () => {}, onBoard = () => {}, onLeave = () => {} }) {
   const root = document.createElement("div");
   root.className = "intro";
-  root.innerHTML = html`<h1 class="visually-hidden">${LINES.map(({ text }) => text).join(". ")}</h1><canvas aria-hidden="true"></canvas><button type="button" class="intro-go" data-testid="intro-go" aria-label="${title}"></button><span class="intro-title" aria-hidden="true">${title}<svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></span><span class="intro-name" aria-hidden="true"></span>`;
+  root.innerHTML = html`<h1 class="visually-hidden">${LINES.map(({ text }) => text).join(". ")}</h1><canvas aria-hidden="true"></canvas><button type="button" class="intro-go" data-testid="intro-go" aria-label="${title}"></button><span class="intro-title" aria-hidden="true">${title}<svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></span>`;
   host.append(root);
-  const canvas = root.querySelector("canvas"), ctx = canvas.getContext("2d"), go = root.querySelector(".intro-go"), label = root.querySelector(".intro-title"), arrow = label.querySelector("svg"), named = root.querySelector(".intro-name");
-  const clock = createClock(canvas), rand = seeded(seed);
+  const canvas = root.querySelector("canvas"), ctx = canvas.getContext("2d"), go = root.querySelector(".intro-go"), label = root.querySelector(".intro-title"), arrow = label.querySelector("svg");
+  const clock = createClock(canvas), rand = Math.random;
 
   // ----- Shapes ---------------------------------------------------------------
 
@@ -75,8 +74,8 @@ export function mountLibraryIntro(host, { board, title, titleAt = () => null, bl
 
   // What the parts of the intro share: its size, the letters and the hand.
   const page = { W: 0, H: 0, F: 60, dpr: 1, grid: null, text: null, now: 0, ms: 16, way: 0, tokens, lines, rows, ptr, rand, rowAt };
-  const acts = createActs(page), [army, , snap, lens, crew] = acts, quiet = createRest(page, acts, named);
-  const { draw, pose, paintLabel, readInks } = createPaint(page, { ctx, acts, label, arrow });
+  const acts = createActs(page), [army, , snap, lens, crew] = acts, quiet = createRest(page);
+  const { draw, paintLabel, readInks } = createPaint(page, { ctx, acts, label, arrow });
 
   // ----- Where everything stands ----------------------------------------------
 
@@ -122,7 +121,6 @@ export function mountLibraryIntro(host, { board, title, titleAt = () => null, bl
     page.grid.title = head ? { x: head.left - box.left, y: head.top - box.top + head.height / 2, size: parseFloat(style.fontSize) } : { x: pad, y: 20, size: 30 };
     goalsReady();
     Object.assign(go.style, { left: `${page.text.x - 14}px`, top: `${page.text.y - 28}px`, height: "56px", width: `${label.offsetWidth / parseFloat(getComputedStyle(label).fontSize) * page.text.size + 28}px` });
-    Object.assign(named.style, tall ? { top: `${page.text.y + 27}px`, left: `${pad}px`, right: "auto" } : { top: `${page.text.y}px`, left: "auto", right: `${pad}px` });
     paintLabel();
     return true;
   }
@@ -137,14 +135,13 @@ export function mountLibraryIntro(host, { board, title, titleAt = () => null, bl
     if (!seen) { readInks(); if (!layout()) return; seen = true; enter(); }
     page.ms = ms;
     if (scroll.on && page.now - scroll.last > 240) scroll.on = false;
-    if (scroll.on) { followScroll(ms); onWay(page.way); paintLabel(); }
+    if (scroll.on) { followScroll(ms); paintLabel(); }
     else if (toward !== page.way) {
       // Turned round on the way, it slows down before it goes back.
       pace += (Math.sign(toward - page.way) - pace) * (1 - Math.exp(-ms / 110));
       page.way = clamp(page.way + pace * ms / WAY_MS, 0, 1);
       if (Math.abs(toward - page.way) < 0.002 || stillMotion()) page.way = toward;
       if (page.way === toward) pace = 0;
-      onWay(page.way);
       paintLabel();
       if (page.way === 1 && !arrived) arrive();
     }
@@ -342,11 +339,8 @@ export function mountLibraryIntro(host, { board, title, titleAt = () => null, bl
   sized.observe(root);
   const halt = clock.every((t) => { frame(t); return true; });
   return {
-    leave, back,
+    back,
     repaint() { readInks(); restful = 0; if (seen && !arrived) { draw(); paintLabel(); } },
     stop() { halt(); sized.disconnect(); root.remove(); },
-    // For tests: where every letter is drawn.
-    poses: () => tokens.map((t) => { const p = pose(t); return [p.x, p.y, t.hidden ? 0 : p.size, p.m]; }),
-    get state() { return { way: page.way, toward, entering: !!entering, line: called, F: page.F }; },
   };
 }

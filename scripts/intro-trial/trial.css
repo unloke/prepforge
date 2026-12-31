@@ -1,7 +1,0 @@
-#view-dashboard { --page-visibility: visible; position: relative; }
-.is-intro .opening-start > * { opacity: 0; }
-.opening-start > :not(.start-head), .start-tools { transition: opacity 260ms linear, translate 420ms var(--ease-out); }
-.is-intro .opening-start > :not(.start-head), .is-intro .start-tools { translate: 0 14px; }
-.tab :is(svg, .nav-label, span) { transition: color var(--dur-fast), translate 260ms var(--ease-out), scale 260ms var(--ease-out); }
-.tab.is-called { color: var(--accent-text); }
-.tab.is-called svg { translate: 0 -2px; scale: 1.22; }

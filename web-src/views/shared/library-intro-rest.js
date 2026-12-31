@@ -11,7 +11,7 @@ import { lerp } from "./stage.js";
 // one thing to watch, and what makes it new is the chess.
 
 const FAMILY = 4; // openings that begin alike, before another first move is made
-const ODD = /Damiano|Wayward|Latvian|Elephant|Englund|Owen|Blackmar|Snake|^(Open|Closed) Game|^Indian/; // jokes, and names that say too little
+const ODD = /Damiano|Wayward|Latvian|Elephant|Englund|Owen|Blackmar|Snake|^(Open|Closed) Game|^Indian/; // jokes, and mere beginnings of the others
 
 // The app's quiet openings that are short enough to read.
 export const shortOpenings = () => OPENINGS.filter(({ name, line }) => !ODD.test(name) && line.length > 1 && line.length < 6 && !line.some((san) => /[x+O]/.test(san)));
@@ -22,7 +22,7 @@ export function movesOf(line) {
 }
 const alike = (sans, moves) => { let n = 0; while (moves[n] && moves[n].san === sans[n]) n++; return n; };
 
-export function createRest(page, acts, named) {
+export function createRest(page) {
   const { tokens, lines, rows, rand } = page;
   const between = (a, b) => a + rand() * (b - a), one = (list) => list[Math.floor(rand() * list.length)];
   let book = null, unseen = [], last = null, show = null, wait = 0, line = [], board = new Map();
@@ -49,7 +49,7 @@ export function createRest(page, acts, named) {
   // ----- What is played --------------------------------------------------------
 
   const stepsOf = ({ kind, from, to }) => (/p/i.test(kind) ? Math.abs(from[1] - to[1]) : 1);
-  function* play({ name, line: sans }) {
+  function* play({ line: sans }) {
     const moves = movesOf(sans);
     for (const move of moves.slice(line.length)) {
       const old = board.get(move.from), tile = squareFor(move.to), man = old?.man || manFor(move.kind, tile);
@@ -60,10 +60,7 @@ export function createRest(page, acts, named) {
       yield go(man, tile, { steps: stepsOf(move), ready: one([300, 360, 420, 900]) });
       if (line.length < moves.length) yield between(360, 1000);
     }
-    named.textContent = name;
-    named.classList.add("is-on");
     yield between(2100, 2900);
-    named.classList.remove("is-on");
   }
   function* takeBack(to) {
     while (line.length > to) {
@@ -111,7 +108,6 @@ export function createRest(page, acts, named) {
     // Everybody home at once, from wherever they are.
     stop(rest = 3200) {
       for (const t of tokens) { t.post = null; t.tile = false; }
-      named.classList.remove("is-on");
       board = new Map(); line = []; show = null; wait = 0;
       quiet.at = page.now + rest;
     },

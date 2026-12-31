@@ -4,6 +4,8 @@
 //     the button or a scroll that is clearly meant leads to the board
 //   - the button (also from the keyboard) leads to a board that can be played
 //   - Library leads back to the text, unless the visitor has made a move
+//   - every page in the navigation opens from the text, also with a finger on the
+//     letters just before, and Library leads back to it
 //   - deep links, signing in and reduced motion
 // Part of `npm run smoke:ui-v2`. Requires `npm run build` first.
 import { createServer } from "node:http";
@@ -40,7 +42,7 @@ const answer = (path, signedIn) => {
 };
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 async function visit(size, { signedIn = false, reducedMotion = "no-preference", hash = "", side = "" } = {}) {
-  const page = await browser.newPage({ viewport: SIZES[size], reducedMotion });
+  const page = await browser.newPage({ viewport: SIZES[size], reducedMotion, hasTouch: size === "phone" });
   page.setDefaultTimeout(20000);
   if (side) await page.addInitScript((value) => localStorage.setItem("prepforge.start_side", value), side);
   await page.route("**/api/**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(answer(new URL(route.request().url()).pathname, signedIn)) }));
@@ -101,6 +103,32 @@ const scenarios = {
     await page.locator('[data-start="back"]:not([disabled])').waitFor();
     await goTo(page, "dashboard");
     check(!(await isText(page)), "a move of the visitor's own must not be thrown away");
+    await page.close();
+  },
+  async pages(size, check) {
+    const page = await visit(size), phone = size === "phone", press = (it) => (phone ? it.tap() : it.click());
+    const nav = page.locator(phone ? "#app-tabbar" : "#app-rail"), canvas = page.locator(".intro canvas");
+    const sheet = (to) => async () => { await press(nav.locator("#more-nav-btn")); await press(page.locator(`#more-sheet [data-nav-mirror="${to}"]`)); };
+    const tab = (to) => () => press(nav.locator(`[href="#/${to}"]`));
+    const ways = phone
+      ? { train: tab("train"), analyze: tab("analyze"), games: tab("games"), scout: sheet("replay:scout"), teams: sheet("teams"), settings: sheet("settings") }
+      : Object.fromEntries(["build", "analyze", "train", "games", "scout", "teams", "settings"].map((to) => [to, tab(to)]));
+    await text(page);
+    for (const [n, [to, go]] of Object.entries(ways).entries()) {
+      // The first while the lines come in, one while the letters play, the others with the letters still moving.
+      if (n === 1) await page.waitForTimeout(9000);
+      else if (n) await (phone ? canvas.tap({ position: { x: 180, y: 90 * n } }) : canvas.click({ position: { x: 500, y: 110 * n } }));
+      await go();
+      const view = to === "games" || to === "scout" ? "replay" : to;
+      await page.locator(`#view-${view}.is-active`).waitFor().catch(() => check(false, `${to} should open`));
+      check(await page.evaluate(() => location.hash) === `#/${to}`, `the address should be that of ${to}`);
+      check(!(await page.locator(".intro").isVisible()), `the text must not lie over ${to}`);
+      // Analyze has a bar of its own on a phone; its views button raises this one.
+      if (phone && to === "analyze") await press(page.locator("#view-analyze [data-phone-nav]"));
+      await tab("")();
+      await text(page);
+      check(await page.locator("#view-dashboard.is-active").count() === 1 && await isText(page), `Library should lead back to the text from ${to}`);
+    }
     await page.close();
   },
   async "deep link"(size, check) {

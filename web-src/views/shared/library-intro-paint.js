@@ -250,5 +250,5 @@ export function createPaint(page, { ctx, acts: [, , snap, lens, crew], label, ar
     arrow.style.opacity = 1 - smooth(page.way * 5);
     arrow.style.transform = `translateX(${smooth(page.way * 5) * 60}px)`;
   }
-  return { draw, pose, paintLabel, readInks };
+  return { draw, paintLabel, readInks };
 }

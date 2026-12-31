@@ -5,8 +5,6 @@
 .intro-title:not([style]) { opacity: 0; }
 .intro-title { position: absolute; top: 0; left: 0; display: inline-flex; align-items: center; gap: 0.35em; font: 400 40px/1.08 var(--serif); letter-spacing: -0.02em; white-space: nowrap; transform-origin: 0 0; pointer-events: none; will-change: transform; }
 .intro-title svg { width: 0.72em; height: 0.72em; fill: none; stroke: currentcolor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: translate var(--dur) var(--ease-out); }
-.intro-name { position: absolute; translate: 0 -50%; color: var(--muted); font: 400 clamp(15px, 1.5vw, 20px)/1.2 var(--serif); opacity: 0; transition: opacity var(--dur-slow) linear; pointer-events: none; }
-.intro-name.is-on { opacity: 1; }
 .intro-go { position: absolute; border: 0; background: none; border-radius: var(--radius); cursor: pointer; }
 .intro-go:hover + .intro-title svg { translate: 0.18em 0; }
 .intro-go:focus-visible { outline: 2px solid var(--accent); }
