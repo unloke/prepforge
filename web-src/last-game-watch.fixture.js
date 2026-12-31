@@ -71,7 +71,7 @@ function watchHarness({ latestSequence = [], accounts = [{ id: "a1", username: "
     ...asSlices(appState), notices,
     window: win, document: doc,
     api: (...args) => slots.api(...args),
-    lichessGames: { abandon: vi.fn(), status: async (ids) => { // the shared reader: text, or a throw
+    lichessGames: { forNotice: vi.fn(async game => game), abandon: vi.fn(), status: async (ids) => { // the shared reader: text, or a throw
       const resp = await slots.status(`https://lichess.org/api/users/status?ids=${ids}`, { cache: "no-store" });
       if (!resp.ok) throw Object.assign(new Error(`HTTP ${resp.status}`), resp.status === 429 ? { retryInMs: 60_000 } : {});
       return JSON.stringify(await resp.json());

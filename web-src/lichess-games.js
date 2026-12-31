@@ -142,10 +142,11 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
   // The training watcher and the Analyze card can ask for the same game
   // on the same tick. Share only outstanding, non-cancellable exports.
   const pending = new Map();
-  function readGames(username, count, moves, wanted, signal) {
+  function readGames(username, count, moves, wanted, { signal, id = "" } = {}) {
     const extra = moves ? { moves: "true", pgnInJson: "true" } : { moves: "false" };
     const url = gameExportUrl(username, count + VARIANT_SLACK, extra);
-    const consume = (resp) => pickGames(resp, count, wanted), key = `${wanted === isStandard} ${url}`;
+    const consume = (resp) => pickGames(resp, count, id ? game => game.id === id && wanted(game) : wanted);
+    const key = `${wanted === isStandard} ${id} ${url}`;
     if (signal) return read(url, "application/x-ndjson", signal, consume);
     if (!pending.has(key)) {
       pending.set(key, read(url, "application/x-ndjson", undefined, consume).finally(() => pending.delete(key)));
@@ -153,8 +154,16 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
     return pending.get(key);
   }
 
+  // A notice already knows its game and account. A newer result may be
+  // ahead of it in the export by the time the queued request runs.
+  async function forNotice(game) {
+    const [match] = await readGames(game.source_account, 1, true, isAnalyzable, { id: game.lichess_id });
+    if (!match?.pgn?.trim()) throw new Error("Could not load this game. Import its PGN to analyze it.");
+    return { ...game, pgn: match.pgn };
+  }
+
   async function recentPgn(username, count, { signal } = {}) {
-    const games = await readGames(username, count, true, isStandard, signal);
+    const games = await readGames(username, count, true, isStandard, { signal });
     return games.map((game) => {
       if (!game.pgn) throw new Error("Missing Lichess game PGN");
       const end = isoFromMs(game.lastMoveAt);
@@ -179,7 +188,7 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
   // account's older game would open the wrong game, so it throws instead.
   async function newest(usernames, { moves = false, signal, heads } = {}) {
     const names = [...new Set((usernames || []).map((name) => String(name || "").trim()).filter(Boolean))];
-    const reads = await Promise.allSettled(names.map(name => readGames(name, 1, moves, isAnalyzable, signal)));
+    const reads = await Promise.allSettled(names.map(name => readGames(name, 1, moves, isAnalyzable, { signal })));
     const failed = reads.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
     let best = null;
@@ -223,7 +232,7 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
     return read(`https://lichess.org/api/users/status?ids=${ids}`, "application/json");
   }
 
-  return { recentPgn, recentSources, newest, probe, status, abandon };
+  return { recentPgn, recentSources, newest, probe, forNotice, status, abandon };
 }
 
 export const lichessGames = createLichessGames();

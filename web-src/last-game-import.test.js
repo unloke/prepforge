@@ -30,7 +30,7 @@ function importHarness({ pgn = '[White "me"]\n[Black "them"]\n\n1. e4 e5 *', whi
     currentOwnerId: () => appState.accountUserId,
     holdNewGameNudge: vi.fn(() => vi.fn()),
     lastGameNames: vi.fn(() => ["me"]), switchView: vi.fn(),
-    api, latestLichessGame: api,
+    api, latestLichessGame: api, lichessGames: { forNotice: api },
     setStatus: vi.fn(),
     setStatusError: vi.fn(),
     markLichessSeen: vi.fn(async () => { order.push("seen"); }),
@@ -80,7 +80,7 @@ describe("importLatestGame", () => {
     const h = importHarness({ id: "g-light" });
     h.game.pgn = "";
     await h.run(h.game);
-    expect(h.deps.api).toHaveBeenCalledWith();
+    expect(h.deps.api).toHaveBeenCalledWith(h.game);
     expect(h.input.value).toContain("[White");
   });
 
@@ -102,15 +102,15 @@ describe("importLatestGame", () => {
     expect(h.deps.markLichessSeen).not.toHaveBeenCalled();
     expect(h.deps.runAnalysis).not.toHaveBeenCalled();
   });
-  it('uses the full response metadata when the latest game changes during the fetch', async () => {
-    const h = importHarness();
-    const newer = { ...h.game, lichess_id: 'g2', white: 'opponent2', black: 'alt', source_account: 'alt', pgn: '[White "opponent2"]\n[Black "alt"]\n\n1. d4 d5 *' };
-    h.game.pgn = '';
-    h.deps.api.mockResolvedValueOnce(newer);
-    expect(await h.run(h.game)).toBe(true);
-    expect(h.input.value).toBe(newer.pgn);
-    expect(h.deps.orientAnalysisForSelf).toHaveBeenCalledWith('opponent2', 'alt', ['alt']);
-    expect(h.deps.markLichessSeen).toHaveBeenCalledExactlyOnceWith('g2');
+  it("ignores a pending card prefetch after another source is selected", async () => {
+    const h = importHarness(), pending = deferred(), full = { ...h.game };
+    h.game.pgn = "";
+    const importing = h.run(h.game, { prefetch: pending.promise });
+    h.supersede();
+    pending.resolve(full);
+    expect(await importing).toBe(false);
+    expect(h.input.value).toBe("");
+    expect(h.deps.markLichessSeen).not.toHaveBeenCalled();
   });
 
   it('does not acknowledge or analyze a rejected PGN', async () => {
