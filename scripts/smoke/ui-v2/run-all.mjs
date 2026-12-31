@@ -27,6 +27,8 @@ const KILL_GRACE_MS = 10_000;
 // workspace (the Build view).
 const SUITE = [
   ["Library", "library-viewport-smoke.mjs"],
+  // The visitor's Library: a small scroll is given back, the button leads to the board.
+  ["Library intro", "library-intro-smoke.mjs"],
   ["Repertoire", "build-viewport-smoke.mjs"],
   // The dock options popover left open across the phone breakpoint.
   ["Dock options", "build-dock-options-smoke.mjs"],

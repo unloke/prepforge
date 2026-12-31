@@ -162,7 +162,8 @@ async function clickTab(page, view) {
   const { page, apiCalls, errors } = await openPage({ handler: guestHandler });
   await page.goto(base, { waitUntil: "domcontentloaded" });
   // Wait for the start itself: a fixed sleep raced the boot on slow runners.
-  await page.waitForSelector('[data-testid="library-start"] [data-start="go"]', { timeout: 15000 }).catch(() => {});
+  await page.locator('[data-testid="intro-go"]').click({ timeout: 15000 }).catch(() => {});
+  await page.waitForSelector('#view-dashboard:not([data-intro]) [data-testid="library-start"] [data-start="go"]', { timeout: 15000 }).catch(() => {});
   check(S, (await page.locator('[data-testid="library-start"] .btn.primary:visible').count()) === 1, "signed-out Library should offer one primary: start the picked opening");
   check(S, !(await page.locator("#view-dashboard .lib-list").isVisible()), "signed-out Library should show no empty table");
   check(S, !(await page.locator("#dashboard-today").isVisible()), "signed-out Library should show no Today strip");

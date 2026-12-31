@@ -68,6 +68,7 @@
 .start-stage { display: none; }
 #view-dashboard[data-start] .start-stage { display: grid; height: calc(100dvh - 36px); }
 #view-dashboard[data-start] .lib { display: none; }
+#view-dashboard[data-intro="loading"] .start-stage { visibility: hidden; }
 .start-stage .board-area { padding-inline-start: var(--board-rail-w); }
 .start-stage .opening-start { align-self: center; overflow: hidden auto; max-height: 100%; }
 

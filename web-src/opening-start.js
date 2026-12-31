@@ -217,6 +217,8 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
     },
     play,
     stop,
+    get side() { return side; },
+    get begun() { return game.history().length > 0; },
     resume() {
       if (left.length && !timer) draw({ heard: false });
     },
