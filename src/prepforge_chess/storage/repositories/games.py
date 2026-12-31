@@ -46,9 +46,8 @@ class GameRepository(EvaluationRepository):
     ) -> None:
         """Persist a game, or the analysis of a stored one, in one transaction.
 
-        An analysis is one row: the snapshot holds every grade, comment and
-        evaluation the app reads back, so nothing is written per move or per
-        position. A re-save never reassigns an existing owner.
+        Imported notes belong to the game. Grades, generated comments and
+        evaluations live in one analysis snapshot. A re-save preserves ownership.
         """
         now = datetime.now(timezone.utc)
         uci_blob = codec.game_uci_blob(game)
@@ -82,9 +81,8 @@ class GameRepository(EvaluationRepository):
                 ),
                 coalesce_cols=("owner_user_id",),
             )
-            if result is None:
-                self._save_move_notes(conn, game)
-            else:
+            self._save_move_notes(conn, game)
+            if result is not None:
                 self._save_analysis(conn, result)
 
     def save_imported_game(

@@ -158,5 +158,3 @@ def test_an_editors_delta_is_signed_with_their_role(client):
     reply = build_edit(editor, "add-moves", {"repertoire_id": rep, "since": since, "moves": [
         {"tempId": "tmp-x-1", "parentRef": root, "uci": "g1f3"}]}).json()
     assert reply["nodes"] and reply["role"] == "edit"
-
-
