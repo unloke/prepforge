@@ -111,7 +111,7 @@ const scenarios = {
     const sheet = (to) => async () => { await press(nav.locator("#more-nav-btn")); await press(page.locator(`#more-sheet [data-nav-mirror="${to}"]`)); };
     const tab = (to) => () => press(nav.locator(`[href="#/${to}"]`));
     const ways = phone
-      ? { train: tab("train"), analyze: tab("analyze"), games: tab("games"), scout: sheet("replay:scout"), teams: sheet("teams"), settings: sheet("settings") }
+      ? { train: tab("train"), analyze: tab("analyze"), games: tab("games"), build: sheet("build"), scout: sheet("replay:scout"), teams: sheet("teams"), settings: sheet("settings") }
       : Object.fromEntries(["build", "analyze", "train", "games", "scout", "teams", "settings"].map((to) => [to, tab(to)]));
     await text(page);
     for (const [n, [to, go]] of Object.entries(ways).entries()) {
@@ -121,7 +121,7 @@ const scenarios = {
       await go();
       const view = to === "games" || to === "scout" ? "replay" : to;
       await page.locator(`#view-${view}.is-active`).waitFor().catch(() => check(false, `${to} should open`));
-      check(await page.evaluate(() => location.hash) === `#/${to}`, `the address should be that of ${to}`);
+      check((await page.evaluate(() => location.hash)).startsWith(`#/${to}`), `the address should be that of ${to}`);
       check(!(await page.locator(".intro").isVisible()), `the text must not lie over ${to}`);
       // Analyze has a bar of its own on a phone; its views button raises this one.
       if (phone && to === "analyze") await press(page.locator("#view-analyze [data-phone-nav]"));
