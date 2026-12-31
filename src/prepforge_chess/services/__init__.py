@@ -2,15 +2,13 @@
 
 from prepforge_chess.services.analysis_report import AnalysisReportBuilder
 from prepforge_chess.services.opening_builder import CreateRepertoireRequest, OpeningBuilderService
-from prepforge_chess.services.pgn_import import PgnImportOptions, PgnImportResult, PgnImportService
+from prepforge_chess.services.pgn_import import PgnImportService
 from prepforge_chess.services.repertoire_export import RepertoireExportService
 
 __all__ = [
     "AnalysisReportBuilder",
     "CreateRepertoireRequest",
     "OpeningBuilderService",
-    "PgnImportOptions",
-    "PgnImportResult",
     "PgnImportService",
     "RepertoireExportService",
 ]

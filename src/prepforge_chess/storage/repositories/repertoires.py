@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
 from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.engine import Connection
+from prepforge_chess.core.limits import MAX_MOVES, MAX_NAME_CHARS, MAX_NOTE_CHARS, check_size
 from prepforge_chess.core.models import Color, EngineEvaluation, MoveSource, OpeningNode, Repertoire
 from prepforge_chess.storage import codec
 from prepforge_chess.storage import sa_tables as t
@@ -15,6 +16,7 @@ from prepforge_chess.storage.grants import grant_holds, granted_to
 from prepforge_chess.storage.prep_trees import first_choices, prep_scope
 from prepforge_chess.storage.repositories.common import _bool_to_int, _insert, _int_to_bool, _json_dump, _json_load, _upsert
 from prepforge_chess.storage.repositories.evaluations import EvaluationRepository
+from prepforge_chess.storage.repositories.settings import ACTIVITY_SEEN
 from prepforge_chess.storage.repositories.training import TrainingRepository
 
 
@@ -43,12 +45,13 @@ class RepertoireQuotaExceeded(RuntimeError):
 # this reloads the tree instead of catching up op by op.
 OPS_KEPT = 100
 OPS_TRIM_EVERY = 20
+# A deleted line is logged whole, so the log is held to a size as well.
+OPS_KEPT_CHARS = 500_000
 # Conversation is logged beside the edits but counted apart, so that a busy one
 # never pushes an edit out of what its owner can still restore.
 DISCUSSION_OPS = ("discussion", "discussion_update")
 
 _NODE_IN_CHUNK = 400
-_NODE_UPSERT_CHUNK = 40
 
 _OP_NODE_DEFAULTS: Dict[str, Any] = {
     "parent_id": None,
@@ -203,14 +206,22 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             op["discussion_id"] = discussion_id
         if reverted_revision is not None:
             op["reverted_revision"] = reverted_revision
+        op_json = _json_dump({key: value for key, value in op.items() if value})
         conn.execute(t.repertoire_ops.insert().values(
             repertoire_id=repertoire_id, revision=current, actor_user_id=self.op_actor,
             client_id=self.op_client, kind=self.op_kind,
-            op_json=_json_dump({key: value for key, value in op.items() if value}),
+            op_json=op_json,
             created_at=datetime.now(timezone.utc),
         ))
-        if current % OPS_TRIM_EVERY == 0:
+        if current % OPS_TRIM_EVERY == 0 or len(op_json) * OPS_TRIM_EVERY > OPS_KEPT_CHARS:
             ops = t.repertoire_ops.c
+            newer = select(
+                ops.revision, func.sum(func.length(ops.op_json)).over(order_by=ops.revision.desc()).label("size"),
+            ).where(ops.repertoire_id == repertoire_id).subquery()
+            conn.execute(delete(t.repertoire_ops).where(
+                ops.repertoire_id == repertoire_id, ops.revision < current,
+                ops.revision.in_(select(newer.c.revision).where(newer.c.size > OPS_KEPT_CHARS)),
+            ))
             for one_sort in (ops.kind.in_(DISCUSSION_OPS), ops.kind.not_in(DISCUSSION_OPS)):
                 mine = (ops.repertoire_id == repertoire_id) & one_sort
                 beyond = select(ops.revision).where(mine).order_by(ops.revision.desc()).offset(OPS_KEPT).limit(1)
@@ -267,6 +278,8 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         """``max_owned`` caps how many repertoires the owner may hold once this
         one is saved. The count runs inside the write transaction, after the
         insert, so two concurrent creates cannot both pass a stale count."""
+        check_size("A name", len(repertoire.name), MAX_NAME_CHARS, "characters")
+        check_size("A note", len(repertoire.notes or ""), MAX_NOTE_CHARS, "characters")
         now = datetime.now(timezone.utc)
         self.op_actor = self.op_actor or owner_user_id
         with self.engine.begin() as conn:
@@ -308,6 +321,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             rows = self._build_opening_node_rows(
                 conn, repertoire.root_node.walk(), repertoire.color, pos_cache
             )
+            check_size("A repertoire", len(rows) - 1, MAX_MOVES, "moves")
             self._upsert_opening_node_rows(conn, rows)
             self.bump_revision(conn, repertoire.id, reset=True)
 
@@ -381,6 +395,10 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             for node in nodes:
                 if node.repertoire_id != repertoire_id:
                     raise ValueError("node belongs to another repertoire")
+            if len(before) < len(nodes):  # new moves
+                stored = conn.scalar(select(func.count()).select_from(t.opening_nodes).where(
+                    t.opening_nodes.c.repertoire_id == repertoire_id))
+                check_size("A repertoire", stored + len(nodes) - len(before) - 1, MAX_MOVES, "moves")
             pos_cache: Dict[str, int] = {}
             rows = self._build_opening_node_rows(conn, nodes, repertoire.color, pos_cache)
             self._upsert_opening_node_rows(conn, rows)
@@ -400,6 +418,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             return
         if fields.keys() - {"name", "is_active"}:
             raise ValueError("unsupported repertoire fields")
+        check_size("A name", len(fields.get("name", "")), MAX_NAME_CHARS, "characters")
         with self.edit_transaction() as conn:
             row = conn.execute(select(t.repertoires).where(t.repertoires.c.id == repertoire_id)).mappings().one()
             before = {key: row[key] for key in fields}
@@ -726,14 +745,12 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         *,
         enabled: Optional[bool] = None,
         rotate: bool = False,
-        expires_at: Optional[datetime] = None,
-        clear_expiry: bool = False,
         role: Optional[str] = None,
     ) -> Dict[str, Any]:
         """F-01: public share-link governance. ``enabled`` toggles the link
-        independently of grants, ``rotate`` bumps ``share_rev`` (killing
-        every previously minted link), ``expires_at`` or ``clear_expiry`` set the
-        optional deadline, ``role`` what the link allows. Returns the fresh state."""
+        independently of grants, ``rotate`` bumps ``share_rev`` (killing every
+        previously minted link, and a deadline an old one had), ``role`` sets what
+        the link allows. Returns the fresh state."""
         values: Dict[str, Any] = {"updated_at": datetime.now(timezone.utc)}
         if role is not None:
             values["share_role"] = role
@@ -741,10 +758,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
             values["share_enabled"] = 1 if enabled else 0
         if rotate:
             values["share_rev"] = t.repertoires.c.share_rev + 1
-        if clear_expiry:
             values["share_expires_at"] = None
-        elif expires_at is not None:
-            values["share_expires_at"] = expires_at
         with self.engine.begin() as conn:
             conn.execute(
                 update(t.repertoires)
@@ -839,10 +853,37 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         with self.engine.begin() as conn:
             return bool(conn.execute(delete(acc).where(acc.c.repertoire_id == repertoire_id, target)).rowcount)
 
+    def leave_share(self, repertoire_id: str, user_id: str) -> bool:
+        """Remove the direct grant and training choice together, unless a team still shares it."""
+        acc = t.repertoire_access
+        mine = t.trained_shares
+        with self.engine.begin() as conn:
+            if conn.scalar(select(acc.c.id).where(
+                acc.c.repertoire_id == repertoire_id, acc.c.team_id.is_not(None), granted_to(user_id),
+            )):
+                return False
+            removed = conn.execute(delete(acc).where(acc.c.repertoire_id == repertoire_id, acc.c.user_id == user_id))
+            if not removed.rowcount:
+                return False
+            conn.execute(delete(mine).where(mine.c.user_id == user_id, mine.c.repertoire_id == repertoire_id))
+            return True
+
+    def set_share_trained(self, repertoire_id: str, user_id: str, trained: bool) -> None:
+        """Put a repertoire shared with ``user_id`` in their training, or take it out."""
+        mine = t.trained_shares
+        with self.engine.begin() as conn:
+            if trained:
+                conn.execute(_insert(conn, mine).values(user_id=user_id, repertoire_id=repertoire_id)
+                             .on_conflict_do_nothing())
+            else:
+                conn.execute(delete(mine).where(mine.c.user_id == user_id, mine.c.repertoire_id == repertoire_id))
+
     def list_shared_with(self, user_id: str) -> List[Dict[str, Any]]:
         """Repertoires others shared with ``user_id`` directly or through a team,
         one row each at the user's effective role. ``team_id`` names the team the
-        role comes from (``None`` for a direct grant), newest first."""
+        role comes from (``None`` for a direct grant), ``is_active`` says whether the
+        user trains it and ``removable`` whether it is theirs alone to give up (a
+        team's stays while they are in the team). Newest first."""
         acc = t.repertoire_access
         reps = t.repertoires
         with self.engine.connect() as conn:
@@ -856,6 +897,10 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                 .where(reps.c.owner_user_id.is_distinct_from(user_id))
                 .order_by(reps.c.updated_at.desc(), acc.c.team_id.is_not(None))
             ).mappings().all()
+            trained = set(conn.scalars(
+                select(t.trained_shares.c.repertoire_id).where(t.trained_shares.c.user_id == user_id)
+            ))
+        by_team = {r["id"] for r in rows if r["team_id"]}
         best: Dict[str, Dict[str, Any]] = {}
         for r in rows:
             seen = best.get(r["id"])
@@ -865,6 +910,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
                     "owner_user_id": r["owner_user_id"], "owner_display_name": r["owner_name"],
                     "owner_email": r["owner_email"],
                     "team_id": r["team_id"], "role": r["role"],
+                    "is_active": r["id"] in trained, "removable": r["id"] not in by_team,
                 }
         return list(best.values())
 
@@ -913,6 +959,7 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         conn.execute(delete(t.train_attempt_receipts).where(t.train_attempt_receipts.c.session_id.in_(
             select(t.training_sessions.c.id).where(t.training_sessions.c.repertoire_id == repertoire_id)
         )))
+        conn.execute(delete(t.user_settings).where(t.user_settings.c.key == ACTIVITY_SEEN + repertoire_id))
         conn.execute(delete(t.repertoires).where(t.repertoires.c.id == repertoire_id))
 
     def remove_opening_nodes(
@@ -954,6 +1001,8 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         node: OpeningNode, engine_evaluation_id: Optional[int], color: Color
     ) -> Dict[str, Any]:
         arriving = node.move.uci if node.move is not None else None
+        for text in (node.comment, node.tactical_warning, node.strategic_idea, node.typical_plan):
+            check_size("A note", len(text or ""), MAX_NOTE_CHARS, "characters")
         return {
             "id": node.id,
             "repertoire_id": node.repertoire_id,
@@ -1003,12 +1052,8 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         if not rows:
             return
         update_cols = [name for name in rows[0] if name not in {"id", "created_at"}]
-        # 18 columns per row -> 40-row chunks stay safely under SQLite's 999 bind limit.
-        for offset in range(0, len(rows), _NODE_UPSERT_CHUNK):
-            chunk = rows[offset:offset + _NODE_UPSERT_CHUNK]
-            stmt = _insert(conn, t.opening_nodes).values(chunk)
-            stmt = stmt.on_conflict_do_update(
-                index_elements=[t.opening_nodes.c.id],
-                set_={name: stmt.excluded[name] for name in update_cols},
-            )
-            conn.execute(stmt)
+        stmt = _insert(conn, t.opening_nodes)
+        conn.execute(stmt.on_conflict_do_update(
+            index_elements=[t.opening_nodes.c.id],
+            set_={name: stmt.excluded[name] for name in update_cols},
+        ), rows)

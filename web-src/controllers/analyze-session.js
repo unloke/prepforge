@@ -262,7 +262,7 @@ class PositionCoach {
       const saved = savedMainlineMove(ctx.ply, prevFen, ctx.lastUci, fen);
       const wide = !saved?.classification && before.lines[0].uci === ctx.lastUci ? await this._eval(prevFen, token, 2) : null;
       // The saved grade wins (below), so its best move must too: a shallower live read that
-      // still prefers the played move would word "Nbd6 is not the best move. Nbd6 was the move."
+      // still prefers the played move would answer Nbd6 with "Mistake. Nbd6 was the move."
       const savedBest = await this._savedBestLine(saved, before, token);
       if (token !== this.token || fen !== this.fen) return;
       const features = c.buildMoveFeatures({
@@ -857,7 +857,7 @@ async function runAnalysis(options = {}) {
           if (seq !== analysisRecallSeq || analysisOwnerId !== currentOwnerId()) return;
         }
 
-        const { archive, savedReads } = startReviewArchive(prep, {
+        const savedReads = startReviewArchive(prep, {
           pgn, mode: importMode, select_index: selectIndex,
         }, analysisOwnerId, () => !cancelled && analysisOwnerId === currentOwnerId(), postJson, api, analysisState.analysis);
         const timings = {};
@@ -1073,17 +1073,16 @@ async function runAnalysis(options = {}) {
           // Draw the local result while the archive is in flight. Handle a rejection
           // immediately even if rendering or a source change ends this run early.
           saving = timed("save", async () => {
-            if (checkpoint.needsImport) {
-              const error = await archive;
-              if (error) throw error;
-              if (!prep.game_id) throw new Error("Game not uploaded");
-              payload.game_id = prep.game_id;
-            }
             if (!current() || cancelled) throw Object.assign(new Error("Analysis stopped"), { cancelled: true });
-            await postJson("/api/analyze/save", {
-              game_id: prep.game_id, request_id: checkpoint.requestId, engine: runEngineId, depth: prep.depth,
+            const saved = await postJson("/api/analyze/save", {
+              game_id: prep.game_id, pgn: gamePgn, request_id: checkpoint.requestId, engine: runEngineId, depth: prep.depth,
               positions: classifyPositions(positions, evals), grades: checkpoint.grades, maia: checkpoint.maia,
             });
+            payload.game_id = game.game_id = saved.game_id;
+            if (analysisState.analysis === payload) {
+              await persistAnalysisSession();
+              syncWorkspaceUrl();
+            }
             engineLifecycleMark("analyze-save-response", tAnalyze);
             await finishAnalyzeCheckpoint(inMemoryCheckpoint || checkpoint);
             if (analysisOwnerId === currentOwnerId()) refreshAnalysisHistoryIfOpen();
@@ -1283,7 +1282,7 @@ function renderImportPicker(summary, mode) {
   host.hidden = false;
   host.setAttribute("aria-busy", "false");
   host.innerHTML =
-    html`<span class="import-summary">${games.filter(g => g.review === "ready").length} ready · ${summary.local ? summary.total_games + " games" : summary.imported_count + " new · " + summary.existing_count + " already present · " + summary.failed_count + " failed of " + summary.total_games}</span><select id="analysis-import-select" aria-label="Choose analyzed game">${games
+    html`<span class="import-summary">${games.filter(g => g.review === "ready").length} ready · ${summary.local ? summary.total_games + " games" : summary.new_count + " new · " + summary.existing_count + " already present · " + summary.failed_count + " failed of " + summary.total_games}</span><select id="analysis-import-select" aria-label="Choose analyzed game">${games
       .map(
         (g) =>
           html`<option value="${g.index}"${g.index === summary.selected_index ? " selected" : ""}${g.status === "failed" ? " disabled" : ""}>${label(g)}</option>`,
@@ -1343,12 +1342,9 @@ async function retryAnalyzeSave() {
   try {
     if (checkpoint.serverSaved) return await finishAnalyzeCheckpoint(checkpoint);
     const evals = evalMapFrom(checkpoint);
-    const gameId = checkpoint.needsImport
-      ? (await postJson("/api/analyze/prepare", { pgn: checkpoint.pgn, mode: "single" })).game_id
-      : checkpoint.gameId;
-    if (ownerId !== currentOwnerId()) return;
     const payload = await postJson("/api/analyze/save", {
-      game_id: gameId,
+      game_id: checkpoint.needsImport ? null : checkpoint.gameId,
+      pgn: checkpoint.pgn,
       request_id: checkpoint.requestId,
       engine: checkpoint.engine,
       depth: checkpoint.depth,
@@ -1361,7 +1357,7 @@ async function retryAnalyzeSave() {
     if (seq !== analysisRecallSeq || ownerId !== currentOwnerId()) return;
     if (displayed) {
       if (analysisState.analysis?.reviewRequestId !== checkpoint.requestId) return;
-      analysisState.analysis.game_id = gameId;
+      analysisState.analysis.game_id = payload.game_id;
       if (checkpoint.needsImport && analysisState.analysis.pgn !== checkpoint.pgn) {
         analysisState.analysisPgnStale = true;
         await syncPgnFromTree();

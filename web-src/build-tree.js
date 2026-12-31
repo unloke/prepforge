@@ -89,8 +89,10 @@ export function mainlineFrom(build, nodeId) {
   const { children } = getBuildTree(build);
   const line = [];
   for (let id = nodeId; ;) {
-    const next = (children.get(id) || []).find((child) => child.is_mainline && child.is_enabled !== false);
-    if (!next) return line;
+    const on = (children.get(id) || []).filter((child) => child.is_enabled !== false);
+    if (!on.length) return line;
+    // With the main move switched off, the next one stands in for it.
+    const next = on.find((child) => child.is_mainline) || on[0];
     line.push(next);
     id = next.id;
   }

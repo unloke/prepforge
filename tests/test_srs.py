@@ -46,13 +46,27 @@ def test_first_good_graduates_with_fsrs_initial_values():
     assert progress.state == STATE_REVIEW and progress.step is None
     assert progress.stability == pytest.approx(2.3065)  # w2
     assert progress.difficulty == pytest.approx(2.1181, abs=1e-4)  # D0(Good)
-    assert interval == timedelta(days=2)
+    assert interval in (timedelta(days=2), timedelta(days=3))
     assert (progress.attempts, progress.correct_attempts, progress.lapses) == (1, 1, 0)
 
 
 def test_intervals_grow_with_each_good_review():
     intervals = [interval.days for _, interval in _play([Rating.Good] * 5)]
-    assert intervals == [2, 11, 46, 163, 180]  # capped at half a year
+    assert intervals == sorted(intervals) and intervals[0] <= 3 and 40 <= intervals[2] <= 70
+    assert 160 <= intervals[-1] <= 180  # capped at half a year
+
+
+def test_moves_learnt_in_one_evening_come_back_over_several_days():
+    def days_until(key, attempts):
+        known = TrainingProgress("n", card_key=key, attempts=attempts, state=STATE_REVIEW, stability=11.0,
+                                 difficulty=3.0, last_reviewed_at=T0 - timedelta(days=11), due_at=T0)
+        return [(review(known, Rating.Good, now=T0).due_at - T0).days for _ in range(2)]
+
+    spread = [days_until(f"move-{number}", 2) for number in range(200)]
+    assert all(first == second for first, second in spread)  # an answer sent twice says one day
+    days = [first for first, _ in spread]
+    assert len(set(days)) == max(days) - min(days) + 1 > 7
+    assert max(map(days.count, days)) < 40
 
 
 def test_first_miss_retries_in_ten_minutes():
@@ -129,4 +143,4 @@ def test_a_review_never_returns_within_hours_of_a_late_night():
 def test_no_move_waits_longer_than_half_a_year():
     known = TrainingProgress("n", attempts=9, state=STATE_REVIEW, stability=3000.0, difficulty=3.0,
                              last_reviewed_at=T0 - timedelta(days=400), due_at=T0)
-    assert review(known, Rating.Good, now=T0, reach=0.001).due_at == T0 + timedelta(days=180)
+    assert review(known, Rating.Good, now=T0, reach=0.001).due_at <= T0 + timedelta(days=180)

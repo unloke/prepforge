@@ -86,6 +86,16 @@ def test_a_repeat_does_not_act_on_what_somebody_did_in_between(world):
     assert not tree(w)[move]["is_enabled"]
 
 
+def test_an_edit_sent_again_after_a_long_evening_elsewhere_is_still_known(world):
+    w = world
+    phone = {"id": "op-phone", "do": "note", "node": w["e4"], "value": "First", "was": ""}
+    send(w, phone)
+    for number in range(40):
+        send(w, {"do": "note", "node": w["e4"], "value": f"Note {number}", "was": tree(w)[w["e4"]]["comment"]})
+    send(w, phone)
+    assert tree(w)[w["e4"]]["comment"] == "Note 39"
+
+
 def test_a_refused_edit_names_itself_and_holds_nothing_else_back(world):
     w = world
     reply = send(w, add("tmp-bad", w["e4"], "e2e5"), add("tmp-under", "tmp-bad", "g1f3"), add("tmp-1", w["e4"], "e7e5"),

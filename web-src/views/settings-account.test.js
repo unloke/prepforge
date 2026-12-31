@@ -195,4 +195,23 @@ describe("Settings → Account", () => {
     // All three password inputs are capped, not just one.
     expect(String(html).match(/maxlength="200"/g)).toHaveLength(3);
   });
+
+  it("asks for the password before deleting an account that has one", async () => {
+    for (const [hasPassword, field] of [[true, "current_password"], [false, "confirm"]]) {
+      const created = [];
+      const node = () => ({ ...nodeStub(), showModal: vi.fn(), hasAttribute: () => true, removeEventListener: vi.fn(), querySelector: () => nodeStub(), querySelectorAll: () => [] });
+      globalThis.document = {
+        getElementById: () => null, createElement: () => { const el = node(); created.push(el); return el; },
+        body: { append: vi.fn() }, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+      };
+      const section = createAccountSection({
+        appState: { signedIn: true, accountUserId: "u1", account: { email: "a@b.com", hasPassword } },
+        api: async () => ({}), postJson: async () => ({}), setStatus: vi.fn(), showConfirmModal: async () => true,
+      });
+      section.actions.delete();
+      await new Promise((resolve) => setTimeout(resolve));
+      const dialog = created.map((el) => String(el.innerHTML)).join("");
+      expect([...dialog.matchAll(/<input name="(\w+)"/g)].map(([, name]) => name)).toEqual([field]);
+    }
+  });
 });

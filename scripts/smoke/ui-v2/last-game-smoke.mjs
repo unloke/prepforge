@@ -187,7 +187,7 @@ async function openPage() {
         depth: 4, engine: "stockfish (browser)",
         positions: [...new Set(MOVES.flatMap(m => [m.fen_before, m.fen_after]))],
         moves: MOVES,
-        import_summary: { mode: 'single', total_games: 1, imported_count: 1, existing_count: 0, failed_count: 0, selected_index: 0, selected_game_id: 'smoke-game', games: [] },
+        import_summary: { mode: 'single', total_games: 1, new_count: 1, existing_count: 0, failed_count: 0, selected_index: 0, selected_game_id: 'smoke-game', games: [] },
         brilliant: { enabled: false, rating: null },
       });
     }

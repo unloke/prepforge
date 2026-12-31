@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 
 // Engine-loading lifecycle contract: heavy engines/models start only on an
 // explicit user intent (Generate click / Analyze click), never on passive tab
@@ -182,6 +182,24 @@ describe("Analyze click starts Stockfish + Maia in parallel", () => {
     expect(await p1).toEqual([]);
     expect(await p2).toEqual({ humanProbability: 0.1, winChanceAfter: 0.5 });
     await w1;
+  });
+});
+
+describe("a slow model download", () => {
+  it("waits for a slow load as long as something keeps arriving", async () => {
+    vi.useFakeTimers();
+    try {
+      const { provider, workers } = makeProvider(() => {});
+      const ready = provider.warmup().then(() => "ready", (err) => err.message);
+      await vi.advanceTimersByTimeAsync(0);
+      const worker = workers[0], [id] = worker.idsOf("init");
+      for (let loaded = 1; loaded <= 5; loaded += 1) {
+        await vi.advanceTimersByTimeAsync(80_000);
+        worker.onmessage({ data: { id, progress: true, phase: "download", loaded, total: 5 } });
+      }
+      worker.onmessage({ data: { id, ok: true, result: {} } });
+      expect(await ready).toBe("ready");
+    } finally { vi.useRealTimers(); }
   });
 });
 

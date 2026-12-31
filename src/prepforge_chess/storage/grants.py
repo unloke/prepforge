@@ -28,3 +28,14 @@ def granted_to(user_id: str):
     """The grants that reach ``user_id``: their own, and those of their teams."""
     mine = select(t.team_members.c.team_id).where(t.team_members.c.user_id == user_id)
     return ((_ACCESS.c.user_id == user_id) | _ACCESS.c.team_id.in_(mine)) & grant_holds()
+
+
+def trained_shares_of(user_id: str):
+    """The repertoires shared with ``user_id`` that they train: a share alone puts
+    nothing in anyone's queue."""
+    mine = t.trained_shares
+    return (
+        select(_ACCESS.c.repertoire_id)
+        .join(mine, (mine.c.repertoire_id == _ACCESS.c.repertoire_id) & (mine.c.user_id == user_id))
+        .where(granted_to(user_id))
+    )

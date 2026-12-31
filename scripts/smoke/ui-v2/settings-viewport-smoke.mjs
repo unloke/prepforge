@@ -135,6 +135,14 @@ async function runViewport(vp) {
   // Account is deliberately the first Settings section (sign-in, plan, export, delete).
   check(firstActive.trim() === "Account", `first section should start active, got "${firstActive}"`);
 
+  // Opening Settings is one step: one Back leaves it, one Forward returns.
+  await page.goBack();
+  await page.waitForFunction(() => document.getElementById("view-dashboard")?.classList.contains("is-active"), null, { timeout: 4000 })
+    .catch(() => check(false, "one Back from Settings should return to the Library"));
+  await page.goForward();
+  await page.waitForFunction(() => document.getElementById("view-settings")?.classList.contains("is-active"), null, { timeout: 4000 })
+    .catch(() => check(false, "Forward should return to Settings"));
+
   // Each area is its own view: the theme control lives in Appearance.
   await page.locator(".settings-nav .settings-nav-link", { hasText: "Appearance" }).click();
   await page.waitForTimeout(300);

@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
+from build_edit import add_move
 import pytest
 
 from prepforge_chess.core.models import Color, TrainingProgress
@@ -54,14 +55,14 @@ def _build_tree():
         CreateRepertoireRequest(name="Scheduler", color=Color.WHITE)
     )
     ids = {}
-    e4 = builder.add_move(repertoire.id, repertoire.root_node.id, "e2e4", is_user_prepared_move=True)
-    e5 = builder.add_move(repertoire.id, e4.id, "e7e5")
-    nf3 = builder.add_move(repertoire.id, e5.id, "g1f3", is_user_prepared_move=True)
-    nc6 = builder.add_move(repertoire.id, nf3.id, "b8c6")
-    bb5 = builder.add_move(repertoire.id, nc6.id, "f1b5", is_user_prepared_move=True)
-    d4 = builder.add_move(repertoire.id, repertoire.root_node.id, "d2d4", is_user_prepared_move=True)
-    d5 = builder.add_move(repertoire.id, d4.id, "d7d5")
-    c4 = builder.add_move(repertoire.id, d5.id, "c2c4", is_user_prepared_move=True)
+    e4 = add_move(builder, repertoire.id, repertoire.root_node.id, "e2e4", is_user_prepared_move=True)
+    e5 = add_move(builder, repertoire.id, e4.id, "e7e5")
+    nf3 = add_move(builder, repertoire.id, e5.id, "g1f3", is_user_prepared_move=True)
+    nc6 = add_move(builder, repertoire.id, nf3.id, "b8c6")
+    bb5 = add_move(builder, repertoire.id, nc6.id, "f1b5", is_user_prepared_move=True)
+    d4 = add_move(builder, repertoire.id, repertoire.root_node.id, "d2d4", is_user_prepared_move=True)
+    d5 = add_move(builder, repertoire.id, d4.id, "d7d5")
+    c4 = add_move(builder, repertoire.id, d5.id, "c2c4", is_user_prepared_move=True)
     ids.update(e4=e4.id, e5=e5.id, nf3=nf3.id, nc6=nc6.id, bb5=bb5.id, d4=d4.id, d5=d5.id, c4=c4.id)
     loaded = repository.load_repertoire(repertoire.id)
     assert loaded is not None
@@ -90,35 +91,34 @@ def _build_wide_tree():
         node = None
         for i, (uci, prepared) in enumerate(moves):
             parent = repertoire.root_node.id if i == 0 else node.id
-            node = builder.add_move(
-                repertoire.id, parent, uci, is_user_prepared_move=prepared
+            node = add_move(builder, repertoire.id, parent, uci, is_user_prepared_move=prepared
             )
         return node
 
     # Family 1 (e4): prepared = white ply
-    e4 = builder.add_move(repertoire.id, repertoire.root_node.id, "e2e4", is_user_prepared_move=True)
-    e5 = builder.add_move(repertoire.id, e4.id, "e7e5")
-    nf3 = builder.add_move(repertoire.id, e5.id, "g1f3", is_user_prepared_move=True)
-    nc6 = builder.add_move(repertoire.id, nf3.id, "b8c6")
-    bb5 = builder.add_move(repertoire.id, nc6.id, "f1b5", is_user_prepared_move=True)
-    a6 = builder.add_move(repertoire.id, bb5.id, "a7a6")
-    ba4 = builder.add_move(repertoire.id, a6.id, "b5a4", is_user_prepared_move=True)
+    e4 = add_move(builder, repertoire.id, repertoire.root_node.id, "e2e4", is_user_prepared_move=True)
+    e5 = add_move(builder, repertoire.id, e4.id, "e7e5")
+    nf3 = add_move(builder, repertoire.id, e5.id, "g1f3", is_user_prepared_move=True)
+    nc6 = add_move(builder, repertoire.id, nf3.id, "b8c6")
+    bb5 = add_move(builder, repertoire.id, nc6.id, "f1b5", is_user_prepared_move=True)
+    a6 = add_move(builder, repertoire.id, bb5.id, "a7a6")
+    ba4 = add_move(builder, repertoire.id, a6.id, "b5a4", is_user_prepared_move=True)
     # Family 2 (d4)
-    d4 = builder.add_move(repertoire.id, repertoire.root_node.id, "d2d4", is_user_prepared_move=True)
-    d5 = builder.add_move(repertoire.id, d4.id, "d7d5")
-    c4 = builder.add_move(repertoire.id, d5.id, "c2c4", is_user_prepared_move=True)
-    dxc4 = builder.add_move(repertoire.id, c4.id, "d5c4")
-    e3 = builder.add_move(repertoire.id, dxc4.id, "e2e3", is_user_prepared_move=True)
-    b5 = builder.add_move(repertoire.id, e3.id, "b7b5")
-    a4 = builder.add_move(repertoire.id, b5.id, "a2a4", is_user_prepared_move=True)
+    d4 = add_move(builder, repertoire.id, repertoire.root_node.id, "d2d4", is_user_prepared_move=True)
+    d5 = add_move(builder, repertoire.id, d4.id, "d7d5")
+    c4 = add_move(builder, repertoire.id, d5.id, "c2c4", is_user_prepared_move=True)
+    dxc4 = add_move(builder, repertoire.id, c4.id, "d5c4")
+    e3 = add_move(builder, repertoire.id, dxc4.id, "e2e3", is_user_prepared_move=True)
+    b5 = add_move(builder, repertoire.id, e3.id, "b7b5")
+    a4 = add_move(builder, repertoire.id, b5.id, "a2a4", is_user_prepared_move=True)
     # Family 3 (g3)
-    g3 = builder.add_move(repertoire.id, repertoire.root_node.id, "g2g3", is_user_prepared_move=True)
-    g6 = builder.add_move(repertoire.id, g3.id, "g7g6")
-    bg2 = builder.add_move(repertoire.id, g6.id, "f1g2", is_user_prepared_move=True)
-    nf6 = builder.add_move(repertoire.id, bg2.id, "g8f6")
-    d3 = builder.add_move(repertoire.id, nf6.id, "d2d3", is_user_prepared_move=True)
-    d6 = builder.add_move(repertoire.id, d3.id, "d7d6")
-    qd2 = builder.add_move(repertoire.id, d6.id, "d1d2", is_user_prepared_move=True)
+    g3 = add_move(builder, repertoire.id, repertoire.root_node.id, "g2g3", is_user_prepared_move=True)
+    g6 = add_move(builder, repertoire.id, g3.id, "g7g6")
+    bg2 = add_move(builder, repertoire.id, g6.id, "f1g2", is_user_prepared_move=True)
+    nf6 = add_move(builder, repertoire.id, bg2.id, "g8f6")
+    d3 = add_move(builder, repertoire.id, nf6.id, "d2d3", is_user_prepared_move=True)
+    d6 = add_move(builder, repertoire.id, d3.id, "d7d6")
+    qd2 = add_move(builder, repertoire.id, d6.id, "d1d2", is_user_prepared_move=True)
 
     ids = dict(
         e4=e4.id, nf3=nf3.id, bb5=bb5.id, ba4=ba4.id,
@@ -493,7 +493,7 @@ def _sibling_tree():
     repository = _repository()
     builder = OpeningBuilderService(repository)
     rep = builder.create_repertoire(CreateRepertoireRequest(name="Sib", color=Color.WHITE))
-    add = lambda parent, uci: builder.add_move(rep.id, parent, uci, is_user_prepared_move=True)  # noqa: E731
+    add = lambda parent, uci: add_move(builder, rep.id, parent, uci, is_user_prepared_move=True)  # noqa: E731
     e4 = add(rep.root_node.id, "e2e4")
     e5 = add(e4.id, "e7e5")
     nf3 = add(e5.id, "g1f3")
@@ -573,13 +573,13 @@ def test_branch_off_a_merging_path_splits_cards_at_the_fork():
         CreateRepertoireRequest(name="Fork", color=Color.WHITE)
     )
     ids = {}
-    e4 = builder.add_move(repertoire.id, repertoire.root_node.id, "e2e4", is_user_prepared_move=True)
-    e5 = builder.add_move(repertoire.id, e4.id, "e7e5")
-    nf3 = builder.add_move(repertoire.id, e5.id, "g1f3", is_user_prepared_move=True)
-    nc6 = builder.add_move(repertoire.id, nf3.id, "b8c6")
-    bb5 = builder.add_move(repertoire.id, nc6.id, "f1b5", is_user_prepared_move=True)
-    nf6 = builder.add_move(repertoire.id, nf3.id, "g8f6")
-    bc4 = builder.add_move(repertoire.id, nf6.id, "f1c4", is_user_prepared_move=True)
+    e4 = add_move(builder, repertoire.id, repertoire.root_node.id, "e2e4", is_user_prepared_move=True)
+    e5 = add_move(builder, repertoire.id, e4.id, "e7e5")
+    nf3 = add_move(builder, repertoire.id, e5.id, "g1f3", is_user_prepared_move=True)
+    nc6 = add_move(builder, repertoire.id, nf3.id, "b8c6")
+    bb5 = add_move(builder, repertoire.id, nc6.id, "f1b5", is_user_prepared_move=True)
+    nf6 = add_move(builder, repertoire.id, nf3.id, "g8f6")
+    bc4 = add_move(builder, repertoire.id, nf6.id, "f1c4", is_user_prepared_move=True)
     ids.update(e4=e4.id, nf3=nf3.id, bb5=bb5.id, bc4=bc4.id)
     loaded = repository.load_repertoire(repertoire.id)
     assert loaded is not None
@@ -699,7 +699,7 @@ def test_default_queue_expands_for_backlog_but_respects_explicit_size():
     rep = builder.create_repertoire(CreateRepertoireRequest(name="Due", color=Color.WHITE))
     progress = {}
     for uci in Board(STARTING_FEN).legal_moves():
-        node = builder.add_move(rep.id, rep.root_node.id, uci, is_user_prepared_move=True)
+        node = add_move(builder, rep.id, rep.root_node.id, uci, is_user_prepared_move=True)
         progress[node.id] = _progress(node.id, **DUE)
     root = repo.load_repertoire(rep.id).root_node
     assert build_session_plan(root, Color.WHITE, progress, now=NOW).counts["targets"] == 20

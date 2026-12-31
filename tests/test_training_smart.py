@@ -10,6 +10,7 @@ import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
+from build_edit import add_move
 import pytest
 
 from prepforge_chess.core.models import Color, TrainingMode, TrainingProgress
@@ -42,14 +43,14 @@ def _build(repository):
         CreateRepertoireRequest(name="Smart", color=Color.WHITE)
     )
     ids = {}
-    e4 = builder.add_move(repertoire.id, repertoire.root_node.id, "e2e4", is_user_prepared_move=True)
-    e5 = builder.add_move(repertoire.id, e4.id, "e7e5")
-    nf3 = builder.add_move(repertoire.id, e5.id, "g1f3", is_user_prepared_move=True)
-    nc6 = builder.add_move(repertoire.id, nf3.id, "b8c6")
-    bb5 = builder.add_move(repertoire.id, nc6.id, "f1b5", is_user_prepared_move=True)
-    d4 = builder.add_move(repertoire.id, repertoire.root_node.id, "d2d4", is_user_prepared_move=True)
-    d5 = builder.add_move(repertoire.id, d4.id, "d7d5")
-    c4 = builder.add_move(repertoire.id, d5.id, "c2c4", is_user_prepared_move=True)
+    e4 = add_move(builder, repertoire.id, repertoire.root_node.id, "e2e4", is_user_prepared_move=True)
+    e5 = add_move(builder, repertoire.id, e4.id, "e7e5")
+    nf3 = add_move(builder, repertoire.id, e5.id, "g1f3", is_user_prepared_move=True)
+    nc6 = add_move(builder, repertoire.id, nf3.id, "b8c6")
+    bb5 = add_move(builder, repertoire.id, nc6.id, "f1b5", is_user_prepared_move=True)
+    d4 = add_move(builder, repertoire.id, repertoire.root_node.id, "d2d4", is_user_prepared_move=True)
+    d5 = add_move(builder, repertoire.id, d4.id, "d7d5")
+    c4 = add_move(builder, repertoire.id, d5.id, "c2c4", is_user_prepared_move=True)
     ids.update(e4=e4.id, e5=e5.id, nf3=nf3.id, nc6=nc6.id, bb5=bb5.id, d4=d4.id, d5=d5.id, c4=c4.id)
     loaded = repository.load_repertoire(repertoire.id)
     assert loaded is not None
@@ -203,12 +204,12 @@ def test_preview_lists_a_position_with_several_prepared_moves_once():
     owner = tid("t-owner")
     builder = OpeningBuilderService(repository)
     rep = builder.create_repertoire(CreateRepertoireRequest(name="Choices", color=Color.WHITE))
-    e4 = builder.add_move(rep.id, rep.root_node.id, "e2e4", is_user_prepared_move=True)
-    c5 = builder.add_move(rep.id, e4.id, "c7c5")
+    e4 = add_move(builder, rep.id, rep.root_node.id, "e2e4", is_user_prepared_move=True)
+    c5 = add_move(builder, rep.id, e4.id, "c7c5")
     for uci in ("g1f3", "b1c3", "c2c3"):
-        builder.add_move(rep.id, c5.id, uci, is_user_prepared_move=True)
-    e5 = builder.add_move(rep.id, e4.id, "e7e5")
-    builder.add_move(rep.id, e5.id, "g1f3", is_user_prepared_move=True)
+        add_move(builder, rep.id, c5.id, uci, is_user_prepared_move=True)
+    e5 = add_move(builder, rep.id, e4.id, "e7e5")
+    add_move(builder, rep.id, e5.id, "g1f3", is_user_prepared_move=True)
     _claim(repository, owner, rep)
     preview = SmartTrainingService(repository, owner).preview(owner, rep.id, upcoming=5)
     assert preview["targets"] == 5
@@ -457,10 +458,10 @@ def _build_black(repository, owner=None, first="e2e4"):
     repertoire = builder.create_repertoire(
         CreateRepertoireRequest(name="SmartBlack", color=Color.BLACK)
     )
-    e4 = builder.add_move(repertoire.id, repertoire.root_node.id, first)
-    e5 = builder.add_move(repertoire.id, e4.id, "e7e5", is_user_prepared_move=True)
-    nf3 = builder.add_move(repertoire.id, e5.id, "g1f3")
-    builder.add_move(repertoire.id, nf3.id, "b8c6", is_user_prepared_move=True)
+    e4 = add_move(builder, repertoire.id, repertoire.root_node.id, first)
+    e5 = add_move(builder, repertoire.id, e4.id, "e7e5", is_user_prepared_move=True)
+    nf3 = add_move(builder, repertoire.id, e5.id, "g1f3")
+    add_move(builder, repertoire.id, nf3.id, "b8c6", is_user_prepared_move=True)
     loaded = repository.load_repertoire(repertoire.id)
     assert loaded is not None
     return loaded
@@ -1199,8 +1200,7 @@ def test_postgres_concurrent_sync_session_state_keeps_every_update():
         service = SmartTrainingService(repo, owner)
         session = service.start_or_resume(repertoire.id, seed=5)
         # Only the trainer's own moves have a card. Keep six distinct racers.
-        c4 = OpeningBuilderService(repo).add_move(
-            repertoire.id, repertoire.root_node.id, "c2c4", is_user_prepared_move=True,
+        c4 = add_move(OpeningBuilderService(repo), repertoire.id, repertoire.root_node.id, "c2c4", is_user_prepared_move=True,
         )
         race_nodes = [node_ids[key] for key in ("e4", "nf3", "bb5", "d4", "c4")] + [c4.id]
         racers = len(race_nodes)
@@ -1391,12 +1391,12 @@ def test_transposed_repertoire_alternative_is_found_on_unhydrated_tree():
     )
     p = rep.root_node.id
     for uci in ("d2d4", "d7d5", "c2c4", "e7e6"):
-        p = builder.add_move(rep.id, p, uci).id
-    nc3 = builder.add_move(rep.id, p, "b1c3")
+        p = add_move(builder, rep.id, p, uci).id
+    nc3 = add_move(builder, rep.id, p, "b1c3")
     p2 = rep.root_node.id
     for uci in ("d2d4", "e7e6", "c2c4", "d7d5"):
-        p2 = builder.add_move(rep.id, p2, uci).id
-    builder.add_move(rep.id, p2, "g1f3")
+        p2 = add_move(builder, rep.id, p2, uci).id
+    add_move(builder, rep.id, p2, "g1f3")
 
     service = SmartTrainingService(repository, tid("t-owner"))
     session = service.start_or_resume(
@@ -1425,7 +1425,7 @@ def test_smart_queue_hydrates_only_the_paths_it_serves(monkeypatch):
     for sequence in sequences:
         parent = repertoire.root_node.id
         for uci in sequence:
-            parent = builder.add_move(repertoire.id, parent, uci).id
+            parent = add_move(builder, repertoire.id, parent, uci).id
             total_moves += 1
 
     from prepforge_chess.storage import codec

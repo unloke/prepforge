@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from prepforge_chess.core import pgn as pgn_format
 from prepforge_chess.core.board import STARTING_FEN, Board
-from prepforge_chess.core.limits import MAX_LINE_PLIES
+from prepforge_chess.core.limits import MAX_LINE_PLIES, MAX_MOVES, check_size
 from prepforge_chess.core.text import UNSTORABLE_TEXT, is_storable
 from prepforge_chess.services.scheduler import path_to_node
 from prepforge_chess.core.models import (
@@ -20,12 +20,12 @@ from prepforge_chess.core.models import (
 )
 
 
+_DAMAGED = "This backup file is damaged"
 PACKAGE_KIND = "prepforge_repertoire_package"
 PACKAGE_SCHEMA_VERSION = 2
 
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
 _TAG_PATTERN = re.compile(r"^[A-Za-z0-9 _\-]{1,40}$")
-_NAME_MAX = 200
 
 # A move's NAGs have no column: they open its note, spelled as people type them.
 _SPELLED = {nag: text for text, nag in reversed(pgn_format.SYMBOLS.items())}
@@ -159,13 +159,11 @@ def _validate_tags(values: Any) -> List[str]:
     return result
 
 
-def _validate_text(value: Any, label: str, max_len: Optional[int] = None) -> str:
+def _validate_text(value: Any, label: str) -> str:
     if value is None:
         return ""
     if not isinstance(value, str):
         raise ValueError("{0} must be a string".format(label))
-    if max_len is not None and len(value) > max_len:
-        raise ValueError("{0} exceeds {1} characters".format(label, max_len))
     return value
 
 
@@ -213,7 +211,7 @@ class RepertoireExportService:
                 raise ValueError(UNSTORABLE_TEXT)
             return self.import_package(package)
         except (AttributeError, KeyError, json.JSONDecodeError, RecursionError, TypeError) as exc:
-            raise ValueError("This backup file is damaged") from exc
+            raise ValueError(_DAMAGED) from exc
 
     def import_package(self, package: Dict[str, Any]) -> Repertoire:
         """Reads the older backups too, which spelled out every field of a node."""
@@ -227,9 +225,11 @@ class RepertoireExportService:
         root_fen = _validate_text(repertoire_payload["root_fen"], "root_fen")
         nodes: Dict[str, OpeningNode] = {}
         ucis: Dict[str, str] = {}
+        check_size("A repertoire", len(package["nodes"]) - 1, MAX_MOVES, "moves")
         for payload in package["nodes"]:
             node = self._node_from_dict(payload, repertoire_id)
-            nodes[node.id] = node
+            if nodes.setdefault(node.id, node) is not node:
+                raise ValueError(_DAMAGED)
             ucis[node.id] = payload.get("uci") or (payload.get("move") or {}).get("uci")
         root_node = nodes.get(_validate_id(repertoire_payload.get("root_node_id"), "root_node_id"))
         if root_node is None:
@@ -242,8 +242,10 @@ class RepertoireExportService:
 
         # Positions and training keys come from the played moves alone.
         stack = [(root_node, Board(root_fen), 0)]
+        read = 0
         while stack:
             parent, board, depth = stack.pop()
+            read += 1
             parent.fen = board.fen()
             parent.side_to_move = Color.WHITE if board.turn else Color.BLACK
             if parent.children and depth >= MAX_LINE_PLIES:
@@ -265,10 +267,12 @@ class RepertoireExportService:
                     source=child.source,
                 )
                 stack.append((child, after, depth + 1))
+        if read != len(nodes):  # a move whose line does not lead back to the start
+            raise ValueError(_DAMAGED)
 
         return Repertoire(
             id=repertoire_id,
-            name=_validate_text(repertoire_payload.get("name"), "name", _NAME_MAX) or "Untitled",
+            name=_validate_text(repertoire_payload.get("name"), "name") or "Untitled",
             color=Color(repertoire_payload["color"]),
             root_fen=root_fen,
             root_node=root_node,
@@ -574,15 +578,11 @@ class RepertoireExportService:
             candidates = [
                 child for child in node.children if include_disabled or child.is_enabled
             ]
-            mainline = [child for child in candidates if child.is_mainline]
-            if mainline:
-                node = mainline[0]
-            elif len(candidates) == 1:
-                node = candidates[0]
-            else:
-                break
+            if not candidates:
+                return path
+            # With the main move switched off, the next one stands in for it.
+            node = next((child for child in candidates if child.is_mainline), candidates[0])
             path.append(node)
-        return path
 
     def _format_pgn(self, repertoire: Repertoire, nodes: List[OpeningNode]) -> str:
         headers = [

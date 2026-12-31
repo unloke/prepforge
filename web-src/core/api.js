@@ -4,6 +4,7 @@ import { CSRF_HEADER, createCsrfTokenSource, headersWithCsrf, readCsrfCookie } f
 import { withRequestDeadline } from "../sync-queue.js";
 import { apiErrorMessage, plainError, reachServer } from "../api-errors.js";
 import { AUTH_REQUIRED_MESSAGE, isAuthRequiredMessage, isSessionAuthFailure } from "../auth-gate.js";
+import { localDateString } from "../player-day.js";
 import { ENGINE_PHASE_KEY } from "../engine/engine-ladder.js";
 
 // Shown when a browser-only compute action (whole-game Analyze, Build → Generate)
@@ -181,11 +182,6 @@ export function activeBoardController() {
 
 export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-export function localDateString(d = new Date()) {
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 // The player's clock now, in minutes east of UTC.

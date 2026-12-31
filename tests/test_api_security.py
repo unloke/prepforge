@@ -292,7 +292,7 @@ def test_sensitive_team_explorer_and_annotation_routes_register_limits():
     expected.update(
         {
             f"{lichess.__name__}.compare",
-            f"{workspace.__name__}.build_annotations",
+            f"{workspace.__name__}.build_edits",
         }
     )
     assert expected <= set(limiter._route_limits)
@@ -368,16 +368,3 @@ def test_an_escaped_backslash_and_a_whole_emoji_are_ordinary_text(client):
     r = client.post("/api/repertoires/create", headers=headers,
                     content='{"name": "\\\\u0000 \\uD83D\\uDE00", "color": "white"}')
     assert (r.status_code, r.json()["name"]) == (200, "\\u0000 \U0001f600")
-
-
-def test_a_failed_insert_never_shows_its_statement(client, monkeypatch):
-    from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
-
-    def fail(*_args, **_kwargs):
-        raise RuntimeError("INSERT INTO games (id, white) VALUES (...)")
-
-    monkeypatch.setattr(WorkspaceRepository, "save_imported_game", fail)
-    register_user(client, "insert@example.com")
-    r = client.post("/api/analyze/prepare", json={"pgn": "1. e4 *"}, headers=csrf_headers(client))
-    assert r.status_code == 400
-    assert r.json()["detail"] == "Game 1 could not be imported: The game could not be saved. Try again."

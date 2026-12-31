@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from api_helpers import csrf_headers
+from build_edit import build_edit
 from fastapi.testclient import TestClient
 
 
@@ -21,8 +22,7 @@ def _create(client: TestClient, name: str, color: str) -> dict:
 
 
 def _add(client: TestClient, rep_id: str, parent_id: str, uci: str) -> str:
-    r = client.post(
-        "/api/build/add-move",
+    r = build_edit(client, "add-move",
         json={"repertoire_id": rep_id, "parent_node_id": parent_id, "move_uci": uci},
         headers=csrf_headers(client),
     )

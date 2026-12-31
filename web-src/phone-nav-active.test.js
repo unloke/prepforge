@@ -8,6 +8,7 @@ import { asSlices } from "./state/as-slices.fixture.js";
 // lives in the More sheet, so More is what lights up on Scout (and on Teams
 // and Settings); the bar always has exactly the open destination lit.
 const source = appSource();
+const INDEX_HTML = readFileSync(new URL("./index.html", import.meta.url), "utf8");
 const PHONE_TABS = readFileSync(new URL("./phone-tabs.js", import.meta.url), "utf8").replace(/^export /m, "");
 const SET_REPLAY_SECTION = PHONE_TABS + source.slice(
   source.indexOf("function setReplaySection("),
@@ -96,6 +97,15 @@ it("darkens the Games tab once Review is left", () => {
   nav("train", "games", { buttons: [review] });
   expect(review.classList.contains("is-active")).toBe(false);
   expect(review.getAttribute("aria-current")).toBe("false");
+});
+
+it("lights More for every page only its sheet leads to", () => {
+  for (const view of ["build", "teams", "settings"]) {
+    const more = tab({});
+    nav(view, "games", { buttons: [], more });
+    expect(more.classList.contains("is-active"), view).toBe(true);
+    expect(INDEX_HTML).toContain(`data-nav-mirror="${view}"`);
+  }
 });
 
 it("never lights More beside the Analyze tab", () => {

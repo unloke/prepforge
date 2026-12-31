@@ -27,25 +27,29 @@ function sharedChip(item) {
 // The row is the tab stop; the name is its address, so a new tab can open it.
 const nameLink = (item) => html`<a class="name" href="${formatWorkspaceHash({ view: "build", repertoireId: item.id })}" tabindex="-1" draggable="false">${item.name}</a>`;
 
+const rowMenuButton = ({ id, name }) => html`<button type="button" class="btn icon row-menu-btn" data-row-menu="${id}" title="More" aria-label="Actions for ${name}" aria-haspopup="menu" aria-expanded="false" aria-controls="repertoire-context-menu">⋯</button>`;
+
 // Repertoires others shared with the caller, beside the own ones, at the
 // caller's role; an editor opens one to edit it. The line under the name says
-// whose it is, so the "shared" tag stands here only to carry the dot.
+// whose it is, so the "shared" tag stands here only to carry the dot. One is only
+// trained once the caller says so in its menu.
 function sharedRowHtml(item) {
   const side = String(item.color) === "black" ? "Black" : "White";
   const from = item.owner_display_name ? ` · ${item.owner_display_name}` : "";
   return html`
-    <div class="lib-row is-shared" role="listitem" tabindex="0" data-repertoire-id="${item.id}" data-shared="1" data-role="${item.role}">
+    <div class="lib-row is-shared" role="listitem" tabindex="0" data-repertoire-id="${item.id}" data-shared="1" data-role="${item.role}" data-active="${item.is_active ? "1" : "0"}">
       <span class="lib-opt">
         <span class="lib-cell-rep">
           <span role="img" class="color-dot ${item.color}" title="${side}" aria-label="${side}"></span>
           <span class="lib-name">
-            <span class="lib-name-line">${nameLink(item)}${item.unread ? sharedChip(item) : ""}</span>
+            <span class="lib-name-line">${nameLink(item)}${item.is_active ? html`<span class="lib-chip">in training</span>` : ""}${item.unread ? sharedChip(item) : ""}</span>
             <small class="rep-sub">${roleLabel(item.role)}${from}</small>
           </span>
         </span>
         <span class="lib-cell-mastery"><span class="muted">—</span></span>
         <span class="lib-cell-queue"><span class="muted">—</span></span>
       </span>
+      ${rowMenuButton(item)}
     </div>`;
 }
 
@@ -95,7 +99,7 @@ function ownRowHtml(item, { selected, repSubline }) {
         <span class="lib-cell-mastery">${mastery}</span>
         <span class="lib-cell-queue">${queueHtml}</span>
       </span>
-      <button type="button" class="btn icon row-menu-btn" data-row-menu="${id}" title="More" aria-label="Actions for ${item.name}" aria-haspopup="menu" aria-expanded="false" aria-controls="repertoire-context-menu">⋯</button>
+      ${rowMenuButton(item)}
     </div>
   `;
 }
@@ -112,23 +116,7 @@ export function createLibraryRows({ openOwn, openShared, openRepertoireContextMe
   // row never collects a second handler.
   function bindRow(row) {
     const repId = row.dataset.repertoireId;
-    if (row.dataset.shared) {
-      const openSharedRow = () => openShared(repId);
-      row.addEventListener("click", (event) => {
-        if (opensElsewhere(event)) return;
-        event.preventDefault?.();
-        openSharedRow();
-      });
-      row.addEventListener("keydown", (event) => {
-        if (event.target !== row) return;
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          openSharedRow();
-        }
-      });
-      return;
-    }
-    const open = () => openOwn(repId);
+    const open = () => (row.dataset.shared ? openShared : openOwn)(repId);
     row.addEventListener("click", (event) => {
       if (opensElsewhere(event) || event.target.closest(".row-menu-btn")) return;
       event.preventDefault?.();

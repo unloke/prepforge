@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from api_helpers import csrf_headers
+from build_edit import build_edit
 from fastapi.testclient import TestClient
 
 from prepforge_chess.core.models import TrainingProgress
@@ -39,7 +40,7 @@ def _setup(client: TestClient):
     owner = _register(client, "split@example.com")
     created = _post(client, "/api/repertoires/create", {"name": "KP", "color": "white"}).json()
     rep, root = created["repertoire_id"], created["selected_node_id"]
-    r = _post(client, "/api/build/add-moves", {"repertoire_id": rep, "moves": [
+    r = build_edit(client, "add-moves", {"repertoire_id": rep, "moves": [
         {"tempId": "tmp-1", "parentRef": root, "uci": "e2e4"},
         {"tempId": "tmp-2", "parentRef": "tmp-1", "uci": "e7e5"},
         {"tempId": "tmp-3", "parentRef": "tmp-2", "uci": "g1f3"},
@@ -102,7 +103,7 @@ def test_a_tree_edit_keeps_the_owners_badge_current_whoever_edits(client):
     _owner, rep, _root, ids = _setup(client)
     assert _badge(client, rep)["trainable"] == 2
     editor = _share(client, rep, "edit", "split-badge@example.com")
-    reply = _post(editor, "/api/build/add-moves", {"repertoire_id": rep, "moves": [
+    reply = build_edit(editor, "add-moves", {"repertoire_id": rep, "moves": [
         {"tempId": "tmp-e-1", "parentRef": ids["tmp-3"], "uci": "b8c6"},
         {"tempId": "tmp-e-2", "parentRef": "tmp-e-1", "uci": "f1b5"},
     ]})
@@ -114,7 +115,7 @@ def test_a_tree_edit_keeps_the_owners_badge_current_whoever_edits(client):
 def test_the_change_feed_carries_no_training_state(client):
     owner, rep, root, _ids = _setup(client)
     since = client.get("/api/build/load", params={"repertoire_id": rep}).json()["revision"]
-    _post(client, "/api/build/add-moves", {"repertoire_id": rep, "moves": [
+    build_edit(client, "add-moves", {"repertoire_id": rep, "moves": [
         {"tempId": "tmp-f-1", "parentRef": root, "uci": "d2d4"}]})
     feed = client.get("/api/build/changes", params={"repertoire_id": rep, "since": since}).json()
     assert feed["nodes"] and "health" not in feed

@@ -60,7 +60,7 @@ it("Retry save cannot replay a previous owner's in-memory checkpoint", async () 
     hideAnalysisRetrySave: vi.fn(), invalidateAnalysisSource: () => 0,
     document: { getElementById: () => null }, evalMapFrom: () => new Map(),
     postJson: vi.fn(async () => ({})), clearCheckpoint: vi.fn(),
-    refreshAnalysisHistoryIfOpen: vi.fn(), analysisRecallSeq: 1,
+    refreshAnalysisHistoryIfOpen: vi.fn(), persistAnalysisSession: vi.fn(async () => {}), syncWorkspaceUrl: vi.fn(), analysisRecallSeq: 1,
     isAuthError: () => false, showAnalysisRetrySave: vi.fn(),
   };
   attachFinish(deps);
@@ -79,7 +79,7 @@ it("a save response after switching accounts cannot paint or clear the new owner
     loadCheckpoint: () => null, hideAnalysisRetrySave: vi.fn(), invalidateAnalysisSource: () => 1,
     document: { getElementById: () => null }, evalMapFrom: () => new Map(),
     postJson: vi.fn(() => response), clearCheckpoint: vi.fn(),
-    refreshAnalysisHistoryIfOpen: vi.fn(), analysisRecallSeq: 1,
+    refreshAnalysisHistoryIfOpen: vi.fn(), persistAnalysisSession: vi.fn(async () => {}), syncWorkspaceUrl: vi.fn(), analysisRecallSeq: 1,
     isAuthError: () => false, showAnalysisRetrySave: vi.fn(),
   };
   attachFinish(deps);

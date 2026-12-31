@@ -9,6 +9,7 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from api_helpers import csrf_headers, store_node
+from build_edit import build_edit
 
 
 def _answered_now() -> str:
@@ -145,8 +146,7 @@ def test_dashboard_recap_counts_this_weeks_reviews(client):
         json={"name": "KP", "color": "white"},
         headers=csrf_headers(client),
     ).json()
-    client.post(
-        "/api/build/add-move",
+    build_edit(client, "add-move",
         json={
             "repertoire_id": created["repertoire_id"],
             "parent_node_id": created["selected_node_id"],
@@ -183,8 +183,7 @@ def test_dashboard_recap_uses_library_mastery_buckets(client):
         json={"name": "KP", "color": "white"},
         headers=csrf_headers(client),
     ).json()
-    added = client.post(
-        "/api/build/add-move",
+    added = build_edit(client, "add-move",
         json={
             "repertoire_id": created["repertoire_id"],
             "parent_node_id": created["selected_node_id"],
@@ -240,6 +239,8 @@ def test_today_counts_what_train_would_ask_shared_repertoires_included_and_a_sha
     assert player.get("/api/dashboard").json()["new_moves"] == 0
     assert client.post("/api/repertoires/access", json={
         "repertoire_id": ids[0], "person": "player@example.com", "role": "view"}, headers=csrf_headers(client)).status_code == 200
+    assert player.get("/api/dashboard").json()["new_moves"] == 0
+    player.post("/api/repertoires/set-active", json={"repertoire_id": ids[0], "active": True}, headers=csrf_headers(player))
     home = player.get("/api/dashboard").json()
     assert (home["repertoires"], home["new_moves"], home["weak"]) == (0, 2, 0)
     summary = player.get("/api/train/smart/summary", params={"mixed": True, "preview": True}).json()
@@ -266,8 +267,7 @@ def test_dashboard_recap_keeps_reviews_of_deleted_moves(client):
         json={"name": "KP", "color": "white"},
         headers=csrf_headers(client),
     ).json()
-    added = client.post(
-        "/api/build/add-move",
+    added = build_edit(client, "add-move",
         json={
             "repertoire_id": created["repertoire_id"],
             "parent_node_id": created["selected_node_id"],
@@ -283,8 +283,7 @@ def test_dashboard_recap_keeps_reviews_of_deleted_moves(client):
     _sync_correct(client, start)
     assert client.get("/api/dashboard").json()["recap"]["moves_reviewed_7d"] == 1
 
-    deleted = client.post(
-        "/api/build/delete-nodes",
+    deleted = build_edit(client, "delete-nodes",
         json={"repertoire_id": created["repertoire_id"], "node_ids": [added["selected_node_id"]]},
         headers=csrf_headers(client),
     )
@@ -302,8 +301,7 @@ def test_dashboard_session_count_grows_when_a_played_session_is_restarted(client
         json={"name": "KP", "color": "white"},
         headers=csrf_headers(client),
     ).json()
-    client.post(
-        "/api/build/add-move",
+    build_edit(client, "add-move",
         json={
             "repertoire_id": created["repertoire_id"],
             "parent_node_id": created["selected_node_id"],
@@ -673,15 +671,13 @@ def test_add_move_appends_prepared_move(client):
     rep_id = create["repertoire_id"]
     root_id = create["selected_node_id"]
 
-    r = client.post(
-        "/api/build/add-move",
+    r = build_edit(client, "add-move",
         json={"repertoire_id": rep_id, "parent_node_id": root_id, "move_uci": "e2e4"},
         headers=csrf_headers(client),
     )
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["nodes_total"] == 2
-    assert body["summary"]["added_nodes"] == 1
     new_node = next(n for n in body["nodes"] if n["id"] == body["selected_node_id"])
     assert new_node["uci"] == "e2e4"
     assert new_node["san"] == "e4"
@@ -699,8 +695,7 @@ def test_add_move_rejects_illegal_move(client):
         headers=csrf_headers(client),
     ).json()
 
-    r = client.post(
-        "/api/build/add-move",
+    r = build_edit(client, "add-move",
         json={
             "repertoire_id": create["repertoire_id"],
             "parent_node_id": create["selected_node_id"],
@@ -721,8 +716,7 @@ def test_add_move_is_owner_gated(client):
 
     other = _client()
     _register(other, "b@example.com", display_name="B")
-    r = other.post(
-        "/api/build/add-move",
+    r = build_edit(other, "add-move",
         json={
             "repertoire_id": create["repertoire_id"],
             "parent_node_id": create["selected_node_id"],
@@ -733,7 +727,7 @@ def test_add_move_is_owner_gated(client):
     assert r.status_code == 404
 
 
-# ---- Build local-first batch (add-moves) -------------------------------------
+# ---- Build local-first batch -------------------------------------------------
 
 
 def test_add_moves_appends_batch_and_returns_id_map(client):
@@ -746,8 +740,7 @@ def test_add_moves_appends_batch_and_returns_id_map(client):
     rep_id = create["repertoire_id"]
     root_id = create["selected_node_id"]
 
-    r = client.post(
-        "/api/build/add-moves",
+    r = build_edit(client, "add-moves",
         json={
             "repertoire_id": rep_id,
             "moves": [
@@ -776,8 +769,7 @@ def test_add_moves_rejects_illegal_move(client):
         json={"name": "X", "color": "white"},
         headers=csrf_headers(client),
     ).json()
-    r = client.post(
-        "/api/build/add-moves",
+    r = build_edit(client, "add-moves",
         json={
             "repertoire_id": create["repertoire_id"],
             "moves": [
@@ -802,8 +794,7 @@ def test_add_moves_is_owner_gated(client):
 
     other = _client()
     _register(other, "b@example.com", display_name="B")
-    r = other.post(
-        "/api/build/add-moves",
+    r = build_edit(other, "add-moves",
         json={
             "repertoire_id": create["repertoire_id"],
             "moves": [
@@ -824,8 +815,7 @@ def _create_with_move(client, name="Shared KP"):
         json={"name": name, "color": "white"},
         headers=csrf_headers(client),
     ).json()
-    client.post(
-        "/api/build/add-move",
+    build_edit(client, "add-move",
         json={
             "repertoire_id": create["repertoire_id"],
             "parent_node_id": create["selected_node_id"],

@@ -1,21 +1,13 @@
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 from prepforge_chess.core import pgn as pgn_format
 from prepforge_chess.core.chess_core import ChessCore
-from prepforge_chess.core.models import Game, MoveSource
+from prepforge_chess.core.models import AnalysisResult, Game, MoveSource
 from prepforge_chess.storage import codec
 from prepforge_chess.storage.ports import GameStore
-
-_log = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class PgnImportOptions:
-    source: MoveSource = MoveSource.IMPORTED_PGN
 
 
 @dataclass
@@ -36,228 +28,65 @@ class ParsedGame:
 
 
 @dataclass
-class GameImportStatus:
-    """What actually happened to one game (F-04): imported fresh, already
-    present (existing id), or failed with a reason."""
+class GameStatus:
+    """What an archive says of one game (F-04): new to it, already there (with its
+    id), or unreadable, with the reason."""
 
     index: int
-    status: str  # "imported" | "existing" | "failed"
+    status: str  # "new" | "existing" | "failed"
     game_id: Optional[str] = None
     white: Optional[str] = None
     black: Optional[str] = None
     error: Optional[str] = None
-
-
-
-@dataclass
-class PgnImportResult:
-    total_games: int = 0
-    imported_game_ids: List[str] = field(default_factory=list)
-    skipped_game_ids: List[str] = field(default_factory=list)
-    errors: List[str] = field(default_factory=list)
-    # Non-fatal notices: a game that parsed but looks off (e.g. truncated), so
-    # the UI can warn without treating the whole import as a failure.
-    warnings: List[str] = field(default_factory=list)
-
-    @property
-    def imported_count(self) -> int:
-        return len(self.imported_game_ids)
-
-    @property
-    def skipped_count(self) -> int:
-        return len(self.skipped_game_ids)
+    game: Optional[Game] = field(default=None, repr=False, compare=False)
 
 
 class PgnImportService:
-    """Normalize PGN text and persist imported games.
+    """Reads pasted PGN and finds its games in an owner's archive. Two people who
+    import the same game keep independent copies."""
 
-    This is the application-level entry point for "paste PGN" and a useful
-    building block for Lichess imports after raw PGNs have been fetched.
-    """
-
-    def __init__(
-        self,
-        repository: GameStore,
-        chess_core: Optional[ChessCore] = None,
-    ):
+    def __init__(self, repository: GameStore, chess_core: Optional[ChessCore] = None):
         self.repository = repository
         self.chess_core = chess_core or ChessCore()
 
-    def import_text(
-        self,
-        pgn_text: str,
-        options: PgnImportOptions = PgnImportOptions(),
-        owner_user_id: Optional[str] = None,
-        signature_to_id: Optional[Dict[str, str]] = None,
-    ) -> PgnImportResult:
-        """Import games, owner-scoped when ``owner_user_id`` is given: dedup looks
-        only at that owner's existing games and saved games are stamped with the
-        owner, so two users importing the same game keep independent copies.
-
-        ``signature_to_id`` lets a batch share one loaded signature map (kept
-        current as games are saved) instead of rescanning per game."""
-        try:
-            games = self.chess_core.import_pgn_games(pgn_text, source=options.source)
-        except ValueError as exc:
-            return PgnImportResult(errors=[str(exc)])
-        return self._import_games(games, owner_user_id, signature_to_id)
-
-    def _import_games(
-        self,
-        games: List[Game],
-        owner_user_id: Optional[str],
-        signature_to_id: Optional[Dict[str, str]],
-    ) -> PgnImportResult:
-        result = PgnImportResult()
-        result.total_games = len(games)
-        if not games:
-            result.errors.append("No PGN games found.")
-            return result
-
-        if signature_to_id is None:
-            signature_to_id = self._stored_signatures(games, owner_user_id)
-
-        for index, game in enumerate(games):
-            # The reader happily returns a Game for non-PGN junk or a header
-            # block with no movetext — it just has zero moves. Catch that here so
-            # a pasted-garbage import reports a clear error instead of silently
-            # claiming success with an empty game.
-            if not game.moves:
-                label = "game {0}".format(index + 1) if len(games) > 1 else "this PGN"
-                result.errors.append(
-                    "No moves found in {0} — it doesn't look like a valid PGN.".format(label)
-                )
-                continue
-
-            signature = codec.import_signature(game)
-            existing_signature_id = signature_to_id.get(signature)
-            if existing_signature_id is not None:
-                # Duplicate of an already-stored game: report the EXISTING id so
-                # callers (re-analysis) can load it, not the fresh unsaved one.
-                result.skipped_game_ids.append(existing_signature_id)
-                continue
-
-            try:
-                saved_id = self.repository.save_imported_game(game, owner_user_id, signature)
-            except Exception:
-                # Its text is the SQL statement with the game in it: for the log only.
-                _log.exception("could not store an imported game")
-                result.errors.append("The game could not be saved. Try again.")
-                continue
-
-            if saved_id == game.id:
-                signature_to_id[signature] = saved_id
-                result.imported_game_ids.append(saved_id)
-            else:
-                result.skipped_game_ids.append(saved_id)
-
-        return result
-
-    def _stored_signatures(self, games: List[Game], owner_user_id: Optional[str]) -> Dict[str, str]:
-        """The owner's stored games whose signature matches one of ``games``:
-        the only stored games an import can collide with."""
-        return self.repository.existing_move_signature_ids(
-            owner_user_id,
-            signatures=[codec.import_signature(game) for game in games if game.moves],
-        )
-
-    # ---- F-04: multi-game semantics -------------------------------------
-
     def parse_text(self, pgn_text: str) -> List[ParsedGame]:
-        """Split a (possibly multi-game) PGN into per-game texts WITHOUT storing
-        anything, isolating parse errors per game. This is the "validate before
-        you store" phase: single-game callers can reject a multi-game paste
-        before any game lands."""
-        out: List[ParsedGame] = []
-        # Each game keeps its own errors, so a parse error in game 2 can't void
-        # game 1 (import_pgn_games raises for the whole text).
-        for index, game in enumerate(pgn_format.read_games(pgn_text)):
-            if game.errors:
-                out.append(
-                    ParsedGame(index=index, white=game.headers.get("White"), black=game.headers.get("Black"),
-                               error=game.errors[0])
-                )
-            else:
-                out.append(
-                    ParsedGame(
-                        index=index,
-                        text=str(game),
-                        white=game.headers.get("White"),
-                        black=game.headers.get("Black"),
-                        game=game,
-                    )
-                )
+        """Split a (possibly multi-game) PGN into per-game texts, isolating parse
+        errors per game."""
+        return [
+            ParsedGame(index=index, white=game.headers.get("White"), black=game.headers.get("Black"),
+                       **({"error": game.errors[0]} if game.errors else {"text": str(game), "game": game}))
+            for index, game in enumerate(pgn_format.read_games(pgn_text))
+        ]
+
+    def look_up(self, parsed_games: List[ParsedGame], owner_user_id: Optional[str] = None) -> List[GameStatus]:
+        """Each parsed game's place in the owner's archive. Stores nothing: a game is
+        kept with its first review (``keep``)."""
+        out = [self._read(parsed) for parsed in parsed_games]
+        signatures = {status.index: codec.import_signature(status.game) for status in out if status.game}
+        known = self.repository.existing_move_signature_ids(owner_user_id, signatures=signatures.values())
+        for status in out:
+            status.game_id = known.get(signatures.get(status.index))
+            if status.game_id:
+                status.status = "existing"
         return out
 
-    def import_parsed(
-        self,
-        parsed_games: List[ParsedGame],
-        options: PgnImportOptions = PgnImportOptions(),
-        owner_user_id: Optional[str] = None,
-    ) -> List[GameImportStatus]:
-        """Import each parsed game independently (F-04): per-game
-        imported/existing/failed status, never a fake all-or-nothing result."""
-        out: List[GameImportStatus] = []
-        # Parse every game first so one signature read covers the whole batch.
-        batch: List[tuple[ParsedGame, Optional[List[Game]], Optional[str]]] = []
-        for parsed in parsed_games:
-            if parsed.error is not None or parsed.game is None:
-                batch.append((parsed, None, None))
-                continue
-            try:
-                game = self.chess_core.game_from_pgn(
-                    parsed.game, source=options.source, pgn=parsed.text
-                )
-                batch.append((parsed, [game], None))
-            except ValueError as exc:
-                batch.append((parsed, None, str(exc)))
-        signature_to_id = self._stored_signatures(
-            [game for _, games, _ in batch for game in games or ()], owner_user_id
-        )
-        for parsed, games, parse_error in batch:
-            if games is None and parse_error is None:
-                out.append(
-                    GameImportStatus(
-                        index=parsed.index,
-                        status="failed",
-                        white=parsed.white,
-                        black=parsed.black,
-                        error=parsed.error or "parse error",
-                    )
-                )
-                continue
-            result = (
-                PgnImportResult(errors=[parse_error]) if games is None
-                else self._import_games(games, owner_user_id, signature_to_id)
-            )
-            if result.imported_game_ids:
-                out.append(
-                    GameImportStatus(
-                        index=parsed.index,
-                        status="imported",
-                        game_id=result.imported_game_ids[0],
-                        white=parsed.white,
-                        black=parsed.black,
-                    )
-                )
-            elif result.skipped_game_ids:
-                out.append(
-                    GameImportStatus(
-                        index=parsed.index,
-                        status="existing",
-                        game_id=result.skipped_game_ids[0],
-                        white=parsed.white,
-                        black=parsed.black,
-                    )
-                )
-            else:
-                out.append(
-                    GameImportStatus(
-                        index=parsed.index,
-                        status="failed",
-                        white=parsed.white,
-                        black=parsed.black,
-                        error="; ".join(result.errors) or "import failed",
-                    )
-                )
-        return out
+    def _read(self, parsed: ParsedGame) -> GameStatus:
+        status = GameStatus(parsed.index, "failed", white=parsed.white, black=parsed.black, error=parsed.error)
+        if parsed.game is None:
+            return status
+        try:
+            game = self.chess_core.game_from_pgn(parsed.game, source=MoveSource.IMPORTED_PGN, pgn=parsed.text)
+        except ValueError as exc:
+            status.error = str(exc)
+            return status
+        # A header block with no movetext reads as a game with no moves.
+        if game.moves:
+            status.status, status.game = "new", game
+        else:
+            status.error = "No moves found. It doesn't look like a valid PGN."
+        return status
+
+    def keep(self, game: Game, owner_user_id: Optional[str], result: Optional[AnalysisResult] = None) -> str:
+        """Store a game and return its id, which is the stored one's when the owner
+        has it already."""
+        return self.repository.save_imported_game(game, owner_user_id, codec.import_signature(game), result)

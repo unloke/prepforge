@@ -9,9 +9,8 @@
 // Scope matches Phase 3b's bare-FEN contract (docs/browser-engine-migration.md):
 // the server's Maia3Adapter runs with use_uci_history=False and the manifest's
 // include_time_info=False, so the (64, token_dim) input is simply the CURRENT board's
-// 12-dim one-hot repeated `history` times plus a single zero "ponder" column. We do
-// NOT yet thread real ancestor history (the provider accepts `historyFens` but ignores
-// it for now), which keeps this a pure function of the FEN.
+// 12-dim one-hot repeated `history` times plus a single zero "ponder" column.
+// tokensFromHistory() puts the real earlier boards there when the caller has them.
 //
 // Parity is pinned by maia3-tokenizer.test.js against the committed
 // maia3-smoke-fixture.json, whose `tokens` / `legal_indices` come straight from the

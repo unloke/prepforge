@@ -2,6 +2,7 @@
 export const MAX_PLAN_CHANGES = 2000;
 export const MAX_PLAN_DEPTH = 64;
 export const MAX_BUILD_EDITS = 500;
+export const MAX_NOTE_CHARS = 50000;
 export const MAX_PGN_CHARS = 1000000;
 export const MAX_ANALYSIS_GAMES = 20;
 export const MAX_FETCH = 50;

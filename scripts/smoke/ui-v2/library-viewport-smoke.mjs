@@ -213,7 +213,7 @@ async function runViewport(vp) {
   check(queueFirst, "the queue must be the first line of the Today body");
   const queueSize = await page.evaluate(() => {
     const q = document.querySelector("#dashboard-today .today-queue");
-    // The streak warning takes the second line when midnight is near.
+    // The streak warning takes the second line in the evening.
     const more = document.querySelector("#dashboard-today :is(.today-more, .today-warning)");
     const streak = document.querySelector("#dashboard-today .today-count");
     if (!q || !more) return null;
@@ -508,9 +508,38 @@ async function runZoomed() {
   await page.close();
 }
 
+// A repertoire shared with the player is theirs to train or remove, from the row's menu.
+async function runShared() {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const lent = { ...FIXTURE_REPS.repertoires[1], id: "lent-1", name: "Lent Catalan", role: "view", owner_display_name: "Sam", is_active: false, removable: true, health: null };
+  const sent = [];
+  await page.route(/\/api\/repertoires(\?.*)?$/, (route) => route.fulfill({ json: { ...FIXTURE_REPS, shared: [lent] } }));
+  await page.route("**/api/repertoires/set-active", (route) => {
+    const body = route.request().postDataJSON();
+    sent.push(["set-active", body.repertoire_id, body.active]);
+    lent.is_active = body.active;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto(base, { waitUntil: "domcontentloaded" });
+  const row = page.locator('.lib-row[data-repertoire-id="lent-1"]');
+  await row.waitFor({ timeout: 30_000 });
+  if (await row.getByText("in training").count()) failures.push("shared: a new share is in training before the player adds it");
+  const pick = async (name) => {
+    await row.locator("[data-row-menu]").click();
+    await page.locator("#repertoire-context-menu").getByRole("menuitem", { name, exact: true }).click();
+  };
+  await pick("Add to training");
+  await row.getByText("in training").waitFor({ timeout: 5000 }).catch(() => failures.push("shared: the row does not say it is in training"));
+  if (JSON.stringify(sent) !== '[["set-active","lent-1",true]]') failures.push(`shared: adding to training sent ${JSON.stringify(sent)}`);
+  await pick("Remove");
+  await row.waitFor({ state: "detached", timeout: 5000 }).catch(() => failures.push("shared: Remove leaves the row in the Library"));
+  await page.close();
+}
+
 try {
   for (const vp of VIEWPORTS) await runViewport(vp);
   await runZoomed();
+  await runShared();
 } finally {
   await browser.close();
   server.close();

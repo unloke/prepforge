@@ -13,7 +13,9 @@ from typing import Annotated, Any, Dict, Iterable, List, Literal, Optional
 from pydantic import AfterValidator, BaseModel, Field, ValidationError
 
 from prepforge_chess.core.chess_core import ChessCore
-from prepforge_chess.core.limits import MAX_ANNOTATIONS_PER_KIND, MAX_LINE_PLIES
+from prepforge_chess.core.limits import (
+    MAX_ANNOTATIONS_PER_KIND, MAX_LINE_PLIES, MAX_NOTE_CHARS, TooLarge, check_size,
+)
 from prepforge_chess.core.models import MoveSource, OpeningNode
 from prepforge_chess.services.opening_builder import child_by_uci, cut_subtree, make_main, node_snapshot
 from prepforge_chess.services.repertoire_export import valid_arrows, valid_circles
@@ -148,8 +150,13 @@ class _Batch:
         changed = [self.nodes[node_id] for node_id, state in after.items() if self.before.get(node_id) != state]
         if changed:
             self.repo.op_kind = self.kind
-            self.repo.save_changed_nodes(self.repertoire, changed)
-            self._log(self.unsaved)
+            try:
+                self.repo.save_changed_nodes(self.repertoire, changed)
+            except TooLarge as exc:
+                for edit in self.unsaved:
+                    self._reject(edit.id, str(exc))
+            else:
+                self._log(self.unsaved)
         self.before, self.unsaved = after, []
 
     def _log(self, edits: Iterable[BuildEdit]) -> None:
@@ -221,6 +228,7 @@ class _Batch:
         if edit.was is not None and stored not in (edit.was, value):
             # Someone else wrote here meanwhile: both texts stand.
             value = f"{stored}\n\n{value}" if stored and value else stored or value
+        check_size("A note", len(value), MAX_NOTE_CHARS, "characters")
         node.comment = value or None
 
     def _draw(self, edit: BuildEdit, node: OpeningNode) -> None:

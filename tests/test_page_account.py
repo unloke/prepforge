@@ -3,6 +3,7 @@ share the session cookie, so each request names its page's account."""
 from __future__ import annotations
 
 from api_helpers import csrf_headers, register_user
+from build_edit import build_edit
 
 PGN = '[White "a"]\n[Black "b"]\n[Result "*"]\n\n1. e4 e5 *\n'
 
@@ -25,7 +26,7 @@ def test_a_page_of_another_account_is_asked_to_sign_in_and_changes_nothing(clien
     assert client.get("/api/settings").json()["stockfish_depth"] != 27
     # Not 404: an edit of Ann's repertoire is kept until she signs in again.
     missing = {"repertoire_id": "00000000-0000-4000-8000-000000000000", "moves": []}
-    assert client.post("/api/build/add-moves", json=missing, headers=page_of(client, ann)).status_code == 401
+    assert build_edit(client, "add-moves", json=missing, headers=page_of(client, ann)).status_code == 401
     assert client.get("/api/auth/me", headers={"X-PF-Account": ann}).status_code == 401
 
 

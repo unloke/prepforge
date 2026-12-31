@@ -357,7 +357,7 @@ def register_static(app: FastAPI) -> None:
     precedence; these two routes never overlap the ``/api`` / ``/oauth`` surface.
     """
 
-    @app.get("/", include_in_schema=False)
+    @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
     async def index(request: Request) -> Response:
         return _render_index(request)
 

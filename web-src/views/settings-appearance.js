@@ -29,6 +29,7 @@ import { buildArrowPath } from "../board-arrows.js";
 import { inkArrow, inkRing } from "../board/ink.js";
 import { PIECE_SETS, setPieceStyle } from "../board/ui.js";
 import { appState } from "../core/state.js";
+import { showUndoToast } from "../undo.js";
 
 const ACCENT_LABELS = {
   blue: "Blue",
@@ -346,10 +347,11 @@ export function createAppearanceSection({ pref, setPref, setStatus = () => {} })
 
     const resetBtn = document.getElementById("settings-appearance-reset");
     resetBtn?.addEventListener("click", () => {
+      const before = exportPreset();
       resetAppearancePrefs();
       setPieceStyle("berlin");
       renderAll();
-      setStatus("Appearance reset to defaults.", { severity: "info" });
+      showUndoToast({ title: "Appearance reset", message: "", onUndo: () => importPreset(before), onCommit: () => {} });
     });
   }
 

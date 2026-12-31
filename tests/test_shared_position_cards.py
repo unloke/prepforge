@@ -2,6 +2,7 @@
 from dataclasses import replace
 from datetime import timedelta
 
+from build_edit import add_move
 from api_helpers import drop_nodes, store_node
 from ids import tid
 from test_lichess_departure_misses import _summary
@@ -29,7 +30,7 @@ def _line(repo, moves):
     rep = builder.create_repertoire(CreateRepertoireRequest(name=moves, color=Color.WHITE))
     node = rep.root_node
     for i, move in enumerate(moves.split()):
-        node = builder.add_move(rep.id, node.id, move, is_user_prepared_move=i % 2 == 0)
+        node = add_move(builder, rep.id, node.id, move, is_user_prepared_move=i % 2 == 0)
     _claim(repo, OWNER, rep)
     return rep.id, node.id
 
@@ -109,7 +110,7 @@ def test_same_tree_transposition_uses_enabled_path_and_ignores_prepared_labels()
     builder = OpeningBuilderService(repo)
     node = repo.load_repertoire(rep).root_node
     for i, move in enumerate(SECOND.split()):
-        node = builder.add_move(rep, node.id, move, is_user_prepared_move=i % 2 == 1)
+        node = add_move(builder, rep, node.id, move, is_user_prepared_move=i % 2 == 1)
         if i == 1:
             opponent = node.id
     repo.save_training_progress(rep, _due(first), owner_user_id=OWNER)

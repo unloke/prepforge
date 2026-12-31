@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from math import log10
 from typing import Optional
+from zlib import crc32
 
 from fsrs import Card, Rating, Scheduler, State
 
@@ -80,6 +81,17 @@ def _day_start(at: datetime, utc_offset: int) -> datetime:
     return (at + to_local).replace(hour=0, minute=0, second=0, microsecond=0) - to_local
 
 
+def _spread(days: int, progress: TrainingProgress) -> int:
+    """A nearby day for a review ``days`` away, so that moves learnt in one evening do
+    not all come back together. The same review always gets the same day."""
+    if days < 2:
+        return days
+    width = 1 + days // 10
+    first = max(2, days - width)
+    last = min(SR_CONFIG.max_interval_days, days + width)
+    return first + crc32(f"{progress.card_key}:{progress.attempts}".encode()) % (last - first + 1)
+
+
 def review(
     progress: TrainingProgress, rating: Rating, *,
     now: Optional[datetime] = None, reach: Optional[float] = None, utc_offset: Optional[int] = None,
@@ -94,6 +106,9 @@ def review(
         if days > (timestamp - before.last_review).days:
             before.last_review = timestamp - timedelta(days=days)
     card, _ = _scheduler(target_retention(reach)).review_card(before, rating, review_datetime=timestamp)
+    if card.state == State.Review:
+        days = (card.due - timestamp).days
+        card.due += timedelta(days=_spread(days, progress) - days)
     if utc_offset is not None and card.state == State.Review:
         rested = timestamp + timedelta(hours=SR_CONFIG.min_rest_hours)
         card.due = min(card.due, max(_day_start(card.due, utc_offset), rested))

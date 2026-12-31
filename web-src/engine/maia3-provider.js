@@ -31,7 +31,8 @@ export function loadMaia3Manifest(url = MANIFEST_URL) {
 }
 const DEFAULT_RATING = 1500;
 // Init has to download + sha256-verify the artifact (fp16 ~46 MB) and create the ORT
-// session, so the bound is generous — it's a HANG detector, not an SLA. Without it a
+// session. The bound is on silence, not on the whole load: a slow connection that keeps
+// receiving is never cut off, and one that stops is. Without it a
 // stuck fetch or a wedged backend (the observed WebGPU-in-worker >2 min hang) leaves
 // _request("init") pending forever and the UI stuck on "loading". On timeout we tear
 // the worker down and clear the cached promise so the next call re-inits cleanly.
@@ -280,8 +281,8 @@ class Maia3Provider {
   }
 
   // predictions({ fen, historyFens?, rating }) → [{ move_uci, probability, rank }].
-  // [] for a terminal position (checkmate/stalemate). historyFens accepted but ignored
-  // (bare-FEN parity).
+  // [] for a terminal position (checkmate/stalemate). The last 8 historyFens are read
+  // with the position; without them it is read as if it had no past.
   async predictions({ fen, historyFens, rating } = {}) {
     await this._ensureReady();
     const r = rating ?? this._defaultRating;
@@ -293,7 +294,7 @@ class Maia3Provider {
   }
 
   // positionRead({ fen, historyFens?, rating }) → { predictions, wdl } from ONE forward
-  // (policy + value). null for a malformed FEN. historyFens accepted but ignored.
+  // (policy + value). null for a malformed FEN. historyFens as in predictions.
   async positionRead({ fen, historyFens, rating } = {}) {
     await this._ensureReady();
     const r = rating ?? this._defaultRating;
@@ -312,23 +313,9 @@ class Maia3Provider {
     return this._request(type, { ...payload, rating: payload.rating ?? this._defaultRating });
   }
 
-  // wdlRead({ fen, rating }) → { wdl: { win, draw, loss } } | null (malformed FEN).
-  // Value head only — skips buildPredictions/legalMoveIndices. Use when only the WDL is
-  // needed (e.g. Scout enrichment): policy post-processing can throw for edge-case positions
-  // even when the forward itself and the value head are perfectly valid.
-  async wdlRead({ fen, historyFens, rating } = {}) {
-    await this._ensureReady();
-    const r = rating ?? this._defaultRating;
-    const histKey = Array.isArray(historyFens) && historyFens.length > 1 ? `|h${historyFens.length}` : "";
-    return this._cachedRead(`wdlRead|${r}|${fen}${histKey}`, () =>
-      this._request("wdlRead", { fen, historyFens, rating: r }),
-    );
-  }
-
-  // moveAssessment({ fen, moveUci, historyFens?, rating }) →
+  // moveAssessment({ fen, moveUci, rating }) →
   // { humanProbability, winChanceAfter } | null (malformed FEN or illegal move).
-  async moveAssessment({ fen, moveUci, historyFens, rating } = {}) {
-    void historyFens;
+  async moveAssessment({ fen, moveUci, rating } = {}) {
     await this._ensureReady();
     const r = rating ?? this._defaultRating;
     return this._cachedRead(`moveAssessment|${r}|${fen}|${moveUci}`, () =>
@@ -336,10 +323,9 @@ class Maia3Provider {
     );
   }
 
-  // moveAssessmentBatch({ fen, moves, historyFens?, rating }) → array aligned to `moves`
+  // moveAssessmentBatch({ fen, moves, rating }) → array aligned to `moves`
   // (null in each malformed/illegal slot); one padded value forward.
-  async moveAssessmentBatch({ fen, moves, historyFens, rating } = {}) {
-    void historyFens;
+  async moveAssessmentBatch({ fen, moves, rating } = {}) {
     await this._ensureReady();
     return this._request("moveAssessmentBatch", {
       fen,
@@ -445,30 +431,25 @@ class Maia3Provider {
     return info;
   }
 
-  // Race the init request against a timeout. On timeout reject with a clear error; the
+  // Race the init request against a timeout that every progress note winds back. On timeout reject with a clear error; the
   // _ensureReady rejection path then tears the worker down, fails any pending request,
   // and clears the cached promise so the NEXT call re-inits on a fresh worker.
   _withInitTimeout(promise) {
     if (!this._initTimeoutMs || this._initTimeoutMs <= 0) return promise;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        reject(
-          new Error(
-            `Maia3 init timed out after ${this._initTimeoutMs}ms ` +
-              `(worker never finished the weight fetch / session create)`,
-          ),
-        );
-      }, this._initTimeoutMs);
-      promise.then(
-        (value) => {
-          clearTimeout(timer);
-          resolve(value);
-        },
-        (err) => {
-          clearTimeout(timer);
-          reject(err);
-        },
-      );
+      let timer = null;
+      const wait = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => reject(new Error(
+          `Maia3 init timed out: nothing from the worker for ${this._initTimeoutMs}ms`,
+        )), this._initTimeoutMs);
+      };
+      wait();
+      const unsubscribe = this.subscribeInitProgress(wait);
+      promise.finally(() => {
+        clearTimeout(timer);
+        unsubscribe();
+      }).then(resolve, reject);
     });
   }
 

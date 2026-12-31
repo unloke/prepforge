@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from prepforge_chess.core.limits import (
-    MAX_BUILD_EDITS, MAX_FETCH, MAX_PLAN_CHANGES, MAX_PLAN_DEPTH, MAX_SYNC_ATTEMPTS, PGN_LIMITS,
+    MAX_BUILD_EDITS, MAX_FETCH, MAX_NOTE_CHARS, MAX_PLAN_CHANGES, MAX_PLAN_DEPTH, MAX_SYNC_ATTEMPTS, PGN_LIMITS,
 )
 
 OUTPUT = ROOT / "web-src/generated/shared-constants.js"
@@ -18,6 +18,7 @@ def render() -> str:
         "MAX_PLAN_CHANGES": MAX_PLAN_CHANGES,
         "MAX_PLAN_DEPTH": MAX_PLAN_DEPTH,
         "MAX_BUILD_EDITS": MAX_BUILD_EDITS,
+        "MAX_NOTE_CHARS": MAX_NOTE_CHARS,
         "MAX_PGN_CHARS": PGN_LIMITS.max_chars,
         "MAX_ANALYSIS_GAMES": PGN_LIMITS.max_analysis_games,
         "MAX_FETCH": MAX_FETCH,

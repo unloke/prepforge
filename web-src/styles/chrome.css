@@ -538,12 +538,6 @@
 .palette-item.is-active .palette-item-enter { opacity: 1; }
 
 
-.palette-item-hint {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-
 /* ===========================================================================
    Shell without a top bar (every width)
    The left rail (bottom tab bar + More sheet on phones) is the only chrome:

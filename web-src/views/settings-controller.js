@@ -19,7 +19,7 @@ export function createSettingsController(deps) {
     explorerEvalEngine, explorerDrawerOpen, refreshExplorerPanel } = deps);
   document.querySelector(".settings-nav")?.addEventListener("click", (event) => {
     const link = event.target?.closest?.(".settings-nav-link");
-    if (!link || event.defaultPrevented) return;
+    if (!link || settingsView) return; // once loaded, the view turns its own pages
     event.preventDefault();
     history.pushState(null, "", link.getAttribute("href"));
     ensureSettingsView().then((v) => v?.renderSettings?.()).catch(() => {});

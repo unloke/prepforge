@@ -99,7 +99,7 @@ def _repo_with_counter(tmp_path, name="timing.sqlite3"):
 
 
 def test_an_analysis_is_saved_as_its_snapshot_alone(tmp_path):
-    """Two statements whatever the game's length, and nothing per move, evaluation
+    """Three statements whatever the game's length, and nothing per move, evaluation
     or position. The snapshot gives back all of it."""
     core = ChessCore()
     game, fens = _classified_game(core)
@@ -112,7 +112,7 @@ def test_an_analysis_is_saved_as_its_snapshot_alone(tmp_path):
     repo.save_game(game)
     counter.reset()
     repo.save_game(game, result)
-    assert counter.count == 2
+    assert counter.count == 3
 
     saved = repo.load_latest_analysis_result(game.id)
     assert _snapshot(saved.move_results) == _snapshot(result.move_results)
@@ -124,7 +124,7 @@ def test_an_analysis_is_saved_as_its_snapshot_alone(tmp_path):
     wide.move_results = _annotated_80(game, result)
     counter.reset()
     repo.save_game(game, wide)
-    assert counter.count == 2
+    assert counter.count == 3
 
 
 def test_the_account_export_explains_each_move_from_the_latest_analysis(tmp_path):

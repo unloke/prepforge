@@ -11,7 +11,8 @@ from prepforge_chess.api.access import require_access
 from prepforge_chess.services.workflows import (
     build_payload_for_viewer, revert_repertoire_edit,
 )
-from prepforge_chess.storage.repositories.collaboration import ACTIVITY_SEEN, EditNotFound, RevertConflict
+from prepforge_chess.storage.repositories.collaboration import EditNotFound, RevertConflict
+from prepforge_chess.storage.repositories.settings import ACTIVITY_SEEN
 from prepforge_chess.storage.ports import ActivityRoutes
 
 router = APIRouter(prefix="/api/build", tags=["activity"])

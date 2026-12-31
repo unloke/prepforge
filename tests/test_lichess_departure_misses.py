@@ -10,6 +10,7 @@ from __future__ import annotations
 import unittest.mock
 from itertools import count
 
+from build_edit import add_move
 import pytest
 
 from prepforge_chess.core.models import Color
@@ -40,8 +41,7 @@ def _repertoire_with_target(repository):
     repertoire = builder.create_repertoire(
         CreateRepertoireRequest(name="Prep", color=Color.WHITE)
     )
-    e4 = builder.add_move(
-        repertoire.id, repertoire.root_node.id, "e2e4", is_user_prepared_move=True
+    e4 = add_move(builder, repertoire.id, repertoire.root_node.id, "e2e4", is_user_prepared_move=True
     )
     loaded = repository.load_repertoire(repertoire.id)
     assert loaded is not None
@@ -135,8 +135,7 @@ def test_batch_writes_each_target_once_and_deduplicates_games():
 
     repository = _repository()
     repertoire, first = _repertoire_with_target(repository)
-    second = OpeningBuilderService(repository).add_move(
-        repertoire.id, repertoire.root_node.id, "d2d4", is_user_prepared_move=True
+    second = add_move(OpeningBuilderService(repository), repertoire.id, repertoire.root_node.id, "d2d4", is_user_prepared_move=True
     ).id
     for node in (first, second):
         _learn(repository, repertoire, node, tid("batch-owner"))

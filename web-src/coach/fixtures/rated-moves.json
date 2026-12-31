@@ -1538,7 +1538,7 @@
   }
  },
  {
-  "prose": "Blunder. Rd4 is not the best move. Kf8 was the move: it comes out a pawn better (40...Kf8 41.Be6 Rxa4).",
+  "prose": "Blunder. Kf8 was the move: it comes out a pawn better (40...Kf8 41.Be6 Rxa4).",
   "input": {
    "ply": 80,
    "mover": "black",

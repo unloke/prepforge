@@ -166,6 +166,12 @@ describe("finishing a repertoire delete", () => {
     expect(state.pendingRepDeletes.size).toBe(0);
   });
 
+  it("drops one that was shared with the player without touching their count", () => {
+    const state = { repertoireList: [{ id: 1 }], sharedRepertoireList: [{ id: "s" }], account: { repertoireCount: 1 }, pendingRepDeletes: new Set(["s"]) };
+    finishRepertoireDelete(state, "s", { committed: true });
+    expect(state).toMatchObject({ repertoireList: [{ id: 1 }], sharedRepertoireList: [], account: { repertoireCount: 1 } });
+  });
+
   it("keeps a failed delete listed, so it comes back", () => {
     const state = { repertoireList: [{ id: 1 }], account: { repertoireCount: 1 }, pendingRepDeletes: new Set(["1"]) };
     finishRepertoireDelete(state, "1", { committed: false });

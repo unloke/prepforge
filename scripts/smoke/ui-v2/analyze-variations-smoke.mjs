@@ -183,9 +183,9 @@ await page.route("**/api/analyze/prepare", async (route) => {
     positions: [...new Set(prepared.moves.flatMap(m => [m.fen_before, m.fen_after]))],
     moves: prepared.moves, brilliant: { enabled: false },
     import_summary: mode === "multi" ? {
-      mode: "multi", total_games: games.length, imported_count: games.length, existing_count: 0, failed_count: 0,
+      mode: "multi", total_games: games.length, new_count: games.length, existing_count: 0, failed_count: 0,
       selected_index: selectIndex, selected_game_id: prepared.gameId,
-      games: games.map((g, index) => ({ index, game_id: g.gameId, status: "imported",
+      games: games.map((g, index) => ({ index, game_id: g.gameId, status: "new",
         white: index === 0 ? "Alice" : "Carol", black: index === 0 ? "Bob" : "Dave", error: null })),
     } : undefined,
   }) });

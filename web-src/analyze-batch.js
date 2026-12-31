@@ -18,8 +18,7 @@ export function createBatchSwitcher({ openLocalReport, analysisState, recallAnal
       setStatus(run && !ready ? `Game ${index + 1} is not reviewed yet` : "Another job is already running");
       return;
     }
-    if (summary.local && !game.result) return runAnalysis({ mode: "multi", selectIndex: index, fromBatch: true, priorGames: summary.games });
-    if (!game.game_id && !game.result) return;
+    if (!game.game_id && !game.result) return runAnalysis({ mode: "multi", selectIndex: index, fromBatch: true, priorGames: summary.games });
     const seq = invalidateAnalysisSource();
     run?.follow(seq);
     analysisState.analysisMultiPgn = batchPgn;

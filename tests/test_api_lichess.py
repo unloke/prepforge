@@ -137,7 +137,7 @@ def test_unlinking_and_deleting_the_account_end_the_token_at_lichess(client, rev
     assert len(revoked_tokens) == 2
     run_lichess_link(client)
     me = client.get("/api/auth/me").json()["id"]
-    gone = client.request("DELETE", "/api/account", json={"account_id": me, "confirm": "DELETE"}, headers=csrf_headers(client))
+    gone = client.request("DELETE", "/api/account", json={"account_id": me, "current_password": "longpassword1"}, headers=csrf_headers(client))
     assert gone.status_code == 200
     assert len(revoked_tokens) == 3
 

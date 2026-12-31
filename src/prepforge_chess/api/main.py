@@ -42,6 +42,7 @@ from prepforge_chess.api.routers import (
 )
 from prepforge_chess.api.routers import settings as settings_router
 from prepforge_chess.api.static import GZIP_SKIP_EXT, register_static
+from prepforge_chess.core.limits import TooLarge
 from prepforge_chess.storage.id_type import UnknownId
 from prepforge_chess.storage.repositories.repertoires import NodeGone, RepertoireQuotaExceeded, RevisionConflict
 
@@ -126,6 +127,10 @@ def create_app() -> FastAPI:
             "message": "Line deleted elsewhere.",
         }})
 
+    @app.exception_handler(TooLarge)
+    async def too_large(request: Request, exc: TooLarge):
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
+
     @app.exception_handler(RepertoireQuotaExceeded)
     async def repertoire_quota(request: Request, exc: RepertoireQuotaExceeded):
         return JSONResponse(status_code=402, content={"detail": (
@@ -182,7 +187,7 @@ def create_app() -> FastAPI:
     # Async, so it needs no worker thread: requests waiting on a slow database can
     # hold every one of those, and an answer that never comes gets a server that
     # only waits restarted.
-    @app.get("/healthz", tags=["ops"])
+    @app.api_route("/healthz", methods=["GET", "HEAD"], tags=["ops"])
     async def healthz() -> dict[str, str]:
         """Liveness probe for the load balancer / Render health check: the process
         runs. It says nothing about the database (``/readyz`` does)."""

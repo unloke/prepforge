@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from api_helpers import csrf_headers
+from test_api_analyze import _classify_save, _prepare
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -97,19 +98,18 @@ def test_guest_merge_keeps_two_games_with_the_same_moves_and_deduplicates_reimpo
     login = {"email": "archive@example.com", "password": "longpassword1"}
     post(client, "/api/auth/register", login)
 
-    def prepare(player):
-        pgn = PGN.format("e4 e5").replace('[White "a"]', f'[White "{player}"]')
-        response = post(client, "/api/analyze/prepare", {"pgn": pgn})
-        assert response.status_code == 200, response.text
-        return response.json()["game_id"]
+    def review(player):
+        prepared = _prepare(client, PGN.format("e4 e5").replace('[White "a"]', f'[White "{player}"]'))
+        assert _classify_save(client, prepared).status_code == 200
+        return prepared["game_id"]
 
-    first = prepare("Alice")
+    first = review("Alice")
     post(client, "/api/auth/logout")
     start(client)
-    second = prepare("Carol")
-    assert prepare("Alice") != first
+    second = review("Carol")
+    assert review("Alice") != first
     assert post(client, "/api/auth/login", login).status_code == 200
-    assert (prepare("Alice"), prepare("Carol")) == (first, second)
+    assert (review("Alice"), review("Carol")) == (first, second)
     with get_engine().connect() as conn:
         assert conn.scalar(select(func.count()).select_from(t.games)) == 2
 

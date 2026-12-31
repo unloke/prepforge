@@ -76,10 +76,13 @@ def _classify_save(client: TestClient, prepared: dict, **overrides) -> "object":
     """Submit one trivial eval per prepared position (a slight White edge), so the
     browser classifier has a complete payload."""
     positions = [{"depth": 10, "fen": f, "score_cp": 20} for f in prepared["positions"]]
-    body = {"engine": "sf-test", "game_id": prepared["game_id"], "positions": positions}
+    body = {"engine": "sf-test", "game_id": prepared["game_id"], "pgn": prepared["pgn"], "positions": positions}
     body["grades"] = _grades(prepared)
     body.update(overrides)
-    return client.post("/api/analyze/save", json=body, headers=csrf_headers(client))
+    saved = client.post("/api/analyze/save", json=body, headers=csrf_headers(client))
+    if saved.status_code == 200:
+        prepared["game_id"] = saved.json()["game_id"]
+    return saved
 
 
 # ---- prepare: gating + happy path ------------------------------------------
@@ -100,7 +103,8 @@ def test_prepare_returns_archive_metadata_without_engine_inputs(client):
     _register(client, "a@example.com")
     body = client.post("/api/analyze/prepare", json={"pgn": _PGN}, headers=csrf_headers(client)).json()
     assert set(body) == {"game_id", "import_summary", "pgn", "saved_analysis"}
-    assert body["game_id"]
+    assert body["game_id"] is None  # nothing is stored until it has a review
+    assert client.get("/api/account/export").json()["games"] == []
     assert body["pgn"].strip().endswith("1. e4 e5 2. Nf3 Nc6 *")
     assert '[White "Alice"]' in body["pgn"]
 
@@ -112,7 +116,22 @@ def test_a_batch_names_the_word_it_cannot_read_and_stores_only_whole_games(clien
     assert r.status_code == 200, r.text
     first, second = r.json()["import_summary"]["games"]
     assert (first["status"], first["error"]) == ("failed", "Unreadable move 2. Sf3")
-    assert (second["status"], second["left_out"]) == ("imported", ["2. --"])
+    assert (second["status"], second["left_out"]) == ("new", ["2. --"])
+
+
+def test_a_repeat_review_takes_the_place_of_the_one_before(client):
+    from sqlalchemy import func, select
+
+    from prepforge_chess.api import db
+    from prepforge_chess.storage import sa_tables as t
+
+    _register(client, "again@example.com")
+    first = _prepare(client)
+    for depth in (10, 12, 14):
+        assert _classify_save(client, dict(first), depth=depth).status_code == 200
+    with db.get_engine().connect() as conn:
+        assert conn.execute(select(func.count(), func.max(t.analysis_results.c.depth))).one() == (1, 14)
+        assert conn.scalar(select(func.count()).select_from(t.games)) == 1
 
 
 def test_prepare_names_the_saved_analysis_a_repeat_run_can_reopen(client):
@@ -301,14 +320,32 @@ def test_a_game_that_runs_past_move_fifty_without_a_capture_is_saved(client):
     assert len(saved.json()["moves"]) == 110
 
 
-def test_classify_save_rejects_missing_game_id(client):
+def test_a_failed_insert_never_shows_its_statement(client, monkeypatch):
+    from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("INSERT INTO games (id, white) VALUES (...)")
+
+    monkeypatch.setattr(WorkspaceRepository, "_save_analysis", fail)
+    monkeypatch.setattr(client._transport, "raise_server_exceptions", False)
+    _register(client, "insert@example.com")
+    r = _classify_save(client, _prepare(client))
+    assert r.status_code == 500 and "INSERT" not in r.text
+    assert client.get("/api/account/export").json()["games"] == []
+
+
+def test_classify_save_needs_a_game(client):
     _register(client, "a@example.com")
     r = client.post(
         "/api/analyze/save",
         json={"engine": "sf-test", "positions": [{"fen": "x"}]},
         headers=csrf_headers(client),
     )
-    assert r.status_code == 400
+    assert r.status_code == 404
+    for pgn in ("not a game", "1. e4 *\n\n[White \"b\"]\n\n1. d4 *"):
+        assert client.post("/api/analyze/save", headers=csrf_headers(client), json={
+            "engine": "sf-test", "pgn": pgn, "positions": [{"fen": "x"}]}).status_code == 400
+    assert client.get("/api/account/export").json()["games"] == []
 
 
 # ---- delete: saved analyses can be removed ---------------------------------
@@ -379,7 +416,7 @@ def test_classify_save_rejects_empty_positions(client):
     prepared = _prepare(client)
     r = client.post(
         "/api/analyze/save",
-        json={"engine": "sf-test", "game_id": prepared["game_id"], "positions": []},
+        json={"engine": "sf-test", "game_id": prepared["game_id"], "pgn": prepared["pgn"], "positions": []},
         headers=csrf_headers(client),
     )
     assert r.status_code == 400
@@ -392,7 +429,7 @@ def test_classify_save_incomplete_payload_is_400(client):
     positions = [{"depth": 10, "fen": f, "score_cp": 20} for f in prepared["positions"][:-2]]
     r = client.post(
         "/api/analyze/save",
-        json={"engine": "sf-test", "game_id": prepared["game_id"], "positions": positions,
+        json={"engine": "sf-test", "game_id": prepared["game_id"], "pgn": prepared["pgn"], "positions": positions,
               "grades": _grades(prepared)},
         headers=csrf_headers(client),
     )
@@ -435,17 +472,17 @@ def test_save_preserves_the_browser_grade_without_reclassifying(client):
 
 def test_classify_save_is_owner_gated(client):
     _register(client, "a@example.com", display_name="A")
-    prepared = _prepare(client)  # A's game
+    prepared = _prepare(client)
+    assert _classify_save(client, prepared, depth=10).status_code == 200  # A's game
 
     other = _client()
     _register(other, "b@example.com", display_name="B")
-    positions = [{"depth": 10, "fen": f, "score_cp": 20} for f in prepared["positions"]]
-    r = other.post(
-        "/api/analyze/save",
-        json={"engine": "sf-test", "game_id": prepared["game_id"], "positions": positions},
-        headers=csrf_headers(other),
-    )
-    assert r.status_code == 404
+    assert _classify_save(other, dict(prepared), pgn="").status_code == 404
+    # With the game itself, B gets a copy of their own and A's stays as it was.
+    theirs = dict(prepared)
+    assert _classify_save(other, theirs, depth=22).status_code == 200
+    assert theirs["game_id"] != prepared["game_id"]
+    assert client.get(f"/api/analyses/{prepared['game_id']}").json()["depth"] == 10
 
 
 def test_analyses_isolated_between_users(client):
@@ -502,13 +539,14 @@ def test_classify_save_retry_reuses_the_same_snapshot(client):
     assert count == 1
     assert _classify_save(client, prepared, request_id=str(uuid4())).status_code == 200
     with db.get_engine().connect() as conn:
-        assert conn.execute(select(func.count()).select_from(t.analysis_results).where(t.analysis_results.c.game_id == prepared["game_id"])).scalar_one() == 2
+        assert conn.execute(select(func.count()).select_from(t.analysis_results).where(t.analysis_results.c.game_id == prepared["game_id"])).scalar_one() == 1
 
 
 def test_analysis_save_status_is_receipt_and_owner_scoped(client):
     from uuid import uuid4
     _register(client, "status@example.com")
     prepared = _prepare(client)
+    assert _classify_save(client, prepared).status_code == 200
     request_id = str(uuid4())
     path = f"/api/analyses/{prepared['game_id']}/saves/{request_id}/status"
     assert client.get(path).json() == {"saved": False}

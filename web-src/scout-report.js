@@ -898,7 +898,7 @@ export function scoutPlanBodyHtml(planState, prepRows) {
   const listHead = html`<div class="col-head scout-lines-head" aria-hidden="true"><span>Line</span><span>Seen</span><span>Chance</span><span>Eval</span><span></span></div>`;
   const list = prepRows?.length ? html`${listHead}<div class="scout-lines scout-ranked-list lines" role="list" data-ui>${prepRows}</div>` : "";
   if (planState === "unavailable") {
-    return html`<div class="scout-plan-blocked" role="status">The game plan needs Chrome or Edge</div>${list}`;
+    return html`<div class="scout-plan-blocked" role="status">The game plan needs this browser's graphics acceleration</div>${list}`;
   }
   if (planState === "failed") {
     return html`<div class="scout-plan-blocked" role="alert">The game plan didn’t load<button type="button" class="btn" data-plan-retry>Try again</button></div>${list}`;
