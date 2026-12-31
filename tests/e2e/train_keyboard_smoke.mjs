@@ -56,10 +56,11 @@ async function seedRepertoire(page, csrf) {
     color: "white",
   });
   const repertoireId = created.repertoire_id;
-  await apiPost(page, csrf, "/api/build/add-moves", {
+  await apiPost(page, csrf, "/api/build/edits", {
     repertoire_id: repertoireId,
-    moves: [
-      { tempId: "tmp-kb-e4", parentRef: created.selected_node_id, uci: "e2e4" },
+    since: 0,
+    ops: [
+      { id: "tmp-kb-e4", do: "add", parent: created.selected_node_id, uci: "e2e4" },
     ],
   });
   return repertoireId;

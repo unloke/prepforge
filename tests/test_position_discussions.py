@@ -1,4 +1,5 @@
 import test_repertoire_access as access
+from build_edit import build_edit
 from test_repertoire_access import _post, _load
 
 world = access.world
@@ -24,7 +25,7 @@ def test_discussions_are_scoped_to_access_and_survive_deleted_nodes(world):
     assert thread["position_key"] == " ".join(thread["fen"].split()[:4])
     assert _list(w, "outsider").status_code == 404
     assert _start(w, "outsider").status_code == 404
-    deleted = _post(w["c"]["edit"], "/api/build/delete-nodes", {"repertoire_id": w["rep"], "node_ids": [w["e4"]]})
+    deleted = build_edit(w["c"]["edit"], "delete-nodes", {"repertoire_id": w["rep"], "node_ids": [w["e4"]]})
     assert deleted.status_code == 200
     thread = _list(w).json()["threads"][0]
     assert thread["messages"][0]["body"] == "Why not c5?"
@@ -84,7 +85,7 @@ def test_reading_discussions_never_loads_the_tree(world, monkeypatch):
 def test_a_busy_conversation_leaves_every_edit_restorable(world):
     w = world
     since = _load(w["c"]["owner"], w["rep"]).json()["revision"]
-    deleted = _post(w["c"]["edit"], "/api/build/delete-nodes", {"repertoire_id": w["rep"], "node_ids": [w["e4"]]}).json()
+    deleted = build_edit(w["c"]["edit"], "delete-nodes", {"repertoire_id": w["rep"], "node_ids": [w["e4"]]}).json()
     root = next(n for n in _load(w["c"]["owner"], w["rep"]).json()["nodes"] if n["id"] == w["root"])["fen_after"]
     say = lambda **where: _post(w["c"]["view"], "/api/build/discussions", {"repertoire_id": w["rep"], "body": "Hm.", **where})  # noqa: E731
     thread = say(fen=root).json()["thread_id"]

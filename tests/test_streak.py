@@ -43,6 +43,16 @@ def test_an_answer_counts_for_the_local_day_it_was_given_on():
     late = datetime(2026, 6, 11, 3, 59, tzinfo=timezone.utc)
     assert streak.answer_day(late, -240) == date(2026, 6, 10)  # 23:59 in New York
     assert streak.answer_day(late, 480) == date(2026, 6, 11)
+
+
+def test_the_day_turns_when_reviews_fall_due_not_at_midnight():
+    evening = datetime(2026, 6, 10, 15, 30, tzinfo=timezone.utc)  # 23:30 in Taipei
+    for hours, day in ((0, 10), (2, 10), (4, 10), (5, 11)):  # until 03:30, then 04:30
+        assert streak.answer_day(evening + timedelta(hours=hours), 480) == date(2026, 6, day)
+
+
+def test_an_offset_no_clock_has_is_clamped():
+    late = datetime(2026, 6, 11, 3, 59, tzinfo=timezone.utc)
     assert streak.answer_day(late, 99999) == date(2026, 6, 11)  # clamped to UTC+14
 
 
@@ -78,8 +88,8 @@ def test_advance_extends_on_the_next_day():
     assert _figures(state) == (2, 2, "2026-06-11")
 
 
-def test_a_session_over_midnight_counts_both_days():
-    # The 30-day streak that read 1 after a session from 23:59 to 00:01.
+def test_a_session_over_the_turn_of_the_day_counts_both_days():
+    # The 30-day streak that read 1 after a session over the turn of the day.
     state = {"current": 30, "best": 30, "last_day": "2026-06-09"}
     assert _figures(_advance(state, date(2026, 6, 10), date(2026, 6, 11))) == (32, 32, "2026-06-11")
 

@@ -81,6 +81,7 @@ class GameStore(Protocol):
     ) -> None: ...
     def save_imported_game(
         self, game: Game, owner_user_id: Optional[str], signature: str,
+        result: Optional[AnalysisResult] = None,
     ) -> str: ...
     def load_game(
         self, game_id: str, owner_user_id: Optional[str] = None, *, render_pgn: bool = False,
@@ -226,14 +227,14 @@ class SharingStore(AccessStore, Protocol):
     def delete_grant(
         self, repertoire_id: str, *, team_id: Optional[str] = None, user_id: Optional[str] = None,
     ) -> bool: ...
+    def leave_share(self, repertoire_id: str, user_id: str) -> bool: ...
+    def set_share_trained(self, repertoire_id: str, user_id: str, trained: bool) -> None: ...
     def set_share_state(
         self,
         repertoire_id: str,
         *,
         enabled: Optional[bool] = None,
         rotate: bool = False,
-        expires_at: Optional[datetime] = None,
-        clear_expiry: bool = False,
         role: Optional[str] = None,
     ) -> Dict[str, Any]: ...
     def list_repertoires_shared_to_team(self, team_id: str) -> List[Dict[str, Any]]: ...

@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api_helpers import csrf_headers
+from build_edit import build_edit
 from test_api_teams import _add_member, _create_team, _link_lichess
 
 
@@ -49,7 +50,7 @@ def world(client):
     _register(owner, "owner@example.com", "Coach")
     create = _post(owner, "/api/repertoires/create", {"name": "KP", "color": "white"}).json()
     rep, root = create["repertoire_id"], create["selected_node_id"]
-    moved = _post(owner, "/api/build/add-move", {"repertoire_id": rep, "parent_node_id": root, "move_uci": "e2e4"})
+    moved = build_edit(owner, "add-move", {"repertoire_id": rep, "parent_node_id": root, "move_uci": "e2e4"})
     assert moved.status_code == 200, moved.text
     users = {}
     for role in ("edit", "copy", "view", "outsider"):
@@ -101,12 +102,8 @@ def test_copy_needs_copy_role(world):
 def _writes(world):
     rep, root, e4 = world["rep"], world["root"], world["e4"]
     return {
-        "add-move": ("/api/build/add-move", {"repertoire_id": rep, "parent_node_id": root, "move_uci": "d2d4"}),
-        "add-moves": ("/api/build/add-moves", {"repertoire_id": rep, "moves": [
-            {"tempId": "tmp-1", "parentRef": root, "uci": "c2c4"}]}),
-        "delete-nodes": ("/api/build/delete-nodes", {"repertoire_id": rep, "node_ids": [e4]}),
-        "action": ("/api/build/action", {"repertoire_id": rep, "node_id": e4, "action": "add_comment", "value": "x"}),
-        "annotations": ("/api/build/annotations", {"repertoire_id": rep, "node_id": e4, "arrows": ["e2e4"]}),
+        "edits": ("/api/build/edits", {"repertoire_id": rep, "since": 0, "ops": [
+            {"id": "tmp-1", "do": "add", "parent": root, "uci": "c2c4"}, {"id": "del-1", "do": "delete", "node": e4}]}),
         "apply-plan": ("/api/build/generate/apply-plan", {"repertoire_id": rep, "root_node_id": root, "plan": {"changes": []}}),
     }
 
@@ -120,7 +117,7 @@ def test_tree_writes_need_edit(world, who, status):
 def test_editor_writes_through_the_owner_rebase_path(world):
     rep, root, c = world["rep"], world["root"], world["c"]
     rev = _load(c["owner"], rep).json()["revision"]
-    added = _post(c["edit"], "/api/build/add-moves", {
+    added = build_edit(c["edit"], "add-moves", {
         "repertoire_id": rep,
         "moves": [{"tempId": "tmp-1", "parentRef": root, "uci": "d2d4"}],
     })
@@ -132,13 +129,13 @@ def test_editor_writes_through_the_owner_rebase_path(world):
     owner_view = _load(c["owner"], rep).json()
     assert "d4" in [n.get("san") for n in owner_view["nodes"]]
     # The owner's next edit, made without seeing the editor's, is rebased onto it.
-    later = _post(c["owner"], "/api/build/action", {
+    later = build_edit(c["owner"], "action", {
         "repertoire_id": rep, "node_id": world["e4"], "action": "add_comment", "value": "main",
     })
     assert later.status_code == 200, later.text
     assert later.json()["revision"] == rev + 2
     for name, (path, req) in _writes(world).items():
-        if name in ("add-moves", "delete-nodes"):
+        if name == "edits":  # it deletes the move counted below
             continue
         r = _post(c["edit"], path, req)
         assert r.status_code == 200, (name, r.text)
@@ -152,7 +149,6 @@ def test_owner_only_actions(world):
     ids = world["ids"]
     owner_only = [
         ("/api/build/rename", {"repertoire_id": rep, "name": "Mine now"}),
-        ("/api/repertoires/set-active", {"repertoire_id": rep, "active": False}),
         ("/api/repertoires/delete", {"repertoire_id": rep}),
         ("/api/repertoires/share-link", {"repertoire_id": rep}),
         ("/api/repertoires/share-link/revoke", {"repertoire_id": rep}),
@@ -189,7 +185,7 @@ def test_revoke_ends_access_on_the_next_request(world):
     assert r.status_code == 200
     assert all(g.get("user_id") != ids["edit"] for g in r.json()["grants"])
     assert _load(c["edit"], rep).status_code == 404
-    write = _post(c["edit"], "/api/build/add-move", {"repertoire_id": rep, "parent_node_id": root, "move_uci": "d2d4"})
+    write = build_edit(c["edit"], "add-move", {"repertoire_id": rep, "parent_node_id": root, "move_uci": "d2d4"})
     assert write.status_code == 404
     assert c["edit"].get("/api/repertoires").json()["shared"] == []
 
@@ -199,10 +195,43 @@ def test_shared_with_me_listing(world):
     shared = c["edit"].get("/api/repertoires").json()["shared"]
     assert shared == [{
         "id": rep, "name": "KP", "color": "white", "role": "edit",
-        "team_id": None, "owner_display_name": "Coach", "unread": True,
+        "team_id": None, "is_active": False, "removable": True, "owner_display_name": "Coach", "unread": True,
     }]
     assert c["outsider"].get("/api/repertoires").json()["shared"] == []
     assert c["owner"].get("/api/repertoires").json()["repertoires"][0]["shared"] is True
+
+
+def _shared(client):
+    return client.get("/api/repertoires").json()["shared"]
+
+
+def test_a_share_is_trained_and_kept_only_as_its_receiver_likes(world):
+    rep, c = world["rep"], world["c"]
+    new_moves = lambda: c["view"].get("/api/dashboard").json()["new_moves"]  # noqa: E731
+    book = lambda: c["view"].get("/api/analyze/book").json()["repertoires"]  # noqa: E731
+    assert (new_moves(), book(), _shared(c["view"])[0]["is_active"]) == (0, [], False)
+    for active in (True, True, False):  # twice on is still on
+        assert _post(c["view"], "/api/repertoires/set-active", {"repertoire_id": rep, "active": active}).status_code == 200
+        assert (new_moves(), len(book()), _shared(c["view"])[0]["is_active"]) == (int(active), int(active), active)
+    # One receiver's choice is nobody else's, the owner's least of all.
+    _post(c["view"], "/api/repertoires/set-active", {"repertoire_id": rep, "active": True})
+    assert _shared(c["edit"])[0]["is_active"] is False
+    assert c["owner"].get("/api/repertoires").json()["repertoires"][0]["is_active"] is True
+    # Given up: gone from the Library and the queue; shared again, it starts over.
+    leave = lambda who: _post(c[who], "/api/repertoires/access/leave", {"repertoire_id": rep}).status_code  # noqa: E731
+    assert leave("view") == 200
+    assert (_shared(c["view"]), new_moves(), _load(c["view"], rep).status_code) == ([], 0, 404)
+    assert (leave("view"), leave("outsider")) == (404, 404)
+    _grant(c["owner"], rep, "view", person="view@example.com")
+    assert _shared(c["view"])[0]["is_active"] is False
+
+
+def test_a_teams_repertoire_goes_with_the_team(world):
+    rep, c = world["rep"], world["c"]
+    _shared_through_a_team(world)
+    assert _shared(c["outsider"])[0]["removable"] is False
+    assert _post(c["outsider"], "/api/repertoires/access/leave", {"repertoire_id": rep}).status_code == 400
+    assert _load(c["outsider"], rep).status_code == 200
 
 
 def test_team_role_and_direct_role_take_the_highest(world):
@@ -214,6 +243,10 @@ def test_team_role_and_direct_role_take_the_highest(world):
     assert _load(c["view"], rep).json()["role"] == "edit"
     listing = c["view"].get("/api/repertoires").json()["shared"]
     assert [(s["role"], s["team_id"]) for s in listing] == [("edit", team)]
+    assert listing[0]["removable"] is False
+    assert _post(c["view"], "/api/repertoires/set-active", {"repertoire_id": rep, "active": True}).status_code == 200
+    assert _post(c["view"], "/api/repertoires/access/leave", {"repertoire_id": rep}).status_code == 400
+    assert _shared(c["view"])[0]["is_active"] is True
     detail = c["owner"].get(f"/api/teams/{team}").json()
     assert [(r["id"], r["role"]) for r in detail["shared_repertoires"]] == [(rep, "edit")]
     # Leaving the team drops back to the direct grant.
@@ -243,7 +276,7 @@ def test_link_allows_view_or_copy_never_edit(world):
     assert _post(anon, f"/api/shared/{token}/fork", {}).status_code in (401, 403)
     assert _post(c["outsider"], f"/api/shared/{token}/fork", {}).status_code == 200
     # The link alone never opens the tree for writing.
-    write = _post(c["outsider"], "/api/build/add-move", {"repertoire_id": rep, "parent_node_id": root, "move_uci": "d2d4"})
+    write = build_edit(c["outsider"], "add-move", {"repertoire_id": rep, "parent_node_id": root, "move_uci": "d2d4"})
     assert write.status_code == 404
     assert _post(c["owner"], "/api/repertoires/share-link", {"repertoire_id": rep, "role": "edit"}).status_code == 422
     state = c["owner"].get(f"/api/repertoires/access?repertoire_id={rep}").json()
@@ -259,7 +292,7 @@ def test_deleting_the_repertoire_or_the_grantee_removes_grants(world):
 
     rep, c = world["rep"], world["c"]
     deleted = c["edit"].request(
-        "DELETE", "/api/account", json={"confirm": "DELETE", "account_id": world["ids"]["edit"]},
+        "DELETE", "/api/account", json={"current_password": "longpassword1", "account_id": world["ids"]["edit"]},
         headers=csrf_headers(c["edit"]),
     )
     assert deleted.status_code == 200, deleted.text
@@ -295,7 +328,7 @@ def test_only_the_repertoire_owner_manages_a_team_share(world):
     detail = admin.get(f"/api/teams/{team}").json()
     assert [(r["id"], r["role"]) for r in detail["shared_repertoires"]] == [(rep, "edit")]
     _grant(c["owner"], rep, "view", team_id=team)
-    write = _post(member, "/api/build/add-move", {"repertoire_id": rep, "parent_node_id": world["root"], "move_uci": "d2d4"})
+    write = build_edit(member, "add-move", {"repertoire_id": rep, "parent_node_id": world["root"], "move_uci": "d2d4"})
     assert write.status_code == 403
     assert _post(c["owner"], "/api/repertoires/access/revoke", {"repertoire_id": rep, "team_id": team}).status_code == 200
     assert _load(member, rep).status_code == 404
@@ -317,6 +350,7 @@ def _shared_through_a_team(world):
         assert _add_member(c["edit"], team, handle).status_code == 200
     _grant(c["owner"], world["rep"], "edit", team_id=team)
     assert _load(c["outsider"], world["rep"]).status_code == 200
+    _post(c["outsider"], "/api/repertoires/set-active", {"repertoire_id": world["rep"], "active": True})
     return team
 
 

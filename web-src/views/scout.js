@@ -62,11 +62,6 @@ export function scoutRenderForceEvery(gameCount) {
   return 200;
 }
 
-/** The plan-row enter fade is for a settled re-rank, never for the live stream. */
-export function planRowEntranceEnabled(sessionState) {
-  return sessionState !== "running";
-}
-
 /** Debounce delay for batched rerenders — longer waits as history grows. */
 export function scoutRenderDebounceMs(gameCount) {
   const n = Number(gameCount) || 0;
@@ -361,28 +356,6 @@ export function createScoutView(deps) {
     scoutState.liveTrieCount = scoutState.games.length;
   }
 
-  // Plan rows by colour and line, so a re-render can tell which rows are new.
-  function planRowKeys(root) {
-    return new Set([...root.querySelectorAll(".scout-weakness-row")].map((row) => `${row.dataset.color}|${row.dataset.lineKey}`));
-  }
-
-  // When the plan changes under the user (engine ranking, path guard), only rows that were
-  // not shown before fade in, one after another; rows that stay do not move or flash.
-  function markEnteringPlanRows(root, before) {
-    if (!before.size) return;
-    // Mid-stream every batch rebuilds the plan: staggering a new row in holds it
-    // at opacity 0 (animation-fill-mode: both) for up to ~385ms, so its ~60px
-    // row shows as a blank gap between rows until loading ends. The enter fade
-    // is for a settled re-rank after enrichment, so skip it while streaming.
-    if (!planRowEntranceEnabled(scoutSession?.state)) return;
-    let n = 0;
-    for (const row of root.querySelectorAll(".scout-weakness-row")) {
-      if (before.has(`${row.dataset.color}|${row.dataset.lineKey}`)) continue;
-      row.classList.add("is-enter");
-      row.style.setProperty("--enter-index", String(n++));
-    }
-  }
-
   // One colour's report from the current state.
   function buildSectionReport(oppColor) {
     return buildScoutSectionReport(
@@ -436,7 +409,6 @@ export function createScoutView(deps) {
     const progressHtml = html`<div id="scout-engine-progress" class="scout-engine-progress is-idle"></div>${
       scoutStreamCapNoteHtml(scoutSession, scoutState.games.length)}`;
     if (results) {
-      const shownBefore = planRowKeys(results);
       paintSwap(results, sections.length
         ? html`${progressHtml}${tabsHtml}${sections}`
         : html`${progressHtml}<div class="empty-state">Not enough opening data in these games.</div>`);
@@ -444,7 +416,6 @@ export function createScoutView(deps) {
       if (sections.length) applyScoutColorTabs(results);
       results.querySelectorAll?.(".scout-section").forEach?.((section) => bindOpeningBar(section));
       restoreScoutViewState(results, kept[0], { applyFilter: applyOpeningFilter });
-      markEnteringPlanRows(results, shownBefore);
       if (captured) {
         restoreScoutExpanded(results, scoutState.sections, captured, scoutSelectionCtx());
       }

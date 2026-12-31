@@ -17,7 +17,10 @@ logger = logging.getLogger(__name__)
 PLAYED_SESSIONS_KEY = "recap.replaced_sessions"
 BUILD_RECEIPT_PREFIX = "build-receipt:"
 EDIT_RECEIPT_PREFIX = BUILD_RECEIPT_PREFIX + "edits:"
-BUILD_RECEIPTS_KEPT = 32
+# An edit whose answer was lost is sent again after whatever other tabs wrote.
+BUILD_RECEIPTS_KEPT = 128
+# The revision a user last marked read, per repertoire.
+ACTIVITY_SEEN = "activity.seen."
 
 
 class SettingsRepository(Repository):

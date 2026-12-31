@@ -34,6 +34,7 @@ from prepforge_chess.api.deps import current_user, get_repository, member_name, 
 from prepforge_chess.api.models import LinkedAccount, Team, TeamInvite, TeamMember, User
 from prepforge_chess.api.ratelimit import limiter
 from prepforge_chess.api.security import decrypt_token, encrypt_token
+from prepforge_chess.core.text import clean_name
 from prepforge_chess.storage import sa_tables as t
 from prepforge_chess.storage.ports import SharingStore
 from prepforge_chess.storage.types import TeamRole
@@ -131,7 +132,7 @@ class CreateTeamBody(BaseModel):
     @field_validator("name")
     @classmethod
     def name_not_blank(cls, value: str) -> str:
-        stripped = value.strip()
+        stripped = clean_name(value)
         if not stripped:
             raise ValueError("name must not be blank")
         return stripped
@@ -586,7 +587,7 @@ class UpdateTeamBody(BaseModel):
     @field_validator("name")
     @classmethod
     def name_not_blank(cls, value: str) -> str:
-        stripped = value.strip()
+        stripped = clean_name(value)
         if not stripped:
             raise ValueError("name must not be blank")
         return stripped

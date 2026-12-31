@@ -167,12 +167,18 @@ export function createAccountSection({
       tone: "danger",
     });
     if (!first) return;
+    const own = !!appState.account?.hasPassword;
     await formModal({
-      title: "Type DELETE to confirm",
-      fields: [{ name: "confirm", label: "This cannot be undone", value: "", autocomplete: "off" }],
+      title: own ? "Enter your password to delete" : "Type DELETE to confirm",
+      fields: [own
+        ? { name: "current_password", label: "Current password", type: "password", autocomplete: "current-password", maxLength: PASSWORD_MAX }
+        : { name: "confirm", label: "This cannot be undone", value: "", autocomplete: "off" }],
       okLabel: "Delete account",
       tone: "danger",
-      validate: (v) => (v.confirm === "DELETE" ? "" : "Type DELETE in capitals to confirm."),
+      validate: (v) => {
+        if (own) return v.current_password ? "" : "Enter your current password.";
+        return v.confirm === "DELETE" ? "" : "Type DELETE in capitals to confirm.";
+      },
       submit: async (v) => {
         // Load the eraser before the irreversible request. Closing the dialog
         // while the request is in flight must not cancel cleanup.
@@ -180,7 +186,7 @@ export function createAccountSection({
         if (!owner || owner !== appState.accountUserId || generation !== appState.ownerGeneration) {
           throw new Error("Account changed. Reload and try again.");
         }
-        await api("/api/account", { method: "DELETE", body: JSON.stringify({ account_id: owner, confirm: v.confirm }) });
+        await api("/api/account", { method: "DELETE", body: JSON.stringify({ account_id: owner, ...v }) });
         endDeletedSession(appState, owner);
         if (!await eraseAccountData(owner)) {
           window.alert("Account deleted. Some local data could not be removed. Clear this site's data in browser settings.");

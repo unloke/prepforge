@@ -1,5 +1,6 @@
 from itertools import islice
 
+from build_edit import add_move
 import pytest
 
 from api_helpers import store_node
@@ -40,8 +41,7 @@ def test_create_repertoire_and_add_prepared_move_round_trip():
         )
     )
 
-    child = builder.add_move(
-        repertoire.id,
+    child = add_move(builder, repertoire.id,
         repertoire.root_node.id,
         "d2d4",
         is_mainline=True,
@@ -67,8 +67,8 @@ def test_generate_cannot_override_a_selected_engine_mainline():
     repository, builder = _builder()
     rep = builder.create_repertoire(CreateRepertoireRequest(name="Main", color=Color.WHITE))
     root_id = rep.root_node.id
-    a = builder.add_move(rep.id, root_id, "e2e4", source=MoveSource.GENERATED_STOCKFISH)
-    b = builder.add_move(rep.id, root_id, "d2d4", source=MoveSource.GENERATED_STOCKFISH)
+    a = add_move(builder, rep.id, root_id, "e2e4", source=MoveSource.GENERATED_STOCKFISH)
+    b = add_move(builder, rep.id, root_id, "d2d4", source=MoveSource.GENERATED_STOCKFISH)
     store_node(repository, b.id, is_mainline=1)
     with pytest.raises(ValueError, match="unknown plan change"):
         builder.apply_generation_plan(rep.id, root_id, {
@@ -82,7 +82,7 @@ def test_generate_rejects_a_branch_disabled_since_preview():
     repository, builder = _builder()
     rep = builder.create_repertoire(CreateRepertoireRequest(name="Disabled", color=Color.WHITE))
     root = rep.root_node.id
-    node = builder.add_move(rep.id, root, "e2e4")
+    node = add_move(builder, rep.id, root, "e2e4")
     store_node(repository, node.id, is_enabled=0)
     for parent, move in [(root, "e2e4"), (node.id, "e7e5")]:
         with pytest.raises(ValueError, match="disabled|Enable the branch"):
@@ -269,8 +269,7 @@ def test_apply_plan_merges_existing_manual_child_without_duplicate_or_relabel():
     repository, builder = _builder()
     rep = _white_repertoire(builder)
     root_id = rep.root_node.id
-    manual = builder.add_move(
-        rep.id, root_id, "e2e4", is_mainline=True, is_user_prepared_move=True
+    manual = add_move(builder, rep.id, root_id, "e2e4", is_mainline=True, is_user_prepared_move=True
     )
     assert manual.engine_evaluation is None
 
@@ -305,7 +304,7 @@ def test_apply_plan_update_fills_only_when_null_and_protects_manual_source():
     repository, builder = _builder()
     rep = _white_repertoire(builder)
     root_id = rep.root_node.id
-    manual = builder.add_move(rep.id, root_id, "e2e4", is_user_prepared_move=True)
+    manual = add_move(builder, rep.id, root_id, "e2e4", is_user_prepared_move=True)
 
     plan = {
         "changes": [
@@ -407,9 +406,9 @@ def test_apply_plan_keeps_the_answer_another_device_gave_meanwhile():
     repository, builder = _builder()
     rep = _white_repertoire(builder)
     root_id = rep.root_node.id
-    e4 = builder.add_move(rep.id, root_id, "e2e4")
-    nc6 = builder.add_move(rep.id, e4.id, "b8c6")
-    builder.add_move(rep.id, nc6.id, "g1f3")
+    e4 = add_move(builder, rep.id, root_id, "e2e4")
+    nc6 = add_move(builder, rep.id, e4.id, "b8c6")
+    add_move(builder, rep.id, nc6.id, "g1f3")
     _, summary = builder.apply_generation_plan(rep.id, root_id, {"changes": [
         _planned_add("tmp-1", e4.id, "b8c6"),
         _planned_add("tmp-2", "tmp-1", "d2d4"),

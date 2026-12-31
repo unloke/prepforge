@@ -478,7 +478,8 @@ export function explain(card, cands) {
   if (!facts.length) {
     let allows;
     [allows, better] = quiet(lines, ext, root);
-    out.push(grade ? `${grade} ${P} ${allows || "is not the best move"}.` : `${P} is slightly inaccurate${allows ? `: it ${allows}` : ""}.`);
+    if (grade) out.push(allows ? `${grade} ${P} ${allows}.` : grade);
+    else out.push(`${P} is slightly inaccurate${allows ? `: it ${allows}` : ""}.`);
   }
   if (!shownBest) out.push(`${B} was the move${better ? `: ${better}` : ""}.`);
   return { text: out.join(" "), chosen: facts };

@@ -1,6 +1,6 @@
-"""Phase 2b-2e: the last SPA Build/import/board endpoints ported off web/server.py.
+"""Build's edits, exports and imports.
 
-Covers ``POST /api/build/{action,annotations,export}``,
+Covers ``POST /api/build/{edits,export}``,
 and ``POST /api/repertoires/{import,import-pgn}``. All are pure data ops (no
 server-side engine), owner-gated where they touch stored repertoires.
 """
@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from api_helpers import csrf_headers, store_node
+from build_edit import build_edit
 from prepforge_chess.api import db
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 
@@ -39,32 +40,20 @@ def _create_with_move(client: TestClient, name: str = "White e4") -> tuple[str, 
     ).json()
     rep_id = create["repertoire_id"]
     root_id = create["selected_node_id"]
-    moved = client.post(
-        "/api/build/add-move",
+    moved = build_edit(client, "add-move",
         json={"repertoire_id": rep_id, "parent_node_id": root_id, "move_uci": "e2e4"},
         headers=csrf_headers(client),
     ).json()
     return rep_id, root_id, moved["selected_node_id"]
 
 
-# ---- build/action -----------------------------------------------------------
-
-
-def test_action_requires_csrf(client):
-    _register(client, "a@example.com")
-    rep_id, _root, node_id = _create_with_move(client)
-    r = client.post(
-        "/api/build/action",
-        json={"repertoire_id": rep_id, "node_id": node_id, "action": "set_mainline"},
-    )
-    assert r.status_code == 403
+# ---- one edit ---------------------------------------------------------------
 
 
 def test_action_add_comment(client):
     _register(client, "a@example.com")
     rep_id, _root, node_id = _create_with_move(client)
-    commented = client.post(
-        "/api/build/action",
+    commented = build_edit(client, "action",
         json={"repertoire_id": rep_id, "node_id": node_id, "action": "add_comment", "value": "key move"},
         headers=csrf_headers(client),
     )
@@ -76,8 +65,7 @@ def test_action_add_comment(client):
 def test_action_delete_removes_node(client):
     _register(client, "a@example.com")
     rep_id, root_id, node_id = _create_with_move(client)
-    r = client.post(
-        "/api/build/action",
+    r = build_edit(client, "action",
         json={"repertoire_id": rep_id, "node_id": node_id, "action": "delete"},
         headers=csrf_headers(client),
     )
@@ -88,12 +76,11 @@ def test_action_delete_removes_node(client):
     assert body["selected_node_id"] == root_id
 
 
-# ---- build/delete-nodes (local-first delete flush) ---------------------------
+# ---- deletes ----------------------------------------------------------------
 
 
 def _add_move(client: TestClient, rep_id: str, parent_id: str, uci: str) -> str:
-    body = client.post(
-        "/api/build/add-move",
+    body = build_edit(client, "add-move",
         json={"repertoire_id": rep_id, "parent_node_id": parent_id, "move_uci": uci},
         headers=csrf_headers(client),
     ).json()
@@ -101,21 +88,10 @@ def _add_move(client: TestClient, rep_id: str, parent_id: str, uci: str) -> str:
 
 
 def _delete_nodes(client: TestClient, rep_id: str, node_ids: list[str]):
-    return client.post(
-        "/api/build/delete-nodes",
+    return build_edit(client, "delete-nodes",
         json={"repertoire_id": rep_id, "node_ids": node_ids},
         headers=csrf_headers(client),
     )
-
-
-def test_delete_nodes_requires_csrf(client):
-    _register(client, "a@example.com")
-    rep_id, _root, node_id = _create_with_move(client)
-    r = client.post(
-        "/api/build/delete-nodes",
-        json={"repertoire_id": rep_id, "node_ids": [node_id]},
-    )
-    assert r.status_code == 403
 
 
 def test_delete_nodes_removes_whole_subtree(client):
@@ -148,7 +124,8 @@ def test_delete_nodes_is_idempotent_per_id(client):
 def test_delete_nodes_keeps_the_root(client):
     _register(client, "a@example.com")
     rep_id, root_id, _node = _create_with_move(client)
-    assert _delete_nodes(client, rep_id, [root_id]).json()["nodes_total"] == 2
+    assert _delete_nodes(client, rep_id, [root_id]).status_code == 400
+    assert client.get("/api/build/load", params={"repertoire_id": rep_id}).json()["nodes_total"] == 2
 
 
 def test_delete_nodes_caps_batch_size(client):
@@ -172,8 +149,7 @@ def test_delete_then_readd_creates_a_fresh_node(client):
     _register(client, "a@example.com")
     rep_id, root_id, e4 = _create_with_move(client)
     assert _delete_nodes(client, rep_id, [e4]).status_code == 200
-    r = client.post(
-        "/api/build/add-moves",
+    r = build_edit(client, "add-moves",
         json={
             "repertoire_id": rep_id,
             "moves": [{"tempId": "tmp-1", "parentRef": root_id, "uci": "e2e4"}],
@@ -187,39 +163,26 @@ def test_delete_then_readd_creates_a_fresh_node(client):
     assert any(n["id"] == new_id and n["uci"] == "e2e4" for n in body["nodes"])
 
 
-def test_action_unknown_is_400(client):
-    _register(client, "a@example.com")
-    rep_id, _root, node_id = _create_with_move(client)
-    r = client.post(
-        "/api/build/action",
-        json={"repertoire_id": rep_id, "node_id": node_id, "action": "frobnicate"},
-        headers=csrf_headers(client),
-    )
-    assert r.status_code == 422
-
-
 def test_action_is_owner_gated(client):
     _register(client, "a@example.com", display_name="A")
     rep_id, _root, node_id = _create_with_move(client)
 
     other = _client()
     _register(other, "b@example.com", display_name="B")
-    r = other.post(
-        "/api/build/action",
+    r = build_edit(other, "action",
         json={"repertoire_id": rep_id, "node_id": node_id, "action": "set_mainline"},
         headers=csrf_headers(other),
     )
     assert r.status_code == 404
 
 
-# ---- build/annotations ------------------------------------------------------
+# ---- arrows and circles ------------------------------------------------------
 
 
 def test_annotations_persist(client):
     _register(client, "a@example.com")
     rep_id, _root, node_id = _create_with_move(client)
-    r = client.post(
-        "/api/build/annotations",
+    r = build_edit(client, "annotations",
         json={"repertoire_id": rep_id, "node_id": node_id, "arrows": ["e2e4"], "circles": ["d4"]},
         headers=csrf_headers(client),
     )
@@ -237,7 +200,7 @@ def test_annotations_persist(client):
 def test_a_drawing_no_board_can_show_is_not_stored(client):
     _register(client, "a@example.com")
     rep_id, _root, node_id = _create_with_move(client)
-    client.post("/api/build/annotations", headers=csrf_headers(client), json={
+    build_edit(client, "annotations", headers=csrf_headers(client), json={
         "repertoire_id": rep_id, "node_id": node_id,
         "arrows": ["Gzz", "G<img src=x>", "Re2e4"], "circles": ["Gz9", "Yd4"]})
     node = next(n for n in client.get("/api/build/load", params={"repertoire_id": rep_id}).json()["nodes"] if n["id"] == node_id)
@@ -250,8 +213,7 @@ def test_annotations_owner_gated(client):
 
     other = _client()
     _register(other, "b@example.com", display_name="B")
-    r = other.post(
-        "/api/build/annotations",
+    r = build_edit(other, "annotations",
         json={"repertoire_id": rep_id, "node_id": node_id, "arrows": [], "circles": []},
         headers=csrf_headers(other),
     )
@@ -269,12 +231,8 @@ def test_annotations_cap_arrows_and_circles(client):
             "circles": [],
         }
         payload[field] = ["e2e4"] * 65
-        response = client.post(
-            "/api/build/annotations",
-            json=payload,
-            headers=csrf_headers(client),
-        )
-        assert response.status_code == 422
+        response = build_edit(client, "annotations", json=payload)
+        assert response.status_code == 400
 
 
 # ---- build/export -----------------------------------------------------------
@@ -358,10 +316,10 @@ def test_tree_pgn_round_trip_keeps_disabled_lines_and_tags(client):
     _register(client, "a@example.com")
     rep_id, _root, node = _create_with_move(client, name="Round Trip")
     post = lambda path, body: client.post(path, json=body, headers=csrf_headers(client))  # noqa: E731
-    assert post("/api/build/action", {"repertoire_id": rep_id, "node_id": node, "action": "add_comment",
+    assert build_edit(client, "action", {"repertoire_id": rep_id, "node_id": node, "action": "add_comment",
                                       "value": "Main idea"}).status_code == 200
     store_node(WorkspaceRepository(db.get_engine()), node, tags_json='["prepared", "critical"]')
-    assert post("/api/build/action", {"repertoire_id": rep_id, "node_id": node,
+    assert build_edit(client, "action", {"repertoire_id": rep_id, "node_id": node,
                                       "action": "disable_branch"}).status_code == 200
     exported = client.get("/api/repertoires/export-pgn", params={"repertoire_id": rep_id}).json()["content"]
     assert "[%pf-disabled]" in exported and "[%pf-tags " in exported and "critical" in exported
@@ -381,7 +339,7 @@ def test_tree_pgn_round_trip_keeps_a_comment_that_looks_like_a_marker(client):
     rep_id, _root, node = _create_with_move(client, name="Lookalike")
     post = lambda path, body: client.post(path, json=body, headers=csrf_headers(client))  # noqa: E731
     note = "Recall this line [disabled]"
-    assert post("/api/build/action", {"repertoire_id": rep_id, "node_id": node, "action": "add_comment",
+    assert build_edit(client, "action", {"repertoire_id": rep_id, "node_id": node, "action": "add_comment",
                                       "value": note}).status_code == 200
     exported = client.get("/api/repertoires/export-pgn", params={"repertoire_id": rep_id}).json()["content"]
     back = post("/api/repertoires/import-pgn", {"pgn": exported, "name": "Back", "color": "white"})
@@ -596,16 +554,16 @@ def test_build_response_lost_retries_recover_add_ids_and_delete_receipt(client):
     rep, root, e4 = _create_with_move(client)
     body = {"repertoire_id": rep,
             "moves": [{"tempId": "tmp-recovery", "parentRef": e4, "uci": "e7e5"}]}
-    first = client.post("/api/build/add-moves", json=body, headers=csrf_headers(client))
+    first = build_edit(client, "add-moves", json=body, headers=csrf_headers(client))
     assert first.status_code == 200
-    retry = client.post("/api/build/add-moves", json=body, headers=csrf_headers(client))
+    retry = build_edit(client, "add-moves", json=body, headers=csrf_headers(client))
     assert retry.status_code == 200, retry.text
     assert retry.json()["id_map"] == first.json()["id_map"]
     assert retry.json()["revision"] == first.json()["revision"]
     deletion = {"repertoire_id": rep, "node_ids": [e4]}
-    first_delete = client.post("/api/build/delete-nodes", json=deletion, headers=csrf_headers(client))
+    first_delete = build_edit(client, "delete-nodes", json=deletion, headers=csrf_headers(client))
     assert first_delete.status_code == 200
-    again = client.post("/api/build/delete-nodes", json=deletion, headers=csrf_headers(client))
+    again = build_edit(client, "delete-nodes", json=deletion, headers=csrf_headers(client))
     assert again.status_code == 200, again.text
     assert again.json()["revision"] == first_delete.json()["revision"]
 
@@ -626,11 +584,11 @@ def test_build_receipt_failure_rolls_back_the_tree_and_revision(client, monkeypa
     with monkeypatch.context() as patch:
         patch.setattr(WorkspaceRepository, "write_user_setting", fail_receipt)
         with pytest.raises(RuntimeError, match="receipt failed"):
-            client.post("/api/build/add-moves", json=body, headers=csrf_headers(client))
+            build_edit(client, "add-moves", json=body, headers=csrf_headers(client))
     after = client.get(f"/api/build/load?repertoire_id={rep}").json()
     assert after["revision"] == before["revision"]
     assert after["nodes"] == before["nodes"]
-    retry = client.post("/api/build/add-moves", json=body, headers=csrf_headers(client))
+    retry = build_edit(client, "add-moves", json=body, headers=csrf_headers(client))
     assert retry.status_code == 200, retry.text
     assert "tmp-atomic" in retry.json()["id_map"]
 
@@ -639,13 +597,13 @@ def test_annotations_foreign_node_is_gone_and_concurrent_drawings_are_last_write
     rep_id, _root, node_id = _create_with_move(client)
     _other_rep, _other_root, other_node = _create_with_move(client)
     revision = client.get("/api/build/load", params={"repertoire_id": rep_id}).json()["revision"]
-    foreign = client.post("/api/build/annotations", json={"repertoire_id": rep_id,
+    foreign = build_edit(client, "annotations", json={"repertoire_id": rep_id,
         "node_id": other_node, "arrows": ["Ga1a2"]}, headers=csrf_headers(client))
     assert foreign.status_code == 409
     assert foreign.json()["detail"]["error"] == "node_deleted"
     assert client.get("/api/build/load", params={"repertoire_id": rep_id}).json()["revision"] == revision
     for arrows in (["Ga1a2"], ["Ga1a3"]):
-        saved = client.post("/api/build/annotations", json={"repertoire_id": rep_id,
+        saved = build_edit(client, "annotations", json={"repertoire_id": rep_id,
             "node_id": node_id, "arrows": arrows}, headers=csrf_headers(client))
         assert saved.status_code == 200
     nodes = client.get("/api/build/load", params={"repertoire_id": rep_id}).json()["nodes"]

@@ -15,9 +15,8 @@ from prepforge_chess.storage import sa_tables as t
 from prepforge_chess.storage.sa_tables import opening_nodes
 from prepforge_chess.storage.repositories.common import _json_load
 from prepforge_chess.storage.repositories.repertoires import RepertoireRepository, expand_op_node_row
+from prepforge_chess.storage.repositories.settings import ACTIVITY_SEEN
 
-# The setting that holds the revision a user last marked read, per repertoire.
-ACTIVITY_SEEN = "activity.seen."
 # Which sibling is the main move and where a move stands among them follow later
 # edits beside it; neither stops an older edit from being undone.
 _PLACE = ("is_mainline", "sibling_order")

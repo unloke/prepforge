@@ -323,8 +323,7 @@ select.team-role-select:hover { color: var(--text); }
 /* The phone's ⋯ opens #team-actions. The share and member controls stay
    in their panels on larger screens. */
 .team-more,
-.sub-role,
-.tab-short { display: none; }
+.sub-role { display: none; }
 /* Name, then its second fact on the same line ("Mira Chen · mira_c"). */
 .mem-id > .name + .sub::before { content: "· "; }
 
@@ -492,10 +491,6 @@ select.team-role-select:hover { color: var(--text); }
      choice, as in the Chess.com club screen), each a 44px thumb target. */
   #view-teams .team-tabs-bar { padding: 0; }
   #view-teams .teams .tabs { flex: 1 1 auto; gap: 0; padding: 0 8px; }
-  /* Inside a team "Shared" goes without saying; the short label lets both
-     halves hold their label at 360. */
-  #view-teams .tab-long { display: none; }
-  #view-teams .tab-short { display: inline; }
   #view-teams .teams .tabs button { flex: 1 1 0; justify-content: center; min-height: 36px; padding: 0 6px; font-size: 14px; white-space: nowrap; }
 
   #view-teams .team-invite-foot { min-height: 36px; font-size: 15px; }

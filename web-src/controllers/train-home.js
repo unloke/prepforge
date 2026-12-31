@@ -573,9 +573,9 @@ function bind() {
   document.querySelectorAll("#train-play-color .train-side").forEach((btn) => {
     btn.addEventListener("click", () => { if (!btn.disabled) setPlayPickerColor(btn.dataset.color); });
   });
-  try {
-    if (localStorage.getItem(PLAY_COLOR_KEY) === "black") setPlayPickerColor("black", { persist: false });
-  } catch { /* private mode */ }
+  let playColor = "white";
+  try { playColor = localStorage.getItem(PLAY_COLOR_KEY); } catch { /* private mode */ }
+  setPlayPickerColor(playColor, { persist: false });
   $("train-blitz-toggle").addEventListener("click", (e) => {
     const next = !session.blitzEnabled();
     session.setBlitzEnabled(next);

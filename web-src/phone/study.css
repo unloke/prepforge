@@ -158,6 +158,9 @@
   .study .board-bar .bl,
   #build-menu .bl { display: none; }
   .study .board-bar :is(.bi, .bb-views svg) { display: block; width: 20px; height: 20px; }
+  /* The three quiet tools are named: on this page they stand in for the tab bar. */
+  #view-analyze .board-bar .btn.icon { flex-direction: column; gap: 1px; }
+  #view-analyze .board-bar .bl { display: block; font-size: 12px; font-weight: 500; line-height: 14px; }
   .bb-views svg { fill: none; stroke: currentColor; stroke-width: 1.7; }
   .study .board-bar :is(.bb-views, .bb-sheet)[aria-expanded="true"] { color: var(--accent-strong); }
   .study .board-bar :is(#train-hint, #play-takeback):disabled { opacity: 0.4; }

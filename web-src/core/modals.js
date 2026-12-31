@@ -22,7 +22,7 @@ export function showInputModal({ title, fields, okLabel = "OK", onInput = null, 
           return html`
             <label class="modal-field">
               <span>${safeLabel}</span>
-              <textarea name="${safeName}" data-field>${safeValue}</textarea>
+              <textarea name="${safeName}"${field.maxLength ? html` maxlength="${field.maxLength}"` : ""} data-field>${safeValue}</textarea>
             </label>
           `;
         }

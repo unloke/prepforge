@@ -23,6 +23,10 @@ def _answered_now() -> str:
 world = access.world  # the sharing fixture: an owner and one account per role
 
 
+def _train_it(client, rep):
+    assert _post(client, "/api/repertoires/set-active", {"repertoire_id": rep, "active": True}).status_code == 200
+
+
 def _smart_start(client, rep, **extra):
     return _post(client, "/api/train/smart/start", {"repertoire_id": rep, "seed": 5, **extra})
 
@@ -105,8 +109,10 @@ def test_revoking_the_share_ends_training(world):
     assert _smart_start(c["view"], rep).status_code == 404
 
 
-def test_the_mixed_queue_includes_repertoires_shared_with_you(world):
+def test_the_mixed_queue_includes_the_shared_repertoires_you_train(world):
     rep, c, ids = world["rep"], world["c"], world["ids"]
+    assert _post(c["view"], "/api/train/smart/start", {"mixed": True}).status_code == 400
+    _train_it(c["view"], rep)
     # The viewer owns nothing: All repertoires is the shared one, on their own progress.
     mixed = _post(c["view"], "/api/train/smart/start", {"mixed": True})
     assert mixed.status_code == 200, mixed.text
@@ -141,6 +147,7 @@ def test_deleting_the_shared_repertoire_counts_the_trainees_sessions_for_them(wo
 def test_book_and_recall_misses_follow_training_access(world):
     rep, c, ids = world["rep"], world["c"], world["ids"]
     client = c["view"]
+    _train_it(client, rep)
     book = client.get("/api/analyze/book")
     assert [r["id"] for r in book.json()["repertoires"]] == [rep]
     assert c["outsider"].get("/api/analyze/book").json()["repertoires"] == []

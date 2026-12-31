@@ -67,7 +67,7 @@ function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === posit
     parsePgn, sameLines, keepRun, doubtfulPositions, ANALYSIS_MAX_NODES: 100, renderInstantCoach: vi.fn(),
     engineIdentity, startReviewArchive, api: vi.fn(),
     saveCheckpoint: vi.fn(async () => true), finishAnalyzeCheckpoint: vi.fn(async () => {}),
-    refreshAnalysisHistoryIfOpen: vi.fn(), resetAnalysisVariations: vi.fn(), showAnalysisPly: vi.fn(),
+    refreshAnalysisHistoryIfOpen: vi.fn(), persistAnalysisSession: vi.fn(async () => {}), syncWorkspaceUrl: vi.fn(), resetAnalysisVariations: vi.fn(), showAnalysisPly: vi.fn(),
     rebuildAnalysisVariations: vi.fn(async () => true),
     selectedNodePath: () => "root", ANALYSIS_ROOT_PATH: "root", selectAnalysisNodePath: vi.fn(async () => true),
     renderAnalysis: vi.fn(), activeViewName: () => "analyze", revealAnalysisResults: vi.fn(), updateAnalysisHandoff: vi.fn(),
@@ -112,18 +112,13 @@ it("looks a second time, deeper, at a move that comes out just short of a mistak
   expect(f.kept.add).toHaveBeenLastCalledWith(positions[1], expect.objectContaining({ depth: 15 }), "sf-big", 15);
 });
 
-it("renders before a slow single-game import and uses its id to save", async () => {
-  const f = fixture({ fail: () => false });
-  let finish;
-  f.deps.postJson.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  const running = f.run();
-  await vi.waitFor(() => expect(f.deps.renderAnalysis).toHaveBeenCalled());
+it("stores a game with its review, without waiting to hear whether it was known", async () => {
+  const f = fixture({ fail: () => false, save: () => ({ game_id: "new" }) });
+  f.deps.postJson.mockImplementationOnce(() => new Promise(() => {}));
+  await f.run();
   expect(f.searches).toHaveLength(2);
-  expect(f.deps.postJson).toHaveBeenCalledTimes(1);
-  finish({ game_id: "late" });
-  await running;
-  expect(f.deps.postJson).toHaveBeenLastCalledWith("/api/analyze/save", expect.objectContaining({ game_id: "late" }));
-  expect(f.deps.renderAnalysis.mock.calls[0][0].game_id).toBe("late");
+  expect(f.deps.postJson).toHaveBeenLastCalledWith("/api/analyze/save", expect.objectContaining({ pgn: expect.stringContaining("1.") }));
+  expect(f.deps.renderAnalysis.mock.calls[0][0].game_id).toBe("new");
 });
 
 it("keeps the whole-analysis guard after the engine pass until save/render ends", async () => {

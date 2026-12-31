@@ -68,9 +68,9 @@ try {
   const recalled = await (await page.request.get(base + "/api/analyses/" + snapshot.game_id)).json();
   assert.deepEqual(recalled.moves.map(m => m.classification), response.request().postDataJSON().grades.map(g => g.classification));
   assert.equal(recalled.moves.length, 2);
-  // A failed import leaves the local report on screen. Retry imports and
-  // archives the checkpoint without needing a second engine pass.
-  await page.route("**/api/analyze/prepare", route => route.abort("internetdisconnected"), { times: 1 });
+  // A failed save leaves the local report on screen. Retry stores the game and
+  // its review from the checkpoint without a second engine pass.
+  await page.route("**/api/analyze/save", route => route.abort("internetdisconnected"), { times: 1 });
   await review();
   await page.locator("#analysis-retry-save-btn").waitFor();
   const retried = page.waitForResponse(r => r.url().endsWith("/api/analyze/save"));

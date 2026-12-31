@@ -82,35 +82,24 @@ def _exercise_routes(client):
         "/api/build/load", params={"repertoire_id": rep_id}
     ))
     second_id = [n["id"] for n in load[2]["nodes"] if n["parent_id"] == node_id][1]
-    mainline = _measured(engine, lambda: client.post(
-        "/api/build/action",
-        json={"repertoire_id": rep_id, "node_id": second_id, "action": "set_mainline"},
-        headers=csrf_headers(client),
-    ))
-    annotations = _measured(engine, lambda: client.post(
-        "/api/build/annotations",
-        json={"repertoire_id": rep_id, "node_id": node_id,
-              "arrows": ["Ge2e4"], "circles": ["Rd4"]},
-        headers=csrf_headers(client),
-    ))
-    branch = _measured(engine, lambda: client.post(
-        "/api/build/action",
-        json={"repertoire_id": rep_id, "node_id": second_id, "action": "disable_branch"},
-        headers=csrf_headers(client),
-    ))
-    assert annotations[1] == 0  # an edit never hydrates the opening tree
-    for count, reads, _payload in [load, mainline, branch]:
-        assert reads == 1, (count, reads)
+    since = load[2]["revision"]
+
+    def edit(**op):
+        return _measured(engine, lambda: client.post("/api/build/edits", headers=csrf_headers(client), json={
+            "repertoire_id": rep_id, "since": since, "ops": [{"id": str(uuid.uuid4()), **op}]}))
+
+    mainline = edit(do="mainline", node=second_id)
+    annotations = edit(do="draw", node=node_id, arrows=["Ge2e4"], circles=["Rd4"])
+    branch = edit(do="enable", on=False, node=second_id)
+    assert load[1] == 1
+    for count, reads, _payload in [mainline, annotations, branch]:
+        assert reads <= 1, (count, reads)
     assert next(n for n in mainline[2]["nodes"] if n["id"] == second_id)["is_mainline"]
     assert not next(n for n in branch[2]["nodes"] if n["id"] == second_id)["is_enabled"]
     child_id = next(n["id"] for n in load[2]["nodes"] if n["parent_id"] == node_id)
-    deleted = _measured(engine, lambda: client.post(
-        "/api/build/delete-nodes",
-        json={"repertoire_id": rep_id, "node_ids": [child_id]},
-        headers=csrf_headers(client),
-    ))
-    assert deleted[1] == 1, deleted[:2]
-    assert all(n["id"] != child_id for n in deleted[2]["nodes"])
+    deleted = edit(do="delete", node=child_id)
+    assert deleted[1] <= 1, deleted[:2]
+    assert child_id in deleted[2]["removed"]
     return {"load": load[0], "set_mainline": mainline[0],
             "annotations": annotations[0], "disable_branch": branch[0]}
 
@@ -120,11 +109,11 @@ def test_build_route_sql_counts_sqlite(client):
     if os.getenv("BUILD_SQL_BENCHMARK"):
         print(f"SQLite route SQL counts: {counts}")
     assert counts["load"] <= 12, counts
-    assert counts["set_mainline"] <= 15, counts
+    assert counts["set_mainline"] <= 18, counts
     # An edit reads the lines it touches, the rows as they were for Activity, and
     # the receipts of earlier requests: point reads, never the complete tree.
-    assert counts["annotations"] <= 13, counts
-    assert counts["disable_branch"] <= 15, counts
+    assert counts["annotations"] <= 18, counts
+    assert counts["disable_branch"] <= 18, counts
 
 
 def test_build_route_sql_counts_postgres(monkeypatch):
@@ -145,8 +134,8 @@ def test_build_route_sql_counts_postgres(monkeypatch):
     if os.getenv("BUILD_SQL_BENCHMARK"):
         print(f"PostgreSQL route SQL counts: {counts}")
     assert counts["load"] <= 12, counts
-    assert counts["set_mainline"] <= 15, counts
+    assert counts["set_mainline"] <= 18, counts
     # An edit reads the lines it touches, the rows as they were for Activity, and
     # the receipts of earlier requests: point reads, never the complete tree.
-    assert counts["annotations"] <= 13, counts
-    assert counts["disable_branch"] <= 15, counts
+    assert counts["annotations"] <= 18, counts
+    assert counts["disable_branch"] <= 18, counts

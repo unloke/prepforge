@@ -230,8 +230,10 @@ for (const vp of VIEWPORTS) {
     await page.waitForTimeout(400);
     check(`${vp.name} more-sheet`, await page.locator("#more-sheet [data-nav-mirror='settings']").isVisible(), "More lists its destinations");
     check(`${vp.name} more-sheet`, await page.locator("#sheet-palette").isHidden(), "a touch screen's More offers no command palette");
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(450);
+    await page.click("#more-sheet [data-nav-mirror='build']");
+    await page.waitForTimeout(600);
+    check(`${vp.name} more-sheet`, await page.evaluate(() => location.hash.startsWith("#/build") && document.getElementById("more-nav-btn").getAttribute("aria-current") === "page"), "More leads to Repertoire and stays lit there");
+    await go("#/dashboard");
     await overlay(vp, page, "palette", { open: () => page.keyboard.press("Control+k") });
   } else {
     await overlay(vp, page, "palette", { opener: "#open-palette", open: () => page.keyboard.press("Enter") });
@@ -330,6 +332,8 @@ for (const vp of [VIEWPORTS[0], VIEWPORTS[2], { name: "landscape-844", width: 84
     if (mode === "register") await page.locator('[data-action="toggle"]').click();
     await page.locator("#auth-email").fill("qa@example.com");
     await page.locator("#auth-password").fill("password123");
+    await page.locator('[data-action="reveal"]').click();
+    check(`${vp.name} ${mode} show password`, await page.locator("#auth-password").evaluate((el) => el.type === "text" && el.value === "password123"), "the typed password can be read back");
     await page.locator('[data-action="submit"]').click();
     await page.waitForFunction(() => document.querySelector('[data-auth="error"]').textContent.includes("Try again in"));
     check(`${vp.name} ${mode} rate limit`, /Try again in 60 seconds/.test(await page.locator('[data-auth="error"]').textContent()), "auth modes share rate-limit guidance");

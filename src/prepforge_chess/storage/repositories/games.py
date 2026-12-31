@@ -46,9 +46,8 @@ class GameRepository(EvaluationRepository):
     ) -> None:
         """Persist a game, or the analysis of a stored one, in one transaction.
 
-        An analysis is one row: the snapshot holds every grade, comment and
-        evaluation the app reads back, so nothing is written per move or per
-        position. A re-save never reassigns an existing owner.
+        Imported notes belong to the game. Grades, generated comments and
+        evaluations live in one analysis snapshot. A re-save preserves ownership.
         """
         now = datetime.now(timezone.utc)
         uci_blob = codec.game_uci_blob(game)
@@ -82,21 +81,24 @@ class GameRepository(EvaluationRepository):
                 ),
                 coalesce_cols=("owner_user_id",),
             )
-            if result is None:
-                self._save_move_notes(conn, game)
-            else:
+            self._save_move_notes(conn, game)
+            if result is not None:
                 self._save_analysis(conn, result)
 
     def save_imported_game(
         self, game: Game, owner_user_id: Optional[str], signature: str,
+        result: Optional[AnalysisResult] = None,
     ) -> str:
         """Return the winning game ID if another import committed after the batch lookup."""
         try:
-            self.save_game(game, owner_user_id=owner_user_id)
+            self.save_game(game, result, owner_user_id=owner_user_id)
         except IntegrityError:
             existing = self.existing_move_signature_ids(owner_user_id, [signature]).get(signature)
-            if existing is None:
+            if existing is None or existing == game.id:
                 raise
+            if result is not None:
+                result.game_id = existing
+                self.save_analysis_result(result)
             return existing
         return game.id
 
@@ -263,6 +265,8 @@ class GameRepository(EvaluationRepository):
 
     def save_analysis_result(self, result: AnalysisResult) -> None:
         with self.engine.begin() as conn:
+            # Serialize with save_game's upsert before choosing the latest review.
+            conn.scalar(select(t.games.c.id).where(t.games.c.id == result.game_id).with_for_update())
             self._save_analysis(conn, result)
 
     def _save_analysis(self, conn: Connection, result: AnalysisResult) -> None:
@@ -286,6 +290,12 @@ class GameRepository(EvaluationRepository):
                 "quality_json", "move_results",
             ),
         )
+        # A slower request can finish after a newer review.
+        ar = t.analysis_results
+        same_game = ar.c.game_id == result.game_id
+        latest = (select(ar.c.id).where(same_game).order_by(ar.c.analyzed_at.desc(), ar.c.id.desc())
+                  .limit(1).correlate(None).scalar_subquery())
+        conn.execute(delete(ar).where(same_game, ar.c.id != latest))
 
     def list_analyzed_games(
         self,

@@ -21,6 +21,7 @@ def test_readyz_follows_the_database(client, monkeypatch):
     monkeypatch.setattr(db, "ping", refused)
     assert client.get("/readyz").status_code == 503
     assert client.get("/healthz").json() == {"status": "ok"}
+    assert client.head("/healthz").status_code == client.head("/").status_code == 200
 
 
 def test_probes_answer_while_every_worker_thread_waits(client, monkeypatch):

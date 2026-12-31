@@ -320,11 +320,10 @@ export function repertoireChangeTrend(
     return { points: [], trend: "flat", games: filtered.length, confidence: confidence(0) };
   }
   const ordered = chronological(filtered);
-  const chunkSize = Math.max(1, Math.floor(ordered.length / buckets));
   const points = [];
   for (let i = 0; i < buckets; i += 1) {
-    const slice = ordered.slice(i * chunkSize, (i + 1) * chunkSize);
-    if (!slice.length) continue;
+    // Sizes differ by one at most, so every game counts, the newest included.
+    const slice = ordered.slice(Math.floor(i * ordered.length / buckets), Math.floor((i + 1) * ordered.length / buckets));
     // Black: concentration of their reply given the first move they faced.
     const concentration = 1 - decisionSpread(decisionGroups(slice, color)).normalized;
     points.push(Math.round(concentration * 100));

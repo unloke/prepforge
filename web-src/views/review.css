@@ -143,5 +143,4 @@
   .scout-section:not([hidden]) { display: contents; }
   .scout-panel.is-streaming:has(#scout-results:empty) :is(.scout-skeleton, .scout-loading-results) { display: contents; }
   .scout-side { order: 1; align-self: stretch; }
-  .scout-intel-charts-strip { order: 2; }
 }

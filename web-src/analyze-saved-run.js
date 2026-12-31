@@ -45,19 +45,19 @@ export async function savedRunReads(prep, fetchJson, inMemory = null) {
   return reads.size ? reads : null;
 }
 
-// A single game can start before archive import. Batches already imported in
-// order to show per-game status. Only saving waits for the game id.
+// A single game starts before the server says whether it knows the game; a batch
+// already asked, to show each game's status. The game is stored with its review.
 export function startReviewArchive(prep, request, owner, current, post, fetchJson, analysis) {
   const savedReads = new Map();
-  const archive = owner && request.mode === "single"
+  const known = owner && request.mode === "single"
     ? post("/api/analyze/prepare", request).then(({ game_id, saved_analysis }) => {
       if (current()) Object.assign(prep, { game_id, saved_analysis });
-    }).catch(error => error)
+    }).catch(() => {})
     : Promise.resolve();
-  void archive.then(async () => {
+  void known.then(async () => {
     if (!prep.game_id || !current()) return;
     const reads = await savedRunReads(prep, fetchJson, analysis);
     if (current() && reads) for (const [fen, ev] of reads) savedReads.set(fen, ev);
   });
-  return { archive, savedReads };
+  return savedReads;
 }

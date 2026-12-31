@@ -1,3 +1,4 @@
+import { html } from "./html.js";
 // The sign-in form's own rules: what it checks before posting and how it
 // marks what is wrong. The modal itself lives in controllers/account.js.
 
@@ -79,4 +80,20 @@ export function markInvalidFields(form, inputError, { email = "", password = "" 
     if (bad) input?.setAttribute("aria-invalid", "true");
     else input?.removeAttribute("aria-invalid");
   }
+}
+
+/** Under the password box: show what was typed, reset it by email where the
+ * server can send one, and say so before sign-up where it cannot. */
+export function passwordHelp(mode, canReset) {
+  if (mode === "forgot") return "";
+  return html`<div class="auth-help"><button class="auth-link" data-action="reveal" type="button" aria-pressed="false">Show password</button>${
+    mode === "login" && canReset ? html`<button class="auth-link" data-action="forgot" type="button">Forgot password?</button>` : ""}</div>${
+    mode === "register" && !canReset ? html`<p class="auth-notice">Save your password: it can't be reset by email yet.</p>` : ""}`;
+}
+
+export function toggleReveal(button, form) {
+  const shown = button.getAttribute("aria-pressed") !== "true";
+  button.setAttribute("aria-pressed", String(shown));
+  button.textContent = shown ? "Hide password" : "Show password";
+  for (const input of form.querySelectorAll('[data-auth="password"], [data-auth="confirm"]')) input.type = shown ? "text" : "password";
 }

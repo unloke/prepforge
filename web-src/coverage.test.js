@@ -160,7 +160,7 @@ describe("first-gap coverage", () => {
     const nodes = tree([["e4", "e5", "Nf3", "Nc6", "Bc4"]]);
     for (const maxDepth of [2, 5, 16]) {
       const result = await scan(nodes, { maxDepth, minReach: 0.8 });
-      expect(result).toMatchObject({ coverage: 0.75, gapMass: 0.25, unknownMass: 0 });
+      expect(result).toMatchObject({ coverage: 0.75, gapMass: 0.25, unknownMass: 0, rareMass: maxDepth > 2 ? 0.75 : 0 });
       mass(result);
     }
   });

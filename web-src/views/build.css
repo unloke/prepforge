@@ -646,6 +646,8 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 
 .coverage-mass .is-covered { background: var(--good); }
 
+.coverage-mass .is-rare { background: color-mix(in srgb, var(--good) 45%, var(--surface-3)); }
+
 .coverage-mass .is-gap { background: var(--warn); }
 
 /* taste-skill-ignore: pattern for unknown gaps */

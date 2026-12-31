@@ -285,7 +285,7 @@ def test_the_owner_hands_the_team_over_and_can_then_leave(client):
 
 def _delete_account(client):
     me = client.get("/api/auth/me").json()["id"]
-    r = client.request("DELETE", "/api/account", json={"confirm": "DELETE", "account_id": me}, headers=csrf_headers(client))
+    r = client.request("DELETE", "/api/account", json={"current_password": "longpassword1", "account_id": me}, headers=csrf_headers(client))
     assert r.status_code == 200, r.text
     return r.json()["deleted"]
 

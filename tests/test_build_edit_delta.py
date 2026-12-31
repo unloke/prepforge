@@ -1,7 +1,7 @@
 """Local-first flushes answer with the change feed, not the whole tree.
 
-A Build tab that sends ``since`` (the revision its tree is at) with
-``/build/add-moves`` or ``/build/delete-nodes`` gets back only what changed after
+A Build tab sends ``since`` (the revision its tree is at) with ``/build/edits``
+and gets back only what changed after
 it: the written nodes (with the server's recomputed flags), the removed ids, the
 ``id_map`` and the new revision. ``/build/changes`` builds the same answer from a
 structurally loaded tree and skips the tree when no node was written.
@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from api_helpers import csrf_headers
+from build_edit import build_edit
 from fastapi.testclient import TestClient
 
 from prepforge_chess.core.models import TrainingProgress
@@ -36,7 +37,7 @@ def _setup(client):
     owner = _register(client, "delta@example.com")
     created = _post(client, "/api/repertoires/create", {"name": "KP", "color": "white"}).json()
     rep, root = created["repertoire_id"], created["selected_node_id"]
-    r = _post(client, "/api/build/add-moves", {"repertoire_id": rep, "moves": [
+    r = build_edit(client, "add-moves", {"repertoire_id": rep, "moves": [
         {"tempId": "tmp-a-1", "parentRef": root, "uci": "e2e4"},
         {"tempId": "tmp-a-2", "parentRef": "tmp-a-1", "uci": "e7e5"},
         {"tempId": "tmp-a-3", "parentRef": "tmp-a-2", "uci": "g1f3"},
@@ -48,7 +49,7 @@ def _setup(client):
 def test_add_moves_with_since_answers_with_only_the_new_nodes(client):
     _owner, rep, _root, ids = _setup(client)
     since = _load(client, rep)["revision"]
-    r = _post(client, "/api/build/add-moves", {"repertoire_id": rep, "since": since, "moves": [
+    r = build_edit(client, "add-moves", {"repertoire_id": rep, "since": since, "moves": [
         {"tempId": "tmp-b-1", "parentRef": ids["tmp-a-3"], "uci": "b8c6"},
         {"tempId": "tmp-b-2", "parentRef": "tmp-b-1", "uci": "f1b5"},
     ]})
@@ -70,7 +71,7 @@ def test_add_moves_with_since_answers_with_only_the_new_nodes(client):
 
 def test_without_since_the_full_payload_still_comes_back(client):
     _owner, rep, root, _ids = _setup(client)
-    r = _post(client, "/api/build/add-moves", {"repertoire_id": rep, "moves": [
+    r = build_edit(client, "add-moves", {"repertoire_id": rep, "moves": [
         {"tempId": "tmp-c-1", "parentRef": root, "uci": "d2d4"}]})
     assert r.status_code == 200, r.text
     assert len(r.json()["nodes"]) == 5 and r.json()["repertoire_id"] == rep
@@ -79,11 +80,11 @@ def test_without_since_the_full_payload_still_comes_back(client):
 def test_delete_then_add_with_the_same_since_covers_both(client):
     _owner, rep, root, ids = _setup(client)
     since = _load(client, rep)["revision"]
-    d = _post(client, "/api/build/delete-nodes", {"repertoire_id": rep, "since": since,
+    d = build_edit(client, "delete-nodes", {"repertoire_id": rep, "since": since,
                                                    "node_ids": [ids["tmp-a-2"]]})
     assert d.status_code == 200, d.text
     assert d.json()["removed"] == sorted([ids["tmp-a-2"], ids["tmp-a-3"]])
-    a = _post(client, "/api/build/add-moves", {"repertoire_id": rep, "since": since, "moves": [
+    a = build_edit(client, "add-moves", {"repertoire_id": rep, "since": since, "moves": [
         {"tempId": "tmp-d-1", "parentRef": ids["tmp-a-1"], "uci": "c7c5"}]})
     reply = a.json()
     assert reply["revision"] == since + 2
@@ -94,10 +95,10 @@ def test_delete_then_add_with_the_same_since_covers_both(client):
 def test_edit_reply_carries_other_devices_writes_since_the_tabs_revision(client):
     _owner, rep, root, ids = _setup(client)
     since = _load(client, rep)["revision"]
-    _post(client, "/api/build/add-moves", {"repertoire_id": rep, "moves": [
+    build_edit(client, "add-moves", {"repertoire_id": rep, "moves": [
         {"tempId": "tmp-o-1", "parentRef": root, "uci": "d2d4"}]}, device="tab-b")
-    r = _post(client, "/api/build/add-moves", {"repertoire_id": rep, "since": since, "moves": [
-        {"tempId": "tmp-e-1", "parentRef": root, "uci": "c2c4"}]})
+    r = build_edit(client, "add-moves", {"repertoire_id": rep, "since": since, "moves": [
+        {"tempId": "tmp-e-1", "parentRef": root, "uci": "c2c4"}]}, device="tab-a")
     reply = r.json()
     assert sorted(node["uci"] for node in reply["nodes"]) == ["c2c4", "d2d4"]
     assert [op["client_id"] for op in reply["ops"]] == ["tab-b", "tab-a"]
@@ -107,8 +108,8 @@ def test_a_retried_batch_with_a_newer_since_is_still_the_same_request(client):
     _owner, rep, root, _ids = _setup(client)
     since = _load(client, rep)["revision"]
     moves = [{"tempId": "tmp-r-1", "parentRef": root, "uci": "c2c4"}]
-    first = _post(client, "/api/build/add-moves", {"repertoire_id": rep, "since": since, "moves": moves}).json()
-    again = _post(client, "/api/build/add-moves", {"repertoire_id": rep, "since": since + 1, "moves": moves}).json()
+    first = build_edit(client, "add-moves", {"repertoire_id": rep, "since": since, "moves": moves}).json()
+    again = build_edit(client, "add-moves", {"repertoire_id": rep, "since": since + 1, "moves": moves}).json()
     assert again["id_map"] == first["id_map"]
     assert again["revision"] == first["revision"]  # replayed, nothing new written
 
@@ -121,7 +122,7 @@ def test_change_feed_matches_the_full_payload(client):
         node_id=ids["tmp-a-1"], attempts=3, correct_attempts=3, last_reviewed_at=now,
         due_at=now + timedelta(days=9), state=2, stability=20.0, difficulty=3.0), owner_user_id=owner)
     since = _load(client, rep)["revision"]
-    _post(client, "/api/build/action", {"repertoire_id": rep, "node_id": ids["tmp-a-1"],
+    build_edit(client, "action", {"repertoire_id": rep, "node_id": ids["tmp-a-1"],
                                          "action": "add_comment", "value": "Main move"}, device="tab-b")
     feed = client.get("/api/build/changes", params={"repertoire_id": rep, "since": since}).json()
     full = _load(client, rep)
@@ -154,24 +155,6 @@ def test_an_editors_delta_is_signed_with_their_role(client):
     r = _post(client, "/api/repertoires/access", {"repertoire_id": rep, "role": "edit", "person": "editor@example.com"})
     assert r.status_code == 200, r.text
     since = _load(editor, rep)["revision"]
-    reply = _post(editor, "/api/build/add-moves", {"repertoire_id": rep, "since": since, "moves": [
+    reply = build_edit(editor, "add-moves", {"repertoire_id": rep, "since": since, "moves": [
         {"tempId": "tmp-x-1", "parentRef": root, "uci": "g1f3"}]}).json()
     assert reply["nodes"] and reply["role"] == "edit"
-
-
-def test_an_older_tab_is_told_which_move_was_refused_and_can_resend_the_rest(client):
-    _owner, rep, root, ids = _setup(client)
-    r = _post(client, "/api/build/add-moves", {"repertoire_id": rep, "moves": [
-        {"tempId": "tmp-ok", "parentRef": root, "uci": "d2d4"},
-        {"tempId": "tmp-bad", "parentRef": ids["tmp-a-1"], "uci": "e2e4"},
-    ]})
-    assert r.status_code == 400
-    assert r.json()["detail"] == {"error": "move_rejected", "temp_id": "tmp-bad",
-                                  "message": r.json()["detail"]["message"]}
-    assert "illegal" in r.json()["detail"]["message"]
-    # The tab sends the others again: the one that landed is recognised.
-    again = _post(client, "/api/build/add-moves", {"repertoire_id": rep, "moves": [
-        {"tempId": "tmp-ok", "parentRef": root, "uci": "d2d4"}]})
-    assert again.status_code == 200
-    landed = [node["id"] for node in _load(client, rep)["nodes"] if node["uci"] == "d2d4"]
-    assert landed == [again.json()["id_map"]["tmp-ok"]]

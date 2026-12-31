@@ -127,6 +127,14 @@ it("finds the main line that runs on from a position", () => {
   expect(ids("side")).toEqual(["s1"]);
 });
 
+it("goes on with the next move where the main one is switched off", () => {
+  const build = { nodes: [
+    { id: "r", parent_id: null }, { id: "main", parent_id: "r", is_mainline: true, is_enabled: false },
+    { id: "b", parent_id: "r", order: 1 }, { id: "c", parent_id: "r", order: 2 }, { id: "b1", parent_id: "b", is_mainline: true },
+  ] };
+  expect(mainlineFrom(build, "r").map((node) => node.id)).toEqual(["b", "b1"]);
+});
+
 it("keeps the stored order of replies, the main one first and an unsaved one last", () => {
   const at = (id, extra) => ({ id, parent_id: "root", ...extra });
   const order = (...children) => indexTree([{ id: "root", parent_id: null }, ...children]).get("root").map((n) => n.id);

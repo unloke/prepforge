@@ -101,8 +101,11 @@ export async function cachedRepertoireList(state, api, owner) {
 // count first, or lifting the mark would bring the row back.
 export function finishRepertoireDelete(state, id, { committed }) {
   if (committed) {
-    state.repertoireList = (state.repertoireList || []).filter((rep) => String(rep.id) !== String(id));
-    if (state.account?.repertoireCount > 0) state.account.repertoireCount -= 1;
+    const others = (list) => (list || []).filter((rep) => String(rep.id) !== String(id));
+    const own = others(state.repertoireList);
+    if (own.length < (state.repertoireList || []).length && state.account?.repertoireCount > 0) state.account.repertoireCount -= 1;
+    state.repertoireList = own;
+    state.sharedRepertoireList = others(state.sharedRepertoireList);
   }
   state.pendingRepDeletes.delete(String(id));
 }

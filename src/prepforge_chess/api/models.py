@@ -3,8 +3,9 @@
 Sessions and relationship cascades keep identity mutations in one unit of work.
 Table definitions live exclusively in storage.sa_tables.
 """
-from sqlalchemy.orm import registry, relationship
+from sqlalchemy.orm import registry, relationship, validates
 
+from prepforge_chess.core.text import clean_name
 from prepforge_chess.storage import sa_tables as t
 
 mapper_registry = registry(metadata=t.metadata)
@@ -15,6 +16,10 @@ class User:
     __table__ = t.users
     linked_accounts = relationship('LinkedAccount', back_populates='user', cascade='all, delete-orphan')
     sessions = relationship('AuthSession', back_populates='user', cascade='all, delete-orphan')
+
+    @validates("display_name")
+    def _clean_name(self, _key, value):
+        return (clean_name(value) or "")[:t.users.c.display_name.type.length] or None
 
 
 @mapper_registry.mapped

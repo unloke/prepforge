@@ -2,7 +2,7 @@ import { explorerClient } from "../explorer-client.js";
 import { html } from "../html.js";
 import { createGuestSession } from "./guest-session.js";
 import { storeSession, storedSession } from "./session-store.js";
-import { authInputError, authReasonFor, authRequestError, cycleAuthFocus, isOpeningKeystroke, markInvalidFields, SLOW_SERVER_NOTE } from "../auth-form.js";
+import { authInputError, authReasonFor, authRequestError, cycleAuthFocus, isOpeningKeystroke, markInvalidFields, passwordHelp, SLOW_SERVER_NOTE, toggleReveal } from "../auth-form.js";
 import { isPopoverOpen, menuKeys, modalDialog, openPopover } from "../core/dialog.js";
 import { clearPendingAction, isPendingActionId, markAuthReturn, savePendingAction } from "../auth-gate.js";
 import { ACCOUNT_HEADER } from "../core/api.js";
@@ -319,10 +319,6 @@ export function createAccountController({
         ? html`${password("password", "New password (8+ characters)", "new-password")}${password("confirm", "Repeat new password", "new-password", true)}`
         : html`${field("email", "Email", html`type="email" autocomplete="email" value="${email}"`, currentMode === "forgot")}${currentMode === "register" ? password("password", "Password (8+ characters)", "new-password", true)
           : currentMode === "login" ? password("password", "Password", "current-password", true) : ""}`;
-      const forgotLink =
-        currentMode === "login" && providers.password_reset !== false
-          ? html`<button class="auth-link" data-action="forgot" type="button">Forgot password?</button>`
-          : "";
       const secondary =
         currentMode === "login"
           ? "New here? Create account"
@@ -340,7 +336,7 @@ export function createAccountController({
         <div class="modal-body">
           ${googleBlock}
           ${fields}
-          ${forgotLink}
+          ${passwordHelp(currentMode, providers.password_reset !== false)}
           <p class="auth-notice" data-auth="notice" role="status"${message ? "" : " hidden"}>${message}</p>
           <p class="auth-error" data-auth="error" role="alert"></p>
         </div>
@@ -521,6 +517,8 @@ export function createAccountController({
         // lives in sessionStorage and survives it.
         markAuthReturn({ href: window.location.href });
         window.location.assign("/api/auth/google/login");
+      } else if (action === "reveal") {
+        toggleReveal(event.target, overlay);
       } else if (action === "forgot") {
         render("forgot", { email: value("email").trim() });
       } else if (action === "toggle") {

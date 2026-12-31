@@ -54,12 +54,13 @@ async function apiPost(page, csrf, path, body) {
 async function seedRepertoire(page, csrf) {
   const created = await apiPost(page, csrf, "/api/repertoires/create", { name: "Completion E2E", color: "white" });
   const repertoireId = created.repertoire_id;
-  const add = async (tempId, parentRef, uci) => {
-    const res = await apiPost(page, csrf, "/api/build/add-moves", {
+  const add = async (id, parent, uci) => {
+    const res = await apiPost(page, csrf, "/api/build/edits", {
       repertoire_id: repertoireId,
-      moves: [{ tempId, parentRef, uci }],
+      since: 0,
+      ops: [{ id, do: "add", parent, uci }],
     });
-    return res.id_map[tempId];
+    return res.id_map[id];
   };
   const root = created.selected_node_id;
   const e4 = await add("tmp-cm-e4", root, "e2e4");

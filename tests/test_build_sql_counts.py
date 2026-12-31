@@ -2,6 +2,7 @@
 
 import os
 
+from build_edit import add_move
 import pytest
 from sqlalchemy import create_engine, event
 
@@ -34,11 +35,11 @@ def test_build_mutations_have_constant_statement_counts():
     builder = OpeningBuilderService(repo)
     rep = builder.create_repertoire(CreateRepertoireRequest("SQL counts", Color.WHITE))
     root = rep.root_node
-    first = builder.add_move(rep.id, root.id, "e2e4")
-    second = builder.add_move(rep.id, first.id, "e7e5")
+    first = add_move(builder, rep.id, root.id, "e2e4")
+    second = add_move(builder, rep.id, first.id, "e7e5")
     # The benchmark covers 500/2000 nodes; this test checks the SQL shape.
     for move in ["g1f3", "b8c6", "f1c4", "g8f6"]:
-        second = builder.add_move(rep.id, second.id, move)
+        second = add_move(builder, rep.id, second.id, move)
 
     count, _ = count_statements(engine, lambda: build_workspace_payload(repo, rep.id))
     assert count == 3
@@ -48,7 +49,7 @@ def _seed_chain(builder, name, ucs):
     rep = builder.create_repertoire(CreateRepertoireRequest(name, Color.WHITE))
     parent = rep.root_node.id
     for uci in ucs:
-        parent = builder.add_move(rep.id, parent, uci).id
+        parent = add_move(builder, rep.id, parent, uci).id
     return rep.id
 
 
@@ -134,7 +135,7 @@ def test_apply_generation_plan_batches_evaluations_into_bounded_sql():
     rep = builder.create_repertoire(CreateRepertoireRequest("Batched Plan", Color.WHITE))
 
     # Build a 25-move legal fan under e4 (with unique engineEvaluation per node)
-    e4 = builder.add_move(rep.id, rep.root_node.id, "e2e4")
+    e4 = add_move(builder, rep.id, rep.root_node.id, "e2e4")
     changes = [
         {
             "action": "planned_add",

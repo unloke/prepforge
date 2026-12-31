@@ -62,7 +62,7 @@ export function scheduleMaiaIdleTeardown() {
 }
 
 // Mobile bottom bar: the More button opens a bottom sheet carrying the
-// secondary destinations (Analyze, Scout, Teams, Settings, command palette).
+// secondary destinations (Repertoire, Scout, Teams, Settings, command palette).
 // Sheet entries mirror the canonical nav buttons so every view keeps its real
 // activation path (URL sync, loaders, transient-overlay cleanup).
 export function wireMobileNav() {

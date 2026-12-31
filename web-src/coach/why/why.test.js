@@ -4,7 +4,8 @@ import { why } from "./index.js";
 
 // Pool cards (production-depth Stockfish lines) with the frozen Python path's sentence
 // (research/coach-relations/why/export_js.py parity), one or two per reason type. Where
-// the material rule in index.js outranks the selector, the sentence is that rule's.
+// the material rule in index.js outranks the selector, or a fact there is no reason for a
+// mistake, the sentence is index.js's.
 describe("the reason sentence matches the frozen research path", () => {
   it.each(CARDS.map((c) => [c.id, c]))("%s", (_, card) => {
     expect(why(card)).toBe(card.text);

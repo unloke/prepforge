@@ -1,6 +1,7 @@
 """PGN imports, browser review storage and owner-scoped history."""
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime
 from uuid import UUID, uuid4
 from typing import Any, Literal
@@ -34,23 +35,21 @@ router = APIRouter(prefix="/api", tags=["analyze"])
 
 
 
-def _import_pgn_for_analysis(
+def _read_pgn_for_analysis(
     repo: GameStore,
     pgn_text: str,
     owner: str,
     *,
     mode: str = "single",
     select_index: int | None = None,
-) -> tuple[str, dict[str, Any], str]:
-    """Import the pasted PGN with explicit multi-game semantics (F-04).
+) -> tuple[str | None, dict[str, Any], str]:
+    """Read the pasted PGN with explicit multi-game semantics (F-04); nothing is stored.
 
-    Parse FIRST, store after — so single mode can reject a multi-game paste
-    before anything lands. Each game reports its own outcome (imported /
-    already present / failed), a partial success is never dressed up as total
-    failure, and the game actually selected for analysis is always named.
-    Returns ``(game_id, import_summary, selected_game_pgn)`` — the last one is the
-    selected game's own text, the only PGN a caller may parse as that game.
-    Raises ValueError (→ 400) with a readable message otherwise.
+    Each game reports its own outcome (new / already present / failed), and the game
+    selected for analysis is always named. Returns ``(game_id, import_summary,
+    selected_game_pgn)``: the id only when the owner has the game, and the selected
+    game's own text, the only PGN a caller may parse as that game. Raises ValueError
+    (→ 400) with a readable message otherwise.
     """
     if not pgn_text.strip():
         raise ValueError("PGN text is empty")
@@ -71,13 +70,11 @@ def _import_pgn_for_analysis(
             "Found {0} games in the PGN — this flow analyzes one game at a time. "
             "Remove the extra games, or use multi-game mode.".format(total)
         )
-    statuses = service.import_parsed(
-        parsed, owner_user_id=owner
-    )
+    statuses = service.look_up(parsed, owner)
     games_summary = [
         {
             "index": s.index,
-            "pgn": parsed[s.index].text if mode == "multi" and s.game_id else None,
+            "pgn": parsed[s.index].text if mode == "multi" and s.status != "failed" else None,
             "game_id": s.game_id,
             "status": s.status,
             "white": s.white,
@@ -91,7 +88,7 @@ def _import_pgn_for_analysis(
         selected = statuses[0]
     else:
         if select_index is None:
-            select_index = next((s.index for s in statuses if s.game_id and s.status != "failed"), 0)
+            select_index = next((s.index for s in statuses if s.status != "failed"), 0)
         if select_index < 0 or select_index >= len(statuses):
             raise ValueError(
                 "select_index {0} is out of range ({1} games).".format(
@@ -100,21 +97,15 @@ def _import_pgn_for_analysis(
             )
         selected = statuses[select_index]
     selected_pgn = parsed[selected.index].text or ""
-    if selected.status == "failed" or not selected.game_id:
-        raise ValueError(
-            "Game {0} could not be imported: {1}".format(
-                selected.index + 1, selected.error or "no game id"
-            )
-        )
-    imported = [s.game_id for s in statuses if s.status == "imported" and s.game_id]
-    existing = [s.game_id for s in statuses if s.status == "existing" and s.game_id]
-    failed = [s for s in statuses if s.status == "failed"]
+    if selected.status == "failed":
+        raise ValueError("Game {0} could not be read: {1}".format(selected.index + 1, selected.error))
+    counts = Counter(s.status for s in statuses)
     import_summary = {
         "mode": mode,
         "total_games": total,
-        "imported_count": len(imported),
-        "existing_count": len(existing),
-        "failed_count": len(failed),
+        "new_count": counts["new"],
+        "existing_count": counts["existing"],
+        "failed_count": counts["failed"],
         "selected_index": selected.index,
         "selected_game_id": selected.game_id,
         "games": games_summary,
@@ -141,9 +132,8 @@ def analyze_book(
 
 class PreparePayload(BaseModel):
     pgn: str = Field(default="", max_length=PGN_LIMITS.max_chars)
-    # F-04: "single" (default) rejects multi-game pastes BEFORE storing any of
-    # them; "multi" imports every game with per-game status and analyzes the
-    # one named by ``select_index``.
+    # F-04: "single" (default) rejects multi-game pastes; "multi" reads every game
+    # with per-game status and analyzes the one named by ``select_index``.
     mode: Literal["single", "multi"] = "single"
     select_index: int | None = Field(default=None, ge=0, le=PGN_LIMITS.max_analysis_games)
 
@@ -156,9 +146,10 @@ def analyze_prepare(
     owner: str = Depends(current_owner),
     repo: AnalyzeRoutes = Depends(get_repository),
 ) -> dict[str, Any]:
-    """Archive a PGN and identify reusable reads and the selected batch game."""
+    """Read a PGN, and say which of its games this account has and what was saved of
+    the selected one."""
     try:
-        game_id, import_summary, game_pgn = _import_pgn_for_analysis(
+        game_id, import_summary, game_pgn = _read_pgn_for_analysis(
             repo, body.pgn, owner, mode=body.mode, select_index=body.select_index
         )
     except ValueError as exc:
@@ -172,7 +163,7 @@ def analyze_prepare(
         # The latest saved analysis of this game (engine, depth, whether Maia ran),
         # or null. The browser reopens it instead of searching the whole game again
         # when it already covers this run. One row from the latest-analysis index.
-        "saved_analysis": _saved_analysis_meta(repo, game_id, owner),
+        "saved_analysis": game_id and _saved_analysis_meta(repo, game_id, owner),
     }
 
 
@@ -198,7 +189,9 @@ class ReviewMaia(BaseModel):
 class ReviewSavePayload(BaseModel):
     grades: list[ReviewGrade] = Field(default_factory=list, max_length=MAX_ANALYSIS_POSITIONS)
     maia: ReviewMaia = ReviewMaia(available=False)
-    game_id: str = ""
+    # The reviewed game: its id when the account has it, and its PGN, which stores it if not.
+    game_id: str | None = None
+    pgn: str = Field(default="", max_length=PGN_LIMITS.max_chars)
     request_id: UUID = Field(default_factory=uuid4)
     # The browser engine's identity and search settings (ENGINE_ID in stockfish-provider.js).
     engine: str = Field(min_length=1, max_length=120)
@@ -215,12 +208,20 @@ def save_review(
     repo: AnalyzeRoutes = Depends(get_repository),
 ) -> dict[str, Any]:
     """Validate the browser's grades against the archived mainline and store one snapshot."""
-    if not body.game_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="game_id is required")
-    owned = repo.claim_or_verify_game(body.game_id, owner)
-    if not owned:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="game not found")
-    saved = repo.load_analysis_save(body.game_id, str(body.request_id))
+    archive = PgnImportService(repo)
+    game_id = body.game_id if body.game_id and repo.claim_or_verify_game(body.game_id, owner) else None
+    unstored = None
+    if game_id is None:
+        if not body.pgn:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="game not found")
+        try:
+            (read,) = archive.look_up(archive.parse_text(body.pgn), owner)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="pgn must hold one game") from exc
+        if read.error:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=read.error)
+        game_id, unstored = read.game_id, read.game
+    saved = repo.load_analysis_save(game_id, str(body.request_id)) if game_id else None
     if saved is not None:
         return analysis_result_to_payload(saved)
     if not isinstance(body.positions, list):
@@ -253,7 +254,7 @@ def save_review(
     )
     resolved_depth = max(1, min(resolved_depth, 60))
 
-    game = repo.load_game(body.game_id, owner_user_id=owner)
+    game = repo.load_game(game_id, owner_user_id=owner) if game_id else unstored
     if game is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="game not found")
 
@@ -276,7 +277,10 @@ def save_review(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     result.save_id = str(body.request_id)
-    repo.save_game(game, result, owner_user_id=owner)
+    if game_id is None:
+        archive.keep(game, owner, result)
+    else:
+        repo.save_game(game, result, owner_user_id=owner)
 
     payload = analysis_result_to_payload(result)
     return payload

@@ -23,6 +23,7 @@ import { isBrowserEngineAvailable } from "../engine/stockfish-provider.js";
 import { nodeMenuHeading } from "../node-menu.js";
 import { buildRole, canExport } from "../share-roles.js";
 import { countOf } from "../plural.js";
+import { MAX_NOTE_CHARS } from "../generated/shared-constants.js";
 import { normalizeRepertoireColor, repertoireColorField } from "../repertoire-color.js";
 import { getBuildTree, indexBuildNodes, mainlineFrom } from "../build-tree.js";
 import { trainBranchFromNode, trainBranchMenuItem } from "./build-train-branch.js";
@@ -1431,7 +1432,7 @@ async function handleNodeContextAction(action, nodeId) {
       title: `Note on ${nodeMenuHeading(node)}`,
       okLabel: "Save",
       fields: [
-        { name: "comment", label: "Note", type: "textarea", default: node.comment || "" },
+        { name: "comment", label: "Note", type: "textarea", default: node.comment || "", maxLength: MAX_NOTE_CHARS },
       ],
       onSubmit: (result, close) => {
         const now = buildState.buildNodeById.get(resolveBuildId(nodeId));

@@ -6,7 +6,8 @@
 import { appState, trainState } from "../core/state.js";
 import { hooks } from "../core/hooks.js";
 import { reportGivenUp } from "../core/problem-report.js";
-import { keepaliveHeaders, localDateString, postJson, setStatus, utcOffset } from "../core/api.js";
+import { keepaliveHeaders, postJson, setStatus, utcOffset } from "../core/api.js";
+import { localDateString } from "../player-day.js";
 import { classifySyncError } from "../sync-errors.js";
 import { setTrainSyncState } from "../train-entry.js";
 import { flushGroups, groupAttempts, trainAttemptId, trainOutbox, ungroupAttempts } from "../train-outbox.js";

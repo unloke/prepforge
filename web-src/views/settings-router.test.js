@@ -31,7 +31,8 @@ function setup(hash = "") {
   };
   const shown = [];
   globalThis.location = { hash };
-  globalThis.history = { pushState: vi.fn((_, __, url) => { globalThis.location.hash = url; }) };
+  const write = (_, __, url) => { globalThis.location.hash = url; };
+  globalThis.history = { pushState: vi.fn(write), replaceState: vi.fn(write) };
   const router = createSettingsRouter({ showArea: (area) => shown.push(area), navEl: nav });
   return { links, handlers, shown, router };
 }
@@ -46,8 +47,8 @@ describe("Settings area router", () => {
     const b = setup("#/settings");
     b.router.open();
     expect(b.shown).toEqual(["account"]);
-    b.router.hashChanged();
-    expect(b.shown).toEqual(["account"]);
+    expect(globalThis.location.hash).toBe("#/settings/account");
+    expect(globalThis.history.pushState).not.toHaveBeenCalled();
   });
 
   it("a click on a link shows its area and writes the hash", () => {

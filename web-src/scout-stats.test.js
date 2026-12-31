@@ -369,6 +369,16 @@ describe("buildScoutStats", () => {
   });
 });
 
+describe("repertoire change trend", () => {
+  it("reads every dated game, the newest included", () => {
+    // 30 games of one move, then five of another: the last point must move.
+    const games = Array.from({ length: 35 }, (_, i) => game({
+      datestamp: 1000 + i, gameId: `g${i}`, ...(i < 30 ? {} : { san: ["d4", "c4", "Nf3", "b3", "f4"][i - 30], uci: ["d2d4", "c2c4", "g1f3", "b2b3", "f2f4"][i - 30] }),
+    }));
+    expect(buildScoutStats(games, { color: "white" }).repertoireChangeTrend.points.at(-1)).toBeLessThan(100);
+  });
+});
+
 describe("mainPath", () => {
   const line = (n, sans) => Array.from({ length: n }, (_, i) => ({ gameId: `${sans}${i}`, ucis: sans, sans }));
 

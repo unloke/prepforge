@@ -780,12 +780,19 @@ function closeRepertoireContextMenu() {
   if (isPopoverOpen(menu)) menu.hidePopover();
 }
 
+const sharedWithMe = (repertoireId) => (appState.sharedRepertoireList || []).find((rep) => String(rep.id) === String(repertoireId));
+
 function openRepertoireContextMenu(event, repertoireId, isActive) {
+  const shared = sharedWithMe(repertoireId);
   openOverflowMenu(document.getElementById("repertoire-context-menu"), {
     event,
     title: event.currentTarget?.closest?.("[data-repertoire-id], .lib-row")?.querySelector?.(".name")?.textContent?.trim() || "",
     data: { "repertoire-id": repertoireId },
-    items: [
+    items: shared ? [
+      { action: "train", label: "Train" }, { action: "edit", label: "Open" },
+      { action: "toggle-active", label: isActive ? "Take out of training" : "Add to training", group: 1 },
+      ...(shared.removable ? [{ action: "delete", label: "Remove", danger: true, group: 2 }] : []),
+    ] : [
       { action: "train", label: "Train" }, { action: "edit", label: "Open" },
       { action: "rename", label: "Rename...", group: 1 },
       { action: "share", label: "Share...", group: 1 },
@@ -851,13 +858,13 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
     }
     if (action === "export") return await (await import("./controllers/build-session.js")).exportBuild(repertoireId);
     if (action === "toggle-active") {
-      const verb = isActive ? "Disable" : "Enable";
       await postJson("/api/repertoires/set-active", {
         repertoire_id: repertoireId, active: !isActive,
       });
       announceRepertoireChanged({ repertoireId });
       await refreshDashboardRepertoires();
-      setStatus(`${verb}d repertoire`);
+      setStatus(sharedWithMe(repertoireId) ? (isActive ? "Taken out of training" : "Added to training")
+        : `${isActive ? "Disabled" : "Enabled"} repertoire`);
       return;
     }
     if (action === "delete") {
@@ -865,7 +872,13 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
       // immediately; the server delete only fires once the undo window closes.
       const repKey = String(repertoireId);
       if (appState.pendingRepDeletes.has(repKey)) return;
-      const meta = await fetchRepertoireMeta(repertoireId).catch(() => null);
+      // One shared with the player leaves their Library; its owner keeps it.
+      const shared = sharedWithMe(repertoireId);
+      const meta = shared || await fetchRepertoireMeta(repertoireId).catch(() => null);
+      const failed = () => {
+        setStatusError(shared ? "Couldn't remove it. It is back in your Library." : "Couldn't delete it. It is back in your Library.");
+        refreshDashboardRepertoires();
+      };
       appState.pendingRepDeletes.add(repKey);
       announceRepertoireChanged({ repertoireId: repKey });
       if (String(trainState.trainingRepertoireId) === repKey) {
@@ -876,8 +889,8 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
       await refreshDashboardRepertoires();
       if (wasOpen && appState.currentView === "build") void openBuildRepertoire();
       showUndoToast({
-        title: "Repertoire deleted",
-        message: `Removed "${meta?.name || "Repertoire"}" and every move in it.`,
+        title: shared ? "Repertoire removed" : "Repertoire deleted",
+        message: shared ? meta.name : `Removed "${meta?.name || "Repertoire"}" and every move in it.`,
         onUndo: () => {
           appState.pendingRepDeletes.delete(repKey);
           setStatus("Delete undone");
@@ -886,7 +899,7 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
         },
         onCommit: () => {
           // keepalive so a commit forced by beforeunload still reaches the server.
-          fetch("/api/repertoires/delete", {
+          fetch(shared ? "/api/repertoires/access/leave" : "/api/repertoires/delete", {
             method: "POST",
             credentials: "same-origin",
             keepalive: true,
@@ -899,14 +912,11 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
               finishRepertoireDelete(appState, repKey, { committed: response.ok });
               // Its unsaved edits wait until now, so Undo brings those back too.
               if (response.ok) void discardBuildOps(repKey);
-              if (!response.ok) {
-                setStatus("Delete failed — repertoire restored", { severity: "error" });
-                refreshDashboardRepertoires();
-              }
+              else failed();
             })
             .catch(() => {
               appState.pendingRepDeletes.delete(repKey);
-              refreshDashboardRepertoires();
+              failed();
             });
         },
       });

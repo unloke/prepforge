@@ -4,6 +4,7 @@ from prepforge_chess.services.scheduler import decode_card, own_move_nodes_on, p
 from test_training_smart import _build, _build_black, _claim, _due, _repository, _seed_progress
 from test_api_analyze import _register, _prepare, _classify_save
 import pytest
+from build_edit import build_edit
 from ids import tid
 
 
@@ -209,15 +210,15 @@ def test_build_reply_does_not_stamp_a_stale_tree_with_a_later_writer_revision(cl
     headers = csrf_headers(client)
     created = client.post("/api/repertoires/create", headers=headers,
                           json={"name": "Before", "color": "white"}).json()
-    edit = workspace._rebased
-    def writer_interleaves(repo, meta, apply):
-        result = edit(repo, meta, apply)
+    edit = workspace.apply_edits
+    def writer_interleaves(repo, owner, repertoire_id, ops):
+        result = edit(repo, owner, repertoire_id, ops)
         # The competing transaction can commit after this edit releases its lock,
         # before the response serializes the tree captured by this request.
-        WorkspaceRepository(get_engine()).update_repertoire_fields(meta["id"], name="Other tab")
+        WorkspaceRepository(get_engine()).update_repertoire_fields(repertoire_id, name="Other tab")
         return result
-    monkeypatch.setattr(workspace, "_rebased", writer_interleaves)
-    response = client.post("/api/build/add-move", headers=headers, json={
+    monkeypatch.setattr(workspace, "apply_edits", writer_interleaves)
+    response = build_edit(client, "add-move", headers=headers, json={
         "repertoire_id": created["repertoire_id"], "parent_node_id": created["selected_node_id"],
         "move_uci": "e2e4",
     })

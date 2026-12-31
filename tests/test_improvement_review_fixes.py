@@ -30,6 +30,7 @@ from fastapi.testclient import TestClient
 from review_fixture import review_inputs
 
 from api_helpers import csrf_headers
+from build_edit import build_edit
 
 
 def _register(client: TestClient, email: str) -> str:
@@ -63,10 +64,13 @@ def _grades(prepared):
 
 def _classify_save(client: TestClient, prepared: dict, **overrides):
     positions = [{"depth": 10, "fen": f, "score_cp": 20} for f in prepared["positions"]]
-    body = {"engine": "sf-test", "game_id": prepared["game_id"], "positions": positions}
+    body = {"engine": "sf-test", "game_id": prepared["game_id"], "pgn": prepared["pgn"], "positions": positions}
     body["grades"] = _grades(prepared)
     body.update(overrides)
-    return client.post("/api/analyze/save", json=body, headers=csrf_headers(client))
+    saved = client.post("/api/analyze/save", json=body, headers=csrf_headers(client))
+    if saved.status_code == 200:
+        prepared["game_id"] = saved.json()["game_id"]
+    return saved
 
 
 # ---- D-03: bounded position payload ----------------------------------------
@@ -105,7 +109,7 @@ def test_classify_save_missing_position_is_400_and_writes_nothing(client):
     positions = [{"depth": 10, "fen": f, "score_cp": 20} for f in prepared["positions"][:-2]]
     r = client.post(
         "/api/analyze/save",
-        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "positions": positions},
+        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "pgn": prepared["pgn"], "positions": positions},
         headers=csrf_headers(client),
     )
     assert r.status_code == 400
@@ -121,7 +125,7 @@ def test_classify_save_terminal_depth_zero_still_works(client):
     ]
     r = client.post(
         "/api/analyze/save",
-        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "positions": positions},
+        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "pgn": prepared["pgn"], "positions": positions},
         headers=csrf_headers(client),
     )
     assert r.status_code == 200, r.text
@@ -161,7 +165,7 @@ def test_quality_metadata_labels_run_completeness(client):
     ]
     r = client.post(
         "/api/analyze/save",
-        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "positions": good},
+        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "pgn": prepared["pgn"], "positions": good},
         headers=csrf_headers(client),
     )
     assert r.status_code == 200, r.text
@@ -181,7 +185,7 @@ def test_quality_metadata_labels_run_completeness(client):
     ]
     r2 = client.post(
         "/api/analyze/save",
-        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "depth": 20, "positions": shallow},
+        json={"grades": _grades(prepared), "engine": "sf-test", "game_id": prepared["game_id"], "pgn": prepared["pgn"], "depth": 20, "positions": shallow},
         headers=csrf_headers(client),
     )
     quality2 = r2.json()["quality"]
@@ -299,8 +303,7 @@ def test_listing_due_counts_track_the_clock(client):
     ).json()
     rep_id = create["repertoire_id"]
     root_id = create["selected_node_id"]
-    moved = client.post(
-        "/api/build/add-move",
+    moved = build_edit(client, "add-move",
         json={"repertoire_id": rep_id, "parent_node_id": root_id, "move_uci": "e2e4"},
         headers=csrf_headers(client),
     ).json()
@@ -350,8 +353,7 @@ def test_concurrent_writers_both_land_by_server_rebase(client):
     base = client.get("/api/build/load", params={"repertoire_id": rep_id}).json()["revision"]
     # Two writers that both last saw ``base``: each edit runs on the current tree.
     for move in ("e2e4", "d2d4"):
-        ok = client.post(
-            "/api/build/add-move",
+        ok = build_edit(client, "add-move",
             json={"repertoire_id": rep_id, "parent_node_id": root_id, "move_uci": move},
             headers=csrf_headers(client),
         )
@@ -493,6 +495,8 @@ def test_share_link_expiry_is_enforced(client):
             .values(share_expires_at=datetime.now(timezone.utc) - timedelta(days=1))
         )
     assert anon.get("/api/shared/{0}".format(token)).status_code == 404
+    fresh = client.post("/api/repertoires/share-link/rotate", json={"repertoire_id": rep_id}, headers=csrf_headers(client))
+    assert anon.get("/api/shared/{0}".format(fresh.json()["token"])).status_code == 200
 
 
 def main_app():
@@ -602,15 +606,15 @@ def test_multi_mode_reports_per_game_status_and_selection(client):
     assert r.status_code == 200, r.text
     summary = r.json()["import_summary"]
     assert summary["total_games"] == 2
-    assert summary["imported_count"] == 2
+    assert summary["new_count"] == 2
     assert summary["selected_index"] == 0
     statuses = [g["status"] for g in summary["games"]]
-    assert statuses == ["imported", "imported"]
+    assert statuses == ["new", "new"]
 
-    # A second paste: both games already exist — reported as such, not failed.
+    # A second paste, nothing reviewed in between: a paste stores nothing.
     again = _prepare(client, _PGN_TWO, mode="multi", select_index=1).json()
     summary2 = again["import_summary"]
-    assert summary2["existing_count"] == 2
+    assert (summary2["new_count"], summary2["existing_count"]) == (2, 0)
     assert summary2["selected_index"] == 1
 
     # A game without moves fails ITS slot only; the good one still imports.
@@ -621,7 +625,7 @@ def test_multi_mode_reports_per_game_status_and_selection(client):
     r3 = _prepare(client, mixed, mode="multi")
     assert r3.status_code == 200, r3.text
     summary3 = r3.json()["import_summary"]
-    assert summary3["games"][0]["status"] == "imported"
+    assert summary3["games"][0]["status"] == "new"
     assert summary3["games"][1]["status"] == "failed"
     assert summary3["failed_count"] == 1
 
@@ -675,8 +679,7 @@ def test_account_export_scope_matches_deletion(client):
         json={"name": "Mine", "color": "white"},
         headers=csrf_headers(client),
     ).json()
-    client.post(
-        "/api/build/add-move",
+    build_edit(client, "add-move",
         json={
             "repertoire_id": create["repertoire_id"],
             "parent_node_id": create["selected_node_id"],
@@ -707,7 +710,7 @@ def test_account_export_scope_matches_deletion(client):
     assert no_confirm.status_code == 400
 
     deleted = client.request(
-        "DELETE", "/api/account", json={"account_id": owner, "confirm": "DELETE"}, headers=csrf_headers(client)
+        "DELETE", "/api/account", json={"account_id": owner, "current_password": "longpassword1"}, headers=csrf_headers(client)
     )
     assert deleted.status_code == 200, deleted.text
     counts = deleted.json()["deleted"]
@@ -789,8 +792,7 @@ def test_listing_due_count_is_scoped_to_the_owning_account(client):
         headers=csrf_headers(client),
     ).json()
     rep_a = create_a["repertoire_id"]
-    own_a = client.post(
-        "/api/build/add-move",
+    own_a = build_edit(client, "add-move",
         json={
             "repertoire_id": rep_a,
             "parent_node_id": create_a["selected_node_id"],
@@ -810,8 +812,7 @@ def test_listing_due_count_is_scoped_to_the_owning_account(client):
         json={"name": "Theirs", "color": "white"},
         headers=csrf_headers(other),
     ).json()
-    own_b = other.post(
-        "/api/build/add-move",
+    own_b = build_edit(other, "add-move",
         json={
             "repertoire_id": create_b["repertoire_id"],
             "parent_node_id": create_b["selected_node_id"],
@@ -844,18 +845,15 @@ def test_listing_due_count_ignores_subtrees_behind_a_disabled_ancestor(client):
     ).json()
     rep_id = create["repertoire_id"]
     root_id = create["selected_node_id"]
-    own = client.post(
-        "/api/build/add-move",
+    own = build_edit(client, "add-move",
         json={"repertoire_id": rep_id, "parent_node_id": root_id, "move_uci": "e2e4"},
         headers=csrf_headers(client),
     ).json()["selected_node_id"]
-    reply = client.post(
-        "/api/build/add-move",
+    reply = build_edit(client, "add-move",
         json={"repertoire_id": rep_id, "parent_node_id": own, "move_uci": "e7e5"},
         headers=csrf_headers(client),
     ).json()["selected_node_id"]
-    buried = client.post(
-        "/api/build/add-move",
+    buried = build_edit(client, "add-move",
         json={"repertoire_id": rep_id, "parent_node_id": reply, "move_uci": "g1f3"},
         headers=csrf_headers(client),
     ).json()["selected_node_id"]
@@ -863,8 +861,7 @@ def test_listing_due_count_ignores_subtrees_behind_a_disabled_ancestor(client):
 
     assert _due_listing(client, rep_id)["health"]["due"] == 1
 
-    client.post(
-        "/api/build/action",
+    build_edit(client, "action",
         json={
             "repertoire_id": rep_id,
             "node_id": reply,
@@ -876,8 +873,7 @@ def test_listing_due_count_ignores_subtrees_behind_a_disabled_ancestor(client):
     assert after["health"]["due"] == 0
 
     # Re-enabling restores the same number — the boundary is not sticky.
-    client.post(
-        "/api/build/action",
+    build_edit(client, "action",
         json={
             "repertoire_id": rep_id,
             "node_id": reply,
@@ -898,8 +894,7 @@ def test_listing_due_count_respects_weak_before_due_precedence(client):
         headers=csrf_headers(client),
     ).json()
     rep_id = create["repertoire_id"]
-    node_id = client.post(
-        "/api/build/add-move",
+    node_id = build_edit(client, "add-move",
         json={
             "repertoire_id": rep_id,
             "parent_node_id": create["selected_node_id"],
@@ -1020,7 +1015,7 @@ def test_account_deletion_rolls_back_the_content_delete_when_identity_fails(
     monkeypatch.setattr(Session, "delete", explode)
     with pytest.raises(Boom):
         client.request(
-            "DELETE", "/api/account", json={"account_id": owner, "confirm": "DELETE"},
+            "DELETE", "/api/account", json={"account_id": owner, "current_password": "longpassword1"},
             headers=csrf_headers(client),
         )
     monkeypatch.undo()

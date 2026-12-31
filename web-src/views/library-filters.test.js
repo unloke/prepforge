@@ -250,6 +250,23 @@ describe("library filter wiring", () => {
     expect(String(container.innerHTML)).toContain('data-repertoire-id="s2"');
   });
 
+  it("says which shared repertoires are trained and gives each a menu", async () => {
+    api.mockImplementation(async (url) => (String(url).startsWith("/api/teams") ? { teams: [] } : {
+      repertoires: [],
+      shared: [
+        { id: "s1", name: "Theirs", color: "white", role: "view", is_active: false },
+        { id: "s2", name: "Mine to learn", color: "black", role: "edit", is_active: true },
+      ],
+    }));
+    await view.loadDashboardRepertoires();
+    const row = (id) => String(container.innerHTML).split('data-repertoire-id="').find((part) => part.startsWith(`${id}"`)) || "";
+    expect(row("s1")).not.toContain("in training");
+    expect(row("s2")).toContain("in training");
+    for (const id of ["s1", "s2"]) expect(row(id)).toContain(`data-row-menu="${id}"`);
+    view.setLibraryFilter("disabled"); // a share not trained is not switched off
+    expect(String(container.innerHTML)).not.toContain('data-shared="1"');
+  });
+
   it("gives the repertoire rows a semantic list container and drops it for empty states", async () => {
     await view.loadDashboardRepertoires();
     expect(container.setAttribute).toHaveBeenCalledWith("role", "list");
