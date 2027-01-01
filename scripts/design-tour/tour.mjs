@@ -125,18 +125,6 @@ if (LOOK === "desktop") {
   await step(page, "player-history", async () => { await click(page, '[aria-label*="istory"]'); });
   await step(page, "player-games", () => reload(page, "#/games"));
   await step(page, "player-scout", () => reload(page, "#/scout"));
-  // A public bot's games, read from Lichess the way a player would.
-  await step(page, "player-games-data", async () => {
-    await reload(page, "#/games"); const box = page.locator(".games-panel .first-form input >> visible=true").first();
-    await box.fill("maia1"); await box.press("Enter"); await page.waitForTimeout(15000);
-  });
-  await step(page, "player-games-open", async () => { await page.locator(".games-panel .lr:not(.head), .games-panel [data-game-id]").first().click(T); await page.waitForTimeout(1200); });
-  await step(page, "player-scout-running", async () => {
-    await reload(page, "#/scout"); const box = page.locator('#view-replay input[placeholder="Lichess username"] >> visible=true').first();
-    await box.fill("maia1"); await box.press("Enter"); await page.waitForTimeout(6000);
-  });
-  await page.waitForTimeout(45000);
-  await step(page, "player-scout-later");
   await step(page, "player-teams", () => reload(page, "#/teams"));
   await step(page, "player-team-invite", async () => { if (phone) await click(page, ".team-row"); await click(page, "#team-detail-invite, [aria-label='Add member'], :text('Add member')"); });
   for (const a of ["account", "appearance", "board", "engine"]) await step(page, `player-settings-${a}`, () => reload(page, `#/settings/${a}`));
