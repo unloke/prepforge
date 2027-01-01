@@ -436,7 +436,7 @@ describe("scout view initialization reentrancy", () => {
     expect(elements.get("scout-live-count").textContent).toBe("1");
   });
 
-  it("batches Add all gaps with count + preview dialog, progress, and completion summary", async () => {
+  it("batches Add all lines with count + preview dialog, progress, and completion summary", async () => {
     const showInputModal = vi.fn(async () => ({ repertoire: "rep-b" }));
     const editRepertoire = vi.fn(async () => {});
     const hardFlushBuild = vi.fn(async () => {});

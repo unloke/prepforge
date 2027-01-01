@@ -26,7 +26,7 @@ vi.mock("../scout-personalize.js", () => ({
 
 import { createScoutView } from "./scout.js";
 
-// Scout's row actions (Add to prep, Add all gaps, Analyze, keyboard) report
+// Scout's row actions (Add to prep, Add all lines, Analyze, keyboard) report
 // what happened instead of failing silently.
 
 function makeEl(id, props = {}) {
@@ -167,7 +167,7 @@ describe("Scout row actions", () => {
     expect(deps.editRepertoire).toHaveBeenCalledTimes(1);
   });
 
-  it("saves the lines already queued when Add all gaps is stopped", async () => {
+  it("saves the lines already queued when Add all lines is stopped", async () => {
     let cancel;
     const notices = {
       isBusy: () => false,
@@ -187,7 +187,7 @@ describe("Scout row actions", () => {
     expect(notices.completeJob).toHaveBeenCalledWith(expect.objectContaining({ title: "Stopped" }));
   });
 
-  it("keeps a failed sync in the result when Add all gaps is stopped", async () => {
+  it("keeps a failed sync in the result when Add all lines is stopped", async () => {
     let cancel;
     const notices = { isBusy: () => false, startJob: vi.fn((job) => { cancel = job.onCancel; }), updateJob: vi.fn(), completeJob: vi.fn() };
     const view = makeView({ notices, queueBuildAdd: vi.fn(() => cancel()), hardFlushBuild: vi.fn(async () => { throw new Error("Offline"); }) });

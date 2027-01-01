@@ -829,7 +829,7 @@ export function buildScoutSectionReport(
   const coverageLabel = myLookups.length ? `${covPct}% covered to move ${PREPARED_PLIES / 2}` : "No repertoire";
   // Nothing to add when the plan has no rows: the button would open an empty prep.
   const prepareAll = prepTargets.some((line) => !line.prepared)
-    ? html`<button type="button" class="btn tool named scout-prepare-all" data-color="${oppColor}">${toolFace("branch", "Add all gaps")}</button>`
+    ? html`<button type="button" class="btn tool named scout-prepare-all" data-color="${oppColor}">${toolFace("branch", "Add all lines")}</button>`
     : "";
 
   // What they open with now: after a change of opening the old games would outvote it.

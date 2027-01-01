@@ -7,7 +7,7 @@ import { book, uciLine } from "./prep-book.fixture.js";
 
 describe("scout section plan", () => {
 
-  it("drops Add all gaps and the empty first-move heading when the plan has no rows", () => {
+  it("drops Add all lines and the empty first-move heading when the plan has no rows", () => {
     const profile = {};
     const one = PLAN_GAMES.slice(0, 1);
     const { html, sectionData } = buildScoutSectionReport(scoutModule, { games: one, profile, username: "rival" }, "white", LOOKUPS.black, { speedFilter: "all" });
