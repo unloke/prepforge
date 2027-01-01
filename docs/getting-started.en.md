@@ -22,7 +22,7 @@ In **Train**, choose a repertoire or mix your active ones.
 
 ## 3. Check a game
 
-Paste a PGN into **Analyze**, or link Lichess in **Settings** and open **Games**. Select a game to see where either side left your preparation.
+Paste a PGN, a position (FEN) or a link to a Lichess game into **Analyze**, or link Lichess in **Settings** and open **Games**. Select a game to see where either side left your preparation.
 
 In the [example review](assets/game-review.png), White played `3.Bc4`. The line you saved uses `3.Bb5`. To keep both, choose **+ Repertoire** on the departure in **Game Report**. To retry a missed repertoire move, PrepForge needs to know which side you played.
 
