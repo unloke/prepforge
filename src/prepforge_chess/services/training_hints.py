@@ -1,8 +1,4 @@
-"""Hint text for a trainer card: the author's note and the piece to move.
-
-Shared by the smart trainer (which builds the prompt) and the Train router
-(which answers a hint request); neither depends on the view serializers.
-"""
+"""Hint text for a trainer card: the author's note and the piece to move."""
 from __future__ import annotations
 
 from typing import Optional

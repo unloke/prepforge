@@ -254,6 +254,8 @@
 
   /* The Games sheet: where games come from. */
   #view-analyze:has(#analysis-results:not([hidden])) #analyze-open:not(.is-open) { display: none; }
+  /* A visitor has none saved. */
+  #analyze-open:has(> #history-drawer[hidden]) [data-reveal="#history-drawer"] { display: none; }
   /* No game: the Games sheet fills the screen, so its button leaves the bar;
      the empty track keeps the other controls where a loaded game puts them. */
   #view-analyze:not(:has(#analysis-results:not([hidden]))) .board-bar .bb-sheet { display: none; }

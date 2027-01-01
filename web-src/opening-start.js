@@ -104,11 +104,13 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
       picked = 0;
     } else {
       title = "";
-      rows = [...STARTERS[side].map(({ name, line }) => {
+      const starters = STARTERS[side].map(({ name, line }) => {
         const entry = openingBook().entries.find((it) => it.name === name && it.line === line);
         return { name, sans: line, ucis: entry.ucis, lines: linesFrom(entry.at.at(-1)), move: moveLabel(line[0], 0) };
-      }), { name: OWN, sans: [], ucis: [], move: "" }];
-      picked = first ? 0 : rows.length - 1;
+      }), own = { name: OWN, sans: [], ucis: [], move: "" };
+      // A player with repertoires starts from their own moves; a first one from an example.
+      rows = options().library ? [own, ...starters] : [...starters, own];
+      picked = first ? 0 : rows.indexOf(own);
     }
     for (const row of rows) row.fresh = !known.has(row.name);
   }
@@ -211,7 +213,7 @@ export function mountOpeningStart(host, { show, point, actions, options = () => 
     open() {
       game = new Chess();
       rows = [];
-      read({ first: !options().library });
+      read({ first: true });
       paint();
       draw({ heard: false });
     },
