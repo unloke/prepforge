@@ -823,17 +823,16 @@ export async function trainHint() {
   else setStatus("Start a session first");
 }
 
-// Reveal the next hint level on the board and banner; returns its line.
+// Reveal the next hint level on the board and banner.
 function showHint({ strategy, piece, expected_uci: uci, expected_san: san }) {
   const level = trainState.trainHintLevel = Math.min(3, (trainState.trainHintLevel || (strategy ? 0 : 1)) + 1);
   const text = level === 1 ? strategy
     : level === 2 ? piece || "Find the move"
       : san ? `Play ${san}` : "Here it is";
   if (level < 3) boards.train.setEngineArrow(null);
-  setTrainBanner("move", `Hint · ${["Idea", "Piece", "Answer"][level - 1]}`, text);
+  setTrainBanner("move", "Hint", text);
   if (uci && level === 2) boards.train.selectSquare(uci.slice(0, 2));
   if (uci && level === 3) boards.train.setEngineArrow(uci);
-  return `Hint · ${text}`;
 }
 
 // Mount/unmount the clock for a whole session. During a blitz session the bar
@@ -1063,7 +1062,6 @@ async function presentSmartPrompt(prompt, { attempt = 1 } = {}) {
   smart.attempt = attempt;
   trainState.trainStarting = false;
   trainState.trainHintLevel = 0;
-  setTrainHintLine("");
   await renderSmartProgress(prompt);
   const board = boards.train;
   board.setEngineArrow(null);
@@ -1347,16 +1345,6 @@ async function skipSmartCard() {
   }
 }
 
-// The hint the player asked for, held in the stats card next to the board (the
-// coach strip above the board is out of sight on a phone). Cleared with the card.
-function setTrainHintLine(text) {
-  const el = document.getElementById("train-hint-line");
-  if (!el) return;
-  el.hidden = !text;
-  el.textContent = text || "";
-  if (text) el.scrollIntoView({ block: "nearest" });
-}
-
 // Progressive hint, fully local — the prompt already carries the idea, the
 // piece, and the answer (it's the player's own repertoire, not a quiz).
 function smartHint() {
@@ -1366,7 +1354,7 @@ function smartHint() {
     return;
   }
   if (trainState.trainBusy) return;
-  setTrainHintLine(showHint({ ...prompt.hint, expected_uci: prompt.expected_uci, expected_san: prompt.expected_san }));
+  showHint({ ...prompt.hint, expected_uci: prompt.expected_uci, expected_san: prompt.expected_san });
 }
 
 let trainSessionMemo = null;

@@ -228,10 +228,11 @@ export function createDashboardView({
         warningHtml = html`<p class="today-warning" role="alert">${left} left to keep your ${streak.current}-day streak</p>`;
       }
     }
-    const best = streak.best > 1 ? html`<small>best ${streak.best}</small>` : "";
     const newMoves = payload.new_moves || 0;
     const weak = payload.weak || 0;
     const queue = empty ? { primary: "", more: [] } : todayQueue(due, soon, newMoves, weak);
+    // A record to beat is worth a word; the one being set is the figure beside it.
+    if (streak.best > streak.current && !queue.more.length) queue.more.push(`best streak ${streak.best}`);
     const recap = payload.recap || null;
     let recapHtml = "";
     if (recap && (recap.moves_reviewed_7d > 0 || recap.mastered_now > 0)) {
@@ -253,7 +254,7 @@ export function createDashboardView({
       ${queue.primary ? html`<p class="today-queue">${queue.primary}</p>` : ""}
       ${warningHtml || (queue.more.length
         ? html`<p class="today-more">${queue.more.map((bit, i) => html`${i ? html` &middot; ` : ""}${bit}`)}</p>`
-        : best || html`<p class="today-more" aria-hidden="true"></p>`)}
+        : html`<p class="today-more" aria-hidden="true"></p>`)}
     </div>
     <div class="today-aside">${recapHtml}</div>
     ${empty ? "" : html`<button class="btn onward${queue.waits ? " primary" : ""}" id="dashboard-train-now" data-testid="dashboard-train-now">Train</button>`}

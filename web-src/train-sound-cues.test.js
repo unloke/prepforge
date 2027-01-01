@@ -78,7 +78,6 @@ function harness({ kind = "due", correct = true } = {}) {
     clearBlitzTimerFinally: noop,
     setBlitzBarVisible: noop,
     setStatus: noop,
-    setTrainHintLine: noop,
     invalidateTrainSessionPreview: noop,
     markTrainPositionDirty: noop,
     requeueMissedTarget: () => ({ added: false, pending: false }),

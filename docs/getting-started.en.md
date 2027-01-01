@@ -14,7 +14,7 @@ In **Train**, choose a repertoire or mix your active ones.
 
 | Goal | Choose |
 | --- | --- |
-| Review the moves due today | **Drill** → **Due queue** |
+| Review the moves due today | **Drill** → play |
 | Work through one repertoire | **Rehearse** |
 | Play a game | **Practice** → Maia, Lichess Explorer or your repertoire |
 

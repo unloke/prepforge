@@ -2,7 +2,7 @@ import { describeMove } from "./explain.js";
 
 // Sub-line under "Not your prep · try again" after a first miss in the Smart
 // queue. A hint the user already asked for must survive the miss: falling back
-// to a generic phase tip ("Develop your pieces…") after "Hint · Piece" took
+// to a generic phase tip ("Develop your pieces…") after a hint took
 // the help away exactly when it was needed (UX walkthrough 2026-10-01 P1-4).
 export function wrongMoveTip({ hintLevel = 0, hint = {}, expectedSan = "" } = {}) {
   const level = Number(hintLevel) || 0;

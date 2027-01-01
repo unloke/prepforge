@@ -31,7 +31,7 @@ function harness() {
     ...asSlices(appState), document: { getElementById: (id) => id === "train-banner" ? banner : { textContent: banner.title } },
     boards: { train: { setPosition: vi.fn(), setEngineArrow: vi.fn() } },
     setTrainBanner: (state, title, sub) => { banner.dataset.state = state; banner.title = title; banner.sub = sub; },
-    maiaPhaseCoach: () => coach.promise, trainTeachLine: () => "", coachTipMayReplace, wrongMoveTip, wrongMoveBanner,
+    maiaPhaseCoach: () => coach.promise, trainTeachLine: (_prompt, model) => model.tip, coachTipMayReplace, wrongMoveTip, wrongMoveBanner,
     trackPreparationPractice: vi.fn(),
     clearBlitzTimer: vi.fn(), optimisticBoardMove: async () => {}, queueTrainAttempt: vi.fn(),
     renderTrainStats: async () => {}, boardAfterMove: async () => ({ board: { fen: "preview" } }),
@@ -49,12 +49,12 @@ describe("Smart coach response ownership", () => {
     const pending = prefetchTrainCoach(h.prompt, h.deps);
     expect(pending).toBeInstanceOf(Promise);
     h.trainState.trainHintLevel = 2;
-    h.banner.title = "Hint · Piece";
+    h.banner.title = "Hint";
     h.banner.sub = "Move the pawn";
     h.coach.resolve({ promptTip: "Generic idea" });
     await pending;
     globalThis.document = document;
-    expect(h.banner.title).toBe("Hint · Piece");
+    expect(h.banner.title).toBe("Hint");
     expect(h.banner.sub).toBe("Move the pawn");
     expect(h.prompt.phaseCoach).toEqual({ promptTip: "Generic idea" });
   });
@@ -91,9 +91,9 @@ describe("Smart coach response ownership", () => {
     // lands its line must replace the generic one.
     h.banner.title = "New move: e4";
     h.banner.dataset.state = "teach";
-    h.coach.resolve({ promptTip: "Claims space" });
+    h.coach.resolve({ tip: "Claims space." });
     await pending;
     globalThis.document = document;
-    expect(h.banner.sub).toBe("Watch the arrow, then play the move.");
+    expect(h.banner.sub).toContain("Claims space.");
   });
 });

@@ -56,7 +56,7 @@ const OVER_CEILING = [
   ["web-src/controllers/account.js", 740],
   ["web-src/controllers/analyze-session.js", 1224],
   ["web-src/controllers/build-session.js", 1214],
-  ["web-src/controllers/train-session.js", 1208],
+  ["web-src/controllers/train-session.js", 1199],
   ["web-src/engine/build-generator.test.js", 720],
   ["web-src/engine/engine-profile.test.js", 514],
   ["web-src/engine/maia3-provider.test.js", 627],

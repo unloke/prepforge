@@ -14,7 +14,7 @@ export function prefetchTrainCoach(prompt, { trainState, maiaPhaseCoach, setTrai
     const title = document.getElementById("train-banner-title");
     if (banner?.dataset.state === "teach" && /New move/.test(title?.textContent || "")) {
       setTrainBanner("teach", `New move: ${prompt.expected_san}`,
-        trainTeachLine(prompt, model) || "Watch the arrow, then play the move.");
+        trainTeachLine(prompt, model));
     }
   });
 }
