@@ -39,7 +39,7 @@ const go = async (page, hash) => {
 };
 const reload = async (page, hash) => { await page.goto("about:blank"); await go(page, hash); };
 const click = (page, sel) => page.locator(`${sel} >> visible=true`).first().click(T);
-const GAME = `[Event "Club night"]\n[White "Mika"]\n[Black "Ravi"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d4 exd4 6. cxd4 Bb4+ 7. Nc3 Nxe4 8. O-O Bxc3 9. d5 Bf6 10. Re1 Ne7 11. Rxe4 d6 12. Bg5 Bxg5 13. Nxg5 O-O 14. Nxh7 Kxh7 15. Qh5+ Kg8 16. Rh4 f5 17. Qh7+ Kf7 18. Rh6 Rg8 19. Re1 Qf8 20. Bb5 Rh8 21. Qxh8 gxh6 22. Qh7+ Kf6 23. Rxe7 Qxe7 24. Qxh6+ 1-0`;
+const GAME = `[Event "Club night"]\n[White "Mika"]\n[Black "Ravi"]\n[Result "0-1"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5 Qg5 5. Nxf7 Qxg2 6. Rf1 Qxe4+ 7. Be2 Nf3# 0-1`;
 
 async function analyze(page, prefix) {
   await step(page, `${prefix}-analyze-empty`, () => reload(page, "#/analyze"));
@@ -48,7 +48,7 @@ async function analyze(page, prefix) {
     await page.locator("#pgn-input").evaluate((el, pgn) => { el.value = pgn; el.dispatchEvent(new Event("paste")); }, GAME);
     await page.locator("#analysis-results:not([hidden])").waitFor({ timeout: 20000 });
   });
-  await page.waitForTimeout(35000);
+  await page.waitForTimeout(20000);
   await step(page, `${prefix}-analyze-done`);
   if (!phone) await step(page, `${prefix}-analyze-open-another`, () => click(page, '[data-sheet-open="analyze-open"]'));
 }
@@ -101,6 +101,15 @@ if (LOOK === "desktop") {
   const page = await open(state);
   await step(page, "player-library", () => go(page, ""));
   await step(page, "player-train", () => reload(page, "#/train"));
+  await step(page, "player-round-hint", async () => {
+    await click(page, "#start-train"); await page.waitForTimeout(3500); await click(page, "#train-hint"); await page.waitForTimeout(300);
+  });
+  await step(page, "player-round-miss", async () => {
+    const own = await page.evaluate(() => [...document.querySelectorAll("#train-board .square")].filter((s) => s.dataset.piece === "P" && /2$/.test(s.dataset.square)).map((s) => s.dataset.square));
+    for (const s of [own[0], own[0].replace("2", "3")]) await page.evaluate((q) => document.querySelector(`#train-board .square[data-square="${q}"]`)?.click(), s);
+    await page.waitForTimeout(700);
+  });
+  await reload(page, "#/train");
   await step(page, "player-round-done", () => playRound(page, "player", () => click(page, "#start-train")));
   await step(page, "player-library-after", () => go(page, "#/"));
   await step(page, "player-train-after", () => reload(page, "#/train"));
@@ -108,9 +117,16 @@ if (LOOK === "desktop") {
   await step(page, "player-build-move", async () => { await page.locator("#builder-tree .mtree-move").nth(4).click(T); });
   await step(page, "player-coverage", async () => { await click(page, '#build-tool-coverage, [data-pane="coverage"]'); });
   await step(page, "player-build-menu", async () => { await click(page, "#build-menu"); });
+  await step(page, "player-share", async () => { await page.keyboard.press("Escape"); await click(page, "#build-menu"); await page.locator('[role="menuitem"]:has-text("Collaborate") >> visible=true').first().click(T); await page.waitForTimeout(300); await page.locator('[role="menuitem"]:has-text("Share") >> visible=true').first().click(T); });
+  await step(page, "player-new-rep", async () => { await reload(page, "#/"); await page.locator('button:has-text("New") >> visible=true, [aria-label="New repertoire"] >> visible=true').first().click(T); });
+  await step(page, "player-library-menu", async () => { await reload(page, "#/"); await click(page, ".lib-row .row-menu-btn"); });
+  await step(page, "player-rehearse", async () => { await reload(page, "#/train"); await click(page, "#start-rehearse"); });
+  await step(page, "player-practice", async () => { await reload(page, "#/train"); await click(page, '[data-pane="play"]'); });
+  await step(page, "player-history", async () => { await click(page, '[aria-label*="istory"]'); });
   await step(page, "player-games", () => reload(page, "#/games"));
   await step(page, "player-scout", () => reload(page, "#/scout"));
   await step(page, "player-teams", () => reload(page, "#/teams"));
+  await step(page, "player-team-invite", async () => { if (phone) await click(page, ".team-row"); await click(page, "#team-detail-invite, [aria-label='Add member'], :text('Add member')"); });
   for (const a of ["account", "appearance", "board", "engine"]) await step(page, `player-settings-${a}`, () => reload(page, `#/settings/${a}`));
   if (!phone) await step(page, "player-palette", async () => { await go(page, "#/"); await page.keyboard.press("Control+k"); });
   else await step(page, "player-more", () => click(page, "#more-nav-btn"));
