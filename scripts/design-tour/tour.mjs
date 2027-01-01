@@ -1,0 +1,120 @@
+// Review tool only (delete before the PR): walk the built app the way a visitor
+// and a returning player do, and keep a picture and the visible words of every stop.
+import { chromium } from "playwright";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+
+const BASE = process.env.E2E_BASE_URL, OUT = process.env.TOUR_OUT, LOOK = process.env.TOUR_LOOK || "desktop";
+mkdirSync(OUT, { recursive: true });
+const LOOKS = {
+  desktop: { viewport: { width: 1280, height: 800 } },
+  dark: { viewport: { width: 1280, height: 800 }, colorScheme: "dark" },
+  phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+};
+const phone = LOOK === "phone";
+const log = [];
+const browser = await chromium.launch();
+let n = 0;
+async function shot(page, name) {
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${OUT}/${String(++n).padStart(2, "0")}-${name}.jpg`, type: "jpeg", quality: 62, scale: "css" });
+}
+async function step(page, name, fn) {
+  const t = Date.now();
+  try { await fn?.(); await shot(page, name); log.push(`ok   ${name} ${Date.now() - t}ms`); }
+  catch (e) { log.push(`FAIL ${name}: ${String(e.message).split("\n")[0]}`); await shot(page, `${name}-FAIL`).catch(() => {}); }
+}
+const T = { timeout: 6000 };
+async function open(state) {
+  const context = await browser.newContext({ ...LOOKS[LOOK], storageState: state });
+  const page = await context.newPage();
+  page.on("pageerror", (e) => log.push(`PAGEERROR ${e.message}`));
+  page.on("console", (m) => { if (m.type() === "error") log.push(`console ${m.text().slice(0, 200)}`); });
+  return page;
+}
+const go = async (page, hash) => {
+  await page.goto(`${BASE}/${hash}`, { waitUntil: "domcontentloaded" });
+  await page.locator('html[data-app-ready="true"]').waitFor({ timeout: 20000 }).catch(() => {});
+  await page.waitForTimeout(900);
+};
+const reload = async (page, hash) => { await page.goto("about:blank"); await go(page, hash); };
+const click = (page, sel) => page.locator(`${sel} >> visible=true`).first().click(T);
+const GAME = `[Event "Club night"]\n[White "Mika"]\n[Black "Ravi"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. c3 Nf6 5. d4 exd4 6. cxd4 Bb4+ 7. Nc3 Nxe4 8. O-O Bxc3 9. d5 Bf6 10. Re1 Ne7 11. Rxe4 d6 12. Bg5 Bxg5 13. Nxg5 O-O 14. Nxh7 Kxh7 15. Qh5+ Kg8 16. Rh4 f5 17. Qh7+ Kf7 18. Rh6 Rg8 19. Re1 Qf8 20. Bb5 Rh8 21. Qxh8 gxh6 22. Qh7+ Kf6 23. Rxe7 Qxe7 24. Qxh6+ 1-0`;
+
+async function analyze(page, prefix) {
+  await step(page, `${prefix}-analyze-empty`, () => reload(page, "#/analyze"));
+  await step(page, `${prefix}-analyze-review`, async () => {
+    if (phone) { await click(page, '[data-sheet-open="analyze-open"]').catch(() => {}); await click(page, '[data-reveal="#pgn-drawer"]').catch(() => {}); }
+    await page.locator("#pgn-input").evaluate((el, pgn) => { el.value = pgn; el.dispatchEvent(new Event("paste")); }, GAME);
+    await page.locator("#analysis-results:not([hidden])").waitFor({ timeout: 20000 });
+  });
+  await page.waitForTimeout(35000);
+  await step(page, `${prefix}-analyze-done`);
+  if (!phone) await step(page, `${prefix}-analyze-open-another`, () => click(page, '[data-sheet-open="analyze-open"]'));
+}
+
+async function playRound(page, prefix, start) {
+  const wants = new Map();
+  const key = (fen) => { const m = {}; fen.split(" ")[0].split("/").forEach((row, r) => { let f = 0; for (const c of row) { if (/\d/.test(c)) f += +c; else m["abcdefgh"[f++] + (8 - r)] = c; } }); return JSON.stringify(Object.entries(m).sort()); };
+  const res = page.waitForResponse((r) => r.url().includes("/api/train/smart/start") && r.ok(), { timeout: 15000 });
+  await start();
+  const body = await (await res).json();
+  for (const t of (body.cards || []).flatMap((c) => c.targets)) wants.set(key(t.fen_before), t.uci);
+  log.push(`round cards ${body.cards?.length} moves ${wants.size}`);
+  const seen = new Set();
+  let moves = 0;
+  const until = Date.now() + 150000;
+  while (Date.now() < until && !(await page.locator("#train-summary:not([hidden])").count())) {
+    const at = await page.evaluate(() => ({ state: document.getElementById("train-banner")?.dataset.state, board: [...document.querySelectorAll("#train-board .square")].filter((s) => s.dataset.piece).map((s) => [s.dataset.square, s.dataset.piece]) }));
+    const norm = at.board.map(([s, p]) => [s, p.length === 2 ? (p[0] === "w" ? p[1].toUpperCase() : p[1].toLowerCase()) : p]).sort();
+    const uci = wants.get(JSON.stringify(norm));
+    if (uci && /teach|move/.test(at.state || "")) {
+      if (!seen.has(at.state)) { seen.add(at.state); await shot(page, `${prefix}-round-${at.state}`); }
+      for (const s of [uci.slice(0, 2), uci.slice(2, 4)]) await page.evaluate((q) => document.querySelector(`#train-board .square[data-square="${q}"]`)?.click(), s);
+      moves++;
+      if (moves === 2) { await page.waitForTimeout(120); await shot(page, `${prefix}-round-after-move`); }
+    }
+    await page.waitForTimeout(160);
+  }
+  log.push(`played ${moves}`);
+}
+
+// ---- A visitor ----
+{
+  const page = await open();
+  await step(page, "guest-library", () => go(page, ""));
+  for (const v of ["train", "build", "games", "scout", "teams", "settings"]) await step(page, `guest-${v}`, () => reload(page, `#/${v}`));
+  await step(page, "guest-signin", async () => { await reload(page, "#/settings/account"); await click(page, '[data-acct="register"], [data-acct="signin"]'); });
+  if (LOOK !== "dark") await analyze(page, "guest");
+  await page.context().close();
+}
+// ---- A new account with nothing in it ----
+if (LOOK === "desktop") {
+  const state = JSON.parse(execFileSync("node", ["scripts/design-tour/seed.mjs"], { env: { ...process.env, SEED_EMPTY: "1" }, stdio: ["ignore", "pipe", "ignore"] }));
+  const page = await open(state);
+  for (const v of ["", "train", "build", "teams"]) await step(page, `new-${v || "library"}`, () => reload(page, v && `#/${v}`));
+  await page.context().close();
+}
+// ---- A returning player ----
+{
+  const state = JSON.parse(execFileSync("node", ["scripts/design-tour/seed.mjs"], { env: process.env, stdio: ["ignore", "pipe", "ignore"] }));
+  const page = await open(state);
+  await step(page, "player-library", () => go(page, ""));
+  await step(page, "player-train", () => reload(page, "#/train"));
+  await step(page, "player-round-done", () => playRound(page, "player", () => click(page, "#start-train")));
+  await step(page, "player-library-after", () => go(page, "#/"));
+  await step(page, "player-train-after", () => reload(page, "#/train"));
+  await step(page, "player-build", () => reload(page, `#/build?rep=${state.reps[0]}`));
+  await step(page, "player-build-move", async () => { await page.locator("#builder-tree .mtree-move").nth(4).click(T); });
+  await step(page, "player-coverage", async () => { await click(page, '#build-tool-coverage, [data-pane="coverage"]'); });
+  await step(page, "player-build-menu", async () => { await click(page, "#build-menu"); });
+  await step(page, "player-games", () => reload(page, "#/games"));
+  await step(page, "player-scout", () => reload(page, "#/scout"));
+  await step(page, "player-teams", () => reload(page, "#/teams"));
+  for (const a of ["account", "appearance", "board", "engine"]) await step(page, `player-settings-${a}`, () => reload(page, `#/settings/${a}`));
+  if (!phone) await step(page, "player-palette", async () => { await go(page, "#/"); await page.keyboard.press("Control+k"); });
+  else await step(page, "player-more", () => click(page, "#more-nav-btn"));
+  await page.context().close();
+}
+writeFileSync(`${OUT}/log.txt`, log.join("\n"));
+await browser.close();

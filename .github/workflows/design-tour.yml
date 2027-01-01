@@ -1,0 +1,95 @@
+# Design tour: review tool only (delete before the PR).
+name: Design tour
+on:
+  push:
+    branches: [claude/first-principles-product-25x8ge]
+permissions:
+  contents: read
+concurrency:
+  group: design-tour
+  cancel-in-progress: true
+jobs:
+  tour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { when: after, look: desktop }
+          - { when: after, look: phone }
+          - { when: after, look: dark }
+          - { when: before, look: desktop }
+          - { when: before, look: phone }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: astral-sh/setup-uv@v5
+        with: { python-version: "3.11", enable-cache: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm }
+      - name: Show main as it stands
+        if: matrix.when == 'before'
+        run: |
+          cp -r scripts/design-tour /tmp/design-tour
+          git checkout -q origin/main
+          cp -r /tmp/design-tour scripts/design-tour
+      - run: uv sync --locked --extra server --extra dev
+      - run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Tour
+        env:
+          DATABASE_URL: sqlite:///design_tour.sqlite3
+          PREPFORGE_SECRET_KEY: design-tour-secret-not-for-prod
+          PREPFORGE_TOKEN_KEY: design-tour-token-not-for-prod
+          PREPFORGE_ENV: development
+          E2E_BASE_URL: http://127.0.0.1:9876
+          TOUR_LOOK: ${{ matrix.look }}
+          TOUR_OUT: /tmp/shots
+        run: |
+          uv run alembic upgrade head > /dev/null 2>&1
+          nohup uv run uvicorn prepforge_chess.api.main:app --host 127.0.0.1 --port 9876 --log-level warning > /tmp/api.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:9876/healthz > /dev/null && break; sleep 1; done
+          node scripts/design-tour/tour.mjs
+      - name: Pictures
+        if: always()
+        run: |
+          echo "=====LOG====="; cat /tmp/shots/log.txt; echo; tail -20 /tmp/api.log
+          for f in /tmp/shots/*.jpg; do echo "=====IMG $(basename "$f")====="; base64 -w 0 "$f"; echo; echo "=====END====="; done
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { shard: ["1/4", "2/4", "3/4", "4/4"] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm }
+      - run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run smoke:ui-v2
+        env: { UI_V2_SMOKE_SHARD: "${{ matrix.shard }}" }
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: { python-version: "3.11", enable-cache: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm }
+      - run: uv sync --locked --extra server --extra dev
+      - run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - run: npm run build
+        env: { VITE_ENABLE_SCOUT_E2E: "1" }
+      - if: always()
+        run: node scripts/review-accessibility-smoke.mjs
+      - if: always()
+        run: uv run pytest -m e2e tests/e2e -q
