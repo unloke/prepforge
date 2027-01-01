@@ -1175,7 +1175,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   const curCard = smart.queue[smart.cardIndex], demonstrating = prompt.kind === "new";
   const revealed = trainState.trainHintLevel >= 3, hinted = trainState.trainHintLevel > 0 && !revealed;
   const graded = !curCard?.retry; // a retry card re-tests, never re-grades
-  const scored = !demonstrating && graded;
+  const scored = !demonstrating && graded, tellsAnswer = demonstrating || attempt >= 2;
   if (attempt === 1 && graded && !demonstrating) queueTrainAttempt(smart, prompt.expected_node_id, correct && !revealed, hinted);
   if (correct) trackPreparationPractice({
     repertoireId: smart.queue[smart.cardIndex]?.repertoire_id || smart.repertoireId,
@@ -1207,7 +1207,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
       // grading already happened above.
     }
     playSound("wrong");
-    if (attempt === 1) {
+    if (!tellsAnswer) {
       // First miss: a free retry with the idea as a tip, no reveal. The blitz
       // retry is untimed — the clock tests recall, the retry rebuilds it.
       const missTip = () => wrongMoveTip({
@@ -1230,17 +1230,17 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
         })
         .catch(() => {});
     } else {
-      // Second miss: reveal and let the answer be played.
-      stats.streak = 0;
+      // Second miss, or a slip while being shown the move: say it and let it be played.
+      if (!demonstrating) stats.streak = 0;
       await renderTrainStats();
       rememberSmartSession({ attempt: attempt + 1 });
-      const banner = wrongMoveBanner({ attempt, expectedSan: prompt.expected_san, tip: trainTeachLine(prompt, prompt.phaseCoach) });
+      const banner = wrongMoveBanner({ attempt: 2, expectedSan: prompt.expected_san, tip: trainTeachLine(prompt, prompt.phaseCoach) });
       setTrainBanner(banner.state, banner.title, banner.sub);
     }
-    await sleep(attempt >= 2 ? 550 : 650);
+    await sleep(tellsAnswer ? 550 : 650);
     if (trainState.smart !== smart || smart.prompt !== prompt) return;
     boards.train.setPosition({ fen: prompt.fen_before, legalMoves: prompt.legal_moves || [], lastMove: prompt.cueUci || null, back: true });
-    if (attempt >= 2) boards.train.setEngineArrow(prompt.expected_uci);
+    if (tellsAnswer) boards.train.setEngineArrow(prompt.expected_uci);
     trainState.trainBusy = false;
     smart.attempt = attempt + 1;
     return;

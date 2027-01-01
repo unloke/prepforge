@@ -923,11 +923,6 @@
   margin: 2px 8px;
   line-height: 1.8;
 }
-.mtree-glyph {
-  font-style: normal;
-  font-size: var(--fs-s);
-  font-weight: 600;
-}
 /* The grade glyph takes its move's text-safe colour. It used to take the fill
    colour (--brilliant), which is a 4.25:1 mark for a dot or a bar but a 4:1
    word for this glyph, under AA at 13px (measured: "!!" at 4:1). The

@@ -11,7 +11,7 @@ function harness(text = "1. e4 e5 *", loaded = true) {
       else if (!loaded) onInvalid("Invalid move: nonsense");
       return loaded === true;
     }),
-    orientAnalysisFromPgn: vi.fn(), runAnalysis: vi.fn(async () => {}), setStatusError: vi.fn() };
+    orientAnalysisFromPgn: vi.fn(), runAnalysis: vi.fn(async () => {}), gameById: vi.fn(async () => "1. d4 d5 *"), hasMoves: vi.fn(() => true), setStatusError: vi.fn() };
   return { ...deps, close, input, error, listeners, open: () => openPgnInput(deps) };
 }
 it("opens the pasted game, dismisses its source sheet and reviews it", async () => {
@@ -68,4 +68,23 @@ it("does not dismiss another account's sheet when an old import finishes", async
   const h = harness();
   h.loadPgnIntoAnalyze.mockImplementation(async () => { h.currentOwnerId.mockReturnValue("other"); return true; });
   await h.open(); expect(h.close).not.toHaveBeenCalled();
+});
+it("opens the game behind a Lichess link", async () => {
+  for (const link of ["https://lichess.org/abcdEFGH", "lichess.org/abcdEFGH1234", "https://lichess.org/abcdEFGH/black#23"]) {
+    const h = harness(link); await h.open();
+    expect(h.gameById).toHaveBeenCalledWith("abcdEFGH");
+    expect(h.input.value).toBe("1. d4 d5 *");
+    expect(h.runAnalysis).toHaveBeenCalledWith({});
+  }
+  const missing = harness("https://lichess.org/abcdEFGH");
+  missing.gameById.mockRejectedValue(new Error("No game at this link")); await missing.open();
+  expect(missing.error).toMatchObject({ hidden: false, textContent: "No game at this link" });
+  expect(missing.loadPgnIntoAnalyze).not.toHaveBeenCalled();
+});
+it("puts a pasted position on the board, with nothing to review", async () => {
+  const h = harness("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -");
+  h.hasMoves.mockReturnValue(false); await h.open();
+  expect(h.loadPgnIntoAnalyze.mock.calls[0][0]).toBe('[FEN "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -"]\n\n*');
+  expect(h.close).toHaveBeenCalledOnce();
+  expect(h.runAnalysis).not.toHaveBeenCalled();
 });

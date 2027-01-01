@@ -67,7 +67,7 @@ def valid_circles(tokens: Any) -> List[str]:
     return [token for token in tokens or [] if isinstance(token, str) and _normalize_circle_token(token)]
 
 
-def _split_marks(note: str) -> Tuple[List[int], str]:
+def split_marks(note: str) -> Tuple[List[int], str]:
     """The annotations a note begins with ("!? \u00b1 The point"), as NAGs, and the rest."""
     marks = _MARKS_PATTERN.match(note).group(0)
     return [int(mark[1:]) if mark[0] == "$" else pgn_format.SYMBOLS[mark] for mark in marks.split()], note[len(marks):]
@@ -321,7 +321,7 @@ class RepertoireExportService:
         game.setup(board)
 
         def annotate(pgn_node, node):
-            pgn_node.nags, note = _split_marks(node.comment or "")
+            pgn_node.nags, note = split_marks(node.comment or "")
             parts = [note] if note else []
             cal = [t for raw in node.arrows if (t := _normalize_arrow_token(raw))]
             csl = [t for raw in node.circles if (t := _normalize_circle_token(raw))]
@@ -400,7 +400,7 @@ class RepertoireExportService:
         def annotate(node: OpeningNode, texts: List[str], nags: Sequence[int] = (), *, ours: bool) -> bool:
             """Add a chapter's annotations; True when it marks the move disabled."""
             disabled = False
-            marks, body = _split_marks(node.comment or "")
+            marks, body = split_marks(node.comment or "")
             marks += [nag for nag in dict.fromkeys(nags) if nag not in (*marks, *_NOT_MARKS)]
             for text in texts:
                 note, arrows, circles = _extract_drawings(text)

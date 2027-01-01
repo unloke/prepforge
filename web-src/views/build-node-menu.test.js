@@ -81,8 +81,8 @@ describe("move menu — entries the panel can show", () => {
 describe("move menu — the tree shows what the menu changes", () => {
   it("shows a move's note under the move, through the move-text renderer", () => {
     const view = readFileSync(join(webSrc, "views", "build.js"), "utf8");
-    expect(view).toContain('class="mtree-comment${open}" data-note-for=');
-    expect(view).toContain("${noteHtml(b)}");
+    expect(view).toContain("after: noteHtml(b)");
+    expect(view).toContain("moveTextHtml(body");
     expect(view).not.toContain("mtree-note\"");
   });
 

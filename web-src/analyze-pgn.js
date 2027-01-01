@@ -1,5 +1,6 @@
 import { Chess } from "./chess.js";
 import { uciOf } from "./chess-local.js";
+import { SYMBOL, SYMBOLS } from "./pgn-symbols.js";
 
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -29,17 +30,7 @@ export const escapePgnValue = (name) => String(name).replace(/\\/g, "\\\\").repl
 
 // The rules below are the server's too (src/prepforge_chess/core/pgn.py):
 // tests/fixtures/pgn_cases.json holds both readers to them.
-//
-// Each annotation as people type it, and its NAG.
-const SYMBOLS = {
-  "!": 1, "?": 2, "!!": 3, "??": 4, "!?": 5, "?!": 6, "\u25a1": 7, "=": 10, "\u221e": 13,
-  "\u2a72": 14, "+=": 14, "+/=": 14, "\u2a71": 15, "=+": 15, "=/+": 15,
-  "\u00b1": 16, "+/-": 16, "\u2213": 17, "-/+": 17, "+-": 18, "-+": 19,
-  "\u2a00": 22, "\u27f3": 32, "\u2192": 36, "\u2191": 40, "\u21c6": 132, N: 146,
-};
 const SAN = "[NBRQK]?[a-h]?[1-8]?x?-?[a-h][1-8](?:=?[nbrqNBRQ])?|[O0]-[O0](?:-[O0])?";
-const SYMBOL = Object.keys(SYMBOLS).filter((text) => text !== "N").sort((a, b) => b.length - a.length)
-  .map((text) => text.replace(/[+?/]/g, "\\$&")).join("|");
 const MOVE = new RegExp(`^(${SAN})(?:\\+\\+?|#|mate|ch|e\\.?p\\.?)*?((?:${SYMBOL})*)$`);
 const ANNOTATION = new RegExp(SYMBOL, "g");
 const ANNOTATIONS = new RegExp(`^(?:N|(?:${SYMBOL})+)$`);

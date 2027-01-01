@@ -36,7 +36,7 @@ function harness() {
     clearBlitzTimer: vi.fn(), optimisticBoardMove: async () => {}, queueTrainAttempt: vi.fn(),
     renderTrainStats: async () => {}, boardAfterMove: async () => ({ board: { fen: "preview" } }),
     playSound: vi.fn(), sleep: () => sleepGate.promise, rememberSmartSession: vi.fn(),
-    requeueMissedTarget: () => ({ added: false, pending: false }), markTrainPositionDirty: vi.fn(),
+    requeueMissedTarget: () => ({ added: false, pending: false }), markTrainPositionDirty: vi.fn(), tallyAnswer: vi.fn(),
   };
   return { ...asSlices(appState), appState, banner, coach, sleepGate, deps, prompt };
 }
@@ -61,6 +61,7 @@ describe("Smart coach response ownership", () => {
 
   it.each(["correct", "reveal"])("does not replace the %s banner with an earlier miss", async (state) => {
     const h = harness();
+    h.prompt.kind = "due";
     const submit = compile("async function submitSmartMove(", h.deps);
     const miss = submit("d2d4");
     await vi.waitFor(() => expect(h.banner.dataset.state).toBe("wrong"));
@@ -74,6 +75,15 @@ describe("Smart coach response ownership", () => {
     expect(h.banner.dataset.state).toBe(state);
     expect(h.banner.sub).toBe("Current feedback");
     expect(h.deps.rememberSmartSession).toHaveBeenCalledWith({ attempt: 2 });
+  });
+
+  it("shows a new move again after a slip, with its arrow", async () => {
+    const h = harness();
+    const submit = compile("async function submitSmartMove(", { ...h.deps, trainTeachLine: () => "Takes the center." });
+    h.sleepGate.resolve();
+    await submit("d2d4");
+    expect(h.banner).toMatchObject({ dataset: { state: "reveal" }, title: "It's e4", sub: "Takes the center. Play it to continue." });
+    expect(h.deps.boards.train.setEngineArrow).toHaveBeenLastCalledWith("e2e4");
   });
 
   it("does not ask the model about a due review card the player is still solving", () => {

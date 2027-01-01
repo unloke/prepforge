@@ -23,7 +23,7 @@ describe("a move added to a repertoire", () => {
 
   it("arrives once and never replays", () => {
     // The flag is cleared as soon as the tree carrying it has been painted...
-    expect(build).toMatch(/container\.innerHTML = treeHtml;[\s\S]{0,400}buildState\.buildJustAddedId = null;/);
+    expect(build).toMatch(/container\.innerHTML = focused[^;]*treeHtml[^;]*;[\s\S]{0,400}buildState\.buildJustAddedId = null;/);
     // ...and the class comes off when the entrance ends, so nothing is left
     // carrying an animation that already happened.
     expect(build).toMatch(/addEventListener\("animationend", \(\) => el\.classList\.remove\("is-added"\)/);

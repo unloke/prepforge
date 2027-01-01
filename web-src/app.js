@@ -1157,7 +1157,7 @@ function bindDropZone(element, onFile) {
 // A pasted, dropped or opened game loads and is reviewed (analyze-pgn-open.js).
 const pgnOpenDeps = {
   invalidateAnalysisSource, currentOwnerId, sourceIsCurrent: (seq) => seq === analysisRecallSeq,
-  loadPgnIntoAnalyze, orientAnalysisFromPgn, setStatusError, runAnalysis: (options) => runAnalysis(options),
+  loadPgnIntoAnalyze, orientAnalysisFromPgn, setStatusError, runAnalysis: (options) => runAnalysis(options), hasMoves: () => Boolean(analysisState.analysis?.moves.length),
 };
 
 async function fillPgnInputFromFile(file) {

@@ -1,8 +1,14 @@
+import { lichessGames } from "./lichess-games.js";
+
+const GAME_LINK = /^(?:https?:\/\/)?(?:www\.)?lichess\.org\/([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?(?:\/(?:white|black))?(?:[?#].*)?$/;
+const FEN = /^(?:[pnbrqk1-8]+\/){7}[pnbrqk1-8]+(?: [wb](?: (?:[KQkqA-Ha-h]+|-)(?: (?:[a-h][36]|-)(?: \d+(?: \d+)?)?)?)?)?$/i;
+
 // Opening a game reviews it: a paste or a file of one game loads and runs the
-// review; a paste of several reviews them as a batch, with its game picker.
+// review; a paste of several reviews them as a batch, with its game picker. A
+// link to a Lichess game is that game, and a position stands on the board.
 export async function openPgnInput({
   document = globalThis.document, invalidateAnalysisSource, currentOwnerId,
-  sourceIsCurrent, loadPgnIntoAnalyze, orientAnalysisFromPgn, runAnalysis,
+  sourceIsCurrent, loadPgnIntoAnalyze, orientAnalysisFromPgn, runAnalysis, hasMoves, gameById = lichessGames.byId,
 }) {
   const input = document.getElementById("pgn-input");
   const error = document.getElementById("pgn-error");
@@ -15,18 +21,28 @@ export async function openPgnInput({
     error.hidden = false;
     input.setAttribute("aria-invalid", "true");
   };
-  const text = input.value.trim();
+  let text = input.value.trim();
   if (!text) {
     onInvalid("Paste a PGN first.");
     return;
   }
   const sourceSeq = invalidateAnalysisSource();
   const ownerId = currentOwnerId();
+  const isCurrent = () => sourceIsCurrent(sourceSeq) && ownerId === currentOwnerId();
+  const link = GAME_LINK.exec(text);
+  if (link) {
+    try { text = await gameById(link[1]); } catch (failure) { if (isCurrent()) onInvalid(failure.message); return; }
+    if (!isCurrent()) return;
+    input.value = text;
+  } else if (FEN.test(text)) {
+    text = input.value = `[FEN "${text}"]\n\n*`;
+  }
   const loaded = await loadPgnIntoAnalyze(text, { goToEnd: false, sourceSeq, onInvalid });
-  if (!sourceIsCurrent(sourceSeq) || ownerId !== currentOwnerId()) return;
+  if (!isCurrent()) return;
   if (!loaded && !batch) return;
   if (loaded) orientAnalysisFromPgn(text);
   document.querySelector("#analyze-open.is-open [data-sheet-close]")?.click();
+  if (loaded && !hasMoves()) return;
   await runAnalysis(batch ? { mode: "multi" } : {});
 }
 

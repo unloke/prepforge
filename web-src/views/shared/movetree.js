@@ -76,6 +76,7 @@ export function createMoveTreeRenderer() {
     chunks.push(`</button>`);
     if (wrapTok) chunks.push(`</span>`);
     pushHtmlValue(chunks, deco.after);
+    return Boolean(deco.after);
   }
 
   // Walk the line from startNode, emitting each move's alternatives right after
@@ -88,8 +89,8 @@ export function createMoveTreeRenderer() {
     let pending = alts;
     let forceNumber = true;
     while (cur) {
-      pushMoveToken(chunks, cur, opts, forceNumber, inVar, focusState);
-      forceNumber = false;
+      // A note or a variation breaks the line: the next move says its number again.
+      forceNumber = pushMoveToken(chunks, cur, opts, forceNumber, inVar, focusState);
       for (const alt of pending) {
         pushMoveVariation(chunks, alt, opts, focusState);
         forceNumber = true;
