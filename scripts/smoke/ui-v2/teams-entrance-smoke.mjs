@@ -110,9 +110,13 @@ const scenarios = {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the page must not scroll sideways");
     check(await heard(page) === 0, `${await heard(page)} cues sounded before the visitor did anything`);
     check(await libraryMoves(page) === 0, "the Library's opening played behind Teams");
-    // The Library plays from the start once its board is on screen, without a sound.
+    // The Library plays only what the visitor picks, and only while it is on screen.
     await goTo(page, "dashboard");
     await page.locator('[data-testid="intro-go"]').click();
+    const italian = page.locator("#view-dashboard .start-row").first();
+    await italian.waitFor();
+    check(await libraryMoves(page) === 0 && await heard(page) === 0, "the Library's board should wait for the visitor");
+    await italian.click();
     await page.waitForFunction(() => globalThis.libraryShows.at(-1).includes("e4P"));
     await goTo(page, "teams");
     const stopped = await libraryMoves(page);
@@ -120,13 +124,13 @@ const scenarios = {
     check(await libraryMoves(page) === stopped, "leaving the Library should stop its opening");
     await goTo(page, "dashboard");
     await page.waitForFunction(() => globalThis.libraryShows.at(-1).includes("c4B"));
-    check(await heard(page) === 0, "an opening that plays by itself should be silent");
+    const played = await heard(page);
     // Repertoire shows by itself that its men can be lifted.
     await goTo(page, "build");
     await page.waitForFunction(() => document.querySelector("#build-board .is-away"));
     await goTo(page, "teams");
     await page.waitForTimeout(1500);
-    check(await heard(page) === 0, "Repertoire's showing should not be heard, there or on Teams");
+    check(await heard(page) === played, "Repertoire's showing should not be heard, there or on Teams");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await goTo(page, "build");
     await page.locator(".rep-tip").waitFor({ state: "attached" });
