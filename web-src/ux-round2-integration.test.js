@@ -174,7 +174,7 @@ describe("Navigation during boot", () => {
   it("switchView marks only non-URL navigation before the workspace URL is ready", () => {
     const start = source.indexOf("function switchView(");
     const body = source.slice(start, source.indexOf("\n", start + 60));
-    expect(source.slice(start, start + 200)).toMatch(/if \(!fromUrl && !workspaceUrlReady\) navigatedDuringBoot = true;/);
+    expect(source.slice(start, start + 240)).toMatch(/if \(!fromUrl && !workspaceUrlReady\) navigatedDuringBoot = true;/);
     expect(body).toContain("fromUrl");
   });
 });

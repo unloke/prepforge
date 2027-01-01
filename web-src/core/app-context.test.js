@@ -13,7 +13,7 @@ describe("app context", () => {
     ]);
     expect(Object.keys(handoffs)).toEqual([
       "openAnalyzeGame", "repertoiresChanged", "defaultRepertoireNameFromPgn", "importRepertoireFromPgnText",
-      "openTrain", "editRepertoire", "createRepertoirePrompt", "selectBuildNode",
+      "openTrain", "editRepertoire", "newRepertoire", "createRepertoirePrompt", "selectBuildNode",
     ]);
   });
 

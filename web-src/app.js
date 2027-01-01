@@ -551,7 +551,7 @@ function syncViewHeads() {
   if (nameEl.title !== title) nameEl.title = title;
 }
 
-function switchView(name, { fromUrl = false } = {}) {
+function switchView(name, { fromUrl = false, blank = false } = {}) {
   workspaceNavigationSeq += 1;
   const previousView = appState.currentView;
   if (!fromUrl && !workspaceUrlReady) navigatedDuringBoot = true;
@@ -594,7 +594,7 @@ function switchView(name, { fromUrl = false } = {}) {
   if (name !== "build") coverageEntry?.coverageView?.stopAutomatic();
   if (name === "build") {
     preloadBuildView().catch(() => {});
-    void openBuildRepertoire();
+    if (!blank) void openBuildRepertoire();
   }
   if (name === "train") {
     preloadTrainView().catch(() => {});
@@ -1054,11 +1054,21 @@ function paintBuildEmpty() {
   void libraryEntry?.showBuildStart(nothingOpen && !(appState.signedIn && buildState.buildFailed) && repertoiresKnown() && appState.currentView === "build", boards.build);
 }
 
+// New repertoire, wherever it is asked for: the opening start, on Repertoire's own board.
+function newRepertoire() {
+  buildLoadSeq += 1;
+  buildState.buildLoadRequest?.abort();
+  appState.sharedToken = null;
+  setBuildLoading(false, { restore: false });
+  switchView("build", { blank: true });
+  closeOpenBuild();
+}
+
 // What the lazy controllers ask of the shell and of each other (core/app-context.js).
 provideApp({
   shell: { switchView, syncWorkspaceUrl, syncViewHeads, openSettingsSection },
   persistence: { scheduleBuildFlush, hardFlushBuild, flushTrainSync, queueTrainAttempt, markTrainPositionDirty },
-  handoffs: { openAnalyzeGame, repertoiresChanged, defaultRepertoireNameFromPgn, importRepertoireFromPgnText, openTrain: (...args) => openTrain(...args), editRepertoire: (...args) => editRepertoire(...args), createRepertoirePrompt: (...args) => createRepertoirePrompt(...args), selectBuildNode: (...args) => selectBuildNode(...args) },
+  handoffs: { openAnalyzeGame, repertoiresChanged, defaultRepertoireNameFromPgn, importRepertoireFromPgnText, openTrain: (...args) => openTrain(...args), editRepertoire: (...args) => editRepertoire(...args), newRepertoire, createRepertoirePrompt: (...args) => createRepertoirePrompt(...args), selectBuildNode: (...args) => selectBuildNode(...args) },
 });
 
 
@@ -1400,7 +1410,7 @@ function bindEvents() {
   document.getElementById("build-end").addEventListener("click", buildGoToEnd);
   document.getElementById("build-menu").addEventListener("click", openBuildMenu);
 
-  createPalette({ switchView, setReplaySection, loadSettings, editRepertoire, createRepertoirePrompt,
+  createPalette({ switchView, setReplaySection, loadSettings, editRepertoire, newRepertoire,
     openTrain, onFeelingLucky, toggleTheme,
     editBuildNote: (id) => buildLazy.current?.handleNodeContextAction("add_comment", id) });
   bindCommandPalette();
@@ -1560,7 +1570,7 @@ async function init() {
   });
   libraryEntry = createLibrary({
     switchView, hydrateBuild, syncViewHeads, openTrain, editRepertoire,
-    openRepertoireContextMenu, createRepertoirePrompt, ensureSession, openAuthModal,
+    openRepertoireContextMenu, createRepertoirePrompt, newRepertoire, ensureSession, openAuthModal,
     parseFenBoard, pieceSvg, createBoard: (config) => new BoardController(config),
   });
   coverageEntry = createCoverage({

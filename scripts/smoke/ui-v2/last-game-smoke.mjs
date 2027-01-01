@@ -541,7 +541,7 @@ async function scenarioFailedNudgeImport() {
   const nudge = page.locator('#notices .notice', { hasText: 'You just finished a game!' });
   await nudge.waitFor();
   await nudge.locator('button.notice-action', { hasText: 'Analyze' }).click();
-  await page.getByText('Lichess responded with HTTP 502', { exact: false }).first().waitFor();
+  await page.getByText('Lichess is not answering', { exact: false }).first().waitFor();
   check('G1 failed nudge fetch sends no seen mutation', state.seenPosts.length === 0, state.seenPosts);
   check('G2 failed nudge fetch starts no analysis', state.prepareCalls === 0, state.prepareCalls);
   state.fullStatus = 200;

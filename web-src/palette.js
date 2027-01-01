@@ -16,11 +16,11 @@ let closePaletteDialog = null;
 
 // What an item runs: navigation, a repertoire, a training start, the theme.
 // These are the shell's (and its views'), so they arrive once at bind time.
-let switchView, setReplaySection, loadSettings, editRepertoire, createRepertoirePrompt,
+let switchView, setReplaySection, loadSettings, editRepertoire, newRepertoire,
   openTrain, onFeelingLucky, toggleTheme, editBuildNote;
 
 export function createPalette(deps) {
-  ({ switchView, setReplaySection, loadSettings, editRepertoire, createRepertoirePrompt,
+  ({ switchView, setReplaySection, loadSettings, editRepertoire, newRepertoire,
     openTrain, onFeelingLucky, toggleTheme, editBuildNote } = deps);
   return { paletteIsOpen, closePalette, openPalette, bindCommandPalette };
 }
@@ -169,7 +169,7 @@ async function runPaletteItem(item) {
     return;
   }
   if (item.action === "new-repertoire") {
-    createRepertoirePrompt();
+    newRepertoire();
     return;
   }
   // Library owns the import: its button opens the file picker.

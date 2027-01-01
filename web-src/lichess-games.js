@@ -130,7 +130,7 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
       throw new Error("Could not reach Lichess");
     }
     check(resp);
-    if (!resp.ok) throw new Error(`Lichess responded with HTTP ${resp.status}`);
+    if (!resp.ok) throw new Error(resp.status === 404 ? "No Lichess account by this name" : "Lichess is not answering");
     try {
       return await consume(resp);
     } catch (error) {

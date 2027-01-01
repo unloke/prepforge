@@ -89,7 +89,7 @@ describe("dashboard first read", () => {
       openTrain: noop,
       editRepertoire: noop,
       openRepertoireContextMenu: noop,
-      createRepertoirePrompt: noop,
+      newRepertoire: noop,
       hydrateBuild: noop,
       showInputModal: noop,
       promptImportRepertoireFromPgn: noop,

@@ -543,9 +543,29 @@ async function runShared() {
   await page.close();
 }
 
+// New repertoire is the opening start on Repertoire's board, whatever was open there
+// before; leaving it brings the last repertoire back.
+async function runNewRepertoire() {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.goto(base, { waitUntil: "domcontentloaded" });
+  await page.locator('.lib-row[data-repertoire-id="rep-1"]').click();
+  await page.locator("#build-rep-name").getByText("Caro-Kann: Advance").waitFor({ timeout: 30_000 });
+  await page.locator('[data-testid="nav-dashboard"]').click();
+  await page.locator("#dashboard-new-rep").click();
+  const start = page.locator("#view-build .start-list");
+  await start.waitFor({ timeout: 10_000 }).catch(() => failures.push("new: New does not open the opening start"));
+  if (await page.locator("#build-rep-name").getByText("Caro-Kann: Advance").count()) failures.push("new: the last repertoire is still named over the opening start");
+  await page.locator('#view-build [data-start="library"]').click();
+  await page.locator("#dashboard-repertoires .lib-row").first().waitFor({ timeout: 10_000 });
+  await page.locator('[data-testid="nav-build"]').click();
+  await page.locator("#build-rep-name").getByText("Caro-Kann: Advance").waitFor({ timeout: 10_000 }).catch(() => failures.push("new: Repertoire does not go back to the last one"));
+  await page.close();
+}
+
 try {
   for (const vp of VIEWPORTS) await runViewport(vp);
   await runZoomed();
+  await runNewRepertoire();
   await runShared();
 } finally {
   await browser.close();

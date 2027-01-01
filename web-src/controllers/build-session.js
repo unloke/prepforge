@@ -193,7 +193,7 @@ function openBuildMenu(event) {
       else if (action === "build-export-pgn") await exportBuild(repId);
       else if (action === "build-export-backup") await exportBuild(repId, { backup: true });
       else if (action === "build-add-pgn") await promptBuildPgnMerge();
-      else if (action === "build-new-rep") await createRepertoirePrompt({ title: "New repertoire", defaultName: "New repertoire" });
+      else if (action === "build-new-rep") handoffs.newRepertoire();
       else if (repId) await handleRepertoireContextAction(action, repId, isActive);
     } catch (error) {
       setStatusError(error.message);

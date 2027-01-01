@@ -79,7 +79,7 @@ export function createDashboardView({
   openTrain,
   editRepertoire,
   openRepertoireContextMenu,
-  createRepertoirePrompt,
+  newRepertoire,
   hydrateBuild,
   showInputModal,
   promptImportRepertoireFromPgn,
@@ -618,11 +618,9 @@ export function createDashboardView({
     if (eventsBound) return;
     eventsBound = true;
 
-    const newRep = () => createRepertoirePrompt({ title: "New repertoire" });
     const importPgn = () => dashboardImportPgn().catch(() => {});
     const libAction = (action) => {
-      if (action === "new") newRep();
-      else if (action === "import") importPgn();
+      if (action === "import") importPgn();
       else if (action === "clear-filter") {
         clearLibraryFilter();
       } else if (action === "retry") {
@@ -636,7 +634,7 @@ export function createDashboardView({
       else if (action === "train" && openTrain) openTrain({ mode: "smart" });
     };
     const newRepBtn = document.getElementById("dashboard-new-rep");
-    if (newRepBtn) newRepBtn.addEventListener("click", newRep);
+    if (newRepBtn) newRepBtn.addEventListener("click", newRepertoire);
     const importBtn = document.getElementById("dashboard-import-pgn");
     if (importBtn) importBtn.addEventListener("click", importPgn);
     // The empty state repeats the two header actions (re-rendered with the

@@ -16,14 +16,14 @@ import { createWelcome } from "./library-welcome.js";
 // a PGN as a repertoire. The view itself is views/dashboard.js.
 
 let switchView, hydrateBuild, syncViewHeads, openTrain,
-  editRepertoire, openRepertoireContextMenu, createRepertoirePrompt, ensureSession,
+  editRepertoire, openRepertoireContextMenu, createRepertoirePrompt, newRepertoire, ensureSession,
   openAuthModal, parseFenBoard, pieceSvg;
 
 export let dashboardView = null;
 
 export function createLibrary(deps) {
   ({ switchView, hydrateBuild, syncViewHeads, openTrain,
-    editRepertoire, openRepertoireContextMenu, createRepertoirePrompt, ensureSession,
+    editRepertoire, openRepertoireContextMenu, createRepertoirePrompt, newRepertoire, ensureSession,
     openAuthModal, parseFenBoard, pieceSvg } = deps);
   hooks.createBoard = deps.createBoard;
   return { preloadDashboardView, ensureDashboardView, loadDashboard, refreshDashboardRepertoires,
@@ -57,7 +57,7 @@ export async function ensureDashboardView() {
       openTrain,
       editRepertoire,
       openRepertoireContextMenu,
-      createRepertoirePrompt,
+      newRepertoire,
       hydrateBuild,
       showInputModal,
       promptImportRepertoireFromPgn,
@@ -99,10 +99,12 @@ export async function startOpening({ name, color, sans }) {
   }
   const full = repertoireLimitMessage();
   if (full) return void setStatusError(full);
+  // A first repertoire is played at once; one more is opened to build on.
+  const first = !appState.repertoireList?.length;
   try {
     starting = true;
     const payload = await importRepertoireFromPgnText(`${sans.join(" ")} *`, { name: name || "New repertoire", color, selectEnd: true });
-    if (payload.nodes.some(node => node.parent_id && node.move_side === color)) {
+    if (first && payload.nodes.some(node => node.parent_id && node.move_side === color)) {
       await openTrain({ repertoireId: payload.repertoire_id });
     } else {
       switchView("build");

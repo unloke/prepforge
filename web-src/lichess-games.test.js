@@ -73,7 +73,7 @@ describe("createLichessGames", () => {
     const down = createLichessGames({ fetchImpl: async () => { throw new TypeError("Failed to fetch"); } });
     await expect(down.recentPgn("me", 1)).rejects.toThrow("Could not reach Lichess");
     const broken = createLichessGames({ fetchImpl: async () => text("", 500) });
-    await expect(broken.recentPgn("me", 1)).rejects.toThrow("Lichess responded with HTTP 500");
+    await expect(broken.recentPgn("me", 1)).rejects.toThrow("Lichess is not answering");
   });
 
   it("picks the newest game across identities by finish time", async () => {
@@ -99,7 +99,7 @@ describe("createLichessGames", () => {
     const fetchImpl = vi.fn(async (url) => url.includes("/main?") ? text("", 502)
       : text(line({ id: "alt-old", lastMoveAt: 5, winner: "black", players: {} })));
     const games = createLichessGames({ fetchImpl });
-    await expect(games.newest(["main", "alt"])).rejects.toThrow("HTTP 502");
+    await expect(games.newest(["main", "alt"])).rejects.toThrow("Lichess is not answering");
     // A closed account and an unavailable export both return 404.
     const gone = createLichessGames({ fetchImpl: async (url) => url.includes("/gone?") ? text("", 404)
       : text(line({ id: "g", lastMoveAt: 5, winner: "black", players: {} })) });
@@ -195,7 +195,7 @@ it("keeps successful exports when a second identity fails", async () => {
   const games = createLichessGames({ fetchImpl: async url => url.includes("/me?") ? text(line({ pgn: "1. e4 *" })) : text("", 502) });
   expect(await games.recentSources(["other", "me"], 10)).toEqual({
     sources: [{ username: "me", pgn: "1. e4 *" }],
-    sourceErrors: [{ username: "other", message: "Lichess responded with HTTP 502" }],
+    sourceErrors: [{ username: "other", message: "Lichess is not answering" }],
   });
 });
 
