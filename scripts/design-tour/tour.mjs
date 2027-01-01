@@ -118,7 +118,11 @@ if (LOOK === "desktop") {
   await step(page, "player-coverage", async () => { await click(page, '#build-tool-coverage, [data-pane="coverage"]'); });
   await step(page, "player-build-menu", async () => { await click(page, "#build-menu"); });
   await step(page, "player-share", async () => { await page.keyboard.press("Escape"); await click(page, "#build-menu"); await page.locator('[role="menuitem"]:has-text("Collaborate") >> visible=true').first().click(T); await page.waitForTimeout(300); await page.locator('[role="menuitem"]:has-text("Share") >> visible=true').first().click(T); });
-  await step(page, "player-new-rep", async () => { await reload(page, "#/"); await page.locator('#dashboard-new-rep, [data-mirror="#dashboard-new-rep"], #view-dashboard [aria-label="New repertoire"]').locator("visible=true").first().click(T); });
+  await step(page, "player-new-rep", async () => {
+    await reload(page, "#/");
+    if (!phone) return click(page, "#dashboard-new-rep");
+    await click(page, "#library-add"); await page.locator('[role="menuitem"]:has-text("New repertoire") >> visible=true').first().click(T);
+  });
   await step(page, "player-library-menu", async () => { await reload(page, "#/"); await click(page, ".lib-row .row-menu-btn"); });
   await step(page, "player-rehearse", async () => { await reload(page, "#/train"); await click(page, "#start-rehearse"); });
   await step(page, "player-practice", async () => { await reload(page, "#/train"); await click(page, '[data-pane="play"]'); });
