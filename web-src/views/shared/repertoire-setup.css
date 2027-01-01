@@ -23,7 +23,7 @@
   #view-build[data-start]:has(.rep-start) > .study { min-height: calc(var(--viewport-height) - var(--phone-bar-h, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   .rep-start .start-head { justify-content: center; min-height: 56px; padding-inline: 12px; }
   .rep-start .start-title { font-size: clamp(20px, 6.4vw, 30px); }
-  #view-build[data-start]:has(.rep-start) > .study .board-stack { margin-block: auto; }
+  #view-build[data-start]:has(.rep-start) > .study .board-stack { width: min(100%, 100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 290px); margin-block: auto; }
   .rep-start .start-foot { justify-content: center; padding-block: 12px 18px; }
 }
 /* A tablet has no bar at the bottom, and a rim round the page. */

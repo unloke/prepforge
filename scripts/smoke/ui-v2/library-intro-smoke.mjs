@@ -88,7 +88,7 @@ const scenarios = {
     await page.locator(".intro-go").focus();
     await page.keyboard.press("Enter");
     await board(page);
-    check(await page.evaluate(() => !document.querySelector(".start-stage").inert && document.activeElement.matches('.start-row[aria-checked="true"]')), "on the board, the keyboard should be at the openings");
+    check(await page.evaluate(() => !document.querySelector(".start-stage").inert && document.activeElement.matches('.start-row')), "on the board, the keyboard should be at the openings");
     check(await page.locator(".tab.is-called").count() === 0, "no page is pointed out any more");
     await goTo(page, "dashboard");
     check(await isText(page), "Library should lead back to the text");
@@ -97,10 +97,8 @@ const scenarios = {
     await text(page);
     await page.locator(".intro-go").click();
     await board(page);
-    const row = page.locator('[data-testid="library-start"] [data-row]:last-child');
-    await row.click(); // the visitor's own moves
     for (const square of size === "phone" ? ["e2", "e4"] : ["d2", "d4"]) await page.locator(`#start-board .square[data-square="${square}"]`).click();
-    await page.locator('[data-start="back"]:not([disabled])').waitFor();
+    await page.locator('[data-start="back"]').waitFor();
     await goTo(page, "dashboard");
     check(!(await isText(page)), "a move of the visitor's own must not be thrown away");
     await page.close();

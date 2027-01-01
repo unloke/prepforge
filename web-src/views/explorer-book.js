@@ -1,5 +1,5 @@
 import { html } from "../html.js";
-import { openingBook, positionOf } from "../opening-start.js";
+import { openingBook, positionOf } from "../opening-draft.js";
 
 // The Explorer without a Lichess account: the named openings a position leads to,
 // from the app's own list. It has no game counts, so it offers the link for those.

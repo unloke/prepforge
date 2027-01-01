@@ -1570,7 +1570,7 @@ async function init() {
   });
   libraryEntry = createLibrary({
     switchView, hydrateBuild, syncViewHeads, openTrain, editRepertoire,
-    openRepertoireContextMenu, createRepertoirePrompt, newRepertoire, ensureSession, openAuthModal,
+    openRepertoireContextMenu, newRepertoire, ensureSession, openAuthModal,
     parseFenBoard, pieceSvg, createBoard: (config) => new BoardController(config),
   });
   coverageEntry = createCoverage({

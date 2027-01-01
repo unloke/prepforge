@@ -555,28 +555,86 @@ async function runShared() {
 }
 
 // New repertoire is the opening start on Repertoire's board, whatever was open there
-// before; leaving it brings the last repertoire back.
-async function runNewRepertoire() {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+// before: an opening goes in with one press, the answers to it take its place, the
+// name follows, and Create opens exactly that on Repertoire.
+async function runNewRepertoire({ name, width, height }) {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: width <= 760 });
+  const check = (ok, message) => { if (!ok) failures.push(`new, ${name}: ${message}`); };
+  const sent = [];
+  await page.route("**/api/repertoires/{import-pgn,create}", (route) => {
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    const root = { id: "root", parent_id: null, depth: 0, fen: FIXTURE_REPS.repertoires[0].root_fen, san: null, uci: null, arrows: [], circles: [] };
+    return route.fulfill({ json: { repertoire_id: "new-1", name: body.name, color: body.color, root_fen: root.fen, writable: true, selected_node_id: "root", nodes: [root] } });
+  });
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page.locator('.lib-row[data-repertoire-id="rep-1"]').click();
-  await page.locator("#build-rep-name").getByText("Caro-Kann: Advance").waitFor({ timeout: 30_000 });
-  await page.locator('[data-testid="nav-dashboard"]').click();
-  await page.locator("#dashboard-new-rep").click();
-  const start = page.locator("#view-build .start-list");
-  await start.waitFor({ timeout: 10_000 }).catch(() => failures.push("new: New does not open the opening start"));
-  if (await page.locator("#build-rep-name").getByText("Caro-Kann: Advance").count()) failures.push("new: the last repertoire is still named over the opening start");
-  await page.locator('#view-build [data-start="library"]').click();
-  await page.locator("#dashboard-repertoires .lib-row").first().waitFor({ timeout: 10_000 });
-  await page.locator('[data-testid="nav-build"]').click();
-  await page.locator("#build-rep-name").getByText("Caro-Kann: Advance").waitFor({ timeout: 10_000 }).catch(() => failures.push("new: Repertoire does not go back to the last one"));
+  await page.waitForFunction(() => document.getElementById("build-rep-name").textContent.includes("Caro-Kann: Advance"));
+  const nav = (view) => page.evaluate((to) => document.querySelector(`[data-testid="nav-${to}"]`).click(), view);
+  const add = async () => {
+    await nav("dashboard");
+    await page.locator(width <= 760 ? "#library-add" : "#dashboard-new-rep").click();
+    if (width <= 760) await page.getByRole("menuitem", { name: "New repertoire" }).click();
+    await page.locator("#view-build .start-row").first().waitFor({ timeout: 10_000 }).catch(() => check(false, "New does not open the opening start"));
+  };
+  const rows = () => page.locator("#view-build .start-name").allTextContents();
+  const field = page.locator('#view-build .written-line input');
+  await add();
+  check(!await page.locator("#build-rep-name").getByText("Caro-Kann: Advance").count(), "the last repertoire is still named over the opening start");
+  await nav("dashboard");
+  await nav("build");
+  await page.waitForFunction(() => document.getElementById("build-rep-name").textContent.includes("Caro-Kann: Advance")).catch(() => check(false, "Repertoire does not go back to the last one"));
+
+  await add();
+  const openings = await rows();
+  check(openings.length === 6 && openings[0] === "Italian Game", `six openings to begin with, got ${openings}`);
+  const seen = await page.evaluate(() => {
+    const bar = document.getElementById("app-tabbar").getBoundingClientRect(), floor = bar.height ? bar.top : innerHeight;
+    return [...document.querySelectorAll("#view-build .start-row, #view-build .start-moves > *, #view-build .written-line > *")].filter((el) => {
+      const box = el.getBoundingClientRect();
+      return box.left < -12 || box.right > innerWidth || box.bottom > floor;
+    }).map((el) => el.textContent || el.name);
+  });
+  check(!seen.length || height < 700, `every opening, the name and Create are in view at once, cut off: ${seen}`);
+  await page.getByRole("button", { name: "Italian Game" }).click();
+  await page.locator("#view-build .start-name").getByText("Two Knights Defense").waitFor({ timeout: 10_000 }).catch(() => check(false, "the answers to the Italian should take its place"));
+  check(await field.inputValue() === "Italian Game", "the name follows the opening");
+  await page.locator("#view-build .start-name").getByText("Two Knights Defense").click();
+  await page.locator("#view-build .start-name").getByText("Knight Attack").waitFor({ timeout: 10_000 });
+  check(await field.inputValue() === "Italian Game", "the other side's answer does not rename it");
+  await page.locator('#view-build [data-start="back"]').click();
+  check((await rows()).includes("Giuoco Piano"), "Take back leads to the answers again");
+  await field.fill("Saturday league");
+  await page.locator('#view-build [data-start="back"]').click();
+  check((await rows())[0] === "Italian Game" && await field.inputValue() === "Saturday league", "a name the player wrote stays");
+  await field.fill("");
+  await page.getByRole("button", { name: "London System" }).click();
+  await page.waitForFunction(() => document.querySelector('#build-board .square[data-square="f4"]')?.dataset.piece);
+  check((await rows()).length === 6, "an opening with nothing after it leaves the others there");
+  check(await field.inputValue() === "London System", "an emptied name follows again");
+  await page.locator('#view-build [data-testid="start-go"]').click();
+  await page.waitForFunction(() => document.getElementById("build-rep-name").textContent.includes("London System")).catch(() => check(false, "Create opens the new repertoire on Repertoire"));
+  check(JSON.stringify(sent[0]) === JSON.stringify({ pgn: "d4 d5 Bf4 *", name: "London System", color: "white" }), `Create sends what was on screen, got ${JSON.stringify(sent)}`);
+  check(await page.locator("#view-build.is-active").count() === 1, "Create stays on Repertoire");
+
+  await add();
+  await page.locator('#view-build [data-side="black"]').click();
+  await page.locator('#view-build [data-testid="start-go"]').click();
+  await page.waitForFunction(() => document.getElementById("build-rep-name").textContent.includes("New repertoire"));
+  check(JSON.stringify(sent[1]) === JSON.stringify({ name: "New repertoire", color: "black" }), `with nothing in, Create makes an empty one, got ${JSON.stringify(sent[1])}`);
+
+  await add();
+  await field.fill("Club prep");
+  await page.locator('#view-build [data-start="import"]').click();
+  const dialog = page.locator("dialog[open]");
+  check(await dialog.locator('[name="name"]').inputValue() === "Club prep" && await dialog.locator('[name="color"]').inputValue() === "black", "Import PGN takes the name and the side along");
   await page.close();
 }
 
 try {
   for (const vp of VIEWPORTS) await runViewport(vp);
   await runZoomed();
-  await runNewRepertoire();
+  for (const vp of [VIEWPORTS[0], { name: "phone", width: 390, height: 844 }, { name: "short phone", width: 390, height: 660 }]) await runNewRepertoire(vp);
   await runShared();
 } finally {
   await browser.close();

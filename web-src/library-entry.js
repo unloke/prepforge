@@ -16,14 +16,14 @@ import { createWelcome } from "./library-welcome.js";
 // a PGN as a repertoire. The view itself is views/dashboard.js.
 
 let switchView, hydrateBuild, syncViewHeads, openTrain,
-  editRepertoire, openRepertoireContextMenu, createRepertoirePrompt, newRepertoire, ensureSession,
+  editRepertoire, openRepertoireContextMenu, newRepertoire, ensureSession,
   openAuthModal, parseFenBoard, pieceSvg;
 
 export let dashboardView = null;
 
 export function createLibrary(deps) {
   ({ switchView, hydrateBuild, syncViewHeads, openTrain,
-    editRepertoire, openRepertoireContextMenu, createRepertoirePrompt, newRepertoire, ensureSession,
+    editRepertoire, openRepertoireContextMenu, newRepertoire, ensureSession,
     openAuthModal, parseFenBoard, pieceSvg } = deps);
   hooks.createBoard = deps.createBoard;
   return { preloadDashboardView, ensureDashboardView, loadDashboard, refreshDashboardRepertoires,
@@ -86,34 +86,40 @@ const drawOn = (board) => ({
 
 const startActions = {
   go: startOpening,
-  import: () => ensureDashboardView().then(() => document.getElementById("dashboard-import-pgn")?.click()),
-  library: () => switchView("dashboard"),
+  import: ({ name, color } = {}) => {
+    const full = repertoireLimitMessage();
+    if (full) return void setStatusError(full);
+    void promptImportRepertoireFromPgn("", { name, defaultColor: color, switchToBuild: true }).catch(() => {});
+  },
 };
 
+// Whatever it begins with, a new repertoire opens on Repertoire: the moves that went
+// in, the name, and Train beside it.
 let starting = false;
 export async function startOpening({ name, color, sans }) {
   if (starting) return;
-  if (!sans.length) {
-    if (await createRepertoirePrompt({ title: "New repertoire", defaultColor: color })) switchView("build");
-    return;
-  }
   const full = repertoireLimitMessage();
   if (full) return void setStatusError(full);
-  // A first repertoire is played at once; one more is opened to build on.
-  const first = !appState.repertoireList?.length;
   try {
     starting = true;
-    const payload = await importRepertoireFromPgnText(`${sans.join(" ")} *`, { name: name || "New repertoire", color, selectEnd: true });
-    if (first && payload.nodes.some(node => node.parent_id && node.move_side === color)) {
-      await openTrain({ repertoireId: payload.repertoire_id });
-    } else {
-      switchView("build");
+    const called = name || "New repertoire";
+    if (sans.length) await importRepertoireFromPgnText(`${sans.join(" ")} *`, { name: called, color, selectEnd: true });
+    else {
+      if (!(await ensureSession())) throw new Error("Could not save. Try again.");
+      await openCreated(await postJson("/api/repertoires/create", { name: called, color }));
     }
+    switchView("build");
   } catch (error) {
     setStatusError(error.message);
   } finally {
     starting = false;
   }
+}
+
+async function openCreated(payload, nodeId = payload.selected_node_id, options) {
+  await hydrateBuild(payload, nodeId, options);
+  trainState.trainingRepertoireId = payload.repertoire_id;
+  await refreshDashboardRepertoires();
 }
 
 let libraryStart = null;
@@ -153,7 +159,7 @@ function followView(name, again = false) {
 // visitor who has not signed in gets a game to play instead (repertoire-setup.js).
 const buildStarts = {
   list: async (host, board) => (await import("./opening-start.js")).mountOpeningStart(host, {
-    ...drawOn(board), actions: startActions, options: () => ({ library: (appState.repertoireList || []).length > 0 }),
+    ...drawOn(board), actions: startActions,
   }),
   setup: async (host, board) => (await import("./views/shared/repertoire-setup.js")).mountRepertoireSetup(host, { board, actions: startActions }),
 };
@@ -262,18 +268,19 @@ export async function importRepertoireFromPgnText(pgnText, { name, color, select
     const children = new Map(payload.nodes.filter((node) => node.parent_id != null).map((node) => [node.parent_id, node]));
     while (children.has(end.id)) end = children.get(end.id);
   }
-  await hydrateBuild(payload, end?.id || payload.selected_node_id, { revealSelection: selectEnd });
-  trainState.trainingRepertoireId = payload.repertoire_id;
-  await refreshDashboardRepertoires();
+  await openCreated(payload, end?.id || payload.selected_node_id, { revealSelection: selectEnd });
   return payload;
 }
 
+let fileAnswers = null; // what the dialog said already when it gave way to the file picker
 export async function promptImportRepertoireFromPgn(pgnText = "", {
-  defaultName = "Imported game", defaultColor = "white", switchToBuild = false, fromGame = false,
+  name: written = "", defaultName = "Imported game", defaultColor = "white", switchToBuild = false, fromGame = false,
 } = {}) {
   const initialPgn = String(pgnText || "");
+  if (initialPgn && fileAnswers) ({ name: written = written, defaultColor, switchToBuild } = fileAnswers);
+  fileAnswers = null;
   const full = repertoireLimitMessage();
-  let customName = false;
+  let customName = Boolean(written);
   return showInputModal({
     title: fromGame ? "Create repertoire from game" : "Import PGN",
     okLabel: fromGame ? "Create" : "Import",
@@ -287,14 +294,10 @@ export async function promptImportRepertoireFromPgn(pgnText = "", {
       const payload = await importRepertoireFromPgnText(rawPgn, { name, color, selectEnd: fromGame });
       close(payload);
       if (switchToBuild) switchView("build");
-      setStatus(
-        switchToBuild
-          ? `Repertoire “${payload.name}” created — edit it in Repertoire`
-          : `Imported “${payload.name}”${leftOutNote(payload.left_out)}`,
-      );
+      setStatus(`${fromGame ? "Created" : "Imported"} “${payload.name}”${leftOutNote(payload.left_out)}`);
     },
     fields: [
-      { name: "name", label: "Name", default: titleFromPgn(initialPgn) || defaultName },
+      { name: "name", label: "Name", default: written || titleFromPgn(initialPgn) || defaultName },
       repertoireColorField(exportedColor(initialPgn) || defaultColor),
       ...(fromGame ? [{ type: "note", name: "position", label: initialPgn.slice(0, -1).trim() || "Starting position" }] : []),
       ...(initialPgn ? [] : [{ name: "pgn", label: "PGN", type: "textarea", default: "" }]),
@@ -324,6 +327,8 @@ export async function promptImportRepertoireFromPgn(pgnText = "", {
         btn.dataset.action = "choose-file";
         btn.textContent = "Choose file…";
         btn.addEventListener("click", () => {
+          fileAnswers = { ...(customName && { name: nameInput.value.trim() }), defaultColor: colorInput.value, switchToBuild };
+          input.addEventListener("cancel", () => { fileAnswers = null; }, { once: true });
           overlay.querySelector('[data-action="cancel"]')?.click();
           input.value = "";
           input.click();

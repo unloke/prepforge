@@ -114,9 +114,8 @@ try{
   libraryMode='empty';
   await page.reload({waitUntil:'networkidle'});
   await page.locator('.rail [data-view="dashboard"]').click();
-  await page.locator('[data-testid="library-start"] [data-row]:last-child').click();
-  await page.locator('[data-testid="library-start"] [data-start="go"]').click();
-  await page.locator('dialog[open] .modal-title').filter({hasText:'New repertoire'}).waitFor();
+  await page.locator('[data-testid="library-start"] [data-start="import"]').click();
+  await page.locator('dialog[open] .modal-title').filter({hasText:'Import PGN'}).waitFor();
   await page.keyboard.press('Escape');
   libraryMode='error';
   await page.reload({waitUntil:'networkidle'});

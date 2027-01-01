@@ -3,7 +3,7 @@ import { hooks } from "../../core/hooks.js";
 import { endingOf } from "./finale.js";
 import { START_FEN } from "../../core/board-constants.js";
 import { Chess } from "chess.js";
-import { openingBook, positionOf } from "../../opening-start.js";
+import { openingBook, positionOf } from "../../opening-draft.js";
 import { createClock } from "./stage.js";
 
 // The live board beside a page's first question. Each page has its own piece on

@@ -1,7 +1,7 @@
 import "./library-next.css";
 import { html } from "../html.js";
 import { roundWaits } from "../controllers/train-due.js";
-import { openingBook, positionOf } from "../opening-start.js";
+import { openingBook, positionOf } from "../opening-draft.js";
 import { positionThumbnail } from "./shared/position-thumbnail.js";
 
 // "… 5.Nxc6 Qxe4+" → "5…Qxe4+": the move a diagram stands after.

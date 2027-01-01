@@ -12,7 +12,7 @@ import { enterOnce, reveal } from "./list-enter.js";
 
 import { Chess } from "chess.js";
 import { countOf } from "./plural.js";
-import { openingBook, positionOf } from "./opening-start.js";
+import { openingBook, positionOf } from "./opening-draft.js";
 
 import { markMistakes, planWithMistakes } from "./scout-mistakes.js";
 import {

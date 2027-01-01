@@ -4,7 +4,7 @@
 
 ## 1. Save a line
 
-In **Library**, choose White and **Your own moves**. Play `1. e4 e5 2. Nf3 Nc6 3. Bb5` and press **Start**. If you only played your opponent's move, the editor opens so you can add your reply.
+In **Library**, choose White and play `1. e4 e5 2. Nf3 Nc6 3. Bb5`, or pick **Ruy Lopez**. Check the name and press **Create**. The line opens in **Repertoire**, where you add more moves or press **Train**.
 
 Have a repertoire already? Use **Import PGN**. Study chapters that connect to the tree merge on import. Check the list of skipped chapters for missing starting positions.
 
