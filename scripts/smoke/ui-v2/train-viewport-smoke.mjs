@@ -147,6 +147,11 @@ async function runViewport(vp) {
 
   await openTrain(page);
   await page.waitForFunction(() => document.getElementById("train-due-meta").textContent.trim().startsWith("6 "));
+  const checkLeftEdge = async (selectors) => {
+    const left = await page.evaluate((all) => all.map((sel) => document.querySelector(sel)).filter((el) => el.getClientRects().length)
+      .map((el) => Math.round(el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft))), selectors);
+    check(left.length && left.every((x) => x === 12), `${selectors.join(" and ")} stand on the phone's 12px gutter, got ${left}`);
+  };
   const shot = async (state) => {
     if (process.env.UI_V2_SHOTS) {
       await page.mouse.move(vp.width - 4, vp.height - 4); // park the pointer so the hover-expand rail is collapsed
@@ -289,6 +294,7 @@ async function runViewport(vp) {
   if (phone) {
     const live = await checkPhoneBoard(page, { view: "view-train", board: "train-board", label: "Train session" });
     sessionBoard = live.got.board;
+    await checkLeftEdge(["#train-banner-icon", "#train-line-path"]);
     for (const f of live.fails) check(false, f);
   }
   const startToasts = await page.locator(".notices .notice").allTextContents();
@@ -320,6 +326,7 @@ async function runViewport(vp) {
     check(JSON.stringify(done.got.board) === JSON.stringify(sessionBoard),
       `Train Session → Result must keep the exact phone board rect: ${JSON.stringify({ sessionBoard, result: done.got.board })}`);
     for (const f of done.fails) check(false, f);
+    await checkLeftEdge(["#train-head-mode", "#train-summary .train-summary-title"]);
   }
   await checkTrainingHistory(page, check, shot);
   const restarted = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/train/smart/start" && r.request().method() === "POST");
