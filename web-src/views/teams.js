@@ -15,6 +15,8 @@ import { positionThumbnail } from "./shared/position-thumbnail.js";
 import { parseFenBoard, pieceSvg } from "../board/ui.js";
 import { GRANT_ROLES, canCopy, roleAllows, roleLabel } from "../share-roles.js";
 
+const SEARCH_FROM = 6;
+
 export function createTeamsView({
   appState, teamsState,
   api,
@@ -121,8 +123,7 @@ export function createTeamsView({
     }
     const search = document.getElementById("teams-search");
     const searchField = search?.closest?.(".search-field");
-    if (searchField) searchField.hidden = false;
-    if (search) search.disabled = true;
+        if (search) search.disabled = true;
     const newTeam = document.getElementById("teams-new");
     if (newTeam) newTeam.hidden = false;
     try {
@@ -196,9 +197,9 @@ export function createTeamsView({
       search.addEventListener("input", renderTeamsList);
     }
     bindTeamTabs();
-    // Nothing to search until there is a team (signed out or none yet).
+    // A directory that fits in one look needs no search.
     const searchField = search?.closest?.(".search-field");
-    if (searchField) searchField.hidden = !(hasAccount() && teamsState.teams.length);
+    if (searchField) searchField.hidden = !hasAccount() || teamsState.teams.length < SEARCH_FROM;
     // A guest already gets the Sign in button in the main card; a second
     // primary "New team" beside it only competes with it.
     const newTeam = document.getElementById("teams-new");
@@ -217,7 +218,7 @@ export function createTeamsView({
       list.innerHTML = "";
       return;
     }
-    const query = (search?.value || "").trim().toLocaleLowerCase();
+    const query = (searchField?.hidden ? "" : search?.value || "").trim().toLocaleLowerCase();
     const visibleTeams = teamsState.teams.filter((team) => team.name.toLocaleLowerCase().includes(query));
     list.innerHTML = visibleTeams.length ? html`${visibleTeams
       .map((team) => {

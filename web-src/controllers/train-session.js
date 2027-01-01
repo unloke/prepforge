@@ -815,8 +815,9 @@ function celebrate() {
   window.setTimeout(() => layer.remove(), 1900);
 }
 
-// Progressive hint: idea, piece, full answer (with arrow). Each click reveals
-// one more level, so it teaches rather than just spoiling the move.
+// Progressive hint: the author's note where the move has one, the piece, then the
+// answer with its arrow. Each click reveals one more level, so it teaches rather
+// than just spoiling the move.
 export async function trainHint() {
   if (trainState.smart) smartHint();
   else setStatus("Start a session first");
@@ -824,15 +825,15 @@ export async function trainHint() {
 
 // Reveal the next hint level on the board and banner; returns its line.
 function showHint({ strategy, piece, expected_uci: uci, expected_san: san }) {
-  const level = trainState.trainHintLevel = Math.min(3, (trainState.trainHintLevel || 0) + 1);
-  const text = level === 1 ? strategy || "Follow your preparation"
+  const level = trainState.trainHintLevel = Math.min(3, (trainState.trainHintLevel || (strategy ? 0 : 1)) + 1);
+  const text = level === 1 ? strategy
     : level === 2 ? piece || "Find the move"
       : san ? `Play ${san}` : "Here it is";
   if (level < 3) boards.train.setEngineArrow(null);
-  setTrainBanner("move", `Hint ${level} · ${["Idea", "Piece", "Answer"][level - 1]}`, text);
+  setTrainBanner("move", `Hint · ${["Idea", "Piece", "Answer"][level - 1]}`, text);
   if (uci && level === 2) boards.train.selectSquare(uci.slice(0, 2));
   if (uci && level === 3) boards.train.setEngineArrow(uci);
-  return `Hint ${level} · ${text}`;
+  return `Hint · ${text}`;
 }
 
 // Mount/unmount the clock for a whole session. During a blitz session the bar
@@ -1169,7 +1170,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   // repertoire). Only the first attempt writes spaced repetition; it lands on
   // the server in the next debounced /smart/sync batch, not per move.
   const correct = playedUci === prompt.expected_uci;
-  // Recall means unaided: Hint 1-2 grade Hard; Hint 3 reveals the exact move so
+  // Recall means unaided: a hint grades Hard; the answer reveals the exact move so
   // dragging along its arrow grades Again, matching a miss reveal. A new move's
   // demonstration (the arrow shows it) is not a recall: it stays out of the
   // first-try stats and writes no spaced repetition. Its recall card does both.

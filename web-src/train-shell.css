@@ -104,6 +104,12 @@
 .train-streak.is-grown b { animation: judge-line var(--dur-slow) var(--ease-out) both; }
 .train-streak.is-grown .streak-flame { fill: currentColor; animation: judge-mark var(--dur-slow) var(--ease-out); }
 #view-train .train-summary-title { margin: 0; padding: 0; border: 0; font: 400 27px/1.2 var(--serif); letter-spacing: -0.01em; }
+@media (min-width: 761px) {
+  /* One left edge with the header; an action's word stands on it too. */
+  #view-train .train-summary { padding-inline: 2px; }
+  #view-train .train-summary > .train-summary-title { font-size: 27px; }
+  #view-train .train-summary-actions { margin-inline: -12px; }
+}
 /* The result's figures are one line of text, not tiles: the value in ink, its
    word in the muted voice, the dots between them. */
 .sum-line { margin: 0; color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }

@@ -311,7 +311,6 @@ export async function paintTrainHome() {
   paintTrainPane(trainPane(bare ? "play" : "drill"));
   // Due queue
   setChip("train-due-scope", dueScopeLabel());
-  document.getElementById("train-due-scope").hidden = reps.length < 2;
   const due = document.getElementById("start-train");
   const scoped = trainState.trainScope?.repertoireId;
   const inScope = reps.filter((r) => !scoped || String(r.id) === String(scoped));
@@ -320,6 +319,10 @@ export async function paintTrainHome() {
     const start = dueStartState(next, { expired, hasRepertoire: reps.length > 0 });
     paintDisc(due, start, activeAuth ? roundRing(next) : "");
     due.disabled = false;
+    // With nothing to ask anywhere there is no round to narrow or to time.
+    const clear = start.action === "clear";
+    document.getElementById("train-due-scope").hidden = reps.length < 2 || (clear && !scoped);
+    document.getElementById("train-blitz-row").hidden = clear;
     document.getElementById("train-due-meta").textContent = activeAuth ? dueMeta(next, inScope.length === 1 ? waitingMoves(inScope) : 0) : "";
     paintRowErrors();
   };

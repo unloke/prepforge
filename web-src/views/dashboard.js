@@ -2,7 +2,7 @@ import "./library.css";
 import "../phone/library.css";
 import "./library-stage.css";
 import { rememberShape } from "../shape.js";
-import { LIBRARY_REGIONS } from "./library-regions.js";
+import { FILTERS_FROM, LIBRARY_REGIONS } from "./library-regions.js";
 import { createLibraryNext } from "./library-next.js";
 import { html } from "../html.js";
 import { FLAME } from "../streak-mark.js";
@@ -67,8 +67,6 @@ export function filterLibraryRows(rows, { filter = "all", query = "" } = {}) {
   });
 }
 
-// A shorter list is read at a glance: nothing to narrow.
-const FILTERS_FROM = 6;
 const GUEST_NOTE_KEY = "prepforge.guest_note_closed";
 
 export function createDashboardView({
@@ -181,7 +179,7 @@ export function createDashboardView({
         : newMoves ? `${newMoves} new move${newMoves === 1 ? "" : "s"} to learn` : "All caught up";
     const more = [];
     if ((due || weak) && newMoves) more.push(`${newMoves} new move${newMoves === 1 ? "" : "s"}`);
-    if (soon) more.push(`${soon} coming up in 24h`);
+    if (!waits && soon) more.push(`${soon} coming up in 24h`);
     return { primary, more, waits };
   }
 
@@ -239,9 +237,10 @@ export function createDashboardView({
     if (recap && (recap.moves_reviewed_7d > 0 || recap.mastered_now > 0)) {
       const delta = recap.mastered_delta;
       const bits = [
-        html`<b>${recap.moves_reviewed_7d}</b> this week`,
-        html`<b>${recap.mastered_now}</b> mastered${delta ? html` <span class="${delta > 0 ? "up" : "down"}">${delta > 0 ? "+" : "−"}${Math.abs(delta)}</span>` : ""}`,
-      ];
+        html`<b>${recap.moves_reviewed_7d}</b> move${recap.moves_reviewed_7d === 1 ? "" : "s"} this week`,
+        recap.mastered_now || delta
+          ? html`<b>${recap.mastered_now}</b> mastered${delta ? html` <span class="${delta > 0 ? "up" : "down"}">${delta > 0 ? "+" : "−"}${Math.abs(delta)}</span>` : ""}` : "",
+      ].filter(Boolean);
       recapHtml = html`<p class="today-recap">${bits.map((bit, i) => html`${i ? html` &middot; ` : ""}${bit}`)}</p>`;
     }
     // Before the first training day there is no streak to show.

@@ -60,7 +60,6 @@ from prepforge_chess.services.scheduler import (
 from prepforge_chess.services.srs import is_flagged_miss
 from prepforge_chess.services.training import grade_attempt
 from prepforge_chess.services.training_hints import (
-    heuristic_strategy,
     node_annotation,
     piece_name_at,
 )
@@ -102,12 +101,9 @@ class SmartPrompt:
     # and the run_in moves play out, ending at fen_before.
     start_fen: str
     run_in: List[OpeningNode]
+    # The author's own note for the move (idea, plan or comment); "" when it has none.
     hint_strategy: str
     hint_piece: str
-    # True when hint_strategy is the AUTHOR's own annotation (strategic idea / plan /
-    # comment) rather than a generic heuristic — the client keeps author words
-    # verbatim but replaces heuristics with a board-derived explanation.
-    hint_is_annotation: bool = False
 
 
 @dataclass(frozen=True)
@@ -125,16 +121,11 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _hint(node: OpeningNode) -> Tuple[str, str, bool]:
-    """(strategy, piece hint, whether the strategy is the author's annotation)."""
+def _hint(node: OpeningNode) -> Tuple[str, str]:
+    """(the author's note, piece hint)."""
     move = node.move
     piece = piece_name_at(move.fen_before, move.uci)
-    annotation = node_annotation(node)
-    return (
-        annotation or heuristic_strategy(move.san, piece),
-        "Move the {0}".format(piece) if piece else "Find the move",
-        bool(annotation),
-    )
+    return node_annotation(node), f"Move the {piece}" if piece else "Find the move"
 
 
 def _find_position_moves(
@@ -698,7 +689,7 @@ class SmartTrainingService:
         expected = context.expected
         move = expected.move
         run_in = target_run_in(context.path, context.targets, context.expected_target_index)
-        strategy, piece_hint, annotated = _hint(expected)
+        strategy, piece_hint = _hint(expected)
         return SmartPrompt(
             session_id=context.session.id,
             repertoire_id=context.repertoire.id,
@@ -715,7 +706,6 @@ class SmartTrainingService:
             run_in=run_in,
             hint_strategy=strategy,
             hint_piece=piece_hint,
-            hint_is_annotation=annotated,
         )
 
     # ----------------------------------------------------------------- bundle
@@ -797,7 +787,7 @@ class SmartTrainingService:
                 move = node.move
                 path_pos = next(i for i, p in enumerate(path) if p.id == node.id)
                 run_in = target_run_in(path, line, target_index)
-                strategy, piece_hint, annotated = _hint(node)
+                strategy, piece_hint = _hint(node)
                 reply = self._reply_after(path, node)
                 others = [(o, None) for o in position_alternatives(
                     card_rep.root_node, path, node, pos_moves=pos_moves)]
@@ -827,7 +817,7 @@ class SmartTrainingService:
                              **({"repertoire_name": name} if name else {})}
                             for o, name in others
                         ],
-                        "hint": {"strategy": strategy, "piece": piece_hint, "annotated": annotated},
+                        "hint": {"strategy": strategy, "piece": piece_hint},
                         "reply": None
                         if reply is None or reply.move is None
                         else {

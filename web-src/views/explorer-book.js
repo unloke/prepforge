@@ -5,7 +5,8 @@ import { openingBook, positionOf } from "../opening-start.js";
 // from the app's own list. It has no game counts, so it offers the link for those.
 
 // The next moves of every named line through `fen`, the best known first, each
-// with the name it reaches.
+// with the name it reaches. A start position leads to fourteen: six are a page.
+const MOST = 6;
 export function bookMoves(fen) {
   const { entries, names } = openingBook(), at = positionOf(fen), moves = new Map();
   for (const entry of entries) {
@@ -13,7 +14,7 @@ export function bookMoves(fen) {
     if (ply < 0 || !uci || moves.has(uci)) continue;
     moves.set(uci, { uci, san: entry.line[ply], name: names.get(entry.at[ply + 1]) || entry.name });
   }
-  return [...moves.values()];
+  return [...moves.values()].slice(0, MOST);
 }
 
 export function explorerBookHtml(fen, { has, canAdd }) {

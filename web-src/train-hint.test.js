@@ -13,23 +13,23 @@ describe("teachWhy", () => {
   it("prefers the repertoire author's own annotated idea", () => {
     expect(teachWhy({
       fen_before: START, expected_uci: "e2e4", expected_san: "e4",
-      hint: { annotated: true, strategy: "Grab the center before c5." },
+      hint: { strategy: "Grab the center before c5." },
     }, "fallback")).toBe("Grab the center before c5.");
   });
 
-  it("describes the move itself when the annotation is generic", () => {
+  it("describes the move itself when it has no note", () => {
     const why = teachWhy({
       fen_before: START, expected_uci: "e2e4", expected_san: "e4",
-      hint: { annotated: false, strategy: "Follow your preparation" },
+      hint: { strategy: "", piece: "Move the pawn" },
     }, "fallback");
     expect(why).toBe("Takes the center.");
   });
 
-  it("falls back to the server's strategy when the board says nothing", () => {
+  it("takes the fallback when the board says nothing", () => {
     expect(teachWhy({
       fen_before: START, expected_uci: "a2a3", expected_san: "a3",
-      hint: { annotated: false, strategy: "Prepare b4." },
-    }, "fallback")).toBe("Prepare b4.");
+      hint: { strategy: "" },
+    }, "fallback")).toBe("fallback");
   });
 });
 

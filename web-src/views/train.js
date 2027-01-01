@@ -64,7 +64,7 @@ export function createTrainView({
     const s = trainState.trainStats || { correct: 0, mistakes: 0, streak: 0 };
     onStreakRendered(s.streak);
     const parts = [];
-    if (s.streak) parts.push(`${s.streak} in a row`);
+    if (s.streak > 2) parts.push(`${s.streak} in a row`);
     if (s.mistakes) parts.push(`${s.mistakes} missed`);
     const line = document.getElementById("train-stats-line");
     line.textContent = parts.join(" · ");

@@ -49,12 +49,12 @@ describe("Smart coach response ownership", () => {
     const pending = prefetchTrainCoach(h.prompt, h.deps);
     expect(pending).toBeInstanceOf(Promise);
     h.trainState.trainHintLevel = 2;
-    h.banner.title = "Hint 2 · Piece";
+    h.banner.title = "Hint · Piece";
     h.banner.sub = "Move the pawn";
     h.coach.resolve({ promptTip: "Generic idea" });
     await pending;
     globalThis.document = document;
-    expect(h.banner.title).toBe("Hint 2 · Piece");
+    expect(h.banner.title).toBe("Hint · Piece");
     expect(h.banner.sub).toBe("Move the pawn");
     expect(h.prompt.phaseCoach).toEqual({ promptTip: "Generic idea" });
   });

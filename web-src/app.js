@@ -57,7 +57,7 @@ const BUILD_PANE_KEY = "pf.buildPane";
 import { isPendingActionId, restoredAuthHref, signInNotice, stripSignedInParam, takeAuthReturn, takePendingAction } from "./auth-gate.js";
 import { paintShape } from "./shape.js";
 import { storedSession } from "./controllers/session-store.js";
-import { LIBRARY_REGIONS } from "./views/library-regions.js";
+import { FILTERS_FROM, LIBRARY_REGIONS } from "./views/library-regions.js";
 import { clearTeamDetail, loadTeamsWithShell } from "./views/teams-loading.js";
 import { acceptRepertoireListing, cachedRepertoireList, finishRepertoireDelete, refreshRepertoireListing } from "./repertoire-listing.js";
 import { LAST_BUILD_KEY, readLayoutPref } from "./build-layout-prefs.js";
@@ -1525,6 +1525,7 @@ async function init() {
   holdBootView();
   if (storedSession()) document.getElementById("view-dashboard").removeAttribute("data-boot");
   paintShape("library", LIBRARY_REGIONS);
+  document.querySelector("#view-dashboard .lib").toggleAttribute("data-many", document.querySelectorAll("#dashboard-repertoires .lib-row").length >= FILTERS_FROM);
   appState.prefs = loadPrefs();
   installSoundUnlock();
   bindUnlocks();

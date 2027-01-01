@@ -413,8 +413,6 @@ for (const failing of ["/api/dashboard", "/api/repertoires"]) {
     : /\bis-empty\b/.test(cls || "") && /\bis-error\b/.test(cls || ""), `list error state should match the failing endpoint, got "${cls}"`);
   for (const [sel, label] of [
     ["#lib-cols", "column header"],
-    [".lib-list .card-head .seg", "filter chips"],
-    [".lib-list .card-head .search-field", "search"],
     ["#dashboard-rep-count", "count badge"],
   ]) {
     check(S, (await page.locator(sel).isVisible()) === statisticsFailed, `${label} visibility should follow usable rows`);

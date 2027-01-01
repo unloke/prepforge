@@ -20,7 +20,7 @@ export function createLibraryNext({ api, playerDayQuery, editRepertoire, rendere
     el.hidden = !rows.length;
     el.innerHTML = html`${rows.map((row) => {
       const name = openingBook().names.get(positionOf(row.fen)) || row.repertoire_name, move = lastMove(row.line);
-      return html`<button type="button" class="next-diagram" data-repertoire-id="${row.repertoire_id}" data-node-id="${row.node_id}" aria-label="Open ${[name, move].filter(Boolean).join(" ")}">${positionThumbnail(row.fen, row.color, renderers, row.last_move || "")}<span>${name} <small>${move}</small></span></button>`;
+      return html`<button type="button" class="next-diagram" data-repertoire-id="${row.repertoire_id}" data-node-id="${row.node_id}" aria-label="Open ${[name, move].filter(Boolean).join(" ")}">${positionThumbnail(row.fen, row.color, renderers, row.last_move || "")}<span><b>${name}</b><small>${move}</small></span></button>`;
     })}`;
     for (const button of el.querySelectorAll(".next-diagram")) {
       button.addEventListener("click", () => editRepertoire(button.dataset.repertoireId, button.dataset.nodeId));
