@@ -26,7 +26,10 @@ export function trackVisualViewport(win = window, root = document.documentElemen
     const height = Math.round(viewport.height);
     const top = Math.round(viewport.offsetTop);
     if (height <= 0) return;
-    const bottom = Math.max(0, Math.round(win.innerHeight - viewport.height - viewport.offsetTop));
+    // A page wider than the phone for its first frame counts as taller too, and no event
+    // says when that ends: its height is taken at the width that stays.
+    const layoutHeight = win.innerHeight * Math.min(1, root.clientWidth / win.innerWidth);
+    const bottom = Math.max(0, Math.round(layoutHeight - viewport.height - viewport.offsetTop));
     const key = `${height}/${top}/${bottom}`;
     if (key === last) return;
     last = key;
