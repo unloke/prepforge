@@ -47,7 +47,7 @@ export function createOpeningTree(host) {
     const now = { x: event.clientX, y: event.clientY };
     const push = wind && !stillMotion() ? Math.max(-14, Math.min(14, now.y - wind.y)) : 0;
     wind = now;
-    if (!push) return;
+    if (!push || !boughs.length) return;
     for (const bough of boughs) {
       const box = bough.row.getBoundingClientRect();
       const near = Math.max(0, 1 - Math.abs(now.y - box.top - box.height / 2) / 70);
@@ -66,7 +66,7 @@ export function createOpeningTree(host) {
     size = sizeOf(list);
     resized.observe(list);
     list.querySelector(".start-tree")?.remove();
-    if (!list.getClientRects().length || getComputedStyle(list).flexDirection === "row") return void (boughs = []);
+    if (!list.getClientRects().length || getComputedStyle(list).display === "grid") return void (boughs = []);
     clock ||= createClock(host.closest(".study")); // stacked, the boxes between them are gone
     const before = boughs;
     const svg = svgEl("svg", { class: "start-tree", "aria-hidden": "true" });

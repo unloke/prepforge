@@ -103,12 +103,11 @@ export async function startOpening({ name, color, sans }) {
   try {
     starting = true;
     const called = name || "New repertoire";
-    if (sans.length) await importRepertoireFromPgnText(`${sans.join(" ")} *`, { name: called, color, selectEnd: true });
+    if (sans.length) await importRepertoireFromPgnText(`${sans.join(" ")} *`, { name: called, color, selectEnd: true, open: true });
     else {
       if (!(await ensureSession())) throw new Error("Could not save. Try again.");
-      await openCreated(await postJson("/api/repertoires/create", { name: called, color }));
+      await openCreated(await postJson("/api/repertoires/create", { name: called, color }), undefined, { open: true });
     }
-    switchView("build");
   } catch (error) {
     setStatusError(error.message);
   } finally {
@@ -116,8 +115,10 @@ export async function startOpening({ name, color, sans }) {
   }
 }
 
-async function openCreated(payload, nodeId = payload.selected_node_id, options) {
-  await hydrateBuild(payload, nodeId, options);
+// `open` goes to it at once: the Library catches up behind.
+async function openCreated(payload, nodeId = payload.selected_node_id, { revealSelection = false, open = false } = {}) {
+  await hydrateBuild(payload, nodeId, { revealSelection });
+  if (open) switchView("build");
   trainState.trainingRepertoireId = payload.repertoire_id;
   await refreshDashboardRepertoires();
 }
@@ -254,7 +255,7 @@ export function defaultRepertoireNameFromPgn(pgnText) {
   return "Imported game";
 }
 
-export async function importRepertoireFromPgnText(pgnText, { name, color, selectEnd = false }) {
+export async function importRepertoireFromPgnText(pgnText, { name, color, selectEnd = false, open = false }) {
   if (pgnText.length > MAX_PGN_CHARS) throw new Error(`This PGN is over ${MAX_PGN_CHARS / 1e6} MB. Split it.`);
   if (!(await ensureSession())) throw new Error("Could not save. Try again.");
   const payload = await postJson("/api/repertoires/import-pgn", {
@@ -268,7 +269,7 @@ export async function importRepertoireFromPgnText(pgnText, { name, color, select
     const children = new Map(payload.nodes.filter((node) => node.parent_id != null).map((node) => [node.parent_id, node]));
     while (children.has(end.id)) end = children.get(end.id);
   }
-  await openCreated(payload, end?.id || payload.selected_node_id, { revealSelection: selectEnd });
+  await openCreated(payload, end?.id || payload.selected_node_id, { revealSelection: selectEnd, open });
   return payload;
 }
 
@@ -291,9 +292,8 @@ export async function promptImportRepertoireFromPgn(pgnText = "", {
       if (!rawPgn) throw new Error("Paste a PGN or choose a file to import.");
       const name = (values.name || "").trim() || "Imported game";
       const color = normalizeRepertoireColor(values.color);
-      const payload = await importRepertoireFromPgnText(rawPgn, { name, color, selectEnd: fromGame });
+      const payload = await importRepertoireFromPgnText(rawPgn, { name, color, selectEnd: fromGame, open: switchToBuild });
       close(payload);
-      if (switchToBuild) switchView("build");
       setStatus(`${fromGame ? "Created" : "Imported"} “${payload.name}”${leftOutNote(payload.left_out)}`);
     },
     fields: [

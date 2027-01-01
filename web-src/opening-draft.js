@@ -6,7 +6,7 @@ import { OPENINGS, STARTERS } from "./openings.js";
 // still become, and what it is called. opening-start.js draws it.
 
 const CHOICES = 6;
-// Names every game passes through: nobody calls a repertoire that once it has a better one.
+// White's first move: a name until there is a better one, and none for Black.
 const PASSING = new Set(["King's Pawn", "Queen's Pawn"]);
 export const positionOf = (fen) => fen.split(" ").slice(0, 3).join(" ");
 
@@ -97,7 +97,7 @@ export function createDraft(side) {
       let own = "", any = "";
       now().path.forEach(({ fen }, ply) => {
         const name = openingBook().names.get(positionOf(fen));
-        if (!name) return;
+        if (!name || (side === "black" && PASSING.has(name))) return;
         any = name;
         if ((ply % 2 === 1) === (side === "white") && !PASSING.has(name)) own = name;
       });

@@ -108,6 +108,7 @@ export function mountOpeningStart(host, { show, point, actions, active = () => t
   host.addEventListener("focusout", (event) => { if (!named && event.target.name === "name") event.target.value = draft.name; });
   // Pointing at a row points at its move on the board.
   const hint = (event) => {
+    if (event.pointerType === "touch") return;
     const ucis = firsts();
     if (ucis.length) point(ucis, event.type === "pointerover" ? draft.step.rows[event.target.closest("[data-row]")?.dataset.row]?.ucis[0] : null);
   };

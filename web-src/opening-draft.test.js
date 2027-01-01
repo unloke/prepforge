@@ -69,6 +69,9 @@ it("is named after the opening the player chose, not the other side's answer", (
   play(open, "c7c5", "h2h4");
   expect(open.name).toBe("Sicilian Defense");
   const black = createDraft("black");
+  play(black, "e2e4");
+  expect(black.name).toBe("");
+  black.back();
   pick(black, "Nimzo-Indian Defense");
   pick(black, "Nimzo, Rubinstein");
   expect(black.name).toBe("Nimzo-Indian Defense");
