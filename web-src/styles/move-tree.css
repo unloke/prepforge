@@ -292,6 +292,11 @@
 
 
 /* A note under its move: the player's own hand, so it is in pen. */
+.mtree-glyph {
+  font-style: normal;
+  font-size: var(--fs-s);
+  font-weight: 600;
+}
 #builder-tree .mtree-comment {
   margin: 2px 0 6px 18px;
   padding: 0;

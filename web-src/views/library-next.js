@@ -18,7 +18,7 @@ export function createLibraryNext({ api, playerDayQuery, editRepertoire, rendere
     const el = host();
     if (!el) return;
     el.hidden = !rows.length;
-    el.innerHTML = html`${rows.map((row) => {
+    el.innerHTML = html`<h2>Up next</h2>${rows.map((row) => {
       const name = openingBook().names.get(positionOf(row.fen)) || row.repertoire_name, move = lastMove(row.line);
       return html`<button type="button" class="next-diagram" data-repertoire-id="${row.repertoire_id}" data-node-id="${row.node_id}" aria-label="Open ${[name, move].filter(Boolean).join(" ")}">${positionThumbnail(row.fen, row.color, renderers, row.last_move || "")}<span><b>${name}</b><small>${move}</small></span></button>`;
     })}`;

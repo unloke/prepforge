@@ -39,9 +39,11 @@
   .study .engine-banner { order: 2; flex: none; }
   #view-analyze .study .engine-banner { order: 4; }
   #view-analyze .study:not(:has(.board-area > :is(.board-caption, #analysis-eval-card:not([hidden]))))::before {
-    content: "";
+    content: "Analyze";
     order: 0;
     flex: 0 0 var(--phone-head-h);
+    padding-inline: var(--phone-gutter);
+    font: 400 20px/var(--phone-head-h) var(--serif);
   }
   /* A diagnostic does not get a fifth of the screen above the board. Same one
      line as the desktop panel: the cause and the fix are behind the action's
@@ -371,7 +373,6 @@
     mask: repeating-linear-gradient(90deg, #000 0 calc(100% / var(--ticks) - 3px), transparent 0 calc(100% / var(--ticks)));
   }
   #view-train .train-head-prog[data-ticks] > i { display: none; }
-  #view-train[data-train-mode="play"] .train-head-prog { display: none; }
   #view-train .blitz-bar { order: 1; }
   #view-train .train-coach {
     order: 2;

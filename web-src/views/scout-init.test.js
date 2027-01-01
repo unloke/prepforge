@@ -61,7 +61,6 @@ describe("scout view initialization reentrancy", () => {
 
     elements.set("scout-color", makeEl("scout-color", { value: "both" }));
     elements.set("scout-btn", makeEl("scout-btn"));
-    elements.set("scout-reset-btn", makeEl("scout-reset-btn"));
     elements.set("scout-live-count", makeEl("scout-live-count"));
     elements.set(
       "scout-results",
@@ -105,8 +104,7 @@ describe("scout view initialization reentrancy", () => {
   });
 
   afterEach(async () => {
-    const resetHandler = elements.get("scout-reset-btn")?.addEventListener?.mock?.calls?.[0]?.[1];
-    if (resetHandler) resetHandler();
+    view.discardReport();
     await new Promise((r) => setTimeout(r, 450));
     delete globalThis.document;
   });
@@ -214,7 +212,7 @@ describe("scout view initialization reentrancy", () => {
     expect(streamGames).toHaveBeenCalledTimes(1);
     streamGames.mockClear();
 
-    elements.get("scout-reset-btn").addEventListener.mock.calls[0][1]();
+    view.discardReport();
     view.__setPickedUsernames(["fresh"]);
     await view.runScout();
 
@@ -418,7 +416,7 @@ describe("scout view initialization reentrancy", () => {
     }
     expect(streamCalls).toBe(1);
 
-    elements.get("scout-reset-btn").addEventListener.mock.calls[0][1]();
+    view.discardReport();
     view.__setPickedUsernames(["fresh"]);
     const freshRun = view.runScout();
     for (let i = 0; i < 30 && streamCalls < 2; i += 1) {
@@ -438,7 +436,7 @@ describe("scout view initialization reentrancy", () => {
     expect(elements.get("scout-live-count").textContent).toBe("1");
   });
 
-  it("batches Add all gaps with count + preview dialog, progress, and completion summary", async () => {
+  it("batches Add all lines with count + preview dialog, progress, and completion summary", async () => {
     const showInputModal = vi.fn(async () => ({ repertoire: "rep-b" }));
     const editRepertoire = vi.fn(async () => {});
     const hardFlushBuild = vi.fn(async () => {});

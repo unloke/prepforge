@@ -261,16 +261,10 @@ async function runViewport(vp) {
   const detailName = await page.locator("#team-detail-name").textContent().catch(() => "");
   check(detailName === "Taipei Knights", `detail name should be the real team, got "${detailName}"`);
   check(await page.locator("#team-detail-delete:not([hidden])").count() === 1, "owner should see Delete");
-  check(await page.locator("#team-detail-invite:not([hidden])").count() === 1, "owner should see Invite");
-  check(await page.locator("#team-add-member:not([hidden])").count() === 1, "owner should see Add member");
+  check(await page.locator("#team-add-member:not([hidden])").count() === 1, "owner should see Add members");
   if (vp.width <= 760) {
     const nameFits = await page.locator("#view-teams .team-detail .card-head h2").evaluate((h) => h.scrollWidth <= h.clientWidth + 1);
     check(nameFits, "the open team's name should fit in the phone test fixture");
-    const inviteBox = await page.locator("#team-detail-invite").boundingBox();
-    const headerBox = await page.locator("#team-detail-card > .card-head").boundingBox();
-    check(inviteBox && headerBox && inviteBox.width >= 44 && inviteBox.height >= 44
-      && inviteBox.y >= headerBox.y && inviteBox.y + inviteBox.height <= headerBox.y + headerBox.height,
-      `Invite needs a 44px target inside the phone header, got ${JSON.stringify(inviteBox)}`);
   }
 
   // A phone shows one pane at a time; the desktop sheet holds both.
@@ -330,10 +324,6 @@ async function runViewport(vp) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
   }
 
-  // Invite footer from the real payload (owner sees live link + Copy link).
-  const foot = await page.locator("#team-invite-foot:not([hidden])").textContent().catch(() => "");
-  check(/Invite link active/.test(foot || "") && /Copy link/.test(foot || ""), `invite footer should render active status and Copy link, got "${foot}"`);
-
   // Switch to Shared repertoires: members panel hides, real shared rep appears.
   if (vp.width <= 760) {
     await page.locator("#team-tab-repertoires").click();
@@ -359,34 +349,33 @@ async function runViewport(vp) {
   check(/French Fort/.test(incoming || "") && /Taipei Knights/.test(incoming || ""), `incoming shares should list the real shared rep via its team, got "${incoming}"`);
   check(await page.locator('#teams-shared .shared-rep-row .team-role-badge.sm, #teams-shared .team-role-badge').count() >= 1, "incoming share should carry a read-only badge");
 
-  // Exercise real DOM redraws: its accessible name must survive confirmation,
-  // generation, copying and revocation. Opening/reopening must only read status.
-  const inviteOpener = "#team-detail-invite";
-  await page.locator(inviteOpener).click();
-  const invite = page.getByRole("dialog", { name: "Team invite link", exact: true });
+  // Adding people: one dialog holds the link and the Lichess name. Opening it only
+  // reads the link; its accessible name survives every redraw.
+  if (vp.width <= 760) {
+    await page.locator("#team-detail-more").click();
+    await page.locator('#team-actions [data-mirror="#team-add-member"]').click();
+  } else await page.locator("#team-add-member").click();
+  const invite = page.getByRole("dialog", { name: "Add members", exact: true });
   await invite.waitFor();
-  check(generated === 0, "opening Invite must not rotate the link");
-  await invite.getByRole("button", { name: "Generate link", exact: true }).click();
+  check(generated === 0, "opening the dialog must not make a link");
+  await invite.getByRole("button", { name: "Create link", exact: true }).click();
   await invite.getByLabel("Invite link", { exact: true }).waitFor();
-  check(generated === 1, "explicit generation must mint exactly once");
-  const noteText = (await invite.locator("[data-invite-note]").innerText()).trim();
-  check(/^Invite link active/.test(noteText) && !/only shown once|anyone signed in/.test(noteText),
-    `the dialog shows one live status line, got "${noteText}"`);
+  check(generated === 1, "creating the link must mint exactly once");
+  await shot("add-members");
   await invite.getByRole("button", { name: "Copy link", exact: true }).click();
-  await page.waitForFunction(() => document.activeElement?.textContent === "Copy link");
-  check(await invite.count() === 1, "Copy redraw must preserve the dialog's accessible name");
+  await page.waitForTimeout(200);
+  check(generated === 1 && await invite.count() === 1, "copying keeps the link and the dialog");
   await invite.getByRole("button", { name: "Close", exact: true }).click();
   await invite.waitFor({ state: "detached" });
-  await page.locator(inviteOpener).click();
+  await page.evaluate(() => document.getElementById("team-add-member").click());
   await invite.getByLabel("Invite link", { exact: true }).waitFor();
-  check(generated === 1, "reopening the session link must not rotate it");
-  await invite.getByRole("button", { name: "Revoke link", exact: true }).click();
-  await page.getByRole("alertdialog", { name: "Revoke invite link?", exact: true })
-    .getByRole("button", { name: "Revoke link", exact: true }).click();
-  await invite.getByRole("button", { name: "Generate link", exact: true }).waitFor();
-  check(revoked === 1, "explicit revocation must revoke exactly once");
-  check((await page.locator("#team-invite-foot").isHidden()), "revoking must hide the card's invite footer");
-  check(await invite.getByLabel("Invite link", { exact: true }).count() === 0, "revoke must remove the plaintext link");
+  check(generated === 1, "reopening must not change the link");
+  await invite.getByRole("button", { name: "Turn off", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Turn off the link?", exact: true })
+    .getByRole("button", { name: "Turn off", exact: true }).click();
+  await invite.getByRole("button", { name: "Create link", exact: true }).waitFor();
+  check(revoked === 1, "turning the link off must revoke exactly once");
+  check(await invite.getByLabel("Invite link", { exact: true }).count() === 0, "a link that is off is no longer shown");
   await page.keyboard.press("Escape");
   await invite.waitFor({ state: "detached" });
 

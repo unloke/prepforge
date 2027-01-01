@@ -122,8 +122,7 @@
      full-width track, then the ⓘ, the save chip and the action. */
   #build-inspector .dock-head { gap: 8px; padding: 8px 12px 0; }
   #build-inspector .dock-opts { max-width: none; font-size: 14px; }
-  #build-inspector .dock-engine-switch { min-height: 44px; padding-right: 4px; }
-  #build-inspector .dock-engine-switch .pf-row-label { font-size: 14px; }
+  #build-inspector .dock-engine-switch { display: none; } /* the pane row has it */
   /* The options are a sheet at the thumb, the menus' sheet. */
   #build-dock-tools {
     top: auto;

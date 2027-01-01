@@ -130,7 +130,7 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
       throw new Error("Could not reach Lichess");
     }
     check(resp);
-    if (!resp.ok) throw new Error(resp.status === 404 ? "Lichess has no games under this name" : "Lichess is not answering");
+    if (!resp.ok) throw Object.assign(new Error(resp.status === 404 ? "Lichess has no games under this name" : "Lichess is not answering"), { status: resp.status });
     try {
       return await consume(resp);
     } catch (error) {
@@ -160,6 +160,15 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
     const [match] = await readGames(game.source_account, 1, true, isAnalyzable, { id: game.lichess_id });
     if (!match?.pgn?.trim()) throw new Error("Could not load this game. Import its PGN to analyze it.");
     return { ...game, pgn: match.pgn };
+  }
+
+  async function byId(id) {
+    const url = `https://lichess.org/game/export/${id}?clocks=false&evals=false&opening=false&literate=false`;
+    try {
+      return await read(url, "application/x-chess-pgn");
+    } catch (error) {
+      throw error.status === 404 ? new Error("No game at this link") : error;
+    }
   }
 
   async function recentPgn(username, count, { signal } = {}) {
@@ -232,7 +241,7 @@ export function createLichessGames({ fetchImpl, queue = queueLichess } = {}) {
     return read(`https://lichess.org/api/users/status?ids=${ids}`, "application/json");
   }
 
-  return { recentPgn, recentSources, newest, probe, forNotice, status, abandon };
+  return { recentPgn, recentSources, newest, probe, forNotice, byId, status, abandon };
 }
 
 export const lichessGames = createLichessGames();

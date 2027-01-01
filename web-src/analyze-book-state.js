@@ -3,6 +3,7 @@ import { api, currentOwnerId, postJson, setStatus, setStatusError } from "./core
 import { rememberHandoff } from "./handoff-context.js";
 import { preloadCoach, _coachReady } from "./coach/coach-loader.js";
 import { bookRepFromTree } from "./analyze-book-tree.js";
+import { preparedMove } from "./prep-match.js";
 import { onRepertoireChanged } from "./repertoire-changes.js";
 
 // Analyze ↔ repertoire sync ("the book"). The module is lazy; this is the one
@@ -72,4 +73,13 @@ export async function updateBookline() {
 // loads it twice.
 export function getBookReps() {
   return appState.signedIn && bookState.owner === currentOwnerId() && bookState.loaded ? bookState.reps : [];
+}
+
+// What the reader's repertoires answer in a position, for the coach's advice.
+export const preparedReply = (fen) => preparedMove(fen, getBookReps(), analysisSelfSide());
+
+// Runs `say` when the repertoires come in after the coach first spoke without them.
+export function onBookArrival(say) {
+  if (getBookReps().length) return;
+  void ensureBookLoaded().then(() => { if (getBookReps().length) say(); }).catch(() => {});
 }

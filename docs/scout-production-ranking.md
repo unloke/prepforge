@@ -39,7 +39,7 @@ constrain current production ranking.
 ## Reading the report
 
 **Chance** is one thing on every row: how likely they are to play their moves of
-the line when you play yours. A dash means the value is unavailable. **Add all gaps** takes unprepared lines matching the active
+the line when you play yours. A dash means the value is unavailable. **Add all lines** takes unprepared lines matching the active
 opening prefix and colour. **Find mistakes** checks both colours for the
 selected time control.
 

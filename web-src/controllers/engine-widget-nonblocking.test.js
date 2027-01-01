@@ -28,11 +28,6 @@ function stubEl() {
     addEventListener(type, fn) { listeners[type] = fn; },
     fire(type, event) { listeners[type]?.(event); },
   };
-  // The rows host reports how many rows it holds (the card keys the inspector's
-  // refit on that shape — see _paintPvs), so the stub counts the rows it was given.
-  Object.defineProperty(el, "children", {
-    get() { return { length: (String(el.innerHTML).match(/class="engine-pv/g) || []).length }; },
-  });
   return el;
 }
 
@@ -63,9 +58,6 @@ function harness({ choice = "ask", store = noPassStore(), view = "analyze", pvSa
   // "ask": the full net is not here, so its unlock row shows; null: nothing to offer.
   let choiceNow = choice;
   let row = null;
-  // Build's inspector fit, which the card asks for when its own height changes.
-  const fits = [];
-  const hooks = { build: { session: { fitBuildDock: () => fits.push(1) } } };
   const deps = {
     html,
     setEngineBestArrow: vi.fn(), localGameOver: () => null, pvSan: sanOf,
@@ -78,7 +70,7 @@ function harness({ choice = "ask", store = noPassStore(), view = "analyze", pvSa
       row.hidden = choiceNow !== "ask";
       row.innerHTML = choiceNow === "ask" ? html`<div class="unlock" data-place="${row.dataset.unlockPlace}">Full Stockfish</div>` : "";
     },
-    createPassFeed, createLinesPicker, hooks,
+    createPassFeed, createLinesPicker, hooks: {},
     clampPly, decodeLine, encodeLine, moveLineHtml, walkLine,
     analysisStore: async () => store,
   };
@@ -101,7 +93,7 @@ function harness({ choice = "ask", store = noPassStore(), view = "analyze", pvSa
   widget.engineDepth = 16;
   widget.currentFen = () => "board w - - 0 1";
   const setChoice = (next) => { choiceNow = next; };
-  return { widget, row, sent, setChoice, store, fits };
+  return { widget, row, sent, setChoice, store };
 }
 
 describe("the full-net unlock row never blocks the engine card", () => {
@@ -208,64 +200,6 @@ describe("a running whole-game pass owns the engine card's numbers", () => {
   });
 });
 
-// The Build inspector is sized to its drawers. The engine card is one of them, and
-// its lines are the only part of that drawer whose height changes while the user
-// does nothing: a new line count (MultiPV), a new position's pending rows, or the
-// full-net question appearing. A fit that only happened on a Build/Coverage paint
-// left the dock a row short of the card each time — an internal scrollbar inside
-// the inspector until the next unrelated repaint.
-describe("the engine card keeps the Build inspector sized to it", () => {
-  const snap = (pvs) => ({
-    session_id: "s", fen: "board w - - 0 1", running: true, current_depth: 12, max_depth: 16,
-    side_to_move: "white", pvs,
-  });
-  const line = (san) => ({ score_cp: 20, mate_in: null, pv_uci: ["e2e4"], pv_san: [san] });
-
-  it("asks for the fit when the block gains a row, and not per depth", () => {
-    const { widget, fits } = harness({ choice: null, view: "build" });
-    widget.el.hidden = false; // the card is on screen (openForCurrent reveals it)
-    widget.lastFen = "board w - - 0 1";
-    widget._renderSnapshot(snap([line("e4")]));
-    const afterFirst = fits.length;
-    expect(afterFirst).toBeGreaterThan(0);
-    // A deeper search re-paints the same single row: the block's shape is unchanged,
-    // so the dock is not measured again for every depth the engine reports.
-    widget._renderSnapshot({ ...snap([line("e4")]), current_depth: 14 });
-    widget._renderSnapshot({ ...snap([line("Nf3")]), current_depth: 16 });
-    expect(fits.length).toBe(afterFirst);
-    // MultiPV 3 is three rows: a shape change, so the inspector is fitted again.
-    widget.multipv = 3;
-    widget._renderSnapshot(snap([line("e4"), line("Nf3"), line("Nc6")]));
-    expect(fits.length).toBeGreaterThan(afterFirst);
-  });
-
-  it("asks for the fit when a new position replaces the block, and for the unlock row", async () => {
-    const { widget, row, fits } = harness({ choice: "ask", view: "build" });
-    widget.el.hidden = false;
-    widget.lastFen = "board w - - 0 1";
-    // The unlock row above the lines is part of the card's height.
-    widget._paintUnlock();
-    expect(row.hidden).toBe(false);
-    const asked = fits.length;
-    expect(asked).toBeGreaterThan(0);
-    // A new position empties the block to pending rows, then fills it: both sizes land.
-    widget.lastFen = "board x - - 0 1";
-    widget._clearAnalysisView();
-    widget._renderSnapshot({
-      ...snap([line("a6"), line("b6")]), fen: "board x - - 0 1", side_to_move: "black",
-    });
-    expect(fits.length).toBeGreaterThan(asked);
-  });
-
-  it("does not fit Build's inspector from another view", () => {
-    const { widget, fits } = harness({ choice: null });
-    // Analyze shows the card in its own evaluation card, which is not the Build dock.
-    widget.el.hidden = false;
-    widget.lastFen = "board w - - 0 1";
-    widget._renderSnapshot(snap([line("e4")]));
-    expect(fits).toEqual([]);
-  });
-});
 
 // A streaming search is the only writer of the lines, and it reports transient extra
 // ranks while MultiPV changes. Driving the real snapshot path through pending →

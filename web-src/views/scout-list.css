@@ -1,19 +1,10 @@
-/* Scout's list of players (scout-list.js): ruled lines, numbered like moves. */
+/* Scout's opening page (scout-list.js): one written line. */
 .scout-ask { width: 100%; }
-/* The number of saved players is unknown until settings arrive. */
+/* The last player is unknown until settings arrive. */
 .scout-ask[inert] :is(.written-line > *, .scout-list-foot > *) { visibility: hidden; }
 .scout-ask[inert] .written-line { position: relative; border-color: var(--line); }
 .scout-ask[inert] .written-line::after { content: ""; position: absolute; width: 45%; height: 14px; border-radius: 5px; background: var(--surface-3); animation: skeleton-pulse 1.8s ease-in-out infinite alternate; }
-.scout-list { display: flex; flex-direction: column; width: 100%; counter-reset: player; }
-.scout-names { display: block; max-height: clamp(52px, var(--study-h) - 250px, 312px); margin: 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
-.scout-names li { display: flex; align-items: center; height: 52px; border-bottom: 1px solid var(--line); counter-increment: player; animation: start-write 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-/* The numbers wait for a second line: one name is an answer, not a list. */
-.scout-names:not(:empty) ~ .written-line { counter-increment: player; }
-.scout-names li::before,
-.scout-names:not(:empty) ~ .written-line::before { content: counter(player) "."; flex: none; width: 34px; color: var(--label); font: 400 17px/1 var(--serif); font-variant-numeric: tabular-nums; }
-.scout-name { min-width: 0; overflow: hidden; font: 400 24px/1.3 var(--serif); letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; background: linear-gradient(var(--danger) 0 0) 0 56% / 0 2px no-repeat; transition: background-size var(--dur) var(--ease-out), color var(--dur) var(--ease-out); }
-/* Reaching for the cross already draws the line through the name. */
-.scout-names li:has(.scout-strike:is(:hover, :focus-visible)) .scout-name { background-size: 100% 2px; color: var(--muted); }
+.scout-list { display: flex; flex-direction: column; width: 100%; }
 .scout-strike { display: grid; flex: none; place-items: center; width: 44px; height: 44px; margin-inline-start: auto; padding: 0; border: 0; background: none; color: var(--label); cursor: pointer; }
 .scout-strike:hover { color: var(--danger); }
 .scout-strike svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
@@ -35,13 +26,9 @@
 .scout-history-meta { flex: none; margin-inline-start: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 @media (hover: hover) { .scout-history[open] > summary.tool > .tip { opacity: 0; } }
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
-  /* The list grows down over the board, never under the tab bar. */
   .first-state > .scout-ask { order: -1; }
   .scout-list { margin-bottom: -14px; }
   .scout-panel > .toolbar { position: relative; }
   .scout-panel > .toolbar .scout-history { position: static; }
   .scout-panel > .toolbar .scout-history-panel { inset-inline: 0; width: auto; }
-  .scout-names { max-height: clamp(44px, 100dvh - 504px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 220px); }
-  .scout-names li { height: 44px; }
-  .scout-name { font-size: 20px; }
 }

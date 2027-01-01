@@ -205,6 +205,13 @@ describe("the opponent's move, read for the user", () => {
     expect(read.tone).toBe("warn");
   });
 
+  it("answers a sound move with what you have prepared, and a slip with what punishes it", () => {
+    const sound = scenario({ fen: afterNf3, san: "Nf6", best: "Nf6", before: 30, after: 30, playedLine: ["Nxe5"] });
+    expect(buildOpponentCommentary(sound, { selfSide: "white", prepared: { uci: "d2d4", san: "d4" } }).prose).toMatch(/Your prep answers 3\.d4\.$/);
+    const slip = scenario({ fen: afterNf3, san: "a6", best: "Nc6", before: 30, after: 160, playedLine: ["Nxe5"] });
+    expect(buildOpponentCommentary(slip, { selfSide: "white", prepared: { uci: "d2d4", san: "d4" } }).prose).not.toContain("prep");
+  });
+
   it("talks about their good move as a coach would: you and they, never the engine or a colour", () => {
     const f = scenario({ fen: "8/3R4/5pk1/3p3p/4r2P/6K1/8/8 b - - 1 48", san: "Rg4+", best: "Rg4+",
       before: -560, after: -571, playedLine: ["Kh3", "Rd4"], ply: 96 });

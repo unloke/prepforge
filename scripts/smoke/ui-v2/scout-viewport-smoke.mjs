@@ -346,9 +346,9 @@ async function runViewport(vp, { plan = false } = {}) {
     `Scout moved when the board arrived: ${JSON.stringify({ beforeBoard, afterBoard })}`);
   await shot("setup");
 
-  // The remembered player is written on the list.
-  const names = await page.locator(".scout-list .scout-name").allTextContents();
-  check(names.join() === "scouttarget", `the list should hold the remembered player, got "${names}"`);
+  // The remembered player is in the field, so one press scouts them again.
+  const field = page.locator(".scout-list input");
+  check(await field.inputValue() === "scouttarget", `the field should hold the remembered player, got "${await field.inputValue()}"`);
 
   // Pre-Start: the Scout view chunk must already be loaded, because it carries
   // views/scout.css. Assert both halves directly — the stylesheet is applied AND
@@ -386,23 +386,17 @@ async function runViewport(vp, { plan = false } = {}) {
     if (route.request().method() !== "GET") settings = { ...settings, ...route.request().postDataJSON() };
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(settings) });
   });
-  // Names are added with Enter and struck off one by one; one that is no account stays in the field.
+  // A name that is no account stays in the field, and nothing starts.
   await page.route("**/lichess.org/api/user/**", (route) => {
     const name = route.request().url().split("/").pop();
     return route.fulfill({ status: name === "nobody" ? 404 : 200, contentType: "application/json",
       headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ id: name, username: name }) });
   });
-  const field = page.locator(".scout-list input");
-  await field.fill("second_player");
-  await field.press("Enter");
-  await page.locator(".scout-list .scout-name", { hasText: "second_player" }).waitFor();
   await field.fill("nobody");
   await field.press("Enter");
   await page.locator(".scout-ask .field-error", { hasText: "nobody" }).waitFor();
   check(await field.inputValue() === "nobody", "a name that is no account stays in the field");
-  await field.fill("");
-  await page.locator('[data-list-remove="second_player"]').click();
-  check((await page.locator(".scout-list .scout-name").allTextContents()).join() === "scouttarget", "a struck name leaves the list");
+  await field.fill("scouttarget");
 
   // Run the scout — streams the stubbed PGN and builds the report.
   let releaseTrees;

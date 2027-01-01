@@ -161,22 +161,13 @@ function openBuildMenu(event) {
   const item = (action, label, extra = {}) => ({ action, label, ...extra });
   const items = [
     ...(node?.san && node.parent_id ? [item("build-node-menu", `Options for ${nodeMenuHeading(node)}…`)] : []),
-    ...(rep ? [item("explore", "Explore", { group: 1, children: [
-      item("build-atlas", "Atlas"),
-      ...(editable ? [item("build-generate", "Generate moves…")] : []),
-    ] })] : []),
-    ...(collaborative ? [item("collaborate", "Collaborate", { group: 1, children: [
-      item("build-discuss", buildView.discussionLabel()), item("build-activity", buildView.activityLabel()),
-      ...(owner ? [item("share", "Share…", { group: 1 })] : []),
-    ] })] : []),
-    ...(canExport(rep, appState.sharedToken) ? [item("manage", "Manage", { group: 1, children: [
-      ...(owner ? [item("build-rename", "Rename…")] : []),
-      item("build-export-pgn", "Export PGN"),
-      item("build-export-backup", "Export backup"),
-      ...(editable ? [item("build-add-pgn", "Add lines from PGN…")] : []),
-      ...(owner ? [item("toggle-active", isActive ? "Disable" : "Enable"), item("delete", "Delete", { group: 1, danger: true })] : []),
-    ] })] : []),
-    item("build-new-rep", "New repertoire…", { group: 2 }),
+    ...(editable ? [item("build-generate", "Generate moves…", { group: 1 }), item("build-add-pgn", "Add lines from PGN…", { group: 1 })] : []),
+    ...(collaborative ? [item("build-discuss", buildView.discussionLabel(), { group: 2 }), item("build-activity", buildView.activityLabel(), { group: 2 })] : []),
+    ...(owner ? [item("share", "Share…", { group: 2 }), item("build-rename", "Rename…", { group: 3 })] : []),
+    ...(canExport(rep, appState.sharedToken) ? [item("build-export-pgn", "Export PGN", { group: 3 }), item("build-export-backup", "Export backup", { group: 3 })] : []),
+    ...(owner ? [item("toggle-active", isActive ? "Disable" : "Enable", { group: 3 })] : []),
+    item("build-new-rep", "New repertoire…", { group: 4 }),
+    ...(owner ? [item("delete", "Delete", { group: 5, danger: true })] : []),
   ];
   const anchor = event.currentTarget.getBoundingClientRect();
   // A failed Export, Rename or panel load says why, like the Library's menu does.
@@ -185,8 +176,7 @@ function openBuildMenu(event) {
       closeRepertoireContextMenu();
       if (action === "build-node-menu") {
         openNodeContextMenu({ preventDefault() {}, clientX: anchor.right, clientY: anchor.bottom }, node.id);
-      } else if (action === "build-atlas") buildView.openAtlas();
-      else if (action === "build-activity") await buildView.openActivity();
+      } else if (action === "build-activity") await buildView.openActivity();
       else if (action === "build-discuss") await buildView.openDiscussion();
       else if (action === "build-generate") await generateFromCurrentNode();
       else if (action === "build-rename") await renameRepertoire();
@@ -307,64 +297,23 @@ function buildDockMaxHeight() {
   return Math.max(90, available - BUILD_DOCK_TREE_MIN);
 }
 
-// The dock's natural height: its own contents, capped by the tree's minimum.
-// The panel is a stack of head, trail, next move, line, inspector; when the
-// inspector is left to "the rest" (a 278px floor over 113px of Explorer rows)
-// the leftover shows up as a hole in one of the two panes. Sizing the dock to
-// its content gives every spare pixel to the tree, which is the workspace.
+// The dock holds one height (views/build.css) whatever its tab and position hold: its
+// tabs and switches stay under the pointer while the line is walked. A height the user
+// dragged replaces it, kept across rotations and within the current panel.
 function fitBuildDock() {
   const dock = document.getElementById("build-inspector");
   if (!dock) return;
-  // Folded, the dock is its tab strip: a height left from an unfolded fit
-  // would hold the tree short.
-  if (dock.classList.contains("is-folded")) {
-    dock.style.flexBasis = "";
-    dock.style.minHeight = "";
-    const tree = document.querySelector(".build-tree-region");
-    if (tree) tree.style.flexGrow = "";
-    return;
-  }
-  // Preserve the requested height across rotations, within the current panel.
-  if (dock.dataset.dockPinned) {
-    applyBuildDockHeight(Number(dock.dataset.dockPinned), { pinned: true });
-    return;
-  }
-  const max = buildDockMaxHeight();
-  const was = dock.style.minHeight;
-  const basis = dock.style.flexBasis;
-  // Measure at the ceiling so a long Explorer is not reported as a short one.
-  dock.style.minHeight = `${max}px`;
-  dock.style.flexBasis = `${max}px`;
-  // A drawer is a block, so it never shrinks below its own content. The body's
-  // own height says nothing (it is the flex remainder), so its padding is added
-  // back to the drawers; the tab strip above it is what the dock adds.
-  const body = dock.querySelector(".dock-body");
-  const style = body && getComputedStyle(body);
-  const wanted = body
-    ? [...body.children].filter((c) => !c.hidden).reduce((sum, c) => sum + c.scrollHeight, 0)
-      + (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
-      + (dock.offsetHeight - body.offsetHeight)
-    : dock.scrollHeight;
-  dock.style.minHeight = was;
-  dock.style.flexBasis = basis;
-  applyBuildDockHeight(Math.min(max, Math.max(BUILD_DOCK_MIN, wanted)));
+  const pinned = !dock.classList.contains("is-folded") && Number(dock.dataset.dockPinned);
+  if (pinned) pinBuildDock(pinned);
+  else dock.style.flexBasis = dock.style.minHeight = "";
 }
 
-// `pinned` is a height the user asked for: the dock keeps it while the window
-// changes. Without it the dock follows its content, and a taller Explorer on a
-// wider position grows it again (the rows are what the height is for).
-function applyBuildDockHeight(px, { pinned = false } = {}) {
+function pinBuildDock(px) {
   const dock = document.getElementById("build-inspector");
   if (!dock) return null;
-  dock.dataset.dockPinned = pinned ? String(px) : "";
-  // The inspector keeps its fitted or pinned height; the tree takes the rest.
-  const tree = document.querySelector(".build-tree-region");
-  if (tree) tree.style.flexGrow = pinned ? "1" : "";
+  dock.dataset.dockPinned = String(px);
   const clamped = Math.round(Math.min(Math.max(px, BUILD_DOCK_MIN), buildDockMaxHeight()));
-  // Basis and floor together: the dock neither grows past what the tree does
-  // not need nor gets squashed under a long one (rule: .dock min-height 0).
-  dock.style.flexBasis = `${clamped}px`;
-  dock.style.minHeight = `${clamped}px`;
+  dock.style.flexBasis = dock.style.minHeight = `${clamped}px`;
   return clamped;
 }
 
@@ -394,8 +343,8 @@ function initBuildDockLayout() {
   const fold = document.getElementById("build-dock-fold");
   if (!dock || !resizer) return;
   const stored = Number(readDockStore(BUILD_DOCK_HEIGHT_KEY));
-  if (Number.isFinite(stored) && stored > 0) applyBuildDockHeight(stored, { pinned: true });
-  // Open unless the user folded it; fit the inspector to its content.
+  if (Number.isFinite(stored) && stored > 0) pinBuildDock(stored);
+  // Open unless the user folded it.
   setBuildDockFolded(readDockStore(BUILD_DOCK_FOLDED_KEY) === "1", { remember: false });
   fold?.addEventListener("click", (event) => {
     setBuildDockFolded(!buildDockFolded());
@@ -403,7 +352,7 @@ function initBuildDockLayout() {
   });
 
   let drag = null;
-  // One render per animation frame: applyBuildDockHeight measures the panel and
+  // One render per animation frame: pinBuildDock measures the panel and
   // its siblings, so a naive per-event loop would interleave a read of the
   // subtree we are writing to (layout thrash) and draw behind the pointer.
   let frame = 0;
@@ -420,7 +369,7 @@ function initBuildDockLayout() {
           return;
         }
         if (buildDockFolded()) setBuildDockFolded(false);
-        drag.height = applyBuildDockHeight(drag.want, { pinned: true });
+        drag.height = pinBuildDock(drag.want);
       });
     }
   };
@@ -456,18 +405,9 @@ function initBuildDockLayout() {
   });
   // Recompute the ceiling even when the user set a preferred height.
   window.addEventListener("resize", () => fitBuildDock());
-  // The dock is its drawers' height, capped by what the panel's other bands leave
-  // the tree. Any of them changing — an Explorer row, an engine line, the fork bar
-  // coming or going — refits it before that frame paints (observers run between
-  // layout and paint). Fitting only on a paint the dock knew about left it a drawer
-  // short (an inner scrollbar) or a fork bar tall (a late jump) until some unrelated
-  // repaint caught up.
+  // An engine line or the fork bar coming or going takes its height from the tree:
+  // the current move stays in sight, and a dragged dock leaves the tree its minimum.
   if (typeof ResizeObserver === "function") {
-    // The tree gives up the height the dock takes: when it shrinks (an Explorer
-    // answer lands after the move was picked), the current move stays in sight.
-    // Read here, not by a second observer on the tree: the fit above resizes the
-    // tree in this pass, and a second observer's notice would go undelivered
-    // (a ResizeObserver loop error). The scroll waits for the next frame.
     const tree = document.getElementById("builder-tree");
     const treeBox = tree?.closest(".tree-wrap") || tree;
     let treeHeight = 0;
@@ -489,7 +429,6 @@ function initBuildDockLayout() {
         treeHeight = height;
       });
     });
-    for (const drawer of dock.querySelector(".dock-body")?.children || []) observer.observe(drawer);
     for (const band of dock.parentElement.children) {
       if (band !== dock && band !== resizer && !band.classList.contains("build-tree-region")) observer.observe(band);
     }
@@ -514,7 +453,7 @@ function initBuildDockLayout() {
       if (delta > 0) setBuildDockFolded(false);
       return;
     }
-    const height = applyBuildDockHeight(dock.getBoundingClientRect().height + delta, { pinned: true });
+    const height = pinBuildDock(dock.getBoundingClientRect().height + delta);
     if (height) writeDockStore(BUILD_DOCK_HEIGHT_KEY, height);
   });
 }
@@ -762,10 +701,6 @@ function showExplorerRows(rows, fen) {
   });
   explorerEvalEngine.repaint();
   void explorerEvalEngine.sync();
-  // The row count is the dock's height: a position with more replies gets a
-  // taller inspector instead of an inner scrollbar inside a fixed one. Fitted
-  // now, in the task that wrote the rows, so no frame reads them in a short dock.
-  fitBuildDock();
 }
 
 // Explorer bars are always full width: the W/D/B split is what a row is read

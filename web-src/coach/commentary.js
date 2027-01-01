@@ -389,8 +389,10 @@ function standingClause(u) {
 }
 
 // The user's answer to the move and where it leaves them. `afterSlip` = the opponent
-// just erred, so the answer is a chance to take, not a problem to solve.
-function answerSentence(f, afterSlip) {
+// just erred, so the answer is a chance to take, not a problem to solve. What the user
+// has prepared is their answer, whatever the engine puts a hair above it.
+function answerSentence(f, afterSlip, prepared = null) {
+  if (prepared && !(afterSlip && prepared.uci !== f.replyUci) && !Number.isFinite(f.mateAfter)) return `Your prep answers ${numberLine(f.fenAfter, [prepared.san])}.`;
   if (!f.replySan) return "";
   const reply = numberLine(f.fenAfter, [f.replySan]);
   if (Number.isFinite(f.mateAfter) && f.inMateNet) {
@@ -461,14 +463,14 @@ function soundLead(f, san, point) {
   return point ? `${san} ${point}.` : `${san} is playable.`;
 }
 
-function opponentProse(f) {
+function opponentProse(f, prepared) {
   const code = f.classification.code;
   const san = numberLine(f.fenBefore, [f.san]);
   if (/#/.test(f.san || "")) return { tone: "danger", prose: `${san} is checkmate.` };
-  if (code === "forced") return { tone: "info", prose: `${san} was forced. ${answerSentence(f, false)}`.trim() };
+  if (code === "forced") return { tone: "info", prose: `${san} was forced. ${answerSentence(f, false, prepared)}`.trim() };
   if (SLIPS.has(code)) {
     const { text, named } = opponentSlip(f);
-    const answer = named ? "" : answerSentence(f, true);
+    const answer = named ? "" : answerSentence(f, true, prepared);
     return { tone: "good", prose: answer ? `${text} ${answer}` : text };
   }
   // Their position is already lost: even their best try changes nothing, so the read is
@@ -487,13 +489,13 @@ function opponentProse(f) {
   const pressing = forcing || !!threat || /^takes your /.test(point);
   const tone = /^forces/.test(point) ? "danger" : pressing ? "warn" : "info";
   const lead = soundLead(f, san, point);
-  const answer = answerSentence(f, false);
+  const answer = answerSentence(f, false, prepared);
   return { tone, prose: answer ? `${lead} ${answer}` : lead };
 }
 
 // The opponent's move on a game the user played, read for the user.
-export function buildOpponentCommentary(features, { selfSide } = {}) {
+export function buildOpponentCommentary(features, { selfSide, prepared = null } = {}) {
   if (!features || !selfSide) return { tone: "info", grade: "", prose: "" };
-  const { tone, prose } = opponentProse(features);
+  const { tone, prose } = opponentProse(features, prepared);
   return { tone, grade: `Their ${features.classification.label.toLowerCase()}`, quality: features.classification.code, prose };
 }

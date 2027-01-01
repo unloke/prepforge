@@ -219,7 +219,7 @@ function resetGamesResults({ keepPanel = false } = {}) {
     // Same shape index.html ships: the ledger's columns with the idle message
     // in the table body, so the page never collapses to a floating sentence.
     results.innerHTML =
-      html`<div class="triage"><section class="ledger card" aria-label="Games to review"><header class="card-head"><h2>Games to review</h2></header><div class="ledger-table" data-ui><div class="ledger-empty empty-state big"><h3>No games checked yet</h3></div></div></section></div>`;
+      html`<div class="triage"><section class="ledger card" aria-label="Games to review"><div class="ledger-table" data-ui><div class="ledger-empty empty-state big"><h3>No games checked yet</h3></div></div></section></div>`;
   }
   paintGamesSource();
 }
@@ -399,7 +399,6 @@ async function ensureReplayView() {
         return promptImportRepertoire(`${moves} *`, {
           defaultName: `${game.white || "White"} vs ${game.black || "Black"}`.slice(0, 80),
           defaultColor: game.user_color,
-          switchToBuild: true,
           fromGame: true,
         });
       },

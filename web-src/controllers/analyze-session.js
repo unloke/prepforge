@@ -40,7 +40,7 @@ import { effectiveMaiaRating, effectiveStockfishDepth, maiaAnalysisEnabled, pref
 import { analyzeView, ensureAnalyzeView, renderAnalysisTreeEmptyState } from "../views/analyze-loader.js";
 import { _coachReady, loadPhaseCoach, preloadCoach } from "../coach/coach-loader.js";
 import { showInputModal } from "../core/modals.js";
-import { updateBookline } from "../analyze-book-state.js";
+import { onBookArrival, preparedReply, updateBookline } from "../analyze-book-state.js";
 import { startReviewArchive } from "../analyze-saved-run.js";
 import { doubtfulPositions } from "../analyze-live-grades.js";
 import { leftOutNote } from "../plural.js";
@@ -285,8 +285,9 @@ class PositionCoach {
       if (saved && saved.classification === "great") c.markGreat(features);
       else if (saved) c.applySavedGrade(features, saved.classification);
       else noteTriedGrade(prevFen, ctx.lastUci, features.classification?.code); // the review bar's Retry reads it
-      renderCoachProse(c.buildCommentary(features, { selfSide: analysisSelfSide() }));
-      if (!opponentRead) offerLiveBetterArrow(features, saved, fen);
+      this._say(c, features);
+      if (opponentRead) onBookArrival(() => { if (token === this.token && fen === this.fen) this._say(c, features); });
+      else offerLiveBetterArrow(features, saved, fen);
       // Read the position's "texture" from Maia's human-move distribution (one obvious
       // move vs. a rich spread) and fold it into the commentary — best-effort and async,
       // reusing the same Maia worker the brilliant check uses.
@@ -313,6 +314,8 @@ class PositionCoach {
       if (token === this.token && fen === this.fen && activeViewName() === "analyze") { renderInstantCoach(); noteUngraded(ctx); }
     }
   }
+
+  _say = (c, features) => renderCoachProse(c.buildCommentary(features, { selfSide: analysisSelfSide(), prepared: preparedReply(features.fenAfter) }));
 
   // Maia (a ~human-strength move model) confirms a brilliancy: it rates the move
   // poorly and assigns it a tiny human-probability, yet the engine had it as best.
@@ -355,7 +358,7 @@ class PositionCoach {
       else if (grade === "great") c.markGreat(features, maia);
       else return;
       noteTriedGrade(prevFen, uci, grade);
-      renderCoachProse(c.buildCommentary(features, { selfSide: analysisSelfSide() }));
+      this._say(c, features);
     } catch (err) {
       console.warn("Coach: Maia brilliancy check unavailable", err);
       /* Maia unavailable → no brilliancy; the engine read stands. */
@@ -376,7 +379,7 @@ class PositionCoach {
     // render, so the token is still current here; guard anyway for safety.
     if (token !== this.token || fen !== this.fen) return;
     c.markBrilliant(features, null);
-    renderCoachProse(c.buildCommentary(features, { selfSide: analysisSelfSide() }));
+    this._say(c, features);
     // Then enrich — non-blocking — with how rarely a human finds it. This is a cosmetic detail
     // on top of an already-shown Brilliant; a re-render only if the user is still on this move
     // when Maia answers. Analysis-layer Maia off (or unavailable) → the star
@@ -387,10 +390,8 @@ class PositionCoach {
       const a = await provider.moveAssessment({ fen: prevFen, moveUci: uci, rating: effectiveMaiaRating() });
       if (!a || token !== this.token || fen !== this.fen) return;
       c.markBrilliant(features, { humanProb: a.humanProbability, winChanceAfter: a.winChanceAfter });
-      renderCoachProse(c.buildCommentary(features, { selfSide: analysisSelfSide() }));
-    } catch (_) {
-      /* Maia unavailable → brilliant read with no rarity detail */
-    }
+      this._say(c, features);
+    } catch { /* Maia unavailable → brilliant read with no rarity detail */ }
   }
 
   // trap_gap = sf_truth(played) − sf_truth(the move Maia thinks a human would naturally
@@ -405,9 +406,7 @@ class PositionCoach {
     let humanFen;
     try {
       humanFen = localBoardAfterMove(prevFen, naturalUci).move.fen_after;
-    } catch (_) {
-      return null; // illegal/unparseable natural move → trap un-evaluable
-    }
+    } catch { return null; } // illegal/unparseable natural move → trap un-evaluable
     // Only the top line is read here, so ask for one: a wider search would cost the
     // user a slower Brilliant verdict for a score it never looks at.
     const read = await this._eval(humanFen, token, 1);

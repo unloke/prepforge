@@ -71,7 +71,7 @@ describe("scout enrichment waits for the stream", () => {
       getElementById: (id) => elements.get(id) || null,
       querySelector: (sel) => (sel === ".replay-card-scout" ? card : null),
     };
-    for (const id of ["scout-btn", "scout-reset-btn", "scout-live-count", "scout-results"]) elements.set(id, makeEl(id));
+    for (const id of ["scout-btn", "scout-live-count", "scout-results"]) elements.set(id, makeEl(id));
     elements.set("scout-color", makeEl("scout-color", { value: "white" }));
     elements.set("scout-profile", makeEl("scout-profile", { hidden: true }));
     notices = { isBusy: () => false, startJob: vi.fn(), updateJob: vi.fn(), completeJob: vi.fn(), cancelJob: vi.fn(), failJob: vi.fn() };

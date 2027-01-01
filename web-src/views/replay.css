@@ -3,7 +3,7 @@
 
 #view-replay { --fs-s: 13px; --fs-xs: 13px; }
 #view-replay :is(.lr, .players small, .acct, .kind-badge, .dep-note,
-  .sum-chip, .src-label, .inline-field, .lr.head, .card-head h2, .faint) {
+  .sum-chip, .src-label, .inline-field, .lr.head) {
   font-size: 13px;
 }
 #view-replay .inline-field select { font-size: 13px; }
@@ -98,15 +98,9 @@
   border-bottom: 1px solid var(--line);
   background: var(--panel);
 }
-#view-replay .ledger .card-head h2 {
-  font: 400 18px/1.2 var(--serif);
-  letter-spacing: -0.015em;
-}
-.ledger .card-head .faint { color: var(--muted); margin-left: auto; }
 .ledger-table { flex: 1; overflow: auto; }
 
 #view-replay .ledger:has(.ledger-empty) .ledger-table { overflow: visible; }
-#view-replay .ledger:has(.ledger-empty) > .card-head { border-bottom-color: var(--line-soft); }
 #view-replay .triage:has(.ledger-empty) { grid-template-columns: minmax(0, 1fr); }
 #view-replay .ledger-error { display: contents; }
 #view-replay .ledger-error h3 { color: var(--danger-strong); }
@@ -150,7 +144,7 @@
 .lr:not(.head):active { background: var(--surface-3); }
 /* The open row is the current row: the same tint as the current move. */
 .ledger-table[data-ui] .lr.is-open { background: var(--here); }
-.ledger-table[data-ui] .lr.is-open :is(.pl, .pl b, .kind-badge, .num) { color: var(--here-ink); }
+.ledger-table[data-ui] .lr.is-open :is(.pl, .pl b, .lr-date, .kind-badge, .num) { color: var(--here-ink); }
 .lr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .players { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -383,12 +377,8 @@
     padding: 5px 0;
   }
   #view-replay .ledger .card-head { flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; padding: 8px 12px; }
-  #view-replay .ledger .card-head h2 { display: none; }
   #view-replay .ledger .card-head .replay-mode-seg { flex: none; margin-left: 0; }
-  #view-replay .ledger .card-head:has(.replay-mode-seg) .ledger-count { display: none; }
-  #view-replay .ledger .card-head .faint { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
   @media (max-width: 359px) {
-    #view-replay .ledger .card-head:has(.replay-mode-seg) .faint { display: none; }
     #view-replay .ledger .card-head .replay-mode-seg { flex: 1 1 auto; display: flex; }
     #view-replay .ledger .card-head .replay-mode-seg > button { flex: 1 1 0; min-width: 0; padding: 0 8px; }
   }
@@ -396,7 +386,6 @@
   #view-replay .games-panel:not([data-setup]) > .toolbar { padding: 0; background: none; }
   #view-replay .games-panel:not([data-setup]) > .toolbar > :is(.src:not(:has(.src-chips:empty)), .inline-field) { display: none; }
   #games-setup[aria-expanded="true"] { background: var(--line-strong); }
-  #view-replay .games-panel .ledger:has(.ledger-empty) > .card-head { display: none; }
   #view-replay .games-panel .ledger-empty.empty-state.big { padding: 28px 18px; }
   #view-replay .games-panel .ledger-empty.empty-state.big h3 { font: 400 20px/1.2 var(--serif); letter-spacing: -0.015em; }
 }

@@ -22,7 +22,7 @@ In **Train**, choose a repertoire or mix your active ones.
 
 ## 3. Check a game
 
-Paste a PGN into **Analyze**, or link Lichess in **Settings** and open **Games**. Select a game to see where either side left your preparation.
+Paste a PGN, a position (FEN) or a link to a Lichess game into **Analyze**, or link Lichess in **Settings** and open **Games**. Select a game to see where either side left your preparation.
 
 In the [example review](assets/game-review.png), White played `3.Bc4`. The line you saved uses `3.Bb5`. To keep both, choose **+ Repertoire** on the departure in **Game Report**. To retry a missed repertoire move, PrepForge needs to know which side you played.
 
@@ -34,9 +34,9 @@ In **Repertoire**, select `2.Nf3` and open **Coverage** → **Current branch** �
 
 - **Generate moves** extends a line. **Reply target** sets a weighted goal. Coverage estimates remaining gaps separately.
 - **Atlas** shows the main branches and preparation scores. Open it from the small tree beside the repertoire name.
-- **Scout** uses the opponent's colour. Filter by opening before choosing **Add all gaps**. An ≈ marks a model estimate.
+- **Scout** uses the opponent's colour. Filter by opening before choosing **Add all lines**. An ≈ marks a model estimate.
   Hover over a move to preview it or click to stay there. With the move strip focused, use ← and → to step through the line, or Home and End to jump to either end.
-- **More → Collaborate** lets you share a repertoire and discuss a position with teammates.
+- **More → Share…** and **More → Discuss position** work with teammates.
 - **Teams** opens a playable demo for guests. Move a piece to see suggested replies and annotated squares. Sign in to create or join a team.
 
 Games and Scout follow **Settings → Board → Animation** and its speed setting. For less movement across the app, choose **Settings → Appearance → Motion → Reduced**.

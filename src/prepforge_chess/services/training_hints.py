@@ -5,6 +5,7 @@ from typing import Optional
 
 from prepforge_chess.core.board import PIECE_NAMES, Board, parse_square
 from prepforge_chess.core.models import OpeningNode
+from prepforge_chess.services.repertoire_export import split_marks
 
 
 def piece_name_at(fen: str, uci: str) -> Optional[str]:
@@ -18,5 +19,6 @@ def piece_name_at(fen: str, uci: str) -> Optional[str]:
 
 
 def node_annotation(node: OpeningNode) -> str:
-    """The author's own strategy note for a move: its idea, plan or comment."""
-    return (node.strategic_idea or node.typical_plan or (node.comment or "")).strip()
+    """The author's own strategy note for a move: its idea, plan or comment. The signs
+    a comment opens with ("!") grade the move and hint at nothing."""
+    return (node.strategic_idea or node.typical_plan or split_marks(node.comment or "")[1]).strip()

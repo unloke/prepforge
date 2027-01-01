@@ -79,11 +79,11 @@ function leftPrep(history) {
 // A finished game: how it ended, how far it went, which side you had.
 export function playResult(play) {
   const moves = (play.history || []).filter((ply) => ply.by === "user").length;
-  const score = play.result && play.result !== "*" ? [[play.result, "result"]] : [];
+  const score = play.result && play.result !== "*" ? [[play.result, ""]] : [];
   return {
     mode: "play",
     title: play.ended || "Game over",
-    cells: [...score, [moves, nounOf(moves, "move")], [play.userColor === "black" ? "Black" : "White", "you played"]],
+    cells: [...score, [moves, nounOf(moves, "move")], [play.userColor === "black" ? "Black" : "White", "pieces"]],
     foot: [play.failure, leftPrep(play.history || [])].filter(Boolean).join(" · "),
   };
 }

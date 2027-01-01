@@ -658,7 +658,7 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
   if (!workspaceUrlReady) navigatedDuringBoot = true;
   // Switching repertoires replaces the local Build tree — flush pending moves of
   // the current one first so they aren't dropped. An optional `nodeId` opens the
-  // builder at that position (Analyze's "Open in Build" deep link).
+  // builder at that position (Analyze's "Open repertoire" link).
   // The Repertoire view opens NOW with a skeleton; the tree fills in when the
   // load lands (it used to sit on the previous page for seconds).
   const loadSeq = ++buildLoadSeq;
@@ -1157,7 +1157,7 @@ function bindDropZone(element, onFile) {
 // A pasted, dropped or opened game loads and is reviewed (analyze-pgn-open.js).
 const pgnOpenDeps = {
   invalidateAnalysisSource, currentOwnerId, sourceIsCurrent: (seq) => seq === analysisRecallSeq,
-  loadPgnIntoAnalyze, orientAnalysisFromPgn, setStatusError, runAnalysis: (options) => runAnalysis(options),
+  loadPgnIntoAnalyze, orientAnalysisFromPgn, setStatusError, runAnalysis: (options) => runAnalysis(options), hasMoves: () => Boolean(analysisState.analysis?.moves.length),
 };
 
 async function fillPgnInputFromFile(file) {

@@ -7,7 +7,7 @@ import { showConfirmModal, showInputModal } from "../core/modals.js";
 import { paintShape } from "../shape.js";
 import { memberPlaces, TEAM_PANELS } from "./team-regions.js";
 import { enterRows } from "../list-enter.js";
-import { createInviteDialogUi, paintTeamInviteFooter, runInviteDialog } from "./team-invite.js";
+import { openAddMembers } from "./team-invite.js";
 import { GRANT_ROLES, canCopy, roleAllows, roleLabel } from "../share-roles.js";
 import { loadTeamDirectory } from "../team-directory.js";
 import { clearTeamDetail } from "./teams-loading.js";
@@ -59,19 +59,6 @@ function renderTeamsList() {
   void ensureTeamsView().then((view) => view.renderTeamsList()).catch(() => {});
 }
 
-// The invite line under the team tabs: what the team has NOW (no status means
-// no line — never an implied link). Fed by openTeamDetail, and by teamInvite
-// after the dialog, whose final status is the truth for that card.
-function renderTeamInviteFooter(status) {
-  const teamId = teamsState.selectedTeamId;
-  paintTeamInviteFooter(document.getElementById("team-invite-foot"), status, {
-    origin: globalThis.window?.location?.origin || "",
-    copyText: (text) => navigator.clipboard.writeText(text),
-    setStatus,
-    onManage: teamId ? () => void teamInvite(teamId) : null,
-  });
-}
-
 function hideTeamDetail() {
   clearTeamDetail(renderTeamsList);
 }
@@ -86,7 +73,7 @@ async function openTeamDetail(teamId) {
   renderTeamsList(); // reflect the selected row
   const known = teamsState.teams?.find((team) => team.id === teamId);
   const canManageKnown = known?.role === "owner" || known?.role === "admin";
-  for (const id of ["team-add-member", "team-detail-invite", "team-share-rep", "team-detail-rename", "team-detail-delete"]) {
+  for (const id of ["team-add-member", "team-share-rep", "team-detail-rename", "team-detail-delete"]) {
     const button = document.getElementById(id);
     if (button) {
       button.hidden = id === "team-detail-delete" ? known?.role !== "owner" : id !== "team-share-rep" && !canManageKnown;
@@ -99,7 +86,6 @@ async function openTeamDetail(teamId) {
   if (name) name.textContent = known?.name || "Team";
   const shares = document.getElementById("team-shared-repertoires");
   teamsView?.renderTeamTabCounts({ members: known?.member_count || 0, repertoires: 0 });
-  renderTeamInviteFooter(null);
   const card = document.getElementById("team-detail-card");
   const membersEl = document.getElementById("team-members");
   if (!card || !membersEl) return;
@@ -125,7 +111,7 @@ async function openTeamDetail(teamId) {
   }
   if (!isCurrent()) return;
   card.setAttribute?.("aria-busy", "false");
-  for (const id of ["team-add-member", "team-detail-invite", "team-share-rep", "team-detail-rename", "team-detail-delete"]) {
+  for (const id of ["team-add-member", "team-share-rep", "team-detail-rename", "team-detail-delete"]) {
     const button = document.getElementById(id);
     if (button) button.disabled = false;
   }
@@ -137,9 +123,7 @@ async function openTeamDetail(teamId) {
   const canManage = myRole === "owner" || myRole === "admin";
   document.getElementById("team-detail-name").textContent = detail.name;
   const addBtn = document.getElementById("team-add-member");
-  if (addBtn) { addBtn.hidden = !canManage; addBtn.onclick = () => addTeamMember(teamId); }
-  const inviteBtn = document.getElementById("team-detail-invite");
-  if (inviteBtn) { inviteBtn.hidden = !canManage; inviteBtn.onclick = () => teamInvite(teamId); }
+  if (addBtn) { addBtn.hidden = !canManage; addBtn.onclick = () => addTeamMembers(teamId); }
   const shareBtn = document.getElementById("team-share-rep");
   if (shareBtn) { shareBtn.hidden = false; shareBtn.onclick = () => shareRepertoireIntoTeam(teamId); }
   const renameBtn = document.getElementById("team-detail-rename");
@@ -147,15 +131,10 @@ async function openTeamDetail(teamId) {
   const deleteBtn = document.getElementById("team-detail-delete");
   if (deleteBtn) { deleteBtn.hidden = myRole !== "owner"; deleteBtn.onclick = () => deleteTeam(teamId, detail.name); }
   const members = detail.members || [];
-  // Tab counts from the real payload (prototype puts them on the tabs) + the
-  // manager-only invite footer, both before the member rows render.
-  if (teamsView) {
-    teamsView.renderTeamTabCounts({ members: members.length });
-    renderTeamInviteFooter(detail.invite);
-  }
+  teamsView?.renderTeamTabCounts({ members: members.length });
   membersEl.innerHTML = html`${members.map((m) => {
     const name = m.display_name;
-    const sub = m.lichess_username ? html`<span class="sub">${m.lichess_username}</span>` : "";
+    const sub = html`<span class="sub">${m.lichess_username || ""}</span>`;
     const initial = Array.from(name)[0].toUpperCase();
     const isMe = m.user_id === appState.accountUserId;
     const isOwner = m.role === "owner";
@@ -357,53 +336,10 @@ async function deleteTeam(teamId, name) {
   }
 }
 
-async function addTeamMember(teamId) {
-  let failedHandle = null, openInvite = false, modalOverlay = null;
-  await showInputModal({
-    title: "Add member",
-    okLabel: "Add",
-    fields: [
-      { name: "lichess_username", label: "Their Lichess username", default: "", hint: "They need a PrepForge account with Lichess linked." },
-      { name: "role", label: "Role", type: "select", default: "member", options: [{ value: "member", label: "Member" }, { value: "admin", label: "Admin (can manage members)" }] },
-    ],
-    onInput: (values, overlay) => {
-      modalOverlay = overlay;
-      const handle = (values.lichess_username || "").trim().toLowerCase();
-      const okBtn = overlay?.querySelector?.('[data-action="ok"]');
-      if (okBtn) okBtn.disabled = failedHandle !== null && handle === failedHandle;
-      const errorEl = overlay?.querySelector?.("[data-form-error]");
-      if (errorEl && failedHandle !== null && handle !== failedHandle) { errorEl.hidden = true; errorEl.textContent = ""; }
-    },
-    onSubmit: async (result, close) => {
-      const handle = (result.lichess_username || "").trim();
-      if (!handle) throw new Error("Enter a Lichess username.");
-      if (failedHandle !== null && handle.toLowerCase() === failedHandle) return;
-      try {
-        await postJson(`/api/teams/${encodeURIComponent(teamId)}/members`, { lichess_username: handle, role: result.role || "member" });
-      } catch (error) {
-        failedHandle = handle.toLowerCase();
-        Promise.resolve().then(() => Promise.resolve()).then(() => {
-          const dialog = modalOverlay || (typeof document !== "undefined" ? document.querySelector?.("dialog.modal[open]") : null);
-          const okBtn = dialog?.querySelector?.('[data-action="ok"]');
-          if (okBtn) okBtn.disabled = true;
-          const errorEl = dialog?.querySelector?.("[data-form-error]");
-          if (errorEl && /invite link/i.test(String(error?.message || "")) && typeof document !== "undefined" && document.createElement) {
-            const inviteBtn = document.createElement("button");
-            Object.assign(inviteBtn, { type: "button", className: "btn sm", textContent: "Invite link…" });
-            inviteBtn.dataset.action = "invite-link";
-            inviteBtn.addEventListener("click", () => { openInvite = true; close(null); });
-            errorEl.append?.(" ", inviteBtn);
-          }
-        });
-        throw error;
-      }
-      close(result);
-      setStatus(`Added ${handle}`);
-      await loadTeams();
-    },
-  });
-  if (openInvite) await teamInvite(teamId);
-}
+const addTeamMembers = (teamId) => openAddMembers(teamId, {
+  api, postJson, setStatus, setStatusError, confirm: showConfirmModal, origin: window.location.origin,
+  copyText: (text) => navigator.clipboard.writeText(text), onAdded: loadTeams,
+});
 
 async function updateMemberRole(teamId, userId, role, name) {
   try {
@@ -451,35 +387,6 @@ async function removeTeamMember(teamId, userId, label, isSelf, hasInvite) {
   } catch (error) {
     setStatusError(error.message);
   }
-}
-
-// The team's shareable join link. Opening the dialog reads the link's status and
-// never rotates it; minting a new code is an explicit, confirmed action inside
-// the dialog (views/team-invite.js).
-async function teamInvite(teamId) {
-  // The dialog stays open across actions. Its own openTeamDetail re-read is a
-  // snapshot from opening time and paints AFTER the dialog closes, so the line
-  // is repainted from the dialog's last known status after that read, not before.
-  let status = null;
-  const ui = createInviteDialogUi({
-    onInviteStatus: (next) => { status = next; renderTeamInviteFooter(next); },
-  });
-  try {
-    status = await runInviteDialog(teamId, {
-      api,
-      postJson,
-      origin: window.location.origin,
-      copyText: (text) => navigator.clipboard.writeText(text),
-      confirm: showConfirmModal,
-      setStatus,
-      setStatusError,
-      ui,
-    });
-  } catch (error) {
-    setStatusError(error.message);
-  }
-  await openTeamDetail(teamId);
-  renderTeamInviteFooter(status);
 }
 
 // In-team "add a repertoire": share one of the caller's OWN repertoires with this
@@ -583,7 +490,7 @@ async function loadSharedRepertoires() {
             </span>
             <span class="team-member-tail">
               <span class="team-role-badge share-role-badge" title="${roleAllows(item.role)}">${roleLabel(item.role)}</span>
-              ${canCopy(item.role) ? html`<button type="button" class="btn tool team-copy" data-rep-id="${id}">${toolFace("copy", "Copy to Library")}</button>` : ""}
+              ${canCopy(item.role) ? html`<button type="button" class="btn tool named team-copy" data-rep-id="${id}">${toolFace("copy", "Copy to Library")}</button>` : ""}
             </span>
           </div>`;
       })}`;
@@ -627,7 +534,6 @@ async function openSharedRepertoire(repertoireId) {
     ensureTeamsView,
     loadTeams,
     renderTeamsList,
-    renderTeamInviteFooter,
     hideTeamDetail,
     openTeamDetail,
     syncTeamActions,
@@ -637,10 +543,9 @@ async function openSharedRepertoire(repertoireId) {
     createTeam,
     renameTeam,
     deleteTeam,
-    addTeamMember,
+    addTeamMembers,
     updateMemberRole,
     removeTeamMember,
-    teamInvite,
     shareRepertoireIntoTeam,
     copySharedRepertoire,
     loadSharedRepertoires,

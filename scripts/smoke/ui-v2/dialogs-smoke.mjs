@@ -261,7 +261,6 @@ for (const vp of VIEWPORTS) {
   if (await menu.isVisible().catch(() => false)) {
     await overlay(vp, page, "generate", { opener: '[data-testid="build-menu"]', open: async () => {
       await page.keyboard.press("Enter");
-      await page.locator('#repertoire-context-menu [data-action="explore"]').click();
       await page.locator('#repertoire-context-menu [data-action="build-generate"]').click();
     } });
   } else check(`${vp.name} generate`, false, "Build's menu button is not visible");

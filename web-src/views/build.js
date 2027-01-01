@@ -4,6 +4,7 @@ import { buildRole } from "../share-roles.js";
 import { finishPreviewEntrance } from "./build-preview-entrance.js";
 import { enterOnce, reveal } from "../list-enter.js";
 import { countOf } from "../plural.js";
+import { splitMarks } from "../pgn-symbols.js";
 import { encodeLine, moveTextHtml, plyOfFen } from "../move-text.js";
 import { getBuildTree } from "../build-tree.js";
 import { openBuildAtlas, routeGlyph } from "./build-atlas.js";
@@ -253,9 +254,12 @@ export function createBuildView({
 
   // A note's moves are read from the note's own position, and a numbered move
   // ("4.Nc3" on move 9) from that ply on the path that led here.
+  // It reads one line until it is opened.
   function noteHtml(node) {
-    const path = buildPath(node.id);
-    return moveTextHtml(node.comment, { fen: node.fen, at: (ply) => path.find((n) => plyOfFen(n.fen) === ply)?.fen });
+    const { body } = splitMarks(node.comment);
+    if (!body) return "";
+    const path = buildPath(node.id), open = openNotes.has(String(node.id));
+    return html`<div class="mtree-comment${open ? " is-open" : ""}" data-note-for="${String(node.id)}" role="button" tabindex="0" aria-expanded="${String(open)}">${moveTextHtml(body, { fen: node.fen, at: (ply) => path.find((n) => plyOfFen(n.fen) === ply)?.fen })}</div>`;
   }
 
   // The named opening of the shown line: the deepest position on the path the
@@ -335,15 +339,13 @@ export function createBuildView({
         // every own move names its real status in the tooltip, which is where
         // detail belongs, and the path is read from the trail above.
         const status = MASTERY_WORDS[mastery] || "";
-        // A note reads under its move, one line until it is opened.
-        const open = openNotes.has(String(b.id)) ? " is-open" : "";
+        const marks = splitMarks(b.comment).marks.join("");
         return {
           classes,
           title: [status, gap ? "No answer recorded here" : "", "Right-click for move options"].filter(Boolean).join(" · "),
           ...(status ? { label: status } : {}),
-          after: b.comment
-            ? html`<div class="mtree-comment${open}" data-note-for="${String(b.id)}" role="button" tabindex="0" aria-expanded="${String(Boolean(open))}">${noteHtml(b)}</div>`
-            : "",
+          suffix: marks ? html`<i class="mtree-glyph">${marks}</i>` : "",
+          after: noteHtml(b),
         };
       },
       moveMenu: !isReadOnly(),
@@ -471,7 +473,8 @@ export function createBuildView({
     const treeHtml = moveTreeRenderer.renderMoveTree(treeRoot, options);
     renderBuildOpening();
     const fromSkeleton = Boolean(container.querySelector?.(".is-skeleton"));
-    container.innerHTML = treeHtml;
+    // What the repertoire says before its first move stands above it.
+    container.innerHTML = focused?.parent_id ? treeHtml : html`${noteHtml(root)}${treeHtml}`;
     collaboration?.markMoves();
     // The arrival is over once the token has landed: drop the flag now so no
     // later render replays it, and drop the class on animationend so nothing
@@ -575,7 +578,6 @@ export function createBuildView({
   }
 
   return {
-    openAtlas: () => openBuildAtlas(atlasOptions()),
     openActivity: () => collaboration?.openActivity(),
     openDiscussion: () => collaboration?.openDiscussion(),
     activityLabel: () => collaboration?.activityLabel() || "Activity",

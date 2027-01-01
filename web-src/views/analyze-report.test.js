@@ -314,7 +314,11 @@ describe("the report", () => {
     const html = String(reportHtml(buildGameReport({ moves, evalGraph: GRAPH, reps: [repertoire(FOUR)], selfSide: "white" })));
     expect(html).not.toContain('data-km-ply="1"');
     expect(html).toMatch(/Line ended<\/span><button[^>]+data-ply="5">3.Bb5<\/button>/);
-    expect(html).toContain('<span class="rp-rep">Italian</span>');
+    expect(html).toContain("+ Repertoire");
+    const strayed = String(reportHtml(buildGameReport({ moves, evalGraph: GRAPH, reps: [repertoire([...FOUR, "f1c4"])], selfSide: "white" })));
+    expect(strayed).toContain('You left prep</span>');
+    expect(strayed).toContain('<span class="rp-own">Yours: <b>Bc4</b></span>');
+    expect(strayed).not.toContain("+ Repertoire");
     const opponent = String(reportHtml(buildGameReport({ moves, evalGraph: GRAPH, reps: [repertoire([...FOUR, "f1c4"], "Black", "black")], selfSide: "black" })));
     expect(opponent).toContain("Opponent left prep");
   });

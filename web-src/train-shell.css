@@ -32,6 +32,11 @@
 .blitz-secs:not([hidden]) + .train-count { margin-left: 0; }
 .train-count:empty { display: none; }
 .train-history-btn { margin-left: auto; }
+.train-day-streak { color: var(--muted); font-size: var(--fs); white-space: nowrap; }
+.train-day-streak b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.train-day-streak .streak-flame { width: 16px; height: 16px; margin-right: 2px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.train-day-streak[data-lit="1"] .streak-flame { color: var(--accent-text); fill: currentColor; }
+@media (max-width: 359px) { .train-day-streak span { display: none; } }
 #view-train .train-back { gap: 4px; padding-left: 4px; }
 #view-train .train-back .bi { display: block; }
 #view-train .train-back .bi + .bi { display: none; }
@@ -41,6 +46,7 @@
 
 #view-train[data-train-screen="home"] :is(.train-back, .train-head-main, .train-head-prog, .train-coach),
 #view-train[data-train-screen="session"] .train-history-btn,
+#view-train[data-train-mode="play"] .train-head-prog,
 #view-train[data-train-screen="result"] :is(.train-back, .train-head-prog, .train-coach, .train-count) { display: none; }
 
 /* ---- the shared picker -------------------------------------------------- */

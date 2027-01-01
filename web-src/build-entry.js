@@ -290,9 +290,7 @@ export function setBuildInspector(tool, { remember = true } = {}) {
   });
   if (changed && globalThis.matchMedia?.("(min-width: 761px)").matches) enterOnce(panels[tab]);
   const dbs = document.getElementById("inspector-dbs");
-  const engineSwitch = document.getElementById("explorer-engine-switch");
   if (dbs) dbs.hidden = tab !== "explorer";
-  if (engineSwitch) engineSwitch.hidden = tab !== "explorer";
   for (const id of ["coverage-scope", "coverage-depth"]) {
     const el = document.getElementById(id);
     if (el) el.hidden = tab !== "coverage";
@@ -557,6 +555,7 @@ export async function deleteBuildNodeLocal(nodeId, { isUndo = false } = {}) {
     host: document.getElementById("build-undo"),
     title: isUndo ? `Undid ${node.san || "move"}` : `${node.san || "Move"} deleted`,
     message: moves > 1 ? `${moves} moves` : "",
+    label: isUndo ? "Redo" : "Undo",
     onCommit: () => {
       buildState.buildUndoCard = null;
       releaseBuildDelete(op);

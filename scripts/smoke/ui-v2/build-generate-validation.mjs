@@ -4,7 +4,6 @@ export async function checkGenerateValidation(page, check) {
     await page.waitForFunction(title => ![...document.querySelectorAll("dialog:not([open])")]
       .some(el => el.querySelector(".modal-title")?.textContent.trim() === title), name);
     await page.locator("#build-menu").click();
-    await page.locator('#repertoire-context-menu [data-action="explore"]').click();
     await page.locator('#repertoire-context-menu [data-action="build-generate"]').click();
     return page.getByRole("dialog", { name, exact: true });
   }

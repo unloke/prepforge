@@ -32,9 +32,9 @@ describe("the game named under the board", () => {
     expect(name).toBe("MagnusCarlsen vs HikaruNakamura · 1-0 · Speed Chess Championship · 2026.09.28");
   });
 
-  it("falls back to the half-move count when the PGN has no tags", () => {
+  it("falls back to the move count when the PGN has no tags", () => {
     const name = analysisGameName({ analysis: { moves: [{ ply: 1 }, { ply: 2 }, { ply: 3 }] } }, "1. e4 e5 2. Nf3");
-    expect(name).toBe("3 half-moves");
+    expect(name).toBe("2 moves");
   });
 
   it("says nothing at all while no game is loaded", () => {

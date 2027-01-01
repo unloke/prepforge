@@ -500,9 +500,9 @@
     font-weight: 600;
     color: var(--text);
   }
-  #view-analyze #analysis-summary .rp-prep .rp-rep {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  #view-analyze #analysis-summary .rp-prep .rp-own b {
+    font-weight: 600;
+    color: var(--text);
   }
   #view-analyze #analysis-summary .rp-phases > .rp-h,
   #view-analyze #analysis-summary .rp-errors,

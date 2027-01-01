@@ -138,7 +138,6 @@ describe("scout explorer enrichment generation", () => {
 
     elements.set("scout-color", makeEl("scout-color", { value: "both" }));
     elements.set("scout-btn", makeEl("scout-btn"));
-    elements.set("scout-reset-btn", makeEl("scout-reset-btn"));
     elements.set("scout-live-count", makeEl("scout-live-count"));
     elements.set(
       "scout-results",
@@ -174,8 +173,7 @@ describe("scout explorer enrichment generation", () => {
   });
 
   afterEach(() => {
-    const resetHandler = elements.get("scout-reset-btn")?.addEventListener?.mock?.calls?.[0]?.[1];
-    if (resetHandler) resetHandler();
+    view.discardReport();
     vi.useRealTimers();
     delete globalThis.document;
   });

@@ -8,11 +8,12 @@ import { showInputModal } from "./core/modals.js";
 import { createLibrary, promptImportRepertoireFromPgn } from "./library-entry.js";
 
 describe("Library PGN import dialog", () => {
-  let form, hydrateBuild;
+  let form, hydrateBuild, switchView;
   beforeEach(() => {
     vi.clearAllMocks();
     hydrateBuild = vi.fn();
-    createLibrary({ hydrateBuild, ensureSession: async () => true });
+    switchView = vi.fn();
+    createLibrary({ hydrateBuild, switchView, ensureSession: async () => true });
     showInputModal.mockImplementation((options) => { form = options; return Promise.resolve(null); });
   });
   it("keeps empty submissions open without requesting or showing a toast", async () => {
@@ -39,6 +40,13 @@ describe("Library PGN import dialog", () => {
     await promptImportRepertoireFromPgn('[Event "Najdorf"]\n[Black "Repertoire"]\n[PrepForgeColor "black"]\n\n1. e4 c5 *');
     expect(form.fields.slice(0, 2).map((field) => field.default)).toEqual(["Najdorf", "black"]);
   });
+  it("takes a file's side from its moves, and leaves a game's side to the one who played it", async () => {
+    const black = "1. e4 (1. d4 d5) 1... c6 *";
+    await promptImportRepertoireFromPgn(black, { defaultName: "caro" });
+    expect(form.fields[1].default).toBe("black");
+    await promptImportRepertoireFromPgn(black, { defaultColor: "white", fromGame: true });
+    expect(form.fields[1].default).toBe("white");
+  });
   it("names a study from its file as it does from a paste, and any other file by its file name", async () => {
     await promptImportRepertoireFromPgn('[Event "Italian: Chapter 1"]\n[StudyName "Italian"]\n\n1. e4 *', { defaultName: "lichess_study_italian" });
     expect(form.fields.slice(0, 2).map((field) => field.default)).toEqual(["Italian", "white"]);
@@ -50,7 +58,7 @@ describe("Library PGN import dialog", () => {
     await expect(form.onSubmit({ pgn: "x".repeat(1_000_001) }, vi.fn())).rejects.toThrow("over 1 MB");
     expect(postJson).not.toHaveBeenCalled();
   });
-  it("imports valid PGN, closes on success and quotes the name in the toast", async () => {
+  it("imports valid PGN, opens it, closes on success and quotes the name in the toast", async () => {
     await promptImportRepertoireFromPgn();
     const payload = { repertoire_id: "imported", name: "Imported game", selected_node_id: "root" };
     postJson.mockResolvedValueOnce(payload);
@@ -58,6 +66,7 @@ describe("Library PGN import dialog", () => {
     await form.onSubmit({ pgn: "1. e4 *", color: "white", name: "Imported game" }, close);
     expect(postJson).toHaveBeenCalledWith("/api/repertoires/import-pgn", { pgn: "1. e4 *", color: "white", name: "Imported game" });
     expect(close).toHaveBeenCalledWith(payload);
+    expect(switchView).toHaveBeenCalledWith("build");
     expect(setStatus).toHaveBeenCalledWith("Imported “Imported game”");
     postJson.mockResolvedValueOnce({ ...payload, left_out: ["Endgame"] });
     await form.onSubmit({ pgn: "1. e4 *", color: "white", name: "Imported game" }, close);

@@ -52,11 +52,8 @@ describe("Teams is a work surface", () => {
   });
 
   it("keeps a rule only where an interface fragment owns it", () => {
-    // The tab strip and the invite footer carried lines of their own; each
-    // carries a fill instead, and the active tab's underline is the only rule
-    // left in the strip.
+    // The active tab's underline is the only rule in the strip.
     expect(view.match(/\.teams \.tabs \{[^}]*\}/)[0]).not.toMatch(/border-bottom/);
-    expect(view.match(/\.team-invite-foot \{[^}]*\}/)[0]).not.toMatch(/border-top/);
     // The member rows keep theirs, inside the marked list.
     expect(view).toMatch(/#team-members\[data-ui\] > \.mem-row,\s*\n\s*#team-shared-repertoires\[data-ui\] > \.mem-row \{ border-top:\s*1px solid var\(--line\); \}/);
   });
@@ -77,16 +74,6 @@ describe("Teams disabled actions and member/create flows", () => {
     expect(shared).toContain(".teams .card-head .btn.icon:hover:not(:disabled)");
     expect(teamsSrc).toContain("await openTeamDetail(picked);");
     expect(controllerSrc).toMatch(/async function renameTeam[\s\S]*?onSubmit: async \(result, close\) =>/);
-  });
-
-  it("disables Add after a failed handle until the input changes and offers the invite link action", () => {
-    const addBlock = controllerSrc.slice(
-      controllerSrc.indexOf("async function addTeamMember("),
-      controllerSrc.indexOf("async function updateMemberRole("),
-    );
-    expect(addBlock).toContain("failedHandle !== null && handle === failedHandle");
-    expect(addBlock).toContain('inviteBtn.dataset.action = "invite-link"');
-    expect(addBlock).toContain("if (openInvite) await teamInvite(teamId);");
   });
 
   it("preserves the Create-team draft across a 401 auth failure", () => {

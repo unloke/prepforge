@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { inviteDialogBodyHtml, inviteDialogModel } from "./team-invite.js";
 
 // Teams on a phone (round 2): the open team is a pushed screen with a nav bar
 // (back · name · ⋯), its other actions in a sheet that mirrors the desktop
-// controls. Invite sits in the detail header. The invite
-// dialog keeps one row of link actions with Done in its title bar.
+// controls.
 
 vi.mock("../core/api.js", () => ({ api: vi.fn(), currentOwnerId: () => "u1", postJson: vi.fn(), setStatus: vi.fn(), setStatusError: vi.fn() }));
 vi.mock("../core/state.js", () => ({ appState: { accountUserId: "u1" }, teamsState: { teams: [], selectedTeamId: "t1" } }));
@@ -25,7 +23,6 @@ describe("the open team's ⋯ sheet", () => {
     }
     expect(view).toContain('aria-haspopup="dialog" aria-controls="team-actions"');
     expect(view).toContain('class="page-head-btn" data-mirror="#teams-new"');
-    expect(view).not.toContain('id="team-invite-cta"');
   });
 
   it("shows only the rows whose control this role has, and drops ⋯ with none", () => {
@@ -48,21 +45,9 @@ describe("the open team's ⋯ sheet", () => {
 });
 
 describe("phone composition", () => {
-  it("keeps Invite in the header and removes the phone sub-head", () => {
+  it("keeps the open team's head to one row", () => {
     expect(phone).not.toMatch(/\.team-detail \.sub-head \{[^}]*position:\s*fixed/);
     expect(phone).toMatch(/\.team-detail > \.card-head \{\s*display: grid;\s*grid-template-columns: 44px minmax\(0, 1fr\) auto auto;/);
     expect(phone).toMatch(/\.team-title h2 \{[^}]*white-space: nowrap;/);
-  });
-});
-
-describe("invite dialog", () => {
-  it("closes from its title bar and keeps the footer to one row of link actions", () => {
-    for (const [status, url] of [[{ exists: false }, null], [{ exists: true }, null], [{ exists: true }, "https://app.test/?join=X"]]) {
-      const body = String(inviteDialogBodyHtml(inviteDialogModel({ status, url })));
-      const title = body.slice(body.indexOf('class="modal-title"'), body.indexOf("</div>"));
-      expect(title).toMatch(/data-action="done"[^>]*aria-label="Close"/);
-      const footer = body.slice(body.indexOf('class="modal-footer"'));
-      expect(footer.match(/class="btn primary"/g)).toHaveLength(1);
-    }
   });
 });

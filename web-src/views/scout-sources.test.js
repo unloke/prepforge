@@ -40,7 +40,7 @@ describe("scout per-source paging", () => {
       getElementById: (id) => elements.get(id) || null,
       querySelector: () => ({ classList: { toggle() {} } }),
     };
-    for (const id of ["scout-btn", "scout-reset-btn", "scout-live-count", "scout-results", "scout-profile"]) elements.set(id, makeEl(id));
+    for (const id of ["scout-btn", "scout-live-count", "scout-results", "scout-profile"]) elements.set(id, makeEl(id));
     elements.set("scout-retry-btn", makeEl("scout-retry-btn", { hidden: true, addEventListener: (_type, fn) => { retry = fn; } }));
     elements.set("scout-color", makeEl("scout-color", { value: "both" }));
     view = createScoutView({

@@ -76,13 +76,13 @@ Games、Analyze 與混合訓練都會使用已啟用的自有棋譜，以及直�
 | --- | --- |
 | Line ended | 已走完準備，選 Extend line 從最後的局面繼續編輯 |
 | You left prep | 查看原本的回應，用 Train 複習忘記的走法 |
-| Opponent left prep | 自有棋譜按 Add reply 會在 Build 下入對手那一手，接著可補自己的回應。共享棋譜按 Open in Build 只定位 |
+| Opponent left prep | 自有棋譜按 Add reply 會在 Repertoire 下入對手那一手，接著可補自己的回應。共享棋譜按 Open repertoire 只定位 |
 | No repertoire | 選擇局面後用 Create repertoire 建立棋譜 |
 
 訪客第一次分析時會建立訪客工作階段，將 PGN 和瀏覽器計算的分級儲存到伺服器。按 Sign up 註冊後可以繼續使用原本的分析。若無法建立工作階段，仍可在瀏覽器分析，請自行保存 PGN。若存檔失敗，按 Retry save 即可重送，不必重跑引擎。
 
-從 Games 或 Scout 按 Analyze 就會開啟已儲存的分析，或自動開始新分析。看到對手新招時，在 Analyze 的 Coach 按 Open in Build 會開啟偏離前的局面，由你決定要加入的走法。
-也可以在 Analyze 貼上 PGN，或用輸入框旁的 File 開啟 PGN 檔案，
+從 Games 或 Scout 按 Analyze 就會開啟已儲存的分析，或自動開始新分析。看到對手新招時，在 Analyze 的 Coach 按 Open repertoire 會開啟偏離前的局面，由你決定要加入的走法。
+也可以在 Analyze 貼上 PGN、一個局面（FEN）或 Lichess 對局連結，或用輸入框旁的 File 開啟 PGN 檔案，
 棋局一開啟就會分析。一次最多 20 盤，選單會標出無效棋局。第一盤有效棋局留在畫面上，其餘有效棋局會依序分析，無須逐盤點選。請保持分頁開啟直到完成。
 匯入時優先用 Lichess 局號辨識同一盤棋，其餘依起始局面、標頭、棋步與註解、變化辨識。
 分析完成後可查看走法分類、評估曲線與轉折點。候選變化會加入走法表；點選原局走法即可
@@ -109,24 +109,24 @@ Recent analyses 中，已識別執子方的對局用 +／−／= 表示勝／負
 
 ## 針對對手與分享
 
-Scout 可以新增對手的 Lichess 來源，依顏色與棋速查看常走路線。Seen 顯示最近出現時間或習慣標記。Chance 顯示篩選後的對局中抵達該局面的比例，帶 ≈ 的數值為模型推估的路線機率。轉位可借用已有回應，加入棋譜時仍依實際手順補齊。
+在 Scout 寫下對手的 Lichess 帳號就會開始，依顏色與棋速查看常走路線；同一人有多個帳號時用逗號隔開。Seen 顯示最近出現時間或習慣標記。Chance 顯示篩選後的對局中抵達該局面的比例，帶 ≈ 的數值為模型推估的路線機率。轉位可借用已有回應，加入棋譜時仍依實際手順補齊。
 選一條路線後，滑過棋盤下方的棋步可預覽，點一下固定局面。用左右箭頭逐步查看，鍵盤 Home 和 End 可跳到起點和終點。
 Games 和 Scout 的棋步動畫與速度沿用 Settings → Board → Animation。若想減少整個介面的動態效果，請選 Settings → Appearance → Motion → Reduced。
 With White／With Black 指對手的執子方。從 Scout 開啟 Analyze 時，系統會記住你執相反顏色，翻轉棋盤也不會改變執子方。
-對局覆蓋率只統計前四回合，較短的對局算到結束。單列 In your prep 會檢查整條路線和建議回應。Add all gaps 只預覽目前篩選中仍有缺口的路線。Find mistakes 依棋速篩選，會一起檢查兩色，每色最多 60 局，每局前 12 回合。
+對局覆蓋率只統計前四回合，較短的對局算到結束。單列 In your prep 會檢查整條路線和建議回應。Add all lines 只預覽目前篩選中仍有缺口的路線。Find mistakes 依棋速篩選，會一起檢查兩色，每色最多 60 局，每局前 12 回合。
 點開局條的第一步可篩選路線，按 All 還原。用右側棋盤檢查選中的路線，再用 Add to prep 選目標棋譜。
 
-共享棋譜中，從 More → Collaborate 開啟 Activity，查看修改者、時間與受影響的棋步；未讀修改的棋步旁會有小點。
+共享棋譜中，從 More → Activity，查看修改者、時間與受影響的棋步；未讀修改的棋步旁會有小點。
 按棋步跳到局面，確認後用 Mark read 清除標記。擁有者可按 Restore edit 還原近期樹狀編輯；
 遇到同一內容後來又被修改、或新增後續走法時，需先處理較新的操作。還原不包含訓練紀錄。
 
-選棋步後，從 More → Collaborate → Discuss position 就目前局面留言、回覆或 Resolve；所有能讀取該棋譜的登入成員都能參與。
+選棋步後，從 More → Discuss position 就目前局面留言、回覆或 Resolve；所有能讀取該棋譜的登入成員都能參與。
 轉位會共用同一局面討論。原分支刪除後，討論仍列在 Detached position；編輯者可選替代局面，
 從討論列表打開原串，再按 Attach here 重新掛上。公開分享連結不提供討論入口。
 
 [在 3.Bb5 的局面開始討論](assets/repertoire-discussion.png)
 
-擁有者可從 More → Manage 改名、啟用、停用或刪除棋譜。擁有者及獲得 Can copy 或 Can edit 權限的登入成員可用 Export PGN 或 Export backup。唯讀成員與公開連結沒有匯出選項。
+擁有者可從 More 改名、啟用、停用或刪除棋譜。擁有者及獲得 Can copy 或 Can edit 權限的登入成員可用 Export PGN 或 Export backup。唯讀成員與公開連結沒有匯出選項。
 Library 的棋譜選單也提供分享入口。訪客可在 Teams 試走，模擬隊友會回棋並標出建議走法。登入後可管理團隊與共享棋譜。
 對個人與團隊可設定 View only、Can copy 或 Can edit。
 公開連結只提供瀏覽或複製；有複製權限時，接收者可選 Copy to my account，

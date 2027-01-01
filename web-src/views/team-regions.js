@@ -2,7 +2,7 @@ import { html } from "../html.js";
 
 // What a Teams load fills (shape.js): the directory, then the open team.
 export const TEAM_PANELS = ["team-members", "team-shared-repertoires"];
-export const TEAM_REGIONS = ["teams-list", "team-detail-name", ...TEAM_PANELS, "team-add-member", "team-share-rep", "team-detail-invite", "team-detail-rename", "team-detail-delete"];
+export const TEAM_REGIONS = ["teams-list", "team-detail-name", ...TEAM_PANELS, "team-add-member", "team-share-rep", "team-detail-rename", "team-detail-delete"];
 
 // The directory already says how many members a team has: hold their places, so
 // the boards below don't move when the names land.

@@ -1,6 +1,7 @@
 import { appState, buildState, teamsState } from "./core/state.js";
 import { api, postJson, setStatus, setStatusError } from "./core/api.js";
 import { showConfirmModal } from "./core/modals.js";
+import { countOf } from "./plural.js";
 import { repertoireLimitMessage } from "./repertoire-limit.js";
 import { buildRole, canCopy, roleLabel } from "./share-roles.js";
 import { buildNodeAt } from "./build-path.js";
@@ -68,14 +69,11 @@ export async function maybeHandleJoinLink() {
     clearJoinParam();
     return false;
   }
-  const members = `${preview.member_count} member${preview.member_count === 1 ? "" : "s"}`;
-  const confirmed = await showConfirmModal({
-    title: preview.already_member ? `Open ${preview.name}?` : `Join ${preview.name}?`,
-    body: preview.already_member
-      ? "You're already a member of this team."
-      : `Join "${preview.name}" (${members})?`,
-    okLabel: preview.already_member ? "Open" : "Join",
-    cancelLabel: "Cancel",
+  // A member who follows the link again wants the team, not a question.
+  const confirmed = preview.already_member || await showConfirmModal({
+    title: `Join ${preview.name}?`,
+    body: countOf(preview.member_count, "member"),
+    okLabel: "Join",
   });
   clearJoinParam();
   if (!confirmed) return false;

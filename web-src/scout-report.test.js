@@ -925,7 +925,7 @@ describe("scout counts all read the analysed set", () => {
   });
 });
 
-it("keeps a missing engine reply actionable and hides Add all gaps once it exists", () => {
+it("keeps a missing engine reply actionable and hides Add all lines once it exists", () => {
   const line = { ucis: ["e2e4"], sans: ["e4"], engineAnswer: { uci: "c7c5", san: "c5" },
     personalModel: { endCp: 30, reachPct: 40, played: true } };
   const nodes = [{ id: "root", depth: 0 }, { id: "a", depth: 1, parent_id: "root", uci: "e2e4" }];
@@ -935,9 +935,9 @@ it("keeps a missing engine reply actionable and hides Add all gaps once it exist
     { planState: "ready", personalizedPlan: { lines: [line] } });
   const missing = render();
   expect(missing.sectionData.prepTargets[0]).toMatchObject({ prepared: false, gap: { lineUci: "c7c5" } });
-  expect(String(missing.html)).toContain("Add all gaps");
+  expect(String(missing.html)).toContain("Add all lines");
   nodes.push({ id: "b", depth: 2, parent_id: "a", uci: "c7c5" });
   const full = render();
   expect(full.sectionData.prepTargets[0]).toMatchObject({ prepared: true, gap: null });
-  expect(String(full.html)).not.toContain("Add all gaps");
+  expect(String(full.html)).not.toContain("Add all lines");
 });

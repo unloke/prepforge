@@ -111,6 +111,9 @@
   .btn.tool > .tip { position: absolute; z-index: 5; top: calc(100% - 3px); left: 50%; translate: -50% 0; padding: 2px 7px; border-radius: var(--radius-chip); background: var(--text); color: var(--bg); opacity: 0; pointer-events: none; transition: opacity 90ms linear; }
   .btn.tool:is(:last-child, .danger, .bare) > .tip { right: 0; left: auto; translate: none; }
   .btn.tool:is(:hover, :focus-visible) > .tip { opacity: 1; }
+  /* What a page is for says its name; the tools around it say theirs when pointed at. */
+  .btn.tool.named { width: auto; gap: 6px; padding-inline: 8px 10px; }
+  .btn.tool.named > .tip { position: static; translate: none; padding: 0; background: none; color: var(--text); opacity: 1; font-size: var(--fs-s); }
 }
 @media (hover: none) {
   .btn.tool { flex-direction: column; gap: 1px; width: auto; min-width: 52px; height: 48px; }

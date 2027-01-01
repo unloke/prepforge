@@ -2,7 +2,7 @@ import { html } from "../html.js";
 import { enterRows } from "../list-enter.js";
 import { countOf } from "../plural.js";
 import { coverageTreeKey, runCoverageScan } from "../coverage.js";
-import { encodeLine } from "../move-text.js";
+import { encodeLine, plyOfFen } from "../move-text.js";
 import { maiaInitMessage } from "../maia-init-notice.js";
 import { downloadState, formatMB } from "../engine/engine-downloads.js";
 
@@ -26,6 +26,7 @@ export function createCoverageController({
   let scopeNodeId = null;
   let scannedRepertoire = null;
   let rescanTimer = null;
+  let paintedFor = null; // the repertoire the panel last drew: it opens before one is loaded
   // Maia's reads, kept between scans of one model and rating (see runCoverageScan).
   const PREDICTION_CAP = 4000;
   let predictions = new Map(), predictionsFor = null;
@@ -80,7 +81,7 @@ export function createCoverageController({
       clearTimeout(rescanTimer);
       rescanTimer = null;
       paint();
-    }
+    } else if (!identity && paintedFor !== (getContext().build?.repertoire_id ?? null)) paint();
   }
   function clear() {
     clearTimeout(rescanTimer);
@@ -106,37 +107,26 @@ export function createCoverageController({
     return { prepared, missing, lost: result.checkmatedMass ? lost : "", unchecked: hasUnknown ? unchecked : "",
       aria: `${prepared} prepared${result.rareMass ? ` including ${pct(result.rareMass)} too rare to check` : ""}, ${missing} missing` + (hasUnknown ? `, ${unchecked} unchecked` : "") + (result.checkmatedMass ? `, ${lost} checkmated` : "") };
   }
-  // What the gaps are, in the same words the rows use: the number on the tab
-  // is their total.
-  function gapKinds() {
-    const missingReply = result.gaps.filter((g) => g.kind === "missing_reply").length;
-    const missingBranch = result.gaps.length - missingReply;
-    const parts = [];
-    if (missingReply) parts.push(countOf(missingReply, "missing reply", "missing replies"));
-    if (missingBranch) parts.push(countOf(missingBranch, "missing branch", "missing branches"));
-    if (result.omittedGapCount) parts.push(`${result.omittedGapCount} not listed`);
-    return parts.join(" · ");
-  }
+  // One line of shares over the bar that draws them; how much was read is in its tooltip.
   function summary() {
-    const status = result.scannedNodes ? countOf(result.scannedNodes, "position") : "No opponent positions";
     const s = shares();
     const rare = result.rareMass ? html`<span>incl. ${pct(result.rareMass)} too rare to check</span>` : "";
-    const unchecked = s.unchecked ? html`<span>${s.unchecked} unchecked</span>` : "";
-    return html`<div class="coverage-summary" aria-live="polite"><div><b>${s.prepared} prepared</b><span>${status}</span></div>
-      <div class="coverage-mass" role="img" aria-label="${s.aria}"><i class="is-covered" style="width:${(result.coveredMass - result.rareMass) * 100}%"></i><i class="is-rare" style="width:${result.rareMass * 100}%"></i><i class="is-gap" style="width:${result.gapMass * 100}%"></i><i class="is-gap" style="width:${(result.checkmatedMass || 0) * 100}%"></i><i class="is-unknown" style="width:${result.unknownMass * 100}%"></i></div>
-      <div class="coverage-totals"><span>${s.missing} missing</span>${s.lost ? html`<span>${s.lost} checkmated</span>` : ""}${rare}${unchecked}</div>
-      ${result.totalGapCount ? html`<div class="coverage-kinds">${gapKinds()}</div>` : ""}</div>`;
+    return html`<div class="coverage-summary" aria-live="polite" title="${result.scannedNodes ? `${countOf(result.scannedNodes, "position")} checked` : "No opponent positions"}"><div class="coverage-totals"><b>${s.prepared} prepared</b>${rare}<span>${s.missing} missing</span>${s.lost ? html`<span>${s.lost} checkmated</span>` : ""}${s.unchecked ? html`<span>${s.unchecked} unchecked</span>` : ""}</div>
+      <div class="coverage-mass" role="img" aria-label="${s.aria}"><i class="is-covered" style="width:${(result.coveredMass - result.rareMass) * 100}%"></i><i class="is-rare" style="width:${result.rareMass * 100}%"></i><i class="is-gap" style="width:${result.gapMass * 100}%"></i><i class="is-gap" style="width:${(result.checkmatedMass || 0) * 100}%"></i><i class="is-unknown" style="width:${result.unknownMass * 100}%"></i></div></div>`;
+  }
+  // A gap is one line: the moves that lead to it, the move that has no answer, and how
+  // often it comes up. One whose move is in the repertoire already, unanswered, says so.
+  function gapRow(gap, i, readOnly) {
+    const ply = plyOfFen(gap.fen), from = ply - gap.pathSans.length;
+    const number = (at, first) => at % 2 === 0 ? `${Math.floor(at / 2) + 1}.` : first ? `${Math.floor(at / 2) + 1}...` : "";
+    const path = gap.pathSans.map((san, at) => `${number(from + at, !at)}${san}`).join(" ");
+    const move = `${number(ply, !path)}${gap.moveSan}`;
+    const check = readOnly ? "" : html`<label class="coverage-gap-select"><input type="checkbox" class="coverage-gap-check" data-index="${i}" aria-label="Select ${path} ${move}" /></label>`;
+    return html`<div class="coverage-gap${readOnly ? " is-readonly" : ""}" data-index="${i}">${check}<button type="button" class="coverage-gap-body" data-gap="${i}" title="Show on the board"><span class="coverage-gap-path">${path} <b class="coverage-gap-move" data-mt="${encodeLine(gap.fen, [gap.moveUci])}" data-p="0">${move}</b></span>${gap.kind === "missing_reply" ? html`<span class="coverage-gap-meta">No reply</span>` : ""}<b class="coverage-gap-impact">${pct(gap.impact)}</b><span class="coverage-gap-track"><i style="width:${gap.impact * 100}%"></i></span></button></div>`;
   }
   function gapRows(readOnly) {
-    let markup = readOnly ? "" : html`<div class="coverage-complete-bar"><label class="coverage-selall"><input type="checkbox" id="coverage-selectall" />Select all</label><button type="button" class="btn primary" id="coverage-complete" data-testid="coverage-complete" disabled>Preview replies</button></div>`;
-    markup = html`${markup}${result.gaps.map((gap, i) => {
-      const path = gap.pathSans.join(" ") || "Start";
-      const state = gap.kind === "missing_reply" ? "No reply" : "Missing branch";
-      const check = readOnly ? "" : html`<label class="coverage-gap-select"><input type="checkbox" class="coverage-gap-check" data-index="${i}" aria-label="Select ${path + " " + gap.moveSan}" /></label>`;
-      return html`<div class="coverage-gap${readOnly ? " is-readonly" : ""}" data-index="${i}">${check}
-        <button type="button" class="coverage-gap-body" data-gap="${i}" title="Preview this opponent move"><span class="coverage-gap-path">${path}</span><span class="coverage-gap-line"><b class="coverage-gap-move" data-mt="${encodeLine(gap.fen, [gap.moveUci])}" data-p="0">${gap.moveSan}</b><span class="coverage-gap-meta">${state}</span><b class="coverage-gap-impact">${pct(gap.impact)}</b></span><span class="coverage-gap-track"><i style="width:${gap.impact * 100}%"></i></span></button></div>`;
-    })}`;
-    return markup;
+    const bar = readOnly ? "" : html`<div class="coverage-complete-bar"><label class="coverage-selall"><input type="checkbox" id="coverage-selectall" />Select all</label><button type="button" class="btn primary" id="coverage-complete" data-testid="coverage-complete" disabled>Preview replies</button></div>`;
+    return html`${bar}${result.gaps.map((gap, i) => gapRow(gap, i, readOnly))}${result.omittedGapCount ? html`<p class="coverage-more">${result.omittedGapCount} rarer not listed</p>` : ""}`;
   }
   // Before the first position the only thing to report is the Maia cold init
   // itself (it fetches ~46 MB), which must show up here instead of leaving the
@@ -150,9 +140,7 @@ export function createCoverageController({
     if (!el) return;
     const badge = document.getElementById("build-coverage-count");
     if (badge) {
-      // The tab's count is what is left to prepare: the gaps the last scan
-      // found, which the one line above them spells out ("2 missing replies ·
-      // 1 missing branch") so a bare number never stands alone.
+      // The tab's count is what is left to prepare: the gaps the last scan found.
       const n = result ? result.totalGapCount || 0 : 0;
       badge.hidden = !n;
       badge.textContent = String(n);
@@ -161,6 +149,7 @@ export function createCoverageController({
       badge.setAttribute("aria-label", text);
     }
     const c = getContext();
+    paintedFor = c.build?.repertoire_id ?? null;
     let body = "";
     if (!c.build) body = "";
     else if (active && !(active.quiet && result)) body = html`<div class="coverage-live" role="status" aria-live="polite">${liveText()}</div>`;
