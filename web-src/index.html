@@ -19,8 +19,6 @@
     <svg width="0" height="0" class="glyph-sprite" aria-hidden="true">
       <symbol id="g-pawn"><path class="g-solid" d="M10 3.2a3.3 3.3 0 0 1 2 5.9h1.9v1.7h-2c.2 2.7 1.1 4.2 3.6 6.2v3.2H4.5V17c2.5-2 3.4-3.5 3.6-6.2h-2V9.1H8a3.3 3.3 0 0 1 2-5.9z"/><path class="g-ink g-m-turn" style="--at: 19px 7px" d="M19 4v6M16 7h6"/></symbol>
       <symbol id="g-import"><path d="M4 14.5v3.7A1.8 1.8 0 0 0 5.8 20h12.4a1.8 1.8 0 0 0 1.8-1.8v-3.7"/><path class="g-ink g-m-down" d="M12 3.5v11M7.5 10.3l4.5 4.5 4.5-4.5"/></symbol>
-      <symbol id="g-scan"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.2" opacity=".55"/><g class="g-ink g-m-spin"><path class="g-solid" opacity=".28" stroke="none" d="M12 12V3.5A8.5 8.5 0 0 1 19.4 7.75z"/><path d="M12 12V3.5"/></g><circle class="g-ink g-solid" cx="12" cy="12" r=".9"/></symbol>
-      <symbol id="g-paste"><path d="M9 5.5H6.5A1.5 1.5 0 0 0 5 7v12a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V7a1.5 1.5 0 0 0-1.5-1.5H15"/><rect x="9" y="3.5" width="6" height="4" rx="1"/><path class="g-ink g-m-down" d="M12 10.5V17M9.3 14.4 12 17l2.7-2.6"/></symbol>
       <symbol id="g-copy"><path d="M8.5 16.5H6A1.5 1.5 0 0 1 4.5 15V6A1.5 1.5 0 0 1 6 4.5h7A1.5 1.5 0 0 1 14.5 6v1"/><g class="g-ink g-m-out"><rect x="9" y="8" width="10.5" height="12" rx="1.5"/><path d="M12 12h4.5M12 15.5h4.5"/></g></symbol>
       <symbol id="g-again"><g class="g-ink g-m-spin"><path d="M18.9 9.2A7.5 7.5 0 1 0 19.5 12"/><path d="M19.7 4.7v4.6h-4.6"/></g></symbol>
       <symbol id="g-play"><path class="g-ink g-solid g-m-right" d="M7.5 5v14L19 12z"/></symbol>
@@ -103,11 +101,11 @@
       <div class="boot-hold" id="boot-hold" data-testid="boot-hold" role="status" hidden>
         <p>Waking the server…</p>
       </div>
-      <section class="view is-active" id="view-dashboard" data-testid="view-dashboard">
+      <section class="view is-active" id="view-dashboard" data-testid="view-dashboard" data-boot>
         <div class="lib">
           <header class="page-head">
             <h1>Library</h1>
-            <p class="guest-note" id="guest-note" data-testid="guest-note" hidden><button type="button" class="auth-link" id="guest-note-signup">Keep past 30 days</button><button type="button" class="guest-note-x" id="guest-note-x" aria-label="Dismiss">×</button></p>
+            <p class="guest-note" id="guest-note" data-testid="guest-note" hidden><button type="button" class="auth-link" id="guest-note-signup" title="Guest work is kept for 30 days">Sign up to keep this</button><button type="button" class="guest-note-x" id="guest-note-x" aria-label="Dismiss">×</button></p>
             <button type="button" class="page-head-btn" id="library-search-toggle" aria-controls="lib-filter-search" aria-expanded="false" aria-label="Search repertoires" title="Search repertoires"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></svg></button>
             <button type="button" class="page-head-btn" id="library-add" aria-haspopup="menu" aria-label="Add to library" title="Add to library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
           </header>
@@ -129,8 +127,8 @@
                 </label>
                 <button type="button" class="lib-search-cancel" id="lib-search-cancel">Cancel</button>
                 <span class="lib-actions" id="library-actions">
-                  <button class="btn tool" id="dashboard-import-pgn" data-testid="dashboard-import-pgn"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-import"/></svg><span class="tip">Import PGN</span></button>
-                  <button class="btn tool" id="dashboard-new-rep" data-testid="dashboard-new-rep"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-pawn"/></svg><span class="tip">New repertoire</span></button>
+                  <button class="btn" id="dashboard-import-pgn" data-testid="dashboard-import-pgn" title="Import PGN">Import</button>
+                  <button class="btn" id="dashboard-new-rep" data-testid="dashboard-new-rep" title="New repertoire">New</button>
                 </span>
               </header>
               <div class="lib-cols" id="lib-cols" aria-hidden="true" data-ui><span>Repertoire</span><span>Recall</span><span>Queue</span><span></span></div>
@@ -276,7 +274,7 @@
                    dissolves into the panel, phone.css). -->
               <div class="phone-sheet" id="analyze-open">
                   <div class="sheet-bar">
-                    <b>Games</b>
+                    <b>Open a game</b>
                     <button type="button" class="sheet-done" data-sheet-close>Done</button>
                   </div>
                   <!-- One button at the bottom of the screen holds every way a
@@ -357,6 +355,7 @@
             <div class="panel-head" id="build-rep-header">
               <button class="btn icon phone-back" type="button" data-mirror='.nav-item[data-view="dashboard"]' aria-label="Library" title="Library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
               <div class="rep-title"><h1 class="rep-name" id="build-rep-name" data-testid="build-rep-name">No repertoire open</h1><button type="button" id="build-atlas" class="rep-route-mark" aria-label="Open repertoire atlas" title="Open repertoire atlas" aria-haspopup="dialog" hidden></button><span class="build-opening" id="build-opening" hidden></span><span class="build-sync" id="build-sync-head" aria-live="polite" hidden></span><span class="build-ply" id="build-head-ply" aria-live="polite"></span></div>
+              <button type="button" class="btn onward rep-train" id="build-train" data-testid="build-train" title="Train this repertoire" hidden>Train</button>
               <button class="btn icon row-menu-btn rep-menu-btn" id="build-menu" data-testid="build-menu" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><span class="bm-dots" aria-hidden="true">⋯</span><span class="bl">More</span></button>
             </div>
             <!-- A phone's sheet under the board: its tabs end in the engine switch, and
@@ -403,7 +402,6 @@
                   <span class="pf-row-label" id="explorer-engine-label">Engine</span>
                   <button type="button" class="pf-switch" id="explorer-engine-toggle" data-testid="open-engine-widget-build" role="switch" aria-checked="false" aria-labelledby="explorer-engine-label"><span class="pf-knob"></span></button>
                 </span>
-                <button type="button" class="btn tool inspector-scan" id="coverage-run" data-testid="coverage-run" hidden><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-scan"/></svg><span class="tip">Scan</span></button>
                 <!-- The open tab's settings and its one-sentence scope: a popover
                      under the options button, a sheet on a phone. -->
                 <div class="dock-tools" id="build-dock-tools" role="dialog" aria-label="Panel options" popover>
@@ -439,7 +437,6 @@
                   <div class="explorer-rows" id="explorer-rows"></div>
                 </div>
                 <div class="inspector-panel" id="coverage-drawer" data-testid="coverage-drawer" role="tabpanel" aria-labelledby="build-tool-coverage" hidden>
-                  <div data-unlock-place="build-coverage" hidden></div>
                   <div class="job-dock" id="coverage-job-dock" data-testid="coverage-job-dock"></div>
                   <div class="coverage-gaps" id="coverage-gaps"></div>
                 </div>
@@ -506,7 +503,7 @@
                   <button type="button" class="train-tab" data-pane="play" aria-pressed="false" data-testid="train-tab-play">Practice</button>
                 </div>
                 <section class="train-row" data-row="smart">
-                  <h3 class="visually-hidden" aria-level="2">Due queue</h3>
+                  <h3 class="visually-hidden" aria-level="2">Round</h3>
                   <button class="btn disc train-row-go skeleton-control" id="start-train" data-testid="start-train" data-action="start" type="button" inert>Start</button>
                   <div class="train-row-text">
                     <span class="train-row-title" id="train-due-meta"><span class="skeleton-text" aria-hidden="true">0 moves</span></span>
@@ -517,22 +514,15 @@
                         <button type="button" class="pf-switch" id="train-blitz-toggle" role="switch" aria-checked="false" aria-labelledby="train-blitz-label" data-testid="train-blitz-toggle"><span class="pf-knob"></span></button>
                       </span>
                     </div>
-                    <div class="train-outlook" id="train-outlook"><span class="skeleton-text" aria-hidden="true">Schedule</span></div>
+                    <span class="train-row-meta" id="train-outlook"></span>
                   </div>
                   <ul class="train-due-next" id="train-due-next" data-testid="train-due-next" aria-label="Next due cards" hidden></ul>
                   <p class="train-row-error" id="train-due-error" role="alert" hidden></p>
                   <button type="button" class="btn sm train-row-retry" id="train-due-retry" data-reload hidden>Retry</button>
                 </section>
-                <section class="train-row" data-row="all_lines">
-                  <button class="btn disc train-row-go skeleton-control" id="start-rehearse" data-testid="start-rehearse" type="button" inert>Start</button>
-                  <div class="train-row-text">
-                    <h3 class="train-row-title" aria-level="2">Rehearse</h3>
-                    <span class="train-row-meta" id="train-rehearse-meta"><span class="skeleton-text" aria-hidden="true">0 moves</span></span>
-                  </div>
-                  <div class="train-row-opts">
-                    <button type="button" class="train-chip skeleton-control" id="train-rehearse-scope" data-testid="train-rehearse-scope" aria-haspopup="listbox" inert><span>Repertoire</span><svg class="train-chip-chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button>
-                    <button type="button" class="btn sm" id="restart-rehearse" hidden>Start over</button>
-                  </div>
+                <section class="train-rehearse" data-row="all_lines">
+                  <button class="btn onward skeleton-control" id="start-rehearse" data-testid="start-rehearse" type="button" title="Every move, from the start" inert>Rehearse</button>
+                  <button type="button" class="btn sm" id="restart-rehearse" hidden>Start over</button>
                   <p class="train-row-error" id="train-rehearse-error" role="alert" hidden></p>
                 </section>
                 <section class="train-row" data-row="play">
@@ -552,7 +542,6 @@
               </section>
 
               <section class="tcard train-progress-panel" id="train-progress-panel" hidden>
-                <p class="train-hint-line" id="train-hint-line" hidden></p>
                 <button class="train-line-path" id="train-line-path" type="button" aria-expanded="false" hidden></button>
                 <div class="train-play-trail" id="train-play-trail" data-testid="train-play-trail" hidden></div>
                 <div class="train-session-meta">
@@ -561,18 +550,19 @@
               </section>
 
               <section class="tcard train-summary" id="train-summary" hidden data-testid="train-summary">
+                <p class="train-streak" id="train-summary-streak" data-testid="train-streak" hidden></p>
                 <h3 class="train-summary-title" id="train-summary-title"></h3>
                 <p class="sum-line" id="train-summary-stats"></p>
-                <div class="delta" id="train-summary-delta"></div>
                 <p class="train-summary-foot" id="train-summary-foot"></p>
                 <div class="train-missed-recap" id="train-summary-recap" hidden></div>
                 <div class="train-summary-actions">
-                  <button class="btn primary" id="train-summary-new" data-testid="train-again" type="button">Again</button>
-                  <button class="btn" id="train-summary-missed" data-testid="train-missed" type="button" hidden>Drill missed</button>
-                  <button class="btn" id="train-summary-extend" type="button" hidden>Add moves</button>
+                  <button class="btn" id="train-summary-next" data-testid="train-next" type="button" hidden></button>
+                  <button class="btn" id="train-summary-again" data-testid="train-again" type="button" hidden></button>
                   <button class="btn" id="play-analyze" data-testid="play-analyze" type="button" hidden>Analyze game</button>
-                  <button class="btn train-link" id="train-summary-home" type="button">Back to Train</button>
+                  <button class="btn" id="train-summary-extend" type="button" hidden>Add moves</button>
+                  <button class="btn" id="train-summary-home" data-testid="train-done" type="button">Done</button>
                 </div>
+                <button type="button" class="auth-link train-keep" id="train-summary-keep" data-testid="train-keep" title="Guest work is kept for 30 days" hidden>Sign up to keep this</button>
                 <div class="train-recent" id="train-recent" hidden></div>
               </section>
             </div>
@@ -592,12 +582,11 @@
                 <button type="button" class="btn sm" id="games-source-add" data-testid="games-source-add" title="Add Games source" aria-label="Add Games source"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
               </div>
               <label class="inline-field" for="replay-count">
-                <span>Sample</span>
-                <select id="replay-count">
-                  <option value="10" selected>last 10</option>
-                  <option value="20">last 20</option>
-                  <option value="30">last 30</option>
-                  <option value="50">last 50</option>
+                <select id="replay-count" aria-label="How many games">
+                  <option value="10" selected>Last 10</option>
+                  <option value="20">Last 20</option>
+                  <option value="30">Last 30</option>
+                  <option value="50">Last 50</option>
                 </select>
               </label>
               <button class="btn tool" id="lichess-compare-btn" data-testid="lichess-compare"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-again"/></svg><span class="tip">Check games</span></button>
@@ -687,7 +676,7 @@
               <span class="spacer"></span>
               <button class="btn tool" id="teams-new" data-testid="teams-new"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-team"/></svg><span class="tip">New team</span></button>
             </header>
-            <label class="search-field" for="teams-search">
+            <label class="search-field" for="teams-search" hidden>
               <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></svg>
               <input id="teams-search" type="search" aria-label="Search your teams" placeholder="Search your teams" autocomplete="off" />
             </label>
@@ -741,7 +730,7 @@
           <section class="team-empty first-state" hidden>
             <div class="first-ask">
               <h2 id="team-empty-title"></h2>
-              <button type="button" class="btn primary onward lg" id="team-empty-signin" data-testid="team-empty-signin" hidden>Create account</button>
+              <button type="button" class="btn primary onward lg" id="team-empty-signin" data-testid="team-empty-signin" hidden>Sign up</button>
               <button type="button" class="btn primary onward lg" id="team-empty-new" data-testid="team-empty-new" hidden>New team</button>
             </div>
           </section>
@@ -874,9 +863,9 @@
                   <span class="pf-row-label">Preset</span>
                 </span>
                 <div class="appearance-preset-actions">
-                  <button type="button" class="btn tool" id="settings-appearance-copy"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-copy"/></svg><span class="tip">Copy</span></button>
-                  <button type="button" class="btn tool" id="settings-appearance-import"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-paste"/></svg><span class="tip">Paste</span></button>
-                  <button type="button" class="btn tool" id="settings-appearance-reset"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#g-again"/></svg><span class="tip">Reset</span></button>
+                  <button type="button" class="btn" id="settings-appearance-copy">Copy</button>
+                  <button type="button" class="btn" id="settings-appearance-import">Paste</button>
+                  <button type="button" class="btn" id="settings-appearance-reset">Reset</button>
                 </div>
               </div>
             </section>
@@ -1059,7 +1048,7 @@
                 <button type="button" class="pf-switch" id="settings-engine-analyze" role="switch" aria-checked="false" aria-labelledby="settings-engine-analyze-label"><span class="pf-knob"></span></button>
               </div>
             </section>
-            <a class="auth-link settings-source" href="/source" target="_blank" rel="noopener">Source and licences</a>
+            <a class="auth-link settings-source" href="/source" target="_blank" rel="noopener">Source and licenses</a>
           </div>
         </div>
       </section>

@@ -3,9 +3,8 @@ import { nodeMenuHeading } from "./node-menu.js";
 // Command palette (Ctrl/Cmd+K). Pure ranking lives here so vitest can drive
 // it without the DOM; createCommandPalette wires the overlay.
 
-// Single naming table shared with the rail/tabbar (index.html), listed in the
-// rail's order so the empty-query palette reads like the sidebar: the label is
-// what the nav shows, and `keywords` keeps older/alternate names searchable as
+// Single naming table shared with the rail/tabbar (index.html), in the rail's
+// order: the label is what the nav shows, and `keywords` keeps older/alternate names searchable as
 // aliases so nobody has to remember a second set of names. `section` narrows
 // Replay's two sections (Games vs Scout) into explicit entries.
 export const PALETTE_VIEWS = [
@@ -67,7 +66,8 @@ export function buildPaletteItems({ repertoires = [], noteMove = null } = {}) {
     keywords: [rep.name, rep.color].filter(Boolean),
     group: "Repertoires",
   }));
-  return [...views, ...(noteMove ? [noteItem(noteMove)] : []), ...actions, ...reps];
+  // The rail already holds the views: what it lacks comes first.
+  return [...(noteMove ? [noteItem(noteMove)] : []), ...reps, ...actions, ...views];
 }
 
 function haystack(item) {
@@ -118,13 +118,13 @@ export function paletteScrollTop({ boxTop, boxHeight, itemTop, itemHeight, scrol
   return top;
 }
 
-// Native 16px stroke icons matching the left rail.
+// Stroke icons: a view wears the one it has in the left rail.
 const PALETTE_ICONS = {
-  "view:dashboard": '<path d="M4 5h16M4 10h16M4 15h10M4 20h10"/>',
-  "view:build": '<path d="M5 18V6m0 6h7m0-4h7M12 16h7M12 8v8"/>',
-  "view:analyze": '<path d="M4 17l5-6 4 3 7-9"/><circle cx="20" cy="5" r="1.4"/>',
-  "view:train": '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
-  "view:replay:games": '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>',
+  "view:dashboard": '<path d="M4 4h4v16H4zM10 4h4v16h-4zM16.5 4.8l3.7-1 3.3 15.4-3.7.9z" transform="scale(.92) translate(1 1)"/>',
+  "view:build": '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M6 12h4a6 6 0 0 0 6 0"/>',
+  "view:analyze": '<path d="M3 20h18"/><path d="M5 16l4-5 3 3 6-8"/><circle cx="18" cy="6" r="1.2"/>',
+  "view:train": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/>',
+  "view:replay:games": '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',
   "view:replay:scout": '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2M11 8v6M8 11h6"/>',
   "view:teams": '<circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14c2.4 0 4 1.4 4.5 4"/>',
   "view:settings": '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',

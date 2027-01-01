@@ -27,14 +27,25 @@ it("reviews a paste of several games as a batch, with no error to correct", asyn
   expect(h.orientAnalysisFromPgn).not.toHaveBeenCalled();
   expect(h.runAnalysis).toHaveBeenCalledWith({ mode: "multi" });
 });
-it("reviews a paste, and leaves typing to the live sync", async () => {
+it("reviews a paste or a game typed to its result, and leaves moves still being typed to the live sync", async () => {
   vi.useFakeTimers();
   try {
     const h = harness("1. e4 e5 *");
     bindPgnInput(h);
-    expect(Object.keys(h.listeners)).toEqual(["paste"]);
-    h.listeners.paste(); await vi.runAllTimersAsync();
+    const type = async (text, at = text.length) => {
+      h.input.value = text; h.input.selectionStart = at;
+      h.listeners.input({ inputType: "insertText" }); await vi.runAllTimersAsync();
+    };
+    await type("1. e4 e5");
+    await type("1. e4 e5 1-0", 5);
+    expect(h.loadPgnIntoAnalyze).not.toHaveBeenCalled();
+    const paste = { clipboardData: { getData: () => "[Event \"B\"]\n\n1. d4 d5 1-0" }, preventDefault: vi.fn() };
+    h.listeners.paste(paste); h.listeners.input({ inputType: "insertFromPaste" }); await vi.runAllTimersAsync();
     expect(h.loadPgnIntoAnalyze).toHaveBeenCalledTimes(1);
+    expect(paste.preventDefault).toHaveBeenCalled();
+    expect(h.loadPgnIntoAnalyze.mock.calls[0][0]).toBe("[Event \"B\"]\n\n1. d4 d5 1-0");
+    await type("1. e4 e5 1-0");
+    expect(h.loadPgnIntoAnalyze).toHaveBeenCalledTimes(2);
     expect(h.runAnalysis).toHaveBeenCalledWith({});
   } finally { vi.useRealTimers(); }
 });

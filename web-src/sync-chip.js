@@ -12,11 +12,11 @@ const SYNC_CHIP_VARIANTS = {
   blocked: { cls: "is-error", text: "Sign in to save edits" },
 };
 
-// On Train the debounce between answers is the usual state, so it says nothing.
+// On Train an answer saves itself: the chip speaks only when one could not.
 export function syncChipVariant(state, scope = "repertoire") {
   const base = SYNC_CHIP_VARIANTS[state] || SYNC_CHIP_VARIANTS.saved;
   if (scope !== "training") return base;
-  return { ...base, text: { dirty: "", blocked: "Sign in to save progress" }[state] ?? base.text };
+  return { ...base, text: { saved: "", dirty: "", syncing: "", blocked: "Sign in to save progress" }[state] ?? base.text };
 }
 
 export function renderSyncChip(el, state, scope = "repertoire") {

@@ -1,7 +1,7 @@
 import { wasDeleted } from "./core/account-deletion.js";
 import { historyKey as keyFor } from "./account-keys.js";
-// Completed Train runs of every mode (Due queue, Rehearse, Practice; Blitz is a
-// flag on a Due run), kept in this browser and scoped to the
+// Completed Train runs of every mode (Drill, Rehearsal, Practice; Blitz is a
+// flag on a Drill), kept in this browser and scoped to the
 // signed-in owner. One JSON document per account, newest first by finish time,
 // with two hard bounds: 100 runs and 96 KiB of the serialized document
 // (wrapper and separators included). A run that does not fit is not saved and
@@ -31,7 +31,8 @@ function browserStorage() {
   try { return globalThis.localStorage || null; } catch { return null; }
 }
 
-export const RUN_MODES = ['smart', 'all_lines', 'play'];
+export const MODE_NAMES = { smart: 'Drill', all_lines: 'Rehearsal', play: 'Practice' };
+export const RUN_MODES = Object.keys(MODE_NAMES);
 
 function isRun(run) {
   return !!run && typeof run.id === 'string' && run.id.length > 0 &&

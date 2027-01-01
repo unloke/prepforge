@@ -8,7 +8,7 @@ import { glyph } from "../glyph.js";
 // tray, so it opens and closes from the keyboard like any button; hidden while
 // the list is empty.
 
-const COLOR_LABEL = { white: "as White", black: "as Black", both: "both colours" };
+const COLOR_LABEL = { white: "as White", black: "as Black", both: "both colors" };
 
 export function relativeTime(then, now = Date.now()) {
   const minutes = Math.round((now - then) / 60000);

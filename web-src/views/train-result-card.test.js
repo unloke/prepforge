@@ -3,7 +3,7 @@
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
-import { healthDelta, playResult, smartResult, streakAfterToday } from "../train-result.js";
+import { playResult, smartResult, streakAfterToday } from "../train-result.js";
 
 const shell = readFileSync(new URL("../train-shell.css", import.meta.url), "utf8");
 const markup = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -15,8 +15,9 @@ const queue = (...cards) => cards.map((ids) => ({ targets: ids.map((node_id) => 
 it("a queue counts the moves it reached, skipped ones included", () => {
   const result = smartResult({ queue: queue(["a"], ["b"], ["c", "d"], ["e"]), cardIndex: 4, healthBefore: null },
     { correct: 2, mistakes: 1, skipped: 2 }, null, { current: 31 });
-  expect(result.cells).toEqual([[5, "moves"], ["67%", "first try"], [31, "day streak"], [2, "skipped"]]);
-  expect(result.title).toBe("Queue complete");
+  expect(result.cells).toEqual([[5, "moves"], ["67%", "first try"]]);
+  expect(result.streak).toEqual({ days: 31, grew: false });
+  expect(result.title).toBe("Round done");
 });
 
 it("counts a move once however many cards asked it: a demonstration and its recall are one move", () => {
@@ -30,20 +31,20 @@ it("a session of only new moves counts what it taught instead of an empty score"
   expect(result.cells).toEqual([[4, "new moves learned"]]);
 });
 
-it("never shows more than four cells", () => {
-  const result = smartResult({ queue: queue(["n0"], ["n1"], ["n2"], ["n3"], ["n4"], ["n5"]), cardIndex: 6 }, { correct: 5, mistakes: 1, skipped: 1, learned: 2 }, null, { current: 3 });
-  expect(result.cells).toHaveLength(4);
+it("says what the run mastered, once there is a before and an after to compare", () => {
+  const run = { queue: queue(["n0"], ["n1"]), cardIndex: 2, healthBefore: { mastered: 3 } };
+  expect(smartResult(run, { correct: 2 }).cells).toEqual([[2, "moves"], ["100%", "first try"]]);
+  expect(smartResult(run, { correct: 2 }, { health: { mastered: 5 } }).cells.at(-1)).toEqual([2, "newly mastered"]);
+  expect(smartResult(run, { correct: 2 }, { health: { mastered: 3 } }).cells).toHaveLength(2);
 });
 
-it("hides what changed until there is a before and an after to compare", () => {
-  expect(smartResult({ queue: queue(["n0"], ["n1"], ["n2"], ["n3"]), cardIndex: 4, healthBefore: null }, { correct: 4 }).delta).toBeNull();
-  const before = { mastered: 0, learning: 1, due: 1, weak: 1, untrained: 2 };
-  const after = { health: { mastered: 1, learning: 1, due: 0, weak: 1, untrained: 2 }, outlook: { tomorrow: 2 } };
-  const delta = String(smartResult({ queue: queue(["n0"], ["n1"], ["n2"], ["n3"]), cardIndex: 4, healthBefore: before }, { correct: 4 }, after).delta);
-  expect(delta).toContain("Mastered 1");
-  expect(delta).toContain("Due 0");
-  expect(delta).not.toContain("Learning");
-  expect(healthDelta(before, before)).toBeNull();
+it("leads to one next step: the misses, else the next round, else nothing", () => {
+  const run = { queue: queue(["n0"]), cardIndex: 1, repertoireId: "r1" };
+  const waiting = { next_session: { targets: 8, new: 2 } }, clear = { next_session: { targets: 8, polish: 2 } };
+  expect(smartResult({ ...run, missedNodeIds: ["n0"] }, { mistakes: 1 }, waiting).next).toMatchObject({ action: "missed", label: "Drill missed (1)", repertoireId: "r1", targets: ["n0"] });
+  expect(smartResult(run, { correct: 1 }, waiting).next).toMatchObject({ action: "round", label: "Next round", title: "8 moves", repertoireId: "r1" });
+  expect(smartResult({ ...run, mixed: true }, { correct: 1 }, waiting).next.repertoireId).toBeNull();
+  expect(smartResult(run, { correct: 1 }, clear).next).toBeNull();
 });
 
 it("today counts toward the day streak before the server has answered", () => {

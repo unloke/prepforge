@@ -30,7 +30,7 @@
   }
   /* A zero streak is not news on the one line the phone has. */
   #view-dashboard .today-streak[data-count="0"] { display: none; }
-  #view-dashboard .today-flame { width: 20px; height: 20px; vertical-align: -4px; }
+  #view-dashboard .streak-flame { width: 20px; height: 20px; vertical-align: -4px; }
   #view-dashboard .today-more:empty { display: none; }
   #view-dashboard .today-body:has(> .today-more:empty) .today-queue { grid-row: 1 / -1; align-self: center; }
   #view-dashboard:has(.lib-list.is-empty:not(:has(.lib-no-match))) #library-search-toggle { display: none; }
@@ -68,7 +68,7 @@
   #view-dashboard .lib-actions,
   #view-dashboard .lib:not([data-search-open]) .lib-list :is(.search-field, .lib-search-cancel) { display: none; }
   /* Nothing to filter yet (the empty card carries its own actions): no row. */
-  #view-dashboard .lib:not([data-search-open]) .lib-list.is-empty:not(:has(.lib-no-match)) .card-head { display: none; }
+  #view-dashboard .lib:is(:not([data-many]), :not([data-search-open]):has(.lib-list.is-empty:not(:has(.lib-no-match)))) .card-head { display: none; }
   #view-dashboard .lib-list .search-field { grid-area: search; width: 100%; margin: 0; }
   @media (prefers-reduced-motion: no-preference) {
     #view-dashboard .lib-list :is(.search-field, .lib-search-cancel) {

@@ -4,12 +4,12 @@ import { createLibraryNext } from "./library-next.js";
 const FEN = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
 const renderers = { parseFenBoard: () => ({ e4: "P" }), pieceSvg: (piece) => `[${piece}]` };
 
-function setup(upcoming) {
+function setup(upcoming, kind = { due: 1 }) {
   const buttons = [{ dataset: { repertoireId: "r1", nodeId: "n1" }, addEventListener: (_, fn) => { buttons[0].click = fn; } }];
   const el = { hidden: true, innerHTML: "", querySelectorAll: () => (upcoming.length ? buttons : []) };
   vi.stubGlobal("document", { getElementById: () => el });
   const editRepertoire = vi.fn();
-  const next = createLibraryNext({ api: async () => ({ next_session: { upcoming } }), playerDayQuery: () => "local_date=2026-01-01&utc_offset=0", editRepertoire, renderers });
+  const next = createLibraryNext({ api: async () => ({ next_session: { ...kind, upcoming } }), playerDayQuery: () => "local_date=2026-01-01&utc_offset=0", editRepertoire, renderers });
   return { el, next, editRepertoire, buttons };
 }
 afterEach(() => vi.unstubAllGlobals());
@@ -23,6 +23,16 @@ describe("the Library's next positions", () => {
     expect(String(el.innerHTML)).toMatch(/King.*<small>1\.e4<\/small>/);
     buttons[0].click();
     expect(editRepertoire).toHaveBeenCalledWith("r1", "n1");
+  });
+
+  it("leaves out the start position, and every position once nothing is left to ask", async () => {
+    const row = { repertoire_id: "r1", node_id: "n1", repertoire_name: "My lines", color: "white", fen: FEN };
+    const start = setup([{ ...row, line: "" }]);
+    await start.next.load(() => true);
+    expect(start.el.hidden).toBe(true);
+    const done = setup([{ ...row, line: "1.e4" }], { polish: 1 });
+    await done.next.load(() => true);
+    expect(done.el.hidden).toBe(true);
   });
 
   it("takes no room when nothing is due, and ignores a reply for another account", async () => {

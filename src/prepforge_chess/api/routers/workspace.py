@@ -43,6 +43,7 @@ from prepforge_chess.services.workflows import (
     build_payload_for_viewer,
     delete_repertoire_and_archive_training,
 )
+from prepforge_chess.services.scheduler import MAX_IN_LEARNING
 from prepforge_chess.services.repertoire_export import RepertoireExportService
 from prepforge_chess.services.workspace_view import build_workspace_changes, build_workspace_payload
 from prepforge_chess.storage.repositories.settings import PLAYED_SESSIONS_KEY
@@ -115,8 +116,10 @@ def dashboard(
         "training_sessions": sessions,
         "due_reviews": due_reviews,
         "due_soon": due_soon,
-        "weak": weak_now,
-        "new_moves": counts.get("untrained", 0),
+        # What a round asks now, as the scheduler picks it: a weak move that
+        # recovered waits for its day, and new moves wait while enough are being learned.
+        "weak": counts.get("weak_now", 0),
+        "new_moves": min(counts.get("untrained", 0), max(0, MAX_IN_LEARNING - counts.get("in_learning", 0))),
         "streak": streak.as_view(
             settings.get(streak.STREAK_KEY),
             local_day,

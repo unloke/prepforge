@@ -22,7 +22,7 @@ describe("Recent analyses refresh ordering", () => {
   it.each(["success", "failure"])("an older %s cannot overwrite the post-save list", async (outcome) => {
     const old = deferred();
     const fresh = deferred();
-    const host = { setAttribute() {}, get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); }, querySelectorAll: () => [], querySelector: () => null };
+    const host = { setAttribute() {}, removeAttribute() {}, get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); }, querySelectorAll: () => [], querySelector: () => null };
     const deps = { paintShape: () => false, rememberShape: () => {}, ...asSlices({ pendingAnalysisDeletes: new Set() }), currentOwnerId: () => "owner", document: { getElementById: () => host }, shortDate: (iso) => String(iso || "").slice(0, 10),
       api: vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise) };
     const load = compile("async function loadAnalysisHistory(", deps, "let analysisHistorySeq = 0, historyFreshFor = null, historySaves = 0;");
@@ -91,7 +91,7 @@ describe("Library initial chunk failure", () => {
   it("replaces the spinner with an actionable error and can retry as a guest", async () => {
     const classes = new Set(["is-loading"]);
     const retry = { addEventListener: vi.fn() };
-    const host = { setAttribute() {}, get innerHTML() { return this._html ?? "spinner"; }, set innerHTML(value) { this._html = String(value); }, querySelector: () => retry };
+    const host = { setAttribute() {}, removeAttribute() {}, get innerHTML() { return this._html ?? "spinner"; }, set innerHTML(value) { this._html = String(value); }, querySelector: () => retry };
     const card = { classList: { toggle: (name, on) => on ? classes.add(name) : classes.delete(name) } };
     const view = { renderSignedOut: vi.fn(), loadDashboard: vi.fn() };
     const ensureDashboardView = vi.fn().mockRejectedValueOnce(new Error("chunk missing")).mockResolvedValue(view);
@@ -122,7 +122,7 @@ describe("Games asks for a name only while it has none", () => {
   it.each(["all", "none", "subset"])("%s with no linked accounts and no names", (linkedMode) => {
     const out = paint({ signedIn: true, lichessAccounts: [], settings: {} }, { linkedMode });
     expect(out.kind).toBe("name");
-    expect(out.tray).not.toContain("Self · all linked");
+    expect(out.tray).not.toContain("You · ");
   });
   it("a reload asks at once where the last visit asked, and waits where it showed games", () => {
     expect(paint({ signedIn: true }, {}, {}).kind).toBe("name");
@@ -174,7 +174,7 @@ describe("Navigation during boot", () => {
   it("switchView marks only non-URL navigation before the workspace URL is ready", () => {
     const start = source.indexOf("function switchView(");
     const body = source.slice(start, source.indexOf("\n", start + 60));
-    expect(source.slice(start, start + 200)).toMatch(/if \(!fromUrl && !workspaceUrlReady\) navigatedDuringBoot = true;/);
+    expect(source.slice(start, start + 240)).toMatch(/if \(!fromUrl && !workspaceUrlReady\) navigatedDuringBoot = true;/);
     expect(body).toContain("fromUrl");
   });
 });

@@ -293,7 +293,7 @@ export function setBuildInspector(tool, { remember = true } = {}) {
   const engineSwitch = document.getElementById("explorer-engine-switch");
   if (dbs) dbs.hidden = tab !== "explorer";
   if (engineSwitch) engineSwitch.hidden = tab !== "explorer";
-  for (const id of ["coverage-scope", "coverage-depth", "coverage-run"]) {
+  for (const id of ["coverage-scope", "coverage-depth"]) {
     const el = document.getElementById(id);
     if (el) el.hidden = tab !== "coverage";
   }

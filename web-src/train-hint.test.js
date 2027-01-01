@@ -13,32 +13,32 @@ describe("teachWhy", () => {
   it("prefers the repertoire author's own annotated idea", () => {
     expect(teachWhy({
       fen_before: START, expected_uci: "e2e4", expected_san: "e4",
-      hint: { annotated: true, strategy: "Grab the centre before c5." },
-    }, "fallback")).toBe("Grab the centre before c5.");
+      hint: { strategy: "Grab the center before c5." },
+    }, "fallback")).toBe("Grab the center before c5.");
   });
 
-  it("describes the move itself when the annotation is generic", () => {
+  it("describes the move itself when it has no note", () => {
     const why = teachWhy({
       fen_before: START, expected_uci: "e2e4", expected_san: "e4",
-      hint: { annotated: false, strategy: "Follow your preparation" },
+      hint: { strategy: "", piece: "Move the pawn" },
     }, "fallback");
-    expect(why).toBe("Takes the centre.");
+    expect(why).toBe("Takes the center.");
   });
 
-  it("falls back to the server's strategy when the board says nothing", () => {
+  it("takes the fallback when the board says nothing", () => {
     expect(teachWhy({
       fen_before: START, expected_uci: "a2a3", expected_san: "a3",
-      hint: { annotated: false, strategy: "Prepare b4." },
-    }, "fallback")).toBe("Prepare b4.");
+      hint: { strategy: "" },
+    }, "fallback")).toBe("fallback");
   });
 });
 
 describe("trainTeachLine", () => {
   it("drops the phase coach's canned tip and keeps a position-specific one", () => {
     const prompt = { fen_before: START, expected_uci: "e2e4", expected_san: "e4", hint: {} };
-    expect(trainTeachLine(prompt, { tip: "Develop your pieces.", generic: true })).toBe("Takes the centre.");
+    expect(trainTeachLine(prompt, { tip: "Develop your pieces.", generic: true })).toBe("Takes the center.");
     expect(trainTeachLine(prompt, { tip: "This stops ...d5.", generic: false }))
-      .toBe("Takes the centre. This stops ...d5.");
+      .toBe("Takes the center. This stops ...d5.");
   });
 });
 

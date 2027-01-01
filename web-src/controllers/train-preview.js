@@ -58,7 +58,7 @@ export function createTrainPreview(api) {
 }
 
 const HOME_CONTROL_IDS = [
-  "start-train", "train-due-scope", "start-rehearse", "train-rehearse-scope",
+  "start-train", "train-due-scope", "start-rehearse",
   "start-play", "train-play-reps", "feeling-lucky",
 ];
 
@@ -84,7 +84,7 @@ export function paintTrainStartLoading(busy) {
 }
 
 export function paintTrainListingDependentLoading(busy) {
-  for (const id of ["start-train", "train-due-scope", "start-rehearse", "train-rehearse-scope"]) skeletonControl(document.getElementById(id), busy);
+  for (const id of ["start-train", "train-due-scope", "start-rehearse"]) skeletonControl(document.getElementById(id), busy);
 }
 
 export function paintTrainListingLoading(owner, scope, retrying = false, practiceUsable = false) {
@@ -111,12 +111,9 @@ function previewShapeKey(owner, scope) {
   return `${previewPrefix(owner || "guest")}${encodeURIComponent(scope || "mixed")}`;
 }
 
-const OUTLOOK_SHAPES = new Set(["none", "quiet", "lead", "lead-rest"]);
-
 function cleanShape(shape) {
   const upcoming = Number(shape?.upcoming);
-  return Number.isInteger(upcoming) && upcoming >= 0 && upcoming <= 5 && OUTLOOK_SHAPES.has(shape?.outlook)
-    ? { outlook: shape.outlook, upcoming, mixed: shape.mixed === true } : null;
+  return Number.isInteger(upcoming) && upcoming >= 0 && upcoming <= 5 ? { upcoming, mixed: shape.mixed === true } : null;
 }
 
 export function readTrainPreviewShape(owner, scope) {
@@ -129,24 +126,15 @@ export function rememberTrainPreviewShape(owner, scope, shape) {
   try { localStorage.setItem(previewShapeKey(owner, scope), JSON.stringify(clean)); } catch { /* private mode */ }
 }
 
-const DEFAULT_PREVIEW_SHAPE = { outlook: "lead-rest", upcoming: 0 };
-
-function skeletonOutlookHtml(shape) {
-  return shape === "none" ? "" : '<span class="skeleton-text" aria-hidden="true">Schedule</span>';
-}
-
 export function paintTrainPreviewLoading(busy, shape = null) {
   const row = document.querySelector('#train-home [data-row="smart"]');
-  const outlook = document.getElementById("train-outlook");
   const meta = document.getElementById("train-due-meta");
   const list = document.getElementById("train-due-next");
   row?.setAttribute("aria-busy", String(busy));
-  outlook.setAttribute("aria-busy", String(busy));
   list.setAttribute("aria-busy", String(busy));
   if (!busy) return;
-  const known = shape || DEFAULT_PREVIEW_SHAPE;
-  outlook.innerHTML = skeletonOutlookHtml(known.outlook);
-  outlook.hidden = known.outlook === "none";
+  const known = shape || { upcoming: 0 };
+  document.getElementById("train-outlook").textContent = "";
   meta.innerHTML = '<span class="skeleton-text" aria-hidden="true">0 moves</span>';
   const rep = known.mixed ? html`<span class="train-due-rep"><span class="color-dot skeleton-dot"></span><span class="skeleton-text">Opening repertoire</span></span>` : "";
   list.innerHTML = html`${Array.from({ length: known.upcoming }, () => html`<li aria-hidden="true" class="train-due-line" inert><span class="un-kind skeleton-text">New move</span>${rep}<span class="train-due-pos skeleton-text">1.e4 e5</span></li>`)}`;

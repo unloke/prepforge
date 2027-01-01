@@ -116,7 +116,7 @@ describe("Repertoire atlas", () => {
     const view = readFileSync(new URL("./build.js", import.meta.url), "utf8");
     expect(view).toContain("openBuildAtlas(atlasOptions())");
     expect(view).toContain('document.getElementById("build-tool-coverage")?.click()');
-    expect(view).toContain('document.getElementById("coverage-run")?.click()');
+    expect(view).toContain('void scanCoverage()');
     expect(view).toContain("onTrainBranch(branchNodeId)");
   });
 

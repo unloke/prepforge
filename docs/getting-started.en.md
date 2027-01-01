@@ -4,7 +4,7 @@
 
 ## 1. Save a line
 
-In **Library**, choose White and **Your own moves**. Play `1. e4 e5 2. Nf3 Nc6 3. Bb5` and press **Start**. If you only played your opponent's move, the editor opens so you can add your reply.
+In **Library**, choose White and play `1. e4 e5 2. Nf3 Nc6 3. Bb5`, or pick **Ruy Lopez**. Check the name and press **Create**. The line opens in **Repertoire**, where you add more moves or press **Train**.
 
 Have a repertoire already? Use **Import PGN**. Study chapters that connect to the tree merge on import. Check the list of skipped chapters for missing starting positions.
 
@@ -14,7 +14,7 @@ In **Train**, choose a repertoire or mix your active ones.
 
 | Goal | Choose |
 | --- | --- |
-| Review the moves due today | **Drill** → **Due queue** |
+| Review the moves due today | **Drill** → play |
 | Work through one repertoire | **Rehearse** |
 | Play a game | **Practice** → Maia, Lichess Explorer or your repertoire |
 
@@ -30,7 +30,7 @@ Only games from your linked accounts can update your review schedule automatical
 
 ## 4. Prepare another reply
 
-In **Repertoire**, select `2.Nf3` and open **Coverage** → **Current branch** → **Scan**. Select a gap, then **Preview** → **Add & practice**. Leaving the branch clears the old selection.
+In **Repertoire**, select `2.Nf3` and open **Coverage** → **Current branch** → **Find gaps**. Select a gap, then **Preview** → **Add & practice**. Leaving the branch clears the old selection.
 
 - **Generate moves** extends a line. **Reply target** sets a weighted goal. Coverage estimates remaining gaps separately.
 - **Atlas** shows the main branches and preparation scores. Open it from the small tree beside the repertoire name.

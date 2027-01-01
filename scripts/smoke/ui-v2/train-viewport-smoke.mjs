@@ -113,39 +113,45 @@ async function runViewport(vp) {
       screen: document.getElementById("view-train").dataset.trainScreen,
       start: document.getElementById("start-train").textContent.trim(),
       meta: document.getElementById("train-due-meta").textContent.trim(),
-      outlookHidden: document.getElementById("train-outlook").hidden,
+      outlook: document.getElementById("train-outlook").textContent,
       history: (() => { const el = document.getElementById("train-history-open"); return !!el && el.getClientRects().length > 0; })(),
     }));
     check(empty.screen === "home", `Train opens on Home, got ${empty.screen}`);
     check(empty.start === "Open Repertoire", `an empty queue offers its fix, got ${JSON.stringify(empty.start)}`);
     check(empty.meta === "Nothing due", `an empty queue says so once, got ${JSON.stringify(empty.meta)}`);
-    check(empty.outlookHidden, "nothing scheduled shows no outlook");
+    check(empty.outlook === "", "nothing scheduled names no next review");
     check(empty.history, "History stays reachable with nothing to train");
   } finally {
     await emptyPage.close();
   }
 
-  // Nothing due, but reviews scheduled: one quiet line, not three zeros.
+  // Nothing to ask now: the day is done, no Start, and when the next review comes.
   const quietPage = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
   try {
     await quietPage.route("**/api/train/smart/summary**", (route) => route.fulfill({
       status: 200, contentType: "application/json",
-      body: JSON.stringify({ next_session: { cards: 1, weak: 0, due: 0, new: 1, polish: 0, resumed: 0, targets: 1 }, outlook: { now: 0, today: 0, week: 0, next: new Date(Date.now() + 3 * 86400000).toISOString() } }),
+      body: JSON.stringify({ next_session: { cards: 1, weak: 0, due: 0, new: 0, polish: 1, resumed: 0, targets: 1, upcoming: [] }, outlook: { now: 0, today: 0, week: 0, next: new Date(Date.now() + 3 * 86400000).toISOString() } }),
     }));
     await openTrain(quietPage);
-    await quietPage.locator("#train-outlook summary").click();
-    await quietPage.locator("#train-outlook .train-outlook-quiet").waitFor();
+    await quietPage.waitForFunction(() => document.getElementById("train-outlook").textContent);
     const quiet = await quietPage.evaluate(() => ({
-      cells: document.querySelectorAll("#train-outlook .train-outlook-lead, #train-outlook .train-outlook-rest").length,
-      text: document.querySelector(".train-outlook-quiet").textContent.trim(),
+      start: document.getElementById("start-train").getClientRects().length,
+      rehearse: document.getElementById("start-rehearse").getClientRects().length,
+      text: `${document.getElementById("train-due-meta").textContent} · ${document.getElementById("train-outlook").textContent}`,
     }));
-    check(quiet.cells === 0 && /^Nothing due · next in 3 days$/.test(quiet.text), `nothing due is one quiet line, got ${JSON.stringify(quiet)}`);
+    check(!quiet.start && quiet.rehearse === 1 && quiet.text === "All caught up · Next review in 3 days", `a finished day says so and offers the rehearsal, got ${JSON.stringify(quiet)}`);
+    if (process.env.UI_V2_SHOTS) await quietPage.screenshot({ path: join(process.env.UI_V2_SHOTS, `train-clear-${process.env.UI_V2_TAG || "after"}-${vp.name}.png`) });
   } finally {
     await quietPage.close();
   }
 
   await openTrain(page);
   await page.waitForFunction(() => document.getElementById("train-due-meta").textContent.trim().startsWith("6 "));
+  const checkLeftEdge = async (selectors) => {
+    const left = await page.evaluate((all) => all.map((sel) => document.querySelector(sel)).filter((el) => el.getClientRects().length)
+      .map((el) => Math.round(el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft))), selectors);
+    check(left.length && left.every((x) => x === 12), `${selectors.join(" and ")} stand on the phone's 12px gutter, got ${left}`);
+  };
   const shot = async (state) => {
     if (process.env.UI_V2_SHOTS) {
       await page.mouse.move(vp.width - 4, vp.height - 4); // park the pointer so the hover-expand rail is collapsed
@@ -160,10 +166,8 @@ async function runViewport(vp) {
     return {
       screen: document.getElementById("view-train").dataset.trainScreen,
       homeHidden: document.getElementById("train-home").hidden,
-      cells: [...document.querySelectorAll("#train-outlook .train-outlook-lead, #train-outlook .train-outlook-rest")].map((c) => c.textContent.trim()),
       meta: document.getElementById("train-due-meta").textContent.trim(),
       starts: ["start-train", "start-rehearse", "start-play"].map((id) => ({ id, text: document.getElementById(id).textContent.trim(), box: box(document.getElementById(id)), hit: hit(document.getElementById(id)) })),
-      rehearseScope: document.querySelector("#train-rehearse-scope span").textContent.trim(),
       hint: !!box(document.getElementById("train-hint")),
       back: !!box(document.getElementById("train-back")),
       bar, vh: innerHeight,
@@ -172,9 +176,8 @@ async function runViewport(vp) {
     };
   }, hitAreaSource);
   check(home.screen === "home" && !home.homeHidden, `Train opens on Home, got ${home.screen}`);
-  check(home.cells.length === 2 && home.cells[0] === "2 due now", `the outlook leads with what is due now, got ${JSON.stringify(home.cells)}`);
   check(home.meta === "6 moves", `the row's line is the session's size, got ${JSON.stringify(home.meta)}`);
-  check(home.rehearseScope === "Caro-Kann: Advance", `Rehearse names its repertoire, got ${JSON.stringify(home.rehearseScope)}`);
+  check(home.starts[1].text === "Rehearse", `with two repertoires in scope Rehearse asks which, got ${JSON.stringify(home.starts[1].text)}`);
   check(!home.hint, "Hint exists only in a drill");
   check(!home.back, "Home has no Back");
   // A phone splits Home into two panes, Drill (Due queue, Rehearse) and
@@ -263,7 +266,7 @@ async function runViewport(vp) {
       { key: "weak", label: "Weak spot", title: "Missed more than answered" },
       { key: "due", label: "Due review", title: "Spaced repetition says now" },
       { key: "new", label: "New move", title: "Shown once, then tested" },
-      { key: "polish", label: "Polish", title: "Kept warm with an occasional rep" },
+      { key: "polish", label: "Extra", title: "Not due yet" },
     ],
     counts: { weak: 1, due: 1, new: 1, polish: 1 },
     health: { trainable: 4, mastered: 0, weak: 1, due: 1, learning: 0, untrained: 2 },
@@ -274,7 +277,7 @@ async function runViewport(vp) {
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(startPayload(`2026-10-21T07:0${startBodies.length}:00+00:00`)) });
   });
   await page.locator("#start-train").click();
-  await page.waitForFunction(() => document.getElementById("train-line-label").textContent.trim() === "1 / 4"
+  await page.waitForFunction(() => document.getElementById("train-line-label").textContent.trim() === "0 / 4"
     && !document.getElementById("train-skip").disabled);
   const session = await page.evaluate(() => ({
     screen: document.getElementById("view-train").dataset.trainScreen,
@@ -284,13 +287,14 @@ async function runViewport(vp) {
     homeHidden: document.getElementById("train-home").hidden,
   }));
   check(session.screen === "session" && session.panel && session.homeHidden, `Start opens the Session, got ${JSON.stringify(session)}`);
-  check(session.count === "1 / 4", `the counter reads 1 / 4, got ${JSON.stringify(session.count)}`);
+  check(session.count === "0 / 4", `the counter reads 0 / 4, got ${JSON.stringify(session.count)}`);
   check(session.back, "a Session offers Back");
   await shot("session");
   let sessionBoard = null;
   if (phone) {
     const live = await checkPhoneBoard(page, { view: "view-train", board: "train-board", label: "Train session" });
     sessionBoard = live.got.board;
+    await checkLeftEdge(["#train-banner-icon", "#train-line-path"]);
     for (const f of live.fails) check(false, f);
   }
   const startToasts = await page.locator(".notices .notice").allTextContents();
@@ -298,18 +302,18 @@ async function runViewport(vp) {
 
   // Result: play the whole queue. The new move's demonstration is not graded;
   // its line comes back once as a fifth card, the move's first real answer. The
-  // count is in moves: four, and that recall is a move already met.
-  const plays = [["c7", "c6", "1 / 4"], ["g1", "f3", "2 / 4"], ["e7", "e6", "3 / 4"], ["f1", "b5", "4 / 4"], ["e7", "e6", "4 / 4"]];
+  // count is in moves that are done with: the new one only after that recall.
+  const plays = [["c7", "c6", "0 / 4"], ["g1", "f3", "1 / 4"], ["e7", "e6", "2 / 4"], ["f1", "b5", "2 / 4"], ["e7", "e6", "3 / 4"]];
   for (const [index, [from, to, label]] of plays.entries()) {
     await page.waitForFunction(([label, from]) => document.getElementById("train-line-label").textContent.trim() === label
       && !document.getElementById("train-skip").disabled
+      && ["move", "teach"].includes(document.getElementById("train-banner").dataset.state)
       && document.querySelector(`#train-board .square[data-square="${from}"]`)?.dataset.piece, [label, from]);
     await page.evaluate(([from, to]) => {
       document.querySelector(`#train-board .square[data-square="${from}"]`).click();
       document.querySelector(`#train-board .square[data-square="${to}"]`).click();
     }, [from, to]);
-    // The next card is up when its counter reads and its move's piece is on the
-    // board (the recall shares the last card's count); the last one ends the run.
+    // The next card is up when it asks; the last one ends the run.
     if (index === plays.length - 1) {
       await page.waitForFunction(() => document.getElementById("view-train").dataset.trainScreen === "result");
     }
@@ -322,19 +326,20 @@ async function runViewport(vp) {
     check(JSON.stringify(done.got.board) === JSON.stringify(sessionBoard),
       `Train Session → Result must keep the exact phone board rect: ${JSON.stringify({ sessionBoard, result: done.got.board })}`);
     for (const f of done.fails) check(false, f);
+    await checkLeftEdge(["#train-head-mode", "#train-summary .train-summary-title"]);
   }
   await checkTrainingHistory(page, check, shot);
   const restarted = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/train/smart/start" && r.request().method() === "POST");
-  await page.locator("#train-summary-new").click();
+  await page.locator("#train-summary-next").click();
   await restarted;
-  await page.waitForFunction(() => document.getElementById("train-line-label").textContent.trim() === "1 / 4"
+  await page.waitForFunction(() => document.getElementById("train-line-label").textContent.trim() === "0 / 4"
     && !document.getElementById("train-skip").disabled);
   const first = startBodies[0] || {};
   const restart = startBodies[startBodies.length - 1] || {};
-  check(startBodies.length >= 2, `Again should post a start, got ${JSON.stringify(startBodies)}`);
+  check(startBodies.length >= 2, `Next round should post a start, got ${JSON.stringify(startBodies)}`);
   check(restart.mixed === first.mixed && restart.repertoire_id === first.repertoire_id,
-    `Again keeps the finished queue's scope, got ${JSON.stringify({ first, restart })}`);
-  check(await screenOf(page) === "session", "Again opens the next Session");
+    `Next round keeps the finished queue's scope, got ${JSON.stringify({ first, restart })}`);
+  check(await screenOf(page) === "session", "Next round opens the next Session");
   await page.locator("#train-back").click();
   await page.waitForFunction(() => document.getElementById("view-train").dataset.trainScreen === "home");
   check(await screenOf(page) === "home", "Back returns Home");

@@ -15,7 +15,7 @@ a completed training run and a saved analysis. All dimensions are CSS pixels.
 | [Discuss position](repertoire-discussion.png) | 1280 × 740 | Unsent draft at 3.Bb5 |
 | [Undo](repertoire-undo.png) | 1280 × 740 | Local deletion before restoring 3.Bb5 |
 | [Train](train-desktop.png) | 1280 × 740 | Drill and Rehearse |
-| [Due queue](train-session.png) | 1280 × 740 | First move of a six-move session |
+| [A round](train-session.png) | 1280 × 740 | First move of a six-move session |
 
 ## Refresh
 

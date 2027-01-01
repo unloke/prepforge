@@ -56,7 +56,8 @@ import { paintDockOptions } from "./dock-options.js";
 const BUILD_PANE_KEY = "pf.buildPane";
 import { isPendingActionId, restoredAuthHref, signInNotice, stripSignedInParam, takeAuthReturn, takePendingAction } from "./auth-gate.js";
 import { paintShape } from "./shape.js";
-import { LIBRARY_REGIONS } from "./views/library-regions.js";
+import { storedSession } from "./controllers/session-store.js";
+import { FILTERS_FROM, LIBRARY_REGIONS } from "./views/library-regions.js";
 import { clearTeamDetail, loadTeamsWithShell } from "./views/teams-loading.js";
 import { acceptRepertoireListing, cachedRepertoireList, finishRepertoireDelete, refreshRepertoireListing } from "./repertoire-listing.js";
 import { LAST_BUILD_KEY, readLayoutPref } from "./build-layout-prefs.js";
@@ -550,7 +551,7 @@ function syncViewHeads() {
   if (nameEl.title !== title) nameEl.title = title;
 }
 
-function switchView(name, { fromUrl = false } = {}) {
+function switchView(name, { fromUrl = false, blank = false } = {}) {
   workspaceNavigationSeq += 1;
   const previousView = appState.currentView;
   if (!fromUrl && !workspaceUrlReady) navigatedDuringBoot = true;
@@ -593,7 +594,7 @@ function switchView(name, { fromUrl = false } = {}) {
   if (name !== "build") coverageEntry?.coverageView?.stopAutomatic();
   if (name === "build") {
     preloadBuildView().catch(() => {});
-    void openBuildRepertoire();
+    if (!blank) void openBuildRepertoire();
   }
   if (name === "train") {
     preloadTrainView().catch(() => {});
@@ -1019,7 +1020,7 @@ async function ensureBuildView() {
       ensureMoveTreeRenderer,
       selectBuildNode, openNodeContextMenu,
       onTrainBranch: (id) => buildLazy.current.handleNodeContextAction("train_branch", id),
-      buildBranchContext,
+      buildBranchContext, onScanCoverage: runCoverageScanUI,
       isReadOnly: isBuildReadOnly,
       onTreeRendered: syncViewHeads,
       boardRenderers: { parseFenBoard, pieceSvg },
@@ -1053,11 +1054,21 @@ function paintBuildEmpty() {
   void libraryEntry?.showBuildStart(nothingOpen && !(appState.signedIn && buildState.buildFailed) && repertoiresKnown() && appState.currentView === "build", boards.build);
 }
 
+// New repertoire, wherever it is asked for: the opening start, on Repertoire's own board.
+function newRepertoire() {
+  buildLoadSeq += 1;
+  buildState.buildLoadRequest?.abort();
+  appState.sharedToken = null;
+  setBuildLoading(false, { restore: false });
+  switchView("build", { blank: true });
+  closeOpenBuild();
+}
+
 // What the lazy controllers ask of the shell and of each other (core/app-context.js).
 provideApp({
   shell: { switchView, syncWorkspaceUrl, syncViewHeads, openSettingsSection },
   persistence: { scheduleBuildFlush, hardFlushBuild, flushTrainSync, queueTrainAttempt, markTrainPositionDirty },
-  handoffs: { openAnalyzeGame, repertoiresChanged, defaultRepertoireNameFromPgn, importRepertoireFromPgnText, openTrain: (...args) => openTrain(...args), editRepertoire: (...args) => editRepertoire(...args), createRepertoirePrompt: (...args) => createRepertoirePrompt(...args), selectBuildNode: (...args) => selectBuildNode(...args) },
+  handoffs: { openAnalyzeGame, repertoiresChanged, defaultRepertoireNameFromPgn, importRepertoireFromPgnText, openTrain: (...args) => openTrain(...args), editRepertoire: (...args) => editRepertoire(...args), newRepertoire, createRepertoirePrompt: (...args) => createRepertoirePrompt(...args), selectBuildNode: (...args) => selectBuildNode(...args) },
 });
 
 
@@ -1271,11 +1282,8 @@ function bindEvents() {
       if (historyDrawer.open && appState.signedIn) loadAnalysisHistory({ ifStale: true });
     });
   }
-  // Coverage scan: explicit button — never runs implicitly (it's a Maia batch).
-  // Scope and horizon live in these header controls, so a change made before
-  // the lazy controller loads is still the one it scans with.
-  const coverageRun = document.getElementById("coverage-run");
-  if (coverageRun) coverageRun.addEventListener("click", runCoverageScanUI);
+  // Scope and horizon live in the inspector's header, so a change made before the
+  // lazy Coverage controller loads is still the one it scans with.
   const invalidateCoverage = () => { coverageEntry?.coverageView?.invalidate(); };
   document.querySelectorAll("#coverage-scope [data-scope]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1402,7 +1410,7 @@ function bindEvents() {
   document.getElementById("build-end").addEventListener("click", buildGoToEnd);
   document.getElementById("build-menu").addEventListener("click", openBuildMenu);
 
-  createPalette({ switchView, setReplaySection, loadSettings, editRepertoire, createRepertoirePrompt,
+  createPalette({ switchView, setReplaySection, loadSettings, editRepertoire, newRepertoire,
     openTrain, onFeelingLucky, toggleTheme,
     editBuildNote: (id) => buildLazy.current?.handleNodeContextAction("add_comment", id) });
   bindCommandPalette();
@@ -1525,7 +1533,9 @@ async function init() {
   // while the session is being read (and so a deep link's route is never
   // replaced by the static markup's dashboard default in anything the user sees).
   holdBootView();
+  if (storedSession()) document.getElementById("view-dashboard").removeAttribute("data-boot");
   paintShape("library", LIBRARY_REGIONS);
+  document.querySelector("#view-dashboard .lib").toggleAttribute("data-many", document.querySelectorAll("#dashboard-repertoires .lib-row").length >= FILTERS_FROM);
   appState.prefs = loadPrefs();
   installSoundUnlock();
   bindUnlocks();
@@ -1560,7 +1570,7 @@ async function init() {
   });
   libraryEntry = createLibrary({
     switchView, hydrateBuild, syncViewHeads, openTrain, editRepertoire,
-    openRepertoireContextMenu, createRepertoirePrompt, ensureSession, openAuthModal,
+    openRepertoireContextMenu, newRepertoire, ensureSession, openAuthModal,
     parseFenBoard, pieceSvg, createBoard: (config) => new BoardController(config),
   });
   coverageEntry = createCoverage({

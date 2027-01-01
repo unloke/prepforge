@@ -46,16 +46,15 @@ describe("loading Train's repertoires", () => {
   beforeEach(() => { doc = fakeDocument(); vi.stubGlobal("document", doc); });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("keeps a rehearsal picked from a share and names it on Home", async () => {
-    const { appState, deps } = setup({ repertoireList: [], sharedRepertoireList: [], trainingRepertoireId: "shared-1", currentView: "train" });
+  it("rehearses a repertoire shared with you once the round is scoped to it", async () => {
+    const { appState, deps } = setup({ repertoireList: [], sharedRepertoireList: [], trainScope: { repertoireId: "shared-1" }, currentView: "train" });
     deps.api.mockImplementation(async (url) => url === "/api/repertoires"
-      ? { repertoires: [{ id: "mine-1", name: "KP", color: "white", is_active: true }], shared: [{ id: "shared-1", name: "Coach's Sicilian", color: "black" }] }
+      ? { repertoires: [{ id: "mine-1", name: "KP", color: "white", is_active: true }], shared: [{ id: "shared-1", name: "Coach's Sicilian", color: "black", health: { trainable: 7 } }] }
       : { next_session: { cards: 1, new: 1 } });
     createTrainHome(deps);
     await loadTrainRepertoireOptions();
     expect(appState.sharedRepertoireList).toHaveLength(1);
-    await vi.waitFor(() => expect(doc.getElementById("train-rehearse-scope").child.textContent).toBe("Coach's Sicilian"));
-    expect(appState.trainingRepertoireId).toBe("shared-1");
+    await vi.waitFor(() => expect(doc.getElementById("start-rehearse").textContent).toBe("Rehearse all 7 moves"));
   });
 
   it("drops a Due scope whose repertoire is no longer there", async () => {

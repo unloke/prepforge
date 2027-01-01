@@ -3,12 +3,11 @@ import { html } from "./html.js";
 // marks what is wrong. The modal itself lives in controllers/account.js.
 
 // The gate reasons are phrased for the sign-in screen ("Sign in to start
-// training"); on the create-account screen the same reason reads as an account
-// invitation instead of telling a new user to sign in.
+// training"); on the sign-up screen the same reason invites a new user.
 export function authReasonFor(mode, reason) {
   const text = String(reason || "");
   if (mode !== "register") return text;
-  return text.replace(/^Sign in to /, "Create an account to ");
+  return text.replace(/^Sign in to /, "Sign up to ");
 }
 
 // Shape the server's EmailStr accepts: a local part, "@", and a dotted domain.

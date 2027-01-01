@@ -27,13 +27,6 @@ it("the session card is not a box", () => {
   expect(rule("#view-train .tcard > h3")).toMatch(/border-bottom: 0/);
 });
 
-it("the result card's cells are soft fields and what changed is one unruled line", () => {
-  // The figures are one line of text, not tiles.
-  expect(css).not.toMatch(/\.sum-cells/);
-  expect(rule(".delta")).not.toMatch(/border/);
-  expect(rule(".tsum-item")).not.toMatch(/border/);
-});
-
 it("Train stands on the page: neither its panel nor Home's rows are cards", () => {
   expect(css).toMatch(/#view-train \.train-sidebar, #view-train \.train-sidebar :is\([^)]*\) \{[^}]*background: none/);
   expect(rule(".train-row")).not.toMatch(/background|border-radius/);

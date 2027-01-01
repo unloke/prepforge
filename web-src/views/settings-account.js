@@ -55,7 +55,7 @@ export function createAccountSection({
     if (!el) return;
     if (!appState.signedIn || appState.guest) {
       el.innerHTML =
-        html`<div class="acct-guest"><button type="button" class="btn sm primary" data-acct="register">Create account</button><button type="button" class="btn sm" data-acct="signin">Sign in</button></div>`;
+        html`<div class="acct-guest"><button type="button" class="btn sm primary" data-acct="register">Sign up</button><button type="button" class="btn sm" data-acct="signin">Sign in</button></div>`;
       if (data) data.innerHTML = appState.signedIn ? dataHtml() : "";
       return;
     }

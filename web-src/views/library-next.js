@@ -1,6 +1,7 @@
 import "./library-next.css";
 import { html } from "../html.js";
-import { openingBook, positionOf } from "../opening-start.js";
+import { roundWaits } from "../controllers/train-due.js";
+import { openingBook, positionOf } from "../opening-draft.js";
 import { positionThumbnail } from "./shared/position-thumbnail.js";
 
 // "… 5.Nxc6 Qxe4+" → "5…Qxe4+": the move a diagram stands after.
@@ -19,7 +20,7 @@ export function createLibraryNext({ api, playerDayQuery, editRepertoire, rendere
     el.hidden = !rows.length;
     el.innerHTML = html`${rows.map((row) => {
       const name = openingBook().names.get(positionOf(row.fen)) || row.repertoire_name, move = lastMove(row.line);
-      return html`<button type="button" class="next-diagram" data-repertoire-id="${row.repertoire_id}" data-node-id="${row.node_id}" aria-label="Open ${[name, move].filter(Boolean).join(" ")}">${positionThumbnail(row.fen, row.color, renderers, row.last_move || "")}<span>${name} <small>${move}</small></span></button>`;
+      return html`<button type="button" class="next-diagram" data-repertoire-id="${row.repertoire_id}" data-node-id="${row.node_id}" aria-label="Open ${[name, move].filter(Boolean).join(" ")}">${positionThumbnail(row.fen, row.color, renderers, row.last_move || "")}<span><b>${name}</b><small>${move}</small></span></button>`;
     })}`;
     for (const button of el.querySelectorAll(".next-diagram")) {
       button.addEventListener("click", () => editRepertoire(button.dataset.repertoireId, button.dataset.nodeId));
@@ -29,7 +30,9 @@ export function createLibraryNext({ api, playerDayQuery, editRepertoire, rendere
     try {
       const summary = await api(`/api/train/smart/summary?mixed=true&preview=true&${playerDayQuery()}`);
       if (!isCurrent()) return;
-      paint((summary.next_session?.upcoming || []).filter((row) => row.fen));
+      // The start position asks nothing a diagram could show, and with nothing to ask there is no next round.
+      const next = summary.next_session;
+      paint(roundWaits(next) ? next.upcoming.filter((row) => row.fen && row.line) : []);
     } catch {
       const el = host();
       if (!isCurrent() || !el) return;

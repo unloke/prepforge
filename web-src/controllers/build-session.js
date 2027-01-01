@@ -37,7 +37,7 @@ import { boardAfterMove, boardInfo, optimisticBoardMove } from "../board/ui.js";
 import { hasPendingBuildOpsFor, isBuildNodeOff, reapplyBuildOps, resolveBuildId } from "../build-ops.js";
 import { buildDockFolded, buildDockTab, buildProvisionalNode, buildView, deleteBuildNodeLocal, drawOnBuildNode, editBuild, enableBuildNode,
   explorerDb, explorerDrawerOpen, explorerEvalEngine, isBuildReadOnly, makeBuildMainline, normalizeUci, noteBuildNode,
-  renderBuilderTree, renderBuildSync, sameFenPosition, setBuildInspector, storedBuildDockTab, setBuildSync } from "../build-entry.js";
+  renderBuilderTree, renderBuildSync, sameFenPosition, setBuildSync } from "../build-entry.js";
 import { effectiveMaiaRating, effectiveStockfishDepth } from "../core/prefs.js";
 import { engineWidget, EXPLORER_EVAL_MAX_LINES } from "../core/engine.js";
 import { announceRepertoireChanged } from "../repertoire-changes.js";
@@ -161,7 +161,6 @@ function openBuildMenu(event) {
   const item = (action, label, extra = {}) => ({ action, label, ...extra });
   const items = [
     ...(node?.san && node.parent_id ? [item("build-node-menu", `Options for ${nodeMenuHeading(node)}…`)] : []),
-    ...(owner ? [item("train", "Start training")] : []),
     ...(rep ? [item("explore", "Explore", { group: 1, children: [
       item("build-atlas", "Atlas"),
       ...(editable ? [item("build-generate", "Generate moves…")] : []),
@@ -194,7 +193,7 @@ function openBuildMenu(event) {
       else if (action === "build-export-pgn") await exportBuild(repId);
       else if (action === "build-export-backup") await exportBuild(repId, { backup: true });
       else if (action === "build-add-pgn") await promptBuildPgnMerge();
-      else if (action === "build-new-rep") await createRepertoirePrompt({ title: "New repertoire", defaultName: "New repertoire" });
+      else if (action === "build-new-rep") handoffs.newRepertoire();
       else if (repId) await handleRepertoireContextAction(action, repId, isActive);
     } catch (error) {
       setStatusError(error.message);
@@ -688,14 +687,14 @@ async function refreshExplorerPanel() {
       setTimeout(() => { if (seq === explorerSeq) void refreshExplorerPanel(); }, error.retryInMs + 250);
     } else if (/link your lichess account/i.test(error.message || "")) {
       // Use the token response so a slow account refresh never hides Explorer.
-      if (!storedBuildDockTab() && explorerDrawerOpen()) {
-        setBuildInspector("coverage", { remember: false });
-        return;
-      }
-      showExplorerHint(rows, html`${label} needs your Lichess account. <button type="button" class="btn sm" data-explorer-link>Link Lichess</button>`);
-      rows.querySelector("[data-explorer-link]")?.addEventListener("click", () => {
+      // Without an account the app's own openings stand in, and the link is offered under them.
+      const { explorerBookHtml } = await import("../views/explorer-book.js");
+      if (seq !== explorerSeq || db !== explorerDb || !explorerDrawerOpen()) return;
+      rows.innerHTML = explorerBookHtml(fen, { has: (uci) => !!buildChildForUci(buildState.buildCurrentNodeId, uci), canAdd: !isBuildReadOnly() });
+      rows.querySelector("[data-explorer-link]").addEventListener("click", () => {
         openSettingsSection("set-connections").catch(() => {});
       });
+      showExplorerRows(rows, fen);
     } else {
       showExplorerHint(rows, html`${label} explorer unavailable: ${plainError(error.message)} <button type="button" class="btn sm" data-explorer-retry data-reload>Retry</button>`);
       rows.querySelector("[data-explorer-retry]")?.addEventListener("click", () => refreshExplorerPanel());
@@ -709,9 +708,6 @@ function renderExplorerRows(stats, fen) {
   explorerOpeningName = stats.opening || "";
   if (stats.opening && fen) buildView?.nameOpening(fen, stats.opening);
   paintInspectorScope();
-  rows.dataset.shownFen = fen || "";
-  rows.dataset.shownDb = explorerDb;
-  rows.dataset.fen = fen || "";
   rows.classList.remove("is-stale");
   rows.removeAttribute("aria-busy");
   if (!stats.moves.length) {
@@ -744,6 +740,13 @@ function renderExplorerRows(stats, fen) {
       <span class="explorer-bar" aria-hidden="true">${seg("explorer-bar-w", "White wins", m.whitePct)}${seg("explorer-bar-d", "Draws", m.drawPct)}${seg("explorer-bar-b", "Black wins", m.blackPct)}</span>
     </div>`;
       })}`;
+  showExplorerRows(rows, fen);
+}
+
+// The rows just written belong to `fen` and act on it.
+function showExplorerRows(rows, fen) {
+  rows.dataset.shownFen = rows.dataset.fen = fen || "";
+  rows.dataset.shownDb = explorerDb;
   // Rows of the position already on screen (the add-move save landing, a
   // cached refresh, coming back to Build) stay put; a new position's enter.
   const position = String(fen || "").split(" ").slice(0, 4).join(" ");

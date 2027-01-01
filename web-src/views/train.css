@@ -286,6 +286,8 @@
 
 .prog { height: 4px; border-radius: 2px; overflow: hidden; background: var(--surface-3); }
 
+#view-train .prog { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 35%, var(--surface-3)) calc(var(--seen, 0) / var(--n, 1) * 100%), var(--surface-3) 0); }
+
 .prog i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width var(--dur-slow) var(--ease-out); }
 
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -310,26 +312,6 @@
   box-sizing: border-box;
   height: 84px;
 }
-
-/* A hint is asked for while looking at the board, but the hint itself is in the
-   coach strip above it and the stats card renders below it; on a phone that row
-   sits past the fold the moment the board is tapped. So hold the hint line at the
-   top of the scroller until the answer is played: the words stay next to the
-   position they describe. */
-#view-train .train-hint-line {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  margin: -4px -4px 0;
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  background: var(--warn-soft);
-  color: var(--warn-text);
-  font-size: var(--fs-s);
-  font-weight: 500;
-  line-height: 1.35;
-}
-
 
 /* A practice game is a game, not a card queue: the card's line, kind, stats,
    and saved-progress chip belong to Drill and Rehearse only. */

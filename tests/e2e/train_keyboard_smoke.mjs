@@ -102,13 +102,13 @@ async function main() {
       .first()
       .waitFor({ timeout: 30_000 });
 
-    // Train Home: the Due queue row is up once its scope chip has painted.
+    // Train Home: the round is up once its Start can be pressed.
     await page.click('[data-testid="nav-train"]');
     await page.locator("#view-train.is-active").waitFor({ timeout: 10_000 });
     await page
-      .locator('[data-testid="train-due-scope"]:visible')
+      .locator('[data-testid="start-train"]:visible:not([inert])')
       .waitFor({ timeout: 15_000 })
-      .catch(() => fail("Train Home never showed the Due queue"));
+      .catch(() => fail("Train Home never offered its round"));
 
     await page.click('[data-testid="start-train"]');
     // Smart prompt lands on the teach banner for the single prepared move.

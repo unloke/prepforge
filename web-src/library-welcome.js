@@ -47,7 +47,7 @@ export function createWelcome({ start }) {
       onCall: call,
       onBoard({ focus }) {
         cover(null);
-        if (focus) page().querySelector('.start-row[aria-checked="true"]')?.focus({ preventScroll: true });
+        if (focus) page().querySelector('.start-row')?.focus({ preventScroll: true });
         start().resume();
       },
       onLeave() {

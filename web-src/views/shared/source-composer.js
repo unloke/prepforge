@@ -146,7 +146,8 @@ export function selectionChips(selection, linkedAccounts) {
     }
     chips.push({
       kind: "self",
-      label: `Self · ${linked.length} linked account${linked.length === 1 ? "" : "s"}`,
+      // The player's own games go by the name they play under.
+      label: linked.length === 1 ? linked[0].username : `You · ${linked.length} accounts`,
       count: linked.length,
     });
   } else if (state === "mixed" || sel.linkedMode === "subset") {

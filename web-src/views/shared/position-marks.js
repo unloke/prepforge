@@ -1,5 +1,5 @@
 import { Chess } from "chess.js";
-import { openingBook, positionOf } from "../../opening-start.js";
+import { openingBook, positionOf } from "../../opening-draft.js";
 
 // What a teammate would mark on a position, and what the other side would
 // answer. Every mark is counted from the pieces: exchanges on a square, lines

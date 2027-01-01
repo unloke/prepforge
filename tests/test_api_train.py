@@ -256,16 +256,14 @@ def test_smart_start_returns_queue_and_prompt(client):
         {"key": "weak", "label": "Weak spot", "title": "Missed recently"},
         {"key": "due", "label": "Due review", "title": "Spaced repetition says now"},
         {"key": "new", "label": "New move", "title": "Shown once, then tested"},
-        {"key": "polish", "label": "Polish", "title": "Kept warm with an occasional rep"},
+        {"key": "polish", "label": "Extra", "title": "Not due yet"},
     ]
     prompt = body["prompt"]
     assert prompt["kind"] == "new"
     assert prompt["expected_uci"] == "e2e4"
     assert prompt["run_in"] == []  # first move: nothing to animate in
     assert prompt["hint"]["piece"] == "Move the pawn"
-    # No author annotation on this node -> the strategy is a heuristic, flagged so
-    # the client can swap in its board-derived explanation.
-    assert prompt["hint"]["annotated"] is False
+    assert prompt["hint"]["strategy"] == ""  # no note on this node
     assert "e2e4" in prompt["legal_moves"]
 
 
@@ -410,7 +408,7 @@ def test_smart_start_ships_card_bundle(client):
     assert target["fen_before"].startswith("rnbqkbnr/pppppppp")
     assert target["run_in"] == []  # first move: nothing to animate in
     assert target["hint"]["piece"] == "Move the pawn"
-    assert target["hint"]["annotated"] is False
+    assert target["hint"]["strategy"] == ""
     assert target["reply"] is None  # no opponent move stored after 1.e4
 
 

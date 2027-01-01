@@ -122,7 +122,7 @@ describe("library filter wiring", () => {
       openTrain: vi.fn(),
       editRepertoire: vi.fn(),
       openRepertoireContextMenu: vi.fn(),
-      createRepertoirePrompt: vi.fn(),
+      newRepertoire: vi.fn(),
       hydrateBuild: vi.fn(),
       showInputModal: vi.fn(),
       promptImportRepertoireFromPgn: vi.fn(),

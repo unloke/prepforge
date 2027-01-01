@@ -5,6 +5,6 @@
 
 // buildBookline({ kind, san, repName, expectedSan }) — kind: "user" | "opponent".
 export function buildBookline({ kind, san, repName, expectedSan }) {
-  if (kind === "user") return `Off your prep: ${repName} plays ${expectedSan} here.`;
+  if (kind === "user") return `You left prep: ${repName} plays ${expectedSan} here.`;
   return `${san} isn't in ${repName} yet.`;
 }

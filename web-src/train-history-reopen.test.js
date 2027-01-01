@@ -33,7 +33,7 @@ describe('saved Practice games', () => {
         updateTrainTurnBadge: vi.fn(), currentOwnerId: () => 'alice', playResult: () => ({}), showTrainResult: vi.fn(),
         playSessionPgn, saveRun: (owner, run) => history.saveRun(owner, run, storage) };
       compile('function endPlayGame(', deps)('Resigned');
-      history.saveRun('alice', { ...saved, id: 'later', mode: 'smart', finishedAt: '2027-01-01T00:00:00Z' }, storage);
+      history.saveRun('alice', { ...saved, id: 'later', mode: 'smart', finishedAt: '2099-01-01T00:00:00Z' }, storage);
       const run = history.readTrainingHistory('alice', storage)[1];
       expect(run.pgn).toBe(playSessionPgn(play, 'Alice'));
       expect(run.pgn).toContain(startFen ? '[FEN "' + startFen + '"]' : '1. e4');

@@ -9,8 +9,8 @@ describe("training save chip", () => {
     expect(syncChipVariant("dirty", "training").text).toBe("");
   });
 
-  it("still names a save in flight and a save waiting on sign-in", () => {
-    expect(syncChipVariant("syncing", "training").text).toBe("Saving…");
+  it("is silent while answers save themselves and names a save waiting on sign-in", () => {
+    for (const state of ["saved", "dirty", "syncing"]) expect(syncChipVariant(state, "training").text).toBe("");
     expect(syncChipVariant("blocked", "training").text).toContain("Sign in to save");
   });
 

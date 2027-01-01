@@ -6,7 +6,7 @@ import { indexTree } from "../build-tree.js";
 import { isLearned, masteryOf, onMasteryLanded } from "../build-mastery.js";
 import { nounOf } from "../plural.js";
 import { prepKey } from "../prep-match.js";
-import { openingBook, positionOf } from "../opening-start.js";
+import { openingBook, positionOf } from "../opening-draft.js";
 
 export function subtreeNodes(root, children) {
   const result = [], stack = [root];

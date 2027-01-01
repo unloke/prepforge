@@ -170,7 +170,8 @@ async function main() {
 
     // Restarting used to expose the poisoned Build state as reading 'filter'.
     const restarted = page.waitForResponse(res => res.url().includes('/api/train/smart/start'), { timeout: TIMEOUT_MS });
-    await page.click('#train-summary-new');
+    await page.click('#train-summary-home');
+    await page.click('[data-testid="start-rehearse"]:visible');
     const restartResponse = await restarted;
     if (!restartResponse.ok()) fail(`starting the next session returned ${restartResponse.status()}`);
     await page.waitForFunction(() => document.getElementById('train-banner')?.dataset.state !== 'runin', null, { timeout: TIMEOUT_MS });

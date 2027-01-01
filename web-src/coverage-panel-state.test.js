@@ -77,7 +77,6 @@ function harness({ provider, predictions, canAutoScan, onScanned, context: conte
   depth.value = "16";
   depth.tagName = "SELECT";
   const gaps = el("coverage-gaps");
-  el("coverage-run").tagName = "BUTTON";
   el("build-coverage-count");
   el("coverage-job-dock");
   const context = { build: BUILD, rating: 1500, readOnly: false, selectedNodeId: "n0", ...(contextPatch || {}) };
@@ -154,9 +153,9 @@ describe("Coverage panel state", () => {
     expect(h.gaps.innerHTML).toBe("");
   });
 
-  it("is blank under its Scan button until a scan has run", async () => {
+  it("asks for the scan in place until one has run", async () => {
     h.controller.paint();
-    expect(h.gaps.innerHTML).toBe("");
+    expect(h.gaps.innerHTML).toContain("data-coverage-start");
     const running = h.controller.scan();
     expect(h.gaps.innerHTML).toContain("Starting Maia engine");
     await running;
@@ -384,7 +383,7 @@ describe("Coverage after an edit", () => {
     expect(h.job.startJob).toHaveBeenCalledTimes(1);
   });
 
-  it("returns to the blank panel when the rescan cannot finish", async () => {
+  it("offers the scan again when the rescan cannot finish", async () => {
     let fail = false;
     const h = harness({
       predictions: async () => { if (fail) throw new Error("Maia stopped"); return [{ move_uci: "e7e5", probability: 1 }]; },
@@ -394,7 +393,7 @@ describe("Coverage after an edit", () => {
     fail = true;
     h.context.build = build(2, edited);
     h.controller.sync();
-    await vi.waitFor(() => expect(h.gaps.innerHTML).toBe(""));
+    await vi.waitFor(() => expect(h.gaps.innerHTML).toContain("data-coverage-start"));
     expect(h.controller.isValid()).toBe(false);
   });
 });

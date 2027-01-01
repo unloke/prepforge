@@ -4,6 +4,7 @@ import { countOf } from "../plural.js";
 import { coverageTreeKey, runCoverageScan } from "../coverage.js";
 import { encodeLine } from "../move-text.js";
 import { maiaInitMessage } from "../maia-init-notice.js";
+import { downloadState, formatMB } from "../engine/engine-downloads.js";
 
 // A share that rounds to nothing but is not nothing reads "<0.1%": a real
 // 0.05% remainder printed as "0.0%" made the summary look like it did not add up.
@@ -79,11 +80,6 @@ export function createCoverageController({
       clearTimeout(rescanTimer);
       rescanTimer = null;
       paint();
-    }
-    const run = document.getElementById("coverage-run");
-    if (run) {
-      run.disabled = !!active || !getContext().build;
-      run.title = `Scan with Maia ${getContext().rating}`;
     }
   }
   function clear() {
@@ -174,9 +170,11 @@ export function createCoverageController({
         body = html`${body}<div class="coverage-live" role="status">${result.checkmatedMass ? "Checkmate · revise an earlier move" : result.unknownMass + result.rareMass > 0 ? "No gaps in checked positions" : "No gaps"}</div>`;
       } else body = html`${body}${gapRows(c.readOnly)}`;
     } else {
-      body = "";
+      const maia = downloadState("maia");
+      body = html`<div class="coverage-first"><p>Which replies have you not prepared?</p><button type="button" class="btn primary" data-coverage-start data-testid="coverage-start" title="Maia plays your opponents at ${c.rating}">Find gaps${maia.phase === "absent" ? html` <small>${formatMB(maia.bytes)}</small>` : ""}</button></div>`;
     }
     el.innerHTML = body;
+    el.querySelector("[data-coverage-start]")?.addEventListener("click", () => void scan().catch(onError));
     // Gaps the panel already showed stay put through a repaint; a new scan's enter.
     enterRows(el, { key: (row) => row.dataset.index != null ? `${row.textContent}` : row.className });
     let preview = null;

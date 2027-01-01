@@ -1,22 +1,21 @@
 import { playKey } from "../account-keys.js";
 import { html } from "../html.js";
 import { enterOnce } from "../list-enter.js";
-import { countOf } from "../plural.js";
 import { animateView } from "../view-swap.js";
 import { closeTrainPicker, openTrainPicker, trainRepertoireItems } from "../train-picker.js";
-import { recentRuns } from "../train-history.js";
-import { loadRehearsal } from "../train-rehearsal.js";
+import { MODE_NAMES, recentRuns } from "../train-history.js";
 import { distinctTails } from "../views/train.js";
 import { bindTrainPanes, paintPracticeSetup, paintTrainPane, trainPane } from "./train-bots.js";
+import { paintRehearse, rehearse } from "./train-rehearse.js";
 import { showTrainMemory } from "./train-memory.js";
 import { createTrainPreview, paintTrainHomeLoading, paintTrainListingLoading, paintTrainStartLoading, paintTrainPreviewLoading, readTrainPreviewShape, rememberTrainPreviewShape } from "./train-preview.js";
-import { dueMeta, dueStartState, outlookHtml, outlookShape, paintDisc, roundRing, waitingMoves } from "./train-due.js";
-export { dueIn, dueMeta, dueStartState, outlookHtml, outlookShape } from "./train-due.js";
+import { dueMeta, dueStartState, nextReview, paintDisc, roundRing, roundWaits, waitingMoves } from "./train-due.js";
 import { appState, trainState, boards } from "../core/state.js";
 import { api, currentOwnerId, playerDayQuery, setStatusError } from "../core/api.js";
 import { showConfirmModal } from "../core/modals.js";
 import { acceptRepertoireListing, fetchRepertoireListing } from "../repertoire-listing.js";
-import { ensureSession, lichessAccounts } from "../account-entry.js";
+import { accountService, ensureSession, lichessAccounts } from "../account-entry.js";
+import { FLAME } from "../streak-mark.js";
 import { setTrainBanner } from "../train-banner.js";
 import { handoffs, persistence, shell } from "../core/app-context.js";
 import { confirmAbandonGame } from "../train-play.js";
@@ -25,8 +24,8 @@ import { applyPlayBookPick, refreshCachedOpponentTwins } from "../train-twin.js"
 
 const { switchView, syncWorkspaceUrl } = shell, { flushTrainSync } = persistence;
 
-// Train is one loop, Home → Session → Result, shared by the Due queue, line
-// rehearsal and practice games. This module owns the loop's chrome: which
+// Train is one loop, Home → Session → Result, shared by the round that is due, the
+// rehearsal of a whole repertoire and practice games. This module owns the loop's chrome: which
 // screen is up (data-train-screen on #view-train), the Home rows and their
 // pickers, the session header with its scope chip, the shared Result card, the
 // board bar's action slot, and the in-Train view transitions. The sessions
@@ -38,9 +37,8 @@ let session = null;
 
 export const PLAY_COLOR_KEY = "prepforge.play_color";
 
-const MODE_NAMES = { smart: "Due queue", all_lines: "Rehearse", play: "Practice" };
 const BOOK_NAMES = { explorer: "Lichess explorer", maia: "Maia", repertoire: "my repertoires", twin: "scouted opponent" };
-const KIND_NAMES = { weak: "Weak", due: "Due", new: "New", polish: "Polish" };
+const KIND_NAMES = { weak: "Weak", due: "Due", new: "New", polish: "Extra" };
 let preview, cachedOpponentTwins = [];
 const ROW_ERROR_IDS = { smart: "train-due-error", all_lines: "train-rehearse-error", play: "train-play-error" };
 const rowErrors = {};
@@ -150,9 +148,20 @@ function paintActions(screen, mode) {
   for (const id of ["train-hint", "train-skip"]) document.getElementById(id).hidden = !drill;
   for (const id of ["play-takeback", "play-resign"]) document.getElementById(id).hidden = !game;
   document.getElementById("play-analyze").hidden = !(screen === "result" && mode === "play" && trainState.play?.history?.length);
-  const missedBtn = document.getElementById("train-summary-missed"), missedCount = screen === "result" ? trainState.trainResult?.missedDrill?.targets?.length || 0 : 0;
-  if (missedBtn) { missedBtn.hidden = !missedCount; if (missedCount) missedBtn.textContent = `Drill missed (${missedCount})`; }
-  document.getElementById("train-summary-extend").hidden = screen !== "result" || !!missedCount || !extendableRepertoire(mode);
+  const next = screen === "result" ? trainState.trainResult?.next : null, over = screen === "result";
+  const extend = over && !next && !!extendableRepertoire(mode);
+  const onward = document.getElementById("train-summary-next"), again = document.getElementById("train-summary-again");
+  onward.hidden = !next;
+  onward.textContent = next?.label || "";
+  onward.title = next?.title || "";
+  // A round leads on by itself; a rehearsal or a game is worth another go.
+  again.hidden = !over || mode === "smart";
+  again.textContent = mode === "play" ? "Play again" : "Again";
+  document.getElementById("train-summary-extend").hidden = !extend;
+  for (const [el, leads] of [[onward, true], [again, mode === "play"], [document.getElementById("train-summary-home"), !next && mode !== "play"]]) {
+    el.classList.toggle("primary", leads);
+  }
+  document.getElementById("train-summary-keep").hidden = !over || mode === "play" || !appState.guest;
 }
 
 // A clean run of one own repertoire: what comes next is more of it.
@@ -310,26 +319,17 @@ export async function paintTrainHome() {
     const start = dueStartState(next, { expired, hasRepertoire: reps.length > 0 });
     paintDisc(due, start, activeAuth ? roundRing(next) : "");
     due.disabled = false;
+    // With nothing to ask anywhere there is no round to narrow or to time.
+    const clear = start.action === "clear";
+    document.getElementById("train-due-scope").hidden = reps.length < 2 || (clear && !scoped);
+    document.getElementById("train-blitz-row").hidden = clear;
     document.getElementById("train-due-meta").textContent = activeAuth ? dueMeta(next, inScope.length === 1 ? waitingMoves(inScope) : 0) : "";
     paintRowErrors();
   };
   const url = previewUrl();
   const currentPreview = preview.dataFor(url);
   paintDue(currentPreview?.next_session);
-  // Rehearse
-  const rehearse = trainState.trainingRepertoireId && reps.some((r) => String(r.id) === String(trainState.trainingRepertoireId))
-    ? trainState.trainingRepertoireId : reps.find((r) => !(r.health && Number(r.health.trainable) === 0))?.id || null;
-  trainState.trainingRepertoireId = rehearse ? String(rehearse) : null;
-  const rep = reps.find((r) => String(r.id) === String(rehearse));
-  setChip("train-rehearse-scope", rep ? rep.name : "No repertoire");
-  document.getElementById("train-rehearse-meta").textContent = rep?.health ? countOf(Number(rep.health.trainable) || 0, "move") : "";
-  const rehearseBtn = document.getElementById("start-rehearse");
-  const paused = signedIn && rep ? loadRehearsal(currentOwnerId(), rep.id) : null;
-  paintDisc(rehearseBtn, { label: paused ? "Resume" : "Start" }, paused ? `conic-gradient(var(--accent) ${(paused.done / paused.total) * 100}%, var(--line-strong) 0)` : "");
-  document.getElementById("restart-rehearse").hidden = !paused;
-  if (paused) document.getElementById("train-rehearse-meta").textContent = `${paused.done + 1} / ${paused.total}`;
-  rehearseBtn.disabled = false;
-  rehearseBtn.hidden = !rep;
+  paintRehearse(reps, currentPreview?.next_session);
   // Practice
   const book = playBook();
   const paintSetup = () => paintPracticeSetup({ usable: usableBooks(), selected: book === "twin" ? `twin:${trainState.playTwin?.key}` : book, reasons: { explorer: "Link Lichess", repertoire: "None yet" }, twins: cachedOpponentTwins });
@@ -353,17 +353,17 @@ export async function paintTrainHome() {
   const outlook = document.getElementById("train-outlook");
   if (optionsFailed) {
     paintTrainPreviewLoading(false);
-    outlook.innerHTML = ""; outlook.hidden = true; paintDueNext(null);
+    outlook.textContent = ""; paintDueNext(null);
     trainState.trainHomeReady = true; paintTrainHomeLoading(false);
-    for (const id of ["start-train", "start-rehearse", "train-due-scope", "train-rehearse-scope"]) document.getElementById(id).disabled = true;
+    for (const id of ["start-train", "start-rehearse", "train-due-scope"]) document.getElementById(id).disabled = true;
     paintRowErrors();
     return;
   }
   if (!signedIn || !reps.length) {
     paintTrainPreviewLoading(false);
-    outlook.hidden = true;
+    outlook.textContent = "";
     paintDueNext(null);
-    if (signedIn) rememberTrainPreviewShape(currentOwnerId(), trainState.trainScope?.repertoireId, { outlook: "none", upcoming: 0 });
+    if (signedIn) rememberTrainPreviewShape(currentOwnerId(), trainState.trainScope?.repertoireId, { upcoming: 0 });
     trainState.trainHomeReady = true;
     paintTrainHomeLoading(false);
     return;
@@ -376,23 +376,21 @@ export async function paintTrainHome() {
   // Reserve up to two rows on first visit, never more than the repertoire
   // can supply. A saved preview has the actual number of rows.
   const available = inScope.reduce((n, rep) => n + (rep.health?.trainable || 0), 0);
-  paintTrainPreviewLoading(!currentPreview, shape || { outlook: "lead-rest", upcoming: Math.min(2, available) });
+  paintTrainPreviewLoading(!currentPreview, shape || { upcoming: Math.min(2, available) });
   await preview.load(url);
   if (trainScreenOf(trainState) !== "home" || previewUrl() !== url || !preview.current(url)) return;
   paintTrainPreviewLoading(false);
-  if (preview.authFailed?.(url)) { paintDue(null, true); outlook.innerHTML = ""; outlook.hidden = true; paintDueNext(null); trainState.trainHomeReady = true; paintTrainHomeLoading(false); return; }
+  if (preview.authFailed?.(url)) { paintDue(null, true); outlook.textContent = ""; paintDueNext(null); trainState.trainHomeReady = true; paintTrainHomeLoading(false); return; }
   if (!isSignedIn()) return paintTrainHome();
   const resolved = preview.dataFor(url);
   paintDue(resolved?.next_session);
-  const outlookFromSkeleton = Boolean(outlook.querySelector?.(".skeleton-text"));
+  const next = resolved?.next_session, waits = roundWaits(next) || next?.resumed;
   const nextEl = document.getElementById("train-due-next"), nextFromSkeleton = Boolean(nextEl?.querySelector?.(".skeleton-text"));
-  const mixed = paintDueNext(resolved?.next_session?.upcoming);
-  const forecast = outlookHtml(resolved?.outlook);
-  outlook.innerHTML = forecast ? html`<details><summary>Schedule</summary>${forecast}</details>` : "";
-  outlook.hidden = !outlook.innerHTML;
-  if (outlookFromSkeleton && !outlook.hidden) enterOnce(outlook);
+  const mixed = paintDueNext(waits ? next.upcoming : null);
+  outlook.textContent = next && !waits ? nextReview(resolved.outlook) : "";
+  paintRehearse(reps, next);
   if (nextFromSkeleton && !nextEl.hidden) enterOnce(nextEl);
-  if (resolved) rememberTrainPreviewShape(owner, scope, { outlook: outlookShape(resolved.outlook), mixed, upcoming: resolved.next_session?.upcoming?.length || 0 });
+  if (resolved) rememberTrainPreviewShape(owner, scope, { mixed, upcoming: waits ? next.upcoming?.length || 0 : 0 });
   trainState.trainHomeReady = true;
   paintTrainHomeLoading(false);
 }
@@ -496,18 +494,20 @@ export async function loadTrainRepertoireOptions() {
 
 // ---------------------------------------------------------------- Result
 
-// The one Result card: cells, an optional what-changed list, one line of
-// outlook, and the latest runs of any mode.
+// The one Result card: the streak the run fed, its figures, what it missed and
+// the one next step.
 export function showTrainResult(result) {
   trainState.trainResult = result;
+  const streak = document.getElementById("train-summary-streak");
+  streak.hidden = !result.streak;
+  streak.classList.toggle("is-grown", !!result.streak?.grew);
+  streak.innerHTML = result.streak ? html`<b>${result.streak.days}</b> ${FLAME}day streak` : "";
   document.getElementById("train-summary-title").textContent = result.title;
   document.getElementById("train-summary-stats").innerHTML =
     html`${result.cells.map(([value, label], i) => html`${i ? html`<span class="sum-sep">·</span>` : ""}<span><b>${value}</b> ${label}</span>`)}`;
-  const delta = document.getElementById("train-summary-delta"), recap = document.getElementById("train-summary-recap");
-  delta.hidden = !result.delta; delta.innerHTML = result.delta || "";
-  if (recap) { recap.hidden = !result.recapHtml; recap.innerHTML = result.recapHtml || ""; }
+  const recap = document.getElementById("train-summary-recap");
+  recap.hidden = !result.recapHtml; recap.innerHTML = result.recapHtml || "";
   document.getElementById("train-summary-foot").textContent = result.foot || "";
-  document.getElementById("train-summary-new").textContent = result.mode === "play" ? "Play again" : "Again";
   // The run just finished is the card above; Recent is what came before it.
   paintRecent(document.getElementById("train-recent"), recentRuns(currentOwnerId(), 4).filter((run) => run.id !== result.runId).slice(0, 3));
   syncTrainScreen();
@@ -524,39 +524,33 @@ function rowAction({ dataset: { action } }, start) {
 function bind() {
   const $ = (id) => document.getElementById(id);
   $("start-train").addEventListener("click", (e) => rowAction(e.currentTarget, () => openTrain({ mode: "smart", repertoireId: trainState.trainScope?.repertoireId || null })));
-  $("start-rehearse").addEventListener("click", () => openTrain({ mode: "all_lines", repertoireId: trainState.trainingRepertoireId }));
-  $("restart-rehearse").addEventListener("click", () => openTrain({ mode: "all_lines", repertoireId: trainState.trainingRepertoireId, fresh: true }));
+  $("start-rehearse").addEventListener("click", (e) => void rehearse(e.currentTarget, allTrainable(), openTrain));
+  $("restart-rehearse").addEventListener("click", (e) => void rehearse(e.currentTarget, allTrainable(), openTrain, true));
   $("start-play").addEventListener("click", () => openTrain({ mode: "play" }));
   $("train-due-retry").addEventListener("click", () => void loadTrainRepertoireOptions());
   const openRandom = async () => { if (await openTrain({ mode: "play", autostart: false })) void session.onFeelingLucky(); };
   $("feeling-lucky").addEventListener("click", openRandom);
   $("train-back").addEventListener("click", () => void leaveToHome());
   $("train-summary-home").addEventListener("click", () => void leaveToHome());
-  $("train-summary-new").addEventListener("click", () => {
+  $("train-summary-again").addEventListener("click", () => {
     if (trainState.play?.luckyReason) return openRandom();
-    const mode = trainState.trainMode || "smart";
-    void openTrain({ mode, repertoireId: mode === "smart" ? trainState.trainScope?.repertoireId : trainState.trainingRepertoireId });
+    void openTrain({ mode: trainState.trainMode, repertoireId: trainState.trainingRepertoireId });
+  });
+  $("train-summary-next").addEventListener("click", () => {
+    const next = trainState.trainResult?.next;
+    if (next) void openTrain({ mode: "smart", repertoireId: next.repertoireId, ...(next.targets ? { targets: next.targets, onlyTargetNodes: true, fresh: true } : {}) });
   });
   $("train-summary-extend").addEventListener("click", () => void handoffs.editRepertoire(extendableRepertoire(trainState.trainMode)));
-  $("train-summary-missed").addEventListener("click", () => {
-    const drill = trainState.trainResult?.missedDrill;
-    if (drill?.targets?.length) void openTrain({ mode: "smart", repertoireId: drill.repertoireId, targets: drill.targets, onlyTargetNodes: true, fresh: true });
-  });
+  $("train-summary-keep").addEventListener("click", () => accountService().openAuthModal("register"));
   $("train-summary-recap")?.addEventListener("click", (e) => {
     const row = e.target.closest?.("[data-missed-index]"), item = row && trainState.trainResult?.missedItems?.[Number(row.dataset.missedIndex)];
     if (item && (item.fenAfter || item.fenBefore)) boards.train?.setPosition({ fen: item.fenAfter || item.fenBefore, legalMoves: [], lastMove: item.fenAfter ? item.uci : null, cue: false });
   });
   $("train-due-scope").addEventListener("click", (e) => openTrainPicker(e.currentTarget, {
-    label: "Due queue from",
+    label: "Drill from",
     items: [{ id: "", label: "All repertoires" }, ...trainRepertoireItems(appState)],
     selected: [trainState.trainScope?.repertoireId || ""],
     onChange: ([id]) => { setDueScope(id || null); void paintTrainHome(); },
-  }));
-  $("train-rehearse-scope").addEventListener("click", (e) => openTrainPicker(e.currentTarget, {
-    label: "Rehearse",
-    items: trainRepertoireItems(appState),
-    selected: [trainState.trainingRepertoireId || ""],
-    onChange: ([id]) => { trainState.trainingRepertoireId = id; void paintTrainHome(); },
   }));
   // A Random-position discovery is the Practice pane's own work: leaving the
   // pane cancels it, so a late position cannot open its game over the Drill

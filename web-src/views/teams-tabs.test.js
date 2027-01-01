@@ -224,7 +224,7 @@ describe("teams detail tabs (ui-prototype-v2)", () => {
     document.querySelector = (selector) => selector === "#view-teams .team-empty" ? empty : null;
     const pending = view.loadTeams();
     expect(empty.hidden).toBe(true);
-    expect(searchField.hidden).toBe(false);
+    expect(searchField.hidden).toBe(true);
     expect(byId("teams-search").disabled).toBe(true);
     resolve({ teams: [] });
     await pending;
@@ -269,7 +269,12 @@ describe("teams detail tabs (ui-prototype-v2)", () => {
     search.value = "unmatched";
     view.renderTeamsList();
     expect(field.hidden).toBe(true);
-    appState.teams = [{ id: "a", name: "Club", role: "owner", member_count: 1 }];
+    const clubs = (n) => Array.from({ length: n }, (_, i) => ({ id: "abcdef"[i], name: "Club", role: "owner", member_count: 1 }));
+    appState.teams = clubs(5); // read at a glance, whatever was typed before
+    view.renderTeamsList();
+    expect(field.hidden).toBe(true);
+    expect(String(byId("teams-list").innerHTML)).toContain('data-team-id="a"');
+    appState.teams = clubs(6);
     view.renderTeamsList();
     expect(field.hidden).toBe(false);
     expect(String(byId("teams-list").innerHTML)).toContain("No teams match your search");
@@ -302,7 +307,7 @@ describe("teams detail tabs (ui-prototype-v2)", () => {
     expect(String(byId("teams-list").innerHTML)).toContain('data-team-id="a"');
   });
 
-  it("the guest card opens Create account with its own title", () => {
+  it("the guest card opens Sign up with its own title", () => {
     const requireAccount = vi.fn();
     const { view, byId } = makeHarness({ requireAccount });
     const button = byId("team-empty-signin");

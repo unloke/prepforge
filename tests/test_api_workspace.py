@@ -247,6 +247,36 @@ def test_today_counts_what_train_would_ask_shared_repertoires_included_and_a_sha
     assert summary["health"]["untrained"] == home["new_moves"]
 
 
+def test_today_asks_only_what_a_round_would(client):
+    """A weak move that is not due waits for its day, and no new move is taught
+    while a round's worth is still being learned: Today says so, as Train does."""
+    from datetime import datetime, timedelta, timezone
+
+    from prepforge_chess.api.db import get_engine
+    from prepforge_chess.core.models import TrainingProgress
+    from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
+
+    owner = _register(client, "today@example.com")
+    moves = "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 Nbd7 11. Nbd2 Bb7 12. Bc2 Re8 13. Nf1 Bf8 14. Ng3 g6"
+    payload = client.post("/api/repertoires/import-pgn", json={"pgn": f"{moves} *", "name": "Ruy", "color": "white"},
+                          headers=csrf_headers(client)).json()
+    own = [node["id"] for node in payload["nodes"] if node["parent_id"] and node["move_side"] == "white"]
+    today = lambda: client.get("/api/dashboard").json()  # noqa: E731
+    round_ = lambda: client.get("/api/train/smart/summary", params={"mixed": True, "preview": True}).json()["next_session"]  # noqa: E731
+    assert (today()["new_moves"], round_()["new"] > 0) == (12, True)
+
+    repo = WorkspaceRepository(get_engine())
+    later = datetime.now(timezone.utc) + timedelta(hours=8)
+    for index, node_id in enumerate(own[:13]):
+        repo.save_training_progress(payload["repertoire_id"], TrainingProgress(
+            node_id=node_id, attempts=3, correct_attempts=1, last_reviewed_at=datetime.now(timezone.utc),
+            state=2 if index == 12 else 1, stability=0.5 if index == 12 else 5.0, difficulty=5.0, due_at=later,
+        ), owner_user_id=owner)
+    home, queued = today(), round_()
+    assert (home["new_moves"], home["weak"], home["due_reviews"]) == (0, 0, 0)
+    assert (queued["new"], queued["weak"], queued["due"]) == (0, 0, 0)
+
+
 def test_the_library_lists_the_repertoire_edited_last_first(client):
     _register(client, "order@example.com", display_name="Order")
     made = [client.post("/api/repertoires/create", json={"name": name, "color": "white"},

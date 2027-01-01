@@ -815,24 +815,24 @@ function celebrate() {
   window.setTimeout(() => layer.remove(), 1900);
 }
 
-// Progressive hint: idea, piece, full answer (with arrow). Each click reveals
-// one more level, so it teaches rather than just spoiling the move.
+// Progressive hint: the author's note where the move has one, the piece, then the
+// answer with its arrow. Each click reveals one more level, so it teaches rather
+// than just spoiling the move.
 export async function trainHint() {
   if (trainState.smart) smartHint();
   else setStatus("Start a session first");
 }
 
-// Reveal the next hint level on the board and banner; returns its line.
+// Reveal the next hint level on the board and banner.
 function showHint({ strategy, piece, expected_uci: uci, expected_san: san }) {
-  const level = trainState.trainHintLevel = Math.min(3, (trainState.trainHintLevel || 0) + 1);
-  const text = level === 1 ? strategy || "Follow your preparation"
+  const level = trainState.trainHintLevel = Math.min(3, (trainState.trainHintLevel || (strategy ? 0 : 1)) + 1);
+  const text = level === 1 ? strategy
     : level === 2 ? piece || "Find the move"
       : san ? `Play ${san}` : "Here it is";
   if (level < 3) boards.train.setEngineArrow(null);
-  setTrainBanner("move", `Hint ${level} · ${["Idea", "Piece", "Answer"][level - 1]}`, text);
+  setTrainBanner("move", "Hint", text);
   if (uci && level === 2) boards.train.selectSquare(uci.slice(0, 2));
   if (uci && level === 3) boards.train.setEngineArrow(uci);
-  return `Hint ${level} · ${text}`;
 }
 
 // Mount/unmount the clock for a whole session. During a blitz session the bar
@@ -981,6 +981,8 @@ async function startSmartTraining(options = {}) {
     totalCards: mapped.totalCards,
     counts: { ...(mapped.counts || {}) },
     healthBefore: mapped.healthBefore,
+    // Finishing this run is what today's streak still waits for.
+    streakWaits: appState.dayStreak ? !appState.dayStreak.trained_today : false,
     prompt: null,
     attempt: 1,
     retriesFixed: 0,
@@ -1060,7 +1062,6 @@ async function presentSmartPrompt(prompt, { attempt = 1 } = {}) {
   smart.attempt = attempt;
   trainState.trainStarting = false;
   trainState.trainHintLevel = 0;
-  setTrainHintLine("");
   await renderSmartProgress(prompt);
   const board = boards.train;
   board.setEngineArrow(null);
@@ -1121,7 +1122,7 @@ async function presentSmartPrompt(prompt, { attempt = 1 } = {}) {
     setTrainBanner(
       "move",
       others.length ? `Your move · except ${others.join(", ")}` : "Your move",
-      `${prompt.retry ? "Retry" : smart.cardKinds[prompt.justLearned ? "new" : prompt.kind]?.label || "Review"} · ${cueSan ? `answer ${cueSan}` : "play your prep"}`,
+      [prompt.retry ? "Once more" : prompt.justLearned ? "From memory" : smart.cardKinds[prompt.kind].label, cueSan && `answer ${cueSan}`].filter(Boolean).join(" · "),
     );
     if (smart.blitz && smart.attempt === 1) startBlitzTimer(smart, prompt);
     else clearBlitzTimer();
@@ -1167,7 +1168,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   // repertoire). Only the first attempt writes spaced repetition; it lands on
   // the server in the next debounced /smart/sync batch, not per move.
   const correct = playedUci === prompt.expected_uci;
-  // Recall means unaided: Hint 1-2 grade Hard; Hint 3 reveals the exact move so
+  // Recall means unaided: a hint grades Hard; the answer reveals the exact move so
   // dragging along its arrow grades Again, matching a miss reveal. A new move's
   // demonstration (the arrow shows it) is not a recall: it stays out of the
   // first-try stats and writes no spaced repetition. Its recall card does both.
@@ -1189,7 +1190,6 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
     const retry = demonstrating ? { pending: true }
       : timedOut ? requeueMissedTarget(smart, prompt.target, { severity: "reveal" }) : requeueMissedTarget(smart, prompt.target);
     if (retry.added || retry.moved || retry.upgraded) markTrainPositionDirty();
-    const later = retry.pending ? " It comes back soon." : "";
     if (attempt === 1) {
       // A first-try miss ends the run, same as Line rehearsal.
       if (scored) tallyAnswer(stats, false);
@@ -1215,7 +1215,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
       });
       const show = (tip, softFail = false) => {
         const banner = wrongMoveBanner({ attempt, playedSan, expectedSan: prompt.expected_san, tip, timedOut, softFail });
-        setTrainBanner(banner.state, banner.title, `${banner.sub}${later}`);
+        setTrainBanner(banner.state, banner.title, banner.sub);
       };
       show(missTip());
       maiaPhaseCoach({ fen: prompt.fen_before, expectedUci: prompt.expected_uci, expectedSan: prompt.expected_san, playedUci })
@@ -1235,7 +1235,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
       await renderTrainStats();
       rememberSmartSession({ attempt: attempt + 1 });
       const banner = wrongMoveBanner({ attempt, expectedSan: prompt.expected_san, tip: trainTeachLine(prompt, prompt.phaseCoach) });
-      setTrainBanner(banner.state, banner.title, `${banner.sub}${later}`);
+      setTrainBanner(banner.state, banner.title, banner.sub);
     }
     await sleep(attempt >= 2 ? 550 : 650);
     if (trainState.smart !== smart || smart.prompt !== prompt) return;
@@ -1282,7 +1282,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   });
   if (!demonstrating) playSound("right");
   const praise =
-    prompt.kind === "new" ? "Learned" : attempt > 1 ? "Got it this time" : revealed ? "Shown · comes back soon" : hinted ? "Correct, with a hint" : "Correct";
+    prompt.kind === "new" ? "Learned" : attempt > 1 ? "Got it this time" : revealed ? "Shown" : hinted ? "Correct, with a hint" : "Correct";
   setTrainBanner("correct", praise, target.san ? `You played ${target.san}` : "");
   if (target.reply && target.reply.uci && target.reply.fen_after) {
     await sleep(240);
@@ -1345,16 +1345,6 @@ async function skipSmartCard() {
   }
 }
 
-// The hint the player asked for, held in the stats card next to the board (the
-// coach strip above the board is out of sight on a phone). Cleared with the card.
-function setTrainHintLine(text) {
-  const el = document.getElementById("train-hint-line");
-  if (!el) return;
-  el.hidden = !text;
-  el.textContent = text || "";
-  if (text) el.scrollIntoView({ block: "nearest" });
-}
-
 // Progressive hint, fully local — the prompt already carries the idea, the
 // piece, and the answer (it's the player's own repertoire, not a quiz).
 function smartHint() {
@@ -1364,7 +1354,7 @@ function smartHint() {
     return;
   }
   if (trainState.trainBusy) return;
-  setTrainHintLine(showHint({ ...prompt.hint, expected_uci: prompt.expected_uci, expected_san: prompt.expected_san }));
+  showHint({ ...prompt.hint, expected_uci: prompt.expected_uci, expected_san: prompt.expected_san });
 }
 
 let trainSessionMemo = null;
@@ -1419,7 +1409,7 @@ async function finishSmartSession() {
   let after = null;
   try {
     const scope = smart.mixed ? "mixed=true" : `repertoire_id=${encodeURIComponent(smart.repertoireId)}`;
-    after = await api(`/api/train/smart/summary?${scope}&${playerDayQuery()}`);
+    after = await api(`/api/train/smart/summary?${scope}&preview=true&${playerDayQuery()}`);
   } catch {
     // The summary is a bonus — never block the finish on it.
   }

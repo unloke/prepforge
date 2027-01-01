@@ -138,7 +138,7 @@ describe("team invite dialog", () => {
   it("carries one status line and no standing explanation", () => {
     for (const [status, url] of [
       [{ exists: false }, null],
-      [{ exists: true, url: "/?join=X", created_at: "2026-09-01T00:00:00+00:00" }, "https://app.test/?join=X"],
+      [{ exists: true, url: "/?join=X", created_at: new Date().toISOString() }, "https://app.test/?join=X"],
     ]) {
       const model = inviteDialogModel({ status, url });
       expect(model.note.length).toBeLessThan(40);

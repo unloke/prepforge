@@ -2,7 +2,7 @@ import { describeMove } from "./explain.js";
 
 // Sub-line under "Not your prep · try again" after a first miss in the Smart
 // queue. A hint the user already asked for must survive the miss: falling back
-// to a generic phase tip ("Develop your pieces…") after "Hint 2 · Piece" took
+// to a generic phase tip ("Develop your pieces…") after a hint took
 // the help away exactly when it was needed (UX walkthrough 2026-10-01 P1-4).
 export function wrongMoveTip({ hintLevel = 0, hint = {}, expectedSan = "" } = {}) {
   const level = Number(hintLevel) || 0;
@@ -21,15 +21,15 @@ export function coachTipMayReplace(hintLevel) {
 }
 
 // "Why this move", engine-free, for the moments the answer is on screen (teach
-// cards and the second-miss reveal). The repertoire author's own annotation wins;
+// cards and the second-miss reveal). The repertoire author's own note wins;
 // otherwise describe what the move actually does on the board (chess.js only, so
-// Train keeps needing no engine); the server's generic heuristic is the last resort.
+// Train keeps needing no engine). A move with nothing to say gets no filler.
 export function teachWhy(prompt, fallback) {
   const hint = (prompt && prompt.hint) || {};
-  if (hint.annotated && hint.strategy) return hint.strategy;
+  if (hint.strategy) return hint.strategy;
   const did = describeMove(prompt.fen_before, prompt.expected_uci, prompt.expected_san);
   if (did) return `${did.charAt(0).toUpperCase()}${did.slice(1)}.`;
-  return hint.strategy || fallback;
+  return fallback;
 }
 
 // Teach/reveal explanation: the move's own description (teachWhy) plus the phase

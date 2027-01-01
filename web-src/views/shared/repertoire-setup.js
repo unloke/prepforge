@@ -4,7 +4,7 @@ import { Chess } from "chess.js";
 import { html } from "../../html.js";
 import { pieceSvg } from "../../board/ui.js";
 import { localBoardInfo } from "../../chess-local.js";
-import { openingBook, positionOf } from "../../opening-start.js";
+import { openingBook, positionOf } from "../../opening-draft.js";
 import { START_FEN } from "../../core/board-constants.js";
 import { centerOf, nameOf } from "./position-marks.js";
 import { FIRST, FIRST_BASE } from "./repertoire-first.js";
@@ -282,7 +282,7 @@ export function mountRepertoireSetup(host, { board, actions }) {
     open() {
       if (!men) { men = createMen({ board, stack, shelf: false }); listen(); }
       host.classList.add("rep-start");
-      host.innerHTML = html`<header class="start-head"><h2 class="start-title" aria-level="1"></h2></header><footer class="start-foot"><button type="button" class="btn primary onward lg" data-start="go" data-testid="start-go">Start</button><button type="button" class="btn lg" data-start="import">Import PGN</button></footer>`;
+      host.innerHTML = html`<header class="start-head"><h2 class="start-title" aria-level="1"></h2></header><footer class="start-foot"><button type="button" class="btn primary onward lg" data-start="go" data-testid="start-go">Create</button><button type="button" class="btn lg" data-start="import">Import PGN</button></footer>`;
       title = host.querySelector(".start-title");
       stack.append(layer, tip);
       board.setOrientation("white");

@@ -48,7 +48,7 @@ try {
   await page.locator('.lib-row[data-repertoire-id="a"]').dblclick();
   await page.locator("#build-rep-name").filter({ hasText: "Coverage review" }).waitFor();
   await page.locator('#build-panes [data-pane="coverage"]').click();
-  await page.locator("#coverage-run").click();
+  await page.locator('[data-testid="coverage-start"]').click();
   const checks = page.locator(".coverage-gap-check");
   await checks.nth(10).waitFor();
   await checks.nth(10).check();

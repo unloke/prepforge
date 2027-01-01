@@ -282,7 +282,7 @@ export function threatOf(chess, mv, color) {
 }
 
 // A short verb phrase for what a move does, e.g. "develops the knight", "castles",
-// "takes the centre", "hits the rook on c2 and the bishop on f4". Engine-free and kept to
+// "takes the center", "hits the rook on c2 and the bishop on f4". Engine-free and kept to
 // things that are plainly true on the board. "" when there is nothing worth saying.
 export function describeMove(fenBefore, uci, san) {
   if (!san) return "";
@@ -314,8 +314,8 @@ export function describeMove(fenBefore, uci, san) {
       const p = f + df >= 0 && f + df <= 7 ? chess.get(sq) : null;
       return p && p.type === "p" && p.color !== color && CENTER.has(sq);
     });
-    if (contact) parts.push("challenges the centre");
-    else if (CENTER.has(mv.to) && !mv.captured) parts.push("takes the centre");
+    if (contact) parts.push("challenges the center");
+    else if (CENTER.has(mv.to) && !mv.captured) parts.push("takes the center");
     else if (isPassed(chess, mv.to, color) && gamePhaseLight(chess) === "late") parts.push("pushes the passed pawn");
   } else if (mv.piece === "r" && mv.from[0] !== mv.to[0] && fileIsOpen(chess, mv.to[0])) {
     parts.push(`takes the open ${mv.to[0]}-file`);

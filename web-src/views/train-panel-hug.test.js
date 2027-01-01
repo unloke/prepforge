@@ -27,9 +27,9 @@ it("every Home row starts with its action, and an error has the full width", () 
   const html = read("index.html");
   const home = html.slice(html.indexOf('id="train-home"'), html.indexOf('id="train-progress-panel"'));
   const rows = home.split('<section class="train-row"').slice(1);
-  expect(rows).toHaveLength(3);
+  expect(rows).toHaveLength(2);
   for (const row of rows) expect(row.match(/<button[^>]*>/)[0]).toContain("btn disc train-row-go skeleton-control");
   // Maia's download stands on Maia's row, and nowhere else.
-  expect(rows[2]).toContain('<div data-unlock-place="train-practice" hidden></div>');
+  expect(rows[1]).toContain('<div data-unlock-place="train-practice" hidden></div>');
   expect(home.match(/data-unlock-place=/g)).toHaveLength(1);
 });

@@ -61,6 +61,7 @@ function makeHarness({ nodes, currentNodeId, renderer }) {
   };
   const elements = {
     "build-rep-name": { get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); } },
+    "build-train": { hidden: true, addEventListener: vi.fn() },
     "build-atlas": { hidden: true, innerHTML: "", dataset: {}, addEventListener: vi.fn() },
     "build-branchbar": bar,
     "build-tree-meta": meta,

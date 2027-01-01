@@ -63,7 +63,7 @@ describe("source composer selection model", () => {
     const full = selectionChips(selectSelf(null, linked), linked);
     expect(full.selfState).toBe("all");
     expect(full.chips).toEqual([
-      { kind: "self", label: "Self · 2 linked accounts", count: 2 },
+      { kind: "self", label: "You · 2 accounts", count: 2 },
     ]);
     const partial = selectionChips({ linkedMode: "subset", accountIds: ["b"] }, linked);
     expect(partial.selfState).toBe("mixed");

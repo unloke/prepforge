@@ -41,7 +41,7 @@
 
 #view-train[data-train-screen="home"] :is(.train-back, .train-head-main, .train-head-prog, .train-coach),
 #view-train[data-train-screen="session"] .train-history-btn,
-#view-train[data-train-screen="result"] :is(.train-head-prog, .train-coach, .train-count) { display: none; }
+#view-train[data-train-screen="result"] :is(.train-back, .train-head-prog, .train-coach, .train-count) { display: none; }
 
 /* ---- the shared picker -------------------------------------------------- */
 .train-picker {
@@ -96,36 +96,36 @@
 .train-play-trail:is([hidden], :empty) { display: none; }
 .train-play-trail .pt-n { color: var(--muted); }
 
-/* ---- Result: fixed shape, the what-changed line reserved ---------------- */
-.train-summary-title { margin: 0; padding: 0; border: 0; font-size: 16px; font-weight: 500; }
+/* ---- Result: the streak, the run's figures, one next step ---------------- */
+.train-streak { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.train-streak[hidden] { display: none; }
+.train-streak b { margin-right: 6px; color: var(--good-text); font: 600 68px/0.9 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.train-streak .streak-flame { width: 20px; height: 20px; color: var(--accent-text); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.train-streak.is-grown b { animation: judge-line var(--dur-slow) var(--ease-out) both; }
+.train-streak.is-grown .streak-flame { fill: currentColor; animation: judge-mark var(--dur-slow) var(--ease-out); }
+#view-train .train-summary-title { margin: 0; padding: 0; border: 0; font: 400 27px/1.2 var(--serif); letter-spacing: -0.01em; }
+@media (min-width: 761px) {
+  /* One left edge with the header, its actions included: most of the row is hidden,
+     so the gap spaces it, not .btn + .btn. */
+  #view-train .train-summary { padding-inline: 2px; }
+  #view-train .train-summary > .train-summary-title { font-size: 27px; }
+  #view-train .train-summary-actions { gap: 20px; }
+  #view-train .train-summary-actions .btn { margin-inline-start: 0; }
+}
 /* The result's figures are one line of text, not tiles: the value in ink, its
    word in the muted voice, the dots between them. */
 .sum-line { margin: 0; color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
 .sum-line b { color: var(--text); font-weight: 500; }
 .sum-sep { margin: 0 6px; }
-/* Back to Train is a text link beside Again, not a second button. */
-#view-train .train-summary-actions .train-link { flex: 0 0 auto; padding: 0 8px; border: 0; background: none; color: var(--accent-text); font-weight: 500; }
-#view-train .train-summary-actions .train-link:hover { color: var(--accent-text); }
-.delta { display: flex; flex-wrap: wrap; gap: 4px 12px; min-height: 20px; font-size: var(--fs); }
-.delta[hidden] { display: flex; visibility: hidden; }
-#view-train[data-train-mode="play"] .delta[hidden],
-#view-train[data-train-mode="all_lines"] .delta[hidden] { display: none; }
-.tsum-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.tsum-item i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
-.tsum-item i.k-mastered { background: var(--k-mastered); }
-.tsum-item i.k-learning { background: var(--k-learning); }
-.tsum-item i.k-due { background: var(--k-due); }
-.tsum-item i.k-weak { background: var(--k-weak); }
-.tsum-item i.k-new { background: var(--k-new); }
-.tsum-item .up { color: var(--good-text); }
-.tsum-item .down { color: var(--danger); }
 .train-summary-foot { color: var(--muted); }
 .train-summary-foot:empty { display: none; }
-.train-summary-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.train-summary-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 /* The result's actions are controls like every other: the control height, each
-   at its own width. Stretched, Again was a 344px slab beside a text link. */
+   at its own width. */
 .train-summary-actions .btn { flex: none; }
 .train-summary-actions .btn[hidden] { display: none; }
+.train-keep { align-self: start; }
+.train-keep[hidden] { display: none; }
 .train-recent { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); font-size: var(--fs); }
 .train-recent[hidden] { display: none; }
 .train-recent-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: baseline; }

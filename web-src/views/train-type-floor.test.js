@@ -18,8 +18,8 @@ const rule = (selector) => {
 
 const BODY = [
   ".train-row-meta", ".train-chip", ".train-blitz-row", ".train-coach-sub", ".train-scope-chip", ".train-count",
-  ".train-outlook-lead", ".train-outlook-rest", ".train-outlook-quiet", ".train-picker-head", ".train-picker-group", ".train-pick", ".train-pick-sub",
-  ".train-session-meta", ".sum-line", ".delta", ".train-recent",
+  ".train-picker-head", ".train-picker-group", ".train-pick", ".train-pick-sub",
+  ".train-session-meta", ".sum-line", ".train-recent",
 ];
 
 it("the panel's own labels, counters and rows are at the body size", () => {

@@ -64,26 +64,27 @@ export function createTrainView({
     const s = trainState.trainStats || { correct: 0, mistakes: 0, streak: 0 };
     onStreakRendered(s.streak);
     const parts = [];
-    if (s.streak) parts.push(`${s.streak} in a row`);
+    if (s.streak > 2) parts.push(`${s.streak} in a row`);
     if (s.mistakes) parts.push(`${s.mistakes} missed`);
     const line = document.getElementById("train-stats-line");
     line.textContent = parts.join(" · ");
     line.title = "This session, first tries only";
   }
 
-  // The header's one progress figure and the one bar under it.
+  // The header's one progress figure and the one bar under it. A move counts once
+  // it has been answered for the last time; one only shown so far tints its part.
   function paintProgress(done, at, total) {
     total = Math.max(1, total);
-    const current = Math.max(1, Math.min(at, total));
     const label = document.getElementById("train-line-label");
-    label.textContent = `${current} / ${total}`;
-    label.title = `Move ${current} of ${total}`;
+    label.textContent = `${done} / ${total}`;
+    label.title = `${done} of ${total} moves done`;
     document.getElementById("train-progress-fill").style.width = `${Math.round((done / total) * 100)}%`;
     const bar = document.getElementById("train-progress");
     // A short session reads as one tick per item.
     bar.toggleAttribute("data-ticks", total <= 30);
     bar.style.setProperty("--n", String(total));
     bar.style.setProperty("--done", String(Math.min(done, total)));
+    bar.style.setProperty("--seen", String(Math.min(at, total)));
     bar.setAttribute("aria-valuemin", "0");
     bar.setAttribute("aria-valuemax", String(total));
     bar.setAttribute("aria-valuenow", String(Math.max(0, Math.min(done, total))));

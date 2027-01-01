@@ -357,8 +357,8 @@ export async function recallAnalysis(gameId, listItem = null, { sourceSeq = inva
 //     focused, so a user mid-edit is never clobbered.
 //   • PGN box → board / list   : loadPgnIntoAnalyze() — fired (debounced) on the
 //     textarea `input` event and called directly by every importer.
-// A typed game carries no review: its moves are graded as they are played, and
-// a pasted game is reviewed at once (analyze-pgn-open.js).
+// Moves being typed carry no review: they are graded as they are played. A whole
+// game, pasted or typed to its result, is reviewed at once (analyze-pgn-open.js).
 let analyzePgnInputTimer = null;
 // True only while we programmatically rewrite #pgn-input from the tree, so the
 // defensive guard below can tell our own writes from user edits. (Assigning

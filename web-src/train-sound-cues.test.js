@@ -78,7 +78,6 @@ function harness({ kind = "due", correct = true } = {}) {
     clearBlitzTimerFinally: noop,
     setBlitzBarVisible: noop,
     setStatus: noop,
-    setTrainHintLine: noop,
     invalidateTrainSessionPreview: noop,
     markTrainPositionDirty: noop,
     requeueMissedTarget: () => ({ added: false, pending: false }),
@@ -165,12 +164,11 @@ describe("Train answer sounds", () => {
     }
   });
 
-  it("brings any first miss back once and says so", async () => {
+  it("brings any first miss back once", async () => {
     const h = harness({ correct: false });
     const requeueMissedTarget = vi.fn(() => ({ added: true, pending: true }));
     Object.assign(h.deps, { requeueMissedTarget });
     await playAnswer(h, "d2d4");
     expect(requeueMissedTarget).toHaveBeenCalledWith(h.trainState.smart, h.prompt.target);
-    expect(h.deps.setTrainBanner.mock.calls.at(-1)[2]).toMatch(/It comes back soon\.$/);
   });
 });

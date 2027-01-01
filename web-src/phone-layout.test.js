@@ -56,11 +56,12 @@ function viewportWindow() {
   Object.assign(win, {
     visualViewport: viewport,
     innerHeight: 664,
+    innerWidth: 390,
     requestAnimationFrame: (fn) => { frames.set(++id, fn); return id; },
     cancelAnimationFrame: (key) => frames.delete(key),
   });
   const values = new Map();
-  const root = { style: {
+  const root = { clientWidth: 390, style: {
     setProperty: (key, value) => values.set(key, value),
     removeProperty: (key) => values.delete(key),
   } };
@@ -96,6 +97,14 @@ describe("trackVisualViewport", () => {
     expect(Object.fromEntries(values)).toEqual({
       "--viewport-height": "360px", "--viewport-top": "40px", "--viewport-bottom": "264px",
     });
+  });
+
+  it("keeps the bar at the bottom when the first frame is wider than the phone", () => {
+    const { win, root, values } = viewportWindow();
+    win.innerWidth = 648;
+    win.innerHeight = Math.round(664 * 648 / 390);
+    trackVisualViewport(win, root);
+    expect(values.get("--viewport-bottom")).toBe("0px");
   });
 
   it("does not reflow the app while pinch zooming", () => {

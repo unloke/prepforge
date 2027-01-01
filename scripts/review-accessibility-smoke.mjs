@@ -23,7 +23,7 @@ const server=createServer(async(req,res)=>{
         res.writeHead(503,{'Content-Type':'application/json'});
         res.end(JSON.stringify({detail:'Library temporarily unavailable'}));return;
       }
-      data={repertoires:libraryMode==='empty'?[]:[rep],shared:[]};
+      data={repertoires:libraryMode==='empty'?[]:[rep,...Array.from({length:5},(_,i)=>({...rep,id:`other-${i}`,name:`Other ${i}`}))],shared:[]};
     }
     if(url.pathname==='/api/dashboard')data={games:0,repertoires:1,training_sessions:0,open_mistakes:0,due_reviews:0,due_soon:0,streak:{current:0,best:0,trained_today:false},recap:{},recommendations:[]};
     if(url.pathname.startsWith('/api/lichess'))data={linked:false,accounts:[]};
@@ -114,9 +114,8 @@ try{
   libraryMode='empty';
   await page.reload({waitUntil:'networkidle'});
   await page.locator('.rail [data-view="dashboard"]').click();
-  await page.locator('[data-testid="library-start"] [data-row]:last-child').click();
-  await page.locator('[data-testid="library-start"] [data-start="go"]').click();
-  await page.locator('dialog[open] .modal-title').filter({hasText:'New repertoire'}).waitFor();
+  await page.locator('[data-testid="library-start"] [data-start="import"]').click();
+  await page.locator('dialog[open] .modal-title').filter({hasText:'Import PGN'}).waitFor();
   await page.keyboard.press('Escape');
   libraryMode='error';
   await page.reload({waitUntil:'networkidle'});

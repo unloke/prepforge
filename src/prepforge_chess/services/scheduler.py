@@ -50,7 +50,7 @@ CARD_KINDS = (
     {"key": CARD_WEAK, "label": "Weak spot", "title": "Missed recently"},
     {"key": CARD_DUE, "label": "Due review", "title": "Spaced repetition says now"},
     {"key": CARD_NEW, "label": "New move", "title": "Shown once, then tested"},
-    {"key": CARD_POLISH, "label": "Polish", "title": "Kept warm with an occasional rep"},
+    {"key": CARD_POLISH, "label": "Extra", "title": "Not due yet"},
 )
 
 # Lower number = more urgent; a merged card takes the most urgent kind.

@@ -14,7 +14,6 @@ export const UNLOCK_PLACES = {
   "engine-build": { engine: "stockfish", gain: "Stronger evals" },
   "analyze-coach": { engine: "maia", gain: "Moves at your level", enable: true },
   "train-practice": { engine: "maia", gain: "A bot at your level" },
-  "build-coverage": { engine: "maia", gain: "Replies at your level" },
 };
 export const ENGINE_NAMES = { stockfish: "Full Stockfish", maia: "Maia 3" };
 

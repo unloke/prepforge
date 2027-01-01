@@ -51,7 +51,7 @@ describe("scout history list", () => {
   it("escapes a saved name", () => {
     const rows = scoutHistoryRowsHtml([entry("x|both", NOW, { usernames: ["<img onerror=x>"], color: "both" })], NOW).join("");
     expect(rows).not.toContain("<img");
-    expect(rows).toContain("both colours");
+    expect(rows).toContain("both colors");
   });
 
   it("Open closes the list, returns focus and opens that run", async () => {

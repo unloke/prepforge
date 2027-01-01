@@ -17,7 +17,7 @@ const none = new Set();
 describe("unlock rows", () => {
   it("cover every place a local engine matters, each with what it adds there", () => {
     expect(Object.keys(UNLOCK_PLACES).sort()).toEqual(
-      ["analyze-coach", "build-coverage", "engine-analyze", "engine-build", "train-practice"]);
+      ["analyze-coach", "engine-analyze", "engine-build", "train-practice"]);
     for (const { engine, gain } of Object.values(UNLOCK_PLACES)) {
       expect(["stockfish", "maia"]).toContain(engine);
       expect(gain.length).toBeGreaterThan(10);

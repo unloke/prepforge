@@ -117,14 +117,13 @@
   }
   /* One row, the same in both panes, like Lichess's explorer: the options
      button names the pane's setting ("Masters", "Mainline · 8 moves") and opens
-     a sheet with the database, scope and horizon; the pane's one action (the
-     Engine switch, Scan) closes the row at the right. Round 1 drew two rows: a
+     a sheet with the database, scope and horizon; the pane's one switch
+     (Engine) closes the row at the right. Round 1 drew two rows: a
      full-width track, then the ⓘ, the save chip and the action. */
   #build-inspector .dock-head { gap: 8px; padding: 8px 12px 0; }
   #build-inspector .dock-opts { max-width: none; font-size: 14px; }
   #build-inspector .dock-engine-switch { min-height: 44px; padding-right: 4px; }
   #build-inspector .dock-engine-switch .pf-row-label { font-size: 14px; }
-  #build-inspector .inspector-scan { font-size: 14px; }
   /* The options are a sheet at the thumb, the menus' sheet. */
   #build-dock-tools {
     top: auto;
