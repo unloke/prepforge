@@ -28,8 +28,27 @@ const T = { timeout: 6000 };
 async function open(state) {
   const context = await browser.newContext({ ...LOOKS[LOOK], storageState: state });
   const page = await context.newPage();
+  await page.addInitScript(() => {
+    const seen = new Set();
+    const look = () => {
+      requestAnimationFrame(look);
+      const root = document.documentElement;
+      if (!root || innerWidth <= root.clientWidth + 1) return;
+      const wide = [...document.querySelectorAll("body *")].filter((el) => {
+        const r = el.getBoundingClientRect();
+        if (!r.width || r.right <= root.clientWidth + 1) return false;
+        for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) if (getComputedStyle(up).overflowX !== "visible") return false;
+        return true;
+      }).slice(0, 8).map((el) => `${el.tagName}#${el.id}.${el.getAttribute("class") || ""}@${Math.round(el.getBoundingClientRect().right)}`);
+      const line = `WIDE ${location.hash} ${innerWidth}x${innerHeight} vb=${root.style.getPropertyValue("--viewport-bottom")} ${wide.join(" | ")}`;
+      if (seen.has(line)) return;
+      seen.add(line);
+      console.error(line);
+    };
+    look();
+  });
   page.on("pageerror", (e) => log.push(`PAGEERROR ${e.message}`));
-  page.on("console", (m) => { if (m.type() === "error") log.push(`console ${m.text().slice(0, 200)}`); });
+  page.on("console", (m) => { if (m.type() === "error") log.push(`console ${m.text().slice(0, 900)}`); });
   return page;
 }
 const go = async (page, hash) => {
@@ -121,6 +140,10 @@ if (LOOK === "desktop") {
   await step(page, "player-new-rep", async () => {
     await reload(page, "#/");
     if (!phone) return click(page, "#dashboard-new-rep");
+    await click(page, "#library-add"); await page.locator('[role="menuitem"]:has-text("New repertoire") >> visible=true').first().click(T);
+  });
+  if (phone) for (const k of [1, 2, 3, 4]) await step(page, `player-new-rep-${k}`, async () => {
+    await reload(page, "#/");
     await click(page, "#library-add"); await page.locator('[role="menuitem"]:has-text("New repertoire") >> visible=true').first().click(T);
   });
   await step(page, "player-library-menu", async () => { await reload(page, "#/"); await click(page, ".lib-row .row-menu-btn"); });
