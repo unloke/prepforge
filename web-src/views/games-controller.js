@@ -265,13 +265,11 @@ function paintGamesSource() {
   const compare = document.getElementById("lichess-compare-btn");
   if (compare) compare.disabled = replayState.replayCheckBusy || (!appState.lichessUsername && !appState.gamesExternalCount);
   const { chips } = selectionChips(selection, lichessAccounts());
-  const n = lichessAccounts().length;
-  const label = n > 0 ? `Self · ${n} linked account${n === 1 ? "" : "s"}` : "Self · all linked";
   tray.hidden = false;
   tray.innerHTML = chips.length ? html`${chips
     .map((c) =>
       c.kind === "self"
-        ? html`<span class="src-chip is-self" data-games-chip-self>${label}</span>`
+        ? html`<span class="src-chip is-self" data-games-chip-self title="Your linked accounts">${c.label}</span>`
         : c.kind === "external"
           ? html`<span class="src-chip" data-games-chip="${c.id}">${c.label}<button type="button" class="src-chip-x" data-games-unpick-external="${c.id}" aria-label="Remove ${c.label} from Games sources">×</button></span>`
           : html`<span class="src-chip" data-games-chip="${c.id}">${c.label}${c.primary ? html` <span class="conn-primary">Primary</span>` : ""}<button type="button" class="src-chip-x" data-games-unpick="${c.id}" aria-label="Remove ${c.label} from Games sources">×</button></span>`

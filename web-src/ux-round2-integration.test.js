@@ -122,7 +122,7 @@ describe("Games asks for a name only while it has none", () => {
   it.each(["all", "none", "subset"])("%s with no linked accounts and no names", (linkedMode) => {
     const out = paint({ signedIn: true, lichessAccounts: [], settings: {} }, { linkedMode });
     expect(out.kind).toBe("name");
-    expect(out.tray).not.toContain("Self · all linked");
+    expect(out.tray).not.toContain("You · ");
   });
   it("a reload asks at once where the last visit asked, and waits where it showed games", () => {
     expect(paint({ signedIn: true }, {}, {}).kind).toBe("name");

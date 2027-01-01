@@ -103,7 +103,7 @@ describe("createLichessGames", () => {
     // A closed account and an unavailable export both return 404.
     const gone = createLichessGames({ fetchImpl: async (url) => url.includes("/gone?") ? text("", 404)
       : text(line({ id: "g", lastMoveAt: 5, winner: "black", players: {} })) });
-    await expect(gone.newest(["gone", "ok"])).rejects.toThrow("HTTP 404");
+    await expect(gone.newest(["gone", "ok"])).rejects.toThrow("Lichess has no games under this name");
     for (const broken of ['{"id":', "{}", '{"id":"no-time"}', Array.from({ length: 31 }, (_, i) => line({ id: `v${i}`, variant: "atomic", lastMoveAt: 10 })).join("")]) {
       const partial = createLichessGames({ fetchImpl: async url => text(url.includes("/main?") ? broken :
         line({ id: "old", lastMoveAt: 2 })) });

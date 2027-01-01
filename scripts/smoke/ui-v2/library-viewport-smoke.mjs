@@ -248,6 +248,17 @@ async function runViewport(vp) {
   if (phone) {
     check(queueSize && queueSize.streak >= 18 && queueSize.q < queueSize.streak && queueSize.q === queueSize.more,
       `the streak must be the phone strip's loudest line, got ${JSON.stringify(queueSize)}`);
+    // With one fact in the queue there is no second line, and the first stays under the streak.
+    const gap = await page.evaluate(() => {
+      const more = document.querySelector("#dashboard-today .today-more"), was = more?.innerHTML;
+      if (!more) return 0;
+      more.innerHTML = "";
+      const box = (sel) => document.querySelector(`#dashboard-today ${sel}`).getBoundingClientRect();
+      const px = box(".today-queue").top - box(".today-streak").bottom;
+      more.innerHTML = was;
+      return px;
+    });
+    check(gap >= -2, `a lone queue line must stay under the streak, overlaps by ${-gap}px`);
   } else {
     check(queueSize && queueSize.q >= 16 && queueSize.more < queueSize.q,
       `the queue must be the strip's loudest line, got ${JSON.stringify(queueSize)}`);
