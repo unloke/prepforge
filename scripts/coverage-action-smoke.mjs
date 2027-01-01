@@ -68,8 +68,8 @@ try {
   assert.equal(await action.textContent(), "Preview replies");
   assert.ok(await action.isDisabled());
   await page.setViewportSize({ width: 1440, height: 900 });
-  assert.equal(await action.evaluate((el) => getComputedStyle(el.parentElement).position), "static");
-  console.log("[coverage-action] ok — lower-gap selection and end-of-list scrolling keep the phone action reachable; deselection and desktop unchanged");
+  assert.equal(await action.evaluate((el) => getComputedStyle(el.parentElement).position), "sticky");
+  console.log("[coverage-action] ok — lower-gap selection and end-of-list scrolling keep the phone action reachable; deselection, and the desktop list scrolls under it");
 } finally {
   await browser.close();
   await server?.close();

@@ -236,7 +236,6 @@ export function createScoutView(deps) {
 
   function updateScoutControls() {
     const btn = document.getElementById("scout-btn");
-    const resetBtn = document.getElementById("scout-reset-btn");
     const colorSel = document.getElementById("scout-color");
     const card = document.querySelector(".replay-card-scout");
     const state = scoutSession?.state || "idle";
@@ -258,9 +257,6 @@ export function createScoutView(deps) {
     }
     const retryBtn = document.getElementById("scout-retry-btn");
     if (retryBtn) retryBtn.hidden = state === "running" || !scoutState?.games?.length || !failedSources(scoutSession || {}).length;
-    if (resetBtn) {
-      resetBtn.hidden = state === "idle" || state === "running";
-    }
     if (colorSel) {
       // The scope is read once, when the run starts. While a scout is
       // initialising, streaming or paused (Resume keeps the run's scope), the
@@ -357,7 +353,7 @@ export function createScoutView(deps) {
   }
 
   // One colour's report from the current state.
-  function buildSectionReport(oppColor) {
+  function buildSectionReport(oppColor, openKeys) {
     return buildScoutSectionReport(
       scoutModule,
       scoutState,
@@ -370,6 +366,7 @@ export function createScoutView(deps) {
         engineAgg: engineAggForColor(oppColor),
         personalizedPlan: scoutState.personalizedPlan?.[oppColor] || null,
         planState: isStreaming() ? "streaming" : scoutState.twinState,
+        openKeys,
         trie: liveTrieForColor(oppColor),
       },
     );
@@ -392,9 +389,9 @@ export function createScoutView(deps) {
       reveal(profileEl);
     }
     scoutState.sections = {};
-    const whiteReport = buildSectionReport("white");
+    const whiteReport = buildSectionReport("white", captured?.expandedKeys);
     if (whiteReport.sectionData) scoutState.sections.white = whiteReport.sectionData;
-    const blackReport = buildSectionReport("black");
+    const blackReport = buildSectionReport("black", captured?.expandedKeys);
     if (blackReport.sectionData) scoutState.sections.black = blackReport.sectionData;
     // Built after the sections so a tab's count is the section's gameCount: the
     // raw per-colour total ignores the speed filter and counts games the trie
@@ -1238,12 +1235,6 @@ export function createScoutView(deps) {
     if (!scoutBtn || scoutBtn.dataset.scoutBound) return;
     scoutBtn.dataset.scoutBound = "1";
     scoutBtn.addEventListener("click", handleScoutAction);
-
-    const resetBtn = document.getElementById("scout-reset-btn");
-    if (resetBtn && !resetBtn.dataset.scoutBound) {
-      resetBtn.dataset.scoutBound = "1";
-      resetBtn.addEventListener("click", resetScout);
-    }
 
     const retryBtn = document.getElementById("scout-retry-btn");
     if (retryBtn && !retryBtn.dataset.scoutBound) {

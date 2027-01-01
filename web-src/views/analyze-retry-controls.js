@@ -41,9 +41,9 @@ function actionsHtml(session, total) {
   if (session.phase === "guess" || busy) {
     const canSkip = session.index + 1 < total;
     return html`
-      <button type="button" class="btn tool" data-review="hint"${session.hintLevel >= 1 || busy ? " disabled" : ""}>${toolFace("hint", "Hint")}</button>
-      <button type="button" class="btn tool" data-review="show-move"${busy ? " disabled" : ""}>${toolFace("eye", "Show move")}</button>
-      ${canSkip ? html`<button type="button" class="btn tool" data-review="skip"${busy ? " disabled" : ""}>${toolFace("skip", "Skip")}</button>` : ""}`;
+      <button type="button" class="btn tool named" data-review="hint"${session.hintLevel >= 1 || busy ? " disabled" : ""}>${toolFace("hint", "Hint")}</button>
+      <button type="button" class="btn tool named" data-review="show-move"${busy ? " disabled" : ""}>${toolFace("eye", "Show move")}</button>
+      ${canSkip ? html`<button type="button" class="btn tool named" data-review="skip"${busy ? " disabled" : ""}>${toolFace("skip", "Skip")}</button>` : ""}`;
   }
   if (session.phase === "revealed") {
     const prepBtn = item.kind === "prep" && session.canTrainPrep && item.repId && item.prescribedNodeId ? prepActionHtml(session) : "";

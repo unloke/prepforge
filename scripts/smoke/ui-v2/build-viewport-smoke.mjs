@@ -350,13 +350,7 @@ async function runViewport(vp) {
   await page.waitForTimeout(150);
   const moreItems = await page.locator("#repertoire-context-menu button").allTextContents();
   check(moreItems.some((t) => /^Options for 3./.test(t)), `the More menu should carry the current move's entry, got ${moreItems.join(" | ")}`);
-  check(moreItems.some((t) => /^Explore/.test(t)), `the More menu should carry Explore, got ${moreItems.join(" | ")}`);
-  check(!moreItems.some((t) => /^Generate moves/.test(t)), "Generate should be inside Explore");
-  await page.locator('#repertoire-context-menu [data-action="explore"]').focus();
-  await page.keyboard.press("ArrowRight");
-  check(await page.locator('#repertoire-context-menu [data-action="build-generate"]').isVisible(), "Explore should offer Generate moves");
-  await page.keyboard.press("ArrowLeft");
-  check(await page.locator('#repertoire-context-menu [data-action="explore"]').evaluate((el) => el === document.activeElement), "back should restore focus to Explore");
+  check(moreItems.some((t) => /^Generate moves/.test(t)), `the More menu should carry Generate moves, got ${moreItems.join(" | ")}`);
   await page.keyboard.press("Escape");
   await page.evaluate(() => { const m = document.getElementById("repertoire-context-menu"); if (m) m.hidden = true; });
   await page.waitForTimeout(100);

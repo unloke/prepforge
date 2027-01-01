@@ -47,7 +47,7 @@ const LEDGER_HEAD = html`<div class="lr head col-head" aria-hidden="true"><span>
 
 // The ledger with nothing in it: the card and one message in it.
 function replayEmptyLedger(body, { headHtml = "" } = {}) {
-  return html`${headHtml}<div class="triage"><section class="ledger card" aria-label="Games to review"><header class="card-head"><h2>Games to review</h2></header><div class="ledger-table" data-ui><div class="ledger-empty empty-state big">${body}</div></div></section></div>`;
+  return html`${headHtml}<div class="triage"><section class="ledger card" aria-label="Games to review"><div class="ledger-table" data-ui><div class="ledger-empty empty-state big">${body}</div></div></section></div>`;
 }
 
 // An opponent who leaves the repertoire within the first couple of moves didn't play a
@@ -166,6 +166,7 @@ export function createReplayView({
       );
     // The queued misses are said once, by the Check's notice and each game's detail.
     el.innerHTML = html`${chips}`;
+    el.title = payload.checked_at ? `Checked ${shortMoment(new Date(payload.checked_at))}` : "";
     el.hidden = false;
     el.querySelectorAll("[data-filter]").forEach((btn) => {
       btn.addEventListener("click", () => onToggleFilter(btn.dataset.filter));
@@ -329,25 +330,25 @@ export function createReplayView({
     if (kind === "user-error" && game.expected_node_id && game.repertoire_id) {
       // On an external player's game the drill is still the user's own prepared move.
       actions.push(isOwnAccount(game.source_account)
-        ? html`<button class="btn tool" data-act="train" data-index="${index}">${toolFace("target", "Train")}</button>`
-        : html`<button class="btn tool" data-act="train" data-index="${index}">${toolFace("target", "Drill my move")}</button>`);
+        ? html`<button class="btn tool named" data-act="train" data-index="${index}">${toolFace("target", "Train")}</button>`
+        : html`<button class="btn tool named" data-act="train" data-index="${index}">${toolFace("target", "Drill my move")}</button>`);
     }
     if ((kind === "line-ended" || kind === "left-prep") && game.repertoire_id) {
-      const label = game.shared ? "Open in Build" : kind === "line-ended" ? "Extend line" : "Add reply";
-      actions.push(html`<button class="btn tool" data-act="build" data-index="${index}">${toolFace("branch", label)}</button>`);
+      const label = game.shared ? "Open repertoire" : kind === "line-ended" ? "Extend line" : "Add reply";
+      actions.push(html`<button class="btn tool named" data-act="build" data-index="${index}">${toolFace("branch", label)}</button>`);
     }
     if (kind === "no-prep" && onCreatePrep && game.move_san_history?.length) {
-      actions.push(html`<button class="btn tool" data-act="create-prep" data-index="${index}">${toolFace("pawn", "New repertoire")}</button>`);
+      actions.push(html`<button class="btn tool named" data-act="create-prep" data-index="${index}">${toolFace("pawn", "New repertoire")}</button>`);
     }
     if ((game.move_san_history || []).length) {
-      actions.push(html`<button class="btn tool" data-act="analyze" data-index="${index}">${toolFace("analyze", "Analyze")}</button>`);
+      actions.push(html`<button class="btn tool named" data-act="analyze" data-index="${index}">${toolFace("analyze", "Analyze")}</button>`);
     }
     return actions;
   }
 
   function lichessLinkHtml(game) {
     return game.lichess_id
-      ? html`<a class="btn tool" target="_blank" rel="noopener noreferrer" href="https://lichess.org/${game.lichess_id}">${toolFace("out", "Lichess")}</a>`
+      ? html`<a class="btn tool named" target="_blank" rel="noopener noreferrer" href="https://lichess.org/${game.lichess_id}">${toolFace("out", "Lichess")}</a>`
       : "";
   }
 
@@ -393,7 +394,7 @@ export function createReplayView({
         <span class="num skeleton-text">4. d3</span>
       </div>`);
     const focus = html`<aside class="focus-pane card detail-pane" aria-hidden="true"><section class="focus is-skeleton"><div class="focus-top"><div class="focus-board"><div class="scout-miniboard skeleton-board"></div></div><div class="focus-info"><ul class="reasons"><li><span class="skeleton-text">Opening repertoire · in prep through this move</span></li><li><span class="skeleton-text">Your departure and the prepared reply</span></li></ul><div class="actions"><span class="btn tool"></span><span class="btn tool"></span></div></div></div><div class="moveline">${[1, 2, 3, 4].map(() => html`<div class="move-pair"><span class="move-no skeleton-text">0.</span><span class="ply skeleton-text">Nf3</span><span class="ply skeleton-text">Nc6</span></div>`)}</div></section></aside>`;
-    return html`<div class="triage has-focus"><section class="ledger card" aria-label="Games to review"><header class="card-head"><h2>Games to review</h2></header><div class="ledger-table" data-ui>${LEDGER_HEAD}${rows}</div></section>${focus}</div>`;
+    return html`<div class="triage has-focus"><section class="ledger card" aria-label="Games to review"><div class="ledger-table" data-ui>${LEDGER_HEAD}${rows}</div></section>${focus}</div>`;
   }
 
   // The Check failed: the ledger could not be filled, so the page says what
@@ -449,7 +450,6 @@ export function createReplayView({
     // read as if that account were the whole selection: name it on each row.
     const sourceCount = Number(payload.requested_sources) || accounts.size;
     const showAccount = accounts.size > 1 || sourceCount > 1;
-    const singleAccount = !showAccount && accounts.size === 1 ? [...accounts][0] : "";
     // Hotspots aggregate the unfiltered sample: a filter narrows the games
     // list, never the leaks across it.
     const fresh = payload !== lastPayload;
@@ -478,12 +478,9 @@ export function createReplayView({
     const seg = hotspots.length
       ? html`<span class="seg replay-mode-seg" role="group" aria-label="Review mode"><button type="button" class="seg-btn${mode === "games" ? " is-active" : ""}" data-replay-mode="games" aria-pressed="${mode === "games"}">Games ${rows.length}</button><button type="button" class="seg-btn${mode === "hotspots" ? " is-active" : ""}" data-replay-mode="hotspots" aria-pressed="${mode === "hotspots"}">Hotspots ${hotspots.length}</button></span>`
       : "";
-    const checked = payload.checked_at ? new Date(payload.checked_at) : null;
-    const countPrefix = html`<span class="ledger-count"${checked ? html` title="Checked ${shortMoment(checked)}"` : ""}>${rows.length} ${nounOf(rows.length, "game")}${filter ? ` · ${bucketMeta(filter, payload.games).label}` : ""}${singleAccount ? " · " : ""}</span>`;
-    const accountChip = singleAccount
-      ? html`<i class="acct" title="${accountTitle(singleAccount)}">${singleAccount}</i>`
-      : "";
-    const head = html`<header class="card-head"><h2>Games to review</h2>${seg}<span class="faint">${countPrefix}${accountChip}</span></header>`;
+    // The page head names the games and its chips count them: a head of its own only
+    // holds the switch to the hotspots, when there are any.
+    const head = seg ? html`<header class="card-head">${seg}</header>` : "";
     const rowsHtml = mode === "hotspots"
       ? hotspots.map((spot) => renderHotspotRow(spot, selectedHotspotKey))
       : html`${LEDGER_HEAD}${rows.map(({ game, index }) => renderReplayRow(game, index, selectedIndex, { showAccount }))}`;

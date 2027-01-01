@@ -658,7 +658,7 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
   if (!workspaceUrlReady) navigatedDuringBoot = true;
   // Switching repertoires replaces the local Build tree — flush pending moves of
   // the current one first so they aren't dropped. An optional `nodeId` opens the
-  // builder at that position (Analyze's "Open in Build" deep link).
+  // builder at that position (Analyze's "Open repertoire" link).
   // The Repertoire view opens NOW with a skeleton; the tree fills in when the
   // load lands (it used to sit on the previous page for seconds).
   const loadSeq = ++buildLoadSeq;

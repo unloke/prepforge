@@ -295,7 +295,7 @@ describe("workspace chrome layout", () => {
     // The one sentence that explains the panel reads at the panel's size.
     expect(ruleBody(".dock-scope")).toMatch(/font-size:\s*var\(--fs-s\)/);
     // Reserve the inspector before data arrives; a dragged height holds.
-    expect(ruleBody(".dock")).toMatch(/flex:\s*0 1 150px/);
+    expect(ruleBody(".dock")).toMatch(/flex:\s*0 1 30%/);
     expect(ruleBody(".dock")).not.toMatch(/height:\s*clamp/);
     // A long line scrolls inside the remaining tree region, above the dock.
     expect(ruleBody(".tree-wrap")).toMatch(/flex:\s*1 1 auto/);
@@ -330,26 +330,15 @@ describe("workspace chrome layout", () => {
     expect(phoneCss).toMatch(/#view-build \.fork-chip small \{[^}]*font-size:\s*var\(--fs-s\)/);
   });
 
-  it("sizes the dock to its rows, and a dragged height survives a repaint", () => {
+  it("keeps the dock at one height whatever its rows, unless the user dragged it", () => {
     const session = readFileSync(join(root, "controllers", "build-session.js"), "utf8");
-    // The fit sums the visible drawers (their scroll heights), the body's own
-    // padding and the tab strip: the body's own height is the flex remainder and
-    // reports the pinned ceiling instead of what the rows need.
-    const fit = session.slice(session.indexOf("function fitBuildDock()"), session.indexOf("function applyBuildDockHeight("));
-    expect(fit).toContain('dock.querySelector(".dock-body")');
-    expect(fit).toContain("scrollHeight");
-    expect(fit).toContain("paddingTop");
-    // Any drawer or panel band changing height refits the dock before the frame
-    // paints (a ResizeObserver), so no paint path has to remember to ask; unfolding
-    // refits too.
-    expect(session).toMatch(/new ResizeObserver\(\(\) => \{\s*if \(dockRaf\) return;\s*dockRaf = requestAnimationFrame\(\(\) => \{[\s\S]*fitBuildDock\(\);/);
+    expect(ruleBody(".dock")).toMatch(/flex:\s*0 1 30%/);
+    const fit = session.slice(session.indexOf("function fitBuildDock()"), session.indexOf("function pinBuildDock("));
+    expect(fit).not.toContain("scrollHeight");
+    expect(fit).toContain("pinBuildDock(pinned)");
+    expect(session).toContain("pinBuildDock(drag.want)");
     // One observer reads the tree's shrink too (a second one looped); the scroll waits a frame.
     expect(session.match(/new ResizeObserver/g)).toHaveLength(1);
-    expect(session).toMatch(/if \(!folded\) fitBuildDock\(\);/);
-    // A height the user dragged is not overwritten by the next repaint.
-    expect(session).toContain('dock.dataset.dockPinned = pinned ? String(px) : ""');
-    expect(session).toContain("applyBuildDockHeight(Number(dock.dataset.dockPinned), { pinned: true })");
-    expect(session).toMatch(/applyBuildDockHeight\(drag\.want, \{ pinned: true \}\)/);
   });
 
   it("composes Analyze as one panel: game on the board, coach card, results, drawers", () => {
@@ -481,9 +470,8 @@ describe("workspace chrome layout", () => {
     expect(view).toContain('class="card dir"');
     expect(view).toContain('id="team-detail-card"');
     expect(view).toContain('class="card incoming"');
-    // Two tabs over one panel, counts on the tabs, invite status as a footer line.
+    // Two tabs over one panel, counts on the tabs.
     expect(view).toContain('class="tabs" role="tablist"');
-    expect(view).toContain('id="team-invite-foot"');
     // Page grid in the eager sheet: the lists beside the team, then one column.
     expect(css + teamsCss).toMatch(/\.teams \{ flex: 1 0 auto; min-height: 0; grid-template-columns: var\(--teams-dir, 300px\) minmax\(0, 1fr\); grid-template-rows: auto minmax\(0, 1fr\); \}/);
     expect(css + teamsCss).toMatch(/max-width:\s*1020px\)\s*\{\s*\.teams\s*\{[^}]*minmax\(0,\s*1fr\)\s*;/);

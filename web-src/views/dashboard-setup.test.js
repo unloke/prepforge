@@ -184,7 +184,7 @@ describe("dashboard first read", () => {
     await view.loadDashboard();
     expect(String(todayCard.innerHTML)).not.toContain("All caught up");
     expect(String(todayCard.innerHTML)).toContain('<p class="today-queue">1 weak spot to review</p>');
-    expect(String(todayCard.innerHTML)).toContain("33 new moves");
+    expect(String(todayCard.innerHTML)).toContain("then 33 new moves");
   });
 
   it("keeps Train once the account has a repertoire", async () => {

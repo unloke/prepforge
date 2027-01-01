@@ -99,8 +99,7 @@ class EngineWidget {
     if (!this.el) return;
     this.pvsEl = document.getElementById("engine-window-pvs");
     this.unlockEl = document.getElementById("engine-window-unlock");
-    // The row comes, changes and goes with the download, not only with a paint here:
-    // each change re-fits the Build dock to the card (_paintPvs).
+    // The row comes, changes and goes with the download, not only with a paint here.
     subscribeDownloads(() => { if (this.open) this._paintUnlock(); });
     this.evalBarWhite = document.getElementById("engine-eval-bar-white");
     this.evalBarText = document.getElementById("engine-eval-bar-text");
@@ -143,7 +142,6 @@ class EngineWidget {
     if (!this.unlockEl) return;
     this.unlockEl.dataset.unlockPlace = activeViewName() === "build" ? "engine-build" : "engine-analyze";
     paintUnlocks(this.el);
-    this._paintPvs();
   }
 
   async openForCurrent() {
@@ -265,23 +263,11 @@ class EngineWidget {
     }
   }
 
-  // The lines are the card's only variable height, and the Build inspector is sized to its
-  // drawers (fitBuildDock), which ran only on a Build/Coverage paint: a line arriving in
-  // between left the dock shorter than the drawer holding it — an internal scrollbar until
-  // the next unrelated repaint. Every row paint asks for the fit, keyed on the shape.
   _paintPvs(markup) {
-    if (!this.pvsEl) return;
-    if (markup !== undefined) {
-      const text = String(markup);
-      if (text !== this._lastPvsMarkup) {
-        this._lastPvsMarkup = text;
-        this.pvsEl.innerHTML = text;
-      }
-    }
-    const key = `${this.pvsEl.children.length}/${this.unlockEl?.hidden === false && this.unlockEl.firstElementChild?.dataset.mode}`;
-    if (key === this.pvsEl.dataset.rows || this.el?.hidden || activeViewName() !== "build") return;
-    this.pvsEl.dataset.rows = key;
-    hooks.build?.session?.fitBuildDock();
+    const text = String(markup);
+    if (!this.pvsEl || text === this._lastPvsMarkup) return;
+    this._lastPvsMarkup = text;
+    this.pvsEl.innerHTML = text;
   }
 
   _showError(message) {

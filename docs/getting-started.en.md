@@ -36,7 +36,7 @@ In **Repertoire**, select `2.Nf3` and open **Coverage** → **Current branch** �
 - **Atlas** shows the main branches and preparation scores. Open it from the small tree beside the repertoire name.
 - **Scout** uses the opponent's colour. Filter by opening before choosing **Add all gaps**. An ≈ marks a model estimate.
   Hover over a move to preview it or click to stay there. With the move strip focused, use ← and → to step through the line, or Home and End to jump to either end.
-- **More → Collaborate** lets you share a repertoire and discuss a position with teammates.
+- **More → Share…** and **More → Discuss position** work with teammates.
 - **Teams** opens a playable demo for guests. Move a piece to see suggested replies and annotated squares. Sign in to create or join a team.
 
 Games and Scout follow **Settings → Board → Animation** and its speed setting. For less movement across the app, choose **Settings → Appearance → Motion → Reduced**.

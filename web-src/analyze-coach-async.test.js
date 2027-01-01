@@ -35,7 +35,7 @@ const read = (fen, depth = 16, lines = 2, topUci = "d2d4") => ({
   pvs: Array.from({ length: lines }, (_, i) => ({ score_cp: 20 - i, pv_uci: [i ? "g1f3" : topUci], pv_san: [i ? "Nf3" : "d4"] })),
 });
 
-function harness({ reviewed = true, saved = { classification: "good" } } = {}) {
+function harness({ reviewed = true, saved = { classification: "good" }, book = [] } = {}) {
   let view = "analyze";
   let gameOver = null;
   const moduleGate = deferred();
@@ -57,6 +57,7 @@ function harness({ reviewed = true, saved = { classification: "good" } } = {}) {
     COACH_MIN_REUSE_DEPTH: 10, BETTER_ARROW_GRADES,
     localBoardAfterMove,
     COACH_RAPID_STEP_MS: 120, COACH_RAPID_SETTLE_MS: 160, noteTriedGrade, noteUngraded,
+    renderInstantCoach: vi.fn(), preparedReply: () => book[0] || null, onBookArrival: (say) => { book.arrive = say; },
   };
   const start = source.indexOf("class PositionCoach {");
   const end = source.indexOf("\n// Created by createAnalyzeSession", start);
@@ -235,6 +236,20 @@ describe("PositionCoach async continuation ownership", () => {
     h.answerAll();
     await pending;
     expect(h.render).toHaveBeenCalledWith({ prose: "Read for black on after b - - 0 1" });
+  });
+
+  it("says the reader's prepared answer once their repertoires arrive", async () => {
+    const book = [], h = harness({ reviewed: false, book });
+    h.mod.buildCommentary = (_, { prepared }) => ({ prose: prepared ? `Your prep answers ${prepared.san}` : "Answer with e5" });
+    h.moduleGate.resolve(h.mod);
+    const pending = h.coach._run(h.coach.fen);
+    await vi.waitFor(() => expect(h.store.acquire).toHaveBeenCalledTimes(2));
+    h.answerAll();
+    await pending;
+    expect(h.render).toHaveBeenLastCalledWith({ prose: "Answer with e5" });
+    book.push({ san: "c6" });
+    book.arrive();
+    expect(h.render).toHaveBeenLastCalledWith({ prose: "Your prep answers c6" });
   });
 
   it("never paints a departed view and releases its leases", async () => {

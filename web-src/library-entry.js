@@ -2,6 +2,7 @@ import { html } from "./html.js";
 import { appState, buildState, teamsState, trainState } from "./core/state.js";
 import { api, postJson, setStatus, setStatusError } from "./core/api.js";
 import { normalizeRepertoireColor, repertoireColorField } from "./repertoire-color.js";
+import { exportedSide, pgnSide } from "./pgn-side.js";
 import { repertoireLimitMessage } from "./repertoire-limit.js";
 import { hooks } from "./core/hooks.js";
 import { plainError } from "./api-errors.js";
@@ -89,7 +90,7 @@ const startActions = {
   import: ({ name, color } = {}) => {
     const full = repertoireLimitMessage();
     if (full) return void setStatusError(full);
-    void promptImportRepertoireFromPgn("", { name, defaultColor: color, switchToBuild: true }).catch(() => {});
+    void promptImportRepertoireFromPgn("", { name, defaultColor: color }).catch(() => {});
   },
 };
 
@@ -232,12 +233,9 @@ export function refreshDashboardRepertoires() {
 }
 
 const pgnTag = (pgn, name) => new RegExp(`^\\[${name}\\s+"([^"]+)"`, "im").exec(pgn)?.[1].trim();
-// The side this app's own export names; null for any other PGN.
-const exportedColor = (pgn) => /^(?:white|black)$/.exec(pgnTag(pgn, "PrepForgeColor"))?.[0] || null;
-
 // The name a study or this app's own export carries, null for other PGNs.
 function titleFromPgn(pgn) {
-  const color = exportedColor(pgn);
+  const color = exportedSide(pgn);
   // A whole tree names it in the player's tag, a single line in the event.
   const own = color && [pgnTag(pgn, "Event"), pgnTag(pgn, color)].find((tag) => tag && !/^(?:PrepForge )?Repertoire$/.test(tag));
   return (pgnTag(pgn, "StudyName") || own)?.slice(0, 80) || null;
@@ -275,13 +273,14 @@ export async function importRepertoireFromPgnText(pgnText, { name, color, select
 
 let fileAnswers = null; // what the dialog said already when it gave way to the file picker
 export async function promptImportRepertoireFromPgn(pgnText = "", {
-  name: written = "", defaultName = "Imported game", defaultColor = "white", switchToBuild = false, fromGame = false,
+  name: written = "", defaultName = "Imported game", defaultColor = "white", fromGame = false,
 } = {}) {
   const initialPgn = String(pgnText || "");
-  if (initialPgn && fileAnswers) ({ name: written = written, defaultColor, switchToBuild } = fileAnswers);
+  const said = (initialPgn && fileAnswers) || {};
   fileAnswers = null;
   const full = repertoireLimitMessage();
-  let customName = Boolean(written);
+  let { name = written, color: side = null } = said; // both follow the PGN until they are set by hand
+  let customName = Boolean(name);
   return showInputModal({
     title: fromGame ? "Create repertoire from game" : "Import PGN",
     okLabel: fromGame ? "Create" : "Import",
@@ -292,32 +291,28 @@ export async function promptImportRepertoireFromPgn(pgnText = "", {
       if (!rawPgn) throw new Error("Paste a PGN or choose a file to import.");
       const name = (values.name || "").trim() || "Imported game";
       const color = normalizeRepertoireColor(values.color);
-      const payload = await importRepertoireFromPgnText(rawPgn, { name, color, selectEnd: fromGame, open: switchToBuild });
+      const payload = await importRepertoireFromPgnText(rawPgn, { name, color, selectEnd: fromGame, open: true });
       close(payload);
       setStatus(`${fromGame ? "Created" : "Imported"} “${payload.name}”${leftOutNote(payload.left_out)}`);
     },
     fields: [
-      { name: "name", label: "Name", default: written || titleFromPgn(initialPgn) || defaultName },
-      repertoireColorField(exportedColor(initialPgn) || defaultColor),
-      ...(fromGame ? [{ type: "note", name: "position", label: initialPgn.slice(0, -1).trim() || "Starting position" }] : []),
       ...(initialPgn ? [] : [{ name: "pgn", label: "PGN", type: "textarea", default: "" }]),
+      { name: "name", label: "Name", default: name || titleFromPgn(initialPgn) || defaultName },
+      repertoireColorField(side || (!fromGame && pgnSide(initialPgn)) || defaultColor),
+      ...(fromGame ? [{ type: "note", name: "position", label: initialPgn.slice(0, -1).trim() || "Starting position" }] : []),
     ],
     onInput: initialPgn ? null : (values, overlay) => {
-      const nameInput = overlay.querySelector('[name="name"]');
-      if (nameInput && !nameInput.dataset.boundName) {
-        nameInput.dataset.boundName = "1";
+      const nameInput = overlay.querySelector('[name="name"]'), colorInput = overlay.querySelector('[name="color"]');
+      if (nameInput && !nameInput.dataset.bound) {
+        nameInput.dataset.bound = "1";
         nameInput.addEventListener("input", () => { customName = true; });
+        colorInput?.addEventListener("change", () => { side = colorInput.value; });
       }
       if (!customName && nameInput && values.pgn?.trim()) {
         const guessed = defaultRepertoireNameFromPgn(values.pgn);
         if (guessed !== "Imported game") nameInput.value = guessed;
       }
-      const color = exportedColor(values.pgn || "");
-      const colorInput = overlay.querySelector('[name="color"]');
-      if (color && colorInput && colorInput.dataset.pgnColor !== color) {
-        colorInput.dataset.pgnColor = color; // once: the user may still change it
-        colorInput.value = color;
-      }
+      if (colorInput && !side && values.pgn?.trim()) colorInput.value = pgnSide(values.pgn) || normalizeRepertoireColor(defaultColor);
       const input = typeof document !== "undefined" ? document.getElementById("dashboard-import-input") : null;
       const footer = overlay.querySelector(".modal-footer");
       if (input && footer && !footer.querySelector('[data-action="choose-file"]')) {
@@ -327,7 +322,7 @@ export async function promptImportRepertoireFromPgn(pgnText = "", {
         btn.dataset.action = "choose-file";
         btn.textContent = "Choose file…";
         btn.addEventListener("click", () => {
-          fileAnswers = { ...(customName && { name: nameInput.value.trim() }), defaultColor: colorInput.value, switchToBuild };
+          fileAnswers = { ...(customName && { name: nameInput.value.trim() }), ...(side && { color: side }) };
           input.addEventListener("cancel", () => { fileAnswers = null; }, { once: true });
           overlay.querySelector('[data-action="cancel"]')?.click();
           input.value = "";

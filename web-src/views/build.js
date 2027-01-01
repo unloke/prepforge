@@ -575,7 +575,6 @@ export function createBuildView({
   }
 
   return {
-    openAtlas: () => openBuildAtlas(atlasOptions()),
     openActivity: () => collaboration?.openActivity(),
     openDiscussion: () => collaboration?.openDiscussion(),
     activityLabel: () => collaboration?.activityLabel() || "Activity",

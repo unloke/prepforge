@@ -60,6 +60,16 @@ function preparedPlies(moves, reps, side) {
   return plies;
 }
 
+// What the repertoires of `side` play in a position, as { uci, san }: the main line's
+// move where they hold several. Null off the book, or when it is not that side's move.
+export function preparedMove(fen, reps, side) {
+  if (!fen || !reps.length || fen.split(" ")[1] !== side?.[0]) return null;
+  const key = prepKey(fen);
+  const moves = reps.flatMap((rep) => rep.color === side ? (positions(rep).get(key) || []).flatMap((entry) => entry.moves) : []);
+  const own = moves.find(({ child }) => child.is_mainline) || moves[0];
+  return own ? { uci: own.child.uci, san: own.san } : null;
+}
+
 // What the engine calls a move that is no more than playable. Best, great and brilliant say more.
 const BOOK_OVER = new Set(["excellent", "good", "inaccuracy", "mistake", "blunder", "missed_win"]);
 

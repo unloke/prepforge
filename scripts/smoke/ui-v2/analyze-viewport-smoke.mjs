@@ -632,9 +632,9 @@ async function runViewport(vp) {
       sameRow: Math.abs(white.top - black.top) < 2,
       order: num.right <= white.left + 1 && white.right <= black.left + 1,
       // The bar under the board names the game. This PGN has no player tags, so
-      // the name is the game's half-move count (a phone hides the bar's slot and
+      // the name is the game's move count (a phone hides the bar's slot and
       // reads the position in its eval row instead).
-      boardCaption: /\d+ half-moves?/.test(document.getElementById("analysis-board-caption").textContent),
+      boardCaption: /\d+ moves?/.test(document.getElementById("analysis-board-caption").textContent),
       glyphs: document.querySelectorAll("#analysis-moves .mtree-glyph").length,
       noEvalBar: !document.getElementById("analysis-evalbar"),
       panelNextToBoard: window.innerWidth > 860 ? panel.left >= boardBox.right : panel.top >= boardBox.bottom,

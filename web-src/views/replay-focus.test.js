@@ -181,23 +181,8 @@ describe("replay focus internals", () => {
     expect(summary).not.toContain("queued");
     makeView(elements).renderReplayResults({ games: [userErrorGame], misses_recorded: 1 });
     expect(String(elements["replay-summary"].innerHTML)).not.toContain("queued");
-    // The ledger header counts games, not a bare number.
-    expect(String(elements["replay-results"].innerHTML)).toContain("1 game \u00b7");
   });
 
-  it("counts outcomes with real plurals", () => {
-    const second = { ...userErrorGame, lichess_id: "def456", white: "you", black: "opp_two", result: "1-0" };
-    makeView(elements).renderReplayResults({ games: [userErrorGame, second], misses_recorded: 2 });
-    const summary = String(elements["replay-summary"].innerHTML);
-    // Two games, so the plural noun.
-    expect(summary).toContain("2 you left prep");
-    expect(summary).not.toContain("queued");
-    makeView(elements).renderReplayResults({ games: [userErrorGame], misses_recorded: 1 });
-    expect(String(elements["replay-summary"].innerHTML)).not.toContain("queued");
-    // The ledger header counts games, not a bare number.
-    makeView(elements).renderReplayResults({ games: [userErrorGame], misses_recorded: 0 });
-    expect(String(elements["replay-results"].innerHTML)).toContain("1 game \u00b7");
-  });
   afterEach(() => {
     globalThis.document = undefined;
   });
@@ -222,8 +207,6 @@ describe("replay focus internals", () => {
     expect(html).toContain("Zhigalko_Sergei 2…");
     expect(html).not.toContain("<b>You</b>");
     expect(html).not.toContain("You 2…");
-    expect(html).toContain('title="Fetched from this Lichess player">Zhigalko_Sergei');
-    expect(html).not.toContain("Fetched from your account");
     expect(html).toContain('<i class="kind-badge t-bad">Player left prep</i>');
     expect(html).toContain('<span class="dep-note t-bad">Player left prep</span>');
     expect(html).not.toMatch(/you left prep/i);
@@ -325,15 +308,13 @@ describe("replay focus internals", () => {
     expect(String(html)).toContain("You 2…");
   });
 
-  it("keeps draws on one line and names a single source account once", () => {
+  it("keeps draws on one line and leaves a single source account to the page head", () => {
     const draw = { ...stayedGame, result: "1/2-1/2", finished_at: "2026-09-28T12:00:00Z" };
     makeView(elements).renderReplayResults({ games: [draw, userErrorGame], misses_recorded: 0 });
     const html = String(elements["replay-results"].innerHTML);
     expect(String(html)).toContain(">½–½</span>");
     expect(String(html)).not.toContain("1/2-1/2");
-    // Both games come from "self": the account sits in the header, not per row.
-    expect(String(html).match(/class="acct"/g)).toHaveLength(1);
-    expect(String(html)).toMatch(/2 games · (<\/span>)?<i class="acct"[^>]*>self<\/i>/);
+    expect(String(html)).not.toContain('class="acct"');
     // The finish date is shown on the row.
     expect(String(html)).toContain('<time class="lr-date" datetime="2026-09-28T12:00:00Z">');
   });

@@ -1,12 +1,8 @@
 // Engine PV containment smoke — fixture-backed, production build, real browser engine.
 //
-// Regression guard for the Repertoire/Build inspector's engine card: the card is one
-// drawer of the dock, the dock is sized to its drawers (fitBuildDock), and the card's
-// lines are the only part of that drawer whose height changes while the user does
-// nothing. Fitting only on a Build/Coverage paint left the dock a row short of the card
-// each time a line arrived, a MultiPV step added rows or a new position emptied the
-// block to pending rows — an internal scrollbar inside the inspector (or, stacked, the
-// page) until the next unrelated repaint.
+// The Repertoire page's engine card streams rows while the user does nothing: a line
+// arriving, a MultiPV step or a new position emptying the block to pending rows must
+// never push a row out of its card, the inspector sideways or the page into scrolling.
 //
 // Runs on the plain production build (`npm run build`, no E2E flags) with real
 // browser Stockfish (a configured lite profile), and samples
@@ -339,13 +335,6 @@ for (const vp of VIEWPORTS.filter((v) => !ONLY || ONLY.split(",").includes(v.nam
   if (!phone) {
     check(w.docY <= 0, `${vp.name}: the page must not scroll vertically while the lines stream (worst ${w.docY}px)`);
   }
-  if (vp.width > 860) {
-    // Above the breakpoint the dock is fitted to its drawers, so the inspector must
-    // not grow an internal scrollbar for rows that arrived after the last paint:
-    // that is the transient this guards (measured 55px before the fix).
-    check(w.bodyY <= 0, `${vp.name}: the inspector must stay fitted to the card's rows (worst ${w.bodyY}px of internal scroll)`);
-  }
-
   const real = errors.filter((t) => !/Failed to load resource|favicon/.test(t));
   check(real.length === 0, `${vp.name}: console errors: ${real.join(" | ")}`);
   await page.close();

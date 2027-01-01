@@ -119,7 +119,7 @@ describe("Scout row actions", () => {
       getElementById: (id) => elements.get(id) || null,
       querySelector: (sel) => (sel === ".replay-card-scout" ? card : null),
     };
-    for (const id of ["scout-color", "scout-btn", "scout-reset-btn", "scout-live-count"]) {
+    for (const id of ["scout-color", "scout-btn", "scout-live-count"]) {
       elements.set(id, makeEl(id, { value: "both" }));
     }
     elements.set("scout-results", makeEl("scout-results", { querySelectorAll: () => [], scrollTop: 0 }));

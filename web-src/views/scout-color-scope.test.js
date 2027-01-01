@@ -55,7 +55,6 @@ describe("Scout colour scope control", () => {
     };
     elements.set("scout-color", makeEl("scout-color", { value: "both" }));
     elements.set("scout-btn", makeEl("scout-btn"));
-    elements.set("scout-reset-btn", makeEl("scout-reset-btn"));
     elements.set("scout-live-count", makeEl("scout-live-count"));
     elements.set("scout-results", makeEl("scout-results", { querySelectorAll: () => [], scrollTop: 0 }));
     elements.set("scout-profile", makeEl("scout-profile", { hidden: true }));

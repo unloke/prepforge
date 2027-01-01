@@ -207,7 +207,6 @@
     display: inline-flex;
     white-space: nowrap;
   }
-  #view-replay .toolbar > #scout-reset-btn:not([hidden]) { grid-column: 1; justify-self: start; min-height: 36px; margin: 0; border: 0; color: var(--text); }
   #view-replay .toolbar > .counter { grid-column: 2; justify-self: end; margin: 0; color: var(--muted); font-size: 13px; text-align: right; }
   /* The outcome filters are one strip that scrolls sideways, as the Chess.com
      app sets its archive filters: four chips wrapped to two rows of boxes. */

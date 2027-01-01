@@ -280,12 +280,10 @@
 
 .dock {
   position: relative;
-  /* Sized to its contents by fitBuildDock() — the Explorer rows, the coverage
-     gaps, the tools row — and capped so the move tree keeps its minimum. A
-     dragged height replaces that inline. Left to "the rest" (a 40%-of-panel
-     floor over three Explorer rows) the surplus showed up as a hole under the
-     rows, and the tree that needed it was squeezed above. */
-  flex: 0 1 150px;
+  /* One height for every tab and position, so the tabs and switches stay under the
+     pointer while the line is walked; longer lists scroll. The move tree takes the
+     rest. A dragged height replaces this inline. */
+  flex: 0 1 30%;
   min-height: 150px;
   display: flex;
   flex-direction: column;
@@ -409,13 +407,10 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 
 .dock-fold span { display: inline-block; transition: transform var(--dur-fast) var(--ease-out); }
 
-/* Folded, the dock is its tab strip whatever height it was given open (a fit or
-   a drag leaves an inline floor), and the tree takes the column.
+/* Folded, the dock is its tab strip whatever height it was given open (a
+   drag leaves an inline floor), and the tree takes the column.
    !important: beats that inline flex-basis / min-height. */
 .dock.is-folded { flex: none !important; min-height: 0 !important; }
-
-/* A dragged height is the user's: it holds, and the tree takes the rest. */
-.dock[data-dock-pinned="1"] { flex-grow: 0; }
 
 .dock.is-folded > .dock-body { display: none; }
 
@@ -518,7 +513,7 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
   #view-build .sidebar { max-height: none; overflow: hidden; }
   @media (min-width: 761px) { .build-tree-region { min-height: 120px; } }
   .tree-wrap { max-height: 60vh; overscroll-behavior: auto; }
-  /* !important: beats the inline flex-basis a fit or drag left. */
+  /* !important: beats the inline flex-basis a drag left. */
   .dock { flex: none !important; }
   .dock-resizer { display: none; }
 }
@@ -572,13 +567,18 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
   min-width: 0;
 }
 
+/* The action stays in reach while the list scrolls under it. */
 .coverage-complete-bar {
+  position: sticky;
+  top: -8px;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 2px 6px 8px;
+  padding: 4px 6px;
+  background: var(--panel);
 }
 
 .coverage-selall {
@@ -590,21 +590,13 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
   cursor: pointer;
 }
 
-.coverage-kinds {
-  margin-top: 6px;
-  font-size: 12px;
-  color: var(--label);
-  font-variant-numeric: tabular-nums;
-}
-
 .coverage-gap {
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
-  gap: 8px;
-  padding: 6px;
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
+  gap: 2px 8px;
+  padding: 0 6px;
+  font-size: var(--fs-s);
 }
 
 .coverage-gap-check {
@@ -613,7 +605,9 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 
 .coverage-gap-body {
   display: grid;
-  gap: 5px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 3px 10px;
   cursor: pointer;
   min-width: 0;
   width: 100%;
@@ -621,18 +615,39 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
   background: transparent;
   color: var(--text);
   text-align: left;
-  padding: 4px;
+  padding: 6px 0;
   font: inherit;
 }
 
-.coverage-summary { padding: 8px 6px 12px; }
+.coverage-gap-body:hover .coverage-gap-path { color: var(--text); }
 
-.coverage-summary > div:first-child,
-.coverage-totals { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.coverage-gap-path { color: var(--muted); overflow-wrap: anywhere; }
 
-.coverage-summary span { color: var(--muted); font-size: var(--fs-s); }
+.coverage-gap-move { font-weight: 600; color: var(--warn-text); }
 
-.coverage-mass { display: flex; height: 7px; margin: 10px 0 6px; border-radius: 3px; overflow: hidden; background: var(--surface-3); }
+.coverage-gap-meta { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+
+.coverage-gap-impact { grid-column: 3; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.coverage-gap-track { grid-column: 1 / -1; display: block; height: 2px; background: var(--surface-3); }
+
+.coverage-gap-track i { display: block; height: 100%; background: var(--warn); }
+
+.coverage-gap-select { display: grid; place-items: center; min-width: 24px; min-height: 30px; cursor: pointer; }
+
+.coverage-gap:focus-within { background: var(--accent-soft); }
+
+.coverage-gap.is-readonly { grid-template-columns: 1fr; }
+
+.coverage-more { margin: 0; padding: 8px 6px; color: var(--muted); font-size: var(--fs-s); }
+
+.coverage-summary { padding: 4px 6px 6px; }
+
+.coverage-totals { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+
+.coverage-totals span { color: var(--muted); font-size: var(--fs-s); }
+
+.coverage-mass { display: flex; height: 6px; margin-top: 6px; border-radius: 3px; overflow: hidden; background: var(--surface-3); }
 
 .coverage-mass i { display: block; }
 
@@ -645,47 +660,17 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 /* taste-skill-ignore: pattern for unknown gaps */
 .coverage-mass .is-unknown { background: var(--surface-3); background-image: repeating-linear-gradient(135deg, var(--line-strong) 0 3px, transparent 3px 6px); }
 
-.coverage-gap-path { color: var(--muted); font-family: var(--mono); font-size: var(--fs-s); overflow-wrap: anywhere; }
-
-.coverage-gap-line { display: flex; align-items: center; gap: 10px; }
-
-.coverage-gap-impact { margin-left: auto; }
-
-.coverage-gap-track { display: block; height: 3px; background: var(--surface-3); }
-
-.coverage-gap-track i { display: block; height: 100%; background: var(--warn); }
-
-.coverage-gap-select { display: grid; place-items: center; min-width: 30px; min-height: 44px; cursor: pointer; }
-
-.coverage-gap:focus-within { background: var(--accent-soft); }
-
 .coverage-live { padding: 12px 6px; }
 .coverage-first { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 10px 6px; }
 .coverage-first p { margin: 0; font: 400 20px/1.25 var(--serif); }
 .coverage-first small { margin-left: 6px; color: var(--muted); font-size: var(--fs-s); font-weight: 400; }
 
-.coverage-gap.is-readonly { grid-template-columns: 1fr; }
-
 @media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 521px) {
-  .coverage-gap { min-height: 56px; }
-  .coverage-gap-select { min-width: 44px; }
+  .coverage-gap { min-height: 48px; }
+  .coverage-gap-select { min-width: 44px; min-height: 44px; }
   /* The label is the checkbox's target: a thumb gets the whole 44px line. */
   .coverage-selall { min-height: 44px; padding-left: 12px; font-size: var(--fs-s); }
   .coverage-complete-bar { padding: 0 0 8px; }
-}
-
-.coverage-gap-move {
-  font-weight: 600;
-  color: var(--warn-text);
-  font-family: var(--mono);
-  font-size: 14px;
-}
-
-.coverage-gap-meta {
-  color: var(--muted);
-  font-size: 11px;
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 /* Opening explorer: a Move / Games / W-D-L table. The opening's name is a

@@ -159,48 +159,30 @@ describe("Repertoire ⋯ menu", () => {
     openBuildMenu({ preventDefault() {}, stopPropagation() {}, currentTarget: { getBoundingClientRect: () => ({}) } });
     return shown;
   }
-  const actions = (items) => items.flatMap((item) => [item.action, ...actions(item.children || [])]);
-  it("groups occasional tools and separates deletion", () => {
+  const actions = (items) => items.map((item) => item.action);
+  it("lists every tool at once, with deletion last and apart", () => {
     const items = menuFor("owner");
-    expect(items.map((item) => item.action)).toEqual(["explore", "collaborate", "manage", "build-new-rep"]);
-    for (const action of ["build-atlas", "build-generate", "build-activity", "build-discuss", "share", "build-rename", "build-export-pgn", "toggle-active", "delete"]) expect(actions(items)).toContain(action);
-    const manage = items.find((item) => item.action === "manage").children;
-    expect(manage.find((item) => item.action === "toggle-active").label).toBe("Enable");
-    expect(manage.at(-1)).toMatchObject({ action: "delete", danger: true, group: 1 });
+    expect(actions(items)).toEqual(["build-generate", "build-add-pgn", "build-discuss", "build-activity", "share",
+      "build-rename", "build-export-pgn", "build-export-backup", "toggle-active", "build-new-rep", "delete"]);
+    expect(items.find((item) => item.action === "toggle-active").label).toBe("Enable");
+    expect(items.at(-1)).toMatchObject({ danger: true });
+    expect(items.filter((item) => item.group === items.at(-1).group)).toHaveLength(1);
   });
   it("keeps collaboration available to readers without owner or edit actions", () => {
-    const allowed = actions(menuFor("read", true));
-    expect(allowed).toContain("build-atlas");
-    expect(allowed).toContain("build-discuss");
-    expect(allowed).toContain("build-activity");
-    for (const action of ["build-generate", "share", "build-rename", "toggle-active", "delete"]) expect(allowed).not.toContain(action);
+    expect(actions(menuFor("read", true))).toEqual(["build-discuss", "build-activity", "build-new-rep"]);
     expect(actions(menuFor(null))).toEqual(["build-new-rep"]);
   });
   it("shows exports only for an account grant with copy access or better", () => {
-    for (const key of ["manage", "build-export-pgn", "build-export-backup"]) {
+    for (const key of ["build-export-pgn", "build-export-backup"]) {
       expect(actions(menuFor("view", true))).not.toContain(key);
       expect(actions(menuFor("copy", true, "public"))).not.toContain(key);
       expect(actions(menuFor("copy", true))).toContain(key);
     }
   });
-  it("allows editors to generate without granting owner actions", () => {
-    const allowed = actions(menuFor("edit"));
-    expect(allowed).toContain("build-generate");
-    expect(allowed).toContain("build-export-pgn");
-    expect(allowed).not.toContain("delete");
-    expect(allowed).not.toContain("share");
-  });
-  it("offers Add lines from PGN… right after the two exports, only while the tree is editable", () => {
-    for (const role of ["owner", "edit"]) {
-      const manage = menuFor(role).find((item) => item.action === "manage").children;
-      const at = manage.findIndex((item) => item.action === "build-export-pgn");
-      expect(manage[at + 1]).toEqual({ action: "build-export-backup", label: "Export backup" });
-      expect(manage[at + 2]).toEqual({ action: "build-add-pgn", label: "Add lines from PGN…" });
-    }
-    expect(actions(menuFor("view", true))).not.toContain("build-export-backup");
-    expect(actions(menuFor("read", true))).not.toContain("build-add-pgn");
+  it("lets editors generate and add lines without granting owner actions", () => {
+    expect(actions(menuFor("edit"))).toEqual(["build-generate", "build-add-pgn", "build-discuss", "build-activity",
+      "build-export-pgn", "build-export-backup", "build-new-rep"]);
     expect(actions(menuFor("owner", true))).not.toContain("build-add-pgn");
-    expect(actions(menuFor(null))).not.toContain("build-add-pgn");
   });
   it("opens the PGN merge dialog from that entry", () => {
     const menu = extractByMarker("function openBuildMenu(event) {");

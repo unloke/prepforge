@@ -284,11 +284,12 @@ describe("Coverage scan progress", () => {
     const h = await scanLive([{ move_uci: "e7e5", probability: 1 }]);
     expect(h.badge.hidden).toBe(false);
     expect(h.badge.textContent).toBe("1");
-    // A bare number never stands alone: the tooltip names it, and the summary
-    // spells out what the count is made of, in the rows' own words.
+    // A bare number never stands alone: the tooltip names it.
     expect(h.badge.title).toBe("1 gap from the last scan");
     expect(h.badge.getAttribute("aria-label")).toBe("1 gap from the last scan");
-    expect(h.gaps.innerHTML).toContain("1 missing reply");
+    // The line that leads to the gap is numbered like every other line.
+    expect(String(h.gaps.innerHTML)).toMatch(/coverage-gap-path">1\.e4 <b[^>]*>e5<\/b>/);
+    expect(h.gaps.innerHTML).toContain("No reply");
   });
 
   it("hides a zero badge instead of showing a bare 0", () => {
@@ -365,7 +366,7 @@ describe("Coverage after an edit", () => {
     });
     await h.controller.scan();
     expect(read).toEqual([AFTER_E4_FEN]);
-    expect(h.gaps.innerHTML).toContain("1 missing reply");
+    expect(h.gaps.innerHTML).toContain("No reply");
 
     // The missing reply is added: the tree changed under the result.
     h.context.build = build(2, edited);
@@ -377,7 +378,7 @@ describe("Coverage after an edit", () => {
     // 1...e5 was read by the first scan; only the new position goes to Maia.
     expect(read).toEqual([AFTER_E4_FEN, AFTER_NF3_FEN]);
     expect(h.gaps.innerHTML).toContain("coverage-summary");
-    expect(h.gaps.innerHTML).not.toContain("missing reply");
+    expect(h.gaps.innerHTML).not.toContain("No reply");
     expect(h.badge.hidden).toBe(true);
     // The rescan is not a job: one card, from the scan the player asked for.
     expect(h.job.startJob).toHaveBeenCalledTimes(1);

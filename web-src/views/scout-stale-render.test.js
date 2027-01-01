@@ -113,7 +113,6 @@ describe("scout stale render", () => {
 
     elements.set("scout-color", makeEl("scout-color", { value: "both" }));
     elements.set("scout-btn", makeEl("scout-btn"));
-    elements.set("scout-reset-btn", makeEl("scout-reset-btn"));
     elements.set("scout-live-count", makeEl("scout-live-count"));
     elements.set(
       "scout-results",
@@ -159,8 +158,7 @@ describe("scout stale render", () => {
   });
 
   afterEach(() => {
-    const resetHandler = elements.get("scout-reset-btn")?.addEventListener?.mock?.calls?.[0]?.[1];
-    if (resetHandler) resetHandler();
+    view.discardReport();
     vi.useRealTimers();
     delete globalThis.document;
   });
@@ -178,7 +176,7 @@ describe("scout stale render", () => {
   it("drops a stale explorer generation before it renders", async () => {
     await startScoutAndBeginExplorerFetch();
 
-    elements.get("scout-reset-btn").addEventListener.mock.calls[0][1]();
+    view.discardReport();
     view.__setPickedUsernames?.(["fresh"]);
     const freshRun = view.runScout();
     await vi.runOnlyPendingTimersAsync();

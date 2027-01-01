@@ -171,10 +171,6 @@ async function runViewport(vp) {
   check(/1 opponent left prep/.test(summaryText || ""), `summary should count 1 opponent departure`);
   check(!/queued/.test(summaryText || ""), `queued moves belong to the notice and the game detail, not the filter strip: "${summaryText}"`);
 
-  // The ledger header counts games, not a bare "3 shown".
-  const ledgerHead = await page.locator("#replay-results .ledger .faint").textContent().catch(() => "");
-  check(/^3 games/.test((ledgerHead || "").trim()), `ledger header should count games, got "${ledgerHead}"`);
-
   // Phone: the outcome chips are the only way to narrow the ledger.
   if (vp.width <= 760) {
     // Round 5: drawn at the 36px control height, with a 44px target round it.

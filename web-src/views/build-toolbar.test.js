@@ -25,19 +25,9 @@ it("the dock's options and action share the row with its tabs", () => {
   expect(css).not.toMatch(/@container dock \(max-width: 630px\)/);
 });
 
-it("a dragged inspector holds its height; the tree takes the rest", () => {
-  expect(css).toMatch(/\.dock\[data-dock-pinned="1"\] \{[^}]*flex-grow:\s*0/);
-});
-
 it("the inspector is open unless the user folded it, and remembers the choice", () => {
   expect(session).toMatch(/readDockStore\(BUILD_DOCK_FOLDED_KEY\) === "1"/);
   expect(session).toMatch(/folded \? "1" : "0"/);
-});
-
-it("a folded dock keeps no height from an earlier fit", () => {
-  const fit = session.slice(session.indexOf("function fitBuildDock()"), session.indexOf("// `pinned` is a height"));
-  expect(fit).toMatch(/is-folded/);
-  expect(fit.indexOf("is-folded")).toBeLessThan(fit.indexOf("buildDockMaxHeight()"));
 });
 
 it("a phone's Explorer or Coverage pane opens the dock, which the user may have folded", () => {

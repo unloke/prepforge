@@ -8,8 +8,8 @@ import { notices } from "./core/state.js";
 export const UNDO_TOAST_MS = 5000;
 const pendingUndoCommits = new Set();
 
-export function showUndoToast({ title, message, onUndo, onCommit, host = null }) {
-  if (host) return showInlineUndo(host, { title, message, onUndo, onCommit });
+export function showUndoToast({ title, message, label = "Undo", onUndo, onCommit, host = null }) {
+  if (host) return showInlineUndo(host, { title, message, label, onUndo, onCommit });
   let settled = false;
   let card = null;
   const commit = () => {
@@ -32,7 +32,7 @@ export function showUndoToast({ title, message, onUndo, onCommit, host = null })
     onClose: commit,
     actions: [
       {
-        label: "Undo",
+        label,
         primary: true,
         onClick: () => {
           if (settled) return;
@@ -52,7 +52,7 @@ export function showUndoToast({ title, message, onUndo, onCommit, host = null })
 
 // One floating undo per host; it never participates in the editor's layout.
 // A newer delete commits the previous one. Hover and keyboard focus pause it.
-function showInlineUndo(host, { title, message, onUndo, onCommit }) {
+function showInlineUndo(host, { title, message, label, onUndo, onCommit }) {
   if (host._undoCommit) host._undoCommit();
   let settled = false;
   let timer = null;
@@ -85,7 +85,7 @@ function showInlineUndo(host, { title, message, onUndo, onCommit }) {
   pendingUndoCommits.add(commit);
   host._undoCommit = commit;
   host.innerHTML =
-    html`<span class="undo-toast-text"><b>${title}</b>${message ? ` · ${message}` : ""}</span><button type="button" class="btn sm" data-inline-undo>Undo</button>`;
+    html`<span class="undo-toast-text"><b>${title}</b>${message ? ` · ${message}` : ""}</span><button type="button" class="btn sm" data-inline-undo>${label}</button>`;
   host.hidden = false;
   host.onpointerenter = () => {
     if (settled || timer === null) return;

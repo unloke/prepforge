@@ -15,7 +15,7 @@ import { api, currentOwnerId, playerDayQuery, setStatusError } from "../core/api
 import { showConfirmModal } from "../core/modals.js";
 import { acceptRepertoireListing, fetchRepertoireListing } from "../repertoire-listing.js";
 import { accountService, ensureSession, lichessAccounts } from "../account-entry.js";
-import { FLAME } from "../streak-mark.js";
+import { FLAME, paintDayStreak } from "../streak-mark.js";
 import { setTrainBanner } from "../train-banner.js";
 import { handoffs, persistence, shell } from "../core/app-context.js";
 import { confirmAbandonGame } from "../train-play.js";
@@ -140,6 +140,7 @@ function paintHead(screen, mode) {
   document.getElementById("train-head-mode").textContent = MODE_NAMES[mode];
   document.getElementById("train-scope-chip").textContent = screen === "home" ? "" : trainScopeLabel();
   if (screen !== "session" || mode === "play") document.getElementById("train-line-label").textContent = "";
+  paintDayStreak(screen === "home" && isSignedIn() ? appState.dayStreak : null);
 }
 
 // The board bar's action slot: buttons exist only where they work.
@@ -383,6 +384,8 @@ export async function paintTrainHome() {
   if (preview.authFailed?.(url)) { paintDue(null, true); outlook.textContent = ""; paintDueNext(null); trainState.trainHomeReady = true; paintTrainHomeLoading(false); return; }
   if (!isSignedIn()) return paintTrainHome();
   const resolved = preview.dataFor(url);
+  if (resolved?.day_streak) appState.dayStreak = resolved.day_streak;
+  paintDayStreak(appState.dayStreak);
   paintDue(resolved?.next_session);
   const next = resolved?.next_session, waits = roundWaits(next) || next?.resumed;
   const nextEl = document.getElementById("train-due-next"), nextFromSkeleton = Boolean(nextEl?.querySelector?.(".skeleton-text"));

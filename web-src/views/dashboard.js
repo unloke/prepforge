@@ -178,7 +178,7 @@ export function createDashboardView({
       : weak ? `${weak} weak spot${weak === 1 ? "" : "s"} to review`
         : newMoves ? `${newMoves} new move${newMoves === 1 ? "" : "s"} to learn` : "All caught up";
     const more = [];
-    if ((due || weak) && newMoves) more.push(`${newMoves} new move${newMoves === 1 ? "" : "s"}`);
+    if ((due || weak) && newMoves) more.push(`then ${newMoves} new move${newMoves === 1 ? "" : "s"}`);
     if (!waits && soon) more.push(`${soon} coming up in 24h`);
     return { primary, more, waits };
   }
@@ -597,6 +597,7 @@ export function createDashboardView({
           }
         }
         await hydrateBuild(payload, payload.selected_node_id);
+        if (packages.length === 1) goToView("build");
         trainState.trainingRepertoireId = payload.repertoire_id;
         await loadDashboardRepertoires();
         setStatus(packages.length > 1 ? `Imported ${packages.length} repertoires` : `Imported ${payload.name}`);

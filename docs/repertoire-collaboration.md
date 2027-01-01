@@ -1,8 +1,8 @@
 # Repertoire activity and position discussions
 
-Build’s More menu groups Atlas and generation under Explore, and discussions,
-Activity and owner sharing under Collaborate. Manage contains naming, export,
-activation and deletion; move options and owner training stay at the first level.
+The repertoire’s More menu is one list: move options, generation and added lines,
+then discussions, Activity and owner sharing, then naming, export, activation and
+deletion. The Atlas opens from the small tree beside the repertoire’s name.
 Export PGN and Export backup require an owner, copy or edit grant on the
 signed-in account. Public links expose Atlas. A copy link lets the recipient
 sign in and use Copy to my account, then export the resulting repertoire. The same menu supports keyboard navigation and phone action sheets.

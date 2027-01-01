@@ -93,7 +93,7 @@ describe("Analyze repertoire ownership", () => {
       repertoire("white", ["e4", "e6"]),
     ], { editRepertoire, rememberHandoff, postJson });
     await h.updateBookline();
-    expect(String(h.el.innerHTML)).toContain("Open in Build");
+    expect(String(h.el.innerHTML)).toContain("Open repertoire");
     h.button.addEventListener.mock.calls.find(([name]) => name === "click")[1]();
     expect(editRepertoire).toHaveBeenCalledWith("white", "white-1");
     expect(rememberHandoff).toHaveBeenCalledWith(expect.objectContaining({ lineUcis: ["e2e4", "c7c5"] }));

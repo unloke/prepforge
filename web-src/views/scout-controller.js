@@ -14,11 +14,11 @@ import { html } from "../html.js";
 import { glyph } from "../glyph.js";
 import { createScoutHistoryUi } from "./scout-history-ui.js";
 
-// Scout: the list of players, the report, and the Start guard that covers the
-// few milliseconds before the report chunk is bound. The list is here because
-// the list and the report are one concern; the shell paints it at boot through
-// the lazy wrappers below. Until a run starts the page is the list; a report's
-// toolbar names its players, and pressing them opens the list again.
+// Scout: who to scout, the report, and the Start guard that covers the few
+// milliseconds before the report chunk is bound. The question is here because it
+// and the report are one concern; the shell paints it at boot through the lazy
+// wrappers below. Until a run starts the page is the question; a report's toolbar
+// names its player, and pressing the name opens the question again.
 
 let ensureSession, switchView, editRepertoire, createRepertoirePrompt, buildProvisionalNode,
   hardFlushBuild, selectBuildNode, resolveBuildId, setBuildSync, queueBuildAdd, openAnalyzeGame,
@@ -102,7 +102,7 @@ function bindScoutSource() {
   document.getElementById("scout-source").addEventListener("click", () => {
     panel().classList.remove("has-report");
     paintScoutSource();
-    host.querySelector("input").focus();
+    host.querySelector("input").select();
   });
   paintScoutSource();
 }

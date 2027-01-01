@@ -89,7 +89,7 @@ describe("a Start over a saved run", () => {
       getElementById: (id) => elements.get(id) || null,
       querySelector: (sel) => (sel === ".replay-card-scout" ? card : null),
     };
-    for (const id of ["scout-btn", "scout-reset-btn", "scout-live-count", "scout-results"]) elements.set(id, makeEl(id));
+    for (const id of ["scout-btn", "scout-live-count", "scout-results"]) elements.set(id, makeEl(id));
     elements.set("scout-color", makeEl("scout-color", { value: "white" }));
     elements.set("scout-profile", makeEl("scout-profile", { hidden: true }));
     store = new Map();

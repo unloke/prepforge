@@ -276,7 +276,7 @@ export function createTeamsView({
         const unshare = isMine || manages ? html`<button type="button" class="btn icon team-remove team-unshare" data-rep-id="${id}" data-rep-name="${name}" title="Stop sharing" aria-label="Stop sharing ${name}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>` : "";
         const tail = isMine
           ? html`<select class="team-role-select team-share-role" data-rep-id="${id}" aria-label="Role for ${name}">${GRANT_ROLES.map((r) => html`<option value="${r}"${r === item.role ? " selected" : ""}>${roleLabel(r)}</option>`)}</select>${unshare}`
-          : html`<span class="team-role-badge share-role-badge" title="${roleAllows(item.role)}">${roleLabel(item.role)}</span>${canCopy(item.role) ? html`<button type="button" class="btn tool team-copy" data-rep-id="${id}">${toolFace("copy", "Copy to Library")}</button>` : ""}${unshare}`;
+          : html`<span class="team-role-badge share-role-badge" title="${roleAllows(item.role)}">${roleLabel(item.role)}</span>${canCopy(item.role) ? html`<button type="button" class="btn tool named team-copy" data-rep-id="${id}">${toolFace("copy", "Copy to Library")}</button>` : ""}${unshare}`;
         return html`
         <div class="mem-row team-shared-rep-row" data-repertoire-id="${id}">
           ${positionThumbnail(item.fen, item.color, { parseFenBoard, pieceSvg }, item.last_move || "")}<span class="color-dot ${item.color}"></span>

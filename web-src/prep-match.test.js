@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
 import { bookRepFromTree } from "./analyze-book-tree.js";
-import { gradePrepared, matchPreparation } from "./prep-match.js";
+import { gradePrepared, matchPreparation, preparedMove } from "./prep-match.js";
 
 const START = new Chess().fen();
 function rep(ucis, color = "white", root = START) {
@@ -56,6 +56,17 @@ describe("prepared moves are book", () => {
     const other = review("e4 e5 f4:mistake");
     gradePrepared(other, [rep(["f2f4"], "white", later)], "white");
     expect(grades(other)).toEqual(["best", "best", "book"]);
+  });
+});
+
+describe("the move prepared in a position", () => {
+  const fen = (text) => review(text).moves.at(-1).fen_after;
+  it("is the owner's, at their turn, by any move order", () => {
+    expect(preparedMove(fen("e4 e5"), [GAMBIT], "white")).toEqual({ uci: "f2f4", san: "f4" });
+    expect(preparedMove(fen("e3 e5 e4"), [rep(["e2e4", "e7e5"], "black")], "black")).toBeNull();
+    expect(preparedMove(fen("e4"), [GAMBIT], "white")).toBeNull();
+    expect(preparedMove(fen("e4 c5"), [GAMBIT], "white")).toBeNull();
+    expect(preparedMove(fen("e4 e5"), [GAMBIT], "black")).toBeNull();
   });
 });
 

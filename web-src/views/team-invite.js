@@ -2,221 +2,123 @@ import { html } from "../html.js";
 import { shortDate } from "../dates.js";
 import { modalDialog, openModal } from "../core/dialog.js";
 
-export function resolveInviteUrl(origin, status) {
-  if (!status || !status.exists || !status.url) return null;
-  const base = String(origin || "").replace(/\/$/, "");
-  return status.url.startsWith("http") ? status.url : `${base}${status.url}`;
+// Adding people to a team, in one dialog: the link to send them, or the Lichess name of
+// someone who is here already. Opening it reads the link and never changes it.
+
+export function inviteUrl(origin, status) {
+  if (!status?.exists || !status.url) return null;
+  return status.url.startsWith("http") ? status.url : `${String(origin || "").replace(/\/$/, "")}${status.url}`;
 }
 
-function inviteNote(status) {
-  const expires = shortDate(status?.expires_at);
-  if (expires) return `Invite link active · expires ${expires}`;
-  const since = shortDate(status?.created_at);
-  return since ? `Invite link active · created ${since}` : "Invite link active";
-}
-
-export function inviteDialogModel({ status, url }) {
-  if (status?.exists && url) {
-    return {
-      state: "known",
-      note: inviteNote(status),
-      url,
-      actions: [
-        { id: "revoke", label: "Revoke link", kind: "danger" },
-        { id: "generate", label: "Rotate link" },
-        { id: "copy", label: "Copy link", kind: "primary" },
-      ],
-    };
-  }
-  return {
-    state: "none",
-    note: "No invite link yet",
-    url: null,
-    actions: [
-      { id: "generate", label: "Generate link", kind: "primary" },
-    ],
-  };
-}
-
-export function inviteDialogBodyHtml(model) {
-  const field = model.url
-    ? html`<label class="modal-field">
-            <span>Invite link</span>
-            <input type="text" value="${model.url}" data-invite-url readonly />
-          </label>`
-    : "";
-  const buttons = model.actions
-    .map((a) => html`<button class="btn ${a.kind}" data-action="${a.id}" type="button">${a.label}</button>`);
-  return html`
-        <div class="modal-title">Team invite link<button class="auth-close" data-action="done" type="button" aria-label="Close">×</button></div>
-        <div class="modal-body">
-          ${model.state === "known" && model.note ? html`<p class="modal-note muted" data-invite-note>${model.note}</p>` : ""}
-          ${field}
-        </div>
-        <div class="modal-footer">${buttons}</div>`;
-}
-
-export function paintTeamInviteFooter(foot, status, { origin = "", copyText = null, setStatus = () => {}, onManage = null } = {}) {
-  if (!foot) return;
-  if (!status || !status.exists) {
-    foot.hidden = true;
-    foot.innerHTML = "";
-    return;
-  }
-  const url = resolveInviteUrl(origin, status);
-  const expiresDay = shortDate(status.expires_at);
-  const when = expiresDay ? ` · expires ${expiresDay}` : "";
-  foot.innerHTML = url
-    ? html`<span class="tif-meta"><i class="tif-dot" aria-hidden="true"></i><span>Invite link active${when}</span><code class="tif-url">${url}</code></span><span class="tif-actions"><button type="button" class="btn sm" data-invite-foot-copy>Copy link</button>${onManage ? html`<button type="button" class="btn sm" data-invite-foot-manage>Manage</button>` : ""}</span>`
-    : html`Invite link active${when}`;
-  foot.hidden = false;
-  foot.querySelector?.("[data-invite-foot-copy]")?.addEventListener("click", () => {
-    if (!url || !copyText) return;
-    void Promise.resolve(copyText(url)).then(() => setStatus("Invite link copied")).catch(() => {});
-  });
-  foot.querySelector?.("[data-invite-foot-manage]")?.addEventListener("click", () => onManage?.());
-}
-
-export async function runInviteDialog(teamId, {
-  api,
-  postJson,
-  origin,
-  copyText,
-  confirm,
-  setStatus,
-  setStatusError,
-  ui,
-}) {
-  const path = `/api/teams/${encodeURIComponent(teamId)}/invite`;
-  let status;
-  try {
-    status = await api(path);
-  } catch (error) {
-    ui.close();
-    setStatusError(error.message);
-    return status;
-  }
-  let url = resolveInviteUrl(origin, status);
-  const copy = async () => {
-    if (!url) return false;
-    try {
-      await copyText(url);
-      setStatus("Invite link copied");
+export function createTeamInvite(teamId, { api, postJson, origin, copyText, confirm }) {
+  const team = `/api/teams/${encodeURIComponent(teamId)}`;
+  let status = { exists: false };
+  const invite = {
+    get url() { return inviteUrl(origin, status); },
+    get status() { return status; },
+    async load() { status = await api(`${team}/invite`); },
+    // True when the link is on the clipboard: a browser may refuse that.
+    async copy() {
+      if (!invite.url) status = { exists: true, ...await postJson(`${team}/invite`, {}) };
+      try {
+        await copyText(invite.url);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async renew() {
+      if (!await confirm({ title: "Make a new link?", body: "The current link stops working.", okLabel: "New link", tone: "danger" })) return false;
+      status = { exists: true, ...await postJson(`${team}/invite`, {}) };
       return true;
-    } catch (_) {
-      return false;
-    }
+    },
+    async revoke() {
+      if (!await confirm({ title: "Turn off the link?", body: "It stops working. Members stay.", okLabel: "Turn off", tone: "danger" })) return false;
+      await api(`${team}/invite`, { method: "DELETE" });
+      status = { exists: false };
+      return true;
+    },
+    add: (name) => postJson(`${team}/members`, { lichess_username: name, role: "member" }),
   };
-  const publish = () => ui.status?.(status);
-  try {
-    for (;;) {
-      ui.render(inviteDialogModel({ status, url, teamId }));
-      publish();
-      const action = await ui.nextAction();
-      if (action === "copy") {
-        if (!(await copy())) ui.selectUrl?.();
-        continue;
-      }
-      if (action === "generate") {
-        if (status.exists) {
-          const ok = await confirm({
-            title: "Rotate invite link?",
-            body: "The current link stops working.",
-            okLabel: "Rotate link",
-            tone: "danger",
-          });
-          if (!ok) continue;
-        }
-        let payload;
-        try {
-          payload = await postJson(path, {});
-        } catch (error) {
-          setStatusError(error.message);
-          continue;
-        }
-        const mintedAt = new Date().toISOString();
-        try {
-          status = await api(path);
-        } catch (_) {
-          status = {
-            exists: true,
-            code: payload.code,
-            url: payload.url,
-            created_at: mintedAt,
-            expires_at: payload.expires_at ?? null,
-          };
-        }
-        if (!status.url && payload.url) status = { ...status, code: payload.code, url: payload.url };
-        if (!status.created_at) status = { ...status, created_at: mintedAt };
-        url = resolveInviteUrl(origin, status);
-        publish();
-        await copy();
-        continue;
-      }
-      if (action === "revoke") {
-        const ok = await confirm({
-          title: "Revoke invite link?",
-          body: "The link stops working. Members stay.",
-          okLabel: "Revoke link",
-          tone: "danger",
-        });
-        if (!ok) continue;
-        try {
-          await api(path, { method: "DELETE" });
-          setStatus("Invite link revoked");
-          status = { exists: false };
-          url = null;
-          publish();
-        } catch (error) {
-          setStatusError(error.message);
-        }
-        continue;
-      }
-      break;
-    }
-  } finally {
-    ui.close();
-  }
-  return status;
+  return invite;
 }
 
-export function createInviteDialogUi({ onInviteStatus = () => {} } = {}) {
-  const dialog = modalDialog("invite-modal", { "aria-label": "Team invite link" });
-  let pending = null;
-  let close = null;
-  const resolveWith = (value) => {
-    const fn = pending;
-    pending = null;
-    fn?.(value);
+export function addMembersHtml({ url, status }) {
+  const until = shortDate(status?.expires_at);
+  return html`<div class="modal-title">Add members<button class="auth-close" data-act="close" type="button" aria-label="Close">×</button></div>
+    <div class="modal-body">
+      <section class="invite-way"><h3>Send a link</h3>${url
+        ? html`<div class="invite-line"><input type="text" value="${url}" data-invite-url aria-label="Invite link" readonly /><button type="button" class="btn primary" data-act="copy">Copy link</button></div><div class="invite-more">${until ? html`<span>Until ${until}</span>` : ""}<button type="button" class="btn sm" data-act="renew">New link</button><button type="button" class="btn sm" data-act="revoke">Turn off</button></div>`
+        : html`<button type="button" class="btn primary" data-act="copy">Create link</button>`}</section>
+      <form class="invite-way" novalidate><h3>Or add by Lichess username</h3><div class="invite-line"><input type="text" name="username" aria-label="Lichess username" title="Someone with Lichess linked here" autocomplete="off" autocapitalize="none" spellcheck="false" /><button type="submit" class="btn">Add</button></div><p class="auth-error" role="alert" hidden></p></form>
+    </div>`;
+}
+
+export async function openAddMembers(teamId, { setStatus, setStatusError, onAdded, ...deps }) {
+  const invite = createTeamInvite(teamId, deps);
+  try {
+    await invite.load();
+  } catch (error) {
+    return void setStatusError(error.message);
+  }
+  const dialog = modalDialog("invite-modal", { "aria-label": "Add members" });
+  const $ = (selector) => dialog.querySelector(selector);
+  const paint = () => {
+    const typed = $('[name="username"]')?.value || "";
+    dialog.innerHTML = addMembersHtml(invite);
+    $('[name="username"]').value = typed;
   };
-  return {
-    status(status) {
-      onInviteStatus(status);
-    },
-    render(model) {
-      dialog.innerHTML = inviteDialogBodyHtml(model);
-      dialog.querySelectorAll("[data-action]").forEach((btn) => {
-        btn.addEventListener("click", () => resolveWith(btn.dataset.action));
-      });
-      const primary = dialog.querySelector(".modal-footer .btn.primary");
-      if (!close) {
-        close = openModal(dialog, { initialFocus: primary, onDismiss: () => resolveWith(null) });
-      } else {
-        primary?.focus();
+  paint();
+  const closed = new Promise((resolve) => {
+    const close = openModal(dialog, { initialFocus: $('[data-act="copy"]'), onDismiss: () => { close(); resolve(); } });
+    let busy = false;
+    const run = async (work) => {
+      if (busy) return;
+      busy = true;
+      try {
+        await work();
+      } catch (error) {
+        setStatusError(error.message);
+      } finally {
+        busy = false;
       }
-    },
-    nextAction() {
-      return new Promise((resolve) => {
-        pending = resolve;
+    };
+    const acts = {
+      close: async () => { close(); resolve(); },
+      copy: async () => {
+        const copied = await invite.copy();
+        paint();
+        if (copied) setStatus("Invite link copied");
+        else $("[data-invite-url]")?.select();
+        $('[data-act="copy"]').focus();
+      },
+      renew: async () => { if (await invite.renew()) { paint(); setStatus("New invite link"); } $('[data-act="copy"]').focus(); },
+      revoke: async () => { if (await invite.revoke()) { paint(); setStatus("Invite link turned off"); } $('[data-act="copy"]').focus(); },
+    };
+    dialog.addEventListener("click", (event) => {
+      const act = event.target.closest("[data-act]")?.dataset.act;
+      if (act === "close") void acts.close();
+      else if (act) void run(acts[act]);
+    });
+    dialog.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const field = $('[name="username"]'), error = $("form .auth-error"), name = field.value.trim().replace(/^@/, "");
+      if (!name) return void field.focus();
+      void run(async () => {
+        error.hidden = true;
+        try {
+          await invite.add(name);
+        } catch (refusal) {
+          error.textContent = refusal.status === 404 ? `${name} hasn’t linked Lichess here. Send them the link.` : refusal.message;
+          error.hidden = false;
+          return void field.select();
+        }
+        field.value = "";
+        setStatus(`Added ${name}`);
+        await onAdded();
+        field.focus();
       });
-    },
-    selectUrl() {
-      const input = dialog.querySelector("[data-invite-url]");
-      input?.focus();
-      input?.select?.();
-    },
-    close() {
-      close?.();
-    },
-  };
+    });
+  });
+  await closed;
 }

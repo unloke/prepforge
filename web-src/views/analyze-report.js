@@ -300,9 +300,13 @@ function countsHtml(report, keyOpen = false) {
 
 const LEFT_PREP = { you: "You left prep", opponent: "Opponent left prep" };
 
+// Where the game and the book part, as one line of text. What was prepared there is named
+// when the reader strayed from it; otherwise there is a line to add.
 function prepHtml(report) {
   const departure = report.moments.find((m) => m.departure);
-  return departure ? html`<p class="rp-sec rp-prep"><span>${departure.prepared ? LEFT_PREP[departure.by] || "Left prep" : "Line ended"}</span><button type="button" class="rp-prep-jump" data-ply="${departure.ply}">${departure.label}</button><span class="rp-rep">${departure.repName}</span><button type="button" class="rp-prep-save" data-save-prep-ply="${departure.ply}" data-save-prep-rep="${departure.repId || ""}" title="Add this line to a repertoire">+ Repertoire</button></p>` : "";
+  if (!departure) return "";
+  const own = departure.preparedMoves.map(({ san }) => san).join(" or ");
+  return html`<p class="rp-sec rp-prep" title="${departure.repName}"><span>${departure.prepared ? LEFT_PREP[departure.by] || "Left prep" : "Line ended"}</span><button type="button" class="rp-prep-jump" data-ply="${departure.ply}">${departure.label}</button>${own ? html`<span class="rp-own">Yours: <b>${own}</b></span>` : html`<button type="button" class="rp-prep-save" data-save-prep-ply="${departure.ply}" data-save-prep-rep="${departure.repId || ""}" title="Add this line to a repertoire">+ Repertoire</button>`}</p>`;
 }
 
 // Each side's accuracy by phase as a symmetrical Left (White) | Center (Phase) | Right (Black) table.

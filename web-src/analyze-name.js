@@ -19,7 +19,7 @@ export function analysisGameName(analysisState, pgnText) {
   const bits = [known(tags.Result) || known(analysis.result), known(tags.Event) || known(analysis.event), known(tags.Date)]
     .filter(Boolean);
   const plies = analysis.moves?.length || 0;
-  return [playersText, bits.length ? bits.join(" · ") : plies ? countOf(plies, "half-move") : ""]
+  return [playersText, bits.length ? bits.join(" · ") : plies ? countOf(Math.ceil(plies / 2), "move") : ""]
     .filter(Boolean)
     .join(" · ");
 }

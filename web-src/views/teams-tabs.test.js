@@ -8,9 +8,7 @@ vi.mock("./shared/first-board.js", () => ({ mountFirstBoard: vi.fn() }));
 // Characterization for the ui-prototype-v2 Teams detail sheet:
 //  - Members / Shared repertoires are two tabs over ONE panel (only the active
 //    pane shows), with ArrowLeft/Right stepping and focusing the other tab;
-//  - tab counts come from the real payload and hide at zero (no fake data);
-//  - the invite footer renders from the real `invite` field (managers only)
-//    and never implies a link exists when the payload says otherwise.
+//  - tab counts come from the real payload and hide at zero (no fake data).
 
 function makeHarness(overrides = {}) {
   const elements = new Map();
