@@ -99,7 +99,7 @@ export function createTeamsView({
     const emptyCard = document.querySelector?.("#view-teams .team-empty");
     if (emptyCard) emptyCard.hidden = true;
     // Before /api/auth/me lands, the session is UNKNOWN, not signed out. Painting
-    // guest state here flashed Create account for a signed-in user on reload,
+    // guest state here flashed Sign up for a signed-in user on reload,
     // so hold a neutral loading state until auth is
     // known instead — including the owner-scoped affordances.
     if (!appState.authKnown) {
@@ -107,7 +107,7 @@ export function createTeamsView({
       if (newTeam) newTeam.disabled = true;
       return;
     }
-    // A guest gets one Create account action. The list and the shares card
+    // A guest gets one Sign up action. The list and the shares card
     // have nothing to show yet, so they don't repeat it.
     const sharedCard = shared && shared.closest ? shared.closest(".card") : null;
     if (sharedCard && !hasAccount()) sharedCard.hidden = true;

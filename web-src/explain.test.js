@@ -36,8 +36,8 @@ describe("cpToWin", () => {
 });
 
 describe("describeMove", () => {
-  it("calls a central pawn push grabbing the centre", () => {
-    expect(describeMove(START, "e2e4", "e4")).toBe("takes the centre");
+  it("calls a central pawn push grabbing the center", () => {
+    expect(describeMove(START, "e2e4", "e4")).toBe("takes the center");
   });
 
   it("calls a knight sortie a development move", () => {
@@ -89,7 +89,7 @@ describe("describePosition", () => {
   it("leads the headline with what the last move did", () => {
     const after = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
     const out = describePosition(after, { lastSan: "e4", lastUci: "e2e4", prevFen: START });
-    expect(out.headline).toBe("White takes the centre.");
+    expect(out.headline).toBe("White takes the center.");
   });
 
   it("announces checkmate with the winner", () => {

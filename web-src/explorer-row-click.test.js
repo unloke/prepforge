@@ -195,7 +195,7 @@ describe("Explorer rows markup", () => {
     expect(render).toContain("Add ${m.san} to repertoire");
     expect(render).not.toContain("data-explorer-add");
     expect(render).not.toContain("Preview");
-    expect(render).toContain("onExplorerRowClick(rows, uci)");
+    expect(extractByMarker("function showExplorerRows(rows, fen) {")).toContain("onExplorerRowClick(rows, uci)");
     expect(app).not.toContain("buildPreview");
   });
 });

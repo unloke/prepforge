@@ -1,11 +1,15 @@
-import { html } from "../html.js";
 import { countOf } from "../plural.js";
+
+// Whether a round has a reason to start now. Moves that are not due only fill
+// one that would otherwise be empty.
+export const roundWaits = (next) => ["weak", "due", "new"].some((kind) => Number(next?.[kind]) > 0);
 
 export function dueStartState(next, { expired, hasRepertoire }) {
   if (expired) return { label: "Sign in to train", action: "signin" };
   if (!hasRepertoire) return { label: "Choose an opening", action: "library" };
   if (next && Number(next.cards) === 0) return { label: "Open Repertoire", action: "build" };
   if (next?.resumed) return { label: "Resume", action: "start" };
+  if (next && !roundWaits(next)) return { label: "", action: "clear" };
   return { label: "Start", action: "start" };
 }
 
@@ -31,6 +35,7 @@ export function paintDisc(button, { label, action = "start" }, ring = "") {
   button.dataset.action = action;
   button.classList.toggle("disc", action === "start");
   button.classList.toggle("onward", action !== "start");
+  button.hidden = action === "clear";
   button.setAttribute("style", ring && `--ring:${ring}`);
 }
 
@@ -43,6 +48,7 @@ export function dueMeta(next, waiting = 0) {
   if (!next) return "";
   if (Number(next.cards) === 0) return "Nothing due";
   if (next.resumed) return `${countOf(next.targets, "move")} left`;
+  if (!roundWaits(next)) return "All caught up";
   return waiting > next.targets ? `${next.targets} of ${countOf(waiting, "move")}` : countOf(next.targets, "move");
 }
 
@@ -55,25 +61,5 @@ export function dueIn(iso, now = Date.now()) {
   return days === 1 ? "tomorrow" : `in ${days} days`;
 }
 
-export function outlookShape(outlook) {
-  if (!outlook) return "none";
-  if (!outlook.now && !outlook.today && !outlook.week) return outlook.next ? "quiet" : "none";
-  const rest = Number(outlook.today) > Number(outlook.now) || Number(outlook.week) > Number(outlook.today);
-  return rest ? "lead-rest" : "lead";
-}
-
-// The Due row's one figure and the two that follow it. "Due now" is what the
-// row is about, so it is the figure in ink and the only one at full size; the
-// two horizons behind it are a quieter line, not two more tiles beside it.
-export function outlookHtml(outlook, now = Date.now()) {
-  const shape = outlookShape(outlook);
-  if (shape === "none") return "";
-  if (shape === "quiet") return html`<span class="train-outlook-quiet">Nothing due · next ${dueIn(outlook.next, now)}</span>`;
-  const rest = [];
-  if (Number(outlook.today) > Number(outlook.now)) rest.push(`${outlook.today} by tonight`);
-  if (Number(outlook.week) > Number(outlook.today)) rest.push(`${outlook.week} this week`);
-  const figure = Number(outlook.now) ? html`<b>${outlook.now}</b>` : html`<b class="is-zero">0</b>`;
-  return html`<span class="train-outlook-lead">${figure} due now</span>${rest.length
-    ? html`<span class="train-outlook-rest">${rest.join(" · ")}</span>`
-    : ""}`;
-}
+// With nothing to ask now, when there will be.
+export const nextReview = (outlook) => outlook?.next ? `Next review ${dueIn(outlook.next)}` : "";

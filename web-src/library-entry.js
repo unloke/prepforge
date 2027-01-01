@@ -119,6 +119,7 @@ const welcome = createWelcome({ start: () => libraryStart });
 function showLibraryStart(on, mount) {
   const view = document.getElementById("view-dashboard");
   if (!view) return;
+  view.removeAttribute("data-boot");
   if (view.hasAttribute("data-start") === on) return void (libraryStart && welcome.want(on && !appState.signedIn));
   view.toggleAttribute("data-start", on);
   if (!on) {
@@ -198,6 +199,7 @@ export async function loadDashboard() {
   } catch (error) {
     // An import failure happens before the view can clear the initial spinner.
     if (!view) {
+      document.getElementById("view-dashboard").removeAttribute("data-boot");
       const card = document.querySelector("#view-dashboard .lib-list");
       for (const name of ["is-loading", "is-empty", "is-error"]) {
         card?.classList.toggle(name, name !== "is-loading");

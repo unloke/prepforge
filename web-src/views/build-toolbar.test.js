@@ -19,7 +19,6 @@ it("the dock's options and action share the row with its tabs", () => {
   expect(head).toMatch(/class="dock-tabs"/);
   expect(head).toMatch(/id="build-dock-opts"/);
   expect(head).toMatch(/id="explorer-engine-switch"/);
-  expect(head).toMatch(/id="coverage-run"/);
   expect(head).toMatch(/id="build-dock-tools"[^>]*popover/);
   expect(head).toMatch(/id="build-dock-fold"/);
   // No wrapped second row: the head never gives the tools a full line.

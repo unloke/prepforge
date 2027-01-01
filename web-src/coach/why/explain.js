@@ -136,9 +136,9 @@ function detected(f, ln, a, root, row) {
   } else if (t === "undeveloped") {
     own = `leaves ${names(sq)} at home`;
   } else if (t === "center") {
-    const middle = "de".includes(sq[0][0]);  // c- and f-pawns gain space; d- and e-pawns take the centre
-    clause = middle ? `${gains} takes the centre` : `${gains} gains space with a pawn on ${sq[0]}`;
-    vp = middle ? "takes the centre" : "gains space";
+    const middle = "de".includes(sq[0][0]);  // c- and f-pawns gain space; d- and e-pawns take the center
+    clause = middle ? `${gains} takes the center` : `${gains} gains space with a pawn on ${sq[0]}`;
+    vp = middle ? "takes the center" : "gains space";
   } else if (t === "blocks_pawn") {
     own = `blocks the ${sq[1][0]}-pawn on ${sq[1]}`;
   } else if (t === "double") {
@@ -161,7 +161,7 @@ function detected(f, ln, a, root, row) {
     return [`allows ${ln.seq(Math.max(a, 2), k)}, moving the ${PIECE[b.typeAt(parse(sq[1]))]} twice`, k];
   } else if (t === "king_active") {
     clause = `the ${gains.toLowerCase()} king reaches ${sq[sq.length - 1]}`;
-    vp = "brings the king towards the centre";
+    vp = "brings the king towards the center";
   } else {  // square: the line up to the opponent's move onto it, and why that square
     const best = new Board(row.fen).san(move(row.full.best[0]));
     const why = f.how === "given" ? `${sq[0]} is no longer guarded` : `${best} would have guarded ${sq[0]}`;

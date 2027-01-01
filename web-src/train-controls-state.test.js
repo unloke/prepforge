@@ -75,14 +75,24 @@ describe("Home rows", () => {
   it("labels an unfinished rehearsal Resume and offers a fresh Start over", async () => {
     const data = new Map();
     vi.stubGlobal("localStorage", { getItem: k => data.get(k), setItem: (k, v) => data.set(k, v) });
-    const { deps } = setup({ currentView: "train", trainingRepertoireId: "r1" });
+    const { deps } = setup({ currentView: "train", sharedRepertoireList: [] });
     saveRehearsal("u1", "r1", 1, 2);
     await createTrainHome(deps).paintTrainHome();
-    expect(doc.getElementById("start-rehearse").textContent).toBe("Resume");
-    expect(doc.getElementById("train-rehearse-meta").textContent).toBe("2 / 2");
+    expect(doc.getElementById("start-rehearse").textContent).toBe("Resume rehearsal 2 / 2");
     expect(doc.getElementById("restart-rehearse").hidden).toBe(false);
     await doc.getElementById("restart-rehearse").click();
-    expect(deps.startTraining).toHaveBeenCalledWith("all_lines", expect.objectContaining({ fresh: true }));
+    expect(deps.startTraining).toHaveBeenCalledWith("all_lines", expect.objectContaining({ repertoireId: "r1", fresh: true }));
+  });
+
+  it("with several repertoires and none in scope, Rehearse asks which, unless one was left unfinished", async () => {
+    const data = new Map();
+    vi.stubGlobal("localStorage", { getItem: k => data.get(k), setItem: (k, v) => data.set(k, v) });
+    const { deps } = setup({ currentView: "train" });
+    await createTrainHome(deps).paintTrainHome();
+    expect(doc.getElementById("start-rehearse").textContent).toBe("Rehearse");
+    saveRehearsal("u1", "s1", 3, 9);
+    await createTrainHome(deps).paintTrainHome();
+    expect(doc.getElementById("start-rehearse").textContent).toBe("Resume Coach QGD · 4 / 9");
   });
 
   it("flushes the paused Due cursor before discarding it or requesting Home's preview", async () => {
@@ -116,8 +126,7 @@ describe("Home rows", () => {
     const { deps } = setup({ repertoireList: [], sharedRepertoireList: [] });
     await createTrainHome(deps).paintTrainHome();
     expect(doc.getElementById("start-train").dataset.action).toBe("library");
-    expect(doc.getElementById("start-rehearse").hidden).toBe(true);
-    expect(doc.getElementById("train-outlook").hidden).toBe(true);
+    expect(doc.getElementById("view-train").getAttribute("data-bare")).toBe("");
   });
 
   it("the Due row reads the preview for its own scope and paints Resume from it", async () => {
@@ -165,12 +174,12 @@ describe("the Result", () => {
   it("offers more moves after a clean run of one own repertoire only", () => {
     const { appState } = setup({ currentView: "train", trainMode: "smart", trainScope: { repertoireId: "r1" }, repertoireList: [{ id: "r1", name: "Italian" }] });
     const extend = doc.getElementById("train-summary-extend");
-    showTrainResult({ mode: "smart", title: "Queue complete", cells: [] });
+    showTrainResult({ mode: "smart", title: "Round done", cells: [] });
     expect(extend.hidden).toBe(false);
-    showTrainResult({ mode: "smart", title: "Queue complete", cells: [], missedDrill: { targets: ["n1"] } });
+    showTrainResult({ mode: "smart", title: "Round done", cells: [], next: { action: "missed", label: "Drill missed (1)", targets: ["n1"] } });
     expect(extend.hidden).toBe(true);
     appState.trainScope = null;
-    showTrainResult({ mode: "smart", title: "Queue complete", cells: [] });
+    showTrainResult({ mode: "smart", title: "Round done", cells: [] });
     expect(extend.hidden).toBe(true);
   });
 });

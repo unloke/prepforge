@@ -61,8 +61,10 @@ It weights FSRS retrievability by reach and counts each position and move
 once at its highest reach within the repertoire. Unseen moves contribute
 zero. Only practiced repertoires need a batched read of the node links and
 memory fields. Train shows the target move count for Start or Resume.
-The Schedule disclosure and the Result's last line read one due forecast, cut at
-the end of the player's day. Sync includes the target index
+Library and Train home say the same number: what the next round would hold, weak
+moves that can be asked now and new moves up to the room left in Learning. With
+nothing to ask both say "All caught up". The Result's last line reads the due
+forecast, cut at the end of the player's day. Sync includes the target index
 within the current card so a second device can continue a partially played
 line. The server validates the target against the live, accessible nodes
 before saving its ID.
@@ -125,8 +127,9 @@ review card (`train-retry.js::scheduleRecallCard`), and that answer is each
 move's first FSRS review. A session left before the recall leaves the moves
 untrained, and they are taught again.
 
-Polish is a session of learning or mastered moves that are not due, served when
-nothing is weak, due or new, so Start always has something to practise. It leaves
+An extra round holds learning or mastered moves that are not due. Train home never
+offers it: the day is done, and Rehearse is there for more. It is served when a
+session is asked for anyway with nothing weak, due or new. It leaves
 out moves reviewed within the last day while any other is left: a second same-day
 success leaves the FSRS stability and due date as they were.
 

@@ -261,13 +261,13 @@ describe("seven views share chrome families", () => {
     expect(app).not.toContain("child.inert = true");
   });
 
-  it("Train Home is three rows in the order of the daily job: Due queue, Rehearse, Practice", () => {
+  it("Train Home is a round, the whole repertoire under it, and Practice", () => {
     const home = html.slice(html.indexOf('id="train-home"'), html.indexOf('id="train-progress-panel"'));
-    const rows = [...home.matchAll(/<section class="train-row" data-row="([a-z_]+)">/g)].map((m) => m[1]);
+    const rows = [...home.matchAll(/<section class="train-[a-z]+" data-row="([a-z_]+)">/g)].map((m) => m[1]);
     expect(rows).toEqual(["smart", "all_lines", "play"]);
     expect(html).toMatch(/<section class="view" id="view-train" data-testid="view-train" data-train-screen="home">/);
-    // Each row's action is the same disc in the same place; the due queue's is the filled one.
-    for (const id of ["start-train", "start-rehearse", "start-play"]) expect(home).toContain(`class="btn disc train-row-go skeleton-control" id="${id}"`);
+    // A round starts from the disc; the rehearsal beside it is a word.
+    for (const id of ["start-train", "start-play"]) expect(home).toContain(`class="btn disc train-row-go skeleton-control" id="${id}"`);
     // No mode tabs, no second History.
     expect(html).not.toContain('id="train-modes"');
     expect(html.match(/data-train-history/g)).toHaveLength(1);

@@ -981,6 +981,8 @@ async function startSmartTraining(options = {}) {
     totalCards: mapped.totalCards,
     counts: { ...(mapped.counts || {}) },
     healthBefore: mapped.healthBefore,
+    // Finishing this run is what today's streak still waits for.
+    streakWaits: appState.dayStreak ? !appState.dayStreak.trained_today : false,
     prompt: null,
     attempt: 1,
     retriesFixed: 0,
@@ -1121,7 +1123,7 @@ async function presentSmartPrompt(prompt, { attempt = 1 } = {}) {
     setTrainBanner(
       "move",
       others.length ? `Your move · except ${others.join(", ")}` : "Your move",
-      `${prompt.retry ? "Retry" : smart.cardKinds[prompt.justLearned ? "new" : prompt.kind]?.label || "Review"} · ${cueSan ? `answer ${cueSan}` : "play your prep"}`,
+      [prompt.retry ? "Once more" : prompt.justLearned ? "From memory" : smart.cardKinds[prompt.kind].label, cueSan && `answer ${cueSan}`].filter(Boolean).join(" · "),
     );
     if (smart.blitz && smart.attempt === 1) startBlitzTimer(smart, prompt);
     else clearBlitzTimer();
@@ -1189,7 +1191,6 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
     const retry = demonstrating ? { pending: true }
       : timedOut ? requeueMissedTarget(smart, prompt.target, { severity: "reveal" }) : requeueMissedTarget(smart, prompt.target);
     if (retry.added || retry.moved || retry.upgraded) markTrainPositionDirty();
-    const later = retry.pending ? " It comes back soon." : "";
     if (attempt === 1) {
       // A first-try miss ends the run, same as Line rehearsal.
       if (scored) tallyAnswer(stats, false);
@@ -1215,7 +1216,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
       });
       const show = (tip, softFail = false) => {
         const banner = wrongMoveBanner({ attempt, playedSan, expectedSan: prompt.expected_san, tip, timedOut, softFail });
-        setTrainBanner(banner.state, banner.title, `${banner.sub}${later}`);
+        setTrainBanner(banner.state, banner.title, banner.sub);
       };
       show(missTip());
       maiaPhaseCoach({ fen: prompt.fen_before, expectedUci: prompt.expected_uci, expectedSan: prompt.expected_san, playedUci })
@@ -1235,7 +1236,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
       await renderTrainStats();
       rememberSmartSession({ attempt: attempt + 1 });
       const banner = wrongMoveBanner({ attempt, expectedSan: prompt.expected_san, tip: trainTeachLine(prompt, prompt.phaseCoach) });
-      setTrainBanner(banner.state, banner.title, `${banner.sub}${later}`);
+      setTrainBanner(banner.state, banner.title, banner.sub);
     }
     await sleep(attempt >= 2 ? 550 : 650);
     if (trainState.smart !== smart || smart.prompt !== prompt) return;
@@ -1282,7 +1283,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   });
   if (!demonstrating) playSound("right");
   const praise =
-    prompt.kind === "new" ? "Learned" : attempt > 1 ? "Got it this time" : revealed ? "Shown · comes back soon" : hinted ? "Correct, with a hint" : "Correct";
+    prompt.kind === "new" ? "Learned" : attempt > 1 ? "Got it this time" : revealed ? "Shown" : hinted ? "Correct, with a hint" : "Correct";
   setTrainBanner("correct", praise, target.san ? `You played ${target.san}` : "");
   if (target.reply && target.reply.uci && target.reply.fen_after) {
     await sleep(240);
@@ -1419,7 +1420,7 @@ async function finishSmartSession() {
   let after = null;
   try {
     const scope = smart.mixed ? "mixed=true" : `repertoire_id=${encodeURIComponent(smart.repertoireId)}`;
-    after = await api(`/api/train/smart/summary?${scope}&${playerDayQuery()}`);
+    after = await api(`/api/train/smart/summary?${scope}&preview=true&${playerDayQuery()}`);
   } catch {
     // The summary is a bonus — never block the finish on it.
   }

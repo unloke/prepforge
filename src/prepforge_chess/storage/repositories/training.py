@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Mapping, Optional
 from sqlalchemy import or_, and_, case, func, literal, select, update
 from sqlalchemy.engine import Connection
 from prepforge_chess.core.models import TrainingMode, TrainingProgress, TrainingSession
-from prepforge_chess.core.sr_config import SR_CONFIG, STATE_RELEARNING, STATE_REVIEW
+from prepforge_chess.core.sr_config import SR_CONFIG, STATE_LEARNING, STATE_RELEARNING, STATE_REVIEW
 from prepforge_chess.storage import sa_tables as t
 from prepforge_chess.storage.prep_trees import prep_scope
 from prepforge_chess.storage.repositories.common import _insert, _json_dump, _json_load, _upsert
@@ -129,7 +129,13 @@ class TrainingRepository(SettingsRepository):
         aggregates = [func.sum(case((state == name, 1), else_=0)).label(name) for name in states]
         aggregates += [func.count().label("trainable"), func.sum(case((is_mastered, 1), else_=0)).label("mastered")]
         if due_until is not None:
-            aggregates.append(func.sum(case((state_at(due_until) == "due", 1), else_=0)).label("due_until"))
+            # What the next round draws from: scheduler._weak_is_urgent and its cap on new moves.
+            asked = or_(tp.c.state != STATE_REVIEW, tp.c.due_at.is_(None), tp.c.due_at <= now)
+            aggregates += [func.sum(case((condition, 1), else_=0)).label(name) for name, condition in (
+                ("due_until", state_at(due_until) == "due"),
+                ("weak_now", and_(state == "weak", asked)),
+                ("in_learning", tp.c.state == STATE_LEARNING),
+            )]
         # Library groups per repertoire. Dashboard groups the union of
         # active repertoires. Only deduplicate after filtering disabled paths.
         scope = nodes.c.repertoire_id if repertoire_ids is None else literal("all")

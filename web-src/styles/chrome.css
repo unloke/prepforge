@@ -577,6 +577,9 @@
   .rail :is(.tab, .rail-btn, .account-btn) { height: 40px; }
 }
 
+/* Until the script knows who this is, neither the library nor the opening start is a fair guess. */
+#view-dashboard[data-boot] > .lib { visibility: hidden; }
+
 /* A guest's one reminder, in the Library's own title line. */
 .guest-note { display: flex; align-items: center; gap: 2px; margin: 0; }
 .guest-note[hidden] { display: none; }

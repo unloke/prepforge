@@ -487,6 +487,9 @@
 /* The two actions ride the coach's line (see .cc-head) and never wrap: they are
    the only way to get a game, and a second row of them would move the panel. */
 #analyze-actions { flex-wrap: nowrap; }
+/* With no game yet it is the page's first action, so it says its name. */
+#view-analyze:not(:has(#analysis-results:not([hidden]))) #fetch-my-game { width: auto; gap: 6px; padding-inline: 8px; }
+#view-analyze:not(:has(#analysis-results:not([hidden]))) #fetch-my-game > .tip { position: static; padding: 0; background: none; color: inherit; opacity: 1; }
 
 /* ---- The score sheet, the engine and the folds --------------------------
    One column: the engine's head row and lines, the score sheet taking what is

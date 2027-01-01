@@ -1,5 +1,7 @@
 import { continuedElsewhere, isBuildNodeOff } from "../build-ops.js";
 import { html } from "../html.js";
+import { buildRole } from "../share-roles.js";
+import { finishPreviewEntrance } from "./build-preview-entrance.js";
 import { enterOnce, reveal } from "../list-enter.js";
 import { countOf } from "../plural.js";
 import { encodeLine, moveTextHtml, plyOfFen } from "../move-text.js";
@@ -63,6 +65,7 @@ export function createBuildView({
   selectBuildNode,
   openNodeContextMenu,
   onTrainBranch,
+  onScanCoverage: scanCoverage = () => {},
   buildBranchContext,
   isReadOnly = () => false,
   onTreeRendered = () => {},
@@ -84,12 +87,13 @@ export function createBuildView({
     onScanCoverage: ({ scope }) => {
       document.getElementById("build-tool-coverage")?.click();
       document.querySelector(`#coverage-scope [data-scope="${scope}"]`)?.click();
-      document.getElementById("coverage-run")?.click();
+      void scanCoverage();
     },
     onTrain: ({ branchNodeId }) => branchNodeId
       ? onTrainBranch(branchNodeId)
       : handoffs.openTrain({ mode: "smart", repertoireId: buildState.build.repertoire_id }),
   });
+  document.getElementById("build-train")?.addEventListener("click", () => void handoffs.openTrain({ mode: "smart", repertoireId: buildState.build.repertoire_id }));
   const atlasButton = document.getElementById("build-atlas");
   if (atlasButton && !atlasButton.dataset.bound) {
     atlasButton.dataset.bound = "1";
@@ -126,7 +130,9 @@ export function createBuildView({
   function renderBuildRepHeader() {
     const nameEl = document.getElementById("build-rep-name");
     if (!nameEl) return;
+    const train = document.getElementById("build-train");
     if (!buildState.build) {
+      train.hidden = true;
       nameEl.textContent = "No repertoire open";
       if (atlasButton) {
         atlasButton.innerHTML = "";
@@ -136,6 +142,9 @@ export function createBuildView({
       return;
     }
     const { nodes, root, children } = getBuildTree(buildState.build);
+    // A share is trained from the Library, once it is added to training there.
+    train.hidden = isReadOnly() || buildRole(buildState.build) !== "owner"
+      || !nodes.some((n) => n.parent_id && n.move_side === buildState.build.color && n.is_enabled !== false);
     const glyph = routeGlyph(nodes, root?.id, buildState.buildCurrentNodeId, { byId: buildState.buildNodeById, children });
     const colorLabel = buildState.build.color === "black" ? "Black repertoire" : "White repertoire";
     nameEl.innerHTML =
@@ -390,7 +399,7 @@ export function createBuildView({
         if (restoreFocus) {
           container.querySelector(`[data-collapse-id="${id}"]`)?.focus({ preventScroll: true });
         }
-        finishPreviewEntrance(container);
+        finishPreviewEntrance(container, buildState.buildGenerationPreview);
         collaboration?.markMoves();
         return;
       }
@@ -471,7 +480,7 @@ export function createBuildView({
     buildState.buildJustAddedId = null;
     if (el?.addEventListener) el.addEventListener("animationend", () => el.classList.remove("is-added"), { once: true });
     if (fromSkeleton) enterOnce(container.firstElementChild);
-    finishPreviewEntrance(container);
+    finishPreviewEntrance(container, buildState.buildGenerationPreview);
     paintedTree = buildState.build;
     paintedSelectionId = selectedId;
     bindContainerEvents(container);
@@ -484,20 +493,6 @@ export function createBuildView({
     renderBuildBranchBar();
     onTreeRendered();
     followCurrentMove(container, moveTreeRenderer);
-  }
-
-  function finishPreviewEntrance(container) {
-    const motionPref = globalThis.document?.documentElement?.dataset?.motion;
-    const reduced = motionPref === "reduce" || (motionPref !== "normal" && Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches));
-    for (const el of container.querySelectorAll(".is-preview-entering")) {
-      const node = buildState.buildGenerationPreview?.node(el.dataset.nodeId);
-      if (node) node.previewEntering = false;
-      if (reduced) {
-        el.classList.remove("is-preview-entering");
-        continue;
-      }
-      el.addEventListener("animationend", () => el.classList.remove("is-preview-entering"), { once: true });
-    }
   }
 
   function renderGeneratePreview(parents) {
@@ -523,7 +518,7 @@ export function createBuildView({
       if (!node) return renderBuilderTree();
       variation.outerHTML = String(renderer.renderMoveVariation(node, options));
     }
-    finishPreviewEntrance(container);
+    finishPreviewEntrance(container, buildState.buildGenerationPreview);
     collaboration?.markMoves();
     onTreeRendered();
   }

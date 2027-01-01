@@ -266,6 +266,9 @@ export function wirePhoneSheets() {
       if (sheet && !wasOpen) {
         sheet.classList.add("is-open");
         opener.setAttribute("aria-expanded", "true");
+        // Beside the board the sheet has no rows to choose from: it opens on its box.
+        const box = window.matchMedia("(min-width: 861px)").matches && sheet.querySelector("#pgn-drawer");
+        if (box) box.open = true;
         syncReveals(sheet);
       }
       return;

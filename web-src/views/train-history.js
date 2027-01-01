@@ -1,11 +1,10 @@
 import { html } from '../html.js';
 import { shortMoment } from '../dates.js';
 import { modalDialog, openModal } from '../core/dialog.js';
-import { HISTORY_LIMITS, readTrainingHistory, runSummary } from '../train-history.js';
+import { HISTORY_LIMITS, MODE_NAMES, readTrainingHistory, runSummary } from '../train-history.js';
 import './train-history.css';
 
-const MODES = { smart: 'Due queue', all_lines: 'Rehearse', play: 'Practice' };
-const modeLabel = run => `${MODES[run.mode]}${run.blitz ? ' · Blitz' : ''}`;
+const modeLabel = run => `${MODE_NAMES[run.mode]}${run.blitz ? ' · Blitz' : ''}`;
 
 // First answers only: retried and demonstrated moves never entered `correct`
 // or `mistakes`, and skipped cards were never answered at all.
@@ -21,7 +20,7 @@ const scoreLabel = (run, scored) => run.mode === 'play' ? `${run.cards} move${ru
   : scored.label ? `${scored.label} first try` : run.learned ? `${run.learned} learned` : 'no first answers';
 
 function runName(run) {
-  return run.repertoires.length ? run.repertoires.join(' · ') : MODES[run.mode];
+  return run.repertoires.length ? run.repertoires.join(' · ') : MODE_NAMES[run.mode];
 }
 
 function lead(run) {

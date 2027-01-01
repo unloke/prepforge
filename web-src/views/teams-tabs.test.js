@@ -302,7 +302,7 @@ describe("teams detail tabs (ui-prototype-v2)", () => {
     expect(String(byId("teams-list").innerHTML)).toContain('data-team-id="a"');
   });
 
-  it("the guest card opens Create account with its own title", () => {
+  it("the guest card opens Sign up with its own title", () => {
     const requireAccount = vi.fn();
     const { view, byId } = makeHarness({ requireAccount });
     const button = byId("team-empty-signin");

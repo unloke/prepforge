@@ -214,7 +214,7 @@ describe("Smart memo integration at Start", () => {
   });
   it("a new queue drops the last run's Result", async () => {
     const h = harness();
-    h.trainState.trainResult = { mode: "smart", title: "Queue complete" };
+    h.trainState.trainResult = { mode: "smart", title: "Round done" };
     await h.start();
     expect(h.trainState.trainResult).toBeNull();
     expect(h.deps.invalidateTrainPreview).toHaveBeenCalled();
@@ -239,7 +239,7 @@ describe("Smart memo integration at Start", () => {
     expect(shown).toHaveLength(2);
     expect(shown[0].foot).toBe("");
     expect(shown[1].foot).toBe("2 reviews due tomorrow");
-    for (const result of shown) expect(result.title).toBe("Queue complete");
+    for (const result of shown) expect(result.title).toBe("Round done");
     for (const result of shown) expect(JSON.stringify(result)).not.toContain("!");
     // The live session is released once the report owns the screen, and every
     // cached count of what is left to train is refreshed.

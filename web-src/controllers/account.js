@@ -253,7 +253,7 @@ export function createAccountController({
   // password.
   const AUTH_MODES = {
     login: { title: "Sign in", submit: "Sign in", busy: "Signing in…" },
-    register: { title: "Create account", submit: "Create account", busy: "Creating account…" },
+    register: { title: "Sign up", submit: "Sign up", busy: "Signing up…" },
     forgot: { title: "Reset your password", submit: "Send reset link", busy: "Sending…" },
     reset: { title: "Choose a new password", submit: "Set password", busy: "Saving…" },
   };
@@ -294,7 +294,7 @@ export function createAccountController({
     let closed = false;
     let requestController = null;
     // Why the modal opened ("Sign in to start training"): shown on the sign-in
-    // and create-account screens and kept across the toggle between them.
+    // and sign-up screens and kept across the toggle between them.
     const reason = String(notice || "");
     const render = (currentMode, { email = "", message = "" } = {}) => {
       requestController?.abort();
@@ -321,7 +321,7 @@ export function createAccountController({
           : currentMode === "login" ? password("password", "Password", "current-password", true) : ""}`;
       const secondary =
         currentMode === "login"
-          ? "New here? Create account"
+          ? "New here? Sign up"
           : currentMode === "register"
             ? "Have an account? Sign in"
             : "Back to sign in";

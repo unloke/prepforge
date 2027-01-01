@@ -1,5 +1,6 @@
 import "./library-next.css";
 import { html } from "../html.js";
+import { roundWaits } from "../controllers/train-due.js";
 import { openingBook, positionOf } from "../opening-start.js";
 import { positionThumbnail } from "./shared/position-thumbnail.js";
 
@@ -29,7 +30,9 @@ export function createLibraryNext({ api, playerDayQuery, editRepertoire, rendere
     try {
       const summary = await api(`/api/train/smart/summary?mixed=true&preview=true&${playerDayQuery()}`);
       if (!isCurrent()) return;
-      paint((summary.next_session?.upcoming || []).filter((row) => row.fen));
+      // The start position asks nothing a diagram could show, and with nothing to ask there is no next round.
+      const next = summary.next_session;
+      paint(roundWaits(next) ? next.upcoming.filter((row) => row.fen && row.line) : []);
     } catch {
       const el = host();
       if (!isCurrent() || !el) return;

@@ -55,6 +55,8 @@ const REPS = {
   repertoires: [
     { id: "rep-1", name: "Caro-Kann: Advance", color: "black", root_fen: START, notes: "", tags: [], is_active: true, team_id: null, visibility: "private", health: HEALTH },
     { id: "rep-2", name: "London System", color: "white", root_fen: START, notes: "", tags: [], is_active: true, team_id: null, visibility: "private", health: { ...HEALTH, mastered: 6 } },
+    // Six or more is when the list can be searched.
+    ...["Alapin", "Scotch", "Slav"].map((name, i) => ({ id: `rep-${i + 3}`, name, color: "white", root_fen: START, notes: "", tags: [], is_active: true, team_id: null, visibility: "private", health: HEALTH })),
   ],
   shared: [{ id: "rep-8", name: "French Fort", color: "white", role: "view", team_id: "t1", owner_user_id: "u2" }],
 };

@@ -140,7 +140,7 @@ describe("parseMoveText", () => {
 describe("coach prose", () => {
   // The coach names the move played and its alternative without a number.
   it("links bare pawn moves, and leaves squares after a place word alone", () => {
-    const segs = parseMoveText("Best move. e4 takes the centre and eyes d5.", { fen: START, pawns: "prose" });
+    const segs = parseMoveText("Best move. e4 takes the center and eyes d5.", { fen: START, pawns: "prose" });
     expect(tokens(segs).map((t) => t.label)).toEqual(["1.e4"]);
     const alt = parseMoveText("c4 is fine. d4 was slightly more precise; the pawn on e4 stays.", { fen: START, pawns: "prose" });
     expect(tokens(alt).map((t) => t.label)).toEqual(["1.c4", "1.d4"]);

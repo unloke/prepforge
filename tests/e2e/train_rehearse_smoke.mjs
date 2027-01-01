@@ -33,6 +33,9 @@ try {
   const ops = [
     ["e4", created.selected_node_id, "e2e4"], ["e5", "tmp-e4", "e7e5"],
     ["nf3", "tmp-e5", "g1f3"], ["nc6", "tmp-nf3", "b8c6"], ["bb5", "tmp-nc6", "f1b5"],
+    // Long enough that one round does not already ask every move.
+    ...["a7a6", "b5a4", "g8f6", "e1g1", "f8e7", "f1e1", "b7b5", "a4b3", "d7d6", "c2c3", "c6a5", "b3c2", "c7c5", "d2d4"]
+      .map((uci, i, line) => [`r${i}`, i ? `tmp-r${i - 1}` : "tmp-bb5", uci]),
     ["d6", "tmp-nf3", "d7d6"], ["d4b", "tmp-d6", "d2d4"],
     ["d4", created.selected_node_id, "d2d4"], ["d5", "tmp-d4", "d7d5"], ["c4", "tmp-d5", "c2c4"],
   ].map(([id, parent, uci]) => ({ id: `tmp-${id}`, do: "add", parent, uci }));
@@ -64,13 +67,13 @@ try {
   };
 
   await openTrain();
-  assert.equal((await page.locator('[data-testid="start-rehearse"]').textContent()).trim(), "Start");
+  assert.equal((await page.locator('[data-testid="start-rehearse"]').textContent()).trim(), "Rehearse all 13 moves");
   const first = await startRehearsal();
   assert.equal(first.body.rehearse, true);
   assert.equal(first.payload.scope, "rehearse");
   const targets = first.payload.cards.flatMap(card => card.targets.map(target => target.uci));
   // Every own move once, in tree order.
-  assert.deepEqual(targets, ["e2e4", "g1f3", "f1b5", "d2d4", "d2d4", "c2c4"]);
+  assert.deepEqual(targets, ["e2e4", "g1f3", "f1b5", "b5a4", "e1g1", "f1e1", "a4b3", "c2c3", "b3c2", "d2d4", "d2d4", "d2d4", "c2c4"]);
   assert(/mode=all_lines/.test(page.url()), `Rehearse names itself in the address, got ${page.url()}`);
   for (const target of first.payload.cards[0].targets) await answer(target);
   await page.waitForFunction(() => ["move", "teach"].includes(document.getElementById("train-banner")?.dataset.state));
@@ -79,7 +82,7 @@ try {
   // Leave mid-run: Home offers Resume, and the run picks up past its first card.
   await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 1500)));
   await openTrain();
-  await page.waitForFunction(() => document.querySelector('[data-testid="start-rehearse"]')?.textContent.trim() === "Resume"
+  await page.waitForFunction(() => document.querySelector('[data-testid="start-rehearse"]')?.textContent.trim().startsWith("Resume rehearsal")
     || !!document.getElementById("train-banner")?.dataset.state);
   await page.screenshot({ path: `${OUT}/resume.png` });
   if (await page.locator('[data-testid="start-rehearse"]').isVisible()) {

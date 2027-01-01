@@ -18,7 +18,7 @@ import {
 //      away — the same idea both sites use to put glyphs on your moves.
 //
 //   3. Move narration. describeMove() (coach/move-facts.js) says what a move plainly
-//      does: develops, castles, takes the centre, attacks a piece it can win.
+//      does: develops, castles, takes the center, attacks a piece it can win.
 //
 // Two entry points:
 //

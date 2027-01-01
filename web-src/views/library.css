@@ -233,6 +233,10 @@
 .lib-list { grid-column: 1; grid-row: 1; min-width: 0; overflow: hidden; }
 
 
+/* A list too short to narrow has no filters and no search. */
+.lib:not([data-many]) :is(.lib-list .seg, .lib-list .search-field, #library-search-toggle) { display: none; }
+
+
 /* The phone's Cancel for the search it opens from the page head (phone.css). */
 .lib-search-cancel { display: none; }
 

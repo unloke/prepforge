@@ -365,7 +365,7 @@
   #view-train:has(#train-blitz-secs:not([hidden])) .train-head-prog { margin-right: 108px; }
   #view-train .train-head-prog[data-ticks] {
     --ticks: var(--n, 1);
-    background: linear-gradient(90deg, var(--text) calc(var(--done, 0) / var(--ticks) * 100%), var(--accent) 0 calc((var(--done, 0) + 1) / var(--ticks) * 100%), var(--line-strong) 0);
+    background: linear-gradient(90deg, var(--text) calc(var(--done, 0) / var(--ticks) * 100%), var(--accent) 0 calc(var(--seen, 0) / var(--ticks) * 100%), var(--line-strong) 0);
     mask: repeating-linear-gradient(90deg, #000 0 calc(100% / var(--ticks) - 3px), transparent 0 calc(100% / var(--ticks)));
   }
   #view-train .train-head-prog[data-ticks] > i { display: none; }
@@ -413,11 +413,9 @@
   #view-train .train-summary { gap: 12px; }
   #view-train .train-summary > .train-summary-title { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
   #view-train .sum-line { font-size: 15px; }
-  /* The top bar's back arrow is the way home; the actions are one row of
-     equal halves, the primary at the thumb's side. */
-  #view-train .train-summary-actions { flex-wrap: nowrap; }
-  #view-train .train-summary-actions #play-analyze { order: -1; }
-  #view-train .train-summary-actions .train-link { display: none; }
+  /* The actions are one row of equal halves, the leading one at the thumb's side. */
+  #view-train .train-summary-actions { flex-flow: row-reverse nowrap; }
+  #view-train .train-summary-actions .btn { flex: 1 1 0; }
   /* The picker is a bottom sheet at the thumb. train-shell.css arrives later
      with Train's chunk, so these rules carry :root to win over its popover. */
   :root .train-picker {

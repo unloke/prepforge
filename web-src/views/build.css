@@ -425,7 +425,7 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 
 .dock.is-folded .dock-fold span { transform: rotate(180deg); }
 
-.dock.is-folded :is(.dock-opts, .dock-engine-switch, .inspector-scan) { visibility: hidden; }
+.dock.is-folded :is(.dock-opts, .dock-engine-switch) { visibility: hidden; }
 
 .dock-opts { flex: 0 1 auto; min-width: 0; max-width: 240px; color: var(--muted); font: 500 var(--fs-s)/1 var(--font); }
 
@@ -443,7 +443,7 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 }
 
 /* The open tab's action closes the row at its right end. */
-.dock-head > :is(.dock-engine-switch, .inspector-scan) { margin-left: auto; }
+.dock-head > .dock-engine-switch { margin-left: auto; }
 
 .dock-head > .dock-fold { flex: none; }
 .dock-head > .btn.tool { --h: 32px; }
@@ -511,14 +511,6 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 #explorer-rows .hint:has(> [data-explorer-link]) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 
 .inspector-panel { min-width: 0; }
-
-/* Coverage's Maia offer is one line at every width (the name, Download, the
-   dismiss): stacked, it was a card of three rows inside the panel. */
-#coverage-drawer [data-unlock-place] .unlock:not(.is-inline) { grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; min-height: 0; padding: 6px 4px 6px 12px; }
-
-#coverage-drawer [data-unlock-place] .unlock:not(.is-inline) > .btn { grid-column: auto; grid-row: auto; justify-self: end; }
-
-#coverage-drawer [data-unlock-place] .unlock:not(.is-inline) .unlock-x { grid-column: auto; grid-row: auto; align-self: center; margin-top: 0; }
 
 /* Stacked (≤860): the page is the scroll owner. The move tree keeps a cap but
    hands the wheel back to the page at its ends instead of trapping it. */
@@ -668,6 +660,9 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 .coverage-gap:focus-within { background: var(--accent-soft); }
 
 .coverage-live { padding: 12px 6px; }
+.coverage-first { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 10px 6px; }
+.coverage-first p { margin: 0; font: 400 20px/1.25 var(--serif); }
+.coverage-first small { margin-left: 6px; color: var(--muted); font-size: var(--fs-s); font-weight: 400; }
 
 .coverage-gap.is-readonly { grid-template-columns: 1fr; }
 
@@ -719,6 +714,10 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+
+/* A named opening has no counts: its name takes their columns. */
+.explorer-row.is-book .explorer-name { grid-column: 2 / -1; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.explorer-rows.has-eval .explorer-row.is-book .explorer-name { grid-column: 3 / -1; }
 
 .explorer-head {
   min-height: 26px;
@@ -940,6 +939,7 @@ body.is-resizing-dock { cursor: row-resize; user-select: none; }
 }
 
 #build-rep-header .rep-menu-btn { margin-left: 0; }
+#build-rep-header .rep-train { flex: none; font-size: 15px; }
 
 /* The head is the panel's title and its menu: the repertoire's name one step
    above the moves under it, the opening it is in quieter beneath. The panel is

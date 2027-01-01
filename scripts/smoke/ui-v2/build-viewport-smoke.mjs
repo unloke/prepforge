@@ -505,7 +505,7 @@ async function runViewport(vp) {
   await tool("coverage").click();
   await page.waitForTimeout(300);
   check((await page.locator("#coverage-drawer:not([hidden])").count()) === 1 && (await page.locator("#explorer-drawer[hidden]").count()) === 1, "coverage should replace explorer");
-  check((await page.locator("#coverage-run:visible").count()) === 1, "Scan should show on the Coverage tab");
+  check((await page.locator('[data-testid="coverage-start"]:visible').count()) === 1, "an unscanned repertoire asks to find its gaps");
   await tool("explorer").click();
   await page.waitForTimeout(300);
   check((await page.locator("#explorer-drawer:not([hidden])").count()) === 1, "explorer should return");
@@ -625,8 +625,8 @@ async function runViewport(vp) {
 
   // Coverage is analysis, so a read-only repertoire can still be scanned; its
   // gaps render without the edit controls.
-  const scanEnabled = await sharedPage.locator("#coverage-run").isEnabled().catch(() => false);
-  sharedCheck(scanEnabled, "Coverage Scan should be available for a read-only repertoire");
+  const scanEnabled = await sharedPage.evaluate(() => { document.getElementById("build-tool-coverage").click(); return new Promise((done) => setTimeout(() => done(!!document.querySelector('[data-testid="coverage-start"]:not([disabled])')), 1500)); }).catch(() => false);
+  sharedCheck(scanEnabled, "Coverage should be available for a read-only repertoire");
 
   // Toggling back to writable hides the host rather than removing it.
   const hostStillThere = await sharedPage.locator('[data-testid="shared-banner"]').count();

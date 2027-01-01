@@ -162,7 +162,7 @@ describe("Repertoire ⋯ menu", () => {
   const actions = (items) => items.flatMap((item) => [item.action, ...actions(item.children || [])]);
   it("groups occasional tools and separates deletion", () => {
     const items = menuFor("owner");
-    expect(items.map((item) => item.action)).toEqual(["train", "explore", "collaborate", "manage", "build-new-rep"]);
+    expect(items.map((item) => item.action)).toEqual(["explore", "collaborate", "manage", "build-new-rep"]);
     for (const action of ["build-atlas", "build-generate", "build-activity", "build-discuss", "share", "build-rename", "build-export-pgn", "toggle-active", "delete"]) expect(actions(items)).toContain(action);
     const manage = items.find((item) => item.action === "manage").children;
     expect(manage.find((item) => item.action === "toggle-active").label).toBe("Enable");
@@ -173,7 +173,7 @@ describe("Repertoire ⋯ menu", () => {
     expect(allowed).toContain("build-atlas");
     expect(allowed).toContain("build-discuss");
     expect(allowed).toContain("build-activity");
-    for (const action of ["build-generate", "train", "share", "build-rename", "toggle-active", "delete"]) expect(allowed).not.toContain(action);
+    for (const action of ["build-generate", "share", "build-rename", "toggle-active", "delete"]) expect(allowed).not.toContain(action);
     expect(actions(menuFor(null))).toEqual(["build-new-rep"]);
   });
   it("shows exports only for an account grant with copy access or better", () => {

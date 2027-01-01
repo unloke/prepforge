@@ -5,6 +5,7 @@ import { rememberShape } from "../shape.js";
 import { LIBRARY_REGIONS } from "./library-regions.js";
 import { createLibraryNext } from "./library-next.js";
 import { html } from "../html.js";
+import { FLAME } from "../streak-mark.js";
 export { mountOpeningStart } from "../opening-start.js";
 import { repertoireLimitMessage } from "../repertoire-limit.js";
 import { loadTeamDirectory } from "../team-directory.js";
@@ -66,6 +67,8 @@ export function filterLibraryRows(rows, { filter = "all", query = "" } = {}) {
   });
 }
 
+// A shorter list is read at a glance: nothing to narrow.
+const FILTERS_FROM = 6;
 const GUEST_NOTE_KEY = "prepforge.guest_note_closed";
 
 export function createDashboardView({
@@ -168,25 +171,18 @@ export function createDashboardView({
     el.textContent = n == null ? "" : String(n);
   }
 
-  // Queue line for the Today strip. "Queue is clear" next to a "41 new" row
-  // read as a contradiction (UX walkthrough P1-4): reviews and never-trained
-  // moves are reported separately.
-  //
-  // The strip answers one question — what to study next — so the queue's first
-  // fact is its headline and the rest is one quieter line under it. Run as a
-  // single 13px sentence, the fact the Train button turns on was the third item
-  // in a list of four.
+  // The strip answers one question, what to study next: the queue's first fact is
+  // its headline and the rest is one quieter line under it. `waits` is what the
+  // Train button turns on; with nothing to ask, the day is done.
   function todayQueue(due, soon, newMoves, weak) {
-    let primary;
-    if (due > 0) primary = `${due} due now`;
-    else if (weak > 0) primary = `${weak} weak spot${weak === 1 ? "" : "s"} to review`;
-    else if (newMoves > 0) primary = `${newMoves} new move${newMoves === 1 ? "" : "s"} to learn`;
-    else primary = "Reviews clear";
+    const waits = due || weak || newMoves;
+    const primary = due ? `${due} due now`
+      : weak ? `${weak} weak spot${weak === 1 ? "" : "s"} to review`
+        : newMoves ? `${newMoves} new move${newMoves === 1 ? "" : "s"} to learn` : "All caught up";
     const more = [];
-    if (newMoves > 0 && !primary.endsWith("to learn")) more.push(`${newMoves} new move${newMoves === 1 ? "" : "s"}`);
-    if (soon > 0) more.push(`${soon} coming up in 24h`);
-    if (!more.length && primary === "Reviews clear") primary = "Queue is clear";
-    return { primary, more };
+    if ((due || weak) && newMoves) more.push(`${newMoves} new move${newMoves === 1 ? "" : "s"}`);
+    if (soon) more.push(`${soon} coming up in 24h`);
+    return { primary, more, waits };
   }
 
   let lastTodayPayload = null;
@@ -238,8 +234,6 @@ export function createDashboardView({
     const newMoves = payload.new_moves || 0;
     const weak = payload.weak || 0;
     const queue = empty ? { primary: "", more: [] } : todayQueue(due, soon, newMoves, weak);
-    // Nothing due but new moves waiting: the smart queue teaches them, so say so.
-    const learnNew = due === 0 && weak === 0 && newMoves > 0;
     const recap = payload.recap || null;
     let recapHtml = "";
     if (recap && (recap.moves_reviewed_7d > 0 || recap.mastered_now > 0)) {
@@ -254,7 +248,7 @@ export function createDashboardView({
     const written = paint(card, html`${streak.current || streak.best ? html`
     <div class="today-streak" data-lit="${streak.trained_today ? "1" : "0"}" data-count="${streak.current}">
       <span class="today-count">${streak.current}</span>
-      <span class="today-unit"><svg class="today-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 3.5c.6 3.2-1.8 5-1.8 7.5 0 1.4 1 2.4 2.2 2.4 1.5 0 2.5-1.3 2.5-3.1 2.1 1.7 3.1 4 3.1 6.2A6.5 6.5 0 0 1 12 22a6.5 6.5 0 0 1-6.5-6.5c0-4 2.9-7.1 7-12Z"/></svg>day streak</span>
+      <span class="today-unit">${FLAME}day streak</span>
     </div>` : ""}
     <div class="today-body">
       ${queue.primary ? html`<p class="today-queue">${queue.primary}</p>` : ""}
@@ -263,10 +257,10 @@ export function createDashboardView({
         : best || html`<p class="today-more" aria-hidden="true"></p>`)}
     </div>
     <div class="today-aside">${recapHtml}</div>
-    ${empty ? "" : html`<button class="btn primary onward" id="dashboard-train-now" data-testid="dashboard-train-now"${learnNew ? html` aria-label="Learn new moves"` : ""}>${learnNew ? "Learn" : "Train"}</button>`}
+    ${empty ? "" : html`<button class="btn onward${queue.waits ? " primary" : ""}" id="dashboard-train-now" data-testid="dashboard-train-now">Train</button>`}
   `);
     reveal(card);
-    if (written) card.querySelector("#dashboard-train-now")?.addEventListener("click", () => openTrain({ mode: "smart" }));
+    if (written) card.querySelector("#dashboard-train-now")?.addEventListener("click", () => openTrain({ mode: "smart", autostart: !!queue.waits }));
   }
 
   // ---- Library list rendering ----------------------------------------------
@@ -334,6 +328,7 @@ export function createDashboardView({
     const focusedMenu = focusedId && focused.matches(".row-menu-btn");
     const universe = [...repListCache.own, ...repListCache.shared];
     setLibraryEmpty(!universe.length);
+    document.querySelector("#view-dashboard .lib")?.toggleAttribute("data-many", universe.length >= FILTERS_FROM);
     const shown = filterLibraryRows(universe, {
       filter: libraryFilter,
       query: libraryQuery,

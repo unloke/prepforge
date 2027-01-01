@@ -46,8 +46,8 @@
 .train-row :is(.train-row-error, .train-row-retry)[hidden] { display: none; }
 
 #view-train:not([data-train-pane="play"]) .train-row[data-row="play"],
-#view-train[data-train-pane="play"] .train-row:not([data-row="play"]),
-#view-train[data-bare] :is(.train-row[data-row="all_lines"], [data-row="smart"] .train-row-text) { display: none; }
+#view-train[data-train-pane="play"] :is(.train-row:not([data-row="play"]), .train-rehearse),
+#view-train[data-bare] :is(.train-rehearse, [data-row="smart"] .train-row-text) { display: none; }
 
 /* A setting is its value; the arrow says it opens. */
 .train-chip {
@@ -78,17 +78,10 @@
 /* ---- Drill --------------------------------------------------------------- */
 .train-row[data-row="smart"] .train-row-text { grid-column: 2 / -1; }
 #start-train.onward { grid-column: 1 / -1; justify-self: start; --h: 44px; font-size: 22px; }
-.train-row[data-row="smart"]:has(> .onward) .train-row-text { grid-column: 1 / -1; grid-row: 1; }
+.train-row[data-row="smart"]:has(> :is(.onward, .train-row-go[hidden])) .train-row-text { grid-column: 1 / -1; grid-row: 1; }
+#start-train[hidden] { display: none; }
 
-.train-outlook[hidden] { display: none; }
-.train-outlook summary { color: var(--muted); font-size: var(--fs); cursor: pointer; }
-.train-outlook details[open] { display: grid; gap: 6px; }
-.train-outlook-lead { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
-.train-outlook-lead b { color: var(--text); font-weight: 600; }
-.train-outlook-lead b.is-zero { color: var(--muted); }
-.train-outlook-rest { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
-.train-outlook-quiet { color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
-.train-outlook.is-enter, .train-due-next.is-enter { animation: view-enter var(--dur) var(--ease-out) both; }
+.train-due-next.is-enter { animation: view-enter var(--dur) var(--ease-out) both; }
 
 /* The next cards; each kind has the colour of its ticks on the ring. */
 .train-due-next { grid-column: 1 / -1; margin: 24px 0 0; padding: 0; list-style: none; }
@@ -119,15 +112,10 @@
 .train-due-line > .un-kind + .train-due-pos { grid-column: 2 / -1; color: var(--text); }
 .train-due-pos:empty { display: none; }
 
-.train-row[data-row="all_lines"] { grid-template-columns: var(--go) auto minmax(0, 1fr); padding-top: 20px; border-top: 1px solid var(--line); }
-#start-rehearse { --d: 48px; justify-self: center; }
-.train-row[data-row="all_lines"] .train-row-text { flex-flow: row wrap; align-items: baseline; gap: 2px 10px; }
-.train-row[data-row="all_lines"] .train-row-title { font-size: 20px; }
-.train-row[data-row="all_lines"] > .train-row-opts { justify-content: flex-end; }
-@container train-home (max-width: 440px) {
-  .train-row[data-row="all_lines"] > :is(.train-row-text, .train-row-opts) { grid-column: 2 / -1; justify-content: flex-start; }
-  #start-rehearse { grid-row: 1 / span 2; }
-}
+/* The whole repertoire instead of the round that is due. */
+.train-rehearse { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding-top: 20px; border-top: 1px solid var(--line); }
+.train-rehearse[hidden] { display: none; }
+#start-rehearse { font-size: 17px; }
 
 /* ---- Practice: your king's square, then who sits across ------------------ */
 .train-sides { display: flex; justify-self: start; }

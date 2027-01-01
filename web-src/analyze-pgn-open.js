@@ -30,11 +30,25 @@ export async function openPgnInput({
   await runAnalysis(batch ? { mode: "multi" } : {});
 }
 
-// A paste is a whole game: open and review it at once, with its errors shown
-// and the sheet closed. Typing is left to the box's quiet live sync
-// (analyze-entry), whose moves are graded as they are played.
+const FIRST_MOVE = /(?:^|\s)1\.\s*[a-hKQRBNO]/;
+const RESULT_AT_END = /(?:1-0|0-1|1\/2-1\/2)\s*$/;
+
+// A paste, or text typed to its result, is a whole game: open and review it at
+// once, with its errors shown and the sheet closed. A pasted game takes the place
+// of the one in the box. Moves still being typed are left to the box's quiet live
+// sync (analyze-entry), graded as they are played.
 export function bindPgnInput(deps) {
-  (deps.document || globalThis.document).getElementById("pgn-input").addEventListener("paste", () => {
-    setTimeout(() => void openPgnInput(deps).catch((error) => deps.setStatusError(error.message)), 0);
+  const input = (deps.document || globalThis.document).getElementById("pgn-input");
+  const open = () => setTimeout(() => void openPgnInput(deps).catch((error) => deps.setStatusError(error.message)), 0);
+  input.addEventListener("paste", (event) => {
+    const game = event.clipboardData?.getData("text") || "";
+    if (FIRST_MOVE.test(game)) {
+      event.preventDefault();
+      input.value = game;
+    }
+    open();
+  });
+  input.addEventListener("input", (event) => {
+    if (event.inputType === "insertText" && input.selectionStart === input.value.length && RESULT_AT_END.test(input.value)) open();
   });
 }

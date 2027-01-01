@@ -51,6 +51,13 @@ const FIXTURE_REPS = {
       notes: "", tags: [], is_active: false, team_id: null, visibility: "private",
       health: null,
     },
+    // Six or more is when the list can be narrowed.
+    ...["Alapin", "Scotch", "Slav"].map((name, i) => ({
+      id: `rep-${i + 4}`, name, color: i < 2 ? "white" : "black",
+      root_fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      notes: "", tags: [], is_active: true, team_id: null, visibility: "private",
+      recall_pct: 90, health: { trainable: 12, mastered: 10, weak: 0, due: 0, learning: 2, untrained: 0 },
+    })),
   ],
   shared: [],
 };
@@ -183,7 +190,7 @@ async function runViewport(vp) {
 
   // Table renders the real fixture rows.
   const rowCount = await page.locator("#dashboard-repertoires .lib-row").count();
-  check(rowCount === 3, `expected 3 lib rows, got ${rowCount}`);
+  check(rowCount === 6, `expected 6 lib rows, got ${rowCount}`);
 
   // Today card shows the real streak/queue from the fixture.
   const todayVisible = await page.locator("#dashboard-today:not([hidden])").count();

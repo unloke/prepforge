@@ -30,7 +30,7 @@ Only games from your linked accounts can update your review schedule automatical
 
 ## 4. Prepare another reply
 
-In **Repertoire**, select `2.Nf3` and open **Coverage** → **Current branch** → **Scan**. Select a gap, then **Preview** → **Add & practice**. Leaving the branch clears the old selection.
+In **Repertoire**, select `2.Nf3` and open **Coverage** → **Current branch** → **Find gaps**. Select a gap, then **Preview** → **Add & practice**. Leaving the branch clears the old selection.
 
 - **Generate moves** extends a line. **Reply target** sets a weighted goal. Coverage estimates remaining gaps separately.
 - **Atlas** shows the main branches and preparation scores. Open it from the small tree beside the repertoire name.

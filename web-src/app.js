@@ -56,6 +56,7 @@ import { paintDockOptions } from "./dock-options.js";
 const BUILD_PANE_KEY = "pf.buildPane";
 import { isPendingActionId, restoredAuthHref, signInNotice, stripSignedInParam, takeAuthReturn, takePendingAction } from "./auth-gate.js";
 import { paintShape } from "./shape.js";
+import { storedSession } from "./controllers/session-store.js";
 import { LIBRARY_REGIONS } from "./views/library-regions.js";
 import { clearTeamDetail, loadTeamsWithShell } from "./views/teams-loading.js";
 import { acceptRepertoireListing, cachedRepertoireList, finishRepertoireDelete, refreshRepertoireListing } from "./repertoire-listing.js";
@@ -1019,7 +1020,7 @@ async function ensureBuildView() {
       ensureMoveTreeRenderer,
       selectBuildNode, openNodeContextMenu,
       onTrainBranch: (id) => buildLazy.current.handleNodeContextAction("train_branch", id),
-      buildBranchContext,
+      buildBranchContext, onScanCoverage: runCoverageScanUI,
       isReadOnly: isBuildReadOnly,
       onTreeRendered: syncViewHeads,
       boardRenderers: { parseFenBoard, pieceSvg },
@@ -1271,11 +1272,8 @@ function bindEvents() {
       if (historyDrawer.open && appState.signedIn) loadAnalysisHistory({ ifStale: true });
     });
   }
-  // Coverage scan: explicit button — never runs implicitly (it's a Maia batch).
-  // Scope and horizon live in these header controls, so a change made before
-  // the lazy controller loads is still the one it scans with.
-  const coverageRun = document.getElementById("coverage-run");
-  if (coverageRun) coverageRun.addEventListener("click", runCoverageScanUI);
+  // Scope and horizon live in the inspector's header, so a change made before the
+  // lazy Coverage controller loads is still the one it scans with.
   const invalidateCoverage = () => { coverageEntry?.coverageView?.invalidate(); };
   document.querySelectorAll("#coverage-scope [data-scope]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1525,6 +1523,7 @@ async function init() {
   // while the session is being read (and so a deep link's route is never
   // replaced by the static markup's dashboard default in anything the user sees).
   holdBootView();
+  if (storedSession()) document.getElementById("view-dashboard").removeAttribute("data-boot");
   paintShape("library", LIBRARY_REGIONS);
   appState.prefs = loadPrefs();
   installSoundUnlock();

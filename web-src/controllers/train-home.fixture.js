@@ -40,7 +40,7 @@ export function fakeElement(id) {
 }
 
 const STATIC_SKELETON_CONTROLS = new Set([
-  "start-train", "train-due-scope", "start-rehearse", "train-rehearse-scope",
+  "start-train", "train-due-scope", "start-rehearse",
   "start-play", "feeling-lucky",
 ]);
 

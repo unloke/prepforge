@@ -173,8 +173,8 @@ describe("dashboard first read", () => {
     );
     await view.loadDashboard();
     expect(String(todayCard.innerHTML)).toContain('<p class="today-queue">41 new moves to learn</p>');
-    expect(String(todayCard.innerHTML)).not.toContain("Queue is clear");
-    expect(String(todayCard.innerHTML)).toContain("Learn new moves");
+    expect(String(todayCard.innerHTML)).not.toContain("All caught up");
+    expect(String(todayCard.innerHTML)).toContain('class="btn onward primary"');
   });
 
   it("Today strip does not call reviews clear while a weak spot waits (UX 2026-10-01 P1-1)", async () => {
@@ -182,11 +182,9 @@ describe("dashboard first read", () => {
       { id: "rep-1", name: "anti caro", color: "white", is_active: true },
     ]);
     await view.loadDashboard();
-    expect(String(todayCard.innerHTML)).not.toContain("Reviews clear");
-    expect(String(todayCard.innerHTML)).not.toContain("Queue is clear");
+    expect(String(todayCard.innerHTML)).not.toContain("All caught up");
     expect(String(todayCard.innerHTML)).toContain('<p class="today-queue">1 weak spot to review</p>');
     expect(String(todayCard.innerHTML)).toContain("33 new moves");
-    expect(String(todayCard.innerHTML)).not.toContain("Learn new moves");
   });
 
   it("keeps Train once the account has a repertoire", async () => {
@@ -214,12 +212,13 @@ describe("dashboard first read", () => {
     expect(String(todayCard.innerHTML)).not.toContain('data-lib-action="new"');
   });
 
-  it("Today strip only says the queue is clear when nothing is due or new", async () => {
+  it("with nothing to ask the day is done, and Train stops asking for attention", async () => {
     mockDashboard({ repertoires: 1 }, [
       { id: "rep-1", name: "e4", color: "white", is_active: true, health: { untrained: 0, due: 0 } },
     ]);
     await view.loadDashboard();
-    expect(String(todayCard.innerHTML)).toContain("Queue is clear");
+    expect(String(todayCard.innerHTML)).toContain("All caught up");
+    expect(String(todayCard.innerHTML)).toContain('<button class="btn onward" id="dashboard-train-now"');
     expect(String(todayCard.innerHTML)).toMatch(/data-testid="dashboard-train-now">Train</);
   });
 

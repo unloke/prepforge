@@ -19,7 +19,7 @@ it("Home is a page with no board; the Result keeps the final board but no thumb 
 
 it("Home shows one pane at a time, at every width", () => {
   expect(home).toContain('#view-train:not([data-train-pane="play"]) .train-row[data-row="play"],');
-  expect(home).toContain('#view-train[data-train-pane="play"] .train-row:not([data-row="play"]),');
+  expect(home).toContain('#view-train[data-train-pane="play"] :is(.train-row:not([data-row="play"]), .train-rehearse),');
 });
 
 it("a Session's top bar sits over the board and its bottom bar is four labelled icons", () => {

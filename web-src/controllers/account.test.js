@@ -257,7 +257,7 @@ describe("sign-in gate", () => {
     const { controller, setStatus } = makeController();
     expect(controller.requireAccount("Sign in to create a team", "new-team")).toBe(false);
     const html = overlays[0].innerHTML;
-    expect(String(html)).toContain("Create an account to create a team");
+    expect(String(html)).toContain("Sign up to create a team");
     expect(String(html)).toContain('data-action="close"');
     expect(String(html)).toContain('for="auth-email"');
     expect(String(html)).toContain('id="auth-email"');

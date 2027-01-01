@@ -256,7 +256,7 @@ def test_smart_start_returns_queue_and_prompt(client):
         {"key": "weak", "label": "Weak spot", "title": "Missed recently"},
         {"key": "due", "label": "Due review", "title": "Spaced repetition says now"},
         {"key": "new", "label": "New move", "title": "Shown once, then tested"},
-        {"key": "polish", "label": "Polish", "title": "Kept warm with an occasional rep"},
+        {"key": "polish", "label": "Extra", "title": "Not due yet"},
     ]
     prompt = body["prompt"]
     assert prompt["kind"] == "new"

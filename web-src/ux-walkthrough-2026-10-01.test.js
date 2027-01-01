@@ -61,7 +61,7 @@ describe("sign-in modal ignores the keystroke that opened it (P0-3)", () => {
 
 describe("create-account copy and email check (P3-1, P3-2)", () => {
   it("rephrases the gate reason on the create-account screen", () => {
-    expect(authReasonFor("register", "Sign in to import a repertoire")).toBe("Create an account to import a repertoire");
+    expect(authReasonFor("register", "Sign in to import a repertoire")).toBe("Sign up to import a repertoire");
     expect(authReasonFor("login", "Sign in to import a repertoire")).toBe("Sign in to import a repertoire");
     expect(authReasonFor("register", "")).toBe("");
   });
@@ -115,7 +115,7 @@ describe("Train save chip names training progress (P2-7)", () => {
     expect(syncChipVariant("dirty", "training").text).not.toMatch(/Unsaved changes/);
     // The queued state says nothing at all: it is the ordinary debounce.
     expect(syncChipVariant("dirty", "training").text).toBe("");
-    expect(syncChipVariant("saved", "training").text).toBe("Saved");
+    expect(syncChipVariant("saved", "training").text).toBe("");
     expect(syncChipVariant("syncing", "training").cls).toBe("is-syncing");
   });
 

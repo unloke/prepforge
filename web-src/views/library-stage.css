@@ -1,6 +1,6 @@
 /* Lazy Library Today masthead styles (imported by views/dashboard.js). */
 
-.today-flame {
+.streak-flame {
   width: 13px;
   height: 13px;
   margin-right: 4px;
@@ -11,7 +11,7 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.today-streak[data-lit="1"] .today-flame { color: var(--accent-text); }
+.today-streak[data-lit="1"] .streak-flame { color: var(--accent-text); }
 
 @media (min-width: 761px) {
   #view-dashboard .lib .today {
@@ -61,7 +61,7 @@
     font-size: 13px;
     color: var(--muted);
   }
-  #view-dashboard .today-flame { margin-right: 0; vertical-align: 0; }
+  #view-dashboard .streak-flame { margin-right: 0; vertical-align: 0; }
   #view-dashboard .today-queue {
     font: 400 28px/1.18 var(--serif);
     letter-spacing: -0.015em;

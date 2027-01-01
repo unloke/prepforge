@@ -60,7 +60,6 @@
 /* Where a row sits in a host. */
 .engine-window-unlock[data-unlock-place] { padding: 6px 0 4px; }
 .coach-card > .coach-unlock { grid-row: 3; }
-#coverage-drawer [data-unlock-place] { margin: 2px 0 8px; }
 /* Every slot is a container: the row answers to the room its host gives it. */
 [data-unlock-place] { container: unlock / inline-size; }
 
