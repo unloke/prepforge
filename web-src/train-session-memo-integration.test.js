@@ -49,7 +49,7 @@ function harness(overrides = {}) {
     setStatus: vi.fn(), setTrainBanner: vi.fn(), hardFlushBuild: async () => {}, flushTrainSync: async () => true,
     postJson: vi.fn(async () => payload), clearBlitzTimer: vi.fn(), blitzEnabled: () => true,
     pendingHandoffs: () => [], setBlitzBarVisible: vi.fn(), boards: {},
-    document: { getElementById: () => ({ hidden: false, scrollIntoView() {} }) },
+    document: { getElementById: () => ({ hidden: false, scrollIntoView() {}, replaceChildren() {} }) },
     renderSmartQueueStrip: async () => {}, renderTrainStats: async () => {}, setTrainSyncState: vi.fn(),
     syncWorkspaceUrl: vi.fn(),
     smartLocalPrompt: (smart) => smart.cardIndex < smart.queue.length
@@ -152,16 +152,34 @@ describe("Smart memo integration at Start", () => {
   });
   it("keeps the saved answers and the half-done card when the server adds a recorded miss", async () => {
     const miss = { encoded: "miss", targets: [{ uci: "g1f3" }] };
-    const h = harness({ cards: [queue[0], queue[1], miss, queue[2]], leading: ["miss"] });
+    const h = harness({ cards: [queue[0], queue[1], miss, queue[2]] });
     saveSessionMemo("alice", "session", memo);
     await h.start();
     expect(h.trainState.trainStats).toEqual(stats);
     expect(h.trainState.smart.queue.map((card) => card.encoded)).toEqual(["card-0", "card-1", "miss", "card-2"]);
     expect(h.present).toHaveBeenCalledWith({ cardIndex: 1, targetIndex: 1 }, { attempt: 2 });
   });
+  it("leaves out what was deleted or answered elsewhere, and keeps the answers given", async () => {
+    const h = harness({ cards: [queue[0], queue[2]] });
+    saveSessionMemo("alice", "session", memo); // stopped half-way through card-1
+    await h.start();
+    expect(h.trainState.trainStats).toEqual(stats);
+    expect(h.trainState.smart.queue.map((card) => card.encoded)).toEqual(["card-0", "card-2"]);
+    expect(h.present).toHaveBeenCalledWith({ cardIndex: 1, targetIndex: 0 }, { attempt: 1 });
+  });
+  it("waits for a repertoire delete that is on its way before it asks for the queue", async () => {
+    const h = harness(), sent = deferred();
+    h.appState.repDeleteSent = sent.promise;
+    const started = h.start();
+    await new Promise((done) => setTimeout(done, 5));
+    expect(h.deps.postJson).not.toHaveBeenCalled();
+    sent.resolve();
+    await started;
+    expect(h.deps.postJson).toHaveBeenCalledOnce();
+  });
   it("brings a recorded miss queued further on to the next card", async () => {
     const four = [...queue, { encoded: "card-3", targets: [{ uci: "g1f3" }] }];
-    const h = harness({ cards: [four[0], four[3], four[1], four[2]], leading: ["card-3"] });
+    const h = harness({ cards: [four[0], four[3], four[1], four[2]] });
     saveSessionMemo("alice", "session", { ...memo, queue: four, targetIndex: 0, attempt: 1 });
     await h.start();
     expect(h.trainState.trainStats).toEqual(stats);
@@ -170,7 +188,7 @@ describe("Smart memo integration at Start", () => {
   });
   it("keeps the server's order when a lost Start already moved a miss up", async () => {
     const four = [...queue, { encoded: "card-3", targets: [{ uci: "g1f3" }] }];
-    const h = harness({ cards: [four[0], four[3], four[1], four[2]], leading: [] });
+    const h = harness({ cards: [four[0], four[3], four[1], four[2]] });
     saveSessionMemo("alice", "session", { ...memo, queue: four, targetIndex: 0, attempt: 1 });
     await h.start();
     expect(h.trainState.trainStats).toEqual(stats);
@@ -237,7 +255,7 @@ describe("Smart memo integration at Start", () => {
     await finish();
     const shown = h.deps.showTrainResult.mock.calls.map((call) => call[0]);
     expect(shown).toHaveLength(2);
-    expect(shown[0].foot).toBe("");
+    expect(shown[0].foot).toBe("\u00a0"); // its line keeps its place
     expect(shown[1].foot).toBe("2 reviews due tomorrow");
     for (const result of shown) expect(result.title).toBe("Round done");
     for (const result of shown) expect(JSON.stringify(result)).not.toContain("!");

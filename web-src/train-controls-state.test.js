@@ -76,9 +76,9 @@ describe("Home rows", () => {
     const data = new Map();
     vi.stubGlobal("localStorage", { getItem: k => data.get(k), setItem: (k, v) => data.set(k, v) });
     const { deps } = setup({ currentView: "train", sharedRepertoireList: [] });
-    saveRehearsal("u1", "r1", 1, 2);
+    saveRehearsal("u1", "r1", 1, 2); // one move answered
     await createTrainHome(deps).paintTrainHome();
-    expect(doc.getElementById("start-rehearse").textContent).toBe("Resume rehearsal 2 / 2");
+    expect(doc.getElementById("start-rehearse").textContent).toBe("Resume rehearsal 1 / 2");
     expect(doc.getElementById("restart-rehearse").hidden).toBe(false);
     await doc.getElementById("restart-rehearse").click();
     expect(deps.startTraining).toHaveBeenCalledWith("all_lines", expect.objectContaining({ repertoireId: "r1", fresh: true }));
@@ -92,10 +92,10 @@ describe("Home rows", () => {
     expect(doc.getElementById("start-rehearse").textContent).toBe("Rehearse");
     saveRehearsal("u1", "s1", 3, 9);
     await createTrainHome(deps).paintTrainHome();
-    expect(doc.getElementById("start-rehearse").textContent).toBe("Resume Coach QGD · 4 / 9");
+    expect(doc.getElementById("start-rehearse").textContent).toBe("Resume Coach QGD · 3 / 9");
   });
 
-  it("flushes the paused Due cursor before discarding it or requesting Home's preview", async () => {
+  it("sends the paused round before asking for Home's preview", async () => {
     const { appState, deps } = setup({ currentView: "train", trainMode: "smart", smart: { cardIndex: 2, queue: [1, 2, 3, 4, 5] } });
     let release;
     const flush = vi.fn(() => new Promise(resolve => { release = resolve; }));
@@ -103,7 +103,7 @@ describe("Home rows", () => {
     const home = createTrainHome(deps);
     const leaving = home.leaveToHome();
     await vi.waitFor(() => expect(flush).toHaveBeenCalledOnce());
-    expect(appState.smart.cardIndex).toBe(2);
+    expect(appState.smart).toBeNull();
     expect(deps.api).not.toHaveBeenCalled();
     deps.api.mockResolvedValue({ next_session: { cards: 3, targets: 3, resumed: true, upcoming: [{ kind: "due", repertoire_id: "r1", repertoire_name: "Remaining" }] } });
     release(true);
@@ -176,7 +176,7 @@ describe("the Result", () => {
     const extend = doc.getElementById("train-summary-extend");
     showTrainResult({ mode: "smart", title: "Round done", cells: [] });
     expect(extend.hidden).toBe(false);
-    showTrainResult({ mode: "smart", title: "Round done", cells: [], next: { action: "missed", label: "Drill missed (1)", targets: ["n1"] } });
+    showTrainResult({ mode: "smart", title: "Round done", cells: [], next: [{ action: "missed", label: "Drill missed (1)", targets: ["n1"] }] });
     expect(extend.hidden).toBe(true);
     appState.trainScope = null;
     showTrainResult({ mode: "smart", title: "Round done", cells: [] });

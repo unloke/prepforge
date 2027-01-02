@@ -36,7 +36,7 @@ function harness() {
     clearBlitzTimer: vi.fn(), optimisticBoardMove: async () => {}, queueTrainAttempt: vi.fn(),
     renderTrainStats: async () => {}, boardAfterMove: async () => ({ board: { fen: "preview" } }),
     playSound: vi.fn(), sleep: () => sleepGate.promise, rememberSmartSession: vi.fn(),
-    requeueMissedTarget: () => ({ added: false, pending: false }), markTrainPositionDirty: vi.fn(), tallyAnswer: vi.fn(),
+    requeueMissedTarget: () => ({ added: false, pending: false }), markTrainPositionDirty: vi.fn(), tallyAnswer: vi.fn(), pace: async () => {},
   };
   return { ...asSlices(appState), appState, banner, coach, sleepGate, deps, prompt };
 }

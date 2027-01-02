@@ -25,25 +25,29 @@ export function streakAfterToday(streak) {
   return streak && { ...streak, current: streak.current + (streak.trained_today ? 0 : 1), trained_today: true };
 }
 
-// The reviews still to come today, and tomorrow's.
+// The reviews this round left, those still to come today, and tomorrow's.
 function outlookLine({ now = 0, today = 0, tomorrow = 0 } = {}) {
   const later = today - now;
+  if (now) return `${countOf(now, "review")} still due${later ? ` · ${later} more later today` : ""}`;
   if (!later) return tomorrow ? `${countOf(tomorrow, "review")} due tomorrow` : "Nothing due tomorrow";
   return `${countOf(later, "review")} due later today${tomorrow ? ` · ${tomorrow} tomorrow` : ""}`;
 }
 
-// What the run leads to: its own misses first, then whatever another round would
-// ask, then nothing, and Done is the one thing left.
-function nextStep(smart, after) {
-  if ((smart.mixed || smart.repertoireId) && smart.missedNodeIds?.length) {
-    return { action: "missed", label: `Drill missed (${smart.missedNodeIds.length})`,
-      repertoireId: smart.mixed ? null : smart.repertoireId, targets: [...smart.missedNodeIds] };
+// What the run leads to: its own misses, and another round when that would ask
+// more than those; with neither, Done is the one thing left.
+function nextSteps(smart, after) {
+  const repertoireId = smart.mixed ? null : smart.repertoireId, steps = [], round = after?.next_session;
+  const missed = (smart.mixed || smart.repertoireId) && smart.missedNodeIds?.length || 0;
+  if (missed) {
+    steps.push({ action: "missed", label: `Drill missed (${missed})`, repertoireId, targets: [...smart.missedNodeIds] });
   }
-  const next = after?.next_session;
-  return roundWaits(next) ? { action: "round", label: "Next round", title: countOf(next.targets, "move"), repertoireId: smart.mixed ? null : smart.repertoireId } : null;
+  if (roundWaits(round) && round.targets > missed) steps.push({ action: "round", label: "Next round", title: countOf(round.targets, "move"), repertoireId });
+  return steps;
 }
 
-export function smartResult(smart, stats, after = null, dayStreak = null) {
+// `pending`: the server's summary is on its way, and its line and its button have
+// their place already, so nothing moves under a thumb when they land.
+export function smartResult(smart, stats, after = null, dayStreak = null, pending = false) {
   // Moves reached, skipped ones included: the same unit as Train home and the header.
   const served = sessionMoves(smart.queue, smart.cardIndex).done;
   const firstTries = (stats.correct || 0) + (stats.mistakes || 0);
@@ -61,8 +65,9 @@ export function smartResult(smart, stats, after = null, dayStreak = null) {
     title: smart.rehearse ? "Rehearsal done" : smart.blitz ? "Blitz done" : "Round done",
     streak: dayStreak?.current ? { days: dayStreak.current, grew: !!smart.streakWaits } : null,
     cells,
-    foot: after ? outlookLine(after.outlook) : "",
-    next: nextStep(smart, after),
+    foot: after ? outlookLine(after.outlook) : pending ? "\u00a0" : "",
+    pending,
+    next: nextSteps(smart, after),
     missedItems,
     recapHtml: missedRecapHtml(missedItems),
   };

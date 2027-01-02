@@ -19,19 +19,19 @@ describe("the next step keeps the finished run's scope", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("goes on with the next round of that repertoire", async () => {
-    const { deps } = setup({ currentView: "train", trainMode: "smart", trainScope: { repertoireId: REP, label: "Caro-Kann" }, trainResult: { mode: "smart", next: { action: "round", repertoireId: REP } } });
+    const { deps } = setup({ currentView: "train", trainMode: "smart", trainScope: { repertoireId: REP, label: "Caro-Kann" }, trainResult: { mode: "smart", next: [{ action: "round", repertoireId: REP }] } });
     await doc.getElementById("train-summary-next").click();
     await vi.waitFor(() => expect(deps.startTraining).toHaveBeenCalledWith("smart", expect.objectContaining({ fresh: false, repertoireId: REP, targetNodeIds: [] })));
   });
 
   it("goes on with the next round of all of them", async () => {
-    const { deps } = setup({ currentView: "train", trainMode: "smart", trainScope: { repertoireId: null, label: "All repertoires" }, trainResult: { mode: "smart", next: { action: "round", repertoireId: null } } });
+    const { deps } = setup({ currentView: "train", trainMode: "smart", trainScope: { repertoireId: null, label: "All repertoires" }, trainResult: { mode: "smart", next: [{ action: "round", repertoireId: null }] } });
     await doc.getElementById("train-summary-next").click();
     await vi.waitFor(() => expect(deps.startTraining).toHaveBeenCalledWith("smart", expect.objectContaining({ fresh: false, repertoireId: null, targetNodeIds: [] })));
   });
 
   it("drills only what the run missed", async () => {
-    const { deps } = setup({ currentView: "train", trainMode: "smart", trainResult: { mode: "smart", next: { action: "missed", repertoireId: REP, targets: ["n1"] } } });
+    const { deps } = setup({ currentView: "train", trainMode: "smart", trainResult: { mode: "smart", next: [{ action: "missed", repertoireId: REP, targets: ["n1"] }] } });
     await doc.getElementById("train-summary-next").click();
     await vi.waitFor(() => expect(deps.startTraining).toHaveBeenCalledWith("smart", expect.objectContaining({ fresh: true, repertoireId: REP, targetNodeIds: ["n1"], onlyTargetNodes: true })));
   });

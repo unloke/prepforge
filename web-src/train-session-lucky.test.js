@@ -23,12 +23,12 @@ function luckyEntry(appState, ensureSession) {
   const body = source.slice(start, end);
   return new Function(
     "appState", "analysisState", "buildState", "trainState", "replayState", "teamsState", "settingsState",
-    "ensureSession",
+    "ensureSession", "syncTrainSessionControls",
     "beginLuckyDiscovery",
     "finishLuckyDiscovery",
     "luckyDiscoveryCurrent",
     `${body}; return { onFeelingLucky };`,
-  )(...sliceArgs(appState), ensureSession, beginLuckyDiscovery, finishLuckyDiscovery, luckyDiscoveryCurrent);
+  )(...sliceArgs(appState), ensureSession, () => {}, beginLuckyDiscovery, finishLuckyDiscovery, luckyDiscoveryCurrent);
 }
 
 describe("Random discovery auth ownership", () => {

@@ -18,6 +18,7 @@ from prepforge_chess.services.opening_builder import CreateRepertoireRequest, Op
 from prepforge_chess.services import scheduler
 from prepforge_chess.services.scheduler import CARD_DUE, decode_card
 from prepforge_chess.services.training_smart import QUEUE_LIFETIME, SmartTrainingService
+from prepforge_chess.services.workflows import delete_repertoire_and_archive_training
 from prepforge_chess.storage.database import apply_schema, connect_database
 from prepforge_chess.storage.repositories.workspace import WorkspaceRepository
 from api_helpers import drop_nodes, insert_users, store_node
@@ -178,6 +179,73 @@ def test_a_queue_another_device_finished_is_planned_again():
     assert not again.resumed and replanned.created_at > session.created_at
     asked = {target for raw in replanned.line_order for target in decode_card(raw).target_ids}
     assert asked == {ids["d4"], ids["c4"]}
+
+
+def _answers(ids, *keys):
+    return [{"node_id": ids[key], "correct": True, "attempt_uuid": f"{key}-{uuid.uuid4()}"} for key in keys]
+
+
+def test_a_resumed_round_skips_what_another_round_answered_since():
+    """Learn a move in the all-repertoires round, then open the repertoire's own
+    round again: it taught the same move as new a second time."""
+    repo, owner = _repository(), tid("t-owner")
+    rep, ids = _build(repo)
+    _seed_progress(repo, rep.id, [_due(ids[key]) for key in ("e4", "nf3", "bb5", "d4")])
+    _claim(repo, owner, rep)
+    mine = SmartTrainingService(repo, owner).start_or_resume(rep.id, session_size=4)
+    other = SmartTrainingService(repo, owner)
+    other.sync_progress(other.start_or_resume_mixed(owner, session_size=4).id, _answers(ids, "nf3", "d4"),
+                        owner_user_id=owner)
+    again = SmartTrainingService(repo, owner)
+    back = again.start_or_resume(rep.id)
+    assert again.resumed and back.id == mine.id and back.created_at == mine.created_at
+    asked = [target for raw in back.line_order[back.current_index:] for target in decode_card(raw).target_ids]
+    assert asked == [ids["e4"], ids["bb5"]]
+
+
+def test_a_resumed_round_drops_a_deleted_move_and_keeps_its_place():
+    repo, owner = _repository(), tid("t-owner")
+    rep, ids = _build(repo)
+    _seed_progress(repo, rep.id, [_due(ids[key]) for key in ("e4", "nf3", "bb5", "d4")])
+    service = SmartTrainingService(repo, owner)
+    session = service.start_or_resume(rep.id, session_size=4)
+    service.sync_progress(session.id, _answers(ids, "e4"), card_index=0, target_index=1, queue=session.line_order,
+                          state_version=session.state_version, owner_user_id=owner)
+    drop_nodes(repo, rep.id, [ids["bb5"]])
+    again = SmartTrainingService(repo, owner)
+    back = again.resume(session.id)
+    assert again.resumed and back.current_node_id == ids["nf3"]
+    left = [target for raw in back.line_order[back.current_index:] for target in decode_card(raw).target_ids]
+    assert left == [ids["e4"], ids["nf3"], ids["d4"]]
+
+
+def test_picked_moves_resume_by_their_own_session():
+    """A branch round was lost on a refresh: nothing could name it again."""
+    repo, owner = _repository(), tid("t-owner")
+    rep, ids = _build(repo)
+    session = SmartTrainingService(repo, owner).start_or_resume(
+        rep.id, target_node_ids=[ids["d4"]], only_target_nodes=True)
+    service = SmartTrainingService(repo, owner)
+    assert service.resume(session.id).line_order == session.line_order
+    assert SmartTrainingService(repo, tid("someone-else")).resume(session.id) is None
+
+
+def test_deleting_a_repertoire_keeps_the_answers_of_the_round_over_all():
+    """The round over every repertoire hangs on one of them. Deleting that one took
+    the round along, and every answer after it was refused."""
+    repo, owner = _repository(), tid("t-owner")
+    first, first_ids = _build(repo)
+    second, second_ids = _build(repo)
+    _claim(repo, owner, first, second)
+    session = SmartTrainingService(repo, owner).start_or_resume_mixed(owner)
+    gone, kept, ids = (first, second, second_ids) if session.repertoire_id == first.id else (second, first, first_ids)
+    delete_repertoire_and_archive_training(repo, gone.id)
+    service = SmartTrainingService(repo, owner)
+    assert service.sync_progress(session.id, _answers(ids, "e4"), owner_user_id=owner) == 1
+    assert repo.load_training_session(session.id).repertoire_id == kept.id
+    back = service.start_or_resume_mixed(owner)
+    assert back.id == session.id
+    assert {decode_card(raw).repertoire_id for raw in back.line_order[back.current_index:]} == {kept.id}
 
 
 def test_sync_resumes_at_pending_move_and_preview_excludes_completed_targets():
@@ -1502,24 +1570,6 @@ def test_a_recorded_miss_queued_further_on_moves_to_the_next_card_on_resume():
     service = SmartTrainingService(repository, tid("t-owner"))
     resumed = service.start_or_resume(repertoire.id)
     assert resumed.line_order == [session.line_order[-1], *session.line_order[:-1]]
-    assert service.leading == [session.line_order[-1]]
-
-
-def test_a_repeated_resume_still_names_the_misses_it_already_moved_up():
-    # The first Start moved the miss up but its response was lost: the second
-    # Start must still name that card, or the client restores its stale order.
-    from prepforge_chess.services.workflows import record_forgotten_move_as_training_miss
-
-    repository = _repository()
-    repertoire, ids = _build(repository)
-    session = SmartTrainingService(repository, tid("t-owner")).start_or_resume(repertoire.id, seed=5)
-    record_forgotten_move_as_training_miss(
-        repository, repertoire.id, decode_card(session.line_order[-1]).target_ids[-1], tid("t-owner"))
-    first = SmartTrainingService(repository, tid("t-owner"))
-    moved = first.start_or_resume(repertoire.id)
-    again = SmartTrainingService(repository, tid("t-owner"))
-    assert again.start_or_resume(repertoire.id).line_order == moved.line_order
-    assert again.leading == first.leading == [session.line_order[-1]]
 
 
 def test_sync_grades_an_answer_at_the_time_it_was_given():
@@ -1619,7 +1669,7 @@ def test_mixed_session_deduplicates_identical_positions_on_structural_reads():
 
 
 @pytest.mark.parametrize("tag, expected", [
-    ("relearn", dict(stage=1, stages=2)), ("confirm", dict(stage=2, stages=2)), ("spacer", dict(spacer=True)),
+    ("relearn", dict(stage=1, stages=2)), ("confirm", dict(stage=2, stages=2)),
 ])
 def test_synced_retry_role_survives_on_another_device(tag, expected):
     repo = _repository()

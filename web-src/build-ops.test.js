@@ -156,6 +156,13 @@ beforeEach(async () => {
 });
 afterEach(() => { clearTimeout(buildState.buildFlushTimer); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+it("has the round that is open in Train read its moves again", async () => {
+  trainState.smart = { sessionId: "s1" };
+  move("e4", "g8f6");
+  expect(trainState.smart.changed).toBe(true);
+  trainState.smart = null;
+});
+
 describe("deleting a line", () => {
   it("goes out when the Undo card closes, whatever happens in between", async () => {
     await deleteBuildNodeLocal("e5");

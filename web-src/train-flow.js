@@ -30,8 +30,10 @@ export function planTrainRunIn(prompt, currentFen, previousPath = []) {
 
 // Play a planned line transition. Rewinds are quiet and quicker than the
 // teaching replay; long lines compress their cadence so the whole transition
-// stays inside one budget instead of growing move by move.
-export async function playTrainRunIn(board, plan, { active, sleep }) {
+// stays inside one budget instead of growing move by move. The last move is not
+// waited out: the caller opens the board while it still slides. `hurried` (a tap)
+// goes straight to it.
+export async function playTrainRunIn(board, plan, { active, sleep, hurried = () => false }) {
   let cueUci = null;
   if (prefersReducedMotion()) {
     if (!active()) return { stopped: true, cueUci };
@@ -52,12 +54,16 @@ export async function playTrainRunIn(board, plan, { active, sleep }) {
     if (!active()) return { stopped: true, cueUci };
     board.setPosition({ fen: mv.fen_after, legalMoves: [], lastMove: null, back: true });
     await sleep(rewindMs);
+    if (hurried()) break;
   }
-  for (const mv of plan.moves) {
+  const last = plan.moves.length - 1;
+  for (let at = 0; at <= last; at++) {
     if (!active()) return { stopped: true, cueUci };
+    if (hurried()) at = last;
+    const mv = plan.moves[at];
     board.setPosition({ fen: mv.fen_after, legalMoves: [], lastMove: mv.uci });
     cueUci = mv.uci;
-    await sleep(moveMs);
+    if (at < last) await sleep(moveMs);
   }
   return { stopped: false, cueUci };
 }

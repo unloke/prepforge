@@ -746,17 +746,3 @@ def test_one_miss_in_a_batch_holds_back_one_new_move_not_the_batch(minutes):
                               now=NOW + timedelta(minutes=minutes))
     asked = {target for card in plan.cards for target in card.target_ids}
     assert asked == {ids["bb5"], ids["c4"]} | ({ids["d4"]} if minutes > 10 else set())
-
-
-def test_a_lone_new_move_is_not_asked_right_after_it_was_shown():
-    """Add one move to a repertoire you know and train: another position comes
-    between the lesson and the recall. It is not graded and not counted."""
-    rep, ids = _build_tree()
-    known = {ids[key]: _progress(ids[key], **MASTERED) for key in ("e4", "nf3", "d4", "c4")}
-    plan = build_session_plan(rep.root_node, Color.WHITE, known, now=NOW)
-    assert [(card.kind, card.role) for card in plan.cards] == [("new", None), ("polish", "spacer")]
-    assert plan.cards[0].target_ids == (ids["bb5"],) and plan.cards[1].first_target_id != ids["bb5"]
-    # Nothing else is known yet: there is no position to put between.
-    alone = build_session_plan(rep.root_node, Color.WHITE, known, now=NOW, target_node_ids=[ids["bb5"]],
-                               only_target_nodes=True)
-    assert len(alone.cards) == 1

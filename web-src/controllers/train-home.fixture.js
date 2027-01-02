@@ -66,6 +66,7 @@ export function fakeDocument() {
     },
     querySelector: () => null,
     querySelectorAll: () => [],
+    addEventListener() {},
     documentElement: { classList: { add() {}, remove() {} } },
   };
 }

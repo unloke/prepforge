@@ -6,8 +6,6 @@
 //   hinted recall.
 // - Two-stage graduation for revealed/timed-out blind spots: passing Stage 1
 //   unaided schedules a delayed Stage 2 confirmation (+4 cards) before graduating.
-// - Prevents 0-card visual echo at the queue tail by inserting a distinct
-//   already-seen position as an ungraded spacer when available.
 // - Preserves path order when multiple targets on the same card are missed.
 // - A demonstrated line of new moves comes back once as an ordinary graded card
 //   (scheduleRecallCard): copying the arrow is not a recall, so that card holds
@@ -75,37 +73,6 @@ export function noteMiss(smart, card, target) {
   });
 }
 
-function pickTailSpacer(smart, target) {
-  if (!target?.fen_before) return null;
-  for (let i = smart.cardIndex - 1; i >= 0; i -= 1) {
-    const candidate = smart.queue[i];
-    if (!candidate || candidate.kind === "new") continue;
-    const first = candidate.targets?.[0];
-    if (!first?.fen_before || first.fen_before === target.fen_before || first.node_id === target.node_id) continue;
-    const kind = candidate.kind === "new" ? "due" : candidate.kind;
-    const rep = String(candidate.encoded).split(":")[1];
-    return {
-      ...candidate,
-      kind,
-      targets: [standaloneRetryTarget(candidate, first)],
-      retry: true,
-      spacer: true,
-      encoded: `${kind}:${rep}:${first.node_id}:spacer`,
-    };
-  }
-  return null;
-}
-
-// Anti-echo at the queue tail: if no cards remain between here and the re-test,
-// interleave one earlier position so the board switches context before it.
-function spaceTail(smart, target, insertAt) {
-  const spacer = insertAt <= smart.cardIndex + 1 ? pickTailSpacer(smart, target) : null;
-  if (!spacer) return insertAt;
-  smart.queue.splice(insertAt, 0, spacer);
-  smart.counts[spacer.kind] = (smart.counts[spacer.kind] || 0) + 1;
-  return insertAt + 1;
-}
-
 export function requeueMissedTarget(smart, target, options = {}) {
   const card = smart?.queue?.[smart.cardIndex];
   if (!card || !target) return { added: false, pending: false };
@@ -129,7 +96,7 @@ export function requeueMissedTarget(smart, target, options = {}) {
   const desiredGap = gapForSeverity(smart.requeueGap, severity);
   const existingOffset = smart.queue
     .slice(smart.cardIndex + 1)
-    .findIndex((c) => !c?.spacer && c.targets?.some((t) => t.node_id === target.node_id));
+    .findIndex((c) => c.targets?.some((t) => t.node_id === target.node_id));
 
   if (existingOffset >= 0) {
     const existingIdx = smart.cardIndex + 1 + existingOffset;
@@ -154,7 +121,7 @@ export function requeueMissedTarget(smart, target, options = {}) {
   }
 
   const priorRetries = smart.queue.filter(
-    (c) => c?.retry && !c.spacer && c.targets?.some((t) => t.node_id === target.node_id),
+    (c) => c?.retry && c.targets?.some((t) => t.node_id === target.node_id),
   ).length;
   if (priorRetries >= MAX_RETRIES_PER_TARGET) {
     return { added: false, pending: false, capped: true };
@@ -181,14 +148,12 @@ function scheduleRetryCard(smart, card, target, { severity, stage, stages }) {
     retry: true,
     stage,
     stages,
-    spacer: false,
   };
   retry.encoded = retryEncoding(retry, target);
-  let insertAt = Math.min(
+  const insertAt = Math.min(
     Math.max(smart.cardIndex + desiredGap, minOrderIndex(smart, card, target)),
     smart.queue.length,
   );
-  insertAt = spaceTail(smart, target, insertAt);
   smart.queue.splice(insertAt, 0, retry);
   smart.totalCards = smart.queue.length;
   smart.counts[kind] = (smart.counts[kind] || 0) + 1;
@@ -209,8 +174,7 @@ export function scheduleRecallCard(smart) {
     justLearned: true,
     encoded: `due:${repertoire}:${card.targets.map((target) => target.node_id).join(",")}`,
   };
-  let insertAt = Math.min(smart.cardIndex + gapForSeverity(smart.requeueGap, "miss"), smart.queue.length);
-  if (card.targets.length === 1) insertAt = spaceTail(smart, card.targets[0], insertAt);
+  const insertAt = Math.min(smart.cardIndex + gapForSeverity(smart.requeueGap, "miss"), smart.queue.length);
   smart.queue.splice(insertAt, 0, recall);
   smart.totalCards = smart.queue.length;
   smart.counts.due = (smart.counts.due || 0) + 1;

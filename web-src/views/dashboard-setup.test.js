@@ -223,11 +223,11 @@ describe("dashboard first read", () => {
   });
 
   it("due reviews stay the headline, with new moves as a secondary count", async () => {
-    mockDashboard({ repertoires: 1, due_reviews: 3, new_moves: 5 }, [
+    mockDashboard({ repertoires: 1, due_reviews: 3, weak: 2, new_moves: 5 }, [
       { id: "rep-1", name: "e4", color: "white", is_active: true },
     ]);
     await view.loadDashboard();
-    expect(String(todayCard.innerHTML)).toContain('<p class="today-queue">3 due now</p>');
+    expect(String(todayCard.innerHTML)).toContain('<p class="today-queue">3 due now, 2 weak</p>');
     expect(String(todayCard.innerHTML)).toContain("5 new moves");
     expect(String(todayCard.innerHTML)).toMatch(/data-testid="dashboard-train-now">Train</);
   });

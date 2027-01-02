@@ -26,12 +26,12 @@ strings in ``TrainingSession.line_order``.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 from prepforge_chess.core.models import Color, OpeningNode, TrainingProgress
-from prepforge_chess.core.sr_config import STATE_LEARNING, STATE_RELEARNING
+from prepforge_chess.core.sr_config import STATE_LEARNING
 from prepforge_chess.services.progress import (
     MASTERY_DUE,
     MASTERY_UNTRAINED,
@@ -109,7 +109,7 @@ class SessionPlan:
     leading: FrozenSet[str] = frozenset()
 
 
-_RETRY_ROLES = {"retry", "relearn", "confirm", "spacer"}
+_RETRY_ROLES = {"retry", "relearn", "confirm"}
 
 
 def encode_card(card: TrainingCard) -> str:
@@ -187,16 +187,6 @@ def position_alternatives(
                 seen_uci.add(alt.move.uci)
                 out.append(alt)
     return out
-
-
-def _weak_is_urgent(progress: Optional[TrainingProgress], eval_now: datetime) -> bool:
-    """Respect FSRS spacing: a recovered weak card in Review waits until due_at."""
-    return (
-        progress is None
-        or progress.state in (STATE_LEARNING, STATE_RELEARNING)
-        or progress.due_at is None
-        or progress.due_at <= eval_now
-    )
 
 
 def path_to_node(
@@ -428,7 +418,7 @@ def _plan_session(
             pool, kind = new, CARD_NEW
         elif state == MASTERY_DUE:
             pool, kind = reviews, CARD_DUE
-        elif state == MASTERY_WEAK and _weak_is_urgent(prog, eval_now):
+        elif state == MASTERY_WEAK:
             pool, kind = reviews, CARD_WEAK
         else:
             pool, kind = polish, CARD_POLISH
@@ -493,13 +483,6 @@ def _plan_session(
         cards = _group_into_lines(cands, selected[rep_id], max_targets_per_card, rep_id, own_card)
         plans.append((rep_id, SessionPlan(cards=cards, counts=card_counts(cards), leading=leading), order))
     plan = mix_plans(plans, requested)
-    # One new move and nothing else would be asked right after it was shown. A move
-    # that is not due stands between, ungraded.
-    taught_at = {cand.node.parent_id for _, cand, _ in new if cand.node.id in selected_ids}
-    between = next((it for it in polish if it[1].node.parent_id not in taught_at), None)
-    if len(selected_ids) == 1 and taught_at and between:
-        spacer = TrainingCard(CARD_POLISH, between[0], (between[1].node.id,), "spacer")
-        plan = replace(plan, cards=[*plan.cards, spacer])
     return plan
 
 

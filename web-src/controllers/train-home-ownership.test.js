@@ -16,44 +16,23 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Train Home ownership across awaits", () => {
-  it("does not let a late back invalidate a newer Train entry", async () => {
+  it("leaves at once, and its late save does not touch a newer entry", async () => {
     const { appState, deps } = setup({ currentView: "train", trainMode: "smart", smart: { prompt: {} }, trainEntryVersion: 4 });
     let finishFlush;
     const flushing = new Promise((done) => { finishFlush = done; });
     const flush = vi.fn(() => flushing);
-    provideApp({ persistence: { flushTrainSync: flush } });
+    provideApp({ shell: { syncWorkspaceUrl: vi.fn() }, persistence: { flushTrainSync: flush } });
     const home = createTrainHome(deps);
-    const leaving = home.leaveToHome();
-    await vi.waitFor(() => expect(flush).toHaveBeenCalledTimes(1));
+    await home.leaveToHome();
+    expect(flush).toHaveBeenCalledOnce();
+    expect(appState.smart).toBeNull();
     const opening = home.openTrain({ mode: "smart", repertoireId: "r1" });
-    expect(appState.trainEntryVersion).toBe(5);
-    await vi.waitFor(() => expect(flush).toHaveBeenCalledTimes(2));
-
+    const version = appState.trainEntryVersion;
     finishFlush(true);
-    await leaving;
     await opening;
 
     expect(deps.startTraining).toHaveBeenCalledWith("smart", expect.objectContaining({ repertoireId: "r1" }));
-    expect(appState.trainEntryVersion).toBe(5);
-  });
-
-  it("does not finish a back after Train itself was left", async () => {
-    const smart = { prompt: {} };
-    const { appState, deps } = setup({ currentView: "train", trainMode: "smart", smart, trainEntryVersion: 4 });
-    let finishFlush;
-    const flushing = new Promise((done) => { finishFlush = done; });
-    const flush = vi.fn(() => flushing);
-    provideApp({ persistence: { flushTrainSync: flush } });
-    const home = createTrainHome(deps);
-    const leaving = home.leaveToHome();
-    await vi.waitFor(() => expect(flush).toHaveBeenCalled());
-
-    deps.switchView("games");
-    finishFlush(true);
-    await leaving;
-
-    expect(appState.smart).toBe(smart);
-    expect(deps.resetTrainBoardIdle).not.toHaveBeenCalled();
+    expect(appState.trainEntryVersion).toBe(version);
   });
 
   it("keeps the new account's listing loading when the prior account's request fails", async () => {

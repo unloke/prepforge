@@ -179,7 +179,6 @@ class SmartTrainingService:
         self.owner_user_id = owner_user_id
         self.resumed = False
         self.day_state: Optional[dict] = None  # the streak after a sync that graded something
-        self.leading: List[str] = []  # cards a resume moved up for recorded misses
         self.shared_ids: set[str] = set()  # set by active_repertoires
         # Per-request caches. A service instance is created fresh per request
         # (see api/routers/train.py), so a repertoire and its node index are
@@ -240,18 +239,17 @@ class SmartTrainingService:
         session of their own; ``fresh`` forces a rebuild. ``rehearse`` queues
         every own move of the repertoire as its own resumable session."""
         self.resumed = False
-        self.leading = []
         self._progress_cache.clear()
         repertoire = self._load_repertoire_or_raise(repertoire_id)
         targeted = target_node_ids or only_target_nodes or branch_node_id is not None
         if rehearse and targeted:
             raise ValueError("a rehearsal covers the whole repertoire")
         scope = SCOPE_REHEARSE if rehearse else SCOPE_TARGETS if targeted else SCOPE_REPERTOIRE
-        existing = self._latest(repertoire_id, scope)
-        if existing is not None and not fresh and scope != SCOPE_TARGETS and self._resumable(existing, [repertoire]):
-            self.resumed = True
-            # A rehearsal already holds every move; only the due queue takes in new misses.
-            return existing if rehearse else self._lead_with_misses(existing, [repertoire])
+        existing = self._latest([repertoire_id], scope)
+        if existing is not None and not fresh and scope != SCOPE_TARGETS:
+            running = self._continue(existing, [repertoire])
+            if running is not None:
+                return running
         plan = self._plan_single(
             repertoire, session_size, target_node_ids, only_target_nodes,
             repertoire.root_node.id if rehearse else branch_node_id,
@@ -301,11 +299,11 @@ class SmartTrainingService:
     ) -> TrainingSession:
         """One smart session across ALL of the owner's active repertoires.
 
-        The session row needs a real repertoire (FK), so it anchors on the
-        active repertoire with the smallest id. The default queue (``all``)
+        The session row needs a real repertoire (FK), so a new one anchors on the
+        active repertoire with the smallest id; a running one is found by its
+        scope, whichever repertoire it hangs on. The default queue (``all``)
         and explicit drills (``mixed_targets``) have independent cursors."""
         self.resumed = False
-        self.leading = []
         self._progress_cache.clear()
         reps = self.active_repertoires(owner_user_id)
         if not reps:
@@ -313,10 +311,11 @@ class SmartTrainingService:
         anchor = self._anchor(reps)
         explicit = bool(target_node_ids or only_target_nodes)
         scope = SCOPE_MIXED_TARGETS if explicit else SCOPE_ALL
-        existing = self._latest(anchor.id, scope)
-        if existing is not None and not fresh and not explicit and self._resumable(existing, reps):
-            self.resumed = True
-            return self._lead_with_misses(existing, reps)
+        existing = self._latest([rep.id for rep in reps], scope)
+        if existing is not None and not fresh and not explicit:
+            running = self._continue(existing, reps)
+            if running is not None:
+                return running
         plan = self._plan_mixed(
             reps,
             session_size,
@@ -327,11 +326,83 @@ class SmartTrainingService:
             raise ValueError("repertoires have no trainable moves yet")
         return self._install(existing, anchor.id, scope, plan, seed)
 
-    def _with_misses(self, session: TrainingSession, reps: List[Repertoire]) -> Tuple[List[str], List[str]]:
+    def resume(self, session_id: str) -> Optional[TrainingSession]:
+        """The caller's own session by id, whatever its scope, when it still has
+        moves to ask: how a reload or a Build edit comes back to the same round."""
+        session = self.repository.load_training_session(session_id)
+        if session is None or session.owner_user_id != self._owner_or_raise():
+            return None
+        if session.scope in (SCOPE_ALL, SCOPE_MIXED_TARGETS):
+            reps = self.active_repertoires(session.owner_user_id)
+        else:
+            rep = self.repertoire(session.repertoire_id)
+            reps = [rep] if rep is not None else []
+        return self._continue(session, reps)
+
+    def _continue(self, session: TrainingSession, reps: List[Repertoire]) -> Optional[TrainingSession]:
+        """Resume ``session`` with what is left to ask of it, or None when that is
+        nothing."""
+        left = self._left_of(session, reps)
+        if left is None:
+            return None
+        if left != session:
+            with self.repository.engine.begin() as conn:
+                locked = self.repository.lock_training_session(conn, session_id=session.id) or session
+                left = self._left_of(locked, reps)
+                if left is None:
+                    return None
+                left = replace(left, updated_at=_utc_now())
+                self.repository.write_training_session(conn, left)
+        self.resumed = True
+        return left
+
+    def _left_of(self, session: TrainingSession, reps: List[Repertoire]) -> Optional[TrainingSession]:
+        """The session as a resume serves it: without the moves that were deleted,
+        disabled or taken out of training, without those answered somewhere else
+        since it was planned, and with recorded misses next. None for one that is
+        finished, or whose due queue is too old to follow."""
+        if session.scope != SCOPE_REHEARSE and _utc_now() - session.updated_at > QUEUE_LIFETIME:
+            return None
+        live = {rep.id: {n.id for n in walk_effective(rep.root_node)} for rep in reps}
+        done: List[str] = []
+        ahead: List[str] = []
+        pending: Optional[str] = None
+        asked = waits = False
+        for i, raw in enumerate(session.line_order):
+            card = decode_card(raw)
+            if card is None:
+                continue
+            ids = live.get(card.repertoire_id, set())
+            kept = tuple(target for target in card.target_ids if target in ids)
+            if i < session.current_index:
+                if kept == card.target_ids:
+                    done.append(raw)
+                continue
+            first = card.role is None  # a retry asks again on purpose
+            asked = asked or first
+            open_ = kept if not first or session.scope == SCOPE_REHEARSE else tuple(
+                t for t in kept if not self._answered_since(card.repertoire_id, t, session.created_at))
+            if i == session.current_index and session.current_node_id in open_:
+                pending = session.current_node_id  # stopped half-way: goes on from there
+            else:
+                kept = open_
+            if kept:
+                waits = waits or first
+                ahead.append(raw if kept == card.target_ids else encode_card(replace(card, target_ids=kept)))
+        if not ahead or asked and not waits:
+            return None
+        left = session
+        if [*done, *ahead] != session.line_order or pending != session.current_node_id:
+            left = replace(session, line_order=[*done, *ahead], current_index=len(done), current_node_id=pending)
+        if session.scope not in (SCOPE_ALL, SCOPE_REPERTOIRE):
+            return left
+        line_order = self._with_misses(left, reps)
+        return left if line_order == left.line_order else replace(left, line_order=line_order)
+
+    def _with_misses(self, session: TrainingSession, reps: List[Repertoire]) -> List[str]:
         """The queue with each miss recorded since it was planned (Analyze, a
         game) as the next card: a card already queued further on moves up, a
-        missing move gets a card of its own. Also returns those leading cards,
-        also when an earlier Start already put them there."""
+        missing move gets a card of its own."""
         at = session.current_index + (1 if session.current_node_id else 0)
         rest = session.line_order[at:]
 
@@ -351,28 +422,14 @@ class SmartTrainingService:
                 if key not in seen:
                     added.append(encode_card(card))
                     seen.add(key)
-        leading = [rest[i] for i in moved] + added
         if not added and moved == list(range(len(moved))):
-            return session.line_order, leading
+            return session.line_order
         kept = [raw for i, raw in enumerate(rest) if i not in moved]
-        return session.line_order[:at] + leading + kept, leading
+        return session.line_order[:at] + [rest[i] for i in moved] + added + kept
 
-    def _lead_with_misses(self, session: TrainingSession, reps: List[Repertoire]) -> TrainingSession:
-        """Resume with recorded misses first; ``leading`` names those cards so
-        the client can place them in its own saved queue."""
-        line_order, self.leading = self._with_misses(session, reps)
-        if line_order == session.line_order:
-            return session
-        with self.repository.engine.begin() as conn:
-            locked = self.repository.lock_training_session(conn, session_id=session.id) or session
-            line_order, self.leading = self._with_misses(locked, reps)
-            session = replace(locked, line_order=line_order, updated_at=_utc_now())
-            self.repository.write_training_session(conn, session)
-        return session
-
-    def _latest(self, repertoire_id: str, scope: str) -> Optional[TrainingSession]:
+    def _latest(self, repertoire_ids: List[str], scope: str) -> Optional[TrainingSession]:
         return self.repository.load_latest_training_session(
-            repertoire_id, self._owner_or_raise(), TrainingMode.SMART, scope=scope
+            repertoire_ids, self._owner_or_raise(), TrainingMode.SMART, scope=scope
         )
 
     def _install(
@@ -473,23 +530,22 @@ class SmartTrainingService:
             if not reps:
                 return {**card_counts([]), "resumed": 0, "targets": 0, "upcoming": []}
             anchor = self._anchor(reps)
-            existing = self._latest(anchor.id, SCOPE_ALL)
+            existing = self._latest([rep.id for rep in reps], SCOPE_ALL)
         else:
             reps = [self._load_repertoire_or_raise(repertoire_id)]
             anchor = reps[0]
-            existing = self._latest(repertoire_id, SCOPE_REPERTOIRE)
-        if existing is not None and self._resumable(existing, reps):
-            line_order = self._with_misses(existing, reps)[0]
-            cards = [card for card in (decode_card(raw) for raw in line_order[existing.current_index:]) if card is not None]
-            if cards and existing.current_node_id in cards[0].target_ids:
+            existing = self._latest([repertoire_id], SCOPE_REPERTOIRE)
+        left = self._left_of(existing, reps) if existing is not None else None
+        if left is not None:
+            cards = [card for raw in left.line_order[left.current_index:] if (card := decode_card(raw)) is not None]
+            if left.current_node_id in cards[0].target_ids:
                 first = cards[0]
-                offset = first.target_ids.index(existing.current_node_id)
+                offset = first.target_ids.index(left.current_node_id)
                 cards[0] = replace(first, target_ids=first.target_ids[offset:])
             resumed = 1
         else:
             cards = list(self._plan_single(reps[0]).cards if repertoire_id else self._plan_mixed(reps).cards)
             resumed = 0
-        cards = [card for card in cards if card.role != "spacer"]
         return {
             **card_counts(cards),
             "resumed": resumed,
@@ -539,30 +595,10 @@ class SmartTrainingService:
             })
         return rows
 
-    def _resumable(self, session: TrainingSession, reps: List[Repertoire]) -> bool:
-        """An unfinished, recent session whose every card still resolves to enabled,
-        reachable nodes of the scope's repertoires (preventing card_index shifts).
-        One whose moves were all answered since, on another device, is finished."""
-        if not session.line_order or session.current_index >= len(session.line_order):
-            return False
-        if session.scope != SCOPE_REHEARSE and _utc_now() - session.updated_at > QUEUE_LIFETIME:
-            return False
-        enabled_by_rep = {rep.id: {n.id for n in walk_effective(rep.root_node)} for rep in reps}
-        for raw in session.line_order:
-            card = decode_card(raw)
-            if card is None:
-                return False
-            node_ids = enabled_by_rep.get(card.repertoire_id)
-            if node_ids is None or any(target not in node_ids for target in card.target_ids):
-                return False
-        ahead = [card for card in map(decode_card, session.line_order[session.current_index:]) if card.role is None]
-        return session.scope == SCOPE_REHEARSE or not ahead or any(
-            not self._answered_since(card.repertoire_id, target, session.created_at)
-            for card in ahead for target in card.target_ids)
-
     def _answered_since(self, repertoire_id: str, node_id: str, start: datetime) -> bool:
         progress = self.progress_by_id(repertoire_id).get(node_id)
-        return progress is not None and progress.last_reviewed_at is not None and progress.last_reviewed_at >= start
+        return (progress is not None and progress.last_reviewed_at is not None
+                and progress.last_reviewed_at >= start and not is_flagged_miss(progress))
 
     def _card_repertoire(
         self,
@@ -833,7 +869,6 @@ class SmartTrainingService:
                         "kind": card.kind,
                         "encoded": raw,
                         "retry": card.retry,
-                        **({"spacer": True} if card.role == "spacer" else {}),
                         **({"stage": 1 if card.role == "relearn" else 2, "stages": 2}
                            if card.role in ("relearn", "confirm") else {}),
                         "repertoire_id": card_rep.id,
@@ -900,7 +935,7 @@ class SmartTrainingService:
             queue = None
         if queue is not None and len(queue) > MAX_SYNC_QUEUE:
             # A whole tree can outgrow the ordinary queue. Each move can have
-            # a demonstration, a recall and three retries with one spacer each.
+            # a demonstration, a recall and three retries.
             # Count distinct stored targets so repeated syncs cannot compound
             # the allowance by adding more copies of the same card.
             targets = {
