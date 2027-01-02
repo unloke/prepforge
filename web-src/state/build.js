@@ -5,6 +5,7 @@ export const buildState = {
   buildLoading: false,
   buildLoadTarget: null,
   buildFailed: false,
+  deadLink: false, // a share link that no longer opens
   buildLoadRequest: null,
   buildNodeById: new Map(),
   buildCurrentNodeId: null,

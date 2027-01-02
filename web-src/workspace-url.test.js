@@ -248,6 +248,14 @@ describe("games/scout deep links", () => {
     }
   });
 
+  it("names the open Scout report's players and colour, and only there", () => {
+    const scoutReport = { usernames: ["RookieRiver", "Thin-Player"], color: "white" };
+    const hash = formatWorkspaceHash(workspaceLocationFromState({ currentView: "replay", replaySection: "scout", scoutReport }));
+    expect(parseWorkspaceHash(hash).scoutReport).toEqual(scoutReport);
+    expect(parseWorkspaceHash("#/scout?player=a%20b<,ok_name").scoutReport).toEqual({ usernames: ["ok_name"], color: "both" });
+    expect(formatWorkspaceHash(workspaceLocationFromState({ currentView: "replay", replaySection: "games", scoutReport }))).toBe("#/games");
+  });
+
   it("never serializes a bare #/replay hash", () => {
     expect(formatWorkspaceHash({ view: "replay", replaySection: "scout", repertoireId: "r1" }))
       .toBe("#/scout?rep=r1");

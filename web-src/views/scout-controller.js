@@ -1,6 +1,7 @@
 import { queueBuildOp } from "../build-ops.js";
-import { appState, buildState, notices } from "../core/state.js";
-import { api, currentOwnerId, setStatus } from "../core/api.js";
+import { appState, buildState, notices, replayState } from "../core/state.js";
+import { activeViewName, api, currentOwnerId, setStatus } from "../core/api.js";
+import { shell } from "../core/app-context.js";
 import { showInputModal } from "../core/modals.js";
 import { effectiveMaiaRating, effectiveStockfishDepth } from "../core/prefs.js";
 import { boardAfterMove, parseFenBoard, pieceSvg } from "../board/ui.js";
@@ -61,6 +62,40 @@ function sourceNamesHtml(names) {
   })}</span>`;
 }
 
+// The address names the open report, so a reload, Back and a bookmark find it again.
+let asked = false, opening = false;
+function nameReport() {
+  const open = panel().classList.contains("has-report");
+  if (asked || (opening && !open) || activeViewName() !== "replay" || replayState.replaySection !== "scout") return;
+  const report = open ? { usernames: scoutNames(), color: colorSelect().value } : null;
+  if (JSON.stringify(report) === JSON.stringify(replayState.scoutReport)) return;
+  replayState.scoutReport = report;
+  shell.syncWorkspaceUrl({ push: open });
+}
+
+// The report an address asks for, or the list: opened once the saved names are in.
+function showReport(report) {
+  replayState.scoutReport = report;
+  asked = true;
+  paintScoutSource();
+}
+
+async function openAsked() {
+  asked = false;
+  const report = replayState.scoutReport;
+  if (!report || !appState.signedIn) {
+    panel().classList.remove("has-report");
+    return paintScoutSource();
+  }
+  if (report.color === colorSelect().value && sameFetchSources(report.usernames, scoutNames()) && scoutView?.showReport()) return;
+  opening = true;
+  try {
+    await openSavedRun(report);
+  } finally {
+    opening = false;
+  }
+}
+
 function paintScoutSource() {
   const tray = document.getElementById("scout-source");
   if (!tray) return;
@@ -76,6 +111,8 @@ function paintScoutSource() {
   if (history && foot) (panel().classList.contains("has-report") ? panel().querySelector(".toolbar") : foot).append(history);
   list?.paint();
   void historyUi?.refresh();
+  if (asked && !ask?.inert && appState.authKnown && list) void openAsked();
+  else nameReport();
 }
 
 function bindScoutSource() {
@@ -194,7 +231,7 @@ function preloadScoutUi() {
 }
 
   return {
-    paintScoutSource, bindScoutSource,
+    paintScoutSource, bindScoutSource, showReport,
     ensureScoutView, preloadScoutUi,
     // The linked-account list changed: the open report re-reads its sources.
     syncSources: () => scoutView?.syncSources(),
