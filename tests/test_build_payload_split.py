@@ -86,7 +86,7 @@ def test_mastery_is_trains_owner_only_read_at_the_trees_revision(client):
     r = client.get("/api/train/mastery", params={"repertoire_id": rep})
     assert r.status_code == 200, r.text
     body = r.json()
-    assert set(body) == {"repertoire_id", "revision", "mastery", "solid"}
+    assert set(body) == {"repertoire_id", "revision", "mastery"}
     assert body["repertoire_id"] == rep and body["revision"] == tree["revision"]
     # Practised moves only: the browser reads every other own move as untrained.
     assert set(body["mastery"]) == {ids["tmp-1"]}
