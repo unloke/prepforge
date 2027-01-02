@@ -28,3 +28,19 @@ export function typedSquare(pendingFile, key) {
   }
   return { pending: null, square: null, handled: false };
 }
+
+/**
+ * ← → on Games and Scout: step the small board beside the list, as on the big boards.
+ * True when it took the key; a colour tab that already used it keeps it.
+ */
+export function stepSmallBoard(event, root, focusFromPointer) {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+  if (!step || event.defaultPrevented) return false;
+  const button = [...root.querySelectorAll(`[data-ft-step="${step}"]`)].find((el) => el.offsetParent);
+  if (!button) return false;
+  event.preventDefault();
+  // A row the mouse pressed would otherwise take the focus ring.
+  if (focusFromPointer) document.activeElement?.blur?.();
+  button.click();
+  return true;
+}

@@ -43,7 +43,7 @@ import { showInputModal } from "../core/modals.js";
 import { onBookArrival, preparedReply, updateBookline } from "../analyze-book-state.js";
 import { startReviewArchive } from "../analyze-saved-run.js";
 import { doubtfulPositions } from "../analyze-live-grades.js";
-import { leftOutNote } from "../plural.js";
+import { countOf, leftOutNote } from "../plural.js";
 import { gradedBefore, noteTriedGrade, noteUngraded } from "../analyze-tried-grade.js";
 import { hideAnalysisRetrySave, refreshAnalyzeRecovery, showAnalysisRetrySave } from "../analyze-recovery.js";
 import { accountService, ensureSession } from "../account-entry.js";
@@ -1115,7 +1115,7 @@ async function runAnalysis(options = {}) {
           }
           notices.completeJob({
             title: saveError ? "Report not saved" : visible || !analysisOwnerId ? "Analysis ready" : "Analysis saved",
-            message: `${payload.moves.length} plies classified${leftOutNote(game.left_out)}`,
+            message: `${countOf(Math.ceil(payload.moves.length / 2), "move")}${leftOutNote(game.left_out)}`,
             onClick: visible ? () => switchView("analyze") : null,
           });
           return visible;
@@ -1154,7 +1154,7 @@ async function runAnalysis(options = {}) {
         // The docked job toast goes with the Analyze panel; a run that finishes
         // after the user left gets a card in the stack instead.
         if (!batch && activeViewName() !== "analyze") {
-          notices.show(`${payload.moves.length} plies classified`, {
+          notices.show(countOf(Math.ceil(payload.moves.length / 2), "move"), {
             tone: "success",
             title: "Analysis ready",
             duration: 10000,

@@ -775,7 +775,7 @@ describe("scout-report interactions", () => {
     analyzeBtn.closest = (sel) => (sel === ".scout-action-analyze" ? analyzeBtn : null);
     await handleScoutResultsClick({ target: analyzeBtn }, ctx);
     const prepLine = sectionData.prepTargets?.[0] || sectionData.gradedLines[0];
-    expect(callbacks.scoutAnalyzeLine).toHaveBeenCalledWith(prepLine, "white", "rival");
+    expect(callbacks.scoutAnalyzeLine).toHaveBeenCalledWith(prepLine, "white", "rival", prepLine.ucis.length);
 
     const addBtn = createStubElement("button");
     addBtn.classList.add("scout-action-add-prep");

@@ -3,7 +3,7 @@ import { sameLines } from "./analyze-node-path.js";
 import { doubtfulPositions } from "./analyze-live-grades.js";
 import { startReviewArchive } from "./analyze-saved-run.js";
 import { prepareReview } from "./local-review.js";
-import { leftOutNote } from "./plural.js";
+import { countOf, leftOutNote } from "./plural.js";
 import { expect, it, vi } from "vitest";
 import { appSource } from "./test-app-source.js";
 import { createEngineProfileManager, CRASH_KEY } from "./engine/engine-profile.js";
@@ -54,7 +54,7 @@ function fixture({ fail = (_net, fen, workers) => workers === 2 && fen === posit
       updateJob: vi.fn(), lockJob: vi.fn(), completeJob: vi.fn(), cancelJob: vi.fn(), failJob: vi.fn() },
     invalidateAnalysisSource: () => 1, analysisRecallSeq: 1, currentOwnerId: () => "owner", ...asSlices({}), 
     hideAnalysisHandoff: vi.fn(), loadPgnIntoAnalyze: async () => true, engineLifecycleMark: vi.fn(() => 0),
-    prepareReview, leftOutNote, effectiveStockfishDepth: () => 12, postJson: vi.fn(async path => path === "/api/analyze/prepare"
+    prepareReview, countOf, leftOutNote, effectiveStockfishDepth: () => 12, postJson: vi.fn(async path => path === "/api/analyze/prepare"
       ? { game_id: "game", pgn: "1. e4", positions, depth: 12, brilliant: { enabled: !!assess }, moves: [{}] } : (save ? save() : { moves: [] })),
     renderImportPicker: vi.fn(), maiaAnalysisEnabled: () => !!assess, isHandheld: () => true,
     getSharedMaia3Provider: () => ({ warmup: async () => {}, subscribeInitProgress: () => () => {} }),

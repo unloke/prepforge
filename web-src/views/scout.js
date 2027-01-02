@@ -663,10 +663,10 @@ export function createScoutView(deps) {
     bindScoutBoardScrub(sideEl, line, oppColor, { parseFenBoard, pieceSvg });
   }
 
-  function scoutAnalyzeLine(line, oppColor, username) {
+  function scoutAnalyzeLine(line, oppColor, username, initialPly) {
     const pgn = buildScoutAnalyzePgn(line, oppColor, username);
     return openAnalyzeGame({
-      pgn, orientation: oppColor === "white" ? "black" : "white",
+      pgn, initialPly, orientation: oppColor === "white" ? "black" : "white",
       failure: "Couldn't open this line in Analyze.", loading: `Analyzing ${username}'s line`,
     });
   }

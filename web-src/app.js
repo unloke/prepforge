@@ -1,3 +1,4 @@
+import { stepSmallBoard } from "./board-navigation.js";
 import { watchAccountDeletion, wasDeleted } from "./core/account-deletion.js";
 import { html } from "./html.js";
 import { bindPgnInput, openPgnInput } from "./analyze-pgn-open.js";
@@ -1475,9 +1476,8 @@ function bindEvents() {
     // the browser's: Ctrl/Cmd+F finds in the page, Alt+← goes back. AltGr (which
     // reports Ctrl+Alt) types characters such as ? on some layouts, so it passes.
     if ((event.ctrlKey || event.metaKey || event.altKey) && !event.getModifierState?.("AltGraph")) return;
-    // Arrow keys navigate the board of the view that is on screen — and only
-    // there: Analyze and Build each have one; every other view has none, so ← →
-    // must do nothing on it. This handler lives on the document, so it cannot be
+    // Arrow keys navigate the board of the view that is on screen, and only
+    // there. This handler lives on the document, so it cannot be
     // released with a view; the view name is the guard instead.
     // The New screen has a line of its own to walk.
     if ((view === "build" && !buildState.build && !buildState.buildLoading) || (view === "dashboard" && document.getElementById("view-dashboard").hasAttribute("data-start"))) {
@@ -1497,6 +1497,7 @@ function bindEvents() {
     if (event.key === "?") return void import("./shortcuts-help.js").then((m) => m.toggleShortcutsHelp(view));
     const inBuild = view === "build";
     const stepsBoard = inBuild || view === "analyze";
+    if (view === "replay" && stepSmallBoard(event, document.getElementById("view-replay"), focusFromPointer)) return;
     const arrows = event.key === "ArrowLeft" || event.key === "ArrowRight";
     // A control the mouse focused (Engine, the review switch) would otherwise take
     // the focus ring on the first arrow press, though the arrows drive the board.
