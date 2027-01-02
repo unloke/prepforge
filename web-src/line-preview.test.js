@@ -19,8 +19,8 @@ beforeAll(() => {
 
 // A token as move-text.js writes it: its line in data-mt, its index in data-p.
 // `coach` puts it in the coach card, `engine` in an engine line: the places a token peeks.
-const PEEK = "#coach-prose [data-mt][data-p], #analysis-engine-slot [data-mt] [data-p], #build-branchbar [data-mt][data-p]";
-const SCOPE = "#coach-prose, #analysis-engine-slot #engine-window-pvs, #build-branchbar";
+const PEEK = "#coach-prose [data-mt][data-p], #analysis-engine-slot [data-mt] [data-p], #build-engine-slot [data-mt] [data-p], #build-branchbar [data-mt][data-p]";
+const SCOPE = "#coach-prose, #engine-window-pvs, #build-branchbar";
 function token(mt, p, { cls = "move-ref", coach = false, engine = false, focusable = true, scope = null } = {}) {
   const el = {
     dataset: { mt, p: String(p) },

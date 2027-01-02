@@ -364,8 +364,8 @@ class EngineWidget {
       onPick: (n) => this._setMultipv(n),
     });
     // A line is for the move list: clicking one of its moves plays the line up to
-    // that move into the analysis tree, as a variation from the position on the
-    // board, and a branch that is already there is selected instead of added
+    // that move into the analysis tree (or the repertoire), as a variation from the
+    // position on the board, and a branch that is already there is selected instead of added
     // twice. Clicking the row itself plays its first move; Enter/Space do the same
     // from the keyboard. Nothing here walks a line on the board on its own.
     this.pvsEl.addEventListener("click", (event) => {
@@ -389,8 +389,13 @@ class EngineWidget {
   // between the click and this handler cannot swap the line under it; a row with
   // no moves yet has nothing to play.
   _playLine(row, ply) {
-    if (activeViewName() !== "analyze") return;
-    const line = decodeLine(row.dataset.mt);
+    const line = decodeLine(row.dataset.mt), view = activeViewName();
+    if (view === "build") {
+      const here = () => buildState.buildNodeById.get(buildState.buildCurrentNodeId)?.fen;
+      const at = line && line.baseFen === here() ? clampPly(line, ply) : 0;
+      return at ? this._playMoves((uci) => hooks.build.onBuildBoardMove(uci), here, line.plies.slice(0, at)) : undefined;
+    }
+    if (view !== "analyze") return;
     // The rows belong to the position the search was asked for: once the board
     // has moved on they are on their way out, and their moves no longer start
     // from the position on screen.
@@ -398,15 +403,15 @@ class EngineWidget {
     const session = getAnalyzeSession();
     if (!session) return;
     const at = clampPly(line, ply);
-    return at ? this._playMoves(session, line.plies.slice(0, at)) : undefined;
+    return at ? this._playMoves((uci, from) => session.onAnalysisBoardMove(uci, from), () => analysisState.analysisBoardFen, line.plies.slice(0, at)) : undefined;
   }
 
-  async _playMoves(session, plies) {
+  async _playMoves(play, here, plies) {
     for (const step of plies) {
-      await session.onAnalysisBoardMove(step.uci, step.fenBefore);
+      await play(step.uci, step.fenBefore);
       // A move that did not land (illegal from here, or a newer board took over)
       // makes the rest of the line meaningless from this position.
-      if (analysisState.analysisBoardFen !== step.fen) return;
+      if (here() !== step.fen) return;
     }
   }
 
