@@ -461,6 +461,9 @@ export function createBuildView({
     if (collapseState !== nextCollapseState) {
       collapseState = nextCollapseState;
       openNotes.clear();
+      // Another repertoire opens at its top, not as far down as the last one was.
+      const box = container.closest?.(".tree-wrap");
+      if (box) box.scrollTop = 0;
     }
     // Store only deviations from the default, not every hidden variation.
     if (!collapseState.byDefault && length > AUTO_COLLAPSE_THRESHOLD) {

@@ -70,6 +70,19 @@ describe("Build tree notes, opening and move menu", () => {
     expect(elements["build-opening"].textContent).toBe("King's Pawn"); // the Explorer has not named it: the app's book has
   });
 
+  it("opens another repertoire at the top of its tree, and leaves the scroll alone within one", () => {
+    const { view, elements, appState } = harness();
+    const box = { scrollTop: 0 };
+    elements["builder-tree"].closest = () => box;
+    view.renderBuilderTree();
+    box.scrollTop = 300;
+    view.renderBuilderTree();
+    expect(box.scrollTop).toBe(300);
+    appState.build = { ...appState.build, repertoire_id: "rep-2" };
+    view.renderBuilderTree();
+    expect(box.scrollTop).toBe(0);
+  });
+
   it("gives every editable move a hover ⋯ for its menu, and none on a read-only tree", () => {
     const editable = harness();
     editable.view.renderBuilderTree();
