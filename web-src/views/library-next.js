@@ -12,7 +12,7 @@ function lastMove(line = "") {
 
 // The positions the next round opens with, set out like a page of diagrams.
 // Each one opens its repertoire at that position.
-export function createLibraryNext({ api, playerDayQuery, editRepertoire, renderers }) {
+export function createLibraryNext({ api, playerDayQuery, editRepertoire, renderers, leaving = () => false }) {
   const host = () => document.getElementById("library-next");
   function paint(rows) {
     const el = host();
@@ -32,7 +32,7 @@ export function createLibraryNext({ api, playerDayQuery, editRepertoire, rendere
       if (!isCurrent()) return;
       // The start position asks nothing a diagram could show, and with nothing to ask there is no next round.
       const next = summary.next_session;
-      paint(roundWaits(next) ? next.upcoming.filter((row) => row.fen && row.line) : []);
+      paint(roundWaits(next) ? next.upcoming.filter((row) => row.fen && row.line && !leaving(row.repertoire_id)) : []);
     } catch {
       const el = host();
       if (!isCurrent() || !el) return;
@@ -46,5 +46,11 @@ export function createLibraryNext({ api, playerDayQuery, editRepertoire, rendere
     }
     onLoaded?.();
   }
-  return { clear: () => paint([]), load };
+  // Diagrams of a repertoire that just left go with its row; `load` fills the places.
+  function keep(stays) {
+    const el = host(), cards = [...(el?.querySelectorAll(".next-diagram") || [])];
+    for (const card of cards) if (!stays(card.dataset.repertoireId)) card.remove();
+    if (cards.length && !el.querySelector(".next-diagram")) el.hidden = true;
+  }
+  return { clear: () => paint([]), keep, load };
 }

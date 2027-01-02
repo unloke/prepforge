@@ -49,3 +49,38 @@ describe("shared repertoire banner", () => {
     }
   });
 });
+
+it("two presses on Copy make one copy", async () => {
+  const { appState } = await import("./core/state.js");
+  const { forkReadableRepertoire, createSharedViewer } = await viewer();
+  let sessions = 0, open;
+  const waiting = new Promise((resolve) => { open = resolve; });
+  createSharedViewer({ ensureSession: async () => { sessions += 1; await waiting; return false; }, syncViewHeads: () => {} });
+  const { buildState } = await import("./core/state.js");
+  appState.sharedToken = "tok";
+  buildState.build = { role: "copy" };
+  try {
+    const first = forkReadableRepertoire(), second = forkReadableRepertoire();
+    expect(el("shared-fork-btn").disabled).toBe(true);
+    open();
+    await Promise.all([first, second]);
+    expect(sessions).toBe(1);
+    expect(el("shared-fork-btn").disabled).toBe(false);
+  } finally {
+    appState.sharedToken = null;
+    buildState.build = null;
+  }
+});
+
+it("a link that was turned off says so on its own page, and leaves the address", async () => {
+  const { maybeOpenSharedView, createSharedViewer } = await viewer();
+  const location = new URL("http://local/?shared=dead#/build");
+  vi.stubGlobal("window", { location, history: { replaceState: (_s, _t, href) => { location.href = new URL(href, location).href; } } });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ detail: "unknown share link" }), { status: 404 })));
+  const switchView = vi.fn(), showBuildError = vi.fn();
+  createSharedViewer({ switchView, showBuildError });
+  expect(await maybeOpenSharedView()).toBe(false);
+  expect(switchView).toHaveBeenCalledWith("build", { blank: true });
+  expect(showBuildError).toHaveBeenCalledWith(null, { text: "This link was turned off. Ask for a new one." });
+  expect(location.search).toBe("");
+});
