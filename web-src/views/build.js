@@ -3,6 +3,7 @@ import { html } from "../html.js";
 import { buildRole } from "../share-roles.js";
 import { finishPreviewEntrance } from "./build-preview-entrance.js";
 import { enterOnce, reveal } from "../list-enter.js";
+import { openingBook, positionOf } from "../opening-draft.js";
 import { countOf } from "../plural.js";
 import { splitMarks } from "../pgn-symbols.js";
 import { encodeLine, moveTextHtml, plyOfFen } from "../move-text.js";
@@ -262,14 +263,15 @@ export function createBuildView({
     return html`<div class="mtree-comment${open ? " is-open" : ""}" data-note-for="${String(node.id)}" role="button" tabindex="0" aria-expanded="${String(open)}">${moveTextHtml(body, { fen: node.fen, at: (ply) => path.find((n) => plyOfFen(n.fen) === ply)?.fen })}</div>`;
   }
 
-  // The named opening of the shown line: the deepest position on the path the
-  // Explorer has named ("B20 Sicilian Defense"), so stepping past the last
-  // named move keeps the name instead of blanking it.
+  // The named opening of the shown line: the deepest position on the path that the
+  // Explorer ("B20 Sicilian Defense") or the app's own book has named, so the name is
+  // there at once, and stepping past the last named move keeps it.
   function openingName() {
-    const named = buildState.buildOpeningByFen;
+    const named = buildState.buildOpeningByFen, { names } = openingBook();
     const path = buildPath(buildState.buildCurrentNodeId);
     for (let i = path.length - 1; i >= 0; i -= 1) {
-      const name = named.get(String(path[i].fen || "").split(" ").slice(0, 4).join(" "));
+      const fen = String(path[i].fen || "");
+      const name = named.get(fen.split(" ").slice(0, 4).join(" ")) || names.get(positionOf(fen));
       if (name) return name;
     }
     return "";
@@ -285,7 +287,7 @@ export function createBuildView({
     if (!el) return;
     const name = buildState.build ? openingName() : "";
     el.hidden = !name;
-    el.textContent = name;
+    el.textContent = name.replace(/^[A-E]\d\d /, "");
     el.title = name;
   }
 
