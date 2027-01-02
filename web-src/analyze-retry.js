@@ -287,7 +287,8 @@ export function createAnalyzeRetry({
     if (attempt) landMoveOnBoard(attempt.fenAfter, attempt.uci, badgeGrade);
     playCue("right");
     onPaint();
-    scheduleAdvance(session, 700);
+    // A reason or a line under the answer needs reading; Continue skips the wait.
+    scheduleAdvance(session, session.sub ? 3200 : 700);
   }
 
   function wrong(session, feedback, detail = "", badGrade = "mistake") {

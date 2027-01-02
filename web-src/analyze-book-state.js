@@ -76,7 +76,7 @@ export function getBookReps() {
 }
 
 // What the reader's repertoires answer in a position, for the coach's advice.
-export const preparedReply = (fen) => preparedMove(fen, getBookReps(), analysisSelfSide());
+export const preparedReply = (fen, played) => preparedMove(fen, getBookReps(), analysisSelfSide(), played);
 
 // Runs `say` when the repertoires come in after the coach first spoke without them.
 export function onBookArrival(say) {

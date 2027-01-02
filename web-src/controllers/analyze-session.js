@@ -44,7 +44,7 @@ import { onBookArrival, preparedReply, updateBookline } from "../analyze-book-st
 import { startReviewArchive } from "../analyze-saved-run.js";
 import { doubtfulPositions } from "../analyze-live-grades.js";
 import { leftOutNote } from "../plural.js";
-import { noteTriedGrade, noteUngraded } from "../analyze-tried-grade.js";
+import { gradedBefore, noteTriedGrade, noteUngraded } from "../analyze-tried-grade.js";
 import { hideAnalysisRetrySave, refreshAnalyzeRecovery, showAnalysisRetrySave } from "../analyze-recovery.js";
 import { accountService, ensureSession } from "../account-entry.js";
 import { analysisSelfSide, orientAnalysisFromPgn } from "../analyze-own-side.js";
@@ -117,6 +117,9 @@ const COACH_RAPID_SETTLE_MS = 160;
 
 // Shallowest interrupted/borrowed search the coach reuses as a position read.
 const COACH_MIN_REUSE_DEPTH = 10;
+
+// The move the analyzed game went on with from a position.
+const playedNext = (fen) => analysisState.analysis?.moves?.find((move) => move.fen_before === fen)?.uci;
 
 class PositionCoach {
   constructor() {
@@ -284,8 +287,11 @@ class PositionCoach {
       features.draw = over && !over.winner ? over.kind : null;
       // The saved grade is authoritative: the board badge, the move list and the review bar
       // show it, so the coach never words a different verdict off its shallower live read.
-      if (saved && saved.classification === "great") c.markGreat(features);
-      else if (saved) c.applySavedGrade(features, saved.classification);
+      // A variation move keeps the grade it was first given: a second look at the same
+      // move, from a slightly deeper read, must not turn its "?" into "?!" on the way back.
+      const settled = saved ? saved.classification : gradedBefore(prevFen, ctx.lastUci);
+      if (settled === "great") c.markGreat(features);
+      else if (saved || settled) c.applySavedGrade(features, settled);
       else noteTriedGrade(prevFen, ctx.lastUci, features.classification?.code); // the review bar's Retry reads it
       this._say(c, features);
       if (opponentRead) onBookArrival(() => { if (token === this.token && fen === this.fen) this._say(c, features); });
@@ -317,7 +323,7 @@ class PositionCoach {
     }
   }
 
-  _say = (c, features) => renderCoachProse(c.buildCommentary(features, { selfSide: analysisSelfSide(), prepared: preparedReply(features.fenAfter) }));
+  _say = (c, features) => renderCoachProse(c.buildCommentary(features, { selfSide: analysisSelfSide(), prepared: preparedReply(features.fenAfter, playedNext(features.fenAfter)) }));
 
   // Maia (a ~human-strength move model) confirms a brilliancy: it rates the move
   // poorly and assigns it a tiny human-probability, yet the engine had it as best.
