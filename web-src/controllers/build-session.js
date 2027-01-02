@@ -31,13 +31,14 @@ import { createBuildMastery } from "../build-mastery.js";
 
 import { activeViewName, api, BROWSER_ENGINE_UNAVAILABLE, currentOwnerId, downloadText, engineLifecycleMark, OUTBOX_TAB_ID, postJson, setStatus, setStatusError } from "../core/api.js";
 import { postBuildWrite } from "../build-write.js";
-import { LAST_BUILD_KEY, LAST_BUILD_SIDE_KEY, writeLayoutPref } from "../build-layout-prefs.js";
+import { LAST_BUILD_KEY, LAST_BUILD_SIDE_KEY, rememberBuildPlace, writeLayoutPref } from "../build-layout-prefs.js";
 import { appState, buildState, trainState, boards, notices, START_FEN } from "../core/state.js";
 import { boardAfterMove, boardInfo, optimisticBoardMove } from "../board/ui.js";
+import { buildNodePath } from "../build-path.js";
 import { hasPendingBuildOpsFor, isBuildNodeOff, reapplyBuildOps, resolveBuildId } from "../build-ops.js";
 import { buildDockFolded, buildDockTab, buildProvisionalNode, buildView, deleteBuildNodeLocal, drawOnBuildNode, editBuild, enableBuildNode,
   explorerDb, explorerDrawerOpen, explorerEvalEngine, isBuildReadOnly, makeBuildMainline, normalizeUci, noteBuildNode,
-  renderBuilderTree, renderBuildSync, sameFenPosition, setBuildSync } from "../build-entry.js";
+  pushBuildEdit, renderBuilderTree, renderBuildSync, sameFenPosition, setBuildSync, showBuildNodeLabel } from "../build-entry.js";
 import { effectiveMaiaRating, effectiveStockfishDepth } from "../core/prefs.js";
 import { engineWidget, EXPLORER_EVAL_MAX_LINES } from "../core/engine.js";
 import { announceRepertoireChanged } from "../repertoire-changes.js";
@@ -77,8 +78,7 @@ async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = 
   }
   buildState.buildGenerationPreview?.clear(false);
   // Opening/switching to a DIFFERENT repertoire must not throw away local-first
-  // sync state: callers hard-flush before switching, and anything still queued
-  // (a restored queue, a flush that failed) is tagged with its target and kept
+  // sync state: anything still queued is tagged with its target and kept
   // (R-02). A reconcile re-hydrate keeps the same id, so its pending queue +
   // id map survive — that's the load-bearing distinction for the in-flight case.
   const prevRepId = buildState.build && buildState.build.repertoire_id;
@@ -135,7 +135,7 @@ async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = 
   await selectBuildNode(nextNodeId, { branchChoiceId: known(branchChoiceId) ? branchChoiceId : null, revealSelection });
   if (buildState.build !== payload) return;
   coverageView?.sync();
-  if (!buildState.buildFlushing && hasPendingBuildOpsFor(payload.repertoire_id)) {
+  if (!buildState.buildFlushing && buildState.buildOps.length) {
     setBuildSync("dirty");
     scheduleBuildFlush();
   } else {
@@ -232,11 +232,8 @@ async function selectBuildNode(nodeId, { branchChoiceId = null, revealSelection 
   // The board caption is the position, not the repertoire: the panel head above
   // already names the repertoire and its side, and repeating it here spent the
   // caption on the one thing on screen the reader already knows.
-  const label =
-    node.depth === 0
-      ? "Start"
-      : `${node.move_number}${node.move_side === "black" ? "..." : "."} ${node.san}`;
-  for (const id of ["build-board-label", "build-head-ply"]) document.getElementById(id).textContent = label;
+  showBuildNodeLabel(node);
+  if (build.repertoire_id) rememberBuildPlace(build.repertoire_id, buildNodePath(buildState.buildNodeById, nodeId));
   // A step through the tree changes the mark, not the tree. Structural edits
   // (add/delete/collapse/note/grade/import) call renderBuilderTree themselves.
   if (buildView) buildView.updateBuildTreeSelection({ revealSelection });
@@ -1265,7 +1262,10 @@ async function generateFromCurrentNode() {
       repertoire_id: generatedRepertoireId, root_node_id: nodeId, plan, operation_id: crypto.randomUUID(),
     }, () => isCurrent() && buildState.build === generationBuild && !isBuildReadOnly(),
     { postBuildWrite, showConfirmModal, classifySyncError }, { timeoutMs: 180_000 });
-    if (isCurrent()) await hydrateBuild(payload, nodeId);
+    if (isCurrent()) {
+      pushBuildEdit({ op: { do: "generate", repertoire_id: generatedRepertoireId, revision: payload.revision }, inverse: [] });
+      await hydrateBuild(payload, nodeId);
+    }
     const summary = payload.summary || {};
     const result = summary.added_nodes
       ? `Added ${countOf(summary.added_nodes, "new move")}`
@@ -1368,6 +1368,7 @@ async function handleNodeContextAction(action, nodeId) {
   if (action === "add_comment") {
     await showInputModal({
       title: `Note on ${nodeMenuHeading(node)}`,
+      keepOnDismiss: true,
       okLabel: "Save",
       fields: [
         { name: "comment", label: "Note", type: "textarea", default: node.comment || "", maxLength: MAX_NOTE_CHARS },

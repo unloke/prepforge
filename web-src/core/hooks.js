@@ -22,6 +22,8 @@ export const hooks = {
   build: null,
   // A move on Repertoire's board with no repertoire open (library-entry.js).
   startMove: null,
+  // ← → and Ctrl/Cmd+Z on a page that shows the New screen (library-entry.js).
+  startKey: null,
   // A new board on a page of its own (app.js owns the board controller).
   createBoard: null,
 };

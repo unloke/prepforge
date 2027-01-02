@@ -26,10 +26,10 @@ describe("closing the open repertoire", () => {
       buildSyncState: "dirty",
     };
     const board = { setPosition: vi.fn(), setAnnotations: vi.fn() };
-    const label = { textContent: "1... c5" };
+    const showBuildNodeLabel = vi.fn();
     const deps = {
       ...asSlices(appState), boards: { build: board }, START_FEN, localBoardInfo,
-      document: { getElementById: () => label },
+      showBuildNodeLabel,
       renderBuildRepHeader: vi.fn(), renderBuilderTree: vi.fn(), renderBuildSync: vi.fn(),
       syncViewHeads: vi.fn(), syncWorkspaceUrl: vi.fn(), scheduleExplorerRefresh: vi.fn(),
       engineWidget: { onBoardChanged: vi.fn() },
@@ -41,7 +41,7 @@ describe("closing the open repertoire", () => {
     expect(position.fen).toBe(START_FEN);
     expect(position.legalMoves).toContain("e2e4");
     expect(board.setAnnotations).toHaveBeenCalledWith([], []);
-    expect(label.textContent).toBe("");
+    expect(showBuildNodeLabel).toHaveBeenCalledWith(null);
     for (const fn of ["renderBuildRepHeader", "renderBuilderTree", "syncWorkspaceUrl", "scheduleExplorerRefresh"]) {
       expect(deps[fn]).toHaveBeenCalled();
     }

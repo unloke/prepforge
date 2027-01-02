@@ -98,3 +98,11 @@ it("writes moves with their numbers", () => {
   expect(written(["e4", "e5", "Nf3"])).toBe("1. e4 e5 2. Nf3");
   expect(written(["Nf6", "Ng5"], 5)).toBe("3… Nf6 4. Ng5");
 });
+
+it("takes up a draft left earlier, a step back at a time", () => {
+  const draft = createDraft("white");
+  draft.load(["d4", "d5", "c4"]);
+  expect(draft.name).toBe("Queen's Gambit");
+  draft.back();
+  expect(draft.step.sans).toEqual(["d4", "d5"]);
+});

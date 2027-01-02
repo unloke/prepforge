@@ -2,7 +2,7 @@ import { html } from "../html.js";
 import { modalDialog, openModal } from "./dialog.js";
 import { isSubmitEnter } from "../enter-key.js";
 
-export function showInputModal({ title, fields, okLabel = "OK", onInput = null, onSubmit = null, cancel = true, disabled = false, error = "" }) {
+export function showInputModal({ title, fields, okLabel = "OK", onInput = null, onSubmit = null, cancel = true, disabled = false, error = "", keepOnDismiss = false }) {
   return new Promise((resolve) => {
     const overlay = modalDialog();
     const fieldHtml = (field) => {
@@ -74,7 +74,7 @@ export function showInputModal({ title, fields, okLabel = "OK", onInput = null, 
       </div>
     `;
     const firstInput = overlay.querySelector("[data-field]");
-    const cleanup = openModal(overlay, { initialFocus: firstInput, onDismiss: () => close(null) });
+    const cleanup = openModal(overlay, { initialFocus: firstInput, onDismiss: () => (keepOnDismiss ? dismissed() : close(null)) });
     firstInput?.select?.();
     let closed = false;
     const close = (values) => {
@@ -82,6 +82,12 @@ export function showInputModal({ title, fields, okLabel = "OK", onInput = null, 
       closed = true;
       cleanup();
       resolve(values);
+    };
+    // Writing is kept when the dialog is put away by a press beside it, Escape or
+    // Back; only Cancel throws it out.
+    const dismissed = () => {
+      try { onSubmit(collect(), close); } catch { /* nothing left to keep it on */ }
+      close(null);
     };
     const collect = () => {
       const values = {};

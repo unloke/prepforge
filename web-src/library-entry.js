@@ -12,6 +12,7 @@ import { leftOutNote } from "./plural.js";
 import { MAX_PGN_CHARS } from "./generated/shared-constants.js";
 import { localBoardInfo } from "./chess-local.js";
 import { createWelcome } from "./library-welcome.js";
+import { keepStartDraft } from "./build-layout-prefs.js";
 
 // The Library (dashboard) page: its lazy chunk, the listing load, and importing
 // a PGN as a repertoire. The view itself is views/dashboard.js.
@@ -118,6 +119,7 @@ export async function startOpening({ name, color, sans }) {
 
 // `open` goes to it at once: the Library catches up behind.
 async function openCreated(payload, nodeId = payload.selected_node_id, { revealSelection = false, open = false } = {}) {
+  if (open) keepStartDraft(null);
   await hydrateBuild(payload, nodeId, { revealSelection });
   if (open) switchView("build");
   trainState.trainingRepertoireId = payload.repertoire_id;
@@ -199,6 +201,8 @@ export function showBuildError(retry) {
 }
 // A move on Repertoire's board while a start is up belongs to it.
 hooks.startMove = (uci) => buildStart?.play(uci);
+// And so do the arrow keys and Ctrl/Cmd+Z, on either page that shows one.
+hooks.startKey = (view, key) => (view === "build" ? buildStart : libraryStart)?.[key]?.();
 
 export async function loadDashboard() {
   let view;
@@ -245,8 +249,11 @@ export function defaultRepertoireNameFromPgn(pgnText) {
   const pgn = String(pgnText || "");
   const title = titleFromPgn(pgn);
   if (title) return title;
-  const event = pgn.match(/\[Event\s+"([^"]+)"/i);
-  if (event) return event[1].trim().slice(0, 80);
+  // A study's chapters each carry "Study: Chapter"; together they are the study.
+  const events = [...pgn.matchAll(/^\[Event\s+"([^"]+)"/gim)].map(([, event]) => event.trim());
+  const study = events[0]?.split(": ")[0];
+  if (events.length > 1 && events.every((event) => event.startsWith(`${study}: `))) return study.slice(0, 80);
+  if (events.length) return events[0].slice(0, 80);
   const white = pgn.match(/\[White\s+"([^"]+)"/i);
   const black = pgn.match(/\[Black\s+"([^"]+)"/i);
   if (white && black) return `${white[1].trim()} vs ${black[1].trim()}`.slice(0, 80);
