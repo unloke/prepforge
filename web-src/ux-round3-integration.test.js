@@ -43,7 +43,7 @@ function harness(realBoard = false) {
     evalMapFrom: () => new Map(), clearCheckpoint: vi.fn(async () => true), markCheckpointSaved: vi.fn(), refreshAnalyzeRecovery: vi.fn(), hideAnalysisRetrySave: vi.fn(),
     refreshAnalysisHistoryIfOpen: vi.fn(), updateAnalysisHandoff: vi.fn(async () => {}), showAnalysisRetrySave: vi.fn(),
     boardInfo: vi.fn(async () => ({ legal_moves: [] })), boards: { analysis: { setPosition: vi.fn(), setMoveBadge: vi.fn() } },
-    highlightCurrentMove: vi.fn(), classBadgeSymbol: () => "", engineWidget: null, syncWorkspaceUrl: vi.fn(),
+    selectedNodePath: () => null, selectAnalysisNodePath: vi.fn(), highlightCurrentMove: vi.fn(), classBadgeSymbol: () => "", engineWidget: null, syncWorkspaceUrl: vi.fn(),
   };
   deps.notices.failJob = vi.fn();
   const helper = body("function invalidateAnalysisSource(");
@@ -153,7 +153,7 @@ describe("Recall source ownership", () => {
     expect(h.analysisState.analysisMultiPgn).toBe("batch");
   });
 
-  it.each(["recall-before-retry", "paste-during-retry"])("Retry save respects source order (%s)", async (order) => {
+  it.each(["recall-before-retry", "paste-during-retry"])("Retry save leaves the game being opened alone (%s)", async (order) => {
     const h = harness();
     const save = deferred();
     h.deps.postJson.mockReturnValue(save.promise);
@@ -169,8 +169,7 @@ describe("Recall source ownership", () => {
     if (recall) {
       h.pending.resolve(saved("old"));
       await recall;
-      expect(h.analysisState.analysis.game_id).toBe("retry");
-      expect(h.input.value).toBe("1. e4");
+      expect(h.analysisState.analysis.game_id).toBe("old");
     } else {
       expect(h.analysisState.analysis.game_id).toBeUndefined();
       expect(h.input.value).toBe("1. d4");

@@ -3,8 +3,8 @@ import { html } from "../html.js";
 import { shortDate } from "../dates.js";
 import { appState, analysisState, boards, replayState } from "../core/state.js";
 import { api, currentOwnerId, setStatus, setStatusError } from "../core/api.js";
-import { holdNewGameNudge, lastGameNames, latestLichessGame, markLichessSeen, myNames, orientAnalysisForSelf,
-  orientAnalysisFromPgn } from "../account-entry.js";
+import { holdNewGameNudge, lastGameNames, latestLichessGame, markLichessSeen } from "../account-entry.js";
+import { myNames, orientAnalysisForSelf, orientAnalysisFromPgn } from "../analyze-own-side.js";
 import { analysisHistoryResult } from "../analyze-orient.js";
 import { lichessGames } from "../lichess-games.js";
 import { parsePgn } from "../analyze-pgn.js";

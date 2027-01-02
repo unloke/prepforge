@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { appState, analysisState, boards } from "./core/state.js";
 import { applyStoredSources } from "./views/shared/source-store.js";
-import { myNames, orientAnalysisFromPgn, typedNameLanded } from "./account-entry.js";
+import { myNames, orientAnalysisFromPgn, typedNameLanded } from "./analyze-own-side.js";
 
 const game = (white, black) => `[White "${white}"]\n[Black "${black}"]\n\n1. e4 *`;
 const sources = (...external) => applyStoredSources({ games_source: { linkedMode: "all", accountIds: [], external } });
@@ -40,8 +40,10 @@ it("stands a game or position that is nobody's with White at the bottom", () => 
 it("turns the restored game once the typed name arrives", () => {
   sources();
   analysisState.analysis = { pgn: game("Zoe", "Kev"), moves: [] };
-  expect(typedNameLanded()).toBe(false);
+  const refresh = vi.fn();
+  expect(typedNameLanded(refresh)).toBe(false);
   sources("Kev");
-  expect(typedNameLanded()).toBe(true);
+  expect(typedNameLanded(refresh)).toBe(true);
+  expect(refresh).toHaveBeenCalledOnce();
   expect(boards.analysis.orientation).toBe("black");
 });

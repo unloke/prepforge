@@ -46,7 +46,8 @@ import { doubtfulPositions } from "../analyze-live-grades.js";
 import { leftOutNote } from "../plural.js";
 import { noteTriedGrade, noteUngraded } from "../analyze-tried-grade.js";
 import { hideAnalysisRetrySave, refreshAnalyzeRecovery, showAnalysisRetrySave } from "../analyze-recovery.js";
-import { accountService, analysisSelfSide, ensureSession, orientAnalysisFromPgn } from "../account-entry.js";
+import { accountService, ensureSession } from "../account-entry.js";
+import { analysisSelfSide, orientAnalysisFromPgn } from "../analyze-own-side.js";
 import { handoffs, persistence, shell } from "../core/app-context.js";
 import { extractAnalysisLine, saveAnalysisLineToRepertoire as writeAnalysisLine } from "../analyze-repertoire-handoff.js";
 import { buildProvisionalNode, queueBuildAdd } from "../build-entry.js";
@@ -1073,7 +1074,8 @@ async function runAnalysis(options = {}) {
           // Draw the local result while the archive is in flight. Handle a rejection
           // immediately even if rendering or a source change ends this run early.
           saving = timed("save", async () => {
-            if (!current() || cancelled) throw Object.assign(new Error("Analysis stopped"), { cancelled: true });
+            // Another game opened since is no reason to lose this finished review.
+            if (cancelled) throw Object.assign(new Error("Analysis stopped"), { cancelled: true });
             const saved = await postJson("/api/analyze/save", {
               game_id: prep.game_id, pgn: gamePgn, request_id: checkpoint.requestId, engine: runEngineId, depth: prep.depth,
               positions: classifyPositions(positions, evals), grades: checkpoint.grades, maia: checkpoint.maia,
@@ -1336,11 +1338,12 @@ async function retryAnalyzeSave() {
   }
   const retryButton = document.getElementById("analysis-retry-save-btn");
   if (retryButton) retryButton.disabled = true;
+  let saved = false;
   const displayed = checkpoint.requestId && analysisState.analysis?.reviewRequestId === checkpoint.requestId;
-  const seq = analysisRecallSeq;
   analysisState.analysisBusy = true;
   try {
     if (checkpoint.serverSaved) return await finishAnalyzeCheckpoint(checkpoint);
+    const seq = analysisRecallSeq;
     const evals = evalMapFrom(checkpoint);
     const payload = await postJson("/api/analyze/save", {
       game_id: checkpoint.needsImport ? null : checkpoint.gameId,
@@ -1351,6 +1354,7 @@ async function retryAnalyzeSave() {
       positions: classifyPositions(checkpoint.positions || [], evals),
       grades: checkpoint.grades, maia: checkpoint.maia,
     });
+    saved = true;
     await finishAnalyzeCheckpoint(checkpoint);
     if (ownerId !== currentOwnerId()) return;
     refreshAnalysisHistoryIfOpen();
@@ -1368,7 +1372,7 @@ async function retryAnalyzeSave() {
     // The same game on screen without its grades (a reload lost them) gets them back
     // where the reader stands; another game stays as it is.
     const shown = analysisState.analysis;
-    if (shown && (shown.game_id || !sameLines(parsePgn(checkpoint.pgn || "").root, parsePgn(shown.pgn || "").root))) return;
+    if (!shown || shown.game_id || !sameLines(parsePgn(checkpoint.pgn || "").root, parsePgn(shown.pgn || "").root)) return;
     const at = selectedNodePath();
     if (await recallAnalysis(payload.game_id) && at) await selectAnalysisNodePath(at);
   } catch (error) {
@@ -1383,6 +1387,9 @@ async function retryAnalyzeSave() {
     if (retryButton) retryButton.disabled = false;
     analysisState.analysisBusy = false;
   }
+  // The server takes saves again: the next review kept on this device goes too.
+  const next = analysisState.analysisRetryCheckpoint;
+  if (saved && next && next !== checkpoint && !next.serverSaved) await retryAnalyzeSave();
 }
 
 // The line at the position being looked at (or the mainline to `targetPly`)

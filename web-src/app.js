@@ -1,6 +1,7 @@
 import { watchAccountDeletion, wasDeleted } from "./core/account-deletion.js";
 import { html } from "./html.js";
 import { bindPgnInput, openPgnInput } from "./analyze-pgn-open.js";
+import { analysisSelfSide, claimAnalysisSide, orientAnalysisForSelf, orientAnalysisFromPgn, typedNameLanded } from "./analyze-own-side.js";
 import "./core/client-log.js";
 import { createSyncController } from "./controllers/sync.js";
 import "./styles/fonts.css";
@@ -149,11 +150,6 @@ const refreshLichessStatus = viaAccount("refreshLichessStatus");
 const startLichessOAuth = viaAccount("startLichessOAuth");
 const noteLichessActivity = viaAccount("noteLichessActivity");
 const lichessAccounts = viaAccount("lichessAccounts");
-const orientAnalysisForSelf = viaAccount("orientAnalysisForSelf");
-const analysisSelfSide = viaAccount("analysisSelfSide");
-const claimAnalysisSide = viaAccount("claimAnalysisSide");
-const orientAnalysisFromPgn = viaAccount("orientAnalysisFromPgn");
-const typedNameLanded = viaAccount("typedNameLanded");
 
 let analyzeEntry = null;
 const viaAnalyzeEntry = (name) => (...args) => analyzeEntry[name](...args);
@@ -1798,7 +1794,7 @@ async function loadSignedInWorkspace() {
     paintGamesSource();
     paintScoutSource();
     if (activeViewName() === "replay") refreshGamesIfBehind();
-    if (typedNameLanded()) void repaintAnalysisSide().catch(() => {});
+    if (typedNameLanded(viaAnalyzeEntry("refreshAnalysisHistoryIfOpen"))) void repaintAnalysisSide().catch(() => {});
   });
   // The Library paints itself when its read lands (and shows its own failure);
   // the route restore must not wait for it.

@@ -30,6 +30,7 @@ const FILES = [
   "./views/scout-controller.js",
   "./views/settings-controller.js",
   "./account-entry.js",
+  "./analyze-own-side.js",
   "./build-entry.js",
   "./palette.js",
   "./train-entry.js",
