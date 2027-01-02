@@ -36,9 +36,9 @@ function swallowRelease() {
     event.stopImmediatePropagation();
     event.preventDefault();
   };
-  const off = () => { removeEventListener("click", stop, true); removeEventListener("pointerdown", off, true); };
-  addEventListener("click", stop, true);
-  addEventListener("pointerdown", off, true);
+  const off = () => { removeEventListener("click", stop, { capture: true }); removeEventListener("pointerdown", off, { capture: true }); };
+  addEventListener("click", stop, { capture: true });
+  addEventListener("pointerdown", off, { capture: true });
 }
 
 export function bindLongPress(el, open) {
