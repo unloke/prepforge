@@ -288,6 +288,9 @@ button.rp-n.g-mistake { color: var(--warn-text); }
 .history-item:focus-within .hi-delete {
   opacity: 1;
 }
+@media (hover: none) {
+  .history-item .hi-delete { opacity: 1; }
+}
 .history-item .hi-delete:hover {
   color: var(--danger);
 }
