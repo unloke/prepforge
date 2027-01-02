@@ -174,7 +174,7 @@ export function createDashboardView({
   // Train button turns on; with nothing to ask, the day is done.
   function todayQueue(due, soon, newMoves, weak) {
     const waits = due || weak || newMoves;
-    const primary = due ? `${due} due now`
+    const primary = due ? `${due} due now${weak ? `, ${weak} weak` : ""}`
       : weak ? `${weak} weak spot${weak === 1 ? "" : "s"} to review`
         : newMoves ? `${newMoves} new move${newMoves === 1 ? "" : "s"} to learn` : "All caught up";
     const more = [];

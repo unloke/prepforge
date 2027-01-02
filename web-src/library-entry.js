@@ -1,3 +1,4 @@
+import { onLongAway } from "./long-away.js";
 import { html } from "./html.js";
 import { appState, buildState, teamsState, trainState } from "./core/state.js";
 import { api, postJson, setStatus, setStatusError } from "./core/api.js";
@@ -71,6 +72,7 @@ export async function ensureDashboardView() {
       showStart: (on) => showLibraryStart(on, mod.mountOpeningStart),
     });
     dashboardView.bind();
+    onLongAway(() => { if (appState.signedIn && appState.currentView === "dashboard") void loadDashboard(); });
   }
   return dashboardView;
 }
