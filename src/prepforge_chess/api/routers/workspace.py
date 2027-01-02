@@ -277,7 +277,8 @@ def _changes_reply(
         "role": role,
         "name": (repo.repertoire_meta(repertoire_id) or meta)["name"],
         "ops": [
-            {key: op[key] for key in ("revision", "kind", "actor_user_id", "client_id")}
+            {**{key: op[key] for key in ("revision", "kind", "actor_user_id", "client_id")},
+             "actor": member_name(op["display_name"], op["email"])}
             for op in ops
         ],
     }

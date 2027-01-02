@@ -244,15 +244,17 @@ class RepertoireRepository(EvaluationRepository, TrainingRepository):
         return rows
 
     def repertoire_ops_since(self, repertoire_id: str, since: int) -> List[Dict[str, Any]]:
-        """The logged writes after ``since``, oldest first."""
-        ops = t.repertoire_ops
+        """The logged writes after ``since``, oldest first, with each actor's display name and email."""
+        ops, users = t.repertoire_ops, t.users
         with self.engine.connect() as conn:
             rows = conn.execute(
-                select(ops.c.revision, ops.c.actor_user_id, ops.c.client_id, ops.c.kind, ops.c.op_json)
+                select(ops.c.revision, ops.c.actor_user_id, ops.c.client_id, ops.c.kind, ops.c.op_json,
+                       users.c.display_name, users.c.email)
+                .select_from(ops.outerjoin(users, users.c.id == ops.c.actor_user_id))
                 .where(ops.c.repertoire_id == repertoire_id, ops.c.revision > since)
                 .order_by(ops.c.revision)
             ).mappings().all()
-        return [{**{key: row[key] for key in ("revision", "actor_user_id", "client_id", "kind")},
+        return [{**{key: row[key] for key in ("revision", "actor_user_id", "client_id", "kind", "display_name", "email")},
                  **_json_load(row["op_json"], {})} for row in rows]
 
     def repertoire_revision(self, repertoire_id: str) -> Optional[int]:

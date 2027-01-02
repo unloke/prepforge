@@ -79,14 +79,18 @@ export function applyBuildChanges(build, changes, selectedId) {
   return { payload, selection, removed };
 }
 
-// The one-line notice for writes this tab did not make, or null.
-export function remoteChangeNotice(changes, { tabId, selectionLost, name }) {
+// The one-line notice for writes this tab did not make, or null. Ordinary edits
+// show on the board and in Activity: only what moves the reader, or waits for them,
+// is said.
+export function remoteChangeNotice(changes, { tabId, selectionLost, name, me }) {
   const foreign = (changes.ops || []).filter((op) => op.client_id !== tabId);
   if (!foreign.length) return null;
-  if (selectionLost) return "Line deleted elsewhere";
-  if (foreign.some((op) => op.kind === "rename") && name) return `Renamed to ${name} elsewhere`;
-  if (foreign.every((op) => String(op.kind).startsWith("discussion"))) return "New comment";
-  return "Updated elsewhere";
+  const last = (kind) => foreign.findLast((op) => String(op.kind).startsWith(kind));
+  const by = (op) => (op?.actor && op.actor_user_id !== me ? op.actor : null);
+  if (selectionLost) return `${by(last("delete")) || "Another device"} deleted this line`;
+  if (last("rename") && name) return `${by(last("rename")) || "Another device"} renamed it to ${name}`;
+  const comment = last("discussion");
+  return comment ? `New comment${by(comment) ? ` from ${by(comment)}` : ""}` : null;
 }
 
 // deps: api, appState, hydrate(payload, selection), reload(),
@@ -161,6 +165,7 @@ export function createBuildLive(deps) {
       tabId,
       selectionLost: selection !== selected && !buildState.buildNodeById.has(selected),
       name: payload.name,
+      me: appState.accountUserId,
     });
     if (text) notify(text);
   }
