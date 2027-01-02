@@ -43,7 +43,7 @@ function harness() {
   const deps = {
     appState: sharedState, buildState, trainState, coverageView: null, indexBuildNodes, announceRepertoireChanged: vi.fn(), updateBuildReadOnlyUi: vi.fn(), LAST_BUILD_KEY: "", LAST_BUILD_SIDE_KEY: "", writeLayoutPref: vi.fn(), buildMastery: { refresh: vi.fn() }, renderBuildRepHeader: vi.fn(),
     boards: { build: { setPosition: vi.fn(p => positions.push(p.fen)), setAnnotations: vi.fn() } },
-    resolveBuildId, hasPendingBuildOpsFor, reapplyBuildOps,
+    resolveBuildId, hasPendingBuildOpsFor, reapplyBuildOps, showBuildNodeLabel: vi.fn(), rememberBuildPlace: vi.fn(), buildNodePath: () => "",
     setBuildSync: vi.fn(), scheduleBuildFlush: vi.fn(), scheduleReplyMeasure: vi.fn(), renderBuildSync: vi.fn(), syncWorkspaceUrl: vi.fn(),
     boardInfo: vi.fn(async () => ({ legal_moves: [] })),
     document: { getElementById: () => ({}) }, buildView: { updateBuildTreeSelection: vi.fn() },

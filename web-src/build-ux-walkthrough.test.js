@@ -41,7 +41,7 @@ describe("Coverage gap board preview", () => {
     const board = { setPosition() {}, setAnnotations() {}, setBranchArrows: vi.fn() };
     const { selectBuildNode } = compile(["async function selectBuildNode("], {
       ...asSlices(appState), coverageView: null, boards: { build: board }, boardInfo: async () => ({ legal_moves: [] }),
-      document: { getElementById: () => ({}) }, engineWidget: null, scheduleExplorerRefresh() {}, syncWorkspaceUrl() {},
+      showBuildNodeLabel() {}, buildNodePath: () => "", rememberBuildPlace() {}, engineWidget: null, scheduleExplorerRefresh() {}, syncWorkspaceUrl() {},
       buildView: { updateBuildTreeSelection: () => board.setBranchArrows(["e7e5", "c7c5"], "e7e5") },
     });
     return { selectBuildNode, board, ...asSlices(appState), appState, node };
@@ -212,7 +212,7 @@ describe("Coverage uses explicit operation consent", () => {
 });
 
 describe("Move delete shows one notice (P1-1)", () => {
-  const del = extractByMarker("async function deleteBuildNodeLocal(nodeId, { isUndo = false } = {}) {");
+  const del = extractByMarker("async function deleteBuildNodeLocal(nodeIds, { isUndo = false } = {}) {");
 
   it("uses the Undo card in the notice stack and no extra status toast", () => {
     expect(del).toContain('host: document.getElementById("build-undo")');

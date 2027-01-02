@@ -5,7 +5,7 @@ vi.mock("./core/modals.js", () => ({ showInputModal: vi.fn() }));
 vi.mock("./repertoire-limit.js", () => ({ repertoireLimitMessage: () => "" }));
 import { postJson, setStatus } from "./core/api.js";
 import { showInputModal } from "./core/modals.js";
-import { createLibrary, promptImportRepertoireFromPgn } from "./library-entry.js";
+import { createLibrary, defaultRepertoireNameFromPgn, promptImportRepertoireFromPgn } from "./library-entry.js";
 
 describe("Library PGN import dialog", () => {
   let form, hydrateBuild, switchView;
@@ -71,5 +71,14 @@ describe("Library PGN import dialog", () => {
     postJson.mockResolvedValueOnce({ ...payload, left_out: ["Endgame"] });
     await form.onSubmit({ pgn: "1. e4 *", color: "white", name: "Imported game" }, close);
     expect(setStatus).toHaveBeenLastCalledWith("Imported “Imported game” · Left out 1: Endgame");
+  });
+});
+
+describe("the name of an import", () => {
+  it("is the study's, not its first chapter's", () => {
+    const pgn = (...events) => events.map((event) => `[Event "${event}"]\n\n1. e4 *`).join("\n\n");
+    expect(defaultRepertoireNameFromPgn(pgn("My French: Advance", "My French: Exchange"))).toBe("My French");
+    expect(defaultRepertoireNameFromPgn(pgn("My French: Advance"))).toBe("My French: Advance");
+    expect(defaultRepertoireNameFromPgn(pgn("Club night", "League"))).toBe("Club night");
   });
 });

@@ -307,7 +307,8 @@ describe("workspace chrome layout", () => {
     const session = readFileSync(join(root, "controllers", "build-session.js"), "utf8");
     // The panel head already names the repertoire and its side; the board
     // caption under it repeats only the move you are standing on.
-    expect(session).toMatch(/node\.depth === 0\s*\?\s*"Start"/);
+    const entry = readFileSync(join(root, "build-entry.js"), "utf8");
+    expect(entry).toMatch(/node\.depth === 0\s*\?\s*"Start"/);
     expect(session).not.toMatch(/\$\{buildState\.build\.name\} · \$\{buildState\.build\.color\}/);
   });
 

@@ -220,7 +220,6 @@ def test_dashboard_recap_uses_library_mastery_buckets(client):
     assert (home["recap"]["mastered_now"], home["due_reviews"]) == (1, 1)
     colour = client.get("/api/train/mastery", params={"repertoire_id": rep_id}).json()
     assert colour["mastery"] == {added["selected_node_id"]: "due"}
-    assert colour["solid"] == [added["selected_node_id"]]
 
     store_node(repo, added["selected_node_id"], is_enabled=0)
     recap = client.get("/api/dashboard").json()["recap"]

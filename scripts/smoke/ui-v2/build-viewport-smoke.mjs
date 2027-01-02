@@ -228,7 +228,7 @@ async function checkAtlas(atlas, check, { empty = false, shared = false } = {}) 
     "Atlas should offer coverage only in a signed-in workspace");
   check(await atlas.locator("[data-atlas-train]").count() === (empty || shared ? 0 : 1),
     "Atlas should offer training when the workspace has practice targets");
-  await checkTree(empty ? 0 : 7, empty ? 0 : 2, empty ? 0 : 3);
+  await checkTree(empty ? 0 : 4, empty ? 0 : 2, empty ? 0 : 3);
   const branchScope = atlas.getByRole("button", { name: "Current position", exact: true });
   if (empty) {
     check(await branchScope.count() === 0, "Atlas at the root has no branch scope");
@@ -237,7 +237,7 @@ async function checkAtlas(atlas, check, { empty = false, shared = false } = {}) 
     await checkTree(2, 2, 3);
     check(await branchScope.getAttribute("aria-pressed") === "true", "Atlas marks the selected branch scope");
     await atlas.getByRole("button", { name: "Whole repertoire", exact: true }).click();
-    await checkTree(7, 2, 3);
+    await checkTree(4, 2, 3);
   }
 }
 
@@ -407,7 +407,6 @@ async function runViewport(vp) {
   await atlasEntry.click();
   const atlas = page.locator(".atlas-modal[open]");
   await atlas.waitFor();
-  check(await atlas.locator(".atlas-learned b").textContent() === "25%", "learned must be 1 / 4 = 25");
   await checkAtlas(atlas, check);
   check(await atlas.locator(".position-thumbnail").count() === 0, "Atlas should analyze routes rather than repeat boards");
   await page.waitForTimeout(750);
@@ -607,7 +606,7 @@ async function runViewport(vp) {
   );
 
   await sharedPage.getByRole("button", { name: "Open repertoire atlas", exact: true }).click();
-  sharedCheck(await sharedPage.locator(".atlas-learned").count() === 0, "public Atlas hides what is learned");
+  sharedCheck(await sharedPage.locator(".atlas-recall").count() === 0, "public Atlas hides what is remembered");
   await checkAtlas(sharedPage.locator(".atlas-modal[open]"), sharedCheck, { shared: true });
   await sharedPage.keyboard.press("Escape");
   sharedCheck(await sharedPage.locator(".atlas-modal[open]").count() === 0, "Escape dismisses public Atlas");

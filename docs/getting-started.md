@@ -23,7 +23,7 @@ Coverage 的 Whole repertoire 會掃描整份棋譜，包含旁支。選 Current
 勾選缺口後按 Preview 查看建議棋路。按 Add 儲存，或選 Add & practice 儲存後只練勾選的回應。
 切到其他分支或棋譜時，原本勾選的缺口會清除。若儲存時斷線，按 **Retry same save** 可重送同一份計畫。
 刪除走法時，該步與後續分支會立即從畫面移除；底部的 [Undo](assets/repertoire-undo.png) 可立即還原。Ctrl+Z（Mac 為 ⌘Z）可逐一收回剛才的改動，包括走法、刪除、註解、箭頭和停用。
-點棋譜名稱旁的小樹圖開啟 [Atlas](assets/repertoire-atlas.png)。選定起始局面以外的棋步後，可以在 Whole repertoire 和 Current position 間切換，查看最多五個主要分支、Preparation index 與 Replies、Reach、Depth、Consistency、Ease 五項雷達圖；切換範圍會立即更新。Consistency、Ease 沒有可比較局面時顯示破折號。learned 為已熟練的招法比例，尚未練習時顯示破折號。
+點棋譜名稱旁的小樹圖開啟 [Atlas](assets/repertoire-atlas.png)。選定起始局面以外的棋步後，可以在 Whole repertoire 和 Current position 間切換，查看最多五個主要分支、Preparation index 與 Replies、Reach、Depth、Consistency、Ease 五項雷達圖；切換範圍會立即更新。Consistency、Ease 沒有可比較局面時顯示破折號。moves 只算自己的招法，recall 與 Library 相同。
 若只想練目前分支，在 Atlas 選 Current position → Train，或從棋步選單選 Train this branch。
 走法、註解和箭頭會先存在這台裝置，沒有連線時也能編輯，連上後自動儲存。改名儲存失敗時，可在原對話框重試。
 
@@ -117,7 +117,7 @@ With White／With Black 指對手的執子方。從 Scout 開啟 Analyze 時，�
 點開局條的第一步可篩選路線，按 All 還原。用右側棋盤檢查選中的路線，再用 Add to prep 選目標棋譜。
 
 共享棋譜中，從 More → Activity，查看修改者、時間與受影響的棋步；未讀修改的棋步旁會有小點。
-按棋步跳到局面，確認後用 Mark read 清除標記。擁有者可按 Restore edit 還原近期樹狀編輯；
+按棋步跳到局面，確認後用 Mark read 清除標記。擁有者可收回近期的編輯：Bring back 找回刪掉的棋步，Remove these moves 移除那次加入的棋步；
 遇到同一內容後來又被修改、或新增後續走法時，需先處理較新的操作。還原不包含訓練紀錄。
 
 選棋步後，從 More → Discuss position 就目前局面留言、回覆或 Resolve；所有能讀取該棋譜的登入成員都能參與。

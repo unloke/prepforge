@@ -116,8 +116,8 @@ reviews and observed likes. Earlier course-clarity labels are not repertoire
 quality labels and cannot validate this move-only profile. High likes are
 positive-unlabeled reception evidence; low or missing likes remain unknown.
 
-The **learned** percentage counts mastered moves among enabled own-side moves.
-A dash means no moves have been trained. Shared repertoires and public links
-omit this personal metric.
+Move counts are the player's own enabled moves, one per position, as in the
+Library. **Recall** is the Library's figure for the whole repertoire; shared
+repertoires, public links and a single branch omit it.
 
 [Migration 8e4a6c2d0f91](../migrations/versions/8e4a6c2d0f91_position_discussions.py) introduced position discussions.

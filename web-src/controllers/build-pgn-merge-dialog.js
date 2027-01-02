@@ -4,8 +4,8 @@
 import { showInputModal } from "../core/modals.js";
 import { buildState } from "../core/state.js";
 import { setStatus } from "../core/api.js";
-import { buildProvisionalNode, isBuildReadOnly, queueBuildAdd, renderBuilderTree, setBuildSync } from "../build-entry.js";
-import { commitPendingUndos } from "../undo.js";
+import { hooks } from "../core/hooks.js";
+import { buildProvisionalNode, isBuildReadOnly, queueBuildAdd, pushBuildEdit, renderBuilderTree, setBuildSync } from "../build-entry.js";
 import { readTextFile } from "../read-text-file.js";
 import { persistence } from "../core/app-context.js";
 import { planPgnMerge, pgnMergeSummary } from "../build-pgn-merge.js";
@@ -19,9 +19,11 @@ export function applyPgnMergePlan(plan) {
   for (const move of plan.moves) {
     const parent = move.parentId ? buildState.buildNodeById.get(move.parentId) : added[move.parentIndex];
     const node = buildProvisionalNode(parent, move.uci, move.after);
-    queueBuildAdd(node);
-    added.push(node);
+    added.push(queueBuildAdd(node).shown);
   }
+  // One Ctrl/Cmd+Z takes the lines back: each first move, and its line with it.
+  const firsts = added.filter((_, i) => plan.moves[i].parentId).map((node) => node.id);
+  if (firsts.length) pushBuildEdit({ op: { do: "add", id: firsts[0], repertoire_id: buildState.build.repertoire_id }, inverse: [], also: firsts.slice(1) });
   return added;
 }
 
@@ -86,11 +88,11 @@ export async function promptBuildPgnMerge() {
       if (!planned.ok) throw new Error(planned.error);
       if (planned.moves.length) {
         // A delete still inside its undo window has left the tree but not the
-        // outbox. Close the windows first so those deletes flush before these
+        // outbox. Close its card first so the delete flushes before these
         // adds, as onBuildBoardMove does for a replayed move: otherwise the
         // server merges a re-added move into the node about to be deleted.
-        commitPendingUndos();
-        applyPgnMergePlan(planned);
+        buildState.buildUndoCard?.();
+        planned.first = applyPgnMergePlan(planned)[0];
       }
       close(planned);
     },
@@ -100,6 +102,8 @@ export async function promptBuildPgnMerge() {
     renderBuilderTree();
     setBuildSync("dirty");
     scheduleBuildFlush();
+    // The board goes to the first new move, its line unfolded, so they are in sight.
+    await hooks.build.selectBuildNode(plan.first.id, { revealSelection: true });
   }
   setStatus(pgnMergeSummary(plan));
 }

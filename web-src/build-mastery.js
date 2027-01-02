@@ -22,19 +22,6 @@ export function masteryOf(buildState, nodeId) {
   return held.byNode.get(nodeId) || "untrained";
 }
 
-// Whether a move is learned: mastered, also when its next review is due.
-export function isLearned(buildState, nodeId) {
-  return masteryOf(buildState, nodeId) === "mastered" || !!buildState.buildMastery?.solid.has(nodeId);
-}
-
-// Views beside the tree that read the colour (the Atlas) hear when new colour
-// lands. Returns the unsubscribe.
-const listeners = new Set();
-export function onMasteryLanded(listener) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
 // deps: api, appState, buildState, repaint() (called once new colour lands).
 // refresh() asks for the colour of the tree buildState.build holds, at most one
 // request at a time: a refresh during a request asks once more after it. Every
@@ -78,10 +65,8 @@ export function createBuildMastery({ api, appState, buildState, repaint }) {
         repertoireId: reply.repertoire_id,
         revision: reply.revision,
         byNode: new Map(nextEntries),
-        solid: new Set(reply.solid),
       };
       if (changed) repaint();
-      for (const listener of [...listeners]) listener();
     } while (again);
   }
 

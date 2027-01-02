@@ -49,8 +49,8 @@ import { bindCommandPalette, closePalette, createPalette, dismissTransientOverla
 import { BUILD_DOCK_TABS, buildDockFolded, buildDockTab, buildProvisionalNode,
   isBuildReadOnly, explorerDrawerOpen, explorerEvalEngine, undoBuildEdit, queueBuildAdd,
   reloadOpenBuildTree, renderBuilderTree, renderBuildSync, setBuildInspector, setBuildSync,
-  setBuildView, setExplorerDb, startBuildLive, buildView, explorerDb, storedBuildDockTab } from "./build-entry.js";
-import { resolveBuildId } from "./build-ops.js";
+  setBuildView, setExplorerDb, showBuildNodeLabel, startBuildLive, buildView, explorerDb, storedBuildDockTab } from "./build-entry.js";
+import { hasPendingBuildOpsFor, resolveBuildId } from "./build-ops.js";
 
 import { paintDockOptions } from "./dock-options.js";
 
@@ -61,7 +61,7 @@ import { storedSession } from "./controllers/session-store.js";
 import { FILTERS_FROM, LIBRARY_REGIONS } from "./views/library-regions.js";
 import { clearTeamDetail, loadTeamsWithShell } from "./views/teams-loading.js";
 import { acceptRepertoireListing, cachedRepertoireList, finishRepertoireDelete, ownRepertoire, refreshRepertoireListing } from "./repertoire-listing.js";
-import { LAST_BUILD_KEY, readLayoutPref } from "./build-layout-prefs.js";
+import { LAST_BUILD_KEY, buildPlace, readLayoutPref, startDraft } from "./build-layout-prefs.js";
 import { retryTrainEntry, trainRouteMatches } from "./train-route-failure.js";
 
 import { START_FEN, files, appState, analysisState, buildState, replayState, teamsState, trainState, boards, notices } from "./core/state.js";
@@ -71,7 +71,7 @@ import { applyAllAppearancePrefs, loadPrefs, pref, syncThemeToggle, toggleTheme 
 import { applyTheme } from "./theme.js";
 import { enterOnce, settleEntrances } from "./list-enter.js";
 import { showConfirmModal, showInputModal } from "./core/modals.js";
-import { isPopoverOpen } from "./core/dialog.js";
+import { closeOverlayOnBack, isPopoverOpen } from "./core/dialog.js";
 import { openOverflowMenu } from "./core/overflow-menu.js";
 import { hooks } from "./core/hooks.js";
 import { PIECE_SETS, PIECE_STYLE_KEY, boardInfo, isPromotionMove, legalMoveFor, legalTargetsFrom,
@@ -383,6 +383,8 @@ async function openBuildRepertoire() {
       if (buildState.buildLoading && !buildState.buildLoadTarget && appState.currentView !== "build") setBuildLoading(false);
       return;
     }
+    // A repertoire being started is still on its screen.
+    if (listing && startDraft()) return buildState.buildLoading ? setBuildLoading(false) : paintBuildEmpty();
     const reps = (listing || []).filter((rep) => !appState.pendingRepDeletes.has(String(rep.id)));
     const last = readLayoutPref(LAST_BUILD_KEY);
     id = (reps.find((rep) => String(rep.id) === last) || reps[0])?.id;
@@ -660,9 +662,8 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
   // Picking a repertoire is navigation; a URL restore must not push over its entry.
   workspaceNavigationSeq += 1;
   if (!workspaceUrlReady) navigatedDuringBoot = true;
-  // Switching repertoires replaces the local Build tree — flush pending moves of
-  // the current one first so they aren't dropped. An optional `nodeId` opens the
-  // builder at that position (Analyze's "Open repertoire" link).
+  // An optional `nodeId` opens the builder at that position (Analyze's "Open
+  // repertoire" link); without one it opens where the player last stood in it.
   // The Repertoire view opens NOW with a skeleton; the tree fills in when the
   // load lands (it used to sit on the previous page for seconds).
   const loadSeq = ++buildLoadSeq;
@@ -671,12 +672,15 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
   // previous tree, so a route back to that tree must not read as "already open".
   buildState.buildLoadTarget = repertoireId;
   buildState.buildFailed = false;
-  const path = fromUrl ? parseWorkspaceLocation(window.location.href).node : null;
+  const path = (fromUrl && parseWorkspaceLocation(window.location.href).node) || buildPlace(repertoireId);
   setBuildLoading(true);
   if (!fromUrl) syncWorkspaceUrl({ push: true });
   let request = null;
   try {
-    await hardFlushBuild();
+    // Unsaved moves are on the device under their own repertoire, so a save that
+    // fails keeps no other repertoire shut. This one's go first: its tree then
+    // comes back with them.
+    if (hasPendingBuildOpsFor(repertoireId)) await settleBuildOutbox();
     if (loadSeq !== buildLoadSeq) return;
     appState.sharedToken = null;
     request = new AbortController();
@@ -709,7 +713,10 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
       && String(loc.repertoireId) === String(repertoireId)) {
       syncWorkspaceUrl();
     }
-    if (!buildState.buildFailed || error.authRequired) setStatusError(error.message);
+    if (!buildState.buildFailed || error.authRequired) {
+      const asked = [...(appState.repertoireList || []), ...(appState.sharedRepertoireList || [])].find((rep) => String(rep.id) === String(repertoireId));
+      setStatusError(`${asked ? `Couldn't open ${asked.name}: ` : ""}${error.message}`);
+    }
   } finally {
     if (buildState.buildLoadRequest === request) buildState.buildLoadRequest = null;
   }
@@ -731,6 +738,8 @@ function setBuildLoading(on, { restore = true } = {}) {
     const node = buildState.buildNodeById.get(buildState.buildCurrentNodeId);
     if (node && boards.build) {
       const info = localBoardInfo(node.fen);
+      boards.build.setOrientation(buildState.build?.color === "black" ? "black" : "white");
+      showBuildNodeLabel(node);
       boards.build.setPosition({ fen: node.fen, legalMoves: info.legal_moves, lastMove: node.uci });
       boards.build.setAnnotations(node.arrows || [], node.circles || []);
     }
@@ -740,7 +749,10 @@ function setBuildLoading(on, { restore = true } = {}) {
     return;
   }
   if (boards.build) {
-    boards.build.setPosition({ fen: boards.build.fen, legalMoves: [], lastMove: null });
+    // Another repertoire's position is not this one's, turned round or not.
+    const same = String(buildState.build?.repertoire_id) === String(buildState.buildLoadTarget);
+    if (!same) showBuildNodeLabel(null);
+    boards.build.setPosition({ fen: same ? boards.build.fen : START_FEN, legalMoves: [], lastMove: null, back: true });
     boards.build.setAnnotations([], []);
     const side = loadingSide(buildState.buildLoadTarget, appState.repertoireList);
     if (side) boards.build.setOrientation(side);
@@ -943,8 +955,7 @@ function closeOpenBuild() {
     boards.build.setPosition({ fen: START_FEN, legalMoves: localBoardInfo(START_FEN).legal_moves, lastMove: null });
     boards.build.setAnnotations([], []);
   }
-  document.getElementById("build-board-label").textContent = "";
-  document.getElementById("build-head-ply").textContent = "";
+  showBuildNodeLabel(null);
   renderBuildRepHeader();
   renderBuilderTree();
   renderBuildSync();
@@ -1415,6 +1426,7 @@ function bindEvents() {
     editBuildNote: (id) => buildLazy.current?.handleNodeContextAction("add_comment", id) });
   bindCommandPalette();
   installMoveLinks({ selectBuildNode, selectAnalysisNode, playAnalysisLine: viaAnalyzeSession("playAnalysisLine") });
+  closeOverlayOnBack();
   window.addEventListener("popstate", (event) => {
     if (!lowerSheetOnBack(event.state)) void handleWorkspacePopstate();
   });
@@ -1460,7 +1472,7 @@ function bindEvents() {
     // Ctrl/Cmd+Z takes back the last change made here.
     if (view === "build" && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
       event.preventDefault();
-      return void undoBuildEdit();
+      return void (buildState.build ? undoBuildEdit() : hooks.startKey?.(view, "takeBack"));
     }
     // Every key below is a bare (or Shift) press. With Ctrl, Cmd or Alt held it is
     // the browser's: Ctrl/Cmd+F finds in the page, Alt+← goes back. AltGr (which
@@ -1470,6 +1482,15 @@ function bindEvents() {
     // there: Analyze and Build each have one; every other view has none, so ← →
     // must do nothing on it. This handler lives on the document, so it cannot be
     // released with a view; the view name is the guard instead.
+    // The New screen has a line of its own to walk.
+    if ((view === "build" && !buildState.build && !buildState.buildLoading) || (view === "dashboard" && document.getElementById("view-dashboard").hasAttribute("data-start"))) {
+      const key = { ArrowLeft: "stepBack", ArrowRight: "stepForward" }[event.key];
+      if (key) {
+        event.preventDefault();
+        hooks.startKey?.(view, key);
+      }
+      if (view === "dashboard" || key) return;
+    }
     // Shift+← / Shift+→ in Analyze: the previous / next key moment (the review bar).
     if (view === "analyze" && event.shiftKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
       event.preventDefault();
@@ -1588,7 +1609,7 @@ async function init() {
   });
   hooks.build = {
     get view() { return buildView; },
-    selectBuildNode, scheduleBuildFlush, setBuildSync,
+    selectBuildNode, onBuildBoardMove, scheduleBuildFlush, setBuildSync,
     get session() { return buildLazy.current; },
     get coverageView() { return coverageEntry?.coverageView; },
     ensureBuildView, paintExplorerEvals, paintInspectorScope, refreshExplorerPanel,

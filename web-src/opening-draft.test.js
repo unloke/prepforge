@@ -108,3 +108,11 @@ it("the built-in book names a move by where it is, never by a line further on", 
   expect(row.name).toMatch(/Sicilian/);
   expect(row.name).not.toMatch(/Najdorf/);
 });
+
+it("takes up a draft left earlier, a step back at a time", () => {
+  const draft = createDraft("white");
+  draft.load(["d4", "d5", "c4"]);
+  expect(draft.name).toBe("Queen's Gambit");
+  draft.back();
+  expect(draft.step.sans).toEqual(["d4", "d5"]);
+});

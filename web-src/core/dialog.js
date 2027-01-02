@@ -41,6 +41,38 @@ function restore(opener) {
   if (opener?.isConnected && opener !== document.body && opener.getClientRects().length) opener.focus({ preventScroll: true });
 }
 
+// The browser's Back (a phone's back gesture too) puts away what is open over the
+// page, a menu before the dialog under it, and leaves the page where it is: the step
+// back is stepped forward again, so no history entry is ever added for a dialog.
+const openDialogs = [];
+const overlayUrls = new WeakMap(); // the address each was opened at
+const topOverlay = () => [...document.querySelectorAll(":popover-open")].filter((el) => el.popover === "auto").at(-1) || openDialogs.at(-1);
+const RETURN_MS = 500;
+export function closeOverlayOnBack(win = window) {
+  let returning = null, timer = 0;
+  win.addEventListener("popstate", (event) => {
+    if (returning) {
+      const arrived = win.location.href === returning;
+      returning = null;
+      win.clearTimeout(timer);
+      if (arrived) event.stopImmediatePropagation();
+      return;
+    }
+    const top = topOverlay();
+    if (!top || overlayUrls.get(top) === win.location.href) return;
+    event.stopImmediatePropagation();
+    returning = overlayUrls.get(top);
+    if (top.matches("dialog")) top.close();
+    else top.hidePopover();
+    win.history.go(1);
+    // There was nothing ahead (Forward was pressed): this page is the one asked for.
+    timer = win.setTimeout(() => {
+      returning = null;
+      win.dispatchEvent(new PopStateEvent("popstate", { state: win.history.state }));
+    }, RETURN_MS);
+  }, true);
+}
+
 // Opens `dialog` modally and returns close(). Escape and a backdrop press call
 // `onDismiss` (default: close). `keep` leaves a static dialog in the document.
 export function openModal(dialog, { initialFocus = null, onDismiss = null, keep = false } = {}) {
@@ -61,6 +93,7 @@ export function openModal(dialog, { initialFocus = null, onDismiss = null, keep 
   const finish = ({ restoreFocus }) => {
     if (done) return false;
     done = true;
+    openDialogs.splice(openDialogs.indexOf(dialog), 1);
     dialog.removeEventListener("pointerdown", onPointerDown);
     dialog.removeEventListener("click", onClick);
     dialog.removeEventListener("close", onNativeClose);
@@ -80,6 +113,8 @@ export function openModal(dialog, { initialFocus = null, onDismiss = null, keep 
   dialog.addEventListener("click", onClick);
   dialog.addEventListener("close", onNativeClose);
   dialog.showModal();
+  openDialogs.push(dialog);
+  overlayUrls.set(dialog, globalThis.location?.href);
   const focus = typeof initialFocus === "function" ? initialFocus() : initialFocus;
   focus?.focus({ preventScroll: true });
   function close({ restoreFocus = true } = {}) {
@@ -143,6 +178,7 @@ export function openPopover(el, { opener = null, onClose = null } = {}) {
   };
   el.addEventListener("toggle", onToggle);
   const entry = { opener };
+  overlayUrls.set(el, globalThis.location?.href);
   if (opener?.contains) popoverOpeners.set(el, entry);
   try {
     el.showPopover(opener ? { source: opener } : undefined);

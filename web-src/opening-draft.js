@@ -127,6 +127,8 @@ export function createDraft(side) {
       return true;
     },
     back() { if (draft.begun) steps.pop(); },
+    // The moves of a draft left earlier, a step each.
+    load(sans) { sans.forEach((_, i) => steps.push(offer(sans.slice(0, i + 1)))); },
   };
   steps = [offer([])];
   return draft;
