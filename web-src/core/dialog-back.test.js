@@ -1,6 +1,6 @@
 // Back puts away what is open over the page and leaves the page where it is.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { closeOverlayOnBack, openPopover } from "./dialog.js";
+import { backCloses, closeOverlayOnBack, openPopover } from "./dialog.js";
 
 let menus, win, page;
 beforeEach(() => {
@@ -46,6 +46,16 @@ describe("Back with a menu open", () => {
     win.queue.length = 0;
     win.late();
     expect(page).toHaveBeenCalledOnce();
+  });
+
+  it("closes the phone's Menu bar or sheet the same way", () => {
+    const bar = {}, close = vi.fn(() => backCloses(bar, null));
+    backCloses(bar, close);
+    win.go(-1);
+    win.queue.shift()();
+    expect([close.mock.calls.length, win.at, page.mock.calls.length]).toEqual([1, 1, 0]);
+    win.go(-1);
+    expect([win.at, page.mock.calls.length]).toEqual([0, 1]);
   });
 
   it("leaves Back alone with nothing open", () => {
