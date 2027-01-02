@@ -533,7 +533,7 @@ export function createBuildView({
   function followCurrentMove(container, renderer) {
     const follow = () => {
       const current = container.querySelector(".mtree .mtree-move.is-current");
-      if (current) renderer.scrollIntoViewWithin(container, current);
+      if (current) renderer.scrollIntoViewWithin(container, current, 76); // the next three rows stay in sight
     };
     if (typeof requestAnimationFrame !== "function") return follow();
     cancelAnimationFrame(followFrame);

@@ -174,10 +174,9 @@ export function createMoveTreeRenderer() {
 
   // Brings el into view inside the nearest box that scrolls: the container itself, or
   // (when the container grows with its content, as the phone layout lets it) the panel
-  // around it, with the next rows still in sight past it. A one-line strip (the
+  // around it, with `aheadPx` of what follows in sight past it. A one-line strip (the
   // phone's sticky move strip) only centres el.
-  const AHEAD_PX = 76; // three rows
-  function scrollIntoViewWithin(container, el) {
+  function scrollIntoViewWithin(container, el, aheadPx = 0) {
     if (!container || !el) return;
     if (container.scrollWidth > container.clientWidth + 1) {
       const cRect = container.getBoundingClientRect();
@@ -208,7 +207,7 @@ export function createMoveTreeRenderer() {
     if (!box || box === document.body || box === document.documentElement) return;
     const cRect = box.getBoundingClientRect();
     const eRect = el.getBoundingClientRect();
-    const ahead = Math.min(AHEAD_PX, Math.max(0, (cRect.height - eRect.height) / 3));
+    const ahead = Math.min(aheadPx, Math.max(0, (cRect.height - eRect.height) / 3));
     const overTop = eRect.top - ahead - cRect.top;
     const overBottom = eRect.bottom + ahead - cRect.bottom;
     if (overTop >= 0 && overBottom <= 0) return;

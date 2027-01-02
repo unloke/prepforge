@@ -624,11 +624,11 @@ function switchView(name, { fromUrl = false, blank = false } = {}) {
       .catch(() => { /* best-effort */ });
   }
   // Entering dashboard loads the chunk; signed-in users refresh counters, except a
-  // boot restore of the view loadSignedInWorkspace just loaded. Moves flush first.
+  // boot restore of the view loadSignedInWorkspace just loaded. Moves and answers go first.
   if (name === "dashboard") {
     ensureDashboardView().catch(() => {});
     if (appState.signedIn && !(fromUrl && previousView === name)) {
-      settleBuildOutbox().then(() => loadDashboard())
+      Promise.all([settleBuildOutbox(), trainState.trainSync.pending.length ? flushTrainSync() : null]).then(() => loadDashboard())
         .catch(() => { /* counters refresh is best-effort */ });
     }
   }

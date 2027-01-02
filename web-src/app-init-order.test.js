@@ -309,7 +309,8 @@ describe("switchView does not re-read a view it is already on", () => {
     // The guard is on the signed-in refresh only: a click passes fromUrl false
     // and an arrival from another view passes a different previousView, so both
     // reach settleBuildOutbox → loadDashboard.
-    expect(branch).toMatch(/settleBuildOutbox\(\)\.then\(\(\) => loadDashboard\(\)\)/);
+    // Edits and answers go first, or the counts would read from before them.
+    expect(branch).toMatch(/settleBuildOutbox\(\), .*flushTrainSync\(\) : null\]\)\.then\(\(\) => loadDashboard\(\)\)/);
     expect(branch).toMatch(/ensureDashboardView\(\)\.catch\(\(\) => \{\}\);/);
   });
 });
