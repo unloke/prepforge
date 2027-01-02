@@ -668,10 +668,12 @@ export function scoutDisplayDistribution(node, moveDistribution, { limit = 4 } =
 }
 
 // A row is its line on one line. Several lines share a long opening, so the end,
-// where they differ, always shows and the start gives way.
+// where they differ, always shows and the start gives way. The end opens on a White
+// move, so its number never repeats the one before it ("4. Nxd4 4... Nf6").
 const ROW_TAIL_PLIES = 3;
 function scoutRowMovesHtml(line, oppColor) {
-  const cut = Math.max(0, line.sans.length - ROW_TAIL_PLIES);
+  const last = Math.max(0, line.sans.length - ROW_TAIL_PLIES);
+  const cut = last - (last % 2);
   const part = (from, to) => moveLineHtml(START_FEN, line.sans.slice(0, to), line.ucis, { focusable: false, from, yours: oppColor === "white" ? 1 : 0 });
   return html`${cut ? html`<span class="scout-line-head">${part(0, cut)}</span>` : ""}<span class="scout-line-tail">${part(cut, line.sans.length)}</span>`;
 }
@@ -733,7 +735,8 @@ function mostPlayedRows(openingLines, games, myLookups, oppColor) {
   return (fitting.length ? fitting : played)
     .sort((a, b) => b.games - a.games)
     .slice(0, PLAN_ROWS)
-    .map(({ ucis, sans }) => ({ ucis, sans, prepCategory: "main", personalModel: { reachPct: playedChance(games, ucis, oppColor) * 100, played: true } }));
+    .map(({ ucis, sans }) => ({ ucis, sans, prepCategory: "main", personalModel: { reachPct: playedChance(games, ucis, oppColor) * 100, played: true } }))
+    .sort((a, b) => b.personalModel.reachPct - a.personalModel.reachPct);
 }
 
 export function buildScoutSectionReport(
@@ -1019,7 +1022,9 @@ export async function handleScoutResultsClick(event, ctx) {
     const rowKind = analyzeBtn.dataset.rowKind || "line";
     const idx = parseInt(analyzeBtn.dataset.rowIdx, 10);
     const line = resolveRow(state, rowKind, color, idx);
-    if (line) callbacks.scoutAnalyzeLine(line, color, state.username);
+    // On the move its board shows, not back at the start.
+    const shown = ctx.getSideEl?.()?.querySelector?.(".scout-board-nav .is-current")?.dataset.ply;
+    if (line) callbacks.scoutAnalyzeLine(line, color, state.username, Number(shown ?? line.ucis?.length));
     return;
   }
 

@@ -1,3 +1,4 @@
+import { openingBook, positionOf } from "../opening-draft.js";
 import { continuedElsewhere, isBuildNodeOff } from "../build-ops.js";
 import { html } from "../html.js";
 import { buildRole } from "../share-roles.js";

@@ -61,12 +61,13 @@ function preparedPlies(moves, reps, side) {
 }
 
 // What the repertoires of `side` play in a position, as { uci, san }: the main line's
-// move where they hold several. Null off the book, or when it is not that side's move.
-export function preparedMove(fen, reps, side) {
+// move where they hold several, or `played`, the one the game went on with, when it is
+// among them. Null off the book, or when it is not that side's move.
+export function preparedMove(fen, reps, side, played = null) {
   if (!fen || !reps.length || fen.split(" ")[1] !== side?.[0]) return null;
   const key = prepKey(fen);
   const moves = reps.flatMap((rep) => rep.color === side ? (positions(rep).get(key) || []).flatMap((entry) => entry.moves) : []);
-  const own = moves.find(({ child }) => child.is_mainline) || moves[0];
+  const own = (played && moves.find(({ child }) => child.uci === played)) || moves.find(({ child }) => child.is_mainline) || moves[0];
   return own ? { uci: own.child.uci, san: own.san } : null;
 }
 

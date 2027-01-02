@@ -214,6 +214,18 @@ describe("interactive lanes", () => {
     expect(retry.snapshot().error).toBeUndefined();
   });
 
+  it("asks again, and says nothing, when its worker was closed to make room", async () => {
+    const lease = store.acquire(A, { depth: 16, multipv: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    workers[0].fail("Browser engine closed");
+    await vi.advanceTimersByTimeAsync(60);
+    expect(lease.snapshot().error).toBeUndefined();
+    expect(workers).toHaveLength(2);
+    workers[1].finish(16);
+    await vi.advanceTimersByTimeAsync(60);
+    expect(lease.snapshot()).toMatchObject({ current_depth: 16 });
+  });
+
   it("a released lease's waiter resolves null instead of hanging", async () => {
     const lease = store.acquire(A, { depth: 16, multipv: 2 });
     const waiting = lease.until();

@@ -129,7 +129,7 @@ export async function importLatestGame(game, { handoff = latestGameHandoff(), pr
 // Practice game): Analyze takes the PGN as its new source, shows it from the
 // player's side and runs the review. `failure` is the line shown when the PGN
 // does not load; `loading` the status while the review runs.
-export async function openAnalyzeGame({ pgn, orientation = "white", failure, loading }) {
+export async function openAnalyzeGame({ pgn, orientation = "white", initialPly = 0, failure, loading }) {
   const owner = currentOwnerId(), generation = appState.ownerGeneration;
   const sourceSeq = invalidateAnalysisSource();
   const isCurrent = () => sourceSeq === analysisRecallSeq && owner === currentOwnerId() && generation === appState.ownerGeneration;
@@ -145,7 +145,7 @@ export async function openAnalyzeGame({ pgn, orientation = "white", failure, loa
     if (!isCurrent()) return;
     if (!loaded) { setStatusError(failure); return; }
     setStatus(loading);
-    await runAnalysis();
+    await runAnalysis({ initialPly });
   } catch (error) {
     if (isCurrent()) setStatusError(error.message);
   }

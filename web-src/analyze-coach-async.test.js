@@ -35,7 +35,7 @@ const read = (fen, depth = 16, lines = 2, topUci = "d2d4") => ({
   pvs: Array.from({ length: lines }, (_, i) => ({ score_cp: 20 - i, pv_uci: [i ? "g1f3" : topUci], pv_san: [i ? "Nf3" : "d4"] })),
 });
 
-function harness({ reviewed = true, saved = { classification: "good" }, book = [] } = {}) {
+function harness({ reviewed = true, saved = { classification: "good" }, settled = null, book = [] } = {}) {
   let view = "analyze";
   let gameOver = null;
   const moduleGate = deferred();
@@ -56,7 +56,7 @@ function harness({ reviewed = true, saved = { classification: "good" }, book = [
     renderCoachProse: render, maiaAnalysisEnabled: () => false,
     COACH_MIN_REUSE_DEPTH: 10, BETTER_ARROW_GRADES,
     localBoardAfterMove,
-    COACH_RAPID_STEP_MS: 120, COACH_RAPID_SETTLE_MS: 160, noteTriedGrade, noteUngraded,
+    COACH_RAPID_STEP_MS: 120, COACH_RAPID_SETTLE_MS: 160, noteTriedGrade, noteUngraded, gradedBefore: () => settled, playedNext: () => null,
     renderInstantCoach: vi.fn(), preparedReply: () => book[0] || null, onBookArrival: (say) => { book.arrive = say; },
   };
   const start = source.indexOf("class PositionCoach {");
@@ -73,7 +73,7 @@ function harness({ reviewed = true, saved = { classification: "good" }, book = [
       forced: false,
       classification: { code: x.beforeEval.lines[0]?.uci === x.uci ? "best" : "mistake" },
     }),
-    applySavedGrade: () => {},
+    applySavedGrade: (f, code) => { f.classification = { code }; },
     buildCommentary: (f, { selfSide }) =>
       ({ prose: f.opponentRead ? `Read for ${selfSide} on ${f.fenAfter}` : `Engine verdict on ${f.fenAfter}` }),
   };
@@ -104,6 +104,16 @@ describe("PositionCoach async continuation ownership", () => {
     await Promise.resolve();
     expect(paint).toHaveBeenCalledOnce();
   });
+  it("keeps the grade a variation move was first given", async () => {
+    const h = harness({ saved: null, settled: "mistake" });
+    h.moduleGate.resolve({ ...h.mod, buildMoveFeatures: (x) => ({ ...h.mod.buildMoveFeatures(x), classification: { code: "inaccuracy" } }), buildCommentary: (f) => ({ prose: f.classification.code }) });
+    const pending = h.coach._run(h.coach.fen);
+    await vi.waitFor(() => expect(h.store.acquire).toHaveBeenCalled());
+    h.answerAll();
+    await pending;
+    expect(h.render).toHaveBeenCalledWith({ prose: "mistake" });
+  });
+
   it("produces commentary for a terminal draw without waiting on a nonexistent after PV", async () => {
     const h = harness();
     h.terminal({ kind: "draw", winner: null });

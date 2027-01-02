@@ -334,9 +334,26 @@ describe("the opponent's move, read for the user", () => {
   });
 });
 
+describe("a piece taken only for a moment", () => {
+  it("is taken, not won, when the line gives it back", () => {
+    const f = scenario({
+      fen: "r1bqk2r/pppp1ppp/2n5/8/1bBPn3/2N2N2/PP3PPP/R1BQ1RK1 b kq - 1 8", san: "Bxc3", best: "Bxc3", before: 30, after: 39, ply: 16,
+      playedLine: ["d5", "Bf6", "Re1", "Ne7", "Rxe4", "d6", "h4", "h6"],
+    });
+    const { prose } = buildOpponentCommentary(f, { selfSide: "white" });
+    expect(prose).toContain("8...Bxc3 takes your knight on c3");
+    expect(prose).not.toContain("wins");
+  });
+});
+
 describe("bucket", () => {
   it("maps win% to the standing scale", () => {
-    expect([90, 70, 60, 50, 40, 20, 5].map(bucket)).toEqual([3, 2, 1, 0, -1, -2, -3]);
+    expect([90, 70, 60, 50, 40, 30, 5].map(bucket)).toEqual([3, 2, 1, 0, -1, -2, -3]);
+  });
+
+  it("puts +1.8 at clearly better and +3.3 at winning", () => {
+    const win = (pawns) => 100 / (1 + Math.exp(-0.368208 * pawns));
+    expect([0.5, 1.1, 1.8, 3.3].map((p) => bucket(win(p)))).toEqual([0, 1, 2, 3]);
   });
 });
 

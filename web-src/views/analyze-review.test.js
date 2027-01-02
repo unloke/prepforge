@@ -334,7 +334,7 @@ describe("preparation exercises", () => {
     expect(h.bar.innerHTML).toContain("d3 is a prepared move");
     expect(h.bar.innerHTML).not.toContain("best move");
     expect(h.renderBoard).toHaveBeenCalledWith(expect.objectContaining({ lastMove: "d2d3", badge: expect.objectContaining({ classification: "best" }) }));
-    await vi.advanceTimersByTimeAsync(700);
+    await vi.advanceTimersByTimeAsync(3200);
     await tick();
     expect(h.bar.innerHTML).toContain("Practice complete");
     expect(h.bar.innerHTML).toContain('data-state="done"');
@@ -374,7 +374,7 @@ describe("session progression and cancellation", () => {
     expect(h.bar.innerHTML).toContain('aria-valuenow="1"');
     expect(h.bar.innerHTML).not.toContain('aria-label="White to move"');
     expect(h.bar.innerHTML).not.toContain("Nf3 · 1 / 2");
-    await vi.advanceTimersByTimeAsync(700);
+    await vi.advanceTimersByTimeAsync(3200);
     await tick();
     expect(h.calls.select).toEqual(["m2", "m6"]);
     expect(h.bar.innerHTML).toContain('aria-label="White to move"');
@@ -384,7 +384,7 @@ describe("session progression and cancellation", () => {
 
     h.review.tryReviewMove("b5c6", GAME[6].fen_before);
     expect(h.bar.innerHTML).toContain("Bxc6 is the best move");
-    await vi.advanceTimersByTimeAsync(700);
+    await vi.advanceTimersByTimeAsync(3200);
     await tick();
     expect(h.bar.innerHTML).toContain("Practice complete");
     expect(h.bar.innerHTML).toContain('data-state="done"');
@@ -400,7 +400,7 @@ describe("session progression and cancellation", () => {
     h.at("root", 0);
     await h.click("retry");
     h.review.tryReviewMove("d2d4", GAME[2].fen_before);
-    await vi.advanceTimersByTimeAsync(700);
+    await vi.advanceTimersByTimeAsync(3200);
     await tick();
     await h.click("back-analysis");
     expect(h.calls.show).toContain(3);
@@ -441,7 +441,7 @@ describe("session progression and cancellation", () => {
     expect(h.bar.innerHTML).toContain("d4 is the best move");
     expect(h.review.tryReviewMove("e2e4", GAME[2].fen_before)).toBe(true);
     expect(childCount()).toBe(1);
-    await vi.advanceTimersByTimeAsync(700);
+    await vi.advanceTimersByTimeAsync(3200);
     await tick();
     expect(h.bar.innerHTML).toContain("Practice complete");
     expect(h.review.tryReviewMove("d2d4", GAME[2].fen_before)).toBe(true);
@@ -454,7 +454,7 @@ describe("session progression and cancellation", () => {
     h.at("root", 0);
     await h.click("retry");
     h.review.tryReviewMove("d2d4", GAME[2].fen_before);
-    await vi.advanceTimersByTimeAsync(700);
+    await vi.advanceTimersByTimeAsync(3200);
     await tick();
     expect(h.bar.innerHTML).toContain("Practice complete");
     expect(h.view.dataset.reviewBlind).toBe("1");

@@ -68,6 +68,14 @@ describe("the move prepared in a position", () => {
     expect(preparedMove(fen("e4 c5"), [GAMBIT], "white")).toBeNull();
     expect(preparedMove(fen("e4 e5"), [GAMBIT], "black")).toBeNull();
   });
+
+  it("is the prepared move the game went on with, where there are several", () => {
+    const two = [GAMBIT, rep(["e2e4", "e7e5", "g1f3"])];
+    const at = new Chess();
+    at.move("e4"); at.move("e5");
+    expect(preparedMove(at.fen(), two, "white", "g1f3")?.san).toBe("Nf3");
+    expect(preparedMove(at.fen(), two, "white", "f1c4")?.san).toBe("f4");
+  });
 });
 
 describe("where the player left their preparation", () => {
