@@ -116,9 +116,8 @@ def dashboard(
         "training_sessions": sessions,
         "due_reviews": due_reviews,
         "due_soon": due_soon,
-        # What a round asks now, as the scheduler picks it: a weak move that
-        # recovered waits for its day, and new moves wait while enough are being learned.
-        "weak": counts.get("weak_now", 0),
+        "weak": weak_now,
+        # New moves wait while enough are being learned.
         "new_moves": min(counts.get("untrained", 0), max(0, MAX_IN_LEARNING - counts.get("in_learning", 0))),
         "streak": streak.as_view(
             settings.get(streak.STREAK_KEY),

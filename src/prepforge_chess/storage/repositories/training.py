@@ -107,11 +107,12 @@ class TrainingRepository(SettingsRepository):
         blocked = blocked.union_all(
             select(nodes.c.id).where(nodes.c.parent_id == blocked.c.id)
         )
-        # srs.is_weak / srs.is_mastered, in SQL.
+        # progress.node_mastery, in SQL: a weak move that recovered waits for its day.
         stability = func.coalesce(tp.c.stability, 0.0)
         is_weak = and_(
             tp.c.attempts >= 2,
             or_(tp.c.state == STATE_RELEARNING, stability < SR_CONFIG.weak_stability_days),
+            or_(tp.c.state != STATE_REVIEW, tp.c.due_at.is_(None), tp.c.due_at <= now),
         )
         is_mastered = and_(tp.c.state == STATE_REVIEW, stability >= SR_CONFIG.mastered_stability_days)
 
@@ -129,11 +130,8 @@ class TrainingRepository(SettingsRepository):
         aggregates = [func.sum(case((state == name, 1), else_=0)).label(name) for name in states]
         aggregates += [func.count().label("trainable"), func.sum(case((is_mastered, 1), else_=0)).label("mastered")]
         if due_until is not None:
-            # What the next round draws from: scheduler._weak_is_urgent and its cap on new moves.
-            asked = or_(tp.c.state != STATE_REVIEW, tp.c.due_at.is_(None), tp.c.due_at <= now)
             aggregates += [func.sum(case((condition, 1), else_=0)).label(name) for name, condition in (
                 ("due_until", state_at(due_until) == "due"),
-                ("weak_now", and_(state == "weak", asked)),
                 ("in_learning", tp.c.state == STATE_LEARNING),
             )]
         # Library groups per repertoire. Dashboard groups the union of
@@ -267,7 +265,7 @@ class TrainingRepository(SettingsRepository):
 
     def load_latest_training_session(
         self,
-        repertoire_id: str,
+        repertoire_ids: List[str],
         owner_user_id: str,
         mode: Optional[TrainingMode] = None,
         scope: Optional[str] = None,
@@ -275,7 +273,7 @@ class TrainingRepository(SettingsRepository):
         stmt = (
             select(t.training_sessions)
             .where(
-                t.training_sessions.c.repertoire_id == repertoire_id,
+                t.training_sessions.c.repertoire_id.in_(repertoire_ids),
                 t.training_sessions.c.owner_user_id == owner_user_id,
             )
             .order_by(t.training_sessions.c.updated_at.desc())
@@ -447,8 +445,19 @@ class TrainingRepository(SettingsRepository):
         return grouped
 
     def archive_repertoire_training(self, conn: Connection, repertoire_id: str) -> None:
-        """Only sessions cascade with the repertoire. Personal cards survive."""
+        """Only sessions cascade with the repertoire. Personal cards survive, and so
+        does a round over every repertoire: it moves to another one it draws on, so
+        its answers still land."""
         ts = t.training_sessions
+        for session, owner in conn.execute(select(ts.c.id, ts.c.owner_user_id).where(
+            ts.c.repertoire_id == repertoire_id, ts.c.scope.in_(("all", "mixed_targets")),
+        )).all():
+            other = conn.scalar(
+                select(t.repertoires.c.id)
+                .where(prep_scope(owner, shared=True), t.repertoires.c.id != repertoire_id)
+                .order_by(t.repertoires.c.id).limit(1))
+            if other is not None:
+                conn.execute(update(ts).where(ts.c.id == session).values(repertoire_id=other))
         sessions_by_owner = conn.execute(
             select(ts.c.owner_user_id, func.count())
             .where(ts.c.repertoire_id == repertoire_id)

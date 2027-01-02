@@ -266,7 +266,7 @@ class TrainingStore(UnitOfWork, TrainingProgressReader, Protocol):
     def load_training_session(self, session_id: str) -> Optional[TrainingSession]: ...
     def load_latest_training_session(
         self,
-        repertoire_id: str,
+        repertoire_ids: List[str],
         owner_user_id: str,
         mode: Optional[TrainingMode] = None,
         scope: Optional[str] = None,

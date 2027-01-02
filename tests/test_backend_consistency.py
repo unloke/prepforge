@@ -172,7 +172,7 @@ def test_expired_mastery_listing_recomputes_all_categories(repo):
     _seed_progress(repo, rep.id, [progress])
     from prepforge_chess.services.progress import recall_percentages
     rows = repo.recall_rows(tid("t-owner"), [rep.id])
-    assert 0 < recall_percentages(rows, datetime.now(timezone.utc))[rep.id] < 100
+    assert recall_percentages(rows, datetime.now(timezone.utc))[rep.id] == 100
     progress.due_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     _seed_progress(repo, rep.id, [progress])
     live = compute_health(rep.root_node, rep.color, {progress.node_id: progress}).to_dict()

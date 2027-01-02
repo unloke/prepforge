@@ -17,11 +17,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
 from prepforge_chess.core.models import Color, OpeningNode, TrainingProgress
+from prepforge_chess.core.sr_config import STATE_REVIEW
 from prepforge_chess.services.srs import is_mastered, is_weak, retrievability
 
 
 # Mastery states, worst-to-best urgency order for the heatmap legend.
-MASTERY_WEAK = "weak"          # currently failing — most alarming (red)
+MASTERY_WEAK = "weak"          # failing, and asked now — most alarming (red)
 MASTERY_DUE = "due"            # spaced-repetition says review now (amber)
 MASTERY_LEARNING = "learning"  # tried, not yet solid (neutral)
 MASTERY_MASTERED = "mastered"  # solid (green)
@@ -37,7 +38,8 @@ MASTERY_STATES = (
 
 # A-01: ONE effective-mastery signal shared by display (heatmap / health) and
 # scheduling (session plan), read from the FSRS memory state (services/srs.py):
-# weak = tried twice and stability still under a day, or lapsed and relearning;
+# weak = tried twice and stability still under a day, or lapsed and relearning,
+# and up for a review now: one that recovered is learning until its day comes;
 # mastered = in review with stability of three weeks or more.
 
 
@@ -55,9 +57,10 @@ def node_mastery(progress: Optional[TrainingProgress], *, now: Optional[datetime
     if progress is None or progress.attempts <= 0:
         return MASTERY_UNTRAINED
     now = now or _now()
-    if is_weak(progress):
+    due = progress.due_at is not None and progress.due_at <= now
+    if is_weak(progress) and (due or progress.due_at is None or progress.state != STATE_REVIEW):
         return MASTERY_WEAK
-    if progress.due_at is not None and progress.due_at <= now:
+    if due:
         return MASTERY_DUE
     if is_mastered(progress):
         return MASTERY_MASTERED
@@ -143,8 +146,8 @@ def due_outlook(
             continue
         due_at = progress.due_at
         out["now"] += due_at <= now
-        out["today"] += due_at <= day_end
-        out["tomorrow"] += day_end < due_at <= tomorrow_end
+        out["today"] += due_at < day_end
+        out["tomorrow"] += day_end <= due_at < tomorrow_end
         out["week"] += due_at <= week_end
         if due_at > now and (out["next"] is None or due_at < out["next"]):
             out["next"] = due_at
@@ -238,13 +241,15 @@ def scheduling_reach(rows) -> dict[str, float]:
 
 
 def recall_percentages(rows, now: datetime) -> dict[str, int]:
-    """One vote per position + move at its highest reachable path weight."""
+    """How much of what was learned is still remembered: one vote per practised
+    position + move at its highest reachable path weight. A move never answered is
+    new, not forgotten, and its own count says so."""
     scores = {}
     for rep, cards in _reachable_cards(rows):
         mass = remembered = 0.0
         for weight, state, stability, reviewed in cards.values():
-            mass += weight
             if state and stability and reviewed:
+                mass += weight
                 progress = TrainingProgress("", state=state, stability=stability, last_reviewed_at=reviewed)
                 remembered += weight * retrievability(progress, now=now)
         scores[rep] = round(100 * remembered / mass) if mass else 0

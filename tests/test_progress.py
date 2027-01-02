@@ -107,5 +107,6 @@ def test_recall_uses_maximum_reach_per_card_and_ignores_disconnected_paths():
         row("a1", "a", "known", reviewed=True), row("b1", "b", "known", reviewed=True),
         row("c1", "c", "new"), row("d1", "d", "hidden"),
     ]
-    assert recall_percentages(rows, now) == {"r": 89}
-    assert recall_percentages(rows, now + timedelta(days=10))["r"] < 89
+    # The move never trained ("new") is not a forgotten one: adding it changes nothing.
+    assert recall_percentages(rows, now) == {"r": 100}
+    assert recall_percentages(rows, now + timedelta(days=10))["r"] < 100

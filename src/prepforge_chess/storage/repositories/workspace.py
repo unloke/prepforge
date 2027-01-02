@@ -39,15 +39,13 @@ class WorkspaceRepository(CollaborationRepository, GameRepository, ReceiptReposi
                 .select_from(t.training_sessions)
                 .where(t.training_sessions.c.owner_user_id == owner_user_id)
             ).scalar_one()
-            tp = t.training_progress
-            # Moves reviewed in the last 7 days: one progress row per move, so a
-            # move reviewed five times counts once.
+            answers = t.train_reviews
             reviews_7d = conn.execute(
                 select(func.count())
-                .select_from(tp)
+                .select_from(answers)
                 .where(
-                    tp.c.owner_user_id == owner_user_id,
-                    tp.c.last_reviewed_at >= now - timedelta(days=7),
+                    answers.c.owner_user_id == owner_user_id,
+                    answers.c.reviewed_at >= now - timedelta(days=7),
                 )
             ).scalar_one()
         return {"games": games, "repertoires": repertoires, "training_ids": training_ids,
