@@ -1,3 +1,4 @@
+import { bookMoves } from "./views/explorer-book.js";
 // A repertoire before it exists: every built-in line is legal, what is offered follows
 // the moves and never runs dry, and the name is the player's own opening.
 import { expect, it } from "vitest";
@@ -97,4 +98,13 @@ it("starts from the other side's openings only while nothing is in", () => {
 it("writes moves with their numbers", () => {
   expect(written(["e4", "e5", "Nf3"])).toBe("1. e4 e5 2. Nf3");
   expect(written(["Nf6", "Ng5"], 5)).toBe("3… Nf6 4. Ng5");
+});
+
+it("the built-in book names a move by where it is, never by a line further on", () => {
+  const chess = new Chess();
+  chess.move("e4");
+  chess.move("c5");
+  const row = bookMoves(chess.fen()).find(({ san }) => san === "Nf3");
+  expect(row.name).toMatch(/Sicilian/);
+  expect(row.name).not.toMatch(/Najdorf/);
 });
