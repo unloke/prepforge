@@ -88,7 +88,7 @@ export async function openAddMembers(teamId, { setStatus, setStatusError, onAdde
       copy: async () => {
         const copied = await invite.copy();
         paint();
-        if (copied) setStatus("Invite link copied");
+        if (copied) $('[data-act="copy"]').textContent = "Copied";
         else $("[data-invite-url]")?.select();
         $('[data-act="copy"]').focus();
       },
@@ -113,8 +113,9 @@ export async function openAddMembers(teamId, { setStatus, setStatusError, onAdde
           error.hidden = false;
           return void field.select();
         }
+        // Said in the box that emptied: a notice sits dimmed behind this dialog.
         field.value = "";
-        setStatus(`Added ${name}`);
+        field.placeholder = `Added ${name}`;
         await onAdded();
         field.focus();
       });
