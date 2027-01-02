@@ -59,7 +59,7 @@ function makeView(elements, { renderers = RENDERERS } = {}) {
     getReplayFilter: () => null,
     getOpenGameIndex: () => undefined,
     onToggleFilter: () => {},
-    onToggleGame: () => {},
+    onOpenGame: () => {},
     onTrainMiss: () => {},
     onBuildReply: () => {},
     onAnalyze: () => {},
@@ -358,7 +358,7 @@ describe("replay focus internals", () => {
       getReplayFilter: () => null,
       getOpenGameIndex: () => open,
       onToggleFilter: () => {},
-      onToggleGame: (index) => {
+      onOpenGame: (index) => {
         open = index;
         view.renderReplayResults(payload);
       },
@@ -503,7 +503,7 @@ describe("replay empty states", () => {
       getReplayFilter: () => "left-prep",
       getOpenGameIndex: () => undefined,
       onToggleFilter: () => {},
-      onToggleGame: () => {},
+      onOpenGame: () => {},
       onTrainMiss: () => {},
       onBuildReply: () => {},
       onAnalyze: () => {},
@@ -529,7 +529,7 @@ describe("replay failure state", () => {
       getReplayFilter: () => null,
       getOpenGameIndex: () => undefined,
       onToggleFilter: () => {},
-      onToggleGame: () => {},
+      onOpenGame: () => {},
       onTrainMiss: () => {},
       onBuildReply: () => {},
       onAnalyze: () => {},

@@ -119,7 +119,7 @@ export function createReplayView({
   getReplayFilter,
   getOpenGameIndex,
   onToggleFilter,
-  onToggleGame,
+  onOpenGame,
   onTrainMiss,
   onBuildReply,
   onCreatePrep,
@@ -504,11 +504,9 @@ export function createReplayView({
     container.querySelectorAll(".lr[data-index]").forEach((row) => {
       row.addEventListener("click", () => {
         const index = Number(row.dataset.index);
-        // A phone tap opens the game in the sheet; it never clears the selection.
-        const phone = onPhone();
         pendingRevealIndex = index;
-        if (phone) openDetailSheet(container.closest?.(".games-panel"));
-        onToggleGame(index, !phone && index === selectedIndex);
+        if (onPhone()) openDetailSheet(container.closest?.(".games-panel"));
+        onOpenGame(index);
       });
     });
     container.querySelectorAll("[data-hotspot-key]").forEach((row) => {
@@ -524,7 +522,7 @@ export function createReplayView({
         const index = Number(btn.dataset.index);
         mode = "games";
         pendingRevealIndex = index;
-        onToggleGame(index, false);
+        onOpenGame(index);
       });
     });
     if (revealIndex != null) {

@@ -27,7 +27,7 @@ function render(payload) {
     getReplayFilter: () => null,
     getOpenGameIndex: () => undefined,
     onToggleFilter: () => {},
-    onToggleGame: () => {},
+    onOpenGame: () => {},
     onTrainMiss: () => {},
     onBuildReply: () => {},
     onAnalyze: () => {},
