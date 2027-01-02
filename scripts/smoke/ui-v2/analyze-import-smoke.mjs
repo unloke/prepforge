@@ -66,7 +66,8 @@ try {
     };
     const closeSheet = async () => {
       const button = page.locator('#analyze-open [data-sheet-close]');
-      if (await button.isVisible()) await button.click();
+      // Picking a game closes the sheet too, sometimes between the look and the press.
+      if (await button.isVisible()) await button.click({ timeout: 2000 }).catch(() => button.waitFor({ state: "hidden" }));
     };
     const restore = async () => {
       await page.goto(`${base}/#/analyze`);

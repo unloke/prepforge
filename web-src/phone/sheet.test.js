@@ -47,24 +47,25 @@ it("raises the sheet on an upward drag released off the row, and lowers it on a 
   expect(view.classList.contains("is-raised")).toBe(false);
 });
 
-it("opens a held row's menu once and swallows the tap that ends the hold", () => {
+it("opens a held row's menu once, and letting go picks nothing in it", () => {
   const row = element();
   const open = vi.fn();
   const click = vi.fn();
   bindLongPress(row, open);
-  row.addEventListener("click", click);
   row.dispatchEvent(pointer("pointerdown", { clientX: 10, clientY: 20, pointerId: 7 }));
   vi.advanceTimersByTime(500);
   expect(open).toHaveBeenCalledTimes(1);
-    expect(open).toHaveBeenCalledWith(expect.objectContaining({ type: "longpress", pointerId: 7, pointerType: "touch", clientX: 10, clientY: 20 }));
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({ type: "longpress", pointerId: 7, pointerType: "touch", clientX: 10, clientY: 20 }));
   // Android also fires contextmenu for the same hold: no second menu.
   row.dispatchEvent(new Event("contextmenu", { cancelable: true }));
-  row.dispatchEvent(new Event("click", { cancelable: true }));
   expect(open).toHaveBeenCalledTimes(1);
+  // The click of the release lands on the menu now under the finger, not on the row.
+  win.addEventListener("click", click);
+  const press = () => win.dispatchEvent(Object.assign(new Event("click", { cancelable: true }), { detail: 1 }));
+  press();
   expect(click).not.toHaveBeenCalled();
-  // A short tap still clicks.
-  row.dispatchEvent(pointer("pointerdown", {}));
-  row.dispatchEvent(pointer("pointerup", {}));
-  row.dispatchEvent(new Event("click", { cancelable: true }));
+  // The next tap is a pick, also when the release made no click.
+  win.dispatchEvent(pointer("pointerdown", {}));
+  press();
   expect(click).toHaveBeenCalledTimes(1);
 });

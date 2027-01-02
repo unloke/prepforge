@@ -88,9 +88,12 @@ export async function openAddMembers(teamId, { setStatus, setStatusError, onAdde
       copy: async () => {
         const copied = await invite.copy();
         paint();
-        if (copied) $('[data-act="copy"]').textContent = "Copied";
-        else $("[data-invite-url]")?.select();
-        $('[data-act="copy"]').focus();
+        const button = $('[data-act="copy"]');
+        if (copied) {
+          button.textContent = "Copied";
+          setTimeout(() => { button.textContent = "Copy link"; }, 2000);
+        } else $("[data-invite-url]")?.select();
+        button.focus();
       },
       renew: async () => { if (await invite.renew()) { paint(); setStatus("New invite link"); } $('[data-act="copy"]').focus(); },
       revoke: async () => { if (await invite.revoke()) { paint(); setStatus("Invite link turned off"); } $('[data-act="copy"]').focus(); },
