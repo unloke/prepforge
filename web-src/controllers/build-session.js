@@ -429,6 +429,7 @@ function initBuildDockLayout() {
     for (const band of dock.parentElement.children) {
       if (band !== dock && band !== resizer && !band.classList.contains("build-tree-region")) observer.observe(band);
     }
+    if (treeBox) observer.observe(treeBox); // a turned phone or tablet
   }
   resizer.addEventListener("dblclick", () => setBuildDockFolded(!buildDockFolded()));
   resizer.addEventListener("keydown", (event) => {
