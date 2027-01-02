@@ -4,6 +4,7 @@ import "./library-stage.css";
 import { rememberShape } from "../shape.js";
 import { FILTERS_FROM, LIBRARY_REGIONS } from "./library-regions.js";
 import { createLibraryNext } from "./library-next.js";
+import { createLeaving, todayQueue } from "../library-today.js";
 import { html } from "../html.js";
 import { FLAME } from "../streak-mark.js";
 export { mountOpeningStart } from "../opening-start.js";
@@ -169,34 +170,8 @@ export function createDashboardView({
     el.textContent = n == null ? "" : String(n);
   }
 
-  // The strip answers one question, what to study next: the queue's first fact is
-  // its headline and the rest is one quieter line under it. `waits` is what the
-  // Train button turns on; with nothing to ask, the day is done.
-  function todayQueue(due, soon, newMoves, weak) {
-    const waits = due || weak || newMoves;
-    const primary = due ? `${due} due now${weak ? `, ${weak} weak` : ""}`
-      : weak ? `${weak} weak spot${weak === 1 ? "" : "s"} to review`
-        : newMoves ? `${newMoves} new move${newMoves === 1 ? "" : "s"} to learn` : "All caught up";
-    const more = [];
-    if ((due || weak) && newMoves) more.push(`then ${newMoves} new move${newMoves === 1 ? "" : "s"}`);
-    if (!waits && soon) more.push(`${soon} coming up in 24h`);
-    return { primary, more, waits };
-  }
-
   let lastTodayPayload = null;
-  // A deleted repertoire has left the list, but the server counts it until the undo
-  // runs out: what it had waiting comes off the strip's figures at once.
-  const leaving = new Map();
-  function withoutLeaving(payload) {
-    const own = [...(appState.repertoireList || []), ...(appState.sharedRepertoireList || [])];
-    for (const rep of own) if (appState.pendingRepDeletes?.has(String(rep.id)) && rep.is_active !== false && rep.health) leaving.set(String(rep.id), rep.health);
-    const shown = [...repListCache.own, ...repListCache.shared];
-    const gone = [...leaving].filter(([id]) => !shown.some((rep) => String(rep.id) === id)).map(([, health]) => health);
-    if (!gone.length) return payload;
-    const less = (figure, key) => Math.max(0, (figure || 0) - gone.reduce((sum, health) => sum + (health[key] || 0), 0));
-    const untrained = shown.reduce((sum, rep) => sum + (rep.is_active !== false && rep.health?.untrained || 0), 0);
-    return { ...payload, due_reviews: less(payload.due_reviews, "due"), weak: less(payload.weak, "weak"), new_moves: Math.min(payload.new_moves || 0, untrained) };
-  }
+  const leaving = createLeaving(appState);
   let todayWaits = false; // Today failed along with the list, whose retry reads both
 
   // A failed statistics read owns the strip's slot: the message once, with the
@@ -220,7 +195,7 @@ export function createDashboardView({
     const card = document.getElementById("dashboard-today");
     if (!card) return;
     lastTodayPayload = payload;
-    payload = withoutLeaving(payload);
+    payload = leaving.without(payload, [...repListCache.own, ...repListCache.shared]);
     const streak = payload.streak || { current: 0, best: 0, trained_today: false };
     // A library with nothing in it shows the opening start, not a strip of zeros.
     // A streak stays in sight.
@@ -521,7 +496,7 @@ export function createDashboardView({
     const payload = await api(`/api/dashboard?${playerDayQuery()}`);
     if (!isCurrent()) return;
     if (payload.streak) appState.dayStreak = payload.streak;
-    for (const id of leaving.keys()) if (!appState.pendingRepDeletes?.has(id)) leaving.delete(id);
+    leaving.settle();
     renderDashboardToday(payload);
   }
 
