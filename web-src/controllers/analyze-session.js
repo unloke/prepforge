@@ -280,6 +280,7 @@ class PositionCoach {
         afterEval: { cp: top.cp ?? null, mate: top.mate ?? null, pvUci: top.pvUci || [], pvSan: top.pvSan || [] },
       });
       features.opponentRead = opponentRead;
+      features.draw = over && !over.winner ? over.kind : null;
       // The saved grade is authoritative: the board badge, the move list and the review bar
       // show it, so the coach never words a different verdict off its shallower live read.
       if (saved && saved.classification === "great") c.markGreat(features);
@@ -1336,7 +1337,7 @@ async function retryAnalyzeSave() {
   const retryButton = document.getElementById("analysis-retry-save-btn");
   if (retryButton) retryButton.disabled = true;
   const displayed = checkpoint.requestId && analysisState.analysis?.reviewRequestId === checkpoint.requestId;
-  const seq = displayed ? analysisRecallSeq : invalidateAnalysisSource();
+  const seq = analysisRecallSeq;
   analysisState.analysisBusy = true;
   try {
     if (checkpoint.serverSaved) return await finishAnalyzeCheckpoint(checkpoint);
@@ -1363,23 +1364,13 @@ async function retryAnalyzeSave() {
       }
       return setStatus("Analysis saved", { severity: "success" });
     }
-    if (!checkpoint.pgn) {
-      // A checkpoint without the analyzed game's PGN cannot rebuild its branches;
-      // the server still owns that text, so say so rather than parse the box.
-      setStatusError("Could not restore this game. Analyze it again.");
-      return;
-    }
-    const input = document.getElementById("pgn-input");
-    if (input) input.value = checkpoint.pgn;
-    analysisState.analysis = payload;
-    resetAnalysisVariations();
-    await rebuildAnalysisVariations(checkpoint.pgn);
-    await showAnalysisPly(0);
-    await renderAnalysis(payload, { sourceSeq: seq });
-    if (seq !== analysisRecallSeq || ownerId !== currentOwnerId()) return;
     setStatus("Analysis saved", { severity: "success" });
-    analysisState.analysisSourcePgn = checkpoint.pgn || analysisState.analysisSourcePgn;
-    revealAnalysisResults();
+    // The same game on screen without its grades (a reload lost them) gets them back
+    // where the reader stands; another game stays as it is.
+    const shown = analysisState.analysis;
+    if (shown && (shown.game_id || !sameLines(parsePgn(checkpoint.pgn || "").root, parsePgn(shown.pgn || "").root))) return;
+    const at = selectedNodePath();
+    if (await recallAnalysis(payload.game_id) && at) await selectAnalysisNodePath(at);
   } catch (error) {
     if (ownerId !== currentOwnerId()) return;
     if (checkpoint.serverSaved) { setStatusError(error.message); return; }
@@ -1479,7 +1470,7 @@ async function persistAnalysisSession() {
   const startedAt = selectedNodePath();
   const analysis = analysisState.analysis;
   const moves = analysis ? analysis.moves || [] : [];
-  if (!moves.length && !(analysisState.analysisVarNodes && analysisState.analysisVarNodes.size)) {
+  if (!moves.length && !analysis?.initialFen && !(analysisState.analysisVarNodes && analysisState.analysisVarNodes.size)) {
     clearReturnState("analyze");
     return;
   }
@@ -1487,7 +1478,7 @@ async function persistAnalysisSession() {
   // has not run): the pair would mix their new text with this tree's position, so
   // leave the previous snapshot alone until the tree follows the box.
   const input = document.getElementById("pgn-input");
-  if (document.activeElement === input && !analysisState.analysisPgnStale) return;
+  if (document.activeElement === input && !analysisState.analysisPgnStale && input.value !== analysis?.pgn) return;
   // Serialize first: the saved PGN must contain every branch the tree has now.
   await syncPgnFromTree().catch(() => {});
   if (analysis !== analysisState.analysis || selectedNodePath() !== startedAt) return;
@@ -1542,13 +1533,15 @@ async function rebuildAnalysisVariations(gamePgn) {
 // PGN box → board / move list. Parse the text and rebuild the Analyze move tree
 // (mainline + variations) from it. Returns false (and, unless quiet, sets a status
 // hint) when the movetext has an illegal/unparseable move — leaving the existing
-// tree untouched so mid-typing never flickers the list to empty.
+// tree untouched so mid-typing never flickers the list to empty. A caller opening a
+// game (`onInvalid`) gets the moves before the bad one on the board.
 async function loadPgnIntoAnalyze(pgnText, { goToEnd = true, quiet = false, onInvalid = null, orientation = null, sourceSeq = invalidateAnalysisSource() } = {}) {
   const parsed = parsePgn(pgnText);
   if (!parsed.ok) {
     if (onInvalid) onInvalid(parsed.error, parsed);
     else if (!quiet) setStatus(`PGN: ${parsed.error}`, { severity: "error" });
-    return false;
+    // A game being opened shows the moves before the one that could not be read.
+    if (!onInvalid || !parsed.root?.children.length) return false;
   }
   const view = await ensureAnalyzeView();
   if (sourceSeq !== analysisRecallSeq) return false;
@@ -1569,7 +1562,7 @@ async function loadPgnIntoAnalyze(pgnText, { goToEnd = true, quiet = false, onIn
   }
   // A typed/edited game replaces any prior analysis (classifications are dropped
   // until the user re-runs Analyze). Synthetic payload keeps showAnalysisPly happy.
-  analysisState.analysis = { pgn: pgnText, moves, eval_graph: [], engine: null, depth: null, ...(fenOnly && { initialFen: fenOnly }) };
+  analysisState.analysis = { pgn: pgnText, moves, eval_graph: [], engine: null, depth: null, ...(fenOnly && { initialFen: fenOnly }), ...(!parsed.ok && { partial: true }) };
   resetAnalysisVariations(varNodes);
   analysisState.analysisSourcePgn = analysisState.liveGrades = null;
   // The box and this tree are one source again.
@@ -1577,9 +1570,11 @@ async function loadPgnIntoAnalyze(pgnText, { goToEnd = true, quiet = false, onIn
   view.renderAnalysisTree(moves);
   view.renderEvalChart([]);
   view.renderReport([]);
+  const drawer = document.getElementById("pgn-drawer"), drawerOpen = drawer?.open;
   revealAnalysisResults();
-  await showAnalysisPly(goToEnd ? moves.length : 0);
-  return true;
+  if (!parsed.ok && drawer) drawer.open = drawerOpen;
+  await showAnalysisPly(goToEnd || !parsed.ok ? moves.length : 0);
+  return parsed.ok;
 }
 
 // Highlight the active move + sync the eval-chart cursor. The tree keeps its

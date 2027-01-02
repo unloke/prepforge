@@ -41,7 +41,7 @@ export function createAccountEntry(deps) {
     refreshAuthProviders, ensureSession, requireAccount, openAuthModal, onAccountChipClick, closeAccountMenu,
     isAccountMenuOpen, refreshAuthStatus, syncReplayControls,
     refreshLichessStatus, startLichessOAuth, startLichessGameWatch, noteLichessActivity,
-    lichessAccounts, orientAnalysisForSelf, analysisSelfSide, claimAnalysisSide, orientAnalysisFromPgn,
+    lichessAccounts, orientAnalysisForSelf, analysisSelfSide, claimAnalysisSide, orientAnalysisFromPgn, typedNameLanded,
     markLichessSeen, dismissNewGameNudge, finishedRecently,
   };
 }
@@ -661,7 +661,8 @@ async function resolveLichessAccountId(actionLabel) {
 let lastOrientedPgnPlayers = "";
 // Point Analyze's board at the user's side of a game they played: match either
 // player name against every linked Lichess identity (plus the account the game
-// came from). Leaves the orientation alone when neither side is recognisably Self.
+// came from). A game or position that is nobody's stands with White at the bottom,
+// not the way the last one was turned.
 export function orientAnalysisForSelf(white, black, extraNames = [], pgn = "") {
   if (!boards.analysis) return;
   // Remember the pair here: every caller (a recall, a fetched game, a paste)
@@ -671,7 +672,7 @@ export function orientAnalysisForSelf(white, black, extraNames = [], pgn = "") {
 ${black || ""}`;
   const side = selfSide(white, black, [...myNames(), ...extraNames]);
   const bottom = side || taggedSide(analyzeHeaderTags(pgn));
-  if (bottom) boards.analysis.setOrientation(bottom);
+  boards.analysis.setOrientation(bottom || "white");
 }
 
 // Which side of the Analyze game is the user ("white" | "black" | null): the PGN box's
@@ -686,7 +687,24 @@ function linkedSide(tags) {
   return selfSide(tags.White || analysis.white, tags.Black || analysis.black, myNames());
 }
 
-const myNames = () => [appState.lichessUsername, ...lichessAccounts().map((a) => a.username)];
+const linkedNames = () => [appState.lichessUsername, ...lichessAccounts().map((a) => a.username)].filter(Boolean);
+
+// The player's own names: the linked accounts or, with none, the one name typed into Games.
+export function myNames() {
+  const linked = linkedNames();
+  const typed = linked.length ? [] : readSourceStore("games").external;
+  return typed.length === 1 ? typed : linked;
+}
+
+// A typed name arrives with the settings, maybe after Analyze is back on screen: the board
+// turns to the player's side. Returns whether the game there is theirs.
+export function typedNameLanded() {
+  if (linkedNames().length || !myNames().length) return false;
+  analyzeEntry?.refreshAnalysisHistoryIfOpen();
+  const side = linkedSide(analyzeHeaderTags(analysisState.analysis?.pgn || ""));
+  if (side) boards.analysis?.setOrientation(side);
+  return !!side;
+}
 
 // A game between names none of which is linked (chess.com, over the board): the side the
 // reader turns to the bottom is theirs. It is written into the game's own PGN, so it is
@@ -701,14 +719,14 @@ export function claimAnalysisSide(side) {
 }
 
 // Same, for a PGN the user pasted or dropped: read its White/Black headers.
-// Only re-orients when the pair of names changes, so the debounced re-parse on
+// Re-orients when it is opened or the pair of names changes, so the debounced re-parse on
 // every keystroke never undoes a manual flip.
-export function orientAnalysisFromPgn(text) {
+export function orientAnalysisFromPgn(text, { opened = false } = {}) {
   const { white, black } = pgnPlayers(text);
   const key = `${white}
 ${black}`;
-  if (!white && !black) return;
-  if (key === lastOrientedPgnPlayers) return;
+  // A game just opened is oriented whatever it names; the box's live re-parse is not.
+  if (!opened && (key === lastOrientedPgnPlayers || (!white && !black))) return;
   lastOrientedPgnPlayers = key;
   orientAnalysisForSelf(white, black, [], text);
 }

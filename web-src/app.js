@@ -153,6 +153,7 @@ const orientAnalysisForSelf = viaAccount("orientAnalysisForSelf");
 const analysisSelfSide = viaAccount("analysisSelfSide");
 const claimAnalysisSide = viaAccount("claimAnalysisSide");
 const orientAnalysisFromPgn = viaAccount("orientAnalysisFromPgn");
+const typedNameLanded = viaAccount("typedNameLanded");
 
 let analyzeEntry = null;
 const viaAnalyzeEntry = (name) => (...args) => analyzeEntry[name](...args);
@@ -1619,7 +1620,7 @@ async function init() {
     boardId: "analysis-board",
     overlayId: "analysis-annotations",
     onMove: onAnalysisBoardMove,
-    onOrientationChange: () => hooks.analyze?.view?.syncOrientation?.(),
+    onOrientationChange: () => analyzeView?.syncOrientation(),
   });
   boards.build = new BoardController({
     boardId: "build-board",
@@ -1797,6 +1798,7 @@ async function loadSignedInWorkspace() {
     paintGamesSource();
     paintScoutSource();
     if (activeViewName() === "replay") refreshGamesIfBehind();
+    if (typedNameLanded()) void repaintAnalysisSide().catch(() => {});
   });
   // The Library paints itself when its read lands (and shows its own failure);
   // the route restore must not wait for it.
@@ -1827,7 +1829,7 @@ async function loadSignedInWorkspace() {
   }
   // The recovery check, like the settings read above, lands in the background:
   // neither holds the route.
-  void refreshAnalyzeRecovery();
+  void refreshAnalyzeRecovery().then(() => { if (isCurrent() && analysisState.analysisRetryCheckpoint) return retryAnalyzeSave(); }).catch(() => {});
   scheduleReplyMeasure(10000);
 }
 

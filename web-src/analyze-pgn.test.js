@@ -357,3 +357,11 @@ describe("the PGN rules shared with the server", () => {
     expect(games[0]).toContain("resigned");
   });
 });
+
+it("keeps the moves read before the one that cannot be played", () => {
+  const parsed = parsePgn("1. e4 e5 2. Nf3 Ke4 3. d4");
+  expect(parsed).toMatchObject({ ok: false, error: "Illegal move 2... Ke4" });
+  const line = [];
+  for (let node = parsed.root.children[0]; node; node = node.children[0]) line.push(node.san);
+  expect(line).toEqual(["e4", "e5", "Nf3"]);
+});

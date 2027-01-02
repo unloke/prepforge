@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { bindPgnInput, openPgnInput } from "./analyze-pgn-open.js";
 function harness(text = "1. e4 e5 *", loaded = true) {
   const close = vi.fn(), listeners = {};
-  const input = { value: text, setAttribute: vi.fn(), removeAttribute: vi.fn(), addEventListener: (type, fn) => { listeners[type] = fn; } };
+  const input = { value: text, blur: vi.fn(), setAttribute: vi.fn(), removeAttribute: vi.fn(), addEventListener: (type, fn) => { listeners[type] = fn; } };
   const error = { hidden: true, textContent: "" };
   const deps = { document: { getElementById: id => id === "pgn-input" ? input : error, querySelector: () => ({ click: close }) },
     invalidateAnalysisSource: () => 7, sourceIsCurrent: () => true, currentOwnerId: vi.fn(() => "u"),
@@ -17,7 +17,8 @@ function harness(text = "1. e4 e5 *", loaded = true) {
 it("opens the pasted game, dismisses its source sheet and reviews it", async () => {
   const h = harness(); await h.open();
   expect(h.loadPgnIntoAnalyze).toHaveBeenCalledWith("1. e4 e5 *", { goToEnd: false, sourceSeq: 7, onInvalid: expect.any(Function) });
-  expect(h.orientAnalysisFromPgn).toHaveBeenCalledWith("1. e4 e5 *");
+  expect(h.orientAnalysisFromPgn).toHaveBeenCalledWith("1. e4 e5 *", { opened: true });
+  expect(h.input.blur).toHaveBeenCalled();
   expect(h.close).toHaveBeenCalledOnce();
   expect(h.runAnalysis).toHaveBeenCalledWith({});
 });
@@ -58,6 +59,19 @@ it("keeps invalid or empty input open for correction", async () => {
   const empty = harness("   "); await empty.open();
   expect(empty.error).toMatchObject({ hidden: false, textContent: "Paste a PGN first." });
   expect(empty.loadPgnIntoAnalyze).not.toHaveBeenCalled(); expect(empty.close).not.toHaveBeenCalled();
+});
+it("puts a link or a position in the place of the game in the box", async () => {
+  vi.useFakeTimers();
+  try {
+    for (const text of ["https://lichess.org/abcdEFGH", " 8/8/8/8/8/4k3/4p3/4K3 b - - 0 1\n"]) {
+      const h = harness("[Event \"A\"]\n\n1. e4 e5 *"); bindPgnInput(h);
+      const paste = { clipboardData: { getData: () => text }, preventDefault: vi.fn() };
+      h.listeners.paste(paste);
+      expect(paste.preventDefault).toHaveBeenCalled();
+      expect(h.input.value).toBe(text.trim());
+      await vi.runAllTimersAsync();
+    }
+  } finally { vi.useRealTimers(); }
 });
 it("clears an old validation error before a corrected import", async () => {
   const h = harness(); h.error.hidden = false; h.error.textContent = "Invalid move";

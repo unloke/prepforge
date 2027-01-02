@@ -3,7 +3,7 @@ import { html } from "../html.js";
 import { shortDate } from "../dates.js";
 import { appState, analysisState, boards, replayState } from "../core/state.js";
 import { api, currentOwnerId, setStatus, setStatusError } from "../core/api.js";
-import { holdNewGameNudge, lastGameNames, latestLichessGame, markLichessSeen, orientAnalysisForSelf,
+import { holdNewGameNudge, lastGameNames, latestLichessGame, markLichessSeen, myNames, orientAnalysisForSelf,
   orientAnalysisFromPgn } from "../account-entry.js";
 import { analysisHistoryResult } from "../analyze-orient.js";
 import { lichessGames } from "../lichess-games.js";
@@ -198,7 +198,7 @@ export async function loadAnalysisHistory({ ifStale = false } = {}) {
       // "? vs ?"; an unfinished one ("*") has no result to show.
       const known = (name) => (name && name !== "?" ? name : "");
       const label = (a) => (known(a.white) || known(a.black) ? `${known(a.white) || "?"} vs ${known(a.black) || "?"}` : "Untitled game");
-      const resultOf = (a) => analysisHistoryResult(a, [appState.lichessUsername, ...(appState.lichessAccounts || []).map((account) => account.username)]);
+      const resultOf = (a) => analysisHistoryResult(a, myNames());
       const meta = (a) => {
         const result = resultOf(a);
         return html`<span class="hi-result ${result.tone}" title="${result.label}">${result.mark}</span> <span>${shortDate(a.analyzed_at)}</span>`;
@@ -383,6 +383,8 @@ export async function syncPgnFromTree() {
   const moves = analysis ? analysis.moves : [];
   const hasVars = analysisState.analysisVarNodes && analysisState.analysisVarNodes.size;
   if ((!moves || !moves.length) && !hasVars) return;
+  // The moves past the one that could not be read are only in the box.
+  if (analysis?.partial) return;
   if (document.activeElement === input && !analysisState.analysisPgnStale) return;
   const view = await ensureAnalyzeView();
   if (seq !== analysisRecallSeq || input.value !== original) return;

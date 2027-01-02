@@ -69,7 +69,7 @@ export function createAnalyzeView({
     createMoveTreeRenderer();
   // The last report: its key moments (the chart's dots) are what Shift+←/→ steps through.
   let report = null;
-  const plates = createAnalyzePlates({ getReport: () => report, onFlip: () => paintEvalHead() });
+  const plates = createAnalyzePlates({ getReport: () => report });
   // The pillars' tabs and the evaluation card's place (beside or under the board).
   const panes = typeof document !== "undefined"
     ? installAnalyzePanes({ onEvalMoved: () => requestAnimationFrame(() => rescaleEvalMarkers()) })

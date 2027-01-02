@@ -42,12 +42,14 @@ export function savedLineHtml(evals, fen) {
   return html`<b class="sl-eval">${evalText(ev)}</b><span class="sl-pv">${moveLineHtml(fen, sans, ucis)}</span><span class="sl-depth" title="Search depth">d${ev.depth ?? "–"}</span>`;
 }
 
-/** Paint the shown position's saved line into #analysis-saved-line. */
+/** Paint the shown position's saved line into #analysis-saved-line. A reviewed game keeps
+ *  the row through positions without one (a side line), so the report under it stays put. */
 export function paintSavedLine(analysisState) {
   const host = typeof document !== "undefined" && document.getElementById("analysis-saved-line");
   if (!host) return;
   const node = analysisState.analysisTree?.byId?.get(analysisState.analysisCurrentNodeId || "root");
-  const markup = savedLineHtml(analysisState.analysis?.position_evals, node?.fenAfter);
+  const evals = analysisState.analysis?.position_evals;
+  const markup = savedLineHtml(evals, node?.fenAfter);
   host.innerHTML = markup;
-  host.hidden = !markup;
+  host.hidden = !markup && !Object.keys(evals || {}).length;
 }
