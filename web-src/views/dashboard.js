@@ -184,6 +184,19 @@ export function createDashboardView({
   }
 
   let lastTodayPayload = null;
+  // A deleted repertoire has left the list, but the server counts it until the undo
+  // runs out: what it had waiting comes off the strip's figures at once.
+  const leaving = new Map();
+  function withoutLeaving(payload) {
+    const own = [...(appState.repertoireList || []), ...(appState.sharedRepertoireList || [])];
+    for (const rep of own) if (appState.pendingRepDeletes?.has(String(rep.id)) && rep.is_active !== false && rep.health) leaving.set(String(rep.id), rep.health);
+    const shown = [...repListCache.own, ...repListCache.shared];
+    const gone = [...leaving].filter(([id]) => !shown.some((rep) => String(rep.id) === id)).map(([, health]) => health);
+    if (!gone.length) return payload;
+    const less = (figure, key) => Math.max(0, (figure || 0) - gone.reduce((sum, health) => sum + (health[key] || 0), 0));
+    const untrained = shown.reduce((sum, rep) => sum + (rep.is_active !== false && rep.health?.untrained || 0), 0);
+    return { ...payload, due_reviews: less(payload.due_reviews, "due"), weak: less(payload.weak, "weak"), new_moves: Math.min(payload.new_moves || 0, untrained) };
+  }
   let todayWaits = false; // Today failed along with the list, whose retry reads both
 
   // A failed statistics read owns the strip's slot: the message once, with the
@@ -207,6 +220,7 @@ export function createDashboardView({
     const card = document.getElementById("dashboard-today");
     if (!card) return;
     lastTodayPayload = payload;
+    payload = withoutLeaving(payload);
     const streak = payload.streak || { current: 0, best: 0, trained_today: false };
     // A library with nothing in it shows the opening start, not a strip of zeros.
     // A streak stays in sight.
@@ -507,6 +521,7 @@ export function createDashboardView({
     const payload = await api(`/api/dashboard?${playerDayQuery()}`);
     if (!isCurrent()) return;
     if (payload.streak) appState.dayStreak = payload.streak;
+    for (const id of leaving.keys()) if (!appState.pendingRepDeletes?.has(id)) leaving.delete(id);
     renderDashboardToday(payload);
   }
 

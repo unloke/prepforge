@@ -103,6 +103,22 @@ describe("dashboard first read", () => {
     delete globalThis.document;
   });
 
+  it("takes a deleted repertoire's due moves off the strip at once, and not twice once the server has", async () => {
+    const rep = (id, due) => ({ id, name: id, color: "white", is_active: true, health: { trainable: 20, due, weak: 0, untrained: 0 } });
+    mockDashboard({ due_reviews: 13 }, [rep("a", 10), rep("b", 3)]);
+    await view.loadDashboard();
+    expect(todayCard.innerHTML).toContain("13 due now");
+    appState.pendingRepDeletes.add("a");
+    await view.loadDashboardRepertoires();
+    expect(todayCard.innerHTML).toContain("3 due now");
+    expect(todayCard.innerHTML).not.toContain("13 due now");
+    appState.pendingRepDeletes.delete("a");
+    mockDashboard({ due_reviews: 3 }, [rep("b", 3)]);
+    await view.loadDashboardRepertoires();
+    await new Promise((done) => setTimeout(done)); // the strip is read after the list
+    expect(todayCard.innerHTML).toContain("3 due now");
+  });
+
   it.each([0, 8])("an account with no repertoire gets the opening start, whatever it trained before (%i sessions)", async (sessions) => {
     mockDashboard({ repertoires: 0, training_sessions: sessions });
     await view.loadDashboard();
