@@ -99,9 +99,10 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
   }
 
   function shell(title, className = "") {
-    const dialog = modalDialog(`lineage-modal ${className}`);
+    const dialog = modalDialog(`lineage-modal ${className}`, { tabindex: "-1" });
     dialog.innerHTML = html`<header class="modal-header"><h2 class="modal-title">${title}</h2><button type="button" class="btn icon" data-close aria-label="Close">×</button></header><div class="lineage-body"></div>`;
-    const dismiss = openModal(dialog, { onDismiss: () => dialogs.delete(close) });
+    // Not the × the browser would pick: a space typed early would press it.
+    const dismiss = openModal(dialog, { initialFocus: dialog, onDismiss: () => dialogs.delete(close) });
     const close = () => { dialogs.delete(close); dismiss(); };
     dialogs.add(close);
     dialog.querySelector("[data-close]").addEventListener("click", () => close());
@@ -194,6 +195,13 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
       }); });
       const input = body.querySelector("textarea");
       input.addEventListener("input", () => drafts.set(draftKey, input.value));
+      input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+        event.preventDefault();
+        input.form.requestSubmit();
+      });
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(input.value.length, input.value.length);
       body.querySelector("form").onsubmit = async (event) => {
         event.preventDefault();
         const button = body.querySelector('[type="submit"]');
@@ -239,8 +247,12 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
         next.setSelectionRange(selectionStart, selectionEnd);
       }
     };
-    body.innerHTML = html`<div class="lineage-loading" role="status">Loading discussions…</div>`;
-    try { await load(true); paint(); } catch (error) {
+    // What the page already read is up at once, ready to be written in.
+    const ready = discussionsAt !== null;
+    if (ready) paint();
+    else body.innerHTML = html`<div class="lineage-loading" role="status">Loading discussions…</div>`;
+    try { await load(true); ready ? showNews() : paint(); } catch (error) {
+      if (ready) return;
       body.innerHTML = html`<div class="lineage-error" role="alert">${error.message}<button class="btn" type="button" data-retry>Retry</button></div>`;
       body.querySelector("[data-retry]").onclick = () => { close(); void openDiscussion(threadId); };
     }

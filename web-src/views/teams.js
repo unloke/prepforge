@@ -127,10 +127,13 @@ export function createTeamsView({
     const newTeam = document.getElementById("teams-new");
     if (newTeam) newTeam.hidden = false;
     try {
+      const before = teamsState.teams || [];
       const directory = loadTeamDirectory(appState, teamsState, api, { refresh: true });
       loadSharedRepertoires();
       const teams = await directory;
       if (!isCurrent() || teams === null) return;
+      const gone = before.find((team) => !teams.some(({ id }) => id === team.id));
+      if (gone) setStatus(`You're no longer in ${gone.name}`);
       renderTeamsList();
       // The team the user picked reopens (a reload, or a member add/remove).
       // Beside the directory the detail pane would otherwise be a blank card, so

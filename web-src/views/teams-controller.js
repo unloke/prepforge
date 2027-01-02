@@ -2,7 +2,7 @@ import { teamKey } from "../account-keys.js";
 import { html } from "../html.js";
 import { toolFace } from "../glyph.js";
 import { appState, teamsState } from "../core/state.js";
-import { api, currentOwnerId, postJson, setStatus, setStatusError } from "../core/api.js";
+import { activeViewName, api, currentOwnerId, postJson, setStatus, setStatusError } from "../core/api.js";
 import { showConfirmModal, showInputModal } from "../core/modals.js";
 import { paintShape } from "../shape.js";
 import { memberPlaces, TEAM_PANELS } from "./team-regions.js";
@@ -46,6 +46,9 @@ async function ensureTeamsView() {
       unshareRepertoireFromTeam, changeTeamShareRole, copySharedRepertoire, teamRoleLabel,
       postJson, setStatus, setStatusError, showConfirmModal, requireAccount,
     });
+    setInterval(() => void followTeams(), TEAM_POLL_MS);
+    document.addEventListener("visibilitychange", () => void followTeams({ all: true }));
+    window.addEventListener("focus", () => void followTeams({ all: true }));
   }
   return teamsView;
 }
@@ -63,8 +66,9 @@ function hideTeamDetail() {
   clearTeamDetail(renderTeamsList);
 }
 
-let teamDetailSeq = 0;
-async function openTeamDetail(teamId) {
+let teamDetailSeq = 0, detailShown = "";
+// `fresh`: a read already made behind the page, painted over what it shows.
+async function openTeamDetail(teamId, { fresh = null } = {}) {
   const seq = ++teamDetailSeq;
   const owner = currentOwnerId();
   const generation = appState.ownerGeneration;
@@ -73,7 +77,7 @@ async function openTeamDetail(teamId) {
   renderTeamsList(); // reflect the selected row
   const known = teamsState.teams?.find((team) => team.id === teamId);
   const canManageKnown = known?.role === "owner" || known?.role === "admin";
-  for (const id of ["team-add-member", "team-share-rep", "team-detail-rename", "team-detail-delete"]) {
+  if (!fresh) for (const id of ["team-add-member", "team-share-rep", "team-detail-rename", "team-detail-delete"]) {
     const button = document.getElementById(id);
     if (button) {
       button.hidden = id === "team-detail-delete" ? known?.role !== "owner" : id !== "team-share-rep" && !canManageKnown;
@@ -85,20 +89,20 @@ async function openTeamDetail(teamId) {
   const name = document.getElementById("team-detail-name");
   if (name) name.textContent = known?.name || "Team";
   const shares = document.getElementById("team-shared-repertoires");
-  teamsView?.renderTeamTabCounts({ members: known?.member_count || 0, repertoires: 0 });
+  if (!fresh) teamsView?.renderTeamTabCounts({ members: known?.member_count || 0, repertoires: 0 });
   const card = document.getElementById("team-detail-card");
   const membersEl = document.getElementById("team-members");
   if (!card || !membersEl) return;
   card.inert = false;
   card.hidden = false;
   card.setAttribute?.("aria-busy", "true");
-  if (!paintShape("teams", TEAM_PANELS)) {
+  if (!fresh && !paintShape("teams", TEAM_PANELS)) {
     membersEl.innerHTML = memberPlaces(known?.member_count);
     if (shares) shares.innerHTML = "";
   }
   let detail;
   try {
-    detail = await api(`/api/teams/${encodeURIComponent(teamId)}`);
+    detail = fresh || await api(`/api/teams/${encodeURIComponent(teamId)}`);
   } catch (error) {
     if (!isCurrent()) return;
     card.setAttribute?.("aria-busy", "false");
@@ -115,9 +119,10 @@ async function openTeamDetail(teamId) {
     const button = document.getElementById(id);
     if (button) button.disabled = false;
   }
+  detailShown = JSON.stringify(detail);
   const myRole = detail.role;
-  if (known && known.role !== myRole) {
-    known.role = myRole;
+  if (known && (known.role !== myRole || known.member_count !== detail.member_count)) {
+    Object.assign(known, { role: myRole, member_count: detail.member_count });
     renderTeamsList();
   }
   const canManage = myRole === "owner" || myRole === "admin";
@@ -166,6 +171,42 @@ async function openTeamDetail(teamId) {
   });
   renderTeamSharedRepertoires(teamId, detail.shared_repertoires || []);
   syncTeamActions();
+}
+
+// Someone joined, left or shared while the page was open: it follows, without a
+// loading state. Coming back to the tab reads everything; between, the open team
+// alone is read now and then. An open dialog or a control in use waits.
+const TEAM_POLL_MS = 20000;
+let reading = false;
+async function followTeams({ all = false } = {}) {
+  const teamId = teamsState.selectedTeamId;
+  if (reading || document.hidden || activeViewName() !== "teams" || !appState.signedIn || appState.guest) return;
+  if (document.querySelector("dialog[open]") || document.activeElement?.closest?.("#team-detail-card select")) return;
+  reading = true;
+  const seq = teamDetailSeq, generation = appState.ownerGeneration;
+  const isCurrent = () => seq === teamDetailSeq && generation === appState.ownerGeneration && teamsState.selectedTeamId === teamId;
+  try {
+    const before = teamsState.teams || [];
+    if (all || !teamId) {
+      const teams = await loadTeamDirectory(appState, teamsState, api, { refresh: true });
+      if (!isCurrent() || teams === null) return;
+      if (JSON.stringify(teams) !== JSON.stringify(before)) {
+        teamsState.teams = before; // the full read compares with what was known
+        if (!teamId || before.some((team) => !teams.some(({ id }) => id === team.id))) return void await loadTeams();
+        teamsState.teams = teams;
+        renderTeamsList();
+      }
+      void loadSharedRepertoires();
+    }
+    if (!teamId) return;
+    const fresh = await api(`/api/teams/${encodeURIComponent(teamId)}`);
+    if (isCurrent() && JSON.stringify(fresh) !== detailShown) await openTeamDetail(teamId, { fresh });
+  } catch (error) {
+    // No longer a member: the list says so.
+    if (isCurrent() && (error.status === 403 || error.status === 404)) await loadTeams();
+  } finally {
+    reading = false;
+  }
 }
 
 // The phone's team sheet (index.html #team-actions) offers only the actions
@@ -318,6 +359,9 @@ async function renameTeam(teamId, currentName) {
   });
 }
 
+// Left or deleted here: its absence from the next read is no news.
+const forgetTeam = (teamId) => { teamsState.teams = (teamsState.teams || []).filter((team) => team.id !== teamId); };
+
 async function deleteTeam(teamId, name) {
   const confirmed = await showConfirmModal({
     title: "Delete team?",
@@ -327,6 +371,7 @@ async function deleteTeam(teamId, name) {
   if (!confirmed) return;
   try {
     await api(`/api/teams/${encodeURIComponent(teamId)}`, { method: "DELETE" });
+    forgetTeam(teamId);
     hideTeamDetail();
     setStatus(`Deleted team "${name}"`);
     await loadTeams();
@@ -336,10 +381,14 @@ async function deleteTeam(teamId, name) {
   }
 }
 
-const addTeamMembers = (teamId) => openAddMembers(teamId, {
-  api, postJson, setStatus, setStatusError, confirm: showConfirmModal, origin: window.location.origin,
-  copyText: (text) => navigator.clipboard.writeText(text), onAdded: loadTeams,
-});
+const addTeamMembers = async (teamId) => {
+  await openAddMembers(teamId, {
+    api, postJson, setStatus, setStatusError, confirm: showConfirmModal, origin: window.location.origin,
+    copyText: (text) => navigator.clipboard.writeText(text), onAdded: loadTeams,
+  });
+  // Whoever used the link meanwhile.
+  await followTeams();
+};
 
 async function updateMemberRole(teamId, userId, role, name) {
   try {
@@ -379,6 +428,7 @@ async function removeTeamMember(teamId, userId, label, isSelf, hasInvite) {
     );
     setStatus(isSelf ? "Left team" : `Removed ${label}`);
     if (isSelf) {
+      forgetTeam(teamId);
       hideTeamDetail();
       teamsView?.selectTeamPane?.("members");
       await refreshDashboardRepertoires();
@@ -444,18 +494,23 @@ async function shareRepertoireIntoTeam(teamId) {
 }
 
 // Copy a team-shared repertoire the caller doesn't own into their own account.
+const copying = new Set();
 async function copySharedRepertoire(repertoireId) {
+  if (copying.has(repertoireId)) return;
   const full = repertoireLimitMessage();
   if (full) {
     setStatusError(full);
     return;
   }
+  copying.add(repertoireId);
   try {
     const result = await postJson("/api/repertoires/fork", { repertoire_id: repertoireId });
     setStatus(`Copied "${result.name}" to your repertoires`);
     await refreshDashboardRepertoires();
   } catch (error) {
     setStatusError(error.message);
+  } finally {
+    copying.delete(repertoireId);
   }
 }
 

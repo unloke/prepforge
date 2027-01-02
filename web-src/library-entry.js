@@ -1,5 +1,5 @@
 import { html } from "./html.js";
-import { appState, buildState, teamsState, trainState } from "./core/state.js";
+import { appState, boards, buildState, teamsState, trainState } from "./core/state.js";
 import { api, postJson, setStatus, setStatusError } from "./core/api.js";
 import { normalizeRepertoireColor, repertoireColorField } from "./repertoire-color.js";
 import { exportedSide, pgnSide } from "./pgn-side.js";
@@ -26,7 +26,8 @@ export function createLibrary(deps) {
   ({ switchView, hydrateBuild, syncViewHeads, openTrain,
     editRepertoire, openRepertoireContextMenu, newRepertoire, ensureSession,
     openAuthModal, parseFenBoard, pieceSvg } = deps);
-  hooks.createBoard = deps.createBoard;
+  // Kept with the others, so the piece and board settings reach it too.
+  hooks.createBoard = (config) => (boards[config.boardId] = deps.createBoard(config));
   return { preloadDashboardView, ensureDashboardView, loadDashboard, refreshDashboardRepertoires,
     startOpening, followView, showBuildStart, showBuildError, defaultRepertoireNameFromPgn, importRepertoireFromPgnText, promptImportRepertoireFromPgn,
     get dashboardView() { return dashboardView; } };
@@ -188,10 +189,12 @@ export async function showBuildStart(on, board) {
 // The account's repertoires, or the one being opened, could not be read:
 // Repertoire says so and asks again. Without `retry` it is not there to read:
 // deleted, or its share was withdrawn.
-export function showBuildError(retry) {
-  const host = document.getElementById("build-empty");
+export function showBuildError(retry, { text = "This repertoire was deleted, or isn't shared with you." } = {}) {
+  // In a panel of its own: the opening start keeps the one it draws in.
+  const panel = document.getElementById("build-empty"), host = panel.cloneNode(false);
+  panel.replaceWith(host);
   if (!retry) {
-    host.innerHTML = html`<div class="empty-state" role="alert"><p>This repertoire was deleted, or isn't shared with you.</p><button type="button" class="btn">Library</button></div>`;
+    host.innerHTML = html`<div class="empty-state" role="alert"><p>${text}</p><button type="button" class="btn">Library</button></div>`;
     return void host.querySelector("button").addEventListener("click", () => switchView("dashboard"));
   }
   host.innerHTML = html`<div class="empty-state" role="alert"><p>Could not load your repertoire.</p><button type="button" class="btn" data-reload>Try again</button></div>`;

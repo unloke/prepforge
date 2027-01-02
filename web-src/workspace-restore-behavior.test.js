@@ -27,7 +27,7 @@ function runtime(extra = {}) {
     switchView: vi.fn((view) => { state.currentView = view; }), syncWorkspaceUrl: vi.fn(), openTrain: vi.fn(async () => {}),
     loadTrainSession: vi.fn(async () => ({ syncTrainControls: vi.fn() })),
     loadTrainRepertoireOptions: vi.fn(async () => {}), retryTrainEntry, trainRouteMatches: null, invalidateTrainEntries: vi.fn(),
-    api: vi.fn(), hydrateBuild: vi.fn(), showAnalysisPly: vi.fn(), ...extra, ...slices,
+    api: vi.fn(), hydrateBuild: vi.fn(), showScoutReport: vi.fn(), showAnalysisPly: vi.fn(), ...extra, ...slices,
   };
   context.trainRouteMatches = (loc) => trainRouteMatches(loc, context.window.location.href);
   context.ANALYSIS_ROOT_PATH = "root";
@@ -53,8 +53,9 @@ it("restores the requested URL view", async () => {
 
 it("restores the replay section a Scout link names", async () => {
   const state = { signedIn: true, currentView: "dashboard", replaySection: "games" };
-  const ctx = runtime({ appState: state, window: { location: { href: "http://local/#/scout" } } });
+  const ctx = runtime({ appState: state, window: { location: { href: "http://local/#/scout?player=RookieRiver&color=white" } } });
   await ctx.run();
+  expect(ctx.showScoutReport).toHaveBeenCalledWith({ usernames: ["RookieRiver"], color: "white" });
   expect(ctx.replayState.replaySection).toBe("scout");
   expect(ctx.switchView).toHaveBeenCalledWith("replay", { fromUrl: true });
 });
@@ -251,7 +252,7 @@ it("does not start Train from a popstate while signed out", async () => {
 it("keeps replay section restoration on popstate", async () => {
   const ctx = popstateRuntime({
     ...asSlices({ signedIn: true, currentView: "replay", replaySection: "games" }), 
-    window: { location: { href: "http://local/#/scout" } },
+    window: { location: { href: "http://local/#/scout" } }, showScoutReport: vi.fn(),
   });
   await ctx.run();
   expect(ctx.replayState.replaySection).toBe("scout");

@@ -21,7 +21,7 @@ import { localBoardInfo } from "../chess-local.js";
 import { getSharedMaia3Provider } from "../engine/maia3-provider.js";
 import { isBrowserEngineAvailable } from "../engine/stockfish-provider.js";
 import { nodeMenuHeading } from "../node-menu.js";
-import { buildRole, canExport } from "../share-roles.js";
+import { buildRole, canCopy, canExport } from "../share-roles.js";
 import { countOf } from "../plural.js";
 import { MAX_NOTE_CHARS } from "../generated/shared-constants.js";
 import { normalizeRepertoireColor, repertoireColorField } from "../repertoire-color.js";
@@ -624,13 +624,13 @@ async function refreshExplorerPanel() {
       const secs = Math.max(1, Math.ceil(error.retryInMs / 1000));
       showExplorerHint(rows, `Lichess is busy. Retrying in ~${secs}s.`);
       setTimeout(() => { if (seq === explorerSeq) void refreshExplorerPanel(); }, error.retryInMs + 250);
-    } else if (/link your lichess account/i.test(error.message || "")) {
+    } else if (!appState.signedIn || /link your lichess account/i.test(error.message || "")) {
       // Use the token response so a slow account refresh never hides Explorer.
       // Without an account the app's own openings stand in, and the link is offered under them.
       const { explorerBookHtml } = await import("../views/explorer-book.js");
       if (seq !== explorerSeq || db !== explorerDb || !explorerDrawerOpen()) return;
-      rows.innerHTML = explorerBookHtml(fen, { has: (uci) => !!buildChildForUci(buildState.buildCurrentNodeId, uci), canAdd: !isBuildReadOnly() });
-      rows.querySelector("[data-explorer-link]").addEventListener("click", () => {
+      rows.innerHTML = explorerBookHtml(fen, { has: (uci) => !!buildChildForUci(buildState.buildCurrentNodeId, uci), canAdd: !isBuildReadOnly(), canLink: appState.signedIn });
+      rows.querySelector("[data-explorer-link]")?.addEventListener("click", () => {
         openSettingsSection("set-connections").catch(() => {});
       });
       showExplorerRows(rows, fen);
@@ -858,6 +858,9 @@ function canonicalBuildUci(fen, uci) {
   return normalized !== uci && !localBoardInfo(fen).legal_moves.includes(uci) ? normalized : uci;
 }
 
+// What someone who may only read the tree is told when they try to change it.
+const readOnlyNotice = () => (canCopy(buildRole(buildState.build)) ? "Copy it to your account to change it" : "You can only view this repertoire");
+
 async function onBuildBoardMove(moveUci) {
   if (buildState.buildLoading) return;
   if (!buildState.build) return void hooks.startMove?.(moveUci);
@@ -865,8 +868,13 @@ async function onBuildBoardMove(moveUci) {
   // durable queue all use the standard king destination instead.
   const moveParent = buildState.buildNodeById.get(buildState.buildCurrentNodeId);
   moveUci = canonicalBuildUci(moveParent?.fen || boards.build.fen, moveUci);
-  if (isBuildReadOnly()) {
-    setStatus("Read-only — copy to your account to edit");
+  // Replaying a line that is there only steps into it, whoever plays it.
+  const parentId = buildState.buildCurrentNodeId;
+  const existing = (typeof buildChildrenOf === "function" ? buildChildrenOf(parentId) : buildState.build.nodes).find(
+    (n) => n.parent_id === parentId && canonicalBuildUci(moveParent.fen, n.uci) === moveUci
+  );
+  if (!existing && isBuildReadOnly()) {
+    setStatus(readOnlyNotice());
     return;
   }
   // Show the move immediately. Snapshot the pre-move position so a failed local
@@ -880,7 +888,6 @@ async function onBuildBoardMove(moveUci) {
     }
   };
 
-  const parentId = buildState.buildCurrentNodeId;
   const parent = buildState.buildNodeById.get(parentId);
   if (!parent) {
     rollback();
@@ -889,9 +896,6 @@ async function onBuildBoardMove(moveUci) {
 
   // Dedupe (parity with the server): replaying an existing line just navigates to
   // the child — no provisional node, no dirty state.
-  const existing = (typeof buildChildrenOf === "function" ? buildChildrenOf(parentId) : buildState.build.nodes).find(
-    (n) => n.parent_id === parentId && canonicalBuildUci(parent.fen, n.uci) === moveUci
-  );
   if (existing) {
     await selectBuildNode(existing.id);
     return;
@@ -1079,7 +1083,7 @@ async function generateFromCurrentNode() {
   // only re-validates + persists via /api/build/generate/apply-plan. No server
   // compute, no fallback.
   if (isBuildReadOnly()) {
-    setStatus("Read-only — copy to your account to edit");
+    setStatus(readOnlyNotice());
     return;
   }
   if (!isBrowserEngineAvailable()) {

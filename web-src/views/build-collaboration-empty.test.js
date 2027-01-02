@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const dialogs = [];
 vi.mock("../core/dialog.js", () => ({
   modalDialog: () => {
-    const stub = () => ({ addEventListener() {}, dispatchEvent() {}, focus() {}, value: "", disabled: false });
+    const stub = () => ({ addEventListener() {}, dispatchEvent() {}, focus() {}, setSelectionRange() {}, value: "", disabled: false });
     let field, painted;
     const body = { get innerHTML() { return this._html ?? ""; }, set innerHTML(value) { this._html = String(value); }, querySelectorAll: () => [],
       // The reply box is a new one after each paint.
@@ -58,6 +58,13 @@ it("an open discussion shows what somebody else wrote, and keeps the reply being
   sync();
   await vi.waitFor(() => expect(body.innerHTML).toContain("Second"));
   expect(body.querySelector("textarea").value).toBe("half a sentence");
+});
+
+it("the reply box is there at once, before the discussions are read again", async () => {
+  const { openDiscussion } = collaboration();
+  await openDiscussion();
+  void openDiscussion();
+  expect(dialogs[1].body.innerHTML).toContain("discussion-reply");
 });
 
 describe("Build collaboration empty states", () => {

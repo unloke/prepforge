@@ -54,17 +54,14 @@ describe("remoteChangeNotice", () => {
     expect(remoteChangeNotice(ops({ client_id: "me", kind: "add_moves" }), { tabId: "me" })).toBeNull();
   });
   it("names what happened, most important first", () => {
-    const ctx = { tabId: "me", name: "Kings pawn" };
-    expect(remoteChangeNotice(ops({ client_id: "b", actor_user_id: "u1", kind: "add_moves" }), ctx))
-      .toBe("Updated elsewhere");
-    expect(remoteChangeNotice(ops({ client_id: "b", actor_user_id: "u1", kind: "discussion" }), ctx))
-      .toBe("New comment");
-    expect(remoteChangeNotice(ops({ client_id: "b", kind: "discussion" }, { client_id: "b", kind: "add_moves" }), ctx))
-      .toBe("Updated elsewhere");
-    expect(remoteChangeNotice(ops({ client_id: "b", actor_user_id: "u1", kind: "rename" }), ctx))
-      .toBe("Renamed to Kings pawn elsewhere");
-    expect(remoteChangeNotice(ops({ client_id: "b", actor_user_id: "u2", kind: "delete_nodes" }),
-      { ...ctx, selectionLost: true })).toBe("Line deleted elsewhere");
+    const ctx = { tabId: "me", name: "Kings pawn", me: "u1" };
+    const pia = { client_id: "b", actor_user_id: "u2", actor: "Pia" };
+    expect(remoteChangeNotice(ops({ ...pia, kind: "add_moves" }), ctx)).toBeNull();
+    expect(remoteChangeNotice(ops({ ...pia, kind: "discussion" }, { ...pia, kind: "add_moves" }), ctx)).toBe("New comment from Pia");
+    expect(remoteChangeNotice(ops({ ...pia, kind: "rename" }), ctx)).toBe("Pia renamed it to Kings pawn");
+    expect(remoteChangeNotice(ops({ ...pia, kind: "delete_nodes" }), { ...ctx, selectionLost: true })).toBe("Pia deleted this line");
+    expect(remoteChangeNotice(ops({ ...pia, actor_user_id: "u1", kind: "delete_nodes" }), { ...ctx, selectionLost: true }))
+      .toBe("Another device deleted this line");
   });
 });
 
@@ -131,7 +128,7 @@ describe("createBuildLive", () => {
     const [payload, selection] = h.deps.hydrate.mock.calls[0];
     expect(payload.revision).toBe(6);
     expect(selection).toBe("e4");
-    expect(h.deps.notify).toHaveBeenCalledWith("Line deleted elsewhere");
+    expect(h.deps.notify).toHaveBeenCalledWith("Another device deleted this line");
   });
 
   it("lets hydration keep an unsynced selection without a second board navigation", async () => {

@@ -90,7 +90,7 @@ export function createDashboardView({
   showStart = () => {},
 }) {
   let eventsBound = false;
-  const next = createLibraryNext({ api, playerDayQuery, editRepertoire, renderers: previewRenderers });
+  const next = createLibraryNext({ api, playerDayQuery, editRepertoire, renderers: previewRenderers, leaving: (id) => appState.pendingRepDeletes.has(String(id)) });
 
   // Library preview selection. The prototype's preview pane is driven by real
   // listing data only: root_fen draws the mini board and the cached health
@@ -458,6 +458,7 @@ export function createDashboardView({
     countBadge(visible.length + sharedRows.length);
     repListCache = { own: visible, shared: sharedRows };
     repListLoaded = true;
+    next.keep((id) => visible.some((rep) => String(rep.id) === id && rep.is_active !== false) || sharedRows.some((rep) => String(rep.id) === id));
     renderRepertoireList();
     // Whether the strip shows at all depends on this listing.
     if (lastTodayPayload) renderDashboardToday(lastTodayPayload);
@@ -472,8 +473,8 @@ export function createDashboardView({
     const isCurrent = currentLoad(seq);
     try {
       const listed = await fetchDashboardRepertoires(seq, isCurrent, true);
-      // What is due and new changed with the list.
-      if (listed) void loadToday(isCurrent).catch(() => {});
+      // What is due, new and up next changed with the list.
+      if (listed) for (const read of [loadToday, next.load]) void read(isCurrent).catch(() => {});
       return listed;
     } catch (error) {
       if (!isCurrent()) return false;

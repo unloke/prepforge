@@ -6,6 +6,7 @@ import { createSyncController } from "./controllers/sync.js";
 import "./styles/fonts.css";
 import "./styles.css";
 import { promptRenameRepertoire } from "./repertoire-rename.js";
+import { repertoireLimitMessage } from "./repertoire-limit.js";
 import { loadingSide, paintBuildSkeleton, rememberBuildShape } from "./views/build-skeleton.js";
 import "./phone.css";
 import "./touch.css";
@@ -59,7 +60,7 @@ import { paintShape } from "./shape.js";
 import { storedSession } from "./controllers/session-store.js";
 import { FILTERS_FROM, LIBRARY_REGIONS } from "./views/library-regions.js";
 import { clearTeamDetail, loadTeamsWithShell } from "./views/teams-loading.js";
-import { acceptRepertoireListing, cachedRepertoireList, finishRepertoireDelete, refreshRepertoireListing } from "./repertoire-listing.js";
+import { acceptRepertoireListing, cachedRepertoireList, finishRepertoireDelete, ownRepertoire, refreshRepertoireListing } from "./repertoire-listing.js";
 import { LAST_BUILD_KEY, readLayoutPref } from "./build-layout-prefs.js";
 import { retryTrainEntry, trainRouteMatches } from "./train-route-failure.js";
 
@@ -184,6 +185,7 @@ const scoutLazy = lazyModule(() => import("./views/scout-controller.js").then((m
 const viaScout = scoutLazy.via;
 const paintScoutSource = viaScout("paintScoutSource");
 const bindScoutSource = viaScout("bindScoutSource");
+const showScoutReport = viaScout("showReport");
 const preloadScoutUi = viaScout("preloadScoutUi");
 const ensureScoutView = viaScout("ensureScoutView");
 
@@ -278,7 +280,7 @@ let navigatedDuringBoot = false;
 function syncWorkspaceUrl({ push = false } = {}) {
   if (!workspaceUrlReady || typeof window === "undefined") return;
   // The location reads the shell's view and the train, replay, build and analysis slices.
-  const { training, smart, trainResult, trainPendingRoute, trainingRepertoireId } = trainState, { buildLoading, buildLoadTarget, build } = buildState, loc = workspaceLocationFromState({ currentView: appState.currentView, training, smart, trainResult, trainPendingRoute, trainingRepertoireId, replaySection: replayState.replaySection, buildLoading, buildLoadTarget, build, analysisPly: analysisState.analysisPly, analysisNodePath: analysisState.analysisNodePath, analysis: analysisState.analysis, buildNodePath: buildLoading ? null : buildNodePath(buildState.buildNodeById, buildState.buildCurrentNodeId) });
+  const { training, smart, trainResult, trainPendingRoute, trainingRepertoireId } = trainState, { buildLoading, buildLoadTarget, build } = buildState, loc = workspaceLocationFromState({ currentView: appState.currentView, training, smart, trainResult, trainPendingRoute, trainingRepertoireId, replaySection: replayState.replaySection, scoutReport: replayState.scoutReport, buildLoading, buildLoadTarget, build, analysisPly: analysisState.analysisPly, analysisNodePath: analysisState.analysisNodePath, analysis: analysisState.analysis, buildNodePath: buildLoading ? null : buildNodePath(buildState.buildNodeById, buildState.buildCurrentNodeId) });
   // Until its tree lands, an address keeps the position it asked for.
   const asked = parseWorkspaceLocation(window.location.href);
   if (buildLoading && loc.view === "build" && asked.view === "build" && asked.repertoireId === String(loc.repertoireId)) loc.node = asked.node;
@@ -347,6 +349,7 @@ async function restoreWorkspaceLocation() {
   }
   if (loc.view === "replay" && loc.replaySection) {
     replayState.replaySection = loc.replaySection;
+    if (loc.replaySection === "scout") showScoutReport(loc.scoutReport || null);
   }
   const queueLink = loc.view === "train" && appState.signedIn && (loc.repertoireId || loc.trainMode === "smart");
   // Entering Repertoire opens what the address names behind its own skeleton.
@@ -430,6 +433,7 @@ async function handleWorkspacePopstate() {
   const loc = parseWorkspaceLocation(window.location.href), from = appState.currentView;
   if (loc.view === "replay" && loc.replaySection) {
     replayState.replaySection = loc.replaySection;
+    if (loc.replaySection === "scout") showScoutReport(loc.scoutReport || null);
   }
   // Back/forward (or an edited hash) naming another repertoire opens it: the
   // editor showing a different tree than its URL survived only until a reload.
@@ -805,21 +809,11 @@ function openRepertoireContextMenu(event, repertoireId, isActive) {
   });
 }
 
-async function fetchRepertoireMeta(repertoireId) {
-  try {
-    const payload = await api("/api/repertoires");
-    return payload.repertoires.find((r) => r.id === repertoireId) || null;
-  } catch (_) {
-    return null;
-  }
-}
-
 // One Share dialog for teams, people and the link (views/share-dialog.js).
 async function openShareDialog(repertoireId) {
   const { createShareDialogUi, runShareDialog } = await import("./views/share-dialog.js");
-  const meta = (appState.repertoireList || []).find((r) => String(r.id) === String(repertoireId));
   const changed = await runShareDialog(repertoireId, {
-    name: meta?.name || buildState.build?.name || "Repertoire",
+    name: ownRepertoire(repertoireId)?.name || "Repertoire",
     api,
     postJson,
     origin: window.location.origin,
@@ -847,7 +841,7 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
       return;
     }
     if (action === "rename") {
-      const meta = await fetchRepertoireMeta(repertoireId);
+      const meta = ownRepertoire(repertoireId);
       await promptRenameRepertoire({
         repertoireId, name: meta?.name || "", afterSave: refreshDashboardRepertoires,
       });
@@ -875,7 +869,7 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
       if (appState.pendingRepDeletes.has(repKey)) return;
       // One shared with the player leaves their Library; its owner keeps it.
       const shared = sharedWithMe(repertoireId);
-      const meta = shared || await fetchRepertoireMeta(repertoireId).catch(() => null);
+      const meta = shared || ownRepertoire(repertoireId);
       const failed = () => {
         setStatusError(shared ? "Couldn't remove it. It is back in your Library." : "Couldn't delete it. It is back in your Library.");
         refreshDashboardRepertoires();
@@ -912,7 +906,7 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
               // the pending mark that hid it is lifted.
               finishRepertoireDelete(appState, repKey, { committed: response.ok });
               // Its unsaved edits wait until now, so Undo brings those back too.
-              if (response.ok) void discardBuildOps(repKey);
+              if (response.ok) void Promise.all([discardBuildOps(repKey), refreshDashboardRepertoires()]);
               else failed();
             })
             .catch(() => {
@@ -930,11 +924,11 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
 
 // Deleted on another device, or its owner stopped sharing it.
 function leaveGoneBuild() {
-  const { name } = buildState.build;
+  const { name } = buildState.build, owned = buildRole(buildState.build) === "owner";
   closeOpenBuild();
   switchView("dashboard");
   void refreshDashboardRepertoires();
-  setStatusError(`${name} is no longer available`);
+  setStatusError(`${name} ${owned ? "was deleted" : "is no longer shared with you"}`);
 }
 
 // The open repertoire went away (deleted): Build shows the empty start position,
@@ -1050,16 +1044,22 @@ function paintBuildEmpty() {
   const empty = document.getElementById("build-empty");
   if (empty) empty.hidden = !!buildState.build || buildState.buildLoading;
   const nothingOpen = !buildState.build && !buildState.buildLoading;
+  if (appState.currentView !== "build") buildState.deadLink = false;
   document.getElementById("view-build")?.toggleAttribute("data-start", nothingOpen);
-  void libraryEntry?.showBuildStart(nothingOpen && !(appState.signedIn && buildState.buildFailed) && repertoiresKnown() && appState.currentView === "build", boards.build);
+  void libraryEntry?.showBuildStart(nothingOpen && !(appState.signedIn && buildState.buildFailed) && !buildState.deadLink && repertoiresKnown() && appState.currentView === "build", boards.build);
 }
 
 // New repertoire, wherever it is asked for: the opening start, on Repertoire's own board.
 function newRepertoire() {
+  if (repertoireLimitMessage()) return void setStatusError(repertoireLimitMessage());
   buildLoadSeq += 1;
   buildState.buildLoadRequest?.abort();
   appState.sharedToken = null;
   setBuildLoading(false, { restore: false });
+  buildState.buildFailed = buildState.deadLink = false;
+  // Closed first, so the address pushed for the start names no repertoire.
+  buildState.buildUndoCard?.();
+  buildState.build = trainState.trainingRepertoireId = null;
   switchView("build", { blank: true });
   closeOpenBuild();
 }
@@ -1451,7 +1451,7 @@ function bindEvents() {
       return;
     }
     // A dialog or menu owns its keys: Escape there is the browser's close.
-    if (event.target.closest?.("dialog[open], :popover-open")) return;
+    if (event.target.closest?.("dialog[open], :popover-open") || document.querySelector("dialog:is([open], :popover-open)")) return;
     const active = document.activeElement;
     const inEditable = !!active && (["TEXTAREA", "INPUT", "SELECT"].includes(active.tagName) ||
       active.isContentEditable === true);
@@ -1578,7 +1578,7 @@ async function init() {
     preloadBuildGen,
   });
   sharedViewer = createSharedViewer({
-    ensureSession, requireAccount, editRepertoire, refreshDashboardRepertoires, switchView, loadTeams,
+    ensureSession, requireAccount, editRepertoire, refreshDashboardRepertoires, switchView, loadTeams, showBuildError: libraryEntry.showBuildError,
     hydrateBuild, removeReadOnlyBanner, syncCoverageReadOnlyState, syncViewHeads,
   });
   installE2eHooks({

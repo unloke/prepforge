@@ -1,3 +1,5 @@
+import { appState, buildState } from "./core/state.js";
+
 const pending = new Set();
 const adoptedOrders = new Map();
 let passiveInflight = null;
@@ -109,3 +111,7 @@ export function finishRepertoireDelete(state, id, { committed }) {
   }
   state.pendingRepDeletes.delete(String(id));
 }
+
+// A repertoire this account owns, from what the page already holds.
+export const ownRepertoire = (id) => (appState.repertoireList || []).find((rep) => String(rep.id) === String(id))
+  || (String(buildState.build?.repertoire_id) === String(id) ? buildState.build : null);

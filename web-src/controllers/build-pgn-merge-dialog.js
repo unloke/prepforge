@@ -60,7 +60,7 @@ function addFilePicker(overlay) {
 
 export async function promptBuildPgnMerge() {
   if (isBuildReadOnly()) {
-    setStatus("Read-only — copy to your account to edit");
+    setStatus("You can only view this repertoire");
     return;
   }
   const repertoireId = buildState.build?.repertoire_id;
