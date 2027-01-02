@@ -30,14 +30,14 @@ function act(target) {
 }
 
 // --- Peek ------------------------------------------------------------------
-// A move named beside the board (the coach's sentence or an engine line in
-// Analyze, a next-move chip in Build) shows its position on that board while the
+// A move named beside the board (the coach's sentence in Analyze, a next-move chip in
+// Build, an engine line in both) shows its position on that board while the
 // reader points at it: the board
 // tints and the pieces stand where the move leaves them; leaving puts the real
 // position back. On touch there is no hover, so a tap peeks and a second tap (or a
 // tap anywhere else) ends it; a reference is then a look, not a jump.
-const PEEK_TOKEN = "#coach-prose [data-mt][data-p], #analysis-engine-slot [data-mt] [data-p], #build-branchbar [data-mt][data-p]";
-const PEEK_SCOPE = "#coach-prose, #analysis-engine-slot #engine-window-pvs, #build-branchbar";
+const PEEK_TOKEN = "#coach-prose [data-mt][data-p], #analysis-engine-slot [data-mt] [data-p], #build-engine-slot [data-mt] [data-p], #build-branchbar [data-mt][data-p]";
+const PEEK_SCOPE = "#coach-prose, #engine-window-pvs, #build-branchbar";
 let peekBoard = () => null;
 let peekToken = null; // the token whose position the board shows, if any
 let peekScope = null;
@@ -122,6 +122,9 @@ export function initMoveLinks({ apply: applyFn = () => null } = {}) {
   doc.addEventListener("pointerdown", (event) => { lastPointer = event.pointerType || "mouse"; }, true);
   // Capture: a token inside a clickable row (a Scout line) is its own control.
   doc.addEventListener("click", (event) => {
+    // Scrolling the engine's lines with a finger must not add to the repertoire.
+    const line = lastPointer === "touch" && event.target.closest?.("#build-engine-slot [data-mt] [data-p]");
+    if (line && tapPeek(line)) return void event.stopPropagation();
     const target = event.target.closest?.(".move-ref[data-p]");
     if (!target) return;
     event.preventDefault();

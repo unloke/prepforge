@@ -9,6 +9,7 @@ input validation, and multi-tenant isolation. The unauthenticated demo
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 
 from fastapi.testclient import TestClient
 
@@ -19,8 +20,6 @@ from prepforge_chess.core import pgn as pgn_format
 
 
 def _answered_now() -> str:
-    from datetime import datetime, timezone
-
     return datetime.now(timezone.utc).isoformat()
 
 
@@ -213,8 +212,6 @@ def test_outlook_counts_reviews_due_now_today_and_this_week(client):
         "attempts": [{"node_id": node, "correct": False, "answered_at": _answered_now(), "attempt_uuid": "o-1"}],
     }, headers=csrf_headers(client))
     assert synced.status_code == 200
-    from datetime import datetime, timezone
-
     utc = datetime.now(timezone.utc)
     noon = 720 - (utc.hour * 60 + utc.minute)  # the player's clock reads ~noon
     outlook = client.get(
@@ -228,12 +225,43 @@ def test_outlook_counts_reviews_due_now_today_and_this_week(client):
     assert 0 < soon.total_seconds() < 3600
 
 
+def test_outlook_keeps_the_players_day_after_midnight(client):
+    """At one in the morning "later today" meant the next day's reviews, while the
+    Library still counted down the evening's streak."""
+    _register(client, "a@example.com")
+    rep = _white_repertoire_with_e4(client)
+    utc = datetime.now(timezone.utc)
+    one_am = 60 - (utc.hour * 60 + utc.minute)
+    one_am += 1440 if one_am < -720 else 0
+    start = _smart_start(client, rep).json()
+    synced = client.post("/api/train/smart/sync", json={
+        "session_id": start["session_id"], "session_generation": start["session_generation"],
+        "attempts": [{"node_id": start["cards"][0]["targets"][0]["node_id"], "correct": True,
+                      "answered_at": _answered_now(), "utc_offset": one_am, "attempt_uuid": "late"}],
+    }, headers=csrf_headers(client))
+    assert synced.status_code == 200
+    outlook = client.get(f"/api/train/smart/summary?repertoire_id={rep}&utc_offset={one_am}").json()["outlook"]
+    assert outlook["today"] == 0
+
+
 def _smart_start(client: TestClient, repertoire_id: str, **extra):
     return client.post(
         "/api/train/smart/start",
         json={"repertoire_id": repertoire_id, **extra},
         headers=csrf_headers(client),
     )
+
+
+def test_a_round_is_resumed_by_its_id_else_the_named_one_starts(client):
+    """A reload during "Train this branch" drilled the whole repertoire."""
+    _register(client, "a@example.com")
+    rep = _white_repertoire_with_e4_then_nf3(client)
+    nodes = [t["node_id"] for c in _smart_start(client, rep).json()["cards"] for t in c["targets"]]
+    picked = _smart_start(client, rep, target_node_ids=nodes[-1:], only_target_nodes=True, fresh=True).json()
+    back = _smart_start(client, rep, session_id=picked["session_id"]).json()
+    assert back["resumed"] and back["scope"] == "targets" and back["session_id"] == picked["session_id"]
+    assert [c["encoded"] for c in back["cards"]] == [c["encoded"] for c in picked["cards"]]
+    assert _smart_start(client, rep, session_id=str(uuid.uuid4())).json()["scope"] == "repertoire"
 
 
 def test_smart_start_requires_auth(client):

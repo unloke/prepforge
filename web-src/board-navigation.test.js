@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { typedSquare } from "./board-navigation.js";
+import { describe, it, expect, vi } from "vitest";
+import { stepSmallBoard, typedSquare } from "./board-navigation.js";
 
 describe("typedSquare (keyboard square selection)", () => {
   it("completes a square from a file letter then a rank digit", () => {
@@ -22,5 +22,19 @@ describe("typedSquare (keyboard square selection)", () => {
 
   it("ignores a rank digit with no pending file", () => {
     expect(typedSquare(null, "4")).toEqual({ pending: null, square: null, handled: false });
+  });
+});
+
+describe("stepSmallBoard (Games and Scout)", () => {
+  it("presses the step button on screen, and leaves a used key alone", () => {
+    const hidden = { offsetParent: null, click: vi.fn() }, shown = { offsetParent: {}, click: vi.fn() };
+    const root = { querySelectorAll: vi.fn(() => [hidden, shown]) };
+    const key = (over) => ({ key: "ArrowLeft", defaultPrevented: false, preventDefault: vi.fn(), ...over });
+    expect(stepSmallBoard(key(), root, false)).toBe(true);
+    expect(root.querySelectorAll).toHaveBeenCalledWith('[data-ft-step="-1"]');
+    expect(shown.click).toHaveBeenCalledOnce();
+    expect(hidden.click).not.toHaveBeenCalled();
+    expect(stepSmallBoard(key({ defaultPrevented: true }), root, false)).toBe(false);
+    expect(stepSmallBoard(key({ key: "a" }), root, false)).toBe(false);
   });
 });

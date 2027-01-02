@@ -26,7 +26,7 @@ function harness(postJson, resume = {}) {
     syncTrainSessionControls: vi.fn(), hardFlushBuild: async () => {}, flushTrainSync: async () => true,
     loadTrainResume: async () => resume, isAuthError: () => false, isNothingToTrainError, postJson,
     trainStatsReset: vi.fn(), invalidateTrainPreview: vi.fn(), clearBlitzTimer: vi.fn(),
-    accountService: () => ({ handleAuthRequired: vi.fn() }),
+    accountService: () => ({ handleAuthRequired: vi.fn() }), document: { getElementById: () => null },
   };
   const run = new Function(...Object.keys(deps), `let smartStartSeq = 0, trainSessionMemo = {}; ${cancelStaleTrainStartSource()}\n${startSmartTrainingSource()}\nreturn startSmartTraining;`)(...Object.values(deps));
   return { run, deps };

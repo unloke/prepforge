@@ -75,32 +75,28 @@ export function restoreSmartSession(ownerId, mapped, smart) {
   // Retry cards stay in the synced queue even after completion.
   // Use current server targets for the recap, including on another device.
   if (mapped.resumed) for (const card of mapped.queue) {
-    if (card.retry && !card.spacer) for (const target of card.targets) noteMiss(smart, card, target);
+    if (card.retry) for (const target of card.targets) noteMiss(smart, card, target);
   }
   const memo = mapped.resumed ? loadSessionMemo(ownerId, mapped.sessionId, mapped.generation) : null;
-  const leading = new Set(mapped.leading || []);
   if (!memo || memo.generation !== mapped.generation || memo.seed !== mapped.seed || memo.cardIndex < mapped.cardIndex ||
-      (memo.cardIndex === mapped.cardIndex && memo.targetIndex < mapped.targetIndex) ||
-      !mapped.queue.every((card) => leading.has(card.encoded) || memo.queue.some((saved) => saved.encoded === card.encoded))) return null;
-  // Restore the cursor, but use the server's current FENs, hints and replies.
-  const cards = new Map(mapped.queue.map((card) => [card.encoded, card]));
-  if (memo.queue.some((card) => !cards.has(card.encoded))) return null;
-  // Keep what this device already played (and a half-answered card); the rest
-  // follows the server's order, which puts recorded misses next.
-  const at = memo.cardIndex + (memo.targetIndex > 0 || memo.attempt > 1 ? 1 : 0);
-  const head = memo.queue.slice(0, at).map((card) => cards.get(card.encoded));
+      (memo.cardIndex === mapped.cardIndex && memo.targetIndex < mapped.targetIndex)) return null;
+  // Keep what this device already played (and a half-answered card); the rest is
+  // the server's: recorded misses next, and without what was deleted or answered
+  // elsewhere since. Every card takes the server's current FENs, hints and replies.
   const rest = [...mapped.queue];
-  for (const done of head) {
-    const index = rest.findIndex((card) => card.encoded === done.encoded);
-    if (index < 0) return null;
-    rest.splice(index, 1);
-  }
-  const queue = [...head, ...rest];
-  if (memo.cardIndex < queue.length && memo.targetIndex >= queue[memo.cardIndex].targets.length) return null;
+  const take = (card) => {
+    const index = rest.findIndex((other) => other.encoded === card.encoded);
+    return index < 0 ? [] : rest.splice(index, 1);
+  };
+  const played = memo.queue.slice(0, memo.cardIndex).flatMap(take);
+  const current = memo.queue[memo.cardIndex];
+  const half = current && (memo.targetIndex > 0 || memo.attempt > 1) ? take(current) : [];
+  const queue = [...played, ...half, ...rest];
+  if (!queue.length) return null;
   Object.assign(smart, {
-    queue, cardIndex: memo.cardIndex, targetIndex: memo.targetIndex,
+    queue, cardIndex: played.length, targetIndex: half.length ? memo.targetIndex : 0,
     retriesFixed: memo.retriesFixed, timeouts: memo.timeouts,
-    attempt: memo.attempt, totalCards: queue.length,
+    attempt: half.length ? memo.attempt : 1, totalCards: queue.length,
   });
   smart.counts = {};
   for (const card of queue) smart.counts[card.kind] = (smart.counts[card.kind] || 0) + 1;

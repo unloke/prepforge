@@ -3,6 +3,7 @@ import "./views/shared/first-state.css";
 import { html } from "./html.js";
 import { createDraft, written } from "./opening-draft.js";
 import { createOpeningTree } from "./opening-tree.js";
+import { keepStartDraft, startDraft } from "./build-layout-prefs.js";
 
 // Where a repertoire begins: a side, an opening picked or moves of one's own, and a
 // name. The openings are the boughs of a tree that grows from the board: pick one
@@ -32,6 +33,8 @@ export function mountOpeningStart(host, { show, point, actions, active = () => t
   let known = new Set(), seen = false;
   const tree = createOpeningTree(host), $ = (selector) => host.querySelector(selector);
 
+  // What is on this screen survives a look at another page, and a refresh.
+  const keep = () => keepStartDraft(draft.begun || named ? { side: draft.side, sans: draft.step.sans, name: named ? $("input").value : "" } : null);
   const stop = () => { clearTimeout(timer); timer = 0; };
   const put = (ply, more) => {
     const { fen, uci } = draft.step.path[at = ply];
@@ -52,6 +55,7 @@ export function mountOpeningStart(host, { show, point, actions, active = () => t
     tree.paint(step.rows, step.picked, grow && seen);
     known = new Set(step.rows.map((row) => row.name));
     point(firsts());
+    keep();
   }
 
   // Plays the picked line from where its row starts, then grows what follows it.
@@ -78,6 +82,20 @@ export function mountOpeningStart(host, { show, point, actions, active = () => t
     run();
   }
 
+  function takeBack(options) {
+    stop();
+    draft.back();
+    put(draft.step.sans.length, { back: true });
+    paint(options);
+  }
+  // ← and → look along the line; a move played from there takes its place.
+  function look(ply, more) {
+    stop();
+    if (ply < 0 || ply > draft.step.sans.length) return;
+    put(ply, more);
+    point(firsts());
+  }
+
   host.addEventListener("click", (event) => {
     const row = event.target.closest("[data-row]");
     if (row) return pick(Number(row.dataset.row));
@@ -91,10 +109,7 @@ export function mountOpeningStart(host, { show, point, actions, active = () => t
     }
     const act = event.target.closest("[data-start]")?.dataset.start;
     if (act === "back") {
-      stop();
-      draft.back();
-      put(draft.step.sans.length, { back: true });
-      return paint({ focus: '[data-start="back"]' });
+      return takeBack({ focus: '[data-start="back"]' });
     }
     if (act) actions[act]({ name: named ? $("input").value.trim() : "", color: draft.side });
   });
@@ -104,7 +119,7 @@ export function mountOpeningStart(host, { show, point, actions, active = () => t
     void actions.go({ name: $("input").value.trim(), color: draft.side, sans: draft.step.sans });
   });
   // The name follows the moves until the player writes one; an emptied one follows again.
-  host.addEventListener("input", (event) => { named = event.target.value.trim() !== ""; });
+  host.addEventListener("input", (event) => { named = event.target.value.trim() !== ""; keep(); });
   host.addEventListener("focusout", (event) => { if (!named && event.target.name === "name") event.target.value = draft.name; });
   // Pointing at a row points at its move on the board.
   const hint = (event) => {
@@ -118,12 +133,15 @@ export function mountOpeningStart(host, { show, point, actions, active = () => t
   return {
     open() {
       stop();
-      draft = createDraft(localStorage.getItem(SIDE_KEY) === "black" ? "black" : "white");
-      named = false;
+      const left = startDraft();
+      draft = createDraft((left?.side || localStorage.getItem(SIDE_KEY)) === "black" ? "black" : "white");
+      if (left) draft.load(left.sans);
+      named = !!left?.name;
       known = new Set();
       seen = active();
       host.innerHTML = openingStartHtml();
-      put(0, { back: true, heard: false });
+      if (named) $("input").value = left.name;
+      put(draft.step.sans.length, { back: true, heard: false });
       paint();
     },
     play(uci) {
@@ -133,6 +151,9 @@ export function mountOpeningStart(host, { show, point, actions, active = () => t
       paint();
     },
     stop,
+    takeBack,
+    stepBack() { look(at - 1, { back: true }); },
+    stepForward() { look(at + 1); },
     get side() { return draft.side; },
     get begun() { return draft.begun || named; },
     resume() {

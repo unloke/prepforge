@@ -75,7 +75,9 @@ def test_feed_carries_written_nodes_removed_ids_name_and_authorship(client):
     feed = _changes(client, rep, seen)
     assert [n["uci"] for n in feed["nodes"]] == ["e2e4"]
     assert feed["nodes"][0]["san"] == "e4"  # the same node shape /build/load serves
-    assert feed["ops"] == [{"revision": seen + 1, "kind": "add_moves", "actor_user_id": owner, "client_id": A}]
+    assert feed["ops"] == [{"revision": seen + 1, "kind": "add_moves", "actor_user_id": owner, "client_id": A, "actor": feed["ops"][0]["actor"]}]
+    assert feed["ops"][0]["actor"]  # who, for the notice: a name, never the e-mail
+    assert "@" not in feed["ops"][0]["actor"]
 
     e5 = _add(client, rep, e4, "e7e5", "tmp-b-1", device=B)["id_map"]["tmp-b-1"]
     _post(client, "/api/build/rename", {"repertoire_id": rep, "name": "Kings pawn"}, device=B)

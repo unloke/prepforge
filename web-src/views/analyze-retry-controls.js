@@ -52,6 +52,7 @@ function actionsHtml(session, total) {
       : "";
     return html`${prepBtn}${followBtn}<button type="button" class="btn primary sm" data-review="continue">Continue</button>`;
   }
+  if (session.phase === "success" && session.sub) return html`<button type="button" class="btn primary sm" data-review="continue">Continue</button>`;
   return "";
 }
 

@@ -1,5 +1,5 @@
 // Workspace deep-link codec. The hash encodes the active view and what it shows:
-// Repertoire's tree and position, Analyze's saved game and position. Query strings such as
+// Repertoire's tree and position, Analyze's saved game and position, Scout's players. Query strings such as
 // ?join= stay untouched so invite links keep working.
 
 import { ANALYSIS_ROOT_PATH, isAnalysisNodePath } from "./analyze-node-path.js";
@@ -64,7 +64,13 @@ function asNodePath(raw) {
   return isAnalysisNodePath(node) && node !== ANALYSIS_ROOT_PATH ? node : null;
 }
 
-export function formatWorkspaceHash({ view, replaySection, repertoireId, ply, node, settingsArea, trainMode, gameId } = {}) {
+// Whose Scout report is open: the Lichess names and the colour looked at.
+function asScoutReport(names, color) {
+  const usernames = String(names || "").split(",").filter((name) => /^[\w-]{2,30}$/.test(name));
+  return usernames.length ? { usernames, color: color === "white" || color === "black" ? color : "both" } : null;
+}
+
+export function formatWorkspaceHash({ view, replaySection, repertoireId, ply, node, settingsArea, trainMode, roundId, gameId, scoutReport } = {}) {
   const rawView = String(view || "").toLowerCase();
   // Canonical form: replay + section always serializes to the section alias
   // (#/games or #/scout). Accepting a bare { view: "games"/"scout" } keeps
@@ -83,7 +89,12 @@ export function formatWorkspaceHash({ view, replaySection, repertoireId, ply, no
   const params = new URLSearchParams();
   if (repertoireId) params.set("rep", String(repertoireId));
   if (v === "train" && (trainMode === "all_lines" || trainMode === "smart")) params.set("mode", trainMode);
+  if (v === "train" && roundId) params.set("round", String(roundId));
   if (v === "analyze" && gameId) params.set("game", String(gameId));
+  if (section === "scout" && scoutReport?.usernames?.length) {
+    params.set("player", scoutReport.usernames.join(","));
+    if (scoutReport.color !== "both") params.set("color", scoutReport.color);
+  }
   const plyNum = asPly(ply);
   if (plyNum && plyNum > 0) params.set("ply", String(plyNum));
   const nodeId = asNodePath(node);
@@ -107,7 +118,9 @@ export function parseWorkspaceHash(hash) {
   const rep = params.get("rep");
   const slug = String(viewPart.split("/")[0] || "").toLowerCase();
   if (slug === "games" || slug === "scout" || slug === "replay") {
+    const scoutReport = slug === "scout" && asScoutReport(params.get("player"), params.get("color"));
     return {
+      ...(scoutReport ? { scoutReport } : {}),
       view: "replay",
       replaySection: asReplaySection(slug === "replay" ? "games" : slug),
       repertoireId: rep ? String(rep) : null,
@@ -119,6 +132,7 @@ export function parseWorkspaceHash(hash) {
   return {
     view: asView(slug),
     ...(slug === "train" && (trainMode === "all_lines" || trainMode === "smart") ? { trainMode } : {}),
+    ...(slug === "train" && params.get("round") ? { roundId: params.get("round") } : {}),
     ...(slug === "settings" && /^(account|appearance|board|engine)$/.test(viewPart.split("/")[1])
       ? { settingsArea: viewPart.split("/")[1] } : {}),
     replaySection: null,
@@ -162,10 +176,14 @@ export function workspaceLocationFromState(state = {}) {
   return {
     view,
     ...(view === "train" && (activeTrainMode || pendingTrain?.trainMode) ? { trainMode: activeTrainMode || pendingTrain.trainMode } : {}),
+    // A round of picked moves (a branch, the missed ones) is found by its own id;
+    // the others by their scope.
+    ...(view === "train" && state.smart?.picked && !state.trainResult ? { roundId: state.smart.sessionId } : {}),
     replaySection:
       view === "replay"
         ? asReplaySection(state.replaySection || state.replay_section)
         : null,
+    ...(view === "replay" && state.scoutReport ? { scoutReport: state.scoutReport } : {}),
     repertoireId:
       view === "train"
         ? trainQueueRepertoireId(state) || pendingTrain?.repertoireId || null

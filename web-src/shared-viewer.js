@@ -11,11 +11,11 @@ import { parseWorkspaceLocation } from "./workspace-url.js";
 // Build view of someone else's repertoire, the role banner every shared state
 // uses, "Copy to my account", share links and team joins.
 
-let ensureSession, requireAccount, editRepertoire, refreshDashboardRepertoires, switchView, loadTeams,
+let ensureSession, requireAccount, editRepertoire, refreshDashboardRepertoires, switchView, loadTeams, showBuildError,
   hydrateBuild, removeReadOnlyBanner, syncCoverageReadOnlyState, syncViewHeads;
 
 export function createSharedViewer(deps) {
-  ({ ensureSession, requireAccount, editRepertoire, refreshDashboardRepertoires, switchView, loadTeams,
+  ({ ensureSession, requireAccount, editRepertoire, refreshDashboardRepertoires, switchView, loadTeams, showBuildError,
     hydrateBuild, removeReadOnlyBanner, syncCoverageReadOnlyState, syncViewHeads } = deps);
   return { maybeOpenSharedView, maybeHandleJoinLink, renderReadOnlyBanner, forkReadableRepertoire };
 }
@@ -36,6 +36,7 @@ export async function maybeOpenSharedView() {
   try {
     const payload = await api(`/api/shared/${encodeURIComponent(token)}`);
     appState.sharedToken = token;
+    buildState.deadLink = false;
     const { node } = parseWorkspaceLocation(window.location.href);
     await hydrateBuild(payload, buildNodeAt(payload.nodes, node) || payload.selected_node_id);
     renderReadOnlyBanner(payload);
@@ -43,7 +44,12 @@ export async function maybeOpenSharedView() {
     syncCoverageReadOnlyState();
     return true;
   } catch (error) {
-    setStatus(`Share link problem: ${error.message}`, { severity: "error" });
+    // The page the link leads to says so, in place of whatever page is behind it.
+    const gone = error.status === 404;
+    if (gone) clearParam("shared");
+    buildState.deadLink = true;
+    switchView("build", { blank: true });
+    showBuildError(gone ? null : maybeOpenSharedView, { text: "This link was turned off. Ask for a new one." });
     return false;
   }
 }
@@ -66,7 +72,7 @@ export async function maybeHandleJoinLink() {
     preview = await api(`/api/teams/join/${encodeURIComponent(code)}`);
   } catch (error) {
     setStatus(`Invite link problem: ${error.message}`, { severity: "error" });
-    clearJoinParam();
+    clearParam("join");
     return false;
   }
   // A member who follows the link again wants the team, not a question.
@@ -75,7 +81,7 @@ export async function maybeHandleJoinLink() {
     body: countOf(preview.member_count, "member"),
     okLabel: "Join",
   });
-  clearJoinParam();
+  clearParam("join");
   if (!confirmed) return false;
   let result;
   try {
@@ -92,11 +98,11 @@ export async function maybeHandleJoinLink() {
   return true;
 }
 
-function clearJoinParam() {
+function clearParam(name) {
   try {
     const url = new URL(window.location.href);
-    url.searchParams.delete("join");
-    window.history.replaceState(null, "", url.pathname + url.search);
+    url.searchParams.delete(name);
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   } catch (_) {
     /* cosmetic */
   }
@@ -125,7 +131,21 @@ export function renderReadOnlyBanner(payload) {
 }
 
 
+let copying = false;
 export async function forkReadableRepertoire() {
+  if (copying) return;
+  const button = document.getElementById("shared-fork-btn");
+  copying = true;
+  if (button) button.disabled = true;
+  try {
+    await copyOpenRepertoire();
+  } finally {
+    copying = false;
+    if (button) button.disabled = false;
+  }
+}
+
+async function copyOpenRepertoire() {
   const viaToken = !!appState.sharedToken;
   const viaGrant = !!buildState.build && buildRole(buildState.build) !== "owner";
   if ((!viaToken && !viaGrant) || !canCopy(buildRole(buildState.build))) return;

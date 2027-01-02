@@ -1,5 +1,6 @@
+import { onLongAway } from "./long-away.js";
 import { html } from "./html.js";
-import { appState, buildState, teamsState, trainState } from "./core/state.js";
+import { appState, boards, buildState, teamsState, trainState } from "./core/state.js";
 import { api, postJson, setStatus, setStatusError } from "./core/api.js";
 import { normalizeRepertoireColor, repertoireColorField } from "./repertoire-color.js";
 import { exportedSide, pgnSide } from "./pgn-side.js";
@@ -12,6 +13,7 @@ import { leftOutNote } from "./plural.js";
 import { MAX_PGN_CHARS } from "./generated/shared-constants.js";
 import { localBoardInfo } from "./chess-local.js";
 import { createWelcome } from "./library-welcome.js";
+import { keepStartDraft } from "./build-layout-prefs.js";
 
 // The Library (dashboard) page: its lazy chunk, the listing load, and importing
 // a PGN as a repertoire. The view itself is views/dashboard.js.
@@ -26,7 +28,8 @@ export function createLibrary(deps) {
   ({ switchView, hydrateBuild, syncViewHeads, openTrain,
     editRepertoire, openRepertoireContextMenu, newRepertoire, ensureSession,
     openAuthModal, parseFenBoard, pieceSvg } = deps);
-  hooks.createBoard = deps.createBoard;
+  // Kept with the others, so the piece and board settings reach it too.
+  hooks.createBoard = (config) => (boards[config.boardId] = deps.createBoard(config));
   return { preloadDashboardView, ensureDashboardView, loadDashboard, refreshDashboardRepertoires,
     startOpening, followView, showBuildStart, showBuildError, defaultRepertoireNameFromPgn, importRepertoireFromPgnText, promptImportRepertoireFromPgn,
     get dashboardView() { return dashboardView; } };
@@ -71,6 +74,7 @@ export async function ensureDashboardView() {
       showStart: (on) => showLibraryStart(on, mod.mountOpeningStart),
     });
     dashboardView.bind();
+    onLongAway(() => { if (appState.signedIn && appState.currentView === "dashboard") void loadDashboard(); });
   }
   return dashboardView;
 }
@@ -118,6 +122,7 @@ export async function startOpening({ name, color, sans }) {
 
 // `open` goes to it at once: the Library catches up behind.
 async function openCreated(payload, nodeId = payload.selected_node_id, { revealSelection = false, open = false } = {}) {
+  if (open) keepStartDraft(null);
   await hydrateBuild(payload, nodeId, { revealSelection });
   if (open) switchView("build");
   trainState.trainingRepertoireId = payload.repertoire_id;
@@ -188,10 +193,12 @@ export async function showBuildStart(on, board) {
 // The account's repertoires, or the one being opened, could not be read:
 // Repertoire says so and asks again. Without `retry` it is not there to read:
 // deleted, or its share was withdrawn.
-export function showBuildError(retry) {
-  const host = document.getElementById("build-empty");
+export function showBuildError(retry, { text = "This repertoire was deleted, or isn't shared with you." } = {}) {
+  // In a panel of its own: the opening start keeps the one it draws in.
+  const panel = document.getElementById("build-empty"), host = panel.cloneNode(false);
+  panel.replaceWith(host);
   if (!retry) {
-    host.innerHTML = html`<div class="empty-state" role="alert"><p>This repertoire was deleted, or isn't shared with you.</p><button type="button" class="btn">Library</button></div>`;
+    host.innerHTML = html`<div class="empty-state" role="alert"><p>${text}</p><button type="button" class="btn">Library</button></div>`;
     return void host.querySelector("button").addEventListener("click", () => switchView("dashboard"));
   }
   host.innerHTML = html`<div class="empty-state" role="alert"><p>Could not load your repertoire.</p><button type="button" class="btn" data-reload>Try again</button></div>`;
@@ -199,6 +206,8 @@ export function showBuildError(retry) {
 }
 // A move on Repertoire's board while a start is up belongs to it.
 hooks.startMove = (uci) => buildStart?.play(uci);
+// And so do the arrow keys and Ctrl/Cmd+Z, on either page that shows one.
+hooks.startKey = (view, key) => (view === "build" ? buildStart : libraryStart)?.[key]?.();
 
 export async function loadDashboard() {
   let view;
@@ -245,8 +254,11 @@ export function defaultRepertoireNameFromPgn(pgnText) {
   const pgn = String(pgnText || "");
   const title = titleFromPgn(pgn);
   if (title) return title;
-  const event = pgn.match(/\[Event\s+"([^"]+)"/i);
-  if (event) return event[1].trim().slice(0, 80);
+  // A study's chapters each carry "Study: Chapter"; together they are the study.
+  const events = [...pgn.matchAll(/^\[Event\s+"([^"]+)"/gim)].map(([, event]) => event.trim());
+  const study = events[0]?.split(": ")[0];
+  if (events.length > 1 && events.every((event) => event.startsWith(`${study}: `))) return study.slice(0, 80);
+  if (events.length) return events[0].slice(0, 80);
   const white = pgn.match(/\[White\s+"([^"]+)"/i);
   const black = pgn.match(/\[Black\s+"([^"]+)"/i);
   if (white && black) return `${white[1].trim()} vs ${black[1].trim()}`.slice(0, 80);

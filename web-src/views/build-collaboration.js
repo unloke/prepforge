@@ -10,6 +10,11 @@ const ACTIONS = {
   set_active: "Changed availability", revert: "Restored an edit", discussion: "Commented",
   discussion_update: "Updated a discussion", set_mainline: "Changed main line",
 };
+// What taking an edit back does, in the words of its button: a delete comes back, an
+// addition goes, anything else is undone.
+const takeBack = (kind) => kind === "delete_nodes" ? { label: "Bring back", done: "Brought back", says: "The deleted moves return." }
+  : ["add_moves", "generate"].includes(kind) ? { label: "Remove these moves", done: "Removed", says: "The moves this edit added are deleted, with everything added after them." }
+    : { label: "Undo", done: "Undone", says: "This edit is taken back." };
 const keyOf = (fen) => String(fen).split(" ").slice(0, 4).join(" ");
 
 export function createBuildCollaboration({ appState, buildState, api, postJson, hydrateBuild, selectBuildNode, showInputModal, miniBoard }) {
@@ -99,9 +104,10 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
   }
 
   function shell(title, className = "") {
-    const dialog = modalDialog(`lineage-modal ${className}`);
+    const dialog = modalDialog(`lineage-modal ${className}`, { tabindex: "-1" });
     dialog.innerHTML = html`<header class="modal-header"><h2 class="modal-title">${title}</h2><button type="button" class="btn icon" data-close aria-label="Close">×</button></header><div class="lineage-body"></div>`;
-    const dismiss = openModal(dialog, { onDismiss: () => dialogs.delete(close) });
+    // Not the × the browser would pick: a space typed early would press it.
+    const dismiss = openModal(dialog, { initialFocus: dialog, onDismiss: () => dialogs.delete(close) });
     const close = () => { dialogs.delete(close); dismiss(); };
     dialogs.add(close);
     dialog.querySelector("[data-close]").addEventListener("click", () => close());
@@ -120,7 +126,7 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
       body.innerHTML = html`<div class="activity-tools"><span>${data.truncated ? "Recent edits" : "All recent edits"}</span><button type="button" class="btn sm" data-refresh>Refresh</button><button type="button" class="btn sm" data-seen>Mark read</button></div><ol class="activity-list">${data.entries.length ? data.entries.map((entry) => {
         const target = entry.nodes.find((id) => buildState.buildNodeById.has(id));
         const counts = [entry.cut ? cutLabel(entry.cut) : "", entry.added ? `+${entry.added}` : "", entry.deleted ? `−${entry.deleted}` : "", entry.edited ? `${entry.edited} edited` : ""].filter(Boolean).join(" · ");
-        return html`<li class="activity-entry${entry.unread ? " is-unread" : ""}"><span class="person-initial" aria-hidden="true">${entry.actor.slice(0, 1)}</span><div><header><b>${entry.actor}</b><time datetime="${entry.created_at}" title="${shortMoment(entry.created_at)}">${shortMoment(entry.created_at)}</time></header><span class="activity-action">${ACTIONS[entry.kind] || "Updated repertoire"}</span>${counts ? html`<span class="activity-count">${counts}</span>` : ""}<div class="activity-actions">${target ? html`<button class="btn sm" type="button" data-jump="${target}">${label(target)} →</button>` : ""}${entry.discussion_id ? html`<button class="btn sm" type="button" data-thread="${entry.discussion_id}">Discussion →</button>` : ""}${entry.can_revert ? html`<button class="btn sm" type="button" data-revert="${entry.revision}">Restore edit</button>` : entry.reverted ? html`<span class="muted">Restored</span>` : ""}</div></div><span class="activity-revision">r${entry.revision}</span></li>`;
+        return html`<li class="activity-entry${entry.unread ? " is-unread" : ""}"><span class="person-initial" aria-hidden="true">${entry.actor.slice(0, 1)}</span><div><header><b>${entry.actor}</b><time datetime="${entry.created_at}" title="${shortMoment(entry.created_at)}">${shortMoment(entry.created_at)}</time></header><span class="activity-action">${ACTIONS[entry.kind] || "Updated repertoire"}</span>${counts ? html`<span class="activity-count">${counts}</span>` : ""}<div class="activity-actions">${target ? html`<button class="btn sm" type="button" data-jump="${target}">${label(target)} →</button>` : ""}${entry.discussion_id ? html`<button class="btn sm" type="button" data-thread="${entry.discussion_id}">Discussion →</button>` : ""}${entry.can_revert ? html`<button class="btn sm" type="button" data-revert="${entry.revision}">${takeBack(entry.kind).label}</button>` : entry.reverted ? html`<span class="muted">${takeBack(entry.kind).done}</span>` : ""}</div></div><span class="activity-revision">r${entry.revision}</span></li>`;
       }) : html`<li class="muted">No edits yet.</li>`}</ol>`;
       body.querySelector("[data-refresh]").onclick = refresh;
       body.querySelector("[data-seen]").onclick = async (event) => {
@@ -135,9 +141,10 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
       body.querySelectorAll("[data-thread]").forEach((button) => { button.onclick = () => { close(); void openDiscussion(button.dataset.thread); }; });
       body.querySelectorAll("[data-revert]").forEach((button) => {
         button.onclick = async () => {
+          const { label: okLabel, says } = takeBack(data.entries.find((entry) => String(entry.revision) === button.dataset.revert)?.kind);
           await showInputModal({
-            title: `Restore edit r${button.dataset.revert}?`, okLabel: "Restore edit",
-            fields: [{ name: "scope", type: "note", label: "Restore this edit. Training history stays as it is." }],
+            title: `${okLabel}?`, okLabel,
+            fields: [{ name: "scope", type: "note", label: `${says} Training history stays as it is.` }],
             onSubmit: async (values, finish) => {
               const payload = await postBuildWrite("/api/build/activity/revert", { repertoire_id: repertoireId, revision: Number(button.dataset.revert) });
               if (rid() === repertoireId) await hydrateBuild(payload, buildState.buildCurrentNodeId);
@@ -194,6 +201,13 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
       }); });
       const input = body.querySelector("textarea");
       input.addEventListener("input", () => drafts.set(draftKey, input.value));
+      input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
+        event.preventDefault();
+        input.form.requestSubmit();
+      });
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(input.value.length, input.value.length);
       body.querySelector("form").onsubmit = async (event) => {
         event.preventDefault();
         const button = body.querySelector('[type="submit"]');
@@ -239,8 +253,12 @@ export function createBuildCollaboration({ appState, buildState, api, postJson, 
         next.setSelectionRange(selectionStart, selectionEnd);
       }
     };
-    body.innerHTML = html`<div class="lineage-loading" role="status">Loading discussions…</div>`;
-    try { await load(true); paint(); } catch (error) {
+    // What the page already read is up at once, ready to be written in.
+    const ready = discussionsAt !== null;
+    if (ready) paint();
+    else body.innerHTML = html`<div class="lineage-loading" role="status">Loading discussions…</div>`;
+    try { await load(true); ready ? showNews() : paint(); } catch (error) {
+      if (ready) return;
       body.innerHTML = html`<div class="lineage-error" role="alert">${error.message}<button class="btn" type="button" data-retry>Retry</button></div>`;
       body.querySelector("[data-retry]").onclick = () => { close(); void openDiscussion(threadId); };
     }

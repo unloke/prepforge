@@ -260,6 +260,8 @@
      itself; only a page that stacks its blocks in flow needs the margin. */
   .view > .page-head { margin: 0 0 var(--gap-group); }
   html { scrollbar-gutter: stable; }
+  /* A dialog's backdrop stops at the scrollbar's strip: dim that too. */
+  html:has(dialog[open]) { background: color-mix(in srgb, rgb(20, 18, 14) 36%, var(--bg)); }
   html:has(.view.is-active:is(#view-build, #view-train, #view-analyze, [data-start])) { scrollbar-gutter: auto; }
 }
 

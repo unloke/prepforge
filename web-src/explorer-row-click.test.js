@@ -201,7 +201,7 @@ describe("Explorer rows markup", () => {
 });
 
 describe("Explorer add / mutation integration", () => {
-  function makeAddHarness(fen, uci) {
+  function makeAddHarness(fen, uci, { readOnly = false } = {}) {
     const parent = { id: "parent", fen, depth: 0 };
     const appState = {
       build: { repertoire_id: "rep", nodes: [parent] }, buildCurrentNodeId: parent.id,
@@ -217,7 +217,7 @@ describe("Explorer add / mutation integration", () => {
     const deps = {
       ...asSlices(appState), boards: { build: board }, boardAfterMove: async (f, u) => localBoardAfterMove(f, u),
       normalizeUci, localBoardInfo, setStatus: status,
-      isBuildReadOnly: () => false, optimisticBoardMove: async () => false, selectBuildNode,
+      isBuildReadOnly: () => readOnly, readOnlyNotice: () => "View only", optimisticBoardMove: async () => false, selectBuildNode,
       renderBuilderTree: vi.fn(),
       editBuild: ({ do: kind, shown }) => appState.buildOps.push({ do: kind, uci: shown.uci, shown }),
       buildProvisionalNode: (p, u, after) => ({ id: "new", parent_id: p.id, uci: u, fen: after.board.fen }),
@@ -246,6 +246,16 @@ describe("Explorer add / mutation integration", () => {
       expect(h.selectBuildNode).toHaveBeenCalledWith("new");
     });
   }
+  it("a reader plays through the lines that are there, and no others", async () => {
+    const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    const h = makeAddHarness(start, "e2e4", { readOnly: true });
+    await h.add();
+    expect(h.selectBuildNode).not.toHaveBeenCalled();
+    h.buildState.build.nodes.push({ id: "known", parent_id: "parent", uci: "e2e4" });
+    await h.add();
+    expect(h.selectBuildNode).toHaveBeenCalledWith("known");
+    expect(h.buildState.buildOps).toEqual([]);
+  });
   it("keeps a legal rook move on castling-shaped squares unchanged", async () => {
     const fen = "k7/8/8/8/8/8/8/K3R3 w - - 0 1";
     const h = makeAddHarness(fen, "e1h1");

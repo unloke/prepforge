@@ -66,7 +66,8 @@ try {
     };
     const closeSheet = async () => {
       const button = page.locator('#analyze-open [data-sheet-close]');
-      if (await button.isVisible()) await button.click();
+      // Picking a game closes the sheet too, sometimes between the look and the press.
+      if (await button.isVisible()) await button.click({ timeout: 2000 }).catch(() => button.waitFor({ state: "hidden" }));
     };
     const restore = async () => {
       await page.goto(`${base}/#/analyze`);
@@ -82,7 +83,9 @@ try {
       await openSheet();
       await page.locator("#history-drawer").evaluate((el) => { el.hidden = false; el.open = true; });
       await page.locator('.hi-open').first().click();
-      await page.waitForFunction(() => document.getElementById("analysis-board-caption")?.textContent.includes("Morphy"));
+      // The same game may be on the board already: the saved one has landed once the panel is no longer busy.
+      await page.waitForFunction(() => document.getElementById("analysis-board-caption")?.textContent.includes("Morphy")
+        && document.getElementById("analyze-sidebar").getAttribute("aria-busy") !== "true");
       await closeSheet();
     };
     const paste = async (text) => {

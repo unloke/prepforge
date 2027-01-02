@@ -1,11 +1,14 @@
+import { stepSmallBoard } from "./board-navigation.js";
 import { watchAccountDeletion, wasDeleted } from "./core/account-deletion.js";
 import { html } from "./html.js";
 import { bindPgnInput, openPgnInput } from "./analyze-pgn-open.js";
+import { analysisSelfSide, claimAnalysisSide, orientAnalysisForSelf, orientAnalysisFromPgn, typedNameLanded } from "./analyze-own-side.js";
 import "./core/client-log.js";
 import { createSyncController } from "./controllers/sync.js";
 import "./styles/fonts.css";
 import "./styles.css";
 import { promptRenameRepertoire } from "./repertoire-rename.js";
+import { repertoireLimitMessage } from "./repertoire-limit.js";
 import { loadingSide, paintBuildSkeleton, rememberBuildShape } from "./views/build-skeleton.js";
 import "./phone.css";
 import "./touch.css";
@@ -48,8 +51,8 @@ import { bindCommandPalette, closePalette, createPalette, dismissTransientOverla
 import { BUILD_DOCK_TABS, buildDockFolded, buildDockTab, buildProvisionalNode,
   isBuildReadOnly, explorerDrawerOpen, explorerEvalEngine, undoBuildEdit, queueBuildAdd,
   reloadOpenBuildTree, renderBuilderTree, renderBuildSync, setBuildInspector, setBuildSync,
-  setBuildView, setExplorerDb, startBuildLive, buildView, explorerDb, storedBuildDockTab } from "./build-entry.js";
-import { resolveBuildId } from "./build-ops.js";
+  setBuildView, setExplorerDb, showBuildNodeLabel, startBuildLive, buildView, explorerDb, storedBuildDockTab } from "./build-entry.js";
+import { hasPendingBuildOpsFor, resolveBuildId } from "./build-ops.js";
 
 import { paintDockOptions } from "./dock-options.js";
 
@@ -59,8 +62,8 @@ import { paintShape } from "./shape.js";
 import { storedSession } from "./controllers/session-store.js";
 import { FILTERS_FROM, LIBRARY_REGIONS } from "./views/library-regions.js";
 import { clearTeamDetail, loadTeamsWithShell } from "./views/teams-loading.js";
-import { acceptRepertoireListing, cachedRepertoireList, finishRepertoireDelete, refreshRepertoireListing } from "./repertoire-listing.js";
-import { LAST_BUILD_KEY, readLayoutPref } from "./build-layout-prefs.js";
+import { acceptRepertoireListing, cachedRepertoireList, finishRepertoireDelete, ownRepertoire, refreshRepertoireListing } from "./repertoire-listing.js";
+import { LAST_BUILD_KEY, buildPlace, readLayoutPref, startDraft } from "./build-layout-prefs.js";
 import { retryTrainEntry, trainRouteMatches } from "./train-route-failure.js";
 
 import { START_FEN, files, appState, analysisState, buildState, replayState, teamsState, trainState, boards, notices } from "./core/state.js";
@@ -70,7 +73,7 @@ import { applyAllAppearancePrefs, loadPrefs, pref, syncThemeToggle, toggleTheme 
 import { applyTheme } from "./theme.js";
 import { enterOnce, settleEntrances } from "./list-enter.js";
 import { showConfirmModal, showInputModal } from "./core/modals.js";
-import { isPopoverOpen } from "./core/dialog.js";
+import { closeOverlayOnBack, isPopoverOpen } from "./core/dialog.js";
 import { openOverflowMenu } from "./core/overflow-menu.js";
 import { hooks } from "./core/hooks.js";
 import { PIECE_SETS, PIECE_STYLE_KEY, boardInfo, isPromotionMove, legalMoveFor, legalTargetsFrom,
@@ -149,10 +152,6 @@ const refreshLichessStatus = viaAccount("refreshLichessStatus");
 const startLichessOAuth = viaAccount("startLichessOAuth");
 const noteLichessActivity = viaAccount("noteLichessActivity");
 const lichessAccounts = viaAccount("lichessAccounts");
-const orientAnalysisForSelf = viaAccount("orientAnalysisForSelf");
-const analysisSelfSide = viaAccount("analysisSelfSide");
-const claimAnalysisSide = viaAccount("claimAnalysisSide");
-const orientAnalysisFromPgn = viaAccount("orientAnalysisFromPgn");
 
 let analyzeEntry = null;
 const viaAnalyzeEntry = (name) => (...args) => analyzeEntry[name](...args);
@@ -184,6 +183,7 @@ const scoutLazy = lazyModule(() => import("./views/scout-controller.js").then((m
 const viaScout = scoutLazy.via;
 const paintScoutSource = viaScout("paintScoutSource");
 const bindScoutSource = viaScout("bindScoutSource");
+const showScoutReport = viaScout("showReport");
 const preloadScoutUi = viaScout("preloadScoutUi");
 const ensureScoutView = viaScout("ensureScoutView");
 
@@ -278,7 +278,7 @@ let navigatedDuringBoot = false;
 function syncWorkspaceUrl({ push = false } = {}) {
   if (!workspaceUrlReady || typeof window === "undefined") return;
   // The location reads the shell's view and the train, replay, build and analysis slices.
-  const { training, smart, trainResult, trainPendingRoute, trainingRepertoireId } = trainState, { buildLoading, buildLoadTarget, build } = buildState, loc = workspaceLocationFromState({ currentView: appState.currentView, training, smart, trainResult, trainPendingRoute, trainingRepertoireId, replaySection: replayState.replaySection, buildLoading, buildLoadTarget, build, analysisPly: analysisState.analysisPly, analysisNodePath: analysisState.analysisNodePath, analysis: analysisState.analysis, buildNodePath: buildLoading ? null : buildNodePath(buildState.buildNodeById, buildState.buildCurrentNodeId) });
+  const { training, smart, trainResult, trainPendingRoute, trainingRepertoireId } = trainState, { buildLoading, buildLoadTarget, build } = buildState, loc = workspaceLocationFromState({ currentView: appState.currentView, training, smart, trainResult, trainPendingRoute, trainingRepertoireId, replaySection: replayState.replaySection, scoutReport: replayState.scoutReport, buildLoading, buildLoadTarget, build, analysisPly: analysisState.analysisPly, analysisNodePath: analysisState.analysisNodePath, analysis: analysisState.analysis, buildNodePath: buildLoading ? null : buildNodePath(buildState.buildNodeById, buildState.buildCurrentNodeId) });
   // Until its tree lands, an address keeps the position it asked for.
   const asked = parseWorkspaceLocation(window.location.href);
   if (buildLoading && loc.view === "build" && asked.view === "build" && asked.repertoireId === String(loc.repertoireId)) loc.node = asked.node;
@@ -347,6 +347,7 @@ async function restoreWorkspaceLocation() {
   }
   if (loc.view === "replay" && loc.replaySection) {
     replayState.replaySection = loc.replaySection;
+    if (loc.replaySection === "scout") showScoutReport(loc.scoutReport || null);
   }
   const queueLink = loc.view === "train" && appState.signedIn && (loc.repertoireId || loc.trainMode === "smart");
   // Entering Repertoire opens what the address names behind its own skeleton.
@@ -357,7 +358,7 @@ async function restoreWorkspaceLocation() {
   if (loc.view === "analyze") { const linked = await restoreAnalyzeSession(loc.ply, loc.node, appState.signedIn && loc.gameId); if (!linked) void resumeAnalysis(analysisRecallSeq).catch(() => {}); }
   // #/train is Train Home; a link that names a repertoire opens its Due queue,
   // with that scope on the session's chip. A failed chunk leaves a retry instead of an inert skeleton.
-  if (loc.view === "train" && (loc.repertoireId || loc.trainMode === "smart")) trainState.trainPendingRoute = { repertoireId: loc.repertoireId || null, trainMode: loc.trainMode || "smart" }; const enterTrain = async (stillActive) => { if (!stillActive()) return; (await loadTrainSession()).syncTrainControls(); if (!stillActive()) return; void loadTrainRepertoireOptions().catch(() => {}); if (!queueLink) return; const opening = openTrain({ mode: loc.trainMode || "smart", repertoireId: loc.repertoireId, isCurrent: stillActive }); setTimeout(releaseBootView); await opening; };
+  if (loc.view === "train" && (loc.repertoireId || loc.trainMode === "smart")) trainState.trainPendingRoute = { repertoireId: loc.repertoireId || null, trainMode: loc.trainMode || "smart" }; const enterTrain = async (stillActive) => { if (!stillActive()) return; (await loadTrainSession()).syncTrainControls(); if (!stillActive()) return; void loadTrainRepertoireOptions().catch(() => {}); if (!queueLink) return; const opening = openTrain({ mode: loc.trainMode || "smart", repertoireId: loc.repertoireId, roundId: loc.roundId, isCurrent: stillActive }); setTimeout(releaseBootView); await opening; };
   if (loc.view === "train") await retryTrainEntry(() => appState.currentView === "train" && trainRouteMatches(loc), enterTrain);
 }
 
@@ -380,6 +381,8 @@ async function openBuildRepertoire() {
       if (buildState.buildLoading && !buildState.buildLoadTarget && appState.currentView !== "build") setBuildLoading(false);
       return;
     }
+    // A repertoire being started is still on its screen.
+    if (listing && startDraft()) return buildState.buildLoading ? setBuildLoading(false) : paintBuildEmpty();
     const reps = (listing || []).filter((rep) => !appState.pendingRepDeletes.has(String(rep.id)));
     const last = readLayoutPref(LAST_BUILD_KEY);
     id = (reps.find((rep) => String(rep.id) === last) || reps[0])?.id;
@@ -430,6 +433,7 @@ async function handleWorkspacePopstate() {
   const loc = parseWorkspaceLocation(window.location.href), from = appState.currentView;
   if (loc.view === "replay" && loc.replaySection) {
     replayState.replaySection = loc.replaySection;
+    if (loc.replaySection === "scout") showScoutReport(loc.scoutReport || null);
   }
   // Back/forward (or an edited hash) naming another repertoire opens it: the
   // editor showing a different tree than its URL survived only until a reload.
@@ -457,7 +461,7 @@ async function handleWorkspacePopstate() {
     await selectBuildNode(buildNodeAt(buildState.build?.nodes || [], loc.node), { revealSelection: true });
   }
   if (loc.view === "train" && !loc.repertoireId && !loc.trainMode) { invalidateTrainEntries(); delete trainState.trainPendingRoute; }
-  if (trainNeedsQueue) await retryTrainEntry(() => appState.currentView === "train" && trainRouteMatches(loc), async (stillActive) => { void loadTrainRepertoireOptions().catch(() => {}); const opening = openTrain({ mode: trainMode, repertoireId: loc.repertoireId, isCurrent: stillActive }), entryVersion = trainState.trainEntryVersion; if ((await opening) === false && entryVersion === trainState.trainEntryVersion && stillActive()) syncWorkspaceUrl(); });
+  if (trainNeedsQueue) await retryTrainEntry(() => appState.currentView === "train" && trainRouteMatches(loc), async (stillActive) => { void loadTrainRepertoireOptions().catch(() => {}); const opening = openTrain({ mode: trainMode, repertoireId: loc.repertoireId, roundId: loc.roundId, isCurrent: stillActive }), entryVersion = trainState.trainEntryVersion; if ((await opening) === false && entryVersion === trainState.trainEntryVersion && stillActive()) syncWorkspaceUrl(); });
 }
 
 function setReplaySection(section, { focus = false, syncUrl = true } = {}) {
@@ -598,7 +602,7 @@ function switchView(name, { fromUrl = false, blank = false } = {}) {
   }
   if (name === "train") {
     preloadTrainView().catch(() => {});
-    if (!deferTrainEntry && !trainState.trainEntering) void retryTrainEntry(() => appState.currentView === "train", async () => { await loadTrainRepertoireOptions(); const loc = parseWorkspaceLocation(window.location.href), mode = loc.trainMode || "smart", needsQueue = loc.repertoireId ? loc.repertoireId !== trainQueueRepertoireId(trainState) || mode !== trainState.trainMode : loc.trainMode === "smart" && (!trainState.smart?.mixed || trainState.trainResult); if (appState.currentView === "train" && appState.signedIn && needsQueue) await openTrain({ mode, repertoireId: loc.repertoireId }); });
+    if (!deferTrainEntry && !trainState.trainEntering) void retryTrainEntry(() => appState.currentView === "train", async () => { if (previousView !== name) await (await loadTrainSession()).comeBack(); await loadTrainRepertoireOptions(); const loc = parseWorkspaceLocation(window.location.href), mode = loc.trainMode || "smart", needsQueue = loc.repertoireId ? loc.repertoireId !== trainQueueRepertoireId(trainState) || mode !== trainState.trainMode : loc.trainMode === "smart" && (!trainState.smart?.mixed || trainState.trainResult); if (appState.currentView === "train" && appState.signedIn && needsQueue) await openTrain({ mode, repertoireId: loc.repertoireId, roundId: loc.roundId }); });
   }
   if (name === "replay") {
     preloadReplayView().catch(() => {});
@@ -621,11 +625,11 @@ function switchView(name, { fromUrl = false, blank = false } = {}) {
       .catch(() => { /* best-effort */ });
   }
   // Entering dashboard loads the chunk; signed-in users refresh counters, except a
-  // boot restore of the view loadSignedInWorkspace just loaded. Moves flush first.
+  // boot restore of the view loadSignedInWorkspace just loaded. Moves and answers go first.
   if (name === "dashboard") {
     ensureDashboardView().catch(() => {});
     if (appState.signedIn && !(fromUrl && previousView === name)) {
-      settleBuildOutbox().then(() => loadDashboard())
+      Promise.all([settleBuildOutbox(), trainState.trainSync.pending.length ? flushTrainSync() : null]).then(() => loadDashboard())
         .catch(() => { /* counters refresh is best-effort */ });
     }
   }
@@ -656,9 +660,8 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
   // Picking a repertoire is navigation; a URL restore must not push over its entry.
   workspaceNavigationSeq += 1;
   if (!workspaceUrlReady) navigatedDuringBoot = true;
-  // Switching repertoires replaces the local Build tree — flush pending moves of
-  // the current one first so they aren't dropped. An optional `nodeId` opens the
-  // builder at that position (Analyze's "Open repertoire" link).
+  // An optional `nodeId` opens the builder at that position (Analyze's "Open
+  // repertoire" link); without one it opens where the player last stood in it.
   // The Repertoire view opens NOW with a skeleton; the tree fills in when the
   // load lands (it used to sit on the previous page for seconds).
   const loadSeq = ++buildLoadSeq;
@@ -667,12 +670,15 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
   // previous tree, so a route back to that tree must not read as "already open".
   buildState.buildLoadTarget = repertoireId;
   buildState.buildFailed = false;
-  const path = fromUrl ? parseWorkspaceLocation(window.location.href).node : null;
+  const path = (fromUrl && parseWorkspaceLocation(window.location.href).node) || buildPlace(repertoireId);
   setBuildLoading(true);
   if (!fromUrl) syncWorkspaceUrl({ push: true });
   let request = null;
   try {
-    await hardFlushBuild();
+    // Unsaved moves are on the device under their own repertoire, so a save that
+    // fails keeps no other repertoire shut. This one's go first: its tree then
+    // comes back with them.
+    if (hasPendingBuildOpsFor(repertoireId)) await settleBuildOutbox();
     if (loadSeq !== buildLoadSeq) return;
     appState.sharedToken = null;
     request = new AbortController();
@@ -705,7 +711,10 @@ async function editRepertoire(repertoireId, nodeId = null, { fromUrl = false } =
       && String(loc.repertoireId) === String(repertoireId)) {
       syncWorkspaceUrl();
     }
-    if (!buildState.buildFailed || error.authRequired) setStatusError(error.message);
+    if (!buildState.buildFailed || error.authRequired) {
+      const asked = [...(appState.repertoireList || []), ...(appState.sharedRepertoireList || [])].find((rep) => String(rep.id) === String(repertoireId));
+      setStatusError(`${asked ? `Couldn't open ${asked.name}: ` : ""}${error.message}`);
+    }
   } finally {
     if (buildState.buildLoadRequest === request) buildState.buildLoadRequest = null;
   }
@@ -727,6 +736,8 @@ function setBuildLoading(on, { restore = true } = {}) {
     const node = buildState.buildNodeById.get(buildState.buildCurrentNodeId);
     if (node && boards.build) {
       const info = localBoardInfo(node.fen);
+      boards.build.setOrientation(buildState.build?.color === "black" ? "black" : "white");
+      showBuildNodeLabel(node);
       boards.build.setPosition({ fen: node.fen, legalMoves: info.legal_moves, lastMove: node.uci });
       boards.build.setAnnotations(node.arrows || [], node.circles || []);
     }
@@ -736,7 +747,10 @@ function setBuildLoading(on, { restore = true } = {}) {
     return;
   }
   if (boards.build) {
-    boards.build.setPosition({ fen: boards.build.fen, legalMoves: [], lastMove: null });
+    // Another repertoire's position is not this one's, turned round or not.
+    const same = String(buildState.build?.repertoire_id) === String(buildState.buildLoadTarget);
+    if (!same) showBuildNodeLabel(null);
+    boards.build.setPosition({ fen: same ? boards.build.fen : START_FEN, legalMoves: [], lastMove: null, back: true });
     boards.build.setAnnotations([], []);
     const side = loadingSide(buildState.buildLoadTarget, appState.repertoireList);
     if (side) boards.build.setOrientation(side);
@@ -805,21 +819,11 @@ function openRepertoireContextMenu(event, repertoireId, isActive) {
   });
 }
 
-async function fetchRepertoireMeta(repertoireId) {
-  try {
-    const payload = await api("/api/repertoires");
-    return payload.repertoires.find((r) => r.id === repertoireId) || null;
-  } catch (_) {
-    return null;
-  }
-}
-
 // One Share dialog for teams, people and the link (views/share-dialog.js).
 async function openShareDialog(repertoireId) {
   const { createShareDialogUi, runShareDialog } = await import("./views/share-dialog.js");
-  const meta = (appState.repertoireList || []).find((r) => String(r.id) === String(repertoireId));
   const changed = await runShareDialog(repertoireId, {
-    name: meta?.name || buildState.build?.name || "Repertoire",
+    name: ownRepertoire(repertoireId)?.name || "Repertoire",
     api,
     postJson,
     origin: window.location.origin,
@@ -847,7 +851,7 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
       return;
     }
     if (action === "rename") {
-      const meta = await fetchRepertoireMeta(repertoireId);
+      const meta = ownRepertoire(repertoireId);
       await promptRenameRepertoire({
         repertoireId, name: meta?.name || "", afterSave: refreshDashboardRepertoires,
       });
@@ -875,7 +879,7 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
       if (appState.pendingRepDeletes.has(repKey)) return;
       // One shared with the player leaves their Library; its owner keeps it.
       const shared = sharedWithMe(repertoireId);
-      const meta = shared || await fetchRepertoireMeta(repertoireId).catch(() => null);
+      const meta = shared || ownRepertoire(repertoireId);
       const failed = () => {
         setStatusError(shared ? "Couldn't remove it. It is back in your Library." : "Couldn't delete it. It is back in your Library.");
         refreshDashboardRepertoires();
@@ -900,7 +904,7 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
         },
         onCommit: () => {
           // keepalive so a commit forced by beforeunload still reaches the server.
-          fetch(shared ? "/api/repertoires/access/leave" : "/api/repertoires/delete", {
+          appState.repDeleteSent = fetch(shared ? "/api/repertoires/access/leave" : "/api/repertoires/delete", {
             method: "POST",
             credentials: "same-origin",
             keepalive: true,
@@ -912,7 +916,7 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
               // the pending mark that hid it is lifted.
               finishRepertoireDelete(appState, repKey, { committed: response.ok });
               // Its unsaved edits wait until now, so Undo brings those back too.
-              if (response.ok) void discardBuildOps(repKey);
+              if (response.ok) void Promise.all([discardBuildOps(repKey), refreshDashboardRepertoires()]);
               else failed();
             })
             .catch(() => {
@@ -930,11 +934,11 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
 
 // Deleted on another device, or its owner stopped sharing it.
 function leaveGoneBuild() {
-  const { name } = buildState.build;
+  const { name } = buildState.build, owned = buildRole(buildState.build) === "owner";
   closeOpenBuild();
   switchView("dashboard");
   void refreshDashboardRepertoires();
-  setStatusError(`${name} is no longer available`);
+  setStatusError(`${name} ${owned ? "was deleted" : "is no longer shared with you"}`);
 }
 
 // The open repertoire went away (deleted): Build shows the empty start position,
@@ -949,8 +953,7 @@ function closeOpenBuild() {
     boards.build.setPosition({ fen: START_FEN, legalMoves: localBoardInfo(START_FEN).legal_moves, lastMove: null });
     boards.build.setAnnotations([], []);
   }
-  document.getElementById("build-board-label").textContent = "";
-  document.getElementById("build-head-ply").textContent = "";
+  showBuildNodeLabel(null);
   renderBuildRepHeader();
   renderBuilderTree();
   renderBuildSync();
@@ -1050,16 +1053,22 @@ function paintBuildEmpty() {
   const empty = document.getElementById("build-empty");
   if (empty) empty.hidden = !!buildState.build || buildState.buildLoading;
   const nothingOpen = !buildState.build && !buildState.buildLoading;
+  if (appState.currentView !== "build") buildState.deadLink = false;
   document.getElementById("view-build")?.toggleAttribute("data-start", nothingOpen);
-  void libraryEntry?.showBuildStart(nothingOpen && !(appState.signedIn && buildState.buildFailed) && repertoiresKnown() && appState.currentView === "build", boards.build);
+  void libraryEntry?.showBuildStart(nothingOpen && !(appState.signedIn && buildState.buildFailed) && !buildState.deadLink && repertoiresKnown() && appState.currentView === "build", boards.build);
 }
 
 // New repertoire, wherever it is asked for: the opening start, on Repertoire's own board.
 function newRepertoire() {
+  if (repertoireLimitMessage()) return void setStatusError(repertoireLimitMessage());
   buildLoadSeq += 1;
   buildState.buildLoadRequest?.abort();
   appState.sharedToken = null;
   setBuildLoading(false, { restore: false });
+  buildState.buildFailed = buildState.deadLink = false;
+  // Closed first, so the address pushed for the start names no repertoire.
+  buildState.buildUndoCard?.();
+  buildState.build = trainState.trainingRepertoireId = null;
   switchView("build", { blank: true });
   closeOpenBuild();
 }
@@ -1415,6 +1424,7 @@ function bindEvents() {
     editBuildNote: (id) => buildLazy.current?.handleNodeContextAction("add_comment", id) });
   bindCommandPalette();
   installMoveLinks({ selectBuildNode, selectAnalysisNode, playAnalysisLine: viaAnalyzeSession("playAnalysisLine") });
+  closeOverlayOnBack();
   window.addEventListener("popstate", (event) => {
     if (!lowerSheetOnBack(event.state)) void handleWorkspacePopstate();
   });
@@ -1451,7 +1461,7 @@ function bindEvents() {
       return;
     }
     // A dialog or menu owns its keys: Escape there is the browser's close.
-    if (event.target.closest?.("dialog[open], :popover-open")) return;
+    if (event.target.closest?.("dialog[open], :popover-open") || document.querySelector("dialog:is([open], :popover-open)")) return;
     const active = document.activeElement;
     const inEditable = !!active && (["TEXTAREA", "INPUT", "SELECT"].includes(active.tagName) ||
       active.isContentEditable === true);
@@ -1460,16 +1470,24 @@ function bindEvents() {
     // Ctrl/Cmd+Z takes back the last change made here.
     if (view === "build" && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
       event.preventDefault();
-      return void undoBuildEdit();
+      return void (buildState.build ? undoBuildEdit() : hooks.startKey?.(view, "takeBack"));
     }
     // Every key below is a bare (or Shift) press. With Ctrl, Cmd or Alt held it is
     // the browser's: Ctrl/Cmd+F finds in the page, Alt+← goes back. AltGr (which
     // reports Ctrl+Alt) types characters such as ? on some layouts, so it passes.
     if ((event.ctrlKey || event.metaKey || event.altKey) && !event.getModifierState?.("AltGraph")) return;
-    // Arrow keys navigate the board of the view that is on screen — and only
-    // there: Analyze and Build each have one; every other view has none, so ← →
-    // must do nothing on it. This handler lives on the document, so it cannot be
+    // Arrow keys navigate the board of the view that is on screen, and only
+    // there. This handler lives on the document, so it cannot be
     // released with a view; the view name is the guard instead.
+    // The New screen has a line of its own to walk.
+    if ((view === "build" && !buildState.build && !buildState.buildLoading) || (view === "dashboard" && document.getElementById("view-dashboard").hasAttribute("data-start"))) {
+      const key = { ArrowLeft: "stepBack", ArrowRight: "stepForward" }[event.key];
+      if (key) {
+        event.preventDefault();
+        hooks.startKey?.(view, key);
+      }
+      if (view === "dashboard" || key) return;
+    }
     // Shift+← / Shift+→ in Analyze: the previous / next key moment (the review bar).
     if (view === "analyze" && event.shiftKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
       event.preventDefault();
@@ -1479,6 +1497,7 @@ function bindEvents() {
     if (event.key === "?") return void import("./shortcuts-help.js").then((m) => m.toggleShortcutsHelp(view));
     const inBuild = view === "build";
     const stepsBoard = inBuild || view === "analyze";
+    if (view === "replay" && stepSmallBoard(event, document.getElementById("view-replay"), focusFromPointer)) return;
     const arrows = event.key === "ArrowLeft" || event.key === "ArrowRight";
     // A control the mouse focused (Engine, the review switch) would otherwise take
     // the focus ring on the first arrow press, though the arrows drive the board.
@@ -1578,7 +1597,7 @@ async function init() {
     preloadBuildGen,
   });
   sharedViewer = createSharedViewer({
-    ensureSession, requireAccount, editRepertoire, refreshDashboardRepertoires, switchView, loadTeams,
+    ensureSession, requireAccount, editRepertoire, refreshDashboardRepertoires, switchView, loadTeams, showBuildError: libraryEntry.showBuildError,
     hydrateBuild, removeReadOnlyBanner, syncCoverageReadOnlyState, syncViewHeads,
   });
   installE2eHooks({
@@ -1588,7 +1607,7 @@ async function init() {
   });
   hooks.build = {
     get view() { return buildView; },
-    selectBuildNode, scheduleBuildFlush, setBuildSync,
+    selectBuildNode, onBuildBoardMove, scheduleBuildFlush, setBuildSync,
     get session() { return buildLazy.current; },
     get coverageView() { return coverageEntry?.coverageView; },
     ensureBuildView, paintExplorerEvals, paintInspectorScope, refreshExplorerPanel,
@@ -1619,7 +1638,7 @@ async function init() {
     boardId: "analysis-board",
     overlayId: "analysis-annotations",
     onMove: onAnalysisBoardMove,
-    onOrientationChange: () => hooks.analyze?.view?.syncOrientation?.(),
+    onOrientationChange: () => analyzeView?.syncOrientation(),
   });
   boards.build = new BoardController({
     boardId: "build-board",
@@ -1797,6 +1816,7 @@ async function loadSignedInWorkspace() {
     paintGamesSource();
     paintScoutSource();
     if (activeViewName() === "replay") refreshGamesIfBehind();
+    if (typedNameLanded(viaAnalyzeEntry("refreshAnalysisHistoryIfOpen"))) void repaintAnalysisSide().catch(() => {});
   });
   // The Library paints itself when its read lands (and shows its own failure);
   // the route restore must not wait for it.
@@ -1827,7 +1847,7 @@ async function loadSignedInWorkspace() {
   }
   // The recovery check, like the settings read above, lands in the background:
   // neither holds the route.
-  void refreshAnalyzeRecovery();
+  void refreshAnalyzeRecovery().then(() => { if (isCurrent() && analysisState.analysisRetryCheckpoint) return retryAnalyzeSave(); }).catch(() => {});
   scheduleReplyMeasure(10000);
 }
 

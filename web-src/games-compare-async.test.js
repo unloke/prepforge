@@ -25,6 +25,7 @@ function harness() {
     renderReplayResults: vi.fn(), renderLedgerSkeleton: vi.fn(),
     resetGamesResults: vi.fn(), renderReplayFailure: vi.fn(),
     setStatus: vi.fn(), setStatusError: vi.fn(), cacheGamesCheck: vi.fn(),
+    restoreGamesCheck: vi.fn(() => null), refreshGamesIfBehind: vi.fn(),
   };
   const start = source.indexOf("async function runLichessCompare(");
   const end = source.indexOf("\n}\n", start) + 2;
@@ -54,6 +55,28 @@ it("drops an automatic Games response when its sources change", async () => {
   expect(h.replayState.replayResults).toBeUndefined();
   expect(h.deps.renderReplayResults).not.toHaveBeenCalled();
   expect(h.button.disabled).toBe(false);
+  // Its skeleton is still up: the new sources are read in its place.
+  expect(h.deps.refreshGamesIfBehind).toHaveBeenCalledOnce();
+});
+
+it("keeps the last list under the reason when Lichess cannot be read, and goes on by itself", async () => {
+  vi.useFakeTimers();
+  try {
+    const h = harness();
+    h.appState.currentView = "replay";
+    const kept = { count: 7, sources: [{ username: "first", pgn: "old" }], usernames: ["first"], ids: ["g1"], checked_at: "then" };
+    h.deps.restoreGamesCheck.mockReturnValue(kept);
+    h.deps.lichessGames.recentSources.mockRejectedValueOnce(Object.assign(new Error("Lichess is busy"), { retryInMs: 60_000 }));
+    await h.run();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.deps.renderReplayFailure).not.toHaveBeenCalled();
+    h.requests[0]({ games: [{ lichess_id: "g1" }], count: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.replayState.replayResults.games).toHaveLength(1);
+    expect(h.deps.setStatusError).toHaveBeenCalledWith("Lichess is busy");
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(h.deps.lichessGames.recentSources).toHaveBeenLastCalledWith(["first"], 10);
+  } finally { vi.useRealTimers(); }
 });
 
 it("lets the latest Check own results and its busy state", async () => {

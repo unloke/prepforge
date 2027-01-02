@@ -292,6 +292,7 @@
 .move-no { color: var(--label); text-align: right; font-variant-numeric: tabular-nums; }
 .ply { min-width: 0; padding: 1px 4px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .ply:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.ply.is-current { background: var(--here); color: var(--accent-text); }
 /* The prepared moves are in pen ink; only the move that left prep is marked. */
 .ply.inprep { color: var(--pen); }
 .ply.dep { padding: 1px 7px; border-radius: 4px; font-weight: 600; justify-self: start; }
@@ -350,7 +351,6 @@
     min-height: 36px;
     padding: 10px 14px;
   }
-  .ledger-table[data-ui] .lr.is-open { padding-left: 11px; }
   .ledger-table .lr:not(.head) { contain-intrinsic-size: auto 52px; }
   .lr > :nth-child(1) { grid-area: badge; }
   .lr > :nth-child(2) { grid-area: players; }

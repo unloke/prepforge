@@ -10,7 +10,7 @@ const body = source.slice(start, source.indexOf("\n}\n", start) + 2);
 
 let painted = [];
 async function enterBuild({ href = "http://x/static/#/build", signedIn = true, shown = null, last = null,
-  reps = [], deleting = [], sharedToken = null, known = false, during = () => {} } = {}) {
+  reps = [], deleting = [], sharedToken = null, known = false, draft = null, during = () => {} } = {}) {
   const editRepertoire = vi.fn(async () => {});
   const state = { shown };
   const buildState = { buildLoading: false, buildLoadTarget: null };
@@ -23,7 +23,7 @@ async function enterBuild({ href = "http://x/static/#/build", signedIn = true, s
     cachedRepertoireList: async () => { during(state); return reps && reps.map((id) => ({ id })); },
     buildState, repertoiresKnown: () => known, setBuildLoading: (on) => { buildState.buildLoading = on; painted.push(on ? "loading" : "ready"); },
     libraryEntry: { showBuildError: () => painted.push("error") },
-    LAST_BUILD_KEY: "k", readLayoutPref: () => last, editRepertoire, syncWorkspaceUrl: vi.fn(),
+    startDraft: () => draft, paintBuildEmpty: () => painted.push("start"), LAST_BUILD_KEY: "k", readLayoutPref: () => last, editRepertoire, syncWorkspaceUrl: vi.fn(),
   };
   await new Function(...Object.keys(deps), `return (${body});`)(...Object.values(deps))();
   return editRepertoire.mock.calls;
@@ -42,6 +42,11 @@ describe("entering Repertoire", () => {
     expect((await enterBuild({ reps: ["r1", "r2"], last: "r2" }))[0][0]).toBe("r2");
     expect((await enterBuild({ reps: ["r1", "r2"], last: "gone" }))[0][0]).toBe("r1");
     expect((await enterBuild({ reps: ["r1", "r2"], last: "r1", deleting: ["r1"] }))[0][0]).toBe("r2");
+  });
+
+  it("stays on a repertoire being started", async () => {
+    expect(await enterBuild({ reps: ["r1"], known: true, draft: { side: "white", sans: ["d4"] } })).toEqual([]);
+    expect(painted).toEqual(["start"]);
   });
 
   it("opens nothing without a repertoire, signed out, or over a shared tree", async () => {

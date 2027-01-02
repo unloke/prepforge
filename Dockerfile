@@ -20,7 +20,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY vite.config.js THIRD_PARTY_NOTICES.md ./
-COPY scripts/sync-stockfish.mjs scripts/sync-ort.mjs scripts/precompress.mjs ./scripts/
+COPY scripts/sync-stockfish.mjs scripts/sync-ort.mjs scripts/precompress.mjs scripts/hover-css.mjs ./scripts/
 COPY web-src ./web-src
 # sync-engine copies the Stockfish nets from node_modules; stripping them here keeps
 # the 94 MB full net out of the copy — the image gets them from the verified fetch

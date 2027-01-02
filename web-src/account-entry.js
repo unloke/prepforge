@@ -8,8 +8,6 @@ import { showConfirmModal } from "./core/modals.js";
 import { loadReturnState, saveReturnState, setHandoffOwner } from "./handoff-context.js";
 import { createAccountController } from "./controllers/account.js";
 import { modalDialog, openModal } from "./core/dialog.js";
-import { pgnHeaderTags as analyzeHeaderTags } from "./analyze-pgn.js";
-import { pgnPlayers, selfSide, sideIsOpen, taggedSide, withSide } from "./analyze-orient.js";
 
 // Sign-in and the Lichess identity: the account controller, its shell-side
 // helpers, the "you just finished a game" watcher, the Analyze entry points
@@ -41,7 +39,7 @@ export function createAccountEntry(deps) {
     refreshAuthProviders, ensureSession, requireAccount, openAuthModal, onAccountChipClick, closeAccountMenu,
     isAccountMenuOpen, refreshAuthStatus, syncReplayControls,
     refreshLichessStatus, startLichessOAuth, startLichessGameWatch, noteLichessActivity,
-    lichessAccounts, orientAnalysisForSelf, analysisSelfSide, claimAnalysisSide, orientAnalysisFromPgn,
+    lichessAccounts,
     markLichessSeen, dismissNewGameNudge, finishedRecently,
   };
 }
@@ -657,58 +655,3 @@ async function resolveLichessAccountId(actionLabel) {
 // "My game" button: pull the newest game across ALL linked Lichess identities
 // ("self") straight into the PGN box — no chooser. account_id is only for
 // explicit single-account callers; the default path aggregates.
-
-let lastOrientedPgnPlayers = "";
-// Point Analyze's board at the user's side of a game they played: match either
-// player name against every linked Lichess identity (plus the account the game
-// came from). Leaves the orientation alone when neither side is recognisably Self.
-export function orientAnalysisForSelf(white, black, extraNames = [], pgn = "") {
-  if (!boards.analysis) return;
-  // Remember the pair here: every caller (a recall, a fetched game, a paste)
-  // funnels through this, so the debounced re-parse of the same names never
-  // undoes a manual flip.
-  lastOrientedPgnPlayers = `${white || ""}
-${black || ""}`;
-  const side = selfSide(white, black, [...myNames(), ...extraNames]);
-  const bottom = side || taggedSide(analyzeHeaderTags(pgn));
-  if (bottom) boards.analysis.setOrientation(bottom);
-}
-
-// Which side of the Analyze game is the user ("white" | "black" | null): the PGN box's
-// White/Black tags, else the recalled analysis, matched against linked Lichess names.
-export function analysisSelfSide() {
-  const tags = analyzeHeaderTags(analysisState.analysis?.pgn ?? document.getElementById("pgn-input")?.value ?? "");
-  return taggedSide(tags) || linkedSide(tags);
-}
-
-function linkedSide(tags) {
-  const analysis = analysisState.analysis || {};
-  return selfSide(tags.White || analysis.white, tags.Black || analysis.black, myNames());
-}
-
-const myNames = () => [appState.lichessUsername, ...lichessAccounts().map((a) => a.username)];
-
-// A game between names none of which is linked (chess.com, over the board): the side the
-// reader turns to the bottom is theirs. It is written into the game's own PGN, so it is
-// still theirs after a reload or from the history. Returns whether their side changed.
-export function claimAnalysisSide(side) {
-  const analysis = analysisState.analysis;
-  const tags = analyzeHeaderTags(analysis?.pgn || "");
-  if (!analysis?.moves?.length || linkedSide(tags) || !sideIsOpen(tags) || taggedSide(tags) === side) return false;
-  analysis.pgn = withSide(analysis.pgn, side);
-  analysisState.analysisPgnStale = true;
-  return true;
-}
-
-// Same, for a PGN the user pasted or dropped: read its White/Black headers.
-// Only re-orients when the pair of names changes, so the debounced re-parse on
-// every keystroke never undoes a manual flip.
-export function orientAnalysisFromPgn(text) {
-  const { white, black } = pgnPlayers(text);
-  const key = `${white}
-${black}`;
-  if (!white && !black) return;
-  if (key === lastOrientedPgnPlayers) return;
-  lastOrientedPgnPlayers = key;
-  orientAnalysisForSelf(white, black, [], text);
-}

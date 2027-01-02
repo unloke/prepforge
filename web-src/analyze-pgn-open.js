@@ -14,9 +14,10 @@ export async function openPgnInput({
   const error = document.getElementById("pgn-error");
   error.hidden = true;
   input.removeAttribute("aria-invalid");
-  let batch = false;
+  let batch = false, partial = false;
   const onInvalid = (message, parsed) => {
     if (parsed?.multiple) { batch = true; return; }
+    partial = Boolean(parsed?.root?.children.length);
     error.textContent = message;
     error.hidden = false;
     input.setAttribute("aria-invalid", "true");
@@ -39,8 +40,10 @@ export async function openPgnInput({
   }
   const loaded = await loadPgnIntoAnalyze(text, { goToEnd: false, sourceSeq, onInvalid });
   if (!isCurrent()) return;
+  if (loaded || partial) orientAnalysisFromPgn(text, { opened: true });
   if (!loaded && !batch) return;
-  if (loaded) orientAnalysisFromPgn(text);
+  // The box has done its job: the arrow keys step through the game now.
+  input.blur?.();
   document.querySelector("#analyze-open.is-open [data-sheet-close]")?.click();
   if (loaded && !hasMoves()) return;
   await runAnalysis(batch ? { mode: "multi" } : {});
@@ -51,14 +54,14 @@ const RESULT_AT_END = /(?:1-0|0-1|1\/2-1\/2)\s*$/;
 
 // A paste, or text typed to its result, is a whole game: open and review it at
 // once, with its errors shown and the sheet closed. A pasted game takes the place
-// of the one in the box. Moves still being typed are left to the box's quiet live
+// of the one in the box, and so does a link or a position. Moves still being typed are left to the box's quiet live
 // sync (analyze-entry), graded as they are played.
 export function bindPgnInput(deps) {
   const input = (deps.document || globalThis.document).getElementById("pgn-input");
   const open = () => setTimeout(() => void openPgnInput(deps).catch((error) => deps.setStatusError(error.message)), 0);
   input.addEventListener("paste", (event) => {
-    const game = event.clipboardData?.getData("text") || "";
-    if (FIRST_MOVE.test(game)) {
+    const game = (event.clipboardData?.getData("text") || "").trim();
+    if (FIRST_MOVE.test(game) || GAME_LINK.test(game) || FEN.test(game)) {
       event.preventDefault();
       input.value = game;
     }

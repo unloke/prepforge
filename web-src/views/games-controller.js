@@ -28,7 +28,10 @@ export function createGamesController(deps) {
   ({ ensureSession, switchView, editRepertoire, isBuildReadOnly, onBuildBoardMove, trainRepertoire,
     orientAnalysisForSelf, loadPgnIntoAnalyze, showAnalysisPly, runAnalysis, openSettingsSection, lichessAccounts, promptImportRepertoire } = deps);
 
-async function runLichessCompare({ snapshot, revalidate } = {}) {
+// `failure` is why Lichess could not be read: the list it would have replaced stays,
+// under that message.
+async function runLichessCompare({ snapshot, revalidate, failure } = {}) {
+  clearTimeout(replayState.replayRetryTimer);
   // This browser reads the games from Lichess; the server checks them against
   // your repertoires (owner-scoped /api/lichess/compare).
   if (!(await ensureSession())) return;
@@ -92,8 +95,21 @@ async function runLichessCompare({ snapshot, revalidate } = {}) {
         ? `Fetched ${countOf(payload.count, "game")} · ${queued} forgotten move${queued === 1 ? "" : "s"} added to training`
         : ""
     );
+    if (failure) setStatusError(failure);
   } catch (error) {
     if (isCurrent()) {
+      const kept = snapshot ? null : restoreGamesCheck(selection, usernames);
+      if (kept) {
+        countInput.value = String(kept.count);
+        void runLichessCompare({ snapshot: kept, failure: error.message });
+      }
+      // Lichess says when it will answer again; the check goes on by itself then.
+      if (error.retryInMs) replayState.replayRetryTimer = setTimeout(() => {
+        if (appState.accountUserId === owner && appState.currentView === "replay" && !replayState.replayCheckBusy) {
+          void runLichessCompare(kept ? { revalidate: { ...kept, count } } : {});
+        }
+      }, error.retryInMs + 250);
+      if (kept) return;
       // The fetch painted skeleton rows; a failure must not leave the ledger
       // pulsing forever. The panel carries the one error message and the way
       // to retry; a notification on top of it would say the same thing twice.
@@ -107,6 +123,8 @@ async function runLichessCompare({ snapshot, revalidate } = {}) {
       button.disabled = false;
       button.setAttribute("aria-label", "Check games");
       button.removeAttribute("aria-busy");
+      // The sources changed under this check, so its answer was dropped: read the new ones.
+      if (!isCurrent()) refreshGamesIfBehind();
     }
   }
 }
@@ -152,6 +170,8 @@ function refreshGamesIfBehind() {
   gamesAutoTimer = setTimeout(() => {
     if (checkToken !== replayState.replayCheckToken) return;
     if (!appState.signedIn || replayState.replayCheckBusy) return;
+    // The saved sources are still on their way; their arrival asks again.
+    if ("sourcesPending" in appState) return;
     if (appState.currentView !== "replay" || replayState.replaySection === "scout") return;
     const selection = gamesSourceSelection();
     const usernames = resolveFetchUsernames({ selection, linkedAccounts: lichessAccounts(), includeExternal: true });
@@ -367,8 +387,8 @@ async function ensureReplayView() {
         });
         void renderReplayResults(replayState.replayResults).catch(() => {});
       },
-      onToggleGame: (index, wasOpen) => {
-        replayState.replayOpenIndex = wasOpen ? null : index;
+      onOpenGame: (index) => {
+        replayState.replayOpenIndex = index;
         saveReturnState("replay", { filter: replayState.replayFilter, openIndex: replayState.replayOpenIndex });
         void renderReplayResults(replayState.replayResults).catch(() => {});
       },

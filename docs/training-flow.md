@@ -58,8 +58,8 @@ within each card. Skipping a line counts only its remaining moves.
 
 Library recall estimates the share of prepared moves remembered now.
 It weights FSRS retrievability by reach and counts each position and move
-once at its highest reach within the repertoire. Unseen moves contribute
-zero. Only practiced repertoires need a batched read of the node links and
+once at its highest reach within the repertoire. Moves never practised are
+left out: they are shown as new. Only practiced repertoires need a batched read of the node links and
 memory fields. Train shows the target move count for Start or Resume.
 Library and Train home say the same number: what the next round would hold, weak
 moves that can be asked now and new moves up to the room left in Learning. With
@@ -105,15 +105,14 @@ probability of forgetting. They come first. New moves take the room they leave,
 up to twelve minus those still in Learning, so one miss holds back one new move and
 the next session teaches the next batch instead of re-drilling the moves that were
 just learned. Moves that are not
-due join only when there is nothing else to train. A session of one new move also
-gets one ungraded move that is not due, so its recall is not asked in the position
-it was just shown in.
+due join only when there is nothing else to train.
 
 A session counts moves. A new move's demonstration and its recall, and a missed
 move's retry, are cards that ask the same move again: Train home, the header and
 the Result all count it once. The synced queue distinguishes a retry, first
-recall after a reveal, confirmation and ungraded spacer. On resume, retry
-targets rebuild the missed list. Spacers never enter it. Mixed drills use
+recall after a reveal and confirmation. On resume, retry targets rebuild the
+missed list, and the server leaves out what was deleted, disabled or answered
+elsewhere since (`training_smart.py::_left_of`). Mixed drills use
 `mixed_targets` and leave the regular `all` queue and cursor intact.
 
 Across all repertoires, a card lists the moves other active repertoires of the

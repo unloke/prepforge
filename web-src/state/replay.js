@@ -6,4 +6,5 @@ export const replayState = {
   replayFilter: null, // summary-chip filter: an outcome kind, or null = all
   replayOpenIndex: undefined, // undefined selects the first row, null closes all rows
   replaySection: "games",
+  scoutReport: null, // the open Scout report as the address names it: { usernames, color }
 };

@@ -6,6 +6,9 @@ import { loadEngineNet, EngineAssetError } from "./engine-assets.js";
 import { usableEngineProfile, subscribeUsableEngineProfile, engineStarted, guardEngineStartup, reportEngineFailure,
   setProbeEngine } from "./engine-profile.js";
 
+// What a search says when its worker was closed under it, often to make room for another.
+export const ENGINE_CLOSED = "Browser engine closed";
+
 // Stockfish is fast-web-stockfish (GPL-3.0), a separate program served from
 // /static/engine/<dir>/ (scripts/sync-stockfish.mjs). This module never imports its
 // code: it starts the program's own worker by URL and exchanges UCI text with it.
@@ -323,12 +326,12 @@ export function createStockfishWasmProvider({
     try {
       bytes = nnue || await loadNet(selectedNet);
     } catch (cause) {
-      if (gen !== generation) throw new Error("Browser engine closed");
+      if (gen !== generation) throw new Error(ENGINE_CLOSED);
       const error = cause instanceof EngineAssetError ? cause : new EngineAssetError(cause);
       state.error = error.message;
       throw error;
     }
-    if (gen !== generation) throw new Error("Browser engine closed");
+    if (gen !== generation) throw new Error(ENGINE_CLOSED);
     if (computeBudget) {
       const waiting = new AbortController();
       allocation = waiting;
@@ -337,7 +340,7 @@ export function createStockfishWasmProvider({
       });
       if (waiting.signal.aborted || gen !== generation) {
         release();
-        throw new Error("Browser engine closed");
+        throw new Error(ENGINE_CLOSED);
       }
       releaseAllocation = release;
     }
@@ -476,7 +479,7 @@ export function createStockfishWasmProvider({
     prepare() {
       const gen = generation;
       return serialize(() => {
-        if (gen !== generation) throw new Error("Browser engine closed");
+        if (gen !== generation) throw new Error(ENGINE_CLOSED);
         return ensureWorker();
       });
     },
@@ -633,7 +636,7 @@ export function createStockfishWasmProvider({
         const reject = readyReject;
         readyReject = null;
         readyResolve = null;
-        reject(new Error("Browser engine closed"));
+        reject(new Error(ENGINE_CLOSED));
       }
       if (worker) {
         worker.terminate();
@@ -648,8 +651,8 @@ export function createStockfishWasmProvider({
       selectedProfile = null;
       state.session_id = null;
       state.running = false;
-      state.error ||= "Browser engine closed";
-      rejectAllSearchWaiters("Browser engine closed");
+      state.error ||= ENGINE_CLOSED;
+      rejectAllSearchWaiters(ENGINE_CLOSED);
       return Promise.resolve();
     },
   };

@@ -21,6 +21,7 @@ export const appState = {
   sharedRepertoireList: [],
   // Repertoire ids hidden from lists while their delete-undo window is open.
   pendingRepDeletes: new Set(),
+  repDeleteSent: null, // the last delete's request, settled once it is answered
   // Whether the durable outbox write succeeded. False means the queue only
   // lives in this tab, which the UI must state honestly.
   outboxPersisted: true,

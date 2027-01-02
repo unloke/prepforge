@@ -53,14 +53,15 @@ function pick(f, key, options) {
   return options[hash(`${key}:${f.san}:${f.uci}:${f.ply ?? ""}`) % options.length];
 }
 
-// -3..3 from the mover's point of view: lost .. level .. winning.
+// -3..3 from the mover's point of view: lost .. level .. winning. The steps sit near 0.8,
+// 1.5 and 3 pawns, where players change the word.
 export function bucket(winMover) {
-  if (winMover >= 85) return 3;
-  if (winMover >= 68) return 2;
+  if (winMover >= 75) return 3;
+  if (winMover >= 63) return 2;
   if (winMover >= 57) return 1;
   if (winMover > 43) return 0;
-  if (winMover > 32) return -1;
-  if (winMover > 15) return -2;
+  if (winMover > 37) return -1;
+  if (winMover > 25) return -2;
   return -3;
 }
 
@@ -172,9 +173,9 @@ export function goodPoint(f, x, words) {
   if (capture && x.own && x.own.quiet) {
     const ownNet = netFor(x.own, x.m);
     const value = netValue(ownNet);
-    // A pawn the engine line soon gives back was only taken, not won.
-    const returned = value === 1 && lineOutcome(f.fenBefore, f.playedPvUci, { maxPlies: 16 });
-    const kept = !returned || !returned.quiet || netValue(netFor(returned, x.m)) >= 1;
+    // What the engine line soon gives back was only taken, not won.
+    const later = value >= 1 && lineOutcome(f.fenBefore, f.playedPvUci, { maxPlies: 16 });
+    const kept = !later || !later.quiet || netValue(netFor(later, x.m)) >= value / 2;
     if (value >= 1 && kept && !x.prevWasCapture) return withThreat(f, `wins ${gainPhrase(ownNet)}`);
     if (value === 0 && hasCaptures(x.own)) {
       const trade = tradePhrase(x.own, x.m);
@@ -326,17 +327,23 @@ function buildProse(f, opts) {
   return prose;
 }
 
+// The move ended the game in a draw (`features.draw`): that first, then what it threw away.
+function drawnProse(f, prose) {
+  const over = f.draw === "stalemate" ? "Stalemate, so the game is a draw." : "The game is a draw.";
+  return SLIPS.has(f.classification.code) ? `${over} ${prose}` : over;
+}
+
 // `features.opponentRead` (set by the Analyze coach on a game the user played)
 // switches to the opponent's read below.
 export function buildCommentary(features, opts = {}) {
   if (!features) return { tone: "info", grade: "", prose: "" };
-  if (features.opponentRead) return buildOpponentCommentary(features, opts);
-  return {
+  const read = features.opponentRead ? buildOpponentCommentary(features, opts) : {
     tone: features.classification.tone,
     grade: features.classification.label,
     quality: features.classification.code,
     prose: buildProse(features, opts),
   };
+  return features.draw ? { ...read, prose: drawnProse(features, read.prose) } : read;
 }
 
 // --- The opponent's move, read for the user ------------------------------------

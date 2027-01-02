@@ -4,6 +4,7 @@ import "./library-stage.css";
 import { rememberShape } from "../shape.js";
 import { FILTERS_FROM, LIBRARY_REGIONS } from "./library-regions.js";
 import { createLibraryNext } from "./library-next.js";
+import { createLeaving, todayQueue } from "../library-today.js";
 import { html } from "../html.js";
 import { FLAME } from "../streak-mark.js";
 export { mountOpeningStart } from "../opening-start.js";
@@ -90,7 +91,7 @@ export function createDashboardView({
   showStart = () => {},
 }) {
   let eventsBound = false;
-  const next = createLibraryNext({ api, playerDayQuery, editRepertoire, renderers: previewRenderers });
+  const next = createLibraryNext({ api, playerDayQuery, editRepertoire, renderers: previewRenderers, leaving: (id) => appState.pendingRepDeletes.has(String(id)) });
 
   // Library preview selection. The prototype's preview pane is driven by real
   // listing data only: root_fen draws the mini board and the cached health
@@ -169,21 +170,8 @@ export function createDashboardView({
     el.textContent = n == null ? "" : String(n);
   }
 
-  // The strip answers one question, what to study next: the queue's first fact is
-  // its headline and the rest is one quieter line under it. `waits` is what the
-  // Train button turns on; with nothing to ask, the day is done.
-  function todayQueue(due, soon, newMoves, weak) {
-    const waits = due || weak || newMoves;
-    const primary = due ? `${due} due now`
-      : weak ? `${weak} weak spot${weak === 1 ? "" : "s"} to review`
-        : newMoves ? `${newMoves} new move${newMoves === 1 ? "" : "s"} to learn` : "All caught up";
-    const more = [];
-    if ((due || weak) && newMoves) more.push(`then ${newMoves} new move${newMoves === 1 ? "" : "s"}`);
-    if (!waits && soon) more.push(`${soon} coming up in 24h`);
-    return { primary, more, waits };
-  }
-
   let lastTodayPayload = null;
+  const leaving = createLeaving(appState);
   let todayWaits = false; // Today failed along with the list, whose retry reads both
 
   // A failed statistics read owns the strip's slot: the message once, with the
@@ -207,6 +195,7 @@ export function createDashboardView({
     const card = document.getElementById("dashboard-today");
     if (!card) return;
     lastTodayPayload = payload;
+    payload = leaving.without(payload, [...repListCache.own, ...repListCache.shared]);
     const streak = payload.streak || { current: 0, best: 0, trained_today: false };
     // A library with nothing in it shows the opening start, not a strip of zeros.
     // A streak stays in sight.
@@ -458,6 +447,7 @@ export function createDashboardView({
     countBadge(visible.length + sharedRows.length);
     repListCache = { own: visible, shared: sharedRows };
     repListLoaded = true;
+    next.keep((id) => visible.some((rep) => String(rep.id) === id && rep.is_active !== false) || sharedRows.some((rep) => String(rep.id) === id));
     renderRepertoireList();
     // Whether the strip shows at all depends on this listing.
     if (lastTodayPayload) renderDashboardToday(lastTodayPayload);
@@ -472,8 +462,8 @@ export function createDashboardView({
     const isCurrent = currentLoad(seq);
     try {
       const listed = await fetchDashboardRepertoires(seq, isCurrent, true);
-      // What is due and new changed with the list.
-      if (listed) void loadToday(isCurrent).catch(() => {});
+      // What is due, new and up next changed with the list.
+      if (listed) for (const read of [loadToday, next.load]) void read(isCurrent).catch(() => {});
       return listed;
     } catch (error) {
       if (!isCurrent()) return false;
@@ -506,6 +496,7 @@ export function createDashboardView({
     const payload = await api(`/api/dashboard?${playerDayQuery()}`);
     if (!isCurrent()) return;
     if (payload.streak) appState.dayStreak = payload.streak;
+    leaving.settle();
     renderDashboardToday(payload);
   }
 

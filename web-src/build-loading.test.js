@@ -37,9 +37,10 @@ function harness() {
   const board = {
     fen: FEN, legalMoves: localBoardInfo(FEN).legal_moves,
     setPosition(next) { Object.assign(this, next); },
-    setAnnotations: vi.fn(),
+    setAnnotations: vi.fn(), setOrientation: vi.fn(),
   };
   const common = {
+    showBuildNodeLabel: vi.fn(), START_FEN: FEN,
     ...asSlices(appState), boards: { build: board }, document: { getElementById }, localBoardInfo,
     takeBuildPreview: vi.fn(), renderBuildRepHeader: vi.fn(), renderBuilderTree: vi.fn(), syncViewHeads: vi.fn(),
     paintBuildEmpty: vi.fn(),
@@ -66,7 +67,7 @@ function harness() {
   const syncWorkspaceUrl = new Function("buildNodePath", "parseWorkspaceLocation", "window", "history", "workspaceLocationFromState", "serializeWorkspaceLocation", "appState", "analysisState", "buildState", "trainState", "replayState", "teamsState", "settingsState",
     `const URL_WRITE_GAP_MS = 0; let workspaceUrlReady = true, urlWrittenAt = 0, urlWriteTimer = null; return (${syncBody});`)(() => null, parseWorkspaceLocation, window, history, workspaceLocationFromState, serializeWorkspaceLocation, ...sliceArgs(appState));
   const deps = {
-    ...common, setBuildLoading: loading, hardFlushBuild: vi.fn(async () => {}),
+    ...common, setBuildLoading: loading, buildPlace: vi.fn(() => null), hasPendingBuildOpsFor: (id) => appState.buildOps.some((op) => op.repertoire_id === id), settleBuildOutbox: vi.fn(async () => {}),
     ensureMoveTreeRenderer: vi.fn(async () => {}),
     api: vi.fn((path, { signal }) => {
       const id = new URL(path, "http://test").searchParams.get("repertoire_id");
@@ -217,20 +218,40 @@ describe("repertoire load isolation", () => {
     expect(h.window.location.hash).toBe("#/build?rep=A");
   });
 
-  it("keeps unsaved cached-tree edits when their flush fails", async () => {
+  it("opens another repertoire while this one's edits cannot be saved, and keeps them", async () => {
     const h = harness();
     const pending = { id: "tmp-e4", do: "add", parent: "A-root", uci: "e2e4", repertoire_id: "A" };
     h.buildState.buildOps.push(pending);
-    h.deps.hardFlushBuild.mockRejectedValueOnce(new Error("flush offline"));
-    await h.edit("B");
-    expect(h.deps.api).not.toHaveBeenCalled();
+    const load = h.edit("B");
+    await waitForRequest(h, "B");
+    expect(h.deps.settleBuildOutbox).not.toHaveBeenCalled();
+    h.requests.get("B").resolve(payload("B"));
+    await load;
+    expect(h.buildState.build.repertoire_id).toBe("B");
     expect(h.buildState.buildOps).toEqual([pending]);
-    expect(h.buildState.build.repertoire_id).toBe("A");
-    expect(h.deps.setStatusError).toHaveBeenCalledWith("flush offline");
-    expect(h.urlOperations).toEqual([
-      { href: "/#/build?rep=B", push: true },
-      { href: "/#/build?rep=A", push: false },
-    ]);
+  });
+
+  it("opens a repertoire where the player last stood in it", async () => {
+    const h = harness();
+    h.deps.buildPlace.mockReturnValue("e2e4");
+    const load = h.edit("B");
+    await waitForRequest(h, "B");
+    const tree = { ...payload("B"), nodes: [{ id: "r", parent_id: null }, { id: "a", parent_id: "r", uci: "e2e4" }] };
+    h.requests.get("B").resolve(tree);
+    await load;
+    expect(h.hydrateBuild).toHaveBeenCalledWith(tree, "a", { revealSelection: true });
+  });
+
+  it("turns the board back and names the repertoire that did not open", async () => {
+    const h = harness();
+    h.appState.build.color = "black";
+    h.appState.repertoireList = [{ id: "B", name: "Italian", color: "white" }];
+    const load = h.edit("B");
+    await waitForRequest(h, "B");
+    h.requests.get("B").reject(new Error("You're offline."));
+    await load;
+    expect(h.board.setOrientation).toHaveBeenLastCalledWith("black");
+    expect(h.deps.setStatusError).toHaveBeenCalledWith("Couldn't open Italian: You're offline.");
   });
 
   it("does not rewrite the new URL when a failure arrives after leaving Build", async () => {

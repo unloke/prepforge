@@ -19,6 +19,7 @@ from prepforge_chess.api.deps import current_owner, get_repository
 from prepforge_chess.api.access import require_access
 from prepforge_chess.core.chess_core import ChessCore
 from prepforge_chess.core.limits import MAX_PLAN_CHANGES
+from prepforge_chess.core.sr_config import SR_CONFIG
 from prepforge_chess.core.models import (
     Repertoire,
     TrainingMode,
@@ -31,6 +32,8 @@ from prepforge_chess.services.training_colour import repertoire_mastery
 from prepforge_chess.services.scheduler import CARD_KINDS
 from prepforge_chess.services.training_smart import (
     REQUEUE_GAP,
+    SCOPE_ALL,
+    SCOPE_MIXED_TARGETS,
     AttemptConflict,
     SmartTrainingService,
 )
@@ -115,6 +118,9 @@ class SmartStartBody(BaseModel):
     branch_node_id: str | None = Field(default=None, min_length=1)
     # Rehearse: every own move of ``repertoire_id`` in tree order, resumable.
     rehearse: bool = False
+    # Go on with this very round, whatever its scope, while it has moves left;
+    # the rest of the body says what to start when it has none.
+    session_id: str | None = None
 
 
 def _progress_json(progress: TrainingProgress | None) -> dict[str, Any] | None:
@@ -171,8 +177,14 @@ def smart_start(
     plus the first card prompt. ``mixed=True`` builds one interleaved queue
     over ALL of the caller's active repertoires and those shared with them."""
     service = SmartTrainingService(repo, owner)
+    session = service.resume(body.session_id) if body.session_id else None
+    if session is not None:
+        _trainable_repertoire(repo, session.repertoire_id, owner)
+    mixed = body.mixed if session is None else session.scope in (SCOPE_ALL, SCOPE_MIXED_TARGETS)
     try:
-        if body.mixed:
+        if session is not None:
+            pass
+        elif body.mixed:
             if body.branch_node_id is not None or body.rehearse:
                 raise ValueError("branch focus and rehearsal require a single repertoire")
             session = service.start_or_resume_mixed(
@@ -216,14 +228,14 @@ def smart_start(
         )
     summary = (
         _mixed_summary_payload(service, service.active_repertoires(owner))
-        if body.mixed
+        if mixed
         else _smart_summary_payload(service, repertoire)
     )
     return {
         "repertoire_id": repertoire.id,
-        "repertoire_name": "All repertoires" if body.mixed else repertoire.name,
+        "repertoire_name": "All repertoires" if mixed else repertoire.name,
         "color": repertoire.color.value,
-        "mixed": body.mixed,
+        "mixed": mixed,
         "scope": session.scope,
         "session_id": session.id,
         "seed": session.seed,
@@ -237,7 +249,6 @@ def smart_start(
         "resumed": service.resumed,
         # Cards this resume moved up for recorded misses (the client's saved
         # queue puts them next too).
-        "leading": service.leading,
         "counts": service.counts(session),
         "requeue_gap": REQUEUE_GAP,
         "card_kinds": CARD_KINDS,
@@ -258,8 +269,9 @@ def _outlook(service: SmartTrainingService, reps: list[Repertoire], utc_offset: 
     None)."""
     now = datetime.now(timezone.utc)
     offset = timedelta(minutes=streak.clamp_offset(utc_offset))
-    local = now + offset
-    day_end = datetime.combine(local.date() + timedelta(days=1), time.min, timezone.utc) - offset
+    starts = timedelta(hours=SR_CONFIG.day_starts_at_hour)
+    day = (now + offset - starts).date()
+    day_end = datetime.combine(day + timedelta(days=1), time.min, timezone.utc) + starts - offset
     total: dict[str, Any] = {"now": 0, "today": 0, "tomorrow": 0, "week": 0}
     soonest = None
     seen = set()

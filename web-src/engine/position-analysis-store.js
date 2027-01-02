@@ -2,7 +2,7 @@ import { savedEvalUsable } from "./stockfish-provider.js";
 import { pvSan } from "../chess-local.js";
 import { subscribeUsableEngineProfile } from "./engine-profile.js";
 import { stockfishBudget } from "./compute-budget.js";
-import { createEngineProvider, ANALYSIS_MAX_NODES } from "./stockfish-provider.js";
+import { createEngineProvider, ANALYSIS_MAX_NODES, ENGINE_CLOSED } from "./stockfish-provider.js";
 import { analyzeGamePositions, isTerminalPosition } from "./game-analyzer.js";
 
 // Per-position analysis store for Analyze. One entry per position identity holds
@@ -225,8 +225,9 @@ export function createPositionAnalysisStore({
     if (entry) {
       if (error) {
         keepPartial(entry);
-        entry.error = error;
         entry.failures += 1;
+        // A worker closed to make room for another is not news: schedule() asks again.
+        entry.error = error === ENGINE_CLOSED && entry.want && entry.refs > 0 && entry.failures < 2 ? null : error;
       } else {
         const s = entry.search;
         entry.search = null;

@@ -71,6 +71,14 @@ describe("mapTrainUiSession", () => {
     expect(mapped.queue[0].kind).toBe("new");
   });
 
+  it("leaves out the cards of a repertoire just deleted here", () => {
+    const card = (id) => ({ kind: "due", repertoire_id: id, targets: [{ uci: "e2e4" }, { uci: "d2d4" }] });
+    const payload = smartPayload({ cards: [card("a"), card("b"), card("a"), card("b")], card_index: 2, resumed: true, prompt: { card_index: 2, target_index: 1 } });
+    const mapped = mapTrainUiSession(payload, { gone: new Set(["a"]) });
+    expect(mapped.queue.map((c) => c.repertoire_id)).toEqual(["b", "b"]);
+    expect(mapped).toMatchObject({ cardIndex: 1, targetIndex: 0, totalCards: 2, resumed: true });
+  });
+
   it("resumes a rehearsal at its saved smart card", () => {
     const mapped = mapTrainUiSession(smartPayload({
       scope: "rehearse", mixed: false, session_id: "line-4", color: "black", resumed: true, card_index: 1,

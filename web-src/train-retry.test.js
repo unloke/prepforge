@@ -109,36 +109,18 @@ it("requires a second delayed confirmation stage after an answer reveal", () => 
   expect(requeueMissedTarget(smart, target("t2"), { stageAdvance: true })).toEqual({ added: false, pending: false });
 });
 
-it("inserts an anti-echo spacer when missing on the final card of a multi-position queue", () => {
-  const earlier = {
-    kind: "due", encoded: "due:rep:a",
-    targets: [target("a", { fen_before: "FEN_A", fen_after: "FEN_A2", uci: "e2e4" })],
-  };
-  const last = {
-    kind: "due", encoded: "due:rep:z",
-    targets: [target("z", { fen_before: "FEN_Z", fen_after: "FEN_Z2", uci: "d2d4" })],
-  };
-  const smart = { queue: [earlier, last], cardIndex: 1, requeueGap: 3, totalCards: 2, counts: { due: 2 } };
+it("asks a miss on the last card again without repeating a move that was right", () => {
+  const card = (id) => ({ kind: "due", encoded: `due:rep:${id}`, targets: [target(id, { fen_before: id })] });
+  const last = card("z");
+  const smart = { queue: [card("a"), last], cardIndex: 1, requeueGap: 3, totalCards: 2, counts: { due: 2 } };
   requeueMissedTarget(smart, last.targets[0]);
-  expect(smart.queue.slice(2).map((c) => [c.encoded, Boolean(c.spacer)])).toEqual([
-    ["due:rep:a:spacer", true],
-    ["due:rep:z:retry", false],
-  ]);
+  expect(smart.queue.slice(2).map((c) => c.encoded)).toEqual(["due:rep:z:retry"]);
 });
 
 it("a move found with a hint comes back, and is not called missed", () => {
   const smart = session();
   expect(requeueMissedTarget(smart, target("t2"), { severity: "hint" }).added).toBe(true);
   expect(smart.missedNodeIds).toBeUndefined();
-});
-
-it("a lone new move at the end is not asked in the position it was just shown in", () => {
-  const seen = { kind: "due", encoded: "due:rep:a", targets: [target("a", { fen_before: "A" })] };
-  const lesson = { kind: "new", encoded: "new:rep:n", targets: [target("n", { fen_before: "N" })] };
-  const smart = { queue: [seen, lesson], cardIndex: 1, requeueGap: 3, totalCards: 2, counts: { due: 1, new: 1 } };
-  scheduleRecallCard(smart);
-  expect(smart.queue.map((card) => card.encoded)).toEqual(["due:rep:a", "new:rep:n", "due:rep:a:spacer", "due:rep:n"]);
-  expect(smart.queue[3].justLearned).toBe(true);
 });
 
 describe("scheduleRecallCard", () => {

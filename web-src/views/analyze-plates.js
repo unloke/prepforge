@@ -16,8 +16,10 @@ const cleanTag = (value) => {
 
 // Desktop broadcast board frame: symmetrical top/bottom player plates,
 // slender vertical evaluation bar, opening header, and serif move headline.
-export function createAnalyzePlates({ getReport, onFlip }) {
+export function createAnalyzePlates({ getReport }) {
   let orientation = "white";
+  // The shown game's tags: a flip repaints the plates and the opening with them.
+  let headers = {};
 
   function readOrientation() {
     const board = typeof document !== "undefined" && document.getElementById("analysis-board");
@@ -45,14 +47,17 @@ export function createAnalyzePlates({ getReport, onFlip }) {
     head.innerHTML = html`<b class="an-oh-title" title="${title}">${title}</b>${meta && title !== meta ? html`<span class="an-oh-meta">${meta}</span>` : ""}`;
   }
 
-  function paintPlates(headers = {}) {
+  function paintPlates(tags = headers) {
+    headers = tags;
     const topEl = typeof document !== "undefined" && document.getElementById("analysis-plate-top");
     const botLeftEl = typeof document !== "undefined" && document.getElementById("analysis-plate-bot-left");
     const report = getReport();
     paintOpeningHead(headers, report);
     if (!topEl || !botLeftEl) return;
     orientation = readOrientation();
-    const hasGame = Boolean(report && (report.graded || report.sides?.white?.name || report.sides?.black?.name));
+    // Named as soon as the game is open, not only once its review is in.
+    const sides = report?.sides || { white: { name: cleanTag(headers.White) }, black: { name: cleanTag(headers.Black) } };
+    const hasGame = Boolean(report?.graded || sides.white?.name || sides.black?.name);
     if (!hasGame) {
       topEl.hidden = true;
       botLeftEl.hidden = true;
@@ -62,8 +67,8 @@ export function createAnalyzePlates({ getReport, onFlip }) {
     }
     const topSide = orientation === "black" ? "white" : "black";
     const botSide = orientation === "black" ? "black" : "white";
-    const topData = report.sides[topSide];
-    const botData = report.sides[botSide];
+    const topData = sides[topSide];
+    const botData = sides[botSide];
     topEl.hidden = false;
     botLeftEl.hidden = false;
     topEl.innerHTML = plateNameHtml(topSide, topData);
@@ -136,16 +141,6 @@ export function createAnalyzePlates({ getReport, onFlip }) {
       const compact = compactRailEval(text);
       if (vVal.textContent !== compact) vVal.textContent = compact;
     }
-  }
-
-  const flipBtn = typeof document !== "undefined" && document.getElementById("analysis-flip");
-  if (flipBtn && typeof flipBtn.addEventListener === "function" && !flipBtn.dataset?.platesBound) {
-    if (flipBtn.dataset) flipBtn.dataset.platesBound = "1";
-    flipBtn.addEventListener("click", () => {
-      orientation = orientation === "black" ? "white" : "black";
-      paintPlates();
-      onFlip?.();
-    });
   }
 
   return { paintPlates, paintMoveHead, paintVerticalEval };

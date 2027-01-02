@@ -181,7 +181,7 @@ describe("app boot holds auth-dependent state until the session is known", () =>
     expect(init).not.toContain("await refreshAuthProviders()");
     const workspace = src.slice(src.indexOf("async function loadSignedInWorkspace() {"));
     const body = workspace.slice(0, workspace.indexOf("\n}\n"));
-    expect(body).toContain("void refreshAnalyzeRecovery();");
+    expect(body).toContain("void refreshAnalyzeRecovery()");
     expect(body).not.toMatch(/await (refreshAnalyzeRecovery|settingsReady)/);
   });
 
@@ -309,7 +309,8 @@ describe("switchView does not re-read a view it is already on", () => {
     // The guard is on the signed-in refresh only: a click passes fromUrl false
     // and an arrival from another view passes a different previousView, so both
     // reach settleBuildOutbox → loadDashboard.
-    expect(branch).toMatch(/settleBuildOutbox\(\)\.then\(\(\) => loadDashboard\(\)\)/);
+    // Edits and answers go first, or the counts would read from before them.
+    expect(branch).toMatch(/settleBuildOutbox\(\), .*flushTrainSync\(\) : null\]\)\.then\(\(\) => loadDashboard\(\)\)/);
     expect(branch).toMatch(/ensureDashboardView\(\)\.catch\(\(\) => \{\}\);/);
   });
 });

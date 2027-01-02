@@ -663,10 +663,10 @@ export function createScoutView(deps) {
     bindScoutBoardScrub(sideEl, line, oppColor, { parseFenBoard, pieceSvg });
   }
 
-  function scoutAnalyzeLine(line, oppColor, username) {
+  function scoutAnalyzeLine(line, oppColor, username, initialPly) {
     const pgn = buildScoutAnalyzePgn(line, oppColor, username);
     return openAnalyzeGame({
-      pgn, orientation: oppColor === "white" ? "black" : "white",
+      pgn, initialPly, orientation: oppColor === "white" ? "black" : "white",
       failure: "Couldn't open this line in Analyze.", loading: `Analyzing ${username}'s line`,
     });
   }
@@ -698,17 +698,22 @@ export function createScoutView(deps) {
     }
     // Mid-stream it would scan only the games read so far, beside the stream's own work.
     if (isStreaming()) return setStatus("Still loading games");
+    if (deepScanAbort) return; // this player's scan is running
     const opGen = scoutOpGen;
     const state = scoutState;
     if (notices.queueJob("Deep scan", () => {
       if (opGen === scoutOpGen && state === scoutState) return scoutRunDeepScan();
     })) return;
-    await loadScoutModule();
-    if (!canApplyDeepScan(opGen, state)) return;
-    const engineMod = await import("../scout-engine.js");
-    if (!canApplyDeepScan(opGen, state)) return;
     const ctrl = new AbortController();
     deepScanAbort = ctrl;
+    let engineMod;
+    try {
+      await loadScoutModule();
+      engineMod = await import("../scout-engine.js");
+    } finally {
+      if (deepScanAbort === ctrl && !engineMod) deepScanAbort = null;
+    }
+    if (!canApplyDeepScan(opGen, state)) return;
     const colors = ["white", "black"].filter((c) =>
       state.games.some((g) => g.color === c),
     );
@@ -730,7 +735,7 @@ export function createScoutView(deps) {
         notices.updateJob({
           current: done,
           total,
-          message: `Scanning ${color} openings…`,
+          message: `As ${color === "white" ? "White" : "Black"}…`,
         });
         const scanResult = await engineMod.runScoutDeepScan({
           games: state.games,
@@ -740,9 +745,9 @@ export function createScoutView(deps) {
           shouldCancel: () => !canApplyDeepScan(opGen, state) || ctrl.signal.aborted,
           onProgress: (cur, tot) => {
             notices.updateJob({
-              current: done,
+              current: done + cur / (tot || 1),
               total,
-              message: `${color}: game ${cur}/${tot}`,
+              message: `As ${color === "white" ? "White" : "Black"}: game ${cur}/${tot}`,
             });
           },
         });

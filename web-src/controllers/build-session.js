@@ -21,7 +21,7 @@ import { localBoardInfo } from "../chess-local.js";
 import { getSharedMaia3Provider } from "../engine/maia3-provider.js";
 import { isBrowserEngineAvailable } from "../engine/stockfish-provider.js";
 import { nodeMenuHeading } from "../node-menu.js";
-import { buildRole, canExport } from "../share-roles.js";
+import { buildRole, canCopy, canExport } from "../share-roles.js";
 import { countOf } from "../plural.js";
 import { MAX_NOTE_CHARS } from "../generated/shared-constants.js";
 import { normalizeRepertoireColor, repertoireColorField } from "../repertoire-color.js";
@@ -31,13 +31,14 @@ import { createBuildMastery } from "../build-mastery.js";
 
 import { activeViewName, api, BROWSER_ENGINE_UNAVAILABLE, currentOwnerId, downloadText, engineLifecycleMark, OUTBOX_TAB_ID, postJson, setStatus, setStatusError } from "../core/api.js";
 import { postBuildWrite } from "../build-write.js";
-import { LAST_BUILD_KEY, LAST_BUILD_SIDE_KEY, writeLayoutPref } from "../build-layout-prefs.js";
+import { LAST_BUILD_KEY, LAST_BUILD_SIDE_KEY, rememberBuildPlace, writeLayoutPref } from "../build-layout-prefs.js";
 import { appState, buildState, trainState, boards, notices, START_FEN } from "../core/state.js";
 import { boardAfterMove, boardInfo, optimisticBoardMove } from "../board/ui.js";
+import { buildNodePath } from "../build-path.js";
 import { hasPendingBuildOpsFor, isBuildNodeOff, reapplyBuildOps, resolveBuildId } from "../build-ops.js";
 import { buildDockFolded, buildDockTab, buildProvisionalNode, buildView, deleteBuildNodeLocal, drawOnBuildNode, editBuild, enableBuildNode,
   explorerDb, explorerDrawerOpen, explorerEvalEngine, isBuildReadOnly, makeBuildMainline, normalizeUci, noteBuildNode,
-  renderBuilderTree, renderBuildSync, sameFenPosition, setBuildSync } from "../build-entry.js";
+  pushBuildEdit, renderBuilderTree, renderBuildSync, sameFenPosition, setBuildSync, showBuildNodeLabel } from "../build-entry.js";
 import { effectiveMaiaRating, effectiveStockfishDepth } from "../core/prefs.js";
 import { engineWidget, EXPLORER_EVAL_MAX_LINES } from "../core/engine.js";
 import { announceRepertoireChanged } from "../repertoire-changes.js";
@@ -77,8 +78,7 @@ async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = 
   }
   buildState.buildGenerationPreview?.clear(false);
   // Opening/switching to a DIFFERENT repertoire must not throw away local-first
-  // sync state: callers hard-flush before switching, and anything still queued
-  // (a restored queue, a flush that failed) is tagged with its target and kept
+  // sync state: anything still queued is tagged with its target and kept
   // (R-02). A reconcile re-hydrate keeps the same id, so its pending queue +
   // id map survive — that's the load-bearing distinction for the in-flight case.
   const prevRepId = buildState.build && buildState.build.repertoire_id;
@@ -135,7 +135,7 @@ async function hydrateBuild(payload, selectedNodeId = null, { revealSelection = 
   await selectBuildNode(nextNodeId, { branchChoiceId: known(branchChoiceId) ? branchChoiceId : null, revealSelection });
   if (buildState.build !== payload) return;
   coverageView?.sync();
-  if (!buildState.buildFlushing && hasPendingBuildOpsFor(payload.repertoire_id)) {
+  if (!buildState.buildFlushing && buildState.buildOps.length) {
     setBuildSync("dirty");
     scheduleBuildFlush();
   } else {
@@ -232,11 +232,8 @@ async function selectBuildNode(nodeId, { branchChoiceId = null, revealSelection 
   // The board caption is the position, not the repertoire: the panel head above
   // already names the repertoire and its side, and repeating it here spent the
   // caption on the one thing on screen the reader already knows.
-  const label =
-    node.depth === 0
-      ? "Start"
-      : `${node.move_number}${node.move_side === "black" ? "..." : "."} ${node.san}`;
-  for (const id of ["build-board-label", "build-head-ply"]) document.getElementById(id).textContent = label;
+  showBuildNodeLabel(node);
+  if (build.repertoire_id) rememberBuildPlace(build.repertoire_id, buildNodePath(buildState.buildNodeById, nodeId));
   // A step through the tree changes the mark, not the tree. Structural edits
   // (add/delete/collapse/note/grade/import) call renderBuilderTree themselves.
   if (buildView) buildView.updateBuildTreeSelection({ revealSelection });
@@ -432,6 +429,7 @@ function initBuildDockLayout() {
     for (const band of dock.parentElement.children) {
       if (band !== dock && band !== resizer && !band.classList.contains("build-tree-region")) observer.observe(band);
     }
+    if (treeBox) observer.observe(treeBox); // a turned phone or tablet
   }
   resizer.addEventListener("dblclick", () => setBuildDockFolded(!buildDockFolded()));
   resizer.addEventListener("keydown", (event) => {
@@ -624,13 +622,13 @@ async function refreshExplorerPanel() {
       const secs = Math.max(1, Math.ceil(error.retryInMs / 1000));
       showExplorerHint(rows, `Lichess is busy. Retrying in ~${secs}s.`);
       setTimeout(() => { if (seq === explorerSeq) void refreshExplorerPanel(); }, error.retryInMs + 250);
-    } else if (/link your lichess account/i.test(error.message || "")) {
+    } else if (!appState.signedIn || /link your lichess account/i.test(error.message || "")) {
       // Use the token response so a slow account refresh never hides Explorer.
       // Without an account the app's own openings stand in, and the link is offered under them.
       const { explorerBookHtml } = await import("../views/explorer-book.js");
       if (seq !== explorerSeq || db !== explorerDb || !explorerDrawerOpen()) return;
-      rows.innerHTML = explorerBookHtml(fen, { has: (uci) => !!buildChildForUci(buildState.buildCurrentNodeId, uci), canAdd: !isBuildReadOnly() });
-      rows.querySelector("[data-explorer-link]").addEventListener("click", () => {
+      rows.innerHTML = explorerBookHtml(fen, { has: (uci) => !!buildChildForUci(buildState.buildCurrentNodeId, uci), canAdd: !isBuildReadOnly(), canLink: appState.signedIn });
+      rows.querySelector("[data-explorer-link]")?.addEventListener("click", () => {
         openSettingsSection("set-connections").catch(() => {});
       });
       showExplorerRows(rows, fen);
@@ -858,6 +856,9 @@ function canonicalBuildUci(fen, uci) {
   return normalized !== uci && !localBoardInfo(fen).legal_moves.includes(uci) ? normalized : uci;
 }
 
+// What someone who may only read the tree is told when they try to change it.
+const readOnlyNotice = () => (canCopy(buildRole(buildState.build)) ? "Copy it to your account to change it" : "You can only view this repertoire");
+
 async function onBuildBoardMove(moveUci) {
   if (buildState.buildLoading) return;
   if (!buildState.build) return void hooks.startMove?.(moveUci);
@@ -865,8 +866,13 @@ async function onBuildBoardMove(moveUci) {
   // durable queue all use the standard king destination instead.
   const moveParent = buildState.buildNodeById.get(buildState.buildCurrentNodeId);
   moveUci = canonicalBuildUci(moveParent?.fen || boards.build.fen, moveUci);
-  if (isBuildReadOnly()) {
-    setStatus("Read-only — copy to your account to edit");
+  // Replaying a line that is there only steps into it, whoever plays it.
+  const parentId = buildState.buildCurrentNodeId;
+  const existing = (typeof buildChildrenOf === "function" ? buildChildrenOf(parentId) : buildState.build.nodes).find(
+    (n) => n.parent_id === parentId && canonicalBuildUci(moveParent.fen, n.uci) === moveUci
+  );
+  if (!existing && isBuildReadOnly()) {
+    setStatus(readOnlyNotice());
     return;
   }
   // Show the move immediately. Snapshot the pre-move position so a failed local
@@ -880,7 +886,6 @@ async function onBuildBoardMove(moveUci) {
     }
   };
 
-  const parentId = buildState.buildCurrentNodeId;
   const parent = buildState.buildNodeById.get(parentId);
   if (!parent) {
     rollback();
@@ -889,9 +894,6 @@ async function onBuildBoardMove(moveUci) {
 
   // Dedupe (parity with the server): replaying an existing line just navigates to
   // the child — no provisional node, no dirty state.
-  const existing = (typeof buildChildrenOf === "function" ? buildChildrenOf(parentId) : buildState.build.nodes).find(
-    (n) => n.parent_id === parentId && canonicalBuildUci(parent.fen, n.uci) === moveUci
-  );
   if (existing) {
     await selectBuildNode(existing.id);
     return;
@@ -1079,7 +1081,7 @@ async function generateFromCurrentNode() {
   // only re-validates + persists via /api/build/generate/apply-plan. No server
   // compute, no fallback.
   if (isBuildReadOnly()) {
-    setStatus("Read-only — copy to your account to edit");
+    setStatus(readOnlyNotice());
     return;
   }
   if (!isBrowserEngineAvailable()) {
@@ -1265,7 +1267,10 @@ async function generateFromCurrentNode() {
       repertoire_id: generatedRepertoireId, root_node_id: nodeId, plan, operation_id: crypto.randomUUID(),
     }, () => isCurrent() && buildState.build === generationBuild && !isBuildReadOnly(),
     { postBuildWrite, showConfirmModal, classifySyncError }, { timeoutMs: 180_000 });
-    if (isCurrent()) await hydrateBuild(payload, nodeId);
+    if (isCurrent()) {
+      pushBuildEdit({ op: { do: "generate", repertoire_id: generatedRepertoireId, revision: payload.revision }, inverse: [] });
+      await hydrateBuild(payload, nodeId);
+    }
     const summary = payload.summary || {};
     const result = summary.added_nodes
       ? `Added ${countOf(summary.added_nodes, "new move")}`
@@ -1368,6 +1373,7 @@ async function handleNodeContextAction(action, nodeId) {
   if (action === "add_comment") {
     await showInputModal({
       title: `Note on ${nodeMenuHeading(node)}`,
+      keepOnDismiss: true,
       okLabel: "Save",
       fields: [
         { name: "comment", label: "Note", type: "textarea", default: node.comment || "", maxLength: MAX_NOTE_CHARS },

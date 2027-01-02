@@ -3,8 +3,8 @@ import { html } from "../html.js";
 import { shortDate } from "../dates.js";
 import { appState, analysisState, boards, replayState } from "../core/state.js";
 import { api, currentOwnerId, setStatus, setStatusError } from "../core/api.js";
-import { holdNewGameNudge, lastGameNames, latestLichessGame, markLichessSeen, orientAnalysisForSelf,
-  orientAnalysisFromPgn } from "../account-entry.js";
+import { holdNewGameNudge, lastGameNames, latestLichessGame, markLichessSeen } from "../account-entry.js";
+import { myNames, orientAnalysisForSelf, orientAnalysisFromPgn } from "../analyze-own-side.js";
 import { analysisHistoryResult } from "../analyze-orient.js";
 import { lichessGames } from "../lichess-games.js";
 import { parsePgn } from "../analyze-pgn.js";
@@ -129,7 +129,7 @@ export async function importLatestGame(game, { handoff = latestGameHandoff(), pr
 // Practice game): Analyze takes the PGN as its new source, shows it from the
 // player's side and runs the review. `failure` is the line shown when the PGN
 // does not load; `loading` the status while the review runs.
-export async function openAnalyzeGame({ pgn, orientation = "white", failure, loading }) {
+export async function openAnalyzeGame({ pgn, orientation = "white", initialPly = 0, failure, loading }) {
   const owner = currentOwnerId(), generation = appState.ownerGeneration;
   const sourceSeq = invalidateAnalysisSource();
   const isCurrent = () => sourceSeq === analysisRecallSeq && owner === currentOwnerId() && generation === appState.ownerGeneration;
@@ -145,7 +145,7 @@ export async function openAnalyzeGame({ pgn, orientation = "white", failure, loa
     if (!isCurrent()) return;
     if (!loaded) { setStatusError(failure); return; }
     setStatus(loading);
-    await runAnalysis();
+    await runAnalysis({ initialPly });
   } catch (error) {
     if (isCurrent()) setStatusError(error.message);
   }
@@ -198,7 +198,7 @@ export async function loadAnalysisHistory({ ifStale = false } = {}) {
       // "? vs ?"; an unfinished one ("*") has no result to show.
       const known = (name) => (name && name !== "?" ? name : "");
       const label = (a) => (known(a.white) || known(a.black) ? `${known(a.white) || "?"} vs ${known(a.black) || "?"}` : "Untitled game");
-      const resultOf = (a) => analysisHistoryResult(a, [appState.lichessUsername, ...(appState.lichessAccounts || []).map((account) => account.username)]);
+      const resultOf = (a) => analysisHistoryResult(a, myNames());
       const meta = (a) => {
         const result = resultOf(a);
         return html`<span class="hi-result ${result.tone}" title="${result.label}">${result.mark}</span> <span>${shortDate(a.analyzed_at)}</span>`;
@@ -383,6 +383,8 @@ export async function syncPgnFromTree() {
   const moves = analysis ? analysis.moves : [];
   const hasVars = analysisState.analysisVarNodes && analysisState.analysisVarNodes.size;
   if ((!moves || !moves.length) && !hasVars) return;
+  // The moves past the one that could not be read are only in the box.
+  if (analysis?.partial) return;
   if (document.activeElement === input && !analysisState.analysisPgnStale) return;
   const view = await ensureAnalyzeView();
   if (seq !== analysisRecallSeq || input.value !== original) return;

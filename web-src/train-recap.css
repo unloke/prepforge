@@ -1,5 +1,6 @@
 .train-missed-recap { display: flex; flex-direction: column; gap: 4px; max-height: 164px; overflow-y: auto; }
 .train-missed-recap[hidden] { display: none; }
+@media (max-width: 760px) { .train-missed-recap { max-height: 106px; } } /* the buttons under it stay above the tab bar */
 .train-missed-row {
   display: flex;
   align-items: baseline;

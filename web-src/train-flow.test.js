@@ -68,4 +68,14 @@ describe("continuous opening context", () => {
     });
     expect(delays.reduce((sum, ms) => sum + ms, 0)).toBeLessThanOrEqual(880);
   });
+  it("hands the board over while the last move still slides, and a tap skips to it", async () => {
+    const run = async (hurried) => {
+      const fens = [], sleep = vi.fn(async () => {});
+      const played = await playTrainRunIn({ setPosition: ({ fen }) => fens.push(fen) }, { startFen: "root", moves: [e4, e5, nf3] }, { active: () => true, sleep, hurried });
+      expect(played).toEqual({ stopped: false, cueUci: nf3.uci });
+      return { fens, waits: sleep.mock.calls.length };
+    };
+    expect(await run(() => false)).toEqual({ fens: ["root", "e4", "e5", "nf3"], waits: 2 });
+    expect(await run(() => true)).toEqual({ fens: ["root", "nf3"], waits: 0 });
+  });
 });

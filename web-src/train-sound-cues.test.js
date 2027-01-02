@@ -62,6 +62,7 @@ function harness({ kind = "due", correct = true } = {}) {
     wrongMoveBanner,
     renderTrainStats: async () => {},
     tallyAnswer: noop,
+    pace: async () => {},
     boardAfterMove: async (fen, uci) => ({
       board: { fen: `after-${uci}` },
       move: { san: "Nf3" },

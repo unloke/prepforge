@@ -3,7 +3,6 @@ import { toolFace } from "../glyph.js";
 import { modalDialog, openModal } from "../core/dialog.js";
 import { startAtlasPreparation } from "../atlas-preparation-client.js";
 import { indexTree } from "../build-tree.js";
-import { isLearned, masteryOf, onMasteryLanded } from "../build-mastery.js";
 import { nounOf } from "../plural.js";
 import { prepKey } from "../prep-match.js";
 import { openingBook, positionOf } from "../opening-draft.js";
@@ -81,10 +80,9 @@ export function routeGlyph(nodes, rootId, currentId, indexes = null) {
 
 // Own-side training only; disabled ancestors exclude their entire subtree. Like the
 // Library, one move in one position counts once however many lines reach it.
-// `practised(id)` and `learned(id)` are the owner's (build-mastery.js).
-export function atlasAnalysis(nodes, color, { practised, learned }) {
+export function atlasAnalysis(nodes, color) {
   const children = indexTree(nodes), byId = new Map(nodes.map((n) => [n.id, n]));
-  const cards = new Map(), enabled = [], leaves = [];
+  const cards = new Set(), enabled = [], leaves = [];
   const stack = nodes.filter((n) => !byId.has(n.parent_id));
   while (stack.length) {
     const node = stack.pop();
@@ -95,24 +93,23 @@ export function atlasAnalysis(nodes, color, { practised, learned }) {
     stack.push(...kids);
     if (node.parent_id && node.move_side === color) {
       const from = byId.get(node.parent_id)?.fen;
-      cards.set(from ? `${prepKey(from)} ${node.uci}` : node.id, node.id);
+      cards.add(from ? `${prepKey(from)} ${node.uci}` : node.id);
     }
   }
-  const mine = [...cards.values()], trainable = mine.length;
   const depths = new Map();
   for (const node of leaves) { const move = Math.ceil(node.ply / 2); depths.set(move, (depths.get(move) || 0) + 1); }
-  return { trainable, score: mine.some(practised) ? Math.round(mine.filter(learned).length / trainable * 100) : null,
-    nodes: enabled, leaves,
+  return { trainable: cards.size, nodes: enabled, leaves,
     deepest: Math.max(0, ...depths.keys()) };
 }
 
 // The few lines most of the tree hangs from: the heaviest branch is split at
 // its next choice until there are enough to name and none is most of the tree.
-export function mainBranches(root, children, limit = 5) {
+// Counted in the player's own moves, as the Library counts a repertoire.
+export function mainBranches(root, children, color, limit = 5) {
   const enabled = (id) => (children.get(id) || []).filter((n) => n.is_enabled !== false);
   const sizes = new Map(), order = [root];
   for (let i = 0; i < order.length; i += 1) order.push(...enabled(order[i].id));
-  for (const { id } of order.reverse()) sizes.set(id, enabled(id).reduce((sum, kid) => sum + sizes.get(kid.id), 1));
+  for (const { id, move_side } of order.reverse()) sizes.set(id, enabled(id).reduce((sum, kid) => sum + sizes.get(kid.id), move_side === color ? 1 : 0));
   const branch = (node) => {
     let end = node, kids = enabled(node.id);
     while (kids.length === 1) { end = kids[0]; kids = enabled(end.id); }
@@ -125,7 +122,7 @@ export function mainBranches(root, children, limit = 5) {
     branches.splice(at, 1, ...branches[at].kids.map(branch));
     branches.sort((a, b) => b.size - a.size);
   }
-  return branches[0].node === root ? [] : branches.slice(0, limit);
+  return branches[0].node === root ? [] : branches.filter(({ size }) => size).slice(0, limit);
 }
 
 // A branch goes by the opening its moves have reached; two in one opening are
@@ -171,14 +168,15 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
   const canScope = buildState.buildCurrentNodeId && buildState.buildCurrentNodeId !== root.id;
   dialog.innerHTML = html`<header class="modal-header"><span class="color-dot ${build.color === "black" ? "black" : "white"}"></span><h2 class="modal-title">${build.name}</h2><button type="button" class="btn icon" data-close aria-label="Close">×</button></header><div class="lineage-body"></div>`;
   let cancelCalculation = () => {};
-  let stopLearned = () => {};
   let scopeMode = "all";
-  dialog.addEventListener("close", () => { cancelCalculation(); stopLearned(); }, { once: true });
+  dialog.addEventListener("close", () => cancelCalculation(), { once: true });
   const close = openModal(dialog);
   dialog.querySelector("[data-close]").onclick = () => close();
   const body = dialog.querySelector(".lineage-body");
   const children = indexTree(build.nodes);
-  const personal = !appState.sharedToken && !build.shared;
+  // How much of it is remembered is the Library's own figure.
+  const listed = appState.sharedToken ? null : (appState.repertoireList || []).find((rep) => String(rep.id) === String(build.repertoire_id));
+  const recall = listed?.health?.trainable > listed?.health?.untrained ? listed.recall_pct : null;
   body.innerHTML = html`${canScope ? html`<div class="seg atlas-scope" role="group" aria-label="Atlas scope"><button type="button" class="seg-btn is-active" data-atlas-scope="all" aria-pressed="true">Whole repertoire</button><button type="button" class="seg-btn" data-atlas-scope="branch" aria-pressed="false">Current position</button></div>` : ""}
     <div data-atlas-content></div>`;
   (canScope ? body.querySelectorAll("[data-atlas-scope]") : []).forEach((button) => {
@@ -198,16 +196,8 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
     const scope = scopeMode === "branch" && canScope ? buildState.buildCurrentNodeId : root.id;
     const start = scopeMode === "branch" && canScope ? buildState.buildNodeById.get(scope) || root : root;
     const scoped = subtreeNodes(start, children);
-    const training = { practised: (id) => ![null, "untrained"].includes(masteryOf(buildState, id)), learned: (id) => isLearned(buildState, id) };
-    const data = atlasAnalysis(scoped, build.color, training);
-    // What is learned is read when painted, not when opened: the owner's colour is
-    // its own read and can land while the Atlas is open.
-    const learned = () => {
-      const { score } = atlasAnalysis(scoped, build.color, training);
-      return score == null ? "—" : `${score}%`;
-    };
-    const branches = mainBranches(start, children), names = branchNames(branches, buildState.buildNodeById);
-    const moveCount = data.nodes.filter((node) => node.id !== scope).length;
+    const data = atlasAnalysis(scoped, build.color);
+    const branches = mainBranches(start, children, build.color), names = branchNames(branches, buildState.buildNodeById);
     const content = body.querySelector("[data-atlas-content]");
     const render = (result, error = null) => {
       const pending = !result && !error;
@@ -219,7 +209,7 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
       content.innerHTML = html`<div class="atlas-portrait"><div class="atlas-seal"><section class="atlas-index" aria-label="Preparation"><strong>${atlasScoreText(result)}</strong><span${error ? html` role="alert"` : ""}>${error || "Preparation"}</span></section>
       ${profileGlyph(facets, targetOf)}</div>
       <ol class="atlas-branches" aria-label="Main lines">${branches.map(({ node, size }, i) => html`<li><button type="button" data-node-id="${node.id}"${selectBuildNode ? "" : html` disabled`} style="--fill:${size / branches[0].size * 100}%"><span>${names[i]}</span><b>${size}</b></button></li>`)}</ol></div>
-      <footer class="atlas-foot"><span><b>${data.leaves.length}</b> ${nounOf(data.leaves.length, "route")}</span><span><b>${moveCount}</b> ${nounOf(moveCount, "move")}</span><span><b>${data.deepest}</b> deep</span>${personal ? html`<span class="atlas-learned"><b>${learned()}</b> learned</span>` : ""}<span class="atlas-actions">${canScan ? html`<button type="button" class="btn tool" data-atlas-coverage>${toolFace("scan", "Scan coverage")}</button>` : ""}${onTrain && data.trainable > 0 && !appState.sharedToken ? html`<button type="button" class="btn primary onward" data-atlas-train>Train</button>` : ""}</span></footer>`;
+      <footer class="atlas-foot"><span><b>${data.leaves.length}</b> ${nounOf(data.leaves.length, "route")}</span><span><b>${data.trainable}</b> ${nounOf(data.trainable, "move")}</span><span><b>${data.deepest}</b> deep</span>${recall != null && start === root ? html`<span class="atlas-recall"><b>${recall}%</b> recall</span>` : ""}<span class="atlas-actions">${canScan ? html`<button type="button" class="btn tool" data-atlas-coverage>${toolFace("scan", "Scan coverage")}</button>` : ""}${onTrain && data.trainable > 0 && !appState.sharedToken ? html`<button type="button" class="btn primary onward" data-atlas-train>Train</button>` : ""}</span></footer>`;
       content.querySelector("[data-atlas-coverage]")?.addEventListener("click", () => {
         close();
         onScanCoverage({ scope: scopeMode === "branch" ? "branch" : "repertoire" });
@@ -230,13 +220,6 @@ export function openBuildAtlas({ appState, buildState, selectBuildNode = null, o
       });
     };
     render(null);
-    if (personal) {
-      stopLearned();
-      stopLearned = onMasteryLanded(() => {
-        const shown = dialog.open && content.querySelector(".atlas-learned b");
-        if (shown) shown.textContent = String(learned());
-      });
-    }
     cancelCalculation = startAtlasPreparation({ nodes: build.nodes, myColor: build.color, rootNodeId: scope }, {
       onResult: (result) => { if (dialog.open) render(result); },
       onError: (error) => { if (dialog.open) render(null, error.message); },

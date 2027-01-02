@@ -156,6 +156,13 @@ beforeEach(async () => {
 });
 afterEach(() => { clearTimeout(buildState.buildFlushTimer); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+it("has the round that is open in Train read its moves again", async () => {
+  trainState.smart = { sessionId: "s1" };
+  move("e4", "g8f6");
+  expect(trainState.smart.changed).toBe(true);
+  trainState.smart = null;
+});
+
 describe("deleting a line", () => {
   it("goes out when the Undo card closes, whatever happens in between", async () => {
     await deleteBuildNodeLocal("e5");
@@ -264,7 +271,45 @@ describe("deleting a line", () => {
   });
 });
 
+describe("one mistaken delete after another", () => {
+  it("offers the first again once the second is taken back", async () => {
+    await deleteBuildNodeLocal("c5");
+    await deleteBuildNodeLocal("e5"); // its card takes the first one's place
+    await flush();
+    expect(remote.moves("e4")).toEqual(["e7e5"]); // the second still waits
+    await undo();
+    expect(shown("e4")).toEqual(["e7e5"]);
+    await undo();
+    expect(shown("e4").sort()).toEqual(["c7c5", "e7e5"]);
+    expect(buildState.buildEdits).toEqual([]);
+    expect(buildState.buildUndoCard).toBeNull();
+  });
+});
+
 describe("Ctrl/Cmd+Z takes back the last change", () => {
+  it("leaves another repertoire's changes for when it is open again", async () => {
+    await deleteBuildNodeLocal("c5");
+    buildState.buildUndoCard();
+    await flush();
+    const mine = buildState.build;
+    buildState.build = { ...mine, repertoire_id: "other" };
+    await undoBuildEdit();
+    expect(setStatus).toHaveBeenLastCalledWith("Nothing to undo");
+    buildState.build = mine;
+    await undoBuildEdit();
+    expect(shown("e4").sort()).toEqual(["c7c5", "e7e5"]);
+  });
+
+  it("takes back everything one action added, and says nothing is left to save", async () => {
+    const first = move("e5", "b1c3"), second = move("c5", "b1c3");
+    buildState.buildEdits.splice(0, 2, { op: { do: "add", id: first, repertoire_id: REP }, inverse: [], also: [second] });
+    await undoBuildEdit();
+    expect([shown("e5"), shown("c5")]).toEqual([["g1f3"], []]);
+    buildState.buildUndoCard();
+    expect(buildState.buildOps).toEqual([]);
+    expect(buildState.buildSyncState).toBe("saved");
+  });
+
   it("whatever it was, one at a time", async () => {
     const a = move("c5", "g1f3");
     noteBuildNode(at(a), "Mine", "");

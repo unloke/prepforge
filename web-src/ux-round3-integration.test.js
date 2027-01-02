@@ -43,7 +43,7 @@ function harness(realBoard = false) {
     evalMapFrom: () => new Map(), clearCheckpoint: vi.fn(async () => true), markCheckpointSaved: vi.fn(), refreshAnalyzeRecovery: vi.fn(), hideAnalysisRetrySave: vi.fn(),
     refreshAnalysisHistoryIfOpen: vi.fn(), updateAnalysisHandoff: vi.fn(async () => {}), showAnalysisRetrySave: vi.fn(),
     boardInfo: vi.fn(async () => ({ legal_moves: [] })), boards: { analysis: { setPosition: vi.fn(), setMoveBadge: vi.fn() } },
-    highlightCurrentMove: vi.fn(), classBadgeSymbol: () => "", engineWidget: null, syncWorkspaceUrl: vi.fn(),
+    selectedNodePath: () => null, selectAnalysisNodePath: vi.fn(), highlightCurrentMove: vi.fn(), classBadgeSymbol: () => "", engineWidget: null, syncWorkspaceUrl: vi.fn(),
   };
   deps.notices.failJob = vi.fn();
   const helper = body("function invalidateAnalysisSource(");
@@ -153,7 +153,7 @@ describe("Recall source ownership", () => {
     expect(h.analysisState.analysisMultiPgn).toBe("batch");
   });
 
-  it.each(["recall-before-retry", "paste-during-retry"])("Retry save respects source order (%s)", async (order) => {
+  it.each(["recall-before-retry", "paste-during-retry"])("Retry save leaves the game being opened alone (%s)", async (order) => {
     const h = harness();
     const save = deferred();
     h.deps.postJson.mockReturnValue(save.promise);
@@ -169,8 +169,7 @@ describe("Recall source ownership", () => {
     if (recall) {
       h.pending.resolve(saved("old"));
       await recall;
-      expect(h.analysisState.analysis.game_id).toBe("retry");
-      expect(h.input.value).toBe("1. e4");
+      expect(h.analysisState.analysis.game_id).toBe("old");
     } else {
       expect(h.analysisState.analysis.game_id).toBeUndefined();
       expect(h.input.value).toBe("1. d4");
@@ -195,10 +194,12 @@ describe("Recall source ownership", () => {
 });
 
 describe("Boot route lifecycle", () => {
+  const opens = { buildPlace: () => null, hasPendingBuildOpsFor: () => false, settleBuildOutbox: async () => {}, START_FEN: "start", showBuildNodeLabel: () => {} };
+
   it("a repertoire command picked during boot counts as navigation despite deferred URL sync", async () => {
     const appState = { currentView: "dashboard", signedIn: true };
     const deps = { ...asSlices(appState), invalidateTrainEntries: vi.fn(), cancelActiveTrainStart: vi.fn(), paintBuildSkeleton: vi.fn(), loadingSide: () => null, rememberBuildShape: vi.fn(), document: { getElementById: () => null }, boards: {}, takeBuildPreview: vi.fn(),
-      hardFlushBuild: async () => {}, api: async () => ({ repertoire_id: "picked", nodes: [] }), hydrateBuild: vi.fn(),
+      ...opens, api: async () => ({ repertoire_id: "picked", nodes: [] }), hydrateBuild: vi.fn(),
       ensureMoveTreeRenderer: async () => {},
       loadReturnState: () => null, syncWorkspaceUrl: vi.fn(), updateBuildReadOnlyUi: vi.fn(), setStatusError: vi.fn(),
       window: { location: { href: "http://x/#/dashboard" } }, parseWorkspaceLocation, buildNodeAt: () => null,
@@ -221,7 +222,7 @@ describe("Boot route lifecycle", () => {
   it("a page picked while the URL's repertoire loads stays: the tree lands behind it", async () => {
     const rep = deferred();
     const appState = { currentView: "dashboard", signedIn: true };
-    const deps = { ...asSlices(appState), hardFlushBuild: async () => {}, ensureMoveTreeRenderer: async () => {}, rememberBuildShape: vi.fn(),
+    const deps = { ...asSlices(appState), ...opens, ensureMoveTreeRenderer: async () => {}, rememberBuildShape: vi.fn(),
       setBuildLoading: vi.fn(() => { if (deps.buildState.buildLoading !== true) appState.currentView = "build"; deps.buildState.buildLoading = true; }),
       api: () => rep.promise, hydrateBuild: vi.fn(), setStatusError: vi.fn(), syncWorkspaceUrl: vi.fn(),
       window: { location: { href: "http://x/#/build?rep=old" } }, parseWorkspaceLocation, buildNodeAt: () => null };
@@ -239,7 +240,7 @@ describe("Boot route lifecycle", () => {
   });
 
   it.each([[404, false], [403, false], [500, true], [undefined, true]])("a repertoire that answers %s offers another try: %s", async (status, again) => {
-    const deps = { ...asSlices({ currentView: "build", signedIn: true }), hardFlushBuild: async () => {}, ensureMoveTreeRenderer: async () => {},
+    const deps = { ...asSlices({ currentView: "build", signedIn: true }), ...opens, ensureMoveTreeRenderer: async () => {},
       setBuildLoading: vi.fn(), api: async () => { throw Object.assign(new Error("no"), { status }); }, libraryEntry: { showBuildError: vi.fn() },
       setStatusError: vi.fn(), syncWorkspaceUrl: vi.fn(), window: { location: { href: "http://x/#/build?rep=gone" } }, parseWorkspaceLocation };
     const { editRepertoire } = new Function(...Object.keys(deps), `

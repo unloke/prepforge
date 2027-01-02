@@ -49,14 +49,14 @@ const trustedRaw = {
 
 // Every web-src file still over the 500-line ceiling, at its measured size.
 const OVER_CEILING = [
-  ["web-src/app.js", 1447],
+  ["web-src/app.js", 1463],
   ["web-src/board/board-controller.js", 619],
   ["web-src/coach/brilliant-assess.test.js", 667],
   ["web-src/coach/why/facts.js", 816],
   ["web-src/controllers/account.js", 740],
   ["web-src/controllers/analyze-session.js", 1224],
   ["web-src/controllers/build-session.js", 1214],
-  ["web-src/controllers/train-session.js", 1199],
+  ["web-src/controllers/train-session.js", 1163],
   ["web-src/engine/build-generator.test.js", 720],
   ["web-src/engine/engine-profile.test.js", 514],
   ["web-src/engine/maia3-provider.test.js", 627],

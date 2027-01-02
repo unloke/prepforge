@@ -1,3 +1,4 @@
+import { openingBook, positionOf } from "../opening-draft.js";
 import { continuedElsewhere, isBuildNodeOff } from "../build-ops.js";
 import { html } from "../html.js";
 import { buildRole } from "../share-roles.js";
@@ -262,14 +263,15 @@ export function createBuildView({
     return html`<div class="mtree-comment${open ? " is-open" : ""}" data-note-for="${String(node.id)}" role="button" tabindex="0" aria-expanded="${String(open)}">${moveTextHtml(body, { fen: node.fen, at: (ply) => path.find((n) => plyOfFen(n.fen) === ply)?.fen })}</div>`;
   }
 
-  // The named opening of the shown line: the deepest position on the path the
-  // Explorer has named ("B20 Sicilian Defense"), so stepping past the last
-  // named move keeps the name instead of blanking it.
+  // The named opening of the shown line: the deepest position on the path that the
+  // Explorer ("B20 Sicilian Defense") or the app's own book has named, so the name is
+  // there at once, and stepping past the last named move keeps it.
   function openingName() {
-    const named = buildState.buildOpeningByFen;
+    const named = buildState.buildOpeningByFen, { names } = openingBook();
     const path = buildPath(buildState.buildCurrentNodeId);
     for (let i = path.length - 1; i >= 0; i -= 1) {
-      const name = named.get(String(path[i].fen || "").split(" ").slice(0, 4).join(" "));
+      const fen = String(path[i].fen || "");
+      const name = named.get(fen.split(" ").slice(0, 4).join(" ")) || names.get(positionOf(fen));
       if (name) return name;
     }
     return "";
@@ -283,9 +285,9 @@ export function createBuildView({
   function renderBuildOpening() {
     const el = document.getElementById("build-opening");
     if (!el) return;
-    const name = buildState.build ? openingName() : "";
-    el.hidden = !name;
-    el.textContent = name;
+    const name = buildState.build ? openingName() : "", bare = name.replace(/^[A-E]\d\d /, "");
+    el.hidden = !name || bare === buildState.build.name; // the title says it already
+    el.textContent = bare;
     el.title = name;
   }
 
@@ -459,6 +461,9 @@ export function createBuildView({
     if (collapseState !== nextCollapseState) {
       collapseState = nextCollapseState;
       openNotes.clear();
+      // Another repertoire opens at its top, not as far down as the last one was.
+      const box = container.closest?.(".tree-wrap");
+      if (box) box.scrollTop = 0;
     }
     // Store only deviations from the default, not every hidden variation.
     if (!collapseState.byDefault && length > AUTO_COLLAPSE_THRESHOLD) {
@@ -533,7 +538,7 @@ export function createBuildView({
   function followCurrentMove(container, renderer) {
     const follow = () => {
       const current = container.querySelector(".mtree .mtree-move.is-current");
-      if (current) renderer.scrollIntoViewWithin(container, current);
+      if (current) renderer.scrollIntoViewWithin(container, current, 76); // the next three rows stay in sight
     };
     if (typeof requestAnimationFrame !== "function") return follow();
     cancelAnimationFrame(followFrame);

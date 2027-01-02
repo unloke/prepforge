@@ -46,6 +46,15 @@ describe("workspace URL codec", () => {
     expect(parseWorkspaceHash(hash)).toEqual(loc);
   });
 
+  it("finds a round of picked moves again by its id", () => {
+    const at = (trainState) => formatWorkspaceHash(workspaceLocationFromState({ view: "train", trainMode: "smart", ...trainState }));
+    expect(at({ smart: { sessionId: "s1", picked: true } })).toContain("round=s1");
+    expect(at({ smart: { sessionId: "s1" } })).not.toContain("round");
+    expect(at({ smart: { sessionId: "s1", picked: true }, trainResult: {} })).not.toContain("round");
+    expect(parseWorkspaceHash("#/train?mode=smart&round=s1")).toMatchObject({ view: "train", roundId: "s1" });
+    expect(parseWorkspaceHash("#/build?round=s1").roundId).toBeUndefined();
+  });
+
   it("omits ply 0 and empty repertoire", () => {
     expect(formatWorkspaceHash({ view: "build", repertoireId: "", ply: 0 })).toBe(
       "#/build",
@@ -246,6 +255,14 @@ describe("games/scout deep links", () => {
       const href = serializeWorkspaceLocation(loc, "https://x.test/app");
       expect(parseWorkspaceLocation("https://x.test" + href)).toEqual(loc);
     }
+  });
+
+  it("names the open Scout report's players and colour, and only there", () => {
+    const scoutReport = { usernames: ["RookieRiver", "Thin-Player"], color: "white" };
+    const hash = formatWorkspaceHash(workspaceLocationFromState({ currentView: "replay", replaySection: "scout", scoutReport }));
+    expect(parseWorkspaceHash(hash).scoutReport).toEqual(scoutReport);
+    expect(parseWorkspaceHash("#/scout?player=a%20b<,ok_name").scoutReport).toEqual({ usernames: ["ok_name"], color: "both" });
+    expect(formatWorkspaceHash(workspaceLocationFromState({ currentView: "replay", replaySection: "games", scoutReport }))).toBe("#/games");
   });
 
   it("never serializes a bare #/replay hash", () => {

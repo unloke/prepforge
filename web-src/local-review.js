@@ -39,7 +39,7 @@ export function prepareLocalReview(text, mode, index, depth) {
 const reasons = {
   best: "matched Stockfish first choice", excellent: "small win-chance loss",
   good: "acceptable win-chance loss", inaccuracy: "noticeable but recoverable drop",
-  mistake: "large practical drop", blunder: "decisive practical drop",
+  mistake: "large practical drop", blunder: "decisive practical drop", missed_win: "let a forced mate go",
 };
 const chance = (ev, side) => moverWinChanceAfter({ cp: ev.score_cp, mate: ev.mate_in }, side);
 const points = value => Number.isFinite(value) ? value * 100 : null;

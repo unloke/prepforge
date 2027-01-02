@@ -5,6 +5,8 @@ export async function refreshCachedOpponentTwins() {
   try { return (await listCachedOpponentTwins()) || []; } catch { return []; }
 }
 
+export const PLAY_BOOK_KEY = "prepforge.play_book";
+
 export function applyPlayBookPick(id, twins, trainState) {
   if (String(id || "").startsWith("twin:")) {
     const twinKey = id.slice(5);
@@ -13,6 +15,7 @@ export function applyPlayBookPick(id, twins, trainState) {
     trainState.playTwin = found ? { key: found.key, username: found.username, elo: found.elo, speed: found.speed } : null;
   } else {
     trainState.playBook = id;
+    try { localStorage.setItem(PLAY_BOOK_KEY, id); } catch { /* private mode */ }
   }
 }
 

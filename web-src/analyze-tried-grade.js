@@ -28,12 +28,16 @@ export function triedGrade(fenBefore, uci) {
   return (fenBefore && uci && grades.get(`${fenBefore}|${uci}`)) || null;
 }
 
-// A tree node's effective grade: the saved grade first, then the coach's
-// live grade of the same move in the same position. `ungraded` is state, not
-// a grade.
-export function nodeGrade(node) {
-  const grade = node?.classification || triedGrade(node?.fenBefore, node?.uci);
+// The grade a move already carries, or null: one the coach could not grade has none.
+export function gradedBefore(fenBefore, uci) {
+  const grade = triedGrade(fenBefore, uci);
   return grade === UNGRADED ? null : grade;
+}
+
+// A tree node's effective grade: the saved grade first, then the coach's
+// live grade of the same move in the same position.
+export function nodeGrade(node) {
+  return node?.classification || gradedBefore(node?.fenBefore, node?.uci);
 }
 
 export function onTriedGrade(listener) {

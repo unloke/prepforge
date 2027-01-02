@@ -3,7 +3,7 @@
 // `long` read (Scout's hundreds of games) lets every waiting short one go first.
 export class LichessRateLimited extends Error {
   constructor(retryInMs) {
-    super("Lichess is busy. Try again shortly.");
+    super(`Lichess is busy. Try again in ${Math.ceil(retryInMs / 1000)} s.`);
     this.name = "LichessRateLimited";
     this.retryInMs = retryInMs;
     this.status = 429;

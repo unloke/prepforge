@@ -1,4 +1,3 @@
-import { prepKey } from "../prep-match.js";
 import { html } from "../html.js";
 import "../train-recap.css";
 // Train sessions: the smart queue, line rehearsal, practice games and Feeling Lucky.
@@ -33,10 +32,13 @@ import { playResult, smartResult, streakAfterToday } from "../train-result.js";
 import { saveRun } from "../train-history.js";
 import { sessionMoves } from "../train-moves.js";
 import { clearRehearsal, saveRehearsal } from "../train-rehearsal.js";
-import { appState, buildState, trainState, boards, notices, START_FEN } from "../core/state.js";
+import { appState, trainState, boards, notices, START_FEN } from "../core/state.js";
 import { api, currentOwnerId, playerDayQuery, postJson, setStatus, sleep } from "../core/api.js";
 import { effectiveMaiaRating } from "../core/prefs.js";
 import { playSound } from "../core/sound.js";
+import { onRepertoireChanged } from "../repertoire-changes.js";
+import { forgetPracticeGame, savePracticeGame, savedPracticeGame } from "../train-play-memo.js";
+import { normalizePlayRepertoire, playAdvanceNode, playChildren, playCursorSnapshot, playCursorsAtFen, playRepertoireReplies, replayPracticeGame } from "../train-play-book.js";
 import { boardAfterMove, boardInfo, optimisticBoardMove } from "../board/ui.js";
 import { maiaPhaseCoach } from "../coach/coach-loader.js";
 import { ensureExplorerClient } from "../explorer-client.js";
@@ -51,6 +53,16 @@ const { flushTrainSync, hardFlushBuild, markTrainPositionDirty, queueTrainAttemp
 const { openAnalyzeGame, repertoiresChanged } = handoffs;
 
 const loadTrainResume = () => import("../train-resume.js");
+
+// Waits that a tap on the board ends, along with the rest of the way to the next
+// question: a player who is ahead of the animation is not held by it.
+let hurry = null, hurried = false;
+const pace = (ms) => hurried ? Promise.resolve() : Promise.race([sleep(ms), new Promise((resolve) => { hurry = resolve; })]);
+function hurryOn() {
+  if (!trainState.smart || !trainState.trainBusy) return;
+  hurried = true;
+  hurry?.();
+}
 
 // Blitz mode: an answer clock per card (smart queue only). Entirely
 // client-side: a timeout submits the null move "0000" as attempt 1, so the
@@ -80,8 +92,22 @@ export function createTrainSession() {
   const entries = { clearBlitzTimer, onFeelingLucky, openPlayInAnalyze, openPlayTwin, resetTrainBoardIdle, resignPlaySession,
     setBlitzBarVisible, skipTrainingLine, startPlaySessionTracked, startTraining, takebackPlaySession, trainHint };
   const home = createTrainHome({ ...entries, blitzEnabled, setBlitzEnabled });
+  document.getElementById("train-board")?.addEventListener("pointerdown", hurryOn, true); // before the board: the tap that answers hurries nothing
+  // Deleted, disabled or enabled: a payload describes only the tree that is open.
+  onRepertoireChanged(({ tree }) => { if (!tree && trainState.smart) trainState.smart.changed = true; });
+  void resumePracticeGame();
+  // Coming back to Train from another page. A finished drill has been seen: Home
+  // is next. A round whose moves changed meanwhile is read again, in its place.
+  const comeBack = async () => {
+    const smart = trainState.smart;
+    if (!smart && trainState.trainResult && trainState.trainResult.mode !== "play") home.closeResult();
+    if (smart?.prompt && smart.changed) {
+      return home.openTrain({ mode: trainState.trainMode, repertoireId: smart.mixed ? null : smart.repertoireId, roundId: smart.sessionId });
+    }
+    if (smart?.prompt && smart.blitz && smart.attempt === 1 && smart.prompt.kind !== "new" && !trainState.trainBusy) startBlitzTimer(smart, smart.prompt);
+  };
   return {
-    ...entries, loadTrainRepertoireOptions, openTrain: home.openTrain, setPlayPickerColor, submitTrainingMove,
+    ...entries, comeBack, loadTrainRepertoireOptions, openTrain: home.openTrain, setPlayPickerColor, submitTrainingMove,
     syncTrainControls: syncTrainSessionControls,
   };
 }
@@ -205,100 +231,8 @@ function recordPlayPly(ply) {
   if (!play) return;
   play.history = play.history || [];
   play.history.push(ply);
+  savePracticeGame(currentOwnerId(), play);
   renderPlayTrail();
-}
-
-function playChildren(nodeId) {
-  if (!buildState.build || !nodeId) return [];
-  return (buildState.build.nodes || []).filter(
-    (node) => node.parent_id === nodeId && node.is_enabled !== false && node.uci,
-  );
-}
-
-function normalizePlayRepertoire(payload, meta = {}) {
-  const nodes = Array.isArray(payload && payload.nodes) ? payload.nodes : [];
-  const kids = new Map();
-  for (const node of nodes) {
-    if (!node || !node.parent_id || node.is_enabled === false || !node.uci) continue;
-    if (!kids.has(node.parent_id)) kids.set(node.parent_id, []);
-    kids.get(node.parent_id).push(node);
-  }
-  const root = nodes.find((node) => node && !node.parent_id);
-  // Only nodes reachable through enabled ancestors can supply book replies.
-  const byPosition = new Map(), seen = new Set();
-  const pending = root && root.is_enabled !== false ? [root] : [];
-  while (pending.length) {
-    const node = pending.pop();
-    if (seen.has(node.id)) continue;
-    seen.add(node.id);
-    const key = prepKey(node.fen_after);
-    if (!key) continue;
-    if (!byPosition.has(key)) byPosition.set(key, []);
-    byPosition.get(key).push(node.id);
-    for (const child of kids.get(node.id) || []) pending.push(child);
-  }
-  return {
-    id: String(payload?.repertoire_id || meta.id || ""),
-    name: payload?.name || meta.name || "Untitled repertoire",
-    color: payload?.color === "black" || meta.color === "black" ? "black" : "white",
-    rootId: root ? root.id : null,
-    byPosition,
-    kids,
-  };
-}
-
-function playCursorSnapshot(play) {
-  const out = {};
-  for (const rep of play?.repertoires || []) {
-    out[rep.id] = [...(play.repertoireCursors?.[rep.id] || [])];
-  }
-  return out;
-}
-
-function playCursorsAtFen(repertoires, fen) {
-  const target = prepKey(fen);
-  return Object.fromEntries(repertoires.map(rep => [rep.id, rep.byPosition.get(target) || []]));
-}
-
-function playRepertoireReplies(play, legalUcis) {
-  const out = [];
-  const userColor = play?.userColor === "black" ? "black" : "white";
-  const legal = new Set((legalUcis || []).map((uci) => String(uci).toLowerCase()));
-  for (const rep of play?.repertoires || []) {
-    // A repertoire is authored for the side the user plays. With mixed-color
-    // selections, only the books matching the chosen side answer this game.
-    if (rep.color !== userColor) continue;
-    const cursors = play.repertoireCursors?.[rep.id] || [];
-    for (const nodeId of cursors) {
-      for (const child of rep.kids.get(nodeId) || []) {
-        if (!legal.has(String(child.uci || "").toLowerCase())) continue;
-        out.push({
-          ...child,
-          repertoireId: rep.id,
-          repertoireName: rep.name,
-          color: rep.color,
-        });
-      }
-    }
-  }
-  return out;
-}
-
-function playAdvanceNode(uci) {
-  const play = trainState.play;
-  if (!play) return {};
-  const before = playCursorSnapshot(play);
-  if (play.repertoires?.length) {
-    const next = playCursorsAtFen(play.repertoires, play.fen);
-    play.repertoireCursors = next;
-    play.nodeId = Object.values(next).find((ids) => ids.length)?.[0] || null;
-    return before;
-  }
-  if (play.nodeId) {
-    const child = playChildren(play.nodeId).find((node) => node.uci === uci);
-    play.nodeId = child ? child.id : null;
-  }
-  return before;
 }
 
 async function fetchPlayExplorer(fen) {
@@ -373,7 +307,7 @@ export function startPlaySessionTracked(options) {
   return pending;
 }
 
-async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white: luckyWhite, black: luckyBlack, sourceUrl: luckySourceUrl, twinKey = null, twinUsername = null, twinElo = null, userColor: requestedUserColor = null } = {}) {
+async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white: luckyWhite, black: luckyBlack, sourceUrl: luckySourceUrl, twinKey = null, twinUsername = null, twinElo = null, userColor: requestedUserColor = null, saved = null } = {}) {
   if (!appState.signedIn) await ensureSession(); // its history needs an owner; the game does not
   if (trainState.trainMode !== "play") return false;
   const startToken = trainState.playStartToken = (trainState.playStartToken || 0) + 1;
@@ -381,12 +315,12 @@ async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white
   trainState.smart = null; trainState.trainResult = null;
   const startFen = fen || START_FEN;
   const activeTwin = twinKey ? { key: twinKey, username: twinUsername, elo: twinElo } : trainState.playTwin;
-  const book = twinKey ? "twin" : playBook();
+  const book = saved?.book || (twinKey ? "twin" : playBook());
   let nodeId = null;
   let playRepertoires = [];
   let repertoireCursors = {};
   if (book === "repertoire") {
-    const selectedIds = selectedTrainRepertoireIds();
+    const selectedIds = saved?.repertoireIds || selectedTrainRepertoireIds();
     if (!selectedIds.length) {
       trainRowError("play", "Pick a repertoire.");
       return false;
@@ -449,7 +383,7 @@ async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white
     repertoireCursors,
     ply: 0,
     history: [],
-    startedAt: Date.now(),
+    startedAt: saved?.startedAt || Date.now(),
     lastOppSan: null,
     luckyReason: reason || null,
     luckyPhase: phase || null,
@@ -458,6 +392,7 @@ async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white
     luckyBlack: luckyBlack || null,
     luckySourceUrl: luckySourceUrl || null,
   };
+  if (saved) info = replayPracticeGame(trainState.play, saved.moves) || info;
   if (info.status) {
     const outcome = playPositionAfterReply(info, trainState.play);
     if (outcome.terminal) {
@@ -481,9 +416,10 @@ async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white
       : "";
   paintPlayPosition({
     fen: info.fen,
+    lastMove: trainState.play.history.at(-1)?.uci,
     legalMoves: sideToMoveFromFen(info.fen) === userColor ? info.legal_moves : localPremoveMoves(info.fen, userColor),
     banner: sideToMoveFromFen(info.fen) === userColor ? "Your move" : "Opponent thinking…",
-    state: "idle",
+    state: sideToMoveFromFen(info.fen) === userColor ? "move" : "runin",
     sub: `${why}${luckyMeta}`,
     label: playBookLabel(trainState.play),
   });
@@ -496,6 +432,17 @@ async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white
     await playOpponentReply();
   }
   return true;
+}
+
+async function resumePracticeGame() {
+  await sleep(0); // whatever loaded Train may be starting something of its own
+  const saved = savedPracticeGame(currentOwnerId());
+  if (!saved || trainState.trainStarting || trainState.trainPendingRoute || trainState.smart || trainState.play || appState.currentView !== "train") return;
+  trainState.trainMode = "play";
+  await startPlaySessionTracked({
+    saved, fen: saved.startFen, userColor: saved.userColor, twinKey: saved.twinKey, twinUsername: saved.twinUsername, twinElo: saved.twinElo,
+    reason: saved.luckyReason, phase: saved.luckyPhase, gameId: saved.luckyGameId, white: saved.luckyWhite, black: saved.luckyBlack, sourceUrl: saved.luckySourceUrl,
+  });
 }
 
 // Where the next reply comes from, shown while the opponent thinks.
@@ -634,10 +581,12 @@ const submitPlayMove = createPlayMoveHandler({
 export async function onFeelingLucky() {
   const run = beginLuckyDiscovery(trainState);
   if (!run) return;
+  syncTrainSessionControls(); // the search runs on the board's own screen
   try {
     return await runFeelingLuckyClick(run);
   } finally {
     finishLuckyDiscovery(trainState, run);
+    syncTrainSessionControls();
   }
 }
 
@@ -657,7 +606,12 @@ async function runFeelingLuckyClick(run) {
       rating: effectiveMaiaRating(),
       ensureExplorer: ensureExplorerClient,
       onStatus: (...args) => luckyCurrent() && setStatus(...args),
-      setBanner: (...args) => luckyCurrent() && setTrainBanner(...args),
+      setBanner: (state, title, sub) => {
+        if (!luckyCurrent()) return;
+        // "idle" is a search that found nothing: Random says so beside itself.
+        if (state === "idle") trainRowError("play", title === "Database unavailable" ? sub : `${title}. ${sub}`);
+        else setTrainBanner(state, title, sub);
+      },
       startSession: async (session) => {
         if (!luckyCurrent()) return false;
         trainState.lastLuckyFen = session.fen;
@@ -689,6 +643,7 @@ export async function takebackPlaySession() {
     play.nodeId = Object.values(play.repertoireCursors).find((ids) => ids.length)?.[0] || null;
   }
   play.ply = play.history.length;
+  savePracticeGame(currentOwnerId(), play);
   const lastUserOrOpp = play.history.filter((ply) => ply.by === "opp").pop();
   play.lastOppSan = lastUserOrOpp ? lastUserOrOpp.san : null;
   const info = await boardInfo(play.fen);
@@ -725,6 +680,7 @@ function endPlayGame(title, failure = "") {
   play.premove = null;
   boards.train.setPremove(null);
   play.active = false;
+  forgetPracticeGame();
   play.ended = title;
   play.failure = failure;
   updateTrainTurnBadge(null);
@@ -892,6 +848,7 @@ async function startSmartTraining(options = {}) {
     "Preparing session…",
     "",
   );
+  document.getElementById("train-line-path")?.replaceChildren(); // the last round's line
   // Train must see the latest tree: drain unsynced Build edits (adds + deletes)
   // before the server builds the queue, else a just-added line wouldn't be in
   // it and a just-deleted one would.
@@ -899,6 +856,9 @@ async function startSmartTraining(options = {}) {
     hardFlushBuild(), flushTrainSync(), loadTrainResume(),
     trainSessionMemo || import("../train-session-memo.js"),
   ]);
+  // A delete on its way out lands first: the queue must not be read around it.
+  await appState.repDeleteSent;
+  const gone = new Set(appState.pendingRepDeletes);
   if (!isCurrent()) return cancelStaleTrainStart(options);
   if (buildSaved.status === "rejected" || buildSaved.value === false) {
     failed("Edits not saved. Try again.");
@@ -921,6 +881,7 @@ async function startSmartTraining(options = {}) {
     // The scope is explicit: the entry's repertoire, else the Due row's scope.
     const repertoireId = targets.length ? options.repertoireId : options.repertoireId || trainState.trainScope?.repertoireId || null;
     payload = await postJson("/api/train/smart/start", {
+      ...(options.roundId ? { session_id: options.roundId } : {}),
       mixed: !repertoireId,
       fresh: fresh || !!targets.length,
       ...(repertoireId ? { repertoire_id: repertoireId } : {}),
@@ -945,7 +906,8 @@ async function startSmartTraining(options = {}) {
   // them, so it names none. Keeping the anchor here would write ?rep=<anchor>
   // into a Train link that is not about that repertoire.
   trainState.trainingRepertoireId = payload.mixed ? null : payload.repertoire_id;
-  const mapped = trainResume.mapTrainUiSession(payload, { fresh });
+  const mapped = trainResume.mapTrainUiSession(payload, { fresh, gone });
+  const picked = ["targets", "mixed_targets"].includes(payload.scope), rehearse = payload.scope === "rehearse";
   // A resumed session without a memo must not inherit unrelated counters.
   trainStatsReset();
   invalidateTrainPreview(); // the queue it described is being played now
@@ -971,8 +933,8 @@ async function startSmartTraining(options = {}) {
     repertoireName: mapped.repertoireName,
     color: mapped.color,
     mixed: mapped.mixed,
-    rehearse: !!options.rehearse,
-    scopeLabel: targets.length ? countOf(targets.length, "picked move") : payload.repertoire_name,
+    rehearse, picked,
+    scopeLabel: picked ? countOf(sessionMoves(queue, 0).total, "picked move") : payload.repertoire_name,
     queue,
     requeueGap: payload.requeue_gap,
     cardKinds: Object.fromEntries(payload.card_kinds.map((kind) => [kind.key, kind])),
@@ -987,7 +949,7 @@ async function startSmartTraining(options = {}) {
     attempt: 1,
     retriesFixed: 0,
     // Snapshot the toggle so flipping it mid-session can't change the rules.
-    blitz: !options.rehearse && blitzEnabled(),
+    blitz: !rehearse && blitzEnabled(),
     timeouts: 0,
   };
   // A reload resumes at the server's card index; bring back this session's
@@ -1089,7 +1051,7 @@ async function presentSmartPrompt(prompt, { attempt = 1 } = {}) {
       setTrainBanner("runin", prompt.target_index ? "Continue the line" : "Next line", cue?.san || "");
       const played = await playTrainRunIn(board, plan, {
         active: () => trainState.smart === smart && smart.prompt === prompt,
-        sleep,
+        sleep: pace, hurried: () => hurried,
       });
       if (played.stopped) return;
       cueUci = played.cueUci;
@@ -1097,6 +1059,9 @@ async function presentSmartPrompt(prompt, { attempt = 1 } = {}) {
     if (trainState.smart !== smart || smart.prompt !== prompt) return;
     trainState.trainBusy = false;
   }
+  hurried = false;
+  // Inside a line, or back in one after a reload: the reply that led here.
+  prompt.cueUci = cueUci ||= prompt.target_index ? prompt.run_in.at(-1)?.uci || smart.queue[smart.cardIndex]?.targets[prompt.target_index - 1]?.reply?.uci || null : null;
   board.setPosition({
     fen: prompt.fen_before,
     legalMoves: prompt.legal_moves || [],
@@ -1149,6 +1114,7 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   // Land the dragged move immediately; a blitz timeout has no real move to show.
   // The graded cue below covers the landing, so it stays quiet.
   trainState.trainBusy = true;
+  hurried = false;
   if (!timedOut) await optimisticBoardMove(boards.train, prompt.fen_before, playedUci, false);
   if (trainState.smart !== smart || smart.prompt !== prompt) return;
   const other = !timedOut && (prompt.target?.alternatives || []).find((alt) => alt.uci === playedUci);
@@ -1237,7 +1203,8 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
       const banner = wrongMoveBanner({ attempt: 2, expectedSan: prompt.expected_san, tip: trainTeachLine(prompt, prompt.phaseCoach) });
       setTrainBanner(banner.state, banner.title, banner.sub);
     }
-    await sleep(tellsAnswer ? 550 : 650);
+    await pace(tellsAnswer ? 550 : 650);
+    hurried = false;
     if (trainState.smart !== smart || smart.prompt !== prompt) return;
     boards.train.setPosition({ fen: prompt.fen_before, legalMoves: prompt.legal_moves || [], lastMove: prompt.cueUci || null, back: true });
     if (tellsAnswer) boards.train.setEngineArrow(prompt.expected_uci);
@@ -1284,22 +1251,23 @@ async function submitSmartMove(playedUci, { timedOut = false } = {}) {
   const praise =
     prompt.kind === "new" ? "Learned" : attempt > 1 ? "Got it this time" : revealed ? "Shown" : hinted ? "Correct, with a hint" : "Correct";
   setTrainBanner("correct", praise, target.san ? `You played ${target.san}` : "");
+  const card = smart.queue[smart.cardIndex];
+  const lineDone = !(card && smart.targetIndex + 1 < card.targets.length);
   if (target.reply && target.reply.uci && target.reply.fen_after) {
-    await sleep(240);
+    await pace(240);
     if (trainState.smart !== smart) return; // mode switched mid-animation
     boards.train.setPosition({
       fen: target.reply.fen_after,
       legalMoves: [],
       lastMove: target.reply.uci,
     });
-    await sleep(220);
+    // Inside a line the reply is the next question: the board takes its answer at once.
+    if (lineDone) await pace(220);
   } else {
-    await sleep(300);
+    await pace(300);
   }
   if (trainState.smart !== smart) return;
   // Advance the local session: next target inside the card, else next card.
-  const card = smart.queue[smart.cardIndex];
-  const lineDone = !(card && smart.targetIndex + 1 < card.targets.length);
   smart.contextPath = [...(smart.contextPath || []),
     { uci: playedUci, fen_after: target.fen_after },
     ...(target.reply ? [target.reply] : [])];
@@ -1327,9 +1295,7 @@ async function skipSmartCard() {
   }
   if (trainState.trainBusy) return;
   clearBlitzTimer();
-  if (!smart.queue[smart.cardIndex].spacer) {
-    trainState.trainStats.skipped += smart.queue[smart.cardIndex].targets.length - smart.targetIndex;
-  }
+  trainState.trainStats.skipped += smart.queue[smart.cardIndex].targets.length - smart.targetIndex;
   // Local advance — the position syncs with the next debounced flush.
   smart.cardIndex += 1;
   smart.targetIndex = 0;
@@ -1367,8 +1333,8 @@ function rememberSmartSession(progress = {}) {
     const index = smart.targetIndex + (progress.advance ? 1 : 0);
     const next = index >= (smart.queue[smart.cardIndex]?.targets.length ?? 0);
     const cursor = smart.cardIndex + Number(next);
-    const { at, total } = sessionMoves(smart.queue, cursor, next ? 0 : index);
-    saveRehearsal(currentOwnerId(), smart.repertoireId, cursor >= smart.queue.length ? total : at - 1, total);
+    const { done, total } = sessionMoves(smart.queue, cursor, next ? 0 : index);
+    saveRehearsal(currentOwnerId(), smart.repertoireId, done, total);
   }
 }
 
@@ -1401,7 +1367,7 @@ async function finishSmartSession() {
     });
   }
   document.getElementById("train-board-label").textContent = finalFen ? "Final position" : "";
-  showTrainResult({ ...smartResult(smart, stats, null, streakAfterToday(appState.dayStreak)), runId: `${smart.sessionId}:${smart.generation}` });
+  showTrainResult({ ...smartResult(smart, stats, null, streakAfterToday(appState.dayStreak), true), runId: `${smart.sessionId}:${smart.generation}` });
   invalidateTrainPreview();
   celebrate();
   // Flush the graded attempts FIRST so the "after" health includes this session.

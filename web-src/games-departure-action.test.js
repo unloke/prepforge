@@ -49,7 +49,7 @@ function render(game) {
     getReplayFilter: () => null,
     getOpenGameIndex: () => 0,
     onToggleFilter: () => {},
-    onToggleGame: () => {},
+    onOpenGame: () => {},
     onTrainMiss: () => {},
     onBuildReply: () => {},
     onAnalyze: () => {},

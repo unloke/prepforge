@@ -29,6 +29,11 @@ describe("browser game review", () => {
     expect(() => prepareLocalReview("1. e4 *\n".repeat(21), "multi", 0, 12)).toThrow(/20 games/);
   });
 
+  it("stores a reason with a mate let go, which the save cannot do without", () => {
+    const report = review("1. e4 e5", [{ best_move_uci: "d2d4", mate_in: 2, score_cp: null }, { score_cp: 900 }]);
+    expect(report.moves[0]).toMatchObject({ classification: "missed_win", generated_comment: expect.stringMatching(/./) });
+  });
+
   it("grades from the mover's side and reports depth once per position", () => {
     const report = review("1. e4 e5", [{ best_move_uci: "d2d4" }, { depth: 8, best_move_uci: "c7c5" },
       { depth: 0, mate_in: 3, score_cp: null }]);

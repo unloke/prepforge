@@ -213,6 +213,9 @@
     transform: translateY(calc(100% + var(--phone-bar-h) + 40px));
     pointer-events: none;
     visibility: hidden;
+  }
+  /* Only Menu slides it: a page that opens finds it already put away. */
+  body.phone-nav-closing:has(.view.is-active:is(#view-analyze, #view-build, #view-train)) .tabbar {
     transition: transform var(--dur) var(--ease-out), visibility 0s linear var(--dur);
   }
   body.phone-nav-open:has(.view.is-active:is(#view-analyze, #view-build, #view-train)) .tabbar {

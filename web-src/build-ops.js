@@ -9,7 +9,7 @@
 // whose Undo card is open; and ``until``, when that card closes, for another tab that
 // reads the edit from the device meanwhile.
 
-import { buildState } from "./core/state.js";
+import { buildState, trainState } from "./core/state.js";
 import { positionKey } from "./board/move-motion.js";
 import { OUTBOX_TAB_ID } from "./core/api.js";
 import { getBuildTree, invalidateBuildTree } from "./build-tree.js";
@@ -37,6 +37,7 @@ export function queueBuildOp(fields) {
   if (op.do === "note" || op.do === "draw") replaceUnsent(op);
   if (op.do === "add") releaseDeleteOf(op);
   buildState.buildOps.push(op);
+  if (trainState.smart) trainState.smart.changed = true; // its moves are read again on the way back to it
   applyBuildOp(op);
   return op;
 }

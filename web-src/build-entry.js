@@ -31,6 +31,13 @@ import { enterOnce } from "./list-enter.js";
 // bundle; the client inside it handles caching, request dedup, and 429 cooldown
 // (see explorer.js). Here we only debounce navigation and skip work while closed.
 
+// The board's caption is the position: "12... Bb7", or nothing while none is open.
+export function showBuildNodeLabel(node) {
+  const label = !node ? "" : node.depth === 0 ? "Start"
+    : `${node.move_number}${node.move_side === "black" ? "..." : "."} ${node.san}`;
+  for (const id of ["build-board-label", "build-head-ply"]) document.getElementById(id).textContent = label;
+}
+
 // The Build view, created by the shell on the first visit (app.js ensureBuildView).
 export let buildView = null;
 export function setBuildView(view) { buildView = view; }
@@ -438,13 +445,18 @@ export function buildProvisionalNode(parent, uci, after) {
   };
 }
 
+// ``also``: the other moves one action added, taken back with the first.
+export function pushBuildEdit(edit) {
+  buildState.buildEdits.push(edit);
+  if (buildState.buildEdits.length > 100) buildState.buildEdits.shift();
+}
+
 // An edit the player made here: shown, saved with the next flush, and first in line
 // for Ctrl/Cmd+Z. ``inverse`` are the edits that take it back; an add and a delete
 // need none.
 export function editBuild(fields, inverse = []) {
   const op = fields.do === "add" ? queueBuildAdd(fields.shown) : queueBuildOp(fields);
-  buildState.buildEdits.push({ op, inverse });
-  if (buildState.buildEdits.length > 100) buildState.buildEdits.shift();
+  pushBuildEdit({ op, inverse });
   setBuildSync("dirty");
   hooks.build.scheduleBuildFlush();
   return op;
@@ -478,20 +490,26 @@ export function makeBuildMainline(node) {
 }
 
 // Ctrl/Cmd+Z in Repertoire: take back the last change made here to the open
-// repertoire, whatever it was. Changes that are gone or in another tree are skipped.
+// repertoire, whatever it was. Changes that are gone are skipped; another tree's wait
+// for it.
 export async function undoBuildEdit() {
   if (!buildState.build || isBuildReadOnly()) return;
   const edits = buildState.buildEdits;
-  while (edits.length) {
-    const { op, inverse } = edits.pop();
-    if (!buildOpMatchesRepertoire(op, buildState.build.repertoire_id)) continue;
+  for (let at = edits.length - 1; at >= 0; at -= 1) {
+    if (!buildOpMatchesRepertoire(edits[at].op, buildState.build.repertoire_id)) continue;
+    const [{ op, inverse, also = [] }] = edits.splice(at, 1);
+    if (op.do === "generate") return revertBuildEdit(op.repertoire_id, op.revision);
     if (op.do === "delete") {
       if (await undoBuildDelete(op)) return;
       continue;
     }
-    const node = buildState.buildNodeById.get(resolveBuildId(op.do === "add" ? op.id : op.node));
+    if (op.do === "add") {
+      const added = [op.id, ...also].map(resolveBuildId).filter((id) => buildState.buildNodeById.has(id));
+      if (added.length) return deleteBuildNodeLocal(added, { isUndo: true });
+      continue;
+    }
+    const node = buildState.buildNodeById.get(resolveBuildId(op.node));
     if (!node) continue;
-    if (op.do === "add") return deleteBuildNodeLocal(node.id, { isUndo: true });
     if (!inverse.length) continue;
     for (const fields of inverse) queueBuildOp(fields);
     setBuildSync("dirty");
@@ -518,31 +536,49 @@ async function undoBuildDelete(op) {
   }
   const revision = buildState.buildRevisions[op.id];
   if (!revision) return false;
-  const { repertoire_id } = op;
+  await revertBuildEdit(op.repertoire_id, revision);
+  return true;
+}
+
+async function revertBuildEdit(repertoire_id, revision) {
   try {
     const payload = await postBuildWrite("/api/build/activity/revert", { repertoire_id, revision });
     if (buildState.build?.repertoire_id === repertoire_id) await hooks.build.session.hydrateBuild(payload, buildState.buildCurrentNodeId);
   } catch (error) {
     setStatusError(error.message);
   }
-  return true;
 }
+
+// A move taken back before it was sent leaves nothing to save.
+function flushOrSettle() {
+  hooks.build.scheduleBuildFlush();
+  if (!buildState.buildOps.length) setBuildSync("saved");
+}
+
+// The delete whose card is open, and the one its card took the place of.
+let shownDelete = null;
+const deleteTitle = (san) => `${san || "Move"} deleted`;
 
 // Delete a move and its line at once, without a question: the card offers Undo, and
 // the delete waits in the queue until that card closes. Leaving the tab, opening
 // another repertoire or losing the connection does not close it early or forget it.
-export async function deleteBuildNodeLocal(nodeId, { isUndo = false } = {}) {
-  const node = buildState.buildNodeById.get(nodeId);
+// A list takes back what one action added (Ctrl/Cmd+Z after lines from a PGN).
+export async function deleteBuildNodeLocal(nodeIds, { isUndo = false } = {}) {
+  const ids = [].concat(nodeIds), node = buildState.buildNodeById.get(ids[0]);
   if (!node || !buildState.build) return;
   if (!node.parent_id) {
     setStatus("Can't delete the starting position");
     return;
   }
   const before = { selection: buildState.buildCurrentNodeId, branch: buildState.buildBranchChoiceId };
+  const earlier = buildState.buildUndoCard ? shownDelete : null;
   buildState.buildUndoCard?.();
-  const op = queueBuildOp({ do: "delete", node: nodeId, held: true, until: Date.now() + UNDO_TOAST_MS });
-  if (!isUndo) buildState.buildEdits.push({ op, inverse: [] });
-  const moves = buildState.buildCuts.get(op.id)?.length || 1;
+  const ops = [];
+  for (const id of ids) if (buildState.buildNodeById.has(id)) ops.push(queueBuildOp({ do: "delete", node: id, held: true, until: Date.now() + UNDO_TOAST_MS }));
+  const [op] = ops;
+  if (!isUndo) pushBuildEdit({ op, inverse: [] });
+  const moves = ops.reduce((sum, { id }) => sum + (buildState.buildCuts.get(id)?.length || 1), 0);
+  shownDelete = isUndo ? null : { op, title: deleteTitle(node.san), earlier };
   if (!buildState.buildNodeById.has(buildState.buildBranchChoiceId)) buildState.buildBranchChoiceId = null;
   setBuildSync("dirty");
   hooks.build.scheduleBuildFlush();
@@ -553,25 +589,43 @@ export async function deleteBuildNodeLocal(nodeId, { isUndo = false } = {}) {
   if (!buildState.buildNodeById.has(buildState.buildCurrentNodeId)) await hooks.build.selectBuildNode(node.parent_id);
   buildState.buildUndoCard = showUndoToast({
     host: document.getElementById("build-undo"),
-    title: isUndo ? `Undid ${node.san || "move"}` : `${node.san || "Move"} deleted`,
+    title: isUndo ? (ids.length > 1 ? "Undid the added lines" : `Undid ${node.san || "move"}`) : deleteTitle(node.san),
     message: moves > 1 ? `${moves} moves` : "",
     label: isUndo ? "Redo" : "Undo",
     onCommit: () => {
       buildState.buildUndoCard = null;
-      releaseBuildDelete(op);
-      hooks.build.scheduleBuildFlush();
+      for (const each of ops) releaseBuildDelete(each);
+      flushOrSettle();
     },
     onUndo: async () => {
       buildState.buildUndoCard = null;
       buildState.buildEdits = buildState.buildEdits.filter((edit) => edit.op !== op);
-      if (isUndo) buildState.buildEdits.push({ op: { ...op, id: nodeId, do: "add" }, inverse: [] });
-      const back = cancelBuildDelete(op);
-      hooks.build.scheduleBuildFlush();
+      if (isUndo) pushBuildEdit({ op: { ...op, id: ids[0], do: "add" }, inverse: [], also: ids.slice(1) });
+      const back = ops.reverse().map(cancelBuildDelete).every(Boolean);
+      flushOrSettle();
       if (!back) return;
       if (buildState.buildNodeById.has(before.branch)) buildState.buildBranchChoiceId ||= before.branch;
       renderBuilderTree();
       hooks.build.syncViewHeads();
       if (buildState.buildNodeById.has(before.selection)) await hooks.build.selectBuildNode(before.selection);
+      offerDeleteBefore(earlier);
+    },
+  });
+}
+
+// The delete made just before the one taken back was mistaken too, perhaps: its card
+// had to make room, so it gets its turn again. It is saved by now.
+function offerDeleteBefore(past) {
+  if (!past || !buildState.buildEdits.some((edit) => edit.op === past.op)) return;
+  shownDelete = past;
+  buildState.buildUndoCard = showUndoToast({
+    host: document.getElementById("build-undo"), title: past.title, message: "",
+    onCommit: () => { buildState.buildUndoCard = null; },
+    onUndo: async () => {
+      buildState.buildUndoCard = null;
+      buildState.buildEdits = buildState.buildEdits.filter((edit) => edit.op !== past.op);
+      await undoBuildDelete(past.op);
+      offerDeleteBefore(past.earlier);
     },
   });
 }

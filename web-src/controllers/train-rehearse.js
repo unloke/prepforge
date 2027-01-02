@@ -20,7 +20,7 @@ function rehearsed(reps) {
 export function paintRehearse(reps, next) {
   const { rep, paused, some } = rehearsed(reps), button = document.getElementById("start-rehearse");
   const name = rep && !trainState.trainScope?.repertoireId && reps.length > 1 ? `${rep.name} · ` : "";
-  button.textContent = paused ? `Resume ${name || "rehearsal "}${paused.done + 1} / ${paused.total}`
+  button.textContent = paused ? `Resume ${name || "rehearsal "}${paused.done} / ${paused.total}`
     : rep?.health ? `Rehearse all ${countOf(rep.health.trainable, "move")}` : "Rehearse";
   // A round that already asks every move has nothing to add to.
   const covered = roundWaits(next) && !next.resumed && next.targets >= (rep?.health?.trainable || Infinity);

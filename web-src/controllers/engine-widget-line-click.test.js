@@ -122,8 +122,19 @@ describe("an engine line clicked into the move list", () => {
     expect(session.onAnalysisBoardMove).not.toHaveBeenCalled();
   });
 
-  it("does nothing on a view without the analysis tree", async () => {
-    const { widget, session } = harness({ view: "build" });
+  it("plays into the open repertoire on its page", async () => {
+    const { widget, deps: { hooks, buildState } } = harness({ view: "build" });
+    Object.assign(buildState, { buildCurrentNodeId: START, buildNodeById: { get: (fen) => ({ fen }) } });
+    const played = [];
+    hooks.build = { onBuildBoardMove: async (uci) => { played.push(uci); buildState.buildCurrentNodeId = fenAfter(buildState.buildCurrentNodeId, uci); } };
+    await widget._playLine(rowOf(), 2);
+    expect(played).toEqual(["e2e4", "e7e5"]);
+    await widget._playLine(rowOf(), 2); // the board has moved on
+    expect(played).toHaveLength(2);
+  });
+
+  it("does nothing on a view without a tree of moves", async () => {
+    const { widget, session } = harness({ view: "train" });
     await widget._playLine(rowOf(), 2);
     expect(session.onAnalysisBoardMove).not.toHaveBeenCalled();
   });

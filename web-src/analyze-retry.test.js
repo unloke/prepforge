@@ -286,6 +286,8 @@ describe("standalone Analyze Retry engine", () => {
 
     // 1) Clean first-try solve on item 1
     h.review.tryReviewMove("d2d4", GAME[2].fen_before);
+    await vi.advanceTimersByTimeAsync(2500); // its reason stays long enough to read
+    expect(h.bar.innerHTML).toContain("d4 is the best move");
     await vi.advanceTimersByTimeAsync(700);
     await Promise.resolve();
     await Promise.resolve();

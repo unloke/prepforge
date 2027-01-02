@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { stockfishIdentity } from "./scripts/sync-stockfish.mjs";
 import { ortDir } from "./scripts/sync-ort.mjs";
 import { precompressPlugin } from "./scripts/precompress.mjs";
+import { hoverForMice } from "./scripts/hover-css.mjs";
 
 // ORT's threaded WASM runtime does import('/engine/ort/ort-wasm-simd-threaded.asyncify.mjs')
 // at runtime. In Vite dev mode, Vite's module resolver intercepts this *before* any
@@ -161,6 +162,7 @@ export default defineConfig({
     "globalThis.__ORT_DIR__": JSON.stringify(`/static/engine/ort/${ortDir()}/`),
   },
   plugins: [publicMjsPlugin(), trimDeployAssets(), shipNotices(), shellWorker(), precompressPlugin(OUT_DIR)],
+  css: { postcss: { plugins: [hoverForMice()] } },
   build: {
     outDir: OUT_DIR,
     emptyOutDir: true,

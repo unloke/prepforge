@@ -134,7 +134,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
+  /* From nothing, not from its content: a longer tree would push the dock down. */
+  flex: 1 1 0;
   min-height: 90px;
   min-width: 0;
 }
@@ -154,6 +155,13 @@
   border-radius: var(--radius-card);
   background: var(--panel-soft);
   min-width: 0;
+}
+
+/* Beside the board it lies over the foot of the tree, which keeps room for it: coming
+   and going with each fork, it moves none of the moves. */
+@media (min-width: 861px) {
+  .build-tree-region > .forkbar { position: absolute; inset: auto 10px 8px; z-index: 1; margin: 0; }
+  .build-tree-region > .tree-wrap { padding-bottom: 60px; }
 }
 
 .forkbar:has(.fork-chips.is-all) { flex-wrap: wrap; }

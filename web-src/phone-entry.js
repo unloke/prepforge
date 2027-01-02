@@ -1,7 +1,7 @@
 import { appState, boards } from "./core/state.js";
 import { setStatus, setStatusError } from "./core/api.js";
 import { analyzeView } from "./views/analyze-loader.js";
-import { openModal } from "./core/dialog.js";
+import { backCloses, openModal } from "./core/dialog.js";
 import { closeSheetOffPhone, trackVisualViewport } from "./phone-layout.js";
 import { wireLibraryPhoneHead } from "./library-phone.js";
 import { disposeSharedMaia3Provider, peekSharedMaia3Provider } from "./engine/maia3-provider.js";
@@ -207,13 +207,18 @@ export function wirePhoneStudyNav() {
   const toggles = [...document.querySelectorAll("[data-phone-nav]")];
   if (!tabbar || !toggles.length) return;
   const isOpen = () => document.body.classList.contains("phone-nav-open");
-  const setOpen = (open) => {
+  const setOpen = (open, slide = true) => {
+    document.body.classList.toggle("phone-nav-closing", !open && slide && isOpen());
     document.body.classList.toggle("phone-nav-open", open);
+    backCloses(tabbar, open && (() => setOpen(false)));
     toggles.forEach((button) => button.setAttribute("aria-expanded", String(open)));
   };
   toggles.forEach((button) => button.addEventListener("click", () => setOpen(!isOpen())));
+  for (const type of ["transitionend", "transitioncancel"]) tabbar.addEventListener(type, (event) => {
+    if (event.target === tabbar && event.propertyName === "transform") document.body.classList.remove("phone-nav-closing");
+  });
   tabbar.addEventListener("click", (event) => {
-    if (event.target.closest(".tabbar-item")) setOpen(false);
+    if (event.target.closest(".tabbar-item")) setOpen(false, false);
   });
   document.addEventListener("pointerdown", (event) => {
     if (isOpen() && !event.target.closest?.("#app-tabbar, [data-phone-nav]")) setOpen(false);
@@ -249,6 +254,7 @@ export function wirePhoneSheets() {
     const open = document.querySelector(".phone-sheet.is-open");
     if (!open) return;
     open.classList.remove("is-open");
+    backCloses(open, null);
     document.querySelector(`[data-sheet-open="${open.id}"]`)?.setAttribute("aria-expanded", "false");
   };
   const syncReveals = (sheet) => {
@@ -265,6 +271,7 @@ export function wirePhoneSheets() {
       close();
       if (sheet && !wasOpen) {
         sheet.classList.add("is-open");
+        backCloses(sheet, close);
         opener.setAttribute("aria-expanded", "true");
         // Beside the board the sheet has no rows to choose from: it opens on its box.
         const box = window.matchMedia("(min-width: 861px)").matches && sheet.querySelector("#pgn-drawer");
@@ -304,6 +311,8 @@ export function wirePhoneSheets() {
     }
     // The dim backdrop is the sheet's ::before, so a tap on it lands above the sheet's top.
     const sheet = event.target.closest?.(".phone-sheet");
+    // A row its own click took away (a deleted analysis) was pressed in the sheet.
+    if (!event.target.isConnected) return;
     if (event.target.closest?.("[data-sheet-close]") || !sheet || event.clientY < sheet.getBoundingClientRect().top) close();
   });
   document.addEventListener("keydown", (event) => {

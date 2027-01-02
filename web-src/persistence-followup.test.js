@@ -5,7 +5,7 @@ import { api } from './core/api.js';
 import { createSettingsActions } from './settings-actions.js';
 const source = appSource();
 function compile(marker, deps, prelude = '') {
-  deps = { html, analysisHistoryResult, ...deps };
+  deps = { html, analysisHistoryResult, myNames: () => [], typedNameLanded: () => false, viaAnalyzeEntry: () => () => {}, ...deps };
   const start = source.indexOf(marker), end = source.indexOf('\n}\n', start) + 2;
   return new Function(...Object.keys(deps), `${prelude}; return (${source.slice(start, end)});`)(...Object.values(deps));
 }

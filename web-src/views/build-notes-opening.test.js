@@ -62,11 +62,25 @@ describe("Build tree notes, opening and move menu", () => {
   it("names the line's opening at the deepest named position", () => {
     const { view, elements, appState } = harness();
     view.renderBuilderTree();
-    expect(elements["build-opening"].textContent).toBe("B20 Sicilian Defense");
+    expect(elements["build-opening"].textContent).toBe("Sicilian Defense");
+    expect(elements["build-opening"].title).toBe("B20 Sicilian Defense");
     expect(elements["build-opening"].hidden).toBe(false);
     appState.buildCurrentNodeId = "e4";
     view.renderBuildOpening();
-    expect(elements["build-opening"].hidden).toBe(true);
+    expect(elements["build-opening"].textContent).toBe("King's Pawn"); // the Explorer has not named it: the app's book has
+  });
+
+  it("opens another repertoire at the top of its tree, and leaves the scroll alone within one", () => {
+    const { view, elements, appState } = harness();
+    const box = { scrollTop: 0 };
+    elements["builder-tree"].closest = () => box;
+    view.renderBuilderTree();
+    box.scrollTop = 300;
+    view.renderBuilderTree();
+    expect(box.scrollTop).toBe(300);
+    appState.build = { ...appState.build, repertoire_id: "rep-2" };
+    view.renderBuilderTree();
+    expect(box.scrollTop).toBe(0);
   });
 
   it("gives every editable move a hover ⋯ for its menu, and none on a read-only tree", () => {
@@ -85,6 +99,6 @@ describe("Ctrl/Cmd+Z in Repertoire", () => {
   it("answers only on the Repertoire view and not while typing", () => {
     const keys = app.slice(app.indexOf("const inEditable"), app.indexOf("const inBuild = view"));
     expect(keys).toMatch(/view === "build" && \(event\.ctrlKey \|\| event\.metaKey\) && !event\.shiftKey/);
-    expect(keys).toContain("return void undoBuildEdit();");
+    expect(keys).toContain("buildState.build ? undoBuildEdit()");
   });
 });

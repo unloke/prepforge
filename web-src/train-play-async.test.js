@@ -268,7 +268,7 @@ describe("Play opponent response ownership", () => {
     h.deps.fetchPlayMaia.mockResolvedValue([{ move_uci: "e7e5", probability: 1 }]);
     await h.reply();
     const takeback = compile("async function takebackPlaySession(", { ...h.deps,
-      takebackToUserMove, renderPlayTrail: vi.fn(), playOpponentReply: h.reply,
+      takebackToUserMove, renderPlayTrail: vi.fn(), savePracticeGame: vi.fn(), currentOwnerId: () => "owner", playOpponentReply: h.reply,
       sideToMoveFromFen: (fen) => fen.split(" ")[1] === "w" ? "white" : "black",
     });
     await takeback();
