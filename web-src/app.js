@@ -924,11 +924,11 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
 
 // Deleted on another device, or its owner stopped sharing it.
 function leaveGoneBuild() {
-  const { name } = buildState.build;
+  const { name } = buildState.build, owned = buildRole(buildState.build) === "owner";
   closeOpenBuild();
   switchView("dashboard");
   void refreshDashboardRepertoires();
-  setStatusError(`${name} is no longer available`);
+  setStatusError(`${name} ${owned ? "was deleted" : "is no longer shared with you"}`);
 }
 
 // The open repertoire went away (deleted): Build shows the empty start position,
@@ -1451,7 +1451,7 @@ function bindEvents() {
       return;
     }
     // A dialog or menu owns its keys: Escape there is the browser's close.
-    if (event.target.closest?.("dialog[open], :popover-open") || document.querySelector("dialog[open]")) return;
+    if (event.target.closest?.("dialog[open], :popover-open") || document.querySelector("dialog:is([open], :popover-open)")) return;
     const active = document.activeElement;
     const inEditable = !!active && (["TEXTAREA", "INPUT", "SELECT"].includes(active.tagName) ||
       active.isContentEditable === true);
