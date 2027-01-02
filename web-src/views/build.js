@@ -1,3 +1,4 @@
+import { openingBook, positionOf } from "../opening-draft.js";
 import { continuedElsewhere, isBuildNodeOff } from "../build-ops.js";
 import { html } from "../html.js";
 import { buildRole } from "../share-roles.js";
@@ -264,7 +265,8 @@ export function createBuildView({
 
   // The named opening of the shown line: the deepest position on the path the
   // Explorer has named ("B20 Sicilian Defense"), so stepping past the last
-  // named move keeps the name instead of blanking it.
+  // named move keeps the name instead of blanking it. A line opened past the last named
+  // move (a link, a refresh, offline) takes its name from the built-in openings.
   function openingName() {
     const named = buildState.buildOpeningByFen;
     const path = buildPath(buildState.buildCurrentNodeId);
@@ -272,7 +274,8 @@ export function createBuildView({
       const name = named.get(String(path[i].fen || "").split(" ").slice(0, 4).join(" "));
       if (name) return name;
     }
-    return "";
+    const { names } = openingBook();
+    return path.map((node) => names.get(positionOf(node.fen || ""))).findLast(Boolean) || "";
   }
 
   function nameOpening(fen, name) {

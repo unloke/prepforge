@@ -66,7 +66,8 @@ describe("Build tree notes, opening and move menu", () => {
     expect(elements["build-opening"].hidden).toBe(false);
     appState.buildCurrentNodeId = "e4";
     view.renderBuildOpening();
-    expect(elements["build-opening"].hidden).toBe(true);
+    // Never named by the Explorer here (a link straight into the line): the built-in openings name it.
+    expect(elements["build-opening"].textContent).toBe("King's Pawn");
   });
 
   it("gives every editable move a hover ⋯ for its menu, and none on a read-only tree", () => {
