@@ -419,7 +419,7 @@ async function startPlaySession({ fen, reason, phase, gameId: luckyGameId, white
     lastMove: trainState.play.history.at(-1)?.uci,
     legalMoves: sideToMoveFromFen(info.fen) === userColor ? info.legal_moves : localPremoveMoves(info.fen, userColor),
     banner: sideToMoveFromFen(info.fen) === userColor ? "Your move" : "Opponent thinking…",
-    state: "idle",
+    state: sideToMoveFromFen(info.fen) === userColor ? "move" : "runin",
     sub: `${why}${luckyMeta}`,
     label: playBookLabel(trainState.play),
   });
