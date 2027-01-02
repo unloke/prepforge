@@ -4,7 +4,6 @@ import { html } from "../html.js";
 import { buildRole } from "../share-roles.js";
 import { finishPreviewEntrance } from "./build-preview-entrance.js";
 import { enterOnce, reveal } from "../list-enter.js";
-import { openingBook, positionOf } from "../opening-draft.js";
 import { countOf } from "../plural.js";
 import { splitMarks } from "../pgn-symbols.js";
 import { encodeLine, moveTextHtml, plyOfFen } from "../move-text.js";
