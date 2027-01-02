@@ -304,6 +304,8 @@ export function wirePhoneSheets() {
     }
     // The dim backdrop is the sheet's ::before, so a tap on it lands above the sheet's top.
     const sheet = event.target.closest?.(".phone-sheet");
+    // A row its own click took away (a deleted analysis) was pressed in the sheet.
+    if (!event.target.isConnected) return;
     if (event.target.closest?.("[data-sheet-close]") || !sheet || event.clientY < sheet.getBoundingClientRect().top) close();
   });
   document.addEventListener("keydown", (event) => {

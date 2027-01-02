@@ -71,7 +71,7 @@ function harness() {
     getReplayFilter: () => filter,
     getOpenGameIndex: () => [...open][0],
     onToggleFilter: (kind) => { toggles.push(kind); },
-    onToggleGame: () => {},
+    onOpenGame: () => {},
     onTrainMiss: () => {},
     onBuildReply: () => {},
     onAnalyze: () => {},
@@ -114,7 +114,7 @@ describe("Games outcome filter", () => {
 
   it("app.js keeps the filter and the selection across a toggle", () => {
     const source = appSource();
-    const toggle = source.slice(source.indexOf("onToggleFilter: (kind) => {"), source.indexOf("onToggleGame: (index, wasOpen) => {"));
+    const toggle = source.slice(source.indexOf("onToggleFilter: (kind) => {"), source.indexOf("onOpenGame: (index) => {"));
     expect(toggle).not.toContain("replayState.replayOpenIndex =");
     expect(toggle).toContain("openIndex:");
     const compare = source.slice(source.indexOf("async function runLichessCompare("), source.indexOf("\n}\n", source.indexOf("async function runLichessCompare(")));

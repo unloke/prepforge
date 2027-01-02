@@ -326,17 +326,23 @@ function buildProse(f, opts) {
   return prose;
 }
 
+// The move ended the game in a draw (`features.draw`): that first, then what it threw away.
+function drawnProse(f, prose) {
+  const over = f.draw === "stalemate" ? "Stalemate, so the game is a draw." : "The game is a draw.";
+  return SLIPS.has(f.classification.code) ? `${over} ${prose}` : over;
+}
+
 // `features.opponentRead` (set by the Analyze coach on a game the user played)
 // switches to the opponent's read below.
 export function buildCommentary(features, opts = {}) {
   if (!features) return { tone: "info", grade: "", prose: "" };
-  if (features.opponentRead) return buildOpponentCommentary(features, opts);
-  return {
+  const read = features.opponentRead ? buildOpponentCommentary(features, opts) : {
     tone: features.classification.tone,
     grade: features.classification.label,
     quality: features.classification.code,
     prose: buildProse(features, opts),
   };
+  return features.draw ? { ...read, prose: drawnProse(features, read.prose) } : read;
 }
 
 // --- The opponent's move, read for the user ------------------------------------

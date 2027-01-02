@@ -181,7 +181,7 @@ describe("app boot holds auth-dependent state until the session is known", () =>
     expect(init).not.toContain("await refreshAuthProviders()");
     const workspace = src.slice(src.indexOf("async function loadSignedInWorkspace() {"));
     const body = workspace.slice(0, workspace.indexOf("\n}\n"));
-    expect(body).toContain("void refreshAnalyzeRecovery();");
+    expect(body).toContain("void refreshAnalyzeRecovery()");
     expect(body).not.toMatch(/await (refreshAnalyzeRecovery|settingsReady)/);
   });
 

@@ -186,10 +186,12 @@ function parseMovetext(tokens, initialFen) {
       if (stack.length > 1) stack.pop();
       else fail("Unmatched closing parenthesis");
     } else read(frame, word);
-    if (error) return { ok: false, error };
+    if (error) break;
   }
-  if (stack.length > 1) return { ok: false, error: "Unmatched opening parenthesis" };
+  if (!error && stack.length > 1) error = "Unmatched opening parenthesis";
   cleanTree(root);
+  // `root` keeps the moves read before the error.
+  if (error) return { ok: false, error, root };
   return { ok: true, root, cut };
 }
 

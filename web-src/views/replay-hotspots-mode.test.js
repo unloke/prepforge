@@ -108,7 +108,7 @@ describe("replay hotspots mode", () => {
       getReplayFilter: () => null,
       getOpenGameIndex: () => undefined,
       onToggleFilter: () => {},
-      onToggleGame: (index, wasOpen) => toggles.push([index, wasOpen]),
+      onOpenGame: (index) => toggles.push(index),
       onTrainMiss: () => {},
       onBuildReply: () => {},
       onAnalyze: () => {},
@@ -183,7 +183,7 @@ describe("replay hotspots mode", () => {
     h.view.renderReplayResults({ games });
     h.clickHotspotsMode();
     h.clickEntry(2);
-    expect(h.toggles).toEqual([[2, false]]);
+    expect(h.toggles).toEqual([2]);
   });
 
   it("resets to games mode when a fresh payload has no hotspots", () => {

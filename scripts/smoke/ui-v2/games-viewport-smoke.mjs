@@ -265,19 +265,15 @@ async function runViewport(vp) {
       "a closing sheet should immediately release the ledger");
   }
   await firstRow.locator(".players").click();
+  // The open row stays open: pressing it again never takes its board away.
+  check(await firstRow.getAttribute("aria-pressed") === "true", "pressing the open row should keep it open");
   if (phone) {
-    // A phone tap on the open row raises it again; it never clears the selection.
-    check(await firstRow.getAttribute("aria-pressed") === "true", "a phone tap should keep the row open");
     await page.keyboard.press("Escape");
     check(await page.locator(".games-panel[data-detail-open]").count() === 0, "Escape should lower the detail sheet");
     await page.locator("#replay-results .focus-pane").waitFor({ state: "hidden", timeout: 1500 });
   } else {
-    await page.waitForFunction(() => !document.querySelector("#replay-results .focus"));
-    check(await firstRow.getAttribute("aria-pressed") === "false", "clicking an open row should close it");
-    check(await firstRow.evaluate((el) => el === document.activeElement), "the closed row should retain focus");
-    await firstRow.press("Enter");
-    await page.waitForSelector("#replay-results .focus");
-    check(await firstRow.getAttribute("aria-pressed") === "true", "Enter should reopen the same row");
+    check(await page.locator("#replay-results .focus").count() === 1, "the open row should keep its board");
+    check(await firstRow.evaluate((el) => el === document.activeElement), "the pressed row should retain focus");
   }
 
   // The ledger header names the count and source; only moves added to training earn a toast.

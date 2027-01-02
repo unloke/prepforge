@@ -397,3 +397,13 @@ describe("mate lines", () => {
   });
 
 });
+
+it("says first that the move ended the game in a draw", () => {
+  // Qb6 stalemates; Qb7 was mate.
+  const fen = "k7/8/2K5/8/8/8/8/1Q6 w - - 0 1";
+  const slip = { ...scenario({ fen, san: "Qb6", best: "Qb7#", before: 900, after: 0 }), draw: "stalemate" };
+  expect(slip.classification.code).toBe("blunder");
+  expect(buildCommentary(slip).prose).toMatch(/^Stalemate, so the game is a draw\. ./);
+  const fine = { ...slip, classification: { ...slip.classification, code: "best" } };
+  expect(buildCommentary(fine).prose).toBe("Stalemate, so the game is a draw.");
+});
