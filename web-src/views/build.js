@@ -285,9 +285,9 @@ export function createBuildView({
   function renderBuildOpening() {
     const el = document.getElementById("build-opening");
     if (!el) return;
-    const name = buildState.build ? openingName() : "";
-    el.hidden = !name;
-    el.textContent = name.replace(/^[A-E]\d\d /, "");
+    const name = buildState.build ? openingName() : "", bare = name.replace(/^[A-E]\d\d /, "");
+    el.hidden = !name || bare === buildState.build.name; // the title says it already
+    el.textContent = bare;
     el.title = name;
   }
 
