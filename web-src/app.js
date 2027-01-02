@@ -357,7 +357,7 @@ async function restoreWorkspaceLocation() {
   if (loc.view === "analyze") { const linked = await restoreAnalyzeSession(loc.ply, loc.node, appState.signedIn && loc.gameId); if (!linked) void resumeAnalysis(analysisRecallSeq).catch(() => {}); }
   // #/train is Train Home; a link that names a repertoire opens its Due queue,
   // with that scope on the session's chip. A failed chunk leaves a retry instead of an inert skeleton.
-  if (loc.view === "train" && (loc.repertoireId || loc.trainMode === "smart")) trainState.trainPendingRoute = { repertoireId: loc.repertoireId || null, trainMode: loc.trainMode || "smart" }; const enterTrain = async (stillActive) => { if (!stillActive()) return; (await loadTrainSession()).syncTrainControls(); if (!stillActive()) return; void loadTrainRepertoireOptions().catch(() => {}); if (!queueLink) return; const opening = openTrain({ mode: loc.trainMode || "smart", repertoireId: loc.repertoireId, isCurrent: stillActive }); setTimeout(releaseBootView); await opening; };
+  if (loc.view === "train" && (loc.repertoireId || loc.trainMode === "smart")) trainState.trainPendingRoute = { repertoireId: loc.repertoireId || null, trainMode: loc.trainMode || "smart" }; const enterTrain = async (stillActive) => { if (!stillActive()) return; (await loadTrainSession()).syncTrainControls(); if (!stillActive()) return; void loadTrainRepertoireOptions().catch(() => {}); if (!queueLink) return; const opening = openTrain({ mode: loc.trainMode || "smart", repertoireId: loc.repertoireId, roundId: loc.roundId, isCurrent: stillActive }); setTimeout(releaseBootView); await opening; };
   if (loc.view === "train") await retryTrainEntry(() => appState.currentView === "train" && trainRouteMatches(loc), enterTrain);
 }
 
@@ -457,7 +457,7 @@ async function handleWorkspacePopstate() {
     await selectBuildNode(buildNodeAt(buildState.build?.nodes || [], loc.node), { revealSelection: true });
   }
   if (loc.view === "train" && !loc.repertoireId && !loc.trainMode) { invalidateTrainEntries(); delete trainState.trainPendingRoute; }
-  if (trainNeedsQueue) await retryTrainEntry(() => appState.currentView === "train" && trainRouteMatches(loc), async (stillActive) => { void loadTrainRepertoireOptions().catch(() => {}); const opening = openTrain({ mode: trainMode, repertoireId: loc.repertoireId, isCurrent: stillActive }), entryVersion = trainState.trainEntryVersion; if ((await opening) === false && entryVersion === trainState.trainEntryVersion && stillActive()) syncWorkspaceUrl(); });
+  if (trainNeedsQueue) await retryTrainEntry(() => appState.currentView === "train" && trainRouteMatches(loc), async (stillActive) => { void loadTrainRepertoireOptions().catch(() => {}); const opening = openTrain({ mode: trainMode, repertoireId: loc.repertoireId, roundId: loc.roundId, isCurrent: stillActive }), entryVersion = trainState.trainEntryVersion; if ((await opening) === false && entryVersion === trainState.trainEntryVersion && stillActive()) syncWorkspaceUrl(); });
 }
 
 function setReplaySection(section, { focus = false, syncUrl = true } = {}) {
@@ -598,7 +598,7 @@ function switchView(name, { fromUrl = false, blank = false } = {}) {
   }
   if (name === "train") {
     preloadTrainView().catch(() => {});
-    if (!deferTrainEntry && !trainState.trainEntering) void retryTrainEntry(() => appState.currentView === "train", async () => { await loadTrainRepertoireOptions(); const loc = parseWorkspaceLocation(window.location.href), mode = loc.trainMode || "smart", needsQueue = loc.repertoireId ? loc.repertoireId !== trainQueueRepertoireId(trainState) || mode !== trainState.trainMode : loc.trainMode === "smart" && (!trainState.smart?.mixed || trainState.trainResult); if (appState.currentView === "train" && appState.signedIn && needsQueue) await openTrain({ mode, repertoireId: loc.repertoireId }); });
+    if (!deferTrainEntry && !trainState.trainEntering) void retryTrainEntry(() => appState.currentView === "train", async () => { if (previousView !== name) await (await loadTrainSession()).comeBack(); await loadTrainRepertoireOptions(); const loc = parseWorkspaceLocation(window.location.href), mode = loc.trainMode || "smart", needsQueue = loc.repertoireId ? loc.repertoireId !== trainQueueRepertoireId(trainState) || mode !== trainState.trainMode : loc.trainMode === "smart" && (!trainState.smart?.mixed || trainState.trainResult); if (appState.currentView === "train" && appState.signedIn && needsQueue) await openTrain({ mode, repertoireId: loc.repertoireId, roundId: loc.roundId }); });
   }
   if (name === "replay") {
     preloadReplayView().catch(() => {});
@@ -900,7 +900,7 @@ async function handleRepertoireContextAction(action, repertoireId, isActive) {
         },
         onCommit: () => {
           // keepalive so a commit forced by beforeunload still reaches the server.
-          fetch(shared ? "/api/repertoires/access/leave" : "/api/repertoires/delete", {
+          appState.repDeleteSent = fetch(shared ? "/api/repertoires/access/leave" : "/api/repertoires/delete", {
             method: "POST",
             credentials: "same-origin",
             keepalive: true,

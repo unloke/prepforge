@@ -1,7 +1,7 @@
 // Practice → Analyze: Train hands the finished game over by intent
 // (handoffs.openAnalyzeGame) and Analyze owns loading and reviewing it, so Train
 // never reaches into Analyze's loader or runner.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTrainSession } from "./train-session.js";
 import { appState, boards, trainState } from "../core/state.js";
 import { provideApp } from "../core/app-context.js";
@@ -23,6 +23,7 @@ const practiceGame = {
 };
 
 describe("Practice hands its game to Analyze", () => {
+  beforeEach(() => vi.stubGlobal("document", { getElementById: () => null }));
   it.each([
     ["white", "WhiteAccount", "WhiteAccount", "Maia 1500"],
     ["black", "BlackAccount", "Maia 1500", "BlackAccount"],

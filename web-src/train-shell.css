@@ -130,6 +130,7 @@
    at its own width. */
 .train-summary-actions .btn { flex: none; }
 .train-summary-actions .btn[hidden] { display: none; }
+.train-summary-actions .btn[data-wait] { visibility: hidden; }
 .train-keep { align-self: start; }
 .train-keep[hidden] { display: none; }
 .train-recent { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); font-size: var(--fs); }

@@ -18,6 +18,7 @@ const FILES = [
   "./board/board-controller.js",
   "./engine-eval.js",
   "./controllers/train-session.js",
+  "./train-play-book.js",
   "./controllers/sync.js",
   "./controllers/build-sync.js",
   "./controllers/train-sync.js",

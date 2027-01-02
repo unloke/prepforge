@@ -7,20 +7,23 @@ import { MODE_NAMES, recentRuns } from "../train-history.js";
 import { distinctTails } from "../views/train.js";
 import { bindTrainPanes, paintPracticeSetup, paintTrainPane, trainPane } from "./train-bots.js";
 import { paintRehearse, rehearse } from "./train-rehearse.js";
+import { extendableRepertoire, paintActions } from "./train-actions.js";
 import { showTrainMemory } from "./train-memory.js";
 import { createTrainPreview, paintTrainHomeLoading, paintTrainListingLoading, paintTrainStartLoading, paintTrainPreviewLoading, readTrainPreviewShape, rememberTrainPreviewShape } from "./train-preview.js";
 import { dueMeta, dueStartState, nextReview, paintDisc, roundRing, roundWaits, waitingMoves } from "./train-due.js";
 import { appState, trainState, boards } from "../core/state.js";
-import { api, currentOwnerId, playerDayQuery, setStatusError } from "../core/api.js";
+import { api, currentOwnerId, playerDayQuery, setStatusError, sleep } from "../core/api.js";
 import { showConfirmModal } from "../core/modals.js";
 import { acceptRepertoireListing, fetchRepertoireListing } from "../repertoire-listing.js";
 import { accountService, ensureSession, lichessAccounts } from "../account-entry.js";
 import { FLAME, paintDayStreak } from "../streak-mark.js";
 import { setTrainBanner } from "../train-banner.js";
+import { onLongAway } from "../long-away.js";
 import { handoffs, persistence, shell } from "../core/app-context.js";
 import { confirmAbandonGame } from "../train-play.js";
+import { forgetPracticeGame } from "../train-play-memo.js";
 import { cancelLuckyDiscovery, cancelLuckyPractice } from "../train-lucky-control.js";
-import { applyPlayBookPick, refreshCachedOpponentTwins } from "../train-twin.js";
+import { PLAY_BOOK_KEY, applyPlayBookPick, refreshCachedOpponentTwins } from "../train-twin.js";
 
 const { switchView, syncWorkspaceUrl } = shell, { flushTrainSync } = persistence;
 
@@ -74,7 +77,7 @@ export function createTrainHome(sessionEntries) {
   session = sessionEntries;
   preview = createTrainPreview(api);
   bind();
-  return { openTrain, paintTrainHome, syncTrainScreen, showTrainResult, leaveToHome };
+  return { openTrain, paintTrainHome, syncTrainScreen, showTrainResult, leaveToHome, closeResult };
 }
 
 // ---------------------------------------------------------------- screen
@@ -82,7 +85,7 @@ export function createTrainHome(sessionEntries) {
 export function trainScreenOf(state) {
   const mode = state.trainMode || "smart";
   if (state.trainResult && state.trainResult.mode === mode) return "result";
-  if (mode === "play") return state.play ? (state.play.active ? "session" : "result") : state.playStarting || state.trainStarting ? "session" : "home";
+  if (mode === "play") return state.play ? (state.play.active ? "session" : "result") : state.playStarting || state.trainStarting || state.luckyRun ? "session" : "home";
   if (state.trainStarting || state.smart?.prompt || state.trainBusy && state.smart) return "session";
   return "home";
 }
@@ -103,7 +106,7 @@ export function syncTrainScreen() {
     // A finished game's move trail belongs to that game only.
     if (mode !== "play" || !trainState.play) document.getElementById("train-play-trail").hidden = true;
     paintHead(screen, mode);
-    paintActions(screen, mode);
+    paintActions(screen, mode, ownActive());
     if (screen === "home") void paintTrainHome(); else showTrainMemory(false);
   };
   // Starting is one state change. A route fade already carries its content;
@@ -143,40 +146,12 @@ function paintHead(screen, mode) {
   paintDayStreak(screen === "home" && isSignedIn() ? appState.dayStreak : null);
 }
 
-// The board bar's action slot: buttons exist only where they work.
-function paintActions(screen, mode) {
-  const drill = screen === "session" && mode !== "play", game = screen === "session" && mode === "play";
-  for (const id of ["train-hint", "train-skip"]) document.getElementById(id).hidden = !drill;
-  for (const id of ["play-takeback", "play-resign"]) document.getElementById(id).hidden = !game;
-  document.getElementById("play-analyze").hidden = !(screen === "result" && mode === "play" && trainState.play?.history?.length);
-  const next = screen === "result" ? trainState.trainResult?.next : null, over = screen === "result";
-  const extend = over && !next && !!extendableRepertoire(mode);
-  const onward = document.getElementById("train-summary-next"), again = document.getElementById("train-summary-again");
-  onward.hidden = !next;
-  onward.textContent = next?.label || "";
-  onward.title = next?.title || "";
-  // A round leads on by itself; a rehearsal or a game is worth another go.
-  again.hidden = !over || mode === "smart";
-  again.textContent = mode === "play" ? "Play again" : "Again";
-  document.getElementById("train-summary-extend").hidden = !extend;
-  for (const [el, leads] of [[onward, true], [again, mode === "play"], [document.getElementById("train-summary-home"), !next && mode !== "play"]]) {
-    el.classList.toggle("primary", leads);
-  }
-  document.getElementById("train-summary-keep").hidden = !over || mode === "play" || !appState.guest;
-}
-
-// A clean run of one own repertoire: what comes next is more of it.
-function extendableRepertoire(mode) {
-  const id = mode === "smart" ? trainState.trainScope?.repertoireId : mode === "all_lines" ? trainState.trainingRepertoireId : null;
-  return ownActive().find((r) => String(r.id) === String(id))?.id;
-}
-
 // ---------------------------------------------------------------- entries
 
 // Every way into Train lands here: nav, Library's Train, "Train this
 // repertoire", a picked move, the palette. The scope is set explicitly, so a
 // one-repertoire queue is never served from "all repertoires".
-export async function openTrain({ mode = "smart", repertoireId = null, targets = [], onlyTargetNodes = false, branchNodeId = null, autostart = true, fresh = false, isCurrent = null } = {}) {
+export async function openTrain({ mode = "smart", repertoireId = null, targets = [], onlyTargetNodes = false, branchNodeId = null, roundId = null, autostart = true, fresh = false, isCurrent = null } = {}) {
   const state = appState, wasInTrain = state.currentView === "train", entryToken = {}, entrySeq = isCurrent ? trainState.trainEntryVersion : (trainState.trainEntryVersion = (trainState.trainEntryVersion || 0) + 1), current = isCurrent || (() => trainState.trainEntryVersion === entrySeq && (!wasInTrain || state.currentView === "train"));
   if (!current() || !(await confirmAbandonGame(trainState.play, showConfirmModal, "Leave this game?", "Leave game")) || !current()) return false;
   closeTrainPicker(); if (trainState.smart) await flushTrainSync(); if (!current()) return false;
@@ -193,12 +168,13 @@ export async function openTrain({ mode = "smart", repertoireId = null, targets =
   enter();
   syncWorkspaceUrl();
   if (!autostart) return true;
-  if (mode === "play") await session.startPlaySessionTracked(); else await session.startTraining(mode, { fresh: fresh || !!targets.length, repertoireId, targetNodeIds: targets, ...(branchNodeId ? { branchNodeId } : {}), ...(onlyTargetNodes ? { onlyTargetNodes } : {}), entryToken, ...(isCurrent || wasInTrain ? { isCurrent: current } : {}) });
+  if (mode === "play") await session.startPlaySessionTracked(); else await session.startTraining(mode, { fresh: fresh || !!targets.length, repertoireId, targetNodeIds: targets, ...(roundId ? { roundId } : {}), ...(branchNodeId ? { branchNodeId } : {}), ...(onlyTargetNodes ? { onlyTargetNodes } : {}), entryToken, ...(isCurrent || wasInTrain ? { isCurrent: current } : {}) });
   return true;
 }
 
 function resetSessions() {
   cancelLuckyDiscovery(trainState);
+  forgetPracticeGame();
   trainState.playStartToken = (trainState.playStartToken || 0) + 1;
   trainState.playStarting = null;
   boards.train?.setPremove(null);
@@ -216,15 +192,25 @@ function resetSessions() {
 export async function leaveToHome() {
   const state = appState, entrySeq = trainState.trainEntryVersion || 0, current = () => (trainState.trainEntryVersion || 0) === entrySeq && state.currentView === "train";
   if (!current() || !(await confirmAbandonGame(trainState.play, showConfirmModal, "Leave this game?", "Leave game")) || !current()) return;
-  // Progress that did not save keeps the session open, and says so: a silent
-  // no-op read as a dead back button.
-  const saved = !trainState.smart || await flushTrainSync();
-  if (!saved && current()) setStatusError("Progress not saved yet. Try again.");
-  if (!saved || !current()) return;
+  // Every answer is kept on the device and sent on its own: leaving waits for
+  // nothing. Home's count does wait, so it shows the round as it was left.
+  leaving = trainState.smart ? Promise.race([flushTrainSync().catch(() => false), sleep(2000)]) : null;
   trainState.trainEntryVersion = entrySeq + 1; delete trainState.trainPendingRoute;
+  closeResult();
+  syncWorkspaceUrl();
+}
+let leaving = null;
+
+// Back on Home, with nothing running and nothing to show for it.
+function closeResult() {
   resetSessions(); setTrainBanner("move", "", "");
-  syncWorkspaceUrl(); invalidateTrainPreview();
+  invalidateTrainPreview();
   syncTrainScreen(); void session.resetTrainBoardIdle("");
+}
+
+function refreshHome() {
+  invalidateTrainPreview();
+  if (appState.currentView === "train" && appState.signedIn && trainScreenOf(trainState) === "home") void paintTrainHome();
 }
 
 // ---------------------------------------------------------------- Home
@@ -333,6 +319,7 @@ export async function paintTrainHome() {
   paintRehearse(reps, currentPreview?.next_session);
   // Practice
   const book = playBook();
+  orientIdleBoard();
   const paintSetup = () => paintPracticeSetup({ usable: usableBooks(), selected: book === "twin" ? `twin:${trainState.playTwin?.key}` : book, reasons: { explorer: "Link Lichess", repertoire: "None yet" }, twins: cachedOpponentTwins });
   paintSetup();
   void refreshCachedOpponentTwins().then((list) => {
@@ -378,6 +365,7 @@ export async function paintTrainHome() {
   // can supply. A saved preview has the actual number of rows.
   const available = inScope.reduce((n, rep) => n + (rep.health?.trainable || 0), 0);
   paintTrainPreviewLoading(!currentPreview, shape || { upcoming: Math.min(2, available) });
+  if (leaving) await leaving;
   await preview.load(url);
   if (trainScreenOf(trainState) !== "home" || previewUrl() !== url || !preview.current(url)) return;
   paintTrainPreviewLoading(false);
@@ -408,13 +396,21 @@ function usableBooks() {
 
 // The opponent the next game uses: the picked one when it can play here, else Maia.
 export function playBook() {
-  const want = trainState.playBook || "explorer";
+  let want = trainState.playBook;
+  try { want ||= localStorage.getItem(PLAY_BOOK_KEY); } catch { /* private mode */ }
+  want ||= "explorer";
   return usableBooks()[want] ? want : "maia";
 }
 
 export function playPickerColor() {
   const active = document.querySelector("#train-play-color .is-active");
   return active?.dataset.color === "black" ? "black" : "white";
+}
+
+// The board at rest stands the way a game from it would be played.
+function orientIdleBoard() {
+  if (trainScreenOf(trainState) !== "home") return;
+  boards.train?.setOrientation(document.getElementById("view-train").dataset.trainPane === "play" ? playPickerColor() : "white");
 }
 
 export function setPlayPickerColor(color, { persist = true } = {}) {
@@ -519,12 +515,17 @@ export function showTrainResult(result) {
 
 // ---------------------------------------------------------------- wiring
 
+function followStep(step) {
+  if (step) void openTrain({ mode: "smart", repertoireId: step.repertoireId, ...(step.targets ? { targets: step.targets, onlyTargetNodes: true, fresh: true } : {}) });
+}
+
 function rowAction({ dataset: { action } }, start) {
   if (action === "signin") return ensureSession();
   return action === "library" ? switchView("dashboard") : action === "build" ? switchView("build") : start();
 }
 
 function bind() {
+  onLongAway(refreshHome);
   const $ = (id) => document.getElementById(id);
   $("start-train").addEventListener("click", (e) => rowAction(e.currentTarget, () => openTrain({ mode: "smart", repertoireId: trainState.trainScope?.repertoireId || null })));
   $("start-rehearse").addEventListener("click", (e) => void rehearse(e.currentTarget, allTrainable(), openTrain));
@@ -536,14 +537,14 @@ function bind() {
   $("train-back").addEventListener("click", () => void leaveToHome());
   $("train-summary-home").addEventListener("click", () => void leaveToHome());
   $("train-summary-again").addEventListener("click", () => {
+    if (trainState.trainResult?.mode === "smart") return followStep(trainState.trainResult.next[1]);
     if (trainState.play?.luckyReason) return openRandom();
     void openTrain({ mode: trainState.trainMode, repertoireId: trainState.trainingRepertoireId });
   });
   $("train-summary-next").addEventListener("click", () => {
-    const next = trainState.trainResult?.next;
-    if (next) void openTrain({ mode: "smart", repertoireId: next.repertoireId, ...(next.targets ? { targets: next.targets, onlyTargetNodes: true, fresh: true } : {}) });
+    followStep(trainState.trainResult?.next[0]);
   });
-  $("train-summary-extend").addEventListener("click", () => void handoffs.editRepertoire(extendableRepertoire(trainState.trainMode)));
+  $("train-summary-extend").addEventListener("click", () => void handoffs.editRepertoire(extendableRepertoire(trainState.trainMode, ownActive())));
   $("train-summary-keep").addEventListener("click", () => accountService().openAuthModal("register"));
   $("train-summary-recap")?.addEventListener("click", (e) => {
     const row = e.target.closest?.("[data-missed-index]"), item = row && trainState.trainResult?.missedItems?.[Number(row.dataset.missedIndex)];
@@ -568,7 +569,7 @@ function bind() {
     onChange: (ids) => { trainState.playRepertoireIds = ids; persistPlayRepertoireIds(); void paintTrainHome(); },
   }));
   document.querySelectorAll("#train-play-color .train-side").forEach((btn) => {
-    btn.addEventListener("click", () => { if (!btn.disabled) setPlayPickerColor(btn.dataset.color); });
+    btn.addEventListener("click", () => { if (!btn.disabled) { setPlayPickerColor(btn.dataset.color); orientIdleBoard(); } });
   });
   let playColor = "white";
   try { playColor = localStorage.getItem(PLAY_COLOR_KEY); } catch { /* private mode */ }

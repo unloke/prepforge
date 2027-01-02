@@ -38,13 +38,16 @@ it("says what the run mastered, once there is a before and an after to compare",
   expect(smartResult(run, { correct: 2 }, { health: { mastered: 3 } }).cells).toHaveLength(2);
 });
 
-it("leads to one next step: the misses, else the next round, else nothing", () => {
-  const run = { queue: queue(["n0"]), cardIndex: 1, repertoireId: "r1" };
+it("leads to the misses and to a next round that asks more than those, else to nothing", () => {
+  const run = { queue: queue(["n0"]), cardIndex: 1, repertoireId: "r1" }, missed = { ...run, missedNodeIds: ["n0"] };
   const waiting = { next_session: { targets: 8, new: 2 } }, clear = { next_session: { targets: 8, polish: 2 } };
-  expect(smartResult({ ...run, missedNodeIds: ["n0"] }, { mistakes: 1 }, waiting).next).toMatchObject({ action: "missed", label: "Drill missed (1)", repertoireId: "r1", targets: ["n0"] });
-  expect(smartResult(run, { correct: 1 }, waiting).next).toMatchObject({ action: "round", label: "Next round", title: "8 moves", repertoireId: "r1" });
-  expect(smartResult({ ...run, mixed: true }, { correct: 1 }, waiting).next.repertoireId).toBeNull();
-  expect(smartResult(run, { correct: 1 }, clear).next).toBeNull();
+  const drill = { action: "missed", label: "Drill missed (1)", repertoireId: "r1", targets: ["n0"] };
+  const round = { action: "round", label: "Next round", title: "8 moves", repertoireId: "r1" };
+  expect(smartResult(missed, { mistakes: 1 }, waiting).next).toEqual([drill, round]);
+  expect(smartResult(missed, { mistakes: 1 }, { next_session: { targets: 1, weak: 1 } }).next).toEqual([drill]);
+  expect(smartResult(run, { correct: 1 }, waiting).next).toEqual([round]);
+  expect(smartResult({ ...run, mixed: true }, { correct: 1 }, waiting).next[0].repertoireId).toBeNull();
+  expect(smartResult(run, { correct: 1 }, clear).next).toEqual([]);
 });
 
 it("today counts toward the day streak before the server has answered", () => {
@@ -53,12 +56,14 @@ it("today counts toward the day streak before the server has answered", () => {
   expect(streakAfterToday(undefined)).toBeUndefined();
 });
 
-it("the foot says what is still due today and tomorrow, without an exclamation", () => {
+it("the foot says what is still due now, later today and tomorrow, without an exclamation", () => {
   const foot = (outlook) => smartResult({ queue: queue(["n0"]), cardIndex: 1 }, { correct: 1 }, { outlook }).foot;
   // Reviews due in ten minutes, or tonight, were called tomorrow's.
   expect(foot({ now: 0, today: 1, tomorrow: 0 })).toBe("1 review due later today");
-  expect(foot({ now: 2, today: 5, tomorrow: 8 })).toBe("3 reviews due later today · 8 tomorrow");
-  expect(foot({ now: 2, today: 2, tomorrow: 3 })).toBe("3 reviews due tomorrow");
+  expect(foot({ now: 2, today: 5, tomorrow: 8 })).toBe("2 reviews still due · 3 more later today");
+  expect(foot({ now: 0, today: 3, tomorrow: 8 })).toBe("3 reviews due later today · 8 tomorrow");
+  expect(foot({ now: 2, today: 2, tomorrow: 3 })).toBe("2 reviews still due");
+  expect(foot({ now: 0, today: 0, tomorrow: 3 })).toBe("3 reviews due tomorrow");
   expect(foot({ now: 0, today: 0, tomorrow: 0 })).toBe("Nothing due tomorrow");
   expect(smartResult({ queue: queue(["n0"]), cardIndex: 1 }, { correct: 1 }).foot).toBe("");
   expect(source).not.toMatch(/!["`]/);

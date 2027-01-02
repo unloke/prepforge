@@ -30,7 +30,7 @@ describe('saved Practice games', () => {
       const play = { startedAt: Date.parse(saved.finishedAt), startFen, userColor: 'black', book: 'maia', rating: 1500,
         result: '1-0', history: [{ san: startFen ? 'e5' : 'e4', by: 'user' }] };
       const deps = { ...asSlices({ play, lichessUsername: 'Alice' }), boards: { train: { setPremove: vi.fn() } },
-        updateTrainTurnBadge: vi.fn(), currentOwnerId: () => 'alice', playResult: () => ({}), showTrainResult: vi.fn(),
+        updateTrainTurnBadge: vi.fn(), currentOwnerId: () => 'alice', playResult: () => ({}), showTrainResult: vi.fn(), forgetPracticeGame: vi.fn(),
         playSessionPgn, saveRun: (owner, run) => history.saveRun(owner, run, storage) };
       compile('function endPlayGame(', deps)('Resigned');
       history.saveRun('alice', { ...saved, id: 'later', mode: 'smart', finishedAt: '2099-01-01T00:00:00Z' }, storage);

@@ -179,7 +179,6 @@ class SmartTrainingService:
         self.owner_user_id = owner_user_id
         self.resumed = False
         self.day_state: Optional[dict] = None  # the streak after a sync that graded something
-        self.leading: List[str] = []  # cards a resume moved up for recorded misses
         self.shared_ids: set[str] = set()  # set by active_repertoires
         # Per-request caches. A service instance is created fresh per request
         # (see api/routers/train.py), so a repertoire and its node index are
@@ -240,7 +239,6 @@ class SmartTrainingService:
         session of their own; ``fresh`` forces a rebuild. ``rehearse`` queues
         every own move of the repertoire as its own resumable session."""
         self.resumed = False
-        self.leading = []
         self._progress_cache.clear()
         repertoire = self._load_repertoire_or_raise(repertoire_id)
         targeted = target_node_ids or only_target_nodes or branch_node_id is not None
@@ -306,7 +304,6 @@ class SmartTrainingService:
         scope, whichever repertoire it hangs on. The default queue (``all``)
         and explicit drills (``mixed_targets``) have independent cursors."""
         self.resumed = False
-        self.leading = []
         self._progress_cache.clear()
         reps = self.active_repertoires(owner_user_id)
         if not reps:
@@ -344,27 +341,22 @@ class SmartTrainingService:
 
     def _continue(self, session: TrainingSession, reps: List[Repertoire]) -> Optional[TrainingSession]:
         """Resume ``session`` with what is left to ask of it, or None when that is
-        nothing. ``leading`` names the recorded misses it puts first, so the client
-        can place them in its own saved queue."""
-        found = self._left_of(session, reps)
-        if found is None:
+        nothing."""
+        left = self._left_of(session, reps)
+        if left is None:
             return None
-        left, self.leading = found
         if left != session:
             with self.repository.engine.begin() as conn:
                 locked = self.repository.lock_training_session(conn, session_id=session.id) or session
-                found = self._left_of(locked, reps)
-                if found is None:
+                left = self._left_of(locked, reps)
+                if left is None:
                     return None
-                left, self.leading = found
                 left = replace(left, updated_at=_utc_now())
                 self.repository.write_training_session(conn, left)
         self.resumed = True
         return left
 
-    def _left_of(
-        self, session: TrainingSession, reps: List[Repertoire]
-    ) -> Optional[Tuple[TrainingSession, List[str]]]:
+    def _left_of(self, session: TrainingSession, reps: List[Repertoire]) -> Optional[TrainingSession]:
         """The session as a resume serves it: without the moves that were deleted,
         disabled or taken out of training, without those answered somewhere else
         since it was planned, and with recorded misses next. None for one that is
@@ -403,15 +395,14 @@ class SmartTrainingService:
         if [*done, *ahead] != session.line_order or pending != session.current_node_id:
             left = replace(session, line_order=[*done, *ahead], current_index=len(done), current_node_id=pending)
         if session.scope not in (SCOPE_ALL, SCOPE_REPERTOIRE):
-            return left, []
-        line_order, leading = self._with_misses(left, reps)
-        return (left if line_order == left.line_order else replace(left, line_order=line_order)), leading
+            return left
+        line_order = self._with_misses(left, reps)
+        return left if line_order == left.line_order else replace(left, line_order=line_order)
 
-    def _with_misses(self, session: TrainingSession, reps: List[Repertoire]) -> Tuple[List[str], List[str]]:
+    def _with_misses(self, session: TrainingSession, reps: List[Repertoire]) -> List[str]:
         """The queue with each miss recorded since it was planned (Analyze, a
         game) as the next card: a card already queued further on moves up, a
-        missing move gets a card of its own. Also returns those leading cards,
-        also when an earlier Start already put them there."""
+        missing move gets a card of its own."""
         at = session.current_index + (1 if session.current_node_id else 0)
         rest = session.line_order[at:]
 
@@ -431,11 +422,10 @@ class SmartTrainingService:
                 if key not in seen:
                     added.append(encode_card(card))
                     seen.add(key)
-        leading = [rest[i] for i in moved] + added
         if not added and moved == list(range(len(moved))):
-            return session.line_order, leading
+            return session.line_order
         kept = [raw for i, raw in enumerate(rest) if i not in moved]
-        return session.line_order[:at] + leading + kept, leading
+        return session.line_order[:at] + [rest[i] for i in moved] + added + kept
 
     def _latest(self, repertoire_ids: List[str], scope: str) -> Optional[TrainingSession]:
         return self.repository.load_latest_training_session(
@@ -545,9 +535,8 @@ class SmartTrainingService:
             reps = [self._load_repertoire_or_raise(repertoire_id)]
             anchor = reps[0]
             existing = self._latest([repertoire_id], SCOPE_REPERTOIRE)
-        found = self._left_of(existing, reps) if existing is not None else None
-        if found is not None:
-            left = found[0]
+        left = self._left_of(existing, reps) if existing is not None else None
+        if left is not None:
             cards = [card for raw in left.line_order[left.current_index:] if (card := decode_card(raw)) is not None]
             if left.current_node_id in cards[0].target_ids:
                 first = cards[0]

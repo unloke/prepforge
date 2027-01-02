@@ -249,7 +249,6 @@ def smart_start(
         "resumed": service.resumed,
         # Cards this resume moved up for recorded misses (the client's saved
         # queue puts them next too).
-        "leading": service.leading,
         "counts": service.counts(session),
         "requeue_gap": REQUEUE_GAP,
         "card_kinds": CARD_KINDS,
