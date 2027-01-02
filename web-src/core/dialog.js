@@ -46,7 +46,16 @@ function restore(opener) {
 // back is stepped forward again, so no history entry is ever added for a dialog.
 const openDialogs = [];
 const overlayUrls = new WeakMap(); // the address each was opened at
-const topOverlay = () => [...document.querySelectorAll(":popover-open")].filter((el) => el.popover === "auto").at(-1) || openDialogs.at(-1);
+// A panel that is neither a dialog nor a popover (the phone's Menu bar, a phone sheet)
+// says it is open with its own close, and takes it back when it closes.
+const panels = new Map();
+export function backCloses(el, close) {
+  if (!close) return panels.delete(el);
+  panels.set(el, close);
+  overlayUrls.set(el, globalThis.location?.href);
+  return true;
+}
+const topOverlay = () => [...document.querySelectorAll(":popover-open")].filter((el) => el.popover === "auto").at(-1) || openDialogs.at(-1) || [...panels.keys()].filter((el) => el.checkVisibility?.() !== false).at(-1);
 const RETURN_MS = 500;
 export function closeOverlayOnBack(win = window) {
   let returning = null, timer = 0;
@@ -62,7 +71,8 @@ export function closeOverlayOnBack(win = window) {
     if (!top || overlayUrls.get(top) === win.location.href) return;
     event.stopImmediatePropagation();
     returning = overlayUrls.get(top);
-    if (top.matches("dialog")) top.close();
+    if (panels.has(top)) panels.get(top)();
+    else if (top.matches("dialog")) top.close();
     else top.hidePopover();
     win.history.go(1);
     // There was nothing ahead (Forward was pressed): this page is the one asked for.

@@ -29,20 +29,20 @@
      size and ink, at the same left edge as the board under it. */
   #build-rep-header .rep-title {
     display: grid;
-    grid-template-columns: minmax(0, max-content) max-content;
-    grid-template-rows: 24px 16px minmax(4px, auto);
-    grid-auto-rows: auto;
-    justify-content: start;
+    /* The opening and the move share the line under the name, so stepping from
+       the start onto a move never shifts the name. */
+    grid-template-columns: minmax(0, max-content) max-content 1fr max-content;
+    grid-template-rows: 24px 16px;
     align-content: center;
     align-items: center;
-    column-gap: 6px;
+    column-gap: 0;
     row-gap: 0;
     min-width: 0;
     min-height: var(--phone-head-h);
     flex: 1 1 0;
   }
   #build-rep-header .rep-name {
-    grid-area: 1 / 1;
+    grid-area: 1 / 1 / auto / span 3;
     width: auto;
     height: auto;
     line-height: 22px;
@@ -55,15 +55,12 @@
     text-overflow: ellipsis;
   }
   #build-rep-header .rep-route-mark {
-    grid-column: 2;
-    grid-row: 1 / span 3;
-    place-self: center start;
+    grid-column: 4;
+    grid-row: 1 / span 2;
   }
-  #build-rep-header :is(.build-opening, .build-sync, .build-ply) {
-    grid-column: 1;
-    min-width: 0;
-    contain: inline-size;
-  }
+  #build-rep-header .build-opening { grid-area: 2 / 1; line-height: 16px; }
+  #build-rep-header .build-opening:not(:empty) { margin-right: 6px; }
+  #build-rep-header :is(.build-sync, .build-ply) { grid-area: 2 / 2; white-space: nowrap; }
   #build-rep-header .rep-color-sub { display: none; }
   /* The save state is the title's subline, on every pane (it sat in the
      Explorer's tools row, so the Moves pane, where edits happen, never showed it). */
